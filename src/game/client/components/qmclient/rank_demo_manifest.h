@@ -6,13 +6,9 @@
 #include <engine/shared/protocol.h>
 #include <engine/shared/qm_rank_ghost.h>
 
-#include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <limits>
-#include <map>
 #include <new>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -69,6 +65,89 @@ namespace qmclient::rank_demo
 			Entry.m_vGhosts.assign(View.m_pGhosts, View.m_pGhosts + View.m_GhostCount);
 	}
 
+	// 已解析清单的 RAII 句柄；过滤、排序与缓存校验都在 Rust 侧，C++ 只持有所有权并把结果转换为 SEntry。
+	class CManifest
+	{
+		void *m_pHandle = nullptr;
+
+	public:
+		CManifest() = default;
+		~CManifest() { Reset(); }
+		CManifest(const CManifest &) = delete;
+		CManifest &operator=(const CManifest &) = delete;
+		CManifest(CManifest &&Other) noexcept :
+			m_pHandle(Other.m_pHandle)
+		{
+			Other.m_pHandle = nullptr;
+		}
+		CManifest &operator=(CManifest &&Other) noexcept
+		{
+			if(this != &Other)
+			{
+				Reset();
+				m_pHandle = Other.m_pHandle;
+				Other.m_pHandle = nullptr;
+			}
+			return *this;
+		}
+
+		static CManifest Adopt(void *pHandle)
+		{
+			CManifest Manifest;
+			Manifest.m_pHandle = pHandle;
+			return Manifest;
+		}
+
+		void Reset()
+		{
+			if(m_pHandle != nullptr)
+			{
+				qm_rank_manifest_free(m_pHandle);
+				m_pHandle = nullptr;
+			}
+		}
+
+		bool Valid() const { return m_pHandle != nullptr; }
+		void *Handle() const { return m_pHandle; }
+
+		bool Parse(const unsigned char *pData, size_t DataSize)
+		{
+			Reset();
+			if(pData == nullptr || DataSize == 0)
+				return false;
+			m_pHandle = qm_rank_manifest_parse(pData, DataSize, nullptr, 0);
+			return m_pHandle != nullptr;
+		}
+
+		bool Materialize(std::vector<SEntry> &Out) const
+		try
+		{
+			Out.clear();
+			if(m_pHandle == nullptr)
+				return false;
+			const size_t Count = qm_rank_manifest_count(m_pHandle);
+			Out.reserve(Count);
+			for(size_t Index = 0; Index < Count; ++Index)
+			{
+				QmRankEntryView View{};
+				if(!qm_rank_manifest_entry(m_pHandle, Index, &View))
+				{
+					Out.clear();
+					return false;
+				}
+				SEntry Entry;
+				FillEntryFromView(View, Entry);
+				Out.push_back(std::move(Entry));
+			}
+			return true;
+		}
+		catch(const std::bad_alloc &)
+		{
+			Out.clear();
+			return false;
+		}
+	};
+
 	// 条目是否为 team 模式记录
 	inline bool IsTeamEntry(const SEntry &Entry)
 	{
@@ -77,46 +156,65 @@ namespace qmclient::rank_demo
 		return Entry.m_Kind == "team";
 	}
 
-	inline bool ParseManifest(const unsigned char *pData, size_t DataSize, std::vector<SEntry> &Entries)
+	inline bool ParseManifestHandle(const unsigned char *pData, size_t DataSize, CManifest &Out, std::vector<SEntry> &Entries)
 	try
 	{
+		Out.Reset();
 		Entries.clear();
-		if(pData == nullptr || DataSize == 0)
+		CManifest Parsed;
+		if(!Parsed.Parse(pData, DataSize))
 			return false;
-
-		void *pHandle = qm_rank_manifest_parse(pData, DataSize, nullptr, 0);
-		if(pHandle == nullptr)
+		std::vector<SEntry> ParsedEntries;
+		if(!Parsed.Materialize(ParsedEntries))
 			return false;
-		struct SHandleGuard
-		{
-			void *m_pHandle;
-			~SHandleGuard() { qm_rank_manifest_free(m_pHandle); }
-		} Guard{pHandle};
-
-		const size_t Count = qm_rank_manifest_count(pHandle);
-		if(Count == 0)
-			return false;
-		std::vector<SEntry> Parsed;
-		Parsed.reserve(Count);
-		for(size_t Index = 0; Index < Count; ++Index)
-		{
-			QmRankEntryView View{};
-			if(!qm_rank_manifest_entry(pHandle, Index, &View))
-			{
-				Entries.clear();
-				return false;
-			}
-			SEntry Entry;
-			FillEntryFromView(View, Entry);
-			Parsed.push_back(std::move(Entry));
-		}
-		Entries = std::move(Parsed);
+		Out = std::move(Parsed);
+		Entries = std::move(ParsedEntries);
 		return true;
 	}
 	catch(const std::bad_alloc &)
 	{
+		Out.Reset();
 		Entries.clear();
 		return false;
+	}
+
+	inline bool ParseManifest(const unsigned char *pData, size_t DataSize, std::vector<SEntry> &Entries)
+	{
+		CManifest Manifest;
+		return ParseManifestHandle(pData, DataSize, Manifest, Entries);
+	}
+
+	// 唯一的列表构建入口：过滤、排序、截断与选中项回填全部由 Rust 实现。
+	inline bool BuildManifestList(const CManifest &Manifest, const char *pMap, const char *pQuery, int FirstRank, int LastRank, int SortColumn, bool Descending, int DisplayLimit, const char *pSelectedDemo, int SelectedIndex, std::vector<SEntry> &Out, int &OutSelectedIndex)
+	{
+		Out.clear();
+		OutSelectedIndex = 0;
+		if(!Manifest.Valid())
+			return false;
+		int32_t Selected = 0;
+		void *pResult = qm_rank_manifest_build_list(Manifest.Handle(), pMap, pQuery, FirstRank, LastRank, SortColumn, Descending ? 1 : 0, DisplayLimit, pSelectedDemo, SelectedIndex, &Selected);
+		if(pResult == nullptr)
+			return false;
+		CManifest Result = CManifest::Adopt(pResult);
+		if(!Result.Materialize(Out))
+		{
+			OutSelectedIndex = 0;
+			return false;
+		}
+		OutSelectedIndex = Selected;
+		return true;
+	}
+
+	inline void CollectRankEntries(const CManifest &Manifest, const char *pMap, int Rank, std::vector<SEntry> &Out, int LastRank = 0)
+	{
+		int SelectedIndex = 0;
+		BuildManifestList(Manifest, pMap, "", Rank, LastRank, 0, false, 0, "", 0, Out, SelectedIndex);
+	}
+
+	inline void CollectSearchEntries(const CManifest &Manifest, const char *pQuery, int Rank, std::vector<SEntry> &Out, int LastRank = 0)
+	{
+		int SelectedIndex = 0;
+		BuildManifestList(Manifest, "", pQuery, Rank, LastRank, 0, false, 0, "", 0, Out, SelectedIndex);
 	}
 
 	// 去掉 demo 名的 .gz / .demo 后缀（大小写不敏感）。
@@ -196,97 +294,8 @@ namespace qmclient::rank_demo
 		Names += Name;
 	}
 
-	// 收集指定地图与名次的全部条目：同一 demo 的多条成员记录合并为一条
-	// （成员名并集、时间取最新），solo 在前、team 在后，各自按时间倒序。
-	// 同一地图经常同时存在 solo rank1 与 team rank1，且 team 成绩的每个
-	// 成员各有一条指向同一 demo 的记录。
+	// 地图回放同图列表包含的名次上限（个人/团队前五名）。
 	inline constexpr int TOP_RANK = 5;
-
-	inline void CollectRankEntries(const std::vector<SEntry> &Entries, const char *pMap, int Rank, std::vector<SEntry> &Out, int LastRank = 0)
-	try
-	{
-		Out.clear();
-		if(pMap == nullptr || pMap[0] == '\0')
-			return;
-
-		std::map<std::string, size_t> DemoToIndex;
-		for(const SEntry &Entry : Entries)
-		{
-			if(Entry.m_Rank < Rank || Entry.m_Rank > std::max(Rank, LastRank) || str_comp_nocase(Entry.m_Map.c_str(), pMap) != 0)
-				continue;
-
-			auto It = DemoToIndex.find(Entry.m_Demo);
-			if(It != DemoToIndex.end())
-			{
-				SEntry &Existing = Out[It->second];
-				// 同一 demo 的其他成员记录：合并名字与完成者
-				std::string Copy = Entry.m_Names;
-				size_t Start = 0;
-				while(Start < Copy.size())
-				{
-					size_t End = Copy.find(", ", Start);
-					const size_t Len = End == std::string::npos ? Copy.size() - Start : End - Start;
-					AppendUniqueName(Existing.m_Names, Copy.substr(Start, Len));
-					if(End == std::string::npos)
-						break;
-					Start = End + 2;
-				}
-				for(int Finisher : Entry.m_vFinishers)
-				{
-					if(std::find(Existing.m_vFinishers.begin(), Existing.m_vFinishers.end(), Finisher) == Existing.m_vFinishers.end())
-						Existing.m_vFinishers.push_back(Finisher);
-				}
-				if(Entry.m_Ts > Existing.m_Ts)
-					Existing.m_Ts = Entry.m_Ts;
-				continue;
-			}
-
-			Out.push_back(Entry);
-			DemoToIndex[Entry.m_Demo] = Out.size() - 1;
-		}
-
-		std::stable_sort(Out.begin(), Out.end(), [](const SEntry &Left, const SEntry &Right) {
-			const bool LeftTeam = IsTeamEntry(Left);
-			const bool RightTeam = IsTeamEntry(Right);
-			if(LeftTeam != RightTeam)
-				return !LeftTeam; // solo 在前
-			if(Left.m_Kept != Right.m_Kept)
-				return !Left.m_Kept;
-			if(Left.m_Rank != Right.m_Rank)
-				return Left.m_Rank < Right.m_Rank;
-			return Right.m_Ts < Left.m_Ts;
-		});
-	}
-	catch(const std::bad_alloc &)
-	{
-		Out.clear();
-	}
-
-	// 全清单搜索：按地图名子串（大小写不敏感）匹配指定名次的条目，按 demo 去重。
-	// 不在这里按展示条数提前退出：先收集全部匹配项，调用方排序后再截断，
-	// 否则表头排序只是清单前 N 条的局部排序。
-	inline void CollectSearchEntries(const std::vector<SEntry> &Entries, const char *pQuery, int Rank, std::vector<SEntry> &Out, int LastRank = 0)
-	try
-	{
-		Out.clear();
-		if(pQuery == nullptr || pQuery[0] == '\0')
-			return;
-		std::set<std::string> SeenDemos;
-		for(const SEntry &Entry : Entries)
-		{
-			if(Entry.m_Rank < Rank || Entry.m_Rank > std::max(Rank, LastRank))
-				continue;
-			if(str_find_nocase(Entry.m_Map.c_str(), pQuery) == nullptr)
-				continue;
-			if(!SeenDemos.insert(Entry.m_Demo).second)
-				continue;
-			Out.push_back(Entry);
-		}
-	}
-	catch(const std::bad_alloc &)
-	{
-		Out.clear();
-	}
 } // namespace qmclient::rank_demo
 
 #endif

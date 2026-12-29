@@ -24,8 +24,9 @@ pub use ghost::{
     GhostHeader, GhostItem, GhostSkin, GhostTrack,
 };
 pub use manifest::{
-    browser_demo_file_name, collect_rank_entries, collect_search_entries, find_latest,
-    parse_manifest, AppendNameResult, ManifestError, RankEntry,
+    browser_demo_file_name, build_rank_list, collect_rank_entries, collect_search_entries,
+    find_latest, parse_manifest, sort_entries, AppendNameResult, ManifestError, RankEntry,
+    RankSortColumn,
 };
 pub use manifest_cache::{
     format_manifest_meta, load_manifest_cache, manifest_cache_sha256, parse_manifest_meta,

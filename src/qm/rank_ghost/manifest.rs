@@ -5,6 +5,7 @@
 //! manifest. This module preserves that behavior for valid legacy data while
 //! rejecting NUL bytes and oversized input at the API boundary.
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::str;
@@ -417,16 +418,49 @@ pub fn append_unique_name(names: &mut String, name: &str) -> AppendNameResult {
     AppendNameResult::Appended
 }
 
-/// Collect entries for one map/rank, merging entries that reference the same
-/// demo. Solo records sort before team records, then newest timestamp first.
-pub fn collect_rank_entries(entries: &[RankEntry], map: &str, rank: i32) -> Vec<RankEntry> {
+/// 列表排序列，数值与 C++ `ESortColumn` 保持一致。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum RankSortColumn {
+    None = 0,
+    Mode = 1,
+    Players = 2,
+    Time = 3,
+    Date = 4,
+}
+
+impl RankSortColumn {
+    pub fn from_i32(value: i32) -> Option<Self> {
+        match value {
+            0 => Some(Self::None),
+            1 => Some(Self::Mode),
+            2 => Some(Self::Players),
+            3 => Some(Self::Time),
+            4 => Some(Self::Date),
+            _ => None,
+        }
+    }
+}
+
+/// 同一 demo 的多条成员记录合并：成员名并集、完成者并集、时间取最新。
+/// 默认顺序：solo 在前，非历史场次在前，名次升序，时间降序。
+pub fn collect_rank_entries(
+    entries: &[RankEntry],
+    map: &str,
+    first_rank: i32,
+    last_rank: i32,
+) -> Vec<RankEntry> {
     let mut out: Vec<RankEntry> = Vec::new();
     if map.is_empty() {
         return out;
     }
+    let upper_rank = first_rank.max(last_rank);
     let mut demo_to_index: HashMap<String, usize> = HashMap::new();
     for entry in entries {
-        if entry.rank != rank || !entry.map.eq_ignore_ascii_case(map) {
+        if entry.rank < first_rank
+            || entry.rank > upper_rank
+            || !entry.map.eq_ignore_ascii_case(map)
+        {
             continue;
         }
         if let Some(&index) = demo_to_index.get(&entry.demo) {
@@ -451,27 +485,30 @@ pub fn collect_rank_entries(entries: &[RankEntry], map: &str, rank: i32) -> Vec<
     }
 
     out.sort_by(|left, right| {
-        let left_team = left.is_team();
-        let right_team = right.is_team();
-        if left_team != right_team {
-            left_team.cmp(&right_team) // false (solo) first
-        } else {
-            right.ts.cmp(&left.ts)
-        }
+        left.is_team()
+            .cmp(&right.is_team())
+            .then_with(|| left.kept.cmp(&right.kept))
+            .then_with(|| left.rank.cmp(&right.rank))
+            .then_with(|| right.ts.cmp(&left.ts))
     });
     out
 }
 
-/// Full-manifest search by ASCII case-insensitive map substring, deduplicated
-/// by demo name. Callers sort/truncate after this returns all matches.
-pub fn collect_search_entries(entries: &[RankEntry], query: &str, rank: i32) -> Vec<RankEntry> {
+/// 全清单搜索：地图名 ASCII 大小写不敏感子串匹配，按 demo 去重；不截断。
+pub fn collect_search_entries(
+    entries: &[RankEntry],
+    query: &str,
+    first_rank: i32,
+    last_rank: i32,
+) -> Vec<RankEntry> {
     let mut out = Vec::new();
     if query.is_empty() {
         return out;
     }
+    let upper_rank = first_rank.max(last_rank);
     let mut seen = HashSet::new();
     for entry in entries {
-        if entry.rank != rank {
+        if entry.rank < first_rank || entry.rank > upper_rank {
             continue;
         }
         if !contains_ignore_ascii_case(&entry.map, query) {
@@ -493,6 +530,161 @@ fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
         .as_bytes()
         .windows(needle.len())
         .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
+}
+
+fn compare_text(left: &str, right: &str) -> Ordering {
+    left.as_bytes().cmp(right.as_bytes())
+}
+
+fn compare_nocase(left: &str, right: &str) -> Ordering {
+    for (a, b) in left.bytes().zip(right.bytes()) {
+        let cmp = a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase());
+        if cmp != Ordering::Equal {
+            return cmp;
+        }
+    }
+    left.len().cmp(&right.len())
+}
+
+/// 与 C++ `str_tofloat` 一致：按 C `strtod` 解析字符串前缀，无效输入返回 0。
+fn str_to_float(value: &str) -> f32 {
+    let bytes = value.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+        index += 1;
+    }
+    let start = index;
+    if index < bytes.len() && matches!(bytes[index], b'+' | b'-') {
+        index += 1;
+    }
+    let mut has_digits = false;
+    while index < bytes.len() && bytes[index].is_ascii_digit() {
+        has_digits = true;
+        index += 1;
+    }
+    if index < bytes.len() && bytes[index] == b'.' {
+        index += 1;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            has_digits = true;
+            index += 1;
+        }
+    }
+    if !has_digits {
+        return 0.0;
+    }
+    if index < bytes.len() && matches!(bytes[index], b'e' | b'E') {
+        let mut exponent = index + 1;
+        if exponent < bytes.len() && matches!(bytes[exponent], b'+' | b'-') {
+            exponent += 1;
+        }
+        let digits_start = exponent;
+        while exponent < bytes.len() && bytes[exponent].is_ascii_digit() {
+            exponent += 1;
+        }
+        if exponent > digits_start {
+            index = exponent;
+        }
+    }
+    value[start..index]
+        .parse::<f64>()
+        .map_or(0.0, |number| number as f32)
+}
+
+fn compare_f32(left: f32, right: f32) -> Ordering {
+    if left == right {
+        Ordering::Equal
+    } else if left < right {
+        Ordering::Less
+    } else {
+        Ordering::Greater
+    }
+}
+
+fn compare_for_sort(left: &RankEntry, right: &RankEntry, column: RankSortColumn) -> Ordering {
+    let primary = match column {
+        RankSortColumn::None => return Ordering::Equal,
+        RankSortColumn::Mode => left.is_team().cmp(&right.is_team()),
+        RankSortColumn::Players => compare_nocase(&left.names, &right.names),
+        RankSortColumn::Time => compare_f32(str_to_float(&left.time), str_to_float(&right.time)),
+        RankSortColumn::Date => left.ts.cmp(&right.ts),
+    };
+    if primary == Ordering::Equal {
+        compare_text(&left.demo, &right.demo)
+    } else {
+        primary
+    }
+}
+
+pub fn sort_entries(entries: &mut Vec<RankEntry>, column: RankSortColumn, descending: bool) {
+    if column == RankSortColumn::None || entries.len() < 2 {
+        return;
+    }
+    if column == RankSortColumn::Time {
+        let mut keyed: Vec<(f32, RankEntry)> = entries
+            .drain(..)
+            .map(|entry| (str_to_float(&entry.time), entry))
+            .collect();
+        keyed.sort_by(|(left_key, left), (right_key, right)| {
+            let mut cmp = compare_f32(*left_key, *right_key);
+            if cmp == Ordering::Equal {
+                cmp = compare_text(&left.demo, &right.demo);
+            }
+            if descending {
+                cmp.reverse()
+            } else {
+                cmp
+            }
+        });
+        entries.extend(keyed.into_iter().map(|(_, entry)| entry));
+        return;
+    }
+    entries.sort_by(|left, right| {
+        let cmp = compare_for_sort(left, right, column);
+        if descending {
+            cmp.reverse()
+        } else {
+            cmp
+        }
+    });
+}
+
+/// 过滤/排序/截断/选中项回填的完整列表快照；C++ 只负责把结果转换成 UI 结构。
+pub fn build_rank_list(
+    entries: &[RankEntry],
+    map: &str,
+    query: &str,
+    first_rank: i32,
+    last_rank: i32,
+    sort_column: RankSortColumn,
+    descending: bool,
+    display_limit: i32,
+    selected_demo: &str,
+    selected_index: i32,
+) -> (Vec<RankEntry>, i32) {
+    let mut out = if query.is_empty() {
+        collect_rank_entries(entries, map, first_rank, last_rank)
+    } else {
+        collect_search_entries(entries, query, first_rank, last_rank)
+    };
+    sort_entries(&mut out, sort_column, descending);
+    if display_limit > 0 && out.len() > display_limit as usize {
+        out.truncate(display_limit as usize);
+    }
+
+    let mut selected = selected_index;
+    if !selected_demo.is_empty() {
+        if let Some(index) = out.iter().position(|entry| entry.demo == selected_demo) {
+            selected = index as i32;
+        }
+    }
+    let count = out.len() as i32;
+    if selected >= count {
+        selected = count - 1;
+    }
+    if selected < 0 {
+        selected = 0;
+    }
+    (out, selected)
 }
 
 pub fn parse_entry_line(line: &[u8]) -> Option<RankEntry> {
@@ -709,7 +901,7 @@ mod tests {
             ..RankEntry::default()
         };
         let entries = vec![team_new, solo, team_dup];
-        let out = collect_rank_entries(&entries, "Apex", 1);
+        let out = collect_rank_entries(&entries, "Apex", 1, 1);
         assert_eq!(out.len(), 2);
         assert!(!out[0].is_team());
         assert_eq!(out[0].demo, "solo");
@@ -721,7 +913,7 @@ mod tests {
 
     #[test]
     fn collect_rank_entries_handles_empty_and_ties_stably() {
-        assert!(collect_rank_entries(&[], "Apex", 1).is_empty());
+        assert!(collect_rank_entries(&[], "Apex", 1, 1).is_empty());
         let a = RankEntry {
             map: "M".into(),
             rank: 1,
@@ -736,7 +928,7 @@ mod tests {
             demo: "b".into(),
             ..RankEntry::default()
         };
-        let out = collect_rank_entries(&[a, b], "M", 1);
+        let out = collect_rank_entries(&[a, b], "M", 1, 1);
         assert_eq!(out[0].demo, "a");
         assert_eq!(out[1].demo, "b");
     }
@@ -769,10 +961,141 @@ mod tests {
                 ..RankEntry::default()
             },
         ];
-        let out = collect_search_entries(&entries, "apex", 1);
+        let out = collect_search_entries(&entries, "apex", 1, 1);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].map, "Hard Apex 2");
-        assert!(collect_search_entries(&entries, "", 1).is_empty());
+        assert!(collect_search_entries(&entries, "", 1, 1).is_empty());
+        assert_eq!(collect_search_entries(&entries, "apex", 1, 2).len(), 2);
+    }
+
+    #[test]
+    fn rank_sort_columns_match_cpp_semantics() {
+        let entries = vec![
+            RankEntry {
+                map: "Map".into(),
+                rank: 1,
+                demo: "b.demo".into(),
+                names: "Bravo".into(),
+                time: "90.0".into(),
+                ts: 10,
+                ..RankEntry::default()
+            },
+            RankEntry {
+                map: "Map".into(),
+                rank: 1,
+                demo: "a.demo".into(),
+                names: "alpha".into(),
+                time: "100.0".into(),
+                ts: 10,
+                ..RankEntry::default()
+            },
+            RankEntry {
+                map: "Map".into(),
+                rank: 1,
+                demo: "c.demo".into(),
+                names: "Charlie".into(),
+                time: "80.5s".into(),
+                ts: 20,
+                kind: "team".into(),
+                ..RankEntry::default()
+            },
+        ];
+        // 时间列按 C strtod 前缀解析："80.5s" == 80.5。
+        let time_order = |column, descending| {
+            let (out, _) = build_rank_list(&entries, "Map", "", 1, 5, column, descending, 0, "", 0);
+            out.into_iter().map(|entry| entry.demo).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            time_order(RankSortColumn::Time, false),
+            vec!["c.demo", "b.demo", "a.demo"]
+        );
+        assert_eq!(
+            time_order(RankSortColumn::Time, true),
+            vec!["a.demo", "b.demo", "c.demo"]
+        );
+        assert_eq!(
+            time_order(RankSortColumn::Players, false),
+            vec!["a.demo", "b.demo", "c.demo"]
+        );
+        assert_eq!(
+            time_order(RankSortColumn::Mode, false),
+            vec!["a.demo", "b.demo", "c.demo"]
+        );
+    }
+
+    #[test]
+    fn build_rank_list_applies_limit_after_sort_and_tracks_selection() {
+        let entries = (0..150)
+            .map(|index| RankEntry {
+                map: "Map".into(),
+                rank: 1,
+                demo: format!("demo{index:03}.demo"),
+                time: format!("{}.0", 1000 - index),
+                ts: index as i64,
+                ..RankEntry::default()
+            })
+            .collect::<Vec<_>>();
+        let (out, selected) = build_rank_list(
+            &entries,
+            "Map",
+            "",
+            1,
+            5,
+            RankSortColumn::Time,
+            false,
+            100,
+            "demo050.demo",
+            0,
+        );
+        assert_eq!(out.len(), 100);
+        assert_eq!(out.first().unwrap().demo, "demo149.demo");
+        assert_eq!(out.last().unwrap().demo, "demo050.demo");
+        assert_eq!(selected, 99);
+
+        let (empty, clamped) = build_rank_list(
+            &entries,
+            "",
+            "",
+            1,
+            5,
+            RankSortColumn::None,
+            false,
+            0,
+            "missing",
+            7,
+        );
+        assert!(empty.is_empty());
+        assert_eq!(clamped, 0);
+    }
+
+    #[test]
+    fn collect_rank_entries_orders_kept_and_rank_within_mode() {
+        let entries = vec![
+            RankEntry {
+                map: "M".into(),
+                rank: 2,
+                demo: "rank2".into(),
+                ..RankEntry::default()
+            },
+            RankEntry {
+                map: "M".into(),
+                rank: 1,
+                kept: true,
+                demo: "kept".into(),
+                ..RankEntry::default()
+            },
+            RankEntry {
+                map: "M".into(),
+                rank: 1,
+                demo: "current".into(),
+                ..RankEntry::default()
+            },
+        ];
+        let out = collect_rank_entries(&entries, "M", 1, 5);
+        assert_eq!(
+            out.into_iter().map(|entry| entry.demo).collect::<Vec<_>>(),
+            vec!["current", "rank2", "kept"]
+        );
     }
 
     #[test]

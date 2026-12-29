@@ -75,6 +75,7 @@ extern "C" {
 void *qm_rank_manifest_parse(const uint8_t *pData, size_t DataSize, char *pError, size_t ErrorSize);
 size_t qm_rank_manifest_count(const void *pHandle);
 bool qm_rank_manifest_entry(const void *pHandle, size_t Index, QmRankEntryView *pOut);
+void *qm_rank_manifest_build_list(const void *pHandle, const char *pMap, const char *pQuery, int32_t FirstRank, int32_t LastRank, int32_t SortColumn, int32_t Descending, int32_t DisplayLimit, const char *pSelectedDemo, int32_t SelectedIndex, int32_t *pOutSelectedIndex);
 void qm_rank_manifest_free(void *pHandle);
 void *qm_rank_manifest_cache_load(const char *pManifestPath, const char *pMetaPath, char *pError, size_t ErrorSize);
 size_t qm_rank_manifest_cache_count(const void *pHandle);

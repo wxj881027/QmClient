@@ -12,7 +12,9 @@ use qm_rank_ghost::ghost::{
     decode_ghost_generic, encode_ghost_chunk, parse_ghost_header_with_size, GhostHeader,
     HEADER_V6_BYTES, MAX_ITEM_SIZE, NUM_ITEMS_PER_CHUNK,
 };
-use qm_rank_ghost::manifest::{parse_manifest, RankEntry, MAX_MANIFEST_BYTES};
+use qm_rank_ghost::manifest::{
+    build_rank_list, parse_manifest, RankEntry, RankSortColumn, MAX_MANIFEST_BYTES,
+};
 use qm_rank_ghost::manifest_cache::{
     format_manifest_meta, load_manifest_cache, parse_manifest_meta, ManifestCache,
     MAX_MANIFEST_META_BYTES,
@@ -39,10 +41,8 @@ fn write_error(error: *mut c_char, error_size: usize, message: &str) {
 
 struct ManifestHandle {
     entries: Vec<RankEntry>,
-}
-
-struct ManifestCacheHandle {
-    cache: ManifestCache,
+    sha256: Option<[u8; 32]>,
+    remote_last_modified: Option<i64>,
 }
 
 struct ViewTimelineHandle {
@@ -129,7 +129,11 @@ pub unsafe extern "C" fn qm_rank_manifest_parse(
     }
     let bytes = slice::from_raw_parts(data, data_size);
     match parse_manifest(bytes) {
-        Ok(entries) => Box::into_raw(Box::new(ManifestHandle { entries })) as *mut c_void,
+        Ok(entries) => Box::into_raw(Box::new(ManifestHandle {
+            entries,
+            sha256: None,
+            remote_last_modified: None,
+        })) as *mut c_void,
         Err(err) => {
             write_error(error, error_size, &err.to_string());
             ptr::null_mut()
@@ -162,6 +166,57 @@ pub unsafe extern "C" fn qm_rank_manifest_entry(
     true
 }
 
+unsafe fn cstr_or_empty<'a>(value: *const c_char) -> &'a str {
+    if value.is_null() {
+        ""
+    } else {
+        CStr::from_ptr(value).to_str().unwrap_or("")
+    }
+}
+
+/// 过滤、排序、截断并回填选中项；结果仍是同一种条目句柄。
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_build_list(
+    handle: *const c_void,
+    map: *const c_char,
+    query: *const c_char,
+    first_rank: i32,
+    last_rank: i32,
+    sort_column: i32,
+    descending: i32,
+    display_limit: i32,
+    selected_demo: *const c_char,
+    selected_index: i32,
+    out_selected_index: *mut i32,
+) -> *mut c_void {
+    let Some(manifest) = handle_ref(handle) else {
+        return ptr::null_mut();
+    };
+    let Some(sort_column) = RankSortColumn::from_i32(sort_column) else {
+        return ptr::null_mut();
+    };
+    let (entries, selected) = build_rank_list(
+        &manifest.entries,
+        cstr_or_empty(map),
+        cstr_or_empty(query),
+        first_rank,
+        last_rank,
+        sort_column,
+        descending != 0,
+        display_limit,
+        cstr_or_empty(selected_demo),
+        selected_index,
+    );
+    if !out_selected_index.is_null() {
+        *out_selected_index = selected;
+    }
+    Box::into_raw(Box::new(ManifestHandle {
+        entries,
+        sha256: None,
+        remote_last_modified: None,
+    })) as *mut c_void
+}
+
 /// 成功时返回持有条目与摘要的句柄。
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_manifest_cache_load(
@@ -173,9 +228,17 @@ pub unsafe extern "C" fn qm_rank_manifest_cache_load(
     let result = (|| -> Result<*mut c_void, String> {
         let manifest_path = path_from_cstr(manifest_path, "manifest cache")?;
         let meta_path = path_from_cstr(meta_path, "manifest meta")?;
-        let cache = load_manifest_cache(Path::new(manifest_path), Path::new(meta_path))
+        let ManifestCache {
+            entries,
+            sha256,
+            remote_last_modified,
+        } = load_manifest_cache(Path::new(manifest_path), Path::new(meta_path))
             .map_err(|err| err.to_string())?;
-        Ok(Box::into_raw(Box::new(ManifestCacheHandle { cache })) as *mut c_void)
+        Ok(Box::into_raw(Box::new(ManifestHandle {
+            entries,
+            sha256: Some(sha256),
+            remote_last_modified,
+        })) as *mut c_void)
     })();
     match result {
         Ok(handle) => handle,
@@ -188,7 +251,7 @@ pub unsafe extern "C" fn qm_rank_manifest_cache_load(
 
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_manifest_cache_count(handle: *const c_void) -> usize {
-    cache_handle_ref(handle).map_or(0, |cache| cache.cache.entries.len())
+    qm_rank_manifest_count(handle)
 }
 
 #[no_mangle]
@@ -197,17 +260,7 @@ pub unsafe extern "C" fn qm_rank_manifest_cache_entry(
     index: usize,
     out: *mut QmRankEntryView,
 ) -> bool {
-    if out.is_null() {
-        return false;
-    }
-    let Some(cache) = cache_handle_ref(handle) else {
-        return false;
-    };
-    let Some(entry) = cache.cache.entries.get(index) else {
-        return false;
-    };
-    *out = entry_view(entry);
-    true
+    qm_rank_manifest_entry(handle, index, out)
 }
 
 #[no_mangle]
@@ -218,34 +271,27 @@ pub unsafe extern "C" fn qm_rank_manifest_cache_sha256(
     if out_sha256.is_null() {
         return false;
     }
-    let Some(cache) = cache_handle_ref(handle) else {
+    let Some(cache) = handle_ref(handle) else {
         return false;
     };
-    ptr::copy_nonoverlapping(cache.cache.sha256.as_ptr(), out_sha256, 32);
+    let Some(sha256) = cache.sha256 else {
+        return false;
+    };
+    ptr::copy_nonoverlapping(sha256.as_ptr(), out_sha256, 32);
     true
 }
 
 /// 没有可信值时返回 0。
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_manifest_cache_last_modified(handle: *const c_void) -> i64 {
-    cache_handle_ref(handle)
-        .and_then(|cache| cache.cache.remote_last_modified)
+    handle_ref(handle)
+        .and_then(|manifest| manifest.remote_last_modified)
         .unwrap_or(0)
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_manifest_cache_free(handle: *mut c_void) {
-    if !handle.is_null() {
-        drop(Box::from_raw(handle as *mut ManifestCacheHandle));
-    }
-}
-
-fn cache_handle_ref<'a>(handle: *const c_void) -> Option<&'a ManifestCacheHandle> {
-    if handle.is_null() {
-        None
-    } else {
-        Some(unsafe { &*(handle as *const ManifestCacheHandle) })
-    }
+    qm_rank_manifest_free(handle);
 }
 
 #[no_mangle]

@@ -68,6 +68,7 @@ namespace qmclient::rank_demo
 
 	struct SManifestCacheData
 	{
+		CManifest m_Manifest;
 		std::vector<SEntry> m_vEntries;
 		SHA256_DIGEST m_Sha256{};
 		bool m_HasSha256 = false;
@@ -97,37 +98,14 @@ namespace qmclient::rank_demo
 		void *pHandle = qm_rank_manifest_cache_load(pPath, pMetaPath != nullptr ? pMetaPath : "", nullptr, 0);
 		if(pHandle == nullptr)
 			return false;
-		struct SHandleGuard
-		{
-			void *m_pHandle;
-			~SHandleGuard() { qm_rank_manifest_cache_free(m_pHandle); }
-		} Guard{pHandle};
-		try
-		{
-			const size_t Count = qm_rank_manifest_cache_count(pHandle);
-			if(Count == 0)
-				return false;
-			Out.m_vEntries.reserve(Count);
-			for(size_t Index = 0; Index < Count; ++Index)
-			{
-				QmRankEntryView View{};
-				if(!qm_rank_manifest_cache_entry(pHandle, Index, &View))
-				{
-					Out = SManifestCacheData{};
-					return false;
-				}
-				SEntry Entry;
-				FillEntryFromView(View, Entry);
-				Out.m_vEntries.push_back(std::move(Entry));
-			}
-		}
-		catch(const std::bad_alloc &)
+		Out.m_Manifest = CManifest::Adopt(pHandle);
+		if(qm_rank_manifest_count(Out.m_Manifest.Handle()) == 0 || !Out.m_Manifest.Materialize(Out.m_vEntries))
 		{
 			Out = SManifestCacheData{};
 			return false;
 		}
-		Out.m_HasSha256 = qm_rank_manifest_cache_sha256(pHandle, Out.m_Sha256.data);
-		const int64_t LastModified = qm_rank_manifest_cache_last_modified(pHandle);
+		Out.m_HasSha256 = qm_rank_manifest_cache_sha256(Out.m_Manifest.Handle(), Out.m_Sha256.data);
+		const int64_t LastModified = qm_rank_manifest_cache_last_modified(Out.m_Manifest.Handle());
 		if(Out.m_HasSha256 && LastModified > 0)
 		{
 			Out.m_RemoteLastModified = LastModified;

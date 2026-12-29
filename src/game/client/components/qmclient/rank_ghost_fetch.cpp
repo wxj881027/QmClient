@@ -46,6 +46,7 @@ namespace
 class CQmRankManifestParseJob final : public IJob
 {
 	std::shared_ptr<IHttpRequest> m_pRequest;
+	qmclient::rank_demo::CManifest m_Manifest;
 	std::vector<qmclient::rank_demo::SEntry> m_vEntries;
 	bool m_Parsed = false;
 
@@ -57,11 +58,12 @@ class CQmRankManifestParseJob final : public IJob
 			m_pRequest->Result(&pData, &DataSize);
 		try
 		{
-			m_Parsed = qmclient::rank_demo::ParseManifest(pData, DataSize, m_vEntries);
+			m_Parsed = qmclient::rank_demo::ParseManifestHandle(pData, DataSize, m_Manifest, m_vEntries);
 		}
 		catch(const std::exception &)
 		{
 			m_Parsed = false;
+			m_Manifest.Reset();
 			m_vEntries.clear();
 		}
 	}
@@ -74,6 +76,7 @@ public:
 	}
 
 	bool Parsed() const { return m_Parsed; }
+	qmclient::rank_demo::CManifest TakeManifest() { return std::move(m_Manifest); }
 	std::vector<qmclient::rank_demo::SEntry> TakeEntries() { return std::move(m_vEntries); }
 	std::shared_ptr<IHttpRequest> TakeRequest() { return std::move(m_pRequest); }
 };
@@ -106,6 +109,7 @@ public:
 	SHA256_DIGEST Sha256() const { return m_Cache.m_Sha256; }
 	int64_t RemoteLastModified() const { return m_Cache.m_RemoteLastModified; }
 	bool HasRemoteLastModified() const { return m_Cache.m_HasRemoteLastModified; }
+	qmclient::rank_demo::CManifest TakeManifest() { return std::move(m_Cache.m_Manifest); }
 	std::vector<qmclient::rank_demo::SEntry> TakeEntries() { return std::move(m_Cache.m_vEntries); }
 };
 
@@ -527,6 +531,7 @@ void CRankGhost::UpdateManifest()
 			return;
 		}
 		m_vEntries = pJob->TakeEntries();
+		m_Manifest = pJob->TakeManifest();
 		++m_ManifestGeneration;
 		UpdateRunNeighbors();
 		m_ListCache.InvalidateFiles();
@@ -597,6 +602,7 @@ void CRankGhost::UpdateManifest()
 		m_pManifestParseJob.reset();
 		std::shared_ptr<IHttpRequest> pRequest = pJob->TakeRequest();
 		std::vector<SEntry> vEntries = pJob->TakeEntries();
+		qmclient::rank_demo::CManifest Manifest = pJob->TakeManifest();
 		if(pJob->State() != IJob::STATE_DONE || !pJob->Parsed() || !pRequest)
 		{
 			// 未 Commit 的请求析构时会删除临时文件，旧磁盘缓存保持不变。
@@ -615,6 +621,7 @@ void CRankGhost::UpdateManifest()
 		pRequest.reset();
 
 		m_vEntries = std::move(vEntries);
+		m_Manifest = std::move(Manifest);
 		++m_ManifestGeneration;
 		UpdateRunNeighbors();
 		m_ListCache.InvalidateFiles();

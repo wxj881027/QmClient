@@ -439,7 +439,8 @@ private:
 	};
 	std::vector<SDemoDownloadTask> m_vDemoDownloads;
 
-	// 索引
+	// 索引：Rust 句柄负责过滤/排序，C++ 侧保留物化副本供条目查找与下载/渲染读取。
+	qmclient::rank_demo::CManifest m_Manifest;
 	std::vector<SEntry> m_vEntries;
 	bool m_ManifestLoaded = false;
 	// 0 表示磁盘缓存刚载入、尚未向服务端确认；成功后写入当前时间。

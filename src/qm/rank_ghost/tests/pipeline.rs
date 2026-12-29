@@ -59,7 +59,7 @@ fn manifest_selection_browser_name_and_ghost_group_are_coherent() {
     let latest = find_latest(&entries, "APEX", 1).unwrap();
     assert_eq!(latest.demo, "team.demo");
 
-    let collected = collect_rank_entries(&entries, "apex", 1);
+    let collected = collect_rank_entries(&entries, "apex", 1, 1);
     assert_eq!(collected.len(), 2);
     assert_eq!(collected[0].demo, "solo.demo");
     assert_eq!(collected[1].demo, "team.demo");

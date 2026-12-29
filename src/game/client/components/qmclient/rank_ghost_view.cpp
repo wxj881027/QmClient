@@ -896,7 +896,7 @@ void CRankGhost::UpdateRunNeighbors()
 	if(!m_LoadedRun)
 		return;
 	std::vector<SEntry> vRuns;
-	qmclient::rank_demo::CollectRankEntries(m_vEntries, m_LoadedRun->m_Map.c_str(), 1, vRuns, qmclient::rank_demo::TOP_RANK);
+	qmclient::rank_demo::CollectRankEntries(m_Manifest, m_LoadedRun->m_Map.c_str(), 1, vRuns, qmclient::rank_demo::TOP_RANK);
 	m_PreviousRun = qmclient::rank_demo::AdjacentRun(vRuns, m_LoadedRun->m_Demo, -1);
 	m_NextRun = qmclient::rank_demo::AdjacentRun(vRuns, m_LoadedRun->m_Demo, 1);
 }

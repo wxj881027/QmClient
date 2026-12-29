@@ -1195,7 +1195,7 @@ std::vector<qmclient::rank_demo::SEntry> CRankGhost::CollectRankEntries(const ch
 {
 	std::vector<SEntry> Out;
 	if(m_ManifestLoaded)
-		qmclient::rank_demo::CollectRankEntries(m_vEntries, pMap, Rank, Out);
+		qmclient::rank_demo::CollectRankEntries(m_Manifest, pMap, Rank, Out);
 	return Out;
 }
 
@@ -1203,7 +1203,7 @@ std::vector<qmclient::rank_demo::SEntry> CRankGhost::CollectSearchEntries(const 
 {
 	std::vector<SEntry> Out;
 	if(m_ManifestLoaded)
-		qmclient::rank_demo::CollectSearchEntries(m_vEntries, pQuery, Rank, Out);
+		qmclient::rank_demo::CollectSearchEntries(m_Manifest, pQuery, Rank, Out);
 	return Out;
 }
 
@@ -1212,7 +1212,7 @@ const qmclient::rank_demo::SListSnapshot &CRankGhost::ReplayList(const char *pMa
 	static const qmclient::rank_demo::SListSnapshot Empty;
 	if(!m_ManifestLoaded)
 		return Empty;
-	return m_ListCache.Get(m_vEntries, m_ManifestGeneration, pMap, pQuery, Sort, Selection);
+	return m_ListCache.Get(m_Manifest, m_ManifestGeneration, pMap, pQuery, Sort, Selection);
 }
 
 void CRankGhost::EnsureFolders(IStorage *pStorage)
