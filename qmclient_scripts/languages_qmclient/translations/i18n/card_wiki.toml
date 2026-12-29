@@ -8689,3 +8689,51 @@ brazilian_portuguese = "Afeta apenas a sua visão; o destaque adaptativo e o des
 portuguese = "Afeta apenas a tua vista; o realce adaptativo e o desfoque de movimento gastam mais tempo de GPU."
 turkish = "Yalnızca kendi görünümünüzü etkiler; uyarlanabilir vurgulama ve hareket bulanıklığı ek GPU süresi harcar."
 polish = "Wpływa tylko na twój widok; adaptacyjne podświetlenie i rozmycie ruchu zużywają dodatkowy czas GPU."
+
+[[message]]
+key = "Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain."
+[message.translations]
+simplified_chinese = "为武器、粒子、指针和钩子链添加描边、外发光、动态模糊与流光色彩。"
+traditional_chinese = "為武器、粒子、指標和鉤索鏈加入描邊、外發光、動態模糊與流光色彩。"
+japanese = "武器、パーティクル、ポインター、フックチェーンに輪郭、外側の発光、モーションブラー、流れる色を追加します。"
+korean = "무기, 파티클, 포인터, 훅 체인에 윤곽선, 외부 발광, 모션 블러, 흐르는 색상을 추가합니다."
+russian = "Добавляет контур, свечение, размытие движения и переливающиеся цвета оружию, частицам, указателям и цепочке крюка."
+german = "Fügt Waffen, Partikeln, Zeigern und der Hakenspitzenkette Umrisse, Leuchten, Bewegungsunschärfe und fließende Farben hinzu."
+spanish = "Añade contornos, resplandor, desenfoque de movimiento y colores fluidos a armas, partículas, punteros y la cadena del gancho."
+french = "Ajoute des contours, une lueur, un flou de mouvement et des couleurs fluides aux armes, particules, pointeurs et à la chaîne du crochet."
+brazilian_portuguese = "Adiciona contornos, brilho, desfoque de movimento e cores fluidas a armas, partículas, ponteiros e à corrente do gancho."
+portuguese = "Adiciona contornos, brilho, desfoque de movimento e cores fluidas a armas, partículas, ponteiros e à corrente do gancho."
+turkish = "Silahlara, parçacıklara, işaretçilere ve kanca zincirine dış çizgi, parlama, hareket bulanıklığı ve akan renkler ekler."
+polish = "Dodaje obrysy, poświatę, rozmycie ruchu i płynące kolory broniom, cząsteczkom, wskaźnikom i łańcuchowi haka."
+
+[[message]]
+key = "Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged."
+[message.translations]
+simplified_chinese = "描边流光只在你本地绘制，其他玩家看不到，也不改变服务器玩法。"
+traditional_chinese = "描邊流光只在你本地繪製，其他玩家看不到，也不改變伺服器玩法。"
+japanese = "グリントはあなたのクライアントでのみ描画されるため、他のプレイヤーには見えず、サーバーのゲームプレイも変わりません。"
+korean = "글린트는 내 클라이언트에서만 렌더링되므로 다른 플레이어에게는 보이지 않으며 서버 게임플레이도 바뀌지 않습니다."
+russian = "Обводка отображается только на вашем клиенте: другие игроки её не видят, а игровой процесс на сервере не меняется."
+german = "Leuchten wird nur auf deinem Client dargestellt, andere Spieler sehen es nicht und das Server-Gameplay bleibt unverändert."
+spanish = "El brillo solo se renderiza en tu cliente, por lo que los demás jugadores no lo ven y la partida en el servidor no cambia."
+french = "La lueur n'est affichée que sur votre client ; les autres joueurs ne la voient pas et le jeu sur le serveur reste inchangé."
+brazilian_portuguese = "O brilho é renderizado apenas no seu cliente, então os outros jogadores não o veem e a jogabilidade no servidor não muda."
+portuguese = "O brilho é renderizado apenas no seu cliente, pelo que os outros jogadores não o veem e a jogabilidade no servidor não é alterada."
+turkish = "Parlama yalnızca istemcinizde oluşturulur; diğer oyuncular bunu görmez ve sunucu oynanışı değişmez."
+polish = "Poświata jest rysowana tylko na Twoim kliencie, więc inni gracze jej nie widzą, a rozgrywka na serwerze się nie zmienia."
+
+[[message]]
+key = "Pick a \"Target\", choose an \"Application scope\" for weapons, slashes and hooks, turn on \"Outline and glow\", then use \"Render preset\" or \"Personal adjustments\" to tune \"Color\", \"Outline\" and \"Flow\"."
+[message.translations]
+simplified_chinese = "选择「特效对象」，为武器、刀光和钩子选择「应用范围」，开启「描边与外发光」，再用「渲染预设」或「个性调整」调节「颜色」「描边」和「流光」。"
+traditional_chinese = "選擇「特效對象」，為武器、刀光與鉤索選擇「應用範圍」，開啟「描邊與外發光」，再用「渲染預設」或「個性調整」調整「顏色」「描邊」與「流光」。"
+japanese = "「対象」を選び、武器・斬撃・フックの「適用範囲」を選択し、「輪郭と発光」をオンにしたうえで、「レンダリングプリセット」または「カスタマイズ」から「色」「輪郭」「流れ」を調整します。"
+korean = "\"대상\"을 선택하고 무기, 참격, 훅의 \"적용 범위\"를 고른 뒤 \"윤곽선 및 발광\"을 켜고, \"렌더링 프리셋\" 또는 \"개인 설정\"에서 \"색상\", \"윤곽선\", \"빛 흐름\"을 조정하세요."
+russian = "Выберите «Объект», укажите «Область применения» для оружия, взмахов и крюков, включите «Контур и свечение», затем с помощью «Пресета рендеринга» или «Индивидуальных настроек» настройте «Цвет», «Контур» и «Перелив»."
+german = "Wähle unter „Ziel“ den „Anwendungsbereich“ für Waffen, Schnitte und Haken, aktiviere „Umriss und Leuchten“ und passe dann mit „Render-Preset“ oder „Individuelle Anpassungen“ „Farbe“, „Umriss“ und „Lichtfluss“ an."
+spanish = "Elige un «Objetivo», selecciona un «Ámbito de aplicación» para armas, cortes y ganchos, activa «Contorno y resplandor» y luego usa «Preajuste de renderizado» o «Ajustes personalizados» para ajustar «Color», «Contorno» y «Flujo de luz»."
+french = "Choisissez une « Cible », sélectionnez une « Portée d'application » pour les armes, les taillades et les crochets, activez « Contour et lueur », puis utilisez « Préréglage de rendu » ou « Réglages personnalisés » pour régler « Couleur », « Contour » et « Flux lumineux »."
+brazilian_portuguese = "Escolha um \"Alvo\", selecione um \"Escopo de aplicação\" para armas, golpes e ganchos, ative \"Contorno e brilho\" e use \"Predefinição de renderização\" ou \"Ajustes personalizados\" para ajustar \"Cor\", \"Contorno\" e \"Fluxo de luz\"."
+portuguese = "Escolha um «Alvo», selecione um «Âmbito de aplicação» para armas, golpes e ganchos, ative «Contorno e brilho» e use «Predefinição de renderização» ou «Ajustes personalizados» para ajustar «Cor», «Contorno» e «Fluxo de luz»."
+turkish = "Bir \"Hedef\" seçin, silahlar, kesikler ve kancalar için bir \"Uygulama kapsamı\" belirleyin, \"Kontur ve parlama\" seçeneğini açın, ardından \"Renk\", \"Kontur\" ve \"Işık akışı\" değerlerini ayarlamak için \"Render ön ayarı\" veya \"Kişisel ayarlar\" kullanın."
+polish = "Wybierz „Obiekt”, ustaw „Zakres zastosowania” dla broni, cięć i haków, włącz „Obrys i poświatę”, a następnie za pomocą „Presetu renderowania” lub „Ustawień osobistych” dostosuj „Kolor”, „Obrys” i „Przepływ światła”."

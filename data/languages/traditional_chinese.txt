@@ -740,6 +740,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == 增加 HUD 列，顯示存活時間、救援與凍結次數、鉤子左右比例，另加地圖進度條。
 
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== 為武器、粒子、指標和鉤索鏈加入描邊、外發光、動態模糊與流光色彩。
+
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == 給計分板加上查分、死亡後顯示、人多的伺服器可滾動，以及依名字篩選。
 
@@ -1096,6 +1099,9 @@ Apple
 
 Apple capsule
 == 蘋果膠囊
+
+Application scope
+== 應用範圍
 
 Applied to %d same-family part(s).
 == 已應用到 %d 個同族部件。
@@ -7058,6 +7064,12 @@ Gives you endless hook
 Gives you infinite jump
 == 給你無限跳
 
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== 描邊流光只在你本地繪製，其他玩家看不到，也不改變伺服器玩法。
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== 描邊流光套用對象：0=本體，1=分身，2=他人，3=全體
+
 Glitch
 == 故障
 
@@ -11479,6 +11491,9 @@ Phrase
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == 選擇「正式版」或「預覽版」，開啟或關閉「自動檢查更新」，然後使用「檢查更新」開啟更新面板。
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== 選擇「特效對象」，為武器、刀光與鉤索選擇「應用範圍」，開啟「描邊與外發光」，再用「渲染預設」或「個性調整」調整「顏色」「描邊」與「流光」。
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == 「圖示顏色」按白色、黑色、自定義或彩虹取色，自定義模式才讀取自定義色值；「圖示樣式」在常規、粗體、填充和輕體之間切換同一套圖示字型的字形。「收藏圖示」「好友圖示」可以單獨取色，不跟隨主圖示。顏色隻影響繪製，不改變圖示語義。

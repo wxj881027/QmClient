@@ -84,6 +84,31 @@ TEST(QmGlint, WeaponAndPointerOptionsAreIndependent)
 	EXPECT_FALSE(Style(Config, CROSSHAIR).Active());
 }
 
+TEST(QmGlint, ScopeSelectsMainDummyOthersOrAll)
+{
+	EXPECT_TRUE(ScopeAllows(SCOPE_MAIN, true, false));
+	EXPECT_FALSE(ScopeAllows(SCOPE_MAIN, false, true));
+	EXPECT_FALSE(ScopeAllows(SCOPE_MAIN, false, false));
+	EXPECT_TRUE(ScopeAllows(SCOPE_DUMMY, false, true));
+	EXPECT_FALSE(ScopeAllows(SCOPE_DUMMY, true, false));
+	EXPECT_FALSE(ScopeAllows(SCOPE_DUMMY, false, false));
+	EXPECT_TRUE(ScopeAllows(SCOPE_OTHERS, false, false));
+	EXPECT_FALSE(ScopeAllows(SCOPE_OTHERS, true, false));
+	EXPECT_FALSE(ScopeAllows(SCOPE_OTHERS, false, true));
+	EXPECT_TRUE(ScopeAllows(SCOPE_ALL, true, false));
+	EXPECT_TRUE(ScopeAllows(SCOPE_ALL, false, true));
+	EXPECT_TRUE(ScopeAllows(SCOPE_ALL, false, false));
+}
+
+TEST(QmGlint, PreviewTrailMatchesNormalMoveSpeedAtPreviewScale)
+{
+	EXPECT_FLOAT_EQ(ReferenceTrailDistance(96.0f, 96.0f, 20), 10.0f);
+	EXPECT_FLOAT_EQ(ReferenceTrailDistance(192.0f, 96.0f, 20), 20.0f);
+	EXPECT_FLOAT_EQ(ReferenceTrailDistance(96.0f, 96.0f, 0), 0.0f);
+	EXPECT_FLOAT_EQ(ReferenceTrailDistance(0.0f, 96.0f, 20), 0.0f);
+	EXPECT_FLOAT_EQ(ReferenceTrailDistance(96.0f, 0.0f, 20), 0.0f);
+}
+
 TEST(QmGlint, MotionFollowsScreenVelocityAndReleasesOnStopOrDiscontinuity)
 {
 	SMotion Motion;

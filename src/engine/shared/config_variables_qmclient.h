@@ -1250,6 +1250,9 @@ QM_GLINT_STYLE(Crosshair, crosshair)
 QM_GLINT_STYLE(Hook, hook)
 #undef QM_GLINT_STYLE
 
+// 应用范围：0=本体，1=分身，2=他人，3=全体。仅作用于跟随玩家绘制的武器、刀光和钩子。
+MACRO_CONFIG_INT(QmGlintScope, qm_glint_scope, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All")
+
 MACRO_CONFIG_INT(QmGlintHammerHollow, qm_glint_hammer_hollow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the texture inside the outline")
 MACRO_CONFIG_INT(QmGlintGunHollow, qm_glint_gun_hollow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the texture inside the outline")
 MACRO_CONFIG_INT(QmGlintShotgunHollow, qm_glint_shotgun_hollow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the texture inside the outline")

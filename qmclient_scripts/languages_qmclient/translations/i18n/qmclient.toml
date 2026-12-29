@@ -50409,3 +50409,19 @@ brazilian_portuguese = "Rastrear o movimento e a entrada do cursor até à prime
 portuguese = "Rastrear o movimento e a entrada do cursor até à primeira apresentação afetada"
 turkish = "İlk etkilenen sunuma kadar hareketi ve imleç girişini izle"
 polish = "Śledzić ruch i wprowadzanie kursora do pierwszego dotkniętego wyświetlenia"
+
+[[message]]
+key = "Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All"
+[message.translations]
+simplified_chinese = "描边流光应用对象：0=本体，1=分身，2=他人，3=全体"
+traditional_chinese = "描邊流光套用對象：0=本體，1=分身，2=他人，3=全體"
+japanese = "グリントの対象範囲: 0=本体, 1=ダミー, 2=他人, 3=すべて"
+korean = "글린트 대상 범위: 0=본체, 1=더미, 2=다른 사람, 3=전체"
+russian = "Область действия обводки: 0=Основной ти, 1=Дамми, 2=Другие, 3=Все"
+german = "Glanz-Spielerbereich: 0=Haupt-Tee, 1=Dummy, 2=Andere, 3=Alle"
+spanish = "Ámbito de jugadores del brillo: 0=Tee principal, 1=Dummy, 2=Otros, 3=Todos"
+french = "Portée des joueurs de la lueur : 0=Tee principal, 1=Dummy, 2=Autres, 3=Tous"
+brazilian_portuguese = "Escopo de jogadores do brilho: 0=Tee principal, 1=Dummy, 2=Outros, 3=Todos"
+portuguese = "Âmbito de jogadores do brilho: 0=Tee principal, 1=Dummy, 2=Outros, 3=Todos"
+turkish = "Parlama oyuncu kapsamı: 0=Ana Tee, 1=Dummy, 2=Diğerleri, 3=Tümü"
+polish = "Zakres graczy poświaty: 0=Główny Tee, 1=Kukła, 2=Inni, 3=Wszyscy"

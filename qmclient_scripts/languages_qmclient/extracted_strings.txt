@@ -249,6 +249,7 @@ Adds border, gradient, rainbow and glow effects to nameplate text, with separate
 Adds default chat binds
 Adds dummy key, hammer, control and copy status to the HUD, plus your own bind status list.
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 Adjust DDNet gameplay indicators and assists
 Adjust DDRace-specific HUD indicators
@@ -370,6 +371,7 @@ Append saved word list chunk
 Append to log file instead of overwriting
 Apple
 Apple capsule
+Application scope
 Applied to %d same-family part(s).
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 Applies the current season's theme in its daytime version
@@ -2405,6 +2407,8 @@ Gives weapon with id i to you (all = -1, hammer = 0, gun = 1, shotgun = 2, grena
 Gives you as many jumps as you specify
 Gives you endless hook
 Gives you infinite jump
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
 Glitch
 Global card
 Global card ordering (format: stableId|tab|col|order; semicolon-separated)
@@ -3923,6 +3927,7 @@ Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 PF
 Phrase
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
 Pick a color preset or a custom color, then choose regular or bold weight.
 Pick a family; if it offers several weights, choose one that stays readable at small sizes.
 Pick a font family and weight here; use the cursor scale to make the pointer easier to see on large screens.

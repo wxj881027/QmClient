@@ -740,6 +740,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == Dodaje do HUD wiersze z czasem życia, liczbą uratowań i zamrożeń, proporcją haka lewo/prawo oraz pasek postępu mapy.
 
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== Dodaje obrysy, poświatę, rozmycie ruchu i płynące kolory broniom, cząsteczkom, wskaźnikom i łańcuchowi haka.
+
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == Dodaje do tabeli wyników sprawdzanie punktów, wyświetlanie po śmierci, przewijanie na zatłoczonych serwerach i filtr po nazwie.
 
@@ -1096,6 +1099,9 @@ Apple
 
 Apple capsule
 == Kapsuła Apple
+
+Application scope
+== Zakres zastosowania
 
 Applied to %d same-family part(s).
 == Zastosowano do %d części tej samej rodziny.
@@ -7058,6 +7064,12 @@ Gives you endless hook
 Gives you infinite jump
 == Daje ci nieskończony skok
 
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== Poświata jest rysowana tylko na Twoim kliencie, więc inni gracze jej nie widzą, a rozgrywka na serwerze się nie zmienia.
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== Zakres graczy poświaty: 0=Główny Tee, 1=Kukła, 2=Inni, 3=Wszyscy
+
 Glitch
 == Glitch
 
@@ -11479,6 +11491,9 @@ Phrase
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == Wybierz „Stable” lub „Preview”, włącz lub wyłącz „Automatycznie sprawdzaj aktualizacje”, a następnie użyj „Sprawdź aktualizacje”, aby otworzyć panel aktualizacji.
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== Wybierz „Obiekt”, ustaw „Zakres zastosowania” dla broni, cięć i haków, włącz „Obrys i poświatę”, a następnie za pomocą „Presetu renderowania” lub „Ustawień osobistych” dostosuj „Kolor”, „Obrys” i „Przepływ światła”.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Wybierz preset kolorów lub własny kolor, a następnie grubość zwykłą albo pogrubioną.

@@ -79,6 +79,15 @@ static int LocalDummyIndexForClient(const CGameClient *pGameClient, int ClientId
 	return -1;
 }
 
+static bool GlintScopeAllowsClient(const CGameClient *pGameClient, int ClientId)
+{
+	if(ClientId < 0)
+		return false;
+	const int Scope = std::clamp(g_Config.m_QmGlintScope, 0, (int)qm_glint::NUM_SCOPES - 1);
+	return qm_glint::ScopeAllows((qm_glint::EScope)Scope,
+		ClientId == pGameClient->m_aLocalIds[0], ClientId == pGameClient->m_aLocalIds[1]);
+}
+
 constexpr int QM_WEAPON_SWITCH_ANIM_SCOPE_OWN = 0;
 constexpr int QM_WEAPON_SWITCH_ANIM_SCOPE_LOCAL = 1;
 constexpr int QM_WEAPON_SWITCH_ANIM_SCOPE_ALL = 2;
@@ -251,7 +260,7 @@ void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir,
 	}
 }
 
-void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, const vec2 Direction, const float Alpha, const float Scale, const bool AllowEffects, const bool IsSit, const vec2 SwitchOffset, const float SwitchAngle, const bool Preview, const bool Local)
+void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, const vec2 Direction, const float Alpha, const float Scale, const bool AllowEffects, const bool IsSit, const vec2 SwitchOffset, const float SwitchAngle, const bool Preview, const int GlintOwner)
 {
 	if(Scale <= 0.0f)
 		return;
@@ -277,13 +286,14 @@ void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, c
 			GameClient()->m_Effects.PowerupShine(WeaponPosition - vec2(32.0f, 0.0f) * Scale, vec2(32.0f, 12.0f) * Scale, Alpha, Scale, Preview);
 	}
 
-	if(Local && AllowEffects && qm_glint::Style(g_Config, qm_glint::NINJA).Active())
+	if(GlintOwner >= 0 && AllowEffects && qm_glint::Style(g_Config, qm_glint::NINJA).Active())
 	{
 		vec2 Size;
 		Graphics()->GetSpriteScale(Weapon.m_pSpriteBody, Size.x, Size.y);
-		const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
+		const bool DontOthers = !g_Config.m_QmRainbowOthers && GameClient()->m_Snap.m_LocalClientId != GlintOwner;
+		const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon && !DontOthers ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
 		const bool Hollow = GameClient()->m_Glint.DrawMoving(*Graphics(), qm_glint::NINJA, 0, GameClient()->m_GameSkin.m_aSpriteWeapons[WEAPON_NINJA],
-			{WeaponPosition, Size * (Weapon.m_VisualSize * Scale), Rotation, Alpha, Direction.x < 0}, Client()->GlobalTime(), Tint.WithAlpha(1));
+			{WeaponPosition, Size * (Weapon.m_VisualSize * Scale), Rotation, Alpha, Direction.x < 0}, Client()->GlobalTime(), Tint.WithAlpha(1), GlintOwner);
 		Graphics()->SetColor(Tint);
 		if(Hollow)
 			return;
@@ -835,12 +845,12 @@ void CPlayers::RenderHook(
 	}
 
 	const auto &Skin = GameClient()->m_GameSkin;
-	if(Local && ClientId >= 0 && !GameClient()->IsRenderingDummyMiniMap() && qm_glint::Style(g_Config, qm_glint::HOOK).Active())
+	if(ClientId >= 0 && !GameClient()->IsRenderingDummyMiniMap() && GlintScopeAllowsClient(GameClient(), ClientId) && qm_glint::Style(g_Config, qm_glint::HOOK).Active())
 	{
 		auto &Glint = GameClient()->m_Glint;
 		const double Time = Client()->GlobalTime();
 		const qm_glint::SPose Head{HookPos, vec2(24, 16), HookAngle, Alpha};
-		const auto Trail = Glint.Track(qm_glint::HOOK, Head, Time);
+		const auto Trail = Glint.Track(qm_glint::HOOK, Head, Time, ClientId);
 		// 钩链从钩头向玩家延伸。每一节按与钩头的距离计算转动位移，整条链共用一次速度采样。
 		const auto DrawChain = [&](bool Blur) {
 			qm_glint::CBatch Batch(*Graphics());
@@ -1151,19 +1161,20 @@ void CPlayers::RenderPlayer(
 
 			// TClient
 			const bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
-			if(g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon && !DontOthers)
+			const bool RainbowWeapon = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon && !DontOthers;
+			if(RainbowWeapon)
 				Graphics()->SetColor(GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha));
 
 			const auto DrawWeapon = [&](vec2 Center, float Rotation) {
 				const auto Target = (qm_glint::ETarget)CurrentWeapon;
-				if(Local && ClientId >= 0 && AllowEffects && qm_glint::Style(g_Config, Target).Active())
+				if(ClientId >= 0 && AllowEffects && GlintScopeAllowsClient(GameClient(), ClientId) && qm_glint::Style(g_Config, Target).Active())
 				{
 					const auto &Weapon = g_pData->m_Weapons.m_aId[CurrentWeapon];
 					vec2 Size;
 					Graphics()->GetSpriteScale(Weapon.m_pSpriteBody, Size.x, Size.y);
-					const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
+					const ColorRGBA Tint = RainbowWeapon ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
 					const bool Hollow = GameClient()->m_Glint.DrawMoving(*Graphics(), Target, 0, GameClient()->m_GameSkin.m_aSpriteWeapons[CurrentWeapon],
-						{Center, Size * Weapon.m_VisualSize, Rotation, Alpha, Direction.x < 0}, Client()->GlobalTime(), Tint.WithAlpha(1));
+						{Center, Size * Weapon.m_VisualSize, Rotation, Alpha, Direction.x < 0}, Client()->GlobalTime(), Tint.WithAlpha(1), ClientId);
 					Graphics()->SetColor(Tint);
 					if(Hollow)
 						return;
@@ -1252,7 +1263,8 @@ void CPlayers::RenderPlayer(
 			}
 			else if(Player.m_Weapon == WEAPON_NINJA)
 			{
-				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects, IsSit, WeaponSwitchOffset, WeaponSwitchAngle, false, Local && ClientId >= 0);
+				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects, IsSit, WeaponSwitchOffset, WeaponSwitchAngle, false,
+					ClientId >= 0 && GlintScopeAllowsClient(GameClient(), ClientId) ? ClientId : -1);
 
 				// HADOKEN
 				if(!Focus.m_HideMuzzleEffects &&
@@ -1296,13 +1308,13 @@ void CPlayers::RenderPlayer(
 						float OffsetX = g_pData->m_Weapons.m_aId[CurrentWeapon].m_Muzzleoffsetx;
 						WeaponPosition -= HadokenDirection * OffsetX;
 						bool Hollow = false;
-						if(Local && ClientId >= 0 && AllowEffects && qm_glint::Style(g_Config, qm_glint::SLASH).Active())
+						if(ClientId >= 0 && AllowEffects && GlintScopeAllowsClient(GameClient(), ClientId) && qm_glint::Style(g_Config, qm_glint::SLASH).Active())
 						{
 							vec2 Size;
 							Graphics()->GetSpriteScale(g_pData->m_Weapons.m_aId[CurrentWeapon].m_aSpriteMuzzles[IteX], Size.x, Size.y);
-							const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
+							const ColorRGBA Tint = RainbowWeapon ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
 							Hollow = GameClient()->m_Glint.DrawMoving(*Graphics(), qm_glint::SLASH, IteX, GameClient()->m_GameSkin.m_aaSpriteWeaponsMuzzles[CurrentWeapon][IteX],
-								{WeaponPosition, Size * 160.0f, HadOkenAngle, Alpha}, Client()->GlobalTime(), Tint.WithAlpha(1));
+								{WeaponPosition, Size * 160.0f, HadOkenAngle, Alpha}, Client()->GlobalTime(), Tint.WithAlpha(1), ClientId);
 							Graphics()->QuadsSetRotation(HadOkenAngle);
 							Graphics()->SetColor(Tint);
 						}

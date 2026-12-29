@@ -740,6 +740,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == 생존 시간, 구조 및 동결 횟수, 훅 좌우 비율의 HUD 줄과 맵 진행 막대를 추가합니다.
 
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== 무기, 파티클, 포인터, 훅 체인에 윤곽선, 외부 발광, 모션 블러, 흐르는 색상을 추가합니다.
+
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == 스코어보드에 점수 확인, 사망 후 표시, 사람이 많은 서버를 위한 스크롤, 이름 필터를 추가합니다.
 
@@ -1096,6 +1099,9 @@ Apple
 
 Apple capsule
 == Apple 캡슐
+
+Application scope
+== 적용 범위
 
 Applied to %d same-family part(s).
 == 동일 계열 부품 %d개에 적용되었습니다.
@@ -7058,6 +7064,12 @@ Gives you endless hook
 Gives you infinite jump
 == 무한 점프를 줍니다
 
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== 글린트는 내 클라이언트에서만 렌더링되므로 다른 플레이어에게는 보이지 않으며 서버 게임플레이도 바뀌지 않습니다.
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== 글린트 대상 범위: 0=본체, 1=더미, 2=다른 사람, 3=전체
+
 Glitch
 == 글리치
 
@@ -11479,6 +11491,9 @@ Phrase
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == "Stable" 또는 "Preview"를 선택하고 "자동으로 업데이트 확인"을 켜거나 끈 다음 "업데이트 확인"으로 업데이트 패널을 여세요.
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== "대상"을 선택하고 무기, 참격, 훅의 "적용 범위"를 고른 뒤 "윤곽선 및 발광"을 켜고, "렌더링 프리셋" 또는 "개인 설정"에서 "색상", "윤곽선", "빛 흐름"을 조정하세요.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == 프리셋 색상이나 사용자 지정 색상을 고른 다음 보통 또는 굵게를 선택하세요.

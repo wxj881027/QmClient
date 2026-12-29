@@ -740,6 +740,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == Добавляет в HUD строки со временем жизни, числом спасений и заморозок, соотношением хука влево/вправо и полосу прогресса карты.
 
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== Добавляет контур, свечение, размытие движения и переливающиеся цвета оружию, частицам, указателям и цепочке крюка.
+
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == Добавляет в таблицу счёта проверку очков, показ после смерти, прокрутку для людных серверов и фильтр по имени.
 
@@ -1096,6 +1099,9 @@ Apple
 
 Apple capsule
 == Капсула Apple
+
+Application scope
+== Область применения
 
 Applied to %d same-family part(s).
 == Применено к %d частям того же семейства.
@@ -7058,6 +7064,12 @@ Gives you endless hook
 Gives you infinite jump
 == Даёт вам бесконечный прыжок
 
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== Обводка отображается только на вашем клиенте: другие игроки её не видят, а игровой процесс на сервере не меняется.
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== Область действия обводки: 0=Основной ти, 1=Дамми, 2=Другие, 3=Все
+
 Glitch
 == Глитч
 
@@ -11479,6 +11491,9 @@ Phrase
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == Выберите «Stable» или «Preview», включите или отключите «Проверять обновления автоматически», затем нажмите «Проверить обновления», чтобы открыть панель обновлений.
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== Выберите «Объект», укажите «Область применения» для оружия, взмахов и крюков, включите «Контур и свечение», затем с помощью «Пресета рендеринга» или «Индивидуальных настроек» настройте «Цвет», «Контур» и «Перелив».
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Выберите пресет цвета или свой цвет, затем обычное или жирное начертание.
