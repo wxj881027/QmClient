@@ -67,7 +67,7 @@ namespace vulkan_swapchain
 #include <engine/client/backend/backend_base.h>
 #include <engine/client/backend/readback_image.h>
 #include <engine/client/backend/render_target_geometry.h>
-#include <engine/client/backend/screenshot_image.h>
+#include <engine/client/backend/target_readback.h>
 #include <engine/client/backend/material_indices.h>
 #include <engine/client/backend/vulkan/backend_vulkan.h>
 #include <engine/client/backend/vulkan/backend_vulkan_qm_ext.h>
@@ -983,34 +983,30 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		const uint8_t *m_pMapped = nullptr;
 		size_t m_Capacity = 0;
 	};
-	SReadbackBuffer m_TargetTransfer;
-	CQmVulkanTargetReadback m_TargetReadback;
-	uint64_t m_TargetReadbackFrame = 0;
+	CGraphicsTargetReadbacks<SReadbackBuffer> m_TargetReadbacks;
 
-	// 一张交换链图像独占一个按需创建的单像素缓冲。帧槽的提交栅栏也就是读回完成信号。
-	struct SPixelTransfer : SReadbackBuffer
+	// 每个交换链槽最多一份窗口读回。准星取色、吸管、截图和录像共用同一次提交的像素。
+	struct SWindowTransfer : SReadbackBuffer
 	{
+		SQmVulkanWindowCopy m_Copy;
 		CFramePixelRequest m_Request;
 		bool m_Bgra = false;
-	};
-	std::vector<uint8_t> m_vScreenshotHelper;
+		bool m_Ready = false;
+		uint64_t m_LastFullFrame = 0;
 
-	SDeviceMemoryBlock m_GetPresentedImgDataHelperMem;
-	VkCommandBuffer m_ReadbackCommandBuffer = VK_NULL_HANDLE;
-	VkImage m_GetPresentedImgDataHelperImage = VK_NULL_HANDLE;
-	uint8_t *m_pGetPresentedImgDataHelperMappedMemory = nullptr;
-	VkDeviceSize m_GetPresentedImgDataHelperMappedLayoutOffset = 0;
-	VkDeviceSize m_GetPresentedImgDataHelperMappedLayoutPitch = 0;
-	VkDeviceSize m_GetPresentedImgDataHelperMappedLayoutSize = 0;
-	uint32_t m_GetPresentedImgDataHelperWidth = 0;
-	uint32_t m_GetPresentedImgDataHelperHeight = 0;
-	VkFence m_GetPresentedImgDataHelperFence = VK_NULL_HANDLE;
-	VkImage m_PresentedSnapshotImage = VK_NULL_HANDLE;
-	SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_PresentedSnapshotMemory;
-	VkExtent2D m_PresentedSnapshotExtent{};
-	VkFormat m_PresentedSnapshotFormat = VK_FORMAT_UNDEFINED;
-	bool m_PresentedSnapshotInitialized = false;
-	bool m_PresentedSnapshotValid = false;
+		const uint8_t *Pixel(ivec2 Position) const
+		{
+			const auto Offset = m_Copy.PixelOffset(Position);
+			return m_Ready && Offset ? m_pMapped + *Offset : nullptr;
+		}
+
+		void ReadColor(ivec2 Position, ColorRGBA &Color) const
+		{
+			if(const uint8_t *p = Pixel(Position))
+				Color = ColorRGBA(p[m_Bgra ? 2 : 0] / 255.0f, p[1] / 255.0f, p[m_Bgra ? 0 : 2] / 255.0f, 1.0f);
+		}
+	};
+	std::optional<size_t> m_PresentedSlot;
 
 	std::array<VkSampler, SUPPORTED_SAMPLER_TYPE_COUNT> m_aSamplers{};
 
@@ -1239,7 +1235,7 @@ private:
 		VkSemaphore m_PresentReady = VK_NULL_HANDLE;
 		VkSemaphore m_BusyAcquire = VK_NULL_HANDLE;
 		VkFence m_SubmitFence = VK_NULL_HANDLE;
-		SPixelTransfer m_Pixel;
+		SWindowTransfer m_WindowTransfer;
 		VkFence m_UploadFence = VK_NULL_HANDLE;
 		uint64_t m_InFlightFrame = 0;
 
@@ -1663,8 +1659,7 @@ protected:
 			DestroyFrameTimestampQueries();
 			if(HasSwapChainResources())
 				CleanupVulkanSwapChain(true, true);
-			m_TargetReadback.Reset();
-			DestroyReadbackBuffer(m_TargetTransfer, m_CurImageIndex);
+			m_TargetReadbacks.Reset([this](auto &Buffer) { DestroyReadbackBuffer(Buffer, m_CurImageIndex); });
 			m_vFrameStreams.clear();
 			DestroyTextureSamplers();
 			DestroyDescriptorPools();
@@ -1705,21 +1700,6 @@ protected:
 	 * VIDEO AND SCREENSHOT HELPER
 	 ******************************/
 
-	void DestroyPresentedSnapshot()
-	{
-		if(m_PresentedSnapshotImage != VK_NULL_HANDLE)
-		{
-			vkDestroyImage(m_VKDevice, m_PresentedSnapshotImage, nullptr);
-			FreeImageMemBlock(m_PresentedSnapshotMemory);
-		}
-		m_PresentedSnapshotImage = VK_NULL_HANDLE;
-		m_PresentedSnapshotMemory = {};
-		m_PresentedSnapshotExtent = {};
-		m_PresentedSnapshotFormat = VK_FORMAT_UNDEFINED;
-		m_PresentedSnapshotInitialized = false;
-		m_PresentedSnapshotValid = false;
-	}
-
 	void DestroyReadbackBuffer(SReadbackBuffer &Buffer, size_t Image)
 	{
 		if(Buffer.m_pMapped)
@@ -1748,451 +1728,146 @@ protected:
 		return true;
 	}
 
-	static VkBufferMemoryBarrier HostReadBarrier(VkBuffer Buffer, VkDeviceSize Bytes)
-	{
-		VkBufferMemoryBarrier Host{};
-		Host.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
-		Host.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		Host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		Host.buffer = Buffer;
-		Host.size = Bytes;
-		Host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-		Host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-		return Host;
-	}
-
 	[[nodiscard]] bool PublishTargetReadback(size_t Image)
 	{
-		return m_TargetReadback.Complete(Image, m_TargetTransfer.m_pMapped, m_TargetTransfer.m_Capacity, [this] {
-			return CheckVulkanResult(InvalidateReadbackMemory(m_TargetTransfer.m_Memory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating render target readback failed.");
+		return m_TargetReadbacks.Publish(Image, [this](auto &Buffer) {
+			return CheckVulkanResult(InvalidateReadbackMemory(Buffer.m_Memory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating render target readback failed.");
 		});
 	}
 
-	[[nodiscard]] bool FlushTargetReadback()
+	// 设备已空闲且即将替换交换链，结算每个旧图像槽。未提交的命令不能冒充已完成。
+	[[nodiscard]] bool PublishIdleTargetReadbacks()
 	{
-		if(!m_TargetReadback.Pending())
+		return m_TargetReadbacks.Flush([this](auto &Request) {
+			if(const auto Image = Request.SubmittedImage())
+				return PublishTargetReadback(*Image);
+			Request.Cancel();
 			return true;
-		if(m_TargetReadback.Recording())
+		});
+	}
+
+	[[nodiscard]] bool WaitTargetReadback(CGraphicsTargetReadback &Request)
+	{
+		if(!Request.Pending())
+			return true;
+		if(Request.Recording())
 		{
 			// 同步调用方可能在下一次交换前就需要结果。正常异步路径不在这里切断绘制。
-			if(m_RenderingPaused || m_RenderTargetActive || !m_SwapRenderPassActive)
+			if(m_RenderingPaused || !m_FramePrepared || m_RenderTargetActive || !m_SwapRenderPassActive)
 			{
 				// 在另一离屏通道内不能结束交换链。只报告此笔失败，不中断当前通道或释放在用缓冲。
-				m_TargetReadback.Cancel();
+				Request.Cancel();
 				return true;
 			}
 			if(SubmitCurrentCommandsAndRestartSwapPass())
 				return true;
-			m_TargetReadback.Cancel();
+			Request.Cancel();
 			return false;
 		}
-		const size_t Image = *m_TargetReadback.SubmittedImage();
+		const size_t Image = *Request.SubmittedImage();
 		if(!CheckVulkanResult(WaitForFences(1, &m_vFrames[Image].m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()),
 			   GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for render target readback failed."))
 		{
-			m_TargetReadback.Cancel();
+			Request.Cancel();
 			return false;
 		}
 		return PublishTargetReadback(Image);
 	}
 
-	[[nodiscard]] bool RecordPixelReadback(VkCommandBuffer CommandBuffer, ivec2 Position)
+	[[nodiscard]] bool FlushTargetReadback()
 	{
-		auto &Pixel = CurrentFrame().m_Pixel;
-		dbg_assert(!Pixel.m_Request, "Readback slot still in flight");
-		Pixel.m_Bgra = m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM;
-		if(!ReserveReadbackBuffer(Pixel, 4))
+		return m_TargetReadbacks.Flush([this](auto &Request) { return WaitTargetReadback(Request); });
+	}
+
+	[[nodiscard]] bool RecordWindowReadback(VkCommandBuffer CommandBuffer, std::optional<ivec2> Pixel)
+	{
+		auto &Transfer = CurrentFrame().m_WindowTransfer;
+		dbg_assert(!Transfer.m_Request, "Readback slot still in flight");
+		const auto Copy = SQmVulkanWindowCopy::Plan(m_VKSwapImgAndViewportExtent.m_SwapImageViewport, m_VKSwapImgAndViewportExtent.GetPresentedImageViewport(), Pixel);
+		if(!Copy)
 			return false;
-
-		// 录像副本已经可读。普通取色直接从本帧已解析的交换链图像复制一个像素。
-		const VkImage Source = m_PresentedSnapshotValid ? m_PresentedSnapshotImage : m_vSwapChainImages[m_CurImageIndex];
-		const VkImageLayout FinalLayout = QmVulkanSwapFinalLayout(m_Headless);
-		auto Barrier = QmVulkanResolvedSwapCaptureBarrier(Source, FinalLayout);
-		if(!m_PresentedSnapshotValid)
+		// 窗口录制通常在这次提交后就要像素。把已经交付的上一张大缓冲随录制迁移，
+		// 避免每个交换链槽都常驻一整屏内存；仍有 GPU 或异步取色借用时绝不交换。
+		if(!Pixel && m_PresentedSlot && *m_PresentedSlot != m_CurImageIndex && Transfer.m_Capacity < Copy->m_Bytes)
 		{
-			RecordBarrier(0, 0, 1);
-			vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-				0, 0, nullptr, 0, nullptr, 1, &Barrier);
+			auto &Last = m_vFrames[*m_PresentedSlot].m_WindowTransfer;
+			if(Last.m_Ready && !Last.m_Request && Last.m_Capacity >= Copy->m_Bytes)
+				std::swap(Last, Transfer);
 		}
-		VkBufferImageCopy Region{};
-		Region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-		Region.imageOffset = {Position.x, Position.y, 0};
-		Region.imageExtent = {1, 1, 1};
-		vkCmdCopyImageToBuffer(CommandBuffer, Source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Pixel.m_Buffer, 1, &Region);
+		if(!ReserveReadbackBuffer(Transfer, Copy->m_Bytes))
+			return false;
+		Transfer.m_Copy = *Copy;
+		Transfer.m_Bgra = m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM;
+		Transfer.m_Ready = false;
+		if(!Pixel)
+			Transfer.m_LastFullFrame = m_CurFrame;
 
-		const auto Host = HostReadBarrier(Pixel.m_Buffer, 4);
-		const bool Restore = !m_PresentedSnapshotValid && FinalLayout != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-		Barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-		Barrier.newLayout = FinalLayout;
-		Barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-		Barrier.dstAccessMask = 0;
-		RecordBarrier(0, 1, Restore ? 1 : 0);
+		const VkImage Source = m_vSwapChainImages[m_CurImageIndex];
+		const auto Barriers = QmVulkanWindowCopyBarriers(Source, QmVulkanSwapFinalLayout(m_Headless), Transfer.m_Buffer, Copy->m_Bytes);
+		RecordBarrier(0, 0, 1);
+		vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+			0, 0, nullptr, 0, nullptr, 1, &Barriers.m_Source);
+		vkCmdCopyImageToBuffer(CommandBuffer, Source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Transfer.m_Buffer, 1, &Copy->m_Region);
+		const auto *pRestore = Barriers.m_Restore ? &*Barriers.m_Restore : nullptr;
+		RecordBarrier(0, 1, pRestore ? 1 : 0);
 		vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
-			0, 0, nullptr, 1, &Host, Restore ? 1 : 0, Restore ? &Barrier : nullptr);
+			0, 0, nullptr, 1, &Barriers.m_Host, pRestore ? 1 : 0, pRestore);
 		m_FrameProfileStats.m_ReadbackRequests++;
-		m_FrameProfileStats.m_ReadbackBytes += 4;
+		m_FrameProfileStats.m_ReadbackBytes += Copy->m_Bytes;
 		return true;
 	}
 
-	[[nodiscard]] bool PublishFramePixel(SPixelTransfer &Pixel)
+	// 调用前已确认对应提交完成。多次读取使用同一份映射，不逐次等待或重新使缓存失效。
+	[[nodiscard]] bool PublishWindowReadback(size_t Slot)
 	{
-		if(!Pixel.m_Request)
+		auto &Transfer = m_vFrames[Slot].m_WindowTransfer;
+		if(!Transfer.m_Ready)
+		{
+			if(!CheckVulkanResult(InvalidateReadbackMemory(Transfer.m_Memory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating window readback failed."))
+				return false;
+			Transfer.m_Ready = true;
+		}
+		if(Transfer.m_Request)
+		{
+			if(const uint8_t *p = Transfer.Pixel(Transfer.m_Request.m_Position))
+				Transfer.m_Request.Publish(p[Transfer.m_Bgra ? 2 : 0], p[1], p[Transfer.m_Bgra ? 0 : 2]);
+			Transfer.m_Request = {};
+		}
+		return true;
+	}
+
+	[[nodiscard]] bool FinishWindowReadback(size_t Slot)
+	{
+		auto &Frame = m_vFrames[Slot];
+		if(Frame.m_WindowTransfer.m_Ready)
 			return true;
-		if(!CheckVulkanResult(InvalidateReadbackMemory(Pixel.m_Memory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating frame pixel failed."))
+		return CheckVulkanResult(WaitForFences(1, &Frame.m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()),
+			       GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for window readback failed.") &&
+		       PublishWindowReadback(Slot);
+	}
+
+	[[nodiscard]] bool FinishPixelReadback(ivec2 Position, ColorRGBA &Color)
+	{
+		if(!FinishWindowReadback(m_CurImageIndex))
 			return false;
-		Pixel.m_Request.Publish(Pixel.m_pMapped[Pixel.m_Bgra ? 2 : 0], Pixel.m_pMapped[1], Pixel.m_pMapped[Pixel.m_Bgra ? 0 : 2]);
-		Pixel.m_Request = {};
+		CurrentFrame().m_WindowTransfer.ReadColor(Position, Color);
 		return true;
-	}
-
-	[[nodiscard]] bool FinishPixelReadback(ColorRGBA &Color)
-	{
-		auto &Pixel = CurrentFrame().m_Pixel;
-		// 调用方在本帧结束就需要结果。等原绘制栅栏，不额外提交命令，也不改成取上一帧的颜色。
-		if(!CheckVulkanResult(WaitForFences(1, &CurrentFrame().m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for pixel readback failed.") ||
-			!CheckVulkanResult(InvalidateReadbackMemory(Pixel.m_Memory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating pixel readback failed."))
-			return false;
-		const bool Bgra = Pixel.m_Bgra;
-		Color = ColorRGBA(Pixel.m_pMapped[Bgra ? 2 : 0] / 255.0f, Pixel.m_pMapped[1] / 255.0f, Pixel.m_pMapped[Bgra ? 0 : 2] / 255.0f, 1.0f);
-		return true;
-	}
-
-	[[nodiscard]] bool RecordPresentedSnapshot(VkCommandBuffer CommandBuffer)
-	{
-		const VkExtent2D Extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
-		if(m_PresentedSnapshotImage == VK_NULL_HANDLE || m_PresentedSnapshotExtent.width != Extent.width || m_PresentedSnapshotExtent.height != Extent.height || m_PresentedSnapshotFormat != m_VKSurfFormat.format)
-		{
-			// 尺寸变化时先等旧副本的 GPU 使用结束；不等待当前尚未提交的录制帧。
-			if(!CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for snapshot resize failed."))
-				return false;
-			DestroyPresentedSnapshot();
-			if(!CreateImage(Extent.width, Extent.height, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL,
-				   m_PresentedSnapshotImage, m_PresentedSnapshotMemory, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_SAMPLE_COUNT_1_BIT))
-			{
-				if(!m_HasError)
-					SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Creating presented snapshot failed.");
-				return false;
-			}
-			m_PresentedSnapshotExtent = Extent;
-			m_PresentedSnapshotFormat = m_VKSurfFormat.format;
-		}
-		RecordQmVulkanSnapshotCopy(m_vSwapChainImages[m_CurImageIndex], QmVulkanSwapFinalLayout(m_Headless), m_PresentedSnapshotImage, Extent, m_PresentedSnapshotInitialized, [this, CommandBuffer](VkPipelineStageFlags SourceStage, VkPipelineStageFlags DestinationStage, const VkImageMemoryBarrier &Barrier) {
-				RecordBarrier(0, 0, 1);
-				vkCmdPipelineBarrier(CommandBuffer, SourceStage, DestinationStage, 0, 0, nullptr, 0, nullptr, 1, &Barrier); }, [CommandBuffer](VkImage Source, VkImage Destination, const VkImageCopy &Region) { vkCmdCopyImage(CommandBuffer, Source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &Region); });
-		m_PresentedSnapshotInitialized = true;
-		m_PresentedSnapshotValid = true;
-		return true;
-	}
-
-	[[nodiscard]] bool BeginReadbackCommandBuffer()
-	{
-		// 已呈现画面的截图使用独立命令缓冲，避免重置在途帧的上传和绘制命令。
-		if(m_ReadbackCommandBuffer == VK_NULL_HANDLE)
-		{
-			VkCommandBufferAllocateInfo Info{};
-			Info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-			Info.commandPool = m_PrimaryPool;
-			Info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-			Info.commandBufferCount = 1;
-			if(!CheckVulkanResult(vkAllocateCommandBuffers(m_VKDevice, &Info, &m_ReadbackCommandBuffer), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Allocating readback command buffer failed."))
-				return false;
-		}
-		if(!CheckVulkanResult(vkResetCommandBuffer(m_ReadbackCommandBuffer, 0), GFX_ERROR_TYPE_RENDER_RECORDING, "Resetting readback command buffer failed."))
-			return false;
-		VkCommandBufferBeginInfo Info{};
-		Info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-		Info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-		return CheckVulkanResult(vkBeginCommandBuffer(m_ReadbackCommandBuffer, &Info), GFX_ERROR_TYPE_RENDER_RECORDING, "Beginning readback command buffer failed.");
-	}
-
-	[[nodiscard]] bool PreparePresentedImageDataImage(uint8_t *&pResImageData, uint32_t Width, uint32_t Height, bool NeedsFence)
-	{
-		bool NeedsNewImg = Width != m_GetPresentedImgDataHelperWidth || Height != m_GetPresentedImgDataHelperHeight;
-		if(m_GetPresentedImgDataHelperImage == VK_NULL_HANDLE || NeedsNewImg)
-		{
-			if(m_GetPresentedImgDataHelperImage != VK_NULL_HANDLE)
-			{
-				DeletePresentedImageDataImage();
-			}
-			m_GetPresentedImgDataHelperWidth = Width;
-			m_GetPresentedImgDataHelperHeight = Height;
-
-			VkImageCreateInfo ImageInfo{};
-			ImageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-			ImageInfo.imageType = VK_IMAGE_TYPE_2D;
-			ImageInfo.extent.width = Width;
-			ImageInfo.extent.height = Height;
-			ImageInfo.extent.depth = 1;
-			ImageInfo.mipLevels = 1;
-			ImageInfo.arrayLayers = 1;
-			ImageInfo.format = VK_FORMAT_R8G8B8A8_UNORM;
-			ImageInfo.tiling = VK_IMAGE_TILING_LINEAR;
-			ImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-			ImageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-			ImageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-			ImageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-
-			if(!CheckVulkanResult(vkCreateImage(m_VKDevice, &ImageInfo, nullptr, &m_GetPresentedImgDataHelperImage), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Creating readback image failed."))
-				return false;
-			// Create memory to back up the image
-			VkMemoryRequirements MemRequirements;
-			vkGetImageMemoryRequirements(m_VKDevice, m_GetPresentedImgDataHelperImage, &MemRequirements);
-			const auto MemoryType = FindMemoryType(MemRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
-			if(!MemoryType)
-			{
-				DeletePresentedImageDataImage();
-				return false;
-			}
-
-			VkMemoryAllocateInfo MemAllocInfo{};
-			MemAllocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-			MemAllocInfo.allocationSize = MemRequirements.size;
-			MemAllocInfo.memoryTypeIndex = MemoryType->m_Index;
-
-			m_GetPresentedImgDataHelperMem.m_Properties = MemoryType->m_Properties;
-			if(!CheckVulkanResult(vkAllocateMemory(m_VKDevice, &MemAllocInfo, nullptr, &m_GetPresentedImgDataHelperMem.m_Mem), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Allocating readback memory failed.") ||
-				!CheckVulkanResult(vkBindImageMemory(m_VKDevice, m_GetPresentedImgDataHelperImage, m_GetPresentedImgDataHelperMem.m_Mem, 0), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Binding readback memory failed."))
-			{
-				DeletePresentedImageDataImage();
-				return false;
-			}
-
-			VkImageSubresource SubResource{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
-			VkSubresourceLayout SubResourceLayout;
-			vkGetImageSubresourceLayout(m_VKDevice, m_GetPresentedImgDataHelperImage, &SubResource, &SubResourceLayout);
-
-			readback_image::SRgbaLayout Layout;
-			if(SubResourceLayout.offset > MemRequirements.size || SubResourceLayout.size > MemRequirements.size - SubResourceLayout.offset ||
-				!readback_image::GetRgbaLayout(Width, Height, SubResourceLayout.rowPitch, SubResourceLayout.size, Layout) ||
-				SubResourceLayout.offset > static_cast<uint64_t>(std::numeric_limits<ptrdiff_t>::max()) - Layout.m_SourceBytes)
-			{
-				DeletePresentedImageDataImage();
-				return false;
-			}
-
-			if(!CheckVulkanResult(vkMapMemory(m_VKDevice, m_GetPresentedImgDataHelperMem.m_Mem, 0, VK_WHOLE_SIZE, 0, (void **)&m_pGetPresentedImgDataHelperMappedMemory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Mapping readback memory failed."))
-			{
-				DeletePresentedImageDataImage();
-				return false;
-			}
-			m_GetPresentedImgDataHelperMappedLayoutOffset = SubResourceLayout.offset;
-			m_GetPresentedImgDataHelperMappedLayoutPitch = SubResourceLayout.rowPitch;
-			m_GetPresentedImgDataHelperMappedLayoutSize = SubResourceLayout.size;
-			m_pGetPresentedImgDataHelperMappedMemory += m_GetPresentedImgDataHelperMappedLayoutOffset;
-		}
-		if(NeedsFence && m_GetPresentedImgDataHelperFence == VK_NULL_HANDLE)
-		{
-			VkFenceCreateInfo FenceInfo{};
-			FenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-			FenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-			if(!CheckVulkanResult(vkCreateFence(m_VKDevice, &FenceInfo, nullptr, &m_GetPresentedImgDataHelperFence), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Creating readback fence failed."))
-			{
-				DeletePresentedImageDataImage();
-				return false;
-			}
-		}
-		pResImageData = m_pGetPresentedImgDataHelperMappedMemory;
-		return true;
-	}
-
-	void DeletePresentedImageDataImage()
-	{
-		if(m_GetPresentedImgDataHelperImage != VK_NULL_HANDLE)
-		{
-			vkDestroyFence(m_VKDevice, m_GetPresentedImgDataHelperFence, nullptr);
-
-			m_GetPresentedImgDataHelperFence = VK_NULL_HANDLE;
-
-			vkDestroyImage(m_VKDevice, m_GetPresentedImgDataHelperImage, nullptr);
-			if(m_pGetPresentedImgDataHelperMappedMemory != nullptr)
-				vkUnmapMemory(m_VKDevice, m_GetPresentedImgDataHelperMem.m_Mem);
-			if(m_GetPresentedImgDataHelperMem.m_Mem != VK_NULL_HANDLE)
-				vkFreeMemory(m_VKDevice, m_GetPresentedImgDataHelperMem.m_Mem, nullptr);
-
-			m_GetPresentedImgDataHelperImage = VK_NULL_HANDLE;
-			m_GetPresentedImgDataHelperMem = {};
-			m_pGetPresentedImgDataHelperMappedMemory = nullptr;
-			m_GetPresentedImgDataHelperMappedLayoutOffset = 0;
-			m_GetPresentedImgDataHelperMappedLayoutPitch = 0;
-			m_GetPresentedImgDataHelperMappedLayoutSize = 0;
-
-			m_GetPresentedImgDataHelperWidth = 0;
-			m_GetPresentedImgDataHelperHeight = 0;
-		}
-	}
-
-	[[nodiscard]] bool GetPresentedImageDataImpl(uint32_t &Width, uint32_t &Height, CImageInfo::EImageFormat &Format, std::vector<uint8_t> &vDstData, bool ResetAlpha, std::optional<ivec2> PixelOffset)
-	{
-		bool IsB8G8R8A8 = m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM;
-		bool UsesRGBALikeFormat = m_VKSurfFormat.format == VK_FORMAT_R8G8B8A8_UNORM || IsB8G8R8A8;
-		if(UsesRGBALikeFormat && m_PresentedSnapshotValid && m_PresentedSnapshotImage != VK_NULL_HANDLE)
-		{
-			auto Viewport = m_VKSwapImgAndViewportExtent.GetPresentedImageViewport();
-			VkOffset3D SrcOffset;
-			if(PixelOffset.has_value())
-			{
-				// 窗口尺寸可能已改变，取色坐标仍需落在实际提交的图像内。
-				if(!vulkan_swapchain::ContainsPixel(m_PresentedSnapshotExtent, {PixelOffset->x, PixelOffset->y}))
-					return false;
-				SrcOffset.x = PixelOffset->x;
-				SrcOffset.y = PixelOffset->y;
-				Width = 1;
-				Height = 1;
-			}
-			else
-			{
-				SrcOffset.x = 0;
-				SrcOffset.y = 0;
-				Width = Viewport.width;
-				Height = Viewport.height;
-			}
-			SrcOffset.z = 0;
-			Format = CImageInfo::FORMAT_RGBA;
-
-			readback_image::SRgbaLayout PackedLayout;
-			if(!readback_image::GetRgbaLayout(Width, Height, static_cast<uint64_t>(Width) * 4, std::numeric_limits<uint64_t>::max(), PackedLayout))
-				return false;
-
-			if(!BeginReadbackCommandBuffer())
-				return false;
-			VkCommandBuffer &CommandBuffer = m_ReadbackCommandBuffer;
-			uint8_t *pResImageData;
-			if(!PreparePresentedImageDataImage(pResImageData, Width, Height, true))
-				return false;
-
-			const VkImage SnapshotImage = m_PresentedSnapshotImage;
-
-			if(!ImageBarrier(CommandBuffer, m_GetPresentedImgDataHelperImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL))
-				return false;
-
-			// If source and destination support blit we'll blit as this also does automatic format conversion (e.g. from BGR to RGB)
-			if(m_OptimalSwapChainImageBlitting && m_LinearRGBAImageBlitting)
-			{
-				VkOffset3D BlitSize;
-				BlitSize.x = Width;
-				BlitSize.y = Height;
-				BlitSize.z = 1;
-
-				VkImageBlit ImageBlitRegion{};
-				ImageBlitRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-				ImageBlitRegion.srcSubresource.layerCount = 1;
-				ImageBlitRegion.srcOffsets[0] = SrcOffset;
-				ImageBlitRegion.srcOffsets[1] = {SrcOffset.x + BlitSize.x, SrcOffset.y + BlitSize.y, SrcOffset.z + BlitSize.z};
-				ImageBlitRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-				ImageBlitRegion.dstSubresource.layerCount = 1;
-				ImageBlitRegion.dstOffsets[1] = BlitSize;
-
-				// Issue the blit command
-				vkCmdBlitImage(CommandBuffer, SnapshotImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-					m_GetPresentedImgDataHelperImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-					1, &ImageBlitRegion, VK_FILTER_NEAREST);
-
-				// transformed to RGBA
-				IsB8G8R8A8 = false;
-			}
-			else
-			{
-				// Otherwise use image copy (requires us to manually flip components)
-				VkImageCopy ImageCopyRegion{};
-				ImageCopyRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-				ImageCopyRegion.srcSubresource.layerCount = 1;
-				ImageCopyRegion.srcOffset = SrcOffset;
-				ImageCopyRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-				ImageCopyRegion.dstSubresource.layerCount = 1;
-				ImageCopyRegion.extent.width = Width;
-				ImageCopyRegion.extent.height = Height;
-				ImageCopyRegion.extent.depth = 1;
-
-				// Issue the copy command
-				vkCmdCopyImage(CommandBuffer, SnapshotImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-					m_GetPresentedImgDataHelperImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-					1, &ImageCopyRegion);
-			}
-
-			if(!ImageBarrier(CommandBuffer, m_GetPresentedImgDataHelperImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL))
-				return false;
-
-			VkResult EndCommandBufferResult = vkEndCommandBuffer(CommandBuffer);
-			if(EndCommandBufferResult != VK_SUCCESS)
-			{
-				const char *pErr = CheckVulkanCriticalError(EndCommandBufferResult);
-				if(pErr != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Ending presented image data command buffer failed: %s.", pErr);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Ending presented image data command buffer failed.");
-				return false;
-			}
-
-			VkSubmitInfo SubmitInfo{};
-			SubmitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-			SubmitInfo.commandBufferCount = 1;
-			SubmitInfo.pCommandBuffers = &CommandBuffer;
-
-			VkResult ResetFenceResult = vkResetFences(m_VKDevice, 1, &m_GetPresentedImgDataHelperFence);
-			if(ResetFenceResult != VK_SUCCESS)
-			{
-				const char *pErr = CheckVulkanCriticalError(ResetFenceResult);
-				if(pErr != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Resetting presented image data fence failed: %s.", pErr);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Resetting presented image data fence failed.");
-				return false;
-			}
-
-			VkResult QueueSubmitResult = QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, m_GetPresentedImgDataHelperFence);
-			if(QueueSubmitResult != VK_SUCCESS)
-			{
-				const char *pErr = CheckVulkanCriticalError(QueueSubmitResult);
-				if(pErr != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Submitting presented image data command buffer failed: %s.", pErr);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Submitting presented image data command buffer failed.");
-				return false;
-			}
-			VkResult WaitForFencesResult = WaitForFences(1, &m_GetPresentedImgDataHelperFence, VK_TRUE, std::numeric_limits<uint64_t>::max());
-			if(WaitForFencesResult != VK_SUCCESS)
-			{
-				const char *pErr = CheckVulkanCriticalError(WaitForFencesResult);
-				if(pErr != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for presented image data fence failed: %s.", pErr);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for presented image data fence failed.");
-				return false;
-			}
-
-			const VkResult InvalidateResult = InvalidateReadbackMemory(m_GetPresentedImgDataHelperMem);
-			if(InvalidateResult != VK_SUCCESS)
-			{
-				const char *pErr = CheckVulkanCriticalError(InvalidateResult);
-				if(pErr != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating presented image data failed: %s.", pErr);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating presented image data failed.");
-				return false;
-			}
-
-			m_FrameProfileStats.m_ReadbackRequests++;
-			m_FrameProfileStats.m_ReadbackBytes += static_cast<uint64_t>(Height) * m_GetPresentedImgDataHelperMappedLayoutPitch;
-			return readback_image::PackRgba(vDstData, pResImageData, Width, Height,
-				m_GetPresentedImgDataHelperMappedLayoutPitch, m_GetPresentedImgDataHelperMappedLayoutSize, IsB8G8R8A8, ResetAlpha);
-		}
-		else
-		{
-			if(!UsesRGBALikeFormat)
-			{
-				dbg_msg("vulkan", "swap chain image was not in a RGBA like format.");
-			}
-			else
-			{
-				dbg_msg("vulkan", "swap chain image was not ready to be copied.");
-			}
-			return false;
-		}
 	}
 
 	[[nodiscard]] bool GetPresentedImageData(uint32_t &Width, uint32_t &Height, CImageInfo::EImageFormat &Format, std::vector<uint8_t> &vDstData) override
 	{
-		return GetPresentedImageDataImpl(Width, Height, Format, vDstData, false, {});
+		if(!m_PresentedSlot || !FinishWindowReadback(*m_PresentedSlot))
+			return false;
+		const auto &Transfer = m_vFrames[*m_PresentedSlot].m_WindowTransfer;
+		Width = Transfer.m_Copy.m_Viewport.width;
+		Height = Transfer.m_Copy.m_Viewport.height;
+		Format = CImageInfo::FORMAT_RGBA;
+		// 保持原有设备的窗口录像 alpha 语义。过去只能用 BGRA 原始拷贝的设备输出不透明像素。
+		using readback_image::EChannels;
+		const auto Channels = !Transfer.m_Bgra                                             ? EChannels::RGBA :
+				      m_OptimalSwapChainImageBlitting && m_LinearRGBAImageBlitting ? EChannels::BGRA :
+												     EChannels::BGRA_OPAQUE;
+		return readback_image::PackRgba(vDstData, Transfer.m_pMapped, Width, Height, Transfer.m_Copy.RowBytes(), Transfer.m_Copy.m_Bytes, Channels);
 	}
 
 	/************************
@@ -2760,7 +2435,7 @@ protected:
 			return CheckVulkanResult(Result, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "vkQueueSubmit (frame) failed.");
 		}
 		m_AcquireSemaphoreConsumed = true;
-		m_TargetReadback.Submit(m_CurImageIndex);
+		m_TargetReadbacks.Submit(m_CurImageIndex);
 		if(FinalSegment)
 		{
 			Frame.m_InFlightFrame = m_CurFrame;
@@ -2841,19 +2516,16 @@ protected:
 		// CVideo::Stop() 被 WaitForIdle 阻塞，录像对象在本帧内不会销毁。
 		const IVideo *pVideo = IVideo::Current();
 		// 窗口销毁只排空当前录制，不向录像提交新的游戏帧。
-		CaptureSnapshot = CaptureSnapshot || (pPresented && pVideo && pVideo->IsRecording());
+		CaptureSnapshot = CaptureSnapshot || (pPresented && pVideo && pVideo->NeedsPresentedImage());
 #endif
 		const bool Rgba = m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM || m_VKSurfFormat.format == VK_FORMAT_R8G8B8A8_UNORM;
 		CaptureSnapshot = CaptureSnapshot && Rgba;
 		const ivec2 Position = pPixel ? pPixel->m_Position : Sample.m_Position;
-		const bool CapturePixel = (pPixel || Sample) && Rgba && vulkan_swapchain::ContainsPixel(m_VKSwapImgAndViewportExtent.m_SwapImageViewport,
-			{Position.x, Position.y});
-		m_PresentedSnapshotValid = false;
-		// 必须在 Present 释放交换链图像之前复制，读回阶段只访问自有副本。
-		if(CaptureSnapshot && !RecordPresentedSnapshot(CommandBuffer))
+		const bool CapturePixel = (pPixel || Sample.Pending()) && Rgba && vulkan_swapchain::ContainsPixel(m_VKSwapImgAndViewportExtent.m_SwapImageViewport, {Position.x, Position.y});
+		// 呈现前只复制一次。没有截图或窗口录像时，取色继续仅传输一个像素。
+		if((CaptureSnapshot || CapturePixel) && !RecordWindowReadback(CommandBuffer, CaptureSnapshot ? std::nullopt : std::optional<ivec2>(Position)))
 			return false;
-		if(CapturePixel && !RecordPixelReadback(CommandBuffer, Position))
-			return false;
+		m_PresentedSlot.reset();
 
 #if defined(QMCLIENT_TRACY_ENABLED)
 		// GPU 区结果回收：Collect 会把查询池重置录进缓冲，必须在 End 之前调用。
@@ -2863,10 +2535,12 @@ protected:
 		if(!SubmitGraphicsCommands(true))
 			return false;
 		// 提交成功才交给帧槽。异步取色不另行提交或等待，编辑器同步取色仍可在本帧读取。
+		if(CaptureSnapshot)
+			m_PresentedSlot = m_CurImageIndex;
 		if(CapturePixel && !pPixel)
-			CurrentFrame().m_Pixel.m_Request = Sample;
+			CurrentFrame().m_WindowTransfer.m_Request = Sample;
 		if(m_Headless)
-			return !CapturePixel || !pPixel || FinishPixelReadback(*pPixel->m_pColor);
+			return !CapturePixel || !pPixel || FinishPixelReadback(Position, *pPixel->m_pColor);
 
 		std::swap(CurrentFrame().m_BusyAcquire, m_AcquireImageSemaphore);
 
@@ -2916,7 +2590,7 @@ protected:
 			}
 		}
 
-		if(CapturePixel && pPixel && !FinishPixelReadback(*pPixel->m_pColor))
+		if(CapturePixel && pPixel && !FinishPixelReadback(Position, *pPixel->m_pColor))
 			return false;
 		if(m_FrameProfilingActive)
 		{
@@ -3011,8 +2685,17 @@ protected:
 			Frame.m_InFlightFrame = 0;
 			RecycleFrameStreams(m_CurImageIndex);
 		}
-		if(!PublishFramePixel(Frame.m_Pixel) || !PublishTargetReadback(m_CurImageIndex))
+		auto &Window = Frame.m_WindowTransfer;
+		if((Window.m_Request || m_PresentedSlot == m_CurImageIndex) && !PublishWindowReadback(m_CurImageIndex))
 			return false;
+		if(!PublishTargetReadback(m_CurImageIndex))
+			return false;
+		// 只在所属帧已完成时归还大页，准星之后仍只需四个字节。
+		if(Window.m_Capacity > 4 && m_PresentedSlot != m_CurImageIndex && m_CurFrame > Window.m_LastFullFrame && m_CurFrame - Window.m_LastFullFrame > 600)
+		{
+			DestroyReadbackBuffer(Window, m_CurImageIndex);
+			Window = {};
+		}
 		ReadFrameTimestampQuery(m_CurImageIndex);
 		ReadMemoryTimestampQuery(m_CurImageIndex);
 
@@ -3022,7 +2705,7 @@ protected:
 		{
 			auto &IdleFrame = m_vFrames[FrameImageIndex];
 			const bool Reclaim = IdleFrame.m_InFlightFrame != 0 && m_CurFrame - IdleFrame.m_InFlightFrame > m_SwapChainImageCount;
-			if(Reclaim || IdleFrame.m_Pixel.m_Request || m_TargetReadback.SubmittedFor(FrameImageIndex))
+			if(Reclaim || IdleFrame.m_WindowTransfer.m_Request || m_TargetReadbacks.SubmittedFor(FrameImageIndex))
 			{
 				const VkResult UnusedFrameFenceStatus = vkGetFenceStatus(m_VKDevice, m_vFrames[FrameImageIndex].m_SubmitFence);
 				if(UnusedFrameFenceStatus == VK_NOT_READY)
@@ -3036,7 +2719,7 @@ protected:
 						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed.");
 					return false;
 				}
-				if(!PublishFramePixel(IdleFrame.m_Pixel) || !PublishTargetReadback(FrameImageIndex))
+				if((IdleFrame.m_WindowTransfer.m_Request && !PublishWindowReadback(FrameImageIndex)) || !PublishTargetReadback(FrameImageIndex))
 					return false;
 				if(!Reclaim)
 					continue;
@@ -3051,8 +2734,7 @@ protected:
 		// 短时爆发结束后逐步释放未复用的页，避免集中销毁产生新的帧时间尖峰。
 		if(m_CurFrame > 600 && (m_CurFrame & 15) == 0)
 		{
-			if(m_TargetTransfer.m_Buffer && !m_TargetReadback.Pending() && m_CurFrame - m_TargetReadbackFrame > 600)
-				DestroyReadbackBuffer(m_TargetTransfer, m_CurImageIndex);
+			m_TargetReadbacks.Trim(m_CurFrame, [this](auto &Buffer) { DestroyReadbackBuffer(Buffer, m_CurImageIndex); });
 			for(auto &Stream : m_vFrameStreams)
 				if(Stream.Trim(m_CurFrame - 600, 1))
 					break;
@@ -3120,9 +2802,10 @@ protected:
 			// 让主线程可以先把下一帧命令缓冲交进来。
 			m_FramePrepared = false;
 		}
-		// else only execute the memory command buffer
+		// 暂停期间只提交上传，上一张图像不得作为本帧的读回结果。
 		else
 		{
+			m_PresentedSlot.reset();
 			if(!PureMemoryFrame())
 				return false;
 			if(std::exchange(m_RetryAcquireNextFrame, false))
@@ -6411,7 +6094,6 @@ public:
 #endif
 		if(m_PrimaryPool != VK_NULL_HANDLE)
 			vkDestroyCommandPool(m_VKDevice, std::exchange(m_PrimaryPool, VkCommandPool{}), nullptr);
-		m_ReadbackCommandBuffer = VK_NULL_HANDLE;
 	}
 
 	[[nodiscard]] bool CreateCommandBuffers()
@@ -6441,6 +6123,7 @@ public:
 			for(auto &Lane : Frame.m_vLanes)
 				Lane.Release([this](VkCommandPool Pool) { vkDestroyCommandPool(m_VKDevice, Pool, nullptr); });
 		}
+		m_PresentedSlot.reset();
 		m_vFrames.clear();
 		m_vHelperThreadDrawCommandBuffers.clear();
 	}
@@ -6619,7 +6302,6 @@ public:
 			}
 			m_vMeshes3D.clear();
 			m_In3DPass = false;
-			DestroyPresentedSnapshot();
 
 			for(auto &BufferObject : m_vBufferObjects)
 			{
@@ -6637,15 +6319,14 @@ public:
 		m_vDrawCommandStates.clear();
 		DestroyFrameTimestampQueries();
 
-		m_TargetReadback.Reset();
-		DestroyReadbackBuffer(m_TargetTransfer, m_CurImageIndex);
+		m_TargetReadbacks.Reset([this](auto &Buffer) { DestroyReadbackBuffer(Buffer, m_CurImageIndex); });
 		m_vFrameStreams.clear();
 		m_vStreamWrites.clear();
 
 		for(size_t i = 0; i < m_vFrames.size(); ++i)
 		{
-			DestroyReadbackBuffer(m_vFrames[i].m_Pixel, i);
-			m_vFrames[i].m_Pixel.m_Request = {};
+			DestroyReadbackBuffer(m_vFrames[i].m_WindowTransfer, i);
+			m_vFrames[i].m_WindowTransfer = {};
 			ClearFrameData(i, !IsLastCleanup);
 		}
 
@@ -6659,8 +6340,6 @@ public:
 
 			DestroyTextureSamplers();
 			DestroyDescriptorPools();
-
-			DeletePresentedImageDataImage();
 		}
 		else
 		{
@@ -6707,8 +6386,8 @@ public:
 			m_VKDevice = VK_NULL_HANDLE;
 		}
 		// 等待设备失败时可能跳过常规子资源清理。此时只能解除 CPU 借用，不向已销毁的设备发调用。
-		m_TargetReadback.Reset();
-		m_TargetTransfer = {};
+		m_PresentedSlot.reset();
+		m_TargetReadbacks.Reset([](auto &Buffer) { Buffer = {}; });
 		m_vFrameStreams.clear();
 		m_vStreamWrites.clear();
 
@@ -6736,7 +6415,7 @@ public:
 		if(m_Headless)
 			return 0;
 		const int64_t QmRecreateStart = time_get();
-		m_PresentedSnapshotValid = false;
+		m_PresentedSlot.reset();
 		VkResult WaitIdleResult = DeviceWaitIdle();
 		if(WaitIdleResult != VK_SUCCESS)
 		{
@@ -6758,7 +6437,7 @@ public:
 		}
 
 		// 已在帧边界等到设备空闲。即使交换链图像数不变，也要在申请新附件前归还旧目标。
-		if(auto PendingImage = m_TargetReadback.SubmittedImage(); PendingImage && !PublishTargetReadback(*PendingImage))
+		if(!PublishIdleTargetReadbacks())
 			return -1;
 		ReclaimRenderTargetsAfterGraphicsIdle();
 		const uint32_t OldSwapChainImageCount = m_SwapChainImageCount;
@@ -8407,11 +8086,14 @@ public:
 			return ERunCommandReturnTypes::RUN_COMMAND_COMMAND_ERROR;
 		}
 
-		// 结算已提交的离屏读回不需要获取下一张窗口图像，最小化窗口时也要能排空。
-		if(pBaseCommand->m_Cmd == CCommandBuffer::CMD_RENDER_TARGET_READBACK_FLUSH && !m_FramePrepared)
-			return FlushTargetReadback() ? RUN_COMMAND_COMMAND_HANDLED : RUN_COMMAND_COMMAND_ERROR;
+		// 已提交的离屏读回或同一次呈现的重复取色不需要提前获取下一张窗口图像。
+		using TCmd = CCommandBuffer;
+		const auto AlreadyPresented = [](const auto *pCommand) { return pCommand->m_pSwapped && *pCommand->m_pSwapped; };
+		const bool ReadSubmitted = !m_FramePrepared && (pBaseCommand->m_Cmd == TCmd::CMD_RENDER_TARGET_READBACK_FLUSH ||
+								       (pBaseCommand->m_Cmd == TCmd::CMD_TRY_SWAP_AND_READ_PIXEL && AlreadyPresented(static_cast<const TCmd::SCommand_TrySwapAndReadPixel *>(pBaseCommand))) ||
+								       (pBaseCommand->m_Cmd == TCmd::CMD_TRY_SWAP_AND_SCREENSHOT && AlreadyPresented(static_cast<const TCmd::SCommand_TrySwapAndScreenshot *>(pBaseCommand))));
 
-		if(!LifecycleCommand && m_VulkanInitializationComplete && !m_RenderingPaused && !m_FramePrepared)
+		if(!LifecycleCommand && m_VulkanInitializationComplete && !m_RenderingPaused && !m_FramePrepared && !ReadSubmitted)
 		{
 			// StartCommands 已经把本命令缓冲的统计计入当前帧；
 			// PrepareFrame 会重置帧画像，这里在成功准备后补回，避免丢计数。
@@ -8817,6 +8499,8 @@ public:
 
 	[[nodiscard]] bool Cmd_ReadPixel(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pCommand)
 	{
+		if(!pCommand->m_pSwapped || !pCommand->m_pColor)
+			return true;
 		*pCommand->m_pColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 		if(!*pCommand->m_pSwapped)
 		{
@@ -8826,19 +8510,19 @@ public:
 			return true;
 		}
 
-		// 同一帧已截图并呈现。只能读取截图副本，不能再次访问已交还的交换链图像。
-		if(m_RenderingPaused)
+		// 同一帧已截图并呈现。直接读取该提交留下的映射，不能再次访问交换链。
+		if(m_RenderingPaused || !m_PresentedSlot)
 			return true;
-		uint32_t Width, Height;
-		CImageInfo::EImageFormat Format;
-		std::vector<uint8_t> vPixel;
-		if(GetPresentedImageDataImpl(Width, Height, Format, vPixel, false, pCommand->m_Position))
-			*pCommand->m_pColor = ColorRGBA(vPixel[0] / 255.0f, vPixel[1] / 255.0f, vPixel[2] / 255.0f, 1.0f);
+		if(!FinishWindowReadback(*m_PresentedSlot))
+			return false;
+		m_vFrames[*m_PresentedSlot].m_WindowTransfer.ReadColor(pCommand->m_Position, *pCommand->m_pColor);
 		return true;
 	}
 
 	[[nodiscard]] bool Cmd_Screenshot(const CCommandBuffer::SCommand_TrySwapAndScreenshot *pCommand)
 	{
+		if(!pCommand->m_pSwapped || !pCommand->m_pImage)
+			return true;
 		pCommand->m_pImage->Free();
 		// 暂停时本帧只提交上传，不能把录像仍可读取的上一帧副本作为新截图。
 		// 下一帧重试获取交换链图像的路径会在 NextFrame 内解除暂停。
@@ -8849,21 +8533,15 @@ public:
 		if(Paused)
 			return true;
 
-		uint32_t Width = 0;
-		uint32_t Height = 0;
-		CImageInfo::EImageFormat Format = CImageInfo::FORMAT_UNDEFINED;
-		if(GetPresentedImageDataImpl(Width, Height, Format, m_vScreenshotHelper, false, {}) && Format == CImageInfo::FORMAT_RGBA)
-		{
-			screenshot_image::CaptureRgba(*pCommand->m_pImage, Width, Height, screenshot_image::ERowOrder::TOP_DOWN,
-				[&](uint8_t *pData, size_t DataBytes) {
-					if(m_vScreenshotHelper.size() < DataBytes)
-						return false;
-					mem_copy(pData, m_vScreenshotHelper.data(), DataBytes);
-					return true;
-				});
-		}
-
-		return true;
+		if(!m_PresentedSlot)
+			return true;
+		if(!FinishWindowReadback(*m_PresentedSlot))
+			return false;
+		const auto &Transfer = m_vFrames[*m_PresentedSlot].m_WindowTransfer;
+		const auto Viewport = Transfer.m_Copy.m_Viewport;
+		return CompleteGraphicsTargetReadback(*pCommand->m_pImage, Transfer.m_pMapped, Viewport.width, Viewport.height,
+			Transfer.m_Copy.RowBytes(), Transfer.m_Copy.m_Bytes,
+			Transfer.m_Bgra ? readback_image::EChannels::BGRA_OPAQUE : readback_image::EChannels::RGBA_OPAQUE, std::malloc);
 	}
 
 	void Cmd_RenderTex3D_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderTex3D *pCommand)
@@ -9670,7 +9348,8 @@ public:
 			// Surface 丢失可先于窗口最小化通知到达。恢复时旧交换链仍可能存在。
 			if(m_VKSwapChain != VK_NULL_HANDLE)
 			{
-				if(!CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_SWAP_FAILED, "Waiting for device idle before replacing the window surface failed."))
+				if(!CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_SWAP_FAILED, "Waiting for device idle before replacing the window surface failed.") ||
+					!PublishIdleTargetReadbacks())
 					return false;
 				CleanupVulkanSwapChain(true);
 			}
@@ -9702,6 +9381,7 @@ public:
 				return false;
 			m_RenderingPaused = true;
 			m_FramePrepared = false;
+			m_PresentedSlot.reset();
 			VkResult WaitIdleResult = DeviceWaitIdle();
 			if(WaitIdleResult != VK_SUCCESS)
 			{
@@ -9712,7 +9392,7 @@ public:
 					SetError(EGfxErrorType::GFX_ERROR_TYPE_SWAP_FAILED, "Waiting for device idle before destroying window surface failed.");
 				return false;
 			}
-			if(auto PendingImage = m_TargetReadback.SubmittedImage(); PendingImage && !PublishTargetReadback(*PendingImage))
+			if(!PublishIdleTargetReadbacks())
 				return false;
 			ReclaimRenderTargetsAfterGraphicsIdle();
 			CleanupVulkanSwapChain(true);
@@ -9833,7 +9513,7 @@ public:
 
 	void AbortReadbacks() noexcept override
 	{
-		m_TargetReadback.Cancel();
+		m_TargetReadbacks.Cancel();
 	}
 
 	void EndCommands() override

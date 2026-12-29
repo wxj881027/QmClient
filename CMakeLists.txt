@@ -3478,6 +3478,7 @@ if(CLIENT)
     backend/backend_base.h
     backend/readback_image.h
     backend/screenshot_image.h
+    backend/target_readback.h
     backend/opengl/render_target_create.h
     backend/graphics_backend_contract.cpp
     backend/graphics_backend_contract.h
@@ -4636,6 +4637,7 @@ if(CLIENT)
     components/qmclient/voice/voice_core.cpp
     components/qmclient/voice/voice_audio_retry.h
     components/qmclient/voice/voice_core.h
+    components/qmclient/voice/voice_stream.h
     components/qmclient/voice/voice_utils.cpp
     components/qmclient/voice/voice_utils.h
     components/qmclient/voice/voice_vad_state.h
@@ -7052,6 +7054,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/voice_qmclient_test.cpp
     src/test/unit/client/voice_packet_utils_test.cpp
     src/test/unit/client/voice_state_utils_test.cpp
+    src/test/unit/client/voice_stream_test.cpp
     src/test/unit/client/voice_processing_utils_test.cpp
     src/test/unit/client/voice_audio_utils_test.cpp
     src/test/unit/client/voice_spatial_utils_test.cpp

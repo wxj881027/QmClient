@@ -505,7 +505,8 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 	SRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
 	if(Target.m_Framebuffer == VK_NULL_HANDLE)
 		return true;
-	if(!EndSwapRenderPassForExternalWork())
+	// 连续离屏阶段只在第一次离开窗口通道时收束录制线程。
+	if(m_SwapRenderPassActive && !EndSwapRenderPassForExternalWork())
 		return false;
 	auto &CommandBuffer = GetMainGraphicCommandBuffer();
 	const bool Multisampled = Target.m_SampleCount > 1 && Target.m_ResolveImage != VK_NULL_HANDLE;
@@ -531,6 +532,12 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 	RenderPassInfo.framebuffer = Target.m_Framebuffer;
 	RenderPassInfo.renderArea.offset = {0, 0};
 	RenderPassInfo.renderArea.extent = {Target.m_Width, Target.m_Height};
+	if(!Multisampled && !Target.m_HasDepth && pCommand->HasFilterArea(Target.m_Width, Target.m_Height))
+	{
+		const auto &Rect = pCommand->m_FilterArea;
+		RenderPassInfo.renderArea.offset = {Rect.m_X0, Rect.m_Y0};
+		RenderPassInfo.renderArea.extent = {static_cast<uint32_t>(Rect.m_X1 - Rect.m_X0), static_cast<uint32_t>(Rect.m_Y1 - Rect.m_Y0)};
+	}
 	std::array<VkClearValue, 3> aClearValues{};
 	aClearValues[0].color = {{pCommand->m_ClearColor.r, pCommand->m_ClearColor.g, pCommand->m_ClearColor.b, pCommand->m_ClearColor.a}};
 	aClearValues[1].color = aClearValues[0].color;
@@ -564,7 +571,6 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 
 inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_End(const CCommandBuffer::SCommand_RenderTarget_End *pCommand)
 {
-	(void)pCommand;
 	if(m_RenderingPaused)
 		return true;
 	if(!m_RenderTargetActive || m_ActiveRenderTargetId < 0 || (size_t)m_ActiveRenderTargetId >= m_vRenderTargets.size())
@@ -587,6 +593,9 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_End(const CComman
 	m_HasDynamicViewport = m_SavedHasDynamicViewport;
 	m_DynamicViewportOffset = m_SavedDynamicViewportOffset;
 	m_DynamicViewportSize = m_SavedDynamicViewportSize;
+	if(m_vPendingRenderTargetDestroy.empty() && CCommandBuffer::ContinuesOffscreen(*pCommand, m_vRenderTargets,
+							    [](const SRenderTarget &Next) { return Next.m_Framebuffer != VK_NULL_HANDLE; }))
+		return true;
 	BeginSwapRenderPass(m_VKRenderPassLoad);
 
 	// 仅当通道内退休容量不足时，才在通道边界一次提交并清理整个溢出批次。
@@ -610,9 +619,12 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Readback(const CC
 {
 	const bool Deferred = pCommand->m_pCompletion != nullptr;
 	CGraphicsReadbackCompletion Output(pCommand->m_pImage, std::exchange(pCommand->m_pCompletion, nullptr));
-	// 共用一块持久映射的主机缓冲。连续请求先结算旧输出，避免取消或失败吞掉上一笔的信号。
-	if(!FlushTargetReadback())
+	// 连续请求各用一个持久映射，只在复用同一块内存时等待它所属的提交。
+	auto &Slot = m_TargetReadbacks.Next();
+	if(!WaitTargetReadback(Slot.m_Request))
 		return false;
+	if(Slot.m_Request.Pending())
+		return true;
 	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size() || pCommand->m_pImage == nullptr)
 		return true;
 	if(m_RenderingPaused || m_RenderTargetActive || !m_SwapRenderPassActive)
@@ -631,7 +643,10 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Readback(const CC
 	if(!pCommand->ResolveExtent(Target.m_Width, Target.m_Height, Width, Height))
 		return true;
 	size_t Bytes;
-	if(!TextureDataSize(Width, Height, 1, 4, Bytes) || !ReserveReadbackBuffer(m_TargetTransfer, Bytes))
+	if(!TextureDataSize(Width, Height, 1, 4, Bytes))
+		return false;
+	m_TargetReadbacks.ReuseStorage(Slot, Bytes);
+	if(!ReserveReadbackBuffer(Slot.m_Buffer, Bytes))
 		return false;
 	if(!EndSwapRenderPassForExternalWork())
 		return false;
@@ -642,8 +657,8 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Readback(const CC
 	VkBufferImageCopy Region{};
 	Region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
 	Region.imageExtent = {Width, Height, 1};
-	vkCmdCopyImageToBuffer(CommandBuffer, ReadbackImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_TargetTransfer.m_Buffer, 1, &Region);
-	const auto Host = HostReadBarrier(m_TargetTransfer.m_Buffer, Bytes);
+	vkCmdCopyImageToBuffer(CommandBuffer, ReadbackImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Slot.m_Buffer.m_Buffer, 1, &Region);
+	const auto Host = QmVulkanHostReadBarrier(Slot.m_Buffer.m_Buffer, Bytes);
 	RecordBarrier(0, 1, 0);
 	vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &Host, 0, nullptr);
 	if(!ImageBarrier(CommandBuffer, ReadbackImage, 0, 1, 0, 1, Target.m_Format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
@@ -652,8 +667,8 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Readback(const CC
 
 	m_FrameProfileStats.m_ReadbackRequests++;
 	m_FrameProfileStats.m_ReadbackBytes += Bytes;
-	m_TargetReadbackFrame = m_CurFrame;
-	m_TargetReadback.Record(std::move(Output), Width, Height, IsB8G8R8A8);
+	Slot.m_LastFrame = m_CurFrame;
+	Slot.m_Request.Record(std::move(Output), Width, Height, IsB8G8R8A8, static_cast<uint64_t>(Width) * 4);
 	return Deferred || FlushTargetReadback();
 }
 
@@ -784,7 +799,8 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 2, aBarriers.data());
 	Target.m_Layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
-	BeginSwapRenderPass(m_VKRenderPassLoad);
+	if(!CCommandBuffer::ContinuesOffscreen(*pCommand, m_vRenderTargets, [](const SRenderTarget &Next) { return Next.m_Framebuffer != VK_NULL_HANDLE; }))
+		BeginSwapRenderPass(m_VKRenderPassLoad);
 	return true;
 }
 
@@ -822,7 +838,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 	constexpr size_t DynamicIndex = VULKAN_BACKEND_CLIP_MODE_DYNAMIC_SCISSOR_AND_VIEWPORT;
 	auto &PipeLayout = GetPipeLayout(m_GaussianBlurPipeline, true, BlendModeIndex, DynamicIndex);
 	auto &PipeLine = GetPipeline(m_GaussianBlurPipeline, true, BlendModeIndex, DynamicIndex);
-	const SQmVulkanBackdropScissors Regions(pCommand->m_Regions, Destination.m_Width, Destination.m_Height);
+	const SBackdropScissors Regions(pCommand->m_Regions, ivec2(static_cast<int>(Destination.m_Width), static_cast<int>(Destination.m_Height)));
 	const auto ScissorAt = [&Regions](int Index) {
 		const auto &Rect = Regions.m_aRects[Index];
 		return VkRect2D{{Rect.m_X0, Rect.m_Y0}, {(uint32_t)(Rect.m_X1 - Rect.m_X0), (uint32_t)(Rect.m_Y1 - Rect.m_Y0)}};

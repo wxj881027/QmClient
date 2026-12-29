@@ -612,7 +612,7 @@ void CCharacter::PreTick()
 	DDRaceTick();
 
 	m_Core.m_Input = m_Input;
-	m_Core.Tick(true, !m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce);
+	m_Core.Tick(true, !m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce, GameWorld()->CharacterIds());
 	UpdateQmAxiomHook();
 }
 
@@ -622,7 +622,7 @@ void CCharacter::Tick()
 		return;
 	if(m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce)
 	{
-		m_Core.TickDeferred();
+		m_Core.TickDeferred(GameWorld()->CharacterIds());
 	}
 	else
 	{
@@ -656,7 +656,7 @@ void CCharacter::TickDeferred()
 {
 	if(m_PredictedDead)
 		return;
-	m_Core.Move();
+	m_Core.Move(GameWorld()->CharacterIds());
 	m_Core.Quantize();
 	m_Pos = m_Core.m_Pos;
 }
@@ -697,20 +697,12 @@ void CCharacter::PredictDeath()
 	if(m_PredictedDead || m_Core.m_Super || m_Core.m_Invincible)
 		return;
 	const float Offset = GetProximityRadius() / 3.0f;
-	for(float X : {-Offset, Offset})
-	{
-		for(float Y : {-Offset, Offset})
-		{
-			const vec2 Point = m_Pos + vec2(X, Y);
-			if(Collision()->GetCollisionAt(Point.x, Point.y) != TILE_DEATH && Collision()->GetFrontCollisionAt(Point.x, Point.y) != TILE_DEATH)
-				continue;
-			if(m_PracticeMode)
-				Freeze();
-			else
-				m_PredictedDead = true;
-			return;
-		}
-	}
+	if(!Collision()->HasDeathAtCorners(m_Pos, vec2(-Offset, -Offset)))
+		return;
+	if(m_PracticeMode)
+		Freeze();
+	else
+		m_PredictedDead = true;
 }
 
 void CCharacter::HandleSkippableTiles(int Index)
@@ -1225,14 +1217,11 @@ void CCharacter::DDRaceTick()
 	{
 		m_FreezeAccumulation = static_cast<int>(std::min<int64_t>(m_FreezeAccumulation, m_FreezeTime));
 	}
-	m_Core.m_IsInFreeze |= (Collision()->GetCollisionAt(m_Pos.x + GetProximityRadius() / 3.f, m_Pos.y - GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetCollisionAt(m_Pos.x + GetProximityRadius() / 3.f, m_Pos.y + GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetCollisionAt(m_Pos.x - GetProximityRadius() / 3.f, m_Pos.y - GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetCollisionAt(m_Pos.x - GetProximityRadius() / 3.f, m_Pos.y + GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetFrontCollisionAt(m_Pos.x + GetProximityRadius() / 3.f, m_Pos.y - GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetFrontCollisionAt(m_Pos.x + GetProximityRadius() / 3.f, m_Pos.y + GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetFrontCollisionAt(m_Pos.x - GetProximityRadius() / 3.f, m_Pos.y - GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetFrontCollisionAt(m_Pos.x - GetProximityRadius() / 3.f, m_Pos.y + GetProximityRadius() / 3.f) == TILE_DEATH);
+	if(!m_Core.m_IsInFreeze)
+	{
+		const float Offset = GetProximityRadius() / 3.0f;
+		m_Core.m_IsInFreeze = Collision()->HasDeathAtCorners(m_Pos, vec2(Offset, -Offset));
+	}
 }
 
 void CCharacter::DDRacePostCoreTick()

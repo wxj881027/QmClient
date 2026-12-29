@@ -4,8 +4,11 @@
 #include <base/str.h>
 
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <exception>
+#include <mutex>
 #include <thread>
 #include <utility>
 
@@ -21,6 +24,9 @@ public:
 
 private:
 	std::thread m_Thread;
+	std::mutex m_WaitMutex;
+	std::condition_variable m_Wakeup;
+	bool m_WakePending = false;
 	std::atomic<bool> m_Stop{false};
 	std::atomic<EFailure> m_Failure{EFailure::NONE};
 	char m_aError[256] = {};
@@ -38,7 +44,26 @@ public:
 
 	bool StopRequested() const { return m_Stop.load(); }
 	bool HasFailed() const { return m_Failure.load() != EFailure::NONE; }
-	// 除 StopRequested/HasFailed 外，生命周期接口仅由 owner 线程调用。
+	// 主线程只发布状态变化，合并同一轮内的多次唤醒。SDL 回调不接触这个锁。
+	void Wake()
+	{
+		{
+			const std::lock_guard Guard(m_WaitMutex);
+			m_WakePending = true;
+		}
+		m_Wakeup.notify_one();
+	}
+
+	// 工作线程空闲时保留原来的轮询间隔。进入等待前的通知也能唤醒下一轮。
+	bool WaitForWork(std::chrono::milliseconds Timeout)
+	{
+		std::unique_lock Lock(m_WaitMutex);
+		const bool Signaled = m_Wakeup.wait_for(Lock, Timeout, [this] { return m_WakePending || StopRequested(); });
+		m_WakePending = false;
+		return Signaled;
+	}
+
+	// 生命周期接口仅由 owner 线程调用。
 	bool HasThread() const { return m_Thread.joinable(); }
 	bool CanStart(int64_t Now) const { return !HasFailed() && Now >= m_RetryAfter; }
 
@@ -50,6 +75,8 @@ public:
 		if(HasThread())
 			return true;
 		m_Stop.store(false);
+		// 此处旧线程已退出，Wake 也只由 owner 调用。
+		m_WakePending = false;
 		try
 		{
 			m_Thread = Launch([this, Worker = std::move(Run)] {
@@ -87,9 +114,11 @@ public:
 
 	void Stop()
 	{
+		if(!HasThread())
+			return;
 		m_Stop.store(true);
-		if(HasThread())
-			m_Thread.join();
+		Wake();
+		m_Thread.join();
 		m_Stop.store(false);
 	}
 

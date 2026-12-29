@@ -35,9 +35,6 @@ public:
 	bool BeginFrame(size_t Slot);
 	EFinalizeResult FinalizeFrameForPresent(bool DrawableAvailable);
 	bool FinalizeFrameWithoutPresent();
-	void MarkReadbackPresented();
-	bool ConsumeReadbackPresented();
-	void ClearReadbackPresented();
 	bool CompleteFrame(const SFrameCapture &Capture, bool Success);
 	bool DiscardCurrentFrame();
 	size_t DrainFrames();
@@ -48,7 +45,6 @@ public:
 	bool CurrentFrameFailed() const;
 	bool CurrentFrameFinalized() const;
 	bool CaptureRetained() const;
-	bool ReadbackPresented() const;
 	ESlotState SlotState(size_t Slot) const;
 
 private:
@@ -61,7 +57,6 @@ private:
 	bool m_CurrentFrameFinalized = false;
 	bool m_CurrentFrameFailed = false;
 	bool m_CaptureRetained = false;
-	bool m_ReadbackPresented = false;
 	struct SSlot
 	{
 		uint64_t m_FrameId = 0;

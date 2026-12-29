@@ -7,6 +7,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <utility>
 
@@ -18,6 +19,7 @@ struct CFramePixelRequest
 	uint64_t m_Ticket = 0;
 
 	explicit operator bool() const { return m_pSlot != nullptr; }
+	bool Pending() const { return m_pSlot && m_pSlot->load(std::memory_order_relaxed) == (m_Ticket << 25); }
 
 	void Publish(uint8_t R, uint8_t G, uint8_t B) const
 	{
@@ -30,7 +32,11 @@ struct CFramePixelRequest
 
 class CFramePixelSamples
 {
-	std::array<std::atomic<uint64_t>, 8> m_aSlots{};
+public:
+	static constexpr size_t SLOT_COUNT = 8;
+
+private:
+	std::array<std::atomic<uint64_t>, SLOT_COUNT> m_aSlots{};
 	uint64_t m_Next = 0;
 
 public:

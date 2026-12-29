@@ -1,3 +1,4 @@
+#include <engine/client/backend/target_readback.h>
 #include <engine/client/video_frame_readbacks.h>
 
 #include <gtest/gtest.h>
@@ -87,6 +88,48 @@ TEST_F(CVideoFrameReadbackFlow, SignaledPipelineWarmsUpThenReturnsFramesInCaptur
 	EXPECT_EQ(m_IdleWaits, 0);
 	EXPECT_EQ(m_Prepares, 1);
 	EXPECT_TRUE(m_Frames.Empty());
+}
+
+TEST_F(CVideoFrameReadbackFlow, ReusingTheOldestTransferPreservesOrderWhenTheSecondFrameFinishesFirst)
+{
+	struct STransfer
+	{
+		const uint8_t *m_pMapped = nullptr;
+		size_t m_Capacity = 0;
+	};
+	const uint8_t aPixels[][4] = {{11, 0, 0, 0}, {22, 0, 0, 0}, {33, 0, 0, 0}};
+	CGraphicsTargetReadbacks<STransfer> Transfers;
+	const auto Record = [&](auto &Slot, const SAllocation &Allocation, size_t Frame) {
+		Slot.m_Buffer = {aPixels[Frame], 4};
+		Slot.m_Request.Record({Allocation.m_pImage, Allocation.m_pCompletion}, 1, 1, false, 4);
+		Transfers.Submit(Frame);
+	};
+	const auto Finish = [&](size_t Frame) { return Transfers.Publish(Frame, [](const auto &) { return true; }); };
+	const auto First = Allocate(), Second = Allocate(), Third = Allocate();
+	Record(Transfers.Next(), First, 0);
+	ASSERT_TRUE(Enqueue(First));
+	Record(Transfers.Next(), Second, 1);
+	ASSERT_TRUE(Enqueue(Second));
+	ASSERT_TRUE(Finish(1));
+	auto &Reused = Transfers.Next();
+	ASSERT_TRUE(Reused.m_Request.SubmittedFor(0));
+	ASSERT_TRUE(Finish(0));
+	Record(Reused, Third, 2);
+	// 先检查信号，错误实现不能把本测试卡在阻塞式领取中。
+	ASSERT_GT(First.m_pCompletion->GetApproximateValue(), 0);
+	ASSERT_TRUE(Enqueue(Third));
+	EXPECT_EQ(Pixel(m_aImages[0]), 11);
+	m_aImages[0].Free();
+	ASSERT_TRUE(Transfers.Flush([&](auto &Request) {
+		const auto Frame = Request.SubmittedImage();
+		return Frame && Finish(*Frame);
+	}));
+	ASSERT_GT(Second.m_pCompletion->GetApproximateValue(), 0);
+	ASSERT_GT(Third.m_pCompletion->GetApproximateValue(), 0);
+	ASSERT_EQ(Flush(), 2);
+	EXPECT_EQ(Pixel(m_aImages[0]), 22);
+	EXPECT_EQ(Pixel(m_aImages[1]), 33);
+	EXPECT_EQ(m_IdleWaits, 0);
 }
 
 TEST_F(CVideoFrameReadbackFlow, BackendWithoutCompletionSignalsReturnsPreviousFrameAfterIdle)

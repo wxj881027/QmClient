@@ -20,6 +20,7 @@ namespace
 {
 	class CMetalRuntimeBackend
 	{
+		CCommandBuffer m_Commands{1024, 1024};
 		SDL_Window *m_pWindow = nullptr;
 		std::unique_ptr<CCommandProcessorFragment_GLBase> m_pBackend;
 		std::unique_ptr<IStorage> m_pStorage;
@@ -135,7 +136,7 @@ namespace
 				return false;
 			}
 
-			if(!m_Capabilities.m_RenderTargets || !m_Capabilities.m_RenderTargetGaussianBlur || !m_Capabilities.m_BackbufferCapture || !m_Capabilities.m_MediaIslandSdf || !m_Capabilities.m_RoundedRectSdf || !m_Capabilities.m_ProceduralRing.load(std::memory_order_acquire))
+			if(!m_Capabilities.m_RenderTargets || !m_Capabilities.m_ReadbackCompletionSignal || !m_Capabilities.m_RenderTargetGaussianBlur || !m_Capabilities.m_BackbufferCapture || !m_Capabilities.m_MediaIslandSdf || !m_Capabilities.m_RoundedRectSdf || !m_Capabilities.m_ProceduralRing.load(std::memory_order_acquire))
 			{
 				m_Error = "Metal did not publish P3/P4 SDF and procedural-ring capabilities";
 				return false;
@@ -144,6 +145,7 @@ namespace
 		}
 
 		CCommandProcessorFragment_GLBase *Backend() const { return m_pBackend.get(); }
+		void StartCommands() { m_pBackend->StartCommands(m_Commands); }
 		bool ResizeWindow(int Width, int Height)
 		{
 			if(m_pWindow == nullptr || m_pBackend == nullptr)
@@ -427,7 +429,7 @@ TEST(MetalBackendRuntime, RenderTargetGaussianBlurAndReadbackUseNativeGpu)
 	CCommandProcessorFragment_GLBase *pBackend = Runtime.Backend();
 	ASSERT_NE(pBackend, nullptr);
 
-	pBackend->StartCommands(11, 2);
+	Runtime.StartCommands();
 	for(int TargetId = 0; TargetId < 3; ++TargetId)
 	{
 		CCommandBuffer::SCommand_RenderTarget_Create Create;
@@ -502,7 +504,7 @@ TEST(MetalBackendRuntime, RenderTargetKeepsBothCommandBufferSlices)
 	CCommandProcessorFragment_GLBase *pBackend = Runtime.Backend();
 	ASSERT_NE(pBackend, nullptr);
 
-	pBackend->StartCommands(2, 0);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_RenderTarget_Create Create;
 	Create.m_TargetId = 0;
 	Create.m_Width = 16;
@@ -514,7 +516,7 @@ TEST(MetalBackendRuntime, RenderTargetKeepsBothCommandBufferSlices)
 	ASSERT_TRUE(RunCommand(pBackend, &Begin));
 	pBackend->EndCommands();
 
-	pBackend->StartCommands(3, 1);
+	Runtime.StartCommands();
 	auto aVertices = SdfQuadVertices(8.0f, 16.0f);
 	for(auto &Vertex : aVertices)
 		Vertex.m_Color = {0, 255, 0, 255};
@@ -562,10 +564,7 @@ TEST(MetalBackendRuntime, BackbufferCaptureAndTrySwapReadbacksShareNativePresent
 	CCommandProcessorFragment_GLBase *pBackend = Runtime.Backend();
 	ASSERT_NE(pBackend, nullptr);
 
-	CMetalRuntimeBackend RoundedRuntime;
-	ASSERT_TRUE(RoundedRuntime.Init()) << RoundedRuntime.Error();
-	pBackend = RoundedRuntime.Backend();
-	pBackend->StartCommands(4, 1);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_RenderTarget_Create Create;
 	Create.m_TargetId = 0;
 	Create.m_Width = 16;
@@ -583,6 +582,7 @@ TEST(MetalBackendRuntime, BackbufferCaptureAndTrySwapReadbacksShareNativePresent
 	Readback.m_TargetId = 0;
 	Readback.m_pImage = &CapturedImage;
 	ASSERT_TRUE(RunCommand(pBackend, &Readback));
+	EXPECT_FALSE(pBackend->FramePresented());
 	pBackend->EndCommands();
 
 	ASSERT_NE(CapturedImage.m_pData, nullptr);
@@ -592,7 +592,7 @@ TEST(MetalBackendRuntime, BackbufferCaptureAndTrySwapReadbacksShareNativePresent
 	EXPECT_LE(pCapturedPixels[2], 2);
 	CapturedImage.Free();
 
-	pBackend->StartCommands(2, 0);
+	Runtime.StartCommands();
 	CImageInfo ScreenshotImage;
 	bool Swapped = false;
 	CCommandBuffer::SCommand_TrySwapAndScreenshot Screenshot;
@@ -621,7 +621,7 @@ TEST(MetalBackendRuntime, BackbufferCaptureAndTrySwapReadbacksShareNativePresent
 	uint32_t VideoHeight = 0;
 	CImageInfo::EImageFormat VideoFormat = static_cast<CImageInfo::EImageFormat>(-1);
 	std::vector<uint8_t> vVideoData;
-	ASSERT_TRUE(RoundedRuntime.ReadPresentedImageData(VideoWidth, VideoHeight, VideoFormat, vVideoData));
+	ASSERT_TRUE(Runtime.ReadPresentedImageData(VideoWidth, VideoHeight, VideoFormat, vVideoData));
 	EXPECT_EQ(VideoWidth, ScreenshotImage.m_Width);
 	EXPECT_EQ(VideoHeight, ScreenshotImage.m_Height);
 	EXPECT_EQ(VideoFormat, CImageInfo::FORMAT_RGBA);
@@ -632,6 +632,107 @@ TEST(MetalBackendRuntime, BackbufferCaptureAndTrySwapReadbacksShareNativePresent
 	ScreenshotImage.Free();
 }
 
+TEST(MetalBackendRuntime, DeferredTransfersKeepBothSourceVersionsAndOnlyTheWindowCommandPresents)
+{
+	std::array<CSemaphore, 2> aDone;
+	std::array<COwnedImage, 2> aImages;
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+	CCommandBuffer::SCommand_Clear Clear;
+	Clear.m_Color = {0.f, 1.f, 0.f, 1.f};
+	Clear.m_ForceClear = true;
+	ASSERT_TRUE(RunCommand(pBackend, &Clear));
+	CCommandBuffer::SCommand_RenderTarget_Create Create;
+	Create.m_TargetId = 0;
+	Create.m_Width = 5;
+	Create.m_Height = 3;
+	ASSERT_TRUE(RunCommand(pBackend, &Create));
+	for(size_t i = 0; i < aImages.size(); ++i)
+	{
+		CCommandBuffer::SCommand_RenderTarget_Begin Begin;
+		Begin.m_TargetId = 0;
+		Begin.m_ClearColor = {i == 0 ? 1.f : 0.f, 0.f, i == 1 ? 1.f : 0.f, i == 0 ? 0.25f : 0.5f};
+		ASSERT_TRUE(RunCommand(pBackend, &Begin));
+		CCommandBuffer::SCommand_RenderTarget_End End;
+		ASSERT_TRUE(RunCommand(pBackend, &End));
+		CCommandBuffer::SCommand_RenderTarget_Readback Read;
+		Read.m_TargetId = 0;
+		Read.m_Extent = {3, 2};
+		Read.m_pImage = &aImages[i].Image();
+		Read.m_pCompletion = &aDone[i];
+		ASSERT_TRUE(RunCommand(pBackend, &Read));
+		EXPECT_EQ(Read.m_pCompletion, nullptr);
+		EXPECT_FALSE(aDone[i].TryWait());
+		EXPECT_FALSE(pBackend->FramePresented());
+	}
+
+	CCommandBuffer::SCommand_RenderTarget_ReadbackFlush Flush;
+	ASSERT_TRUE(RunCommand(pBackend, &Flush));
+	EXPECT_FALSE(pBackend->FramePresented());
+	for(size_t i = 0; i < aImages.size(); ++i)
+	{
+		ASSERT_TRUE(aDone[i].TryWait());
+		EXPECT_FALSE(aDone[i].TryWait());
+		const auto &Image = aImages[i].Image();
+		ASSERT_NE(Image.m_pData, nullptr);
+		ASSERT_EQ(Image.m_Width, 3u);
+		ASSERT_EQ(Image.m_Height, 2u);
+		const auto Pixel = Image.PixelColor(2, 1);
+		EXPECT_FLOAT_EQ(Pixel.r, i == 0 ? 1.f : 0.f);
+		EXPECT_FLOAT_EQ(Pixel.b, i == 1 ? 1.f : 0.f);
+		EXPECT_NEAR(Pixel.a, i == 0 ? 0.25f : 0.5f, 1.f / 255.f);
+	}
+	// 提前结算不获取 drawable，也不清掉之前画好的窗口。
+	bool Swapped = false;
+	COwnedImage Window;
+	CCommandBuffer::SCommand_TrySwapAndScreenshot Screenshot;
+	Screenshot.m_pImage = &Window.Image();
+	Screenshot.m_pSwapped = &Swapped;
+	ASSERT_TRUE(RunCommand(pBackend, &Screenshot));
+	ASSERT_TRUE(Swapped);
+	pBackend->EndCommands();
+	ASSERT_NE(Window.Image().m_pData, nullptr);
+	EXPECT_FLOAT_EQ(Window.Image().PixelColor(0, 0).g, 1.f);
+}
+
+TEST(MetalBackendRuntime, AbortReleasesOutputAndShutdownSettlesTheLastTransferWithoutASwap)
+{
+	CSemaphore Aborted, Finished;
+	COwnedImage AbortedImage, FinishedImage;
+	{
+		CMetalRuntimeBackend Runtime;
+		ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+		auto *pBackend = Runtime.Backend();
+		Runtime.StartCommands();
+		ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+		CCommandBuffer::SCommand_RenderTarget_End End;
+		ASSERT_TRUE(RunCommand(pBackend, &End));
+		CCommandBuffer::SCommand_RenderTarget_Readback Read;
+		Read.m_TargetId = 0;
+		Read.m_pImage = &AbortedImage.Image();
+		Read.m_pCompletion = &Aborted;
+		ASSERT_TRUE(RunCommand(pBackend, &Read));
+		pBackend->AbortReadbacks();
+		ASSERT_TRUE(Aborted.TryWait());
+		ASSERT_TRUE(AbortedImage.AllocateRgba(1, 1));
+		AbortedImage.Image().m_pData[0] = 92;
+		Read.m_pImage = &FinishedImage.Image();
+		Read.m_pCompletion = &Finished;
+		ASSERT_TRUE(RunCommand(pBackend, &Read));
+		pBackend->EndCommands();
+		EXPECT_FALSE(pBackend->FramePresented());
+	}
+	EXPECT_FALSE(Aborted.TryWait());
+	ASSERT_NE(AbortedImage.Image().m_pData, nullptr);
+	EXPECT_EQ(AbortedImage.Image().m_pData[0], 92);
+	ASSERT_TRUE(Finished.TryWait());
+	EXPECT_FALSE(Finished.TryWait());
+	ASSERT_NE(FinishedImage.Image().m_pData, nullptr);
+	EXPECT_EQ(FinishedImage.Image().m_Width, 32u);
+}
+
 TEST(MetalBackendRuntime, NormalSwapDoesNotRetainDrawableForDeferredReadback)
 {
 	CMetalRuntimeBackend Runtime;
@@ -639,7 +740,7 @@ TEST(MetalBackendRuntime, NormalSwapDoesNotRetainDrawableForDeferredReadback)
 	CCommandProcessorFragment_GLBase *pBackend = Runtime.Backend();
 	ASSERT_NE(pBackend, nullptr);
 
-	pBackend->StartCommands(4, 1);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_Clear ClearGreen;
 	ClearGreen.m_Color = {0.0f, 1.0f, 0.0f, 1.0f};
 	ClearGreen.m_ForceClear = true;
@@ -647,12 +748,51 @@ TEST(MetalBackendRuntime, NormalSwapDoesNotRetainDrawableForDeferredReadback)
 	CCommandBuffer::SCommand_Swap Swap;
 	ASSERT_TRUE(RunCommand(pBackend, &Swap));
 	pBackend->EndCommands();
-	pBackend->StartCommands(1, 0);
+	Runtime.StartCommands();
 	pBackend->EndCommands();
 
 	uint32_t Width = 0;
 	uint32_t Height = 0;
 	CImageInfo::EImageFormat Format = static_cast<CImageInfo::EImageFormat>(-1);
+	std::vector<uint8_t> vData;
+	EXPECT_FALSE(Runtime.ReadPresentedImageData(Width, Height, Format, vData));
+}
+
+TEST(MetalBackendRuntime, DeferredPixelSamplesKeepTheirOwnFrameWithoutAScreenshot)
+{
+	CFramePixelSamples Samples;
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	ASSERT_NE(pBackend, nullptr);
+	std::array<uint64_t, 3> aTickets{};
+	for(int i = 0; i < 3; ++i)
+	{
+		Runtime.StartCommands();
+		CCommandBuffer::SCommand_Clear Clear;
+		Clear.m_Color = {i == 0 ? 1.0f : 0.0f, i == 1 ? 1.0f : 0.0f, i == 2 ? 1.0f : 0.0f, 1.0f};
+		Clear.m_ForceClear = true;
+		ASSERT_TRUE(RunCommand(pBackend, &Clear));
+		CCommandBuffer::SCommand_Swap Swap;
+		Swap.m_PixelSample = Samples.Request(ivec2(1, 2));
+		aTickets[i] = Swap.m_PixelSample.m_Ticket;
+		ASSERT_TRUE(RunCommand(pBackend, &Swap));
+		pBackend->EndCommands();
+	}
+	// 帧槽轮转到原提交时已知对应的 GPU 写入完成，不用固定时间等待。
+	for(int i = 0; i < 3; ++i)
+	{
+		Runtime.StartCommands();
+		pBackend->EndCommands();
+		ColorRGBA Pixel;
+		ASSERT_TRUE(Samples.Read(aTickets[i], Pixel));
+		EXPECT_FLOAT_EQ(Pixel.r, i == 0 ? 1.0f : 0.0f);
+		EXPECT_FLOAT_EQ(Pixel.g, i == 1 ? 1.0f : 0.0f);
+		EXPECT_FLOAT_EQ(Pixel.b, i == 2 ? 1.0f : 0.0f);
+	}
+	uint32_t Width = 0;
+	uint32_t Height = 0;
+	CImageInfo::EImageFormat Format{};
 	std::vector<uint8_t> vData;
 	EXPECT_FALSE(Runtime.ReadPresentedImageData(Width, Height, Format, vData));
 }
@@ -664,7 +804,7 @@ TEST(MetalBackendRuntime, NormalSwapInvalidatesEarlierPresentedReadback)
 	CCommandProcessorFragment_GLBase *pBackend = Runtime.Backend();
 	ASSERT_NE(pBackend, nullptr);
 
-	pBackend->StartCommands(4, 1);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_Clear ClearRed;
 	ClearRed.m_Color = {1.0f, 0.0f, 0.0f, 1.0f};
 	ClearRed.m_ForceClear = true;
@@ -681,7 +821,7 @@ TEST(MetalBackendRuntime, NormalSwapInvalidatesEarlierPresentedReadback)
 	EXPECT_GE(static_cast<const uint8_t *>(FirstImage.m_pData)[0], 250);
 	FirstImage.Free();
 
-	pBackend->StartCommands(4, 1);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_Clear ClearGreen;
 	ClearGreen.m_Color = {0.0f, 1.0f, 0.0f, 1.0f};
 	ClearGreen.m_ForceClear = true;
@@ -689,7 +829,7 @@ TEST(MetalBackendRuntime, NormalSwapInvalidatesEarlierPresentedReadback)
 	CCommandBuffer::SCommand_Swap Swap;
 	ASSERT_TRUE(RunCommand(pBackend, &Swap));
 	pBackend->EndCommands();
-	pBackend->StartCommands(1, 0);
+	Runtime.StartCommands();
 	pBackend->EndCommands();
 
 	uint32_t Width = 0;
@@ -706,7 +846,7 @@ TEST(MetalBackendRuntime, ReadPixelSwapInvalidatesEarlierPresentedReadbackWithou
 	CCommandProcessorFragment_GLBase *pBackend = Runtime.Backend();
 	ASSERT_NE(pBackend, nullptr);
 
-	pBackend->StartCommands(4, 1);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_Clear ClearRed;
 	ClearRed.m_Color = {1.0f, 0.0f, 0.0f, 1.0f};
 	ClearRed.m_ForceClear = true;
@@ -721,7 +861,7 @@ TEST(MetalBackendRuntime, ReadPixelSwapInvalidatesEarlierPresentedReadbackWithou
 	ASSERT_TRUE(FirstSwapped);
 	FirstImage.Free();
 
-	pBackend->StartCommands(4, 1);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_Clear ClearGreen;
 	ClearGreen.m_Color = {0.0f, 1.0f, 0.0f, 1.0f};
 	ClearGreen.m_ForceClear = true;
@@ -734,7 +874,7 @@ TEST(MetalBackendRuntime, ReadPixelSwapInvalidatesEarlierPresentedReadbackWithou
 	ReadPixel.m_pSwapped = &Swapped;
 	ASSERT_TRUE(RunCommand(pBackend, &ReadPixel));
 	pBackend->EndCommands();
-	pBackend->StartCommands(1, 0);
+	Runtime.StartCommands();
 	pBackend->EndCommands();
 	ASSERT_TRUE(Swapped);
 	EXPECT_NEAR(PixelColor.r, 0.0f, 0.01f);
@@ -754,7 +894,7 @@ TEST(MetalBackendRuntime, QmSdfPipelinesRenderBackdropAlphaAndClip)
 	CCommandProcessorFragment_GLBase *pBackend = Runtime.Backend();
 	ASSERT_NE(pBackend, nullptr);
 
-	pBackend->StartCommands(6, 1);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_RenderTarget_Create CreateBackdrop;
 	CreateBackdrop.m_TargetId = 0;
 	CreateBackdrop.m_Width = 32;
@@ -790,7 +930,7 @@ TEST(MetalBackendRuntime, QmSdfPipelinesRenderBackdropAlphaAndClip)
 	MediaImage.Free();
 
 	Swapped = false;
-	pBackend->StartCommands(4, 1);
+	Runtime.StartCommands();
 	ASSERT_TRUE(RunCommand(pBackend, &Clear));
 	ASSERT_TRUE(RenderRoundedRectSdf(pBackend, 32.0f, 32.0f));
 	CImageInfo RoundedRectImage;
@@ -821,7 +961,7 @@ TEST(MetalBackendRuntime, ProceduralRingPipelineRendersTintAndOpacity)
 	CCommandProcessorFragment_GLBase *pBackend = Runtime.Backend();
 	ASSERT_NE(pBackend, nullptr);
 
-	pBackend->StartCommands(4, 1);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_Clear Clear;
 	Clear.m_Color = {0.0f, 0.0f, 0.0f, 1.0f};
 	Clear.m_ForceClear = true;
@@ -855,7 +995,7 @@ TEST(MetalBackendRuntime, MultiSamplingAndResizeRecreateNativePresentedResources
 
 	for(uint32_t RequestedCount : {4U, 0U, 4U, 0U})
 	{
-		pBackend->StartCommands(1, 0);
+		Runtime.StartCommands();
 		uint32_t ActualCount = 0;
 		bool Changed = false;
 		CCommandBuffer::SCommand_MultiSampling MultiSampling;
@@ -870,7 +1010,7 @@ TEST(MetalBackendRuntime, MultiSamplingAndResizeRecreateNativePresentedResources
 		pBackend->EndCommands();
 		ASSERT_TRUE(Runtime.HasProceduralRing());
 
-		pBackend->StartCommands(3, 2);
+		Runtime.StartCommands();
 		CCommandBuffer::SCommand_Clear Clear;
 		Clear.m_Color = RequestedCount == 0 ? CCommandBuffer::SColorf{0.0f, 0.0f, 1.0f, 1.0f} : CCommandBuffer::SColorf{1.0f, 0.0f, 0.0f, 1.0f};
 		Clear.m_ForceClear = true;
@@ -909,7 +1049,7 @@ TEST(MetalBackendRuntime, MultiSamplingAndResizeRecreateNativePresentedResources
 	EXPECT_NE(DrawableWidth, 32);
 	EXPECT_NE(DrawableHeight, 32);
 
-	pBackend->StartCommands(2, 1);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_Clear Clear;
 	Clear.m_Color = {0.0f, 1.0f, 0.0f, 1.0f};
 	Clear.m_ForceClear = true;
@@ -947,7 +1087,7 @@ TEST(MetalBackendRuntime, CroppedViewportKeepsScreenshotsAtCanvasSize)
 	Viewport.m_Width = Viewport.m_DrawableWidth - 2;
 	Viewport.m_Height = Viewport.m_DrawableHeight - 2;
 	Viewport.m_ByResize = true;
-	pBackend->StartCommands(3, 1);
+	Runtime.StartCommands();
 	ASSERT_TRUE(RunCommand(pBackend, &Viewport));
 	CCommandBuffer::SCommand_Clear Clear;
 	Clear.m_Color = {0.0f, 1.0f, 0.0f, 1.0f};
@@ -976,7 +1116,7 @@ TEST(MetalBackendRuntime, QuadContainerExBindsFragmentUniforms)
 	CCommandProcessorFragment_GLBase *pBackend = Runtime.Backend();
 	ASSERT_NE(pBackend, nullptr);
 
-	pBackend->StartCommands(5, 2);
+	Runtime.StartCommands();
 	ASSERT_TRUE(RenderQuadContainerEx(pBackend, 32.0f, 32.0f, {0.0f, 0.5f, 1.0f, 1.0f}));
 	CImageInfo Image;
 	bool Swapped = false;
@@ -1004,7 +1144,7 @@ TEST(MetalBackendRuntime, UnavailableDrawableAllowsSwapAndNextFrameReadback)
 	CScopedUnavailableMetalDrawable Drawable;
 	ASSERT_TRUE(Drawable.Install());
 
-	pBackend->StartCommands(2, 0);
+	Runtime.StartCommands();
 	CCommandBuffer::SCommand_Clear Clear;
 	Clear.m_Color = {1.0f, 0.0f, 0.0f, 1.0f};
 	Clear.m_ForceClear = true;
@@ -1013,7 +1153,7 @@ TEST(MetalBackendRuntime, UnavailableDrawableAllowsSwapAndNextFrameReadback)
 	ASSERT_TRUE(RunCommand(pBackend, &Swap));
 	pBackend->EndCommands();
 
-	pBackend->StartCommands(2, 0);
+	Runtime.StartCommands();
 	Clear.m_Color = {0.0f, 1.0f, 0.0f, 1.0f};
 	ASSERT_TRUE(RunCommand(pBackend, &Clear));
 	CCommandBuffer::SColorf Color{};
@@ -1037,7 +1177,7 @@ TEST(MetalBackendRuntime, TextureUpdatePreservesEarlierDrawInSameBatch)
 	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
 	auto *pBackend = Runtime.Backend();
 
-	pBackend->StartCommands(8, 2);
+	Runtime.StartCommands();
 	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
 
 	std::unique_ptr<uint8_t, decltype(&std::free)> pPixel(static_cast<uint8_t *>(std::malloc(4)), std::free);
@@ -1093,7 +1233,7 @@ TEST(MetalBackendRuntime, RecreatingSharedBufferPreservesEarlierDrawInSameBatch)
 	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
 	auto *pBackend = Runtime.Backend();
 
-	pBackend->StartCommands(9, 2);
+	Runtime.StartCommands();
 	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
 	auto aVertices = SdfQuadVertices(16.0f, 32.0f);
 	for(auto &Vertex : aVertices)

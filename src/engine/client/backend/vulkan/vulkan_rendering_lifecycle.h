@@ -2,7 +2,6 @@
 #define ENGINE_CLIENT_BACKEND_VULKAN_VULKAN_RENDERING_LIFECYCLE_H
 
 #include <engine/client/backend/readback_image.h>
-#include <engine/client/backend/screenshot_image.h>
 #include <engine/client/graphics_threaded.h>
 
 #include <vulkan/vulkan_core.h>
@@ -11,9 +10,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -566,176 +564,32 @@ inline VkMappedMemoryRange QmVulkanReadbackMemoryRange(VkDeviceMemory Memory)
 	return Range;
 }
 
-template<typename TAllocate>
-bool CompleteQmVulkanRenderTargetReadback(CImageInfo &Image, const uint8_t *pSource, uint32_t Width, uint32_t Height,
-	VkDeviceSize RowPitch, VkDeviceSize AvailableBytes, bool SwapRedBlue, TAllocate &&Allocate)
-{
-	readback_image::SRgbaLayout Layout;
-	if(pSource == nullptr || !readback_image::GetRgbaLayout(Width, Height, RowPitch, AvailableBytes, Layout))
-		return false;
-
-	screenshot_image::CaptureRgba(Image, Width, Height, screenshot_image::ERowOrder::TOP_DOWN, [&](uint8_t *pPixels, size_t DataBytes) {
-			if(Layout.m_RowPitch == Layout.m_RowBytes)
-				std::memcpy(pPixels, pSource, DataBytes);
-			else
-				for(size_t Y = 0; Y < Height; ++Y)
-					std::memcpy(pPixels + Y * Layout.m_RowBytes, pSource + Y * Layout.m_RowPitch, Layout.m_RowBytes);
-			if(SwapRedBlue)
-				for(size_t Offset = 0; Offset < DataBytes; Offset += 4)
-					std::swap(pPixels[Offset], pPixels[Offset + 2]);
-			return true; }, std::forward<TAllocate>(Allocate), screenshot_image::EAlphaMode::PRESERVE);
-	// GPU 已完成。CPU 像素分配失败时留空，由读回队列报告本次请求失败。
-	return true;
-}
-
-// 读回命令、提交和取回像素可以分别落在不同的命令缓冲。只有关联的提交完成才能写入借用图像。
-class CQmVulkanTargetReadback
-{
-	CGraphicsReadbackCompletion m_Output;
-	bool m_Pending = false;
-	std::optional<size_t> m_Image;
-	uint32_t m_Width = 0;
-	uint32_t m_Height = 0;
-	bool m_Bgra = false;
-
-public:
-	bool Pending() const { return m_Pending; }
-	bool Recording() const { return Pending() && !m_Image; }
-	bool SubmittedFor(size_t Image) const { return m_Image == Image; }
-	std::optional<size_t> SubmittedImage() const { return m_Image; }
-
-	void Record(CGraphicsReadbackCompletion &&Output, uint32_t Width, uint32_t Height, bool Bgra)
-	{
-		dbg_assert(!Pending(), "Render target readback still pending");
-		m_Output = std::move(Output);
-		m_Pending = true;
-		m_Width = Width;
-		m_Height = Height;
-		m_Bgra = Bgra;
-	}
-
-	void Submit(size_t Image)
-	{
-		if(Recording())
-			m_Image = Image;
-	}
-
-	// 取消只解除 CPU 借用，已录制的 GPU 写入仍受原提交保护。
-	void Cancel() noexcept { m_Output.Abort(); }
-
-	void Reset() noexcept
-	{
-		Cancel();
-		m_Pending = false;
-		m_Image.reset();
-	}
-
-	template<typename TInvalidate>
-	[[nodiscard]] bool Complete(size_t Image, const uint8_t *pPixels, VkDeviceSize Capacity, TInvalidate &&Invalidate)
-	{
-		if(!SubmittedFor(Image))
-			return true;
-		m_Image.reset();
-		m_Pending = false;
-		auto Output = std::move(m_Output);
-		if(!Output)
-			return true;
-		if(!Invalidate() || !Output.Image() ||
-			!CompleteQmVulkanRenderTargetReadback(*Output.Image(), pPixels, m_Width, m_Height, static_cast<VkDeviceSize>(m_Width) * 4, Capacity, m_Bgra, std::malloc))
-		{
-			Output.Abort();
-			return false;
-		}
-		return true;
-	}
-};
-
-struct SQmVulkanBackdropScissors
-{
-	using SRect = SBackdropRegion::SScissor;
-	std::array<SRect, SBackdropRegions::MAX_REGIONS> m_aRects{};
-	int m_Count = 0;
-
-	// 向外扩展一圈以覆盖双线性取样后，原先分离的面板可能落到同一行/列。
-	// 仅合并并集恰好为矩形的情况，保留非矩形交叠时捕获整图的保守路径。
-	SQmVulkanBackdropScissors(const SBackdropRegions &Regions, int Width, int Height)
-	{
-		for(int i = 0; i < Regions.m_Count; ++i)
-		{
-			auto Rect = Regions.m_aRects[i].Scissor(Width, Height);
-			for(int j = 0; j < m_Count;)
-			{
-				const auto &Other = m_aRects[j];
-				const bool SameRow = Other.m_Y0 == Rect.m_Y0 && Other.m_Y1 == Rect.m_Y1;
-				const bool SameColumn = Other.m_X0 == Rect.m_X0 && Other.m_X1 == Rect.m_X1;
-				const auto Contains = [](const SRect &Outer, const SRect &Inner) {
-					return Outer.m_X0 <= Inner.m_X0 && Outer.m_Y0 <= Inner.m_Y0 && Outer.m_X1 >= Inner.m_X1 && Outer.m_Y1 >= Inner.m_Y1;
-				};
-				if((SameRow && Rect.m_X0 <= Other.m_X1 && Rect.m_X1 >= Other.m_X0) ||
-					(SameColumn && Rect.m_Y0 <= Other.m_Y1 && Rect.m_Y1 >= Other.m_Y0) ||
-					Contains(Other, Rect) || Contains(Rect, Other))
-				{
-					Rect = {std::min(Rect.m_X0, Other.m_X0), std::min(Rect.m_Y0, Other.m_Y0),
-						std::max(Rect.m_X1, Other.m_X1), std::max(Rect.m_Y1, Other.m_Y1)};
-					for(int k = j + 1; k < m_Count; ++k)
-						m_aRects[k - 1] = m_aRects[k];
-					--m_Count;
-					j = 0;
-				}
-				else
-					++j;
-			}
-			m_aRects[m_Count++] = Rect;
-		}
-	}
-};
-
 struct SQmVulkanCaptureBlits
 {
-	std::array<VkImageBlit, SBackdropRegions::MAX_REGIONS> m_aBlits{};
-	uint32_t m_Count = 1;
+	std::array<VkImageBlit, SBackdropScissors::MAX_RECTS> m_aBlits{};
+	uint32_t m_Count = 0;
 };
 
 inline SQmVulkanCaptureBlits QmVulkanCaptureBlits(VkExtent2D Source, VkExtent2D Target, const SBackdropRegions &Regions)
 {
-	const int32_t Width = (int32_t)Target.width;
-	const int32_t Height = (int32_t)Target.height;
-	VkImageBlit Full{};
-	Full.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-	Full.dstSubresource = Full.srcSubresource;
-	Full.srcOffsets[1] = {(int32_t)Source.width, (int32_t)Source.height, 1};
-	Full.dstOffsets[0] = {0, Height, 0};
-	Full.dstOffsets[1] = {Width, 0, 1};
-
+	const int Height = static_cast<int>(Source.height);
+	const SBackdropCapture Plan(Regions, ivec2(static_cast<int>(Source.width), Height),
+		ivec2(static_cast<int>(Target.width), static_cast<int>(Target.height)));
 	SQmVulkanCaptureBlits Result;
-	Result.m_aBlits[0] = Full;
-	// 只在整倍数缩小时切分（半分辨率、四分之一等），保持与整图完全相同的采样中心和纵向翻转。
-	const int32_t ScaleX = Width > 0 ? (int32_t)Source.width / Width : 0;
-	const int32_t ScaleY = Height > 0 ? (int32_t)Source.height / Height : 0;
-	if(Regions.m_Count == 0 || ScaleX < 2 || ScaleY < 2 || (uint32_t)(ScaleX * Width) != Source.width || (uint32_t)(ScaleY * Height) != Source.height)
-		return Result;
-	const SQmVulkanBackdropScissors Scissors(Regions, Width, Height);
-	for(int i = 0; i < Scissors.m_Count; ++i)
+	for(int i = 0; i < Plan.m_Target.m_Count; ++i)
 	{
-		const auto Rect = Scissors.m_aRects[i];
-		for(int j = 0; j < i; ++j)
-		{
-			// 双线性边缘可能让原本分离的区域相交，不能向重叠的目标区域写入。
-			const auto Other = Scissors.m_aRects[j];
-			if(Rect.m_X0 < Other.m_X1 && Rect.m_X1 > Other.m_X0 && Rect.m_Y0 < Other.m_Y1 && Rect.m_Y1 > Other.m_Y0)
-			{
-				Result.m_aBlits[0] = Full;
-				return Result;
-			}
-		}
+		const auto From = Plan.SourceRect(i);
+		const auto &To = Plan.m_Target.m_aRects[i];
 		auto &Blit = Result.m_aBlits[i];
-		Blit = Full;
-		Blit.srcOffsets[0] = {ScaleX * Rect.m_X0, ScaleY * (Height - Rect.m_Y1), 0};
-		Blit.srcOffsets[1] = {ScaleX * Rect.m_X1, ScaleY * (Height - Rect.m_Y0), 1};
-		Blit.dstOffsets[0] = {Rect.m_X0, Rect.m_Y1, 0};
-		Blit.dstOffsets[1] = {Rect.m_X1, Rect.m_Y0, 1};
+		Blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+		Blit.dstSubresource = Blit.srcSubresource;
+		// 目标坐标沿纹理向下，源图反向裁剪，保留完整背板的纵向翻转和采样中心。
+		Blit.srcOffsets[0] = {From.m_X0, Height - From.m_Y1, 0};
+		Blit.srcOffsets[1] = {From.m_X1, Height - From.m_Y0, 1};
+		Blit.dstOffsets[0] = {To.m_X0, To.m_Y1, 0};
+		Blit.dstOffsets[1] = {To.m_X1, To.m_Y0, 1};
 	}
-	Result.m_Count = (uint32_t)Scissors.m_Count;
+	Result.m_Count = static_cast<uint32_t>(Plan.m_Target.m_Count);
 	return Result;
 }
 
@@ -759,39 +613,85 @@ inline VkImageMemoryBarrier QmVulkanResolvedSwapCaptureBarrier(VkImage SwapImage
 	return Source;
 }
 
-template<typename TBarrier, typename TCopy>
-void RecordQmVulkanSnapshotCopy(VkImage SwapImage, VkImageLayout FinalLayout, VkImage Snapshot, VkExtent2D Extent, bool SnapshotInitialized, TBarrier &&Barrier, TCopy &&Copy)
+inline VkBufferMemoryBarrier QmVulkanHostReadBarrier(VkBuffer Buffer, VkDeviceSize Bytes)
 {
-	VkImageMemoryBarrier Source = QmVulkanResolvedSwapCaptureBarrier(SwapImage, FinalLayout);
-	Barrier(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, Source);
+	VkBufferMemoryBarrier Host{};
+	Host.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+	Host.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	Host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	Host.buffer = Buffer;
+	Host.size = Bytes;
+	Host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+	Host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+	return Host;
+}
 
-	VkImageMemoryBarrier Destination = Source;
-	Destination.image = Snapshot;
-	Destination.oldLayout = SnapshotInitialized ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
-	Destination.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-	Destination.srcAccessMask = SnapshotInitialized ? VK_ACCESS_TRANSFER_READ_BIT : 0;
-	Destination.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-	Barrier(SnapshotInitialized ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, Destination);
+// 窗口录像与截图只输出可见视口，吸管仍以交换链物理坐标取样。
+// 同帧共用映射时保留实际行距，避免强制视口使第二行开始的颜色错位。
+struct SQmVulkanWindowCopy
+{
+	VkBufferImageCopy m_Region{};
+	VkExtent2D m_Viewport{};
+	size_t m_Bytes = 0;
 
-	VkImageCopy Region{};
-	Region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-	Region.dstSubresource = Region.srcSubresource;
-	Region.extent = {Extent.width, Extent.height, 1};
-	Copy(SwapImage, Snapshot, Region);
+	static std::optional<SQmVulkanWindowCopy> Plan(VkExtent2D Source, VkExtent2D Viewport, std::optional<ivec2> Pixel)
+	{
+		if(!Source.width || !Source.height)
+			return std::nullopt;
+		SQmVulkanWindowCopy Result;
+		if(Pixel)
+		{
+			if(Pixel->x < 0 || Pixel->y < 0 || static_cast<uint32_t>(Pixel->x) >= Source.width || static_cast<uint32_t>(Pixel->y) >= Source.height)
+				return std::nullopt;
+			Result.m_Region.imageOffset = {Pixel->x, Pixel->y, 0};
+			Source = Viewport = {1, 1};
+		}
+		else if(!Viewport.width || !Viewport.height || Viewport.width > Source.width || Viewport.height > Source.height)
+			return std::nullopt;
+		readback_image::SRgbaLayout Layout;
+		if(!readback_image::GetRgbaLayout(Source.width, Source.height, static_cast<uint64_t>(Source.width) * 4, std::numeric_limits<uint64_t>::max(), Layout))
+			return std::nullopt;
+		Result.m_Region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+		Result.m_Region.imageExtent = {Source.width, Source.height, 1};
+		Result.m_Viewport = Viewport;
+		Result.m_Bytes = Layout.m_DataBytes;
+		return Result;
+	}
 
-	Destination.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-	Destination.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-	Destination.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-	Destination.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-	Barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, Destination);
-	// 无窗口帧的源图像已处于可读布局，不能切换到仅用于呈现的布局。
-	if(FinalLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
-		return;
-	Source.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-	Source.newLayout = FinalLayout;
-	Source.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-	Source.dstAccessMask = 0;
-	Barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, Source);
+	size_t RowBytes() const { return static_cast<size_t>(m_Region.imageExtent.width) * 4; }
+
+	std::optional<size_t> PixelOffset(ivec2 Position) const
+	{
+		const auto &Origin = m_Region.imageOffset;
+		if(Position.x < Origin.x || Position.y < Origin.y)
+			return std::nullopt;
+		const size_t X = Position.x - Origin.x, Y = Position.y - Origin.y;
+		if(X >= m_Region.imageExtent.width || Y >= m_Region.imageExtent.height)
+			return std::nullopt;
+		return Y * RowBytes() + X * 4;
+	}
+};
+
+struct SQmVulkanWindowCopyBarriers
+{
+	VkImageMemoryBarrier m_Source;
+	VkBufferMemoryBarrier m_Host;
+	std::optional<VkImageMemoryBarrier> m_Restore;
+};
+
+inline SQmVulkanWindowCopyBarriers QmVulkanWindowCopyBarriers(VkImage SwapImage, VkImageLayout FinalLayout, VkBuffer Buffer, VkDeviceSize Bytes)
+{
+	SQmVulkanWindowCopyBarriers Result{QmVulkanResolvedSwapCaptureBarrier(SwapImage, FinalLayout), QmVulkanHostReadBarrier(Buffer, Bytes), std::nullopt};
+	// 无窗口的源图像已处于可读布局，不能切换到仅用于呈现的布局。
+	if(FinalLayout != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+	{
+		auto &Restore = Result.m_Restore.emplace(Result.m_Source);
+		Restore.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+		Restore.newLayout = FinalLayout;
+		Restore.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+		Restore.dstAccessMask = 0;
+	}
+	return Result;
 }
 
 #endif

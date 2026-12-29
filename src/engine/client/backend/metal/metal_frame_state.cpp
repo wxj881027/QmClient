@@ -60,27 +60,6 @@ bool CMetalFrameState::FinalizeFrameWithoutPresent()
 	return true;
 }
 
-void CMetalFrameState::MarkReadbackPresented()
-{
-	std::lock_guard<std::mutex> Lock(m_Mutex);
-	m_ReadbackPresented = true;
-}
-
-bool CMetalFrameState::ConsumeReadbackPresented()
-{
-	std::lock_guard<std::mutex> Lock(m_Mutex);
-	if(!m_ReadbackPresented)
-		return false;
-	m_ReadbackPresented = false;
-	return true;
-}
-
-void CMetalFrameState::ClearReadbackPresented()
-{
-	std::lock_guard<std::mutex> Lock(m_Mutex);
-	m_ReadbackPresented = false;
-}
-
 bool CMetalFrameState::CompleteFrame(const SFrameCapture &Capture, bool Success)
 {
 	std::lock_guard<std::mutex> Lock(m_Mutex);
@@ -112,7 +91,6 @@ bool CMetalFrameState::DiscardCurrentFrame()
 		m_LastPresentedFrameId = 0;
 		m_LastPresentedSlot = 0;
 		m_CaptureRetained = false;
-		m_ReadbackPresented = false;
 	}
 	return true;
 }
@@ -131,11 +109,10 @@ size_t CMetalFrameState::DrainFrames()
 	m_CurrentFrameId = 0;
 	m_CurrentFrameFinalized = false;
 	m_CurrentFrameFailed = false;
-	// Drain 是生命周期边界：即将释放的资源所属 capture/readback 不能泄漏到下一帧序列。
+	// Drain 是生命周期边界：即将释放的资源所属呈现记录不能泄漏到下一帧序列。
 	m_LastPresentedFrameId = 0;
 	m_LastPresentedSlot = 0;
 	m_CaptureRetained = false;
-	m_ReadbackPresented = false;
 	return Drained;
 }
 
@@ -178,12 +155,6 @@ bool CMetalFrameState::CaptureRetained() const
 {
 	std::lock_guard<std::mutex> Lock(m_Mutex);
 	return m_CaptureRetained;
-}
-
-bool CMetalFrameState::ReadbackPresented() const
-{
-	std::lock_guard<std::mutex> Lock(m_Mutex);
-	return m_ReadbackPresented;
 }
 
 CMetalFrameState::ESlotState CMetalFrameState::SlotState(size_t Slot) const

@@ -74,6 +74,8 @@ public:
 	bool HasQmAxiomQuadPenalty(vec2 Pos) const;
 	bool HasPenaltyAt(vec2 Pos) const { return HasPenaltyAt(GetPureMapIndex(Pos), Pos); }
 	bool HasPenaltyAt(int Index, vec2 Pos) const;
+	// 先检查指定的角，再依次翻转纵横偏移，保留调用点原有的采样顺序。
+	bool HasDeathAtCorners(vec2 Center, vec2 FirstOffset) const;
 	CQmAxiomPenaltyArea PrepareQuadPenaltyArea(vec2 Center, float Radius) const;
 	// 按原图顺序同步访问，位置按值固定。可嵌套只读查询，访问期间不能更换地图或推进包络。
 	template<typename TVisit>

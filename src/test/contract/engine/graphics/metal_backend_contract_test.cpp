@@ -228,21 +228,6 @@ TEST(MetalBackendContract, SwapPropagatesDrawablePresentationFailure)
 	EXPECT_NE(Source.find("GFX_ERROR_TYPE_SWAP_FAILED", Source.find("void SetSwapError")), std::string::npos);
 }
 
-TEST(MetalBackendContract, CommandBufferSlicesPreserveBackbufferUntilPresent)
-{
-	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
-	const size_t Continue = Source.find("const bool ContinueBackbufferFrame");
-	const size_t BeginFrame = Source.find("if(!m_FrameState.BeginFrame(Slot))", Continue);
-	ASSERT_NE(Continue, std::string::npos);
-	ASSERT_NE(BeginFrame, std::string::npos);
-	EXPECT_NE(Source.find("m_CommandBufferCommitted && m_BackbufferContinuationPending && CurrentBackbufferHasContents()", Continue), std::string::npos);
-	EXPECT_NE(Source.find("if(!ContinueBackbufferFrame)\n\t\t\tReleaseMetalObject(m_CurrentDrawable);", BeginFrame), std::string::npos);
-	EXPECT_NE(Source.find("if(!ContinueBackbufferFrame)\n\t\t{\n\t\t\tm_CurrentDrawable = nil;", BeginFrame), std::string::npos);
-	EXPECT_NE(Source.find("if(Present || !CurrentBackbufferHasContents())", Source.find("bool CommitCurrentFrame")), std::string::npos);
-	EXPECT_NE(Source.find("id<MTLTexture> m_BackbufferTexture = nil;"), std::string::npos);
-	EXPECT_NE(Source.find("const size_t Slot = ContinueBackbufferFrame ? m_CurrentFrameSlot"), std::string::npos);
-}
-
 TEST(MetalBackendContract, FailedPresentDoesNotForceContinuationWait)
 {
 	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
@@ -346,22 +331,6 @@ TEST(MetalBackendContract, RenderTargetsOwnAttachmentsAndRestoreDrawableRenderin
 	EXPECT_NE(Source.find("m_RenderTargetGaussianBlur = true"), std::string::npos);
 	EXPECT_NE(Source.find("m_BackbufferCapture = true"), std::string::npos);
 	EXPECT_NE(Source.find("m_pRenderTargetSupportReason = \"supported\""), std::string::npos);
-}
-
-TEST(MetalBackendContract, RenderTargetReadbackCopiesBgraToRgbaBeforeSignaling)
-{
-	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
-	EXPECT_NE(Source.find("bool Cmd_RenderTarget_Readback"), std::string::npos);
-	EXPECT_NE(Source.find("id<MTLBuffer> EncodeTextureReadback"), std::string::npos);
-	EXPECT_NE(Source.find("bool CommitCurrentFrameForReadback"), std::string::npos);
-	EXPECT_NE(Source.find("FinalizeFrameWithoutPresent"), std::string::npos);
-	EXPECT_NE(Source.find("CopyBgraToRgba"), std::string::npos);
-	EXPECT_NE(Source.find("id<MTLBuffer> PresentedReadback = nil;"), std::string::npos);
-	EXPECT_NE(Source.find("const bool FrameCompleted = HasDrawable ? CommitCurrentFrame(true, true) : CommitCurrentFrameForReadback();"), std::string::npos);
-	EXPECT_NE(Source.find("m_FrameState.MarkReadbackPresented();"), std::string::npos);
-	EXPECT_NE(Source.find("m_FrameState.ConsumeReadbackPresented()"), std::string::npos);
-	EXPECT_NE(Source.find("pDst[Pixel * 4 + 3] = pSrc[Pixel * 4 + 3];"), std::string::npos);
-	EXPECT_NE(Source.find("CMD_RENDER_TARGET_READBACK"), std::string::npos);
 }
 
 TEST(MetalBackendContract, PresentedReadbackWaitsBeforeConsumingSharedBuffer)

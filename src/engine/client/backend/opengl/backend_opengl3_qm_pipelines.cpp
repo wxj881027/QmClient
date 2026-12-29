@@ -700,102 +700,44 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 		return;
 	}
 	const bool RequiresSeparateResolve = SourceWidth != Target.m_Width || SourceHeight != Target.m_Height;
-	const auto &Regions = pCommand->m_Regions;
+	const SBackdropCapture Plan(pCommand->m_Regions, ivec2(SourceWidth, SourceHeight), ivec2(Target.m_Width, Target.m_Height));
+	if(RequiresSeparateResolve && !EnsureBackbufferCaptureResolveTarget(SourceWidth, SourceHeight))
+	{
+		RestoreState();
+		return;
+	}
+
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
+	if(PreviousReadFramebuffer == 0)
+		glReadBuffer(GL_BACK);
+	// 部分驱动在交换后从窗口直接 blit 会读到旧图。无多采样时仍经由纹理复制读取窗口。
+	const bool CopyTexture = Samples == 0 && (RequiresSeparateResolve || PreviousReadFramebuffer == 0);
+	if(CopyTexture)
+		glBindTexture(GL_TEXTURE_2D, RequiresSeparateResolve ? m_BackbufferCaptureResolveTexture : Target.m_Texture);
+	else
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, RequiresSeparateResolve ? m_BackbufferCaptureResolveFramebuffer : Target.m_Framebuffer);
+
+	// 先完成所有分区的解析，再整批缩放。两步使用同一份按像素边界对齐的源区间。
+	for(int i = 0; i < Plan.m_Target.m_Count; ++i)
+	{
+		const auto Rect = Plan.SourceRect(i);
+		if(CopyTexture)
+			glCopyTexSubImage2D(GL_TEXTURE_2D, 0, Rect.m_X0, Rect.m_Y0, SourceX + Rect.m_X0, SourceY + Rect.m_Y0,
+				Rect.m_X1 - Rect.m_X0, Rect.m_Y1 - Rect.m_Y0);
+		else
+			glBlitFramebuffer(SourceX + Rect.m_X0, SourceY + Rect.m_Y0, SourceX + Rect.m_X1, SourceY + Rect.m_Y1,
+				Rect.m_X0, Rect.m_Y0, Rect.m_X1, Rect.m_Y1, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
+	}
 	if(RequiresSeparateResolve)
 	{
-		if(!EnsureBackbufferCaptureResolveTarget(SourceWidth, SourceHeight))
-		{
-			RestoreState();
-			return;
-		}
-		// 整倍数缩小（半分辨率、四分之一等）都按区域映射源像素；其它尺寸退回整幅 blit，保持采样中心一致。
-		const int ScaleX = Target.m_Width > 0 ? SourceWidth / Target.m_Width : 0;
-		const int ScaleY = Target.m_Height > 0 ? SourceHeight / Target.m_Height : 0;
-		const bool RegionBlits = Regions.m_Count > 0 && ScaleX >= 2 && ScaleY >= 2 &&
-					 SourceWidth == ScaleX * Target.m_Width && SourceHeight == ScaleY * Target.m_Height;
-		const auto ForEachRegion = [&](auto &&Func) {
-			for(int i = 0; i < Regions.m_Count; ++i)
-			{
-				const auto Rect = Regions.m_aRects[i].Scissor(Target.m_Width, Target.m_Height);
-				if(Rect.m_X0 < Rect.m_X1 && Rect.m_Y0 < Rect.m_Y1)
-					Func(Rect.m_X0, Rect.m_Y0, Rect.m_X1, Rect.m_Y1);
-			}
-		};
-		if(Samples > 0)
-		{
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-			if(PreviousReadFramebuffer == 0)
-				glReadBuffer(GL_BACK);
-			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_BackbufferCaptureResolveFramebuffer);
-			if(!RegionBlits)
-				glBlitFramebuffer(SourceX, SourceY, SourceX + SourceWidth, SourceY + SourceHeight, 0, 0, SourceWidth, SourceHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-			else
-				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
-					glBlitFramebuffer(SourceX + ScaleX * X0, SourceY + ScaleY * Y0, SourceX + ScaleX * X1, SourceY + ScaleY * Y1,
-						ScaleX * X0, ScaleY * Y0, ScaleX * X1, ScaleY * Y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-				});
-		}
-		else
-		{
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-			if(PreviousReadFramebuffer == 0)
-				glReadBuffer(GL_BACK);
-			glBindTexture(GL_TEXTURE_2D, m_BackbufferCaptureResolveTexture);
-			if(!RegionBlits)
-				glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SourceX, SourceY, SourceWidth, SourceHeight);
-			else
-				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
-					glCopyTexSubImage2D(GL_TEXTURE_2D, 0, ScaleX * X0, ScaleY * Y0, SourceX + ScaleX * X0, SourceY + ScaleY * Y0,
-						ScaleX * (X1 - X0), ScaleY * (Y1 - Y0));
-				});
-		}
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, m_BackbufferCaptureResolveFramebuffer);
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Target.m_Framebuffer);
-		if(!RegionBlits)
-			glBlitFramebuffer(0, 0, SourceWidth, SourceHeight, 0, 0, Target.m_Width, Target.m_Height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-		else
-			ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
-				glBlitFramebuffer(ScaleX * X0, ScaleY * Y0, ScaleX * X1, ScaleY * Y1, X0, Y0, X1, Y1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-			});
-	}
-	else
-	{
-		const bool RegionBlits = Regions.m_Count > 0;
-		const auto ForEachRegion = [&](auto &&Func) {
-			for(int i = 0; i < Regions.m_Count; ++i)
-			{
-				const auto Rect = Regions.m_aRects[i].Scissor(Target.m_Width, Target.m_Height);
-				if(Rect.m_X0 < Rect.m_X1 && Rect.m_Y0 < Rect.m_Y1)
-					Func(Rect.m_X0, Rect.m_Y0, Rect.m_X1, Rect.m_Y1);
-			}
-		};
-		if(Samples == 0 && PreviousReadFramebuffer == 0)
+		for(int i = 0; i < Plan.m_Target.m_Count; ++i)
 		{
-			// Copy directly from the window back buffer. Some drivers expose a
-			// stale/empty read framebuffer after a swap, while CopyTexSubImage2D
-			// reliably addresses the presented back buffer.
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-			glReadBuffer(GL_BACK);
-			glBindTexture(GL_TEXTURE_2D, Target.m_Texture);
-			if(!RegionBlits)
-				glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SourceX, SourceY, SourceWidth, SourceHeight);
-			else
-				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
-					glCopyTexSubImage2D(GL_TEXTURE_2D, 0, X0, Y0, SourceX + X0, SourceY + Y0, X1 - X0, Y1 - Y0);
-				});
-		}
-		else
-		{
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-			if(PreviousReadFramebuffer == 0)
-				glReadBuffer(GL_BACK);
-			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Target.m_Framebuffer);
-			if(!RegionBlits)
-				glBlitFramebuffer(SourceX, SourceY, SourceX + SourceWidth, SourceY + SourceHeight, 0, 0, Target.m_Width, Target.m_Height, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
-			else
-				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
-					glBlitFramebuffer(SourceX + X0, SourceY + Y0, SourceX + X1, SourceY + Y1, X0, Y0, X1, Y1, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
-				});
+			const auto From = Plan.SourceRect(i);
+			const auto &To = Plan.m_Target.m_aRects[i];
+			glBlitFramebuffer(From.m_X0, From.m_Y0, From.m_X1, From.m_Y1,
+				To.m_X0, To.m_Y0, To.m_X1, To.m_Y1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
 		}
 	}
 
@@ -840,8 +782,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_GaussianBlurPass(cons
 
 	// 扇形与原索引顺序一致，两个三角形仍是 (0, 1, 2) 和 (0, 2, 3)。
 	glBindVertexArray(m_QuadVertexArray);
-	const auto &Regions = pCommand->m_Regions;
-	if(Regions.m_Count == 0)
+	if(pCommand->m_Regions.m_Count == 0)
 	{
 		glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 	}
@@ -852,11 +793,10 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_GaussianBlurPass(cons
 		const bool ScissorWasEnabled = m_LastClipEnable;
 		if(!ScissorWasEnabled)
 			glEnable(GL_SCISSOR_TEST);
+		const SBackdropScissors Regions(pCommand->m_Regions, ivec2(Destination.m_Width, Destination.m_Height));
 		for(int i = 0; i < Regions.m_Count; ++i)
 		{
-			const auto Rect = Regions.m_aRects[i].Scissor(Destination.m_Width, Destination.m_Height);
-			if(Rect.m_X0 >= Rect.m_X1 || Rect.m_Y0 >= Rect.m_Y1)
-				continue;
+			const auto &Rect = Regions.m_aRects[i];
 			glScissor(Rect.m_X0, Rect.m_Y0, Rect.m_X1 - Rect.m_X0, Rect.m_Y1 - Rect.m_Y0);
 			glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 		}

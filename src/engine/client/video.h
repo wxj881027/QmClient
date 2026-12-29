@@ -65,6 +65,7 @@ public:
 	void NextVideoFrameThread() override;
 
 	void SetOffscreenCapture(bool Offscreen) override;
+	bool NeedsPresentedImage() const override { return !m_OffscreenCapture.load(std::memory_order_acquire) && IsRecording(); }
 	void SubmitOffscreenFrame(CImageInfo &&Image) override;
 	void FailCapture() override;
 
@@ -139,7 +140,7 @@ private:
 	bool m_Stopped;
 	std::atomic<bool> m_Recording;
 	// 离屏导出模式：主线程提交整帧像素，NextVideoFrameThread 不再读窗口帧缓冲。
-	bool m_OffscreenCapture = false;
+	std::atomic<bool> m_OffscreenCapture{false};
 
 	CLock m_WriteLock;
 	// 视频 PTS 权威计数器：已提交编码的视频帧数，在 m_WriteLock 下递增，

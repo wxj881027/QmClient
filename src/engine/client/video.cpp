@@ -515,9 +515,7 @@ void CVideo::NextVideoFrameThread()
 {
 	// 离屏导出模式由主线程经 SubmitOffscreenFrame 提交整帧像素；
 	// 这里再读窗口帧缓冲会一帧双录。
-	if(m_OffscreenCapture)
-		return;
-	if(!IsRecording())
+	if(!NeedsPresentedImage())
 		return;
 
 	m_VideoFrameIndex += 1;
@@ -548,7 +546,7 @@ void CVideo::SetOffscreenCapture(bool Offscreen)
 	if(m_OffscreenCapture)
 		FlushOffscreenVideoFrames();
 	m_pGraphics->WaitForIdle();
-	m_OffscreenCapture = Offscreen;
+	m_OffscreenCapture.store(Offscreen, std::memory_order_release);
 }
 
 void CVideo::FailCapture()

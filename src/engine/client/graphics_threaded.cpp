@@ -1619,7 +1619,7 @@ bool CGraphics_Threaded::EndVideoFrame(CImageInfo &Image)
 	DrawRenderTarget(m_VideoFrameTarget, PreviewParams);
 	MapScreen(SavedScreenTL.x, SavedScreenTL.y, SavedScreenBR.x, SavedScreenBR.y);
 
-	// 支持完成信号的后端按序交付像素。GL 使用 PBO，Vulkan 等待关联帧的提交完成。
+	// 支持完成信号的后端按序交付像素。GL 使用 PBO，Vulkan 和 Metal 按关联帧的提交完成。
 	// 保留最后两笔请求给停止录制时的显式结算，其他后端继续按同步路径处理。
 	CRenderTargetReadbackHandle Readback = BeginRenderTargetReadback(m_VideoFrameTarget);
 	if(!Readback.IsValid())
@@ -5853,7 +5853,7 @@ void CGraphics_Threaded::NotifyWindow()
 uint64_t CGraphics_Threaded::RequestPixelSample(ivec2 Position)
 {
 	const auto Backend = m_pBackend->GetBackendType();
-	if((Backend != BACKEND_TYPE_VULKAN && Backend != BACKEND_TYPE_OPENGL && Backend != BACKEND_TYPE_OPENGL_ES) ||
+	if((Backend != BACKEND_TYPE_VULKAN && Backend != BACKEND_TYPE_OPENGL && Backend != BACKEND_TYPE_OPENGL_ES && Backend != BACKEND_TYPE_METAL) ||
 		Position.x < 0 || Position.x >= ScreenWidth() || Position.y < 0 || Position.y >= ScreenHeight())
 		return 0;
 	m_PendingSample = m_PixelSamples.Request(Position);

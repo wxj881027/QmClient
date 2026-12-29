@@ -9,6 +9,7 @@
 
 #include <engine/client/backend/graphics_stream_run.h>
 #include <engine/client/backend/material_indices.h>
+#include <engine/client/backend/target_readback.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/quad_container_render.h>
 #include <engine/gfx/frame_stream.h>
@@ -51,6 +52,7 @@ enum class EMetalBackendState
 	UNINITIALIZED,
 	PRE_INITIALIZED,
 	INITIALIZED,
+	SUBMISSION_FAILED,
 	SHUTDOWN,
 };
 
@@ -61,6 +63,7 @@ const char *MetalBackendStateName(EMetalBackendState State)
 	case EMetalBackendState::UNINITIALIZED: return "uninitialized";
 	case EMetalBackendState::PRE_INITIALIZED: return "pre_initialized";
 	case EMetalBackendState::INITIALIZED: return "initialized";
+	case EMetalBackendState::SUBMISSION_FAILED: return "submission_failed";
 	case EMetalBackendState::SHUTDOWN: return "shutdown";
 	}
 	return "unknown";
@@ -122,10 +125,16 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		bool m_Allocated = false;
 	};
 
-	struct SFrameSlot
+	struct STargetTransfer
 	{
-		id<MTLBuffer> m_VertexBuffer = nil;
-		id<MTLCommandBuffer> m_CommandBuffer = nil;
+		id<MTLBuffer> m_Buffer = nil;
+		const uint8_t *m_pMapped = nullptr;
+		size_t m_Capacity = 0;
+	};
+
+	// 命令分片交接的是整组附件，GPU 的在途命令、顶点和读回仍由原帧槽保管。
+	struct SFrameAttachments
+	{
 		id<MTLTexture> m_BackbufferTexture = nil;
 		id<MTLTexture> m_MultiSampleTexture = nil;
 		uint32_t m_BackbufferWidth = 0;
@@ -136,6 +145,18 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		uint32_t m_MultiSampleTextureSampleCount = 0;
 		size_t m_MultiSampleTextureDataBytes = 0;
 		bool m_BackbufferHasContents = false;
+
+		void ContinueFrom(SFrameAttachments &Previous) { std::swap(*this, Previous); }
+	};
+
+	struct SFrameSlot : SFrameAttachments
+	{
+		id<MTLBuffer> m_VertexBuffer = nil;
+		id<MTLCommandBuffer> m_CommandBuffer = nil;
+		STargetTransfer m_WindowTransfer;
+		uint64_t m_LastWindowCopy = 0;
+		CFramePixelRequest m_PixelSample{};
+		const uint8_t *m_pPixelBytes = nullptr;
 		uint64_t m_FrameId = 0;
 	};
 
@@ -176,6 +197,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	id<MTLSamplerState> m_TileRepeatSampler = nil;
 	id<MTLSamplerState> m_TileClampSampler = nil;
 	std::array<SFrameSlot, gs_FrameSlotCount> m_aFrameSlots{};
+	CGraphicsTargetReadbacks<STargetTransfer> m_TargetReadbacks;
 	std::array<std::vector<STransientBuffer>, gs_FrameSlotCount> m_aTransientBuffers{};
 	std::array<std::vector<STransientBuffer>, gs_FrameSlotCount> m_aRetiredTransientBuffers{};
 	std::array<std::vector<STransientBuffer>, gs_FrameSlotCount> m_aRetiredBuffers{};
@@ -188,7 +210,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	id<CAMetalDrawable> m_CurrentDrawable = nil;
 	MTLScissorRect m_BoundScissorRect{};
 	bool m_HasBoundScissorRect = false;
-	id<MTLBuffer> m_LastPresentedReadback = nil;
+	std::optional<size_t> m_LastPresentedSlot;
 	id<MTLCommandBuffer> m_LastPresentedCommandBuffer = nil;
 	uint32_t m_LastPresentedReadbackWidth = 0;
 	uint32_t m_LastPresentedReadbackHeight = 0;
@@ -543,6 +565,73 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		return MTLBlendFactorOne;
 	}
 
+	// 在渲染线程检查已完成的命令缓冲。先发布颜色，再归还承载该像素的帧内存页。
+	static void PollPixelSample(SFrameSlot &Frame, bool Retiring = false)
+	{
+		if(!Frame.m_PixelSample)
+			return;
+		const auto Status = Frame.m_CommandBuffer.status;
+		if(Status == MTLCommandBufferStatusCompleted && Frame.m_pPixelBytes)
+		{
+			const auto *pPixel = Frame.m_pPixelBytes;
+			Frame.m_PixelSample.Publish(pPixel[2], pPixel[1], pPixel[0]);
+		}
+		else if(!Retiring && Status != MTLCommandBufferStatusError)
+			return;
+		Frame.m_PixelSample = {};
+		Frame.m_pPixelBytes = nullptr;
+	}
+
+	// 只有渲染线程能够写借用图像，完成回调只更新帧状态。先发布，再回收或覆盖命令缓冲。
+	bool PublishTargetReadbacks(size_t Slot)
+	{
+		if(!m_TargetReadbacks.SubmittedFor(Slot))
+			return true;
+		id<MTLCommandBuffer> Commands = m_aFrameSlots[Slot].m_CommandBuffer;
+		const bool Completed = Commands != nil && Commands.status == MTLCommandBufferStatusCompleted;
+		return m_TargetReadbacks.Publish(Slot, [Completed](const auto &) { return Completed; });
+	}
+
+	void PollFrameReadbacks(size_t Slot, bool Retiring = false)
+	{
+		auto &Frame = m_aFrameSlots[Slot];
+		PollPixelSample(Frame, Retiring);
+		if(!m_TargetReadbacks.SubmittedFor(Slot))
+			return;
+		const auto Status = Frame.m_CommandBuffer.status;
+		// 设备错误由原有 GPU 完成回调报告，这里还需结算所有借用者。
+		if(Retiring || Status == MTLCommandBufferStatusCompleted || Status == MTLCommandBufferStatusError)
+			PublishTargetReadbacks(Slot);
+	}
+
+	void ReleaseTargetTransfer(STargetTransfer &Transfer)
+	{
+		if(Transfer.m_Buffer != nil)
+		{
+			if(m_pStagingMemoryUsage)
+				m_pStagingMemoryUsage->fetch_sub(Transfer.m_Capacity, std::memory_order_relaxed);
+			ReleaseMetalObject(Transfer.m_Buffer);
+		}
+		Transfer = {};
+	}
+
+	bool ReserveTargetTransfer(STargetTransfer &Transfer, size_t Bytes)
+	{
+		if(Transfer.m_Capacity >= Bytes)
+			return true;
+		ReleaseTargetTransfer(Transfer);
+		id<MTLBuffer> Buffer = [m_Device newBufferWithLength:Bytes options:MTLResourceStorageModeShared];
+		if(Buffer == nil || Buffer.contents == nullptr)
+		{
+			ReleaseMetalObject(Buffer);
+			return false;
+		}
+		Transfer = {Buffer, static_cast<const uint8_t *>(Buffer.contents), Bytes};
+		if(m_pStagingMemoryUsage)
+			m_pStagingMemoryUsage->fetch_add(Bytes, std::memory_order_relaxed);
+		return true;
+	}
+
 	void ReleaseFrameSlotResources(size_t Slot)
 	{
 		if(Slot >= m_aFrameSlots.size())
@@ -551,6 +640,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		const CMetalFrameState::ESlotState State = m_FrameState.SlotState(Slot);
 		if(State == CMetalFrameState::ESlotState::IN_FLIGHT)
 			return;
+		PollFrameReadbacks(Slot, true);
 		ReleaseMetalObject(Frame.m_CommandBuffer);
 		Frame.m_CommandBuffer = nil;
 		Frame.m_VertexBuffer = nil;
@@ -759,6 +849,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	void ReleaseGpuObjects()
 	{
 		WaitForGpuIdle();
+		m_TargetReadbacks.Reset([this](auto &Transfer) { ReleaseTargetTransfer(Transfer); });
 		EndActiveEncoders();
 		DestroyAllRenderTargets();
 		DestroyAllMultiSampleTextures();
@@ -766,17 +857,10 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			DestroyBackbufferTexture(Slot);
 		ReleaseMetalObject(m_CurrentDrawable);
 		m_CurrentDrawable = nil;
-		m_FrameState.ClearReadbackPresented();
-		for(SFrameSlot &Frame : m_aFrameSlots)
-			Frame.m_BackbufferHasContents = false;
 		m_RenderTargetState.Reset();
-		ReleaseMetalObject(m_LastPresentedReadback);
-		m_LastPresentedReadback = nil;
-		ReleaseMetalObject(m_LastPresentedCommandBuffer);
-		m_LastPresentedCommandBuffer = nil;
-		m_LastPresentedReadbackWidth = 0;
-		m_LastPresentedReadbackHeight = 0;
-		m_LastPresentedReadbackRowBytes = 0;
+		ClearLastPresentedReadback();
+		for(auto &Frame : m_aFrameSlots)
+			ReleaseTargetTransfer(Frame.m_WindowTransfer);
 		m_CurrentCommandBuffer = nil;
 		m_BackbufferContinuationPending = false;
 		ReleasePipelineStates(m_aPipelineStates);
@@ -828,10 +912,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	{
 		if(m_CurrentCommandBuffer != nil && !m_CommandBufferCommitted)
 			CommitCurrentFrame(false, true);
-		for(SFrameSlot &Frame : m_aFrameSlots)
+		for(size_t Slot = 0; Slot < m_aFrameSlots.size(); ++Slot)
 		{
+			auto &Frame = m_aFrameSlots[Slot];
 			if(Frame.m_CommandBuffer != nil)
 				[Frame.m_CommandBuffer waitUntilCompleted];
+			PollFrameReadbacks(Slot, true);
 		}
 		// 已提交但未 present 的分片可能仍持有旧 layer drawable。
 		// resize 或重初始化边界不能继续复用该 drawable。
@@ -2273,6 +2359,16 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	{
 #if defined(CONF_VIDEORECORDER)
 		const IVideo *pVideo = IVideo::Current();
+		return pVideo != nullptr && pVideo->NeedsPresentedImage();
+#else
+		return false;
+#endif
+	}
+
+	bool RecordingActive() const
+	{
+#if defined(CONF_VIDEORECORDER)
+		const IVideo *pVideo = IVideo::Current();
 		return pVideo != nullptr && pVideo->IsRecording();
 #else
 		return false;
@@ -2353,8 +2449,10 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 	bool WaitForPresentedReadback()
 	{
-		if(m_LastPresentedReadback == nil || m_LastPresentedCommandBuffer == nil)
+		if(!m_LastPresentedSlot || m_LastPresentedCommandBuffer == nil)
 			return false;
+		if(m_LastPresentedCommandBuffer.status == MTLCommandBufferStatusCompleted)
+			return true;
 		const auto PresentedReadbackWaitStart = m_MetalPerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 		[m_LastPresentedCommandBuffer waitUntilCompleted];
 		if(m_MetalPerfEnabled)
@@ -2370,16 +2468,14 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 	bool GetPresentedImageData(uint32_t &Width, uint32_t &Height, CImageInfo::EImageFormat &Format, std::vector<uint8_t> &vDstData) override
 	{
-		if(m_LastPresentedReadback == nil || m_LastPresentedCommandBuffer == nil || !WaitForPresentedReadback())
+		if(!WaitForPresentedReadback())
 			return false;
-		size_t PixelCount = 0;
-		size_t DataBytes = 0;
-		if(!MetalCheckedMul(static_cast<size_t>(m_LastPresentedReadbackWidth), static_cast<size_t>(m_LastPresentedReadbackHeight), PixelCount) || !MetalCheckedMul(PixelCount, 4, DataBytes))
+		const auto &Transfer = m_aFrameSlots[*m_LastPresentedSlot].m_WindowTransfer;
+		if(!readback_image::PackRgba(vDstData, Transfer.m_pMapped, m_LastPresentedReadbackWidth, m_LastPresentedReadbackHeight,
+				m_LastPresentedReadbackRowBytes, Transfer.m_Capacity, readback_image::EChannels::BGRA))
 			return false;
-		vDstData.resize(DataBytes);
-		const uint8_t *pReadback = static_cast<const uint8_t *>(m_LastPresentedReadback.contents);
-		for(uint32_t Y = 0; Y < m_LastPresentedReadbackHeight; ++Y)
-			CopyBgraToRgba(vDstData.data() + static_cast<size_t>(Y) * m_LastPresentedReadbackWidth * 4, pReadback + static_cast<size_t>(Y) * m_LastPresentedReadbackRowBytes, m_LastPresentedReadbackWidth);
+		// 保留 Metal 窗口捕获原有的紧密长度，复用更大的存储时只缩短可见范围。
+		vDstData.resize(static_cast<size_t>(m_LastPresentedReadbackWidth) * m_LastPresentedReadbackHeight * 4);
 		Width = m_LastPresentedReadbackWidth;
 		Height = m_LastPresentedReadbackHeight;
 		Format = CImageInfo::FORMAT_RGBA;
@@ -2606,6 +2702,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			m_pCapabilities->m_ProceduralRing.store(ProceduralRingPipelinesAvailable, std::memory_order_release);
 			m_pCapabilities->m_ProceduralEntityBatch.store(ProceduralEntityPipelinesAvailable, std::memory_order_release);
 			m_pCapabilities->m_RenderTargets = true;
+			m_pCapabilities->m_ReadbackCompletionSignal = true;
 			m_pCapabilities->m_RenderTargetGaussianBlur = true;
 			m_pCapabilities->m_BackbufferCapture = true;
 			m_pCapabilities->m_pRenderTargetSupportReason = "supported";
@@ -2734,10 +2831,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		m_HasBoundScissorRect = false;
 		m_RenderEncoderStarted = true;
 		if(Backbuffer)
-		{
 			SetCurrentBackbufferHasContents(true);
-			m_FrameState.ClearReadbackPresented();
-		}
 		return true;
 	}
 
@@ -3597,6 +3691,22 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		return DrawStream(*pCommand, pCommand->m_State, CurrentPipeline(PipelineIndex(true, false, Blend)), Target.m_Texture, m_ClampSampler, nullptr, 0, pCommand->m_DitherBand);
 	}
 
+	void DrawBackdropRegions(const SBackdropRegions &Regions, const SRenderTarget &Target)
+	{
+		const SBackdropScissors Scissors(Regions, ivec2(static_cast<int>(Target.m_Width), static_cast<int>(Target.m_Height)));
+		for(int i = 0; i < Scissors.m_Count; ++i)
+		{
+			const auto &Rect = Scissors.m_aRects[i];
+			[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{
+				static_cast<NSUInteger>(Rect.m_X0),
+				static_cast<NSUInteger>(Rect.m_Y0),
+				static_cast<NSUInteger>(Rect.m_X1 - Rect.m_X0),
+				static_cast<NSUInteger>(Rect.m_Y1 - Rect.m_Y0)}];
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
+		}
+		m_HasBoundScissorRect = false;
+	}
+
 	bool Cmd_RenderTarget_GaussianBlurPass(const CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *pCommand)
 	{
 		if(!m_RenderTargetState.IsActive() || m_GaussianBlurPipeline == nil || pCommand->m_SourceTargetId < 0 || pCommand->m_Radius < 1 || pCommand->m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS)
@@ -3646,7 +3756,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		mem_copy(static_cast<uint8_t *>(Frame.m_VertexBuffer.contents) + VertexUniformOffset, &VertexUniforms, sizeof(VertexUniforms));
 		mem_copy(static_cast<uint8_t *>(Frame.m_VertexBuffer.contents) + FragmentUniformOffset, &FragmentUniforms, sizeof(FragmentUniforms));
 
-		EndActiveEncoders();
+		// Begin 已在目标上创建编码器。沿用当前通道，避免清空后立即写回、再重新载入整张纹理。
 		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 0.0}))
 			return false;
 		[m_CurrentRenderEncoder setRenderPipelineState:m_GaussianBlurPipeline];
@@ -3655,35 +3765,50 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		[m_CurrentRenderEncoder setFragmentBuffer:Frame.m_VertexBuffer offset:FragmentUniformOffset atIndex:1];
 		[m_CurrentRenderEncoder setFragmentTexture:Source.m_Texture atIndex:0];
 		[m_CurrentRenderEncoder setFragmentSamplerState:m_ClampSampler atIndex:0];
-		const auto &Regions = pCommand->m_Regions;
-		if(Regions.m_Count == 0)
+		DrawBackdropRegions(pCommand->m_Regions, Destination);
+		return true;
+	}
+
+	bool WaitTargetReadback(CGraphicsTargetReadback &Request)
+	{
+		if(!Request.Pending())
+			return true;
+		if(Request.Recording())
 		{
-			[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{0, 0, Destination.m_Width, Destination.m_Height}];
-			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
+			// 同一命令片里的同步请求或第三次读回需要提前结算。只提交 GPU 工作，
+			// 屏幕和多采样附件沿用到后续绘制，窗口仍由真正的 Swap 命令呈现。
+			if(!CommitCurrentFrame(false, true))
+				return false;
+			return BeginFrameSlice();
 		}
-		else
+		const size_t Slot = *Request.SubmittedImage();
+		id<MTLCommandBuffer> Commands = m_aFrameSlots[Slot].m_CommandBuffer;
+		if(Commands != nil && Commands.status != MTLCommandBufferStatusCompleted && Commands.status != MTLCommandBufferStatusError)
 		{
-			// 模糊 Pass 只写目标纹理中本帧实际会被采样的区域。
-			for(int i = 0; i < Regions.m_Count; ++i)
+			const auto Start = m_MetalPerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
+			[Commands waitUntilCompleted];
+			if(m_MetalPerfEnabled)
 			{
-				const auto Rect = Regions.m_aRects[i].Scissor(static_cast<int>(Destination.m_Width), static_cast<int>(Destination.m_Height));
-				if(Rect.m_X0 >= Rect.m_X1 || Rect.m_Y0 >= Rect.m_Y1)
-					continue;
-				[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{
-					static_cast<NSUInteger>(Rect.m_X0),
-					static_cast<NSUInteger>(Rect.m_Y0),
-					static_cast<NSUInteger>(Rect.m_X1 - Rect.m_X0),
-					static_cast<NSUInteger>(Rect.m_Y1 - Rect.m_Y0)}];
-				[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
+				++m_MetalPerfGpuCompletionWaitCount;
+				m_MetalPerfGpuCompletionWaitMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - Start).count();
 			}
 		}
-		m_HasBoundScissorRect = false;
-		return true;
+		return PublishTargetReadbacks(Slot);
+	}
+
+	bool FlushTargetReadbacks()
+	{
+		return m_TargetReadbacks.Flush([this](auto &Request) { return WaitTargetReadback(Request); });
 	}
 
 	bool Cmd_RenderTarget_Readback(const CCommandBuffer::SCommand_RenderTarget_Readback *pCommand)
 	{
-		if(pCommand->m_TargetId < 0 || pCommand->m_pImage == nullptr || static_cast<size_t>(pCommand->m_TargetId) >= m_vRenderTargets.size() || m_RenderTargetState.IsActive())
+		const bool Deferred = pCommand->m_pCompletion != nullptr;
+		CGraphicsReadbackCompletion Output(pCommand->m_pImage, std::exchange(pCommand->m_pCompletion, nullptr));
+		auto &Slot = m_TargetReadbacks.Next();
+		if(!WaitTargetReadback(Slot.m_Request))
+			return false;
+		if(pCommand->m_TargetId < 0 || !pCommand->m_pImage || static_cast<size_t>(pCommand->m_TargetId) >= m_vRenderTargets.size() || m_RenderTargetState.IsActive())
 			return true;
 		const SRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
 		if(!Target.m_Allocated || Target.m_Texture == nil || Target.m_Width == 0 || Target.m_Height == 0)
@@ -3691,59 +3816,17 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		uint32_t Width, Height;
 		if(!pCommand->ResolveExtent(Target.m_Width, Target.m_Height, Width, Height))
 			return true;
-		size_t RowBytes = 0;
-		id<MTLBuffer> Readback = EncodeTextureReadback(Target.m_Texture, Width, Height, RowBytes);
-		if(Readback == nil)
+		size_t RowBytes, Bytes;
+		if(!ReadbackLayout(Width, Height, RowBytes, Bytes))
 			return false;
-		id<MTLBuffer> PresentedReadback = nil;
-		size_t PresentedRowBytes = 0;
-		const bool HasDrawable = m_pLayer != nullptr && HasValidBackbufferContents();
-		if(HasDrawable)
-		{
-			PresentedReadback = EncodeDrawableReadback(m_ViewportWidth, m_ViewportHeight, PresentedRowBytes);
-			if(PresentedReadback == nil)
-			{
-				ReleaseMetalObject(Readback);
-				return false;
-			}
-		}
-		const bool FrameCompleted = HasDrawable ? CommitCurrentFrame(true, true) : CommitCurrentFrameForReadback();
-		if(!FrameCompleted)
-		{
-			ReleaseMetalObject(Readback);
-			ReleaseMetalObject(PresentedReadback);
+		m_TargetReadbacks.ReuseStorage(Slot, Bytes);
+		if(!ReserveTargetTransfer(Slot.m_Buffer, Bytes))
 			return false;
-		}
-		if(HasDrawable)
-		{
-			StoreLastPresentedReadback(PresentedReadback, m_ViewportWidth, m_ViewportHeight, PresentedRowBytes);
-			ReleaseMetalObject(m_LastPresentedCommandBuffer);
-			m_LastPresentedCommandBuffer = RetainMetalObject(m_CurrentCommandBuffer);
-			m_FrameState.MarkReadbackPresented();
-			ReleaseMetalObject(PresentedReadback);
-		}
-		size_t PixelCount = 0;
-		size_t DataBytes = 0;
-		if(!MetalCheckedMul(static_cast<size_t>(Width), static_cast<size_t>(Height), PixelCount) || !MetalCheckedMul(PixelCount, 4, DataBytes))
-		{
-			ReleaseMetalObject(Readback);
+		if(!EncodeReadback(Target.m_Texture, MTLOriginMake(0, 0, 0), Width, Height, Slot.m_Buffer.m_Buffer, 0, RowBytes))
 			return false;
-		}
-		uint8_t *pImageData = static_cast<uint8_t *>(malloc(DataBytes));
-		if(pImageData == nullptr)
-		{
-			ReleaseMetalObject(Readback);
-			return false;
-		}
-		const uint8_t *pReadback = static_cast<const uint8_t *>(Readback.contents);
-		for(uint32_t Y = 0; Y < Height; ++Y)
-			CopyBgraToRgba(pImageData + static_cast<size_t>(Y) * Width * 4, pReadback + static_cast<size_t>(Y) * RowBytes, Width);
-		pCommand->m_pImage->m_Width = Width;
-		pCommand->m_pImage->m_Height = Height;
-		pCommand->m_pImage->m_Format = CImageInfo::FORMAT_RGBA;
-		pCommand->m_pImage->m_pData = pImageData;
-		ReleaseMetalObject(Readback);
-		return true;
+		Slot.m_LastFrame = m_FrameId;
+		Slot.m_Request.Record(std::move(Output), Width, Height, true, RowBytes);
+		return Deferred || FlushTargetReadbacks();
 	}
 
 	bool Cmd_RenderTarget_CaptureBackbuffer(const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *pCommand)
@@ -3796,29 +3879,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		[m_CurrentRenderEncoder setFragmentBuffer:Frame.m_VertexBuffer offset:UniformOffset atIndex:1];
 		[m_CurrentRenderEncoder setFragmentTexture:CurrentBackbufferTexture() atIndex:0];
 		[m_CurrentRenderEncoder setFragmentSamplerState:m_ClampSampler atIndex:0];
-		const auto &Regions = pCommand->m_Regions;
-		if(Regions.m_Count == 0)
-		{
-			[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{0, 0, Target.m_Width, Target.m_Height}];
-			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
-		}
-		else
-		{
-			// 只拷贝本帧模糊链需要采样的目标纹理行。
-			for(int i = 0; i < Regions.m_Count; ++i)
-			{
-				const auto Rect = Regions.m_aRects[i].Scissor(static_cast<int>(Target.m_Width), static_cast<int>(Target.m_Height));
-				if(Rect.m_X0 >= Rect.m_X1 || Rect.m_Y0 >= Rect.m_Y1)
-					continue;
-				[m_CurrentRenderEncoder setScissorRect:MTLScissorRect{
-					static_cast<NSUInteger>(Rect.m_X0),
-					static_cast<NSUInteger>(Rect.m_Y0),
-					static_cast<NSUInteger>(Rect.m_X1 - Rect.m_X0),
-					static_cast<NSUInteger>(Rect.m_Y1 - Rect.m_Y0)}];
-				[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0];
-			}
-		}
-		m_HasBoundScissorRect = false;
+		DrawBackdropRegions(pCommand->m_Regions, Target);
 		EndActiveEncoders();
 		return true;
 	}
@@ -3879,7 +3940,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		// 配置为 0（未设置）时用缓存的实际刷新率，仍无法获取则不节流，
 		// 避免 120/144Hz 显示器被错误地限制到 60Hz 呈现。
 		const int RefreshRate = g_Config.m_GfxScreenRefreshRate > 0 ? g_Config.m_GfxScreenRefreshRate : m_PresentRefreshRateHz;
-		if(EffectivePresent && RefreshRate > 0 && !m_VSync && !VideoCaptureActive())
+		if(EffectivePresent && RefreshRate > 0 && !m_VSync && !RecordingActive())
 		{
 			const std::chrono::nanoseconds Now = time_get_nanoseconds();
 			const std::chrono::nanoseconds PresentInterval = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>(1.0 / RefreshRate));
@@ -3961,6 +4022,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			}
 		}
 		[m_CurrentCommandBuffer commit];
+		m_TargetReadbacks.Submit(m_CurrentFrameSlot);
 		m_FrameStream->Submit(m_CurrentFrameSlot, m_FrameId);
 		m_CommandBufferCommitted = true;
 		// 只有当前提交确实携带可呈现的 drawable 才推进窗口录像；后续复用同一读回时不再计帧。
@@ -3987,83 +4049,81 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			++m_MetalPerfGpuCompletionWaitCount;
 			m_MetalPerfGpuCompletionWaitMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - GpuCompletionWaitStart).count();
 		}
+		if(!PublishTargetReadbacks(m_CurrentFrameSlot))
+			return false;
 		return PresentationSucceeded && m_CurrentCommandBuffer.status == MTLCommandBufferStatusCompleted;
 	}
 
-	bool CommitCurrentFrameForReadback()
+	static bool ReadbackLayout(size_t Width, size_t Height, size_t &RowBytes, size_t &Bytes)
 	{
-		if(m_CurrentCommandBuffer == nil || m_CommandBufferCommitted)
+		size_t UnalignedRowBytes;
+		if(!Width || !Height || !MetalCheckedMul(Width, 4, UnalignedRowBytes) || UnalignedRowBytes > std::numeric_limits<size_t>::max() - 255)
 			return false;
-		EndActiveEncoders();
-		if(!m_FrameState.FinalizeFrameWithoutPresent())
-			return false;
-		[m_CurrentCommandBuffer commit];
-		m_FrameStream->Submit(m_CurrentFrameSlot, m_FrameId);
-		m_CommandBufferCommitted = true;
-		m_BackbufferContinuationPending = false;
-		ReleaseMetalObject(m_CurrentDrawable);
-		m_CurrentDrawable = nil;
-		const auto GpuCompletionWaitStart = m_MetalPerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
-		[m_CurrentCommandBuffer waitUntilCompleted];
-		if(m_MetalPerfEnabled)
-		{
-			++m_MetalPerfGpuCompletionWaitCount;
-			m_MetalPerfGpuCompletionWaitMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - GpuCompletionWaitStart).count();
-		}
-		return m_CurrentCommandBuffer.status == MTLCommandBufferStatusCompleted;
+		RowBytes = (UnalignedRowBytes + 255) & ~size_t(255);
+		return MetalCheckedMul(RowBytes, Height, Bytes);
 	}
 
-	id<MTLBuffer> EncodeTextureReadback(id<MTLTexture> Texture, size_t Width, size_t Height, size_t &RowBytes)
+	// 离屏、截图和像素读回共用复制编码器。连续读回之间没有绘制时不重开编码器。
+	bool EncodeReadback(id<MTLTexture> Texture, MTLOrigin Origin, size_t Width, size_t Height, id<MTLBuffer> Buffer, size_t Offset, size_t RowBytes)
 	{
-		if(m_CurrentCommandBuffer == nil || Texture == nil || Width == 0 || Height == 0)
-			return nil;
-		EndActiveEncoders();
-		size_t UnalignedRowBytes = 0;
-		if(!MetalCheckedMul(Width, 4, UnalignedRowBytes) || UnalignedRowBytes > std::numeric_limits<size_t>::max() - 255)
-			return nil;
-		RowBytes = (UnalignedRowBytes + 255) & ~size_t(255);
-		if(RowBytes > std::numeric_limits<size_t>::max() / Height)
-			return nil;
-		id<MTLBuffer> Readback = [m_Device newBufferWithLength:RowBytes * Height options:MTLResourceStorageModeShared];
-		if(Readback == nil)
-			return nil;
-		if(m_MetalPerfEnabled)
-			m_MetalPerfReadbackBytes += RowBytes * Height;
-		m_CurrentBlitEncoder = RetainMetalObject([m_CurrentCommandBuffer blitCommandEncoder]);
+		if(m_CurrentCommandBuffer == nil || m_CommandBufferCommitted || Texture == nil || Buffer == nil)
+			return false;
 		if(m_CurrentBlitEncoder == nil)
 		{
-			ReleaseMetalObject(Readback);
-			return nil;
+			EndRenderEncoderForBlit();
+			m_CurrentBlitEncoder = RetainMetalObject([m_CurrentCommandBuffer blitCommandEncoder]);
+			if(m_CurrentBlitEncoder == nil)
+				return false;
+			if(m_MetalPerfEnabled)
+			{
+				++m_MetalPerfEncoderCount;
+				++m_MetalPerfBlitEncoderCount;
+			}
 		}
+		[m_CurrentBlitEncoder copyFromTexture:Texture sourceSlice:0 sourceLevel:0 sourceOrigin:Origin sourceSize:MTLSizeMake(Width, Height, 1) toBuffer:Buffer destinationOffset:Offset destinationBytesPerRow:RowBytes destinationBytesPerImage:RowBytes * Height];
 		if(m_MetalPerfEnabled)
-			++m_MetalPerfEncoderCount;
-		[m_CurrentBlitEncoder copyFromTexture:Texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(Width, Height, 1) toBuffer:Readback destinationOffset:0 destinationBytesPerRow:RowBytes destinationBytesPerImage:RowBytes * Height];
-		return Readback;
+			m_MetalPerfReadbackBytes += RowBytes * Height;
+		return true;
 	}
 
-	id<MTLBuffer> EncodeDrawableReadback(size_t Width, size_t Height, size_t &RowBytes)
+	bool EncodeDrawableReadback(size_t &RowBytes)
 	{
-		if(m_CurrentCommandBuffer == nil || Width == 0 || Height == 0)
-			return nil;
-		const SFrameSlot &Frame = m_aFrameSlots[m_CurrentFrameSlot];
-		if(!HasValidBackbufferContents() || Frame.m_BackbufferWidth != Width || Frame.m_BackbufferHeight != Height)
-			return nil;
-		return EncodeTextureReadback(CurrentBackbufferTexture(), Width, Height, RowBytes);
+		size_t Bytes;
+		if(!HasValidBackbufferContents() || !ReadbackLayout(m_ViewportWidth, m_ViewportHeight, RowBytes, Bytes))
+			return false;
+		auto &Frame = m_aFrameSlots[m_CurrentFrameSlot];
+		// 录制一般逐帧消费同一块共享内存。只有未结算的提交才需要各自的缓冲。
+		if(m_LastPresentedSlot && *m_LastPresentedSlot != m_CurrentFrameSlot && Frame.m_WindowTransfer.m_Capacity < Bytes &&
+			m_LastPresentedCommandBuffer.status == MTLCommandBufferStatusCompleted)
+		{
+			auto &Previous = m_aFrameSlots[*m_LastPresentedSlot];
+			if(Previous.m_WindowTransfer.m_Capacity >= Bytes)
+			{
+				if(Previous.m_CommandBuffer == m_LastPresentedCommandBuffer)
+					PollPixelSample(Previous, true);
+				std::swap(Frame.m_WindowTransfer, Previous.m_WindowTransfer);
+				std::swap(Frame.m_LastWindowCopy, Previous.m_LastWindowCopy);
+			}
+		}
+		ClearLastPresentedReadback();
+		if(!ReserveTargetTransfer(Frame.m_WindowTransfer, Bytes))
+			return false;
+		Frame.m_LastWindowCopy = m_FrameId;
+		return EncodeReadback(CurrentBackbufferTexture(), MTLOriginMake(0, 0, 0), m_ViewportWidth, m_ViewportHeight, Frame.m_WindowTransfer.m_Buffer, 0, RowBytes);
 	}
 
-	void StoreLastPresentedReadback(id<MTLBuffer> Readback, uint32_t Width, uint32_t Height, size_t RowBytes)
+	void StoreLastPresentedReadback(size_t RowBytes)
 	{
-		ReleaseMetalObject(m_LastPresentedReadback);
-		m_LastPresentedReadback = RetainMetalObject(Readback);
-		m_LastPresentedReadbackWidth = Width;
-		m_LastPresentedReadbackHeight = Height;
+		m_LastPresentedSlot = m_CurrentFrameSlot;
+		m_LastPresentedCommandBuffer = RetainMetalObject(m_CurrentCommandBuffer);
+		m_LastPresentedReadbackWidth = m_ViewportWidth;
+		m_LastPresentedReadbackHeight = m_ViewportHeight;
 		m_LastPresentedReadbackRowBytes = RowBytes;
 	}
 
 	void ClearLastPresentedReadback()
 	{
-		ReleaseMetalObject(m_LastPresentedReadback);
-		m_LastPresentedReadback = nil;
+		m_LastPresentedSlot.reset();
 		ReleaseMetalObject(m_LastPresentedCommandBuffer);
 		m_LastPresentedCommandBuffer = nil;
 		m_LastPresentedReadbackWidth = 0;
@@ -4071,105 +4131,71 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		m_LastPresentedReadbackRowBytes = 0;
 	}
 
-	static void CopyBgraToRgba(uint8_t *pDst, const uint8_t *pSrc, size_t PixelCount)
-	{
-		for(size_t Pixel = 0; Pixel < PixelCount; ++Pixel)
-		{
-			pDst[Pixel * 4 + 0] = pSrc[Pixel * 4 + 2];
-			pDst[Pixel * 4 + 1] = pSrc[Pixel * 4 + 1];
-			pDst[Pixel * 4 + 2] = pSrc[Pixel * 4 + 0];
-			pDst[Pixel * 4 + 3] = pSrc[Pixel * 4 + 3];
-		}
-	}
-
 	ERunCommandReturnTypes Cmd_Screenshot(const CCommandBuffer::SCommand_TrySwapAndScreenshot *pCommand)
 	{
-		if(pCommand->m_pImage == nullptr)
+		if(pCommand->m_pImage == nullptr || pCommand->m_pSwapped == nullptr)
 		{
 			SetResourceCommandError(pCommand);
 			return RUN_COMMAND_COMMAND_ERROR;
 		}
-		pCommand->m_pImage->m_pData = nullptr;
-		pCommand->m_pImage->m_Width = 0;
-		pCommand->m_pImage->m_Height = 0;
-		pCommand->m_pImage->m_Format = CImageInfo::FORMAT_RGBA;
-		if(pCommand->m_pSwapped == nullptr)
-		{
-			SetResourceCommandError(pCommand);
-			return RUN_COMMAND_COMMAND_ERROR;
-		}
-
-		id<MTLBuffer> Readback = nil;
-		size_t RowBytes = 0;
-		uint32_t Width = m_ViewportWidth;
-		uint32_t Height = m_ViewportHeight;
-		if(!*pCommand->m_pSwapped && m_FrameState.ConsumeReadbackPresented())
-		{
-			*pCommand->m_pSwapped = true;
-		}
+		pCommand->m_pImage->Free();
 		if(!*pCommand->m_pSwapped)
 		{
-			Readback = EncodeDrawableReadback(Width, Height, RowBytes);
-			if(Readback == nil)
+			size_t RowBytes = 0;
+			if(!EncodeDrawableReadback(RowBytes) || !CommitCurrentFrame(true, true))
 			{
-				ReleaseMetalObject(Readback);
-				SetSwapError();
-				return RUN_COMMAND_COMMAND_ERROR;
-			}
-			if(!CommitCurrentFrame(true, true))
-			{
-				ReleaseMetalObject(Readback);
 				SetSwapError();
 				return RUN_COMMAND_COMMAND_ERROR;
 			}
 			*pCommand->m_pSwapped = true;
-			StoreLastPresentedReadback(Readback, Width, Height, RowBytes);
-			ReleaseMetalObject(m_LastPresentedCommandBuffer);
-			m_LastPresentedCommandBuffer = RetainMetalObject(m_CurrentCommandBuffer);
-			ReleaseMetalObject(Readback);
+			StoreLastPresentedReadback(RowBytes);
 		}
-		else
+		else if(!WaitForPresentedReadback())
 		{
-			if(!WaitForPresentedReadback())
-			{
-				SetSwapError();
-				return RUN_COMMAND_COMMAND_ERROR;
-			}
-			Readback = m_LastPresentedReadback;
-			Width = m_LastPresentedReadbackWidth;
-			Height = m_LastPresentedReadbackHeight;
-			RowBytes = m_LastPresentedReadbackRowBytes;
+			SetSwapError();
+			return RUN_COMMAND_COMMAND_ERROR;
 		}
-		if(Readback == nil || Width == 0 || Height == 0)
+		const auto &Transfer = m_aFrameSlots[*m_LastPresentedSlot].m_WindowTransfer;
+		if(!CompleteGraphicsTargetReadback(*pCommand->m_pImage, Transfer.m_pMapped, m_LastPresentedReadbackWidth, m_LastPresentedReadbackHeight,
+			m_LastPresentedReadbackRowBytes, Transfer.m_Capacity, readback_image::EChannels::BGRA, std::malloc))
 		{
-			if(!*pCommand->m_pSwapped)
-				ReleaseMetalObject(Readback);
-			return RUN_COMMAND_COMMAND_HANDLED;
+			SetSwapError();
+			return RUN_COMMAND_COMMAND_ERROR;
 		}
-		size_t DataBytes = 0;
-		size_t PixelBytes = 0;
-		if(!MetalCheckedMul(static_cast<size_t>(Width), static_cast<size_t>(Height), PixelBytes) || !MetalCheckedMul(PixelBytes, 4, DataBytes))
-		{
-			if(Readback != m_LastPresentedReadback)
-				ReleaseMetalObject(Readback);
-			return RUN_COMMAND_COMMAND_HANDLED;
-		}
-		uint8_t *pImageData = static_cast<uint8_t *>(malloc(DataBytes));
-		if(pImageData == nullptr)
-		{
-			if(Readback != m_LastPresentedReadback)
-				ReleaseMetalObject(Readback);
-			return RUN_COMMAND_COMMAND_HANDLED;
-		}
-		const uint8_t *pReadback = static_cast<const uint8_t *>(Readback.contents);
-		for(uint32_t Y = 0; Y < Height; ++Y)
-			CopyBgraToRgba(pImageData + static_cast<size_t>(Y) * Width * 4, pReadback + static_cast<size_t>(Y) * RowBytes, Width);
-		pCommand->m_pImage->m_Width = Width;
-		pCommand->m_pImage->m_Height = Height;
-		pCommand->m_pImage->m_pData = pImageData;
-		if(Readback != m_LastPresentedReadback)
-			ReleaseMetalObject(Readback);
 		return RUN_COMMAND_COMMAND_HANDLED;
+	}
+
+	// 准星与编辑器共用同一份 1×1 复制。位置相对于私有 backbuffer，不包含窗口黑边。
+	const uint8_t *EncodeBackbufferPixel(ivec2 Position, size_t WindowRowBytes)
+	{
+		if(m_CurrentCommandBuffer == nil || m_CommandBufferCommitted || !HasValidBackbufferContents() ||
+			Position.x < 0 || Position.y < 0 || static_cast<uint32_t>(Position.x) >= m_ViewportWidth || static_cast<uint32_t>(Position.y) >= m_ViewportHeight)
+			return nullptr;
+		// 录像已经录入本帧的窗口复制时只记下偏移，不能再次采样或读取另一帧。
+		if(WindowRowBytes)
+			return m_aFrameSlots[m_CurrentFrameSlot].m_WindowTransfer.m_pMapped + static_cast<size_t>(Position.y) * WindowRowBytes + static_cast<size_t>(Position.x) * 4;
+		constexpr size_t RowBytes = 256;
+		size_t Offset;
+		if(!ReserveFrameBytes(RowBytes, Offset))
+			return nullptr;
+		id<MTLBuffer> Readback = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
+		if(Readback == nil || Readback.contents == nullptr)
+			return nullptr;
+		if(!EncodeReadback(CurrentBackbufferTexture(), MTLOriginMake(Position.x, Position.y, 0), 1, 1, Readback, Offset, RowBytes))
+			return nullptr;
+		return static_cast<const uint8_t *>(Readback.contents) + Offset;
+	}
+
+	void QueuePixelSample(const CFramePixelRequest &Request, size_t WindowRowBytes)
+	{
+		if(!Request.Pending())
+			return;
+		if(const auto *pPixel = EncodeBackbufferPixel(Request.m_Position, WindowRowBytes))
+		{
+			auto &Frame = m_aFrameSlots[m_CurrentFrameSlot];
+			Frame.m_pPixelBytes = pPixel;
+			Frame.m_PixelSample = Request;
+		}
 	}
 
 	ERunCommandReturnTypes Cmd_ReadPixel(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pCommand)
@@ -4180,10 +4206,6 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return RUN_COMMAND_COMMAND_ERROR;
 		}
 		*pCommand->m_pColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-		if(!*pCommand->m_pSwapped && m_FrameState.ConsumeReadbackPresented())
-		{
-			*pCommand->m_pSwapped = true;
-		}
 		if(!*pCommand->m_pSwapped)
 		{
 			const int X = pCommand->m_Position.x;
@@ -4192,93 +4214,47 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 				return RUN_COMMAND_COMMAND_HANDLED;
 			if(!HasValidBackbufferContents())
 				return RUN_COMMAND_COMMAND_HANDLED;
-			EndActiveEncoders();
-			ClearLastPresentedReadback();
-			size_t VideoRowBytes = 0;
-			id<MTLBuffer> VideoReadback = VideoCaptureActive() ? EncodeDrawableReadback(m_ViewportWidth, m_ViewportHeight, VideoRowBytes) : nil;
-			EndActiveEncoders();
-			const size_t RowBytes = 256;
-			id<MTLBuffer> Readback = [m_Device newBufferWithLength:RowBytes options:MTLResourceStorageModeShared];
-			if(Readback == nil)
+			size_t RowBytes = 0;
+			if(!VideoCaptureActive() || !EncodeDrawableReadback(RowBytes))
 			{
-				ReleaseMetalObject(VideoReadback);
+				ClearLastPresentedReadback();
+				RowBytes = 0;
+			}
+			const auto *pPixel = EncodeBackbufferPixel(pCommand->m_Position, RowBytes);
+			if(!pPixel || !CommitCurrentFrame(true, true))
+			{
 				SetSwapError();
 				return RUN_COMMAND_COMMAND_ERROR;
 			}
-			if(m_MetalPerfEnabled)
-				m_MetalPerfReadbackBytes += RowBytes;
-			m_CurrentBlitEncoder = RetainMetalObject([m_CurrentCommandBuffer blitCommandEncoder]);
-			if(m_CurrentBlitEncoder == nil)
-			{
-				ReleaseMetalObject(VideoReadback);
-				ReleaseMetalObject(Readback);
-				SetSwapError();
-				return RUN_COMMAND_COMMAND_ERROR;
-			}
-			if(m_MetalPerfEnabled)
-				++m_MetalPerfEncoderCount;
-			[m_CurrentBlitEncoder copyFromTexture:CurrentBackbufferTexture() sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(X, Y, 0) sourceSize:MTLSizeMake(1, 1, 1) toBuffer:Readback destinationOffset:0 destinationBytesPerRow:RowBytes destinationBytesPerImage:RowBytes];
-			if(!CommitCurrentFrame(true, true))
-			{
-				ReleaseMetalObject(VideoReadback);
-				ReleaseMetalObject(Readback);
-				SetSwapError();
-				return RUN_COMMAND_COMMAND_ERROR;
-			}
-			if(VideoReadback != nil)
-			{
-				StoreLastPresentedReadback(VideoReadback, m_ViewportWidth, m_ViewportHeight, VideoRowBytes);
-				ReleaseMetalObject(m_LastPresentedCommandBuffer);
-				m_LastPresentedCommandBuffer = RetainMetalObject(m_CurrentCommandBuffer);
-			}
-			const uint8_t *pPixel = static_cast<const uint8_t *>(Readback.contents);
+			if(RowBytes)
+				StoreLastPresentedReadback(RowBytes);
 			*pCommand->m_pColor = ColorRGBA(pPixel[2] / 255.0f, pPixel[1] / 255.0f, pPixel[0] / 255.0f, 1.0f);
 			*pCommand->m_pSwapped = true;
-			ReleaseMetalObject(VideoReadback);
-			ReleaseMetalObject(Readback);
 			return RUN_COMMAND_COMMAND_HANDLED;
 		}
 		if(!WaitForPresentedReadback() || pCommand->m_Position.x < 0 || pCommand->m_Position.y < 0 || static_cast<uint32_t>(pCommand->m_Position.x) >= m_LastPresentedReadbackWidth || static_cast<uint32_t>(pCommand->m_Position.y) >= m_LastPresentedReadbackHeight)
 			return RUN_COMMAND_COMMAND_HANDLED;
-		const uint8_t *pPixel = static_cast<const uint8_t *>(m_LastPresentedReadback.contents) + static_cast<size_t>(pCommand->m_Position.y) * m_LastPresentedReadbackRowBytes + static_cast<size_t>(pCommand->m_Position.x) * 4;
+		const uint8_t *pPixel = m_aFrameSlots[*m_LastPresentedSlot].m_WindowTransfer.m_pMapped + static_cast<size_t>(pCommand->m_Position.y) * m_LastPresentedReadbackRowBytes + static_cast<size_t>(pCommand->m_Position.x) * 4;
 		*pCommand->m_pColor = ColorRGBA(pPixel[2] / 255.0f, pPixel[1] / 255.0f, pPixel[0] / 255.0f, 1.0f);
 		return RUN_COMMAND_COMMAND_HANDLED;
 	}
 
 	ERunCommandReturnTypes Cmd_Swap(const CCommandBuffer::SCommand_Swap *pCommand)
 	{
-		(void)pCommand;
-		if(m_FrameState.ConsumeReadbackPresented())
-			return RUN_COMMAND_COMMAND_HANDLED;
-		if(VideoCaptureActive() && HasValidBackbufferContents())
+		size_t RowBytes = 0;
+		if(!VideoCaptureActive() || !EncodeDrawableReadback(RowBytes))
 		{
 			ClearLastPresentedReadback();
-			size_t RowBytes = 0;
-			id<MTLBuffer> Readback = EncodeDrawableReadback(m_ViewportWidth, m_ViewportHeight, RowBytes);
-			id<MTLCommandBuffer> PresentedCommandBuffer = Readback != nil ? RetainMetalObject(m_CurrentCommandBuffer) : nil;
-			const bool CommitSucceeded = CommitCurrentFrame(true, false);
-			if(CommitSucceeded && Readback != nil)
-			{
-				StoreLastPresentedReadback(Readback, m_ViewportWidth, m_ViewportHeight, RowBytes);
-				ReleaseMetalObject(m_LastPresentedCommandBuffer);
-				m_LastPresentedCommandBuffer = PresentedCommandBuffer;
-				PresentedCommandBuffer = nil;
-			}
-			ReleaseMetalObject(PresentedCommandBuffer);
-			ReleaseMetalObject(Readback);
-			if(!CommitSucceeded)
-			{
-				SetSwapError();
-				return RUN_COMMAND_COMMAND_ERROR;
-			}
-			return RUN_COMMAND_COMMAND_HANDLED;
+			RowBytes = 0;
 		}
-		ClearLastPresentedReadback();
+		QueuePixelSample(pCommand->m_PixelSample, RowBytes);
 		if(!CommitCurrentFrame(true, false))
 		{
 			SetSwapError();
 			return RUN_COMMAND_COMMAND_ERROR;
 		}
+		if(RowBytes)
+			StoreLastPresentedReadback(RowBytes);
 		return RUN_COMMAND_COMMAND_HANDLED;
 	}
 
@@ -4378,13 +4354,22 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 		if(m_State != EMetalBackendState::INITIALIZED || m_CommandQueue == nil)
 			return;
-		// 命令缓冲区可能因容量耗尽在同一逻辑帧中被切分。只要上一段已经
-		// 获取了 backbuffer drawable，就跨段保留它并以 load 继续绘制，直到
-		// 真正的 Swap/present；否则前半帧会被丢弃，表现为闪烁和抖动。
+		if(!BeginFrameSlice())
+		{
+			// StartCommands 没有返回值。先唤醒等待者，再通过下一条普通命令进入既有报错逻辑。
+			m_TargetReadbacks.Cancel();
+			m_State = EMetalBackendState::SUBMISSION_FAILED;
+		}
+	}
+
+	bool BeginFrameSlice()
+	{
+		for(size_t Index = 0; Index < m_aFrameSlots.size(); ++Index)
+			PollFrameReadbacks(Index);
+		// 同一队列按提交顺序读写受跟踪的私有附件。继续绘制时交接纹理所有权，
+		// 顶点页仍按帧槽轮转，不为复用上一段的画面等待刚提交的工作。
 		const bool ContinueBackbufferFrame = m_CommandBufferCommitted && m_BackbufferContinuationPending && CurrentBackbufferHasContents();
-		// 同一逻辑帧因命令缓冲区分片时继续使用当前 slot，避免把仍在 GPU
-		// 使用的 backbuffer 交给另一个 slot。正常帧仍按 slot 轮转并行执行。
-		const size_t Slot = ContinueBackbufferFrame ? m_CurrentFrameSlot : (m_FrameId == 0 ? 0 : (m_CurrentFrameSlot + 1) % gs_FrameSlotCount);
+		const size_t Slot = m_FrameId == 0 ? 0 : (m_CurrentFrameSlot + 1) % gs_FrameSlotCount;
 		SFrameSlot &Frame = m_aFrameSlots[Slot];
 		if(m_FrameState.SlotState(Slot) == CMetalFrameState::ESlotState::IN_FLIGHT && Frame.m_CommandBuffer != nil)
 		{
@@ -4403,9 +4388,11 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 		ReleaseFrameSlotResources(Slot);
 		if(!m_FrameState.BeginFrame(Slot))
-			return;
+			return false;
 		EndActiveEncoders();
-		if(!ContinueBackbufferFrame)
+		if(ContinueBackbufferFrame)
+			Frame.ContinueFrom(m_aFrameSlots[m_CurrentFrameSlot]);
+		else
 			ReleaseMetalObject(m_CurrentDrawable);
 		m_CurrentFrameSlot = Slot;
 		Frame.m_CommandBuffer = RetainMetalObject([m_CommandQueue commandBuffer]);
@@ -4421,8 +4408,20 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 		m_SkipCurrentFrame = false;
 		Frame.m_FrameId = m_FrameState.CurrentFrameId();
+		if(m_CurrentCommandBuffer == nil)
+		{
+			// 没有命令缓冲就不会收到完成回调，不能把该帧槽永久标记为在途。
+			m_FrameState.DiscardCurrentFrame();
+			return false;
+		}
+		if(Frame.m_WindowTransfer.m_Capacity && m_LastPresentedSlot != Slot &&
+			Frame.m_FrameId > Frame.m_LastWindowCopy && Frame.m_FrameId - Frame.m_LastWindowCopy > 600)
+			ReleaseTargetTransfer(Frame.m_WindowTransfer);
 		if(Frame.m_FrameId > 600 && (Frame.m_FrameId & 15) == 0)
+		{
 			m_FrameStream->Trim(Frame.m_FrameId - 600, 1);
+			m_TargetReadbacks.Trim(Frame.m_FrameId, [this](auto &Transfer) { ReleaseTargetTransfer(Transfer); });
+		}
 		m_FrameId = Frame.m_FrameId;
 		const CMetalFrameState::SFrameCapture Capture{Frame.m_FrameId, Slot};
 		const bool RecordGpuTiming = m_MetalPerfEnabled;
@@ -4446,6 +4445,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 						pLocalizedDescription != nullptr ? pLocalizedDescription : "unknown");
 				});
 		}];
+		return true;
+	}
+
+	void AbortReadbacks() noexcept override
+	{
+		m_TargetReadbacks.Cancel();
 	}
 
 	void AbortCommands(bool Initialization) noexcept override
@@ -4461,6 +4466,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			m_FrameState.DiscardCurrentFrame();
 			SFrameSlot &Frame = m_aFrameSlots[m_CurrentFrameSlot];
 			Frame.m_VertexBuffer = nil;
+			Frame.m_PixelSample = {};
+			Frame.m_pPixelBytes = nullptr;
 			if(m_FrameStream)
 				m_FrameStream->DiscardRecording();
 			ReleaseMetalObject(Frame.m_CommandBuffer);
@@ -4548,6 +4555,11 @@ public:
 				pBaseCommand->m_Cmd == CCommandProcessorFragment_GLBase::CMD_POST_SHUTDOWN;
 			if(!IsLifecycleCommand && SetGpuFailureError())
 				return RUN_COMMAND_COMMAND_ERROR;
+			if(!IsLifecycleCommand && m_State == EMetalBackendState::SUBMISSION_FAILED)
+			{
+				SetResourceCommandError(pBaseCommand);
+				return RUN_COMMAND_COMMAND_ERROR;
+			}
 			if(!IsLifecycleCommand)
 				m_LastCommandId.store(pBaseCommand->m_Cmd, std::memory_order_relaxed);
 			if(!IsLifecycleCommand && SkipCurrentFrameCommand(pBaseCommand->m_Cmd))
@@ -4813,8 +4825,10 @@ public:
 				return Success ? RUN_COMMAND_COMMAND_HANDLED : RUN_COMMAND_COMMAND_ERROR;
 			}
 			case CCommandBuffer::CMD_RENDER_TARGET_READBACK_FLUSH:
-				// Metal 的读回在命令内同步完成，没有在途异步读回需要结算。
-				return RUN_COMMAND_COMMAND_HANDLED;
+				if(FlushTargetReadbacks())
+					return RUN_COMMAND_COMMAND_HANDLED;
+				SetResourceCommandError(pBaseCommand);
+				return RUN_COMMAND_COMMAND_ERROR;
 			case CCommandBuffer::CMD_RENDER_TARGET_CAPTURE_BACKBUFFER:
 			{
 				const bool Success = Cmd_RenderTarget_CaptureBackbuffer(static_cast<const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *>(pBaseCommand));

@@ -243,17 +243,42 @@ TEST(VulkanRenderingPipelines, QuarterResolutionCaptureMapsRegionsByFour)
 	EXPECT_EQ(Blit.dstOffsets[1].y, 269);
 }
 
-TEST(VulkanRenderingPipelines, PaddedOverlapAndFractionalScaleKeepSingleFullCapture)
+TEST(VulkanRenderingPipelines, PaddedOverlapUsesDisjointWritesOnTheOriginalSampleGrid)
 {
 	SBackdropRegions Regions;
 	ASSERT_TRUE(Regions.Add({0.1f, 0.1f, 0.2f, 0.2f}));
 	ASSERT_TRUE(Regions.Add({0.2005f, 0.15f, 0.3f, 0.25f}));
 	ASSERT_EQ(Regions.m_Count, 2);
 	const auto Overlap = QmVulkanCaptureBlits({1920, 1080}, {960, 540}, Regions);
-	ASSERT_EQ(Overlap.m_Count, 1u);
-	EXPECT_EQ(Overlap.m_aBlits[0].srcOffsets[0].x, 0);
-	EXPECT_EQ(Overlap.m_aBlits[0].dstOffsets[0].y, 540);
-	EXPECT_EQ(Overlap.m_aBlits[0].dstOffsets[1].x, 960);
+	ASSERT_GT(Overlap.m_Count, 1u);
+	int Pixels = 0;
+	for(uint32_t i = 0; i < Overlap.m_Count; ++i)
+	{
+		const auto &Blit = Overlap.m_aBlits[i];
+		const auto &Min = Blit.dstOffsets[0];
+		const auto &Max = Blit.dstOffsets[1];
+		EXPECT_LT(Min.x, Max.x);
+		EXPECT_GT(Min.y, Max.y);
+		EXPECT_EQ(Blit.srcOffsets[0].x, Min.x * 2);
+		EXPECT_EQ(Blit.srcOffsets[0].y, (540 - Min.y) * 2);
+		EXPECT_EQ(Blit.srcOffsets[1].x, Max.x * 2);
+		EXPECT_EQ(Blit.srcOffsets[1].y, (540 - Max.y) * 2);
+		Pixels += (Max.x - Min.x) * (Min.y - Max.y);
+		for(uint32_t j = 0; j < i; ++j)
+		{
+			const auto &Previous = Overlap.m_aBlits[j];
+			EXPECT_TRUE(Min.x >= Previous.dstOffsets[1].x || Max.x <= Previous.dstOffsets[0].x ||
+				    Max.y >= Previous.dstOffsets[0].y || Min.y <= Previous.dstOffsets[1].y);
+		}
+	}
+	const auto A = Regions.m_aRects[0].Scissor(960, 540);
+	const auto B = Regions.m_aRects[1].Scissor(960, 540);
+	EXPECT_EQ(Pixels, (A.m_X1 - A.m_X0) * (A.m_Y1 - A.m_Y0) + (B.m_X1 - B.m_X0) * (B.m_Y1 - B.m_Y0) -
+				  (A.m_X1 - B.m_X0) * (A.m_Y1 - B.m_Y0));
+}
+
+TEST(VulkanRenderingPipelines, CoprimeCaptureDimensionsKeepSingleFullCapture)
+{
 	SBackdropRegions Panel;
 	ASSERT_TRUE(Panel.Add({0.2f, 0.3f, 0.4f, 0.5f}));
 	const auto Odd = QmVulkanCaptureBlits({1921, 1081}, {961, 541}, Panel);
@@ -788,78 +813,6 @@ TEST_F(VulkanRenderTargetLifetime, MemoryRecoveryDefersTargetsOwnedByTheRecordin
 	EXPECT_EQ(m_vReleased.back().m_Image, Handle<VkImage>(1));
 }
 
-TEST(VulkanRenderingReadback, PublishesOnlyAfterTheFrameContainingTheTransferCompletes)
-{
-	CSemaphore Done;
-	COwnedImage Image;
-	CQmVulkanTargetReadback Request;
-	Request.Record({&Image.Image(), &Done}, 2, 1, true);
-	EXPECT_TRUE(Request.Recording());
-	const uint8_t aPixels[] = {11, 21, 31, 41, 10, 20, 30, 40};
-	int Invalidations = 0;
-	const auto Complete = [&](size_t Index) {
-		return Request.Complete(Index, aPixels, sizeof(aPixels), [&] { ++Invalidations; return true; });
-	};
-	ASSERT_TRUE(Complete(0));
-	EXPECT_FALSE(Done.TryWait());
-	Request.Submit(0);
-	Request.Submit(1);
-	ASSERT_TRUE(Complete(1));
-	EXPECT_EQ(Invalidations, 0);
-	EXPECT_EQ(Image.Image().m_pData, nullptr);
-	EXPECT_FALSE(Done.TryWait());
-	ASSERT_TRUE(Complete(0));
-	EXPECT_TRUE(Done.TryWait());
-	ASSERT_NE(Image.Image().m_pData, nullptr);
-	const uint8_t aExpected[] = {31, 21, 11, 41, 30, 20, 10, 40};
-	EXPECT_EQ(std::memcmp(Image.Image().m_pData, aExpected, sizeof(aExpected)), 0);
-	EXPECT_FALSE(Request.Pending());
-	EXPECT_TRUE(Complete(0));
-	EXPECT_FALSE(Done.TryWait());
-	EXPECT_EQ(Invalidations, 1);
-}
-
-TEST(VulkanRenderingReadback, CancelReleasesOutputButKeepsTheBufferUntilGpuCompletion)
-{
-	CSemaphore Done;
-	COwnedImage Image;
-	CQmVulkanTargetReadback Request;
-	Request.Record({&Image.Image(), &Done}, 1, 1, false);
-	Request.Cancel();
-	EXPECT_TRUE(Done.TryWait());
-	EXPECT_TRUE(Request.Recording());
-	Request.Submit(2);
-	ASSERT_TRUE(Image.AllocateRgba(1, 1));
-	Image.Image().m_pData[0] = 17;
-	EXPECT_TRUE(Request.Complete(2, nullptr, 0, [] { return false; }));
-	EXPECT_FALSE(Request.Pending());
-	EXPECT_FALSE(Done.TryWait());
-	ASSERT_NE(Image.Image().m_pData, nullptr);
-	EXPECT_EQ(Image.Image().m_pData[0], 17);
-}
-
-TEST(VulkanRenderingReadback, InvalidMappingAndTeardownSettleTheBorrowExactlyOnce)
-{
-	CSemaphore Done;
-	COwnedImage Image;
-	CQmVulkanTargetReadback Request;
-	const uint8_t aPixel[] = {7, 1, 2, 3};
-	Request.Record({&Image.Image(), &Done}, 1, 1, false);
-	Request.Submit(1);
-	EXPECT_FALSE(Request.Complete(1, aPixel, sizeof(aPixel), [] { return false; }));
-	EXPECT_TRUE(Done.TryWait());
-	EXPECT_FALSE(Request.Pending());
-	EXPECT_EQ(Image.Image().m_pData, nullptr);
-	Request.Record({&Image.Image(), &Done}, 1, 1, false);
-	Request.Submit(2);
-	Request.Reset();
-	Request.Reset();
-	EXPECT_TRUE(Done.TryWait());
-	EXPECT_FALSE(Done.TryWait());
-	EXPECT_FALSE(Request.SubmittedImage());
-	EXPECT_FALSE(Request.Pending());
-}
-
 TEST(VulkanRenderingReadback, OffscreenReadbackInvalidatesTheWholeAllocationFromZero)
 {
 	const VkDeviceMemory Memory = Handle<VkDeviceMemory>(1);
@@ -870,123 +823,70 @@ TEST(VulkanRenderingReadback, OffscreenReadbackInvalidatesTheWholeAllocationFrom
 	EXPECT_EQ(Range.size, VK_WHOLE_SIZE);
 }
 
-TEST(VulkanRenderingReadback, OffscreenPixelAllocationFailureLeavesTheRequestEmptyAndAllowsRetry)
+TEST(VulkanRenderingReadback, WindowReadbackMakesOnlyTheCopiedBytesVisibleAndRestoresPresentation)
 {
-	const std::array<uint8_t, 4> aPixels{1, 2, 3, 4};
-	CImageInfo Image;
-	int AllocationAttempts = 0;
-	EXPECT_TRUE(CompleteQmVulkanRenderTargetReadback(Image, aPixels.data(), 1, 1, aPixels.size(), aPixels.size(), false,
-		[&](size_t Bytes) -> void * {
-			++AllocationAttempts;
-			EXPECT_EQ(Bytes, aPixels.size());
-			return nullptr;
-		}));
-	EXPECT_EQ(AllocationAttempts, 1);
-	EXPECT_EQ(Image.m_pData, nullptr);
-	EXPECT_EQ(Image.m_Format, CImageInfo::FORMAT_UNDEFINED);
-	Image.Free();
-
-	EXPECT_TRUE(CompleteQmVulkanRenderTargetReadback(Image, aPixels.data(), 1, 1, aPixels.size(), aPixels.size(), false, std::malloc));
-	if(Image.m_pData != nullptr)
-		EXPECT_EQ(std::memcmp(Image.m_pData, aPixels.data(), aPixels.size()), 0);
-	EXPECT_NE(Image.m_pData, nullptr);
-	Image.Free();
+	const auto Swap = Handle<VkImage>(1);
+	const auto Host = Handle<VkBuffer>(2);
+	const auto Copy = SQmVulkanWindowCopy::Plan({1280, 720}, {1280, 720}, std::nullopt);
+	ASSERT_TRUE(Copy);
+	EXPECT_EQ(Copy->m_Region.imageExtent.width, 1280u);
+	EXPECT_EQ(Copy->m_Region.imageExtent.height, 720u);
+	EXPECT_EQ(Copy->m_Region.bufferRowLength, 0u);
+	EXPECT_EQ(Copy->m_Region.bufferImageHeight, 0u);
+	EXPECT_EQ(Copy->m_Bytes, 1280u * 720u * 4u);
+	const auto Barriers = QmVulkanWindowCopyBarriers(Swap, QmVulkanSwapFinalLayout(false), Host, Copy->m_Bytes);
+	EXPECT_EQ(Barriers.m_Source.image, Swap);
+	EXPECT_EQ(Barriers.m_Source.srcAccessMask, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
+	EXPECT_EQ(Barriers.m_Source.dstAccessMask, VK_ACCESS_TRANSFER_READ_BIT);
+	EXPECT_EQ(Barriers.m_Source.newLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	EXPECT_EQ(Barriers.m_Host.buffer, Host);
+	EXPECT_EQ(Barriers.m_Host.size, Copy->m_Bytes);
+	EXPECT_EQ(Barriers.m_Host.srcAccessMask, VK_ACCESS_TRANSFER_WRITE_BIT);
+	EXPECT_EQ(Barriers.m_Host.dstAccessMask, VK_ACCESS_HOST_READ_BIT);
+	ASSERT_TRUE(Barriers.m_Restore);
+	EXPECT_EQ(Barriers.m_Restore->image, Swap);
+	EXPECT_EQ(Barriers.m_Restore->oldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	EXPECT_EQ(Barriers.m_Restore->newLayout, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+	EXPECT_EQ(Barriers.m_Restore->srcAccessMask, VK_ACCESS_TRANSFER_READ_BIT);
 }
 
-TEST(VulkanRenderingReadback, OffscreenBgraReadbackDropsRowPaddingAndPreservesAlpha)
+TEST(VulkanRenderingReadback, HeadlessSampleReadsOnePixelAndDoesNotTransitionToPresent)
 {
-	const std::array<uint8_t, 12> aMappedPixels{3, 2, 1, 41, 255, 255, 255, 255, 7, 6, 5, 42};
-	const std::array<uint8_t, 8> aExpected{1, 2, 3, 41, 5, 6, 7, 42};
-	CImageInfo Image;
-	EXPECT_TRUE(CompleteQmVulkanRenderTargetReadback(Image, aMappedPixels.data(), 1, 2, 8, aMappedPixels.size(), true, std::malloc));
-	EXPECT_EQ(Image.m_Width, 1u);
-	EXPECT_EQ(Image.m_Height, 2u);
-	EXPECT_EQ(Image.m_Format, CImageInfo::FORMAT_RGBA);
-	EXPECT_NE(Image.m_pData, nullptr);
-
-	size_t DataBytes = 0;
-	EXPECT_TRUE(Image.DataSize(DataBytes));
-	EXPECT_EQ(DataBytes, aExpected.size());
-	if(Image.m_pData != nullptr && DataBytes == aExpected.size())
-		EXPECT_EQ(std::memcmp(Image.m_pData, aExpected.data(), aExpected.size()), 0);
-	Image.Free();
+	const auto Copy = SQmVulkanWindowCopy::Plan({1920, 1080}, {1920, 1080}, ivec2(1919, 1079));
+	ASSERT_TRUE(Copy);
+	EXPECT_EQ(Copy->m_Bytes, 4u);
+	EXPECT_EQ(Copy->m_Region.imageExtent.width, 1u);
+	EXPECT_EQ(Copy->m_Region.imageExtent.height, 1u);
+	EXPECT_EQ(Copy->m_Region.imageOffset.x, 1919);
+	EXPECT_EQ(Copy->m_Region.imageOffset.y, 1079);
+	EXPECT_EQ(Copy->PixelOffset({1919, 1079}), 0u);
+	EXPECT_FALSE(Copy->PixelOffset({0, 0}));
+	EXPECT_FALSE(Copy->PixelOffset({1920, 1079}));
+	const auto Barriers = QmVulkanWindowCopyBarriers(Handle<VkImage>(1), QmVulkanSwapFinalLayout(true), Handle<VkBuffer>(2), Copy->m_Bytes);
+	EXPECT_EQ(Barriers.m_Source.oldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	EXPECT_EQ(Barriers.m_Source.newLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	EXPECT_EQ(Barriers.m_Host.size, 4u);
+	EXPECT_FALSE(Barriers.m_Restore);
 }
 
-TEST(VulkanRenderingReadback, SnapshotCopyPublishesOwnedImageAndRestoresSwapForPresentation)
+TEST(VulkanRenderingReadback, CroppedScreenshotsAndDirectSamplesUseTheSamePhysicalRowStride)
 {
-	const VkImage Swap = Handle<VkImage>(1);
-	const VkImage Snapshot = Handle<VkImage>(2);
-	std::vector<VkImageMemoryBarrier> vBarriers;
-	std::vector<int> vEvents;
-	RecordQmVulkanSnapshotCopy(Swap, QmVulkanSwapFinalLayout(false), Snapshot, {1280, 720}, false, [&](VkPipelineStageFlags SourceStage, VkPipelineStageFlags, const VkImageMemoryBarrier &Barrier) {
-			if(vBarriers.empty())
-				EXPECT_EQ(SourceStage, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-			vEvents.push_back(1);
-			vBarriers.push_back(Barrier); }, [&](VkImage Source, VkImage Destination, const VkImageCopy &Region) {
-			vEvents.push_back(2);
-			EXPECT_EQ(Source, Swap);
-			EXPECT_EQ(Destination, Snapshot);
-			EXPECT_EQ(Region.extent.width, 1280u);
-			EXPECT_EQ(Region.extent.height, 720u); });
-	EXPECT_EQ(vEvents, (std::vector<int>{1, 1, 2, 1, 1}));
-	ASSERT_EQ(vBarriers.size(), 4u);
-	EXPECT_EQ(vBarriers[0].image, Swap);
-	EXPECT_EQ(vBarriers[0].srcAccessMask, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
-	EXPECT_EQ(vBarriers[1].oldLayout, VK_IMAGE_LAYOUT_UNDEFINED);
-	EXPECT_EQ(vBarriers[2].image, Snapshot);
-	EXPECT_EQ(vBarriers[2].newLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-	EXPECT_EQ(vBarriers[2].srcAccessMask, VK_ACCESS_TRANSFER_WRITE_BIT);
-	EXPECT_EQ(vBarriers[2].dstAccessMask, VK_ACCESS_TRANSFER_READ_BIT);
-	EXPECT_EQ(vBarriers[3].image, Swap);
-	EXPECT_EQ(vBarriers[3].newLayout, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-}
-
-TEST(VulkanRenderingReadback, HeadlessSnapshotKeepsSourceReadableWithoutPresenting)
-{
-	const VkImage Source = Handle<VkImage>(1);
-	const VkImage Snapshot = Handle<VkImage>(2);
-	std::vector<VkImageMemoryBarrier> vBarriers;
-	int Copies = 0;
-	auto RecordBarrier = [&](VkPipelineStageFlags SourceStage, VkPipelineStageFlags DestinationStage, const VkImageMemoryBarrier &Barrier) {
-		EXPECT_NE(Barrier.oldLayout, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-		EXPECT_NE(Barrier.newLayout, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-		EXPECT_EQ(DestinationStage, VK_PIPELINE_STAGE_TRANSFER_BIT);
-		if(Barrier.image == Source)
-		{
-			EXPECT_EQ(Copies, 0);
-			EXPECT_EQ(SourceStage, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-			EXPECT_EQ(Barrier.oldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-			EXPECT_EQ(Barrier.newLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-			EXPECT_EQ(Barrier.srcAccessMask, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
-			EXPECT_EQ(Barrier.dstAccessMask, VK_ACCESS_TRANSFER_READ_BIT);
-		}
-		vBarriers.push_back(Barrier);
-	};
-	auto RecordCopy = [&](VkImage From, VkImage To, const VkImageCopy &) {
-		EXPECT_EQ(vBarriers.size(), 2u);
-		EXPECT_EQ(From, Source);
-		EXPECT_EQ(To, Snapshot);
-		++Copies;
-	};
-	RecordQmVulkanSnapshotCopy(Source, QmVulkanSwapFinalLayout(true), Snapshot, {32, 16}, true, RecordBarrier, RecordCopy);
-	EXPECT_EQ(Copies, 1);
-	ASSERT_EQ(vBarriers.size(), 3u);
-	EXPECT_EQ(vBarriers[0].image, Source);
-	EXPECT_EQ(vBarriers[1].image, Snapshot);
-	EXPECT_EQ(vBarriers[1].srcAccessMask, VK_ACCESS_TRANSFER_READ_BIT);
-	EXPECT_EQ(vBarriers[2].image, Snapshot);
-	EXPECT_EQ(vBarriers[2].newLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-	EXPECT_EQ(vBarriers[2].dstAccessMask, VK_ACCESS_TRANSFER_READ_BIT);
-}
-
-TEST(VulkanRenderingReadback, RepeatedCaptureWaitsForPreviousSnapshotReads)
-{
-	std::vector<VkImageMemoryBarrier> vBarriers;
-	RecordQmVulkanSnapshotCopy(Handle<VkImage>(1), QmVulkanSwapFinalLayout(false), Handle<VkImage>(2), {32, 16}, true, [&](VkPipelineStageFlags, VkPipelineStageFlags, const VkImageMemoryBarrier &Barrier) { vBarriers.push_back(Barrier); }, [](VkImage, VkImage, const VkImageCopy &) {});
-	ASSERT_EQ(vBarriers.size(), 4u);
-	EXPECT_EQ(vBarriers[1].oldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-	EXPECT_EQ(vBarriers[1].srcAccessMask, VK_ACCESS_TRANSFER_READ_BIT);
-	EXPECT_EQ(vBarriers[1].dstAccessMask, VK_ACCESS_TRANSFER_WRITE_BIT);
+	const auto Copy = SQmVulkanWindowCopy::Plan({4, 3}, {2, 2}, std::nullopt);
+	ASSERT_TRUE(Copy);
+	EXPECT_EQ(Copy->m_Viewport.width, 2u);
+	EXPECT_EQ(Copy->m_Viewport.height, 2u);
+	EXPECT_EQ(Copy->m_Bytes, 48u);
+	EXPECT_EQ(Copy->RowBytes(), 16u);
+	EXPECT_EQ(Copy->PixelOffset({1, 1}), 20u);
+	EXPECT_EQ(Copy->PixelOffset({3, 2}), 44u);
+	EXPECT_FALSE(Copy->PixelOffset({4, 2}));
+	EXPECT_FALSE(Copy->PixelOffset({0, -1}));
+	EXPECT_FALSE(SQmVulkanWindowCopy::Plan({4, 3}, {4, 4}, std::nullopt));
+	EXPECT_FALSE(SQmVulkanWindowCopy::Plan({4, 3}, {4, 3}, ivec2(4, 0)));
+	EXPECT_FALSE(SQmVulkanWindowCopy::Plan({4, 3}, {4, 3}, ivec2(-1, 0)));
+	EXPECT_FALSE(SQmVulkanWindowCopy::Plan({0, 3}, {}, std::nullopt));
+	constexpr uint32_t Max = std::numeric_limits<uint32_t>::max();
+	EXPECT_FALSE(SQmVulkanWindowCopy::Plan({Max, Max}, {Max, Max}, std::nullopt));
 }
 
 TEST(VulkanSwapPassPlan, UninterruptedFrameClearsAndDiscardsMultisampling)

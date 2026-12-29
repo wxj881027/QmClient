@@ -464,7 +464,28 @@ public:
 		int m_TargetId = -1;
 		SColorf m_ClearColor;
 		SState m_State;
+
+		// 仅由完整的背板依赖链设置。其他目标、跨提交或目标尺寸已变时始终清空整张附件。
+		SBackdropRegion::SScissor m_FilterArea{};
+		ivec2 m_FilterSize = ivec2(0, 0);
+		bool HasFilterArea(int Width, int Height) const
+		{
+			return m_FilterSize == ivec2(Width, Height) &&
+			       m_FilterArea.m_X0 >= 0 && m_FilterArea.m_X0 < m_FilterArea.m_X1 && m_FilterArea.m_X1 <= Width &&
+			       m_FilterArea.m_Y0 >= 0 && m_FilterArea.m_Y0 < m_FilterArea.m_Y1 && m_FilterArea.m_Y1 <= Height &&
+			       (m_FilterArea.m_X0 != 0 || m_FilterArea.m_Y0 != 0 || m_FilterArea.m_X1 != Width || m_FilterArea.m_Y1 != Height);
+		}
 	};
+
+	// 相邻且可用的离屏附件可以直接交接。后续命令不在同一份提交中时，必须先恢复窗口状态。
+	template<typename TTargets, typename F>
+	static bool ContinuesOffscreen(const SCommand &Current, const TTargets &Targets, F &&Ready)
+	{
+		if(!Current.m_pNext || Current.m_pNext->m_Cmd != CMD_RENDER_TARGET_BEGIN)
+			return false;
+		const int Next = static_cast<const SCommand_RenderTarget_Begin *>(Current.m_pNext)->m_TargetId;
+		return Next >= 0 && static_cast<size_t>(Next) < Targets.size() && Ready(Targets[Next]);
+	}
 
 	struct SCommand_RenderTarget_End : public SCommand
 	{
@@ -910,16 +931,16 @@ public:
 		SCommand_TrySwapAndReadPixel() :
 			SCommand(CMD_TRY_SWAP_AND_READ_PIXEL) {}
 		ivec2 m_Position;
-		SColorf *m_pColor; // processor will fill this out
-		bool *m_pSwapped; // processor may set this to true, must be initialized to false by the caller
+		SColorf *m_pColor = nullptr; // processor will fill this out
+		bool *m_pSwapped = nullptr; // processor may set this to true, must be initialized to false by the caller
 	};
 
 	struct SCommand_TrySwapAndScreenshot : public SCommand
 	{
 		SCommand_TrySwapAndScreenshot() :
 			SCommand(CMD_TRY_SWAP_AND_SCREENSHOT) {}
-		CImageInfo *m_pImage; // processor will fill this out, the one who adds this command must free the data as well
-		bool *m_pSwapped; // processor may set this to true, must be initialized to false by the caller
+		CImageInfo *m_pImage = nullptr; // processor will fill this out, the one who adds this command must free the data as well
+		bool *m_pSwapped = nullptr; // processor may set this to true, must be initialized to false by the caller
 	};
 
 	struct SCommand_Swap : public SCommand
@@ -1555,12 +1576,14 @@ private:
 			Source = pCapture->m_TargetId;
 			pCmd = pCmd->m_pNext;
 		}
+		std::array<SCommand_RenderTarget_Begin *, MaxPasses> apBegins;
 		std::array<SCommand_RenderTarget_GaussianBlurPass *, MaxPasses> apPasses;
 		for(int i = 0; i < NumPasses; ++i)
 		{
 			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_BEGIN)
 				return;
-			const int Destination = static_cast<SCommand_RenderTarget_Begin *>(pCmd)->m_TargetId;
+			apBegins[i] = static_cast<SCommand_RenderTarget_Begin *>(pCmd);
+			const int Destination = apBegins[i]->m_TargetId;
 			pCmd = pCmd->m_pNext;
 			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS)
 				return;
@@ -1606,6 +1629,19 @@ private:
 			}
 			if(Input.m_Count == 0)
 				return;
+		}
+
+		// 目标外的像素不被后续滤镜、回贴或整图消费者读取。保持原视口，在整数像素边界内清空附件。
+		for(int i = 0; i < NumPasses; ++i)
+		{
+			const auto &Pass = *apPasses[i];
+			if(Pass.m_Regions.m_Count == 0)
+				continue;
+			auto Envelope = Pass.m_Regions.m_aRects[0];
+			for(int j = 1; j < Pass.m_Regions.m_Count; ++j)
+				Envelope = Envelope.Enclosing(Pass.m_Regions.m_aRects[j]);
+			apBegins[i]->m_FilterSize = Pass.m_DestinationSize;
+			apBegins[i]->m_FilterArea = Envelope.Scissor(Pass.m_DestinationSize.x, Pass.m_DestinationSize.y);
 		}
 	}
 

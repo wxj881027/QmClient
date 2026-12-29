@@ -180,6 +180,14 @@ TEST(VoiceUtils, VoiceRuntimeResetFlagsResetPeersWhenRoomTokenChanges)
 	EXPECT_EQ(VoiceRuntimeResetFlags(false, true, 0x11u, 0x22u), VOICE_RUNTIME_RESET_PEERS);
 }
 
+TEST(VoiceUtils, OfflineLocalMonitorSurvivesRenderUpdatesButStillResetsOnRoomChange)
+{
+	EXPECT_EQ(VoiceRuntimeResetFlags(false, false, 11, 11, 1), 0u);
+	EXPECT_EQ(VoiceRuntimeResetFlags(false, false, 11, 22, 1), VOICE_RUNTIME_RESET_PEERS);
+	EXPECT_EQ(VoiceRuntimeResetFlags(true, false, 11, 11, 1), VOICE_RUNTIME_RESET_CONNECTION | VOICE_RUNTIME_RESET_PEERS);
+	EXPECT_EQ(VoiceRuntimeResetFlags(false, false, 11, 11, 2), VOICE_RUNTIME_RESET_CONNECTION | VOICE_RUNTIME_RESET_PEERS);
+}
+
 TEST(VoiceUtils, VoiceRuntimeResetFlagsResetConnectionAndPeersWhenOfflineOrContextChanges)
 {
 	EXPECT_EQ(VoiceRuntimeResetFlags(true, true, 0x11u, 0x11u), VOICE_RUNTIME_RESET_CONNECTION | VOICE_RUNTIME_RESET_PEERS);

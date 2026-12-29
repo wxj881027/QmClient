@@ -47,37 +47,34 @@ TEST(MetalFrameState, NonPresentedSubmissionKeepsSlotInFlightUntilGpuCompletion)
 	EXPECT_EQ(State.SlotState(0), CMetalFrameState::ESlotState::COMPLETED);
 }
 
-TEST(MetalFrameState, PresentedReadbackIsConsumedOnlyOnce)
+TEST(MetalFrameState, OffscreenTransfersDoNotPresentOrReplaceTheWindowCapture)
 {
 	CMetalFrameState State;
-	EXPECT_FALSE(State.ReadbackPresented());
-	EXPECT_FALSE(State.ConsumeReadbackPresented());
-
-	State.MarkReadbackPresented();
-	EXPECT_TRUE(State.ReadbackPresented());
-	EXPECT_TRUE(State.ConsumeReadbackPresented());
-	EXPECT_FALSE(State.ReadbackPresented());
-	EXPECT_FALSE(State.ConsumeReadbackPresented());
+	ASSERT_TRUE(State.BeginFrame(0));
+	ASSERT_EQ(State.FinalizeFrameForPresent(true), CMetalFrameState::EFinalizeResult::PRESENTED);
+	CMetalFrameState::SFrameCapture First;
+	ASSERT_TRUE(State.ReadLastPresentedFrame(First));
+	ASSERT_TRUE(State.BeginFrame(1));
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	const CMetalFrameState::SFrameCapture Copy{State.CurrentFrameId(), 1};
+	ASSERT_TRUE(State.CompleteFrame(Copy, true));
+	CMetalFrameState::SFrameCapture After;
+	ASSERT_TRUE(State.ReadLastPresentedFrame(After));
+	EXPECT_EQ(First.m_FrameId, After.m_FrameId);
+	EXPECT_EQ(First.m_Slot, After.m_Slot);
+	ASSERT_TRUE(State.BeginFrame(2));
+	ASSERT_EQ(State.FinalizeFrameForPresent(true), CMetalFrameState::EFinalizeResult::PRESENTED);
+	EXPECT_EQ(State.LastPresentedFrameId(), State.CurrentFrameId());
 }
 
-TEST(MetalFrameState, NewBackbufferRenderingInvalidatesPresentedReadback)
-{
-	CMetalFrameState State;
-	State.MarkReadbackPresented();
-	State.ClearReadbackPresented();
-	EXPECT_FALSE(State.ReadbackPresented());
-}
-
-TEST(MetalFrameState, DrainingFramesClearsPresentedReadbackAndCapture)
+TEST(MetalFrameState, DrainingFramesClearsPresentedCapture)
 {
 	CMetalFrameState State;
 	CMetalFrameState::SFrameCapture Capture;
 	ASSERT_TRUE(State.BeginFrame(0));
 	ASSERT_EQ(State.FinalizeFrameForPresent(true), CMetalFrameState::EFinalizeResult::PRESENTED);
 	ASSERT_TRUE(State.ReadLastPresentedFrame(Capture));
-	State.MarkReadbackPresented();
 	EXPECT_EQ(State.DrainFrames(), 1U);
-	EXPECT_FALSE(State.ReadbackPresented());
 	EXPECT_FALSE(State.CaptureRetained());
 	EXPECT_FALSE(State.ReadLastPresentedFrame(Capture));
 }
@@ -233,11 +230,9 @@ TEST(MetalFrameState, DiscardAfterFinalizationRemovesTheUnsubmittedCapture)
 	CMetalFrameState State;
 	ASSERT_TRUE(State.BeginFrame(0));
 	ASSERT_EQ(State.FinalizeFrameForPresent(true), CMetalFrameState::EFinalizeResult::PRESENTED);
-	State.MarkReadbackPresented();
 	ASSERT_TRUE(State.DiscardCurrentFrame());
 	CMetalFrameState::SFrameCapture Capture;
 	EXPECT_FALSE(State.ReadLastPresentedFrame(Capture));
-	EXPECT_FALSE(State.ReadbackPresented());
 	EXPECT_EQ(State.LastPresentedFrameId(), 0U);
 }
 

@@ -242,22 +242,12 @@ void CGameWorld::QueryArea(int Type, vec2 From, vec2 To, float Radius, F &&Visit
 	QueryEntities(Type, Visit);
 }
 
-static float DistanceInsideRadius(vec2 Pos, vec2 Center, float Radius)
-{
-	// 仅用平方距离排除超出范围的目标，边界仍以原开方结果严格判断。
-	const float Squared = distance_squared(Pos, Center);
-	if(!(Squared <= Radius * Radius))
-		return -1.0f;
-	const float Distance = std::sqrt(Squared);
-	return Distance < Radius ? Distance : -1.0f;
-}
-
 template<typename F>
 int CGameWorld::CollectRadiusHits(int Type, vec2 Pos, float Radius, int Max, F &&Emit)
 {
 	int Num = 0;
 	QueryArea(Type, Pos, Pos, Radius, [&](CEntity *pEnt) {
-		const float Distance = DistanceInsideRadius(pEnt->m_Pos, Pos, Radius + pEnt->m_ProximityRadius);
+		const float Distance = QmPhysics::DistanceInsideRadius(pEnt->m_Pos, Pos, Radius + pEnt->m_ProximityRadius);
 		if(Distance < 0.0f)
 			return true;
 		Emit(Num, pEnt, Distance);
@@ -289,7 +279,7 @@ CGameWorld::SCharacterHit CGameWorld::FindFirstCharacterInRadius(int ClientId, v
 	auto *pChar = static_cast<CCharacter *>(GetEntity(ClientId, ENTTYPE_CHARACTER));
 	if(!pChar)
 		return {};
-	const float Distance = DistanceInsideRadius(pChar->m_Pos, Pos, Radius + pChar->m_ProximityRadius);
+	const float Distance = QmPhysics::DistanceInsideRadius(pChar->m_Pos, Pos, Radius + pChar->m_ProximityRadius);
 	return Distance >= 0.0f ? SCharacterHit{pChar, Distance} : SCharacterHit{};
 }
 
@@ -729,7 +719,7 @@ void CGameWorld::QueryLine(int Type, vec2 From, vec2 To, float Radius, const CEn
 			return true;
 		vec2 Contact;
 		if(closest_point_on_line(From, To, pEntity->m_Pos, Contact) &&
-			DistanceInsideRadius(pEntity->m_Pos, Contact, pEntity->m_ProximityRadius + Radius) >= 0.0f)
+			QmPhysics::DistanceInsideRadius(pEntity->m_Pos, Contact, pEntity->m_ProximityRadius + Radius) >= 0.0f)
 			Emit(pEntity, Contact);
 		return pThisOnly == nullptr;
 	});

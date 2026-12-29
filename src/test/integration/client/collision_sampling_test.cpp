@@ -76,6 +76,35 @@ namespace
 	};
 }
 
+TEST_F(CollisionSampling, DeathCornersKeepEdgeRoundingAndExcludeFreezeTiles)
+{
+	m_Map.SetGameTile(1, 1, TILE_DEATH);
+	m_Map.SetGameTile(0, 0, TILE_FREEZE);
+	Initialize();
+	for(float X : {-9.0f, 9.0f})
+	{
+		const vec2 Offset(X, -9);
+		EXPECT_FALSE(m_Collision.HasDeathAtCorners(vec2(22.49f, 22.49f), Offset));
+		EXPECT_TRUE(m_Collision.HasDeathAtCorners(vec2(22.5f, 22.5f), Offset));
+		EXPECT_FALSE(m_Collision.HasDeathAtCorners(vec2(-1000, -1000), Offset));
+	}
+	m_Collision.Unload();
+	EXPECT_FALSE(m_Collision.HasDeathAtCorners(vec2(22.5f, 22.5f), vec2(9, -9)));
+}
+
+TEST_F(CollisionSampling, FrontDeathUnderSolidAndCenterOnlyPenaltyRemainDistinct)
+{
+	CExtraLayerMap<CTile> Map;
+	Map.SetGameTile(2, 2, TILE_SOLID);
+	Map.m_aTiles[2 * 16 + 2].m_Index = TILE_DEATH;
+	Map.m_aTiles[0].m_Index = TILE_LFREEZE;
+	m_Layers.Init(&Map, false);
+	m_Collision.Init(&m_Layers);
+	EXPECT_TRUE(m_Collision.HasDeathAtCorners(vec2(56, 56), vec2(-9, -9)));
+	EXPECT_TRUE(m_Collision.HasPenaltyAt(vec2(16, 16)));
+	EXPECT_FALSE(m_Collision.HasDeathAtCorners(vec2(16, 16), vec2(9, -9)));
+}
+
 TEST_F(CollisionSampling, GroundProbeCombinesDirectionsAndOnlyTheCenterCanBeOverridden)
 {
 	m_Map.SetGameTile(1, 2, TILE_STOP);

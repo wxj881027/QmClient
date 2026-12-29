@@ -15,6 +15,7 @@
 
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -85,6 +86,19 @@ inline vec2 CalcPos(vec2 Pos, vec2 Velocity, float Curvature, float Speed, float
 	n.x = Pos.x + Velocity.x * Time;
 	n.y = Pos.y + Velocity.y * Time + Curvature / 10000 * (Time * Time);
 	return n;
+}
+
+namespace QmPhysics
+{
+	inline float DistanceInsideRadius(vec2 Pos, vec2 Center, float Radius)
+	{
+		// 仅用平方距离排除超出范围的目标，边界仍以原开方结果严格判断。
+		const float Squared = distance_squared(Pos, Center);
+		if(!(Squared <= Radius * Radius))
+			return -1.0f;
+		const float Distance = std::sqrt(Squared);
+		return Distance < Radius ? Distance : -1.0f;
+	}
 }
 
 template<typename T>
@@ -221,6 +235,37 @@ public:
 		}
 	};
 
+	// 兼容直接填写 CWorldCore 插槽的服务器和独立物理世界。
+	static constexpr CClientIdSet All()
+	{
+		CClientIdSet Ids;
+		Ids.m_aWords.fill(~uint64_t{0});
+		if constexpr(MAX_CLIENTS % WORD_BITS != 0)
+			Ids.m_aWords.back() = (uint64_t{1} << (MAX_CLIENTS % WORD_BITS)) - 1;
+		return Ids;
+	}
+
+	// 只用于本次物理调用传入的只读登记快照。反向挂接表仍使用可边遍历边删除的迭代器。
+	template<typename F>
+	void VisitSnapshot(const F &Visit) const
+	{
+		for(size_t Word = 0; Word < m_aWords.size(); ++Word)
+		{
+			const int Base = static_cast<int>(Word) * WORD_BITS;
+			uint64_t Bits = m_aWords[Word];
+			if(Bits == ~uint64_t{0})
+			{
+				for(int Id = Base; Id < Base + WORD_BITS; ++Id)
+					Visit(Id);
+			}
+			else
+			{
+				for(; Bits; Bits &= Bits - 1)
+					Visit(Base + std::countr_zero(Bits));
+			}
+		}
+	}
+
 	bool operator==(const CClientIdSet &) const = default;
 	CIterator begin() const { return CIterator(this, Next(0)); }
 	CIterator end() const { return CIterator(this, MAX_CLIENTS); }
@@ -303,9 +348,9 @@ public:
 	void Init(CWorldCore *pWorld, CCollision *pCollision, CTeamsCore *pTeams = nullptr);
 	void SetCoreWorld(CWorldCore *pWorld, CCollision *pCollision, CTeamsCore *pTeams);
 	void Reset();
-	void TickDeferred();
-	void Tick(bool UseInput, bool DoDeferredTick = true);
-	void Move();
+	void TickDeferred(const CClientIdSet &Players = CClientIdSet::All());
+	void Tick(bool UseInput, bool DoDeferredTick = true, const CClientIdSet &Players = CClientIdSet::All());
+	void Move(const CClientIdSet &Players = CClientIdSet::All());
 
 	void Read(const CNetObj_CharacterCore *pObjCore);
 	void Write(CNetObj_CharacterCore *pObjCore) const;

@@ -349,6 +349,7 @@ void CQmAxiomQuadCollision::Init(CLayers *pLayers)
 	m_vOrder.clear();
 	m_vNodes.clear();
 	m_MovingBegin = m_MovingNodeBegin = 0;
+	m_HasDeathLayer = false;
 	if(!pLayers || !pLayers->Map())
 		return;
 	// 相同包络与时间偏移共用采样，碰撞不保留纹理坐标和顶点颜色。
@@ -384,6 +385,7 @@ void CQmAxiomQuadCollision::Init(CLayers *pLayers)
 			const auto *pQuads = static_cast<CQuad *>(pMap->GetDataSwapped(pLayer->m_Data));
 			if(!pQuads)
 				continue;
+			m_HasDeathLayer |= Tile == TILE_DEATH && pLayer->m_NumQuads > 0;
 			for(int q = 0; q < pLayer->m_NumQuads; ++q)
 			{
 				CCollisionQuad Quad{};
@@ -736,21 +738,21 @@ bool CQmAxiomPenaltyArea::CheckPoint(vec2 Pos)
 		const vec2 Half(m_Radius, m_Radius);
 		m_Query.emplace(*m_pMap, m_Center - Half, m_Center + Half, MASK_PENALTY);
 	}
-	return m_Query->HasPenaltyWithin(Pos);
+	return m_Query->FirstTileWithin(Pos, MASK_PENALTY) != 0;
 }
 
-bool CQmAxiomQuadCollision::CQuery::HasPenaltyWithin(vec2 Pos) const
+int CQmAxiomQuadCollision::CQuery::FirstTileWithin(vec2 Pos, int Mask) const
 {
-	if(m_Mask != MASK_PENALTY || m_Count < 0 ||
+	if(m_Mask != Mask || m_Count < 0 ||
 		!(Pos.x >= m_Min.x && Pos.y >= m_Min.y && Pos.x <= m_Max.x && Pos.y <= m_Max.y))
-		return m_Map.HasPenalty(Pos);
+		return m_Map.FirstTile(Pos, Mask);
 	for(int i = 0; i < m_Count; ++i)
 	{
 		const int Index = m_aIndices[i];
-		if(m_Map.m_vBounds[Index].Overlaps(Pos, Pos, MASK_PENALTY) && m_Map.Contains(m_Map.m_vQuads[Index], Pos))
-			return true;
+		if(m_Map.m_vBounds[Index].Overlaps(Pos, Pos, Mask) && m_Map.Contains(m_Map.m_vQuads[Index], Pos))
+			return m_Map.m_vQuads[Index].m_Tile;
 	}
-	return false;
+	return 0;
 }
 
 std::span<const vec2> CQmAxiomQuadCollision::Polygon(const CCollisionQuad &Quad) const
@@ -782,22 +784,46 @@ bool CQmAxiomQuadCollision::Contains(const CCollisionQuad &Quad, vec2 Pos) const
 	return InsideTriangle(Pos, Corners[0], Corners[1], Corners[2]) || InsideTriangle(Pos, Corners[1], Corners[2], Corners[3]);
 }
 
-bool CQmAxiomQuadCollision::HasPenalty(vec2 Pos) const
+int CQmAxiomQuadCollision::FirstTile(vec2 Pos, int Mask) const
 {
-	CQuery Query(*this, Pos, Pos, MASK_PENALTY);
-	for(int Index = Query.Next(); Index >= 0; Index = Query.Next())
-		if(Contains(m_vQuads[Index], Pos))
-			return true;
-	return false;
-}
-
-int CQmAxiomQuadCollision::TileAt(vec2 Pos, bool SolidOnly) const
-{
-	CQuery Query(*this, Pos, Pos, SolidOnly ? MASK_SOLID : MASK_ALL);
+	CQuery Query(*this, Pos, Pos, Mask);
 	for(int Index = Query.Next(); Index >= 0; Index = Query.Next())
 		if(Contains(m_vQuads[Index], Pos))
 			return m_vQuads[Index].m_Tile;
 	return 0;
+}
+
+bool CQmAxiomQuadCollision::HasPenalty(vec2 Pos) const
+{
+	return FirstTile(Pos, MASK_PENALTY) != 0;
+}
+
+int CQmAxiomQuadCollision::TileAt(vec2 Pos, bool SolidOnly) const
+{
+	return FirstTile(Pos, SolidOnly ? MASK_SOLID : MASK_ALL);
+}
+
+bool CQmAxiomQuadCollision::HasDeathAtAny(std::span<const vec2> Points) const
+{
+	if(!m_HasDeathLayer || Points.empty())
+		return false;
+	if(Points.size() == 1)
+		return TileAt(Points.front()) == TILE_DEATH;
+	vec2 Min = Points.front(), Max = Min;
+	for(vec2 Point : Points.subspan(1))
+	{
+		Min.x = std::min(Min.x, Point.x);
+		Min.y = std::min(Min.y, Point.y);
+		Max.x = std::max(Max.x, Point.x);
+		Max.y = std::max(Max.y, Point.y);
+	}
+	// 与 GetCollisionAt 相同，所有图层中第一个命中的四边形决定结果。
+	// 不能只筛死亡区，否则重叠于上层的终点、冻结区或实体会失去遮挡作用。
+	const CQuery Query(*this, Min, Max, MASK_ALL);
+	for(vec2 Point : Points)
+		if(Query.FirstTileWithin(Point, MASK_ALL) == TILE_DEATH)
+			return true;
+	return false;
 }
 
 bool CQmAxiomQuadCollision::HasTile(vec2 Pos, int Tile) const

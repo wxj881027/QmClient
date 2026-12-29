@@ -4,6 +4,9 @@
 
 #include <engine/client/backend/screenshot_image.h>
 #include <engine/graphics.h>
+#if defined(CONF_VIDEORECORDER) && !defined(BACKEND_NO_SDL)
+#include <engine/shared/video.h>
+#endif
 
 #if defined(BACKEND_AS_OPENGL_ES) || !defined(CONF_BACKEND_OPENGL_ES)
 
@@ -212,10 +215,14 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Begin(const CCommandBuff
 	}
 	const SOpenGLRenderTarget &Target = m_vRenderTargets[TargetId];
 
-	// render target 会临时改写绘制目标和视口，结束时必须恢复，否则后续 UI 坐标会错位。
-	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &m_RenderTargetPreviousFramebuffer);
-	glGetIntegerv(GL_VIEWPORT, m_aRenderTargetPreviousViewport);
-	glGetFloatv(GL_COLOR_CLEAR_VALUE, m_aRenderTargetPreviousClearColor);
+	// 连续滤镜和离屏层共用进入第一层时的窗口状态。最后一层负责恢复。
+	if(!m_ContinueRenderTargets)
+	{
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &m_RenderTargetPreviousFramebuffer);
+		glGetIntegerv(GL_VIEWPORT, m_aRenderTargetPreviousViewport);
+		glGetFloatv(GL_COLOR_CLEAR_VALUE, m_aRenderTargetPreviousClearColor);
+	}
+	m_ContinueRenderTargets = false;
 	m_RenderTargetActive = true;
 	glBindFramebuffer(GL_FRAMEBUFFER, Target.m_SampleCount > 1 && Target.m_MultisampleFramebuffer != 0 ? Target.m_MultisampleFramebuffer : Target.m_Framebuffer);
 	glViewport(0, 0, Target.m_Width, Target.m_Height);
@@ -227,6 +234,14 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Begin(const CCommandBuff
 		glDepthMask(GL_TRUE);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		glDepthMask(GL_FALSE);
+	}
+	else if(Target.m_SampleCount == 1 && pCommand->HasFilterArea(Target.m_Width, Target.m_Height))
+	{
+		const auto &Rect = pCommand->m_FilterArea;
+		glEnable(GL_SCISSOR_TEST);
+		SetScissor(Rect.m_X0, Rect.m_Y0, Rect.m_X1 - Rect.m_X0, Rect.m_Y1 - Rect.m_Y0);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glDisable(GL_SCISSOR_TEST);
 	}
 	else
 	{
@@ -250,6 +265,13 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_End(const CCommandBuffer
 					glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DrawFramebuffer);
 					glBlitFramebuffer(0, 0, Width, Height, 0, 0, Width, Height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 				});
+		}
+		if(CCommandBuffer::ContinuesOffscreen(*pCommand, m_vRenderTargets, [](const SOpenGLRenderTarget &Next) { return Next.m_Framebuffer != 0; }))
+		{
+			m_ContinueRenderTargets = true;
+			m_RenderTargetActive = false;
+			m_ActiveRenderTargetId = -1;
+			return;
 		}
 		glBindFramebuffer(GL_FRAMEBUFFER, m_RenderTargetPreviousFramebuffer);
 		glViewport(m_aRenderTargetPreviousViewport[0], m_aRenderTargetPreviousViewport[1], m_aRenderTargetPreviousViewport[2], m_aRenderTargetPreviousViewport[3]);
@@ -310,165 +332,184 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Draw(const CCommandBuffe
 
 void CCommandProcessorFragment_OpenGL::AbortReadbacks() noexcept
 {
-	m_PendingReadback.Abort();
-	m_ReadbackPboPendingSize = 0;
+	// 这里可能已经没有 GL 上下文，先解除 CPU 借用；驱动对象在窗口解绑前统一回收。
+	m_TargetReadbacks.Cancel();
 }
 
-void CCommandProcessorFragment_OpenGL::FinishPendingReadbackPbo()
+bool CCommandProcessorFragment_OpenGL::ReserveReadbackPbo(SReadbackPbo &Buffer, size_t Bytes, CPixelPackScope &Pack)
 {
-	if(!m_PendingReadback)
+	if(!m_PboMapSupported || !Bytes || Bytes > static_cast<size_t>(std::numeric_limits<GLint>::max()))
+		return false;
+	if(!Buffer.m_Pbo)
+		glGenBuffers(1, &Buffer.m_Pbo);
+	if(!Buffer.m_Pbo)
+		return false;
+	Pack.Bind(Buffer.m_Pbo);
+	if(Buffer.m_Capacity >= Bytes)
+		return true;
+	glBufferData(GL_PIXEL_PACK_BUFFER, Bytes, nullptr, GL_STREAM_READ);
+	GLint Allocated = 0;
+	glGetBufferParameteriv(GL_PIXEL_PACK_BUFFER, GL_BUFFER_SIZE, &Allocated);
+	const size_t Capacity = Allocated > 0 ? static_cast<size_t>(Allocated) : 0;
+	if(m_pReadbackMemoryUsage)
+	{
+		if(Capacity >= Buffer.m_Capacity)
+			m_pReadbackMemoryUsage->fetch_add(Capacity - Buffer.m_Capacity, std::memory_order_relaxed);
+		else
+			m_pReadbackMemoryUsage->fetch_sub(Buffer.m_Capacity - Capacity, std::memory_order_relaxed);
+	}
+	Buffer.m_Capacity = Capacity;
+	return Capacity >= Bytes;
+}
+
+void CCommandProcessorFragment_OpenGL::ReleaseReadbackPbo(SReadbackPbo &Buffer)
+{
+	if(Buffer.m_pFence)
+		glDeleteSync(static_cast<GLsync>(Buffer.m_pFence));
+	if(Buffer.m_Pbo)
+		glDeleteBuffers(1, &Buffer.m_Pbo);
+	if(m_pReadbackMemoryUsage && Buffer.m_Capacity)
+		m_pReadbackMemoryUsage->fetch_sub(Buffer.m_Capacity, std::memory_order_relaxed);
+	Buffer = {};
+}
+
+bool CCommandProcessorFragment_OpenGL::CopyReadbackPbo(const SReadbackPbo &Buffer, uint8_t *pDestination, const readback_image::SRgbaLayout &Layout)
+{
+	if(!Buffer.m_Pbo || Layout.m_SourceBytes > Buffer.m_Capacity)
+		return false;
+	GLint Previous = 0;
+	glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &Previous);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, Buffer.m_Pbo);
+	bool Copied = false;
+	if(const auto *pMapped = static_cast<const uint8_t *>(glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, Layout.m_SourceBytes, GL_MAP_READ_BIT)))
+	{
+		// 从映射顺序读取，直接写入输出倒序行，无需整图拷贝后再逐行互换。
+		readback_image::CopyRgbaRows(pDestination, pMapped, Layout, readback_image::EChannels::RGBA, screenshot_image::ERowOrder::BOTTOM_UP);
+		Copied = glUnmapBuffer(GL_PIXEL_PACK_BUFFER) == GL_TRUE;
+	}
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, Previous);
+	return Copied;
+}
+
+void CCommandProcessorFragment_OpenGL::FinishReadbackPbo(TTargetReadbacks::SSlot &Slot, bool Wait)
+{
+	if(!Slot.m_Request.Pending())
 		return;
-	// 先取走在途所有权；后续失败也必须点亮信号，不能留下悬空等待。
-	auto Completion = std::move(m_PendingReadback);
-	const TWGLuint PendingPbo = m_aReadbackPbos[m_ReadbackPboFlip ^ 1];
-	auto *pImage = Completion.Image();
-	const size_t PendingSize = std::exchange(m_ReadbackPboPendingSize, 0);
-	if(pImage == nullptr)
-		return;
-	const size_t Width = pImage->m_Width, Height = pImage->m_Height;
-	const auto CopyMapped = [&](uint8_t *pData, size_t DataSize) {
-		if(DataSize > PendingSize)
-			return false;
-		GLint PreviousPixelBuffer = 0;
-		glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &PreviousPixelBuffer);
-		glBindBuffer(GL_PIXEL_PACK_BUFFER, PendingPbo);
-		void *pMapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, PendingSize, GL_MAP_READ_BIT);
-		bool Copied = false;
-		if(pMapped != nullptr)
+	auto &Buffer = Slot.m_Buffer;
+	if(Buffer.m_pFence)
+	{
+		const auto Fence = static_cast<GLsync>(Buffer.m_pFence);
+		// 正常换帧只轮询。显式结算或复用槽位时才允许映射等待尚未结束的传输。
+		if(!Wait)
 		{
-			mem_copy(pData, pMapped, DataSize);
-			Copied = glUnmapBuffer(GL_PIXEL_PACK_BUFFER) == GL_TRUE;
+			const GLenum Result = glClientWaitSync(Fence, 0, 0);
+			if(Result != GL_ALREADY_SIGNALED && Result != GL_CONDITION_SATISFIED)
+				return;
 		}
-		glBindBuffer(GL_PIXEL_PACK_BUFFER, PreviousPixelBuffer);
-		return Copied;
-	};
-	screenshot_image::CaptureRgba(*pImage, Width, Height, screenshot_image::ERowOrder::BOTTOM_UP,
-		CopyMapped, std::malloc, screenshot_image::EAlphaMode::PRESERVE);
+		glDeleteSync(Fence);
+		Buffer.m_pFence = nullptr;
+	}
+	else if(!Wait)
+		return;
+	Slot.m_Request.Resolve([&](CImageInfo &Image, uint32_t Width, uint32_t Height, uint64_t RowPitch) {
+		readback_image::SRgbaLayout Layout;
+		if(!readback_image::GetRgbaLayout(Width, Height, RowPitch, Buffer.m_Capacity, Layout))
+			return false;
+		return screenshot_image::CaptureRgba(Image, Width, Height, screenshot_image::ERowOrder::TOP_DOWN, [&](uint8_t *pPixels, size_t) { return CopyReadbackPbo(Buffer, pPixels, Layout); }, std::malloc, screenshot_image::EAlphaMode::PRESERVE);
+	});
+}
+
+void CCommandProcessorFragment_OpenGL::ReleaseReadbacks()
+{
+	if(m_PixelWindowActive)
+		m_TargetReadbacks.ForPending([this](auto &Slot) { FinishReadbackPbo(Slot, true); });
+	m_TargetReadbacks.Reset([this](auto &Buffer) { ReleaseReadbackPbo(Buffer); });
+	ReleaseReadbackPbo(m_WindowPbo);
+	m_WindowReadbackSize = {};
+}
+
+void CCommandProcessorFragment_OpenGL::AdvanceReadbacks()
+{
+	++m_ReadbackFrame;
+	m_TargetReadbacks.ForPending([this](auto &Slot) { FinishReadbackPbo(Slot, false); });
+	if((m_ReadbackFrame & 15) == 0)
+	{
+		m_TargetReadbacks.Trim(m_ReadbackFrame, [this](auto &Buffer) { ReleaseReadbackPbo(Buffer); });
+		if(m_WindowPbo.m_Pbo && m_ReadbackFrame - m_LastWindowReadback > 600)
+			ReleaseReadbackPbo(m_WindowPbo);
+	}
+	m_WindowReadbackSize = {};
+#if defined(CONF_VIDEORECORDER) && !defined(BACKEND_NO_SDL)
+	// 窗口录像在 SDL 交换前从后缓冲发出复制，交换结束后再映射，避免重新读取前缓冲。
+	const auto *pVideo = IVideo::Current();
+	if(!pVideo || !pVideo->NeedsPresentedImage() || !m_PboMapSupported || m_RenderTargetActive)
+		return;
+	readback_image::SRgbaLayout Layout;
+	if(!readback_image::GetRgbaLayout(m_CanvasWidth, m_CanvasHeight, static_cast<uint64_t>(m_CanvasWidth) * 4,
+		   std::numeric_limits<uint64_t>::max(), Layout))
+		return;
+	CPixelPackScope Pack(*this, EPixelSource::BACKBUFFER, true);
+	if(!ReserveReadbackPbo(m_WindowPbo, Layout.m_DataBytes, Pack))
+		return;
+	(void)glGetError();
+	glReadPixels(m_ViewportX, m_ViewportY, m_CanvasWidth, m_CanvasHeight, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+	if(glGetError() == GL_NO_ERROR)
+	{
+		m_LastWindowReadback = m_ReadbackFrame;
+		m_WindowReadbackSize = ivec2(static_cast<int>(m_CanvasWidth), static_cast<int>(m_CanvasHeight));
+	}
+#endif
 }
 
 void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Readback(const CCommandBuffer::SCommand_RenderTarget_Readback *pCommand)
 {
+	const bool Deferred = pCommand->m_pCompletion != nullptr;
 	CGraphicsReadbackCompletion Completion(pCommand->m_pImage, std::exchange(pCommand->m_pCompletion, nullptr));
-	// 新请求即使非法，也要先完成上一笔 PBO，保持在途请求的结算顺序。
-	FinishPendingReadbackPbo();
-	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size() || pCommand->m_pImage == nullptr)
+	auto &Slot = m_TargetReadbacks.Next();
+	FinishReadbackPbo(Slot, true);
+	if(!m_PixelWindowActive || pCommand->m_TargetId < 0 || static_cast<size_t>(pCommand->m_TargetId) >= m_vRenderTargets.size() || !pCommand->m_pImage)
 		return;
-
-	const SOpenGLRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
-	if(Target.m_Framebuffer == 0 || Target.m_Width <= 0 || Target.m_Height <= 0)
+	const auto &Target = m_vRenderTargets[pCommand->m_TargetId];
+	if(!Target.m_Framebuffer || Target.m_Width <= 0 || Target.m_Height <= 0)
 		return;
-
 	uint32_t Width, Height;
 	if(!pCommand->ResolveExtent(Target.m_Width, Target.m_Height, Width, Height))
 		return;
-	const int w = static_cast<int>(Width);
-	const int h = static_cast<int>(Height);
-	const int Bottom = Target.m_Height - h;
-
-	// ES 直接链接函数，按后端版本判断；桌面 GL 通过 GLEW 检查运行时入口。
-#if defined(BACKEND_AS_OPENGL_ES) && defined(CONF_BACKEND_OPENGL_ES3)
-	constexpr bool PboSupported = true;
-#elif defined(BACKEND_AS_OPENGL_ES)
-	constexpr bool PboSupported = false;
-#else
-	const bool PboSupported = glMapBufferRange != nullptr;
-#endif
-	CImageInfo Dimensions;
-	Dimensions.m_Width = w;
-	Dimensions.m_Height = h;
-	Dimensions.m_Format = CImageInfo::FORMAT_RGBA;
-	size_t DataSize = 0;
-	if(!Dimensions.DataSize(DataSize) || DataSize > static_cast<size_t>(std::numeric_limits<ptrdiff_t>::max()))
+	readback_image::SRgbaLayout Layout;
+	if(!readback_image::GetRgbaLayout(Width, Height, static_cast<uint64_t>(Width) * 4, std::numeric_limits<uint64_t>::max(), Layout))
 		return;
-	const bool PboPath = PboSupported && DataSize <= static_cast<size_t>(std::numeric_limits<GLint>::max());
-	const auto CaptureSynchronously = [&] {
-		// 先校验/分配完整缓冲，失败时不触碰 GL 状态；离屏纹理须保留透明度。
-		const auto ReadPixels = [&](uint8_t *pData, size_t) {
-			GLint Alignment;
-			GLint PreviousFramebuffer;
-			GLint PreviousPixelBuffer = 0;
-			glGetIntegerv(GL_PACK_ALIGNMENT, &Alignment);
-			glGetIntegerv(GL_FRAMEBUFFER_BINDING, &PreviousFramebuffer);
-			if(PboSupported)
-			{
-				glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &PreviousPixelBuffer);
-				glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-			}
-			glBindFramebuffer(GL_FRAMEBUFFER, Target.m_Framebuffer);
-			glPixelStorei(GL_PACK_ALIGNMENT, 1);
-			glReadPixels(0, Bottom, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pData);
-			glPixelStorei(GL_PACK_ALIGNMENT, Alignment);
-			glBindFramebuffer(GL_FRAMEBUFFER, PreviousFramebuffer);
-			if(PboSupported)
-				glBindBuffer(GL_PIXEL_PACK_BUFFER, PreviousPixelBuffer);
-			return true;
-		};
-		screenshot_image::CaptureRgba(*pCommand->m_pImage, static_cast<size_t>(w), static_cast<size_t>(h),
-			screenshot_image::ERowOrder::BOTTOM_UP, ReadPixels, std::malloc, screenshot_image::EAlphaMode::PRESERVE);
-	};
-	if(!PboPath)
-	{
-		CaptureSynchronously();
-		return;
-	}
 
-	// 先结算上一笔在途 DMA（其像素在上一帧排队，此刻早已传完，map 基本不等待），
-	// 再把本次读回排进另一个 PBO——DMA 与调用方的下一帧渲染重叠。
-	GLint PreviousPixelBuffer = 0;
-	glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &PreviousPixelBuffer);
-	if(m_aReadbackPbos[0] == 0)
-		glGenBuffers(2, m_aReadbackPbos);
-	const int PboIndex = m_ReadbackPboFlip;
-	const TWGLuint Pbo = m_aReadbackPbos[PboIndex];
-	if(Pbo == 0)
-	{
-		CaptureSynchronously();
-		return;
-	}
-	// 每个 PBO 各自记录容量：两块交替使用且读回尺寸可能变化（静帧与视频混用），
-	// 只扩当前这一块，另一块保持自己的容量，避免向小缓冲排队越界 DMA。
-	if(DataSize > m_aReadbackPboSizes[PboIndex])
-	{
-		glBindBuffer(GL_PIXEL_PACK_BUFFER, Pbo);
-		glBufferData(GL_PIXEL_PACK_BUFFER, DataSize, nullptr, GL_STREAM_READ);
-		GLint AllocatedSize = 0;
-		glGetBufferParameteriv(GL_PIXEL_PACK_BUFFER, GL_BUFFER_SIZE, &AllocatedSize);
-		if(AllocatedSize < 0 || static_cast<size_t>(AllocatedSize) < DataSize)
-		{
-			m_aReadbackPboSizes[PboIndex] = AllocatedSize > 0 ? static_cast<size_t>(AllocatedSize) : 0;
-			glBindBuffer(GL_PIXEL_PACK_BUFFER, PreviousPixelBuffer);
-			CaptureSynchronously();
-			return;
-		}
-		m_aReadbackPboSizes[PboIndex] = DataSize;
-	}
-
-	GLint Alignment = 0;
+	// 新接口只切换读帧缓冲，避免破坏已有的独立绘制绑定。
+	const GLenum Binding = IsNewApi() ? GL_READ_FRAMEBUFFER : GL_FRAMEBUFFER;
 	GLint PreviousFramebuffer = 0;
-	glGetIntegerv(GL_PACK_ALIGNMENT, &Alignment);
-	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &PreviousFramebuffer);
-	glBindFramebuffer(GL_FRAMEBUFFER, Target.m_Framebuffer);
-	glBindBuffer(GL_PIXEL_PACK_BUFFER, Pbo);
-	glPixelStorei(GL_PACK_ALIGNMENT, 1);
-	// 目标为 nullptr 时 glReadPixels 只启动 DMA 立即返回；像素由 FinishPendingReadbackPbo 拷出。
-	glReadPixels(0, Bottom, w, h, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-	glBindBuffer(GL_PIXEL_PACK_BUFFER, PreviousPixelBuffer);
-	glBindFramebuffer(GL_FRAMEBUFFER, PreviousFramebuffer);
-	glPixelStorei(GL_PACK_ALIGNMENT, Alignment);
-
-	// 尺寸与格式在排队时就记录（结算时只填像素），主线程据此校验。
-	pCommand->m_pImage->m_Width = w;
-	pCommand->m_pImage->m_Height = h;
-	pCommand->m_pImage->m_Format = CImageInfo::FORMAT_RGBA;
-	m_PendingReadback = std::move(Completion);
-	m_ReadbackPboPendingSize = DataSize;
-	m_ReadbackPboFlip ^= 1;
+	glGetIntegerv(IsNewApi() ? GL_READ_FRAMEBUFFER_BINDING : GL_FRAMEBUFFER_BINDING, &PreviousFramebuffer);
+	glBindFramebuffer(Binding, Target.m_Framebuffer);
+	CPixelPackScope Pack(*this, EPixelSource::ATTACHMENT, true);
+	const auto Read = [&](void *pPixels) {
+		(void)glGetError();
+		glReadPixels(0, Target.m_Height - static_cast<int>(Height), Width, Height, GL_RGBA, GL_UNSIGNED_BYTE, pPixels);
+		return glGetError() == GL_NO_ERROR;
+	};
+	m_TargetReadbacks.ReuseStorage(Slot, Layout.m_DataBytes);
+	if(Deferred && ReserveReadbackPbo(Slot.m_Buffer, Layout.m_DataBytes, Pack) && Read(nullptr))
+	{
+		if(m_AsyncPixelSamples)
+			Slot.m_Buffer.m_pFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+		Slot.m_LastFrame = m_ReadbackFrame;
+		Slot.m_Request.Record(std::move(Completion), Width, Height, false, Layout.m_RowPitch);
+	}
+	else
+	{
+		Pack.Bind(0);
+		screenshot_image::CaptureRgba(*pCommand->m_pImage, Width, Height, screenshot_image::ERowOrder::BOTTOM_UP, [&](uint8_t *pPixels, size_t) { return Read(pPixels); }, std::malloc, screenshot_image::EAlphaMode::PRESERVE);
+	}
+	glBindFramebuffer(Binding, PreviousFramebuffer);
 }
 
 void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_ReadbackFlush(const CCommandBuffer::SCommand_RenderTarget_ReadbackFlush *pCommand)
 {
 	(void)pCommand;
-	FinishPendingReadbackPbo();
+	m_TargetReadbacks.ForPending([this](auto &Slot) { FinishReadbackPbo(Slot, true); });
 }
 
 #endif

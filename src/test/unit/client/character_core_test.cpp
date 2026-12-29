@@ -135,6 +135,87 @@ namespace
 	};
 }
 
+TEST(AttachedPlayers, SnapshotVisitsSparseAndFullWordsInTheSameAscendingOrder)
+{
+	CClientIdSet Players;
+	for(int Id : {MAX_CLIENTS - 1, 64, 63, 0, 1, 63})
+		Players.insert(Id);
+	std::vector<int> vSeen;
+	Players.VisitSnapshot([&](int Id) { vSeen.push_back(Id); });
+	EXPECT_EQ(vSeen, (std::vector<int>{0, 1, 63, 64, MAX_CLIENTS - 1}));
+	int Next = 0;
+	CClientIdSet::All().VisitSnapshot([&](int Id) {
+		EXPECT_EQ(Id, Next);
+		++Next;
+	});
+	EXPECT_EQ(Next, MAX_CLIENTS);
+}
+
+TEST_F(CCharacterCrowdTest, SparseFlyingHookNotifiesEachCloserContactAndKeepsFirstTie)
+{
+	CCharacterCore Middle{};
+	AddPlayer(Middle, 64);
+	m_First.m_Pos = vec2(100, 0);
+	Middle.m_Pos = m_Last.m_Pos = vec2(50, 0);
+	m_Core.m_HookState = HOOK_FLYING;
+	m_Core.m_HookDir = vec2(1, 0);
+	m_Core.m_Tuning.m_HookFireSpeed = 128.0f;
+	CClientIdSet Players;
+	for(int Id : {m_Last.m_Id, Middle.m_Id, m_First.m_Id, m_Core.m_Id})
+		Players.insert(Id);
+	struct SContacts
+	{
+		std::vector<int> m_vIds;
+		void Record(int Id, bool DisallowReset)
+		{
+			EXPECT_FALSE(DisallowReset);
+			m_vIds.push_back(Id);
+		}
+	} Contacts;
+	m_Core.BindAntiPingInterference<&SContacts::Record>(Contacts);
+
+	m_Core.Tick(false, false, Players);
+
+	EXPECT_EQ(Contacts.m_vIds, (std::vector<int>{1, 64}));
+	EXPECT_EQ(m_Core.HookedPlayer(), 64);
+	EXPECT_EQ(m_Core.m_HookPos, Middle.m_Pos);
+	EXPECT_TRUE(Middle.m_AttachedPlayers.contains(0));
+	EXPECT_TRUE(m_First.m_AttachedPlayers.empty());
+	EXPECT_TRUE(m_Last.m_AttachedPlayers.empty());
+}
+
+TEST_F(CCharacterCrowdTest, FlyingHookKeepsTangentOutsideAndNextFloatInside)
+{
+	m_Core.m_HookState = HOOK_FLYING;
+	m_Core.m_HookDir = vec2(1, 0);
+	m_Core.m_Tuning.m_HookFireSpeed = 128.0f;
+	m_First.m_Pos = vec2(32, 30);
+	m_Last.m_Pos = vec2(64, std::nextafter(30.0f, 0.0f));
+	CClientIdSet Players;
+	Players.insert(m_First.m_Id);
+	Players.insert(m_Last.m_Id);
+	m_Core.Tick(false, false, Players);
+	EXPECT_EQ(m_Core.HookedPlayer(), m_Last.m_Id);
+	EXPECT_TRUE(m_First.m_AttachedPlayers.empty());
+}
+
+TEST_F(CCharacterCrowdTest, DeferredSnapshotReadsCurrentPositionsAndSkipsReleasedSlots)
+{
+	CClientIdSet Players;
+	Players.insert(m_First.m_Id);
+	Players.insert(m_Last.m_Id);
+	m_First.m_Pos = vec2(100, 0);
+	m_Core.TickDeferred(Players);
+	EXPECT_EQ(m_Core.m_Vel, vec2(0, 0));
+
+	m_First.m_Pos = vec2(20, 0);
+	m_World.m_apCharacters[m_First.m_Id] = nullptr;
+	m_Last.m_Pos = vec2(0, -20);
+	m_Core.TickDeferred(Players);
+	EXPECT_EQ(m_Core.m_Vel.x, 0);
+	EXPECT_GT(m_Core.m_Vel.y, 0);
+}
+
 TEST_F(CCharacterCrowdTest, DeferredPushKeepsStrictRadiusAndInterferenceOrder)
 {
 	struct SContacts
@@ -288,4 +369,38 @@ TEST_F(CCharacterCrowdTest, MoveUsesFirstSlotWhenEscapingOverlappingPlayers)
 	m_Last.m_Pos = vec2(-10, 0);
 	m_Core.Move();
 	EXPECT_EQ(m_Core.m_Pos, vec2(0, 0));
+}
+
+TEST_F(CCharacterCrowdTest, LongMoveUsesTheLastSampleFromThePreviousBlock)
+{
+	CClientIdSet Players;
+	Players.insert(m_First.m_Id);
+	Players.insert(m_Last.m_Id);
+	for(float Sign : {1.0f, -1.0f})
+	{
+		m_Core.m_Pos = vec2(0, 0);
+		m_Core.m_Vel = vec2(0, Sign * 127);
+		m_First.m_Pos = vec2(0, Sign * 118);
+		m_Last.m_Pos = vec2(0, Sign * 91);
+		m_Core.Move(Players);
+		EXPECT_FLOAT_EQ(m_Core.m_Pos.y, Sign * 63);
+	}
+}
+
+TEST_F(CCharacterCrowdTest, LongSweepKeepsTangencyAndInitialOverlap)
+{
+	CClientIdSet Players;
+	Players.insert(m_Last.m_Id);
+	Players.insert(m_First.m_Id);
+	m_First.m_Pos = vec2(28, 64);
+	m_Last.m_Pos = vec2(std::nextafter(28.0f, 0.0f), 64);
+	m_Core.m_Vel = vec2(0, 127);
+	m_Core.Move(Players);
+	EXPECT_FLOAT_EQ(m_Core.m_Pos.y, 63);
+
+	m_Core.m_Pos = vec2(0, 0);
+	m_First.m_Pos = vec2(0, -10);
+	m_Last.m_Pos = vec2(0, 10);
+	m_Core.Move(Players);
+	EXPECT_FLOAT_EQ(m_Core.m_Pos.y, 127);
 }

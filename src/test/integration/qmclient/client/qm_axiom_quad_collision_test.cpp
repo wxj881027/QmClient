@@ -860,6 +860,30 @@ TEST(QmAxiomQuadCollision, PenaltySamplingFindsMovingWaterUnderOtherQuadsOnlyWhi
 	EXPECT_FALSE(F.m_Collision.HasPenaltyAt(vec2(148, 48)));
 }
 
+TEST(QmAxiomQuadCollision, DeathCornersPreserveLayerPriorityAndMovingEdgesWithinOneCell)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {128, 0, 0, 0})});
+	F.m_vLayers.push_back({"QFinish", {MakeQuad(vec2(36, 36), vec2(42, 42))}});
+	F.m_vLayers.push_back({"QKill", {MakeQuad(vec2(36, 36), vec2(42, 42)), MakeQuad(vec2(56, 56), vec2(58, 58), Env)}});
+	F.Init();
+	const vec2 Center(48, 48);
+	EXPECT_FALSE(F.m_Collision.HasPenaltyAt(Center));
+	for(vec2 Offset : {vec2(9, -9), vec2(-9, -9)})
+	{
+		F.m_Collision.SetQmAxiomQuadTime(0);
+		EXPECT_TRUE(F.m_Collision.HasDeathAtCorners(Center, Offset));
+		F.m_Collision.SetQmAxiomQuadTime(0.5);
+		EXPECT_FALSE(F.m_Collision.HasDeathAtCorners(Center, Offset));
+	}
+	F.m_Collision.SetQmAxiomQuadTime(0);
+	for(int Tile : {TILE_SOLID, TILE_NOHOOK, TILE_NOLASER, TILE_FREEZE, TILE_AIR})
+	{
+		F.m_Collision.SetCollisionAt(48, 48, Tile);
+		EXPECT_EQ(F.m_Collision.HasDeathAtCorners(Center, vec2(9, -9)), Tile == TILE_FREEZE || Tile == TILE_AIR);
+	}
+}
+
 TEST(QmAxiomQuadCollision, PracticeChecksTheFullBoxWhileTheHammerUsesItsOriginalFivePoints)
 {
 	SQuadFixture F;

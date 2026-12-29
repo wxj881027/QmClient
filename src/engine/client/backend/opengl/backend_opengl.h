@@ -16,6 +16,7 @@
 #include <engine/client/backend/backend_base.h>
 #include <engine/client/backend/opengl/buffer_data.h>
 #include <engine/client/backend/opengl/render_target_create.h>
+#include <engine/client/backend/target_readback.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_defines.h>
 #include <engine/client/graphics_readback_completion.h>
@@ -83,17 +84,59 @@ protected:
 	TWGLint m_RenderTargetPreviousFramebuffer = 0;
 	float m_aRenderTargetPreviousClearColor[4] = {};
 	bool m_RenderTargetActive = false;
+	bool m_ContinueRenderTargets = false;
 	int m_ActiveRenderTargetId = -1;
 
-	// 渲染目标读回的 PBO 双缓冲：读回命令只把 glReadPixels 排进 PBO（DMA 异步），
-	// 像素在下一次读回或 Flush 命令时才 map 拷出并点亮完成信号——DMA 与下一帧
-	// 渲染重叠，消除每帧的同步读回点。同一时刻至多一笔在途读回（读回由主线程串行协调）。
-	TWGLuint m_aReadbackPbos[2] = {0, 0};
-	size_t m_aReadbackPboSizes[2] = {0, 0};
-	int m_ReadbackPboFlip = 0;
-	size_t m_ReadbackPboPendingSize = 0;
-	CGraphicsReadbackCompletion m_PendingReadback;
-	void FinishPendingReadbackPbo();
+	// 所有读回统一保存像素打包状态。外部 GL 状态里的行长或跳过量不能写出目标范围。
+	enum class EPixelSource
+	{
+		ATTACHMENT,
+		BACKBUFFER,
+		PRESENTED,
+	};
+
+	class CPixelPackScope
+	{
+		TWGLint m_OriginalBuffer = 0;
+		TWGLuint m_BoundBuffer = 0;
+		TWGLint m_Alignment = 0;
+#if !defined(BACKEND_AS_OPENGL_ES) || defined(CONF_BACKEND_OPENGL_ES3)
+		TWGLint m_RowLength = 0;
+		TWGLint m_SkipRows = 0;
+		TWGLint m_SkipPixels = 0;
+#endif
+#ifndef BACKEND_AS_OPENGL_ES
+		TWGLint m_ReadBuffer = 0;
+#endif
+
+	public:
+		CPixelPackScope(const CCommandProcessorFragment_OpenGL &Backend, EPixelSource Source, bool MultipleRows);
+		CPixelPackScope(const CPixelPackScope &) = delete;
+		CPixelPackScope &operator=(const CPixelPackScope &) = delete;
+		~CPixelPackScope();
+		void Bind(TWGLuint Buffer);
+	};
+
+	struct SReadbackPbo
+	{
+		TWGLuint m_Pbo = 0;
+		size_t m_Capacity = 0;
+		void *m_pFence = nullptr;
+	};
+	using TTargetReadbacks = CGraphicsTargetReadbacks<SReadbackPbo>;
+	TTargetReadbacks m_TargetReadbacks;
+	uint64_t m_ReadbackFrame = 0;
+	SReadbackPbo m_WindowPbo;
+	uint64_t m_LastWindowReadback = 0;
+	ivec2 m_WindowReadbackSize{};
+	bool m_PboMapSupported = false;
+	std::atomic<uint64_t> *m_pReadbackMemoryUsage = nullptr;
+	bool ReserveReadbackPbo(SReadbackPbo &Buffer, size_t Bytes, CPixelPackScope &Pack);
+	void ReleaseReadbackPbo(SReadbackPbo &Buffer);
+	static bool CopyReadbackPbo(const SReadbackPbo &Buffer, uint8_t *pDestination, const readback_image::SRgbaLayout &Layout);
+	void FinishReadbackPbo(TTargetReadbacks::SSlot &Slot, bool Wait);
+	void ReleaseReadbacks();
+	void AdvanceReadbacks();
 	void AbortReadbacks() noexcept override;
 
 	// 独立于截图和视频导出的读回，按提交顺序在每次换帧前检查。
@@ -103,7 +146,8 @@ protected:
 		void *m_pFence = nullptr;
 		CFramePixelRequest m_Request{};
 	};
-	std::array<SPixelSample, 2> m_aPixelSamples{};
+	std::array<SPixelSample, CFramePixelSamples::SLOT_COUNT> m_aPixelSamples{};
+	size_t m_FirstPixelSample = 0;
 	size_t m_NumPixelSamples = 0;
 	bool m_PixelPackBuffers = false;
 	bool m_AsyncPixelSamples = false;

@@ -21,6 +21,7 @@
 #include <limits>
 #include <new>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -309,6 +310,41 @@ void CCollision::VisitQmAxiomQuadTilesImpl(vec2 Pos, void (*pVisit)(const void *
 bool CCollision::HasPenaltyAt(int Index, vec2 Pos) const
 {
 	return QmCollision::HasPenaltyTile(*this, Index) || HasQmAxiomQuadPenalty(Pos);
+}
+
+bool CCollision::HasDeathAtCorners(vec2 Center, vec2 FirstOffset) const
+{
+	if(!m_pTiles || m_Width <= 0 || m_Height <= 0)
+		return false;
+	const float aX[] = {Center.x + FirstOffset.x, Center.x - FirstOffset.x};
+	const float aY[] = {Center.y + FirstOffset.y, Center.y - FirstOffset.y};
+	// 与 GetTile 和 GetFrontTile 一致，每条边只舍入、夹取一次。
+	const int aColumns[] = {std::clamp(round_to_int(aX[0]) / 32, 0, m_Width - 1), std::clamp(round_to_int(aX[1]) / 32, 0, m_Width - 1)};
+	const int aRows[] = {std::clamp(round_to_int(aY[0]) / 32, 0, m_Height - 1) * m_Width, std::clamp(round_to_int(aY[1]) / 32, 0, m_Height - 1) * m_Width};
+	const auto Death = [&](int Index) {
+		return m_pTiles[Index].m_Index == TILE_DEATH || (m_pFront && m_pFront[Index].m_Index == TILE_DEATH);
+	};
+	if(!m_pQmAxiomQuads || !m_pQmAxiomQuads->HasDeathLayer())
+	{
+		const bool TwoRows = aRows[0] != aRows[1];
+		const auto ColumnDeath = [&](int X) { return Death(X + aRows[0]) || (TwoRows && Death(X + aRows[1])); };
+		return ColumnDeath(aColumns[0]) || (aColumns[0] != aColumns[1] && ColumnDeath(aColumns[1]));
+	}
+
+	// 实体、死亡、禁钩或禁激光格优先于动态层。同一格内也必须保留各个角的精确位置。
+	std::array<vec2, 4> aPoints;
+	size_t Count = 0;
+	for(int x = 0; x < 2; ++x)
+		for(int y = 0; y < 2; ++y)
+		{
+			const int Index = aColumns[x] + aRows[y];
+			if(Death(Index))
+				return true;
+			const int Tile = m_pTiles[Index].m_Index;
+			if(Tile < TILE_SOLID || Tile > TILE_NOLASER)
+				aPoints[Count++] = vec2(aX[x], aY[y]);
+		}
+	return m_pQmAxiomQuads->HasDeathAtAny(std::span<const vec2>(aPoints.data(), Count));
 }
 
 CQmAxiomPenaltyArea CCollision::PrepareQuadPenaltyArea(vec2 Center, float Radius) const

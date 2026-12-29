@@ -333,35 +333,120 @@ GfxOpenGLMessageCallback(GLenum Source,
 }
 #endif
 
+CCommandProcessorFragment_OpenGL::CPixelPackScope::CPixelPackScope(const CCommandProcessorFragment_OpenGL &Backend, EPixelSource Source, bool MultipleRows)
+{
+	if(Backend.m_PixelPackBuffers)
+	{
+		glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &m_OriginalBuffer);
+		m_BoundBuffer = m_OriginalBuffer;
+	}
+	if(MultipleRows)
+	{
+		glGetIntegerv(GL_PACK_ALIGNMENT, &m_Alignment);
+		if(m_Alignment != 1)
+			glPixelStorei(GL_PACK_ALIGNMENT, 1);
+	}
+#if !defined(BACKEND_AS_OPENGL_ES) || defined(CONF_BACKEND_OPENGL_ES3)
+	if(!Backend.m_IsOpenGLES || Backend.m_PixelPackBuffers)
+	{
+		glGetIntegerv(GL_PACK_SKIP_ROWS, &m_SkipRows);
+		glGetIntegerv(GL_PACK_SKIP_PIXELS, &m_SkipPixels);
+		if(MultipleRows)
+			glGetIntegerv(GL_PACK_ROW_LENGTH, &m_RowLength);
+		if(m_SkipRows)
+			glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+		if(m_SkipPixels)
+			glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+		if(m_RowLength)
+			glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+	}
+#endif
+#ifndef BACKEND_AS_OPENGL_ES
+	if(Source != EPixelSource::ATTACHMENT)
+	{
+		GLint Current;
+		glGetIntegerv(GL_READ_BUFFER, &Current);
+		const GLint Desired = Source == EPixelSource::PRESENTED ? GL_FRONT : GL_BACK;
+		// 平台自管帧缓冲使用颜色附件，不能切换成窗口前后缓冲。
+		if((Current == GL_FRONT || Current == GL_BACK) && Current != Desired)
+		{
+			m_ReadBuffer = Current;
+			glReadBuffer(Desired);
+		}
+	}
+#else
+	(void)Source;
+#endif
+}
+
+void CCommandProcessorFragment_OpenGL::CPixelPackScope::Bind(TWGLuint Buffer)
+{
+	if(m_BoundBuffer != Buffer)
+	{
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, Buffer);
+		m_BoundBuffer = Buffer;
+	}
+}
+
+CCommandProcessorFragment_OpenGL::CPixelPackScope::~CPixelPackScope()
+{
+	Bind(m_OriginalBuffer);
+	if(m_Alignment && m_Alignment != 1)
+		glPixelStorei(GL_PACK_ALIGNMENT, m_Alignment);
+#if !defined(BACKEND_AS_OPENGL_ES) || defined(CONF_BACKEND_OPENGL_ES3)
+	if(m_RowLength)
+		glPixelStorei(GL_PACK_ROW_LENGTH, m_RowLength);
+	if(m_SkipPixels)
+		glPixelStorei(GL_PACK_SKIP_PIXELS, m_SkipPixels);
+	if(m_SkipRows)
+		glPixelStorei(GL_PACK_SKIP_ROWS, m_SkipRows);
+#endif
+#ifndef BACKEND_AS_OPENGL_ES
+	if(m_ReadBuffer)
+		glReadBuffer(m_ReadBuffer);
+#endif
+}
+
 bool CCommandProcessorFragment_OpenGL::GetPresentedImageData(uint32_t &Width, uint32_t &Height, CImageInfo::EImageFormat &Format, std::vector<uint8_t> &vDstData)
 {
-	if(m_CanvasWidth == 0 || m_CanvasHeight == 0)
+	if(!m_PixelWindowActive)
+		return false;
+	const bool Buffered = m_WindowReadbackSize.x > 0;
+	Width = Buffered ? static_cast<uint32_t>(m_WindowReadbackSize.x) : m_CanvasWidth;
+	Height = Buffered ? static_cast<uint32_t>(m_WindowReadbackSize.y) : m_CanvasHeight;
+	Format = CImageInfo::FORMAT_RGBA;
+	readback_image::SRgbaLayout Layout;
+	if(!readback_image::GetRgbaLayout(Width, Height, static_cast<uint64_t>(Width) * 4, std::numeric_limits<uint64_t>::max(), Layout))
+		return false;
+	const size_t Scratch = Buffered ? 0 : Layout.m_RowBytes;
+	if(Scratch > static_cast<size_t>(std::numeric_limits<ptrdiff_t>::max()) - Layout.m_DataBytes)
+		return false;
+	try
+	{
+		vDstData.resize(Layout.m_DataBytes + Scratch);
+	}
+	catch(...)
 	{
 		return false;
 	}
-	else
+	if(Buffered)
+		return CopyReadbackPbo(m_WindowPbo, vDstData.data(), Layout);
+
+	// 无法使用映射缓冲的旧驱动保留直接读取窗口的路径。
+	CPixelPackScope Pack(*this, EPixelSource::PRESENTED, true);
+	Pack.Bind(0);
+	glReadPixels(m_ViewportX, m_ViewportY, Width, Height, GL_RGBA, GL_UNSIGNED_BYTE, vDstData.data());
+	uint8_t *pTempRow = vDstData.data() + Layout.m_DataBytes;
+	for(uint32_t Y = 0; Y < Height / 2; ++Y)
 	{
-		Width = m_CanvasWidth;
-		Height = m_CanvasHeight;
-		Format = CImageInfo::FORMAT_RGBA;
-		vDstData.resize((size_t)Width * (Height + 1) * 4); // +1 for flipping image
-		glReadBuffer(GL_FRONT);
-		GLint Alignment;
-		glGetIntegerv(GL_PACK_ALIGNMENT, &Alignment);
-		glPixelStorei(GL_PACK_ALIGNMENT, 1);
-		glReadPixels(m_ViewportX, m_ViewportY, m_CanvasWidth, m_CanvasHeight, GL_RGBA, GL_UNSIGNED_BYTE, vDstData.data());
-		glPixelStorei(GL_PACK_ALIGNMENT, Alignment);
-
-		uint8_t *pTempRow = vDstData.data() + Width * Height * 4;
-		for(uint32_t Y = 0; Y < Height / 2; ++Y)
-		{
-			mem_copy(pTempRow, vDstData.data() + Y * Width * 4, Width * 4);
-			mem_copy(vDstData.data() + Y * Width * 4, vDstData.data() + ((Height - Y) - 1) * Width * 4, Width * 4);
-			mem_copy(vDstData.data() + ((Height - Y) - 1) * Width * 4, pTempRow, Width * 4);
-		}
-
-		return true;
+		uint8_t *pTop = vDstData.data() + Y * Layout.m_RowBytes;
+		uint8_t *pBottom = vDstData.data() + (Height - 1 - Y) * Layout.m_RowBytes;
+		mem_copy(pTempRow, pTop, Layout.m_RowBytes);
+		mem_copy(pTop, pBottom, Layout.m_RowBytes);
+		mem_copy(pBottom, pTempRow, Layout.m_RowBytes);
 	}
+	vDstData.resize(Layout.m_DataBytes);
+	return true;
 }
 
 bool CCommandProcessorFragment_OpenGL::FailOpenGLInit(const SCommand_Init *pCommand, const char *pMessage)
@@ -381,12 +466,12 @@ bool CCommandProcessorFragment_OpenGL::InitOpenGL(const SCommand_Init *pCommand)
 	m_pBackendCapabilities->m_RenderTargetDepth = false;
 	m_IsOpenGLES = pCommand->m_RequestedBackend == BACKEND_TYPE_OPENGL_ES;
 	m_PixelWindowActive = true;
+	m_pReadbackMemoryUsage = pCommand->m_pStagingMemoryUsage;
 #ifndef BACKEND_AS_OPENGL_ES
 	m_PixelPackBuffers = (GLEW_VERSION_2_1 || GLEW_ARB_pixel_buffer_object) && glBindBuffer != nullptr;
-	m_AsyncPixelSamples = m_PixelPackBuffers && (GLEW_VERSION_3_2 || GLEW_ARB_sync) &&
-			      (GLEW_VERSION_3_0 || GLEW_ARB_map_buffer_range) &&
-			      glGenBuffers && glBufferData && glDeleteBuffers && glMapBufferRange && glUnmapBuffer &&
-			      glFenceSync && glClientWaitSync && glDeleteSync;
+	m_PboMapSupported = m_PixelPackBuffers && (GLEW_VERSION_3_0 || GLEW_ARB_map_buffer_range) &&
+			    glGenBuffers && glBufferData && glDeleteBuffers && glGetBufferParameteriv && glMapBufferRange && glUnmapBuffer;
+	m_AsyncPixelSamples = m_PboMapSupported && (GLEW_VERSION_3_2 || GLEW_ARB_sync) && glFenceSync && glClientWaitSync && glDeleteSync;
 #endif
 
 	const char *pVendorString = (const char *)glGetString(GL_VENDOR);
@@ -418,7 +503,7 @@ bool CCommandProcessorFragment_OpenGL::InitOpenGL(const SCommand_Init *pCommand)
 		pCommand->m_pCapabilities->m_DetectedContextPatch = 0;
 	}
 #if defined(BACKEND_AS_OPENGL_ES) && defined(CONF_BACKEND_OPENGL_ES3)
-	m_PixelPackBuffers = m_AsyncPixelSamples = pCommand->m_pCapabilities->m_DetectedContextMajor >= 3;
+	m_PixelPackBuffers = m_PboMapSupported = m_AsyncPixelSamples = pCommand->m_pCapabilities->m_DetectedContextMajor >= 3;
 #endif
 
 	*pCommand->m_pInitError = 0;
@@ -1171,6 +1256,7 @@ void CCommandProcessorFragment_OpenGL::ReleasePixelSamples()
 			glDeleteBuffers(1, &Sample.m_Pbo);
 		Sample = {};
 	}
+	m_FirstPixelSample = 0;
 	m_NumPixelSamples = 0;
 }
 
@@ -1178,15 +1264,17 @@ void CCommandProcessorFragment_OpenGL::PollPixelSamples()
 {
 	while(m_NumPixelSamples)
 	{
-		auto &Sample = m_aPixelSamples.front();
+		auto &Sample = m_aPixelSamples[m_FirstPixelSample];
 		const auto Fence = static_cast<GLsync>(Sample.m_pFence);
-		const GLenum Result = glClientWaitSync(Fence, 0, 0);
+		// 代次被复用后旧结果已经没有接收者。后续写入仍由 GL 命令顺序保护。
+		const bool Wanted = Sample.m_Request.Pending();
+		const GLenum Result = Wanted ? glClientWaitSync(Fence, 0, 0) : GL_ALREADY_SIGNALED;
 		if(Result == GL_TIMEOUT_EXPIRED)
 			return;
 
-		bool Ready = false;
+		bool Ready = !Wanted;
 		uint8_t aData[4]{};
-		if(Result == GL_ALREADY_SIGNALED || Result == GL_CONDITION_SATISFIED)
+		if(Wanted && (Result == GL_ALREADY_SIGNALED || Result == GL_CONDITION_SATISFIED))
 		{
 			GLint PreviousBuffer = 0;
 			glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &PreviousBuffer);
@@ -1205,12 +1293,13 @@ void CCommandProcessorFragment_OpenGL::PollPixelSamples()
 			ReleasePixelSamples();
 			return;
 		}
-		Sample.m_Request.Publish(aData[0], aData[1], aData[2]);
+		if(Wanted)
+			Sample.m_Request.Publish(aData[0], aData[1], aData[2]);
 		glDeleteSync(Fence);
 		Sample.m_pFence = nullptr;
 		Sample.m_Request = {};
-		if(--m_NumPixelSamples)
-			std::swap(Sample, m_aPixelSamples.back());
+		--m_NumPixelSamples;
+		m_FirstPixelSample = m_NumPixelSamples ? (m_FirstPixelSample + 1) % m_aPixelSamples.size() : 0;
 	}
 }
 
@@ -1224,42 +1313,19 @@ void CCommandProcessorFragment_OpenGL::SampleFramePixel(const CFramePixelRequest
 	const int X = aViewport[0] + Pos.x;
 	const int Y = aViewport[1] + aViewport[3] - 1 - Pos.y;
 
-	// 单行 RGBA 无需改变对齐，像素跳过量则必须为零。
-	GLint PreviousBuffer = 0;
-	if(m_PixelPackBuffers)
-		glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &PreviousBuffer);
-#ifndef BACKEND_AS_OPENGL_ES
-	// 桌面端的录屏可能读过前缓冲。保留平台自管帧缓冲使用的颜色附件。
-	GLint ReadBuffer = GL_BACK;
-	glGetIntegerv(GL_READ_BUFFER, &ReadBuffer);
-	if(ReadBuffer == GL_FRONT)
-		glReadBuffer(GL_BACK);
-#endif
-#if !defined(BACKEND_AS_OPENGL_ES) || defined(CONF_BACKEND_OPENGL_ES3)
-	GLint SkipRows = 0, SkipPixels = 0;
-	if(!m_IsOpenGLES || m_PixelPackBuffers)
-	{
-		glGetIntegerv(GL_PACK_SKIP_ROWS, &SkipRows);
-		glGetIntegerv(GL_PACK_SKIP_PIXELS, &SkipPixels);
-		if(SkipRows)
-			glPixelStorei(GL_PACK_SKIP_ROWS, 0);
-		if(SkipPixels)
-			glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
-	}
-#endif
-
+	CPixelPackScope Pack(*this, EPixelSource::BACKBUFFER, false);
 	bool Queued = false;
 	if(m_AsyncPixelSamples && m_NumPixelSamples < m_aPixelSamples.size())
 	{
 		// 上一条图形命令遗留的错误不应让本上下文永久关闭异步读取。
 		(void)glGetError();
-		auto &Sample = m_aPixelSamples[m_NumPixelSamples];
+		auto &Sample = m_aPixelSamples[(m_FirstPixelSample + m_NumPixelSamples) % m_aPixelSamples.size()];
 		const bool Allocate = !Sample.m_Pbo;
 		if(Allocate)
 			glGenBuffers(1, &Sample.m_Pbo);
 		if(Sample.m_Pbo)
 		{
-			glBindBuffer(GL_PIXEL_PACK_BUFFER, Sample.m_Pbo);
+			Pack.Bind(Sample.m_Pbo);
 			if(Allocate)
 				glBufferData(GL_PIXEL_PACK_BUFFER, 4, nullptr, GL_STREAM_READ);
 			if(glGetError() == GL_NO_ERROR)
@@ -1287,25 +1353,12 @@ void CCommandProcessorFragment_OpenGL::SampleFramePixel(const CFramePixelRequest
 	{
 		// 没有异步支持、驱动创建失败或所有槽仍在途时，仅读当前请求的单个像素。
 		(void)glGetError();
-		if(m_PixelPackBuffers)
-			glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+		Pack.Bind(0);
 		uint8_t aData[4]{};
 		glReadPixels(X, Y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, aData);
 		if(glGetError() == GL_NO_ERROR)
 			Request.Publish(aData[0], aData[1], aData[2]);
 	}
-	if(m_PixelPackBuffers)
-		glBindBuffer(GL_PIXEL_PACK_BUFFER, PreviousBuffer);
-#if !defined(BACKEND_AS_OPENGL_ES) || defined(CONF_BACKEND_OPENGL_ES3)
-	if(SkipPixels)
-		glPixelStorei(GL_PACK_SKIP_PIXELS, SkipPixels);
-	if(SkipRows)
-		glPixelStorei(GL_PACK_SKIP_ROWS, SkipRows);
-#endif
-#ifndef BACKEND_AS_OPENGL_ES
-	if(ReadBuffer == GL_FRONT)
-		glReadBuffer(ReadBuffer);
-#endif
 }
 
 void CCommandProcessorFragment_OpenGL::Cmd_ReadPixel(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pCommand)
@@ -1321,7 +1374,11 @@ void CCommandProcessorFragment_OpenGL::Cmd_ReadPixel(const CCommandBuffer::SComm
 	uint8_t aPixelData[4] = {255, 255, 255, 255};
 	const ivec2 Position = pCommand->m_Position;
 	if(Position.x >= 0 && Position.y >= 0 && Position.x < aViewport[2] && Position.y < ViewportHeight)
+	{
+		CPixelPackScope Pack(*this, EPixelSource::BACKBUFFER, false);
+		Pack.Bind(0);
 		glReadPixels(ViewportX + Position.x, ViewportY + ViewportHeight - 1 - Position.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, aPixelData);
+	}
 
 	*pCommand->m_pColor = ColorRGBA(aPixelData[0] / 255.0f, aPixelData[1] / 255.0f, aPixelData[2] / 255.0f, 1.0f);
 }
@@ -1338,11 +1395,9 @@ void CCommandProcessorFragment_OpenGL::Cmd_Screenshot(const CCommandBuffer::SCom
 
 	screenshot_image::CaptureRgba(*pCommand->m_pImage, static_cast<size_t>(Width), static_cast<size_t>(Height),
 		screenshot_image::ERowOrder::BOTTOM_UP, [&](uint8_t *pData, size_t) {
-			GLint Alignment;
-			glGetIntegerv(GL_PACK_ALIGNMENT, &Alignment);
-			glPixelStorei(GL_PACK_ALIGNMENT, 1);
+			CPixelPackScope Pack(*this, EPixelSource::BACKBUFFER, true);
+			Pack.Bind(0);
 			glReadPixels(aViewport[0], aViewport[1], Width, Height, GL_RGBA, GL_UNSIGNED_BYTE, pData);
-			glPixelStorei(GL_PACK_ALIGNMENT, Alignment);
 			return true;
 		});
 }
@@ -1361,10 +1416,12 @@ ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CComma
 		Cmd_Init(static_cast<const SCommand_Init *>(pBaseCommand));
 		break;
 	case CCommandProcessorFragment_OpenGL::CMD_SHUTDOWN:
+		ReleaseReadbacks();
 		ReleasePixelSamples();
 		Cmd_Shutdown(static_cast<const SCommand_Shutdown *>(pBaseCommand));
 		break;
 	case CCommandBuffer::CMD_WINDOW_DESTROY_NTF:
+		ReleaseReadbacks();
 		ReleasePixelSamples();
 		m_PixelWindowActive = false;
 		return RUN_COMMAND_COMMAND_UNHANDLED;
@@ -1377,9 +1434,10 @@ ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CComma
 		const auto &Request = static_cast<const CCommandBuffer::SCommand_Swap *>(pBaseCommand)->m_PixelSample;
 		if(m_PixelWindowActive)
 		{
+			AdvanceReadbacks();
 			if(m_NumPixelSamples)
 				PollPixelSamples();
-			if(Request)
+			if(Request.Pending())
 				SampleFramePixel(Request);
 		}
 		return RUN_COMMAND_COMMAND_UNHANDLED;

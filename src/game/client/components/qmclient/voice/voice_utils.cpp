@@ -41,13 +41,13 @@ namespace VoiceUtils
 
 	bool CVoiceWebSocketTransport::UpdateAt(const char *pUrl, bool Enabled, uint32_t ContextHash, uint32_t TokenHash, uint8_t ProtocolVersion, int64_t Now)
 	{
-		const std::string Url = EffectiveVoiceWebSocketUrl(pUrl);
-		const bool ConfigChanged = m_Url != Url || m_ContextHash != ContextHash || m_TokenHash != TokenHash || m_ProtocolVersion != ProtocolVersion;
+		const char *pEffectiveUrl = EffectiveVoiceWebSocketUrl(pUrl);
+		const bool ConfigChanged = m_Url != pEffectiveUrl || m_ContextHash != ContextHash || m_TokenHash != TokenHash || m_ProtocolVersion != ProtocolVersion;
 		bool ResetRuntime = ConfigChanged || m_Enabled != Enabled;
 		if(ResetRuntime)
 		{
 			Disconnect();
-			m_Url = Url;
+			m_Url = pEffectiveUrl;
 			m_ContextHash = ContextHash;
 			m_TokenHash = TokenHash;
 			m_ProtocolVersion = ProtocolVersion;
@@ -120,6 +120,9 @@ namespace VoiceUtils
 		while(RemainingMessages > 0 && (!pCanceled || !pCanceled(pCancelUser)) && Connected() && m_pClient->PollMessage(Message))
 		{
 			--RemainingMessages;
+			// 取包期间可能已断线重连，无法确定归属的包不能交给旧会话的解码器。
+			if(!Connected())
+				return false;
 			if(Message.m_Type != EQmWebSocketMessageType::BINARY || Message.m_Data.size() < VOICE_PACKET_HEADER_SIZE || Message.m_Data.size() > VOICE_MAX_PACKET)
 				continue;
 			Out = std::move(Message);
@@ -711,10 +714,11 @@ namespace VoiceUtils
 		return std::clamp(TowardUnity, Config.m_MinGain, Config.m_MaxGain);
 	}
 
-	uint32_t VoiceRuntimeResetFlags(bool ContextChanged, bool Online, uint32_t PreviousRoomTokenHash, uint32_t CurrentRoomTokenHash)
+	uint32_t VoiceRuntimeResetFlags(bool ContextChanged, bool Online, uint32_t PreviousRoomTokenHash, uint32_t CurrentRoomTokenHash, int TestMode)
 	{
 		uint32_t Flags = 0;
-		if(ContextChanged || !Online)
+		// 离线也允许本地试音，不能因它产生的发言状态每帧停线程、清队列。
+		if(ContextChanged || (!Online && TestMode != 1))
 			Flags |= VOICE_RUNTIME_RESET_CONNECTION;
 		if((Flags & VOICE_RUNTIME_RESET_CONNECTION) != 0 || PreviousRoomTokenHash != CurrentRoomTokenHash)
 			Flags |= VOICE_RUNTIME_RESET_PEERS;

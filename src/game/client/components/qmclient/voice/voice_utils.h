@@ -403,7 +403,7 @@ namespace VoiceUtils
 	void ComputeVoiceEncoderTargets(int LossPerc, float JitterMax, int BitrateProfile, int *pTargetBitrate, int *pTargetLoss, bool *pTargetFec);
 	void ComputeVoiceEncoderTargetsWithComplexity(int LossPerc, float JitterMax, int BitrateProfile, int *pTargetBitrate, int *pTargetLoss, bool *pTargetFec, int *pTargetComplexity);
 	float ComputeVoiceAutoGain(float CurrentGain, float FrameRms, const SVoiceAgcConfig &Config);
-	uint32_t VoiceRuntimeResetFlags(bool ContextChanged, bool Online, uint32_t PreviousRoomTokenHash, uint32_t CurrentRoomTokenHash);
+	uint32_t VoiceRuntimeResetFlags(bool ContextChanged, bool Online, uint32_t PreviousRoomTokenHash, uint32_t CurrentRoomTokenHash, int TestMode = 0);
 	const char *VoiceUiMicStatus(const SVoiceUiStatus &Status);
 	const char *VoiceUiOutputStatus(const SVoiceUiStatus &Status);
 	const char *VoiceUiServerStatus(const SVoiceUiStatus &Status);

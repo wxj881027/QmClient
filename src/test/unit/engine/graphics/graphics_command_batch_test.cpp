@@ -225,10 +225,66 @@ namespace
 				pPrevious = m_apPasses[i]->m_pNext;
 			}
 			m_Buffer.EndBackdropCommands();
+			SelectConsumers();
+		}
+
+		virtual void SelectConsumers()
+		{
 			m_Buffer.UseBackdropRegion({0.0f, 0.0f, 0.1f, 0.1f});
 			m_Buffer.UseBackdropRegion({0.9f, 0.9f, 1.0f, 1.0f});
 		}
 	};
+
+	class CBackdropSinglePanelTest : public CBackdropPyramidTest
+	{
+		void SelectConsumers() override
+		{
+			m_Buffer.UseBackdropRegion({0.2f, 0.3f, 0.4f, 0.5f});
+		}
+	};
+}
+
+TEST_F(CBackdropSinglePanelTest, AttachmentBoundsFollowPaddedSamplesUntilTheSizeChanges)
+{
+	m_Buffer.DiscardUnusedBackdrop(true);
+	auto *pPrevious = static_cast<const CCommandBuffer::SCommand *>(m_pCapture);
+	for(const auto *pPass : m_apPasses)
+	{
+		const auto *pBegin = static_cast<const CCommandBuffer::SCommand_RenderTarget_Begin *>(pPrevious->m_pNext);
+		const auto Size = pPass->m_DestinationSize;
+		ASSERT_EQ(pPass->m_Regions.m_Count, 1);
+		const auto Expected = pPass->m_Regions.m_aRects[0].Scissor(Size.x, Size.y);
+		ASSERT_TRUE(pBegin->HasFilterArea(Size.x, Size.y));
+		EXPECT_EQ(pBegin->m_FilterArea.m_X0, Expected.m_X0);
+		EXPECT_EQ(pBegin->m_FilterArea.m_X1, Expected.m_X1);
+		EXPECT_EQ(pBegin->m_FilterArea.m_Y0, Expected.m_Y0);
+		EXPECT_EQ(pBegin->m_FilterArea.m_Y1, Expected.m_Y1);
+		EXPECT_FALSE(pBegin->HasFilterArea(Size.x + 1, Size.y));
+		pPrevious = pPass->m_pNext;
+	}
+}
+
+TEST(GraphicsBackdropAttachment, InvalidOrUnboundedRectanglesUseTheFullAttachment)
+{
+	CCommandBuffer::SCommand_RenderTarget_Begin Begin;
+	Begin.m_FilterSize = ivec2(32, 16);
+	Begin.m_FilterArea = {0, 0, 32, 16};
+	EXPECT_FALSE(Begin.HasFilterArea(32, 16));
+	Begin.m_FilterArea = {-1, 0, 20, 8};
+	EXPECT_FALSE(Begin.HasFilterArea(32, 16));
+	Begin.m_FilterArea = {4, 3, 20, 17};
+	EXPECT_FALSE(Begin.HasFilterArea(32, 16));
+	Begin.m_FilterArea = {4, 3, 20, 16};
+	EXPECT_TRUE(Begin.HasFilterArea(32, 16));
+}
+
+TEST_F(CBackdropSinglePanelTest, InterruptedSourcePreservesFullClears)
+{
+	m_apPasses[2]->m_SourceTargetId = 7;
+	m_Buffer.DiscardUnusedBackdrop(true);
+	for(const auto *p = m_Buffer.Head(); p; p = p->m_pNext)
+		if(p->m_Cmd == CCommandBuffer::CMD_RENDER_TARGET_BEGIN)
+			EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_RenderTarget_Begin *>(p)->m_FilterSize, ivec2(0, 0));
 }
 
 TEST_F(CBackdropPyramidTest, FourSeparateHudAreasStayClippedThroughTheWholePyramid)

@@ -109,7 +109,7 @@ class CQmAxiomQuadCollision
 		CQuery(const CQmAxiomQuadCollision &Map, vec2 Min, vec2 Max, int Mask);
 		int Next();
 		bool TestBoxWithin(vec2 Pos, vec2 HalfSize, uint64_t Revision) const;
-		bool HasPenaltyWithin(vec2 Pos) const;
+		int FirstTileWithin(vec2 Pos, int Mask) const;
 	};
 
 public:
@@ -130,6 +130,8 @@ public:
 	int TileAt(vec2 Pos, bool SolidOnly = false) const;
 	bool HasTile(vec2 Pos, int Tile) const;
 	bool HasPenalty(vec2 Pos) const;
+	bool HasDeathLayer() const { return m_HasDeathLayer; }
+	bool HasDeathAtAny(std::span<const vec2> Points) const;
 	// 只在本次调用内借用访问器，按地图顺序分发，允许嵌套只读查询。
 	void VisitTilesAt(vec2 Pos, void (*pVisit)(const void *, int), const void *pUser) const;
 	int TuneZoneAt(vec2 Pos) const;
@@ -179,6 +181,7 @@ private:
 		int m_Begin, m_End; // 叶节点引用的四边形序号范围。
 		int m_Skip; // 按前序连续存储，未命中可直接跳过整棵子树。
 	};
+	int FirstTile(vec2 Pos, int Mask) const;
 	bool UpdateQuad(int Index);
 	void BuildTree(int Begin, int End);
 	void RefitMovingTree();
@@ -196,6 +199,7 @@ private:
 	std::vector<CBounds> m_vBounds;
 	std::vector<CNode> m_vNodes;
 	std::vector<int> m_vOrder;
+	bool m_HasDeathLayer = false;
 	int m_MovingBegin = 0;
 	int m_MovingNodeBegin = 0;
 	uint64_t m_Revision = 0;
