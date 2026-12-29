@@ -138,13 +138,11 @@ void CMenuBackground::BeginLoadedMapAsync(const CBackgroundMapLoadJob &Job)
 void CMenuBackground::CancelMapLoad()
 {
 	CancelImageBackgroundLoad();
-	m_ImageLoadPending = false;
 	if(m_pMapLoadJob)
 	{
 		m_pMapLoadJob->Abort();
 		m_pMapLoadJob.reset();
 	}
-	m_MapLoadPending = false;
 	m_MapImagesLoading = false;
 	if(m_pImages != nullptr)
 		m_pImages->CancelImageLoad();
@@ -180,7 +178,6 @@ bool CMenuBackground::TryLoadMenuMap(const char *pPath)
 		if(!Engine()->TryAddJob(pJob))
 			return false;
 		m_pMapLoadJob = std::move(pJob);
-		m_MapLoadPending = true;
 		m_Loading = true;
 		return true;
 	}
@@ -227,7 +224,7 @@ void CMenuBackground::OnInit()
 	{
 		// 同步载入的小主题在同一帧完成；巨型地图的 worker 与图片解码
 		// 交给主循环继续推进，启动阶段不空转等待。
-		for(int Guard = 0; m_Loading && !m_MapLoadPending && !m_MapImagesLoading && Guard < 4096; Guard++)
+		for(int Guard = 0; m_Loading && !HasPendingBackground() && Guard < 4096; Guard++)
 			AdvanceLoading();
 	}
 
@@ -245,36 +242,21 @@ void CMenuBackground::OnShutdown()
 
 void CMenuBackground::AdvanceLoading()
 {
-	if(m_ImageLoadPending)
+	if(HasPendingImageBackgroundLoad())
 	{
-		if(!AdvanceImageBackgroundLoad())
-			return;
-		m_ImageLoadPending = false;
-		if(!m_Loaded)
-		{
-			m_Loading = false;
-			return;
-		}
-		m_Loading = false;
-		CMapLayers::OnMapLoad();
+		// 静态图和同步路径一样，只生成纹理，无需初始化地图图层。
+		m_Loading = !AdvanceImageBackgroundLoad();
 		return;
 	}
 	if(!m_Loading)
 		return;
-	if(m_MapLoadPending)
+	if(m_pMapLoadJob)
 	{
-		if(!m_pMapLoadJob)
-		{
-			m_MapLoadPending = false;
-			m_Loading = false;
-			return;
-		}
 		const IJob::EJobState State = m_pMapLoadJob->State();
 		if(State == IJob::STATE_QUEUED || State == IJob::STATE_RUNNING)
 			return;
 
 		auto pJob = std::move(m_pMapLoadJob);
-		m_MapLoadPending = false;
 		if(State != IJob::STATE_DONE || !pJob->Succeeded())
 		{
 			log_error("menuthemes", "failed to load menu theme '%s'", m_aMapName);
@@ -332,15 +314,19 @@ void CMenuBackground::AdvanceLoading()
 
 bool CMenuBackground::PreserveCurrentBackground()
 {
-	if(!m_Loaded || m_ImageBackground || m_VideoBackground || !IsMapLoaded() || m_MapPreparation.HasFailed() || m_pBackgroundMap == nullptr || m_pBackgroundLayers == nullptr || m_pBackgroundImages == nullptr)
-		return true;
-
-	using SPrepared = SMenuBackgroundPrepared<CMenuMap, CLayers, CMapImages, CMapLayers>;
-	SPrepared Prepared;
+	SPreviousBackground Prepared;
 	std::unique_ptr<SPreviousBackground> pPrevious;
 	try
 	{
 		pPrevious = std::make_unique<SPreviousBackground>();
+		if(m_ImageBackground || m_VideoBackground)
+		{
+			if(!ReleaseCurrentMapResources())
+				return false;
+			pPrevious->TakeTexture(m_BackgroundTexture);
+			m_pPreviousBackground = std::move(pPrevious);
+			return true;
+		}
 		Prepared = PrepareMenuBackgroundResources(
 			[this] { return std::make_unique<CMenuMap>(Storage()); },
 			[] { return std::make_unique<CLayers>(); },
@@ -381,7 +367,7 @@ bool CMenuBackground::PreserveCurrentBackground()
 
 bool CMenuBackground::ReleasePreviousBackground()
 {
-	return ReleaseMenuBackgroundResources(m_pPreviousBackground, m_PreviousRetiring);
+	return ReleaseMenuBackgroundResources(m_pPreviousBackground, m_PreviousRetiring, *Graphics());
 }
 
 bool CMenuBackground::ReleaseCurrentMapResources()
@@ -552,7 +538,9 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 	if(!m_IsInit)
 		return;
 
-	const bool CurrentReady = m_Loaded && !m_ImageBackground && !m_VideoBackground && IsMapLoaded() && !m_MapPreparation.HasFailed();
+	const bool CurrentReady = m_Loaded && ((m_ImageBackground || m_VideoBackground) ?
+							      (m_BackgroundTexture.IsValid() && Graphics()->IsTextureHandleAllocated(m_BackgroundTexture)) :
+							      (IsMapLoaded() && !m_MapPreparation.HasFailed() && m_pBackgroundMap && m_pBackgroundLayers && m_pBackgroundImages));
 	if(!PrepareMenuBackgroundChange(CurrentReady, m_PreviousRetiring, [this] { return ReleasePreviousBackground(); }, [this] { return PreserveCurrentBackground(); }, [this] { return ReleaseCurrentMapResources(); }))
 		return;
 
@@ -700,17 +688,9 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 			{
 				CandidatePath = BuildThemeCandidatePath(pBasePath, pExtension);
 				if(Storage()->FileExists(CandidatePath.c_str(), IStorage::TYPE_SAVE) && LoadImageBackground(CandidatePath.c_str()))
-				{
-					m_ImageLoadPending = HasPendingImageBackgroundLoad();
-					m_Loading = m_ImageLoadPending;
 					return true;
-				}
 				if(FindThemeFile(pBasePath, pExtension, aFound, sizeof(aFound), IStorage::TYPE_SAVE) && LoadImageBackground(aFound))
-				{
-					m_ImageLoadPending = HasPendingImageBackgroundLoad();
-					m_Loading = m_ImageLoadPending;
 					return true;
-				}
 			}
 			for(const char *pExtension : BACKGROUND_VIDEO_EXTENSIONS)
 			{
@@ -741,28 +721,10 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 			}
 			else if(HasImageExtension)
 			{
-				bool ImageLoaded = false;
-				bool UserImageFound = Storage()->FileExists(aBuf, IStorage::TYPE_SAVE);
-				if(UserImageFound && LoadImageBackground(aBuf))
-				{
-					// LoadImageBackground updates m_Loaded/m_ImageBackground（大图异步时先等待完成）。
-					ImageLoaded = true;
-					m_ImageLoadPending = HasPendingImageBackgroundLoad();
-					m_Loading = m_ImageLoadPending;
-				}
-				else if(!UserImageFound)
-				{
-					char aFound[IO_MAX_PATH_LENGTH];
-					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_SAVE) && LoadImageBackground(aFound))
-					{
-						// LoadImageBackground updates m_Loaded/m_ImageBackground（大图异步时先等待完成）。
-						ImageLoaded = true;
-						UserImageFound = true;
-						m_ImageLoadPending = HasPendingImageBackgroundLoad();
-						m_Loading = m_ImageLoadPending;
-					}
-				}
-				if(!ImageLoaded && !UserImageFound)
+				char aFound[IO_MAX_PATH_LENGTH];
+				if(Storage()->FileExists(aBuf, IStorage::TYPE_SAVE))
+					LoadImageBackground(aBuf);
+				else if(!FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_SAVE) || !LoadImageBackground(aFound))
 				{
 					// 旧配置可能保存了随包 png 封面名；封面现在只对应同名 .map。
 					const std::string BaseName = ThemeBaseName(pMenuMap);
@@ -775,45 +737,32 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 			}
 			else if(HasVideoExtension)
 			{
-				if(Storage()->FileExists(aBuf, IStorage::TYPE_ALL) && LoadVideoBackground(aBuf))
-				{
-					// LoadVideoBackground updates m_Loaded/m_VideoBackground.
-				}
-				else
+				if(!Storage()->FileExists(aBuf, IStorage::TYPE_ALL) || !LoadVideoBackground(aBuf))
 				{
 					char aFound[IO_MAX_PATH_LENGTH];
-					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_ALL) && LoadVideoBackground(aFound))
-					{
-						// LoadVideoBackground updates m_Loaded/m_VideoBackground.
-					}
+					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_ALL))
+						LoadVideoBackground(aFound);
 				}
-			}
-			if(!m_Loaded && !m_MapLoadPending)
-			{
-				str_format(aBuf, sizeof(aBuf), "failed to load menu theme '%s'", pMenuMap);
-				Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "menuthemes", aBuf);
-				m_Loading = false;
-				return;
 			}
 		}
 		else
 		{
 			pMenuMap = pMenuMapBase;
 
-			if(!m_Loaded && !m_MapLoadPending && ((HasDayHint && IsDaytime) || (HasNightHint && !IsDaytime)))
+			if(!m_Loaded && !HasPendingBackground() && ((HasDayHint && IsDaytime) || (HasNightHint && !IsDaytime)))
 			{
 				FormatThemePath(aBuf, sizeof(aBuf), pMenuMap);
 				str_append(aBuf, IsDaytime ? "_day" : "_night", sizeof(aBuf));
 				TryLoadTheme(aBuf);
 			}
 
-			if(!m_Loaded && !m_MapLoadPending)
+			if(!m_Loaded && !HasPendingBackground())
 			{
 				FormatThemePath(aBuf, sizeof(aBuf), pMenuMap);
 				TryLoadTheme(aBuf);
 			}
 
-			if(!m_Loaded && !m_MapLoadPending && ((HasDayHint && !IsDaytime) || (HasNightHint && IsDaytime)))
+			if(!m_Loaded && !HasPendingBackground() && ((HasDayHint && !IsDaytime) || (HasNightHint && IsDaytime)))
 			{
 				FormatThemePath(aBuf, sizeof(aBuf), pMenuMap);
 				str_append(aBuf, IsDaytime ? "_night" : "_day", sizeof(aBuf));
@@ -836,7 +785,7 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 				m_MapPreparation.Cancel(static_cast<CMapLayers &>(*this));
 			}
 		}
-		if(!m_Loaded && !m_MapLoadPending)
+		if(!m_Loaded && !HasPendingBackground())
 		{
 			str_format(aBuf, sizeof(aBuf), "failed to load menu theme '%s'", pMenuMap);
 			Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "menuthemes", aBuf);
@@ -845,7 +794,7 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 		{
 			ReleasePreviousBackground();
 		}
-		m_Loading = m_MapLoadPending ||
+		m_Loading = HasPendingBackground() ||
 			    (m_Loaded && !m_ImageBackground && !m_VideoBackground && !IsMapLoaded() && !m_MapPreparation.HasFailed());
 	}
 	else
@@ -858,9 +807,9 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 void CMenuBackground::OnStateChange(int NewState, int OldState)
 {
 	CMapLayers::OnStateChange(NewState, OldState);
-#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
-	// 在线时菜单沿用游戏画面，不消费主题视频。保留纹理和读取位置供返回菜单时续播。
-	m_MfVideoPlayback.SetPaused(NewState == IClient::STATE_ONLINE);
+#if defined(CONF_VIDEORECORDER)
+	// 在线期间不消费主题视频，恢复时扣除暂停时长。
+	m_VideoPlayback.SetPaused(NewState == IClient::STATE_ONLINE, static_cast<double>(time_get()) / static_cast<double>(time_freq()));
 #endif
 }
 
@@ -882,7 +831,7 @@ bool CMenuBackground::Render()
 	m_MapPreparation.RetryCleanup(static_cast<CMapLayers &>(*this));
 	if(m_PreviousRetiring)
 		ReleasePreviousBackground();
-	if(!m_Loaded && !CanRenderMenuBackgroundPrevious(m_pPreviousBackground, m_PreviousRetiring))
+	if(!m_Loaded && !CanRenderPrevious())
 		return false;
 
 	if(m_Loaded && !m_Loading && RenderBackgroundTexture())
@@ -892,7 +841,12 @@ bool CMenuBackground::Render()
 		return true;
 	}
 
-	const bool MapReady = m_Loaded && !m_Loading && !m_MapPreparation.HasFailed();
+	const bool MapReady = m_Loaded && !m_Loading && !m_ImageBackground && !m_VideoBackground && !m_MapPreparation.HasFailed();
+	if(!MapReady && CanRenderPrevious() && m_pPreviousBackground->m_Texture.IsValid())
+	{
+		DrawBackgroundTexture(m_pPreviousBackground->m_Texture);
+		return true;
+	}
 
 	// 位置未选定且相机处于退化态时，下面的位置插值会变成不动点：
 	// 启动首帧 m_RotationCenter 与 m_Camera.m_Center 都是构造函数里的 (0,0)，
@@ -975,7 +929,7 @@ bool CMenuBackground::Render()
 
 	if(!MapReady)
 	{
-		if(CanRenderMenuBackgroundPrevious(m_pPreviousBackground, m_PreviousRetiring))
+		if(CanRenderPrevious() && m_pPreviousBackground->m_pRenderer)
 		{
 			m_pPreviousBackground->m_pRenderer->RenderCustomWithCamera(m_Camera.m_Center, m_Camera.m_Zoom);
 			return true;

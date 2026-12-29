@@ -2809,7 +2809,6 @@ public:
 	const char *CurrentQmUiPerfOperation() const;
 	int IdleRenderFrameRate() const;
 	SSettingsResourceFrameContext SettingsResourceFrameContext() const { return {m_SettingsScrollActive, false, m_SettingsPostScrollRecoveryFrames, m_SettingsHighPrioritySettled}; }
-	const SSettingsAdaptiveBudgetOutput &CurrentSettingsUiFrameBudget() const { return m_CurrentSettingsUiFrameBudget; }
 	void SetActive(bool Active);
 	// 收菜单：先播滑出，动画收敛后再 SetActive(false)。ESC 与点击外部共用。
 	void BeginMenuClose();
@@ -3247,26 +3246,7 @@ public:
 	const char *SettingsPerfContextName() const;
 	const char *SettingsPerfActiveOperation() const;
 	const char *SettingsPerfStableTextScope(int Page) const;
-	int SettingsGpuUploadLimitForFrame(bool TeeSettingsActive, bool AssetsSettingsActive, int TeeSkinGpuUploadLimiterUnits) const
-	{
-		if(TeeSettingsActive)
-			return TeeSkinGpuUploadLimiterUnits;
-		if(AssetsSettingsActive)
-			return 8;
-		return CGpuUploadLimiter::DefaultMaxUploadsPerFrame();
-	}
-	void ResetSettingsFrameBudgetForFrame(bool TeeSettingsActive, bool AssetsSettingsActive, int TeeSkinGpuUploadsPerFrame = -1)
-	{
-		const SSettingsResourceFrameContext FrameContext = SettingsResourceFrameContext();
-		m_SettingsFrameBudget = SSettingsWarmupFrameBudget{};
-		m_CurrentSettingsUiFrameBudget = SSettingsAdaptiveBudgetOutput{};
-		SettingsApplyActiveTeeSkinFrameBudget(m_SettingsFrameBudget, TeeSettingsActive);
-		if(TeeSettingsActive)
-			m_SettingsFrameBudget.m_MaxGpuUploads = TeeSkinGpuUploadsPerFrame >= 0 ? TeeSkinGpuUploadsPerFrame : SettingsSkinGpuUploadFrameUnits(FrameContext, TeeSettingsActive);
-		else if(AssetsSettingsActive)
-			m_SettingsFrameBudget.m_MaxGpuUploads = 8;
-	}
-	SSettingsWarmupFrameBudget *SettingsFrameBudget() { return &m_SettingsFrameBudget; }
+	SSettingsWarmupFrameBudget *SettingsFrameBudget();
 	int SettingsTextContainerCount();
 	int MenuTextPoolSizeForTesting() const;
 	void JoinTutorial();
@@ -3470,9 +3450,6 @@ private:
 	void LogSettingsUiBudget(const char *pPage, const SSettingsUiBudgetFrame &Frame) const;
 
 	SSettingsRuntimeMetadata m_SettingsRuntimeMetadata;
-	SSettingsWarmupFrameBudget m_SettingsFrameBudget;
-	SSettingsAdaptiveBudgetOutput m_CurrentSettingsUiFrameBudget;
-	SSettingsAdaptiveBudgetOutput m_IngameTextFrameBudget;
 	float m_TextContainerCreateMsEwma = 0.0f;
 	float m_TextContainerUploadMsEwma = 0.0f;
 	float m_GlyphRasterizeMsEwma = 0.0f;

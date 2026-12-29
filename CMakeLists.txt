@@ -4216,6 +4216,7 @@ if(CLIENT)
     components/qmclient/chat_translate_button.h
     components/qmclient/chat_emoji.h
     components/qmclient/chat_history.h
+    components/qmclient/chat_history_layout.h
     components/qmclient/chat_emoji_render.h
     components/qmclient/collision_hitbox.cpp
     components/qmclient/collision_hitbox.h
@@ -4331,6 +4332,7 @@ if(CLIENT)
     components/qmclient/menus_qmclient_search.cpp
     components/qmclient/hud_map_progress.cpp
     components/qmclient/hud_map_progress.h
+    components/qmclient/hud_readout.h
     components/qmclient/hud_weapon_bar_anim.h
     components/qmclient/hud_island_glow.h
     components/qmclient/hud_island_soft_body.h
@@ -4505,6 +4507,7 @@ if(CLIENT)
     components/qmclient/screenshot_image_job.h
     components/qmclient/screenshot_preview_timing.h
     components/qmclient/background_image_load_job.h
+    components/qmclient/background_video_playback.h
     components/qmclient/theme_icon_load_job.h
     components/qmclient/theme_list_load_request.h
     components/qmclient/theme_catalog.h
@@ -6328,6 +6331,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_chat_command_policy_test.cpp
     src/test/unit/qmclient/client/qm_axiom_login_reply_test.cpp
     src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp
+    src/test/unit/qmclient/client/qm_chat_completion_test.cpp
+    src/test/unit/qmclient/client/qm_chat_history_layout_test.cpp
     src/test/unit/qmclient/client/qm_chat_emoji_hud_test.cpp
     src/test/unit/qmclient/client/qm_chat_presentation_test.cpp
     src/test/unit/qmclient/client/qm_chat_spacing_test.cpp

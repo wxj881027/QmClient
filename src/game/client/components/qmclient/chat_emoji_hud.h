@@ -190,13 +190,15 @@ public:
 		return true;
 	}
 
+	bool NeedsEmojiCandidates() const { return m_Valid && m_Active; }
+
 	void AddEmoji(const char *pCode, EQmChatEmoji Emoji = EQmChatEmoji::NONE)
 	{
 		if(!m_Active || pCode == nullptr || pCode[0] != ':')
 			return;
 		const size_t PrefixStart = m_TokenStart + m_ColonLength;
-		const std::string Prefix = m_Input.substr(PrefixStart, m_Cursor - PrefixStart);
-		if(!str_startswith_nocase(pCode + 1, Prefix.c_str()))
+		const int PrefixLength = static_cast<int>(m_Cursor - PrefixStart);
+		if(str_comp_nocase_num(pCode + 1, m_Input.c_str() + PrefixStart, PrefixLength) != 0)
 			return;
 		const EQmChatEmoji ResolvedEmoji = Emoji != EQmChatEmoji::NONE ? Emoji : QmChatEmojiFromText(pCode);
 		m_vCandidates.push_back({pCode, ResolvedEmoji});

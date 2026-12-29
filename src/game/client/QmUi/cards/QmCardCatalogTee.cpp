@@ -1490,7 +1490,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	TeeBudgetInput.m_PostScrollRecoveryFrames = s_SkinListPostScrollRecoveryFrames;
 	TeeBudgetInput.m_BackgroundBacklog = (int)vSkinList.size();
 	TeeBudgetInput.m_WindowActive = true;
-	const SSettingsAdaptiveBudgetOutput TeeSettingsFrameBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsText, "tee", TeeBudgetInput);
+	const SSettingsAdaptiveBudgetOutput TeeSettingsFrameBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsTee, "tee", TeeBudgetInput);
 	int VisibleVisualReadyCount = 0;
 	int VisibleSourceSettledCount = 0;
 	int VisibleBackgroundRequestedCount = 0;
@@ -2593,7 +2593,7 @@ void CMenus::AdvanceSettingsTeeSkinListOffscreen()
 	BudgetInput.m_PostScrollRecoveryFrames = PostScrollRecoveryFrames;
 	BudgetInput.m_BackgroundBacklog = (int)vSkinList.size();
 	BudgetInput.m_WindowActive = true;
-	BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsText, "tee", BudgetInput);
+	BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsTee, "tee", BudgetInput);
 
 	constexpr int OffscreenVisibleWindow = 12;
 	int VisibleReady = 0;

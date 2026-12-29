@@ -8,6 +8,29 @@
 #include <array>
 #include <bitset>
 
+void IFrameScheduler::ConfigureResources(bool TeeActive, bool AssetsActive, int TeeLimit, int TeeBudget, const SSettingsResourceFrameContext &Context)
+{
+	if(m_Configured)
+		return;
+	m_Configured = true;
+	constexpr int ASSET_UPLOADS = 8;
+	m_Uploads.SetLimit(TeeActive ? TeeLimit : AssetsActive ? ASSET_UPLOADS :
+								 CGpuUploadLimiter::DefaultMaxUploadsPerFrame());
+	if(TeeActive || AssetsActive)
+	{
+		const int Granted = TeeActive ? (TeeBudget >= 0 ? TeeBudget : SettingsSkinGpuUploadFrameUnits(Context, true)) : ASSET_UPLOADS;
+		const int Spent = SSettingsWarmupFrameBudget{}.m_MaxGpuUploads - m_Settings.m_MaxGpuUploads;
+		m_SettingsUploadLimit = std::max(0, Granted);
+		m_Settings.m_MaxGpuUploads = std::max(0, m_SettingsUploadLimit - std::max(Spent, 0));
+		if(TeeActive)
+		{
+			SSettingsWarmupFrameBudget Tee;
+			SettingsApplyActiveTeeSkinFrameBudget(Tee, true);
+			m_Settings.m_MaxJobResultMerges += Tee.m_MaxJobResultMerges - SSettingsWarmupFrameBudget{}.m_MaxJobResultMerges;
+		}
+	}
+}
+
 class CFrameScheduler : public IFrameScheduler
 {
 	struct SConsumer
@@ -57,7 +80,7 @@ class CFrameScheduler : public IFrameScheduler
 	std::array<SConsumer, FRAME_SCHEDULER_CONSUMER_COUNT> m_aConsumers{};
 	std::bitset<FRAME_SCHEDULER_CONSUMER_COUNT> m_Sampled;
 	bool m_InFrame = false;
-	int m_CurrentFrameId = 0;
+	uint64_t m_CurrentFrameId = 0;
 
 	static size_t ConsumerIndex(EFrameSchedulerConsumer Consumer)
 	{
@@ -74,7 +97,10 @@ public:
 		const size_t Index = ConsumerIndex(Consumer);
 		auto &Budget = m_aConsumers[Index];
 		if(!m_InFrame)
+		{
+			Text(Consumer == EFrameSchedulerConsumer::IngameServerInfo) = {};
 			return Budget.Step(Input);
+		}
 		if(m_Sampled[Index])
 			return Budget.UpdateFrame(Input);
 
@@ -85,6 +111,7 @@ public:
 
 	void Reset() override
 	{
+		ClearResources();
 		m_aConsumers = {};
 		m_InFrame = false;
 		m_Sampled.reset();
@@ -101,8 +128,9 @@ public:
 		return m_aConsumers[ConsumerIndex(Consumer)].m_LastOutput;
 	}
 
-	void BeginFrame(int FrameId) override
+	void BeginFrame(uint64_t FrameId) override
 	{
+		StartResources();
 		m_CurrentFrameId = FrameId;
 		m_InFrame = true;
 		m_Sampled.reset();
@@ -113,7 +141,7 @@ public:
 		m_InFrame = false;
 	}
 
-	int CurrentFrameId() const override
+	uint64_t CurrentFrameId() const override
 	{
 		return m_CurrentFrameId;
 	}

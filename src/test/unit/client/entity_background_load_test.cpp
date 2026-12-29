@@ -1,7 +1,11 @@
 #include <game/client/components/background.h>
+#include <game/client/components/qmclient/background_image_load_job.h>
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+#include <cstring>
+#include <memory>
 #include <vector>
 
 namespace
@@ -70,6 +74,58 @@ namespace
 		EXPECT_FALSE(BackgroundImageShouldLoadAsync(0));
 		EXPECT_FALSE(BackgroundImageShouldLoadAsync(BACKGROUND_IMAGE_ASYNC_MIN_BYTES));
 		EXPECT_TRUE(BackgroundImageShouldLoadAsync(BACKGROUND_IMAGE_ASYNC_MIN_BYTES + 1));
+	}
+
+	TEST(EntityBackgroundLoad, CompressedPngWithLargePixelExtentUsesWorker)
+	{
+		EXPECT_FALSE(BackgroundImageShouldLoadAsync(1024, 1920, 1080));
+		EXPECT_TRUE(BackgroundImageShouldLoadAsync(1024, 4096, 4096));
+		EXPECT_TRUE(BackgroundImageShouldLoadAsync(1024, 1, MAX_BACKGROUND_IMAGE_DIMENSION + 1));
+		EXPECT_TRUE(BackgroundImageShouldLoadAsync(1024, UINT32_MAX, UINT32_MAX));
+	}
+
+	TEST(EntityBackgroundLoad, RowDecodeMatchesWholeImageBicubicIncludingBandBoundaries)
+	{
+		constexpr int Width = 2049;
+		constexpr int Height = 537;
+		constexpr int NewWidth = 517;
+		constexpr int NewHeight = 135;
+		std::vector<uint8_t> vPixels(Width * Height * 4);
+		for(size_t i = 0; i < vPixels.size(); ++i)
+			vPixels[i] = static_cast<uint8_t>((i * 17) ^ (i >> 8));
+		int NextRow = 0;
+		int Reads = 0;
+		const auto Read = [&](int Y, int Count, int Stride, uint8_t *pRows) {
+			EXPECT_EQ(Y, NextRow);
+			EXPECT_EQ(Stride, Width * 4);
+			if(Y != NextRow || Count <= 0 || Y + Count > Height || Stride != Width * 4)
+				return false;
+			std::memcpy(pRows, vPixels.data() + Y * Stride, Count * Stride);
+			NextRow += Count;
+			++Reads;
+			return true;
+		};
+		const std::unique_ptr<uint8_t, decltype(&free)> pStreamed(ResizeBackgroundRgbaRows(Width, Height, NewWidth, NewHeight, Read), free);
+		ASSERT_NE(pStreamed, nullptr);
+		EXPECT_GT(Reads, 1);
+		EXPECT_EQ(NextRow, Height);
+		const std::unique_ptr<uint8_t, decltype(&free)> pFull(ResizeImage(vPixels.data(), Width, Height, NewWidth, NewHeight, 4), free);
+		ASSERT_NE(pFull, nullptr);
+		EXPECT_EQ(std::memcmp(pStreamed.get(), pFull.get(), NewWidth * NewHeight * 4), 0);
+	}
+
+	TEST(EntityBackgroundLoad, CancelledRowDecodeDoesNotPublishPartialPixels)
+	{
+		int Reads = 0;
+		const auto Read = [&](int, int Count, int Stride, uint8_t *pRows) {
+			if(++Reads == 2)
+				return false;
+			std::memset(pRows, 0x7f, Count * Stride);
+			return true;
+		};
+		const std::unique_ptr<uint8_t, decltype(&free)> pImage(ResizeBackgroundRgbaRows(4096, 1024, 256, 64, Read), free);
+		EXPECT_EQ(Reads, 2);
+		EXPECT_EQ(pImage, nullptr);
 	}
 
 	TEST(EntityBackgroundLoad, PendingStepKeepsItsSeparateResult)

@@ -5676,6 +5676,7 @@ void CClient::Run()
 	// 没有加载帧的启动路径也走同一入口，避免后台渲染关闭时窗口始终隐藏。
 	EnsureWindowShown();
 
+	IFrameScheduler &Scheduler = *Kernel()->RequestInterface<IFrameScheduler>();
 	const QmCrashContext::CPhaseScope LoopPhase(QmCrashContext::EPhase::MAIN_LOOP);
 	// 主菜单仍然离线。进入循环就切换期限，后续地图加载帧也不能退回启动阶段。
 	m_HangStartupStage = EStartupStage::NONE;
@@ -5723,7 +5724,7 @@ void CClient::Run()
 		// Swap 在 vsync 下会把等显示器的时间算进 LoopTimer；单独扣除后才是
 		// 主线程实际可支配的 CPU 忙时。Swap 自身的阶段日志仍保留墙钟耗时。
 		double MainThreadSwapMs = 0.0;
-		++m_PerfFrame;
+		const IFrameScheduler::CFrame FrameScope(Scheduler, ++m_PerfFrame);
 		QM_TRACY_FRAME_MARK();
 		set_new_tick();
 		UpdateHangHeartbeat();

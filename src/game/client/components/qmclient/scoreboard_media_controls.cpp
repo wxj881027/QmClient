@@ -24,13 +24,15 @@ void CQmScoreboardMediaControls::Cancel(CUi &Ui)
 
 void CQmScoreboardMediaControls::Render(CUi &Ui, ITextRender &TextRender, CTooltips &Tooltips, CSystemMediaControls &Media, const CUIRect &Panel, bool Interactive, float Alpha, ColorRGBA Background)
 {
-	CSystemMediaControls::SState State;
+	// 按钮只借用本次主线程回调内的播放状态，封面纹理由实际绘制它的页脚校验。
+	const auto *pPlayback = Media.Playback();
 	Interactive = Interactive && !Ui.IsPopupOpen();
-	if(!Media.GetStateSnapshot(State))
+	if(!pPlayback)
 	{
 		Cancel(Ui);
 		return;
 	}
+	const auto &State = *pPlayback;
 	if(!Interactive || State.m_VolumeGeneration != m_Generation)
 		Cancel(Ui);
 	m_Generation = State.m_VolumeGeneration;

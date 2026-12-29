@@ -33,6 +33,35 @@ namespace qm_hud_weapon_bar
 		float m_PosX = 0.0f;
 	};
 
+	// 旧媒体面板和动画武器栏共用同一排布。首件武器补偿图像留白，后续只累计图标占宽。
+	struct SLayout
+	{
+		std::array<SWeaponTarget, NUM_WEAPONS> m_aTargets{};
+		float m_Right = 17.0f;
+
+		template<typename TWeapons>
+		static SLayout Build(const TWeapons &aWeapons)
+		{
+			constexpr float aWidth[NUM_WEAPONS] = {16, 12, 12, 12, 12, 12};
+			constexpr float aInitialOffset[NUM_WEAPONS] = {-3, -4, -1, -1, -2, -4};
+			SLayout Result;
+			bool First = true;
+			for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
+			{
+				if(!aWeapons[Weapon].m_Got)
+					continue;
+				if(First)
+				{
+					Result.m_Right += aInitialOffset[Weapon];
+					First = false;
+				}
+				Result.m_aTargets[Weapon] = {true, Result.m_Right};
+				Result.m_Right += aWidth[Weapon];
+			}
+			return Result;
+		}
+	};
+
 	struct SWeaponSlot
 	{
 		float m_PosX = 0.0f;

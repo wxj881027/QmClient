@@ -29,6 +29,7 @@
 #include <game/client/components/qmclient/hook_countdown.h>
 #include <game/client/components/qmclient/hud_island_soft_body.h>
 #include <game/client/components/qmclient/hud_map_progress.h>
+#include <game/client/components/qmclient/hud_readout.h>
 #include <game/client/components/qmclient/hud_weapon_bar_anim.h>
 #include <game/client/components/qmclient/media_cover_spin.h>
 #include <game/client/components/qmclient/scoreboard_score_format.h>
@@ -42,11 +43,6 @@
 #include <cstdint>
 #include <optional>
 #include <vector>
-
-constexpr bool QmHudHasClientTarget(int ClientId)
-{
-	return ClientId >= 0 && ClientId < MAX_CLIENTS;
-}
 
 // 自由视角用 SPEC_FREEVIEW，没有有效目标时不显示小调试信息。
 constexpr std::optional<int> QmHudMiniDebugTarget(bool Spectating, int LocalClientId, int SpectatorId)
@@ -85,13 +81,6 @@ constexpr float QmHudRaceEffectAlpha(int CurrentTick, int ReceivedTick, int Tick
 	const int64_t ElapsedTicks = static_cast<int64_t>(CurrentTick) - ReceivedTick;
 	const int64_t RemainingTicks = std::clamp(6LL * TickSpeed - ElapsedTicks, 0LL, 2LL * TickSpeed);
 	return static_cast<float>(RemainingTicks) / (2LL * TickSpeed);
-}
-
-constexpr uint32_t QmHudSnapshotSpeed(int PreviousVelocity, int CurrentVelocity, float IntraTick)
-{
-	// 沿用整数采样：两个快照之间用上一份速度，到达下一快照再切换。
-	const int64_t Velocity = IntraTick >= 1.0f ? CurrentVelocity : PreviousVelocity;
-	return static_cast<uint32_t>(Velocity < 0 ? -Velocity : Velocity);
 }
 
 // 排名沿用快照的分数顺序。只记录编号和名次，不跨快照保存指针或人物外观。
@@ -193,6 +182,18 @@ struct SScoreInfo
 	bool m_Initialized;
 };
 
+struct SHudGameTimerInfo
+{
+	bool m_Visible = false;
+	bool m_IsCritical = false;
+	float m_Alpha = 1.0f;
+	float m_FontSize = 10.0f;
+	float m_X = 0.0f;
+	float m_Y = 2.0f;
+	float m_W = 0.0f;
+	char m_aText[32] = {};
+};
+
 class CHud : public CComponent
 {
 	static constexpr int SWITCH_COUNTDOWN_MAX_LINES = 3;
@@ -207,20 +208,46 @@ class CHud : public CComponent
 	scoreboard_score::CScoreText<16> m_aScoreLabels[2];
 	scoreboard_score::CPlayerLabel<false> m_aScoreNames[2];
 	STextContainerIndex m_DDRaceEffectsTextContainerIndex;
-	STextContainerIndex m_PlayerAngleTextContainerIndex;
-	float m_PlayerPrevAngle;
-	STextContainerIndex m_aPlayerSpeedTextContainers[2];
-	float m_aPlayerPrevSpeed[2];
-	uint32_t m_aPlayerSpeed[2];
-	enum class ESpeedChange
+	qm_hud::CSpeedFeedback m_SpeedFeedback;
+	struct SMovementLabels
 	{
-		NONE,
-		INCREASE,
-		DECREASE
+		std::array<qm_hud::SMovementValue, 2> m_aPosition;
+		std::array<qm_hud::SMovementValue, 2> m_aSpeed;
+		qm_hud::SMovementValue m_Angle;
+		std::optional<STextContainerLayout> m_Layout;
+		vec2 m_Origin{};
 	};
-	ESpeedChange m_aLastPlayerSpeedChange[2];
-	STextContainerIndex m_aPlayerPositionContainers[2];
-	float m_aPlayerPrevPosition[2];
+	SMovementLabels m_MovementLabels;
+	// 可见性、避让和实际绘制共用当帧读数，动画进度与透明度仍按显示时钟推进。
+	struct SFrameLabels
+	{
+		std::optional<SHudGameTimerInfo> m_Timer;
+		std::optional<std::array<char, 512>> m_Recording;
+		std::optional<std::array<char, 32>> m_Team;
+		std::optional<std::array<char, 16>> m_LocalTime;
+
+		void BeginFrame()
+		{
+			m_Timer.reset();
+			m_Recording.reset();
+			m_Team.reset();
+			m_LocalTime.reset();
+		}
+	};
+	mutable SFrameLabels m_FrameLabels;
+	struct STimerMetrics
+	{
+		STextContainerLayout m_Layout{};
+		uint64_t m_AtlasRevision = 0;
+		std::array<float, 5> m_aWidths{};
+	};
+	mutable std::optional<STimerMetrics> m_TimerMetrics;
+	mutable std::optional<int64_t> m_TimerCentiseconds;
+	mutable char m_aTimerText[32]{};
+	const SHudGameTimerInfo &GameTimerInfo() const;
+	const char *RecordingText() const;
+	const char *IslandTeamText() const;
+	const char *LocalTimeText() const;
 	uint64_t m_DiagnosticLossSignature = UINT64_MAX;
 	struct SHudLocalTimeV2AnimState
 	{
@@ -601,6 +628,7 @@ class CHud : public CComponent
 	void RenderConnectionWarning();
 	void RenderTeambalanceWarning();
 
+	qm_hud::SBarLayout BarLayout() const;
 	void PrepareAmmoHealthAndArmorQuads();
 	void RenderAmmoHealthAndArmor(const CNetObj_Character *pCharacter);
 
@@ -629,23 +657,23 @@ class CHud : public CComponent
 	int m_LastSpectatorCountTick;
 	void RenderSpectatorCount();
 	void RenderDummyActions();
-	void RenderKeyStatus();
 	void RenderMovementInformation();
 	void RenderJumpHint();
 	void RenderMapProgressBar();
 	QmHudMapProgress::ESurface MapProgressSurface() const;
 
-	void UpdateMovementInformationTextContainer(STextContainerIndex &TextContainer, float FontSize, float Value, float &PrevValue);
-	void RenderMovementInformationTextContainer(STextContainerIndex &TextContainer, const ColorRGBA &Color, float X, float Y);
+	void ResetMovementLabels();
+	void DrawMovementValue(qm_hud::SMovementValue &Label, float FontSize, float Value, const ColorRGBA &Color, float RightX, float Y);
 
 	class CMovementInformation
 	{
 	public:
-		vec2 m_Pos;
-		vec2 m_Speed;
+		vec2 m_Pos{};
+		vec2 m_Speed{};
 		float m_Angle = 0.0f;
 	};
-	class CMovementInformation GetMovementInformation(int ClientId, int Conn) const;
+	CMovementInformation GetMovementInformation(int ClientId, int Conn, qm_hud::SMovementFields Fields) const;
+	qm_hud::SView PlayerView(bool ReplayView) const;
 
 	void RenderGameTimer();
 	void RenderPauseNotification();
@@ -705,18 +733,14 @@ private:
 	bool m_ShowFinishTime;
 
 	inline float GetMovementInformationBoxHeight();
-	inline int GetDigitsIndex(int Value, int Max);
 
 	// Quad Offsets
-	int m_aAmmoOffset[NUM_WEAPONS];
-	int m_HealthOffset;
-	int m_EmptyHealthOffset;
-	int m_ArmorOffset;
-	int m_EmptyArmorOffset;
+	int m_aHealthOffset[2];
+	int m_aArmorOffset[2];
+	int m_SixupGrenadeOffset;
 	int m_aCursorOffset[NUM_WEAPONS];
 	int m_FlagOffset;
 	int m_AirjumpOffset;
-	int m_AirjumpEmptyOffset;
 	int m_aWeaponOffset[NUM_WEAPONS];
 	vec2 m_aWeaponHudSize[NUM_WEAPONS];
 	qm_hud_weapon_bar::CAnimation m_WeaponBarAnim;

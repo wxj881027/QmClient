@@ -4,46 +4,10 @@
 #include "browser_map_preview_loader.h"
 #include "preview_image_upload.h"
 
-#include <base/time.h>
+#include <engine/client/gpu_upload_limiter.h>
 
-#include <chrono>
-#include <cstdint>
 #include <memory>
 #include <utility>
-
-// 同一主线程、同一设备上的预览共用一份帧预算。按实际尝试计费，拒收时也不能放大单帧开销。
-class CQmPreviewUploadBudget
-{
-	static constexpr size_t MAX_BYTES = 8 * 1024 * 1024;
-	size_t m_Used = 0;
-	std::chrono::nanoseconds m_Deadline{};
-	const IGraphics *m_pGraphics = nullptr;
-	uint64_t m_Frame = 0;
-
-public:
-	static CQmPreviewUploadBudget &ForFrame(const IGraphics &Graphics, uint64_t Frame)
-	{
-		static thread_local CQmPreviewUploadBudget s_Budget;
-		if(!Frame || s_Budget.m_pGraphics != &Graphics || s_Budget.m_Frame != Frame)
-		{
-			s_Budget.m_pGraphics = &Graphics;
-			s_Budget.m_Frame = Frame;
-			s_Budget.m_Used = 0;
-		}
-		return s_Budget;
-	}
-
-	bool Reserve(size_t Bytes)
-	{
-		// 单张大图独占一帧，不能因超过合批上限而永久排队。
-		if(!m_Used)
-			m_Deadline = time_get_nanoseconds() + std::chrono::microseconds(500);
-		else if(m_Used >= MAX_BYTES || Bytes > MAX_BYTES - m_Used || time_get_nanoseconds() >= m_Deadline)
-			return false;
-		m_Used += Bytes;
-		return true;
-	}
-};
 
 // 每次只向线程池提交紧邻的一批。上传暂停时不阻塞工作线程，也不继续解码整张地图。
 class CQmPreviewImageQueue
@@ -92,7 +56,7 @@ public:
 	// 初始任务完成才可使用地图。后续工作独占地图读取器，直到全部交接完成。
 	template<typename TSubmit, typename TUpload, typename TReuse>
 	EResult Advance(const std::shared_ptr<CQmBrowserMapPreviewLoadJob> &pSource, IJob::EPriority Priority, TSubmit &&Submit, TUpload &&Upload, TReuse &&Reuse,
-		CQmPreviewUploadBudget *pBudget = nullptr)
+		CGpuUploadLimiter *pBudget = nullptr)
 	{
 		if(!pSource->Finished())
 			return EResult::PENDING;
@@ -106,7 +70,7 @@ public:
 			m_Ready = pSource->m_FirstBatchEnd;
 			m_Oversized = pSource->m_FirstOversized;
 		}
-		CQmPreviewUploadBudget LocalBudget;
+		CGpuUploadLimiter LocalBudget;
 		auto &Budget = pBudget ? *pBudget : LocalBudget;
 		while(m_Index < Count)
 		{
@@ -145,7 +109,7 @@ public:
 				size_t Bytes = 0;
 				if(!Image.DataSize(Bytes))
 					return EResult::DECODE_FAILED;
-				if(!Budget.Reserve(Bytes))
+				if(!Budget.TryPreview(Bytes))
 					return EResult::PENDING;
 				const auto Result = Upload(m_Index, Image, pSource->m_Usage.m_aFlags[m_Index]);
 				if(Result == EQmMapPreviewUpload::RETRY)

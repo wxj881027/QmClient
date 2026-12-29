@@ -636,6 +636,16 @@ void CGameClient::StopRaceRecordIfRecording() const
 		m_pClient->RaceRecord_Stop();
 }
 
+CGpuUploadLimiter *CGameClient::GpuUploadLimiter()
+{
+	return &FrameScheduler()->Uploads();
+}
+
+const CGpuUploadLimiter *CGameClient::GpuUploadLimiter() const
+{
+	return &FrameScheduler()->Uploads();
+}
+
 IFrameScheduler *CGameClient::FrameScheduler() const
 {
 	return m_pFrameScheduler;
@@ -1556,10 +1566,8 @@ void CGameClient::OnUpdate()
 		m_QmUpdatePhaseTimes.m_SkinsPrepareMs = Timer.ElapsedMs();
 		LogPerfStage(this, "onupdate_skins_prepare", m_QmUpdatePhaseTimes.m_SkinsPrepareMs);
 	}
-	const int FrameGpuUploadLimit = m_Menus.SettingsGpuUploadLimitForFrame(TeeSettingsActive, AssetsSettingsActive, m_Skins.SettingsGpuUploadLimiterUnitsForFrame());
-	const int FrameSkinUploadBudget = TeeSettingsActive ? m_Skins.SettingsGpuUploadFrameBudgetForFrame() : -1;
-	m_GpuUploadLimiter.OnFrameStart(FrameGpuUploadLimit);
-	m_Menus.ResetSettingsFrameBudgetForFrame(TeeSettingsActive, AssetsSettingsActive, FrameSkinUploadBudget);
+	m_pFrameScheduler->ConfigureResources(TeeSettingsActive, AssetsSettingsActive, m_Skins.SettingsGpuUploadLimiterUnitsForFrame(),
+		m_Skins.SettingsGpuUploadFrameBudgetForFrame(), m_Menus.SettingsResourceFrameContext());
 
 	{
 		CPerfTimer Timer(QmPerfEnabled());
@@ -2655,7 +2663,6 @@ void CGameClient::OnRender()
 	if(PerfEnabled)
 		vComponentRenderMs.assign(m_ComponentDispatch.All().size(), 0.0);
 
-	m_pFrameScheduler->BeginFrame(Client()->PerfFrame());
 	if(m_TClient.IsPreparingUpdateForShutdown())
 	{
 		Graphics()->Clear(0.0f, 0.0f, 0.0f);
@@ -2663,7 +2670,6 @@ void CGameClient::OnRender()
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 		Ui()->DoLabel(Ui()->Screen(), m_TClient.UpdateShutdownMessage(), 16.0f, TEXTALIGN_MC);
 		Input()->Clear();
-		m_pFrameScheduler->EndFrame();
 		return;
 	}
 
@@ -2846,9 +2852,6 @@ void CGameClient::OnRender()
 	if(m_QmImeGradientProbeEnabled)
 		QmImeGradientProbeDraw(this);
 
-	CPerfTimer EndFrameTimer(PerfEnabled);
-	m_pFrameScheduler->EndFrame();
-	const double EndFrameMs = EndFrameTimer.ElapsedMs();
 	if(PerfEnabled)
 	{
 		const double RenderTotalMs = FrameTimer.ElapsedMs();
@@ -2856,8 +2859,8 @@ void CGameClient::OnRender()
 		{
 			char aPayload[1536];
 			str_format(aPayload, sizeof(aPayload),
-				"event=render_spike_detail total_ms=%.3f components_ms=%.3f endframe_ms=%.3f state=%d editor=%d",
-				RenderTotalMs, ComponentsTotalMs, EndFrameMs, Client()->State(), g_Config.m_ClEditor ? 1 : 0);
+				"event=render_spike_detail total_ms=%.3f components_ms=%.3f state=%d editor=%d",
+				RenderTotalMs, ComponentsTotalMs, Client()->State(), g_Config.m_ClEditor ? 1 : 0);
 			for(size_t i = 0; i < vComponentRenderMs.size(); ++i)
 			{
 				if(vComponentRenderMs[i] < 1.0)

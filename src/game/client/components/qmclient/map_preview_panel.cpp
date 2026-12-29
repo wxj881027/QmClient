@@ -375,7 +375,7 @@ public:
 		bool Submitted = false;
 		const auto Result = Entry.m_ImageQueue.Advance(Entry.m_pLoadJob, IJob::EPriority::INTERACTIVE, [&](const auto &pBatch) { return pGameClient->Engine()->TryAddJob(pBatch); }, [&](int Index, CImageInfo &Image, int Usage) {
 				Submitted = true;
-				return Entry.m_pImages->Upload(Index, Image, Usage); }, [&](int Index, int Source) { return Entry.m_pImages->Reuse(Index, Source); }, &CQmPreviewUploadBudget::ForFrame(*m_pGraphics, pGameClient->Client()->PerfFrame()));
+				return Entry.m_pImages->Upload(Index, Image, Usage); }, [&](int Index, int Source) { return Entry.m_pImages->Reuse(Index, Source); }, pGameClient->GpuUploadLimiter());
 		if(Submitted)
 			QmPerfLogStage("perf/map_preview", "upload", Timer.ElapsedMs(), false, pGameClient->Client());
 		if(Result == EResult::PENDING)

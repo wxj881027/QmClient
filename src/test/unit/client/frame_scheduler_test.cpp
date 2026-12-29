@@ -149,3 +149,97 @@ TEST_F(FrameScheduler, ResetDiscardsOpenFrameAndLoadingRequestsStillAdvanceIndiv
 	EXPECT_EQ(m_pScheduler->CurrentFrameId(), 10);
 	EXPECT_EQ(m_pScheduler->ComputeBudget(Consumer, m_Input).m_Mode, EMode::IDLE);
 }
+
+TEST_F(FrameScheduler, ResourceWindowCoversUpdateAndBothViewsAndClosesOnEarlyExit)
+{
+	const uint64_t FrameId = (uint64_t{1} << 41) + 9;
+	auto Render = [&] {
+		const IFrameScheduler::CFrame Frame(*m_pScheduler, FrameId);
+		EXPECT_EQ(m_pScheduler->CurrentFrameId(), FrameId);
+		m_pScheduler->Uploads().OnUploaded();
+		m_pScheduler->ConfigureResources(true, false, 6, 4, {});
+		auto &Settings = m_pScheduler->Settings();
+		EXPECT_EQ(Settings.m_MaxGpuUploads, 4);
+		EXPECT_EQ(Settings.m_MaxJobResultMerges, 2);
+		EXPECT_EQ(m_pScheduler->Uploads().RemainingUploads(), 5);
+		--Settings.m_MaxGpuUploads;
+		--Settings.m_MaxJobResultMerges;
+		m_pScheduler->Uploads().OnUploaded();
+		m_pScheduler->ConfigureResources(true, false, 6, 4, {});
+		EXPECT_EQ(Settings.m_MaxGpuUploads, 3);
+		EXPECT_EQ(Settings.m_MaxJobResultMerges, 1);
+		EXPECT_EQ(m_pScheduler->Uploads().RemainingUploads(), 4);
+		m_pScheduler->ExpandSettingsUploadLimit(5);
+		EXPECT_EQ(Settings.m_MaxGpuUploads, 4);
+		m_pScheduler->ExpandSettingsUploadLimit(5);
+		EXPECT_EQ(Settings.m_MaxGpuUploads, 4);
+		m_pScheduler->ExpandSettingsUploadLimit(1000);
+		EXPECT_EQ(Settings.m_MaxGpuUploads, 5);
+		m_pScheduler->ComputeBudget(EConsumer::SettingsTee, m_Input);
+	};
+	Render();
+	auto Inactive = m_Input;
+	Inactive.m_WindowActive = false;
+	m_pScheduler->ComputeBudget(EConsumer::SettingsTee, Inactive);
+	EXPECT_EQ(m_pScheduler->ComputeBudget(EConsumer::SettingsTee, m_Input).m_Mode, EMode::IDLE);
+	const IFrameScheduler::CFrame Again(*m_pScheduler, FrameId);
+	m_pScheduler->ConfigureResources(false, true, 1, 1, {});
+	EXPECT_EQ(m_pScheduler->Uploads().UploadsThisFrame(), 0);
+	EXPECT_EQ(m_pScheduler->Uploads().RemainingUploads(), 8);
+	EXPECT_EQ(m_pScheduler->Settings().m_MaxGpuUploads, 8);
+	EXPECT_EQ(m_pScheduler->Settings().m_MaxJobResultMerges, 1);
+}
+
+TEST_F(FrameScheduler, TextAndParagraphConsumptionSurvivesRepeatedPasses)
+{
+	SSettingsAdaptiveBudgetOutput Output;
+	Output.m_TextContainerTokens = 2;
+	Output.m_ParagraphLayoutTokens = 1;
+	auto &Menu = m_pScheduler->Text(false);
+	auto &Game = m_pScheduler->Text(true);
+	{
+		const IFrameScheduler::CFrame Frame(*m_pScheduler, 1);
+		Menu.Apply(Output, false);
+		EXPECT_TRUE(Menu.TakeContainer());
+		EXPECT_TRUE(Menu.TakeParagraph());
+		Menu.Apply(Output, false);
+		EXPECT_TRUE(Menu.TakeContainer());
+		EXPECT_FALSE(Menu.TakeContainer());
+		EXPECT_FALSE(Menu.TakeParagraph());
+		Menu.Apply({}, false);
+		Output.m_TextContainerTokens = 3;
+		Menu.Apply(Output, false);
+		EXPECT_TRUE(Menu.TakeContainer());
+		EXPECT_FALSE(Menu.TakeContainer());
+		Game.Apply({}, true);
+		EXPECT_TRUE(Game.TakeContainer());
+		Game.Apply({}, true);
+		EXPECT_FALSE(Game.TakeContainer());
+	}
+	const IFrameScheduler::CFrame Frame(*m_pScheduler, 2);
+	EXPECT_FALSE(Game.CanBuild());
+	Game.Apply({}, true);
+	EXPECT_TRUE(Game.CanBuild());
+	Menu.Apply(Output, false);
+	EXPECT_EQ(Menu.Paragraphs(), 1);
+}
+
+TEST_F(FrameScheduler, UploadsBeforeSettingsAdmissionRemainChargedAndNewFramesRestoreDefaultCaps)
+{
+	{
+		const IFrameScheduler::CFrame Frame(*m_pScheduler, 10);
+		auto &Settings = m_pScheduler->Settings();
+		--Settings.m_MaxGpuUploads;
+		--Settings.m_MaxJobResultMerges;
+		m_pScheduler->Uploads().OnUploaded();
+		m_pScheduler->ConfigureResources(true, false, 0, 0, {});
+		EXPECT_EQ(Settings.m_MaxGpuUploads, 0);
+		EXPECT_EQ(Settings.m_MaxJobResultMerges, 1);
+		EXPECT_FALSE(m_pScheduler->Uploads().CanUpload());
+		EXPECT_EQ(m_pScheduler->Uploads().UploadsThisFrame(), 1);
+	}
+	const IFrameScheduler::CFrame Frame(*m_pScheduler, 11);
+	m_pScheduler->ConfigureResources(false, false, 0, 0, {});
+	EXPECT_EQ(m_pScheduler->Uploads().RemainingUploads(), CGpuUploadLimiter::DefaultMaxUploadsPerFrame());
+	EXPECT_EQ(m_pScheduler->Settings().m_MaxGpuUploads, SSettingsWarmupFrameBudget{}.m_MaxGpuUploads);
+}

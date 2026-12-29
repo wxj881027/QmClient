@@ -91,6 +91,61 @@ namespace
 		EXPECT_STREQ(Label.m_aName, "next");
 	}
 
+	TEST(QmScoreboardScore, HiddenOrMixedMembersSuppressSharedClanTitleInAnyOrder)
+	{
+		struct SPlayers
+		{
+			struct SPlayer
+			{
+				char m_aClan[MAX_CLAN_LENGTH];
+			};
+			SPlayer m_aClients[4]{{"春天"}, {"春天"}, {"其他"}, {""}};
+			int m_Hidden = -1;
+			bool ShouldHideStreamerIdentity(int Id) const { return Id == m_Hidden; }
+		} Players;
+		CTeamName Name;
+		Name.Include(Players, 1);
+		EXPECT_EQ(Name.Name(Players), nullptr);
+		Name.Include(Players, 0);
+		EXPECT_STREQ(Name.Name(Players), "春天");
+		Name.Include(Players, 2);
+		EXPECT_EQ(Name.Name(Players), nullptr);
+		for(int Hidden : {0, 1, 2})
+		{
+			Name = {};
+			Players.m_Hidden = Hidden;
+			str_copy(Players.m_aClients[2].m_aClan, "春天");
+			for(int Id : {0, 1, 2})
+				Name.Include(Players, Id);
+			EXPECT_EQ(Name.Name(Players), nullptr);
+		}
+		Name = {};
+		Players.m_Hidden = -1;
+		for(int Id : {0, 1, 3})
+			Name.Include(Players, Id);
+		EXPECT_EQ(Name.Name(Players), nullptr);
+	}
+
+	TEST(QmScoreboardScore, LocalizedLabelsRefreshOnLanguageAndDisplayedValuesOnly)
+	{
+		CLocalizedText<3> Text;
+		int Formats = 0;
+		const auto Label = [&](uint64_t Revision, const char *pPrefix, int Team, int Size, int Max) {
+			return Text.Get(Revision, {Team, Size, Max}, [&](auto &aText) {
+				++Formats;
+				str_format(aText, sizeof(aText), "%s%d %d/%d", pPrefix, Team, Size, Max);
+			});
+		};
+		EXPECT_STREQ(Label(0, "Team ", 4, 3, 16), "Team 4 3/16");
+		EXPECT_STREQ(Label(0, "Team ", 4, 3, 16), "Team 4 3/16");
+		EXPECT_EQ(Formats, 1);
+		EXPECT_STREQ(Label(1, "队伍", 4, 3, 16), "队伍4 3/16");
+		EXPECT_STREQ(Label(1, "队伍", 4, 3, 64), "队伍4 3/64");
+		EXPECT_STREQ(Label(1, "队伍", 4, 2, 64), "队伍4 2/64");
+		EXPECT_STREQ(Label(1, "队伍", 5, 2, 64), "队伍5 2/64");
+		EXPECT_EQ(Formats, 5);
+	}
+
 	TEST(QmScoreboardScore, PrefetchRosterUsesVisiblePrefixAndNeverReusesUnpublishedRelations)
 	{
 		CScoreboardQueryRoster Roster;

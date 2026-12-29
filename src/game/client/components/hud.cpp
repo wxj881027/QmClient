@@ -192,19 +192,6 @@ namespace
 		~SRestoreHudTransform() { m_Editor.EndTransform(m_Scope); }
 	};
 
-	struct SHudGameTimerInfo
-	{
-		bool m_Visible = false;
-		bool m_IsCritical = false;
-		float m_Alpha = 1.0f;
-		float m_FontSize = 10.0f;
-		float m_X = 0.0f;
-		float m_Y = 2.0f;
-		float m_W = 0.0f;
-		float m_Left = 0.0f;
-		char m_aText[32] = {};
-	};
-
 	struct SHudTopTimerCapsuleInfo
 	{
 		bool m_Visible = false;
@@ -249,75 +236,24 @@ namespace
 		return Result;
 	}
 
-	bool BuildHudTeamText(const CGameClient &GameClient, char *pBuf, size_t BufSize)
+	void BuildHudTeamText(const CGameClient &GameClient, char *pBuf, size_t BufSize)
 	{
 		pBuf[0] = '\0';
 		int ClientId = GameClient.m_Snap.m_LocalClientId;
 		if(GameClient.m_Snap.m_SpecInfo.m_Active)
 		{
 			if(GameClient.m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW)
-				return false;
+				return;
 			ClientId = GameClient.m_Snap.m_SpecInfo.m_SpectatorId;
 		}
 		if(ClientId < 0 || ClientId >= MAX_CLIENTS || GameClient.m_Snap.m_apPlayerInfos[ClientId] == nullptr)
-			return false;
+			return;
 
 		const int Team = GameClient.m_Teams.Team(ClientId);
 		if(!QmHudMediaIslandShouldShowTeam(g_Config.m_QmHudIslandShowTeam, GameClient.m_GameInfo.m_EntitiesDDRace, Team))
-			return false;
+			return;
 
 		str_format(pBuf, BufSize, Localize("Team %d"), Team);
-		return pBuf[0] != '\0';
-	}
-
-	SHudGameTimerInfo BuildHudGameTimerInfo(const CGameClient &GameClient, const IClient &Client, ITextRender *pTextRender, float HudWidth)
-	{
-		SHudGameTimerInfo Result;
-		// Rank 1 查看模式有自己的 demo 播放头，不能从当前在线快照的 round start tick
-		// 计算本地游戏时间；直接使用该回放的实际成绩与播放进度。
-		CRankGhost::SViewState ViewState;
-		if(GameClient.m_RankGhost.GetViewState(ViewState))
-		{
-			const int64_t TimeCentiseconds = (int64_t)std::llround(ViewState.m_CurSeconds * 100.0f);
-			str_time(TimeCentiseconds, TIME_DAYS, Result.m_aText, sizeof(Result.m_aText));
-
-			static float s_TextWidthM = pTextRender->TextWidth(Result.m_FontSize, "00:00", -1, -1.0f);
-			static float s_TextWidthH = pTextRender->TextWidth(Result.m_FontSize, "00:00:00", -1, -1.0f);
-			static float s_TextWidth0D = pTextRender->TextWidth(Result.m_FontSize, "0d 00:00:00", -1, -1.0f);
-			static float s_TextWidth00D = pTextRender->TextWidth(Result.m_FontSize, "00d 00:00:00", -1, -1.0f);
-			static float s_TextWidth000D = pTextRender->TextWidth(Result.m_FontSize, "000d 00:00:00", -1, -1.0f);
-			Result.m_W = qm_race_timing::GameTimerTextWidth(TimeCentiseconds, s_TextWidthM, s_TextWidthH, s_TextWidth0D, s_TextWidth00D, s_TextWidth000D);
-			Result.m_X = HudWidth * 0.5f - Result.m_W * 0.5f;
-			Result.m_Left = Result.m_X;
-			Result.m_Visible = true;
-			return Result;
-		}
-
-		const CNetObj_GameInfo *pGameInfoObj = GameClient.m_Snap.m_pGameInfoObj;
-		if(pGameInfoObj == nullptr || (pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_SUDDENDEATH) != 0)
-			return Result;
-
-		const int64_t Time = qm_race_timing::GameTimerSeconds(Client.GameTick(g_Config.m_ClDummy), pGameInfoObj->m_RoundStartTick,
-			pGameInfoObj->m_WarmupTimer, pGameInfoObj->m_TimeLimit, Client.GameTickSpeed(),
-			(pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_RACETIME) != 0,
-			(pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER) != 0);
-		const int64_t TimeCentiseconds = Time * 100;
-		str_time(TimeCentiseconds, TIME_DAYS, Result.m_aText, sizeof(Result.m_aText));
-
-		static float s_TextWidthM = pTextRender->TextWidth(Result.m_FontSize, "00:00", -1, -1.0f);
-		static float s_TextWidthH = pTextRender->TextWidth(Result.m_FontSize, "00:00:00", -1, -1.0f);
-		static float s_TextWidth0D = pTextRender->TextWidth(Result.m_FontSize, "0d 00:00:00", -1, -1.0f);
-		static float s_TextWidth00D = pTextRender->TextWidth(Result.m_FontSize, "00d 00:00:00", -1, -1.0f);
-		static float s_TextWidth000D = pTextRender->TextWidth(Result.m_FontSize, "000d 00:00:00", -1, -1.0f);
-
-		Result.m_W = qm_race_timing::GameTimerTextWidth(TimeCentiseconds, s_TextWidthM, s_TextWidthH, s_TextWidth0D, s_TextWidth00D, s_TextWidth000D);
-
-		Result.m_X = HudWidth * 0.5f - Result.m_W * 0.5f;
-		Result.m_Left = Result.m_X;
-		Result.m_IsCritical = pGameInfoObj->m_TimeLimit && Time <= 60 && pGameInfoObj->m_WarmupTimer <= 0;
-		Result.m_Alpha = Time <= 10 && (2 * time_get() / time_freq()) % 2 ? 0.5f : 1.0f;
-		Result.m_Visible = true;
-		return Result;
 	}
 
 	SHudTopTimerCapsuleInfo BuildHudTopTimerCapsuleInfo(const SHudGameTimerInfo &TimerInfo)
@@ -345,11 +281,11 @@ namespace
 		return Result;
 	}
 
-	bool BuildHudRecordingStatusText(const CGameClient &GameClient, char *pBuf, size_t BufSize)
+	void BuildHudRecordingStatusText(const CGameClient &GameClient, char *pBuf, size_t BufSize)
 	{
 		pBuf[0] = '\0';
 
-		const auto &&AppendRecorderInfo = [&](int Recorder, const char *pName) {
+		const auto AppendRecorderInfo = [&](int Recorder, const char *pName) {
 			if(GameClient.DemoRecorder(Recorder)->IsRecording())
 			{
 				char aTime[32];
@@ -366,7 +302,6 @@ namespace
 		AppendRecorderInfo(RECORDER_RACE, Localize("Race"));
 		AppendRecorderInfo(RECORDER_AUTO, Localize("Auto"));
 		AppendRecorderInfo(RECORDER_REPLAYS, Localize("Replay"));
-		return pBuf[0] != '\0';
 	}
 
 	bool ShouldRenderHudLocalTime(const CGameClient &GameClient)
@@ -401,22 +336,28 @@ namespace
 		}
 
 		constexpr int NumSegments = 20;
-		constexpr float Pi = 3.14159265359f;
-		const float SegmentAngle = Pi / 2.0f / NumSegments;
+		// 各胶囊的半径可以随动画变化，四分之一圆的采样方向和分段数固定。
+		static const auto s_aArc = [] {
+			constexpr float SegmentAngle = pi / 2.0f / NumSegments;
+			std::array<vec2, NumSegments + 1> aArc;
+			for(int i = 0; i <= NumSegments; ++i)
+			{
+				const float Angle = i * SegmentAngle;
+				aArc[i] = vec2(std::cos(Angle), std::sin(Angle));
+			}
+			return aArc;
+		}();
 		std::array<IGraphics::CFreeformItem, NumSegments * 2> aFreeform;
 		int NumFreeformItems = 0;
 
 		for(int i = 0; i < NumSegments; i += 2)
 		{
-			const float A1 = i * SegmentAngle;
-			const float A2 = (i + 1) * SegmentAngle;
-			const float A3 = (i + 2) * SegmentAngle;
-			const float Ca1 = std::cos(A1);
-			const float Ca2 = std::cos(A2);
-			const float Ca3 = std::cos(A3);
-			const float Sa1 = std::sin(A1);
-			const float Sa2 = std::sin(A2);
-			const float Sa3 = std::sin(A3);
+			const float Ca1 = s_aArc[i].x;
+			const float Ca2 = s_aArc[i + 1].x;
+			const float Ca3 = s_aArc[i + 2].x;
+			const float Sa1 = s_aArc[i].y;
+			const float Sa2 = s_aArc[i + 1].y;
+			const float Sa3 = s_aArc[i + 2].y;
 
 			if(Corners & IGraphics::CORNER_TL)
 				aFreeform[NumFreeformItems++] = IGraphics::CFreeformItem(
@@ -992,8 +933,6 @@ namespace
 CHud::CHud()
 {
 	m_DDRaceEffectsTextContainerIndex.Reset();
-	m_PlayerAngleTextContainerIndex.Reset();
-	m_PlayerPrevAngle = -INFINITY;
 	m_DiagnosticLossSignature = UINT64_MAX;
 	m_LocalTimeV2AnimState.Reset();
 	m_MediaIslandAnimState.Reset();
@@ -1005,14 +944,6 @@ CHud::CHud()
 	m_HookCountdownRing.Reset();
 	m_MediaIslandMuteState.Reset();
 	m_vLocalTimeLayoutChildrenScratch.resize(1);
-
-	for(int i = 0; i < 2; i++)
-	{
-		m_aPlayerSpeedTextContainers[i].Reset();
-		m_aPlayerPrevSpeed[i] = -INFINITY;
-		m_aPlayerPositionContainers[i].Reset();
-		m_aPlayerPrevPosition[i] = -INFINITY;
-	}
 }
 
 void CHud::HandleSpamProtectionMessage(const char *pMessage)
@@ -1060,6 +991,9 @@ void CHud::HandleSpamProtectionMessage(const char *pMessage)
 
 void CHud::ResetHudContainers()
 {
+	m_FrameLabels.BeginFrame();
+	m_TimerMetrics.reset();
+	m_TimerCentiseconds.reset();
 	for(auto &ScoreInfo : m_aScoreInfo)
 	{
 		TextRender()->DeleteTextContainer(ScoreInfo.m_OptionalNameTextContainerIndex);
@@ -1071,15 +1005,7 @@ void CHud::ResetHudContainers()
 	}
 
 	TextRender()->DeleteTextContainer(m_DDRaceEffectsTextContainerIndex);
-	TextRender()->DeleteTextContainer(m_PlayerAngleTextContainerIndex);
-	m_PlayerPrevAngle = -INFINITY;
-	for(int i = 0; i < 2; i++)
-	{
-		TextRender()->DeleteTextContainer(m_aPlayerSpeedTextContainers[i]);
-		m_aPlayerPrevSpeed[i] = -INFINITY;
-		TextRender()->DeleteTextContainer(m_aPlayerPositionContainers[i]);
-		m_aPlayerPrevPosition[i] = -INFINITY;
-	}
+	ResetMovementLabels();
 
 	m_DiagnosticLossSignature = UINT64_MAX;
 	m_LocalTimeV2AnimState.Reset();
@@ -1115,10 +1041,7 @@ void CHud::OnReset()
 	m_ShowFinishTime = false;
 	m_aPlayerRecord[0] = -1.0f;
 	m_aPlayerRecord[1] = -1.0f;
-	m_aPlayerSpeed[0] = 0;
-	m_aPlayerSpeed[1] = 0;
-	m_aLastPlayerSpeedChange[0] = ESpeedChange::NONE;
-	m_aLastPlayerSpeedChange[1] = ESpeedChange::NONE;
+	m_SpeedFeedback = {};
 	m_LastSpectatorCountTick = 0;
 	for(auto &Progress : m_aIslandMapProgress)
 		Progress.Reset();
@@ -1146,7 +1069,8 @@ void CHud::OnInit()
 
 	m_HudQuadContainerIndex = Graphics()->CreateQuadContainer(false);
 	Graphics()->QuadsSetSubset(0, 0, 1, 1);
-	PrepareAmmoHealthAndArmorQuads();
+	// 居中的精灵放在容器前缀，允许图形后端按原顺序合并不同贴图。
+	PreparePlayerStateQuads();
 
 	// all cursors for the different weapons
 	for(int i = 0; i < NUM_WEAPONS; ++i)
@@ -1159,7 +1083,7 @@ void CHud::OnInit()
 	// the flags
 	m_FlagOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 8.f, 16.f);
 
-	PreparePlayerStateQuads();
+	PrepareAmmoHealthAndArmorQuads();
 
 	Graphics()->QuadContainerUpload(m_HudQuadContainerIndex);
 }
@@ -1182,9 +1106,92 @@ void CHud::OnRelease()
 	m_MediaIslandFrameCache.Reset();
 }
 
+const SHudGameTimerInfo &CHud::GameTimerInfo() const
+{
+	if(m_FrameLabels.m_Timer)
+		return *m_FrameLabels.m_Timer;
+	auto &Result = m_FrameLabels.m_Timer.emplace();
+	if(!g_Config.m_ClShowhudTimer)
+		return Result;
+
+	qm_hud::STimerSample Sample;
+	CRankGhost::SViewState ViewState;
+	if(GameClient()->m_RankGhost.GetViewState(ViewState))
+	{
+		// Rank 1 的独立播放头仍按浮点秒四舍五入到百分秒。
+		Sample = qm_hud::STimerSample::Rank(ViewState.m_CurSeconds);
+	}
+	else
+	{
+		const auto *pInfo = GameClient()->m_Snap.m_pGameInfoObj;
+		if(!pInfo || (pInfo->m_GameStateFlags & GAMESTATEFLAG_SUDDENDEATH))
+			return Result;
+		Sample = qm_hud::STimerSample::Game(*pInfo, Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
+	}
+
+	if(m_TimerCentiseconds != Sample.m_Centiseconds)
+	{
+		str_time(Sample.m_Centiseconds, TIME_DAYS, m_aTimerText, sizeof(m_aTimerText));
+		m_TimerCentiseconds = Sample.m_Centiseconds;
+	}
+	str_copy(Result.m_aText, m_aTimerText);
+
+	// 固定各时间段的占宽，避免数字抖动。切换字体、图集或缩放后重新量取。
+	const auto Layout = TextRender()->GetTextContainerLayout();
+	const auto Revision = TextRender()->GlyphAtlasRevision();
+	if(!m_TimerMetrics || m_TimerMetrics->m_Layout != Layout || m_TimerMetrics->m_AtlasRevision != Revision)
+	{
+		auto &Metrics = m_TimerMetrics.emplace();
+		Metrics.m_Layout = Layout;
+		Metrics.m_AtlasRevision = Revision;
+		constexpr const char *apPatterns[] = {"00:00", "00:00:00", "0d 00:00:00", "00d 00:00:00", "000d 00:00:00"};
+		for(size_t i = 0; i < Metrics.m_aWidths.size(); ++i)
+			Metrics.m_aWidths[i] = TextRender()->TextWidth(Result.m_FontSize, apPatterns[i], -1, -1.0f);
+	}
+	const auto &aWidths = m_TimerMetrics->m_aWidths;
+	Result.m_W = qm_race_timing::GameTimerTextWidth(Sample.m_Centiseconds, aWidths[0], aWidths[1], aWidths[2], aWidths[3], aWidths[4]);
+	if(Result.m_W <= 0.0f)
+		m_TimerMetrics.reset();
+	Result.m_X = m_Width * 0.5f - Result.m_W * 0.5f;
+	Result.m_IsCritical = Sample.m_Critical;
+	Result.m_Alpha = Sample.m_Blink && (2 * time_get() / time_freq()) % 2 ? 0.5f : 1.0f;
+	Result.m_Visible = true;
+	return Result;
+}
+
+const char *CHud::RecordingText() const
+{
+	if(!m_FrameLabels.m_Recording)
+	{
+		auto &aText = m_FrameLabels.m_Recording.emplace();
+		BuildHudRecordingStatusText(*GameClient(), aText.data(), aText.size());
+	}
+	return m_FrameLabels.m_Recording->data();
+}
+
+const char *CHud::IslandTeamText() const
+{
+	if(!m_FrameLabels.m_Team)
+	{
+		auto &aText = m_FrameLabels.m_Team.emplace();
+		BuildHudTeamText(*GameClient(), aText.data(), aText.size());
+	}
+	return m_FrameLabels.m_Team->data();
+}
+
+const char *CHud::LocalTimeText() const
+{
+	if(!m_FrameLabels.m_LocalTime)
+	{
+		auto &aText = m_FrameLabels.m_LocalTime.emplace();
+		QmFormatLocalTime(aText.data(), static_cast<int>(aText.size()), g_Config.m_QmShowLocalTimeSeconds != 0);
+	}
+	return m_FrameLabels.m_LocalTime->data();
+}
+
 void CHud::RenderGameTimer()
 {
-	SHudGameTimerInfo TimerInfo = BuildHudGameTimerInfo(*GameClient(), *Client(), TextRender(), m_Width);
+	SHudGameTimerInfo TimerInfo = GameTimerInfo();
 	const bool Preview = GameClient()->m_HudEditor.IsActive() && g_Config.m_ClShowhudTimer && !TimerInfo.m_Visible;
 	if(!TimerInfo.m_Visible && !Preview)
 		return;
@@ -1194,7 +1201,6 @@ void CHud::RenderGameTimer()
 		TimerInfo.m_FontSize = 10.0f;
 		TimerInfo.m_W = TextRender()->TextWidth(TimerInfo.m_FontSize, TimerInfo.m_aText, -1, -1.0f);
 		TimerInfo.m_X = m_Width * 0.5f - TimerInfo.m_W * 0.5f;
-		TimerInfo.m_Left = TimerInfo.m_X;
 		TimerInfo.m_Visible = true;
 		TimerInfo.m_Alpha = 1.0f;
 		TimerInfo.m_IsCritical = false;
@@ -1230,9 +1236,9 @@ void CHud::RenderGameTimer()
 	constexpr float StatusDotGap = QmHudMediaIslandScaled(4.0f);
 	constexpr float StatusFontSize = QmHudMediaIslandScaled(5.3f);
 
-	char aRecordingBuf[512];
-	const bool ShowRecordingStatus = BuildHudRecordingStatusText(*GameClient(), aRecordingBuf, sizeof(aRecordingBuf));
-	const float StatusTextWidth = ShowRecordingStatus ? std::round(TextRender()->TextBoundingBox(StatusFontSize, aRecordingBuf).m_W) : 0.0f;
+	const char *pRecordingText = RecordingText();
+	const bool ShowRecordingStatus = pRecordingText[0] != '\0';
+	const float StatusTextWidth = ShowRecordingStatus ? std::round(TextRender()->TextBoundingBox(StatusFontSize, pRecordingText).m_W) : 0.0f;
 	const float RawCollapsedWidth = StatusPaddingLeft + StatusDotSize + StatusPaddingRight;
 	const float RawExpandedWidth = StatusPaddingLeft + StatusDotSize + StatusDotGap + StatusTextWidth + StatusPaddingRight;
 	const bool ScoreboardExpanded = GameClient()->m_Scoreboard.IsActive();
@@ -1294,7 +1300,7 @@ void CHud::RenderGameTimer()
 			const float TextX = StatusSectionX + StatusPaddingLeft + StatusDotSize + StatusDotGap;
 			const float TextY = TimerCapsule.m_BoxY + (TimerCapsule.m_BoxH - StatusFontSize) * 0.5f - QmHudMediaIslandScaled(0.5f);
 			TextRender()->TextColor(0.97f, 0.98f, 1.0f, 0.90f * StatusTextAlpha);
-			TextRender()->Text(TextX, TextY, StatusFontSize, aRecordingBuf, -1.0f);
+			TextRender()->Text(TextX, TextY, StatusFontSize, pRecordingText, -1.0f);
 		}
 	}
 
@@ -1644,9 +1650,13 @@ void CHud::RenderWarmupTimer()
 	char aBuf[256];
 	float FontSize = 20.0f;
 	float w = TextRender()->TextWidth(FontSize, Localize("Warmup"), -1, -1.0f);
-	const int Seconds = GameClient()->m_Snap.m_pGameInfoObj->m_WarmupTimer / Client()->GameTickSpeed();
+	const int TickSpeed = Client()->GameTickSpeed();
+	if(TickSpeed <= 0)
+		return;
+	const int Warmup = GameClient()->m_Snap.m_pGameInfoObj->m_WarmupTimer;
+	const int Seconds = Warmup / TickSpeed;
 	if(Seconds < 5)
-		str_format(aBuf, sizeof(aBuf), "%d.%d", Seconds, (GameClient()->m_Snap.m_pGameInfoObj->m_WarmupTimer * 10 / Client()->GameTickSpeed()) % 10);
+		str_format(aBuf, sizeof(aBuf), "%d.%d", Seconds, static_cast<int>(static_cast<int64_t>(Warmup) * 10 / TickSpeed % 10));
 	else
 		str_format(aBuf, sizeof(aBuf), "%d", Seconds);
 	const float LabelWidth = w;
@@ -2601,6 +2611,11 @@ void CHud::RenderFollowSwitchCountdowns()
 		return;
 	}
 
+	// 跟踪表清空后已有的环仍要淡出。完全空闲时无需准备候选数组或切换世界投影。
+	if(m_SwitchCountdownTracker.Empty() &&
+		std::none_of(m_aSwitchCountdownRings.begin(), m_aSwitchCountdownRings.end(), [](const auto &Ring) { return Ring.m_Initialized; }))
+		return;
+
 	std::array<SHudSwitchCountdownEntry, NUM_DUMMIES * 255> aCandidates{};
 	int CandidateCount = 0;
 	for(int Connection = 0; Connection < NUM_DUMMIES; ++Connection)
@@ -2776,8 +2791,9 @@ void CHud::UpdateHookCountdownTracker()
 	}
 
 	const auto &Local = GameClient()->m_aClients[ClientId];
-	const CNetObj_Character &Character = Local.RenderFrame().m_Cur;
-	const CNetObj_Character &Previous = Local.RenderFrame().m_Prev;
+	const auto &Frame = GameClient()->Scene().Character(ClientId);
+	const auto &Character = Frame.m_Cur;
+	const auto &Previous = Frame.m_Prev;
 	SQmHookCountdownInput Input;
 	Input.m_ClientId = ClientId;
 	Input.m_Connection = Connection;
@@ -2791,11 +2807,12 @@ void CHud::UpdateHookCountdownTracker()
 		// 与 CPlayers::RenderHook 共用位置来源，平滑幽灵模式下也贴住可见钩链。
 		if(GameClient()->PlayerGhostSettings().m_Swap && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
 			Input.m_TargetPosition = GameClient()->GetSmoothPos(HookedPlayer);
-		const float Intra = Local.RenderFrame().m_IsPredicted ? Client()->PredIntraGameTick(Connection) : Client()->IntraGameTick(Connection);
+		// 钩链端点使用已发布的显示角色，倒计时仍按连接自身的预测或快照时钟推进。
+		const float Intra = Frame.m_IsPredicted ? Client()->PredIntraGameTick(Connection) : Client()->IntraGameTick(Connection);
 		const bool SameGrab = Previous.m_HookState == HOOK_GRABBED && Previous.m_HookedPlayer == HookedPlayer;
 		Input.m_HookTick = QmHookCountdownInterpolatedTick(Previous.m_HookTick, Character.m_HookTick, Intra, SameGrab);
 		Input.m_HookDurationSeconds = GameClient()->m_aTuning[Connection].m_HookDuration;
-		Input.m_EndlessHook = Local.RenderFrame().m_IsPredictedLocal ? Local.m_Predicted.m_EndlessHook : Local.m_EndlessHook;
+		Input.m_EndlessHook = Frame.m_IsPredictedLocal ? Local.m_Predicted.m_EndlessHook : Local.m_EndlessHook;
 	}
 	m_HookCountdownRing.Update(Input, GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt);
 }
@@ -2933,76 +2950,27 @@ void CHud::RenderCursor()
 		Graphics()->QuadsSetRotation(0.0f);
 }
 
+qm_hud::SBarLayout CHud::BarLayout() const
+{
+	const auto &Info = GameClient()->m_GameInfo;
+	return qm_hud::SBarLayout::From(g_Config.m_ClShowhudHealthAmmo != 0, Info.m_HudHealthArmor, Info.m_HudAmmo);
+}
+
 void CHud::PrepareAmmoHealthAndArmorQuads()
 {
-	float x = 5;
-	float y = 5;
-	IGraphics::CQuadItem Array[10];
-
-	// ammo of the different weapons
-	for(int i = 0; i < NUM_WEAPONS; ++i)
-	{
-		// 0.6
-		for(int n = 0; n < 10; n++)
-			Array[n] = IGraphics::CQuadItem(x + n * 12, y, 10, 10);
-
-		m_aAmmoOffset[i] = Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-
-		// 0.7
-		if(i == WEAPON_GRENADE)
-		{
-			// special case for 0.7 grenade
-			for(int n = 0; n < 10; n++)
-				Array[n] = IGraphics::CQuadItem(1 + x + n * 12, y, 10, 10);
-		}
-		else
-		{
-			for(int n = 0; n < 10; n++)
-				Array[n] = IGraphics::CQuadItem(x + n * 12, y, 12, 12);
-		}
-
-		Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-	}
-
-	// health
-	for(int i = 0; i < 10; ++i)
-		Array[i] = IGraphics::CQuadItem(x + i * 12, y, 10, 10);
-	m_HealthOffset = Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-
-	// 0.7
-	for(int i = 0; i < 10; ++i)
-		Array[i] = IGraphics::CQuadItem(x + i * 12, y, 12, 12);
-	Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-
-	// empty health
-	for(int i = 0; i < 10; ++i)
-		Array[i] = IGraphics::CQuadItem(x + i * 12, y, 10, 10);
-	m_EmptyHealthOffset = Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-
-	// 0.7
-	for(int i = 0; i < 10; ++i)
-		Array[i] = IGraphics::CQuadItem(x + i * 12, y, 12, 12);
-	Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-
-	// armor meter
-	for(int i = 0; i < 10; ++i)
-		Array[i] = IGraphics::CQuadItem(x + i * 12, y + 12, 10, 10);
-	m_ArmorOffset = Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-
-	// 0.7
-	for(int i = 0; i < 10; ++i)
-		Array[i] = IGraphics::CQuadItem(x + i * 12, y + 12, 12, 12);
-	Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-
-	// empty armor meter
-	for(int i = 0; i < 10; ++i)
-		Array[i] = IGraphics::CQuadItem(x + i * 12, y + 12, 10, 10);
-	m_EmptyArmorOffset = Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-
-	// 0.7
-	for(int i = 0; i < 10; ++i)
-		Array[i] = IGraphics::CQuadItem(x + i * 12, y + 12, 12, 12);
-	Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
+	// 贴图决定满格、空格和武器种类。同一行只上传一次几何，0.7 榴弹保留原有横向偏移。
+	auto AddRow = [&](float X, float Y, float Size) {
+		IGraphics::CQuadItem aQuads[10];
+		for(int i = 0; i < 10; ++i)
+			aQuads[i] = IGraphics::CQuadItem(X + i * 12, Y, Size, Size);
+		return Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, aQuads, 10);
+	};
+	m_aHealthOffset[0] = AddRow(5, 5, 10);
+	m_aHealthOffset[1] = AddRow(5, 5, 12);
+	m_SixupGrenadeOffset = AddRow(6, 5, 10);
+	m_aArmorOffset[0] = AddRow(5, 17, 10);
+	m_aArmorOffset[1] = AddRow(5, 17, 12);
+	m_AirjumpOffset = AddRow(5, 29, 12);
 }
 
 void CHud::RenderAmmoHealthAndArmor(const CNetObj_Character *pCharacter)
@@ -3011,13 +2979,12 @@ void CHud::RenderAmmoHealthAndArmor(const CNetObj_Character *pCharacter)
 		return;
 
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-	bool IsSixupGameSkin = GameClient()->m_GameSkin.IsSixup();
-	int QuadOffsetSixup = (IsSixupGameSkin ? 10 : 0);
+	const bool Sixup = GameClient()->m_GameSkin.IsSixup();
+	const auto Layout = BarLayout();
 
 	if(GameClient()->m_GameInfo.m_HudAmmo)
 	{
 		// ammo display
-		float AmmoOffsetY = GameClient()->m_GameInfo.m_HudHealthArmor ? 24 : 0;
 		int CurWeapon = pCharacter->m_Weapon % NUM_WEAPONS;
 		// 0.7 only
 		if(CurWeapon == WEAPON_NINJA)
@@ -3032,50 +2999,35 @@ void CHud::RenderAmmoHealthAndArmor(const CNetObj_Character *pCharacter)
 		else if(CurWeapon >= 0 && GameClient()->m_GameSkin.m_aSpriteWeaponProjectiles[CurWeapon].IsValid())
 		{
 			Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeaponProjectiles[CurWeapon]);
-			if(AmmoOffsetY > 0)
-			{
-				Graphics()->RenderQuadContainerEx(m_HudQuadContainerIndex, m_aAmmoOffset[CurWeapon] + QuadOffsetSixup, std::clamp(pCharacter->m_AmmoCount, 0, 10), 0, AmmoOffsetY);
-			}
+			const int Offset = Sixup && CurWeapon == WEAPON_GRENADE ? m_SixupGrenadeOffset : m_aHealthOffset[Sixup];
+			const int Count = std::clamp(pCharacter->m_AmmoCount, 0, 10);
+			if(Layout.m_HealthHeight)
+				Graphics()->RenderQuadContainerEx(m_HudQuadContainerIndex, Offset, Count, 0, Layout.m_HealthHeight);
 			else
-			{
-				Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_aAmmoOffset[CurWeapon] + QuadOffsetSixup, std::clamp(pCharacter->m_AmmoCount, 0, 10));
-			}
+				Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, Offset, Count);
 		}
 	}
 
 	if(GameClient()->m_GameInfo.m_HudHealthArmor)
 	{
 		// health display
-		const int DisplayHealth = std::min(pCharacter->m_Health, 10);
+		const int DisplayHealth = std::clamp(pCharacter->m_Health, 0, 10);
 		Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteHealthFull);
-		Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_HealthOffset + QuadOffsetSixup, DisplayHealth);
+		Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_aHealthOffset[Sixup], DisplayHealth);
 		Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteHealthEmpty);
-		Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_EmptyHealthOffset + QuadOffsetSixup + DisplayHealth, 10 - DisplayHealth);
+		Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_aHealthOffset[Sixup] + DisplayHealth, 10 - DisplayHealth);
 
 		// armor display
-		const int DisplayArmor = std::min(pCharacter->m_Armor, 10);
+		const int DisplayArmor = std::clamp(pCharacter->m_Armor, 0, 10);
 		Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteArmorFull);
-		Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_ArmorOffset + QuadOffsetSixup, DisplayArmor);
+		Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_aArmorOffset[Sixup], DisplayArmor);
 		Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteArmorEmpty);
-		Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_ArmorOffset + QuadOffsetSixup + DisplayArmor, 10 - DisplayArmor);
+		Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_aArmorOffset[Sixup] + DisplayArmor, 10 - DisplayArmor);
 	}
 }
 
 void CHud::PreparePlayerStateQuads()
 {
-	float x = 5;
-	float y = 5 + 24;
-	IGraphics::CQuadItem Array[10];
-
-	// Quads for displaying the available and used jumps
-	for(int i = 0; i < 10; ++i)
-		Array[i] = IGraphics::CQuadItem(x + i * 12, y, 12, 12);
-	m_AirjumpOffset = Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-
-	for(int i = 0; i < 10; ++i)
-		Array[i] = IGraphics::CQuadItem(x + i * 12, y, 12, 12);
-	m_AirjumpEmptyOffset = Graphics()->QuadContainerAddQuads(m_HudQuadContainerIndex, Array, 10);
-
 	// Quads for displaying weapons
 	for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
 	{
@@ -3090,35 +3042,35 @@ void CHud::PreparePlayerStateQuads()
 	}
 
 	// Quads for displaying capabilities
-	m_EndlessJumpOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_EndlessHookOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_JetpackOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_TeleportGrenadeOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_TeleportGunOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_TeleportLaserOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
+	m_EndlessJumpOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_EndlessHookOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_JetpackOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_TeleportGrenadeOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_TeleportGunOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_TeleportLaserOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
 
 	// Quads for displaying prohibited capabilities
-	m_SoloOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_CollisionDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_HookHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_HammerHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_GunHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_ShotgunHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_GrenadeHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_LaserHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
+	m_SoloOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_CollisionDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_HookHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_HammerHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_GunHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_ShotgunHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_GrenadeHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_LaserHitDisabledOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
 
 	// Quads for displaying freeze status
-	m_DeepFrozenOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_LiveFrozenOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
+	m_DeepFrozenOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_LiveFrozenOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
 
 	// Quads for displaying dummy actions
-	m_DummyHammerOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_DummyCopyOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
+	m_DummyHammerOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_DummyCopyOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
 
 	// Quads for displaying team modes
-	m_PracticeModeOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_LockModeOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
-	m_Team0ModeOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 0.f, 0.f, 12.f, 12.f);
+	m_PracticeModeOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_LockModeOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
+	m_Team0ModeOffset = Graphics()->QuadContainerAddSprite(m_HudQuadContainerIndex, 12.f, 12.f);
 }
 
 QmHudMapProgress::ESurface CHud::MapProgressSurface() const
@@ -3210,21 +3162,16 @@ void CHud::EnsureMediaIslandFrameCache() const
 		return;
 	}
 
-	char aTeamBuf[32];
-	if(BuildHudTeamText(*GameClient(), aTeamBuf, sizeof(aTeamBuf)))
+	if(IslandTeamText()[0])
 	{
 		Cache.m_HasVisible = true;
 		return;
 	}
 
-	if(g_Config.m_ClShowhudTimer)
+	if(GameTimerInfo().m_Visible)
 	{
-		const SHudGameTimerInfo TimerInfo = BuildHudGameTimerInfo(*GameClient(), *Client(), TextRender(), m_Width);
-		if(TimerInfo.m_Visible)
-		{
-			Cache.m_HasVisible = true;
-			return;
-		}
+		Cache.m_HasVisible = true;
+		return;
 	}
 
 	Cache.m_HasVisible = (!g_Config.m_QmLyricsSeparateIsland && (Cache.m_ShowLyrics || Cache.m_LyricsActive)) || Cache.m_HasMediaState;
@@ -3302,22 +3249,21 @@ float CHud::GetTopIslandAvoidanceRight() const
 	}
 
 	const bool ShowLocalTime = ShouldRenderHudLocalTime(*GameClient());
-	const SHudGameTimerInfo TimerInfo = g_Config.m_ClShowhudTimer ? BuildHudGameTimerInfo(*GameClient(), *Client(), TextRender(), m_Width) : SHudGameTimerInfo{};
-	const SHudTopTimerCapsuleInfo TimerCapsule = BuildHudTopTimerCapsuleInfo(TimerInfo);
+	const SHudTopTimerCapsuleInfo TimerCapsule = BuildHudTopTimerCapsuleInfo(GameTimerInfo());
 	const auto &FrozenInfo = m_MediaIslandFrameCache.m_FrozenTeam;
 	const char *pFrozenSummary = m_FrozenSummary.Get(FrozenInfo, g_Config.m_QmShowFrozenText);
 	const bool ShowFrozenSummary = pFrozenSummary[0] != '\0';
 
-	char aRecordingBuf[512];
-	const bool ShowRecordingStatus = TimerCapsule.m_Visible && BuildHudRecordingStatusText(*GameClient(), aRecordingBuf, sizeof(aRecordingBuf));
+	const char *pRecordingText = TimerCapsule.m_Visible ? RecordingText() : "";
+	const bool ShowRecordingStatus = pRecordingText[0] != '\0';
 	const bool ScoreboardExpanded = GameClient()->m_Scoreboard.IsActive();
 	const SHudRecordingPresentation RecordingPresentation = QmHudRecordingPresentation(ShowRecordingStatus, ScoreboardExpanded, ShowLocalTime, ShowFrozenSummary);
 	const bool ShowInfoStack = RecordingPresentation.m_ShowInfoStack;
 	const int SpectatorCount = m_MediaIslandFrameCache.m_SpectatorCount;
 	const bool ShowSpectator = SpectatorCount > 0;
 	const bool ShowSpectatorSatellite = ShowSpectator || QmHudMediaIslandBlobProgressOf(m_MediaIslandAnimState.m_SpectatorLiquidSpring.m_Progress) > 0.0f;
-	char aTeamBuf[32];
-	const bool ShowTeam = BuildHudTeamText(*GameClient(), aTeamBuf, sizeof(aTeamBuf));
+	const char *pTeamText = IslandTeamText();
+	const bool ShowTeam = pTeamText[0] != '\0';
 
 	const CSystemMediaControls::SState &MediaState = m_MediaIslandFrameCache.m_MediaState;
 	const bool HasMediaState = m_MediaIslandFrameCache.m_HasMediaState;
@@ -3357,27 +3303,24 @@ float CHud::GetTopIslandAvoidanceRight() const
 	char aSpectatorBuf[16];
 	str_format(aSpectatorBuf, sizeof(aSpectatorBuf), "%d", ShowSpectator ? SpectatorCount : std::max(0, m_MediaIslandAnimState.m_SpectatorDisplayCount));
 
-	char aTimeBuf[16];
-	QmFormatLocalTime(aTimeBuf, sizeof(aTimeBuf), g_Config.m_QmShowLocalTimeSeconds != 0);
-	if(aTimeBuf[0] == '\0')
-		str_copy(aTimeBuf, "00:00", sizeof(aTimeBuf));
+	const char *pTimeText = ShowLocalTime ? LocalTimeText() : "";
 
 	const int Latency = LeftPlan.m_SignalSplitLeft ? HudConnectionLatency(Client(), GameClient()) : -1;
-	const auto Detail = BuildLeftWingDetail(LeftPlan, *TextRender(), MetaFontSize, Latency, pFrozenSummary, RecordingPresentation.m_ShowRecordingText ? aRecordingBuf : "REC");
+	const auto Detail = BuildLeftWingDetail(LeftPlan, *TextRender(), MetaFontSize, Latency, pFrozenSummary, RecordingPresentation.m_ShowRecordingText ? pRecordingText : "REC");
 	const bool ShowWaveform = HasMediaState;
 	const float TeamIconWidth = MetaFontSize;
 	const auto SpectatorInk = ShowSpectatorSatellite ? MeasureSpectatorInk(*TextRender(), SpectatorSatelliteIconSize, MetaFontSize, aSpectatorBuf) : SSpectatorInk{};
 	const float SpectatorSatelliteWidth = QmHudMediaIslandSpectatorContentLayout(0, 0, BaseIslandHeight, SpectatorSatellitePaddingX,
 		SpectatorInk.m_EyeWidth, SpectatorGap, SpectatorInk.m_CountWidth, 1.0f)
 						      .m_CapsuleWidth;
-	const float TeamTextWidth = ShowTeam ? TextRender()->TextWidth(MetaFontSize, aTeamBuf) : 0.0f;
+	const float TeamTextWidth = ShowTeam ? TextRender()->TextWidth(MetaFontSize, pTeamText) : 0.0f;
 	const float TeamWidth = ShowTeam ? TeamIconWidth + SpectatorGap + TeamTextWidth : 0.0f;
 	const float RawCollapsedStatusWidth = StatusPaddingLeft + StatusDotSize + StatusPaddingRight;
 	// 状态区行内容：本地时间 > 冻结摘要 > 录像状态；多出来的退到第二行。
 	// 计分板展开时录像详情不再顶掉本地时间（与 RenderMediaIsland 同源）。
-	const SHudInfoStackLines InfoStackLines = QmHudInfoStackLines(ShowLocalTime ? aTimeBuf : "",
+	const SHudInfoStackLines InfoStackLines = QmHudInfoStackLines(ShowLocalTime && !pTimeText[0] ? "00:00" : pTimeText,
 		ShowFrozenSummary && !LeftPlan.m_FrozenOnLeft ? pFrozenSummary : "",
-		RecordingPresentation.m_ShowRecordingText && !LeftPlan.m_RecordingOnLeft ? aRecordingBuf : "");
+		RecordingPresentation.m_ShowRecordingText && !LeftPlan.m_RecordingOnLeft ? pRecordingText : "");
 	const bool StackHasTwoRows = InfoStackLines.m_HasSecondary;
 	// 布局/测量按目标字号：单行 5.3，两行 4.4（见绘制处的分字号说明）。
 	const float InfoStackFontSize = StackHasTwoRows ? StackedStatusFontSize : StatusFontSize;
@@ -3714,10 +3657,9 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const bool ShowFrozenSummary = pFrozenSummary[0] != '\0';
 
 	const bool ShowLocalTime = ShouldRenderHudLocalTime(*GameClient());
-	const SHudGameTimerInfo TimerInfo = g_Config.m_ClShowhudTimer ? BuildHudGameTimerInfo(*GameClient(), *Client(), TextRender(), m_Width) : SHudGameTimerInfo{};
-	SHudTopTimerCapsuleInfo TimerCapsule = BuildHudTopTimerCapsuleInfo(TimerInfo);
-	char aRecordingBuf[512];
-	const bool ShowRecordingStatus = TimerCapsule.m_Visible && BuildHudRecordingStatusText(*GameClient(), aRecordingBuf, sizeof(aRecordingBuf));
+	SHudTopTimerCapsuleInfo TimerCapsule = BuildHudTopTimerCapsuleInfo(GameTimerInfo());
+	const char *pRecordingText = TimerCapsule.m_Visible ? RecordingText() : "";
+	const bool ShowRecordingStatus = pRecordingText[0] != '\0';
 	const bool ScoreboardExpanded = GameClient()->m_Scoreboard.IsActive();
 	const SHudRecordingPresentation RecordingPresentation = QmHudRecordingPresentation(ShowRecordingStatus, ScoreboardExpanded, ShowLocalTime, ShowFrozenSummary);
 	const bool ShowInfoStack = RecordingPresentation.m_ShowInfoStack;
@@ -3767,8 +3709,8 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	AnimState.m_SpectatorHadWatchers = ShowSpectator;
 	const bool HasSpectatorSatellitePresentation = ShowSpectator || QmHudMediaIslandBlobProgressOf(AnimState.m_SpectatorLiquidSpring.m_Progress) > 0.0f;
 	const bool HasSatellitePresentation = HadSatellitePresentation || HasSpectatorSatellitePresentation;
-	char aTeamBuf[32];
-	const bool ShowTeam = BuildHudTeamText(*GameClient(), aTeamBuf, sizeof(aTeamBuf));
+	const char *pTeamText = IslandTeamText();
+	const bool ShowTeam = pTeamText[0] != '\0';
 	const char *pLyricsIslandBuf = m_MediaIslandFrameCache.m_aLyrics;
 	const ColorRGBA &LyricsIslandColor = m_MediaIslandFrameCache.m_LyricsColor;
 	const bool ShowLyricsIslandLine = !HideLyrics && !g_Config.m_QmLyricsSeparateIsland && (m_MediaIslandFrameCache.m_ShowLyrics || LyricsActive);
@@ -3927,10 +3869,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	char aSpectatorBuf[16];
 	str_format(aSpectatorBuf, sizeof(aSpectatorBuf), "%d", std::max(0, AnimState.m_SpectatorDisplayCount));
 
-	char aTimeBuf[16];
-	QmFormatLocalTime(aTimeBuf, sizeof(aTimeBuf), g_Config.m_QmShowLocalTimeSeconds != 0);
-	if(aTimeBuf[0] == '\0')
-		str_copy(aTimeBuf, "00:00", sizeof(aTimeBuf));
+	const char *pTimeText = ShowLocalTime ? LocalTimeText() : "";
 
 	const int Checkpoint = GetDisplayedCheckpoint(*GameClient());
 	char aCheckpointBuf[16];
@@ -3967,7 +3906,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const float MaxUnifiedWidth = std::max(0.0f, m_Width - ScreenPadding * 2.0f);
 	const float MaxTitleWidth = std::clamp(m_Width * 0.18f * QmHudMediaIslandDesignScale, QmHudMediaIslandScaled(42.0f), QmHudMediaIslandScaled(88.0f));
 	const int Latency = LeftPlan.m_SignalSplitLeft ? HudConnectionLatency(Client(), GameClient()) : -1;
-	const auto Detail = BuildLeftWingDetail(LeftPlan, *TextRender(), MetaFontSize, Latency, pFrozenSummary, RecordingPresentation.m_ShowRecordingText ? aRecordingBuf : "REC");
+	const auto Detail = BuildLeftWingDetail(LeftPlan, *TextRender(), MetaFontSize, Latency, pFrozenSummary, RecordingPresentation.m_ShowRecordingText ? pRecordingText : "REC");
 	const bool ShowWaveform = HasMediaState;
 	const float TeamIconWidth = MetaFontSize;
 	const float PlaceholderWidth = MetaFontSize;
@@ -3975,14 +3914,14 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const float SpectatorSatelliteWidth = QmHudMediaIslandSpectatorContentLayout(0, 0, BaseIslandHeight, SpectatorSatellitePaddingX,
 		SpectatorInk.m_EyeWidth, SpectatorGap, SpectatorInk.m_CountWidth, 1.0f)
 						      .m_CapsuleWidth;
-	const float TeamTextWidth = ShowTeam ? TextRender()->TextWidth(MetaFontSize, aTeamBuf) : 0.0f;
+	const float TeamTextWidth = ShowTeam ? TextRender()->TextWidth(MetaFontSize, pTeamText) : 0.0f;
 	const float TeamWidth = ShowTeam ? TeamIconWidth + SpectatorGap + TeamTextWidth : 0.0f;
 	const float RawCollapsedStatusWidth = StatusPaddingLeft + StatusDotSize + StatusPaddingRight;
 	// 状态区行内容：本地时间 > 冻结摘要 > 录像状态；多出来的退到第二行。
 	// 计分板展开时录像详情不再顶掉本地时间（与 GetTopIslandAvoidanceRight 同源）。
-	const SHudInfoStackLines InfoStackLines = QmHudInfoStackLines(ShowLocalTime ? aTimeBuf : "",
+	const SHudInfoStackLines InfoStackLines = QmHudInfoStackLines(ShowLocalTime && !pTimeText[0] ? "00:00" : pTimeText,
 		ShowFrozenSummary && !LeftPlan.m_FrozenOnLeft ? pFrozenSummary : "",
-		RecordingPresentation.m_ShowRecordingText && !LeftPlan.m_RecordingOnLeft ? aRecordingBuf : "");
+		RecordingPresentation.m_ShowRecordingText && !LeftPlan.m_RecordingOnLeft ? pRecordingText : "");
 	const bool StackHasTwoRows = InfoStackLines.m_HasSecondary;
 	// 次行文本留一份缓存：行数回落（录像结束/冻结解除）时靠它淡出，否则内容一消失
 	// 就只剩硬切，StackBlend 的过渡也就没有可渲染的对象了。
@@ -4974,7 +4913,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 				{
 					TextRender()->TextColor(1.0f, 1.0f, 1.0f, 0.82f * EntranceContentAlpha);
 					Ui()->DrawQmIconAt(TeamX, MetaY, MetaFontSize, EQmIcon::USERS, FontIcons::FONT_ICON_USERS, TextRender()->GetTextColor());
-					TextRender()->Text(TeamX + TeamIconWidth + SpectatorGap, MetaY, MetaFontSize, aTeamBuf, -1.0f);
+					TextRender()->Text(TeamX + TeamIconWidth + SpectatorGap, MetaY, MetaFontSize, pTeamText, -1.0f);
 				}
 
 				if(LeftWing.m_ShowDetail)
@@ -5269,15 +5208,12 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 void CHud::RenderPlayerState(const int ClientId)
 {
 	CQmPlayerStateHudBounds VisibleBounds;
-	const auto RenderStatusIcon = [&](int QuadOffset, float X, float Y) {
-		Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, QuadOffset, X, Y);
-		VisibleBounds.AddRect({X, Y, 12.0f, 12.0f});
-	};
+	const auto Layout = BarLayout();
 	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
 	const bool FastPracticeParticipant = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId);
 
-	// pCharacter contains the predicted character for local players or the last snap for players who are spectated
-	CCharacterCore *pCharacter = &GameClient()->m_aClients[ClientId].m_Predicted;
+	// 持有武器和能力仍来自常规角色核心，选中态与跳跃图标跟随场景发布的显示角色。
+	const CCharacterCore *pCharacter = &GameClient()->m_aClients[ClientId].m_Predicted;
 	const CNetObj_Character *pPlayer = &GameClient()->Scene().Character(ClientId).m_Cur;
 	int TotalJumpsToDisplay = 0;
 	if(g_Config.m_ClShowhudJumpsIndicator)
@@ -5323,73 +5259,53 @@ void CHud::RenderPlayerState(const int ClientId)
 		}
 
 		// render available and used jumps
-		int JumpsOffsetY = ((GameClient()->m_GameInfo.m_HudHealthArmor && g_Config.m_ClShowhudHealthAmmo ? 24 : 0) +
-				    (GameClient()->m_GameInfo.m_HudAmmo && g_Config.m_ClShowhudHealthAmmo ? 12 : 0));
+		const int JumpsOffsetY = Layout.Height();
 		VisibleBounds.AddRect({5.0f, 29.0f + JumpsOffsetY, TotalJumpsToDisplay * 12.0f, 12.0f});
 		if(JumpsOffsetY > 0)
 		{
 			Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudAirjump);
 			Graphics()->RenderQuadContainerEx(m_HudQuadContainerIndex, m_AirjumpOffset, AvailableJumpsToDisplay, 0, JumpsOffsetY);
 			Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudAirjumpEmpty);
-			Graphics()->RenderQuadContainerEx(m_HudQuadContainerIndex, m_AirjumpEmptyOffset + AvailableJumpsToDisplay, TotalJumpsToDisplay - AvailableJumpsToDisplay, 0, JumpsOffsetY);
+			Graphics()->RenderQuadContainerEx(m_HudQuadContainerIndex, m_AirjumpOffset + AvailableJumpsToDisplay, TotalJumpsToDisplay - AvailableJumpsToDisplay, 0, JumpsOffsetY);
 		}
 		else
 		{
 			Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudAirjump);
 			Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_AirjumpOffset, AvailableJumpsToDisplay);
 			Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudAirjumpEmpty);
-			Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_AirjumpEmptyOffset + AvailableJumpsToDisplay, TotalJumpsToDisplay - AvailableJumpsToDisplay);
+			Graphics()->RenderQuadContainer(m_HudQuadContainerIndex, m_AirjumpOffset + AvailableJumpsToDisplay, TotalJumpsToDisplay - AvailableJumpsToDisplay);
 		}
 	}
 
-	float x = 5 + 12;
-	float y = (5 + 12 + (GameClient()->m_GameInfo.m_HudHealthArmor && g_Config.m_ClShowhudHealthAmmo ? 24 : 0) +
-		   (GameClient()->m_GameInfo.m_HudAmmo && g_Config.m_ClShowhudHealthAmmo ? 12 : 0));
-
-	// render weapons
+	const auto Weapons = qm_hud_weapon_bar::SLayout::Build(pCharacter->m_aWeapons);
+	const float WeaponRight = Weapons.m_Right;
+	float y = Layout.WeaponsY();
 	{
-		constexpr float aWeaponWidth[NUM_WEAPONS] = {16, 12, 12, 12, 12, 12};
-		constexpr float aWeaponInitialOffset[NUM_WEAPONS] = {-3, -4, -1, -1, -2, -4};
-		std::array<qm_hud_weapon_bar::SWeaponTarget, NUM_WEAPONS> aWeaponTargets{};
-		float WeaponLayoutX = x;
-		bool InitialOffsetAdded = false;
-		for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
-		{
-			if(!pCharacter->m_aWeapons[Weapon].m_Got)
-				continue;
-			if(!InitialOffsetAdded)
-			{
-				WeaponLayoutX += aWeaponInitialOffset[Weapon];
-				InitialOffsetAdded = true;
-			}
-			aWeaponTargets[Weapon] = {true, WeaponLayoutX};
-			WeaponLayoutX += aWeaponWidth[Weapon];
-		}
-
 		const float Dt = std::clamp(GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt, 0.0f, qm_hud_weapon_bar::MAX_FRAME_DT);
-		m_WeaponBarAnim.Update(ClientId, pPlayer->m_Weapon, aWeaponTargets, g_Config.m_QmUiMotionLevel, Dt);
+		m_WeaponBarAnim.Update(ClientId, pPlayer->m_Weapon, Weapons.m_aTargets, g_Config.m_QmUiMotionLevel, Dt);
 		VisibleBounds.AddWeaponBar(m_WeaponBarAnim, y, m_aWeaponHudSize);
 		const int ActiveWeapon = m_WeaponBarAnim.ActiveWeapon();
-		const auto RenderWeapon = [&](int Weapon) {
+		// 切枪时允许旧图标继续淡出，当前武器最后绘制，保留相邻图标重叠时的顺序。
+		std::array<IGraphics::SSpriteLayer, NUM_WEAPONS> aLayers;
+		size_t Count = 0;
+		auto AddWeapon = [&](int Weapon) {
 			const auto &Slot = m_WeaponBarAnim.Slot(Weapon);
 			if(Slot.m_Alpha <= 0.0f)
 				return;
-			Graphics()->SetColor(1.0f, 1.0f, 1.0f, Slot.m_Alpha);
-			Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpritePickupWeapons[Weapon]);
-			Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aWeaponOffset[Weapon], Slot.m_PosX, y, Slot.m_Scale, Slot.m_Scale);
+			aLayers[Count++] = {GameClient()->m_GameSkin.m_aSpritePickupWeapons[Weapon], m_aWeaponOffset[Weapon],
+				vec2(Slot.m_PosX, y), vec2(Slot.m_Scale, Slot.m_Scale), ColorRGBA(1.0f, 1.0f, 1.0f, Slot.m_Alpha), pi * 7 / 4};
 		};
-
-		Graphics()->QuadsSetRotation(pi * 7 / 4);
 		for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
 		{
 			if(Weapon != ActiveWeapon)
-				RenderWeapon(Weapon);
+				AddWeapon(Weapon);
 		}
 		if(ActiveWeapon >= 0)
-			RenderWeapon(ActiveWeapon);
+			AddWeapon(ActiveWeapon);
+		if(Count)
+			Graphics()->RenderSpriteLayers(m_HudQuadContainerIndex, {aLayers.data(), Count});
 		Graphics()->QuadsSetRotation(0);
 		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-		x = WeaponLayoutX;
 
 		if(pCharacter->m_aWeapons[WEAPON_NINJA].m_Got)
 		{
@@ -5398,8 +5314,8 @@ void CHud::RenderPlayerState(const int ClientId)
 			const float NinjaProgress = QmHudNinjaProgress(EndTick, Client()->GameTick(g_Config.m_ClDummy), DurationTicks);
 			if(NinjaProgress > 0.0f && GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo)
 			{
-				RenderNinjaBarPos(x, y - 12, 6.f, 24.f, NinjaProgress);
-				VisibleBounds.AddRect({x, y - 12.0f, 6.0f, 24.0f});
+				RenderNinjaBarPos(WeaponRight, y - 12, 6.f, 24.f, NinjaProgress);
+				VisibleBounds.AddRect({WeaponRight, y - 12.0f, 6.0f, 24.0f});
 			}
 		}
 	}
@@ -5407,158 +5323,42 @@ void CHud::RenderPlayerState(const int ClientId)
 	if(!g_Config.m_QmHudIslandEnabled)
 	{
 		constexpr float LegacyMediaBottomGap = 4.0f;
-		const float MediaBottomY = RenderLegacyMediaInfoAt(x + 4.0f, y);
+		const float MediaBottomY = RenderLegacyMediaInfoAt(WeaponRight + 4.0f, y);
 		y = std::max(y, MediaBottomY - 12.0f + LegacyMediaBottomGap);
 	}
 
-	// render capabilities
-	x = 5;
-	y += 12;
-	if(TotalJumpsToDisplay > 0)
-	{
-		y += 12;
-	}
-	bool HasCapabilities = false;
-	if(pCharacter->m_EndlessJump)
-	{
-		HasCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudEndlessJump);
-		RenderStatusIcon(m_EndlessJumpOffset, x, y);
-		x += 12;
-	}
-	if(pCharacter->m_EndlessHook)
-	{
-		HasCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudEndlessHook);
-		RenderStatusIcon(m_EndlessHookOffset, x, y);
-		x += 12;
-	}
-	if(pCharacter->m_Jetpack)
-	{
-		HasCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudJetpack);
-		RenderStatusIcon(m_JetpackOffset, x, y);
-		x += 12;
-	}
-	if(pCharacter->m_HasTelegunGun && pCharacter->m_aWeapons[WEAPON_GUN].m_Got)
-	{
-		HasCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudTeleportGun);
-		RenderStatusIcon(m_TeleportGunOffset, x, y);
-		x += 12;
-	}
-	if(pCharacter->m_HasTelegunGrenade && pCharacter->m_aWeapons[WEAPON_GRENADE].m_Got)
-	{
-		HasCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudTeleportGrenade);
-		RenderStatusIcon(m_TeleportGrenadeOffset, x, y);
-		x += 12;
-	}
-	if(pCharacter->m_HasTelegunLaser && pCharacter->m_aWeapons[WEAPON_LASER].m_Got)
-	{
-		HasCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudTeleportLaser);
-		RenderStatusIcon(m_TeleportLaserOffset, x, y);
-	}
+	const auto &Skin = GameClient()->m_HudSkin;
+	const auto &Snap = GameClient()->m_Snap.m_aCharacters[ClientId];
+	const int Flags = Snap.m_HasExtendedDisplayInfo ? Snap.m_ExtendedData.m_Flags : 0;
+	const auto &aWeapons = pCharacter->m_aWeapons;
+	const bool TeleGun = pCharacter->m_HasTelegunGun && aWeapons[WEAPON_GUN].m_Got;
+	qm_hud::CStatusRows Rows(y + 12.0f + (TotalJumpsToDisplay > 0 ? 12.0f : 0.0f));
+	Rows.Add(pCharacter->m_EndlessJump, Skin.m_SpriteHudEndlessJump, m_EndlessJumpOffset);
+	Rows.Add(pCharacter->m_EndlessHook, Skin.m_SpriteHudEndlessHook, m_EndlessHookOffset);
+	Rows.Add(pCharacter->m_Jetpack, Skin.m_SpriteHudJetpack, m_JetpackOffset);
+	Rows.Add(TeleGun, Skin.m_SpriteHudTeleportGun, m_TeleportGunOffset);
+	Rows.Add(pCharacter->m_HasTelegunGrenade && aWeapons[WEAPON_GRENADE].m_Got, Skin.m_SpriteHudTeleportGrenade, m_TeleportGrenadeOffset);
+	Rows.Add(pCharacter->m_HasTelegunLaser && aWeapons[WEAPON_LASER].m_Got, Skin.m_SpriteHudTeleportLaser, m_TeleportLaserOffset);
+	Rows.NextRow();
+	Rows.Add(pCharacter->m_Solo, Skin.m_SpriteHudSolo, m_SoloOffset);
+	Rows.Add(pCharacter->m_CollisionDisabled, Skin.m_SpriteHudCollisionDisabled, m_CollisionDisabledOffset);
+	Rows.Add(pCharacter->m_HookHitDisabled, Skin.m_SpriteHudHookHitDisabled, m_HookHitDisabledOffset);
+	Rows.Add(pCharacter->m_HammerHitDisabled, Skin.m_SpriteHudHammerHitDisabled, m_HammerHitDisabledOffset);
+	Rows.Add(pCharacter->m_GrenadeHitDisabled && TeleGun, Skin.m_SpriteHudGunHitDisabled, m_GunHitDisabledOffset);
+	Rows.Add(pCharacter->m_ShotgunHitDisabled && aWeapons[WEAPON_SHOTGUN].m_Got, Skin.m_SpriteHudShotgunHitDisabled, m_ShotgunHitDisabledOffset);
+	Rows.Add(pCharacter->m_GrenadeHitDisabled && aWeapons[WEAPON_GRENADE].m_Got, Skin.m_SpriteHudGrenadeHitDisabled, m_GrenadeHitDisabledOffset);
+	Rows.Add(pCharacter->m_LaserHitDisabled && aWeapons[WEAPON_LASER].m_Got, Skin.m_SpriteHudLaserHitDisabled, m_LaserHitDisabledOffset);
+	Rows.NextRow();
+	Rows.Add(Flags & CHARACTERFLAG_LOCK_MODE, Skin.m_SpriteHudLockMode, m_LockModeOffset);
+	Rows.Add((Flags & CHARACTERFLAG_PRACTICE_MODE) || FastPracticeParticipant, Skin.m_SpriteHudPracticeMode, m_PracticeModeOffset);
+	Rows.Add(Flags & CHARACTERFLAG_TEAM0_MODE, Skin.m_SpriteHudTeam0Mode, m_Team0ModeOffset);
+	Rows.Add(pCharacter->m_DeepFrozen, Skin.m_SpriteHudDeepFrozen, m_DeepFrozenOffset);
+	Rows.Add(pCharacter->m_LiveFrozen, Skin.m_SpriteHudLiveFrozen, m_LiveFrozenOffset);
 
-	// render prohibited capabilities
-	x = 5;
-	if(HasCapabilities)
-	{
-		y += 12;
-	}
-	bool HasProhibitedCapabilities = false;
-	if(pCharacter->m_Solo)
-	{
-		HasProhibitedCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudSolo);
-		RenderStatusIcon(m_SoloOffset, x, y);
-		x += 12;
-	}
-	if(pCharacter->m_CollisionDisabled)
-	{
-		HasProhibitedCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudCollisionDisabled);
-		RenderStatusIcon(m_CollisionDisabledOffset, x, y);
-		x += 12;
-	}
-	if(pCharacter->m_HookHitDisabled)
-	{
-		HasProhibitedCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudHookHitDisabled);
-		RenderStatusIcon(m_HookHitDisabledOffset, x, y);
-		x += 12;
-	}
-	if(pCharacter->m_HammerHitDisabled)
-	{
-		HasProhibitedCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudHammerHitDisabled);
-		RenderStatusIcon(m_HammerHitDisabledOffset, x, y);
-		x += 12;
-	}
-	if((pCharacter->m_GrenadeHitDisabled && pCharacter->m_HasTelegunGun && pCharacter->m_aWeapons[WEAPON_GUN].m_Got))
-	{
-		HasProhibitedCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudGunHitDisabled);
-		RenderStatusIcon(m_LaserHitDisabledOffset, x, y);
-		x += 12;
-	}
-	if((pCharacter->m_ShotgunHitDisabled && pCharacter->m_aWeapons[WEAPON_SHOTGUN].m_Got))
-	{
-		HasProhibitedCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudShotgunHitDisabled);
-		RenderStatusIcon(m_ShotgunHitDisabledOffset, x, y);
-		x += 12;
-	}
-	if((pCharacter->m_GrenadeHitDisabled && pCharacter->m_aWeapons[WEAPON_GRENADE].m_Got))
-	{
-		HasProhibitedCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudGrenadeHitDisabled);
-		RenderStatusIcon(m_GrenadeHitDisabledOffset, x, y);
-		x += 12;
-	}
-	if((pCharacter->m_LaserHitDisabled && pCharacter->m_aWeapons[WEAPON_LASER].m_Got))
-	{
-		HasProhibitedCapabilities = true;
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudLaserHitDisabled);
-		RenderStatusIcon(m_LaserHitDisabledOffset, x, y);
-	}
-
-	// render dummy actions and freeze state
-	x = 5;
-	if(HasProhibitedCapabilities)
-	{
-		y += 12;
-	}
-	if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo && GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_LOCK_MODE)
-	{
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudLockMode);
-		RenderStatusIcon(m_LockModeOffset, x, y);
-		x += 12;
-	}
-	if((GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo && GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_PRACTICE_MODE) || FastPracticeParticipant)
-	{
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudPracticeMode);
-		RenderStatusIcon(m_PracticeModeOffset, x, y);
-		x += 12;
-	}
-	if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo && GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_TEAM0_MODE)
-	{
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudTeam0Mode);
-		RenderStatusIcon(m_Team0ModeOffset, x, y);
-		x += 12;
-	}
-	if(pCharacter->m_DeepFrozen)
-	{
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudDeepFrozen);
-		RenderStatusIcon(m_DeepFrozenOffset, x, y);
-		x += 12;
-	}
-	if(pCharacter->m_LiveFrozen)
-	{
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudLiveFrozen);
-		RenderStatusIcon(m_LiveFrozenOffset, x, y);
-	}
+	for(const auto &Layer : Rows.Layers())
+		VisibleBounds.AddRect({Layer.m_Position.x - 6.0f, Layer.m_Position.y - 6.0f, 12.0f, 12.0f});
+	if(!Rows.Layers().empty())
+		Graphics()->RenderSpriteLayers(m_HudQuadContainerIndex, Rows.Layers());
 
 	// 编辑边界按玩家状态的内容范围计算，武器栏使用稳态位置和尺寸。
 	GameClient()->m_HudEditor.UpdateVisibleRect(EHudEditorElement::HudPlayerState, VisibleBounds.Rect());
@@ -5803,9 +5603,8 @@ void CHud::RenderSpectatorCount()
 		const float BoxWidth = IconWidth + 3.0f + TextWidth + 10.0f;
 
 		const float TimeAnchorX = (m_Width / 7.0f) * 3.0f;
-		char aTimeStr[16];
-		QmFormatLocalTime(aTimeStr, sizeof(aTimeStr), g_Config.m_QmShowLocalTimeSeconds != 0);
-		const float TimeWidth = std::round(TextRender()->TextBoundingBox(5.0f, aTimeStr).m_W);
+		const char *pTimeText = LocalTimeText();
+		const float TimeWidth = std::round(TextRender()->TextBoundingBox(5.0f, pTimeText).m_W);
 		const float TimeLeft = TimeAnchorX - (TimeWidth + 15.0f);
 		StartX = TimeLeft - 5.0f - BoxWidth;
 		StartY = 0.0f;
@@ -5848,22 +5647,13 @@ void CHud::RenderDummyActions()
 	Graphics()->DrawRect(StartX, StartY, BoxWidth, BoxHeight, ResolveConfiguredInterfaceSurface(), HudEditorScope.m_Corners, ui_token::radius::BASE);
 
 	float y = StartY + 2;
-	float x = StartX + 2;
-	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.4f);
-	if(g_Config.m_ClDummyHammer)
-	{
-		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-	}
-	Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudDummyHammer);
-	Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_DummyHammerOffset, x, y);
-	y += 13;
-	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.4f);
-	if(g_Config.m_ClDummyCopyMoves)
-	{
-		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-	}
-	Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudDummyCopy);
-	Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_DummyCopyOffset, x, y);
+	const float CenterX = StartX + 2.0f + 6.0f;
+	const IGraphics::SSpriteLayer aLayers[] = {
+		{GameClient()->m_HudSkin.m_SpriteHudDummyHammer, m_DummyHammerOffset, vec2(CenterX, y + 6.0f), vec2(1, 1),
+			ColorRGBA(1, 1, 1, g_Config.m_ClDummyHammer ? 1.0f : 0.4f), 0.0f},
+		{GameClient()->m_HudSkin.m_SpriteHudDummyCopy, m_DummyCopyOffset, vec2(CenterX, y + 19.0f), vec2(1, 1),
+			ColorRGBA(1, 1, 1, g_Config.m_ClDummyCopyMoves ? 1.0f : 0.4f), 0.0f}};
+	Graphics()->RenderSpriteLayers(m_HudQuadContainerIndex, aLayers);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 	GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 }
@@ -5930,12 +5720,24 @@ namespace
 		char m_aSyncLine[64];
 		bool m_ShowSync;
 		EQmBindStatusTone m_SyncTone;
+
+		// 测量和绘制使用同一行序，格式化缓冲区始终由当前帧的 Lines 持有。
+		template<typename F>
+		void ForEachLine(F &&Visit) const
+		{
+			if(m_ShowKey)
+				Visit(m_pKeyStatusText, m_KeyTone);
+			if(m_ShowHammer)
+				Visit(m_aHammerLine, m_HammerTone);
+			if(m_ShowControl)
+				Visit(m_aControlLine, m_ControlTone);
+			if(m_ShowSync)
+				Visit(m_aSyncLine, m_SyncTone);
+		}
 	};
 
 	struct SKeyStatusLayout
 	{
-		float m_X;
-		float m_Y;
 		float m_W;
 		float m_H;
 		float m_FontSize;
@@ -5966,6 +5768,8 @@ namespace
 		Lines.m_ShowHammer = g_Config.m_ClShowhudKeyStatusHammer != 0;
 		Lines.m_ShowControl = g_Config.m_ClShowhudKeyStatusControl != 0;
 		Lines.m_ShowSync = g_Config.m_ClShowhudKeyStatusSync != 0;
+		if(!Lines.m_ShowKey && !Lines.m_ShowHammer && !Lines.m_ShowControl && !Lines.m_ShowSync)
+			return Lines;
 		const CGameClient::SDemoHudPlaybackState *pDemoState = pGameClient != nullptr ? pGameClient->DemoHudPlaybackState() : nullptr;
 		const int DummyResetOnSwitch = pDemoState != nullptr ? pDemoState->m_DummyResetOnSwitch : g_Config.m_ClDummyResetOnSwitch;
 		const int DeepflyMode = pDemoState != nullptr ? pDemoState->m_DeepflyMode : g_Config.m_QmDeepflyMode;
@@ -6015,123 +5819,27 @@ namespace
 		return Lines;
 	}
 
-	SKeyStatusLayout GetKeyStatusLayout(ITextRender *pTextRender, const SKeyStatusLines &Lines, float HudWidth)
+	SKeyStatusLayout GetKeyStatusLayout(ITextRender *pTextRender, const SKeyStatusLines &Lines)
 	{
 		SKeyStatusLayout Layout{};
 		Layout.m_FontSize = 7.0f;
 		Layout.m_LineHeight = 9.0f;
 		Layout.m_PaddingX = 4.0f;
 		Layout.m_PaddingY = 3.0f;
-		Layout.m_Y = 38.0f;
 
 		int LineCount = 0;
 		float MaxWidth = 0.0f;
-		if(Lines.m_ShowKey)
+		Lines.ForEachLine([&](const char *pText, EQmBindStatusTone) {
+			MaxWidth = std::max(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, pText, -1, -1.0f));
+			++LineCount;
+		});
+		if(LineCount > 0)
 		{
-			MaxWidth = std::max(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_pKeyStatusText, -1, -1.0f));
-			LineCount++;
+			Layout.m_W = MaxWidth + Layout.m_PaddingX * 2.0f;
+			Layout.m_H = Layout.m_LineHeight * LineCount + Layout.m_PaddingY * 2.0f;
 		}
-		if(Lines.m_ShowHammer)
-		{
-			MaxWidth = std::max(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_aHammerLine, -1, -1.0f));
-			LineCount++;
-		}
-		if(Lines.m_ShowControl)
-		{
-			MaxWidth = std::max(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_aControlLine, -1, -1.0f));
-			LineCount++;
-		}
-		if(Lines.m_ShowSync)
-		{
-			MaxWidth = std::max(MaxWidth, pTextRender->TextWidth(Layout.m_FontSize, Lines.m_aSyncLine, -1, -1.0f));
-			LineCount++;
-		}
-
-		if(LineCount == 0)
-		{
-			Layout.m_W = 0.0f;
-			Layout.m_H = 0.0f;
-			return Layout;
-		}
-
-		Layout.m_W = MaxWidth + Layout.m_PaddingX * 2.0f;
-		Layout.m_H = Layout.m_LineHeight * (float)LineCount + Layout.m_PaddingY * 2.0f;
-		const float MaxX = std::max(HudWidth - Layout.m_W, 0.0f);
-		Layout.m_X = std::clamp(HudWidth - Layout.m_W - KEY_STATUS_RIGHT_MARGIN, 0.0f, MaxX);
 		return Layout;
 	}
-}
-
-void CHud::RenderKeyStatus()
-{
-	const SKeyStatusLines Lines = GetKeyStatusLines(GameClient());
-	const SKeyStatusLayout Layout = GetKeyStatusLayout(TextRender(), Lines, m_Width);
-	if(Layout.m_H <= 0.0f)
-		return;
-
-	const CUIRect KeyStatusRect{Layout.m_X, Layout.m_Y, Layout.m_W, Layout.m_H};
-	Ui()->RenderGaussianBlur(KeyStatusRect, 1.0f, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-	SRoundedSurfaceParams KeyStatusSurface;
-	KeyStatusSurface.m_Radius = ui_token::radius::BASE;
-	KeyStatusSurface.m_Corners = IGraphics::CORNER_ALL;
-	DrawRoundedSurface(Ui(), KeyStatusRect, ui_token::color::SURFACE_GLASS, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), KeyStatusSurface);
-
-	float TextX = Layout.m_X + Layout.m_PaddingX;
-	float TextY = Layout.m_Y + Layout.m_PaddingY;
-
-	const float KeyTime = Client()->GlobalTime();
-	const float KeyHue = std::fmod(KeyTime * 0.2f, 1.0f);
-	ColorHSLA KeyRainbowHsla(KeyHue, 0.75f, 0.6f, 1.0f);
-	ColorRGBA KeyRainbowColor = color_cast<ColorRGBA>(KeyRainbowHsla);
-
-	const ColorRGBA DefaultKeyStatusColor = TextRender()->DefaultTextColor();
-	// 彩虹色 HUD 开启时四项共用同一彩虹色；关闭时逐行按状态语义着色
-	const auto KeyStatusLineColor = [&](EQmBindStatusTone Tone) {
-		return g_Config.m_ClHudRainbowColors ? KeyRainbowColor : KeyStatusToneColor(Tone, DefaultKeyStatusColor);
-	};
-
-	if(Lines.m_ShowKey)
-	{
-		TextRender()->TextColor(KeyStatusLineColor(Lines.m_KeyTone));
-		TextRender()->Text(TextX, TextY, Layout.m_FontSize, Lines.m_pKeyStatusText, -1.0f);
-		TextY += Layout.m_LineHeight;
-	}
-	if(Lines.m_ShowHammer)
-	{
-		TextRender()->TextColor(KeyStatusLineColor(Lines.m_HammerTone));
-		TextRender()->Text(TextX, TextY, Layout.m_FontSize, Lines.m_aHammerLine, -1.0f);
-		TextY += Layout.m_LineHeight;
-	}
-	if(Lines.m_ShowControl)
-	{
-		TextRender()->TextColor(KeyStatusLineColor(Lines.m_ControlTone));
-		TextRender()->Text(TextX, TextY, Layout.m_FontSize, Lines.m_aControlLine, -1.0f);
-		TextY += Layout.m_LineHeight;
-	}
-	if(Lines.m_ShowSync)
-	{
-		TextRender()->TextColor(KeyStatusLineColor(Lines.m_SyncTone));
-		TextRender()->Text(TextX, TextY, Layout.m_FontSize, Lines.m_aSyncLine, -1.0f);
-	}
-	TextRender()->TextColor(DefaultKeyStatusColor);
-}
-
-inline int CHud::GetDigitsIndex(int Value, int Max)
-{
-	if(Value < 0)
-	{
-		Value *= -1;
-	}
-	int DigitsIndex = std::log10((Value ? Value : 1));
-	if(DigitsIndex > Max)
-	{
-		DigitsIndex = Max;
-	}
-	if(DigitsIndex < 0)
-	{
-		DigitsIndex = 0;
-	}
-	return DigitsIndex;
 }
 
 inline float CHud::GetMovementInformationBoxHeight()
@@ -6153,76 +5861,47 @@ inline float CHud::GetMovementInformationBoxHeight()
 	return BoxHeight;
 }
 
-void CHud::UpdateMovementInformationTextContainer(STextContainerIndex &TextContainer, float FontSize, float Value, float &PrevValue)
+void CHud::ResetMovementLabels()
 {
-	Value = std::round(Value * 100.0f) / 100.0f; // Round to 2dp
-	if(TextContainer.Valid() && PrevValue == Value)
-		return;
-	PrevValue = Value;
-
-	char aBuf[128];
-	str_format(aBuf, sizeof(aBuf), "%.2f", Value);
-
-	CTextCursor Cursor;
-	Cursor.m_FontSize = FontSize;
-	TextRender()->RecreateTextContainer(TextContainer, &Cursor, aBuf);
+	for(auto &Label : m_MovementLabels.m_aPosition)
+		TextRender()->DeleteTextContainer(Label.m_Text);
+	for(auto &Label : m_MovementLabels.m_aSpeed)
+		TextRender()->DeleteTextContainer(Label.m_Text);
+	TextRender()->DeleteTextContainer(m_MovementLabels.m_Angle.m_Text);
+	m_MovementLabels.m_Layout.reset();
 }
 
-void CHud::RenderMovementInformationTextContainer(STextContainerIndex &TextContainer, const ColorRGBA &Color, float X, float Y)
+void CHud::DrawMovementValue(qm_hud::SMovementValue &Label, float FontSize, float Value, const ColorRGBA &Color, float RightX, float Y)
 {
-	if(TextContainer.Valid())
-	{
-		TextRender()->RenderTextContainer(TextContainer, Color, TextRender()->DefaultTextOutlineColor(), X - TextRender()->GetBoundingBoxTextContainer(TextContainer).m_W, Y);
-	}
+	if(Label.Update(*TextRender(), FontSize, Value))
+		TextRender()->RenderTextContainer(Label.m_Text, Color, TextRender()->DefaultTextOutlineColor(), RightX - Label.m_Width, Y);
 }
 
-CHud::CMovementInformation CHud::GetMovementInformation(int ClientId, int Conn) const
+CHud::CMovementInformation CHud::GetMovementInformation(int ClientId, int Conn, qm_hud::SMovementFields Fields) const
 {
-	CMovementInformation Out;
+	CMovementInformation Out{};
+	if(!Fields.Any())
+		return Out;
 	if(ClientId == SPEC_FREEVIEW)
-	{
 		Out.m_Pos = GameClient()->m_Camera.m_Center / 32.0f;
-	}
 	else if(GameClient()->m_aClients[ClientId].m_SpecCharPresent)
-	{
 		Out.m_Pos = GameClient()->m_aClients[ClientId].m_SpecChar / 32.0f;
-	}
 	else
 	{
-		const CNetObj_Character *pPrevChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev;
-		const CNetObj_Character *pCurChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur;
-		const float IntraTick = Client()->IntraGameTick(Conn);
-
-		// To make the player position relative to blocks we need to divide by the block size
-		Out.m_Pos = mix(vec2(pPrevChar->m_X, pPrevChar->m_Y), vec2(pCurChar->m_X, pCurChar->m_Y), IntraTick) / 32.0f;
-
-		const vec2 Vel = mix(vec2(pPrevChar->m_VelX, pPrevChar->m_VelY), vec2(pCurChar->m_VelX, pCurChar->m_VelY), IntraTick);
-
-		float VelspeedX = Vel.x / 256.0f * Client()->GameTickSpeed();
-		if(Vel.x >= -1.0f && Vel.x <= 1.0f)
+		// QPI 与练习模式可以修改显示角色，面板仍取当前连接的服务器快照。
+		const auto &Snap = GameClient()->m_Snap.m_aCharacters[ClientId];
+		const float Intra = Client()->IntraGameTick(Conn);
+		if(Fields.m_Position)
+			Out.m_Pos = GameClient()->Scene().ServerPosition(ClientId, Snap, Intra) / 32.0f;
+		if(Fields.m_Speed)
+			Out.m_Speed = qm_hud::Speed(Snap.m_Prev, Snap.m_Cur, Intra, Client()->GameTickSpeed(), GameClient()->m_aTuning[Conn]);
+		if(Fields.m_Angle)
 		{
-			VelspeedX = 0.0f;
+			float Angle = GameClient()->m_Players.GetPlayerTargetAngle(&Snap.m_Prev, &Snap.m_Cur, ClientId, Intra);
+			if(Angle < 0.0f)
+				Angle += 2.0f * pi;
+			Out.m_Angle = Angle * 180.0f / pi;
 		}
-		float VelspeedY = Vel.y / 256.0f * Client()->GameTickSpeed();
-		if(Vel.y >= -128.0f && Vel.y <= 128.0f)
-		{
-			VelspeedY = 0.0f;
-		}
-		// We show the speed in Blocks per Second (Bps) and therefore have to divide by the block size
-		Out.m_Speed.x = VelspeedX / 32.0f;
-		float VelspeedLength = length(vec2(Vel.x, Vel.y) / 256.0f) * Client()->GameTickSpeed();
-		// Todo: Use Velramp tuning of each individual player
-		// Since these tuning parameters are almost never changed, the default values are sufficient in most cases
-		float Ramp = VelocityRamp(VelspeedLength, GameClient()->m_aTuning[Conn].m_VelrampStart, GameClient()->m_aTuning[Conn].m_VelrampRange, GameClient()->m_aTuning[Conn].m_VelrampCurvature);
-		Out.m_Speed.x *= Ramp;
-		Out.m_Speed.y = VelspeedY / 32.0f;
-
-		float Angle = GameClient()->m_Players.GetPlayerTargetAngle(pPrevChar, pCurChar, ClientId, IntraTick);
-		if(Angle < 0.0f)
-		{
-			Angle += 2.0f * pi;
-		}
-		Out.m_Angle = Angle * 180.0f / pi;
 	}
 	return Out;
 }
@@ -6232,6 +5911,8 @@ void CHud::RenderMovementInformation()
 	m_MovementInfoBoxValid = false;
 
 	const int ClientId = GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId;
+	if(ClientId != SPEC_FREEVIEW && !QmHudHasClientTarget(ClientId))
+		return;
 	const bool FastPracticeParticipant = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId);
 	const bool PosOnly = ClientId == SPEC_FREEVIEW || (GameClient()->m_aClients[ClientId].m_SpecCharPresent);
 	const bool ShowPosition = g_Config.m_ClShowhudPlayerPosition;
@@ -6246,59 +5927,22 @@ void CHud::RenderMovementInformation()
 
 	const SKeyStatusLines KeyStatusLines = GetKeyStatusLines(GameClient());
 
-	const SKeyStatusLayout KeyStatusLayout = GetKeyStatusLayout(TextRender(), KeyStatusLines, m_Width);
+	const SKeyStatusLayout KeyStatusLayout = GetKeyStatusLayout(TextRender(), KeyStatusLines);
 	const bool ShowKeyStatus = KeyStatusLayout.m_H > 0.0f;
 
 	float MovementBoxHeight = ShowMovementInfo ? GetMovementInformationBoxHeight() : 0.0f;
-	bool HasDummyInfo = false;
-	CMovementInformation DummyInfo{};
-
-	if(ShowMovementInfo && Client()->DummyConnected())
+	const qm_hud::SMovementFields Fields{ShowPosition, ShowSpeed, ShowAngle};
+	qm_hud::SMovementFields DummyFields{ShowPosition && g_Config.m_QmShowhudDummyPosition,
+		ShowSpeed && g_Config.m_QmShowhudDummySpeed, ShowAngle && g_Config.m_QmShowhudDummyAngle};
+	int DummyClientId = -1;
+	if(DummyFields.Any() && Client()->DummyConnected())
 	{
-		int DummyClientId = -1;
-
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active)
-		{
-			const int SpectId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
-
-			if(SpectId == GameClient()->m_aLocalIds[0])
-			{
-				DummyClientId = GameClient()->m_aLocalIds[1];
-			}
-			else if(SpectId == GameClient()->m_aLocalIds[1])
-			{
-				DummyClientId = GameClient()->m_aLocalIds[0];
-			}
-			else
-			{
-				DummyClientId = GameClient()->m_aLocalIds[1 - (g_Config.m_ClDummy ? 1 : 0)];
-			}
-		}
-		else
-		{
-			DummyClientId = GameClient()->m_aLocalIds[1 - (g_Config.m_ClDummy ? 1 : 0)];
-		}
-
-		if(DummyClientId >= 0 && DummyClientId < MAX_CLIENTS &&
-			GameClient()->m_aClients[DummyClientId].m_Active)
-		{
-			DummyInfo = GetMovementInformation(
-				DummyClientId,
-				DummyClientId == GameClient()->m_aLocalIds[1]);
-			HasDummyInfo = true;
-		}
+		DummyClientId = qm_hud::OtherLocalId(GameClient()->m_Snap.m_SpecInfo.m_Active, ClientId,
+			GameClient()->m_aLocalIds[0], GameClient()->m_aLocalIds[1], g_Config.m_ClDummy != 0);
 	}
-
-	const bool ShowDummyPos = HasDummyInfo && ShowPosition && g_Config.m_QmShowhudDummyPosition;
-	const bool ShowDummySpeed = HasDummyInfo && ShowSpeed && g_Config.m_QmShowhudDummySpeed;
-	const bool ShowDummyAngle = HasDummyInfo && ShowAngle && g_Config.m_QmShowhudDummyAngle;
-
-	if(ShowDummyPos)
-		MovementBoxHeight += 2.0f * MOVEMENT_INFORMATION_LINE_HEIGHT;
-	if(ShowDummySpeed)
-		MovementBoxHeight += 2.0f * MOVEMENT_INFORMATION_LINE_HEIGHT;
-	if(ShowDummyAngle)
-		MovementBoxHeight += 1.0f * MOVEMENT_INFORMATION_LINE_HEIGHT;
+	if(!QmHudHasClientTarget(DummyClientId) || !GameClient()->m_aClients[DummyClientId].m_Active)
+		DummyFields = {};
+	MovementBoxHeight += DummyFields.ExtraLines() * MOVEMENT_INFORMATION_LINE_HEIGHT;
 
 	float BoxWidth = 62.0f;
 	BoxWidth = std::max(BoxWidth, KeyStatusLayout.m_W);
@@ -6349,7 +5993,18 @@ void CHud::RenderMovementInformation()
 	const bool HasMovementContent = ShowMovementInfo && MovementBoxHeight > 0.0f;
 	if(HasMovementContent)
 	{
-		const CMovementInformation Info = GetMovementInformation(ClientId, g_Config.m_ClDummy);
+		const CMovementInformation Info = GetMovementInformation(ClientId, g_Config.m_ClDummy, Fields);
+		const CMovementInformation DummyInfo = GetMovementInformation(DummyClientId, DummyClientId == GameClient()->m_aLocalIds[1], DummyFields);
+		if(Fields.Any())
+		{
+			// 软更新会沿用容器建立时的像素对齐原点，拖动编辑器时也要检查投影位置。
+			const auto Layout = TextRender()->GetTextContainerLayout();
+			const vec2 Origin = Graphics()->GetScreen().m_TopLeft;
+			if(m_MovementLabels.m_Layout && (*m_MovementLabels.m_Layout != Layout || m_MovementLabels.m_Origin != Origin))
+				ResetMovementLabels();
+			m_MovementLabels.m_Layout = Layout;
+			m_MovementLabels.m_Origin = Origin;
+		}
 
 		float y = StartY + LineSpacer * 2.0f;
 		const float LeftX = StartX + 2.0f;
@@ -6361,32 +6016,26 @@ void CHud::RenderMovementInformation()
 			y += MOVEMENT_INFORMATION_LINE_HEIGHT;
 
 			TextRender()->Text(LeftX, y, Fontsize, "X:", -1.0f);
-			UpdateMovementInformationTextContainer(m_aPlayerPositionContainers[0], Fontsize, Info.m_Pos.x, m_aPlayerPrevPosition[0]);
 
 			ColorRGBA TextColor = TextRender()->DefaultTextColor();
-			if(ShowDummyPos && fabsf(Info.m_Pos.x - DummyInfo.m_Pos.x) < 0.01f)
+			if(DummyFields.m_Position && fabsf(Info.m_Pos.x - DummyInfo.m_Pos.x) < 0.01f)
 				TextColor = ColorRGBA(0.2f, 1.0f, 0.2f, 1.0f);
 
-			RenderMovementInformationTextContainer(m_aPlayerPositionContainers[0], TextColor, RightX, y);
+			DrawMovementValue(m_MovementLabels.m_aPosition[0], Fontsize, Info.m_Pos.x, TextColor, RightX, y);
 			y += MOVEMENT_INFORMATION_LINE_HEIGHT;
 
 			TextRender()->Text(LeftX, y, Fontsize, "Y:", -1.0f);
-			UpdateMovementInformationTextContainer(m_aPlayerPositionContainers[1], Fontsize, Info.m_Pos.y, m_aPlayerPrevPosition[1]);
-			RenderMovementInformationTextContainer(m_aPlayerPositionContainers[1], TextRender()->DefaultTextColor(), RightX, y);
+			DrawMovementValue(m_MovementLabels.m_aPosition[1], Fontsize, Info.m_Pos.y, TextRender()->DefaultTextColor(), RightX, y);
 			y += MOVEMENT_INFORMATION_LINE_HEIGHT;
 
-			if(ShowDummyPos)
+			if(DummyFields.m_Position)
 			{
 				char aBuf[32];
 
 				TextRender()->Text(LeftX, y, Fontsize, "DX:", -1.0f);
 				str_format(aBuf, sizeof(aBuf), "%.2f", DummyInfo.m_Pos.x);
 
-				ColorRGBA DummyTextColor = TextRender()->DefaultTextColor();
-				if(fabsf(Info.m_Pos.x - DummyInfo.m_Pos.x) < 0.01f)
-					DummyTextColor = ColorRGBA(0.2f, 1.0f, 0.2f, 1.0f);
-
-				TextRender()->TextColor(DummyTextColor);
+				TextRender()->TextColor(TextColor);
 				TextRender()->Text(RightX - TextRender()->TextWidth(Fontsize, aBuf), y, Fontsize, aBuf, -1.0f);
 				TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
 				y += MOVEMENT_INFORMATION_LINE_HEIGHT;
@@ -6409,17 +6058,16 @@ void CHud::RenderMovementInformation()
 				for(int i = 0; i < 2; i++)
 				{
 					ColorRGBA Color(1.0f, 1.0f, 1.0f, 1.0f);
-					if(m_aLastPlayerSpeedChange[i] == ESpeedChange::INCREASE)
+					if(m_SpeedFeedback.Change(i) == qm_hud::ESpeedChange::INCREASE)
 						Color = ColorRGBA(0.0f, 1.0f, 0.0f, 1.0f);
-					if(m_aLastPlayerSpeedChange[i] == ESpeedChange::DECREASE)
+					if(m_SpeedFeedback.Change(i) == qm_hud::ESpeedChange::DECREASE)
 						Color = ColorRGBA(1.0f, 0.5f, 0.5f, 1.0f);
 					TextRender()->Text(LeftX, y, Fontsize, aaCoordinates[i], -1.0f);
-					UpdateMovementInformationTextContainer(m_aPlayerSpeedTextContainers[i], Fontsize, i == 0 ? Info.m_Speed.x : Info.m_Speed.y, m_aPlayerPrevSpeed[i]);
-					RenderMovementInformationTextContainer(m_aPlayerSpeedTextContainers[i], Color, RightX, y);
+					DrawMovementValue(m_MovementLabels.m_aSpeed[i], Fontsize, i == 0 ? Info.m_Speed.x : Info.m_Speed.y, Color, RightX, y);
 					y += MOVEMENT_INFORMATION_LINE_HEIGHT;
 				}
 
-				if(ShowDummySpeed)
+				if(DummyFields.m_Speed)
 				{
 					char aBuf[32];
 
@@ -6440,11 +6088,10 @@ void CHud::RenderMovementInformation()
 			if(ShowAngle)
 			{
 				TextRender()->Text(LeftX, y, Fontsize, Localize("Angle:"), -1.0f);
-				UpdateMovementInformationTextContainer(m_PlayerAngleTextContainerIndex, Fontsize, Info.m_Angle, m_PlayerPrevAngle);
-				RenderMovementInformationTextContainer(m_PlayerAngleTextContainerIndex, TextRender()->DefaultTextColor(), RightX, y);
+				DrawMovementValue(m_MovementLabels.m_Angle, Fontsize, Info.m_Angle, TextRender()->DefaultTextColor(), RightX, y);
 				y += MOVEMENT_INFORMATION_LINE_HEIGHT;
 
-				if(ShowDummyAngle)
+				if(DummyFields.m_Angle)
 				{
 					char aBuf[32];
 
@@ -6462,40 +6109,37 @@ void CHud::RenderMovementInformation()
 				int TickSpeed = Client()->GameTickSpeed();
 				char aBuf[128];
 
-				// 彩虹动态颜色
-				const float StatsTime = Client()->GlobalTime();
-				const float StatsHue = std::fmod(StatsTime * 0.2f + 0.1f, 1.0f);
-				ColorHSLA RainbowHsla(StatsHue, 0.75f, 0.6f, 1.0f);
-				ColorRGBA RainbowColor = color_cast<ColorRGBA>(RainbowHsla);
+				const bool Rainbow = g_Config.m_ClHudRainbowColors != 0;
+				const float Phase = Rainbow ? Client()->GlobalTime() * 0.2f : 0.0f;
 				const ColorRGBA DefaultHudTextColor = TextRender()->DefaultTextColor();
+				const auto StatColor = [&](float Offset) {
+					if(!Rainbow)
+						return DefaultHudTextColor;
+					const float Hue = std::fmod(Phase + Offset, 1.0f);
+					return color_cast<ColorRGBA>(ColorHSLA(Hue, 0.75f, 0.6f, 1.0f));
+				};
 
 				// 平均/最大存活时长
 				float AvgAlive = Stats.GetAverageAliveTime(TickSpeed);
 				float MaxAlive = Stats.GetMaxAliveTime(TickSpeed);
 				str_format(aBuf, sizeof(aBuf), Localize("Alive: %.1fs/%.1fs"), AvgAlive, MaxAlive);
-				TextRender()->TextColor(g_Config.m_ClHudRainbowColors ? RainbowColor : DefaultHudTextColor);
+				TextRender()->TextColor(StatColor(0.1f));
 				TextRender()->Text(LeftX, y, Fontsize, aBuf, -1.0f);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 				y += MOVEMENT_INFORMATION_LINE_HEIGHT;
 
 				// 被救醒次数/落水次数
-				const float Hue2 = std::fmod(StatsTime * 0.2f + 0.2f, 1.0f);
-				ColorHSLA RainbowHsla2(Hue2, 0.75f, 0.6f, 1.0f);
-				ColorRGBA RainbowColor2 = color_cast<ColorRGBA>(RainbowHsla2);
 				str_format(aBuf, sizeof(aBuf), Localize("Rescue/Freeze: %d/%d"), Stats.m_RescueCount, Stats.m_FreezeCount);
-				TextRender()->TextColor(g_Config.m_ClHudRainbowColors ? RainbowColor2 : DefaultHudTextColor);
+				TextRender()->TextColor(StatColor(0.2f));
 				TextRender()->Text(LeftX, y, Fontsize, aBuf, -1.0f);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 				y += MOVEMENT_INFORMATION_LINE_HEIGHT;
 
 				// 左侧/右侧出钩比例
-				const float Hue3 = std::fmod(StatsTime * 0.2f + 0.3f, 1.0f);
-				ColorHSLA RainbowHsla3(Hue3, 0.75f, 0.6f, 1.0f);
-				ColorRGBA RainbowColor3 = color_cast<ColorRGBA>(RainbowHsla3);
 				float LeftRatio = Stats.GetHookLeftRatio() * 100.0f;
 				float RightRatio = Stats.GetHookRightRatio() * 100.0f;
 				str_format(aBuf, sizeof(aBuf), Localize("Hooking L/R: %.0f%%/%.0f%%"), LeftRatio, RightRatio);
-				TextRender()->TextColor(g_Config.m_ClHudRainbowColors ? RainbowColor3 : DefaultHudTextColor);
+				TextRender()->TextColor(StatColor(0.3f));
 				TextRender()->Text(LeftX, y, Fontsize, aBuf, -1.0f);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 				y += MOVEMENT_INFORMATION_LINE_HEIGHT;
@@ -6511,11 +6155,9 @@ void CHud::RenderMovementInformation()
 					else
 						str_copy(aBuf, Localize("Map Progress: --"));
 
-					const float Hue4 = std::fmod(StatsTime * 0.2f + 0.4f, 1.0f);
-					ColorHSLA RainbowHsla4(Hue4, 0.75f, 0.6f, 1.0f);
-					ColorRGBA RainbowColor4 = color_cast<ColorRGBA>(RainbowHsla4);
-					const ColorRGBA ProgressColor = g_Config.m_ClHudRainbowColors ? RainbowColor4 : color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmPlayerStatsMapProgressColor, true));
-					TextRender()->TextColor(g_Config.m_ClHudRainbowColors ? RainbowColor4 : DefaultHudTextColor);
+					const ColorRGBA ProgressTextColor = StatColor(0.4f);
+					const ColorRGBA ProgressColor = Rainbow ? ProgressTextColor : color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmPlayerStatsMapProgressColor, true));
+					TextRender()->TextColor(ProgressTextColor);
 					TextRender()->Text(LeftX, y, Fontsize, aBuf, -1.0f);
 					TextRender()->TextColor(TextRender()->DefaultTextColor());
 					y += MOVEMENT_INFORMATION_LINE_HEIGHT;
@@ -6539,40 +6181,16 @@ void CHud::RenderMovementInformation()
 		float KeyTextX = StartX + KeyStatusLayout.m_PaddingX;
 		float KeyTextY = KeyStatusY + KeyStatusLayout.m_PaddingY;
 
-		const float KeyTime = Client()->GlobalTime();
-		const float KeyHue = std::fmod(KeyTime * 0.2f, 1.0f);
-		ColorHSLA KeyRainbowHsla(KeyHue, 0.75f, 0.6f, 1.0f);
-		ColorRGBA KeyRainbowColor = color_cast<ColorRGBA>(KeyRainbowHsla);
-
+		const bool Rainbow = g_Config.m_ClHudRainbowColors != 0;
 		const ColorRGBA DefaultKeyStatusColor = TextRender()->DefaultTextColor();
-		// 彩虹色 HUD 开启时所有行共用同一彩虹色；关闭时内置行按状态语义着色。
-		const auto KeyStatusLineColor = [&](EQmBindStatusTone Tone) {
-			return g_Config.m_ClHudRainbowColors ? KeyRainbowColor : KeyStatusToneColor(Tone, DefaultKeyStatusColor);
-		};
-
-		if(KeyStatusLines.m_ShowKey)
-		{
-			TextRender()->TextColor(KeyStatusLineColor(KeyStatusLines.m_KeyTone));
-			TextRender()->Text(KeyTextX, KeyTextY, KeyStatusLayout.m_FontSize, KeyStatusLines.m_pKeyStatusText, -1.0f);
+		const ColorRGBA KeyColor = Rainbow ?
+						   color_cast<ColorRGBA>(ColorHSLA(std::fmod(Client()->GlobalTime() * 0.2f, 1.0f), 0.75f, 0.6f, 1.0f)) :
+						   DefaultKeyStatusColor;
+		KeyStatusLines.ForEachLine([&](const char *pText, EQmBindStatusTone Tone) {
+			TextRender()->TextColor(Rainbow ? KeyColor : KeyStatusToneColor(Tone, DefaultKeyStatusColor));
+			TextRender()->Text(KeyTextX, KeyTextY, KeyStatusLayout.m_FontSize, pText, -1.0f);
 			KeyTextY += KeyStatusLayout.m_LineHeight;
-		}
-		if(KeyStatusLines.m_ShowHammer)
-		{
-			TextRender()->TextColor(KeyStatusLineColor(KeyStatusLines.m_HammerTone));
-			TextRender()->Text(KeyTextX, KeyTextY, KeyStatusLayout.m_FontSize, KeyStatusLines.m_aHammerLine, -1.0f);
-			KeyTextY += KeyStatusLayout.m_LineHeight;
-		}
-		if(KeyStatusLines.m_ShowControl)
-		{
-			TextRender()->TextColor(KeyStatusLineColor(KeyStatusLines.m_ControlTone));
-			TextRender()->Text(KeyTextX, KeyTextY, KeyStatusLayout.m_FontSize, KeyStatusLines.m_aControlLine, -1.0f);
-			KeyTextY += KeyStatusLayout.m_LineHeight;
-		}
-		if(KeyStatusLines.m_ShowSync)
-		{
-			TextRender()->TextColor(KeyStatusLineColor(KeyStatusLines.m_SyncTone));
-			TextRender()->Text(KeyTextX, KeyTextY, KeyStatusLayout.m_FontSize, KeyStatusLines.m_aSyncLine, -1.0f);
-		}
+		});
 		TextRender()->TextColor(DefaultKeyStatusColor);
 	}
 
@@ -6830,9 +6448,8 @@ void CHud::RenderLocalTime(float x)
 	{
 		m_LocalTimeV2AnimState.Reset();
 
-		char aTimeStr[16];
-		QmFormatLocalTime(aTimeStr, sizeof(aTimeStr), g_Config.m_QmShowLocalTimeSeconds != 0);
-		const float TextWidth = std::round(TextRender()->TextBoundingBox(5.0f, aTimeStr).m_W);
+		const char *pTimeText = LocalTimeText();
+		const float TextWidth = std::round(TextRender()->TextBoundingBox(5.0f, pTimeText).m_W);
 		const CUIRect LocalTimeRect{x - (TextWidth + 15.0f), 0.0f, TextWidth + 10.0f, 12.5f};
 		const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::LocalTime, LocalTimeRect);
 		Ui()->RenderGaussianBlur(LocalTimeRect, 1.0f, HudEditorScope.m_Corners, ui_token::radius::BASE);
@@ -6840,7 +6457,7 @@ void CHud::RenderLocalTime(float x)
 		LocalTimeSurface.m_Radius = ui_token::radius::BASE;
 		LocalTimeSurface.m_Corners = HudEditorScope.m_Corners;
 		DrawRoundedSurface(Ui(), LocalTimeRect, ui_token::color::SURFACE_GLASS, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), LocalTimeSurface);
-		TextRender()->Text(x - (TextWidth + 10.0f), (12.5f - 5.f) / 2.f, 5.0f, aTimeStr, -1.0f);
+		TextRender()->Text(x - (TextWidth + 10.0f), (12.5f - 5.f) / 2.f, 5.0f, pTimeText, -1.0f);
 		GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 		return;
 	}
@@ -6852,15 +6469,14 @@ void CHud::RenderLocalTime(float x)
 	else
 		m_LocalTimeV2AnimState.Reset();
 
-	char aTimeStr[16];
-	QmFormatLocalTime(aTimeStr, sizeof(aTimeStr), g_Config.m_QmShowLocalTimeSeconds != 0);
-	const float TextWidth = std::round(TextRender()->TextBoundingBox(5.0f, aTimeStr).m_W);
+	const char *pTimeText = LocalTimeText();
+	const float TextWidth = std::round(TextRender()->TextBoundingBox(5.0f, pTimeText).m_W);
 
 	if(!UseV2LocalTime)
 	{
 		const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::LocalTime, {x - (TextWidth + 15.0f), 0.0f, TextWidth + 10.0f, 12.5f});
 		Graphics()->DrawRect(x - (TextWidth + 15.0f), 0.0f, TextWidth + 10.0f, 12.5f, ui_token::color::SURFACE_GLASS, HudEditorScope.m_Corners, ui_token::radius::BASE);
-		TextRender()->Text(x - (TextWidth + 10.0f), (12.5f - 5.f) / 2.f, 5.0f, aTimeStr, -1.0f);
+		TextRender()->Text(x - (TextWidth + 10.0f), (12.5f - 5.f) / 2.f, 5.0f, pTimeText, -1.0f);
 		GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 		return;
 	}
@@ -6916,11 +6532,11 @@ void CHud::RenderLocalTime(float x)
 
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::LocalTime, {BoxX, 0.0f, BoxW, 12.5f});
 	Graphics()->DrawRect(BoxX, 0.0f, BoxW, 12.5f, ui_token::color::SURFACE_GLASS, HudEditorScope.m_Corners, ui_token::radius::BASE);
-	TextRender()->Text(TextX, TextY, 5.0f, aTimeStr, -1.0f);
+	TextRender()->Text(TextX, TextY, 5.0f, pTimeText, -1.0f);
 	GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 
 	// Graphics()->DrawRect(x - 30.0f, 0.0f, 25.0f, 12.5f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), IGraphics::CORNER_B, 3.75f);
-	// TextRender()->Text(x - 25.0f, (12.5f - 5.f) / 2.f, 5.0f, aTimeStr, -1.0f);
+	// TextRender()->Text(x - 25.0f, (12.5f - 5.f) / 2.f, 5.0f, pTimeText, -1.0f);
 }
 
 float CHud::RenderLegacyMediaInfoAt(float AnchorX, float CenterY)
@@ -6973,39 +6589,12 @@ bool CHud::GetLegacyMediaInfoAnchor(float &AnchorX, float &CenterY) const
 	if(GameClient()->m_Snap.m_pGameInfoObj == nullptr)
 		return false;
 
-	int ClientId = -1;
-	if(GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER))
-		ClientId = GameClient()->m_Snap.m_LocalClientId;
-	else if(GameClient()->m_Snap.m_SpecInfo.m_Active)
-		ClientId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
-
-	if(ClientId < 0 || ClientId == SPEC_FREEVIEW || ClientId >= MAX_CLIENTS)
+	const auto View = PlayerView(false);
+	if(!View.HasCharacter())
 		return false;
-
-	const CCharacterCore *pCharacter = &GameClient()->m_aClients[ClientId].m_Predicted;
-	float x = 5.0f + 12.0f;
-	float y = 5.0f + 12.0f +
-		  (GameClient()->m_GameInfo.m_HudHealthArmor && g_Config.m_ClShowhudHealthAmmo ? 24.0f : 0.0f) +
-		  (GameClient()->m_GameInfo.m_HudAmmo && g_Config.m_ClShowhudHealthAmmo ? 12.0f : 0.0f);
-
-	constexpr float aWeaponWidth[NUM_WEAPONS] = {16.0f, 12.0f, 12.0f, 12.0f, 12.0f, 12.0f};
-	constexpr float aWeaponInitialOffset[NUM_WEAPONS] = {-3.0f, -4.0f, -1.0f, -1.0f, -2.0f, -4.0f};
-	bool InitialOffsetAdded = false;
-	for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
-	{
-		if(!pCharacter->m_aWeapons[Weapon].m_Got)
-			continue;
-
-		if(!InitialOffsetAdded)
-		{
-			x += aWeaponInitialOffset[Weapon];
-			InitialOffsetAdded = true;
-		}
-		x += aWeaponWidth[Weapon];
-	}
-
-	AnchorX = x + 4.0f;
-	CenterY = y;
+	const auto &Character = GameClient()->m_aClients[View.m_Id].m_Predicted;
+	AnchorX = qm_hud_weapon_bar::SLayout::Build(Character.m_aWeapons).m_Right + 4.0f;
+	CenterY = BarLayout().WeaponsY();
 	return true;
 }
 
@@ -7015,11 +6604,17 @@ void CHud::RenderLegacyMediaInfo()
 		return;
 
 	float AnchorX = 5.0f + 12.0f + 32.0f;
-	float CenterY = 5.0f + 12.0f +
-			(GameClient()->m_GameInfo.m_HudHealthArmor && g_Config.m_ClShowhudHealthAmmo ? 24.0f : 0.0f) +
-			(GameClient()->m_GameInfo.m_HudAmmo && g_Config.m_ClShowhudHealthAmmo ? 12.0f : 0.0f);
+	float CenterY = BarLayout().WeaponsY();
 	GetLegacyMediaInfoAnchor(AnchorX, CenterY);
 	RenderLegacyMediaInfoAt(AnchorX, CenterY);
+}
+
+qm_hud::SView CHud::PlayerView(bool ReplayView) const
+{
+	const auto &Snap = GameClient()->m_Snap;
+	return qm_hud::SView::Resolve(Snap.m_LocalClientId, Snap.m_pLocalCharacter != nullptr,
+		(Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER) != 0, Snap.m_SpecInfo.m_Active,
+		Snap.m_SpecInfo.m_SpectatorId, ReplayView);
 }
 
 void CHud::OnNewSnapshot()
@@ -7029,41 +6624,13 @@ void CHud::OnNewSnapshot()
 	if(!GameClient()->m_Snap.m_pGameInfoObj)
 		return;
 
-	int ClientId = -1;
-	if(GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER))
-		ClientId = GameClient()->m_Snap.m_LocalClientId;
-	else if(GameClient()->m_Snap.m_SpecInfo.m_Active)
-		ClientId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
-
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+	const auto View = PlayerView(false);
+	if(!View.HasCharacter())
 		return;
 
-	const CNetObj_Character *pPrevChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev;
-	const CNetObj_Character *pCurChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur;
-	const float IntraTick = Client()->IntraGameTick(g_Config.m_ClDummy);
-	CCharacter *pChar = GameClient()->m_PredictedWorld.GetCharacterById(ClientId);
-	const uint32_t aSpeeds[] = {
-		QmHudSnapshotSpeed(pPrevChar->m_VelX, pCurChar->m_VelX, IntraTick),
-		pChar && pChar->IsGrounded() ? 0u : QmHudSnapshotSpeed(pPrevChar->m_VelY, pCurChar->m_VelY, IntraTick),
-	};
-
-	for(int i = 0; i < 2; i++)
-	{
-		const uint32_t AbsVel = aSpeeds[i];
-		if(AbsVel > m_aPlayerSpeed[i])
-		{
-			m_aLastPlayerSpeedChange[i] = ESpeedChange::INCREASE;
-		}
-		if(AbsVel < m_aPlayerSpeed[i])
-		{
-			m_aLastPlayerSpeedChange[i] = ESpeedChange::DECREASE;
-		}
-		if(AbsVel < 2)
-		{
-			m_aLastPlayerSpeedChange[i] = ESpeedChange::NONE;
-		}
-		m_aPlayerSpeed[i] = AbsVel;
-	}
+	const auto &Snap = GameClient()->m_Snap.m_aCharacters[View.m_Id];
+	CCharacter *pCharacter = GameClient()->m_PredictedWorld.GetCharacterById(View.m_Id);
+	m_SpeedFeedback.OnSnapshot(Snap.m_Prev, Snap.m_Cur, Client()->IntraGameTick(g_Config.m_ClDummy), pCharacter && pCharacter->IsGrounded());
 }
 
 void CHud::OnRender()
@@ -7085,6 +6652,7 @@ void CHud::OnRender()
 	m_Width = 300.0f * Graphics()->ScreenAspect();
 	m_Height = 300.0f;
 	Graphics()->MapScreen(0.0f, 0.0f, m_Width, m_Height);
+	m_FrameLabels.BeginFrame();
 	m_MovementInfoBoxValid = false;
 	m_LegacyMediaInfoRendered = false;
 	m_LyricsIslandAnchorValid = false;
@@ -7106,7 +6674,8 @@ void CHud::OnRender()
 	const bool VideoRendering = false;
 #endif
 	// 回放/导出走独立显示选项；其余情况沿用 cl_showhud / cl_video_showhud。
-	const auto DisplaySettings = qm_demo_display::Resolve(g_Config, Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->ReplaySessionStatus().ViewMode(), VideoRendering);
+	const bool ReplayView = GameClient()->ReplaySessionStatus().ViewMode();
+	const auto DisplaySettings = qm_demo_display::Resolve(g_Config, Client()->State() == IClient::STATE_DEMOPLAYBACK || ReplayView, VideoRendering);
 	const bool MainHudVisible = DisplaySettings.m_Hud;
 	const bool RenderDemoOnly = DisplaySettings.m_RenderDemoOnly;
 	const bool FocusSpectatorHudVisible = !RenderDemoOnly && ShouldRenderFocusSpectatorHud(
@@ -7114,73 +6683,44 @@ void CHud::OnRender()
 									 g_Config.m_ClShowhudSpectator != 0,
 									 MainHudVisible,
 									 GetQmFocusModeDecisions().m_HideHud);
-	const bool LocalCharacterHudVisible = !GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_Snap.m_pLocalCharacter &&
-					      !GameClient()->m_Snap.m_SpecInfo.m_Active &&
-					      !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER);
+	const auto View = PlayerView(ReplayView);
 	bool PlayerStateRendered = false;
 	if(MainHudVisible)
 	{
-		if(LocalCharacterHudVisible)
+		if(View.HasCharacter())
 		{
+			const auto &Snap = GameClient()->m_Snap;
+			const auto &Character = Snap.m_aCharacters[View.m_Id];
 			if(g_Config.m_ClShowhudHealthAmmo)
 			{
-				float HudMainHeight = 0.0f;
-				if(GameClient()->m_GameInfo.m_HudHealthArmor)
-					HudMainHeight = std::max(HudMainHeight, 24.0f);
-				if(GameClient()->m_GameInfo.m_HudAmmo)
-					HudMainHeight = std::max(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? 36.0f : 12.0f);
-				const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, std::max(HudMainHeight, 12.0f)});
-				RenderAmmoHealthAndArmor(GameClient()->m_Snap.m_pLocalCharacter);
-				GameClient()->m_HudEditor.EndTransform(HudMainScope);
+				// 生命、护甲和弹药取观战或本地快照，不能切换成提前显示的武器帧。
+				const float Height = static_cast<float>(std::max(BarLayout().Height(), 12));
+				const auto Scope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, Height});
+				RenderAmmoHealthAndArmor(View.m_Local ? Snap.m_pLocalCharacter : &Character.m_Cur);
+				GameClient()->m_HudEditor.EndTransform(Scope);
 			}
-			if(GameClient()->m_Snap.m_aCharacters[GameClient()->m_Snap.m_LocalClientId].m_HasExtendedData && g_Config.m_ClShowhudDDRace && GameClient()->m_GameInfo.m_HudDDRace)
+			if(Character.m_HasExtendedData && g_Config.m_ClShowhudDDRace && GameClient()->m_GameInfo.m_HudDDRace &&
+				(View.m_Local || !GameClient()->m_MultiView.IsActivated() || GameClient()->m_MultiView.ShowHud()))
 			{
-				const auto HudPlayerStateScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudPlayerState, {0.0f, 5.0f, 180.0f, 110.0f});
-				RenderPlayerState(GameClient()->m_Snap.m_LocalClientId);
+				const auto Scope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudPlayerState, {0.0f, 5.0f, 180.0f, 110.0f});
+				RenderPlayerState(View.m_Id);
 				PlayerStateRendered = true;
-				GameClient()->m_HudEditor.EndTransform(HudPlayerStateScope);
+				GameClient()->m_HudEditor.EndTransform(Scope);
 			}
-			if(!ShowMediaIsland && !g_Config.m_QmHudIslandEnabled)
-			{
-				RenderMovementInformation();
-				RenderSpectatorCount();
-			}
-			else
-			{
-				if(!ShowMediaIsland)
-					RenderSpectatorCount();
-				RenderMovementInformation();
-			}
-			RenderJumpHint();
 		}
-		else if(GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->ReplaySessionStatus().ViewMode())
+
+		if(View.m_Local || View.m_Spectating)
 		{
-			const int SpectatorId = !GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : SPEC_FREEVIEW;
-			if(SpectatorId != SPEC_FREEVIEW && g_Config.m_ClShowhudHealthAmmo)
-			{
-				float HudMainHeight = 0.0f;
-				if(GameClient()->m_GameInfo.m_HudHealthArmor)
-					HudMainHeight = std::max(HudMainHeight, 24.0f);
-				if(GameClient()->m_GameInfo.m_HudAmmo)
-					HudMainHeight = std::max(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? 36.0f : 12.0f);
-				const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, std::max(HudMainHeight, 12.0f)});
-				RenderAmmoHealthAndArmor(&GameClient()->m_Snap.m_aCharacters[SpectatorId].m_Cur);
-				GameClient()->m_HudEditor.EndTransform(HudMainScope);
-			}
-			if(SpectatorId != SPEC_FREEVIEW &&
-				GameClient()->m_Snap.m_aCharacters[SpectatorId].m_HasExtendedData &&
-				g_Config.m_ClShowhudDDRace &&
-				(!GameClient()->m_MultiView.IsActivated() || GameClient()->m_MultiView.ShowHud()) &&
-				GameClient()->m_GameInfo.m_HudDDRace)
-			{
-				const auto HudPlayerStateScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudPlayerState, {0.0f, 5.0f, 180.0f, 110.0f});
-				RenderPlayerState(SpectatorId);
-				PlayerStateRendered = true;
-				GameClient()->m_HudEditor.EndTransform(HudPlayerStateScope);
-			}
+			// 旧布局用运动面板的实测边界放置观战人数，岛式布局的观战人数仍先绘制。
+			const bool ShowCount = View.m_Local && !ShowMediaIsland;
+			if(ShowCount && g_Config.m_QmHudIslandEnabled)
+				RenderSpectatorCount();
 			RenderMovementInformation();
+			if(ShowCount && !g_Config.m_QmHudIslandEnabled)
+				RenderSpectatorCount();
 			RenderJumpHint();
-			RenderSpectatorHud();
+			if(View.m_Spectating)
+				RenderSpectatorHud();
 		}
 
 		RenderMapProgressBar();
@@ -7214,7 +6754,7 @@ void CHud::OnRender()
 			m_IslandGlow = {};
 		RenderLyricsIsland(ShowMessage);
 		RenderAttachedIslands(Message);
-		if(LocalCharacterHudVisible || GameClient()->ReplaySessionStatus().ViewMode())
+		if(View.m_Local || ReplayView)
 			RenderDDRaceEffects();
 		RenderGoresDrownBoard();
 		RenderGoresRelativeProgress();

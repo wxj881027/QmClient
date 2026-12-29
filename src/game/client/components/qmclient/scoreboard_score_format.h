@@ -12,6 +12,7 @@
 
 #include <game/client/components/qmclient/streamer_word_filter.h>
 
+#include <array>
 #include <cstdint>
 
 namespace scoreboard_score
@@ -89,6 +90,59 @@ namespace scoreboard_score
 			{
 				m_Value = Value;
 				str_format(m_aText, sizeof(m_aText), "%lld", static_cast<long long>(Value));
+			}
+			return m_aText;
+		}
+	};
+
+	// 同公会且至少两名可见队员时，标题使用原始公会名。任意隐藏成员都会取消推断。
+	class CTeamName
+	{
+		int m_First = -1;
+		bool m_Multiple = false;
+		bool m_Rejected = false;
+
+	public:
+		template<typename TGame>
+		void Include(const TGame &Game, int Id)
+		{
+			if(m_Rejected)
+				return;
+			const char *pClan = Game.m_aClients[Id].m_aClan;
+			if(Game.ShouldHideStreamerIdentity(Id) || !pClan[0])
+				m_Rejected = true;
+			else if(m_First < 0)
+				m_First = Id;
+			else if(str_comp(pClan, Game.m_aClients[m_First].m_aClan) != 0)
+				m_Rejected = true;
+			else
+				m_Multiple = true;
+		}
+
+		template<typename TGame>
+		const char *Name(const TGame &Game) const
+		{
+			return m_Multiple && !m_Rejected ? Game.m_aClients[m_First].m_aClan : nullptr;
+		}
+	};
+
+	// 保存已格式化的短文本，不持有语言包的借用指针。度量和字形失效由文字引擎负责。
+	template<size_t NumArgs, size_t Size = 64>
+	class CLocalizedText
+	{
+		uint64_t m_Revision = 0;
+		std::array<int, NumArgs> m_aArgs{};
+		char m_aText[Size]{};
+
+	public:
+		template<typename TFormat>
+		const auto &Get(uint64_t Revision, std::array<int, NumArgs> aArgs, TFormat Format)
+		{
+			if(!m_aText[0] || m_Revision != Revision || m_aArgs != aArgs)
+			{
+				Format(m_aText);
+				m_Revision = Revision;
+				m_aArgs = aArgs;
 			}
 			return m_aText;
 		}

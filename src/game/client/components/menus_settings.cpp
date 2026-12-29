@@ -815,7 +815,7 @@ void CMenus::PrepareLanguagePageCache(float MainViewWidth, bool ForceComplete, c
 		CUIElement &LabelElement = SettingsTextElement(SETTINGS_LANGUAGE, -1, pTextId);
 		CUIElement::SUIElementRect &RectEl = *LabelElement.Rect(0);
 		const bool NeedsTextContainer = Ui()->LabelStreamedNeedsBuild(RectEl, Label, pLabelText, Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr);
-		if(!CollectingPlan && !ForceComplete && NeedsTextContainer && !SettingsWarmupConsumeBudget(m_SettingsFrameBudget, ESettingsWarmupCost::TEXT_CONTAINER))
+		if(!CollectingPlan && !ForceComplete && NeedsTextContainer && !SettingsWarmupConsumeBudget(*SettingsFrameBudget(), ESettingsWarmupCost::TEXT_CONTAINER))
 			return;
 		DoSettingsLabelStreamed(LabelElement, &Label, pLabelText, Metrics.m_BodySize, TEXTALIGN_ML, {}, -1, nullptr, false);
 	}

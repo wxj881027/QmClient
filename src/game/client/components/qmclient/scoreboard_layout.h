@@ -123,6 +123,48 @@ struct SQmScoreboardHeader
 	CUIRect m_Body;
 };
 
+// 玩家区只做等宽分栏。保持原布局的权重乘法和逐栏累加顺序，避免三栏末列出现像素偏移。
+template<size_t Count>
+inline std::array<CUIRect, Count> QmScoreboardColumns(CUIRect Area, float Gap = 0.0f)
+{
+	static_assert(Count == 2 || Count == 3);
+	Area.w = std::max(0.0f, Area.w - Gap * (Count - 1)) * (1.0f / Count);
+	Area.h = std::max(0.0f, Area.h);
+	std::array<CUIRect, Count> aColumns;
+	for(auto &Column : aColumns)
+	{
+		Column = Area;
+		Area.x += Area.w + Gap;
+	}
+	return aColumns;
+}
+
+// 红蓝队标题各有一个弹性区。固定宽度的成绩和按钮在窄屏上保持原尺寸和点击区。
+inline SQmScoreboardHeader QmScoreboardTeamTitle(CUIRect Area, float ScoreWidth, bool ScoreFirst)
+{
+	SQmScoreboardHeader Result{};
+	const float Width = std::max(0.0f, Area.w - ScoreWidth - QmScoreboardTitleGap);
+	const float Height = std::max(0.0f, Area.h);
+	Result.m_Title = {Area.x, Area.y, Width, Height};
+	Result.m_Score = {Area.x, Area.y, ScoreWidth, Height};
+	if(ScoreFirst)
+		Result.m_Title.x += ScoreWidth + QmScoreboardTitleGap;
+	else
+		Result.m_Score.x += Width + QmScoreboardTitleGap;
+	return Result;
+}
+
+inline SQmScoreboardHeader QmScoreboardTeamControls(CUIRect Area, float PlayersWidth, float SortWidth)
+{
+	SQmScoreboardHeader Result{};
+	const float Width = std::max(0.0f, Area.w - (PlayersWidth + SortWidth));
+	const float Height = std::max(0.0f, Area.h);
+	Result.m_Title = {Area.x, Area.y, Width, Height};
+	Result.m_Players = {Area.x + Width, Area.y, PlayersWidth, Height};
+	Result.m_Sort = {Result.m_Players.x + PlayersWidth, Area.y, SortWidth, Height};
+	return Result;
+}
+
 // 滚动模式只有一栏宽。先保证地图名和成绩各有独立区域，放不下的按钮整行下移。
 inline SQmScoreboardHeader QmScoreboardResolveHeader(CUIRect Content, float RowHeight, float TitleWidth, float ScoreWidth,
 	float PlayersWidth, float ScrollWidth, float StatisticsWidth, float SortWidth)

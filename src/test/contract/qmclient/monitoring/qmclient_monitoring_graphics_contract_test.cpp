@@ -112,19 +112,3 @@ TEST(QmMonitoringHelpers, MacosVulkanGraphicsErrorDialogKeepsWindowAlive)
 	EXPECT_LT(ParentlessMessageBox, Cleanup);
 	EXPECT_LT(ParentlessMessageBox, DestroyWindow);
 }
-
-TEST(QmMonitoringHelpers, OnRenderHooksFrameSchedulerBeginAndEndFrame)
-{
-	const std::string GameClientHeader = ReadRepoFile("src/game/client/gameclient.h");
-	const std::string GameClientSource = ReadRepoFile("src/game/client/gameclient.cpp");
-
-	ASSERT_FALSE(GameClientHeader.empty());
-	ASSERT_FALSE(GameClientSource.empty());
-
-	EXPECT_NE(GameClientHeader.find("class IFrameScheduler *m_pFrameScheduler = nullptr;"), std::string::npos);
-
-	EXPECT_NE(GameClientSource.find("#include <game/client/frame_scheduler.h>"), std::string::npos);
-	EXPECT_NE(GameClientSource.find("m_pFrameScheduler = Kernel()->RequestInterface<IFrameScheduler>();"), std::string::npos);
-	EXPECT_NE(GameClientSource.find("m_pFrameScheduler->BeginFrame(Client()->PerfFrame());"), std::string::npos);
-	EXPECT_NE(GameClientSource.find("m_pFrameScheduler->EndFrame();"), std::string::npos);
-}

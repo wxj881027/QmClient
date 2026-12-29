@@ -467,9 +467,6 @@ private:
 	CNetObjHandler m_NetObjHandler;
 	protocol7::CNetObjHandler m_NetObjHandler7;
 
-	// Global GPU texture upload limiter
-	CGpuUploadLimiter m_GpuUploadLimiter;
-
 	class IEngine *m_pEngine = nullptr;
 	class IInput *m_pInput = nullptr;
 	class IGraphics *m_pGraphics = nullptr;
@@ -675,8 +672,8 @@ public:
 	/**
 	 * Get the global GPU upload limiter for texture upload throttling.
 	 */
-	CGpuUploadLimiter *GpuUploadLimiter() { return &m_GpuUploadLimiter; }
-	const CGpuUploadLimiter *GpuUploadLimiter() const { return &m_GpuUploadLimiter; }
+	CGpuUploadLimiter *GpuUploadLimiter();
+	const CGpuUploadLimiter *GpuUploadLimiter() const;
 
 	int NetobjNumCorrections()
 	{

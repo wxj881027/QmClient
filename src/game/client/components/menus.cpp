@@ -1961,7 +1961,7 @@ void CMenus::PrepareSettingsTabLabelCache(float MainViewWidth, float TabBarWidth
 		if(RectEl.m_UITextContainer.Valid() && !ColorChanged && !TextChanged && !SizeChanged)
 			continue;
 
-		if(!SettingsWarmupConsumeBudget(m_SettingsFrameBudget, ESettingsWarmupCost::TEXT_CONTAINER))
+		if(!SettingsWarmupConsumeBudget(*SettingsFrameBudget(), ESettingsWarmupCost::TEXT_CONTAINER))
 			return;
 		TextRender()->DeleteTextContainer(RectEl.m_UITextContainer);
 		RectEl.m_X = Label.x;
@@ -7897,8 +7897,7 @@ void CMenus::DrainMenuTextContainerBuildRequests()
 	while(!m_vMenuTextContainerBuildRequests.empty())
 	{
 		auto ReadyRequest = std::find_if(m_vMenuTextContainerBuildRequests.begin(), m_vMenuTextContainerBuildRequests.end(), [this](const SMenuTextContainerBuildRequest &Candidate) {
-			const SSettingsAdaptiveBudgetOutput &Budget = Candidate.m_IngameScope ? m_IngameTextFrameBudget : m_CurrentSettingsUiFrameBudget;
-			return Budget.m_TextContainerTokens > 0;
+			return GameClient()->FrameScheduler()->Text(Candidate.m_IngameScope).CanBuild();
 		});
 		if(ReadyRequest == m_vMenuTextContainerBuildRequests.end())
 			break;
@@ -7908,10 +7907,8 @@ void CMenus::DrainMenuTextContainerBuildRequests()
 		if(Request.m_pElement == nullptr || !Request.m_ElementLifetime.IsAlive())
 			continue;
 		bool TextContainerRecreated = false;
-		SSettingsAdaptiveBudgetOutput &FrameBudget = Request.m_IngameScope ? m_IngameTextFrameBudget : m_CurrentSettingsUiFrameBudget;
-		if(FrameBudget.m_TextContainerTokens <= 0)
+		if(!GameClient()->FrameScheduler()->Text(Request.m_IngameScope).TakeContainer())
 			continue;
-		--FrameBudget.m_TextContainerTokens;
 		DrainMenuTextContainerBuild(*Request.m_pElement, &Request.m_Rect, Request.m_Text.c_str(), Request.m_Size, Request.m_Align, Request.m_LabelProps, Request.m_StrLen, nullptr, false, &TextContainerRecreated);
 		(void)TextContainerRecreated;
 	}
@@ -8075,7 +8072,7 @@ void CMenus::DoMenuLabelStreamed(EMenuTextScope Scope, CUIElement &Element, cons
 			{
 				Ui()->RenderLabelTextContainerAligned(*pElementRect, pRect, Align);
 			}
-			else if((Scope == MENU_TEXT_SCOPE_INGAME ? m_IngameTextFrameBudget.m_TextContainerTokens : m_CurrentSettingsUiFrameBudget.m_TextContainerTokens) <= 0)
+			else if(!GameClient()->FrameScheduler()->Text(Scope == MENU_TEXT_SCOPE_INGAME).CanBuild())
 			{
 				// 可见的服务器信息文本是可延迟内容：没有旧容器时保持空白，
 				// 不为占位文本额外触发一次光栅化。
@@ -9191,7 +9188,7 @@ void CMenus::PrebuildIngameEscTextPoolBeforeOpen(int Budget)
 	Input.m_TargetFrameMs = MenuTextTargetFrameMs(Graphics());
 	Input.m_BackgroundBacklog = std::max(Budget, 0) + CountMissingSettingsMenuTextPlanItems();
 	Input.m_WindowActive = true;
-	const SSettingsAdaptiveBudgetOutput AdaptiveBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsText, "stable_text_ingame_esc", Input);
+	const SSettingsAdaptiveBudgetOutput AdaptiveBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::IngameText, "stable_text_ingame_esc", Input);
 	PrebuildSettingsMenuTextPool(std::min(Budget, std::max(1, AdaptiveBudget.m_TextPrebuildTokens)), "target_settings", "ingame_esc_open");
 }
 
@@ -9579,12 +9576,19 @@ void CMenus::PrepareSettingsAdaptiveBudgetInput(SSettingsAdaptiveBudgetInput &In
 	Input.m_GlyphIdleHardCap = 8;
 }
 
+SSettingsWarmupFrameBudget *CMenus::SettingsFrameBudget()
+{
+	return &GameClient()->FrameScheduler()->Settings();
+}
+
 SSettingsAdaptiveBudgetOutput CMenus::BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer Consumer, const char *pSource, SSettingsAdaptiveBudgetInput Input)
 {
 	PrepareSettingsAdaptiveBudgetInput(Input);
-	m_CurrentSettingsUiFrameBudget = GameClient()->FrameScheduler()->ComputeBudget(Consumer, Input);
-	LogSettingsAdaptiveBudget(pSource, Input, m_CurrentSettingsUiFrameBudget);
-	return m_CurrentSettingsUiFrameBudget;
+	auto *pScheduler = GameClient()->FrameScheduler();
+	const auto Output = pScheduler->ComputeBudget(Consumer, Input);
+	pScheduler->Text(false).Apply(Output, false);
+	LogSettingsAdaptiveBudget(pSource, Input, Output);
+	return Output;
 }
 
 void CMenus::LogSettingsUiBudget(const char *pPage, const SSettingsUiBudgetFrame &Frame) const

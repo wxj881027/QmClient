@@ -325,7 +325,7 @@ private:
 					++m_UploadAttempts;
 				else
 					m_UploadAttempts = 0;
-				return Uploaded; }, [&](int Index, int Source) { return m_pImages->Reuse(Index, Source); }, &CQmPreviewUploadBudget::ForFrame(*m_pGraphics, m_pGameClient->Client()->PerfFrame()));
+				return Uploaded; }, [&](int Index, int Source) { return m_pImages->Reuse(Index, Source); }, m_pGameClient->GpuUploadLimiter());
 		if(Result == EResult::PENDING && m_UploadAttempts < 60)
 			return false;
 		if(Result == EResult::UNAVAILABLE)

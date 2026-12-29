@@ -520,23 +520,24 @@ TEST_F(QmBrowserMapPreviewLoader, MultiplePreviewsShareAnUploadAllowanceAndResum
 	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
 	ASSERT_NO_FATAL_FAILURE(Run(pJob));
 	ASSERT_TRUE(pJob->m_Success);
-	CIconBenchmarkGraphics Graphics;
+	CGpuUploadLimiter UploadsForFrame;
 	CQmPreviewImageQueue Queue;
 	int Uploads = 0;
-	const auto Advance = [&](uint64_t Frame) {
+	const auto Advance = [&]() {
 		return Queue.Advance(pJob, IJob::EPriority::INTERACTIVE, [](const auto &) { return false; }, [&](int, CImageInfo &Image, int) {
 				++Uploads;
 				Image.Free();
-				return EQmMapPreviewUpload::COMPLETE; }, UnexpectedReuse, &CQmPreviewUploadBudget::ForFrame(Graphics, Frame));
+				return EQmMapPreviewUpload::COMPLETE; }, UnexpectedReuse, &UploadsForFrame);
 	};
-	CQmPreviewUploadBudget::ForFrame(Graphics, 0);
-	ASSERT_TRUE(CQmPreviewUploadBudget::ForFrame(Graphics, 1).Reserve(9 * 1024 * 1024));
-	EXPECT_EQ(Advance(1), CQmPreviewImageQueue::EResult::PENDING);
+	UploadsForFrame.OnFrameStart();
+	ASSERT_TRUE(UploadsForFrame.TryPreview(9 * 1024 * 1024));
+	EXPECT_EQ(Advance(), CQmPreviewImageQueue::EResult::PENDING);
 	EXPECT_EQ(Uploads, 0);
 	EXPECT_NE(pJob->m_vImages[0].m_pData, nullptr);
-	EXPECT_EQ(Advance(2), CQmPreviewImageQueue::EResult::COMPLETE);
+	UploadsForFrame.OnFrameStart();
+	EXPECT_EQ(Advance(), CQmPreviewImageQueue::EResult::COMPLETE);
 	EXPECT_EQ(Uploads, 1);
-	CQmPreviewUploadBudget::ForFrame(Graphics, 0);
+	EXPECT_EQ(UploadsForFrame.UploadsThisFrame(), 1);
 }
 
 TEST_F(QmBrowserMapPreviewLoader, WorkerPublishesIndependentMapLayersWithoutGraphics)

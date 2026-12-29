@@ -290,3 +290,27 @@ TEST_F(QmHudWeaponBarAnim, OversizedFrameStepsLikeOneHundredMilliseconds)
 	EXPECT_FLOAT_EQ(m_Bar.Slot(WEAPON_GUN).m_Alpha, Reference.Slot(WEAPON_GUN).m_Alpha);
 	EXPECT_GT(m_Bar.Slot(WEAPON_GUN).m_Scale, 1.2f);
 }
+
+TEST(QmHudWeaponLayout, OnlyFirstHeldWeaponOffsetsTheRowAndMediaAnchor)
+{
+	struct SWeapon
+	{
+		bool m_Got = false;
+	};
+	std::array<SWeapon, NUM_WEAPONS> aWeapons{};
+	EXPECT_FLOAT_EQ(qm_hud_weapon_bar::SLayout::Build(aWeapons).m_Right, 17.0f);
+	aWeapons[WEAPON_GUN].m_Got = true;
+	aWeapons[WEAPON_GRENADE].m_Got = true;
+	const auto WithoutHammer = qm_hud_weapon_bar::SLayout::Build(aWeapons);
+	EXPECT_FALSE(WithoutHammer.m_aTargets[WEAPON_HAMMER].m_Held);
+	EXPECT_FLOAT_EQ(WithoutHammer.m_aTargets[WEAPON_GUN].m_PosX, 13.0f);
+	EXPECT_FLOAT_EQ(WithoutHammer.m_aTargets[WEAPON_GRENADE].m_PosX, 25.0f);
+	EXPECT_FLOAT_EQ(WithoutHammer.m_Right, 37.0f);
+
+	aWeapons[WEAPON_HAMMER].m_Got = true;
+	const auto WithHammer = qm_hud_weapon_bar::SLayout::Build(aWeapons);
+	EXPECT_FLOAT_EQ(WithHammer.m_aTargets[WEAPON_HAMMER].m_PosX, 14.0f);
+	EXPECT_FLOAT_EQ(WithHammer.m_aTargets[WEAPON_GUN].m_PosX, 30.0f);
+	EXPECT_FLOAT_EQ(WithHammer.m_aTargets[WEAPON_GRENADE].m_PosX, 42.0f);
+	EXPECT_FLOAT_EQ(WithHammer.m_Right, 54.0f);
+}

@@ -224,30 +224,6 @@ TEST(SkinsContract, TeeSettingsScrollBudgetFeedsFinalizeAndUploadLimits)
 	EXPECT_NE(ScrollRegionMouseDown, std::string::npos);
 }
 
-TEST(SkinsContract, GpuUploadLimiterResetsBeforeSkinUpdateConsumesBudget)
-{
-	std::ifstream File(TestSourcePath("src/game/client/gameclient.cpp"));
-	ASSERT_TRUE(File.good());
-	std::stringstream Buffer;
-	Buffer << File.rdbuf();
-	const std::string Source = Buffer.str();
-
-	const size_t OnUpdatePos = Source.find("void CGameClient::OnUpdate()");
-	ASSERT_NE(OnUpdatePos, std::string::npos);
-	const size_t OnRenderPos = Source.find("void CGameClient::OnRender()");
-	ASSERT_NE(OnRenderPos, std::string::npos);
-	const std::string OnUpdateBody = Source.substr(OnUpdatePos, OnRenderPos - OnUpdatePos);
-	EXPECT_NE(OnUpdateBody.find("m_Skins.PrepareSettingsThroughputForFrame();"), std::string::npos);
-	EXPECT_NE(OnUpdateBody.find("m_GpuUploadLimiter.OnFrameStart(FrameGpuUploadLimit);"), std::string::npos);
-	EXPECT_NE(OnUpdateBody.find("const int FrameGpuUploadLimit = m_Menus.SettingsGpuUploadLimitForFrame(TeeSettingsActive, AssetsSettingsActive, m_Skins.SettingsGpuUploadLimiterUnitsForFrame());"), std::string::npos);
-	EXPECT_NE(OnUpdateBody.find("m_Menus.ResetSettingsFrameBudgetForFrame(TeeSettingsActive, AssetsSettingsActive, FrameSkinUploadBudget);"), std::string::npos);
-
-	const size_t OnRenderEnd = Source.find("const ColorRGBA ClearColor", OnRenderPos);
-	ASSERT_NE(OnRenderEnd, std::string::npos);
-	const std::string OnRenderPreamble = Source.substr(OnRenderPos, OnRenderEnd - OnRenderPos);
-	EXPECT_EQ(OnRenderPreamble.find("m_GpuUploadLimiter.OnFrameStart();"), std::string::npos);
-}
-
 TEST(SkinsContract, SettingsWarmupBypassesPeriodicSkinUpdateThrottle)
 {
 	std::ifstream File(TestSourcePath("src/game/client/components/skins.cpp"));

@@ -70,7 +70,7 @@ public:
 		{
 			if(Image.m_pData)
 			{
-				if(!Limiter.CanUpload())
+				if(!Limiter.AdmitPart(1))
 					return false;
 				Limiter.OnUploaded();
 				m_aUncommitted[0] = Graphics.LoadTextureRaw(Image, 0, pName);
@@ -105,7 +105,7 @@ public:
 	{
 		static_assert(std::is_nothrow_copy_constructible_v<TPart>);
 		const int Uploads = Result.m_SharedTexture ? 1 : 2;
-		if(!TryRelease(Graphics) || !Limiter.CanUpload(Uploads) || !Result.m_Success)
+		if(!TryRelease(Graphics) || !Result.m_Success || !Limiter.AdmitPart(Uploads))
 			return false;
 		try
 		{

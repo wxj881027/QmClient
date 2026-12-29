@@ -8,6 +8,7 @@
 #include <memory>
 #include <new>
 #include <thread>
+#include <vector>
 
 namespace
 {
@@ -89,7 +90,7 @@ namespace
 {
 	// 模拟唯一的解码线程。即使漏发唤醒通知，失败分支也不会悬挂测试或引用栈上的对象。
 	template<typename FWake>
-	void ExpectPausedDecoder(const std::shared_ptr<CBackgroundVideoPlayback> &pPlayback, FWake Wake, double ExpectedInterval)
+	void ExpectBlockedDecoder(const std::shared_ptr<CBackgroundVideoPlayback> &pPlayback, FWake Wake, double ExpectedInterval)
 	{
 		using namespace std::chrono_literals;
 		std::promise<void> StartedPromise;
@@ -124,7 +125,7 @@ TEST(MenuBackgroundVideo, ResumeUsesNewPlaybackInterval)
 		pPlayback->SetFrameInterval(1.0 / 30.0);
 		pPlayback->SetPaused(false);
 	};
-	ExpectPausedDecoder(pPlayback, Resume, 1.0 / 30.0);
+	ExpectBlockedDecoder(pPlayback, Resume, 1.0 / 30.0);
 }
 
 TEST(MenuBackgroundVideo, StopWakesPausedDecoderAndReplacementThemeRemainsPaused)
@@ -132,9 +133,9 @@ TEST(MenuBackgroundVideo, StopWakesPausedDecoderAndReplacementThemeRemainsPaused
 	auto pPlayback = std::make_shared<CBackgroundVideoPlayback>();
 	pPlayback->SetPaused(true);
 	pPlayback->Start(1.0 / 60.0);
-	ExpectPausedDecoder(pPlayback, [&] { pPlayback->Stop(); }, 0.0);
+	ExpectBlockedDecoder(pPlayback, [&] { pPlayback->Stop(); }, 0.0);
 	pPlayback->Start(1.0 / 24.0);
-	ExpectPausedDecoder(pPlayback, [&] { pPlayback->SetPaused(false); }, 1.0 / 24.0);
+	ExpectBlockedDecoder(pPlayback, [&] { pPlayback->SetPaused(false); }, 1.0 / 24.0);
 }
 
 TEST(MenuBackgroundVideo, StopBeforeWaitCannotBeUndoneByShowingMenu)
@@ -146,4 +147,132 @@ TEST(MenuBackgroundVideo, StopBeforeWaitCannotBeUndoneByShowingMenu)
 	Playback.SetPaused(false);
 	double Interval = 0.0;
 	EXPECT_FALSE(Playback.WaitForDecode(Interval));
+}
+
+TEST(MenuBackgroundVideo, RefusedUploadRetainsTheFrameAndBlocksDecodeUntilAccepted)
+{
+	auto pPlayback = std::make_shared<CBackgroundVideoPlayback>();
+	pPlayback->Start(0.25, 10.0);
+	std::vector<uint8_t> vDisplayed{1};
+	auto *pOld = vDisplayed.data();
+	ASSERT_TRUE(pPlayback->Prepare([](auto &vNext, double &Delay) {
+		vNext = {2};
+		Delay = 0.25;
+		return true;
+	}));
+	int Attempts = 0;
+	const uint8_t *pNext = nullptr;
+	const auto Upload = [&](const auto &vNext) {
+		EXPECT_EQ(vNext, std::vector<uint8_t>{2});
+		if(++Attempts == 1)
+		{
+			pNext = vNext.data();
+			return false;
+		}
+		EXPECT_EQ(vNext.data(), pNext);
+		return true;
+	};
+	EXPECT_FALSE(pPlayback->Present(10.125, vDisplayed, Upload));
+	EXPECT_EQ(Attempts, 0);
+	EXPECT_FALSE(pPlayback->Present(10.25, vDisplayed, Upload));
+	EXPECT_EQ(vDisplayed, std::vector<uint8_t>{1});
+	EXPECT_FALSE(pPlayback->CanDecode());
+	ExpectBlockedDecoder(pPlayback, [&] { EXPECT_TRUE(pPlayback->Present(10.26, vDisplayed, Upload)); }, 0.25);
+	EXPECT_EQ(Attempts, 2);
+	EXPECT_EQ(vDisplayed.data(), pNext);
+	EXPECT_TRUE(pPlayback->Prepare([&](auto &vNext, double &Delay) {
+		EXPECT_EQ(vNext.data(), pOld);
+		vNext = {3};
+		Delay = 0.25;
+		return true;
+	}));
+	// 上传推迟了 10ms，不应逐帧累积为播放漂移。
+	EXPECT_TRUE(pPlayback->Present(10.5, vDisplayed, [](auto &) { return true; }));
+	EXPECT_EQ(vDisplayed, std::vector<uint8_t>{3});
+}
+
+TEST(MenuBackgroundVideo, PauseFreezesRemainingPresentationDelayAndRetainsPreparedFrame)
+{
+	CBackgroundVideoPlayback Playback;
+	Playback.Start(0.25, 1.0);
+	ASSERT_TRUE(Playback.Prepare([](auto &vNext, double &Delay) {
+		Delay = 0.25;
+		vNext = {7};
+		return true;
+	}));
+	std::vector<uint8_t> vDisplayed{4};
+	const auto Upload = [](auto &) { return true; };
+	Playback.SetPaused(true, 1.125);
+	EXPECT_FALSE(Playback.Present(40.0, vDisplayed, Upload));
+	Playback.SetPaused(false, 41.125);
+	EXPECT_FALSE(Playback.Present(41.2, vDisplayed, Upload));
+	EXPECT_TRUE(Playback.Present(41.25, vDisplayed, Upload));
+	EXPECT_EQ(vDisplayed, std::vector<uint8_t>{7});
+}
+
+TEST(MenuBackgroundVideo, StopWakesFullSlotAndReplacementCannotConsumePriorFrame)
+{
+	auto pPlayback = std::make_shared<CBackgroundVideoPlayback>();
+	pPlayback->Start(0.25);
+	ASSERT_TRUE(pPlayback->Prepare([](auto &vNext, double &Delay) {
+		Delay = 0.25;
+		vNext = {9};
+		return true;
+	}));
+	ExpectBlockedDecoder(pPlayback, [&] { pPlayback->Stop(); }, 0.0);
+	pPlayback->ReleaseAfterJoin();
+	pPlayback->Start(0.125);
+	std::vector<uint8_t> vDisplayed{5};
+	EXPECT_FALSE(pPlayback->Present(30.0, vDisplayed, [](auto &) { return true; }));
+	EXPECT_EQ(vDisplayed, std::vector<uint8_t>{5});
+	EXPECT_TRUE(pPlayback->CanDecode());
+}
+
+TEST(MenuBackgroundVideo, StopDuringDecodePreventsPublication)
+{
+	CBackgroundVideoPlayback Playback;
+	Playback.Start(0.25);
+	EXPECT_FALSE(Playback.Prepare([&](auto &vNext, double &Delay) {
+		Delay = 0.25;
+		vNext = {8};
+		Playback.Stop();
+		return true;
+	}));
+	EXPECT_FALSE(Playback.CanDecode());
+	std::vector<uint8_t> vDisplayed;
+	EXPECT_FALSE(Playback.Present(1.0, vDisplayed, [](auto &) { return true; }));
+	EXPECT_TRUE(vDisplayed.empty());
+}
+
+TEST(MenuBackgroundVideo, SourceTimestampsKeepRoundedSamplesAndLoopTail)
+{
+	CBackgroundVideoTimeline Timeline;
+	const double Source = 1.0 / 30.0;
+	ASSERT_TRUE(Timeline.Select(5.0, Source, Source));
+	ASSERT_TRUE(Timeline.Select(5.0333333, Source, Source));
+	EXPECT_NEAR(Timeline.Delay(), 0.0333333, 1e-9);
+	ASSERT_TRUE(Timeline.Select(5.12, Source, Source));
+	EXPECT_NEAR(Timeline.Delay(), 0.0866667, 1e-9);
+	Timeline.Restart(0.2, Source);
+	ASSERT_TRUE(Timeline.Select(5.0, Source, Source));
+	EXPECT_NEAR(Timeline.Delay(), 0.08, 1e-9);
+	ASSERT_TRUE(Timeline.Select(-1.0, Source, Source));
+	EXPECT_DOUBLE_EQ(Timeline.Delay(), Source);
+}
+
+TEST(MenuBackgroundVideo, ConfiguredFrameSelectionDoesNotRoundDownNonIntegralRate)
+{
+	CBackgroundVideoTimeline Timeline;
+	int Selected = 0;
+	double Elapsed = 0.0;
+	for(int Frame = 0; Frame <= 120; ++Frame)
+	{
+		if(Timeline.Select(Frame / 60.0, 1.0 / 60.0, 1.0 / 24.0))
+		{
+			++Selected;
+			Elapsed += Timeline.Delay();
+		}
+	}
+	EXPECT_EQ(Selected, 49);
+	EXPECT_NEAR(Elapsed, 2.0, 1e-9);
 }

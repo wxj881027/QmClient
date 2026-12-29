@@ -30,6 +30,23 @@ namespace
 		int m_ObjectCreates = 0, m_ObjectDeletes = 0, m_ContainerDeletes = 0;
 		int m_FailContainerDeleteAt = 0;
 
+		bool m_TextureAllocated = true;
+		bool m_FailTextureDelete = false;
+		int m_TextureDeletes = 0;
+		CTextureHandle DisplayedTexture() { return CreateTextureHandle(42, 7); }
+		bool IsTextureHandleAllocated(CTextureHandle Texture) const override
+		{
+			return m_TextureAllocated && Texture.IsValid();
+		}
+		void UnloadTexture(CTextureHandle *pTexture) override
+		{
+			if(std::exchange(m_FailTextureDelete, false))
+				throw std::bad_alloc();
+			if(pTexture->IsValid())
+				++m_TextureDeletes;
+			pTexture->Invalidate();
+		}
+
 		bool IsTileBufferingEnabled() override { return true; }
 		bool IsQuadBufferingEnabled() override { return true; }
 		int CreateBufferObject(size_t Size, void *pData, int Flags, bool Moved) override
@@ -139,8 +156,8 @@ namespace
 			if(m_pPrevious)
 				m_pPrevious->m_pImages->m_FailUnload = false;
 			bool CurrentRetiring = false;
-			EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pCurrent, CurrentRetiring));
-			EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring));
+			EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pCurrent, CurrentRetiring, m_Graphics));
+			EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
 		}
 		bool CreateBackground(const char *pName, std::unique_ptr<SBackground> &pBackground)
 		{
@@ -199,7 +216,7 @@ namespace
 		{
 			return PrepareMenuBackgroundChange(CurrentReady, m_PreviousRetiring, [&] {
 					++m_ReleasePreviousCalls;
-					return ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring); }, [&] {
+					return ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics); }, [&] {
 					++m_PreserveCurrentCalls;
 					return true; }, [&] {
 					++m_DiscardCurrentCalls;
@@ -225,7 +242,7 @@ TEST_F(MenuBackgroundRecoveryIntegration, FailedCandidateStopsResumeAndKeepsTheP
 	m_Graphics.m_ContainerFailure = CRecoveryGraphics::EFailure::ALLOCATION;
 	EXPECT_FALSE(Advance());
 	EXPECT_TRUE(m_Preparation.HasFailed());
-	EXPECT_TRUE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring));
+	EXPECT_TRUE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring, m_Graphics));
 	EXPECT_EQ(m_Graphics.m_Buffers, PreviousBuffers);
 	EXPECT_EQ(m_Graphics.m_Containers, PreviousContainers);
 	EXPECT_FALSE(Advance());
@@ -238,7 +255,7 @@ TEST_F(MenuBackgroundRecoveryIntegration, FirstBackgroundLengthFailureKeepsTheEx
 	m_Graphics.m_ContainerFailure = CRecoveryGraphics::EFailure::LENGTH;
 	EXPECT_FALSE(Advance());
 	EXPECT_TRUE(m_Preparation.HasFailed());
-	EXPECT_FALSE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring));
+	EXPECT_FALSE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring, m_Graphics));
 	EXPECT_TRUE(m_Graphics.m_Buffers.empty());
 	EXPECT_TRUE(m_Graphics.m_Containers.empty());
 	EXPECT_FALSE(Advance());
@@ -260,7 +277,7 @@ TEST_F(MenuBackgroundRecoveryIntegration, FailedCurrentCleanupBlocksReplacementA
 	EXPECT_EQ(m_ReleasePreviousCalls, 0);
 	EXPECT_EQ(m_PreserveCurrentCalls, 0);
 	EXPECT_EQ(m_DiscardCurrentCalls, 1);
-	EXPECT_TRUE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring));
+	EXPECT_TRUE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring, m_Graphics));
 	EXPECT_FALSE(Advance());
 	EXPECT_EQ(m_pCurrent->m_pRenderer->m_AdvanceCalls, 1);
 	EXPECT_TRUE(PrepareChange(false));
@@ -278,7 +295,7 @@ TEST_F(MenuBackgroundRecoveryIntegration, SwitchingAgainDuringPreparationKeepsTh
 	EXPECT_EQ(m_PreserveCurrentCalls, 0);
 	EXPECT_EQ(m_DiscardCurrentCalls, 1);
 	EXPECT_EQ(m_Graphics.m_Buffers, PreviousBuffers);
-	EXPECT_TRUE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring));
+	EXPECT_TRUE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring, m_Graphics));
 }
 
 TEST_F(MenuBackgroundRecoveryIntegration, PartialPreviousDeletionKeepsItsOwnerAndRejectsPromotionOfCurrent)
@@ -291,13 +308,13 @@ TEST_F(MenuBackgroundRecoveryIntegration, PartialPreviousDeletionKeepsItsOwnerAn
 	EXPECT_EQ(m_pPrevious.get(), pPrevious);
 	EXPECT_TRUE(m_PreviousRetiring);
 	EXPECT_TRUE(m_pPrevious->m_pMap->IsLoaded());
-	EXPECT_FALSE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring));
+	EXPECT_FALSE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring, m_Graphics));
 	EXPECT_EQ(m_PreserveCurrentCalls, 0);
 	EXPECT_EQ(m_DiscardCurrentCalls, 0);
 	EXPECT_EQ(m_ImageUnloadCalls, 0);
 	EXPECT_EQ(m_Graphics.m_Buffers.size(), 3U);
 	EXPECT_TRUE(m_pCurrent->m_pRenderer->AdvanceMapLoad());
-	EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring));
+	EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
 	EXPECT_EQ(m_Graphics.m_Buffers.size(), 2U);
 }
 
@@ -305,14 +322,14 @@ TEST_F(MenuBackgroundRecoveryIntegration, ImageDeletionFailureRetainsSourcesAfte
 {
 	ASSERT_TRUE(PreparePrevious());
 	m_pPrevious->m_pImages->m_FailUnload = true;
-	EXPECT_FALSE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring));
+	EXPECT_FALSE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
 	ASSERT_NE(m_pPrevious, nullptr);
 	EXPECT_TRUE(m_PreviousRetiring);
 	EXPECT_TRUE(m_pPrevious->m_pMap->IsLoaded());
 	EXPECT_TRUE(m_Graphics.m_Buffers.empty());
 	EXPECT_EQ(m_ImageUnloadCalls, 1);
 	const int ContainerDeletes = m_Graphics.m_ContainerDeletes;
-	EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring));
+	EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
 	EXPECT_EQ(m_pPrevious, nullptr);
 	EXPECT_FALSE(m_PreviousRetiring);
 	EXPECT_EQ(m_ImageUnloadCalls, 2);
@@ -322,7 +339,7 @@ TEST_F(MenuBackgroundRecoveryIntegration, ImageDeletionFailureRetainsSourcesAfte
 TEST_F(MenuBackgroundRecoveryIntegration, PreviousReleaseClearsBuffersBeforeImagesAndDoesNotDeleteObjectsTwice)
 {
 	ASSERT_TRUE(PreparePrevious());
-	EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring));
+	EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
 	EXPECT_EQ(m_pPrevious, nullptr);
 	EXPECT_FALSE(m_PreviousRetiring);
 	EXPECT_TRUE(m_Graphics.m_Buffers.empty());
@@ -330,7 +347,7 @@ TEST_F(MenuBackgroundRecoveryIntegration, PreviousReleaseClearsBuffersBeforeImag
 	EXPECT_EQ(m_LiveBuffersAtImageUnload, 0U);
 	EXPECT_EQ(m_Graphics.m_ContainerDeletes, 2);
 	EXPECT_EQ(m_Graphics.m_ObjectDeletes, 0);
-	EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring));
+	EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
 	EXPECT_EQ(m_Graphics.m_ContainerDeletes, 2);
 }
 
@@ -338,7 +355,7 @@ TEST_F(MenuBackgroundRecoveryIntegration, RetiringPreviousBlocksAnUnreadyCurrent
 {
 	ASSERT_TRUE(PreparePrevious());
 	m_Graphics.m_FailContainerDeleteAt = m_Graphics.m_ContainerDeletes + 2;
-	ASSERT_FALSE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring));
+	ASSERT_FALSE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
 	auto *pCurrent = m_pCurrent.get();
 	auto *pPrevious = m_pPrevious.get();
 	m_Graphics.m_FailContainerDeleteAt = m_Graphics.m_ContainerDeletes + 1;
@@ -365,4 +382,32 @@ TEST_F(MenuBackgroundRecoveryIntegration, ExplicitRestartAfterCleanupPreparesANe
 	EXPECT_FALSE(m_Preparation.HasFailed());
 	EXPECT_EQ(m_Graphics.m_Buffers.size(), 2U);
 	EXPECT_EQ(m_Graphics.m_Containers.size(), 2U);
+}
+
+TEST_F(MenuBackgroundRecoveryIntegration, TextureRemainsVisibleAcrossReselectionAndRetiresExactlyOnce)
+{
+	m_pPrevious = std::make_unique<SBackground>();
+	auto Current = m_Graphics.DisplayedTexture();
+	m_pPrevious->TakeTexture(Current);
+	EXPECT_FALSE(Current.IsValid());
+	ASSERT_TRUE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring, m_Graphics));
+	EXPECT_TRUE(PrepareChange(false));
+	ASSERT_NE(m_pPrevious, nullptr);
+	EXPECT_EQ(m_pPrevious->m_Texture.Generation(), 7u);
+	EXPECT_EQ(m_Graphics.m_TextureDeletes, 0);
+	m_Graphics.m_FailTextureDelete = true;
+	EXPECT_FALSE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
+	EXPECT_FALSE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring, m_Graphics));
+	ASSERT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
+	EXPECT_EQ(m_Graphics.m_TextureDeletes, 1);
+	EXPECT_EQ(m_pPrevious, nullptr);
+}
+
+TEST_F(MenuBackgroundRecoveryIntegration, DeviceResetInvalidatesPreviousTextureBeforeNewThemeIsReady)
+{
+	m_pPrevious = std::make_unique<SBackground>();
+	auto Current = m_Graphics.DisplayedTexture();
+	m_pPrevious->TakeTexture(Current);
+	m_Graphics.m_TextureAllocated = false;
+	EXPECT_FALSE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring, m_Graphics));
 }

@@ -17,6 +17,7 @@
 #include <game/client/components/qmclient/chat_emoji.h>
 #include <game/client/components/qmclient/chat_emoji_hud.h>
 #include <game/client/components/qmclient/chat_history.h>
+#include <game/client/components/qmclient/chat_history_layout.h>
 #include <game/client/components/qmclient/chat_translate_button.h>
 #include <game/client/components/qmclient/chat_translation_notes.h>
 #include <game/client/components/qmclient/hud_notifications/hud_notifications.h>
@@ -40,6 +41,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -132,7 +134,7 @@ public:
 	// 行堆叠公式：在当前 y 基础上消耗本行高度与额外行间隔，随 LayoutVisibility 同步缩放。
 	static float AdvanceChatLineStack(float Y, float LineHeight, float ExtraLineSpacing, float LayoutVisibility)
 	{
-		return Y - (LineHeight + ExtraLineSpacing) * LayoutVisibility;
+		return QmChatAdvanceLineStack(Y, LineHeight, ExtraLineSpacing, LayoutVisibility);
 	}
 	static bool IsSensitiveChatCommand(const char *pLine)
 	{
@@ -190,7 +192,7 @@ private:
 		void Reset(CChat &This);
 		void DeleteTextContainers(ITextRender *pTextRender);
 
-		bool m_Initialized;
+		bool m_Initialized = false;
 		int64_t m_Time;
 		SQmChatLineLayout m_Layout;
 		int m_ClientId;
@@ -283,7 +285,8 @@ private:
 	int m_PendingEchoRepeatCount;
 
 	CLine m_aLines[MAX_LINES];
-	int m_CurrentLine;
+	int m_CurrentLine = 0;
+	CQmChatHistoryIndex<MAX_LINES> m_HistoryIndex;
 	// 历史滚动偏移：单位是"行"，由 m_HistoryScroll 推进后取整得到。
 	// 推进器与列表 / 设置页共用 QmScroll（弹簧、惯性、橡皮筋同一实现），
 	// m_BacklogCurLine 只是它每帧取整后的可见行号。
@@ -459,13 +462,14 @@ private:
 	void RenderCompletionHuds(float FontSize);
 	void RefreshPlayerRosterRevision();
 	bool ServerSupportsWhisperCommand() const;
-	uint64_t CommandHudSourceRevision(bool *pOutHasPendingWhisper = nullptr) const;
+	uint64_t CommandHudSourceRevision(int *pOutPendingWhisperId = nullptr) const;
 	bool HandleCommandHudInput(const IInput::CEvent &Event);
 	void UpdateCommandHudCandidates();
 	void ApplyCommandHudCompletion(const std::string &Completion, size_t Cursor);
 	void RenderCommandHud(float X, float Bottom, float Width, float FontSize, const CUIRect &ChatRect, const CUIRect &TargetRect);
 
-	int CountInitializedLines() const;
+	std::span<const int> VisibleHistory(const SQmFocusModeDecisions &Focus);
+	bool OnPrepareLines(std::span<const int> Indices, bool ShowLargeArea, CQmChatHistoryLayout<MAX_LINES> &Layout);
 	// 历史"内容尺寸"：行数与总高度一趟量完。滚轮推进与行号夹取用行数；
 	// 滚动条滑块要用总高度——消息会换行，"条数"不等于"高度"，两把尺子必须分开量。
 	struct SQmChatHistoryExtent
@@ -475,7 +479,7 @@ private:
 		// 从最旧一端量出的屏幕容量：滚到顶时这组消息必须完整可见。
 		int m_FittingLines = 1;
 	};
-	SQmChatHistoryExtent MeasureVisibleHistory(int BacklogLine, bool ShowLargeArea, float FallbackLineHeight, float ExtraLineSpacing, float ViewportHeight = -1.0f) const;
+	SQmChatHistoryExtent MeasureVisibleHistory(std::span<const int> Indices, bool ShowLargeArea, float FallbackLineHeight, float ExtraLineSpacing, float ViewportHeight) const;
 	void UpdatePresentationStates(int64_t Now, float DeltaSeconds, bool ShowLargeArea, bool ExtraAnimations, const SQmFocusModeDecisions &Focus);
 	bool UpdateHistoryTouchScroll(const CUIRect &ChatRect, float HeightLimit, float HistoryBottom, float LineHeight, int TotalVisibleLines, int VisibleLineCapacity, bool StartAllowed);
 
@@ -687,7 +691,6 @@ public:
 	void OnConsoleInit() override;
 	void OnStateChange(int NewState, int OldState) override;
 	void OnRender() override;
-	bool OnPrepareLines(float y, bool ShowLargeArea);
 	void Reset();
 	void OnRelease() override;
 	void OnNewSnapshot() override;
