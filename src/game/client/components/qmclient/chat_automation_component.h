@@ -6,7 +6,6 @@
 
 #include <game/client/component.h>
 #include <game/client/components/qmclient/auto_reply.h>
-#include <game/client/components/qmclient/keyword_reply_rules.h>
 #include <game/client/components/qmclient/red_packet_auto_claim.h>
 
 #include <cstdint>
@@ -26,6 +25,7 @@ public:
 
 	void OnChatMessage(const CNetMsg_Sv_Chat *pMsg, int Connection);
 	bool SendNonDuplicateMessage(int Team, const char *pLine);
+	bool SendAutomaticWhisper(int Connection, const char *pName, const char *pMessage);
 	void UpdateAutoReplyStatus();
 	bool ServerCommandExists(const char *pCommand) const;
 	void ApplyRegexChatIgnore(const char *pPattern);
@@ -34,14 +34,12 @@ public:
 private:
 	static void ConRepeat(IConsole::IResult *pResult, void *pUserData);
 	void RepeatLastMessage();
-	void TryAppendKeywordReplyRenameSuffix(bool UseDummy);
 	bool TryHandleRedPacketAutoClaim(const CNetMsg_Sv_Chat *pMsg);
 
 	IEngineGraphics *m_pGraphics = nullptr;
 
 	char m_PreviousOwnMessage[2048] = {};
 	qm_auto_reply::CSendState m_AutoReplySendState;
-	QmKeywordReplyRules::CRuleSet m_KeywordReplyRules;
 	CQmRedPacketAutoClaim m_RedPacketAutoClaim;
 	Regex m_RegexChatIgnore;
 

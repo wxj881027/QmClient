@@ -668,6 +668,9 @@ Add keyframe
 Add latency for antiping (0 to disable)
 == 為抗延遲添加延遲（0 為禁用）
 
+Add marker
+== 新增標記
+
 Add one
 == 加一
 
@@ -934,9 +937,6 @@ Allow voting to move players to spectators
 
 Allow voting to pause players (instead of moving to spectators)
 == 允許投票暫停玩家（而不是轉向觀眾）
-
-Allows maps to render with more detail
-== 允許地圖渲染更多細節
 
 Alpha
 == 透明度
@@ -1793,9 +1793,6 @@ Bar: a thin vertical line between characters
 Base path for HTTPS map download URLs to clients
 == 用於向客戶端提供 HTTPS 地圖下載 URL 的基本路徑
 
-Base prediction margin
-== 基礎預測量
-
 Basic
 == 基本
 
@@ -2274,7 +2271,7 @@ Capture current as identity
 == 從目前 Tee 擷取身份
 
 Capture motion and presentation timestamps in memory until exit
-== Capture motion and presentation timestamps in memory until exit
+== 在記憶體中記錄運動與呈現時間戳直到結束
 
 Capture queue
 == 擷取佇列
@@ -2615,9 +2612,6 @@ Choose default eyes when joining a server
 Choose export name first.
 == 請先填寫導出名稱。
 
-Choose flag
-== 選擇國旗
-
 Choose folder
 == 選擇資料夾
 
@@ -2944,6 +2938,9 @@ Collapse settings sidebar to an icon-only rail
 
 Collapse sidebar
 == 收起側欄
+
+Collapse the server browser communities filter card
+== 折疊伺服器瀏覽器「社群」濾卡
 
 Collect CP %d before teleporting
 == 請先吃 CP %d，再進入回傳入口
@@ -3671,6 +3668,9 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == 無法儲存配置包。
 
+Could not save preset. Filter text is invalid or preset storage is full.
+== 無法儲存預設：篩選文字無效或預設儲存已滿。
+
 Could not save title credential
 == 無法儲存頭銜憑證，請檢查儲存權限
 
@@ -3914,6 +3914,9 @@ Customize the position jump hint
 Customize vote display and interaction
 == Customize vote display and interaction
 
+Customizes the practice menu HUD and its trigger key. Normal practice shows the common entries; fast practice adds its own entries.
+== 自訂練習選單 HUD 及其觸發鍵。普通練習顯示通用項目，快速練習額外顯示自己的項目。
+
 Custom…
 == 自訂…
 
@@ -4124,6 +4127,9 @@ Deep freeze tile outline color
 Deep freeze tile outline width
 == 深層凍結方塊的描邊寬度
 
+Deep freeze/Unfreeze
+== 深層凍結/解除深凍
+
 Deep unfreeze
 == 深層解凍
 
@@ -4136,8 +4142,8 @@ Deep unfreeze tile outline color
 Deep unfreeze tile outline width
 == 深層解凍方塊的描邊寬度
 
-Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom)
-== Deepfly 模式（0=正常，1=DF，2=HDF，3=自定義）
+Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom, 4=PF)
+== Deepfly 模式（0=正常，1=DF，2=HDF，3=自定義，4=PF）
 
 DeepL API
 == DeepL API
@@ -4255,9 +4261,6 @@ Delete folder
 
 Delete group
 == 刪除群組
-
-Delete identity
-== 刪除身份
 
 Delete screenshot
 == 刪除截圖
@@ -4451,8 +4454,11 @@ Disable clipping
 Disable fast practice mode
 == 關閉快速練習模式
 
+Disable invincibility
+== 停用無敵
+
 Disabled
-== 已停用
+== 已禁用
 
 Disabling system messages also hides server warnings.
 == 保留擊殺和通關訊息，但把高亮色和普通色拉開；如果畫面太吵，先關擊殺而不是通關，通關資訊通常更有用。
@@ -4649,6 +4655,9 @@ Download
 Download "%s"?
 == 下載"%s"？
 
+Download available client updates automatically
+== 自動下載可用的用戶端更新
+
 Download community skins
 == 下載社群皮膚
 
@@ -4675,6 +4684,12 @@ Download the rank 1 demo for this map
 
 Download update
 == 下載更新
+
+Download updates automatically
+== 自動下載更新
+
+Download updates automatically is on · turn it off in Settings
+== 自動下載更新已開啟 · 可在設定中關閉
 
 Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.
 == 下載已驗證。點擊「結束並安裝」可取代目前版本，設定會保留。點擊「稍後」將在結束客戶端時安裝。
@@ -5171,9 +5186,6 @@ Edit camera
 Edit color
 == 編輯配色
 
-Edit Entry
-== 編輯條目
-
 Edit exceeds the 64 KiB limit by %zu bytes.
 == 本次編輯超出 64 KiB 上限 %zu 位元組。
 
@@ -5275,6 +5287,9 @@ Empty lyrics received. Retrying…
 
 Empty slots still take space, so clear the ones you no longer use.
 == 只保留常用動作，空槽位越少越容易盲選；標籤用兩三個字，命令寫完先在控制檯測試。佈局選自己習慣的方向順序，換佈局後重新記一遍位置。
+
+Empty uses system proxy; e.g. http://127.0.0.1:7890
+== 留空則使用系統代理；例如 http://127.0.0.1:7890
 
 enable
 == 開啟
@@ -5417,6 +5432,9 @@ Enable each element, then set its position and size; the HUD draws on top of the
 Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 == 是否啟用表情符號換眼功能 = 1，不啟用 = 0，-1 不啟用
 
+Enable endless hook
+== 啟用無限鉤
+
 Enable enhanced laser effect (glow + pulse animation)
 == 啟用增強激光特效（輝光+脈衝動畫）
 
@@ -5485,6 +5503,12 @@ Enable IME border
 
 Enable in-game touch controls
 == 啟用遊戲內觸摸控制
+
+Enable infinite jump
+== 啟用無限跳
+
+Enable invincibility
+== 啟用無敵
 
 Enable Jelly Tee
 == 啟用 Q 彈 Tee
@@ -5717,6 +5741,9 @@ Enable Zen mode
 Enable/disable infinite hook.
 == 启用/禁用无限钩索
 
+Enable/Disable invincibility
+== 啟用/停用無敵
+
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 == 啟用/禁用四邊形對齊。啟用後，紅線顯示移動四邊形/點時如何對齊並捕捉到其他四邊形/點
 
@@ -5747,9 +5774,6 @@ End bounce
 End marker of replay slice
 == 回放切片的結束標記
 
-Endless hook
-== 無限鉤
-
 Endless hook has been activated
 == 無限鉤已開啟
 
@@ -5761,6 +5785,9 @@ Endless hook indicator
 
 Endless hook indicator style (0=infinity symbol, 1=rainbow ring)
 == 無限鉤指示樣式（0=無限符號，1=彩虹圓環）
+
+Endless hook/Remove endless hook
+== 無限鉤/移除無限鉤
 
 Endpoint
 == 端點
@@ -5779,9 +5806,6 @@ Enter /practice mode or restart to avoid the entire team being killed in 60 seco
 
 Enter a command and keep the menu under 64 entries.
 == 輸入命令，並確保選單不超過 64 個條目。
-
-Enter a CP number from 1 to 255.
-== 請輸入 1–255 的 CP 編號
 
 Enter a folder name
 == 請輸入資料夾名稱
@@ -5830,6 +5854,12 @@ Enter Username
 
 Enter your sponsor code
 == 請輸入分發給你的認證碼
+
+Enter/Exit fast practice
+== 進入/退出快速練習
+
+Enter/Exit solo mode
+== 進入/退出單人模式
 
 Entities
 == 實體層
@@ -5962,6 +5992,9 @@ Exchange (ProRes 422 HQ / MOV)
 
 Exclude
 == 排除
+
+Excluded from practice menu
+== 練習選單排除
 
 Execs itself
 == exec 自身
@@ -6377,6 +6410,9 @@ Filter out servers without friends
 Filter out spectators from player count
 == 從玩家號碼中過濾掉觀眾
 
+Filter presets
+== 篩選預設
+
 Filter sensitive words
 == 過濾內建敏感詞
 
@@ -6385,9 +6421,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == 被屏蔽詞控制台顏色
-
-Find / Next
-== 尋找 / 下一個
 
 Find a map and join a server
 == 尋找地圖並加入伺服器
@@ -6653,11 +6686,14 @@ FPM
 FPS
 == FPS
 
+FPS curve
+== FPS 曲線
+
 FPS only
 == 僅影格率
 
-FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS 面板內容：0 僅影格率，1 幀耗時，2 網路和幀時間，3 主執行緒時間
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time, 4 FPS curve
+== FPS 面板內容：0 僅影格率，1 幀耗時，2 網路和幀時間，3 主執行緒時間，4 FPS 曲線
 
 Fraction of players needed to pass a vote
 == 投票通過所需的玩家比例
@@ -6941,6 +6977,9 @@ Gently follow the camera
 Get all weapons
 == 獲得全部武器
 
+Get/Remove all weapons
+== 獲得/移除全部武器
+
 Getting game info
 == 正在獲取遊戲信息
 
@@ -7222,6 +7261,9 @@ Grenade launch
 
 Grenade pickup
 == 拾取榴彈槍
+
+Grenade/Remove grenade
+== 榴彈槍/移除榴彈槍
 
 Ground jump
 == 地面起跳
@@ -7604,6 +7646,9 @@ Hold still
 Hold the wheel key to see the selection move; release it to run the highlighted slot.
 == 預覽按編輯器裡的槽位、標籤和佈局繪製輪盤，並顯示當前滑鼠方向命中的槽位；按住輪盤鍵時高亮會移動，鬆開後執行高亮項。預覽不傳送命令。
 
+Hold to open the practice menu. Fast practice is a superset of the common practice entries.
+== 按住以開啟練習選單。快速練習是通用練習項目的父集。
+
 Hook
 == 鉤索
 
@@ -7973,6 +8018,9 @@ Include Team 0 in the Gores team drown board
 Include the in-game HUD in the recording.
 == 錄製時包含遊戲內 HUD。
 
+Included in practice menu
+== 練習選單包含
+
 Incoming auto-translation mode (0=Only translate when not in target language, 1=Always translate)
 == 收到消息自動翻譯方式（0=僅在非目標語言時翻譯，1=始終翻譯）
 
@@ -8029,6 +8077,9 @@ Infinite extension
 
 Infinite hook for super players on/off.
 == 超級玩家開/關的無盡鉤子
+
+Infinite jump/Remove infinite jump
+== 無限跳/移除無限跳
 
 Infinity symbol
 == 無限符號
@@ -8106,10 +8157,13 @@ Insane
 == 瘋狂
 
 Install a downloaded update when the client exits
-== 用戶端退出時安裝已下載的更新
+== 退出時自動更新
+
+Install and restart automatically when an update is ready
+== 更新就緒後自動安裝並重新啟動
 
 Install downloaded updates when quitting
-== 退出時安裝已下載的更新
+== 退出時自動更新
 
 Installed
 == 已安裝
@@ -8312,6 +8366,9 @@ Jelly strength
 Jetpack
 == 噴射背包
 
+Jetpack/Remove jetpack
+== 噴射背包/移除噴射背包
+
 Join
 == 進入
 
@@ -8501,8 +8558,8 @@ Keys for your second tee: switching to it, making it jump, fire or hook, and cop
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == 開啟聊天、隊伍聊天和聊天指令的按鍵，還有語音聊天和重複上一句話的按鍵。
 
-Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
-== 分別設定開啟「身份」「聊天」「資源」「自定義」四個內建綁定選單的按鍵。
+Keys that open each built-in bind menu preset: identity, chat, assets, custom, and the practice menu.
+== 開啟各內建綁定選單預設的按鍵：身分、聊天、資源、自訂和練習選單。
 
 Keys that select each weapon and step to the next or previous one.
 == 選擇每種武器的按鍵，以及切換到下一件或上一件武器的按鍵。
@@ -8627,6 +8684,9 @@ Laser Size/Thickness (percentage, 100=default)
 Laser style
 == 雷射樣式
 
+Laser/Remove laser
+== 雷射/移除雷射
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == 你自己發射的雷射也會命中自己，並把你拉向反彈起點（類似 DDRace Beta）
 
@@ -8737,6 +8797,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 
 Leave the pose session
 == 離開姿態會話
+
+Left click to include, right click to exclude
+== 左鍵包含，右鍵排除
 
 Left jump
 == 左跳
@@ -8914,6 +8977,12 @@ Literal
 
 Live director
 == 直播導播
+
+Live freeze
+== 即時凍結
+
+Live freeze/Unfreeze
+== 即時凍結/解凍
 
 Live speedup label colors
 == 加速帶標籤即時變色
@@ -9236,14 +9305,29 @@ Manual Steam path is invalid; using automatic detection
 Manual target
 == 手動目標
 
+Manual update proxy
+== 手動更新代理
+
+Manual update proxy address; empty follows the system proxy
+== 手動更新代理位址；留空則跟隨系統代理
+
 Map
 == 地圖
 
 Map and environment
 == 地圖與環境
 
-Map browser difficulty category filter bitmask (bits 0-14, see map_vote_difficulty.h)
-== 地圖瀏覽器難度分類過濾位元遮罩（位 0-14，見 map_vote_difficulty.h）
+Map browser boolean filter exclude bitmask (see browser_filter.h)
+== 地圖瀏覽器布林篩選排除位元遮罩（見 browser_filter.h）
+
+Map browser difficulty category exclude bitmask (bits 0-17, right-click filter chips)
+== 地圖瀏覽器難度分類排除位元遮罩（位元 0-17，右鍵篩選膠囊）
+
+Map browser difficulty category filter bitmask (bits 0-17, see map_vote_difficulty.h)
+== 地圖瀏覽器難度分類過濾位元遮罩（位 0-17，見 map_vote_difficulty.h）
+
+Map browser difficulty star exclude bitmask (bits 1-5, right-click filter chips)
+== 地圖瀏覽器難度星級排除位元遮罩（位元 1-5，右鍵篩選膠囊）
 
 Map browser difficulty star filter bitmask (bits 1-5)
 == 地圖瀏覽器難度星級篩選位元遮罩（位元 1-5）
@@ -9328,9 +9412,6 @@ Map Progress: %.1f%%
 
 Map Progress: --
 == 地圖進度：--
-
-Map replays
-== 地圖重播
 
 Map size
 == 地圖佔用空間
@@ -9731,6 +9812,9 @@ Minutes on server before a player can call a map change vote (0 = disabled)
 Minutes to save replay on ESC menu
 == ESC 菜單保存回放的分鐘數
 
+Mirror
+== 鏡像
+
 Misc
 == 其他雜項
 
@@ -9859,6 +9943,9 @@ Moved %d files to the new directory
 
 Movement
 == 移動
+
+Movement & abilities
+== 移動與能力
 
 Moves to the point with x/y-coordinates ii
 == 移動到 x/y 座標 ii 的點
@@ -10295,6 +10382,9 @@ Ninja pickup
 Ninja slash
 == 忍者刀光
 
+Ninja/Remove ninja
+== 忍者/移除忍者
+
 No
 == 否
 
@@ -10321,9 +10411,6 @@ No audio issues detected
 
 No buttons match your filter criteria
 == 沒有按鍵符合你的篩選條件
-
-No cached replays. Search and download from Map replays.
-== 尚未快取任何重播。可在「地圖重播」中搜尋並下載。
 
 No callable peer found
 == 當前未發現可通話對端
@@ -10460,6 +10547,9 @@ No matching assets.
 No matching features found. Try other keywords
 == 未找到匹配的功能模塊。請嘗試其他關鍵詞
 
+No matching Rank 1 replay
+== 沒有符合的 Rank 1 回放
+
 no matching settings found, type /settings to view them
 == 沒有找到對應設定。輸入 /settings 可以查看可用設定
 
@@ -10505,8 +10595,14 @@ No presets yet
 No preview
 == 無預覽
 
+No Rank 1 replay for the current map (not generated by the official service yet)
+== 當前地圖暫無 Rank 1 回放（官方服務尚未生成）
+
 No rank 1 replay was found for this map
 == 未找到該地圖的 Rank 1 回放
+
+No Rank 1 replays cached yet. Search and download from the Rank 1 page.
+== 還沒有快取的 Rank 1 回放。可在 Rank 1 頁面搜尋下載。
 
 No reason given
 == 未給出理由
@@ -10715,6 +10811,9 @@ Official
 Official community links
 == 官方社區入口
 
+Official GitHub
+== 官方 GitHub
+
 Official site: DDNet.org
 == 官方網站: DDNet.org
 
@@ -10765,9 +10864,6 @@ Online
 
 Online friends
 == 在線好友
-
-Online Players
-== 在線玩家
 
 Only .wv files are supported right now.
 == 當前僅支持 .wv 文件
@@ -11378,6 +11474,9 @@ Pet Skin:
 Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 == 尺寸保持小，透明度略低以免搶視線；效能緊張時直接關閉，而不是把尺寸縮到看不見。
 
+PF
+== PF
+
 Phrase
 == 語錄
 
@@ -11903,6 +12002,15 @@ Position Y
 Position:
 == 座標
 
+Practice HUD
+== 練習 HUD
+
+Practice menu
+== 練習選單
+
+Practice menu hidden entries bitmask
+== 練習選單隱藏項位元遮罩
+
 Practice mode can't be enabled in team 0 mode.
 == 0 隊模式下不能開啟練習模式
 
@@ -12043,9 +12151,6 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == 按 F2 登入管理後，輸入：change_map 地圖名
-
-Press window
-== 連按視窗
 
 Press your kill key %d times quickly to confirm
 == 快速連按自殺鍵 %d 次以確認
@@ -12698,8 +12803,17 @@ Random unfinished map
 Randomize player color (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag) example: 0011 = randomize skin and flag [number is position]
 == 隨機化玩家顏色（0 = 全部、1 = 身體、2 = 腳、3 = 皮膚、4 = 旗幟）示例：0011 = 隨機化皮膚和旗幟 [數字是位置]
 
+Rank 1
+== Rank 1
+
+Rank 1 demo already cached under 'Rank 1 replays': %s
+== Rank 1 回放已快取（見「Rank 1 replays」）：%s
+
 Rank 1 demo downloaded to '%s'
 == Rank 1 示範已下載到 '%s'
+
+Rank 1 replays
+== Rank 1 回放
 
 Rank ghost loaded: %s, %s s. It follows your current run.
 == Rank 影子已載入：%s，%s 秒。正在跟隨你目前的跑圖進度。
@@ -12874,6 +12988,9 @@ Record to a file
 
 Recorder FPS
 == 錄製幀率
+
+Recording
+== 錄製
 
 Red
 == 紅色
@@ -13064,6 +13181,9 @@ Remove chat
 Remove clan name from list
 == 從清單移除戰隊名稱
 
+Remove endless hook
+== 移除無限鉤
+
 Remove friend
 == 刪除好友
 
@@ -13076,17 +13196,35 @@ Remove from history
 Remove from queue
 == 從隊列移除
 
+Remove grenade
+== 移除榴彈槍
+
+Remove infinite jump
+== 移除無限跳
+
 Remove Item
 == 刪除項
 
+Remove jetpack
+== 移除噴射背包
+
+Remove laser
+== 移除雷射
+
 Remove Logo
 == 移除 Logo
+
+Remove ninja
+== 移除忍者
 
 Remove right to vote from player with client ID
 == 刪除具有客戶端 ID 的玩家的投票權
 
 Remove right to vote from player with IP address
 == 刪除具有 IP 地址的玩家的投票權
+
+Remove shotgun
+== 移除霰彈槍
 
 Removed %s from friends
 == 已將 %s 移出好友
@@ -13225,9 +13363,6 @@ Renders a live preview of the current chat appearance.
 
 Renders the demo that is currently playing into a video file. It runs as fast as the encoder allows instead of in real time, so a five-minute demo usually finishes in tens of seconds.
 == 把正在播放的 demo 算繪成影片檔。匯出不按即時速度播放，而是盡量跑滿編碼器，所以 5 分鐘的 demo 通常幾十秒就能完成。
-
-Renders your frame rate in the top right
-== 在右上角顯示幀率
 
 Repeat message
 == 復讀
@@ -13481,6 +13616,12 @@ Restart in x seconds (0 = abort)
 Restart the client
 == 重啟客戶端
 
+Restart to update automatically
+== 自動重新啟動更新
+
+Restart to update automatically is on · turn it off in Settings
+== 自動重新啟動更新已開啟 · 可在設定中關閉
+
 Restarting. Please wait…
 == 正在重啟，請稍等
 
@@ -13535,6 +13676,9 @@ Retry remote stats
 Retrying…
 == 正在重試…
 
+Return to last teleport
+== 回到上次傳送
+
 Return to respawn point
 == 回到重生點
 
@@ -13576,9 +13720,6 @@ Rewind / Fast forward
 
 Rewind practice world
 == 回溯練習世界
-
-Rifle
-== 步槍
 
 Rifle Laser Inner Color
 == 激光槍彈道實心顏色
@@ -13796,6 +13937,9 @@ Save player names in replay
 Save PNG copy
 == 另存 PNG 副本
 
+Save practice ghost
+== 儲存練習影子
+
 Save replay of best time per game
 == 保存每場遊戲最佳記錄的回放
 
@@ -13828,6 +13972,9 @@ Save the current team
 
 Save the file first
 == 請先儲存檔案
+
+Save the line you just ran as a practice ghost group.
+== 將你剛剛跑出的路線儲存為練習影子群組。
 
 Save the team as %s
 == 將隊伍保存為 %s
@@ -14039,6 +14186,9 @@ Search main asset
 Search maps and downloadedmaps, including subfolders
 == 搜尋 maps 和 downloadedmaps（含全部子資料夾）
 
+Search maps for Rank 1 replays ...
+== 搜尋有 Rank 1 回放的地圖……
+
 Search maps or mappers
 == 搜尋地圖或作者
 
@@ -14189,12 +14339,6 @@ Self and friends
 Self only
 == 僅自己
 
-Self-kill off
-== 關閉自殺
-
-Self-kill on
-== 開啟自殺
-
 Self-kill protection disabled
 == 已關閉自殺保護
 
@@ -14299,6 +14443,9 @@ Server browser content column order (comma separated ids: community,name,map,dif
 
 Server browser exclude string
 == 伺服器瀏覽器排除字符串
+
+Server browser filter presets (JSON)
+== 伺服器瀏覽器篩選預設（JSON）
 
 Server browser filter string
 == 伺服器瀏覽器過濾字符串
@@ -14446,6 +14593,9 @@ Set team for a player (spectators = -1, game = 0)
 
 Set the missing clip points before exporting.
 == 請先補全片段的入出點。
+
+Set the trigger key and drag or click entries between the two pools to include or hide them. Paired commands such as solo enter/exit share one switchable entry whose label follows the current state.
+== 設定觸發鍵，並在兩個選項池之間拖曳或點擊項目以包含或隱藏。進入/退出單人模式等成對命令共用一個開關項目，其名稱隨目前狀態變化。
 
 Set timeout protection code s
 == 設置超時保護碼
@@ -14602,6 +14752,9 @@ Shotgun Laser Outline Color
 
 Shotgun laser outline color
 == 霰彈槍的激光輪廓顏色
+
+Shotgun/Remove shotgun
+== 霰彈槍/移除霰彈槍
 
 Show %s group
 == 顯示 %s 分組
@@ -14801,9 +14954,6 @@ Show default flag in scoreboard
 Show default mod rules.
 == 顯示預設模組規則
 
-Show direction key indicators above rank ghost members in view mode
-== 在檢視模式下顯示 Rank 影子成員上方的方向鍵指示
-
 Show dotted map route debug
 == 顯示地圖點狀路線調試
 
@@ -14944,9 +15094,6 @@ Show generated skin outline for other tees
 
 Show ghost
 == 顯示影子
-
-Show ghost direction
-== 顯示影子朝向
 
 Show Gores ahead/behind Tee panel
 == 顯示 Gores 前後 Tee 統計面板
@@ -17135,6 +17282,9 @@ Teleport tile outline width
 Teleport to cursor
 == 傳送到光標
 
+Teleport to finish
+== 傳送到終點
+
 Teleport yourself out of freeze if auto rescue mode is enabled, otherwise it will set position for rescuing if grounded and teleport you out of freeze if not (use sv_rescue 1 to enable this feature)
 == 若啟用自動救援模式，則直接將你傳送出凍結；否則，落地時會記錄救援位置，未落地則直接傳送出凍結（用 sv_rescue 1 啟用）
 
@@ -17323,6 +17473,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 
 The FPS at which the recorder should record replay.
 == 錄像機應以哪個 FPS 錄製回放。
+
+The hidden list is stored in qm_practice_menu_hidden and applies to both practice and fast practice.
+== 隱藏列表儲存在 qm_practice_menu_hidden 中，同時作用於普通練習和快速練習。
 
 The identity menu is full.
 == 身份選單已滿。
@@ -17741,9 +17894,6 @@ Title bob wavelength in pixels
 Title color
 == 頭銜顏色
 
-Title display
-== 頭銜顯示
-
 Title light sweep speed in 1/100 row per second (0 = off)
 == 頭銜掠光速度（每秒 1/100 行，0 = 關閉）
 
@@ -17864,6 +18014,9 @@ Toggle microphone mute
 Toggle or set the switch on or off for the specified time (or indefinitely by default)
 == 在指定時間內切換或設置開關為開/關（默認無限時）
 
+Toggle practice timer
+== 切換練習計時器
+
 Toggle receiving whispers
 == 切換接收私語
 
@@ -17963,9 +18116,6 @@ Toolbox page
 Tools
 == 工具
 
-Tooltip preview
-== 提示氣泡預覽
-
 Tooltips
 == 提示氣泡
 
@@ -18003,7 +18153,7 @@ Total: %d save(s)
 == 總計：%d 個存檔
 
 Trace movement and cursor input to the first affected present
-== Trace movement and cursor input to the first affected present
+== 追蹤移動與游標輸入至首個受影響的呈現
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 測量：強制單執行緒錄製命令以確保 trace 完整性
@@ -18179,8 +18329,8 @@ Tuning parameter
 Turn it off to play normally; the switch applies immediately without restarting the client.
 == 關閉後即可正常遊玩。切換後立即生效，無須重新啟動用戶端。
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== 關閉「顯示主世界影子」會隱藏伺服器上的所有 Tee，包括其他玩家。開啟時，可以用不透明度滑桿調整它們的可見程度。在「控制」中開啟「快速練習」，即可為練習選單中的指令綁定按鍵。
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the practice menu key and the commands from the practice menu.
+== 關閉「顯示主世界影子」可隱藏伺服器中的所有 Tee（包括其他玩家）；開啟時由不透明度滑桿控制其可見程度。在「控制」中開啟「快速練習」可綁定練習選單鍵及練習選單中的命令。
 
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == 收到訊息後按目標語言和檢測模式決定是否翻譯，譯文作為附加行顯示；傳送前翻譯可選始終或僅常見源語言。服務商、源/目標語言、API Key、端點和併發分別配置，LLM 還支援自定義提示詞和思考引數。翻譯失敗時保留原文。
@@ -18461,6 +18611,9 @@ Underscore: a line under the character that follows
 Undo deep freeze
 == 解除深凍
 
+Undo live freeze
+== 解除即時凍結
+
 Unexpected map upload response.
 == 地圖上傳介面傳回了異常回應。
 
@@ -18650,6 +18803,9 @@ Update channel
 Update channel: -1 follow the installed build, 0 stable, 1 preview
 == 更新通道：-1 跟隨已安裝的組建，0 正式版，1 預覽版
 
+Update download source: 0 automatic, 1 official GitHub, 2 mirror
+== 更新下載來源：0 自動，1 官方 GitHub，2 鏡像
+
 Update failed
 == 更新失敗
 
@@ -18667,6 +18823,9 @@ Update or add a specific war group
 
 Update ready to install
 == 更新已準備就緒，可以安裝
+
+Update source
+== 更新來源
 
 Update sources are temporarily unavailable
 == 更新來源暫時無法使用
@@ -18737,6 +18896,9 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == 本地時間使用 12 小時制
 
+Use a proxy for update downloads
+== 更新下載使用代理
+
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 使用另一套 antiping 平滑算法，與 cl_antiping_smooth 不兼容
 
@@ -18757,9 +18919,6 @@ Use current map as background
 
 Use current name
 == 使用目前名稱
-
-Use current skin and colors
-== 使用目前皮膚和顏色
 
 Use custom chat bubble colors
 == 使用自訂訊息氣泡顏色
@@ -18838,6 +18997,9 @@ Use pre-input to predict other players for more accurate input prediction
 
 Use procedural ring pipeline
 == 使用程序化圓環管線
+
+Use proxy for updates
+== 更新使用代理
 
 Use public word filter
 == 使用公共屏蔽詞
@@ -19618,6 +19780,9 @@ Word list must be UTF-8 text without NUL characters.
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == 把擷取影格轉換成編碼器像素格式的工作執行緒數。多數 CPU 2-4 個就夠，編碼器很快時增加執行緒才有幫助。
+
+World & teleport
+== 世界與傳送
 
 World lyrics
 == 世界歌詞
@@ -20444,14 +20609,6 @@ Block
 == 攔截
 
 [Self-kill protection]
-Only client-initiated K / kill is affected; server commands and map deaths are not.
-== 只影響客戶端主動發出的 K / kill；伺服器指令和地圖死亡不受影響。
-
-[Self-kill protection]
-Press kill 3 times within the window to confirm; the count resets when the window expires.
-== 在視窗內按 3 次 kill 確認；視窗過期後計數重置。
-
-[Self-kill protection]
 Self-kill protection: off
 == 自殺保護：關
 
@@ -20462,10 +20619,6 @@ Self-kill protection: on
 [Self-kill protection]
 Toggle: Self-kill protection
 == 切換：自殺保護
-
-[Self-kill protection]
-Triple press
-== 連按三次
 
 [Settings tab]
 Gameplay

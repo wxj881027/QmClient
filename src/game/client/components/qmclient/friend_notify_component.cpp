@@ -17,6 +17,15 @@
 #include <string>
 #include <string_view>
 
+void CQmFriendNotify::OnConsoleInit()
+{
+	m_FriendGreetings.Register(*Console());
+	ConfigManager()->RegisterCallback([](IConfigManager *pConfig, void *pUser) {
+		static_cast<qm_friend_notify::CFriendGreetings *>(pUser)->Save([&](const char *pLine) { pConfig->WriteLine(pLine); });
+	},
+		&m_FriendGreetings);
+}
+
 namespace
 {
 	// 好友进服默认文案：英文 source key（extract 靠下方 Localize 字面量收录）
@@ -228,7 +237,8 @@ void CQmFriendNotify::CheckFriendEnterGreet()
 {
 	if(!SyncFriendEnterSettings())
 		return;
-	const qm_friend_notify::CEnterNotifier::CSettings Settings{g_Config.m_QmFriendEnterAutoGreet != 0, g_Config.m_QmFriendEnterGreetText[0] != '\0', g_Config.m_QmFriendEnterBroadcast != 0};
+	const qm_friend_notify::CEnterNotifier::CSettings Settings{g_Config.m_QmFriendEnterAutoGreet != 0,
+		ResolveFriendEnterLocalizeText(g_Config.m_QmFriendEnterGreetText, s_pFriendEnterGreetDefaultText), g_Config.m_QmFriendEnterBroadcast != 0, m_FriendGreetings};
 	m_FriendEnterNotifier.TrySend(Settings, qm_friend_notify::CGreetQueue::CClock::now(), [&](const std::string &Names) {
 		char aMessage[256];
 		str_format(aMessage, sizeof(aMessage), "%s: %s", Names.c_str(),
@@ -250,6 +260,7 @@ void CQmFriendNotify::HandleFriendEnterMessage(int Sender, int Team, const char 
 			return GameClient()->m_aClients[LocalId].m_aName;
 		return Connection == IClient::CONN_MAIN ? g_Config.m_PlayerName : g_Config.m_ClDummyName;
 	};
-	const qm_friend_notify::CEnterNotifier::CSettings Settings{g_Config.m_QmFriendEnterAutoGreet != 0, g_Config.m_QmFriendEnterGreetText[0] != '\0', g_Config.m_QmFriendEnterBroadcast != 0};
+	const qm_friend_notify::CEnterNotifier::CSettings Settings{g_Config.m_QmFriendEnterAutoGreet != 0,
+		ResolveFriendEnterLocalizeText(g_Config.m_QmFriendEnterGreetText, s_pFriendEnterGreetDefaultText), g_Config.m_QmFriendEnterBroadcast != 0, m_FriendGreetings};
 	m_FriendEnterNotifier.OnMessage(Settings, qm_friend_notify::CGreetQueue::CClock::now(), [&](qm_friend_notify::CEnterTracker &Tracker) { return Tracker.OnMessage(Sender, Team, pMessage, *GameClient()->Friends(), LocalName(IClient::CONN_MAIN), LocalName(IClient::CONN_DUMMY)); }, [&](const std::string &Name) { return BuildFriendEnterBroadcastText(ResolveFriendEnterLocalizeText(g_Config.m_QmFriendEnterBroadcastText, s_pFriendEnterBroadcastDefaultText), Name); }, [&](const std::string &Text) { GameClient()->m_Broadcast.DoBroadcast(Text.c_str()); });
 }

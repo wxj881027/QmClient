@@ -1511,6 +1511,13 @@ bool CRankGhost::IsEntryGhostCached(const SEntry &Entry, char *pGhostPath, size_
 	return GhostCacheExists(Storage(), pGhostPath);
 }
 
+bool CRankGhost::IsEntryGhostCached(const SEntry &Entry, char *pGhostPath, size_t GhostPathSize) const
+{
+	char aDemoPath[IO_MAX_PATH_LENGTH];
+	BuildEntryCachePaths(Entry, aDemoPath, sizeof(aDemoPath), pGhostPath, GhostPathSize);
+	return GhostCacheExists(Storage(), pGhostPath);
+}
+
 bool CRankGhost::IsEntryGhostActive(const SEntry &Entry) const
 {
 	return LoadedGhostCountForEntry(Entry) > 0;

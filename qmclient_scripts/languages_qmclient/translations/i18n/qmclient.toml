@@ -543,22 +543,6 @@ turkish = "0 = never"
 polish = "0 = never"
 
 [[message]]
-key = "Allow other clients to identify QmClient"
-[message.translations]
-simplified_chinese = "允许其他客户端识别 QmClient"
-traditional_chinese = "允許其他用戶端識別 QmClient"
-japanese = "他のクライアントが QmClient を識別できるようにする"
-korean = "다른 클라이언트가 QmClient를 식별하도록 허용"
-russian = "Разрешить другим клиентам распознавать QmClient"
-german = "Anderen Clients erlauben, QmClient zu erkennen"
-spanish = "Permitir que otros clientes identifiquen QmClient"
-french = "Autoriser les autres clients à identifier QmClient"
-brazilian_portuguese = "Permitir que outros clientes identifiquem o QmClient"
-portuguese = "Permitir que outros clientes identifiquem o QmClient"
-turkish = "Diğer istemcilerin QmClient’ı tanımasına izin ver"
-polish = "Pozwól innym klientom rozpoznawać QmClient"
-
-[[message]]
 key = "Auto-enable after joining"
 [message.translations]
 simplified_chinese = "进服后自动开启"
@@ -573,54 +557,6 @@ brazilian_portuguese = "Ativar automaticamente ao entrar"
 portuguese = "Ativar automaticamente ao entrar"
 turkish = "Katıldıktan sonra otomatik etkinleştir"
 polish = "Włącz automatycznie po dołączeniu"
-
-[[message]]
-key = "Detect BestClient players"
-[message.translations]
-simplified_chinese = "识别 BestClient 玩家"
-traditional_chinese = "識別 BestClient 玩家"
-japanese = "BestClient プレイヤーを識別"
-korean = "BestClient 플레이어 식별"
-russian = "Распознавать игроков BestClient"
-german = "BestClient-Spieler erkennen"
-spanish = "Identificar a los jugadores de BestClient"
-french = "Identifier les joueurs de BestClient"
-brazilian_portuguese = "Identificar jogadores do BestClient"
-portuguese = "Identificar jogadores do BestClient"
-turkish = "BestClient oyuncularını tanı"
-polish = "Rozpoznawaj graczy BestClient"
-
-[[message]]
-key = "On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync."
-[message.translations]
-simplified_chinese = "在 0.6 服务器上，其他客户端和部分服务器列表可通过 CCID 识别你使用的 QmClient。此开关不影响 QmClient 中心服同步。"
-traditional_chinese = "在 0.6 伺服器上，其他用戶端和部分伺服器清單可透過 CCID 識別你使用的 QmClient。此開關不影響 QmClient 中心伺服器同步。"
-japanese = "0.6 では他のクライアントや一部のサーバーリストが CCID で QmClient を識別できます。QmClient の中央サーバーとの同期には影響しません。"
-korean = "0.6에서는 다른 클라이언트와 일부 서버 목록이 CCID로 QmClient를 식별할 수 있습니다. QmClient 중앙 서버 동기화에는 영향을 주지 않습니다."
-russian = "В 0.6 другие клиенты и некоторые списки серверов смогут распознать QmClient по CCID. На синхронизацию с центральным сервером QmClient это не влияет."
-german = "Unter 0.6 können andere Clients und einige Serverlisten QmClient per CCID erkennen. Die Synchronisierung mit dem zentralen QmClient-Server bleibt unverändert."
-spanish = "En 0.6, otros clientes y algunas listas de servidores pueden identificar QmClient mediante CCID. No afecta a la sincronización con el servidor central de QmClient."
-french = "En 0.6, les autres clients et certaines listes de serveurs peuvent identifier QmClient via le CCID. La synchronisation avec le serveur central de QmClient reste inchangée."
-brazilian_portuguese = "Na versão 0.6, outros clientes e algumas listas de servidores podem identificar o QmClient via CCID. Isso não afeta a sincronização com o servidor central do QmClient."
-portuguese = "Na versão 0.6, outros clientes e algumas listas de servidores podem identificar o QmClient por CCID. A sincronização com o servidor central do QmClient não é afetada."
-turkish = "0.6 sürümünde diğer istemciler ve bazı sunucu listeleri QmClient’ı CCID ile tanıyabilir. QmClient merkez sunucusuyla eşitleme etkilenmez."
-polish = "W wersji 0.6 inne klienty i niektóre listy serwerów mogą rozpoznać QmClient po CCID. Nie wpływa to na synchronizację z centralnym serwerem QmClient."
-
-[[message]]
-key = "On events"
-[message.translations]
-simplified_chinese = "事件触发"
-traditional_chinese = "事件觸發"
-japanese = "イベント時"
-korean = "이벤트 시"
-russian = "По событию"
-german = "Bei Ereignis"
-spanish = "En eventos"
-french = "Événements"
-brazilian_portuguese = "Em eventos"
-portuguese = "Em eventos"
-turkish = "Olaylarda"
-polish = "Zdarzenia"
 
 [[message]]
 key = "One-key toggle"
@@ -1184,9 +1120,10 @@ polish = "Skok w powietrzu"
 
 [[message]]
 key = "All players"
+context = "Collision hitbox"
 [message.translations]
-simplified_chinese = "所有人"
-traditional_chinese = "所有人"
+simplified_chinese = "所有玩家"
+traditional_chinese = "所有玩家"
 japanese = "すべてのプレイヤー"
 korean = "모든 플레이어"
 russian = "Все игроки"
@@ -1293,22 +1230,6 @@ brazilian_portuguese = "Também enviar o texto original ao traduzir mensagens en
 portuguese = "Enviar também o texto original ao traduzir mensagens enviadas"
 turkish = "Giden mesajları çevirirken orijinal metni de gönder"
 polish = "Przy tłumaczeniu wiadomości wysyłanych też wysyłaj oryginalny tekst"
-
-[[message]]
-key = "Always"
-[message.translations]
-simplified_chinese = "常驻"
-traditional_chinese = "常駐"
-japanese = "常時"
-korean = "항상"
-russian = "Всегда"
-german = "Immer"
-spanish = "Siempre"
-french = "Toujours"
-brazilian_portuguese = "Sempre"
-portuguese = "Sempre"
-turkish = "Her zaman"
-polish = "Zawsze"
 
 [[message]]
 key = "Always show"
@@ -8088,7 +8009,6 @@ simplified_chinese = "深层解冻块的描边宽度"
 
 [[message]]
 key = "Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom)"
-[message.translations]
 simplified_chinese = "Deepfly 模式（0=正常，1=DF，2=HDF，3=自定义）"
 traditional_chinese = "Deepfly 模式（0=正常，1=DF，2=HDF，3=自定義）"
 japanese = "Deepfly モード（0=通常、1=DF、2=HDF、3=カスタム）"
@@ -8101,8 +8021,6 @@ brazilian_portuguese = "Modo Deepfly (0=normal, 1=DF, 2=HDF, 3=personalizado)"
 portuguese = "Modo Deepfly (0=normal, 1=DF, 2=HDF, 3=personalizado)"
 turkish = "Deepfly modu (0=normal, 1=DF, 2=HDF, 3=özel)"
 polish = "Tryb Deepfly (0=normalny, 1=DF, 2=HDF, 3=niestandardowy)"
-
-[[message]]
 key = "DeepL API"
 [message.translations]
 simplified_chinese = "DeepL API"
@@ -8646,22 +8564,6 @@ brazilian_portuguese = "Diamante"
 portuguese = "Diamante"
 turkish = "Elmas"
 polish = "Diament"
-
-[[message]]
-key = "While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard."
-[message.translations]
-simplified_chinese = "在线游戏时会直接访问 BestClient 的第三方服务。开启「显示 Qm 标识」后，计分板会显示 BC。"
-traditional_chinese = "連線遊戲時會直接存取 BestClient 的第三方服務。開啟「顯示 Qm 標識」後，計分板會顯示 BC。"
-japanese = "オンラインプレイ中に外部サービスの BestClient に直接接続します。「Qm バッジを表示」をオンにするとスコアボードに BC が表示されます。"
-korean = "온라인 플레이 중 BestClient 외부 서비스에 직접 접속합니다. 점수판에 BC를 표시하려면 ‘Qm 배지 표시’를 켜세요."
-russian = "Во время игры клиент напрямую обращается к стороннему сервису BestClient. Включите «Показывать значок Qm», чтобы видеть BC в таблице счёта."
-german = "Beim Onlinespielen wird der externe Dienst von BestClient direkt kontaktiert. Aktiviere „Qm-Abzeichen anzeigen“, um BC auf der Punktetafel zu sehen."
-spanish = "Al jugar en línea se contacta directamente con el servicio externo de BestClient. Activa «Mostrar insignia Qm» para ver BC en el marcador."
-french = "En jeu en ligne, le client contacte directement le service tiers de BestClient. Activez « Afficher le badge Qm » pour voir BC au tableau des scores."
-brazilian_portuguese = "Durante o jogo online, o cliente acessa diretamente o serviço externo do BestClient. Ative «Mostrar distintivo Qm» para ver BC no placar."
-portuguese = "Durante o jogo online, o cliente acede diretamente ao serviço externo do BestClient. Ative «Mostrar distintivo Qm» para ver BC no marcador."
-turkish = "Çevrimiçi oynarken BestClient’ın harici hizmetine doğrudan bağlanılır. Skor tablosunda BC’yi görmek için «Qm rozetini göster» seçeneğini açın."
-polish = "Podczas gry online klient łączy się bezpośrednio z zewnętrzną usługą BestClient. Włącz „Pokaż odznakę Qm”, aby zobaczyć BC w tabeli wyników."
 
 [[message]]
 key = "died"
@@ -9688,22 +9590,6 @@ turkish = "Dynamic Island özel bağlantı simge rengi"
 polish = "Niestandardowy kolor ikony połączenia wyspy"
 
 [[message]]
-key = "Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always"
-[message.translations]
-simplified_chinese = "灵动岛边缘流光，0=关闭，1=切歌、收到通知或通关时亮起，2=常驻"
-traditional_chinese = "靈動島邊緣流光，0=關閉，1=切歌、收到通知或通關時亮起，2=常駐"
-japanese = "ダイナミックアイランドの縁の光。0=オフ、1=曲の切り替え・通知・ゴール時、2=常時"
-korean = "다이나믹 아일랜드 테두리 빛 효과. 0=끄기, 1=곡 변경, 알림 및 완주 시, 2=항상"
-russian = "Свечение краёв Dynamic Island. 0=выкл., 1=при смене трека, уведомлении или финише, 2=всегда"
-german = "Randleuchten der Dynamic Island. 0=Aus, 1=Bei Titelwechsel, Benachrichtigung oder Zieleinlauf, 2=Immer"
-spanish = "Brillo del borde de la isla dinámica. 0=Desactivado, 1=Al cambiar de pista, recibir avisos o llegar a la meta, 2=Siempre"
-french = "Lueur du contour de la Dynamic Island. 0=Désactivée, 1=Changement de piste, notification ou arrivée, 2=Toujours"
-brazilian_portuguese = "Brilho da borda da Ilha Dinâmica. 0=Desligado, 1=Ao trocar de faixa, receber notificações ou chegar ao fim do mapa, 2=Sempre"
-portuguese = "Brilho do contorno da Ilha Dinâmica. 0=Desativado, 1=Ao mudar de faixa, receber notificações ou terminar o mapa, 2=Sempre"
-turkish = "Dinamik Ada kenar parıltısı. 0=Kapalı, 1=Parça değiştiğinde, bildirim geldiğinde veya harita bittiğinde, 2=Her zaman"
-polish = "Poświata krawędzi Dynamic Island. 0=Wyłączona, 1=Przy zmianie utworu, powiadomieniu lub ukończeniu mapy, 2=Zawsze"
-
-[[message]]
 key = "Dynamic Island HUD editor edge margin px"
 [message.translations]
 simplified_chinese = "灵动岛 HUD 编辑器贴边外边距 px"
@@ -9798,22 +9684,6 @@ brazilian_portuguese = "Cor do texto do Echo quando não herda a cor do chat"
 portuguese = "Cor do texto do Echo quando não herda a cor do chat"
 turkish = "Sohbet rengini devralmadığında Echo metin rengi"
 polish = "Kolor tekstu Echo, gdy nie dziedziczy koloru czatu"
-
-[[message]]
-key = "Edge glow"
-[message.translations]
-simplified_chinese = "边缘流光"
-traditional_chinese = "邊緣流光"
-japanese = "縁の光"
-korean = "테두리 빛 효과"
-russian = "Свечение краёв"
-german = "Randleuchten"
-spanish = "Brillo del borde"
-french = "Lueur du contour"
-brazilian_portuguese = "Brilho da borda"
-portuguese = "Brilho do contorno"
-turkish = "Kenar parıltısı"
-polish = "Poświata krawędzi"
 
 [[message]]
 key = "Edge margin"
@@ -20153,86 +20023,6 @@ turkish = "Harita ilerleme çubuğu genişliği (ekran genişliğinin yüzdesi)"
 polish = "Szerokość paska postępu mapy (procent szerokości ekranu)"
 
 [[message]]
-key = "Go to current position"
-[message.translations]
-simplified_chinese = "定位到当前位置"
-traditional_chinese = "定位到目前位置"
-japanese = "現在位置に移動"
-korean = "현재 위치로 이동"
-russian = "Перейти к текущей позиции"
-german = "Zur aktuellen Position springen"
-spanish = "Ir a la posición actual"
-french = "Aller à la position actuelle"
-brazilian_portuguese = "Ir para a posição atual"
-portuguese = "Ir para a posição atual"
-turkish = "Mevcut konuma git"
-polish = "Przejdź do bieżącej pozycji"
-
-[[message]]
-key = "History"
-[message.translations]
-simplified_chinese = "历史记录"
-traditional_chinese = "歷史記錄"
-japanese = "履歴"
-korean = "기록"
-russian = "История"
-german = "Verlauf"
-spanish = "Historial"
-french = "Historique"
-brazilian_portuguese = "Histórico"
-portuguese = "Histórico"
-turkish = "Geçmiş"
-polish = "Historia"
-
-[[message]]
-key = "Map replays"
-[message.translations]
-simplified_chinese = "地图回放"
-traditional_chinese = "地圖重播"
-japanese = "マップのリプレイ"
-korean = "맵 리플레이"
-russian = "Повторы карты"
-german = "Karten-Replays"
-spanish = "Repeticiones del mapa"
-french = "Replays de la carte"
-brazilian_portuguese = "Replays do mapa"
-portuguese = "Repetições do mapa"
-turkish = "Harita tekrarları"
-polish = "Powtórki mapy"
-
-[[message]]
-key = "Next replay"
-[message.translations]
-simplified_chinese = "下一条回放"
-traditional_chinese = "下一段重播"
-japanese = "次のリプレイ"
-korean = "다음 리플레이"
-russian = "Следующий повтор"
-german = "Nächstes Replay"
-spanish = "Siguiente repetición"
-french = "Replay suivant"
-brazilian_portuguese = "Próximo replay"
-portuguese = "Repetição seguinte"
-turkish = "Sonraki tekrar"
-polish = "Następna powtórka"
-
-[[message]]
-key = "Previous replay"
-[message.translations]
-simplified_chinese = "上一条回放"
-traditional_chinese = "上一段重播"
-japanese = "前のリプレイ"
-korean = "이전 리플레이"
-russian = "Предыдущий повтор"
-german = "Vorheriges Replay"
-spanish = "Repetición anterior"
-french = "Replay précédent"
-brazilian_portuguese = "Replay anterior"
-portuguese = "Repetição anterior"
-turkish = "Önceki tekrar"
-polish = "Poprzednia powtórka"
-
-[[message]]
 key = "Map upload endpoint"
 [message.translations]
 simplified_chinese = "地图上传端点"
@@ -20343,22 +20133,6 @@ brazilian_portuguese = "Velocidade do letreiro"
 portuguese = "Velocidade do letreiro"
 turkish = "Şarkı sözü kayan yazı hızı"
 polish = "Szybkość paska tekstu"
-
-[[message]]
-key = "Match album cover colors"
-[message.translations]
-simplified_chinese = "跟随专辑封面配色"
-traditional_chinese = "跟隨專輯封面配色"
-japanese = "アルバムアートの色に合わせる"
-korean = "앨범 표지 색상 사용"
-russian = "Цвета обложки альбома"
-german = "Farben des Albumcovers übernehmen"
-spanish = "Usar los colores de la portada"
-french = "Reprendre les couleurs de la pochette"
-brazilian_portuguese = "Usar cores da capa do álbum"
-portuguese = "Usar as cores da capa do álbum"
-turkish = "Albüm kapağının renklerini kullan"
-polish = "Używaj kolorów okładki albumu"
 
 [[message]]
 key = "Match lyrics island width to the main Dynamic Island, excluding satellites"
@@ -22391,22 +22165,6 @@ brazilian_portuguese = "Nenhuma replay de rank 1 encontrada para este mapa"
 portuguese = "Nenhuma repetição de rank 1 encontrada para este mapa"
 turkish = "Bu harita için Rank 1 tekrarı bulunamadı"
 polish = "Nie znaleziono nagrania rangi 1 dla tej mapy"
-
-[[message]]
-key = "No cached replays. Search and download from Map replays."
-[message.translations]
-simplified_chinese = "还没有缓存的回放。可在“地图回放”中搜索并下载。"
-traditional_chinese = "尚未快取任何重播。可在「地圖重播」中搜尋並下載。"
-japanese = "キャッシュされたリプレイはありません。「マップのリプレイ」で検索してダウンロードできます。"
-korean = "캐시된 리플레이가 없습니다. 맵 리플레이에서 검색하고 다운로드하세요."
-russian = "В кэше нет повторов. Найдите и скачайте их в разделе «Повторы карты»."
-german = "Keine Replays im Cache. Unter „Karten-Replays“ kannst du sie suchen und herunterladen."
-spanish = "No hay repeticiones en caché. Búscalas y descárgalas en «Repeticiones del mapa»."
-french = "Aucun replay en cache. Recherchez et téléchargez des replays dans « Replays de la carte »."
-brazilian_portuguese = "Não há replays em cache. Procure e baixe em “Replays do mapa”."
-portuguese = "Não há repetições em cache. Pesquisa e transfere em «Repetições do mapa»."
-turkish = "Önbellekte tekrar yok. Harita tekrarları bölümünden arayıp indirebilirsin."
-polish = "Brak nagrań w pamięci podręcznej. Wyszukaj i pobierz je w sekcji „Powtórki mapy”."
 
 [[message]]
 key = "No release notes provided"
@@ -27485,22 +27243,6 @@ brazilian_portuguese = "Fantasma de rank: HTTP não está disponível"
 portuguese = "Fantasma de rank: HTTP não está disponível"
 turkish = "Rank hayaleti: HTTP kullanılamıyor"
 polish = "Duch rangi: HTTP jest niedostępne"
-
-[[message]]
-key = "Rank ghost: load a ghost first (Map replays or qm_rank_ghost)"
-[message.translations]
-simplified_chinese = "Rank 影子：请先加载影子（地图回放或 qm_rank_ghost）"
-traditional_chinese = "Rank 影子：請先載入影子（地圖重播或 qm_rank_ghost）"
-japanese = "Rankゴースト：先にゴーストを読み込んでください（マップのリプレイまたは qm_rank_ghost）"
-korean = "Rank 고스트: 먼저 고스트를 불러오세요(맵 리플레이 또는 qm_rank_ghost)"
-russian = "Ghost ранга: сначала загрузите Ghost (Повторы карты или qm_rank_ghost)"
-german = "Rang-Geist: zuerst einen Geist laden (Karten-Replays oder qm_rank_ghost)"
-spanish = "Fantasma de rank: carga primero un fantasma (Repeticiones del mapa o qm_rank_ghost)"
-french = "Fantôme de rang : charge d'abord un fantôme (Replays de la carte ou qm_rank_ghost)"
-brazilian_portuguese = "Fantasma de rank: carregue antes um fantasma (Replays do mapa ou qm_rank_ghost)"
-portuguese = "Fantasma de rank: carregue primeiro um fantasma (Repetições do mapa ou qm_rank_ghost)"
-turkish = "Rank hayaleti: önce bir hayalet yükleyin (Harita tekrarları veya qm_rank_ghost)"
-polish = "Duch rangi: najpierw wczytaj ducha (Powtórki mapy lub qm_rank_ghost)"
 
 [[message]]
 key = "Rank ghost: no official replay for '%s' rank %d"
@@ -37721,22 +37463,6 @@ turkish = "Zamanlayıcı görüntülenmiyor."
 polish = "Licznik czasu nie jest wyświetlany."
 
 [[message]]
-key = "Tint the Dynamic Island glow with the album cover color during playback"
-[message.translations]
-simplified_chinese = "播放音乐时，用专辑封面主色给灵动岛流光着色"
-traditional_chinese = "播放音樂時，以專輯封面主色為靈動島流光著色"
-japanese = "再生中はアルバムアートのメインカラーをダイナミックアイランドの光に反映する"
-korean = "재생 중 앨범 표지의 대표 색상을 다이나믹 아일랜드 빛 효과에 적용"
-russian = "При воспроизведении окрашивать свечение Dynamic Island в основной цвет обложки альбома"
-german = "Beim Abspielen das Leuchten der Dynamic Island mit der Hauptfarbe des Albumcovers tönen"
-spanish = "Teñir el brillo de la isla dinámica con el color principal de la portada durante la reproducción"
-french = "Pendant la lecture, teinter la lueur de la Dynamic Island avec la couleur dominante de la pochette"
-brazilian_portuguese = "Durante a reprodução, usar a cor predominante da capa do álbum no brilho da Ilha Dinâmica"
-portuguese = "Durante a reprodução, usar a cor dominante da capa do álbum no brilho da Ilha Dinâmica"
-turkish = "Çalma sırasında Dinamik Ada parıltısını albüm kapağının baskın rengiyle renklendir"
-polish = "Podczas odtwarzania zabarw poświatę Dynamic Island dominującym kolorem okładki albumu"
-
-[[message]]
 key = "Title above name"
 [message.translations]
 simplified_chinese = "名称上方的头衔"
@@ -42934,23 +42660,6 @@ turkish = "Menü tuşu"
 polish = "Klawisz menu"
 
 [[message]]
-key = "All players"
-context = "Collision hitbox"
-[message.translations]
-simplified_chinese = "所有玩家"
-traditional_chinese = "所有玩家"
-japanese = "すべてのプレイヤー"
-korean = "모든 플레이어"
-russian = "Все игроки"
-german = "Alle Spieler"
-spanish = "Todos los jugadores"
-french = "Tous les joueurs"
-brazilian_portuguese = "Todos os jogadores"
-portuguese = "Todos os jogadores"
-turkish = "Tüm oyuncular"
-polish = "Wszyscy gracze"
-
-[[message]]
 key = "Use style colors"
 context = "Title color mode"
 [message.translations]
@@ -46082,22 +45791,6 @@ brazilian_portuguese = "Exibir o logotipo do QmClient no fundo do título"
 portuguese = "Mostrar o logótipo do QmClient no fundo do título"
 turkish = "Unvan arka planında QmClient logosunu göster"
 polish = "Pokazuj logo QmClient na tle tytułu"
-
-[[message]]
-key = "Show the QmClient logo when the left side of the Dynamic Island is empty"
-[message.translations]
-simplified_chinese = "灵动岛左侧空闲时显示 QmClient 标识"
-traditional_chinese = "靈動島左側空白時顯示 QmClient 標誌"
-japanese = "ダイナミックアイランドの左側が空いているときに QmClient ロゴを表示"
-korean = "다이나믹 아일랜드 왼쪽이 비어 있을 때 QmClient 로고 표시"
-russian = "Показывать логотип QmClient, если слева на Dynamic Island пусто"
-german = "QmClient-Logo anzeigen, wenn die linke Seite der Dynamic Island leer ist"
-spanish = "Mostrar el logotipo de QmClient si el lado izquierdo de la isla dinámica está vacío"
-french = "Afficher le logo QmClient si la partie gauche de la Dynamic Island est vide"
-brazilian_portuguese = "Mostrar o logotipo do QmClient quando o lado esquerdo da Ilha Dinâmica estiver vazio"
-portuguese = "Mostrar o logótipo do QmClient quando o lado esquerdo da Ilha Dinâmica estiver vazio"
-turkish = "Dinamik Ada'nın sol tarafı boşken QmClient logosunu göster"
-polish = "Pokaż logo QmClient, gdy lewa strona Dynamic Island jest pusta"
 
 [[message]]
 key = "Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon"
@@ -49353,3 +49046,51 @@ brazilian_portuguese = "Intensidade do efeito"
 portuguese = "Intensidade do efeito"
 turkish = "Efekt gücü"
 polish = "Siła efektu"
+
+[[message]]
+key = "Capture motion and presentation timestamps in memory until exit"
+[message.translations]
+simplified_chinese = "在内存中记录运动与呈现时间戳直到退出"
+traditional_chinese = "在記憶體中記錄運動與呈現時間戳直到結束"
+japanese = "終了までモーションとプレゼンテーションのタイムスタンプをメモリに記録します"
+korean = "종료할 때까지 모션 및 프레젠테이션 타임스탬프를 메모리에 기록합니다"
+russian = "Записывать временные метки движения и представления в память до выхода"
+german = "Bewegungs- und Präsentationszeitstempel bis zum Beenden im Speicher erfassen"
+spanish = "Registrar las marcas de tiempo de movimiento y presentación en memoria hasta salir"
+french = "Enregistrer les horodatages de mouvement et de présentation en mémoire jusqu’à la sortie"
+brazilian_portuguese = "Registrar carimbos de movimento e apresentação na memória até sair"
+portuguese = "Registar marcas de movimento e apresentação na memória até sair"
+turkish = "Çıkışa kadar hareket ve sunum zaman damgalarını bellekte kaydet"
+polish = "Zapisywać znaczniki czasu ruchu i prezentacji w pamięci do zakończenia"
+
+[[message]]
+key = "Populate the isolated test client with colored smoke particles"
+[message.translations]
+simplified_chinese = "向隔离测试客户端填充彩色烟雾粒子"
+traditional_chinese = "向隔離測試用戶端填充彩色煙霧粒子"
+japanese = "隔離されたテストクライアントに色付きの煙パーティクルを生成する"
+korean = "격리된 테스트 클라이언트에 색상 연기 입자 채우기"
+russian = "Заполнить изолированный тестовый клиент цветными дымовыми частицами"
+german = "Isolierten Test-Client mit farbigen Rauchpartikeln füllen"
+spanish = "Rellenar el cliente de prueba aislado con partículas de humo de colores"
+french = "Remplir le client de test isolé de particules de fumée colorées"
+brazilian_portuguese = "Preencher o cliente de teste isolado com partículas de fumaça coloridas"
+portuguese = "Preencher o cliente de teste isolado com partículas de fumo coloridas"
+turkish = "İzole test istemcisini renkli duman parçacıklarıyla doldur"
+polish = "Wypełnić izolowanego klienta testowego kolorowymi cząsteczkami dymu"
+
+[[message]]
+key = "Trace movement and cursor input to the first affected present"
+[message.translations]
+simplified_chinese = "追踪移动与光标输入到首个受影响的呈现"
+traditional_chinese = "追蹤移動與游標輸入至首個受影響的呈現"
+japanese = "最初に影響を受ける表示までの移動とカーソル入力を追跡する"
+korean = "처음 영향을 받는 표시까지 이동 및 커서 입력 추적"
+russian = "Отслеживать перемещение и ввод курсора до первого затронутого представления"
+german = "Bewegung und Cursoreingabe bis zur ersten betroffenen Darstellung verfolgen"
+spanish = "Rastrear el movimiento y la entrada del cursor hasta la primera presentación afectada"
+french = "Suivre le mouvement et l’entrée du curseur jusqu’à la première présentation affectée"
+brazilian_portuguese = "Rastrear o movimento e a entrada do cursor até à primeira apresentação afetada"
+portuguese = "Rastrear o movimento e a entrada do cursor até à primeira apresentação afetada"
+turkish = "İlk etkilenen sunuma kadar hareketi ve imleç girişini izle"
+polish = "Śledzić ruch i wprowadzanie kursora do pierwszego dotkniętego wyświetlenia"

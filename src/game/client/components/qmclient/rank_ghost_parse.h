@@ -48,14 +48,7 @@ struct STrackContext
 
 	bool AddFrame(const CGhostCharacter &Frame, const CNetObj_DDNetCharacter *pCharacter)
 	{
-		try
-		{
-			m_vPath.push_back(Frame);
-		}
-		catch(const std::bad_alloc &)
-		{
 			return false;
-		}
 		if(pCharacter && pCharacter->m_FreezeEnd == -1)
 			m_SawDeepFreeze = true;
 		return true;
@@ -114,27 +107,17 @@ public:
 		for(auto &[Cid, Track] : Tracks)
 		{
 			if(IsListed(Cid))
-				Remaining += Track.m_vPath.size();
 			else
-				std::vector<CGhostCharacter>().swap(Track.m_vPath);
 		}
 		return Remaining;
 	}
 };
 
-// snapshot delta 打包在独立堆对象中：CDemoPlayer 保存指向它的指针，
-// 后台加载任务把 SParseState 移交给主线程时地址不能随对象移动改变。
-struct SDemoDeltas
-{
-	CSnapshotDelta m_Delta;
-	CSnapshotDelta m_DeltaSixup;
-	SDemoDeltas();
-};
-
 // demo 解析期间的状态，独立于主客户端，避免打断正常游戏
 struct SParseContext
 {
-	std::unique_ptr<SDemoDeltas> m_pDeltas;
+	CSnapshotDelta m_Delta;
+	CSnapshotDelta m_DeltaSixup;
 	std::unique_ptr<CDemoPlayer> m_pPlayer;
 	CNetObjHandler m_NetObjHandler;
 	// 0.7 回放的消息用独立协议解包（对象类型编号与 0.6 不同）

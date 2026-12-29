@@ -7261,20 +7261,6 @@ void CHud::OnRender()
 		else if(GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->ReplaySessionStatus().ViewMode())
 		{
 			const int SpectatorId = !GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : SPEC_FREEVIEW;
-			// Rank 1 / 练习影子回放没有本地快照，武器 HUD 取解析源 demo 时记录的主选手状态。
-			if(GameClient()->ReplaySessionStatus().ViewMode())
-			{
-				CRankGhost::SViewHudState ViewHud{};
-				if(GameClient()->m_RankGhost.GetViewHudState(ViewHud))
-				{
-					CNetObj_Character ViewChar{};
-					ViewChar.m_Health = ViewHud.m_Health;
-					ViewChar.m_Armor = ViewHud.m_Armor;
-					ViewChar.m_AmmoCount = ViewHud.m_Ammo;
-					ViewChar.m_Weapon = ViewHud.m_Weapon;
-					RenderHudMain(&ViewChar);
-				}
-			}
 			if(SpectatorId != SPEC_FREEVIEW)
 				RenderHudMain(&GameClient()->m_Snap.m_aCharacters[SpectatorId].m_Cur);
 			if(SpectatorId != SPEC_FREEVIEW &&

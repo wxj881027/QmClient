@@ -165,7 +165,6 @@ namespace
 {
 	constexpr size_t MAX_DEMO_BYTES = 128 * 1024 * 1024;
 	constexpr size_t MAX_UNPACKED_DEMO_BYTES = 256 * 1024 * 1024;
-
 	template<typename TWrite, typename TValidate>
 	bool WriteRankCache(IStorage &Storage, const char *pPath, const TWrite &Write, const TValidate &Validate)
 	try
@@ -181,13 +180,9 @@ namespace
 		return Written && Closed && Validate(Transaction.Filename()) && Transaction.Publish();
 	}
 	catch(const std::bad_alloc &)
-	{
 		return false;
-	}
 	catch(const std::length_error &)
-	{
 		return false;
-	}
 	catch(const std::filesystem::filesystem_error &)
 	{
 		return false;
@@ -574,7 +569,7 @@ void CRankGhost::UpdateManifest()
 	m_pManifestParseJob = pJob;
 }
 
-void CRankGhost::StartDemoFetch()
+void CRankGhost::StartDemoFetch(bool TryBrowser)
 {
 	if(Http() == nullptr)
 	{
@@ -788,7 +783,6 @@ void CRankGhost::UpdateDemoDownloads()
 			BuildEntryCachePaths(*pEntry, Task.m_aDemoStoragePath, sizeof(Task.m_aDemoStoragePath), aGhostPath, sizeof(aGhostPath));
 			if(Storage()->FileExists(Task.m_aDemoStoragePath, IStorage::TYPE_SAVE))
 			{
-				if(ValidateOrUnpackDemo(Storage(), Task.m_aDemoStoragePath))
 				{
 					char aBuf[IO_MAX_PATH_LENGTH + 128];
 					str_format(aBuf, sizeof(aBuf), Localize("Rank 1 demo already cached under 'Rank 1 replays': %s"), Task.m_aDemoStoragePath);
@@ -926,67 +920,14 @@ void CRankGhost::UpdateDemoStage()
 	FinishDemoFetch(pRequest->Dest());
 }
 
-// demo 下载（或本地复用）后的公共收尾：提交后台校验
-void CRankGhost::FinishDemoFetch(const char *pCandidate)
 {
-	if(!pCandidate || pCandidate[0] == '\0')
-	{
-		Fail(Localize("The downloaded file is not a valid demo"), Localize("Rank ghost: the downloaded replay is not a valid demo"));
-		return;
-	}
-	std::shared_ptr<CQmRankDemoValidateJob> pJob;
-	try
-	{
-		pJob = std::make_shared<CQmRankDemoValidateJob>(Storage(), pCandidate);
-	}
-	catch(const std::bad_alloc &)
-	{
-		try
-		{
-			Storage()->RemoveFile(pCandidate, IStorage::TYPE_SAVE);
-		}
-		catch(const std::exception &)
-		{
-		}
-		Fail(Localize("The downloaded file is not a valid demo"), Localize("Rank ghost: the downloaded replay is not a valid demo"));
-		return;
-	}
-	if(!Engine()->TryAddJob(pJob))
-	{
-		pJob.reset();
-		Fail(Localize("Failed to download the rank 1 demo"), Localize("Rank ghost: failed to download the replay"));
-		return;
-	}
-	m_pDemoValidateJob = pJob;
-	m_Stage = EStage::DEMO_VALIDATING;
 }
 
-void CRankGhost::UpdateDemoValidateStage()
 {
-	if(!m_pDemoValidateJob)
-	{
-		m_Stage = EStage::IDLE;
 		return;
-	}
-	if(!m_pDemoValidateJob->Finished())
-		return;
-	auto pJob = std::static_pointer_cast<CQmRankDemoValidateJob>(m_pDemoValidateJob);
-	m_pDemoValidateJob.reset();
-	const std::string Candidate = pJob->TakeCandidate();
-	const bool Valid = pJob->State() == IJob::STATE_DONE && pJob->Valid();
-	if(!Valid || !Storage()->RenameFile(Candidate.c_str(), m_aDemoStoragePath, IStorage::TYPE_SAVE, false))
 	{
-		try
-		{
-			Storage()->RemoveFile(Candidate.c_str(), IStorage::TYPE_SAVE);
-		}
-		catch(const std::exception &)
-		{
-		}
-		if(!Valid)
 			Fail(Localize("The downloaded file is not a valid demo"), Localize("Rank ghost: the downloaded replay is not a valid demo"));
 		else
-			Fail(Localize("Failed to download the rank 1 demo"), Localize("Rank ghost: failed to download the replay"));
 		return;
 	}
 

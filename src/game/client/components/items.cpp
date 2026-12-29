@@ -728,7 +728,7 @@ void CItems::OnRender()
 				if(ViewSwitchInactive(pProjectile->m_SwitchNumber) &&
 					(pProjectile->m_Explosive ? ViewBlinkingProjEx : ViewBlinkingProj))
 					continue;
-				RenderProjectile(pProjectile, Item.m_Id, ScreenRectProjectile, Tick);
+				RenderProjectile(pProjectile, Item.m_Id, ScreenRectProjectile, ViewTick);
 			}
 			else if(const auto *pLaser = std::get_if<CLaserData>(&Item.m_Data))
 			{
@@ -741,7 +741,7 @@ void CItems::OnRender()
 					continue;
 				if(Data.m_StartTick <= 0 && Visual.m_StartTick != -1)
 					Data.m_StartTick = Visual.m_StartTick;
-				RenderLaser(&Data, false, 1.0f, Tick);
+				RenderLaser(&Data, false, 1.0f, ViewTick);
 			}
 			else if(const auto *pPickup = std::get_if<CPickupData>(&Item.m_Data))
 			{
@@ -749,7 +749,7 @@ void CItems::OnRender()
 					continue;
 				CNetObj_Pickup Pickup{};
 				if(ScreenRectPickup.Inside(pPickup->m_Pos) && pPickup->TryFillNetObj(Pickup))
-					RenderPickup(&Pickup, &Pickup, false, pPickup->m_Flags, Tick);
+					RenderPickup(&Pickup, &Pickup, false, pPickup->m_Flags, ViewTick);
 			}
 		}
 		return;

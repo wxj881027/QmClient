@@ -15,11 +15,13 @@ class CQmFriendNotify : public CComponent
 {
 public:
 	int Sizeof() const override { return sizeof(*this); }
+	void OnConsoleInit() override;
 	void OnUpdate() override;
 	void OnStateChange(int NewState, int OldState) override;
 
 	// 由聊天消息驱动本服好友进服提示；保持原聊天入口调用顺序。
 	void HandleFriendEnterMessage(int Sender, int Team, const char *pMessage);
+	qm_friend_notify::CFriendGreetings &FriendGreetings() { return m_FriendGreetings; }
 
 private:
 	void CheckFriendOnline();
@@ -41,6 +43,7 @@ private:
 	int m_FriendEnterPrevEnabled = -1;
 	int m_FriendEnterPrevDummy = -1;
 	uint64_t m_FriendEnterPrevRevision = 0;
+	qm_friend_notify::CFriendGreetings m_FriendGreetings;
 };
 
 #endif

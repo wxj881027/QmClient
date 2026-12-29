@@ -1466,7 +1466,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			Props.m_EnableWidthCheck = false;
 			QmDrawSettingsSecondaryLabel(*Ui(), *TextRender(), Row, pText, TeeMetrics.m_SmallSize, TEXTALIGN_ML, Props);
 		};
-		Flow.Text("tee-ddstats-download-hint", Localize(DDSTATS_DOWNLOAD_HINT), 0.0f, TeeMetrics.m_SmallSize, 0.0f, {}, DrawHint, Toolbar.m_DdStatsHint.h);
+		Flow.Text("tee-ddstats-download-hint", Localize(DDSTATS_DOWNLOAD_HINT), 0.0f, TeeMetrics.m_SmallSize, {}, DrawHint, Toolbar.m_DdStatsHint.h);
 		static CButtonContainer s_EnableDdStats;
 		const bool Clicked = DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_EnableDdStats, "tee-enable-ddstats-downloads",
 			Localize(ENABLE_DDSTATS_DOWNLOADS), 0, &Toolbar.m_EnableDdStats, TeeMetrics);

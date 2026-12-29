@@ -895,22 +895,6 @@ turkish = "Otomatik selamlama, arkadaş girdikten birkaç saniye sonra genel soh
 polish = "Automatyczne powitanie pisze na publicznym czacie kilka sekund po wejściu; na surowych serwerach zostaw tekst powitania pusty."
 
 [[message]]
-key = "Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave \"Greeting text\" empty to send only personal greetings."
-[message.translations]
-simplified_chinese = "好友进图 1 秒后，聊天可用时会在公聊打招呼。选择好友可设置专属问候语。「打招呼文本」留空时，只向设置了专属问候语的好友打招呼。"
-traditional_chinese = "好友進入地圖 1 秒後，聊天可用時會在公開頻道打招呼。選擇好友可設定專屬問候語。「打招呼文本」留空時，只向設定了專屬問候語的好友打招呼。"
-japanese = "フレンドの参加から 1 秒後、送信可能になり次第、全体チャットで挨拶します。フレンドを選ぶと個別に設定できます。「挨拶テキスト」を空欄にすると、個別の挨拶だけを送ります。"
-korean = "친구가 입장하고 1초가 지나면 채팅이 가능할 때 전체 채팅으로 인사합니다. 친구를 선택하면 인사말을 따로 설정할 수 있습니다. ‘인사말 텍스트’를 비워 두면 개별 인사말만 보냅니다."
-russian = "Через 1 секунду после входа друга приветствие отправляется в общий чат, как только он доступен. Выберите друга, чтобы задать ему особое приветствие. Если поле «Текст приветствия» пустое, отправляются только особые приветствия."
-german = "1 Sekunde nach dem Beitritt eines Freundes wird die Begrüßung im öffentlichen Chat gesendet, sobald er verfügbar ist. Wähle einen Freund für eine eigene Begrüßung. Bleibt „Begrüßungstext“ leer, werden nur eigene Begrüßungen gesendet."
-spanish = "El saludo se envía al chat público 1 segundo después de que entre un amigo, en cuanto se pueda escribir. Selecciona un amigo para personalizar el saludo. Si dejas «Texto de saludo» vacío, solo se enviarán los saludos personalizados."
-french = "La salutation est envoyée dans le chat public 1 seconde après l’arrivée d’un ami, dès que le chat est disponible. Sélectionnez un ami pour personnaliser la salutation. Laissez « Texte de salutation » vide pour envoyer uniquement les salutations personnalisées."
-brazilian_portuguese = "A saudação é enviada no chat público 1 segundo após a entrada do amigo, assim que o chat estiver disponível. Selecione um amigo para personalizar a saudação. Deixe “Texto de saudação” em branco para enviar só as saudações personalizadas."
-portuguese = "A saudação é enviada no chat público 1 segundo após a entrada do amigo, assim que o chat estiver disponível. Seleciona um amigo para personalizar a saudação. Deixa «Texto de saudação» em branco para enviar apenas as saudações personalizadas."
-turkish = "Arkadaşın katıldıktan 1 saniye sonra, sohbet kullanılabilir olduğunda genel sohbete selam gönderilir. Özel selam ayarlamak için bir arkadaş seç. Yalnızca özel selamlar göndermek için “Selamlama metni” alanını boş bırak."
-polish = "Po upływie 1 sekundy od dołączenia znajomego powitanie trafi na czat publiczny, gdy tylko będzie dostępny. Wybierz znajomego, aby ustawić własne powitanie. Pozostaw pole „Tekst powitania” puste, aby wysyłać tylko własne powitania."
-
-[[message]]
 key = "Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint."
 [message.translations]
 simplified_chinese = "自动处理锤子唤醒被冻结的 Tee 之后的动作：取消旁观、切换 Tee、关闭聊天和提示。"
@@ -8529,3 +8513,51 @@ brazilian_portuguese = "Escreva a resposta privada para quem fez o convite. Se o
 portuguese = "Define a resposta privada para quem te convidou. Se escolheres o dummy e este estiver desligado, a conta principal responde."
 turkish = "Daveti gönderen oyuncuya verilecek özel yanıtı yaz. Seçtiğin dummy bağlı değilse ana hesabın yanıt verir."
 polish = "Wpisz prywatną odpowiedź dla osoby zapraszającej. Jeśli wybrana kukła nie jest połączona, odpowie główne konto."
+
+[[message]]
+key = "Draws outlines and glow around local weapons, particles and pointers."
+[message.translations]
+simplified_chinese = "为本机武器、粒子和指针绘制描边与外发光。"
+traditional_chinese = "為本機武器、粒子和指標繪製描邊與外發光。"
+japanese = "ローカルの武器、パーティクル、ポインターに輪郭とグローを描画します。"
+korean = "로컬 무기, 파티클, 포인터에 외곽선과 광채를 그립니다."
+russian = "Рисует контуры и свечение вокруг локального оружия, частиц и указателей."
+german = "Zeichnet Umrisse und Leuchten um lokale Waffen, Partikel und Zeiger."
+spanish = "Dibuja contornos y brillo alrededor de armas, partículas y punteros locales."
+french = "Dessine des contours et une lueur autour des armes, particules et pointeurs locaux."
+brazilian_portuguese = "Desenha contornos e brilho ao redor de armas, partículas e ponteiros locais."
+portuguese = "Desenha contornos e brilho à volta de armas, partículas e ponteiros locais."
+turkish = "Yerel silahlar, parçacıklar ve işaretçiler etrafına kontur ve parıltı çizer."
+polish = "Rysuje obrysy i poświatę wokół lokalnej broni, cząsteczek i wskaźników."
+
+[[message]]
+key = "Choose a target, turn on \"Outline and glow\", then adjust color, outline and flow."
+[message.translations]
+simplified_chinese = "先选择目标，开启“描边与外发光”，再调整颜色、描边与流光。"
+traditional_chinese = "先選擇目標，開啟「描邊與外發光」，再調整顏色、描邊與流光。"
+japanese = "対象を選んで「輪郭とグロー」を有効にし、色・輪郭・フローを調整します。"
+korean = "대상을 선택하고 '외곽선과 광채'를 켠 뒤 색상, 외곽선, 흐름을 조정합니다."
+russian = "Выберите цель, включите «Контур и свечение», затем настройте цвет, контур и поток."
+german = "Wähle ein Ziel, aktiviere „Umriss und Leuchten“ und passe dann Farbe, Umriss und Fluss an."
+spanish = "Elige un objetivo, activa «Contorno y brillo» y ajusta color, contorno y flujo."
+french = "Choisissez une cible, activez « Contour et lueur », puis réglez la couleur, le contour et le flux."
+brazilian_portuguese = "Escolha um alvo, ative \"Contorno e brilho\" e ajuste a cor, o contorno e o fluxo."
+portuguese = "Escolha um alvo, ative «Contorno e brilho» e ajuste a cor, o contorno e o fluxo."
+turkish = "Bir hedef seçin, \"Kontur ve parıltı\" seçeneğini açın, ardından renk, kontur ve akışı ayarlayın."
+polish = "Wybierz cel, włącz „Obrys i poświata”, a następnie dostosuj kolor, obrys i przepływ."
+
+[[message]]
+key = "Only your own view is affected; adaptive highlight and motion blur cost extra GPU time."
+[message.translations]
+simplified_chinese = "只影响你自己的画面；自适应高光与动态模糊会增加 GPU 开销。"
+traditional_chinese = "只影響你自己的畫面；自適應高光與動態模糊會增加 GPU 開銷。"
+japanese = "自分の表示にのみ影響します。適応ハイライトとモーションブラーは追加の GPU 負荷がかかります。"
+korean = "자신의 화면에만 영향을 줍니다. 적응형 하이라이트와 모션 블러는 추가 GPU 시간이 듭니다."
+russian = "Затрагивает только ваше изображение; адаптивная подсветка и размытие движения требуют дополнительного времени GPU."
+german = "Betrifft nur deine eigene Ansicht; adaptive Hervorhebung und Bewegungsunschärfe kosten zusätzliche GPU-Zeit."
+spanish = "Solo afecta a tu propia vista; el resaltado adaptable y el desenfoque de movimiento consumen más GPU."
+french = "N’affecte que votre propre vue ; le surlignage adaptatif et le flou de mouvement coûtent du temps GPU supplémentaire."
+brazilian_portuguese = "Afeta apenas a sua visão; o destaque adaptativo e o desfoque de movimento gastam mais tempo de GPU."
+portuguese = "Afeta apenas a tua vista; o realce adaptativo e o desfoque de movimento gastam mais tempo de GPU."
+turkish = "Yalnızca kendi görünümünüzü etkiler; uyarlanabilir vurgulama ve hareket bulanıklığı ek GPU süresi harcar."
+polish = "Wpływa tylko na twój widok; adaptacyjne podświetlenie i rozmycie ruchu zużywają dodatkowy czas GPU."

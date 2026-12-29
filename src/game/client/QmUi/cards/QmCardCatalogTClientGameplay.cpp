@@ -173,11 +173,6 @@ float CMenus::LayoutTClientAntiLatencyToolsCard(const qm_card_catalog::SQmCardBu
 			DoSliderWithScaledValue(&g_Config.m_QmUnfreezeLagDelayTicks, &g_Config.m_QmUnfreezeLagDelayTicks, &DelayButton, Localize("Delay before reduction"), 100, 3000, 20, &CUi::ms_LinearScrollbarScale, 0, "ms");
 	}
 	ToggleRow("unpred-others", "tclient-unpred-others-in-freeze", Localize("Dont predict other players if you are frozen"), &g_Config.m_QmUnpredOthersInFreeze);
-	ToggleRow("frozen-margin-toggle", "tclient-pred-margin-in-freeze", Localize("Use a fixed prediction margin while frozen"), &g_Config.m_QmPredMarginInFreeze);
-	if(const auto PredMarginInFreezeRevealScope = qm_settings_row::RevealGroup("pred-margin-in-freeze", this, Flow, g_Config.m_QmPredMarginInFreeze))
-	{
-		qm_settings_row::SettingsScrollbarRow(this, Flow, SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "frozen-margin", "tclient-frozen-margin", Localize("Frozen prediction margin"), &g_Config.m_QmPredMarginInFreezeAmount, LineSize, 0, 100, &CUi::ms_LinearScrollbarScale, 0, "ms");
-	}
 	if(MeasureScope)
 	{
 		CSettingsContentLayoutCache Cache;

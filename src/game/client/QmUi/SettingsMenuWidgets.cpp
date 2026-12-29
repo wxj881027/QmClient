@@ -8,11 +8,8 @@
 #include <game/client/QmUi/QmScroll.h>
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
-<<<<<<< HEAD
 #include <game/client/QmUi/SettingsRowReveal.h>
-=======
 #include <game/client/QmUi/SettingsToggleLogic.h>
->>>>>>> e87cb067 (refactor(settings): 收敛设置行组件与统一开关交互)
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>

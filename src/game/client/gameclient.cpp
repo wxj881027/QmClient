@@ -7409,7 +7409,7 @@ void CGameClient::UpdateCcidAnnouncements()
 		if(Id < 0 || Id >= MAX_CLIENTS || (Conn == IClient::CONN_DUMMY && !Client()->DummyConnected()) ||
 			!m_Snap.m_aClientInfoValid[Id] || !m_aClients[Id].m_Active)
 			continue;
-		const bool Blocked = m_TClient.IsFinishRenamePending(Conn) || Client()->GameTick(Conn) < m_aNextChangeInfo[Conn];
+		const bool Blocked = m_QmFinishRename.IsFinishRenamePending(Conn) || Client()->GameTick(Conn) < m_aNextChangeInfo[Conn];
 		const bool EchoMatches = Announce ? m_Snap.m_aAnnouncesQm[Id] : !m_Snap.m_aPublicClientSignal[Id];
 		if(!m_aCcidAnnouncements[Conn].TakeUpdate(Announce, Blocked, EchoMatches, Now))
 			continue;

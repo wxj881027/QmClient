@@ -55,6 +55,17 @@ using namespace FontIcons;
 void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeight, float LineSpacing, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
+	CUIRect Row;
+	auto RenderToggle = [this, &Flow, LineHeight, PrewarmOnly](const char *pTextId, const char *pText, int *pValue, const char *pTooltip = nullptr) {
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = *pValue != 0;
+		Spec.m_pFlipValue = pValue;
+		Spec.m_pConfigValue = pValue;
+		Spec.m_pOverrideValue = pValue;
+		Spec.m_pTooltip = pTooltip;
+		Spec.m_ProcessInput = !PrewarmOnly;
+		DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pValue, pTextId, Localize(pText), LineHeight, Spec);
+	};
 	// 旧配置中总开关和表情开关可能只有一个开启，不能替只发文字的玩家打开表情。
 	const bool Enabled = g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon;
 	SSettingsFlowToggleSpec ActorSpec;
@@ -73,9 +84,8 @@ void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeigh
 	{
 		qm_settings_row::SettingsScrollbarRow(this, Flow, SETTINGS_QMCLIENT, m_QmClientSettingsTab, m_QmClientSettingsTab, "gores-actor-emoticon-id", "qmclient-gores-actor-emoticon-id", Localize("Emoticon ID"), &g_Config.m_QmFreezeChatEmoticonId, LineHeight, 0, 15);
 	}
-	if(Flow.Control("qm-gores-rescue-enabled", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderFunctionToggleRow(this, &g_Config.m_QmGoresRescueEnabled, "qm-gores-rescue-enabled", Localize("Whisper the nearest unfrozen teammate in Gores"), &g_Config.m_QmGoresRescueEnabled, Row, PrewarmOnly,
-			Localize("After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent."));
+	RenderToggle("qm-gores-rescue-enabled", "Whisper the nearest unfrozen teammate in Gores", &g_Config.m_QmGoresRescueEnabled,
+		Localize("After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent."));
 	if(const auto RescueRows = SettingsDependentRows::Reveal("qm-gores-rescue-enabled", this, Flow, g_Config.m_QmGoresRescueEnabled))
 	{
 		const auto &Metrics = CurrentSettingsContentMetrics();
@@ -401,6 +411,7 @@ struct SQmFriendGreetingUiState
 void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
+	CUIRect Row, LabelColumn, ControlColumn;
 	IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_friend_enter_text_inputs", BodySize / ui_token::font::BODY);
 	// 行距由行自己声明，行后不再补 Space：组和普通行共用同一条规则。
 	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
@@ -457,7 +468,7 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 			m_pFriendGreetingUiState = std::make_shared<SQmFriendGreetingUiState>();
 		auto &State = *m_pFriendGreetingUiState;
 		auto &Editor = State.m_Editor;
-		auto &Greetings = GameClient()->TClientComponent().FriendGreetings();
+		auto &Greetings = GameClient()->m_QmFriendNotify.FriendGreetings();
 		const bool Interactive = Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && !Ui()->BackgroundRender() && g_Config.m_QmFriendEnterAutoGreet;
 		bool ChangedFriend = Interactive && Editor.Refresh(*GameClient()->Friends());
 		const auto &vpOptions = Editor.Options();

@@ -35,6 +35,7 @@ namespace qm_friend_notify
 			m_Pending.Reset();
 		}
 		bool HasPending() const { return !m_Pending.Empty(); }
+		void CancelPending() noexcept { m_Pending.Reset(); }
 
 		// 只由当前服务端提示推进状态；准备失败保留旧状态，不重新引入名单轮询。
 		// Parse 只操作局部跟踪器，完整准备通知与问候后才发布；返回值表示接纳了一次入服。

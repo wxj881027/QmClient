@@ -235,6 +235,7 @@ public:
 	// 按 manifest 的 demo 文件名仅下载回放到缓存（供回放播放/分享）
 	void RequestDemoDownload(const char *pDemoName);
 	bool IsDemoDownloadQueued(const char *pDemoName) const;
+	bool HasDemoDownload() const { return !m_vDemoDownloadQueue.empty(); }
 	// 影子转换/加载主任务是否进行中（并行回放下载由 HasDemoDownload 单独表达）
 	bool IsBusy() const;
 	// 是否存在排队/下载/校验中的回放下载任务
@@ -444,6 +445,9 @@ private:
 	// 索引
 	std::vector<SEntry> m_vEntries;
 	bool m_ManifestLoaded = false;
+	std::optional<SEntry> m_LoadedRun;
+	std::string m_PreviousRun;
+	std::string m_NextRun;
 	// 0 表示磁盘缓存刚载入、尚未向服务端确认；成功后写入当前时间。
 	int64_t m_ManifestLoadedAt = 0;
 	bool m_ManifestFailed = false;

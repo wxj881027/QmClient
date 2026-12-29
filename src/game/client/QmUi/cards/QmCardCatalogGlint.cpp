@@ -145,8 +145,15 @@ void CMenus::RenderSettingsGlint(CUIRect &Content, const SSettingsContentMetrics
 			Value = Selected;
 	};
 	auto Toggle = [&](const char *pId, const char *pName, int &Value) {
-		if(Flow.Control(pId, Height, Row, Gap) && DoSettingsButton_CheckBox(SETTINGS_TEE, -1, &Value, pId, pName, Value, &Row) && CanCommit)
-			Value ^= 1;
+		if(!Flow.Control(pId, Height, Row, Gap))
+			return;
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = Value != 0;
+		Spec.m_pFlipValue = &Value;
+		Spec.m_pConfigValue = &Value;
+		Spec.m_pOverrideValue = &Value;
+		Spec.m_ProcessInput = CanCommit;
+		DoSettingsFlowToggleRect(Row, SETTINGS_TEE, -1, -1, &Value, pId, pName, Spec);
 	};
 	auto Slider = [&](const char *pId, const char *pName, int &Value, int Min, int Max, const char *pUnit = "%") {
 		if(!Flow.Control(pId, Height, Row, Gap))
