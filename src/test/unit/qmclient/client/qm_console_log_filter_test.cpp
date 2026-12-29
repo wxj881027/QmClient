@@ -11,7 +11,7 @@ TEST(QmConsoleLogFilter, BindsSystemIsItsOwnCategory)
 	EXPECT_EQ(QmClassifyConsoleLogSystem("binds"), QM_CONSOLE_LOG_CATEGORY_BINDS);
 	EXPECT_EQ(QmClassifyConsoleLogSystem("binds/extra"), QM_CONSOLE_LOG_CATEGORY_BINDS);
 	// 前缀相同但不同 system 不能被吞进 Binds
-	EXPECT_EQ(QmClassifyConsoleLogSystem("bindsomething"), QM_CONSOLE_LOG_CATEGORY_SYSTEM);
+	EXPECT_EQ(QmClassifyConsoleLogSystem("bindsomething"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
 	EXPECT_EQ(QmNormalizeConsoleLogFilterMask(QM_CONSOLE_LOG_CATEGORY_BINDS), QM_CONSOLE_LOG_CATEGORY_BINDS);
 }
 
@@ -34,16 +34,26 @@ TEST(QmConsoleLogFilter, CommandEchoesAreCommandCategory)
 	EXPECT_EQ(QmClassifyConsoleLogSystem("chat/client"), QM_CONSOLE_LOG_CATEGORY_COMMAND);
 }
 
-TEST(QmConsoleLogFilter, ServerAndEngineLogsAreSystemCategory)
+TEST(QmConsoleLogFilter, ServerMessagesAreServerCategory)
 {
-	// 服务器播报与投票走 chat/server，与玩家说话分开
-	EXPECT_EQ(QmClassifyConsoleLogSystem("chat/server"), QM_CONSOLE_LOG_CATEGORY_COMMAND);
-	EXPECT_EQ(QmClassifyConsoleLogSystem("client"), QM_CONSOLE_LOG_CATEGORY_SYSTEM);
-	EXPECT_EQ(QmClassifyConsoleLogSystem("client/network"), QM_CONSOLE_LOG_CATEGORY_SYSTEM);
-	EXPECT_EQ(QmClassifyConsoleLogSystem("gfx/vulkan"), QM_CONSOLE_LOG_CATEGORY_SYSTEM);
-	EXPECT_EQ(QmClassifyConsoleLogSystem("storage"), QM_CONSOLE_LOG_CATEGORY_SYSTEM);
-	EXPECT_EQ(QmClassifyConsoleLogSystem(nullptr), QM_CONSOLE_LOG_CATEGORY_SYSTEM);
-	EXPECT_EQ(QmClassifyConsoleLogSystem(""), QM_CONSOLE_LOG_CATEGORY_SYSTEM);
+	// 服务器播报与投票走 chat/server，与玩家说话、客户端命令回复分开
+	EXPECT_EQ(QmClassifyConsoleLogSystem("chat/server"), QM_CONSOLE_LOG_CATEGORY_SERVER);
+	EXPECT_EQ(QmClassifyConsoleLogSystem("server"), QM_CONSOLE_LOG_CATEGORY_SERVER);
+	// 名字相近的客户端 system 不能被吞进服务器类
+	EXPECT_EQ(QmClassifyConsoleLogSystem("serverbrowser"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+}
+
+TEST(QmConsoleLogFilter, ClientDebugLogsAreClientCategory)
+{
+	EXPECT_EQ(QmClassifyConsoleLogSystem("client"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogSystem("client/network"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogSystem("demo_recorder"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogSystem("input/focus"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogSystem("lxmusic"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogSystem("gfx/vulkan"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogSystem("storage"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogSystem(nullptr), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogSystem(""), QM_CONSOLE_LOG_CATEGORY_CLIENT);
 }
 
 TEST(QmConsoleLogFilter, ClassifiesWholeLogLineBySystemName)
@@ -60,15 +70,21 @@ TEST(QmConsoleLogFilter, ClassifiesWholeLogLineBySystemName)
 	const char *pMenuLine = "2026-09-11 20:50:40 I chat/client: === 车车 菜单 ===";
 	EXPECT_EQ(QmClassifyConsoleLogLine(pMenuLine, str_length(pMenuLine)), QM_CONSOLE_LOG_CATEGORY_COMMAND);
 
+	const char *pServerLine = "2026-09-11 20:50:40 I chat/server: *** 服务器已重置";
+	EXPECT_EQ(QmClassifyConsoleLogLine(pServerLine, str_length(pServerLine)), QM_CONSOLE_LOG_CATEGORY_SERVER);
+
+	const char *pClientLine = "2026-09-11 20:50:40 I demo_recorder: Recording to 'demos/auto/run.demo'";
+	EXPECT_EQ(QmClassifyConsoleLogLine(pClientLine, str_length(pClientLine)), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+
 	// 内容里出现 "binds" 字样但 system 不是 binds，不应误判
 	const char *pTrapLine = "2026-09-11 20:45:42 I chat/all: someone: binds are broken";
 	EXPECT_EQ(QmClassifyConsoleLogLine(pTrapLine, str_length(pTrapLine)), QM_CONSOLE_LOG_CATEGORY_PLAYER);
 
-	// 取不到 system 名时退化为系统类，而不是崩或者误判
+	// 取不到 system 名时退化为客户端类，而不是崩或者误判
 	const char *pNoSystem = "plain message without system prefix";
-	EXPECT_EQ(QmClassifyConsoleLogLine(pNoSystem, str_length(pNoSystem)), QM_CONSOLE_LOG_CATEGORY_SYSTEM);
-	EXPECT_EQ(QmClassifyConsoleLogLine(nullptr, 0), QM_CONSOLE_LOG_CATEGORY_SYSTEM);
-	EXPECT_EQ(QmClassifyConsoleLogLine("", 0), QM_CONSOLE_LOG_CATEGORY_SYSTEM);
+	EXPECT_EQ(QmClassifyConsoleLogLine(pNoSystem, str_length(pNoSystem)), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogLine(nullptr, 0), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogLine("", 0), QM_CONSOLE_LOG_CATEGORY_CLIENT);
 }
 
 TEST(QmConsoleLogFilter, ExtractConsoleLogSystem)
@@ -96,10 +112,17 @@ TEST(QmConsoleLogFilter, FilterMaskSelectsCategories)
 	EXPECT_TRUE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_BINDS, QM_CONSOLE_LOG_CATEGORY_BINDS));
 	EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_PLAYER, QM_CONSOLE_LOG_CATEGORY_BINDS));
 	EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_COMMAND, QM_CONSOLE_LOG_CATEGORY_BINDS));
-	EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_SYSTEM, QM_CONSOLE_LOG_CATEGORY_BINDS));
+	EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_CLIENT, QM_CONSOLE_LOG_CATEGORY_BINDS));
+	EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_SERVER, QM_CONSOLE_LOG_CATEGORY_BINDS));
+
+	// 服务器类与客户端类彼此独立：只看服务器日志时客户端诊断不通过，反之亦然
+	EXPECT_TRUE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_SERVER, QM_CONSOLE_LOG_CATEGORY_SERVER));
+	EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_CLIENT, QM_CONSOLE_LOG_CATEGORY_SERVER));
+	EXPECT_TRUE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_CLIENT, QM_CONSOLE_LOG_CATEGORY_CLIENT));
+	EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_SERVER, QM_CONSOLE_LOG_CATEGORY_CLIENT));
 
 	// 全亮：全部通过
-	for(const int Category : {QM_CONSOLE_LOG_CATEGORY_SYSTEM, QM_CONSOLE_LOG_CATEGORY_PLAYER, QM_CONSOLE_LOG_CATEGORY_COMMAND, QM_CONSOLE_LOG_CATEGORY_BINDS})
+	for(const int Category : {QM_CONSOLE_LOG_CATEGORY_CLIENT, QM_CONSOLE_LOG_CATEGORY_PLAYER, QM_CONSOLE_LOG_CATEGORY_COMMAND, QM_CONSOLE_LOG_CATEGORY_BINDS, QM_CONSOLE_LOG_CATEGORY_SERVER})
 	{
 		EXPECT_TRUE(QmConsoleLogCategoryPassesFilter(Category, QM_CONSOLE_LOG_CATEGORY_ALL));
 	}
@@ -107,11 +130,11 @@ TEST(QmConsoleLogFilter, FilterMaskSelectsCategories)
 
 TEST(QmConsoleLogFilter, EmptyMaskExcludesEveryCategory)
 {
-	// 四类全部排除是合法状态：日志为空，但顶栏按钮仍然可以恢复。
+	// 全部排除是合法状态：日志为空，但顶栏按钮仍然可以恢复。
 	EXPECT_EQ(QmNormalizeConsoleLogFilterMask(0), 0);
-	EXPECT_EQ(QmNormalizeConsoleLogFilterMask(QM_CONSOLE_LOG_CATEGORY_PLAYER | QM_CONSOLE_LOG_CATEGORY_SYSTEM),
-		QM_CONSOLE_LOG_CATEGORY_PLAYER | QM_CONSOLE_LOG_CATEGORY_SYSTEM);
-	for(const int Category : {QM_CONSOLE_LOG_CATEGORY_SYSTEM, QM_CONSOLE_LOG_CATEGORY_PLAYER, QM_CONSOLE_LOG_CATEGORY_COMMAND, QM_CONSOLE_LOG_CATEGORY_BINDS})
+	EXPECT_EQ(QmNormalizeConsoleLogFilterMask(QM_CONSOLE_LOG_CATEGORY_PLAYER | QM_CONSOLE_LOG_CATEGORY_CLIENT),
+		QM_CONSOLE_LOG_CATEGORY_PLAYER | QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	for(const int Category : {QM_CONSOLE_LOG_CATEGORY_CLIENT, QM_CONSOLE_LOG_CATEGORY_PLAYER, QM_CONSOLE_LOG_CATEGORY_COMMAND, QM_CONSOLE_LOG_CATEGORY_BINDS, QM_CONSOLE_LOG_CATEGORY_SERVER})
 	{
 		EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(Category, 0));
 		EXPECT_FALSE(QmConsoleLogFilterButtonActive(0, Category));
@@ -130,16 +153,16 @@ TEST(QmConsoleLogFilter, AllButtonIsSelectedOnlyWhenEveryCategoryIsEnabled)
 	EXPECT_TRUE(QmConsoleLogFilterButtonActive(QM_CONSOLE_LOG_CATEGORY_ALL, QM_CONSOLE_LOG_CATEGORY_ALL));
 	EXPECT_TRUE(QmConsoleLogFilterButtonActive(QM_CONSOLE_LOG_CATEGORY_PLAYER, QM_CONSOLE_LOG_CATEGORY_PLAYER));
 	EXPECT_TRUE(QmConsoleLogFilterButtonActive(
-		QM_CONSOLE_LOG_CATEGORY_PLAYER | QM_CONSOLE_LOG_CATEGORY_SYSTEM, QM_CONSOLE_LOG_CATEGORY_PLAYER));
-	EXPECT_FALSE(QmConsoleLogFilterButtonActive(QM_CONSOLE_LOG_CATEGORY_SYSTEM, QM_CONSOLE_LOG_CATEGORY_PLAYER));
+		QM_CONSOLE_LOG_CATEGORY_PLAYER | QM_CONSOLE_LOG_CATEGORY_CLIENT, QM_CONSOLE_LOG_CATEGORY_PLAYER));
+	EXPECT_FALSE(QmConsoleLogFilterButtonActive(QM_CONSOLE_LOG_CATEGORY_CLIENT, QM_CONSOLE_LOG_CATEGORY_PLAYER));
 }
 
 TEST(QmConsoleLogFilter, TogglingCategoryExcludesAndRestoresOnlyThatCategory)
 {
 	const int ExcludedPlayer = QmToggleConsoleLogFilterCategory(QM_CONSOLE_LOG_CATEGORY_ALL, QM_CONSOLE_LOG_CATEGORY_PLAYER);
-	EXPECT_EQ(ExcludedPlayer, QM_CONSOLE_LOG_CATEGORY_SYSTEM | QM_CONSOLE_LOG_CATEGORY_COMMAND | QM_CONSOLE_LOG_CATEGORY_BINDS);
+	EXPECT_EQ(ExcludedPlayer, QM_CONSOLE_LOG_CATEGORY_CLIENT | QM_CONSOLE_LOG_CATEGORY_COMMAND | QM_CONSOLE_LOG_CATEGORY_BINDS | QM_CONSOLE_LOG_CATEGORY_SERVER);
 	EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_PLAYER, ExcludedPlayer));
-	for(const int Category : {QM_CONSOLE_LOG_CATEGORY_SYSTEM, QM_CONSOLE_LOG_CATEGORY_COMMAND, QM_CONSOLE_LOG_CATEGORY_BINDS})
+	for(const int Category : {QM_CONSOLE_LOG_CATEGORY_CLIENT, QM_CONSOLE_LOG_CATEGORY_COMMAND, QM_CONSOLE_LOG_CATEGORY_BINDS, QM_CONSOLE_LOG_CATEGORY_SERVER})
 	{
 		EXPECT_TRUE(QmConsoleLogCategoryPassesFilter(Category, ExcludedPlayer));
 		EXPECT_TRUE(QmConsoleLogFilterButtonActive(ExcludedPlayer, Category));
@@ -154,11 +177,12 @@ TEST(QmConsoleLogFilter, MultipleCategoryTogglesKeepEarlierExclusions)
 {
 	const int ExcludedPlayer = QmToggleConsoleLogFilterCategory(QM_CONSOLE_LOG_CATEGORY_ALL, QM_CONSOLE_LOG_CATEGORY_PLAYER);
 	const int ExcludedPlayerAndBinds = QmToggleConsoleLogFilterCategory(ExcludedPlayer, QM_CONSOLE_LOG_CATEGORY_BINDS);
-	EXPECT_EQ(ExcludedPlayerAndBinds, QM_CONSOLE_LOG_CATEGORY_SYSTEM | QM_CONSOLE_LOG_CATEGORY_COMMAND);
+	EXPECT_EQ(ExcludedPlayerAndBinds, QM_CONSOLE_LOG_CATEGORY_CLIENT | QM_CONSOLE_LOG_CATEGORY_COMMAND | QM_CONSOLE_LOG_CATEGORY_SERVER);
 	EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_PLAYER, ExcludedPlayerAndBinds));
 	EXPECT_FALSE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_BINDS, ExcludedPlayerAndBinds));
-	EXPECT_TRUE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_SYSTEM, ExcludedPlayerAndBinds));
+	EXPECT_TRUE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_CLIENT, ExcludedPlayerAndBinds));
 	EXPECT_TRUE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_COMMAND, ExcludedPlayerAndBinds));
+	EXPECT_TRUE(QmConsoleLogCategoryPassesFilter(QM_CONSOLE_LOG_CATEGORY_SERVER, ExcludedPlayerAndBinds));
 	EXPECT_FALSE(QmConsoleLogFilterButtonActive(ExcludedPlayerAndBinds, QM_CONSOLE_LOG_CATEGORY_ALL));
 }
 
@@ -176,7 +200,7 @@ TEST(QmConsoleLogFilter, AllButtonRestoresEveryExcludedCategory)
 TEST(QmConsoleLogFilter, TurningOffLastCategoryKeepsEmptyStateRecoverable)
 {
 	int Mask = QM_CONSOLE_LOG_CATEGORY_ALL;
-	for(const int Category : {QM_CONSOLE_LOG_CATEGORY_PLAYER, QM_CONSOLE_LOG_CATEGORY_SYSTEM, QM_CONSOLE_LOG_CATEGORY_COMMAND, QM_CONSOLE_LOG_CATEGORY_BINDS})
+	for(const int Category : {QM_CONSOLE_LOG_CATEGORY_PLAYER, QM_CONSOLE_LOG_CATEGORY_CLIENT, QM_CONSOLE_LOG_CATEGORY_SERVER, QM_CONSOLE_LOG_CATEGORY_COMMAND, QM_CONSOLE_LOG_CATEGORY_BINDS})
 		Mask = QmToggleConsoleLogFilterCategory(Mask, Category);
 	EXPECT_EQ(Mask, 0);
 
