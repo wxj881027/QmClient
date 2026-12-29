@@ -472,3 +472,21 @@ TEST(QmFastPracticeInterpolation, MixesTickEndsAndSnapsOverTeleports)
 	EXPECT_FLOAT_EQ(Jump.x, 1000.0f);
 	EXPECT_FLOAT_EQ(Jump.y, 0.0f);
 }
+
+TEST(QmFastPracticeInputs, PrimaryAndDummyStartFromEitherPhysicalConnection)
+{
+	for(int Origin : {CONN_MAIN, CONN_DUMMY})
+	{
+		const int aIds[2] = {11, 42};
+		for(int View : {CONN_MAIN, CONN_DUMMY})
+		{
+			const int Id = QmResolveControlledPracticeClientId(aIds, View != 0, aIds[Origin], aIds[!Origin]);
+			ASSERT_EQ(Id, aIds[View]);
+			EXPECT_EQ(QmPracticeInputSlot(Id, Origin, aIds[Origin], aIds[!Origin]), View);
+			EXPECT_EQ(QmPracticeInputSlot(aIds[!View], Origin, aIds[Origin], aIds[!Origin]), !View);
+		}
+	}
+	EXPECT_EQ(QmPracticeInputSlot(17, 0, 1, 3), -1);
+	EXPECT_EQ(QmPracticeInputSlot(-1, 0, 1, -1), -1);
+	EXPECT_EQ(QmPracticeInputSlot(1, -1, 1, -1), -1);
+}

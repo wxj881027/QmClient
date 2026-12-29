@@ -133,6 +133,12 @@ public:
 			m_Input.m_TargetY = m_LatestInput.m_TargetY = -1;
 		}
 	}
+	// 世界分支重建和瞬移后，直接开火、下一次物理步进和冻结恢复都要接续同一份输入。
+	void RebaseInput(const CNetObj_PlayerInput &Input)
+	{
+		SetInput(&Input);
+		m_LatestPrevInput = m_PrevInput = m_SavedInput = m_Input;
+	}
 	int GetJumped() const { return m_Core.m_Jumped; }
 	int GetAttackTick() const { return m_AttackTick; }
 	int GetStrongWeakId() const { return m_StrongWeakId; }

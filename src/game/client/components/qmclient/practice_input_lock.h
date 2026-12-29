@@ -3,132 +3,181 @@
 
 #include <game/client/components/qmclient/practice_branch_state.h>
 
+#include <algorithm>
 #include <array>
+#include <cstdint>
+#include <optional>
 
-// 发往真实服务器的输入锁。练习期间服务器只看到进入练习时的输入状态，
-// 退出后的短时间内再压制动作请求，避免落地瞬间挥锤/开枪。
-//
-// 以前这四个数组和两段分支直接写在 CFastPractice 的发送路径里，规则只能靠
-// 实机复现验证；抽出来后 PrepareForSend 成为唯一入口，可以被行为测试直接覆盖。
+// 服务器保存进入练习时的输入。控制层在写入预测、分身和网络之前处理动作交接，
+// 同一个实体的开火和两种切枪计数始终来自同一条时间线。
 class CPracticeInputLock
 {
 public:
-	// 会话重置：锁定输入与退出后压制窗口清空。
-	// 保留服务器开火计数，供 Disable 在重置后压制退出时的输入。
+	struct SActionSample
+	{
+		bool m_Blocked = false;
+		bool m_KeepHeld = false;
+		bool m_Send = false;
+
+		// 只给下一次实体按键采样保留按住位。已发布的计数和复制移动的基准仍然是松开。
+		void RestoreHeld(CNetObj_PlayerInput &Physical) const
+		{
+			if(m_KeepHeld)
+				Physical.m_Fire |= 1;
+		}
+	};
+
+private:
+	struct SActionWindow
+	{
+		SQmInputCounters m_Released{};
+		int m_Remaining = 0;
+		bool m_WaitRelease = false;
+		std::optional<int> m_LastTick{};
+
+		bool Active() const { return m_Remaining > 0 || m_WaitRelease; }
+
+		SActionSample Consume(CNetObj_PlayerInput &Input, int Tick, bool WaitForRelease, int64_t Steps)
+		{
+			const bool Repeated = m_LastTick == Tick;
+			if(!Active() && !Repeated)
+			{
+				m_LastTick.reset();
+				return {};
+			}
+			const bool Held = WaitForRelease && (Input.m_Fire & 1);
+			const bool Send = !Repeated && (m_Remaining > 0 || (m_WaitRelease && !Held));
+			// 同拍补采样不会缩短窗口。第二拍才按住也要等待真实松开。
+			if(!Repeated && m_Remaining > 0)
+				m_Remaining -= static_cast<int>(std::clamp<int64_t>(Steps, 1, m_Remaining));
+			m_LastTick = Tick;
+			m_WaitRelease = Held;
+			QmPracticeSuppressActionInput(Input, m_Released);
+			return {true, Held, Send};
+		}
+	};
+
+	struct SConnection
+	{
+		CNetObj_PlayerInput m_Locked{};
+		std::optional<SQmInputCounters> m_Released{};
+		SActionWindow m_Window{};
+		bool m_HasLock = false;
+		bool m_PendingSend = false;
+	};
+	std::array<SConnection, NUM_DUMMIES> m_aConnections{};
+
+	static bool Valid(int Slot) { return Slot >= 0 && Slot < NUM_DUMMIES; }
+
+public:
+	// 退出时保留每条连接最后锁定的计数。换图、重新连接和丢弃分身则撤销对应的记录。
 	void Reset()
 	{
 		ClearLocks();
-		m_aPostPracticeSuppressTicks.fill(0);
-		m_aPostPracticeWaitFireRelease.fill(false);
+		for(auto &Connection : m_aConnections)
+			Connection.m_Window = {};
 	}
 
 	void Forget(int Slot)
 	{
-		m_aLockedInputs[Slot] = {};
-		m_aHasLockedInputs[Slot] = false;
-		m_aPendingSend[Slot] = false;
-		m_aReleased[Slot] = {};
-		m_aPostPracticeSuppressTicks[Slot] = 0;
-		m_aPostPracticeWaitFireRelease[Slot] = false;
+		if(Valid(Slot))
+			m_aConnections[Slot] = {};
 	}
 
 	void ClearLocks()
 	{
-		m_aLockedInputs = {};
-		m_aHasLockedInputs.fill(false);
-		m_aPendingSend.fill(false);
+		for(auto &Connection : m_aConnections)
+		{
+			Connection.m_Locked = {};
+			Connection.m_HasLock = false;
+			Connection.m_PendingSend = false;
+		}
 	}
 
-	// 控制层按本地 tick 采样，网络恢复时只需发送一次锁定状态，不能补发练习动作。
 	void RequestSend(int Slot)
 	{
-		if(Slot >= 0 && Slot < NUM_DUMMIES)
-			m_aPendingSend[Slot] = true;
+		if(Valid(Slot))
+			m_aConnections[Slot].m_PendingSend = true;
 	}
 
-	bool TakeServerInput(int Slot, bool Force, CNetObj_PlayerInput &Input)
+	// 练习期间先生成真实连接的锁定输入，再把同一份结果交给输入环和发包。
+	void PrepareServerInput(CNetObj_PlayerInput &Input, int Slot) const
 	{
-		if(Slot < 0 || Slot >= NUM_DUMMIES || (!Force && !m_aPendingSend[Slot]))
-			return false;
-		m_aPendingSend[Slot] = false;
-		Input = {};
-		PrepareForSend(Input, Slot, true);
-		return true;
-	}
-
-	// 记录服务器输入锁；已经锁过的槽位由调用方判断是否跳过。
-	// WantedWeapon 是协议里的 1-based 武器号，0 表示不请求切换。
-	bool Capture(int Slot, const CNetObj_PlayerInput &ServerInput, int WantedWeapon = 0)
-	{
-		if(Slot < 0 || Slot >= NUM_DUMMIES)
-			return false;
-		m_aLockedInputs[Slot] = QmBuildPracticeServerLockedInput(ServerInput, WantedWeapon);
-		// 退出时接续这条连接实际锁定的计数，练习中的开火和旁观都不能覆盖它。
-		m_aReleased[Slot] = SQmInputCounters::From(m_aLockedInputs[Slot]);
-		m_aHasLockedInputs[Slot] = true;
-		return true;
-	}
-
-	bool HasLockedInput(int Slot) const
-	{
-		return Slot >= 0 && Slot < NUM_DUMMIES && m_aHasLockedInputs[Slot];
-	}
-
-	SQmInputCounters Released(int Slot) const
-	{
-		return Slot >= 0 && Slot < NUM_DUMMIES ? m_aReleased[Slot] : SQmInputCounters{};
-	}
-
-	// 退出练习后按槽位压制的 tick 数；每个槽位独立倒计时。
-	void BeginPostPracticeSuppression(int Ticks)
-	{
-		m_aPostPracticeSuppressTicks.fill(Ticks);
-		m_aPostPracticeWaitFireRelease.fill(true);
-	}
-
-	// 发包前的输入处理：
-	//   练习中  —— 有锁定输入就用锁定输入，否则发中性输入；
-	//   已退出  —— 在压制窗口内改写动作请求并递减倒计时。
-	void PrepareForSend(CNetObj_PlayerInput &Input, int Slot, bool Enabled)
-	{
-		if(Slot < 0 || Slot >= NUM_DUMMIES)
+		if(!Valid(Slot))
 			return;
-		if(!Enabled)
-		{
-			// 退出练习时如果开火键还按着，直接放行会被服务器当成一次新的按下。
-			// 先保持压制，等真实输入完全松开后再交还控制权。
-			if(m_aPostPracticeWaitFireRelease[Slot])
-			{
-				// m_Fire 是计数器，只有 bit0 表示本 tick 按下；偶数（包括已释放
-				// 计数器 2/4…）仍然是松开状态，不能用整个位图判断。
-				const bool FireHeld = (Input.m_Fire & 1) != 0;
-				QmPracticeSuppressActionInput(Input, m_aReleased[Slot]);
-				if(!FireHeld)
-					m_aPostPracticeWaitFireRelease[Slot] = false;
-				if(m_aPostPracticeSuppressTicks[Slot] > 0)
-					m_aPostPracticeSuppressTicks[Slot]--;
-				return;
-			}
-			if(m_aPostPracticeSuppressTicks[Slot] > 0)
-			{
-				QmPracticeSuppressActionInput(Input, m_aReleased[Slot]);
-				m_aPostPracticeSuppressTicks[Slot]--;
-			}
-			return;
-		}
-		if(m_aHasLockedInputs[Slot])
-			Input = m_aLockedInputs[Slot];
+		const auto &Connection = m_aConnections[Slot];
+		if(Connection.m_HasLock)
+			Input = Connection.m_Locked;
 		else
 			QmNeutralizePracticeInput(Input);
 	}
 
-private:
-	std::array<CNetObj_PlayerInput, NUM_DUMMIES> m_aLockedInputs{};
-	std::array<bool, NUM_DUMMIES> m_aHasLockedInputs{};
-	std::array<bool, NUM_DUMMIES> m_aPendingSend{};
-	std::array<SQmInputCounters, NUM_DUMMIES> m_aReleased{};
-	std::array<int, NUM_DUMMIES> m_aPostPracticeSuppressTicks{};
-	std::array<bool, NUM_DUMMIES> m_aPostPracticeWaitFireRelease{};
+	bool TakeServerInput(int Slot, bool Force, CNetObj_PlayerInput &Input)
+	{
+		if(!Valid(Slot) || (!Force && !m_aConnections[Slot].m_PendingSend))
+			return false;
+		m_aConnections[Slot].m_PendingSend = false;
+		Input = {};
+		PrepareServerInput(Input, Slot);
+		return true;
+	}
+
+	bool Capture(int Slot, const CNetObj_PlayerInput &ServerInput, int WantedWeapon = 0)
+	{
+		if(!Valid(Slot))
+			return false;
+		auto &Connection = m_aConnections[Slot];
+		Connection.m_Locked = QmBuildPracticeServerLockedInput(ServerInput, WantedWeapon);
+		Connection.m_Released = SQmInputCounters::From(Connection.m_Locked);
+		Connection.m_HasLock = true;
+		Connection.m_Window = {};
+		return true;
+	}
+
+	bool HasLockedInput(int Slot) const { return Valid(Slot) && m_aConnections[Slot].m_HasLock; }
+
+	SQmInputCounters Released(int Slot) const
+	{
+		return Valid(Slot) ? m_aConnections[Slot].m_Released.value_or(SQmInputCounters{}) : SQmInputCounters{};
+	}
+
+	void BeginPostPracticeSuppression(int Ticks)
+	{
+		for(auto &Connection : m_aConnections)
+		{
+			if(Connection.m_Released)
+				Connection.m_Window = {*Connection.m_Released, Ticks};
+		}
+	}
+
+	void BeginPracticeSuppression(int Slot, SQmInputCounters Released, int Ticks)
+	{
+		if(Valid(Slot))
+			m_aConnections[Slot].m_Window = {Released, Ticks};
+	}
+
+	bool HasWindow(int Slot) const
+	{
+		if(!Valid(Slot))
+			return false;
+		const auto &Window = m_aConnections[Slot].m_Window;
+		return Window.Active() || Window.m_LastTick.has_value();
+	}
+
+	bool Suppressing(int Slot) const { return Valid(Slot) && m_aConnections[Slot].m_Window.Active(); }
+
+	void Preview(int Slot, CNetObj_PlayerInput &Input) const
+	{
+		if(Suppressing(Slot))
+			QmPracticeSuppressActionInput(Input, m_aConnections[Slot].m_Window.m_Released);
+	}
+
+	SActionSample Consume(int Slot, CNetObj_PlayerInput &Input, int Tick, bool WaitForRelease = true, int64_t Steps = 1)
+	{
+		if(!Valid(Slot))
+			return {};
+		return m_aConnections[Slot].m_Window.Consume(Input, Tick, WaitForRelease, Steps);
+	}
 };
 
 #endif

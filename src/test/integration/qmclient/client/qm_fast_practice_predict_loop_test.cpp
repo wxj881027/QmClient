@@ -153,6 +153,39 @@ TEST(QmFastPracticePredictLoopRecovery, SpectatingDoesNotSwingEitherHammerAndThe
 	}
 }
 
+TEST(QmFastPracticePredictLoopRecovery, RescueKeepsAHeldHammerWithoutAnExtraAttackOrScroll)
+{
+	CPredictionTestWorld World;
+	World.m_WorldConfig.m_PredictWeapons = true;
+	World.TuningList()->m_JetpackStrength = 0.0f;
+	CNetObj_Character Snap{};
+	Snap.m_HookedPlayer = -1;
+	Snap.m_Weapon = WEAPON_HAMMER;
+	Snap.m_AttackTick = 10;
+	auto *pChar = new CCharacter(&World, 0, &Snap);
+	World.InsertEntity(pChar);
+	CNetObj_PlayerInput Physical{};
+	Physical.m_TargetX = 1;
+	Physical.m_Fire = 63;
+	Physical.m_NextWeapon = 14;
+	Physical.m_PrevWeapon = 2;
+	pChar->OnDirectInput(&Physical);
+	pChar->RebaseInput(QmBuildPracticeRelocationInput(*pChar->LatestInput()));
+	EXPECT_EQ(pChar->LatestInput()->m_NextWeapon, 14);
+	EXPECT_EQ(pChar->LatestInput()->m_PrevWeapon, 2);
+	World.m_GameTick = 100;
+	pChar->OnDirectInput(&Physical);
+	EXPECT_EQ(pChar->GetAttackTick(), 10);
+	Physical.m_Fire = 0;
+	World.m_GameTick++;
+	pChar->OnDirectInput(&Physical);
+	EXPECT_EQ(pChar->GetAttackTick(), 10);
+	Physical.m_Fire = 1;
+	World.m_GameTick++;
+	pChar->OnDirectInput(&Physical);
+	EXPECT_EQ(pChar->GetAttackTick(), World.GameTick());
+}
+
 TEST(QmFastPracticePredictLoopRecovery, LateDummyAttachLeavesTheOtherCoreToTheMainLoop)
 {
 	// 分身晚接入：旧 id 7（重连中），新 id 3，检查点需要迁移到新 id。

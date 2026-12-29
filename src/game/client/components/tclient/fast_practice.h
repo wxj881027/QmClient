@@ -50,7 +50,9 @@ public:
 	void PausePracticeRecording();
 	void StopPracticeRecording();
 
-	void PrepareInputForSend(int *pData, int Size, bool Dummy);
+	CPracticeInputLock::SActionSample BeginActionSample(int Slot, CNetObj_PlayerInput &Physical, bool AutomaticHammer);
+	bool SuppressingActions(int Slot) const { return m_InputLock.Suppressing(Slot); }
+	void PreviewActions(int Slot, CNetObj_PlayerInput &Input) const { m_InputLock.Preview(Slot, Input); }
 	int SnapServerInput(int *pData, bool Dummy, bool Force);
 	bool UpdateLocalPrediction();
 	int PracticeTick() const { return m_PracticeBaseWorld.GameTick(); }
@@ -170,17 +172,11 @@ private:
 	bool m_HasPendingLocalTee = false;
 	SQmPracticeSavedTee m_PendingLocalTee;
 	CPracticeRecorder m_Recorder;
-	bool m_SuppressFireOnNextPredictTick = false;
-	int m_InputSuppressTicks = 0;
 	// 分支世界已经创建并消费过预测事件的最高 tick。重新 fork 会重算一段已播过的
 	// tick，屏障让这些 tick 不再创建开火声/特效，避免同一次射击播两遍。
 	int m_EventBarrierTick = -1;
 	// 角色/输入解析瞬态失败的连续 tick 数；服务器重进、分身重连期间不立刻退出。
 	int m_TransientFailureTicks = 0;
-	int m_LastResolvedLocalClientId = -1;
-	int m_LastResolvedDummyClientId = -1;
-	int m_LastResolvedLocalInputConn = -1;
-	int m_LastResolvedDummyInputConn = -1;
 	CPracticeInputLock m_InputLock;
 	std::array<SPracticeInputFilterState, NUM_DUMMIES> m_aPracticeInputFilterStates{};
 
@@ -316,7 +312,7 @@ private:
 	void ReleaseBufferedActionInputState(EInputWorld World = EInputWorld::PRACTICE);
 	void CapturePracticeInputFilterStates(bool PreserveHeldHook = false);
 	void PreserveCurrentPracticeInputFilterStates();
-	void FilterPracticeInput(CNetObj_PlayerInput &Input, int InputConn, bool Commit);
+	void FilterPracticeInput(CNetObj_PlayerInput &Input, int Slot, bool Commit);
 
 	void EchoPractice(const char *pFormat, ...) const;
 	static bool ParseCommandArgs(const char *pLine, std::vector<std::string> &vArgs);

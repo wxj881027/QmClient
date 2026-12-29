@@ -169,11 +169,6 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 		SavePracticeGhost(pName);
 		return true;
 	}
-	if(Cmd == "kill")
-	{
-		ResetPracticeToAnchor();
-		return true;
-	}
 
 	if(Cmd == "rescuemode")
 	{
@@ -654,6 +649,11 @@ bool CFastPractice::ConsumePracticeChatCommand(int Team, const char *pLine)
 		return false;
 	}
 
+	if(!vArgs.empty() && str_comp_nocase(vArgs[0].c_str(), "/kill") == 0)
+	{
+		ResetPracticeToAnchor();
+		return true;
+	}
 	if(!vArgs.empty() && str_comp_nocase(vArgs[0].c_str(), "/restart") == 0)
 	{
 		// 重开会替换整个世界（连同角色），不能继续使用下面缓存的 pBaseChar，
@@ -680,6 +680,7 @@ bool CFastPractice::ConsumePracticeChatCommand(int Team, const char *pLine)
 			SuspendPracticeForTransientFailure("command init practice world");
 			return true;
 		}
+		ReleaseBufferedActionInputState();
 		pBaseChar = m_PracticeBaseWorld.GetCharacterById(LocalClientId);
 		if(!pBaseChar)
 		{
@@ -694,8 +695,7 @@ bool CFastPractice::ConsumePracticeChatCommand(int Team, const char *pLine)
 		return false;
 	if(!m_Enabled)
 		return true;
-	m_SuppressFireOnNextPredictTick = true;
-	m_InputSuppressTicks = std::max(m_InputSuppressTicks, 2);
+	ReleaseBufferedActionInputState();
 
 	if(WeaponsMutated)
 	{

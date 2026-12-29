@@ -26,6 +26,16 @@ inline int QmPracticeReleasedFireState(int FireState)
 	return QmReleasedFireState(FireState) & INPUT_STATE_MASK;
 }
 
+// 瞬移、双人救援会在同一条时间线中直接替换角色位置。保留三个当前计数，
+// 既不模拟额外松手，也不把仍然按住的键在下一步重新记成按下。
+inline CNetObj_PlayerInput QmBuildPracticeRelocationInput(const CNetObj_PlayerInput &Latest)
+{
+	CNetObj_PlayerInput Input{};
+	Input.m_TargetY = -1;
+	SQmInputCounters::From(Latest).Store(Input);
+	return Input;
+}
+
 // 旁观时仍会执行 OnDirectInput。计数器直接归零会让 CountInput 把回绕算成按下，
 // 因此释放当前角色的开火和滚轮键，其余输入保持中性。
 inline CNetObj_PlayerInput QmBuildPracticeSpectatorInput(const CNetObj_PlayerInput &Latest)
@@ -101,6 +111,16 @@ inline bool QmShouldRecordPracticeEvent(int EventId, int ExtraInfo, bool SndGame
 inline bool QmPracticeShouldCaptureServerLockedInput(bool Enabled, bool AlreadyLocked, int SlotClientId, int EnableLocalClientId)
 {
 	return !Enabled || !AlreadyLocked || SlotClientId != EnableLocalClientId;
+}
+
+// 入口角色与连接绑定到整段练习，切换视角只改变当前操作的人。
+inline int QmPracticeInputSlot(int ClientId, int LocalConnection, int LocalClientId, int DummyClientId)
+{
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS || LocalConnection < 0 || LocalConnection >= NUM_DUMMIES)
+		return -1;
+	if(ClientId == LocalClientId)
+		return LocalConnection;
+	return ClientId == DummyClientId ? LocalConnection ^ 1 : -1;
 }
 
 inline bool QmIsPracticeParticipant(int ClientId, int EnableLocalClientId, int EnableDummyClientId)

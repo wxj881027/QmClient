@@ -3370,9 +3370,8 @@ void CGameClient::FormatStreamerVoteText(const char *pText, char *pBuf, int BufS
 	}
 }
 
-void CGameClient::PrepareInputForSend(int *pData, int Size, bool Dummy)
+void CGameClient::PrepareInputForSend(int *pData, int Size, bool)
 {
-	m_FastPractice.PrepareInputForSend(pData, Size, Dummy);
 	if(qm_mobile_spectator::Enabled() && Size >= (int)sizeof(CNetObj_PlayerInput))
 		qm_mobile_spectator::NeutralizeGameplayInput(*reinterpret_cast<CNetObj_PlayerInput *>(pData));
 }
