@@ -1,11 +1,16 @@
 #include "moving_tiles.h"
 
+#include <base/str.h>
+
 #include <engine/graphics.h>
+#include <engine/serverbrowser.h>
 #include <engine/shared/config.h>
 
+#include <game/client/components/qmclient/modes.h>
 #include <game/client/gameclient.h>
 #include <game/gamecore.h>
 #include <game/map/map_render_items.h>
+#include <game/map/qm_entity_overlay_build_plan.h>
 #include <game/map/render_screen.h>
 
 #include <algorithm>
@@ -13,6 +18,24 @@
 
 namespace
 {
+	bool QuadLayerUsesMovingWaterImage(IMap *pMap, const CMapItemLayerQuads *pQuadLayer)
+	{
+		if(!pMap || !pQuadLayer)
+			return false;
+		int ImagesStart = 0;
+		int ImagesNum = 0;
+		pMap->GetType(MAPITEMTYPE_IMAGE, &ImagesStart, &ImagesNum);
+		if(pQuadLayer->m_Image < 0 || pQuadLayer->m_Image >= ImagesNum)
+			return false;
+		const auto ImageItem = MapRenderItems::ReadImage(*pMap, ImagesStart + pQuadLayer->m_Image);
+		if(!ImageItem)
+			return false;
+		const char *pImageName = pMap->GetDataString(ImageItem->m_ImageName);
+		const bool IsMovingWater = QmIsMovingWaterImageName(pImageName);
+		pMap->UnloadData(ImageItem->m_ImageName);
+		return IsMovingWater;
+	}
+
 	ColorRGBA EntityColor(int Tile)
 	{
 		const auto Fill = [](unsigned Default, unsigned Custom) {
@@ -43,10 +66,39 @@ namespace
 	}
 }
 
+bool CMovingTiles::ShouldRenderMovingWater() const
+{
+	if(Client()->State() != IClient::STATE_ONLINE)
+		return false;
+
+	const CServerInfo &ServerInfo = Client()->ServerInfo();
+	const char *pServerInfoGameType = ServerInfo.m_aGameType;
+	const char *pCommunityId = ServerInfo.m_aCommunityId;
+	IServerBrowser *pServerBrowser = ServerBrowser();
+	const NETADDR *pServerAddr = Client()->ServerAddress();
+	const IServerBrowser::CServerEntry *pEntry = pServerBrowser && pServerAddr ? pServerBrowser->Find(*pServerAddr) : nullptr;
+	if(pEntry)
+	{
+		if(!pServerInfoGameType || pServerInfoGameType[0] == '\0')
+			pServerInfoGameType = pEntry->m_Info.m_aGameType;
+		pCommunityId = pEntry->m_Info.m_aCommunityId;
+	}
+	else if(GameClient()->m_ConnectServerInfo)
+	{
+		if(!pServerInfoGameType || pServerInfoGameType[0] == '\0')
+			pServerInfoGameType = GameClient()->m_ConnectServerInfo->m_aGameType;
+		pCommunityId = GameClient()->m_ConnectServerInfo->m_aCommunityId;
+	}
+
+	const CCommunity *pCommunity = pServerBrowser && pCommunityId && pCommunityId[0] != '\0' ? pServerBrowser->Community(pCommunityId) : nullptr;
+	return ShouldEnableQmMovingWaterTiles(GameClient()->m_GameInfo.m_aGameType, pServerInfoGameType, pCommunityId, pCommunity ? pCommunity->Name() : nullptr);
+}
+
 void CMovingTiles::Reset()
 {
 	m_MapPreparation.Reset();
 	m_Ready = false;
+	m_HasRequiresMovingWaterQuads = false;
 	m_vBackground.clear();
 	m_vForeground.clear();
 	m_Animation = {};
@@ -95,9 +147,17 @@ CMapLoadTask CMovingTiles::PrepareMap()
 			const auto *pLayer = MapRenderItems::QuadLayer(*pMap, ItemIndex);
 			if(!pLayer || pLayer->m_Version < 2 || pMap->GetItemSize(ItemIndex) < static_cast<int>(sizeof(CMapItemLayerQuads)))
 				continue;
-			char aName[13];
-			IntsToStr(pLayer->m_aName, std::size(pLayer->m_aName), aName, sizeof(aName));
-			const int Tile = qm_axiom::DisplayTile(aName);
+			char aName[30]{};
+			if(pMap->GetItemSize(ItemIndex) >= static_cast<int>(sizeof(CMapItemLayerQuads)))
+				QmMovingTileLayerName(pLayer->m_aName, std::size(pLayer->m_aName), aName, sizeof(aName));
+			EQmMovingTileType Type = QmMovingTileTypeFromLayerName(aName);
+			bool RequiresMovingWater = false;
+			if(Type == EQmMovingTileType::NONE && (QmIsMovingWaterImageName(aName) || QuadLayerUsesMovingWaterImage(pMap, pLayer)))
+			{
+				Type = EQmMovingTileType::FREEZE;
+				RequiresMovingWater = true;
+			}
+			const int Tile = Type != EQmMovingTileType::NONE ? QmMovingTileEntityTile(Type) : qm_axiom::DisplayTile(aName);
 			if(!Tile)
 				continue;
 			const auto Quads = MapRenderItems::QuadData(*pMap, *pLayer);
@@ -105,8 +165,10 @@ CMapLoadTask CMovingTiles::PrepareMap()
 				continue;
 			if(m_vBackground.empty() && m_vForeground.empty())
 				m_Animation.Init(Layers());
-			auto &vLayers = Tile == TILE_SOLID || Tile == TILE_NOHOOK ? m_vForeground : m_vBackground;
-			auto &Layer = vLayers.emplace_back(SLayer{pClipGroup, pLayer->m_Image, Tile, {}});
+			const bool Foreground = Type != EQmMovingTileType::NONE ? QmMovingTileIsForeground(Type) : Tile == TILE_SOLID || Tile == TILE_NOHOOK;
+			auto &vLayers = Foreground ? m_vForeground : m_vBackground;
+			auto &Layer = vLayers.emplace_back(SLayer{pClipGroup, pLayer->m_Image, Tile, Type, RequiresMovingWater, {}});
+			m_HasRequiresMovingWaterQuads = m_HasRequiresMovingWaterQuads || RequiresMovingWater;
 			Layer.m_vQuads.reserve(Quads.size());
 			for(const CQuad &Quad : Quads)
 			{
@@ -151,10 +213,15 @@ void CMovingTiles::Render(const std::vector<SLayer> &vLayers)
 	Graphics()->MapScreenToGameInterface(Center.x, Center.y, GameClient()->m_Camera.m_Zoom);
 	Graphics()->GetScreen(&aScreen[0], &aScreen[1], &aScreen[2], &aScreen[3]);
 
-	const auto RenderPass = [&](double Seconds, float AlphaScale) {
+	const bool RenderMovingWater = !m_HasRequiresMovingWaterQuads || ShouldRenderMovingWater();
+	const auto RenderPass = [&](double Seconds, float AlphaScale, bool GameplayOnly) {
 		m_Animation.SetTime(Seconds);
 		for(const auto &Layer : vLayers)
 		{
+			if(Layer.m_RequiresMovingWater && !RenderMovingWater)
+				continue;
+			if(GameplayOnly && Layer.m_Type == EQmMovingTileType::NONE)
+				continue;
 			Graphics()->ClipDisable();
 			if(const auto *pGroup = Layer.m_pClipGroup)
 			{
@@ -166,7 +233,30 @@ void CMovingTiles::Render(const std::vector<SLayer> &vLayers)
 			}
 
 			const auto aOrder = qm_axiom::DrawOrder(Layer.m_Tile);
-			const bool HasTexture = Layer.m_Image >= 0 && Layer.m_Image < GameClient()->m_MapImages.Num();
+			IGraphics::CTextureHandle DrawTexture;
+			if(Layer.m_Image >= 0 && Layer.m_Image < GameClient()->m_MapImages.Num())
+				DrawTexture = GameClient()->m_MapImages.Get(Layer.m_Image);
+			int EntityFallbackTile = -1;
+			CMapImages::SQmEntityTile2DInfo EntityFallbackInfo{};
+			if(!DrawTexture.IsValid() && g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_SKIN)
+			{
+				const int CandidateTile = QmMovingTileEntityTile(Layer.m_Type);
+				if(CandidateTile >= 0)
+				{
+					const IGraphics::CTextureHandle EntityTexture = GameClient()->m_MapImages.GetEntities2DTile(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH, CandidateTile);
+					if(EntityTexture.IsValid())
+					{
+						EntityFallbackTile = CandidateTile;
+						EntityFallbackInfo = GameClient()->m_MapImages.GetEntities2DTileInfo(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH, CandidateTile);
+						DrawTexture = EntityTexture;
+					}
+				}
+			}
+			const bool HasTexture = DrawTexture.IsValid();
+			const bool DrawOutlines = QmMovingTileOutlineStyle(Layer.m_Type, AlphaScale).m_Enabled;
+			std::vector<std::array<vec2, 4>> RenderQuads;
+			if(DrawOutlines)
+				RenderQuads.reserve(Layer.m_vQuads.size());
 			bool Drawing = false;
 			bool Textured = false;
 			for(const auto &Data : Layer.m_vQuads)
@@ -179,22 +269,30 @@ void CMovingTiles::Render(const std::vector<SLayer> &vLayers)
 				if(Offscreen(aPoints, aScreen))
 					continue;
 
-				const bool UseTexture = HasTexture && !Data.m_UseEntityColor;
+				const auto &aColor = Frame.m_aColor;
+				const bool UseEntityFallback = EntityFallbackTile >= 0 && !Data.m_UseEntityColor;
+				const bool UseTexture = UseEntityFallback || (HasTexture && !Data.m_UseEntityColor);
 				if(!Drawing || Textured != UseTexture)
 				{
 					if(Drawing)
 						Graphics()->TrianglesEnd();
 					if(UseTexture)
-						Graphics()->TextureSet(GameClient()->m_MapImages.Get(Layer.m_Image));
+						Graphics()->TextureSet(DrawTexture);
 					else
 						Graphics()->TextureClear();
 					Graphics()->TrianglesBegin();
 					Drawing = true;
 					Textured = UseTexture;
 				}
+				if(DrawOutlines)
+					RenderQuads.push_back({aPoints[0], aPoints[1], aPoints[2], aPoints[3]});
 
-				const auto &aColor = Frame.m_aColor;
-				if(Data.m_UseEntityColor)
+				if(UseEntityFallback)
+				{
+					const float EntityAlpha = aColor[3] * AlphaScale * QmMovingTileEntityAlpha(Layer.m_Type, 100);
+					QmDrawMovingTileEntityQuad(Graphics(), aPoints.data(), ColorRGBA(1.0f, 1.0f, 1.0f, EntityAlpha), EntityFallbackInfo.m_UVInset);
+				}
+				else if(Data.m_UseEntityColor)
 					Graphics()->SetColor(EntityColor(Layer.m_Tile).WithAlpha(0.55f * aColor[3] * AlphaScale));
 				else
 				{
@@ -210,18 +308,25 @@ void CMovingTiles::Render(const std::vector<SLayer> &vLayers)
 						aColors[i] = IGraphics::CColorVertex(i, ColorRGBA(C.r, C.g, C.b, C.a).Multiply(Tint).Multiply(1.0f / 255.0f));
 					}
 					Graphics()->SetColorVertex(aColors, std::size(aColors));
+					const IGraphics::CFreeformItem Item(aPoints[aOrder[0]], aPoints[aOrder[1]], aPoints[aOrder[2]], aPoints[aOrder[3]]);
+					Graphics()->QuadsDrawFreeform(&Item, 1);
 				}
-				const IGraphics::CFreeformItem Item(aPoints[aOrder[0]], aPoints[aOrder[1]], aPoints[aOrder[2]], aPoints[aOrder[3]]);
-				Graphics()->QuadsDrawFreeform(&Item, 1);
 			}
 			if(Drawing)
 				Graphics()->TrianglesEnd();
+			if(DrawOutlines && !RenderQuads.empty())
+			{
+				Graphics()->TextureClear();
+				Graphics()->QuadsBegin();
+				QmDrawMovingTileOutlines(Graphics(), RenderQuads.data(), RenderQuads.size(), Layer.m_Type, AlphaScale);
+				Graphics()->QuadsEnd();
+			}
 		}
 	};
 
-	RenderPass(GameClient()->QmMovingQuadTime(GameClient()->m_Snap.m_pGameInfoObj), 1.0f);
+	RenderPass(GameClient()->QmMovingQuadTime(GameClient()->m_Snap.m_pGameInfoObj), 1.0f, false);
 	if(m_ViewSeconds)
-		RenderPass(*m_ViewSeconds, 0.45f);
+		RenderPass(*m_ViewSeconds, 0.45f, true);
 	Graphics()->ClipDisable();
 	Graphics()->TextureClear();
 	Graphics()->MapScreen(aSaved[0], aSaved[1], aSaved[2], aSaved[3]);

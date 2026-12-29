@@ -1803,7 +1803,7 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 	// 整张服务器信息卡与游戏信息卡使用同一档自适应行距；底部操作区先预留，
 	// 字段行按可用高度收窄行距，避免字段之间退化成硬编码密排。
 	CUIRect Actions;
-	ServerInfo.HSplitBottom(70.0f * ServerScale, nullptr, &Actions);
+	ServerInfo.HSplitBottom(70.0f * ServerScale, &ServerInfo, &Actions);
 	const int ServerFixedRows = 4 + (GameClient()->m_Snap.m_pLocalInfo ? 1 : 0) + (pCommunity != nullptr ? 1 : 0);
 	const float ServerDesiredRowGap = ui_token::settings::RowGap(FontSizeBody * (ui_token::settings::ROW_GAP / ui_token::font::BODY));
 	const float ServerRowGap = ServerFixedRows > 1 ? std::min(ServerDesiredRowGap, std::max(0.0f, (ServerInfo.h - ServerFixedRows * FieldRowHeight) / (ServerFixedRows - 1))) : ServerDesiredRowGap;
@@ -1865,11 +1865,19 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 	// copy info button
 	{
 		CUIRect Button;
-		Actions.HSplitBottom(20.0f * ServerScale, &Actions, &Button);
+		const float CopyButtonHeight = ui_token::server_browser::INFO_COPY_BUTTON_HEIGHT * ServerScale;
+		Actions.HSplitBottom(CopyButtonHeight, &Actions, &Button);
 		Actions.HSplitBottom(ServerRowGap, &Actions, nullptr);
 		static CButtonContainer s_CopyButton;
-		// 与设置页按钮同一端头：整行宽度远大于高度，胶囊读作一条可点行。
-		if(DoIngameMenuButton(PAGE_SERVER_INFO, "ingame-server-info-copy-button", &s_CopyButton, Localize("Copy info"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL))
+		// 与设置页按钮同一端头：尾部复制图标和文字作为一个整体居中，不再手写图标偏移。
+		const ui_widget::SButtonTrailingIcon CopyIcon{
+			EQmIcon::COPY,
+			FONT_ICON_COPY,
+			ui_token::server_browser::INFO_COPY_ICON_SIZE * ServerScale,
+			ui_token::server_browser::INFO_COPY_ICON_GAP * ServerScale,
+		};
+		const IUiContext CopyContext = SettingsUiContext("ingame_server_info_copy", ServerScale);
+		if(ui_widget::SecondaryButton(CopyContext, &s_CopyButton, Localize("Copy info"), Button, false, EUiButtonGeometry::CONTROL, false, &CopyIcon))
 		{
 			char aInfo[512];
 			str_format(
@@ -2051,7 +2059,10 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 			if(m_MenuTextPlanCollecting)
 				return false;
 			const CUIRect SwitchRow{ValueCol.x, Row.y + (Row.h - SwitchHeight) * 0.5f, ValueCol.w, SwitchHeight};
-			const float SwitchWidth = std::min(SwitchRow.w, ui_widget::ResolveBooleanControlLayout(SwitchRow, false, FontSizeBody).m_ControlRect.w);
+			// 开关轨道按同一行高反推正文字号，保持与控制行一致的 1.65 宽高比，
+			// 不再用服务器信息的大号正文宽度公式把开关拉宽。
+			const float ToggleBodySize = SwitchHeight * (ui_token::font::BODY / ui_token::settings::ROW_HEIGHT);
+			const float SwitchWidth = std::min(SwitchRow.w, ui_widget::ResolveBooleanControlLayout(SwitchRow, false, ToggleBodySize).m_ControlRect.w);
 			Switch = CUIRect{ValueCol.x, SwitchRow.y, SwitchWidth, SwitchHeight};
 			bool Value = Checked;
 			return ui_widget::Toggle(ServerInfoTextInputCtx, pId, &Value, Switch, true);
