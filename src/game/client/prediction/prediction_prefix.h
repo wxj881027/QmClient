@@ -75,20 +75,30 @@ public:
 		++m_Revision;
 	}
 
-	// 未来输入会在后续 tick 正常读取。覆盖旧记录时同时检查回绕前的 tick，
-	// 避免保留一段已经失去原始输入的预测。发布过程中收到消息仍保守撤销。
-	void OnPreInput(int Tick, int ReplacedTick)
+	// 同一环槽可能被另一拍覆盖。常规世界、预览和重新调度必须检查同一对端点。
+	struct SPreInputChange
 	{
-		if(!m_Context || (m_Context->m_ClAntiPingPreInput &&
-			((Tick >= m_Context->m_FirstTick && Tick <= m_LastTick) ||
-				(ReplacedTick >= m_Context->m_FirstTick && ReplacedTick <= m_LastTick))))
-			Invalidate();
-		else if(m_HasFastInput && m_Context->m_ClAntiPingPreInput)
+		int m_Tick;
+		int m_ReplacedTick;
+
+		bool Touches(int64_t First, int64_t Last) const
 		{
-			const int64_t Last = static_cast<int64_t>(m_LastTick) + m_Context->m_FastTicks;
-			if((Tick > m_LastTick && Tick <= Last) || (ReplacedTick > m_LastTick && ReplacedTick <= Last))
-				m_HasFastInput = false;
+			return (m_Tick >= First && m_Tick <= Last) || (m_ReplacedTick >= First && m_ReplacedTick <= Last);
 		}
+
+		bool AffectsPreview(int Snapshot, int Regular, int PreviewTicks) const
+		{
+			return Snapshot >= 0 && Regular >= Snapshot && Touches(int64_t(Snapshot) + 1, int64_t(Regular) + PreviewTicks);
+		}
+	};
+
+	void OnPreInput(SPreInputChange Change)
+	{
+		if(!m_Context || (m_Context->m_ClAntiPingPreInput && Change.Touches(m_Context->m_FirstTick, m_LastTick)))
+			Invalidate();
+		else if(m_HasFastInput && m_Context->m_ClAntiPingPreInput &&
+			Change.Touches(int64_t(m_LastTick) + 1, int64_t(m_LastTick) + m_Context->m_FastTicks))
+			m_HasFastInput = false;
 	}
 
 	uint64_t Revision() const { return m_Revision; }

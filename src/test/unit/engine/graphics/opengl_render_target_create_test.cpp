@@ -14,6 +14,8 @@ namespace
 {
 	using STarget = opengl_render_target::STarget;
 	using SBindings = opengl_render_target::SBindings;
+	using TTransfer = opengl_render_target::SCaptureTransfer;
+	using EResolve = TTransfer::EResolve;
 	constexpr STarget OLD{5, 7, 32, 16};
 
 	class COperations : public opengl_render_target::IOperations
@@ -379,14 +381,14 @@ TEST(OpenGLCaptureTransfer, WindowCopyOnlyTouchesTextureWhenSizesMatch)
 {
 	const opengl_render_target::SWindowState Window{0, 17, {7, 9, 320, 180}};
 	const STarget Destination{5, 7, 320, 180};
-	const opengl_render_target::SCaptureTransfer Copy(Window, 0, Destination, {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	const TTransfer Copy(Window, 0, TTransfer::SelectMode(Window, 0, Destination, false), {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
 	EXPECT_TRUE(Copy.m_CopyTexture);
-	EXPECT_FALSE(Copy.m_Scale);
+	EXPECT_FALSE(Copy.m_Intermediate);
 	EXPECT_FALSE(Copy.m_CreateResolve);
 	EXPECT_TRUE(Copy.ChangesTexture());
 	EXPECT_FALSE(Copy.ChangesFramebuffers());
 
-	const opengl_render_target::SCaptureTransfer Resolve(Window, 4, Destination, {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	const TTransfer Resolve(Window, 4, TTransfer::SelectMode(Window, 4, Destination, false), {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
 	EXPECT_FALSE(Resolve.m_CopyTexture);
 	EXPECT_FALSE(Resolve.m_CreateResolve);
 	EXPECT_FALSE(Resolve.ChangesTexture());
@@ -397,15 +399,15 @@ TEST(OpenGLCaptureTransfer, SelectionFollowsTheReadFramebufferAndViewport)
 {
 	const opengl_render_target::SWindowState Window{7, 0, {19, 0, 960, 540}};
 	const STarget Destination{5, 7, 960, 540};
-	const opengl_render_target::SCaptureTransfer Custom(Window, 0, Destination, {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	const TTransfer Custom(Window, 0, TTransfer::SelectMode(Window, 0, Destination, false), {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
 	EXPECT_FALSE(Custom.m_CopyTexture);
 	EXPECT_TRUE(Custom.ChangesFramebuffers());
 	EXPECT_FALSE(Custom.ChangesTexture());
 
 	const STarget Small{6, 9, 480, 270};
-	const opengl_render_target::SCaptureTransfer Scaled(Window, 0, Small, {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	const TTransfer Scaled(Window, 0, TTransfer::SelectMode(Window, 0, Small, false), {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
 	EXPECT_TRUE(Scaled.m_CopyTexture);
-	EXPECT_TRUE(Scaled.m_Scale);
+	EXPECT_TRUE(Scaled.m_Intermediate);
 	EXPECT_TRUE(Scaled.m_CreateResolve);
 	EXPECT_TRUE(Scaled.ChangesFramebuffers());
 	EXPECT_TRUE(Scaled.ChangesTexture());
@@ -416,19 +418,126 @@ TEST(OpenGLCaptureTransfer, MultisampleScalingReusesBothObjectsUntilAResize)
 	opengl_render_target::SWindowState Window{0, 0, {0, 0, 961, 541}};
 	STarget Scratch{4, 5, 961, 541};
 	const STarget Small{7, 8, 481, 271};
-	const opengl_render_target::SCaptureTransfer Cached(Window, 4, Small, Scratch, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
-	EXPECT_TRUE(Cached.m_Scale);
+	const TTransfer Cached(Window, 4, TTransfer::SelectMode(Window, 4, Small, false), Scratch, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	EXPECT_TRUE(Cached.m_Intermediate);
 	EXPECT_FALSE(Cached.m_CreateResolve);
 	EXPECT_TRUE(Cached.ChangesFramebuffers());
 	EXPECT_FALSE(Cached.ChangesTexture());
 
 	Window.m_aViewport[2] = 962;
-	const opengl_render_target::SCaptureTransfer Resize(Window, 4, Small, Scratch, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	const TTransfer Resize(Window, 4, TTransfer::SelectMode(Window, 4, Small, false), Scratch, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
 	EXPECT_TRUE(Resize.m_CreateResolve);
 	EXPECT_TRUE(Resize.ChangesTexture());
 	Scratch.m_Width = 962;
 	Scratch.m_Texture = 0;
-	EXPECT_TRUE(opengl_render_target::SCaptureTransfer(Window, 4, Small, Scratch, ivec2(Window.m_aViewport[2], Window.m_aViewport[3])).m_CreateResolve);
+	EXPECT_TRUE(TTransfer(Window, 4, TTransfer::SelectMode(Window, 4, Small, false), Scratch, ivec2(Window.m_aViewport[2], Window.m_aViewport[3])).m_CreateResolve);
+}
+
+TEST(OpenGLCaptureTransfer, OnlyMultisampledEsCopiesRequireIdenticalAbsoluteCoordinates)
+{
+	const STarget Full{3, 7, 320, 180}, Small{4, 8, 160, 90};
+	opengl_render_target::SWindowState Window{0, 0, {0, 0, 320, 180}};
+	EXPECT_EQ(TTransfer::SelectMode(Window, 4, Full, true), EResolve::DIRECT);
+	EXPECT_EQ(TTransfer::SelectMode(Window, 4, Small, true), EResolve::ABSOLUTE);
+	EXPECT_EQ(TTransfer::SelectMode(Window, 0, Small, true), EResolve::PACKED);
+	EXPECT_EQ(TTransfer::SelectMode(Window, 4, Small, false), EResolve::PACKED);
+	Window.m_aViewport[0] = 23;
+	const auto Mode = TTransfer::SelectMode(Window, 4, Full, true);
+	ASSERT_EQ(Mode, EResolve::ABSOLUTE);
+	const TTransfer Shift(Window, 4, Mode, {1, 2, 320, 180}, ivec2(343, 180));
+	EXPECT_TRUE(Shift.m_Intermediate);
+	EXPECT_TRUE(Shift.m_CreateResolve);
+	EXPECT_FALSE(Shift.m_CopyTexture);
+	EXPECT_EQ(TTransfer::SelectMode(Window, 0, Full, true), EResolve::DIRECT);
+	EXPECT_EQ(TTransfer::SelectMode(Window, 4, Full, false), EResolve::DIRECT);
+	Window.m_aViewport = {0, 9, 320, 180};
+	EXPECT_EQ(TTransfer::SelectMode(Window, 4, Full, true), EResolve::ABSOLUTE);
+}
+
+TEST(OpenGLResolveLayout, MultisampledEsKeepsGapsAndViewportOffsetsUntilTheSecondBlit)
+{
+	const ivec2 Source(1024, 512), Origin(21, 15);
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.125f, 0.125f, 0.25f, 0.25f}));
+	ASSERT_TRUE(Regions.Add({0.75f, 0.625f, 0.875f, 0.75f}));
+	for(const auto Size : {Source, ivec2(512, 256)})
+	{
+		const SBackdropCapture Plan(Regions, Source, Size);
+		ASSERT_EQ(Plan.m_Target.m_Count, 2);
+		opengl_render_target::CResolveLayout Layout;
+		const auto Required = Layout.PlaceAtSource(Plan, Origin);
+		EXPECT_EQ(Required.x, Origin.x + Plan.SourceRect(1).m_X1);
+		EXPECT_EQ(Required.y, Origin.y + Plan.SourceRect(1).m_Y1);
+		EXPECT_LT(Required.x, Source.x);
+		EXPECT_LT(Required.y, Source.y);
+		for(int i = 0; i < 2; ++i)
+		{
+			const auto Rect = Plan.SourceRect(i);
+			const auto &Target = Plan.m_Target.m_aRects[i];
+			int Copies = 0;
+			Layout.Blit(i, Target, [&](const auto &From, const auto &To, bool Linear) {
+				++Copies;
+				EXPECT_EQ(From.m_X0, Origin.x + Rect.m_X0);
+				EXPECT_EQ(From.m_Y0, Origin.y + Rect.m_Y0);
+				EXPECT_EQ(From.m_X1, Origin.x + Rect.m_X1);
+				EXPECT_EQ(From.m_Y1, Origin.y + Rect.m_Y1);
+				EXPECT_EQ(To.m_X0, Target.m_X0);
+				EXPECT_EQ(To.m_Y0, Target.m_Y0);
+				EXPECT_EQ(To.m_X1, Target.m_X1);
+				EXPECT_EQ(To.m_Y1, Target.m_Y1);
+				EXPECT_EQ(Linear, Source != Size);
+			});
+			EXPECT_EQ(Copies, 1);
+		}
+	}
+}
+
+TEST(OpenGLResolveLayout, ShiftedUpscaleClampsBothLeadingEdgesAndPinsTheOppositeEdges)
+{
+	const ivec2 Source(80, 60), Target(320, 120), Origin(9, 15);
+	const SBackdropCapture Plan({}, Source, Target);
+	opengl_render_target::CResolveLayout Layout;
+	const auto Required = Layout.PlaceAtSource(Plan, Origin);
+	ASSERT_EQ(Required, ivec2(89, 75));
+	using TBudget = opengl_render_target::CResolveBudget;
+	EXPECT_TRUE(TBudget::Fits({2, 3, 89, 75}, Required, Source, Target));
+	EXPECT_FALSE(TBudget::Fits({2, 3, 90, 75}, Required, Source, Target));
+	EXPECT_FALSE(TBudget::Fits({2, 3, 89, 76}, Required, Source, Target));
+	// 横向四倍放大时前两列需要钳位，纵向两倍时只有首行需要钳位。
+	struct SBlit
+	{
+		SBackdropCapture::SRect m_From, m_To;
+		bool m_Linear;
+	};
+	std::vector<SBlit> vCopies;
+	Layout.Blit(0, Plan.m_Target.m_aRects[0], [&](const auto &From, const auto &To, bool Linear) {
+		vCopies.push_back({From, To, Linear});
+	});
+	ASSERT_EQ(vCopies.size(), 5u);
+	EXPECT_TRUE(vCopies[0].m_Linear);
+	for(int i = 1; i <= 2; ++i)
+	{
+		EXPECT_EQ(vCopies[i].m_From.m_X0, 9);
+		EXPECT_EQ(vCopies[i].m_From.m_X1, 10);
+		EXPECT_EQ(vCopies[i].m_To.m_X0, i - 1);
+		EXPECT_EQ(vCopies[i].m_To.m_X1, i);
+		EXPECT_TRUE(vCopies[i].m_Linear);
+	}
+	EXPECT_EQ(vCopies[3].m_From.m_Y0, 15);
+	EXPECT_EQ(vCopies[3].m_From.m_Y1, 16);
+	EXPECT_EQ(vCopies[3].m_To.m_Y1, 1);
+	EXPECT_FALSE(vCopies[4].m_Linear);
+	EXPECT_EQ(vCopies[4].m_To.m_X1, 2);
+	EXPECT_EQ(vCopies[4].m_To.m_Y1, 1);
+}
+
+TEST(OpenGLCaptureTransfer, RejectsInvalidAbsoluteExtentsBeforeAddingTheOrigin)
+{
+	const ivec2 Source(320, 180);
+	EXPECT_TRUE(TTransfer::ValidViewport(ivec2(17, 8), Source));
+	EXPECT_TRUE(TTransfer::ValidViewport(ivec2(-3, 0), Source));
+	EXPECT_FALSE(TTransfer::ValidViewport(ivec2(-320, 0), Source));
+	EXPECT_FALSE(TTransfer::ValidViewport(ivec2(10, std::numeric_limits<int>::max()), Source));
 }
 
 TEST(OpenGLResolveLayout, OppositeCornersOnlyReserveTheirUsedRowsAndColumns)

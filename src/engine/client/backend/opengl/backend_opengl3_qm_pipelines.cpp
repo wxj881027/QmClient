@@ -674,7 +674,10 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 	const int SourceY = Viewport[1];
 	const int SourceWidth = Viewport[2];
 	const int SourceHeight = Viewport[3];
-	if(SourceWidth <= 0 || SourceHeight <= 0)
+	using TTransfer = opengl_render_target::SCaptureTransfer;
+	const ivec2 Origin(SourceX, SourceY);
+	const ivec2 SourceSize(SourceWidth, SourceHeight);
+	if(!TTransfer::ValidViewport(Origin, SourceSize))
 		return;
 
 	// GL_SAMPLES 查询写入端。读写目标不同时，仍按真正的读取源决定是否需要多采样解析。
@@ -688,13 +691,23 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 	if(Samples > 0 && !m_BackbufferCaptureMultisampleResolveSupported)
 		return;
 
-	const ivec2 SourceSize(SourceWidth, SourceHeight);
 	const ivec2 DestinationSize(Target.m_Width, Target.m_Height);
 	const SBackdropCapture Plan(pCommand->m_Regions, SourceSize, DestinationSize);
+	if(!Plan.m_Target.m_Count)
+		return;
+	const auto Mode = TTransfer::SelectMode(Window, Samples, Target, m_IsOpenGLES);
 	opengl_render_target::CResolveLayout Layout;
-	const auto Required = SourceSize != DestinationSize ? Layout.Pack(Plan) : SourceSize;
-	const auto Capacity = SourceSize != DestinationSize ? m_ResolveBudget.Select(m_ResourceFrame, m_BackbufferResolve, Required, SourceSize) : SourceSize;
-	const opengl_render_target::SCaptureTransfer Transfer(Window, Samples, Target, m_BackbufferResolve, Capacity);
+	ivec2 Required(0, 0), Capacity(0, 0);
+	if(Mode != TTransfer::EResolve::DIRECT)
+	{
+		const bool Absolute = Mode == TTransfer::EResolve::ABSOLUTE;
+		Required = Absolute ? Layout.PlaceAtSource(Plan, Origin) : Layout.Pack(Plan);
+		if(Required.x <= 0 || Required.y <= 0)
+			return;
+		const ivec2 Limit = Absolute ? Origin + SourceSize : SourceSize;
+		Capacity = m_ResolveBudget.Select(m_ResourceFrame, m_BackbufferResolve, Required, Limit);
+	}
+	const TTransfer Transfer(Window, Samples, Mode, m_BackbufferResolve, Capacity);
 	GLint PreviousTexture = 0;
 	if(Transfer.ChangesTexture())
 		glGetIntegerv(GL_TEXTURE_BINDING_2D, &PreviousTexture);
@@ -728,16 +741,16 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 	if(!CreatedResolve)
 	{
 		if(Transfer.m_CopyTexture)
-			glBindTexture(GL_TEXTURE_2D, Transfer.m_Scale ? m_BackbufferResolve.m_Texture : Target.m_Texture);
+			glBindTexture(GL_TEXTURE_2D, Transfer.m_Intermediate ? m_BackbufferResolve.m_Texture : Target.m_Texture);
 		else
-			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Transfer.m_Scale ? m_BackbufferResolve.m_Framebuffer : Target.m_Framebuffer);
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Transfer.m_Intermediate ? m_BackbufferResolve.m_Framebuffer : Target.m_Framebuffer);
 	}
 
-	// 两步都使用同一个紧凑布局，只移动解析图中的整数坐标。
+	// 两步共用同一组解析坐标。GLES 多采样的平移和缩放都留给第二步。
 	for(int i = 0; i < Plan.m_Target.m_Count; ++i)
 	{
 		const auto Rect = Plan.SourceRect(i);
-		const auto &To = Transfer.m_Scale ? Layout.Rect(i) : Rect;
+		const auto &To = Transfer.m_Intermediate ? Layout.Rect(i) : Rect;
 		if(Transfer.m_CopyTexture)
 			glCopyTexSubImage2D(GL_TEXTURE_2D, 0, To.m_X0, To.m_Y0, SourceX + Rect.m_X0, SourceY + Rect.m_Y0,
 				Rect.m_X1 - Rect.m_X0, Rect.m_Y1 - Rect.m_Y0);
@@ -750,16 +763,16 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 		glReadBuffer(PreviousReadBuffer);
 	if(Transfer.ChangesTexture())
 		glBindTexture(GL_TEXTURE_2D, PreviousTexture);
-	if(Transfer.m_Scale)
+	if(Transfer.m_Intermediate)
 	{
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, m_BackbufferResolve.m_Framebuffer);
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Target.m_Framebuffer);
 		for(int i = 0; i < Plan.m_Target.m_Count; ++i)
 		{
-			const auto &From = Layout.Rect(i);
-			const auto &To = Plan.m_Target.m_aRects[i];
-			glBlitFramebuffer(From.m_X0, From.m_Y0, From.m_X1, From.m_Y1,
-				To.m_X0, To.m_Y0, To.m_X1, To.m_Y1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+			Layout.Blit(i, Plan.m_Target.m_aRects[i], [](const auto &From, const auto &To, bool Linear) {
+				glBlitFramebuffer(From.m_X0, From.m_Y0, From.m_X1, From.m_Y1,
+					To.m_X0, To.m_Y0, To.m_X1, To.m_Y1, GL_COLOR_BUFFER_BIT, Linear ? GL_LINEAR : GL_NEAREST);
+			});
 		}
 	}
 

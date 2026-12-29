@@ -11,6 +11,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/component.h>
+#include <game/client/components/qmclient/dummy_input.h>
 #include <game/client/components/qmclient/spawn_weapon.h>
 #include <game/client/prediction/qpi_input.h>
 
@@ -67,6 +68,10 @@ public:
 
 	int SnapInput(int *pData, bool Force = false);
 	bool SampleDummyInput(CNetObj_PlayerInput &Output);
+	static SDummyInputRoute DummyRoute(bool AllowCopy);
+	void RecordDummyActions(int Slot, const SDummyInputRoute &Before);
+	void LeaveDummyHammer(int LastHammer);
+	void OnDummyDisconnect();
 	void ClampMousePos();
 	static void ResetHeldInput(CNetObj_PlayerInput &LastInput, CNetObj_PlayerInput &Input, EHookReset HookReset, bool RebaseCounters = false)
 	{
@@ -100,10 +105,13 @@ public:
 private:
 	CQpiInput m_aQpi[NUM_DUMMIES];
 	bool m_CopyQpi = false;
-	bool m_SendDummyButtons = false;
+	bool m_IndependentButtons = false;
+	CQpiDummyActions m_DummyActions;
+	CQpiDummyButtons m_aQpiDummyButtons[NUM_DUMMIES];
 	int m_QpiDummySlot = -1;
 	CNetObj_PlayerInput m_QpiDummyPreview{};
 	bool UpdateFastInput(int Slot, bool Local);
+	void ReleaseDummyButtons(int Slot);
 	void CancelQpi(int Slot);
 	int m_PressSlot = -1;
 	vec2 m_PressPos = vec2(0, 0);

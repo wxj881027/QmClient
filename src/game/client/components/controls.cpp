@@ -15,7 +15,6 @@
 #include <game/client/components/camera.h>
 #include <game/client/components/chat.h>
 #include <game/client/components/menus.h>
-#include <game/client/components/qmclient/dummy_input.h>
 #include <game/client/components/qmclient/input_state.h>
 #include <game/client/components/scoreboard.h>
 #include <game/client/gameclient.h>
@@ -52,7 +51,12 @@ void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 {
 	CancelQpi(Dummy);
 	if(RebaseCounters)
+	{
 		m_aQpi[Dummy] = {};
+		m_aQpiDummyButtons[Dummy] = {};
+	}
+	else if(Dummy != g_Config.m_ClDummy)
+		ReleaseDummyButtons(Dummy);
 	m_aFastInputHookAction[Dummy] = false;
 	m_aFastInputFireAction[Dummy] = false;
 	ResetHeldInput(m_aLastData[Dummy], m_aInputData[Dummy], HookReset, RebaseCounters);
@@ -61,11 +65,28 @@ void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 	m_aInputDirectionRight[Dummy] = 0;
 }
 
+void CControls::ReleaseDummyButtons(int Slot)
+{
+	auto &Buttons = m_aQpiDummyButtons[Slot];
+	if(!Buttons.Held())
+		return;
+	auto &Dummy = GameClient()->m_DummyInput;
+	const auto Previous = Dummy;
+	Buttons.Release(Dummy);
+	// 切换主控时角色会沿用实体键，菜单重置又会读取上次输入。只同步此次实际释放的键。
+	if(Dummy.m_Jump != Previous.m_Jump)
+		m_aLastData[Slot].m_Jump = m_aInputData[Slot].m_Jump = Dummy.m_Jump;
+	if(Dummy.m_Fire != Previous.m_Fire)
+		m_aLastData[Slot].m_Fire = m_aInputData[Slot].m_Fire = Dummy.m_Fire;
+	if(Dummy.m_Hook != Previous.m_Hook)
+		m_aLastData[Slot].m_Hook = m_aInputData[Slot].m_Hook = Dummy.m_Hook;
+}
+
 void CControls::CancelQpi(int Slot)
 {
+	m_DummyActions.Cancel();
 	m_CopyQpi = false;
 	m_QpiDummySlot = -1;
-	m_SendDummyButtons = false;
 	m_aActionAim[Slot].Reset();
 	if(!m_aQpi[Slot].Sampling())
 		return;
@@ -75,6 +96,7 @@ void CControls::CancelQpi(int Slot)
 void CControls::OnRelease()
 {
 	ClearPressMotion();
+	ReleaseDummyButtons(!g_Config.m_ClDummy);
 	for(int Slot = 0; Slot < NUM_DUMMIES; ++Slot)
 		CancelQpi(Slot);
 }
@@ -87,6 +109,8 @@ void CControls::OnPlayerDeath()
 
 void CControls::OnDummySwap()
 {
+	// 配置已切换，输入缓冲还属于原来的分身。
+	ReleaseDummyButtons(g_Config.m_ClDummy);
 	CancelQpi(!g_Config.m_ClDummy);
 	for(auto &SpawnWeapon : m_aSpawnWeapon)
 		SpawnWeapon.Cancel();
@@ -163,7 +187,7 @@ bool CControls::CanPreviewInput() const
 void CControls::BeginInputFrame()
 {
 	const int Slot = g_Config.m_ClDummy;
-	if(m_aQpi[Slot].Sampling() && !AcceptQpiInput())
+	if((m_aQpi[Slot].Sampling() || m_DummyActions.Pending()) && !AcceptQpiInput())
 		CancelQpi(Slot);
 }
 
@@ -428,17 +452,50 @@ void CControls::SetInputTarget(CNetObj_PlayerInput &Input, vec2 Pos) const
 		Input.m_TargetX = 1;
 }
 
-static SDummyInputRoute DummyRoute(bool AllowCopy)
+SDummyInputRoute CControls::DummyRoute(bool AllowCopy)
 {
 	return {AllowCopy && g_Config.m_ClDummyCopyMoves, g_Config.m_ClDummyControl != 0, g_Config.m_ClDummyJump, g_Config.m_ClDummyFire, g_Config.m_ClDummyHook};
+}
+
+void CControls::RecordDummyActions(int Slot, const SDummyInputRoute &Before)
+{
+	if(Slot != g_Config.m_ClDummy || !Client()->DummyConnected() || g_Config.m_ClDummyHammer || !AcceptQpiInput())
+	{
+		m_DummyActions.Cancel();
+		return;
+	}
+	const auto After = DummyRoute(true);
+	if(!Before.m_Control && !After.m_Control && !m_DummyActions.Pending())
+		return;
+	CNetObj_PlayerInput Aim{};
+	if(After.m_Copy && g_Config.m_ClSubTickAiming)
+		SetInputTarget(Aim, m_PressSlot == Slot ? m_PressPos : m_aMousePos[Slot]);
+	m_DummyActions.Record(Before, After, Aim.m_TargetX, Aim.m_TargetY);
+}
+
+void CControls::LeaveDummyHammer(int LastHammer)
+{
+	const int Slot = !g_Config.m_ClDummy;
+	auto &Dummy = GameClient()->m_DummyInput;
+	m_aQpiDummyButtons[Slot].LeaveHammer(Dummy, LastHammer);
+	m_aLastData[Slot].m_Fire = m_aInputData[Slot].m_Fire = Dummy.m_Fire;
+}
+
+void CControls::OnDummyDisconnect()
+{
+	m_DummyActions.Cancel();
+	ReleaseDummyButtons(!g_Config.m_ClDummy);
+	for(auto &Buttons : m_aQpiDummyButtons)
+		Buttons = {};
+	m_QpiDummySlot = -1;
+	m_CopyQpi = false;
 }
 
 bool CControls::SampleDummyInput(CNetObj_PlayerInput &Output)
 {
 	const int Slot = g_Config.m_ClDummy;
-	const bool Restore = m_aQpi[!Slot].CommitDummy(m_CopyQpi ? &m_aQpi[Slot] : nullptr, g_Config.m_ClDummyControl, Output);
-	const bool Buttons = m_SendDummyButtons;
-	m_SendDummyButtons = false;
+	const bool Restore = m_aQpi[!Slot].CommitDummy(m_CopyQpi ? &m_aQpi[Slot] : nullptr, m_IndependentButtons, Output);
+	const bool Buttons = m_aQpiDummyButtons[!Slot].TakeSend();
 	return Restore || Buttons;
 }
 
@@ -446,7 +503,6 @@ int CControls::SnapInput(int *pData, bool Force)
 {
 	const int Slot = g_Config.m_ClDummy;
 	m_CopyQpi = false;
-	m_SendDummyButtons = false;
 	CNetObj_PlayerInput Output;
 	// update player state
 	if(GameClient()->m_Chat.IsActive())
@@ -492,11 +548,14 @@ int CControls::SnapInput(int *pData, bool Force)
 	// 即使角色没有操作变化，缺基准时也要把重新同步请求带给服务器。
 	bool Send = Force || m_aLastData[g_Config.m_ClDummy].m_PlayerFlags != m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
 
+	Send |= m_aQpiDummyButtons[Slot].TakeSend();
+
 	m_aLastData[g_Config.m_ClDummy].m_PlayerFlags = m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
 
 	// we freeze the input if chat or menu is activated
 	if(!(m_aInputData[g_Config.m_ClDummy].m_PlayerFlags & PLAYERFLAG_PLAYING))
 	{
+		ReleaseDummyButtons(!Slot);
 		if(!GameClient()->m_GameInfo.m_BugDDRaceInput)
 			ResetInput(g_Config.m_ClDummy);
 
@@ -523,14 +582,23 @@ int CControls::SnapInput(int *pData, bool Force)
 		Send |= m_aQpi[Slot].Commit(Client()->PredGameTick(Slot), Precision, UseHookAim, Output);
 
 		const auto &Spec = GameClient()->m_Snap.m_SpecInfo;
-		const auto Route = DummyRoute(!Spec.m_Active || Spec.m_SpectatorId < 0);
+		auto Route = DummyRoute(!Spec.m_Active || Spec.m_SpectatorId < 0);
+		if(Precision && !g_Config.m_ClDummyHammer && Client()->DummyConnected())
+			Route = m_DummyActions.Commit(Client()->PredGameTick(Slot), Route);
+		else
+			m_DummyActions.Cancel();
 		m_CopyQpi = Route.m_Copy && Precision;
-		if(g_Config.m_ClDummyCopyMoves || Route.m_Control)
+		m_IndependentButtons = Route.m_Control;
+		auto &Buttons = m_aQpiDummyButtons[!Slot];
+		if(g_Config.m_ClDummyCopyMoves || Route.m_Control || Buttons.Held())
 		{
 			auto &Dummy = GameClient()->m_DummyInput;
-			const bool ButtonsChanged = Route.Apply(Dummy, m_aInputData[Slot], Output, m_aLastData[Slot]);
-			// 独立开火和松开最后一个键时，分身可能既没移动也没按住钩跳。不能等下一次主号保活再发送。
-			m_SendDummyButtons = Precision && ButtonsChanged && !g_Config.m_ClDummyHammer;
+			// QPI 关闭后仍要收完本次独立按键的松开，不能等下一次主号保活再发。
+			const bool TrackButtons = Precision || Buttons.Held();
+			const bool Changed = Route.Apply(Dummy, m_aInputData[Slot], Output, m_aLastData[Slot], TrackButtons ? &Buttons : nullptr);
+			// 接管分身后，复制移动只能计算这次新增的按键，不能重发已经采样的独立开火。
+			if(TrackButtons && Changed)
+				m_aLastData[!Slot].m_Fire = Dummy.m_Fire;
 			m_aInputData[!Slot] = Dummy;
 		}
 
@@ -798,12 +866,13 @@ bool CControls::CheckNewInput(bool Precision)
 	bool Changed = false;
 	// 单人操作和上锤模式都没有需要采样的分身键。分身和主控使用同一次鼠标取样，
 	// 独立控制的钩、跳、开火则使用分身自己的实时按键。
-	if((g_Config.m_ClDummyCopyMoves || g_Config.m_ClDummyControl) && !g_Config.m_ClDummyHammer && GameClient()->PredictDummy())
+	const auto &Buttons = m_aQpiDummyButtons[Other];
+	if((g_Config.m_ClDummyCopyMoves || g_Config.m_ClDummyControl || Buttons.Held() || m_DummyActions.Pending()) && !g_Config.m_ClDummyHammer && GameClient()->PredictDummy())
 	{
 		m_QpiDummySlot = Other;
-		const auto Route = DummyRoute(true);
+		const auto Route = m_DummyActions.Preview(DummyRoute(true));
 		const auto &Dummy = GameClient()->m_DummyInput;
-		const auto Preview = Route.Preview(Dummy, Input, m_aLastData[Slot]);
+		const auto Preview = Route.Preview(Dummy, Input, m_aLastData[Slot], Buttons);
 		Changed = Route.NeedsReplay(Preview, m_QpiDummyPreview, Dummy);
 		m_QpiDummyPreview = Preview;
 	}
@@ -819,7 +888,7 @@ bool CControls::CheckNewInput(bool Precision)
 bool CControls::PreviewDummyInput(CNetObj_PlayerInput &Output, const CNetObj_PlayerInput *pSent, int LocalTee, int DummyTee) const
 {
 	const auto Route = DummyRoute(true);
-	if(!Route.Active())
+	if(DummyTee != m_QpiDummySlot && !Route.Active())
 		return false;
 	Output = DummyTee == m_QpiDummySlot ? m_QpiDummyPreview : Route.FastPreview(m_aFastInput[LocalTee], m_aFastInput[DummyTee], pSent);
 	return true;

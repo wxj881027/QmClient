@@ -220,7 +220,7 @@ TEST(InputClock, LivePreviewSurvivesAnAuthoritativeSnapshotCatchingThePrediction
 
 TEST_F(InputTiming, BatchedLateRepliesCannotSkipAnInputAfterStableReduction)
 {
-	auto Now = 1s;
+	auto Now = 1000ms;
 	auto Applied = m_Timing.Apply(10, 40, Now, false, false, false, false);
 	for(int Tick = 1; Tick <= 150; ++Tick)
 	{

@@ -330,17 +330,29 @@ TEST(PredictionPrefix, VisualInputIncludesEffectiveDummyOrderAndCannotInvalidate
 	--Other.m_Fire;
 	++Fast.m_TargetX;
 	EXPECT_FALSE(Prefix.InputsMatch(2, &Fast, &Other, false));
-	Prefix.OnPreInput(18, -1);
+	Prefix.OnPreInput({18, -1});
 	EXPECT_TRUE(Prefix.HasFastInput());
-	Prefix.OnPreInput(17, -1);
+	Prefix.OnPreInput({17, -1});
 	EXPECT_FALSE(Prefix.HasFastInput());
 	EXPECT_TRUE(Prefix.CanResume(Context, 15, 15, Main, &Dummy));
 	Prefix.Publish(Context, 15, Prefix.Revision(), false, true);
-	Prefix.OnPreInput(216, 16);
+	Prefix.OnPreInput({216, 16});
 	EXPECT_FALSE(Prefix.HasFastInput());
 	EXPECT_TRUE(Prefix.CanResume(Context, 15, 15, Main, &Dummy));
-	Prefix.OnPreInput(15, -1);
+	Prefix.OnPreInput({15, -1});
 	EXPECT_FALSE(Prefix.CanResume(Context, 15, 15, Main, &Dummy));
+}
+
+TEST(PredictionPrefix, LatePeerInputWakesOnlyTheCurrentPhysicsOrPreviewInterval)
+{
+	using SChange = CPredictionPrefix::SPreInputChange;
+	EXPECT_TRUE((SChange{311, -1}.AffectsPreview(310, 310, 1)));
+	EXPECT_TRUE((SChange{310, -1}.AffectsPreview(308, 310, 1)));
+	EXPECT_TRUE((SChange{511, 311}.AffectsPreview(308, 310, 1)));
+	EXPECT_FALSE((SChange{310, -1}.AffectsPreview(310, 310, 1)));
+	EXPECT_FALSE((SChange{312, -1}.AffectsPreview(308, 310, 1)));
+	EXPECT_FALSE((SChange{311, -1}.AffectsPreview(308, 310, 0)));
+	EXPECT_FALSE((SChange{311, 310}.AffectsPreview(310, 309, 1)));
 }
 
 TEST(PredictionPrefix, FuturePreInputOnlyInvalidatesIfItReplacesAPublishedOwnerTick)
@@ -363,16 +375,16 @@ TEST(PredictionPrefix, FuturePreInputOnlyInvalidatesIfItReplacesAPublishedOwnerT
 	Msg.m_Owner = 63;
 	ASSERT_TRUE(pHistory->Store(Msg, &ReplacedTick));
 	EXPECT_EQ(ReplacedTick, -1);
-	Prefix.OnPreInput(Msg.m_IntendedTick, ReplacedTick);
+	Prefix.OnPreInput({Msg.m_IntendedTick, ReplacedTick});
 	EXPECT_TRUE(Prefix.CanResume<SPrefixInputs>(Context, 12, 13, Main, nullptr));
 	Msg.m_Owner = 64;
 	ASSERT_TRUE(pHistory->Store(Msg, &ReplacedTick));
 	EXPECT_EQ(ReplacedTick, 12);
-	Prefix.OnPreInput(Msg.m_IntendedTick, ReplacedTick);
+	Prefix.OnPreInput({Msg.m_IntendedTick, ReplacedTick});
 	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Context, 12, 13, Main, nullptr));
 
 	Prefix.Publish(Context, 12, Prefix.Revision(), false);
-	Prefix.OnPreInput(12, 212);
+	Prefix.OnPreInput({12, 212});
 	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Context, 12, 13, Main, nullptr));
 }
 
@@ -647,7 +659,7 @@ TEST(PredictionPrefix, SnapshotAnchorNeverTreatsAnUnsentPreviewAsCommittedInput)
 	Live.m_Input.m_Direction = -1;
 	EXPECT_FALSE(Prefix.InputsMatch(0, Live.Get(311), nullptr));
 	EXPECT_TRUE(Prefix.CanResume<SPrefixInputs>(Context, 310, 311, Live, nullptr));
-	Prefix.OnPreInput(311, -1);
+	Prefix.OnPreInput({311, -1});
 	EXPECT_FALSE(Prefix.HasFastInput());
 	Prefix.Invalidate();
 	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Context, 310, 310, Live, nullptr));
@@ -771,6 +783,199 @@ TEST(DummyInputRoute, DedicatedButtonsApplyOnceToTheNextSampleIncludingTheLastRe
 	EXPECT_TRUE(Route.Apply(Dummy, Local, Local, Local));
 	EXPECT_FALSE(Route.Apply(Dummy, Local, Local, Local));
 	EXPECT_FALSE(QmInputActionsChanged(Dummy, Released));
+}
+
+TEST(QpiDummyActions, CompleteHookTapKeepsItsAimUntilThePhysicalConnectionIsSampled)
+{
+	CQpiDummyActions Actions;
+	CQpiDummyButtons Buttons;
+	CNetObj_PlayerInput Dummy{}, Main{};
+	Main.m_TargetX = 800;
+	const SDummyInputRoute Off{true, false, 0, 0, 0};
+	const SDummyInputRoute Held{true, true, 0, 0, 1};
+	Actions.Record(Off, Held, -340, 27);
+	Actions.Record(Held, Off, 200, 30);
+	for(int i = 0; i < 4; ++i)
+	{
+		const auto Preview = Actions.Preview(Off).Preview(Dummy, Main, {}, Buttons);
+		EXPECT_EQ(Preview.m_Hook, 1);
+		EXPECT_EQ(Preview.m_TargetX, -340);
+		EXPECT_EQ(Preview.m_TargetY, 27);
+	}
+	ASSERT_TRUE(Actions.Commit(31, Off).Apply(Dummy, Main, Main, {}, &Buttons));
+	EXPECT_TRUE(Buttons.TakeSend());
+	EXPECT_EQ(Dummy.m_Hook, 1);
+	EXPECT_EQ(Dummy.m_TargetX, -340);
+	EXPECT_EQ(Actions.Commit(31, Off).m_Hook, 1);
+	EXPECT_TRUE(Actions.Pending());
+	EXPECT_EQ(Actions.Preview(Off).Preview(Dummy, Main, {}, Buttons).m_Hook, 0);
+	EXPECT_TRUE(Actions.Commit(32, Off).Apply(Dummy, Main, Main, {}, &Buttons));
+	EXPECT_FALSE(Actions.Pending());
+	EXPECT_EQ(Dummy.m_Hook, 0);
+	EXPECT_TRUE(Buttons.TakeSend());
+	EXPECT_FALSE(Buttons.Held());
+}
+
+TEST(QpiDummyActions, SimultaneousJumpAndFireShareOneTickAndLeaveHammerOnlyOnce)
+{
+	CQpiDummyActions Actions;
+	CQpiDummyButtons Buttons;
+	CNetObj_PlayerInput Dummy{};
+	Buttons.LeaveHammer(Dummy, INPUT_STATE_MASK);
+	EXPECT_EQ(Dummy.m_Fire, 0);
+	const SDummyInputRoute Off{};
+	const SDummyInputRoute Press{false, true, 1, 1, 0};
+	Actions.Record(Off, Press, 0, 0);
+	Actions.Record(Press, Off, 0, 0);
+	EXPECT_TRUE(Actions.Commit(50, Off).Apply(Dummy, {}, {}, {}, &Buttons));
+	EXPECT_EQ(Dummy.m_Jump, 1);
+	EXPECT_EQ(Dummy.m_Fire, 1);
+	EXPECT_TRUE(Buttons.TakeSend());
+	EXPECT_FALSE(Actions.Commit(50, Off).Apply(Dummy, {}, {}, {}, &Buttons));
+	EXPECT_EQ(Dummy.m_Fire, 1);
+	EXPECT_TRUE(Actions.Commit(51, Off).Apply(Dummy, {}, {}, {}, &Buttons));
+	EXPECT_EQ(Dummy.m_Jump, 0);
+	EXPECT_EQ(Dummy.m_Fire, 2);
+	EXPECT_TRUE(Buttons.TakeSend());
+}
+
+TEST(QpiDummyActions, RapidRehookKeepsTheReleaseAndCanBeCancelledOnSwap)
+{
+	CQpiDummyActions Actions;
+	const SDummyInputRoute Off{};
+	const SDummyInputRoute Hook{false, true, 0, 0, 1};
+	Actions.Record(Off, Hook, 0, 0);
+	Actions.Record(Hook, Off, 0, 0);
+	Actions.Record(Off, Hook, 0, 0);
+	EXPECT_EQ(Actions.Commit(101, Hook).m_Hook, 1);
+	EXPECT_EQ(Actions.Commit(102, Hook).m_Hook, 0);
+	EXPECT_EQ(Actions.Preview(Hook).m_Hook, 1);
+	Actions.Cancel();
+	EXPECT_FALSE(Actions.Pending());
+	EXPECT_EQ(Actions.Commit(102, Off).m_Hook, 0);
+}
+
+TEST(DummyInputRoute, ReleasingTheControlAndItsLastButtonTogetherStillSendsNeutralInput)
+{
+	const SDummyInputRoute Held{false, true, 1, 1, 1};
+	const SDummyInputRoute Off{};
+	CQpiDummyButtons Buttons;
+	CNetObj_PlayerInput Dummy{};
+	Dummy.m_Fire = 16;
+	const auto Preview = Held.Preview(Dummy, {}, {}, Buttons);
+	EXPECT_EQ(Preview.m_Fire, 17);
+	EXPECT_FALSE(Buttons.Held());
+	EXPECT_FALSE(Buttons.TakeSend());
+	EXPECT_TRUE(Held.Apply(Dummy, {}, {}, {}, &Buttons));
+	EXPECT_TRUE(Buttons.Held());
+	EXPECT_TRUE(Buttons.TakeSend());
+	EXPECT_FALSE(Buttons.TakeSend());
+	EXPECT_FALSE(Held.Apply(Dummy, {}, {}, {}, &Buttons));
+	EXPECT_FALSE(Buttons.TakeSend());
+
+	for(int Frame = 0; Frame < 5; ++Frame)
+	{
+		const auto Released = Off.Preview(Dummy, {}, {}, Buttons);
+		EXPECT_EQ(Released.m_Fire, 18);
+		EXPECT_EQ(Released.m_Hook, 0);
+		EXPECT_EQ(Released.m_Jump, 0);
+	}
+	EXPECT_TRUE(Buttons.Held());
+	EXPECT_FALSE(Buttons.TakeSend());
+	EXPECT_TRUE(Off.Apply(Dummy, {}, {}, {}, &Buttons));
+	EXPECT_FALSE(Buttons.Held());
+	EXPECT_EQ(Dummy.m_Fire, 18);
+	EXPECT_EQ(Dummy.m_Hook, 0);
+	EXPECT_EQ(Dummy.m_Jump, 0);
+	EXPECT_TRUE(Buttons.TakeSend());
+	EXPECT_FALSE(Buttons.TakeSend());
+}
+
+TEST(DummyInputRoute, IndependentFireKeepsCountingThroughReleaseAndWrap)
+{
+	SDummyInputRoute Route{false, true, 0, 1, 0};
+	CQpiDummyButtons Buttons;
+	CNetObj_PlayerInput Dummy{};
+	Dummy.m_Fire = INPUT_STATE_MASK - 3;
+	for(int Step = 1; Step <= 5; ++Step)
+	{
+		Route.m_Fire = Step & 1;
+		const int Before = Dummy.m_Fire;
+		const auto Preview = Route.Preview(Dummy, {}, {}, Buttons);
+		EXPECT_TRUE(Route.Apply(Dummy, {}, {}, {}, &Buttons));
+		EXPECT_EQ(Dummy.m_Fire, Preview.m_Fire);
+		EXPECT_EQ(Dummy.m_Fire, (Before + 1) & INPUT_STATE_MASK);
+		EXPECT_EQ(QmInputHasPress(Before, Dummy.m_Fire), Route.m_Fire != 0);
+		EXPECT_TRUE(Buttons.TakeSend());
+	}
+}
+
+TEST(DummyInputRoute, SwitchingToCopyReleasesOwnedFireBeforeApplyingTheNewShot)
+{
+	const SDummyInputRoute Held{false, true, 0, 1, 1};
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	CQpiDummyButtons Buttons;
+	CNetObj_PlayerInput Dummy{}, Main{}, Last{};
+	Dummy.m_Fire = 8;
+	ASSERT_TRUE(Held.Apply(Dummy, {}, {}, {}, &Buttons));
+	ASSERT_TRUE(Buttons.TakeSend());
+	Main.m_Fire = 1;
+	Main.m_TargetX = 49;
+	const auto Preview = Copy.Preview(Dummy, Main, Last, Buttons);
+	EXPECT_EQ(Preview.m_Fire, 11);
+	EXPECT_EQ(Preview.m_Hook, 0);
+	(void)Copy.Apply(Dummy, Main, Main, Last, &Buttons);
+	EXPECT_EQ(Dummy.m_Fire, 11);
+	EXPECT_EQ(Dummy.m_TargetX, 49);
+	EXPECT_FALSE(Buttons.Held());
+	EXPECT_TRUE(Buttons.TakeSend());
+	Buttons.Release(Dummy);
+	EXPECT_EQ(Dummy.m_Fire, 11);
+	EXPECT_FALSE(Buttons.TakeSend());
+}
+
+TEST(DummyInputRoute, OnlyIndependentButtonsAreReleasedOnMenuOrSlotHandoff)
+{
+	const SDummyInputRoute Held{false, true, 1, 1, 1};
+	CQpiDummyButtons Buttons;
+	CNetObj_PlayerInput Dummy{};
+	Dummy.m_Hook = 1;
+	Dummy.m_TargetX = 45;
+	Dummy.m_Fire = 28;
+	Dummy.m_Direction = -1;
+	ASSERT_TRUE(Held.Apply(Dummy, {}, {}, {}, &Buttons));
+	ASSERT_TRUE(Buttons.TakeSend());
+	Buttons.Release(Dummy);
+	Buttons.Release(Dummy);
+	EXPECT_EQ(Dummy.m_Hook, 1);
+	EXPECT_EQ(Dummy.m_Jump, 0);
+	EXPECT_EQ(Dummy.m_Direction, -1);
+	EXPECT_EQ(Dummy.m_TargetX, 45);
+	EXPECT_EQ(Dummy.m_Fire, 30);
+	CNetObj_PlayerInput Active{};
+	QmApplyDummySwap({}, Dummy, Active);
+	EXPECT_EQ(Active.m_Fire, 30);
+	EXPECT_TRUE(Buttons.TakeSend());
+	EXPECT_FALSE(Buttons.TakeSend());
+}
+
+TEST(DummyInputRoute, ADeliberatelyHeldHookOutlivesControlUntilTheKeyIsReleased)
+{
+	SDummyInputRoute Route{false, true, 0, 0, 1};
+	CQpiDummyButtons Buttons;
+	CNetObj_PlayerInput Dummy{};
+	ASSERT_TRUE(Route.Apply(Dummy, {}, {}, {}, &Buttons));
+	ASSERT_TRUE(Buttons.TakeSend());
+	Route.m_Control = false;
+	(void)Route.Apply(Dummy, {}, {}, {}, &Buttons);
+	EXPECT_EQ(Dummy.m_Hook, 1);
+	EXPECT_TRUE(Buttons.Held());
+	EXPECT_FALSE(Buttons.TakeSend());
+	Route.m_Hook = 0;
+	(void)Route.Apply(Dummy, {}, {}, {}, &Buttons);
+	EXPECT_EQ(Dummy.m_Hook, 0);
+	EXPECT_FALSE(Buttons.Held());
+	EXPECT_TRUE(Buttons.TakeSend());
 }
 
 TEST(DummyInputRoute, CopiedAimTracksAnIndependentActionOnlyUntilItsFirstSample)

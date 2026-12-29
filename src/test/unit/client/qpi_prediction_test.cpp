@@ -244,6 +244,26 @@ TEST(QpiFrame, ARealHammerHitSurvivesReaimButThePreviousPreviewTargetDoesNot)
 	EXPECT_EQ(Frame.Select(5, false).Linked(), nullptr);
 }
 
+TEST(QpiFrame, SnapshotReplacesAnUnconfirmedContactEvenAtTheSameTick)
+{
+	CQpiFrame Frame;
+	const auto Publish = [&] {
+		Frame.Begin(30, 1);
+		Frame.Track(1, -1, 3, 3, -1, -1);
+		for(int Id : {2, 3})
+			Frame.Track(Id, -1, -1, -1, -1, -1);
+		Frame.Publish(30, 1, false, [](int Id, auto &Out) { Out.m_Core.m_X = Id; });
+	};
+	Frame.BeginRegular(30, 1).Link(1, 2);
+	Publish();
+	ASSERT_NE(Frame.Select(2, false).Linked(), nullptr);
+	Frame.OnSnapshot();
+	EXPECT_FALSE(Frame.Ready(30, 1));
+	Publish();
+	EXPECT_EQ(Frame.Select(2, false).Linked(), nullptr);
+	EXPECT_NE(Frame.Select(3, false).Linked(), nullptr);
+}
+
 TEST(QpiFrame, ReleasedPeerKeepsTheDisplayedTimeAtBothBoundariesWithoutRemainingLinked)
 {
 	CQpiFrame Frame;

@@ -819,7 +819,7 @@ void CNetTokenCache::AddToken(const NETADDR *pAddr, TOKEN Token, std::optional<T
 		return;
 
 	const int64_t CurrentTime = Now();
-	CAddressInfo Entry{*pAddr, Token, NET_TOKEN_NONE, CurrentTime + time_freq() * NET_TOKENCACHE_ADDRESSEXPIRY};
+	CAddressInfo Entry{*pAddr, Token, static_cast<TOKEN>(NET_TOKEN_NONE), CurrentTime + time_freq() * NET_TOKENCACHE_ADDRESSEXPIRY};
 	if(!m_vPackets.empty())
 		DeliverPackets(Entry, Request, CurrentTime);
 

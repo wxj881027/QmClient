@@ -717,14 +717,43 @@ TEST_F(SkinSourceJob, CancelledResponseJobLeavesValidationToSession)
 	pResponse->OnValidation(false);
 }
 
+TEST_F(SkinSourceJob, GraphicsResetAfterCacheUploadReopensPixelsWithoutWaitingForHttp)
+{
+	WriteCache(Png(67));
+	auto pSession = Session();
+	EXPECT_TRUE(pSession->CanContinueWithoutPublishedSkin());
+	ASSERT_TRUE(PollUntil(*pSession, EResult::READY));
+	EXPECT_TRUE(pSession->CanContinueWithoutPublishedSkin());
+	ASSERT_EQ(m_Http.m_vRequests.size(), 1u);
+	// 模拟首次上传完成，设备重建后容器已无可复用的 CPU 像素。
+	ASSERT_NE(pSession->TakeReadyJob(), nullptr);
+	ASSERT_EQ(pSession->Poll(), EResult::WAITING);
+	ASSERT_FALSE(pSession->CanContinueWithoutPublishedSkin());
+	pSession.reset();
+	EXPECT_TRUE(m_Http.m_vRequests[0]->IsAbortRequested());
+	EXPECT_EQ(CacheRed(), 67);
+
+	auto pReload = Session();
+	ASSERT_TRUE(PollUntil(*pReload, EResult::READY));
+	auto pReady = std::static_pointer_cast<CQmSkinSourceJob>(pReload->TakeReadyJob());
+	ASSERT_NE(pReady, nullptr);
+	ASSERT_TRUE(pReady->HasData());
+	EXPECT_EQ(PreparedRed(*pReady), 67);
+	ASSERT_EQ(m_Http.m_vRequests.size(), 2u);
+	EXPECT_FALSE(m_Http.m_vRequests[1]->Done());
+}
+
 TEST_F(SkinSourceJob, SessionDownloadsWhenRealCacheJobHasNoData)
 {
 	auto pSession = Session();
 	ASSERT_TRUE(WaitForRequest(*pSession));
+	EXPECT_TRUE(pSession->CanContinueWithoutPublishedSkin());
 	m_Http.m_vRequests[0]->Finish(Png(45));
 	ASSERT_TRUE(PollUntil(*pSession, EResult::READY));
+	EXPECT_TRUE(pSession->CanContinueWithoutPublishedSkin());
 	auto pReady = std::static_pointer_cast<CQmSkinSourceJob>(pSession->TakeReadyJob());
 	ASSERT_NE(pReady, nullptr);
+	EXPECT_FALSE(pSession->CanContinueWithoutPublishedSkin());
 	ASSERT_TRUE(pReady->HasData());
 	EXPECT_EQ(PreparedRed(*pReady), 45);
 	EXPECT_EQ(CacheRed(), 45);
@@ -775,6 +804,7 @@ TEST_F(SkinSourceJob, IdenticalResponseCommitsFileWithoutPreparingAnotherUpload)
 	pLock.reset();
 
 	ASSERT_TRUE(PollUntil(*pSession, EResult::UNCHANGED));
+	EXPECT_FALSE(pSession->CanContinueWithoutPublishedSkin());
 	EXPECT_EQ(m_pDecodedJob, nullptr);
 	EXPECT_EQ(pSession->TakeReadyJob(), nullptr);
 	EXPECT_EQ(pSession->DownloadedSource(), ESkinSource::OFFICIAL);

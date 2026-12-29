@@ -131,6 +131,12 @@ public:
 	}
 
 	std::shared_ptr<IQmSkinDataJob> TakeReadyJob() { return std::exchange(m_pReadyJob, nullptr); }
+	// 首次交付前可以继续等缓存或下载。已交付的缓存可能只收到 304、相同内容或失败，
+	// 已交付的下载也不会再发第二份像素。调用方另有完整上传任务时无需重启会话。
+	bool CanContinueWithoutPublishedSkin() const
+	{
+		return m_pReadyJob || (!m_HasCache && m_Result == EResult::WAITING);
+	}
 	IJob *PendingJob() const
 	{
 		if(m_pCommit)

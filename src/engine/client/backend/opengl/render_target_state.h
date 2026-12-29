@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 
 namespace opengl_render_target
 {
@@ -65,7 +66,46 @@ namespace opengl_render_target
 			return ivec2(Width, Height);
 		}
 
+		// GLES 解析多采样附件时要求两个矩形的四个坐标完全相同。
+		// 保留视口原点与面板间距，仍然只分配到本次涉及的最右列和最上行。
+		ivec2 PlaceAtSource(const SBackdropCapture &Plan, ivec2 Origin)
+		{
+			ivec2 Required(0, 0);
+			for(int i = 0; i < Plan.m_Target.m_Count; ++i)
+			{
+				const auto Rect = Plan.SourceRect(i);
+				auto &To = m_aRects[i];
+				To = {Origin.x + Rect.m_X0, Origin.y + Rect.m_Y0, Origin.x + Rect.m_X1, Origin.y + Rect.m_Y1};
+				Required.x = std::max(Required.x, To.m_X1);
+				Required.y = std::max(Required.y, To.m_Y1);
+			}
+			return Required;
+		}
+
 		const SRect &Rect(int Index) const { return m_aRects[Index]; }
+
+		template<typename TBlit>
+		void Blit(int Index, const SRect &To, TBlit Draw) const
+		{
+			const auto &From = Rect(Index);
+			const int Width = From.m_X1 - From.m_X0, Height = From.m_Y1 - From.m_Y0;
+			const int OutputWidth = To.m_X1 - To.m_X0, OutputHeight = To.m_Y1 - To.m_Y0;
+			Draw(From, To, Width != OutputWidth || Height != OutputHeight);
+
+			// 放大轴始终覆盖完整视口。正偏移使首个纹素不再位于附件边界，
+			// 逐列或逐行重贴采样中心落在首个纹素中心之前的像素，另一轴保留原有插值。
+			const auto Border = [](int Origin, int Source, int Output) {
+				return Origin > 0 && Output > Source ? static_cast<int>((int64_t(Output) + Source - 1) / (int64_t(Source) * 2)) : 0;
+			};
+			const int Left = Border(From.m_X0, Width, OutputWidth);
+			const int Bottom = Border(From.m_Y0, Height, OutputHeight);
+			for(int x = To.m_X0; x < To.m_X0 + Left; ++x)
+				Draw(SRect{From.m_X0, From.m_Y0, From.m_X0 + 1, From.m_Y1}, SRect{x, To.m_Y0, x + 1, To.m_Y1}, Height != OutputHeight);
+			for(int y = To.m_Y0; y < To.m_Y0 + Bottom; ++y)
+				Draw(SRect{From.m_X0, From.m_Y0, From.m_X1, From.m_Y0 + 1}, SRect{To.m_X0, y, To.m_X1, y + 1}, Width != OutputWidth);
+			if(Left && Bottom)
+				Draw(SRect{From.m_X0, From.m_Y0, From.m_X0 + 1, From.m_Y0 + 1}, SRect{To.m_X0, To.m_Y0, To.m_X0 + Left, To.m_Y0 + Bottom}, false);
+		}
 	};
 
 	class CResolveBudget
@@ -94,8 +134,8 @@ namespace opengl_render_target
 		static bool Fits(const STarget &Current, ivec2 Required, ivec2 Source, ivec2 Destination)
 		{
 			return Current.m_Texture && Current.m_Framebuffer && Current.m_Width >= Required.x && Current.m_Height >= Required.y &&
-			       (Source.x >= Destination.x || Current.m_Width == Source.x) &&
-			       (Source.y >= Destination.y || Current.m_Height == Source.y);
+			       (Source.x >= Destination.x || Current.m_Width == Required.x) &&
+			       (Source.y >= Destination.y || Current.m_Height == Required.y);
 		}
 
 		enum class EChange
@@ -149,20 +189,42 @@ namespace opengl_render_target
 	// 缩放仍分两步，避免把多采样解析和缩放交给同一条 blit 指令。
 	struct SCaptureTransfer
 	{
-		bool m_Scale;
+		enum class EResolve
+		{
+			DIRECT,
+			PACKED,
+			ABSOLUTE,
+		};
+
+		static EResolve SelectMode(const SWindowState &Window, int Samples, const STarget &Target, bool OpenGLES)
+		{
+			const auto &View = Window.m_aViewport;
+			const bool Absolute = OpenGLES && Samples > 0;
+			if(View[2] == Target.m_Width && View[3] == Target.m_Height && (!Absolute || (!View[0] && !View[1])))
+				return EResolve::DIRECT;
+			return Absolute ? EResolve::ABSOLUTE : EResolve::PACKED;
+		}
+
+		static bool ValidViewport(ivec2 Origin, ivec2 Size)
+		{
+			return Size.x > 0 && Size.y > 0 && Origin.x > -Size.x && Origin.y > -Size.y &&
+			       Origin.x <= std::numeric_limits<int>::max() - Size.x && Origin.y <= std::numeric_limits<int>::max() - Size.y;
+		}
+
+		bool m_Intermediate;
 		bool m_CopyTexture;
 		bool m_CreateResolve;
 
-		SCaptureTransfer(const SWindowState &Window, int Samples, const STarget &Target, const STarget &Resolve, ivec2 Capacity) :
-			m_Scale(Window.m_aViewport[2] != Target.m_Width || Window.m_aViewport[3] != Target.m_Height),
-			m_CopyTexture(Samples == 0 && (m_Scale || Window.m_ReadFramebuffer == 0)),
-			m_CreateResolve(m_Scale && (!Resolve.m_Framebuffer || !Resolve.m_Texture ||
-						       Resolve.m_Width != Capacity.x || Resolve.m_Height != Capacity.y))
+		SCaptureTransfer(const SWindowState &Window, int Samples, EResolve Mode, const STarget &Resolve, ivec2 Capacity) :
+			m_Intermediate(Mode != EResolve::DIRECT),
+			m_CopyTexture(Samples == 0 && (m_Intermediate || Window.m_ReadFramebuffer == 0)),
+			m_CreateResolve(m_Intermediate && (!Resolve.m_Framebuffer || !Resolve.m_Texture ||
+								  Resolve.m_Width != Capacity.x || Resolve.m_Height != Capacity.y))
 		{
 		}
 
 		bool ChangesTexture() const { return m_CopyTexture || m_CreateResolve; }
-		bool ChangesFramebuffers() const { return m_Scale || !m_CopyTexture; }
+		bool ChangesFramebuffers() const { return m_Intermediate || !m_CopyTexture; }
 	};
 
 	// 从抓取窗口或第一层离屏绘制到最后一次回贴之前，共用一份窗口状态。

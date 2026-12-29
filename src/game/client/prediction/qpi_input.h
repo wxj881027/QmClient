@@ -62,10 +62,10 @@ public:
 	void Reset() { *this = {}; }
 };
 
-// 每个连接独立记录游戏实际收到的按键变化。预测可反复取样，只有组装联网输入时才推进。
-// 开火和切换武器本来就使用计数器，无需再次排队。
-class CQpiInput
+// 主控键与分身独立绑定共用同一套短按队列，按下事件可附带当时的瞄准点。
+class CQpiButton
 {
+public:
 	struct SEdge
 	{
 		bool m_Down;
@@ -73,49 +73,53 @@ class CQpiInput
 		int m_TargetY;
 	};
 
-	class CButton
+private:
+	// 钩子和跳跃在协议里各只有一个开关。保留两组快速点按，溢出时成对丢弃最旧的变化，
+	// 始终保留最后的松开，避免卡键，也不会在一次卡顿后长时间回放操作。
+	std::array<SEdge, 4> m_aEdges{};
+	int m_Count = 0;
+
+	void Pop(int Count)
 	{
-		// 钩子和跳跃在协议里各只有一个开关。保留两组快速点按，溢出时成对丢弃最旧的变化，
-		// 始终保留最后的松开，避免卡键，也不会在一次卡顿后长时间回放操作。
-		std::array<SEdge, 4> m_aEdges{};
-		int m_Count = 0;
+		m_Count -= Count;
+		for(int i = 0; i < m_Count; ++i)
+			m_aEdges[i] = m_aEdges[i + Count];
+	}
 
-		void Pop(int Count)
-		{
-			m_Count -= Count;
-			for(int i = 0; i < m_Count; ++i)
-				m_aEdges[i] = m_aEdges[i + Count];
-		}
+public:
+	bool Pending() const { return m_Count != 0; }
+	void Reset() { m_Count = 0; }
 
-	public:
-		bool Pending() const { return m_Count != 0; }
-		void Reset() { m_Count = 0; }
+	void Push(SEdge Edge)
+	{
+		if(m_Count && m_aEdges[m_Count - 1].m_Down == Edge.m_Down)
+			return;
+		if(m_Count == (int)m_aEdges.size())
+			Pop(2);
+		m_aEdges[m_Count++] = Edge;
+	}
 
-		void Push(SEdge Edge)
-		{
-			if(m_Count && m_aEdges[m_Count - 1].m_Down == Edge.m_Down)
-				return;
-			if(m_Count == (int)m_aEdges.size())
-				Pop(2);
-			m_aEdges[m_Count++] = Edge;
-		}
+	const SEdge *Front(bool Physical) const
+	{
+		return m_Count && m_aEdges[m_Count - 1].m_Down == Physical ? &m_aEdges[0] : nullptr;
+	}
 
-		const SEdge *Front(bool Physical) const
-		{
-			return m_Count && m_aEdges[m_Count - 1].m_Down == Physical ? &m_aEdges[0] : nullptr;
-		}
+	void Consume(bool Physical)
+	{
+		if(Front(Physical))
+			Pop(1);
+		else
+			Reset();
+	}
+};
 
-		void Consume(bool Physical)
-		{
-			if(Front(Physical))
-				Pop(1);
-			else
-				Reset();
-		}
-	};
-
-	CButton m_Hook;
-	CButton m_Jump;
+// 每个连接独立记录游戏实际收到的按键变化。预测可反复取样，只有组装联网输入时才推进。
+// 开火和切换武器本来就使用计数器，无需再次排队。
+class CQpiInput
+{
+	using SEdge = CQpiButton::SEdge;
+	CQpiButton m_Hook;
+	CQpiButton m_Jump;
 	int m_TapDirection = 0;
 	int m_PhysicalDirection = 0;
 	int m_OverlappingPress = 0;

@@ -1121,7 +1121,7 @@ void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SComm
 #if !defined(BACKEND_AS_OPENGL_ES) && defined(glDrawElementsBaseVertex)
 		if(Draw.m_First)
 		{
-			glDrawElementsBaseVertex(GL_TRIANGLES, Surface.m_PrimCount * 6, GL_UNSIGNED_SHORT, reinterpret_cast<const void *>(Offset), Draw.m_First);
+			glDrawElementsBaseVertex(GL_TRIANGLES, Surface.m_PrimCount * 6, GL_UNSIGNED_SHORT, reinterpret_cast<void *>(Offset), Draw.m_First);
 			return;
 		}
 #endif

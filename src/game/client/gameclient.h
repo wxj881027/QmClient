@@ -1111,6 +1111,8 @@ public:
 	// 当前正在分发的是否为按键自动重复事件：连按放行只认真实按下，按住 K 不计数。
 	bool m_QmInputDispatchRepeat = false;
 
+	bool PredictionAllowed() const;
+	bool HasSnapshotCharacter() const;
 	CPreInputPlayback PredictionPreInputs() const;
 	[[nodiscard]] bool PrepareSnapshotPrediction(int Tick, bool TrackShots);
 	bool GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const CNetObj_PlayerInput *pDummyInputData, const class CCharacter *pDummyChar, int LocalTee, int DummyTee) const;

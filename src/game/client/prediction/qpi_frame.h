@@ -83,11 +83,16 @@ private:
 
 public:
 	void Invalidate() { m_Tick = -1; }
-	void Reset()
+	void OnSnapshot()
 	{
+		// 同一拍被服务器修正后，只保留上一组玩家的显示过渡。常规接触由新世界重新采集。
 		Invalidate();
 		m_RegularTick = -1;
 		m_RegularLocalId = -1;
+	}
+	void Reset()
+	{
+		OnSnapshot();
 		m_PublishedTick = -1;
 		m_Releasing.clear();
 		m_PendingRelease.clear();

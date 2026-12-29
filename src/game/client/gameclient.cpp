@@ -2049,6 +2049,10 @@ void CGameClient::RecordDemoGamepadState()
 void CGameClient::OnInput(const IInput::CEvent &Event)
 {
 	const bool PreviousRepeat = m_QmInputDispatchRepeat;
+	const int Slot = g_Config.m_ClDummy;
+	const bool TrackDummy = g_Config.m_QmQpi && Client()->DummyConnected() && !m_IsDummySwapping &&
+				(Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_RELEASE)) && !(Event.m_Flags & IInput::FLAG_REPEAT);
+	const auto Before = TrackDummy ? CControls::DummyRoute(true) : SDummyInputRoute{};
 	m_QmInputDispatchRepeat = (Event.m_Flags & IInput::FLAG_REPEAT) != 0;
 	for(auto *pComponent : m_ComponentDispatch.Keys())
 	{
@@ -2058,6 +2062,8 @@ void CGameClient::OnInput(const IInput::CEvent &Event)
 			break;
 	}
 	m_QmInputDispatchRepeat = PreviousRepeat;
+	if(TrackDummy && !m_IsDummySwapping)
+		m_Controls.RecordDummyActions(Slot, Before);
 }
 
 void CGameClient::OnDummySwap()
@@ -2091,7 +2097,16 @@ int CGameClient::OnSnapInput(int *pData, bool Dummy, bool Force)
 int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
 {
 	if(!Dummy)
+	{
+		// 退出自动上锤先同步松开的计数，再采本拍的独立开火，避免在分身发包时覆盖新按下。
+		if(!g_Config.m_ClDummyHammer && m_DummyFire != 0 && Client()->DummyConnected() && QpiActive())
+		{
+			m_Controls.LeaveDummyHammer(m_HammerInput.m_Fire);
+			m_DummyFire = 0;
+			m_DummyHammerResends = 0;
+		}
 		return m_Controls.SnapInput(pData, Force);
+	}
 	if(m_aLocalIds[!g_Config.m_ClDummy] < 0)
 	{
 		return 0;
@@ -2134,13 +2149,25 @@ int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
 
 	const int DummyId = m_aLocalIds[!g_Config.m_ClDummy];
 	vec2 Dir = m_LocalCharacterPos - m_aClients[DummyId].m_Predicted.m_Pos;
-	// 新快照到下一次渲染之间，使用同一预测帧的两个位置。
-	if(m_NewTick && m_Snap.m_LocalClientId >= 0 && Predict() && PredictDummy() && m_PredictedWorld.GameTick() > Client()->GameTick(g_Config.m_ClDummy))
+	// 直接开火发生在输入拍推进之前。QPI 的显示提前量、冻结延迟和上一帧插值都不能改变锤子的方向。
+	if(m_Snap.m_LocalClientId >= 0 && Predict() && PredictDummy())
 	{
-		const CCharacter *pLocalChar = m_PredictedWorld.GetCharacterById(m_Snap.m_LocalClientId);
-		const CCharacter *pDummyChar = m_PredictedWorld.GetCharacterById(DummyId);
-		if(pLocalChar && pDummyChar)
-			Dir = pLocalChar->Core()->m_Pos - pDummyChar->Core()->m_Pos;
+		const int Snapshot = Client()->GameTick(g_Config.m_ClDummy);
+		const int Origin = Client()->PredGameTick(g_Config.m_ClDummy) - 1;
+		const bool Precision = !m_IsDummySwapping && QpiActive();
+		CGameWorld *pWorld = nullptr;
+		if(Precision && Origin == Snapshot && m_GameWorld.GameTick() == Snapshot)
+			pWorld = &m_GameWorld;
+		else if((Precision && m_PredictedTick == Origin && m_PredictedWorld.GameTick() == Origin && Origin >= Snapshot) ||
+			(m_NewTick && m_PredictedWorld.GameTick() > Snapshot))
+			pWorld = &m_PredictedWorld;
+		if(pWorld)
+		{
+			const CCharacter *pLocalChar = pWorld->GetCharacterById(m_Snap.m_LocalClientId);
+			const CCharacter *pDummyChar = pWorld->GetCharacterById(DummyId);
+			if(pLocalChar && pDummyChar)
+				Dir = pLocalChar->Core()->m_Pos - pDummyChar->Core()->m_Pos;
+		}
 	}
 	m_HammerInput.m_TargetX = (int)Dir.x;
 	m_HammerInput.m_TargetY = (int)Dir.y;
@@ -2919,6 +2946,7 @@ void CGameClient::ProcessQmStutterFrame()
 
 void CGameClient::OnDummyDisconnect()
 {
+	m_Controls.OnDummyDisconnect();
 	m_PredictionPrefix.Invalidate();
 	m_QpiClock.Disconnect(IClient::CONN_DUMMY, m_aLocalIds[IClient::CONN_DUMMY]);
 	m_QpiBranch.Reset();
@@ -3009,13 +3037,19 @@ float CGameClient::GetAnimationPlaybackSpeed() const
 bool CGameClient::QpiActive() const
 {
 	return g_Config.m_QmQpi && !g_Config.m_DbgStress && !g_Config.m_ClEditor && !qm_mobile_spectator::Enabled() &&
-	       Client()->State() == IClient::STATE_ONLINE && !m_FastPractice.Enabled() && Predict() &&
-	       !m_RankGhost.IsViewModeActive();
+	       Client()->State() == IClient::STATE_ONLINE && !m_FastPractice.Enabled() && !m_RankGhost.IsViewModeActive() &&
+	       PredictionAllowed() && (m_PredictedTick != PREDICTION_SNAPSHOT_UNAVAILABLE || HasSnapshotCharacter());
 }
 
 bool CGameClient::Predict() const
 {
-	if(m_PredictedTick == PREDICTION_SNAPSHOT_UNAVAILABLE || (!g_Config.m_ClPredict && !m_FastPractice.Enabled()))
+	// 输入可以从刚恢复的快照重新开始，镜头和绘制必须等新的预测发布。
+	return m_PredictedTick != PREDICTION_SNAPSHOT_UNAVAILABLE && PredictionAllowed();
+}
+
+bool CGameClient::PredictionAllowed() const
+{
+	if(!g_Config.m_ClPredict && !m_FastPractice.Enabled())
 		return false;
 
 	if(m_Snap.m_pGameInfoObj)
@@ -3600,8 +3634,16 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 		bool Changed = false;
 		if(m_PreInputs.Store(*pMsg, &ReplacedTick, &Changed))
 		{
-			if(Changed)
-				m_PredictionPrefix.OnPreInput(pMsg->m_IntendedTick, ReplacedTick);
+			if(Changed && pMsg->m_Owner != m_aLocalIds[0] && !(pMsg->m_Owner == m_aLocalIds[1] && Client()->DummyConnected()))
+			{
+				const CPredictionPrefix::SPreInputChange Change{pMsg->m_IntendedTick, ReplacedTick};
+				m_PredictionPrefix.OnPreInput(Change);
+				// 队友的锤击或钩子可能比快照晚到。只改动预览时保留常规世界，本帧合并多条消息只重演一次。
+				const int Slot = g_Config.m_ClDummy;
+				if(g_Config.m_ClAntiPingPreInput && m_InputPreview.m_Precision && QpiActive() &&
+					Change.AffectsPreview(Client()->GameTick(Slot), Client()->PredGameTick(Slot), m_InputPreview.Ticks()))
+					m_PredictionRefreshPending = true;
+			}
 			m_QmWaterHammerIndicator.OnPreInput(*pMsg);
 		}
 	}
@@ -4463,7 +4505,7 @@ void CGameClient::InvalidateSnapshot()
 
 void CGameClient::OnNewSnapshot(bool DummySwapped)
 {
-	m_QpiFrame.Invalidate();
+	m_QpiFrame.OnSnapshot();
 	m_PredictionPrefix.Invalidate();
 	UpdateQmAxiomPrediction();
 	CQmAxiomQuadTimeScope QuadTime(m_Collision, Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
@@ -5679,10 +5721,17 @@ CPreInputPlayback CGameClient::PredictionPreInputs() const
 		Client()->DummyConnected() ? m_aLocalIds[1] : -1};
 }
 
+bool CGameClient::HasSnapshotCharacter() const
+{
+	const int Id = m_Snap.m_LocalClientId;
+	return in_range(Id, MAX_CLIENTS - 1) && m_Snap.m_aCharacters[Id].m_Active &&
+	       m_GameWorld.GameTick() == Client()->GameTick(g_Config.m_ClDummy) && m_GameWorld.CharacterIds().contains(Id);
+}
+
 bool CGameClient::PredictAtSnapshot() const
 {
-	return !m_IsDummySwapping && m_Snap.m_pLocalCharacter && QpiActive() &&
-	       m_GameWorld.GameTick() == Client()->GameTick(g_Config.m_ClDummy);
+	// UpdatePredictionInputs 已经对当前视角、配置和恢复条件完成采样。
+	return m_InputPreview.m_Precision && !m_IsDummySwapping && HasSnapshotCharacter();
 }
 
 bool CGameClient::PrepareSnapshotPrediction(int Tick, bool TrackShots)
@@ -7713,7 +7762,8 @@ void CGameClient::UpdateRenderedCharacters()
 					if(Sampler.m_Fast && (i == m_Snap.m_LocalClientId || Sampler.m_FastOthers))
 						Pos = m_FastPractice.FastInputPosition(i, Pos);
 				}
-				else if(!Pose && !pQpi && g_Config.m_QmRemoveAnti)
+				// 中途开启 QPI 时，旧位置可能还没有配套的钩头和速度。缺任一端点就整套使用常规区间。
+				else if(!Delayed && !pQpi && g_Config.m_QmRemoveAnti)
 					Pos = Sampler.Freeze(i);
 				else if(!pQpi && Sampler.m_Fast)
 					Pos = Sampler.Fast(i);
@@ -7727,7 +7777,7 @@ void CGameClient::UpdateRenderedCharacters()
 						Frame.m_Cur.m_Weapon = Weapon;
 				}
 			}
-			else if(!Pose && !pQpi)
+			else if(!Delayed && !pQpi)
 			{
 				// 镜像和冻结回退仍按玩家的原始设置优先显示。
 				if(ShowSnapshot)
@@ -7861,7 +7911,7 @@ vec2 CGameClient::GetSmoothPos(int ClientId)
 
 std::optional<float> CGameClient::QpiPresentationOffset(int Tick, float Intra) const
 {
-	if(!m_InputPreview.m_Precision || !m_QpiFrame.Ready(Tick, m_Snap.m_LocalClientId) || !QpiActive())
+	if(!m_InputPreview.m_Precision || m_PredictedTick != Tick || !m_QpiFrame.Ready(Tick, m_Snap.m_LocalClientId) || !QpiActive())
 		return std::nullopt;
 	return m_QpiClock.PresentationOffset(Intra);
 }

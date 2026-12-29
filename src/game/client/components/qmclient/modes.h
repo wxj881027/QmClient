@@ -12,6 +12,12 @@ struct SQmPlayerGhostSettings
 	bool m_ShowOthers;
 	bool m_Swap;
 
+	// 保留用户的交换偏好，但只有实际绘制预测残影时，钩头才跟随它。
+	bool DrawOthers(bool HideFrozen, bool UnpredictedInFreeze, bool Spectator, bool Demo) const
+	{
+		return m_ShowOthers && (m_Swap || !HideFrozen) && !UnpredictedInFreeze && !Spectator && !Demo;
+	}
+
 	static SQmPlayerGhostSettings Resolve(bool Fng, bool ShowOthers, bool Swap)
 	{
 		// 实体位置、透明度、钩链和拖尾共用同一份残影开关。

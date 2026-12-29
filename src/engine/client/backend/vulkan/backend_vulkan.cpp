@@ -4166,7 +4166,10 @@ public:
 		VKInstanceInfo.pNext = pExt;
 		VKInstanceInfo.flags = 0;
 #ifdef VK_KHR_portability_enumeration
-		VKInstanceInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+		if(std::any_of(vExtCStr.begin(), vExtCStr.end(), [](const char *pName) {
+			   return str_comp(pName, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) == 0;
+		   }))
+			VKInstanceInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 #endif
 		VKInstanceInfo.pApplicationInfo = &VKAppInfo;
 		VKInstanceInfo.enabledExtensionCount = static_cast<uint32_t>(vExtCStr.size());
@@ -4526,9 +4529,10 @@ public:
 		std::vector<const char *> vDevPropCNames;
 		vDevPropCNames.reserve(DevPropCount);
 		// 可移植设备可能不支持图像通道重映射，保留完整 RGBA 上传。
-		m_MaskTextures = std::none_of(vDevPropList.begin(), vDevPropList.end(), [](const auto &Extension) {
+		const bool PortabilitySubset = std::any_of(vDevPropList.begin(), vDevPropList.end(), [](const auto &Extension) {
 			return str_comp(Extension.extensionName, "VK_KHR_portability_subset") == 0;
 		});
+		m_MaskTextures = !PortabilitySubset;
 		for(const auto Format : {VK_FORMAT_R8_UNORM, VK_FORMAT_R8G8_UNORM})
 		{
 			VkFormatProperties Properties{};
@@ -4538,6 +4542,9 @@ public:
 			m_MaskTextures &= (Properties.optimalTilingFeatures & Required) == Required;
 		}
 		std::set<std::string> OurDevExt = OurDeviceExtensions();
+		// 设备枚举出可移植子集时，首次创建和关闭可选扩展的重试都必须启用它。
+		if(PortabilitySubset)
+			OurDevExt.emplace("VK_KHR_portability_subset");
 		std::set<std::string> FoundDevExt;
 
 		for(const auto &CurExtProp : vDevPropList)

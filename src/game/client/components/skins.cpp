@@ -1341,7 +1341,11 @@ void CSkins::RecoverGraphicsResources()
 		if(!pContainer->m_pSkin && !pContainer->m_pPendingSkin)
 			continue;
 		// 已提交的槽没有 CPU 像素，跨设备不能接着上传。尚未交出任何像素的任务可继续。
-		const bool Restart = pContainer->m_pPendingSkin && pContainer->m_pLoadJob && pContainer->m_pLoadJob->m_Data.m_UploadSlot > 0;
+		const bool PartialUpload = pContainer->m_pPendingSkin && pContainer->m_pLoadJob && pContainer->m_pLoadJob->m_Data.m_UploadSlot > 0;
+		// 已交付且只剩远端校验的会话无法恢复旧纹理。沿用 UNLOADED 的取消和缓存重新准入，
+		// 保留仍在首次读取的会话，以及容器内已就绪但未开始上传的完整像素。
+		const bool Restart = PartialUpload || (!pContainer->m_pLoadJob && pContainer->m_pDownloadSession &&
+							      !pContainer->m_pDownloadSession->CanContinueWithoutPublishedSkin());
 		if(pContainer->m_pSkin && pContainer->Name()[0])
 		{
 			auto &vNames = m_vSkinsTexturesUnloadedThisFrame;
@@ -1366,6 +1370,8 @@ void CSkins::RecoverGraphicsResources()
 		if(!pContainer->IsAlwaysLoaded() && (Visible || Requested))
 			pContainer->SetState(CSkinContainer::EState::BACKGROUND_REQUESTED, Priority);
 	}
+	// 本帧先准入再轮询，已撤销的会话不能继续占用下载名额。
+	std::erase_if(m_vpSkinDownloads, [](const auto *pContainer) { return !pContainer->m_pDownloadSession; });
 	// 默认与特殊角色需要立即可绘制。其余条目沿用原有优先级、并发数和内存准入。
 	for(const char *pName : {"default", "x_ninja", "x_spec"})
 		LoadSkinDirect(pName);

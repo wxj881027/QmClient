@@ -203,6 +203,19 @@ TEST(QmGhostFrameCache, ZeroCapacityRejectsEntriesWithoutTakingResources)
 	EXPECT_EQ(Cache.Size(), 0u);
 }
 
+TEST(QmPlayerGhostSettings, AStoredSwapDoesNotSupplyAHiddenHookEndpoint)
+{
+	const auto Hidden = SQmPlayerGhostSettings::Resolve(false, false, true);
+	EXPECT_TRUE(Hidden.m_Swap);
+	EXPECT_FALSE(Hidden.DrawOthers(false, false, false, false));
+	const auto Swapped = SQmPlayerGhostSettings::Resolve(false, true, true);
+	EXPECT_TRUE(Swapped.DrawOthers(true, false, false, false));
+	EXPECT_FALSE(Swapped.DrawOthers(false, true, false, false));
+	EXPECT_FALSE(Swapped.DrawOthers(false, false, true, false));
+	EXPECT_FALSE(Swapped.DrawOthers(false, false, false, true));
+	EXPECT_FALSE(SQmPlayerGhostSettings::Resolve(false, true, false).DrawOthers(true, false, false, false));
+}
+
 TEST(QmPlayerGhostSettings, FngDisablesBothShadowAndPositionSwap)
 {
 	const auto Fng = SQmPlayerGhostSettings::Resolve(true, true, true);

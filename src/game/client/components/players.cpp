@@ -839,7 +839,9 @@ std::optional<vec2> CPlayers::GetHookRenderPosition(const CNetObj_Character &Pre
 		if(!GameClient()->m_Snap.m_aCharacters[HookedPlayer].m_Active &&
 			GameClient()->m_FastPractice.ResolvePracticeCharacter(HookedPlayer) == nullptr)
 			return std::nullopt;
-		if(GameClient()->PlayerGhostSettings().m_Swap && !GameClient()->SpectatorInterpolationActive() && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
+		const auto Ghosts = GameClient()->PlayerGhostSettings();
+		if(Ghosts.m_Swap && GameClient()->m_Snap.m_LocalClientId == ClientId && !GameClient()->SpectatorInterpolationActive() &&
+			Ghosts.DrawOthers(false, g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen, GameClient()->m_Snap.m_SpecInfo.m_Active, Client()->State() == IClient::STATE_DEMOPLAYBACK))
 			return GameClient()->GetSmoothPos(HookedPlayer);
 		return GameClient()->Scene().Position(HookedPlayer);
 	});
@@ -1996,9 +1998,9 @@ void CPlayers::RenderView(const CScreenRect &ScreenRect)
 			continue;
 
 		const auto &Player = PreparePlayer(ClientId);
-		const bool HideFrozenGhost = !Ghosts.m_Swap && g_Config.m_QmHideFrozenGhosts && GameClient()->m_aClients[ClientId].m_FreezeEnd > 0;
+		const bool HideFrozenGhost = g_Config.m_QmHideFrozenGhosts && GameClient()->m_aClients[ClientId].m_FreezeEnd > 0;
 		const bool UnpredictedInFreeze = g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen;
-		if(Ghosts.m_ShowOthers && !HideFrozenGhost && !UnpredictedInFreeze && !GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+		if(Ghosts.DrawOthers(HideFrozenGhost, UnpredictedInFreeze, GameClient()->m_Snap.m_SpecInfo.m_Active, Client()->State() == IClient::STATE_DEMOPLAYBACK))
 			RenderPlayerGhost(&Frame.m_Prev, &Player.m_Current, Player.m_Appearance.Get(), ClientId, 0.0f, Player.m_AttackTime, true);
 
 		CQmTeeRenderOverride Body(Player.m_Appearance.Get());

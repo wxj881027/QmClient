@@ -50,13 +50,14 @@ void CTrails::UpdateHistories(int Style, double Time, bool DummyChanged)
 		const auto &Data = GameClient()->m_aClients[ClientId];
 		const auto &Frame = Scene.Character(ClientId);
 		const auto &Snapshot = GameClient()->m_Snap.m_aCharacters[ClientId];
-		const float Intra = Frame.m_IsPredicted ? std::clamp(Scene.Phase(ClientId).m_Intra, 0.0f, 1.0f) : ServerIntra;
+		const float Intra = Frame.m_IsPredicted ? std::clamp(Scene.MotionIntra(ClientId), 0.0f, 1.0f) : ServerIntra;
 		const float Speed = length(Scene.RenderVelocity(ClientId, Intra));
 		const float MovementBudget = Frame.m_Cur.m_Weapon == WEAPON_NINJA ? std::max(Speed, float(g_pData->m_Weapons.m_Ninja.m_Velocity)) : Speed;
 		// 与 UpdateRenderedCharacters 的 ghost 分支对齐，显隐变化也会切换位置来源。
 		const bool SwappedGhostPosition = Frame.m_IsPredicted && !Frame.m_IsPredictedLocal && !UnpredictedInFreeze &&
 						  Ghosts.m_ShowOthers && Ghosts.m_Swap && !(Data.m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts);
-		const int Source = SourceFlags | int(Frame.m_IsPredicted) | (int(SwappedGhostPosition) << 5) | (int(Frame.m_UsesQpi) << 6);
+		// 松钩与冻结时连续跨过常规端点，时间偏移归零不代表玩家瞬移或切换了位置来源。
+		const int Source = SourceFlags | int(Frame.m_IsPredicted) | (int(SwappedGhostPosition) << 5) | (int(g_Config.m_QmQpi != 0) << 6);
 		const bool SourceChanged = m_aPositionSources[ClientId] != Source;
 		m_aPositionSources[ClientId] = Source;
 		// 拦截传送端点的插值窗口，否则远端 Tee 会在几帧内沿传送直线留下假轨迹。
