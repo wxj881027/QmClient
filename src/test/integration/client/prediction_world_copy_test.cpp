@@ -1386,3 +1386,45 @@ TEST_F(PredictionAuxiliaryWorld, CorrectedRegularPositionDiscardsTheOldFlightBef
 	EXPECT_EQ(Calls, 0);
 	EXPECT_FALSE(Branch.TrackingHook());
 }
+
+TEST_F(PredictionAuxiliaryWorld, OneTickOfNormalMotionDuringHookFlightDoesNotCountAsDivergence)
+{
+	EditCharacterCore(m_pLocal, [](CCharacterCore &Core) { Core.m_Vel = vec2(16.0f, 0.0f); });
+	CQpiBranch Branch;
+	CNetObj_PlayerInput Held{};
+	Held.m_TargetX = 100;
+	auto Hook = Held;
+	Hook.m_Hook = 1;
+	const int Tick = m_Regular.GameTick() + 1;
+	const auto PreInputs = [](int, bool, CGameWorld &) {};
+	ASSERT_TRUE(Branch.Simulate(m_Regular, Tick, 0, -1, {&Held, nullptr, false}, false, PreInputs));
+	const SPredictionInputs Launch{&Hook, nullptr, false};
+	Launch.Apply(m_Regular, Tick, *m_pLocal, nullptr, PreInputs);
+	m_Regular.Tick();
+	ASSERT_EQ(m_pLocal->Core()->m_HookState, HOOK_FLYING);
+	ASSERT_GT(m_pLocal->Core()->m_Pos.x, 80.0f);
+	Branch.ObserveHook(m_Regular, 0, -1, &Hook, true);
+	EXPECT_FLOAT_EQ(Branch.AdvanceHook(m_Regular, Tick + 1, 0, -1, Launch, PreInputs), 0.0f);
+	EXPECT_TRUE(Branch.TrackingHook());
+}
+
+TEST_F(PredictionAuxiliaryWorld, SameTickProbeDetectsActorsOnlyPresentInTheDelayedWorld)
+{
+	auto Remote = CharacterInput();
+	Remote.m_X = 144;
+	Remote.m_Y = 80;
+	auto *pOther = new CCharacter(&m_Regular, 1, &Remote);
+	m_Regular.InsertEntity(pOther);
+	CQpiBranch Branch;
+	CNetObj_PlayerInput Held{};
+	Held.m_TargetX = 100;
+	const int Tick = m_Regular.GameTick() + 1;
+	const auto PreInputs = [](int, bool, CGameWorld &) {};
+	const SPredictionInputs Input{&Held, nullptr, false};
+	ASSERT_TRUE(Branch.Simulate(m_Regular, Tick, 0, -1, Input, false, PreInputs));
+	Input.Apply(m_Regular, Tick, *m_pLocal, nullptr, PreInputs);
+	m_Regular.Tick();
+	ASSERT_EQ(Branch.Difference(m_Regular, 0), 0.0f);
+	pOther->Destroy();
+	EXPECT_EQ(Branch.Difference(m_Regular, 0), 1.0f);
+}

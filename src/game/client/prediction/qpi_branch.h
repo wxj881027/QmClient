@@ -40,40 +40,41 @@ class CQpiBranch
 	};
 	SHookFlight m_Flight;
 
-	static SQpiOutcome Outcome(const CCharacter &Player)
-	{
-		CNetObj_CharacterCore Net{};
-		const auto &Core = *Player.Core();
-		Core.Write(&Net);
-		return SQpiOutcome::Read(Net, Core.m_DeepFrozen || Player.m_FreezeTime > 0, Core.m_LiveFrozen);
-	}
-
 	static bool Equal(const CNetObj_PlayerInput &A, const CNetObj_PlayerInput &B)
 	{
 		return mem_comp(&A, &B, sizeof(A)) == 0;
 	}
 
-	static float CompareActor(const CCharacter &Now, const CCharacter &Late)
+	// 位移、速度和冻区必须以同一个世界 tick 比较。抛钩相差一拍，角色正常移动的距离不算误差。
+	static float CompareMotion(const CCharacter &Now, const CCharacter &Late)
 	{
+		if(Now.m_PredictedDead != Late.m_PredictedDead)
+			return 1.0f;
 		const auto &A = *Now.Core();
 		const auto &B = *Late.Core();
-		if(Now.m_PredictedDead != Late.m_PredictedDead || A.m_IsInFreeze != B.m_IsInFreeze ||
-			(Now.m_FreezeTime > 0) != (Late.m_FreezeTime > 0) || A.m_DeepFrozen != B.m_DeepFrozen ||
-			A.m_LiveFrozen != B.m_LiveFrozen || A.HookedPlayer() != B.HookedPlayer())
-			return 1.0f;
-
-		if(A.m_HookState == HOOK_GRABBED || B.m_HookState == HOOK_GRABBED)
-		{
-			if(A.m_HookState != B.m_HookState)
-				return 1.0f;
-			if(A.HookedPlayer() < 0 && A.m_HookPos != B.m_HookPos)
-				return std::min(1.0f, distance(A.m_HookPos, B.m_HookPos) / 32.0f);
-		}
-		// 普通出钩与空闲自然有相位差。只以实际接触、受力、位移或地形结果衡量风险。
 		const vec2 Delta = A.m_Pos - B.m_Pos;
 		const vec2 Impulse = A.m_Vel - B.m_Vel;
-		return std::min(1.0f, std::max(std::max(std::abs(Delta.x), std::abs(Delta.y)) / 14.0f,
-					      std::max(std::abs(Impulse.x), std::abs(Impulse.y)) / 8.0f));
+		const float Position = std::max(std::abs(Delta.x), std::abs(Delta.y)) / 14.0f;
+		const float Velocity = std::max(std::abs(Impulse.x), std::abs(Impulse.y)) / 8.0f;
+		const float Freeze = SQpiFreeze::Predicted(Now).Difference(SQpiFreeze::Predicted(Late));
+		return std::min(1.0f, std::max({Position, Velocity, Freeze}));
+	}
+
+	static float CompareHook(const CCharacterCore &A, const CCharacterCore &B, bool SameAge)
+	{
+		if(A.HookedPlayer() != B.HookedPlayer())
+			return 1.0f;
+		// 同一拍可能一边刚出钩、一边仍空闲。等钩头飞行时长相等再比较飞行、回收与脱钩状态。
+		if(A.m_HookState != B.m_HookState)
+			return SameAge || A.m_HookState == HOOK_GRABBED || B.m_HookState == HOOK_GRABBED ? 1.0f : 0.0f;
+		if(A.m_HookState == HOOK_GRABBED && A.HookedPlayer() < 0 && A.m_HookPos != B.m_HookPos)
+			return std::min(1.0f, distance(A.m_HookPos, B.m_HookPos) / 32.0f);
+		return 0.0f;
+	}
+
+	static float CompareActor(const CCharacter &Now, const CCharacter &Late)
+	{
+		return std::max(CompareMotion(Now, Late), CompareHook(*Now.Core(), *Late.Core(), false));
 	}
 
 public:
@@ -151,18 +152,29 @@ public:
 		auto *pDummy = Late.GetCharacterById(DummyId);
 		if(Late.GameTick() != Source.GameTick() || Late.Collision() != Source.Collision() || Late.m_WorldConfig != Config ||
 			!pNow || !pLate || (Held.m_pDummy && !pDummy) || (Held.m_DummyFirst && !Held.m_pDummy) ||
-			pNow->m_PredictedDead || Outcome(*pNow) != Flight.m_Anchor)
+			pNow->m_PredictedDead || SQpiOutcome::Predicted(*pNow) != Flight.m_Anchor)
 			return 0.0f;
 
+		float Risk = CompareMotion(*pNow, *pLate);
+		const int Target = pNow->Core()->HookedPlayer();
+		if(Target >= 0)
+		{
+			const auto *pTarget = Source.GetCharacterById(Target);
+			const auto *pDelayedTarget = Late.GetCharacterById(Target);
+			if(pTarget && pDelayedTarget)
+				Risk = std::max(Risk, CompareMotion(*pTarget, *pDelayedTarget));
+			else if(pTarget || pDelayedTarget)
+				Risk = 1.0f;
+		}
 		pLate->m_CanMoveInFreeze = pNow->m_CanMoveInFreeze;
 		Held.Apply(Late, Tick, *pLate, pDummy, PreInputs);
 		Late.Tick();
 		pLate = Late.GetCharacterById(LocalId);
-		if(!pLate || pNow->Core()->m_HookState != pLate->Core()->m_HookState)
+		if(!pLate)
 			return 1.0f;
-		const float Risk = CompareActor(*pNow, *pLate);
+		Risk = std::max(Risk, CompareHook(*pNow->Core(), *pLate->Core(), true));
 		const auto State = pNow->Core()->m_HookState;
-		if(State == HOOK_FLYING || (State == HOOK_GRABBED && !Flight.m_ComparePull && Risk < 1.0f))
+		if(State == pLate->Core()->m_HookState && (State == HOOK_FLYING || (State == HOOK_GRABBED && !Flight.m_ComparePull && Risk < 1.0f)))
 		{
 			Flight.m_ComparePull = State == HOOK_GRABBED;
 			Flight.m_FirstTick = Start;
@@ -198,7 +210,7 @@ public:
 			return;
 		}
 		Flight.m_AnchorTick = Tick;
-		Flight.m_Anchor = Outcome(*pMain);
+		Flight.m_Anchor = SQpiOutcome::Predicted(*pMain);
 		Flight.m_Input = *pInput;
 	}
 
@@ -208,7 +220,7 @@ public:
 			return 0.0f;
 		const auto *pMain = Actual.GetCharacterById(LocalId);
 		const auto *pOther = m_pDelayed->GetCharacterById(LocalId);
-		if(!pMain || !pOther)
+		if(!pMain || !pOther || Actual.CharacterIds() != m_pDelayed->CharacterIds())
 			return 1.0f;
 		float Risk = CompareActor(*pMain, *pOther);
 		// 锤醒、救援时可能只有对方的冻结或速度改变。两个世界共用同一份出发状态和远端输入。

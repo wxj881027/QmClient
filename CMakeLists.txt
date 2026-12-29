@@ -4787,6 +4787,7 @@ if(CLIENT)
     prediction/qpi_clock.h
     prediction/qpi_frame.h
     prediction/qpi_input.h
+    prediction/qpi_outcome.h
     prediction/render_frame.h
     prediction/shot_interval.h
     prediction/switch_timeline.h

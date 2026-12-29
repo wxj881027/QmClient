@@ -221,6 +221,7 @@ public:
 		}
 	};
 
+	bool operator==(const CClientIdSet &) const = default;
 	CIterator begin() const { return CIterator(this, Next(0)); }
 	CIterator end() const { return CIterator(this, MAX_CLIENTS); }
 	bool empty() const { return begin() == end(); }

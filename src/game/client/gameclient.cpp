@@ -4748,6 +4748,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 					else
 					{
 						m_aClients[Item.m_Id].m_Evolved.m_Tick = -1;
+						m_QpiClock.Forget(Item.m_Id);
 					}
 				}
 			}
@@ -5390,14 +5391,15 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 		const int Slot = g_Config.m_ClDummy;
 		const int Id = m_Snap.m_LocalClientId;
 		const int Tick = Client()->GameTick(Slot);
-		const auto &Snap = m_Snap.m_aCharacters[Id];
 		m_QpiClock.Bind(Slot, Id, Tick);
-		// 无死算的角色 tick 为零。其余必须已演进到本次快照的准确时刻。
-		if(!Snap.m_Cur.m_Tick || Snap.m_Cur.m_Tick == Tick)
-		{
-			const auto &Player = m_aClients[Id];
-			m_QpiClock.Confirm(Tick, SQpiOutcome::Read(Snap.m_Cur, Player.m_DeepFrozen || Player.m_FreezeEnd > Tick, Player.m_LiveFrozen), Snap.m_HasExtendedData);
-		}
+		m_QpiClock.Confirm(Tick, [&](int ClientId) -> std::optional<SQpiOutcome> {
+			const auto &Snap = m_Snap.m_aCharacters[ClientId];
+			// 无死算的角色 tick 为零。其余必须已演进到本次快照的准确时刻。
+			if(!Snap.m_Active || (Snap.m_Cur.m_Tick && Snap.m_Cur.m_Tick != Tick))
+				return std::nullopt;
+			const bool HasFreeze = Snap.m_HasExtendedData && m_GameWorld.m_WorldConfig.m_PredictFreeze;
+			return SQpiOutcome::Read(Snap.m_Cur, HasFreeze ? SQpiFreeze::Snapshot(Snap.m_ExtendedData, Tick) : SQpiFreeze{});
+		});
 	}
 	else
 		m_QpiClock.Reset();
@@ -6055,7 +6057,8 @@ void CGameClient::OnPredict()
 				HandleRandomGrenadeEmoteOnHit(pDummyChar, 1);
 		}
 
-		// 核心与历史坐标读取同一模拟结果，共享一次遍历。
+		const bool FirstOutcome = Qpi && !CaptureQpi && m_QpiClock.Record(Tick, [&] { return SQpiOutcome::Predicted(*pLocalChar); });
+		// 核心、历史坐标和本次互动的校正样本读取同一模拟结果，共享一次遍历。
 		for(const int i : World.CharacterIds())
 			if(CCharacter *pChar = World.GetCharacterById(i))
 			{
@@ -6073,12 +6076,10 @@ void CGameClient::OnPredict()
 					Future.m_Dead = pChar->m_PredictedDead;
 					m_QpiFrame.Capture(i, m_aClients[i].m_PrevPredicted.HookedPlayer(), m_aClients[i].m_Predicted.HookedPlayer(), Future);
 				}
-				else if(Qpi && pChar == pLocalChar)
-				{
-					CNetObj_CharacterCore Net{};
-					Core.Write(&Net);
-					m_QpiClock.Record(Tick, SQpiOutcome::Read(Net, Core.m_DeepFrozen || pChar->m_FreezeTime > 0, Core.m_LiveFrozen));
-				}
+				else if(FirstOutcome && pChar != pLocalChar &&
+					((pContacts && pContacts->Linked(m_Snap.m_LocalClientId, i)) ||
+						Core.HookedPlayer() == m_Snap.m_LocalClientId || pLocalChar->Core()->HookedPlayer() == i))
+					m_QpiClock.RecordPeer(Tick, i, SQpiOutcome::Predicted(*pChar));
 				if(!ForkFastInput && Tick == FinalTickRegular)
 					m_aClients[i].m_RegularPredicted = SRegularPrediction::Capture(Core);
 				m_aPositionTracks[i].Record(Tick, Core.m_Pos);

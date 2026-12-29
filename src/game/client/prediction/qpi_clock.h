@@ -1,52 +1,13 @@
 #ifndef GAME_CLIENT_PREDICTION_QPI_CLOCK_H
 #define GAME_CLIENT_PREDICTION_QPI_CLOCK_H
 
-#include <engine/shared/protocol.h>
+#include "qpi_outcome.h"
 
-#include <generated/protocol.h>
+#include <engine/shared/protocol.h>
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
-
-// 保存与服务器可直接比较的量。位置为地图单位，速度为协议定点数，钩点和冻结状态独立比较。
-struct SQpiOutcome
-{
-	int m_X;
-	int m_Y;
-	int m_VelX;
-	int m_VelY;
-	int m_HookState;
-	int m_HookedPlayer;
-	int m_HookX;
-	int m_HookY;
-	bool m_Frozen;
-	bool m_LiveFrozen;
-	bool operator==(const SQpiOutcome &) const = default;
-
-	static SQpiOutcome Read(const CNetObj_CharacterCore &Core, bool Frozen, bool LiveFrozen)
-	{
-		return {Core.m_X, Core.m_Y, Core.m_VelX, Core.m_VelY, Core.m_HookState, Core.m_HookedPlayer,
-			Core.m_HookX, Core.m_HookY, Frozen, LiveFrozen};
-	}
-
-	float Difference(const SQpiOutcome &Other, bool CompareFreeze) const
-	{
-		if(m_HookState != Other.m_HookState || m_HookedPlayer != Other.m_HookedPlayer ||
-			(CompareFreeze && (m_Frozen != Other.m_Frozen || m_LiveFrozen != Other.m_LiveFrozen)))
-			return 1.0f;
-
-		// 先用宽整数计算协议坐标差，极端坐标相差一个单位时也不能在转浮点时被抹掉。
-		const auto Delta = [](int A, int B) { return std::abs(static_cast<float>(static_cast<int64_t>(A) - B)); };
-		const float Position = std::max(Delta(m_X, Other.m_X), Delta(m_Y, Other.m_Y)) / 14.0f;
-		const float Velocity = std::max(Delta(m_VelX, Other.m_VelX), Delta(m_VelY, Other.m_VelY)) / (8.0f * 256.0f);
-		const float Hook = m_HookState > 0 && m_HookedPlayer < 0 ?
-					   std::max(Delta(m_HookX, Other.m_HookX), Delta(m_HookY, Other.m_HookY)) / 32.0f :
-					   0.0f;
-		return std::min(1.0f, std::max({Position, Velocity, Hook}));
-	}
-};
 
 // 网络发包时钟由引擎维护。此处只选取相邻两条真实物理轨迹的显示时刻，绝不改变输入 tick。
 class CQpiClock
@@ -55,17 +16,64 @@ class CQpiClock
 	{
 		SQpiOutcome m_Outcome{};
 		int m_Tick = -1;
+		int m_FirstPeer = 0;
+		int m_PeerCount = 0;
+	};
+	struct SPeer
+	{
+		SQpiOutcome m_Outcome{};
+		int m_Tick = -1;
+		int m_Id = -1;
 	};
 	static constexpr int CAPACITY = 2 * SERVER_TICK_SPEED;
 	std::array<SEntry, CAPACITY> m_aHistory{};
+	// 每拍只保存与本地操作真正相连的角色，避免按 tick × 全服人数预留空间。
+	// 满载时只淘汰最早的关联样本，不影响本人的历史与物理重演。
+	static constexpr int PEER_CAPACITY = MAX_CLIENTS + CAPACITY * 2;
+	std::array<SPeer, PEER_CAPACITY> m_aPeers{};
+	int m_NextPeer = 0;
+
+	// 相同的抖动不应因发包频率或服务器一次下发几拍快照而残留不同的时长。
+	// 两次观测之间直接按经过的逻辑 tick 衰减，暂停时不会按渲染帧反复扣减。
+	struct SRisk
+	{
+		float m_Value = 0.0f;
+		int m_Tick = -1;
+
+		float At(int Tick, float PerTick) const
+		{
+			if(m_Value == 0.0f || Tick <= m_Tick)
+				return m_Value;
+			const int64_t Elapsed = static_cast<int64_t>(Tick) - m_Tick;
+			if(Elapsed >= CAPACITY)
+				return 0.0f;
+			float Value = m_Value;
+			for(int Steps = static_cast<int>(Elapsed); Steps > 0; Steps >>= 1)
+			{
+				if(Steps & 1)
+					Value *= PerTick;
+				PerTick *= PerTick;
+			}
+			return Value;
+		}
+
+		void Observe(int Tick, float Value, float PerTick)
+		{
+			m_Value = std::max(Value, At(Tick, PerTick));
+			m_Tick = std::max(m_Tick, Tick);
+		}
+	};
+	static constexpr float CORRECTION_DECAY = 0.95f;
+	static constexpr float ARRIVAL_DECAY = 0.925f;
+	static constexpr float BRANCH_DECAY = 0.75f;
 	int m_Slot = -1;
 	int m_LocalId = -1;
 	int m_Snapshot = -1;
 	int m_LastTiming = -1;
 	int m_Predicted = -1;
-	float m_Correction = 0.0f;
-	float m_ArrivalRisk = 0.0f;
-	float m_Divergence = 0.0f;
+	SRisk m_Correction;
+	SRisk m_ArrivalRisk;
+	SRisk m_Divergence;
 	float m_StartLead = 1.0f;
 	float m_EndLead = 1.0f;
 
@@ -87,26 +95,65 @@ public:
 		}
 	}
 
-	void Record(int Tick, const SQpiOutcome &Outcome)
+	template<typename F>
+	bool Record(int Tick, F &&Read)
 	{
-		if(Tick <= m_Snapshot || (int64_t)Tick - m_Snapshot >= CAPACITY)
-			return;
+		if(Tick < 0 || Tick <= m_Snapshot || (int64_t)Tick - m_Snapshot >= CAPACITY)
+			return false;
 		auto &Entry = m_aHistory[Tick % CAPACITY];
 		// 同一 tick 收到更晚的消息后会重预测，不能用校正过的结果覆盖首次预测。
-		if(Entry.m_Tick != Tick)
-			Entry = {Outcome, Tick};
+		if(Entry.m_Tick == Tick)
+			return false;
+		Entry = {Read(), Tick, m_NextPeer, 0};
+		return true;
 	}
 
-	bool Confirm(int Tick, const SQpiOutcome &Outcome, bool HasFreeze)
+	void RecordPeer(int Tick, int Id, const SQpiOutcome &Outcome)
 	{
-		if(Tick <= m_Snapshot)
+		if(Tick < 0 || Tick <= m_Snapshot || Id == m_LocalId || Id < 0 || Id >= MAX_CLIENTS)
+			return;
+		auto &Entry = m_aHistory[Tick % CAPACITY];
+		if(Entry.m_Tick != Tick || Entry.m_PeerCount >= MAX_CLIENTS ||
+			(Entry.m_FirstPeer + Entry.m_PeerCount) % PEER_CAPACITY != m_NextPeer)
+			return;
+		m_aPeers[m_NextPeer] = {Outcome, Tick, Id};
+		m_NextPeer = (m_NextPeer + 1) % PEER_CAPACITY;
+		++Entry.m_PeerCount;
+	}
+
+	void Forget(int Id)
+	{
+		if(m_Slot < 0)
+			return;
+		if(Id == m_LocalId)
+			Reset();
+		else
+			for(auto &Peer : m_aPeers)
+				if(Peer.m_Id == Id)
+					Peer.m_Tick = -1;
+	}
+
+	template<typename F>
+	bool Confirm(int Tick, F &&Read)
+	{
+		if(Tick < 0 || Tick <= m_Snapshot || m_LocalId < 0)
 			return false;
 		m_Snapshot = Tick;
 		const auto &Entry = m_aHistory[Tick % CAPACITY];
 		if(Entry.m_Tick != Tick)
 			return false;
-		const float Error = Outcome.Difference(Entry.m_Outcome, HasFreeze);
-		m_Correction = std::max(Error, m_Correction * 0.90f);
+		const auto Local = Read(m_LocalId);
+		if(!Local)
+			return false;
+		float Error = Local->Difference(Entry.m_Outcome);
+		for(int i = 0; i < Entry.m_PeerCount && Error < 1.0f; ++i)
+		{
+			const auto &Peer = m_aPeers[(Entry.m_FirstPeer + i) % PEER_CAPACITY];
+			if(Peer.m_Tick == Tick)
+				if(const auto Actual = Read(Peer.m_Id))
+					Error = std::max(Error, Actual->PeerDifference(Peer.m_Outcome, m_LocalId));
+		}
+		m_Correction.Observe(std::max(Tick, m_Predicted), Error, CORRECTION_DECAY);
 		return true;
 	}
 
@@ -117,7 +164,7 @@ public:
 		m_LastTiming = Tick;
 		// 收到过晚或只剩少量余量时，先收敛不确定的画面外推。网络余量仍由独立的控制器决定。
 		const float Risk = std::clamp((4.0f - (float)TimeLeftMs) / 4.0f, 0.0f, 1.0f);
-		m_ArrivalRisk = std::max(Risk, m_ArrivalRisk * 0.85f);
+		m_ArrivalRisk.Observe(std::max(Tick, m_Predicted), Risk, ARRIVAL_DECAY);
 	}
 
 	void Publish(int Tick, float Divergence)
@@ -125,18 +172,14 @@ public:
 		if(Tick < m_Predicted)
 			return;
 		// 已显示区间的两个端点固定不动，避免在同一 tick 内甩钩重演让画面倒退。
-		Divergence = std::clamp(Divergence, 0.0f, 1.0f);
+		m_Divergence.Observe(Tick, std::clamp(Divergence, 0.0f, 1.0f), BRANCH_DECAY);
 		if(Tick == m_Predicted)
-		{
-			m_Divergence = std::max(m_Divergence, Divergence);
 			return;
-		}
 		m_StartLead = m_EndLead;
 		m_Predicted = Tick;
-		m_Divergence = std::max(m_Divergence * 0.75f, Divergence);
-		if((int64_t)Tick - m_LastTiming > SERVER_TICK_SPEED)
-			m_ArrivalRisk = 0.0f;
-		const float Risk = std::max({m_Correction, m_ArrivalRisk * 0.75f, m_Divergence * (0.30f + 0.70f * m_ArrivalRisk)});
+		const float Arrival = m_ArrivalRisk.At(Tick, ARRIVAL_DECAY);
+		const float Risk = std::max({m_Correction.At(Tick, CORRECTION_DECAY), Arrival * 0.75f,
+			m_Divergence.m_Value * (0.30f + 0.70f * Arrival)});
 		const float Desired = 1.0f - 0.75f * Risk;
 		m_EndLead = std::clamp(Desired, m_StartLead - 0.125f, m_StartLead + 0.025f);
 	}

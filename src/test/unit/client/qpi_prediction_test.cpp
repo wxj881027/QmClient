@@ -3,51 +3,58 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
+
 TEST(QpiClock, OnlyTheEarliestPredictionAtTheIdenticalTickIsCompared)
 {
 	CQpiClock Clock;
 	Clock.Bind(0, 7, 1000);
 	SQpiOutcome Prediction{};
 	Prediction.m_X = 80;
-	Clock.Record(1004, Prediction);
+	Clock.Record(1004, [&] { return Prediction; });
 	Prediction.m_X = 240;
-	Clock.Record(1004, Prediction);
-	EXPECT_FALSE(Clock.Confirm(1003, Prediction, true));
-	EXPECT_TRUE(Clock.Confirm(1004, Prediction, true));
-	EXPECT_FALSE(Clock.Confirm(1004, Prediction, true));
+	Clock.Record(1004, [&] { return Prediction; });
+	const auto Read = [&](int) { return std::optional{Prediction}; };
+	EXPECT_FALSE(Clock.Confirm(1003, Read));
+	EXPECT_TRUE(Clock.Confirm(1004, Read));
+	EXPECT_FALSE(Clock.Confirm(1004, Read));
 	Clock.Publish(1006, 0.0f);
 	EXPECT_LT(Clock.Lead(1.0f), 1.0f);
-	EXPECT_FALSE(Clock.Confirm(1004 + SERVER_TICK_SPEED * 2, Prediction, true));
+	EXPECT_FALSE(Clock.Confirm(1004 + SERVER_TICK_SPEED * 2, Read));
 }
 
 TEST(QpiClock, IdentityAndSnapshotRewindDiscardAllOldEvidence)
 {
 	CQpiClock Clock;
+	const auto Record = [] { return SQpiOutcome{}; };
+	const auto Read = [](int) { return std::optional{SQpiOutcome{}}; };
 	Clock.Bind(0, 4, 205);
-	Clock.Record(210, {});
+	Clock.Record(210, Record);
 	Clock.ObserveArrival(0, 211, -5);
 	Clock.Bind(1, 4, 205);
-	EXPECT_FALSE(Clock.Confirm(210, {}, true));
+	EXPECT_FALSE(Clock.Confirm(210, Read));
 	Clock.Publish(211, 0.0f);
 	EXPECT_EQ(Clock.Lead(1.0f), 1.0f);
-	Clock.Record(213, {});
+	Clock.Record(213, Record);
 	Clock.Bind(1, 5, 211);
-	EXPECT_FALSE(Clock.Confirm(213, {}, true));
-	Clock.Record(214, {});
+	EXPECT_FALSE(Clock.Confirm(213, Read));
+	Clock.Record(214, Record);
 	Clock.Bind(1, 5, 200);
-	EXPECT_FALSE(Clock.Confirm(214, {}, true));
+	EXPECT_FALSE(Clock.Confirm(214, Read));
 }
 
 TEST(QpiClock, CorrectionRecognizesHookTargetAndOnlyUsesKnownFreezeState)
 {
 	CNetObj_CharacterCore Core{};
 	Core.m_HookedPlayer = 3;
-	const auto A = SQpiOutcome::Read(Core, true, false);
-	const auto B = SQpiOutcome::Read(Core, false, false);
-	EXPECT_EQ(A.Difference(B, false), 0.0f);
-	EXPECT_EQ(A.Difference(B, true), 1.0f);
+	CNetObj_DDNetCharacter Data{};
+	Data.m_FreezeEnd = 35;
+	const auto A = SQpiOutcome::Read(Core, SQpiFreeze::Snapshot(Data, 25));
+	const auto B = SQpiOutcome::Read(Core, SQpiFreeze::Snapshot(Data, 35));
+	EXPECT_EQ(A.Difference(SQpiOutcome::Read(Core, {})), 0.0f);
+	EXPECT_EQ(A.Difference(B), 1.0f);
 	Core.m_HookedPlayer = 6;
-	EXPECT_EQ(A.Difference(SQpiOutcome::Read(Core, true, false), false), 1.0f);
+	EXPECT_EQ(A.Difference(SQpiOutcome::Read(Core, {})), 1.0f);
 }
 
 TEST(QpiClock, MoreRenderFramesAndRepeatedRepliesCannotChangeTheVisualClock)
@@ -152,5 +159,135 @@ TEST(QpiClock, LargeMapCoordinatesKeepSingleUnitCorrections)
 	A.m_X = 2147483600;
 	auto B = A;
 	--B.m_X;
-	EXPECT_FLOAT_EQ(A.Difference(B, false), 1.0f / 14.0f);
+	EXPECT_FLOAT_EQ(A.Difference(B), 1.0f / 14.0f);
+}
+
+TEST(QpiFreeze, ComparesReleaseAtTheCorrectTickAndIgnoresMissingAreaFlags)
+{
+	CNetObj_DDNetCharacter Data{};
+	Data.m_FreezeEnd = 210;
+	const auto Early = SQpiFreeze::Snapshot(Data, 60);
+	const auto Almost = SQpiFreeze::Snapshot(Data, 208);
+	EXPECT_LT(Early.Difference(SQpiFreeze::Snapshot(Data, 61)), 0.01f);
+	EXPECT_EQ(Almost.Difference(SQpiFreeze::Snapshot(Data, 207)), 1.0f);
+	EXPECT_EQ(Almost.Difference(SQpiFreeze::Snapshot(Data, 210)), 1.0f);
+	Data.m_Flags = CHARACTERFLAG_IN_FREEZE;
+	EXPECT_GT(Almost.Difference(SQpiFreeze::Snapshot(Data, 208)), 0.0f);
+	Data.m_FreezeStart = -1;
+	EXPECT_EQ(Almost.Difference(SQpiFreeze::Snapshot(Data, 208)), 0.0f);
+	Data.m_Flags = CHARACTERFLAG_MOVEMENTS_DISABLED;
+	EXPECT_EQ(Almost.Difference(SQpiFreeze::Snapshot(Data, 208)), 1.0f);
+	Data.m_Flags = 0;
+	Data.m_FreezeEnd = -1;
+	EXPECT_EQ(Almost.Difference(SQpiFreeze::Snapshot(Data, 208)), 1.0f);
+}
+
+TEST(QpiClock, HammerWakeupCorrectionUsesOnlyTheFirstRecordedInteraction)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 7, 100);
+	SQpiOutcome Awake{};
+	Awake.m_Freeze = SQpiFreeze::Snapshot({}, 105);
+	ASSERT_TRUE(Clock.Record(105, [&] { return Awake; }));
+	Clock.RecordPeer(105, 13, Awake);
+	EXPECT_FALSE(Clock.Record(105, [] {
+		ADD_FAILURE() << "unexpected recapture";
+		return SQpiOutcome{};
+	}));
+	int Reads = 0;
+	EXPECT_TRUE(Clock.Confirm(105, [&](int Id) {
+		++Reads;
+		EXPECT_TRUE(Id == 7 || Id == 13);
+		auto Actual = Awake;
+		if(Id == 13)
+			Actual.m_Freeze.m_Remaining = 5;
+		return std::optional{Actual};
+	}));
+	EXPECT_EQ(Reads, 2);
+	Clock.Publish(108, 0.0f);
+	EXPECT_LT(Clock.Lead(1.0f), 1.0f);
+}
+
+TEST(QpiClock, ReusedOrMissingPeerSlotsDoNotAffectLaterCorrections)
+{
+	CQpiClock Clock;
+	Clock.Bind(1, 0, 100);
+	ASSERT_TRUE(Clock.Record(104, [] { return SQpiOutcome{}; }));
+	Clock.RecordPeer(104, 3, {});
+	Clock.RecordPeer(104, 5, {});
+	Clock.Forget(3);
+	int Reads = 0;
+	ASSERT_TRUE(Clock.Confirm(104, [&](int Id) -> std::optional<SQpiOutcome> {
+		++Reads;
+		EXPECT_NE(Id, 3);
+		if(Id == 5)
+			return std::nullopt;
+		return SQpiOutcome{};
+	}));
+	EXPECT_EQ(Reads, 2);
+	Clock.Publish(106, 0.0f);
+	EXPECT_EQ(Clock.Lead(1.0f), 1.0f);
+}
+
+TEST(QpiClock, PeerHistoryEvictionNeverSubstitutesSamplesFromAnotherTick)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 0, 120);
+	for(int Tick = 121; Tick < 141; ++Tick)
+	{
+		ASSERT_TRUE(Clock.Record(Tick, [] { return SQpiOutcome{}; }));
+		for(int Id = 1; Id < MAX_CLIENTS; ++Id)
+		{
+			SQpiOutcome Other{};
+			Other.m_X = Tick;
+			Clock.RecordPeer(Tick, Id, Other);
+		}
+	}
+	int Reads = 0;
+	const auto Read = [&](int Id) {
+		++Reads;
+		SQpiOutcome Other{};
+		if(Id)
+			Other.m_X = 140;
+		return std::optional{Other};
+	};
+	EXPECT_TRUE(Clock.Confirm(121, Read));
+	EXPECT_EQ(Reads, 1);
+	Reads = 0;
+	EXPECT_TRUE(Clock.Confirm(140, Read));
+	EXPECT_EQ(Reads, MAX_CLIENTS);
+	Clock.Publish(142, 0.0f);
+	EXPECT_EQ(Clock.Lead(1.0f), 1.0f);
+}
+
+TEST(QpiClock, StableSamplesRecoverAtTheSameRateWithSparseRepliesAndSnapshots)
+{
+	CQpiClock Frequent, Sparse;
+	for(auto *pClock : {&Frequent, &Sparse})
+	{
+		pClock->Bind(0, 1, 100);
+		pClock->ObserveArrival(0, 102, -2);
+		ASSERT_TRUE(pClock->Record(102, [] { return SQpiOutcome{}; }));
+		ASSERT_TRUE(pClock->Confirm(102, [](int) {
+			SQpiOutcome Moved{};
+			Moved.m_X = 14;
+			return std::optional{Moved};
+		}));
+		pClock->Publish(102, 0.0f);
+	}
+	for(int Tick = 103; Tick < 190; ++Tick)
+	{
+		for(auto *pClock : {&Frequent, &Sparse})
+		{
+			if(pClock == &Frequent || Tick % 8 == 0)
+			{
+				pClock->ObserveArrival(0, Tick, 8);
+				ASSERT_TRUE(pClock->Record(Tick, [] { return SQpiOutcome{}; }));
+				ASSERT_TRUE(pClock->Confirm(Tick, [](int) { return std::optional{SQpiOutcome{}}; }));
+			}
+			pClock->Publish(Tick, 0.0f);
+		}
+		EXPECT_NEAR(Frequent.Lead(1.0f), Sparse.Lead(1.0f), 0.00001f);
+	}
+	EXPECT_GT(Sparse.Lead(1.0f), 0.98f);
 }
