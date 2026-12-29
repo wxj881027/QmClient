@@ -84,12 +84,6 @@ void CRankGhost::UpdateViewTimeline() {}
 void CRankGhost::DispatchViewEvent(const SViewEvent &Event) { (void)Event; }
 void CRankGhost::DispatchViewMessage(const SViewMessage &Msg) { (void)Msg; }
 void CRankGhost::ApplyViewSwitchState(const SViewSwitchState &State) { (void)State; }
-void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int SwitchTeam)
-{
-	(void)pSnapshot;
-	(void)RelTick;
-	(void)SwitchTeam;
-}
 bool CRankGhost::LoadViewTimeline() { return false; }
 bool CRankGhost::ViewTimelinePath(char *pBuf, size_t BufSize) const
 {
