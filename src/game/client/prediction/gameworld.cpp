@@ -272,9 +272,17 @@ struct CGameWorld::SCharacterGrid
 template<typename F>
 void CGameWorld::QueryArea(int Type, vec2 From, vec2 To, float Radius, F &&Visit)
 {
-	if(Type == ENTTYPE_CHARACTER && m_pCharacterGrid && m_pCharacterGrid->Query(From, To, Radius, Visit))
+	if(Type != ENTTYPE_CHARACTER)
+	{
+		QueryEntities(Type, Visit);
 		return;
-	QueryEntities(Type, Visit);
+	}
+	// 死亡角色仍供回滚和镜头查询，但不得拦截弹道或占用队伍的爆炸名额。
+	auto VisitAlive = [&](CEntity *pEntity) {
+		return static_cast<CCharacter *>(pEntity)->m_PredictedDead || Visit(pEntity);
+	};
+	if(!m_pCharacterGrid || !m_pCharacterGrid->Query(From, To, Radius, VisitAlive))
+		QueryEntities(Type, VisitAlive);
 }
 
 template<typename F>
@@ -824,10 +832,15 @@ void CGameWorld::Tick()
 	CQmAxiomQuadTimeScope QuadTime(m_pCollision, GameTick(), GameTickSpeed());
 	// 非角色实体只查强弱顺序。角色阶段重建为核心坐标，随本轮移动增量补入。
 	SCharacterGrid Grid(*this);
-	for(int i = 0; i < NUM_ENTTYPES; i++)
+	// 服务端把新炮弹插在地图激光之前。解冻弹与光束同拍命中时，先解冻再由光束冻结。
+	static constexpr int s_aTickOrder[] = {
+		ENTTYPE_PROJECTILE, ENTTYPE_LASER, ENTTYPE_PLASMA, ENTTYPE_DOOR, ENTTYPE_DRAGGER,
+		ENTTYPE_LIGHT, ENTTYPE_GUN, ENTTYPE_PICKUP, ENTTYPE_FLAG, ENTTYPE_CHARACTER};
+	static_assert(std::size(s_aTickOrder) == NUM_ENTTYPES);
+	for(int i : s_aTickOrder)
 	{
 		// 旧炮弹先移动，新炮弹只在发射点入链，下一 tick 才第一次移动。
-		if(i == ENTTYPE_PLASMA + 1 && m_PracticeGuns.Size())
+		if(i == ENTTYPE_PICKUP && m_PracticeGuns.Size())
 			m_PracticeGuns.Tick(*this);
 		if(i == ENTTYPE_CHARACTER)
 			Grid.BeginPhysics();
@@ -1024,7 +1037,7 @@ CEntity *CGameWorld::GetEntity(int Id, int EntityType)
 	return nullptr;
 }
 
-void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage, int ActivatedTeam, CClientMask Mask, int Id)
+void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage, int ActivatedTeam, CClientMask Mask, int Id, EExplosionOrigin Origin)
 {
 	if(Owner < 0 && m_WorldConfig.m_IsSolo && !(Weapon == WEAPON_SHOTGUN && m_WorldConfig.m_IsDDRace))
 		return;
@@ -1032,7 +1045,7 @@ void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage,
 	if(m_WorldConfig.m_IsDDRace && m_WorldConfig.m_PredictDDRace)
 	{
 		// vanilla has different projectile physics
-		CreatePredictedExplosionEvent(Pos, Id, Owner);
+		CreatePredictedExplosionEvent(Pos, Id, Owner, Origin);
 	}
 
 	constexpr float Radius = 135.0f;
@@ -1044,6 +1057,9 @@ void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage,
 	// 同次爆炸只改变速度、受击记录和预测干扰标记，发射者的区域与命中权限保持不变。
 	CCharacter *pOwnerChar = GetCharacterById(Owner);
 	const float Strength = pOwnerChar ? pOwnerChar->GetTuning(pOwnerChar->CurrentTuneZone())->m_ExplosionStrength : GlobalTuning()->m_ExplosionStrength;
+	// 服务器保留原发射者的调参区，但死亡后按无存活角色处理命中权限。
+	if(pOwnerChar && pOwnerChar->m_PredictedDead)
+		pOwnerChar = nullptr;
 	const bool CanHitOthers = pOwnerChar ? !pOwnerChar->GrenadeHitDisabled() : g_Config.m_SvHit;
 	const bool LimitPerTeam = !CanHitOthers || NoDamage;
 	CClientIdSet HitTeams;
@@ -1257,7 +1273,7 @@ catch(const std::bad_alloc &)
 	m_SnapshotUpdateFailed = true;
 }
 
-void CGameWorld::NetObjAdd(int ObjId, const CLaserData &Data)
+void CGameWorld::NetObjAdd(int ObjId, const CLaserData &Data, const CLaserData *pPrevious)
 try
 {
 	if(m_SnapshotUpdateFailed || !Data.HasValidPositions() || !IsLocalTeam(Data.m_Owner) || !Data.m_Predict)
@@ -1308,13 +1324,24 @@ try
 	else if(Data.m_Type == LASERTYPE_PLASMA)
 	{
 		auto *pPlasma = static_cast<CPlasma *>(GetEntity(ObjId, ENTTYPE_PLASMA));
-		if(pPlasma && pPlasma->Match(Data))
+		const auto *pTarget = GetCharacterById(Data.m_Owner);
+		if(!pTarget || pTarget->m_PredictedDead)
 		{
-			pPlasma->Keep();
-			pPlasma->Read(&Data);
+			if(pPlasma)
+				pPlasma->Reset();
 			return;
 		}
-		SpawnPlasma(ObjId, Data);
+		if(pPlasma && pPlasma->MatchesSnapshot(Data))
+		{
+			pPlasma->Keep();
+			pPlasma->ReadSnapshot(Data, pPrevious);
+			return;
+		}
+		auto *pNew = NewEntity<CPlasma>(ObjId, &Data);
+		pNew->ReadSnapshot(Data, pPrevious);
+		if(pPlasma)
+			pPlasma->Reset();
+		InsertEntity(pNew);
 	}
 }
 catch(const std::bad_alloc &)
@@ -1401,6 +1428,7 @@ void CGameWorld::ResetDoorCollision(int TickSpeed)
 bool CGameWorld::NetObjEnd()
 {
 	m_ReadingSnapshot = false;
+	m_PlasmaSnapshot = {};
 	if(m_SnapshotUpdateFailed)
 	{
 		// 角色和实体可能已经部分更新，先撤销门写入，再清空本次预测结果。
@@ -1429,6 +1457,7 @@ bool CGameWorld::NetObjEnd()
 			pHookedChar->SetMarkedForDestroy(false);
 		}
 	}
+	const bool CheckPlasmaTargets = m_aEntities[ENTTYPE_PLASMA].m_pFirst && (m_aEntities[ENTTYPE_CHARACTER].m_PendingRemoval || !m_CharacterIdsUnique);
 	RemoveEntities();
 	ResetDoorCollision();
 
@@ -1441,6 +1470,20 @@ bool CGameWorld::NetObjEnd()
 	}
 	if(!m_PendingHookLinks.empty())
 		ResolvePendingHooks();
+	// 导入炮弹时还能查到待删角色。等钩子续留和重名索引确定后再清理失去目标的实战弹。
+	if(CheckPlasmaTargets)
+	{
+		CEntityIterator Plasmas(this, ENTTYPE_PLASMA);
+		Plasmas.AllowEntityRemoval();
+		while(auto *pEntity = Plasmas.Next())
+		{
+			if(!pEntity->m_pStorage)
+				continue;
+			auto *pPlasma = static_cast<CPlasma *>(pEntity);
+			if(pPlasma->m_Observation && !GetCharacterById(pPlasma->m_ForClientId))
+				pPlasma->Destroy();
+		}
+	}
 	return true;
 }
 
@@ -2464,6 +2507,7 @@ void CGameWorld::ResetForReplacement(const CGameWorld &From, const SPreparedCopy
 	m_MoverPhase = From.m_MoverPhase;
 	m_LocalClientId = From.m_LocalClientId;
 	m_ReadingSnapshot = From.m_ReadingSnapshot;
+	m_PlasmaSnapshot = m_ReadingSnapshot ? From.m_PlasmaSnapshot : decltype(m_PlasmaSnapshot){};
 	m_SnapshotUpdateFailed = From.m_SnapshotUpdateFailed;
 	m_PendingHookLinks = From.m_PendingHookLinks;
 	// 所有分支都保留完整拾取物链，源世界和各分叉只需共同确认一次运动数量。
@@ -2552,6 +2596,7 @@ void CGameWorld::Clear()
 {
 	DetachPrediction();
 	m_ReadingSnapshot = false;
+	m_PlasmaSnapshot = {};
 	m_PendingHookLinks.clear();
 	ClearEntities(nullptr);
 	m_PracticeGuns = {};
@@ -2739,10 +2784,11 @@ bool CGameWorld::ClaimImmediateSound(vec2 Pos, int SoundId, int Id)
 	return true;
 }
 
-void CGameWorld::CreatePredictedExplosionEvent(vec2 Pos, int Id, int Owner)
+void CGameWorld::CreatePredictedExplosionEvent(vec2 Pos, int Id, int Owner, EExplosionOrigin Origin)
 {
 	CPredictedEvent Event(NETEVENTTYPE_EXPLOSION, Pos, Id, GameTick());
 	Event.m_VisualOwner = Owner;
+	Event.m_ExplosionOrigin = Origin;
 	CreatePredictedEvent(Event);
 }
 

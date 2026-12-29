@@ -13,6 +13,14 @@
 #include <utility>
 #include <vector>
 
+// 服务器只发爆炸位置，练习世界还能区分同一发炮弹撞人和撞墙产生的两次爆炸。
+enum class EExplosionOrigin : uint8_t
+{
+	DEFAULT,
+	PRACTICE_CHARACTER,
+	PRACTICE_WALL,
+};
+
 class CPredictedEvent
 {
 public:
@@ -26,6 +34,7 @@ public:
 	int m_HammerFire = -1; // 挥锤与各目标命中共享的按下计数，-1 表示没有按键边沿。
 	bool m_Handled = false;
 	bool m_ServerConfirmed = false;
+	EExplosionOrigin m_ExplosionOrigin = EExplosionOrigin::DEFAULT;
 
 	CPredictedEvent(int EventId, vec2 Pos, int Id, int Tick, int ExtraInfo = -1) :
 		m_EventId(EventId), m_Pos(Pos), m_Id(Id), m_Tick(Tick), m_ExtraInfo(ExtraInfo)

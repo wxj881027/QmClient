@@ -159,9 +159,23 @@ public:
 			}
 			case NETOBJTYPE_LASER:
 			case NETOBJTYPE_DDNETLASER:
+			{
 				m_Objects.m_HasLasers = true;
-				vOrdered.push_back({Item, nullptr, nullptr, EKind::LASER});
+				const void *pPrevious = nullptr;
+				if constexpr(!std::is_same_v<FPrevious, std::nullptr_t>)
+				{
+					// 只给有明确类型的炮弹取上次位置。普通激光、门和回放不需要额外查找。
+					if(View.m_State == IClient::STATE_ONLINE && Item.m_Type == NETOBJTYPE_DDNETLASER &&
+						Item.m_pData && Item.m_DataSize >= static_cast<int>(sizeof(CNetObj_DDNetLaser)))
+					{
+						const auto *pLaser = static_cast<const CNetObj_DDNetLaser *>(Item.m_pData);
+						if(pLaser->m_Type == LASERTYPE_PLASMA && !(pLaser->m_Flags & LASERFLAG_NO_PREDICT))
+							pPrevious = Previous(Item.m_Type, Item.m_Id);
+					}
+				}
+				vOrdered.push_back({Item, nullptr, pPrevious, EKind::LASER});
 				break;
+			}
 			case NETEVENTTYPE_DEATH:
 				RecordDeath(Item, m_Deaths);
 				[[fallthrough]];

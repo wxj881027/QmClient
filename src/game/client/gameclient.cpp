@@ -7432,6 +7432,10 @@ void CGameClient::UpdatePrediction()
 		m_GameWorld.ReorderCharacters(m_CharOrder);
 	}
 
+	// 机关炮弹暂停时不移动，发射拍也不变。补拍前先标明这次收包的连接和暂停状态。
+	m_GameWorld.m_PlasmaSnapshot = {g_Config.m_ClDummy, Client()->PrevGameTick(g_Config.m_ClDummy),
+		m_Snap.m_pGameInfoObj && (m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED)};
+
 	// advance the gameworld to the current gametick
 	if(pLocalChar && absolute(m_GameWorld.GameTick() - Client()->GameTick(g_Config.m_ClDummy)) < Client()->GameTickSpeed())
 	{

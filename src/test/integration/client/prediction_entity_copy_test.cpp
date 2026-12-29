@@ -112,6 +112,16 @@ namespace
 
 	void PopulateAreaQueryWorld(CPredictionTestWorld &World, int Count, int PickupCount = 8)
 	{
+		// 查询需要存活且不移动的角色，保留测试设定的亚像素边界和冻结时间。
+		class CStationaryCharacter final : public CCharacter
+		{
+		public:
+			using CCharacter::CCharacter;
+			void PreTick() override {}
+			void Tick() override {}
+			void TickDeferred() override {}
+		};
+
 		CNetObj_Character Data{};
 		Data.m_HookedPlayer = -1;
 		Data.m_Weapon = WEAPON_HAMMER;
@@ -120,10 +130,7 @@ namespace
 		{
 			Data.m_X = Id < 2 ? 128 : 512 + 4 * Id;
 			Data.m_Y = Id < 2 ? 127 + 2 * Id : 512;
-			auto *pChar = new CCharacter(&World, Id, &Data);
-			// 保持查询坐标不动，避免引入对实际地图移动和预测输入的依赖。
-			pChar->m_PredictedDead = true;
-			World.InsertEntity(pChar, true);
+			World.InsertEntity(new CStationaryCharacter(&World, Id, &Data), true);
 		}
 		CPickupData Pickup{};
 		Pickup.m_Type = POWERUP_WEAPON;

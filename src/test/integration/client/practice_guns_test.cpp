@@ -117,6 +117,103 @@ TEST(PracticeGuns, TileControlsFreezeUnfreezeExplosionAndFirstMovement)
 	}
 }
 
+TEST(PracticeGuns, ThawingShotActsBeforeStationaryFreezeBeam)
+{
+	for(bool Frozen : {false, true})
+	{
+		SCOPED_TRACE(Frozen);
+		SScenario S;
+		S.m_Map.SetGameTile(2, 2, ENTITY_OFFSET + ENTITY_PLASMAU);
+		ASSERT_EQ(S.Build(), 1);
+		auto *pTarget = S.Add(0, 104);
+		Step(S.m_World, 101);
+		ASSERT_EQ(Shots(S.m_World).size(), 1u);
+		if(Frozen)
+			ASSERT_TRUE(pTarget->Freeze(2));
+		auto *pLight = S.m_World.SpawnLight(vec2(104, 48), 0.0f, 64, 0, 0);
+		pLight->m_CurveLength = 64;
+		pLight->RefreshGeometry();
+		Step(S.m_World, 102);
+		EXPECT_TRUE(Shots(S.m_World).empty());
+		EXPECT_EQ(pTarget->Core()->m_FreezeStart, 102);
+		EXPECT_GT(pTarget->m_FreezeTime, 0);
+	}
+}
+
+TEST(PracticeGuns, DeadPlayerCannotInterceptTheBeamOrConsumeTheTeamImpulse)
+{
+	for(bool Crowded : {false, true})
+	{
+		SCOPED_TRACE(Crowded);
+		SScenario S;
+		auto *pTarget = S.Add(0, 104);
+		auto *pDead = S.Add(1, 81);
+		pDead->m_PredictedDead = true;
+		if(Crowded)
+		{
+			for(int Id = 2; Id < 20; ++Id)
+				S.Add(Id, 400, 1);
+			for(int i = 0; i < 8; ++i)
+			{
+				auto *pLight = S.m_World.SpawnLight(vec2(81, 48), 0.0f, 64, 0, 0);
+				pLight->m_CurveLength = 64;
+				pLight->RefreshGeometry();
+			}
+		}
+
+		vec2 Hit;
+		EXPECT_EQ(S.m_World.IntersectCharacter(vec2(40, 80), vec2(160, 80), 0.0f, Hit, nullptr), pTarget);
+		S.m_World.CreateExplosion(vec2(80, 80), -1, WEAPON_GRENADE, true, -1, CClientMask().set());
+		EXPECT_GT(pTarget->Core()->m_Vel.x, 0.0f);
+		EXPECT_EQ(pDead->Core()->m_Vel.x, 0.0f);
+		Step(S.m_World, 101);
+		EXPECT_EQ(pDead->m_FreezeTime, 0);
+		if(Crowded)
+			EXPECT_GT(pTarget->m_FreezeTime, 0);
+		EXPECT_EQ(S.m_World.GetCharacterById(1), pDead);
+	}
+}
+
+TEST(PracticeGuns, SameShotHittingTeeAndWallKeepsBothEffectsAcrossReplay)
+{
+	SScenario S;
+	S.m_World.m_WorldConfig.m_IsDDRace = true;
+	S.m_World.m_WorldConfig.m_PredictEvents = true;
+	S.m_World.m_GameTick = 102;
+	S.m_Map.SetGameTile(3, 2, TILE_NOLASER);
+	auto *pTarget = S.Add(0, 104);
+	CLaserData Shot{};
+	Shot.m_Type = LASERTYPE_PLASMA;
+	Shot.m_Owner = 0;
+	Shot.m_From = Shot.m_To = vec2(95, 80);
+	Shot.m_StartTick = 101;
+	Shot.m_Subtype = 1;
+	auto Launch = [&](int Id) {
+		S.m_World.SpawnPlasma(Id, Shot);
+		auto *pShot = S.m_World.GetEntity(Id, CGameWorld::ENTTYPE_PLASMA);
+		ASSERT_NE(pShot, nullptr);
+		pShot->Tick();
+		pShot->Destroy();
+	};
+
+	Launch(100000);
+	const auto &Events = S.m_World.m_PredictedEvents.Entries();
+	ASSERT_EQ(Events.size(), 2u);
+	EXPECT_EQ(Events[0].m_ExplosionOrigin, EExplosionOrigin::PRACTICE_CHARACTER);
+	EXPECT_EQ(Events[1].m_ExplosionOrigin, EExplosionOrigin::PRACTICE_WALL);
+	for(const auto &Event : Events)
+	{
+		EXPECT_EQ(Event.m_EventId, NETEVENTTYPE_EXPLOSION);
+		EXPECT_EQ(Event.m_VisualOwner, 0);
+		EXPECT_EQ(Event.m_Pos, vec2(96, 80));
+	}
+	EXPECT_FLOAT_EQ(pTarget->Core()->m_Vel.x, 4.0f * S.m_World.GlobalTuning()->m_ExplosionStrength);
+	Launch(100000);
+	EXPECT_EQ(S.m_World.m_PredictedEvents.Entries().size(), 2u);
+	Launch(100001);
+	EXPECT_EQ(S.m_World.m_PredictedEvents.Entries().size(), 4u);
+}
+
 TEST(PracticeGuns, SuperPlayerNearBlastCannotAbsorbTargetImpulse)
 {
 	SScenario S;

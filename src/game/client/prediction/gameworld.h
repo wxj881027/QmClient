@@ -179,7 +179,7 @@ public:
 	}
 
 	// from gamecontext
-	void CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage, int ActivatedTeam, CClientMask Mask, int Id = -1);
+	void CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage, int ActivatedTeam, CClientMask Mask, int Id = -1, EExplosionOrigin Origin = EExplosionOrigin::DEFAULT);
 
 	// for client side prediction
 	struct SWorldConfig
@@ -210,6 +210,14 @@ public:
 
 	int m_LocalClientId = -1;
 
+	// 只在实战快照的补拍和导入期间有效。分支复制不继承本次收包的时钟。
+	struct SPlasmaSnapshot
+	{
+		int m_Connection = -1;
+		int m_PreviousTick = -1;
+		bool m_Paused = false;
+	} m_PlasmaSnapshot;
+
 	bool IsLocalTeam(int OwnerId) const;
 	void OnModified() const;
 	void NetObjBegin(const CTeamsCore &Teams, int LocalClientId);
@@ -219,7 +227,7 @@ public:
 	void NetObjAdd(int ObjId, int ObjType, const void *pObjData, const CNetObj_EntityEx *pDataEx);
 	void NetObjAdd(int ObjId, const CProjectileData &Data);
 	void NetObjAdd(int ObjId, const CPickupData &Data);
-	void NetObjAdd(int ObjId, const CLaserData &Data);
+	void NetObjAdd(int ObjId, const CLaserData &Data, const CLaserData *pPrevious = nullptr);
 	// 指定 TickSpeed 时按本世界的物理时钟裁剪门线，离开时恢复外部时钟。默认沿用当前采样时间。
 	void ResetDoorCollision(int TickSpeed = 0);
 	// 返回本次快照是否完整重建。失败时已清理实体、索引和门碰撞。
@@ -287,7 +295,7 @@ public:
 	bool CheckPredictedHammerHitHandledLoose(int AttackerId, vec2 Pos, int Tick, bool *pUnplayedMatch = nullptr, int TargetId = -1);
 
 	void CreatePredictedSound(vec2 Pos, int SoundId, int Id = -1, int HammerFire = -1);
-	void CreatePredictedExplosionEvent(vec2 Pos, int Id = -1, int Owner = -1);
+	void CreatePredictedExplosionEvent(vec2 Pos, int Id = -1, int Owner = -1, EExplosionOrigin Origin = EExplosionOrigin::DEFAULT);
 	void CreatePredictedHammerHitEvent(vec2 Pos, int Id = -1, int TargetId = -1, int HammerFire = -1);
 	void CreatePredictedDamageIndEvent(vec2 Pos, float Angle, int Amount, int Id = -1, int Owner = -1);
 	// 本地跳跃和钩子直接反馈，和快照确认共用事件身份。返回 true 时才播放并记录一次。
@@ -585,6 +593,10 @@ inline bool QmPredictedEventMatchesForCreation(const CGameWorld::CPredictedEvent
 {
 	if(!Existing.HasValidPosition() || !NewEvent.HasValidPosition() || Existing.m_EventId != NewEvent.m_EventId || Existing.m_ExtraInfo != NewEvent.m_ExtraInfo)
 		return false;
+	if(Existing.m_ExplosionOrigin != NewEvent.m_ExplosionOrigin)
+		return false;
+	if(NewEvent.m_ExplosionOrigin != EExplosionOrigin::DEFAULT)
+		return Existing.m_Id == NewEvent.m_Id && Existing.m_Tick == NewEvent.m_Tick;
 	if(Existing.m_HammerFire >= 0 && NewEvent.m_HammerFire >= 0)
 		return QmSameHammerPress(Existing, NewEvent);
 

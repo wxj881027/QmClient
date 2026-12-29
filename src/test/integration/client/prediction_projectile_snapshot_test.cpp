@@ -4,6 +4,7 @@
 #include <game/client/components/qmclient/snapshot_entities.h>
 #include <game/client/laser_data.h>
 #include <game/client/prediction/entities/laser.h>
+#include <game/client/prediction/entities/plasma.h>
 #include <game/client/prediction/entities/projectile.h>
 #include <game/client/projectile_data.h>
 #include <game/collision.h>
@@ -300,4 +301,301 @@ TEST(PredictionProjectileSnapshot, LaserClaimTruncatesOnlyTheMatchingLocalBeam)
 	EXPECT_EQ(World.FindMatch(11, Beam), pMatch);
 	EXPECT_EQ(pMatch->m_Pos, Beam.m_To);
 	EXPECT_EQ(pFirst->m_Pos, Other.m_To);
+}
+
+namespace
+{
+	struct SPlasmaView
+	{
+		CPredictionCollisionMap m_Map;
+		CLayers m_Layers;
+		CCollision m_Collision;
+		CPredictionTestWorld m_World;
+		CNetObj_DDNetLaser m_Shot{};
+		CNetObj_Character m_Target{};
+
+		SPlasmaView()
+		{
+			m_Layers.Init(&m_Map, false);
+			m_Collision.Init(&m_Layers);
+			m_World.Init(&m_Collision, m_World.TuningList(), nullptr);
+			m_World.m_WorldConfig.m_PredictWeapons = true;
+			m_World.m_WorldConfig.m_PredictFreeze = true;
+			m_World.TuningList()->m_Gravity = 0.0f;
+			m_Shot.m_Type = LASERTYPE_PLASMA;
+			m_Shot.m_Subtype = 2;
+			m_Shot.m_StartTick = 100;
+			m_Shot.m_FromX = m_Shot.m_ToX = 80;
+			m_Shot.m_FromY = m_Shot.m_ToY = 80;
+			m_Target.m_HookedPlayer = -1;
+			m_Target.m_Weapon = WEAPON_HAMMER;
+			m_Target.m_X = 400;
+			m_Target.m_Y = 80;
+		}
+
+		void Publish(int Tick, CGameWorld::SPlasmaSnapshot Clock = {0, -1, false}, const CNetObj_DDNetLaser *pPrevious = nullptr)
+		{
+			m_World.m_GameTick = Tick;
+			m_World.m_PlasmaSnapshot = Clock;
+			CQmSnapshotEntities Cache;
+			Cache.Collect({Clock.m_Connection, IClient::STATE_ONLINE, 1, &m_Shot}, [&](int) { return IClient::CSnapItem{NETOBJTYPE_DDNETLASER, 7, &m_Shot, sizeof(m_Shot)}; }, [&](int Type, int Id) { return Type == NETOBJTYPE_DDNETLASER && Id == 7 ? pPrevious : nullptr; });
+			m_World.NetObjBegin(CTeamsCore{}, 0);
+			m_World.NetCharAdd(0, &m_Target, nullptr, 0, true);
+			Cache.AddToPrediction(m_World);
+			ASSERT_TRUE(m_World.NetObjEnd());
+		}
+
+		CPlasma *Shot()
+		{
+			return static_cast<CPlasma *>(m_World.GetEntity(7, CGameWorld::ENTTYPE_PLASMA));
+		}
+
+		void Step()
+		{
+			++m_World.m_GameTick;
+			m_World.Tick();
+		}
+	};
+}
+
+TEST(PredictionPlasmaSnapshot, LateSightAndRepeatedPublicationRestoreTheSameNextStep)
+{
+	SPlasmaView S;
+	S.m_Shot.m_FromX = S.m_Shot.m_ToX = 137;
+	S.Publish(120);
+	auto *pOriginal = S.Shot();
+	ASSERT_NE(pOriginal, nullptr);
+	for(int i = 0; i < 3; ++i)
+	{
+		S.Step();
+		ASSERT_EQ(S.Shot(), pOriginal);
+		EXPECT_NEAR(S.Shot()->GetPos().x, 143.7275f, 0.001f);
+		EXPECT_FLOAT_EQ(S.Shot()->GetPos().y, 80.0f);
+		S.Publish(120);
+		ASSERT_EQ(S.Shot(), pOriginal);
+		EXPECT_EQ(S.Shot()->GetPos(), vec2(137, 80));
+		EXPECT_EQ(S.Shot()->RenderData().m_StartTick, 100);
+	}
+}
+
+TEST(PredictionPlasmaSnapshot, OnlyPreviousPositionOfSameShotCanOverrideFallbackAim)
+{
+	SPlasmaView S;
+	S.m_Target.m_X = 137;
+	S.m_Target.m_Y = 400;
+	S.m_Shot.m_FromX = S.m_Shot.m_ToX = 137;
+	auto Previous = S.m_Shot;
+	Previous.m_FromX = Previous.m_ToX = 96;
+	const auto Check = [&](const CNetObj_DDNetLaser &Prior, int PriorTick, bool Horizontal) {
+		S.m_World.Clear();
+		S.Publish(120, {0, PriorTick, false}, &Prior);
+		S.Step();
+		ASSERT_NE(S.Shot(), nullptr);
+		EXPECT_NEAR(S.Shot()->GetPos().x, Horizontal ? 143.7275f : 137.0f, 0.001f);
+		EXPECT_NEAR(S.Shot()->GetPos().y, Horizontal ? 80.0f : 86.7275f, 0.001f);
+	};
+	Check(Previous, 110, true);
+	Check(Previous, 120, false);
+	Check(Previous, 99, false);
+	for(auto Field : {&CNetObj_DDNetLaser::m_Owner, &CNetObj_DDNetLaser::m_Subtype,
+		    &CNetObj_DDNetLaser::m_Type, &CNetObj_DDNetLaser::m_SwitchNumber, &CNetObj_DDNetLaser::m_StartTick})
+	{
+		auto Other = Previous;
+		++(Other.*Field);
+		Check(Other, 110, false);
+	}
+	Previous.m_Flags = LASERFLAG_NO_PREDICT;
+	Check(Previous, 110, false);
+}
+
+TEST(PredictionPlasmaSnapshot, SpeculativeMotionAndSameTickCorrectionsNeverTurnAConfirmedShot)
+{
+	SPlasmaView S;
+	S.m_Target.m_X = 80;
+	S.m_Target.m_Y = 400;
+	S.Publish(100);
+	S.Step();
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_EQ(S.Shot()->GetPos(), vec2(80, 81));
+	S.m_Shot.m_FromX = S.m_Shot.m_ToX = 137;
+	S.m_Target.m_X = 137;
+	S.Publish(120);
+	S.m_Shot.m_FromY = S.m_Shot.m_ToY = 110;
+	S.Publish(120);
+	S.Step();
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_NEAR(S.Shot()->GetPos().x, 143.7275f, 0.001f);
+	EXPECT_FLOAT_EQ(S.Shot()->GetPos().y, 110.0f);
+
+	// 切换到分身连接时，同号、同拍的对象也不能借用原视角的飞行方向。
+	S.Publish(120, {1, 119, false});
+	S.Step();
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_FLOAT_EQ(S.Shot()->GetPos().x, 137.0f);
+	EXPECT_NEAR(S.Shot()->GetPos().y, 116.7275f, 0.001f);
+}
+
+TEST(PredictionPlasmaSnapshot, ReusedObjectNumberStartsWithFreshAgeAndDirection)
+{
+	SPlasmaView S;
+	S.Publish(120);
+	S.Step();
+	S.m_Target.m_X = 80;
+	S.m_Target.m_Y = 400;
+	S.m_Shot.m_StartTick = 121;
+	S.Publish(121);
+	S.Step();
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_EQ(S.Shot()->GetPos(), vec2(80, 81));
+	CGameWorld::CEntityIterator Shots(&S.m_World, CGameWorld::ENTTYPE_PLASMA);
+	EXPECT_EQ(Shots.Next(), S.Shot());
+	EXPECT_EQ(Shots.Next(), nullptr);
+}
+
+TEST(PredictionPlasmaSnapshot, PausePreservesAgeAndOnlyObservedStepsCountOnResume)
+{
+	SPlasmaView S;
+	S.m_Shot.m_FromX = S.m_Shot.m_ToX = 96;
+	S.Publish(110);
+	S.m_World.m_PlasmaSnapshot = {0, 110, true};
+	S.Step();
+	S.Step();
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_EQ(S.Shot()->GetPos(), vec2(96, 80));
+	S.Publish(112, {0, 110, true});
+	S.Publish(201, {0, 112, true});
+	S.m_World.m_PlasmaSnapshot = {0, 201, false};
+	for(int i = 0; i < 4; ++i)
+		S.Step();
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_EQ(S.Shot()->GetPos(), vec2(96, 80));
+	// 恢复时四拍间隙中实际只飞了两拍，发射拍仍为 100。
+	S.m_Shot.m_FromX = S.m_Shot.m_ToX = 101;
+	S.Publish(205, {0, 201, false});
+	S.Step();
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_NEAR(S.Shot()->GetPos().x, 104.1384f, 0.001f);
+	EXPECT_EQ(S.Shot()->RenderData().m_StartTick, 100);
+}
+
+TEST(PredictionPlasmaSnapshot, FirstObservationAfterLongPauseUsesMeasuredMotion)
+{
+	SPlasmaView S;
+	auto Previous = S.m_Shot;
+	Previous.m_FromX = Previous.m_ToX = 96;
+	S.m_Shot.m_FromX = S.m_Shot.m_ToX = 137;
+	S.m_Target.m_X = 137;
+	S.m_Target.m_Y = 400;
+	S.Publish(300, {0, 290, false}, &Previous);
+	S.Step();
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_NEAR(S.Shot()->GetPos().x, 143.7275f, 0.001f);
+	EXPECT_FLOAT_EQ(S.Shot()->GetPos().y, 80.0f);
+}
+
+TEST(PredictionPlasmaSnapshot, LastMovementIsKeptButPublicationCannotRestartLifetime)
+{
+	SPlasmaView S;
+	S.Publish(174);
+	S.Step();
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_GT(S.Shot()->GetPos().x, 1000.0f);
+	S.Step();
+	EXPECT_EQ(S.Shot(), nullptr);
+	S.Publish(175);
+	ASSERT_NE(S.Shot(), nullptr);
+	S.Step();
+	EXPECT_EQ(S.Shot(), nullptr);
+}
+
+TEST(PredictionPlasmaSnapshot, PredictedDeathDropsShotBeforeItCanHitNearbyTee)
+{
+	SPlasmaView S;
+	S.Publish(100);
+	auto Other = S.m_Target;
+	Other.m_X = 96;
+	auto *pOther = new CCharacter(&S.m_World, 1, &Other);
+	S.m_World.InsertEntity(pOther);
+	auto *pTarget = S.m_World.GetCharacterById(0);
+	ASSERT_NE(pTarget, nullptr);
+	pTarget->m_PredictedDead = true;
+	S.Step();
+	EXPECT_EQ(S.Shot(), nullptr);
+	EXPECT_EQ(pOther->m_FreezeTime, 0);
+	S.m_World.NetObjAdd(7, NETOBJTYPE_DDNETLASER, &S.m_Shot, nullptr);
+	EXPECT_EQ(S.Shot(), nullptr);
+}
+
+TEST(PredictionPlasmaSnapshot, MissingTargetSurvivesOnlyWhileItIsHeldByAHook)
+{
+	SPlasmaView S;
+	S.Publish(100);
+	auto Hooker = S.m_Target;
+	Hooker.m_X = 320;
+	Hooker.m_HookState = HOOK_GRABBED;
+	Hooker.m_HookedPlayer = 0;
+	Hooker.m_HookX = 400;
+	Hooker.m_HookY = 80;
+	const auto PublishWithoutTarget = [&] {
+		++S.m_World.m_GameTick;
+		S.m_World.m_PlasmaSnapshot = {0, S.m_World.GameTick() - 1, false};
+		S.m_World.NetObjBegin(CTeamsCore{}, 1);
+		S.m_World.NetCharAdd(1, &Hooker, nullptr, 0, true);
+		S.m_World.NetObjAdd(7, NETOBJTYPE_DDNETLASER, &S.m_Shot, nullptr);
+		ASSERT_TRUE(S.m_World.NetObjEnd());
+	};
+	PublishWithoutTarget();
+	ASSERT_NE(S.m_World.GetCharacterById(0), nullptr);
+	EXPECT_NE(S.Shot(), nullptr);
+	Hooker.m_HookState = HOOK_IDLE;
+	Hooker.m_HookedPlayer = -1;
+	PublishWithoutTarget();
+	EXPECT_EQ(S.m_World.GetCharacterById(0), nullptr);
+	EXPECT_EQ(S.Shot(), nullptr);
+}
+
+TEST(PredictionPlasmaSnapshot, CopiedPredictionRetainsItsOwnObservationAcrossSourceCorrections)
+{
+	SPlasmaView S;
+	S.Publish(100);
+	S.m_Shot.m_FromX = S.m_Shot.m_ToX = 137;
+	S.Publish(120);
+	CPredictionTestWorld Branch;
+	ASSERT_TRUE(Branch.CopyWorld(&S.m_World));
+	S.m_Shot.m_FromY = S.m_Shot.m_ToY = 190;
+	S.Publish(120);
+	++Branch.m_GameTick;
+	Branch.Tick();
+	const auto *pCopy = Branch.GetEntity(7, CGameWorld::ENTTYPE_PLASMA);
+	ASSERT_NE(pCopy, nullptr);
+	EXPECT_NEAR(pCopy->GetPos().x, 143.7275f, 0.001f);
+	EXPECT_FLOAT_EQ(pCopy->GetPos().y, 80.0f);
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_EQ(S.Shot()->GetPos(), vec2(137, 190));
+}
+
+TEST(PredictionPlasmaSnapshot, LegacyBeamsAndDisabledPredictionDoNotCreateShots)
+{
+	SPlasmaView S;
+	S.m_Shot.m_Flags = LASERFLAG_NO_PREDICT;
+	S.Publish(100);
+	CNetObj_Laser Legacy{};
+	Legacy.m_X = Legacy.m_FromX = Legacy.m_Y = Legacy.m_FromY = 80;
+	Legacy.m_StartTick = 100;
+	S.m_World.NetObjAdd(7, NETOBJTYPE_LASER, &Legacy, nullptr);
+	S.m_World.NetObjAdd(7, protocol7::NETOBJTYPE_LASER, &Legacy, nullptr);
+	EXPECT_EQ(S.Shot(), nullptr);
+}
+
+TEST(PredictionPlasmaSnapshot, LocalPracticeLaunchDoesNotBorrowNetworkAgeOrPause)
+{
+	SPlasmaView S;
+	S.m_Shot.m_Flags = LASERFLAG_NO_PREDICT;
+	S.Publish(120);
+	auto Local = ExtractLaserInfoDDNet(&S.m_Shot, nullptr);
+	S.m_World.SpawnPlasma(7, Local);
+	S.m_World.m_PlasmaSnapshot = {0, 120, true};
+	S.Step();
+	ASSERT_NE(S.Shot(), nullptr);
+	EXPECT_EQ(S.Shot()->GetPos(), vec2(81, 80));
 }

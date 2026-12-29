@@ -71,8 +71,17 @@ void CQmSnapshotEntities::AddToPrediction(CGameWorld &World)
 			World.NetObjAdd(Entry.m_Item.m_Id, Data.Pickups()[Entry.m_DataIndex]);
 			break;
 		case CSnapEntities::EKind::LASER:
-			World.NetObjAdd(Entry.m_Item.m_Id, Data.Lasers()[Entry.m_DataIndex]);
+		{
+			const auto &Laser = Data.Lasers()[Entry.m_DataIndex];
+			if(Laser.m_Type == LASERTYPE_PLASMA && Entry.m_pPrevious && World.m_PlasmaSnapshot.m_Connection == m_View.m_Connection)
+			{
+				const auto Previous = ExtractLaserInfoDDNet(static_cast<const CNetObj_DDNetLaser *>(Entry.m_pPrevious), nullptr);
+				World.NetObjAdd(Entry.m_Item.m_Id, Laser, &Previous);
+			}
+			else
+				World.NetObjAdd(Entry.m_Item.m_Id, Laser);
 			break;
+		}
 		}
 	}
 }
