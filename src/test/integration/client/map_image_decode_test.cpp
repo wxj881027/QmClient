@@ -566,6 +566,37 @@ TEST_F(MapImageStream, DemoDeadlineLeavesQueueIntactUntilPublicationAndCancellat
 	EXPECT_TRUE(Queue.Empty());
 }
 
+TEST_F(MapImageStream, DemoImageThatFailsAfterDecodingNeverPublishesItsPixels)
+{
+	class CFailAfterDecode final : public CMapImageDecodeJob
+	{
+	public:
+		using CMapImageDecodeJob::CMapImageDecodeJob;
+		void Run() override
+		{
+			CMapImageDecodeJob::Run();
+			throw std::runtime_error("post-decode preparation failed");
+		}
+	};
+	ASSERT_NO_FATAL_FAILURE(Prepare(32, 8));
+	auto pJob = std::make_shared<CFailAfterDecode>(m_pStorage.get(), "demo", false, IJob::EPriority::INTERACTIVE, true);
+	Configure(*pJob, 32, 8, 0);
+	CMapImagePrefetch Queue;
+	Queue.Push({pJob, 2});
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+	while(!pJob->Ready() && std::chrono::steady_clock::now() < Deadline)
+		Queue.WaitForDemoSlice(Deadline);
+	ASSERT_TRUE(pJob->Finished());
+	EXPECT_EQ(pJob->State(), IJob::STATE_FAILED);
+	EXPECT_FALSE(pJob->CanPublish());
+	EXPECT_NE(pJob->m_Image.m_pData, nullptr);
+	EXPECT_EQ(Queue.PopReady().m_pJob, pJob);
+	EXPECT_TRUE(Queue.Empty());
+}
+
 TEST(MapImageDecode, UploadSliceAcceptsMultipleSmallImagesAndNeverStarvesOversizedImages)
 {
 	CMapImagePrefetch Queue;

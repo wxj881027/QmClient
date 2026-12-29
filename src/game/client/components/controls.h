@@ -33,10 +33,7 @@ public:
 		RELEASE_HELD,
 	};
 
-	// 本帧子 tick 瞄准的鼠标位置是否需要在本帧采样（逐 dummy 记录）。
-	bool m_aMouseOnAction[NUM_DUMMIES];
 	vec2 m_aMousePos[NUM_DUMMIES];
-	vec2 m_aMousePosOnAction[NUM_DUMMIES];
 	vec2 m_aTargetPos[NUM_DUMMIES];
 
 	EMouseInputType m_aMouseInputType[NUM_DUMMIES];
@@ -94,6 +91,7 @@ public:
 
 	void ResetInput(int Dummy, EHookReset HookReset = EHookReset::KEEP_HELD, bool RebaseCounters = false);
 	void BeginInputFrame();
+	void FinishInputFrame();
 	void SetPressMotion(int Slot, vec2 Before, vec2 Delta);
 	void ClearPressMotion() { m_PressSlot = -1; }
 	bool CheckNewInput(bool Precision);
@@ -104,7 +102,9 @@ private:
 	void CancelQpi(int Slot);
 	int m_PressSlot = -1;
 	vec2 m_PressPos = vec2(0, 0);
-	void StoreActionAim(int Slot);
+	CActionAim m_aActionAim[NUM_DUMMIES];
+	void StoreActionAim(int Slot, CActionAim::EAction Action);
+	bool SampleAim(int Slot, bool Precision, CNetObj_PlayerInput &Input) const;
 	void ClampMousePosition(vec2 &Position) const;
 	bool CanPreviewInput() const;
 	bool AcceptQpiInput() const;

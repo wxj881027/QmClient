@@ -607,9 +607,8 @@ public:
 
 	// ---
 
-	int GetPredictionTime() override;
+	SPredictionWindow PredictionWindow() const override;
 	CSnapItem SnapGetItem(int SnapId, int Index) const override;
-	int GetPredictionTick() override;
 	float PingMs() const override;
 	float PredictionLeadMs() const override;
 	float PredictionMarginMs() const override;
@@ -956,9 +955,6 @@ public:
 	bool EditorHasUnsavedData() const override { return m_pEditor && m_pEditor->HasUnsavedData(); }
 
 	IFriends *Foes() override { return &m_Foes; }
-
-	void GetSmoothFreezeTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount) override;
-	void GetSmoothTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount) override;
 
 	void AddWarning(const SWarning &Warning) override;
 	std::optional<SWarning> CurrentWarning() override;

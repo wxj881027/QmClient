@@ -38,11 +38,48 @@ struct SMaterialIndices
 	}
 };
 
-// 规则材质网格与面板共用一次只读缓冲上传，原网格的字节偏移保持不变。
+// 文字沿用旧网格逐行从左到右的顺序，每格左下、右下、右上、左下、右上、左上。
+// 行列可以不同，按列数和行数的三角数计算偏移，每种网格仅保存一份字形。
+struct STextGridIndices
+{
+	static constexpr unsigned N = STextGridView::MAX_DIVISIONS;
+	static constexpr unsigned SUM = N * (N + 1) / 2;
+	static_assert((N + 1) * (N + 1) <= UINT16_MAX);
+	static constexpr unsigned First(unsigned Columns, unsigned Rows)
+	{
+		return 6 * ((Columns - 1) * Columns / 2 * SUM + Columns * ((Rows - 1) * Rows / 2));
+	}
+
+	uint16_t m_aIndices[SUM * SUM * 6];
+	STextGridIndices()
+	{
+		for(unsigned Columns = 1; Columns <= N; ++Columns)
+			for(unsigned Rows = 1; Rows <= N; ++Rows)
+			{
+				auto *pOut = m_aIndices + First(Columns, Rows);
+				for(unsigned Row = 0; Row < Rows; ++Row)
+					for(unsigned Column = 0; Column < Columns; ++Column)
+					{
+						const unsigned Top = Row * (Columns + 1) + Column;
+						const unsigned Bottom = Top + Columns + 1;
+						for(unsigned Point : {Bottom, Bottom + 1, Top + 1, Bottom, Top + 1, Top})
+							*pOut++ = static_cast<uint16_t>(Point);
+					}
+			}
+	}
+};
+
+// 规则材质网格、面板与文字共用一次只读缓冲上传，原网格的字节偏移保持不变。
 struct SDeviceMaterialIndices
 {
 	SMaterialIndices m_Grid;
 	uint16_t m_aSurfaces[material::surface::INDEX_COUNT];
+	STextGridIndices m_Text;
+
+	static unsigned TextFirst(STextGridView Grid)
+	{
+		return sizeof(SMaterialIndices) / sizeof(uint16_t) + material::surface::INDEX_COUNT + STextGridIndices::First(Grid.Columns(), Grid.Rows());
+	}
 
 	static constexpr unsigned SurfaceFirst(material::ESurfacePattern Pattern)
 	{
@@ -75,5 +112,6 @@ struct SDeviceMaterialIndices
 };
 
 static_assert(offsetof(SDeviceMaterialIndices, m_aSurfaces) == sizeof(SMaterialIndices));
+static_assert(offsetof(SDeviceMaterialIndices, m_Text) == sizeof(SMaterialIndices) + sizeof(uint16_t) * material::surface::INDEX_COUNT);
 
 #endif

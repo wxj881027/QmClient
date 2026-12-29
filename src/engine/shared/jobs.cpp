@@ -9,10 +9,18 @@
 
 #include <algorithm>
 #include <exception>
+#include <semaphore>
 #include <utility>
 
-IJob::IJob(EPriority Priority) :
+// 只有显式请求限时等待的作业需要额外对象。完成通知不会在队列锁内争用消费线程的锁。
+struct IJob::STimedWait
+{
+	std::binary_semaphore m_Ready{0};
+};
+
+IJob::IJob(EPriority Priority, bool TimedWait) :
 	m_pNext(nullptr),
+	m_pTimedWait(TimedWait ? std::make_unique<STimedWait>() : nullptr),
 	m_Priority(Priority),
 	m_State(STATE_QUEUED),
 	m_Abortable(false)
@@ -47,18 +55,46 @@ bool IJob::Finished() const
 	return m_Completion.load(std::memory_order_acquire) == ECompletion::FINISHED;
 }
 
-void IJob::WaitFinished() const
+bool IJob::RegisterWaiter() const
 {
 	auto Expected = ECompletion::PENDING;
-	if(!m_Completion.compare_exchange_strong(Expected, ECompletion::WAITING, std::memory_order_acquire) && Expected == ECompletion::FINISHED)
-		return;
-	m_Completion.wait(ECompletion::WAITING, std::memory_order_acquire);
+	return m_Completion.compare_exchange_strong(Expected, ECompletion::WAITING, std::memory_order_acquire) || Expected != ECompletion::FINISHED;
+}
+
+void IJob::WaitFinished() const
+{
+	if(RegisterWaiter())
+		m_Completion.wait(ECompletion::WAITING, std::memory_order_acquire);
+}
+
+bool IJob::WaitFinishedUntil(std::chrono::steady_clock::time_point Deadline) const
+{
+	if(!m_pTimedWait || Deadline <= std::chrono::steady_clock::now())
+		return Finished();
+	if(!RegisterWaiter())
+		return true;
+	while(!Finished())
+	{
+		if(m_pTimedWait->m_Ready.try_acquire_until(Deadline))
+		{
+			// 完成状态不可逆。归还信号，让同时进入等待的其他消费者也能立即退出。
+			m_pTimedWait->m_Ready.release();
+			return true;
+		}
+		if(std::chrono::steady_clock::now() >= Deadline)
+			return Finished();
+	}
+	return true;
 }
 
 void IJob::PublishFinished()
 {
 	if(m_Completion.exchange(ECompletion::FINISHED, std::memory_order_release) == ECompletion::WAITING)
+	{
 		m_Completion.notify_all();
+		if(m_pTimedWait)
+			m_pTimedWait->m_Ready.release();
+	}
 }
 
 void IJob::WaitForInput()

@@ -11,11 +11,8 @@
 #include <engine/storage.h>
 
 #include <chrono>
-#include <condition_variable>
 #include <cstdlib>
 #include <memory>
-#include <mutex>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,15 +39,6 @@ private:
 	bool m_Success = false;
 	int64_t m_StartNs = time_get_nanoseconds().count();
 	int64_t m_EndNs = 0;
-
-	// 仅回放首帧需要在加载画面的剩余预算内等待。联网路径完全异步。
-	struct SDemoWait
-	{
-		std::mutex m_Mutex;
-		std::condition_variable m_Condition;
-		bool m_Returning = false;
-	};
-	std::optional<SDemoWait> m_DemoWait;
 
 	void Decode()
 	{
@@ -131,25 +119,17 @@ private:
 			m_Success = false;
 		}
 		m_EndNs = time_get_nanoseconds().count();
-		if(m_DemoWait)
-		{
-			const std::lock_guard Lock(m_DemoWait->m_Mutex);
-			m_DemoWait->m_Returning = true;
-			m_DemoWait->m_Condition.notify_one();
-		}
 	}
 
 public:
 	CQmMapSoundDecodeJob(ISound *pSound, IStorage *pStorage, const char *pMapPath, std::vector<SInput> &&vInputs, bool Demo) :
-		IJob(EPriority::INTERACTIVE),
+		IJob(EPriority::INTERACTIVE, Demo),
 		m_pSound(pSound),
 		m_pStorage(pStorage),
 		m_MapPath(pMapPath),
 		m_vInputs(std::move(vInputs)),
 		m_vSamples(m_vInputs.size())
 	{
-		if(Demo)
-			m_DemoWait.emplace();
 		Abortable(true);
 	}
 
@@ -170,10 +150,8 @@ public:
 
 	void WaitForDemoFrame(std::chrono::steady_clock::time_point Deadline)
 	{
-		if(!m_DemoWait || Ready())
-			return;
-		std::unique_lock Lock(m_DemoWait->m_Mutex);
-		m_DemoWait->m_Condition.wait_until(Lock, Deadline, [&] { return m_DemoWait->m_Returning; });
+		if(!Ready())
+			WaitFinishedUntil(Deadline);
 	}
 
 	bool Ready() const { return m_InlineComplete || Finished(); }

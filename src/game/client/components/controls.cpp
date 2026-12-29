@@ -26,9 +26,7 @@
 CControls::CControls()
 {
 	mem_zero(&m_aLastData, sizeof(m_aLastData));
-	std::fill(std::begin(m_aMouseOnAction), std::end(m_aMouseOnAction), false);
 	std::fill(std::begin(m_aMousePos), std::end(m_aMousePos), vec2(0.0f, 0.0f));
-	std::fill(std::begin(m_aMousePosOnAction), std::end(m_aMousePosOnAction), vec2(0.0f, 0.0f));
 	std::fill(std::begin(m_aTargetPos), std::end(m_aTargetPos), vec2(0.0f, 0.0f));
 	std::fill(std::begin(m_aMouseInputType), std::end(m_aMouseInputType), EMouseInputType::ABSOLUTE);
 	std::fill(std::begin(m_aShowWeaponTrajectory), std::end(m_aShowWeaponTrajectory), 0);
@@ -65,11 +63,10 @@ void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 void CControls::CancelQpi(int Slot)
 {
 	m_CopyQpi = false;
+	m_aActionAim[Slot].Reset();
 	if(!m_aQpi[Slot].Sampling())
 		return;
 	m_aQpi[Slot].Cancel();
-	m_aMouseOnAction[Slot] = false;
-	m_aMousePosOnAction[Slot] = vec2(0, 0);
 }
 
 void CControls::OnRelease()
@@ -162,10 +159,16 @@ bool CControls::CanPreviewInput() const
 
 void CControls::BeginInputFrame()
 {
-	std::fill(std::begin(m_aMouseOnAction), std::end(m_aMouseOnAction), false);
 	const int Slot = g_Config.m_ClDummy;
 	if(m_aQpi[Slot].Sampling() && !AcceptQpiInput())
 		CancelQpi(Slot);
+}
+
+void CControls::FinishInputFrame()
+{
+	if(g_Config.m_ClSubTickAiming)
+		for(int Slot = 0; Slot < NUM_DUMMIES; ++Slot)
+			m_aActionAim[Slot].Finish(m_aMousePos[Slot]);
 }
 
 void CControls::SetPressMotion(int Slot, vec2 Before, vec2 Delta)
@@ -177,15 +180,19 @@ void CControls::SetPressMotion(int Slot, vec2 Before, vec2 Delta)
 		ClampMousePosition(m_PressPos);
 }
 
-void CControls::StoreActionAim(int Slot)
+void CControls::StoreActionAim(int Slot, CActionAim::EAction Action)
 {
-	if(m_PressSlot == Slot)
-	{
-		m_aMouseOnAction[Slot] = false;
-		m_aMousePosOnAction[Slot] = m_PressPos;
-	}
-	else
-		m_aMouseOnAction[Slot] = true;
+	m_aActionAim[Slot].Press(Action, m_PressPos, m_PressSlot != Slot);
+}
+
+// 预览和实际组包共用一次选择。只有组包成功走到输入采样时才消费按下的位置。
+bool CControls::SampleAim(int Slot, bool Precision, CNetObj_PlayerInput &Input) const
+{
+	const bool SubTick = g_Config.m_ClSubTickAiming != 0;
+	const int LastFire = m_aLastData[Slot].m_Fire;
+	const vec2 Mouse = m_aMousePos[Slot];
+	SetInputTarget(Input, SubTick ? m_aActionAim[Slot].Sample(Mouse, Precision, LastFire, Input.m_Fire) : Mouse);
+	return CQpiInput::CanUseHookAim(SubTick, LastFire, Input.m_Fire);
 }
 
 void CControls::RecordQpiEdge(const int *pVariable, bool Pressed)
@@ -225,7 +232,7 @@ void CControls::ConKeyInputState(IConsole::IResult *pResult, void *pUserData)
 		pState->m_pControls->RecordQpiEdge(pVariable, Stroke != 0);
 
 	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.m_HandlingNewBind)
-		pState->m_pControls->StoreActionAim(g_Config.m_ClDummy);
+		pState->m_pControls->StoreActionAim(g_Config.m_ClDummy, CActionAim::EAction::HOOK);
 }
 
 void CControls::ConKeyInputCounter(IConsole::IResult *pResult, void *pUserData)
@@ -242,7 +249,7 @@ void CControls::ConKeyInputCounter(IConsole::IResult *pResult, void *pUserData)
 		pState->m_pControls->m_aSpawnWeapon[g_Config.m_ClDummy].Cancel();
 	*pVariable = QmInputCounterAfterEvent(*pVariable, Stroke);
 	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.m_HandlingNewBind)
-		pState->m_pControls->StoreActionAim(g_Config.m_ClDummy);
+		pState->m_pControls->StoreActionAim(g_Config.m_ClDummy, CActionAim::EAction::FIRE);
 }
 
 // NOLINTNEXTLINE(misc-use-internal-linkage)
@@ -492,26 +499,16 @@ int CControls::SnapInput(int *pData, bool Force)
 	}
 	else
 	{
-		vec2 Pos;
-		if(g_Config.m_ClSubTickAiming && m_aMousePosOnAction[g_Config.m_ClDummy] != vec2(0.0f, 0.0f))
-		{
-			Pos = GameClient()->m_Controls.m_aMousePosOnAction[g_Config.m_ClDummy];
-			m_aMousePosOnAction[g_Config.m_ClDummy] = vec2(0.0f, 0.0f);
-		}
-		else
-		{
-			Pos = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
-		}
-
 		m_aFastInputHookAction[Slot] = false;
 		m_aFastInputFireAction[Slot] = false;
-		SetInputTarget(m_aInputData[Slot], Pos);
+		const bool Precision = GameClient()->QpiActive();
+		const bool UseHookAim = SampleAim(Slot, Precision, m_aInputData[Slot]);
+		m_aActionAim[Slot].Reset();
 		m_aInputData[Slot].m_Direction = m_aInputDirectionRight[Slot] - m_aInputDirectionLeft[Slot];
 
 		// 网络、复制移动和本地预测共用同一个采样器。短按不会写回实体键，松开时无需伪造按键事件。
 		Output = m_aInputData[Slot];
-		const bool UseHookAim = CQpiInput::CanUseHookAim(g_Config.m_ClSubTickAiming, m_aLastData[Slot].m_Fire, Output.m_Fire);
-		Send |= m_aQpi[Slot].Commit(Client()->PredGameTick(Slot), GameClient()->QpiActive(), UseHookAim, Output);
+		Send |= m_aQpi[Slot].Commit(Client()->PredGameTick(Slot), Precision, UseHookAim, Output);
 
 		CNetObj_PlayerInput *pDummyInput = &GameClient()->m_DummyInput;
 
@@ -787,9 +784,7 @@ bool CControls::CheckNewInput(bool Precision)
 		const bool Preview = Qpi && Dummy == g_Config.m_ClDummy;
 		if(Preview)
 		{
-			const bool LockAim = g_Config.m_ClSubTickAiming && m_aMousePosOnAction[Dummy] != vec2(0.0f, 0.0f);
-			SetInputTarget(TestInput, LockAim ? m_aMousePosOnAction[Dummy] : m_aMousePos[Dummy]);
-			const bool UseHookAim = CQpiInput::CanUseHookAim(g_Config.m_ClSubTickAiming, m_aLastData[Dummy].m_Fire, TestInput.m_Fire);
+			const bool UseHookAim = SampleAim(Dummy, true, TestInput);
 			TestInput = m_aQpi[Dummy].Preview(TestInput, UseHookAim);
 			// 同拍积压的短钩可能更换待发角度。只比较最终会发出的目标，锁定瞄准后移动鼠标不触发重演。
 			if(m_aQpi[Dummy].ShouldReaim(TestInput, m_aFastInput[Dummy], m_aLastData[Dummy]))

@@ -18,10 +18,8 @@
 
 #include <algorithm>
 #include <bitset>
-#include <condition_variable>
 #include <cstdlib>
 #include <memory>
-#include <mutex>
 #include <new>
 #include <utility>
 
@@ -110,20 +108,11 @@ bool SMapImageUsage::Collect(const CLayers &Layers, bool BackgroundOnly, const I
 	return !Cancelled();
 }
 
-// 仅回放在首 tick 前必须拿到完整贴图。其他场景逐帧查询，不为普通解码申请等待对象。
-struct CMapImageDecodeJob::SDemoWait
-{
-	std::mutex m_Mutex;
-	std::condition_variable m_Condition;
-	bool m_Returning = false;
-};
-
 CMapImageDecodeJob::CMapImageDecodeJob(IStorage *pStorage, const char *pPath, bool Trace, EPriority Priority, bool Demo) :
-	IJob(Priority),
+	IJob(Priority, Demo),
 	m_pStorage(pStorage),
 	m_Trace(Trace),
-	m_Path(pPath),
-	m_pDemoWait(Demo ? std::make_unique<SDemoWait>() : nullptr)
+	m_Path(pPath)
 {
 	Abortable(true);
 }
@@ -141,29 +130,18 @@ void CMapImageDecodeJob::DecodeInline()
 
 void CMapImageDecodeJob::WaitForDemoSlice(std::chrono::steady_clock::time_point Deadline) const
 {
-	if(!m_pDemoWait || Ready() || State() == STATE_ABORTED)
+	// 取消请求不代表读取器已归还，仍等真正完成或本帧预算耗尽。
+	if(Ready())
 		return;
 	const auto Now = std::chrono::steady_clock::now();
 	if(Deadline <= Now)
 		return;
 	// 即使调用者未设期限，单次等待也不能越过标准 60 Hz 加载帧的资源预算。
 	Deadline = std::min(Deadline, Now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(QmLoadingFrameBudget(60).m_Resources));
-	std::unique_lock Lock(m_pDemoWait->m_Mutex);
-	m_pDemoWait->m_Condition.wait_until(Lock, Deadline, [&] { return m_pDemoWait->m_Returning || Ready(); });
+	WaitFinishedUntil(Deadline);
 }
 
 void CMapImageDecodeJob::Run()
-{
-	Decode();
-	if(m_pDemoWait)
-	{
-		const std::lock_guard Lock(m_pDemoWait->m_Mutex);
-		m_pDemoWait->m_Returning = true;
-		m_pDemoWait->m_Condition.notify_one();
-	}
-}
-
-void CMapImageDecodeJob::Decode()
 {
 	if(State() == STATE_ABORTED)
 		return;

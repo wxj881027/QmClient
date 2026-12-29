@@ -33,7 +33,6 @@ class CQpiBranch
 		int m_DummyId = -1;
 		CNetObj_PlayerInput m_Input{};
 		SQpiOutcome m_Anchor{};
-		bool m_ComparePull = false;
 
 		void Stop() { m_FirstTick = -1; }
 		bool Active() const { return m_FirstTick >= 0; }
@@ -93,7 +92,8 @@ public:
 		if(!Held.m_pMain || (Held.m_DummyFirst && !Held.m_pDummy) || Source.m_Core.m_pPrng || g_Config.m_DbgPredictEvents || g_Config.m_Debug)
 			return false;
 		// 同一首钩换角度时，尚未按下的那条轨迹不会变。常规世界、分身或预输入变动就重建。
-		if(SameSource && m_Valid && m_pDelayed->GameTick() == Tick && Equal(*Held.m_pMain, m_Previous) &&
+		if(SameSource && m_Valid && m_pDelayed->GameTick() == Tick && m_pDelayed->MatchesPredictionMap(Source) &&
+			Equal(*Held.m_pMain, m_Previous) &&
 			m_DummyFirst == Held.m_DummyFirst && m_HasDummy == (Held.m_pDummy != nullptr) &&
 			(!Held.m_pDummy || Equal(*Held.m_pDummy, m_Dummy)))
 			return true;
@@ -128,6 +128,13 @@ public:
 
 	bool TrackingHook() const { return m_Flight.Active(); }
 
+	void ConfirmThrough(int Tick)
+	{
+		// 服务器已处理过出钩那拍，后续沿确认结果继续预测。只有晚一拍的假设失去意义。
+		if(m_Flight.Active() && m_Flight.m_FirstTick <= Tick)
+			m_Flight.Stop();
+	}
+
 	// 上一拍的真实输入在本拍才交给延迟世界。此时常规世界尚未推进，两边的钩头正好飞了相同拍数。
 	// 这样不会把正常的一拍飞行距离误当作钩点偏差。
 	template<typename TPreInputs>
@@ -150,7 +157,7 @@ public:
 		const auto *pNow = Source.GetCharacterById(LocalId);
 		auto *pLate = Late.GetCharacterById(LocalId);
 		auto *pDummy = Late.GetCharacterById(DummyId);
-		if(Late.GameTick() != Source.GameTick() || Late.Collision() != Source.Collision() || Late.m_WorldConfig != Config ||
+		if(Late.GameTick() != Source.GameTick() || !Late.MatchesPredictionMap(Source) || Late.m_WorldConfig != Config ||
 			!pNow || !pLate || (Held.m_pDummy && !pDummy) || (Held.m_DummyFirst && !Held.m_pDummy) ||
 			pNow->m_PredictedDead || SQpiOutcome::Predicted(*pNow) != Flight.m_Anchor)
 			return 0.0f;
@@ -174,11 +181,9 @@ public:
 			return 1.0f;
 		Risk = std::max(Risk, CompareHook(*pNow->Core(), *pLate->Core(), true));
 		const auto State = pNow->Core()->m_HookState;
-		if(State == pLate->Core()->m_HookState && (State == HOOK_FLYING || (State == HOOK_GRABBED && !Flight.m_ComparePull && Risk < 1.0f)))
-		{
-			Flight.m_ComparePull = State == HOOK_GRABBED;
+		// 接触后的连续牵引也可能在后一拍才碰到冻区。保留尚未确认且仍有区分度的分支。
+		if(State == pLate->Core()->m_HookState && (State == HOOK_FLYING || (State == HOOK_GRABBED && Risk < 1.0f)))
 			Flight.m_FirstTick = Start;
-		}
 		return Risk;
 	}
 
@@ -200,7 +205,6 @@ public:
 			Flight.m_FirstTick = Tick;
 			Flight.m_LocalId = LocalId;
 			Flight.m_DummyId = DummyId;
-			Flight.m_ComparePull = false;
 		}
 		else if(!Flight.Active() || Tick <= Flight.m_AnchorTick)
 			return;

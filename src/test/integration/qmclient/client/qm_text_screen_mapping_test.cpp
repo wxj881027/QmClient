@@ -55,6 +55,73 @@ namespace
 			Text().RenderTextContainerSweep(m_Container, Params, 31.25f, -42.25f);
 		}
 	};
+
+	class QmTextGridMapping : public QmTextScreenMapping
+	{
+	protected:
+		class CGridGraphics : public qm_ui_test::CRealUiTestGraphics
+		{
+		public:
+			unsigned m_Capacity = STextGridView::MAX_VECTORS;
+			unsigned m_GridDraws = 0;
+			unsigned m_Glyphs = 0;
+			vec2 m_Origin;
+			unsigned TextGridVectors() const override { return m_Capacity; }
+			void RenderTextGrid(STextGridView Grid, int, CTextureHandle, CTextureHandle, const ColorRGBA &Tint) override
+			{
+				if(std::exchange(m_FailTextDraw, false))
+					throw std::bad_alloc();
+				ASSERT_TRUE(Grid.Valid(m_Capacity));
+				EXPECT_EQ(Grid.Columns(), 4u);
+				EXPECT_EQ(Grid.Rows(), 4u);
+				EXPECT_EQ(Tint.a, 0.75f);
+				m_Origin = static_cast<IGraphics &>(*this).GetScreen().m_TopLeft;
+				m_Glyphs += Grid.Count();
+				++m_GridDraws;
+			}
+		} m_Device;
+
+		qm_ui_test::CRealUiTestGraphics *UiGraphics() override { return &m_Device; }
+
+		void Fill()
+		{
+			const auto Sample = [](vec2, const void *) { return ColorRGBA(1.f, 0.5f, 0.f, 1.f); };
+			Text().RenderTextContainerFill(m_Container, Sample, nullptr, 4, 4, ColorRGBA(1.f, 1.f, 1.f, 0.75f), 31.25f, -42.25f);
+		}
+	};
+}
+
+TEST_F(QmTextGridMapping, GridAndExpandedFallbackUseTheSameProjectionAndTint)
+{
+	ASSERT_TRUE(Prepare());
+	const auto Buffers = Graphics().m_Buffers.size();
+	Fill();
+	ExpectOriginalScreen();
+	ASSERT_EQ(m_Device.m_GridDraws, 1u);
+	EXPECT_EQ(m_Device.m_Glyphs, 4u);
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers);
+	EXPECT_TRUE(Graphics().m_vTextSubmissions.empty());
+
+	m_Device.m_Capacity = 1;
+	Fill();
+	ExpectOriginalScreen();
+	ASSERT_EQ(m_Device.m_GridDraws, 1u);
+	ASSERT_EQ(Graphics().m_vTextSubmissions.size(), 1u);
+	const auto &Submission = Graphics().m_vTextSubmissions.front();
+	EXPECT_EQ(m_Device.m_Origin, vec2(Submission.m_Screen.x, Submission.m_Screen.y));
+	EXPECT_EQ(Submission.m_TextColor.a, 0.75f);
+}
+
+TEST_F(QmTextGridMapping, GridFailureRestoresScreenAndCanRetryWithoutRebuildingTheText)
+{
+	ASSERT_TRUE(Prepare());
+	Graphics().m_FailTextDraw = true;
+	EXPECT_THROW(Fill(), std::bad_alloc);
+	ExpectOriginalScreen();
+	ASSERT_TRUE(m_Container.Valid());
+	EXPECT_NO_THROW(Fill());
+	EXPECT_EQ(m_Device.m_GridDraws, 1u);
+	ExpectOriginalScreen();
 }
 
 TEST_F(QmTextScreenMapping, OffsetSuccessKeepsPixelAlignmentAndRestoresTheIncomingScreen)

@@ -69,6 +69,7 @@ namespace
 		bool m_SolidStream = false;
 		bool m_TextBuffering = false;
 		bool m_TextStream = false;
+		unsigned m_TextGridVectors = 0;
 		bool m_TextOutlines = false;
 		bool m_MaskTextures = false;
 		bool m_QuadContainers = false;
@@ -118,6 +119,7 @@ namespace
 		bool HasSolidStream() const override { return m_Probe.m_SolidStream; }
 		bool HasTextBuffering() override { return m_Probe.m_TextBuffering; }
 		bool HasTextStream() const override { return m_Probe.m_TextStream; }
+		unsigned TextGridVectors() const override { return m_Probe.m_TextGridVectors; }
 		bool HasTextOutlines() const override { return m_Probe.m_TextOutlines; }
 		bool HasQuadContainerBuffering() override { return m_Probe.m_QuadContainers; }
 		bool Uses2DTextureArrays() override { return m_Probe.m_ArrayTextures; }
@@ -316,6 +318,107 @@ TEST_F(CGraphicsFrontendTest, TextLayersUseOneCommandAndKeepIndependentProjectio
 			EXPECT_EQ(pDraw->m_pOutlines[i].m_Color, aLayers[i].m_Color);
 		}
 	}
+}
+
+TEST_F(CGraphicsFrontendTest, RotatedAndClippedTextKeepsAllCornersWithoutCreatingContainers)
+{
+	m_Probe.m_QuadContainers = true;
+	m_Probe.m_TextBuffering = true;
+	m_Probe.m_TextStream = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	IGraphics::CTextureHandle Fill, Outline;
+	ASSERT_TRUE(Graphics.LoadTextTextures(1, 1, Fill, Outline, static_cast<uint8_t *>(std::calloc(1, 1)), static_cast<uint8_t *>(std::calloc(1, 1))));
+	m_pGraphics->Swap();
+
+	STextCharQuad Rect;
+	for(int i = 0; i < 4; ++i)
+	{
+		auto &Corner = Rect.m_aVertices[i];
+		Corner.m_X = Corner.m_U = i == 1 || i == 2 ? 16.f : 2.f;
+		Corner.m_Y = Corner.m_V = i >= 2 ? 9.f : 1.f;
+		Corner.m_Color.a = static_cast<unsigned char>(175 + i);
+	}
+	auto Rotated = Rect;
+	Rotated.m_aVertices[2].m_X += 0.01f;
+	auto Cropped = Rect;
+	Cropped.m_aVertices[3].m_U += 0.125f;
+	const auto Draw = [&](std::span<const STextCharQuad> Quads) {
+		return Graphics.RenderTextStream(Quads, 16, Fill, Outline, ColorRGBA(1, 1, 1, 1), ColorRGBA(0, 0, 0, 0));
+	};
+
+	using TText = CCommandBuffer::SCommand_RenderText;
+	Graphics.MapScreen(0.f, 0.f, 320.f, 240.f);
+	ASSERT_TRUE(Draw({&Rect, 1}));
+	ASSERT_TRUE(Draw({&Rotated, 1}));
+	ASSERT_TRUE(Draw({&Cropped, 1}));
+	ASSERT_TRUE(Draw({&Rect, 1}));
+	const std::vector<STextCharQuad> vLong(TText::MAX_FREEFORM + 1, Rotated);
+	ASSERT_TRUE(Draw(vLong));
+	Graphics.UnloadTextTextures(Fill, Outline);
+	EXPECT_FALSE(Draw({&Cropped, 1}));
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<TText>();
+	ASSERT_EQ(vDraws.size(), 5u);
+	EXPECT_NE(vDraws[0]->m_pGlyphs, nullptr);
+	ASSERT_NE(vDraws[1]->m_pFreeform, nullptr);
+	EXPECT_EQ(vDraws[1]->m_DrawNum, 12);
+	EXPECT_EQ(mem_comp(vDraws[1]->m_pFreeform, &Rotated, sizeof(Rotated)), 0);
+	EXPECT_EQ(mem_comp(vDraws[1]->m_pFreeform + 1, &Cropped, sizeof(Cropped)), 0);
+	EXPECT_NE(vDraws[2]->m_pGlyphs, nullptr);
+	EXPECT_EQ(vDraws[3]->m_DrawNum, static_cast<int>(TText::MAX_FREEFORM * 6));
+	EXPECT_EQ(vDraws[4]->m_DrawNum, 6);
+	ASSERT_NE(vDraws[4]->m_pFreeform, nullptr);
+	EXPECT_EQ(mem_comp(vDraws[4]->m_pFreeform, &Rotated, sizeof(Rotated)), 0);
+	EXPECT_TRUE(Submitted<CCommandBuffer::SCommand_CreateBufferObject>().empty());
+	EXPECT_TRUE(Submitted<CCommandBuffer::SCommand_CreateBufferContainer>().empty());
+}
+
+TEST_F(CGraphicsFrontendTest, TextGridCopiesOnlyValidDataAndRespectsSamplingAndBlendFallback)
+{
+	m_Probe.m_QuadContainers = true;
+	m_Probe.m_TextBuffering = true;
+	m_Probe.m_TextGridVectors = 8;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	IGraphics::CTextureHandle Fill, Outline;
+	ASSERT_TRUE(Graphics.LoadTextTextures(1, 1, Fill, Outline, static_cast<uint8_t *>(std::calloc(1, 1)), static_cast<uint8_t *>(std::calloc(1, 1))));
+	m_pGraphics->Swap();
+	Graphics.MapScreen(1.f, 2.f, 301.f, 202.f);
+	Graphics.BlendNormal();
+	ASSERT_EQ(Graphics.TextGridVectors(), 8u);
+	std::array<uint32_t, 4 + STextGridView::GlyphWords(2, 1)> aGrid{2, 1, STextGridView::GlyphWords(2, 1), 1};
+	const auto Draw = [&] { Graphics.RenderTextGrid({aGrid}, 1, Fill, Outline, ColorRGBA(0.5f, 0.7f, 0.8f, 0.9f)); };
+	aGrid[4] = 101u;
+	Draw();
+	aGrid[4] = 202u;
+	aGrid[3] = 2;
+	Draw();
+	aGrid[3] = 1;
+	Graphics.BlendNone();
+	EXPECT_EQ(Graphics.TextGridVectors(), 0u);
+	Draw();
+	Graphics.BlendNormal();
+	Graphics.UnloadTextTextures(Fill, Outline);
+	Draw();
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderText>();
+	ASSERT_EQ(vDraws.size(), 1u);
+	const auto Grid = vDraws.front()->m_Grid;
+	ASSERT_TRUE(Grid.Valid(8));
+	EXPECT_EQ(Grid.m_Words[4], 101u);
+	EXPECT_EQ(vDraws.front()->m_DrawNum, 12);
+	EXPECT_EQ(vDraws.front()->m_TextColor.a, 0.9f);
+
+	uint32_t Actual = 0;
+	m_Probe.m_TextGridVectors = 0;
+	ASSERT_TRUE(m_pGraphics->SetMultiSampling(4, Actual));
+	EXPECT_EQ(Graphics.TextGridVectors(), 0u);
+	m_Probe.m_TextGridVectors = STextGridView::MAX_VECTORS + 1;
+	ASSERT_TRUE(m_pGraphics->SetMultiSampling(0, Actual));
+	EXPECT_EQ(Graphics.TextGridVectors(), STextGridView::MAX_VECTORS);
 }
 
 TEST_F(CGraphicsFrontendTest, SamplingRefreshesOnlyAvailableTextPipelinesAtTheExistingHandoff)

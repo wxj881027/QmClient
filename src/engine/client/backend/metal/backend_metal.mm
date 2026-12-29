@@ -169,7 +169,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	static constexpr size_t gs_SolidBase = gs_LayerBase + 6;
 	static constexpr size_t gs_TextOutline = gs_SolidBase + 3;
 	static constexpr size_t gs_TextStreamBase = gs_TextOutline + 1;
-	using TPipelineStates = std::array<id<MTLRenderPipelineState>, gs_TextStreamBase + 3>;
+	static constexpr size_t gs_TextGrid = gs_TextStreamBase + 3;
+	using TPipelineStates = std::array<id<MTLRenderPipelineState>, gs_TextGrid + 1>;
 	using TSdfPipelineStates = std::array<id<MTLRenderPipelineState>, static_cast<size_t>(EMetalBlendMode::ADDITIVE) + 1>;
 
 	EMetalBackendState m_State = EMetalBackendState::UNINITIALIZED;
@@ -563,6 +564,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		};
 		m_pCapabilities->m_TextOutlines = Ready(gs_TextOutline);
 		m_pCapabilities->m_TextStream = Ready(gs_TextStreamBase) && Ready(gs_TextStreamBase + 1) && Ready(gs_TextStreamBase + 2);
+		m_pCapabilities->m_TextGridVectors = m_MaterialIndexBuffer != nil && Ready(gs_TextGrid) ? STextGridView::MAX_VECTORS : 0;
 	}
 
 	static bool MetalArraySourceDimensions(size_t SourceWidth, size_t SourceHeight, size_t &ArraySourceWidth, size_t &ArraySourceHeight)
@@ -1693,6 +1695,10 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 				ReleaseMetalObject(pGlyph);
 			}
 			ReleaseMetalObject(GlyphVertex);
+			id<MTLFunction> TextGrid = [m_ShaderLibrary newFunctionWithName:@"qmclient_text_grid_vertex"];
+			if(TextGrid != nil)
+				CreatePipeline(gs_TextGrid, TextGrid, TextFunction, nil, true);
+			ReleaseMetalObject(TextGrid);
 			Success = (m_MaterialIndexBuffer == nil || HasLayerPipelines(NewPipelineStates)) &&
 				  (!m_pCapabilities || !m_pCapabilities->m_SolidStream || HasSolidPipelines(NewPipelineStates));
 		}
@@ -3421,31 +3427,68 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		return true;
 	}
 
-	bool DrawGlyphStream(const CCommandBuffer::SCommand_RenderText &Command, const SMetalTextUniforms &Uniforms)
+	bool DrawTextGrid(const CCommandBuffer::SCommand_RenderText &Command, const SMetalTextUniforms &Uniforms)
 	{
-		using TCommand = CCommandBuffer::SCommand_RenderText;
-		static_assert(sizeof(Uniforms) % 16 == 0);
-		const unsigned Count = static_cast<unsigned>(Command.m_DrawNum / 6);
-		const auto Pipeline = CurrentPipeline(gs_TextStreamBase + static_cast<size_t>(Command.m_State.m_BlendMode));
-		if(!Count || Count > TCommand::MAX_GLYPHS || Pipeline == nil || m_QuadIndexCount < 6)
+		const auto Grid = Command.m_Grid;
+		const auto Pipeline = CurrentPipeline(gs_TextGrid);
+		if(!Grid.Valid(STextGridView::MAX_VECTORS) || !Command.MayDiscardTransparent() || Pipeline == nil || m_MaterialIndexBuffer == nil)
 			return false;
-
-		// 常量在页内对齐的起点，字形紧跟其后。一次预留保证两者不会落在不同页。
-		const size_t GlyphBytes = Count * sizeof(TCommand::SGlyph);
-		size_t Offset = 0;
-		if(!ReserveFrameBytes(sizeof(Uniforms) + GlyphBytes, Offset))
+		size_t Offset;
+		if(!ReserveFrameBytes(sizeof(Uniforms) + Grid.m_Words.size_bytes(), Offset))
 			return false;
 		id<MTLBuffer> Data = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
 		auto *pDst = static_cast<uint8_t *>(Data.contents) + Offset;
 		mem_copy(pDst, &Uniforms, sizeof(Uniforms));
-		mem_copy(pDst + sizeof(Uniforms), Command.m_pGlyphs, GlyphBytes);
-
+		mem_copy(pDst + sizeof(Uniforms), Grid.m_Words.data(), Grid.m_Words.size_bytes());
+		const size_t IndexOffset = SDeviceMaterialIndices::TextFirst(Grid) * sizeof(uint16_t);
 		[m_CurrentRenderEncoder setRenderPipelineState:Pipeline];
 		[m_CurrentRenderEncoder setVertexBuffer:Data offset:Offset + sizeof(Uniforms) atIndex:0];
 		[m_CurrentRenderEncoder setVertexBuffer:Data offset:Offset atIndex:1];
 		[m_CurrentRenderEncoder setFragmentBuffer:Data offset:Offset atIndex:1];
 		SetScissor(Command.m_State);
-		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0 instanceCount:Count];
+		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:Grid.IndexCount() indexType:MTLIndexTypeUInt16 indexBuffer:m_MaterialIndexBuffer indexBufferOffset:IndexOffset instanceCount:Grid.Count()];
+		return true;
+	}
+
+	bool DrawGlyphStream(const CCommandBuffer::SCommand_RenderText &Command, const SMetalTextUniforms &Uniforms)
+	{
+		using TCommand = CCommandBuffer::SCommand_RenderText;
+		static_assert(sizeof(Uniforms) % 16 == 0);
+		const unsigned Count = static_cast<unsigned>(Command.m_DrawNum / 6);
+		const bool Packed = Command.m_pGlyphs != nullptr;
+		const auto Blend = static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode);
+		const auto Pipeline = CurrentPipeline(Packed ? gs_TextStreamBase + static_cast<size_t>(Blend) : PipelineIndex(true, true, Blend));
+		const NSUInteger IndexCount = Packed ? 6u : static_cast<NSUInteger>(Command.m_DrawNum);
+		if(!Count || Count > (Packed ? TCommand::MAX_GLYPHS : TCommand::MAX_FREEFORM) || Pipeline == nil || m_QuadIndexCount < IndexCount)
+			return false;
+
+		// 原始四角和矩形实例分别走自己的顶点布局。相邻四角批次可以共享上传，各自保留颜色和投影。
+		const auto Draw = Packed ? CGraphicsStreamRun::SDraw{} : m_StreamRun.Take<true>(Command);
+		if(!Packed && Draw.m_Count != Count * 4)
+			return false;
+		const size_t GlyphBytes = Packed ? Count * sizeof(TCommand::SGlyph) : Draw.m_UploadBytes;
+		size_t Offset = 0;
+		if(!ReserveFrameBytes(sizeof(Uniforms) + GlyphBytes, Offset))
+		{
+			m_StreamRun.Discard();
+			return false;
+		}
+		id<MTLBuffer> Data = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
+		auto *pDst = static_cast<uint8_t *>(Data.contents) + Offset;
+		mem_copy(pDst, &Uniforms, sizeof(Uniforms));
+		if(GlyphBytes)
+		{
+			mem_copy(pDst + sizeof(Uniforms), Packed ? static_cast<const void *>(Command.m_pGlyphs) : Draw.m_pVertices, GlyphBytes);
+			m_StreamVertices = Data;
+			m_StreamVertexOffset = Offset + sizeof(Uniforms);
+		}
+
+		[m_CurrentRenderEncoder setRenderPipelineState:Pipeline];
+		[m_CurrentRenderEncoder setVertexBuffer:m_StreamVertices offset:m_StreamVertexOffset + Draw.m_First * sizeof(CCommandBuffer::SVertex) atIndex:0];
+		[m_CurrentRenderEncoder setVertexBuffer:Data offset:Offset atIndex:1];
+		[m_CurrentRenderEncoder setFragmentBuffer:Data offset:Offset atIndex:1];
+		SetScissor(Command.m_State);
+		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:IndexCount indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0 instanceCount:(Packed ? Count : 1u)];
 		return true;
 	}
 
@@ -3461,13 +3504,13 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			!m_vTextureSlots[Command.m_TextTextureIndex].m_Allocated || !m_vTextureSlots[Command.m_TextOutlineTextureIndex].m_Allocated)
 			return false;
 		const bool Outlines = Command.m_OutlineCount != 0 || Command.m_pOutlines != nullptr;
-		if(Outlines && (Command.m_pGlyphs || !Command.m_pOutlines || Command.m_OutlineCount == 0 || Command.m_OutlineCount > TCommand::MAX_OUTLINES || !Command.MayDiscardTransparent()))
+		if(Outlines && (Command.Streamed() || !Command.m_pOutlines || Command.m_OutlineCount == 0 || Command.m_OutlineCount > TCommand::MAX_OUTLINES || !Command.MayDiscardTransparent()))
 			return false;
 		size_t QuadOffset = 0;
 		size_t QuadCount = 0;
 		const SBufferContainerSlot *pContainer = nullptr;
 		SBufferSlot *pBuffer = nullptr;
-		if(!Command.m_pGlyphs && !GetStandardQuadDrawResources(Command.m_BufferContainerIndex, nullptr, static_cast<unsigned int>(Command.m_DrawNum), QuadOffset, QuadCount, pContainer, pBuffer))
+		if(!Command.Streamed() && !GetStandardQuadDrawResources(Command.m_BufferContainerIndex, nullptr, static_cast<unsigned int>(Command.m_DrawNum), QuadOffset, QuadCount, pContainer, pBuffer))
 			return false;
 		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 1.0}))
 			return false;
@@ -3495,7 +3538,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		Uniforms.m_Params = {{TextureSize, Command.MayDiscardTransparent() ? 1.0f : 0.0f, 0.0f, 0.0f}};
 		Uniforms.m_Color = {{Command.m_TextColor.r, Command.m_TextColor.g, Command.m_TextColor.b, Command.m_TextColor.a}};
 		Uniforms.m_OutlineColor = {{Command.m_TextOutlineColor.r, Command.m_TextOutlineColor.g, Command.m_TextOutlineColor.b, Command.m_TextOutlineColor.a}};
-		if(Command.m_pGlyphs)
+		if(!Command.m_Grid.m_Words.empty())
+			return DrawTextGrid(Command, Uniforms);
+		if(Command.Streamed())
 			return DrawGlyphStream(Command, Uniforms);
 
 		const size_t Pipeline = PipelineIndex(true, true, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode));

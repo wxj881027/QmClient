@@ -3398,27 +3398,40 @@ class CTextRender : public IEngineTextRender
 			Graphics()->IncludeHudBounds(Bounds.m_Min, Bounds.m_Max);
 	}
 
-	auto BeginTextEffect(const STextContainer &TextContainer, ColorRGBA Tint, float X, float Y, bool OutlineTexture = false)
+	auto TextEffectSubmit(const STextContainer &TextContainer, ColorRGBA Tint, float X, float Y, bool OutlineTexture)
 	{
-		auto Batch = CTextEffectBatch(m_vTextEffectQuads, [this, &TextContainer, Tint, X, Y, OutlineTexture, Ready = std::optional<bool>()](std::span<STextCharQuad> Quads) mutable {
+		return [this, &TextContainer, Tint, X, Y, OutlineTexture, Ready = std::optional<bool>()](std::span<STextCharQuad> Quads, STextGridView Grid = {}) mutable {
 			// 空光带和全透明填充不触发上传，上传失败时丢弃此次效果的所有批次。
 			if(!Ready.has_value())
 				Ready = m_pGlyphMap->FlushPendingGlyphUploads();
 			if(*Ready)
-				DrawTextEffectQuads(Quads, TextContainer, Tint, X, Y, OutlineTexture);
-		});
+				DrawTextEffectQuads(Quads, TextContainer, Tint, X, Y, OutlineTexture, Grid);
+		};
+	}
+
+	auto BeginTextEffect(const STextContainer &TextContainer, ColorRGBA Tint, float X, float Y, bool OutlineTexture = false)
+	{
+		auto Batch = CTextEffectBatch(m_vTextEffectQuads, TextEffectSubmit(TextContainer, Tint, X, Y, OutlineTexture));
 		constexpr size_t MaxUploadBytes = GRAPHICS_VERTEX_CAPACITY * std::max(sizeof(GL_SVertexTex3DStream), sizeof(GL_SVertexTex3D));
 		static_assert(decltype(Batch)::MAX_QUADS * sizeof(STextCharQuad) <= MaxUploadBytes);
 		return Batch;
 	}
 
-	void DrawTextEffectQuads(std::span<STextCharQuad> Quads, const STextContainer &TextContainer, const ColorRGBA &Tint, float X, float Y, bool OutlineTexture)
+	void DrawTextEffectQuads(std::span<STextCharQuad> Quads, const STextContainer &TextContainer, const ColorRGBA &Tint, float X, float Y, bool OutlineTexture, STextGridView Grid)
 	{
 		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), {ScreenX0, ScreenY0}, ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
 		const CScreenMappingScope ScreenMapping(*Graphics(), ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 		Graphics()->MapScreen(ScreenX0 - Offset.x, ScreenY0 - Offset.y, ScreenX1 - Offset.x, ScreenY1 - Offset.y);
+		if(!Grid.m_Words.empty())
+		{
+			Graphics()->TextureClear();
+			Graphics()->RenderTextGrid(Grid, m_pGlyphMap->TextureDimension(),
+				m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL),
+				m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), Tint);
+			return;
+		}
 		if(Graphics()->IsTextBufferingEnabled())
 		{
 			if(Graphics()->MeasuringHud() && Tint.a > 0.0f)
@@ -6741,7 +6754,7 @@ public:
 				if(!TryStream || Info.m_QuadBufferContainerIndex != -1 ||
 					!Graphics()->RenderTextStream(Info.m_vCharacterQuads, Dimension, Fill, Outline, TextColor, TextOutlineColor))
 				{
-					// 持久文字、旋转后的任意四边形等继续复用原始顶点。
+					// 持久文字继续复用已上传的缓冲，缺少帧流支持的设备也走此路径。
 					if(Info.m_QuadBufferContainerIndex == -1)
 						UploadTextContainer(TextContainerIndex);
 					Graphics()->RenderText(Info.m_QuadBufferContainerIndex, Info.m_vCharacterQuads.size(), Dimension, Fill, Outline, TextColor, TextOutlineColor);
@@ -6959,36 +6972,24 @@ public:
 			!std::isfinite(Params.m_Progress) || Params.m_Progress < 0.0f || Params.m_Progress > 1.0f ||
 			!std::isfinite(Params.m_HalfWidth) || Params.m_HalfWidth <= 0.0f || !std::isfinite(Params.m_Slant))
 			return;
-		const STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
+		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
 		const auto &vSourceQuads = TextContainer.m_StringInfo.m_vCharacterQuads;
 		vec2 Frontier;
 		const bool TrackFrontier = Params.m_CharacterProgress >= 0.0f && std::isfinite(Params.m_CharacterProgress) && !TextContainer.m_vGlyphPositions.empty();
 		const int Line = TrackFrontier ? TextContainer.m_vGlyphPositions[FindTextContainerCharacter(TextContainer, Params.m_CharacterProgress, Frontier)].m_Line : Params.m_Line;
-		const STextSweepLineRange Range = TextContainer.m_SweepLayout.Line(Line);
-		if(Range.m_Begin == Range.m_End)
-			return;
-
 		STextSweepBand Band{0.0f, Params.m_HalfWidth, Params.m_Slant};
 		if(TrackFrontier)
 			Band.m_Center = Band.Project(Frontier) - Band.m_HalfWidth * 0.5f;
-		else
-		{
-			float MinProjection = std::numeric_limits<float>::max();
-			float MaxProjection = std::numeric_limits<float>::lowest();
-			for(size_t QuadIndex = Range.m_Begin; QuadIndex < Range.m_End; ++QuadIndex)
-			{
-				const auto &Quad = vSourceQuads[QuadIndex];
-				for(const auto &Vertex : Quad.m_aVertices)
-				{
-					const float Projection = Band.Project(vec2(Vertex.m_X, Vertex.m_Y));
-					MinProjection = std::min(MinProjection, Projection);
-					MaxProjection = std::max(MaxProjection, Projection);
-				}
-			}
-			Band.m_Center = TextSweepCenter(MinProjection, MaxProjection, Band.m_HalfWidth, Params.m_Progress);
-		}
+		const auto Range = TextContainer.m_SweepLayout.Visible(Line, Band, TrackFrontier ? std::nullopt : std::optional<float>(Params.m_Progress),
+			[&](size_t QuadIndex, STextSweepBounds &Bounds) {
+				for(const auto &Vertex : vSourceQuads[QuadIndex].m_aVertices)
+					Bounds.Include(Band.Project(vec2(Vertex.m_X, Vertex.m_Y)));
+			});
+		if(Range.m_Begin == Range.m_End)
+			return;
 		// 一次只绘制当前行；工作网格复用容量，只上传光带命中的字形片段。
 		auto Batch = BeginTextEffect(TextContainer, Params.m_Color, X, Y);
+		const bool IndexedQuads = Graphics()->IsTextBufferingEnabled();
 		for(size_t QuadIndex = Range.m_Begin; QuadIndex < Range.m_End; ++QuadIndex)
 		{
 			if(TrackFrontier && TextContainer.m_vGlyphPositions[QuadIndex].m_Character >= Params.m_CharacterProgress)
@@ -7011,7 +7012,7 @@ public:
 					Vertex.m_V = aClipped[i].m_TexCoord.y;
 					Vertex.m_Color.a = static_cast<unsigned char>(std::clamp(aClipped[i].m_Alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
 				}
-			});
+			}, IndexedQuads);
 		}
 		Batch.Flush();
 	}
@@ -7038,7 +7039,10 @@ public:
 		const auto &vQuads = TextContainer.m_StringInfo.m_vCharacterQuads;
 		if(pGlyphFill && TextContainer.m_vGlyphPositions.size() != vQuads.size())
 			return;
-		auto Batch = BeginTextEffect(TextContainer, Tint, X, Y, pGlyphFill && pGlyphFill->m_UseOutlineTexture);
+		const bool Outline = pGlyphFill && pGlyphFill->m_UseOutlineTexture;
+		auto Submit = TextEffectSubmit(TextContainer, Tint, X, Y, Outline);
+		auto Grid = CTextGridBatch(Columns, Rows, Graphics()->TextGridVectors(), [&](STextGridView View) { Submit({}, View); });
+		auto Batch = CTextEffectBatch(m_vTextEffectQuads, Submit);
 		for(size_t QuadIndex = 0; QuadIndex < vQuads.size(); ++QuadIndex)
 		{
 			const auto &Glyph = vQuads[QuadIndex];
@@ -7053,9 +7057,13 @@ public:
 				if(pGlyphFill->m_pfnLift)
 					Lift = pGlyphFill->m_pfnLift(Character, pContext);
 			}
-			AppendTextGradientQuads(Glyph, Sample, &Sampler, Columns, Rows, Glyph.m_aVertices[0].m_Color, Lift, pGlyphFill != nullptr,
-				[&]() -> STextCharQuad & { return Batch.Append(); });
+			if(Grid.Supported())
+				Grid.Append(Glyph, Sample, &Sampler, Glyph.m_aVertices[0].m_Color, Lift, pGlyphFill != nullptr);
+			else
+				AppendTextGradientQuads(Glyph, Sample, &Sampler, Columns, Rows, Glyph.m_aVertices[0].m_Color, Lift, pGlyphFill != nullptr,
+					[&]() -> STextCharQuad & { return Batch.Append(); });
 		}
+		Grid.Flush();
 		Batch.Flush();
 	}
 

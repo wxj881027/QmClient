@@ -188,6 +188,7 @@ struct SBackendCapabilities
 	bool m_SolidStream = false;
 	bool m_MaskTextures = false;
 	bool m_TextStream = false;
+	unsigned m_TextGridVectors = 0;
 
 	bool m_MipMapping = false;
 	bool m_NPOTTextures = false;
@@ -244,6 +245,7 @@ struct SBackendCapabilities
 		m_SolidStream = false;
 		m_MaskTextures = false;
 		m_TextStream = false;
+		m_TextGridVectors = 0;
 		m_MipMapping = false;
 		m_NPOTTextures = false;
 		m_3DTextures = false;
@@ -462,6 +464,7 @@ public:
 	bool HasMaskTextures() const override { return m_Capabilities.m_MaskTextures; }
 	bool HasSolidStream() const override { return m_Capabilities.m_SolidStream; }
 	bool HasTextStream() const override { return m_Capabilities.m_TextStream; }
+	unsigned TextGridVectors() const override { return m_Capabilities.m_TextGridVectors; }
 	bool HasRenderTargets() override { return m_Capabilities.m_RenderTargets; }
 	bool HasRenderTargetGaussianBlur() override { return m_Capabilities.m_RenderTargetGaussianBlur; }
 	bool HasBackbufferCapture() override { return m_Capabilities.m_BackbufferCapture; }

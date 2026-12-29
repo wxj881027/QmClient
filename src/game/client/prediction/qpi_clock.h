@@ -66,6 +66,11 @@ class CQpiClock
 	static constexpr float CORRECTION_DECAY = 0.95f;
 	static constexpr float ARRIVAL_DECAY = 0.925f;
 	static constexpr float BRANCH_DECAY = 0.75f;
+	static constexpr float ARRIVAL_WEIGHT = 0.75f;
+	static constexpr float UNCONFIRMED_WEIGHT = 0.10f;
+	static constexpr float MIN_RISK = 0.01f;
+	static constexpr int CONFIRMED_TICKS = SERVER_TICK_SPEED / 2;
+	static_assert(BRANCH_DECAY <= ARRIVAL_WEIGHT);
 	// 控制视觉时钟速度，正常操作无需变速。校正最多每拍收回 1.25ms，恢复最多每拍 0.625ms。
 	static constexpr float MAX_RETREAT = 1.0f / 16.0f;
 	static constexpr float MAX_RECOVERY = 1.0f / 32.0f;
@@ -91,7 +96,7 @@ class CQpiClock
 		// 反打、跳跃、松钩本来就会和“再按一拍”得到不同轨迹。只要服务器持续
 		// 确认本地结果且输入按时到达，就不因玩家主动改变操作而让镜头减速。
 		const auto Recent = [Tick](int Sample) {
-			return Sample >= 0 && static_cast<int64_t>(Tick) - Sample <= SERVER_TICK_SPEED / 2;
+			return Sample >= 0 && static_cast<int64_t>(Tick) - Sample <= CONFIRMED_TICKS;
 		};
 		const float Correction = m_Correction.At(Tick, CORRECTION_DECAY);
 		const float Arrival = m_ArrivalRisk.At(Tick, ARRIVAL_DECAY);
@@ -99,9 +104,9 @@ class CQpiClock
 		const bool Confirmed = Recent(m_Correction.m_Tick) && Recent(m_LastTiming);
 		// 实际分歧和迟到共同决定分支结果的权重。回报不足时保留小幅预警，
 		// 证据稳定后消除指数衰减的尾巴，让提前量准确回到一拍。
-		const float ConfidenceRisk = Confirmed ? Observed : std::max(Observed, 0.10f);
-		const float Risk = std::max({Correction, Arrival * 0.75f, Difference * ConfidenceRisk});
-		return Risk < 0.01f ? 0.0f : Risk;
+		const float ConfidenceRisk = Confirmed ? Observed : std::max(Observed, UNCONFIRMED_WEIGHT);
+		const float Risk = std::max({Correction, Arrival * ARRIVAL_WEIGHT, Difference * ConfidenceRisk});
+		return Risk < MIN_RISK ? 0.0f : Risk;
 	}
 
 public:
@@ -204,6 +209,22 @@ public:
 		// 收到过晚或只剩少量余量时，先收敛不确定的画面外推。网络余量仍由独立的控制器决定。
 		const float Risk = std::clamp((4.0f - (float)TimeLeftMs) / 4.0f, 0.0f, 1.0f);
 		m_ArrivalRisk.Observe(std::max(Tick, m_Lead.m_Predicted), Risk, ARRIVAL_DECAY);
+	}
+
+	// 分歧的上界是 1。下一拍它的权重已不超过到达风险，失去回报后剩下的预警也有明确上限。
+	// 只有整个有效期内都不可能改变时钟时，才省去额外的物理世界。实际预览始终正常模拟。
+	bool NeedsBranch(int Tick) const
+	{
+		constexpr int WarningTicks = [] {
+			int Steps = 0;
+			for(float Weight = UNCONFIRMED_WEIGHT; Weight >= MIN_RISK; Weight *= BRANCH_DECAY)
+				++Steps;
+			return Steps;
+		}();
+		const int LastEvidence = std::min(m_Correction.m_Tick, m_LastTiming);
+		if(LastEvidence < 0 || static_cast<int64_t>(Tick) - LastEvidence + WarningTicks - 1 > CONFIRMED_TICKS)
+			return true;
+		return RiskAt(Tick, 1.0f) > RiskAt(Tick, 0.0f);
 	}
 
 	// 初次进入、长时间暂停和重复重瞄不重算整段历史。连续追帧则处理之前没显示过的每一拍。

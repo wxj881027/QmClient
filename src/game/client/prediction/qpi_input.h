@@ -1,9 +1,66 @@
 #ifndef GAME_CLIENT_PREDICTION_QPI_INPUT_H
 #define GAME_CLIENT_PREDICTION_QPI_INPUT_H
 
+#include <base/vmath.h>
+
 #include <game/client/components/qmclient/input_state.h>
 
 #include <array>
+
+// 一个网络输入只能携带一组瞄准位置。保留实际开火时的方向，避免同拍稍后的钩子
+// 把锤击甩向另一边。钩子的短按队列仍然保存各自的方向，松开开火键不占用它。
+class CActionAim
+{
+	struct SPress
+	{
+		vec2 m_Pos{0, 0};
+		bool m_Pending = false;
+		bool m_Present = false;
+
+		void Finish(vec2 Mouse)
+		{
+			if(m_Pending)
+			{
+				m_Pos = Mouse;
+				m_Pending = false;
+			}
+		}
+	};
+
+	SPress m_Latest;
+	SPress m_Fire;
+
+public:
+	enum class EAction
+	{
+		HOOK,
+		FIRE,
+	};
+
+	void Press(EAction Action, vec2 Aim, bool AtFrameEnd)
+	{
+		m_Latest = {Aim, AtFrameEnd, true};
+		if(Action == EAction::FIRE)
+			m_Fire = m_Latest;
+	}
+
+	void Finish(vec2 Mouse)
+	{
+		m_Latest.Finish(Mouse);
+		m_Fire.Finish(Mouse);
+	}
+
+	vec2 Sample(vec2 Mouse, bool Precision, int LastFire, int Fire) const
+	{
+		const bool Firing = Precision && m_Fire.m_Present && QmInputHasPress(LastFire, Fire);
+		const auto &Point = Firing ? m_Fire : m_Latest;
+		if(!Point.m_Present || Point.m_Pending || (!Precision && Point.m_Pos == vec2(0, 0)))
+			return Mouse;
+		return Point.m_Pos;
+	}
+
+	void Reset() { *this = {}; }
+};
 
 // 每个连接独立记录游戏实际收到的按键变化。预测可反复取样，只有组装联网输入时才推进。
 // 开火和切换武器本来就使用计数器，无需再次排队。

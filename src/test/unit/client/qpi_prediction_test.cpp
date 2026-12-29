@@ -731,3 +731,51 @@ TEST(QpiClock, ConfirmedTrajectoryDoesNotJumpWhenSnapshotArrivesExactlyAtTheRend
 	Clock.Publish(311, 0.0f);
 	EXPECT_FLOAT_EQ(Boundary, Position(311, 0.0f));
 }
+
+TEST(QpiClock, ConfirmedActionsSkipOnlyPhysicallyIrrelevantDelayedBranches)
+{
+	CQpiClock Full;
+	Full.Bind(0, 1, 100);
+	EXPECT_TRUE(Full.NeedsBranch(101));
+	ASSERT_TRUE(Full.Record(101, [] { return SQpiOutcome{}; }));
+	ASSERT_TRUE(Full.Confirm(101, [](int) { return std::optional{SQpiOutcome{}}; }));
+	EXPECT_TRUE(Full.NeedsBranch(102));
+	Full.ObserveArrival(0, 101, 10);
+	EXPECT_FALSE(Full.NeedsBranch(102));
+	EXPECT_TRUE(Full.NeedsBranch(101 + SERVER_TICK_SPEED / 2));
+	auto Filtered = Full;
+	for(int Tick = 102; Tick <= 200; ++Tick)
+	{
+		if(Tick == 104 || Tick == 141)
+		{
+			Full.ObserveArrival(0, Tick, 1);
+			Filtered.ObserveArrival(0, Tick, 1);
+			EXPECT_TRUE(Filtered.NeedsBranch(Tick));
+		}
+		const float Difference = Tick % 3 == 0 ? 0.8f : 1.0f;
+		Full.Publish(Tick, Difference);
+		Filtered.Publish(Tick, Filtered.NeedsBranch(Tick) ? Difference : 0.0f);
+		for(float Intra : {0.0f, 0.25f, 1.0f})
+			EXPECT_FLOAT_EQ(Full.Lead(Intra), Filtered.Lead(Intra));
+	}
+}
+
+TEST(QpiClock, LastReliableActionCannotResurfaceWhenFeedbackExpires)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 1, 70);
+	ASSERT_TRUE(Clock.Record(71, [] { return SQpiOutcome{}; }));
+	ASSERT_TRUE(Clock.Confirm(71, [](int) { return std::optional{SQpiOutcome{}}; }));
+	Clock.ObserveArrival(0, 71, 8);
+	int Tick = 72;
+	ASSERT_FALSE(Clock.NeedsBranch(Tick));
+	while(Tick < 100 && !Clock.NeedsBranch(Tick))
+		++Tick;
+	ASSERT_LT(Tick, 100);
+	Clock.Publish(Tick - 1, 1.0f);
+	for(; Tick < 120; ++Tick)
+	{
+		Clock.Publish(Tick, 0.0f);
+		EXPECT_FLOAT_EQ(Clock.Lead(1.0f), 1.0f);
+	}
+}

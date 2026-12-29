@@ -1,8 +1,10 @@
+#include <engine/client/backend/material_indices.h>
 #include <engine/client/text_gradient.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <iterator>
 
 namespace
 {
@@ -168,6 +170,92 @@ TEST(TextGradientGeometry, OnlyExplicitMaskingDropsFullyTransparentCellsBeforeQu
 	AppendTextGradientQuads(Glyph, SamplePosition, &Alpha, 1, 1, White, 0.0f, true, Append);
 	EXPECT_EQ(Count, 2);
 	EXPECT_EQ(Quad.m_aVertices[0].m_Color.a, 0);
+}
+
+TEST(TextGradientGeometry, IndexedGridRetainsTheCornerDataAndDrawOrderOfEveryCell)
+{
+	STextCharQuad Glyph;
+	Glyph.m_aVertices[3].m_X = -1.375f;
+	Glyph.m_aVertices[3].m_Y = 0.125f;
+	Glyph.m_aVertices[3].m_U = 198.75f;
+	Glyph.m_aVertices[3].m_V = 90.f;
+	Glyph.m_aVertices[1].m_X = 17.f;
+	Glyph.m_aVertices[1].m_Y = 7.125f;
+	Glyph.m_aVertices[1].m_U = 219.25f;
+	Glyph.m_aVertices[1].m_V = 79.f;
+	const GL_SColor Base(113, 197, 213, 153);
+	const float Alpha = 0.6f;
+	const auto &Tables = SDeviceMaterialIndices::Shared();
+
+	for(int Width = 1; Width <= 8; ++Width)
+		for(int Height = 1; Height <= 8; ++Height)
+		{
+			std::vector<STextCharQuad> vExpanded;
+			AppendTextGradientQuads(Glyph, SamplePosition, &Alpha, Width, Height, Base, 1.25f, true,
+				[&]() -> STextCharQuad & { return vExpanded.emplace_back(); });
+			unsigned Batches = 0;
+			auto Batch = CTextGridBatch(Width, Height, STextGridView::MAX_VECTORS, [&](STextGridView Grid) {
+				++Batches;
+				ASSERT_TRUE(Grid.Valid(STextGridView::MAX_VECTORS));
+				ASSERT_EQ(Grid.Count(), 1u);
+				ASSERT_EQ(Grid.IndexCount(), vExpanded.size() * 6);
+				const size_t First = STextGridIndices::First(Grid.Columns(), Grid.Rows());
+				ASSERT_LE(First + Grid.IndexCount(), std::size(Tables.m_Text.m_aIndices));
+				const auto *pIndices = Tables.m_Text.m_aIndices + First;
+				const auto Words = Grid.m_Words.subspan(4);
+				constexpr unsigned aCorners[6]{0, 1, 2, 0, 2, 3};
+				for(size_t i = 0; i < Grid.IndexCount(); ++i)
+				{
+					const auto &Vertex = vExpanded[i / 6].m_aVertices[aCorners[i % 6]];
+					const unsigned Point = pIndices[i];
+					ASSERT_LT(Point, (Grid.Columns() + 1) * (Grid.Rows() + 1));
+					const unsigned X = 2 * (Point % (Grid.Columns() + 1));
+					const unsigned Y = 2 * (Grid.Columns() + 1 + Point / (Grid.Columns() + 1));
+					EXPECT_EQ(Words[X], std::bit_cast<uint32_t>(Vertex.m_X));
+					EXPECT_EQ(Words[X + 1], std::bit_cast<uint32_t>(Vertex.m_U));
+					EXPECT_EQ(Words[Y], std::bit_cast<uint32_t>(Vertex.m_Y));
+					EXPECT_EQ(Words[Y + 1], std::bit_cast<uint32_t>(Vertex.m_V));
+					const uint32_t Color = Words[2 * (Grid.Columns() + Grid.Rows() + 2) + Point];
+					EXPECT_EQ(static_cast<uint8_t>(Color), Vertex.m_Color.r);
+					EXPECT_EQ(static_cast<uint8_t>(Color >> 8), Vertex.m_Color.g);
+					EXPECT_EQ(static_cast<uint8_t>(Color >> 16), Vertex.m_Color.b);
+					EXPECT_EQ(static_cast<uint8_t>(Color >> 24), Vertex.m_Color.a);
+				}
+			});
+			Batch.Append(Glyph, SamplePosition, &Alpha, Base, 1.25f, true);
+			Batch.Flush();
+			EXPECT_EQ(Batches, 1u);
+		}
+}
+
+TEST(TextGradientGeometry, GridCapacitySplitsAtGlyphBoundariesAndSkipsMaskedGlyphs)
+{
+	STextCharQuad Glyph;
+	for(auto &Vertex : Glyph.m_aVertices)
+		Vertex.m_X = Vertex.m_Y = Vertex.m_U = Vertex.m_V = 0.f;
+	const unsigned Capacity = 1 + STextGridView::GlyphWords(2, 1) / 2;
+	std::vector<float> vPositions;
+	std::vector<unsigned> vCounts;
+	const auto Draw = [&](STextGridView Grid) {
+		ASSERT_TRUE(Grid.Valid(Capacity));
+		vCounts.push_back(Grid.Count());
+		for(unsigned i = 0; i < Grid.Count(); ++i)
+			vPositions.push_back(std::bit_cast<float>(Grid.m_Words[4 + Grid.m_Words[2] * i]));
+	};
+	auto Unsupported = CTextGridBatch(8, 8, Capacity, Draw);
+	EXPECT_FALSE(Unsupported.Supported());
+	auto Batch = CTextGridBatch(2, 1, Capacity, Draw);
+	ASSERT_TRUE(Batch.Supported());
+	for(unsigned i = 0; i < 7; ++i)
+	{
+		Glyph.m_aVertices[3].m_X = static_cast<float>(i);
+		const float Alpha = i == 1 || i == 4 ? 0.f : 1.f;
+		Batch.Append(Glyph, SamplePosition, &Alpha, GL_SColor(255, 255, 255, 255), 0.f, true);
+	}
+	Batch.Flush();
+	Batch.Flush();
+	EXPECT_EQ(vCounts, (std::vector<unsigned>{2, 2, 1}));
+	EXPECT_EQ(vPositions, (std::vector<float>{0, 2, 3, 5, 6}));
 }
 
 TEST(TextGradientGeometry, EffectBatchesKeepDrawOrderAcrossBoundariesAndReuseWorkingStorage)

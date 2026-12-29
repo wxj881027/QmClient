@@ -11,6 +11,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <span>
@@ -68,10 +69,12 @@ private:
 	// 首次接纳时写入一次，m_Queued 发布后才可读取。作业不持有池或队列的生命周期。
 	struct SQueues;
 	std::weak_ptr<SQueues> m_pQueues;
-	std::atomic<bool> m_Queued{false};
+	struct STimedWait;
+	std::unique_ptr<STimedWait> m_pTimedWait;
 	EPriority m_Priority;
-	std::atomic_flag m_Submitted = ATOMIC_FLAG_INIT;
 	std::atomic<EJobState> m_State;
+	std::atomic<bool> m_Queued{false};
+	std::atomic_flag m_Submitted = ATOMIC_FLAG_INIT;
 	std::atomic<bool> m_Abortable;
 	enum class ECompletion : unsigned char
 	{
@@ -80,6 +83,7 @@ private:
 		FINISHED,
 	};
 	mutable std::atomic<ECompletion> m_Completion{ECompletion::PENDING};
+	bool RegisterWaiter() const;
 	void PublishFinished();
 	void RemoveAbortedJob();
 
@@ -99,14 +103,19 @@ protected:
 	 */
 	virtual void Run() = 0;
 
-	// 仅限可取消任务。在输入锁下确认没有数据后调用，随即从 Run 返回。
-	// 生产者使用同一把锁追加数据，再调用 SignalInput。信号早于 Run 返回也不会丢失。
+	// 仅限可取消任务。通常在输入锁下确认没有数据，登记等待后立即从 Run 返回。
+	// 生产者在同一把锁下追加数据，再调用 SignalInput。单生产者也可等登记后的发布标记再发信号。
+	// 信号早于 Run 返回也不会丢失。
 	void WaitForInput();
 	void SignalInput();
 
 	// 仅限无外部依赖、不会挂起、允许取消的一次性 CPU 准备任务，由消费线程调用。
 	// 未开始时原子撤队，调用方自行计算。已开始时只接收这份结果，不再重复计算。
 	bool FinishPreparation();
+
+	// 仅对构造时启用限时等待的作业有效。超时不会撤队、取消或改变任务状态。
+	// 与 WaitFinished 一样，只能由任务池外的消费线程调用。
+	bool WaitFinishedUntil(std::chrono::steady_clock::time_point Deadline) const;
 
 	/**
 	 * Sets whether this job can be aborted.
@@ -118,7 +127,7 @@ protected:
 	void Abortable(bool Abortable);
 
 public:
-	explicit IJob(EPriority Priority = EPriority::NORMAL);
+	explicit IJob(EPriority Priority = EPriority::NORMAL, bool TimedWait = false);
 	virtual ~IJob();
 
 	IJob(const IJob &Other) = delete;

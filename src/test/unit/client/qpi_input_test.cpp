@@ -346,3 +346,49 @@ TEST(QpiInput, ReleasingNewKeyFirstOrHoldingBothAcrossATickDoesNotInventMovement
 		EXPECT_EQ(Raw.m_Direction, 0);
 	}
 }
+
+TEST(ActionAim, AHookAfterTheHammerKeepsTheHammerDirectionInPreviewAndSubmission)
+{
+	CActionAim Aim;
+	CQpiInput Queue;
+	Aim.Press(CActionAim::EAction::FIRE, {80, -25}, false);
+	Aim.Press(CActionAim::EAction::HOOK, {-120, 10}, false);
+	Queue.Hook(true, -120, 10);
+	CNetObj_PlayerInput Input{};
+	Input.m_Hook = 1;
+	Input.m_Fire = 2;
+	const vec2 Live{90, 70};
+	const auto Target = Aim.Sample(Live, true, 0, Input.m_Fire);
+	Input.m_TargetX = static_cast<int>(Target.x);
+	Input.m_TargetY = static_cast<int>(Target.y);
+	const bool UseHook = CQpiInput::CanUseHookAim(true, 0, Input.m_Fire);
+	const auto Preview = Queue.Preview(Input, UseHook);
+	EXPECT_EQ(Preview.m_TargetX, 80);
+	EXPECT_EQ(Preview.m_TargetY, -25);
+	Queue.Commit(300, true, UseHook, Input);
+	EXPECT_EQ(Input.m_TargetX, Preview.m_TargetX);
+	EXPECT_EQ(Input.m_TargetY, Preview.m_TargetY);
+	EXPECT_EQ(Input.m_Hook, 1);
+	EXPECT_EQ(Input.m_Fire, 2);
+	EXPECT_EQ(Aim.Sample(Live, false, 0, 2), vec2(-120, 10));
+	EXPECT_EQ(Aim.Sample(Live, true, 1, 2), vec2(-120, 10));
+	Aim.Reset();
+	EXPECT_EQ(Aim.Sample(Live, true, 0, 2), Live);
+}
+
+TEST(ActionAim, DeferredCursorAndPressCoordinatesStaySeparateAcrossSlotsAndFrames)
+{
+	CActionAim Main, Dummy;
+	Main.Press(CActionAim::EAction::FIRE, {0, 0}, true);
+	Main.Press(CActionAim::EAction::HOOK, {10, -30}, false);
+	Dummy.Press(CActionAim::EAction::HOOK, {0, 0}, true);
+	Main.Finish({111, -19});
+	Dummy.Finish({-7, 2});
+	Main.Finish({44, 55});
+	EXPECT_EQ(Main.Sample({90, 90}, true, INPUT_STATE_MASK - 1, 0), vec2(111, -19));
+	EXPECT_EQ(Main.Sample({90, 90}, true, INPUT_STATE_MASK, 0), vec2(10, -30));
+	EXPECT_EQ(Dummy.Sample({90, 90}, true, 0, 0), vec2(-7, 2));
+	Main.Press(CActionAim::EAction::FIRE, {0, 0}, false);
+	EXPECT_EQ(Main.Sample({90, 90}, true, 0, 1), vec2(0, 0));
+	EXPECT_EQ(Main.Sample({90, 90}, false, 0, 1), vec2(90, 90));
+}

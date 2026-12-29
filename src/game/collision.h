@@ -97,8 +97,9 @@ public:
 
 	void SetQmAxiomQuadCollision(bool Enabled);
 	bool QmAxiomQuadCollisionEnabled() const { return m_pQmAxiomQuads != nullptr; }
-	void SetQmAxiomQuadRoundStartTick(int Tick) { m_QmAxiomRoundStartTick = Tick; }
-	int QmAxiomQuadRoundStartTick() const { return m_QmAxiomRoundStartTick; }
+	// 版本只标识决定某一物理 tick 的碰撞数据。渲染插值和临时回拨不改变它。
+	uint64_t PredictionRevision() const { return m_PredictionRevision; }
+	void SetQmAxiomQuadRoundStartTick(int Tick);
 	void SetQmAxiomQuadTick(int Tick, int TickSpeed);
 	void SetQmAxiomQuadTime(double Seconds);
 	double QmAxiomQuadTime() const { return m_QmAxiomQuadTime; }
@@ -292,6 +293,8 @@ private:
 	void VisitQmAxiomQuadTilesImpl(vec2 Pos, void (*pVisit)(const void *, int), const void *pUser) const;
 	bool TestTileBox(vec2 Pos, vec2 Size) const;
 	void PushBoxOutsideQmAxiomQuads(const CQmAxiomSolidSweep &Sweep, vec2 *pPos, vec2 *pVel, vec2 Size, vec2 Elasticity, bool *pGrounded) const;
+	void InvalidatePrediction() noexcept;
+	uint64_t m_PredictionRevision = 0;
 	std::unique_ptr<CQmAxiomQuadCollision> m_pQmAxiomQuads;
 	bool m_QmAxiomQuadFailed = false;
 	int m_QmAxiomRoundStartTick = 0;
@@ -330,9 +333,12 @@ class CQmAxiomQuadTimeScope
 	double m_PreviousTime;
 
 public:
-	CQmAxiomQuadTimeScope(CCollision *pCollision, int Tick, int TickSpeed) :
+	// 仅保存进入时刻。命中已有预测结果时可以原样离开，避免重建两次移动图层。
+	explicit CQmAxiomQuadTimeScope(CCollision *pCollision) :
 		m_pCollision(pCollision && pCollision->QmAxiomQuadCollisionEnabled() ? pCollision : nullptr),
-		m_PreviousTime(m_pCollision ? m_pCollision->QmAxiomQuadTime() : 0.0)
+		m_PreviousTime(m_pCollision ? m_pCollision->QmAxiomQuadTime() : 0.0) {}
+	CQmAxiomQuadTimeScope(CCollision *pCollision, int Tick, int TickSpeed) :
+		CQmAxiomQuadTimeScope(pCollision)
 	{
 		if(m_pCollision)
 			m_pCollision->SetQmAxiomQuadTick(Tick, TickSpeed);
@@ -341,7 +347,7 @@ public:
 		CQmAxiomQuadTimeScope(&Collision, Tick, TickSpeed) {}
 	~CQmAxiomQuadTimeScope()
 	{
-		if(m_pCollision)
+		if(m_pCollision && m_pCollision->QmAxiomQuadTime() != m_PreviousTime)
 			m_pCollision->SetQmAxiomQuadTime(m_PreviousTime);
 	}
 	CQmAxiomQuadTimeScope(const CQmAxiomQuadTimeScope &) = delete;

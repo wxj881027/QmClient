@@ -1083,8 +1083,7 @@ float CClient::PredictionLeadMs() const
 {
 	if(!IsGameConnectionAlive())
 		return -1.0f;
-	const int64_t Now = time_get();
-	return (float)((m_PredictedTime.Get(Now) - m_aGameTime[g_Config.m_ClDummy].Get(Now)) * 1000 / (float)time_freq());
+	return PredictionWindow().LeadMs();
 }
 
 float CClient::PredictionMarginMs() const
@@ -10370,63 +10369,10 @@ void CClient::RequestDDNetInfo()
 	m_InfoState = EInfoState::LOADING;
 }
 
-int CClient::GetPredictionTime()
+SPredictionWindow CClient::PredictionWindow() const
 {
-	int64_t Now = time_get();
-	return (int)((m_PredictedTime.Get(Now) - m_aGameTime[g_Config.m_ClDummy].Get(Now)) * 1000 / (float)time_freq());
-}
-
-int CClient::GetPredictionTick()
-{
-	int PredictionTick = GetPredictionTime() * GameTickSpeed() / 1000.0f;
-
-	int PredictionMin = g_Config.m_ClAntiPingLimit * GameTickSpeed() / 1000.0f;
-
-	if(g_Config.m_ClAntiPingLimit == 0)
-	{
-		float PredictionPercentage = 1 - g_Config.m_ClAntiPingPercent / 100.0f;
-		PredictionMin = std::floor(PredictionTick * PredictionPercentage);
-	}
-
-	if(PredictionMin > PredictionTick - 1)
-	{
-		PredictionMin = PredictionTick - 1;
-	}
-
-	if(PredictionMin <= 0)
-		return PredGameTick(g_Config.m_ClDummy);
-
-	PredictionTick = PredGameTick(g_Config.m_ClDummy) - PredictionMin;
-
-	if(PredictionTick < GameTick(g_Config.m_ClDummy) + 1)
-	{
-		PredictionTick = GameTick(g_Config.m_ClDummy) + 1;
-	}
-	return PredictionTick;
-}
-
-void CClient::GetSmoothTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount)
-{
-	int64_t GameTime = m_aGameTime[g_Config.m_ClDummy].Get(time_get());
-	int64_t PredTime = m_PredictedTime.Get(time_get());
-	int64_t SmoothTime = std::clamp(GameTime + (int64_t)(MixAmount * (PredTime - GameTime)), GameTime, PredTime);
-
-	*pSmoothTick = (int)(SmoothTime * GameTickSpeed() / time_freq()) + 1;
-	*pSmoothIntraTick = (SmoothTime - (*pSmoothTick - 1) * time_freq() / GameTickSpeed()) / (float)(time_freq() / GameTickSpeed());
-}
-
-void CClient::GetSmoothFreezeTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount)
-{
-	int64_t GameTime = m_aGameTime[g_Config.m_ClDummy].Get(time_get());
-	int64_t PredTime = m_PredictedTime.Get(time_get());
-	GameTime = std::min(GameTime, PredTime);
-
-	int64_t UpperPredTime = std::clamp(PredTime - (time_freq() / 50) * g_Config.m_QmUnfreezeLagTicks, GameTime, PredTime);
-	int64_t LowestPredTime = std::clamp(PredTime, GameTime, UpperPredTime);
-	int64_t SmoothTime = std::clamp(LowestPredTime + (int64_t)(MixAmount * (PredTime - LowestPredTime)), LowestPredTime, PredTime);
-
-	*pSmoothTick = (int)(SmoothTime * 50 / time_freq()) + 1;
-	*pSmoothIntraTick = (SmoothTime - (*pSmoothTick - 1) * time_freq() / 50) / (float)(time_freq() / 50);
+	const int64_t Now = time_get();
+	return {Now, m_aGameTime[g_Config.m_ClDummy].Get(Now), m_PredictedTime.Get(Now)};
 }
 
 void CClient::AddWarning(const SWarning &Warning)

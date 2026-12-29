@@ -56,6 +56,47 @@ TEST(GraphicsStreamRun, DifferentTexturesAndProgramsShareOnlyVertexUpload)
 	EXPECT_EQ(Stream.Take(*p->m_pNext).m_First, 16u);
 }
 
+TEST(GraphicsStreamRun, FreeformTextSharesVerticesAcrossTintsAndStopsAtPackedGlyphs)
+{
+	using TText = T::SCommand_RenderText;
+	T Buffer(8192, 4096);
+	const auto Add = [&](float Tint, unsigned Quads) {
+		TText Cmd;
+		Cmd.m_TextColor = ColorRGBA(Tint, 1.f, 0.f, 0.5f);
+		Cmd.m_DrawNum = static_cast<int>(Quads * 6);
+		Cmd.m_pFreeform = static_cast<STextCharQuad *>(Buffer.m_DataBuffer.Alloc(Quads * sizeof(STextCharQuad), alignof(STextCharQuad)));
+		return Cmd.m_pFreeform && Buffer.AddCommandUnsafe(Cmd);
+	};
+	auto Primitive = Quad();
+	ASSERT_TRUE(Record(Buffer, Primitive, 4));
+	ASSERT_TRUE(Add(1.f, 2));
+	ASSERT_TRUE(Add(0.5f, 3));
+	TText Packed;
+	TText::SGlyph Glyph{};
+	Packed.m_DrawNum = 6;
+	Packed.m_pGlyphs = &Glyph;
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Packed));
+	ASSERT_TRUE(Add(0.f, 1));
+
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	auto *p = Buffer.Head();
+	EXPECT_EQ(Stream.Take(*p).m_UploadBytes, sizeof(T::SVertex) * 4);
+	p = p->m_pNext;
+	const auto First = Stream.Take(*p);
+	EXPECT_EQ(First.m_Layout, ELayout::TEXT);
+	EXPECT_EQ(First.m_Count, 8u);
+	EXPECT_EQ(First.m_UploadBytes, 5 * sizeof(STextCharQuad));
+	p = p->m_pNext;
+	const auto Second = Stream.Take(*p);
+	EXPECT_EQ(Second.m_First, 8u);
+	EXPECT_EQ(Second.m_Count, 12u);
+	EXPECT_EQ(Second.m_UploadBytes, 0u);
+	p = p->m_pNext;
+	EXPECT_EQ(Stream.Take(*p).m_Count, 0u);
+	EXPECT_EQ(Stream.Take(*p->m_pNext).m_UploadBytes, sizeof(STextCharQuad));
+}
+
 TEST(GraphicsStreamRun, RingInstancesNeverAliasNeighbouringOrdinaryQuads)
 {
 	T Buffer(4096, 4096);

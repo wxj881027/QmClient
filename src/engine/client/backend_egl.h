@@ -174,6 +174,7 @@ public:
 	bool HasMaskTextures() const override { return m_Capabilities.m_MaskTextures; }
 	bool HasSolidStream() const override { return m_Capabilities.m_SolidStream; }
 	bool HasTextStream() const override { return m_Capabilities.m_TextStream; }
+	unsigned TextGridVectors() const override { return m_Capabilities.m_TextGridVectors; }
 	bool HasRenderTargets() override { return m_Capabilities.m_RenderTargets; }
 	bool HasRenderTargetGaussianBlur() override { return m_Capabilities.m_RenderTargetGaussianBlur; }
 	bool HasBackbufferCapture() override { return m_Capabilities.m_BackbufferCapture; }

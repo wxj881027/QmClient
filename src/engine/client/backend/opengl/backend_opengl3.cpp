@@ -157,6 +157,28 @@ void CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_I
 	}
 #endif
 
+	// 网格需要逐位传递坐标和颜色。保留投影、图集尺寸的 uniform 余量；旧驱动链接失败时仍使用顶点流。
+	pCommand->m_pCapabilities->m_TextGridVectors = 0;
+	const unsigned GridVectors = std::min(STextGridView::MAX_VECTORS, static_cast<unsigned>(std::max(0, VertexUniformComponents / 4 - 8)));
+#if defined(glUniform4uiv)
+	const bool IntegerUniforms = glUniform4uiv != nullptr;
+#else
+	const bool IntegerUniforms = true;
+#endif
+	if(IntegerUniforms && GridVectors >= 1 + STextGridView::GlyphWords(1, 1) / 4)
+	{
+		auto pGrid = std::make_unique<CGLSLTextProgram>();
+		if(LoadVariant(*pGrid, "TW_TEXT_GRID", "shader/text.vert", "shader/text.frag", std::to_string(GridVectors).c_str()) && InitTextUniforms(*pGrid))
+		{
+			m_LocTextGrid = pGrid->GetUniformLoc("gTextGrid[0]");
+			if(m_LocTextGrid >= 0)
+			{
+				m_pTextGridProgram = pGrid.release();
+				m_TextGridVectors = GridVectors;
+			}
+		}
+	}
+
 	using TCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
 	pCommand->m_pCapabilities->m_SpriteTextureSlots = 0;
 	GLint TextureUnits = 0;
@@ -209,7 +231,12 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		return false;
 
 	GLint VertexUniformComponents = 0;
+#if defined(BACKEND_AS_OPENGL_ES)
+	glGetIntegerv(GL_MAX_VERTEX_UNIFORM_VECTORS, &VertexUniformComponents);
+	VertexUniformComponents *= 4;
+#else
 	glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &VertexUniformComponents);
+#endif
 	m_MaxQuadsAtOnce = QuadBatchCapacity(VertexUniformComponents);
 	if(m_MaxQuadsAtOnce == 0)
 		return FailOpenGLInit(pCommand, "OpenGL does not provide enough vertex uniforms for quad rendering.");
@@ -594,7 +621,7 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 
 	m_CurrentIndicesInBuffer = CCommandBuffer::MAX_VERTICES / 4 * 6;
 
-	if(m_MaterialGrid.m_pProgram)
+	if(m_MaterialGrid.m_pProgram || m_pTextGridProgram)
 	{
 		glGenBuffers(1, &m_MaterialIndexBuffer);
 		GLint Bytes = 0;
@@ -616,6 +643,8 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 			pCommand->m_pCapabilities->m_MaterialTextureSlots = 1;
 		}
 	}
+	if(m_MaterialIndexBuffer)
+		pCommand->m_pCapabilities->m_TextGridVectors = m_TextGridVectors;
 	m_vTextures.resize(CCommandBuffer::MAX_TEXTURES);
 
 	m_ClearColor.r = m_ClearColor.g = m_ClearColor.b = -1.f;
@@ -634,6 +663,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 		m_pBackendCapabilities->m_SolidStream = false;
 		m_pBackendCapabilities->m_MaskTextures = false;
 		m_pBackendCapabilities->m_TextStream = false;
+		m_pBackendCapabilities->m_TextGridVectors = 0;
 		m_pBackendCapabilities->m_ColoredSprites = false;
 		m_pBackendCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
 		m_pBackendCapabilities->m_ProceduralEntityBatch.store(false, std::memory_order_release);
@@ -663,6 +693,9 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 	delete std::exchange(m_pPrimitive3DProgramTextured, nullptr);
 	delete std::exchange(m_pTextProgram, nullptr);
 	delete std::exchange(m_pTextStreamProgram, nullptr);
+	delete std::exchange(m_pTextGridProgram, nullptr);
+	m_LocTextGrid = -1;
+	m_TextGridVectors = 0;
 	delete std::exchange(m_pTextOutlineProgram, nullptr);
 	m_LocTextOutlines = -1;
 	delete std::exchange(m_pPrimitiveExProgram, nullptr);
@@ -1584,6 +1617,27 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::S
 		static_cast<size_t>(pCommand->m_TextOutlineTextureIndex) >= m_vTextures.size() ||
 		((!pCommand->m_pOutlines || pCommand->m_BodyAfterOutlines) && static_cast<size_t>(pCommand->m_TextTextureIndex) >= m_vTextures.size()))
 		return;
+	if(!pCommand->m_Grid.m_Words.empty())
+	{
+		const auto Grid = pCommand->m_Grid;
+		if(!m_pTextGridProgram || !m_MaterialIndexBuffer || !Grid.Valid(m_TextGridVectors) || !pCommand->MayDiscardTransparent())
+			return;
+		SetTextState(m_pTextGridProgram, *pCommand);
+		glUniform4uiv(m_LocTextGrid, static_cast<GLsizei>(Grid.m_Words.size() / 4), Grid.m_Words.data());
+		glBindVertexArray(m_QuadVertexArray);
+#if defined(CONF_PLATFORM_EMSCRIPTEN)
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_MaterialIndexBuffer);
+#endif
+		const uintptr_t Offset = SDeviceMaterialIndices::TextFirst(Grid) * sizeof(uint16_t);
+		glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(Grid.IndexCount()), GL_UNSIGNED_SHORT, reinterpret_cast<const void *>(Offset), static_cast<GLsizei>(Grid.Count()));
+		return;
+	}
+	if(pCommand->m_pFreeform)
+	{
+		SetTextState(m_pTextProgram, *pCommand);
+		DrawStream(*pCommand);
+		return;
+	}
 	if(pCommand->m_pGlyphs)
 	{
 		const int Count = pCommand->m_DrawNum / 6;

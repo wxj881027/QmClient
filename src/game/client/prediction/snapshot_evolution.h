@@ -8,7 +8,7 @@
 #include <game/gamecore.h>
 
 #include <array>
-#include <optional>
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -23,7 +23,7 @@ public:
 		friend class CSnapshotEvolution;
 		CNetObj_Character m_Result{};
 		int m_Connection = -1;
-		std::optional<int> m_QuadRoundStart;
+		uint64_t m_CollisionRevision = 0;
 
 	public:
 		void Reset() { m_Connection = -1; }

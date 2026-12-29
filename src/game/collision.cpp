@@ -16,6 +16,7 @@
 #include <game/qm_axiom_quad_collision.h>
 
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -214,10 +215,19 @@ void CCollision::AdoptPrepared(CCollision &&Prepared, CLayers *pLayers)
 	std::swap(m_TeleOuts, Prepared.m_TeleOuts);
 	std::swap(m_TeleCheckOuts, Prepared.m_TeleCheckOuts);
 	std::swap(m_TeleOthers, Prepared.m_TeleOthers);
+	Prepared.InvalidatePrediction();
+}
+
+void CCollision::InvalidatePrediction() noexcept
+{
+	// 资源可在后台准备并被接管。相同地址重新载图也不能复用旧角色和钩点。
+	static std::atomic<uint64_t> s_Next{1};
+	m_PredictionRevision = s_Next.fetch_add(1, std::memory_order_relaxed);
 }
 
 void CCollision::Unload()
 {
+	InvalidatePrediction();
 	m_pQmAxiomQuads.reset();
 	m_QmAxiomQuadFailed = false;
 	m_QmAxiomRoundStartTick = 0;
@@ -248,6 +258,8 @@ void CCollision::SetQmAxiomQuadCollision(bool Enabled)
 {
 	if(!Enabled)
 	{
+		if(m_pQmAxiomQuads)
+			InvalidatePrediction();
 		m_pQmAxiomQuads.reset();
 		m_QmAxiomQuadFailed = false;
 		return;
@@ -261,6 +273,7 @@ void CCollision::SetQmAxiomQuadCollision(bool Enabled)
 		pQuads->Init(m_pLayers);
 		pQuads->SetTime(m_QmAxiomQuadTime);
 		m_pQmAxiomQuads = std::move(pQuads);
+		InvalidatePrediction();
 		return;
 	}
 	catch(const std::bad_alloc &)
@@ -270,6 +283,16 @@ void CCollision::SetQmAxiomQuadCollision(bool Enabled)
 	{
 	}
 	m_QmAxiomQuadFailed = true;
+}
+
+void CCollision::SetQmAxiomQuadRoundStartTick(int Tick)
+{
+	if(Tick != m_QmAxiomRoundStartTick)
+	{
+		m_QmAxiomRoundStartTick = Tick;
+		if(m_pQmAxiomQuads)
+			InvalidatePrediction();
+	}
 }
 
 void CCollision::SetQmAxiomQuadTick(int Tick, int TickSpeed)
@@ -1730,7 +1753,20 @@ void CCollision::SetCollisionAt(float x, float y, int Index)
 	int Nx = std::clamp(round_to_int(x) / 32, 0, m_Width - 1);
 	int Ny = std::clamp(round_to_int(y) / 32, 0, m_Height - 1);
 
-	m_pTiles[Ny * m_Width + Nx].m_Index = Index;
+	auto &Tile = m_pTiles[Ny * m_Width + Nx];
+	if(Tile.m_Index != static_cast<unsigned char>(Index))
+	{
+		Tile.m_Index = static_cast<unsigned char>(Index);
+		InvalidatePrediction();
+	}
+}
+
+static bool WriteDoorTile(CDoorTile &Tile, const CDoorTile &Value)
+{
+	if(Tile.m_Index == Value.m_Index && Tile.m_Flags == Value.m_Flags && Tile.m_Number == Value.m_Number)
+		return false;
+	Tile = Value;
+	return true;
 }
 
 void CCollision::SetDoorCollisionAt(float x, float y, unsigned char Type, unsigned char Flags, unsigned char Number)
@@ -1740,9 +1776,8 @@ void CCollision::SetDoorCollisionAt(float x, float y, unsigned char Type, unsign
 	int Nx = std::clamp(round_to_int(x) / 32, 0, m_Width - 1);
 	int Ny = std::clamp(round_to_int(y) / 32, 0, m_Height - 1);
 
-	m_pDoor[Ny * m_Width + Nx].m_Index = Type;
-	m_pDoor[Ny * m_Width + Nx].m_Flags = Flags;
-	m_pDoor[Ny * m_Width + Nx].m_Number = Number;
+	if(WriteDoorTile(m_pDoor[Ny * m_Width + Nx], {Type, Flags, Number}))
+		InvalidatePrediction();
 }
 
 void CCollision::SetDoorCollisionAt(float x, float y, int Type, int Flags, int Number)
@@ -1785,6 +1820,7 @@ void CCollision::SetDoorCollisionLine(vec2 Pos, vec2 Direction, int Length, int 
 	if(Length <= 1 || !m_pDoor || !m_pTiles || m_Width <= 0 || m_Height <= 0 || !in_range(Type, 0, 255) || !in_range(Number, 0, 255))
 		return;
 	const CDoorTile Door{static_cast<unsigned char>(Type), 0, static_cast<unsigned char>(Number)};
+	bool Changed = false;
 	// 门只采样 i < Length - 1。静态阻挡和写入共用取整索引，仍保留斜线擦过格角的短暂采样。
 	const int End = Length - 2;
 	const auto PosAt = [&](int Sample) { return Pos + Direction * Sample; };
@@ -1804,11 +1840,13 @@ void CCollision::SetDoorCollisionLine(vec2 Pos, vec2 Direction, int Length, int 
 		// 动态墙可能只盖住一个格子的一部分。首点已被挡就不写，中途被挡则此格已生效。
 		const int Hit = pQuads ? FirstSolidDoorSample(*pQuads, i, Last, PosAt) : -1;
 		if(Hit != i)
-			m_pDoor[Index] = Door;
+			Changed |= WriteDoorTile(m_pDoor[Index], Door);
 		if(Hit >= 0)
 			break;
 		i = Last + 1;
 	}
+	if(Changed)
+		InvalidatePrediction();
 }
 
 void CCollision::GetDoorTile(int Index, CDoorTile *pDoorTile) const

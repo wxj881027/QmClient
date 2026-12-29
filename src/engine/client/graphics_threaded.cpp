@@ -3419,15 +3419,6 @@ bool CGraphics_Threaded::RenderTextStream(std::span<const STextCharQuad> Quads, 
 {
 	if(!m_TextStream || Quads.empty() || TextureSize <= 0 || !IsTextureHandleAllocated(Fill) || !IsTextureHandleAllocated(Outline))
 		return false;
-	// 验证完整输入后再提交。逐字旋转、剪裁三角形等必须保留四个独立坐标。
-	for(const auto &Quad : Quads)
-	{
-		const auto *p = Quad.m_aVertices;
-		if(p[1].m_X != p[2].m_X || p[1].m_Y != p[0].m_Y || p[3].m_X != p[0].m_X || p[3].m_Y != p[2].m_Y ||
-			p[1].m_U != p[2].m_U || p[1].m_V != p[0].m_V || p[3].m_U != p[0].m_U || p[3].m_V != p[2].m_V)
-			return false;
-	}
-
 	using SText = CCommandBuffer::SCommand_RenderText;
 	SText Cmd;
 	Cmd.m_State = m_State;
@@ -3441,17 +3432,37 @@ bool CGraphics_Threaded::RenderTextStream(std::span<const STextCharQuad> Quads, 
 	Cmd.m_TextOutlineColor = OutlineColor;
 	if(Cmd.EmptyBody())
 		return true;
+	// 同一批里有任意一个非矩形时，保留原始四角。先选格式，再向命令缓冲写入，避免半途重画。
+	const bool Packed = std::all_of(Quads.begin(), Quads.end(), [](const STextCharQuad &Quad) {
+		const auto *p = Quad.m_aVertices;
+		return p[1].m_X == p[2].m_X && p[1].m_Y == p[0].m_Y && p[3].m_X == p[0].m_X && p[3].m_Y == p[2].m_Y &&
+		       p[1].m_U == p[2].m_U && p[1].m_V == p[0].m_V && p[3].m_U == p[0].m_U && p[3].m_V == p[2].m_V;
+	});
+	const auto Reserve = [&]<typename TGlyph>(TGlyph *SText::*pStream, size_t Count) {
+		Cmd.m_DrawNum = static_cast<int>(Count * 6);
+		if(auto *pOutput = m_FrameCommands.Current()->AppendTextStream(Cmd, pStream))
+			return pOutput;
+		AddCmdWithData(Cmd, Cmd.*pStream, Count * sizeof(TGlyph));
+		m_FrameCommands.Current()->AddRenderCalls(1);
+		return Cmd.*pStream;
+	};
+
+	if(!Packed)
+	{
+		static_assert(SText::MAX_FREEFORM * sizeof(STextCharQuad) <= CMD_BUFFER_DATA_BUFFER_SIZE);
+		while(!Quads.empty())
+		{
+			const auto Chunk = Quads.first(std::min<size_t>(Quads.size(), SText::MAX_FREEFORM));
+			mem_copy(Reserve(&SText::m_pFreeform, Chunk.size()), Chunk.data(), Chunk.size_bytes());
+			Quads = Quads.subspan(Chunk.size());
+		}
+		return true;
+	}
+
 	while(!Quads.empty())
 	{
 		const size_t Count = std::min<size_t>(Quads.size(), SText::MAX_GLYPHS);
-		Cmd.m_DrawNum = static_cast<int>(Count * 6);
-		auto *pOutput = m_FrameCommands.Current()->AppendTextStream(Cmd);
-		if(!pOutput)
-		{
-			AddCmdWithData(Cmd, Cmd.m_pGlyphs, Count * sizeof(SText::SGlyph));
-			pOutput = Cmd.m_pGlyphs;
-			m_FrameCommands.Current()->AddRenderCalls(1);
-		}
+		auto *pOutput = Reserve(&SText::m_pGlyphs, Count);
 		for(size_t i = 0; i < Count; ++i)
 		{
 			const auto *p = Quads[i].m_aVertices;
@@ -3473,6 +3484,33 @@ void CGraphics_Threaded::RefreshTextCapabilities()
 {
 	m_TextOutlines = m_GLTextBufferingEnabled && m_pBackend->HasTextOutlines();
 	m_TextStream = m_GLTextBufferingEnabled && m_pBackend->HasTextStream();
+	m_TextGridVectors = m_GLTextBufferingEnabled ? std::min(m_pBackend->TextGridVectors(), STextGridView::MAX_VECTORS) : 0;
+}
+
+unsigned CGraphics_Threaded::TextGridVectors() const
+{
+	// 仅普通透明混合允许相邻网格的全透明格子不写入目标。HUD 测量仍需要逐点边界。
+	return !m_pHudCapture && m_State.m_BlendMode == EBlendMode::ALPHA ? m_TextGridVectors : 0;
+}
+
+void CGraphics_Threaded::RenderTextGrid(STextGridView Grid, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &Tint)
+{
+	if(!Grid.Valid(TextGridVectors()) || TextureSize <= 0 || !IsTextureHandleAllocated(Fill) || !IsTextureHandleAllocated(Outline) || Tint.a == 0.f)
+		return;
+	CCommandBuffer::SCommand_RenderText Cmd;
+	Cmd.m_State = m_State;
+	Cmd.m_BufferContainerIndex = -1;
+	Cmd.m_TextureSize = TextureSize;
+	Cmd.m_TextTextureIndex = Fill.Id();
+	Cmd.m_TextOutlineTextureIndex = Outline.Id();
+	Cmd.m_TextColor = Tint;
+	Cmd.m_TextOutlineColor = ColorRGBA(0.f, 0.f, 0.f, 0.f);
+	Cmd.m_DrawNum = static_cast<int>(Grid.IndexCount());
+	RecordCmd(Cmd, Grid.m_Words.size_bytes(), [&](void *pData) {
+		mem_copy(pData, Grid.m_Words.data(), Grid.m_Words.size_bytes());
+		Cmd.m_Grid.m_Words = {static_cast<uint32_t *>(pData), Grid.m_Words.size()};
+	});
+	m_FrameCommands.Current()->AddRenderCalls(1);
 }
 
 bool CGraphics_Threaded::SupportsTextOutlines() const

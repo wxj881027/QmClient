@@ -99,6 +99,7 @@ generate_shader_file("" "" "text.vert" "text.vert.spv")
 generate_shader_file("" "" "text_outline.frag" "text_outline.frag.spv")
 generate_shader_file("" "" "text_outline.vert" "text_outline.vert.spv")
 generate_shader_file("" "" "text_stream.vert" "text_stream.vert.spv")
+generate_shader_file("-DTW_TEXT_GRID=384" "" "text_stream.vert" "text_grid.vert.spv")
 
 # Quad container
 generate_shader_file("" "" "primex.frag" "primex.frag.spv")

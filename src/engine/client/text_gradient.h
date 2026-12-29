@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <functional>
 #include <span>
 #include <type_traits>
@@ -20,6 +21,39 @@ struct STextGradientCellData
 
 using STextGradientCell = STextGradientCellData<ColorRGBA>;
 
+// CPU 网格与实例网格都用这两条轴，按原来逐点相除的顺序求坐标。
+struct STextGradientAxes
+{
+	std::array<vec2, STextGridView::MAX_DIVISIONS + 1> m_aX, m_aY;
+	STextGradientAxes(vec2 TopLeft, vec2 BottomRight, vec2 UvTopLeft, vec2 UvBottomRight, int Columns, int Rows)
+	{
+		const vec2 X(TopLeft.x, UvTopLeft.x);
+		const vec2 Y(TopLeft.y, UvTopLeft.y);
+		const vec2 Width = vec2(BottomRight.x, UvBottomRight.x) - X;
+		const vec2 Height = vec2(BottomRight.y, UvBottomRight.y) - Y;
+		for(int Column = 0; Column <= Columns; ++Column)
+			m_aX[Column] = X + Width * (Column / static_cast<float>(Columns));
+		for(int Row = 0; Row <= Rows; ++Row)
+			m_aY[Row] = Y + Height * (Row / static_cast<float>(Rows));
+	}
+};
+
+struct STextGradientSample
+{
+	GL_SColor m_Color;
+	bool m_Transparent;
+};
+
+inline STextGradientSample QuantizeTextGradient(ColorRGBA Color, GL_SColor Base)
+{
+	return {GL_SColor(
+			static_cast<unsigned char>(std::clamp(Color.r, 0.0f, 1.0f) * Base.r),
+			static_cast<unsigned char>(std::clamp(Color.g, 0.0f, 1.0f) * Base.g),
+			static_cast<unsigned char>(std::clamp(Color.b, 0.0f, 1.0f) * Base.b),
+			static_cast<unsigned char>(std::clamp(Color.a, 0.0f, 1.0f) * Base.a)),
+		Color.a <= 0.0f};
+}
+
 // 仅对显式启用二维取色的字形细分；固定上限让单个汉字也能显示七色和中心渐变。
 template<typename TEmit, typename TColorTransform = std::identity>
 void ForEachTextGradientCell(vec2 TopLeft, vec2 BottomRight, vec2 UvTopLeft, vec2 UvBottomRight,
@@ -27,20 +61,14 @@ void ForEachTextGradientCell(vec2 TopLeft, vec2 BottomRight, vec2 UvTopLeft, vec
 {
 	Columns = std::clamp(Columns, 1, 8);
 	Rows = std::clamp(Rows, 1, 8);
-	// 所有格子共享两轴上的位置和图集坐标，沿用逐点相除的浮点顺序。
-	std::array<vec2, 9> aX, aY;
-	const vec2 X(TopLeft.x, UvTopLeft.x);
-	const vec2 Y(TopLeft.y, UvTopLeft.y);
-	const vec2 Width = vec2(BottomRight.x, UvBottomRight.x) - X;
-	const vec2 Height = vec2(BottomRight.y, UvBottomRight.y) - Y;
-	for(int Column = 0; Column <= Columns; ++Column)
-		aX[Column] = X + Width * (Column / static_cast<float>(Columns));
+	const STextGradientAxes Axes(TopLeft, BottomRight, UvTopLeft, UvBottomRight, Columns, Rows);
+	const auto &aX = Axes.m_aX;
+	const auto &aY = Axes.m_aY;
 	// 共享角点只取色、量化一次，按原来的行优先顺序调用采样器。
 	using TColor = std::remove_cvref_t<decltype(Transform(ColorRGBA{}))>;
 	std::array<TColor, 9 * 9> aColors;
 	for(int Row = 0; Row <= Rows; ++Row)
 	{
-		aY[Row] = Y + Height * (Row / static_cast<float>(Rows));
 		for(int Column = 0; Column <= Columns; ++Column)
 			aColors[Row * 9 + Column] = Transform(pfnSample(vec2(aX[Column].x, aY[Row].x), pContext));
 	}
@@ -67,25 +95,13 @@ template<typename TAppend>
 void AppendTextGradientQuads(const STextCharQuad &Glyph, CTextCursor::FColorSampler pfnSample, const void *pContext,
 	int Columns, int Rows, GL_SColor Base, float Lift, bool SkipTransparent, TAppend Append)
 {
-	struct SSample
-	{
-		GL_SColor m_Color;
-		bool m_Transparent;
-	};
-	const auto Quantize = [Base](ColorRGBA Color) {
-		return SSample{GL_SColor(
-				       static_cast<unsigned char>(std::clamp(Color.r, 0.0f, 1.0f) * Base.r),
-				       static_cast<unsigned char>(std::clamp(Color.g, 0.0f, 1.0f) * Base.g),
-				       static_cast<unsigned char>(std::clamp(Color.b, 0.0f, 1.0f) * Base.b),
-				       static_cast<unsigned char>(std::clamp(Color.a, 0.0f, 1.0f) * Base.a)),
-			Color.a <= 0.0f};
-	};
+	const auto Quantize = [Base](ColorRGBA Color) { return QuantizeTextGradient(Color, Base); };
 	const auto &First = Glyph.m_aVertices[3];
 	const auto &Last = Glyph.m_aVertices[1];
 	// Append 可能使源容器扩容；进入回调前已按值取得全部布局数据。
 	ForEachTextGradientCell(vec2(First.m_X, First.m_Y), vec2(Last.m_X, Last.m_Y), vec2(First.m_U, First.m_V), vec2(Last.m_U, Last.m_V),
-		pfnSample, pContext, Columns, Rows, [&](const STextGradientCellData<SSample> &Cell) {
-			if(SkipTransparent && std::all_of(Cell.m_aColors.begin(), Cell.m_aColors.end(), [](const SSample &Sample) { return Sample.m_Transparent; }))
+		pfnSample, pContext, Columns, Rows, [&](const STextGradientCellData<STextGradientSample> &Cell) {
+			if(SkipTransparent && std::all_of(Cell.m_aColors.begin(), Cell.m_aColors.end(), [](const STextGradientSample &Sample) { return Sample.m_Transparent; }))
 				return;
 			auto &Quad = Append();
 			constexpr int aCorners[] = {2, 3, 1, 0};
@@ -101,6 +117,78 @@ void AppendTextGradientQuads(const STextCharQuad &Glyph, CTextCursor::FColorSamp
 			}
 		}, Quantize);
 }
+
+// 动态填充直接输出每字的两轴坐标与共享颜色点。回调仍按行优先调用，抬升只改变绘制位置。
+template<typename TDraw>
+class CTextGridBatch
+{
+	std::array<uint32_t, STextGridView::MAX_VECTORS * 4> m_aWords;
+	unsigned m_Capacity;
+	TDraw m_Draw;
+
+	unsigned Used() const { return 4 + m_aWords[2] * m_aWords[3]; }
+
+public:
+	CTextGridBatch(int Columns, int Rows, unsigned Capacity, TDraw Draw) :
+		m_Capacity(std::min(Capacity, STextGridView::MAX_VECTORS) * 4), m_Draw(Draw)
+	{
+		m_aWords[0] = std::clamp(Columns, 1, static_cast<int>(STextGridView::MAX_DIVISIONS));
+		m_aWords[1] = std::clamp(Rows, 1, static_cast<int>(STextGridView::MAX_DIVISIONS));
+		m_aWords[2] = STextGridView::GlyphWords(m_aWords[0], m_aWords[1]);
+		m_aWords[3] = 0;
+	}
+
+	bool Supported() const { return m_Capacity >= 4 + m_aWords[2]; }
+
+	void Flush()
+	{
+		if(m_aWords[3])
+		{
+			m_Draw(STextGridView{{m_aWords.data(), Used()}});
+			m_aWords[3] = 0;
+		}
+	}
+
+	void Append(const STextCharQuad &Glyph, CTextCursor::FColorSampler pfnSample, const void *pContext, GL_SColor Base, float Lift, bool SkipTransparent)
+	{
+		if(!Supported())
+			return;
+		if(Used() + m_aWords[2] > m_Capacity)
+			Flush();
+		const auto &First = Glyph.m_aVertices[3];
+		const auto &Last = Glyph.m_aVertices[1];
+		const int Columns = static_cast<int>(m_aWords[0]);
+		const int Rows = static_cast<int>(m_aWords[1]);
+		const STextGradientAxes Axes({First.m_X, First.m_Y}, {Last.m_X, Last.m_Y}, {First.m_U, First.m_V}, {Last.m_U, Last.m_V}, Columns, Rows);
+		auto *pOut = m_aWords.data() + Used();
+		const auto *pEnd = pOut + m_aWords[2];
+		for(int Column = 0; Column <= Columns; ++Column)
+		{
+			*pOut++ = std::bit_cast<uint32_t>(Axes.m_aX[Column].x);
+			*pOut++ = std::bit_cast<uint32_t>(Axes.m_aX[Column].y);
+		}
+		for(int Row = 0; Row <= Rows; ++Row)
+		{
+			*pOut++ = std::bit_cast<uint32_t>(Axes.m_aY[Row].x - Lift);
+			*pOut++ = std::bit_cast<uint32_t>(Axes.m_aY[Row].y);
+		}
+		bool Visible = !SkipTransparent;
+		for(int Row = 0; Row <= Rows; ++Row)
+		{
+			for(int Column = 0; Column <= Columns; ++Column)
+			{
+				const auto Sample = QuantizeTextGradient(pfnSample({Axes.m_aX[Column].x, Axes.m_aY[Row].x}, pContext), Base);
+				Visible |= !Sample.m_Transparent;
+				const auto Color = Sample.m_Color;
+				*pOut++ = Color.r | (Color.g << 8) | (Color.b << 16) | (static_cast<uint32_t>(Color.a) << 24);
+			}
+		}
+		while(pOut != pEnd)
+			*pOut++ = 0;
+		if(Visible)
+			++m_aWords[3];
+	}
+};
 
 // 扫光和动态填充只保留一个工作批次。显式提交末批，异常展开时不发送绘制命令。
 template<typename TDraw>

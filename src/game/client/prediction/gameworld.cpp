@@ -1571,6 +1571,11 @@ bool CGameWorld::ForkFastInput(CGameWorld &Regular) noexcept
 	return TryCopyWorld(Regular, ECopyMode::FAST_INPUT);
 }
 
+bool CGameWorld::MatchesPredictionMap(const CGameWorld &From) const
+{
+	return m_pCollision == From.m_pCollision && (!m_pCollision || m_CopyCollisionRevision == m_pCollision->PredictionRevision());
+}
+
 bool CGameWorld::HasCurrentPredictionSource(const CGameWorld &From) const
 {
 	// 同地址实体也可能已经被替换。父子双向关系、快照完整性、输入身份和物理依赖都须一致。
@@ -1578,7 +1583,7 @@ bool CGameWorld::HasCurrentPredictionSource(const CGameWorld &From) const
 	       !m_ReadingSnapshot && !From.m_ReadingSnapshot && !m_SnapshotUpdateFailed && !From.m_SnapshotUpdateFailed &&
 	       m_ResumeSourceTick == From.GameTick() && m_LocalClientId == From.m_LocalClientId &&
 	       m_CharacterIdsUnique && From.m_CharacterIdsUnique && !m_Core.m_pPrng && !From.m_Core.m_pPrng &&
-	       m_pCollision == From.m_pCollision && m_pTuningList == From.m_pTuningList && m_pMapBugs == From.m_pMapBugs &&
+	       MatchesPredictionMap(From) && m_pTuningList == From.m_pTuningList && m_pMapBugs == From.m_pMapBugs &&
 	       m_WorldConfig == From.m_WorldConfig;
 }
 
@@ -2232,6 +2237,7 @@ void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWo
 	m_FastInputFork = Copy.m_Mode == ECopyMode::FAST_INPUT;
 	m_ResumeAllowed = Copy.m_Mode == ECopyMode::LINKED_KEEP_EVENTS || m_FastInputFork;
 	m_ResumeSourceTick = From.GameTick();
+	m_CopyCollisionRevision = m_pCollision ? m_pCollision->PredictionRevision() : 0;
 	if(Copy.m_Switchers.m_Replacement || !m_SwitchTimeline.TrySyncFrom(m_Core.m_vSwitchers, From.m_SwitchTimeline, From.m_Core.m_vSwitchers))
 	{
 		Copy.m_Switchers.Publish(m_Core.m_vSwitchers);

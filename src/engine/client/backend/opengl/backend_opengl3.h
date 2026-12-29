@@ -63,6 +63,9 @@ protected:
 	CGLSLQuadProgram *m_pQuadProgramTexturedGrouped = nullptr;
 	CGLSLTextProgram *m_pTextProgram = nullptr;
 	CGLSLTextProgram *m_pTextStreamProgram = nullptr;
+	CGLSLTextProgram *m_pTextGridProgram = nullptr;
+	int m_LocTextGrid = -1;
+	unsigned m_TextGridVectors = 0;
 	TWGLuint m_aSolidVertexArrays[MAX_STREAM_BUFFER_COUNT] = {};
 	TWGLuint m_aTextStreamVertexArrays[MAX_STREAM_BUFFER_COUNT] = {};
 	TWGLuint m_aRingVertexArrays[MAX_STREAM_BUFFER_COUNT] = {};

@@ -209,3 +209,19 @@ TEST_F(PredictionSnapshotEvolution, ScratchAllocationFailurePreservesAllOutputsA
 	EXPECT_EQ(A.m_Cur.m_Tick, 104);
 	EXPECT_EQ(B.m_Cur.m_Tick, 104);
 }
+
+TEST_F(PredictionSnapshotEvolution, MapReloadAtTheSameAddressDoesNotReusePriorHookFlight)
+{
+	SPlayer A;
+	A.m_Cur = FlyingHook(24);
+	A.Queue(m_Batch, 0);
+	m_Evolution.Resolve(m_Collision, 0, 24, 25, m_Batch);
+	ASSERT_EQ(A.m_Cur.m_HookState, HOOK_FLYING);
+	m_Map.SetGameTile(1, 1, TILE_SOLID);
+	m_Collision.Init(&m_Layers);
+	A.m_Prev = A.m_Cur = FlyingHook(24);
+	A.Queue(m_Batch, 0);
+	m_Evolution.Resolve(m_Collision, 0, 25, 26, m_Batch);
+	EXPECT_EQ(A.m_Prev.m_HookState, HOOK_GRABBED);
+	EXPECT_EQ(A.m_Cur.m_HookState, HOOK_GRABBED);
+}

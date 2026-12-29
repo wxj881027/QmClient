@@ -212,6 +212,8 @@ public:
 	[[nodiscard]] bool CaptureRenderFrame(CPredictionRenderFrame &Frame, bool IncludeCharacters = false, bool TrackShots = false) noexcept;
 	void CaptureDirectShots(CPredictionRenderFrame &Frame, bool Ahead) const noexcept;
 	void CaptureAdvancedShots(CPredictionRenderFrame &Frame) const noexcept;
+	// 校验创建模拟副本时的地图，供常规、平滑和延迟输入分支共用。
+	bool MatchesPredictionMap(const CGameWorld &From) const;
 	bool CanResumePrediction(const CGameWorld &From, int TickSpeed) const;
 	[[nodiscard]] bool TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept;
 	[[nodiscard]] bool CopyWorldClean(CGameWorld *pFrom) noexcept;
@@ -374,6 +376,7 @@ private:
 	bool m_FastInputFork = false;
 	bool m_ResumeAllowed = false;
 	int m_ResumeSourceTick = 0;
+	uint64_t m_CopyCollisionRevision = 0;
 	uint64_t m_SyncedEvents = 0;
 	uint64_t m_ParentEvents = 0;
 	void SyncPredictedEvents(CGameWorld &From);

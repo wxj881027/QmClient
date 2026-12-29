@@ -167,6 +167,31 @@ struct STextCharQuad
 	STextCharQuadVertex m_aVertices[4];
 };
 
+// 动态文字渐变的一批字形共用细分数。首向量是列数、行数、每字占用的字数和字形数。
+// 每字先放 X/U 与 Y/V 两轴的浮点位模式，再按行放每个网格点的 RGBA8，末尾对齐至四字。
+struct STextGridView
+{
+	static constexpr unsigned MAX_DIVISIONS = 8;
+	static constexpr unsigned MAX_VECTORS = 384;
+	static constexpr unsigned GlyphWords(unsigned Columns, unsigned Rows)
+	{
+		return (2 * (Columns + Rows + 2) + (Columns + 1) * (Rows + 1) + 3) & ~3u;
+	}
+
+	std::span<const uint32_t> m_Words;
+	unsigned Columns() const { return m_Words[0]; }
+	unsigned Rows() const { return m_Words[1]; }
+	unsigned Count() const { return m_Words[3]; }
+	unsigned IndexCount() const { return Columns() * Rows() * 6; }
+	bool Valid(unsigned Capacity) const
+	{
+		return m_Words.size() >= 4 && m_Words.size() <= 4 * std::min(Capacity, MAX_VECTORS) &&
+		       Columns() > 0 && Columns() <= MAX_DIVISIONS && Rows() > 0 && Rows() <= MAX_DIVISIONS &&
+		       m_Words[2] == GlyphWords(Columns(), Rows()) && Count() > 0 && Count() <= MAX_VECTORS &&
+		       m_Words.size() == 4 + m_Words[2] * Count();
+	}
+};
+
 struct GL_SVertex
 {
 	GL_SPoint m_Pos;
@@ -1082,6 +1107,8 @@ public:
 	static constexpr unsigned MAX_TEXT_OUTLINES = 64;
 	virtual bool SupportsTextStream() const { return false; }
 	virtual bool RenderTextStream(std::span<const STextCharQuad> Quads, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &TextColor, const ColorRGBA &OutlineColor) { return false; }
+	virtual unsigned TextGridVectors() const { return 0; }
+	virtual void RenderTextGrid(STextGridView Grid, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &Tint) {}
 	virtual bool SupportsTextOutlines() const { return false; }
 	virtual bool RenderTextLayers(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, std::span<const STextOutlineLayer> Layers, const STextBody &Body) { return false; }
 

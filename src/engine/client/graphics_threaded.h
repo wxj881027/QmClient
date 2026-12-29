@@ -771,6 +771,12 @@ public:
 		static constexpr unsigned MAX_GLYPHS = 128;
 		SGlyph *m_pGlyphs = nullptr;
 
+		// 旋转、剪裁后的字形仍有完整四角，沿用普通文字的顶点布局和索引。
+		static constexpr unsigned MAX_FREEFORM = MAX_VERTICES / 4;
+		STextCharQuad *m_pFreeform = nullptr;
+		STextGridView m_Grid{};
+		bool Streamed() const { return m_pGlyphs || m_pFreeform || !m_Grid.m_Words.empty(); }
+
 		// 同一字形网格的多层描边。第二层才从当前命令缓冲分配实例数据。
 		struct SOutline
 		{
@@ -1418,20 +1424,23 @@ public:
 		return true;
 	}
 
-	SCommand_RenderText::SGlyph *AppendTextStream(const SCommand_RenderText &Command)
+	template<typename TGlyph>
+	TGlyph *AppendTextStream(const SCommand_RenderText &Command, TGlyph *SCommand_RenderText::*pStream)
 	{
 		using SText = SCommand_RenderText;
 		if(m_RecordingBackdrop || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CMD_RENDER_TEXT)
 			return nullptr;
 		auto &Prev = *static_cast<SText *>(m_pCmdBufferTail);
-		if(!Prev.m_pGlyphs || Prev.m_DrawNum + Command.m_DrawNum > static_cast<int>(SText::MAX_GLYPHS * 6) ||
+		constexpr unsigned Max = std::is_same_v<TGlyph, STextCharQuad> ? SText::MAX_FREEFORM : SText::MAX_GLYPHS;
+		auto *pData = Prev.*pStream;
+		if(!pData || Prev.m_DrawNum + Command.m_DrawNum > static_cast<int>(Max * 6) ||
 			Prev.m_TextureSize != Command.m_TextureSize || Prev.m_TextTextureIndex != Command.m_TextTextureIndex ||
 			Prev.m_TextOutlineTextureIndex != Command.m_TextOutlineTextureIndex || Prev.m_TextColor != Command.m_TextColor ||
 			Prev.m_TextOutlineColor != Command.m_TextOutlineColor || !Prev.m_State.SameRenderState(Command.m_State))
 			return nullptr;
-		auto *pEnd = Prev.m_pGlyphs + Prev.m_DrawNum / 6;
+		auto *pEnd = pData + Prev.m_DrawNum / 6;
 		if(reinterpret_cast<unsigned char *>(pEnd) != m_DataBuffer.DataPtr() + m_DataBuffer.DataUsed() ||
-			!m_DataBuffer.Alloc(sizeof(SText::SGlyph) * (Command.m_DrawNum / 6), alignof(SText::SGlyph)))
+			!m_DataBuffer.Alloc(sizeof(TGlyph) * (Command.m_DrawNum / 6), alignof(TGlyph)))
 			return nullptr;
 		Prev.m_DrawNum += Command.m_DrawNum;
 		return pEnd;
@@ -1442,7 +1451,7 @@ public:
 		if(!m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CMD_RENDER_TEXT || m_RecordingBackdrop)
 			return false;
 		auto &Previous = *static_cast<SCommand_RenderText *>(m_pCmdBufferTail);
-		if(Previous.m_BodyAfterOutlines || !Command.MayDiscardTransparent() || Command.m_pOutlines || Command.m_pGlyphs || Previous.m_pGlyphs || Command.m_TextColor.a != 0.f || Previous.m_TextColor.a != 0.f ||
+		if(Previous.m_BodyAfterOutlines || !Command.MayDiscardTransparent() || Command.m_pOutlines || Command.Streamed() || Previous.Streamed() || Command.m_TextColor.a != 0.f || Previous.m_TextColor.a != 0.f ||
 			Previous.m_OutlineCount >= Previous.m_OutlineCapacity || Previous.m_OutlineCount >= SCommand_RenderText::MAX_OUTLINES ||
 			Previous.m_BufferContainerIndex != Command.m_BufferContainerIndex || Previous.m_DrawNum != Command.m_DrawNum ||
 			Previous.m_TextureSize != Command.m_TextureSize || Previous.m_TextTextureIndex != Command.m_TextTextureIndex ||
@@ -1940,6 +1949,7 @@ public:
 	virtual bool HasMaskTextures() const { return false; }
 	virtual bool HasSolidStream() const { return false; }
 	virtual bool HasTextStream() const { return false; }
+	virtual unsigned TextGridVectors() const { return 0; }
 	virtual bool HasRenderTargets() { return false; }
 	virtual bool HasRenderTargetGaussianBlur() { return false; }
 	virtual bool HasBackbufferCapture() { return false; }
@@ -2035,6 +2045,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_SolidStream = false;
 	bool m_MaskTextures = false;
 	bool m_TextStream = false;
+	unsigned m_TextGridVectors = 0;
 	void RefreshTextCapabilities();
 	bool m_GLUses2DTextureArrays;
 	bool m_GLHasTextureArraysSupport;
@@ -2551,6 +2562,8 @@ public:
 	void RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped = false) override;
 	bool SupportsTextStream() const override { return m_TextStream; }
 	bool RenderTextStream(std::span<const STextCharQuad> Quads, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &TextColor, const ColorRGBA &OutlineColor) override;
+	unsigned TextGridVectors() const override;
+	void RenderTextGrid(STextGridView Grid, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &Tint) override;
 	bool SupportsTextOutlines() const override;
 	bool RenderTextLayers(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, std::span<const STextOutlineLayer> Layers, const STextBody &Body) override;
 	void RenderText(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) override;

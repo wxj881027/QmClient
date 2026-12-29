@@ -1312,6 +1312,8 @@ private:
 	SPipelineContainer m_TextPipeline;
 	SPipelineContainer m_TextOutlinePipeline;
 	SPipelineContainer m_TextStreamPipeline;
+	SPipelineContainer m_TextGridPipeline;
+	bool m_TextGridEnabled = false;
 	SPipelineContainer m_TilePipeline;
 	SPipelineContainer m_TileBorderPipeline;
 	SPipelineContainer m_PrimExPipeline;
@@ -5768,7 +5770,25 @@ public:
 			}
 		}
 
-		return Ret;
+		// 首次初始化时允许缺少网格着色器。重建交换链时，已录制的网格命令仍需同一能力。
+		if(!Ret || (m_VulkanInitializationComplete && !m_TextGridEnabled))
+			return Ret;
+		for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
+		{
+			if(!CreateGraphicsPipeline<false>("shader/vulkan/text_grid.vert.spv", pFragName, m_TextGridPipeline, 0,
+				   aStreamAttributes, aOutlineLayouts, aPushConstants, TexMode, VULKAN_BACKEND_BLEND_MODE_ALPHA, EVulkanBackendClipModes(j),
+				   false, VK_NULL_HANDLE, VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, m_VulkanInitializationComplete))
+			{
+				m_TextGridPipeline.Destroy(m_VKDevice);
+				m_TextGridEnabled = false;
+				if(m_VulkanInitializationComplete || m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+					return false;
+				log_warn("gfx/vulkan", "Text grid pipeline unavailable, using streamed text.");
+				return true;
+			}
+		}
+		m_TextGridEnabled = true;
+		return true;
 	}
 
 	template<bool HasSampler>
@@ -6293,6 +6313,7 @@ public:
 		m_TextPipeline.Destroy(m_VKDevice);
 		m_TextOutlinePipeline.Destroy(m_VKDevice);
 		m_TextStreamPipeline.Destroy(m_VKDevice);
+		m_TextGridPipeline.Destroy(m_VKDevice);
 		m_TilePipeline.Destroy(m_VKDevice);
 		m_TileBorderPipeline.Destroy(m_VKDevice);
 		m_PrimExPipeline.Destroy(m_VKDevice);
@@ -7483,7 +7504,7 @@ public:
 		const auto Draw = Run.m_Source.Take<true>(Command, [&Run](const CCommandBuffer::SCommand &Next) {
 			// 不跨录制线程，只前瞻确定使用同一流布局的命令。圆角矩形由后端单独打包。
 			return &Next != Run.m_pEnd &&
-				(Next.m_Cmd == CCommandBuffer::CMD_RENDER || Next.m_Cmd == CCommandBuffer::CMD_RENDER_TEX3D ||
+				(Next.m_Cmd == CCommandBuffer::CMD_RENDER || Next.m_Cmd == CCommandBuffer::CMD_RENDER_TEX3D || Next.m_Cmd == CCommandBuffer::CMD_RENDER_TEXT ||
 					Next.m_Cmd == CCommandBuffer::CMD_RENDER_PROCEDURAL_RING || Next.m_Cmd == CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH);
 		});
 		if(!Draw.m_Count || Draw.m_pVertices != pData || Draw.m_Count * Draw.Stride() != Bytes)
@@ -8306,6 +8327,7 @@ public:
 		pCommand->m_pCapabilities->m_ColoredSprites = true;
 		pCommand->m_pCapabilities->m_TextOutlines = true;
 		pCommand->m_pCapabilities->m_TextStream = true;
+		pCommand->m_pCapabilities->m_TextGridVectors = m_TextGridEnabled ? STextGridView::MAX_VECTORS : 0;
 		pCommand->m_pCapabilities->m_RenderTargets = SupportsRenderTargetReadback();
 		pCommand->m_pCapabilities->m_ReadbackCompletionSignal = SupportsRenderTargetReadback();
 		pCommand->m_pCapabilities->m_RenderTargetDepth = SupportsRenderTargetDepth();
@@ -8990,14 +9012,22 @@ public:
 			ExecBuffer.m_SkipRender = true;
 			return;
 		}
-		if(RenderIndexBuffer() == VK_NULL_HANDLE)
+		const bool Grid = !pCommand->m_Grid.m_Words.empty();
+		if(Grid && (!m_TextGridEnabled || !pCommand->m_Grid.Valid(STextGridView::MAX_VECTORS) || !pCommand->MayDiscardTransparent()))
+		{
+			ExecBuffer.m_SkipRender = true;
+			return;
+		}
+
+		ExecBuffer.m_IndexBuffer = Grid ? m_IndexBuffer : RenderIndexBuffer();
+		if(ExecBuffer.m_IndexBuffer == VK_NULL_HANDLE)
 		{
 			if(RecordProfile)
 				Stats.m_TextRenderMissingBuffer++;
 			ExecBuffer.m_SkipRender = true;
 			return;
 		}
-		if(!pCommand->m_pGlyphs)
+		if(!pCommand->Streamed())
 		{
 			if(pCommand->m_BufferContainerIndex < 0 || (size_t)pCommand->m_BufferContainerIndex >= m_vBufferContainers.size())
 			{
@@ -9045,8 +9075,6 @@ public:
 
 		ExecBuffer.m_TextureDescriptor = m_vTextures[pCommand->m_TextTextureIndex].m_VKTextDescrSet.m_Descriptor;
 
-		ExecBuffer.m_IndexBuffer = RenderIndexBuffer();
-
 		ExecBuffer.m_EstimatedRenderCallCount = pCommand->RenderCalls();
 
 		ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
@@ -9069,10 +9097,21 @@ public:
 			return false;
 		auto &CommandBuffer = *pCommandBuffer;
 
-		if(!pCommand->m_pGlyphs)
+		const bool Grid = !pCommand->m_Grid.m_Words.empty();
+		if(pCommand->m_pFreeform)
+		{
+			const size_t Bytes = static_cast<size_t>(pCommand->m_DrawNum / 6) * sizeof(STextCharQuad);
+			VkBuffer Vertices;
+			size_t Offset;
+			if(!UploadVertexRun(ExecBuffer.m_ThreadIndex, *pCommand, Vertices, Offset, pCommand->m_pFreeform, Bytes))
+				return false;
+			BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, Vertices, Offset);
+		}
+		else if(!pCommand->m_pGlyphs && !Grid)
 			BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
 
-		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, Grid ? offsetof(SInitialIndices, m_Material) : 0,
+			Grid ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
 		if(pCommand->m_OutlineCount)
 		{
@@ -9093,15 +9132,18 @@ public:
 		}
 
 		// 字形顶点和索引已绑定。切换到正文管线时重新绑定相应布局的描述集和投影。
-		auto &Container = pCommand->m_pGlyphs ? m_TextStreamPipeline : m_TextPipeline;
+		auto &Container = Grid ? m_TextGridPipeline : (pCommand->m_pGlyphs ? m_TextStreamPipeline : m_TextPipeline);
 		auto &PipeLayout = GetPipeLayout(Container, IsTextured, BlendModeIndex, DynamicIndex);
 		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, GetPipeline(Container, IsTextured, BlendModeIndex, DynamicIndex));
-		if(pCommand->m_pGlyphs)
+		if(pCommand->m_pGlyphs || Grid)
 		{
 			using SText = CCommandBuffer::SCommand_RenderText;
 			static_assert(sizeof(SText::SGlyph) == 48 && SText::MAX_GLYPHS * sizeof(SText::SGlyph) <= UNIFORM_RANGE);
+			static_assert(STextGridView::MAX_VECTORS == 384 && STextGridView::MAX_VECTORS * 16 <= UNIFORM_RANGE);
+			const void *pData = Grid ? static_cast<const void *>(pCommand->m_Grid.m_Words.data()) : pCommand->m_pGlyphs;
+			const size_t Bytes = Grid ? pCommand->m_Grid.m_Words.size_bytes() : (pCommand->m_DrawNum / 6) * sizeof(SText::SGlyph);
 			SDescriptorBinding Uniform;
-			if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, Uniform, pCommand->m_pGlyphs, (pCommand->m_DrawNum / 6) * sizeof(SText::SGlyph)))
+			if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, Uniform, pData, Bytes))
 				return false;
 			BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
 		}
@@ -9122,7 +9164,10 @@ public:
 		FragmentConstants.m_Constants.m_DiscardTransparent = pCommand->MayDiscardTransparent() ? 1u : 0u;
 		PushDrawConstants<sizeof(SUniformGTextPos) + sizeof(SUniformTextGFragmentOffset)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, FragmentConstants);
 
-		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, 0, 0);
+		if(Grid)
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, pCommand->m_Grid.IndexCount(), pCommand->m_Grid.Count(), SDeviceMaterialIndices::TextFirst(pCommand->m_Grid), 0, 0);
+		else
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, 0, 0);
 
 		return true;
 	}

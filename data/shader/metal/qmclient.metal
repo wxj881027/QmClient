@@ -1226,6 +1226,23 @@ vertex SMetalVertexOut qmclient_text_stream_vertex(SMetalGlyph Glyph [[stage_in]
 	return Out;
 }
 
+vertex SMetalVertexOut qmclient_text_grid_vertex(device const uint *Grid [[buffer(0)]], constant SMetalTextUniforms &Uniforms [[buffer(1)]],
+	uint VertexId [[vertex_id]], uint InstanceId [[instance_id]])
+{
+	const uint Width = Grid[0] + 1u;
+	const uint Base = 4u + InstanceId * Grid[2];
+	const uint X = Base + (VertexId % Width) * 2u;
+	const uint Y = Base + (Width + VertexId / Width) * 2u;
+	const uint Packed = Grid[Base + 2u * (Width + Grid[1] + 1u) + VertexId];
+	const float2 Position = float2(as_type<float>(Grid[X]), as_type<float>(Grid[Y]));
+	const float4 Color = float4((uint4(Packed) >> uint4(0u, 8u, 16u, 24u)) & uint4(255u)) / 255.0f;
+	SMetalVertexOut Out;
+	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0f, 1.0f);
+	Out.m_TexCoord = float2(as_type<float>(Grid[X + 1u]), as_type<float>(Grid[Y + 1u]));
+	Out.m_Color = Color * Uniforms.m_Color;
+	return Out;
+}
+
 fragment float4 qmclient_text_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> TextTexture [[texture(0)]], texture2d<float> OutlineTexture [[texture(1)]], sampler Sampler [[sampler(0)]], constant SMetalTextUniforms &Uniforms [[buffer(1)]])
 {
 	const float2 TexCoord = Input.m_TexCoord / Uniforms.m_Params.x;

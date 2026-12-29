@@ -193,7 +193,8 @@ class CQmBrowserMapPreviewLoadJob : public IJob
 {
 	IStorage *m_pStorage;
 	char m_aName[MAX_MAP_LENGTH];
-	char m_aCurrentPath[IO_MAX_PATH_LENGTH];
+	// 由读取任务独占。地图打开前保存候选路径，之后用于保留跨批次的外部贴图路径。
+	char m_aReadPath[IO_MAX_PATH_LENGTH];
 	bool m_Sixup;
 	bool m_ExactSource = false;
 	// 实体背景缩略图只需要游戏层之前的背景图层；跳过 game/front 后
@@ -213,11 +214,11 @@ public:
 		if(m_ExactSource)
 		{
 			// 主题、实体背景和编辑器已选定具体文件。缺失或超限时不能拿同名游戏地图填缓存。
-			if(!QmPreviewMapFileHasDataHeader(m_pStorage, m_aCurrentPath, m_MaxBytes))
+			if(!QmPreviewMapFileHasDataHeader(m_pStorage, m_aReadPath, m_MaxBytes))
 				return;
-			str_copy(aPath, m_aCurrentPath);
+			str_copy(aPath, m_aReadPath);
 		}
-		else if(!ResolveLocalPreviewMapPath(m_pStorage, m_aCurrentPath, m_aName, aPath, sizeof(aPath), m_MaxBytes, this))
+		else if(!ResolveLocalPreviewMapPath(m_pStorage, m_aReadPath, m_aName, aPath, sizeof(aPath), m_MaxBytes, this))
 			return;
 		if(Cancelled())
 			return;
@@ -259,10 +260,15 @@ public:
 
 private:
 	friend class CQmPreviewImageQueue;
+	// 仅由主线程在初次加载结束后领取。取消后仍可能有旧 worker 在收尾，不能再交给另一队列。
+	bool m_ImageQueueClaimed = false;
 	int m_FirstBatchEnd = 0;
 	bool m_FirstOversized = false;
 	size_t m_BatchBytes = 0;
 	std::unique_ptr<CMapImageRequests> m_pRequests;
+	// 下一张图片需要另起一批时保留已核对的条目，避免重新解压名称和重复查找别名。
+	std::optional<CMapItemImage_v2> m_DeferredImage;
+	int m_DeferredSize = 0;
 	// 工作线程只读已发布的来源编号，不能再读主线程可能已移走的像素。
 	std::array<int, MAX_MAPIMAGES> m_aSource;
 
@@ -270,7 +276,6 @@ private:
 	int DecodeImages(const IJob &Job, int First, bool &Oversized)
 	{
 		const auto Stopped = [&] { return Job.State() == STATE_ABORTED; };
-		char aPath[IO_MAX_PATH_LENGTH];
 		const int Count = m_Usage.m_Count;
 		size_t Remaining = m_BatchBytes ? m_BatchBytes : SIZE_MAX;
 		for(int Index = First; Index < Count && !Stopped(); ++Index)
@@ -280,51 +285,62 @@ private:
 				continue;
 			if(Remaining == 0)
 				return Index;
-			const auto ImageItem = MapRenderItems::ReadImage(*m_pMap, m_Usage.m_Start + Index);
-			if(!ImageItem)
-				return -1;
-			if(ImageItem->m_Version > 1 && ImageItem->m_MustBe1 != 1)
-				continue;
-			if(ImageItem->m_External)
-			{
-				const char *pName = m_pMap->GetDataString(ImageItem->m_ImageName);
-				const bool ValidName = pName && pName[0] != '\0';
-				if(ValidName)
-					MapImageStream::ExternalPath(aPath, sizeof(aPath), pName, m_Sixup);
-				m_pMap->UnloadData(ImageItem->m_ImageName);
-				if(!ValidName)
-					continue;
-			}
 			const int Limit = Usage == SMapImageUsage::QUAD ? m_MaxQuadDimension : 0;
-			if(m_pRequests)
+			std::optional<CMapItemImage_v2> ImageItem;
+			int DataSize = 0;
+			if(m_DeferredImage)
 			{
-				const int Previous = m_pRequests->Previous(Index, *ImageItem, ImageItem->m_External ? aPath : "", Usage, Limit);
-				if(Previous >= 0 && Previous < Index && m_aSource[Previous] >= 0)
-				{
-					m_aSource[Index] = m_aSource[Previous];
-					continue;
-				}
+				ImageItem = m_DeferredImage;
+				m_DeferredImage.reset();
+				DataSize = m_DeferredSize;
 			}
-			// 已识别的别名不占像素预算。若需切批，恢复时 Previous 会返回当前下标，不能复用自身。
-			if(m_BatchBytes && Remaining < m_BatchBytes)
+			else
 			{
-				// 外部图的实际尺寸由文件决定，单独开始一批。内嵌图按原始尺寸保守估算。
+				ImageItem = MapRenderItems::ReadImage(*m_pMap, m_Usage.m_Start + Index);
+				if(!ImageItem)
+					return -1;
+				if(ImageItem->m_Version > 1 && ImageItem->m_MustBe1 != 1)
+					continue;
 				if(ImageItem->m_External)
+				{
+					const char *pName = m_pMap->GetDataString(ImageItem->m_ImageName);
+					const bool ValidName = pName && pName[0] != '\0';
+					if(ValidName)
+						MapImageStream::ExternalPath(m_aReadPath, sizeof(m_aReadPath), pName, m_Sixup);
+					m_pMap->UnloadData(ImageItem->m_ImageName);
+					if(!ValidName)
+						continue;
+				}
+				if(m_pRequests)
+				{
+					const int Previous = m_pRequests->Previous(Index, *ImageItem, ImageItem->m_External ? m_aReadPath : "", Usage, Limit);
+					if(Previous >= 0 && Previous < Index && m_aSource[Previous] >= 0)
+					{
+						m_aSource[Index] = m_aSource[Previous];
+						continue;
+					}
+				}
+				if(!ImageItem->m_External && ImageItem->m_Width > 0 && ImageItem->m_Height > 0)
+					DataSize = m_pMap->GetDataSize(ImageItem->m_ImageData);
+				// 外部图的尺寸由文件决定，单独开始一批。内嵌图按原始尺寸保守估算。
+				if(m_BatchBytes && Remaining < m_BatchBytes &&
+					(ImageItem->m_External || (DataSize > 0 && static_cast<size_t>(DataSize) > Remaining)))
+				{
+					m_DeferredImage = ImageItem;
+					m_DeferredSize = DataSize;
 					return Index;
-				const int DataSize = m_pMap->GetDataSize(ImageItem->m_ImageData);
-				if(DataSize > 0 && static_cast<size_t>(DataSize) > Remaining)
-					return Index;
+				}
 			}
 			if(ImageItem->m_External)
 			{
 				void *pData = nullptr;
 				unsigned Size = 0;
-				const bool Read = m_pStorage->ReadFile(aPath, IStorage::TYPE_ALL, &pData, &Size);
+				const bool Read = m_pStorage->ReadFile(m_aReadPath, IStorage::TYPE_ALL, &pData, &Size);
 				const std::unique_ptr<void, decltype(&free)> pFile(pData, free);
 				if(Stopped())
 					return -1;
 				if(Read)
-					CImageLoader::LoadPng(pFile.get(), Size, aPath, m_vImages[Index]);
+					CImageLoader::LoadPng(pFile.get(), Size, m_aReadPath, m_vImages[Index]);
 			}
 			else if(ImageItem->m_Width > 0 && ImageItem->m_Height > 0)
 			{
@@ -332,7 +348,6 @@ private:
 				Image.m_Width = ImageItem->m_Width;
 				Image.m_Height = ImageItem->m_Height;
 				Image.m_Format = CImageInfo::FORMAT_RGBA;
-				const int DataSize = m_pMap->GetDataSize(ImageItem->m_ImageData);
 				size_t ExpectedSize = 0;
 				const bool ValidSize = DataSize > 0 && Image.DataSize(ExpectedSize) && ExpectedSize == static_cast<size_t>(DataSize);
 				int DstWidth = 0;
@@ -411,7 +426,7 @@ public:
 	{
 		m_aSource.fill(-1);
 		str_copy(m_aName, pName);
-		str_copy(m_aCurrentPath, pCurrentPath);
+		str_copy(m_aReadPath, pCurrentPath);
 		Abortable(true);
 	}
 	~CQmBrowserMapPreviewLoadJob() override

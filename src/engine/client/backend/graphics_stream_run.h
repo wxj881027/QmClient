@@ -3,6 +3,7 @@
 
 #include <engine/client/graphics_threaded.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <type_traits>
 
@@ -16,6 +17,7 @@ public:
 	enum class ELayout
 	{
 		STANDARD,
+		TEXT,
 		SOLID,
 		TEX3D,
 		SURFACE,
@@ -99,6 +101,18 @@ private:
 			if(Draw.m_pSolid)
 				return Vertices(Draw.m_pSolid, ELayout::SOLID, Draw.m_PrimType, Draw.m_PrimCount);
 			return Standard<T::SCommand_Render>(Command);
+		}
+		case T::CMD_RENDER_TEXT:
+		{
+			// 文字与普通顶点的物理布局相同。单独断开上传范围，避免跨越两种常量和索引绑定。
+			static_assert(sizeof(STextCharQuad) == 4 * sizeof(T::SVertex));
+			static_assert(offsetof(STextCharQuadVertex, m_X) == offsetof(T::SVertex, m_Pos));
+			static_assert(offsetof(STextCharQuadVertex, m_U) == offsetof(T::SVertex, m_Tex));
+			static_assert(offsetof(STextCharQuadVertex, m_Color) == offsetof(T::SVertex, m_Color));
+			const auto &Draw = static_cast<const T::SCommand_RenderText &>(Command);
+			if(Draw.m_pGlyphs || Draw.m_pOutlines || Draw.m_DrawNum <= 0 || Draw.m_DrawNum % 6)
+				return {};
+			return Vertices(Draw.m_pFreeform, ELayout::TEXT, EPrimitiveType::QUADS, static_cast<unsigned>(Draw.m_DrawNum / 6));
 		}
 		case T::CMD_RENDER_TEX3D:
 		{

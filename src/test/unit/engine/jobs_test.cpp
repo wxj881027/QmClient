@@ -11,6 +11,8 @@
 #include <chrono>
 #include <functional>
 #include <future>
+#include <stdexcept>
+#include <utility>
 
 static const int TEST_NUM_THREADS = 4;
 
@@ -42,8 +44,9 @@ class CJob : public IJob
 
 public:
 	using IJob::FinishPreparation;
-	CJob(std::function<void()> &&JobFunction) :
-		m_JobFunction(JobFunction) {}
+	using IJob::WaitFinishedUntil;
+	CJob(std::function<void()> &&JobFunction, bool TimedWait = false) :
+		IJob(EPriority::NORMAL, TimedWait), m_JobFunction(std::move(JobFunction)) {}
 
 	void Abortable(bool Abortable)
 	{
@@ -106,6 +109,90 @@ TEST(JobsPreparation, WithdrawsQueuedWorkButKeepsTheRunningProducer)
 	EXPECT_TRUE(Completed);
 	Pool.Shutdown();
 	EXPECT_FALSE(Redundant);
+}
+
+TEST(JobsDeadline, WaitersOnlyObserveCompletionAfterTheRunningCallbackReturns)
+{
+	using namespace std::chrono_literals;
+	using TClock = std::chrono::steady_clock;
+	std::promise<void> Started;
+	std::promise<void> Release;
+	auto Signal = Release.get_future();
+	int Value = 0;
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	auto pJob = std::make_shared<CJob>([&] {
+		Started.set_value();
+		if(Signal.wait_for(5s) == std::future_status::ready)
+			Value = 41;
+	},
+		true);
+	pJob->Abortable(true);
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	ASSERT_EQ(Started.get_future().wait_for(2s), std::future_status::ready);
+	EXPECT_FALSE(pJob->WaitFinishedUntil(TClock::time_point::min()));
+	EXPECT_FALSE(pJob->WaitFinishedUntil(TClock::now() + 1ms));
+	EXPECT_EQ(pJob->State(), IJob::STATE_RUNNING);
+	ASSERT_TRUE(pJob->Abort());
+	EXPECT_FALSE(pJob->WaitFinishedUntil(TClock::now() + 1ms));
+	const auto Wait = [pJob] { return pJob->WaitFinishedUntil(TClock::now() + 2s); };
+	auto First = std::async(std::launch::async, Wait);
+	auto Second = std::async(std::launch::async, Wait);
+	Release.set_value();
+	ASSERT_TRUE(First.get());
+	ASSERT_TRUE(Second.get());
+	ASSERT_TRUE(pJob->Finished());
+	EXPECT_TRUE(pJob->WaitFinishedUntil(TClock::time_point::min()));
+	EXPECT_EQ(pJob->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(Value, 41);
+}
+
+TEST(JobsDeadline, AQueuedCancellationDoesNotWaitForAnUnrelatedWorker)
+{
+	using namespace std::chrono_literals;
+	using TClock = std::chrono::steady_clock;
+	std::promise<void> Started;
+	std::promise<void> Release;
+	auto Signal = Release.get_future();
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	auto pBlocker = std::make_shared<CJob>([&] {
+		Started.set_value();
+		(void)Signal.wait_for(5s);
+	});
+	ASSERT_TRUE(Pool.TryAdd(pBlocker));
+	ASSERT_EQ(Started.get_future().wait_for(2s), std::future_status::ready);
+	auto pJob = std::make_shared<CJob>([] { ADD_FAILURE() << "cancelled job ran"; }, true);
+	pJob->Abortable(true);
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	std::promise<void> Waiting;
+	auto Wait = std::async(std::launch::async, [&] {
+		Waiting.set_value();
+		return pJob->WaitFinishedUntil(TClock::now() + 3s);
+	});
+	ASSERT_EQ(Waiting.get_future().wait_for(1s), std::future_status::ready);
+	EXPECT_TRUE(pJob->Abort());
+	EXPECT_EQ(Wait.wait_for(1s), std::future_status::ready);
+	Release.set_value();
+	EXPECT_TRUE(Wait.get());
+	EXPECT_EQ(pJob->State(), IJob::STATE_ABORTED);
+}
+
+TEST(JobsDeadline, ExceptionsAndRejectedJobsPublishTerminalStates)
+{
+	using namespace std::chrono_literals;
+	CJobPool Pool;
+	auto pRejected = std::make_shared<CJob>([] {}, true);
+	pRejected->Abortable(true);
+	EXPECT_FALSE(Pool.TryAdd(pRejected));
+	EXPECT_TRUE(pRejected->WaitFinishedUntil(std::chrono::steady_clock::time_point::min()));
+	EXPECT_EQ(pRejected->State(), IJob::STATE_ABORTED);
+
+	ASSERT_TRUE(Pool.TryInit(1));
+	auto pFailed = std::make_shared<CJob>([] { throw std::runtime_error("expected failure"); }, true);
+	ASSERT_TRUE(Pool.TryAdd(pFailed));
+	EXPECT_TRUE(pFailed->WaitFinishedUntil(std::chrono::steady_clock::now() + 2s));
+	EXPECT_EQ(pFailed->State(), IJob::STATE_FAILED);
 }
 
 TEST_F(Jobs, AbortUnabortable)

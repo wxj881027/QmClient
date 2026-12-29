@@ -43,10 +43,7 @@ public:
 	double m_DecodeMs = 0.0;
 
 private:
-	struct SDemoWait;
-	std::unique_ptr<SDemoWait> m_pDemoWait;
 	bool m_InlineComplete = false;
-	void Decode();
 };
 
 // 只允许相邻的小内嵌图并行。每个在途任务独占一个读取器，按地图顺序交给图形线程。

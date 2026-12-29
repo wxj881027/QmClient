@@ -145,7 +145,7 @@ void CSnapshotEvolution::Resolve(CCollision &Collision, int Connection, int Prev
 {
 	std::array<CNetObj_Character *, MAX_CLIENTS> apPrevious;
 	std::array<CNetObj_Character *, MAX_CLIENTS> apCurrent;
-	const auto QuadRoundStart = Collision.QmAxiomQuadCollisionEnabled() ? std::optional<int>(Collision.QmAxiomQuadRoundStartTick()) : std::nullopt;
+	const uint64_t Revision = Collision.PredictionRevision();
 	size_t PreviousCount = 0;
 	size_t CurrentCount = 0;
 	for(int Id : Batch.m_Ids)
@@ -156,7 +156,7 @@ void CSnapshotEvolution::Resolve(CCollision &Collision, int Connection, int Prev
 		auto &Raw = *Sample.m_pRaw;
 		auto &History = *Sample.m_pHistory;
 		const bool Reusable = History.m_Connection == Connection && Connection >= 0 && History.m_Result.m_Tick == PrevTick &&
-				      PrevTick <= Tick && History.m_QuadRoundStart == QuadRoundStart;
+				      PrevTick <= Tick && History.m_CollisionRevision == Revision;
 		if(Reusable && mem_comp(&Previous, &Raw, sizeof(Raw)) == 0)
 			Previous = History.m_Result;
 		else if(CanEvolve(Previous, PrevTick) && PrepareSteps(Previous, PrevTick))
@@ -180,7 +180,7 @@ void CSnapshotEvolution::Resolve(CCollision &Collision, int Connection, int Prev
 		const auto &Sample = Batch.m_aSamples[Id];
 		auto &History = *Sample.m_pHistory;
 		History.m_Result = *Sample.m_pCurrent;
-		History.m_QuadRoundStart = QuadRoundStart;
+		History.m_CollisionRevision = Revision;
 		History.m_Connection = History.m_Result.m_Tick == Tick && Tick != 0 ? Connection : -1;
 	}
 	Batch.m_Ids.clear();

@@ -1,6 +1,7 @@
 #include <engine/client/backend/backend_base.h>
 #include <engine/client/backend/metal/backend_metal.h>
 #include <engine/client/backend_sdl.h>
+#include <engine/client/text_gradient.h>
 #include <engine/graphics.h>
 #include <engine/storage.h>
 
@@ -181,6 +182,7 @@ namespace
 		}
 
 		bool HasRoundedRectSdfTexture() const { return m_Capabilities.m_RoundedRectSdfTexture.load(std::memory_order_acquire); }
+		unsigned TextGridVectors() const { return m_Capabilities.m_TextGridVectors; }
 		bool HasTextStream() const { return m_Capabilities.m_TextStream; }
 		bool HasTextOutlines() const { return m_Capabilities.m_TextOutlines; }
 		bool HasProceduralEntityBatch() const { return m_Capabilities.m_ProceduralEntityBatch.load(std::memory_order_acquire); }
@@ -1267,6 +1269,92 @@ TEST(MetalBackendRuntime, TextBodyDrawsLastWithItsOwnProjectionAfterOutlineInsta
 	ExpectRedAndGreenHalves(pBackend);
 }
 
+TEST(MetalBackendRuntime, TemporaryFreeformTextUsesFullVertexPositionsAndAllIndices)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+	ASSERT_NO_FATAL_FAILURE(CreateTextMasks(pBackend, 255, 0));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+
+	STextCharQuad aQuads[2];
+	for(int Side = 0; Side < 2; ++Side)
+	{
+		for(int i = 0; i < 4; ++i)
+		{
+			auto &Vertex = aQuads[Side].m_aVertices[i];
+			Vertex.m_X = Side * 16.f + (i == 1 || i == 2 ? 16.f : 0.f) + (i >= 2 ? 2.f : -2.f);
+			Vertex.m_Y = i >= 2 ? 32.f : 0.f;
+			Vertex.m_U = Vertex.m_V = 0.5f;
+			Vertex.m_Color = Side == 0 ? GL_SColor(255, 0, 0, 255) : GL_SColor(0, 255, 0, 255);
+		}
+	}
+
+	CCommandBuffer::SCommand_RenderText Draw;
+	Draw.m_State = {};
+	Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Draw.m_State.m_Texture = -1;
+	Draw.m_State.m_ScreenBR = {32.f, 32.f};
+	Draw.m_BufferContainerIndex = -1;
+	Draw.m_TextureSize = 1;
+	Draw.m_TextTextureIndex = 0;
+	Draw.m_TextOutlineTextureIndex = 1;
+	Draw.m_TextColor = ColorRGBA(1.f, 1.f, 1.f, 1.f);
+	Draw.m_TextOutlineColor = ColorRGBA(0.f, 0.f, 0.f, 0.f);
+	Draw.m_pFreeform = aQuads;
+	Draw.m_DrawNum = 12;
+	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
+TEST(MetalBackendRuntime, TextGridUsesEachGlyphsCoordinatesPaletteAndLift)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+	ASSERT_NO_FATAL_FAILURE(CreateTextMasks(pBackend, 255, 0));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+
+	using TText = CCommandBuffer::SCommand_RenderText;
+	TText Draw;
+	Draw.m_State = {};
+	Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Draw.m_State.m_Texture = -1;
+	Draw.m_State.m_ScreenBR = {32.f, 32.f};
+	Draw.m_BufferContainerIndex = -1;
+	Draw.m_TextureSize = 1;
+	Draw.m_TextTextureIndex = 0;
+	Draw.m_TextOutlineTextureIndex = 1;
+	Draw.m_TextColor = ColorRGBA(1.f, 1.f, 1.f, 1.f);
+	Draw.m_TextOutlineColor = ColorRGBA(0.f, 0.f, 0.f, 0.f);
+	unsigned Calls = 0;
+	auto Batch = CTextGridBatch(2, 1, Runtime.TextGridVectors(), [&](STextGridView Grid) {
+		ASSERT_EQ(Grid.Count(), 2u);
+		Draw.m_Grid = Grid;
+		Draw.m_DrawNum = static_cast<int>(Grid.IndexCount());
+		ASSERT_TRUE(RunCommand(pBackend, &Draw));
+		++Calls;
+	});
+	ASSERT_TRUE(Batch.Supported());
+	for(int Side = 0; Side <= 1; ++Side)
+	{
+		STextCharQuad Glyph;
+		Glyph.m_aVertices[3].m_X = Side * 16.f;
+		Glyph.m_aVertices[1].m_X = Side * 16.f + 16.f;
+		Glyph.m_aVertices[3].m_Y = 32.f;
+		Glyph.m_aVertices[1].m_Y = 64.f;
+		for(auto &Vertex : Glyph.m_aVertices)
+			Vertex.m_U = Vertex.m_V = 0.5f;
+		const auto White = [](vec2, const void *) { return ColorRGBA(1.f, 1.f, 1.f, 1.f); };
+		Batch.Append(Glyph, White, nullptr, Side == 0 ? GL_SColor(255, 0, 0, 255) : GL_SColor(0, 255, 0, 255), 32.f, true);
+	}
+	Batch.Flush();
+	ASSERT_EQ(Calls, 1u);
+	ExpectRedAndGreenHalves(pBackend);
+}
+
 TEST(MetalBackendRuntime, TemporaryTextUsesPackedGlyphsWithoutAContainer)
 {
 	CMetalRuntimeBackend Runtime;
@@ -1361,6 +1449,7 @@ TEST(MetalBackendRuntime, MultiSamplingAndResizeRecreateNativePresentedResources
 		ASSERT_TRUE(Runtime.HasProceduralEntityBatch());
 		ASSERT_TRUE(Runtime.HasTextOutlines());
 		ASSERT_TRUE(Runtime.HasTextStream());
+		ASSERT_GT(Runtime.TextGridVectors(), 0u);
 		ASSERT_TRUE(Runtime.HasRoundedRectSdfTexture());
 
 		Runtime.StartCommands();

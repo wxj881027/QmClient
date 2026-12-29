@@ -10,6 +10,7 @@
 #include <base/types.h>
 
 #include <engine/client/enums.h>
+#include <engine/client/prediction_window.h>
 #include <engine/demo.h>
 #include <engine/friends.h>
 #include <engine/shared/translation_context.h>
@@ -353,8 +354,8 @@ public:
 	virtual const class CServerInfo &ServerInfo() const = 0;
 	virtual bool ServerCapAnyPlayerFlag() const = 0;
 
-	virtual int GetPredictionTime() = 0;
-	virtual int GetPredictionTick() = 0;
+	virtual SPredictionWindow PredictionWindow() const = 0;
+	int GetPredictionTime() const { return static_cast<int>(PredictionWindow().LeadMs()); }
 	virtual float PingMs() const = 0;
 	virtual float PredictionLeadMs() const = 0;
 	virtual float PredictionMarginMs() const = 0;
@@ -499,10 +500,6 @@ public:
 	virtual void GenerateTimeoutSeed() = 0;
 
 	virtual IFriends *Foes() = 0;
-
-	virtual void GetSmoothTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount) = 0;
-	// TClient
-	virtual void GetSmoothFreezeTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount) = 0;
 
 	virtual void AddWarning(const SWarning &Warning) = 0;
 	virtual std::optional<SWarning> CurrentWarning() = 0;

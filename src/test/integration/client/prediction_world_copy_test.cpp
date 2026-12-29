@@ -1377,6 +1377,39 @@ TEST_F(PredictionAuxiliaryWorld, HookFlightComparesTheSameFlightAgeOnlyOncePerCo
 	EXPECT_FALSE(Branch.TrackingHook());
 }
 
+TEST_F(PredictionAuxiliaryWorld, UnconfirmedHookFollowsTheSecondPullAndStopsOnAuthoritativeFeedback)
+{
+	auto Remote = CharacterInput();
+	Remote.m_X = 144;
+	Remote.m_Y = 80;
+	m_Regular.InsertEntity(new CCharacter(&m_Regular, 1, &Remote));
+	CQpiBranch Branch;
+	CNetObj_PlayerInput Held{};
+	Held.m_TargetX = 100;
+	auto Hook = Held;
+	Hook.m_Hook = 1;
+	const auto PreInputs = [](int, bool, CGameWorld &) {};
+	const int Start = m_Regular.GameTick() + 1;
+	ASSERT_TRUE(Branch.Simulate(m_Regular, Start, 0, -1, {&Held, nullptr, false}, false, PreInputs));
+	const SPredictionInputs Action{&Hook, nullptr, false};
+	for(int Tick = Start; Tick < Start + 3; ++Tick)
+	{
+		if(Tick > Start)
+			EXPECT_LT(Branch.AdvanceHook(m_Regular, Tick, 0, -1, Action, PreInputs), 1.0f);
+		Action.Apply(m_Regular, Tick, *m_pLocal, nullptr, PreInputs);
+		m_Regular.Tick();
+		ASSERT_EQ(m_pLocal->Core()->HookedPlayer(), 1);
+		Branch.ObserveHook(m_Regular, 0, -1, &Hook, Tick == Start);
+		ASSERT_TRUE(Branch.TrackingHook());
+	}
+	Branch.ConfirmThrough(Start - 1);
+	EXPECT_TRUE(Branch.TrackingHook());
+	Branch.ConfirmThrough(Start);
+	EXPECT_FALSE(Branch.TrackingHook());
+	EXPECT_EQ(m_pLocal->Core()->HookedPlayer(), 1);
+	EXPECT_EQ(m_Regular.GameTick(), Start + 2);
+}
+
 TEST_F(PredictionAuxiliaryWorld, CorrectedRegularPositionDiscardsTheOldFlightBeforeApplyingMoreInput)
 {
 	CQpiBranch Branch;

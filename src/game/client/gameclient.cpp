@@ -455,6 +455,7 @@ namespace
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <type_traits>
 #include <utility>
 
@@ -481,9 +482,21 @@ namespace
 		const int m_ExtraTicks;
 		int m_FastTick;
 		float m_FastIntra;
-		int m_FreezeTick = 0;
-		float m_FreezeIntra = 0;
-		bool m_FreezeReady = false;
+		const bool m_Precision;
+		mutable std::optional<SPredictionWindow> m_Window;
+		std::optional<SPredictionWindow::SPoint> m_Freeze;
+
+		const SPredictionWindow &Window() const
+		{
+			if(!m_Window)
+				m_Window = m_Game.Client()->PredictionWindow();
+			return *m_Window;
+		}
+
+		SPredictionWindow Presentation() const
+		{
+			return m_Precision ? Window().Presented(m_Last, m_Intra) : Window();
+		}
 
 		vec2 Base(int Id) const
 		{
@@ -502,8 +515,7 @@ namespace
 				if(Adjust > 0)
 					Amount = mix(0.0f, 1.0f, 1.0f - Adjust / (float)g_Config.m_QmUnfreezeLagDelayTicks);
 			}
-			m_Game.Client()->GetSmoothFreezeTick(&m_FreezeTick, &m_FreezeIntra, Amount);
-			m_FreezeReady = true;
+			m_Freeze = Presentation().Sample(Amount, g_Config.m_QmUnfreezeLagTicks);
 		}
 
 	public:
@@ -522,6 +534,7 @@ namespace
 			m_ExtraTicks(QmFastInputPredictionTicks(m_Offset)),
 			m_FastTick(m_Last),
 			m_FastIntra(m_Intra),
+			m_Precision(Preview.m_Precision),
 			m_Fast(m_Offset > 0.0f),
 			m_FastOthers(m_Fast && Preview.m_AllPlayers)
 		{
@@ -540,14 +553,20 @@ namespace
 
 		vec2 Freeze(int Id)
 		{
-			if(!m_FreezeReady)
+			if(!m_Freeze)
 				PrepareFreeze();
-			int Tick = m_FreezeTick;
-			float Intra = m_FreezeIntra;
+			auto [Tick, Intra] = *m_Freeze;
 			if(IsLocal(Id) ? m_Fast : m_FastOthers)
 				QmApplyFastInputOffset(m_Offset, Tick, Intra);
 			const int Extra = IsLocal(Id) || m_FastOthers ? m_ExtraTicks : 0;
 			return QmSampleTrack(m_Motion.Track(Id), Tick, Intra, m_First, m_Last + Extra, Base(Id));
+		}
+
+		int ProjectileTick(int GameTick) const
+		{
+			if(!g_Config.m_ClAntiPingLimit && g_Config.m_ClAntiPingPercent == 100)
+				return m_Last;
+			return Window().ProjectileTick(m_Last, GameTick, g_Config.m_ClAntiPingLimit, g_Config.m_ClAntiPingPercent);
 		}
 
 		vec2 Smooth(int Id) const
@@ -555,21 +574,21 @@ namespace
 			if(m_Game.m_FastPractice.IsPracticeParticipant(Id))
 				return m_Game.Scene().Position(Id);
 			const int Extra = IsLocal(Id) || m_FastOthers ? m_ExtraTicks : 0;
-			vec2 Pos = Base(Id);
-			const int64_t Now = time_get();
-			for(int Axis = 0; Axis < 2; ++Axis)
-			{
-				const float Amount = m_Motion.AxisProgress(Id, Axis, Now);
+			const vec2 Pos = Base(Id);
+			const auto Clock = Presentation();
+			const auto Sample = [&](float Amount) {
 				if(Amount >= 1.0f)
-					continue;
-				int Tick;
-				float Intra;
-				m_Game.Client()->GetSmoothTick(&Tick, &Intra, Amount);
+					return Pos;
+				auto [Tick, Intra] = Clock.Sample(Amount);
 				if(Id != m_LocalId && m_FastOthers && Extra > 0)
 					QmApplyFastInputOffset(m_Offset, Tick, Intra);
-				Pos[Axis] = QmSampleTrack(m_Motion.Track(Id), Tick, Intra, m_First, m_Last + Extra, Pos)[Axis];
-			}
-			return Pos;
+				return QmSampleTrack(m_Motion.Track(Id), Tick, Intra, m_First, m_Last + Extra, Pos);
+			};
+			const float X = m_Motion.AxisProgress(Id, 0, Clock.m_At);
+			const float Y = m_Motion.AxisProgress(Id, 1, Clock.m_At);
+			if(X == Y)
+				return Sample(X);
+			return vec2(Sample(X).x, Sample(Y).y);
 		}
 	};
 
@@ -1640,15 +1659,7 @@ void CGameClient::OnUpdate()
 		LogPerfStage(this, "onupdate_input_events", m_QmUpdatePhaseTimes.m_InputEventsMs);
 	}
 
-	if(g_Config.m_ClSubTickAiming)
-	{
-		// 主号和 dummy 各自记录：同帧内切换 cl_dummy 不会把另一只的瞄准位置写错。
-		for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
-		{
-			if(m_Controls.m_aMouseOnAction[Dummy])
-				m_Controls.m_aMousePosOnAction[Dummy] = m_Controls.m_aMousePos[Dummy];
-		}
-	}
+	m_Controls.FinishInputFrame();
 
 	const char *apTopComponentNames[3] = {};
 	double aTopComponentMs[3] = {};
@@ -5320,8 +5331,13 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			qm_smoothness::ConfirmPrediction(Slot, Id, Tick, *Local);
 		if(CorrectQpi)
 		{
-			m_QpiClock.Bind(Slot, Id, Tick);
-			m_QpiClock.Confirm(Tick, [&](int ClientId) { return Trace && ClientId == Id ? Local : Read(ClientId); });
+			if(m_QpiClock.Bind(Slot, Id, Tick))
+			{
+				m_QpiFrame.Reset();
+				m_QpiBranch.Reset();
+			}
+			if(m_QpiClock.Confirm(Tick, [&](int ClientId) { return Trace && ClientId == Id ? Local : Read(ClientId); }))
+				m_QpiBranch.ConfirmThrough(Tick);
 		}
 	}
 	LogSnapshotStage("snapshot_update_prediction");
@@ -5733,7 +5749,7 @@ void CGameClient::OnPredict()
 	const bool Trace = QmPerfEnabled();
 	CPerfTimer PredictionTimer(Trace);
 	UpdateQmAxiomPrediction();
-	CQmAxiomQuadTimeScope QuadTime(m_Collision, Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
+	CQmAxiomQuadTimeScope QuadTime(&m_Collision);
 	// 调试只比较协议字段，避免每次预测都复制角色核心里的挂钩集合。
 	const bool CheckPrediction = g_Config.m_Debug && g_Config.m_ClPredict;
 	CNetObj_CharacterCore Before{}, BeforePrev{};
@@ -5745,7 +5761,10 @@ void CGameClient::OnPredict()
 
 	// 练习中仅旁观、暂停或分支尚未就绪时走联网预测，恢复主世界的门碰撞。
 	if(m_FastPractice.Enabled())
+	{
+		m_Collision.SetQmAxiomQuadTick(Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
 		m_GameWorld.ResetDoorCollision();
+	}
 
 	// we can't predict without our own id or own character
 	if(m_Snap.m_LocalClientId == -1 || !m_Snap.m_aCharacters[m_Snap.m_LocalClientId].m_Active)
@@ -5822,13 +5841,13 @@ void CGameClient::OnPredict()
 		DummyInputs.emplace(Client(), m_IsDummySwapping ^ 1, FirstTick, FinalTickSelf);
 
 	// 快照、消息和切换入口撤销发布。外推只有在本次实时输入也完全一致时才直接复用。
-	// 调试、随机表情和移动碰撞有额外副作用或依赖，继续完整重演。
+	// 世界验证地图版本，动态碰撞按本次实际推进的 tick 取样。调试与随机表情仍完整重演。
 	const CPredictionPrefix::SContext Context{
 		FirstTick, Client()->GameTickSpeed(), m_Snap.m_LocalClientId, m_aLocalIds[0], m_aLocalIds[1],
 		Client()->DummyConnected(), WithDummy, m_IsDummySwapping != 0, AntiPingPlayers() != 0,
 		FastInputTicks, FastInputTicksOthers, FreezeBoundary, Qpi, Qpi && AntiPingGunfire()};
 	const bool TrackPrefix = Client()->State() == IClient::STATE_ONLINE && !m_FastPractice.Enabled() &&
-				 !m_Snap.m_SpecInfo.m_Active && !m_Collision.QmAxiomQuadCollisionEnabled() &&
+				 !m_Snap.m_SpecInfo.m_Active &&
 				 !g_Config.m_Debug && !g_Config.m_DbgPredictEvents && !g_Config.m_QmRandomEmoteOnHit &&
 				 FirstTick > 0 && (FirstTick <= FinalTickRegular || SnapshotBase) && FinalTickSelf - FirstTick < CPredictionPrefix::CAPACITY;
 	const CPredictionPrefix::SHistory History{Inputs.Revision(), DummyInputs ? DummyInputs->Revision() : 0};
@@ -5845,11 +5864,15 @@ void CGameClient::OnPredict()
 					(!Qpi || m_QpiFrame.Ready(FinalTickRegular, m_Snap.m_LocalClientId)) &&
 					m_FastInputWorld.CanReuseFastInput(m_PredictedWorld, FinalTickSelf);
 	const bool MatchingSmoothingSource = Resume && m_PredictionPrefix.HasSmoothingCopy() &&
-					     m_PredSmoothingWorld.GameTick() == m_PredictedTick && !m_PredSmoothingWorld.m_Core.m_pPrng;
+					     m_PredSmoothingWorld.GameTick() == m_PredictedTick && !m_PredSmoothingWorld.m_Core.m_pPrng &&
+					     m_PredSmoothingWorld.MatchesPredictionMap(m_GameWorld);
 	m_PredictionPrefix.Invalidate();
 	const uint64_t Revision = m_PredictionPrefix.Revision();
 	if(!Resume)
 	{
+		// 完整重建时沿用快照时刻，命中已有世界则直接进入首个缺失的物理 tick。
+		if(m_Collision.QmAxiomQuadCollisionEnabled())
+			m_Collision.SetQmAxiomQuadTick(Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
 		if(!m_PredictedWorld.CopyWorldKeepingEvents(m_GameWorld))
 			return;
 		// 队伍、角色有效期和观察目标只在这份快照的起点过滤一次。
@@ -5993,7 +6016,12 @@ void CGameClient::OnPredict()
 			if(!CaptureQpi && m_QpiBranch.TrackingHook())
 				Divergence = std::max(Divergence, m_QpiBranch.AdvanceHook(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, PreInputs));
 			if(pInputData && pHeld && QmInputActionsChanged(*pInputData, *pHeld))
-				CompareQpi = m_QpiBranch.Simulate(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, CaptureQpi && MatchingFastSource, PreInputs);
+			{
+				// 已发出的首钩需要保留第二条轨迹，直到能排除飞行或牵引过程中的差异。
+				const bool Launch = !CaptureQpi && pInputData->m_Hook && !pHeld->m_Hook;
+				if(Launch || m_QpiClock.NeedsBranch(CaptureQpi ? FinalTickRegular : Tick))
+					CompareQpi = m_QpiBranch.Simulate(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, CaptureQpi && MatchingFastSource, PreInputs);
+			}
 		}
 		CCharacterInteractions *pContacts = nullptr;
 		if(CaptureQpi)
@@ -6180,7 +6208,7 @@ void CGameClient::OnPredict()
 		m_PlayerMotion.BeginComparison();
 	const bool Consecutive = static_cast<int64_t>(m_PredSmoothingWorld.GameTick()) + 1 == FinalTickRegular;
 	if(SmoothPeers && RealPredTick && Consecutive && m_PredictedTick >= MIN_TICK &&
-		m_PredSmoothingWorld.GetCharacterById(m_Snap.m_LocalClientId))
+		m_PredSmoothingWorld.MatchesPredictionMap(m_GameWorld) && m_PredSmoothingWorld.GetCharacterById(m_Snap.m_LocalClientId))
 	{
 		CCharacter *pSmoothLocalChar = m_PredSmoothingWorld.GetCharacterById(m_Snap.m_LocalClientId);
 		const int SmoothTick = FinalTickRegular;
@@ -7574,7 +7602,7 @@ void CGameClient::UpdateRenderedCharacters()
 	const bool PredictProjectiles = Predicting && AntiPingGrenade() && m_Snap.m_pLocalInfo && m_aClients[m_Snap.m_pLocalInfo->m_ClientId].m_Team != TEAM_SPECTATORS;
 	const float Lead = Qpi ? m_QpiClock.Lead(PredIntra) : 0.0f;
 	m_Scene.PublishTime({Client()->PrevGameTick(Connection), Client()->GameTickTime(Connection), PredTick, PredIntra,
-				    Predicting ? Client()->GetPredictionTick() : PredTick, Client()->GameTickSpeed(), Gunfire, Paused, PredictProjectiles},
+				    Predicting ? Sampler.ProjectileTick(Client()->GameTick(Connection)) : PredTick, Client()->GameTickSpeed(), Gunfire, Paused, PredictProjectiles},
 		Lead);
 	const auto &QpiPhase = m_Scene.Time().Phase(true);
 	const bool AllAhead = m_InputPreview.m_AllPlayers;

@@ -3570,6 +3570,7 @@ if(CLIENT)
     game_ping.h
     input_ring.h
     input_timing.h
+    prediction_window.h
     link_probe.h
     gpu_upload_limiter.h
     graph.cpp
@@ -5779,6 +5780,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/engine/qm_background_refresh_test.cpp
     src/test/unit/engine/qm_input_margin_test.cpp
     src/test/unit/engine/input_timing_test.cpp
+    src/test/unit/engine/prediction_window_test.cpp
     src/test/unit/engine/qm_join_watchdog_test.cpp
     src/test/unit/engine/unpacker_raw_test.cpp
     src/test/unit/engine/packer_boundary_test.cpp
@@ -7978,6 +7980,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/support/prediction_quad_map.h
       src/test/integration/client/prediction_world_copy_failure_test.cpp
       src/test/integration/client/prediction_entity_numeric_test.cpp
+      src/test/integration/client/prediction_moving_map_test.cpp
       src/test/integration/client/prediction_snapshot_evolution_test.cpp
       src/test/integration/client/prediction_projectile_snapshot_test.cpp
       src/test/integration/client/practice_tick_shift_test.cpp
