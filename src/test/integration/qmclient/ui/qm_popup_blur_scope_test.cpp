@@ -140,6 +140,9 @@ namespace
 	public:
 		using IGraphics::SetRenderScreenSize;
 
+		bool m_TargetActive = false;
+		void Present() { AdvanceBackdropSwap(); }
+		uint64_t BackdropTargetPass() const override { return m_TargetActive ? static_cast<uint64_t>(m_BeginTargets) : 0; }
 		int m_OptionalBegin = 0, m_OptionalEnd = 0, m_OptionalUses = 0;
 		void BeginBackdropCommands() override { ++m_OptionalBegin; }
 		void EndBackdropCommands() override { ++m_OptionalEnd; }
@@ -212,6 +215,7 @@ namespace
 		void ResetDevice()
 		{
 			++m_Generation;
+			m_TargetActive = false;
 			m_NextTarget = 0;
 		}
 		CRenderTargetHandle CreateRenderTarget(int Width, int Height) override
@@ -232,10 +236,17 @@ namespace
 		bool BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA) override
 		{
 			EXPECT_TRUE(Target.IsValid());
+			EXPECT_FALSE(m_TargetActive);
+			m_TargetActive = true;
 			++m_BeginTargets;
 			return true;
 		}
-		void EndRenderTarget() override { ++m_EndTargets; }
+		void EndRenderTarget() override
+		{
+			EXPECT_TRUE(m_TargetActive);
+			m_TargetActive = false;
+			++m_EndTargets;
+		}
 		void DestroyRenderTarget(CRenderTargetHandle *pTarget) override
 		{
 			EXPECT_TRUE(pTarget->IsValid());
@@ -303,14 +314,16 @@ namespace
 		CUi m_Ui;
 		CUiV2AnimationRuntime m_AnimRuntime;
 		CUIRect m_Rect{20, 30, 100, 60};
-		void SetUp() override
+		void SetUp() override { InitializeUi(true); }
+		void InitializeUi(bool AdvanceClientFrame)
 		{
 			g_Config = CConfig();
 			g_Config.m_QmGaussianBlur = 1;
 			g_Config.m_QmBlurMode = 0;
 			g_Config.m_QmBlurLevels = IGraphics::DUAL_KAWASE_PYRAMID_DEFAULT_LEVELS;
 			g_Config.m_QmGraphicsTrace = 0;
-			m_Client.AdvanceFrame();
+			if(AdvanceClientFrame)
+				m_Client.AdvanceFrame();
 			m_Ui.Init(&m_Kernel);
 			// 真实 UI 环境默认挂动画运行时（生产 gameclient 恒挂）；动效等级
 			// 默认 0 时资格门仍禁动画，需要动画的测试显式开 FullMotion。
@@ -330,6 +343,156 @@ namespace
 			CLineInput::Init(nullptr, nullptr, nullptr, nullptr);
 		}
 	};
+
+	class QmUiLoadingBlurGraphics : public QmUiBlurGraphics
+	{
+		void SetUp() override { InitializeUi(false); }
+	};
+}
+
+TEST_F(QmUiLoadingBlurGraphics, RepeatedLoadingFramesAtTickZeroOnlySampleTheirOwnImage)
+{
+	ASSERT_EQ(m_Client.PerfFrame(), 0u);
+	for(int Step = 1; Step <= 3; ++Step)
+	{
+		EXPECT_FALSE(m_Ui.BackgroundFrameBegun());
+		EXPECT_FALSE(m_Ui.PrepareGaussianBlur());
+		m_Ui.BeginLoadingBackgroundFrame();
+		m_Ui.BeginBackgroundFrame();
+		ASSERT_TRUE(m_Ui.BackgroundFrameBegun());
+		ASSERT_TRUE(m_Ui.GaussianBlurTargetReady());
+		m_Ui.RenderGaussianBlur(m_Rect);
+		EXPECT_EQ(m_Graphics.m_Captures, Step);
+		EXPECT_EQ(m_Graphics.m_Blurs, Step);
+		EXPECT_EQ(m_Graphics.m_OptionalBegin, Step);
+		EXPECT_EQ(m_Graphics.m_OptionalEnd, Step);
+		EXPECT_EQ(m_Graphics.m_vRegions.size(), static_cast<size_t>(Step));
+		m_Graphics.Present();
+		EXPECT_FALSE(m_Ui.BackgroundFrameBegun());
+		EXPECT_FALSE(m_Ui.GaussianBlurTargetReady());
+		EXPECT_FALSE(m_Ui.GaussianBlurTarget().IsValid());
+		EXPECT_FALSE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
+		EXPECT_EQ(m_Client.PerfFrame(), 0u);
+	}
+}
+
+TEST_F(QmUiLoadingBlurGraphics, ReentrantLoadingReplacesMenuAndOverlayBeforePresentation)
+{
+	m_Ui.BeginBackgroundFrame();
+	ASSERT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
+	ASSERT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
+	ASSERT_EQ(m_Graphics.m_Captures, 2);
+	m_Ui.BeginLoadingBackgroundFrame();
+	EXPECT_EQ(m_Graphics.m_Captures, 3);
+	ASSERT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
+	ASSERT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
+	EXPECT_EQ(m_Graphics.m_Captures, 4);
+	EXPECT_EQ(m_Graphics.m_Blurs, 4);
+}
+
+TEST_F(QmUiLoadingBlurGraphics, CaptureFailureIsRetriedOnlyOnTheNextImage)
+{
+	m_Graphics.m_CaptureSucceeds = false;
+	m_Ui.BeginBackgroundFrame();
+	EXPECT_FALSE(m_Ui.GaussianBlurTargetReady());
+	m_Graphics.m_CaptureSucceeds = true;
+	m_Ui.BeginBackgroundFrame();
+	EXPECT_FALSE(m_Ui.PrepareGaussianBlur());
+	EXPECT_FALSE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
+	EXPECT_EQ(m_Graphics.m_Captures, 1);
+	m_Graphics.Present();
+	m_Ui.BeginBackgroundFrame();
+	EXPECT_TRUE(m_Ui.GaussianBlurTargetReady());
+	EXPECT_EQ(m_Graphics.m_Captures, 2);
+	EXPECT_EQ(m_Graphics.m_Blurs, 1);
+}
+
+TEST_F(QmUiLoadingBlurGraphics, SameOffscreenHandleIsResampledAfterPresentation)
+{
+	auto Source = m_Graphics.CreateRenderTarget(1920, 1080);
+	ASSERT_TRUE(m_Ui.PrepareGaussianBlurFromTarget(Source));
+	ASSERT_TRUE(m_Ui.PrepareGaussianBlurFromTarget(Source));
+	ASSERT_EQ(m_Graphics.m_Blurs, 1);
+	m_Graphics.Present();
+	EXPECT_FALSE(m_Ui.PrepareGaussianBlur());
+	EXPECT_FALSE(m_Ui.GaussianBlurTarget().IsValid());
+	ASSERT_TRUE(m_Ui.PrepareGaussianBlurFromTarget(Source));
+	EXPECT_EQ(m_Graphics.m_Blurs, 2);
+	EXPECT_EQ(m_Graphics.m_Captures, 0);
+	m_Ui.ResetGaussianBlurFromTarget();
+	m_Graphics.DestroyRenderTarget(&Source);
+}
+
+TEST_F(QmUiLoadingBlurGraphics, PreviouslyResolvedLayerIsNotAValidSourceForAnotherPresentation)
+{
+	m_Graphics.m_CaptureSupported = false;
+	m_Graphics.m_MultisampleTargets = true;
+	ASSERT_TRUE(m_Ui.BeginBackgroundLayer(ColorRGBA(0, 0, 0, 1)));
+	m_Ui.BeginLoadingBackgroundFrame();
+	EXPECT_FALSE(m_Ui.BackgroundFrameBegun());
+	m_Ui.EndBackgroundLayer();
+	m_Ui.BeginBackgroundFrame();
+	ASSERT_TRUE(m_Ui.PrepareGaussianBlur());
+	ASSERT_EQ(m_Graphics.m_Blurs, 1);
+	m_Graphics.Present();
+	m_Ui.BeginBackgroundFrame();
+	EXPECT_FALSE(m_Ui.PrepareGaussianBlur());
+	EXPECT_FALSE(m_Ui.GaussianBlurTargetReady());
+	EXPECT_EQ(m_Graphics.m_Blurs, 1);
+	EXPECT_EQ(m_Graphics.m_Captures, 0);
+	m_Graphics.Present();
+	ASSERT_TRUE(m_Ui.BeginBackgroundLayer(ColorRGBA(0, 0, 0, 1)));
+	m_Ui.EndBackgroundLayer();
+	m_Ui.BeginBackgroundFrame();
+	EXPECT_TRUE(m_Ui.PrepareGaussianBlur());
+	EXPECT_EQ(m_Graphics.m_Blurs, 2);
+}
+
+TEST_F(QmUiLoadingBlurGraphics, NestedTargetCanReadExistingImageButCannotReplaceIt)
+{
+	auto Target = m_Graphics.CreateRenderTarget(960, 540);
+	ASSERT_TRUE(m_Graphics.BeginRenderTarget(Target, ColorRGBA(0, 0, 0, 1)));
+	m_Ui.BeginBackgroundFrame();
+	EXPECT_TRUE(m_Ui.BackgroundFrameBegun());
+	EXPECT_FALSE(m_Ui.PrepareGaussianBlurFromTarget(Target));
+	EXPECT_EQ(m_Graphics.m_Captures, 0);
+	m_Graphics.EndRenderTarget();
+	EXPECT_FALSE(m_Ui.BackgroundFrameBegun());
+	ASSERT_TRUE(m_Graphics.BeginRenderTarget(Target, ColorRGBA(0, 0, 0, 1)));
+	EXPECT_FALSE(m_Ui.BackgroundFrameBegun());
+	m_Graphics.EndRenderTarget();
+
+	m_Ui.BeginBackgroundFrame();
+	ASSERT_TRUE(m_Ui.GaussianBlurTargetReady());
+	ASSERT_TRUE(m_Graphics.BeginRenderTarget(Target, ColorRGBA(0, 0, 0, 1)));
+	m_Ui.BeginLoadingBackgroundFrame();
+	EXPECT_FALSE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
+	EXPECT_TRUE(m_Ui.PrepareGaussianBlur());
+	const vec4 Uv(0.1f, 0.9f, 0.25f, -0.2f);
+	EXPECT_TRUE(m_Ui.GaussianBlurTarget(&Uv).IsValid());
+	EXPECT_TRUE(m_Graphics.m_vRegions.empty());
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 1);
+	EXPECT_EQ(m_Graphics.m_Captures, 1);
+	m_Graphics.EndRenderTarget();
+	EXPECT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
+	EXPECT_EQ(m_Graphics.m_Captures, 2);
+	m_Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(QmUiLoadingBlurGraphics, CustomHudProjectionKeepsWholeTexture)
+{
+	m_Ui.BeginBackgroundFrame();
+	SGraphicsHudCapture Hud;
+	Hud.m_Scale = 0.45f;
+	m_Graphics.SetHudCapture(&Hud);
+	m_Ui.RenderGaussianBlur(m_Rect);
+	m_Graphics.SetHudCapture(nullptr);
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 1);
+	EXPECT_TRUE(m_Graphics.m_vRegions.empty());
+	m_Ui.RenderGaussianBlur(m_Rect);
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 2);
+	EXPECT_EQ(m_Graphics.m_vRegions.size(), 1u);
+	EXPECT_EQ(m_Graphics.m_Captures, 1);
 }
 
 TEST_F(QmUiBlurGraphics, ForegroundSurfaceWithoutBackgroundBoundaryDoesNotCapture)
@@ -344,7 +507,7 @@ TEST_F(QmUiBlurGraphics, ForegroundSurfaceWithoutBackgroundBoundaryDoesNotCaptur
 
 TEST_F(QmUiBlurGraphics, IngameBackdropBecomesRequiredOnlyWhenSampled)
 {
-	m_Ui.BeginBackgroundFrame(true);
+	m_Ui.BeginBackgroundFrame();
 	EXPECT_EQ(m_Graphics.m_OptionalBegin, 1);
 	EXPECT_EQ(m_Graphics.m_OptionalEnd, 1);
 	EXPECT_EQ(m_Graphics.m_OptionalUses, 0);
@@ -368,7 +531,7 @@ TEST_F(QmUiBlurGraphics, MovingHudSamplesFollowFullScreenTextureWithoutRecapture
 	for(float X : {1600.0f, 130.0f, 1600.0f})
 	{
 		m_Client.AdvanceFrame();
-		m_Ui.BeginBackgroundFrame(true);
+		m_Ui.BeginBackgroundFrame();
 		m_Ui.RenderGaussianBlur({X, 10, 240, 120});
 		m_Ui.RenderGaussianBlur({20, 960, 300, 80});
 		ASSERT_EQ(m_Graphics.m_vRegions.size(), 2u);
@@ -396,7 +559,7 @@ TEST_F(QmUiBlurGraphics, SlidingPanelsOnlyRequestVisibleBackdropWithoutStretchin
 {
 	g_Config.m_QmDitherBanding = 1;
 	g_Config.m_QmBlurMode = static_cast<int>(IGraphics::EBlurMode::DUAL);
-	m_Ui.BeginBackgroundFrame(true);
+	m_Ui.BeginBackgroundFrame();
 	m_Ui.RenderGaussianBlur({-40, -20, 160, 100});
 	m_Ui.RenderGaussianBlur({1800, 1000, 160, 100});
 	ASSERT_EQ(m_Graphics.m_vRegions.size(), 2u);
@@ -425,7 +588,7 @@ TEST_F(QmUiBlurGraphics, NoiseBackdropDoesNotApplyCompositeDitherTwice)
 {
 	g_Config.m_QmDitherBanding = 1;
 	g_Config.m_QmBlurMode = static_cast<int>(IGraphics::EBlurMode::NOISE);
-	m_Ui.BeginBackgroundFrame(true);
+	m_Ui.BeginBackgroundFrame();
 	m_Ui.RenderGaussianBlur(m_Rect);
 	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
 	EXPECT_FALSE(m_Graphics.m_vDraws.front().m_DitherBand);
@@ -433,7 +596,7 @@ TEST_F(QmUiBlurGraphics, NoiseBackdropDoesNotApplyCompositeDitherTwice)
 
 TEST_F(QmUiBlurGraphics, RequestingBlurTextureDirectlyKeepsPreparedBackdrop)
 {
-	m_Ui.BeginBackgroundFrame(true);
+	m_Ui.BeginBackgroundFrame();
 	ASSERT_TRUE(m_Ui.PrepareGaussianBlur());
 	ASSERT_TRUE(m_Ui.GaussianBlurTargetReady());
 	EXPECT_EQ(m_Graphics.m_OptionalUses, 0);
@@ -451,7 +614,7 @@ TEST_F(QmUiBlurGraphics, IslandAndMovingLyricsShareOnlyTheirTransformedTextureRe
 	{
 		m_Client.AdvanceFrame();
 		m_Graphics.SetRenderScreenSize(Size.x, Size.y);
-		m_Ui.BeginBackgroundFrame(true);
+		m_Ui.BeginBackgroundFrame();
 		const auto Target = m_Ui.GaussianBlurTarget(&Island);
 		ASSERT_TRUE(Target.IsValid());
 		EXPECT_EQ(m_Ui.GaussianBlurTarget(&Lyrics), Target);
@@ -473,7 +636,7 @@ TEST_F(QmUiBlurGraphics, IslandAndMovingLyricsShareOnlyTheirTransformedTextureRe
 
 TEST_F(QmUiBlurGraphics, EdgeSamplingKeepsBothBilinearNeighborsAtFractionalPixels)
 {
-	m_Ui.BeginBackgroundFrame(true);
+	m_Ui.BeginBackgroundFrame();
 	const vec4 Uv = QmHudMediaIslandBackdropUv({-4.5f, -0.5f, 16.f, 10.f}, {0.f, 0.f, 1920.f, 1080.f});
 	ASSERT_TRUE(m_Ui.GaussianBlurTarget(&Uv).IsValid());
 	ASSERT_EQ(m_Graphics.m_vRegions.size(), 1u);
@@ -489,7 +652,7 @@ TEST_F(QmUiBlurGraphics, EdgeSamplingKeepsBothBilinearNeighborsAtFractionalPixel
 
 TEST_F(QmUiBlurGraphics, InvalidOrStaleUvKeepsWholeTextureUntilDeviceReset)
 {
-	m_Ui.BeginBackgroundFrame(true);
+	m_Ui.BeginBackgroundFrame();
 	const vec4 Uv(0.2f, 0.8f, 0.5f, -0.25f);
 	const vec4 Invalid(std::numeric_limits<float>::quiet_NaN(), 0.7f, 0.4f, -0.1f);
 	ASSERT_TRUE(m_Ui.GaussianBlurTarget(&Invalid).IsValid());
@@ -658,7 +821,7 @@ TEST_F(QmUiBlurGraphics, NoiseBlurModeAllocatesPyramidAndNativeResolutionDestina
 
 TEST_F(QmUiBlurGraphics, ClippedPanelRequestsOnlyTheVisiblePartOfItsMask)
 {
-	m_Ui.BeginBackgroundFrame(true);
+	m_Ui.BeginBackgroundFrame();
 	const CUIRect Clip{120.f, 90.f, 80.f, 70.f};
 	m_Ui.ClipEnable(&Clip);
 	m_Ui.RenderGaussianBlur({10.f, 20.f, 600.f, 450.f});

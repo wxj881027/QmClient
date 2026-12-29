@@ -15,6 +15,8 @@
 #include <game/client/components/qmclient/spawn_weapon.h>
 #include <game/client/prediction/qpi_input.h>
 
+#include <optional>
+
 class CControls : public CComponent
 {
 public:
@@ -63,6 +65,8 @@ public:
 	void PrepareInputOwner();
 	void OnDummySwap();
 	void UpdateFrame();
+	std::optional<vec2> SpectatorCursorTarget() const;
+	vec2 DisplayCursorWorldPos() const;
 	void OnMessage(int MsgType, void *pRawMsg) override;
 	bool OnCursorMove(float x, float y, IInput::ECursorType CursorType) override;
 	void OnConsoleInit() override;

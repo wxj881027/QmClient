@@ -879,7 +879,6 @@ public:
 
 		SRegularPrediction m_RegularPredicted;
 
-		float m_VolleyBallAngle = 0.0f;
 		bool m_IsVolleyBall = false;
 
 		std::shared_ptr<CManagedTeeRenderInfo> m_pSkinInfo = nullptr; // this is what the server reports
@@ -1454,7 +1453,6 @@ public:
 
 	float CharacterIntraTick(int ClientId) const;
 	bool SpectatorInterpolationActive() const { return m_SpectatorInterpolation.Active(); }
-	vec2 GetSmoothPos(int ClientId);
 	int m_MapBestTimeSeconds;
 	int m_MapBestTimeMillis;
 	char m_aMapDescription[512];

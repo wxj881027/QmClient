@@ -55,6 +55,8 @@ struct CVoice : public CVoiceSettings
 	CChannel *m_pChannel;
 	int m_Age; // increases when reused
 	int m_Tick;
+	// 仅普通一次性音效记录起音请求。设备卡死后用它区分过期反馈与刚提交的新声部。
+	int64_t m_RequestedAt = -1;
 	std::optional<ISound::SVoiceProjection> m_Projection;
 
 private:
@@ -86,13 +88,13 @@ class CSound : public IEngineSound
 	bool m_DevicePaused = false;
 	std::atomic<bool> m_DeviceChanged = false;
 	std::atomic<SDL_AudioDeviceID> m_LogicalDevice{0};
-	std::atomic<bool> m_StreamFed{false};
+	std::atomic<int64_t> m_LastFeedAt{-1};
 	std::atomic<bool> m_HasSignal{false};
 	bool m_ReportedFeed = false;
 	bool m_ReportedSignal = false;
 	int64_t m_NextDeviceCheck = 0;
-	int64_t m_FeedDeadline = 0;
-	int64_t m_FeedTimeout = 0;
+	int64_t m_FeedStarted = 0;
+	int64_t m_FeedPeriod = 0;
 	// 混音锁仅串行化声卡和录像对临时缓冲的使用。播放、停止、换包和卸载只需要状态锁。
 	// 初始化和退出同时使用两把锁时先取混音锁。
 	CLock m_MixLock;
@@ -237,6 +239,9 @@ class CSound : public IEngineSound
 	int InitPlayback(bool Enabled, int Rate, int BufferSize) REQUIRES(!m_MixLock, !m_SoundLock);
 	bool OpenDevice();
 	void CloseDevice();
+	bool SetFeedPeriod(int Rate, int Frames, int64_t Now);
+	bool FeedTimedOut(int64_t Now) const;
+	void RetireUnheardVoices(int64_t Now) REQUIRES(!m_SoundLock);
 	void UpdateDevice(int64_t Now) REQUIRES(!m_SoundLock);
 	bool HasAudioOutput() const;
 	// 返回第一段连续 PCM 的帧数，游标则按整块推进。

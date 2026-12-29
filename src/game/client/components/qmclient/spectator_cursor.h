@@ -6,6 +6,23 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
+
+// 即使本地游玩时收到扩展瞄准信息，准星仍由实体鼠标控制。录像中则可以直接使用录下的世界目标。
+struct SQmSpectatorCursorView
+{
+	bool m_Playback;
+	bool m_LocalCharacter;
+	bool m_Following;
+	bool m_Enabled;
+
+	std::optional<vec2> Select(std::optional<vec2> WorldTarget) const
+	{
+		if(!m_Enabled || (!m_Playback && (m_LocalCharacter || !m_Following)))
+			return std::nullopt;
+		return WorldTarget;
+	}
+};
 
 // 旁观准星采样由服务器时刻驱动。显示帧只在越过样本边界时重选三点窗口，
 // 镜头跟随和 HUD 投影读取这一帧的同一个目标。

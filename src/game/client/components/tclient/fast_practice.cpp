@@ -2166,14 +2166,14 @@ void CFastPractice::RenderGhost(const SGhostData &Ghost, float Alpha) const
 	if(!GameClient()->m_aClients[Ghost.m_ClientId].m_Active)
 		return;
 
-	CTeeRenderInfo TeeInfo = GameClient()->m_aClients[Ghost.m_ClientId].m_RenderInfo;
+	const STeeDrawInfo TeeInfo(GameClient()->m_aClients[Ghost.m_ClientId].m_RenderInfo, Ghost.m_ClientId == GameClient()->m_Snap.m_LocalClientId);
 	vec2 Dir = Ghost.m_Direction;
 	if(length(Dir) < 0.001f)
 		Dir = vec2(1.0f, 0.0f);
 	else
 		Dir = normalize(Dir);
 
-	RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, EMOTE_NORMAL, Dir, Ghost.m_Pos, Alpha);
+	RenderTools()->RenderTee(CAnimState::GetIdle(), TeeInfo, EMOTE_NORMAL, Dir, Ghost.m_Pos, Alpha);
 }
 
 void CFastPractice::OnRender()

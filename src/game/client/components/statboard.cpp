@@ -311,10 +311,10 @@ void CStatboard::RenderGlobalStats()
 			Graphics()->DrawRect(x - 10, y + ContentLineOffset / 2, StatboardContentWidth, LineHeight - ContentLineOffset, ColorRGBA(1.0f, 1.0f, 1.0f, 0.25f), IGraphics::CORNER_NONE, 0.0f);
 		}
 
-		CTeeRenderInfo Teeinfo = GameClient()->m_aClients[pInfo->m_ClientId].m_RenderInfo;
+		STeeDrawInfo Teeinfo(GameClient()->m_aClients[pInfo->m_ClientId].m_RenderInfo, pInfo->m_ClientId == GameClient()->m_Snap.m_LocalClientId);
 		Teeinfo.m_Size *= TeeSizemod;
 
-		RenderTools()->RenderIdleTeeAtCenter(&Teeinfo, vec2(x + Teeinfo.m_Size / 2, y + LineHeight / 2.0f), EMOTE_NORMAL, vec2(1, 0));
+		RenderTools()->RenderIdleTeeAtCenter(Teeinfo, vec2(x + Teeinfo.m_Size / 2, y + LineHeight / 2.0f), EMOTE_NORMAL, vec2(1, 0));
 
 		CTextCursor Cursor;
 		Cursor.SetPosition(vec2(x + 64, y + (LineHeight * 0.95f - FontSize) / 2.f));

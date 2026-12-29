@@ -47,6 +47,47 @@ namespace
 	};
 }
 
+TEST_F(CCharacterPublication, HookAndBodyUseThePublishedGhostOnlyForThisViewAndFrame)
+{
+	m_Scene.BeginFrame();
+	Publish(7, ESource::PREDICTED_REMOTE);
+	const vec2 Predicted(100, 50);
+	const vec2 Server(80, 50);
+	const vec2 Smoothed(97, 50);
+	m_Scene.PublishPosition(7, Predicted, true);
+	EXPECT_FALSE(m_Scene.Ghost(7));
+	EXPECT_EQ(m_Scene.BodyPosition(7), Predicted);
+	m_Scene.PublishImages(7, Server, {Smoothed, 0.5f, true, true});
+	ASSERT_NE(m_Scene.Ghost(7), nullptr);
+	EXPECT_TRUE(m_Scene.Ghost(7)->m_Circle);
+	EXPECT_EQ(m_Scene.Position(7), Predicted);
+	EXPECT_EQ(m_Scene.BodyPosition(7), Server);
+	EXPECT_EQ(m_Scene.HookTargetPosition(7, false), Predicted);
+	EXPECT_EQ(m_Scene.HookTargetPosition(7, true), Smoothed);
+	m_Scene.BeginFrame();
+	m_Scene.PublishPosition(7, vec2(110, 50), true);
+	EXPECT_FALSE(m_Scene.Ghost(7));
+	EXPECT_EQ(m_Scene.BodyPosition(7), vec2(110, 50));
+	EXPECT_EQ(m_Scene.HookTargetPosition(7, true), vec2(110, 50));
+}
+
+TEST_F(CCharacterPublication, InvisibleOrUnswappedImagesKeepTheHookAtTheVisibleBody)
+{
+	m_Scene.BeginFrame();
+	const vec2 Main(10, 20);
+	const vec2 Other(20, 20);
+	m_Scene.PublishPosition(3, Main, true);
+	m_Scene.PublishImages(3, Main, {Other, 0.7f, false, false});
+	ASSERT_NE(m_Scene.Ghost(3), nullptr);
+	EXPECT_EQ(m_Scene.HookTargetPosition(3, true), Main);
+	m_Scene.PublishImages(3, Other, {Main, 0.0f, false, true});
+	EXPECT_FALSE(m_Scene.Ghost(3));
+	EXPECT_EQ(m_Scene.HookTargetPosition(3, true), Other);
+	m_Scene.ResetCharacter(3);
+	EXPECT_EQ(m_Scene.BodyPosition(3), vec2(0, 0));
+	EXPECT_EQ(m_Scene.HookTargetPosition(3, true), vec2(0, 0));
+}
+
 TEST_F(CCharacterPublication, StaticCoresKeepInterpolatingUntilPredictionChangesWithinTheSameTick)
 {
 	m_Snapshot.m_Cur.m_X = 4;

@@ -7,11 +7,13 @@
 #include <generated/protocol.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/qmclient/collision_position.h>
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 
 // 主视图推进特效；小窗可以绘制同一枪口，不再发射粒子。位置对照残影只画装备。
 enum class EQmPlayerView
@@ -31,6 +33,58 @@ struct SQmPlayerEffects
 	{
 		const bool Main = View == EQmPlayerView::MAIN;
 		return {Main, View != EQmPlayerView::GHOST && !HideMuzzle, Main && Local};
+	}
+};
+
+// 快照脚下的静态地面只在端点或碰撞图变化时重取。移动四边形与连续插值的
+// 脚底位置各有自己的时钟，不能沿用上一次静态检查的结果。
+class CQmPlayerGround
+{
+	uint64_t m_Revision = 0;
+	ivec2 m_Center{};
+	bool m_InAir = true;
+
+public:
+	template<typename TCollision>
+	bool InAir(const TCollision *pMap, const CNetObj_Character &Player)
+	{
+		if(!pMap)
+			return true;
+		const ivec2 Center(Player.m_X, Player.m_Y);
+		const uint64_t Revision = pMap->QmAxiomQuadCollisionEnabled() ? 0 : pMap->PredictionRevision();
+		if(Revision != 0 && Revision == m_Revision && Center == m_Center)
+			return m_InAir;
+		const auto Sample = QmCollision::OffsetSnapshotPosition(Center, ivec2(0, 16));
+		m_InAir = !Sample || !pMap->CheckPoint(*Sample);
+		m_Center = Center;
+		m_Revision = Revision;
+		return m_InAir;
+	}
+};
+
+// 速度以每个游戏 Tick 的位移表示。只累计本帧经过的游戏时间，
+// 主画面和小窗无论先画哪一份，同一帧都只能滚动一次。
+class CQmVolleyBallRotation
+{
+	uint64_t m_Frame = 0;
+	double m_Angle = 0.0;
+
+public:
+	float Sample(uint64_t Frame, float DeltaSeconds, int TickSpeed, float VelocityX)
+	{
+		if(Frame != m_Frame)
+		{
+			m_Frame = Frame;
+			if(DeltaSeconds > 0.0f && TickSpeed > 0 && std::isfinite(DeltaSeconds) && std::isfinite(VelocityX))
+			{
+				constexpr double Turn = 2.0 * std::numbers::pi;
+				const double Distance = double(VelocityX) * TickSpeed * DeltaSeconds;
+				m_Angle = std::fmod(m_Angle + Distance / 64.0, Turn);
+				if(m_Angle < 0.0)
+					m_Angle += Turn;
+			}
+		}
+		return static_cast<float>(m_Angle);
 	}
 };
 

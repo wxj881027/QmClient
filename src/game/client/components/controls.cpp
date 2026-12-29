@@ -16,7 +16,10 @@
 #include <game/client/components/chat.h>
 #include <game/client/components/console.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/demo_display.h>
 #include <game/client/components/qmclient/input_state.h>
+#include <game/client/components/qmclient/practice_cursor.h>
+#include <game/client/components/qmclient/spectator_cursor.h>
 #include <game/client/components/scoreboard.h>
 #include <game/client/gameclient.h>
 #include <game/collision.h>
@@ -490,6 +493,48 @@ vec2 CControls::CursorWorldPos() const
 	const vec2 Center = GameClient()->m_Camera.m_Center;
 	const vec2 TargetPos = m_aTargetPos[g_Config.m_ClDummy];
 	return Center + (TargetPos - Center) * GameClient()->m_Camera.m_Zoom;
+}
+
+std::optional<vec2> CControls::SpectatorCursorTarget() const
+{
+	const auto &Snap = GameClient()->m_Snap;
+	const auto &Spec = Snap.m_SpecInfo;
+	const auto &Cursor = GameClient()->m_CursorInfo;
+	const SQmSpectatorCursorView View{Client()->State() == IClient::STATE_DEMOPLAYBACK, Snap.m_pLocalCharacter != nullptr,
+		Spec.m_Active && Spec.m_SpectatorId != SPEC_FREEVIEW, g_Config.m_ClSpecCursor != 0};
+	return View.Select(Cursor.IsAvailable() ? std::optional{Cursor.WorldTarget()} : std::nullopt);
+}
+
+vec2 CControls::DisplayCursorWorldPos() const
+{
+	const auto &Snap = GameClient()->m_Snap;
+	const auto &Spec = Snap.m_SpecInfo;
+	const bool Playback = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	if(!Playback && Snap.m_pLocalCharacter)
+		return CursorWorldPos();
+
+	// 只在远端准星实际显示时跟随它。屏幕边缘裁剪由 HUD 处理，世界坐标无需二次投影。
+	if(const auto Target = SpectatorCursorTarget(); Target && Snap.m_pGameInfoObj && !Client()->PoseCaptureActive() &&
+							!GameClient()->m_HudEditor.IsActive() && g_Config.m_QmCursorScale > 0)
+	{
+#if defined(CONF_VIDEORECORDER)
+		const bool RenderOnly = IVideo::Current() && (Playback || GameClient()->ReplaySessionStatus().ViewMode()) &&
+					qm_demo_display::Resolve(g_Config, true, true).m_RenderDemoOnly;
+		if(!RenderOnly)
+#endif
+			return *Target;
+	}
+
+	// 无远端准星时沿用本地鼠标。跟随模式以观察对象为基准，自由视角取平滑后的镜头中心。
+	if(!Spec.m_Active)
+		return CursorWorldPos();
+	const auto &Camera = GameClient()->m_Camera;
+	if(!Spec.m_UsePosition)
+		return Camera.m_Center;
+	vec2 SpecPosition = Spec.m_Position;
+	GameClient()->m_FastPractice.ResolvePracticeSpectatorPosition(SpecPosition);
+	return QmPracticeCursorWorldPosition(m_aTargetPos[g_Config.m_ClDummy], Camera.m_Center, SpecPosition,
+		Camera.m_Zoom, EQmPracticeCursorSpace::FOLLOW);
 }
 
 void CControls::SendPracticeTeleportToCursor(int Conn)

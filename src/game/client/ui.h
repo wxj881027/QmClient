@@ -908,18 +908,22 @@ private:
 	// 世界/菜单背景离屏层：多采样附件在 End 时 resolve，模糊只采样 resolve 图。
 	material::CFilterTarget m_BackgroundLayer;
 	bool m_BackgroundLayerActive = false;
-	uint64_t m_BackgroundFrame = 0;
-	// 背景边界和前景叠层各准备一次快照。
-	uint64_t m_BackgroundBlurFrame = 0;
-	uint64_t m_OverlayBlurFrame = 0;
-	bool m_GaussianBlurPrepared = false;
-	uint64_t m_GaussianBlurPreparedFrame = 0;
-	ivec2 m_GaussianBlurScreenSize{0, 0};
-	// 记录显式指定的离屏目标。同一帧切换来源后要重新生成模糊。
-	IGraphics::CRenderTargetHandle m_GaussianBlurSourceTarget;
-	// 同帧失败闩：捕获/模糊在某一帧失败后，同帧后续矩形直接跳过重试，
-	// 避免对同一帧反复 FlushQuadBatch + 背板捕获 + 模糊提交（失败风暴）。
-	uint64_t m_GaussianBlurFailedFrame = 0;
+	// 主循环帧和实际交换次数共同决定背景有效期。纹理可跨帧复用，像素内容只属于这次绘制。
+	struct SBackdropFrame
+	{
+		uint64_t m_ClientFrame = 0;
+		uint64_t m_SwapCount = 0;
+		uint64_t m_NestedPass = 0;
+		bool m_LayerReady = false;
+		bool m_Boundary = false;
+		bool m_BackgroundRequested = false;
+		bool m_OverlayRequested = false;
+		bool m_Prepared = false;
+		bool m_Failed = false;
+		ivec2 m_ScreenSize{0, 0};
+		IGraphics::CRenderTargetHandle m_ExplicitSource;
+	};
+	SBackdropFrame m_BackdropFrame;
 
 	const void *m_pHotItem = nullptr;
 	const void *m_pActiveItem = nullptr;
@@ -1122,10 +1126,14 @@ private:
 
 	int QuadBatchRectContainer(float Width, float Height, float Rounding, int Corners) const;
 	void RenderQuadContainerBatchable(int QuadContainerIndex, float X, float Y, const ColorRGBA &Color) const;
+	bool BackdropFrameCurrent() const;
+	void ResetBackdropFrame();
+	bool CanRecordBackdrop() const;
+	void UseBackdropRegion(SBackdropRegion Region) const;
 	void DestroyGaussianBlurTargets();
-	bool ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSource, bool TrackRegions);
+	bool ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSource);
 	void DestroyBackgroundLayerTarget();
-	bool PrepareGaussianBlur(bool RefreshFromBackbuffer, bool AllowUnusedBackdrop = false);
+	bool PrepareGaussianBlur(bool RefreshFromBackbuffer);
 
 public:
 	// 背景层：世界/菜单背景单独写入多采样离屏目标并 resolve，供模糊采样。
@@ -1135,7 +1143,9 @@ public:
 	bool BackgroundLayerActive() const { return m_BackgroundLayerActive; }
 	// 标记“背景已结束、前景尚未开始”的帧边界，并准备本帧模糊源。
 	// 同一帧重复调用无副作用；未调用时 PrepareGaussianBlur 不会读取交换链。
-	void BeginBackgroundFrame(bool AllowUnusedBackdrop = false);
+	void BeginBackgroundFrame();
+	// 加载画面可从菜单回调重入，刚绘制的背景应覆盖本次交换前的旧背景。
+	void BeginLoadingBackgroundFrame();
 	bool BackgroundFrameBegun() const;
 
 	static const CLinearScrollbarScale ms_LinearScrollbarScale;
@@ -1222,7 +1232,7 @@ public:
 	float GaussianBlurScopeAlpha() const { return GaussianBlurScopeActive() ? m_vGaussianBlurScopeAlphas.back() : 0.0f; }
 	void RenderGaussianBlur(const CUIRect &Rect, float Alpha = 1.0f, int Corners = IGraphics::CORNER_NONE, float Rounding = 0.0f);
 
-	// 供 HUD Dynamic Island 等外部消费者复用同一份模糊结果。准备按 PerfFrame 缓存，
+	// 供 HUD Dynamic Island 等外部消费者复用同一份模糊结果。每次交换画面后失效，
 	// 目标内容在两次准备之间保持不变；句柄随窗口尺寸/开关销毁重建，消费方须每帧重新取用。
 	// 从已绘制的离屏目标准备本帧的模糊源。
 	// 必须在该目标本帧内容已写入之后、任何玻璃面板绘制之前调用。
@@ -1230,17 +1240,16 @@ public:
 	// 在页面绘制完成后、弹层遮罩之前调用。显式离屏来源仍有优先权。
 	bool RefreshGaussianBlurFromCurrentBackbuffer();
 	bool PrepareGaussianBlur();
-	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_pGraphics && m_Backdrop.Output(*m_pGraphics).IsValid(); }
+	bool GaussianBlurTargetReady() const;
 	// 按屏幕位置采样的 HUD 可传入实际着色器 UV 起点及跨度，未知读法保留整张底图。
 	IGraphics::CRenderTargetHandle GaussianBlurTarget(const vec4 *pScreenUv = nullptr) const;
 	// 显式来源只服务当前绘制片段；用完立即失效，避免同帧后续 tooltip/玻璃面板
 	// 把地图预览的模糊源当成自己的背景。
 	void ResetGaussianBlurFromTarget()
 	{
-		m_GaussianBlurSourceTarget = {};
-		m_GaussianBlurPrepared = false;
-		m_GaussianBlurPreparedFrame = 0;
-		m_BackgroundBlurFrame = 0;
+		m_BackdropFrame.m_ExplicitSource.Invalidate();
+		m_BackdropFrame.m_Prepared = false;
+		m_BackdropFrame.m_BackgroundRequested = false;
 	}
 
 	void SetEnabled(bool Enabled)

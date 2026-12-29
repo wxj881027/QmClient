@@ -146,18 +146,13 @@ void CPlayerIndicator::OnRender()
 
 				if(DrawTees)
 				{
-					CTeeRenderInfo TeeInfo = OtherTee.m_RenderInfo;
+					STeeDrawInfo TeeInfo(OtherTee.m_RenderInfo);
 					TeeInfo.m_Size = g_Config.m_QmIndicatorRadius * 4.0f;
 					if(Frozen)
 					{
-						TeeInfo.m_ColorBody.r *= 0.4f;
-						TeeInfo.m_ColorBody.g *= 0.4f;
-						TeeInfo.m_ColorBody.b *= 0.4f;
-						TeeInfo.m_ColorFeet.r *= 0.4f;
-						TeeInfo.m_ColorFeet.g *= 0.4f;
-						TeeInfo.m_ColorFeet.b *= 0.4f;
+						TeeInfo.m_ClassicBrightness = 0.4f;
 					}
-					RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, OtherTee.RenderFrame().m_Cur.m_Emote, vec2(1.0f, 0.0f), IndicatorPos, Col.a);
+					RenderTools()->RenderTee(CAnimState::GetIdle(), TeeInfo, OtherTee.RenderFrame().m_Cur.m_Emote, vec2(1.0f, 0.0f), IndicatorPos, Col.a);
 				}
 				else
 				{

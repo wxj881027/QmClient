@@ -536,6 +536,7 @@ TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyO
 	m_pGraphics->SubmitWorldCommands();
 	EXPECT_EQ(m_Probe.m_pSubmitted, nullptr);
 
+	const auto InitialSwaps = m_pGraphics->BackdropSwapCount();
 	const IGraphics::CQuadItem World(80, 90, 17, 12), Hud(20, 40, 30, 10);
 	for(uint64_t Frame = 1; Frame <= 3; ++Frame)
 	{
@@ -552,6 +553,7 @@ TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyO
 		const auto *pWorld = m_Probe.m_pSubmitted;
 		ASSERT_NE(pWorld, nullptr);
 		EXPECT_TRUE(pWorld->m_ContinuesOnOverlay);
+		EXPECT_EQ(m_pGraphics->BackdropSwapCount(), InitialSwaps + Frame - 1);
 		m_pGraphics->QuadsBegin();
 		m_pGraphics->QuadsDrawTL(&Hud, 1);
 		m_pGraphics->QuadsEnd();
@@ -561,7 +563,9 @@ TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyO
 		ASSERT_EQ(pWorld->Head()->m_Cmd, CCommandBuffer::CMD_RENDER);
 		EXPECT_EQ(pWorld->Head()->m_pNext, nullptr);
 		EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_Render *>(pWorld->Head())->m_pVertices[0].m_Pos, vec2(80, 90));
+		EXPECT_EQ(m_pGraphics->BackdropSwapCount(), InitialSwaps + Frame - 1);
 		m_pGraphics->Swap(Frame);
+		EXPECT_EQ(m_pGraphics->BackdropSwapCount(), InitialSwaps + Frame);
 		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
 		ASSERT_NE(m_Probe.m_pSubmitted, pWorld);
 		EXPECT_FALSE(m_Probe.m_pSubmitted->m_ContinuesOnOverlay);
@@ -1023,14 +1027,21 @@ TEST_F(CGraphicsFrontendTest, NestedPassAndSamplingTheBoundAttachmentAreRejected
 	auto B = Graphics.CreateRenderTarget(100, 80);
 	IGraphics::SRenderTargetDrawParams Panel;
 	Panel.m_W = Panel.m_H = 10;
+	EXPECT_EQ(m_pGraphics->BackdropTargetPass(), 0u);
 	ASSERT_TRUE(Graphics.BeginRenderTarget(A, ColorRGBA(0, 0, 0, 0)));
+	const uint64_t FirstPass = m_pGraphics->BackdropTargetPass();
+	EXPECT_NE(FirstPass, 0u);
 	EXPECT_FALSE(Graphics.BeginRenderTarget(B, ColorRGBA(0, 0, 0, 0)));
+	EXPECT_EQ(m_pGraphics->BackdropTargetPass(), FirstPass);
 	Graphics.ClipEnable(200, 150, 400, 300);
 	Graphics.DrawRenderTarget(A, Panel);
 	Graphics.DrawRenderTarget(B, Panel);
 	Graphics.EndRenderTarget();
 	Graphics.EndRenderTarget();
+	EXPECT_EQ(m_pGraphics->BackdropTargetPass(), 0u);
 	ASSERT_TRUE(Graphics.BeginRenderTarget(B, ColorRGBA(0, 0, 0, 0)));
+	EXPECT_NE(m_pGraphics->BackdropTargetPass(), FirstPass);
+	EXPECT_NE(m_pGraphics->BackdropTargetPass(), 0u);
 	Graphics.DrawRenderTarget(A, Panel);
 	Graphics.EndRenderTarget();
 	m_pGraphics->Swap();

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numeric>
 
@@ -323,8 +324,17 @@ private:
 // 在世界与 HUD 交界处记录背板命令，直到提交才确定本帧是否实际取样。
 class IOptionalBackdrop
 {
+	// 只在主线程记录。加载过程中可能多次交换画面，世界和 HUD 分开提交则仍是同一张画面。
+	uint64_t m_BackdropSwapCount = 0;
+
+protected:
+	void AdvanceBackdropSwap() { ++m_BackdropSwapCount; }
+
 public:
 	virtual ~IOptionalBackdrop() = default;
+	uint64_t BackdropSwapCount() const { return m_BackdropSwapCount; }
+	// 0 表示交换链。同一张纹理再次开始绘制时也有独立通道，不能复用上次的菜单边界。
+	virtual uint64_t BackdropTargetPass() const = 0;
 	virtual void BeginBackdropCommands() = 0;
 	virtual void EndBackdropCommands() = 0;
 	virtual void UseBackdropCommands() = 0;

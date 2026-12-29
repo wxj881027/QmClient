@@ -501,7 +501,8 @@ void CSound::FillAudioStream(SDL_AudioStream *pStream, int AdditionalAmount)
 	{
 		if(FoundSignal)
 			m_HasSignal.store(true, std::memory_order_relaxed);
-		m_StreamFed.store(true, std::memory_order_relaxed);
+		// 按完成回调的时刻计时。主线程可能隔几秒才轮到设备检查。
+		m_LastFeedAt.store(time_get_impl(), std::memory_order_relaxed);
 	}
 }
 
@@ -633,7 +634,7 @@ bool CSound::OpenDevice()
 		return false;
 	}
 	m_LogicalDevice.store(Device, std::memory_order_relaxed);
-	m_StreamFed.store(false, std::memory_order_relaxed);
+	m_LastFeedAt.store(-1, std::memory_order_relaxed);
 	m_HasSignal.store(false, std::memory_order_relaxed);
 	m_ReportedFeed = false;
 	m_ReportedSignal = false;
@@ -645,11 +646,9 @@ bool CSound::OpenDevice()
 	SDL_AudioSpec Spec{};
 	int Frames = 0;
 	SDL_GetAudioDeviceFormat(Device, &Spec, &Frames);
-	// 容纳大缓冲、低采样率设备的正常回调间隔。
-	m_FeedTimeout = 3 * time_freq();
-	if(Spec.freq > 0 && Frames > 0)
-		m_FeedTimeout = std::max(m_FeedTimeout, 3 * time_freq() * Frames / Spec.freq);
-	m_FeedDeadline = time_get_impl() + m_FeedTimeout;
+	m_FeedStarted = time_get_impl();
+	m_FeedPeriod = 0;
+	SetFeedPeriod(Spec.freq, Frames, m_FeedStarted);
 	log_info("audio/device", "Default playback opened: driver='%s' device=%u format=%dch@%dHz frames=%d", SDL_GetCurrentAudioDriver(), Device, Spec.channels, Spec.freq, Frames);
 	return true;
 }
@@ -662,6 +661,49 @@ void CSound::CloseDevice()
 	m_LogicalDevice.store(0, std::memory_order_relaxed);
 	SDL_DestroyAudioStream(m_pDevice);
 	m_pDevice = nullptr;
+}
+
+bool CSound::SetFeedPeriod(int Rate, int Frames, int64_t Now)
+{
+	// 默认输出可能在同一条 SDL 流上迁移。保留大缓冲、低采样率设备的三个完整周期。
+	if(Rate <= 0 || Frames <= 0)
+		return false;
+	const int64_t Period = (time_freq() * Frames + Rate - 1) / Rate;
+	if(Period != m_FeedPeriod)
+	{
+		m_FeedPeriod = Period;
+		m_FeedStarted = Now;
+	}
+	return true;
+}
+
+bool CSound::FeedTimedOut(int64_t Now) const
+{
+	const int64_t Last = std::max(m_FeedStarted, m_LastFeedAt.load(std::memory_order_relaxed));
+	return !m_DevicePaused && Now - Last >= 3 * std::max(time_freq(), m_FeedPeriod);
+}
+
+void CSound::RetireUnheardVoices(int64_t Now)
+{
+	// 旧流已销毁。若关闭前最后一个回调完成了供给，或录像拥有时间轴，不能作静音推进。
+	if(!FeedTimedOut(Now) || HasAudioOutput())
+		return;
+	const int64_t Last = std::max(m_FeedStarted, m_LastFeedAt.load(std::memory_order_relaxed));
+	const CLockScope LockScope(m_SoundLock);
+	for(int Id = m_ActiveVoices.Next(); Id >= 0; Id = m_ActiveVoices.Next(Id + 1))
+	{
+		const auto &Voice = m_aVoices[Id];
+		// 保留已起音、手动定位、预览、地图和循环声部。仅清理整个播放区间都落在停顿内的短音。
+		if(Voice.m_Tick != 0 || Voice.m_RequestedAt < 0)
+			continue;
+		const auto &Sample = *Voice.m_pSample;
+		if(Sample.m_Rate <= 0 || Sample.m_NumFrames <= 0)
+			continue;
+		const int64_t Duration = (time_freq() * Sample.m_NumFrames + Sample.m_Rate - 1) / Sample.m_Rate;
+		// 即使命令刚错过回调，也保留下一次正常设备周期和全部采样所需的时间。
+		if(Now - std::max(Last, Voice.m_RequestedAt) >= m_FeedPeriod + Duration)
+			ReleaseVoiceLocked(Id);
+	}
 }
 
 void CSound::UpdateDevice(int64_t Now)
@@ -696,9 +738,7 @@ void CSound::UpdateDevice(int64_t Now)
 	{
 		const auto Device = m_LogicalDevice.load(std::memory_order_relaxed);
 		const char *pCurrent = Device ? SDL_GetAudioDeviceName(Device) : nullptr;
-		const bool Fed = m_StreamFed.exchange(false, std::memory_order_relaxed);
-		if(Fed || m_DevicePaused)
-			m_FeedDeadline = Now + m_FeedTimeout;
+		const bool Fed = m_LastFeedAt.load(std::memory_order_relaxed) >= 0;
 		const bool Signal = m_HasSignal.load(std::memory_order_relaxed);
 		if((Fed && !m_ReportedFeed) || (Signal && !m_ReportedSignal))
 		{
@@ -706,15 +746,26 @@ void CSound::UpdateDevice(int64_t Now)
 			m_ReportedFeed = true;
 			m_ReportedSignal = Signal;
 		}
+		bool PeriodKnown = false;
 		if(!Available || !pCurrent)
 			log_info("audio/device", "Playback device disconnected");
 		else if(pDefault && str_comp(pCurrent, pDefault) != 0)
 			log_info("audio/device", "Playback still routed to previous device, reopening default");
-		else if(Now >= m_FeedDeadline)
-			log_warn("audio/device", "Playback stream stalled, reopening default");
 		else
-			return;
+		{
+			// 事件监听不可用时，超时前仍要复核实际设备周期。正常轮询不额外查询格式。
+			if(!DeviceChanged && !FeedTimedOut(Now))
+				return;
+			SDL_AudioSpec Spec{};
+			int Frames = 0;
+			PeriodKnown = SDL_GetAudioDeviceFormat(Device, &Spec, &Frames) && SetFeedPeriod(Spec.freq, Frames, Now);
+			if(!FeedTimedOut(Now))
+				return;
+			log_warn("audio/device", "Playback stream stalled, reopening default");
+		}
 		CloseDevice();
+		if(PeriodKnown)
+			RetireUnheardVoices(Now);
 	}
 	if(Available)
 	{
@@ -1475,6 +1526,7 @@ void CSound::SetSampleCurrentTime(int SampleId, float Time)
 	if(VoiceId >= 0)
 	{
 		m_aVoices[VoiceId].m_Tick = Tick;
+		m_aVoices[VoiceId].m_RequestedAt = -1;
 		PublishVoiceTickLocked(VoiceId);
 	}
 	else
@@ -1611,6 +1663,7 @@ void CSound::SetVoiceTimeOffsetLocked(int Id, float TimeOffset)
 	if(Voice.m_Tick != Tick)
 	{
 		Voice.m_Tick = Tick;
+		Voice.m_RequestedAt = -1;
 		PublishVoiceTickLocked(Id);
 	}
 }
@@ -1677,6 +1730,7 @@ void CSound::ApplyVoiceUpdateLocked(const SVoiceUpdate &Update, CVoiceUpdateCach
 	if(Voice.m_Tick != Tick)
 	{
 		Voice.m_Tick = Tick;
+		Voice.m_RequestedAt = -1;
 		if(Previous && !Changed)
 			Cursor.m_Tick.store(Tick, std::memory_order_release);
 	}
@@ -1790,6 +1844,7 @@ ISound::CVoiceHandle CSound::Play(int ChannelId, int SampleId, int Flags, float 
 	Voice.m_pSample = &Sample;
 	Voice.m_pChannel = &m_aChannels[ChannelId];
 	Voice.m_Tick = (Flags & (FLAG_LOOP | FLAG_PREVIEW)) ? Sample.m_PausedAt : 0;
+	Voice.m_RequestedAt = !pStart && !(Flags & (FLAG_LOOP | FLAG_PREVIEW)) ? time_get_impl() : -1;
 	if((Flags & FLAG_PREVIEW) && !(Flags & FLAG_LOOP))
 		Sample.m_PausedAt = 0;
 	Voice.m_Vol = static_cast<int>(std::clamp(Volume, 0.0f, 1.0f) * 255.0f);
@@ -1912,7 +1967,7 @@ void CSound::UnpauseAudioDevice()
 	m_DevicePaused = false;
 	if(m_pDevice != nullptr)
 	{
-		m_FeedDeadline = time_get_impl() + m_FeedTimeout;
+		m_FeedStarted = time_get_impl();
 		if(!SDL_ResumeAudioStreamDevice(m_pDevice))
 		{
 			log_error("sound", "Unable to resume playback: %s", SDL_GetError());

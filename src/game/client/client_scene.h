@@ -18,6 +18,14 @@
 #include <chrono>
 #include <cstdint>
 
+struct SSceneGhost
+{
+	vec2 m_Position{};
+	float m_Alpha = 0.0f;
+	bool m_Circle = false;
+	bool m_Swapped = false;
+};
+
 // 按客户端 ID 升序发布。渲染只读取值与编号，不能带出快照指针、皮肤或预测世界。
 class CClientScene
 {
@@ -306,6 +314,28 @@ public:
 	const vec2 &Position(int Id) const { return m_aPositions[Id]; }
 	const auto &Positions() const { return m_aPositions; }
 
+	// 正常情况下所有视图直接读取 Position。交换残影、显示服务器对照时，
+	// 单独发布绘制坐标，不改变空间索引、瞄准、预测或物理里的角色位置。
+	void PublishImages(int Id, vec2 Body, SSceneGhost Ghost)
+	{
+		m_aImages[Id] = {Body, Ghost};
+		m_ImagesReady.set(Id);
+	}
+
+	vec2 BodyPosition(int Id) const { return m_ImagesReady[Id] ? m_aImages[Id].m_Body : Position(Id); }
+	const SSceneGhost *Ghost(int Id) const
+	{
+		return m_ImagesReady[Id] && m_aImages[Id].m_Ghost.m_Alpha > 0.0f ? &m_aImages[Id].m_Ghost : nullptr;
+	}
+
+	vec2 HookTargetPosition(int Id, bool LocalHook) const
+	{
+		if(!LocalHook || !m_ImagesReady[Id])
+			return Position(Id);
+		const auto &Images = m_aImages[Id];
+		return Images.m_Ghost.m_Swapped && Images.m_Ghost.m_Alpha > 0.0f ? Images.m_Ghost.m_Position : Images.m_Body;
+	}
+
 	// 服务器的落点与预测、旁观和练习世界无关。所有查看同一时刻的镜头共享结果。
 	template<typename TCharacter>
 	vec2 ServerPosition(int Id, const TCharacter &Snap, float Intra) const
@@ -356,6 +386,7 @@ public:
 		m_RenderTravelReady.reset(Id);
 		m_VelocityReady.reset(Id);
 		m_ServerPositionReady.reset(Id);
+		m_ImagesReady.reset(Id);
 		m_ServerMotionReady.reset(Id);
 		m_Ready.reset(Id);
 		m_FromPrediction.reset(Id);
@@ -463,6 +494,7 @@ public:
 			m_FromPrediction.reset();
 		}
 		m_ServerPositionReady.reset();
+		m_ImagesReady.reset();
 		m_VelocityReady.reset();
 		m_IndexReady = false;
 		m_Live.Clear();
@@ -473,6 +505,7 @@ public:
 	void PublishPosition(int Id, vec2 Position, bool Practice)
 	{
 		m_aPositions[Id] = Position;
+		m_ImagesReady.reset(Id);
 		const auto &Frame = m_aFrames[Id];
 		const bool Live = m_Interpolated.Contains(Id) && !Frame.m_PredictedDead;
 		if(Live)
@@ -574,6 +607,13 @@ private:
 	mutable std::array<SServerPosition, MAX_CLIENTS> m_aServerPositions{};
 	mutable std::array<SMotion, MAX_CLIENTS> m_aServerMotion{};
 	mutable std::array<float, MAX_CLIENTS> m_aRenderTravel{};
+	struct SImages
+	{
+		vec2 m_Body;
+		SSceneGhost m_Ghost;
+	};
+	std::array<SImages, MAX_CLIENTS> m_aImages{};
+	std::bitset<MAX_CLIENTS> m_ImagesReady;
 	std::array<vec2, MAX_CLIENTS> m_aPositions{};
 	std::array<SCharacter, MAX_CLIENTS> m_aFrames{};
 	std::bitset<MAX_CLIENTS> m_Ready;

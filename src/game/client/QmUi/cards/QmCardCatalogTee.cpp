@@ -948,11 +948,8 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 			GameClient()->m_Players.RenderFrozenKatanaPreview(TeePos, Direction, TeeInfo.m_Size, 1.0f);
 		}
 		const CAnimState *pIdle = CAnimState::GetIdle();
-		const bool WasLocalTee = RenderTools()->m_LocalTeeRender;
-		RenderTools()->m_LocalTeeRender = SampleIndex == 0;
-		RenderTools()->RenderTee(pIdle, &TeeInfo, Emote, Direction, TeePos, 1.0f,
+		RenderTools()->RenderTee(pIdle, STeeDrawInfo(TeeInfo, SampleIndex == 0), Emote, Direction, TeePos, 1.0f,
 			Deform.m_BodyScale, Deform.m_FeetScale, Deform.m_BodyAngle, Deform.m_FeetAngle);
-		RenderTools()->m_LocalTeeRender = WasLocalTee;
 		if(Frozen)
 		{
 			const float TeeScale = TeeInfo.m_Size / 64.0f;

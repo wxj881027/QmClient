@@ -2287,6 +2287,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	uint32_t m_MultiSamplingCount;
 	int m_PendingMultiSamplingCount;
 	CRenderTargetHandle m_ActiveRenderTarget;
+	uint64_t m_RenderTargetPass = 0;
 
 	CFrameCommandStream m_FrameCommands;
 
@@ -2645,6 +2646,7 @@ public:
 	void TracyGpuMarker(const char *pName, bool Begin) override;
 	void EndRenderTarget() override;
 	void DrawRenderTarget(CRenderTargetHandle Target, const SRenderTargetDrawParams &Params) override;
+	uint64_t BackdropTargetPass() const override { return m_ActiveRenderTarget.IsValid() ? m_RenderTargetPass : 0; }
 	void BeginBackdropCommands() override
 	{
 		if(m_pBackend && m_ActiveRenderTarget.IsValid() && IsRenderTargetHandleAllocated(m_ActiveRenderTarget))

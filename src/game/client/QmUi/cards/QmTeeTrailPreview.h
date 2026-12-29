@@ -269,16 +269,6 @@ namespace qm_card_catalog
 		if(HasTeeInfo)
 		{
 			const vec2 TeePos = RectCenter + Sample.m_Pos * ViewScale;
-			struct SLocalTeeRenderGuard
-			{
-				CRenderTools *m_pRenderTools;
-				bool m_Previous;
-				SLocalTeeRenderGuard(CRenderTools *pRenderTools, bool Previous) :
-					m_pRenderTools(pRenderTools), m_Previous(Previous) {}
-				~SLocalTeeRenderGuard() { m_pRenderTools->m_LocalTeeRender = m_Previous; }
-			};
-			const SLocalTeeRenderGuard Guard(pRenderTools, pRenderTools->m_LocalTeeRender);
-			pRenderTools->m_LocalTeeRender = true;
 			try
 			{
 				// 用真实的奔跑/行走/待机动画状态驱动双脚；反向制动时保持基础姿态，
@@ -304,7 +294,7 @@ namespace qm_card_catalog
 						TeeState.Add(&g_pData->m_aAnimations[ANIM_WALK], Phase(Sample.m_Pos.x, 100.0f), 1.0f);
 				}
 				pGraphics->BlendNormal();
-				pRenderTools->RenderTee(&TeeState, &TeeInfo, EMOTE_NORMAL, Sample.m_Dir, TeePos, 1.0f);
+				pRenderTools->RenderTee(&TeeState, STeeDrawInfo(TeeInfo, true), EMOTE_NORMAL, Sample.m_Dir, TeePos, 1.0f);
 			}
 			catch(const std::bad_alloc &)
 			{

@@ -3322,7 +3322,7 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 			dbg_msg("ui/loading", "frame fallback: menu background unavailable, drawing procedural background");
 		RenderBackground();
 	}
-	Ui()->BeginBackgroundFrame();
+	Ui()->BeginLoadingBackgroundFrame();
 	LoadingRenderTimer.m_BackgroundDone = time_get_nanoseconds().count();
 
 	m_LoadingState.m_LastRender = Now;

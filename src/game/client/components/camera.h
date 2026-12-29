@@ -33,7 +33,11 @@ namespace QmCameraEffects
 
 		vec2 Cursor(vec2 Mouse) const
 		{
-			const vec2 Delta = m_Target - m_Follow;
+			vec2 Delta = m_Target - m_Follow;
+			// 准星按缩放 1 绘制，角色按实际缩放绘制。镜头漂移也要随取景偏移一起投影，
+			// 否则世界准星会额外偏移 (1 - 缩放) × 漂移，竖直出钩时尤其明显。
+			if(m_Zoom != 1.0f)
+				Delta -= m_Drift;
 			return m_Position + Mouse - Delta + Delta / m_Zoom;
 		}
 	};

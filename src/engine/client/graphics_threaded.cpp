@@ -1107,6 +1107,8 @@ bool CGraphics_Threaded::BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA
 	Cmd.m_State.m_ClipEnable = false;
 	AddCmd(Cmd);
 	m_ActiveRenderTarget = Target;
+	if(++m_RenderTargetPass == 0)
+		++m_RenderTargetPass;
 	return true;
 }
 
@@ -6208,6 +6210,8 @@ void CGraphics_Threaded::ReadFramebuffer(CImageInfo &Image)
 
 void CGraphics_Threaded::Swap(uint64_t ClientFrame)
 {
+	// 从这里起本帧的取样区域已经封闭，后续回调不能继续扩大旧画面的取样范围。
+	AdvanceBackdropSwap();
 	m_FrameCommands.Current()->DiscardUnusedBackdrop(true);
 	if(m_In3DPass)
 		End3D();

@@ -516,7 +516,7 @@ void CEmoticon::OnRender()
 		Graphics()->DrawCircle(ScreenCenter.x, ScreenCenter.y, s_InnerCircleRadius * PresentationScale, 64);
 		Graphics()->QuadsEnd();
 
-		CTeeRenderInfo TeeInfo = GameClient()->m_aClients[GameClient()->m_aLocalIds[g_Config.m_ClDummy]].m_RenderInfo;
+		STeeDrawInfo TeeInfo(GameClient()->m_aClients[GameClient()->m_aLocalIds[g_Config.m_ClDummy]].m_RenderInfo, true);
 
 		for(int Emote = 0; Emote < NUM_EMOTES; Emote++)
 		{
@@ -530,7 +530,7 @@ void CEmoticon::OnRender()
 			const vec2 Nudge = direction(Angle) * s_InnerItemRadius * ItemScale;
 			const float HoverPhase = Emote == m_SelectedEyeEmote ? 1.0f : 0.0f;
 			TeeInfo.m_Size = (48.0f + HoverPhase * 18.0f) * ItemScale;
-			RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, Emote, vec2(-1.0f, 0.0f), ScreenCenter + Nudge, ItemAlpha);
+			RenderTools()->RenderTee(CAnimState::GetIdle(), TeeInfo, Emote, vec2(-1.0f, 0.0f), ScreenCenter + Nudge, ItemAlpha);
 		}
 
 		Graphics()->TextureClear();

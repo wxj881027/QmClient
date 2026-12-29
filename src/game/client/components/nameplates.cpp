@@ -137,6 +137,7 @@ struct CNamePlates::SView
 	bool m_UseFrame;
 	float m_X0, m_Y0, m_X1, m_Y1;
 	const char *m_pInput = nullptr;
+	std::optional<vec2> m_CursorWorld{};
 	SNameplateMetrics m_Metrics{};
 };
 
@@ -1979,8 +1980,8 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 	Data.m_FontSizeHookStrongWeak = View.m_Metrics.m_FontSizeHookStrongWeak;
 	Data.m_FontSizeDirection = View.m_Metrics.m_FontSizeDirection;
 
-	if(g_Config.m_ClNamePlatesAlways == 0)
-		Alpha *= std::clamp(1.0f - std::pow(distance(GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy], Position) / 200.0f, 16.0f), 0.0f, 1.0f);
+	if(View.m_CursorWorld)
+		Alpha *= std::clamp(1.0f - std::pow(distance(*View.m_CursorWorld, Position) / 200.0f, 16.0f), 0.0f, 1.0f);
 	if(OtherTeam)
 		Alpha *= (float)g_Config.m_ClShowOthersAlpha / 100.0f;
 	// 名牌跟着服务器侧 Tee 走：影子整组隐藏时名牌也一起消失。
@@ -2985,6 +2986,8 @@ void CNamePlates::OnRender()
 		const bool Following = Spec.m_Active && !GameClient()->m_MultiView.IsActivated() && Spec.m_SpectatorId != SPEC_FREEVIEW;
 		SView View{DisplaySettings, NameplateScope, Following ? Spec.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId,
 			DemoPlayback, NameplateFreeMoveEnabled() && NameplateScope != QM_NAMEPLATE_SHOW_SCOPE_ALL, 0, 0, 0, 0, pInput};
+		if(!g_Config.m_ClNamePlatesAlways)
+			View.m_CursorWorld = GameClient()->m_Controls.DisplayCursorWorldPos();
 		Graphics()->GetScreen(&View.m_X0, &View.m_Y0, &View.m_X1, &View.m_Y1);
 		auto &Metrics = View.m_Metrics;
 		Metrics.m_Layout = TextRender()->GetTextContainerLayout();

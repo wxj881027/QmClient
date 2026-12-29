@@ -1,4 +1,5 @@
 #include <game/client/components/camera.h>
+#include <game/client/components/qmclient/practice_cursor.h>
 
 #include <gtest/gtest.h>
 
@@ -182,12 +183,54 @@ TEST(QmFollowMotion, CameraDriftChangesTheViewWithoutChangingAimOrPersistingThro
 	const auto During = Motion.View(vec2(100, 50), 2.0f);
 	const vec2 Mouse(30, 80);
 	EXPECT_EQ(During.Center(), vec2(97, 58));
-	EXPECT_EQ(During.Cursor(Mouse), vec2(123, 139));
+	const auto WorldCursor = [&](const QmCameraEffects::SLocalView &View) {
+		return QmPracticeCursorWorldPosition(View.Cursor(Mouse), View.Center(), View.m_Zoom, false);
+	};
+	EXPECT_EQ(WorldCursor(During), vec2(136, 220));
 	Motion.ResetEffects();
 	const auto After = Motion.View(vec2(100, 50), 2.0f);
 	EXPECT_EQ(After.Center(), vec2(110, 58));
-	EXPECT_EQ(After.Cursor(Mouse), During.Cursor(Mouse));
+	EXPECT_EQ(After.Cursor(Mouse), vec2(123, 139));
+	EXPECT_EQ(WorldCursor(After), WorldCursor(During));
 	EXPECT_FLOAT_EQ(Motion.m_DynamicFov, 1.0f);
+}
+
+TEST(QmFollowMotion, VerticalAimStaysOnTheHookLineAcrossDriftAndZoom)
+{
+	QmCameraEffects::SFollowMotion Motion;
+	Motion.m_Offset = {12, -6};
+	Motion.m_TargetOffset = vec2(0, -24);
+	const vec2 Mouse(0, -80);
+	const vec2 Tee(100.25f, 200);
+	for(float Zoom : {0.5f, 1.0f, 2.0f, 3.0f})
+	{
+		Motion.ResetEffects();
+		const auto Still = Motion.View(Tee, Zoom);
+		const auto Target = QmPracticeCursorWorldPosition(Still.Cursor(Mouse), Still.Center(), Zoom, false);
+		ASSERT_FLOAT_EQ(Target.x, Tee.x);
+		for(float Drift : {-24.0f, 24.0f})
+		{
+			Motion.m_Drift = {Drift, 0};
+			const auto View = Motion.View(Tee, Zoom);
+			EXPECT_EQ(QmPracticeCursorWorldPosition(View.Cursor(Mouse), View.Center(), Zoom, false), Target);
+			if(Zoom == 1.0f)
+				EXPECT_EQ(View.Cursor(Mouse), Still.Cursor(Mouse));
+		}
+	}
+}
+
+TEST(QmFollowMotion, ExtremeZoomKeepsCursorAtTheRenderedTeeColumn)
+{
+	QmCameraEffects::SFollowMotion Motion;
+	Motion.m_Drift = {24, 0};
+	const vec2 Tee(128, 64);
+	for(float Zoom : {0.01f, 2000.0f, 10000.0f})
+	{
+		const auto View = Motion.View(Tee, Zoom);
+		const vec2 Target = View.Cursor(vec2(0, -100));
+		ASSERT_TRUE(std::isfinite(Target.x) && std::isfinite(Target.y));
+		EXPECT_NEAR(Target.x - View.Center().x, (Tee.x - View.Center().x) / Zoom, 0.00001f);
+	}
 }
 
 TEST(QmFollowMotion, SwitchingTeeKeepsIndependentOffsetAndSpeedHistory)

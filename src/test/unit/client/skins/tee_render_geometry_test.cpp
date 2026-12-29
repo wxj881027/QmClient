@@ -8,6 +8,7 @@
 #include <test/support/icon_benchmark_graphics.h>
 
 #include <cmath>
+#include <limits>
 
 namespace
 {
@@ -412,6 +413,46 @@ TEST(TeeDrawInfo, SharingAPlayerSkinDoesNotSharePoseSizeOrPreviewFlags)
 	EXPECT_EQ(Skin.m_QmSkinOutlineWidth, 0);
 }
 
+TEST(TeeDrawInfo, MiniatureScopeIsAttachedToTheDrawAndSurvivesASkinTransition)
+{
+	const auto Skin = MakeInfo();
+	const auto OtherSkin = MakeInfo();
+	const auto Local = STeeDrawInfo::Player(Skin, true, false, true);
+	const auto Other = STeeDrawInfo::Player(Skin, true, false, false);
+	const auto Small = Local.ClassicScale(true, false, 110);
+	EXPECT_TRUE(Small.m_Tiny);
+	EXPECT_FLOAT_EQ(Small.m_Body, 0.77f);
+	EXPECT_FLOAT_EQ(Small.m_Feet, 0.935f);
+	EXPECT_FALSE(Other.ClassicScale(true, false, 110).m_Tiny);
+	EXPECT_FLOAT_EQ(Other.ClassicScale(true, true, 110).m_Feet, Small.m_Feet);
+	EXPECT_FALSE(Local.ClassicScale(false, true, 110).m_Tiny);
+	EXPECT_FLOAT_EQ(Local.Previous(OtherSkin).ClassicScale(true, false, 110).m_Body, Small.m_Body);
+	EXPECT_FALSE(STeeDrawInfo(Skin).ClassicScale(true, false, 110).m_Tiny);
+}
+
+TEST(TeeDrawInfo, FrozenHudTeeBorrowsSkinWithoutSharingSizeOrTint)
+{
+	const CScopedGeometryConfig Config;
+	const CAnimState Animation{};
+	auto Skin = MakeInfo();
+	Skin.m_ColorBody = ColorRGBA(1.f, 0.5f, 0.25f, 0.75f);
+	const STeeDrawInfo Live(Skin);
+	STeeDrawInfo Hud(Skin);
+	Hud.m_Size = 32.f;
+	Hud.m_ClassicBrightness = 0.4f;
+	EXPECT_EQ(Hud.ClassicColor(Skin.m_ColorBody), ColorRGBA(0.4f, 0.2f, 0.1f, 0.75f));
+	EXPECT_EQ(Live.ClassicColor(Skin.m_ColorBody), ColorRGBA(1.f, 0.5f, 0.25f, 0.75f));
+	vec2 Offset;
+	float Width, Height;
+	CRenderTools::GetRenderTeeFeetSize(&Animation, Hud, Offset, Width, Height);
+	EXPECT_FLOAT_EQ(Width, 12.f);
+	EXPECT_FLOAT_EQ(Height, 8.f);
+	CRenderTools::GetRenderTeeFeetSize(&Animation, Live, Offset, Width, Height);
+	EXPECT_FLOAT_EQ(Width, 24.f);
+	EXPECT_FLOAT_EQ(Height, 16.f);
+	EXPECT_FLOAT_EQ(Skin.m_Size, 64.f);
+}
+
 TEST(TeeDrawInfo, TransitionUsesTheOldPoseAndOnlySharesEnabledOutlines)
 {
 	const auto Skin = MakeInfo();
@@ -459,4 +500,96 @@ TEST(QmPlayerView, SecondaryViewsNeverSpawnWeaponOrMovementEffects)
 		for(const auto View : {EQmPlayerView::MAIN, EQmPlayerView::INSET, EQmPlayerView::GHOST})
 			EXPECT_FALSE(SQmPlayerEffects::ForView(View, Local, true).m_Muzzle);
 	}
+}
+
+TEST(QmVolleyBallRotation, FrameCountAndSecondaryViewsDoNotChangeTravel)
+{
+	const auto Roll = [](int Frames) {
+		CQmVolleyBallRotation Ball;
+		float Angle = 0.0f;
+		for(int Frame = 1; Frame <= Frames; ++Frame)
+		{
+			Angle = Ball.Sample(Frame, 1.0f / Frames, 50, 4.0f);
+			EXPECT_FLOAT_EQ(Ball.Sample(Frame, 1.0f / Frames, 50, 4.0f), Angle);
+		}
+		return Angle;
+	};
+	EXPECT_FLOAT_EQ(Roll(50), 200.0f / 64.0f);
+	EXPECT_FLOAT_EQ(Roll(2000), Roll(50));
+}
+
+TEST(QmVolleyBallRotation, PausingAndReversingRespectTheSceneClock)
+{
+	CQmVolleyBallRotation Ball;
+	const float First = Ball.Sample(1, 0.5f, 50, -2.0f);
+	EXPECT_NEAR(First, 2.0f * pi - 50.0f / 64.0f, 0.000001f);
+	EXPECT_FLOAT_EQ(Ball.Sample(2, 0.0f, 50, 100.0f), First);
+	EXPECT_FLOAT_EQ(Ball.Sample(3, 0.25f, 50, 4.0f), 0.0f);
+	const float AcrossTurns = Ball.Sample(4, 2.0f, 50, -32.0f);
+	EXPECT_GE(AcrossTurns, 0.0f);
+	EXPECT_LT(AcrossTurns, 2.0f * pi);
+}
+
+namespace
+{
+	struct SPlayerFootingMap
+	{
+		uint64_t m_Revision = 1;
+		bool m_Moving = false;
+		bool m_Solid = true;
+		mutable int m_Reads = 0;
+		mutable vec2 m_Last{};
+
+		uint64_t PredictionRevision() const { return m_Revision; }
+		bool QmAxiomQuadCollisionEnabled() const { return m_Moving; }
+		bool CheckPoint(vec2 Point) const
+		{
+			++m_Reads;
+			m_Last = Point;
+			return m_Solid;
+		}
+	};
+}
+
+TEST(QmPlayerGround, AllViewsReuseStaticSupportUntilMovementOrMapChange)
+{
+	CQmPlayerGround Ground;
+	SPlayerFootingMap Map;
+	CNetObj_Character Player{};
+	Player.m_X = -4;
+	Player.m_Y = 16;
+	for(int Frame = 0; Frame < 40; ++Frame)
+	{
+		Player.m_Angle = Frame;
+		EXPECT_FALSE(Ground.InAir(&Map, Player));
+	}
+	EXPECT_EQ(Map.m_Reads, 1);
+	EXPECT_EQ(Map.m_Last, vec2(-4, 32));
+	++Player.m_X;
+	EXPECT_FALSE(Ground.InAir(&Map, Player));
+	EXPECT_EQ(Map.m_Reads, 2);
+	++Map.m_Revision;
+	Map.m_Solid = false;
+	EXPECT_TRUE(Ground.InAir(&Map, Player));
+	EXPECT_EQ(Map.m_Reads, 3);
+}
+
+TEST(QmPlayerGround, MovingSurfacesAndUnrepresentablePositionsNeverReuseStaticSupport)
+{
+	CQmPlayerGround Ground;
+	SPlayerFootingMap Map;
+	CNetObj_Character Player{};
+	ASSERT_FALSE(Ground.InAir(&Map, Player));
+	Map.m_Moving = true;
+	Map.m_Solid = false;
+	EXPECT_TRUE(Ground.InAir(&Map, Player));
+	Map.m_Solid = true;
+	EXPECT_FALSE(Ground.InAir(&Map, Player));
+	Map.m_Moving = false;
+	Map.m_Solid = false;
+	EXPECT_TRUE(Ground.InAir(&Map, Player));
+	EXPECT_EQ(Map.m_Reads, 4);
+	Player.m_Y = std::numeric_limits<int>::max();
+	EXPECT_TRUE(Ground.InAir(&Map, Player));
+	EXPECT_EQ(Map.m_Reads, 4);
 }

@@ -4,6 +4,27 @@
 
 #include <cmath>
 
+TEST(SpectatorCursor, OnlyTheVisibleRemoteAimSuppliesAWorldTarget)
+{
+	const vec2 Target(1250, -40);
+	SQmSpectatorCursorView View{false, true, false, true};
+	EXPECT_FALSE(View.Select(Target));
+	View.m_Following = true;
+	EXPECT_FALSE(View.Select(Target));
+	View.m_LocalCharacter = false;
+	ASSERT_TRUE(View.Select(Target));
+	EXPECT_EQ(*View.Select(Target), Target);
+	EXPECT_FALSE(View.Select(std::nullopt));
+	View.m_Following = false;
+	EXPECT_FALSE(View.Select(Target));
+	View.m_Playback = true;
+	View.m_LocalCharacter = true;
+	ASSERT_TRUE(View.Select(Target));
+	EXPECT_EQ(*View.Select(Target), Target);
+	View.m_Enabled = false;
+	EXPECT_FALSE(View.Select(Target));
+}
+
 TEST(SpectatorCursor, ARepeatedTickCanCorrectAimWithoutDuplicateInterpolationTimes)
 {
 	CSpectatorCursorTrack Track;

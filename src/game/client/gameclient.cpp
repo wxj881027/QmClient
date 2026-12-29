@@ -2685,8 +2685,7 @@ void CGameClient::OnRender()
 		m_Menus.RenderBackgroundLayer();
 		if(BackgroundLayerActive)
 			Ui()->EndBackgroundLayer();
-		const bool AllowUnusedBackdrop = Client()->State() == IClient::STATE_ONLINE || (!m_Menus.IsActive() && Client()->State() == IClient::STATE_DEMOPLAYBACK);
-		Ui()->BeginBackgroundFrame(AllowUnusedBackdrop);
+		Ui()->BeginBackgroundFrame();
 	};
 	// 标记会先刷新顶点批次。没有启用 Tracy 时，保留相邻组件合批的机会。
 	const bool TraceGpuZones = qm_tracy::Enabled() && g_Config.m_QmTracyGpuZones != 0;
@@ -7625,6 +7624,13 @@ void CGameClient::UpdateRenderedCharacters()
 				    Predicting ? Sampler.ProjectileTick(Client()->GameTick(Connection)) : PredTick, Client()->GameTickSpeed(), Gunfire, Paused, PredictProjectiles},
 		Lead);
 	const auto &QpiPhase = m_Scene.Time().Phase(true);
+	const bool Demo = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const bool UnpredictedInFreeze = g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen;
+	const bool SwapBodies = Ghosts.m_ShowOthers && Ghosts.m_Swap && !Spectator && !Demo;
+	const auto DrawOthers = [&](bool HideFrozen) {
+		return Ghosts.DrawOthers(HideFrozen, UnpredictedInFreeze, m_Snap.m_SpecInfo.m_Active, Demo);
+	};
+	const bool ShowGhosts = DrawOthers(false);
 	const bool AllAhead = m_InputPreview.m_AllPlayers;
 	for(const int i : m_Scene.PositionCandidates(m_FastPractice.ParticipantIds()))
 	{
@@ -7643,7 +7649,7 @@ void CGameClient::UpdateRenderedCharacters()
 		const bool UsePrediction = Predicting && pChar && (i == m_Snap.m_LocalClientId || IsPracticeParticipant || (AntiPingPlayer && !IsOtherTeam(i)));
 		const bool Local = Sampler.IsLocal(i) || IsPracticeParticipant;
 		const bool ShowOriginal = !Local && Ghosts.m_ShowOthers && Ghosts.m_Swap && !(Player.m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts);
-		const bool ShowSnapshot = ShowOriginal || (!Local && g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen);
+		const bool ShowSnapshot = ShowOriginal || (!Local && UnpredictedInFreeze);
 		const bool Preview = UsePrediction && !ShowSnapshot && Qpi;
 		const bool Delayed = Offset && *Offset < 0.0f && UsePrediction && !ShowSnapshot &&
 				     (Local || Client()->m_IsLocalFrozen);
@@ -7809,6 +7815,30 @@ void CGameClient::UpdateRenderedCharacters()
 			m_LocalCharacterPos = Pos;
 		}
 		m_Scene.PublishPosition(i, Pos, pPracticeChar != nullptr);
+
+		// 交换只影响非主控的画面。平滑历史和预测窗口与这一帧其他角色共用，
+		// 小窗、钩绳和钩子倒计时不再各自选择时刻或重建采样器。
+		if((ShowGhosts || SwapBodies) && i != m_Snap.m_LocalClientId && m_Scene.Bodies().Contains(i))
+		{
+			const bool HideFrozen = Player.m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts;
+			SSceneGhost Ghost;
+			if(HideFrozen ? DrawOthers(true) : ShowGhosts)
+			{
+				const bool FrozenBody = HideFrozen && Ghosts.m_Swap;
+				const float Alpha = IsOtherTeam(i) ? g_Config.m_ClShowOthersAlpha / 100.0f :
+						    FrozenBody     ? 1.0f :
+								     g_Config.m_QmUnpredGhostsAlpha / 100.0f;
+				Ghost.m_Alpha = m_FastPractice.ServerTeeAlpha(i, Alpha);
+				if(Ghost.m_Alpha > 0.0f)
+				{
+					Ghost.m_Position = Ghosts.m_Swap ? Sampler.Smooth(i) : ServerPosition(i, Intra);
+					Ghost.m_Circle = g_Config.m_QmRenderGhostAsCircle && !FrozenBody;
+					Ghost.m_Swapped = SwapBodies;
+				}
+			}
+			if(SwapBodies || Ghost.m_Alpha > 0.0f)
+				m_Scene.PublishImages(i, SwapBodies ? ServerPosition(i, Intra) : Pos, Ghost);
+		}
 	}
 }
 
@@ -7868,11 +7898,6 @@ void CGameClient::DetectStrongHook()
 		m_CharOrder.DetectStrongHook(m_GameWorld, m_Teams, m_Snap.m_LocalClientId, PrevTick, Tick,
 			{FromId, From.m_Prev, From.m_Cur}, {ToId, To.m_Prev, To.m_Cur});
 	}
-}
-
-vec2 CGameClient::GetSmoothPos(int ClientId)
-{
-	return CScenePositionSampler(*this, m_PlayerMotion, m_InputPreview).Smooth(ClientId);
 }
 
 std::optional<float> CGameClient::QpiPresentationOffset(int Tick, float Intra) const

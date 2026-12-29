@@ -1474,10 +1474,10 @@ void CHud::RenderScoreHud()
 						}
 
 						// draw tee of the flag holder
-						CTeeRenderInfo TeeInfo = GameClient()->m_aClients[Id].m_RenderInfo;
+						STeeDrawInfo TeeInfo(GameClient()->m_aClients[Id].m_RenderInfo, Id == GameClient()->m_Snap.m_LocalClientId);
 						TeeInfo.m_Size = ScoreSingleBoxHeight;
 
-						RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(m_Width - ScoreWidthMax - TeeInfo.m_Size / 2 - Split, StartY + (t * 20) + ScoreSingleBoxHeight / 2.0f));
+						RenderTools()->RenderIdleTeeAtCenter(TeeInfo, vec2(m_Width - ScoreWidthMax - TeeInfo.m_Size / 2 - Split, StartY + (t * 20) + ScoreSingleBoxHeight / 2.0f));
 					}
 				}
 				StartY += 8.0f;
@@ -1603,10 +1603,10 @@ void CHud::RenderScoreHud()
 					}
 
 					// draw tee
-					CTeeRenderInfo TeeInfo = GameClient()->m_aClients[Id].m_RenderInfo;
+					STeeDrawInfo TeeInfo(GameClient()->m_aClients[Id].m_RenderInfo, Id == GameClient()->m_Snap.m_LocalClientId);
 					TeeInfo.m_Size = ScoreSingleBoxHeight;
 
-					RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(ScoreLayout.m_TeeX, StartY + (t * 20) + ScoreSingleBoxHeight / 2.0f));
+					RenderTools()->RenderIdleTeeAtCenter(TeeInfo, vec2(ScoreLayout.m_TeeX, StartY + (t * 20) + ScoreSingleBoxHeight / 2.0f));
 				}
 				else
 				{
@@ -1963,8 +1963,7 @@ void CHud::RenderDummyMiniMap()
 
 				if(!HasSnapshotSignal)
 				{
-					CTeeRenderInfo TeeInfo = MiniClient.m_RenderInfo;
-					RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, MiniPos);
+					RenderTools()->RenderIdleTeeAtCenter(&MiniClient.m_RenderInfo, MiniPos);
 				}
 
 				if(!Pass.End())
@@ -2206,20 +2205,15 @@ void CHud::RenderFrozenHud()
 			if(Overflow && Frozen != (Pass == 1))
 				continue;
 
-			CTeeRenderInfo TeeInfo = Frozen && !g_Config.m_QmShowFrozenHudSkins ? FreezeInfo : Player.m_RenderInfo;
+			STeeDrawInfo TeeInfo(Frozen && !g_Config.m_QmShowFrozenHudSkins ? FreezeInfo : Player.m_RenderInfo, i == GameClient()->m_Snap.m_LocalClientId);
 			TeeInfo.m_Size = Layout.m_TeeSize;
 			float Alpha = 1.0f;
 			if(g_Config.m_QmShowFrozenHudSkins && Frozen)
 			{
 				Alpha = 0.6f;
-				TeeInfo.m_ColorBody.r *= 0.4f;
-				TeeInfo.m_ColorBody.g *= 0.4f;
-				TeeInfo.m_ColorBody.b *= 0.4f;
-				TeeInfo.m_ColorFeet.r *= 0.4f;
-				TeeInfo.m_ColorFeet.g *= 0.4f;
-				TeeInfo.m_ColorFeet.b *= 0.4f;
+				TeeInfo.m_ClassicBrightness = 0.4f;
 			}
-			RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, Frozen ? EMOTE_PAIN : Player.RenderFrame().m_Cur.m_Emote, vec2(1.0f, 0.0f), Layout.TeePosition(NumDisplayed), Alpha);
+			RenderTools()->RenderTee(CAnimState::GetIdle(), TeeInfo, Frozen ? EMOTE_PAIN : Player.RenderFrame().m_Cur.m_Emote, vec2(1.0f, 0.0f), Layout.TeePosition(NumDisplayed), Alpha);
 			++NumDisplayed;
 		}
 	}
@@ -2801,10 +2795,7 @@ void CHud::UpdateHookCountdownTracker()
 	{
 		Input.m_HookedPlayer = HookedPlayer;
 		Input.m_SourcePosition = Local.RenderPos();
-		Input.m_TargetPosition = GameClient()->Scene().Position(HookedPlayer);
-		// 与 CPlayers::RenderHook 共用位置来源，平滑幽灵模式下也贴住可见钩链。
-		if(GameClient()->PlayerGhostSettings().m_Swap && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
-			Input.m_TargetPosition = GameClient()->GetSmoothPos(HookedPlayer);
+		Input.m_TargetPosition = GameClient()->Scene().HookTargetPosition(HookedPlayer, GameClient()->m_Snap.m_LocalClientId == ClientId);
 		// 计时沿用钩头所在的同一对端点，提前预览和冻结回退时不能混入另一个区间的进度。
 		const float Intra = Frame.m_IsPredicted ? GameClient()->Scene().MotionIntra(ClientId) : Client()->IntraGameTick(Connection);
 		const bool SameGrab = Previous.m_HookState == HOOK_GRABBED && Previous.m_HookedPlayer == HookedPlayer;
@@ -2904,17 +2895,13 @@ void CHud::RenderCursor()
 	else
 	{
 		// Render spec cursor
-		if(!g_Config.m_ClSpecCursor || !GameClient()->m_CursorInfo.IsAvailable())
-			return;
-
-		bool RenderSpecCursor = (GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW) || Client()->State() == IClient::STATE_DEMOPLAYBACK;
-
-		if(!RenderSpecCursor)
+		const auto Target = GameClient()->m_Controls.SpectatorCursorTarget();
+		if(!Target)
 			return;
 
 		// Calculate factor to keep cursor on screen
 		const vec2 HalfSize = vec2(Center.x - aPoints[0], Center.y - aPoints[1]);
-		const vec2 ScreenPos = (GameClient()->m_CursorInfo.WorldTarget() - Center) / GameClient()->m_Camera.m_Zoom;
+		const vec2 ScreenPos = (*Target - Center) / GameClient()->m_Camera.m_Zoom;
 		const float ClampFactor = std::max({1.0f,
 			absolute(ScreenPos.x / HalfSize.x),
 			absolute(ScreenPos.y / HalfSize.y)});
@@ -6251,7 +6238,7 @@ void CHud::RenderProgressBarWithTee(const CUIRect &BarRect, float Progress, cons
 	if(!QmHudHasClientTarget(TeeClientId) || !GameClient()->m_aClients[TeeClientId].m_Active)
 		return;
 
-	CTeeRenderInfo TeeInfo = GameClient()->m_aClients[TeeClientId].m_RenderInfo;
+	STeeDrawInfo TeeInfo(GameClient()->m_aClients[TeeClientId].m_RenderInfo, TeeClientId == GameClient()->m_Snap.m_LocalClientId);
 	TeeInfo.m_Size = std::clamp(BarRect.h * 1.7f, 14.0f, 30.0f);
 	const float TeePadding = TeeInfo.m_Size * 0.28f;
 	const float TeeX = std::clamp(BarRect.x + BarRect.w * Progress, BarRect.x + TeePadding, BarRect.x + BarRect.w - TeePadding);
@@ -6266,9 +6253,9 @@ void CHud::RenderProgressBarWithTee(const CUIRect &BarRect, float Progress, cons
 		pTeeState = &RunState;
 	}
 	vec2 OffsetToMid;
-	CRenderTools::GetRenderTeeOffsetToRenderedTee(pTeeState, &TeeInfo, OffsetToMid);
+	CRenderTools::GetRenderTeeOffsetToRenderedTee(pTeeState, TeeInfo, OffsetToMid);
 	DrawSmoothCircle(Graphics(), vec2(TeeX, TeeAnchorY), std::clamp(BarRect.h * 0.48f, 4.0f, 10.0f), FillColor.WithAlpha(0.22f));
-	RenderTools()->RenderTee(pTeeState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(TeeX, TeeAnchorY + OffsetToMid.y));
+	RenderTools()->RenderTee(pTeeState, TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(TeeX, TeeAnchorY + OffsetToMid.y));
 }
 
 void CHud::RenderMapProgressBar()
@@ -7133,25 +7120,24 @@ try
 		TextRender()->TextEx(&NameCursor, Row.m_pName);
 		if(ShowTee && ClientId >= 0)
 		{
-			CTeeRenderInfo TeeInfo = GameClient()->m_aClients[ClientId].m_RenderInfo;
+			STeeDrawInfo TeeInfo(GameClient()->m_aClients[ClientId].m_RenderInfo, ClientId == GameClient()->m_Snap.m_LocalClientId);
 			TeeInfo.m_Size = TeeSize;
 			const CAnimState *pIdleState = CAnimState::GetIdle();
-			float AnimScale, BaseSize;
-			CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&TeeInfo, AnimScale, BaseSize);
+			const float AnimScale = TeeInfo.AnimScale();
+			const float BaseSize = TeeInfo.m_Size;
 			float FeetBottom = BaseSize / 4.2f;
-			if(!CTeeRenderInfo::IsLiveDrawableTexture(Graphics(), TeeInfo.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY)))
+			if(!CTeeRenderInfo::IsLiveDrawableTexture(Graphics(), TeeInfo.m_Skin.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY)))
 			{
 				vec2 FeetOffset;
 				float FeetWidth, FeetHeight;
-				CRenderTools::GetRenderTeeFeetSize(pIdleState, &TeeInfo, FeetOffset, FeetWidth, FeetHeight);
+				CRenderTools::GetRenderTeeFeetSize(pIdleState, TeeInfo, FeetOffset, FeetWidth, FeetHeight);
 				FeetBottom = -BaseSize * 0.25f + FeetOffset.y + FeetHeight;
-				if(g_Config.m_QmTinyTees && (RenderTools()->m_LocalTeeRender || g_Config.m_QmTinyTeesOthers))
-					FeetBottom *= 0.85f * (g_Config.m_QmTinyTeeSize / 100.0f);
+				FeetBottom *= TeeInfo.ClassicScale(g_Config.m_QmTinyTees, g_Config.m_QmTinyTeesOthers, g_Config.m_QmTinyTeeSize).m_Feet;
 			}
 			FeetBottom += std::max(pIdleState->GetFrontFoot()->m_Y, pIdleState->GetBackFoot()->m_Y) * AnimScale;
 			// 用名字的可见底边和脚部贴图边界确定落脚平面。
 			const float TextBottom = NameCursor.m_HasVisualBoundingBox ? NameCursor.m_VisualBottom : Y + RowFontSize;
-			RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(RowLeft + TeeSize / 2.0f, TextBottom - FeetBottom), RenderAlpha);
+			RenderTools()->RenderTee(pIdleState, TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(RowLeft + TeeSize / 2.0f, TextBottom - FeetBottom), RenderAlpha);
 		}
 		TextRender()->Text(RowRight - Row.m_CountWidth, Y, RowFontSize, Row.m_pCount);
 	}
@@ -7370,7 +7356,7 @@ try
 	}
 	else
 	{
-		const CTeeRenderInfo PreviewTeeInfo = HasRefClient ? GameClient()->m_aClients[RefId].m_RenderInfo : GameClient()->m_aClients[0].m_RenderInfo;
+		const auto &PreviewTeeInfo = HasRefClient ? GameClient()->m_aClients[RefId].m_RenderInfo : GameClient()->m_aClients[0].m_RenderInfo;
 		const CAnimState *pIdleState = CAnimState::GetIdle();
 
 		auto RenderTeeRow = [&](float RowY, const char *pLabel, const ColorRGBA &Accent, const QmGoresRelativeProgress::SPlayerEntry *pEntries, const char *pCount, int ShownCount, const char *pOverflow) {
@@ -7387,24 +7373,21 @@ try
 			for(int Index = 0; Index < ShownCount; ++Index)
 			{
 				const auto &Entry = pEntries[Index];
-				CTeeRenderInfo TeeInfo = (Entry.m_ClientId >= 0 && Entry.m_ClientId < MAX_CLIENTS) ? GameClient()->m_aClients[Entry.m_ClientId].m_RenderInfo : PreviewTeeInfo;
+				const bool Live = in_range(Entry.m_ClientId, MAX_CLIENTS - 1);
+				STeeDrawInfo TeeInfo(Live ? GameClient()->m_aClients[Entry.m_ClientId].m_RenderInfo : PreviewTeeInfo,
+					Live && Entry.m_ClientId == GameClient()->m_Snap.m_LocalClientId);
 				TeeInfo.m_Size = TeeSize;
 				vec2 OffsetToMid;
-				CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
+				CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, TeeInfo, OffsetToMid);
 				float Alpha = RenderAlpha;
-				int Emote = (Entry.m_ClientId >= 0 && Entry.m_ClientId < MAX_CLIENTS) ? GameClient()->Scene().Character(Entry.m_ClientId).m_Cur.m_Emote : EMOTE_NORMAL;
+				int Emote = Live ? GameClient()->Scene().Character(Entry.m_ClientId).m_Cur.m_Emote : EMOTE_NORMAL;
 				if(Entry.m_Frozen)
 				{
 					Alpha *= 0.6f;
-					TeeInfo.m_ColorBody.r *= 0.45f;
-					TeeInfo.m_ColorBody.g *= 0.45f;
-					TeeInfo.m_ColorBody.b *= 0.45f;
-					TeeInfo.m_ColorFeet.r *= 0.45f;
-					TeeInfo.m_ColorFeet.g *= 0.45f;
-					TeeInfo.m_ColorFeet.b *= 0.45f;
+					TeeInfo.m_ClassicBrightness = 0.45f;
 					Emote = EMOTE_PAIN;
 				}
-				RenderTools()->RenderTee(pIdleState, &TeeInfo, Emote, vec2(1.0f, 0.0f), vec2(TeeX, TeeCenterY + OffsetToMid.y), Alpha);
+				RenderTools()->RenderTee(pIdleState, TeeInfo, Emote, vec2(1.0f, 0.0f), vec2(TeeX, TeeCenterY + OffsetToMid.y), Alpha);
 				TeeX += TeeStep;
 			}
 			if(pOverflow[0] != '\0')

@@ -1834,9 +1834,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			{
 				Graphics()->SetColor(1.0f, 1.0f, 1.0f, ItemAlpha);
 			}
-			CTeeRenderInfo TeeInfo = GameClient()->m_aClients[pInfo->m_ClientId].m_RenderInfo;
-			TeeInfo.m_Size *= TeeSizeMod;
-			const CUIRect TeeRect = ScoreboardDeadTeeRect(Row, TeeOffset, TeeLength, TeeInfo.m_Size);
+			const CUIRect TeeRect = ScoreboardDeadTeeRect(Row, TeeOffset, TeeLength, ClientData.m_RenderInfo.m_Size * TeeSizeMod);
 			IGraphics::CQuadItem QuadItem(TeeRect.x, TeeRect.y, TeeRect.w, TeeRect.h);
 			Graphics()->QuadsDrawTL(&QuadItem, 1);
 			Graphics()->QuadsEnd();
@@ -1844,15 +1842,18 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		}
 		else
 		{
-			CTeeRenderInfo TeeInfo = ClientData.m_RenderInfo;
+			STeeDrawInfo TeeInfo(ClientData.m_RenderInfo, pInfo->m_ClientId == GameClient()->m_Snap.m_LocalClientId);
 			TeeInfo.m_Size *= TeeSizeMod;
 			vec2 TeeRenderPos = vec2(TeeOffset + TeeLength / 2, Row.y + Row.h / 2.0f);
 			if(RowDetail.m_FullTee)
 			{
-				RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, TeeRenderPos, EMOTE_NORMAL, vec2(1.0f, 0.0f), ItemAlpha);
+				RenderTools()->RenderIdleTeeAtCenter(TeeInfo, TeeRenderPos, EMOTE_NORMAL, vec2(1.0f, 0.0f), ItemAlpha);
 			}
 			else
-				RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), TeeRenderPos, TEE_PREVIEW_LAYER_BODY, ItemAlpha);
+			{
+				TeeInfo.m_TeeRenderFlags = (TeeInfo.m_TeeRenderFlags & ~TEE_PREVIEW_LAYER_ALL) | TEE_PREVIEW_LAYER_BODY;
+				RenderTools()->RenderTee(pIdleState, TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), TeeRenderPos, ItemAlpha);
+			}
 
 			// 光标解锁时悬停皮肤显示皮肤名；0.7 下 m_aSkinName 是 body 部件名。
 			if(!RenderDead && m_MouseUnlocked && m_RenderInteractions && ClientData.m_aSkinName[0] != '\0')

@@ -85,15 +85,40 @@ class CPlayers : public CComponent
 {
 	friend class CGhost;
 
+	struct SPlayerMotion
+	{
+		float m_Intra;
+		float m_Angle;
+		vec2 m_Direction;
+		vec2 m_PrevVel;
+		vec2 m_Vel;
+		bool m_Braking;
+		bool m_Afk;
+		bool m_Inactive;
+	};
+	struct SPlayerDraw
+	{
+		int m_ClientId;
+		const CNetObj_Character &m_Prev;
+		const CNetObj_Character &m_Player;
+		const CTeeRenderInfo *m_pInfo;
+		CClientSceneTime::SAttack m_Attack;
+		const SPlayerMotion &m_Motion;
+		CQmMuzzleFrame *m_pMuzzle;
+		bool m_ReplayPaused = false;
+	};
 	struct SPreparedPlayer
 	{
 		uint64_t m_Frame = 0;
 		CNetObj_Character m_Current;
 		CClientSceneTime::SAttack m_Attack{};
 		CQmTeeRenderOverride m_Appearance;
+		CQmVolleyBallRotation m_BallRotation;
+		CQmPlayerGround m_Ground;
+		std::optional<SPlayerMotion> m_Motion;
 	};
 	SPreparedPlayer m_aPlayers[MAX_CLIENTS];
-	const SPreparedPlayer &PreparePlayer(int ClientId);
+	SPreparedPlayer &PreparePlayer(int ClientId);
 	std::optional<float> PracticeAttackTime(int ClientId);
 
 	void RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha);
@@ -108,23 +133,11 @@ class CPlayers : public CComponent
 	void RenderNinjaSlash(const SWeaponDraw &Draw, ColorRGBA Tint);
 	// 游戏内持刀分支与设置页预览共用同一套贴图、挂点与旋转。
 	void RenderNinjaWeapon(const CAnimState &State, vec2 Position, vec2 Direction, float Alpha, float Scale, bool AllowEffects, bool IsSit, vec2 SwitchOffset, float SwitchAngle = 0.0f, bool Preview = false, bool Local = false);
-	// 查看模式由其播放头提供攻击相位，实战与练习在整理本帧角色时各采样一次。
-	void RenderPlayer(
-		const CScreenRect &ScreenRect,
-		const CNetObj_Character *pPrevChar,
-		const CNetObj_Character *pPlayerChar,
-		CQmTeeRenderOverride &Tee,
-		int ClientId,
-		float Intra,
-		CClientSceneTime::SAttack Attack,
-		CQmMuzzleFrame *pReplayMuzzle = nullptr,
-		bool ReplayPaused = false);
-	void RenderPlayerGhost(
-		const CNetObj_Character *pPrevChar,
-		const CNetObj_Character *pPlayerChar,
-		const CTeeRenderInfo *pRenderInfo,
-		int ClientId,
-		CClientSceneTime::SAttack Attack);
+	SPlayerMotion SampleMotion(int ClientId, const CNetObj_Character &Prev, const CNetObj_Character &Player, float Intra);
+	void RenderPlayer(const SPlayerDraw &Draw, EQmPlayerView View, vec2 Position, float Alpha);
+	// 跑图和查看模式有独立的播放头，使用同一个角色绘制入口，时间和枪口帧由槽位提供。
+	void RenderPlaybackPlayer(const CScreenRect &ScreenRect, const CNetObj_Character &Prev, const CNetObj_Character &Player,
+		const CTeeRenderInfo *pInfo, float Intra, CClientSceneTime::SAttack Attack, CQmMuzzleFrame &Muzzle, bool Paused = false);
 
 	void RenderHook(
 		const CScreenRect &ScreenRect,
@@ -153,6 +166,7 @@ class CPlayers : public CComponent
 	};
 	SAnimationSample m_aaAnimationSamples[2][MAX_CLIENTS];
 	CQmPlayerPose m_ReplayPose;
+	CQmPlayerGround m_ReplayGround;
 	CQmPlayerAim m_aAim[MAX_CLIENTS];
 	CQmPlayerAim m_ReplayAim;
 	CQmPlayerAim &PlayerAim(int ClientId);
