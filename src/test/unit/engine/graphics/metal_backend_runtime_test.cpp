@@ -257,8 +257,8 @@ namespace
 
 	bool RenderRoundedRectSdf(CCommandProcessorFragment_GLBase *pBackend, float Width, float Height)
 	{
-		auto aVertices = SdfQuadVertices(Width, Height);
-		CCommandBuffer::SCommand_RenderRoundedRectSdf Render;
+		using TRounded = CCommandBuffer::SCommand_RenderRoundedRectSdf;
+		TRounded Render;
 		Render.m_State.m_BlendMode = EBlendMode::ALPHA;
 		Render.m_State.m_Texture = -1;
 		Render.m_State.m_ScreenTL = {0.0f, 0.0f};
@@ -268,14 +268,23 @@ namespace
 		Render.m_State.m_ClipY = 0;
 		Render.m_State.m_ClipW = static_cast<int>(Width / 2);
 		Render.m_State.m_ClipH = static_cast<int>(Height);
-		Render.m_Params.m_Rect = {0.0f, 0.0f, Width, Height};
-		Render.m_Params.m_FillColor = {0.0f, 1.0f, 0.0f, 1.0f};
-		Render.m_Params.m_BorderColor = {1.0f, 0.0f, 0.0f, 1.0f};
-		Render.m_Params.m_CornerRadii = {4.0f, 4.0f, 4.0f, 4.0f};
-		Render.m_Params.m_Params = {2.0f, 1.0f, 0.0f, 0.0f};
-		Render.m_PrimType = EPrimitiveType::QUADS;
-		Render.m_PrimCount = 1;
-		Render.m_pVertices = aVertices.data();
+		// 第一层蓝底，第二层绿色覆盖中间，第三层只画红色描边，三层都受同一裁剪约束。
+		TRounded::SInstance aInstances[3];
+		IGraphics::SRoundedRectSdfParams Params{};
+		Params.m_Rect = {0.0f, 0.0f, Width, Height};
+		Params.m_FillColor = {0.0f, 0.0f, 1.0f, 1.0f};
+		Params.m_BorderColor = {1.0f, 0.0f, 0.0f, 1.0f};
+		Params.m_CornerRadii = {4.0f, 4.0f, 4.0f, 4.0f};
+		Params.m_Params = {2.0f, 1.0f, 0.0f, 0.0f};
+		aInstances[0].Set(Params);
+		Params.m_FillColor = {0.0f, 1.0f, 0.0f, 1.0f};
+		Params.m_Params.z = 1.0f;
+		aInstances[1].Set(Params);
+		Params.m_GradientParams2.y = 1.0f;
+		Params.m_FillColor = {1.0f, 0.0f, 0.0f, 1.0f};
+		aInstances[2].Set(Params);
+		Render.m_pInstances = aInstances;
+		Render.m_Count = std::size(aInstances);
 		return RunCommand(pBackend, &Render);
 	}
 

@@ -77,7 +77,7 @@ inline bool CCommandProcessorFragment_Vulkan::CreateRoundedRectSdfGraphicsPipeli
 	std::array<VkVertexInputAttributeDescription, 0> aAttributeDescriptions{};
 	std::array<VkDescriptorSetLayout, 1> aSetLayouts = {m_QuadUniformDescriptorSetLayout};
 	std::array<VkPushConstantRange, 1> aPushConstants{};
-	aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, 32 + MAX_ROUNDED_INSTANCES * sizeof(vec4)};
+	aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, 32};
 
 	for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
 	{
@@ -95,7 +95,7 @@ inline bool CCommandProcessorFragment_Vulkan::CreateRoundedRectSdfTextureGraphic
 	std::array<VkVertexInputAttributeDescription, 0> aAttributeDescriptions{};
 	std::array<VkDescriptorSetLayout, 2> aSetLayouts = {m_StandardTexturedDescriptorSetLayout, m_QuadUniformDescriptorSetLayout};
 	std::array<VkPushConstantRange, 1> aPushConstants{};
-	aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, 32 + MAX_ROUNDED_INSTANCES * sizeof(vec4)};
+	aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, 32};
 
 	for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
 	{
@@ -533,7 +533,7 @@ inline void CCommandProcessorFragment_Vulkan::Cmd_RenderMediaIslandSdf_FillExecu
 inline void CCommandProcessorFragment_Vulkan::Cmd_RenderRoundedRectSdf_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand)
 {
 	// 纹理变体需要图片描述符；无纹理变体保持占位，执行阶段不会取用它。
-	if(pCommand->m_Params.m_TextureParams0.x > 0.5f && pCommand->m_State.m_Texture >= 0 && (size_t)pCommand->m_State.m_Texture < m_vTextures.size())
+	if(pCommand->m_Textured && pCommand->m_State.m_Texture >= 0 && (size_t)pCommand->m_State.m_Texture < m_vTextures.size())
 	{
 		const size_t AddressModeIndex = GetAddressModeIndex(pCommand->m_State);
 		ExecBuffer.m_TextureDescriptor = m_vTextures[pCommand->m_State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor;
@@ -587,6 +587,8 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderRoundedRectSdf(const CCo
 {
 	if(!m_QmRoundedRectSdfPipelineValid)
 		return true;
+	if(!pCommand->Valid())
+		return false;
 	std::array<float, (size_t)4 * 2> m;
 	GetStateMatrix(pCommand->m_State, m);
 
@@ -596,7 +598,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderRoundedRectSdf(const CCo
 	size_t AddressModeIndex;
 	GetStateIndices(ExecBuffer, pCommand->m_State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
 	// 带纹理的命令走纹理变体：唯一的差别是描述符集里多一张图片。
-	const bool Textured = pCommand->m_Params.m_TextureParams0.x > 0.5f;
+	const bool Textured = pCommand->m_Textured;
 	if(Textured && (!m_QmRoundedRectSdfTexturePipelineValid || !IsTextured))
 		// 纹理变体不可用时不画：退回纯色会把方角画出来，正是要修的问题。
 		return true;
@@ -611,33 +613,22 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderRoundedRectSdf(const CCo
 	BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
 	BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-	static_assert(sizeof(IGraphics::SRoundedRectSdfParams) * MAX_ROUNDED_INSTANCES <= UNIFORM_RANGE);
-	const uint32_t Count = ExecBuffer.m_InstanceCount;
+	using TRounded = CCommandBuffer::SCommand_RenderRoundedRectSdf;
+	static_assert(TRounded::MAX_INSTANCES == 12 && sizeof(TRounded::SInstance) * TRounded::MAX_INSTANCES <= UNIFORM_RANGE);
+	const uint32_t Count = pCommand->m_Count;
+	const size_t Bytes = Count * sizeof(*pCommand->m_pInstances);
 	SDescriptorBinding Uniform;
-	auto *pData = ReserveUniformBuffer(ExecBuffer.m_ThreadIndex, true, Uniform, sizeof(pCommand->m_Params) * Count);
+	auto *pData = ReserveUniformBuffer(ExecBuffer.m_ThreadIndex, true, Uniform, Bytes);
 	if(!pData)
 		return false;
+	mem_copy(pData, pCommand->m_pInstances, Bytes);
 
-	// 直接取 CPU 已计算好的对角点，保留阴影外扩的舍入和原索引顺序。
-	std::array<vec4, MAX_ROUNDED_INSTANCES> aBounds;
-	const auto *pRect = pCommand;
-	for(uint32_t i = 0; i < Count; ++i)
-	{
-		if(!pRect || !pRect->m_pVertices)
-			return false;
-		const auto *pVertices = pRect->m_pVertices;
-		aBounds[i] = vec4(pVertices[0].m_Pos.x, pVertices[0].m_Pos.y, pVertices[2].m_Pos.x, pVertices[2].m_Pos.y);
-		mem_copy(pData, &pRect->m_Params, sizeof(pRect->m_Params));
-		pData += sizeof(pRect->m_Params);
-		if(i + 1 < Count)
-			pRect = static_cast<const CCommandBuffer::SCommand_RenderRoundedRectSdf *>(pRect->m_pNext);
-	}
+	// 顶点与片元共享同一个描述符，投影以外的数据只上传一次。
 	if(Textured)
 		BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
 	else
 		BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, Uniform);
 	PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, m);
-	PushDrawBytes(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, sizeof(m), static_cast<uint32_t>(sizeof(vec4) * Count), aBounds.data());
 	DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, 6, Count, 0, 0, 0);
 	return true;
 }
@@ -707,7 +698,7 @@ inline int CCommandProcessorFragment_Vulkan::InitQmPipelines()
 	m_GaussianBlurPipelineValid = false;
 	// 圆角 SDF 是普通 UI 的核心 AA 路径，不能随增强渲染开关一起停用：
 	// 关闭后 UI 会退回几何圆角，只能依赖全屏 FSAA 补边，既贵又与模糊捕获冲突。
-	m_QmRoundedRectSdfPipelineValid = CreateRoundedRectSdfGraphicsPipeline("shader/vulkan/rounded_rect_sdf.vert.spv", "shader/vulkan/rounded_rect_sdf.frag.spv");
+	m_QmRoundedRectSdfPipelineValid = CreateRoundedRectSdfGraphicsPipeline("shader/vulkan/rounded_rect_batch.vert.spv", "shader/vulkan/rounded_rect_batch.frag.spv");
 	if(m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
 		return -1;
 	if(!m_QmRoundedRectSdfPipelineValid)
@@ -719,7 +710,7 @@ inline int CCommandProcessorFragment_Vulkan::InitQmPipelines()
 	// 普通圆角控件继续走上面那条无纹理管线。
 	if(m_QmRoundedRectSdfPipelineValid)
 	{
-		m_QmRoundedRectSdfTexturePipelineValid = CreateRoundedRectSdfTextureGraphicsPipeline("shader/vulkan/rounded_rect_sdf.vert.spv", "shader/vulkan/rounded_rect_sdf_textured.frag.spv");
+		m_QmRoundedRectSdfTexturePipelineValid = CreateRoundedRectSdfTextureGraphicsPipeline("shader/vulkan/rounded_rect_batch_textured.vert.spv", "shader/vulkan/rounded_rect_batch_textured.frag.spv");
 		if(m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
 			return -1;
 		if(!m_QmRoundedRectSdfTexturePipelineValid)

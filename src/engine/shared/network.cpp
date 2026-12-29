@@ -44,6 +44,7 @@ CNetPacketConstruct &CPacketChunkUnpacker::BeginPacket()
 {
 	dbg_assert(!HasPacket(), "Chunk unpacker is already unpacking");
 	m_pConnection = nullptr;
+	m_ReceivedAt = -1;
 	m_pCursor = m_Data.m_aChunkData;
 	return m_Data;
 }
@@ -60,7 +61,7 @@ std::optional<CPacketChunkUnpacker::SReceived> CPacketChunkUnpacker::ReadPacket(
 		(m_Data.m_Flags & NET_PACKETFLAG_EXTENDED) ? m_Data.m_aExtraData : nullptr};
 }
 
-bool CPacketChunkUnpacker::AcceptPacket(NETADDR &Addr, CNetConnection &Connection, int ClientId, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken)
+bool CPacketChunkUnpacker::AcceptPacket(NETADDR &Addr, CNetConnection &Connection, int ClientId, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken, int64_t ReceivedAt)
 {
 	if(!m_pCursor || m_pConnection || (m_Data.m_Flags & NET_PACKETFLAG_CONNLESS))
 		return false;
@@ -71,7 +72,11 @@ bool CPacketChunkUnpacker::AcceptPacket(NETADDR &Addr, CNetConnection &Connectio
 		return false;
 	}
 	if(!(m_Data.m_Flags & NET_PACKETFLAG_CONTROL) && m_Data.m_DataSize > 0 && m_Data.m_NumChunks > 0)
+	{
 		CommitPacket(Addr, &Connection, ClientId);
+		if(HasPacket())
+			m_ReceivedAt = ReceivedAt;
+	}
 	else
 		Reset();
 	return true;
@@ -183,6 +188,7 @@ bool CPacketChunkUnpacker::UnpackNextChunk(CNetChunk *pChunk)
 void CPacketChunkUnpacker::Reset()
 {
 	m_Remaining = 0;
+	m_ReceivedAt = -1;
 	m_pConnection = nullptr;
 	m_pCursor = nullptr;
 	m_pEnd = nullptr;
@@ -338,19 +344,24 @@ int CNetBase::PackPacket(unsigned char *pBuffer, int BufferSize, CNetPacketConst
 	return FinalSize;
 }
 
-void CNetBase::SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup, int NumCopies)
+void CNetBase::SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup, int NumCopies, int64_t *pSentAt)
 {
+	if(pSentAt)
+		*pSentAt = -1;
 	// 在编码成 0.6/0.7 包头之前判断，避免把 0.7 的压缩标志当成控制包。
 	const int Copies = pPacket->m_NumChunks > 0 && (pPacket->m_Flags & NET_PACKETFLAG_CONTROL) == 0 ? std::clamp(NumCopies, 1, 3) : 1;
 	unsigned char aBuffer[NET_MAX_PACKETSIZE];
 	const int FinalSize = PackPacket(aBuffer, sizeof(aBuffer), pPacket, SecurityToken, Sixup);
 	if(FinalSize >= 0)
 	{
-		// 只打包一次；每份都经过统一发送入口，流量和错误统计包含实际副本。
+		// 输入回报对应首份提交。组包、压缩和本地日志耗时都不计入上行，后续副本不覆盖它。
+		const int64_t Submitted = pSentAt ? time_get_impl() : -1;
 		for(int Copy = 0; Copy < Copies; ++Copy)
 		{
 			if(net_udp_send(Socket, pAddr, aBuffer, FinalSize) < 0)
 				break;
+			if(pSentAt && Copy == 0)
+				*pSentAt = Submitted;
 		}
 	}
 }

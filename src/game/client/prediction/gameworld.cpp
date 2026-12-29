@@ -34,6 +34,40 @@
 #include <type_traits>
 #include <utility>
 
+namespace
+{
+	// 同一份清单决定内部实体的复制顺序和需要执行的回调。未登记的类型保留虚调用。
+	template<typename F>
+	constexpr void VisitPredictionTypes(F &&Visit)
+	{
+		Visit.template operator()<CProjectile>();
+		Visit.template operator()<CLaser>();
+		Visit.template operator()<CDoor>();
+		Visit.template operator()<CDragger>();
+		Visit.template operator()<CPracticeLight>();
+		Visit.template operator()<CPlasma>();
+		Visit.template operator()<CPickup>();
+		Visit.template operator()<CCharacter>();
+	}
+
+	struct SEntityPhases
+	{
+		bool m_Tick = true;
+		bool m_Deferred = true;
+	};
+
+	// 仅继承基类空实现时可整链略过。新增覆写会自动恢复该阶段的逐个调用。
+	constexpr auto gs_aEntityPhases = [] {
+		std::array<SEntityPhases, CGameWorld::NUM_ENTTYPES> aPhases{};
+		VisitPredictionTypes([&]<typename T>() {
+			aPhases[T::ENTITY_TYPE] = {
+				!std::is_same_v<decltype(&T::Tick), decltype(&CEntity::Tick)>,
+				!std::is_same_v<decltype(&T::TickDeferred), decltype(&CEntity::TickDeferred)>};
+		});
+		return aPhases;
+	}();
+}
+
 //////////////////////////////////////////////////
 // game world
 //////////////////////////////////////////////////
@@ -75,6 +109,16 @@ CEntity *CGameWorld::CEntityIterator::Next()
 		m_pNext = m_pNext->m_pNextTypeEntity;
 	}
 	return pResult;
+}
+
+void CGameWorld::CEntityIterator::FinishDeferredAge() noexcept
+{
+	// 外部实体可在自己的延迟回调内摘链甚至销毁。交出地址前结算本拍，返回后不再访问旧对象。
+	if(auto *pEntity = std::exchange(m_pPendingAge, nullptr))
+	{
+		if(pEntity->m_SnapOffset < std::numeric_limits<int>::max())
+			++pEntity->m_SnapOffset;
+	}
 }
 
 CGameWorld::CGameWorld()
@@ -302,6 +346,7 @@ void CGameWorld::SEntityList::Insert(CEntity *pEnt, bool Last) noexcept
 	dbg_assert(!pEnt->m_InList, "Prediction entity already linked");
 	const bool Keep = pEnt->m_KeepToken;
 	m_PendingRemoval += !Keep;
+	pEnt->m_SnapOffset -= m_SnapAdvance;
 	pEnt->m_InList = true;
 	pEnt->m_KeepToken = Keep ? m_KeepToken : !m_KeepToken;
 	pEnt->m_pPrevTypeEntity = Last ? m_pLast : nullptr;
@@ -328,7 +373,9 @@ void CGameWorld::SEntityList::Remove(CEntity *pEnt) noexcept
 		pEnt->m_pNextTypeEntity->m_pPrevTypeEntity = pEnt->m_pPrevTypeEntity;
 	else
 		m_pLast = pEnt->m_pPrevTypeEntity;
-	--m_Count;
+	pEnt->m_SnapOffset = pEnt->SnapTicks();
+	if(--m_Count == 0)
+		m_SnapAdvance = 0;
 	m_ReusableCount -= pEnt->m_pStorage != nullptr;
 	pEnt->m_InList = false;
 	pEnt->m_KeepToken = pEnt->m_KeepToken == m_KeepToken;
@@ -441,6 +488,8 @@ void CGameWorld::RemoveEntity(CEntity *pEnt)
 	// keep list traversing valid
 	for(CEntityIterator *pEntityIterator = m_pActiveIterator; pEntityIterator; pEntityIterator = pEntityIterator->m_pOuter)
 	{
+		if(pEntityIterator->m_pPendingAge == pEnt)
+			pEntityIterator->FinishDeferredAge();
 		if(pEntityIterator->m_pNext == pEnt)
 		{
 			pEntityIterator->m_pNext = pEnt->m_pNextTypeEntity;
@@ -713,8 +762,19 @@ void CGameWorld::Tick()
 			m_PracticeGuns.Tick(*this);
 		if(i == ENTTYPE_CHARACTER)
 			m_pCharacterGrid = nullptr;
-		if(!m_aEntities[i].m_pFirst)
+		const auto &List = m_aEntities[i];
+		if(!List.m_pFirst)
 			continue;
+		if(List.m_Count == List.m_ReusableCount)
+		{
+			if(!gs_aEntityPhases[i].m_Tick)
+				continue;
+			if(i == ENTTYPE_PICKUP)
+			{
+				CPickup::TickBatch(*this, List.m_pFirst);
+				continue;
+			}
+		}
 		// It's important to call PreTick() and Tick() after each other.
 		// If we call PreTick() before, and Tick() after other entities have been processed, it causes physics changes such as a stronger shotgun or grenade.
 		if(m_WorldConfig.m_NoWeakHookAndBounce && i == ENTTYPE_CHARACTER)
@@ -727,7 +787,7 @@ void CGameWorld::Tick()
 			}
 		}
 
-		CEntityIterator Iterator(this, m_aEntities[i].m_pFirst);
+		CEntityIterator Iterator(this, List.m_pFirst);
 		Iterator.AllowEntityRemoval();
 		while(CEntity *pEnt = Iterator.Next())
 		{
@@ -735,16 +795,24 @@ void CGameWorld::Tick()
 		}
 	}
 
-	for(const SEntityList &List : m_aEntities)
+	for(int Type = 0; Type < NUM_ENTTYPES; ++Type)
 	{
+		auto &List = m_aEntities[Type];
 		if(!List.m_pFirst)
 			continue;
+		// 空延迟回调只需整链推进一次年龄。外部派生对象和达到计数上限的链仍逐个结算。
+		if(!gs_aEntityPhases[Type].m_Deferred && List.m_ReusableCount == List.m_Count && List.m_SnapAdvance < std::numeric_limits<int>::max())
+		{
+			++List.m_SnapAdvance;
+			continue;
+		}
 		CEntityIterator Iterator(this, List.m_pFirst);
 		Iterator.AllowEntityRemoval();
 		while(CEntity *pEnt = Iterator.Next())
 		{
+			Iterator.m_pPendingAge = pEnt;
 			pEnt->TickDeferred();
-			pEnt->m_SnapTicks++;
+			Iterator.FinishDeferredAge();
 		}
 	}
 
@@ -1861,17 +1929,14 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 template<bool Prepare>
 void CGameWorld::TransferEntities(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare)
 {
-	// 同一份类型清单控制预留和构造，避免两阶段的实体选择不一致。
-	TransferType<Prepare, CProjectile>(Copy, From);
-	TransferType<Prepare, CLaser>(Copy, From);
-	if(!Copy.Linked())
-		TransferType<Prepare, CDoor>(Copy, From);
-	TransferType<Prepare, CDragger>(Copy, From);
-	if(!Copy.Linked())
-		TransferType<Prepare, CPracticeLight>(Copy, From);
-	TransferType<Prepare, CPlasma>(Copy, From);
-	TransferType<Prepare, CPickup>(Copy, From);
-	TransferType<Prepare, CCharacter>(Copy, From);
+	VisitPredictionTypes([&]<typename T>() {
+		if constexpr(std::is_same_v<T, CDoor> || std::is_same_v<T, CPracticeLight>)
+		{
+			if(Copy.Linked())
+				return;
+		}
+		TransferType<Prepare, T>(Copy, From);
+	});
 }
 
 bool CGameWorld::CanReplaceEntities() const
@@ -2004,7 +2069,10 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 	Candidate.DetachPrediction();
 	// 原世界不再拥有这些实体，仍在使用的迭代器不能继续借用移交后的地址。
 	for(auto *pIt = Candidate.m_pActiveIterator; pIt; pIt = pIt->m_pOuter)
+	{
+		pIt->FinishDeferredAge();
 		pIt->m_pNext = nullptr;
+	}
 	Candidate.m_ChangedEntityTimes.reset();
 	Candidate.m_ReadingSnapshot = false;
 	Candidate.m_SnapshotUpdateFailed = false;

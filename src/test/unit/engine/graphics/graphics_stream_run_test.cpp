@@ -33,11 +33,11 @@ TEST(GraphicsStreamRun, DifferentTexturesAndProgramsShareOnlyVertexUpload)
 	T Buffer(8192, 4096);
 	auto First = Quad(2);
 	auto Last = Quad(7);
-	T::SCommand_RenderRoundedRectSdf Rounded;
+	T::SCommand_RenderMediaIslandSdf Island;
 	T::SCommand_RenderTarget_Draw Target;
 	Target.m_PrimCount = 2;
 	ASSERT_TRUE(Record(Buffer, First, 4));
-	ASSERT_TRUE(Record(Buffer, Rounded, 4));
+	ASSERT_TRUE(Record(Buffer, Island, 4));
 	ASSERT_TRUE(Record(Buffer, Target, 8));
 	ASSERT_TRUE(Record(Buffer, Last, 4));
 	CGraphicsStreamRun Stream;
@@ -47,7 +47,7 @@ TEST(GraphicsStreamRun, DifferentTexturesAndProgramsShareOnlyVertexUpload)
 	EXPECT_EQ(Start.m_UploadBytes, 20 * sizeof(T::SVertex));
 	EXPECT_EQ(Start.m_pVertices, First.m_pVertices);
 	EXPECT_EQ(Start.m_First, 0u);
-	// 圆角纹理无效，后端直接跳过，下一次绘制仍使用正确的起始索引。
+	// 中间的绘制不可用，后端直接跳过，下一次绘制仍使用正确的起始索引。
 	p = p->m_pNext->m_pNext;
 	const auto Next = Stream.Take(*p);
 	EXPECT_EQ(Next.m_UploadBytes, 0u);
@@ -186,13 +186,16 @@ TEST(GraphicsStreamRun, PipelineWithoutVertexUploadDoesNotConsumeItsNeighbours)
 	T::SCommand_RenderRoundedRectSdf Rounded;
 	auto Last = Quad();
 	ASSERT_TRUE(Record(Buffer, First, 4));
-	ASSERT_TRUE(Record(Buffer, Rounded, 4));
+	Rounded.m_pInstances = static_cast<T::SCommand_RenderRoundedRectSdf::SInstance *>(Buffer.AllocData(sizeof(*Rounded.m_pInstances)));
+	ASSERT_NE(Rounded.m_pInstances, nullptr);
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Rounded));
 	ASSERT_TRUE(Record(Buffer, Last, 4));
 	CGraphicsStreamRun Stream;
 	Stream.Begin(Buffer);
 	const auto *pFirst = Buffer.Head();
-	const auto Prefix = Stream.Take(*pFirst, [](const auto &Next) { return Next.m_Cmd == T::CMD_RENDER; });
+	const auto Prefix = Stream.Take(*pFirst);
 	EXPECT_EQ(Prefix.m_UploadBytes, 4 * sizeof(T::SVertex));
+	EXPECT_EQ(Stream.Take(*pFirst->m_pNext).m_UploadBytes, 0u);
 	const auto Suffix = Stream.Take(*pFirst->m_pNext->m_pNext);
 	EXPECT_EQ(Suffix.m_UploadBytes, 4 * sizeof(T::SVertex));
 	EXPECT_EQ(Suffix.m_First, 0u);

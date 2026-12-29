@@ -46,6 +46,15 @@ protected:
 		return std::min((VertexUniformComponents - OtherUniformComponents) / ComponentsPerQuad, ms_MaxQuadsPossible);
 	}
 
+	static constexpr unsigned RoundedBatchCapacity(int VertexVectors, int FragmentVectors)
+	{
+		// 投影矩阵最多占四个向量，片元为纹理采样器留一项。未知上限时尝试单矩形。
+		if(VertexVectors < 4 || FragmentVectors < 1)
+			return 1;
+		const int Available = std::min(VertexVectors - 4, FragmentVectors - 1);
+		return std::clamp(Available / 18, 1, static_cast<int>(CCommandBuffer::SCommand_RenderRoundedRectSdf::MAX_INSTANCES));
+	}
+
 	CGLSLPrimitiveProgram *m_pPrimitiveProgram = nullptr;
 	CGLSLPrimitiveProgram *m_pPrimitiveProgramTextured = nullptr;
 	CGLSLQuadProgram *m_pQuadProgram = nullptr;

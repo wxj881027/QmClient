@@ -21,6 +21,7 @@
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -333,19 +334,43 @@ public:
 
 	struct SCommand_RenderRoundedRectSdf : public SCommand
 	{
+		static constexpr auto COMMAND = CMD_RENDER_ROUNDED_RECT_SDF;
 		SCommand_RenderRoundedRectSdf() :
-			SCommand(CMD_RENDER_ROUNDED_RECT_SDF) {}
+			SCommand(COMMAND) {}
+		// 一组 216 个 vec4，OpenGL 仍按设备实际容量拆分。Vulkan 和 Metal 共用同一块实例数据。
+		static constexpr unsigned MAX_INSTANCES = 12;
+		struct SInstance
+		{
+			IGraphics::SRoundedRectSdfParams m_Data;
+
+			void Set(const IGraphics::SRoundedRectSdfParams &Params)
+			{
+				// 片元只需要原始宽高。左上角和预留的两个分量存精确外扩边界，
+				// 省去四个顶点，同时保持各后端相同的浮点加减顺序。
+				const vec4 Rect = Params.m_Rect;
+				const float Padding = std::max(0.0f, Params.m_Params.z);
+				m_Data = Params;
+				m_Data.m_Rect.x = Rect.x - Padding;
+				m_Data.m_Rect.y = Rect.y - Padding;
+				m_Data.m_ShapeParams.z = Rect.x + Rect.z + Padding;
+				m_Data.m_ShapeParams.w = Rect.y + Rect.w + Padding;
+			}
+		};
+		static_assert(sizeof(SInstance) == 18 * sizeof(vec4));
+
 		SState m_State;
-		IGraphics::SRoundedRectSdfParams m_Params;
-		EPrimitiveType m_PrimType = EPrimitiveType::QUADS;
-		unsigned m_PrimCount = 1;
-		SVertex *m_pVertices = nullptr;
+		unsigned m_Count = 1;
+		SInstance *m_pInstances = nullptr;
+		bool m_Textured = false;
+
+		bool Valid() const { return m_pInstances && m_Count && m_Count <= MAX_INSTANCES; }
 	};
 
 	struct SCommand_RenderProceduralRing : public SCommand
 	{
+		static constexpr auto COMMAND = CMD_RENDER_PROCEDURAL_RING;
 		SCommand_RenderProceduralRing() :
-			SCommand(CMD_RENDER_PROCEDURAL_RING) {}
+			SCommand(COMMAND) {}
 		// 所有后端按实例读取旋转后的四角、半径和角度，颜色沿用原来的归一化字节。
 		// 保留四角原值，避免在着色器内以不同的浮点运算顺序重新构造旋转边界。
 		struct SInstance
@@ -365,8 +390,9 @@ public:
 
 	struct SCommand_RenderProceduralEntityBatch : public SCommand
 	{
+		static constexpr auto COMMAND = CMD_RENDER_PROCEDURAL_ENTITY_BATCH;
 		SCommand_RenderProceduralEntityBatch() :
-			SCommand(CMD_RENDER_PROCEDURAL_ENTITY_BATCH) {}
+			SCommand(COMMAND) {}
 		using SInstance = IGraphics::SProceduralEntityInstance;
 		static constexpr unsigned MAX_INSTANCES = MAX_VERTICES / 4;
 
@@ -1329,10 +1355,10 @@ public:
 	template<typename T>
 	typename T::SInstance *AppendInstances(const T &Command)
 	{
-		static_assert(std::is_same_v<T, SCommand_RenderProceduralRing> || std::is_same_v<T, SCommand_RenderProceduralEntityBatch>);
+		static_assert(std::is_same_v<T, SCommand_RenderProceduralRing> || std::is_same_v<T, SCommand_RenderProceduralEntityBatch> ||
+			      std::is_same_v<T, SCommand_RenderRoundedRectSdf>);
 		using SInstance = typename T::SInstance;
-		constexpr auto Id = std::is_same_v<T, SCommand_RenderProceduralRing> ? CMD_RENDER_PROCEDURAL_RING : CMD_RENDER_PROCEDURAL_ENTITY_BATCH;
-		if(m_RecordingBackdrop || Command.m_Cmd != Id || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != Id)
+		if(m_RecordingBackdrop || Command.m_Cmd != T::COMMAND || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != T::COMMAND)
 			return nullptr;
 		auto &Previous = *static_cast<T *>(m_pCmdBufferTail);
 		if(!Previous.m_pInstances || !Previous.m_Count || Previous.m_Count >= T::MAX_INSTANCES ||
@@ -1343,6 +1369,12 @@ public:
 			// 动画时间、位置和调色板都属于整次绘制，改变任意一项都要拆开。
 			static_assert(sizeof(Command.m_Params) == 15 * sizeof(vec4));
 			if(Previous.m_CacheKey || Command.m_CacheKey || std::memcmp(&Previous.m_Params, &Command.m_Params, sizeof(Command.m_Params)) != 0)
+				return nullptr;
+		}
+		if constexpr(std::is_same_v<T, SCommand_RenderRoundedRectSdf>)
+		{
+			// 图片丢失时纹理槽也可能是 -1，不能把带纹理的请求降成纯色填充。
+			if(Previous.m_Textured != Command.m_Textured)
 				return nullptr;
 		}
 		auto *pEnd = Previous.m_pInstances + Previous.m_Count;
@@ -2237,10 +2269,12 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		AddCmdWithData(Cmd, Cmd.m_pInstances, Cmd.m_Count * sizeof(typename T::SInstance));
 		m_FrameCommands.Current()->AddRenderCalls(1);
 #if defined(CONF_PLATFORM_MACOS)
-		if constexpr(std::is_same_v<T, CCommandBuffer::SCommand_RenderProceduralRing>)
+		if(m_MacosGraphicsDiagnosticsEnabled)
 		{
-			if(m_MacosGraphicsDiagnosticsEnabled)
+			if constexpr(std::is_same_v<T, CCommandBuffer::SCommand_RenderProceduralRing>)
 				m_RingCommandCount++;
+			else if constexpr(std::is_same_v<T, CCommandBuffer::SCommand_RenderRoundedRectSdf>)
+				m_RoundedRectSdfCommandCount++;
 		}
 #endif
 		return Cmd.m_pInstances;

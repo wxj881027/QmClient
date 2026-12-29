@@ -2042,7 +2042,7 @@ void CGameClient::OnDummySwap()
 {
 	m_QpiBranch.Reset();
 	m_QpiClock.Reset();
-	m_QpiFrame.Invalidate();
+	m_QpiFrame.Reset();
 	m_Scene.ResetTime();
 	m_PredictionPrefix.Invalidate();
 	if(!m_FastPractice.Enabled())
@@ -2342,7 +2342,7 @@ static void ResetPredictionSamples(CGameClient::CClientData &Client, CPositionTr
 static void DiscardPredictionView(CGameClient &Game, CClientScene &Scene, CPositionTrack (&aTracks)[MAX_CLIENTS], bool KeepEvents)
 {
 	Scene.DiscardPredictionView();
-	Game.m_QpiFrame.Invalidate();
+	Game.m_QpiFrame.Reset();
 	Game.m_QpiBranch.Reset();
 	Game.m_QpiClock.Reset();
 	Game.m_PredictionPrefix.Invalidate();
@@ -2383,7 +2383,7 @@ void CGameClient::OnReset()
 	m_PredictedTick = -1;
 	m_QpiBranch.Reset();
 	m_QpiClock.Reset();
-	m_QpiFrame.Invalidate();
+	m_QpiFrame.Reset();
 	m_Scene.ResetTime();
 	std::fill(std::begin(m_aLastNewPredictedTick), std::end(m_aLastNewPredictedTick), -1);
 	std::fill(std::begin(m_aLastPredictedAirJumpTick), std::end(m_aLastPredictedAirJumpTick), -1);
@@ -2954,7 +2954,7 @@ void CGameClient::OnDummyDisconnect()
 	m_PredictionPrefix.Invalidate();
 	m_QpiClock.Disconnect(IClient::CONN_DUMMY, m_aLocalIds[IClient::CONN_DUMMY]);
 	m_QpiBranch.Reset();
-	m_QpiFrame.Invalidate();
+	m_QpiFrame.Reset();
 	// 断开时取消该连接的译文与附注，重连即使复用玩家编号也不能继承旧任务。
 	m_Translate.InvalidateOutgoingConnection(IClient::CONN_DUMMY);
 	m_Chat.InvalidateOutgoingConnection(IClient::CONN_DUMMY);
@@ -5855,12 +5855,12 @@ void CGameClient::OnPredict()
 		{
 			m_PredictionPrefix.Invalidate();
 			m_QpiBranch.Reset();
-			m_QpiFrame.Invalidate();
+			m_QpiFrame.Reset();
 		}
 	}
 	else
 	{
-		m_QpiFrame.Invalidate();
+		m_QpiFrame.Reset();
 		m_QpiBranch.Reset();
 		m_QpiClock.Reset();
 	}
@@ -5905,7 +5905,7 @@ void CGameClient::OnPredict()
 		// 队伍、角色有效期和观察目标只在这份快照的起点过滤一次。
 		for(const int i : m_PredictedWorld.CharacterIds())
 			if(CCharacter *pChar = m_PredictedWorld.GetCharacterById(i))
-				if((!m_Snap.m_aCharacters[i].m_Active && pChar->m_SnapTicks > 10) || IsOtherTeam(i))
+				if((!m_Snap.m_aCharacters[i].m_Active && pChar->SnapTicks() > 10) || IsOtherTeam(i))
 					pChar->Destroy();
 
 		CGameWorld::CEntityIterator Iterator(&m_PredictedWorld, CGameWorld::ENTTYPE_PROJECTILE);
@@ -6096,18 +6096,9 @@ void CGameClient::OnPredict()
 				const auto &Core = *pChar->Core();
 				if(CaptureQpi)
 				{
-					CQpiFrame::SCharacter Future{};
-					Core.Write(&Future.m_Core);
-					Future.m_AttackTick = pChar->GetAttackTick();
-					Future.m_Weapon = pChar->GetActiveWeapon();
-					Future.m_Effects = SSceneCharacterEffects::Capture(Core);
-					Future.m_Frozen = pChar->m_FreezeTime != 0;
-					Future.m_Dead = pChar->m_PredictedDead;
-					Future.m_TuneZone = pChar->GetOverriddenTuneZone();
-					if(const auto *pRegular = m_PredictedWorld.GetCharacterById(i))
-						Future.m_PreviousRescuer = pRegular->Rescuer();
-					Future.m_Rescuer = pChar->Rescuer();
-					m_QpiFrame.Capture(i, m_aClients[i].m_PrevPredicted.HookedPlayer(), m_aClients[i].m_Predicted.HookedPlayer(), Future);
+					const auto *pRegular = m_PredictedWorld.GetCharacterById(i);
+					m_QpiFrame.Track(i, m_aClients[i].m_PrevPredicted.HookedPlayer(), m_aClients[i].m_Predicted.HookedPlayer(),
+						Core.HookedPlayer(), pRegular ? pRegular->Rescuer() : -1, pChar->Rescuer());
 				}
 				else if(FirstOutcome && pChar != pLocalChar &&
 					((pContacts && pContacts->Linked(m_Snap.m_LocalClientId, i)) ||
@@ -6448,7 +6439,17 @@ void CGameClient::OnPredict()
 	m_PredictedTick = FinalTickRegular;
 	if(Qpi && !ReuseFastInput)
 	{
-		m_QpiFrame.Publish(FinalTickRegular, m_Snap.m_LocalClientId);
+		m_QpiFrame.Publish(FinalTickRegular, m_Snap.m_LocalClientId, m_InputPreview.m_AllPlayers, [&](int Id, CQpiFrame::SCharacter &Future) {
+			const auto *pChar = m_FastInputWorld.GetCharacterById(Id);
+			const auto &Core = *pChar->Core();
+			Core.Write(&Future.m_Core);
+			Future.m_AttackTick = pChar->GetAttackTick();
+			Future.m_Weapon = pChar->GetActiveWeapon();
+			Future.m_Effects = SSceneCharacterEffects::Capture(Core);
+			Future.m_Frozen = pChar->m_FreezeTime != 0;
+			Future.m_Dead = pChar->m_PredictedDead;
+			Future.m_TuneZone = pChar->GetOverriddenTuneZone();
+		});
 		m_QpiClock.Publish(FinalTickRegular, Divergence, QpiAdvance);
 	}
 	m_PreviousPrediction.ConfirmView();
@@ -7784,7 +7785,7 @@ void CGameClient::UpdateRenderedCharacters()
 		const bool Local = Sampler.IsLocal(i) || IsPracticeParticipant;
 		const bool ShowOriginal = !Local && Ghosts.m_ShowOthers && Ghosts.m_Swap && !(Player.m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts);
 		const bool ShowSnapshot = ShowOriginal || (!Local && g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen);
-		const auto *pQpi = UsePrediction && !ShowSnapshot && Qpi ? (AllAhead ? m_QpiFrame.Find(i, true) : pLinked) : nullptr;
+		const auto *pQpi = UsePrediction && !ShowSnapshot && Qpi ? (AllAhead && !pLinked ? m_QpiFrame.Find(i, true) : pLinked) : nullptr;
 		const auto *pAhead = pQpi && Phase.m_Ahead ? pQpi : nullptr;
 		if(g_Config.m_QmMotionProbe && i == m_Snap.m_LocalClientId && UsePrediction && !Spectator && !Practice &&
 			Client()->State() == IClient::STATE_ONLINE && m_PredictedTick == PredTick && m_PredictedWorld.GameTick() == PredTick)

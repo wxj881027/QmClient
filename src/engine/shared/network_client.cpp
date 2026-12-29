@@ -367,6 +367,8 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 		if(Result != ENetUdpRead::PACKET)
 			continue;
 
+		// 此处只知道数据报离开接收队列的时间，不推测网卡或系统缓冲内的等待时间。
+		const int64_t ReceivedAt = m_Connection.State() == CNetConnection::EState::OFFLINE ? -1 : time_get_impl();
 		if(m_pStun && m_pStun->OnPacket(Addr, pData, Bytes))
 		{
 			continue;
@@ -404,7 +406,7 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 		}
 		if(m_Connection.State() != CNetConnection::EState::OFFLINE &&
 			m_Connection.State() != CNetConnection::EState::ERROR &&
-			m_PacketChunkUnpacker.AcceptPacket(Addr, m_Connection, 0, Token, *pResponseToken))
+			m_PacketChunkUnpacker.AcceptPacket(Addr, m_Connection, 0, Token, *pResponseToken, ReceivedAt))
 		{
 			m_QosPeerValidated = true;
 			// 首个有效响应确定服务器地址后再创建仅针对该目标的 QoS flow。
@@ -413,8 +415,10 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 	}
 }
 
-int CNetClient::Send(CNetChunk *pChunk)
+int CNetClient::Send(CNetChunk *pChunk, int64_t *pSentAt)
 {
+	if(pSentAt)
+		*pSentAt = -1;
 	if(!m_Socket)
 		return -1;
 
@@ -447,7 +451,7 @@ int CNetClient::Send(CNetChunk *pChunk)
 
 		if(pChunk->m_Flags & NETSENDFLAG_FLUSH)
 		{
-			const int FlushResult = m_Connection.Flush();
+			const int FlushResult = m_Connection.Flush(pSentAt);
 			if(FlushResult < 0)
 				return FlushResult;
 		}

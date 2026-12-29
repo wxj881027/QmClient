@@ -1750,10 +1750,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		TSdfPipelineStates NewRoundedRectPipelines{};
 		id<MTLFunction> VertexFunction = [m_ShaderLibrary newFunctionWithName:@"qmclient_vertex"];
 		id<MTLFunction> MediaIslandFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_media_island_sdf_fragment"];
+		id<MTLFunction> RoundedRectVertex = [m_ShaderLibrary newFunctionWithName:@"qmclient_rounded_rect_sdf_vertex"];
 		id<MTLFunction> RoundedRectFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_rounded_rect_sdf_fragment"];
-		if(VertexFunction == nil || MediaIslandFragment == nil || RoundedRectFragment == nil)
+		if(VertexFunction == nil || MediaIslandFragment == nil || RoundedRectVertex == nil || RoundedRectFragment == nil)
 		{
 			ReleaseMetalObject(VertexFunction);
+			ReleaseMetalObject(RoundedRectVertex);
 			ReleaseMetalObject(MediaIslandFragment);
 			ReleaseMetalObject(RoundedRectFragment);
 			return false;
@@ -1772,14 +1774,14 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		pVertexDescriptor.layouts[0].stride = sizeof(GL_SVertex);
 		pVertexDescriptor.layouts[0].stepFunction = MTLVertexStepFunctionPerVertex;
 
-		auto CreatePipelines = [this, SampleCount, VertexFunction, pVertexDescriptor](id<MTLFunction> FragmentFunction, TSdfPipelineStates &Pipelines, const char *pName) {
+		auto CreatePipelines = [this, SampleCount](id<MTLFunction> Vertex, id<MTLFunction> FragmentFunction, MTLVertexDescriptor *pDescriptor, TSdfPipelineStates &Pipelines, const char *pName) {
 			bool Success = true;
 			for(int Blend = 0; Blend <= static_cast<int>(EMetalBlendMode::ADDITIVE); ++Blend)
 			{
 				MTLRenderPipelineDescriptor *pPipeline = [[MTLRenderPipelineDescriptor alloc] init];
-				pPipeline.vertexFunction = VertexFunction;
+				pPipeline.vertexFunction = Vertex;
 				pPipeline.fragmentFunction = FragmentFunction;
-				pPipeline.vertexDescriptor = pVertexDescriptor;
+				pPipeline.vertexDescriptor = pDescriptor;
 				pPipeline.rasterSampleCount = SampleCount;
 				pPipeline.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
 				const SMetalBlendState BlendState = MetalBlendState(static_cast<EMetalBlendMode>(Blend));
@@ -1800,11 +1802,13 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return Success;
 		};
 
-		const bool Success = CreatePipelines(MediaIslandFragment, NewMediaIslandPipelines, "Media Island SDF") && CreatePipelines(RoundedRectFragment, NewRoundedRectPipelines, "rounded-rect SDF");
+		const bool Success = CreatePipelines(VertexFunction, MediaIslandFragment, pVertexDescriptor, NewMediaIslandPipelines, "Media Island SDF") &&
+				     CreatePipelines(RoundedRectVertex, RoundedRectFragment, nil, NewRoundedRectPipelines, "rounded-rect SDF");
 #if !__has_feature(objc_arc)
 		[pVertexDescriptor release];
 		[VertexFunction release];
 		[MediaIslandFragment release];
+		[RoundedRectVertex release];
 		[RoundedRectFragment release];
 #endif
 		if(Success)
@@ -2999,7 +3003,25 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	bool DrawRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf &Command)
 	{
 		const TSdfPipelineStates &Pipelines = m_RenderTargetState.IsActive() || m_MultiSamplingCount == 0 ? m_aRoundedRectSdfPipelines : m_aMultiSampleRoundedRectSdfPipelines;
-		return DrawEffect(Command, Command.m_Params, Pipelines);
+		const size_t Blend = static_cast<size_t>(Command.m_State.m_BlendMode);
+		if(Command.m_Textured)
+			return true;
+		if(!Command.Valid() || Blend >= Pipelines.size() || Pipelines[Blend] == nil || m_QuadIndexCount < 6)
+			return false;
+		SMetalFloat4x4 Mvp{};
+		if(!BuildMvp(Command.m_State, Mvp) || !BeginRenderEncoder({0.0, 0.0, 0.0, 1.0}))
+			return false;
+		size_t Offset = 0;
+		if(!AllocateUniformData(Command.m_pInstances, Command.m_Count * sizeof(*Command.m_pInstances), Offset))
+			return false;
+		id<MTLBuffer> Data = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
+		[m_CurrentRenderEncoder setRenderPipelineState:Pipelines[Blend]];
+		[m_CurrentRenderEncoder setVertexBuffer:Data offset:Offset atIndex:0];
+		[m_CurrentRenderEncoder setVertexBytes:&Mvp length:sizeof(Mvp) atIndex:1];
+		[m_CurrentRenderEncoder setFragmentBuffer:Data offset:Offset atIndex:1];
+		SetScissor(Command.m_State);
+		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0 instanceCount:Command.m_Count];
+		return true;
 	}
 
 	bool DrawTex3D(const CCommandBuffer::SCommand_RenderTex3D &Command)

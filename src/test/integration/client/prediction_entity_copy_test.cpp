@@ -15,6 +15,7 @@
 #include <test/support/prediction_world.h>
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <new>
 #include <utility>
@@ -896,6 +897,269 @@ TEST(PredictionEntityTraversal, SpecificArmorRemovesOnlyItsWeaponForEligiblePlay
 	}
 }
 
+TEST(PredictionEntityTraversal, PickupBatchKeepsStrictRangeAndWeaponOrderForSmallAndIndexedGroups)
+{
+	for(int Players : {1, 2, 18})
+	{
+		CPredictionTestWorld World;
+		PopulateAreaQueryWorld(World, Players, 0);
+		World.m_WorldConfig.m_IsDDRace = true;
+		World.m_WorldConfig.m_PredictDDRace = true;
+		World.EditSwitchers().resize(2);
+		World.EditSwitchers()[1].m_aStatus[0] = true;
+		World.EditSwitchers()[1].m_aStatus[1] = false;
+		World.Teams()->Team(0, 0);
+		World.Teams()->Team(1, 1);
+		World.GetCharacterById(0)->m_Pos = vec2(80, 128);
+		if(Players > 1)
+			World.GetCharacterById(1)->m_Pos = vec2(81, 128);
+
+		CPickupData Data{};
+		Data.m_Pos = vec2(80, 128);
+		Data.m_Type = POWERUP_WEAPON;
+		Data.m_Subtype = WEAPON_GRENADE;
+		World.SpawnPickup(1, Data);
+		Data.m_Type = POWERUP_ARMOR_GRENADE;
+		Data.m_SwitchNumber = 1;
+		World.SpawnPickup(2, Data);
+		Data.m_Type = POWERUP_WEAPON;
+		Data.m_Subtype = WEAPON_LASER;
+		Data.m_SwitchNumber = 0;
+		Data.m_Pos = vec2(128, 128);
+		World.SpawnPickup(3, Data);
+		Data.m_Pos = vec2(4096, 4096);
+		for(int Id = 4; Id <= 12; ++Id)
+			World.SpawnPickup(Id, Data);
+		World.Tick();
+		EXPECT_FALSE(World.GetCharacterById(0)->GetWeaponGot(WEAPON_GRENADE));
+		EXPECT_FALSE(World.GetCharacterById(0)->GetWeaponGot(WEAPON_LASER));
+		if(Players > 1)
+		{
+			EXPECT_TRUE(World.GetCharacterById(1)->GetWeaponGot(WEAPON_GRENADE));
+			EXPECT_TRUE(World.GetCharacterById(1)->GetWeaponGot(WEAPON_LASER));
+		}
+		if(Players > 2)
+			EXPECT_FALSE(World.GetCharacterById(2)->GetWeaponGot(WEAPON_LASER));
+	}
+}
+
+TEST(PredictionEntityTraversal, PickupBatchAdvancesMoversWhileNoCharactersArePresent)
+{
+	CPredictionCollisionMap Map;
+	Map.SetGameTile(2, 2, TILE_CP);
+	CLayers Layers;
+	Layers.Init(&Map, false);
+	CCollision Collision;
+	Collision.Init(&Layers);
+	CPredictionTestWorld World;
+	World.Init(&Collision, World.TuningList(), nullptr);
+	CPickupData Data{};
+	Data.m_Type = POWERUP_WEAPON;
+	Data.m_Subtype = WEAPON_GRENADE;
+	Data.m_Pos = vec2(80, 80);
+	World.SpawnPickup(1, Data);
+	auto *pPickup = World.GetEntity(1, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pPickup, nullptr);
+	World.m_GameTick = 104;
+	World.Tick();
+	EXPECT_EQ(pPickup->m_Pos, vec2(80, 80));
+	World.m_GameTick = 105;
+	World.Tick();
+	EXPECT_EQ(pPickup->m_Pos, vec2(80, 76));
+	PopulateAreaQueryWorld(World, 1, 0);
+	World.GetCharacterById(0)->m_Pos = vec2(80, 29);
+	World.m_GameTick = 106;
+	World.Tick();
+	EXPECT_EQ(pPickup->m_Pos, vec2(80, 76));
+	EXPECT_EQ(pPickup->SnapTicks(), 2);
+	EXPECT_TRUE(World.GetCharacterById(0)->GetWeaponGot(WEAPON_GRENADE));
+}
+
+TEST(PredictionEntityTraversal, ExternalPickupKeepsItsPlaceBetweenTwoInternalItems)
+{
+	class CObserver final : public CPickup
+	{
+	public:
+		bool m_HadWeapon = false;
+		CObserver(CGameWorld &World, CPickupData &Data) :
+			CPickup(&World, 2, &Data) {}
+		void Tick() override
+		{
+			auto *pPlayer = GameWorld()->GetCharacterById(0);
+			m_HadWeapon = pPlayer->GetWeaponGot(WEAPON_GRENADE);
+			pPlayer->m_Pos = vec2(320, 320);
+		}
+	};
+	CPredictionTestWorld World;
+	PopulateAreaQueryWorld(World, 1, 0);
+	World.m_WorldConfig.m_IsDDRace = true;
+	World.m_WorldConfig.m_PredictDDRace = true;
+	CPickupData Data{};
+	Data.m_Type = POWERUP_WEAPON;
+	Data.m_Subtype = WEAPON_GRENADE;
+	Data.m_Pos = vec2(128, 128);
+	World.SpawnPickup(1, Data);
+	CObserver Observer(World, Data);
+	World.InsertEntity(&Observer, true);
+	Data.m_Type = POWERUP_ARMOR_GRENADE;
+	World.SpawnPickup(3, Data);
+	World.Tick();
+	EXPECT_TRUE(Observer.m_HadWeapon);
+	EXPECT_TRUE(World.GetCharacterById(0)->GetWeaponGot(WEAPON_GRENADE));
+	EXPECT_EQ(Observer.SnapTicks(), 0);
+}
+
+TEST(PredictionEntityTraversal, SnapshotAgeFollowsCompletedPhasesAcrossCopyKeepAndAdoption)
+{
+	CPredictionCollisionMap Map;
+	CLayers Layers;
+	Layers.Init(&Map, false);
+	CCollision Collision;
+	Collision.Init(&Layers);
+	CPredictionTestWorld Source, Fork, Adopted;
+	Source.Init(&Collision, Source.TuningList(), nullptr);
+	CPickupData Data{};
+	Data.m_Pos = vec2(112, 80);
+	Data.m_Type = POWERUP_HEALTH;
+	for(int Id = 0; Id < 20; ++Id)
+		Source.SpawnPickup(Id, Data);
+	auto *pFirst = Source.GetEntity(0, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pFirst, nullptr);
+	EXPECT_EQ(pFirst->SnapTicks(), -1);
+	Source.Tick();
+	Source.Tick();
+	EXPECT_EQ(pFirst->SnapTicks(), 1);
+	Source.m_GameTick = 20000;
+	EXPECT_EQ(pFirst->SnapTicks(), 1);
+	ASSERT_TRUE(Fork.CopyWorldClean(&Source));
+	Fork.Tick();
+	EXPECT_EQ(Fork.GetEntity(0, CGameWorld::ENTTYPE_PICKUP)->SnapTicks(), 2);
+	EXPECT_EQ(pFirst->SnapTicks(), 1);
+	pFirst->Keep();
+	Source.Tick();
+	ASSERT_TRUE(Fork.CopyWorldClean(&Source));
+	EXPECT_EQ(Fork.GetEntity(0, CGameWorld::ENTTYPE_PICKUP)->SnapTicks(), 1);
+	EXPECT_EQ(Fork.GetEntity(1, CGameWorld::ENTTYPE_PICKUP)->SnapTicks(), 2);
+	Fork.Tick();
+	Adopted.AdoptCleanWorld(Fork);
+	EXPECT_EQ(Adopted.GetEntity(0, CGameWorld::ENTTYPE_PICKUP)->SnapTicks(), 2);
+	EXPECT_EQ(Adopted.GetEntity(1, CGameWorld::ENTTYPE_PICKUP)->SnapTicks(), 3);
+	Adopted.NetObjBegin(CTeamsCore{}, 0);
+	Adopted.GetEntity(1, CGameWorld::ENTTYPE_PICKUP)->Keep();
+	ASSERT_TRUE(Adopted.NetObjEnd());
+	EXPECT_EQ(Adopted.GetEntity(0, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_EQ(Adopted.GetEntity(1, CGameWorld::ENTTYPE_PICKUP)->SnapTicks(), 0);
+	EXPECT_EQ(pFirst->SnapTicks(), 1);
+}
+
+TEST(PredictionEntityTraversal, AgeTravelsWithDetachedEntityAndNeverWrapsAtTheLimit)
+{
+	CPredictionTestWorld Source, Target;
+	CPickupData Data{};
+	Data.m_Type = POWERUP_HEALTH;
+	Data.m_Pos = vec2(100, 120);
+	Source.SpawnPickup(1, Data);
+	Target.SpawnPickup(2, Data);
+	Source.Tick();
+	for(int i = 0; i < 5; ++i)
+		Target.Tick();
+	auto *pMoved = Source.GetEntity(1, CGameWorld::ENTTYPE_PICKUP);
+	auto *pOld = Target.GetEntity(2, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pMoved, nullptr);
+	ASSERT_NE(pOld, nullptr);
+	Source.RemoveEntity(pMoved);
+	Source.Tick();
+	EXPECT_EQ(pMoved->SnapTicks(), 0);
+	Target.InsertEntity(pMoved);
+	EXPECT_EQ(pMoved->SnapTicks(), 0);
+	EXPECT_EQ(pOld->SnapTicks(), 4);
+	Source.SpawnPickup(3, Data);
+	EXPECT_EQ(Source.GetEntity(3, CGameWorld::ENTTYPE_PICKUP)->SnapTicks(), -1);
+	pOld->SetSnapTicks(std::numeric_limits<int>::max() - 1);
+	Target.Tick();
+	Target.Tick();
+	EXPECT_EQ(pMoved->SnapTicks(), 2);
+	EXPECT_EQ(pOld->SnapTicks(), std::numeric_limits<int>::max());
+	Target.RemoveEntity(pOld);
+	EXPECT_EQ(pOld->SnapTicks(), std::numeric_limits<int>::max());
+	Target.InsertEntity(pOld, true);
+	pOld->Keep();
+	EXPECT_EQ(pOld->SnapTicks(), 0);
+}
+
+TEST(PredictionEntityTraversal, MixedPickupCallbacksObserveOrderAndCanLeaveDuringDeferredTick)
+{
+	class CObserver final : public CPickup
+	{
+		CEntity &m_Other;
+
+	public:
+		std::vector<int> m_vSeen;
+		CObserver(CGameWorld &World, const CPickupData &Data, CEntity &Other) :
+			CPickup(&World, 8, &Data), m_Other(Other) {}
+		void TickDeferred() override
+		{
+			m_vSeen.push_back(m_Other.SnapTicks());
+			m_vSeen.push_back(SnapTicks());
+			GameWorld()->RemoveEntity(this);
+		}
+	};
+	CPredictionTestWorld World;
+	CPickupData Data{};
+	Data.m_Type = POWERUP_HEALTH;
+	Data.m_Pos = vec2(100, 120);
+	World.SpawnPickup(1, Data);
+	World.Tick();
+	auto *pFirst = World.GetEntity(1, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pFirst, nullptr);
+	CObserver Observer(World, Data, *pFirst);
+	World.InsertEntity(&Observer, true);
+	World.Tick();
+	EXPECT_EQ(Observer.SnapTicks(), 0);
+	EXPECT_EQ(Observer.m_vSeen, (std::vector<int>{1, -1}));
+	World.Tick();
+	World.InsertEntity(&Observer);
+	World.Tick();
+	EXPECT_EQ(Observer.m_vSeen, (std::vector<int>{1, -1, 2, 0}));
+	EXPECT_EQ(Observer.SnapTicks(), 1);
+	EXPECT_EQ(pFirst->SnapTicks(), 3);
+}
+
+TEST(PredictionEntityTraversal, SpawnDuringDeferredCallbackStartsAfterTheEarlierTypeFinished)
+{
+	class CSpawner final : public CProbeEntity
+	{
+		CPickupData m_Data{};
+
+	public:
+		explicit CSpawner(CGameWorld &World) :
+			CProbeEntity(&World, 7)
+		{
+			m_Data.m_Type = POWERUP_HEALTH;
+			m_Data.m_Pos = vec2(100, 120);
+		}
+		void Tick() override { GameWorld()->SpawnPickup(1, m_Data); }
+		void TickDeferred() override
+		{
+			GameWorld()->SpawnPickup(2, m_Data);
+			Destroy();
+		}
+	};
+	CPredictionTestWorld World;
+	World.InsertEntity(new CSpawner(World));
+	World.Tick();
+	auto *pEarly = World.GetEntity(1, CGameWorld::ENTTYPE_PICKUP);
+	auto *pLate = World.GetEntity(2, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pEarly, nullptr);
+	ASSERT_NE(pLate, nullptr);
+	EXPECT_EQ(World.GetEntity(7, CGameWorld::ENTTYPE_FLAG), nullptr);
+	EXPECT_EQ(pEarly->SnapTicks(), 0);
+	EXPECT_EQ(pLate->SnapTicks(), -1);
+	World.Tick();
+	EXPECT_EQ(pEarly->SnapTicks(), 1);
+	EXPECT_EQ(pLate->SnapTicks(), 0);
+}
+
 TEST(PredictionEntityCopy, CopiesDataWithoutCopyingListOrFamilyIdentity)
 {
 	CPredictionTestWorld World;
@@ -904,7 +1168,7 @@ TEST(PredictionEntityCopy, CopiesDataWithoutCopyingListOrFamilyIdentity)
 	Source.m_ProximityRadius = 3.5f;
 	Source.m_Number = 4;
 	Source.m_Layer = LAYER_SWITCH;
-	Source.m_SnapTicks = 3;
+	Source.SetSnapTicks(3);
 	Source.SetDestroyTick(50);
 	Source.SetLastRenderTick(60);
 	Source.MarkForDestroy();
@@ -916,7 +1180,7 @@ TEST(PredictionEntityCopy, CopiesDataWithoutCopyingListOrFamilyIdentity)
 	EXPECT_EQ(Copy.m_ProximityRadius, 3.5f);
 	EXPECT_EQ(Copy.m_Number, 4);
 	EXPECT_EQ(Copy.m_Layer, LAYER_SWITCH);
-	EXPECT_EQ(Copy.m_SnapTicks, 3);
+	EXPECT_EQ(Copy.SnapTicks(), 3);
 	EXPECT_EQ(Copy.DestroyTick(), 50);
 	EXPECT_EQ(Copy.LastRenderTick(), 60);
 	EXPECT_TRUE(Copy.IsMarkedForDestroy());

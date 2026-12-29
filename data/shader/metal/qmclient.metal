@@ -735,10 +735,32 @@ float4 RoundedRectGradientColor(float2 UV, float4 SolidColor, constant float4 *P
 	return mix(Params[5 + Index], Params[5 + Index + 1], T);
 }
 
-fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalVertexOut Input [[stage_in]], constant float4 *Params [[buffer(1)]])
+struct SMetalRoundedRectOut
 {
+	float4 m_Position [[position]];
+	float2 m_TexCoord;
+	uint m_Base [[flat]];
+};
+
+vertex SMetalRoundedRectOut qmclient_rounded_rect_sdf_vertex(constant float4 *Batch [[buffer(0)]], constant float4x4 &Mvp [[buffer(1)]], uint VertexId [[vertex_id]], uint InstanceId [[instance_id]])
+{
+	const uint Base = InstanceId * 18;
+	const float2 TopLeft = Batch[Base].xy;
+	const float2 BottomRight = Batch[Base + 17].zw;
+	const bool Right = VertexId == 1 || VertexId == 2;
+	const bool Bottom = VertexId >= 2;
+	const float2 Position = float2(Right ? BottomRight.x : TopLeft.x, Bottom ? BottomRight.y : TopLeft.y);
+	SMetalRoundedRectOut Out;
+	Out.m_Position = Mvp * float4(Position, 0.0f, 1.0f);
+	Out.m_TexCoord = float2(Right ? 1.0f : 0.0f, Bottom ? 1.0f : 0.0f);
+	Out.m_Base = Base;
+	return Out;
+}
+
+fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalRoundedRectOut Input [[stage_in]], constant float4 *Batch [[buffer(1)]])
+{
+	constant float4 *Params = Batch + Input.m_Base;
 	const float4 Rect = Params[0];
-	float4 FillColor = Params[1];
 	const float4 BorderColor = Params[2];
 	const float4 CornerRadii = Params[3];
 	const float4 RenderParams = Params[4];
@@ -755,35 +777,38 @@ fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalVertexOut Input [[stage
 	const float BorderWidth = clamp(RenderParams.x, 0.0, min(HalfSize.x, HalfSize.y));
 	// 渐变坐标必须和几何回退一致：都以边框内缩后的矩形为 0..1 范围。
 	const float2 InnerHalfSize = HalfSize - float2(BorderWidth);
-	const float2 GradientExtent = max(InnerHalfSize, float2(0.0));
-	const float2 GradientUV = clamp((Point + GradientExtent) / max(GradientExtent * 2.0, float2(0.0001)), float2(0.0), float2(1.0));
-	FillColor = RoundedRectGradientColor(GradientUV, FillColor, Params);
 	const float2 BaseHalfSize = max(HalfSize - float2(ShapeExpand), float2(0.5));
 	const float Radius = clamp(RoundedRectCornerRadius(Point, CornerRadii), 0.0, min(BaseHalfSize.x, BaseHalfSize.y));
 	const float OuterDistance = RoundedRectDistance(Point, BaseHalfSize, Radius, CornerSmoothing, CurveType, CornerSeam, clamp(CornerSeam - 1.0, 0.0, 1.0)) - ShapeExpand;
 	const float OuterCoverage = RoundedRectCoverage(OuterDistance, RenderParams.y);
 	// 内缘是同一形状向内偏移一个边框宽度：连续曲率下「半径减边框」不是等距内缩。
 	const float InnerDistance = OuterDistance + BorderWidth;
-	// 与 rounded_rect_sdf.frag 保持一致：只描边时这里要被清零，不能是 const。
-	float InnerCoverage = BorderWidth > 0.0 && min(InnerHalfSize.x, InnerHalfSize.y) > 0.0 ? RoundedRectCoverage(InnerDistance, RenderParams.y) : 0.0;
+	const float InnerCoverage = BorderWidth > 0.0 && min(InnerHalfSize.x, InnerHalfSize.y) > 0.0 ? RoundedRectCoverage(InnerDistance, RenderParams.y) : 0.0;
+	const bool BorderOnly = BorderWidth > 0.0 && Params[14].y > 0.5;
+	const float FillCoverage = BorderOnly ? 0.0 : (BorderWidth > 0.0 ? InnerCoverage : OuterCoverage);
+	float BorderCoverage = BorderWidth > 0.0 ? max(OuterCoverage - InnerCoverage, 0.0) : 0.0;
+	// 先取得相邻片元的距离导数，只忽略两层覆盖均为零的像素。
+	if(FillCoverage == 0.0 && BorderCoverage == 0.0)
+		discard_fragment();
+	float4 FillColor = float4(0.0);
+	if(FillCoverage != 0.0)
+	{
+		const float2 GradientExtent = max(InnerHalfSize, float2(0.0));
+		const float2 GradientUV = clamp((Point + GradientExtent) / max(GradientExtent * 2.0, float2(0.0001)), float2(0.0), float2(1.0));
+		FillColor = RoundedRectGradientColor(GradientUV, Params[1], Params);
+	}
 	if(BorderWidth <= 0.0)
-		return float4(FillColor.rgb, FillColor.a * OuterCoverage) * Input.m_Color;
-	float BorderCoverage = max(OuterCoverage - InnerCoverage, 0.0);
+		return float4(FillColor.rgb, FillColor.a * OuterCoverage);
 	// GradientParams2.z > 0 时按带宽指数羽化，边框从内缘向外缘淡出成光晕。
 	const float BorderFalloff = Params[14].z;
-	if(BorderFalloff > 0.0 && BorderWidth > 0.0)
+	if(BorderCoverage != 0.0 && BorderFalloff > 0.0)
 	{
 		const float BandT = clamp(InnerDistance / max(BorderWidth, 0.0001), 0.0, 1.0);
 		BorderCoverage *= pow(max(1.0 - BandT, 0.0), BorderFalloff);
 	}
-	// GradientParams2.y 是"只描边"开关：渐变只服务于边框，填充整体丢弃。
-	const bool BorderOnly = Params[14].y > 0.5;
-	if(BorderOnly)
-		InnerCoverage = 0.0;
-	const float FillAlphaMask = BorderOnly ? 0.0 : 1.0;
 	// RenderParams.w 是"边框取渐变"开关（默认 0 保持既有单色边框行为）。
 	float4 BorderTint = BorderColor;
-	if(RenderParams.w > 0.5)
+	if(BorderCoverage != 0.0 && RenderParams.w > 0.5)
 	{
 		// 渐变只提供色相，描边强弱仍由调用方给的 BorderColor.a 决定。
 		// 角度渐变用相对几何中心的 Point（等比例逻辑单位），避免归一化 UV
@@ -794,10 +819,10 @@ fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalVertexOut Input [[stage
 		BorderTint = GradientBorder;
 	}
 	const float BorderAlpha = BorderTint.a * BorderCoverage;
-	const float FillAlpha = FillColor.a * InnerCoverage * FillAlphaMask;
+	const float FillAlpha = FillColor.a * FillCoverage;
 	const float OutputAlpha = FillAlpha + BorderAlpha;
 	const float3 Premultiplied = FillColor.rgb * FillAlpha + BorderTint.rgb * BorderAlpha;
-	return (OutputAlpha > 0.0 ? float4(Premultiplied / OutputAlpha, OutputAlpha) : float4(0.0)) * Input.m_Color;
+	return OutputAlpha > 0.0 ? float4(Premultiplied / OutputAlpha, OutputAlpha) : float4(0.0);
 }
 
 constant float MEDIA_ISLAND_PI = 3.14159265359;

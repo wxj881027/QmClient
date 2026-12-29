@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <optional>
+#include <vector>
 
 TEST(QpiClock, OnlyTheEarliestPredictionAtTheIdenticalTickIsCompared)
 {
@@ -105,11 +106,14 @@ TEST(QpiFrame, TransitiveLinksIncludeReleaseNewContactAndHammerButNotUnrelatedPl
 	CQpiFrame::SCharacter Character{};
 	Character.m_Core.m_HookedPlayer = -1;
 	for(int Id : {1, 2, 6, 7, 9, 12})
-		Frame.Capture(Id, -1, -1, Character);
-	Character.m_Core.m_HookedPlayer = 7;
-	Frame.Capture(5, 1, 6, Character);
+		Frame.Track(Id, -1, -1, -1, -1, -1);
+	Frame.Track(5, 1, 6, 7, -1, -1);
 	EXPECT_FALSE(Frame.Ready(85, 5));
-	Frame.Publish(85, 5);
+	Frame.Publish(85, 5, true, [&](int Id, auto &Out) {
+		Out.m_Core = Character.m_Core;
+		if(Id == 5)
+			Out.m_Core.m_HookedPlayer = 7;
+	});
 	EXPECT_TRUE(Frame.Ready(85, 5));
 	EXPECT_FALSE(Frame.Ready(86, 5));
 	EXPECT_FALSE(Frame.Ready(85, 1));
@@ -120,6 +124,63 @@ TEST(QpiFrame, TransitiveLinksIncludeReleaseNewContactAndHammerButNotUnrelatedPl
 	EXPECT_EQ(Frame.Find(18, true), nullptr);
 	Frame.Begin();
 	EXPECT_EQ(Frame.Find(5, true), nullptr);
+}
+
+TEST(QpiFrame, MaterializesOnlyConnectedActorsAfterTheLastLinkAndNeverReusesAStaleCore)
+{
+	CQpiFrame Frame;
+	const auto Track = [&] {
+		for(int Id : {2, 3, 4, 6, 7, 8})
+			Frame.Track(Id, -1, -1, -1, -1, -1);
+	};
+	Frame.BeginRegular(12, 4).Link(4, 6);
+	auto &Links = Frame.Begin(12, 4);
+	Track();
+	Links.Link(7, 8);
+	Links.Link(8, 6);
+	Links.Link(6, 7);
+	Links.Link(7, 8);
+	Links.Link(3, 2);
+	std::vector<int> vRead;
+	const auto Read = [&](int Id, auto &Out) {
+		vRead.push_back(Id);
+		Out.m_Core.m_X = Id;
+	};
+	Frame.Publish(12, 4, false, Read);
+	EXPECT_EQ(vRead, (std::vector<int>{4, 6, 7, 8}));
+	ASSERT_NE(Frame.Find(7, false), nullptr);
+	EXPECT_EQ(Frame.Find(7, false)->m_Core.m_X, 7);
+	EXPECT_EQ(Frame.Find(3, true), nullptr);
+	Frame.Reset();
+	vRead.clear();
+	Frame.Begin(12, 4);
+	Track();
+	Frame.Publish(12, 4, false, Read);
+	EXPECT_EQ(vRead, (std::vector<int>{4}));
+	EXPECT_EQ(Frame.Find(7, true), nullptr);
+	EXPECT_EQ(Frame.Find(6, false), nullptr);
+}
+
+TEST(QpiFrame, FullChainWithReciprocalHooksAndDuplicateHitsVisitsEachIdOnce)
+{
+	CCharacterInteractions Links;
+	for(int i = 1; i < MAX_CLIENTS; ++i)
+	{
+		Links.Link(i - 1, i);
+		Links.Link(i, i - 1);
+	}
+	Links.Link(MAX_CLIENTS - 1, 0);
+	Links.Link(-1, 0);
+	Links.Link(0, MAX_CLIENTS);
+	CClientIdSet Seen;
+	Links.VisitGroup(MAX_CLIENTS - 1, [&](int Id) {
+		EXPECT_FALSE(Seen.contains(Id));
+		Seen.insert(Id);
+	});
+	EXPECT_EQ(Seen, CClientIdSet::All());
+	Links.Reset();
+	Links.VisitGroup(0, [&](int Id) { EXPECT_EQ(Id, 0); });
+	EXPECT_FALSE(Links.Linked(0, 1));
 }
 
 TEST(QpiFrame, TimeRemainsContinuousWhenSwitchingInterpolationIntervals)
@@ -141,8 +202,8 @@ TEST(QpiFrame, ARealHammerHitSurvivesReaimButThePreviousPreviewTargetDoesNot)
 	const auto Publish = [&](int Tick, int PreviewTarget) {
 		Frame.Begin(Tick, 3).Link(4, PreviewTarget);
 		for(int Id : {3, 4, 5, 6})
-			Frame.Capture(Id, -1, -1, Character);
-		Frame.Publish(Tick, 3);
+			Frame.Track(Id, -1, -1, -1, -1, -1);
+		Frame.Publish(Tick, 3, false, [&](int, auto &Out) { Out.m_Core = Character.m_Core; });
 	};
 	Publish(601, 5);
 	EXPECT_NE(Frame.Find(5, false), nullptr);
@@ -302,8 +363,8 @@ TEST(QpiFrame, RescueLinksLastUntilCorrectionButOnlyTheDisplayedIntervalCanRevea
 	Target.m_Rescuer = 5;
 	const auto Publish = [&] {
 		Frame.Begin(141, 5);
-		Frame.Capture(7, -1, -1, Target);
-		Frame.Publish(141, 5);
+		Frame.Track(7, -1, -1, -1, Target.m_PreviousRescuer, Target.m_Rescuer);
+		Frame.Publish(141, 5, true, [&](int, auto &Out) { Out.m_Core = Target.m_Core; });
 		return Frame.Find(7, false);
 	};
 	auto *pLinked = Publish();

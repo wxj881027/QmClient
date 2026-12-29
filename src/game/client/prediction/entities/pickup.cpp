@@ -10,19 +10,77 @@
 #include <game/collision.h>
 #include <game/mapitems.h>
 
+#include <iterator>
+#include <span>
+
 static constexpr int gs_PickupPhysSize = 14;
+
+// 同一批拾取物只改变角色的状态、武器和音效，角色的位置与链顺序在整个阶段内保持不变。
+struct CPickup::STickContext
+{
+	CGameWorld &m_World;
+	const bool m_Move;
+	const size_t m_NumCharacters;
+	CCharacter *m_apPlayers[2];
+	CGameWorld::SCharacterHit m_aHits[MAX_CLIENTS];
+
+	explicit STickContext(CGameWorld &World) :
+		m_World(World),
+		m_Move(World.GameTick() % static_cast<int>(World.GameTickSpeed() * 0.15f) == 0),
+		m_NumCharacters(World.m_aEntities[CGameWorld::ENTTYPE_CHARACTER].m_Count)
+	{
+		const auto &Players = World.m_aEntities[CGameWorld::ENTTYPE_CHARACTER];
+		m_apPlayers[0] = static_cast<CCharacter *>(Players.m_pFirst);
+		m_apPlayers[1] = static_cast<CCharacter *>(Players.m_pLast);
+	}
+
+	std::span<const CGameWorld::SCharacterHit> FindCharacters(vec2 Pos, float Radius)
+	{
+		if(m_NumCharacters > std::size(m_apPlayers))
+			return m_World.FindCharacters(Pos, Radius, m_aHits);
+		// 本体与分身直接按链首、链尾顺序采样。与世界查询使用相同的严格半径判定。
+		size_t Count = 0;
+		for(size_t i = 0; i < m_NumCharacters; ++i)
+		{
+			auto *pChar = m_apPlayers[i];
+			const float Distance = QmPhysics::DistanceInsideRadius(pChar->m_Pos, Pos, Radius + pChar->GetProximityRadius());
+			if(Distance >= 0.0f)
+				m_aHits[Count++] = {pChar, Distance};
+		}
+		return {m_aHits, Count};
+	}
+};
+
+void CPickup::TickBatch(CGameWorld &World, CEntity *pFirst)
+{
+	STickContext Context(World);
+	if(!Context.m_Move && !Context.m_NumCharacters)
+		return;
+	CGameWorld::CEntityIterator It(&World, pFirst);
+	It.AllowEntityRemoval();
+	while(auto *pPickup = static_cast<CPickup *>(It.Next()))
+		pPickup->TickWithContext(Context);
+}
 
 void CPickup::Tick()
 {
-	Move();
-	const auto &Config = GameWorld()->m_WorldConfig;
+	STickContext Context(*GameWorld());
+	TickWithContext(Context);
+}
+
+void CPickup::TickWithContext(STickContext &Context)
+{
+	if(Context.m_Move)
+		Move();
+	if(!Context.m_NumCharacters)
+		return;
+	const auto &Config = Context.m_World.m_WorldConfig;
 	const bool PredictDDRace = Config.m_IsDDRace && Config.m_PredictDDRace;
 	// 类型和玩法只判定一次。没有角色效果的物品仍然在上方正常随平台移动。
 	const auto ForEachCharacter = [&](auto &&Apply) {
 		const float Radius = GetProximityRadius() + ms_CollisionExtraSize;
 		const bool Switched = m_Layer == LAYER_SWITCH && m_Number > 0 && static_cast<size_t>(m_Number) < Switchers().size();
-		CGameWorld::SCharacterHit aHits[MAX_CLIENTS];
-		for(const auto &Hit : GameWorld()->FindCharacters(m_Pos, Radius, aHits))
+		for(const auto &Hit : Context.FindCharacters(m_Pos, Radius))
 		{
 			if(Config.m_IsVanilla && Hit.m_Distance >= Radius * 2)
 				continue;
@@ -130,15 +188,12 @@ void CPickup::Tick()
 
 void CPickup::Move()
 {
-	if(GameWorld()->GameTick() % (int)(GameWorld()->GameTickSpeed() * 0.15f) == 0)
+	if(Collision()->MoverSpeed(m_Pos.x, m_Pos.y, &m_Core) && !m_IsCoreActive)
 	{
-		if(Collision()->MoverSpeed(m_Pos.x, m_Pos.y, &m_Core) && !m_IsCoreActive)
-		{
-			m_IsCoreActive = true;
-			GameWorld()->PickupStartedMoving(*this);
-		}
-		m_Pos += m_Core;
+		m_IsCoreActive = true;
+		GameWorld()->PickupStartedMoving(*this);
 	}
+	m_Pos += m_Core;
 }
 
 CPickup::CPickup(CGameWorld *pGameWorld, int Id, const CPickupData *pPickup) :

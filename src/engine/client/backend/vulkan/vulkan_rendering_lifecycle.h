@@ -30,6 +30,17 @@ public:
 	[[nodiscard]] bool Complete(uint64_t Submission) const { return Submission <= m_Completed; }
 	void MarkIdle() { m_Completed = m_Submitted; }
 
+	// 在呈现或取得图像之后，目标帧常常已完成。只对尚未完成的提交进阻塞等待，
+	// 同一队列更晚的提交已确认时连驱动查询也跳过。
+	template<typename TPoll, typename TWait>
+	[[nodiscard]] VkResult Retire(uint64_t Submission, TPoll &&Poll, TWait &&Wait)
+	{
+		return Observe(Submission, [&] {
+			const VkResult State = Poll();
+			return State == VK_NOT_READY ? Wait() : State;
+		});
+	}
+
 	template<typename TObserve>
 	[[nodiscard]] VkResult Observe(uint64_t Submission, TObserve &&ObserveFence)
 	{

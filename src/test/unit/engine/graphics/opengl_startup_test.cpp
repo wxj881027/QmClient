@@ -16,6 +16,7 @@ namespace
 		using CCommandProcessorFragment_OpenGL2::AttachProgramStages;
 		using CCommandProcessorFragment_OpenGL2::CreateTileProbePixels;
 		using CCommandProcessorFragment_OpenGL3_3::QuadBatchCapacity;
+		using CCommandProcessorFragment_OpenGL3_3::RoundedBatchCapacity;
 	};
 
 	struct SShader
@@ -111,6 +112,16 @@ TEST(OpenGLStartup, InsufficientVertexUniformsAllowNoQuadBatch)
 	EXPECT_EQ(COpenGLStartupAccess::QuadBatchCapacity(0), 0);
 	EXPECT_EQ(COpenGLStartupAccess::QuadBatchCapacity(31), 0);
 	EXPECT_EQ(COpenGLStartupAccess::QuadBatchCapacity(32), 1);
+}
+
+TEST(OpenGLStartup, RoundedBatchUsesSmallerShaderBudgetAndKeepsSingleInstanceFallback)
+{
+	EXPECT_EQ(COpenGLStartupAccess::RoundedBatchCapacity(256, 224), 12u);
+	EXPECT_EQ(COpenGLStartupAccess::RoundedBatchCapacity(4096, 4096), 12u);
+	EXPECT_EQ(COpenGLStartupAccess::RoundedBatchCapacity(40, 224), 2u);
+	EXPECT_EQ(COpenGLStartupAccess::RoundedBatchCapacity(256, 54), 2u);
+	EXPECT_EQ(COpenGLStartupAccess::RoundedBatchCapacity(256, 55), 3u);
+	EXPECT_EQ(COpenGLStartupAccess::RoundedBatchCapacity(0, 0), 1u);
 }
 
 TEST(OpenGLStartup, QuadBatchCapacityRespectsUniformAndShaderLimits)

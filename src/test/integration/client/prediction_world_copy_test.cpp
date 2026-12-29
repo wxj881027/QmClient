@@ -1219,14 +1219,14 @@ TEST(PredictionWorldCharacters, MissingHookTargetRetainsItsAgeUntilTheHookIsRele
 	World.InsertEntity(pTarget);
 	auto *pHooker = new CCharacter(&World, 0, &Hooked);
 	World.InsertEntity(pHooker);
-	pTarget->m_SnapTicks = 8;
+	pTarget->SetSnapTicks(8);
 
 	World.NetObjBegin(CTeamsCore{}, 0);
 	pHooker->Keep();
 	ASSERT_TRUE(World.NetObjEnd());
 	ASSERT_EQ(World.GetCharacterById(1), pTarget);
 	EXPECT_EQ(pTarget->Core()->m_Pos, vec2(314, 92));
-	EXPECT_EQ(pTarget->m_SnapTicks, 8);
+	EXPECT_EQ(pTarget->SnapTicks(), 8);
 
 	World.NetObjBegin(CTeamsCore{}, 0);
 	pHooker->Read(&Idle, nullptr, true);

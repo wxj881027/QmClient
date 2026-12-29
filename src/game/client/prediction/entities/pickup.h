@@ -33,6 +33,10 @@ private:
 
 	// DDRace
 
+	friend class CGameWorld;
+	struct STickContext;
+	static void TickBatch(CGameWorld &World, CEntity *pFirst);
+	void TickWithContext(STickContext &Context);
 	void Move();
 	vec2 m_Core;
 	bool m_IsCoreActive;

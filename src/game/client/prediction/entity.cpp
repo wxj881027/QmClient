@@ -80,7 +80,6 @@ CEntity::CEntity(CGameWorld *pGameWorld, int ObjType, vec2 Pos, int ProximityRad
 
 	m_pPrevTypeEntity = nullptr;
 	m_pNextTypeEntity = nullptr;
-	m_SnapTicks = -1;
 
 	// DDRace
 	m_pParent = nullptr;
@@ -100,7 +99,7 @@ CEntity::CEntity(const CEntity &Other) noexcept :
 	m_Pos(Other.m_Pos),
 	m_Number(Other.m_Number),
 	m_Layer(Other.m_Layer),
-	m_SnapTicks(Other.m_SnapTicks),
+	m_SnapOffset(Other.SnapTicks()),
 	m_DestroyTick(Other.m_DestroyTick),
 	m_LastRenderTick(Other.m_LastRenderTick),
 	m_pParent(nullptr),

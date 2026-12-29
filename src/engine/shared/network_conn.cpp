@@ -142,8 +142,10 @@ int CNetConnection::PendingResendCount() const
 	return (Buffer.Last()->m_Sequence - pFirst->m_Sequence + NET_MAX_SEQUENCE) % NET_MAX_SEQUENCE + 1;
 }
 
-int CNetConnection::Flush()
+int CNetConnection::Flush(int64_t *pSentAt)
 {
+	if(pSentAt)
+		*pSentAt = -1;
 	// Only flush the connection if there is at least one chunk to flush,
 	// or if a resend should be signaled.
 	const int NumChunks = m_Construct.m_NumChunks;
@@ -154,7 +156,7 @@ int CNetConnection::Flush()
 
 	// 编码只写有效范围之外预留的令牌和独立发送缓冲。发送结束后仅重置构包游标。
 	m_Construct.m_Ack = m_Ack;
-	CNetBase::SendPacket(m_Socket, &m_PeerAddr, &m_Construct, m_SecurityToken, m_Sixup, m_QmUpstreamCopies);
+	CNetBase::SendPacket(m_Socket, &m_PeerAddr, &m_Construct, m_SecurityToken, m_Sixup, m_QmUpstreamCopies, pSentAt);
 	m_LastSendTime = time_get();
 	m_Construct.m_Flags = 0;
 	m_Construct.m_NumChunks = 0;

@@ -887,6 +887,38 @@ TEST(NetPacketRead, ConnectedChunksBorrowUncompressedWireBytesUntilTheLastChunk)
 	}
 }
 
+TEST(NetPacketRead, DatagramTimeBelongsToTheWholeValidatedPacketNotToTheChunk)
+{
+	NETADDR Addr{};
+	Addr.type = NETTYPE_IPV4;
+	CNetConnection Connection;
+	Connection.Init(nullptr, false);
+	Connection.DirectInit(Addr, NET_SECURITY_TOKEN_UNSUPPORTED, NET_TOKEN_NONE, false);
+	unsigned char aWire[] = {0, 0, 2, 0, 1, 'a', 0, 1, 'b'};
+	CPacketChunkUnpacker Reader;
+	CNetChunk Chunk{};
+	bool Sixup = false;
+	SECURITY_TOKEN Security, Response;
+	for(const int64_t At : {1200, 1860})
+	{
+		ASSERT_TRUE(Reader.ReadPacket(aWire, sizeof(aWire), Sixup, &Security, &Response));
+		EXPECT_EQ(Reader.ReceivedAt(), -1);
+		ASSERT_TRUE(Reader.AcceptPacket(Addr, Connection, 0, Security, Response, At));
+		ASSERT_TRUE(Reader.UnpackNextChunk(&Chunk));
+		EXPECT_EQ(Reader.ReceivedAt(), At);
+		ASSERT_TRUE(Reader.UnpackNextChunk(&Chunk));
+		EXPECT_EQ(Reader.ReceivedAt(), At);
+		EXPECT_FALSE(Reader.UnpackNextChunk(&Chunk));
+		EXPECT_EQ(Reader.ReceivedAt(), -1);
+	}
+	ASSERT_TRUE(Reader.ReadPacket(aWire, sizeof(aWire), Sixup, &Security, &Response));
+	ASSERT_TRUE(Reader.AcceptPacket(Addr, Connection, 0, Security, Response, 2100));
+	ASSERT_TRUE(Reader.UnpackNextChunk(&Chunk));
+	Connection.Reset();
+	EXPECT_FALSE(Reader.UnpackNextChunk(&Chunk));
+	EXPECT_EQ(Reader.ReceivedAt(), -1);
+}
+
 TEST(NetPacketRead, LegacyTokenIsCheckedAndRemovedBeforeTheChunkBoundary)
 {
 	constexpr SECURITY_TOKEN Token = 0x23456789;
@@ -1086,6 +1118,49 @@ TEST(CNetResendQueue, ResumedConnectionOwnsTheTransferredReliableChunks)
 	EXPECT_EQ(Old.PendingResendCount(), 8);
 }
 
+TEST_F(CClientReceiveQueues, OnlySubmittedDataGetsATimestampAcrossFlushesAndCopies)
+{
+	InitNetBase();
+	CNetConnection Connection;
+	Connection.Init(m_Sender.get(), false);
+	Connection.DirectInit(m_Target, NET_SECURITY_TOKEN_UNSUPPORTED, NET_TOKEN_NONE, false);
+	Connection.SetQmUpstreamCopies(3);
+	int64_t SentAt = 123;
+	EXPECT_EQ(Connection.Flush(&SentAt), 0);
+	EXPECT_EQ(SentAt, -1);
+	ASSERT_EQ(Connection.QueueChunk(0, 1, "q"), 0);
+	const int64_t Before = time_get_impl();
+	ASSERT_EQ(Connection.Flush(&SentAt), 1);
+	EXPECT_GE(SentAt, Before);
+	EXPECT_LE(SentAt, time_get_impl());
+	for(int Copy = 0; Copy < 3; ++Copy)
+	{
+		ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+		NETADDR Peer{};
+		unsigned char *pWire = nullptr;
+		ASSERT_GT(net_udp_recv(m_Dummy.get(), &Peer, &pWire), 0);
+	}
+	EXPECT_EQ(Connection.Flush(&SentAt), 0);
+	EXPECT_EQ(SentAt, -1);
+}
+
+TEST_F(CClientReceiveQueues, FailedUdpSubmissionNeverStampsAnInputAsSent)
+{
+	InitNetBase();
+	NETADDR WrongFamily{};
+	ASSERT_EQ(net_addr_from_str(&WrongFamily, "[::1]"), 0);
+	WrongFamily.port = m_Target.port;
+	CNetConnection Connection;
+	Connection.Init(m_Sender.get(), false);
+	Connection.DirectInit(WrongFamily, NET_SECURITY_TOKEN_UNSUPPORTED, NET_TOKEN_NONE, false);
+	ASSERT_EQ(Connection.QueueChunk(0, 1, "q"), 0);
+	int64_t SentAt = 123;
+	// 保持连接层的已处理分块计数，只有实际成功提交才允许输入环记录网络样本。
+	EXPECT_EQ(Connection.Flush(&SentAt), 1);
+	EXPECT_EQ(SentAt, -1);
+	EXPECT_FALSE(Connection.HasPendingPacketData());
+}
+
 TEST_F(CClientReceiveQueues, FailedReliableEnqueueDoesNotReserveSequenceOrForgetOldestBytes)
 {
 	InitNetBase();
@@ -1148,6 +1223,9 @@ TEST_F(CClientReceiveQueues, ClientDrainsBorrowedChunksBeforeReadingAnotherDatag
 	}
 	ASSERT_EQ(Received, 1);
 	ASSERT_EQ(Client.State(), NETSTATE_ONLINE);
+	const int64_t FirstRead = Client.ReceivedAt();
+	ASSERT_GE(FirstRead, 0);
+	EXPECT_LE(FirstRead, time_get_impl());
 	ASSERT_TRUE(Client.HasBufferedPacket());
 	EXPECT_FALSE(Drained);
 	ASSERT_EQ(net_udp_send(m_Dummy.get(), &Peer, aSecond, sizeof(aSecond)), (int)sizeof(aSecond));
@@ -1156,11 +1234,26 @@ TEST_F(CClientReceiveQueues, ClientDrainsBorrowedChunksBeforeReadingAnotherDatag
 	EXPECT_EQ(mem_comp(Chunk.m_pData, "a", 1), 0);
 	ASSERT_EQ(Client.Recv(&Chunk, &Token, false, &Drained), 1);
 	EXPECT_EQ(mem_comp(Chunk.m_pData, "b", 1), 0);
+	EXPECT_EQ(Client.ReceivedAt(), FirstRead);
 	EXPECT_FALSE(Client.HasBufferedPacket());
 	ASSERT_EQ(Client.Recv(&Chunk, &Token, false, &Drained), 1);
 	EXPECT_EQ(mem_comp(Chunk.m_pData, "c", 1), 0);
+	EXPECT_GE(Client.ReceivedAt(), FirstRead);
 	EXPECT_TRUE(Client.HasBufferedPacket());
+
+	const int64_t Before = time_get_impl();
+	CNetChunk Reply{};
+	Reply.m_Flags = NETSENDFLAG_FLUSH;
+	Reply.m_DataSize = 1;
+	Reply.m_pData = "q";
+	int64_t SentAt = -1;
+	ASSERT_EQ(Client.Send(&Reply, &SentAt), 0);
+	EXPECT_GE(SentAt, Before);
+	EXPECT_LE(SentAt, time_get_impl());
 	Client.Close();
+	EXPECT_EQ(Client.ReceivedAt(), -1);
+	EXPECT_LT(Client.Send(&Reply, &SentAt), 0);
+	EXPECT_EQ(SentAt, -1);
 	EXPECT_FALSE(Client.HasBufferedPacket());
 	ASSERT_TRUE(Client.Open(Bind));
 	EXPECT_EQ(Client.Recv(&Chunk, &Token, false, &Drained), 0);

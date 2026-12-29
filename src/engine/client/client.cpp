@@ -867,6 +867,13 @@ CClient::~CClient()
 // ----- send functions -----
 int CClient::SendMsg(int Conn, CMsgPacker *pMsg, int Flags)
 {
+	return SendMsgImpl(Conn, pMsg, Flags, nullptr);
+}
+
+int CClient::SendMsgImpl(int Conn, CMsgPacker *pMsg, int Flags, int64_t *pSentAt)
+{
+	if(pSentAt)
+		*pSentAt = -1;
 	CNetChunk Packet;
 
 	if(State() == IClient::STATE_OFFLINE)
@@ -900,7 +907,7 @@ int CClient::SendMsg(int Conn, CMsgPacker *pMsg, int Flags)
 
 	if(!(Flags & MSGFLAG_NOSEND))
 	{
-		return m_aNetClient[Conn].Send(&Packet);
+		return m_aNetClient[Conn].Send(&Packet, pSentAt);
 	}
 
 	return 0;
@@ -1145,14 +1152,14 @@ void CClient::UpdateGamePing()
 			const CUuid Uuid = RandomUuid();
 			CMsgPacker Msg(NETMSG_PINGEX, true);
 			Msg.AddRaw(&Uuid, sizeof(Uuid));
-			SendMsg(Conn, &Msg, MSGFLAG_FLUSH);
 			Probe.Begin(Uuid, Now, Frequency);
+			SendMsgImpl(Conn, &Msg, MSGFLAG_FLUSH, &Probe.m_SentAt);
 		}
 		else
 		{
 			CMsgPacker Msg(NETMSG_PING, true);
-			SendMsg(Conn, &Msg, MSGFLAG_FLUSH);
 			Probe.BeginLegacy(Now, Frequency);
+			SendMsgImpl(Conn, &Msg, MSGFLAG_FLUSH, &Probe.m_SentAt);
 		}
 	}
 }
@@ -1170,7 +1177,7 @@ int CClient::PendingResendCount() const
 	return m_aNetClient[g_Config.m_ClDummy].PendingResendCount();
 }
 
-bool CClient::SendInputPacket(int Conn, int AckTick, int InputTick, std::span<const int> Payload)
+std::optional<int64_t> CClient::SendInputPacket(int Conn, int AckTick, int InputTick, std::span<const int> Payload)
 {
 	CMsgPacker Msg(NETMSG_INPUT, true);
 	Msg.AddInt(AckTick);
@@ -1178,7 +1185,10 @@ bool CClient::SendInputPacket(int Conn, int AckTick, int InputTick, std::span<co
 	Msg.AddInt(static_cast<int>(Payload.size_bytes()));
 	for(int Word : Payload)
 		Msg.AddInt(Word);
-	return SendMsg(Conn, &Msg, MSGFLAG_FLUSH) == 0;
+	int64_t SentAt = -1;
+	if(SendMsgImpl(Conn, &Msg, MSGFLAG_FLUSH, &SentAt) != 0 || SentAt < 0)
+		return std::nullopt;
+	return SentAt;
 }
 
 void CClient::RequestSnapshot(int Conn)
@@ -1234,7 +1244,7 @@ void CClient::SendInput(bool RecoveryOnly)
 			if(Count > FLAGS_OFFSET && IsSixup())
 				Payload[FLAGS_OFFSET] = PlayerFlags_SixToSeven(Payload[FLAGS_OFFSET]);
 
-			Ring.Send(InputTick, {PredictedTime, Margin, Now}, Stream.AckTick(), Count, [&](int Ack, int Tick, std::span<const int> Data) {
+			Ring.Send(InputTick, {PredictedTime, Margin}, Stream.AckTick(), Count, [&](int Ack, int Tick, std::span<const int> Data) {
 				return SendInputPacket(Conn, Ack, Tick, Data);
 			});
 			// ugly workaround for dummy. we need to send input with dummy to prevent
@@ -3075,6 +3085,8 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 	if(Conn < 0 || Conn >= NUM_DUMMIES)
 		return;
 
+	// 翻译和游戏回调可能重入收包，先取得原数据报独立的时间戳。
+	const int64_t ReceivedAt = m_aNetClient[Conn].ReceivedAt();
 	CUnpacker Unpacker;
 	Unpacker.Reset(pPacket->m_pData, pPacket->m_DataSize);
 	CMsgPacker Packer(NETMSG_EX, true);
@@ -3354,10 +3366,11 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			if(Conn == CONN_MAIN && m_LinkProbeTracker.Confirm(*pId))
 				return;
 			const int64_t Now = time_get();
-			m_aGamePingProbes[Conn].HandlePong(*pId, Now, time_freq());
-			if(Conn == CONN_MAIN && m_ServerCapabilities.m_PingEx && m_CurrentServerCurrentPingTime >= 0 && *pId == m_CurrentServerPingUuid)
+			m_aGamePingProbes[Conn].HandlePong(*pId, ReceivedAt, time_freq(), Now);
+			if(Conn == CONN_MAIN && m_ServerCapabilities.m_PingEx && m_CurrentServerCurrentPingTime >= 0 &&
+				ReceivedAt >= m_CurrentServerCurrentPingTime && *pId == m_CurrentServerPingUuid)
 			{
-				int LatencyMs = (Now - m_CurrentServerCurrentPingTime) * 1000 / time_freq();
+				int LatencyMs = (ReceivedAt - m_CurrentServerCurrentPingTime) * 1000 / time_freq();
 				const NETADDR *pServerAddr = ServerAddress();
 				if(pServerAddr)
 					m_ServerBrowser.SetCurrentServerPing(*pServerAddr, LatencyMs);
@@ -3522,9 +3535,9 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 		else if(Msg == NETMSG_PING_REPLY)
 		{
 			if(Conn < NUM_DUMMIES)
-				m_aGamePingProbes[Conn].HandleLegacyPong(time_get(), time_freq());
+				m_aGamePingProbes[Conn].HandleLegacyPong(ReceivedAt, time_freq(), time_get());
 			float RttMs;
-			if(Conn == CONN_MAIN && m_ManualPingProbe.HandlePong(time_get(), time_freq(), RttMs))
+			if(Conn == CONN_MAIN && m_ManualPingProbe.HandlePong(ReceivedAt, time_freq(), RttMs))
 			{
 				char aBuf[256];
 				str_format(aBuf, sizeof(aBuf), "latency %.2f", RttMs);
@@ -3540,31 +3553,35 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 				return;
 			}
 
-			int64_t Now = time_get();
+			const int64_t Now = time_get();
+			const bool Precision = g_Config.m_QmQpi != 0;
+			const auto *pSent = m_aInputs[Conn].FeedbackFor(InputPredTick, ReceivedAt, Precision);
+			if(!pSent)
+				return;
 
-			// adjust our prediction time
-			int64_t Target = 0;
-			const auto &Inputs = m_aInputs[Conn];
-			if(const auto *pSent = g_Config.m_QmQpi ? Inputs.FirstSentAt(InputPredTick) : Inputs.SentAt(InputPredTick))
+			// 先复制控制样本，外部回调不能借用之后可能重写的环形槽。
+			const auto Sent = *pSent;
+			const uint64_t Generation = m_aSnapshotStreams[Conn].Generation();
+			m_InputTiming.SetPrecision(Precision);
+			const int SentMarginMs = (int)(Sent.m_PredictionMargin / (time_freq() / 1000));
+			const bool Adaptive = m_ServerCapabilities.m_SyncWeaponInput && g_Config.m_QmAutoMargin && !g_Config.m_QmSmoothPredictionMargin;
+			// 余量控制器与游戏时钟按帧取样。当前帧内刚出队的回包不能带入未来时间，
+			// 跨帧才处理的旧分块也不能伪装成本帧刚收到的样本。
+			const auto ObservedAt = std::chrono::nanoseconds(std::min(Now, ReceivedAt));
+			const auto Reply = m_InputTiming.Observe(Conn, InputPredTick, SentMarginMs, TimeLeft, ObservedAt, Adaptive, DummyConnected());
+			if(Reply.m_CurrentView && Conn == g_Config.m_ClDummy)
 			{
-				m_InputTiming.SetPrecision(g_Config.m_QmQpi != 0);
-				const int SentMarginMs = (int)(pSent->m_PredictionMargin / (time_freq() / 1000));
-				const bool Adaptive = m_ServerCapabilities.m_SyncWeaponInput && g_Config.m_QmAutoMargin && !g_Config.m_QmSmoothPredictionMargin;
-				const auto Reply = m_InputTiming.Observe(Conn, InputPredTick, SentMarginMs, TimeLeft, std::chrono::nanoseconds(Now), Adaptive, DummyConnected());
-				if(Reply.m_CurrentView && Conn == g_Config.m_ClDummy)
-					GameClient()->OnInputTiming(Conn, InputPredTick, TimeLeft);
-				if(!Reply.m_CorrectClock)
-				{
-					// 时钟不重复校正，但保留真实的到达余量供网络图表查看。
-					m_aInputtimeMarginGraphs[Conn].Add(TimeLeft, TimeLeft < 0 ? ColorRGBA(1.0f, 0.0f, 0.0f, 0.75f) : ColorRGBA(0.0f, 1.0f, 0.0f, 0.75f));
+				GameClient()->OnInputTiming(Conn, InputPredTick, TimeLeft);
+				if(Generation != m_aSnapshotStreams[Conn].Generation())
 					return;
-				}
-				Target = pSent->m_PredictedTime + (Now - pSent->m_Time);
-				if(g_Config.m_QmSmoothPredictionMargin)
-					Target = Target - (int64_t)((TimeLeft / 1000.0f) * time_freq()) + pSent->m_PredictionMargin;
-				else
-					Target = Target - (int64_t)((TimeLeft / 1000.0f) * time_freq());
 			}
+			if(!Reply.m_CorrectClock)
+			{
+				// 时钟不重复校正，但保留真实的到达余量供网络图表查看。
+				m_aInputtimeMarginGraphs[Conn].Add(TimeLeft, TimeLeft < 0 ? ColorRGBA(1.0f, 0.0f, 0.0f, 0.75f) : ColorRGBA(0.0f, 1.0f, 0.0f, 0.75f));
+				return;
+			}
+			const int64_t Target = Sent.ClockTarget(Now, int64_t{TimeLeft} * (time_freq() / 1000), g_Config.m_QmSmoothPredictionMargin);
 
 			if(Target)
 			{
@@ -3575,7 +3592,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 		}
 		else if(Msg == NETMSG_SNAP || Msg == NETMSG_SNAPSINGLE || Msg == NETMSG_SNAPEMPTY)
 		{
-			ReceiveSnapshot(Conn, Dummy, Msg, Unpacker);
+			ReceiveSnapshot(Conn, Dummy, Msg, Unpacker, ReceivedAt);
 		}
 		else if(Conn == CONN_MAIN && Msg == NETMSG_RCONTYPE)
 		{
@@ -3650,7 +3667,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 	}
 }
 
-void CClient::ReceiveSnapshot(int Conn, bool Dummy, int Msg, CUnpacker &Unpacker)
+void CClient::ReceiveSnapshot(int Conn, bool Dummy, int Msg, CUnpacker &Unpacker, int64_t ReceivedAt)
 {
 	// 旧连接残留的数据不能写入回放、合影或正在退出的会话。
 	const bool Accepting = State() == IClient::STATE_ONLINE ||
@@ -3694,10 +3711,10 @@ void CClient::ReceiveSnapshot(int Conn, bool Dummy, int Msg, CUnpacker &Unpacker
 	}
 	const auto Complete = m_aSnapshotStreams[Conn].Receive({GameTick, DeltaTick, Crc, NumParts, Part, {pData, (size_t)PartSize}});
 	if(Complete)
-		ApplySnapshot(Conn, Dummy, GameTick, DeltaTick, Crc, Msg != NETMSG_SNAPEMPTY, *Complete);
+		ApplySnapshot(Conn, Dummy, GameTick, DeltaTick, Crc, Msg != NETMSG_SNAPEMPTY, *Complete, ReceivedAt);
 }
 
-void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, unsigned Crc, bool CheckCrc, std::span<const unsigned char> Compressed)
+void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, unsigned Crc, bool CheckCrc, std::span<const unsigned char> Compressed, int64_t ReceivedAt)
 {
 	auto &Stream = m_aSnapshotStreams[Conn];
 	const uint64_t Generation = Stream.Generation();
@@ -3732,7 +3749,7 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 
 	using EStore = client_snapshot::CStream::EStore;
 	const int PreviousCrcErrors = Stream.CrcErrors();
-	const auto Result = Stream.Store(GameTick, DeltaTick, *Raw.AsSnapshot(), SnapSize, CheckCrc ? std::optional(Crc) : std::nullopt, Translate, time_get);
+	const auto Result = Stream.Store(GameTick, DeltaTick, *Raw.AsSnapshot(), SnapSize, CheckCrc ? std::optional(Crc) : std::nullopt, Translate, [ReceivedAt] { return ReceivedAt; });
 	switch(Result.m_Status)
 	{
 	case EStore::INVALID:
@@ -3762,20 +3779,11 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 		if(!Stream.IsCurrent(Generation, GameTick))
 			return;
 	}
-	if(!Dummy)
-	{
-		const int DemoSize = DemoSnapshot.Record(*GameClient(), DemoRecorders(), GameTick, SnapSize, Conn, IsSixup());
-		if(DemoSize < 0)
-			dbg_msg("sixup", "demo snapshot failed. error=%d", DemoSize);
-	}
-
-	if(!Stream.IsCurrent(Generation, GameTick))
-		return;
 	const uint64_t Received = Stream.Stats().m_SnapshotCount;
 	if(Conn == CONN_MAIN && State() == IClient::STATE_LOADING &&
 		Received == 1 && GameTick >= MIN_TICK && GameTick <= MAX_TICK)
 	{
-		// 首份快照已入库，用中立输入确认它，让服务端可以发送后续增量。
+		// 首份快照已校验、翻译并入库。录像写盘前先用中立输入确认，尽早允许服务端发送后续增量。
 		const CNetObj_PlayerInput Input = {0, 0, -1};
 		const auto aInput = std::bit_cast<std::array<int, sizeof(Input) / sizeof(int)>>(Input);
 		static_assert(aInput.size() == MIN_INPUT_SIZE);
@@ -3786,7 +3794,19 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 		for(const int Value : aInput)
 			InputMsg.AddInt(Value);
 		SendMsg(Conn, &InputMsg, MSGFLAG_FLUSH);
+		if(!Stream.IsCurrent(Generation, GameTick))
+			return;
 	}
+
+	if(!Dummy)
+	{
+		const int DemoSize = DemoSnapshot.Record(*GameClient(), DemoRecorders(), GameTick, SnapSize, Conn, IsSixup());
+		if(DemoSize < 0)
+			dbg_msg("sixup", "demo snapshot failed. error=%d", DemoSize);
+	}
+
+	if(!Stream.IsCurrent(Generation, GameTick))
+		return;
 
 	// TClient
 	if(!m_aExecuteOnJoinDone[Conn] && Received > static_cast<uint64_t>(g_Config.m_QmExecuteOnJoinDelay))
@@ -3803,11 +3823,12 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 	// we got two snapshots until we see us self as connected
 	if(Received == 2)
 	{
-		m_aGameTime[Conn].Init((GameTick - 1) * time_freq() / GameTickSpeed());
+		const auto Clock = Stream.ClockSample(time_get(), time_freq());
+		m_aGameTime[Conn].Init(Clock.m_Previous);
 		// 共享时钟只由主号初始化，与此时正在显示哪一个角色无关。
 		if(Conn == CONN_MAIN)
 		{
-			m_PredictedTime.Init(GameTick * time_freq() / GameTickSpeed());
+			m_PredictedTime.Init(Clock.m_Current);
 			m_PredictedTime.SetAdjustSpeed(CSmoothTime::ADJUSTDIRECTION_UP, 1000.0f);
 			UpdatePredictionMargin();
 			m_PredictedTime.UpdateMargin(m_PredictionMargin.count());
@@ -3844,11 +3865,12 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 	// adjust game time
 	if(Received > 2)
 	{
-		int64_t Now = m_aGameTime[Conn].Get(time_get());
-		int64_t TickStart = GameTick * time_freq() / GameTickSpeed();
-		int64_t TimeLeft = (TickStart - Now) * 1000 / time_freq();
+		const int64_t FrameTime = time_get();
+		const auto Clock = Stream.ClockSample(FrameTime, time_freq());
+		const int64_t Now = m_aGameTime[Conn].Get(FrameTime);
+		const int64_t TimeLeft = (Clock.m_Current - Now) * 1000 / time_freq();
 		m_aLastGameTimeMarginMs[Conn] = (float)TimeLeft;
-		m_aGameTime[Conn].Update(&m_aGametimeMarginGraphs[Conn], (GameTick - 1) * time_freq() / GameTickSpeed(), TimeLeft, CSmoothTime::ADJUSTDIRECTION_DOWN);
+		m_aGameTime[Conn].Update(&m_aGametimeMarginGraphs[Conn], Clock.m_Previous, TimeLeft, CSmoothTime::ADJUSTDIRECTION_DOWN);
 	}
 
 	if(Received > static_cast<uint64_t>(GameTickSpeed()) && !m_aDidPostConnect[Conn])
@@ -5184,14 +5206,14 @@ void CClient::Update()
 					const NETADDR *pServerAddr = ServerAddress();
 					if(pServerAddr)
 						m_ServerBrowser.RequestCurrentServerWithRandomToken(*pServerAddr, &m_CurrentServerPingBasicToken, &m_CurrentServerPingToken);
+					m_CurrentServerCurrentPingTime = NowPing;
 				}
 				else
 				{
 					CMsgPacker Msg(NETMSG_PINGEX, true);
 					Msg.AddRaw(&m_CurrentServerPingUuid, sizeof(m_CurrentServerPingUuid));
-					SendMsg(CONN_MAIN, &Msg, MSGFLAG_FLUSH);
+					SendMsgImpl(CONN_MAIN, &Msg, MSGFLAG_FLUSH, &m_CurrentServerCurrentPingTime);
 				}
-				m_CurrentServerCurrentPingTime = NowPing;
 				m_CurrentServerNextPingTime = NowPing + 600 * Freq; // ping every 10 minutes
 			}
 
@@ -6840,19 +6862,21 @@ void CClient::Con_Ping(IConsole::IResult *pResult, void *pUserData)
 		if(Probe.m_Legacy)
 		{
 			pSelf->m_ManualPingProbe.m_StartTime = Probe.m_StartTime;
+			pSelf->m_ManualPingProbe.m_SentAt = Probe.m_SentAt;
 			return;
 		}
 
 		CMsgPacker Msg(NETMSG_PING, true);
-		pSelf->SendMsg(CONN_MAIN, &Msg, MSGFLAG_FLUSH);
 		Probe.BeginLegacy(Now, time_freq());
+		pSelf->SendMsgImpl(CONN_MAIN, &Msg, MSGFLAG_FLUSH, &Probe.m_SentAt);
+		pSelf->m_ManualPingProbe.m_SentAt = Probe.m_SentAt;
 		return;
 	}
 	if(!pSelf->m_ManualPingProbe.Begin(Now))
 		return;
 
 	CMsgPacker Msg(NETMSG_PING, true);
-	pSelf->SendMsg(CONN_MAIN, &Msg, MSGFLAG_FLUSH);
+	pSelf->SendMsgImpl(CONN_MAIN, &Msg, MSGFLAG_FLUSH, &pSelf->m_ManualPingProbe.m_SentAt);
 }
 
 void CClient::ConNetReset(IConsole::IResult *pResult, void *pUserData)

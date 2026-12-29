@@ -116,7 +116,6 @@ private:
 			return {Draw.m_pVertices, ELayout::SURFACE, EPrimitiveType::QUADS, Draw.VertexCount()};
 		}
 		case T::CMD_RENDER_MEDIA_ISLAND_SDF: return Standard<T::SCommand_RenderMediaIslandSdf>(Command);
-		case T::CMD_RENDER_ROUNDED_RECT_SDF: return Standard<T::SCommand_RenderRoundedRectSdf>(Command);
 		case T::CMD_RENDER_PROCEDURAL_RING: return Instances<T::SCommand_RenderProceduralRing>(Command, ELayout::RING);
 		case T::CMD_RENDER_PROCEDURAL_ENTITY_BATCH: return Instances<T::SCommand_RenderProceduralEntityBatch>(Command, ELayout::ENTITY);
 		default: return {};

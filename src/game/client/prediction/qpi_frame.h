@@ -6,9 +6,9 @@
 #include <generated/protocol.h>
 
 #include <game/client/client_scene_time.h>
+#include <game/gamecore.h>
 
 #include <array>
-#include <bitset>
 
 // 常规预测保留原来两帧。只额外保存下一个 tick 的紧凑渲染字段，切换插值区间无需再做物理模拟。
 class CQpiFrame
@@ -35,12 +35,19 @@ private:
 	int m_RegularLocalId = -1;
 	CCharacterInteractions m_Interactions;
 	std::array<SCharacter, MAX_CLIENTS> m_aCharacters{};
-	std::bitset<MAX_CLIENTS> m_Present;
+	CClientIdSet m_Present;
+	CClientIdSet m_Linked;
 	int m_LocalId = -1;
 	int m_Tick = -1;
 
 public:
 	void Invalidate() { m_Tick = -1; }
+	void Reset()
+	{
+		Invalidate();
+		m_RegularTick = -1;
+		m_RegularLocalId = -1;
+	}
 	bool Ready(int Tick, int LocalId) const { return Tick >= 0 && m_Tick == Tick && m_LocalId == LocalId; }
 
 	CCharacterInteractions &BeginRegular(int Tick, int LocalId)
@@ -60,31 +67,42 @@ public:
 			m_Interactions = m_RegularInteractions;
 		else
 			m_Interactions.Reset();
-		m_Present.reset();
+		m_Present.clear();
 		return m_Interactions;
 	}
 
-	void Capture(int Id, int PreviousTarget, int CurrentTarget, const SCharacter &Character)
+	void Track(int Id, int PreviousTarget, int CurrentTarget, int FutureTarget, int PreviousRescuer, int Rescuer)
 	{
-		m_aCharacters[Id] = Character;
-		m_Present.set(Id);
-		// 救援可能早于常规末拍。仅预览命中时关联两人的运动，解冻外观仍按当前区间选择。
-		m_Interactions.Link(Id, Character.m_PreviousRescuer);
-		m_Interactions.Link(Id, Character.m_Rescuer);
+		m_Present.insert(Id);
+		auto &Character = m_aCharacters[Id];
+		Character.m_PreviousRescuer = PreviousRescuer;
+		Character.m_Rescuer = Rescuer;
+		m_Interactions.Link(Id, PreviousRescuer);
+		m_Interactions.Link(Id, Rescuer);
 		m_Interactions.Link(Id, PreviousTarget);
 		m_Interactions.Link(Id, CurrentTarget);
-		m_Interactions.Link(Id, Character.m_Core.m_HookedPlayer);
+		m_Interactions.Link(Id, FutureTarget);
 	}
 
-	void Publish(int Tick, int LocalId)
+	template<typename F>
+	void Publish(int Tick, int LocalId, bool All, F &&Read)
 	{
+		// 先收齐物理接触和跨拍挂钩，再决定需要提取哪些角色。后加入的桥接者也能连通整组。
+		m_Linked.clear();
+		m_Interactions.VisitGroup(LocalId, [&](int Id) {
+			if(m_Present.contains(Id))
+				m_Linked.insert(Id);
+		});
+		if(!All)
+			m_Present = m_Linked;
+		m_Present.VisitSnapshot([&](int Id) { Read(Id, m_aCharacters[Id]); });
 		m_LocalId = LocalId;
 		m_Tick = Tick;
 	}
 
 	const SCharacter *Find(int Id, bool All) const
 	{
-		if(m_Tick < 0 || Id < 0 || Id >= MAX_CLIENTS || !m_Present[Id] || (!All && !m_Interactions.Linked(m_LocalId, Id)))
+		if(m_Tick < 0 || !(All ? m_Present : m_Linked).contains(Id))
 			return nullptr;
 		return &m_aCharacters[Id];
 	}

@@ -32,6 +32,7 @@ public:
 	}
 
 	int m_LocData;
+	unsigned m_BatchCapacity = 1;
 };
 
 class CGLSLProceduralRingProgram : public CGLSLTWProgram

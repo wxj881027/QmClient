@@ -36,6 +36,68 @@ namespace
 	};
 }
 
+TEST_F(CGraphicsCommandBatchTest, RoundedInstancesKeepOriginalExtentsAndIndependentStyles)
+{
+	using TRect = CCommandBuffer::SCommand_RenderRoundedRectSdf;
+	TRect Rect;
+	Rect.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Rect.m_State.m_ScreenBR = {1920.f, 1080.f};
+	Rect.m_pInstances = static_cast<TRect::SInstance *>(m_Buffer.AllocData(sizeof(TRect::SInstance)));
+	ASSERT_NE(Rect.m_pInstances, nullptr);
+	IGraphics::SRoundedRectSdfParams Params{};
+	Params.m_Rect = {2.25f, -4.5f, 71.5f, 16.75f};
+	Params.m_Params.z = 2.5f;
+	Params.m_ShapeParams = {4.f, 1.75f, 0.f, 0.f};
+	Params.m_FillColor = {1.f, .5f, 0.f, .75f};
+	Rect.m_pInstances->Set(Params);
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Rect));
+
+	auto *pNext = m_Buffer.AppendInstances(Rect);
+	ASSERT_NE(pNext, nullptr);
+	Params.m_Params.z = -2.f;
+	Params.m_GradientParams2.y = 1.f;
+	pNext->Set(Params);
+
+	const auto &Recorded = *static_cast<const TRect *>(m_Buffer.Head());
+	ASSERT_EQ(Recorded.m_Count, 2u);
+	const auto &First = Recorded.m_pInstances[0].m_Data;
+	EXPECT_EQ(First.m_Rect, vec4(-.25f, -7.f, 71.5f, 16.75f));
+	EXPECT_EQ(First.m_ShapeParams, vec4(4.f, 1.75f, 76.25f, 14.75f));
+	EXPECT_EQ(First.m_FillColor, Params.m_FillColor);
+	EXPECT_EQ(First.m_GradientParams2.y, 0.f);
+	const auto &Last = Recorded.m_pInstances[1].m_Data;
+	EXPECT_EQ(Last.m_Rect, Params.m_Rect);
+	EXPECT_EQ(Last.m_ShapeParams, vec4(4.f, 1.75f, 73.75f, 12.25f));
+	EXPECT_EQ(Last.m_GradientParams2.y, 1.f);
+	EXPECT_EQ(Params.m_ShapeParams, vec4(4.f, 1.75f, 0.f, 0.f));
+}
+
+TEST_F(CGraphicsCommandBatchTest, RoundedRunStopsAtMissingTextureClipViewAndCapacity)
+{
+	using TRect = CCommandBuffer::SCommand_RenderRoundedRectSdf;
+	TRect Rect;
+	Rect.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Rect.m_State.m_ScreenBR = {1920.f, 1080.f};
+	Rect.m_pInstances = static_cast<TRect::SInstance *>(m_Buffer.AllocData(sizeof(TRect::SInstance)));
+	ASSERT_NE(Rect.m_pInstances, nullptr);
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Rect));
+
+	auto Different = Rect;
+	Different.m_Textured = true;
+	EXPECT_EQ(m_Buffer.AppendInstances(Different), nullptr);
+	Different = Rect;
+	Different.m_State.m_ClipEnable = true;
+	EXPECT_EQ(m_Buffer.AppendInstances(Different), nullptr);
+	Different = Rect;
+	Different.m_State.m_ScreenBR.x = 640.f;
+	EXPECT_EQ(m_Buffer.AppendInstances(Different), nullptr);
+	for(unsigned i = 1; i < TRect::MAX_INSTANCES; ++i)
+		ASSERT_EQ(m_Buffer.AppendInstances(Rect), Rect.m_pInstances + i);
+	EXPECT_EQ(m_Buffer.AppendInstances(Rect), nullptr);
+	EXPECT_EQ(static_cast<const TRect *>(m_Buffer.Head())->m_Count, TRect::MAX_INSTANCES);
+	EXPECT_EQ(m_Buffer.m_DataBuffer.DataUsed(), TRect::MAX_INSTANCES * sizeof(TRect::SInstance));
+}
+
 TEST_F(CGraphicsCommandBatchTest, AppendRingStopsAtProjectionDataGapAndPageBoundaries)
 {
 	using TRing = CCommandBuffer::SCommand_RenderProceduralRing;

@@ -3635,28 +3635,8 @@ void CGraphics_Threaded::RenderRoundedRectSdf(const IGraphics::SRoundedRectSdfPa
 	// 后端因此继续选无采样器管线，纯色圆角不受影响。
 	if(!Textured)
 		Cmd.m_State.m_Texture = -1;
-	Cmd.m_Params = Params;
-
-	const float Padding = std::max(0.0f, Params.m_Params.z);
-	CCommandBuffer::SVertex aVertices[4]{};
-	aVertices[0].m_Pos = vec2(Rect.x - Padding, Rect.y - Padding);
-	aVertices[1].m_Pos = vec2(Rect.x + Rect.z + Padding, Rect.y - Padding);
-	aVertices[2].m_Pos = vec2(Rect.x + Rect.z + Padding, Rect.y + Rect.w + Padding);
-	aVertices[3].m_Pos = vec2(Rect.x - Padding, Rect.y + Rect.w + Padding);
-	aVertices[0].m_Tex = vec2(0.0f, 0.0f);
-	aVertices[1].m_Tex = vec2(1.0f, 0.0f);
-	aVertices[2].m_Tex = vec2(1.0f, 1.0f);
-	aVertices[3].m_Tex = vec2(0.0f, 1.0f);
-	for(auto &Vertex : aVertices)
-		Vertex.m_Color = CCommandBuffer::SColor(255, 255, 255, 255);
-
-	AddCmdWithData(Cmd, Cmd.m_pVertices, sizeof(aVertices));
-	mem_copy(Cmd.m_pVertices, aVertices, sizeof(aVertices));
-	m_FrameCommands.Current()->AddRenderCalls(1);
-#if defined(CONF_PLATFORM_MACOS)
-	if(m_MacosGraphicsDiagnosticsEnabled)
-		m_RoundedRectSdfCommandCount++;
-#endif
+	Cmd.m_Textured = Textured;
+	RecordInstances(Cmd)->Set(Params);
 }
 
 void CGraphics_Threaded::DrawRoundedRectAntialias(const float x, const float y, const float w, const float h, const float Radius, const int Corners, const ColorRGBA &Color)

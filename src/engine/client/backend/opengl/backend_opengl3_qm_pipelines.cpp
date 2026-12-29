@@ -23,6 +23,8 @@
 #include <engine/client/backend_sdl.h>
 #endif
 
+#include <string>
+
 void CCommandProcessorFragment_OpenGL3_3::AllocateQmPrograms()
 {
 	m_pMediaIslandSdfProgram = new CGLSLMediaIslandSdfProgram;
@@ -65,50 +67,56 @@ void CCommandProcessorFragment_OpenGL3_3::LoadQmPrograms(const SCommand_Init *pC
 		}
 		pCommand->m_pCapabilities->m_MediaIslandSdf = m_MediaIslandSdfProgramValid;
 	}
-	{
+	GLint VertexVectors = 0;
+	GLint FragmentVectors = 0;
+#ifdef BACKEND_AS_OPENGL_ES
+	glGetIntegerv(GL_MAX_VERTEX_UNIFORM_VECTORS, &VertexVectors);
+	glGetIntegerv(GL_MAX_FRAGMENT_UNIFORM_VECTORS, &FragmentVectors);
+#else
+	glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &VertexVectors);
+	glGetIntegerv(GL_MAX_FRAGMENT_UNIFORM_COMPONENTS, &FragmentVectors);
+	VertexVectors /= 4;
+	FragmentVectors /= 4;
+#endif
+	const unsigned Capacity = RoundedBatchCapacity(VertexVectors, FragmentVectors);
+	const auto LoadRounded = [&](CGLSLRoundedRectSdfProgram &Program, bool Textured, unsigned Count) {
 		CGLSL VertexShader;
 		CGLSL FragmentShader;
 		ShaderCompiler.AddDefine("TW_MODERN_GL", "");
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.frag", GL_FRAGMENT_SHADER);
+		ShaderCompiler.AddDefine("TW_ROUNDED_BATCH", std::to_string(Count).c_str());
+		if(Textured)
+			ShaderCompiler.AddDefine("TW_ROUNDED_SDF_TEXTURED", "");
+		const bool Loaded = VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.vert", GL_VERTEX_SHADER) &&
+				    FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.frag", GL_FRAGMENT_SHADER);
 		ShaderCompiler.ClearDefines();
-
-		const bool Linked = AttachProgramStages(*m_pRoundedRectSdfProgram, VertexShader, FragmentShader) && m_pRoundedRectSdfProgram->LinkProgram();
-		if(Linked)
-		{
-			UseProgram(m_pRoundedRectSdfProgram);
-			m_pRoundedRectSdfProgram->m_LocPos = m_pRoundedRectSdfProgram->GetUniformLoc("gPos");
-			m_pRoundedRectSdfProgram->m_LocData = m_pRoundedRectSdfProgram->GetUniformLoc("gRoundedRectSdfData[0]");
-			m_RoundedRectSdfProgramValid = m_pRoundedRectSdfProgram->m_LocPos >= 0 && m_pRoundedRectSdfProgram->m_LocData >= 0;
-		}
-		pCommand->m_pCapabilities->m_RoundedRectSdf = m_RoundedRectSdfProgramValid;
-	}
-	{
-		// 圆角容器放图的纹理变体：同一份片元源码加 TW_ROUNDED_SDF_TEXTURED，
-		// 与无纹理变体共用圆角数学，只是填充改成采样图片。
-		CGLSL VertexShader;
-		CGLSL FragmentShader;
-		ShaderCompiler.AddDefine("TW_MODERN_GL", "");
-		ShaderCompiler.AddDefine("TW_ROUNDED_SDF_TEXTURED", "");
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.frag", GL_FRAGMENT_SHADER);
-		ShaderCompiler.ClearDefines();
-
-		const bool Linked = AttachProgramStages(*m_pRoundedRectSdfTexturedProgram, VertexShader, FragmentShader) && m_pRoundedRectSdfTexturedProgram->LinkProgram();
-		if(Linked)
-		{
-			UseProgram(m_pRoundedRectSdfTexturedProgram);
-			m_pRoundedRectSdfTexturedProgram->m_LocPos = m_pRoundedRectSdfTexturedProgram->GetUniformLoc("gPos");
-			m_pRoundedRectSdfTexturedProgram->m_LocData = m_pRoundedRectSdfTexturedProgram->GetUniformLoc("gRoundedRectSdfData[0]");
-			m_pRoundedRectSdfTexturedProgram->m_LocTextureSampler = m_pRoundedRectSdfTexturedProgram->GetUniformLoc("gTextureSampler");
-			m_RoundedRectSdfTexturedProgramValid = m_pRoundedRectSdfTexturedProgram->m_LocPos >= 0 &&
-							       m_pRoundedRectSdfTexturedProgram->m_LocData >= 0 &&
-							       m_pRoundedRectSdfTexturedProgram->m_LocTextureSampler >= 0;
-			if(m_RoundedRectSdfTexturedProgramValid)
-				m_pRoundedRectSdfTexturedProgram->SetUniform(m_pRoundedRectSdfTexturedProgram->m_LocTextureSampler, 0);
-		}
-		pCommand->m_pCapabilities->m_RoundedRectSdfTexture = m_RoundedRectSdfTexturedProgramValid;
-	}
+		if(!Loaded || !AttachProgramStages(Program, VertexShader, FragmentShader) || !Program.LinkProgram())
+			return false;
+		Program.m_LocPos = Program.GetUniformLoc("gPos");
+		// 使用独立参数名，避免旧资源目录里的顶点流版本被当作实例版本启动。
+		Program.m_LocData = Program.GetUniformLoc("gRoundedBatch[0]");
+		if(Textured)
+			Program.m_LocTextureSampler = Program.GetUniformLoc("gTextureSampler");
+		if(Program.m_LocPos < 0 || Program.m_LocData < 0 || (Textured && Program.m_LocTextureSampler < 0))
+			return false;
+		Program.m_BatchCapacity = Count;
+		UseProgram(&Program);
+		if(Textured)
+			Program.SetUniform(Program.m_LocTextureSampler, 0);
+		return true;
+	};
+	const auto InitRounded = [&](CGLSLRoundedRectSdfProgram &Program, bool Textured) {
+		if(LoadRounded(Program, Textured, Capacity))
+			return true;
+		if(Capacity == 1)
+			return false;
+		// 部分驱动报告的容量高于着色器实际可用量，单矩形变体保持原来的采样和混合。
+		Program.DeleteProgram();
+		return LoadRounded(Program, Textured, 1);
+	};
+	m_RoundedRectSdfProgramValid = InitRounded(*m_pRoundedRectSdfProgram, false);
+	m_RoundedRectSdfTexturedProgramValid = m_RoundedRectSdfProgramValid && InitRounded(*m_pRoundedRectSdfTexturedProgram, true);
+	pCommand->m_pCapabilities->m_RoundedRectSdf = m_RoundedRectSdfProgramValid;
+	pCommand->m_pCapabilities->m_RoundedRectSdfTexture = m_RoundedRectSdfTexturedProgramValid;
 	{
 		CGLSL VertexShader;
 		CGLSL FragmentShader;
@@ -307,15 +315,15 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderMediaIslandSdf(const CComman
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand)
 {
-	if(!m_RoundedRectSdfProgramValid || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0 || m_pRoundedRectSdfProgram == nullptr)
+	if(!m_RoundedRectSdfProgramValid || !pCommand->Valid() || m_pRoundedRectSdfProgram == nullptr)
 		return;
 
 	// 带纹理的命令走纹理变体：唯一差别是片元里多采样一张图片。
 	// SetState 按命令自己的 m_Texture 绑图并设置采样器槽位，因此纹理变体自己
 	// 就知道采样器在哪，不需要在这里另设 uniform。
-	const bool Textured = pCommand->m_Params.m_TextureParams0.x > 0.5f && m_RoundedRectSdfTexturedProgramValid &&
+	const bool Textured = pCommand->m_Textured && m_RoundedRectSdfTexturedProgramValid &&
 			      m_pRoundedRectSdfTexturedProgram != nullptr && IsTexturedState(pCommand->m_State);
-	if(pCommand->m_Params.m_TextureParams0.x > 0.5f && !Textured)
+	if(pCommand->m_Textured && !Textured)
 		// 纹理变体不可用（老驱动/贴图失效）时宁可不画，也不能画成纯色方块：
 		// 照片卡的四角问题正是"画了方角"造成的。
 		return;
@@ -323,8 +331,15 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderRoundedRectSdf(const CComman
 
 	UseProgram(pProgram);
 	SetState(pCommand->m_State, pProgram);
-	pProgram->SetUniformVec4(pProgram->m_LocData, (int)(sizeof(pCommand->m_Params) / sizeof(vec4)), (const float *)&pCommand->m_Params);
-	DrawStream(*pCommand);
+	glBindVertexArray(m_QuadVertexArray);
+	for(unsigned First = 0; First < pCommand->m_Count;)
+	{
+		const unsigned Count = std::min(pCommand->m_Count - First, pProgram->m_BatchCapacity);
+		const auto *pData = reinterpret_cast<const float *>(pCommand->m_pInstances + First);
+		pProgram->SetUniformVec4(pProgram->m_LocData, static_cast<int>(Count * 18), pData);
+		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, static_cast<GLsizei>(Count));
+		First += Count;
+	}
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand)

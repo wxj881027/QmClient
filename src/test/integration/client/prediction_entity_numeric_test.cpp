@@ -158,7 +158,7 @@ TEST(PredictionEntityNumeric, MatchingDDRaceShotgunRefreshKeepsWideLifetime)
 	World.NetObjAdd(7, NETOBJTYPE_PROJECTILE, &Net, nullptr);
 	ASSERT_EQ(World.GetEntity(7, CGameWorld::ENTTYPE_PROJECTILE), pProjectile);
 	EXPECT_EQ(pProjectile->GetLifeSpan(), -2147484648LL);
-	EXPECT_EQ(pProjectile->m_SnapTicks, 0);
+	EXPECT_EQ(pProjectile->SnapTicks(), 0);
 }
 
 TEST(PredictionEntityNumeric, WorldCopiesPreserveWideLifetimeAndWireStartTick)

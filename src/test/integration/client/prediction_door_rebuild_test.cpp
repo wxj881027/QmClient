@@ -71,6 +71,40 @@ namespace
 	};
 }
 
+TEST_F(PredictionDoorRebuild, EmptyInternalDoorPhasesDoNotSkipCustomDoorCallbacks)
+{
+	class CObserverDoor final : public CDoor
+	{
+	public:
+		int m_MainCalls = 0;
+		int m_DeferredCalls = 0;
+		CObserverDoor(CGameWorld &World, const CLaserData &Data) :
+			CDoor(&World, 2, &Data) {}
+		void Tick() override { ++m_MainCalls; }
+		void TickDeferred() override { ++m_DeferredCalls; }
+	};
+	CLaserData Data{};
+	Data.m_Type = LASERTYPE_DOOR;
+	Data.m_From = vec2(144, 16);
+	Data.m_To = vec2(16, 16);
+	m_World.SpawnDoor(1, Data, true);
+	auto *pStored = m_World.GetEntity(1, CGameWorld::ENTTYPE_DOOR);
+	ASSERT_NE(pStored, nullptr);
+	m_World.Tick();
+	EXPECT_EQ(pStored->SnapTicks(), 0);
+	{
+		CObserverDoor Observer(m_World, Data);
+		m_World.InsertEntity(&Observer, true);
+		m_World.Tick();
+		EXPECT_EQ(Observer.m_MainCalls, 1);
+		EXPECT_EQ(Observer.m_DeferredCalls, 1);
+		EXPECT_EQ(Observer.SnapTicks(), 0);
+		EXPECT_EQ(pStored->SnapTicks(), 1);
+	}
+	m_World.Tick();
+	EXPECT_EQ(pStored->SnapTicks(), 2);
+}
+
 TEST_F(PredictionDoorRebuild, MapIndexOrderControlsOverlapWithoutChangingEntityList)
 {
 	auto *pEarlier = AddDoor(1, vec2(16, 16), vec2(112, 16), 1);

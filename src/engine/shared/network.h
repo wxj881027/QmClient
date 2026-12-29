@@ -351,7 +351,7 @@ public:
 	void SetTimedOut(const char *pReason);
 
 	int Update();
-	int Flush();
+	int Flush(int64_t *pSentAt = nullptr);
 	bool HasPendingPacketData() const { return m_Construct.m_NumChunks > 0 || (m_Construct.m_Flags & NET_PACKETFLAG_RESEND) != 0; }
 
 	int Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_TOKEN SecurityToken = NET_SECURITY_TOKEN_UNSUPPORTED, SECURITY_TOKEN ResponseToken = NET_SECURITY_TOKEN_UNSUPPORTED);
@@ -466,17 +466,20 @@ public:
 	CPacketChunkUnpacker &operator=(const CPacketChunkUnpacker &) = delete;
 
 	std::optional<SReceived> ReadPacket(unsigned char *pBuffer, int Size, bool &Sixup, SECURITY_TOKEN *pSecurityToken, SECURITY_TOKEN *pResponseToken);
-	bool AcceptPacket(NETADDR &Addr, CNetConnection &Connection, int ClientId, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken);
+	bool AcceptPacket(NETADDR &Addr, CNetConnection &Connection, int ClientId, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken, int64_t ReceivedAt = -1);
 	// 输入来自短期临时存储时直接填入自有空间。校验通过后才能发布分块。
 	CNetPacketConstruct &BeginPacket();
 	void CommitPacket(const NETADDR &Addr, CNetConnection *pConnection, int ClientId);
 	void FeedPacket(const NETADDR &Addr, const CNetPacketConstruct &Packet, CNetConnection *pConnection, int ClientId);
 	bool UnpackNextChunk(CNetChunk *pChunk);
 	bool HasPacket() const { return m_Remaining > 0; }
+	// 数据报出队时刻，同一包的分块即使分多帧交付也共用该值。
+	int64_t ReceivedAt() const { return m_ReceivedAt; }
 	void Reset();
 
 private:
 	int m_Remaining = 0;
+	int64_t m_ReceivedAt = -1;
 	uint32_t m_ReceiveGeneration = 0;
 	int m_ClientId;
 	NETADDR m_Addr;
@@ -755,8 +758,10 @@ public:
 
 	// communication
 	bool HasBufferedPacket() const { return m_PacketChunkUnpacker.HasPacket(); }
+	int64_t ReceivedAt() const { return m_PacketChunkUnpacker.ReceivedAt(); }
 	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained = nullptr);
-	int Send(CNetChunk *pChunk);
+	// 只有本次立即提交的连接数据报才返回发送时刻。未提交或全部提交失败时写入 -1。
+	int Send(CNetChunk *pChunk, int64_t *pSentAt = nullptr);
 	void SetQmUpstreamCopies(int Copies) { m_Connection.SetQmUpstreamCopies(Copies); }
 
 	// pumping
@@ -805,7 +810,7 @@ public:
 	static void SendPacketConnless(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, bool Extended, unsigned char aExtra[NET_CONNLESS_EXTRA_SIZE]);
 	static void SendPacketConnlessWithToken7(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, SECURITY_TOKEN Token, SECURITY_TOKEN ResponseToken);
 	static int PackPacket(unsigned char *pBuffer, int BufferSize, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false);
-	static void SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false, int NumCopies = 1);
+	static void SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false, int NumCopies = 1, int64_t *pSentAt = nullptr);
 
 	static std::optional<int> UnpackPacketFlags(unsigned char *pBuffer, int Size);
 	static int UnpackPacket(unsigned char *pBuffer, int Size, CNetPacketConstruct *pPacket, bool &Sixup, bool AllowDecompression = true, SECURITY_TOKEN *pSecurityToken = nullptr, SECURITY_TOKEN *pResponseToken = nullptr, bool *pDecompressed = nullptr);

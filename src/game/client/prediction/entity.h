@@ -8,6 +8,8 @@
 #include <base/system.h>
 #include <base/vmath.h>
 
+#include <algorithm>
+#include <limits>
 #include <new>
 #include <utility>
 
@@ -99,9 +101,11 @@ public:
 	int m_Number;
 	int m_Layer;
 
-	int m_SnapTicks;
-
 private:
+	// 离链时为实际年龄，入链时扣除链上已经推进的次数。新实体在第一次延迟阶段前为 -1。
+	int m_SnapOffset = -1;
+	int SnapAdvance() const noexcept { return m_InList ? m_pGameWorld->m_aEntities[m_ObjType].m_SnapAdvance : 0; }
+
 	int m_DestroyTick;
 	int m_LastRenderTick;
 	void SetRenderTimes(int Destruction, int Rendered) noexcept
@@ -120,6 +124,13 @@ private:
 	}
 
 public:
+	int SnapTicks() const noexcept
+	{
+		const int Advance = SnapAdvance();
+		return m_SnapOffset > std::numeric_limits<int>::max() - Advance ? std::numeric_limits<int>::max() : m_SnapOffset + Advance;
+	}
+	void SetSnapTicks(int Ticks) noexcept { m_SnapOffset = std::max(-1, Ticks) - SnapAdvance(); }
+
 	int DestroyTick() const { return m_DestroyTick; }
 	int LastRenderTick() const { return m_LastRenderTick; }
 	void SetDestroyTick(int Tick) noexcept { SetRenderTimes(Tick, m_LastRenderTick); }
@@ -131,7 +142,7 @@ public:
 	CEntity *PreviousEntity() const { return m_pPrevTypeEntity; }
 	void Keep()
 	{
-		m_SnapTicks = 0;
+		SetSnapTicks(0);
 		SetMarkedForDestroy(false);
 	}
 

@@ -720,15 +720,12 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		PushDrawConstants(RenderThreadIndex, CommandBuffer, PipeLayout, Stages, Push);
 	}
 
-	// 投影占 32 字节，其余 96 字节放六个精确的矩形边界，适配 Vulkan 的最低推送常量容量。
-	static constexpr uint8_t MAX_ROUNDED_INSTANCES = 6;
 	struct SUniformSdfRect
 	{
 		std::array<float, 8> m_aPos;
 		vec4 m_Bounds;
 	};
 	static_assert(offsetof(SUniformSdfRect, m_Bounds) == 32 && sizeof(SUniformSdfRect) == 48);
-	static_assert(32 + MAX_ROUNDED_INSTANCES * sizeof(vec4) == 128);
 
 	struct SUniformGaussianBlur
 	{
@@ -1462,7 +1459,6 @@ private:
 		bool m_ClearColorInRenderThread = false;
 		bool m_SkipRender = false;
 		bool m_HasDynamicState = false;
-		uint8_t m_InstanceCount = 1;
 		uint32_t m_SpriteSetIndex = 0;
 		VkViewport m_Viewport{};
 		VkRect2D m_Scissor{};
@@ -1492,9 +1488,6 @@ private:
 		std::vector<TSpriteSets> m_vSpriteSets;
 		bool m_Started = false;
 	};
-
-	const CCommandBuffer::SCommand_RenderRoundedRectSdf *m_pRoundedRun = nullptr;
-	uint8_t m_RoundedRunLength = 0;
 
 	std::vector<SWorkerBatch> m_vWorkerBatches;
 	size_t m_UsedWorkerCount = 0;
@@ -1768,13 +1761,20 @@ protected:
 		});
 	}
 
-	[[nodiscard]] bool WaitGraphicsSubmission(size_t Image, EGfxErrorType ErrorType, const char *pMessage)
+	[[nodiscard]] VkResult ObserveGraphicsSubmission(size_t Image, bool Wait)
 	{
 		const auto &Frame = m_vFrames[Image];
-		const VkResult Result = m_GraphicsProgress.Observe(Frame.m_Submission, [&] {
+		const auto Poll = [&] { return vkGetFenceStatus(m_VKDevice, Frame.m_SubmitFence); };
+		if(!Wait)
+			return m_GraphicsProgress.Observe(Frame.m_Submission, Poll);
+		return m_GraphicsProgress.Retire(Frame.m_Submission, Poll, [&] {
 			return WaitForFences(1, &Frame.m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max());
 		});
-		return CheckVulkanResult(Result, ErrorType, pMessage);
+	}
+
+	[[nodiscard]] bool WaitGraphicsSubmission(size_t Image, EGfxErrorType ErrorType, const char *pMessage)
+	{
+		return CheckVulkanResult(ObserveGraphicsSubmission(Image, true), ErrorType, pMessage);
 	}
 
 	[[nodiscard]] bool WaitTargetReadback(CGraphicsTargetReadback &Request)
@@ -2739,7 +2739,7 @@ protected:
 				if(m_CurFrame - Idle.m_InFlightFrame <= m_SwapChainImageCount &&
 					!Idle.m_WindowTransfer.m_Request && !m_TargetReadbacks.SubmittedFor(Image))
 					continue;
-				const VkResult Status = m_GraphicsProgress.Observe(Idle.m_Submission, [&] { return vkGetFenceStatus(m_VKDevice, Idle.m_SubmitFence); });
+				const VkResult Status = ObserveGraphicsSubmission(Image, false);
 				if(Status == VK_NOT_READY)
 					continue;
 				if(!CheckVulkanResult(Status, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed."))
@@ -2809,11 +2809,7 @@ protected:
 	{
 		if(m_PausedUpload != EPausedUpload::SUBMITTED)
 			return true;
-		auto &Frame = CurrentFrame();
-		const auto Status = m_GraphicsProgress.Observe(Frame.m_Submission, [&] {
-			return Wait ? WaitForFences(1, &Frame.m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()) :
-				      vkGetFenceStatus(m_VKDevice, Frame.m_SubmitFence);
-		});
+		const VkResult Status = ObserveGraphicsSubmission(m_CurImageIndex, Wait);
 		if(!Wait && Status == VK_NOT_READY)
 			return true;
 		if(!CheckVulkanResult(Status, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for memory command buffer failed."))
@@ -7974,10 +7970,10 @@ public:
 	}
 
 	template<typename TCommand, auto Prepare, auto Record>
-	[[nodiscard]] ERunCommandReturnTypes DispatchDraw(const CCommandBuffer::SCommand *pBase, uint8_t InstanceCount = 1)
+	[[nodiscard]] ERunCommandReturnTypes DispatchDraw(const CCommandBuffer::SCommand *pBase)
 	{
 		const auto *pCommand = static_cast<const TCommand *>(pBase);
-		m_FrameProfileStats.m_RenderCommands += InstanceCount;
+		++m_FrameProfileStats.m_RenderCommands;
 		if(m_RenderingPaused)
 			return RUN_COMMAND_COMMAND_HANDLED;
 		const size_t Thread = m_RenderScheduler.ThreadIndex(m_ForceSingleThreadedRender || m_RenderTargetActive);
@@ -7986,7 +7982,6 @@ public:
 		auto &Buffer = Queue ?
 			static_cast<SRenderCommandExecuteBuffer &>(m_vWorkerBatches[Thread - 1].m_vDraws.emplace_back()) : Local;
 		Buffer.m_ThreadIndex = static_cast<uint32_t>(Thread);
-		Buffer.m_InstanceCount = InstanceCount;
 		const auto PrepareStart = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
 		if constexpr(!std::is_same_v<decltype(Prepare), std::nullptr_t>)
 			(this->*Prepare)(Buffer, pCommand);
@@ -8140,24 +8135,7 @@ public:
 		case TCmd::CMD_RENDER_MEDIA_ISLAND_SDF:
 			return DispatchDraw<TCmd::SCommand_RenderMediaIslandSdf, &TVulkan::Cmd_RenderMediaIslandSdf_FillExecuteBuffer, &TVulkan::Cmd_RenderMediaIslandSdf>(pCommand);
 		case TCmd::CMD_RENDER_ROUNDED_RECT_SDF:
-		{
-			// 只延迟到同一条命令链上连续同状态片段的末端。任意其他绘制、标记、
-			// 图层边界、纹理或裁剪变化都必须在提交本段之后处理。
-			const auto *pRect = static_cast<const TCmd::SCommand_RenderRoundedRectSdf *>(pCommand);
-			if(m_RoundedRunLength == 0)
-				m_pRoundedRun = pRect;
-			++m_RoundedRunLength;
-			if(m_RoundedRunLength < MAX_ROUNDED_INSTANCES && pRect->m_pNext && pRect->m_pNext->m_Cmd == TCmd::CMD_RENDER_ROUNDED_RECT_SDF)
-			{
-				const auto *pNext = static_cast<const TCmd::SCommand_RenderRoundedRectSdf *>(pRect->m_pNext);
-				if(pRect->m_State.SameRenderState(pNext->m_State) &&
-					(pRect->m_Params.m_TextureParams0.x > 0.5f) == (pNext->m_Params.m_TextureParams0.x > 0.5f))
-					return RUN_COMMAND_COMMAND_HANDLED;
-			}
-			const auto *pFirst = std::exchange(m_pRoundedRun, nullptr);
-			const auto Count = std::exchange(m_RoundedRunLength, uint8_t{0});
-			return DispatchDraw<TCmd::SCommand_RenderRoundedRectSdf, &TVulkan::Cmd_RenderRoundedRectSdf_FillExecuteBuffer, &TVulkan::Cmd_RenderRoundedRectSdf>(pFirst, Count);
-		}
+			return DispatchDraw<TCmd::SCommand_RenderRoundedRectSdf, &TVulkan::Cmd_RenderRoundedRectSdf_FillExecuteBuffer, &TVulkan::Cmd_RenderRoundedRectSdf>(pCommand);
 		case TCmd::CMD_RENDER_PROCEDURAL_RING:
 			return DispatchProcedural<TCmd::SCommand_RenderProceduralRing>(pCommand);
 		case TCmd::CMD_RENDER_PROCEDURAL_ENTITY_BATCH:
@@ -9604,8 +9582,6 @@ public:
 		m_vWorkerBatches.clear();
 		m_UsedWorkerCount = 0;
 		m_ThreadCount = 1;
-		m_pRoundedRun = nullptr;
-		m_RoundedRunLength = 0;
 		m_CommandsInPipe = 0;
 		m_RenderCallsInPipe = 0;
 		// CMD_INIT 的收尾异常也必须由 POST_SHUTDOWN 清理初始化资源。
@@ -9620,8 +9596,6 @@ public:
 		m_MainVertices.m_Source = m_VertexSource;
 		const size_t CommandCount = Buffer.m_CommandCount;
 		const size_t EstimatedRenderCallCount = Buffer.m_RenderCallCount;
-		m_pRoundedRun = nullptr;
-		m_RoundedRunLength = 0;
 		m_CommandsInPipe = CommandCount;
 		m_RenderCallsInPipe = EstimatedRenderCallCount;
 		m_CurCommandInPipe = 0;
@@ -9638,8 +9612,6 @@ public:
 	void EndCommands() override
 	{
 		FinishRenderThreads();
-		m_pRoundedRun = nullptr;
-		m_RoundedRunLength = 0;
 		m_CommandsInPipe = 0;
 		m_RenderCallsInPipe = 0;
 	}

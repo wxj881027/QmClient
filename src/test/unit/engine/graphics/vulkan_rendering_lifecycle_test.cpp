@@ -61,6 +61,40 @@ TEST(VulkanQueueProgress, ReusedFenceAndFailedObservationsDoNotReleasePendingRes
 	EXPECT_TRUE(Progress.Complete(Ticket));
 }
 
+TEST(VulkanQueueProgress, OnlyPendingSubmissionsEnterTheBlockingWait)
+{
+	CQmVulkanQueueProgress Progress;
+	const auto First = Progress.Submitted();
+	const auto Second = Progress.Submitted();
+	int Polls = 0;
+	int Waits = 0;
+	VkResult State = VK_SUCCESS;
+	VkResult WaitResult = VK_SUCCESS;
+	auto Retire = [&](uint64_t Submission) {
+		return Progress.Retire(Submission, [&] { ++Polls; return State; }, [&] { ++Waits; return WaitResult; });
+	};
+
+	EXPECT_EQ(Retire(Second), VK_SUCCESS);
+	EXPECT_EQ(Retire(First), VK_SUCCESS);
+	EXPECT_EQ(Polls, 1);
+	EXPECT_EQ(Waits, 0);
+
+	const auto Third = Progress.Submitted();
+	State = VK_ERROR_DEVICE_LOST;
+	EXPECT_EQ(Retire(Third), VK_ERROR_DEVICE_LOST);
+	EXPECT_EQ(Waits, 0);
+	EXPECT_FALSE(Progress.Complete(Third));
+	State = VK_NOT_READY;
+	WaitResult = VK_ERROR_DEVICE_LOST;
+	EXPECT_EQ(Retire(Third), VK_ERROR_DEVICE_LOST);
+	EXPECT_FALSE(Progress.Complete(Third));
+	WaitResult = VK_SUCCESS;
+	EXPECT_EQ(Retire(Third), VK_SUCCESS);
+	EXPECT_EQ(Retire(Third), VK_SUCCESS);
+	EXPECT_EQ(Polls, 4);
+	EXPECT_EQ(Waits, 2);
+}
+
 TEST(VulkanQueueProgress, PausedDrawingDoesNotBorrowTheUploadBufferAgain)
 {
 	using T = CCommandBuffer;

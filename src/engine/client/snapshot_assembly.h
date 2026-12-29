@@ -135,7 +135,8 @@ namespace client_snapshot
 				++pStats->m_PartCount;
 				pStats->m_PayloadBytes += Part.m_Bytes.size();
 			}
-			if(Part.m_Tick <= m_Published)
+			// 可用的增量基准只能早于自身。无效的自引用或未来引用不能占掉乱序槽，也不能触发重同步。
+			if(Part.m_Tick <= m_Published || Part.m_DeltaTick >= Part.m_Tick)
 				return std::nullopt;
 			if(Part.m_Count == 1)
 				return Part.m_Bytes;
@@ -214,6 +215,21 @@ namespace client_snapshot
 		const CQmSnapshotLookup &Lookup() const { return m_Lookup; }
 		const SClientSnapshotStats &Stats() const { return m_Stats; }
 		int64_t LastTime() const { return m_LastTime; }
+
+		struct SClockSample
+		{
+			int64_t m_Previous;
+			int64_t m_Current;
+		};
+
+		SClockSample ClockSample(int64_t FrameTime, int64_t Frequency) const
+		{
+			// 同一数据报可能因处理预算跨帧交付。只补偿客户端已经看见整份数据后实际排队的时间，
+			// 分片尚未凑齐的时间仍属于到达抖动。当前帧内出队的样本不向过去校时。
+			const int64_t Queued = m_LastTime >= 0 && FrameTime > m_LastTime ? FrameTime - m_LastTime : 0;
+			const int64_t Tick = PublishedTick();
+			return {(Tick - 1) * Frequency / SERVER_TICK_SPEED + Queued, Tick * Frequency / SERVER_TICK_SPEED + Queued};
+		}
 		int AckTick() const { return m_AckTick; }
 		int CrcErrors() const { return m_CrcErrors; }
 		const CSnapshotStorage::CHolder *Current() const { return m_apView[IClient::SNAP_CURRENT]; }

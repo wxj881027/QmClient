@@ -453,6 +453,7 @@ private:
 	void StartMapDownload(const char *pMapUrl, int MapSize);
 	void PollMapLoad();
 	int MaxLatencyTicks() const;
+	int SendMsgImpl(int Conn, CMsgPacker *pMsg, int Flags, int64_t *pSentAt);
 	void ResetAutoPredictionMargin();
 	void UpdatePredictionMargin();
 	int PredictionMargin() const;
@@ -558,7 +559,7 @@ public:
 
 	IGraphics::CTextureHandle GetDebugFont() const override { return m_DebugFont; }
 
-	bool SendInputPacket(int Conn, int AckTick, int InputTick, std::span<const int> Payload);
+	std::optional<int64_t> SendInputPacket(int Conn, int AckTick, int InputTick, std::span<const int> Payload);
 	void RequestSnapshot(int Conn);
 	void SendInput(bool RecoveryOnly = false);
 
@@ -649,8 +650,8 @@ public:
 	void ProcessConnlessPacket(CNetChunk *pPacket);
 	void ProcessServerInfo(int Type, NETADDR *pFrom, const void *pData, int DataSize);
 	void ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy);
-	void ReceiveSnapshot(int Conn, bool Dummy, int Msg, CUnpacker &Unpacker);
-	void ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, unsigned Crc, bool CheckCrc, std::span<const unsigned char> Compressed);
+	void ReceiveSnapshot(int Conn, bool Dummy, int Msg, CUnpacker &Unpacker, int64_t ReceivedAt);
+	void ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, unsigned Crc, bool CheckCrc, std::span<const unsigned char> Compressed, int64_t ReceivedAt);
 
 	int UnpackAndValidateSnapshot(const CSnapshot *pFrom, CSnapshotBuffer *pTo, CDemoSnapshotWriter *pDemo = nullptr);
 

@@ -82,7 +82,9 @@ public:
 		CGameWorld *m_pWorld;
 		CEntityIterator *m_pOuter = nullptr;
 		CEntity *m_pNext = nullptr;
+		CEntity *m_pPendingAge = nullptr;
 		bool m_AllowEntityRemoval = false;
+		void FinishDeferredAge() noexcept;
 
 	public:
 		CEntityIterator(CGameWorld *pWorld, CEntity *pFirstEntity);
@@ -320,6 +322,8 @@ private:
 		size_t m_ReusableCount = 0;
 		// 链上实体的保留标记与此值相同才存活。正常快照只需翻转一次，无须逐个写入。
 		size_t m_PendingRemoval = 0;
+		// 仅累计该类型实际完成的延迟阶段次数，独立于暂停、回滚和世界时钟平移。
+		int m_SnapAdvance = 0;
 		bool m_KeepToken = true;
 		void BeginSnapshot() noexcept;
 		void Insert(CEntity *pEnt, bool Last) noexcept;

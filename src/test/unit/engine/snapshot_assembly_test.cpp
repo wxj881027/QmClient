@@ -190,6 +190,52 @@ TEST(SnapshotStream, CountWirePartsSeparatelyFromAcceptedSnapshots)
 	EXPECT_EQ(Stream.Stats().m_PayloadBytes, 2 * (Part.size() + sizeof(aLast)));
 }
 
+TEST(SnapshotStream, ImpossibleReferencesCannotEvictPendingPartsOrCancelAnAcknowledgement)
+{
+	CStream Stream;
+	ASSERT_EQ(StoreEmpty(Stream, 10, -1), EStore::OK);
+	ASSERT_TRUE(Stream.Acknowledge(Stream.Generation(), 10));
+	TPart Bytes{};
+	ASSERT_FALSE(Stream.Receive({12, 10, 0, 2, 0, Bytes}));
+	for(int Tick = 20; Tick < 20 + CAssembly::WINDOW; ++Tick)
+	{
+		EXPECT_FALSE(Stream.Receive({Tick, Tick, 0, 2, 0, Bytes}));
+		EXPECT_FALSE(Stream.Receive({Tick, Tick + 1, 0, 1, 0, {}}));
+	}
+	EXPECT_EQ(Stream.AckTick(), 10);
+	EXPECT_EQ(Stream.PublishedTick(), 10);
+	EXPECT_TRUE(Stream.Receive({12, 10, 0, 2, 1, Bytes}));
+	EXPECT_EQ(Stream.Stats().m_PartCount, 2u + 2 * CAssembly::WINDOW);
+}
+
+TEST(SnapshotStream, ClockOnlyAccountsForKnownQueueTimeAfterTheLastRequiredFragment)
+{
+	CStream Stream;
+	TPart Bytes{};
+	ASSERT_FALSE(Stream.Receive({100, -1, 0, 2, 1, Bytes}));
+	ASSERT_TRUE(Stream.Receive({100, -1, 0, 2, 0, Bytes}));
+	const auto &Raw = *CSnapshot::EmptySnapshot();
+	ASSERT_EQ(Stream.Store(100, -1, Raw, sizeof(CSnapshot), 0u, EmptyAlternate, [] { return 1020; }).m_Status, EStore::OK);
+	// 本帧缓存时间早于实际出队时刻，不能提前把游戏时钟拨回去。
+	const auto SameFrame = Stream.ClockSample(1017, 1000);
+	EXPECT_EQ(SameFrame.m_Previous, 1980);
+	EXPECT_EQ(SameFrame.m_Current, 2000);
+	// 同一数据报的分块晚到下一帧才处理，校时目标只平移本地等待的 7 毫秒。
+	const auto Buffered = Stream.ClockSample(1027, 1000);
+	EXPECT_EQ(Buffered.m_Previous, 1987);
+	EXPECT_EQ(Buffered.m_Current, 2007);
+	EXPECT_EQ(Stream.LastTime(), 1020);
+	EXPECT_FALSE(Stream.Receive({100, -1, 0, 1, 0, Bytes}));
+	EXPECT_FALSE(Stream.Receive({101, 100, 0, 2, 0, Bytes}));
+	EXPECT_EQ(Stream.Store(102, 100, Raw, sizeof(CSnapshot), 1u, EmptyAlternate, [] { return 1040; }).m_Status, EStore::CRC_ERROR);
+	EXPECT_EQ(Stream.LastTime(), 1020);
+	EXPECT_EQ(Stream.ClockSample(1040, 1000).m_Current, 2020);
+	Stream.Reset();
+	Stream.Reclaim();
+	ASSERT_EQ(Stream.Store(2, -1, Raw, sizeof(CSnapshot), 0u, EmptyAlternate, [] { return 2000; }).m_Status, EStore::OK);
+	EXPECT_EQ(Stream.ClockSample(2000, 1000).m_Current, 40);
+}
+
 TEST(SnapshotStream, ResetDuringTranslationCannotPublishTheOldConnection)
 {
 	CStream Stream;

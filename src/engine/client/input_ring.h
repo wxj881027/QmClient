@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <type_traits>
 
@@ -19,7 +20,14 @@ public:
 	{
 		int64_t m_PredictedTime;
 		int64_t m_PredictionMargin;
-		int64_t m_Time;
+		int64_t m_Time = -1;
+
+		// 预测位置来自取样帧，服务器余量来自实际收到输入时的时刻。改用提交时刻作起点，
+		// 可抵消取样后到提交前的本地排队。结果直接投影到本帧，回包等待不能再加一次。
+		int64_t ClockTarget(int64_t FrameTime, int64_t TimeLeft, bool Smooth) const
+		{
+			return m_PredictedTime + (FrameTime - m_Time) - TimeLeft + (Smooth ? m_PredictionMargin : 0);
+		}
 	};
 
 private:
@@ -174,7 +182,9 @@ public:
 	template<typename TSend>
 	void Send(int Tick, STiming Timing, int Ack, size_t Count, TSend &&Transmit)
 	{
-		const bool Sent = Count && Count <= Words && Transmit(Ack, Tick, std::span<const int>(m_aPacket).first(Count));
+		const auto SentAt = Count && Count <= Words ? Transmit(Ack, Tick, std::span<const int>(m_aPacket).first(Count)) : std::nullopt;
+		const bool Sent = SentAt && *SentAt >= 0;
+		Timing.m_Time = Sent ? *SentAt : -1;
 		// 发送失败仍保留本地输入，但不能伪造网络回报样本。
 		Publish(Tick, Timing, Sent);
 		m_SampledTick = Tick;
@@ -229,6 +239,15 @@ public:
 				pFirst = &m_aTiming[Slot];
 		}
 		return pFirst;
+	}
+
+	const STiming *FeedbackFor(int Tick, int64_t ReceivedAt, bool Precision) const
+	{
+		const STiming *pSent = Precision ? FirstSentAt(Tick) : SentAt(Tick);
+		// 分块可能跨帧排队。时钟重建后即使重新发送同一拍，先前已入队的回包也不属于它。
+		if(!Precision && pSent && ReceivedAt < pSent->m_Time)
+			pSent = FirstSentAt(Tick);
+		return pSent && pSent->m_Time >= 0 && ReceivedAt >= pSent->m_Time ? pSent : nullptr;
 	}
 
 	const int *Latest(int Tick) const
