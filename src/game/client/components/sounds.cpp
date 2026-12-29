@@ -477,6 +477,20 @@ void CSounds::PlayAndRecord(int Channel, int SetId, float Volume, vec2 Position)
 	Client()->SendPackMsgActive(&Msg, MSGFLAG_NOSEND | MSGFLAG_RECORD);
 }
 
+void CSounds::SetBindSwitchPreload(bool Enabled)
+{
+	if(!Enabled)
+	{
+		m_BindSwitchSounds.CancelPreparation();
+		return;
+	}
+	// 只在可听见工作台点击声时预备，不改变静音、切换设备或运行中调节音量后的播放规则。
+	if(!g_Config.m_SndEnable || !g_Config.m_SndVolume || !g_Config.m_SndChatVolume || !GameClient() || GameClient()->m_SuppressEvents ||
+		!Sound() || !Sound()->IsSoundEnabled() || !Engine())
+		return;
+	m_BindSwitchSounds.Prepare([this](const auto &pJob) { return Engine()->TryAddJob(pJob); });
+}
+
 void CSounds::PlayBindSwitch(qm_bind_studio::ESwitchSoundVariant Variant)
 {
 	ISound *pSound = Sound();

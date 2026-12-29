@@ -49,19 +49,6 @@ TEST(QmNewUiMenuGameplayPredictionContract, WeaponImpactEventsUseInferredOwnerAl
 	EXPECT_EQ(ProcessEvents.find("m_Effects.Explosion(vec2(pEvent->m_X, pEvent->m_Y), Alpha);"), std::string::npos);
 }
 
-TEST(QmNewUiMenuGameplayPredictionContract, GhostPlayersDoNotEmitDuplicateWeaponEffects)
-{
-	const std::string Source = ReadTextFile("src/game/client/components/players.cpp");
-	const std::string RenderPlayerGhost = FunctionBody(Source, "void CPlayers::RenderPlayerGhost(");
-
-	EXPECT_NE(RenderPlayerGhost.find("const bool AllowEffects = false;"), std::string::npos);
-	EXPECT_NE(RenderPlayerGhost.find("if(AllowEffects && !InAir && WantOtherDir"), std::string::npos);
-	EXPECT_NE(RenderPlayerGhost.find("RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects,"), std::string::npos);
-	const std::string RenderNinjaWeapon = FunctionBody(Source, "void CPlayers::RenderNinjaWeapon(");
-	EXPECT_NE(RenderNinjaWeapon.find("if(AllowEffects)\n\t\t\tGameClient()->m_Effects.PowerupShine("), std::string::npos);
-	EXPECT_NE(RenderPlayerGhost.find("if(AllowEffects && !Focus.m_HideMuzzleEffects &&"), std::string::npos);
-}
-
 TEST(QmNewUiMenuGameplayPredictionContract, HammerSkinSwapUsesTheActiveProtocolSkinFormat)
 {
 	const std::string Source = ReadTextFile("src/game/client/gameclient.cpp");

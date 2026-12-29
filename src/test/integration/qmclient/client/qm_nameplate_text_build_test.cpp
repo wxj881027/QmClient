@@ -4,8 +4,10 @@
 
 #include <test/support/qm_real_ui_fixture.h>
 
+#include <algorithm>
 #include <array>
 #include <new>
+#include <utility>
 #include <vector>
 
 namespace
@@ -62,12 +64,12 @@ namespace
 				Scope.Finish();
 			});
 		}
-		void ExpectContextRestored()
+		void ExpectContextRestored(std::array<float, 4> Expected = {1, 2, 301, 202})
 		{
 			EXPECT_EQ(Text().GetRenderFlags(), SAVED_FLAGS);
 			std::array<float, 4> Screen;
 			Graphics().GetScreen(&Screen[0], &Screen[1], &Screen[2], &Screen[3]);
-			EXPECT_EQ(Screen, (std::array<float, 4>{1, 2, 301, 202}));
+			EXPECT_EQ(Screen, Expected);
 		}
 		void PrepareUploadFailure()
 		{
@@ -83,14 +85,23 @@ namespace
 		{
 		public:
 			bool m_Accept = true;
+			bool m_RejectNextContainer = false;
+			int m_LastLayerContainer = -1;
 			std::vector<STextOutlineLayer> m_vLayers;
 			std::vector<STextBody> m_vBodies;
 
+			int CreateBufferContainer(SBufferContainerInfo *pInfo) override
+			{
+				if(std::exchange(m_RejectNextContainer, false))
+					return -1;
+				return CRealUiTestGraphics::CreateBufferContainer(pInfo);
+			}
 			bool SupportsTextOutlines() const override { return true; }
-			bool RenderTextLayers(int, int, int, CTextureHandle, CTextureHandle, std::span<const STextOutlineLayer> Layers, const STextBody &Body) override
+			bool RenderTextLayers(int Container, int, int, CTextureHandle, CTextureHandle, std::span<const STextOutlineLayer> Layers, const STextBody &Body) override
 			{
 				if(!m_Accept)
 					return false;
+				m_LastLayerContainer = Container;
 				m_vLayers.assign(Layers.begin(), Layers.end());
 				m_vBodies.push_back(Body);
 				return true;
@@ -99,6 +110,50 @@ namespace
 
 		qm_ui_test::CRealUiTestGraphics *UiGraphics() override { return &m_Device; }
 	};
+}
+
+TEST_F(QmNameplateOutlineIntegration, DeviceRejectingDensityKeepsTheOldLayerBufferUntilRetry)
+{
+	const auto Buffers = m_Device.m_Buffers.size();
+	const auto Containers = m_Device.m_Containers.size();
+	ASSERT_TRUE(Build(false, "old density"));
+	m_Cache.OnUpdate(Text().GlyphAtlasRevision());
+	const int OldSlot = m_Index.m_Index;
+	SQmTextEffectRenderStyle Style;
+	Style.m_Effects = QM_TEXT_EFFECT_GLOW;
+	Style.m_GlowRange = 2.f;
+	const auto Draw = [&] { QmRenderTextContainerWithEffects(Text(), m_Index, Style, 12.f, 24.f); };
+	Draw();
+	ASSERT_EQ(m_Device.m_vBodies.size(), 1u);
+	const int OldContainer = m_Device.m_LastLayerContainer;
+	ASSERT_TRUE(m_Device.m_Containers.contains(OldContainer));
+
+	// 模拟设备返回无效句柄。旧密度必须仍可画，新缓冲由待清理槽位持有。
+	m_Device.m_RejectNextContainer = true;
+	EXPECT_THROW(Build(true, "new density"), std::bad_alloc);
+	EXPECT_FALSE(m_Device.m_RejectNextContainer);
+	ASSERT_TRUE(m_Index.Valid());
+	EXPECT_EQ(m_Index.m_Index, OldSlot);
+	EXPECT_TRUE(m_Cache.NeedsUpdate(true, false));
+	EXPECT_TRUE(m_Build.HasPendingCleanup());
+	EXPECT_EQ(m_Device.m_Buffers.size(), Buffers + 2);
+	EXPECT_EQ(m_Device.m_Containers.size(), Containers + 1);
+	Draw();
+	ASSERT_EQ(m_Device.m_vBodies.size(), 2u);
+	EXPECT_EQ(m_Device.m_LastLayerContainer, OldContainer);
+	EXPECT_TRUE(m_Device.m_Containers.contains(OldContainer));
+	ExpectContextRestored();
+
+	ASSERT_TRUE(Build(true, "new density"));
+	EXPECT_FALSE(m_Build.HasPendingCleanup());
+	EXPECT_FALSE(m_Device.m_Containers.contains(OldContainer));
+	EXPECT_EQ(m_Device.m_Buffers.size(), Buffers + 1);
+	EXPECT_EQ(m_Device.m_Containers.size(), Containers + 1);
+	Draw();
+	ASSERT_EQ(m_Device.m_vBodies.size(), 3u);
+	EXPECT_NE(m_Device.m_LastLayerContainer, OldContainer);
+	EXPECT_TRUE(m_Device.m_Containers.contains(m_Device.m_LastLayerContainer));
+	ExpectContextRestored();
 }
 
 TEST_F(QmNameplateOutlineIntegration, PixelAlignedBatchMatchesPerLayerFallbackAndRestoresProjection)
@@ -356,8 +411,23 @@ TEST_F(QmNameplateOutlineIntegration, MovingViewportKeepsEveryGlyphAndOuterGlowC
 	const vec2 Origin(601.25f, 403.5f);
 	const auto FirstView = SQmNameplateViewport::From({1, 2}, {301, 202}, {900, 600});
 	EXPECT_TRUE(Bounds.Outside(FirstView, Origin, Style.m_GlowRange));
+	const auto Bytes = m_Device.m_BufferBytes;
+	QmRenderTextContainerWithEffects(Text(), m_Index, Style, Origin.x, Origin.y);
+	EXPECT_TRUE(m_Device.m_vLayers.empty());
+	EXPECT_TRUE(m_Device.m_vBodies.empty());
+	EXPECT_TRUE(m_Device.m_vTextSubmissions.empty());
+	EXPECT_EQ(m_Device.m_BufferBytes, Bytes);
+	ExpectContextRestored();
+
+	// 仅移动视口，仍然使用原来的容器和世界坐标。此时整个正文和所有外圈都在屏内。
+	m_Device.MapScreen(501, 302, 801, 502);
+	const auto SecondView = SQmNameplateViewport::From({501, 302}, {801, 502}, {900, 600});
+	EXPECT_FALSE(Bounds.Outside(SecondView, Origin, Style.m_GlowRange));
 	QmRenderTextContainerWithEffects(Text(), m_Index, Style, Origin.x, Origin.y);
 	ASSERT_EQ(m_Device.m_vLayers.size(), 56u);
+	ASSERT_EQ(m_Device.m_vBodies.size(), 1u);
+	EXPECT_EQ(m_Device.m_vBodies.front().m_Offset, Origin);
+	ExpectContextRestored({501, 302, 801, 502});
 
 	// 真实引擎的旧绘制路径给出带图集留白的四边形。逐层平移后让视口只露出一个角。
 	m_Device.m_TextBuffering = false;
@@ -377,7 +447,26 @@ TEST_F(QmNameplateOutlineIntegration, MovingViewportKeepsEveryGlyphAndOuterGlowC
 				}
 	}
 	m_Device.m_TextBuffering = true;
-	ExpectContextRestored();
+	ExpectContextRestored({501, 302, 801, 502});
+
+	// 再让真实投影只碰到最左侧辉光的一个角。正文已经离屏，唯一可见层仍要按原色提交。
+	const auto Leftmost = std::min_element(m_Device.m_vLegacyDraws.begin(), m_Device.m_vLegacyDraws.end(), [](const auto &A, const auto &B) {
+		return A.m_Item.m_X < B.m_Item.m_X;
+	});
+	const auto Outer = *std::min_element(m_Device.m_vLayers.begin(), m_Device.m_vLayers.end(), [](const auto &A, const auto &B) {
+		return A.m_Offset.x < B.m_Offset.x;
+	});
+	const vec2 Corner = Outer.m_Offset + vec2(Leftmost->m_Item.m_X, Leftmost->m_Item.m_Y);
+	m_Device.MapScreen(Corner.x - 0.5f, Corner.y - 0.5f, Corner.x + 0.5f, Corner.y + 0.5f);
+	QmRenderTextContainerWithEffects(Text(), m_Index, Style, Origin.x, Origin.y);
+	ASSERT_EQ(m_Device.m_vBodies.size(), 1u);
+	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), 1u);
+	const auto &Only = m_Device.m_vTextSubmissions.front();
+	EXPECT_EQ(Only.m_TextColor.a, 0.f);
+	EXPECT_EQ(Only.m_OutlineColor, Outer.m_Color);
+	EXPECT_EQ(Only.m_Screen.x, Corner.x - 0.5f - Outer.m_Offset.x);
+	EXPECT_EQ(Only.m_Screen.y, Corner.y - 0.5f - Outer.m_Offset.y);
+	ExpectContextRestored({Corner.x - 0.5f, Corner.y - 0.5f, Corner.x + 0.5f, Corner.y + 0.5f});
 }
 
 TEST(QmNameplateTitleGeometry, SurfaceChangesPreserveAnimatedVertexColorsAndWaveOffsets)

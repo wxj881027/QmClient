@@ -6,6 +6,9 @@ namespace
 	{
 	protected:
 		bool NeedsFreshTextRender() const override { return true; }
+		// 视口顶边是 25。负偏移 -42.25 后文字起点恰好落在顶边外半个像素，
+		// 仍覆盖画面，并保留负半像素向外舍入的原有检查。
+		static constexpr float CURSOR_Y = 67.f;
 		STextContainerIndex m_Container;
 		ITextRender &Text() { return *m_Ui.TextRender(); }
 		void SetUp() override
@@ -27,7 +30,7 @@ namespace
 			Graphics().m_TextBuffering = Buffered;
 			Text().SetRenderFlags(Flags);
 			CTextCursor Cursor;
-			Cursor.SetPosition({0, 0});
+			Cursor.SetPosition({0, CURSOR_Y});
 			Cursor.m_FontSize = 16;
 			Cursor.m_TrackLineRanges = true;
 			const bool Created = Text().CreateTextContainer(m_Container, &Cursor, "ABCD");
@@ -108,6 +111,7 @@ TEST_F(QmTextGridMapping, GridAndExpandedFallbackUseTheSameProjectionAndTint)
 	ASSERT_EQ(m_Device.m_GridDraws, 1u);
 	ASSERT_EQ(Graphics().m_vTextSubmissions.size(), 1u);
 	const auto &Submission = Graphics().m_vTextSubmissions.front();
+	EXPECT_EQ(m_Device.m_Origin, vec2(-81.25f, 67.25f));
 	EXPECT_EQ(m_Device.m_Origin, vec2(Submission.m_Screen.x, Submission.m_Screen.y));
 	EXPECT_EQ(Submission.m_TextColor.a, 0.75f);
 }
@@ -143,7 +147,7 @@ TEST_F(QmTextScreenMapping, FractionalProjectionOriginAlignsBothLinesAndDrawOffs
 {
 	Graphics().MapScreen(-50.2f, 25.125f, 909.8f, 565.125f);
 	CTextCursor Cursor;
-	Cursor.SetPosition({0, 0});
+	Cursor.SetPosition({0, CURSOR_Y});
 	Cursor.m_FontSize = 16;
 	Cursor.m_CalculateVisualBoundingBox = true;
 	ASSERT_TRUE(Text().CreateTextContainer(m_Container, &Cursor, "A\nA"));
@@ -172,11 +176,44 @@ TEST_F(QmTextScreenMapping, OffsetBufferedDrawFailureRestoresScreenAndKeepsTheCo
 	EXPECT_THROW(Draw(), std::bad_alloc);
 	ExpectOriginalScreen();
 	ASSERT_TRUE(m_Container.Valid());
+	EXPECT_TRUE(Graphics().m_vTextSubmissions.empty());
 	EXPECT_NO_THROW(Draw(17, 23));
+	EXPECT_EQ(Graphics().m_vTextSubmissions.size(), 1u);
 	ExpectOriginalScreen();
 	const auto Box = Text().GetBoundingBoxTextContainer(m_Container);
 	EXPECT_EQ(Box.m_X, 17);
 	EXPECT_EQ(Box.m_Y, 23);
+}
+
+TEST_F(QmTextScreenMapping, OffscreenLayoutDefersUploadUntilTheFirstVisibleDraw)
+{
+	const auto Buffers = Graphics().m_Buffers.size();
+	const auto Containers = Graphics().m_Containers.size();
+	const auto Bytes = Graphics().m_BufferBytes;
+	ASSERT_TRUE(Prepare());
+	Graphics().m_FailBufferContainerCreate = true;
+	EXPECT_NO_THROW(Draw(31.25f, -500.f));
+	ExpectOriginalScreen();
+	EXPECT_TRUE(Graphics().m_FailBufferContainerCreate);
+	EXPECT_TRUE(Graphics().m_vTextSubmissions.empty());
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers);
+	EXPECT_EQ(Graphics().m_Containers.size(), Containers);
+	EXPECT_EQ(Graphics().m_BufferBytes, Bytes);
+	const auto Box = Text().GetBoundingBoxTextContainer(m_Container);
+	EXPECT_EQ(Box.m_X, 31.25f);
+	EXPECT_EQ(Box.m_Y, -500.f);
+
+	EXPECT_THROW(Draw(), std::bad_alloc);
+	ExpectOriginalScreen();
+	ASSERT_TRUE(m_Container.Valid());
+	ASSERT_EQ(Graphics().m_Buffers.size(), Buffers + 1);
+	EXPECT_EQ(Graphics().m_Containers.size(), Containers);
+	EXPECT_TRUE(Graphics().m_vTextSubmissions.empty());
+	EXPECT_NO_THROW(Draw());
+	ExpectOriginalScreen();
+	ASSERT_EQ(Graphics().m_vTextSubmissions.size(), 1u);
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers + 1);
+	EXPECT_EQ(Graphics().m_Containers.size(), Containers + 1);
 }
 
 TEST_F(QmTextScreenMapping, OffsetUploadFailureRestoresScreenAndRetainsItsPartialBufferForRetry)

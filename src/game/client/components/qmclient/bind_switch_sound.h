@@ -1,12 +1,17 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BIND_SWITCH_SOUND_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BIND_SWITCH_SOUND_H
 
+#include <engine/shared/jobs.h>
+
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <new>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace qm_bind_studio
@@ -53,13 +58,97 @@ namespace qm_bind_studio
 		return vPcm;
 	}
 
-	// 样本编号只在当前声音组件的生命周期内有效。首次按键只合成它自己的变体。
+	// 工作台打开时只准备原始单声道 PCM。任务不借用组件、声音设备或混音槽。
+	class CSwitchSoundPreparation final : public IJob
+	{
+		enum class EStatus
+		{
+			PENDING,
+			READY,
+			TAKEN,
+		};
+		struct SSlot
+		{
+			std::atomic<EStatus> m_Status{EStatus::PENDING};
+			std::vector<int16_t> m_vPcm;
+		};
+		std::array<SSlot, 4> m_aSlots;
+
+	public:
+		explicit CSwitchSoundPreparation(const std::array<bool, 4> &aWanted) :
+			IJob(EPriority::BACKGROUND)
+		{
+			Abortable(true);
+			for(size_t i = 0; i < aWanted.size(); ++i)
+				if(!aWanted[i])
+					m_aSlots[i].m_Status.store(EStatus::TAKEN, std::memory_order_relaxed);
+		}
+
+		void Run() override
+		{
+			for(size_t i = 0; i < m_aSlots.size() && State() != STATE_ABORTED; ++i)
+			{
+				auto &Slot = m_aSlots[i];
+				if(Slot.m_Status.load(std::memory_order_relaxed) != EStatus::PENDING)
+					continue;
+				Slot.m_vPcm = SynthesizeSwitchClickPcm(static_cast<ESwitchSoundVariant>(i));
+				// 首击撞上正在合成的变体时，主线程已经自行接管。迟到的数据不能再次发布。
+				EStatus Expected = EStatus::PENDING;
+				if(!Slot.m_Status.compare_exchange_strong(Expected, EStatus::READY, std::memory_order_release, std::memory_order_relaxed))
+					std::vector<int16_t>().swap(Slot.m_vPcm);
+			}
+		}
+
+		std::vector<int16_t> Take(size_t Index)
+		{
+			const auto Current = State();
+			if(Index >= m_aSlots.size() || Current == STATE_ABORTED || Current == STATE_FAILED)
+				return {};
+			auto &Slot = m_aSlots[Index];
+			// 拿到 READY 才能移动已发布的缓冲；仍在队列中的变体将被跳过。
+			if(Slot.m_Status.exchange(EStatus::TAKEN, std::memory_order_acquire) == EStatus::READY)
+				return std::move(Slot.m_vPcm);
+			return {};
+		}
+	};
+
+	// 样本编号只在当前声音组件的生命周期内有效。工作台关闭时只撤销尚未使用的预备数据。
 	class CSwitchSoundCache
 	{
 		std::array<int, 4> m_aIds{-1, -1, -1, -1};
 		std::array<std::vector<int16_t>, 4> m_avPending;
+		std::shared_ptr<CSwitchSoundPreparation> m_pPreparation;
 
 	public:
+		template<typename TSubmit>
+		void Prepare(TSubmit &&Submit)
+		{
+			if(m_pPreparation)
+				return;
+			std::array<bool, 4> aWanted{};
+			for(size_t i = 0; i < aWanted.size(); ++i)
+				aWanted[i] = m_aIds[i] < 0 && m_avPending[i].empty();
+			if(std::none_of(aWanted.begin(), aWanted.end(), [](bool Wanted) { return Wanted; }))
+				return;
+			try
+			{
+				auto pJob = std::make_shared<CSwitchSoundPreparation>(aWanted);
+				if(Submit(pJob))
+					m_pPreparation = std::move(pJob);
+			}
+			catch(const std::bad_alloc &)
+			{
+				// 预备失败仍由首次按键按需合成。
+			}
+		}
+
+		void CancelPreparation()
+		{
+			if(m_pPreparation && !m_pPreparation->Done())
+				m_pPreparation->Abort();
+			m_pPreparation.reset();
+		}
+
 		template<typename TRegister>
 		int Resolve(ESwitchSoundVariant Variant, TRegister &&Register)
 		{
@@ -72,6 +161,8 @@ namespace qm_bind_studio
 				auto &vPcm = m_avPending[Index];
 				try
 				{
+					if(vPcm.empty() && m_pPreparation)
+						vPcm = m_pPreparation->Take(Index);
 					if(vPcm.empty())
 						vPcm = SynthesizeSwitchClickPcm(static_cast<ESwitchSoundVariant>(Index), 48000);
 					Id = Register(std::span<const int16_t>(vPcm), s_apNames[Index]);
@@ -93,6 +184,7 @@ namespace qm_bind_studio
 
 		std::array<int, 4> Release()
 		{
+			CancelPreparation();
 			const auto aIds = m_aIds;
 			m_aIds.fill(-1);
 			m_avPending = {};

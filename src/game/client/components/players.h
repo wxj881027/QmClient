@@ -11,6 +11,7 @@
 #include <game/client/component.h>
 #include <game/client/components/qmclient/jelly_tee.h>
 #include <game/client/components/qmclient/player_pose.h>
+#include <game/client/components/qmclient/qm_hook_chain.h>
 #include <game/client/components/qmclient/qm_hook_coll_geometry.h>
 #include <game/client/components/qmclient/qm_hook_coll_visibility.h>
 #include <game/client/components/qmclient/weapon_animation.h>
@@ -46,7 +47,7 @@ vec2 QmNinjaMuzzleMotion(const CNetObj_Character &RenderPrev, const CNetObj_Char
 	return vec2(pCur->m_X, pCur->m_Y) - vec2(pPrev->m_X, pPrev->m_Y);
 }
 
-// 每帧重新绑定借用的皮肤。冻结、换色和描边首次需要修改时再复制，
+// 每帧重新绑定借用的皮肤。冻结和换色首次需要修改时再复制，
 // 同一角色叠加多种效果时沿用这份副本，不回写玩家或换肤前的皮肤。
 class CQmTeeRenderOverride
 {
@@ -155,10 +156,17 @@ class CPlayers : public CComponent
 	};
 	SAnimationSample m_aaAnimationSamples[2][MAX_CLIENTS];
 	CQmPlayerPose m_ReplayPose;
+	CQmPlayerAim m_aAim[MAX_CLIENTS];
+	CQmPlayerAim m_ReplayAim;
+	CQmPlayerAim &PlayerAim(int ClientId);
+	float LocalAimAngle(int ClientId);
 	SQmJellyDeform SampleJelly(int ClientId, bool Ghost, vec2 Position, vec2 PrevVel, vec2 Vel, vec2 Direction, bool InAir, bool WantOtherDir);
 	SWeaponAnimationPose SampleWeapon(int ClientId, bool Ghost, const CNetObj_Character &Prev, const CNetObj_Character &Player, vec2 Direction, float AttackElapsed, bool Predicted);
 	SWeaponAnimationPose ResolveWeaponAnimation(int ClientId, const CNetObj_Character &Prev, const CNetObj_Character &Player, vec2 Direction, float AttackElapsed, bool Predicted);
 
+	CQmHookChain m_aHookChains[MAX_CLIENTS];
+	CQmHookChain m_ReplayHookChain;
+	CQmHookChain::TScratch m_HookChainScratch;
 	SQmHookCollLineScratch m_HookCollLineScratch;
 	CQmHookCollTraces m_HookCollTraces;
 	CQmHookCollVisibility m_HookCollVisibility;

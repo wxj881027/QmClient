@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_PLAYER_POSE_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_PLAYER_POSE_H
 
+#include <base/vmath.h>
+
 #include <generated/client_data.h>
 #include <generated/protocol.h>
 
@@ -10,6 +12,63 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+
+// 主视图推进特效；小窗可以绘制同一枪口，不再发射粒子。位置对照残影只画装备。
+enum class EQmPlayerView
+{
+	MAIN,
+	INSET,
+	GHOST,
+};
+
+struct SQmPlayerEffects
+{
+	bool m_Emit;
+	bool m_Muzzle;
+	bool m_LocalWeapon;
+
+	static constexpr SQmPlayerEffects ForView(EQmPlayerView View, bool Local, bool HideMuzzle)
+	{
+		const bool Main = View == EQmPlayerView::MAIN;
+		return {Main, View != EQmPlayerView::GHOST && !HideMuzzle, Main && Local};
+	}
+};
+
+// 角色、武器、钩线和小窗均在各自的输入或插值之后取样。两种来源可以交替：
+// 扩展快照给出目标坐标，普通快照直接给出角度。不能用帧号代替实时输入。
+class CQmPlayerAim
+{
+	vec2 m_Target{0.f, 0.f};
+	float m_TargetAngle = 0.f;
+	float m_DirectionAngle = 0.f;
+	vec2 m_Direction{1.f, 0.f};
+
+	static bool Same(float A, float B)
+	{
+		return std::bit_cast<uint32_t>(A) == std::bit_cast<uint32_t>(B);
+	}
+
+public:
+	float TargetAngle(vec2 Target)
+	{
+		if(!Same(Target.x, m_Target.x) || !Same(Target.y, m_Target.y))
+		{
+			m_Target = Target;
+			m_TargetAngle = angle(Target);
+		}
+		return m_TargetAngle;
+	}
+
+	vec2 Direction(float Angle)
+	{
+		if(!Same(Angle, m_DirectionAngle))
+		{
+			m_DirectionAngle = Angle;
+			m_Direction = direction(Angle);
+		}
+		return m_Direction;
+	}
+};
 
 // 姿势只取决于动作、步伐位置与挥动相位，和视口、皮肤、武器特效的推进无关。
 // 正身和预测残影各保留最近一次求值，静止或腾空时不计算步伐。

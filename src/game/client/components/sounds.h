@@ -141,6 +141,7 @@ public:
 
 	void ClearQueue();
 	void Enqueue(int Channel, int SetId);
+	void SetBindSwitchPreload(bool Enabled);
 	void PlayBindSwitch(qm_bind_studio::ESwitchSoundVariant Variant);
 	void Play(int Channel, int SetId, float Volume);
 	void PlayAt(int Channel, int SetId, float Volume, vec2 Position);

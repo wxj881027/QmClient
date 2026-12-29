@@ -343,6 +343,181 @@ TEST(PracticeGuns, MovingGunOnlyAdoptsReachableSnapshotOfMatchingTypeAndKeepsVel
 	EXPECT_EQ(vShots[0].m_From, vec2(80, 212));
 }
 
+TEST(PracticeGuns, LongTrackFollowsTurnsAndFiresAlongTheRecoveredLeg)
+{
+	SScenario S;
+	auto *pGame = static_cast<CTile *>(S.m_Map.GetData(0));
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	pSwitch[14 * 16 + 1].m_Type = ENTITY_OFFSET + ENTITY_PLASMAF;
+	S.m_Map.SetGameTile(1, 14, TILE_CP);
+	S.m_Map.SetGameTile(1, 1, TILE_CP);
+	pGame[1 * 16 + 1].m_Flags = ROTATION_90;
+
+	// 从 (48,464) 向上，首次进入转向格时 y=60。之后水平移动到 (464,60)。
+	const vec2 Target(464, 60);
+	std::vector<qm_map_mechanisms::SSnapshotLaser> vVisible = {
+		{vec2(462, 60), {}, -1, LASERTYPE_GUN, 0, false, 2},
+		{vec2(464, 64), {}, -1, LASERTYPE_GUN, 0, false, 2},
+		{vec2(44, 60), {}, -1, LASERTYPE_GUN, 0, false, 2},
+		{Target, Target, -1, LASERTYPE_GUN, 1, false, 2},
+		{Target, Target, -1, LASERTYPE_GUN, 0, false, 1},
+		{Target, Target, -1, LASERTYPE_GUN, 0, false, 2},
+	};
+	ASSERT_EQ(S.Build({}, &vVisible), 1);
+	for(size_t i = 0; i + 1 < vVisible.size(); ++i)
+		EXPECT_FALSE(vVisible[i].m_Used);
+	EXPECT_TRUE(vVisible.back().m_Used);
+	S.Add(0, 420);
+	Step(S.m_World, 105);
+	const auto vShots = Shots(S.m_World);
+	ASSERT_EQ(vShots.size(), 1u);
+	EXPECT_EQ(vShots.front().m_From, vec2(468, 60));
+}
+
+TEST(PracticeGuns, FastMoverKeepsItsStrideBeyondTheLastMapCell)
+{
+	SScenario S;
+	S.m_Map.SetGameTile(2, 14, TILE_CP_F);
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	pSwitch[14 * 16 + 2].m_Type = ENTITY_OFFSET + ENTITY_PLASMAU;
+	const vec2 Target(80, -64);
+	std::vector<qm_map_mechanisms::SSnapshotLaser> vVisible = {
+		{vec2(80, -60), {}, -1, LASERTYPE_GUN, 0, false, 0},
+		{Target, Target, -1, LASERTYPE_GUN, 0, false, 0},
+	};
+	ASSERT_EQ(S.Build({700, 0}, &vVisible), 1);
+	EXPECT_FALSE(vVisible.front().m_Used);
+	EXPECT_TRUE(vVisible.back().m_Used);
+	Step(S.m_World, 105);
+	const vec2 Moved(80, -80);
+	EXPECT_EQ(VisibleGuns(S.m_World, Moved, Moved).size(), 1u);
+}
+
+TEST(PracticeGuns, TrackMayJoinACycleThatNeverRevisitsTheOrigin)
+{
+	SScenario S;
+	auto *pGame = static_cast<CTile *>(S.m_Map.GetData(0));
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	pSwitch[14 * 16 + 1].m_Type = ENTITY_OFFSET + ENTITY_PLASMA;
+	for(const auto &[Index, Flags] : {std::pair{14 * 16 + 1, ROTATION_0}, std::pair{1 * 16 + 1, ROTATION_90},
+		     std::pair{1 * 16 + 14, ROTATION_180}, std::pair{14 * 16 + 14, ROTATION_270}})
+	{
+		pGame[Index].m_Index = TILE_CP;
+		pGame[Index].m_Flags = Flags;
+	}
+	// 首次上行 x=48；绕一圈后上行 x=60，之后每圈都经过同一落点。
+	const vec2 Target(60, 84);
+	std::vector<qm_map_mechanisms::SSnapshotLaser> vVisible = {
+		{Target, Target, -1, LASERTYPE_GUN, 0, false, 3},
+		{vec2(64, 84), {}, -1, LASERTYPE_GUN, 0, false, 3},
+	};
+	ASSERT_EQ(S.Build({700, 0}, &vVisible), 1);
+	EXPECT_TRUE(vVisible.front().m_Used);
+	EXPECT_FALSE(vVisible.back().m_Used);
+	Step(S.m_World, 105);
+	const vec2 Moved(60, 80);
+	EXPECT_EQ(VisibleGuns(S.m_World, Moved, Moved).size(), 1u);
+}
+
+TEST(PracticeGuns, ExactStationaryPlacementWinsBeforeAnEarlierMoverCanClaimIt)
+{
+	SScenario S;
+	auto *pGame = static_cast<CTile *>(S.m_Map.GetData(0));
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	pSwitch[3 * 16 + 2].m_Type = ENTITY_OFFSET + ENTITY_PLASMAF;
+	pSwitch[9 * 16 + 2].m_Type = ENTITY_OFFSET + ENTITY_PLASMAF;
+	S.m_Map.SetGameTile(2, 3, TILE_CP);
+	pGame[3 * 16 + 2].m_Flags = ROTATION_180;
+	const vec2 Stationary(80, 304);
+	const vec2 Moving(80, 432);
+	std::vector<qm_map_mechanisms::SSnapshotLaser> vVisible = {
+		{Stationary, Stationary, -1, LASERTYPE_GUN, 0, false, 2},
+		{Moving, Moving, -1, LASERTYPE_GUN, 0, false, 2},
+	};
+	ASSERT_EQ(S.Build({700, 0}, &vVisible), 2);
+	EXPECT_TRUE(vVisible.front().m_Used);
+	EXPECT_TRUE(vVisible.back().m_Used);
+	Step(S.m_World, 105);
+	const auto vGuns = VisibleGuns(S.m_World, vec2(0, 0), vec2(512, 512));
+	ASSERT_EQ(vGuns.size(), 2u);
+	EXPECT_EQ(vGuns[0].m_To, Stationary);
+	EXPECT_EQ(vGuns[1].m_To, vec2(80, 436));
+}
+
+TEST(PracticeGuns, TwoMovingLaunchersCannotClaimTheSameAmbiguousSnapshot)
+{
+	SScenario S;
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	for(int Y : {4, 13})
+	{
+		S.m_Map.SetGameTile(2, Y, TILE_CP);
+		pSwitch[Y * 16 + 2].m_Type = ENTITY_OFFSET + ENTITY_PLASMAF;
+	}
+	const vec2 Target(80, 96);
+	std::vector<qm_map_mechanisms::SSnapshotLaser> vVisible = {{Target, Target, -1, LASERTYPE_GUN, 0, false, 2}};
+	ASSERT_EQ(S.Build({700, 0}, &vVisible), 2);
+	EXPECT_FALSE(vVisible.front().m_Used);
+	const auto vGuns = VisibleGuns(S.m_World, vec2(0, 0), vec2(512, 512));
+	ASSERT_EQ(vGuns.size(), 2u);
+	EXPECT_EQ(vGuns[0].m_To, vec2(80, 432));
+	EXPECT_EQ(vGuns[1].m_To, vec2(80, 144));
+}
+
+TEST(PracticeGuns, OneMoverWithConflictingSnapshotsKeepsItsMapOrigin)
+{
+	SScenario S;
+	S.m_Map.SetGameTile(2, 9, TILE_CP);
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	pSwitch[9 * 16 + 2].m_Type = ENTITY_OFFSET + ENTITY_PLASMAF;
+	std::vector<qm_map_mechanisms::SSnapshotLaser> vVisible = {
+		{vec2(80, 80), {}, -1, LASERTYPE_GUN, 0, false, 2},
+		{vec2(80, 100), {}, -1, LASERTYPE_GUN, 0, false, 2},
+	};
+	ASSERT_EQ(S.Build({700, 0}, &vVisible), 1);
+	EXPECT_FALSE(vVisible.front().m_Used);
+	EXPECT_FALSE(vVisible.back().m_Used);
+	const vec2 Origin(80, 304);
+	EXPECT_EQ(VisibleGuns(S.m_World, Origin, Origin).size(), 1u);
+}
+
+TEST(PracticeGuns, ReturningAlongTheSameLineDoesNotInventAHeading)
+{
+	SScenario S;
+	auto *pGame = static_cast<CTile *>(S.m_Map.GetData(0));
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	pSwitch[9 * 16 + 2].m_Type = ENTITY_OFFSET + ENTITY_PLASMAF;
+	S.m_Map.SetGameTile(2, 9, TILE_CP);
+	S.m_Map.SetGameTile(2, 1, TILE_CP);
+	pGame[1 * 16 + 2].m_Flags = ROTATION_180;
+	const vec2 Crossing(80, 140);
+	std::vector<qm_map_mechanisms::SSnapshotLaser> vVisible = {{Crossing, Crossing, -1, LASERTYPE_GUN, 0, false, 2}};
+	ASSERT_EQ(S.Build({700, 0}, &vVisible), 1);
+	EXPECT_FALSE(vVisible.front().m_Used);
+	Step(S.m_World, 105);
+	const vec2 Moved(80, 300);
+	EXPECT_EQ(VisibleGuns(S.m_World, Moved, Moved).size(), 1u);
+}
+
+TEST(PracticeGuns, MatchingAnExactSubtypeLeavesTheLegacySnapshotForTheOtherLayer)
+{
+	SScenario S;
+	S.m_Map.SetGameTile(2, 2, ENTITY_OFFSET + ENTITY_PLASMAF);
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	pSwitch[2 * 16 + 2].m_Type = ENTITY_OFFSET + ENTITY_PLASMAU;
+	const vec2 Shared(80, 80);
+	std::vector<qm_map_mechanisms::SSnapshotLaser> vVisible = {
+		{Shared, Shared, -1, LASERTYPE_GUN, 0, false, -1},
+		{Shared, Shared, -1, LASERTYPE_GUN, 0, false, 2},
+	};
+	ASSERT_EQ(S.Build({700, 0}, &vVisible), 2);
+	EXPECT_TRUE(vVisible.front().m_Used);
+	EXPECT_TRUE(vVisible.back().m_Used);
+	const auto vGuns = VisibleGuns(S.m_World, Shared, Shared);
+	ASSERT_EQ(vGuns.size(), 2u);
+	EXPECT_EQ(vGuns[0].m_Subtype, 0);
+	EXPECT_EQ(vGuns[1].m_Subtype, 2);
+}
+
 TEST(PracticeGuns, DisabledLaunchersKeepTheirOwnLaserAppearanceAndSwitch)
 {
 	SScenario S;

@@ -304,6 +304,54 @@ public:
 	}
 };
 
+// 一次绘制只借用皮肤资源。姿态、预览图层与额外描边属于当前绘制，
+// 主画面、小窗、残影和换肤前后的角色可以共用同一套纹理及轮廓对象。
+struct STeeDrawInfo
+{
+	const CTeeRenderInfo &m_Skin;
+	ColorRGBA m_QmSkinOutlineColor;
+	int m_QmSkinOutlineWidth;
+	int m_TeeRenderFlags;
+	float m_Size;
+	bool m_GotAirJump;
+	bool m_FeetFlipped;
+
+	explicit STeeDrawInfo(const CTeeRenderInfo &Skin) :
+		m_Skin(Skin),
+		m_QmSkinOutlineColor(Skin.m_QmSkinOutlineColor),
+		m_QmSkinOutlineWidth(Skin.m_QmSkinOutlineWidth),
+		m_TeeRenderFlags(Skin.m_TeeRenderFlags),
+		m_Size(Skin.m_Size),
+		m_GotAirJump(Skin.m_GotAirJump),
+		m_FeetFlipped(Skin.m_FeetFlipped) {}
+	STeeDrawInfo(const CTeeRenderInfo &&) = delete;
+
+	static STeeDrawInfo Player(const CTeeRenderInfo &Skin, bool GotAirJump, bool FeetFlipped)
+	{
+		STeeDrawInfo Draw(Skin);
+		Draw.m_Size = 64.f;
+		Draw.m_GotAirJump = GotAirJump;
+		Draw.m_FeetFlipped = FeetFlipped;
+		return Draw;
+	}
+	static STeeDrawInfo Player(const CTeeRenderInfo &&, bool, bool) = delete;
+
+	// 换肤时旧皮肤保留自己的尺寸、空跳状态和脚朝向，只跟随已启用的外描边。
+	STeeDrawInfo Previous(const CTeeRenderInfo &Skin) const
+	{
+		STeeDrawInfo Draw(Skin);
+		if(m_QmSkinOutlineWidth > 0)
+		{
+			Draw.m_QmSkinOutlineWidth = m_QmSkinOutlineWidth;
+			Draw.m_QmSkinOutlineColor = m_QmSkinOutlineColor;
+		}
+		return Draw;
+	}
+	STeeDrawInfo Previous(const CTeeRenderInfo &&) const = delete;
+
+	float AnimScale() const { return m_Size * 1.f / 64.f; }
+};
+
 constexpr int DEFAULT_SKIN_CHANGE_TRANSITION_DURATION_MS = 500;
 
 enum
@@ -694,8 +742,8 @@ class CRenderTools
 	static void GetRenderTeeBodyBounds(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, float AnimScale, float &MinX, float &MinY, float &MaxX, float &MaxY);
 	static void ExpandRenderTeeFeetBounds(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, float AssumedScale, float AnimScale, float &MinX, float &MaxX, float &MaxY);
 
-	void RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
-	void RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
+	void RenderTee6(const CAnimState *pAnim, const STeeDrawInfo &Draw, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
+	void RenderTee7(const CAnimState *pAnim, const STeeDrawInfo &Draw, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
 
 public:
 	class IGraphics *Graphics() const { return m_pGraphics; }
@@ -728,8 +776,11 @@ public:
 	void RenderIdleTeeAtCenter(const CTeeRenderInfo *pInfo, vec2 Center, int Emote = EMOTE_NORMAL, vec2 Dir = vec2(1.0f, 0.0f), float Alpha = 1.0f) const;
 	void RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, int TeeRenderFlags, float Alpha = 1.0f) const;
 	void RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const;
+	void RenderTee(const CAnimState *pAnim, const STeeDrawInfo &Draw, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const;
 	void RenderTeeGlow(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, vec2 Dir, vec2 Pos, ColorRGBA GlowColor, int GlowRadius, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
+	void RenderTeeGlow(const CAnimState *pAnim, const STeeDrawInfo &Draw, vec2 Dir, vec2 Pos, ColorRGBA GlowColor, int GlowRadius, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
 	void RenderTeeWithSkinChangeTransition(const CAnimState *pAnim, const CTeeRenderInfo *pPreviousInfo, const CTeeRenderInfo *pCurrentInfo, int Emote, vec2 Dir, vec2 Pos, float Progress, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
+	void RenderTeeWithSkinChangeTransition(const CAnimState *pAnim, const STeeDrawInfo *pPrevious, const STeeDrawInfo &Current, int Emote, vec2 Dir, vec2 Pos, float Progress, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
 };
 
 #endif

@@ -558,6 +558,8 @@ void CMenus::OpenBindEditorWorkspace(int FocusKey, int ModifierMask)
 {
 	if(!m_BindEditorWorkspaceActive)
 	{
+		if(GameClient())
+			GameClient()->m_Sounds.SetBindSwitchPreload(true);
 		m_BindEditorReturnToStart = m_ShowStart;
 		g_BindCfgEditor = false;
 		g_BindKeyboard2DRenderer.m_Pointer = {};
@@ -592,6 +594,8 @@ void CMenus::CloseBindEditorWorkspace()
 		Ui()->ReleaseActiveTextInput(&State.m_EditActionInput);
 	State.m_EditActionIndex = -1;
 	State.m_EditActionRectValid = false;
+	if(GameClient())
+		GameClient()->m_Sounds.SetBindSwitchPreload(false);
 	m_BindEditorWorkspaceActive = false;
 	g_BindCfgEditor = false;
 	g_BindKeyboard2DRenderer.m_Pointer = {};

@@ -167,14 +167,14 @@ static void BuildQmJellyExtraImpulse(const CGameClient *pGameClient, const CColl
 	}
 }
 
-// 描边参数统一在渲染前写进 render info；绘制本身由 CRenderTools::RenderTee6 / RenderTee7 按
-// 部件完成，避免每个调用点各写一份内联描边逻辑。
-static void ConfigureSkinOutline(CGameClient *pGameClient, int ClientId, CTeeRenderInfo &RenderInfo)
+// 外描边只写入这次绘制的参数。小窗可以单独关闭描边，皮肤上的预览值不变。
+static void ConfigureSkinOutline(CGameClient *pGameClient, int ClientId, STeeDrawInfo &RenderInfo)
 {
 	const bool Enabled = !pGameClient->IsRenderingDummyMiniMap() && QmShouldDrawSkinOutline(ClientId,
 										pGameClient->m_aLocalIds[0], pGameClient->m_aLocalIds[1], g_Config.m_QmSkinOutlineLocal != 0, g_Config.m_QmSkinOutlineOthers != 0);
 	RenderInfo.m_QmSkinOutlineWidth = Enabled ? g_Config.m_QmSkinOutlineWidth : 0;
-	RenderInfo.m_QmSkinOutlineColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmSkinOutlineColor)).WithAlpha(g_Config.m_QmSkinOutlineAlpha / 100.0f);
+	if(RenderInfo.m_QmSkinOutlineWidth > 0)
+		RenderInfo.m_QmSkinOutlineColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmSkinOutlineColor)).WithAlpha(g_Config.m_QmSkinOutlineAlpha / 100.0f);
 }
 static bool GetWarListTeeGlowColor(CGameClient *pGameClient, int ClientId, ColorRGBA &Color)
 {
@@ -188,7 +188,7 @@ static bool GetWarListTeeGlowColor(CGameClient *pGameClient, int ClientId, Color
 }
 
 // 按队伍取 tee 外发光颜色：经典红蓝队取阵营色；DDRace 按 team 1..N 取 DDTeam 颜色，team 0（未组队）按配置模式取色
-static bool GetTeamTeeGlowColor(CGameClient *pGameClient, int ClientId, const CTeeRenderInfo &RenderInfo, ColorRGBA &Color)
+static bool GetTeamTeeGlowColor(CGameClient *pGameClient, int ClientId, const STeeDrawInfo &RenderInfo, ColorRGBA &Color)
 {
 	if(!g_Config.m_QmTeamTeeGlow || ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return false;
@@ -202,7 +202,7 @@ static bool GetTeamTeeGlowColor(CGameClient *pGameClient, int ClientId, const CT
 	const int Team = pGameClient->m_Teams.Team(ClientId);
 	// 冻结切忍者且未开启冻结染色时，从玩家原皮肤取色，避免未组队「Tee 颜色」瞬间跳成白/黑色。
 	const bool UseBaseSkinColor = (RenderInfo.m_TeeRenderFlags & TEE_EFFECT_FROZEN) != 0 && !g_Config.m_QmColorFreeze;
-	const CTeeRenderInfo &ColorSource = UseBaseSkinColor ? ClientData.m_RenderInfo : RenderInfo;
+	const CTeeRenderInfo &ColorSource = UseBaseSkinColor ? ClientData.m_RenderInfo : RenderInfo.m_Skin;
 	const CTeeRenderInfo::CSixup &Sixup = ColorSource.m_aSixup[g_Config.m_ClDummy];
 	const bool SixupBodyValid = CTeeRenderInfo::IsDrawableTexture(Sixup.PartTexture(protocol7::SKINPART_BODY));
 	const ColorRGBA TeeColor = QmResolveTeeBodyGlowColor(
@@ -232,12 +232,12 @@ static bool GetTeamTeeGlowColor(CGameClient *pGameClient, int ClientId, const CT
 }
 
 // 使用皮肤纯白距离场光晕遮罩绘制平滑外发光，避免黑描边贴图乘色变黑与多层硬边台阶
-static void RenderTeeGlow(CRenderTools *pRenderTools, const CAnimState *pAnim, const CTeeRenderInfo &RenderInfo, int /*Emote*/, vec2 Direction, vec2 Position, float Alpha, const SQmJellyDeform &JellyDeform, ColorRGBA GlowColor, bool TeamGlow = false)
+static void RenderTeeGlow(CRenderTools *pRenderTools, const CAnimState *pAnim, const STeeDrawInfo &RenderInfo, int /*Emote*/, vec2 Direction, vec2 Position, float Alpha, const SQmJellyDeform &JellyDeform, ColorRGBA GlowColor, bool TeamGlow = false)
 {
 	const SQmTeamTeeGlowParams Params = TeamGlow ? QmResolveTeamTeeGlowParams(g_Config.m_QmTeamTeeGlowStrength, g_Config.m_QmTeamTeeGlowSize, Alpha) : QmWarListTeeGlowParams(Alpha);
 	if(Params.m_Radius <= 0 || Params.m_Alpha <= 0.0f || GlowColor.a <= 0.0f)
 		return;
-	pRenderTools->RenderTeeGlow(pAnim, &RenderInfo, Direction, Position, GlowColor, Params.m_Radius, Params.m_Alpha,
+	pRenderTools->RenderTeeGlow(pAnim, RenderInfo, Direction, Position, GlowColor, Params.m_Radius, Params.m_Alpha,
 		JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
 }
 
@@ -388,9 +388,8 @@ void CPlayers::RenderFrozenKatanaPreview(const vec2 Position, const vec2 Directi
 
 void CPlayers::RenderHand7(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha)
 {
-	// in-game hand size is 15 when tee size is 64
-	const float BaseSize = 15.0f * (pInfo->m_Size / 64.0f);
-	const vec2 Size(2 * BaseSize, 2 * BaseSize);
+	// 持钩、持武器及残影都使用游戏内 64 单位的角色尺寸，与皮肤预览尺寸无关。
+	const vec2 Size(30.f, 30.f);
 	const auto &Skin = pInfo->m_aSixup[g_Config.m_ClDummy];
 	const auto Texture = Skin.PartTexture(protocol7::SKINPART_HANDS);
 	const auto Tint = Skin.m_aColors[protocol7::SKINPART_HANDS].WithAlpha(Alpha);
@@ -416,6 +415,27 @@ void CPlayers::RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float Hand
 	Graphics()->RenderSpriteLayers(m_WeaponEmoteQuadContainerIndex, aHands);
 }
 
+CQmPlayerAim &CPlayers::PlayerAim(int ClientId)
+{
+	return in_range(ClientId, MAX_CLIENTS - 1) ? m_aAim[ClientId] : m_ReplayAim;
+}
+
+float CPlayers::LocalAimAngle(int ClientId)
+{
+	// 先沿用本地鼠标缩放和取整，再按最终坐标共享朝向。
+	vec2 Direction = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
+	if(g_Config.m_QmScaleMouseDistance)
+	{
+		const int MaxDistance = g_Config.m_ClDyncam ? g_Config.m_ClDyncamMaxDistance : g_Config.m_ClMouseMaxDistance;
+		if(MaxDistance > 5 && MaxDistance < 1000)
+			Direction *= 1000.0f / (float)MaxDistance;
+	}
+	Direction.x = (int)Direction.x;
+	Direction.y = (int)Direction.y;
+
+	return PlayerAim(ClientId).TargetAngle(Direction);
+}
+
 float CPlayers::GetPlayerTargetAngle(
 	const CNetObj_Character *pPrevChar,
 	const CNetObj_Character *pPlayerChar,
@@ -425,24 +445,13 @@ float CPlayers::GetPlayerTargetAngle(
 	if(GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId && GameClient()->PredictDummy())
 	{
 		const CNetObj_PlayerInput &Input = g_Config.m_ClDummyHammer ? GameClient()->m_HammerInput : GameClient()->m_DummyInput;
-		return angle(vec2(Input.m_TargetX, Input.m_TargetY));
+		return PlayerAim(ClientId).TargetAngle(vec2(Input.m_TargetX, Input.m_TargetY));
 	}
 
 	if(GameClient()->m_Snap.m_LocalClientId == ClientId &&
 		!GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
-		// TClient
-		vec2 Direction = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
-		if(g_Config.m_QmScaleMouseDistance)
-		{
-			const int MaxDistance = g_Config.m_ClDyncam ? g_Config.m_ClDyncamMaxDistance : g_Config.m_ClMouseMaxDistance;
-			if(MaxDistance > 5 && MaxDistance < 1000) // Don't scale if angle bind or reduces precision
-				Direction *= 1000.0f / (float)MaxDistance;
-		}
-		Direction.x = (int)Direction.x;
-		Direction.y = (int)Direction.y;
-
-		return angle(Direction);
+		return LocalAimAngle(ClientId);
 	}
 
 	// 扩展瞄准数据仍来自最新快照，普通角度随观战使用的角色样本插值。
@@ -457,11 +466,11 @@ float CPlayers::GetPlayerTargetAngle(
 		{
 			float MixX = mix((float)pPrevExtendedData->m_TargetX, (float)pExtendedData->m_TargetX, Intra);
 			float MixY = mix((float)pPrevExtendedData->m_TargetY, (float)pExtendedData->m_TargetY, Intra);
-			return angle(vec2(MixX, MixY));
+			return PlayerAim(ClientId).TargetAngle(vec2(MixX, MixY));
 		}
 		else
 		{
-			return angle(vec2(pExtendedData->m_TargetX, pExtendedData->m_TargetY));
+			return PlayerAim(ClientId).TargetAngle(vec2(pExtendedData->m_TargetX, pExtendedData->m_TargetY));
 		}
 	}
 	else
@@ -553,11 +562,7 @@ void CPlayers::RenderHookCollLine(
 	if(Alpha <= 0.0f)
 		return;
 
-	float Intra = GameClient()->CharacterIntraTick(ClientId);
-	float Angle = GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, Intra);
-
-	vec2 Direction = direction(Angle);
-	vec2 Position = GameClient()->Scene().Position(ClientId);
+	const vec2 Position = GameClient()->Scene().Position(ClientId);
 
 	static constexpr float HOOK_START_DISTANCE = CCharacterCore::PhysicalSize() * 1.5f;
 
@@ -578,6 +583,9 @@ void CPlayers::RenderHookCollLine(
 	if(!m_HookCollVisibility.MayReachView(Position, HookLength, HookFireSpeed, ScreenRect.m_TopLeft, ScreenRect.m_BottomRight, LinePadding, g_Config.m_SvOldTeleportHook != 0))
 		return;
 
+	const float Intra = GameClient()->CharacterIntraTick(ClientId);
+	const float Angle = GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, Intra);
+	const vec2 Direction = PlayerAim(ClientId).Direction(Angle);
 	using EContact = CQmHookCollTraces::EHit;
 	EContact Contact = EContact::NONE;
 	auto &vLineSegments = m_HookCollLineScratch.m_vLineSegments;
@@ -888,24 +896,13 @@ void CPlayers::RenderHook(
 		(Pos.y > ScreenRect.m_BottomRight.y && HookPos.y > ScreenRect.m_BottomRight.y))
 		return;
 
-	float d = distance(Pos, HookPos);
-	vec2 Dir = normalize(Pos - HookPos);
-
-	const float HookAngle = angle(Dir) + pi;
+	auto &Chain = in_range(ClientId, MAX_CLIENTS - 1) ? m_aHookChains[ClientId] : m_ReplayHookChain;
+	const auto DrawChain = Chain.Sample(Position, HookPos, ScreenRect, Graphics()->HudCapture() != nullptr, m_HookChainScratch);
+	const float HookAngle = DrawChain.m_Angle;
 	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
 	const bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
 	const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowHook && !DontOthers ?
 		GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) : ColorRGBA(1, 1, 1, 1);
-	static IGraphics::SRenderSpriteInfo s_aHookChainRenderInfo[1024];
-	int HookChainCount = 0;
-	for(int Chain = 1; Chain * 24 < d && HookChainCount < 1024; ++Chain, ++HookChainCount)
-	{
-		vec2 p = HookPos + Dir * (float)(Chain * 24);
-		s_aHookChainRenderInfo[HookChainCount].m_Pos[0] = p.x;
-		s_aHookChainRenderInfo[HookChainCount].m_Pos[1] = p.y;
-		s_aHookChainRenderInfo[HookChainCount].m_Scale = 1;
-		s_aHookChainRenderInfo[HookChainCount].m_Rotation = HookAngle;
-	}
 
 	const auto &Skin = GameClient()->m_GameSkin;
 	if(Local && ClientId >= 0 && !GameClient()->IsRenderingDummyMiniMap() && qm_glint::Style(g_Config, qm_glint::HOOK).Active())
@@ -914,31 +911,19 @@ void CPlayers::RenderHook(
 		const double Time = Client()->GlobalTime();
 		const qm_glint::SPose Head{HookPos, vec2(24, 16), HookAngle, Alpha};
 		const auto Trail = Glint.Track(qm_glint::HOOK, Head, Time);
-		// 钩链从钩头向玩家延伸。每一节按与钩头的距离计算转动位移，整条链共用一次速度采样。
-		// 视口与直线钩链的连续交段在两种特效间共享，主体仍保留完整的实例序列。
-		int FirstLink = HookChainCount;
-		int EndLink = 0;
-		for(int i = 0; i < HookChainCount; ++i)
-		{
-			const vec2 Center = s_aHookChainRenderInfo[i].m_Pos;
-			if(Center.x < ScreenRect.m_TopLeft.x - 64 || Center.y < ScreenRect.m_TopLeft.y - 64 ||
-				Center.x > ScreenRect.m_BottomRight.x + 64 || Center.y > ScreenRect.m_BottomRight.y + 64)
-				continue;
-			FirstLink = std::min(FirstLink, i);
-			EndLink = i + 1;
-		}
-		const auto DrawChain = [&](const auto &Draw) {
+		// 拖影与外壳共用可见链节，仍按各自的完整图层顺序递交。
+		const auto DrawEffect = [&](const auto &Draw) {
 			material::CBatch Batch(*Graphics());
-			for(int i = FirstLink; i < EndLink; ++i)
-				Draw(Batch, qm_glint::SPose{s_aHookChainRenderInfo[i].m_Pos, Head.m_Size, HookAngle, Alpha});
+			for(const auto &Link : DrawChain.m_EffectLinks)
+				Draw(Batch, qm_glint::SPose{Link.m_Pos, Head.m_Size, HookAngle, Alpha});
 		};
 		if(g_Config.m_QmGlintHookBlur)
 		{
 			Glint.Blur(*Graphics(), qm_glint::HOOK, 0, Skin.m_SpriteHookHead, Head, Trail, Tint);
-			if(FirstLink < EndLink)
+			if(!DrawChain.m_EffectLinks.empty())
 			{
 				const auto Blur = Glint.PrepareTrail(*Graphics(), qm_glint::HOOK, 1, Skin.m_SpriteHookChain);
-				DrawChain([&](material::CBatch &Batch, const qm_glint::SPose &Pose) {
+				DrawEffect([&](material::CBatch &Batch, const qm_glint::SPose &Pose) {
 					const auto LinkTrail = Trail.AtOffset(Pose.m_Center - HookPos);
 					Blur.Draw(Batch, Pose, LinkTrail.m_Delta, LinkTrail.m_Rotation, Tint);
 				});
@@ -947,10 +932,10 @@ void CPlayers::RenderHook(
 		if(g_Config.m_QmGlintHookEnabled)
 		{
 			Glint.Draw(*Graphics(), qm_glint::HOOK, 0, Head, Time);
-			if(FirstLink < EndLink)
+			if(!DrawChain.m_EffectLinks.empty())
 			{
 				const auto Shell = Glint.PrepareShell(*Graphics(), qm_glint::HOOK, 1, Time);
-				DrawChain([&](material::CBatch &Batch, const qm_glint::SPose &Pose) { Shell.Draw(Batch, Pose); });
+				DrawEffect([&](material::CBatch &Batch, const qm_glint::SPose &Pose) { Shell.Draw(Batch, Pose); });
 			}
 		}
 	}
@@ -961,7 +946,7 @@ void CPlayers::RenderHook(
 	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, m_HookQuadOffset, HookPos.x, HookPos.y);
 
 	Graphics()->TextureSet(Skin.m_SpriteHookChain);
-	Graphics()->RenderQuadContainerAsSpriteMultiple(m_WeaponEmoteQuadContainerIndex, m_HookQuadOffset, HookChainCount, s_aHookChainRenderInfo);
+	Graphics()->RenderQuadContainerAsSpriteMultiple(m_WeaponEmoteQuadContainerIndex, m_HookQuadOffset, static_cast<int>(DrawChain.m_Links.size()), DrawChain.m_Links.data());
 
 	Graphics()->QuadsSetRotation(0);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
@@ -972,10 +957,7 @@ void CPlayers::RenderHook(
 	// 钩子可能从屏幕外伸入。只有需要画手时才准备这个人的外观。
 	if(!pRenderInfo)
 		pRenderInfo = PreparePlayer(ClientId).m_Appearance.Get();
-	CQmTeeRenderOverride Hand(pRenderInfo);
-	if(pRenderInfo->m_Size != 64.0f)
-		Hand.Edit().m_Size = 64.0f;
-	RenderHand(Hand.Get(), Position, normalize(HookPos - Pos), -pi / 2, vec2(20, 0), Alpha);
+	RenderHand(pRenderInfo, Position, DrawChain.m_HandDirection, -pi / 2, vec2(20, 0), Alpha);
 }
 
 float CPlayers::PlayerRenderAlpha(int ClientId) const
@@ -1024,12 +1006,8 @@ void CPlayers::RenderPlayer(
 	std::optional<float> AttackTimeOverride,
 	bool PredictWeaponsForOverride)
 {
-	// 禅模式判定只取一次，避免在逐玩家渲染路径里重复解析配置。
-	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
-	CNetObj_Character Prev;
-	CNetObj_Character Player;
-	Prev = *pPrevChar;
-	Player = *pPlayerChar;
+	const auto &Prev = *pPrevChar;
+	const auto &Player = *pPlayerChar;
 
 	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
 
@@ -1047,26 +1025,18 @@ void CPlayers::RenderPlayer(
 						  GameClient()->m_Snap.m_LocalClientId);
 	// TODO: snd_game_volume_others
 	const float Volume = 1.0f;
-	const bool AllowEffects = !GameClient()->IsRenderingDummyMiniMap();
+	const auto View = GameClient()->IsRenderingDummyMiniMap() ? EQmPlayerView::INSET : EQmPlayerView::MAIN;
+	const auto Effects = SQmPlayerEffects::ForView(View, Local && ClientId >= 0, GetQmFocusModeDecisions().m_HideMuzzleEffects);
+	const bool AllowEffects = Effects.m_Emit;
 
 	if(ClientId >= 0)
 		Intra = GameClient()->CharacterIntraTick(ClientId);
 
-	const auto [AttackTime, LastAttackTime, PredictLocalWeapons] = SamplePlayerAttack(GameClient()->Scene(), ClientId, Player.m_AttackTick, AttackTimeOverride, PredictWeaponsForOverride);
-	float AttackTicksPassed = AttackTime * (float)Client()->GameTickSpeed();
-
-	float Angle = GetPlayerTargetAngle(&Prev, &Player, ClientId, Intra);
-
-	vec2 Direction = direction(Angle);
 	vec2 Position;
 	if(in_range(ClientId, MAX_CLIENTS - 1))
 		Position = GameClient()->Scene().Position(ClientId);
 	else
 		Position = mix(vec2(Prev.m_X, Prev.m_Y), vec2(Player.m_X, Player.m_Y), Intra);
-	const vec2 PrevVel = vec2(Prev.m_VelX / 256.0f, Prev.m_VelY / 256.0f);
-	// 回放幽灵的速度和时间由它自己的轨迹提供，真人与分身共用当前画面的速度样本。
-	const vec2 Vel = in_range(ClientId, MAX_CLIENTS - 1) ? GameClient()->Scene().RenderVelocity(ClientId, Intra) :
-							       mix(PrevVel, vec2(Player.m_VelX / 256.0f, Player.m_VelY / 256.0f), Intra);
 
 	// TClient
 	const auto Ghosts = GameClient()->PlayerGhostSettings();
@@ -1075,6 +1045,16 @@ void CPlayers::RenderPlayer(
 
 	if(!ScreenRect.Inside(Position))
 		return;
+
+	const auto [AttackTime, LastAttackTime, PredictLocalWeapons] = SamplePlayerAttack(GameClient()->Scene(), ClientId, Player.m_AttackTick, AttackTimeOverride, PredictWeaponsForOverride);
+	float AttackTicksPassed = AttackTime * (float)Client()->GameTickSpeed();
+
+	const float Angle = GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, Intra);
+	const vec2 Direction = PlayerAim(ClientId).Direction(Angle);
+	const vec2 PrevVel = vec2(Prev.m_VelX / 256.0f, Prev.m_VelY / 256.0f);
+	// 回放幽灵的速度和时间由它自己的轨迹提供，真人与分身共用当前画面的速度样本。
+	const vec2 Vel = in_range(ClientId, MAX_CLIENTS - 1) ? GameClient()->Scene().RenderVelocity(ClientId, Intra) :
+							       mix(PrevVel, vec2(Player.m_VelX / 256.0f, Player.m_VelY / 256.0f), Intra);
 
 	// TClient
 	if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsVolleyBall)
@@ -1105,11 +1085,6 @@ void CPlayers::RenderPlayer(
 	if(g_Config.m_QmFakeCtfFlags > 0)
 		GameClient()->m_TClient.RenderCtfFlag(Position, Alpha);
 
-	// 翻转、色相和描边只作用于当前镜头，不污染另一个镜头的基础外观。
-	CTeeRenderInfo &RenderInfo = Tee.Edit();
-	RenderInfo.m_Size = 64.0f;
-	RenderInfo.m_GotAirJump = Player.m_Jumped & 2 ? false : true;
-
 	const bool InAir = g_Config.m_QmAntiPingImproved && !Local ?
 				   !IsSolidAt(Collision(), Position + vec2(0, 16)) :
 				   IsTeeInAir(Collision(), Player);
@@ -1125,7 +1100,10 @@ void CPlayers::RenderPlayer(
 
 	auto &Pose = in_range(ClientId, MAX_CLIENTS - 1) ? m_aaAnimationSamples[0][ClientId].m_Pose : m_ReplayPose;
 	const auto &State = Pose.Sample(Player, Position.x, Direction.x, InAir, Inactive, WantOtherDir, LastAttackTime);
-	RenderInfo.m_FeetFlipped = Pose.Sitting();
+	// 预测落点和服务器残影仍使用换色前的皮肤。只有正身需要动态调色时才复制外观。
+	const auto DrawInfo = [&] {
+		return STeeDrawInfo::Player(*Tee.Get(), (Player.m_Jumped & 2) == 0, Pose.Sitting());
+	};
 
 	if(GameClient()->m_QmWeaponTrajectory.IsVisible() &&
 		QmWeaponTrajectoryNinjaEnabled(Player.m_Weapon, g_Config.m_QmWeaponTrajectoryNinja != 0, Local))
@@ -1133,7 +1111,7 @@ void CPlayers::RenderPlayer(
 		vec2 NinjaEndPosition;
 		if(GameClient()->m_QmWeaponTrajectory.PredictNinjaEndPosition(Position, Direction, NinjaEndPosition))
 		{
-			RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, NinjaEndPosition, 0.5f,
+			RenderTools()->RenderTee(&State, DrawInfo(), Player.m_Emote, Direction, NinjaEndPosition, 0.5f,
 				JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
 		}
 	}
@@ -1145,12 +1123,12 @@ void CPlayers::RenderPlayer(
 	// draw gun
 	if(Player.m_Weapon >= 0)
 	{
-		if(!(RenderInfo.m_TeeRenderFlags & TEE_NO_WEAPON))
+		if(!(Tee.Get()->m_TeeRenderFlags & TEE_NO_WEAPON))
 		{
 			const int CurrentWeapon = std::clamp(Player.m_Weapon, 0, NUM_WEAPONS - 1);
 			const bool Rainbow = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon && (g_Config.m_QmRainbowOthers || Local);
 			const ColorRGBA WeaponColor = Rainbow ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1.f, 1.f, 1.f, Alpha);
-			const bool LocalEffects = Local && ClientId >= 0 && AllowEffects;
+			const bool LocalEffects = Effects.m_LocalWeapon;
 			vec2 WeaponPosition;
 			const bool IsSit = Pose.Sitting();
 			const auto [WeaponSwitchOffset, WeaponSwitchAngle] = SampleWeapon(ClientId, false, Prev, Player, Direction, LastAttackTime, PredictLocalWeapons);
@@ -1228,7 +1206,7 @@ void CPlayers::RenderPlayer(
 						WeaponPosition.y += 3.0f;
 
 					DrawWeapon(WeaponPosition + WeaponSwitchOffset, Angle + 2 * pi + WeaponSwitchAngle);
-					RenderHand(&RenderInfo,
+					RenderHand(Tee.Get(),
 						Position + WeaponSwitchOffset + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
 						Direction, -3 * pi / 4, vec2(-15, 4), Alpha);
 					break;
@@ -1242,7 +1220,7 @@ void CPlayers::RenderPlayer(
 				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects, IsSit, WeaponSwitchOffset, WeaponSwitchAngle, false, Local && ClientId >= 0);
 
 				// HADOKEN
-				if(!Focus.m_HideMuzzleEffects &&
+				if(Effects.m_Muzzle &&
 					AttackTime <= 1.0f / 6.0f &&
 					g_pData->m_Weapons.m_aId[CurrentWeapon].m_NumSpriteMuzzles)
 				{
@@ -1303,7 +1281,7 @@ void CPlayers::RenderPlayer(
 			else
 			{
 				RenderRangedWeapon(CurrentWeapon, Position, Direction, WeaponSwitchOffset, State.GetAttach()->m_Angle * pi * 2 + Angle + WeaponSwitchAngle,
-					Angle, AttackTicksPassed, IsSit, !Focus.m_HideMuzzleEffects, WeaponColor, LocalEffects);
+					Angle, AttackTicksPassed, IsSit, Effects.m_Muzzle, WeaponColor, LocalEffects);
 			}
 		}
 	}
@@ -1319,7 +1297,7 @@ void CPlayers::RenderPlayer(
 		// 影子开关约束：整组隐藏时不该只剩这一圈残影。
 		const float ShadowAlpha = g_Config.m_ClUnpredictedShadowAlpha / 100.f * GameClient()->m_FastPractice.ServerTeeShadowAlpha(ClientId, GameClient()->OtherTeamAlpha(ClientId));
 		if(ShadowAlpha > 0.0f)
-			RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, ShadowPosition, ShadowAlpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
+			RenderTools()->RenderTee(&State, DrawInfo(), Player.m_Emote, Direction, ShadowPosition, ShadowAlpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
 	}
 
 	const auto Now = GameClient()->Scene().PresentationTime();
@@ -1347,10 +1325,12 @@ void CPlayers::RenderPlayer(
 		HueCycleConfig.m_SpeedDegreesPerSecond = g_Config.m_QmCycleTeeHueSpeed;
 		HueCycleConfig.m_TimeSeconds = Now.count() / 1000000000.0;
 		HueCycleConfig.m_SixupIndex = g_Config.m_ClDummy;
-		if(QmApplyTeeHueCycle(RenderInfo, HueCycleConfig) && PreviousSkin.Get())
+		if(QmShouldCycleTeeHue(*Tee.Get(), HueCycleConfig) && QmApplyTeeHueCycle(Tee.Edit(), HueCycleConfig) &&
+			PreviousSkin.Get() && QmShouldCycleTeeHue(*PreviousSkin.Get(), HueCycleConfig))
 			QmApplyTeeHueCycle(PreviousSkin.Edit(), HueCycleConfig);
 	}
 
+	auto RenderInfo = DrawInfo();
 	ColorRGBA WarListGlowColor, TeamGlowColor;
 	if(GetWarListTeeGlowColor(GameClient(), ClientId, WarListGlowColor))
 	{
@@ -1361,14 +1341,13 @@ void CPlayers::RenderPlayer(
 		RenderTeeGlow(RenderTools(), &State, RenderInfo, Player.m_Emote, Direction, Position, Alpha, JellyDeform, TeamGlowColor, true);
 	}
 	ConfigureSkinOutline(GameClient(), ClientId, RenderInfo);
-	if(PreviousSkin.Get() && RenderInfo.m_QmSkinOutlineWidth > 0)
-		ConfigureSkinOutline(GameClient(), ClientId, PreviousSkin.Edit());
+	std::optional<STeeDrawInfo> Previous;
+	if(PreviousSkin.Get())
+		Previous.emplace(RenderInfo.Previous(*PreviousSkin.Get()));
 
-	RenderTools()->RenderTeeWithSkinChangeTransition(&State, PreviousSkin.Get(), &RenderInfo, Player.m_Emote, Direction, Position, Blend.m_Progress, Alpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
+	RenderTools()->RenderTeeWithSkinChangeTransition(&State, Previous ? &*Previous : nullptr, RenderInfo, Player.m_Emote, Direction, Position, Blend.m_Progress, Alpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
 
-	float TeeAnimScale, TeeBaseSize;
-	CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&RenderInfo, TeeAnimScale, TeeBaseSize);
-	vec2 BodyPos = Position + vec2(State.GetBody()->m_X, State.GetBody()->m_Y) * TeeAnimScale;
+	const vec2 BodyPos = Position + vec2(State.GetBody()->m_X, State.GetBody()->m_Y) * RenderInfo.AnimScale();
 	if(RenderInfo.m_TeeRenderFlags & TEE_EFFECT_FROZEN)
 	{
 		if(AllowEffects)
@@ -1440,23 +1419,18 @@ void CPlayers::RenderPlayerGhost(
 	std::optional<float> AttackTimeOverride,
 	bool PredictWeaponsForOverride)
 {
-	// 禅模式判定只取一次，避免在逐玩家渲染路径里重复解析配置。
-	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
-	CNetObj_Character Prev;
-	CNetObj_Character Player;
-	Prev = *pPrevChar;
-	Player = *pPlayerChar;
+	const auto &Prev = *pPrevChar;
+	const auto &Player = *pPlayerChar;
 
 	bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
 	bool OtherTeam = GameClient()->IsOtherTeam(ClientId);
 	float Alpha = 1.0f;
-	// 残影仅用于位置对比，不得重复发射武器和状态粒子。
-	const bool AllowEffects = false;
+	constexpr auto Effects = SQmPlayerEffects::ForView(EQmPlayerView::GHOST, false, false);
 
 	RenderTools()->m_LocalTeeRender = Local; // TClient
 
 	const auto Ghosts = GameClient()->PlayerGhostSettings();
-	bool FrozenSwappingHide = (GameClient()->m_aClients[ClientId].m_FreezeEnd > 0) && g_Config.m_QmHideFrozenGhosts && Ghosts.m_Swap;
+	const bool FrozenSwappingHide = ClientId >= 0 && (GameClient()->m_aClients[ClientId].m_FreezeEnd > 0) && g_Config.m_QmHideFrozenGhosts && Ghosts.m_Swap;
 
 	if(OtherTeam || ClientId < 0)
 		Alpha = g_Config.m_ClShowOthersAlpha / 100.0f;
@@ -1470,6 +1444,26 @@ void CPlayers::RenderPlayerGhost(
 	Alpha = GameClient()->m_FastPractice.ServerTeeAlpha(ClientId, Alpha);
 	if(Alpha <= 0.0f)
 		return;
+
+	// 圆形残影只需要落点与颜色，不必取样武器、输入或姿势。
+	vec2 Position;
+	if(Ghosts.m_Swap && ClientId >= 0)
+		Position = GameClient()->GetSmoothPos(ClientId);
+	else if(ClientId >= 0)
+		Position = GameClient()->ServerPosition(ClientId, Client()->IntraGameTick(g_Config.m_ClDummy));
+	else
+		Position = mix(vec2(Prev.m_X, Prev.m_Y), vec2(Player.m_X, Player.m_Y), Intra);
+
+	if(g_Config.m_QmRenderGhostAsCircle && !FrozenSwappingHide)
+	{
+		Graphics()->TextureClear();
+		Graphics()->QuadsBegin();
+		Graphics()->SetColor(pRenderInfo->m_ColorBody.r, pRenderInfo->m_ColorBody.g, pRenderInfo->m_ColorBody.b, Alpha);
+		Graphics()->DrawCircle(Position.x, Position.y, 22.0f, 24);
+		Graphics()->QuadsEnd();
+		return;
+	}
+
 	const bool ServerAfk = ClientId >= 0 && GameClient()->m_aClients[ClientId].m_Afk && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId);
 	const bool Afk = ClientId >= 0 && IsQmAfkForPresentation(
 						  ServerAfk,
@@ -1485,72 +1479,21 @@ void CPlayers::RenderPlayerGhost(
 	const auto [AttackTime, LastAttackTime, PredictLocalWeapons] = SamplePlayerAttack(GameClient()->Scene(), ClientId, Player.m_AttackTick, AttackTimeOverride, PredictWeaponsForOverride);
 	float AttackTicksPassed = AttackTime * (float)SERVER_TICK_SPEED;
 
-	float Angle;
-	if(Local && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-	{
-		// just use the direct input if it's the local player we are rendering
-		vec2 Pos = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
-		if(g_Config.m_QmScaleMouseDistance)
-		{
-			const int MaxDistance = g_Config.m_ClDyncam ? g_Config.m_ClDyncamMaxDistance : g_Config.m_ClMouseMaxDistance;
-			if(MaxDistance > 5 && MaxDistance < 1000) // Don't scale if angle bind or reduces precision
-				Pos *= 1000.0f / (float)MaxDistance;
-		}
-		Pos.x = (int)Pos.x;
-		Pos.y = (int)Pos.y;
-		Angle = angle(Pos);
-	}
-	else
-	{
-		Angle = GetPlayerTargetAngle(&Prev, &Player, ClientId, IntraTick);
-	}
-
-	vec2 Direction = direction(Angle);
-	vec2 Position;
-	if(in_range(ClientId, MAX_CLIENTS - 1))
-		Position = GameClient()->Scene().Position(ClientId);
-	else
-		Position = mix(vec2(Prev.m_X, Prev.m_Y), vec2(Player.m_X, Player.m_Y), IntraTick);
-
-	if(Ghosts.m_Swap)
-	{
-		Position = GameClient()->GetSmoothPos(ClientId);
-	}
-	else
-	{
-		if(ClientId >= 0)
-			Position = GameClient()->ServerPosition(ClientId, Client()->IntraGameTick(g_Config.m_ClDummy));
-	}
-
-	if(g_Config.m_QmRenderGhostAsCircle && !FrozenSwappingHide)
-	{
-		Graphics()->TextureClear();
-		Graphics()->QuadsBegin();
-		Graphics()->SetColor(pRenderInfo->m_ColorBody.r, pRenderInfo->m_ColorBody.g, pRenderInfo->m_ColorBody.b, Alpha);
-		Graphics()->DrawCircle(Position.x, Position.y, 22.0f, 24);
-		Graphics()->QuadsEnd();
-		return;
-	}
-
-	CTeeRenderInfo RenderInfo = *pRenderInfo;
-	RenderInfo.m_Size = 64.0f;
+	const float Angle = Local && Client()->State() != IClient::STATE_DEMOPLAYBACK ?
+				    LocalAimAngle(ClientId) :
+				    GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, IntraTick);
+	const vec2 Direction = PlayerAim(ClientId).Direction(Angle);
 	vec2 PrevVel = vec2(Prev.m_VelX / 256.0f, Prev.m_VelY / 256.0f);
 	vec2 Vel = mix(PrevVel, vec2(Player.m_VelX / 256.0f, Player.m_VelY / 256.0f), IntraTick);
 
-	RenderInfo.m_GotAirJump = Player.m_Jumped & 2 ? false : true;
-
 	const bool InAir = IsTeeInAir(Collision(), Player);
 	const bool WantOtherDir = (Player.m_Direction == -1 && Vel.x > 0) || (Player.m_Direction == 1 && Vel.x < 0);
-	const bool Inactive = Afk || GameClient()->m_aClients[ClientId].m_Paused;
+	const bool Inactive = Afk || (ClientId >= 0 && GameClient()->m_aClients[ClientId].m_Paused);
 	const auto JellyDeform = SampleJelly(ClientId, true, Position, PrevVel, Vel, Direction, InAir, WantOtherDir);
 
-	auto &Pose = m_aaAnimationSamples[1][ClientId].m_Pose;
+	auto &Pose = in_range(ClientId, MAX_CLIENTS - 1) ? m_aaAnimationSamples[1][ClientId].m_Pose : m_ReplayPose;
 	const auto &State = Pose.Sample(Player, Position.x, Direction.x, InAir, Inactive, WantOtherDir, LastAttackTime);
-	RenderInfo.m_FeetFlipped = Pose.Sitting();
-
-	// do skidding
-	if(AllowEffects && !InAir && WantOtherDir && length(Vel * 50) > 500.0f)
-		GameClient()->m_Effects.SkidTrail(Position, Vel, Player.m_Direction, Alpha, 1.0f);
+	auto RenderInfo = STeeDrawInfo::Player(*pRenderInfo, (Player.m_Jumped & 2) == 0, Pose.Sitting());
 
 	// draw gun
 	{
@@ -1631,7 +1574,7 @@ void CPlayers::RenderPlayerGhost(
 
 					Graphics()->QuadsSetRotation(Angle + 2 * pi + WeaponSwitchAngle);
 					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
-					RenderHand(&RenderInfo,
+					RenderHand(pRenderInfo,
 						Position + WeaponSwitchOffset + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
 						Direction, -3 * pi / 4, vec2(-15, 4), Alpha);
 					break;
@@ -1642,58 +1585,12 @@ void CPlayers::RenderPlayerGhost(
 			else if(Player.m_Weapon == WEAPON_NINJA)
 			{
 				Graphics()->SetColor(WeaponColor);
-				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects, IsSit, WeaponSwitchOffset, WeaponSwitchAngle);
-
-				// HADOKEN
-				if(AllowEffects && !Focus.m_HideMuzzleEffects &&
-					AttackTime <= 1.0f / 6.0f &&
-					g_pData->m_Weapons.m_aId[CurrentWeapon].m_NumSpriteMuzzles)
-				{
-					int IteX = rand() % g_pData->m_Weapons.m_aId[CurrentWeapon].m_NumSpriteMuzzles;
-					static int s_LastIteX = IteX;
-					if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
-					{
-						const IDemoPlayer::CInfo *pInfo = DemoPlayer()->BaseInfo();
-						if(pInfo->m_Paused)
-							IteX = s_LastIteX;
-						else
-							s_LastIteX = IteX;
-					}
-					else
-					{
-						if(GameClient()->m_Snap.m_pGameInfoObj && GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED)
-							IteX = s_LastIteX;
-						else
-							s_LastIteX = IteX;
-					}
-					if(g_pData->m_Weapons.m_aId[CurrentWeapon].m_aSpriteMuzzles[IteX])
-					{
-						vec2 HadokenDirection = QmNinjaMuzzleMotion(*pPrevChar, *pPlayerChar, ClientId, PredictLocalWeapons, GameClient()->m_Snap.m_aCharacters);
-						float HadOkenAngle = 0;
-						if(absolute(HadokenDirection.x) > 0.0001f || absolute(HadokenDirection.y) > 0.0001f)
-						{
-							HadokenDirection = normalize(HadokenDirection);
-							HadOkenAngle = angle(HadokenDirection);
-						}
-						else
-						{
-							HadokenDirection = vec2(1, 0);
-						}
-						Graphics()->QuadsSetRotation(HadOkenAngle);
-						const int MuzzleQuadOffset = m_aMuzzleQuadOffset[CurrentWeapon] + IteX * 2;
-						vec2 DirY(-HadokenDirection.y, HadokenDirection.x);
-						WeaponPosition = Position;
-						float OffsetX = g_pData->m_Weapons.m_aId[CurrentWeapon].m_Muzzleoffsetx;
-						WeaponPosition -= HadokenDirection * OffsetX;
-						Graphics()->TextureSet(GameClient()->m_GameSkin.m_aaSpriteWeaponsMuzzles[CurrentWeapon][IteX]);
-						Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, MuzzleQuadOffset, WeaponPosition.x, WeaponPosition.y);
-					}
-				}
+				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, Effects.m_Emit, IsSit, WeaponSwitchOffset, WeaponSwitchAngle);
 			}
 			else
 			{
 				RenderRangedWeapon(CurrentWeapon, Position, Direction, WeaponSwitchOffset, State.GetAttach()->m_Angle * pi * 2 + Angle + WeaponSwitchAngle,
-					Angle, AttackTicksPassed, IsSit, AllowEffects && !Focus.m_HideMuzzleEffects, WeaponColor, false);
+					Angle, AttackTicksPassed, IsSit, Effects.m_Muzzle, WeaponColor, Effects.m_LocalWeapon);
 			}
 		}
 	}
@@ -1706,28 +1603,11 @@ void CPlayers::RenderPlayerGhost(
 		if(ClientId >= 0)
 			ShadowPosition = GameClient()->ServerPosition(ClientId, Client()->IntraGameTick(g_Config.m_ClDummy));
 
-		RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, ShadowPosition, 0.5f, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
+		RenderTools()->RenderTee(&State, RenderInfo, Player.m_Emote, Direction, ShadowPosition, 0.5f, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
 	}
 
 	ConfigureSkinOutline(GameClient(), ClientId, RenderInfo);
-	RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, Position, Alpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
-
-	float TeeAnimScale, TeeBaseSize;
-	CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&RenderInfo, TeeAnimScale, TeeBaseSize);
-	vec2 BodyPos = Position + vec2(State.GetBody()->m_X, State.GetBody()->m_Y) * TeeAnimScale;
-	if(RenderInfo.m_TeeRenderFlags & TEE_EFFECT_FROZEN)
-	{
-		if(AllowEffects)
-			GameClient()->m_Effects.FreezingFlakes(BodyPos, vec2(32, 32), Alpha);
-	}
-	if(RenderInfo.m_TeeRenderFlags & TEE_EFFECT_SPARKLE)
-	{
-		if(AllowEffects)
-			GameClient()->m_Effects.SparkleTrail(BodyPos, Alpha);
-	}
-
-	if(ClientId < 0)
-		return;
+	RenderTools()->RenderTee(&State, RenderInfo, Player.m_Emote, Direction, Position, Alpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
 }
 
 bool CPlayers::ShouldRenderWeaponAnimation(int ClientId) const

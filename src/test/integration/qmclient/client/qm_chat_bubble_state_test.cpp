@@ -141,9 +141,11 @@ TEST_F(QmChatBubbleStateIntegration, NativeDrawFailurePropagatesAfterContextClea
 		Text().TextColor(ColorRGBA(0.1f, 0.2f, 0.3f, 0.4f));
 		Frame.BeginDrawing();
 		Graphics().m_FailTextDraw = true;
-		Text().RenderTextContainer(m_State.m_TextContainerIndex, ColorRGBA(1, 1, 1, 1), ColorRGBA(0, 0, 0, 1));
+		// 映射左上角为 (10, 20)，让正文进入视口才能触发设备绘制失败。
+		Text().RenderTextContainer(m_State.m_TextContainerIndex, ColorRGBA(1, 1, 1, 1), ColorRGBA(0, 0, 0, 1), 30.f, 40.f);
 	}),
 		std::bad_alloc);
+	EXPECT_FALSE(Graphics().m_FailTextDraw);
 	EXPECT_TRUE(m_State.m_TextContainerIndex.Valid());
 	ExpectContextRestored();
 	EXPECT_NO_THROW(Text().OnPreWindowResize());

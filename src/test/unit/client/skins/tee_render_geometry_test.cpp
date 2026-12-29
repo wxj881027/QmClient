@@ -7,6 +7,8 @@
 #include <gtest/gtest.h>
 #include <test/support/icon_benchmark_graphics.h>
 
+#include <cmath>
+
 namespace
 {
 	class CScopedGeometryConfig
@@ -355,4 +357,106 @@ TEST(Skins, RenderedTeeOffsetKeepsGlobalHorizontalOffsetStable)
 	CRenderTools::GetRenderTeeOffsetToRenderedTee(&Animation, &Info, Offset);
 	EXPECT_FLOAT_EQ(Offset.x, 0);
 	EXPECT_NEAR(Offset.y, -14.0f / 3.0f, 0.0001f);
+}
+
+TEST(PlayerRenderAim, LiveAndInterpolatedTargetsCanChangeWithinOneFrame)
+{
+	CQmPlayerAim Aim;
+	const vec2 Live(-321.f, 123.f);
+	const vec2 Mixed(-321.f, 123.25f);
+	const float Original = Aim.TargetAngle(Live);
+	EXPECT_EQ(Original, angle(Live));
+	EXPECT_EQ(Aim.Direction(Original), direction(Original));
+	EXPECT_EQ(Aim.Direction(Aim.TargetAngle(Mixed)), direction(angle(Mixed)));
+	EXPECT_EQ(Aim.Direction(1.25f), direction(1.25f));
+	EXPECT_EQ(Aim.Direction(Aim.TargetAngle(Mixed)), direction(angle(Mixed)));
+	EXPECT_EQ(Aim.TargetAngle(Live), Original);
+	EXPECT_EQ(Aim.TargetAngle(vec2(0.f, 0.f)), 0.f);
+}
+
+TEST(PlayerRenderAim, SubpixelChangesAndSignedZerosKeepTheOriginalTrigonometry)
+{
+	CQmPlayerAim Aim;
+	EXPECT_EQ(Aim.Direction(0.f), direction(0.f));
+	EXPECT_EQ(std::signbit(Aim.Direction(-0.f).y), std::signbit(direction(-0.f).y));
+	const float Next = std::nextafter(0.25f, 1.f);
+	EXPECT_EQ(Aim.Direction(0.25f), direction(0.25f));
+	EXPECT_EQ(Aim.Direction(Next), direction(Next));
+	const vec2 Target(1.f, -0.f);
+	EXPECT_EQ(std::signbit(Aim.TargetAngle(Target)), std::signbit(angle(Target)));
+	EXPECT_EQ(std::signbit(Aim.TargetAngle(vec2(1.f, 0.f))), std::signbit(angle(vec2(1.f, 0.f))));
+}
+
+TEST(TeeDrawInfo, SharingAPlayerSkinDoesNotSharePoseSizeOrPreviewFlags)
+{
+	auto Skin = MakeInfo();
+	Skin.m_Size = 37.f;
+	Skin.m_TeeRenderFlags = TEE_EFFECT_FROZEN;
+	auto Main = STeeDrawInfo::Player(Skin, false, true);
+	const auto Mini = STeeDrawInfo::Player(Skin, true, false);
+	Main.m_TeeRenderFlags |= TEE_PREVIEW_LAYER_BODY_OUTLINE;
+	Main.m_QmSkinOutlineWidth = 6;
+
+	EXPECT_EQ(&Main.m_Skin, &Skin);
+	EXPECT_EQ(&Mini.m_Skin, &Skin);
+	EXPECT_EQ(Main.AnimScale(), 1.f);
+	EXPECT_EQ(Mini.m_Size, 64.f);
+	EXPECT_FALSE(Main.m_GotAirJump);
+	EXPECT_TRUE(Main.m_FeetFlipped);
+	EXPECT_TRUE(Mini.m_GotAirJump);
+	EXPECT_FALSE(Mini.m_FeetFlipped);
+	EXPECT_EQ(Mini.m_TeeRenderFlags, TEE_EFFECT_FROZEN);
+	EXPECT_EQ(Mini.m_QmSkinOutlineWidth, 0);
+	EXPECT_EQ(Skin.m_Size, 37.f);
+	EXPECT_EQ(Skin.m_TeeRenderFlags, TEE_EFFECT_FROZEN);
+	EXPECT_EQ(Skin.m_QmSkinOutlineWidth, 0);
+}
+
+TEST(TeeDrawInfo, TransitionUsesTheOldPoseAndOnlySharesEnabledOutlines)
+{
+	const auto Skin = MakeInfo();
+	auto PreviousSkin = MakeInfo();
+	PreviousSkin.m_Size = 32.f;
+	PreviousSkin.m_QmSkinOutlineWidth = 2;
+	PreviousSkin.m_QmSkinOutlineColor = ColorRGBA(0.f, 1.f, 0.f, 1.f);
+
+	auto Current = STeeDrawInfo::Player(Skin, false, true);
+	const auto Disabled = Current.Previous(PreviousSkin);
+	EXPECT_EQ(Disabled.m_QmSkinOutlineWidth, 2);
+	EXPECT_EQ(Disabled.m_QmSkinOutlineColor, PreviousSkin.m_QmSkinOutlineColor);
+
+	Current.m_QmSkinOutlineWidth = 4;
+	Current.m_QmSkinOutlineColor = ColorRGBA(1.f, 0.f, 0.f, 0.7f);
+	const auto Old = Current.Previous(PreviousSkin);
+	EXPECT_EQ(&Old.m_Skin, &PreviousSkin);
+	EXPECT_EQ(Old.m_QmSkinOutlineWidth, 4);
+	EXPECT_EQ(Old.m_QmSkinOutlineColor, Current.m_QmSkinOutlineColor);
+	EXPECT_EQ(Old.AnimScale(), 0.5f);
+	EXPECT_TRUE(Old.m_GotAirJump);
+	EXPECT_FALSE(Old.m_FeetFlipped);
+	EXPECT_EQ(PreviousSkin.m_QmSkinOutlineWidth, 2);
+	EXPECT_EQ(PreviousSkin.m_QmSkinOutlineColor.g, 1.f);
+}
+
+TEST(QmPlayerView, SecondaryViewsNeverSpawnWeaponOrMovementEffects)
+{
+	const auto Main = SQmPlayerEffects::ForView(EQmPlayerView::MAIN, true, false);
+	EXPECT_TRUE(Main.m_Emit);
+	EXPECT_TRUE(Main.m_Muzzle);
+	EXPECT_TRUE(Main.m_LocalWeapon);
+	EXPECT_FALSE(SQmPlayerEffects::ForView(EQmPlayerView::MAIN, false, false).m_LocalWeapon);
+
+	for(const bool Local : {false, true})
+	{
+		const auto Inset = SQmPlayerEffects::ForView(EQmPlayerView::INSET, Local, false);
+		EXPECT_FALSE(Inset.m_Emit);
+		EXPECT_TRUE(Inset.m_Muzzle);
+		EXPECT_FALSE(Inset.m_LocalWeapon);
+		const auto Ghost = SQmPlayerEffects::ForView(EQmPlayerView::GHOST, Local, false);
+		EXPECT_FALSE(Ghost.m_Emit);
+		EXPECT_FALSE(Ghost.m_Muzzle);
+		EXPECT_FALSE(Ghost.m_LocalWeapon);
+		for(const auto View : {EQmPlayerView::MAIN, EQmPlayerView::INSET, EQmPlayerView::GHOST})
+			EXPECT_FALSE(SQmPlayerEffects::ForView(View, Local, true).m_Muzzle);
+	}
 }
