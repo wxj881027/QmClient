@@ -2014,21 +2014,27 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 	// 标签落在标签列、开关落在值列左端，行高与其它字段同档。
 	// 开关本身用**设置卡片那颗件**（`ui_widget::Toggle`）与同一条尺寸公式
 	// （轨道宽 = max(2.75×正文, 行高×1.65)），所以两处开关读作同一个控件。
+	// 输入框与开关组之间留自适应行距：按本页正文字号继承设置页行距比例，
+	// 避免输入框下沿和第一颗开关贴在一起，空间不足时再按剩余高度收窄。
+	const float DesiredToggleGap = ui_token::settings::RowGap(FontSizeBody * (ui_token::settings::ROW_GAP / ui_token::font::BODY));
 	if(GameInfo.h >= 2.0f * GameFieldRowHeight)
 	{
-		// 开关取**设置卡片同款绝对尺寸**（行高 20 × 轨道比 1.65 = 33），不跟本页行高
-		// （22.5）走：跟行高走会比设置页大一圈，两处并排读作两个不同的控件。
+		const float ToggleGap = std::min(DesiredToggleGap, std::max(0.0f, (GameInfo.h - 2.0f * GameFieldRowHeight) * 0.5f));
+		// 开关取**设置卡片同款控件尺寸**：轨道宽度交给公共布尔控件布局公式，
+		// 高度仍按设置卡片行高，不再单独写窄一档的宽度。
 		// 高度小于行高时在行内垂直居中，标签列与值列的基线不受影响。
 		const float SwitchHeight = std::min(GameFieldRowHeight, ui_token::settings::ROW_HEIGHT * GameScale);
-		const float SwitchWidth = SwitchHeight * ui_token::control::SwitchTrackAspect();
 		auto DoFavoriteToggle = [&](const char *pTextId, const char *pText, const void *pId, bool Checked) {
+			GameInfo.HSplitTop(ToggleGap, nullptr, &GameInfo);
 			CUIRect Row, LabelCol, ValueCol, Switch;
 			GameInfo.HSplitTop(GameFieldRowHeight, &Row, &GameInfo);
 			Row.VSplitLeft(ServerInfoLabelWidth, &LabelCol, &ValueCol);
 			DoIngameMenuLabel(PAGE_SERVER_INFO, pTextId, &LabelCol, pText, FontSizeBody, TEXTALIGN_ML, FieldProps);
 			if(m_MenuTextPlanCollecting)
 				return false;
-			Switch = CUIRect{ValueCol.x, Row.y + (Row.h - SwitchHeight) * 0.5f, std::min(SwitchWidth, ValueCol.w), SwitchHeight};
+			const CUIRect SwitchRow{ValueCol.x, Row.y + (Row.h - SwitchHeight) * 0.5f, ValueCol.w, SwitchHeight};
+			const float SwitchWidth = std::min(SwitchRow.w, ui_widget::ResolveBooleanControlLayout(SwitchRow, false, FontSizeBody).m_ControlRect.w);
+			Switch = CUIRect{ValueCol.x, SwitchRow.y, SwitchWidth, SwitchHeight};
 			bool Value = Checked;
 			return ui_widget::Toggle(ServerInfoTextInputCtx, pId, &Value, Switch, true);
 		};
@@ -2712,7 +2718,7 @@ void CMenus::RenderGhost(CUIRect MainView)
 	MainView.HSplitTop(10.0f, nullptr, &MainView);
 	MainView.HSplitBottom(5.0f, &MainView, nullptr);
 	MainView.VSplitLeft(5.0f, nullptr, &MainView);
-	MainView.VSplitRight(5.0f, nullptr, &MainView);
+	MainView.VSplitRight(5.0f, &MainView, nullptr);
 
 	CUIRect Headers, Status;
 	CUIRect View = MainView;
@@ -3119,7 +3125,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	MainView.HSplitTop(10.0f, nullptr, &MainView);
 	MainView.HSplitBottom(5.0f, &MainView, nullptr);
 	MainView.VSplitLeft(5.0f, nullptr, &MainView);
-	MainView.VSplitRight(5.0f, nullptr, &MainView);
+	MainView.VSplitRight(5.0f, &MainView, nullptr);
 
 	auto &RankGhost = GameClient()->m_RankGhost;
 	RankGhost.EnsureManifest();

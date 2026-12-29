@@ -147,6 +147,7 @@ void CMenus::RenderServerbrowserFilterPresets(CUIRect &View)
 
 	const float IconSize = Metrics.m_InputHeight;
 	const float IconGap = ui_token::spacing::XS;
+	const float GlyphSize = std::clamp(ui_token::font::BODY * Metrics.m_UiScale, 10.0f, ui_token::font::BODY);
 	CUIRect Header;
 	View.HSplitTop(IconSize, &Header, &View);
 
@@ -154,7 +155,7 @@ void CMenus::RenderServerbrowserFilterPresets(CUIRect &View)
 		const ColorRGBA PreviousTextColor = TextRender()->GetTextColor();
 		TextRender()->TextColor(ui_token::color::TEXT_PRIMARY);
 		const bool Clicked = ui_widget::DoIconButton(SettingsUiContext("server_browser_filter_presets"), pButton, Icon, pFallbackIcon, 0, Rect, BUTTONFLAG_LEFT,
-					     IGraphics::CORNER_ALL, Enabled, std::nullopt, true, nullptr, nullptr, Rect.h * 0.5f) != 0;
+					     IGraphics::CORNER_ALL, Enabled, std::nullopt, true, nullptr, nullptr, Rect.h * 0.5f, std::nullopt, GlyphSize) != 0;
 		TextRender()->TextColor(PreviousTextColor);
 		if(pTooltip != nullptr)
 			GameClient()->m_Tooltips.DoToolTipForRectDelayed(pButton, &Rect, pTooltip);
