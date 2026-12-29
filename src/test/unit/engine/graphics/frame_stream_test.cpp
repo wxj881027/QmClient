@@ -178,3 +178,78 @@ TEST(GraphicsFrameStream, FailedAllocationDoesNotConsumeTheRecordingOrPinAnOvers
 	EXPECT_EQ(vSizes, (std::vector<size_t>{TStream::PAGE_SIZE, TStream::PAGE_SIZE, TStream::PAGE_SIZE * 2}));
 	EXPECT_EQ(Stream.Trim(2, 1), 1u);
 }
+
+TEST(GraphicsFrameStream, AFullLargeUploadDoesNotWasteTheSpaceInEarlierPages)
+{
+	using TStream = graphics_memory::CFrameStream<int>;
+	TStream Stream(2);
+	constexpr size_t Page = TStream::PAGE_SIZE;
+	int Allocations = 0;
+	size_t Offset = 0;
+	const auto Allocate = [&](int &Id, size_t) {
+		Id = ++Allocations;
+		return true;
+	};
+	auto *pFirst = Stream.Reserve(33, 0, 16, Offset, Allocate);
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_NE(Stream.Reserve(2 * Page, 0, 16, Offset, Allocate), nullptr);
+	ASSERT_NE(Stream.Reserve(Page, 0, 16, Offset, Allocate), nullptr);
+	std::vector<size_t> vRanges;
+	const auto Write = [&](int Id, size_t Start, size_t Bytes) {
+		vRanges.insert(vRanges.end(), {static_cast<size_t>(Id), Start, Bytes});
+	};
+	Stream.FlushWrites(Write);
+	EXPECT_EQ(vRanges, (std::vector<size_t>{1, 0, 33, 2, 0, 2 * Page, 3, 0, Page}));
+	vRanges.clear();
+	ASSERT_EQ(Stream.Reserve(8, 0, 16, Offset, Allocate), pFirst);
+	EXPECT_EQ(Offset, 48u);
+	ASSERT_EQ(Stream.Reserve(64, 256, 16, Offset, Allocate), pFirst);
+	EXPECT_EQ(Offset, Page - 256);
+	Stream.FlushWrites(Write);
+	EXPECT_EQ(vRanges, (std::vector<size_t>{1, 33, 23, 1, Page - 256, 64}));
+	EXPECT_EQ(Allocations, 3);
+	Stream.Submit(0, 20);
+	EXPECT_NE(Stream.Reserve(8, 0, 16, Offset, Allocate), pFirst);
+	Stream.Complete(0);
+	Stream.DiscardRecording();
+	EXPECT_EQ(Stream.Trim(21, 100), 4u);
+}
+
+TEST(GraphicsFrameStream, MixedSizeRetirementKeepsPageClassesAndAgesIndependent)
+{
+	using TStream = graphics_memory::CFrameStream<int>;
+	TStream Stream(3);
+	constexpr size_t Page = TStream::PAGE_SIZE;
+	size_t Offset;
+	int Count = 0;
+	const auto Reserve = [&](size_t Bytes) {
+		return Stream.Reserve(Bytes, 0, 4, Offset, [&](int &Id, size_t) {
+			Id = ++Count;
+			return true;
+		});
+	};
+	auto *pLarge = Reserve(Page * 2);
+	ASSERT_NE(pLarge, nullptr);
+	ASSERT_NE(Reserve(Page), nullptr);
+	Stream.Submit(0, 5);
+	auto *pRegular = Reserve(Page);
+	ASSERT_NE(pRegular, nullptr);
+	auto *pLargest = Reserve(3 * Page);
+	ASSERT_NE(pLargest, nullptr);
+	Stream.Submit(1, 9);
+	Stream.Complete(0);
+	Stream.Complete(1);
+	EXPECT_EQ(Reserve(Page), pRegular);
+	EXPECT_EQ(Reserve(2 * Page), pLarge);
+	Stream.Submit(2, 12);
+	EXPECT_EQ(Stream.Trim(9, 2), 1u);
+	EXPECT_EQ(Reserve(3 * Page), pLargest);
+	Stream.DiscardRecording();
+	Stream.Complete(2);
+	EXPECT_EQ(Reserve(Page), pRegular);
+	EXPECT_EQ(Reserve(2 * Page), pLarge);
+	EXPECT_EQ(Count, 4);
+	Stream.DiscardRecording();
+	EXPECT_EQ(Stream.Trim(10, 10), 1u);
+	EXPECT_EQ(Stream.Trim(13, 10), 2u);
+}

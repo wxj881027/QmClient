@@ -56,7 +56,7 @@ private:
 
 public:
 	~CDataFileReader();
-	CDataFileReader &operator=(CDataFileReader &&Other);
+	CDataFileReader &operator=(CDataFileReader &&Other) noexcept;
 
 	[[nodiscard]] bool Open(class IStorage *pStorage, const char *pFilename, int StorageType);
 	// 校验分配器只在 Open 期间借用；空指针沿用普通 new/delete 分配。
@@ -65,6 +65,7 @@ public:
 	[[nodiscard]] bool Open(class IStorage *pStorage, const char *pFilename, int StorageType, IAllocationResource *pValidationMemory, IOperations *pOperations);
 	void Close();
 	bool IsOpen() const;
+	// 直接借用句柄时，调用者须自行排除与读取器并行操作游标的情况。
 	IOHANDLE File() const;
 
 	int GetDataSize(int Index) const;
@@ -74,6 +75,7 @@ public:
 	bool CanReadCompressedData(int Index) const;
 	bool ReadCompressedData(int Index, std::vector<unsigned char> &vData) const;
 	// 分片读取 v4 压缩块，避免为超大内嵌资源先分配整块压缩缓冲。
+	// 回调可查询身份或读取其他块，不能关闭文件或销毁读取器。
 	// 提供 RetryIo 时仅在寻址或短读失败后询问一次，重试不重复交付已消费的分片。
 	bool ReadCompressedDataChunked(int Index, const std::function<bool(const unsigned char *, size_t)> &Consumer, const std::function<bool()> &RetryIo = {}) const;
 	void *GetDataSwapped(int Index); // makes sure that the data is 32bit LE ints when saved
@@ -175,6 +177,9 @@ private:
 	std::vector<CDataInfo> m_vDatas;
 	std::vector<CExtendedItemType> m_vExtendedItemTypes;
 
+	// 导入地图设置时，允许地图把可卸载的已解压块直接交给写入器。
+	friend class CMap;
+	int AddOwnedData(size_t Size, CBuffer pData, ECompressionLevel CompressionLevel);
 	int GetTypeFromIndex(int Index) const;
 	int GetExtendedItemTypeIndex(int Type, const CUuid *pUuid);
 	bool WriteFile();

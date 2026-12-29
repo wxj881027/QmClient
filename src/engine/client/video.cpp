@@ -367,11 +367,8 @@ void CVideo::Stop()
 	dbg_assert(!m_Stopped, "Already stopped");
 	m_Stopped = true;
 
-	// 生命周期不变量（与 backend_threaded.cpp 的图形线程回调对应）：
-	// WaitForIdle 与图形线程共用 m_BufferSwapMutex，返回时图形线程已退出
-	// NextVideoFrameThread 并回到 wait()；且本函数执行期间主线程不会提交新
-	// RunBuffer，图形线程不会再次进入录制回调。因此此后的转换线程 join 与
-	// delete 不会与图形线程的录制读回并发。
+	// 图形线程退出 NextVideoFrameThread 后才发布空闲。WaitForIdle 用获取语义
+	// 或在锁内等到这次归还，Stop 期间主线程不会再提交缓冲，后续可安全销毁录像对象。
 	m_pGraphics->WaitForIdle();
 
 	// 离屏导出的读回是异步的：有完成信号的后端稳态两笔在途（上上帧与本帧结算节奏），

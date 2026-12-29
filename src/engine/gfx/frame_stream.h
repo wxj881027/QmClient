@@ -61,15 +61,50 @@ namespace graphics_memory
 				m_Cursor{Capacity} {}
 		};
 		using TPages = std::vector<std::unique_ptr<SPage>>;
-		std::vector<TPages> m_vSubmitted;
+		struct SBatch
+		{
+			TPages m_vPages;
+			uint64_t m_Frame = 0;
+		};
+		std::vector<SBatch> m_vSubmitted;
 		TPages m_vRecording;
+		// 常规页放在紧凑前缀，超大页放在尾部。普通申请和释放均不扫描大页。
 		TPages m_vIdle;
+		size_t m_StandardCount = 0;
 		size_t m_Count = 0;
 		size_t m_FirstDirty = 0;
+		size_t m_Spare = 0;
 		size_t m_IdleBudget;
 		size_t m_IdleBytes = 0;
 
-		void Recycle(TPages &vPages)
+		std::unique_ptr<SPage> TakeIdle(size_t Index)
+		{
+			auto pPage = std::move(m_vIdle[Index]);
+			if(Index < m_StandardCount)
+			{
+				--m_StandardCount;
+				if(Index != m_StandardCount)
+					m_vIdle[Index] = std::move(m_vIdle[m_StandardCount]);
+				Index = m_StandardCount;
+			}
+			if(Index + 1 != m_vIdle.size())
+				m_vIdle[Index] = std::move(m_vIdle.back());
+			m_vIdle.pop_back();
+			m_IdleBytes -= pPage->m_Cursor.m_Capacity;
+			return pPage;
+		}
+
+		std::unique_ptr<SPage> FindIdle(size_t Capacity)
+		{
+			if(Capacity == PAGE_SIZE)
+				return m_StandardCount ? TakeIdle(m_StandardCount - 1) : nullptr;
+			for(size_t i = m_vIdle.size(); i > m_StandardCount; --i)
+				if(m_vIdle[i - 1]->m_Cursor.m_Capacity == Capacity)
+					return TakeIdle(i - 1);
+			return nullptr;
+		}
+
+		void Recycle(TPages &vPages, uint64_t Frame)
 		{
 			for(auto &pPage : vPages)
 			{
@@ -80,8 +115,16 @@ namespace graphics_memory
 					--m_Count;
 					continue;
 				}
+				if(Frame)
+					pPage->m_LastFrame = Frame;
 				m_IdleBytes += Size;
 				m_vIdle.push_back(std::move(pPage));
+				if(Size == PAGE_SIZE)
+				{
+					if(m_StandardCount + 1 < m_vIdle.size())
+						std::swap(m_vIdle[m_StandardCount], m_vIdle.back());
+					++m_StandardCount;
+				}
 			}
 			vPages.clear();
 		}
@@ -104,6 +147,18 @@ namespace graphics_memory
 					Offset = *Start;
 					return &Page.m_Allocation;
 				}
+				// 大块几何或纹理可能暂时占满新页。在前页中保留一个剩余空间较大的候选，
+				// 不遍历历史分配，也不改变先前返回的地址或 GPU 命令顺序。
+				if(m_Spare + 1 < m_vRecording.size())
+				{
+					auto &Spare = *m_vRecording[m_Spare];
+					if(auto Start = Spare.m_Cursor.Reserve(Bytes, Range, Alignment))
+					{
+						m_FirstDirty = std::min(m_FirstDirty, m_Spare);
+						Offset = *Start;
+						return &Spare.m_Allocation;
+					}
+				}
 			}
 			// 按标准页的整数倍分档。大小浮动的几何不反复分配，小请求不会长期占用大页。
 			if(!Bytes || Bytes > static_cast<size_t>(-1) - (PAGE_SIZE - 1))
@@ -116,19 +171,7 @@ namespace graphics_memory
 			// 先确保记录可以发布。分配失败时，空闲链和计数仍描述同一组页。
 			if(m_vRecording.size() == m_vRecording.capacity())
 				m_vRecording.reserve(std::max<size_t>(4, m_vRecording.size() * 2));
-			std::unique_ptr<SPage> pPage;
-			for(size_t i = m_vIdle.size(); i != 0; --i)
-			{
-				const size_t Size = m_vIdle[i - 1]->m_Cursor.m_Capacity;
-				if(Size == Capacity)
-				{
-					std::swap(m_vIdle[i - 1], m_vIdle.back());
-					pPage = std::move(m_vIdle.back());
-					m_IdleBytes -= Size;
-					m_vIdle.pop_back();
-					break;
-				}
-			}
+			auto pPage = FindIdle(Capacity);
 			if(!pPage)
 			{
 				if(m_Count == m_vIdle.capacity())
@@ -137,6 +180,12 @@ namespace graphics_memory
 				if(!Allocate(pPage->m_Allocation, Capacity))
 					return nullptr;
 				++m_Count;
+			}
+			if(m_vRecording.size() > 1)
+			{
+				const auto Space = [](const SStreamCursor &Value) { return Value.m_UniformBegin - Value.m_VertexEnd; };
+				if(Space(m_vRecording.back()->m_Cursor) > Space(m_vRecording[m_Spare]->m_Cursor))
+					m_Spare = m_vRecording.size() - 1;
 			}
 			pPage->m_Cursor = Cursor;
 			Offset = *Start;
@@ -169,17 +218,26 @@ namespace graphics_memory
 
 		void Submit(size_t Slot, uint64_t Frame)
 		{
-			for(auto &pPage : m_vRecording)
-				pPage->m_LastFrame = Frame;
-			m_vRecording.swap(m_vSubmitted[Slot]);
-			m_FirstDirty = 0;
+			if(m_vRecording.empty())
+				return;
+			// 整个批次只标一次帧号。完成时本来就要归还每一页，再写入各自的闲置时间。
+			auto &Batch = m_vSubmitted[Slot];
+			Batch.m_Frame = Frame;
+			m_vRecording.swap(Batch.m_vPages);
+			m_FirstDirty = m_Spare = 0;
 		}
 
-		void Complete(size_t Slot) { Recycle(m_vSubmitted[Slot]); }
+		void Complete(size_t Slot)
+		{
+			auto &Batch = m_vSubmitted[Slot];
+			Recycle(Batch.m_vPages, Batch.m_Frame);
+			Batch.m_Frame = 0;
+		}
+
 		void DiscardRecording()
 		{
-			Recycle(m_vRecording);
-			m_FirstDirty = 0;
+			Recycle(m_vRecording, 0);
+			m_FirstDirty = m_Spare = 0;
 		}
 
 		// 常规回收分摊到多帧，分配失败时允许立即释放所有空闲页。
@@ -190,9 +248,7 @@ namespace graphics_memory
 			{
 				if(m_vIdle[i - 1]->m_LastFrame >= Before)
 					continue;
-				std::swap(m_vIdle[i - 1], m_vIdle.back());
-				m_IdleBytes -= m_vIdle.back()->m_Cursor.m_Capacity;
-				m_vIdle.pop_back();
+				TakeIdle(i - 1);
 				--m_Count;
 				++Released;
 			}

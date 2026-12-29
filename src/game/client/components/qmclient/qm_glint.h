@@ -132,16 +132,28 @@ namespace qm_glint
 			bool Prepare(IGraphics &Graphics, const SSource &Source, SGeometry Geometry, SMask *pReady = nullptr);
 		};
 
-		struct SSprite
+		// 同一配置组的变体可共用相同轮廓。任务只持有不可变源，纹理在主线程按组管理。
+		struct SMasks
 		{
+			unsigned m_Users = 0;
 			ETarget m_Target = HAMMER;
 			std::shared_ptr<const SSource> m_pSource;
 			std::shared_ptr<CMaskJob> m_pJob;
 			SLayer m_Shell, m_Highlight, m_PreviewHighlight;
-			material::CColorProgram m_Program;
 
 			void Cancel();
+			void Clear(IGraphics *pGraphics);
 			bool PrepareShell(IGraphics &Graphics, SGeometry Geometry, bool Required);
+		};
+
+		// 每个变体独立持有色板和采样结果，已借给批次的颜色不会被相邻变体覆盖。
+		struct SSprite
+		{
+			int m_MaskIndex = -1;
+			decltype(SSource::m_aPalette) m_aPalette{};
+			int m_Colors = 0;
+			material::CColorProgram m_Program;
+			material::CColorProgram m_PreviewProgram;
 		};
 
 		struct SPointer
@@ -153,7 +165,10 @@ namespace qm_glint
 		};
 
 		// 六把武器、三帧刀光、十种粒子、四种额外精灵、菜单指针、六个准星、钩头和钩链。
-		std::array<SSprite, 6 + 3 + 10 + 4 + 1 + 6 + 2> m_aSprites;
+		static constexpr int NUM_SPRITES = 6 + 3 + 10 + 4 + 1 + 6 + 2;
+		static_assert(NUM_SPRITES <= 32);
+		std::array<SSprite, NUM_SPRITES> m_aSprites;
+		std::array<SMasks, NUM_SPRITES> m_aMasks;
 		static constexpr unsigned MAX_WARMUP_JOBS = 2;
 		uint32_t m_Requested = 0;
 		uint32_t m_Building = 0;
@@ -163,8 +178,16 @@ namespace qm_glint
 		std::array<SPointer, 2> m_aPointers;
 		double m_NextSample = 0;
 		SSprite &Sprite(ETarget Target, int Variant);
+		int AcquireMasks(ETarget Target, SSource &&Source);
+		void ReleaseMasks(IGraphics *pGraphics, int Index);
+		static vec2 MaskExtent(const SSource &Source, const SGeometry &Geometry);
+		bool Visible(IGraphics &Graphics, ETarget Target, int Variant, const SPose &Pose, const SStyle &Settings, vec2 Delta);
 
 	public:
+		CSystem() = default;
+		CSystem(const CSystem &) = delete;
+		CSystem &operator=(const CSystem &) = delete;
+
 		void PumpMasks(IEngine *pEngine, IGraphics &Graphics);
 		void Replace(IGraphics &Graphics, ETarget Target, int Variant, SSource Source);
 		void Reset(IGraphics *pGraphics);

@@ -24,6 +24,8 @@ enum
 	FAKETUNE_NOHAMMER = 1 << 6,
 };
 
+struct SCharacterTileContact;
+
 class CCharacter : public CEntity
 {
 	friend class CGameWorld;
@@ -215,15 +217,26 @@ private:
 	// DDRace
 
 	static bool IsSwitchActiveCb(unsigned char Number, void *pUser);
-	void HandleTiles(int Index);
+	void HandleTiles(const SCharacterTileContact &Contact);
+	void HandleStateTiles(unsigned char Game, unsigned char Front);
+	void HandleSwitchTile(const SCharacterTileContact &Contact);
 	bool m_PracticeMode = false;
-	void PredictDeath();
-	bool TryPredictTeleport(int MapIndex);
-	bool TryPredictCheckpointTeleport(bool ResetVelocity, bool ReleaseHookedPlayers);
+	// 仅在同一次同步 Tick 内传递。分开执行的 PreTick 和 Tick 之间其他人可能已经切换门。
+	struct SPreTickContact
+	{
+		int m_Center = -1;
+		int m_MoveRestrictions = -1;
+		bool m_CornersRead = false;
+		bool m_CornerDeath = false;
+	};
+	SPreTickContact TickCore();
+	void PredictDeath(const SPreTickContact &Pre);
+	void HandleTeleport(int Type, int Number);
+	void TeleportToCheckpoint(bool ResetVelocity, bool ReleaseHookedPlayers);
 	void ApplyTeleport(vec2 Pos, bool ResetVelocity, bool ReleaseHookedPlayers, bool LoseWeapons);
 	void HandleSkippableTiles(int Index);
-	void DDRaceTick();
-	void DDRacePostCoreTick();
+	SPreTickContact DDRaceTick();
+	void DDRacePostCoreTick(const SPreTickContact &Pre);
 	void HandleTuneLayer();
 
 	uint8_t m_StrongWeakId;

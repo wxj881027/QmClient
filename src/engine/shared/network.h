@@ -11,6 +11,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 class CHuffman;
@@ -286,6 +287,7 @@ private:
 	int m_RemoteClosed;
 	bool m_BlockCloseMsg;
 	bool m_UnknownSeq;
+	uint32_t m_ReceiveGeneration = 0;
 
 	CStaticRingBuffer<CNetChunkResend, NET_CONN_BUFFERSIZE> m_Buffer;
 
@@ -324,6 +326,7 @@ private:
 	void ResetStats();
 	void SetError(const char *pString);
 	void AckChunks(int Ack);
+	int FeedPayload(CNetPacketConstruct *pPacket, const unsigned char *pPayload, NETADDR *pAddr, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken);
 
 	int QueueChunkEx(int Flags, int DataSize, const void *pData, int Sequence);
 	void SendConnect();
@@ -449,26 +452,40 @@ public:
 class CPacketChunkUnpacker
 {
 public:
-	// 空闲时解压到解包器自有的存储。校验通过后才发布分块，失败可直接复用，未读分块不可覆盖。
+	// 只借用未压缩的连接数据包，调用者在消费完所有分块之前不得再次从该套接字收包。
+	// 需要改写的无连接包、控制包和解压后的数据都保存在本对象内。
+	struct SReceived
+	{
+		int m_Flags;
+		std::span<const unsigned char> m_Data;
+		const unsigned char *m_pExtraData;
+	};
+
+	CPacketChunkUnpacker() = default;
+	CPacketChunkUnpacker(const CPacketChunkUnpacker &) = delete;
+	CPacketChunkUnpacker &operator=(const CPacketChunkUnpacker &) = delete;
+
+	std::optional<SReceived> ReadPacket(unsigned char *pBuffer, int Size, bool &Sixup, SECURITY_TOKEN *pSecurityToken, SECURITY_TOKEN *pResponseToken);
+	bool AcceptPacket(NETADDR &Addr, CNetConnection &Connection, int ClientId, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken);
+	// 输入来自短期临时存储时直接填入自有空间。校验通过后才能发布分块。
 	CNetPacketConstruct &BeginPacket();
 	void CommitPacket(const NETADDR &Addr, CNetConnection *pConnection, int ClientId);
 	void FeedPacket(const NETADDR &Addr, const CNetPacketConstruct &Packet, CNetConnection *pConnection, int ClientId);
 	bool UnpackNextChunk(CNetChunk *pChunk);
-	bool HasPacket() const { return m_Valid; }
+	bool HasPacket() const { return m_Remaining > 0; }
 	void Reset();
 
 private:
-	bool m_Valid = false;
-	NETADDR m_Addr;
-	CNetConnection *m_pConnection;
-	int m_CurrentChunk;
-	// offset of the next chunk header in m_Data.m_aChunkData
-	int m_CurrentOffset;
+	int m_Remaining = 0;
+	uint32_t m_ReceiveGeneration = 0;
 	int m_ClientId;
+	NETADDR m_Addr;
+	CNetConnection *m_pConnection = nullptr;
+	unsigned char *m_pCursor = nullptr;
+	const unsigned char *m_pEnd = nullptr;
 	CNetPacketConstruct m_Data;
 };
 
-// server side
 class CNetServer
 {
 	struct CSlot
@@ -517,7 +534,6 @@ class CNetServer
 	CSpamConn m_aSpamConns[NET_CONNLIMIT_IPS] = {};
 
 	CPacketChunkUnpacker m_PacketChunkUnpacker;
-	CNetPacketConstruct m_RecvBuffer;
 
 	struct CFakeNetDelayedPacket
 	{
@@ -642,6 +658,20 @@ public:
 class CNetTokenCache
 {
 public:
+	// 缓存拥有待发数据。替代传输只在调用期间借用有效字节，时钟和 time_get 使用同一单位。
+	class ITransport
+	{
+	public:
+		virtual ~ITransport() = default;
+		virtual int64_t Now() const = 0;
+		virtual void Request(const NETADDR &Addr, TOKEN RequestToken) = 0;
+		virtual void Send(const NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token, TOKEN ResponseToken) = 0;
+	};
+
+	CNetTokenCache() = default;
+	explicit CNetTokenCache(ITransport &Transport) :
+		m_pTransport(&Transport) {}
+
 	void Init(NETSOCKET Socket);
 	void SendPacketConnless(CNetChunk *pChunk);
 	void FetchToken(NETADDR *pAddr);
@@ -651,26 +681,31 @@ public:
 	void Update();
 
 private:
-	class CConnlessPacketInfo
+	struct CConnlessPacketInfo
 	{
-	public:
 		NETADDR m_Addr;
-		int m_DataSize;
-		unsigned char m_aData[NET_MAX_CONNLESS_PAYLOAD];
 		int64_t m_Expiry;
+		std::vector<unsigned char> m_vData;
 	};
 
-	class CAddressInfo
+	struct CAddressInfo
 	{
-	public:
 		NETADDR m_Addr;
 		TOKEN m_Token;
 		int64_t m_Expiry;
+		size_t m_Previous;
 	};
 
-	NETSOCKET m_Socket;
-	std::vector<CAddressInfo> m_TokenCache;
-	std::vector<CConnlessPacketInfo> m_ConnlessPackets;
+	// 两个队列各自按到期顺序追加。索引用下标加一表示，空值为零，不借用向量地址。
+	void IndexToken(size_t Position);
+	int64_t Now() const { return m_pTransport ? m_pTransport->Now() : time_get(); }
+	void Send(NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token);
+	ITransport *m_pTransport = nullptr;
+	NETSOCKET m_Socket = nullptr;
+	std::array<size_t, 128> m_aTokenHeads{};
+	size_t m_FirstToken = 0;
+	std::vector<CAddressInfo> m_vTokens;
+	std::vector<CConnlessPacketInfo> m_vPackets;
 };
 
 // client side
@@ -750,6 +785,8 @@ public:
 // TODO: both, fix these. This feels like a junk class for stuff that doesn't fit anywhere
 class CNetBase
 {
+	friend class CPacketChunkUnpacker;
+	static int UnpackPayload(unsigned char *pBuffer, int Size, CNetPacketConstruct *pPacket, bool &Sixup, bool AllowDecompression, SECURITY_TOKEN *pSecurityToken, SECURITY_TOKEN *pResponseToken, bool *pDecompressed, unsigned char **ppBorrowed);
 	static IOHANDLE ms_DataLogSent;
 	static IOHANDLE ms_DataLogRecv;
 	static CHuffman ms_Huffman;

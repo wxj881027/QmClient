@@ -1972,6 +1972,7 @@ bool CFrameCommandStream::BeginOverlay(IGraphicsBackend &Backend)
 	if(!m_pEnd || !m_pWriter || m_pWriter == m_pEnd.get() || m_pWriter->m_RenderCallCount == 0 || !Backend.IsIdle())
 		return false;
 	m_pEnd->Reset();
+	m_pWriter->m_ContinuesOnOverlay = true;
 	Backend.RunBuffer(m_pWriter);
 	m_pWriter = m_pEnd.get();
 	return true;
@@ -1979,6 +1980,12 @@ bool CFrameCommandStream::BeginOverlay(IGraphicsBackend &Backend)
 
 void CFrameCommandStream::Submit(IGraphicsBackend &Backend, bool FrameEnd)
 {
+	if(!m_pWriter->Head())
+	{
+		// 数据区预留失败也会走这里。只回收未提交的预留空间，保持世界和帧尾的配对。
+		m_pWriter->Reset();
+		return;
+	}
 	if(!FrameEnd || m_pWriter != m_pEnd.get() || !Backend.TryQueueFrameEnd(m_apSlots[m_Current].get(), m_pWriter))
 		Backend.RunBuffer(m_pWriter);
 	m_Current ^= 1;

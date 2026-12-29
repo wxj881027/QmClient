@@ -5,8 +5,10 @@
 using SMetalFloat4 = metal::float4;
 using SMetalFloat4x4 = metal::float4x4;
 #else
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 
 enum class EMetalTextureFormat
@@ -149,9 +151,111 @@ inline bool MetalTextureArrayLayout(size_t SourceWidth, size_t SourceHeight, EMe
 	return true;
 }
 
+// 两种纹理都从原始二维像素读取。图集按 16×16 排列，每行可以直接写入最终上传页。
+struct SMetalTextureUpload
+{
+	size_t m_RowBytes = 0;
+	size_t m_SourcePitch = 0;
+	size_t m_SourceBytes = 0;
+	size_t m_RowPitch = 0;
+	size_t m_LayerBytes = 0;
+	size_t m_Bytes = 0;
+	size_t m_Height = 0;
+	size_t m_Layers = 0;
+
+	size_t SourceOffset(size_t Layer) const
+	{
+		return (Layer / 16) * m_Height * m_SourcePitch + (Layer % 16) * m_RowBytes;
+	}
+
+	bool CanReadAtlas(size_t Pitch) const
+	{
+		return m_Layers == METAL_TEXTURE_ARRAY_LAYERS && m_RowBytes % 256 == 0 && Pitch == m_SourcePitch;
+	}
+
+	void Write(uint8_t *pDestination, const uint8_t *pSource) const
+	{
+		if(m_Layers == 1 && m_RowBytes == m_RowPitch)
+		{
+			std::memcpy(pDestination, pSource, m_Bytes);
+			return;
+		}
+		for(size_t Layer = 0; Layer < m_Layers; ++Layer)
+		{
+			const uint8_t *pLayer = pSource + SourceOffset(Layer);
+			uint8_t *pOut = pDestination + Layer * m_LayerBytes;
+			for(size_t Row = 0; Row < m_Height; ++Row)
+				std::memcpy(pOut + Row * m_RowPitch, pLayer + Row * m_SourcePitch, m_RowBytes);
+		}
+	}
+};
+
+inline bool MetalTextureUpload(size_t Width, size_t Height, EMetalTextureFormat Format, bool Array, SMetalTextureUpload &Result)
+{
+	Result = {};
+	SMetalTextureUpload Layout;
+	if(!Width || !Height || !MetalCheckedMul(Width, MetalTextureBytesPerPixel(Format), Layout.m_RowBytes) ||
+		Layout.m_RowBytes > std::numeric_limits<size_t>::max() - 255)
+		return false;
+	Layout.m_Height = Height;
+	Layout.m_Layers = Array ? METAL_TEXTURE_ARRAY_LAYERS : 1;
+	Layout.m_RowPitch = (Layout.m_RowBytes + 255) & ~size_t(255);
+	if(!MetalCheckedMul(Layout.m_RowPitch, Height, Layout.m_LayerBytes) ||
+		!MetalCheckedMul(Layout.m_LayerBytes, Layout.m_Layers, Layout.m_Bytes) ||
+		Layout.m_Bytes > static_cast<size_t>(std::numeric_limits<ptrdiff_t>::max()))
+		return false;
+	// 源行不带对齐填充。总量不超过上面已校验的上传内存。
+	Layout.m_SourcePitch = Layout.m_RowBytes * (Array ? 16 : 1);
+	Layout.m_SourceBytes = Layout.m_RowBytes * Height * Layout.m_Layers;
+	Result = Layout;
+	return true;
+}
+
 inline bool MetalValidateSubregion(size_t TextureWidth, size_t TextureHeight, size_t X, size_t Y, size_t Width, size_t Height)
 {
 	return Width > 0 && Height > 0 && X <= TextureWidth && Y <= TextureHeight && Width <= TextureWidth - X && Height <= TextureHeight - Y;
+}
+
+// 只在渲染线程创建和结算。帧槽会循环使用，只有代次相同的借用仍然有效。
+struct SMetalBufferUsers
+{
+	uint8_t m_Mask = 0;
+
+	template<typename TFrame, size_t Count>
+	static SMetalBufferUsers Capture(const std::array<uint64_t, Count> &aUsed, const std::array<TFrame, Count> &aFrames)
+	{
+		static_assert(Count <= 8);
+		SMetalBufferUsers Result;
+		for(size_t Slot = 0; Slot < Count; ++Slot)
+			if(aUsed[Slot] && aUsed[Slot] == aFrames[Slot].m_FrameId)
+				Result.m_Mask |= static_cast<uint8_t>(1u << Slot);
+		return Result;
+	}
+
+	explicit operator bool() const { return m_Mask != 0; }
+
+	// 只在最后一个使用者完成时返回 true，重复结算不会再次交还缓冲。
+	bool Retire(size_t Slot)
+	{
+		if(!m_Mask || Slot >= 8)
+			return false;
+		m_Mask &= static_cast<uint8_t>(~(1u << Slot));
+		return !m_Mask;
+	}
+};
+
+inline void MetalWriteSharedBuffer(uint8_t *pOut, const uint8_t *pPrevious, size_t Capacity, size_t Offset, const void *pData, size_t Size)
+{
+	// 共享顶点只由 CPU 写入。在途绘制仍读取旧版本，只复制本次未覆盖的前缀与后缀。
+	if(pPrevious && Offset)
+		std::memcpy(pOut, pPrevious, Offset);
+	if(pData)
+		std::memcpy(pOut + Offset, pData, Size);
+	else
+		std::memset(pOut + Offset, 0, Size);
+	const size_t End = Offset + Size;
+	if(pPrevious && End < Capacity)
+		std::memcpy(pOut + End, pPrevious + End, Capacity - End);
 }
 
 struct SMetalBufferLayout

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <limits>
+#include <vector>
 
 TEST(MetalTypes, ColoredAndPlainInstancesFitTheSameShaderArray)
 {
@@ -106,6 +107,90 @@ TEST(MetalTypes, MipTotalOverflowClearsPartialLayout)
 	EXPECT_EQ(Layout.m_RowBytes, 0U);
 	EXPECT_EQ(Layout.m_DataBytes, 0U);
 	EXPECT_EQ(Layout.m_MipLevels, 0U);
+}
+
+TEST(MetalBufferUsers, OnlyTheLastMatchingFrameReturnsTheBuffer)
+{
+	struct SFrame
+	{
+		uint64_t m_FrameId;
+	};
+	const std::array<SFrame, 3> aFrames{{{17}, {21}, {12}}};
+	auto Users = SMetalBufferUsers::Capture(std::array<uint64_t, 3>{17, 14, 12}, aFrames);
+	ASSERT_TRUE(Users);
+	EXPECT_FALSE(Users.Retire(1));
+	EXPECT_FALSE(Users.Retire(2));
+	EXPECT_FALSE(Users.Retire(2));
+	EXPECT_TRUE(Users.Retire(0));
+	EXPECT_FALSE(Users);
+	EXPECT_FALSE(Users.Retire(0));
+	EXPECT_FALSE(SMetalBufferUsers::Capture(std::array<uint64_t, 3>{0, 14, 0}, aFrames));
+}
+
+TEST(MetalBufferUsers, PartialUpdatesPreserveBothNeighborsAndTheEntireOriginalVersion)
+{
+	const std::array<uint8_t, 7> aPrevious{1, 2, 3, 4, 5, 6, 7};
+	const uint8_t aPatch[] = {8, 9};
+	std::array<uint8_t, 7> aNext{};
+	MetalWriteSharedBuffer(aNext.data(), aPrevious.data(), aNext.size(), 3, aPatch, sizeof(aPatch));
+	EXPECT_EQ(aPrevious, (std::array<uint8_t, 7>{1, 2, 3, 4, 5, 6, 7}));
+	EXPECT_EQ(aNext, (std::array<uint8_t, 7>{1, 2, 3, 8, 9, 6, 7}));
+	MetalWriteSharedBuffer(aNext.data(), nullptr, aNext.size(), 1, nullptr, 2);
+	EXPECT_EQ(aNext, (std::array<uint8_t, 7>{1, 0, 0, 8, 9, 6, 7}));
+}
+
+TEST(MetalUpload, AtlasPixelsGoDirectlyToAlignedLayersWithoutOverwritingPadding)
+{
+	SMetalTextureUpload Upload;
+	ASSERT_TRUE(MetalTextureUpload(3, 2, EMetalTextureFormat::R8, true, Upload));
+	ASSERT_EQ(Upload.m_SourceBytes, 48u * 32u);
+	ASSERT_EQ(Upload.m_SourcePitch, 48u);
+	ASSERT_EQ(Upload.m_RowPitch, 256u);
+	ASSERT_EQ(Upload.m_LayerBytes, 512u);
+	ASSERT_EQ(Upload.m_Bytes, 512u * 256u);
+	EXPECT_FALSE(Upload.CanReadAtlas(48));
+	std::vector<uint8_t> vSource(Upload.m_SourceBytes), vPage(Upload.m_Bytes + 1, 0x7d);
+	for(size_t i = 0; i < vSource.size(); ++i)
+		vSource[i] = static_cast<uint8_t>(i % 251);
+	Upload.Write(vPage.data(), vSource.data());
+	for(size_t Layer = 0; Layer < 256; ++Layer)
+		for(size_t Row = 0; Row < 2; ++Row)
+		{
+			const size_t Source = (Layer / 16 * 2 + Row) * 48 + (Layer % 16) * 3;
+			const size_t Destination = Layer * 512 + Row * 256;
+			EXPECT_EQ(vPage[Destination], vSource[Source]);
+			EXPECT_EQ(vPage[Destination + 2], vSource[Source + 2]);
+			EXPECT_EQ(vPage[Destination + 3], 0x7d);
+		}
+	EXPECT_EQ(vPage.back(), 0x7d);
+}
+
+TEST(MetalUpload, AnAlignedAtlasCanServeBothTheImageAndItsLastArrayLayer)
+{
+	SMetalTextureUpload Image, Array;
+	ASSERT_TRUE(MetalTextureUpload(1024, 512, EMetalTextureFormat::RGBA8, false, Image));
+	ASSERT_TRUE(MetalTextureUpload(64, 32, EMetalTextureFormat::RGBA8, true, Array));
+	ASSERT_TRUE(Array.CanReadAtlas(Image.m_RowPitch));
+	EXPECT_FALSE(Image.CanReadAtlas(Image.m_RowPitch));
+	EXPECT_FALSE(Array.CanReadAtlas(Image.m_RowPitch + 256));
+	EXPECT_EQ(Array.SourceOffset(1), 256u);
+	EXPECT_EQ(Array.SourceOffset(16), 32u * 4096u);
+	EXPECT_EQ(Array.SourceOffset(255) + 31u * Image.m_RowPitch + Array.m_RowBytes, Image.m_Bytes);
+}
+
+TEST(MetalUpload, TightRowsAndInvalidDimensionsHaveNoHiddenStorage)
+{
+	SMetalTextureUpload Upload;
+	ASSERT_TRUE(MetalTextureUpload(64, 2, EMetalTextureFormat::RGBA8, false, Upload));
+	EXPECT_EQ(Upload.m_Bytes, 512u);
+	std::vector<uint8_t> vSource(512, 0x37), vPage(512, 0);
+	Upload.Write(vPage.data(), vSource.data());
+	EXPECT_EQ(vSource, vPage);
+	EXPECT_FALSE(MetalTextureUpload(0, 16, EMetalTextureFormat::RGBA8, true, Upload));
+	EXPECT_EQ(Upload.m_Bytes, 0u);
+	EXPECT_FALSE(MetalTextureUpload(std::numeric_limits<size_t>::max(), 1, EMetalTextureFormat::R8, false, Upload));
+	EXPECT_FALSE(MetalTextureUpload(1, std::numeric_limits<size_t>::max() / 256, EMetalTextureFormat::R8, true, Upload));
+	EXPECT_EQ(Upload.m_Bytes, 0u);
 }
 
 TEST(MetalTypes, ArrayTotalOverflowClearsDimensionsAndLayout)

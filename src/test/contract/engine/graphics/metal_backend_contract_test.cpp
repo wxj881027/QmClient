@@ -275,10 +275,8 @@ TEST(MetalBackendContract, TextureArrayPathConvertsAtlasAndSamplesArrayLayers)
 	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
 	EXPECT_NE(Source.find("m_TextureArray"), std::string::npos);
 	EXPECT_NE(Source.find("MetalTextureArrayLayout"), std::string::npos);
-	EXPECT_NE(Source.find("Texture2DTo3D"), std::string::npos);
 	EXPECT_NE(Source.find("向上补齐而不是向下取幂"), std::string::npos);
 	EXPECT_NE(Source.find("ArraySourceWidth = ((SourceWidth + 15) / 16) * 16"), std::string::npos);
-	EXPECT_NE(Source.find("UploadTextureArray"), std::string::npos);
 	EXPECT_NE(Source.find("CMD_RENDER_TEX3D"), std::string::npos);
 	EXPECT_NE(Source.find("TextureArrayPipelineIndex"), std::string::npos);
 	EXPECT_NE(Source.find("m_2DArrayTextures = true"), std::string::npos);
@@ -516,20 +514,6 @@ TEST(MetalBackendContract, FrameSlotsKeepVertexBuffersAndOwnCrossCommandEncoders
 	EXPECT_NE(Source.find("ReleaseMetalObject(m_CurrentDrawable);"), std::string::npos);
 }
 
-TEST(MetalBackendContract, StaticEqualSizeBufferRecreationUsesSafeInPlaceUpdate)
-{
-	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
-	const size_t Helper = Source.find("bool RecreateBuffer(int Slot, size_t DataBytes, const void *pData, int Flags)");
-	ASSERT_NE(Helper, std::string::npos);
-	EXPECT_NE(Source.find("!OneTimeUse && !Existing.m_OneTimeUse && Existing.m_DataBytes == DataBytes", Helper), std::string::npos);
-	EXPECT_NE(Source.find("UpdateBuffer(Slot, 0, DataBytes, pData)", Helper), std::string::npos);
-	EXPECT_NE(Source.find("DestroyBuffer(Slot);\n\t\treturn CreateBuffer(Slot, DataBytes, pData, Flags);", Helper), std::string::npos);
-
-	const size_t RecreateCommand = Source.find("case CCommandBuffer::CMD_RECREATE_BUFFER_OBJECT:");
-	ASSERT_NE(RecreateCommand, std::string::npos);
-	EXPECT_NE(Source.find("RecreateBuffer(pCommand->m_BufferIndex", RecreateCommand), std::string::npos);
-}
-
 TEST(MetalBackendContract, BufferReuseAppearsInMetalPerformanceSample)
 {
 	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
@@ -547,53 +531,6 @@ TEST(MetalBackendContract, GpuExecutionTimingAppearsInMetalPerformanceSample)
 	EXPECT_NE(Source.find("if(RecordGpuTiming)\n\t\t\t\tRecordMetalGpuExecutionTiming(Buffer, GpuTimingGeneration);"), std::string::npos);
 	EXPECT_NE(Source.find("m_MetalPerfGeneration.load(std::memory_order_acquire) != Generation"), std::string::npos);
 	EXPECT_NE(Source.find("gpu_execution_count=%llu gpu_execution_ms_sum=%.3f gpu_execution_ms_max=%.3f gpu_execution_unavailable_count=%llu"), std::string::npos);
-}
-
-TEST(MetalBackendContract, OneTimeBuffersAreRetiredPerFrameSlotBeforeReuse)
-{
-	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
-	EXPECT_NE(Source.find("m_aTransientBuffers"), std::string::npos);
-	EXPECT_NE(Source.find("m_aRetiredTransientBuffers"), std::string::npos);
-	EXPECT_NE(Source.find("m_aLastUsedFrameIds"), std::string::npos);
-	EXPECT_NE(Source.find("m_aRetiredTransientBuffers[m_CurrentFrameSlot]"), std::string::npos);
-	EXPECT_NE(Source.find("PreferredBufferSlot(Buffer)"), std::string::npos);
-	EXPECT_NE(Source.find("PreferredFrameId"), std::string::npos);
-	EXPECT_NE(Source.find("RecycleTransientBuffer(Slot, Buffer)"), std::string::npos);
-	EXPECT_NE(Source.find("m_aTransientBuffers[m_CurrentFrameSlot]"), std::string::npos);
-	EXPECT_NE(Source.find("transient_pool_reuse_count=%llu transient_pool_reuse_bytes=%llu"), std::string::npos);
-}
-
-TEST(MetalBackendContract, PersistentBuffersAreNotMutatedOrReleasedWhileInFlight)
-{
-	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
-	const size_t Destroy = Source.find("void DestroyBuffer(int Slot)");
-	const size_t Update = Source.find("bool UpdateBuffer(int Slot, size_t Offset, size_t DataBytes, const void *pData)");
-	const size_t Recreate = Source.find("bool RecreateBuffer(int Slot, size_t DataBytes, const void *pData, int Flags)");
-	const size_t Prepare = Source.find("bool PrepareContainerPipeline(const CCommandBuffer::SState &State");
-	ASSERT_NE(Destroy, std::string::npos);
-	ASSERT_NE(Update, std::string::npos);
-	ASSERT_NE(Recreate, std::string::npos);
-	ASSERT_NE(Prepare, std::string::npos);
-	EXPECT_NE(Source.find("WaitForBufferIdle(Buffer)", Destroy), std::string::npos);
-	EXPECT_NE(Source.find("WaitForGpuIdle()", Destroy), std::string::npos);
-	const size_t Deferred = Source.find("if(DeferredRelease)", Destroy);
-	const size_t DeferredElse = Source.find("else if(Buffer.m_Buffer != nil && Buffer.m_OneTimeUse)", Deferred);
-	const size_t DeferredReleaseCall = Source.find("ReleaseMetalObject(Buffer.m_Buffer);", Deferred);
-	ASSERT_NE(Deferred, std::string::npos);
-	ASSERT_NE(DeferredElse, std::string::npos);
-	ASSERT_NE(DeferredReleaseCall, std::string::npos);
-	const std::string DeferredBody = Source.substr(Deferred, DeferredElse - Deferred);
-	EXPECT_EQ(DeferredBody.find("SubBufferMemory(Buffer.m_DataBytes)"), std::string::npos);
-	EXPECT_EQ(DeferredBody.find("ReleaseMetalObject(Buffer.m_Buffer)"), std::string::npos);
-	EXPECT_LT(Deferred, DeferredElse);
-	EXPECT_LT(DeferredElse, DeferredReleaseCall);
-	EXPECT_NE(Source.find("if(Buffer.m_OneTimeUse)", Destroy), std::string::npos);
-	EXPECT_NE(Source.find("m_aLastUsedFrameIds[m_CurrentFrameSlot]", Prepare), std::string::npos);
-	EXPECT_NE(Source.find("BufferInFlightMask(Buffer, false)"), std::string::npos);
-	EXPECT_NE(Source.find("for(size_t Slot = 0; Slot < gs_FrameSlotCount; ++Slot)"), std::string::npos);
-	EXPECT_NE(Source.find("WaitForBufferIdle(Buffer)", Update), std::string::npos);
-	EXPECT_NE(Source.find("BufferInFlightMask(Existing, Existing.m_Buffer.storageMode == MTLStorageModeShared) == 0", Recreate), std::string::npos);
-	EXPECT_NE(Source.find("m_aLastUsedFrameIds[m_CurrentFrameSlot]", Prepare), std::string::npos);
 }
 
 TEST(MetalBackendContract, DrawableAcquisitionUsesTimeoutAndCompletedSlotsDoNotWait)

@@ -746,6 +746,10 @@ bool CCommandProcessorFragment_OpenGL::InitOpenGL(const SCommand_Init *pCommand)
 	// GL 的读回命令（PBO 路径与无 PBO 的同步回退）写完像素后都会点亮完成信号，
 	// 视频离屏导出可以此做阻塞结算，让主线程与渲染线程按帧重叠。
 	pCommand->m_pCapabilities->m_ReadbackCompletionSignal = pCommand->m_pCapabilities->m_RenderTargets;
+#if !defined(CONF_PLATFORM_EMSCRIPTEN)
+	// 两段在同一个上下文顺序执行，仅帧尾的交换命令触发呈现。
+	pCommand->m_pCapabilities->m_SplitFrame = true;
+#endif
 	pCommand->m_pCapabilities->m_pRenderTargetSupportReason = pCommand->m_pCapabilities->m_RenderTargets ? "supported" : "opengl_context_without_render_target_support";
 
 	if(*pCommand->m_pInitError != -2)

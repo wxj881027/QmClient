@@ -7,8 +7,8 @@
 
 #include <engine/shared/protocol.h>
 
+#include <array>
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <vector>
 
@@ -35,6 +35,37 @@ vec2 ClampVel(int MoveRestriction, vec2 Vel);
 
 typedef bool (*CALLBACK_SWITCHACTIVE)(unsigned char Number, void *pUser);
 struct CAntibotMapData;
+
+// 一次越格的只读结果。移动限制包含当前开关状态，不能跨格或跨世界缓存。
+struct SCharacterTileContact
+{
+	int m_Index = -1;
+	int m_MoveRestrictions = 0;
+	unsigned char m_Game = 0;
+	unsigned char m_Front = 0;
+	unsigned char m_TeleType = 0;
+	unsigned char m_TeleNumber = 0;
+	unsigned char m_SwitchType = 0;
+	unsigned char m_SwitchNumber = 0;
+	unsigned char m_SwitchDelay = 0;
+};
+
+// 地图传送编号是 1 到 255。只为实际存在的编号分配位置列表，列表内保留地图遍历顺序。
+class CTelePositionIndex
+{
+	static constexpr int MAX_NUMBER = 255;
+	std::array<unsigned char, MAX_NUMBER> m_aSlots{};
+	std::array<uint64_t, (MAX_NUMBER + 63) / 64> m_aOccupied{};
+	std::vector<std::vector<vec2>> m_vPositions;
+
+public:
+	void Clear();
+	bool Empty() const { return m_vPositions.empty(); }
+	void Add(int Number, vec2 Position);
+	// DDNet 的直接读取沿用从 0 开始的索引。检查点回退使用快照里的原始编号。
+	const std::vector<vec2> &At(int Index) const;
+	const std::vector<vec2> *AtOrBefore(int Number) const;
+};
 
 class CCollision
 {
@@ -102,6 +133,27 @@ public:
 	int GetIndex(int x, int y) const;
 	int GetIndex(vec2 PrevPos, vec2 Pos) const;
 	int GetFrontIndex(int x, int y) const;
+
+	SCharacterTileContact CharacterTile(int Index, int MoveRestrictions, bool IncludeEffects = true) const;
+
+	// 角色沿途每次只更换中心格，四周始终以本次角色位置为准。只保存门的方向和编号。
+	class CCharacterTileProbe
+	{
+		const CCollision &m_Map;
+		int m_Center = -1;
+		int m_StaticMask = 0;
+		struct SDoor
+		{
+			unsigned char m_Number;
+			unsigned char m_Mask;
+		};
+		std::array<SDoor, 4> m_aDoors;
+		int m_NumDoors = 0;
+
+	public:
+		CCharacterTileProbe(const CCollision &Map, vec2 Pos);
+		SCharacterTileContact Sample(int Index, CALLBACK_SWITCHACTIVE pfnSwitchActive, void *pUser, bool IncludeEffects = true) const;
+	};
 
 	int GetMoveRestrictions(CALLBACK_SWITCHACTIVE pfnSwitchActive, void *pUser, vec2 Pos, float Distance = 18.0f, int OverrideCenterTileIndex = -1) const;
 	int GetMoveRestrictions(vec2 Pos, float Distance = 18.0f) const
@@ -173,6 +225,7 @@ public:
 	// 直接查询地图调参层，按 GetMapIndex 截断位置，不包含移动四边形。
 	int TuneZoneAt(vec2 Pos) const;
 	void GetSpeedup(int Index, vec2 *pDir, int *pForce, int *pMaxSpeed, int *pType) const;
+	bool GetActiveSpeedup(int Index, vec2 *pDir, int *pForce, int *pMaxSpeed, int *pType) const;
 	int GetSwitchType(int Index) const;
 	int GetSwitchNumber(int Index) const;
 	int GetSwitchDelay(int Index) const;
@@ -210,18 +263,19 @@ public:
 	 * @return The coordinates of the teleporter in the map
 	 *         or (-1, -1) if not found
 	 */
-	vec2 TeleAllGet(int Number, size_t Offset);
+	vec2 TeleAllGet(int Number, size_t Offset) const;
 
 	/**
 	 * @param Number is the teleporter number (one less than what is shown in game)
 	 * @return The amount of occurrences of that teleporter across all types (in, out, checkpoint)
 	 */
-	size_t TeleAllSize(int Number);
+	size_t TeleAllSize(int Number) const;
 
-	const std::vector<vec2> &TeleIns(int Number) { return m_TeleIns[Number]; }
-	const std::vector<vec2> &TeleOuts(int Number) { return m_TeleOuts[Number]; }
-	const std::vector<vec2> &TeleCheckOuts(int Number) { return m_TeleCheckOuts[Number]; }
-	const std::vector<vec2> &TeleOthers(int Number) { return m_TeleOthers[Number]; }
+	const std::vector<vec2> &TeleIns(int Number) const { return m_TeleIns.At(Number); }
+	const std::vector<vec2> &TeleOuts(int Number) const { return m_TeleOuts.At(Number); }
+	const std::vector<vec2> &TeleCheckOuts(int Number) const { return m_TeleCheckOuts.At(Number); }
+	const std::vector<vec2> &TeleOthers(int Number) const { return m_TeleOthers.At(Number); }
+	const std::vector<vec2> *FindTeleCheckpointOuts(int Checkpoint) const { return m_TeleCheckOuts.AtOrBefore(Checkpoint); }
 
 private:
 	struct SQuadHit
@@ -256,13 +310,13 @@ private:
 	CDoorTile *m_pDoor;
 
 	// TILE_TELEIN
-	std::map<int, std::vector<vec2>> m_TeleIns;
+	CTelePositionIndex m_TeleIns;
 	// TILE_TELEOUT
-	std::map<int, std::vector<vec2>> m_TeleOuts;
+	CTelePositionIndex m_TeleOuts;
 	// TILE_TELECHECKOUT
-	std::map<int, std::vector<vec2>> m_TeleCheckOuts;
+	CTelePositionIndex m_TeleCheckOuts;
 	// TILE_TELEINEVIL, TILE_TELECHECK, TILE_TELECHECKIN, TILE_TELECHECKINEVIL, TILE_TELEINHOOK
-	std::map<int, std::vector<vec2>> m_TeleOthers;
+	CTelePositionIndex m_TeleOthers;
 	bool m_HasHookTeleIns;
 };
 

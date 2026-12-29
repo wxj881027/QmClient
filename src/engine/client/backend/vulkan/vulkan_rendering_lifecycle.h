@@ -18,6 +18,60 @@
 #include <utility>
 #include <vector>
 
+// 只跟踪同一个图形队列上成功的提交。vkQueueSubmit 的栅栏覆盖此前的命令和信号，
+// 故一次成功的等待或轮询可同时结算较早的提交。窗口获取和呈现仍各自遵守原有同步。
+class CQmVulkanQueueProgress
+{
+	uint64_t m_Submitted = 0;
+	uint64_t m_Completed = 0;
+
+public:
+	[[nodiscard]] uint64_t Submitted() { return ++m_Submitted; }
+	[[nodiscard]] bool Complete(uint64_t Submission) const { return Submission <= m_Completed; }
+	void MarkIdle() { m_Completed = m_Submitted; }
+
+	template<typename TObserve>
+	[[nodiscard]] VkResult Observe(uint64_t Submission, TObserve &&ObserveFence)
+	{
+		if(Complete(Submission))
+			return VK_SUCCESS;
+		const VkResult Result = ObserveFence();
+		if(Result == VK_SUCCESS)
+			m_Completed = Submission;
+		return Result;
+	}
+};
+
+// 暂停期间仍需按序执行资源变更。仅这些命令会复用上传页或修改等待销毁的资源。
+inline bool QmVulkanChangesResources(unsigned Command)
+{
+	using T = CCommandBuffer;
+	switch(Command)
+	{
+	case T::CMD_TEXTURE_CREATE:
+	case T::CMD_TEXTURE_UPDATE:
+	case T::CMD_TEXTURE_DESTROY:
+	case T::CMD_TEXT_TEXTURES_CREATE:
+	case T::CMD_TEXT_TEXTURE_UPDATE:
+	case T::CMD_TEXT_TEXTURES_DESTROY:
+	case T::CMD_CREATE_BUFFER_OBJECT:
+	case T::CMD_RECREATE_BUFFER_OBJECT:
+	case T::CMD_UPDATE_BUFFER_OBJECT:
+	case T::CMD_DELETE_BUFFER_OBJECT:
+	case T::CMD_CREATE_BUFFER_CONTAINER:
+	case T::CMD_UPDATE_BUFFER_CONTAINER:
+	case T::CMD_DELETE_BUFFER_CONTAINER:
+	case T::CMD_INDICES_REQUIRED_NUM_NOTIFY:
+	case T::CMD_RENDER_TARGET_CREATE:
+	case T::CMD_RENDER_TARGET_DESTROY:
+	case T::CMD_CREATE_MESH_3D:
+	case T::CMD_DELETE_MESH_3D:
+		return true;
+	default:
+		return false;
+	}
+}
+
 enum class EQmVulkanTargetSample
 {
 	SKIP,

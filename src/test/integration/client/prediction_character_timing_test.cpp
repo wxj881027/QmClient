@@ -1,3 +1,5 @@
+#include <engine/shared/config.h>
+
 #include <generated/protocol.h>
 
 #include <game/client/prediction/entities/character.h>
@@ -10,6 +12,7 @@
 #include <test/support/prediction_collision_map.h>
 #include <test/support/prediction_world.h>
 
+#include <array>
 #include <limits>
 #include <utility>
 
@@ -58,6 +61,431 @@ namespace
 			m_pCharacter->Read(&m_Input, &Extended, false);
 		}
 	};
+}
+
+namespace
+{
+	// 用真实的图层和碰撞加载流程，只在测试边界补齐前景、传送和加速层数据。
+	class CPathMap : public CPredictionCollisionMap
+	{
+		std::array<CMapItemLayerTilemap, 3> m_aExtra{};
+
+	public:
+		std::array<CTile, 16 * 16> m_aFront{};
+		std::array<CTeleTile, 16 * 16> m_aTele{};
+		std::array<CSpeedupTile, 16 * 16> m_aSpeedup{};
+
+		CPathMap()
+		{
+			auto *pGroup = static_cast<CMapItemGroup *>(CPredictionCollisionMap::GetItem(0));
+			pGroup->m_NumLayers = 5;
+			for(auto &Layer : m_aExtra)
+			{
+				Layer = *static_cast<CMapItemLayerTilemap *>(CPredictionCollisionMap::GetItem(1));
+				Layer.m_Data = -1;
+			}
+			m_aExtra[0].m_Flags = TILESLAYERFLAG_FRONT;
+			m_aExtra[0].m_Front = 2;
+			m_aExtra[1].m_Flags = TILESLAYERFLAG_TELE;
+			m_aExtra[1].m_Tele = 3;
+			m_aExtra[2].m_Flags = TILESLAYERFLAG_SPEEDUP;
+			m_aExtra[2].m_Speedup = 4;
+		}
+
+		int NumData() const override { return 5; }
+		int GetDataSize(int Index) const override
+		{
+			switch(Index)
+			{
+			case 2: return sizeof(m_aFront);
+			case 3: return sizeof(m_aTele);
+			case 4: return sizeof(m_aSpeedup);
+			default: return CPredictionCollisionMap::GetDataSize(Index);
+			}
+		}
+		void *GetData(int Index) override
+		{
+			switch(Index)
+			{
+			case 2: return m_aFront.data();
+			case 3: return m_aTele.data();
+			case 4: return m_aSpeedup.data();
+			default: return CPredictionCollisionMap::GetData(Index);
+			}
+		}
+		int NumItems() const override { return 6; }
+		int GetItemSize(int Index) override
+		{
+			return Index >= 3 && Index < NumItems() ? static_cast<int>(sizeof(CMapItemLayerTilemap)) : CPredictionCollisionMap::GetItemSize(Index);
+		}
+		void *GetItem(int Index, int *pType = nullptr, int *pId = nullptr) override
+		{
+			if(Index < 3 || Index >= NumItems())
+				return CPredictionCollisionMap::GetItem(Index, pType, pId);
+			if(pType)
+				*pType = MAPITEMTYPE_LAYER;
+			if(pId)
+				*pId = Index - 1;
+			return &m_aExtra[Index - 3];
+		}
+		void GetType(int Type, int *pStart, int *pNum) override
+		{
+			CPredictionCollisionMap::GetType(Type, pStart, pNum);
+			if(Type == MAPITEMTYPE_LAYER)
+				*pNum = 5;
+		}
+		int FindItemIndex(int Type, int Id) override
+		{
+			return Type == MAPITEMTYPE_LAYER && Id >= 0 && Id < 5 ? Id + 1 : CPredictionCollisionMap::FindItemIndex(Type, Id);
+		}
+	};
+
+	class PredictionTilePath : public testing::Test
+	{
+		const int m_FreezeDelay = std::exchange(g_Config.m_SvFreezeDelay, 3);
+		const int m_LagDelay = std::exchange(g_Config.m_QmUnfreezeLagDelayTicks, 8);
+		const int m_OldHook = std::exchange(g_Config.m_SvOldTeleportHook, 0);
+		const int m_OldWeapons = std::exchange(g_Config.m_SvOldTeleportWeapons, 0);
+		const int m_HoldHook = std::exchange(g_Config.m_SvTeleportHoldHook, 0);
+		const int m_LoseWeapons = std::exchange(g_Config.m_SvTeleportLoseWeapons, 0);
+
+	protected:
+		CPathMap m_Map;
+		CLayers m_Layers;
+		CCollision m_Collision;
+
+		~PredictionTilePath() override
+		{
+			g_Config.m_SvFreezeDelay = m_FreezeDelay;
+			g_Config.m_QmUnfreezeLagDelayTicks = m_LagDelay;
+			g_Config.m_SvOldTeleportHook = m_OldHook;
+			g_Config.m_SvOldTeleportWeapons = m_OldWeapons;
+			g_Config.m_SvTeleportHoldHook = m_HoldHook;
+			g_Config.m_SvTeleportLoseWeapons = m_LoseWeapons;
+		}
+
+		void Initialize()
+		{
+			m_Layers.Init(&m_Map, false);
+			m_Collision.Init(&m_Layers);
+			ASSERT_EQ(m_Collision.GetWidth(), 16);
+		}
+
+		struct CRun : CScenario
+		{
+			CRun(CCollision &Collision, int From, int To, int Y = 48) :
+				CScenario(100, WEAPON_HAMMER, &Collision)
+			{
+				m_World.InitSwitchers(Collision.m_HighestSwitchNumber);
+				m_World.m_WorldConfig.m_PredictDDRace = true;
+				m_World.m_WorldConfig.m_PredictTiles = true;
+				m_World.m_WorldConfig.m_PredictFreeze = true;
+				m_World.m_WorldConfig.m_PredictTeleport = true;
+				m_World.TuningList()->m_Gravity = 0.0f;
+				m_Input.m_X = To;
+				m_Input.m_Y = Y;
+				m_pCharacter->Read(&m_Input, nullptr, true);
+				m_pCharacter->m_PrevPos = vec2(From, Y);
+			}
+		};
+	};
+}
+
+TEST_F(PredictionTilePath, HighSpeedCrossingUsesTravelOrderAcrossGameAndFrontFreeze)
+{
+	m_Map.SetGameTile(1, 1, TILE_FREEZE);
+	m_Map.m_aFront[19].m_Index = TILE_UNFREEZE;
+	Initialize();
+	for(bool Reverse : {false, true})
+	{
+		SCOPED_TRACE(Reverse);
+		CRun S(m_Collision, Reverse ? 144 : 16, Reverse ? 16 : 144);
+		S.m_pCharacter->Tick();
+		EXPECT_EQ(S.m_pCharacter->m_FreezeTime, Reverse ? 150 : 0);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, Reverse ? 250 : 0);
+		EXPECT_EQ(S.m_pCharacter->m_FrozenLastTick, !Reverse);
+		EXPECT_FALSE(S.m_pCharacter->Core()->m_IsInFreeze);
+	}
+}
+
+TEST_F(PredictionTilePath, OppositeEffectsUseTheIncomingStateAndLiveFreezeWins)
+{
+	m_Map.SetGameTile(1, 1, TILE_DUNFREEZE);
+	m_Map.m_aFront[17].m_Index = TILE_DFREEZE;
+	m_Map.SetGameTile(2, 1, TILE_LUNFREEZE);
+	m_Map.m_aFront[18].m_Index = TILE_LFREEZE;
+	m_Map.SetGameTile(3, 1, TILE_EHOOK_DISABLE);
+	m_Map.m_aFront[19].m_Index = TILE_EHOOK_ENABLE;
+	m_Map.SetGameTile(4, 1, TILE_HIT_ENABLE);
+	m_Map.m_aFront[20].m_Index = TILE_HIT_DISABLE;
+	Initialize();
+	for(bool Initial : {false, true})
+	{
+		SCOPED_TRACE(Initial);
+		CRun S(m_Collision, 16, 176);
+		EditCharacterCore(S.m_pCharacter, [&](CCharacterCore &Core) {
+			Core.m_DeepFrozen = Core.m_LiveFrozen = Core.m_EndlessHook = Initial;
+			Core.m_HammerHitDisabled = true;
+			Core.m_GrenadeHitDisabled = Core.m_ShotgunHitDisabled = Core.m_LaserHitDisabled = Initial;
+		});
+		S.m_pCharacter->Tick();
+		EXPECT_EQ(S.m_pCharacter->Core()->m_DeepFrozen, !Initial);
+		EXPECT_TRUE(S.m_pCharacter->Core()->m_LiveFrozen);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_EndlessHook, !Initial);
+		EXPECT_EQ(S.m_pCharacter->HammerHitDisabled(), !Initial);
+		EXPECT_EQ(S.m_pCharacter->ShotgunHitDisabled(), !Initial);
+		EXPECT_EQ(S.m_pCharacter->LaserHitDisabled(), !Initial);
+		EXPECT_EQ(S.m_pCharacter->GrenadeHitDisabled(), !Initial);
+	}
+}
+
+TEST_F(PredictionTilePath, NormalFreezeRunsBeforeDeepFreezeRegardlessOfLayerOrder)
+{
+	m_Map.SetGameTile(1, 1, TILE_DFREEZE);
+	m_Map.m_aFront[17].m_Index = TILE_FREEZE;
+	m_Map.SetGameTile(1, 2, TILE_FREEZE);
+	m_Map.m_aFront[33].m_Index = TILE_DFREEZE;
+	Initialize();
+	for(int Y : {48, 80})
+	{
+		SCOPED_TRACE(Y);
+		CRun S(m_Collision, 16, 80, Y);
+		S.m_pCharacter->Tick();
+		EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 150);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, 250);
+		EXPECT_TRUE(S.m_pCharacter->Core()->m_DeepFrozen);
+	}
+}
+
+TEST_F(PredictionTilePath, CheckpointTeleportPreservesTheRemainingOriginalPathAndVelocityRule)
+{
+	m_Map.m_aTele[17] = {5, TILE_TELECHECK};
+	m_Map.m_aTele[18] = {0, TILE_TELECHECKINEVIL};
+	m_Map.SetGameTile(3, 1, TILE_LFREEZE);
+	m_Map.m_aFront[20].m_Index = TILE_JETPACK_ENABLE;
+	m_Map.m_aTele[27] = {2, TILE_TELECHECKOUT};
+	m_Map.m_aTele[28] = {6, TILE_TELECHECKOUT};
+	Initialize();
+	for(bool Predict : {false, true})
+	{
+		SCOPED_TRACE(Predict);
+		CRun S(m_Collision, 16, 176);
+		S.m_World.m_WorldConfig.m_PredictTeleport = Predict;
+		S.m_pCharacter->SetRawVelocity(vec2(0, 5));
+		S.m_pCharacter->Tick();
+		EXPECT_EQ(S.m_pCharacter->m_TeleCheckpoint, 5);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_Pos, vec2(Predict ? 368 : 176, 48));
+		EXPECT_EQ(S.m_pCharacter->Core()->m_Vel.y, Predict ? 0.0f : 5.0f);
+		EXPECT_TRUE(S.m_pCharacter->Core()->m_LiveFrozen);
+		EXPECT_TRUE(S.m_pCharacter->Core()->m_Jetpack);
+	}
+}
+
+TEST_F(PredictionTilePath, LegacyTeleportKeepsOrdinaryEntrancesDisabledAndEvilVelocityIntact)
+{
+	m_Map.m_aTele[17] = {2, TILE_TELEIN};
+	m_Map.m_aTele[33] = {2, TILE_TELEINEVIL};
+	m_Map.m_aTele[27] = {2, TILE_TELEOUT};
+	Initialize();
+	for(int Mode : {0, 1, 2})
+	{
+		SCOPED_TRACE(Mode);
+		g_Config.m_SvOldTeleportHook = Mode == 1;
+		g_Config.m_SvOldTeleportWeapons = Mode == 2;
+		for(bool Evil : {false, true})
+		{
+			SCOPED_TRACE(Evil);
+			CRun S(m_Collision, 16, 80, Evil ? 80 : 48);
+			S.m_pCharacter->SetRawVelocity(vec2(0, 5));
+			S.m_pCharacter->Tick();
+			EXPECT_EQ(S.m_pCharacter->Core()->m_Pos, !Mode || Evil ? vec2(368, 48) : vec2(80, 48));
+			EXPECT_EQ(S.m_pCharacter->Core()->m_Vel.y, !Mode && Evil ? 0.0f : 5.0f);
+		}
+	}
+}
+
+TEST_F(PredictionTilePath, OnlySuccessfulMultiExitTeleportConsumesRandomness)
+{
+	m_Map.m_aTele[17] = {1, TILE_TELEIN};
+	m_Map.m_aTele[18] = {2, TILE_TELEIN};
+	m_Map.m_aTele[19] = {3, TILE_TELEIN};
+	m_Map.m_aTele[26] = {2, TILE_TELEOUT};
+	m_Map.m_aTele[27] = {3, TILE_TELEOUT};
+	m_Map.m_aTele[28] = {3, TILE_TELEOUT};
+	Initialize();
+	CPrng Generator, Reference;
+	uint64_t aSeed[] = {123, 456};
+	Generator.Seed(aSeed);
+	Reference.Seed(aSeed);
+	CRun S(m_Collision, 16, 144);
+	S.m_World.m_Core.m_pPrng = &Generator;
+	S.m_pCharacter->Tick();
+	const vec2 Expected = (Reference.RandomBits() % 2) == 0 ? vec2(368, 48) : vec2(400, 48);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Pos, Expected);
+	EXPECT_EQ(Generator.RandomBits(), Reference.RandomBits());
+}
+
+TEST_F(PredictionTilePath, DoorChangesClampOnlyBetweenTheOpenAndCloseSamples)
+{
+	auto *pSwitch = static_cast<CSwitchTile *>(m_Map.GetData(1));
+	pSwitch[17].m_Number = pSwitch[18].m_Number = 1;
+	pSwitch[17].m_Type = TILE_SWITCHOPEN;
+	pSwitch[18].m_Type = TILE_SWITCHCLOSE;
+	Initialize();
+	m_Collision.SetDoorCollisionAt(144, 80, TILE_STOPA, 0, 1);
+	CRun S(m_Collision, 16, 144);
+	const int Team = S.m_pCharacter->Team();
+	S.m_World.ApplySwitchState(1, Team, false, 0);
+	S.m_pCharacter->SetRawVelocity(vec2(0, 5));
+	S.m_pCharacter->Tick();
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Vel.y, 0);
+	EXPECT_FALSE(S.m_World.Switchers()[1].m_aStatus[Team]);
+	S.m_pCharacter->SetVelocity(vec2(0, 5));
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Vel.y, 5);
+}
+
+TEST_F(PredictionTilePath, SeparatePlayerPhasesObserveDoorUpdatesAfterPreTick)
+{
+	Initialize();
+	m_Collision.SetDoorCollisionAt(80, 80, TILE_STOPA, 0, 1);
+	CRun S(m_Collision, 80, 80);
+	S.m_World.m_WorldConfig.m_NoWeakHookAndBounce = true;
+	const int Team = S.m_pCharacter->Team();
+	S.m_World.ApplySwitchState(1, Team, false, 0);
+	S.m_pCharacter->SetRawVelocity(vec2(0, 5));
+	S.m_pCharacter->PreTick();
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Vel.y, 5);
+	S.m_World.ApplySwitchState(1, Team, true, 0);
+	S.m_pCharacter->Tick();
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Vel.y, 0);
+}
+
+TEST_F(PredictionTilePath, OneWayStopperOnAnEarlierCenterKeepsItsOwnDirection)
+{
+	m_Map.SetGameTile(1, 1, TILE_STOP);
+	Initialize();
+	CRun S(m_Collision, 48, 80);
+	S.m_pCharacter->SetRawVelocity(vec2(0, 5));
+	S.m_pCharacter->Tick();
+	EXPECT_EQ(S.m_pCharacter->Core()->MoveRestrictions(), 0);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Vel.y, 0);
+	EXPECT_EQ(S.m_pCharacter->m_TileIndex, TILE_STOP);
+}
+
+TEST_F(PredictionTilePath, UnnumberedFreezeUsesDelayEvenIfSwitchZeroIsClosed)
+{
+	auto *pSwitch = static_cast<CSwitchTile *>(m_Map.GetData(1));
+	pSwitch[17].m_Type = TILE_FREEZE;
+	pSwitch[17].m_Delay = 2;
+	Initialize();
+	CRun S(m_Collision, 16, 80);
+	S.m_World.ApplySwitchState(0, S.m_pCharacter->Team(), false, 0);
+	S.m_pCharacter->Tick();
+	EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 100);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, 200);
+}
+
+TEST_F(PredictionTilePath, FrozenInputRemainsBlockedOnThawAndResumesWithoutAnotherInputEvent)
+{
+	m_Map.SetGameTile(1, 1, TILE_FREEZE);
+	m_Map.SetGameTile(1, 2, TILE_SOLID);
+	Initialize();
+	CRun S(m_Collision, 48, 48);
+	CNetObj_PlayerInput Input{};
+	Input.m_Direction = 1;
+	Input.m_Jump = Input.m_Hook = Input.m_TargetX = 1;
+	S.m_pCharacter->OnPredictedInput(&Input);
+	ASSERT_TRUE(S.m_pCharacter->Freeze(1));
+	for(int i = 0; i < 12; ++i)
+	{
+		S.m_pCharacter->PreTick();
+		++S.m_World.m_GameTick;
+	}
+	EXPECT_EQ(S.m_pCharacter->m_FreezeAccumulation, 8);
+	EXPECT_EQ(S.m_pCharacter->m_AliveAccumulation, -8);
+	m_Collision.SetCollisionAt(48, 48, TILE_AIR);
+	S.m_pCharacter->m_FreezeTime = 2;
+	S.m_pCharacter->PreTick();
+	EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 0);
+	EXPECT_EQ(S.m_pCharacter->m_FreezeAccumulation, 0);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Direction, 0);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Jump, 0);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Hook, 0);
+	++S.m_World.m_GameTick;
+	S.m_pCharacter->PreTick();
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Direction, 1);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Jump, 1);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Hook, 1);
+}
+
+TEST_F(PredictionTilePath, OnlyCenterPenaltyCountsTowardsGroundedFreezeDelay)
+{
+	m_Map.SetGameTile(2, 2, TILE_DEATH);
+	m_Map.SetGameTile(1, 2, TILE_SOLID);
+	Initialize();
+	CRun S(m_Collision, 55, 55, 55);
+	S.m_pCharacter->m_FreezeTime = 10;
+	S.m_pCharacter->m_FreezeAccumulation = 3;
+	S.m_pCharacter->PreTick();
+	EXPECT_TRUE(S.m_pCharacter->Core()->m_IsInFreeze);
+	EXPECT_EQ(S.m_pCharacter->m_FreezeAccumulation, 3);
+	m_Collision.SetCollisionAt(55, 55, TILE_FREEZE);
+	S.m_pCharacter->PreTick();
+	EXPECT_EQ(S.m_pCharacter->m_FreezeAccumulation, 4);
+}
+
+TEST_F(PredictionTilePath, DisabledTilePredictionStillUsesOnlyTheDestinationSpeedup)
+{
+	m_Map.m_aSpeedup[17] = {255, 25, TILE_SPEED_BOOST_OLD, 0, 90};
+	m_Map.SetGameTile(2, 1, TILE_FREEZE);
+	m_Map.m_aSpeedup[20] = {255, 35, TILE_SPEED_BOOST_OLD, 0, 0};
+	m_Map.m_aFront[20].m_Index = TILE_TELE_GUN_ENABLE;
+	Initialize();
+	CRun S(m_Collision, 16, 144);
+	S.m_World.m_WorldConfig.m_PredictTiles = false;
+	S.m_pCharacter->m_LastRefillJumps = true;
+	S.m_pCharacter->Tick();
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Vel, vec2(7, 0));
+	EXPECT_EQ(S.m_pCharacter->m_TileFIndex, TILE_TELE_GUN_ENABLE);
+	EXPECT_FALSE(S.m_pCharacter->Core()->m_HasTelegunGun);
+	EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 0);
+	EXPECT_TRUE(S.m_pCharacter->m_LastRefillJumps);
+}
+
+TEST_F(PredictionTilePath, PreparedMapReplacesAllTeleportGroupsAndFrontStateTogether)
+{
+	m_Map.m_aTele[17] = {1, TILE_TELEIN};
+	m_Map.m_aTele[18] = {1, TILE_TELEOUT};
+	m_Map.m_aTele[19] = {1, TILE_TELECHECKOUT};
+	m_Map.m_aTele[20] = {1, TILE_TELEINEVIL};
+	m_Map.m_aFront[17].m_Index = TILE_LFREEZE;
+	Initialize();
+	ASSERT_EQ(m_Collision.TeleAllSize(0), 4u);
+	for(int i = 0; i < 4; ++i)
+		EXPECT_EQ(m_Collision.TeleAllGet(0, i), vec2(48 + i * 32, 48));
+	EXPECT_EQ(m_Collision.TeleAllGet(0, 4), vec2(-1, -1));
+
+	CPathMap NewMap;
+	NewMap.m_aTele[17] = {255, TILE_TELEIN};
+	NewMap.m_aTele[26] = {255, TILE_TELEOUT};
+	NewMap.m_aFront[17].m_Index = TILE_EHOOK_ENABLE;
+	CLayers NewLayers;
+	NewLayers.Init(&NewMap, false);
+	CCollision Prepared;
+	Prepared.Init(&NewLayers);
+	m_Collision.AdoptPrepared(std::move(Prepared), &NewLayers);
+	EXPECT_EQ(m_Collision.TeleAllSize(0), 0u);
+	EXPECT_EQ(m_Collision.FindTeleCheckpointOuts(255), nullptr);
+	EXPECT_EQ(m_Collision.TeleAllSize(254), 2u);
+	{
+		CRun S(m_Collision, 16, 80);
+		S.m_pCharacter->Tick();
+		EXPECT_EQ(S.m_pCharacter->Core()->m_Pos, vec2(336, 48));
+		EXPECT_TRUE(S.m_pCharacter->Core()->m_EndlessHook);
+		EXPECT_FALSE(S.m_pCharacter->Core()->m_LiveFrozen);
+	}
+	m_Collision.Unload();
+	EXPECT_EQ(m_Collision.TeleAllSize(254), 0u);
 }
 
 TEST(PredictionCharacterTiming, DeathRequiresServerSupportAndResetsOnSnapshot)

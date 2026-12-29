@@ -871,7 +871,8 @@ void CTClient::SoloSplitStart(int Action)
 		// 进队时找两个未被其他玩家占用的合法 team。主号和分身自己的旧队伍
 		// 不能算作占用：否则已经分好的 1/2 队会被跳过，反而把两人挤到后续队伍。
 		std::array<bool, NUM_DDRACE_TEAMS> aTeamUsed{};
-		for(int i = 0; i < MAX_CLIENTS; ++i)
+		const auto &Scene = GameClient()->Scene();
+		for(const int i : Scene.HasRelations() ? Scene.Active() : CClientScene::CIds::All())
 		{
 			if(!GameClient()->m_aClients[i].m_Active)
 				continue;
@@ -917,6 +918,8 @@ void CTClient::UpdateSoloSplitLockRetries()
 		return;
 	}
 
+	if(std::none_of(m_aSoloSplitLockRetryAttempts.begin(), m_aSoloSplitLockRetryAttempts.end(), [](int Attempts) { return Attempts > 0; }))
+		return;
 	const int64_t Now = time_get();
 	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
 	{
@@ -1288,11 +1291,14 @@ bool CTClient::ServerCommandExists(const char *pCommand)
 void CTClient::OnUpdate()
 {
 	m_AutoReplySendState.UpdateStatus(g_Config.m_QmAutoReplyMuted != 0, g_Config.m_QmAutoReplyMinimized && m_pGraphics && !m_pGraphics->WindowActive());
-	const bool PlayerIdsValid = GameClient()->m_aLocalIds[0] >= 0 && GameClient()->m_aLocalIds[1] >= 0;
-	const int SoloSplitAction = m_SoloSplit.TakeReadyAction(Client()->State() == IClient::STATE_ONLINE, Client()->DummyConnected(), PlayerIdsValid, time_get());
-	if(SoloSplitAction != 0)
-		SoloSplitStart(SoloSplitAction);
-	else if(m_SoloSplit.Pending() && !m_SoloSplit.WaitingForPlayers())
+	if(m_SoloSplit.WaitingForPlayers())
+	{
+		const bool PlayerIdsValid = GameClient()->m_aLocalIds[0] >= 0 && GameClient()->m_aLocalIds[1] >= 0;
+		const int Action = m_SoloSplit.TakeReadyAction(Client()->State() == IClient::STATE_ONLINE, Client()->DummyConnected(), PlayerIdsValid, time_get());
+		if(Action != 0)
+			SoloSplitStart(Action);
+	}
+	else if(m_SoloSplit.Pending())
 		SoloSplitUpdate();
 	UpdateSoloSplitLockRetries();
 	UpdateLocalSaveRestore();
@@ -1707,6 +1713,8 @@ void CTClient::CheckFriendOnline()
 	if(Client()->State() == IClient::STATE_CONNECTING || Client()->State() == IClient::STATE_LOADING)
 		return;
 	const int Enabled = g_Config.m_QmFriendOnlineNotify;
+	if(!Enabled && m_FriendNotifyPrevEnabled == 0)
+		return;
 	const int IgnoreClanSetting = g_Config.m_ClFriendsIgnoreClan;
 	const uint64_t FriendRevision = GameClient()->Friends()->Revision();
 	if(m_FriendNotifyPrevEnabled != Enabled || m_FriendNotifyPrevIgnoreClan != IgnoreClanSetting || m_FriendNotifyPrevRevision != FriendRevision)
@@ -1716,6 +1724,7 @@ void CTClient::CheckFriendOnline()
 		m_FriendNotifyPrevRevision = FriendRevision;
 		m_FriendNotifyNextCheck = 0.0f;
 		m_FriendOnlineNotifier.Reset();
+		m_FriendPruneThrough = 0.0f;
 		m_FriendOnlineScanner.Reset();
 		m_FriendAutoRefreshNext = 0.0f;
 	}
@@ -1752,19 +1761,19 @@ void CTClient::CheckFriendOnline()
 		m_FriendAutoRefreshNext = Now + RefreshInterval;
 	}
 
+	// 好友名单变空已随上方版本变化清空。仍保留前面的自动刷新逻辑。
 	if(GameClient()->Friends()->NumFriends() <= 0)
-	{
-		m_FriendOnlineNotifier.Reset();
-		m_FriendOnlineScanner.Reset();
 		return;
-	}
 
-	m_FriendOnlineNotifier.Prune(Now);
+	// 扫描结果发布前不会读取离线记录。保留这段时间观察到的最晚时刻，
+	// 即使本地时钟回退，也不让本应到期的旧记录压掉一条新通知。
+	m_FriendPruneThrough = std::max(m_FriendPruneThrough, Now);
 
 	const bool IgnoreClan = IgnoreClanSetting != 0;
 	if(pServerBrowser->IsGettingServerlist() || pServerBrowser->IsServerlistError())
 	{
-		m_FriendOnlineScanner.Reset();
+		if(m_FriendOnlineScanner.Running())
+			m_FriendOnlineScanner.Reset();
 		return;
 	}
 	if(!m_FriendOnlineScanner.Running() && Now < m_FriendNotifyNextCheck)
@@ -1778,6 +1787,8 @@ void CTClient::CheckFriendOnline()
 		return;
 	}
 	// 仅在同一来源的整轮扫描后提交快照，首次看到某服务器时只建立静默基线。
+	m_FriendOnlineNotifier.Prune(m_FriendPruneThrough);
+	m_FriendPruneThrough = Now;
 	m_FriendOnlineNotifier.Update(pSnapshot->m_vFriends, pSnapshot->m_AvailableServers, Now, [&](const qm_friend_notify::CFriend &Friend) {
 		char aBuf[256];
 		const char *pMap = Friend.m_Map.empty() ? Localize("Unknown") : Friend.m_Map.c_str();
@@ -1795,15 +1806,17 @@ void CTClient::ResetFriendEnter()
 
 bool CTClient::SyncFriendEnterSettings()
 {
-	if(Client()->State() != IClient::STATE_ONLINE)
+	const int EnabledMask = (g_Config.m_QmFriendEnterAutoGreet ? 1 : 0) | (g_Config.m_QmFriendEnterBroadcast ? 2 : 0);
+	if(!EnabledMask || Client()->State() != IClient::STATE_ONLINE || GameClient()->Friends()->NumFriends() <= 0)
 	{
-		ResetFriendEnter();
+		if(m_FriendEnterPrevEnabled != 0)
+		{
+			ResetFriendEnter();
+			m_FriendEnterPrevEnabled = 0;
+		}
 		return false;
 	}
 
-	const bool AutoGreetEnabled = g_Config.m_QmFriendEnterAutoGreet != 0;
-	const bool BroadcastEnabled = g_Config.m_QmFriendEnterBroadcast != 0;
-	const int EnabledMask = (AutoGreetEnabled ? 1 : 0) | (BroadcastEnabled ? 2 : 0);
 	const uint64_t FriendRevision = GameClient()->Friends()->Revision();
 	if(m_FriendEnterPrevEnabled != EnabledMask || m_FriendEnterPrevDummy != g_Config.m_ClDummy ||
 		m_FriendEnterPrevRevision != FriendRevision)
@@ -1812,12 +1825,6 @@ bool CTClient::SyncFriendEnterSettings()
 		m_FriendEnterPrevDummy = g_Config.m_ClDummy;
 		m_FriendEnterPrevRevision = FriendRevision;
 		ResetFriendEnter();
-	}
-
-	if((!AutoGreetEnabled && !BroadcastEnabled) || GameClient()->Friends()->NumFriends() <= 0)
-	{
-		ResetFriendEnter();
-		return false;
 	}
 	return true;
 }
@@ -1949,6 +1956,7 @@ void CTClient::OnStateChange(int NewState, int OldState)
 		}
 		InvalidateGoresDistanceField();
 		m_FriendOnlineNotifier.Reset();
+		m_FriendPruneThrough = 0.0f;
 		m_FriendOnlineScanner.Reset();
 		m_FriendNotifyNextCheck = 0.0f;
 		ResetFriendEnter();
@@ -2070,9 +2078,12 @@ void CTClient::OnNewSnapshot()
 		else
 			IsVolleyBall = str_startswith_nocase(Client()->GetCurrentMap(), "volleyball");
 	};
-	for(auto &Client : GameClient()->m_aClients)
+	// 排球皮肤关闭时只需清理一次。开启时保留对所有深冻槽位的判断，包括回放。
+	if(IsVolleyBall || m_VolleyBallEnabled)
 	{
-		Client.m_IsVolleyBall = IsVolleyBall && Client.m_DeepFrozen;
+		for(auto &Client : GameClient()->m_aClients)
+			Client.m_IsVolleyBall = IsVolleyBall && Client.m_DeepFrozen;
+		m_VolleyBallEnabled = IsVolleyBall;
 	}
 	// Update air rescue
 	if(Client()->State() != IClient::STATE_DEMOPLAYBACK)
@@ -2255,6 +2266,7 @@ void CTClient::UpdatePlayerStats()
 void CTClient::ResetGoresDrownCounts()
 {
 	m_GoresDrownTracker.Reset();
+	m_GoresDrownPlayers.Clear();
 	m_GoresDrownModeActive = false;
 	m_aGoresDrownMap[0] = '\0';
 }
@@ -2283,7 +2295,17 @@ void CTClient::UpdateGoresDrownCounts()
 		return;
 
 	const CCollision *pCollision = Collision();
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
+	const auto &Scene = GameClient()->Scene();
+	const auto &Players = Scene.HasRelations() ? Scene.Players() : CClientScene::CIds::All();
+	// 角色暂时消失仍需交给跟踪器观察。只有玩家离开才撤销槽位，避免同名重连继承计数。
+	if(m_GoresDrownPlayers.Members() != Players.Members())
+	{
+		for(const int Id : m_GoresDrownPlayers)
+			if(!Players.Contains(Id))
+				m_GoresDrownTracker.Observe(Id, false, {}, {}, 0, false, false, false, false, false);
+		m_GoresDrownPlayers = Players;
+	}
+	for(const int ClientId : Players)
 	{
 		const auto &Player = GameClient()->m_aClients[ClientId];
 		const auto &Character = GameClient()->m_Snap.m_aCharacters[ClientId];
@@ -4464,12 +4486,6 @@ QmLocalSaves::CRestore::SWorld CTClient::LocalSaveWorld() const
 		World.m_aTeams[Conn] = GameClient()->m_Teams.Team(Id);
 		World.m_CharactersReady &= GameClient()->m_Snap.m_aCharacters[Id].m_Active;
 	}
-	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
-	{
-		const int Team = GameClient()->m_Teams.Team(Id);
-		if(GameClient()->m_aClients[Id].m_Active && Team >= 0 && Team < NUM_DDRACE_TEAMS)
-			++World.m_aTeamSizes[Team];
-	}
 	const CNetObj_GameInfo *pInfo = GameClient()->m_Snap.m_pGameInfoObj;
 	World.m_Racing = pInfo && !GameClient()->m_Snap.m_SpecInfo.m_Active && (pInfo->m_GameStateFlags & GAMESTATEFLAG_RACETIME);
 	return World;
@@ -4613,7 +4629,7 @@ void CTClient::UpdateLocalSaveRestore()
 	if(!m_LocalSaveRestore.Active() && !m_LocalSaveConfirmation.Active())
 		return;
 	const int64_t Now = time_get();
-	const auto World = LocalSaveWorld();
+	auto World = LocalSaveWorld();
 	if(m_LocalSaveConfirmation.Active())
 	{
 		const auto &Request = m_LocalSaveConfirmation.Request();
@@ -4630,6 +4646,10 @@ void CTClient::UpdateLocalSaveRestore()
 		}
 	}
 
+	if(!m_LocalSaveRestore.Active())
+		return;
+	if(World.m_PlayersReady && World.m_CharactersReady && !World.m_Racing && World.m_aNames == m_LocalSaveRestore.Names())
+		World.m_aTeamSizes = m_RestoreTeams.Sizes(GameClient()->Scene(), GameClient()->m_aClients, GameClient()->m_Teams);
 	const auto Action = m_LocalSaveRestore.Update(World, Now, time_freq());
 	const auto &Names = m_LocalSaveRestore.Names();
 	switch(Action)

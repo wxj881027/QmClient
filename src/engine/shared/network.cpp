@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <new>
+#include <utility>
 
 const unsigned char SECURITY_TOKEN_MAGIC[4] = {'T', 'K', 'E', 'N'};
 
@@ -41,71 +42,97 @@ void CNetChunk::AssertSizeSanity() const
 
 CNetPacketConstruct &CPacketChunkUnpacker::BeginPacket()
 {
-	dbg_assert(!m_Valid, "Chunk unpacker is already unpacking");
+	dbg_assert(!HasPacket(), "Chunk unpacker is already unpacking");
+	m_pConnection = nullptr;
+	m_pCursor = m_Data.m_aChunkData;
 	return m_Data;
+}
+
+std::optional<CPacketChunkUnpacker::SReceived> CPacketChunkUnpacker::ReadPacket(unsigned char *pBuffer, int Size, bool &Sixup, SECURITY_TOKEN *pSecurityToken, SECURITY_TOKEN *pResponseToken)
+{
+	BeginPacket();
+	if(CNetBase::UnpackPayload(pBuffer, Size, &m_Data, Sixup, true, pSecurityToken, pResponseToken, nullptr, &m_pCursor) != 0)
+	{
+		Reset();
+		return std::nullopt;
+	}
+	return SReceived{m_Data.m_Flags, {m_pCursor, static_cast<size_t>(m_Data.m_DataSize)},
+		(m_Data.m_Flags & NET_PACKETFLAG_EXTENDED) ? m_Data.m_aExtraData : nullptr};
+}
+
+bool CPacketChunkUnpacker::AcceptPacket(NETADDR &Addr, CNetConnection &Connection, int ClientId, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken)
+{
+	if(!m_pCursor || m_pConnection || (m_Data.m_Flags & NET_PACKETFLAG_CONNLESS))
+		return false;
+	// 连接校验会剥离 0.6 尾部令牌。必须在校验完成后再确定分块的终点。
+	if(!Connection.FeedPayload(&m_Data, m_pCursor, &Addr, SecurityToken, ResponseToken))
+	{
+		Reset();
+		return false;
+	}
+	if(!(m_Data.m_Flags & NET_PACKETFLAG_CONTROL) && m_Data.m_DataSize > 0 && m_Data.m_NumChunks > 0)
+		CommitPacket(Addr, &Connection, ClientId);
+	else
+		Reset();
+	return true;
 }
 
 void CPacketChunkUnpacker::FeedPacket(const NETADDR &Addr, const CNetPacketConstruct &Packet, CNetConnection *pConnection, int ClientId)
 {
-	BeginPacket() = Packet;
+	auto &Copy = BeginPacket();
+	if(static_cast<size_t>(Packet.m_DataSize) > sizeof(Copy.m_aChunkData))
+	{
+		Reset();
+		return;
+	}
+	if(&Packet != &Copy)
+	{
+		Copy.m_Flags = Packet.m_Flags;
+		Copy.m_NumChunks = Packet.m_NumChunks;
+		Copy.m_DataSize = Packet.m_DataSize;
+		mem_copy(Copy.m_aChunkData, Packet.m_aChunkData, Packet.m_DataSize);
+	}
 	CommitPacket(Addr, pConnection, ClientId);
 }
 
 void CPacketChunkUnpacker::CommitPacket(const NETADDR &Addr, CNetConnection *pConnection, int ClientId)
 {
-	dbg_assert(!m_Valid, "Chunk unpacker is already unpacking");
-	m_Valid = true;
-	m_Addr = Addr;
-	m_pConnection = pConnection;
-	m_ClientId = ClientId;
-	m_CurrentChunk = 0;
-	m_CurrentOffset = 0;
+	dbg_assert(!HasPacket() && m_pCursor && !m_pConnection && pConnection, "Invalid packet commit");
 	dbg_assert((m_Data.m_Flags & (NET_PACKETFLAG_CONNLESS | NET_PACKETFLAG_CONTROL)) == 0 && m_Data.m_DataSize > 0 && m_Data.m_NumChunks > 0,
 		"Invalid packet for chunk unpacker: flags=%d size=%d chunks=%d", m_Data.m_Flags, m_Data.m_DataSize, m_Data.m_NumChunks);
+	if(!pConnection || !m_pCursor || static_cast<size_t>(m_Data.m_DataSize) > sizeof(m_Data.m_aChunkData))
+	{
+		Reset();
+		return;
+	}
+	m_Addr = Addr;
+	m_pConnection = pConnection;
+	m_ReceiveGeneration = pConnection->m_ReceiveGeneration;
+	m_ClientId = ClientId;
+	m_Remaining = m_Data.m_NumChunks;
+	m_pEnd = m_pCursor + m_Data.m_DataSize;
 }
 
 bool CPacketChunkUnpacker::UnpackNextChunk(CNetChunk *pChunk)
 {
-	if(!m_Valid)
+	// 同一连接槽可能在两个分块之间被断开或重新接管。旧分块不能推进新连接的确认序号。
+	if(m_Remaining > 0 && m_ReceiveGeneration != m_pConnection->m_ReceiveGeneration)
 	{
+		Reset();
 		return false;
 	}
-
-	const unsigned char *const pEnd = m_Data.m_aChunkData + m_Data.m_DataSize;
-
-	while(true)
+	while(m_Remaining > 0)
 	{
-		if(m_CurrentChunk >= m_Data.m_NumChunks)
-		{
-			m_Valid = false;
-			return false;
-		}
-
-		// the chunk header is two bytes, three for vital chunks
-		if(m_CurrentOffset + 2 > m_Data.m_DataSize)
-		{
-			m_Valid = false;
-			return false;
-		}
-		const bool Vital = ((m_Data.m_aChunkData[m_CurrentOffset] >> 6) & NET_CHUNKFLAG_VITAL) != 0;
-		if(Vital && m_CurrentOffset + 3 > m_Data.m_DataSize)
-		{
-			m_Valid = false;
-			return false;
-		}
-
-		// unpack the header
-		const int HeaderSplit = m_pConnection->m_Sixup ? 6 : 4;
+		// 普通分块头两字节，可靠分块还需要一个序号字节。
+		const auto Left = m_pEnd - m_pCursor;
+		if(Left < 2 || (Left < 3 && ((m_pCursor[0] >> 6) & NET_CHUNKFLAG_VITAL)))
+			break;
 		CNetChunkHeader Header;
-		unsigned char *pData = Header.Unpack(&m_Data.m_aChunkData[m_CurrentOffset], HeaderSplit);
-		m_CurrentChunk++;
-
-		if(Header.m_Size < 0 || pData > pEnd || pEnd - pData < Header.m_Size)
-		{
-			m_Valid = false;
-			return false;
-		}
-		m_CurrentOffset = (int)(pData + Header.m_Size - m_Data.m_aChunkData);
+		unsigned char *pData = Header.Unpack(m_pCursor, m_pConnection->m_Sixup ? 6 : 4);
+		if(Header.m_Size < 0 || m_pEnd - pData < Header.m_Size)
+			break;
+		m_pCursor = pData + Header.m_Size;
+		--m_Remaining;
 
 		// handle sequence stuff
 		if((Header.m_Flags & NET_CHUNKFLAG_VITAL) != 0)
@@ -146,16 +173,19 @@ bool CPacketChunkUnpacker::UnpackNextChunk(CNetChunk *pChunk)
 		pChunk->m_Flags = Header.m_Flags;
 		pChunk->m_DataSize = Header.m_Size;
 		pChunk->m_pData = pData;
-		// 最后一块已交给调用者。保留字节到下次接收，空闲判断无需多进一次收包循环。
-		m_Valid = m_CurrentChunk < m_Data.m_NumChunks;
 		return true;
 	}
+	if(m_pCursor)
+		Reset();
+	return false;
 }
 
 void CPacketChunkUnpacker::Reset()
 {
-	m_Valid = false;
+	m_Remaining = 0;
 	m_pConnection = nullptr;
+	m_pCursor = nullptr;
+	m_pEnd = nullptr;
 }
 
 bool CNetBase::IsValidConnectionOrientedPacket(const CNetPacketConstruct *pPacket)
@@ -199,7 +229,8 @@ void CNetBase::SendPacketConnless(NETSOCKET Socket, NETADDR *pAddr, const void *
 	{
 		std::fill(aBuffer, aBuffer + DATA_OFFSET, 0xFF);
 	}
-	mem_copy(aBuffer + DATA_OFFSET, pData, DataSize);
+	if(DataSize)
+		mem_copy(aBuffer + DATA_OFFSET, pData, DataSize);
 	net_udp_send(Socket, pAddr, aBuffer, DataSize + DATA_OFFSET);
 }
 
@@ -213,7 +244,8 @@ void CNetBase::SendPacketConnlessWithToken7(NETSOCKET Socket, NETADDR *pAddr, co
 	aBuffer[0] = (NET_PACKETFLAG_CONNLESS << 2) | 1;
 	WriteSecurityToken(aBuffer + 1, Token);
 	WriteSecurityToken(aBuffer + 1 + sizeof(SECURITY_TOKEN), ResponseToken);
-	mem_copy(aBuffer + DATA_OFFSET, pData, DataSize);
+	if(DataSize)
+		mem_copy(aBuffer + DATA_OFFSET, pData, DataSize);
 	net_udp_send(Socket, pAddr, aBuffer, DataSize + DATA_OFFSET);
 }
 
@@ -222,6 +254,13 @@ int CNetBase::PackPacket(unsigned char *pBuffer, int BufferSize, CNetPacketConst
 	dbg_assert(IsValidConnectionOrientedPacket(pPacket), "Invalid packet to send. Flags=%d Ack=%d NumChunks=%d Size=%d",
 		pPacket->m_Flags, pPacket->m_Ack, pPacket->m_NumChunks, pPacket->m_DataSize);
 	dbg_assert((pPacket->m_Flags & NET_PACKETFLAG_COMPRESSION) == 0, "Do not set NET_PACKETFLAG_COMPRESSION, it will be set automatically when appropriate");
+
+	// 包的元数据和有效负载保持不变。0.6 只借用末尾保留的令牌空间，重发时不会再次增长。
+	int DataSize = pPacket->m_DataSize;
+	int Flags = pPacket->m_Flags;
+	const bool AppendToken = !Sixup && SecurityToken != NET_SECURITY_TOKEN_UNSUPPORTED;
+	if(static_cast<size_t>(DataSize) > sizeof(pPacket->m_aChunkData) - (AppendToken ? sizeof(SecurityToken) : 0))
+		return -1;
 
 	// log the data
 	if(ms_DataLogSent)
@@ -243,47 +282,46 @@ int CNetBase::PackPacket(unsigned char *pBuffer, int BufferSize, CNetPacketConst
 			return -1;
 		WriteSecurityToken(pBuffer + 3, SecurityToken);
 	}
-	else if(SecurityToken != NET_SECURITY_TOKEN_UNSUPPORTED)
+	else if(AppendToken)
 	{
-		// append security token
-		// if SecurityToken is NET_SECURITY_TOKEN_UNKNOWN we will still append it hoping to negotiate it
-		WriteSecurityToken(pPacket->m_aChunkData + pPacket->m_DataSize, SecurityToken);
-		pPacket->m_DataSize += sizeof(SecurityToken);
+		WriteSecurityToken(pPacket->m_aChunkData + DataSize, SecurityToken);
+		DataSize += sizeof(SecurityToken);
 	}
 
 	// only compress non-control packets
 	int CompressedSize = -1;
-	if((pPacket->m_Flags & NET_PACKETFLAG_CONTROL) == 0)
+	if((Flags & NET_PACKETFLAG_CONTROL) == 0 && DataSize > 1 && BufferSize > HeaderSize)
 	{
-		CompressedSize = ms_Huffman.Compress(pPacket->m_aChunkData, pPacket->m_DataSize, &pBuffer[HeaderSize], BufferSize - HeaderSize);
+		CompressedSize = ms_Huffman.Compress(pPacket->m_aChunkData, DataSize, &pBuffer[HeaderSize], BufferSize - HeaderSize);
 	}
 
 	// check if the compression was enabled, successful and good enough
 	int FinalSize;
-	if(CompressedSize > 0 && CompressedSize < pPacket->m_DataSize)
+	if(CompressedSize > 0 && CompressedSize < DataSize)
 	{
 		FinalSize = CompressedSize;
-		pPacket->m_Flags |= NET_PACKETFLAG_COMPRESSION;
+		Flags |= NET_PACKETFLAG_COMPRESSION;
 	}
 	else
 	{
 		// use uncompressed data
-		FinalSize = pPacket->m_DataSize;
+		FinalSize = DataSize;
 		if(FinalSize > BufferSize - HeaderSize)
 			return -1;
-		mem_copy(&pBuffer[HeaderSize], pPacket->m_aChunkData, pPacket->m_DataSize);
+		if(DataSize)
+			mem_copy(&pBuffer[HeaderSize], pPacket->m_aChunkData, DataSize);
 	}
 
 	if(Sixup)
 	{
-		pPacket->m_Flags = PacketFlags_SixToSeven(pPacket->m_Flags);
+		Flags = PacketFlags_SixToSeven(Flags);
 	}
 
 	// set header and send the packet if all things are good
 	if(FinalSize >= 0)
 	{
 		FinalSize += HeaderSize;
-		pBuffer[0] = ((pPacket->m_Flags << 2) & 0xfc) | ((pPacket->m_Ack >> 8) & 0x3);
+		pBuffer[0] = ((Flags << 2) & 0xfc) | ((pPacket->m_Ack >> 8) & 0x3);
 		pBuffer[1] = pPacket->m_Ack & 0xff;
 		pBuffer[2] = pPacket->m_NumChunks;
 
@@ -326,8 +364,12 @@ std::optional<int> CNetBase::UnpackPacketFlags(unsigned char *pBuffer, int Size)
 	return pBuffer[0] >> 2;
 }
 
-// TODO: rename this function
 int CNetBase::UnpackPacket(unsigned char *pBuffer, int Size, CNetPacketConstruct *pPacket, bool &Sixup, bool AllowDecompression, SECURITY_TOKEN *pSecurityToken, SECURITY_TOKEN *pResponseToken, bool *pDecompressed)
+{
+	return UnpackPayload(pBuffer, Size, pPacket, Sixup, AllowDecompression, pSecurityToken, pResponseToken, pDecompressed, nullptr);
+}
+
+int CNetBase::UnpackPayload(unsigned char *pBuffer, int Size, CNetPacketConstruct *pPacket, bool &Sixup, bool AllowDecompression, SECURITY_TOKEN *pSecurityToken, SECURITY_TOKEN *pResponseToken, bool *pDecompressed, unsigned char **ppBorrowed)
 {
 	if(pDecompressed != nullptr)
 		*pDecompressed = false;
@@ -425,6 +467,11 @@ int CNetBase::UnpackPacket(unsigned char *pBuffer, int Size, CNetPacketConstruct
 				return -1;
 			}
 		}
+		else if(ppBorrowed && !(pPacket->m_Flags & NET_PACKETFLAG_CONTROL))
+		{
+			// 只有客户端连接数据包的来源在跨帧读取时持续有效。其余路径保持原来的可写容量。
+			*ppBorrowed = pBuffer + DataStart;
+		}
 		else
 		{
 			dbg_assert((size_t)pPacket->m_DataSize <= sizeof(pPacket->m_aChunkData), "invalid packet size reached mem_copy, size=%d", pPacket->m_DataSize);
@@ -450,7 +497,7 @@ int CNetBase::UnpackPacket(unsigned char *pBuffer, int Size, CNetPacketConstruct
 		int Type = 1;
 		io_write(ms_DataLogRecv, &Type, sizeof(Type));
 		io_write(ms_DataLogRecv, &pPacket->m_DataSize, sizeof(pPacket->m_DataSize));
-		io_write(ms_DataLogRecv, pPacket->m_aChunkData, pPacket->m_DataSize);
+		io_write(ms_DataLogRecv, ppBorrowed ? *ppBorrowed : pPacket->m_aChunkData, pPacket->m_DataSize);
 		io_flush(ms_DataLogRecv);
 	}
 
@@ -597,54 +644,63 @@ void CNetTokenCache::Init(NETSOCKET Socket)
 	m_Socket = Socket;
 }
 
+void CNetTokenCache::Send(NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token)
+{
+	const TOKEN Response = GenerateToken();
+	if(m_pTransport)
+		m_pTransport->Send(Addr, Data, Token, Response);
+	else
+		CNetBase::SendPacketConnlessWithToken7(m_Socket, &Addr, Data.data(), static_cast<int>(Data.size()), Token, Response);
+}
+
 void CNetTokenCache::SendPacketConnless(CNetChunk *pChunk)
 {
-	TOKEN Token = GetToken(&pChunk->m_Address);
-
+	constexpr int MaxPayload = NET_MAX_PACKETSIZE - 1 - 2 * sizeof(SECURITY_TOKEN);
+	if(pChunk->m_DataSize < 0 || pChunk->m_DataSize > MaxPayload || (pChunk->m_DataSize && !pChunk->m_pData))
+		return;
+	const TOKEN Token = GetToken(&pChunk->m_Address);
 	if(Token != NET_TOKEN_NONE)
 	{
-		CNetBase::SendPacketConnlessWithToken7(m_Socket, &pChunk->m_Address, pChunk->m_pData, pChunk->m_DataSize, Token, GenerateToken());
+		Send(pChunk->m_Address, {static_cast<const unsigned char *>(pChunk->m_pData), static_cast<size_t>(pChunk->m_DataSize)}, Token);
+		return;
 	}
-	else
+
+	if(pChunk->m_Address.type & (NETTYPE_IPV4 | NETTYPE_IPV6))
 	{
-		CConnlessPacketInfo ConnlessPacket;
-		ConnlessPacket.m_Addr = pChunk->m_Address;
-		ConnlessPacket.m_Addr.type = pChunk->m_Address.type & ~(NETTYPE_IPV4 | NETTYPE_IPV6);
-		mem_copy(ConnlessPacket.m_aData, pChunk->m_pData, pChunk->m_DataSize);
-		ConnlessPacket.m_DataSize = pChunk->m_DataSize;
-		ConnlessPacket.m_Expiry = time_get() + time_freq() * NET_TOKENCACHE_PACKETEXPIRY;
-
-		unsigned int NetType = pChunk->m_Address.type;
-		auto SavePacketFor = [&](unsigned int Type) {
-			if(NetType & Type)
-			{
-				ConnlessPacket.m_Addr.type |= Type;
-				m_ConnlessPackets.push_back(ConnlessPacket);
-				ConnlessPacket.m_Addr.type &= ~Type;
-			}
-		};
-
-		const size_t PreviousSize = m_ConnlessPackets.size();
+		// 双栈共用一次入队和一份有效载荷，收到回复后各自清除已发送的地址族。
 		try
 		{
-			SavePacketFor(NETTYPE_IPV4);
-			SavePacketFor(NETTYPE_IPV6);
+			CConnlessPacketInfo Packet{pChunk->m_Address, Now() + time_freq() * NET_TOKENCACHE_PACKETEXPIRY, {}};
+			if(pChunk->m_DataSize)
+			{
+				const auto *pBytes = static_cast<const unsigned char *>(pChunk->m_pData);
+				Packet.m_vData.assign(pBytes, pBytes + pChunk->m_DataSize);
+			}
+			m_vPackets.push_back(std::move(Packet));
 		}
 		catch(const std::bad_alloc &)
 		{
-			// 双栈请求可能只入队一份，回滚本次请求的全部副本。
-			m_ConnlessPackets.resize(PreviousSize);
 			log_warn("network", "could not queue connectionless packet: out of memory");
 			return;
 		}
-
-		FetchToken(&pChunk->m_Address);
 	}
+	FetchToken(&pChunk->m_Address);
 }
 
 void CNetTokenCache::FetchToken(NETADDR *pAddr)
 {
-	CNetBase::SendControlMsgWithToken7(m_Socket, pAddr, NET_TOKEN_NONE, 0, protocol7::NET_CTRLMSG_TOKEN, GenerateToken(), true);
+	const TOKEN Request = GenerateToken();
+	if(m_pTransport)
+		m_pTransport->Request(*pAddr, Request);
+	else
+		CNetBase::SendControlMsgWithToken7(m_Socket, pAddr, NET_TOKEN_NONE, 0, protocol7::NET_CTRLMSG_TOKEN, Request, true);
+}
+
+void CNetTokenCache::IndexToken(size_t Position)
+{
+	auto &Entry = m_vTokens[Position];
+	auto &Head = m_aTokenHeads[std::hash<NETADDR>{}(Entry.m_Addr) % m_aTokenHeads.size()];
+	Entry.m_Previous = std::exchange(Head, Position + 1);
 }
 
 void CNetTokenCache::AddToken(const NETADDR *pAddr, TOKEN Token)
@@ -652,32 +708,42 @@ void CNetTokenCache::AddToken(const NETADDR *pAddr, TOKEN Token)
 	if(Token == NET_TOKEN_NONE)
 		return;
 
-	NETADDR NullAddr = NETADDR_ZEROED;
-	NullAddr.port = pAddr->port;
-	NullAddr.type = (pAddr->type & ~(NETTYPE_WEBSOCKET_IPV4 | NETTYPE_WEBSOCKET_IPV6)) | NETTYPE_LINK_BROADCAST;
-
-	for(auto Iter = m_ConnlessPackets.begin(); Iter != m_ConnlessPackets.end();)
+	constexpr unsigned Families = NETTYPE_IPV4 | NETTYPE_IPV6;
+	const unsigned Family = pAddr->type & Families;
+	if(!m_vPackets.empty() && (Family == NETTYPE_IPV4 || Family == NETTYPE_IPV6))
 	{
-		if(Iter->m_Addr == NullAddr)
-		{
-			CNetBase::SendPacketConnlessWithToken7(m_Socket, &Iter->m_Addr, Iter->m_aData, Iter->m_DataSize, Token, GenerateToken());
+		NETADDR NullAddr = NETADDR_ZEROED;
+		NullAddr.port = pAddr->port;
+		NullAddr.type = (pAddr->type & ~(NETTYPE_WEBSOCKET_IPV4 | NETTYPE_WEBSOCKET_IPV6)) | NETTYPE_LINK_BROADCAST;
 
-			Iter = m_ConnlessPackets.erase(Iter);
-		}
-		else
+		// 仍只匹配原来的广播目标，严格按请求顺序发送。幸存的记录最多移动一次。
+		size_t Kept = 0;
+		for(auto &Packet : m_vPackets)
 		{
-			Iter++;
+			if(Packet.m_Addr.type & Family)
+			{
+				NETADDR Target = Packet.m_Addr;
+				Target.type = (Target.type & ~Families) | Family;
+				if(Target == NullAddr)
+				{
+					Send(Target, Packet.m_vData, Token);
+					Packet.m_Addr.type &= ~Family;
+				}
+			}
+			if(Packet.m_Addr.type & Families)
+			{
+				if(&m_vPackets[Kept] != &Packet)
+					m_vPackets[Kept] = std::move(Packet);
+				++Kept;
+			}
 		}
+		m_vPackets.resize(Kept);
 	}
-
-	CAddressInfo Info;
-	Info.m_Addr = *pAddr,
-	Info.m_Token = Token,
-	Info.m_Expiry = time_get() + (time_freq() * NET_TOKENCACHE_ADDRESSEXPIRY);
 
 	try
 	{
-		m_TokenCache.push_back(Info);
+		m_vTokens.push_back({*pAddr, Token, Now() + time_freq() * NET_TOKENCACHE_ADDRESSEXPIRY, 0});
+		IndexToken(m_vTokens.size() - 1);
 	}
 	catch(const std::bad_alloc &)
 	{
@@ -687,15 +753,19 @@ void CNetTokenCache::AddToken(const NETADDR *pAddr, TOKEN Token)
 
 TOKEN CNetTokenCache::GetToken(const NETADDR *pAddr)
 {
-	for(const auto &AddrInfo : m_TokenCache)
-	{
-		if(AddrInfo.m_Addr == *pAddr)
-		{
-			return AddrInfo.m_Token;
-		}
-	}
+	if(m_vTokens.empty())
+		return NET_TOKEN_NONE;
 
-	return NET_TOKEN_NONE;
+	// 逆向链只覆盖同桶地址。若同一服务器多次回复，保留原先最早未过期的一项。
+	TOKEN Token = NET_TOKEN_NONE;
+	for(size_t Link = m_aTokenHeads[std::hash<NETADDR>{}(*pAddr) % m_aTokenHeads.size()]; Link > m_FirstToken;)
+	{
+		const auto &Entry = m_vTokens[Link - 1];
+		if(Entry.m_Addr == *pAddr)
+			Token = Entry.m_Token;
+		Link = Entry.m_Previous;
+	}
+	return Token;
 }
 
 TOKEN CNetTokenCache::GenerateToken()
@@ -707,17 +777,30 @@ TOKEN CNetTokenCache::GenerateToken()
 
 void CNetTokenCache::Update()
 {
-	int64_t Now = time_get();
+	if(m_vTokens.empty() && m_vPackets.empty())
+		return;
+	const int64_t CurrentTime = Now();
+	if(!m_vTokens.empty() && m_vTokens[m_FirstToken].m_Expiry <= CurrentTime)
+	{
+		do
+			++m_FirstToken;
+		while(m_FirstToken < m_vTokens.size() && m_vTokens[m_FirstToken].m_Expiry <= CurrentTime);
 
-	m_TokenCache.erase(
-		std::remove_if(m_TokenCache.begin(), m_TokenCache.end(), [&](const CAddressInfo &Info) {
-			return Info.m_Expiry <= Now;
-		}),
-		m_TokenCache.end());
-
-	m_ConnlessPackets.erase(
-		std::remove_if(m_ConnlessPackets.begin(), m_ConnlessPackets.end(), [&](CConnlessPacketInfo &Packet) {
-			return Packet.m_Expiry <= Now;
-		}),
-		m_ConnlessPackets.end());
+		// 过期前缀可直接跳过。只有旧项至少占一半空间时才集中压紧下标。
+		if(m_FirstToken >= m_vTokens.size() - m_FirstToken)
+		{
+			m_vTokens.erase(m_vTokens.begin(), m_vTokens.begin() + m_FirstToken);
+			m_FirstToken = 0;
+			m_aTokenHeads.fill(0);
+			for(size_t i = 0; i < m_vTokens.size(); ++i)
+				IndexToken(i);
+		}
+	}
+	if(!m_vPackets.empty() && m_vPackets.front().m_Expiry <= CurrentTime)
+	{
+		const auto FirstLive = std::find_if(m_vPackets.begin(), m_vPackets.end(), [CurrentTime](const CConnlessPacketInfo &Packet) {
+			return Packet.m_Expiry > CurrentTime;
+		});
+		m_vPackets.erase(m_vPackets.begin(), FirstLive);
+	}
 }

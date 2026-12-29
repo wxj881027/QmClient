@@ -218,14 +218,27 @@ namespace qm_glint
 		});
 	}
 
-	void CSystem::SSprite::Cancel()
+	void CSystem::SMasks::Cancel()
 	{
 		if(m_pJob && !m_pJob->Finished())
 			m_pJob->Abort();
 		m_pJob.reset();
 	}
 
-	bool CSystem::SSprite::PrepareShell(IGraphics &Graphics, SGeometry Geometry, bool Required)
+	void CSystem::SMasks::Clear(IGraphics *pGraphics)
+	{
+		Cancel();
+		// 设备重建后旧编号可能已经分配给新纹理，只丢弃记录。
+		if(pGraphics)
+		{
+			m_Shell.Clear(*pGraphics);
+			m_Highlight.Clear(*pGraphics);
+			m_PreviewHighlight.Clear(*pGraphics);
+		}
+		*this = {};
+	}
+
+	bool CSystem::SMasks::PrepareShell(IGraphics &Graphics, SGeometry Geometry, bool Required)
 	{
 		if(!m_pSource)
 			return false;
@@ -240,35 +253,76 @@ namespace qm_glint
 	CSystem::SSprite &CSystem::Sprite(ETarget Target, int Variant)
 	{
 		static constexpr int s_aStart[] = {0, 1, 2, 3, 4, 5, 6, 9, 19, 23, 24, 30, 32};
-		static_assert(std::size(s_aStart) == NUM_TARGETS + 1);
+		static_assert(std::size(s_aStart) == NUM_TARGETS + 1 && s_aStart[NUM_TARGETS] == NUM_SPRITES);
 		dbg_assert(Target >= HAMMER && Target < NUM_TARGETS && Variant >= 0 && Variant < s_aStart[Target + 1] - s_aStart[Target], "Invalid glint sprite");
 		return m_aSprites[s_aStart[Target] + Variant];
+	}
+
+	int CSystem::AcquireMasks(ETarget Target, SSource &&Source)
+	{
+		// 只在更换素材时比较覆盖率，逐帧绘制通过固定下标直接定位。不同目标的形状设置独立。
+		int Free = -1;
+		for(int i = 0; i < NUM_SPRITES; ++i)
+		{
+			auto &Masks = m_aMasks[i];
+			if(!Masks.m_Users)
+			{
+				if(Free < 0)
+					Free = i;
+				continue;
+			}
+			if(Masks.m_Target == Target && Masks.m_pSource->m_Width == Source.m_Width &&
+				Masks.m_pSource->m_Height == Source.m_Height && Masks.m_pSource->m_vAlpha == Source.m_vAlpha)
+			{
+				++Masks.m_Users;
+				return i;
+			}
+		}
+
+		// 调用方已释放一个变体，即使每个变体的轮廓都不同也有空位。
+		dbg_assert(Free >= 0, "No free glint mask slot");
+		auto &Masks = m_aMasks[Free];
+		Masks.m_pSource = std::make_shared<const SSource>(std::move(Source));
+		Masks.m_Target = Target;
+		Masks.m_Users = 1;
+		const SStyle Settings = Style(g_Config, Target);
+		if(Settings.m_Enabled && Settings.m_Strength)
+			m_Requested |= uint32_t{1} << Free;
+		return Free;
+	}
+
+	void CSystem::ReleaseMasks(IGraphics *pGraphics, int Index)
+	{
+		auto &Masks = m_aMasks[Index];
+		if(Masks.m_Users > 1)
+		{
+			--Masks.m_Users;
+			return;
+		}
+
+		const uint32_t Bit = uint32_t{1} << Index;
+		m_Requested &= ~Bit;
+		m_Building &= ~Bit;
+		Masks.Clear(pGraphics);
 	}
 
 	void CSystem::Replace(IGraphics &Graphics, ETarget Target, int Variant, SSource Source)
 	{
 		auto &Entry = Sprite(Target, Variant);
-		static_assert(std::tuple_size_v<decltype(m_aSprites)> <= 32);
-		const uint32_t Bit = uint32_t{1} << (&Entry - m_aSprites.data());
-		m_Requested &= ~Bit;
-		m_Building &= ~Bit;
-		Entry.Cancel();
-		Entry.m_Shell.Clear(Graphics);
-		Entry.m_Highlight.Clear(Graphics);
-		Entry.m_PreviewHighlight.Clear(Graphics);
-		m_aTracks[Target] = {};
+		if(Entry.m_MaskIndex >= 0)
+			ReleaseMasks(&Graphics, Entry.m_MaskIndex);
 		Entry = {};
-		PrepareCoverage(Source, Target);
-		if(Source.m_Colors && !Source.m_vAlpha.empty())
-		{
-			Entry.m_Target = Target;
-			Entry.m_pSource = std::make_shared<const SSource>(std::move(Source));
-			const auto Settings = Style(g_Config, Target);
-			if(Settings.m_Enabled && Settings.m_Strength)
-				m_Requested |= Bit;
-		}
+		m_aTracks[Target] = {};
 		if(Target == CURSOR || Target == CROSSHAIR)
 			m_aPointers[Target - CURSOR] = {};
+
+		PrepareCoverage(Source, Target);
+		if(Source.m_Colors > 0 && !Source.m_vAlpha.empty())
+		{
+			Entry.m_Colors = std::min(Source.m_Colors, static_cast<int>(Entry.m_aPalette.size()));
+			Entry.m_aPalette = Source.m_aPalette;
+			Entry.m_MaskIndex = AcquireMasks(Target, std::move(Source));
+		}
 	}
 
 	void CSystem::ResetMotion()
@@ -280,17 +334,11 @@ namespace qm_glint
 
 	void CSystem::Reset(IGraphics *pGraphics)
 	{
-		m_Requested = m_Building = 0;
+		// 每释放一个引用就清掉对应的变体。即便设备卸载中断，也不会留下指向已回收槽位的下标。
 		for(auto &Entry : m_aSprites)
 		{
-			Entry.Cancel();
-			// 设备重建时旧句柄已失效，不能再卸载相同编号的新纹理。
-			if(pGraphics)
-			{
-				Entry.m_Shell.Clear(*pGraphics);
-				Entry.m_Highlight.Clear(*pGraphics);
-				Entry.m_PreviewHighlight.Clear(*pGraphics);
-			}
+			if(Entry.m_MaskIndex >= 0)
+				ReleaseMasks(pGraphics, Entry.m_MaskIndex);
 			Entry = {};
 		}
 		ResetMotion();
@@ -298,7 +346,9 @@ namespace qm_glint
 
 	static SGeometry ShellGeometry(const SStyle &Settings)
 	{
-		return {Settings.m_Shape, Settings.m_Width, Settings.m_Softness, Settings.m_Bloom, Settings.m_Intensity, Settings.m_Quality};
+		// 没有光晕时强度不参与遮罩计算，调整它不应淘汰仍可用的轮廓。
+		return {Settings.m_Shape, Settings.m_Width, Settings.m_Softness, Settings.m_Bloom,
+			Settings.m_Bloom ? Settings.m_Intensity : 0, Settings.m_Quality};
 	}
 
 	void CSystem::PumpMasks(IEngine *pEngine, IGraphics &Graphics)
@@ -306,12 +356,12 @@ namespace qm_glint
 		if(!(m_Requested | m_Building))
 			return;
 
-		// 只访问本轮有任务的精灵。后台不碰显卡和配置，每帧最多主动上传一张。
+		// 按轮廓领取任务。后台不碰显卡和配置，每帧最多主动上传一张。
 		bool Uploaded = false;
 		for(uint32_t Active = m_Building; Active; Active &= Active - 1)
 		{
 			const int Index = std::countr_zero(Active);
-			auto &Entry = m_aSprites[Index];
+			auto &Entry = m_aMasks[Index];
 			const auto Settings = Style(g_Config, Entry.m_Target);
 			const SGeometry Geometry = ShellGeometry(Settings);
 			if(Entry.m_pJob)
@@ -330,7 +380,7 @@ namespace qm_glint
 		{
 			const int Index = std::countr_zero(m_Requested);
 			m_Requested &= m_Requested - 1;
-			auto &Entry = m_aSprites[Index];
+			auto &Entry = m_aMasks[Index];
 			const auto Settings = Style(g_Config, Entry.m_Target);
 			if(!pEngine || !Settings.m_Enabled || !Settings.m_Strength || !Entry.m_pSource)
 				continue;
@@ -366,10 +416,13 @@ namespace qm_glint
 		{
 			// 镂空武器的拖影也只取外壳，否则运动时原贴图会重新出现。
 			auto &Entry = Sprite(Target, Variant);
-			if(!Entry.PrepareShell(Graphics, ShellGeometry(Settings), true))
+			if(Entry.m_MaskIndex < 0)
 				return {};
-			Pass.m_Surface = Entry.m_Shell.Surface();
-			Pass.m_Override = Settings.m_Mode == 3 ? Entry.m_pSource->m_aPalette[0] : color_cast<ColorRGBA>(ColorHSLA(Settings.m_Primary));
+			auto &Masks = m_aMasks[Entry.m_MaskIndex];
+			if(!Masks.PrepareShell(Graphics, ShellGeometry(Settings), true))
+				return {};
+			Pass.m_Surface = Masks.m_Shell.Surface();
+			Pass.m_Override = Settings.m_Mode == 3 ? Entry.m_aPalette[0] : color_cast<ColorRGBA>(ColorHSLA(Settings.m_Primary));
 			Pass.m_Override->a = Settings.m_Opacity * 0.01f;
 		}
 		else
@@ -382,9 +435,35 @@ namespace qm_glint
 		return Pass;
 	}
 
+	bool CSystem::Visible(IGraphics &Graphics, ETarget Target, int Variant, const SPose &Pose, const SStyle &Settings, vec2 Delta)
+	{
+		// 每次按当前投影判断，主视角和离屏视角不能复用裁剪结果。编辑器可能在提交时再次变换坐标。
+		const CScreenRect View = Graphics.GetScreen();
+		if(Graphics.HudCapture() || View.Width() <= 0 || View.Height() <= 0 || View.Inside(Pose.m_Center))
+			return true;
+
+		vec2 Size = Pose.m_Size;
+		if(Settings.m_Enabled)
+		{
+			const int Index = Sprite(Target, Variant).m_MaskIndex;
+			if(Index >= 0)
+				Size = Size * MaskExtent(*m_aMasks[Index].m_pSource, ShellGeometry(Settings));
+		}
+		// 任意旋转均在两半边长之和内。保留整段位移，包括起点在屏外但尾迹仍可见的情况。
+		const float Radius = (Size.x + Size.y) * 0.5f + 1.0f;
+		const vec2 Previous = Pose.m_Center - Delta;
+		return std::max(Pose.m_Center.x, Previous.x) + Radius >= View.m_TopLeft.x &&
+		       std::max(Pose.m_Center.y, Previous.y) + Radius >= View.m_TopLeft.y &&
+		       std::min(Pose.m_Center.x, Previous.x) - Radius <= View.m_BottomRight.x &&
+		       std::min(Pose.m_Center.y, Previous.y) - Radius <= View.m_BottomRight.y;
+	}
+
 	void CSystem::Blur(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, STrail Trail, ColorRGBA Tint)
 	{
 		if(Pose.m_Size.x <= 0 || Pose.m_Size.y <= 0 || Pose.m_Alpha <= 0 || (Trail.m_Delta == vec2(0, 0) && !Trail.m_Rotation))
+			return;
+		const auto Settings = Style(g_Config, Target);
+		if(!Settings.Blur() || !Settings.m_Strength || !Visible(Graphics, Target, Variant, Pose, Settings, Trail.m_Delta))
 			return;
 		CBatch Batch(Graphics);
 		PrepareTrail(Graphics, Target, Variant, Texture).Draw(Batch, Pose, Trail.m_Delta, Trail.m_Rotation, Tint);
@@ -393,12 +472,22 @@ namespace qm_glint
 	bool CSystem::DrawMoving(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, bool Preview)
 	{
 		const SStyle Settings = Style(g_Config, Target);
-		if(Settings.Blur())
-		{
-			const STrail Trail = Preview ? STrail{vec2(std::cos(Time * 3) * Pose.m_Size.x * Settings.m_Exposure * 0.03f, 0)} : Track(Target, Pose, Time);
-			Blur(Graphics, Target, Variant, Texture, Pose, Trail, Tint);
-		}
-		return Draw(Graphics, Target, Variant, Pose, Time, Preview);
+		if(!Settings.Blur())
+			return Draw(Graphics, Target, Variant, Pose, Time, Preview);
+
+		// 即使离开屏幕也要更新速度，返回时不能把几帧的位移连成一条拖影。
+		const STrail Trail = Preview ? STrail{vec2(std::cos(Time * 3) * Pose.m_Size.x * Settings.m_Exposure * 0.03f, 0)} : Track(Target, Pose, Time);
+		if(!Settings.m_Strength || Pose.m_Size.x <= 0 || Pose.m_Size.y <= 0 || Pose.m_Alpha <= 0 ||
+			!Visible(Graphics, Target, Variant, Pose, Settings, Trail.m_Delta))
+			return false;
+
+		// 镂空武器的拖影和外壳使用同一张遮罩。相邻图层共用批次，保持先拖影再外壳。
+		const bool Moving = Trail.m_Delta != vec2(0, 0) || Trail.m_Rotation != 0.0f;
+		const auto BlurPass = Moving ? PrepareTrail(Graphics, Target, Variant, Texture) : material::STrailPass{};
+		const auto Shell = PrepareShell(Graphics, Target, Variant, Time, Preview);
+		CBatch Batch(Graphics);
+		BlurPass.Draw(Batch, Pose, Trail.m_Delta, Trail.m_Rotation, Tint);
+		return Shell.Draw(Batch, Pose) && Settings.m_pHollow && *Settings.m_pHollow;
 	}
 
 	material::SFillPass CSystem::PrepareShell(IGraphics &Graphics, ETarget Target, int Variant, double Time, bool Preview)
@@ -407,16 +496,20 @@ namespace qm_glint
 		if(!Settings.m_Enabled || !Settings.m_Strength)
 			return {};
 		auto &Entry = Sprite(Target, Variant);
-		if(!Entry.PrepareShell(Graphics, ShellGeometry(Settings), true))
+		if(Entry.m_MaskIndex < 0)
+			return {};
+		auto &Masks = m_aMasks[Entry.m_MaskIndex];
+		if(!Masks.PrepareShell(Graphics, ShellGeometry(Settings), true))
 			return {};
 		const bool Particle = !Preview && (Target == PARTICLES || Target == EXTRAS || Target == HOOK);
 		const unsigned N = !Settings.m_Flow && !Settings.m_Mode ? 1 : (Particle ? 2 + Settings.m_Quality : 8 + 4 * Settings.m_Quality);
-		const auto &Surface = Entry.m_Shell.Surface();
+		const auto &Surface = Masks.m_Shell.Surface();
 		const material::SMapping Mapping{N, Surface.m_Extent, Settings.m_Angle * pi / 180, Settings.m_Flow == 2};
 		const material::SBrush Brush{static_cast<material::EColorSource>(Settings.m_Mode), Settings.m_Primary, Settings.m_Secondary, Settings.m_Flow != 0};
 		const float Offset = Settings.m_Flow ? static_cast<float>(std::fmod(Time * Settings.m_Speed * 0.01, 1.0)) : 0;
-		const auto Palette = std::span(Entry.m_pSource->m_aPalette).first(std::clamp(Entry.m_pSource->m_Colors, 0, static_cast<int>(Entry.m_pSource->m_aPalette.size())));
-		const auto Colors = Entry.m_Program.Evaluate(Mapping, Brush, Palette, Offset);
+		const auto Palette = std::span(Entry.m_aPalette).first(static_cast<size_t>(Entry.m_Colors));
+		auto &Program = Preview ? Entry.m_PreviewProgram : Entry.m_Program;
+		const auto Colors = Program.Evaluate(Mapping, Brush, Palette, Offset);
 		return {Surface, Colors, Settings.m_Opacity * Settings.m_Strength * 0.0001f};
 	}
 
@@ -424,11 +517,11 @@ namespace qm_glint
 	{
 		if(Pose.m_Size.x <= 0 || Pose.m_Size.y <= 0 || Pose.m_Alpha <= 0)
 			return false;
-		CBatch Batch(Graphics);
-		if(!PrepareShell(Graphics, Target, Variant, Time, Preview).Draw(Batch, Pose))
+		const auto Settings = Style(g_Config, Target);
+		if(!Settings.m_Enabled || !Settings.m_Strength || !Visible(Graphics, Target, Variant, Pose, Settings, vec2(0, 0)))
 			return false;
-		const auto *pHollow = Style(g_Config, Target).m_pHollow;
-		return pHollow && *pHollow;
+		CBatch Batch(Graphics);
+		return PrepareShell(Graphics, Target, Variant, Time, Preview).Draw(Batch, Pose) && Settings.m_pHollow && *Settings.m_pHollow;
 	}
 
 	void CSystem::Pointer(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, bool Preview)
@@ -451,8 +544,9 @@ namespace qm_glint
 		else if(!Preview)
 			State.m_Motion = {};
 
-		if(Settings.Adaptive() && Entry.m_pSource && Entry.m_pSource->m_Colors)
+		if(Settings.Adaptive() && Entry.m_MaskIndex >= 0)
 		{
+			auto &Masks = m_aMasks[Entry.m_MaskIndex];
 			const int Radius = *Settings.m_pRadius;
 			// 只消费该指针自己的结果。预览、重置和切换材质不会接管旧请求。
 			auto &aTickets = State.m_aPixelTickets;
@@ -486,12 +580,12 @@ namespace qm_glint
 				}
 				m_NextSample = Time + 0.1;
 			}
-			const ColorRGBA Foreground = Entry.m_pSource->m_aPalette[0];
+			const ColorRGBA Foreground = Entry.m_aPalette[0];
 			ColorRGBA Color = Preview ? ContrastColor(ColorRGBA(0.1f, 0.1f, 0.1f, 1), Foreground) : State.m_Contrast.Update(State.m_Background, Foreground, Time);
 			Color.a *= Settings.m_Strength * 0.01f;
-			auto &Highlight = Preview ? Entry.m_PreviewHighlight : Entry.m_Highlight;
+			auto &Highlight = Preview ? Masks.m_PreviewHighlight : Masks.m_Highlight;
 			const SGeometry Geometry{0, round_to_int(1600 / Size), 25, round_to_int(100 * Radius / Size), 150, Settings.m_Quality};
-			if(Highlight.Prepare(Graphics, *Entry.m_pSource, Geometry))
+			if(Highlight.Prepare(Graphics, *Masks.m_pSource, Geometry))
 			{
 				CBatch Batch(Graphics);
 				Batch.Draw(Highlight.Surface(), Pose, Color);

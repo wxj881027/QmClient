@@ -1,6 +1,8 @@
 #include "qm_distance_transform.h"
 #include "qm_glint.h"
 
+#include <base/dbg.h>
+
 #include <engine/image.h>
 #include <engine/shared/jobs.h>
 
@@ -19,6 +21,7 @@ namespace qm_glint
 		{
 			double m_From, m_To;
 
+			SFootprint() = default;
 			SFootprint(int Index, int In, int Out)
 			{
 				const double Ratio = (double)In / Out;
@@ -47,6 +50,28 @@ namespace qm_glint
 				}
 			}
 			return Sum / (float)((X.m_To - X.m_From) * (Y.m_To - Y.m_From));
+		}
+
+		// 按行复用横向采样区间。原尺寸精灵只读一次像素，缩放仍按原来的 y、x 顺序累加。
+		template<typename TRead, typename TStore>
+		bool Resample(int InW, int InH, int OutW, int OutH, TRead Read, TStore Store, const IJob *pJob = nullptr)
+		{
+			const bool Original = InW == OutW && InH == OutH;
+			std::array<SFootprint, MAX_SOURCE_SIZE> aColumns;
+			dbg_assert(OutW <= MAX_SOURCE_SIZE, "Glint sample width exceeds column storage");
+			if(!Original)
+				for(int x = 0; x < OutW; ++x)
+					aColumns[x] = SFootprint(x, InW, OutW);
+
+			for(int y = 0; y < OutH; ++y)
+			{
+				if(pJob && y % 16 == 0 && pJob->State() == IJob::STATE_ABORTED)
+					return false;
+				const SFootprint Row(y, InH, OutH);
+				for(int x = 0; x < OutW; ++x)
+					Store(x, y, Original ? Read(x, y, 1.0f) : Sample(aColumns[x], Row, Read));
+			}
+			return true;
 		}
 
 		float Smooth(float T)
@@ -110,18 +135,53 @@ namespace qm_glint
 					vAlpha[Index] = 0;
 		}
 
-		void SquareDistance(std::vector<float> &vDistance, int W, int H)
+		struct SMaskGrid
+		{
+			int m_Width, m_Height, m_Samples, m_Pad;
+			float m_EdgeWidth, m_Glow, m_Feather;
+
+			vec2 Extent() const
+			{
+				return vec2((float)(m_Width + 2 * m_Pad) / m_Width, (float)(m_Height + 2 * m_Pad) / m_Height);
+			}
+		};
+
+		// 裁剪和真正建图共用取整后的几何尺寸，细长精灵也保留整个外扩范围。
+		SMaskGrid MaskGrid(const SSource &Source, const SGeometry &Geometry)
+		{
+			const float RadiusRatio = std::clamp(Geometry.m_Bloom, 0, 3200) * 0.01f;
+			const float WidthRatio = std::clamp(Geometry.m_Width, 1, 1000) * 0.001f;
+			const int Quality = std::clamp(Geometry.m_Quality, 0, 2);
+			// 高档以两倍分辨率计算边缘，再把四个子像素合成一个纹素。大范围指针光晕也限制工作区大小。
+			const int Samples = Quality == 2 ? 2 : 1;
+			constexpr float aResolution[] = {64, 160, 256};
+			const float Resolution = std::min(aResolution[Quality], 504.0f / (1 + 2 * (RadiusRatio + WidthRatio)));
+			const float Scale = Resolution / std::max(Source.m_Width, Source.m_Height);
+			const int W = std::max(1, round_to_int(Source.m_Width * Scale));
+			const int H = std::max(1, round_to_int(Source.m_Height * Scale));
+			const float Width = std::max(0.65f, WidthRatio * Resolution);
+			const float Glow = RadiusRatio * Resolution;
+			const float Feather = 0.5f + std::clamp(Geometry.m_Softness, 0, 100) * 0.01f * Width;
+			const int Pad = (int)std::ceil(Width + std::max(Glow, Feather)) + 3;
+			return {W, H, Samples, Pad, Width, Glow, Feather};
+		}
+
+		void SquareDistance(std::vector<float> &vDistance, int W, int H, const IJob *pJob)
 		{
 			for(int Step : {1, -1})
 			{
 				const int Dy = Step * W;
 				for(int y = Step > 0 ? 1 : H - 2; y >= 1 && y < H - 1; y += Step)
+				{
+					if(pJob && y % 16 == 0 && pJob->State() == IJob::STATE_ABORTED)
+						return;
 					for(int x = Step > 0 ? 1 : W - 2; x >= 1 && x < W - 1; x += Step)
 					{
 						const int I = y * W + x;
 						const float Neighbor = std::min({vDistance[I - Step], vDistance[I - Dy], vDistance[I - Dy - 1], vDistance[I - Dy + 1]});
 						vDistance[I] = std::min(vDistance[I], Neighbor + 1.0f);
 					}
+				}
 			}
 		}
 	}
@@ -146,25 +206,19 @@ namespace qm_glint
 			float m_Weight = 0;
 		};
 		std::array<SBucket, 512> aBuckets{};
-		for(int y = 0; y < H; ++y)
-		{
-			const SFootprint Fy(y, (int)Height, H);
-			for(int x = 0; x < W; ++x)
-			{
-				const SFootprint Fx(x, (int)Width, W);
-				// 均方根保留亚像素亮线，均匀的半透明投影仍保持原本的透明度。
-				const float Energy = Sample(Fx, Fy, [&](int Sx, int Sy, float Weight) {
-					const ColorRGBA C = Image.PixelColor(X + Sx, Y + Sy);
-					if(C.a == 0)
-						return 0.0f;
-					auto &Bucket = aBuckets[(int)(C.r * 7.99f) * 64 + (int)(C.g * 7.99f) * 8 + (int)(C.b * 7.99f)];
-					Bucket.m_Sum += vec3(C.r, C.g, C.b) * (C.a * Weight);
-					Bucket.m_Weight += C.a * Weight;
-					return C.a * C.a;
-				});
-				Result.m_vAlpha[y * W + x] = (unsigned char)round_to_int(255 * std::sqrt(std::clamp(Energy, 0.0f, 1.0f)));
-			}
-		}
+		const auto Read = [&](int Sx, int Sy, float Weight) {
+			const ColorRGBA C = Image.PixelColor(X + Sx, Y + Sy);
+			if(C.a == 0)
+				return 0.0f;
+			auto &Bucket = aBuckets[(int)(C.r * 7.99f) * 64 + (int)(C.g * 7.99f) * 8 + (int)(C.b * 7.99f)];
+			Bucket.m_Sum += vec3(C.r, C.g, C.b) * (C.a * Weight);
+			Bucket.m_Weight += C.a * Weight;
+			return C.a * C.a;
+		};
+		// 均方根保留亚像素亮线，均匀的半透明投影仍保持原本的透明度。
+		Resample((int)Width, (int)Height, W, H, Read, [&](int x, int y, float Energy) {
+			Result.m_vAlpha[y * W + x] = (unsigned char)round_to_int(255 * std::sqrt(std::clamp(Energy, 0.0f, 1.0f)));
+		});
 		std::partial_sort(aBuckets.begin(), aBuckets.begin() + Result.m_aPalette.size(), aBuckets.end(),
 			[](const SBucket &A, const SBucket &B) { return A.m_Weight > B.m_Weight; });
 		for(size_t i = 0; i < Result.m_aPalette.size() && aBuckets[i].m_Weight > 0; ++i)
@@ -178,7 +232,10 @@ namespace qm_glint
 	void PrepareCoverage(SSource &Source, ETarget Target)
 	{
 		if(!Valid(Source))
+		{
+			Source = {};
 			return;
+		}
 		auto &vAlpha = Source.m_vAlpha;
 		const int Peak = *std::max_element(vAlpha.begin(), vAlpha.end());
 		if(Peak <= 6)
@@ -215,89 +272,109 @@ namespace qm_glint
 		RemoveSpecks(Source);
 	}
 
+	vec2 CSystem::MaskExtent(const SSource &Source, const SGeometry &Geometry)
+	{
+		return Valid(Source) ? MaskGrid(Source, Geometry).Extent() : vec2(1, 1);
+	}
+
 	SMask BuildMask(const SSource &Source, const SGeometry &Geometry, const IJob *pJob)
 	{
 		SMask Mask;
-		if(!Valid(Source))
+		if(!Valid(Source) || (pJob && pJob->State() == IJob::STATE_ABORTED))
 			return Mask;
 		const int Peak = *std::max_element(Source.m_vAlpha.begin(), Source.m_vAlpha.end());
 		if(!Peak)
 			return Mask;
 
-		const float RadiusRatio = std::clamp(Geometry.m_Bloom, 0, 3200) * 0.01f;
-		const float WidthRatio = std::clamp(Geometry.m_Width, 1, 1000) * 0.001f;
-		const int Quality = std::clamp(Geometry.m_Quality, 0, 2);
-		// 高档以两倍分辨率计算边缘，再把四个子像素合成一个纹素。大范围指针光晕也限制工作区大小。
-		const int Samples = Quality == 2 ? 2 : 1;
-		constexpr float aResolution[] = {64, 160, 256};
-		const float Resolution = std::min(aResolution[Quality], 504.0f / (1 + 2 * (RadiusRatio + WidthRatio)));
-		const float Scale = Resolution / std::max(Source.m_Width, Source.m_Height);
-		const int W = std::max(1, round_to_int(Source.m_Width * Scale));
-		const int H = std::max(1, round_to_int(Source.m_Height * Scale));
-		const float Width = std::max(0.65f, WidthRatio * Resolution);
-		const float Glow = RadiusRatio * Resolution;
-		const float Feather = 0.5f + std::clamp(Geometry.m_Softness, 0, 100) * 0.01f * Width;
-		const int Pad = (int)std::ceil(Width + std::max(Glow, Feather)) + 3;
+		const auto Grid = MaskGrid(Source, Geometry);
+		const auto &[W, H, Samples, Pad, Width, Glow, Feather] = Grid;
 		const int WidthPx = W + 2 * Pad;
 		const int HeightPx = H + 2 * Pad;
-		Mask.m_Extent = vec2((float)WidthPx / W, (float)HeightPx / H);
+		Mask.m_Extent = Grid.Extent();
 		const int Stride = WidthPx * Samples;
 		const int Rows = HeightPx * Samples;
 		const int Border = Pad * Samples;
 		std::vector<unsigned char> vCoverage(Stride * Rows, 0);
 		int MaxCoverage = 0;
-		for(int y = 0; y < H * Samples; ++y)
-		{
-			if(pJob && y % 16 == 0 && pJob->State() == IJob::STATE_ABORTED)
-				return {};
-			const SFootprint Fy(y, Source.m_Height, H * Samples);
-			for(int x = 0; x < W * Samples; ++x)
-			{
-				const SFootprint Fx(x, Source.m_Width, W * Samples);
-				const float Alpha = Sample(Fx, Fy, [&](int Sx, int Sy, float) {
-					const int A = Source.m_vAlpha[Sy * Source.m_Width + Sx];
-					return A * 32 <= Peak ? 0.0f : (float)A;
-				});
-				const int Coverage = std::clamp(round_to_int(Alpha), 0, 255);
-				vCoverage[(y + Border) * Stride + x + Border] = (unsigned char)Coverage;
-				MaxCoverage = std::max(MaxCoverage, Coverage);
-			}
-		}
-		if(!MaxCoverage)
+		int Left = W * Samples, Right = -1, Top = H * Samples, Bottom = -1;
+		const auto Read = [&](int Sx, int Sy, float) {
+			const int A = Source.m_vAlpha[Sy * Source.m_Width + Sx];
+			return A * 32 <= Peak ? 0.0f : (float)A;
+		};
+		const auto Store = [&](int x, int y, float Alpha) {
+			const int Coverage = std::clamp(round_to_int(Alpha), 0, 255);
+			if(!Coverage)
+				return;
+			vCoverage[(y + Border) * Stride + x + Border] = (unsigned char)Coverage;
+			MaxCoverage = std::max(MaxCoverage, Coverage);
+			Left = std::min(Left, x);
+			Right = std::max(Right, x);
+			Top = std::min(Top, y);
+			Bottom = std::max(Bottom, y);
+		};
+		if(!Resample(Source.m_Width, Source.m_Height, W * Samples, H * Samples, Read, Store, pJob) || !MaxCoverage)
 			return {};
 
-		// 低覆盖率边缘按其透明度增加初始距离，避免把半透明尾迹当成另一条完整亮边。
+		// 遮罩覆盖率只有 256 级，按原浮点公式分别计算初始距离和外部权重。
 		const bool Round = Geometry.m_Shape == 0;
-		std::vector<float> vDistance(Stride * Rows, 1e20f);
-		for(int y = Border; y < Rows - Border; ++y)
+		const float Reach = Width + std::max(Glow, Feather);
+		std::array<float, 256> aInitial, aOutside;
+		for(int i = 0; i <= MaxCoverage; ++i)
 		{
-			for(int x = Border; x < Stride - Border; ++x)
+			const float Opacity = (float)i / MaxCoverage;
+			const float Offset = std::max(0.0f, 1 - 2 * Opacity) * (Reach + 0.5f) * Samples;
+			aInitial[i] = Round ? Offset * Offset : Offset;
+			aOutside[i] = 1 - Smooth(Opacity);
+		}
+		std::vector<float> vDistance(Stride * Rows, 1e20f);
+		for(int y = Top + Border; y <= Bottom + Border; ++y)
+		{
+			for(int x = Left + Border; x <= Right + Border; ++x)
 			{
 				const int I = y * Stride + x;
-				if(vCoverage[I] == 0)
-					continue;
-				const float Opacity = (float)vCoverage[I] / MaxCoverage;
-				const float Offset = std::max(0.0f, 1 - 2 * Opacity) * (Width + std::max(Glow, Feather) + 0.5f) * Samples;
-				vDistance[I] = Round ? Offset * Offset : Offset;
+				if(vCoverage[I])
+					vDistance[I] = aInitial[vCoverage[I]];
 			}
 		}
 		if(pJob && pJob->State() == IJob::STATE_ABORTED)
 			return {};
 		if(Round)
-			qm_distance_transform::Transform2D(vDistance, Stride, Rows, 1.f, 1.f, Border, [](float Value) { return std::sqrt(Value); });
+		{
+			const int EmptyRows = Border + std::min(Top, H * Samples - Bottom - 1);
+			qm_distance_transform::Transform2D(vDistance, Stride, Rows, 1.f, 1.f, EmptyRows, [](float Value) { return std::sqrt(Value); });
+		}
 		else
-			SquareDistance(vDistance, Stride, Rows);
+			SquareDistance(vDistance, Stride, Rows, pJob);
 
+		if(pJob && pJob->State() == IJob::STATE_ABORTED)
+			return {};
 		const bool Shaded = Geometry.m_Shape == 2;
 		if(!Mask.m_Pixels.Allocate(WidthPx, HeightPx, Shaded ? CImageInfo::FORMAT_RA : CImageInfo::FORMAT_R))
 			return {};
 		auto *pPixel = Mask.m_Pixels.Image().m_pData;
 		const float Intensity = std::clamp(Geometry.m_Intensity, 0, 200) * 0.005f;
-		for(int y = 0; y < HeightPx; ++y)
+		// 只对有覆盖的子像素包围盒及其完整留边求光晕。整张纹理仍保留原尺寸和透明区颜色。
+		const int StartX = Left / Samples;
+		const int EndX = Right / Samples + 1 + 2 * Pad;
+		const int StartY = Top / Samples;
+		const int EndY = Bottom / Samples + 1 + 2 * Pad;
+		const auto Clear = [&](int Count) {
+			if(!Shaded)
+				pPixel = std::fill_n(pPixel, Count, (unsigned char)0);
+			else
+				for(int i = 0; i < Count; ++i)
+				{
+					*pPixel++ = 255;
+					*pPixel++ = 0;
+				}
+		};
+		Clear(StartY * WidthPx);
+		for(int y = StartY; y < EndY; ++y)
 		{
 			if(pJob && y % 16 == 0 && pJob->State() == IJob::STATE_ABORTED)
 				return {};
-			for(int x = 0; x < WidthPx; ++x)
+			Clear(StartX);
+			for(int x = StartX; x < EndX; ++x)
 			{
 				float Alpha = 0, Shade = 0;
 				for(int Sy = 0; Sy < Samples; ++Sy)
@@ -305,7 +382,7 @@ namespace qm_glint
 					{
 						const int I = (y * Samples + Sy) * Stride + x * Samples + Sx;
 						const float D = std::max(0.0f, (vDistance[I] - 0.5f) / Samples);
-						if(vCoverage[I] == MaxCoverage || D >= Width + std::max(Glow, Feather))
+						if(vCoverage[I] == MaxCoverage || D >= Reach)
 							continue;
 						// 深浅不同的实心区域都应镂空，只在临近边界时保留部分像素的覆盖率。
 						if(2 * vCoverage[I] >= MaxCoverage &&
@@ -321,8 +398,7 @@ namespace qm_glint
 							const float Far = 1 - Smooth(T);
 							Halo = Intensity * (0.4f * Near + 0.6f * Far * Far);
 						}
-						const float Outside = 1 - Smooth((float)vCoverage[I] / MaxCoverage);
-						const float A = Outside * (Edge + (1 - Edge) * Halo);
+						const float A = aOutside[vCoverage[I]] * (Edge + (1 - Edge) * Halo);
 						Alpha += A;
 						if(Geometry.m_Shape == 2 && Edge > 0)
 						{
@@ -334,7 +410,9 @@ namespace qm_glint
 					*pPixel++ = Shade > 0 && Alpha > 0 ? (unsigned char)round_to_int(255 * (1 - Shade / Alpha)) : 255;
 				*pPixel++ = (unsigned char)round_to_int(255 * Alpha / (Samples * Samples));
 			}
+			Clear(WidthPx - EndX);
 		}
+		Clear((HeightPx - EndY) * WidthPx);
 		return Mask;
 	}
 }

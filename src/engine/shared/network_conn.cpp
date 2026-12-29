@@ -52,6 +52,7 @@ void CNetConnection::ResetStats()
 
 void CNetConnection::Reset()
 {
+	++m_ReceiveGeneration;
 	m_Sequence = 0;
 	m_Ack = 0;
 	m_PeerAck = 0;
@@ -103,26 +104,18 @@ void CNetConnection::Init(NETSOCKET Socket, bool BlockCloseMsg)
 
 void CNetConnection::AckChunks(int Ack)
 {
-	const int64_t Now = time_get();
-	bool SampledRtt = false;
-	while(true)
-	{
-		CNetChunkResend *pResend = m_Buffer.First();
-		if(!pResend)
-			break;
+	CNetChunkResend *pFirst = m_Buffer.First();
+	if(!pFirst || !CNetBase::IsSeqInBackroom(pFirst->m_Sequence, Ack))
+		return;
 
-		if(CNetBase::IsSeqInBackroom(pResend->m_Sequence, Ack))
-		{
-			if(!SampledRtt)
-			{
-				m_LastRttMs = (int)std::max<int64_t>(0, (Now - pResend->m_LastSendTime) * 1000 / time_freq());
-				SampledRtt = true;
-			}
-			m_Buffer.PopFirst();
-		}
-		else
-			break;
-	}
+	// 仍取本次确认中最早的分块作为往返样本。重复确认不读取时钟。
+	const int64_t Now = time_get();
+	m_LastRttMs = (int)std::max<int64_t>(0, (Now - pFirst->m_LastSendTime) * 1000 / time_freq());
+	do
+	{
+		m_Buffer.PopFirst();
+		pFirst = m_Buffer.First();
+	} while(pFirst && CNetBase::IsSeqInBackroom(pFirst->m_Sequence, Ack));
 }
 
 void CNetConnection::SignalResend()
@@ -140,13 +133,13 @@ float CNetConnection::PacketLoss() const
 
 int CNetConnection::PendingResendCount() const
 {
-	int Count = 0;
-	auto *pResendBuffer = const_cast<CStaticRingBuffer<CNetChunkResend, NET_CONN_BUFFERSIZE> *>(&m_Buffer);
-	for(CNetChunkResend *pResend = pResendBuffer->First(); pResend != nullptr; pResend = pResendBuffer->Next(pResend))
-	{
-		++Count;
-	}
-	return Count;
+	// 只给成功入队的可靠分块分配连续序号，确认只从队首删除。队列容量不足一个完整序号周期。
+	static_assert(NET_CONN_BUFFERSIZE / (sizeof(CNetChunkResend) + CRingBufferBase::ITEM_SIZE) < NET_MAX_SEQUENCE);
+	auto &Buffer = const_cast<CStaticRingBuffer<CNetChunkResend, NET_CONN_BUFFERSIZE> &>(m_Buffer);
+	const auto *pFirst = Buffer.First();
+	if(!pFirst)
+		return 0;
+	return (Buffer.Last()->m_Sequence - pFirst->m_Sequence + NET_MAX_SEQUENCE) % NET_MAX_SEQUENCE + 1;
 }
 
 int CNetConnection::Flush()
@@ -159,17 +152,13 @@ int CNetConnection::Flush()
 		return 0;
 	}
 
-	// PackPacket 会就地追加 token/压缩标志，发送必须用副本，
-	// 否则重传时会重复追加 token。
-	CNetPacketConstruct Packet = m_Construct;
-	Packet.m_Ack = m_Ack;
-	CNetBase::SendPacket(m_Socket, &m_PeerAddr, &Packet, m_SecurityToken, m_Sixup, m_QmUpstreamCopies);
-
-	// update send times
+	// 编码只写有效范围之外预留的令牌和独立发送缓冲。发送结束后仅重置构包游标。
+	m_Construct.m_Ack = m_Ack;
+	CNetBase::SendPacket(m_Socket, &m_PeerAddr, &m_Construct, m_SecurityToken, m_Sixup, m_QmUpstreamCopies);
 	m_LastSendTime = time_get();
-
-	// clear construct so we can start building a new package
-	mem_zero(&m_Construct, sizeof(m_Construct));
+	m_Construct.m_Flags = 0;
+	m_Construct.m_NumChunks = 0;
+	m_Construct.m_DataSize = 0;
 	return NumChunks;
 }
 
@@ -183,7 +172,8 @@ int CNetConnection::QueueChunkEx(int Flags, int DataSize, const void *pData, int
 	if(m_State == EState::OFFLINE || m_State == EState::ERROR)
 		return -1;
 
-	unsigned char *pChunkData;
+	if(DataSize < 0 || DataSize > NET_MAX_CHUNK_SIZE || (DataSize && !pData))
+		return -1;
 
 	// check if we have space for it, if not, flush the connection
 	if(m_Construct.m_DataSize + DataSize + NET_MAX_CHUNKHEADERSIZE > (int)sizeof(m_Construct.m_aChunkData) - (int)sizeof(SECURITY_TOKEN) ||
@@ -206,18 +196,13 @@ int CNetConnection::QueueChunkEx(int Flags, int DataSize, const void *pData, int
 	Header.m_Flags = Flags;
 	Header.m_Size = DataSize;
 	Header.m_Sequence = Sequence;
-	pChunkData = &m_Construct.m_aChunkData[m_Construct.m_DataSize];
-	pChunkData = Header.Pack(pChunkData, m_Sixup ? 6 : 4);
-	mem_copy(pChunkData, pData, DataSize);
-	pChunkData += DataSize;
-
-	//
+	unsigned char *pChunkData = Header.Pack(m_Construct.m_aChunkData + m_Construct.m_DataSize, m_Sixup ? 6 : 4);
+	if(DataSize)
+		mem_copy(pChunkData, pData, DataSize);
 	m_Construct.m_NumChunks++;
-	m_Construct.m_DataSize = (int)(pChunkData - m_Construct.m_aChunkData);
+	m_Construct.m_DataSize = (int)(pChunkData + DataSize - m_Construct.m_aChunkData);
 
-	// set packet flags as well
-
-	if(Flags & NET_CHUNKFLAG_VITAL && !(Flags & NET_CHUNKFLAG_RESEND))
+	if(pResend)
 	{
 		// save packet if we need to resend
 		pResend->m_Sequence = Sequence;
@@ -226,7 +211,8 @@ int CNetConnection::QueueChunkEx(int Flags, int DataSize, const void *pData, int
 		pResend->m_pData = (unsigned char *)(pResend + 1);
 		pResend->m_FirstSendTime = time_get();
 		pResend->m_LastSendTime = pResend->m_FirstSendTime;
-		mem_copy(pResend->m_pData, pData, DataSize);
+		if(DataSize)
+			mem_copy(pResend->m_pData, pChunkData, DataSize);
 	}
 
 	return 0;
@@ -438,6 +424,11 @@ bool CNetConnection::UpdatePeerAddressForRebind(const NETADDR &Addr)
 
 int CNetConnection::Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken)
 {
+	return FeedPayload(pPacket, pPacket->m_aChunkData, pAddr, SecurityToken, ResponseToken);
+}
+
+int CNetConnection::FeedPayload(CNetPacketConstruct *pPacket, const unsigned char *pPayload, NETADDR *pAddr, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken)
+{
 	// Disregard packets from the wrong address, unless this is a server-side connection slot.
 	if(State() != EState::OFFLINE && !IsPeerAddress(*pAddr))
 	{
@@ -450,10 +441,10 @@ int CNetConnection::Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_
 		if(pPacket->m_DataSize < (int)sizeof(m_SecurityToken))
 			return 0;
 		pPacket->m_DataSize -= sizeof(m_SecurityToken);
-		if(m_SecurityToken != ToSecurityToken(&pPacket->m_aChunkData[pPacket->m_DataSize]))
+		if(m_SecurityToken != ToSecurityToken(&pPayload[pPacket->m_DataSize]))
 		{
 			if(g_Config.m_Debug)
-				dbg_msg("security", "token mismatch, expected %d got %d", m_SecurityToken, ToSecurityToken(&pPacket->m_aChunkData[pPacket->m_DataSize]));
+				dbg_msg("security", "token mismatch, expected %d got %d", m_SecurityToken, ToSecurityToken(&pPayload[pPacket->m_DataSize]));
 			return 0;
 		}
 	}
@@ -467,7 +458,7 @@ int CNetConnection::Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_
 		// 0.6 剥离尾部令牌后，控制包仍须包含指令。
 		if(pPacket->m_DataSize < 1)
 			return 0;
-		if(m_Sixup && pPacket->m_aChunkData[0] == protocol7::NET_CTRLMSG_TOKEN &&
+		if(m_Sixup && pPayload[0] == protocol7::NET_CTRLMSG_TOKEN &&
 			pPacket->m_DataSize < 1 + (int)sizeof(SECURITY_TOKEN))
 			return 0;
 	}
@@ -494,7 +485,7 @@ int CNetConnection::Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_
 	//
 	if(Control)
 	{
-		int CtrlMsg = pPacket->m_aChunkData[0];
+		int CtrlMsg = pPayload[0];
 
 		if(CtrlMsg == NET_CTRLMSG_CLOSE)
 		{
@@ -507,7 +498,7 @@ int CNetConnection::Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_
 				if(pPacket->m_DataSize > 1)
 				{
 					// make sure to sanitize the error string from the other party
-					str_copy(aStr, (char *)&pPacket->m_aChunkData[1], std::min(pPacket->m_DataSize, (int)sizeof(aStr)));
+					str_copy(aStr, reinterpret_cast<const char *>(pPayload + 1), std::min(pPacket->m_DataSize, (int)sizeof(aStr)));
 					str_sanitize_cc(aStr);
 					if(!str_utf8_check(aStr))
 					{
@@ -563,7 +554,7 @@ int CNetConnection::Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_
 						m_LastSendTime = Now;
 						m_LastRecvTime = Now;
 						m_LastUpdateTime = Now;
-						if(m_SecurityToken == NET_SECURITY_TOKEN_UNKNOWN && pPacket->m_DataSize >= (int)(1 + sizeof(SECURITY_TOKEN_MAGIC) + sizeof(m_SecurityToken)) && !mem_comp(&pPacket->m_aChunkData[1], SECURITY_TOKEN_MAGIC, sizeof(SECURITY_TOKEN_MAGIC)))
+						if(m_SecurityToken == NET_SECURITY_TOKEN_UNKNOWN && pPacket->m_DataSize >= (int)(1 + sizeof(SECURITY_TOKEN_MAGIC) + sizeof(m_SecurityToken)) && !mem_comp(&pPayload[1], SECURITY_TOKEN_MAGIC, sizeof(SECURITY_TOKEN_MAGIC)))
 						{
 							m_SecurityToken = NET_SECURITY_TOKEN_UNSUPPORTED;
 							if(g_Config.m_Debug)
@@ -590,9 +581,9 @@ int CNetConnection::Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_
 							return 0;
 						}
 						SetPeerAddr(pAddr);
-						if(m_SecurityToken == NET_SECURITY_TOKEN_UNKNOWN && pPacket->m_DataSize >= (int)(1 + sizeof(SECURITY_TOKEN_MAGIC) + sizeof(m_SecurityToken)) && !mem_comp(&pPacket->m_aChunkData[1], SECURITY_TOKEN_MAGIC, sizeof(SECURITY_TOKEN_MAGIC)))
+						if(m_SecurityToken == NET_SECURITY_TOKEN_UNKNOWN && pPacket->m_DataSize >= (int)(1 + sizeof(SECURITY_TOKEN_MAGIC) + sizeof(m_SecurityToken)) && !mem_comp(&pPayload[1], SECURITY_TOKEN_MAGIC, sizeof(SECURITY_TOKEN_MAGIC)))
 						{
-							m_SecurityToken = ToSecurityToken(&pPacket->m_aChunkData[1 + sizeof(SECURITY_TOKEN_MAGIC)]);
+							m_SecurityToken = ToSecurityToken(&pPayload[1 + sizeof(SECURITY_TOKEN_MAGIC)]);
 							if(g_Config.m_Debug)
 								dbg_msg("security", "got token %d", m_SecurityToken);
 						}
@@ -658,10 +649,8 @@ int CNetConnection::Update()
 	}
 
 	// fix resends
-	if(m_Buffer.First())
+	if(CNetChunkResend *pResend = m_Buffer.First())
 	{
-		CNetChunkResend *pResend = m_Buffer.First();
-
 		// check if we have some really old stuff laying around and abort if not acked
 		if(Now - pResend->m_FirstSendTime > time_freq() * g_Config.m_ConnTimeout)
 		{
@@ -708,6 +697,7 @@ void CNetConnection::ResumeConnection(const NETADDR *pAddr, int Sequence, int Ac
 {
 	int64_t Now = time_get();
 
+	++m_ReceiveGeneration;
 	m_Sequence = Sequence;
 	m_Ack = Ack;
 	m_RemoteClosed = 0;

@@ -285,7 +285,7 @@ inline bool CCommandProcessorFragment_Vulkan::SubmitRecordedCommandsAndRestartSw
 	if(m_HasError || !SubmitGraphicsCommands(false))
 		return false;
 	auto &Frame = CurrentFrame();
-	if(!CheckVulkanResult(WaitForFences(1, &Frame.m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for intermediate graphics queue submit fence failed."))
+	if(!WaitGraphicsSubmission(m_CurImageIndex, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for intermediate graphics queue submit fence failed."))
 		return false;
 	// 传输源只被本段的复制命令使用，栅栏完成后即可重用。单帧顶点及常量仍留给后续绘制。
 	TransferStream().DiscardRecording();

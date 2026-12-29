@@ -145,7 +145,11 @@ namespace
 		}
 
 		CCommandProcessorFragment_GLBase *Backend() const { return m_pBackend.get(); }
-		void StartCommands() { m_pBackend->StartCommands(m_Commands); }
+		void StartCommands(bool ContinuesOnOverlay = false)
+		{
+			m_Commands.m_ContinuesOnOverlay = ContinuesOnOverlay;
+			m_pBackend->StartCommands(m_Commands);
+		}
 		bool ResizeWindow(int Width, int Height)
 		{
 			if(m_pWindow == nullptr || m_pBackend == nullptr)
@@ -783,6 +787,10 @@ TEST(MetalBackendRuntime, DeferredPixelSamplesKeepTheirOwnFrameWithoutAScreensho
 	for(int i = 0; i < 3; ++i)
 	{
 		Runtime.StartCommands();
+		CCommandBuffer::SCommand_Clear Clear;
+		Clear.m_Color = {0, 0, 0, 1};
+		Clear.m_ForceClear = true;
+		ASSERT_TRUE(RunCommand(pBackend, &Clear));
 		pBackend->EndCommands();
 		ColorRGBA Pixel;
 		ASSERT_TRUE(Samples.Read(aTickets[i], Pixel));
@@ -1227,13 +1235,13 @@ TEST(MetalBackendRuntime, TextureUpdatePreservesEarlierDrawInSameBatch)
 	ExpectRedAndGreenHalves(pBackend);
 }
 
-TEST(MetalBackendRuntime, RecreatingSharedBufferPreservesEarlierDrawInSameBatch)
+static void DrawTwoBufferVersions(bool Recreate, int Flags, bool Split = false)
 {
 	CMetalRuntimeBackend Runtime;
 	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
 	auto *pBackend = Runtime.Backend();
 
-	Runtime.StartCommands();
+	Runtime.StartCommands(Split);
 	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
 	auto aVertices = SdfQuadVertices(16.0f, 32.0f);
 	for(auto &Vertex : aVertices)
@@ -1242,7 +1250,7 @@ TEST(MetalBackendRuntime, RecreatingSharedBufferPreservesEarlierDrawInSameBatch)
 	Create.m_BufferIndex = 0;
 	Create.m_DataSize = sizeof(aVertices);
 	Create.m_pUploadData = aVertices.data();
-	Create.m_Flags = 0;
+	Create.m_Flags = Flags;
 	ASSERT_TRUE(RunCommand(pBackend, &Create));
 
 	std::array<SBufferContainerInfo::SAttribute, 3> aAttributes{};
@@ -1267,19 +1275,66 @@ TEST(MetalBackendRuntime, RecreatingSharedBufferPreservesEarlierDrawInSameBatch)
 	Render.m_DrawNum = 6;
 	Render.m_pOffset = nullptr;
 	ASSERT_TRUE(RunCommand(pBackend, &Render));
+	if(Split)
+	{
+		pBackend->EndCommands();
+		Runtime.StartCommands();
+	}
 
 	for(auto &Vertex : aVertices)
 	{
 		Vertex.m_Pos.x += 16.0f;
 		Vertex.m_Color = {0, 255, 0, 255};
 	}
-	CCommandBuffer::SCommand_RecreateBufferObject Recreate;
-	Recreate.m_BufferIndex = 0;
-	Recreate.m_DataSize = sizeof(aVertices);
-	Recreate.m_pUploadData = aVertices.data();
-	Recreate.m_Flags = 0;
-	ASSERT_TRUE(RunCommand(pBackend, &Recreate));
+	if(Recreate)
+	{
+		CCommandBuffer::SCommand_RecreateBufferObject Replacement;
+		Replacement.m_BufferIndex = 0;
+		Replacement.m_DataSize = sizeof(aVertices);
+		Replacement.m_pUploadData = aVertices.data();
+		Replacement.m_Flags = Flags;
+		ASSERT_TRUE(RunCommand(pBackend, &Replacement));
+	}
+	else
+	{
+		// 两次局部修改需要沿用前一次修改后的其余顶点。先前已编码的一半仍应保持红色。
+		for(size_t i = 0; i < 2; ++i)
+		{
+			CCommandBuffer::SCommand_UpdateBufferObject Update;
+			Update.m_BufferIndex = 0;
+			Update.m_DataSize = sizeof(aVertices) / 2;
+			Update.m_Offset = i * Update.m_DataSize;
+			Update.m_pUploadData = aVertices.data() + i * 2;
+			ASSERT_TRUE(RunCommand(pBackend, &Update));
+		}
+	}
 	ASSERT_TRUE(RunCommand(pBackend, &Render));
+	CCommandBuffer::SCommand_DeleteBufferObject Delete;
+	Delete.m_BufferIndex = 0;
+	ASSERT_TRUE(RunCommand(pBackend, &Delete));
+	// 删除后立即重用槽号，旧绘制引用的对象不能提前进入可写缓存。
+	Create.m_pUploadData = nullptr;
+	ASSERT_TRUE(RunCommand(pBackend, &Create));
 	ExpectRedAndGreenHalves(pBackend);
+}
+
+TEST(MetalBackendRuntime, RecreatingSharedBufferPreservesEarlierDrawInSameBatch)
+{
+	DrawTwoBufferVersions(true, 0);
+}
+
+TEST(MetalBackendRuntime, UpdatingSharedBufferPreservesEarlierDrawInSameBatch)
+{
+	DrawTwoBufferVersions(false, 0);
+}
+
+TEST(MetalBackendRuntime, WorldAndOverlayKeepTheirOwnBufferDataAcrossCommandBatches)
+{
+	DrawTwoBufferVersions(false, 0, true);
+}
+
+TEST(MetalBackendRuntime, TransientBufferVersionsSurviveEarlySlotReuse)
+{
+	DrawTwoBufferVersions(false, IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT);
 }
 #endif

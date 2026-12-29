@@ -142,6 +142,46 @@ TEST_F(CollisionSampling, DoorLineExcludesItsTailAndNeverWritesTheObstacleCell)
 	EXPECT_EQ(Door(2), 3);
 }
 
+TEST_F(CollisionSampling, CharacterProbeUsesRoundedFallbackOnlyForMovement)
+{
+	m_Map.SetGameTile(1, 1, TILE_STOP);
+	auto *pSwitch = static_cast<CSwitchTile *>(m_Map.GetData(1));
+	pSwitch[17] = {2, TILE_LFREEZE, 0, 17};
+	Initialize();
+	const CCollision::CCharacterTileProbe Probe(m_Collision, vec2(31.5f, 31.5f));
+	const auto Missing = Probe.Sample(-1, nullptr, nullptr);
+	EXPECT_EQ(Missing.m_MoveRestrictions, CANTMOVE_DOWN);
+	EXPECT_EQ(Missing.m_Index, -1);
+	EXPECT_EQ(Missing.m_Game, TILE_AIR);
+	EXPECT_EQ(Missing.m_SwitchType, 0);
+
+	const auto Center = Probe.Sample(17, nullptr, nullptr);
+	EXPECT_EQ(Center.m_MoveRestrictions, CANTMOVE_DOWN);
+	EXPECT_EQ(Center.m_Game, TILE_STOP);
+	EXPECT_EQ(Center.m_SwitchType, TILE_LFREEZE);
+	EXPECT_EQ(Center.m_SwitchNumber, 2);
+	EXPECT_EQ(Center.m_SwitchDelay, 17);
+}
+
+TEST_F(CollisionSampling, CharacterProbeRechecksDoorsWithMultipleDirectionsAndAnOverriddenCenter)
+{
+	Initialize();
+	m_Collision.SetDoorCollisionAt(112, 80, TILE_STOPA, 0, 2);
+	m_Collision.SetDoorCollisionAt(80, 112, TILE_STOPA, 0, 2);
+	m_Collision.SetDoorCollisionAt(16, 16, TILE_STOP, ROTATION_180, 0);
+	const vec2 Pos(80, 80);
+	const CCollision::CCharacterTileProbe Probe(m_Collision, Pos);
+	const auto Active = [](unsigned char Number, void *pUser) { return Number == *static_cast<int *>(pUser); };
+	for(int Number : {0, 1, 2, 0})
+	{
+		SCOPED_TRACE(Number);
+		const auto Sample = Probe.Sample(0, Active, &Number);
+		EXPECT_EQ(Sample.m_MoveRestrictions, m_Collision.GetMoveRestrictions(Active, &Number, Pos, 18.0f, 0));
+		EXPECT_EQ(Sample.m_MoveRestrictions, Number == 0 ? CANTMOVE_UP : Number == 2 ? CANTMOVE_RIGHT | CANTMOVE_DOWN :
+											       0);
+	}
+}
+
 TEST_F(CollisionSampling, GroundProbeCombinesDirectionsAndOnlyTheCenterCanBeOverridden)
 {
 	m_Map.SetGameTile(1, 2, TILE_STOP);

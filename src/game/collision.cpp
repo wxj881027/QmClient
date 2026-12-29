@@ -16,6 +16,7 @@
 #include <game/qm_axiom_quad_collision.h>
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -133,19 +134,19 @@ try
 				const vec2 TelePos = vec2(i % m_Width * 32.0f + 16.0f, i / m_Width * 32.0f + 16.0f);
 				if(Type == TILE_TELEIN)
 				{
-					m_TeleIns[Number - 1].push_back(TelePos);
+					m_TeleIns.Add(Number, TelePos);
 				}
 				else if(Type == TILE_TELEOUT)
 				{
-					m_TeleOuts[Number - 1].push_back(TelePos);
+					m_TeleOuts.Add(Number, TelePos);
 				}
 				else if(Type == TILE_TELECHECKOUT)
 				{
-					m_TeleCheckOuts[Number - 1].push_back(TelePos);
+					m_TeleCheckOuts.Add(Number, TelePos);
 				}
 				else
 				{
-					m_TeleOthers[Number - 1].push_back(TelePos);
+					m_TeleOthers.Add(Number, TelePos);
 					if(Type == TILE_TELEINHOOK)
 						m_HasHookTeleIns = true;
 				}
@@ -209,10 +210,10 @@ void CCollision::AdoptPrepared(CCollision &&Prepared, CLayers *pLayers)
 	m_pDoor = std::exchange(Prepared.m_pDoor, nullptr);
 	m_HighestSwitchNumber = Prepared.m_HighestSwitchNumber;
 	m_HasHookTeleIns = Prepared.m_HasHookTeleIns;
-	m_TeleIns = std::move(Prepared.m_TeleIns);
-	m_TeleOuts = std::move(Prepared.m_TeleOuts);
-	m_TeleCheckOuts = std::move(Prepared.m_TeleCheckOuts);
-	m_TeleOthers = std::move(Prepared.m_TeleOthers);
+	std::swap(m_TeleIns, Prepared.m_TeleIns);
+	std::swap(m_TeleOuts, Prepared.m_TeleOuts);
+	std::swap(m_TeleCheckOuts, Prepared.m_TeleCheckOuts);
+	std::swap(m_TeleOthers, Prepared.m_TeleOthers);
 }
 
 void CCollision::Unload()
@@ -229,10 +230,10 @@ void CCollision::Unload()
 	m_HighestSwitchNumber = 0;
 	m_HasHookTeleIns = false;
 
-	m_TeleIns.clear();
-	m_TeleOuts.clear();
-	m_TeleCheckOuts.clear();
-	m_TeleOthers.clear();
+	m_TeleIns.Clear();
+	m_TeleOuts.Clear();
+	m_TeleCheckOuts.Clear();
+	m_TeleOthers.Clear();
 
 	m_pTele = nullptr;
 	m_pSpeedup = nullptr;
@@ -497,51 +498,144 @@ static int GetMoveRestrictions(int Direction, int Tile, int Flags)
 	return Result & GetMoveRestrictionsMask(Direction);
 }
 
+namespace
+{
+	struct SMoveSample
+	{
+		int m_Static;
+		int m_Door;
+		unsigned char m_Number;
+	};
+
+	SMoveSample MoveSample(int Direction, const CTile &Game, const CTile *pFront, const CDoorTile *pDoor, int HighestSwitch)
+	{
+		SMoveSample Result{GetMoveRestrictions(Direction, Game.m_Index, Game.m_Flags), 0, 0};
+		if(pFront)
+			Result.m_Static |= GetMoveRestrictions(Direction, pFront->m_Index, pFront->m_Flags);
+		if(pDoor && pDoor->m_Number <= HighestSwitch)
+		{
+			Result.m_Door = GetMoveRestrictions(Direction, pDoor->m_Index, pDoor->m_Flags);
+			Result.m_Number = pDoor->m_Number;
+		}
+		return Result;
+	}
+
+	// 两轴分别舍入。只允许以沿途索引覆盖中心，四个方向仍围绕人物实际位置。
+	std::array<int, NUM_MR_DIRS> MoveSampleIndices(vec2 Pos, float Distance, int Width, int Height)
+	{
+		const auto Column = [&](float X) { return std::clamp(round_to_int(X) / 32, 0, Width - 1); };
+		const auto Row = [&](float Y) { return std::clamp(round_to_int(Y) / 32, 0, Height - 1) * Width; };
+		const int X = Column(Pos.x), Y = Row(Pos.y);
+		return {Y + X, Y + Column(Pos.x + Distance), Row(Pos.y + Distance) + X,
+			Y + Column(Pos.x - Distance), Row(Pos.y - Distance) + X};
+	}
+}
+
 int CCollision::GetMoveRestrictions(CALLBACK_SWITCHACTIVE pfnSwitchActive, void *pUser, vec2 Pos, float Distance, int OverrideCenterTileIndex) const
 {
 	dbg_assert(0.0f <= Distance && Distance <= 32.0f, "Invalid Distance: %f", Distance);
 	if(!m_pTiles || m_Width <= 0 || m_Height <= 0)
 		return 0;
-
-	// 五个采样点复用两条中心轴，仍先浮点偏移再按原规则舍入。跨格处理只替换正中心。
-	const auto Column = [&](float X) { return std::clamp(round_to_int(X) / 32, 0, m_Width - 1); };
-	const auto Row = [&](float Y) { return std::clamp(round_to_int(Y) / 32, 0, m_Height - 1) * m_Width; };
-	const int X = Column(Pos.x), Y = Row(Pos.y);
 	if(Distance == 0.0f && OverrideCenterTileIndex < 0 && !pfnSwitchActive)
 	{
 		// 贴地检查的四个方向全是同一格，四个掩码的并集就是原始限制。
-		const int Index = Y + X;
+		const int Index = GetPureMapIndex(Pos);
 		const auto &Tile = m_pTiles[Index];
 		const int Game = GetMoveRestrictionsRaw(Tile.m_Index, Tile.m_Flags);
 		return m_pFront ? Game | GetMoveRestrictionsRaw(m_pFront[Index].m_Index, m_pFront[Index].m_Flags) : Game;
 	}
 
-	const int aIndices[NUM_MR_DIRS] = {
-		OverrideCenterTileIndex >= 0 ? OverrideCenterTileIndex : Y + X,
-		Y + Column(Pos.x + Distance),
-		Row(Pos.y + Distance) + X,
-		Y + Column(Pos.x - Distance),
-		Row(Pos.y - Distance) + X};
+	auto aIndices = MoveSampleIndices(Pos, Distance, m_Width, m_Height);
+	if(OverrideCenterTileIndex >= 0)
+		aIndices[MR_DIR_HERE] = OverrideCenterTileIndex;
 	int Restrictions = 0;
 	for(int d = 0; d < NUM_MR_DIRS; ++d)
 	{
 		const int Index = aIndices[d];
 		if(d == MR_DIR_HERE && !IsValidTileIndex(Index, m_Width, m_Height))
 			continue;
-		const auto &Tile = m_pTiles[Index];
-		Restrictions |= ::GetMoveRestrictions(d, Tile.m_Index, Tile.m_Flags);
-		if(m_pFront)
-			Restrictions |= ::GetMoveRestrictions(d, m_pFront[Index].m_Index, m_pFront[Index].m_Flags);
-		if(pfnSwitchActive && m_pDoor)
-		{
-			// 空门格和方向不相干的门无需访问队伍状态，开关变化仍在每次真正触碰时读取。
-			const auto &Door = m_pDoor[Index];
-			const int Mask = ::GetMoveRestrictions(d, Door.m_Index, Door.m_Flags);
-			if(Mask && Door.m_Number <= m_HighestSwitchNumber && pfnSwitchActive(Door.m_Number, pUser))
-				Restrictions |= Mask;
-		}
+		const auto Sample = MoveSample(d, m_pTiles[Index], m_pFront ? &m_pFront[Index] : nullptr,
+			pfnSwitchActive && m_pDoor ? &m_pDoor[Index] : nullptr, m_HighestSwitchNumber);
+		Restrictions |= Sample.m_Static;
+		if(Sample.m_Door && pfnSwitchActive(Sample.m_Number, pUser))
+			Restrictions |= Sample.m_Door;
 	}
 	return Restrictions;
+}
+
+CCollision::CCharacterTileProbe::CCharacterTileProbe(const CCollision &Map, vec2 Pos) :
+	m_Map(Map)
+{
+	if(!Map.m_pTiles || Map.m_Width <= 0 || Map.m_Height <= 0)
+		return;
+	const auto aIndices = MoveSampleIndices(Pos, 18.0f, Map.m_Width, Map.m_Height);
+	m_Center = aIndices[MR_DIR_HERE];
+	for(int d = MR_DIR_RIGHT; d < NUM_MR_DIRS; ++d)
+	{
+		const int Index = aIndices[d];
+		const auto Sample = MoveSample(d, Map.m_pTiles[Index], Map.m_pFront ? &Map.m_pFront[Index] : nullptr,
+			Map.m_pDoor ? &Map.m_pDoor[Index] : nullptr, Map.m_HighestSwitchNumber);
+		m_StaticMask |= Sample.m_Static;
+		if(!Sample.m_Door)
+			continue;
+		// 同一门可能覆盖多个方向。只合并方向，开关在随后每次越格时重新读取。
+		int i = 0;
+		while(i < m_NumDoors && m_aDoors[i].m_Number != Sample.m_Number)
+			++i;
+		if(i == m_NumDoors)
+			m_aDoors[m_NumDoors++] = {Sample.m_Number, 0};
+		m_aDoors[i].m_Mask |= Sample.m_Door;
+	}
+}
+
+SCharacterTileContact CCollision::CharacterTile(int Index, int MoveRestrictions, bool IncludeEffects) const
+{
+	SCharacterTileContact Result;
+	Result.m_MoveRestrictions = MoveRestrictions;
+	// 无有效路径格时只保留舍入后的中心阻挡，不能触发该格的冻结、开关或传送。
+	if(!m_pTiles || !IsValidTileIndex(Index, m_Width, m_Height))
+		return Result;
+	Result.m_Index = Index;
+	Result.m_Game = m_pTiles[Index].m_Index;
+	Result.m_Front = m_pFront ? m_pFront[Index].m_Index : 0;
+	if(IncludeEffects && m_pTele)
+	{
+		const auto &Tele = m_pTele[Index];
+		Result.m_TeleType = Tele.m_Type;
+		Result.m_TeleNumber = Tele.m_Number;
+	}
+	if(IncludeEffects && m_pSwitch)
+	{
+		const auto &Switch = m_pSwitch[Index];
+		if(Switch.m_Type)
+		{
+			Result.m_SwitchType = Switch.m_Type;
+			Result.m_SwitchNumber = Switch.m_Number <= m_HighestSwitchNumber ? Switch.m_Number : 0;
+			Result.m_SwitchDelay = Switch.m_Delay;
+		}
+	}
+	return Result;
+}
+
+SCharacterTileContact CCollision::CCharacterTileProbe::Sample(int Index, CALLBACK_SWITCHACTIVE pfnSwitchActive, void *pUser, bool IncludeEffects) const
+{
+	if(m_Center < 0)
+		return {};
+	int Restrictions = m_StaticMask;
+	const int Center = Index < 0 ? m_Center : Index;
+	if(IsValidTileIndex(Center, m_Map.m_Width, m_Map.m_Height))
+	{
+		const auto Local = MoveSample(MR_DIR_HERE, m_Map.m_pTiles[Center],
+			m_Map.m_pFront ? &m_Map.m_pFront[Center] : nullptr, m_Map.m_pDoor ? &m_Map.m_pDoor[Center] : nullptr, m_Map.m_HighestSwitchNumber);
+		Restrictions |= Local.m_Static;
+		if(Local.m_Door && pfnSwitchActive && pfnSwitchActive(Local.m_Number, pUser))
+			Restrictions |= Local.m_Door;
+	}
+	if(pfnSwitchActive)
+		for(int i = 0; i < m_NumDoors; ++i)
+			if(pfnSwitchActive(m_aDoors[i].m_Number, pUser))
+				Restrictions |= m_aDoors[i].m_Mask;
+	return m_Map.CharacterTile(Index, Restrictions, IncludeEffects);
 }
 
 int CCollision::GetTile(int x, int y) const
@@ -1214,16 +1308,28 @@ int CCollision::IsTune(int Index) const
 	return 0;
 }
 
-void CCollision::GetSpeedup(int Index, vec2 *pDir, int *pForce, int *pMaxSpeed, int *pType) const
+static void ReadSpeedup(const CSpeedupTile &Tile, vec2 *pDir, int *pForce, int *pMaxSpeed, int *pType)
 {
-	if(!m_pSpeedup || !IsValidTileIndex(Index, m_Width, m_Height))
-		return;
-	float Angle = m_pSpeedup[Index].m_Angle * (pi / 180.0f);
-	*pForce = m_pSpeedup[Index].m_Force;
-	*pType = m_pSpeedup[Index].m_Type;
+	const float Angle = Tile.m_Angle * (pi / 180.0f);
+	*pForce = Tile.m_Force;
+	*pType = Tile.m_Type;
 	*pDir = direction(Angle);
 	if(pMaxSpeed)
-		*pMaxSpeed = m_pSpeedup[Index].m_MaxSpeed;
+		*pMaxSpeed = Tile.m_MaxSpeed;
+}
+
+void CCollision::GetSpeedup(int Index, vec2 *pDir, int *pForce, int *pMaxSpeed, int *pType) const
+{
+	if(m_pSpeedup && IsValidTileIndex(Index, m_Width, m_Height))
+		ReadSpeedup(m_pSpeedup[Index], pDir, pForce, pMaxSpeed, pType);
+}
+
+bool CCollision::GetActiveSpeedup(int Index, vec2 *pDir, int *pForce, int *pMaxSpeed, int *pType) const
+{
+	if(!IsSpeedup(Index))
+		return false;
+	ReadSpeedup(m_pSpeedup[Index], pDir, pForce, pMaxSpeed, pType);
+	return true;
 }
 
 int CCollision::GetSwitchType(int Index) const
@@ -1306,7 +1412,7 @@ int CCollision::MoverSpeed(int x, int y, vec2 *pSpeed) const
 
 bool CCollision::HasHookTeleIns() const
 {
-	return m_HasHookTeleIns || (g_Config.m_SvOldTeleportHook && !m_TeleIns.empty());
+	return m_HasHookTeleIns || (g_Config.m_SvOldTeleportHook && !m_TeleIns.Empty());
 }
 
 int CCollision::GetPureMapIndex(float x, float y) const
@@ -1774,47 +1880,67 @@ int CCollision::IsFrontTimeCheckpoint(int Index) const
 	return -1;
 }
 
-vec2 CCollision::TeleAllGet(int Number, size_t Offset)
+void CTelePositionIndex::Clear()
 {
-	if(m_TeleIns.contains(Number))
+	m_aSlots.fill(0);
+	m_aOccupied.fill(0);
+	m_vPositions.clear();
+}
+
+void CTelePositionIndex::Add(int Number, vec2 Position)
+{
+	if(Number <= 0 || Number > MAX_NUMBER)
+		return;
+	const int Index = Number - 1;
+	auto &Slot = m_aSlots[Index];
+	if(Slot)
 	{
-		if(m_TeleIns[Number].size() > Offset)
-			return m_TeleIns[Number][Offset];
-		else
-			Offset -= m_TeleIns[Number].size();
+		m_vPositions[Slot - 1].push_back(Position);
+		return;
 	}
-	if(m_TeleOuts.contains(Number))
+	m_vPositions.emplace_back(1, Position);
+	Slot = static_cast<unsigned char>(m_vPositions.size());
+	m_aOccupied[Index / 64] |= uint64_t{1} << (Index % 64);
+}
+
+const std::vector<vec2> &CTelePositionIndex::At(int Index) const
+{
+	static const std::vector<vec2> s_vEmpty;
+	if(Index < 0 || Index >= MAX_NUMBER || !m_aSlots[Index])
+		return s_vEmpty;
+	return m_vPositions[m_aSlots[Index] - 1];
+}
+
+const std::vector<vec2> *CTelePositionIndex::AtOrBefore(int Number) const
+{
+	if(Number <= 0 || Empty())
+		return nullptr;
+	const int Last = std::min(Number, MAX_NUMBER) - 1;
+	int Word = Last / 64;
+	// 只保留不高于检查点的位。优先最高编号，跨越空编号不再逐个查找或写入空列表。
+	uint64_t Bits = m_aOccupied[Word] & (~uint64_t{0} >> (63 - Last % 64));
+	while(!Bits)
 	{
-		if(m_TeleOuts[Number].size() > Offset)
-			return m_TeleOuts[Number][Offset];
-		else
-			Offset -= m_TeleOuts[Number].size();
+		if(Word == 0)
+			return nullptr;
+		Bits = m_aOccupied[--Word];
 	}
-	if(m_TeleCheckOuts.contains(Number))
+	return &At(Word * 64 + 63 - std::countl_zero(Bits));
+}
+
+vec2 CCollision::TeleAllGet(int Number, size_t Offset) const
+{
+	for(const auto *pGroup : {&m_TeleIns, &m_TeleOuts, &m_TeleCheckOuts, &m_TeleOthers})
 	{
-		if(m_TeleCheckOuts[Number].size() > Offset)
-			return m_TeleCheckOuts[Number][Offset];
-		else
-			Offset -= m_TeleCheckOuts[Number].size();
-	}
-	if(m_TeleOthers.contains(Number))
-	{
-		if(m_TeleOthers[Number].size() > Offset)
-			return m_TeleOthers[Number][Offset];
+		const auto &vTargets = pGroup->At(Number);
+		if(Offset < vTargets.size())
+			return vTargets[Offset];
+		Offset -= vTargets.size();
 	}
 	return vec2(-1, -1);
 }
 
-size_t CCollision::TeleAllSize(int Number)
+size_t CCollision::TeleAllSize(int Number) const
 {
-	size_t Total = 0;
-	if(m_TeleIns.contains(Number))
-		Total += m_TeleIns[Number].size();
-	if(m_TeleOuts.contains(Number))
-		Total += m_TeleOuts[Number].size();
-	if(m_TeleCheckOuts.contains(Number))
-		Total += m_TeleCheckOuts[Number].size();
-	if(m_TeleOthers.contains(Number))
-		Total += m_TeleOthers[Number].size();
-	return Total;
+	return TeleIns(Number).size() + TeleOuts(Number).size() + TeleCheckOuts(Number).size() + TeleOthers(Number).size();
 }

@@ -34,10 +34,10 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 	std::unique_lock<std::mutex> Lock(pSelf->m_BufferSwapMutex);
 	// notify, that the thread started
 	pSelf->m_Started = true;
-	pSelf->m_BufferSwapCond.notify_all();
+	pSelf->m_BufferReturned.notify_one();
 	while(!pSelf->m_Shutdown)
 	{
-		pSelf->m_BufferSwapCond.wait(Lock, [&pSelf] { return pSelf->m_pBuffer != nullptr || pSelf->m_Shutdown; });
+		pSelf->m_WorkReady.wait(Lock, [&pSelf] { return pSelf->m_pBuffer != nullptr || pSelf->m_Shutdown; });
 		if(pSelf->m_pBuffer)
 		{
 #if defined(CONF_PLATFORM_MACOS) || defined(CONF_PLATFORM_IOS)
@@ -64,12 +64,8 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 			}
 
 #if defined(CONF_VIDEORECORDER) && !defined(BACKEND_NO_SDL)
-			// 生命周期不变量：NextVideoFrameThread 必须在持有 m_BufferSwapMutex 时调用。
-			// CVideo::Stop() 先 WaitForIdle()（同一把锁，谓词 m_pBuffer == nullptr，
-			// 只可能在本函数返回、线程回到 wait() 释放锁之后成立），再 delete 录像对象，
-			// 因此这里对对象的访问严格先于删除；唯一提交 RunBuffer 的主线程在 Stop()
-			// 期间不会提交新缓冲，图形线程不会再次进入本回调。若把此调用移出锁外，
-			// 上述排序失效，会产生释放后使用。指针只读一次，避免双重读取全局单例。
+			// 唯一提交者在 Stop() 中先等待空闲，再删除录像对象。回调结束后才释放
+			// m_BufferInProcess，并在同一把锁下归还缓冲，覆盖轮询与阻塞两种等待路径。
 			if(FramePresented)
 			{
 				if(IVideo *pVideo = IVideo::Current())
@@ -79,7 +75,8 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 			// 录像读回也会访问图形后端。回调退出后再向轮询和阻塞两种调用方发布空闲。
 			pSelf->m_pBuffer = nullptr;
 			pSelf->m_BufferInProcess.store(false, std::memory_order_release);
-			pSelf->m_BufferSwapCond.notify_all();
+			if(pSelf->m_IdleWaiters)
+				pSelf->m_BufferReturned.notify_all();
 		}
 	}
 }
@@ -116,7 +113,7 @@ bool CGraphicsBackend_Threaded::StartProcessor(ICommandProcessor *pProcessor, TH
 		return false;
 	}
 	// wait for the thread to start
-	m_BufferSwapCond.wait(Lock, [this]() -> bool { return m_Started; });
+	m_BufferReturned.wait(Lock, [this]() -> bool { return m_Started; });
 #else
 	(void)pfnCreate;
 #endif
@@ -131,7 +128,7 @@ void CGraphicsBackend_Threaded::StopProcessor()
 	{
 		std::unique_lock<std::mutex> Lock(m_BufferSwapMutex);
 		m_Shutdown = true;
-		m_BufferSwapCond.notify_all();
+		m_WorkReady.notify_one();
 	}
 	thread_wait(m_pThread);
 	m_pThread = nullptr;
@@ -195,9 +192,9 @@ void CGraphicsBackend_Threaded::RunBuffer(CCommandBuffer *pBuffer)
 		if(Error.m_ErrorType == GFX_ERROR_TYPE_NONE)
 		{
 			m_pBuffer = pBuffer;
-			m_BufferInProcess.store(true, std::memory_order_relaxed);
+			m_BufferInProcess.store(true, std::memory_order_release);
 			Lock.unlock();
-			m_BufferSwapCond.notify_all();
+			m_WorkReady.notify_one();
 		}
 		else
 			pError = &Error;
@@ -216,6 +213,9 @@ void CGraphicsBackend_Threaded::RunBuffer(CCommandBuffer *pBuffer)
 bool CGraphicsBackend_Threaded::TryQueueFrameEnd(CCommandBuffer *pWorld, CCommandBuffer *pEnd)
 {
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
+	// 世界段已执行完时直接走常规提交，避免接连两次争用同一把锁。
+	if(IsIdle())
+		return false;
 	std::unique_lock<std::mutex> Lock(m_BufferSwapMutex);
 	// 只接受正在处理的那段世界命令的后续部分。若已空闲，由 RunBuffer 正常提交和检查错误。
 	if(!pWorld || !pEnd || pWorld == pEnd || m_Shutdown || m_SubmissionStopped ||
@@ -247,6 +247,8 @@ bool CGraphicsBackend_Threaded::IsIdle() const
 void CGraphicsBackend_Threaded::WaitForIdle()
 {
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
+	if(IsIdle())
+		return;
 	std::unique_lock<std::mutex> Lock(m_BufferSwapMutex);
 	WaitForIdleLocked(Lock);
 #endif
@@ -255,16 +257,20 @@ void CGraphicsBackend_Threaded::WaitForIdle()
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 void CGraphicsBackend_Threaded::WaitForIdleLocked(std::unique_lock<std::mutex> &Lock)
 {
+	if(!m_pBuffer)
+		return;
+	++m_IdleWaiters;
 #if defined(CONF_PLATFORM_MACOS)
-	while(!m_BufferSwapCond.wait_for(Lock, std::chrono::milliseconds(1), [this]() { return m_pBuffer == nullptr; }))
+	while(!m_BufferReturned.wait_for(Lock, std::chrono::milliseconds(1), [this]() { return m_pBuffer == nullptr; }))
 	{
 		Lock.unlock();
 		CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true);
 		Lock.lock();
 	}
 #else
-	m_BufferSwapCond.wait(Lock, [this]() { return m_pBuffer == nullptr; });
+	m_BufferReturned.wait(Lock, [this]() { return m_pBuffer == nullptr; });
 #endif
+	--m_IdleWaiters;
 }
 #endif
 

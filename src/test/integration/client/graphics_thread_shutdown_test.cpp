@@ -338,6 +338,48 @@ TEST_F(GraphicsThreadShutdownDeathTest, WindowRecordingOnlyConsumesAPresentedFra
 }
 #endif
 
+TEST_F(GraphicsThreadShutdownDeathTest, AllIdleWaitersObserveFinishedOverlayBeforeBuffersAreReused)
+{
+	ASSERT_EXIT(RunShutdownScenario([] {
+		CCommandBuffer World(128, 128), End(128, 128);
+		CFrameProcessor Processor;
+		Processor.m_PresentEnd = true;
+		CTestGraphicsBackend Backend(Processor);
+		Backend.RunBuffer(&World);
+		ASSERT_EQ(Processor.m_WorldStarted.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		ASSERT_TRUE(Backend.TryQueueFrameEnd(&World, &End));
+
+		std::promise<void> FirstWaiting, SecondWaiting;
+		auto WaitForPresentation = [&](std::promise<void> &Started) {
+			Started.set_value();
+			Backend.WaitForIdle();
+			return End.m_FramePresented && Backend.IsIdle();
+		};
+		auto First = std::async(std::launch::async, [&] { return WaitForPresentation(FirstWaiting); });
+		auto Second = std::async(std::launch::async, [&] { return WaitForPresentation(SecondWaiting); });
+		EXPECT_EQ(FirstWaiting.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		EXPECT_EQ(SecondWaiting.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		Processor.m_ReleaseWorld.set_value();
+		EXPECT_EQ(Processor.m_EndStarted.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		EXPECT_EQ(First.wait_for(std::chrono::seconds(0)), std::future_status::timeout);
+		EXPECT_EQ(Second.wait_for(std::chrono::seconds(0)), std::future_status::timeout);
+		Processor.m_ReleaseEnd.set_value();
+		ASSERT_EQ(First.wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		ASSERT_EQ(Second.wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		EXPECT_TRUE(First.get());
+		EXPECT_TRUE(Second.get());
+		EXPECT_FALSE(Backend.TryQueueFrameEnd(&World, &End));
+
+		End.Reset();
+		Backend.RunBuffer(&End);
+		Backend.WaitForIdle();
+		EXPECT_EQ(Processor.m_RunCount, 3);
+		EXPECT_FALSE(Processor.m_TimedOut);
+		StopBackend(Backend);
+	}),
+		::testing::ExitedWithCode(0), "");
+}
+
 TEST_F(GraphicsThreadShutdownDeathTest, ShutdownDrainsAcceptedFrameEndBeforeRestart)
 {
 	ASSERT_EXIT(RunShutdownScenario([] {

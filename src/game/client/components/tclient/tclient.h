@@ -19,6 +19,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/client_scene.h>
 #include <game/client/component.h>
 #include <game/client/components/qmclient/auto_reply.h>
 #include <game/client/components/qmclient/friend_enter_notify.h>
@@ -253,6 +254,34 @@ struct SPlayerStats
 	}
 };
 
+// 双人存档只在选择、加入或检查目标队伍时需要人数。队伍消息可在同一 tick 更新，
+// 使用场景的队伍版本，不缓存主副号选择、角色状态或玩家名称。
+class CTClientRestoreTeams
+{
+	std::array<int, NUM_DDRACE_TEAMS> m_aSizes{};
+	uint64_t m_Revision = 0;
+
+public:
+	template<typename TClients, typename TTeams>
+	const auto &Sizes(const CClientScene &Scene, const TClients &aClients, const TTeams &Teams)
+	{
+		if(Scene.HasRelations() && m_Revision == Scene.TeamRevision())
+			return m_aSizes;
+
+		m_aSizes.fill(0);
+		for(const int Id : Scene.HasRelations() ? Scene.Active() : CClientScene::CIds::All())
+		{
+			if(!aClients[Id].m_Active)
+				continue;
+			const int Team = Teams.Team(Id);
+			if(Team >= 0 && Team < NUM_DDRACE_TEAMS)
+				++m_aSizes[Team];
+		}
+		m_Revision = Scene.HasRelations() ? Scene.TeamRevision() : 0;
+		return m_aSizes;
+	}
+};
+
 class CTClient : public CComponent
 {
 	std::deque<vec2> m_aAirRescuePositions[NUM_DUMMIES];
@@ -385,8 +414,11 @@ class CTClient : public CComponent
 	void UpdatePlayerStats();
 	void TrackHookDirection(int Dummy);
 
+	bool m_VolleyBallEnabled = false;
+
 	// Kog 组队落水榜：救起后重新出钩才允许计入下一次落水。
 	CQmGoresDrownTracker m_GoresDrownTracker;
+	CClientScene::CIds m_GoresDrownPlayers;
 	bool m_GoresDrownModeActive = false;
 	char m_aGoresDrownMap[128] = "";
 	void UpdateGoresDrownCounts();
@@ -548,6 +580,7 @@ class CTClient : public CComponent
 	bool LoadLocalSaveEntries(std::vector<SLocalSaveEntry> &vEntries, bool *pFileExists = nullptr) const;
 	bool RemoveLocalSaveByCode(const char *pMap, const char *pCode);
 	void MaybeShowLocalSaveJoinHint();
+	CTClientRestoreTeams m_RestoreTeams;
 	QmLocalSaves::CRestore::SWorld LocalSaveWorld() const;
 	void UpdateLocalSaveRestore();
 	void CompleteLocalSaveLoad(bool Success);
@@ -570,6 +603,7 @@ class CTClient : public CComponent
 
 	// 好友上线提醒
 	qm_friend_notify::COnlineNotifier m_FriendOnlineNotifier;
+	float m_FriendPruneThrough = 0.0f;
 	qm_friend_notify::COnlineScanner m_FriendOnlineScanner;
 	float m_FriendNotifyNextCheck = 0.0f;
 	int m_FriendNotifyPrevEnabled = -1;

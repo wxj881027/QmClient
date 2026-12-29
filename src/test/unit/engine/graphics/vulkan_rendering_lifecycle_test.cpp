@@ -25,6 +25,57 @@ namespace
 	}
 }
 
+TEST(VulkanQueueProgress, LaterFenceCompletesEarlierGraphicsWorkAndRepeatedWaitsStayLocal)
+{
+	CQmVulkanQueueProgress Progress;
+	const auto First = Progress.Submitted();
+	const auto Second = Progress.Submitted();
+	const auto Third = Progress.Submitted();
+	int Calls = 0;
+	auto Observe = [&] {
+		++Calls;
+		return VK_SUCCESS;
+	};
+	EXPECT_EQ(Progress.Observe(Second, Observe), VK_SUCCESS);
+	EXPECT_TRUE(Progress.Complete(First));
+	EXPECT_FALSE(Progress.Complete(Third));
+	EXPECT_EQ(Progress.Observe(First, Observe), VK_SUCCESS);
+	EXPECT_EQ(Progress.Observe(Second, Observe), VK_SUCCESS);
+	EXPECT_EQ(Calls, 1);
+	EXPECT_EQ(Progress.Observe(Third, Observe), VK_SUCCESS);
+	EXPECT_EQ(Calls, 2);
+}
+
+TEST(VulkanQueueProgress, ReusedFenceAndFailedObservationsDoNotReleasePendingResources)
+{
+	CQmVulkanQueueProgress Progress;
+	auto Ticket = Progress.Submitted();
+	Progress.MarkIdle();
+	EXPECT_TRUE(Progress.Complete(Ticket));
+	Ticket = Progress.Submitted();
+	EXPECT_FALSE(Progress.Complete(Ticket));
+	EXPECT_EQ(Progress.Observe(Ticket, [] { return VK_NOT_READY; }), VK_NOT_READY);
+	EXPECT_EQ(Progress.Observe(Ticket, [] { return VK_ERROR_DEVICE_LOST; }), VK_ERROR_DEVICE_LOST);
+	EXPECT_FALSE(Progress.Complete(Ticket));
+	EXPECT_EQ(Progress.Observe(Ticket, [] { return VK_SUCCESS; }), VK_SUCCESS);
+	EXPECT_TRUE(Progress.Complete(Ticket));
+}
+
+TEST(VulkanQueueProgress, PausedDrawingDoesNotBorrowTheUploadBufferAgain)
+{
+	using T = CCommandBuffer;
+	EXPECT_FALSE(QmVulkanChangesResources(T::CMD_SWAP));
+	EXPECT_FALSE(QmVulkanChangesResources(T::CMD_RENDER));
+	EXPECT_FALSE(QmVulkanChangesResources(T::CMD_SIGNAL));
+	EXPECT_FALSE(QmVulkanChangesResources(T::CMD_RENDER_TARGET_READBACK_FLUSH));
+	EXPECT_TRUE(QmVulkanChangesResources(T::CMD_TEXTURE_UPDATE));
+	EXPECT_TRUE(QmVulkanChangesResources(T::CMD_TEXT_TEXTURES_DESTROY));
+	EXPECT_TRUE(QmVulkanChangesResources(T::CMD_CREATE_BUFFER_OBJECT));
+	EXPECT_TRUE(QmVulkanChangesResources(T::CMD_DELETE_BUFFER_CONTAINER));
+	EXPECT_TRUE(QmVulkanChangesResources(T::CMD_INDICES_REQUIRED_NUM_NOTIFY));
+	EXPECT_TRUE(QmVulkanChangesResources(T::CMD_CREATE_MESH_3D));
+}
+
 TEST(VulkanImageUploads, SharesAtlasRowsWithTileLayersAndRejectsUnalignedMasks)
 {
 	vulkan_memory::TTileRegions aRegions;

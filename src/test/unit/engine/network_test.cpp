@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <vector>
+
 static int UnpackUncompressedPacket(int Size, CNetPacketConstruct *pPacket)
 {
 	unsigned char aBuffer[NET_MAX_PACKETSIZE] = {};
@@ -138,4 +141,165 @@ TEST(Network, UnpackChunksRejectsTruncatedHeadersAndPayloads)
 	unsigned char aOversizedPayload[NET_MAX_CHUNKHEADERSIZE] = {};
 	unsigned char *pEnd = Header.Pack(aOversizedPayload);
 	CheckInvalid(aOversizedPayload, (int)(pEnd - aOversizedPayload), 1);
+}
+
+TEST(Network, ReusingTheConnectionSlotDropsUnreadChunksBeforeAcknowledgingThem)
+{
+	NETADDR Addr{};
+	Addr.type = NETTYPE_IPV4;
+	CNetConnection Connection;
+	Connection.Init(nullptr, false);
+	Connection.DirectInit(Addr, NET_SECURITY_TOKEN_UNSUPPORTED, NET_TOKEN_NONE, false);
+	CPacketChunkUnpacker Reader;
+	unsigned char aWire[] = {0, 0, 2, 0, 1, 'a', NET_CHUNKFLAG_VITAL << 6, 1, 1, 'b'};
+	bool Sixup = false;
+	SECURITY_TOKEN Security, Response;
+	ASSERT_TRUE(Reader.ReadPacket(aWire, sizeof(aWire), Sixup, &Security, &Response));
+	ASSERT_TRUE(Reader.AcceptPacket(Addr, Connection, 3, Security, Response));
+	CNetChunk Chunk{};
+	ASSERT_TRUE(Reader.UnpackNextChunk(&Chunk));
+	ASSERT_TRUE(Reader.HasPacket());
+	Connection.Drop("reconnect");
+	Connection.DirectInit(Addr, NET_SECURITY_TOKEN_UNSUPPORTED, NET_TOKEN_NONE, false);
+	EXPECT_FALSE(Reader.UnpackNextChunk(&Chunk));
+	EXPECT_FALSE(Reader.HasPacket());
+	EXPECT_EQ(Connection.AckSequence(), 0);
+}
+
+namespace
+{
+	class CTokenTransport final : public CNetTokenCache::ITransport
+	{
+	public:
+		struct SSent
+		{
+			NETADDR m_Addr;
+			std::vector<unsigned char> m_vBytes;
+			TOKEN m_Token;
+		};
+		int64_t m_Now = 0;
+		std::vector<NETADDR> m_vRequests;
+		std::vector<SSent> m_vSent;
+
+		int64_t Now() const override { return m_Now; }
+		void Request(const NETADDR &Addr, TOKEN) override { m_vRequests.push_back(Addr); }
+		void Send(const NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token, TOKEN) override
+		{
+			m_vSent.push_back({Addr, {Data.begin(), Data.end()}, Token});
+		}
+	};
+}
+
+TEST(NetTokenCache, LookupKeepsTheFirstLiveReplyAcrossGrowthAndExpiration)
+{
+	CTokenTransport Transport;
+	CNetTokenCache Cache(Transport);
+	std::array<NETADDR, 300> aServers{};
+	for(size_t i = 0; i < aServers.size(); ++i)
+	{
+		auto &Addr = aServers[i];
+		Addr.type = NETTYPE_IPV4 | NETTYPE_TW7;
+		Addr.port = static_cast<unsigned short>(i + 1);
+		Transport.m_Now = i;
+		Cache.AddToken(&Addr, static_cast<TOKEN>(i + 1));
+	}
+	Transport.m_Now = aServers.size();
+	Cache.AddToken(&aServers.front(), 999);
+	Cache.AddToken(&aServers.back(), NET_TOKEN_NONE);
+
+	constexpr auto Lifetime = time_freq() * NET_TOKENCACHE_ADDRESSEXPIRY;
+	Transport.m_Now = Lifetime - 1;
+	Cache.Update();
+	for(size_t i = 0; i < aServers.size(); ++i)
+		EXPECT_EQ(Cache.GetToken(&aServers[i]), i + 1);
+
+	Transport.m_Now = Lifetime;
+	Cache.Update();
+	EXPECT_EQ(Cache.GetToken(&aServers.front()), 999u);
+	EXPECT_EQ(Cache.GetToken(&aServers[1]), 2u);
+	Transport.m_Now = Lifetime + 200;
+	Cache.Update();
+	EXPECT_EQ(Cache.GetToken(&aServers.front()), 999u);
+	for(size_t i = 1; i < aServers.size(); ++i)
+		EXPECT_EQ(Cache.GetToken(&aServers[i]), i <= 200 ? (TOKEN)NET_TOKEN_NONE : static_cast<TOKEN>(i + 1));
+
+	Transport.m_Now = Lifetime + aServers.size();
+	Cache.Update();
+	EXPECT_EQ(Cache.GetToken(&aServers.front()), (TOKEN)NET_TOKEN_NONE);
+	Cache.AddToken(&aServers.front(), 42);
+	EXPECT_EQ(Cache.GetToken(&aServers.front()), 42u);
+}
+
+TEST(NetTokenCache, DualStackBroadcastOwnsItsBytesAndDeliversEachFamilyInRequestOrder)
+{
+	CTokenTransport Transport;
+	CNetTokenCache Cache(Transport);
+	CNetChunk Packet{};
+	Packet.m_Address.type = NETTYPE_IPV4 | NETTYPE_IPV6 | NETTYPE_LINK_BROADCAST | NETTYPE_TW7;
+	Packet.m_Address.port = 1;
+	unsigned char aBytes[] = {0, 0, 64};
+	Packet.m_pData = aBytes;
+	Packet.m_DataSize = sizeof(aBytes);
+	for(unsigned char Id : {1, 2, 3})
+	{
+		aBytes[0] = Id;
+		Cache.SendPacketConnless(&Packet);
+	}
+	aBytes[0] = 99;
+	ASSERT_EQ(Transport.m_vRequests.size(), 3u);
+	EXPECT_TRUE(Transport.m_vSent.empty());
+
+	NETADDR Server{};
+	Server.port = Packet.m_Address.port;
+	Server.type = NETTYPE_IPV6 | NETTYPE_TW7;
+	Server.ip[15] = 1;
+	Cache.AddToken(&Server, 41);
+	Cache.AddToken(&Server, 42);
+	ASSERT_EQ(Transport.m_vSent.size(), 3u);
+	Server.type = NETTYPE_IPV4 | NETTYPE_TW7;
+	Cache.AddToken(&Server, 43);
+	ASSERT_EQ(Transport.m_vSent.size(), 6u);
+	for(size_t i = 0; i < Transport.m_vSent.size(); ++i)
+	{
+		const auto &Sent = Transport.m_vSent[i];
+		const unsigned Family = i < 3 ? NETTYPE_IPV6 : NETTYPE_IPV4;
+		EXPECT_EQ(Sent.m_Addr.type, Family | NETTYPE_LINK_BROADCAST | NETTYPE_TW7);
+		EXPECT_EQ(Sent.m_Token, i < 3 ? 41u : 43u);
+		ASSERT_EQ(Sent.m_vBytes.size(), sizeof(aBytes));
+		EXPECT_EQ(Sent.m_vBytes[0], i % 3 + 1);
+		EXPECT_EQ(Sent.m_vBytes[1], 0);
+		EXPECT_EQ(Sent.m_vBytes[2], 64);
+	}
+}
+
+TEST(NetTokenCache, PendingPacketExpiresIndependentlyFromCachedAddresses)
+{
+	CTokenTransport Transport;
+	CNetTokenCache Cache(Transport);
+	CNetChunk Packet{};
+	Packet.m_Address.type = NETTYPE_IPV4 | NETTYPE_LINK_BROADCAST | NETTYPE_TW7;
+	Packet.m_Address.port = 9;
+	unsigned char Byte = 17;
+	Packet.m_pData = &Byte;
+	Packet.m_DataSize = 1;
+	Cache.SendPacketConnless(&Packet);
+	Transport.m_Now = 1;
+	Byte = 29;
+	Cache.SendPacketConnless(&Packet);
+	Transport.m_Now = time_freq() * NET_TOKENCACHE_PACKETEXPIRY;
+	Cache.Update();
+
+	NETADDR Server{};
+	Server.type = NETTYPE_IPV4 | NETTYPE_TW7;
+	Server.ip[0] = 127;
+	Server.port = Packet.m_Address.port;
+	Cache.AddToken(&Server, 81);
+	ASSERT_EQ(Transport.m_vSent.size(), 1u);
+	EXPECT_EQ(Transport.m_vSent.front().m_vBytes, (std::vector<unsigned char>{29}));
+	Packet.m_Address = Server;
+	Cache.SendPacketConnless(&Packet);
+	ASSERT_EQ(Transport.m_vSent.size(), 2u);
+	EXPECT_EQ(Transport.m_vSent.back().m_Addr, Server);
+	EXPECT_EQ(Transport.m_vSent.back().m_Token, 81u);
+	EXPECT_EQ(Transport.m_vRequests.size(), 2u);
 }

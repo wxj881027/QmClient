@@ -311,6 +311,7 @@ public:
 	int m_HookState;
 	CClientIdSet m_AttachedPlayers;
 	int HookedPlayer() const { return m_HookedPlayer; }
+	int MoveRestrictions() const { return m_MoveRestrictions; }
 	void SetHookedPlayer(int HookedPlayer);
 
 	int m_ActiveWeapon;
@@ -413,7 +414,7 @@ public:
 
 private:
 	CTeamsCore *m_pTeams = nullptr;
-	int m_MoveRestrictions;
+	int m_MoveRestrictions = 0;
 	int m_HookedPlayer = -1;
 	static bool IsSwitchActiveCb(unsigned char Number, void *pUser);
 

@@ -11,7 +11,7 @@
 #include <engine/map.h>
 
 #include <functional>
-#include <set>
+#include <vector>
 
 class CLineReader;
 class CMapItemLayerTilemap;
@@ -19,9 +19,8 @@ class CMapItemLayerTilemap_v2;
 
 class CMap : public IEngineMap
 {
-	using CPreparationIndices = std::set<int, std::less<int>, CBorrowedAllocator<int>>;
 	CDataFileReader m_DataFile;
-	std::set<int> m_LayerDataIndices;
+	std::vector<bool> m_vLayerData;
 	bool m_LayerDataPinned = false;
 	IStorage *m_pStorage;
 
@@ -42,7 +41,7 @@ public:
 	void *GetData(int Index) override;
 	bool CanReadCompressedData(int Index) const override
 	{
-		return (!m_LayerDataPinned || !m_LayerDataIndices.contains(Index)) && m_DataFile.CanReadCompressedData(Index);
+		return !IsLayerDataPinned(Index) && m_DataFile.CanReadCompressedData(Index);
 	}
 	bool ReadCompressedData(int Index, std::vector<unsigned char> &vData) override { return m_DataFile.ReadCompressedData(Index, vData); }
 	void *GetDataSwapped(int Index) override;
@@ -82,13 +81,17 @@ public:
 	static class CTile *DecodeTileskip(size_t DestSize, const class CTile *pSrc, size_t SrcSize, const std::function<void *(size_t)> &Allocate, size_t MaxBytes);
 
 private:
+	bool IsLayerDataPinned(int Index) const
+	{
+		return m_LayerDataPinned && Index >= 0 && static_cast<size_t>(Index) < m_vLayerData.size() && m_vLayerData[Index];
+	}
 	static bool ValidateTileskip(size_t DestSize, const class CTile *pSrc, size_t SrcSize);
 	static void ExtractValidatedTiles(class CTile *pDest, size_t DestSize, const class CTile *pSrc, size_t SrcSize);
 	static bool ValidateMapVersion(CDataFileReader &NewDataFile);
 	bool UpgradeAndValidateTilesLayerItem(CDataFileReader &NewDataFile, int GroupIndex, int LayerIndex,
 		CMapItemLayerTilemap_v2 *pLayerTilemapBase, int LayerItemIndex, size_t LayerItemSize);
 	bool ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int GroupIndex, int LayerIndex, const CMapItemLayerTilemap *pLayerTilemap,
-		const CMapItemLayerTilemap &GameLayer, CPreparationIndices &UsedDataIndices, int64_t &MapDataBytes);
+		const CMapItemLayerTilemap &GameLayer, std::vector<bool> &vTileData, int64_t &MapDataBytes);
 };
 
 #endif

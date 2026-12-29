@@ -12,7 +12,8 @@
 bool CWarList::PlayersCurrent() const
 {
 	return m_PlayersReady && GameClient()->Scene().HasRelations() &&
-	       m_LastIdentityRevision == GameClient()->PlayerIdentityRevision() && m_LastListRevision == Revision();
+	       m_LastIdentityRevision == GameClient()->PlayerIdentityRevision() && m_LastListRevision == Revision() &&
+	       m_LastActive.Members() == GameClient()->Scene().Active().Members();
 }
 
 void CWarList::OnNewSnapshot()
@@ -266,9 +267,11 @@ bool CWarList::IsEnemy(int ClientId) const
 {
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !GameClient()->m_aClients[ClientId].m_Active)
 		return false;
-	if(PlayersCurrent())
-		return m_aEnemies[ClientId];
 	const auto &Player = GameClient()->m_aClients[ClientId];
+	const auto &Cached = m_WarPlayers[ClientId];
+	// 消息可以早于新快照和名单刷新。先校验当前槽位，不能把上一位玩家的屏蔽结果交给聊天。
+	if(Cached.Current(Revision(), Player.m_aName, Player.m_aClan))
+		return Cached.Enemy();
 	return MatchesEnemy(Player.m_aName, Player.m_aClan);
 }
 
@@ -290,30 +293,31 @@ void CWarList::SortWarEntries()
 void CWarList::UpdateWarPlayers()
 {
 	RefreshWarTypeIndices();
-	m_PlayersReady = RebuildWarEntryLookup() && GameClient()->Scene().HasRelations();
-	m_aEnemies.fill(false);
+	const auto &Scene = GameClient()->Scene();
+	m_PlayersReady = RebuildWarEntryLookup() && Scene.HasRelations();
 	m_LastIdentityRevision = GameClient()->PlayerIdentityRevision();
 	m_LastListRevision = Revision();
 
-	const int WarTypeCount = (int)m_WarTypes.size();
-
-	for(int i = 0; i < MAX_CLIENTS; ++i)
+	const auto &Active = Scene.HasRelations() ? Scene.Active() : CClientScene::CIds::All();
+	if(m_LastActive.Members() != Active.Members())
 	{
-		if(!GameClient()->m_aClients[i].m_Active)
-			continue;
-
-		CWarDataCache &WarData = m_WarPlayers[i];
-		if(!WarData.Reset(WarTypeCount))
+		for(const int Id : m_LastActive)
+			if(!Active.Contains(Id))
+				m_WarPlayers[Id].Departed();
+	}
+	for(const int Id : Active)
+	{
+		const auto &Player = GameClient()->m_aClients[Id];
+		if(!Player.m_Active)
 		{
-			m_PlayersReady = false;
+			if(m_LastActive.Contains(Id))
+				m_WarPlayers[Id].Departed();
 			continue;
 		}
-		VisitMatches(GameClient()->m_aClients[i].m_aName, GameClient()->m_aClients[i].m_aClan, [&](const CWarEntry &Entry, bool ByName) {
-			WarData.ApplyMatch(Entry, ByName);
-			m_aEnemies[i] |= IsEnemyType(Entry.m_pWarType);
-			return true;
-		});
+		if(!m_WarPlayers[Id].Refresh(*this, Player.m_aName, Player.m_aClan))
+			m_PlayersReady = false;
 	}
+	m_LastActive = Active;
 }
 
 static inline void EscapeParam(char *pDst, const char *pSrc, int Size)

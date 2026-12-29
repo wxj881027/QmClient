@@ -8,18 +8,41 @@
 #include <test/test.h>
 
 #include <array>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace
 {
+	// 使用 zlib 的无压缩级别，稳定生成略大于输出且跨越多个读取分片的 v4 数据块。
+	class CStoredBlockOperations : public CDataFileWriter::IOperations
+	{
+		bool Compress(void *pOutput, unsigned long &OutputSize, const void *pInput, unsigned long InputSize, int) override
+		{
+			return IOperations::Compress(pOutput, OutputSize, pInput, InputSize, 0);
+		}
+	};
+
+	class CShortReadOperations : public CTestDatafileReaderOperations
+	{
+	public:
+		int m_ShortReadAt = -1;
+
+		unsigned Read(IOHANDLE File, void *pData, unsigned Size) noexcept override
+		{
+			return CTestDatafileReaderOperations::Read(File, pData, Size && m_Reads + 1 == m_ShortReadAt ? Size - 1 : Size);
+		}
+	};
+
 	class DatafileReaderLimits : public ::testing::Test
 	{
 	protected:
 		CTestInfo m_Info;
 		std::unique_ptr<IStorage> m_pStorage;
-		CTestDatafileReaderOperations m_Operations;
+		CShortReadOperations m_Operations;
+		std::vector<unsigned char> m_vLarge;
 		CDataFileReader m_Reader;
 		int m_ProcessorCalls = 0;
 		void SetUp() override
@@ -30,6 +53,18 @@ namespace
 			ASSERT_TRUE(Writer.Open(m_pStorage.get(), "small.map"));
 			const std::array<unsigned char, 8> aData{1, 2, 3, 4, 5, 6, 7, 8};
 			ASSERT_EQ(Writer.AddData(aData.size(), aData.data()), 0);
+			ASSERT_EQ(Writer.AddDataString("safe"), 1);
+			ASSERT_TRUE(Writer.Finish());
+		}
+		void WriteLarge()
+		{
+			m_vLarge.resize(600 * 1024);
+			for(size_t Index = 0; Index < m_vLarge.size(); ++Index)
+				m_vLarge[Index] = static_cast<unsigned char>(Index + Index / 251);
+			CStoredBlockOperations Operations;
+			CDataFileWriter Writer(&Operations);
+			ASSERT_TRUE(Writer.Open(m_pStorage.get(), "small.map"));
+			ASSERT_EQ(Writer.AddData(m_vLarge.size(), m_vLarge.data()), 0);
 			ASSERT_EQ(Writer.AddDataString("safe"), 1);
 			ASSERT_TRUE(Writer.Finish());
 		}
@@ -257,4 +292,158 @@ TEST_F(DatafileReaderLimits, VersionThreeRawBlocksUseTheirFileLengthForInputBudg
 	EXPECT_NE(m_Reader.GetDataSwapped(0), nullptr);
 	EXPECT_EQ(m_Reader.GetDataSize(0), 8);
 	EXPECT_EQ(m_ProcessorCalls, 1);
+}
+
+TEST_F(DatafileReaderLimits, ContradictoryHeaderFailsBeforeFullFileScan)
+{
+	std::array<int, 9> aHeader{};
+	ASSERT_NO_FATAL_FAILURE(ReadDatafileFixtureHeader(m_pStorage.get(), "small.map", aHeader));
+	ASSERT_NO_FATAL_FAILURE(PatchDatafileFixtureWord(m_pStorage.get(), "small.map", 8 * sizeof(int), aHeader[8] + 1));
+	EXPECT_FALSE(Open());
+	EXPECT_EQ(m_Operations.m_Reads, 1);
+	EXPECT_FALSE(m_Reader.IsOpen());
+}
+
+TEST_F(DatafileReaderLimits, LargeBlocksFitWithOnlyOneFullOutputAllocationAndBoundedReads)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteLarge());
+	ASSERT_TRUE(Open());
+	ASSERT_GT(m_Reader.GetStoredDataSize(0), static_cast<int>(m_vLarge.size()));
+	m_Operations.m_MaxRead = 256 * 1024;
+	m_Operations.m_MaxAllocation = m_vLarge.size();
+	SetBudget(m_vLarge.size());
+	const void *pData = m_Reader.GetData(0);
+	ASSERT_NE(pData, nullptr);
+	EXPECT_EQ(mem_comp(pData, m_vLarge.data(), m_vLarge.size()), 0);
+	std::unique_ptr<void, decltype(&free)> pTaken(m_Reader.TakeData(0), free);
+	ASSERT_EQ(pTaken.get(), pData);
+	EXPECT_EQ(m_Reader.TakeData(0), nullptr);
+	EXPECT_EQ(m_Reader.GetDataSize(0), static_cast<int>(m_vLarge.size()));
+	const void *pReloaded = m_Reader.GetData(0);
+	ASSERT_NE(pReloaded, nullptr);
+	EXPECT_NE(pReloaded, pTaken.get());
+	EXPECT_EQ(mem_comp(pReloaded, m_vLarge.data(), m_vLarge.size()), 0);
+	EXPECT_EQ(m_ProcessorCalls, 2);
+	EXPECT_EQ(m_Operations.m_RejectedAllocations, 0);
+}
+
+TEST_F(DatafileReaderLimits, NestedIdentityAndLazyReadDoNotRedirectRemainingChunks)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteLarge());
+	ASSERT_TRUE(Open());
+	std::vector<unsigned char> vExpected, vConsumed;
+	ASSERT_TRUE(m_Reader.ReadCompressedData(0, vExpected));
+	int Chunks = 0;
+	const bool Read = m_Reader.ReadCompressedDataChunked(0, [&](const unsigned char *pData, size_t Size) {
+		vConsumed.insert(vConsumed.end(), pData, pData + Size);
+		if(++Chunks == 1)
+			(void)m_Reader.Crc();
+		else if(Chunks == 2)
+			EXPECT_STREQ(m_Reader.GetDataString(1), "safe");
+		return true;
+	});
+	EXPECT_TRUE(Read);
+	EXPECT_GE(Chunks, 3);
+	EXPECT_EQ(vConsumed, vExpected);
+	EXPECT_TRUE(m_Reader.CanReadCompressedData(0));
+}
+
+TEST_F(DatafileReaderLimits, RetryDeliversEachChunkOnlyOnceEvenIfCallbackReadsAnotherBlock)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteLarge());
+	ASSERT_TRUE(Open());
+	std::vector<unsigned char> vExpected, vConsumed;
+	ASSERT_TRUE(m_Reader.ReadCompressedData(0, vExpected));
+	m_Operations.m_ShortReadAt = m_Operations.m_Reads + 2;
+	int Retries = 0;
+	const bool Read = m_Reader.ReadCompressedDataChunked(0, [&](const unsigned char *pData, size_t Size) {
+		vConsumed.insert(vConsumed.end(), pData, pData + Size);
+		return true;
+	}, [&] {
+		++Retries;
+		return m_Reader.GetDataString(1) != nullptr;
+	});
+	EXPECT_TRUE(Read);
+	EXPECT_EQ(Retries, 1);
+	EXPECT_EQ(vConsumed, vExpected);
+}
+
+TEST_F(DatafileReaderLimits, MidStreamShortReadNeverPublishesPartialData)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteLarge());
+	ASSERT_TRUE(Open());
+	SetBudget(m_vLarge.size());
+	m_Operations.m_ShortReadAt = m_Operations.m_Reads + 2;
+	EXPECT_EQ(m_Reader.GetData(0), nullptr);
+	EXPECT_TRUE(m_Reader.IsDataFailed(0));
+	EXPECT_EQ(m_Reader.TakeData(0), nullptr);
+	m_Reader.UnloadData(0);
+	const int Reads = m_Operations.m_Reads;
+	EXPECT_EQ(m_Reader.GetData(0), nullptr);
+	EXPECT_EQ(m_Operations.m_Reads, Reads);
+	EXPECT_EQ(m_ProcessorCalls, 0);
+	EXPECT_STREQ(m_Reader.GetDataString(1), "safe");
+}
+
+TEST_F(DatafileReaderLimits, RejectsWrongDecodedLengthAndMissingTrailerButAcceptsPadding)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteLarge());
+	ASSERT_TRUE(Open());
+	const int Stored = m_Reader.GetStoredDataSize(0);
+	m_Reader.Close();
+	// 九个头字段、两个偏移字段，随后为两个解压长度。
+	for(int Delta : {-1, 1, 0})
+	{
+		SCOPED_TRACE(Delta);
+		ASSERT_NO_FATAL_FAILURE(PatchDatafileFixtureWord(m_pStorage.get(), "small.map", 11 * sizeof(int), static_cast<int>(m_vLarge.size()) + Delta));
+		if(Delta == 0)
+			ASSERT_NO_FATAL_FAILURE(PatchDatafileFixtureWord(m_pStorage.get(), "small.map", 10 * sizeof(int), Stored - 1));
+		ASSERT_TRUE(Open());
+		EXPECT_EQ(m_Reader.GetData(0), nullptr);
+		EXPECT_TRUE(m_Reader.IsDataFailed(0));
+		m_Reader.Close();
+	}
+	ASSERT_NO_FATAL_FAILURE(PatchDatafileFixtureWord(m_pStorage.get(), "small.map", 10 * sizeof(int), Stored + 1));
+	ASSERT_TRUE(Open());
+	const void *pData = m_Reader.GetData(0);
+	ASSERT_NE(pData, nullptr);
+	EXPECT_EQ(mem_comp(pData, m_vLarge.data(), m_vLarge.size()), 0);
+}
+
+TEST_F(DatafileReaderLimits, OutputAllocationFailureReleasesInputAndKeepsOtherBlocksReadable)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteLarge());
+	ASSERT_TRUE(Open());
+	m_Operations.m_MaxAllocation = 256 * 1024;
+	EXPECT_EQ(m_Reader.GetData(0), nullptr);
+	EXPECT_TRUE(m_Reader.IsDataFailed(0));
+	EXPECT_EQ(m_Operations.m_RejectedAllocations, 1);
+	EXPECT_STREQ(m_Reader.GetDataString(1), "safe");
+	m_Reader.Close();
+	m_Operations.m_MaxAllocation = m_vLarge.size();
+	ASSERT_TRUE(Open());
+	EXPECT_NE(m_Reader.GetData(0), nullptr);
+}
+
+TEST_F(DatafileReaderLimits, LargeSwappedBlockKeepsItsOwnCopyThroughCompression)
+{
+	constexpr int Value = 0x12345678;
+	std::vector<int> vValues(96 * 1024, Value);
+	const size_t Bytes = vValues.size() * sizeof(int);
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(m_pStorage.get(), "swapped.map"));
+	ASSERT_EQ(Writer.AddDataSwapped(Bytes, vValues.data()), 0);
+	EXPECT_EQ(vValues.front(), Value);
+	EXPECT_EQ(vValues.back(), Value);
+	vValues.front() = vValues.back() = 0;
+	ASSERT_EQ(Writer.AddDataString("next"), 1);
+	ASSERT_TRUE(Writer.Finish());
+
+	ASSERT_TRUE(m_Reader.Open(m_pStorage.get(), "swapped.map", IStorage::TYPE_SAVE));
+	ASSERT_EQ(m_Reader.GetDataSize(0), static_cast<int>(Bytes));
+	const auto *pValues = static_cast<const int *>(m_Reader.GetDataSwapped(0));
+	ASSERT_NE(pValues, nullptr);
+	EXPECT_EQ(pValues[0], Value);
+	EXPECT_EQ(pValues[vValues.size() - 1], Value);
+	EXPECT_STREQ(m_Reader.GetDataString(1), "next");
 }

@@ -931,3 +931,38 @@ TEST(GraphicsMixedSprites, FailedPromotionOrAppendLeavesEveryExistingInstanceInt
 		EXPECT_NE(pBatch->m_pNext, nullptr);
 	}
 }
+
+TEST(GraphicsFrameCommands, ControlsAndCompletedReadbacksDoNotAcquireAnotherGpuFrame)
+{
+	using TCmd = CCommandBuffer;
+	EXPECT_FALSE(TCmd::RequiresFrame(TCmd::SCommand_Signal{}));
+	EXPECT_FALSE(TCmd::RequiresFrame(TCmd::SCommand_VSync{}));
+	EXPECT_FALSE(TCmd::RequiresFrame(TCmd::SCommand_MultiSampling{}));
+	EXPECT_FALSE(TCmd::RequiresFrame(TCmd::SCommand_RenderTarget_ReadbackFlush{}));
+	TCmd::SCommand_Update_Viewport Viewport;
+	EXPECT_TRUE(TCmd::RequiresFrame(Viewport));
+	Viewport.m_ByResize = true;
+	EXPECT_FALSE(TCmd::RequiresFrame(Viewport));
+
+	bool Swapped = false;
+	TCmd::SCommand_TrySwapAndScreenshot Screenshot;
+	TCmd::SCommand_TrySwapAndReadPixel Pixel;
+	Screenshot.m_pSwapped = Pixel.m_pSwapped = &Swapped;
+	EXPECT_TRUE(TCmd::RequiresFrame(Screenshot));
+	EXPECT_TRUE(TCmd::RequiresFrame(Pixel));
+	Swapped = true;
+	EXPECT_FALSE(TCmd::RequiresFrame(Screenshot));
+	EXPECT_FALSE(TCmd::RequiresFrame(Pixel));
+	EXPECT_TRUE(TCmd::RequiresFrame(TCmd::SCommand_Clear{}));
+	EXPECT_TRUE(TCmd::RequiresFrame(TCmd::SCommand_Swap{}));
+}
+
+TEST(GraphicsFrameCommands, RecyclingWorldBufferClearsContinuationAndPresentationState)
+{
+	CCommandBuffer Commands(256, 128);
+	Commands.m_ContinuesOnOverlay = true;
+	Commands.m_FramePresented = true;
+	Commands.Reset();
+	EXPECT_FALSE(Commands.m_ContinuesOnOverlay);
+	EXPECT_FALSE(Commands.m_FramePresented);
+}

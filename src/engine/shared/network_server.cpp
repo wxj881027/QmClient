@@ -92,6 +92,7 @@ int CNetServer::SetCallbacks(NETFUNC_NEWCLIENT pfnNewClient, NETFUNC_NEWCLIENT_N
 
 void CNetServer::Close()
 {
+	m_PacketChunkUnpacker.Reset();
 	if(!m_Socket)
 	{
 		return;
@@ -361,8 +362,7 @@ void CNetServer::SendMsgs(NETADDR &Addr, const CPacker **ppMsgs, int Num)
 // connection-less msg packet without token-support
 void CNetServer::OnPreConnMsg(NETADDR &Addr, CNetPacketConstruct &Packet, int Slot)
 {
-	bool IsCtrl = Packet.m_Flags & NET_PACKETFLAG_CONTROL;
-	int CtrlMsg = Packet.m_aChunkData[0];
+	const bool IsCtrl = (Packet.m_Flags & NET_PACKETFLAG_CONTROL) != 0;
 
 	// 官方 7131ad28b：只处理新连接或还没完成 token 握手的连接
 	const bool NewAuthOrRejoin = Slot == -1 || m_aSlots[Slot].m_Connection.SecurityToken() == NET_SECURITY_TOKEN_UNKNOWN ||
@@ -370,7 +370,7 @@ void CNetServer::OnPreConnMsg(NETADDR &Addr, CNetPacketConstruct &Packet, int Sl
 	if(!NewAuthOrRejoin)
 		return;
 
-	if(IsCtrl && CtrlMsg == NET_CTRLMSG_CONNECT)
+	if(IsCtrl && Packet.m_aChunkData[0] == NET_CTRLMSG_CONNECT)
 	{
 		if(g_Config.m_SvVanillaAntiSpoof && g_Config.m_Password[0] == '\0')
 		{
@@ -479,7 +479,7 @@ void CNetServer::OnPreConnMsg(NETADDR &Addr, CNetPacketConstruct &Packet, int Sl
 	else if(!IsCtrl && g_Config.m_SvVanillaAntiSpoof && g_Config.m_Password[0] == '\0')
 	{
 		// The chunk header is two bytes, three for vital chunks.
-		if(Packet.m_DataSize < 2)
+		if(Packet.m_DataSize < 2 || (Packet.m_DataSize < 3 && ((Packet.m_aChunkData[0] >> 6) & NET_CHUNKFLAG_VITAL)))
 			return;
 		CNetChunkHeader Header;
 		unsigned char *pData = Header.Unpack(Packet.m_aChunkData);
@@ -810,13 +810,15 @@ int CNetServer::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken)
 			AllowDecompression = true;
 		}
 
+		// 模拟延迟包来自本次调用的栈存储，统一解包到能跨次收包保留的分块缓冲。
+		auto &Packet = m_PacketChunkUnpacker.BeginPacket();
 		bool Decompressed = false;
-		const int UnpackResult = CNetBase::UnpackPacket(pData, Bytes, &m_RecvBuffer, Sixup, AllowDecompression, &Token, pResponseToken, &Decompressed);
+		const int UnpackResult = CNetBase::UnpackPacket(pData, Bytes, &Packet, Sixup, AllowDecompression, &Token, pResponseToken, &Decompressed);
 		if(Slot == -1 && Decompressed)
 			m_NumPreConnDecompress++;
 		if(UnpackResult == 0)
 		{
-			if(m_RecvBuffer.m_Flags & NET_PACKETFLAG_CONNLESS)
+			if(Packet.m_Flags & NET_PACKETFLAG_CONNLESS)
 			{
 				if(Sixup && Token != GetToken(Addr) && Token != GetGlobalToken())
 				{
@@ -826,12 +828,12 @@ int CNetServer::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken)
 				pChunk->m_Flags = NETSENDFLAG_CONNLESS;
 				pChunk->m_ClientId = -1;
 				pChunk->m_Address = Addr;
-				pChunk->m_DataSize = m_RecvBuffer.m_DataSize;
-				pChunk->m_pData = m_RecvBuffer.m_aChunkData;
-				if(m_RecvBuffer.m_Flags & NET_PACKETFLAG_EXTENDED)
+				pChunk->m_DataSize = Packet.m_DataSize;
+				pChunk->m_pData = Packet.m_aChunkData;
+				if(Packet.m_Flags & NET_PACKETFLAG_EXTENDED)
 				{
 					pChunk->m_Flags |= NETSENDFLAG_EXTENDED;
-					mem_copy(pChunk->m_aExtraData, m_RecvBuffer.m_aExtraData, sizeof(pChunk->m_aExtraData));
+					mem_copy(pChunk->m_aExtraData, Packet.m_aExtraData, sizeof(pChunk->m_aExtraData));
 				}
 				return 1;
 			}
@@ -839,33 +841,26 @@ int CNetServer::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken)
 			{
 				// 官方 7131ad28b：控制消息不再区分“已有连接/新连接”，
 				// 统一按包类型处理，并把 Slot 传下去以支持重连
-				const bool Control = (m_RecvBuffer.m_Flags & NET_PACKETFLAG_CONTROL) != 0;
+				const bool Control = (Packet.m_Flags & NET_PACKETFLAG_CONTROL) != 0;
 				if(Sixup && Control)
 				{
 					// got 0.7 control msg
-					if(OnSixupCtrlMsg(Addr, pChunk, m_RecvBuffer.m_aChunkData[0], m_RecvBuffer, *pResponseToken, Token, Slot) == 1)
+					if(OnSixupCtrlMsg(Addr, pChunk, Packet.m_aChunkData[0], Packet, *pResponseToken, Token, Slot) == 1)
 						return 1;
 				}
-				else if(IsDDNetControlMsg(&m_RecvBuffer) && Control)
+				else if(Control && IsDDNetControlMsg(&Packet))
 				{
 					// got ddnet control msg
-					OnTokenCtrlMsg(Addr, m_RecvBuffer.m_aChunkData[0], m_RecvBuffer, Slot);
+					OnTokenCtrlMsg(Addr, Packet.m_aChunkData[0], Packet, Slot);
 				}
 				else
 				{
 					// got connection-less ctrl or sys msg
-					OnPreConnMsg(Addr, m_RecvBuffer, Slot);
+					OnPreConnMsg(Addr, Packet, Slot);
 				}
 
-				if(Slot != -1 && m_aSlots[Slot].m_Connection.Feed(&m_RecvBuffer, &Addr, Token, *pResponseToken))
-				{
-					if(!Control &&
-						m_RecvBuffer.m_DataSize > 0 &&
-						m_RecvBuffer.m_NumChunks > 0)
-					{
-						m_PacketChunkUnpacker.FeedPacket(Addr, m_RecvBuffer, &m_aSlots[Slot].m_Connection, Slot);
-					}
-				}
+				if(Slot != -1)
+					m_PacketChunkUnpacker.AcceptPacket(Addr, m_aSlots[Slot].m_Connection, Slot, Token, *pResponseToken);
 			}
 		}
 	}

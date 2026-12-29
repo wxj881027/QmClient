@@ -137,6 +137,8 @@ public:
 	size_t m_CommandCount = 0;
 	size_t m_RenderCallCount = 0;
 	bool m_FramePresented = false;
+	// 前半段交给图形线程后，同一帧还会提交界面。后端可保留正在录制的编码器。
+	bool m_ContinuesOnOverlay = false;
 
 	CBuffer m_DataBuffer;
 
@@ -988,6 +990,35 @@ public:
 		bool m_ByResize = false; // resized by an resize event.. a hint to make clear that the viewport update can be deferred if wanted
 	};
 
+	// 只处理控制消息、已提交的读回时，不领取窗口图像，不占用新的 GPU 帧槽。
+	static bool RequiresFrame(const SCommand &Command)
+	{
+		switch(Command.m_Cmd)
+		{
+		case CMD_SIGNAL:
+		case CMD_WINDOW_CREATE_NTF:
+		case CMD_WINDOW_DESTROY_NTF:
+		case CMD_RENDER_TARGET_READBACK_FLUSH:
+		case CMD_VSYNC:
+		case CMD_MULTISAMPLING:
+			return false;
+		case CMD_UPDATE_VIEWPORT:
+			return !static_cast<const SCommand_Update_Viewport &>(Command).m_ByResize;
+		case CMD_TRY_SWAP_AND_READ_PIXEL:
+		{
+			const auto *pSwapped = static_cast<const SCommand_TrySwapAndReadPixel &>(Command).m_pSwapped;
+			return !pSwapped || !*pSwapped;
+		}
+		case CMD_TRY_SWAP_AND_SCREENSHOT:
+		{
+			const auto *pSwapped = static_cast<const SCommand_TrySwapAndScreenshot &>(Command).m_pSwapped;
+			return !pSwapped || !*pSwapped;
+		}
+		default:
+			return Command.m_Cmd < CMD_COUNT;
+		}
+	}
+
 	struct SCommand_Texture_Create : public SCommand_Upload
 	{
 		SCommand_Texture_Create() :
@@ -1546,6 +1577,7 @@ public:
 		m_CommandCount = 0;
 		m_RenderCallCount = 0;
 		m_FramePresented = false;
+		m_ContinuesOnOverlay = false;
 	}
 
 	void AddRenderCalls(size_t RenderCallCountToAdd)

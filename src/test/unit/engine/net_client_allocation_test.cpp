@@ -140,14 +140,18 @@ TEST_F(NetClientAllocation, ConnlessQueueAllocationFailureSkipsTokenRequestAndAl
 	Packet.m_DataSize = sizeof(aPayload);
 	Packet.m_pData = aPayload;
 
-	bool AllocationFailed;
+	// 有效载荷和排队记录中的任一分配失败都不能留下半份请求。
+	for(size_t BeforeFailure : {0u, 1u})
 	{
-		CPredictionAllocationFailure Failure;
-		m_Client.Send(&Packet);
-		AllocationFailed = Failure.Triggered();
+		bool AllocationFailed;
+		{
+			CPredictionAllocationFailure Failure(BeforeFailure);
+			m_Client.Send(&Packet);
+			AllocationFailed = Failure.Triggered();
+		}
+		ASSERT_TRUE(AllocationFailed);
+		EXPECT_EQ(net_socket_read_wait(pReceiver.get(), std::chrono::nanoseconds::zero()), 0);
 	}
-	ASSERT_TRUE(AllocationFailed);
-	EXPECT_EQ(net_socket_read_wait(pReceiver.get(), std::chrono::nanoseconds::zero()), 0);
 
 	EXPECT_EQ(m_Client.Send(&Packet), 0);
 	EXPECT_EQ(net_socket_read_wait(pReceiver.get(), std::chrono::seconds(1)), 1);

@@ -374,52 +374,41 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 
 		SECURITY_TOKEN Token;
 		bool PacketSixup = Sixup;
-		auto &Packet = m_PacketChunkUnpacker.BeginPacket();
-		if(CNetBase::UnpackPacket(pData, Bytes, &Packet, PacketSixup, true, &Token, pResponseToken) == 0)
+		const auto Packet = m_PacketChunkUnpacker.ReadPacket(pData, Bytes, PacketSixup, &Token, pResponseToken);
+		if(!Packet)
+			continue;
+		if(PacketSixup)
+			Addr.type |= NETTYPE_TW7;
+
+		if(Packet->m_Flags & NET_PACKETFLAG_CONNLESS)
 		{
-			if(PacketSixup)
+			pChunk->m_Flags = NETSENDFLAG_CONNLESS;
+			pChunk->m_ClientId = -1;
+			pChunk->m_Address = Addr;
+			pChunk->m_DataSize = static_cast<int>(Packet->m_Data.size());
+			pChunk->m_pData = Packet->m_Data.data();
+			if(Packet->m_Flags & NET_PACKETFLAG_EXTENDED)
 			{
-				Addr.type |= NETTYPE_TW7;
+				pChunk->m_Flags |= NETSENDFLAG_EXTENDED;
+				mem_copy(pChunk->m_aExtraData, Packet->m_pExtraData, sizeof(pChunk->m_aExtraData));
 			}
-			if(Packet.m_Flags & NET_PACKETFLAG_CONNLESS)
-			{
-				pChunk->m_Flags = NETSENDFLAG_CONNLESS;
-				pChunk->m_ClientId = -1;
-				pChunk->m_Address = Addr;
-				pChunk->m_DataSize = Packet.m_DataSize;
-				pChunk->m_pData = Packet.m_aChunkData;
-				if(Packet.m_Flags & NET_PACKETFLAG_EXTENDED)
-				{
-					pChunk->m_Flags |= NETSENDFLAG_EXTENDED;
-					mem_copy(pChunk->m_aExtraData, Packet.m_aExtraData, sizeof(pChunk->m_aExtraData));
-				}
-				return 1;
-			}
-			else
-			{
-				const bool Control = (Packet.m_Flags & NET_PACKETFLAG_CONTROL) != 0;
-				if(PacketSixup &&
-					Control &&
-					Packet.m_DataSize >= 1 + (int)sizeof(SECURITY_TOKEN) &&
-					Packet.m_aChunkData[0] == protocol7::NET_CTRLMSG_TOKEN)
-				{
-					m_TokenCache.AddToken(&Addr, *pResponseToken);
-				}
-				if(m_Connection.State() != CNetConnection::EState::OFFLINE &&
-					m_Connection.State() != CNetConnection::EState::ERROR &&
-					m_Connection.Feed(&Packet, &Addr, Token, *pResponseToken))
-				{
-					m_QosPeerValidated = true;
-					// 首个有效响应确定服务器地址后再创建仅针对该目标的 QoS flow。
-					TryConfigureQos();
-					if(!Control &&
-						Packet.m_DataSize > 0 &&
-						Packet.m_NumChunks > 0)
-					{
-						m_PacketChunkUnpacker.CommitPacket(Addr, &m_Connection, 0);
-					}
-				}
-			}
+			return 1;
+		}
+
+		if(PacketSixup &&
+			(Packet->m_Flags & NET_PACKETFLAG_CONTROL) &&
+			Packet->m_Data.size() >= 1 + sizeof(SECURITY_TOKEN) &&
+			Packet->m_Data[0] == protocol7::NET_CTRLMSG_TOKEN)
+		{
+			m_TokenCache.AddToken(&Addr, *pResponseToken);
+		}
+		if(m_Connection.State() != CNetConnection::EState::OFFLINE &&
+			m_Connection.State() != CNetConnection::EState::ERROR &&
+			m_PacketChunkUnpacker.AcceptPacket(Addr, m_Connection, 0, Token, *pResponseToken))
+		{
+			m_QosPeerValidated = true;
+			// 首个有效响应确定服务器地址后再创建仅针对该目标的 QoS flow。
+			TryConfigureQos();
 		}
 	}
 }

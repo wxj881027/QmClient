@@ -1236,7 +1236,7 @@ private:
 		VkSemaphore m_BusyAcquire = VK_NULL_HANDLE;
 		VkFence m_SubmitFence = VK_NULL_HANDLE;
 		SWindowTransfer m_WindowTransfer;
-		VkFence m_UploadFence = VK_NULL_HANDLE;
+		uint64_t m_Submission = 0;
 		uint64_t m_InFlightFrame = 0;
 
 		std::vector<SDelayedBufferCleanupItem> m_vDelayedBuffers;
@@ -1245,6 +1245,15 @@ private:
 		VkCommandBuffer &Upload() { return m_aPrimary[0]; }
 		VkCommandBuffer &Draw() { return m_aPrimary[1]; }
 	};
+	CQmVulkanQueueProgress m_GraphicsProgress;
+	// 窗口暂停时沿用当前槽位，最多保留一批传输，恢复前必须归还。
+	enum class EPausedUpload
+	{
+		IDLE,
+		CHANGED,
+		SUBMITTED,
+	};
+	EPausedUpload m_PausedUpload = EPausedUpload::IDLE;
 	std::vector<SFrameResources> m_vFrames;
 	SFrameResources &CurrentFrame() { return m_vFrames[m_CurImageIndex]; }
 	std::vector<VkCommandBuffer> m_vHelperThreadDrawCommandBuffers;
@@ -1746,6 +1755,15 @@ protected:
 		});
 	}
 
+	[[nodiscard]] bool WaitGraphicsSubmission(size_t Image, EGfxErrorType ErrorType, const char *pMessage)
+	{
+		const auto &Frame = m_vFrames[Image];
+		const VkResult Result = m_GraphicsProgress.Observe(Frame.m_Submission, [&] {
+			return WaitForFences(1, &Frame.m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max());
+		});
+		return CheckVulkanResult(Result, ErrorType, pMessage);
+	}
+
 	[[nodiscard]] bool WaitTargetReadback(CGraphicsTargetReadback &Request)
 	{
 		if(!Request.Pending())
@@ -1765,8 +1783,7 @@ protected:
 			return false;
 		}
 		const size_t Image = *Request.SubmittedImage();
-		if(!CheckVulkanResult(WaitForFences(1, &m_vFrames[Image].m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()),
-			   GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for render target readback failed."))
+		if(!WaitGraphicsSubmission(Image, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for render target readback failed."))
 		{
 			Request.Cancel();
 			return false;
@@ -1841,8 +1858,7 @@ protected:
 		auto &Frame = m_vFrames[Slot];
 		if(Frame.m_WindowTransfer.m_Ready)
 			return true;
-		return CheckVulkanResult(WaitForFences(1, &Frame.m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()),
-			       GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for window readback failed.") &&
+		return WaitGraphicsSubmission(Slot, GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for window readback failed.") &&
 		       PublishWindowReadback(Slot);
 	}
 
@@ -2204,7 +2220,7 @@ protected:
 	{
 		if(FrameImageIndex >= m_vFrames.size())
 			return;
-		// 旧帧的栅栏不覆盖其他帧，更不覆盖仍然在录制的命令。
+		// 只回收已确认完成的提交所属的资源，不影响录制中或后续提交的命令。
 		m_RetiredRenderTargets.Reclaim(FrameImageIndex, [this, FrameImageIndex](SRenderTarget &Target) {
 			DestroyRenderTarget(Target, FrameImageIndex);
 		});
@@ -2381,22 +2397,6 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool ExecuteMemoryCommandBuffer()
-	{
-		auto &Frame = CurrentFrame();
-		if(!Frame.m_RecordingUpload)
-			return true;
-		if(!EndUploadCommands())
-			return false;
-		VkSubmitInfo SubmitInfo{};
-		SubmitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-		SubmitInfo.commandBufferCount = 1;
-		SubmitInfo.pCommandBuffers = &Frame.Upload();
-		return CheckVulkanResult(vkResetFences(m_VKDevice, 1, &Frame.m_UploadFence), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Resetting memory command buffer fence failed.") &&
-			CheckVulkanResult(QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, Frame.m_UploadFence), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Submitting memory command buffer failed.") &&
-			CheckVulkanResult(WaitForFences(1, &Frame.m_UploadFence, VK_TRUE, std::numeric_limits<uint64_t>::max()), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for memory command buffer failed.");
-	}
-
 	// 同一张交换链图像可能有多段录制。首段消费 acquire 信号，只有最后一段发出呈现信号。
 	[[nodiscard]] bool SubmitGraphicsCommands(bool FinalSegment)
 	{
@@ -2434,6 +2434,7 @@ protected:
 				m_QmDeferredDeviceLoss.Report();
 			return CheckVulkanResult(Result, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "vkQueueSubmit (frame) failed.");
 		}
+		Frame.m_Submission = m_GraphicsProgress.Submitted();
 		m_AcquireSemaphoreConsumed = true;
 		m_TargetReadbacks.Submit(m_CurImageIndex);
 		if(FinalSegment)
@@ -2628,6 +2629,9 @@ protected:
 				return false;
 		}
 
+		// 无需重建交换链的恢复路径也必须先结束对当前槽的借用。
+		if(m_PausedUpload == EPausedUpload::SUBMITTED && !RetirePausedUpload(true))
+			return false;
 		uint32_t ImageIndex = 0;
 		auto Acquire = [this, &ImageIndex] {
 			if(m_Headless)
@@ -2680,7 +2684,7 @@ protected:
 		auto &Frame = CurrentFrame();
 		if(Frame.m_InFlightFrame != 0)
 		{
-			if(!CheckVulkanResult(WaitForFences(1, &Frame.m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "vkWaitForFences (swapchain image) failed."))
+			if(!WaitGraphicsSubmission(m_CurImageIndex, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "vkWaitForFences (swapchain image) failed."))
 				return false;
 			Frame.m_InFlightFrame = 0;
 			RecycleFrameStreams(m_CurImageIndex);
@@ -2700,35 +2704,31 @@ protected:
 		ReadMemoryTimestampQuery(m_CurImageIndex);
 
 		++m_CurFrame;
-		// 部分窗口系统会长时间不归还某一张图像。只轮询尚有提交的槽位，完成后立即回收。
-		for(size_t FrameImageIndex = 0; FrameImageIndex < m_vFrames.size(); ++FrameImageIndex)
+		// 窗口系统未必按提交顺序归还图像。先复用已知安全的帧页，仅在有读回或
+		// 长期未归还时查询其余栅栏。完成图形命令不会提前归还呈现信号量。
+		for(size_t Image = 0; Image < m_vFrames.size(); ++Image)
 		{
-			auto &IdleFrame = m_vFrames[FrameImageIndex];
-			const bool Reclaim = IdleFrame.m_InFlightFrame != 0 && m_CurFrame - IdleFrame.m_InFlightFrame > m_SwapChainImageCount;
-			if(Reclaim || IdleFrame.m_WindowTransfer.m_Request || m_TargetReadbacks.SubmittedFor(FrameImageIndex))
+			auto &Idle = m_vFrames[Image];
+			if(!Idle.m_InFlightFrame)
+				continue;
+			if(!m_GraphicsProgress.Complete(Idle.m_Submission))
 			{
-				const VkResult UnusedFrameFenceStatus = vkGetFenceStatus(m_VKDevice, m_vFrames[FrameImageIndex].m_SubmitFence);
-				if(UnusedFrameFenceStatus == VK_NOT_READY)
+				if(m_CurFrame - Idle.m_InFlightFrame <= m_SwapChainImageCount &&
+					!Idle.m_WindowTransfer.m_Request && !m_TargetReadbacks.SubmittedFor(Image))
 					continue;
-				if(UnusedFrameFenceStatus != VK_SUCCESS)
-				{
-					const char *pCritErrorMsg = CheckVulkanCriticalError(UnusedFrameFenceStatus);
-					if(pCritErrorMsg != nullptr)
-						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed.", pCritErrorMsg);
-					else
-						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed.");
-					return false;
-				}
-				if((IdleFrame.m_WindowTransfer.m_Request && !PublishWindowReadback(FrameImageIndex)) || !PublishTargetReadback(FrameImageIndex))
-					return false;
-				if(!Reclaim)
+				const VkResult Status = m_GraphicsProgress.Observe(Idle.m_Submission, [&] { return vkGetFenceStatus(m_VKDevice, Idle.m_SubmitFence); });
+				if(Status == VK_NOT_READY)
 					continue;
-				ReadFrameTimestampQuery(FrameImageIndex);
-				ReadMemoryTimestampQuery(FrameImageIndex);
-				ClearFrameData(FrameImageIndex);
-				RecycleFrameStreams(FrameImageIndex);
-				IdleFrame.m_InFlightFrame = 0;
+				if(!CheckVulkanResult(Status, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed."))
+					return false;
 			}
+			if((Idle.m_WindowTransfer.m_Request && !PublishWindowReadback(Image)) || !PublishTargetReadback(Image))
+				return false;
+			ReadFrameTimestampQuery(Image);
+			ReadMemoryTimestampQuery(Image);
+			ClearFrameData(Image);
+			RecycleFrameStreams(Image);
+			Idle.m_InFlightFrame = 0;
 		}
 
 		// 短时爆发结束后逐步释放未复用的页，避免集中销毁产生新的帧时间尖峰。
@@ -2773,18 +2773,60 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool PureMemoryFrame()
+	void ReleasePausedResources()
 	{
-		// 提交传输命令前，先把非一致性 staging 内存中的写入刷给 GPU。
-		UploadFrameStreams();
-		if(m_HasError || !ExecuteMemoryCommandBuffer())
-			return false;
-
-		// 暂停期间没有图形提交，只归还未提交的临时页，上一帧的图像可能仍在途。
+		m_PausedUpload = EPausedUpload::IDLE;
+		// 暂停时仍可能创建一次性顶点缓冲，它们使用几何页而非传输页。
 		for(auto &Stream : m_vFrameStreams)
 			Stream.DiscardRecording();
 		ClearFrameMemoryUsage();
+	}
 
+	[[nodiscard]] bool RetirePausedUpload(bool Wait)
+	{
+		if(m_PausedUpload != EPausedUpload::SUBMITTED)
+			return true;
+		auto &Frame = CurrentFrame();
+		const auto Status = m_GraphicsProgress.Observe(Frame.m_Submission, [&] {
+			return Wait ? WaitForFences(1, &Frame.m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()) :
+				      vkGetFenceStatus(m_VKDevice, Frame.m_SubmitFence);
+		});
+		if(!Wait && Status == VK_NOT_READY)
+			return true;
+		if(!CheckVulkanResult(Status, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for memory command buffer failed."))
+			return false;
+		ReadMemoryTimestampQuery(m_CurImageIndex);
+		ReleasePausedResources();
+		return true;
+	}
+
+	[[nodiscard]] bool PureMemoryFrame()
+	{
+		// 最小化时，空交换只轮询上一批。下一批确实需要重用上传区时再等待。
+		if(m_PausedUpload == EPausedUpload::SUBMITTED)
+			return RetirePausedUpload(false);
+		auto &Frame = CurrentFrame();
+		if(!Frame.m_RecordingUpload)
+		{
+			if(m_PausedUpload == EPausedUpload::CHANGED)
+				ReleasePausedResources();
+			return true;
+		}
+
+		// 暂停与显示互斥。复用图形提交栅栏，但保留独立的提交编号和读回状态。
+		UploadFrameStreams();
+		if(m_HasError || !EndUploadCommands() ||
+			!WaitGraphicsSubmission(m_CurImageIndex, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for the last frame before a paused upload failed."))
+			return false;
+		VkSubmitInfo SubmitInfo{};
+		SubmitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		SubmitInfo.commandBufferCount = 1;
+		SubmitInfo.pCommandBuffers = &Frame.Upload();
+		if(!CheckVulkanResult(vkResetFences(m_VKDevice, 1, &Frame.m_SubmitFence), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Resetting memory command buffer fence failed.") ||
+			!CheckVulkanResult(QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, Frame.m_SubmitFence), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Submitting memory command buffer failed."))
+			return false;
+		Frame.m_Submission = m_GraphicsProgress.Submitted();
+		m_PausedUpload = EPausedUpload::SUBMITTED;
 		return true;
 	}
 
@@ -6184,8 +6226,7 @@ public:
 		{
 			if(vkCreateSemaphore(m_VKDevice, &CreateSemaphoreInfo, nullptr, &Frame.m_PresentReady) != VK_SUCCESS ||
 				vkCreateSemaphore(m_VKDevice, &CreateSemaphoreInfo, nullptr, &Frame.m_BusyAcquire) != VK_SUCCESS ||
-				vkCreateFence(m_VKDevice, &FenceInfo, nullptr, &Frame.m_SubmitFence) != VK_SUCCESS ||
-				vkCreateFence(m_VKDevice, &FenceInfo, nullptr, &Frame.m_UploadFence) != VK_SUCCESS)
+				vkCreateFence(m_VKDevice, &FenceInfo, nullptr, &Frame.m_SubmitFence) != VK_SUCCESS)
 			{
 				SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating swap chain sync objects(fences, semaphores) failed.");
 				return false;
@@ -6205,8 +6246,6 @@ public:
 				vkDestroySemaphore(m_VKDevice, std::exchange(Frame.m_PresentReady, VkSemaphore{}), nullptr);
 			if(Frame.m_SubmitFence != VK_NULL_HANDLE)
 				vkDestroyFence(m_VKDevice, std::exchange(Frame.m_SubmitFence, VkFence{}), nullptr);
-			if(Frame.m_UploadFence != VK_NULL_HANDLE)
-				vkDestroyFence(m_VKDevice, std::exchange(Frame.m_UploadFence, VkFence{}), nullptr);
 		}
 		if(m_AcquireImageSemaphore != VK_NULL_HANDLE)
 			vkDestroySemaphore(m_VKDevice, m_AcquireImageSemaphore, nullptr);
@@ -6322,6 +6361,7 @@ public:
 		m_TargetReadbacks.Reset([this](auto &Buffer) { DestroyReadbackBuffer(Buffer, m_CurImageIndex); });
 		m_vFrameStreams.clear();
 		m_vStreamWrites.clear();
+		m_PausedUpload = EPausedUpload::IDLE;
 
 		for(size_t i = 0; i < m_vFrames.size(); ++i)
 		{
@@ -6413,7 +6453,7 @@ public:
 	int RecreateSwapChain()
 	{
 		if(m_Headless)
-			return 0;
+			return RetirePausedUpload(true) ? 0 : -1;
 		const int64_t QmRecreateStart = time_get();
 		m_PresentedSlot.reset();
 		VkResult WaitIdleResult = DeviceWaitIdle();
@@ -6437,7 +6477,7 @@ public:
 		}
 
 		// 已在帧边界等到设备空闲。即使交换链图像数不变，也要在申请新附件前归还旧目标。
-		if(!PublishIdleTargetReadbacks())
+		if(!RetirePausedUpload(true) || !PublishIdleTargetReadbacks())
 			return -1;
 		ReclaimRenderTargetsAfterGraphicsIdle();
 		const uint32_t OldSwapChainImageCount = m_SwapChainImageCount;
@@ -7852,6 +7892,8 @@ public:
 			return VK_ERROR_DEVICE_LOST;
 		const auto StartTime = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
 		VkResult Result = vkDeviceWaitIdle(m_VKDevice);
+		if(Result == VK_SUCCESS)
+			m_GraphicsProgress.MarkIdle();
 		if(m_FrameProfilingActive)
 			m_FrameProfileStats.m_CPUDeviceWaitTime += time_get_nanoseconds() - StartTime;
 		m_FrameProfileStats.m_DeviceWaits++;
@@ -7892,8 +7934,10 @@ public:
 	{
 		const auto *pCommand = static_cast<const TCommand *>(pBase);
 		m_FrameProfileStats.m_RenderCommands += InstanceCount;
+		if(m_RenderingPaused)
+			return RUN_COMMAND_COMMAND_HANDLED;
 		const size_t Thread = m_RenderScheduler.ThreadIndex(m_ForceSingleThreadedRender || m_RenderTargetActive);
-		const bool Queue = Thread != 0 && !m_RenderingPaused;
+		const bool Queue = Thread != 0;
 		SRenderCommandExecuteBuffer Local;
 		auto &Buffer = Queue ?
 			static_cast<SRenderCommandExecuteBuffer &>(m_vWorkerBatches[Thread - 1].m_vDraws.emplace_back()) : Local;
@@ -7907,8 +7951,6 @@ public:
 		++m_FrameProfileStats.m_CommandPrepares;
 		m_RenderScheduler.RecordDrawCalls(Buffer.m_EstimatedRenderCallCount);
 
-		if(m_RenderingPaused)
-			return RUN_COMMAND_COMMAND_HANDLED;
 		if(!Queue)
 		{
 			const auto Start = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
@@ -7933,6 +7975,12 @@ public:
 	[[nodiscard]] bool ExecuteImmediate(const CCommandBuffer::SCommand *pCommand)
 	{
 		using TCmd = CCommandBuffer;
+		if(m_RenderingPaused && QmVulkanChangesResources(pCommand->m_Cmd))
+		{
+			if(!RetirePausedUpload(true))
+				return false;
+			m_PausedUpload = EPausedUpload::CHANGED;
+		}
 		switch(pCommand->m_Cmd)
 		{
 		case TCmd::CMD_TEXTURE_CREATE:
@@ -8017,6 +8065,11 @@ public:
 		using TVulkan = CCommandProcessorFragment_Vulkan;
 		switch(pCommand->m_Cmd)
 		{
+		case TCmd::CMD_SIGNAL:
+			// 信号交给通用处理器。工作线程须先用完此前的命令数据。
+			if(m_UsedWorkerCount)
+				FinishRenderThreads();
+			return m_HasError ? RUN_COMMAND_COMMAND_ERROR : RUN_COMMAND_COMMAND_UNHANDLED;
 		case TCmd::CMD_CLEAR:
 			return DispatchDraw<TCmd::SCommand_Clear, &TVulkan::Cmd_Clear_FillExecuteBuffer, &TVulkan::Cmd_Clear>(pCommand);
 		case TCmd::CMD_RENDER:
@@ -8078,22 +8131,13 @@ public:
 		// 图形故障后仍须执行 POST_SHUTDOWN：它会 join 渲染工作线程。
 		// 否则处理器析构时，仍可 join 的 std::thread 会触发 std::terminate。
 		const bool PostShutdown = pBaseCommand->m_Cmd == CCommandProcessorFragment_GLBase::CMD_POST_SHUTDOWN;
-		const bool LifecycleCommand = PostShutdown || pBaseCommand->m_Cmd == CCommandProcessorFragment_GLBase::CMD_SHUTDOWN ||
-					      pBaseCommand->m_Cmd == CCommandBuffer::CMD_WINDOW_DESTROY_NTF || pBaseCommand->m_Cmd == CCommandBuffer::CMD_WINDOW_CREATE_NTF;
 		if(m_HasError && !PostShutdown)
 		{
 			// ignore all further commands
 			return ERunCommandReturnTypes::RUN_COMMAND_COMMAND_ERROR;
 		}
 
-		// 已提交的离屏读回或同一次呈现的重复取色不需要提前获取下一张窗口图像。
-		using TCmd = CCommandBuffer;
-		const auto AlreadyPresented = [](const auto *pCommand) { return pCommand->m_pSwapped && *pCommand->m_pSwapped; };
-		const bool ReadSubmitted = !m_FramePrepared && (pBaseCommand->m_Cmd == TCmd::CMD_RENDER_TARGET_READBACK_FLUSH ||
-								       (pBaseCommand->m_Cmd == TCmd::CMD_TRY_SWAP_AND_READ_PIXEL && AlreadyPresented(static_cast<const TCmd::SCommand_TrySwapAndReadPixel *>(pBaseCommand))) ||
-								       (pBaseCommand->m_Cmd == TCmd::CMD_TRY_SWAP_AND_SCREENSHOT && AlreadyPresented(static_cast<const TCmd::SCommand_TrySwapAndScreenshot *>(pBaseCommand))));
-
-		if(!LifecycleCommand && m_VulkanInitializationComplete && !m_RenderingPaused && !m_FramePrepared && !ReadSubmitted)
+		if(m_VulkanInitializationComplete && !m_RenderingPaused && !m_FramePrepared && CCommandBuffer::RequiresFrame(*pBaseCommand))
 		{
 			// StartCommands 已经把本命令缓冲的统计计入当前帧；
 			// PrepareFrame 会重置帧画像，这里在成功准备后补回，避免丢计数。
@@ -9101,8 +9145,6 @@ public:
 		// 只在分派线程访问纹理表，录制线程使用本段已解析的句柄，避免纹理表扩容竞争。
 		ExecBuffer.m_IndexBuffer = pBatch->m_GridDivisions ? m_IndexBuffer : RenderIndexBuffer();
 		ExecBuffer.m_EstimatedRenderCallCount = 1;
-		if(m_RenderingPaused)
-			return;
 		ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
 		const size_t Mode = GetAddressModeIndex(pCommand->m_State);
 		if(!pBatch->m_NumTextures || pBatch->m_NumTextures > m_SpriteTextureSlots)

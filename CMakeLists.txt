@@ -5912,6 +5912,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_community_icon_store_test.cpp
     src/test/integration/client/emoticon_collision_inputs_test.cpp
     src/test/integration/client/spectator_selection_inputs_test.cpp
+    src/test/integration/qmclient/client/qm_extension_players_test.cpp
     src/test/integration/client/practice_gun_settings_test.cpp
     src/test/integration/client/vote_option_packet_test.cpp
     src/test/integration/client/translated_game_message_test.cpp
@@ -8120,6 +8121,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/engine/client/sqlite.cpp
       src/test/unit/engine/recent_glyph_cache_test.cpp
       src/test/integration/qmclient/client/qm_warlist_cache_prepare_test.cpp
+      src/test/integration/qmclient/client/qm_warlist_players_test.cpp
       src/test/integration/qmclient/settings/qm_warlist_card_form_test.cpp
       src/test/unit/qmclient/settings/qm_warlist_card_layout_test.cpp
       src/game/client/components/qmclient/warlist_model.cpp

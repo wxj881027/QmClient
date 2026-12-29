@@ -140,7 +140,10 @@ private:
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 	void WaitForIdleLocked(std::unique_lock<std::mutex> &Lock);
 	std::mutex m_BufferSwapMutex;
-	std::condition_variable m_BufferSwapCond;
+	// 提交只唤醒图形线程。归还缓冲只唤醒确实在等待完成的调用方。
+	std::condition_variable m_WorkReady;
+	std::condition_variable m_BufferReturned;
+	unsigned m_IdleWaiters = 0;
 	CCommandBuffer *m_pBuffer;
 	CCommandBuffer *m_pFrameEnd = nullptr;
 	bool m_Started = false;

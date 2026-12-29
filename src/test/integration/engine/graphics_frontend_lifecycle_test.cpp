@@ -267,6 +267,7 @@ TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyO
 		m_pGraphics->SubmitWorldCommands();
 		const auto *pWorld = m_Probe.m_pSubmitted;
 		ASSERT_NE(pWorld, nullptr);
+		EXPECT_TRUE(pWorld->m_ContinuesOnOverlay);
 		m_pGraphics->QuadsBegin();
 		m_pGraphics->QuadsDrawTL(&Hud, 1);
 		m_pGraphics->QuadsEnd();
@@ -279,6 +280,7 @@ TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyO
 		m_pGraphics->Swap(Frame);
 		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
 		ASSERT_NE(m_Probe.m_pSubmitted, pWorld);
+		EXPECT_FALSE(m_Probe.m_pSubmitted->m_ContinuesOnOverlay);
 		const auto *pFirst = m_Probe.m_pSubmitted->Head();
 		ASSERT_NE(pFirst, nullptr);
 		ASSERT_EQ(pFirst->m_Cmd, CCommandBuffer::CMD_RENDER);

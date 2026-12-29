@@ -842,3 +842,327 @@ TEST(Net, UnpackOversizedUncompressedPacket)
 	CNetPacketConstruct Packet;
 	EXPECT_EQ(UnpackUncompressedPacket(NET_PACKETHEADERSIZE + (int)sizeof(Packet.m_aChunkData) + 1, &Packet), -1);
 }
+
+TEST(NetPacketRead, ConnectedChunksBorrowUncompressedWireBytesUntilTheLastChunk)
+{
+	constexpr SECURITY_TOKEN Token = 0x12345678;
+	for(bool Sixup : {false, true})
+	{
+		NETADDR Addr{};
+		Addr.type = NETTYPE_IPV4;
+		CNetConnection Connection;
+		Connection.Init(nullptr, false);
+		Connection.DirectInit(Addr, Token, Token, Sixup);
+		CNetPacketConstruct Payload{};
+		const unsigned char aOne[] = {31, 32};
+		const unsigned char aTwo[] = {41, 42, 43};
+		PackTestChunk(&Payload, NET_CHUNKFLAG_VITAL, sizeof(aOne), aOne, Sixup, 1);
+		PackTestChunk(&Payload, 0, sizeof(aTwo), aTwo, Sixup);
+
+		unsigned char aWire[NET_MAX_PACKETSIZE] = {0, 0, 2};
+		const int Start = NET_PACKETHEADERSIZE + (Sixup ? sizeof(Token) : 0);
+		mem_copy(aWire + Start, Payload.m_aChunkData, Payload.m_DataSize);
+		WriteSecurityToken(aWire + NET_PACKETHEADERSIZE + (Sixup ? 0 : Payload.m_DataSize), Token);
+
+		CPacketChunkUnpacker Reader;
+		SECURITY_TOKEN Security, Response;
+		bool ReadSixup = Sixup;
+		const auto Incoming = Reader.ReadPacket(aWire, NET_PACKETHEADERSIZE + Payload.m_DataSize + sizeof(Token), ReadSixup, &Security, &Response);
+		ASSERT_TRUE(Incoming);
+		EXPECT_EQ(Incoming->m_Data.data(), aWire + Start);
+		ASSERT_FALSE(Reader.HasPacket());
+		ASSERT_TRUE(Reader.AcceptPacket(Addr, Connection, 4, Security, Response));
+		CNetChunk Chunk{};
+		ASSERT_TRUE(Reader.UnpackNextChunk(&Chunk));
+		EXPECT_EQ(Chunk.m_ClientId, 4);
+		EXPECT_EQ(Chunk.m_pData, aWire + Start + 3);
+		EXPECT_EQ(Connection.AckSequence(), 1);
+		ASSERT_TRUE(Reader.HasPacket());
+		ASSERT_TRUE(Reader.UnpackNextChunk(&Chunk));
+		EXPECT_EQ(Chunk.m_pData, aWire + Start + 3 + sizeof(aOne) + 2);
+		EXPECT_EQ(mem_comp(Chunk.m_pData, aTwo, sizeof(aTwo)), 0);
+		EXPECT_FALSE(Reader.HasPacket());
+		EXPECT_FALSE(Reader.AcceptPacket(Addr, Connection, 4, Security, Response));
+		EXPECT_FALSE(Reader.UnpackNextChunk(&Chunk));
+	}
+}
+
+TEST(NetPacketRead, LegacyTokenIsCheckedAndRemovedBeforeTheChunkBoundary)
+{
+	constexpr SECURITY_TOKEN Token = 0x23456789;
+	NETADDR Addr{};
+	Addr.type = NETTYPE_IPV4;
+	CNetConnection Connection;
+	Connection.Init(nullptr, false);
+	Connection.DirectInit(Addr, Token, Token, false);
+	CPacketChunkUnpacker Reader;
+	SECURITY_TOKEN Security, Response;
+	bool Sixup = false;
+	unsigned char aWire[] = {0, 0, 1, 0, 2, 'a', 0, 0, 0, 0};
+	WriteSecurityToken(aWire + 6, Token + 1);
+	ASSERT_TRUE(Reader.ReadPacket(aWire, sizeof(aWire), Sixup, &Security, &Response));
+	EXPECT_FALSE(Reader.AcceptPacket(Addr, Connection, 0, Security, Response));
+	EXPECT_FALSE(Reader.HasPacket());
+
+	WriteSecurityToken(aWire + 6, Token);
+	ASSERT_TRUE(Reader.ReadPacket(aWire, sizeof(aWire), Sixup, &Security, &Response));
+	ASSERT_TRUE(Reader.AcceptPacket(Addr, Connection, 0, Security, Response));
+	CNetChunk Chunk{};
+	EXPECT_FALSE(Reader.UnpackNextChunk(&Chunk));
+	EXPECT_FALSE(Reader.HasPacket());
+
+	aWire[4] = 1;
+	ASSERT_TRUE(Reader.ReadPacket(aWire, sizeof(aWire), Sixup, &Security, &Response));
+	ASSERT_TRUE(Reader.AcceptPacket(Addr, Connection, 0, Security, Response));
+	ASSERT_TRUE(Reader.UnpackNextChunk(&Chunk));
+	EXPECT_EQ(Chunk.m_pData, aWire + 5);
+	EXPECT_EQ(Chunk.m_DataSize, 1);
+}
+
+TEST(NetPacketRead, ConnectedCompressedBytesRemainOwnedAfterInputIsRecycled)
+{
+	InitNetBase();
+	unsigned char aPayload[256]{};
+	aPayload[7] = 23;
+	CNetPacketConstruct Packet{};
+	PackTestChunk(&Packet, 0, sizeof(aPayload), aPayload, false);
+	unsigned char aWire[NET_MAX_PACKETSIZE];
+	const int Size = CNetBase::PackPacket(aWire, sizeof(aWire), &Packet, NET_SECURITY_TOKEN_UNSUPPORTED);
+	ASSERT_GT(Size, 0);
+	ASSERT_NE((aWire[0] >> 2) & NET_PACKETFLAG_COMPRESSION, 0);
+
+	NETADDR Addr{};
+	Addr.type = NETTYPE_IPV4;
+	CNetConnection Connection;
+	Connection.Init(nullptr, false);
+	Connection.DirectInit(Addr, NET_SECURITY_TOKEN_UNSUPPORTED, NET_TOKEN_NONE, false);
+	CPacketChunkUnpacker Reader;
+	SECURITY_TOKEN Security, Response;
+	bool Sixup = false;
+	ASSERT_TRUE(Reader.ReadPacket(aWire, Size, Sixup, &Security, &Response));
+	mem_zero(aWire, sizeof(aWire));
+	ASSERT_TRUE(Reader.AcceptPacket(Addr, Connection, 2, Security, Response));
+	CNetChunk Chunk{};
+	ASSERT_TRUE(Reader.UnpackNextChunk(&Chunk));
+	ASSERT_EQ(Chunk.m_DataSize, (int)sizeof(aPayload));
+	EXPECT_EQ(mem_comp(Chunk.m_pData, aPayload, sizeof(aPayload)), 0);
+}
+
+TEST(NetPacketRead, ConnectionlessPayloadRetainsTranslationStorageAndExtraData)
+{
+	CPacketChunkUnpacker Reader;
+	SECURITY_TOKEN Security, Response;
+	bool Sixup = false;
+	unsigned char aWire[] = {'x', 'e', '1', '2', '3', '4', 'o', 'k'};
+	const auto Extended = Reader.ReadPacket(aWire, sizeof(aWire), Sixup, &Security, &Response);
+	ASSERT_TRUE(Extended);
+	mem_zero(aWire, sizeof(aWire));
+	EXPECT_EQ(Extended->m_Flags, NET_PACKETFLAG_CONNLESS | NET_PACKETFLAG_EXTENDED);
+	EXPECT_EQ(mem_comp(Extended->m_pExtraData, "1234", 4), 0);
+	ASSERT_EQ(Extended->m_Data.size(), 2u);
+	EXPECT_EQ(mem_comp(Extended->m_Data.data(), "ok", 2), 0);
+
+	unsigned char aSeven[] = {(NET_PACKETFLAG_CONNLESS << 2) | 1, 0, 0, 0, 1, 0, 0, 0, 2, 'A'};
+	const auto Seven = Reader.ReadPacket(aSeven, sizeof(aSeven), Sixup, &Security, &Response);
+	ASSERT_TRUE(Seven);
+	ASSERT_TRUE(Sixup);
+	EXPECT_EQ(Security, 1);
+	EXPECT_EQ(Response, 2);
+	mem_zero(aSeven, sizeof(aSeven));
+	ASSERT_EQ(Seven->m_Data.size(), 1u);
+	EXPECT_EQ(Seven->m_Data.front(), 'A');
+	EXPECT_FALSE(Reader.HasPacket());
+}
+
+TEST(NetPacketWrite, ReencodingDoesNotAppendAnotherTokenOrConvertFlagsTwice)
+{
+	InitNetBase();
+	for(bool Sixup : {false, true})
+	{
+		const unsigned char aPayload[128] = {};
+		CNetPacketConstruct Packet{};
+		Packet.m_Ack = 12;
+		Packet.m_Flags = NET_PACKETFLAG_RESEND;
+		PackTestChunk(&Packet, 0, sizeof(aPayload), aPayload, Sixup);
+		const auto Original = Packet;
+		unsigned char aFirst[NET_MAX_PACKETSIZE];
+		unsigned char aSecond[NET_MAX_PACKETSIZE];
+		constexpr SECURITY_TOKEN Token = 0x12345678;
+		const int Size = CNetBase::PackPacket(aFirst, sizeof(aFirst), &Packet, Token, Sixup);
+		ASSERT_GT(Size, 0);
+		ASSERT_EQ(Packet.m_DataSize, Original.m_DataSize);
+		ASSERT_EQ(Packet.m_Flags, Original.m_Flags);
+		EXPECT_EQ(mem_comp(Packet.m_aChunkData, Original.m_aChunkData, Original.m_DataSize), 0);
+		ASSERT_EQ(CNetBase::PackPacket(aSecond, sizeof(aSecond), &Packet, Token, Sixup), Size);
+		EXPECT_EQ(mem_comp(aFirst, aSecond, Size), 0);
+	}
+}
+
+TEST(NetPacketWrite, LegacyTokenMustFitAndHeaderOnlyResendCanUseAnExactBuffer)
+{
+	CNetPacketConstruct Packet{};
+	Packet.m_Flags = NET_PACKETFLAG_RESEND;
+	unsigned char aWire[NET_MAX_PACKETSIZE];
+	EXPECT_EQ(CNetBase::PackPacket(aWire, NET_PACKETHEADERSIZE, &Packet, NET_SECURITY_TOKEN_UNSUPPORTED), NET_PACKETHEADERSIZE);
+	Packet.m_Flags = NET_PACKETFLAG_CONTROL;
+	Packet.m_DataSize = sizeof(Packet.m_aChunkData);
+	EXPECT_EQ(CNetBase::PackPacket(aWire, sizeof(aWire), &Packet, 12345), -1);
+	Packet.m_DataSize -= sizeof(SECURITY_TOKEN);
+	ASSERT_EQ(CNetBase::PackPacket(aWire, sizeof(aWire), &Packet, 12345), NET_MAX_PACKETSIZE);
+	EXPECT_EQ(ToSecurityToken(aWire + NET_MAX_PACKETSIZE - sizeof(SECURITY_TOKEN)), 12345);
+}
+
+TEST(CNetResendQueue, PartialAcknowledgementsPreserveCountAndBytesAcrossSequenceWrap)
+{
+	CNetConnection Connection;
+	Connection.Init(nullptr, false);
+	NETADDR Addr{};
+	Addr.type = NETTYPE_IPV4;
+	CStaticRingBuffer<CNetChunkResend, NET_CONN_BUFFERSIZE> Empty;
+	Connection.ResumeConnection(&Addr, NET_MAX_SEQUENCE - 2, 0, NET_SECURITY_TOKEN_UNSUPPORTED, &Empty, false);
+	CNetPacketConstruct Ack{};
+	Ack.m_Flags = NET_PACKETFLAG_CONTROL;
+	Ack.m_DataSize = 1;
+	Ack.m_aChunkData[0] = NET_CTRLMSG_KEEPALIVE;
+	Ack.m_Ack = NET_MAX_SEQUENCE - 2;
+	ASSERT_EQ(Connection.Feed(&Ack, &Addr), 1);
+	ASSERT_EQ(Connection.PendingResendCount(), 0);
+
+	for(int i = 1; i <= 3; ++i)
+	{
+		unsigned char Payload = i;
+		ASSERT_EQ(Connection.QueueChunk(NET_CHUNKFLAG_VITAL, 1, &Payload), 0);
+		ASSERT_EQ(Connection.QueueChunk(0, 1, &Payload), 0);
+		EXPECT_EQ(Connection.PendingResendCount(), i);
+	}
+	EXPECT_EQ(Connection.SeqSequence(), 1);
+	for(int i = 1; i <= 3; ++i)
+	{
+		const auto *pFirst = Connection.ResendBuffer()->First();
+		ASSERT_NE(pFirst, nullptr);
+		EXPECT_EQ(pFirst->m_pData[0], i);
+		Ack.m_Ack = (NET_MAX_SEQUENCE - 2 + i) % NET_MAX_SEQUENCE;
+		ASSERT_EQ(Connection.Feed(&Ack, &Addr), 1);
+		EXPECT_EQ(Connection.PendingResendCount(), 3 - i);
+		const int Sample = Connection.LastRttMs();
+		ASSERT_EQ(Connection.Feed(&Ack, &Addr), 1);
+		EXPECT_EQ(Connection.PendingResendCount(), 3 - i);
+		EXPECT_EQ(Connection.LastRttMs(), Sample);
+	}
+}
+
+TEST(CNetResendQueue, ResumedConnectionOwnsTheTransferredReliableChunks)
+{
+	NETADDR Addr{};
+	Addr.type = NETTYPE_IPV4;
+	CNetConnection Old;
+	Old.Init(nullptr, false);
+	Old.DirectInit(Addr, NET_SECURITY_TOKEN_UNSUPPORTED, NET_TOKEN_NONE, false);
+	for(unsigned char Byte = 1; Byte <= 8; ++Byte)
+		ASSERT_EQ(Old.QueueChunk(NET_CHUNKFLAG_VITAL, 1, &Byte), 0);
+
+	CNetConnection Current;
+	Current.Init(nullptr, false);
+	Current.ResumeConnection(&Addr, Old.SeqSequence(), Old.AckSequence(), Old.SecurityToken(), Old.ResendBuffer(), false);
+	EXPECT_EQ(Old.PendingResendCount(), 0);
+	EXPECT_EQ(Current.PendingResendCount(), 8);
+	Old.Reset();
+	Old.DirectInit(Addr, NET_SECURITY_TOKEN_UNSUPPORTED, NET_TOKEN_NONE, false);
+	for(unsigned char Byte = 64; Byte < 72; ++Byte)
+		ASSERT_EQ(Old.QueueChunk(NET_CHUNKFLAG_VITAL, 1, &Byte), 0);
+
+	int Next = 1;
+	auto *pQueue = Current.ResendBuffer();
+	for(auto *pItem = pQueue->First(); pItem; pItem = pQueue->Next(pItem))
+	{
+		EXPECT_EQ(pItem->m_Sequence, Next);
+		ASSERT_EQ(pItem->m_DataSize, 1);
+		EXPECT_EQ(pItem->m_pData[0], Next);
+		++Next;
+	}
+	EXPECT_EQ(Next, 9);
+	Current.Drop("test");
+	EXPECT_EQ(Current.PendingResendCount(), 0);
+	EXPECT_EQ(Old.PendingResendCount(), 8);
+}
+
+TEST_F(CClientReceiveQueues, FailedReliableEnqueueDoesNotReserveSequenceOrForgetOldestBytes)
+{
+	InitNetBase();
+	CNetConnection Connection;
+	Connection.Init(m_Sender.get(), false);
+	Connection.DirectInit(m_Target, NET_SECURITY_TOKEN_UNSUPPORTED, NET_TOKEN_NONE, false);
+	int Count = 0;
+	for(; Count < NET_MAX_SEQUENCE; ++Count)
+	{
+		const unsigned char Payload = static_cast<unsigned char>(Count);
+		if(Connection.QueueChunk(NET_CHUNKFLAG_VITAL, 1, &Payload) < 0)
+			break;
+	}
+	ASSERT_GT(Count, 2);
+	ASSERT_LT(Count, NET_MAX_SEQUENCE);
+	ASSERT_EQ(Connection.SeqSequence(), Count);
+	EXPECT_EQ(Connection.PendingResendCount(), Count);
+	ASSERT_NE(Connection.ResendBuffer()->First(), nullptr);
+	EXPECT_EQ(Connection.ResendBuffer()->First()->m_pData[0], 0);
+	CNetPacketConstruct Ack{};
+	Ack.m_Flags = NET_PACKETFLAG_CONTROL;
+	Ack.m_DataSize = 1;
+	Ack.m_aChunkData[0] = NET_CTRLMSG_KEEPALIVE;
+	Ack.m_Ack = Count / 2;
+	ASSERT_EQ(Connection.Feed(&Ack, &m_Target), 1);
+	EXPECT_EQ(Connection.PendingResendCount(), Count - Ack.m_Ack);
+	const unsigned char Next = 0xaa;
+	ASSERT_EQ(Connection.QueueChunk(NET_CHUNKFLAG_VITAL, 1, &Next), 0);
+	EXPECT_EQ(Connection.SeqSequence(), Count + 1);
+	EXPECT_EQ(Connection.PendingResendCount(), Count + 1 - Ack.m_Ack);
+	Ack.m_Ack = Count + 1;
+	ASSERT_EQ(Connection.Feed(&Ack, &m_Target), 1);
+	EXPECT_EQ(Connection.PendingResendCount(), 0);
+}
+
+TEST_F(CClientReceiveQueues, ClientDrainsBorrowedChunksBeforeReadingAnotherDatagramOrClosing)
+{
+	InitNetBase();
+	NETADDR Bind = m_Target;
+	Bind.port = 0;
+	CNetClient Client;
+	ASSERT_TRUE(Client.Open(Bind));
+	Client.Connect(&m_Target, 1);
+	ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+	NETADDR Peer{};
+	unsigned char *pConnect = nullptr;
+	ASSERT_GT(net_udp_recv(m_Dummy.get(), &Peer, &pConnect), 0);
+	CNetBase::SendControlMsg(m_Dummy.get(), &Peer, 0, NET_CTRLMSG_CONNECTACCEPT, nullptr, 0, NET_SECURITY_TOKEN_UNSUPPORTED);
+	const unsigned char aFirst[] = {0, 0, 2, 0, 1, 'a', 0, 1, 'b'};
+	const unsigned char aSecond[] = {0, 0, 2, 0, 1, 'c', 0, 1, 'd'};
+	ASSERT_EQ(net_udp_send(m_Dummy.get(), &Peer, aFirst, sizeof(aFirst)), (int)sizeof(aFirst));
+	CNetChunk Chunk{};
+	SECURITY_TOKEN Token{};
+	bool Drained = true;
+	int Received = 0;
+	for(int Attempt = 0; Attempt < 2 && !Received; ++Attempt)
+	{
+		ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+		Received = Client.Recv(&Chunk, &Token, false, &Drained);
+	}
+	ASSERT_EQ(Received, 1);
+	ASSERT_EQ(Client.State(), NETSTATE_ONLINE);
+	ASSERT_TRUE(Client.HasBufferedPacket());
+	EXPECT_FALSE(Drained);
+	ASSERT_EQ(net_udp_send(m_Dummy.get(), &Peer, aSecond, sizeof(aSecond)), (int)sizeof(aSecond));
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+	ASSERT_EQ(Chunk.m_DataSize, 1);
+	EXPECT_EQ(mem_comp(Chunk.m_pData, "a", 1), 0);
+	ASSERT_EQ(Client.Recv(&Chunk, &Token, false, &Drained), 1);
+	EXPECT_EQ(mem_comp(Chunk.m_pData, "b", 1), 0);
+	EXPECT_FALSE(Client.HasBufferedPacket());
+	ASSERT_EQ(Client.Recv(&Chunk, &Token, false, &Drained), 1);
+	EXPECT_EQ(mem_comp(Chunk.m_pData, "c", 1), 0);
+	EXPECT_TRUE(Client.HasBufferedPacket());
+	Client.Close();
+	EXPECT_FALSE(Client.HasBufferedPacket());
+	ASSERT_TRUE(Client.Open(Bind));
+	EXPECT_EQ(Client.Recv(&Chunk, &Token, false, &Drained), 0);
+	EXPECT_TRUE(Drained);
+}
