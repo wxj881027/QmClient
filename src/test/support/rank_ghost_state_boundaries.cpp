@@ -5,6 +5,7 @@
 #include <game/client/components/ghost.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/rank_ghost.h>
+#include <game/client/components/qmclient/rank_ghost_parse.h>
 #include <game/client/gameclient.h>
 #include <game/client/prediction/gameworld.h>
 
@@ -52,6 +53,15 @@ int CGhost::PublishPreparedTrack(CGhostItem &Candidate)
 	(void)Candidate;
 	return -1;
 }
+int CGhost::LoadPrepared(const char *pFilename, const char *pOwner, const CGhostSkin &Skin, int StartTick, CGhostPath &&Path)
+{
+	(void)pFilename;
+	(void)pOwner;
+	(void)Skin;
+	(void)StartTick;
+	(void)Path;
+	return -1;
+}
 bool CGhost::CanLoad(const char *pFilename)
 {
 	(void)pFilename;
@@ -76,6 +86,16 @@ void qm_ui::Toast(EQmToastKind Kind, const char *pText, const SToastOptions &Opt
 
 // ===== 查看模式边界 =====
 
+void CRankGhost::SParseState::PrepareTimeline() {}
+void CRankGhost::SParseState::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int SwitchTeam)
+{
+	(void)pSnapshot;
+	(void)RelTick;
+	(void)SwitchTeam;
+}
+void CRankGhost::AdoptTimeline(SParseState &Prepared) { (void)Prepared; }
+void CRankGhost::UpdateRunNeighbors() {}
+void CRankGhost::CancelRunSwitch() {}
 void CRankGhost::EnterViewMode() {}
 bool CRankGhost::IsViewModeActive() const { return false; }
 bool CRankGhost::ViewIsRankReplay() const { return false; }
