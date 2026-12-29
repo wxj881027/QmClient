@@ -830,7 +830,8 @@ IGraphics::CTextureHandle CGraphics_Threaded::LoadTextureRaw(const CImageInfo &I
 	{
 		CCommandBuffer::SCommand_Texture_Create Cmd = LoadTextureCreateCommand(Slots.Id(), Image.m_Width, Image.m_Height, Flags, 0);
 		Cmd.m_pData = pData.get();
-		AddCmd(Cmd);
+		if(!TryAddCmd(Cmd))
+			return {};
 	}
 	catch(const std::exception &Error)
 	{
@@ -872,7 +873,8 @@ IGraphics::CTextureHandle CGraphics_Threaded::LoadTextureRawMove(CImageInfo &Ima
 	{
 		CCommandBuffer::SCommand_Texture_Create Cmd = LoadTextureCreateCommand(Slots.Id(), Width, Height, Flags, MaskFlags);
 		Cmd.m_pData = pData.get();
-		AddCmd(Cmd);
+		if(!TryAddCmd(Cmd))
+			return {};
 	}
 	catch(const std::exception &Error)
 	{
@@ -901,11 +903,7 @@ bool CGraphics_Threaded::TryLoadTextureRawMoveOwned(CImageInfo &Image, int Flags
 				   auto Cmd = LoadTextureCreateCommand(Slot, Width, Height, Flags, MaskFlags);
 				   Cmd.m_pData = pData;
 				   Cmd.m_Release = OwnedRelease;
-				   if(m_FrameCommands.Current()->AddCommandUnsafe(Cmd))
-					   return true;
-				   // 只提交旧缓冲；当前命令仍由调用方持有，不使用断言式接收。
-				   KickCommandBuffer();
-				   return m_FrameCommands.Current()->AddCommandUnsafe(Cmd); }, TextureId, TextureGeneration, ConvertToRgbaAlloc, MaskFlags != 0))
+				   return TryAddCmd(Cmd); }, TextureId, TextureGeneration, ConvertToRgbaAlloc, MaskFlags != 0))
 			return false;
 	}
 	catch(const std::bad_alloc &)
@@ -1032,13 +1030,7 @@ IGraphics::CRenderTargetHandle CGraphics_Threaded::CreateRenderTargetInternal(in
 	Cmd.m_SampleCount = Samples;
 	Cmd.m_WithDepth = WithDepth;
 
-	bool Queued = m_FrameCommands.Current()->AddCommandUnsafe(Cmd);
-	if(!Queued)
-	{
-		KickCommandBuffer();
-		Queued = m_FrameCommands.Current()->AddCommandUnsafe(Cmd);
-	}
-	if(!Queued)
+	if(!TryAddCmd(Cmd))
 	{
 		// 创建命令没有入队，直接归还仅在前端预留的槽位。
 		m_RenderTargets.Release(TargetId, false, [](int) {});
@@ -1691,7 +1683,8 @@ bool CGraphics_Threaded::LoadTextTextures(size_t Width, size_t Height, CTextureH
 		Cmd.m_Height = Height;
 		Cmd.m_pTextData = pFill.get();
 		Cmd.m_pTextOutlineData = pOutline.get();
-		AddCmd(Cmd);
+		if(!TryAddCmd(Cmd))
+			return false;
 	}
 	catch(const std::exception &Error)
 	{
@@ -1731,7 +1724,8 @@ bool CGraphics_Threaded::UpdateTextTexture(CTextureHandle TextureId, CTextTextur
 	Cmd.m_pData = Upload.Data();
 	try
 	{
-		AddCmd(Cmd);
+		if(!TryAddCmd(Cmd))
+			return false;
 	}
 	catch(const std::exception &Error)
 	{
@@ -1739,6 +1733,36 @@ bool CGraphics_Threaded::UpdateTextTexture(CTextureHandle TextureId, CTextTextur
 		return false;
 	}
 	Upload.TransferToCommand();
+	return true;
+}
+
+bool CGraphics_Threaded::TryUpdateTextureBorrowed(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, std::span<const uint8_t> Pixels, SGraphicsUploadRelease &Release)
+{
+	size_t Bytes = 0;
+	dbg_assert(IsMainThread(), "GPU texture upload must be called from main thread");
+	if(!Release.m_pfnRelease || !m_FrameCommands.Current() || !IsTextureHandleAllocated(TextureId) ||
+		!TextureUploadDataSize(Width, Height, 4, Bytes) || Bytes != Pixels.size() || !Pixels.data())
+		return false;
+
+	CCommandBuffer::SCommand_Texture_Update Cmd;
+	Cmd.m_Slot = TextureId.Id();
+	Cmd.m_X = x;
+	Cmd.m_Y = y;
+	Cmd.m_Width = Width;
+	Cmd.m_Height = Height;
+	Cmd.m_pBorrowed = Pixels.data();
+	Cmd.m_Release = Release;
+	try
+	{
+		if(!TryAddCmd(Cmd))
+			return false;
+	}
+	catch(const std::exception &Error)
+	{
+		log_error("graphics/texture", "Failed to queue borrowed texture update: %s", Error.what());
+		return false;
+	}
+	Release = {};
 	return true;
 }
 
@@ -1779,7 +1803,8 @@ bool CGraphics_Threaded::UpdateTexture(CTextureHandle TextureId, int x, int y, s
 	Cmd.m_pData = pUpload.get();
 	try
 	{
-		AddCmd(Cmd);
+		if(!TryAddCmd(Cmd))
+			return false;
 	}
 	catch(const std::exception &Error)
 	{
@@ -3657,7 +3682,8 @@ void CGraphics_Threaded::RenderProceduralRing(const IGraphics::SProceduralRingPa
 		FlushVertices();
 	}
 
-	CCommandBuffer::SCommand_RenderProceduralRing Cmd;
+	using TRing = CCommandBuffer::SCommand_RenderProceduralRing;
+	TRing Cmd;
 	Cmd.m_State = m_State;
 	if(m_pHudCapture)
 	{
@@ -3668,7 +3694,7 @@ void CGraphics_Threaded::RenderProceduralRing(const IGraphics::SProceduralRingPa
 	Cmd.m_State.m_BlendMode = EBlendMode::ALPHA;
 	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
 	Cmd.m_State.m_Texture = -1;
-	Cmd.m_RingParams = vec4(Params.m_RingInnerRadius, Params.m_RingOuterRadius, Params.m_RingStartAngle, Params.m_RingEndAngle);
+	auto *pInstance = RecordInstances(Cmd);
 
 	const float CenterX = Params.m_Rect.x + Params.m_Rect.z * 0.5f;
 	const float CenterY = Params.m_Rect.y + Params.m_Rect.w * 0.5f;
@@ -3680,32 +3706,30 @@ void CGraphics_Threaded::RenderProceduralRing(const IGraphics::SProceduralRingPa
 		return vec2(OffsetX * CosRotation - OffsetY * SinRotation + CenterX, OffsetX * SinRotation + OffsetY * CosRotation + CenterY);
 	};
 
-	CCommandBuffer::SVertex aVertices[4]{};
-	aVertices[0].m_Pos = Rotate(Params.m_Rect.x, Params.m_Rect.y);
-	aVertices[1].m_Pos = Rotate(Params.m_Rect.x + Params.m_Rect.z, Params.m_Rect.y);
-	aVertices[2].m_Pos = Rotate(Params.m_Rect.x + Params.m_Rect.z, Params.m_Rect.y + Params.m_Rect.w);
-	aVertices[3].m_Pos = Rotate(Params.m_Rect.x, Params.m_Rect.y + Params.m_Rect.w);
-	const vec4 UvRect = vec4(0.0f, 0.0f, 1.0f, 1.0f);
-	aVertices[0].m_Tex = vec2(UvRect.x, UvRect.y);
-	aVertices[1].m_Tex = vec2(UvRect.z, UvRect.y);
-	aVertices[2].m_Tex = vec2(UvRect.z, UvRect.w);
-	aVertices[3].m_Tex = vec2(UvRect.x, UvRect.w);
-	const CCommandBuffer::SColor Color = NormalizeColor(Params.m_Color);
-	for(auto &Vertex : aVertices)
-		Vertex.m_Color = Color;
-
-	AddCmdWithData(Cmd, Cmd.m_pVertices, sizeof(aVertices));
-	mem_copy(Cmd.m_pVertices, aVertices, sizeof(aVertices));
-	m_FrameCommands.Current()->AddRenderCalls(1);
-#if defined(CONF_PLATFORM_MACOS)
-	if(m_MacosGraphicsDiagnosticsEnabled)
-		m_RingCommandCount++;
-#endif
+	const auto &Rect = Params.m_Rect;
+	const vec2 P0 = Rotate(Rect.x, Rect.y);
+	const vec2 P1 = Rotate(Rect.x + Rect.z, Rect.y);
+	const vec2 P2 = Rotate(Rect.x + Rect.z, Rect.y + Rect.w);
+	const vec2 P3 = Rotate(Rect.x, Rect.y + Rect.w);
+	pInstance->m_Pos01 = vec4(P0.x, P0.y, P1.x, P1.y);
+	pInstance->m_Pos23 = vec4(P2.x, P2.y, P3.x, P3.y);
+	pInstance->m_Ring = vec4(Params.m_RingInnerRadius, Params.m_RingOuterRadius, Params.m_RingStartAngle, Params.m_RingEndAngle);
+	pInstance->m_Color = NormalizeColor(Params.m_Color);
 }
 
-void CGraphics_Threaded::RenderProceduralEntityBatch(const IGraphics::SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads)
+void CGraphics_Threaded::RenderProceduralEntityBatch(const IGraphics::SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances)
 {
-	if(pVertices == nullptr || NumQuads <= 0)
+	QueueEntityInstances(Params, Instances, nullptr);
+}
+
+void CGraphics_Threaded::RenderProceduralEntitySurface(const SProceduralEntityBatchParams &Params, const CProceduralEntitySurface &Surface)
+{
+	QueueEntityInstances(Params, Surface.Instances(), &Surface);
+}
+
+void CGraphics_Threaded::QueueEntityInstances(const SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances, const CProceduralEntitySurface *pSurface)
+{
+	if(Instances.empty())
 		return;
 
 	if(m_NumVertices > 0)
@@ -3717,21 +3741,14 @@ void CGraphics_Threaded::RenderProceduralEntityBatch(const IGraphics::SProcedura
 	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
 	Cmd.m_State.m_Texture = -1;
 	Cmd.m_Params = Params;
-	constexpr int VerticesPerQuad = 4;
-	constexpr int MaxQuads = CCommandBuffer::MAX_VERTICES / VerticesPerQuad;
-	constexpr size_t BytesPerQuad = VerticesPerQuad * sizeof(GL_SVertex);
-	static_assert(MaxQuads * BytesPerQuad <= CMD_BUFFER_DATA_BUFFER_SIZE);
-	if(static_cast<size_t>(NumQuads) > std::numeric_limits<size_t>::max() / BytesPerQuad)
+	if(pSurface && m_FrameCommands.Current()->TryRecordSurface(Cmd, *pSurface))
 		return;
-
-	for(int FirstQuad = 0; FirstQuad < NumQuads;)
+	while(!Instances.empty())
 	{
-		const int BatchQuads = std::min(MaxQuads, NumQuads - FirstQuad);
-		const size_t VertexDataSize = BatchQuads * BytesPerQuad;
-		Cmd.m_PrimCount = static_cast<unsigned>(BatchQuads);
-		AddCmdWithData(Cmd, Cmd.m_pVertices, VertexDataSize);
-		mem_copy(Cmd.m_pVertices, pVertices + static_cast<size_t>(FirstQuad) * VerticesPerQuad, VertexDataSize);
-		FirstQuad += BatchQuads;
+		Cmd.m_Count = static_cast<unsigned>(std::min<size_t>(Cmd.MAX_INSTANCES, Instances.size()));
+		auto *pDestination = RecordInstances(Cmd);
+		mem_copy(pDestination, Instances.data(), Cmd.m_Count * sizeof(*pDestination));
+		Instances = Instances.subspan(Cmd.m_Count);
 	}
 }
 

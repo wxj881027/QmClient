@@ -1,37 +1,19 @@
+#ifdef GL_ES
+precision highp int;
+#endif
+
 uniform vec4 gEntityParams[15];
 
 in vec2 vTexCoord;
 flat in int vPacked;
 in vec2 vWorldPos;
+flat in vec4 vEntityColor;
 
 out vec4 FragClr;
 
-const int CATEGORY_FREEZE = 1;
-const int CATEGORY_UNFREEZE = 2;
-const int CATEGORY_DEEP_FREEZE = 3;
-const int CATEGORY_DEEP_UNFREEZE = 4;
 const int CATEGORY_START = 5;
 const int CATEGORY_FINISH = 6;
 const int CATEGORY_DIGIT = 7;
-
-float Hash21(vec2 Point)
-{
-	vec3 P = fract(vec3(Point.xyx) * vec3(0.1031, 0.1030, 0.0973));
-	P += dot(P, P.yzx + 33.33);
-	return fract((P.x + P.y) * P.z);
-}
-
-float ValueNoise(vec2 Point)
-{
-	vec2 Cell = floor(Point);
-	vec2 Frac = fract(Point);
-	Frac = Frac * Frac * (3.0 - 2.0 * Frac);
-	float A = Hash21(Cell);
-	float B = Hash21(Cell + vec2(1.0, 0.0));
-	float C = Hash21(Cell + vec2(0.0, 1.0));
-	float D = Hash21(Cell + vec2(1.0, 1.0));
-	return mix(mix(A, B, Frac.x), mix(C, D, Frac.x), Frac.y);
-}
 
 float CornerRadius(int Packed, vec2 UV)
 {
@@ -58,33 +40,6 @@ float CellDistance(vec2 UV, int Packed, int Boundary)
 	if(Radius > 0.0 && Q.x > 0.0 && Q.y > 0.0)
 		Distance = length(Q) - Radius;
 	return Distance;
-}
-
-float MaterialNoise(int Category, bool Wall, vec2 World, float Time)
-{
-	vec2 Point = World;
-	float Frequency = 1.0;
-	if(Wall)
-	{
-		Frequency = 0.85;
-	}
-	else if(Category == CATEGORY_DEEP_FREEZE)
-	{
-		const float C = 0.70710678;
-		const float S = 0.70710678;
-		Point = vec2(World.x * C - World.y * S, World.x * S + World.y * C);
-		Frequency = 1.55;
-	}
-	else if(Category == CATEGORY_UNFREEZE || Category == CATEGORY_DEEP_UNFREEZE)
-	{
-		Point = vec2(World.x * 0.45, World.y * 2.4);
-		Frequency = 1.1;
-	}
-
-	vec2 Scroll = vec2(Time * 0.035, -Time * 0.022);
-	float Noise = 0.65 * ValueNoise(Point * 0.031 * Frequency + Scroll);
-	Noise += 0.35 * ValueNoise(Point * 0.071 * Frequency - Scroll * 1.7);
-	return Noise;
 }
 
 vec3 EntityEdgeColor(vec3 Base, vec2 UV, vec2 World, int Packed, float Time)
@@ -118,16 +73,7 @@ void main()
 	int Category = (Packed >> 4) & 7;
 	bool Horizontal = (Packed & 128) != 0;
 	bool Wall = Category <= 1 && (Packed & 256) != 0;
-	int Variant = (Packed >> 9) & 127;
-	vec4 Base;
-	if(Wall)
-		Base = gEntityParams[13 + clamp(Category, 0, 1)];
-	else if(Category == 7)
-		Base = gEntityParams[9 + clamp(Variant, 0, 3)];
-	else
-		Base = gEntityParams[2 + Category];
-	float Brightness = Category == 7 ? 1.0 : float(Variant) / 100.0;
-	Base.rgb = clamp(Base.rgb * Brightness, vec3(0.0), vec3(1.0));
+	vec4 Base = vEntityColor;
 
 	if(Wall || Category < CATEGORY_START)
 	{

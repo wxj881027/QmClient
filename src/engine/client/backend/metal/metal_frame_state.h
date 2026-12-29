@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <span>
 #include <vector>
 
 class CMetalFrameState
@@ -32,7 +33,9 @@ public:
 
 	explicit CMetalFrameState(size_t SlotCount = 3);
 
-	bool BeginFrame(size_t Slot);
+	bool BeginFrame(size_t Slot) { return BeginFrame(Slot, {}) != 0; }
+	// 一次锁定取得全部可回收帧号和新帧号。返回零表示未取得槽位，不能消费输出。
+	[[nodiscard]] uint64_t BeginFrame(size_t Slot, std::span<uint64_t> Finished);
 	EFinalizeResult FinalizeFrameForPresent(bool DrawableAvailable);
 	bool FinalizeFrameWithoutPresent();
 	bool CompleteFrame(const SFrameCapture &Capture, bool Success);

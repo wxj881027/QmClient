@@ -66,6 +66,36 @@ class PredictionCheckTest(unittest.TestCase):
 		self.assertEqual(result["ahead"]["unconfirmed"], 1)
 		self.assertEqual(result["ahead"]["freeze"]["known"], 0)
 
+	def test_lead_dropouts_do_not_cross_missing_frames_or_player_changes(self):
+		rows = [frame(i, 5 * i) for i in range(8)]
+		for i, row in enumerate(rows):
+			row.update(render_real_ns=i * 500_000, game_tick=20, pred_tick=20 + i % 2, qpi_lead_ticks=i % 2,
+			           camera_x=6 * i if i < 2 else 6)
+		rows[4].update(local_id=4)
+		rows[6].update(frame=66)
+		stats = motion.prediction_continuity(rows)
+		self.assertEqual(stats["zero_lead_at_equal_tick"], 4)
+		self.assertEqual(stats["lead_dropouts"], 1)
+		self.assertEqual(stats["pairs_under_2ms"], 3)
+		self.assertEqual(stats["player_steps_over_4"], 3)
+		self.assertEqual(stats["camera_steps_over_4"], 1)
+		for row in rows:
+			row["qpi_lead_ticks"] = 0
+		self.assertEqual(motion.prediction_continuity(rows)["lead_dropouts"], 0)
+
+	def test_first_and_last_visible_preview_share_the_exact_same_authority_sample(self):
+		rows = [frame(i, i) for i in range(3)]
+		for change, row in enumerate(rows):
+			row.update(qpi_lead_ticks=1, hook_state=0, ahead_distance=5 + change, ahead_hook_error=0,
+			           ahead_freeze_error=-1, last_ahead_distance=1 - change, last_ahead_hook_error=0,
+			           last_ahead_freeze_error=-1, preview_action_changed=change if change < 2 else -1)
+		last = motion.prediction(rows)["last_ahead"]
+		self.assertEqual(last["unchanged"]["pairs"], 1)
+		self.assertEqual(last["changed"]["first_distance"]["p50"], 6)
+		self.assertEqual(last["changed"]["last_distance"]["p50"], 0)
+		self.assertEqual(last["unchanged"]["last_distance"]["p50"], 1)
+		self.assertEqual(last["unconfirmed"], 1)
+
 	def test_old_rows_do_not_fabricate_prediction_measurements(self):
 		result = motion.analyze([frame(i, i) for i in range(6)], [], 1, 70, 1000, 100)
 		self.assertNotIn("prediction", result["steady"])

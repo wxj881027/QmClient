@@ -14,6 +14,7 @@
 #include <test/support/prediction_collision_map.h>
 #include <test/support/prediction_world.h>
 
+#include <new>
 #include <utility>
 #include <vector>
 
@@ -405,4 +406,136 @@ TEST(PracticeGuns, MovingLauncherLeavesInitialBoundsOnlyInSteppedWorld)
 	EXPECT_TRUE(VisibleGuns(S.m_World, Initial, Initial).empty());
 	EXPECT_TRUE(VisibleGuns(Other, Moved, Moved).empty());
 	EXPECT_EQ(VisibleGuns(Other, Initial, Initial).size(), 1u);
+}
+
+TEST(PracticeGuns, SeparatedLocalAndDummyKeepStrictRangeAndLauncherOrder)
+{
+	SScenario S;
+	auto &Guns = S.m_World.m_PracticeGuns;
+	Guns.Reset({32, 3});
+	Guns.Add(vec2(139, 80), 0, 1);
+	Guns.Add(vec2(140, 80), 0, 2);
+	for(int i = 0; i < 62; ++i)
+		Guns.Add(vec2(240, 80), 0, 3);
+	Guns.Add(vec2(372, 80), 0, 2);
+	Guns.Add(vec2(373, 80), 0, 1);
+	S.Add(0, 80);
+	S.Add(1, 432);
+	Step(S.m_World, 100);
+	const auto vShots = Shots(S.m_World);
+	ASSERT_EQ(vShots.size(), 2u);
+	EXPECT_EQ(vShots[0].m_From, vec2(139, 80));
+	EXPECT_EQ(vShots[0].m_Owner, 0);
+	EXPECT_EQ(vShots[1].m_From, vec2(373, 80));
+	EXPECT_EQ(vShots[1].m_Owner, 1);
+}
+
+TEST(PracticeGuns, EqualDistancesAndZeroUseServerEntityOrder)
+{
+	SScenario S;
+	auto &Guns = S.m_World.m_PracticeGuns;
+	Guns.Reset({100, 3});
+	Guns.Add(vec2(120, 80), 0, 2);
+	Guns.Add(vec2(160, 80), 0, 2);
+	S.Add(0, 80);
+	S.Add(1, 160);
+	Step(S.m_World, 100);
+	const auto vShots = Shots(S.m_World);
+	ASSERT_EQ(vShots.size(), 2u);
+	// 编号 1 在实体链首，等距时保留。距离为零时服务端仍让下一名队友替换。
+	EXPECT_EQ(vShots[0].m_From, vec2(120, 80));
+	EXPECT_EQ(vShots[0].m_Owner, 1);
+	EXPECT_EQ(vShots[1].m_From, vec2(160, 80));
+	EXPECT_EQ(vShots[1].m_Owner, 0);
+}
+
+TEST(PracticeGuns, ThirdCharacterRemainsEligibleOutsideFirstTwoWindows)
+{
+	SScenario S;
+	auto &Guns = S.m_World.m_PracticeGuns;
+	Guns.Reset({32, 3});
+	Guns.Add(vec2(96, 80), 0, 2);
+	for(int i = 0; i < 63; ++i)
+		Guns.Add(vec2(240, 80), 0, 2);
+	S.Add(0, 80);
+	S.Add(1, 384);
+	S.Add(2, 448);
+	Step(S.m_World, 100);
+	const auto vShots = Shots(S.m_World);
+	ASSERT_EQ(vShots.size(), 1u);
+	EXPECT_EQ(vShots[0].m_From, vec2(96, 80));
+	EXPECT_EQ(vShots[0].m_Owner, 0);
+}
+
+TEST(PracticeGuns, AddingALauncherToOneForkKeepsExistingCooldownOnTheOldGun)
+{
+	SScenario S;
+	S.m_World.m_PracticeGuns.Reset({500, 5});
+	S.m_World.m_PracticeGuns.Add(vec2(80, 80), 0, 2);
+	S.Add(0, 180);
+	Step(S.m_World, 100);
+	auto *pShot = CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PLASMA).Next();
+	ASSERT_NE(pShot, nullptr);
+	pShot->Destroy();
+	CPredictionTestWorld Fork;
+	ASSERT_TRUE(Fork.CopyWorldClean(&S.m_World));
+	Fork.m_PracticeGuns.Add(vec2(240, 80), 0, 2);
+	Step(S.m_World, 101);
+	Step(Fork, 101);
+	EXPECT_TRUE(Shots(S.m_World).empty());
+	const auto vNew = Shots(Fork);
+	ASSERT_EQ(vNew.size(), 1u);
+	EXPECT_EQ(vNew[0].m_From, vec2(240, 80));
+	auto *pNewShot = CGameWorld::CEntityIterator(&Fork, CGameWorld::ENTTYPE_PLASMA).Next();
+	ASSERT_NE(pNewShot, nullptr);
+	pNewShot->Destroy();
+	Step(Fork, 110);
+	const auto vOld = Shots(Fork);
+	ASSERT_EQ(vOld.size(), 1u);
+	EXPECT_EQ(vOld[0].m_From, vec2(80, 80));
+}
+
+TEST(PracticeGuns, FailedBlockAppendCanRetryAtAnotherPositionWithoutAStaleBound)
+{
+	SScenario S;
+	for(int i = 0; i < 32; ++i)
+		S.m_World.m_PracticeGuns.Add(vec2(240, 80), 0, 1);
+	const vec2 Retry(112, 80);
+	bool SawFailure = false;
+	bool ReachedSuccess = false;
+	for(size_t Index = 0; Index < 12; ++Index)
+	{
+		CPredictionTestWorld Fork;
+		ASSERT_TRUE(Fork.CopyWorldClean(&S.m_World));
+		bool Added = false;
+		bool Triggered;
+		{
+			CPredictionAllocationFailure Failure(Index);
+			try
+			{
+				Fork.m_PracticeGuns.Add(vec2(16, 80), 0, 2);
+				Added = true;
+			}
+			catch(const std::bad_alloc &)
+			{
+			}
+			Triggered = Failure.Triggered();
+		}
+		if(Added)
+		{
+			EXPECT_FALSE(Triggered);
+			ReachedSuccess = true;
+			break;
+		}
+		ASSERT_TRUE(Triggered);
+		SawFailure = true;
+		EXPECT_EQ(Fork.m_PracticeGuns.Size(), 32u);
+		Fork.m_PracticeGuns.Add(Retry, 0, 3);
+		const auto vGuns = VisibleGuns(Fork, Retry, Retry);
+		ASSERT_EQ(vGuns.size(), 1u);
+		EXPECT_EQ(vGuns[0].m_Subtype, 3);
+		EXPECT_TRUE(VisibleGuns(S.m_World, Retry, Retry).empty());
+	}
+	EXPECT_TRUE(SawFailure);
+	EXPECT_TRUE(ReachedSuccess);
 }

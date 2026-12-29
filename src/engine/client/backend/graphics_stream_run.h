@@ -4,6 +4,7 @@
 #include <engine/client/graphics_threaded.h>
 
 #include <cstdint>
+#include <type_traits>
 
 // 绘制状态与上传范围分离。只借用本次提交里物理相邻的顶点，绝不跨过非流式命令。
 class CGraphicsStreamRun
@@ -18,6 +19,8 @@ public:
 		SOLID,
 		TEX3D,
 		SURFACE,
+		RING,
+		ENTITY,
 	};
 
 	struct SProjection
@@ -36,9 +39,16 @@ public:
 		unsigned m_Count = 0;
 		unsigned m_First = 0;
 		size_t m_UploadBytes = 0;
+		uint64_t m_CacheKey = 0;
+
+		bool Instanced() const { return m_Layout == ELayout::RING || m_Layout == ELayout::ENTITY; }
 
 		size_t Stride() const
 		{
+			if(m_Layout == ELayout::ENTITY)
+				return sizeof(T::SCommand_RenderProceduralEntityBatch::SInstance);
+			if(m_Layout == ELayout::RING)
+				return sizeof(T::SCommand_RenderProceduralRing::SInstance);
 			if(m_Layout == ELayout::SOLID)
 				return sizeof(GL_SSolidVertex);
 			return m_Layout == ELayout::TEX3D ? sizeof(T::SVertexTex3DStream) : sizeof(T::SVertex);
@@ -65,6 +75,18 @@ private:
 	{
 		const auto &Draw = static_cast<const TDraw &>(Command);
 		return Vertices(Draw.m_pVertices, ELayout::STANDARD, Draw.m_PrimType, Draw.m_PrimCount);
+	}
+
+	template<typename TDraw>
+	static SDraw Instances(const TCommand &Command, ELayout Layout)
+	{
+		const auto &Draw = static_cast<const TDraw &>(Command);
+		if(!Draw.m_pInstances || !Draw.m_Count || Draw.m_Count > TDraw::MAX_INSTANCES)
+			return {};
+		SDraw Result{Draw.m_pInstances, Layout, EPrimitiveType::QUADS, Draw.m_Count};
+		if constexpr(std::is_same_v<TDraw, T::SCommand_RenderProceduralEntityBatch>)
+			Result.m_CacheKey = Draw.m_CacheKey;
+		return Result;
 	}
 
 	static SDraw Describe(const TCommand &Command)
@@ -95,8 +117,8 @@ private:
 		}
 		case T::CMD_RENDER_MEDIA_ISLAND_SDF: return Standard<T::SCommand_RenderMediaIslandSdf>(Command);
 		case T::CMD_RENDER_ROUNDED_RECT_SDF: return Standard<T::SCommand_RenderRoundedRectSdf>(Command);
-		case T::CMD_RENDER_PROCEDURAL_RING: return Standard<T::SCommand_RenderProceduralRing>(Command);
-		case T::CMD_RENDER_PROCEDURAL_ENTITY_BATCH: return Standard<T::SCommand_RenderProceduralEntityBatch>(Command);
+		case T::CMD_RENDER_PROCEDURAL_RING: return Instances<T::SCommand_RenderProceduralRing>(Command, ELayout::RING);
+		case T::CMD_RENDER_PROCEDURAL_ENTITY_BATCH: return Instances<T::SCommand_RenderProceduralEntityBatch>(Command, ELayout::ENTITY);
 		default: return {};
 		}
 	}
@@ -111,7 +133,16 @@ public:
 
 	void Discard() { m_pNext = m_pAfter = nullptr; }
 
+	// 不支持首实例偏移的后端只能合并顶点上传。独立实例批次必须从各自的零地址开始。
+	template<bool InstanceOffsets = false>
 	SDraw Take(const TCommand &Command)
+	{
+		return Take<InstanceOffsets>(Command, [](const TCommand &) { return true; });
+	}
+
+	// 多线程录制时，连续地址不代表同一个线程拥有后续命令。
+	template<bool InstanceOffsets = false, typename TInclude>
+	SDraw Take(const TCommand &Command, TInclude &&Include)
 	{
 		SDraw Draw = Describe(Command);
 		if(!Draw.m_Count)
@@ -132,15 +163,16 @@ public:
 
 		Draw.m_UploadBytes = Draw.m_Count * Stride;
 		const size_t Offset = Address - m_Base;
-		if(Draw.m_Layout == ELayout::SURFACE || !Command.m_pNext || Offset > m_Used || Draw.m_UploadBytes > m_Used - Offset)
+		if(Draw.m_CacheKey || Draw.m_Layout == ELayout::SURFACE || (!InstanceOffsets && Draw.Instanced()) || !Command.m_pNext || Offset > m_Used || Draw.m_UploadBytes > m_Used - Offset)
 			return Draw;
+		const unsigned Limit = Draw.Instanced() ? T::MAX_VERTICES / 4 : T::MAX_VERTICES;
 		unsigned Total = Draw.m_Count;
 		auto *pNext = Command.m_pNext;
-		while(pNext && Total < T::MAX_VERTICES)
+		while(pNext && Total < Limit && Include(*pNext))
 		{
 			const SDraw Next = Describe(*pNext);
-			if(!Next.m_Count || Next.m_Layout != Draw.m_Layout || Next.m_Count > T::MAX_VERTICES - Total ||
-				(Next.m_Primitive == EPrimitiveType::QUADS && Total % 4 != 0) ||
+			if(!Next.m_Count || Next.m_CacheKey || Next.m_Layout != Draw.m_Layout || Next.m_Count > Limit - Total ||
+				(!Draw.Instanced() && Next.m_Primitive == EPrimitiveType::QUADS && Total % 4 != 0) ||
 				reinterpret_cast<uintptr_t>(Next.m_pVertices) != Address + Draw.m_UploadBytes ||
 				Next.m_Count * Stride > m_Used - Offset - Draw.m_UploadBytes)
 				break;

@@ -77,7 +77,7 @@ void CCommandProcessorFragment_Null::Cmd_Texture_Create(const CCommandBuffer::SC
 
 void CCommandProcessorFragment_Null::Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand)
 {
-	auto pData = TakeGraphicsUpload(pCommand->m_pData);
+	pCommand->ConsumePixels([](const uint8_t *) {});
 }
 
 void CCommandProcessorFragment_Null::Cmd_TextTextures_Create(const CCommandBuffer::SCommand_TextTextures_Create *pCommand)

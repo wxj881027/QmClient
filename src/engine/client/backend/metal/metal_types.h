@@ -235,12 +235,17 @@ struct SMetalBufferUsers
 	explicit operator bool() const { return m_Mask != 0; }
 
 	// 只在最后一个使用者完成时返回 true，重复结算不会再次交还缓冲。
+	bool Retire(SMetalBufferUsers Finished)
+	{
+		if(!m_Mask)
+			return false;
+		m_Mask &= static_cast<uint8_t>(~Finished.m_Mask);
+		return !m_Mask;
+	}
+
 	bool Retire(size_t Slot)
 	{
-		if(!m_Mask || Slot >= 8)
-			return false;
-		m_Mask &= static_cast<uint8_t>(~(1u << Slot));
-		return !m_Mask;
+		return Slot < 8 && Retire(SMetalBufferUsers{static_cast<uint8_t>(1u << Slot)});
 	}
 };
 

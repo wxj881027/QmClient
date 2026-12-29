@@ -58,7 +58,8 @@ namespace qm_smoothness
 			int64_t m_MouseNs;
 			float m_Lead = -1.0f;
 			int m_HookState = -1;
-			CQpiSamples::SResult m_aChecks[2];
+			CQpiSamples::SError m_aChecks[3];
+			int8_t m_ActionChanged = -1;
 		};
 
 		struct CFrames : CRing<SFrame, 131072>
@@ -105,7 +106,8 @@ namespace qm_smoothness
 			s_pFrames->m_Prediction.Reset();
 	}
 
-	void Prediction(int Slot, int Id, int SnapshotTick, int Tick, float Lead, const CCharacter &Regular, const CCharacter *pAhead)
+	void Prediction(int Slot, int Id, int SnapshotTick, int Tick, float Lead, const CCharacter &Regular, const CCharacter *pAhead,
+		uint64_t Revision, const CNetObj_PlayerInput &Input)
 	{
 		if(!s_pFrame || !s_pFrame->m_Motion || s_pFrame->m_Lead >= 0.0f)
 			return;
@@ -117,8 +119,11 @@ namespace qm_smoothness
 		if(Trace.Record(Tick, false, Frame.m_Frame, [&] { return SQpiOutcome::Predicted(Regular); }))
 			Frame.m_aChecks[0].m_Distance = CQpiSamples::SResult::WAITING;
 		if(pAhead && Tick < std::numeric_limits<int>::max() &&
-			Trace.Record(Tick + 1, true, Frame.m_Frame, [&] { return SQpiOutcome::Predicted(*pAhead); }))
+			Trace.RecordPreview(Tick + 1, Frame.m_Frame, Revision, Input, [&] { return SQpiOutcome::Predicted(*pAhead); }))
+		{
 			Frame.m_aChecks[1].m_Distance = CQpiSamples::SResult::WAITING;
+			Frame.m_aChecks[2].m_Distance = CQpiSamples::SResult::WAITING;
+		}
 	}
 
 	void ConfirmPrediction(int Slot, int Id, int Tick, const SQpiOutcome &Actual)
@@ -127,7 +132,14 @@ namespace qm_smoothness
 			return;
 		s_pFrames->m_Prediction.Confirm(Slot, Id, Tick, Actual, [&](uint64_t Sequence, bool Ahead, CQpiSamples::SResult Result) {
 			if(auto *pRow = s_pFrames->Find(Sequence))
+			{
 				pRow->m_aChecks[Ahead] = Result;
+				if(Ahead)
+				{
+					pRow->m_aChecks[2] = Result.m_LastPreview;
+					pRow->m_ActionChanged = Result.m_ActionChanged;
+				}
+			}
 		});
 	}
 
@@ -199,7 +211,8 @@ namespace qm_smoothness
 			"game_tick,pred_tick,intra,pred_intra,intra_since_prev,render_frame_s,camera_x,camera_y,origin_x,origin_y,scale_x,scale_y,"
 			"local_id,local_path,local_x,local_y,local_vx,local_vy,local_ground,other_id,other_path,other_x,other_y,other_vx,other_vy,other_ground,"
 			"direction,key_ns,mouse_read_ns,qpi_lead_ticks,hook_state,"
-			"regular_distance,regular_hook_error,regular_freeze_error,ahead_distance,ahead_hook_error,ahead_freeze_error\n";
+			"regular_distance,regular_hook_error,regular_freeze_error,ahead_distance,ahead_hook_error,ahead_freeze_error,"
+			"last_ahead_distance,last_ahead_hook_error,last_ahead_freeze_error,preview_action_changed\n";
 		for(size_t i = 0; i < pFrames->Size(); ++i)
 		{
 			const auto &R = pFrames->At(i);
@@ -214,7 +227,7 @@ namespace qm_smoothness
 			File << ',' << R.m_Direction << ',' << R.m_KeyNs << ',' << R.m_MouseNs << ',' << R.m_Lead << ',' << R.m_HookState;
 			for(const auto &Check : R.m_aChecks)
 				File << ',' << Check.m_Distance << ',' << static_cast<int>(Check.m_HookError) << ',' << static_cast<int>(Check.m_FreezeError);
-			File << '\n';
+			File << ',' << static_cast<int>(R.m_ActionChanged) << '\n';
 		}
 		File.close();
 		if(!File)

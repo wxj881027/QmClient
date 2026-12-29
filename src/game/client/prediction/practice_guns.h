@@ -51,6 +51,11 @@ class CPracticeGuns
 		vec2 m_Min;
 		vec2 m_Max;
 		bool m_HasMovers;
+
+		bool Overlaps(vec2 Min, vec2 Max) const
+		{
+			return !(m_Min.x > Max.x || m_Min.y > Max.y || m_Max.x < Min.x || m_Max.y < Min.y);
+		}
 	};
 	struct SLayout
 	{
@@ -77,6 +82,7 @@ class CPracticeGuns
 	std::vector<SCooldown> m_vCooldowns;
 	std::vector<SCooldown> m_vNext;
 
+	class CTargetQuery;
 	void Move(CGameWorld &World);
 	void Tick(CGameWorld &World);
 	void RebindCooldowns(SPracticeGunParticipants Previous, SPracticeGunParticipants Next) noexcept;
@@ -92,8 +98,8 @@ public:
 	};
 
 private:
-	template<typename FVisit>
-	void ForEachCandidate(vec2 Min, vec2 Max, FVisit &&Visit) const
+	template<typename FOverlaps, typename FVisit>
+	void ForEachCandidate(FOverlaps &&Overlaps, FVisit &&Visit) const
 	{
 		if(!m_State.m_pLayout)
 			return;
@@ -104,8 +110,7 @@ private:
 			const size_t BlockIndex = (End - 1) / BLOCK_SIZE;
 			const size_t First = BlockIndex * BLOCK_SIZE;
 			const auto &Block = Layout.m_vBlocks[BlockIndex];
-			if(Layout.m_vBlocks.size() > 1 && !Block.m_HasMovers && (Block.m_Min.x > Max.x || Block.m_Min.y > Max.y ||
-							 Block.m_Max.x < Min.x || Block.m_Max.y < Min.y))
+			if(Layout.m_vBlocks.size() > 1 && !Block.m_HasMovers && !Overlaps(Block))
 			{
 				End = First;
 				continue;
@@ -123,11 +128,10 @@ public:
 	template<typename FVisit>
 	void ForEachVisible(vec2 Min, vec2 Max, FVisit &&Visit) const
 	{
-		ForEachCandidate(Min, Max, [&](size_t, const SView &Gun) {
+		ForEachCandidate([&](const SBlock &Block) { return Block.Overlaps(Min, Max); }, [&](size_t, const SView &Gun) {
 			const vec2 Pos = Gun.m_Pos;
 			if(Pos.x >= Min.x && Pos.x <= Max.x && Pos.y >= Min.y && Pos.y <= Max.y)
-				Visit(Gun);
-		});
+				Visit(Gun); });
 	}
 
 	void Reset(const SPracticeGunSettings &Settings);

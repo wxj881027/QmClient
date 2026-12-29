@@ -645,12 +645,48 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		Transfer = {};
 	}
 
+	// 分配受阻时只回收已离开 GPU、没有读回借用的缓存。当前录制和在途版本必须保留，
+	// 即使是从帧页申请回调重入这里，也不等待命令队列或改变正在写入的地址。
+	bool PurgeIdleMemory()
+	{
+		bool Released = m_TransientBufferPoolBytes != 0;
+		if(Released)
+			ReleaseIdleBuffers();
+		constexpr uint64_t AllFrames = std::numeric_limits<uint64_t>::max();
+		if(m_FrameMemory)
+		{
+			Released |= m_FrameMemory->m_Upload.Trim(AllFrames, std::numeric_limits<size_t>::max()) != 0;
+			Released |= m_FrameMemory->m_Geometry.Trim(AllFrames, std::numeric_limits<size_t>::max()) != 0;
+		}
+		m_TargetReadbacks.Trim(AllFrames, [&](auto &Transfer) {
+			ReleaseTargetTransfer(Transfer);
+			Released = true;
+		});
+		return Released;
+	}
+
+	id<MTLBuffer> NewBuffer(size_t Bytes, MTLResourceOptions Options)
+	{
+		id<MTLBuffer> Buffer = [m_Device newBufferWithLength:Bytes options:Options];
+		if(Buffer == nil && PurgeIdleMemory())
+			Buffer = [m_Device newBufferWithLength:Bytes options:Options];
+		return Buffer;
+	}
+
+	id<MTLTexture> NewTexture(MTLTextureDescriptor *pDescriptor)
+	{
+		id<MTLTexture> Texture = [m_Device newTextureWithDescriptor:pDescriptor];
+		if(Texture == nil && PurgeIdleMemory())
+			Texture = [m_Device newTextureWithDescriptor:pDescriptor];
+		return Texture;
+	}
+
 	bool ReserveTargetTransfer(STargetTransfer &Transfer, size_t Bytes)
 	{
 		if(Transfer.m_Capacity >= Bytes)
 			return true;
 		ReleaseTargetTransfer(Transfer);
-		id<MTLBuffer> Buffer = [m_Device newBufferWithLength:Bytes options:MTLResourceStorageModeShared];
+		id<MTLBuffer> Buffer = NewBuffer(Bytes, MTLResourceStorageModeShared);
 		if(Buffer == nil || Buffer.contents == nullptr)
 		{
 			ReleaseMetalObject(Buffer);
@@ -662,13 +698,10 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		return true;
 	}
 
+	// 调用方已核对完成回调提供的帧号。这里不能读取下一代槽位的状态。
 	void ReleaseFrameSlotResources(size_t Slot)
 	{
-		if(Slot >= m_aFrameSlots.size())
-			return;
 		SFrameSlot &Frame = m_aFrameSlots[Slot];
-		if(!Frame.m_FrameId || m_FrameState.SlotState(Slot) == CMetalFrameState::ESlotState::IN_FLIGHT)
-			return;
 		PollFrameReadbacks(Slot, true);
 		if(Slot == m_CurrentFrameSlot)
 			m_CurrentCommandBuffer = nil;
@@ -678,11 +711,25 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(m_FrameMemory)
 			m_FrameMemory->Complete(Slot);
 		Frame.m_FrameId = 0;
-		// 同一版本可被多个帧槽读取。完成顺序不作假设，最后一个使用者退出后才允许 CPU 覆写。
+	}
+
+	using TFinishedFrames = std::array<uint64_t, gs_FrameSlotCount>;
+
+	void ReleaseFinishedFrames(const TFinishedFrames &aFinished)
+	{
+		// 快照只包含已归还的旧代。帧槽已被提前清理、复用或重建时不会误伤新一代。
+		const auto Users = SMetalBufferUsers::Capture(aFinished, m_aFrameSlots);
+		if(!Users)
+			return;
+		for(size_t Slot = 0; Slot < aFinished.size(); ++Slot)
+			if(Users.m_Mask & (1u << Slot))
+				ReleaseFrameSlotResources(Slot);
+
+		// 同一版本可被多个帧槽读取。每批只走一遍退休列表，最后一个使用者退出后才允许 CPU 覆写。
 		for(size_t i = m_vRetiredBuffers.size(); i > 0; --i)
 		{
 			auto &Retired = m_vRetiredBuffers[i - 1];
-			if(!Retired.m_Users.Retire(Slot))
+			if(!Retired.m_Users.Retire(Users))
 				continue;
 			ReleaseBufferVersion(Retired.m_Buffer, Retired.m_Reusable);
 			if(i != m_vRetiredBuffers.size())
@@ -719,7 +766,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		ReleaseMetalObject(Buffer.m_Buffer);
 	}
 
-	void ReleaseTransientBufferPools()
+	void ReleaseIdleBuffers()
 	{
 		for(auto &vAvailable : m_aTransientBuffers)
 		{
@@ -728,6 +775,11 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			vAvailable.clear();
 		}
 		m_TransientBufferPoolBytes = 0;
+	}
+
+	void ReleaseTransientBufferPools()
+	{
+		ReleaseIdleBuffers();
 		for(const auto &Retired : m_vRetiredBuffers)
 			ReleaseBufferVersion(Retired.m_Buffer, false);
 		m_vRetiredBuffers.clear();
@@ -801,7 +853,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		pDescriptor.mipmapLevelCount = 1;
 		pDescriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
 		pDescriptor.storageMode = MTLStorageModePrivate;
-		Frame.m_BackbufferTexture = [m_Device newTextureWithDescriptor:pDescriptor];
+		Frame.m_BackbufferTexture = NewTexture(pDescriptor);
 #if !__has_feature(objc_arc)
 		[pDescriptor release];
 #endif
@@ -860,7 +912,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		pDescriptor.mipmapLevelCount = 1;
 		pDescriptor.usage = MTLTextureUsageRenderTarget;
 		pDescriptor.storageMode = MTLStorageModePrivate;
-		Frame.m_MultiSampleTexture = [m_Device newTextureWithDescriptor:pDescriptor];
+		Frame.m_MultiSampleTexture = NewTexture(pDescriptor);
 #if !__has_feature(objc_arc)
 		[pDescriptor release];
 #endif
@@ -954,8 +1006,10 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		for(SFrameSlot &Frame : m_aFrameSlots)
 			Frame.m_BackbufferHasContents = false;
 		m_FrameState.DrainFrames();
+		TFinishedFrames aFinished;
 		for(size_t Slot = 0; Slot < m_aFrameSlots.size(); ++Slot)
-			ReleaseFrameSlotResources(Slot);
+			aFinished[Slot] = m_aFrameSlots[Slot].m_FrameId;
+		ReleaseFinishedFrames(aFinished);
 	}
 
 	bool SetGpuFailureError() noexcept
@@ -1174,7 +1228,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		pDescriptor.mipmapLevelCount = 1;
 		pDescriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
 		pDescriptor.storageMode = MTLStorageModePrivate;
-		id<MTLTexture> Texture = [m_Device newTextureWithDescriptor:pDescriptor];
+		id<MTLTexture> Texture = NewTexture(pDescriptor);
 #if !__has_feature(objc_arc)
 		[pDescriptor release];
 #endif
@@ -1239,7 +1293,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(Storage == nil)
 		{
 			const MTLResourceOptions Options = Shared ? MTLResourceStorageModeShared : MTLResourceStorageModePrivate;
-			Storage = [m_Device newBufferWithLength:DataBytes options:Options];
+			Storage = NewBuffer(DataBytes, Options);
 			if(Storage == nil)
 				return false;
 			if(Shared && Storage.contents == nullptr)
@@ -1758,7 +1812,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(SampleCount == 0 || m_Device == nil || m_ShaderLibrary == nil)
 			return false;
 		TSdfPipelineStates NewPipelines{};
-		id<MTLFunction> VertexFunction = [m_ShaderLibrary newFunctionWithName:@"qmclient_vertex"];
+		id<MTLFunction> VertexFunction = [m_ShaderLibrary newFunctionWithName:@"qmclient_procedural_ring_vertex"];
 		id<MTLFunction> FragmentFunction = [m_ShaderLibrary newFunctionWithName:@"qmclient_procedural_ring_fragment"];
 		if(VertexFunction == nil || FragmentFunction == nil)
 		{
@@ -1768,17 +1822,22 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 
 		MTLVertexDescriptor *pVertexDescriptor = [[MTLVertexDescriptor alloc] init];
-		pVertexDescriptor.attributes[0].format = MTLVertexFormatFloat2;
-		pVertexDescriptor.attributes[0].offset = offsetof(GL_SVertex, m_Pos);
+		using SInstance = CCommandBuffer::SCommand_RenderProceduralRing::SInstance;
+		pVertexDescriptor.attributes[0].format = MTLVertexFormatFloat4;
+		pVertexDescriptor.attributes[0].offset = offsetof(SInstance, m_Pos01);
 		pVertexDescriptor.attributes[0].bufferIndex = 0;
-		pVertexDescriptor.attributes[1].format = MTLVertexFormatFloat2;
-		pVertexDescriptor.attributes[1].offset = offsetof(GL_SVertex, m_Tex);
+		pVertexDescriptor.attributes[1].format = MTLVertexFormatFloat4;
+		pVertexDescriptor.attributes[1].offset = offsetof(SInstance, m_Pos23);
 		pVertexDescriptor.attributes[1].bufferIndex = 0;
-		pVertexDescriptor.attributes[2].format = MTLVertexFormatUChar4Normalized;
-		pVertexDescriptor.attributes[2].offset = offsetof(GL_SVertex, m_Color);
+		pVertexDescriptor.attributes[2].format = MTLVertexFormatFloat4;
+		pVertexDescriptor.attributes[2].offset = offsetof(SInstance, m_Ring);
 		pVertexDescriptor.attributes[2].bufferIndex = 0;
-		pVertexDescriptor.layouts[0].stride = sizeof(GL_SVertex);
-		pVertexDescriptor.layouts[0].stepFunction = MTLVertexStepFunctionPerVertex;
+		pVertexDescriptor.attributes[3].format = MTLVertexFormatUChar4Normalized;
+		pVertexDescriptor.attributes[3].offset = offsetof(SInstance, m_Color);
+		pVertexDescriptor.attributes[3].bufferIndex = 0;
+		pVertexDescriptor.layouts[0].stride = sizeof(SInstance);
+		pVertexDescriptor.layouts[0].stepFunction = MTLVertexStepFunctionPerInstance;
+		pVertexDescriptor.layouts[0].stepRate = 1;
 
 		bool Success = true;
 		for(int Blend = 0; Blend <= static_cast<int>(EMetalBlendMode::ADDITIVE); ++Blend)
@@ -1823,7 +1882,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(SampleCount == 0 || m_Device == nil || m_ShaderLibrary == nil)
 			return false;
 		TSdfPipelineStates NewPipelines{};
-		id<MTLFunction> VertexFunction = [m_ShaderLibrary newFunctionWithName:@"qmclient_procedural_entity_vertex"];
+		id<MTLFunction> VertexFunction = [m_ShaderLibrary newFunctionWithName:@"qmclient_entity_instances_vertex"];
 		id<MTLFunction> FragmentFunction = [m_ShaderLibrary newFunctionWithName:@"qmclient_procedural_entity_fragment"];
 		if(VertexFunction == nil || FragmentFunction == nil)
 		{
@@ -1833,17 +1892,16 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 
 		MTLVertexDescriptor *pVertexDescriptor = [[MTLVertexDescriptor alloc] init];
-		pVertexDescriptor.attributes[0].format = MTLVertexFormatFloat2;
-		pVertexDescriptor.attributes[0].offset = offsetof(GL_SVertex, m_Pos);
+		using SInstance = CCommandBuffer::SCommand_RenderProceduralEntityBatch::SInstance;
+		pVertexDescriptor.attributes[0].format = MTLVertexFormatFloat4;
+		pVertexDescriptor.attributes[0].offset = offsetof(SInstance, m_Min);
 		pVertexDescriptor.attributes[0].bufferIndex = 0;
-		pVertexDescriptor.attributes[1].format = MTLVertexFormatFloat2;
-		pVertexDescriptor.attributes[1].offset = offsetof(GL_SVertex, m_Tex);
+		pVertexDescriptor.attributes[1].format = MTLVertexFormatUChar4Normalized;
+		pVertexDescriptor.attributes[1].offset = offsetof(SInstance, m_Material);
 		pVertexDescriptor.attributes[1].bufferIndex = 0;
-		pVertexDescriptor.attributes[2].format = MTLVertexFormatUChar4Normalized;
-		pVertexDescriptor.attributes[2].offset = offsetof(GL_SVertex, m_Color);
-		pVertexDescriptor.attributes[2].bufferIndex = 0;
-		pVertexDescriptor.layouts[0].stride = sizeof(GL_SVertex);
-		pVertexDescriptor.layouts[0].stepFunction = MTLVertexStepFunctionPerVertex;
+		pVertexDescriptor.layouts[0].stride = sizeof(SInstance);
+		pVertexDescriptor.layouts[0].stepFunction = MTLVertexStepFunctionPerInstance;
+		pVertexDescriptor.layouts[0].stepRate = 1;
 
 		bool Success = true;
 		for(int Blend = 0; Blend <= static_cast<int>(EMetalBlendMode::ADDITIVE); ++Blend)
@@ -1914,7 +1972,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		size_t IndexBytes = 0;
 		if(!MetalCheckedMul(IndexCount, sizeof(uint32_t), IndexBytes))
 			return false;
-		id<MTLBuffer> NewIndexBuffer = [m_Device newBufferWithLength:IndexBytes options:MTLResourceStorageModeShared];
+		id<MTLBuffer> NewIndexBuffer = NewBuffer(IndexBytes, MTLResourceStorageModeShared);
 		if(NewIndexBuffer == nil || NewIndexBuffer.contents == nullptr ||
 			!FillGraphicsQuadIndices({static_cast<uint32_t *>(NewIndexBuffer.contents), IndexCount}))
 		{
@@ -1964,13 +2022,13 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		return CreateQuadIndexBuffer(static_cast<size_t>(CCommandBuffer::MAX_VERTICES) / 4 * 6);
 	}
 
-	SStreamPage *ReservePage(bool Upload, size_t Bytes, size_t &Offset)
+	SStreamPage *ReservePage(bool Upload, size_t Bytes, size_t &Offset, graphics_memory::EPageUse Use = graphics_memory::EPageUse::NORMAL)
 	{
 		if(!m_FrameMemory)
 			return nullptr;
 		auto &Stream = Upload ? m_FrameMemory->m_Upload : m_FrameMemory->m_Geometry;
 		return Stream.Reserve(Bytes, 0, 256, Offset, [this, Upload](SStreamPage &Page, size_t Capacity) {
-			Page.m_Buffer = [m_Device newBufferWithLength:Capacity options:MTLResourceStorageModeShared];
+			Page.m_Buffer = NewBuffer(Capacity, MTLResourceStorageModeShared);
 			if(Page.m_Buffer == nil || Page.m_Buffer.contents == nullptr)
 				return false;
 			Page.m_pUsage = Upload ? m_pStagingMemoryUsage : m_pStreamMemoryUsage;
@@ -1978,7 +2036,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			if(Page.m_pUsage)
 				Page.m_pUsage->fetch_add(Capacity, std::memory_order_relaxed);
 			return true;
-		});
+		}, Use);
 	}
 
 	// 一个绘制包的顶点与常量放在同一页，单独的上传分配不能切换当前顶点绑定。
@@ -2059,8 +2117,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 
 		const MTLPixelFormat PixelFormat = Format == EMetalTextureFormat::R8 ? MTLPixelFormatR8Unorm : MTLPixelFormatRGBA8Unorm;
-		// 创建即上传且无 mipmap 的纹理（UI 图标、旗帜、头像等）在统一内存设备上
-		// 统一内存设备上的单级纹理可用 Shared，首次上传无需 staging buffer。
+		// 统一内存设备上的单级纹理首次上传可直接写入共享存储。
 		// 已存在纹理的更新统一在命令队列中提交。
 		const bool UseSharedStorage = pData != nullptr && [m_Device hasUnifiedMemory] &&
 			(!Wants2D || Layout.m_MipLevels <= 1) && (!Wants2DArray || ArrayLayout.m_MipLevels <= 1);
@@ -2075,7 +2132,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			pDescriptor.mipmapLevelCount = Layout.m_MipLevels;
 			pDescriptor.usage = MTLTextureUsageShaderRead;
 			pDescriptor.storageMode = UseSharedStorage ? MTLStorageModeShared : MTLStorageModePrivate;
-			pTexture = [m_Device newTextureWithDescriptor:pDescriptor];
+			pTexture = NewTexture(pDescriptor);
 	#if !__has_feature(objc_arc)
 			[pDescriptor release];
 	#endif
@@ -2094,7 +2151,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			pArrayDescriptor.mipmapLevelCount = 1;
 			pArrayDescriptor.usage = MTLTextureUsageShaderRead;
 			pArrayDescriptor.storageMode = UseSharedStorage ? MTLStorageModeShared : MTLStorageModePrivate;
-			pTextureArray = [m_Device newTextureWithDescriptor:pArrayDescriptor];
+			pTextureArray = NewTexture(pArrayDescriptor);
 	#if !__has_feature(objc_arc)
 			[pArrayDescriptor release];
 	#endif
@@ -2744,7 +2801,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		const bool SharedAtlas = Slice.m_pPage && Layout.CanReadAtlas(Slice.m_Pitch);
 		if(!SharedAtlas)
 		{
-			Slice.m_pPage = ReservePage(true, Layout.m_Bytes, Slice.m_Offset);
+			Slice.m_pPage = ReservePage(true, Layout.m_Bytes, Slice.m_Offset,
+				InitialUpload ? graphics_memory::EPageUse::NORMAL : graphics_memory::EPageUse::TEXTURE_UPDATE);
 			if(!Slice.m_pPage)
 				return false;
 			Slice.m_Pitch = Layout.m_RowPitch;
@@ -2798,7 +2856,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			m_StreamRun.Discard();
 			return false;
 		};
-		const auto Draw = m_StreamRun.Take(Command);
+		const auto Draw = m_StreamRun.Take<true>(Command);
 		if(!Draw.m_Count)
 			return Fail();
 		const CGraphicsStreamRun::SProjection Projection{State.m_ScreenTL, State.m_ScreenBR, Dither};
@@ -2812,14 +2870,23 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			Uniforms.m_Color = {{1.0f, 1.0f, 1.0f, 1.0f}};
 			Uniforms.m_Params = {{Dither ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f}};
 			size_t VertexOffset, UniformOffset;
-			if(!ReserveDraw(Draw.m_UploadBytes, VertexOffset, UniformOffset, ParamBytes, &ParamOffset))
+			size_t SharedOffset = 0;
+			const auto *pShared = Draw.m_CacheKey && m_FrameMemory ? m_FrameMemory->m_Geometry.Reuse(Draw.m_CacheKey, Draw.m_UploadBytes, SharedOffset) : nullptr;
+			if(!ReserveDraw(pShared ? 0 : Draw.m_UploadBytes, VertexOffset, UniformOffset, ParamBytes, &ParamOffset))
 				return Fail();
 			auto *pStream = static_cast<uint8_t *>(Frame.m_VertexBuffer.contents);
-			if(Draw.m_UploadBytes)
+			if(pShared)
+			{
+				m_StreamVertices = pShared->m_Buffer;
+				m_StreamVertexOffset = SharedOffset;
+			}
+			else if(Draw.m_UploadBytes)
 			{
 				mem_copy(pStream + VertexOffset, Draw.m_pVertices, Draw.m_UploadBytes);
 				m_StreamVertices = Frame.m_VertexBuffer;
 				m_StreamVertexOffset = VertexOffset;
+				if(Draw.m_CacheKey)
+					m_FrameMemory->m_Geometry.Remember(Draw.m_CacheKey, Draw.m_UploadBytes, VertexOffset, [&](const SStreamPage &Page) { return Page.m_Buffer == Frame.m_VertexBuffer; });
 			}
 			mem_copy(pStream + UniformOffset, &Uniforms, sizeof(Uniforms));
 			m_StreamUniforms = Frame.m_VertexBuffer;
@@ -2835,9 +2902,11 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(ParamBytes)
 		{
 			mem_copy(static_cast<uint8_t *>(Frame.m_VertexBuffer.contents) + ParamOffset, pParams, ParamBytes);
+			if(Draw.m_Layout == CGraphicsStreamRun::ELayout::ENTITY)
+				[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:ParamOffset atIndex:2];
 			[m_CurrentRenderEncoder setFragmentBuffer:Frame.m_VertexBuffer offset:ParamOffset atIndex:1];
 		}
-		else if(Draw.m_Layout != CGraphicsStreamRun::ELayout::TEX3D)
+		else if(Draw.m_Layout != CGraphicsStreamRun::ELayout::TEX3D && !Draw.Instanced())
 			[m_CurrentRenderEncoder setFragmentBuffer:m_StreamUniforms offset:m_StreamUniformOffset atIndex:1];
 		if(Texture != nil)
 		{
@@ -2845,7 +2914,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			[m_CurrentRenderEncoder setFragmentSamplerState:Sampler atIndex:0];
 		}
 		SetScissor(State);
-		if(Draw.m_Layout == CGraphicsStreamRun::ELayout::SURFACE)
+		if(Draw.Instanced())
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0 instanceCount:Draw.m_Count baseVertex:0 baseInstance:Draw.m_First];
+		else if(Draw.m_Layout == CGraphicsStreamRun::ELayout::SURFACE)
 		{
 			const auto &Surface = static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw &>(Command);
 			const size_t Offset = SDeviceMaterialIndices::SurfaceFirst(Surface.m_Pattern) * sizeof(uint16_t);
@@ -2897,18 +2968,15 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 	bool DrawProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing &Command)
 	{
-		if(Command.m_pVertices == nullptr || Command.m_PrimCount == 0 || Command.m_RingParams.x < 0.0f || Command.m_RingParams.y <= Command.m_RingParams.x || Command.m_RingParams.w <= Command.m_RingParams.z)
-			return false;
 		const TSdfPipelineStates &Pipelines = m_RenderTargetState.IsActive() || m_MultiSamplingCount == 0 ? m_aProceduralRingPipelines : m_aMultiSampleProceduralRingPipelines;
-		if(!HasSdfPipelines(Pipelines))
+		const size_t Blend = static_cast<size_t>(Command.m_State.m_BlendMode);
+		if(Blend >= Pipelines.size() || !HasSdfPipelines(Pipelines))
 			return false;
-		return DrawEffect(Command, Command.m_RingParams, Pipelines);
+		return DrawStream(Command, Command.m_State, Pipelines[Blend], nil, nil);
 	}
 
 	bool DrawProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch &Command)
 	{
-		if(Command.m_pVertices == nullptr || Command.m_PrimCount == 0)
-			return false;
 		const TSdfPipelineStates &Pipelines = m_RenderTargetState.IsActive() || m_MultiSamplingCount == 0 ? m_aProceduralEntityPipelines : m_aMultiSampleProceduralEntityPipelines;
 		if(!HasSdfPipelines(Pipelines))
 			return false;
@@ -3761,9 +3829,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 				SkippedPresent = true;
 			}
 		}
-		// The drawable pool is finite. Keep presentation late and do not add an
-		// application-side in-flight limit here: that would turn an uncapped,
-		// no-VSync render loop into an artificial display-refresh cap.
+		// 最后才申请可呈现的图像。异步队列只约束前一批 GPU 工作，
+		// 不等待 WindowServer 释放已经交付的图像。
 		const bool PresentationRequested = EffectivePresent && BackbufferReady && m_pLayer != nullptr;
 		bool CanPresent = false;
 		if(PresentationRequested)
@@ -4162,8 +4229,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	void ReclaimFrameSlot(size_t Slot)
 	{
 		auto &Frame = m_aFrameSlots[Slot];
-		if(m_FrameState.SlotState(Slot) == CMetalFrameState::ESlotState::IN_FLIGHT && Frame.m_CommandBuffer != nil)
+		if(!Frame.m_FrameId)
+			return;
+		if(m_FrameState.SlotState(Slot) == CMetalFrameState::ESlotState::IN_FLIGHT)
 		{
+			if(Frame.m_CommandBuffer == nil)
+				return;
 			// GPU 状态完成时，回调可能还在发布错误或读取统计。等待回调归还该槽，
 			// 不能手动将它标记为完成，让稍后的销毁漏掉仍在执行的回调。
 			const auto FrameSlotWaitStart = m_MetalPerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
@@ -4173,23 +4244,32 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 				++m_MetalPerfFrameSlotWaitCount;
 				m_MetalPerfFrameSlotWaitMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - FrameSlotWaitStart).count();
 			}
+			if(m_FrameState.SlotState(Slot) == CMetalFrameState::ESlotState::IN_FLIGHT)
+				return;
 		}
-		ReleaseFrameSlotResources(Slot);
+		TFinishedFrames aFinished{};
+		aFinished[Slot] = Frame.m_FrameId;
+		ReleaseFinishedFrames(aFinished);
 	}
 
 	bool BeginFrameSlice()
 	{
-		// 已完成的槽位可立即提供上传页和共享缓冲，无需等到轮转回原槽。
-		for(size_t Index = 0; Index < m_aFrameSlots.size(); ++Index)
-			ReleaseFrameSlotResources(Index);
 		// 同一队列按提交顺序读写受跟踪的私有附件。继续绘制时交接纹理所有权，
 		// 顶点页仍按帧槽轮转，不为复用上一段的画面等待刚提交的工作。
 		const bool ContinueBackbufferFrame = m_CommandBufferCommitted && m_BackbufferContinuationPending && CurrentBackbufferHasContents();
 		const size_t Slot = m_FrameId == 0 ? 0 : (m_CurrentFrameSlot + 1) % gs_FrameSlotCount;
 		SFrameSlot &Frame = m_aFrameSlots[Slot];
-		ReclaimFrameSlot(Slot);
-		if(!m_FrameState.BeginFrame(Slot))
-			return false;
+		TFinishedFrames aFinished;
+		uint64_t FrameId = m_FrameState.BeginFrame(Slot, aFinished);
+		if(!FrameId)
+		{
+			// 只有候选槽尚未完成时才需要等待；正常路径一次交接所有已完成帧。
+			ReclaimFrameSlot(Slot);
+			FrameId = m_FrameState.BeginFrame(Slot, aFinished);
+			if(!FrameId)
+				return false;
+		}
+		ReleaseFinishedFrames(aFinished);
 		EndActiveEncoders();
 		if(ContinueBackbufferFrame)
 			Frame.ContinueFrom(m_aFrameSlots[m_CurrentFrameSlot]);
@@ -4208,7 +4288,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			Frame.m_BackbufferHasContents = false;
 		}
 		m_SkipCurrentFrame = false;
-		Frame.m_FrameId = m_FrameState.CurrentFrameId();
+		Frame.m_FrameId = FrameId;
 		if(m_CurrentCommandBuffer == nil)
 		{
 			// 没有命令缓冲就不会收到完成回调，不能把该帧槽永久标记为在途。
@@ -4491,8 +4571,9 @@ public:
 			case CCommandBuffer::CMD_TEXTURE_UPDATE:
 			{
 				const auto *pCommand = static_cast<const CCommandBuffer::SCommand_Texture_Update *>(pBaseCommand);
-				auto pData = TakeGraphicsUpload(pCommand->m_pData);
-				const bool Success = UpdateTexture(pCommand->m_Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, EMetalTextureFormat::RGBA8, pData.get());
+				const bool Success = pCommand->ConsumePixels([&](const uint8_t *pPixels) {
+					return UpdateTexture(pCommand->m_Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, EMetalTextureFormat::RGBA8, pPixels);
+				});
 				if(!Success)
 					SetResourceCommandError(pCommand);
 				return Success ? RUN_COMMAND_COMMAND_HANDLED : RUN_COMMAND_COMMAND_ERROR;

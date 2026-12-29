@@ -411,6 +411,70 @@ TEST(QpiSamples, ComparesTheFirstRegularAndAheadEndpointsOfTheSameTickOnce)
 	EXPECT_FALSE(Samples.Record(103, false, 56, [&] { return Actual; }));
 }
 
+TEST(QpiSamples, RealChangesKeepTheFirstAndLastVisibleOutcomesOfOneInputTick)
+{
+	CQpiSamples Samples;
+	Samples.Bind(0, 3, 100);
+	int Reads = 0;
+	CNetObj_PlayerInput Input{};
+	SQpiOutcome Prediction{};
+	Prediction.m_X = 5;
+	const auto Read = [&] {
+		++Reads;
+		return Prediction;
+	};
+	ASSERT_TRUE(Samples.RecordPreview(102, 22, 9, Input, Read));
+	EXPECT_FALSE(Samples.RecordPreview(102, 23, 9, Input, Read));
+	EXPECT_EQ(Reads, 1);
+	Input.m_Hook = 1;
+	Prediction.m_HookState = HOOK_FLYING;
+	EXPECT_FALSE(Samples.RecordPreview(102, 24, 10, Input, Read));
+	Input.m_Hook = 0;
+	Prediction.m_HookState = HOOK_IDLE;
+	Prediction.m_X = 1;
+	EXPECT_FALSE(Samples.RecordPreview(102, 25, 11, Input, Read));
+	int Seen = 0;
+	Samples.Confirm(0, 3, 102, Prediction, [&](uint64_t Frame, bool Ahead, const CQpiSamples::SResult &Result) {
+		++Seen;
+		EXPECT_TRUE(Ahead);
+		EXPECT_EQ(Frame, 22u);
+		EXPECT_EQ(Result.m_Distance, 4.0f);
+		EXPECT_EQ(Result.m_LastPreview.m_Distance, 0.0f);
+		EXPECT_EQ(Result.m_LastPreview.m_HookError, 0);
+		EXPECT_EQ(Result.m_ActionChanged, 1);
+	});
+	EXPECT_EQ(Seen, 1);
+	EXPECT_FALSE(Samples.RecordPreview(102, 26, 12, Input, Read));
+	EXPECT_EQ(Reads, 3);
+}
+
+TEST(QpiSamples, CorrectedSimulationWithoutANewActionIsIndependentOfPreviousLife)
+{
+	CQpiSamples Samples;
+	Samples.Bind(0, 3, 200);
+	CNetObj_PlayerInput Input{};
+	SQpiOutcome Prediction{};
+	auto Read = [&] { return Prediction; };
+	ASSERT_TRUE(Samples.RecordPreview(204, 42, 1, Input, Read));
+	Input.m_Direction = -1;
+	EXPECT_FALSE(Samples.RecordPreview(204, 43, 2, Input, Read));
+	Samples.Reset();
+	Samples.Bind(0, 3, 201);
+	ASSERT_TRUE(Samples.RecordPreview(204, 45, 2, Input, Read));
+	Input.m_TargetX = 3;
+	Prediction.m_X = 20;
+	EXPECT_FALSE(Samples.RecordPreview(204, 46, 3, Input, Read));
+	int Seen = 0;
+	Samples.Confirm(0, 3, 204, {}, [&](uint64_t Frame, bool, const CQpiSamples::SResult &Result) {
+		++Seen;
+		EXPECT_EQ(Frame, 45u);
+		EXPECT_EQ(Result.m_Distance, 0.0f);
+		EXPECT_EQ(Result.m_LastPreview.m_Distance, 20.0f);
+		EXPECT_EQ(Result.m_ActionChanged, 0);
+	});
+	EXPECT_EQ(Seen, 1);
+}
+
 TEST(QpiSamples, NewLifeDummyRewindAndOldSlotsNeverCrossMatch)
 {
 	CQpiSamples Samples;

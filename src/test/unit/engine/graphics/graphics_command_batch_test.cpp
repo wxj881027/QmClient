@@ -36,6 +36,84 @@ namespace
 	};
 }
 
+TEST_F(CGraphicsCommandBatchTest, AppendRingStopsAtProjectionDataGapAndPageBoundaries)
+{
+	using TRing = CCommandBuffer::SCommand_RenderProceduralRing;
+	TRing Ring;
+	constexpr size_t Bytes = sizeof(TRing::SInstance);
+	CCommandBuffer Small(1024, 2 * Bytes);
+	Ring.m_pInstances = static_cast<TRing::SInstance *>(Small.AllocData(Bytes));
+	ASSERT_NE(Ring.m_pInstances, nullptr);
+	ASSERT_TRUE(Small.AddCommandUnsafe(Ring));
+	auto Different = Ring;
+	Different.m_State.m_ScreenBR = {640.f, 480.f};
+	EXPECT_EQ(Small.AppendInstances(Different), nullptr);
+	ASSERT_EQ(Small.AppendInstances(Ring), Ring.m_pInstances + 1);
+	EXPECT_EQ(Small.AppendInstances(Ring), nullptr);
+	EXPECT_EQ(static_cast<const TRing *>(Small.Head())->m_Count, 2u);
+
+	Ring.m_pInstances = static_cast<TRing::SInstance *>(m_Buffer.AllocData(Bytes));
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Ring));
+	ASSERT_NE(m_Buffer.AllocData(1), nullptr);
+	EXPECT_EQ(m_Buffer.AppendInstances(Ring), nullptr);
+	EXPECT_EQ(static_cast<const TRing *>(m_Buffer.Head())->m_Count, 1u);
+}
+
+TEST_F(CGraphicsCommandBatchTest, RetainedEntitySurfaceKeepsOldViewAliveUntilReset)
+{
+	using TCmd = CCommandBuffer::SCommand_RenderProceduralEntityBatch;
+	IGraphics::CProceduralEntitySurface Surface;
+	std::vector<TCmd::SInstance> vCells(2);
+	vCells[0].m_Max = {7.75f, 10.25f};
+	auto *pFirst = vCells.data();
+	Surface.Publish(vCells);
+	const auto Key = Surface.Key();
+	ASSERT_NE(Key, 0u);
+	TCmd Batch;
+	ASSERT_TRUE(m_Buffer.TryRecordSurface(Batch, Surface));
+	Surface.Recycle(vCells);
+	EXPECT_TRUE(Surface.Instances().empty());
+	vCells.resize(3);
+	vCells[0].m_Max = {-2.f, 0.25f};
+	auto *pSecond = vCells.data();
+	Surface.Publish(vCells);
+	ASSERT_NE(Surface.Key(), Key);
+	ASSERT_TRUE(m_Buffer.TryRecordSurface(Batch, Surface));
+	Batch.m_Count = 1;
+	EXPECT_EQ(m_Buffer.AppendInstances(Batch), nullptr);
+	EXPECT_EQ(m_Buffer.m_DataBuffer.DataUsed(), 0u);
+	const auto *pOldDraw = static_cast<const TCmd *>(m_Buffer.Head());
+	const auto *pNewDraw = static_cast<const TCmd *>(pOldDraw->m_pNext);
+	ASSERT_NE(pNewDraw, nullptr);
+	EXPECT_EQ(pOldDraw->m_pInstances, pFirst);
+	EXPECT_EQ(pOldDraw->m_Count, 2u);
+	EXPECT_EQ(pOldDraw->m_pInstances[0].m_Max, vec2(7.75f, 10.25f));
+	EXPECT_EQ(pNewDraw->m_pInstances, pSecond);
+	EXPECT_EQ(pNewDraw->m_Count, 3u);
+	EXPECT_EQ(pNewDraw->m_pInstances[0].m_Max, vec2(-2.f, 0.25f));
+	m_Buffer.Reset();
+	Surface.Recycle(vCells);
+	EXPECT_EQ(vCells.data(), pSecond);
+}
+
+TEST_F(CGraphicsCommandBatchTest, FailedSurfaceAdmissionDoesNotPinTheHostAllocation)
+{
+	using TCmd = CCommandBuffer::SCommand_RenderProceduralEntityBatch;
+	IGraphics::CProceduralEntitySurface Surface;
+	std::vector<TCmd::SInstance> vCells(3);
+	auto *pData = vCells.data();
+	Surface.Publish(vCells);
+	CCommandBuffer Full(1, 1);
+	EXPECT_FALSE(Full.TryRecordSurface(TCmd(), Surface));
+	EXPECT_EQ(Full.Head(), nullptr);
+	Surface.Recycle(vCells);
+	EXPECT_EQ(vCells.data(), pData);
+	vCells.resize(TCmd::MAX_INSTANCES + 1);
+	Surface.Publish(vCells);
+	EXPECT_FALSE(m_Buffer.TryRecordSurface(TCmd(), Surface));
+	EXPECT_EQ(m_Buffer.Head(), nullptr);
+}
+
 TEST_F(CGraphicsCommandBatchTest, IndexGrowthKeepsItsFirstPositionAndRespectsSignalsAndReset)
 {
 	using SNotify = CCommandBuffer::SCommand_IndicesRequiredNumNotify;

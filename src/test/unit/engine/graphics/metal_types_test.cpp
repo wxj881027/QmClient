@@ -1,7 +1,9 @@
 #include <engine/client/backend/metal/metal_types.h>
+#include <engine/gfx/frame_stream.h>
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <limits>
 #include <vector>
@@ -274,4 +276,54 @@ TEST(MetalTypes, GaussianBlurUniformsUseFourAlignedFloat4s)
 	EXPECT_EQ(alignof(SMetalGaussianBlurUniforms), 16U);
 	EXPECT_EQ(offsetof(SMetalGaussianBlurUniforms, m_TexelOffsetRadius), 0U);
 	EXPECT_EQ(offsetof(SMetalGaussianBlurUniforms, m_Weights0), 16U);
+}
+
+TEST(MetalTypes, BatchedRetirementIgnoresReusedFrameGenerations)
+{
+	struct SFrame
+	{
+		uint64_t m_FrameId;
+	};
+	const std::array<SFrame, 3> aFrames{{{8}, {9}, {10}}};
+	auto Users = SMetalBufferUsers::Capture(std::array<uint64_t, 3>{8, 9, 10}, aFrames);
+	const auto Partial = SMetalBufferUsers::Capture(std::array<uint64_t, 3>{8, 6, 10}, aFrames);
+	EXPECT_FALSE(Users.Retire(Partial));
+	EXPECT_FALSE(Users.Retire(Partial));
+	const auto Last = SMetalBufferUsers::Capture(std::array<uint64_t, 3>{0, 9, 0}, aFrames);
+	EXPECT_TRUE(Users.Retire(Last));
+	EXPECT_FALSE(Users.Retire(Last));
+}
+
+TEST(MetalTypes, ConsecutiveDrawsKeepUniformsAndFragmentDataAlignedInsideOnePage)
+{
+	using TStream = graphics_memory::CFrameStream<int>;
+	TStream Stream(1);
+	int Pages = 0;
+	size_t End = 0;
+	for(size_t Vertices : {80, 240, 256, 516})
+	{
+		for(size_t Params : {0, 64})
+		{
+			SMetalStreamLayout Layout;
+			ASSERT_TRUE(MetalStreamLayout(Vertices, Params, Layout));
+			size_t Start = 0;
+			const auto *pPage = Stream.Reserve(Layout.m_Bytes, 0, 256, Start, [&](int &Id, size_t) {
+				Id = ++Pages;
+				return true;
+			});
+			ASSERT_NE(pPage, nullptr);
+			EXPECT_EQ(*pPage, 1);
+			EXPECT_GE(Start, End);
+			EXPECT_EQ((Start + Layout.m_Uniform) % 256, 0u);
+			EXPECT_GE(Layout.m_Uniform, Vertices);
+			End = Start + Layout.m_Bytes;
+			EXPECT_LE(Start + Layout.m_Uniform + sizeof(SMetalUniforms), End);
+			if(Params)
+			{
+				EXPECT_EQ((Start + Layout.m_Params) % 256, 0u);
+				EXPECT_GE(Layout.m_Params, Layout.m_Uniform + sizeof(SMetalUniforms));
+				EXPECT_LE(Start + Layout.m_Params + Params, End);
+			}
+		}
+	}
 }

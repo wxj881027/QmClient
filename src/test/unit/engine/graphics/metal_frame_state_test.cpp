@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+
 TEST(MetalFrameState, FinalizesAFrameOnlyOnce)
 {
 	CMetalFrameState State;
@@ -272,4 +274,43 @@ TEST(MetalFrameState, FailedBeginCannotDiscardAnOlderInFlightSlot)
 	ASSERT_FALSE(State.BeginFrame(0));
 	EXPECT_FALSE(State.DiscardCurrentFrame());
 	EXPECT_EQ(State.SlotState(0), CMetalFrameState::ESlotState::IN_FLIGHT);
+}
+
+TEST(MetalFrameState, BeginReturnsOnlyCompletedGenerationsIncludingTheReusedSlot)
+{
+	CMetalFrameState State;
+	std::array<uint64_t, 3> aFinished;
+	ASSERT_EQ(State.BeginFrame(0, aFinished), 1u);
+	EXPECT_EQ(aFinished, (std::array<uint64_t, 3>{0, 0, 0}));
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	ASSERT_EQ(State.BeginFrame(1, aFinished), 2u);
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	ASSERT_EQ(State.BeginFrame(2, aFinished), 3u);
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	ASSERT_TRUE(State.CompleteFrame({3, 2}, true));
+	ASSERT_TRUE(State.CompleteFrame({1, 0}, false));
+	EXPECT_EQ(State.BeginFrame(1, aFinished), 0u);
+	ASSERT_EQ(State.BeginFrame(0, aFinished), 4u);
+	EXPECT_EQ(aFinished, (std::array<uint64_t, 3>{1, 0, 3}));
+	EXPECT_FALSE(State.CompleteFrame({1, 0}, true));
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	ASSERT_TRUE(State.CompleteFrame({2, 1}, true));
+	ASSERT_EQ(State.BeginFrame(1, aFinished), 5u);
+	EXPECT_EQ(aFinished, (std::array<uint64_t, 3>{0, 2, 3}));
+}
+
+TEST(MetalFrameState, FailedAcquisitionDoesNotPublishPartialRetirements)
+{
+	CMetalFrameState State(2);
+	std::array<uint64_t, 1> aShort{9};
+	EXPECT_EQ(State.BeginFrame(0, aShort), 0u);
+	EXPECT_EQ(aShort[0], 9u);
+	ASSERT_TRUE(State.BeginFrame(0));
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	std::array<uint64_t, 2> aFinished{7, 8};
+	EXPECT_EQ(State.BeginFrame(0, aFinished), 0u);
+	EXPECT_EQ(aFinished, (std::array<uint64_t, 2>{7, 8}));
+	ASSERT_EQ(State.DrainFrames(), 1u);
+	ASSERT_EQ(State.BeginFrame(0, aFinished), 2u);
+	EXPECT_EQ(aFinished, (std::array<uint64_t, 2>{0, 0}));
 }

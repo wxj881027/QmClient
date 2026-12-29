@@ -124,20 +124,25 @@ void CCommandProcessorFragment_OpenGL3_3::LoadQmPrograms(const SCommand_Init *pC
 		{
 			UseProgram(m_pProceduralRingProgram);
 			m_pProceduralRingProgram->m_LocPos = m_pProceduralRingProgram->GetUniformLoc("gPos");
-			m_pProceduralRingProgram->m_LocParams = m_pProceduralRingProgram->GetUniformLoc("gRingParams");
-			m_ProceduralRingProgramValid = m_pProceduralRingProgram->m_LocPos >= 0 && m_pProceduralRingProgram->m_LocParams >= 0;
+			// 旧资源目录中的单圆环着色器也有 gPos，必须验证完整实例接口再启用。
+			using T = CGLSLProceduralRingProgram;
+			const auto Program = m_pProceduralRingProgram->GetProgramId();
+			m_ProceduralRingProgramValid = m_pProceduralRingProgram->m_LocPos >= 0 &&
+				glGetAttribLocation(Program, "inUv") == T::ATTR_UV &&
+				glGetAttribLocation(Program, "inPos01") == T::ATTR_POS_01 &&
+				glGetAttribLocation(Program, "inPos23") == T::ATTR_POS_23 &&
+				glGetAttribLocation(Program, "inRing") == T::ATTR_RING &&
+				glGetAttribLocation(Program, "inColor") == T::ATTR_COLOR;
 		}
-		log_info("gfx/opengl", "Procedural ring program: vertex=%d fragment=%d linked=%d uniforms=%d/%d valid=%d context=%d.%d.%d",
+		log_info("gfx/opengl", "Procedural ring program: vertex=%d fragment=%d linked=%d position=%d instances=%d context=%d.%d.%d",
 			VertexShader.IsLoaded(),
 			FragmentShader.IsLoaded(),
 			Linked,
 			m_pProceduralRingProgram->m_LocPos,
-			m_pProceduralRingProgram->m_LocParams,
 			m_ProceduralRingProgramValid,
 			ShaderMajor,
 			ShaderMinor,
 			ShaderPatch);
-		pCommand->m_pCapabilities->m_ProceduralRing.store(m_ProceduralRingProgramValid, std::memory_order_release);
 	}
 	{
 		CGLSL VertexShader;
@@ -153,9 +158,13 @@ void CCommandProcessorFragment_OpenGL3_3::LoadQmPrograms(const SCommand_Init *pC
 			UseProgram(m_pProceduralEntityProgram);
 			m_pProceduralEntityProgram->m_LocPos = m_pProceduralEntityProgram->GetUniformLoc("gPos");
 			m_pProceduralEntityProgram->m_LocParams = m_pProceduralEntityProgram->GetUniformLoc("gEntityParams[0]");
-			m_ProceduralEntityProgramValid = m_pProceduralEntityProgram->m_LocPos >= 0 && m_pProceduralEntityProgram->m_LocParams >= 0;
+			using T = CGLSLProceduralEntityProgram;
+			const auto Program = m_pProceduralEntityProgram->GetProgramId();
+			m_ProceduralEntityProgramValid = m_pProceduralEntityProgram->m_LocPos >= 0 && m_pProceduralEntityProgram->m_LocParams >= 0 &&
+				glGetAttribLocation(Program, "inUv") == T::ATTR_UV &&
+				glGetAttribLocation(Program, "inBounds") == T::ATTR_BOUNDS &&
+				glGetAttribLocation(Program, "inMaterial") == T::ATTR_MATERIAL;
 		}
-		pCommand->m_pCapabilities->m_ProceduralEntityBatch.store(m_ProceduralEntityProgramValid, std::memory_order_release);
 	}
 	{
 		CGLSL VertexShader;
@@ -320,18 +329,17 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderRoundedRectSdf(const CComman
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand)
 {
-	if(!m_ProceduralRingProgramValid || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0 || m_pProceduralRingProgram == nullptr)
+	if(!m_ProceduralRingProgramValid || !m_pProceduralRingProgram)
 		return;
 
 	UseProgram(m_pProceduralRingProgram);
 	SetState(pCommand->m_State, m_pProceduralRingProgram);
-	m_pProceduralRingProgram->SetUniformVec4(m_pProceduralRingProgram->m_LocParams, 1, (const float *)&pCommand->m_RingParams);
 	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand)
 {
-	if(!m_ProceduralEntityProgramValid || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0 || m_pProceduralEntityProgram == nullptr)
+	if(!m_ProceduralEntityProgramValid || !m_pProceduralEntityProgram)
 		return;
 
 	UseProgram(m_pProceduralEntityProgram);

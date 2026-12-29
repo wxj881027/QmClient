@@ -119,7 +119,7 @@ TEST(MetalBackendContract, ScissorConvertsFromOpenGLCoordinatesAndCachesState)
 	EXPECT_NE(Source.find("ScissorRectsEqual", SetScissor), std::string::npos);
 }
 
-TEST(MetalBackendContract, DrawablePoolUsesTimeoutWithoutApplicationFrameCap)
+TEST(MetalBackendContract, DrawablePoolUsesTimeoutWithoutWaitingForWindowServer)
 {
 	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
 	const size_t Commit = Source.find("bool CommitCurrentFrame(bool Present, bool WaitForCompletion)");
@@ -127,7 +127,6 @@ TEST(MetalBackendContract, DrawablePoolUsesTimeoutWithoutApplicationFrameCap)
 	EXPECT_EQ(Source.find("PresentBackpressure", Commit), std::string::npos);
 	EXPECT_EQ(Source.find("m_pPresentTracker", Commit), std::string::npos);
 	EXPECT_NE(Source.find("pLayer.allowsNextDrawableTimeout = YES;"), std::string::npos);
-	EXPECT_NE(Source.find("The drawable pool is finite", 0), std::string::npos);
 }
 
 TEST(MetalBackendContract, RecreatedMultisampleAttachmentStartsWithClear)
@@ -321,7 +320,6 @@ TEST(MetalBackendContract, RenderTargetsOwnAttachmentsAndRestoreDrawableRenderin
 	EXPECT_NE(Source.find("CMD_RENDER_TARGET_CAPTURE_BACKBUFFER"), std::string::npos);
 	EXPECT_NE(Source.find("m_RenderTargetState"), std::string::npos);
 	EXPECT_NE(Source.find("BeginRenderEncoderForTexture"), std::string::npos);
-	EXPECT_NE(Source.find("const size_t UniformOffset = (VertexOffset + VertexBytes + 255) & ~size_t(255)"), std::string::npos);
 	EXPECT_NE(Source.find("CurrentBackbufferHasContents() ? MTLLoadActionLoad : MTLLoadActionClear"), std::string::npos);
 	EXPECT_NE(Source.find("[m_CurrentRenderEncoder setFragmentTexture:CurrentBackbufferTexture() atIndex:0]"), std::string::npos);
 	EXPECT_NE(Source.find("EndActiveEncoders();\n\t\treturn true;\n\t}\n\n\tvoid EndActiveEncoders()"), std::string::npos);
@@ -388,7 +386,6 @@ TEST(MetalBackendContract, MultisampleBackbufferUsesResolveAttachmentAndRealDevi
 	EXPECT_NE(Source.find("MTLStoreActionStoreAndMultisampleResolve"), std::string::npos);
 	EXPECT_NE(Source.find("pPass.colorAttachments[0].resolveTexture = ResolveTexture"), std::string::npos);
 	EXPECT_NE(Source.find("CreatePipelineStates(m_MultiSamplingCount, m_aMultiSamplePipelineStates)"), std::string::npos);
-	EXPECT_NE(Source.find("const size_t UniformOffset = (VertexOffset + Bytes + 255) & ~size_t(255)"), std::string::npos);
 	EXPECT_NE(Source.find("m_CurrentDrawable != nil"), std::string::npos);
 	EXPECT_NE(Source.find("m_RenderEncoderStarted || m_CurrentRenderEncoder != nil || m_CurrentBlitEncoder != nil"), std::string::npos);
 	EXPECT_NE(Source.find("SetCurrentBackbufferHasContents(false)"), std::string::npos);
@@ -425,7 +422,7 @@ TEST(MetalBackendContract, QmSdfCommandsUseMatchedPipelinesAndLayout)
 	EXPECT_NE(Source.find("m_aMultiSampleMediaIslandSdfPipelines"), std::string::npos);
 	EXPECT_NE(Source.find("CMD_RENDER_MEDIA_ISLAND_SDF"), std::string::npos);
 	EXPECT_NE(Source.find("CMD_RENDER_ROUNDED_RECT_SDF"), std::string::npos);
-	EXPECT_NE(Source.find("setFragmentBuffer:Frame.m_VertexBuffer offset:ParamsOffset atIndex:1"), std::string::npos);
+	EXPECT_NE(Source.find("setFragmentBuffer:Frame.m_VertexBuffer offset:ParamOffset atIndex:1"), std::string::npos);
 	EXPECT_NE(Source.find("m_MediaIslandSdf = SdfPipelinesAvailable"), std::string::npos);
 	EXPECT_NE(Source.find("m_RoundedRectSdf = SdfPipelinesAvailable"), std::string::npos);
 
@@ -533,7 +530,7 @@ TEST(MetalBackendContract, GpuExecutionTimingAppearsInMetalPerformanceSample)
 	EXPECT_NE(Source.find("gpu_execution_count=%llu gpu_execution_ms_sum=%.3f gpu_execution_ms_max=%.3f gpu_execution_unavailable_count=%llu"), std::string::npos);
 }
 
-TEST(MetalBackendContract, DrawableAcquisitionUsesTimeoutAndCompletedSlotsDoNotWait)
+TEST(MetalBackendContract, DrawableAcquisitionUsesTimeoutAndOffscreenSubmission)
 {
 	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
 	EXPECT_NE(Source.find("pLayer.allowsNextDrawableTimeout = YES;"), std::string::npos);
@@ -542,10 +539,4 @@ TEST(MetalBackendContract, DrawableAcquisitionUsesTimeoutAndCompletedSlotsDoNotW
 	EXPECT_NE(Source.find("m_SkipCurrentFrame = true;"), std::string::npos);
 	EXPECT_NE(Source.find("bool SkipCurrentFrameCommand(int Command) const"), std::string::npos);
 	EXPECT_NE(Source.find("m_FrameState.FinalizeFrameWithoutPresent()"), std::string::npos);
-	const size_t SlotWait = Source.find("const MTLCommandBufferStatus Status = Frame.m_CommandBuffer.status;");
-	ASSERT_NE(SlotWait, std::string::npos);
-	const size_t WaitCall = Source.find("[Frame.m_CommandBuffer waitUntilCompleted];", SlotWait);
-	ASSERT_NE(WaitCall, std::string::npos);
-	EXPECT_LT(SlotWait, WaitCall);
-	EXPECT_NE(Source.find("Status != MTLCommandBufferStatusCompleted && Status != MTLCommandBufferStatusError"), std::string::npos);
 }

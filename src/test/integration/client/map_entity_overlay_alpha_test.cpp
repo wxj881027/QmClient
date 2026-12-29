@@ -102,16 +102,16 @@ namespace
 		{
 			m_BufferedBorderTiles += DrawNum;
 		}
-		void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override
+		void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances) override
 		{
 			m_vSurfaceCommands.push_back('F');
 			m_EnamelBatchStyle = Params.m_Params0.w;
-			m_ProceduralQuads += NumQuads;
-			for(int Quad = 0; Quad < NumQuads; ++Quad)
+			m_ProceduralQuads += static_cast<int>(Instances.size());
+			for(const auto &Instance : Instances)
 			{
-				m_MaxProceduralQuadWidth = std::max(m_MaxProceduralQuadWidth, pVertices[Quad * 4 + 1].m_Pos.x - pVertices[Quad * 4].m_Pos.x);
-				m_vProceduralEdges.push_back(pVertices[Quad * 4].m_Color.b);
-				m_vProceduralCorners.push_back(pVertices[Quad * 4].m_Color.r & 15u);
+				m_MaxProceduralQuadWidth = std::max(m_MaxProceduralQuadWidth, Instance.m_Max.x - Instance.m_Min.x);
+				m_vProceduralEdges.push_back(Instance.m_Material.b);
+				m_vProceduralCorners.push_back(Instance.m_Material.r & 15u);
 			}
 		}
 		void QuadsBegin() override { ++m_GeometryBatches; }

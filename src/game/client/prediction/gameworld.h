@@ -324,6 +324,7 @@ private:
 		void BeginSnapshot() noexcept;
 		void Insert(CEntity *pEnt, bool Last) noexcept;
 		void Remove(CEntity *pEnt) noexcept;
+		static CEntity *DetachForReplacement(CEntity *pEnt, bool KeepToken) noexcept;
 	};
 	using TEntityLists = std::array<SEntityList, NUM_ENTTYPES>;
 	enum class ECopyMode
@@ -340,7 +341,8 @@ private:
 	void TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare);
 	template<bool Prepare>
 	void TransferEntities(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare);
-	void ClearEntities(bool KeepStorage);
+	bool CanReplaceEntities() const;
+	void ClearEntities(const SPreparedCopy *pCopy);
 	void RemoveEntities();
 	void InvalidateDoorOrder() noexcept;
 	void DetachEntityCopy(CEntity *pEnt);
@@ -360,7 +362,7 @@ private:
 	bool TryCopyWorld(CGameWorld &From, ECopyMode Mode, int ClientId = -1) noexcept;
 	void PrepareCopy(SPreparedCopy &Copy, const CGameWorld &From);
 	void CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWorld *pParent) noexcept;
-	void ResetForReplacement(const CGameWorld &From, bool KeepStorage) noexcept;
+	void ResetForReplacement(const CGameWorld &From, const SPreparedCopy *pCopy) noexcept;
 	void DetachPrediction() noexcept;
 	bool HasCurrentPredictionSource(const CGameWorld &From) const;
 

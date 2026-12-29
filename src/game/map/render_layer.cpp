@@ -2855,9 +2855,9 @@ CMapLoadTask CRenderLayerEntityBase::UpdateProceduralSurfaceTopology(bool NeedGr
 	{
 		m_ProceduralSurfaceVisibility = Visibility;
 		for(auto &Batch : m_SurfaceWalls.m_aBatches)
-			Batch.m_View.reset();
+			Batch.Invalidate();
 		for(auto &Batch : m_SurfaceFills.m_aBatches)
-			Batch.m_View.reset();
+			Batch.Invalidate();
 		m_ProceduralSurfaceEdges.Clear();
 		m_GradientRegions.Clear();
 	}
@@ -3089,28 +3089,10 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 	});
 }
 
-static GL_SVertex *AppendProceduralQuadVertices(std::vector<GL_SVertex> &vVertices)
+static IGraphics::SProceduralEntityInstance ProceduralEntityRect(float X, float Y, float Width, float Height, unsigned Packed, unsigned BoundaryMask = 15)
 {
-	const size_t Base = vVertices.size();
-	vVertices.resize(Base + 4);
-	return &vVertices[Base];
-}
-
-static void WriteProceduralEntityQuad(GL_SVertex *pVertices, float X, float Y, float Width, float Height, unsigned Packed, unsigned BoundaryMask = 15)
-{
-	pVertices[0].m_Pos = vec2(X, Y);
-	pVertices[1].m_Pos = vec2(X + Width, Y);
-	pVertices[2].m_Pos = vec2(X + Width, Y + Height);
-	pVertices[3].m_Pos = vec2(X, Y + Height);
-	pVertices[0].m_Tex = vec2(0.0f, 0.0f);
-	pVertices[1].m_Tex = vec2(1.0f, 0.0f);
-	pVertices[2].m_Tex = vec2(1.0f, 1.0f);
-	pVertices[3].m_Tex = vec2(0.0f, 1.0f);
-	const GL_SColor Color((unsigned char)(Packed & 0xFFu), (unsigned char)((Packed >> 8) & 0xFFu), (unsigned char)BoundaryMask, 255);
-	pVertices[0].m_Color = Color;
-	pVertices[1].m_Color = Color;
-	pVertices[2].m_Color = Color;
-	pVertices[3].m_Color = Color;
+	return {vec2(X, Y), vec2(X + Width, Y + Height),
+		GL_SColor((unsigned char)(Packed & 0xFFu), (unsigned char)((Packed >> 8) & 0xFFu), (unsigned char)BoundaryMask, 255)};
 }
 
 template<typename F>
@@ -3120,28 +3102,34 @@ void CRenderLayerEntityBase::RenderSurfaceBatch(SSurfaceBatches &Batches, const 
 		return;
 	for(unsigned i = 0; i < Batches.m_aBatches.size(); ++i)
 	{
-		const auto &Batch = Batches.m_aBatches[i];
+		auto &Batch = Batches.m_aBatches[i];
 		if(Batch.m_View == View)
 		{
 			Batches.m_Recent = i;
-			DrawProceduralEntityBatch(Params, Palette, Batch.m_vVertices);
+			// 第二次命中后才发布。小批次沿用相邻合批，快速平移经过的一次性视图区不额外分配。
+			if(Batch.m_vInstances.size() >= 64)
+				Batch.m_Surface.Publish(Batch.m_vInstances);
+			if(!Batch.m_Surface.Instances().empty())
+				DrawProceduralEntityBatch(Params, Palette, Batch.m_Surface.Instances(), &Batch.m_Surface);
+			else
+				DrawProceduralEntityBatch(Params, Palette, Batch.m_vInstances);
 			return;
 		}
 	}
 
 	auto &Batch = Batches.m_aBatches[1 - Batches.m_Recent];
-	Batch.m_View.reset();
-	auto &vVertices = Batch.m_vVertices;
-	vVertices.clear();
+	Batch.Invalidate();
+	auto &vInstances = Batch.m_vInstances;
+	vInstances.clear();
 	// 一个视图最多保留一批。稀疏层按实际输出增长，超大视图按原上限顺序流式提交。
-	constexpr size_t MaxVertices = 4096 * 4;
+	constexpr size_t MaxInstances = 4096;
 	bool Streamed = false;
 	Build([&](int X, int Y, int End, unsigned Packed, unsigned Boundary = 15) {
-		if(!Streamed && vVertices.size() < MaxVertices && vVertices.size() + 4 > vVertices.capacity())
+		if(!Streamed && vInstances.size() < MaxInstances && vInstances.size() == vInstances.capacity())
 		{
 			try
 			{
-				vVertices.reserve(std::min(MaxVertices, std::max<size_t>(64, vVertices.size() * 2)));
+				vInstances.reserve(std::min(MaxInstances, std::max<size_t>(16, vInstances.size() * 2)));
 			}
 			catch(const std::bad_alloc &)
 			{
@@ -3149,25 +3137,21 @@ void CRenderLayerEntityBase::RenderSurfaceBatch(SSurfaceBatches &Batches, const 
 				Streamed = true;
 			}
 		}
-		const auto Write = [&](GL_SVertex *pQuad) {
-			WriteProceduralEntityQuad(pQuad, X * 32.0f, Y * 32.0f, (End - X) * 32.0f, 32.0f, Packed, Boundary);
-		};
-		if(vVertices.size() == MaxVertices || vVertices.size() + 4 > vVertices.capacity())
+		const auto Instance = ProceduralEntityRect(X * 32.0f, Y * 32.0f, (End - X) * 32.0f, 32.0f, Packed, Boundary);
+		if(vInstances.size() == MaxInstances || vInstances.size() == vInstances.capacity())
 		{
 			Streamed = true;
-			if(vVertices.empty())
+			if(vInstances.empty())
 			{
-				GL_SVertex aQuad[4];
-				Write(aQuad);
-				DrawProceduralEntityBatch(Params, Palette, aQuad);
+				DrawProceduralEntityBatch(Params, Palette, std::span(&Instance, 1));
 				return;
 			}
-			DrawProceduralEntityBatch(Params, Palette, vVertices);
-			vVertices.clear();
+			DrawProceduralEntityBatch(Params, Palette, vInstances);
+			vInstances.clear();
 		}
-		Write(AppendProceduralQuadVertices(vVertices));
+		vInstances.push_back(Instance);
 	});
-	DrawProceduralEntityBatch(Params, Palette, vVertices);
+	DrawProceduralEntityBatch(Params, Palette, vInstances);
 	if(!Streamed)
 	{
 		Batch.m_View = View;
@@ -3175,9 +3159,9 @@ void CRenderLayerEntityBase::RenderSurfaceBatch(SSurfaceBatches &Batches, const 
 	}
 }
 
-void CRenderLayerEntityBase::DrawProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette, std::span<const GL_SVertex> Vertices)
+void CRenderLayerEntityBase::DrawProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette, std::span<const IGraphics::SProceduralEntityInstance> Instances, const IGraphics::CProceduralEntitySurface *pSurface)
 {
-	if(Vertices.empty() || !Graphics()->HasProceduralEntityBatch())
+	if(Instances.empty() || !Graphics()->HasProceduralEntityBatch())
 		return;
 
 	IGraphics::SProceduralEntityBatchParams BatchParams;
@@ -3201,13 +3185,16 @@ void CRenderLayerEntityBase::DrawProceduralEntityBatch(const CRenderLayerParams 
 
 	Graphics()->BlendNormal();
 	Graphics()->TextureClear();
-	Graphics()->RenderProceduralEntityBatch(BatchParams, Vertices.data(), (int)(Vertices.size() / 4));
+	if(pSurface)
+		Graphics()->RenderProceduralEntitySurface(BatchParams, *pSurface);
+	else
+		Graphics()->RenderProceduralEntityBatch(BatchParams, Instances);
 }
 
 void CRenderLayerEntityBase::FlushProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette)
 {
-	DrawProceduralEntityBatch(Params, Palette, m_vProceduralEntityVertices);
-	m_vProceduralEntityVertices.clear();
+	DrawProceduralEntityBatch(Params, Palette, m_vProceduralEntityInstances);
+	m_vProceduralEntityInstances.clear();
 }
 
 void CRenderLayerEntityBase::RenderSdfDigits(unsigned char Value, float CenterX, float CenterY, const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette)
@@ -3248,9 +3235,9 @@ void CRenderLayerEntityBase::RenderSdfDigits(unsigned char Value, float CenterX,
 		auto AddSegment = [&](int Segment, float SegmentX, float SegmentY, float SegmentWidth, float SegmentHeight) {
 			if((Mask & (1u << Segment)) == 0 || SegmentWidth <= 0.0f || SegmentHeight <= 0.0f)
 				return;
-			WriteProceduralEntityQuad(AppendProceduralQuadVertices(m_vProceduralEntityVertices), X + SegmentX, Top + SegmentY, SegmentWidth, SegmentHeight, Packed);
-			// 与图形前端一致的分片边界，超大视口也无需暂存整屏的七段顶点。
-			if(m_vProceduralEntityVertices.size() == GRAPHICS_VERTEX_CAPACITY)
+			m_vProceduralEntityInstances.push_back(ProceduralEntityRect(X + SegmentX, Top + SegmentY, SegmentWidth, SegmentHeight, Packed));
+			// 与图形前端一致的分片边界，超大视口也无需暂存整屏的数字笔画。
+			if(m_vProceduralEntityInstances.size() == GRAPHICS_VERTEX_CAPACITY / 4)
 				FlushProceduralEntityBatch(Params, Palette);
 		};
 		// a / g / d：横段；f / b / e / c：左右竖段。

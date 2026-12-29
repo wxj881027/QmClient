@@ -56,6 +56,148 @@ TEST(GraphicsStreamRun, DifferentTexturesAndProgramsShareOnlyVertexUpload)
 	EXPECT_EQ(Stream.Take(*p->m_pNext).m_First, 16u);
 }
 
+TEST(GraphicsStreamRun, RingInstancesNeverAliasNeighbouringOrdinaryQuads)
+{
+	T Buffer(4096, 4096);
+	auto First = Quad();
+	auto Last = Quad();
+	ASSERT_TRUE(Record(Buffer, First, 4));
+	T::SCommand_RenderProceduralRing Ring;
+	using SInstance = T::SCommand_RenderProceduralRing::SInstance;
+	Ring.m_pInstances = static_cast<SInstance *>(Buffer.AllocData(sizeof(SInstance)));
+	ASSERT_NE(Ring.m_pInstances, nullptr);
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Ring));
+	ASSERT_NE(Buffer.AppendInstances(Ring), nullptr);
+	ASSERT_TRUE(Record(Buffer, Last, 4));
+
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	const auto *pFirst = Buffer.Head();
+	EXPECT_EQ(Stream.Take(*pFirst).m_UploadBytes, 4 * sizeof(T::SVertex));
+	const auto Draw = Stream.Take(*pFirst->m_pNext);
+	EXPECT_EQ(Draw.m_Layout, ELayout::RING);
+	EXPECT_EQ(Draw.m_Count, 2u);
+	EXPECT_EQ(Draw.m_UploadBytes, 2 * sizeof(SInstance));
+	EXPECT_EQ(Draw.m_pVertices, Ring.m_pInstances);
+	EXPECT_EQ(Stream.Take(*pFirst->m_pNext->m_pNext).m_UploadBytes, 4 * sizeof(T::SVertex));
+}
+
+TEST(GraphicsStreamRun, EntityUploadSharingRequiresFirstInstanceOffsetsAndKeepsPaletteBoundaries)
+{
+	T Buffer(8192, 4096);
+	using TEntity = T::SCommand_RenderProceduralEntityBatch;
+	using SInstance = TEntity::SInstance;
+	for(unsigned Count : {1u, 3u, 2u})
+	{
+		TEntity Cmd;
+		Cmd.m_Count = Count;
+		Cmd.m_Params.m_Params0.x = static_cast<float>(Count);
+		ASSERT_TRUE(Buffer.TryRecord(Cmd, Count * sizeof(SInstance), [&](void *pData) { Cmd.m_pInstances = static_cast<SInstance *>(pData); }));
+	}
+	// 普通四边形的单顶点恰好也是 20 字节，不能混进实例流。
+	auto Last = Quad();
+	ASSERT_TRUE(Record(Buffer, Last, 4));
+	const auto *pFirst = Buffer.Head();
+	const auto *pSecond = pFirst->m_pNext;
+	const auto *pThird = pSecond->m_pNext;
+	CGraphicsStreamRun Default;
+	Default.Begin(Buffer);
+	EXPECT_EQ(Default.Take(*pFirst).m_UploadBytes, sizeof(SInstance));
+	EXPECT_EQ(Default.Take(*pSecond).m_UploadBytes, 3 * sizeof(SInstance));
+	EXPECT_EQ(Default.Take(*pThird).m_First, 0u);
+
+	CGraphicsStreamRun Offset;
+	Offset.Begin(Buffer);
+	const auto Start = Offset.Take<true>(*pFirst);
+	EXPECT_EQ(Start.m_Layout, ELayout::ENTITY);
+	EXPECT_EQ(Start.m_Count, 1u);
+	EXPECT_EQ(Start.m_UploadBytes, 6 * sizeof(SInstance));
+	const auto Next = Offset.Take<true>(*pSecond);
+	EXPECT_EQ(Next.m_UploadBytes, 0u);
+	EXPECT_EQ(Next.m_First, 1u);
+	EXPECT_EQ(Next.m_Count, 3u);
+	EXPECT_EQ(Offset.Take<true>(*pThird).m_First, 4u);
+	EXPECT_EQ(Offset.Take<true>(*pThird->m_pNext).m_UploadBytes, 4 * sizeof(T::SVertex));
+
+	Offset.Begin(Buffer);
+	const auto Limited = Offset.Take<true>(*pFirst, [&](const auto &Candidate) { return &Candidate != pThird; });
+	EXPECT_EQ(Limited.m_UploadBytes, 4 * sizeof(SInstance));
+	EXPECT_EQ(Offset.Take<true>(*pThird).m_UploadBytes, 2 * sizeof(SInstance));
+}
+
+TEST(GraphicsStreamRun, ImmutableViewNeverJoinsInlineInstancesWithTheSameStride)
+{
+	T Buffer(8192, 4096);
+	using TEntity = T::SCommand_RenderProceduralEntityBatch;
+	using SInstance = TEntity::SInstance;
+	IGraphics::CProceduralEntitySurface Surface;
+	std::vector<SInstance> vCells(4);
+	Surface.Publish(vCells);
+	TEntity Draw;
+	Draw.m_Count = 3;
+	const auto RecordInline = [&] {
+		return Buffer.TryRecord(Draw, 3 * sizeof(SInstance), [&](void *pData) { Draw.m_pInstances = static_cast<SInstance *>(pData); });
+	};
+	ASSERT_TRUE(RecordInline());
+	ASSERT_TRUE(Buffer.TryRecordSurface(Draw, Surface));
+	ASSERT_TRUE(RecordInline());
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	auto *pFirst = Buffer.Head();
+	EXPECT_EQ(Stream.Take<true>(*pFirst).m_UploadBytes, 3 * sizeof(SInstance));
+	const auto Shared = Stream.Take<true>(*pFirst->m_pNext);
+	EXPECT_EQ(Shared.m_pVertices, Surface.Instances().data());
+	EXPECT_EQ(Shared.m_CacheKey, Surface.Key());
+	EXPECT_EQ(Shared.m_UploadBytes, Surface.Instances().size_bytes());
+	const auto Last = Stream.Take<true>(*pFirst->m_pNext->m_pNext);
+	EXPECT_EQ(Last.m_CacheKey, 0u);
+	EXPECT_EQ(Last.m_UploadBytes, 3 * sizeof(SInstance));
+}
+
+TEST(GraphicsStreamRun, IndependentRecordingLanesCannotUploadEachOthersContiguousVertices)
+{
+	T Buffer(4096, 4096);
+	for(int Texture : {2, 3, 5, 7, 11})
+	{
+		auto Cmd = Quad(Texture);
+		ASSERT_TRUE(Record(Buffer, Cmd, 4));
+	}
+	CGraphicsStreamRun Source;
+	Source.Begin(Buffer);
+	auto FirstLane = Source;
+	auto SecondLane = Source;
+	const auto *pFirst = Buffer.Head();
+	const auto *pBoundary = pFirst->m_pNext->m_pNext;
+	const auto Prefix = FirstLane.Take(*pFirst, [&](const auto &Next) { return &Next != pBoundary; });
+	const auto Suffix = SecondLane.Take(*pBoundary);
+	EXPECT_EQ(Prefix.m_UploadBytes, 8 * sizeof(T::SVertex));
+	EXPECT_EQ(Suffix.m_UploadBytes, 12 * sizeof(T::SVertex));
+	EXPECT_EQ(Prefix.m_First, 0u);
+	EXPECT_EQ(Suffix.m_First, 0u);
+	EXPECT_EQ(FirstLane.Take(*pFirst->m_pNext).m_First, 4u);
+	EXPECT_EQ(SecondLane.Take(*pBoundary->m_pNext).m_First, 4u);
+	EXPECT_EQ(SecondLane.Take(*pBoundary->m_pNext->m_pNext).m_First, 8u);
+}
+
+TEST(GraphicsStreamRun, PipelineWithoutVertexUploadDoesNotConsumeItsNeighbours)
+{
+	T Buffer(4096, 4096);
+	auto First = Quad();
+	T::SCommand_RenderRoundedRectSdf Rounded;
+	auto Last = Quad();
+	ASSERT_TRUE(Record(Buffer, First, 4));
+	ASSERT_TRUE(Record(Buffer, Rounded, 4));
+	ASSERT_TRUE(Record(Buffer, Last, 4));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	const auto *pFirst = Buffer.Head();
+	const auto Prefix = Stream.Take(*pFirst, [](const auto &Next) { return Next.m_Cmd == T::CMD_RENDER; });
+	EXPECT_EQ(Prefix.m_UploadBytes, 4 * sizeof(T::SVertex));
+	const auto Suffix = Stream.Take(*pFirst->m_pNext->m_pNext);
+	EXPECT_EQ(Suffix.m_UploadBytes, 4 * sizeof(T::SVertex));
+	EXPECT_EQ(Suffix.m_First, 0u);
+}
+
 TEST(GraphicsStreamRun, IndexedPanelsUploadOnlyUniquePointsBetweenRegularQuads)
 {
 	T Buffer(4096, 32768);

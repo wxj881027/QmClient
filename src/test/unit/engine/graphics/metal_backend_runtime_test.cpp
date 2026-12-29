@@ -180,6 +180,7 @@ namespace
 			return m_ReadPresentedImageData && m_ReadPresentedImageData(Width, Height, Format, vData);
 		}
 
+		bool HasProceduralEntityBatch() const { return m_Capabilities.m_ProceduralEntityBatch.load(std::memory_order_acquire); }
 		bool HasProceduralRing() const { return m_Capabilities.m_ProceduralRing.load(std::memory_order_acquire); }
 		const std::string &Error() const { return m_Error; }
 	};
@@ -279,9 +280,11 @@ namespace
 
 	bool RenderProceduralRing(CCommandProcessorFragment_GLBase *pBackend, float Width, float Height, CCommandBuffer::SColor Color)
 	{
-		auto aVertices = SdfQuadVertices(Width, Height);
-		for(CCommandBuffer::SVertex &Vertex : aVertices)
-			Vertex.m_Color = Color;
+		using SInstance = CCommandBuffer::SCommand_RenderProceduralRing::SInstance;
+		SInstance aRings[]{
+			{{0.0f, 0.0f, Width, 0.0f}, {Width, Height, 0.0f, Height}, {0.2f, 0.5f, 0.0f, 6.2831853f}, Color},
+			{{0.0f, 0.0f, Width * 0.5f, 0.0f}, {Width * 0.5f, Height, 0.0f, Height}, {0.08f, 0.4f, 0.0f, 6.2831853f}, {255, 0, 0, 128}},
+		};
 		CCommandBuffer::SCommand_RenderProceduralRing Render;
 		Render.m_State.m_BlendMode = EBlendMode::ALPHA;
 		Render.m_State.m_WrapMode = EWrapMode::CLAMP;
@@ -289,10 +292,8 @@ namespace
 		Render.m_State.m_ScreenTL = {0.0f, 0.0f};
 		Render.m_State.m_ScreenBR = {Width, Height};
 		Render.m_State.m_ClipEnable = false;
-		Render.m_RingParams = {0.2f, 0.5f, 0.0f, 6.2831853f};
-		Render.m_PrimType = EPrimitiveType::QUADS;
-		Render.m_PrimCount = 1;
-		Render.m_pVertices = aVertices.data();
+		Render.m_Count = std::size(aRings);
+		Render.m_pInstances = aRings;
 		return RunCommand(pBackend, &Render);
 	}
 
@@ -991,7 +992,109 @@ TEST(MetalBackendRuntime, ProceduralRingPipelineRendersTintAndOpacity)
 	EXPECT_NEAR(pPixels[Center + 1], 64, 2);
 	EXPECT_NEAR(pPixels[Center + 2], 128, 2);
 	EXPECT_GT(pPixels[Center + 3], 0);
+	// 左半边第二个椭圆覆盖青色圆环，必须保持提交顺序和独立透明度。
+	const size_t Overlap = (16U * Image.m_Width + 4U) * 4U;
+	EXPECT_NEAR(pPixels[Overlap + 0], 128, 2);
+	EXPECT_NEAR(pPixels[Overlap + 1], 32, 2);
+	EXPECT_NEAR(pPixels[Overlap + 2], 64, 2);
 	Image.Free();
+}
+
+TEST(MetalBackendRuntime, EntityInstancesKeepPaletteBrightnessAndOverlapOrder)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	ASSERT_TRUE(Runtime.HasProceduralEntityBatch());
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+	CCommandBuffer::SCommand_Clear Clear;
+	Clear.m_Color = {0.0f, 0.0f, 0.0f, 1.0f};
+	Clear.m_ForceClear = true;
+	ASSERT_TRUE(RunCommand(pBackend, &Clear));
+
+	using TEntity = CCommandBuffer::SCommand_RenderProceduralEntityBatch;
+	// 50% 亮度的墙体、半透明的冻结区和最后一个数字色槽。
+	TEntity::SInstance aCells[]{
+		{{0, 0}, {16, 32}, {0, 101, 15, 255}},
+		{{8, 0}, {24, 32}, {16, 200, 15, 255}},
+		{{24, 0}, {32, 32}, {112, 6, 15, 255}},
+	};
+	TEntity Render;
+	Render.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Render.m_State.m_WrapMode = EWrapMode::CLAMP;
+	Render.m_State.m_Texture = -1;
+	Render.m_State.m_ScreenTL = {0, 0};
+	Render.m_State.m_ScreenBR = {32, 32};
+	Render.m_Params.m_aWallColors[0] = {1.f, 0.f, 0.f, 1.f};
+	Render.m_Params.m_aCategoryColors[1] = {0.f, 1.f, 0.f, 0.5f};
+	Render.m_Params.m_aDigitColors[3] = {0.f, 0.f, 1.f, 1.f};
+	Render.m_Count = std::size(aCells);
+	Render.m_pInstances = aCells;
+	ASSERT_TRUE(RunCommand(pBackend, &Render));
+
+	CImageInfo Image;
+	bool Swapped = false;
+	CCommandBuffer::SCommand_TrySwapAndScreenshot Screenshot;
+	Screenshot.m_pImage = &Image;
+	Screenshot.m_pSwapped = &Swapped;
+	ASSERT_TRUE(RunCommand(pBackend, &Screenshot));
+	ASSERT_TRUE(Swapped);
+	pBackend->EndCommands();
+	ASSERT_NE(Image.m_pData, nullptr);
+	const auto Pixel = [&](size_t X, int Channel) {
+		return static_cast<const uint8_t *>(Image.m_pData)[((Image.m_Height / 2) * Image.m_Width + X * Image.m_Width / 32) * 4 + Channel];
+	};
+	EXPECT_NEAR(Pixel(4, 0), 128, 2);
+	EXPECT_NEAR(Pixel(4, 1), 0, 2);
+	EXPECT_NEAR(Pixel(12, 0), 64, 2);
+	EXPECT_NEAR(Pixel(12, 1), 128, 2);
+	EXPECT_NEAR(Pixel(20, 0), 0, 2);
+	EXPECT_NEAR(Pixel(20, 1), 128, 2);
+	EXPECT_NEAR(Pixel(28, 2), 255, 2);
+	Image.Free();
+}
+
+TEST(MetalBackendRuntime, RetainedEntitySharesOnlyGeometryAcrossViewsAndFrames)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	ASSERT_TRUE(Runtime.HasProceduralEntityBatch());
+	auto *pBackend = Runtime.Backend();
+	using TEntity = CCommandBuffer::SCommand_RenderProceduralEntityBatch;
+	std::vector<TEntity::SInstance> vCells{{{0, 0}, {16, 32}, {16, 200, 15, 255}}};
+	IGraphics::CProceduralEntitySurface Surface;
+	Surface.Publish(vCells);
+	CCommandBuffer Commands(2048, 1);
+	TEntity Render;
+	Render.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Render.m_State.m_WrapMode = EWrapMode::CLAMP;
+	Render.m_State.m_Texture = -1;
+	Render.m_State.m_ScreenTL = {0, 0};
+	Render.m_State.m_ScreenBR = {32, 32};
+	Render.m_Params.m_aCategoryColors[1] = {1.f, 0.f, 0.f, 1.f};
+	ASSERT_TRUE(Commands.TryRecordSurface(Render, Surface));
+	Render.m_State.m_ScreenTL = {-16, 0};
+	Render.m_State.m_ScreenBR = {16, 32};
+	Render.m_Params.m_aCategoryColors[1] = {0.f, 1.f, 0.f, 1.f};
+	ASSERT_TRUE(Commands.TryRecordSurface(Render, Surface));
+	Surface.Recycle(vCells);
+
+	for(int Frame = 0; Frame < 4; ++Frame)
+	{
+		Runtime.StartCommands();
+		if(!Frame)
+			ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+		else
+		{
+			CCommandBuffer::SCommand_RenderTarget_Begin Begin;
+			Begin.m_TargetId = 0;
+			Begin.m_ClearColor = {0.f, 0.f, 0.f, 1.f};
+			ASSERT_TRUE(RunCommand(pBackend, &Begin));
+		}
+		for(const auto *pCommand = Commands.Head(); pCommand; pCommand = pCommand->m_pNext)
+			ASSERT_TRUE(RunCommand(pBackend, pCommand));
+		ASSERT_NO_FATAL_FAILURE(ExpectRedAndGreenHalves(pBackend));
+	}
 }
 
 TEST(MetalBackendRuntime, MultiSamplingAndResizeRecreateNativePresentedResources)

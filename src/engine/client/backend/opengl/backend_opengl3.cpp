@@ -25,6 +25,7 @@
 
 #include <engine/client/backend/glsl_shader_compiler.h>
 #include <engine/client/backend/material_indices.h>
+#include <engine/client/backend/opengl/opengl_qm_sl_program.h>
 #include <engine/client/backend/opengl/opengl_sl.h>
 #include <engine/client/backend/opengl/opengl_sl_program.h>
 #include <engine/client/quad_container_render.h>
@@ -471,6 +472,28 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 
 	m_LastStreamBuffer = 0;
 
+	if(m_ProceduralRingProgramValid || m_ProceduralEntityProgramValid)
+	{
+		// WebGL 也需要至少一个非实例属性。四个纹理坐标只创建一次，所有批次共用。
+		constexpr GLubyte aCorners[] = {0, 0, 1, 0, 1, 1, 0, 1};
+		glGenBuffers(1, &m_InstanceUvBuffer);
+		GLint UvBytes = 0;
+		if(m_InstanceUvBuffer)
+		{
+			glBindBuffer(GL_ARRAY_BUFFER, m_InstanceUvBuffer);
+			glBufferData(GL_ARRAY_BUFFER, sizeof(aCorners), aCorners, GL_STATIC_DRAW);
+			glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &UvBytes);
+		}
+		const auto PrepareArrays = [UvBytes](auto &aArrays) {
+			if(UvBytes != static_cast<GLint>(sizeof(aCorners)))
+				return false;
+			glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, aArrays);
+			return std::find(std::begin(aArrays), std::end(aArrays), 0) == std::end(aArrays);
+		};
+		m_ProceduralRingProgramValid = m_ProceduralRingProgramValid && PrepareArrays(m_aRingVertexArrays);
+		m_ProceduralEntityProgramValid = m_ProceduralEntityProgramValid && PrepareArrays(m_aEntityVertexArrays);
+	}
+
 	glGenBuffers(MAX_STREAM_BUFFER_COUNT, m_aPrimitiveDrawBufferId);
 	glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, m_aPrimitiveDrawVertexId);
 	glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, m_aSolidVertexArrays);
@@ -510,6 +533,18 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 			glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(GL_SSolidVertex), nullptr);
 			glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GL_SSolidVertex), reinterpret_cast<void *>(offsetof(GL_SSolidVertex, m_Color)));
 		}
+		if(m_ProceduralEntityProgramValid)
+			SetupEntityArray(m_aEntityVertexArrays[i], m_aPrimitiveDrawBufferId[i]);
+		if(m_ProceduralRingProgramValid)
+		{
+			using T = CGLSLProceduralRingProgram;
+			using SInstance = CCommandBuffer::SCommand_RenderProceduralRing::SInstance;
+			BindInstanceArray(m_aRingVertexArrays[i], m_aPrimitiveDrawBufferId[i], T::ATTR_COLOR);
+			glVertexAttribPointer(T::ATTR_POS_01, 4, GL_FLOAT, GL_FALSE, sizeof(SInstance), nullptr);
+			glVertexAttribPointer(T::ATTR_POS_23, 4, GL_FLOAT, GL_FALSE, sizeof(SInstance), reinterpret_cast<void *>(offsetof(SInstance, m_Pos23)));
+			glVertexAttribPointer(T::ATTR_RING, 4, GL_FLOAT, GL_FALSE, sizeof(SInstance), reinterpret_cast<void *>(offsetof(SInstance, m_Ring)));
+			glVertexAttribPointer(T::ATTR_COLOR, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SInstance), reinterpret_cast<void *>(offsetof(SInstance, m_Color)));
+		}
 		if(m_pTextStreamProgram)
 		{
 			// 文字和色块共用流式 VBO，各自绑定独立视图。颜色沿用普通文字的无符号字节归一化，四角独立插值。
@@ -528,6 +563,8 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		}
 	}
 	pCommand->m_pCapabilities->m_TextStream = m_pTextStreamProgram != nullptr;
+	pCommand->m_pCapabilities->m_ProceduralRing.store(m_ProceduralRingProgramValid, std::memory_order_release);
+	pCommand->m_pCapabilities->m_ProceduralEntityBatch.store(m_ProceduralEntityProgramValid, std::memory_order_release);
 
 	glBindBuffer(GL_ARRAY_BUFFER, m_PrimitiveDrawBufferIdTex3D);
 	glBindVertexArray(m_PrimitiveDrawVertexIdTex3D);
@@ -646,6 +683,16 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 			glDeleteVertexArrays(1, &m_aSolidVertexArrays[i]);
 			m_aSolidVertexArrays[i] = 0;
 		}
+		if(m_aEntityVertexArrays[i] != 0)
+		{
+			glDeleteVertexArrays(1, &m_aEntityVertexArrays[i]);
+			m_aEntityVertexArrays[i] = 0;
+		}
+		if(m_aRingVertexArrays[i] != 0)
+		{
+			glDeleteVertexArrays(1, &m_aRingVertexArrays[i]);
+			m_aRingVertexArrays[i] = 0;
+		}
 		if(m_aTextStreamVertexArrays[i] != 0)
 		{
 			glDeleteVertexArrays(1, &m_aTextStreamVertexArrays[i]);
@@ -655,6 +702,20 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 			glDeleteVertexArrays(1, &m_aPrimitiveDrawVertexId[i]);
 		if(m_aPrimitiveDrawBufferId[i] != 0)
 			glDeleteBuffers(1, &m_aPrimitiveDrawBufferId[i]);
+	}
+	for(auto &Entry : m_aEntityBuffers)
+	{
+		if(Entry.m_Array)
+			glDeleteVertexArrays(1, &Entry.m_Array);
+		if(Entry.m_Buffer)
+			glDeleteBuffers(1, &Entry.m_Buffer);
+		Entry = {};
+	}
+	m_NextEntityBuffer = 0;
+	if(m_InstanceUvBuffer)
+	{
+		glDeleteBuffers(1, &m_InstanceUvBuffer);
+		m_InstanceUvBuffer = 0;
 	}
 	if(m_MaterialIndexBuffer)
 	{
@@ -879,10 +940,11 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Texture_Create(const CCommandBuffe
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand)
 {
-	auto pData = TakeGraphicsUpload(pCommand->m_pData);
 	const int Slot = pCommand->m_Slot;
 	BindSampledTexture(0, GL_TEXTURE_2D, m_vTextures[Slot].m_Tex, m_vTextures[Slot].m_Sampler);
-	UpdateBoundTexture(Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RGBA, pData.get());
+	pCommand->ConsumePixels([&](const uint8_t *pPixels) {
+		UpdateBoundTexture(Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RGBA, pPixels);
+	});
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_TextTexture_Update(const CCommandBuffer::SCommand_TextTexture_Update *pCommand)
@@ -942,11 +1004,79 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Clear(const CCommandBuffer::SComma
 	}
 }
 
+void CCommandProcessorFragment_OpenGL3_3::BindInstanceArray(TWGLuint Array, TWGLuint Buffer, int LastAttribute)
+{
+	static_assert(CGLSLProceduralRingProgram::ATTR_UV == 0 && CGLSLProceduralEntityProgram::ATTR_UV == 0);
+	glBindVertexArray(Array);
+	glBindBuffer(GL_ARRAY_BUFFER, m_InstanceUvBuffer);
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(0, 2, GL_UNSIGNED_BYTE, GL_FALSE, 2, nullptr);
+	glBindBuffer(GL_ARRAY_BUFFER, Buffer);
+	for(int Attribute = 1; Attribute <= LastAttribute; ++Attribute)
+	{
+		glEnableVertexAttribArray(Attribute);
+		glVertexAttribDivisor(Attribute, 1);
+	}
+}
+
+void CCommandProcessorFragment_OpenGL3_3::SetupEntityArray(TWGLuint Array, TWGLuint Buffer)
+{
+	using T = CGLSLProceduralEntityProgram;
+	using SInstance = CCommandBuffer::SCommand_RenderProceduralEntityBatch::SInstance;
+	BindInstanceArray(Array, Buffer, T::ATTR_MATERIAL);
+	glVertexAttribPointer(T::ATTR_BOUNDS, 4, GL_FLOAT, GL_FALSE, sizeof(SInstance), nullptr);
+	glVertexAttribPointer(T::ATTR_MATERIAL, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SInstance), reinterpret_cast<void *>(offsetof(SInstance, m_Material)));
+}
+
+bool CCommandProcessorFragment_OpenGL3_3::BindEntitySurface(const CGraphicsStreamRun::SDraw &Draw)
+{
+	for(const auto &Entry : m_aEntityBuffers)
+	{
+		if(Entry.m_Key != Draw.m_CacheKey)
+			continue;
+		glBindVertexArray(Entry.m_Array);
+		return true;
+	}
+
+	// 先建立新缓冲再替换旧对象。分配失败仍走即时上传，旧数据不会被误当成新视图。
+	auto &Entry = m_aEntityBuffers[m_NextEntityBuffer];
+	if(!Entry.m_Array)
+		glGenVertexArrays(1, &Entry.m_Array);
+	if(!Entry.m_Array)
+		return false;
+	TWGLuint Buffer = 0;
+	glGenBuffers(1, &Buffer);
+	if(!Buffer)
+		return false;
+	glBindBuffer(GL_ARRAY_BUFFER, Buffer);
+	glBufferData(GL_ARRAY_BUFFER, Draw.m_UploadBytes, Draw.m_pVertices, GL_STATIC_DRAW);
+	GLint Size = 0;
+	glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &Size);
+	if(Size != static_cast<GLint>(Draw.m_UploadBytes))
+	{
+		glDeleteBuffers(1, &Buffer);
+		return false;
+	}
+	SetupEntityArray(Entry.m_Array, Buffer);
+	if(Entry.m_Buffer)
+		glDeleteBuffers(1, &Entry.m_Buffer);
+	Entry.m_Buffer = Buffer;
+	Entry.m_Key = Draw.m_CacheKey;
+	m_NextEntityBuffer = (m_NextEntityBuffer + 1) % m_aEntityBuffers.size();
+	return true;
+}
+
 void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SCommand &Command)
 {
 	const auto Draw = m_StreamRun.Take(Command);
 	if(!Draw.m_Count)
 		return;
+
+	if(Draw.m_CacheKey && BindEntitySurface(Draw))
+	{
+		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, Draw.m_Count);
+		return;
+	}
 
 	const bool Tex3D = Draw.m_Layout == CGraphicsStreamRun::ELayout::TEX3D;
 	const bool Solid = Draw.m_Layout == CGraphicsStreamRun::ELayout::SOLID;
@@ -962,6 +1092,12 @@ void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SComm
 	}
 
 	const int Slot = m_CurrentStreamBuffer;
+	if(Draw.Instanced())
+	{
+		glBindVertexArray(Draw.m_Layout == CGraphicsStreamRun::ELayout::RING ? m_aRingVertexArrays[Slot] : m_aEntityVertexArrays[Slot]);
+		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, Draw.m_Count);
+		return;
+	}
 	glBindVertexArray(Tex3D ? m_PrimitiveDrawVertexIdTex3D : Solid ? m_aSolidVertexArrays[Slot] : m_aPrimitiveDrawVertexId[Slot]);
 	if(Draw.m_Layout == CGraphicsStreamRun::ELayout::SURFACE)
 	{

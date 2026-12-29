@@ -1155,10 +1155,11 @@ void CCommandProcessorFragment_OpenGL::Cmd_Texture_Create(const CCommandBuffer::
 
 void CCommandProcessorFragment_OpenGL::Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand)
 {
-	auto pData = TakeGraphicsUpload(pCommand->m_pData);
 	const int Slot = pCommand->m_Slot;
 	glBindTexture(GL_TEXTURE_2D, m_vTextures[Slot].m_Tex);
-	UpdateBoundTexture(Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RGBA, pData.get());
+	pCommand->ConsumePixels([&](const uint8_t *pPixels) {
+		UpdateBoundTexture(Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RGBA, pPixels);
+	});
 }
 
 void CCommandProcessorFragment_OpenGL::Cmd_TextTexture_Update(const CCommandBuffer::SCommand_TextTexture_Update *pCommand)

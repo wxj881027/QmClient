@@ -11,23 +11,33 @@ CMetalFrameState::CMetalFrameState(size_t SlotCount) :
 	m_vSlots.resize(m_SlotCount);
 }
 
-bool CMetalFrameState::BeginFrame(size_t Slot)
+uint64_t CMetalFrameState::BeginFrame(size_t Slot, std::span<uint64_t> Finished)
 {
 	std::lock_guard<std::mutex> Lock(m_Mutex);
+	if(!Finished.empty() && Finished.size() != m_SlotCount)
+		return 0;
 	if(m_CurrentFrameId != 0 && !m_CurrentFrameFinalized && !m_CurrentFrameFailed)
-		return false;
+		return 0;
 
 	m_CurrentSlot = Slot % m_SlotCount;
 	SSlot &FrameSlot = m_vSlots[m_CurrentSlot];
 	if(FrameSlot.m_State == ESlotState::IN_FLIGHT)
-		return false;
+		return 0;
+
+	// 同一槽位可能立即开始下一代。必须在覆盖帧号之前记录旧代的完成情况，
+	// 且未完成回调的槽即使 GPU 已执行完也不能归还。
+	for(size_t Index = 0; Index < Finished.size(); ++Index)
+	{
+		const SSlot &Previous = m_vSlots[Index];
+		Finished[Index] = Previous.m_State == ESlotState::IN_FLIGHT ? 0 : Previous.m_FrameId;
+	}
 
 	m_CurrentFrameId = m_NextFrameId++;
 	m_CurrentFrameFinalized = false;
 	m_CurrentFrameFailed = false;
 	FrameSlot.m_FrameId = m_CurrentFrameId;
 	FrameSlot.m_State = ESlotState::IN_FLIGHT;
-	return true;
+	return m_CurrentFrameId;
 }
 
 CMetalFrameState::EFinalizeResult CMetalFrameState::FinalizeFrameForPresent(bool DrawableAvailable)

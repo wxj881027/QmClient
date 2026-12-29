@@ -76,6 +76,31 @@ public:
 	CQmVulkanPipelineLibrary(const CQmVulkanPipelineLibrary &) = delete;
 	CQmVulkanPipelineLibrary &operator=(const CQmVulkanPipelineLibrary &) = delete;
 
+	// 可选管线沿用旧资源名时，仅在创建模块前识别新增的接口位置。
+	// SPIR-V 的 OpDecorate %id Location n 固定占四个字，不能误读其他指令的载荷。
+	static bool HasInterfaceLocation(std::span<const uint32_t> Code, uint32_t Location)
+	{
+		constexpr uint32_t MAGIC = 0x07230203;
+		constexpr uint32_t OP_DECORATE = 71;
+		constexpr uint32_t DECORATION_LOCATION = 30;
+		constexpr size_t HEADER_WORDS = 5;
+		if(Code.size() < HEADER_WORDS || Code.front() != MAGIC)
+			return false;
+		bool Found = false;
+		for(size_t Index = HEADER_WORDS; Index < Code.size();)
+		{
+			const uint32_t Instruction = Code[Index];
+			const uint32_t Words = Instruction >> 16;
+			if(!Words || Words > Code.size() - Index)
+				return false;
+			if(Words == 4 && (Instruction & 0xffff) == OP_DECORATE &&
+				Code[Index + 2] == DECORATION_LOCATION && Code[Index + 3] == Location)
+				Found = true;
+			Index += Words;
+		}
+		return Found;
+	}
+
 	template<typename F>
 	bool Shader(const char *pName, VkShaderModule &Handle, F &&Create)
 	{

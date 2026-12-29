@@ -1,9 +1,8 @@
 #version 450
 #extension GL_ARB_separate_shader_objects : enable
 
-layout (location = 0) in vec2 inVertex;
-layout (location = 1) in vec2 inVertexTexCoord;
-layout (location = 2) in vec4 inVertexColor;
+layout (location = 0) in vec4 inBounds;
+layout (location = 4) in vec4 inMaterial;
 
 layout (set = 0, binding = 1) uniform SEntityParams {
 	vec4 gEntityParams[15];
@@ -20,9 +19,13 @@ layout (location = 3) flat out vec4 vEntityColor;
 
 void main()
 {
+	int Corner = gl_VertexIndex;
+	bool Right = Corner == 1 || Corner == 2;
+	bool Bottom = Corner >= 2;
+	vec2 inVertex = vec2(Right ? inBounds.z : inBounds.x, Bottom ? inBounds.w : inBounds.y);
 	gl_Position = vec4(gPosBO.gPos * vec4(inVertex, 0.0, 1.0), 0.0, 1.0);
-	vTexCoord = inVertexTexCoord.xy;
-	ivec3 Bytes = ivec3(inVertexColor.rgb * 255.0 + 0.5);
+	vTexCoord = vec2(Right ? 1.0 : 0.0, Bottom ? 1.0 : 0.0);
+	ivec3 Bytes = ivec3(inMaterial.rgb * 255.0 + 0.5);
 	vPacked = Bytes.r | (Bytes.g << 8) | (Bytes.b << 16);
 	vWorldPos = inVertex;
 

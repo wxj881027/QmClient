@@ -95,8 +95,37 @@ fragment float4 qmclient_textured_fragment(SMetalVertexOut Input [[stage_in]], t
 	return Clr;
 }
 
-fragment float4 qmclient_procedural_ring_fragment(SMetalVertexOut Input [[stage_in]], constant float4 &RingParams [[buffer(1)]])
+struct SMetalRing
 {
+	float4 m_Pos01 [[attribute(0)]];
+	float4 m_Pos23 [[attribute(1)]];
+	float4 m_Ring [[attribute(2)]];
+	float4 m_Color [[attribute(3)]];
+};
+
+struct SMetalRingOut
+{
+	float4 m_Position [[position]];
+	float2 m_TexCoord;
+	float4 m_Color;
+	float4 m_Ring [[flat]];
+};
+
+vertex SMetalRingOut qmclient_procedural_ring_vertex(SMetalRing Vertex [[stage_in]], constant SMetalUniforms &Uniforms [[buffer(1)]], uint Corner [[vertex_id]])
+{
+	const float4 Pair = Corner < 2 ? Vertex.m_Pos01 : Vertex.m_Pos23;
+	const float2 Position = (Corner & 1) == 0 ? Pair.xy : Pair.zw;
+	SMetalRingOut Out;
+	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
+	Out.m_TexCoord = float2(Corner == 1 || Corner == 2 ? 1.0 : 0.0, Corner >= 2 ? 1.0 : 0.0);
+	Out.m_Color = Vertex.m_Color;
+	Out.m_Ring = Vertex.m_Ring;
+	return Out;
+}
+
+fragment float4 qmclient_procedural_ring_fragment(SMetalRingOut Input [[stage_in]])
+{
+	const float4 RingParams = Input.m_Ring;
 	const float InnerRadius = RingParams.x;
 	const float OuterRadius = RingParams.y;
 	const float Sweep = max(RingParams.w - RingParams.z, 0.0);
@@ -105,20 +134,21 @@ fragment float4 qmclient_procedural_ring_fragment(SMetalVertexOut Input [[stage_
 	const float RadialDistance = max(InnerRadius - Radius, Radius - OuterRadius);
 	const float RadialFeather = max(fwidth(Radius), 0.0005);
 	const float RadialCoverage = 1.0 - smoothstep(-RadialFeather * 0.5, RadialFeather * 0.5, RadialDistance);
+	if(Sweep >= 6.2830)
+		return float4(Input.m_Color.rgb, Input.m_Color.a * RadialCoverage);
 	const float Angle = atan2(Point.y, Point.x);
 	float RelativeAngle = fmod(Angle - RingParams.z, 6.28318530718);
 	if(RelativeAngle < 0.0)
 		RelativeAngle += 6.28318530718;
 	const float AngularFeather = max(fwidth(Angle), 0.0015);
-	const float AngularCoverage = Sweep >= 6.2830 ? 1.0 : smoothstep(0.0, AngularFeather, RelativeAngle) * smoothstep(0.0, AngularFeather, Sweep - RelativeAngle);
+	const float AngularCoverage = smoothstep(0.0, AngularFeather, RelativeAngle) * smoothstep(0.0, AngularFeather, Sweep - RelativeAngle);
 	return float4(Input.m_Color.rgb, Input.m_Color.a * RadialCoverage * AngularCoverage);
 }
 
-struct SMetalProceduralEntityVertex
+struct SMetalProceduralEntityInstance
 {
-	float2 m_Position [[attribute(0)]];
-	float2 m_TexCoord [[attribute(1)]];
-	float4 m_Color [[attribute(2)]];
+	float4 m_Bounds [[attribute(0)]];
+	float4 m_Material [[attribute(1)]];
 };
 
 struct SMetalProceduralEntityOut
@@ -126,37 +156,37 @@ struct SMetalProceduralEntityOut
 	float4 m_Position [[position]];
 	float2 m_TexCoord;
 	int m_Packed [[flat]];
+	float4 m_EntityColor [[flat]];
 	float2 m_WorldPos;
 };
 
-vertex SMetalProceduralEntityOut qmclient_procedural_entity_vertex(SMetalProceduralEntityVertex Vertex [[stage_in]], constant SMetalUniforms &Uniforms [[buffer(1)]])
+vertex SMetalProceduralEntityOut qmclient_entity_instances_vertex(SMetalProceduralEntityInstance Instance [[stage_in]],
+	constant SMetalUniforms &Uniforms [[buffer(1)]], constant float4 *Params [[buffer(2)]], uint Corner [[vertex_id]])
 {
+	const bool Right = Corner == 1 || Corner == 2;
+	const bool Bottom = Corner >= 2;
+	const float2 Position = float2(Right ? Instance.m_Bounds.z : Instance.m_Bounds.x, Bottom ? Instance.m_Bounds.w : Instance.m_Bounds.y);
 	SMetalProceduralEntityOut Out;
-	Out.m_Position = Uniforms.m_MVP * float4(Vertex.m_Position, 0.0, 1.0);
-	Out.m_TexCoord = Vertex.m_TexCoord.xy;
-	int3 Bytes = int3(round(Vertex.m_Color.rgb * Uniforms.m_Color.rgb * 255.0));
-	Out.m_Packed = Bytes.r | (Bytes.g << 8) | (Bytes.b << 16);
-	Out.m_WorldPos = Vertex.m_Position;
+	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
+	Out.m_TexCoord = float2(Right ? 1.0 : 0.0, Bottom ? 1.0 : 0.0);
+	int3 Bytes = int3(round(Instance.m_Material.rgb * 255.0));
+	int Packed = Bytes.r | (Bytes.g << 8) | (Bytes.b << 16);
+	Out.m_Packed = Packed;
+	Out.m_WorldPos = Position;
+	int Category = (Packed >> 4) & 7;
+	bool Wall = Category <= 1 && (Packed & 256) != 0;
+	int Variant = (Packed >> 9) & 127;
+	float4 Base;
+	if(Wall)
+		Base = Params[13 + clamp(Category, 0, 1)];
+	else if(Category == 7)
+		Base = Params[9 + clamp(Variant, 0, 3)];
+	else
+		Base = Params[2 + Category];
+	float Brightness = Category == 7 ? 1.0 : Variant / 100.0;
+	Base.rgb = clamp(Base.rgb * Brightness, float3(0.0), float3(1.0));
+	Out.m_EntityColor = Base;
 	return Out;
-}
-
-static float QmEntityHash21(float2 Point)
-{
-	float3 P = fract(float3(Point.xyx) * float3(0.1031, 0.1030, 0.0973));
-	P += dot(P, P.yzx + 33.33);
-	return fract((P.x + P.y) * P.z);
-}
-
-static float QmEntityValueNoise(float2 Point)
-{
-	float2 Cell = floor(Point);
-	float2 Frac = fract(Point);
-	Frac = Frac * Frac * (3.0 - 2.0 * Frac);
-	float A = QmEntityHash21(Cell);
-	float B = QmEntityHash21(Cell + float2(1.0, 0.0));
-	float C = QmEntityHash21(Cell + float2(0.0, 1.0));
-	float D = QmEntityHash21(Cell + float2(1.0, 1.0));
-	return mix(mix(A, B, Frac.x), mix(C, D, Frac.x), Frac.y);
 }
 
 static float QmEntityCornerRadius(int Packed, float2 UV)
@@ -183,32 +213,6 @@ static float QmEntityCellDistance(float2 UV, int Packed, int Boundary)
 	if(Radius > 0.0 && Q.x > 0.0 && Q.y > 0.0)
 		Distance = length(Q) - Radius;
 	return Distance;
-}
-
-static float QmEntityMaterialNoise(int Category, bool Wall, float2 World, float Time)
-{
-	float2 Point = World;
-	float Frequency = 1.0;
-	if(Wall)
-	{
-		Frequency = 0.85;
-	}
-	else if(Category == 3)
-	{
-		const float C = 0.70710678;
-		const float S = 0.70710678;
-		Point = float2(World.x * C - World.y * S, World.x * S + World.y * C);
-		Frequency = 1.55;
-	}
-	else if(Category == 2 || Category == 4)
-	{
-		Point = float2(World.x * 0.45, World.y * 2.4);
-		Frequency = 1.1;
-	}
-	float2 Scroll = float2(Time * 0.035, -Time * 0.022);
-	float Noise = 0.65 * QmEntityValueNoise(Point * 0.031 * Frequency + Scroll);
-	Noise += 0.35 * QmEntityValueNoise(Point * 0.071 * Frequency - Scroll * 1.7);
-	return Noise;
 }
 
 static float3 QmEntityEdgeColor(float3 Base, float2 UV, float2 World, int Packed, float Time)
@@ -242,16 +246,7 @@ fragment float4 qmclient_procedural_entity_fragment(SMetalProceduralEntityOut In
 	int Category = (Packed >> 4) & 7;
 	bool Horizontal = (Packed & 128) != 0;
 	bool Wall = Category <= 1 && (Packed & 256) != 0;
-	int Variant = (Packed >> 9) & 127;
-	float4 Base;
-	if(Wall)
-		Base = Params[13 + clamp(Category, 0, 1)];
-	else if(Category == 7)
-		Base = Params[9 + clamp(Variant, 0, 3)];
-	else
-		Base = Params[2 + Category];
-	float Brightness = Category == 7 ? 1.0 : Variant / 100.0;
-	Base.rgb = clamp(Base.rgb * Brightness, float3(0.0), float3(1.0));
+	float4 Base = Input.m_EntityColor;
 
 	if(Wall || Category < 5)
 	{

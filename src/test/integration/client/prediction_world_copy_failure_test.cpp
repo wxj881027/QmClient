@@ -1,6 +1,7 @@
 #include <game/client/pickup_data.h>
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/entities/pickup.h>
+#include <game/client/prediction/render_frame.h>
 #include <game/mapitems.h>
 
 #include <gtest/gtest.h>
@@ -436,6 +437,245 @@ TEST(PredictionWorldCopyFailure, DuplicateClientFilterOnlyReservesEntitiesThatSu
 	auto *pDuplicate = Extra.GetEntity(1, CGameWorld::ENTTYPE_CHARACTER);
 	ASSERT_NE(pDuplicate, nullptr);
 	EXPECT_EQ(pDuplicate->m_Pos, vec2(11, 0));
+}
+
+TEST(PredictionWorldCopyFailure, EqualBatchesKeepSlotOrderAndRebindHooksTeamsAndSnapshotLinks)
+{
+	CPredictionTestWorld First, Second, Current, Child;
+	constexpr int Count = 20;
+	for(int Id = 0; Id < Count; ++Id)
+	{
+		AddPickup(First, Id);
+		AddPickup(Second, 512 + Id)->m_Pos.x = 40.0f + Id;
+		AddCharacter(First, Id);
+		AddCharacter(Second, Count + Id);
+	}
+	ASSERT_TRUE(Current.CopyWorld(&First));
+	ASSERT_TRUE(Child.CopyWorldKeepingEvents(Current));
+	const void *apPreviousPickups[Count];
+	const void *apPreviousCharacters[Count];
+	for(int Id = 0; Id < Count; ++Id)
+	{
+		apPreviousPickups[Id] = Current.GetEntity(Id, CGameWorld::ENTTYPE_PICKUP);
+		apPreviousCharacters[Id] = Current.GetCharacterById(Id);
+	}
+	EditCharacterCore(Second.GetCharacterById(Count), [](CCharacterCore &Core) { Core.SetHookedPlayer(Count + 1); });
+	Second.Teams()->Team(Count + 1, 3);
+	Second.GetCharacterById(Count + 2)->SetSolo(true);
+	bool Success, Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		Success = Current.CopyWorldKeepingEvents(Second);
+		Allocated = Failure.Triggered();
+	}
+	ASSERT_TRUE(Success);
+	EXPECT_FALSE(Allocated);
+	EXPECT_EQ(First.m_pChild, nullptr);
+	EXPECT_EQ(Child.m_pParent, nullptr);
+	EXPECT_EQ(Second.m_pChild, &Current);
+	for(int Id = 0; Id < Count; ++Id)
+	{
+		auto *pNew = Current.GetEntity(512 + Id, CGameWorld::ENTTYPE_PICKUP);
+		ASSERT_NE(pNew, nullptr);
+		EXPECT_EQ(static_cast<const void *>(pNew), apPreviousPickups[Id]);
+		auto *pNewCharacter = Current.GetCharacterById(Count + Id);
+		ASSERT_NE(pNewCharacter, nullptr);
+		EXPECT_EQ(static_cast<const void *>(pNewCharacter), apPreviousCharacters[Id]);
+		EXPECT_EQ(Current.m_Core.m_apCharacters[Count + Id], pNewCharacter->Core());
+		EXPECT_EQ(Current.GetEntity(Id, CGameWorld::ENTTYPE_PICKUP), nullptr);
+		EXPECT_EQ(Current.GetCharacterById(Id), nullptr);
+		EXPECT_EQ(Current.m_Core.m_apCharacters[Id], nullptr);
+		EXPECT_EQ(pNew->m_Pos.x, 40.0f + Id);
+		ASSERT_NE(pNew->m_pParent, nullptr);
+		EXPECT_EQ(pNew->m_pParent, Second.GetEntity(512 + Id, CGameWorld::ENTTYPE_PICKUP));
+		EXPECT_EQ(pNew->m_pParent->m_pChild, pNew);
+		EXPECT_EQ(First.GetEntity(Id, CGameWorld::ENTTYPE_PICKUP)->m_pChild, nullptr);
+		EXPECT_EQ(Child.GetEntity(Id, CGameWorld::ENTTYPE_PICKUP)->m_pParent, nullptr);
+	}
+	EXPECT_EQ(Current.GetCharacterById(Count + 1)->Team(), 3);
+	EXPECT_TRUE(Current.Teams()->GetSolo(Count + 2));
+	Current.GetCharacterById(Count + 2)->SetSolo(false);
+	EXPECT_TRUE(Second.Teams()->GetSolo(Count + 2));
+	EXPECT_TRUE(Current.GetCharacterById(Count + 1)->Core()->m_AttachedPlayers.contains(Count));
+	Current.GetCharacterById(Count)->ReleaseHook();
+	EXPECT_FALSE(Current.GetCharacterById(Count + 1)->Core()->m_AttachedPlayers.contains(Count));
+	EXPECT_TRUE(Second.GetCharacterById(Count + 1)->Core()->m_AttachedPlayers.contains(Count));
+}
+
+TEST(PredictionWorldCopyFailure, ReorderedSourceDoesNotUnlinkNewCopiesOrInheritOldSnapshotMarks)
+{
+	CPredictionTestWorld Source, Current;
+	for(int Id = 0; Id < 24; ++Id)
+		AddPickup(Source, Id);
+	ASSERT_TRUE(Current.CopyWorld(&Source));
+	Current.NetObjBegin(CTeamsCore{}, 0);
+	Current.GetEntity(4, CGameWorld::ENTTYPE_PICKUP)->Keep();
+	auto *pFirst = Source.GetEntity(0, CGameWorld::ENTTYPE_PICKUP);
+	Source.RemoveEntity(pFirst);
+	Source.InsertEntity(pFirst, true);
+	Source.NetObjBegin(CTeamsCore{}, 0);
+	for(int Id = 0; Id < 24; ++Id)
+		if(Id != 4)
+			Source.GetEntity(Id, CGameWorld::ENTTYPE_PICKUP)->Keep();
+	ASSERT_TRUE(Current.CopyWorld(&Source));
+	{
+		CGameWorld::CEntityIterator It(&Current, CGameWorld::ENTTYPE_PICKUP);
+		for(int Offset = 0; Offset < 24; ++Offset)
+		{
+			auto *pNew = It.Next();
+			ASSERT_NE(pNew, nullptr);
+			EXPECT_EQ(pNew->GetId(), (Offset + 1) % 24);
+			ASSERT_NE(pNew->m_pParent, nullptr);
+			EXPECT_EQ(pNew->m_pParent->m_pChild, pNew);
+		}
+		EXPECT_EQ(It.Next(), nullptr);
+	}
+	ASSERT_TRUE(Current.NetObjEnd());
+	EXPECT_EQ(Current.GetEntity(4, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_NE(Current.GetEntity(5, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	ASSERT_NE(Source.GetEntity(4, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	ASSERT_TRUE(Source.NetObjEnd());
+	EXPECT_EQ(Source.GetEntity(4, CGameWorld::ENTTYPE_PICKUP), nullptr);
+}
+
+TEST(PredictionWorldCopyFailure, ReverseCopyFromChildKeepsDuplicateOrderAndRebindsEverySlot)
+{
+	CPredictionTestWorld Original, Current, Child;
+	for(int Id = 0; Id < 16; ++Id)
+		AddCharacter(Original, Id)->m_Pos = vec2(Id, 0);
+	ASSERT_TRUE(Current.CopyWorld(&Original));
+	ASSERT_TRUE(Child.CopyWorld(&Current));
+	Child.GetCharacterById(0)->Destroy();
+	AddCharacter(Child, 1)->m_Pos = vec2(9, 2);
+	ASSERT_TRUE(Current.CopyWorld(&Child));
+	EXPECT_EQ(Original.m_pChild, nullptr);
+	EXPECT_EQ(Child.m_pParent, nullptr);
+	EXPECT_EQ(Child.m_pChild, &Current);
+	EXPECT_EQ(Current.m_pParent, &Child);
+	EXPECT_EQ(Current.m_pChild, nullptr);
+	EXPECT_EQ(Current.GetCharacterById(0), nullptr);
+	ASSERT_NE(Current.GetCharacterById(1), nullptr);
+	EXPECT_EQ(Current.GetCharacterById(1)->m_Pos, vec2(9, 2));
+	{
+		CGameWorld::CEntityIterator It(&Current, CGameWorld::ENTTYPE_CHARACTER);
+		CGameWorld::CEntityIterator Parent(&Child, CGameWorld::ENTTYPE_CHARACTER);
+		for(int Index = 0; Index < 16; ++Index)
+		{
+			auto *pNew = It.Next();
+			auto *pOrigin = Parent.Next();
+			ASSERT_NE(pNew, nullptr);
+			ASSERT_NE(pOrigin, nullptr);
+			EXPECT_EQ(pNew->m_pParent, pOrigin);
+			EXPECT_EQ(pOrigin->m_pChild, pNew);
+			EXPECT_EQ(pOrigin->m_pParent, nullptr);
+			EXPECT_EQ(pNew->m_pChild, nullptr);
+		}
+	}
+	// 快照结束后编号表采用最后登记者，按链查询仍取第一个同编号角色。
+	ASSERT_TRUE(Current.NetObjEnd());
+	ASSERT_NE(Current.GetCharacterById(1), nullptr);
+	EXPECT_EQ(Current.GetCharacterById(1)->m_Pos, vec2(1, 0));
+	auto *pFirst = Current.GetEntity(1, CGameWorld::ENTTYPE_CHARACTER);
+	ASSERT_NE(pFirst, nullptr);
+	EXPECT_EQ(pFirst->m_Pos, vec2(9, 2));
+}
+
+TEST(PredictionWorldCopyFailure, PendingBatchIsUntouchedWhenLaterAllocationOrFrameCaptureFails)
+{
+	CPredictionTestWorld Source, Previous, Current;
+	for(int Id = 0; Id < 16; ++Id)
+	{
+		AddPickup(Source, 100 + Id);
+		AddPickup(Previous, Id);
+		AddCharacter(Source, Id);
+	}
+	ASSERT_TRUE(Current.CopyWorld(&Previous));
+	auto *pOriginal = Current.GetEntity(3, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pOriginal, nullptr);
+	bool Success, Triggered;
+	{
+		CPredictionAllocationFailure Failure;
+		Success = Current.CopyWorld(&Source);
+		Triggered = Failure.Triggered();
+	}
+	ASSERT_TRUE(Triggered);
+	ASSERT_FALSE(Success);
+	EXPECT_EQ(Current.GetEntity(3, CGameWorld::ENTTYPE_PICKUP), pOriginal);
+	EXPECT_EQ(Previous.GetEntity(3, CGameWorld::ENTTYPE_PICKUP)->m_pChild, pOriginal);
+	EXPECT_EQ(Current.GetCharacterById(0), nullptr);
+	ASSERT_TRUE(Current.CopyWorld(&Source));
+	CPredictionRenderFrame Frame;
+	auto *pRetained = Current.GetCharacterById(2);
+	ASSERT_NE(pRetained, nullptr);
+	{
+		CPredictionAllocationFailure Failure;
+		Success = Source.PublishPracticeFrame(Frame, &Current);
+		Triggered = Failure.Triggered();
+	}
+	ASSERT_TRUE(Triggered);
+	ASSERT_FALSE(Success);
+	EXPECT_EQ(Current.GetCharacterById(2), pRetained);
+	EXPECT_EQ(pRetained->m_pParent, Source.GetCharacterById(2));
+	EXPECT_EQ(Frame.FindCharacterCore(2), nullptr);
+	ASSERT_TRUE(Source.PublishPracticeFrame(Frame, &Current));
+	ASSERT_NE(Frame.FindCharacterCore(2), nullptr);
+	EXPECT_EQ(Current.GetCharacterById(2)->m_pParent, nullptr);
+}
+
+TEST(PredictionWorldCopyFailure, ExternalDestructorCannotLeaveARebuiltLookupPointingAtRetiredObjects)
+{
+	class CObserver final : public CEntity
+	{
+		bool &m_Found;
+
+	public:
+		CObserver(CGameWorld *pWorld, int Type, bool &Found) :
+			CEntity(pWorld, Type), m_Found(Found) {}
+		~CObserver() override
+		{
+			m_Found = GameWorld()->GetEntity(0, CGameWorld::ENTTYPE_PICKUP) != nullptr;
+		}
+	};
+	bool Before = false;
+	bool After = true;
+	CPredictionTestWorld Source, Replacement, Current;
+	for(int Id = 0; Id < 24; ++Id)
+	{
+		AddPickup(Source, Id);
+		AddPickup(Replacement, 100 + Id);
+	}
+	ASSERT_TRUE(Current.CopyWorldClean(&Source));
+	Current.InsertEntity(new CObserver(&Current, CGameWorld::ENTTYPE_GUN, Before));
+	Current.InsertEntity(new CObserver(&Current, CGameWorld::ENTTYPE_FLAG, After));
+	ASSERT_TRUE(Current.CopyWorldClean(&Replacement));
+	EXPECT_TRUE(Before);
+	EXPECT_FALSE(After);
+	for(int Id = 0; Id < 24; ++Id)
+	{
+		EXPECT_EQ(Current.GetEntity(Id, CGameWorld::ENTTYPE_PICKUP), nullptr);
+		EXPECT_NE(Current.GetEntity(100 + Id, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	}
+}
+
+TEST(PredictionWorldCopyFailure, ReadOnlyNestedIteratorRejectsReplacementBeforePublication)
+{
+	CPredictionTestWorld Source, Current;
+	for(int Id = 0; Id < 16; ++Id)
+		AddPickup(Source, Id);
+	ASSERT_TRUE(Current.CopyWorld(&Source));
+	CGameWorld::CEntityIterator Outer(&Current, CGameWorld::ENTTYPE_PICKUP);
+	Outer.AllowEntityRemoval();
+	ASSERT_NE(Outer.Next(), nullptr);
+	{
+		CGameWorld::CEntityIterator Inner(&Current, CGameWorld::ENTTYPE_PICKUP);
+		EXPECT_FALSE(Current.CopyWorldClean(&Source));
+		EXPECT_EQ(Source.m_pChild, &Current);
+		EXPECT_EQ(Inner.Next(), Current.GetEntity(0, CGameWorld::ENTTYPE_PICKUP));
+	}
+	EXPECT_EQ(Outer.Next(), Current.GetEntity(1, CGameWorld::ENTTYPE_PICKUP));
+	ASSERT_TRUE(Current.CopyWorldClean(&Source));
+	EXPECT_EQ(Outer.Next(), nullptr);
+	EXPECT_EQ(Source.m_pChild, nullptr);
 }
 
 TEST(PredictionWorldCopyFailure, LiveIteratorDoesNotResumeInTheRebuiltListAtTheSameAddress)

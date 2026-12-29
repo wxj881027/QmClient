@@ -60,6 +60,22 @@ TEST(VulkanDrawConstants, SubrangesRespectBothLayoutAndStageVisibility)
 	EXPECT_FALSE(State.Update(Second, Both, 0, 48, aData.data()));
 }
 
+TEST(VulkanPipelineLibrary, OptionalPipelineRecognizesNewLocationsOnlyAtInstructionBoundaries)
+{
+	// 头部和接口注解片段。第二条装饰是 Binding，不属于输入输出位置。
+	std::vector<uint32_t> vCode = {0x07230203, 0x00010000, 0, 10, 0,
+		0x00040047, 4, 30, 2, 0x00040047, 6, 33, 3};
+	EXPECT_TRUE(CQmVulkanPipelineLibrary::HasInterfaceLocation(vCode, 2));
+	EXPECT_FALSE(CQmVulkanPipelineLibrary::HasInterfaceLocation(vCode, 3));
+	vCode.insert(vCode.end(), {0x00040047, 8, 30, 3});
+	EXPECT_TRUE(CQmVulkanPipelineLibrary::HasInterfaceLocation(vCode, 3));
+	vCode.resize(vCode.size() - 1);
+	EXPECT_FALSE(CQmVulkanPipelineLibrary::HasInterfaceLocation(vCode, 3));
+	vCode[5] = 0;
+	EXPECT_FALSE(CQmVulkanPipelineLibrary::HasInterfaceLocation(vCode, 2));
+	EXPECT_FALSE(CQmVulkanPipelineLibrary::HasInterfaceLocation({}, 0));
+}
+
 TEST(VulkanPipelineLibrary, FailedModulesCanBeRetriedAndSharedModulesAreReleasedOnce)
 {
 	CQmVulkanPipelineLibrary Library;

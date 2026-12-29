@@ -2,6 +2,7 @@
 #define ENGINE_GFX_FRAME_STREAM_H
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -71,6 +72,12 @@ namespace graphics_memory
 		}
 	};
 
+	enum class EPageUse
+	{
+		NORMAL,
+		TEXTURE_UPDATE,
+	};
+
 	// 每个录制线程独占一组映射页。提交后只有对应帧槽完成才可归还给其他帧。
 	template<typename TAllocation>
 	class CFrameStream
@@ -80,9 +87,28 @@ namespace graphics_memory
 			TAllocation m_Allocation;
 			SStreamCursor m_Cursor;
 			uint64_t m_LastFrame = 0;
+			bool m_ContinueUpdates = false;
 
 			explicit SPage(size_t Capacity) :
 				m_Cursor{Capacity} {}
+		};
+		// 普通上传页在提交前仍可继续追加数据。被保留的页提交后只读，多个帧槽可同时引用。
+		struct SSharedPage
+		{
+			struct SSlice
+			{
+				uint64_t m_Key;
+				uint32_t m_Offset;
+				uint32_t m_Bytes;
+			};
+			std::array<SSlice, 4> m_aSlices{};
+			size_t m_NumSlices = 0;
+			std::optional<size_t> m_Recording;
+			std::unique_ptr<SPage> m_pPage;
+			uint64_t m_Readers = 0;
+			bool m_Used = false;
+
+			bool Idle() const { return m_pPage && !m_Used && !m_Readers; }
 		};
 		using TPages = std::vector<std::unique_ptr<SPage>>;
 		struct SBatch
@@ -94,12 +120,19 @@ namespace graphics_memory
 		TPages m_vRecording;
 		// 常规页放在紧凑前缀，超大页放在尾部。普通申请和释放均不扫描大页。
 		TPages m_vIdle;
+		// 常规预算装不下的动态纹理最多缓存一页，覆盖 3840×2160 RGBA 上传。
+		// 初次加载的大图不占用这个位置，主动回收和内存不足时一并释放。
+		static constexpr size_t UPDATE_CACHE_LIMIT = 32 * 1024 * 1024;
+		std::unique_ptr<SPage> m_pIdleUpdate;
 		size_t m_StandardCount = 0;
 		size_t m_Count = 0;
 		size_t m_FirstDirty = 0;
 		size_t m_Spare = 0;
 		size_t m_IdleBudget;
 		size_t m_IdleBytes = 0;
+		// 最多四页，共 1 MiB，计入原有闲置预算。没有保留数据的线程不扫描这些槽。
+		std::array<SSharedPage, 4> m_aShared{};
+		size_t m_SharedCount = 0;
 
 		std::unique_ptr<SPage> TakeIdle(size_t Index)
 		{
@@ -122,35 +155,64 @@ namespace graphics_memory
 		{
 			if(Capacity == PAGE_SIZE)
 				return m_StandardCount ? TakeIdle(m_StandardCount - 1) : nullptr;
+			if(m_pIdleUpdate && m_pIdleUpdate->m_Cursor.m_Capacity == Capacity)
+				return std::move(m_pIdleUpdate);
 			for(size_t i = m_vIdle.size(); i > m_StandardCount; --i)
 				if(m_vIdle[i - 1]->m_Cursor.m_Capacity == Capacity)
 					return TakeIdle(i - 1);
 			return nullptr;
 		}
 
+		void RecyclePage(std::unique_ptr<SPage> pPage, uint64_t Frame)
+		{
+			// 预算只作用于栅栏完成的闲置内存，大图上传不会挤掉在途帧或限制单次上传。
+			const size_t Size = pPage->m_Cursor.m_Capacity;
+			if(Frame)
+				pPage->m_LastFrame = Frame;
+			if(Size > m_IdleBudget - m_IdleBytes)
+			{
+				if(pPage->m_ContinueUpdates && (!m_pIdleUpdate || m_pIdleUpdate->m_LastFrame < pPage->m_LastFrame))
+					std::swap(m_pIdleUpdate, pPage);
+				if(pPage)
+					--m_Count;
+				return;
+			}
+			m_IdleBytes += Size;
+			m_vIdle.push_back(std::move(pPage));
+			if(Size == PAGE_SIZE)
+			{
+				if(m_StandardCount + 1 < m_vIdle.size())
+					std::swap(m_vIdle[m_StandardCount], m_vIdle.back());
+				++m_StandardCount;
+			}
+		}
+
 		void Recycle(TPages &vPages, uint64_t Frame)
 		{
 			for(auto &pPage : vPages)
-			{
-				// 预算只作用于栅栏完成的闲置内存，大图上传不会挤掉在途帧或限制单次上传。
-				const size_t Size = pPage->m_Cursor.m_Capacity;
-				if(Size > m_IdleBudget - m_IdleBytes)
-				{
-					--m_Count;
-					continue;
-				}
-				if(Frame)
-					pPage->m_LastFrame = Frame;
-				m_IdleBytes += Size;
-				m_vIdle.push_back(std::move(pPage));
-				if(Size == PAGE_SIZE)
-				{
-					if(m_StandardCount + 1 < m_vIdle.size())
-						std::swap(m_vIdle[m_StandardCount], m_vIdle.back());
-					++m_StandardCount;
-				}
-			}
+				RecyclePage(std::move(pPage), Frame);
 			vPages.clear();
+		}
+
+		void SubmitShared(size_t Slot, uint64_t Frame)
+		{
+			bool Transferred = false;
+			for(auto &Page : m_aShared)
+			{
+				if(!Page.m_Used)
+					continue;
+				if(Page.m_Recording)
+				{
+					Page.m_pPage = std::move(m_vRecording[*Page.m_Recording]);
+					Page.m_Recording.reset();
+					Transferred = true;
+				}
+				Page.m_pPage->m_LastFrame = Frame;
+				Page.m_Readers |= uint64_t{1} << Slot;
+				Page.m_Used = false;
+			}
+			if(Transferred)
+				std::erase(m_vRecording, nullptr);
 		}
 
 	public:
@@ -161,7 +223,7 @@ namespace graphics_memory
 		CFrameStream(const CFrameStream &) = delete;
 
 		template<typename TAllocate>
-		TAllocation *Reserve(size_t Bytes, size_t Range, size_t Alignment, size_t &Offset, TAllocate &&Allocate)
+		TAllocation *Reserve(size_t Bytes, size_t Range, size_t Alignment, size_t &Offset, TAllocate &&Allocate, EPageUse Use = EPageUse::NORMAL)
 		{
 			if(!m_vRecording.empty())
 			{
@@ -212,9 +274,81 @@ namespace graphics_memory
 					m_Spare = m_vRecording.size() - 1;
 			}
 			pPage->m_Cursor = Cursor;
+			pPage->m_ContinueUpdates = Use == EPageUse::TEXTURE_UPDATE && Capacity > PAGE_SIZE && Capacity <= UPDATE_CACHE_LIMIT;
 			Offset = *Start;
 			m_vRecording.push_back(std::move(pPage));
 			return &m_vRecording.back()->m_Allocation;
+		}
+
+		// 命中直接借用已提交的只读区间，不重新映射或刷新。未命中时仍走正常分配。
+		const TAllocation *Reuse(uint64_t Key, size_t Bytes, size_t &Offset)
+		{
+			if(!Key || !m_SharedCount)
+				return nullptr;
+			for(auto &Page : m_aShared)
+			{
+				for(size_t i = 0; i < Page.m_NumSlices; ++i)
+				{
+					const auto &Slice = Page.m_aSlices[i];
+					if(Slice.m_Key != Key || Slice.m_Bytes != Bytes)
+						continue;
+					Page.m_Used = true;
+					Offset = Slice.m_Offset;
+					return &(Page.m_Recording ? m_vRecording[*Page.m_Recording] : Page.m_pPage)->m_Allocation;
+				}
+			}
+			return nullptr;
+		}
+
+		// 仅在刚刚成功写入的顶点分配上调用。引用区间必须完全落在原页的顶点区域内。
+		template<typename TMatches>
+		void Remember(uint64_t Key, size_t Bytes, size_t Offset, TMatches &&Matches)
+		{
+			if(!Key || !Bytes || m_vRecording.empty() || m_vSubmitted.size() > 64)
+				return;
+			size_t Index = m_vRecording.size() - 1;
+			if(!Matches(m_vRecording[Index]->m_Allocation))
+			{
+				if(Index == m_Spare || !Matches(m_vRecording[m_Spare]->m_Allocation))
+					return;
+				Index = m_Spare;
+			}
+			const auto &Cursor = m_vRecording[Index]->m_Cursor;
+			if(Cursor.m_Capacity != PAGE_SIZE || Offset > Cursor.m_VertexEnd || Bytes > Cursor.m_VertexEnd - Offset)
+				return;
+
+			SSharedPage *pFree = nullptr;
+			SSharedPage *pOldest = nullptr;
+			const typename SSharedPage::SSlice Slice{Key, static_cast<uint32_t>(Offset), static_cast<uint32_t>(Bytes)};
+			for(auto &Page : m_aShared)
+			{
+				if(Page.m_Recording == Index)
+				{
+					if(Page.m_NumSlices < Page.m_aSlices.size())
+						Page.m_aSlices[Page.m_NumSlices++] = Slice;
+					return;
+				}
+				if(!Page.m_NumSlices)
+					pFree = &Page;
+				else if(Page.Idle() && (!pOldest || Page.m_pPage->m_LastFrame < pOldest->m_pPage->m_LastFrame))
+					pOldest = &Page;
+			}
+			if(pFree && PAGE_SIZE <= m_IdleBudget - m_IdleBytes)
+			{
+				m_IdleBytes += PAGE_SIZE;
+				++m_SharedCount;
+			}
+			else if(pOldest)
+			{
+				pFree = pOldest;
+				RecyclePage(std::move(pFree->m_pPage), 0);
+			}
+			else
+				return;
+			pFree->m_Recording = Index;
+			pFree->m_Used = true;
+			pFree->m_aSlices[0] = Slice;
+			pFree->m_NumSlices = 1;
 		}
 
 		template<typename TWrite>
@@ -242,17 +376,24 @@ namespace graphics_memory
 
 		void Submit(size_t Slot, uint64_t Frame)
 		{
+			if(m_SharedCount)
+				SubmitShared(Slot, Frame);
+			m_FirstDirty = m_Spare = 0;
 			if(m_vRecording.empty())
 				return;
 			// 整个批次只标一次帧号。完成时本来就要归还每一页，再写入各自的闲置时间。
 			auto &Batch = m_vSubmitted[Slot];
 			Batch.m_Frame = Frame;
 			m_vRecording.swap(Batch.m_vPages);
-			m_FirstDirty = m_Spare = 0;
 		}
 
 		void Complete(size_t Slot)
 		{
+			if(m_SharedCount)
+			{
+				for(auto &Page : m_aShared)
+					Page.m_Readers &= ~(uint64_t{1} << Slot);
+			}
 			auto &Batch = m_vSubmitted[Slot];
 			Recycle(Batch.m_vPages, Batch.m_Frame);
 			Batch.m_Frame = 0;
@@ -260,6 +401,19 @@ namespace graphics_memory
 
 		void DiscardRecording()
 		{
+			// 丢弃本帧未提交的引用。已经交给其他帧槽的读操作仍须等各自的完成信号。
+			if(m_SharedCount)
+			{
+				for(auto &Page : m_aShared)
+				{
+					Page.m_Used = false;
+					if(!Page.m_Recording)
+						continue;
+					Page = {};
+					m_IdleBytes -= PAGE_SIZE;
+					--m_SharedCount;
+				}
+			}
 			Recycle(m_vRecording, 0);
 			m_FirstDirty = m_Spare = 0;
 		}
@@ -268,6 +422,12 @@ namespace graphics_memory
 		size_t Trim(uint64_t Before, size_t Limit)
 		{
 			size_t Released = 0;
+			if(Limit && m_pIdleUpdate && m_pIdleUpdate->m_LastFrame < Before)
+			{
+				m_pIdleUpdate.reset();
+				--m_Count;
+				++Released;
+			}
 			for(size_t i = m_vIdle.size(); i && Released < Limit; --i)
 			{
 				if(m_vIdle[i - 1]->m_LastFrame >= Before)
@@ -275,6 +435,20 @@ namespace graphics_memory
 				TakeIdle(i - 1);
 				--m_Count;
 				++Released;
+			}
+			if(m_SharedCount && Released < Limit)
+			{
+				for(auto &Page : m_aShared)
+				{
+					if(!Page.Idle() || Page.m_pPage->m_LastFrame >= Before)
+						continue;
+					Page = {};
+					m_IdleBytes -= PAGE_SIZE;
+					--m_SharedCount;
+					--m_Count;
+					if(++Released == Limit)
+						break;
+				}
 			}
 			return Released;
 		}

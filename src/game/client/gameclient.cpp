@@ -7817,7 +7817,8 @@ void CGameClient::UpdateRenderedCharacters()
 		{
 			// 仅统计实际用于插值的提前端点，起点仍在普通预测区间时不采集未来世界。
 			const auto *pFuture = pAhead && (int64_t)m_FastInputWorld.GameTick() == (int64_t)PredTick + 1 ? m_FastInputWorld.GetCharacterById(i) : nullptr;
-			qm_smoothness::Prediction(Connection, i, Client()->GameTick(Connection), PredTick, pQpi ? Lead : 0.0f, *pChar, pFuture);
+			qm_smoothness::Prediction(Connection, i, Client()->GameTick(Connection), PredTick, pQpi ? Lead : 0.0f, *pChar, pFuture,
+				m_PredictionPrefix.Revision(), m_Controls.m_aFastInput[Connection]);
 		}
 		const auto Source = !UsePrediction ? ESource::SNAPSHOT : (Local ? ESource::PREDICTED_LOCAL : ESource::PREDICTED_REMOTE);
 		// 旁观样本对由 BeginFrame 跟踪，练习角色仍按分支世界的状态逐帧覆盖。

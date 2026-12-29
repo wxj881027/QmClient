@@ -65,6 +65,7 @@ namespace vulkan_swapchain
 #include <base/system.h>
 
 #include <engine/client/backend/backend_base.h>
+#include <engine/client/backend/graphics_stream_run.h>
 #include <engine/client/backend/readback_image.h>
 #include <engine/client/backend/render_target_geometry.h>
 #include <engine/client/backend/target_readback.h>
@@ -1474,8 +1475,19 @@ private:
 		bool (*m_pRecord)(CCommandProcessorFragment_Vulkan &, SQueuedDraw &);
 	};
 
+	struct SVertexRun
+	{
+		CGraphicsStreamRun m_Source;
+		const CCommandBuffer::SCommand *m_pEnd = nullptr;
+		VkBuffer m_Buffer = VK_NULL_HANDLE;
+		size_t m_Offset = 0;
+	};
+	CGraphicsStreamRun m_VertexSource;
+	SVertexRun m_MainVertices;
+
 	struct alignas(64) SWorkerBatch
 	{
+		SVertexRun m_Vertices;
 		std::vector<SQueuedDraw> m_vDraws;
 		std::vector<TSpriteSets> m_vSpriteSets;
 		bool m_Started = false;
@@ -2100,7 +2112,7 @@ protected:
 
 	TFrameStream &TransferStream() { return m_vFrameStreams.back(); }
 
-	[[nodiscard]] bool StageUpload(SStagingSlice &Slice, const void *pData, VkDeviceSize Bytes, bool Image)
+	[[nodiscard]] bool StageUpload(SStagingSlice &Slice, const void *pData, VkDeviceSize Bytes, bool Image, graphics_memory::EPageUse Use = graphics_memory::EPageUse::NORMAL)
 	{
 		const VkDeviceSize Alignment = Image ? std::max<VkDeviceSize>(16, m_OptimalImageCopyMemAlignment) : 16;
 		if(!Bytes || Bytes > std::numeric_limits<size_t>::max() || Alignment > std::numeric_limits<size_t>::max())
@@ -2113,7 +2125,7 @@ protected:
 				++m_FrameProfileStats.m_StagingBufferAllocations;
 				m_FrameProfileStats.m_StagingBufferAllocationBytes += Page.m_BufferMem.m_Size;
 				return true;
-			});
+			}, Use);
 		if(!pPage)
 			return false;
 		Slice = {pPage->m_Buffer, Offset, pPage->m_pMappedBufferData + Offset};
@@ -2943,7 +2955,7 @@ protected:
 		}
 
 		if(!TextureDataSize(Width, Height, 1, VulkanFormatToPixelSize(Format), ImageSize) ||
-			!StageUpload(StagingBuffer, pData, ImageSize, true))
+			!StageUpload(StagingBuffer, pData, ImageSize, true, graphics_memory::EPageUse::TEXTURE_UPDATE))
 			return false;
 
 		const auto Copy = vulkan_memory::ImageRegion(StagingBuffer.m_Offset, static_cast<int32_t>(XOff), static_cast<int32_t>(YOff), static_cast<uint32_t>(Width), static_cast<uint32_t>(Height), 1);
@@ -3866,7 +3878,7 @@ protected:
 		VkBuffer VKBuffer;
 
 		size_t BufferOff = 0;
-		if(!CreateStreamVertexBuffer(ExecBuffer.m_ThreadIndex, VKBuffer, BufferOff, pVertices, VertexCount * sizeof(TName)))
+		if(!UploadVertexRun(ExecBuffer.m_ThreadIndex, Command, VKBuffer, BufferOff, pVertices, VertexCount * sizeof(TName)))
 			return false;
 
 		const int32_t FirstVertex = BindStreamVertices<TName>(ExecBuffer.m_ThreadIndex, CommandBuffer, VKBuffer, BufferOff);
@@ -5368,7 +5380,7 @@ public:
 		m_Standard3DTexturedDescriptorSetLayout = VK_NULL_HANDLE;
 	}
 
-	[[nodiscard]] bool ShaderStage(const char *pFilename, VkShaderStageFlagBits Stage, VkPipelineShaderStageCreateInfo &Info, bool ReportError)
+	[[nodiscard]] bool ShaderStage(const char *pFilename, VkShaderStageFlagBits Stage, VkPipelineShaderStageCreateInfo &Info, bool ReportError, int RequiredLocation = -1)
 	{
 		Info = {};
 		Info.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -5390,6 +5402,12 @@ public:
 			CreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
 			CreateInfo.codeSize = FileSize;
 			CreateInfo.pCode = static_cast<const uint32_t *>(pBinary);
+			if(RequiredLocation >= 0 && !CQmVulkanPipelineLibrary::HasInterfaceLocation({CreateInfo.pCode, FileSize / sizeof(uint32_t)}, static_cast<uint32_t>(RequiredLocation)))
+			{
+				m_LastPipelineCreateResult = VK_ERROR_INITIALIZATION_FAILED;
+				dbg_msg("vulkan", "Incompatible shader interface in '%s', missing location %d.", pFilename, RequiredLocation);
+				return false;
+			}
 			const auto Result = vkCreateShaderModule(m_VKDevice, &CreateInfo, nullptr, &Module);
 			if(Result != VK_SUCCESS)
 			{
@@ -5466,7 +5484,7 @@ public:
 		return true;
 	}
 
-	template<bool ForceRequireDescriptors, size_t ArraySize, size_t DescrArraySize, size_t PushArraySize>
+	template<bool ForceRequireDescriptors, VkVertexInputRate InputRate = VK_VERTEX_INPUT_RATE_VERTEX, size_t ArraySize, size_t DescrArraySize, size_t PushArraySize>
 	[[nodiscard]] bool CreateGraphicsPipeline(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, uint32_t Stride, std::array<VkVertexInputAttributeDescription, ArraySize> &aInputAttr,
 		std::array<VkDescriptorSetLayout, DescrArraySize> &aSetLayouts, std::array<VkPushConstantRange, PushArraySize> &aPushConstants, EVulkanBackendTextureModes TexMode,
 		EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode, bool IsLinePrim = false, VkRenderPass RenderPass = VK_NULL_HANDLE,
@@ -5485,7 +5503,7 @@ public:
 		VkVertexInputBindingDescription BindingDescription{};
 		BindingDescription.binding = 0;
 		BindingDescription.stride = Stride;
-		BindingDescription.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+		BindingDescription.inputRate = InputRate;
 
 		VertexInputInfo.vertexBindingDescriptionCount = aInputAttr.empty() ? 0u : 1u;
 		VertexInputInfo.vertexAttributeDescriptionCount = aInputAttr.size();
@@ -7461,15 +7479,30 @@ public:
 		return pPage;
 	}
 
-	[[nodiscard]] bool CreateStreamVertexBuffer(size_t RenderThreadIndex, VkBuffer &Buffer, size_t &Offset, const void *pData, size_t DataSize)
+	[[nodiscard]] bool UploadVertexRun(size_t Thread, const CCommandBuffer::SCommand &Command, VkBuffer &Buffer, size_t &Offset, const void *pData, size_t Bytes)
 	{
-		if(!pData)
+		auto &Run = Thread ? m_vWorkerBatches[Thread - 1].m_Vertices : m_MainVertices;
+		const auto Draw = Run.m_Source.Take<true>(Command, [&Run](const CCommandBuffer::SCommand &Next) {
+			// 不跨录制线程，只前瞻确定使用同一流布局的命令。圆角矩形由后端单独打包。
+			return &Next != Run.m_pEnd &&
+				(Next.m_Cmd == CCommandBuffer::CMD_RENDER || Next.m_Cmd == CCommandBuffer::CMD_RENDER_TEX3D ||
+					Next.m_Cmd == CCommandBuffer::CMD_RENDER_PROCEDURAL_RING || Next.m_Cmd == CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH);
+		});
+		if(!Draw.m_Count || Draw.m_pVertices != pData || Draw.m_Count * Draw.Stride() != Bytes)
 			return false;
-		const auto *pBlock = ReserveStream(RenderThreadIndex, 0, DataSize, Offset);
-		if(!pBlock)
-			return false;
-		mem_copy(pBlock->m_pMappedBufferData + Offset, pData, DataSize);
-		Buffer = pBlock->m_Buffer;
+		if(Draw.m_UploadBytes)
+		{
+			const auto *pBlock = ReserveStream(Thread, 0, Draw.m_UploadBytes, Run.m_Offset);
+			if(!pBlock)
+			{
+				Run.m_Source.Discard();
+				return false;
+			}
+			mem_copy(pBlock->m_pMappedBufferData + Run.m_Offset, Draw.m_pVertices, Draw.m_UploadBytes);
+			Run.m_Buffer = pBlock->m_Buffer;
+		}
+		Buffer = Run.m_Buffer;
+		Offset = Run.m_Offset + Draw.m_First * Draw.Stride();
 		return true;
 	}
 
@@ -8126,9 +8159,9 @@ public:
 			return DispatchDraw<TCmd::SCommand_RenderRoundedRectSdf, &TVulkan::Cmd_RenderRoundedRectSdf_FillExecuteBuffer, &TVulkan::Cmd_RenderRoundedRectSdf>(pFirst, Count);
 		}
 		case TCmd::CMD_RENDER_PROCEDURAL_RING:
-			return DispatchDraw<TCmd::SCommand_RenderProceduralRing, &TVulkan::Cmd_RenderProceduralRing_FillExecuteBuffer, &TVulkan::Cmd_RenderProceduralRing>(pCommand);
+			return DispatchProcedural<TCmd::SCommand_RenderProceduralRing>(pCommand);
 		case TCmd::CMD_RENDER_PROCEDURAL_ENTITY_BATCH:
-			return DispatchDraw<TCmd::SCommand_RenderProceduralEntityBatch, &TVulkan::Cmd_RenderProceduralEntityBatch_FillExecuteBuffer, &TVulkan::Cmd_RenderProceduralEntityBatch>(pCommand);
+			return DispatchProcedural<TCmd::SCommand_RenderProceduralEntityBatch>(pCommand);
 		case TCmd::CMD_TRACY_GPU_MARKER:
 			return DispatchDraw<TCmd::SCommand_TracyGpuMarker, nullptr, &TVulkan::Cmd_TracyGpuMarker>(pCommand);
 		default:
@@ -8382,10 +8415,9 @@ public:
 
 	[[nodiscard]] bool Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand)
 	{
-		size_t IndexTex = pCommand->m_Slot;
-		auto pData = TakeGraphicsUpload(pCommand->m_pData);
-
-		return UpdateTexture(IndexTex, VK_FORMAT_R8G8B8A8_UNORM, pData.get(), pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height);
+		return pCommand->ConsumePixels([&](const uint8_t *pPixels) {
+			return UpdateTexture(pCommand->m_Slot, VK_FORMAT_R8G8B8A8_UNORM, pPixels, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height);
+		});
 	}
 
 	[[nodiscard]] bool Cmd_RenderTarget_Create(const CCommandBuffer::SCommand_RenderTarget_Create *pCommand);
@@ -8542,15 +8574,46 @@ public:
 
 	void Cmd_RenderRoundedRectSdf_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand);
 
-	void Cmd_RenderProceduralRing_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderProceduralRing *pCommand);
-	void Cmd_RenderProceduralEntityBatch_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand);
+	template<typename T>
+	void PrepareProcedural(SRenderCommandExecuteBuffer &ExecBuffer, const T *pCommand)
+	{
+		ExecBuffer.m_IndexBuffer = m_IndexBuffer;
+		ExecBuffer.m_EstimatedRenderCallCount = 1;
+		ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
+		if constexpr(std::is_same_v<T, CCommandBuffer::SCommand_RenderProceduralEntityBatch>)
+		{
+			if(!pCommand->m_CacheKey || !m_ProceduralEntityBatchPipelineValid || !pCommand->m_pInstances ||
+				!pCommand->m_Count || pCommand->m_Count > T::MAX_INSTANCES)
+				return;
+			// 固定由前端录制通道发布几何。绘制可迁移到任一工作线程，不需要复制多份相同视图。
+			auto &Stream = m_vFrameStreams[MAIN_THREAD_INDEX];
+			const size_t Bytes = pCommand->m_Count * sizeof(typename T::SInstance);
+			const auto *pPage = Stream.Reuse(pCommand->m_CacheKey, Bytes, ExecBuffer.m_BufferOff);
+			if(!pPage)
+			{
+				pPage = ReserveStream(MAIN_THREAD_INDEX, 0, Bytes, ExecBuffer.m_BufferOff);
+				if(!pPage)
+					return;
+				mem_copy(pPage->m_pMappedBufferData + ExecBuffer.m_BufferOff, pCommand->m_pInstances, Bytes);
+				Stream.Remember(pCommand->m_CacheKey, Bytes, ExecBuffer.m_BufferOff, [pPage](const SStreamAllocation &Page) { return &Page == pPage; });
+			}
+			ExecBuffer.m_Buffer = pPage->m_Buffer;
+		}
+	}
+
+	template<typename T>
+	[[nodiscard]] bool DrawProcedural(const T *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
+
+	template<typename T>
+	[[nodiscard]] ERunCommandReturnTypes DispatchProcedural(const CCommandBuffer::SCommand *pCommand)
+	{
+		using TVulkan = CCommandProcessorFragment_Vulkan;
+		return DispatchDraw<T, &TVulkan::PrepareProcedural<T>, &TVulkan::DrawProcedural<T>>(pCommand);
+	}
 
 	[[nodiscard]] bool Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
-
-	[[nodiscard]] bool Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
-	[[nodiscard]] bool Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_ReadPixel(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pCommand)
 	{
@@ -9552,6 +9615,9 @@ public:
 
 	void StartCommands(const CCommandBuffer &Buffer) override
 	{
+		// 工作线程只读本次命令区边界，各自保留上传游标。主线程不会改写已交接的段。
+		m_VertexSource.Begin(Buffer);
+		m_MainVertices.m_Source = m_VertexSource;
 		const size_t CommandCount = Buffer.m_CommandCount;
 		const size_t EstimatedRenderCallCount = Buffer.m_RenderCallCount;
 		m_pRoundedRun = nullptr;
@@ -9585,6 +9651,9 @@ public:
 	void RecordWorkerSegment(size_t Index, const SVulkanWorkerCompletion *pCompletion) noexcept
 	{
 		const size_t Lane = Index + 1;
+		auto &Batch = m_vWorkerBatches[Index];
+		Batch.m_Vertices.m_Source = m_VertexSource;
+		Batch.m_Vertices.m_pEnd = Batch.m_vDraws.empty() ? nullptr : Batch.m_vDraws.back().m_pCommand->m_pNext;
 		const auto Record = [&](SQueuedDraw &NextCmd) {
 			const auto Start = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
 			const bool Success = NextCmd.m_pRecord(*this, NextCmd);
@@ -9628,7 +9697,7 @@ public:
 			CurrentFrame().m_vLanes[Lane].Consume();
 			ResetDrawCommandState(Lane);
 		};
-		RunVulkanRecordingBatch(m_vWorkerBatches[Index].m_vDraws, m_HasError, Record, Finish, Abort, pCompletion);
+		RunVulkanRecordingBatch(Batch.m_vDraws, m_HasError, Record, Finish, Abort, pCompletion);
 	}
 
 	void RunThread(size_t ThreadIndex)

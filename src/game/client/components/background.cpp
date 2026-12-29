@@ -877,7 +877,7 @@ void CBackground::ClearVideoBackground(bool UnloadTexture)
 	m_VideoFrameInterval = 1.0 / 30.0;
 	m_VideoWidth = 0;
 	m_VideoHeight = 0;
-	std::vector<uint8_t>().swap(m_vVideoFrameBuffer);
+	m_VideoFrameBuffer = {};
 #endif
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
 	if(m_pMfSourceReader != nullptr)
@@ -1013,10 +1013,11 @@ bool CBackground::LoadMediaFoundationVideoBackground(const char *pPath)
 		m_VideoDuration = (double)Duration.uhVal.QuadPart / 10000000.0;
 	PropVariantClear(&Duration);
 
-	m_vVideoFrameBuffer.resize((size_t)m_VideoWidth * (size_t)m_VideoHeight * 4);
+	auto &vFirstFrame = m_VideoFrameBuffer.ForDecode();
+	vFirstFrame.resize((size_t)m_VideoWidth * (size_t)m_VideoHeight * 4);
 	m_VideoPlayback.Start(m_VideoFrameInterval);
-	const bool DecodedFirstFrame = DecodeNextMediaFoundationVideoFrame(m_VideoFrameInterval, m_vVideoFrameBuffer);
-	const bool UploadedFirstFrame = DecodedFirstFrame && UploadVideoFrame(m_vVideoFrameBuffer);
+	const bool DecodedFirstFrame = DecodeNextMediaFoundationVideoFrame(m_VideoFrameInterval, vFirstFrame);
+	const bool UploadedFirstFrame = DecodedFirstFrame && UploadVideoFrame(m_VideoFrameBuffer);
 	if(!DecodedFirstFrame || !UploadedFirstFrame)
 	{
 		log_warn("background/video-mf", "Could not decode first frame of '%s': decoded=%d uploaded=%d width=%d height=%d duration=%.3f frame_interval=%.6f full_path='%s'",
@@ -1213,7 +1214,8 @@ try
 		return false;
 	}
 
-	m_vVideoFrameBuffer.resize((size_t)m_VideoWidth * (size_t)m_VideoHeight * 4);
+	auto &vFirstFrame = m_VideoFrameBuffer.ForDecode();
+	vFirstFrame.resize((size_t)m_VideoWidth * (size_t)m_VideoHeight * 4);
 
 	AVRational FrameRate = av_guess_frame_rate(m_pVideoFormatContext, pVideoStream, nullptr);
 	if(FrameRate.num > 0 && FrameRate.den > 0)
@@ -1225,8 +1227,8 @@ try
 	if(m_pVideoFormatContext->duration > 0)
 		m_VideoDuration = (double)m_pVideoFormatContext->duration / (double)AV_TIME_BASE;
 
-	const bool DecodedFirstFrame = DecodeNextVideoFrame(m_VideoFrameInterval, m_vVideoFrameBuffer);
-	const bool UploadedFirstFrame = DecodedFirstFrame && UploadVideoFrame(m_vVideoFrameBuffer);
+	const bool DecodedFirstFrame = DecodeNextVideoFrame(m_VideoFrameInterval, vFirstFrame);
+	const bool UploadedFirstFrame = DecodedFirstFrame && UploadVideoFrame(m_VideoFrameBuffer);
 	if(!DecodedFirstFrame || !UploadedFirstFrame)
 	{
 		log_warn("background/video", "Could not decode first frame of '%s': decoded=%d uploaded=%d stream=%d codec=%d codec_name=%s width=%d height=%d pix_fmt=%d duration=%.3f frame_interval=%.6f",
@@ -1545,26 +1547,37 @@ bool CBackground::RestartVideoBackground()
 	return true;
 }
 
-bool CBackground::UploadVideoFrame(std::vector<uint8_t> &vFrameBuffer)
+bool CBackground::UploadVideoFrame(CBackgroundVideoFrame &Frame)
 {
-	if(m_VideoWidth <= 0 || m_VideoHeight <= 0 || vFrameBuffer.empty())
+	if(m_VideoWidth <= 0 || m_VideoHeight <= 0 || Frame.Pixels().empty())
 		return false;
 
-	if(m_BackgroundTexture.IsValid() && Graphics()->IsTextureHandleAllocated(m_BackgroundTexture))
-		return Graphics()->UpdateTexture(m_BackgroundTexture, 0, 0, (size_t)m_VideoWidth, (size_t)m_VideoHeight, vFrameBuffer.data(), false);
-
-	CImageInfo Image;
-	Image.m_Width = (size_t)m_VideoWidth;
-	Image.m_Height = (size_t)m_VideoHeight;
-	Image.m_Format = CImageInfo::FORMAT_RGBA;
-	Image.m_pData = vFrameBuffer.data();
-	m_BackgroundTexture = Graphics()->LoadTextureRaw(Image, IGraphics::TEXLOAD_NO_MIPMAPS, "background-video");
-	if(!m_BackgroundTexture.IsValid() || m_BackgroundTexture.IsNullTexture())
-	{
-		m_BackgroundTexture.Invalidate();
+	const size_t Width = static_cast<size_t>(m_VideoWidth);
+	const size_t Height = static_cast<size_t>(m_VideoHeight);
+	if(Width > Frame.Pixels().size() / 4 / Height)
 		return false;
-	}
-	return true;
+	return Frame.Upload([&](std::span<uint8_t> Pixels, SGraphicsUploadRelease &Release) {
+		if(m_BackgroundTexture.IsValid() && Graphics()->IsTextureHandleAllocated(m_BackgroundTexture))
+		{
+			if(Graphics()->TryUpdateTextureBorrowed(m_BackgroundTexture, 0, 0, Width, Height, Pixels, Release))
+				return true;
+			return Graphics()->UpdateTexture(m_BackgroundTexture, 0, 0, Width, Height, Pixels.data(), false);
+		}
+
+		// 首次创建或设备恢复时保留当前帧，暂停期间也能重建纹理。
+		CImageInfo Image;
+		Image.m_Width = Width;
+		Image.m_Height = Height;
+		Image.m_Format = CImageInfo::FORMAT_RGBA;
+		Image.m_pData = Pixels.data();
+		m_BackgroundTexture = Graphics()->LoadTextureRaw(Image, IGraphics::TEXLOAD_NO_MIPMAPS, "background-video");
+		if(!m_BackgroundTexture.IsValid() || m_BackgroundTexture.IsNullTexture())
+		{
+			m_BackgroundTexture.Invalidate();
+			return false;
+		}
+		return true;
+	});
 }
 #endif
 
@@ -1576,11 +1589,11 @@ bool CBackground::UpdateVideoBackground()
 	if(!m_pVideoThread && m_VideoPlayback.CanDecode() && !PrepareVideoFrame(Interval))
 		m_VideoPlayback.Stop();
 
-	if(m_VideoPlayback.Present(VideoTime(), m_vVideoFrameBuffer, [this](auto &vFrame) { return UploadVideoFrame(vFrame); }))
+	if(m_VideoPlayback.Present(VideoTime(), m_VideoFrameBuffer, [this](auto &Frame) { return UploadVideoFrame(Frame); }))
 		return true;
 	// 设备重建时可用上一帧重建纹理，不要求视频处于播放状态。
 	if(!m_BackgroundTexture.IsValid() || !Graphics()->IsTextureHandleAllocated(m_BackgroundTexture))
-		return UploadVideoFrame(m_vVideoFrameBuffer);
+		return UploadVideoFrame(m_VideoFrameBuffer);
 	return true;
 #else
 	return false;

@@ -47,8 +47,9 @@ namespace
 		bool m_QuadBuffering = true;
 		bool m_ProceduralBatches = false;
 		vec4 m_Screen = vec4(0, 0, 64, 64);
-		std::vector<GL_SVertex> m_vEntityVertices;
+		std::vector<SProceduralEntityInstance> m_vEntityInstances;
 		std::vector<int> m_vEntityQuads;
+		std::vector<uint64_t> m_vSurfaceKeys;
 		std::vector<SProceduralEntityBatchParams> m_vEntityParams;
 		std::vector<int> m_vArrowPartsBeforeDigits;
 		int m_ImmediateQuads = 0;
@@ -69,12 +70,17 @@ namespace
 			*pY1 = m_Screen.w;
 		}
 		bool HasProceduralEntityBatch() override { return m_ProceduralBatches; }
-		void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override
+		void RenderProceduralEntitySurface(const SProceduralEntityBatchParams &Params, const CProceduralEntitySurface &Surface) override
+		{
+			m_vSurfaceKeys.push_back(Surface.Key());
+			IGraphics::RenderProceduralEntitySurface(Params, Surface);
+		}
+		void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances) override
 		{
 			m_vEntityParams.push_back(Params);
 			m_vArrowPartsBeforeDigits.push_back(m_ImmediateQuads);
-			m_vEntityQuads.push_back(NumQuads);
-			m_vEntityVertices.insert(m_vEntityVertices.end(), pVertices, pVertices + 4 * NumQuads);
+			m_vEntityQuads.push_back(static_cast<int>(Instances.size()));
+			m_vEntityInstances.insert(m_vEntityInstances.end(), Instances.begin(), Instances.end());
 		}
 
 		int CreateBufferContainer(SBufferContainerInfo *pInfo) override
@@ -381,8 +387,9 @@ namespace
 			m_Graphics.m_vDraws.clear();
 			m_Graphics.m_ImmediateQuads = 0;
 			m_Graphics.m_vUntexturedQuads.clear();
-			m_Graphics.m_vEntityVertices.clear();
+			m_Graphics.m_vEntityInstances.clear();
 			m_Graphics.m_vEntityQuads.clear();
+			m_Graphics.m_vSurfaceKeys.clear();
 			m_Graphics.m_vEntityParams.clear();
 			m_Graphics.m_vArrowPartsBeforeDigits.clear();
 			Params.m_RenderType = RENDERTYPE_FOREGROUND;
@@ -622,14 +629,14 @@ TEST_F(MapLayerRenderResourcesIntegration, SurfaceViewsKeepWallOrderAndRefreshAn
 	Params.m_DeferEntitySurfaceOutlines = true;
 	m_Graphics.m_Screen = vec4(0, 0, 96, 64);
 	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50, Params));
-	const auto &vVertices = m_Graphics.m_vEntityVertices;
+	const auto &vInstances = m_Graphics.m_vEntityInstances;
 	const auto &vBatches = m_Graphics.m_vEntityParams;
 	ASSERT_EQ(m_Graphics.m_vEntityQuads, (std::vector<int>{1, 1}));
-	ASSERT_EQ(vVertices.size(), 8u);
-	EXPECT_EQ(vVertices[0].m_Pos.x, 32);
-	EXPECT_EQ(vVertices[4].m_Pos.x, 96);
-	EXPECT_EQ(vVertices[4].m_Color.r & 15, 15);
-	const auto vFirst = vVertices;
+	ASSERT_EQ(vInstances.size(), 2u);
+	EXPECT_EQ(vInstances[0].m_Min.x, 32);
+	EXPECT_EQ(vInstances[1].m_Min.x, 96);
+	EXPECT_EQ(vInstances[1].m_Material.r & 15, 15);
+	const auto vFirst = vInstances;
 	const float WallAlpha = vBatches[0].m_aWallColors[0].w;
 	const float DeathAlpha = vBatches[1].m_aCategoryColors[CQmEntityOverlayBuildPlan::DEATH].w;
 	EXPECT_GT(WallAlpha, 0);
@@ -637,11 +644,11 @@ TEST_F(MapLayerRenderResourcesIntegration, SurfaceViewsKeepWallOrderAndRefreshAn
 
 	m_Graphics.m_Screen = vec4(192, 0, 256, 64);
 	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50, Params));
-	ASSERT_EQ(vVertices.size(), 8u);
-	EXPECT_EQ(vVertices[0].m_Pos.x, 192);
-	EXPECT_EQ(vVertices[4].m_Pos.x, 256);
-	EXPECT_NE(vVertices[4].m_Color.r & 128, 0);
-	EXPECT_NE(vVertices[4].m_Color.g & 1, 0);
+	ASSERT_EQ(vInstances.size(), 2u);
+	EXPECT_EQ(vInstances[0].m_Min.x, 192);
+	EXPECT_EQ(vInstances[1].m_Min.x, 256);
+	EXPECT_NE(vInstances[1].m_Material.r & 128, 0);
+	EXPECT_NE(vInstances[1].m_Material.g & 1, 0);
 
 	// 回到第一组格子，镜头在格内移动，投影及着色参数仍来自本次调用。
 	m_Graphics.m_Screen = vec4(1, 2, 97, 66);
@@ -649,12 +656,12 @@ TEST_F(MapLayerRenderResourcesIntegration, SurfaceViewsKeepWallOrderAndRefreshAn
 	Params.m_EntityLocalPos = vec2(21, -18);
 	Params.m_Zoom = 1.25f;
 	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 25, Params));
-	ASSERT_EQ(vVertices.size(), vFirst.size());
+	ASSERT_EQ(vInstances.size(), vFirst.size());
 	for(size_t i = 0; i < vFirst.size(); ++i)
 	{
-		EXPECT_EQ(vVertices[i].m_Pos, vFirst[i].m_Pos);
-		EXPECT_EQ(vVertices[i].m_Tex, vFirst[i].m_Tex);
-		EXPECT_EQ(vVertices[i].m_Color, vFirst[i].m_Color);
+		EXPECT_EQ(vInstances[i].m_Min, vFirst[i].m_Min);
+		EXPECT_EQ(vInstances[i].m_Max, vFirst[i].m_Max);
+		EXPECT_EQ(vInstances[i].m_Material, vFirst[i].m_Material);
 	}
 	ASSERT_EQ(vBatches.size(), 2u);
 	for(const auto &Batch : vBatches)
@@ -674,24 +681,63 @@ TEST_F(MapLayerRenderResourcesIntegration, SurfaceVisibilityAndCornerChangesInva
 	CRenderLayerParams Params{};
 	Params.m_DeferEntitySurfaceOutlines = true;
 	m_Graphics.m_Screen = vec4(0, 0, 96, 64);
-	const auto &vVertices = m_Graphics.m_vEntityVertices;
+	const auto &vInstances = m_Graphics.m_vEntityInstances;
 	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50, Params));
-	ASSERT_EQ(vVertices.size(), 8u);
-	EXPECT_EQ(vVertices[4].m_Color.r & 15, 15);
+	ASSERT_EQ(vInstances.size(), 2u);
+	EXPECT_EQ(vInstances[1].m_Material.r & 15, 15);
 	g_Config.m_QmEntityOverlayDeathAlpha = 0;
 	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50, Params));
-	ASSERT_EQ(vVertices.size(), 4u);
-	EXPECT_EQ(vVertices[0].m_Pos.x, 32);
+	ASSERT_EQ(vInstances.size(), 1u);
+	EXPECT_EQ(vInstances[0].m_Min.x, 32);
 	g_Config.m_QmEntityOverlayDeathAlpha = 100;
 	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50, Params));
-	ASSERT_EQ(vVertices.size(), 8u);
-	EXPECT_EQ(vVertices[4].m_Pos.x, 96);
+	ASSERT_EQ(vInstances.size(), 2u);
+	EXPECT_EQ(vInstances[1].m_Min.x, 96);
 
 	g_Config.m_QmEntityRoundedCorners = 0;
 	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50, Params));
-	ASSERT_GE(vVertices.size(), 4u);
-	EXPECT_EQ(vVertices.back().m_Pos.x, 96);
-	EXPECT_EQ(vVertices.back().m_Color.r & 15, 0);
+	ASSERT_GE(vInstances.size(), 1u);
+	EXPECT_EQ(vInstances.back().m_Min.x, 96);
+	EXPECT_EQ(vInstances.back().m_Material.r & 15, 0);
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, StableViewsRetainIndependentGeometryAndLivePalette)
+{
+	ASSERT_NO_FATAL_FAILURE(PrepareSurfaces());
+	CRenderLayerParams Params{};
+	Params.m_DeferEntitySurfaceOutlines = true;
+	const auto FirstView = vec4(0, 6 * 32, 64 * 32, 12 * 32);
+	const auto OtherView = vec4(0, 32 * 32, 64 * 32, 37 * 32);
+	const auto &vKeys = m_Graphics.m_vSurfaceKeys;
+	m_Graphics.m_Screen = FirstView;
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50, Params));
+	EXPECT_TRUE(vKeys.empty());
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50, Params));
+	ASSERT_EQ(vKeys.size(), 1u);
+	const auto FirstKey = vKeys[0];
+	const auto FirstCount = m_Graphics.m_vEntityInstances.size();
+
+	m_Graphics.m_Screen = OtherView;
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50, Params));
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50, Params));
+	ASSERT_EQ(vKeys.size(), 1u);
+	EXPECT_NE(vKeys[0], FirstKey);
+	EXPECT_NE(m_Graphics.m_vEntityInstances.size(), FirstCount);
+
+	m_Graphics.m_Screen = FirstView;
+	Params.m_EntityTime = 7.25f;
+	Params.m_EntityLocalPos = {9.5f, -7.5f};
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 25, Params));
+	ASSERT_EQ(vKeys.size(), 1u);
+	EXPECT_EQ(vKeys[0], FirstKey);
+	EXPECT_EQ(m_Graphics.m_vEntityInstances.size(), FirstCount);
+	ASSERT_EQ(m_Graphics.m_vEntityParams.size(), 1u);
+	EXPECT_FLOAT_EQ(m_Graphics.m_vEntityParams[0].m_Params0.x, Params.m_EntityTime);
+	EXPECT_FLOAT_EQ(m_Graphics.m_vEntityParams[0].m_Params1.y, Params.m_EntityLocalPos.x);
+
+	g_Config.m_QmEntityRoundedCorners = 0;
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 25, Params));
+	EXPECT_TRUE(vKeys.empty());
 }
 
 TEST_F(MapLayerRenderResourcesIntegration, OversizedSurfaceViewsNeverReplayJustTheFinalBatch)
@@ -704,11 +750,13 @@ TEST_F(MapLayerRenderResourcesIntegration, OversizedSurfaceViewsNeverReplayJustT
 	{
 		ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 100, Params));
 		ASSERT_EQ(m_Graphics.m_vEntityQuads, (std::vector<int>{4096, 64}));
-		const auto &vVertices = m_Graphics.m_vEntityVertices;
-		ASSERT_EQ(vVertices.size(), 65u * 64 * 4);
-		EXPECT_EQ(vVertices.front().m_Pos, vec2(0, 5 * 32));
-		EXPECT_EQ(vVertices[4096 * 4].m_Pos, vec2(0, 69 * 32));
-		EXPECT_EQ(vVertices.back().m_Pos, vec2(63 * 32, 70 * 32));
+		EXPECT_TRUE(m_Graphics.m_vSurfaceKeys.empty());
+		const auto &vInstances = m_Graphics.m_vEntityInstances;
+		ASSERT_EQ(vInstances.size(), 65u * 64);
+		EXPECT_EQ(vInstances.front().m_Min, vec2(0, 5 * 32));
+		EXPECT_EQ(vInstances.front().m_Max, vec2(32, 6 * 32));
+		EXPECT_EQ(vInstances[4096].m_Min, vec2(0, 69 * 32));
+		EXPECT_EQ(vInstances.back().m_Max, vec2(64 * 32, 70 * 32));
 	}
 }
 
@@ -768,7 +816,7 @@ TEST_F(MapLayerRenderResourcesIntegration, DenseSpeedupKeepsEveryDigitBehindArro
 
 	// 每格先画加速值 88，再画上限 8，共 21 个亮段；数字必须全部排在箭头之后。
 	ASSERT_EQ(m_Graphics.m_vUntexturedQuads.size(), 1024u);
-	ASSERT_EQ(m_Graphics.m_vEntityVertices.size(), 512u * 21 * 4);
+	ASSERT_EQ(m_Graphics.m_vEntityInstances.size(), 512u * 21);
 	ASSERT_GT(m_Graphics.m_vEntityQuads.size(), 1u);
 	for(int Count : m_Graphics.m_vEntityQuads)
 	{
@@ -777,15 +825,15 @@ TEST_F(MapLayerRenderResourcesIntegration, DenseSpeedupKeepsEveryDigitBehindArro
 	}
 	for(int Parts : m_Graphics.m_vArrowPartsBeforeDigits)
 		EXPECT_EQ(Parts, 1024);
-	EXPECT_GT(m_Graphics.m_vEntityVertices[0].m_Pos.y, 16);
-	EXPECT_LT(m_Graphics.m_vEntityVertices[14 * 4].m_Pos.y, 16);
-	EXPECT_GT(m_Graphics.m_vEntityVertices.back().m_Pos.x, 127 * 32);
+	EXPECT_GT(m_Graphics.m_vEntityInstances[0].m_Min.y, 16);
+	EXPECT_LT(m_Graphics.m_vEntityInstances[14].m_Min.y, 16);
+	EXPECT_GT(m_Graphics.m_vEntityInstances.back().m_Min.x, 127 * 32);
 
 	// 即时路径每边额外保留一格，移动镜头后只剩第 60..63 列、第 0..2 行。
 	m_Graphics.m_Screen = vec4(61 * 32, 32, 63 * 32, 64);
 	ASSERT_NO_FATAL_FAILURE(Draw());
 	ASSERT_EQ(m_Graphics.m_vUntexturedQuads.size(), 24u);
-	ASSERT_EQ(m_Graphics.m_vEntityVertices.size(), 12u * 21 * 4);
+	ASSERT_EQ(m_Graphics.m_vEntityInstances.size(), 12u * 21);
 	for(int i = 0; i < 12; ++i)
 	{
 		const auto &Head = m_Graphics.m_vUntexturedQuads[2 * i + 1];
@@ -793,7 +841,7 @@ TEST_F(MapLayerRenderResourcesIntegration, DenseSpeedupKeepsEveryDigitBehindArro
 		const int Top = (i / 4) * 32;
 		EXPECT_EQ(Head.m_X1, Left + 28);
 		EXPECT_EQ(Head.m_Y1, Top + 16);
-		const auto Pos = m_Graphics.m_vEntityVertices[i * 21 * 4].m_Pos;
+		const auto Pos = m_Graphics.m_vEntityInstances[i * 21].m_Min;
 		EXPECT_GT(Pos.x, Left);
 		EXPECT_LT(Pos.x, Left + 32);
 		EXPECT_GT(Pos.y, Top + 16);
@@ -812,9 +860,9 @@ TEST_F(MapLayerRenderResourcesIntegration, SwitchDigitsKeepRowOrderAndIndependen
 	ASSERT_NO_FATAL_FAILURE(Draw());
 
 	// 1 占两段，7 占三段。跳跃格忽略编号，深冻格忽略延时，空格仍可带旧地图的独立数字。
-	ASSERT_EQ(m_Graphics.m_vEntityVertices.size(), 13u * 4);
+	ASSERT_EQ(m_Graphics.m_vEntityInstances.size(), 13u);
 	const auto Check = [&](int Segment, int X, int Y, bool Bottom) {
-		const auto Pos = m_Graphics.m_vEntityVertices[Segment * 4].m_Pos;
+		const auto Pos = m_Graphics.m_vEntityInstances[Segment].m_Min;
 		EXPECT_GT(Pos.x, X * 32);
 		EXPECT_LT(Pos.x, X * 32 + 32);
 		EXPECT_GT(Pos.y, Y * 32 + (Bottom ? 16 : 0));
@@ -829,7 +877,7 @@ TEST_F(MapLayerRenderResourcesIntegration, SwitchDigitsKeepRowOrderAndIndependen
 
 	m_Graphics.m_Screen = vec4(32 * 32, 0, 34 * 32, 32);
 	ASSERT_NO_FATAL_FAILURE(Draw());
-	ASSERT_EQ(m_Graphics.m_vEntityVertices.size(), 5u * 4);
+	ASSERT_EQ(m_Graphics.m_vEntityInstances.size(), 5u);
 	Check(0, 33, 0, true);
 	Check(3, 32, 1, false);
 }

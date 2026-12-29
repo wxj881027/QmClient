@@ -2417,39 +2417,151 @@ TEST_F(CGraphicsFrontendTest, PackedQuadsSurviveVertexBufferRolloverAfterAnImmed
 	}
 }
 
+TEST_F(CGraphicsFrontendTest, RingInstancesKeepIndependentRotationTintAndSweepInSubmissionOrder)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->MapScreen(0, 0, 100, 100);
+	IGraphics::SProceduralRingParams Ring{};
+	Ring.m_Rect = {10.f, 20.f, 8.f, 4.f};
+	Ring.m_Color = ColorRGBA(0.f, 0.5f, 1.f, 0.25f);
+	Ring.m_RingEndAngle = 6.2831853f;
+	m_pGraphics->RenderProceduralRing(Ring);
+	Ring.m_Color = ColorRGBA(1.f, 0.f, 0.f, 0.5f);
+	Ring.m_RingInnerRadius = 0.25f;
+	Ring.m_RingStartAngle = -1.25f;
+	Ring.m_RingEndAngle = 1.25f;
+	Ring.m_Rotation = 1.5707963f;
+	m_pGraphics->RenderProceduralRing(Ring);
+	m_pGraphics->ClipEnable(1, 2, 20, 30);
+	m_pGraphics->RenderProceduralRing(Ring);
+	m_pGraphics->Clear(0.f, 0.f, 0.f, true);
+	m_pGraphics->RenderProceduralRing(Ring);
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderProceduralRing>();
+	ASSERT_EQ(vDraws.size(), 3u);
+	ASSERT_EQ(vDraws[0]->m_Count, 2u);
+	EXPECT_EQ(vDraws[1]->m_Count, 1u);
+	EXPECT_EQ(vDraws[2]->m_Count, 1u);
+	EXPECT_FALSE(vDraws[0]->m_State.m_ClipEnable);
+	EXPECT_TRUE(vDraws[1]->m_State.m_ClipEnable);
+	const auto &First = vDraws[0]->m_pInstances[0];
+	const auto &Second = vDraws[0]->m_pInstances[1];
+	EXPECT_EQ(First.m_Pos01, vec4(10.f, 20.f, 18.f, 20.f));
+	EXPECT_EQ(First.m_Pos23, vec4(18.f, 24.f, 10.f, 24.f));
+	EXPECT_EQ(First.m_Color, GL_SColor(0, 128, 255, 64));
+	EXPECT_EQ(First.m_Ring, vec4(0.f, 0.5f, 0.f, 6.2831853f));
+	EXPECT_NEAR(Second.m_Pos01.x, 16.f, 0.0001f);
+	EXPECT_NEAR(Second.m_Pos01.y, 18.f, 0.0001f);
+	EXPECT_NEAR(Second.m_Pos23.x, 12.f, 0.0001f);
+	EXPECT_NEAR(Second.m_Pos23.y, 26.f, 0.0001f);
+	EXPECT_EQ(Second.m_Color, GL_SColor(255, 0, 0, 128));
+	EXPECT_EQ(Second.m_Ring, vec4(0.25f, 0.5f, -1.25f, 1.25f));
+}
+
+TEST_F(CGraphicsFrontendTest, ProceduralInstancesOnlyMergeAcrossUnchangedPaletteAndTime)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	IGraphics::SProceduralEntityBatchParams Params{};
+	IGraphics::SProceduralEntityInstance aCells[] = {
+		{{-0.25f, 3.75f}, {31.75f, 35.75f}, {15, 201, 42, 255}},
+		{{31.75f, 3.75f}, {63.75f, 35.75f}, {128, 101, 15, 255}},
+	};
+	m_pGraphics->RenderProceduralEntityBatch(Params, {});
+	m_pGraphics->RenderProceduralEntityBatch(Params, std::span(aCells).first(1));
+	m_pGraphics->RenderProceduralEntityBatch(Params, aCells);
+	Params.m_aWallColors[1].w = 0.25f;
+	m_pGraphics->RenderProceduralEntityBatch(Params, aCells);
+	Params.m_Params0.x = 1.0f;
+	m_pGraphics->RenderProceduralEntityBatch(Params, std::span(aCells).last(1));
+	IGraphics::CProceduralEntitySurface Surface;
+	std::vector<IGraphics::SProceduralEntityInstance> vCells{aCells[1]};
+	Surface.Publish(vCells);
+	const auto *pGeometry = Surface.Instances().data();
+	const uint64_t Key = Surface.Key();
+	m_pGraphics->RenderProceduralEntitySurface(Params, Surface);
+	Surface.Recycle(vCells);
+	aCells[1].m_Min = {};
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderProceduralEntityBatch>();
+	ASSERT_EQ(vDraws.size(), 4u);
+	ASSERT_EQ(vDraws[3]->m_Count, 1u);
+	EXPECT_EQ(vDraws[3]->m_pInstances, pGeometry);
+	EXPECT_EQ(vDraws[3]->m_CacheKey, Key);
+	EXPECT_NE(Key, 0u);
+	ASSERT_EQ(vDraws[0]->m_Count, 3u);
+	ASSERT_EQ(vDraws[1]->m_Count, 2u);
+	ASSERT_EQ(vDraws[2]->m_Count, 1u);
+	EXPECT_EQ(vDraws[0]->m_pInstances[0].m_Material, GL_SColor(15, 201, 42, 255));
+	EXPECT_EQ(vDraws[0]->m_pInstances[1].m_Min, vec2(-0.25f, 3.75f));
+	EXPECT_EQ(vDraws[0]->m_pInstances[2].m_Max, vec2(63.75f, 35.75f));
+	EXPECT_EQ(vDraws[2]->m_pInstances[0].m_Min, vec2(31.75f, 3.75f));
+	EXPECT_FLOAT_EQ(vDraws[0]->m_Params.m_aWallColors[1].w, 0.0f);
+	EXPECT_FLOAT_EQ(vDraws[1]->m_Params.m_aWallColors[1].w, 0.25f);
+	EXPECT_FLOAT_EQ(vDraws[1]->m_Params.m_Params0.x, 0.0f);
+	EXPECT_FLOAT_EQ(vDraws[2]->m_Params.m_Params0.x, 1.0f);
+}
+
 TEST_F(CGraphicsFrontendTest, OversizedProceduralEntityBatchPreservesQuadOrderAcrossCommands)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);
 	constexpr int MaxQuads = CCommandBuffer::MAX_VERTICES / 4;
 	constexpr int TotalQuads = MaxQuads + 17;
-	std::vector<GL_SVertex> vVertices(TotalQuads * 4);
-	for(size_t Index = 0; Index < vVertices.size(); ++Index)
-		vVertices[Index].m_Pos.x = static_cast<float>(Index);
+	std::vector<IGraphics::SProceduralEntityInstance> vCells(TotalQuads);
+	for(size_t Index = 0; Index < vCells.size(); ++Index)
+	{
+		const float X = static_cast<float>(Index);
+		vCells[Index] = {{X, -1.75f}, {X + 0.25f, 2.0f}, {15, 200, static_cast<unsigned char>(Index), 255}};
+	}
 	IGraphics::SProceduralEntityBatchParams Params{};
 	Params.m_Params0.x = 42.0f;
-	m_pGraphics->RenderProceduralEntityBatch(Params, vVertices.data(), TotalQuads);
+	m_pGraphics->RenderProceduralEntityBatch(Params, vCells);
 	m_pGraphics->Swap();
 
-	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-	size_t SeenVertices = 0;
-	int SeenCommands = 0;
-	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand != nullptr; pCommand = pCommand->m_pNext)
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderProceduralEntityBatch>();
+	ASSERT_EQ(vDraws.size(), 2u);
+	size_t Seen = 0;
+	for(const auto *pBatch : vDraws)
 	{
-		if(pCommand->m_Cmd != CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH)
-			continue;
-		const auto *pBatch = static_cast<const CCommandBuffer::SCommand_RenderProceduralEntityBatch *>(pCommand);
-		ASSERT_GT(pBatch->m_PrimCount, 0u);
-		ASSERT_LE(pBatch->m_PrimCount, static_cast<unsigned>(MaxQuads));
-		const size_t VertexCount = static_cast<size_t>(pBatch->m_PrimCount) * 4;
-		ASSERT_LE(SeenVertices + VertexCount, vVertices.size());
+		ASSERT_GT(pBatch->m_Count, 0u);
+		ASSERT_LE(pBatch->m_Count, static_cast<unsigned>(MaxQuads));
+		ASSERT_LE(Seen + pBatch->m_Count, vCells.size());
 		EXPECT_FLOAT_EQ(pBatch->m_Params.m_Params0.x, Params.m_Params0.x);
-		for(size_t Index = 0; Index < VertexCount; ++Index)
-			ASSERT_FLOAT_EQ(pBatch->m_pVertices[Index].m_Pos.x, vVertices[SeenVertices + Index].m_Pos.x);
-		SeenVertices += VertexCount;
-		++SeenCommands;
+		for(size_t Index = 0; Index < pBatch->m_Count; ++Index)
+		{
+			const auto &Expected = vCells[Seen++];
+			const auto &Actual = pBatch->m_pInstances[Index];
+			ASSERT_EQ(Actual.m_Min, Expected.m_Min);
+			ASSERT_EQ(Actual.m_Max, Expected.m_Max);
+			ASSERT_EQ(Actual.m_Material, Expected.m_Material);
+		}
 	}
-	EXPECT_EQ(SeenCommands, 2);
-	EXPECT_EQ(SeenVertices, vVertices.size());
+	EXPECT_EQ(Seen, vCells.size());
+}
+
+TEST_F(CGraphicsFrontendTest, BorrowedTextureUpdateKeepsThePixelAddressAndRejectsTruncatedFrames)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	COwnedImage Source(MakePixel());
+	ASSERT_NE(Source.Image().m_pData, nullptr);
+	auto Texture = m_pGraphics->LoadTextureRawMove(Source.Image(), 0);
+	ASSERT_TRUE(Texture.IsValid());
+
+	static constexpr uint8_t s_aPixels[] = {1, 2, 3, 4};
+	SGraphicsUploadRelease Release{nullptr, [](void *) noexcept {}};
+	EXPECT_FALSE(m_pGraphics->TryUpdateTextureBorrowed(Texture, 0, 0, 2, 1, s_aPixels, Release));
+	ASSERT_NE(Release.m_pfnRelease, nullptr);
+	EXPECT_TRUE(m_pGraphics->TryUpdateTextureBorrowed(Texture, 0, 0, 1, 1, s_aPixels, Release));
+	EXPECT_EQ(Release.m_pfnRelease, nullptr);
+	EXPECT_FALSE(m_pGraphics->TryUpdateTextureBorrowed(Texture, 0, 0, 1, 1, s_aPixels, Release));
+	m_pGraphics->Swap();
+	const auto vUpdates = Submitted<CCommandBuffer::SCommand_Texture_Update>();
+	ASSERT_EQ(vUpdates.size(), 1u);
+	EXPECT_EQ(vUpdates[0]->m_pData, nullptr);
+	EXPECT_TRUE(vUpdates[0]->ConsumePixels([](const uint8_t *pPixels) { return pPixels == s_aPixels; }));
+	EXPECT_EQ(vUpdates[0]->m_pBorrowed, nullptr);
+	m_pGraphics->UnloadTexture(&Texture);
 }
 
 TEST_F(CGraphicsFrontendTest, MovedTextureWithUnrepresentableWidthIsRejected)

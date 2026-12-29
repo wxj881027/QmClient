@@ -15,6 +15,7 @@
 #include <engine/client/backend/graphics_stream_run.h>
 
 #include <algorithm>
+#include <array>
 
 class CGLSLPrimitiveExProgram;
 class CGLSLQuadProgram;
@@ -55,6 +56,20 @@ protected:
 	CGLSLTextProgram *m_pTextStreamProgram = nullptr;
 	TWGLuint m_aSolidVertexArrays[MAX_STREAM_BUFFER_COUNT] = {};
 	TWGLuint m_aTextStreamVertexArrays[MAX_STREAM_BUFFER_COUNT] = {};
+	TWGLuint m_aRingVertexArrays[MAX_STREAM_BUFFER_COUNT] = {};
+	TWGLuint m_aEntityVertexArrays[MAX_STREAM_BUFFER_COUNT] = {};
+	TWGLuint m_InstanceUvBuffer = 0;
+	struct SEntityBuffer
+	{
+		TWGLuint m_Array = 0;
+		TWGLuint m_Buffer = 0;
+		uint64_t m_Key = 0;
+	};
+	std::array<SEntityBuffer, 4> m_aEntityBuffers{};
+	size_t m_NextEntityBuffer = 0;
+	void BindInstanceArray(TWGLuint Array, TWGLuint Buffer, int LastAttribute);
+	void SetupEntityArray(TWGLuint Array, TWGLuint Buffer);
+	bool BindEntitySurface(const CGraphicsStreamRun::SDraw &Draw);
 	CGLSLTextProgram *m_pTextOutlineProgram = nullptr;
 	int m_LocTextOutlines = -1;
 	CGLSLPrimitiveExProgram *m_pPrimitiveExProgram = nullptr;

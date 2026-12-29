@@ -177,12 +177,11 @@ public:
 		++m_Draws;
 		++m_Quads;
 	}
-	void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override
+	void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances) override
 	{
 		(void)Params;
-		(void)pVertices;
-		m_Draws += (uint64_t)std::max(0, NumQuads);
-		m_Quads += (uint64_t)std::max(0, NumQuads);
+		m_Draws += Instances.size();
+		m_Quads += Instances.size();
 	}
 	int CreateBufferObject(size_t UploadDataSize, void *pUploadData, int CreateFlags, bool IsMovedPointer = false) override
 	{

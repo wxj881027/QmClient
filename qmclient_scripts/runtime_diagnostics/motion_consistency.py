@@ -224,6 +224,32 @@ def posted_responses(frames, phases, start, end, hz):
 	return result
 
 
+def prediction_continuity(rows):
+	"""分别记录提前量中断和快速位移。快速位移可能来自传送或高速钩拉，不能直接判为错误。"""
+	steps = []
+	cameras = []
+	drops = 0
+	equal_tick_zero = 0
+	equal_tick_frames = 0
+	for row in rows:
+		if row["qpi_lead_ticks"] >= 0 and "pred_tick" in row and row["pred_tick"] == row["game_tick"]:
+			equal_tick_frames += 1
+			equal_tick_zero += row["qpi_lead_ticks"] == 0
+	for prev, row in zip(rows, rows[1:]):
+		if (row["frame"] != prev["frame"] + 1 or row["local_id"] < 0 or not prev["focused"] or not row["focused"]
+		    or prev["qpi_lead_ticks"] < 0 or row["qpi_lead_ticks"] < 0
+		    or any(prev[k] != row[k] for k in ("state", "dummy", "local_id", "local_path"))):
+			continue
+		drops += prev["qpi_lead_ticks"] > 0 and row["qpi_lead_ticks"] == 0
+		if 0 < row["render_real_ns"] - prev["render_real_ns"] < 2_000_000:
+			steps.append(math.hypot(row["local_x"] - prev["local_x"], row["local_y"] - prev["local_y"]))
+			cameras.append(math.hypot(row["camera_x"] - prev["camera_x"], row["camera_y"] - prev["camera_y"]))
+	return {"equal_tick_frames": equal_tick_frames, "zero_lead_at_equal_tick": equal_tick_zero,
+	        "lead_dropouts": drops, "pairs_under_2ms": len(steps), "player_step": pm.distribution(steps),
+	        "camera_step": pm.distribution(cameras), "player_steps_over_4": sum(x > 4 for x in steps),
+	        "camera_steps_over_4": sum(x > 4 for x in cameras)}
+
+
 def prediction(rows):
 	"""逐帧统计实际取景提前量，每个预测端点只用服务器同一 tick 的回报核对一次。"""
 	samples = [row for row in rows if row["qpi_lead_ticks"] >= 0]
@@ -231,8 +257,11 @@ def prediction(rows):
 	result = {"frames": len(samples), "lead_ticks": pm.distribution(lead),
 	          "advanced_frames": sum(value > 0 for value in lead),
 	          "hook_states": dict(Counter(int(row["hook_state"]) for row in samples))}
-	for endpoint in ("regular", "ahead"):
+	result["continuity"] = prediction_continuity(rows)
+	for endpoint in ("regular", "ahead", "last_ahead"):
 		distance = f"{endpoint}_distance"
+		if not rows or distance not in rows[0]:
+			continue
 		# -2 从未采到这个端点，-1 在窗口结束前未得到同 tick 确认，不能当作误差为零。
 		confirmed = [row for row in samples if row[distance] >= 0]
 		unconfirmed = sum(row[distance] == -1 for row in samples)
@@ -242,6 +271,12 @@ def prediction(rows):
 			field = f"{endpoint}_{kind}_error"
 			values = [row[field] for row in confirmed if row[field] >= 0]
 			check[kind] = {"known": len(values), "mismatches": sum(value != 0 for value in values)}
+		if endpoint == "last_ahead":
+			for name, value in (("changed", 1), ("unchanged", 0)):
+				group = [r for r in confirmed if r["preview_action_changed"] == value and r["ahead_distance"] >= 0]
+				check[name] = {"pairs": len(group),
+				               "first_distance": pm.distribution([r["ahead_distance"] for r in group]),
+				               "last_distance": pm.distribution([r[distance] for r in group])}
 	return result
 
 

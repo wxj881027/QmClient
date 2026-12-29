@@ -346,22 +346,35 @@ public:
 	{
 		SCommand_RenderProceduralRing() :
 			SCommand(CMD_RENDER_PROCEDURAL_RING) {}
+		// 所有后端按实例读取旋转后的四角、半径和角度，颜色沿用原来的归一化字节。
+		// 保留四角原值，避免在着色器内以不同的浮点运算顺序重新构造旋转边界。
+		struct SInstance
+		{
+			vec4 m_Pos01;
+			vec4 m_Pos23;
+			vec4 m_Ring;
+			SColor m_Color;
+		};
+		static_assert(sizeof(SInstance) == 52);
+		static constexpr unsigned MAX_INSTANCES = MAX_VERTICES / 4;
+
 		SState m_State;
-		vec4 m_RingParams{};
-		EPrimitiveType m_PrimType = EPrimitiveType::QUADS;
-		unsigned m_PrimCount = 1;
-		SVertex *m_pVertices = nullptr;
+		unsigned m_Count = 1;
+		SInstance *m_pInstances = nullptr;
 	};
 
 	struct SCommand_RenderProceduralEntityBatch : public SCommand
 	{
 		SCommand_RenderProceduralEntityBatch() :
 			SCommand(CMD_RENDER_PROCEDURAL_ENTITY_BATCH) {}
+		using SInstance = IGraphics::SProceduralEntityInstance;
+		static constexpr unsigned MAX_INSTANCES = MAX_VERTICES / 4;
+
 		SState m_State;
 		IGraphics::SProceduralEntityBatchParams m_Params{};
-		EPrimitiveType m_PrimType = EPrimitiveType::QUADS;
-		unsigned m_PrimCount = 1;
-		SVertex *m_pVertices = nullptr;
+		uint64_t m_CacheKey = 0;
+		unsigned m_Count = 0;
+		SInstance *m_pInstances = nullptr;
 	};
 
 	struct SCommand_CreateMesh3D : public SCommand_Upload
@@ -1058,6 +1071,18 @@ public:
 		size_t m_Width;
 		size_t m_Height;
 		mutable uint8_t *m_pData = nullptr;
+		mutable const uint8_t *m_pBorrowed = nullptr;
+		mutable SGraphicsUploadRelease m_Release;
+
+		// 后端只在回调期间读取像素。离开时统一归还解码槽或释放常规上传的内存。
+		template<typename TConsume>
+		decltype(auto) ConsumePixels(TConsume &&Consume) const
+		{
+			auto Release = TakeGraphicsUploadRelease(m_Release);
+			auto Owned = TakeGraphicsUpload(m_pData);
+			const uint8_t *pBorrowed = std::exchange(m_pBorrowed, nullptr);
+			return Consume(Owned ? Owned.get() : pBorrowed);
+		}
 	};
 
 	struct SCommand_TextTextures_Create : public SCommand_Upload
@@ -1198,10 +1223,12 @@ public:
 	{
 		const unsigned Checkpoint = m_DataBuffer.DataUsed();
 		constexpr bool IsStream = std::is_same_v<T, SCommand_Render> || std::is_same_v<T, SCommand_RenderTex3D> ||
-					  std::is_same_v<T, SCommand_RenderProceduralEntityBatch> || std::is_same_v<T, SCommand_RenderTarget_Draw>;
+					  std::is_same_v<T, SCommand_RenderTarget_Draw>;
 		void *pData;
 		if constexpr(IsStream)
 			pData = m_DataBuffer.Alloc(Bytes, alignof(std::remove_pointer_t<decltype(Command.m_pVertices)>));
+		else if constexpr(std::is_same_v<T, SCommand_RenderProceduralEntityBatch> || std::is_same_v<T, SCommand_RenderProceduralRing>)
+			pData = m_DataBuffer.Alloc(Bytes, alignof(typename T::SInstance));
 		else
 			pData = AllocData(Bytes);
 		if(!pData)
@@ -1298,6 +1325,58 @@ public:
 	bool ExtendSpriteBatch(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Count, bool ExplicitUv);
 	bool AppendSprite(SCommand_RenderQuadContainerEx &Previous, const SCommand_RenderQuadContainerEx &Command,
 		const SVertex *pPrevious, const SVertex *pCurrent, unsigned MaxTextures);
+
+	template<typename T>
+	typename T::SInstance *AppendInstances(const T &Command)
+	{
+		static_assert(std::is_same_v<T, SCommand_RenderProceduralRing> || std::is_same_v<T, SCommand_RenderProceduralEntityBatch>);
+		using SInstance = typename T::SInstance;
+		constexpr auto Id = std::is_same_v<T, SCommand_RenderProceduralRing> ? CMD_RENDER_PROCEDURAL_RING : CMD_RENDER_PROCEDURAL_ENTITY_BATCH;
+		if(m_RecordingBackdrop || Command.m_Cmd != Id || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != Id)
+			return nullptr;
+		auto &Previous = *static_cast<T *>(m_pCmdBufferTail);
+		if(!Previous.m_pInstances || !Previous.m_Count || Previous.m_Count >= T::MAX_INSTANCES ||
+			!Command.m_Count || Command.m_Count > T::MAX_INSTANCES - Previous.m_Count || !Previous.m_State.SameRenderState(Command.m_State))
+			return nullptr;
+		if constexpr(std::is_same_v<T, SCommand_RenderProceduralEntityBatch>)
+		{
+			// 动画时间、位置和调色板都属于整次绘制，改变任意一项都要拆开。
+			static_assert(sizeof(Command.m_Params) == 15 * sizeof(vec4));
+			if(Previous.m_CacheKey || Command.m_CacheKey || std::memcmp(&Previous.m_Params, &Command.m_Params, sizeof(Command.m_Params)) != 0)
+				return nullptr;
+		}
+		auto *pEnd = Previous.m_pInstances + Previous.m_Count;
+		if(reinterpret_cast<unsigned char *>(pEnd) != m_DataBuffer.DataPtr() + m_DataBuffer.DataUsed() ||
+			!m_DataBuffer.Alloc(Command.m_Count * sizeof(SInstance), alignof(SInstance)))
+			return nullptr;
+		Previous.m_Count += Command.m_Count;
+		return pEnd;
+	}
+
+	// 命令头是平凡拷贝，几何所有权随整个命令缓冲归还。入队失败时不得遗留借用。
+	bool TryRecordSurface(SCommand_RenderProceduralEntityBatch Command, const IGraphics::CProceduralEntitySurface &Surface)
+	{
+		if(!Surface.Key() || Surface.Instances().size() > Command.MAX_INSTANCES)
+			return false;
+		try
+		{
+			m_vSurfacePins.emplace_back(Surface.m_pInstances);
+		}
+		catch(const std::bad_alloc &)
+		{
+			return false;
+		}
+		Command.m_CacheKey = Surface.Key();
+		Command.m_Count = static_cast<unsigned>(Surface.Instances().size());
+		Command.m_pInstances = Surface.m_pInstances->data();
+		if(!AddCommandUnsafe(Command))
+		{
+			m_vSurfacePins.pop_back();
+			return false;
+		}
+		AddRenderCalls(1);
+		return true;
+	}
 
 	SCommand_RenderText::SGlyph *AppendTextStream(const SCommand_RenderText &Command)
 	{
@@ -1397,10 +1476,10 @@ public:
 	bool TryMergeRenderCommand(const T &Command)
 	{
 		static_assert(std::is_same_v<T, SCommand_Render> || std::is_same_v<T, SCommand_RenderTex3D> ||
-			      std::is_same_v<T, SCommand_RenderProceduralEntityBatch> || std::is_same_v<T, SCommand_RenderTarget_Draw>);
+			      std::is_same_v<T, SCommand_RenderTarget_Draw>);
 		constexpr auto Id = std::is_same_v<T, SCommand_Render> ? CMD_RENDER :
 				    std::is_same_v<T, SCommand_RenderTex3D> ? CMD_RENDER_TEX3D :
-				    std::is_same_v<T, SCommand_RenderTarget_Draw> ? CMD_RENDER_TARGET_DRAW : CMD_RENDER_PROCEDURAL_ENTITY_BATCH;
+				    CMD_RENDER_TARGET_DRAW;
 		if(m_RecordingBackdrop || Command.m_Cmd != Id || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != Id)
 			return false;
 		auto &Previous = *static_cast<T *>(m_pCmdBufferTail);
@@ -1448,14 +1527,6 @@ public:
 				NextVertices = Command.VertexCount();
 			}
 		}
-		if constexpr(std::is_same_v<T, SCommand_RenderProceduralEntityBatch>)
-		{
-			// 这 15 个 vec4 原样上传，动画时间、位置、类别和调色板都必须一致。
-			static_assert(sizeof(Command.m_Params) == 15 * sizeof(vec4));
-			if(Command.m_PrimType != EPrimitiveType::QUADS || std::memcmp(&Previous.m_Params, &Command.m_Params, sizeof(Command.m_Params)) != 0)
-				return false;
-		}
-
 		// 只能扩展当前帧内存里实际相邻的两个区间。中间有填充、其他上传或已切换缓冲均不合并。
 		const auto Offset = reinterpret_cast<uintptr_t>(pFirst) - reinterpret_cast<uintptr_t>(m_DataBuffer.DataPtr());
 		if(Offset > m_DataBuffer.DataUsed() || (FirstVertices + NextVertices) * VertexSize > m_DataBuffer.DataUsed() - Offset ||
@@ -1504,6 +1575,8 @@ public:
 			{
 				const auto *pUpload = static_cast<const SCommand_Texture_Update *>(pCommand);
 				ReleaseData(pUpload->m_pData);
+				pUpload->m_pBorrowed = nullptr;
+				ReleaseGraphicsUpload(pUpload->m_Release);
 				break;
 			}
 			case CMD_TEXT_TEXTURES_CREATE:
@@ -1567,6 +1640,7 @@ public:
 	{
 		DiscardUploads();
 		CompleteReadbacks();
+		m_vSurfacePins.clear();
 		m_pCmdBufferHead = m_pCmdBufferTail = nullptr;
 		m_pPendingIndices = nullptr;
 		m_RecordingBackdrop = false;
@@ -1678,6 +1752,7 @@ private:
 		}
 	}
 
+	std::vector<std::shared_ptr<const std::vector<IGraphics::SProceduralEntityInstance>>> m_vSurfacePins;
 	SCommand *m_pCmdBufferHead;
 	SCommand *m_pCmdBufferTail;
 	SCommand_IndicesRequiredNumNotify *m_pPendingIndices = nullptr;
@@ -2120,13 +2195,20 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		}
 	}
 
+	// 只提交旧缓冲。新命令被接纳前，上传像素、归还凭据和资源预留都仍归调用方。
+	template<typename T>
+	[[nodiscard]] bool TryAddCmd(const T &Cmd)
+	{
+		if(m_FrameCommands.Current()->AddCommandUnsafe(Cmd))
+			return true;
+		KickCommandBuffer();
+		return m_FrameCommands.Current()->AddCommandUnsafe(Cmd);
+	}
+
 	template<typename T>
 	void AddCmd(const T &Cmd)
 	{
-		if(m_FrameCommands.Current()->AddCommandUnsafe(Cmd))
-			return;
-		KickCommandBuffer();
-		const bool Added = m_FrameCommands.Current()->AddCommandUnsafe(Cmd);
+		const bool Added = TryAddCmd(Cmd);
 		dbg_assert(Added, "graphics: command exceeds empty buffer: %s", typeid(T).name());
 	}
 
@@ -2145,6 +2227,26 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	{
 		RecordCmd(Cmd, Bytes, [&](void *pData) { pTarget = static_cast<U *>(pData); });
 	}
+
+	template<typename T>
+	typename T::SInstance *RecordInstances(T &Cmd)
+	{
+		static_assert(T::MAX_INSTANCES * sizeof(typename T::SInstance) <= CMD_BUFFER_DATA_BUFFER_SIZE);
+		if(auto *pNext = m_FrameCommands.Current()->AppendInstances(Cmd))
+			return pNext;
+		AddCmdWithData(Cmd, Cmd.m_pInstances, Cmd.m_Count * sizeof(typename T::SInstance));
+		m_FrameCommands.Current()->AddRenderCalls(1);
+#if defined(CONF_PLATFORM_MACOS)
+		if constexpr(std::is_same_v<T, CCommandBuffer::SCommand_RenderProceduralRing>)
+		{
+			if(m_MacosGraphicsDiagnosticsEnabled)
+				m_RingCommandCount++;
+		}
+#endif
+		return Cmd.m_pInstances;
+	}
+
+	void QueueEntityInstances(const SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances, const CProceduralEntitySurface *pSurface);
 
 	struct SMaterialInstance
 	{
@@ -2267,6 +2369,7 @@ public:
 	bool UnloadTextTextures(CTextureHandle &TextTexture, CTextureHandle &TextOutlineTexture) override;
 	bool UpdateTextTexture(CTextureHandle TextureId, CTextTextureUpload Upload) override;
 	bool UpdateTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer) override;
+	bool TryUpdateTextureBorrowed(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, std::span<const uint8_t> Pixels, SGraphicsUploadRelease &Release) override;
 
 	CTextureHandle LoadSpriteTexture(const CImageInfo &FromImageInfo, const std::optional<CImageInfo> &FallbackImageInfo, const struct CDataSprite *pSprite) override;
 
@@ -2402,7 +2505,8 @@ public:
 	void RenderRoundedRectSdf(const IGraphics::SRoundedRectSdfParams &Params) override;
 	void DrawRoundedRectAntialias(float x, float y, float w, float h, float Radius, int Corners, const ColorRGBA &Color) override;
 	void RenderProceduralRing(const IGraphics::SProceduralRingParams &Params) override;
-	void RenderProceduralEntityBatch(const IGraphics::SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override;
+	void RenderProceduralEntityBatch(const IGraphics::SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances) override;
+	void RenderProceduralEntitySurface(const SProceduralEntityBatchParams &Params, const CProceduralEntitySurface &Surface) override;
 	int CreateMesh3D(const GL_SVertex3D *pVertices, int NumVertices) override;
 	void DeleteMesh3D(int MeshId) override;
 	bool Begin3D(const IGraphics::S3DView &View) override;

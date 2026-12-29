@@ -37,17 +37,20 @@ public:
 class CGLSLProceduralRingProgram : public CGLSLTWProgram
 {
 public:
-	CGLSLProceduralRingProgram() :
-		m_LocParams(-1)
-	{
-	}
-
-	int m_LocParams;
+	static constexpr int ATTR_UV = 0;
+	static constexpr int ATTR_POS_01 = 1;
+	static constexpr int ATTR_POS_23 = 2;
+	static constexpr int ATTR_RING = 3;
+	static constexpr int ATTR_COLOR = 4;
 };
 
 class CGLSLProceduralEntityProgram : public CGLSLTWProgram
 {
 public:
+	static constexpr int ATTR_UV = 0;
+	static constexpr int ATTR_BOUNDS = 1;
+	static constexpr int ATTR_MATERIAL = 2;
+
 	CGLSLProceduralEntityProgram() :
 		m_LocParams(-1)
 	{

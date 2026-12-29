@@ -89,7 +89,7 @@ CGameWorld::CGameWorld()
 CGameWorld::~CGameWorld()
 {
 	DetachPrediction();
-	ClearEntities(false);
+	ClearEntities(nullptr);
 }
 
 void CGameWorld::Init(CCollision *pCollision, CTuningParams *pTuningList, const CMapBugs *pMapBugs)
@@ -468,7 +468,7 @@ void CGameWorld::DetachEntityCopy(CEntity *pEnt)
 
 void CGameWorld::ResetCharacterIndex()
 {
-	// 正常替换时角色析构已经清空两张表。仅处理仍登记的摘链对象或快照中的旧索引。
+	// 清空旧登记，包括未析构的原槽角色、摘链对象和快照中的重复编号。
 	for(const int Id : m_CharacterIds)
 	{
 		m_apCharacters[Id] = nullptr;
@@ -1326,8 +1326,8 @@ void CGameWorld::RetireEntity(CEntity *pEntity, bool Replacing) noexcept
 		CEntity::operator delete(pStorage);
 }
 
-// 准备阶段只分配增长部分。原世界在全部分配成功前仍然有效；提交阶段先完整析构
-// 旧实体，再在同类型的空槽中执行无抛复制构造。练习两个目标都准备成功后才提交。
+// 准备阶段只分配增长部分。练习的两个目标都准备成功后才提交。
+// 每个旧实体完整析构后，才能在同类型的槽内执行无抛复制构造。
 struct CGameWorld::SPreparedCopy
 {
 	// 已有缓冲能容纳时只在准备与提交之间借用源向量；扩容或切换到小图时才准备新缓冲。
@@ -1372,6 +1372,8 @@ struct CGameWorld::SPreparedCopy
 	};
 
 	std::array<SSlots, NUM_ENTTYPES> m_aSlots;
+	// 只在所有准备步骤成功后使用，不持有实体指针或所有权。
+	std::bitset<NUM_ENTTYPES> m_InPlaceTypes;
 	SValues<SSwitchers> m_Switchers;
 	SValues<CPredictedEvent> m_Events;
 	SValues<CPracticeGuns::SCooldown> m_GunCooldowns;
@@ -1771,6 +1773,10 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 					Required -= Skip(*pEnt);
 			}
 		}
+		// 门的析构仍须在切换碰撞层之前完成。裁剪角色时实际保留的链也可能更短。
+		if(Type != ENTTYPE_DOOR && (Type != ENTTYPE_CHARACTER || Copy.m_Mode != ECopyMode::CLEAN_FOR_CLIENT) &&
+			Required >= MIN_BATCH_COUNT && Required == List.m_Count && Required == List.m_ReusableCount)
+			Copy.m_InPlaceTypes[Type] = true;
 		const size_t Available = List.m_ReusableCount + FreeSlots.m_Count;
 		if(Required <= Available)
 			return;
@@ -1791,12 +1797,30 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 	else
 	{
 		const bool Linked = Copy.Linked();
+		// 数量匹配的内部链直接按原槽序逐个替换。全部新对象仍执行自己的复制构造，
+		// 不继承旧索引、父子引用、开关代次或角色核心的回调。
+		CEntity *pOld = List.m_pFirst;
+		const bool KeepToken = List.m_KeepToken;
+		if(pOld)
+		{
+			dbg_assert(Copy.m_InPlaceTypes[Type] && Count == List.m_Count, "Unexpected prediction replacement chain");
+			List = {};
+		}
 		CEntity *pEnt = pFirst;
 		for(size_t i = 0; i < Count; ++i, pEnt = pEnt->m_pNextTypeEntity)
 		{
 			if(Skip(*pEnt))
 				continue;
-			void *pStorage = FreeSlots.m_pFirst ? FreeSlots.Take() : NewSlots.Take();
+			void *pStorage;
+			if(pOld)
+			{
+				CEntity *pSlot = pOld;
+				pOld = SEntityList::DetachForReplacement(pSlot, KeepToken);
+				pStorage = pSlot->m_pStorage;
+				pSlot->~CEntity();
+			}
+			else
+				pStorage = FreeSlots.m_pFirst ? FreeSlots.Take() : NewSlots.Take();
 			T *pCopy = ::new (pStorage) T(*static_cast<T *>(pEnt));
 			pCopy->m_pStorage = pStorage;
 			pCopy->m_pGameWorld = this;
@@ -1816,6 +1840,7 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 			if(Linked)
 				QmCopyLinks::Attach(*pEnt, *static_cast<CEntity *>(pCopy));
 		}
+		dbg_assert(!pOld, "Unconsumed prediction replacement slots");
 		if constexpr(std::is_same_v<T, CCharacter>)
 			m_QueryOrderValid = Count <= MAX_CLIENTS && List.m_Count >= MIN_BATCH_COUNT;
 	}
@@ -1837,10 +1862,20 @@ void CGameWorld::TransferEntities(SPreparedCopy &Copy, const CGameWorld &From) n
 	TransferType<Prepare, CCharacter>(Copy, From);
 }
 
+bool CGameWorld::CanReplaceEntities() const
+{
+	for(const auto *pIt = m_pActiveIterator; pIt; pIt = pIt->m_pOuter)
+		if(!pIt->m_AllowEntityRemoval)
+			return false;
+	return true;
+}
+
 bool CGameWorld::TryCopyWorld(CGameWorld &From, ECopyMode Mode, int ClientId) noexcept
 {
 	if(&From == this)
 		return true;
+	if(!CanReplaceEntities())
+		return false;
 	try
 	{
 		// 常规预测从目的世界同步已处理事件。与原调用顺序一致，即使后续复制失败，
@@ -1862,6 +1897,8 @@ bool CGameWorld::PublishPracticeFrame(CPredictionRenderFrame &Frame, CGameWorld 
 {
 	if(!pPredicted || pPredicted == this)
 		return CaptureRenderFrame(Frame, true);
+	if(!pPredicted->CanReplaceEntities())
+		return false;
 	try
 	{
 		// 先准备模拟世界，再保存上一帧。此后模拟世界的提交不再分配或调用用户回调。
@@ -1946,7 +1983,7 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 {
 	if(&Candidate == this)
 		return;
-	ResetForReplacement(Candidate, false);
+	ResetForReplacement(Candidate, nullptr);
 	const bool DetachFamily = Candidate.m_pParent || Candidate.m_pChild;
 	Candidate.DetachPrediction();
 	// 原世界不再拥有这些实体，仍在使用的迭代器不能继续借用移交后的地址。
@@ -1995,7 +2032,7 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 
 void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWorld *pParent) noexcept
 {
-	ResetForReplacement(From, true);
+	ResetForReplacement(From, &Copy);
 	if(pParent)
 	{
 		if(pParent->m_pChild)
@@ -2048,10 +2085,10 @@ void CGameWorld::DetachPrediction() noexcept
 	QmCopyLinks::Unlink(*this);
 }
 
-void CGameWorld::ResetForReplacement(const CGameWorld &From, bool KeepStorage) noexcept
+void CGameWorld::ResetForReplacement(const CGameWorld &From, const SPreparedCopy *pCopy) noexcept
 {
 	DetachPrediction();
-	ClearEntities(KeepStorage);
+	ClearEntities(pCopy);
 	ResetCharacterIndex();
 	m_GameTick = From.m_GameTick;
 	m_LocalClientId = From.m_LocalClientId;
@@ -2145,14 +2182,29 @@ void CGameWorld::Clear()
 	DetachPrediction();
 	m_ReadingSnapshot = false;
 	m_PendingHookLinks.clear();
-	ClearEntities(false);
+	ClearEntities(nullptr);
 	m_PracticeGuns = {};
 	// 清图时逐个摘链会临时取消唯一性。外部单独摘下的角色仍在索引中时保留慢路径。
 	m_CharacterIdsUnique = m_CharacterIds.empty();
 }
 
-void CGameWorld::ClearEntities(bool KeepStorage)
+CEntity *CGameWorld::SEntityList::DetachForReplacement(CEntity *pEnt, bool KeepToken) noexcept
 {
+	CEntity *pNext = pEnt->m_pNextTypeEntity;
+	pEnt->m_InList = false;
+	pEnt->m_KeepToken = pEnt->m_KeepToken == KeepToken;
+	pEnt->m_pPrevTypeEntity = pEnt->m_pNextTypeEntity = nullptr;
+	QmCopyLinks::Unlink(*pEnt);
+	return pNext;
+}
+
+void CGameWorld::ClearEntities(const SPreparedCopy *pCopy)
+{
+	const bool KeepStorage = pCopy != nullptr;
+	// 迭代器可能预取下一节点，外部派生对象的析构也可能查询其它类型并重建索引。
+	// 此时整座世界都要逐个摘链，保证观察顺序和新建索引在摘链时同步失效。
+	const bool Bulk = KeepStorage && !m_pActiveIterator &&
+			  std::all_of(m_aEntities.begin(), m_aEntities.end(), [](const SEntityList &List) { return List.m_Count == List.m_ReusableCount; });
 	m_ChangedEntityTimes.reset();
 	m_IndexedTypes.reset();
 	InvalidateCharacterQueries();
@@ -2161,12 +2213,11 @@ void CGameWorld::ClearEntities(bool KeepStorage)
 		auto &List = m_aEntities[Type];
 		if(!KeepStorage)
 			m_aFreeSlots[Type].Trim(0);
-		if(!List.m_pFirst)
+		if(!List.m_pFirst || (Bulk && pCopy->m_InPlaceTypes[Type]))
 			continue;
 
-		// 世界替换已先解除世界级父子关系。纯内部实体且没有迭代器时，一次摘下整链；
-		// 仍按原顺序解除实体双向借用并完整析构。外部实体保留逐个摘链的观察语义。
-		if(KeepStorage && !m_pActiveIterator && List.m_ReusableCount == List.m_Count)
+		// 一次摘下整链，仍按原顺序解除实体间双向借用并完整析构。
+		if(Bulk)
 		{
 			if(Type == ENTTYPE_DOOR)
 				InvalidateDoorOrder();
@@ -2175,11 +2226,7 @@ void CGameWorld::ClearEntities(bool KeepStorage)
 			List = {};
 			while(pEntity)
 			{
-				CEntity *pNext = pEntity->m_pNextTypeEntity;
-				pEntity->m_InList = false;
-				pEntity->m_KeepToken = pEntity->m_KeepToken == KeepToken;
-				pEntity->m_pPrevTypeEntity = pEntity->m_pNextTypeEntity = nullptr;
-				QmCopyLinks::Unlink(*pEntity);
+				CEntity *pNext = SEntityList::DetachForReplacement(pEntity, KeepToken);
 				RetireEntity(pEntity, true);
 				pEntity = pNext;
 			}

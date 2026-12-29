@@ -16,12 +16,16 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <new>
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 // 命令区只复制这两个字段；接收方在像素释放后归还自有上下文。
@@ -652,9 +656,56 @@ public:
 		float m_RingEndAngle = 0.0f;
 	};
 
-	// 实体层的批量程序化填充。顶点沿用 GL_SVertex：
-	// m_Tex.xy 是格内 0..1 坐标，m_Tex.z 是打包后的类别/圆角/方向位，
-	// m_Color 是该格最终填充色。整层只提交一条命令，避免逐格 draw call。
+	// 轴对齐的实体矩形只传两条对角坐标。类型、圆角、方向和边界掩码按字节原样交给着色器。
+	struct SProceduralEntityInstance
+	{
+		vec2 m_Min;
+		vec2 m_Max;
+		GL_SColor m_Material;
+	};
+	static_assert(sizeof(SProceduralEntityInstance) == 20);
+
+	// 主视图和小窗可共用同一份只读几何。每次发布获得独立编号，内存地址复用时不会误中旧数据。
+	class CProceduralEntitySurface
+	{
+		friend class CCommandBuffer;
+		std::shared_ptr<std::vector<SProceduralEntityInstance>> m_pInstances;
+		uint64_t m_Key = 0;
+
+	public:
+		void Publish(std::vector<SProceduralEntityInstance> &vInstances)
+		{
+			if(m_pInstances || vInstances.empty())
+				return;
+			try
+			{
+				m_pInstances = std::make_shared<std::vector<SProceduralEntityInstance>>(std::move(vInstances));
+			}
+			catch(const std::bad_alloc &)
+			{
+				// 容量不足时保留原数组，调用方仍可逐批提交。
+				return;
+			}
+			static std::atomic<uint64_t> s_Next{1};
+			m_Key = s_Next.fetch_add(1, std::memory_order_relaxed);
+		}
+
+		void Recycle(std::vector<SProceduralEntityInstance> &vInstances)
+		{
+			// 只有命令缓冲已经放手时才能复用容量，未归还的几何由最后一条命令释放。
+			if(m_pInstances.use_count() == 1)
+				vInstances.swap(*m_pInstances);
+			m_pInstances.reset();
+			m_Key = 0;
+		}
+
+		std::span<const SProceduralEntityInstance> Instances() const
+		{
+			return m_pInstances ? std::span<const SProceduralEntityInstance>(*m_pInstances) : std::span<const SProceduralEntityInstance>();
+		}
+		uint64_t Key() const { return m_pInstances ? m_Key : 0; }
+	};
+
 	struct SProceduralEntityBatchParams
 	{
 		// x = 游戏时间（秒），y = 屏幕缩放，z = 动效等级，w = 噪点强度
@@ -1000,6 +1051,9 @@ public:
 	// moved 模式始终接管 malloc 缓冲，包含拒绝和异常；成功仅表示前端命令已接收。
 	virtual bool UpdateTextTexture(CTextureHandle TextureId, CTextTextureUpload Upload) = 0;
 	virtual bool UpdateTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer) = 0;
+	// 借用只读 RGBA 像素。接管成功时清空归还凭据，在复制完成或取消后归还一次。
+	// 返回 false 保留凭据和像素，允许调用方回退到普通更新。
+	virtual bool TryUpdateTextureBorrowed(CTextureHandle, int, int, size_t, size_t, std::span<const uint8_t>, SGraphicsUploadRelease &) { return false; }
 
 	virtual CTextureHandle LoadSpriteTexture(const CImageInfo &FromImageInfo, const std::optional<CImageInfo> &FallbackImageInfo, const struct CDataSprite *pSprite) = 0;
 
@@ -1036,7 +1090,11 @@ public:
 	// 绘制不依赖图集的解析环形扇区。
 	virtual void RenderProceduralRing(const SProceduralRingParams &Params) = 0;
 	// 批量提交实体层程序化填充；四个顶点描述一格，m_Tex.z 携带打包位。
-	virtual void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) = 0;
+	virtual void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances) = 0;
+	virtual void RenderProceduralEntitySurface(const SProceduralEntityBatchParams &Params, const CProceduralEntitySurface &Surface)
+	{
+		RenderProceduralEntityBatch(Params, Surface.Instances());
+	}
 	// 诊断专用：命令流内 GPU 区标记（仅 Vulkan+Tracy 构建有后端实现，其余后端空转）。
 	virtual void TracyGpuMarker(const char *pName, bool Begin) {}
 

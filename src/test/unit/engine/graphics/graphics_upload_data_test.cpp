@@ -270,6 +270,37 @@ TEST(GraphicsUploadCommandBuffer, DiscardDoesNotReleaseDataAlreadyTakenByConsume
 	EXPECT_EQ(Released, 1);
 }
 
+TEST(GraphicsUploadCommandBuffer, BorrowedPixelsAreReturnedOnExceptionOrCancellationButNeverFreedByTheCommand)
+{
+	std::array<SUploadReleaseProbe, 2> aProbes{};
+	const uint8_t aPixels[] = {9, 8, 7, 6};
+	CCommandBuffer Buffer(1024, 64);
+	for(auto &Probe : aProbes)
+	{
+		CCommandBuffer::SCommand_Texture_Update Cmd;
+		Cmd.m_pBorrowed = aPixels;
+		Cmd.m_Release = Probe.Token();
+		ASSERT_TRUE(Buffer.AddCommandUnsafe(Cmd));
+	}
+	const auto *pRead = static_cast<const CCommandBuffer::SCommand_Texture_Update *>(Buffer.Head());
+	const auto *pCancelled = static_cast<const CCommandBuffer::SCommand_Texture_Update *>(pRead->m_pNext);
+	EXPECT_THROW(pRead->ConsumePixels([&](const uint8_t *pData) {
+		EXPECT_EQ(pData, aPixels);
+		EXPECT_EQ(aProbes[0].m_Releases, 0);
+		throw std::bad_alloc();
+	}), std::bad_alloc);
+	EXPECT_EQ(aProbes[0].m_Releases, 1);
+	EXPECT_EQ(aProbes[1].m_Releases, 0);
+	int Frees = 0;
+	Buffer.DiscardUploads(CCountingRelease{Frees});
+	EXPECT_EQ(pRead->m_pBorrowed, nullptr);
+	EXPECT_EQ(pCancelled->m_pBorrowed, nullptr);
+	Buffer.Reset();
+	EXPECT_EQ(Frees, 0);
+	EXPECT_EQ(aProbes[0].m_Releases, 1);
+	EXPECT_EQ(aProbes[1].m_Releases, 1);
+}
+
 TEST(GraphicsUploadCommandBuffer, FailedConsumerReleasesCurrentUploadAndDiscardReclaimsTail)
 {
 	CCommandBuffer Buffer(1024, 64);

@@ -341,7 +341,7 @@ protected:
 	double m_VideoFrameInterval = 1.0 / 30.0;
 	int m_VideoWidth = 0;
 	int m_VideoHeight = 0;
-	std::vector<uint8_t> m_vVideoFrameBuffer;
+	CBackgroundVideoFrame m_VideoFrameBuffer;
 #endif
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
 	IMFSourceReader *m_pMfSourceReader = nullptr;
@@ -380,7 +380,7 @@ protected:
 	void StartVideoThread();
 	void VideoThreadFunc();
 	bool PrepareVideoFrame(double FrameInterval);
-	bool UploadVideoFrame(std::vector<uint8_t> &vFrameBuffer);
+	bool UploadVideoFrame(CBackgroundVideoFrame &Frame);
 #endif
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
 	bool LoadMediaFoundationVideoBackground(const char *pPath);
