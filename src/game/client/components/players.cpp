@@ -235,7 +235,7 @@ static void RenderTeeGlow(CRenderTools *pRenderTools, const CAnimState *pAnim, c
 		JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
 }
 
-void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha)
+void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha, bool Local)
 {
 	const vec2 HandPos = CalculateHandPosition(CenterPos, Dir, PostRotOffset);
 	const float HandAngle = CalculateHandAngle(Dir, AngleOffset);
@@ -247,7 +247,7 @@ void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir,
 	{
 		const CSkin::CSkinTextures &SkinTextures = pInfo->m_CustomColoredSkin ? pInfo->m_ColorableRenderSkin : pInfo->m_OriginalRenderSkin;
 		if(CTeeRenderInfo::IsLiveDrawableTexture(Graphics(), SkinTextures.m_HandsOutline) && CTeeRenderInfo::IsLiveDrawableTexture(Graphics(), SkinTextures.m_Hands))
-			RenderHand6(pInfo, HandPos, HandAngle, Alpha);
+			RenderHand6(pInfo, HandPos, HandAngle, Alpha, Local);
 	}
 }
 
@@ -327,11 +327,11 @@ void CPlayers::RenderHand7(const CTeeRenderInfo *pInfo, vec2 HandPos, float Hand
 	Graphics()->QuadsEnd();
 }
 
-void CPlayers::RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha)
+void CPlayers::RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha, bool Local)
 {
 	const CSkin::CSkinTextures *pSkinTextures = pInfo->m_CustomColoredSkin ? &pInfo->m_ColorableRenderSkin : &pInfo->m_OriginalRenderSkin;
 
-	if(!g_Config.m_QmRainbowEnabled || !g_Config.m_QmRainbowTees) // TClient
+	if(!GameClient()->m_Rainbow.m_TeeScope.AppliesTo(Local))
 		Graphics()->SetColor(pInfo->m_ColorBody.WithAlpha(Alpha));
 	Graphics()->QuadsSetRotation(HandAngle);
 	Graphics()->TextureSet(pSkinTextures->m_HandsOutline);
@@ -888,7 +888,7 @@ void CPlayers::RenderHook(
 	CQmTeeRenderOverride Hand(pRenderInfo);
 	if(pRenderInfo->m_Size != 64.0f)
 		Hand.Edit().m_Size = 64.0f;
-	RenderHand(Hand.Get(), Position, normalize(HookPos - Pos), -pi / 2, vec2(20, 0), Alpha);
+	RenderHand(Hand.Get(), Position, normalize(HookPos - Pos), -pi / 2, vec2(20, 0), Alpha, Local);
 }
 
 float CPlayers::PlayerRenderAlpha(int ClientId) const
@@ -1243,7 +1243,7 @@ void CPlayers::RenderPlayer(
 					DrawWeapon(WeaponPosition + WeaponSwitchOffset, Angle + 2 * pi + WeaponSwitchAngle);
 					RenderHand(&RenderInfo,
 						Position + WeaponSwitchOffset + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
-						Direction, -3 * pi / 4, vec2(-15, 4), Alpha);
+						Direction, -3 * pi / 4, vec2(-15, 4), Alpha, Local);
 					break;
 				}
 				break;
@@ -1831,7 +1831,7 @@ void CPlayers::RenderPlayerGhost(
 					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
 					RenderHand(&RenderInfo,
 						Position + WeaponSwitchOffset + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
-						Direction, -3 * pi / 4, vec2(-15, 4), Alpha);
+						Direction, -3 * pi / 4, vec2(-15, 4), Alpha, Local);
 					break;
 				}
 				break;

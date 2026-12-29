@@ -1,6 +1,7 @@
 #include <generated/protocol7.h>
 
 #include <game/client/components/qmclient/tee_hue_cycle.h>
+#include <game/client/components/tclient/rainbow.h>
 
 #include <gtest/gtest.h>
 
@@ -209,4 +210,71 @@ TEST(QmTeeHueCycle, LocalEligibilityKeepsMainTeamplaySemanticsAndGatesDummySepar
 	Dummy.m_IsLocal = false;
 	Dummy.m_UseCustomColors = true;
 	EXPECT_FALSE(QmShouldApplyLocalTeeHueCycle(Dummy));
+}
+
+TEST(RainbowTeeOverride, TurningOffOthersRestoresRemoteColorsAndKeepsLocalRainbow)
+{
+	CTeeRenderInfo Remote = MakeCustomTeeInfo();
+	Remote.m_BloodColor = ColorRGBA(0.3f, 0.6f, 0.9f, 1.0f);
+	const CTeeRenderInfo Original = Remote;
+	CTeeRenderInfo Local;
+	CRainbowTeeOverride RemoteRainbow;
+	CRainbowTeeOverride LocalRainbow;
+	const SRainbowTeeScope Everyone{true, true};
+	const ColorRGBA Red(1, 0, 0, 1);
+	const ColorRGBA Green(0, 1, 0, 1);
+	RemoteRainbow.Update(Remote, Everyone, false, Red);
+	LocalRainbow.Update(Local, Everyone, true, Red);
+	RemoteRainbow.Update(Remote, Everyone, false, Green);
+	EXPECT_EQ(Remote.m_ColorBody, Green);
+	EXPECT_EQ(Remote.m_ColorFeet, Green);
+	EXPECT_EQ(Remote.m_BloodColor, Green);
+
+	const SRainbowTeeScope LocalOnly{true, false};
+	RemoteRainbow.Update(Remote, LocalOnly, false, Green);
+	LocalRainbow.Update(Local, LocalOnly, true, Green);
+	EXPECT_TRUE(Remote.m_CustomColoredSkin);
+	EXPECT_EQ(Remote.m_ColorBody, Original.m_ColorBody);
+	EXPECT_EQ(Remote.m_ColorFeet, Original.m_ColorFeet);
+	EXPECT_EQ(Remote.m_BloodColor, Original.m_BloodColor);
+	EXPECT_EQ(Local.m_ColorBody, Green);
+	EXPECT_EQ(Local.m_ColorFeet, Green);
+}
+
+TEST(RainbowTeeOverride, DisablingTeesRestoresOriginalSkinOnlyOnce)
+{
+	CTeeRenderInfo Info;
+	const CTeeRenderInfo Original = Info;
+	CRainbowTeeOverride Rainbow;
+	const ColorRGBA Red(1, 0, 0, 1);
+	Rainbow.Update(Info, {true, false}, true, Red);
+	ASSERT_TRUE(Info.m_CustomColoredSkin);
+	Rainbow.Update(Info, {}, true, Red);
+	EXPECT_FALSE(Info.m_CustomColoredSkin);
+	EXPECT_EQ(Info.m_ColorBody, Original.m_ColorBody);
+	EXPECT_EQ(Info.m_ColorFeet, Original.m_ColorFeet);
+
+	Info = MakeCustomTeeInfo();
+	const ColorRGBA NewBody = Info.m_ColorBody;
+	Rainbow.Update(Info, {}, true, Red);
+	EXPECT_TRUE(Info.m_CustomColoredSkin);
+	EXPECT_EQ(Info.m_ColorBody, NewBody);
+}
+
+TEST(RainbowTeeOverride, SkinRefreshDuringRainbowReplacesTheSavedColors)
+{
+	CTeeRenderInfo Info;
+	CRainbowTeeOverride Rainbow;
+	const ColorRGBA Red(1, 0, 0, 1);
+	Rainbow.Update(Info, {true, true}, false, Red);
+	Rainbow.Restore(Info);
+	EXPECT_FALSE(Info.m_CustomColoredSkin);
+
+	const CTeeRenderInfo NewSkin = MakeCustomTeeInfo();
+	Info = NewSkin;
+	Rainbow.Update(Info, {true, true}, false, Red);
+	Rainbow.Update(Info, {true, false}, false, Red);
+	EXPECT_TRUE(Info.m_CustomColoredSkin);
+	EXPECT_EQ(Info.m_ColorBody, NewSkin.m_ColorBody);
+	EXPECT_EQ(Info.m_ColorFeet, NewSkin.m_ColorFeet);
 }
