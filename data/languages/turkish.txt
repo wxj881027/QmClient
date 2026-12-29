@@ -740,6 +740,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == Canlı kalma süresi, kurtarma ve dondurma sayıları, kanca sol/sağ oranı için HUD satırları ve harita ilerleme çubuğu ekler.
 
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== Silahlara, parçacıklara, işaretçilere ve kanca zincirine dış çizgi, parlama, hareket bulanıklığı ve akan renkler ekler.
+
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == Skor tablosuna puan sorgulama, ölüm sonrası gösterim, kalabalık sunucular için kaydırma ve isim filtresi ekler.
 
@@ -1096,6 +1099,9 @@ Apple
 
 Apple capsule
 == Apple kapsül
+
+Application scope
+== Uygulama kapsamı
 
 Applied to %d same-family part(s).
 == %d adet aynı aile parçasına uygulandı.
@@ -7058,6 +7064,12 @@ Gives you endless hook
 Gives you infinite jump
 == Sana sonsuz zıplama verir
 
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== Parlama yalnızca istemcinizde oluşturulur; diğer oyuncular bunu görmez ve sunucu oynanışı değişmez.
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== Parlama oyuncu kapsamı: 0=Ana Tee, 1=Dummy, 2=Diğerleri, 3=Tümü
+
 Glitch
 == Hata
 
@@ -11479,6 +11491,9 @@ Phrase
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == "Stable" veya "Preview" seçin, "Güncellemeleri otomatik olarak denetle"yi açın veya kapatın, ardından güncelleme panelini açmak için "Güncellemeleri denetle"yi kullanın.
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== Bir "Hedef" seçin, silahlar, kesikler ve kancalar için bir "Uygulama kapsamı" belirleyin, "Kontur ve parlama" seçeneğini açın, ardından "Renk", "Kontur" ve "Işık akışı" değerlerini ayarlamak için "Render ön ayarı" veya "Kişisel ayarlar" kullanın.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Bir renk ön ayarı veya özel bir renk seçin, ardından normal veya kalın yazı ağırlığını seçin.

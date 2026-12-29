@@ -740,6 +740,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == Ajoute des lignes HUD pour le temps de survie, les sauvetages, les gels et le ratio de grappin gauche/droite, plus une barre de progression de la map.
 
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== Ajoute des contours, une lueur, un flou de mouvement et des couleurs fluides aux armes, particules, pointeurs et à la chaîne du crochet.
+
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == Ajoute au tableau des scores la vérification des points, l'affichage après la mort, le défilement sur les serveurs bondés et un filtre par nom.
 
@@ -1096,6 +1099,9 @@ Apple
 
 Apple capsule
 == Capsule Apple
+
+Application scope
+== Portée d'application
 
 Applied to %d same-family part(s).
 == Appliqué à %d partie(s) de la même famille.
@@ -7058,6 +7064,12 @@ Gives you endless hook
 Gives you infinite jump
 == Vous donne un saut infini
 
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== La lueur n'est affichée que sur votre client ; les autres joueurs ne la voient pas et le jeu sur le serveur reste inchangé.
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== Portée des joueurs de la lueur : 0=Tee principal, 1=Dummy, 2=Autres, 3=Tous
+
 Glitch
 == Glitch
 
@@ -11479,6 +11491,9 @@ Phrase
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == Choisissez « Stable » ou « Preview », activez ou désactivez « Rechercher automatiquement les mises à jour », puis utilisez « Rechercher des mises à jour » pour ouvrir le panneau des mises à jour.
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== Choisissez une « Cible », sélectionnez une « Portée d'application » pour les armes, les taillades et les crochets, activez « Contour et lueur », puis utilisez « Préréglage de rendu » ou « Réglages personnalisés » pour régler « Couleur », « Contour » et « Flux lumineux ».
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Choisis un préréglage de couleur ou une couleur personnalisée, puis une graisse normale ou grasse.

@@ -740,6 +740,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == 生存時間、救助と凍結の回数、フックの左右比率の HUD 行に加え、マップ進行バーを追加します。
 
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== 武器、パーティクル、ポインター、フックチェーンに輪郭、外側の発光、モーションブラー、流れる色を追加します。
+
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == スコアボードにポイント確認、死亡後の表示、人数が多いサーバー向けのスクロール、名前フィルターを追加します。
 
@@ -1096,6 +1099,9 @@ Apple
 
 Apple capsule
 == Apple カプセル
+
+Application scope
+== 適用範囲
 
 Applied to %d same-family part(s).
 == 同じファミリーの %d 個のパーツに適用しました。
@@ -7058,6 +7064,12 @@ Gives you endless hook
 Gives you infinite jump
 == 無限ジャンプをあなたに与える
 
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== グリントはあなたのクライアントでのみ描画されるため、他のプレイヤーには見えず、サーバーのゲームプレイも変わりません。
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== グリントの対象範囲: 0=本体, 1=ダミー, 2=他人, 3=すべて
+
 Glitch
 == グリッチ
 
@@ -11479,6 +11491,9 @@ Phrase
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == 「Stable」または「Preview」を選択し、「自動的に更新を確認」を有効または無効にしてから、「更新を確認」で更新パネルを開きます。
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== 「対象」を選び、武器・斬撃・フックの「適用範囲」を選択し、「輪郭と発光」をオンにしたうえで、「レンダリングプリセット」または「カスタマイズ」から「色」「輪郭」「流れ」を調整します。
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == プリセット色かカスタム色を選び、次にウェイトを標準か太字から選びます。

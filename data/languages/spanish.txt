@@ -740,6 +740,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == Añade líneas al HUD con tiempo vivo, rescates, congelaciones y proporción de gancho izquierda/derecha, más una barra de progreso del mapa.
 
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== Añade contornos, resplandor, desenfoque de movimiento y colores fluidos a armas, partículas, punteros y la cadena del gancho.
+
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == Añade a la tabla de puntos consulta de puntos, mostrarla tras morir, desplazamiento en servidores llenos y filtro por nombre.
 
@@ -1096,6 +1099,9 @@ Apple
 
 Apple capsule
 == Cápsula Apple
+
+Application scope
+== Ámbito de aplicación
 
 Applied to %d same-family part(s).
 == Aplicado a %d pieza(s) de la misma familia.
@@ -7058,6 +7064,12 @@ Gives you endless hook
 Gives you infinite jump
 == Te da salto infinito
 
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== El brillo solo se renderiza en tu cliente, por lo que los demás jugadores no lo ven y la partida en el servidor no cambia.
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== Ámbito de jugadores del brillo: 0=Tee principal, 1=Dummy, 2=Otros, 3=Todos
+
 Glitch
 == Glitch
 
@@ -11479,6 +11491,9 @@ Phrase
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == Elige "Stable" o "Preview", activa o desactiva "Buscar actualizaciones automáticamente" y luego usa "Buscar actualizaciones" para abrir el panel de actualizaciones.
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== Elige un «Objetivo», selecciona un «Ámbito de aplicación» para armas, cortes y ganchos, activa «Contorno y resplandor» y luego usa «Preajuste de renderizado» o «Ajustes personalizados» para ajustar «Color», «Contorno» y «Flujo de luz».
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Elige un preajuste de color o un color personalizado y después el grosor normal o negrita.

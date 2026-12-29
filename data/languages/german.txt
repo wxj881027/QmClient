@@ -740,6 +740,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == Fügt HUD-Zeilen für Überlebenszeit, Rettungs- und Einfrierzahlen sowie Haken links/rechts-Verhältnis hinzu, dazu einen Map-Fortschrittsbalken.
 
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== Fügt Waffen, Partikeln, Zeigern und der Hakenspitzenkette Umrisse, Leuchten, Bewegungsunschärfe und fließende Farben hinzu.
+
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == Ergänzt das Scoreboard um Punkteabfrage, Anzeige nach dem Tod, Scrollen für volle Server und einen Namensfilter.
 
@@ -1096,6 +1099,9 @@ Apple
 
 Apple capsule
 == Apple-Kapsel
+
+Application scope
+== Anwendungsbereich
 
 Applied to %d same-family part(s).
 == Angewendet auf %d Teile derselben Familie.
@@ -7058,6 +7064,12 @@ Gives you endless hook
 Gives you infinite jump
 == Gibt dir unendliche Sprünge
 
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== Leuchten wird nur auf deinem Client dargestellt, andere Spieler sehen es nicht und das Server-Gameplay bleibt unverändert.
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== Glanz-Spielerbereich: 0=Haupt-Tee, 1=Dummy, 2=Andere, 3=Alle
+
 Glitch
 == Glitch
 
@@ -11479,6 +11491,9 @@ Phrase
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == Wählen Sie „Stable“ oder „Preview“, aktivieren oder deaktivieren Sie „Automatisch nach Updates suchen“ und öffnen Sie dann mit „Nach Updates suchen“ das Update-Panel.
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== Wähle unter „Ziel“ den „Anwendungsbereich“ für Waffen, Schnitte und Haken, aktiviere „Umriss und Leuchten“ und passe dann mit „Render-Preset“ oder „Individuelle Anpassungen“ „Farbe“, „Umriss“ und „Lichtfluss“ an.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Wähle eine Farbvoreinstellung oder eine eigene Farbe und dann die Stärke Normal oder Fett.
