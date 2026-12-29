@@ -147,3 +147,71 @@ TEST(QmNameplateTextCache, EmptyLayoutRecordsNewAtlasRevisionWithoutRetryLoop)
 	}
 	EXPECT_TRUE(Cache.ResourcesChanged(12));
 }
+
+TEST(QmNameplateTextCache, BakedMeshesFollowFontAndAlignmentButNotCameraScale)
+{
+	STextContainerLayout Current{{2.f, 2.f}, TEXT_RENDER_FLAG_KERNING, EFontPreset::DEFAULT_FONT};
+	const auto World = QmNameplateTextLayout(Current, true, false, true);
+	const auto Preview = QmNameplateTextLayout(Current, false, false, false);
+	Current.m_PixelScale = vec2(1.3f, 1.7f);
+	Current.m_RenderFlags = TEXT_RENDER_FLAG_ONE_TIME_USE;
+	EXPECT_EQ(World, QmNameplateTextLayout(Current, true, false, true));
+	EXPECT_NE(Preview, QmNameplateTextLayout(Current, false, false, false));
+	EXPECT_NE(World, QmNameplateTextLayout(Current, true, true, true));
+	EXPECT_NE(World, QmNameplateTextLayout(Current, true, false, false));
+	Current.m_IconFace = 23;
+	EXPECT_EQ(World, QmNameplateTextLayout(Current, true, false, true));
+	Current.m_PreviewFace = 17;
+	EXPECT_NE(World, QmNameplateTextLayout(Current, true, false, true));
+	Current.m_FontPreset = EFontPreset::ICON_FONT;
+	const auto Icon = QmNameplateTextLayout(Current, true, false, true);
+	Current.m_IconFace = 25;
+	EXPECT_NE(Icon, QmNameplateTextLayout(Current, true, false, true));
+}
+
+TEST(QmNameplateTextCache, InkOverhangAndFullEffectExtentSurviveEveryViewportEdge)
+{
+	const auto View = SQmNameplateViewport::From({0, 0}, {100, 80}, {100, 80});
+	CTextCursor Cursor;
+	Cursor.m_HasVisualBoundingBox = true;
+	Cursor.m_AlignedFontSize = 10.f;
+	Cursor.m_VisualLeft = -4.f;
+	Cursor.m_VisualRight = 22.f;
+	Cursor.m_VisualTop = -3.f;
+	Cursor.m_VisualBottom = 11.f;
+	CQmNameplateTextBounds Bounds;
+	Bounds.Capture(Cursor, TEXT_RENDER_FLAG_QM_NAMEPLATE | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+	for(const vec2 Origin : {vec2(-45, 0), vec2(127, 0), vec2(0, -34), vec2(0, 106)})
+	{
+		EXPECT_TRUE(Bounds.Outside(View, Origin, 0.f));
+		EXPECT_FALSE(Bounds.Outside(View, Origin, 12.f));
+	}
+	EXPECT_TRUE(Bounds.Outside(View, {-45.5f, 0}, 12.f));
+	EXPECT_TRUE(Bounds.Outside(View, {127.5f, 0}, 12.f));
+	EXPECT_TRUE(Bounds.Outside(View, {0, -34.5f}, 12.f));
+	EXPECT_TRUE(Bounds.Outside(View, {0, 106.5f}, 12.f));
+	const auto Other = SQmNameplateViewport::From({100, 80}, {200, 160}, {100, 80});
+	EXPECT_FALSE(Bounds.Outside(Other, {147, 103}, 12.f));
+}
+
+TEST(QmNameplateTextCache, UnknownBoundsOrTransformedGlyphsKeepTheDrawPath)
+{
+	const auto View = SQmNameplateViewport::From({0, 0}, {100, 80}, {100, 80});
+	const unsigned Flags = TEXT_RENDER_FLAG_QM_NAMEPLATE | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT;
+	CQmNameplateTextBounds Bounds;
+	CTextCursor Cursor;
+	Cursor.m_AlignedFontSize = 16.f;
+	const vec2 Far(300.f, 300.f);
+	Bounds.Capture(Cursor, Flags);
+	EXPECT_FALSE(Bounds.Outside(View, Far, 0.f));
+	Cursor.m_HasVisualBoundingBox = true;
+	Cursor.m_VisualRight = Cursor.m_VisualBottom = 14.f;
+	Bounds.Capture(Cursor, Flags);
+	EXPECT_TRUE(Bounds.Outside(View, Far, 0.f));
+	EXPECT_FALSE(Bounds.Outside({}, Far, 0.f));
+	Bounds.Capture(Cursor, TEXT_RENDER_FLAG_QM_NAMEPLATE);
+	EXPECT_FALSE(Bounds.Outside(View, Far, 0.f));
+	Cursor.m_vCharOffsets.emplace_back(0, -300.f, -300.f);
+	Bounds.Capture(Cursor, Flags);
+	EXPECT_FALSE(Bounds.Outside(View, Far, 0.f));
+}

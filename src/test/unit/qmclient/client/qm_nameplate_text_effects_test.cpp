@@ -88,3 +88,26 @@ TEST(QmNameplateTextEffects, RecomputesFractionalRadiusAndBudgetWithoutRenormali
 	EXPECT_TRUE(Layout.Prepare(1.f, 3.375f, 8));
 	EXPECT_EQ(Layout.Place(0.f, 0.f, White, White, aLayers), 0u);
 }
+
+TEST(QmNameplateTextEffects, TitleSurfaceAndOpacityCanChangeWithoutRebakingTheLetters)
+{
+	SQmTitleAppearance Appearance;
+	const auto Baked = QmNameplateTitleTextAppearance(Appearance);
+	Appearance.m_Opacity = 33;
+	Appearance.m_ShowLogo = false;
+	Appearance.m_BackdropShape = EQmTitleBackdropShape::HORIZON;
+	Appearance.m_TextBrackets = false;
+	EXPECT_EQ(Baked, QmNameplateTitleTextAppearance(Appearance));
+	EXPECT_FLOAT_EQ(QmTitleOpacity(Appearance, 1.f), 0.33f);
+	Appearance.m_TextShimmer = false;
+	EXPECT_NE(Baked, QmNameplateTitleTextAppearance(Appearance));
+	Appearance.m_TextShimmer = true;
+	Appearance.m_BackdropEnabled = false;
+	const auto Plain = QmNameplateTitleTextAppearance(Appearance);
+	EXPECT_NE(Baked, Plain);
+	Appearance.m_TextBrackets = true;
+	EXPECT_NE(Plain, QmNameplateTitleTextAppearance(Appearance));
+	Appearance.m_TextBrackets = false;
+	Appearance.m_Color ^= 0x0000ffu;
+	EXPECT_NE(Plain, QmNameplateTitleTextAppearance(Appearance));
+}

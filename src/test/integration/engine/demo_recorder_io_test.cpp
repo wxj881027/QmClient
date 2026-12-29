@@ -16,6 +16,8 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -638,4 +640,78 @@ TEST_F(DemoRecorderIoIntegration, RaceFinalizerRefusesCaptureWhoseOnlyFailureIsC
 	EXPECT_EQ(Read("map_20.000.demo"), "previous best");
 	EXPECT_TRUE(m_pStorage->FileExists(SOURCE, IStorage::TYPE_SAVE));
 	EXPECT_FALSE(m_pStorage->FileExists("map_10.000.demo", IStorage::TYPE_SAVE));
+}
+
+TEST_F(DemoRecorderIoIntegration, PackedMessagesPreserveOriginalBytesAndOnlyPadTheLastWord)
+{
+	std::vector<std::string> vMessages;
+	for(const int Length : {1, 2, 3, 4, 5, 65, 1027, 65536})
+	{
+		std::string Bytes(Length, '\0');
+		for(int Index = 0; Index < Length && Index < 1027; ++Index)
+			Bytes[Index] = static_cast<char>((Index * 71 + Length) & 0xff);
+		vMessages.push_back(std::move(Bytes));
+	}
+	const auto Record = [&](CDemoRecorder &Recorder) {
+		Recorder.RecordTickMarker(100, true);
+		for(const auto &Message : vMessages)
+			Recorder.RecordMessage(Message.data(), static_cast<int>(Message.size()));
+		Recorder.RecordTickMarker(150, true);
+	};
+	ASSERT_EQ(Start(), 0);
+	Record(m_Recorder);
+	ASSERT_EQ(m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE), 0);
+	CDemoRecorder Recorder(nullptr);
+	unsigned char Empty = 0;
+	ASSERT_EQ(Recorder.Start(m_pStorage.get(), TARGET, "test", "map", SHA256_DIGEST{}, 0, "client", 0, &Empty, nullptr, nullptr, nullptr), 0);
+	Record(Recorder);
+	ASSERT_EQ(Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE), 0);
+	// 两次开始时间可以不同，文件头之后的字节须完全一致。
+	const auto Observed = Read(SOURCE);
+	const auto Default = Read(TARGET);
+	ASSERT_GT(Observed.size(), sizeof(CDemoHeader));
+	ASSERT_GT(Default.size(), sizeof(CDemoHeader));
+	EXPECT_EQ(Observed.substr(sizeof(CDemoHeader)), Default.substr(sizeof(CDemoHeader)));
+
+	struct CListener : CDemoPlayer::IListener
+	{
+		std::vector<std::string> m_vMessages;
+		void OnDemoPlayerSnapshot(void *, int) override {}
+		void OnDemoPlayerMessage(void *pData, int Size) override { m_vMessages.emplace_back(static_cast<const char *>(pData), Size); }
+	} Listener;
+	CDemoPlayer Player(nullptr, nullptr, false, nullptr, CDemoPlayer::ETimeMode::UNCACHED);
+	Player.SetListener(&Listener);
+	ASSERT_EQ(Player.Load(m_pStorage.get(), TARGET, IStorage::TYPE_SAVE, false), 0);
+	EXPECT_TRUE(Player.Play());
+	Player.Stop();
+	for(auto &Message : vMessages)
+		while(Message.size() % 4)
+			Message.push_back('\0');
+	EXPECT_EQ(Listener.m_vMessages, vMessages);
+}
+
+TEST_F(DemoRecorderIoIntegration, PlaybackFlushPublishesCompleteBlocksAndFailurePreventsFinalRename)
+{
+	ASSERT_EQ(Start(), 0);
+	m_Recorder.RecordSnapshot(100, CSnapshot::EmptySnapshot(), sizeof(CSnapshot));
+	RecordMessage();
+	m_Recorder.RecordSnapshot(150, CSnapshot::EmptySnapshot(), sizeof(CSnapshot), true);
+	ASSERT_TRUE(m_Recorder.FlushForPlayback());
+	ASSERT_TRUE(m_Recorder.IsRecording());
+	CDemoPlayer Player(nullptr, nullptr, false, nullptr, CDemoPlayer::ETimeMode::UNCACHED);
+	ASSERT_EQ(Player.Load(m_pStorage.get(), SOURCE, IStorage::TYPE_SAVE, false), 0);
+	EXPECT_EQ(Player.BaseInfo()->m_FirstTick, 100);
+	EXPECT_EQ(Player.BaseInfo()->m_LastTick, 150);
+	Player.Stop();
+
+	m_Recorder.RecordTickMarker(200);
+	m_Operations.Fail(COperations::FLUSH);
+	EXPECT_FALSE(m_Recorder.FlushForPlayback());
+	EXPECT_TRUE(m_Recorder.HasWriteError());
+	const int Writes = m_Operations.m_aCalls[COperations::WRITE];
+	RecordMessage();
+	EXPECT_EQ(m_Operations.m_aCalls[COperations::WRITE], Writes);
+	EXPECT_EQ(m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE, TARGET), -1);
+	EXPECT_FALSE(m_pStorage->FileExists(TARGET, IStorage::TYPE_SAVE));
+	EXPECT_TRUE(m_pStorage->FileExists(SOURCE, IStorage::TYPE_SAVE));
 }

@@ -299,7 +299,7 @@ bool CCollision::HasQmAxiomQuadTile(vec2 Pos, int Tile) const
 
 bool CCollision::HasQmAxiomQuadPenalty(vec2 Pos) const
 {
-	return m_pQmAxiomQuads && m_pQmAxiomQuads->HasPenalty(Pos);
+	return m_pQmAxiomQuads && m_pQmAxiomQuads->HasPenaltyLayer() && m_pQmAxiomQuads->HasPenalty(Pos);
 }
 
 void CCollision::VisitQmAxiomQuadTilesImpl(vec2 Pos, void (*pVisit)(const void *, int), const void *pUser) const
@@ -360,7 +360,8 @@ int CCollision::GetQmAxiomQuadTuneZone(vec2 Pos) const
 
 bool CCollision::FindQmAxiomHookAnchor(vec2 Pos, int *pQuadIndex, vec2 *pLocalPos) const
 {
-	return m_pQmAxiomQuads && !IsSolid(round_to_int(Pos.x), round_to_int(Pos.y)) && m_pQmAxiomQuads->FindHookAnchor(Pos, pQuadIndex, pLocalPos);
+	const auto *pQuads = SolidQuads();
+	return pQuads && !IsSolid(round_to_int(Pos.x), round_to_int(Pos.y)) && pQuads->FindHookAnchor(Pos, pQuadIndex, pLocalPos);
 }
 
 bool CCollision::GetQmAxiomHookAnchor(int QuadIndex, vec2 LocalPos, vec2 *pWorldPos) const
@@ -368,9 +369,15 @@ bool CCollision::GetQmAxiomHookAnchor(int QuadIndex, vec2 LocalPos, vec2 *pWorld
 	return m_pQmAxiomQuads && m_pQmAxiomQuads->HookAnchor(QuadIndex, LocalPos, pWorldPos);
 }
 
+const CQmAxiomQuadCollision *CCollision::SolidQuads() const
+{
+	return m_pQmAxiomQuads && m_pQmAxiomQuads->HasSolidLayer() ? m_pQmAxiomQuads.get() : nullptr;
+}
+
 bool CCollision::CheckQmAxiomQuadPoint(vec2 Pos) const
 {
-	return m_pQmAxiomQuads->TileAt(Pos, true) != 0;
+	const auto *pQuads = SolidQuads();
+	return pQuads && pQuads->TileAt(Pos, true) != 0;
 }
 
 void CCollision::FillAntibot(CAntibotMapData *pMapData) const
@@ -551,6 +558,11 @@ int CCollision::GetTile(int x, int y) const
 	return 0;
 }
 
+static bool IsSolidTile(int Tile)
+{
+	return Tile == TILE_SOLID || Tile == TILE_NOHOOK;
+}
+
 static int LineMiss(vec2 Pos, vec2 *pOutCollision, vec2 *pOutBeforeCollision)
 {
 	if(pOutCollision)
@@ -657,8 +669,8 @@ int CCollision::TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutB
 	{
 		if(pKnownHit)
 			QuadHit = *pKnownHit;
-		else if(m_pQmAxiomQuads)
-			QuadHit.m_Tile = m_pQmAxiomQuads->IntersectLine(Pos0, Pos1, &QuadHit.m_Fraction, nullptr, pQmQuadIncomplete);
+		else if(const auto *pQuads = SolidQuads())
+			QuadHit.m_Tile = pQuads->IntersectLine(Pos0, Pos1, &QuadHit.m_Fraction, nullptr, pQmQuadIncomplete);
 	}
 	const int End = Inclusive ? Steps : Steps - 1;
 	const float Denominator = Inclusive ? static_cast<float>(Steps) : Distance;
@@ -704,7 +716,7 @@ int CCollision::TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutB
 		}
 
 		const int Tile = Index >= 0 ? m_pTiles[Index].m_Index : 0;
-		const bool Solid = Tile == TILE_SOLID || Tile == TILE_NOHOOK;
+		const bool Solid = IsSolidTile(Tile);
 		if constexpr(Hook)
 		{
 			const int X = round_to_int(Pos.x);
@@ -806,11 +818,11 @@ void CCollision::MovePoint(vec2 *pInoutPos, vec2 *pInoutVel, float Elasticity, i
 
 	vec2 Pos = *pInoutPos;
 	vec2 Vel = *pInoutVel;
-	if(m_pQmAxiomQuads)
+	if(const auto *pQuads = SolidQuads())
 	{
 		SQuadHit QuadHit;
 		vec2 Normal;
-		QuadHit.m_Tile = m_pQmAxiomQuads->IntersectLine(Pos, Pos + Vel, &QuadHit.m_Fraction, &Normal, pQmQuadIncomplete);
+		QuadHit.m_Tile = pQuads->IntersectLine(Pos, Pos + Vel, &QuadHit.m_Fraction, &Normal, pQmQuadIncomplete);
 		if(QuadHit.m_Tile)
 		{
 			vec2 Hit, Before;
@@ -882,10 +894,7 @@ namespace
 		const int Right = std::clamp(round_to_int(Max.x) / 32, 0, Width - 1);
 		const int Top = std::clamp(round_to_int(Min.y) / 32, 0, Height - 1);
 		const int Bottom = std::clamp(round_to_int(Max.y) / 32, 0, Height - 1);
-		const auto Solid = [&](int X, int Y) {
-			const int Tile = pTiles[Y * Width + X].m_Index;
-			return Tile == TILE_SOLID || Tile == TILE_NOHOOK;
-		};
+		const auto Solid = [&](int X, int Y) { return IsSolidTile(pTiles[Y * Width + X].m_Index); };
 		if(Solid(Left, Top) || (Left != Right && Solid(Right, Top)) ||
 			(Top != Bottom && (Solid(Left, Bottom) || (Left != Right && Solid(Right, Bottom)))))
 			return true;
@@ -912,27 +921,41 @@ bool CCollision::TestTileBox(vec2 Pos, vec2 Size) const
 
 bool CCollision::TestBox(vec2 Pos, vec2 Size) const
 {
-	return TestTileBox(Pos, Size) || (m_pQmAxiomQuads && m_pQmAxiomQuads->TestBox(Pos, Size * 0.5f));
+	if(TestTileBox(Pos, Size))
+		return true;
+	const auto *pQuads = SolidQuads();
+	return pQuads && pQuads->TestBox(Pos, Size * 0.5f);
 }
 
 bool CCollision::IsOnGround(vec2 Pos, float Size) const
 {
-	if(CheckPoint(Pos.x + Size / 2, Pos.y + Size / 2 + 5))
-		return true;
-	if(CheckPoint(Pos.x - Size / 2, Pos.y + Size / 2 + 5))
-		return true;
-
-	return false;
+	const float Half = Size / 2;
+	const vec2 Right(Pos.x + Half, Pos.y + Half + 5);
+	const vec2 Left(Pos.x - Half, Right.y);
+	if(m_pTiles && m_Width > 0 && m_Height > 0)
+	{
+		const int Row = std::clamp(round_to_int(Right.y) / 32, 0, m_Height - 1) * m_Width;
+		const int X = std::clamp(round_to_int(Right.x) / 32, 0, m_Width - 1);
+		if(IsSolidTile(m_pTiles[Row + X].m_Index))
+			return true;
+		const int OtherX = std::clamp(round_to_int(Left.x) / 32, 0, m_Width - 1);
+		if(OtherX != X && IsSolidTile(m_pTiles[Row + OtherX].m_Index))
+			return true;
+	}
+	const auto *pQuads = SolidQuads();
+	if(!pQuads)
+		return false;
+	// 两个脚点之间的窄台不算落地。即使落在同一格内，也要分别保留精确浮点坐标。
+	const CQmAxiomSolidSweep Sweep(*pQuads, Right, Left);
+	return !Sweep.Empty() && (Sweep.CheckPoint(Right) || Sweep.CheckPoint(Left));
 }
 
-void CCollision::PushBoxOutsideQmAxiomQuads(vec2 *pPos, vec2 *pVel, vec2 Size, vec2 Elasticity, bool *pGrounded) const
+void CCollision::PushBoxOutsideQmAxiomQuads(const CQmAxiomSolidSweep &Sweep, vec2 *pPos, vec2 *pVel, vec2 Size, vec2 Elasticity, bool *pGrounded) const
 {
-	if(!m_pQmAxiomQuads)
-		return;
 	for(int i = 0; i < 8; ++i)
 	{
 		vec2 Push, Normal;
-		if(!m_pQmAxiomQuads->Pushout(*pPos, Size * 0.5f, &Push, &Normal))
+		if(!Sweep.Pushout(*pPos, &Push, &Normal))
 			break;
 		if(TestTileBox(*pPos + Push, Size))
 			break;
@@ -953,7 +976,15 @@ void CCollision::MoveBox(vec2 *pInoutPos, vec2 *pInoutVel, vec2 Size, vec2 Elast
 	// do the move
 	vec2 Pos = *pInoutPos;
 	vec2 Vel = *pInoutVel;
-	PushBoxOutsideQmAxiomQuads(&Pos, &Vel, Size, Elasticity, pGrounded);
+	const vec2 Half = Size * 0.5f;
+	const auto *pQuads = SolidQuads();
+	std::optional<CQmAxiomSolidSweep> QuadSweep;
+	if(pQuads)
+	{
+		QuadSweep.emplace(*pQuads, Pos, Vel, Half);
+		if(!QuadSweep->Empty())
+			PushBoxOutsideQmAxiomQuads(*QuadSweep, &Pos, &Vel, Size, Elasticity, pGrounded);
+	}
 
 	const float Distance = length(Vel);
 	const int Max = round_truncate(Distance);
@@ -963,11 +994,10 @@ void CCollision::MoveBox(vec2 *pInoutPos, vec2 *pInoutVel, vec2 Size, vec2 Elast
 		float Fraction = 1.0f / (float)(Max + 1);
 		float ElasticityX = std::clamp(Elasticity.x, -1.0f, 1.0f);
 		float ElasticityY = std::clamp(Elasticity.y, -1.0f, 1.0f);
-		const vec2 Half = Size * 0.5f;
 		SEmptyTiles Empty;
-		std::optional<CQmAxiomQuadCollision::CBoxSweep> QuadSweep;
-		if(m_pQmAxiomQuads)
-			QuadSweep.emplace(*m_pQmAxiomQuads, Pos, Vel, Half);
+		// 挤出可能同时改变起点和反弹速度。仅在轨迹确实发生变化时重取新范围。
+		if(pQuads && (Pos != *pInoutPos || Vel != *pInoutVel))
+			QuadSweep.emplace(*pQuads, Pos, Vel, Half);
 		const auto Blocked = [&](vec2 Point) {
 			return TileBoxBlocked(m_pTiles, m_Width, m_Height, Point, Half, &Empty) ||
 			       (QuadSweep && QuadSweep->TestBox(Point));
@@ -1037,8 +1067,7 @@ void CCollision::MoveBox(vec2 *pInoutPos, vec2 *pInoutVel, vec2 Size, vec2 Elast
 
 int CCollision::IsSolid(int x, int y) const
 {
-	const int Index = GetTile(x, y);
-	return Index == TILE_SOLID || Index == TILE_NOHOOK;
+	return IsSolidTile(GetTile(x, y));
 }
 
 bool CCollision::IsThrough(int x, int y, int OffsetX, int OffsetY, vec2 Pos0, vec2 Pos1) const
@@ -1618,28 +1647,61 @@ void CCollision::SetDoorCollisionAt(float x, float y, int Type, int Flags, int N
 	SetDoorCollisionAt(x, y, static_cast<unsigned char>(Type), static_cast<unsigned char>(Flags), static_cast<unsigned char>(Number));
 }
 
+static int FirstSolidDoorSample(const CQmAxiomQuadCollision &Quads, int Begin, int End, const auto &PosAt)
+{
+	const vec2 First = PosAt(Begin);
+	if(!std::isfinite(First.x) || !std::isfinite(First.y))
+		return -1;
+	const vec2 Last = PosAt(End);
+	const CQmAxiomSolidSweep Sweep(Quads, First, Last);
+	if(Sweep.Empty())
+		return -1;
+	if(Sweep.CheckPoint(First))
+		return Begin;
+	if(First == Last)
+		return -1;
+
+	// 地图外的长线可能全部夹在同一边格。只细分可能碰到动态墙的区间，按原采样序号先近后远。
+	if(End - Begin > 64)
+	{
+		const int Mid = Begin + (End - Begin) / 2;
+		const int Hit = FirstSolidDoorSample(Quads, Begin + 1, Mid, PosAt);
+		return Hit >= 0 ? Hit : FirstSolidDoorSample(Quads, Mid + 1, End, PosAt);
+	}
+	for(int i = Begin + 1; i <= End; ++i)
+		if(Sweep.CheckPoint(PosAt(i)))
+			return i;
+	return -1;
+}
+
 void CCollision::SetDoorCollisionLine(vec2 Pos, vec2 Direction, int Length, int Type, int Number)
 {
-	if(Length <= 1)
+	if(Length <= 1 || !m_pDoor || !m_pTiles || m_Width <= 0 || m_Height <= 0 || !in_range(Type, 0, 255) || !in_range(Number, 0, 255))
 		return;
-	// 门只采样 i < Length - 1。静态地图的阻挡和写入都以同一取整图块为准，
-	// 逐格定位下一次采样，仍保留斜线穿过短角点时恰好落入该格的原始采样。
+	const CDoorTile Door{static_cast<unsigned char>(Type), 0, static_cast<unsigned char>(Number)};
+	// 门只采样 i < Length - 1。静态阻挡和写入共用取整索引，仍保留斜线擦过格角的短暂采样。
 	const int End = Length - 2;
-	const auto PosAtSample = [&](int Sample) { return Pos + Direction * Sample; };
-	const auto CellAtSample = [&](int Sample) {
-		const vec2 Point = PosAtSample(Sample);
+	const auto PosAt = [&](int Sample) { return Pos + Direction * Sample; };
+	const auto CellAt = [&](int Sample) {
+		const vec2 Point = PosAt(Sample);
 		return RoundedCellKey(GetPureMapIndex(Point), Point);
 	};
-	const bool Group = !m_pQmAxiomQuads && End > 1 && m_pTiles;
-	const uint64_t EndCell = Group ? CellAtSample(End) : 0;
-	for(int i = 0; i <= End; ++i)
+	const uint64_t EndCell = CellAt(End);
+	const auto *pQuads = SolidQuads();
+	for(int i = 0; i <= End;)
 	{
-		const vec2 Current = PosAtSample(i);
-		if(CheckPoint(Current))
+		const vec2 First = PosAt(i);
+		const int Index = GetPureMapIndex(First);
+		if(IsSolidTile(m_pTiles[Index].m_Index))
 			break;
-		SetDoorCollisionAt(Current.x, Current.y, Type, 0, Number);
-		if(Group && i < End)
-			i = LastLineSampleInCell(i, End, RoundedCellKey(GetPureMapIndex(Current), Current), EndCell, CellAtSample);
+		const int Last = LastLineSampleInCell(i, End, RoundedCellKey(Index, First), EndCell, CellAt);
+		// 动态墙可能只盖住一个格子的一部分。首点已被挡就不写，中途被挡则此格已生效。
+		const int Hit = pQuads ? FirstSolidDoorSample(*pQuads, i, Last, PosAt) : -1;
+		if(Hit != i)
+			m_pDoor[Index] = Door;
+		if(Hit >= 0)
+			break;
+		i = Last + 1;
 	}
 }
 

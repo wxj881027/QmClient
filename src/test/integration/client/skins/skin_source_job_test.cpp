@@ -296,6 +296,13 @@ namespace
 		std::vector<int> m_vReleases;
 		int m_Fallbacks = 0;
 		int m_FailAt = -1;
+		bool m_Refuse = false;
+		int m_OwnedAttempts = 0;
+		bool TryLoadTextureRawMoveOwned(CImageInfo &Image, int Flags, const char *pName, SGraphicsUploadRelease &Release, CTextureHandle &Texture) override
+		{
+			++m_OwnedAttempts;
+			return !m_Refuse && CIconBenchmarkGraphics::TryLoadTextureRawMoveOwned(Image, Flags, pName, Release, Texture);
+		}
 
 		CTextureHandle LoadTextureRawMove(CImageInfo &Image, int Flags, const char *pName) override
 		{
@@ -418,6 +425,66 @@ namespace
 		EXPECT_EQ(m_Graphics.m_vReleases, (std::vector<int>{1, 2, 3, 4}));
 	}
 
+	TEST_F(CSkinTexturePlanTest, RejectedOwnedUploadResumesTheSameSlotWithoutRepeatingItsAliases)
+	{
+		m_aColorable[0] = 81;
+		auto Prepared = QmPrepareSkinTextures(m_Original, m_Colorable, m_aSprites.data());
+		size_t Slot = 0;
+		const auto Next = [&] {
+			return Prepared->UploadNext(m_Graphics, m_Skin, Slot, m_Original, m_Colorable, m_aSprites.data(), nullptr, true);
+		};
+		ASSERT_TRUE(Next());
+		ASSERT_EQ(Slot, CSkin::SPRITES_PER_VARIANT);
+		const int Original = m_Skin.m_OriginalSkin.m_Body.Id();
+		const auto *pPixels = Prepared->Image(1, 0).m_pData;
+		ASSERT_NE(pPixels, nullptr);
+		m_Graphics.m_Refuse = true;
+		EXPECT_FALSE(Next());
+		EXPECT_TRUE(Prepared->Deferred());
+		EXPECT_EQ(Prepared->Image(1, 0).m_pData, pPixels);
+		EXPECT_EQ(Slot, CSkin::SPRITES_PER_VARIANT);
+		m_Graphics.m_Refuse = false;
+		ASSERT_TRUE(Next());
+		EXPECT_FALSE(Prepared->Deferred());
+		EXPECT_EQ(Slot, CSkin::NUM_TEXTURE_SLOTS);
+		EXPECT_EQ(m_Skin.m_OriginalSkin.m_Body.Id(), Original);
+		EXPECT_EQ(m_Graphics.m_Uploads, 2u);
+		m_Skin.UnloadTextures(&m_Graphics);
+		EXPECT_EQ(m_Graphics.m_vReleases, (std::vector<int>{1, 2}));
+	}
+
+	TEST_F(CSkinTexturePlanTest, BackendWithoutOwnershipTransferFallsBackOncePerSkin)
+	{
+		m_aColorable[0] = 91;
+		auto Prepared = QmPrepareSkinTextures(m_Original, m_Colorable, m_aSprites.data());
+		size_t Slot = 0;
+		m_Graphics.m_Refuse = true;
+		for(int Attempt = 0; Attempt < 4; ++Attempt)
+			EXPECT_EQ(Prepared->UploadNext(m_Graphics, m_Skin, Slot, m_Original, m_Colorable, m_aSprites.data(), nullptr, true), Attempt >= 2);
+		EXPECT_EQ(m_Graphics.m_OwnedAttempts, 3);
+		EXPECT_EQ(m_Graphics.m_Uploads, 2u);
+		EXPECT_EQ(Slot, CSkin::NUM_TEXTURE_SLOTS);
+		EXPECT_FALSE(Prepared->Deferred());
+		m_Skin.UnloadTextures(&m_Graphics);
+	}
+
+	TEST_F(CSkinTexturePlanTest, PartialAvatarReuseMatchesIndependentSamplingForEveryChannel)
+	{
+		m_aColorable[0] = 120;
+		m_aColorable[3] = 128;
+		m_aColorable[4 * 2 + 1] = m_aOriginal[4 * 2 + 1] = 51;
+		m_aColorable[4 * 2 + 3] = m_aOriginal[4 * 2 + 3] = 200;
+		auto Prepared = QmPrepareSkinTextures(m_Original, m_Colorable, m_aSprites.data());
+		ASSERT_FALSE(Prepared->VariantsShare(0));
+		ASSERT_TRUE(Prepared->VariantsShare(1));
+		const auto Original = QmPrepareSkinChatAvatar(m_Original, m_aSprites.data());
+		const auto Mixed = QmPrepareSkinChatAvatar(m_Colorable, m_aSprites.data(), Prepared.get(), Original.get());
+		const auto Independent = QmPrepareSkinChatAvatar(m_Colorable, m_aSprites.data());
+		for(const auto Index : {QmChatAvatar::BODY, QmChatAvatar::BODY_OUTLINE, QmChatAvatar::FEET, QmChatAvatar::FEET_OUTLINE, QmChatAvatar::EYES})
+			EXPECT_EQ(Mixed->m_aSprites[Index].m_vRgba, Independent->m_aSprites[Index].m_vRgba);
+		EXPECT_NE(Mixed->m_aSprites[QmChatAvatar::BODY].m_vRgba, Original->m_aSprites[QmChatAvatar::BODY].m_vRgba);
+	}
+
 	TEST_F(CSkinTexturePlanTest, MissingSpritesAlwaysUseTheOriginalFallbackForEachVariant)
 	{
 		m_aSprites[SPRITE_TEE_EYE_SURPRISE].m_X = 12;
@@ -494,6 +561,18 @@ TEST_F(SkinSourceJob, CancelledPreparationLeavesInputAndDoesNotExtractNextVarian
 	EXPECT_FALSE(CSkins::PrepareSkinData("cancel", Data, &Job));
 	EXPECT_EQ(Data.m_pPreparedTextures, nullptr);
 	EXPECT_EQ(Data.m_Info.m_pData, pOriginal);
+}
+
+TEST_F(SkinSourceJob, LocalCacheLargerThanHttpLimitStillLoadsWithoutAComparisonDigest)
+{
+	auto Bytes = Png(31);
+	Bytes.resize(CQmSkinDownloadSession::MAX_RESPONSE_SIZE + 1, 0);
+	WriteCache(Bytes);
+	CTestSkinJob Job(m_pStorage.get());
+	Job.Run();
+	ASSERT_TRUE(Job.HasData());
+	EXPECT_EQ(PreparedRed(Job), 31);
+	EXPECT_FALSE(Job.CacheDigest().has_value());
 }
 
 TEST_F(SkinSourceJob, MissingCacheProducesNoData)

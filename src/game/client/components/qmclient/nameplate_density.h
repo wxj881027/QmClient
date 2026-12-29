@@ -92,6 +92,11 @@ class CQmNameplateDensity
 public:
 	float Ratio() const { return m_Ratio; }
 	uint64_t Revision() const { return m_Revision; }
+	// 代次只在单块名牌内有意义。跨名牌复用还要核对烘焙时的物理像素基准。
+	bool SameSampling(const CQmNameplateDensity &Other) const
+	{
+		return m_Ratio == Other.m_Ratio && m_ReferencePixels == Other.m_ReferencePixels;
+	}
 	void Reset() { *this = CQmNameplateDensity(); }
 	bool Update(float RequestedRatio, float ReferencePixels, float Grid, bool Zooming, int Cost, int FrameBudget, int &Budget, float MinimumRatio = 0.0f, bool MultiView = false)
 	{

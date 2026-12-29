@@ -75,15 +75,16 @@ struct std::hash<CCommunityId>
 	}
 };
 
+struct SServerBrowserStringHash
+{
+	using is_transparent = void;
+	size_t operator()(std::string_view Id) const noexcept { return std::hash<std::string_view>{}(Id); }
+};
+
 // 列表按人数排列。索引只持有 ID 和下标，跟随列表发布，不借用可能被重排的字符数组。
 class CServerCommunityList
 {
-	struct SIdHash
-	{
-		using is_transparent = void;
-		size_t operator()(std::string_view Id) const noexcept { return std::hash<std::string_view>{}(Id); }
-	};
-	std::unordered_map<std::string, size_t, SIdHash, std::equal_to<>> m_ById;
+	std::unordered_map<std::string, size_t, SServerBrowserStringHash, std::equal_to<>> m_ById;
 	std::vector<CCommunity> m_vEntries;
 	friend class CServerBrowser;
 
@@ -451,6 +452,7 @@ private:
 	friend class CServerBrowserTestAccess;
 	class CServerListUpdate;
 	struct CSortBackup;
+	class CFriendIndex;
 	class CSortUpdate;
 	class CCommunityUpdate;
 
@@ -480,18 +482,55 @@ private:
 	std::deque<CServerEntry> m_ServerlistStorage;
 	std::vector<CServerEntry *> m_vpServerlist;
 	std::vector<int> m_vSortedServerlist;
+	std::vector<int> m_vNextSorted;
 	std::vector<int> m_vNumericSortScratch;
 	CServerBrowserFilterCache m_FilterCache;
+
+	// 只保存筛选输入和原始发布顺序。延迟、排序列、排序方向与 Qm 人数不影响成员资格。
+	struct SFilteredRows
+	{
+		bool m_Valid = false;
+		int m_Options = 0;
+		int m_Type = 0;
+		int m_Country = 0;
+		bool m_IgnoreClan = false;
+		uint64_t m_Friends = 0;
+		uint64_t m_ExcludedCommunities = 0;
+		std::string m_Address;
+		std::string m_Gametype;
+		std::vector<CCommunityCountryName> m_vCountries;
+		std::vector<CCommunityTypeName> m_vTypes;
+		std::vector<int> m_vIndices;
+		enum class ERow : unsigned char
+		{
+			HIDDEN,
+			VISIBLE,
+			CHANGED,
+		};
+		std::vector<ERow> m_vRows;
+		std::vector<int> m_vChanged;
+
+		bool KeyChanged(int Index);
+		void ClearChanges();
+	};
+	SFilteredRows m_Filtered;
+	std::unique_ptr<CFriendIndex> m_pFriendIndex;
 	std::unordered_map<NETADDR, int> m_ByAddr;
 	// 收到首个可用测量结果时再建立。与探测节流不同，回填只忽略端口，保留协议标志。
-	std::unordered_map<NETADDR, std::vector<int>> m_PingTargets;
+	struct SPingTarget
+	{
+		int m_Index;
+		size_t m_Next;
+	};
+	std::unordered_map<NETADDR, size_t> m_PingTargets;
+	std::vector<SPingTarget> m_vPingTargets;
 	bool m_PingTargetsPrepared = false;
 	// 可见行补测延迟：IP（去端口）→ 最近一次探测时间。同一 IP 的多个端口实例
 	// 共用一个测量结果，短窗口只用于避免同 IP 并发重复探测；探测失败由条目自身
 	// 的 m_PingProbeFailed 记录，不会让无响应的端口长期占住整个 IP 的探测机会。
 	// CleanUp 时清空，规模随列表代际有界，不会跨会话无限增长。
 	std::unordered_map<NETADDR, int64_t> m_PingRequestTimeByIp;
-	std::unordered_map<std::string, int> m_QmClientServerCounts;
+	std::unordered_map<std::string, int, SServerBrowserStringHash, std::equal_to<>> m_QmClientServerCounts;
 
 	CServerCommunityList m_Communities;
 	std::unordered_map<NETADDR, CCommunityServer> m_CommunityServersByAddr;
@@ -520,6 +559,7 @@ private:
 	CServerEntry *m_pFirstReqServer; // request list
 	CServerEntry *m_pLastReqServer;
 	int m_NumRequests;
+	int64_t m_RequestDeadline = 0;
 
 	bool m_NeedResort;
 	bool m_SortUpdateFailed = false;
@@ -564,8 +604,12 @@ private:
 	//
 	const CCommunity *CurrentFavoriteCommunity() const;
 	bool UsesNoneCommunitySort() const;
+	int FilterOptions() const;
+	bool CanReuseFilter() const;
 	void Filter();
-	void Sort();
+	bool MergeChangedRows(int Column, int Order);
+	void SortAllRows(int SortColumn, int SortOrder);
+	void Sort(bool ReuseFilter = false);
 	bool TrySort();
 	void SortCommunities();
 	int SortHash() const;
@@ -579,6 +623,7 @@ private:
 	CServerEntry *ReplaceEntry(CServerEntry *pEntry, const NETADDR *pAddrs, int NumAddrs);
 
 	bool IsRequestQueued(const CServerEntry *pEntry) const;
+	void UpdateRequests(int64_t Now);
 	void RemoveRequest(CServerEntry *pEntry);
 
 	void RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int *pBasicToken, int *pToken, bool RandomToken) const;

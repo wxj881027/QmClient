@@ -1170,13 +1170,14 @@ private:
 	size_t DeviceSkinSourceBytesBudget(size_t ConfiguredBudgetBytes) const;
 	int DeviceLoadedSkinLimit(int ConfiguredLimit, size_t SourceBytesBudget) const;
 	void UnloadLoadedSkinTextures(CSkinContainer *pSkinContainer);
+	void RecoverGraphicsResources();
 	void QueueSkinTexturesUnloaded(const char *pSkinName);
 	bool CatalogOnlySkinReferenced(const CSkinContainer *pSkinContainer) const;
 	void RemoveSkinContainer(const char *pSkinName);
 	bool ReclaimBackgroundSkinForPriorityRequest(const char *pRequesterName, int CountFuseLimit);
-	void ReleaseSettingsSkinRequest(const char *pSkinName);
+	class CActiveSkins;
+	void ReleaseSettingsSkinRequest(const char *pSkinName, CActiveSkins &Active);
 	void ReleaseSettingsSkinLoadRequests();
-	bool SkinNameInActiveUse(const char *pSkinName) const;
 	void FlushSkinSourcesSave(std::chrono::nanoseconds Now);
 	void UpdateStartLoading(CSkinLoadingStats &Stats);
 	void UpdateSkinDownloads(CSkinLoadingStats &Stats);
@@ -1263,6 +1264,7 @@ private:
 	std::unordered_map<std::string, std::pair<std::string, time_t>, SSkinNameHash, SSkinNameEqual> m_VerifiedSkinCacheUrls;
 	std::unordered_set<std::string> m_SkinNotFoundKeys;
 	bool m_HasInitialSkinDirectoryScan = false;
+	uint32_t m_GraphicsVersion = 0;
 	std::optional<std::chrono::nanoseconds> m_ContainerUpdateTime;
 	CSkinLoadingStats m_LoadingStats;
 	CQmSkinUploadFrameBudget m_SkinUploadFrameBudget;

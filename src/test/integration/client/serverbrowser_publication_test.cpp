@@ -9,6 +9,39 @@
 using ServerBrowserPublication = ServerBrowserTests::CServerBrowserFixture;
 using ServerBrowserTests::CPublicationLogger;
 
+namespace
+{
+	struct CLoopbackClient
+	{
+		CNetClient m_Client{};
+		NETADDR m_Address{};
+
+		~CLoopbackClient() { m_Client.Close(); }
+
+		bool Open(int ExcludePort = 0)
+		{
+			if(net_addr_from_str(&m_Address, "127.0.0.1") != 0)
+				return false;
+			for(int Attempt = 0; Attempt < 100 && !m_Client.m_Socket; ++Attempt)
+			{
+				m_Address.port = secure_rand_below(65535 - 1024) + 1024;
+				if(m_Address.port != ExcludePort)
+					m_Client.Open(m_Address);
+			}
+			return m_Client.m_Socket != nullptr;
+		}
+
+		bool ReadQuery(const NETADDR &Sender)
+		{
+			if(net_socket_read_wait(m_Client.m_Socket, std::chrono::seconds(1)) != 1)
+				return false;
+			NETADDR From;
+			unsigned char *pData;
+			return net_udp_recv(m_Client.m_Socket, &From, &pData) > 0 && From == Sender;
+		}
+	};
+}
+
 TEST_F(ServerBrowserPublication, PartialCopyFailurePreservesVisibleListAndRetriesSameRevision)
 {
 	const auto Old = Server("Old", 8300, 2);
@@ -298,19 +331,9 @@ TEST_F(ServerBrowserPublication, RetryWaitsOneSecondButManualRefreshCanRecoverIm
 
 TEST_F(ServerBrowserPublication, RetainedListSendsQueuedQueriesWhenPublicationFailsAndDuringBackoff)
 {
-	struct CLoopbackClient
-	{
-		CNetClient m_Client{};
-		~CLoopbackClient() { m_Client.Close(); }
-	} Loopback;
-	NETADDR Address;
-	ASSERT_EQ(net_addr_from_str(&Address, "127.0.0.1"), 0);
-	for(int Attempt = 0; Attempt < 100 && !Loopback.m_Client.m_Socket; ++Attempt)
-	{
-		Address.port = secure_rand_below(65535 - 1024) + 1024;
-		Loopback.m_Client.Open(Address);
-	}
-	ASSERT_NE(Loopback.m_Client.m_Socket, nullptr);
+	CLoopbackClient Loopback;
+	ASSERT_TRUE(Loopback.Open());
+	const NETADDR &Address = Loopback.m_Address;
 	CServerBrowserTestAccess::SetNetClient(m_Browser, &Loopback.m_Client);
 	g_Config.m_Debug = 0;
 
@@ -323,14 +346,7 @@ TEST_F(ServerBrowserPublication, RetainedListSendsQueuedQueriesWhenPublicationFa
 	Publish({Server("Replacement", 444)});
 	ASSERT_TRUE(m_Browser.IsServerlistError());
 	ASSERT_EQ(m_Browser.Find(Address), pOld);
-	const auto ReadQuery = [&] {
-		if(net_socket_read_wait(Loopback.m_Client.m_Socket, std::chrono::seconds(1)) != 1)
-			return false;
-		NETADDR From;
-		unsigned char *pData;
-		return net_udp_recv(Loopback.m_Client.m_Socket, &From, &pData) > 0 && From == Address;
-	};
-	ASSERT_TRUE(ReadQuery());
+	ASSERT_TRUE(Loopback.ReadQuery(Address));
 	const int Token = CServerBrowserTestAccess::GenerateToken(m_Browser, Address);
 	m_Browser.OnServerInfoUpdate(Address, CServerBrowserTestAccess::BasicToken(Token), &Old);
 	ASSERT_FALSE(m_Browser.IsRefreshing());
@@ -340,7 +356,7 @@ TEST_F(ServerBrowserPublication, RetainedListSendsQueuedQueriesWhenPublicationFa
 	m_Now += time_freq() - 1;
 	m_Browser.Update();
 	ASSERT_EQ(m_Browser.Find(Address), pOld);
-	EXPECT_TRUE(ReadQuery());
+	EXPECT_TRUE(Loopback.ReadQuery(Address));
 	EXPECT_TRUE(m_Browser.IsServerlistError());
 }
 
@@ -527,4 +543,52 @@ TEST_F(ServerBrowserPublication, NoneCommunityDefaultsToLatencyAscendingWithoutC
 	m_Browser.Refresh(IServerBrowser::TYPE_FAVORITE_COMMUNITY_1, true);
 	EXPECT_EQ(m_Browser.GetSortColumn(), IServerBrowser::SORT_NUMPLAYERS);
 	EXPECT_EQ(m_Browser.GetSortOrder(), 2);
+}
+
+TEST_F(ServerBrowserPublication, ProbeReplyReleasesRequestWithoutRebuildingNameSortedRows)
+{
+	const auto Info = Server("Host", 8301);
+	Publish({Info});
+	const auto Addr = Info.m_aAddresses[0];
+	auto *pEntry = m_Browser.Find(Addr);
+	ASSERT_NE(pEntry, nullptr);
+	ASSERT_TRUE(pEntry->m_RequestIgnoreInfo);
+	const auto Rows = m_Browser.SortedRowsRevision();
+	ASSERT_TRUE(m_Browser.QueueRequest(pEntry));
+	const int Token = CServerBrowserTestAccess::GenerateToken(m_Browser, Addr);
+	pEntry->m_RequestTime = time_get();
+	m_Browser.OnServerInfoUpdate(Addr, CServerBrowserTestAccess::BasicToken(Token), &Info);
+
+	EXPECT_FALSE(m_Browser.IsRefreshing());
+	EXPECT_FALSE(CServerBrowserTestAccess::NeedsResort(m_Browser));
+	Retry();
+	EXPECT_EQ(m_Browser.SortedRowsRevision(), Rows);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Host");
+}
+
+TEST_F(ServerBrowserPublication, ProbeReplyImmediatelyFreesTheOnlySlotForTheNextQuery)
+{
+	CLoopbackClient First, Second;
+	ASSERT_TRUE(First.Open());
+	ASSERT_TRUE(Second.Open(First.m_Address.port));
+	CServerBrowserTestAccess::SetNetClient(m_Browser, &First.m_Client);
+	g_Config.m_Debug = 0;
+	const auto Info = Server("First", First.m_Address.port);
+	Publish({Info, Server("Second", Second.m_Address.port)});
+	auto *pFirst = m_Browser.Find(First.m_Address);
+	auto *pSecond = m_Browser.Find(Second.m_Address);
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_NE(pSecond, nullptr);
+	CServerBrowserTestAccess::SetMaxRequests(m_Browser, 1);
+	ASSERT_TRUE(m_Browser.QueueRequest(pFirst));
+	ASSERT_TRUE(m_Browser.QueueRequest(pSecond));
+	m_Browser.Update();
+	ASSERT_TRUE(First.ReadQuery(First.m_Address));
+	ASSERT_EQ(pSecond->m_RequestTime, 0);
+
+	const int Token = CServerBrowserTestAccess::GenerateToken(m_Browser, First.m_Address);
+	m_Browser.OnServerInfoUpdate(First.m_Address, CServerBrowserTestAccess::BasicToken(Token), &Info);
+	m_Browser.Update();
+	EXPECT_TRUE(Second.ReadQuery(First.m_Address));
+	EXPECT_EQ(CServerBrowserTestAccess::NumRequests(m_Browser), 1);
 }

@@ -1,5 +1,6 @@
 #include <game/client/components/qmclient/nameplate_text_build.h>
 #include <game/client/components/qmclient/qm_text_effect_render.h>
+#include <game/client/components/qmclient/qm_title_badge.h>
 
 #include <test/support/qm_real_ui_fixture.h>
 
@@ -290,4 +291,78 @@ TEST_F(QmNameplateTextBuildIntegration, ResetAfterFailedCreationReleasesBothNati
 	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers);
 	EXPECT_EQ(Graphics().m_Containers.size(), Containers);
 	EXPECT_NO_THROW(Text().OnPreWindowResize());
+}
+
+TEST_F(QmNameplateOutlineIntegration, MovingViewportKeepsEveryGlyphAndOuterGlowCorner)
+{
+	const auto Layout = QmNameplateTextLayout(Text().GetTextContainerLayout(), true, false, true);
+	Text().SetRenderFlags(Layout.m_RenderFlags);
+	CTextCursor Cursor;
+	Cursor.m_FontSize = 17.25f;
+	Cursor.m_CalculateVisualBoundingBox = true;
+	Text().CreateOrAppendTextContainer(m_Index, &Cursor, "jÄVög");
+	ASSERT_TRUE(m_Index.Valid());
+	ASSERT_TRUE(Cursor.m_HasVisualBoundingBox);
+	CQmNameplateTextBounds Bounds;
+	Bounds.Capture(Cursor, Layout.m_RenderFlags);
+	Text().SetRenderFlags(SAVED_FLAGS);
+
+	SQmTextEffectRenderStyle Style;
+	Style.m_Effects = QM_TEXT_EFFECT_BORDER | QM_TEXT_EFFECT_GLOW;
+	Style.m_BorderRange = 4.f;
+	Style.m_GlowRange = 12.f;
+	const vec2 Origin(601.25f, 403.5f);
+	const auto FirstView = SQmNameplateViewport::From({1, 2}, {301, 202}, {900, 600});
+	EXPECT_TRUE(Bounds.Outside(FirstView, Origin, Style.m_GlowRange));
+	QmRenderTextContainerWithEffects(Text(), m_Index, Style, Origin.x, Origin.y);
+	ASSERT_EQ(m_Device.m_vLayers.size(), 56u);
+
+	// 真实引擎的旧绘制路径给出带图集留白的四边形。逐层平移后让视口只露出一个角。
+	m_Device.m_TextBuffering = false;
+	m_Device.m_RecordLegacyText = true;
+	Text().RenderTextContainer(m_Index, Style.m_TextColor, Style.m_OutlineColor, Origin.x, Origin.y);
+	ASSERT_FALSE(m_Device.m_vLegacyDraws.empty());
+	for(const auto &Draw : m_Device.m_vLegacyDraws)
+	{
+		const auto &Item = Draw.m_Item;
+		for(const auto &Layer : m_Device.m_vLayers)
+			for(float X : {Item.m_X, Item.m_X + Item.m_Width})
+				for(float Y : {Item.m_Y, Item.m_Y + Item.m_Height})
+				{
+					const vec2 Corner = Layer.m_Offset + vec2(X, Y);
+					const auto View = SQmNameplateViewport::From(Corner, Corner + vec2(1, 1), {5, 5});
+					EXPECT_FALSE(Bounds.Outside(View, Origin, Style.m_GlowRange));
+				}
+	}
+	m_Device.m_TextBuffering = true;
+	ExpectContextRestored();
+}
+
+TEST(QmNameplateTitleGeometry, SurfaceChangesPreserveAnimatedVertexColorsAndWaveOffsets)
+{
+	SQmTitleAppearance Original;
+	Original.m_ShowLogo = true;
+	Original.m_TextShimmer = true;
+	Original.m_Opacity = 38;
+	Original.m_BackdropShape = EQmTitleBackdropShape::HORIZON;
+	const char *pTitle = "A栖B";
+	for(bool Backdrop : {false, true})
+	{
+		Original.m_BackdropEnabled = Backdrop;
+		const auto Ink = QmNameplateTitleTextAppearance(Original);
+		const auto Text = QmTitleDisplayText(pTitle, Original);
+		ASSERT_EQ(Text, QmTitleDisplayText(pTitle, Ink));
+		CQmTitleTextRun Run;
+		for(double Time : {0.0, 1.25, 5.375})
+		{
+			CTextCursor Reference, Cached;
+			Reference.m_FontSize = Cached.m_FontSize = 18.f;
+			QmPrepareTitleTextCursor(Reference, Text.c_str(), Original, true, Time);
+			Run.Apply(Cached, Text.c_str(), Ink, true, Time);
+			ASSERT_FALSE(Reference.m_vColorSplits.empty());
+			ASSERT_FALSE(Reference.m_vCharOffsets.empty());
+			EXPECT_EQ(Cached.m_vColorSplits, Reference.m_vColorSplits);
+			EXPECT_EQ(Cached.m_vCharOffsets, Reference.m_vCharOffsets);
+		}
+	}
 }

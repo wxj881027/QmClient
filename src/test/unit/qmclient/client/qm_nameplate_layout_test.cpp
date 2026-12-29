@@ -543,3 +543,79 @@ TEST(QmNameplateKeyLayout, DisabledWaterIconsDoNotMoveOtherRowsOrGrowPreview)
 		EXPECT_EQ(aWithoutIcons[Row], aWithIcons[Row]);
 	EXPECT_FLOAT_EQ(QmNameplatePreviewContentSpan(aHeights), WithIconsSpan);
 }
+
+TEST(QmNameplateParts, FullFrameAndFilteredRowsShareOnlyPreparedParts)
+{
+	using EPart = ENameplatePart;
+	CQmNameplateParts<CPartLayout> Frame, Visible;
+	CQmNameplateSelection Full, Filtered;
+	Full.Set(EPart::NAME, true);
+	Full.Set(EPart::CLAN, true);
+	Full.Set(EPart::SKIN, true);
+	Full.Set(EPart::COORD_X, true);
+	Filtered.Set(EPart::SKIN, true);
+	Filtered.Set(EPart::COORD_X, true);
+	Frame.Select(Full, [](EPart) { return std::make_unique<CPartLayout>(); });
+	const auto Measure = [](const CPartLayout &Part) { return Part.LayoutSize(); };
+	Frame.Update(Measure);
+	ASSERT_TRUE(Visible.Project(Full, Frame));
+	EXPECT_EQ(&Visible.Layout(), &Frame.Layout());
+	EXPECT_EQ(Visible.Active().data(), Frame.Active().data());
+
+	ASSERT_TRUE(Visible.Project(Filtered, Frame));
+	ASSERT_EQ(Visible.Active().size(), 2u);
+	EXPECT_EQ(Visible.Active().front(), Frame.Active()[2]);
+	EXPECT_EQ(Visible.Active().back(), Frame.Active()[3]);
+	ASSERT_EQ(Visible.Layout().Lines().size(), 2u);
+	EXPECT_EQ(Visible.Layout().Lines()[0].m_Row, ENameplateCoreRow::CLAN);
+	EXPECT_EQ(Visible.Layout().Lines()[0].m_OffsetY, 0.f);
+	const size_t Clan = static_cast<size_t>(ENameplateCoreRow::CLAN);
+	EXPECT_EQ(Frame.Layout().Sizes()[Clan].y, 66.f);
+	EXPECT_EQ(Visible.Layout().Sizes()[Clan].y, 33.f);
+
+	Frame.Active()[2]->SetPrivacyHidden(true);
+	Frame.Active()[2]->SetSize(vec2(125.f, 17.f));
+	Frame.Update(Measure);
+	ASSERT_TRUE(Visible.Project(Filtered, Frame));
+	EXPECT_FALSE(Visible.Active()[0]->Visible());
+	EXPECT_EQ(Visible.Layout().Sizes()[Clan], vec2(130.f, 22.f));
+	EXPECT_EQ(Frame.Layout().Sizes()[Clan], vec2(130.f, 55.f));
+	int Owned = 0;
+	Visible.ForEachAllocated([&](CPartLayout &) { ++Owned; });
+	EXPECT_EQ(Owned, 0);
+	ASSERT_TRUE(Visible.Project(Full, Frame));
+	EXPECT_EQ(&Visible.Layout(), &Frame.Layout());
+}
+
+TEST(QmNameplateParts, SwitchingDensityRestoresOwnedSlotsAndFailedFallbackKeepsProjection)
+{
+	using EPart = ENameplatePart;
+	CQmNameplateParts<CPartLayout> Frame, Visible;
+	CQmNameplateSelection Selection;
+	Selection.Set(EPart::NAME, true);
+	const auto Create = [](EPart) { return std::make_unique<CPartLayout>(); };
+	const auto Measure = [](const CPartLayout &Part) { return Part.LayoutSize(); };
+	Frame.Select(Selection, Create);
+	Frame.Update(Measure);
+	Visible.Select(Selection, Create);
+	auto *pOriginal = Visible.Active().front();
+	pOriginal->SetSize(vec2(143.f, 20.f));
+	Visible.Update(Measure);
+
+	ASSERT_TRUE(Visible.Project(Selection, Frame));
+	EXPECT_NE(Visible.Active().front(), pOriginal);
+	CQmNameplateSelection Extra = Selection;
+	Extra.Set(EPart::HOOK_ID, true);
+	EXPECT_FALSE(Visible.Project(Extra, Frame));
+	EXPECT_THROW(Visible.Select(Extra, [](EPart) -> std::unique_ptr<CPartLayout> { throw std::bad_alloc(); }), std::bad_alloc);
+	ASSERT_TRUE(Visible.Projected());
+	ASSERT_EQ(Visible.Active().size(), 1u);
+	EXPECT_EQ(Visible.Active().front(), Frame.Active().front());
+
+	Visible.Select(Selection, Create);
+	Visible.Update(Measure);
+	EXPECT_FALSE(Visible.Projected());
+	EXPECT_EQ(Visible.Active().front(), pOriginal);
+	EXPECT_EQ(Visible.Layout().Lines().front().m_Size, vec2(148.f, 25.f));
+	EXPECT_EQ(Frame.Layout().Lines().front().m_Size, vec2(85.f, 33.f));
+}

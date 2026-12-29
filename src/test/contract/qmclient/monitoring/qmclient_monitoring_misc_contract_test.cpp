@@ -67,30 +67,6 @@ TEST(QmMonitoringMiscContract, DemoBrowserFetchInfoUsesBoundedProgress)
 	EXPECT_NE(MenusDemo.find("metadata_remaining=%d"), std::string::npos);
 }
 
-TEST(QmMonitoringMiscContract, SnapshotCountRequiresValidatedSnapshotStorageInsert)
-{
-	const std::string Client = ReadRepoFile("src/engine/client/client.cpp");
-	const std::string Body = ExtractSourceFunctionBody(Client, "void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)");
-	ASSERT_FALSE(Body.empty());
-
-	const size_t CrcValidation = Body.find("TmpBuffer3.AsSnapshot()->Crc() != Crc");
-	const size_t AltSnapshotValidation = Body.find("if(AltSnapSize < 0)");
-	const size_t PartCount = Body.find("m_aSnapshotStats[Conn].m_PartCount++");
-	const size_t StorageInsert = Body.find("m_aSnapshotStorage[Conn].Add(");
-	const size_t SnapshotCount = Body.find("SnapshotStats.m_SnapshotCount++");
-	ASSERT_NE(CrcValidation, std::string::npos);
-	ASSERT_NE(AltSnapshotValidation, std::string::npos);
-	ASSERT_NE(PartCount, std::string::npos);
-	ASSERT_NE(StorageInsert, std::string::npos);
-	ASSERT_NE(SnapshotCount, std::string::npos);
-
-	EXPECT_LT(Body.find("if(Unpacker.Error() || NumParts < 1"), PartCount);
-	EXPECT_LT(PartCount, Body.find("// Check m_aAckGameTick"));
-	EXPECT_LT(CrcValidation, StorageInsert);
-	EXPECT_LT(AltSnapshotValidation, StorageInsert);
-	EXPECT_LT(StorageInsert, SnapshotCount);
-}
-
 TEST(QmMonitoringMiscContract, DemoBrowserStartupDoesNotSynchronouslyFetchAllHeaders)
 {
 	const std::string MenusDemo = ReadRepoFile("src/game/client/components/menus_demo.cpp");

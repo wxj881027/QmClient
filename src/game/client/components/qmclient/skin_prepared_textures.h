@@ -19,9 +19,11 @@ class CQmPreparedSkinTextures
 {
 	std::array<CImageInfo, CSkin::NUM_TEXTURE_SLOTS> m_aImages;
 	std::array<uint8_t, CSkin::NUM_TEXTURE_SLOTS> m_aSources{};
+	unsigned m_Refusals = 0;
+	bool m_LegacyUpload = false;
 
 	size_t SourceSlot(size_t Slot) const { return m_aSources[Slot] ? m_aSources[Slot] - 1 : Slot; }
-	size_t FindSource(size_t Slot, const CImageInfo &Source, const CDataSprite &Sprite) const;
+	size_t FindSource(size_t Slot, const CImageInfo &Source, const CDataSprite &Sprite, const IJob *pJob) const;
 
 public:
 	CQmPreparedSkinTextures() = default;
@@ -49,7 +51,8 @@ public:
 
 	// 每次只上传一张独立纹理，然后立即绑定后续已就绪的别名。游标使用逻辑槽位。
 	int UploadCount(size_t First = 0) const;
-	bool UploadNext(IGraphics &Graphics, CSkin &Skin, size_t &Slot, const CImageInfo &Original, const CImageInfo &Colorable, const CDataSprite *pSprites, size_t *pPreparedBytes = nullptr);
+	bool UploadNext(IGraphics &Graphics, CSkin &Skin, size_t &Slot, const CImageInfo &Original, const CImageInfo &Colorable, const CDataSprite *pSprites, size_t *pPreparedBytes = nullptr, bool AllowDefer = false);
+	bool Deferred() const { return m_Refusals != 0; }
 };
 
 inline std::unique_ptr<CQmPreparedSkinTextures> QmPrepareSkinTextures(const CImageInfo &Original, const CImageInfo &Colorable, const CDataSprite *pSprites)

@@ -155,6 +155,8 @@ namespace
 		CCollision m_Collision;
 		CMapItemGroup m_QuadGroup{};
 		std::vector<SLayer> m_vLayers;
+		std::vector<CTile> m_vFront;
+		std::vector<CSwitchTile> m_vSwitch;
 		std::vector<CMapItemEnvelope> m_vEnvelopes;
 		std::vector<CEnvPoint> m_vPoints;
 
@@ -178,9 +180,9 @@ namespace
 		{
 			CMapItemGroup GameGroup{};
 			GameGroup.m_Version = 3;
-			GameGroup.m_NumLayers = 1;
+			GameGroup.m_NumLayers = 1 + !m_vFront.empty() + !m_vSwitch.empty();
 			m_Map.AddItem(MAPITEMTYPE_GROUP, 0, GameGroup);
-			m_QuadGroup.m_StartLayer = 1;
+			m_QuadGroup.m_StartLayer = GameGroup.m_NumLayers;
 			m_QuadGroup.m_NumLayers = static_cast<int>(m_vLayers.size());
 			if(m_QuadGroup.m_Version == 2)
 				m_Map.AddGroupV2(m_QuadGroup);
@@ -193,6 +195,23 @@ namespace
 			Game.m_Flags = TILESLAYERFLAG_GAME;
 			Game.m_Data = m_Map.AddData(std::vector<CTile>(32 * 32));
 			m_Map.AddItem(MAPITEMTYPE_LAYER, 0, Game);
+			int LayerId = 1;
+			if(!m_vFront.empty())
+			{
+				auto Front = Game;
+				Front.m_Flags = TILESLAYERFLAG_FRONT;
+				Front.m_Data = -1;
+				Front.m_Front = m_Map.AddData(m_vFront);
+				m_Map.AddItem(MAPITEMTYPE_LAYER, LayerId++, Front);
+			}
+			if(!m_vSwitch.empty())
+			{
+				auto Switch = Game;
+				Switch.m_Flags = TILESLAYERFLAG_SWITCH;
+				Switch.m_Data = -1;
+				Switch.m_Switch = m_Map.AddData(m_vSwitch);
+				m_Map.AddItem(MAPITEMTYPE_LAYER, LayerId++, Switch);
+			}
 			for(size_t i = 0; i < m_vLayers.size(); ++i)
 			{
 				const auto &Layer = m_vLayers[i];
@@ -202,7 +221,7 @@ namespace
 				Quads.m_NumQuads = static_cast<int>(Layer.m_vQuads.size());
 				Quads.m_Data = m_Map.AddData(Layer.m_vQuads);
 				StrToInts(Quads.m_aName, std::size(Quads.m_aName), Layer.m_Name.c_str());
-				m_Map.AddItem(MAPITEMTYPE_LAYER, static_cast<int>(i) + 1, Quads);
+				m_Map.AddItem(MAPITEMTYPE_LAYER, LayerId++, Quads);
 			}
 			for(size_t i = 0; i < m_vEnvelopes.size(); ++i)
 				m_Map.AddItem(MAPITEMTYPE_ENVELOPE, static_cast<int>(i), m_vEnvelopes[i]);
@@ -526,15 +545,131 @@ TEST(QmAxiomQuadCollision, SweepRechecksOutsideMovementAndAfterTimeChanges)
 	CQmAxiomQuadCollision Quads;
 	Quads.Init(&F.m_Layers);
 	const vec2 Start(40, 44), Far(340, 44), Half(3, 3);
-	const CQmAxiomQuadCollision::CBoxSweep Sweep(Quads, Start, vec2(5, 0), Half);
+	const CQmAxiomSolidSweep Points(Quads, Start, Start + vec2(5, 0));
+	EXPECT_TRUE(Points.Empty());
+	EXPECT_FALSE(Points.CheckPoint(Start));
+	EXPECT_TRUE(Points.CheckPoint(Far));
+	const CQmAxiomSolidSweep Sweep(Quads, Start, vec2(5, 0), Half);
 	EXPECT_FALSE(Sweep.TestBox(Start));
 	EXPECT_TRUE(Sweep.TestBox(Far));
+	vec2 Push, Normal;
+	EXPECT_FALSE(Sweep.Pushout(Start, &Push, &Normal));
+	EXPECT_TRUE(Sweep.Pushout(Far, &Push, &Normal));
 	Quads.SetTime(0.5);
+	EXPECT_FALSE(Points.Empty());
+	EXPECT_TRUE(Points.CheckPoint(Start));
+	EXPECT_FALSE(Points.CheckPoint(Far));
 	EXPECT_TRUE(Sweep.TestBox(Start));
 	EXPECT_FALSE(Sweep.TestBox(Far));
+	EXPECT_TRUE(Sweep.Pushout(Start, &Push, &Normal));
+	EXPECT_FALSE(Sweep.Pushout(Far, &Push, &Normal));
 	Quads.SetTime(0);
+	EXPECT_FALSE(Points.CheckPoint(Start));
+	EXPECT_TRUE(Points.CheckPoint(Far));
 	EXPECT_FALSE(Sweep.TestBox(Start));
 	EXPECT_TRUE(Sweep.TestBox(Far));
+}
+
+TEST(QmAxiomQuadCollision, EqualDepthPushUsesMapOrderAndRechecksAfterLeavingTheSweep)
+{
+	SQuadFixture F;
+	F.m_vLayers.push_back({"QHook", {MakeQuad(vec2(0, 0), vec2(33, 64)), MakeQuad(vec2(0, 0), vec2(64, 33))}});
+	F.m_vLayers.push_back({"QHook", std::vector<CQuad>(8, MakeQuad(vec2(400, 400), vec2(432, 432)))});
+	F.Init();
+	CQmAxiomQuadCollision Quads;
+	Quads.Init(&F.m_Layers);
+	vec2 Pos(32, 32), Vel(0, 0);
+	const CQmAxiomSolidSweep Sweep(Quads, Pos, Vel, vec2(2, 2));
+	vec2 Push, Normal;
+	ASSERT_TRUE(Sweep.Pushout(Pos, &Push, &Normal));
+	EXPECT_EQ(Normal, vec2(1, 0));
+	EXPECT_NEAR(Push.x, 3.001f, 0.0001f);
+	const vec2 Next = Pos + Push;
+	ASSERT_TRUE(Sweep.Pushout(Next, &Push, &Normal));
+	EXPECT_EQ(Normal, vec2(0, 1));
+
+	F.m_Collision.MoveBox(&Pos, &Vel, vec2(4, 4), vec2(0, 0));
+	EXPECT_NEAR(Pos.x, 35.001f, 0.0001f);
+	EXPECT_NEAR(Pos.y, 35.001f, 0.0001f);
+}
+
+TEST(QmAxiomQuadCollision, GroundUsesOnlyTheTwoFeetAsASmallPlatformMovesBetweenThem)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {56, 0, 0, 0})});
+	F.m_vLayers.push_back({"QFr", {MakeQuad()}});
+	F.m_vLayers.push_back({"QHook", {MakeQuad(vec2(47, 47), vec2(49, 49))}});
+	F.m_vLayers.push_back({"QStopa", {MakeQuad(vec2(33, 47), vec2(35, 49), Env)}});
+	F.Init();
+	const vec2 Center(48, 29);
+	for(double Time : {0.0, 0.25, 0.5, 0.75, 0.0})
+	{
+		SCOPED_TRACE(Time);
+		F.m_Collision.SetQmAxiomQuadTime(Time);
+		EXPECT_EQ(F.m_Collision.IsOnGround(Center, 28), Time == 0.0 || Time == 0.5);
+	}
+}
+
+TEST(QmAxiomQuadCollision, DoorKeepsOnlyCellsReachedBeforeTheMovingWall)
+{
+	SQuadFixture F;
+	F.m_vSwitch.resize(32 * 32);
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {32, 0, 0, 0})});
+	F.m_vLayers.push_back({"QKill", {MakeQuad(vec2(12, 44), vec2(20, 52))}});
+	F.m_vLayers.push_back({"QHook", {MakeQuad(vec2(31.9f, 47), vec2(32.1f, 49), Env)}});
+	F.Init();
+	const auto DoorNumber = [&](int Column) {
+		CDoorTile Door{};
+		F.m_Collision.GetDoorTile(32 + Column, &Door);
+		return Door.m_Number;
+	};
+	const auto Draw = [&](int Type, int Number) {
+		F.m_Collision.SetDoorCollisionLine(vec2(16, 48), vec2(1, 0), 160, Type, Number);
+	};
+	Draw(TILE_STOPA, 2);
+	EXPECT_EQ(DoorNumber(0), 2);
+	EXPECT_EQ(DoorNumber(1), 0);
+	F.m_Collision.SetQmAxiomQuadTime(0.5);
+	Draw(TILE_STOPA, 3);
+	EXPECT_EQ(DoorNumber(0), 3);
+	EXPECT_EQ(DoorNumber(1), 3);
+	EXPECT_EQ(DoorNumber(2), 0);
+	F.m_Collision.SetQmAxiomQuadTime(0);
+	Draw(TILE_AIR, 0);
+	EXPECT_EQ(DoorNumber(0), 0);
+	EXPECT_EQ(DoorNumber(1), 3);
+}
+
+TEST(QmAxiomQuadCollision, DenseDoorWallBetweenSamplesDoesNotBlockButLateCandidateOnASampleDoes)
+{
+	SQuadFixture F;
+	F.m_vSwitch.resize(32 * 32);
+	std::vector<CQuad> vWalls(40, MakeQuad(vec2(46.2f, 47), vec2(46.8f, 49)));
+	vWalls.insert(vWalls.end(), 40, MakeQuad(vec2(78.2f, 47), vec2(78.8f, 49)));
+	vWalls.push_back(MakeQuad(vec2(79.8f, 47), vec2(80.2f, 49)));
+	F.m_vLayers.push_back({"QHook", std::move(vWalls)});
+	F.Init();
+	F.m_Collision.SetDoorCollisionLine(vec2(16, 48), vec2(1, 0), 160, TILE_STOPA, 1);
+	for(int Column = 0; Column < 5; ++Column)
+	{
+		CDoorTile Door{};
+		F.m_Collision.GetDoorTile(32 + Column, &Door);
+		EXPECT_EQ(Door.m_Index, Column < 3 ? TILE_STOPA : TILE_AIR);
+	}
+}
+
+TEST(QmAxiomQuadCollision, LongDoorOutsideTheMapStopsInTheClampedBorderCell)
+{
+	SQuadFixture F;
+	F.m_vSwitch.resize(32 * 32);
+	F.m_vLayers.push_back({"QHook", {MakeQuad(vec2(-9, 47), vec2(-7, 49))}});
+	F.Init();
+	F.m_Collision.SetDoorCollisionLine(vec2(-2048, 48), vec2(1, 0), 2200, TILE_STOPA, 3);
+	CDoorTile Door{};
+	F.m_Collision.GetDoorTile(32, &Door);
+	EXPECT_EQ(Door.m_Number, 3);
+	F.m_Collision.GetDoorTile(33, &Door);
+	EXPECT_EQ(Door.m_Number, 0);
 }
 
 TEST(QmAxiomQuadCollision, PointBounceUsesQuadNormalUnlessTerrainWasHitFirst)
@@ -881,6 +1016,55 @@ TEST(QmAxiomQuadCollision, DeathCornersPreserveLayerPriorityAndMovingEdgesWithin
 	{
 		F.m_Collision.SetCollisionAt(48, 48, Tile);
 		EXPECT_EQ(F.m_Collision.HasDeathAtCorners(Center, vec2(9, -9)), Tile == TILE_FREEZE || Tile == TILE_AIR);
+	}
+}
+
+TEST(QmAxiomQuadCollision, HiddenGroundAndDeathReturnWhenAnimatingAndRewinding)
+{
+	for(bool ExtraLayers : {false, true})
+	{
+		SCOPED_TRACE(ExtraLayers);
+		SQuadFixture F;
+		const int Color = F.AddEnvelope(4, {MakePoint(0, {1, 1, 1, 0}), MakePoint(1000, {1, 1, 1, 1})});
+		F.m_vLayers.push_back({"QHook", {MakeQuad(vec2(60, 47), vec2(64, 49), -1, Color)}});
+		F.m_vLayers.push_back({"QKill", {MakeQuad(vec2(55, 55), vec2(59, 59), -1, Color)}});
+		if(ExtraLayers)
+			F.m_vLayers.push_back({"QFinish", std::vector<CQuad>(10, MakeQuad(vec2(120, 120), vec2(150, 150)))});
+		F.Init();
+		auto Area = F.m_Collision.PrepareQuadPenaltyArea(vec2(57, 57), 4);
+		for(double Time : {0.0, 0.5, 0.0, 0.5})
+		{
+			SCOPED_TRACE(Time);
+			F.m_Collision.SetQmAxiomQuadTime(Time);
+			EXPECT_EQ(F.m_Collision.IsOnGround(vec2(48, 29), 28), Time > 0);
+			EXPECT_EQ(F.m_Collision.HasDeathAtCorners(vec2(48, 48), vec2(9, -9)), Time > 0);
+			EXPECT_EQ(Area.HasPenalty(vec2(57, 57)), Time > 0);
+			EXPECT_EQ(F.m_Collision.HasPenaltyAt(vec2(57, 57)), Time > 0);
+			EXPECT_EQ(F.m_Collision.TestBox(vec2(62, 48), vec2(2, 2)), Time > 0);
+		}
+	}
+}
+
+TEST(QmAxiomQuadCollision, DeathWithFrontLayerKeepsGameOnlyOcclusionAndIndependentFrontDeath)
+{
+	for(int Front : {TILE_NOLASER, TILE_DEATH})
+	{
+		SCOPED_TRACE(Front);
+		SQuadFixture F;
+		F.m_vFront.resize(32 * 32);
+		F.m_vFront[33].m_Index = Front;
+		F.m_vLayers.push_back({"QKill", {MakeQuad(vec2(56, 56), vec2(58, 58))}});
+		F.Init();
+		EXPECT_EQ(F.m_Collision.GetFrontCollisionAt(57, 57), Front);
+		EXPECT_EQ(F.m_Collision.GetCollisionAt(57, 57), TILE_DEATH);
+		EXPECT_TRUE(F.m_Collision.HasDeathAtCorners(vec2(48, 48), vec2(9, -9)));
+		for(int Wall : {TILE_SOLID, TILE_NOHOOK, TILE_NOLASER})
+		{
+			SCOPED_TRACE(Wall);
+			F.m_Collision.SetCollisionAt(48, 48, Wall);
+			EXPECT_EQ(F.m_Collision.GetCollisionAt(57, 57), Wall);
+			EXPECT_EQ(F.m_Collision.HasDeathAtCorners(vec2(48, 48), vec2(-9, -9)), Front == TILE_DEATH);
+		}
 	}
 }
 

@@ -64,7 +64,6 @@
 #include <engine/serverbrowser.h>
 #include <engine/shared/assertion_logger.h>
 #include <engine/shared/client_brand.h>
-#include <engine/shared/compression.h>
 #include <engine/shared/config.h>
 #include <engine/shared/demo.h>
 #include <engine/shared/demo_output.h>
@@ -83,7 +82,6 @@
 #include <engine/shared/qm_background_refresh.h>
 #include <engine/shared/qm_crash_context.h>
 #include <engine/shared/qm_default_profile.h>
-#include <engine/shared/qm_loading_frame_budget.h>
 #include <engine/shared/qm_removed_config.h>
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/shared/rust_version.h>
@@ -324,6 +322,7 @@ public:
 	bool m_OnlySixup = true;
 
 	CConnectionLookupJob(const char *pAddress, int NetType, uint64_t Generation, NETADDR LastAddr, const char *pPassword, bool PreservePassword) :
+		IJob(EPriority::INTERACTIVE),
 		m_Address(pAddress),
 		m_NetType(NetType),
 		m_Generation(Generation),
@@ -838,9 +837,6 @@ CClient::CClient() :
 	for(auto &DemoRecorder : m_aDemoRecordersSixup)
 		DemoRecorder.Reset(&m_SnapshotDeltaSixup);
 	m_LastRenderTime = time_get();
-	mem_zero(m_aapSnapshots, sizeof(m_aapSnapshots));
-	for(auto &SnapshotStorage : m_aSnapshotStorage)
-		SnapshotStorage.Init();
 	mem_zero(m_aDemorecSnapshotHolders, sizeof(m_aDemorecSnapshotHolders));
 	m_CurrentServerInfo = {};
 	m_Checksum = CChecksum();
@@ -1163,15 +1159,10 @@ void CClient::UpdateGamePing()
 
 void CClient::SnapshotStats(SClientSnapshotStats &Stats) const
 {
-	Stats = m_aSnapshotStats[g_Config.m_ClDummy];
-	if(Stats.m_SnapshotCount == 0 || m_aLastSnapshotTime[g_Config.m_ClDummy] <= 0)
-	{
-		Stats.m_CurrentGapMs = -1.0f;
-		return;
-	}
-
-	const int64_t Now = time_get();
-	Stats.m_CurrentGapMs = std::max(0.0f, (float)(Now - m_aLastSnapshotTime[g_Config.m_ClDummy]) * 1000.0f / (float)time_freq());
+	const auto &Stream = m_aSnapshotStreams[g_Config.m_ClDummy];
+	Stats = Stream.Stats();
+	if(Stats.m_SnapshotCount > 0 && Stream.LastTime() > 0)
+		Stats.m_CurrentGapMs = std::max(0.0f, (float)(time_get() - Stream.LastTime()) * 1000.0f / (float)time_freq());
 }
 
 int CClient::PendingResendCount() const
@@ -1208,7 +1199,7 @@ void CClient::SendInput()
 
 			// pack input
 			CMsgPacker Msg(NETMSG_INPUT, true);
-			Msg.AddInt(m_aAckGameTick[i]);
+			Msg.AddInt(m_aSnapshotStreams[i].AckTick());
 			Msg.AddInt(m_aPredTick[g_Config.m_ClDummy]);
 			Msg.AddInt(Size);
 
@@ -1312,6 +1303,31 @@ void CClient::SetState(EClientState State)
 	}
 }
 
+void CClient::ResetSnapshotStream(int Conn)
+{
+	m_aSnapshotStreams[Conn].Reset();
+	if(Conn == CONN_MAIN)
+		m_PoseLookup.Reset();
+	m_ReclaimSnapshots = true;
+	if(m_QmPerfSnapshotGapConn == Conn)
+		m_QmPerfSnapshotGapConn = -1;
+}
+
+void CClient::ReclaimDetachedSnapshots()
+{
+	if(!m_ReclaimSnapshots || m_pSnapshotLookup)
+		return;
+	// 游戏层只借用已发布连接的对象。重置另一条连接时，不清空当前场景。
+	if(m_PublishedSnapshotConn >= 0 && m_aSnapshotStreams[m_PublishedSnapshotConn].Generation() != m_PublishedSnapshotGeneration)
+	{
+		GameClient()->InvalidateSnapshot();
+		m_PublishedSnapshotConn = -1;
+	}
+	for(auto &Stream : m_aSnapshotStreams)
+		Stream.Reclaim();
+	m_ReclaimSnapshots = false;
+}
+
 // called when the map is loaded and we should init for a new round
 void CClient::OnEnterGame(bool Dummy)
 {
@@ -1320,21 +1336,10 @@ void CClient::OnEnterGame(bool Dummy)
 	// reset snapshots
 	if(!Dummy)
 		m_PoseCurrentSnapshot = -1;
-	m_aapSnapshots[Dummy][SNAP_CURRENT] = nullptr;
-	m_aapSnapshots[Dummy][SNAP_PREV] = nullptr;
-	m_aSnapshotStorage[Dummy].PurgeAll();
-	m_aReceivedSnapshots[Dummy] = 0;
-	m_aSnapshotStats[Dummy] = {};
-	if(m_QmPerfSnapshotGapConn == (Dummy ? CONN_DUMMY : CONN_MAIN))
-		m_QmPerfSnapshotGapConn = -1;
-	m_aLastSnapshotTime[Dummy] = 0;
-	m_aSnapshotAssembly[Dummy].Reset();
-	m_aSnapCrcErrors[Dummy] = 0;
-	// Also make gameclient aware that snapshots have been purged
-	GameClient()->InvalidateSnapshot();
+	ResetSnapshotStream(Dummy);
+	ReclaimDetachedSnapshots();
 
 	// reset times
-	m_aAckGameTick[Dummy] = -1;
 	m_aPrevGameTick[Dummy] = 0;
 	m_aCurGameTick[Dummy] = 0;
 	m_aGameIntraTick[Dummy] = 0.0f;
@@ -1626,6 +1631,7 @@ void CClient::PollConnectionLookup()
 void CClient::DisconnectWithReason(const char *pReason)
 {
 	++m_ConnectionGeneration;
+	m_NetworkWait = {};
 	if(m_pConnectionLookup)
 		m_pConnectionLookup->Abort();
 	m_pConnectionLookup.reset();
@@ -1712,14 +1718,7 @@ void CClient::DisconnectWithReason(const char *pReason)
 	// clear the current server info
 	m_CurrentServerInfo = {};
 
-	// clear snapshots
-	m_aapSnapshots[0][SNAP_CURRENT] = nullptr;
-	m_aapSnapshots[0][SNAP_PREV] = nullptr;
-	m_aReceivedSnapshots[0] = 0;
-	m_aSnapshotStats[0] = {};
-	m_aLastSnapshotTime[0] = 0;
-	m_aSnapshotAssembly[0].Reset();
-	m_aSnapCrcErrors[0] = 0;
+	ResetSnapshotStream(CONN_MAIN);
 	m_LastDummy = false;
 
 	// 0.7
@@ -2005,14 +2004,8 @@ void CClient::DummyDisconnect(const char *pReason)
 	g_Config.m_ClDummy = 0;
 
 	m_aRconAuthed[1] = 0;
-	m_aapSnapshots[1][SNAP_CURRENT] = nullptr;
-	m_aapSnapshots[1][SNAP_PREV] = nullptr;
-	m_aReceivedSnapshots[1] = 0;
+	ResetSnapshotStream(CONN_DUMMY);
 	m_aGamePingProbes[CONN_DUMMY].Reset();
-	m_aSnapshotStats[1] = {};
-	m_aLastSnapshotTime[1] = 0;
-	m_aSnapshotAssembly[1].Reset();
-	m_aSnapCrcErrors[1] = 0;
 	m_InputTiming.DisconnectDummy();
 	m_DummyConnected = false;
 	m_DummyConnecting = false;
@@ -2072,8 +2065,18 @@ const CSnapshot *CClient::SnapshotForGame(int SnapId) const
 		// 首次应用时，上一帧仍来自当前的在线或回放快照。
 		SnapId = SNAP_CURRENT;
 	}
-	const auto *pHolder = m_aapSnapshots[g_Config.m_ClDummy][SnapId];
+	const auto &Stream = m_aSnapshotStreams[g_Config.m_ClDummy];
+	const auto *pHolder = SnapId == SNAP_CURRENT ? Stream.Current() : Stream.Previous();
 	return pHolder ? pHolder->m_pAltSnap : nullptr;
+}
+
+const CQmSnapshotLookup &CClient::LookupForGame() const
+{
+	if(m_pSnapshotLookup)
+		return *m_pSnapshotLookup;
+	if(g_Config.m_ClDummy == CONN_MAIN && m_PoseCurrentSnapshot >= 0)
+		return m_PoseLookup;
+	return m_aSnapshotStreams[g_Config.m_ClDummy].Lookup();
 }
 
 IClient::CSnapItem CClient::SnapGetItem(int SnapId, int Index) const
@@ -2082,7 +2085,7 @@ IClient::CSnapItem CClient::SnapGetItem(int SnapId, int Index) const
 	const CSnapshotItem *pSnapshotItem = pSnapshot->GetItem(Index);
 	CSnapItem Item;
 	const int InternalType = pSnapshotItem->InternalType();
-	Item.m_Type = m_pSnapshotLookup ? m_pSnapshotLookup->ItemType(*pSnapshot, InternalType) : pSnapshot->GetExternalItemType(InternalType);
+	Item.m_Type = InternalType < CSnapshot::OFFSET_UUID_TYPE ? InternalType : LookupForGame().ItemType(*pSnapshot, InternalType);
 	Item.m_Id = pSnapshotItem->Id();
 	Item.m_pData = pSnapshotItem->Data();
 	Item.m_DataSize = pSnapshot->GetItemSize(Index);
@@ -2094,14 +2097,14 @@ const void *CClient::SnapFindItem(int SnapId, int Type, int Id) const
 	const CSnapshot *pSnapshot = SnapshotForGame(SnapId);
 	if(!pSnapshot)
 		return nullptr;
-	return m_pSnapshotLookup ? m_pSnapshotLookup->Find(*pSnapshot, Type, Id) : pSnapshot->FindItem(Type, Id);
+	return LookupForGame().Find(*pSnapshot, Type, Id);
 }
 
 const CSnapshot *CClient::CurrentSnapshotForConnection(int Conn) const
 {
 	if(Conn != CONN_MAIN && Conn != CONN_DUMMY)
 		return nullptr;
-	const auto *pHolder = m_aapSnapshots[Conn][SNAP_CURRENT];
+	const auto *pHolder = m_aSnapshotStreams[Conn].Current();
 	return pHolder ? pHolder->m_pAltSnap : nullptr;
 }
 
@@ -2113,10 +2116,10 @@ int CClient::SnapNumItems(int SnapId) const
 
 int CClient::GetLocalClientId(int Conn) const
 {
-	if(Conn < 0 || Conn >= NUM_DUMMIES || !m_aapSnapshots[Conn][SNAP_CURRENT])
+	if(Conn < 0 || Conn >= NUM_DUMMIES || !m_aSnapshotStreams[Conn].Current())
 		return -1;
 
-	const CSnapshot *pSnapshot = m_aapSnapshots[Conn][SNAP_CURRENT]->m_pAltSnap;
+	const CSnapshot *pSnapshot = m_aSnapshotStreams[Conn].Current()->m_pAltSnap;
 	if(!pSnapshot)
 		return -1;
 
@@ -2255,7 +2258,7 @@ void CClient::RenderDebug()
 		if(Bits && Updates)
 			AddStat(i, GameClient()->GetItemName(i), Bits, Updates);
 	}
-	const auto *pCurrent = m_aapSnapshots[g_Config.m_ClDummy][IClient::SNAP_CURRENT];
+	const auto *pCurrent = m_aSnapshotStreams[g_Config.m_ClDummy].Current();
 	if(pCurrent)
 	{
 		for(int i = CSnapshot::MAX_EXTENDED_TYPE; i > CSnapshot::MAX_EXTENDED_TYPE - 64; --i)
@@ -2530,18 +2533,9 @@ void CClient::PrepareMapLoad()
 	// 加载新地图前卸载当前地图并重置所有快照，因为快照只对旧地图有效。
 	m_PoseCurrentSnapshot = -1;
 	m_pMap->Unload();
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
-	{
-		m_aapSnapshots[Dummy][SNAP_CURRENT] = nullptr;
-		m_aapSnapshots[Dummy][SNAP_PREV] = nullptr;
-		m_aSnapshotStorage[Dummy].PurgeAll();
-		m_aReceivedSnapshots[Dummy] = 0;
-		m_aSnapshotStats[Dummy] = {};
-		m_aLastSnapshotTime[Dummy] = 0;
-		m_aSnapshotAssembly[Dummy].Reset();
-		m_aSnapCrcErrors[Dummy] = 0;
-	}
-	GameClient()->InvalidateSnapshot();
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
+		ResetSnapshotStream(Conn);
+	ReclaimDetachedSnapshots();
 }
 
 static void FormatMapDownloadFilename(const char *pName, const std::optional<SHA256_DIGEST> &Sha256, int Crc, bool Temp, char *pBuffer, int BufferSize)
@@ -3642,10 +3636,10 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 
 void CClient::ReceiveSnapshot(int Conn, bool Dummy, int Msg, CUnpacker &Unpacker)
 {
-	// 还不能处理快照。
-	if(State() < IClient::STATE_LOADING ||
-		(State() == IClient::STATE_LOADING && LoadingStateDetail() != IClient::ELoadingStateDetail::GETTING_READY) ||
-		!m_pMap->IsLoaded())
+	// 旧连接残留的数据不能写入回放、合影或正在退出的会话。
+	const bool Accepting = State() == IClient::STATE_ONLINE ||
+			       (State() == IClient::STATE_LOADING && LoadingStateDetail() == IClient::ELoadingStateDetail::GETTING_READY);
+	if(!Accepting || !m_pMap->IsLoaded())
 	{
 		return;
 	}
@@ -3673,150 +3667,85 @@ void CClient::ReceiveSnapshot(int Conn, bool Dummy, int Msg, CUnpacker &Unpacker
 	}
 
 	const unsigned char *pData = Unpacker.GetRaw(PartSize);
-	if(Unpacker.Error() || NumParts < 1 || NumParts > CSnapshot::MAX_PARTS || Part < 0 || Part >= NumParts || PartSize < 0 || PartSize > MAX_SNAPSHOT_PACKSIZE)
-	{
+	if(Unpacker.Error())
 		return;
+
+	if(m_aSnapshotStreams[Conn].Detached())
+	{
+		ReclaimDetachedSnapshots();
+		if(m_aSnapshotStreams[Conn].Detached())
+			return;
 	}
-
-	// 统计协议有效的全部流量，包括乱序、重复和未拼齐的分片。
-	m_aSnapshotStats[Conn].m_PartCount++;
-	m_aSnapshotStats[Conn].m_PayloadBytes += (uint64_t)PartSize;
-
-	const auto Complete = m_aSnapshotAssembly[Conn].Push({GameTick, DeltaTick, Crc, NumParts, Part, {pData, (size_t)PartSize}});
+	const auto Complete = m_aSnapshotStreams[Conn].Receive({GameTick, DeltaTick, Crc, NumParts, Part, {pData, (size_t)PartSize}});
 	if(Complete)
 		ApplySnapshot(Conn, Dummy, GameTick, DeltaTick, Crc, Msg != NETMSG_SNAPEMPTY, *Complete);
 }
 
 void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, unsigned Crc, bool CheckCrc, std::span<const unsigned char> Compressed)
 {
-	CSnapshotDeltaBuffer TmpBuffer2;
-	CSnapshotBuffer TmpBuffer3;
-
-	// find snapshot that we should use as delta
-	const CSnapshot *pDeltaShot = CSnapshot::EmptySnapshot();
-	if(DeltaTick >= 0)
+	auto &Stream = m_aSnapshotStreams[Conn];
+	const uint64_t Generation = Stream.Generation();
+	CSnapshotBuffer Raw;
+	const auto Decoded = Stream.Decode(*SnapshotDelta(), DeltaTick, Compressed, Raw);
+	if(Generation != Stream.Generation())
+		return;
+	if(Decoded.m_MissingBase)
 	{
-		int DeltashotSize = m_aSnapshotStorage[Conn].Get(DeltaTick, nullptr, &pDeltaShot, nullptr);
-
-		if(DeltashotSize < 0)
-		{
-			// couldn't find the delta snapshots that the server used
-			// to compress this snapshot. force the server to resync
-			if(g_Config.m_Debug)
-			{
-				m_pConsole->Print(IConsole::OUTPUT_LEVEL_DEBUG, "client", "error, couldn't find the delta snapshot");
-			}
-
-			// ack snapshot
-			m_aAckGameTick[Conn] = -1;
-			SendInput();
-			return;
-		}
+		if(g_Config.m_Debug)
+			m_pConsole->Print(IConsole::OUTPUT_LEVEL_DEBUG, "client", "error, couldn't find the delta snapshot");
+		SendInput();
+		return;
 	}
-
-	// decompress snapshot
-	const void *pDeltaData = SnapshotDelta()->EmptyDelta();
-	int DeltaSize = sizeof(int) * 3;
-
-	if(!Compressed.empty())
-	{
-		int IntSize = CVariableInt::Decompress(Compressed.data(), (int)Compressed.size(), TmpBuffer2.m_aData, sizeof(TmpBuffer2.m_aData));
-
-		if(IntSize < 0) // failure during decompression
-			return;
-
-		pDeltaData = TmpBuffer2.m_aData;
-		DeltaSize = IntSize;
-	}
-
-	// unpack delta
-	const int SnapSize = SnapshotDelta()->UnpackDelta(pDeltaShot, &TmpBuffer3, pDeltaData, DeltaSize);
+	if(Decoded.m_DeltaSize < 0)
+		return;
+	const int SnapSize = Decoded.m_Size;
 	if(SnapSize < 0)
 	{
 		dbg_msg("client", "delta unpack failed. error=%d", SnapSize);
 		return;
 	}
-	if(!TmpBuffer3.AsSnapshot()->IsValid(SnapSize))
-	{
-		dbg_msg("client", "snapshot invalid. SnapSize=%d, DeltaSize=%d", SnapSize, DeltaSize);
-		return;
-	}
 
-	if(CheckCrc && TmpBuffer3.AsSnapshot()->Crc() != Crc)
-	{
-		log_error("client", "snapshot crc error #%d - tick=%d wantedcrc=%d gotcrc=%d compressed_size=%d delta_tick=%d",
-			m_aSnapCrcErrors[Conn], GameTick, Crc, TmpBuffer3.AsSnapshot()->Crc(), (int)Compressed.size(), DeltaTick);
-
-		m_aSnapCrcErrors[Conn]++;
-		if(m_aSnapCrcErrors[Conn] > 10)
-		{
-			// to many errors, send reset
-			m_aAckGameTick[Conn] = -1;
-			SendInput();
-			m_aSnapCrcErrors[Conn] = 0;
-		}
-		return;
-	}
-	else
-	{
-		if(m_aSnapCrcErrors[Conn])
-			m_aSnapCrcErrors[Conn]--;
-	}
-
-	CDemoSnapshotWriter DemoSnapshot(*TmpBuffer3.AsSnapshot());
-	int64_t SnapshotTime;
-	{
-		// 先验证并保存完整快照，失败时保留此前的快照和翻译状态。
-		int AltSnapSize = -1;
-		CSnapshotBuffer AltSnapBuffer;
+	CDemoSnapshotWriter DemoSnapshot(*Raw.AsSnapshot());
+	std::optional<IGameClient::SSixupSnapshotTranslation> Translation;
+	const auto Translate = [&](CSnapshotBuffer &Alternate) {
 		CDemoSnapshotWriter *pDemo = Dummy ? nullptr : &DemoSnapshot;
-		std::optional<IGameClient::SSixupSnapshotTranslation> Translation;
-
 		if(IsSixup())
-		{
-			AltSnapSize = GameClient()->TranslateSnap(&AltSnapBuffer, TmpBuffer3.AsSnapshot(), Conn, &Translation.emplace(), pDemo);
-		}
-		else
-		{
-			AltSnapSize = UnpackAndValidateSnapshot(TmpBuffer3.AsSnapshot(), &AltSnapBuffer, pDemo);
-		}
+			return GameClient()->TranslateSnap(&Alternate, Raw.AsSnapshot(), Conn, &Translation.emplace(), pDemo);
+		return UnpackAndValidateSnapshot(Raw.AsSnapshot(), &Alternate, pDemo);
+	};
 
-		if(AltSnapSize < 0)
-		{
-			dbg_msg("client", "unpack snapshot and validate failed. error=%d", AltSnapSize);
-			return;
-		}
-
-		const auto *pPreviousLast = m_aSnapshotStorage[Conn].m_pLast;
-		SnapshotTime = time_get();
-		m_aSnapshotStorage[Conn].Add(GameTick, SnapshotTime, SnapSize, TmpBuffer3.AsSnapshot(), AltSnapSize, AltSnapBuffer.AsSnapshot());
-		if(m_aSnapshotStorage[Conn].m_pLast == pPreviousLast)
-		{
-			dbg_msg("client", "couldn't store snapshot. tick=%d", GameTick);
-			return;
-		}
-
-		if(Translation)
-			GameClient()->CommitSnapshotTranslation(*Translation);
-	}
-
-	// 入库后清理旧快照，保留当前借用的槽位。
-	int PurgeTick = DeltaTick;
-	if(m_aapSnapshots[Conn][SNAP_PREV] && m_aapSnapshots[Conn][SNAP_PREV]->m_Tick < PurgeTick)
-		PurgeTick = m_aapSnapshots[Conn][SNAP_PREV]->m_Tick;
-	if(m_aapSnapshots[Conn][SNAP_CURRENT] && m_aapSnapshots[Conn][SNAP_CURRENT]->m_Tick < PurgeTick)
-		PurgeTick = m_aapSnapshots[Conn][SNAP_CURRENT]->m_Tick;
-	m_aSnapshotStorage[Conn].PurgeUntil(PurgeTick);
-
-	SClientSnapshotStats &SnapshotStats = m_aSnapshotStats[Conn];
-	if(SnapshotStats.m_SnapshotCount > 0)
+	using EStore = client_snapshot::CStream::EStore;
+	const int PreviousCrcErrors = Stream.CrcErrors();
+	const auto Result = Stream.Store(GameTick, DeltaTick, *Raw.AsSnapshot(), SnapSize, CheckCrc ? std::optional(Crc) : std::nullopt, Translate, time_get);
+	switch(Result.m_Status)
 	{
-		SnapshotStats.m_LastTickGap = GameTick - m_aSnapshotAssembly[Conn].PublishedTick();
+	case EStore::INVALID:
+		dbg_msg("client", "snapshot invalid. SnapSize=%d, DeltaSize=%d", SnapSize, Decoded.m_DeltaSize);
+		return;
+	case EStore::CRC_ERROR:
+		log_error("client", "snapshot crc error #%d - tick=%d wantedcrc=%d gotcrc=%d compressed_size=%d delta_tick=%d",
+			PreviousCrcErrors, GameTick, Crc, Result.m_ActualCrc, (int)Compressed.size(), DeltaTick);
+		if(Result.m_Resync)
+			SendInput();
+		return;
+	case EStore::INVALID_ALT:
+		dbg_msg("client", "unpack snapshot and validate failed. error=%d", Result.m_AltSize);
+		return;
+	case EStore::NO_MEMORY:
+		dbg_msg("client", "couldn't store snapshot. tick=%d", GameTick);
+		return;
+	case EStore::STALE:
+		return;
+	case EStore::OK:
+		break;
 	}
-	SnapshotStats.m_SnapshotCount++;
-	m_aLastSnapshotTime[Conn] = SnapshotTime;
-	m_aSnapshotAssembly[Conn].Publish(GameTick);
 
+	if(Translation)
+	{
+		GameClient()->CommitSnapshotTranslation(*Translation);
+		if(!Stream.IsCurrent(Generation, GameTick))
+			return;
+	}
 	if(!Dummy)
 	{
 		const int DemoSize = DemoSnapshot.Record(*GameClient(), DemoRecorders(), GameTick, SnapSize, Conn, IsSixup());
@@ -3824,11 +3753,11 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 			dbg_msg("sixup", "demo snapshot failed. error=%d", DemoSize);
 	}
 
-	// apply snapshot, cycle pointers
-	m_aReceivedSnapshots[Conn]++;
-
+	if(!Stream.IsCurrent(Generation, GameTick))
+		return;
+	const uint64_t Received = Stream.Stats().m_SnapshotCount;
 	if(Conn == CONN_MAIN && State() == IClient::STATE_LOADING &&
-		m_aReceivedSnapshots[Conn] == 1 && GameTick >= MIN_TICK && GameTick <= MAX_TICK)
+		Received == 1 && GameTick >= MIN_TICK && GameTick <= MAX_TICK)
 	{
 		// 首份快照已入库，用中立输入确认它，让服务端可以发送后续增量。
 		const CNetObj_PlayerInput Input = {0, 0, -1};
@@ -3844,7 +3773,7 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 	}
 
 	// TClient
-	if(!m_aExecuteOnJoinDone[Conn] && m_aReceivedSnapshots[Conn] > g_Config.m_QmExecuteOnJoinDelay)
+	if(!m_aExecuteOnJoinDone[Conn] && Received > static_cast<uint64_t>(g_Config.m_QmExecuteOnJoinDelay))
 	{
 		m_aExecuteOnJoinDone[Conn] = true;
 		if(g_Config.m_QmExecuteOnJoin[0] != '\0')
@@ -3852,11 +3781,11 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 	}
 
 	// 入服命令可能同步断开连接或切图，不能再发布旧连接借用的快照。
-	if(m_aSnapshotAssembly[Conn].PublishedTick() != GameTick)
+	if(!Stream.IsCurrent(Generation, GameTick))
 		return;
 
 	// we got two snapshots until we see us self as connected
-	if(m_aReceivedSnapshots[Conn] == 2)
+	if(Received == 2)
 	{
 		m_aGameTime[Conn].Init((GameTick - 1) * time_freq() / GameTickSpeed());
 		// start at 200ms and work from there
@@ -3867,10 +3796,10 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 			UpdatePredictionMargin();
 			m_PredictedTime.UpdateMargin(m_PredictionMargin.count());
 		}
-		m_aapSnapshots[Conn][SNAP_PREV] = m_aSnapshotStorage[Conn].m_pFirst;
-		m_aapSnapshots[Conn][SNAP_CURRENT] = m_aSnapshotStorage[Conn].m_pLast;
-		m_aPrevGameTick[Conn] = m_aapSnapshots[Conn][SNAP_PREV]->m_Tick;
-		m_aCurGameTick[Conn] = m_aapSnapshots[Conn][SNAP_CURRENT]->m_Tick;
+		if(!Stream.BeginPlayback(time_freq()))
+			return;
+		m_aPrevGameTick[Conn] = Stream.Previous()->m_Tick;
+		m_aCurGameTick[Conn] = Stream.Current()->m_Tick;
 		if(Conn == CONN_MAIN)
 		{
 			m_LocalStartTime = time_get();
@@ -3884,16 +3813,20 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 		if(!Dummy)
 		{
 			PublishSourceSnapshot(false);
+			if(!Stream.IsCurrent(Generation, GameTick))
+				return;
 		}
 		if(Conn == CONN_MAIN)
 		{
 			SetState(IClient::STATE_ONLINE);
+			if(!Stream.IsCurrent(Generation, GameTick))
+				return;
 			DemoRecorder_HandleAutoStart();
 		}
 	}
 
 	// adjust game time
-	if(m_aReceivedSnapshots[Conn] > 2)
+	if(Received > 2)
 	{
 		int64_t Now = m_aGameTime[Conn].Get(time_get());
 		int64_t TickStart = GameTick * time_freq() / GameTickSpeed();
@@ -3902,14 +3835,15 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 		m_aGameTime[Conn].Update(&m_aGametimeMarginGraphs[Conn], (GameTick - 1) * time_freq() / GameTickSpeed(), TimeLeft, CSmoothTime::ADJUSTDIRECTION_DOWN);
 	}
 
-	if(m_aReceivedSnapshots[Conn] > GameTickSpeed() && !m_aDidPostConnect[Conn])
+	if(Received > static_cast<uint64_t>(GameTickSpeed()) && !m_aDidPostConnect[Conn])
 	{
 		OnPostConnect(Conn);
+		if(!Stream.IsCurrent(Generation, GameTick))
+			return;
 		m_aDidPostConnect[Conn] = true;
 	}
 
-	if(m_aSnapshotAssembly[Conn].PublishedTick() == GameTick)
-		m_aAckGameTick[Conn] = GameTick;
+	Stream.Acknowledge(Generation, GameTick);
 }
 
 int CClient::UnpackAndValidateSnapshot(const CSnapshot *pFrom, CSnapshotBuffer *pTo, CDemoSnapshotWriter *pDemo)
@@ -4246,21 +4180,10 @@ void CClient::PumpNetwork()
 	SECURITY_TOKEN ResponseToken;
 	const std::chrono::nanoseconds NetworkPumpStart = time_get_nanoseconds();
 	const bool LoadingBudgetActive = State() == IClient::STATE_CONNECTING || State() == IClient::STATE_LOADING;
-	auto NetworkPumpBudget = gs_NetworkPumpOnlineBudget;
-	if(LoadingBudgetActive)
-	{
-		const auto Budget = QmLoadingFrameBudget(Graphics()->ScreenRefreshRate());
-		if(m_LoadingNetworkWindow.count() == 0 || NetworkPumpStart - m_LoadingNetworkWindow >= Budget.m_Frame)
-		{
-			m_LoadingNetworkWindow = NetworkPumpStart;
-			m_LoadingNetworkSpent = {};
-		}
-		NetworkPumpBudget = Budget.m_Network - m_LoadingNetworkSpent;
-		if(NetworkPumpBudget <= std::chrono::nanoseconds::zero())
-			return;
-	}
-	else
-		m_LoadingNetworkWindow = {};
+	const auto NetworkPumpBudget = m_NetworkWait.BeginPump(NetworkPumpStart, LoadingBudgetActive,
+		LoadingBudgetActive ? Graphics()->ScreenRefreshRate() : 0, gs_NetworkPumpOnlineBudget);
+	if(NetworkPumpBudget <= 0ns)
+		return;
 	const bool PerfEnabled = QmPerfEnabled();
 	const int SnapshotConn = g_Config.m_ClDummy;
 	const bool TrackSnapshotGap = PerfEnabled && m_QmPerfFileLoggerActive && State() == IClient::STATE_ONLINE;
@@ -4271,8 +4194,39 @@ void CClient::PumpNetwork()
 		m_QmPerfSnapshotGapConn = TrackedConn;
 		m_QmPerfFrameMaxPollGapNs = 0;
 	}
-	const auto PreviousSnapshotCount = TrackSnapshotGap ? m_aSnapshotStats[SnapshotConn].m_SnapshotCount : 0;
-	bool SnapshotConnDrained = false;
+	const auto AccountLoadingTime = [&] {
+		if(LoadingBudgetActive)
+			m_NetworkWait.AccountLoading(time_get_nanoseconds() - NetworkPumpStart);
+	};
+	const int FirstConn = m_NetworkPumpFirstConn;
+	m_NetworkPumpFirstConn = (FirstConn + 1) % NUM_CONNS;
+	const bool MainBacklogged = m_pMapDownloadWriter && m_pMapDownloadWriter->Backlogged();
+	const bool QueuesEmpty = [&] {
+		// 只复用“有包”这一方向的提示。即使在唤醒后换了连接，也只会多走一次非阻塞接收。
+		if(m_NetworkWait.ConsumeReadWake())
+			return false;
+		NETSOCKET aSockets[NUM_CONNS];
+		size_t Count = 0;
+		for(int i = 0; i < NUM_CONNS; ++i)
+		{
+			if(i == CONN_MAIN && MainBacklogged)
+				continue;
+			if(m_aNetClient[i].HasBufferedPacket())
+				return false;
+			if(m_aNetClient[i].m_Socket)
+				aSockets[Count++] = m_aNetClient[i].m_Socket;
+		}
+		return net_udp_queues_empty(aSockets, Count);
+	}();
+	if(QueuesEmpty && !PerfEnabled)
+	{
+		AccountLoadingTime();
+		return;
+	}
+
+	const auto PreviousSnapshotCount = TrackSnapshotGap ? m_aSnapshotStreams[SnapshotConn].Stats().m_SnapshotCount : 0;
+	bool SnapshotConnDrained = QueuesEmpty && TrackSnapshotGap && m_aNetClient[SnapshotConn].m_Socket &&
+				   (SnapshotConn != CONN_MAIN || !MainBacklogged);
 	double aNetworkRecvMs[NUM_CONNS] = {};
 	double aNetworkProcessMs[NUM_CONNS] = {};
 	int aNetworkChunks[NUM_CONNS] = {};
@@ -4283,24 +4237,6 @@ void CClient::PumpNetwork()
 	SQmPerfWireMessage SlowestNetworkMessage;
 	int SlowestNetworkSixup = -1;
 	int NetworkChunksProcessed = 0;
-	const int FirstConn = m_NetworkPumpFirstConn;
-	m_NetworkPumpFirstConn = (FirstConn + 1) % NUM_CONNS;
-	// 未拆完的分块、内核已交给 Linux 批量缓冲的数据都优先于本轮空闲判断。
-	// 只用一次查询排除整组空队列。有任一连接可读时仍按原轮转顺序接收，避免为其他连接保留过时的可读标志。
-	const bool QueuesEmpty = [&] {
-		if(m_pMapDownloadWriter)
-			return false;
-		NETSOCKET aSockets[NUM_CONNS];
-		for(int i = 0; i < NUM_CONNS; ++i)
-		{
-			if(m_aNetClient[i].HasBufferedPacket())
-				return false;
-			aSockets[i] = m_aNetClient[i].m_Socket;
-		}
-		return net_udp_queues_empty(aSockets, std::size(aSockets));
-	}();
-	if(QueuesEmpty && TrackSnapshotGap)
-		SnapshotConnDrained = m_aNetClient[SnapshotConn].m_Socket != nullptr;
 	for(int ConnIndex = 0; !QueuesEmpty && ConnIndex < NUM_CONNS; ConnIndex++)
 	{
 		const int Conn = (FirstConn + ConnIndex) % NUM_CONNS;
@@ -4324,8 +4260,11 @@ void CClient::PumpNetwork()
 				break;
 
 			++NetworkChunksProcessed;
-			++aNetworkChunks[Conn];
-			MaxNetworkPacketBytes = std::max(MaxNetworkPacketBytes, Packet.m_DataSize);
+			if(PerfEnabled)
+			{
+				++aNetworkChunks[Conn];
+				MaxNetworkPacketBytes = std::max(MaxNetworkPacketBytes, Packet.m_DataSize);
+			}
 			if(Packet.m_ClientId == -1)
 			{
 				if(ResponseToken != NET_SECURITY_TOKEN_UNKNOWN && !PreprocessConnlessPacket7(&Packet))
@@ -4381,15 +4320,14 @@ void CClient::PumpNetwork()
 		}
 	}
 
-	if(LoadingBudgetActive)
-		m_LoadingNetworkSpent += time_get_nanoseconds() - NetworkPumpStart;
+	AccountLoadingTime();
 	if(PerfEnabled)
 	{
 		const auto PumpEnd = time_get_nanoseconds();
 		const double NetworkPumpMs = (PumpEnd - NetworkPumpStart).count() / 1000000.0;
 		if(TrackSnapshotGap && m_QmPerfSnapshotGapConn == SnapshotConn && State() == IClient::STATE_ONLINE && g_Config.m_ClDummy == SnapshotConn)
 		{
-			const auto &Stats = m_aSnapshotStats[SnapshotConn];
+			const auto &Stats = m_aSnapshotStreams[SnapshotConn].Stats();
 			const auto Gap = m_QmPerfSnapshotGap.Observe(PumpEnd.count(), Stats.m_SnapshotCount > PreviousSnapshotCount, SnapshotConnDrained);
 			m_QmPerfFrameMaxPollGapNs = std::max(m_QmPerfFrameMaxPollGapNs, Gap.m_PollGapNs);
 			if(Gap.m_Stalled || Gap.m_Recovered)
@@ -4399,7 +4337,7 @@ void CClient::PumpNetwork()
 					"event=%s monotonic_ms=%.3f conn=%d snapshot_gap_ms=%.3f pump_gap_ms=%.3f queue_drained=%d snapshot_tick=%d snapshot_tick_gap=%d",
 					Gap.m_Stalled ? "snapshot_delivery_stall" : "snapshot_delivery_recovered", PumpEnd.count() / 1000000.0,
 					SnapshotConn, Gap.m_SnapshotGapNs / 1000000.0, Gap.m_PollGapNs / 1000000.0,
-					SnapshotConnDrained ? 1 : 0, m_aSnapshotAssembly[SnapshotConn].PublishedTick(), Stats.m_LastTickGap);
+					SnapshotConnDrained ? 1 : 0, m_aSnapshotStreams[SnapshotConn].PublishedTick(), Stats.m_LastTickGap);
 				QmPerfLogPayloadForce("perf/tick", aPayload, this);
 			}
 		}
@@ -4420,6 +4358,10 @@ void CClient::PumpNetwork()
 
 void CClient::OnDemoPlayerSnapshot(void *pData, int Size)
 {
+	if(State() != IClient::STATE_DEMOPLAYBACK)
+		return;
+	auto &Stream = m_aSnapshotStreams[CONN_MAIN];
+	const uint64_t Generation = Stream.Generation();
 	// update ticks, they could have changed
 	const CDemoPlayer::CPlaybackInfo *pInfo = m_DemoPlayer.Info();
 	m_aCurGameTick[0] = pInfo->m_Info.m_CurrentTick;
@@ -4449,17 +4391,41 @@ void CClient::OnDemoPlayerSnapshot(void *pData, int Size)
 	}
 
 	// handle snapshots after validation
-	std::swap(m_aapSnapshots[0][SNAP_PREV], m_aapSnapshots[0][SNAP_CURRENT]);
-	mem_copy(m_aapSnapshots[0][SNAP_CURRENT]->m_pSnap, pData, Size);
-	mem_copy(m_aapSnapshots[0][SNAP_CURRENT]->m_pAltSnap, &AltSnapBuffer, AltSnapSize);
+	auto *pHolder = Stream.NextDemo(Generation);
+	if(!pHolder)
+		return;
+	mem_copy(pHolder->m_pSnap, pData, Size);
+	mem_copy(pHolder->m_pAltSnap, &AltSnapBuffer, AltSnapSize);
 
 	PublishSourceSnapshot(false);
 }
 
+void CClient::BeginDemoSnapshots()
+{
+	ReclaimDetachedSnapshots();
+	mem_zero(m_aaDemorecSnapshotData, sizeof(m_aaDemorecSnapshotData));
+	for(int Type = 0; Type < NUM_SNAPSHOT_TYPES; ++Type)
+	{
+		auto &Holder = m_aDemorecSnapshotHolders[Type];
+		Holder = {};
+		Holder.m_Tick = -1;
+		Holder.m_pSnap = m_aaDemorecSnapshotData[Type][0].AsSnapshot();
+		Holder.m_pAltSnap = m_aaDemorecSnapshotData[Type][1].AsSnapshot();
+	}
+	m_aSnapshotStreams[CONN_MAIN].BindDemo(m_aDemorecSnapshotHolders);
+}
+
 void CClient::PublishSourceSnapshot(bool DummySwapped)
 {
-	m_PoseCurrentSnapshot = -1;
-	CQmSnapshotLookup Lookup(m_pSnapshotLookup, SnapshotForGame(SNAP_CURRENT), SnapshotForGame(SNAP_PREV));
+	if(m_PoseCurrentSnapshot >= 0)
+	{
+		m_PoseCurrentSnapshot = -1;
+		m_PoseLookup.Reset();
+	}
+	m_PublishedSnapshotConn = g_Config.m_ClDummy;
+	const auto &Stream = m_aSnapshotStreams[m_PublishedSnapshotConn];
+	m_PublishedSnapshotGeneration = Stream.Generation();
+	CQmSnapshotLookup::CScope Scope(m_pSnapshotLookup, Stream.Lookup());
 	GameClient()->OnNewSnapshot(DummySwapped);
 }
 
@@ -4470,15 +4436,17 @@ bool CClient::ApplySyntheticSnapshot(const void *pData, int Size, int Tick)
 		return false;
 	if(!pData || Size <= 0 || (size_t)Size > sizeof(CSnapshotBuffer))
 		return false;
-	if(!m_aapSnapshots[0][SNAP_CURRENT] || !m_aapSnapshots[0][SNAP_PREV])
+	const auto &Source = m_aSnapshotStreams[CONN_MAIN];
+	if(!Source.Current() || !Source.Previous())
 		return false;
+	const uint64_t Generation = Source.Generation();
 	if(!((const CSnapshot *)pData)->IsValid((size_t)Size))
 		return false;
 
 	// alt 快照按原样展开：合成快照本身就是完整快照，没有 delta 需要叠加。
 	CSnapshotBuffer AltSnapBuffer;
 	const int AltSnapSize = UnpackAndValidateSnapshot(static_cast<const CSnapshot *>(pData), &AltSnapBuffer);
-	if(AltSnapSize <= 0 || (size_t)AltSnapSize > sizeof(AltSnapBuffer))
+	if(Source.Generation() != Generation || AltSnapSize <= 0 || (size_t)AltSnapSize > sizeof(AltSnapBuffer))
 		return false;
 
 	const int NextSnapshot = m_PoseCurrentSnapshot == SNAP_CURRENT ? SNAP_PREV : SNAP_CURRENT;
@@ -4492,7 +4460,16 @@ bool CClient::ApplySyntheticSnapshot(const void *pData, int Size, int Tick)
 		m_aPrevGameTick[0] = Tick - 1;
 	}
 
-	CQmSnapshotLookup Lookup(m_pSnapshotLookup, SnapshotForGame(SNAP_CURRENT), SnapshotForGame(SNAP_PREV));
+	const auto *pCurrent = m_aPosePresentationSnapshots[m_PoseCurrentSnapshot].AsSnapshot();
+	if(m_PosePreviousSnapshot >= 0)
+		m_PoseLookup.Advance(pCurrent);
+	else
+		m_PoseLookup.Reset(pCurrent, Source.Current()->m_pAltSnap);
+
+	m_PublishedSnapshotConn = g_Config.m_ClDummy;
+	const auto &Stream = m_aSnapshotStreams[m_PublishedSnapshotConn];
+	m_PublishedSnapshotGeneration = Stream.Generation();
+	CQmSnapshotLookup::CScope Scope(m_pSnapshotLookup, m_PublishedSnapshotConn == CONN_MAIN ? m_PoseLookup : Stream.Lookup());
 	GameClient()->OnNewSnapshot(false);
 	log_info("poses", "applied synthetic snapshot tick=%d size=%d", Tick, Size);
 	return true;
@@ -4510,6 +4487,7 @@ void CClient::ClearSyntheticSnapshot()
 		m_PoseOffscreenActive = false;
 	}
 	m_PoseCurrentSnapshot = -1;
+	m_PoseLookup.Reset();
 	if(State() == IClient::STATE_DEMOPLAYBACK)
 	{
 		if(m_DemoPlayer.IsPlaying())
@@ -4519,14 +4497,13 @@ void CClient::ClearSyntheticSnapshot()
 		else
 		{
 			// 只有未播放录像的合影会话才清空回放槽位。
-			m_aapSnapshots[0][SNAP_CURRENT] = nullptr;
-			m_aapSnapshots[0][SNAP_PREV] = nullptr;
-			m_aReceivedSnapshots[0] = 0;
+			ResetSnapshotStream(CONN_MAIN);
 		}
 	}
 	// GameClient caches pointers into the current snapshot while rendering.
 	// Invalidate those pointers before the map or snapshot storage is reused.
 	GameClient()->InvalidateSnapshot();
+	m_PublishedSnapshotConn = -1;
 	m_PoseScreenshotPending = false;
 	m_PoseScreenshotHandled = false;
 	m_PoseScreenshotScale = 1;
@@ -4541,7 +4518,7 @@ bool CClient::RequestPoseScreenshot(const char *pFilename, int Scale, bool KeepS
 	if(!pFilename || pFilename[0] == '\0')
 		return false;
 	// 只在合成快照生效时有意义：普通游戏画面截图走既有 screenshot 命令。
-	if(!m_aapSnapshots[0][SNAP_CURRENT])
+	if(!m_aSnapshotStreams[0].Current())
 		return false;
 	// 截图管线自己会写进 screenshots/ 并补时间戳：调用方带上的前缀要去掉，
 	// 否则会落成 screenshots/screenshots/<名字>.png_<时间>.png。
@@ -4794,6 +4771,7 @@ void CClient::UpdateQmJoinWatchdog()
 void CClient::Update()
 {
 	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::UPDATE);
+	ReclaimDetachedSnapshots();
 	m_QmPerfLastSnapshotPredictMs = 0.0;
 	m_QmPerfUpdatePumpMs = 0.0;
 	m_QmPerfUpdatePollMapLoadMs = 0.0;
@@ -5042,91 +5020,79 @@ void CClient::Update()
 	}
 	else if(State() == IClient::STATE_ONLINE)
 	{
-		if(m_LastDummy != (bool)g_Config.m_ClDummy)
+		const int ViewConn = g_Config.m_ClDummy;
+		const int OtherConn = !ViewConn;
+		auto &View = m_aSnapshotStreams[ViewConn];
+		const uint64_t Generation = View.Generation();
+		if(DummySwapped)
 		{
-			// Invalidate references to !m_ClDummy snapshots
+			// 记录已处理的视角。回调或重连在本轮稍后切回主号时，下轮仍会重新发布主号快照。
+			m_LastDummy = ViewConn != 0;
+			m_PublishedSnapshotConn = -1;
 			GameClient()->InvalidateSnapshot();
 			GameClient()->OnDummySwap();
 		}
 
-		if(m_aapSnapshots[!g_Config.m_ClDummy][SNAP_CURRENT])
+		const auto Active = [&] {
+			return State() == IClient::STATE_ONLINE && ViewConn == g_Config.m_ClDummy &&
+			       View.Generation() == Generation && View.Current();
+		};
+		const auto Advance = [&](int Conn, int64_t Now) {
+			auto &Stream = m_aSnapshotStreams[Conn];
+			if(!Stream.Advance(Now, time_freq()))
+				return false;
+			m_aCurGameTick[Conn] = Stream.Current()->m_Tick;
+			m_aPrevGameTick[Conn] = Stream.Previous()->m_Tick;
+			return true;
+		};
+
+		// 先推进非当前视角。没有排队快照时，无需读取第二条平滑时钟。
+		if(m_aSnapshotStreams[OtherConn].HasNext())
 		{
-			// switch dummy snapshot
-			int64_t Now = m_aGameTime[!g_Config.m_ClDummy].Get(time_get());
-			while(true)
+			const int64_t Now = m_aGameTime[OtherConn].Get(time_get());
+			while(Advance(OtherConn, Now))
 			{
-				if(!m_aapSnapshots[!g_Config.m_ClDummy][SNAP_CURRENT]->m_pNext)
-					break;
-				int64_t TickStart = m_aapSnapshots[!g_Config.m_ClDummy][SNAP_CURRENT]->m_Tick * time_freq() / GameTickSpeed();
-				if(TickStart >= Now)
-					break;
-
-				m_aapSnapshots[!g_Config.m_ClDummy][SNAP_PREV] = m_aapSnapshots[!g_Config.m_ClDummy][SNAP_CURRENT];
-				m_aapSnapshots[!g_Config.m_ClDummy][SNAP_CURRENT] = m_aapSnapshots[!g_Config.m_ClDummy][SNAP_CURRENT]->m_pNext;
-
-				// set ticks
-				m_aCurGameTick[!g_Config.m_ClDummy] = m_aapSnapshots[!g_Config.m_ClDummy][SNAP_CURRENT]->m_Tick;
-				m_aPrevGameTick[!g_Config.m_ClDummy] = m_aapSnapshots[!g_Config.m_ClDummy][SNAP_PREV]->m_Tick;
 			}
 		}
 
-		if(m_aapSnapshots[g_Config.m_ClDummy][SNAP_CURRENT])
+		if(Active())
 		{
-			// switch snapshot
 			bool Repredict = false;
-			int64_t Now = m_aGameTime[g_Config.m_ClDummy].Get(time_get());
-			int64_t PredNow = m_PredictedTime.Get(time_get());
+			const int64_t Now = m_aGameTime[ViewConn].Get(time_get());
+			const int64_t PredNow = m_PredictedTime.Get(time_get());
 			const auto Publish = [&](bool Swapped) {
 				CPerfTimer Timer(PerfEnabled);
 				PublishSourceSnapshot(Swapped);
 				PublishMs += Timer.ElapsedMs();
 				++PublishedSnapshots;
+				Repredict = true;
 			};
 
-			if(m_LastDummy != (bool)g_Config.m_ClDummy && m_aapSnapshots[g_Config.m_ClDummy][SNAP_PREV])
-			{
-				// Load snapshot for m_ClDummy
+			if(DummySwapped && View.Previous())
 				Publish(true);
-				Repredict = true;
-			}
 
-			while(true)
-			{
-				if(!m_aapSnapshots[g_Config.m_ClDummy][SNAP_CURRENT]->m_pNext)
-					break;
-				int64_t TickStart = m_aapSnapshots[g_Config.m_ClDummy][SNAP_CURRENT]->m_Tick * time_freq() / GameTickSpeed();
-				if(TickStart >= Now)
-					break;
-
-				m_aapSnapshots[g_Config.m_ClDummy][SNAP_PREV] = m_aapSnapshots[g_Config.m_ClDummy][SNAP_CURRENT];
-				m_aapSnapshots[g_Config.m_ClDummy][SNAP_CURRENT] = m_aapSnapshots[g_Config.m_ClDummy][SNAP_CURRENT]->m_pNext;
-
-				// set ticks
-				m_aCurGameTick[g_Config.m_ClDummy] = m_aapSnapshots[g_Config.m_ClDummy][SNAP_CURRENT]->m_Tick;
-				m_aPrevGameTick[g_Config.m_ClDummy] = m_aapSnapshots[g_Config.m_ClDummy][SNAP_PREV]->m_Tick;
-
+			// 发布过程可能触发切图、断开或切换分身。不要再使用旧视角的游标和时钟。
+			while(Active() && Advance(ViewConn, Now))
 				Publish(false);
-				Repredict = true;
-			}
 
 			// 本地模拟需要最新的分身映射和控制输入，但不等待新快照或联网预测窗口。
-			const bool LocalPrediction = GameClient()->UpdateLocalPrediction();
-			if(m_aapSnapshots[g_Config.m_ClDummy][SNAP_PREV])
+			const bool LocalPrediction = Active() && GameClient()->UpdateLocalPrediction();
+			if(Active() && View.Previous())
 			{
-				int64_t CurTickStart = m_aapSnapshots[g_Config.m_ClDummy][SNAP_CURRENT]->m_Tick * time_freq() / GameTickSpeed();
-				int64_t PrevTickStart = m_aapSnapshots[g_Config.m_ClDummy][SNAP_PREV]->m_Tick * time_freq() / GameTickSpeed();
+				const int64_t CurTickStart = View.CurrentStart();
+				const int64_t PrevTickStart = View.PreviousStart();
 				int PrevPredTick = (int)(PredNow * GameTickSpeed() / time_freq());
 				int NewPredTick = PrevPredTick + 1;
 
-				m_aGameIntraTick[g_Config.m_ClDummy] = (Now - PrevTickStart) / (float)(CurTickStart - PrevTickStart);
-				m_aGameTickTime[g_Config.m_ClDummy] = (Now - PrevTickStart) / (float)time_freq();
-				m_aGameIntraTickSincePrev[g_Config.m_ClDummy] = (Now - PrevTickStart) / (float)(time_freq() / GameTickSpeed());
+				m_aGameIntraTick[ViewConn] = (Now - PrevTickStart) / (float)(CurTickStart - PrevTickStart);
+				m_aGameTickTime[ViewConn] = (Now - PrevTickStart) / (float)time_freq();
+				m_aGameIntraTickSincePrev[ViewConn] = (Now - PrevTickStart) / (float)(time_freq() / GameTickSpeed());
 
 				int64_t CurPredTickStart = NewPredTick * time_freq() / GameTickSpeed();
 				int64_t PrevPredTickStart = PrevPredTick * time_freq() / GameTickSpeed();
-				m_aPredIntraTick[g_Config.m_ClDummy] = (PredNow - PrevPredTickStart) / (float)(CurPredTickStart - PrevPredTickStart);
+				m_aPredIntraTick[ViewConn] = (PredNow - PrevPredTickStart) / (float)(CurPredTickStart - PrevPredTickStart);
 
-				if(absolute(NewPredTick - m_aapSnapshots[g_Config.m_ClDummy][SNAP_PREV]->m_Tick) > MaxLatencyTicks())
+				if(absolute(NewPredTick - View.Previous()->m_Tick) > MaxLatencyTicks())
 				{
 					m_pConsole->Print(IConsole::OUTPUT_LEVEL_ADDINFO, "client", "prediction time reset!");
 					m_PredictedTime.Init(CurTickStart + 2 * time_freq() / GameTickSpeed());
@@ -5134,9 +5100,9 @@ void CClient::Update()
 						m_InputTiming.Reset();
 				}
 
-				if(NewPredTick > m_aPredTick[g_Config.m_ClDummy])
+				if(NewPredTick > m_aPredTick[ViewConn])
 				{
-					m_aPredTick[g_Config.m_ClDummy] = NewPredTick;
+					m_aPredTick[ViewConn] = NewPredTick;
 					Repredict = true;
 
 					// send input
@@ -5150,9 +5116,9 @@ void CClient::Update()
 			}
 
 			// only do sane predictions
-			if(Repredict && !LocalPrediction)
+			if(Repredict && !LocalPrediction && Active())
 			{
-				if(m_aPredTick[g_Config.m_ClDummy] > m_aCurGameTick[g_Config.m_ClDummy] && m_aPredTick[g_Config.m_ClDummy] < m_aCurGameTick[g_Config.m_ClDummy] + MaxLatencyTicks())
+				if(m_aPredTick[ViewConn] > m_aCurGameTick[ViewConn] && m_aPredTick[ViewConn] < m_aCurGameTick[ViewConn] + MaxLatencyTicks())
 				{
 					CPerfTimer Timer(PerfEnabled);
 					GameClient()->OnPredict();
@@ -5216,7 +5182,6 @@ void CClient::Update()
 			m_DummyDeactivateOnReconnect = false;
 		}
 
-		m_LastDummy = (bool)g_Config.m_ClDummy;
 	}
 
 	if(PerfEnabled)
@@ -6317,7 +6282,7 @@ void CClient::Run()
 					if(FrameMs >= QM_PERF_SLOW_FRAME_MS)
 					{
 						char aPayload[1024];
-						const bool HasSnapshot = CurrentState == IClient::STATE_ONLINE && m_aLastSnapshotTime[Conn] > 0;
+						const bool HasSnapshot = CurrentState == IClient::STATE_ONLINE && m_aSnapshotStreams[Conn].LastTime() > 0;
 						str_format(aPayload, sizeof(aPayload),
 							"event=slow_frame_diag frame_ms=%.3f update_ms=%.3f update_calls=%d update_max_ms=%.3f snapshot_predict_ms=%.3f render_ms=%.3f swap_ms=%.3f state=%d editor=%d game_tick=%d prev_game_tick=%d pred_tick=%d intra_tick=%.4f pred_intra_tick=%.4f game_tick_time_ms=%.3f prediction_lead_ms=%.3f prediction_margin_ms=%.3f monotonic_ms=%.3f snapshot_age_ms=%.3f snapshot_tick=%d snapshot_delivery_stalled=%d max_pump_gap_ms=%.3f backend_busy_loops=%d rate_limited_loops=%d idle_wait_ms=%.3f window_active=%d inactive_throttle=%d render_limit=%d previous_submit_frame=%" PRIu64,
 							FrameMs,
@@ -6337,8 +6302,8 @@ void CClient::Run()
 							GameTickTime(Conn) * 1000.0f,
 							CurrentState == IClient::STATE_ONLINE ? PredictionLeadMs() : -1.0f,
 							CurrentState == IClient::STATE_ONLINE ? PredictionMarginMs() : -1.0f,
-							FrameEnd / 1000000.0, HasSnapshot ? (FrameEnd - m_aLastSnapshotTime[Conn]) / 1000000.0 : -1.0,
-							HasSnapshot ? m_aSnapshotAssembly[Conn].PublishedTick() : -1,
+							FrameEnd / 1000000.0, HasSnapshot ? (FrameEnd - m_aSnapshotStreams[Conn].LastTime()) / 1000000.0 : -1.0,
+							HasSnapshot ? m_aSnapshotStreams[Conn].PublishedTick() : -1,
 							HasSnapshot && m_QmPerfSnapshotGapConn == Conn && m_QmPerfSnapshotGap.HasProgress() ? (int)m_QmPerfSnapshotGap.Stalled() : -1,
 							MaxPollGapNs > 0 ? MaxPollGapNs / 1000000.0 : -1.0,
 							BackendBusyLoops, RateLimitedLoops, IdleWaitMs, WindowActive ? 1 : 0, Inactive ? 1 : 0, GfxRefreshRate ? GfxRefreshRate : RefreshRate, PriorFrame);
@@ -6484,30 +6449,46 @@ void CClient::Run()
 			if(WaitTime > 0ns)
 				SDL_DelayPrecise(std::min(WaitTime, std::chrono::nanoseconds(1000000)).count());
 #else
-			const NETSOCKET Socket = m_aNetClient[CONN_MAIN].m_Socket;
-			if(Inactive || !Socket)
-			{
+			const auto SleepFor = [&](std::chrono::nanoseconds Delay) {
 #if defined(CONF_FAMILY_WINDOWS)
 				// 避免 SDL 精确延时在截止时间过后仍循环等待，阻塞下一次主循环心跳。
-				QmWaitForWindowsIdle(WaitTime, TryWaitForIdle, ::Sleep);
+				QmWaitForWindowsIdle(Delay, TryWaitForIdle, ::Sleep);
 #else
-				if(WaitTime > 0ns)
-					SDL_DelayPrecise(WaitTime.count());
+				if(Delay > 0ns)
+					SDL_DelayPrecise(Delay.count());
 #endif
-			}
-			else
+			};
+			const NETSOCKET Main = m_aNetClient[CONN_MAIN].m_Socket;
+			if(Inactive || !Main)
+				SleepFor(WaitTime);
+			else if(WaitTime > 0ns)
 			{
-				// 无论当前视角在哪条连接，主控和分身任一到包都应唤醒。解包器里还有数据时直接交回收包阶段。
-				const bool Dummy = DummyConnected();
-				const NETSOCKET aSockets[] = {Socket, Dummy ? m_aNetClient[CONN_DUMMY].m_Socket : nullptr};
-				const bool Buffered = m_aNetClient[CONN_MAIN].HasBufferedPacket() || (Dummy && m_aNetClient[CONN_DUMMY].HasBufferedPacket());
-				while(!Buffered && WaitTime > 0ns)
-				{
-					const auto Slice = WaitTime > 1000us ? WaitTime / 2 : 0ns;
-					if(Dummy ? !net_udp_queues_empty(aSockets, std::size(aSockets), Slice) : net_socket_read_wait(Socket, Slice) != 0)
-						break;
-					WaitTime = Deadline - time_get_nanoseconds();
-				}
+				// 建连阶段也监听分身。任一连接就绪时交回原轮转顺序处理。
+				const NETSOCKET Dummy = m_aNetClient[CONN_DUMMY].m_Socket;
+				const CNetworkWait::SState Sources{
+					{true, m_aNetClient[CONN_MAIN].HasBufferedPacket()},
+					{Dummy != nullptr, m_aNetClient[CONN_DUMMY].HasBufferedPacket()},
+					DummyConnected(),
+					DummyConnecting(),
+					State() == IClient::STATE_CONNECTING || State() == IClient::STATE_LOADING,
+					m_pMapDownloadWriter && m_pMapDownloadWriter->Backlogged()};
+				const auto PendingInput = [] {
+#if defined(CONF_FAMILY_WINDOWS)
+					// 系统键鼠和原始输入可能还没转换到 SDL 队列。只取提示，不派发消息。
+					if(HIWORD(GetQueueStatus(QS_INPUT)))
+						return true;
+#endif
+					return SDL_HasEvents(SDL_EVENT_QUIT, SDL_EVENT_FINGER_CANCELED);
+				};
+				const auto WaitForRead = [Main, Dummy](bool ReadMain, bool ReadDummy, std::chrono::nanoseconds Slice) {
+					if(ReadMain && ReadDummy)
+					{
+						const NETSOCKET aSockets[] = {Main, Dummy};
+						return !net_udp_queues_empty(aSockets, std::size(aSockets), Slice);
+					}
+					return net_socket_read_wait(ReadMain ? Main : Dummy, Slice) != 0;
+				};
+				m_NetworkWait.Wait(WaitStart, Deadline, Sources, time_get_nanoseconds, PendingInput, WaitForRead, SleepFor);
 			}
 #endif
 			if(m_QmPerfFileLoggerActive && Deadline > WaitStart)
@@ -7026,7 +7007,7 @@ bool CClient::EnsurePosePlaybackContext(const char *pMapPath)
 	if(State() == IClient::STATE_QUITTING || State() == IClient::STATE_RESTARTING)
 		return false;
 	// 在线合影沿用当前地图及连接。现有回放也保留自己的两个快照。
-	const bool HasSnapshots = m_aapSnapshots[0][SNAP_CURRENT] && m_aapSnapshots[0][SNAP_PREV];
+	const bool HasSnapshots = m_aSnapshotStreams[0].Current() && m_aSnapshotStreams[0].Previous();
 	if(State() == IClient::STATE_ONLINE)
 		return HasSnapshots;
 	if(State() == IClient::STATE_DEMOPLAYBACK && HasSnapshots)
@@ -7060,16 +7041,7 @@ bool CClient::EnsurePosePlaybackContext(const char *pMapPath)
 
 	SetState(IClient::STATE_DEMOPLAYBACK);
 	GameClient()->OnConnected();
-	mem_zero(m_aaDemorecSnapshotData, sizeof(m_aaDemorecSnapshotData));
-	for(int SnapshotType = 0; SnapshotType < NUM_SNAPSHOT_TYPES; SnapshotType++)
-	{
-		m_aapSnapshots[0][SnapshotType] = &m_aDemorecSnapshotHolders[SnapshotType];
-		m_aapSnapshots[0][SnapshotType]->m_pSnap = m_aaDemorecSnapshotData[SnapshotType][0].AsSnapshot();
-		m_aapSnapshots[0][SnapshotType]->m_pAltSnap = m_aaDemorecSnapshotData[SnapshotType][1].AsSnapshot();
-		m_aapSnapshots[0][SnapshotType]->m_SnapSize = 0;
-		m_aapSnapshots[0][SnapshotType]->m_AltSnapSize = 0;
-		m_aapSnapshots[0][SnapshotType]->m_Tick = -1;
-	}
+	BeginDemoSnapshots();
 	GameClient()->OnEnterGame();
 	return true;
 }
@@ -8245,17 +8217,7 @@ const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)
 	GameClient()->OnConnected();
 
 	// setup buffers
-	mem_zero(m_aaDemorecSnapshotData, sizeof(m_aaDemorecSnapshotData));
-
-	for(int SnapshotType = 0; SnapshotType < NUM_SNAPSHOT_TYPES; SnapshotType++)
-	{
-		m_aapSnapshots[0][SnapshotType] = &m_aDemorecSnapshotHolders[SnapshotType];
-		m_aapSnapshots[0][SnapshotType]->m_pSnap = m_aaDemorecSnapshotData[SnapshotType][0].AsSnapshot();
-		m_aapSnapshots[0][SnapshotType]->m_pAltSnap = m_aaDemorecSnapshotData[SnapshotType][1].AsSnapshot();
-		m_aapSnapshots[0][SnapshotType]->m_SnapSize = 0;
-		m_aapSnapshots[0][SnapshotType]->m_AltSnapSize = 0;
-		m_aapSnapshots[0][SnapshotType]->m_Tick = -1;
-	}
+	BeginDemoSnapshots();
 
 	if(!m_DemoPlayer.Play())
 	{
@@ -9858,7 +9820,7 @@ int main(int argc, const char **argv)
 	});
 
 	// create the components
-	IEngine *pEngine = CreateEngine(GAME_NAME, pFutureConsoleLogger);
+	IEngine *pEngine = CreateEngine(GAME_NAME, pFutureConsoleLogger, EJobPoolPolicy::INTERACTIVE);
 	if(!pEngine)
 	{
 		log_error("client", "Failed to initialize worker threads");

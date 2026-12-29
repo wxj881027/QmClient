@@ -7,7 +7,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,6 +52,7 @@ public:
 	}
 
 	bool Active() const { return !m_Input.empty(); }
+	bool SameInput(const char *pInput) const { return m_Input == pInput; }
 	uint64_t Revision() const { return m_Revision; }
 
 	bool Matches(const char *pText) const
@@ -103,8 +103,11 @@ class CServerBrowserFilterCache
 	{
 		int m_ConnectingClients = -1;
 		int m_ConnectingPlayers = 0;
-		int m_SearchHit = -1;
-		std::optional<bool> m_Excluded;
+		uint64_t m_SearchRevision = 0;
+		uint64_t m_ExcludeRevision = 0;
+		int m_SearchHit = 0;
+		bool m_SkipConnecting = false;
+		bool m_Excluded = false;
 	};
 
 	std::vector<SRow> m_vRows;
@@ -137,15 +140,15 @@ public:
 	void Prepare(size_t Count, const char (&aInclude)[N], const char (&aExclude)[M], bool SkipConnecting)
 	{
 		m_vRows.resize(Count);
-		if(m_Include.Set(aInclude) || m_SkipConnecting != SkipConnecting)
-		{
-			m_SkipConnecting = SkipConnecting;
-			for(auto &Row : m_vRows)
-				Row.m_SearchHit = -1;
-		}
-		if(m_Exclude.Set(aExclude))
-			for(auto &Row : m_vRows)
-				Row.m_Excluded.reset();
+		// 输入变化时只更新分词。通过前置筛选的行在实际匹配时分别检查两个版本。
+		m_Include.Set(aInclude);
+		m_Exclude.Set(aExclude);
+		m_SkipConnecting = SkipConnecting;
+	}
+
+	bool SameQuery(const char *pInclude, const char *pExclude) const
+	{
+		return m_Include.SameInput(pInclude) && m_Exclude.SameInput(pExclude);
 	}
 
 	void Clear() { m_vRows.clear(); }
@@ -171,7 +174,7 @@ public:
 		SRow &Row = m_vRows[Index];
 		if(m_Include.Active())
 		{
-			if(Row.m_SearchHit < 0)
+			if(Row.m_SearchRevision != m_Include.Revision() || Row.m_SkipConnecting != m_SkipConnecting)
 			{
 				int Hits = 0;
 				if(m_Include.Matches(Info.m_aName))
@@ -189,6 +192,8 @@ public:
 					}
 				}
 				Row.m_SearchHit = Hits;
+				Row.m_SearchRevision = m_Include.Revision();
+				Row.m_SkipConnecting = m_SkipConnecting;
 			}
 			Info.m_QuickSearchHit = Row.m_SearchHit;
 			if(!Row.m_SearchHit)
@@ -196,9 +201,12 @@ public:
 		}
 		if(!m_Exclude.Active())
 			return true;
-		if(!Row.m_Excluded.has_value())
+		if(Row.m_ExcludeRevision != m_Exclude.Revision())
+		{
 			Row.m_Excluded = m_Exclude.Matches(Info.m_aName) || m_Exclude.Matches(Info.m_aMap) || m_Exclude.Matches(Info.m_aGameType);
-		return !*Row.m_Excluded;
+			Row.m_ExcludeRevision = m_Exclude.Revision();
+		}
+		return !Row.m_Excluded;
 	}
 };
 

@@ -59,8 +59,15 @@ private:
 
 	struct CRecordingBuffers
 	{
-		CSnapshotBuffer m_LastSnapshotData;
-		CSnapshotDeltaBuffer m_DeltaBuffer;
+		CSnapshotBuffer m_LastSnapshotData{};
+		// 先用完整空间生成 delta，再拆成两半做变长整数与网络压缩。头部留出 4 字节以保持 delta 对齐。
+		static constexpr int MAX_CHUNK = 64 * 1024;
+		static constexpr int DELTA_CAPACITY = sizeof(CSnapshotDeltaBuffer::m_aData);
+		static_assert(DELTA_CAPACITY >= 2 * MAX_CHUNK);
+		alignas(int32_t) unsigned char m_aWorkspace[sizeof(int32_t) + DELTA_CAPACITY];
+
+		unsigned char *Data() { return m_aWorkspace + sizeof(int32_t); }
+		unsigned char *Packed() { return Data() + MAX_CHUNK; }
 	};
 	std::unique_ptr<CRecordingBuffers> m_pBuffers;
 	CSnapshotDelta *m_pSnapshotDelta = nullptr;
@@ -260,16 +267,32 @@ private:
 	int m_SpeedIndex;
 
 	CPlaybackInfo m_Info;
-	unsigned char m_aCompressedSnapshotData[CSnapshot::MAX_SIZE];
-	unsigned char m_aDecompressedSnapshotData[CSnapshot::MAX_SIZE];
+	// 扫描与播放各自保存游标。播放时扫描缓冲的字节空间复用为网络解压输出。
+	struct CChunkBuffer
+	{
+		unsigned char m_aBytes[CSnapshot::MAX_SIZE];
+		unsigned m_Begin = 0;
+		unsigned m_End = 0;
+		bool m_SeekFailed = false;
+		int64_t m_Position = 0;
+
+		void Reset(int64_t Position);
+		const unsigned char *Read(IOHANDLE File, unsigned Size, CMapDataOperations *pOperations, bool Header);
+		bool Skip(IOHANDLE File, unsigned Size);
+	};
+	CChunkBuffer m_PlaybackBuffer;
+	CChunkBuffer m_ScanBuffer;
+	int64_t m_ScanOffset = -1;
+	int m_ScanTick = -1;
+	bool m_StrictKeyFrameTicks = true;
+	size_t FindKeyFrame(int WantedTick) const;
 
 	// Depending on the chunk header
 	// this is either a full CSnapshot or a CSnapshotDelta.
 	alignas(int32_t) unsigned char m_aChunkData[CSnapshot::MAX_SIZE];
-	// Storage for the full snapshot
-	// where the delta gets unpacked into.
-	CSnapshotBuffer m_Snapshot;
-	CSnapshotBuffer m_LastSnapshotData;
+	// 将 delta 解到另一块缓冲，校验和回调完成后再切换基准。
+	CSnapshotBuffer m_aSnapshots[2];
+	int m_LastSnapshot = 0;
 	int m_LastSnapshotDataSize;
 	CSnapshotDelta *m_pSnapshotDelta;
 	CSnapshotDelta *m_pSnapshotDeltaSixup;
@@ -287,7 +310,7 @@ private:
 		CHUNKHEADER_IO_ERROR,
 		CHUNKHEADER_EOF,
 	};
-	EReadChunkHeaderResult ReadChunkHeader(int *pType, int *pSize, int *pTick);
+	EReadChunkHeaderResult ReadChunkHeader(CChunkBuffer &Buffer, int *pType, int *pSize, int *pTick);
 	// 读到下一个 tick 标记时返回 true，暂停播放仍可定位。
 	bool DoTick();
 	enum class EScanFileResult

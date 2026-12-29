@@ -3,6 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cstring>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -123,4 +126,327 @@ TEST(SnapshotAssembly, BoundedWindowEvictsOldestAndMapChangeClearsAllSlots)
 	EXPECT_EQ(Assembly.PublishedTick(), -1);
 	EXPECT_FALSE(Assembly.Push({55, -1, 0, 2, 1, Bytes}));
 	EXPECT_TRUE(Assembly.Push({1, -1, 0, 1, 0, Bytes}));
+}
+
+namespace
+{
+	using client_snapshot::CStream;
+	using EStore = CStream::EStore;
+
+	int EmptyAlternate(CSnapshotBuffer &Output)
+	{
+		std::memcpy(Output.m_aData, CSnapshot::EmptySnapshot(), sizeof(CSnapshot));
+		return sizeof(CSnapshot);
+	}
+
+	EStore StoreEmpty(CStream &Stream, int Tick, int DeltaTick)
+	{
+		return Stream.Store(Tick, DeltaTick, *CSnapshot::EmptySnapshot(), sizeof(CSnapshot), std::nullopt,
+				     EmptyAlternate, [Tick] { return Tick * 20; })
+			.m_Status;
+	}
+}
+
+TEST(SnapshotStream, CountWirePartsSeparatelyFromAcceptedSnapshots)
+{
+	CStream Stream;
+	TPart Part{};
+	const unsigned char aLast[] = {7, 9};
+	EXPECT_FALSE(Stream.Receive({10, -1, 0, 0, 0, Part}));
+	EXPECT_FALSE(Stream.Receive({10, -1, 0, 2, 2, Part}));
+	EXPECT_EQ(Stream.Stats().m_PartCount, 0u);
+	EXPECT_FALSE(Stream.Receive({10, -1, 0, 2, 0, Part}));
+	EXPECT_FALSE(Stream.Receive({10, -1, 0, 2, 0, Part}));
+	ASSERT_TRUE(Stream.Receive({10, -1, 0, 2, 1, aLast}));
+	EXPECT_EQ(Stream.Stats().m_SnapshotCount, 0u);
+
+	int Translations = 0;
+	auto Fail = [&](CSnapshotBuffer &) {
+		++Translations;
+		return -1;
+	};
+	const auto Now = [] { return 123; };
+	const auto &Raw = *CSnapshot::EmptySnapshot();
+	EXPECT_EQ(Stream.Store(10, -1, Raw, sizeof(CSnapshot) - 1, 0u, Fail, Now).m_Status, EStore::INVALID);
+	const auto BadCrc = Stream.Store(10, -1, Raw, sizeof(CSnapshot), 7u, Fail, Now);
+	EXPECT_EQ(BadCrc.m_Status, EStore::CRC_ERROR);
+	EXPECT_EQ(BadCrc.m_ActualCrc, 0u);
+	EXPECT_EQ(Translations, 0);
+	EXPECT_EQ(Stream.Store(10, -1, Raw, sizeof(CSnapshot), 0u, Fail, Now).m_Status, EStore::INVALID_ALT);
+	EXPECT_EQ(Translations, 1);
+	EXPECT_EQ(Stream.Base(10), nullptr);
+	EXPECT_EQ(Stream.PublishedTick(), -1);
+	EXPECT_EQ(Stream.LastTime(), 0);
+	EXPECT_EQ(Stream.Stats().m_SnapshotCount, 0u);
+
+	ASSERT_EQ(Stream.Store(10, -1, Raw, sizeof(CSnapshot), 0u, EmptyAlternate, Now).m_Status, EStore::OK);
+	EXPECT_FALSE(Stream.Receive({10, -1, 0, 2, 1, aLast}));
+	EXPECT_EQ(StoreEmpty(Stream, 10, -1), EStore::STALE);
+	EXPECT_NE(Stream.Base(10), nullptr);
+	EXPECT_EQ(Stream.PublishedTick(), 10);
+	EXPECT_EQ(Stream.LastTime(), 123);
+	EXPECT_EQ(Stream.Stats().m_SnapshotCount, 1u);
+	EXPECT_EQ(Stream.Stats().m_PartCount, 4u);
+	EXPECT_EQ(Stream.Stats().m_PayloadBytes, 2 * (Part.size() + sizeof(aLast)));
+}
+
+TEST(SnapshotStream, ResetDuringTranslationCannotPublishTheOldConnection)
+{
+	CStream Stream;
+	ASSERT_EQ(StoreEmpty(Stream, 30, -1), EStore::OK);
+	ASSERT_TRUE(Stream.Acknowledge(Stream.Generation(), 30));
+	for(int i = 0; i < 2; ++i)
+		ASSERT_EQ(Stream.Store(31, 30, *CSnapshot::EmptySnapshot(), sizeof(CSnapshot), 1u, EmptyAlternate, [] { return 0; }).m_Status, EStore::CRC_ERROR);
+	const auto Generation = Stream.Generation();
+	const auto *pBorrowed = Stream.Base(30);
+	ASSERT_NE(pBorrowed, nullptr);
+	const auto Result = Stream.Store(31, 30, *pBorrowed, sizeof(CSnapshot), 0u, [&](CSnapshotBuffer &Output) {
+		Stream.Reset();
+		EXPECT_EQ(Stream.Base(30), nullptr);
+		EXPECT_TRUE(pBorrowed->IsValid(sizeof(CSnapshot)));
+		return EmptyAlternate(Output); }, [] { return 1000; });
+	EXPECT_EQ(Result.m_Status, EStore::STALE);
+	EXPECT_EQ(Stream.Stats().m_SnapshotCount, 0u);
+	EXPECT_EQ(Stream.AckTick(), -1);
+	EXPECT_EQ(Stream.CrcErrors(), 0);
+	EXPECT_FALSE(Stream.HasNext());
+	EXPECT_FALSE(Stream.BeginPlayback(1000));
+	EXPECT_EQ(StoreEmpty(Stream, 31, -1), EStore::STALE);
+	Stream.Reclaim();
+	ASSERT_EQ(StoreEmpty(Stream, 31, -1), EStore::OK);
+	EXPECT_FALSE(Stream.IsCurrent(Generation, 31));
+	EXPECT_TRUE(Stream.IsCurrent(Stream.Generation(), 31));
+	EXPECT_FALSE(Stream.Acknowledge(Generation, 31));
+	EXPECT_EQ(Stream.AckTick(), -1);
+	EXPECT_TRUE(Stream.Acknowledge(Stream.Generation(), 31));
+}
+
+TEST(SnapshotStream, EachConnectionAdvancesInOrderOnlyAfterItsCurrentTick)
+{
+	CStream Main;
+	CStream Dummy;
+	for(CStream *pStream : {&Main, &Dummy})
+	{
+		ASSERT_EQ(StoreEmpty(*pStream, 10, -1), EStore::OK);
+		ASSERT_EQ(StoreEmpty(*pStream, 12, 10), EStore::OK);
+		ASSERT_TRUE(pStream->BeginPlayback(1000));
+		ASSERT_EQ(StoreEmpty(*pStream, 17, 12), EStore::OK);
+		ASSERT_EQ(StoreEmpty(*pStream, 20, 17), EStore::OK);
+	}
+	EXPECT_EQ(Main.PreviousStart(), 200);
+	EXPECT_EQ(Main.CurrentStart(), 240);
+	EXPECT_FALSE(Main.Advance(240, 1000));
+	ASSERT_TRUE(Main.Advance(241, 1000));
+	EXPECT_EQ(Main.Previous()->m_Tick, 12);
+	EXPECT_EQ(Main.Current()->m_Tick, 17);
+	EXPECT_EQ(Main.PreviousStart(), 240);
+	EXPECT_EQ(Main.CurrentStart(), 340);
+	EXPECT_EQ(Main.Stats().m_LastTickGap, 3);
+	EXPECT_EQ(Dummy.Current()->m_Tick, 12);
+	Dummy.Reset();
+	Dummy.Reclaim();
+	EXPECT_FALSE(Dummy.Advance(999, 1000));
+	EXPECT_TRUE(Main.Advance(999, 1000));
+	EXPECT_EQ(Main.Current()->m_Tick, 20);
+	EXPECT_FALSE(Main.HasNext());
+	EXPECT_FALSE(Main.Advance(999, 1000));
+}
+
+TEST(SnapshotStream, InterleavedFuturePartsRetainOnlyTheBaseTheyStillNeed)
+{
+	CStream Stream;
+	ASSERT_EQ(StoreEmpty(Stream, 10, -1), EStore::OK);
+	ASSERT_EQ(StoreEmpty(Stream, 12, 10), EStore::OK);
+	ASSERT_TRUE(Stream.BeginPlayback(1000));
+	TPart Bytes{};
+	EXPECT_FALSE(Stream.Receive({20, 10, 0, 2, 0, Bytes}));
+	for(int Tick : {14, 16, 18})
+	{
+		ASSERT_EQ(StoreEmpty(Stream, Tick, Tick - 2), EStore::OK);
+		ASSERT_TRUE(Stream.Advance(999, 1000));
+	}
+	EXPECT_EQ(Stream.Base(12), nullptr);
+	ASSERT_TRUE(Stream.Receive({20, 10, 0, 2, 1, Bytes}));
+	ASSERT_NE(Stream.Base(10), nullptr);
+	ASSERT_EQ(StoreEmpty(Stream, 20, 10), EStore::OK);
+	ASSERT_TRUE(Stream.Advance(999, 1000));
+	ASSERT_EQ(StoreEmpty(Stream, 22, 20), EStore::OK);
+	EXPECT_EQ(Stream.Base(10), nullptr);
+	EXPECT_NE(Stream.Base(18), nullptr);
+	EXPECT_NE(Stream.Base(20), nullptr);
+}
+
+TEST(SnapshotStream, RepeatedFullOrOldBaseUpdatesReleaseUnrelatedHistory)
+{
+	for(const int Base : {-1, 1})
+	{
+		CStream Stream;
+		ASSERT_EQ(StoreEmpty(Stream, 1, -1), EStore::OK);
+		ASSERT_EQ(StoreEmpty(Stream, 2, Base), EStore::OK);
+		ASSERT_TRUE(Stream.BeginPlayback(1000));
+		const int Last = 3 * SERVER_TICK_SPEED + 20;
+		for(int Tick = 3; Tick <= Last; ++Tick)
+		{
+			ASSERT_EQ(StoreEmpty(Stream, Tick, Base), EStore::OK);
+			ASSERT_TRUE(Stream.Advance(100000, 1000));
+		}
+		EXPECT_EQ(Stream.Base(1) != nullptr, Base == 1);
+		EXPECT_EQ(Stream.Base(19), nullptr);
+		EXPECT_NE(Stream.Base(20), nullptr);
+		ASSERT_EQ(StoreEmpty(Stream, Last + 1, Last), EStore::OK);
+		EXPECT_EQ(Stream.Base(1), nullptr);
+		EXPECT_NE(Stream.Base(Last - 1), nullptr);
+		EXPECT_NE(Stream.Base(Last), nullptr);
+	}
+}
+
+TEST(SnapshotStream, DecodeHandlesSingleAndMultiplePartsAroundAnInvalidPacket)
+{
+	CStream Stream;
+	CSnapshotDelta Delta;
+	CSnapshotBuffer Raw;
+	for(const int Count : {1, 1100, 7000, 1000, 2})
+	{
+		std::vector<int> vWords(6 + Count);
+		vWords[1] = 1;
+		vWords[3] = 3;
+		vWords[4] = 17;
+		vWords[5] = Count;
+		vWords.back() = Count;
+		std::vector<unsigned char> vCompressed(vWords.size() * CVariableInt::MAX_BYTES_PACKED);
+		const auto Size = CVariableInt::Compress(vWords.data(), static_cast<int>(vWords.size() * sizeof(int)), vCompressed.data(), static_cast<int>(vCompressed.size()));
+		ASSERT_GT(Size, 0);
+		vCompressed.resize(Size);
+
+		const auto Decoded = Stream.Decode(Delta, -1, vCompressed, Raw);
+		ASSERT_GT(Decoded.m_Size, 0);
+		ASSERT_TRUE(Raw.AsSnapshot()->IsValid(Decoded.m_Size));
+		ASSERT_EQ(Raw.AsSnapshot()->NumItems(), 1);
+		ASSERT_EQ(Raw.AsSnapshot()->GetItemSize(0), Count * static_cast<int>(sizeof(int)));
+		EXPECT_EQ(Raw.AsSnapshot()->GetItem(0)->Data()[Count - 1], Count);
+		vCompressed.back() = 0x80;
+		EXPECT_LT(Stream.Decode(Delta, -1, vCompressed, Raw).m_Size, 0);
+	}
+}
+
+TEST(SnapshotStream, OversizedExpandedDeltaLeavesThePreviousBaseUsable)
+{
+	CStream Stream;
+	CSnapshotDelta Delta;
+	CSnapshotBuffer Raw;
+	ASSERT_EQ(StoreEmpty(Stream, 10, -1), EStore::OK);
+	const std::vector<unsigned char> vCompressed(sizeof(CSnapshotDeltaBuffer) / sizeof(int) + 1, 0);
+	EXPECT_LT(Stream.Decode(Delta, 10, vCompressed, Raw).m_DeltaSize, 0);
+	EXPECT_EQ(Stream.PublishedTick(), 10);
+	EXPECT_EQ(Stream.Decode(Delta, 10, {}, Raw).m_Size, sizeof(CSnapshot));
+}
+
+TEST(SnapshotStream, MissingBaseRequestsResyncWithoutDiscardingOtherValidSnapshots)
+{
+	CStream Stream;
+	CSnapshotDelta Delta;
+	CSnapshotBuffer Raw;
+	ASSERT_EQ(StoreEmpty(Stream, 9, -1), EStore::OK);
+	ASSERT_TRUE(Stream.Acknowledge(Stream.Generation(), 9));
+	const auto Missing = Stream.Decode(Delta, 10, {}, Raw);
+	EXPECT_TRUE(Missing.m_MissingBase);
+	EXPECT_EQ(Stream.AckTick(), -1);
+	EXPECT_EQ(Stream.PublishedTick(), 9);
+	const auto Recovered = Stream.Decode(Delta, 9, {}, Raw);
+	EXPECT_FALSE(Recovered.m_MissingBase);
+	EXPECT_EQ(Recovered.m_Size, sizeof(CSnapshot));
+	EXPECT_TRUE(Raw.AsSnapshot()->IsValid(Recovered.m_Size));
+}
+
+TEST(SnapshotStream, CrcRecoveryUsesTheOriginalThresholdAndSuccessfulPacketDecay)
+{
+	CStream Stream;
+	ASSERT_EQ(StoreEmpty(Stream, 9, -1), EStore::OK);
+	ASSERT_TRUE(Stream.Acknowledge(Stream.Generation(), 9));
+	const auto Corrupt = [&](int Tick) {
+		return Stream.Store(Tick, 9, *CSnapshot::EmptySnapshot(), sizeof(CSnapshot), 1u, EmptyAlternate, [] { return 1000; });
+	};
+	for(int i = 0; i < 10; ++i)
+	{
+		const auto Result = Corrupt(10);
+		ASSERT_EQ(Result.m_Status, EStore::CRC_ERROR);
+		EXPECT_FALSE(Result.m_Resync);
+	}
+	ASSERT_EQ(StoreEmpty(Stream, 10, 9), EStore::OK);
+	EXPECT_FALSE(Corrupt(11).m_Resync);
+	EXPECT_EQ(Stream.AckTick(), 9);
+	EXPECT_TRUE(Corrupt(11).m_Resync);
+	EXPECT_EQ(Stream.AckTick(), -1);
+	EXPECT_EQ(Stream.CrcErrors(), 0);
+	EXPECT_EQ(Stream.PublishedTick(), 10);
+	EXPECT_EQ(Stream.Stats().m_SnapshotCount, 2u);
+}
+
+TEST(SnapshotStream, DemoViewsRotateWithoutOwningOrResettingTheBorrowedSlots)
+{
+	CSnapshotStorage::CHolder aHolders[IClient::NUM_SNAPSHOT_TYPES]{};
+	aHolders[IClient::SNAP_CURRENT].m_Tick = 92;
+	aHolders[IClient::SNAP_PREV].m_Tick = 91;
+	CStream Stream;
+	Stream.BindDemo(aHolders);
+	EXPECT_EQ(Stream.Current(), &aHolders[IClient::SNAP_CURRENT]);
+	EXPECT_EQ(Stream.Previous(), &aHolders[IClient::SNAP_PREV]);
+	const uint64_t Generation = Stream.Generation();
+	auto *pNext = Stream.NextDemo(Generation);
+	ASSERT_NE(pNext, nullptr);
+	pNext->m_Tick = 93;
+	EXPECT_EQ(Stream.Current()->m_Tick, 93);
+	EXPECT_EQ(Stream.Previous()->m_Tick, 92);
+	Stream.Reset();
+	Stream.Reclaim();
+	EXPECT_EQ(Stream.Current(), nullptr);
+	EXPECT_EQ(Stream.NextDemo(Generation), nullptr);
+	Stream.BindDemo(aHolders);
+	EXPECT_EQ(Stream.NextDemo(Generation), nullptr);
+	EXPECT_EQ(aHolders[IClient::SNAP_PREV].m_Tick, 93);
+}
+
+TEST(SnapshotStream, ReusingDemoBuffersCannotLeakAnEarlierItemsIndexIntoAnotherView)
+{
+	constexpr int Type = 1;
+	CSnapshotStorage::CHolder aHolders[IClient::NUM_SNAPSHOT_TYPES]{};
+	CSnapshotBuffer aBuffers[IClient::NUM_SNAPSHOT_TYPES];
+	for(int i = 0; i < IClient::NUM_SNAPSHOT_TYPES; ++i)
+		aHolders[i].m_pAltSnap = aBuffers[i].AsSnapshot();
+	auto Fill = [](CSnapshotBuffer &Buffer, int Start) {
+		CSnapshotBuilder Builder;
+		Builder.Init();
+		for(int Id = Start; Id < Start + 16; ++Id)
+		{
+			if(!Builder.NewItem(Type, Id, &Id, sizeof(Id)))
+				return false;
+		}
+		return Builder.Finish(&Buffer) > 0;
+	};
+	auto Check = [](const CStream &Stream, int Current, int Previous) {
+		for(const auto &[pHolder, Start] : {std::pair{Stream.Current(), Current}, std::pair{Stream.Previous(), Previous}})
+		{
+			const auto &Snapshot = *pHolder->m_pAltSnap;
+			for(int i : {Start, Start + 15, Start - 1, Start + 16})
+				EXPECT_EQ(Stream.Lookup().Find(Snapshot, Type, i), Snapshot.FindItem(Type, i));
+		}
+	};
+	CStream Stream;
+	ASSERT_TRUE(Fill(aBuffers[IClient::SNAP_PREV], 0));
+	ASSERT_TRUE(Fill(aBuffers[IClient::SNAP_CURRENT], 16));
+	Stream.BindDemo(aHolders);
+	Check(Stream, 16, 0);
+	const auto Generation = Stream.Generation();
+	ASSERT_EQ(Stream.NextDemo(Generation), &aHolders[IClient::SNAP_PREV]);
+	ASSERT_TRUE(Fill(aBuffers[IClient::SNAP_PREV], 32));
+	Check(Stream, 32, 16);
+	ASSERT_EQ(Stream.NextDemo(Generation), &aHolders[IClient::SNAP_CURRENT]);
+	ASSERT_TRUE(Fill(aBuffers[IClient::SNAP_CURRENT], 48));
+	Check(Stream, 48, 32);
+
+	ASSERT_TRUE(Fill(aBuffers[IClient::SNAP_PREV], 64));
+	ASSERT_TRUE(Fill(aBuffers[IClient::SNAP_CURRENT], 80));
+	Stream.BindDemo(aHolders);
+	EXPECT_EQ(Stream.NextDemo(Generation), nullptr);
+	Check(Stream, 80, 64);
 }

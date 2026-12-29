@@ -21,6 +21,7 @@ class CTuneTile;
 class CDoorTile;
 class CQmAxiomQuadCollision;
 class CQmAxiomPenaltyArea;
+class CQmAxiomSolidSweep;
 
 enum
 {
@@ -231,10 +232,11 @@ private:
 	enum class ELineMode;
 	template<ELineMode Mode>
 	int TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr, bool *pQmQuadIncomplete, const SQuadHit *pKnownHit = nullptr) const;
+	const CQmAxiomQuadCollision *SolidQuads() const;
 	bool CheckQmAxiomQuadPoint(vec2 Pos) const;
 	void VisitQmAxiomQuadTilesImpl(vec2 Pos, void (*pVisit)(const void *, int), const void *pUser) const;
 	bool TestTileBox(vec2 Pos, vec2 Size) const;
-	void PushBoxOutsideQmAxiomQuads(vec2 *pPos, vec2 *pVel, vec2 Size, vec2 Elasticity, bool *pGrounded) const;
+	void PushBoxOutsideQmAxiomQuads(const CQmAxiomSolidSweep &Sweep, vec2 *pPos, vec2 *pVel, vec2 Size, vec2 Elasticity, bool *pGrounded) const;
 	std::unique_ptr<CQmAxiomQuadCollision> m_pQmAxiomQuads;
 	bool m_QmAxiomQuadFailed = false;
 	int m_QmAxiomRoundStartTick = 0;

@@ -10,8 +10,10 @@
 #include <sqlite3.h>
 #include <test/test.h>
 
+#include <chrono>
 #include <iterator>
 #include <memory>
+#include <thread>
 
 namespace
 {
@@ -310,4 +312,51 @@ TEST_F(ServerBrowserPingCache, InvalidDatabaseFileKeepsInMemoryCacheUsable)
 	m_pCache->Load();
 	EXPECT_EQ(m_pCache->NumEntries(), 1);
 	EXPECT_EQ(m_pCache->GetPing(&m_Localhost4, 1), 85);
+}
+
+TEST_F(ServerBrowserPingCache, ReloadAcceptsCommittedSameSecondCorrectionAndExitFlushesTheNextBatch)
+{
+	CreateCache();
+	// 同一事务内改写数值，时间戳严格不变。只有收到后台提交结果后才能接受这个值。
+	ASSERT_EQ(Execute("CREATE TRIGGER correct_ping AFTER INSERT ON server_pings WHEN NEW.ping = 111 "
+			  "BEGIN UPDATE server_pings SET ping = 222 WHERE ip_address = NEW.ip_address; END"),
+		SQLITE_OK);
+	m_pCache->CachePing(m_Localhost4, 111);
+	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+	do
+	{
+		m_pCache->Load();
+		if(m_pCache->GetPing(&m_Localhost4, 1) == 222)
+			break;
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	} while(std::chrono::steady_clock::now() < Deadline);
+	ASSERT_EQ(m_pCache->GetPing(&m_Localhost4, 1), 222);
+
+	m_pCache->CachePing(m_Localhost4, 333);
+	m_pCache->CachePing(m_Localhost6, 444);
+	CreateCache();
+	m_pCache->Load();
+	EXPECT_EQ(m_pCache->GetPing(&m_Localhost4, 1), 333);
+	EXPECT_EQ(m_pCache->GetPing(&m_Localhost6, 1), 444);
+}
+
+TEST_F(ServerBrowserPingCache, LastMeasurementWinsEvenWhenTheOldValueWouldAbortTheBatch)
+{
+	CreateCache();
+	ASSERT_EQ(Execute("CREATE TRIGGER reject_ping BEFORE INSERT ON server_pings WHEN NEW.ping = 111 "
+			  "BEGIN SELECT RAISE(ABORT, 'rejected ping'); END"),
+		SQLITE_OK);
+	m_pCache->CachePing(m_Localhost4, 111);
+	m_pCache->CachePing(m_Localhost6, 222);
+	NETADDR Seven = m_Localhost4;
+	Seven.type |= NETTYPE_TW7;
+	Seven.port = 8310;
+	m_pCache->CachePing(Seven, 333);
+	m_pCache->Load();
+	EXPECT_EQ(m_pCache->GetPing(&m_Localhost4, 1), 333);
+	CreateCache();
+	m_pCache->Load();
+	EXPECT_EQ(m_pCache->NumEntries(), 2);
+	EXPECT_EQ(m_pCache->GetPing(&m_Localhost4, 1), 333);
+	EXPECT_EQ(m_pCache->GetPing(&m_Localhost6, 1), 222);
 }

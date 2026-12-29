@@ -359,3 +359,47 @@ TEST_F(QmNameplateTextBuild, ContextAndOwnershipMetadataDoNotAllocateDuringAdmis
 	EXPECT_TRUE(Completed);
 	ExpectContextRestored();
 }
+
+TEST_F(QmNameplateTextBuild, CachedPlateAvoidsMappingAndSeveralMissesUseOneMapping)
+{
+	{
+		CQmNameplateTextContext Hit(m_Text, m_Graphics, true);
+		Hit.Finish();
+	}
+	EXPECT_EQ(m_Graphics.m_Snapshots, 0);
+	EXPECT_EQ(m_Graphics.m_Maps, 0);
+	{
+		CQmNameplateTextContext Miss(m_Text, m_Graphics, true);
+		for(int i = 0; i < 4; ++i)
+		{
+			Miss.Apply(99, [&] { m_Graphics.MapScreen(10, 20, 30, 40); });
+			EXPECT_EQ(m_Graphics.m_Screen, (std::array<float, 4>{10, 20, 30, 40}));
+			EXPECT_EQ(m_Text.m_Flags, 99u);
+		}
+		EXPECT_EQ(m_Graphics.m_Snapshots, 1);
+		EXPECT_EQ(m_Graphics.m_Maps, 1);
+	}
+	ExpectContextRestored();
+	EXPECT_EQ(m_Graphics.m_Maps, 2);
+}
+
+TEST_F(QmNameplateTextBuild, LaterPartExceptionRestoresSharedMappingBeforeTheNextView)
+{
+	const auto Update = [&] {
+		CQmNameplateTextContext Scope(m_Text, m_Graphics, true);
+		for(int i = 0; i < 3; ++i)
+		{
+			Scope.Apply(99, [&] { m_Graphics.MapScreen(10, 20, 30, 40); });
+			if(i == 2)
+				throw std::bad_alloc();
+		}
+	};
+	EXPECT_THROW(Update(), std::bad_alloc);
+	ExpectContextRestored();
+	EXPECT_EQ(m_Graphics.m_Maps, 2);
+	CQmNameplateTextContext Next(m_Text, m_Graphics, true);
+	Next.Apply(33, [&] { m_Graphics.MapScreen(2, 4, 6, 8); });
+	EXPECT_EQ(m_Graphics.m_Screen, (std::array<float, 4>{2, 4, 6, 8}));
+	Next.Finish();
+	ExpectContextRestored();
+}

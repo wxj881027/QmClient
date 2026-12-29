@@ -35,7 +35,7 @@ struct SQmSkinSourceData
 	std::chrono::nanoseconds m_UploadStart{};
 
 	void ReadLastModified(IStorage *pStorage, const char *pPath, int StorageType);
-	bool UploadNext(IGraphics &Graphics, CSkin &Skin, size_t *pPreparedBytes = nullptr);
+	bool UploadNext(IGraphics &Graphics, CSkin &Skin, size_t *pPreparedBytes = nullptr, bool AllowDefer = false);
 
 	SQmSkinSourceData() = default;
 	SQmSkinSourceData(SQmSkinSourceData &&) = default;

@@ -9,7 +9,9 @@
 #include "input_timing.h"
 #include "link_probe.h"
 #include "map_download_file.h"
+#include "network_wait.h"
 #include "qm_hang_diagnostics.h"
+#include "qm_snapshot_lookup.h"
 #include "qm_timeout_disconnect.h"
 #include "smooth_time.h"
 #include "snapshot_assembly.h"
@@ -207,8 +209,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	QmHangDiagnostics::CWatchdog m_HangWatchdog{m_HangInfo};
 	char m_aHangDumpDir[IO_MAX_PATH_LENGTH] = "";
 	int m_NetworkPumpFirstConn = 0;
-	std::chrono::nanoseconds m_LoadingNetworkWindow{};
-	std::chrono::nanoseconds m_LoadingNetworkSpent{};
+	CNetworkWait m_NetworkWait;
 	CQmJoinWatchdog m_QmJoinWatchdog;
 
 	// 本进程内是否已经处理过图形致命错误：只处理一次，避免收口流程重入。
@@ -222,7 +223,6 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool m_WindowShown = false;
 	bool m_QuitRequestedWhileLoading = false;
 
-	int m_aSnapCrcErrors[NUM_DUMMIES]{};
 	bool m_AutoScreenshotRecycle = false;
 	bool m_AutoStatScreenshotRecycle = false;
 	std::string m_AutoScreenshotCleanupPath;
@@ -230,7 +230,6 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool m_AutoCSVRecycle = false;
 	bool m_EditorActive = false;
 
-	int m_aAckGameTick[NUM_DUMMIES] = {-1, -1};
 	int m_aRconAuthed[NUM_DUMMIES] = {0, 0};
 	char m_aRconUsername[64] = "";
 	char m_aRconPassword[sizeof(g_Config.m_SvRconPassword)] = "";
@@ -342,23 +341,24 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	CGraph m_aGametimeMarginGraphs[NUM_DUMMIES];
 	float m_aLastGameTimeMarginMs[NUM_DUMMIES] = {0.0f, 0.0f};
 
-	// the game snapshots are modifiable by the game
-	CSnapshotStorage m_aSnapshotStorage[NUM_DUMMIES];
-	CSnapshotStorage::CHolder *m_aapSnapshots[NUM_DUMMIES][NUM_SNAPSHOT_TYPES];
-
-	int m_aReceivedSnapshots[NUM_DUMMIES] = {0, 0};
-	SClientSnapshotStats m_aSnapshotStats[NUM_DUMMIES];
-	int64_t m_aLastSnapshotTime[NUM_DUMMIES] = {0, 0};
+	client_snapshot::CStream m_aSnapshotStreams[NUM_DUMMIES];
+	int m_PublishedSnapshotConn = -1;
+	uint64_t m_PublishedSnapshotGeneration = 0;
+	bool m_ReclaimSnapshots = false;
+	void ResetSnapshotStream(int Conn);
+	void ReclaimDetachedSnapshots();
+	void BeginDemoSnapshots();
 	CQmPerfSnapshotGap m_QmPerfSnapshotGap;
 	int m_QmPerfSnapshotGapConn = -1;
 	int64_t m_QmPerfFrameMaxPollGapNs = 0;
-	client_snapshot::CAssembly m_aSnapshotAssembly[NUM_DUMMIES];
 
 	CSnapshotStorage::CHolder m_aDemorecSnapshotHolders[NUM_SNAPSHOT_TYPES];
 	CSnapshotBuffer m_aaDemorecSnapshotData[NUM_SNAPSHOT_TYPES][2];
 
 	const CSnapshot *SnapshotForGame(int SnapId) const;
-	class CQmSnapshotLookup *m_pSnapshotLookup = nullptr;
+	const CQmSnapshotLookup &LookupForGame() const;
+	const CQmSnapshotLookup *m_pSnapshotLookup = nullptr;
+	CQmSnapshotLookup m_PoseLookup;
 	void PublishSourceSnapshot(bool DummySwapped);
 
 	CSnapshotDelta m_SnapshotDelta;

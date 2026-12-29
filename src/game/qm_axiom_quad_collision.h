@@ -96,6 +96,20 @@ namespace qm_axiom
 class CQmAxiomQuadCollision
 {
 	friend class CQmAxiomPenaltyArea;
+	friend class CQmAxiomSolidSweep;
+
+	enum
+	{
+		MASK_SOLID = 1,
+		MASK_FREEZE = 2,
+		MASK_DEATH = 4,
+		MASK_TUNE = 8,
+		MASK_OTHER = 16,
+		MASK_PENALTY = MASK_FREEZE | MASK_DEATH,
+		MASK_ALL = MASK_SOLID | MASK_PENALTY | MASK_TUNE | MASK_OTHER,
+	};
+	static int TileMask(int Tile);
+
 	class CQuery
 	{
 		const CQmAxiomQuadCollision &m_Map;
@@ -108,29 +122,20 @@ class CQmAxiomQuadCollision
 	public:
 		CQuery(const CQmAxiomQuadCollision &Map, vec2 Min, vec2 Max, int Mask);
 		int Next();
-		bool TestBoxWithin(vec2 Pos, vec2 HalfSize, uint64_t Revision) const;
-		int FirstTileWithin(vec2 Pos, int Mask) const;
+		bool CheckBoxWithin(vec2 Pos, vec2 HalfSize, uint64_t Revision, vec2 *pPush, vec2 *pNormal) const;
+		bool Empty(uint64_t Revision) const { return m_Mask && !m_Count && Revision == m_Map.m_Revision; }
+		int FirstTileWithin(vec2 Pos, int Mask, uint64_t Revision) const;
 	};
 
 public:
-	// 借用本次移动期间的碰撞实例。反弹和浮点累积使实际位置越界时退回完整查询。
-	class CBoxSweep
-	{
-		vec2 m_HalfSize;
-		uint64_t m_Revision;
-		CQuery m_Solids;
-
-	public:
-		CBoxSweep(const CQmAxiomQuadCollision &Map, vec2 Pos, vec2 Velocity, vec2 HalfSize);
-		bool TestBox(vec2 Pos) const { return m_Solids.TestBoxWithin(Pos, m_HalfSize, m_Revision); }
-	};
-
 	void Init(CLayers *pLayers);
 	void SetTime(double Seconds);
 	int TileAt(vec2 Pos, bool SolidOnly = false) const;
 	bool HasTile(vec2 Pos, int Tile) const;
 	bool HasPenalty(vec2 Pos) const;
-	bool HasDeathLayer() const { return m_HasDeathLayer; }
+	bool HasSolidLayer() const { return (m_LayerMask & MASK_SOLID) != 0; }
+	bool HasDeathLayer() const { return (m_LayerMask & MASK_DEATH) != 0; }
+	bool HasPenaltyLayer() const { return (m_LayerMask & MASK_PENALTY) != 0; }
 	bool HasDeathAtAny(std::span<const vec2> Points) const;
 	// 只在本次调用内借用访问器，按地图顺序分发，允许嵌套只读查询。
 	void VisitTilesAt(vec2 Pos, void (*pVisit)(const void *, int), const void *pUser) const;
@@ -185,11 +190,13 @@ private:
 	bool UpdateQuad(int Index);
 	void BuildTree(int Begin, int End);
 	void RefitMovingTree();
+	void RefreshLayerMask();
 	std::span<const vec2> Polygon(const CCollisionQuad &Quad) const;
 	bool Contains(const CCollisionQuad &Quad, vec2 Pos) const;
 	static bool PointInside(vec2 Pos, std::span<const vec2> Vertices);
 	void UpdateAxes(CCollisionQuad &Quad);
 	bool BoxPushout(const CCollisionQuad &Quad, vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *pNormal) const;
+	bool ResolveBox(vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *pNormal, const auto &Next) const;
 
 	qm_axiom::CQuadAnimation m_Animation;
 	std::vector<CCollisionQuad> m_vQuads;
@@ -199,10 +206,27 @@ private:
 	std::vector<CBounds> m_vBounds;
 	std::vector<CNode> m_vNodes;
 	std::vector<int> m_vOrder;
-	bool m_HasDeathLayer = false;
+	int m_LayerMask = 0;
 	int m_MovingBegin = 0;
 	int m_MovingNodeBegin = 0;
 	uint64_t m_Revision = 0;
+};
+
+// 箱体移动和离散采样共用一次候选查询。动画变化、反弹或浮点累积越界时退回单次查询。
+class CQmAxiomSolidSweep
+{
+	vec2 m_HalfSize;
+	uint64_t m_Revision;
+	CQmAxiomQuadCollision::CQuery m_Solids;
+
+public:
+	CQmAxiomSolidSweep(const CQmAxiomQuadCollision &Map, vec2 From, vec2 To);
+	CQmAxiomSolidSweep(const CQmAxiomQuadCollision &Map, vec2 Pos, vec2 Velocity, vec2 HalfSize);
+	// 只保证查询范围内没有实体，范围外的点仍应正常判定。
+	bool Empty() const { return m_Solids.Empty(m_Revision); }
+	bool CheckPoint(vec2 Pos) const;
+	bool TestBox(vec2 Pos) const { return m_Solids.CheckBoxWithin(Pos, m_HalfSize, m_Revision, nullptr, nullptr); }
+	bool Pushout(vec2 Pos, vec2 *pPush, vec2 *pNormal) const { return m_Solids.CheckBoxWithin(Pos, m_HalfSize, m_Revision, pPush, pNormal); }
 };
 
 // 在同一组采样点内借用碰撞对象。禁用动态四边形时无需构建查询。
@@ -218,7 +242,7 @@ class CQmAxiomPenaltyArea
 public:
 	CQmAxiomPenaltyArea(const CQmAxiomQuadCollision *pMap, vec2 Center, float Radius) :
 		m_pMap(pMap), m_Center(Center), m_Radius(Radius) {}
-	bool HasPenalty(vec2 Pos) { return m_pMap && CheckPoint(Pos); }
+	bool HasPenalty(vec2 Pos) { return m_pMap && m_pMap->HasPenaltyLayer() && CheckPoint(Pos); }
 };
 
 #endif

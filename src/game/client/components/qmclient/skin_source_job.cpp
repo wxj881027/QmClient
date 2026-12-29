@@ -3,6 +3,7 @@
 #include "skin_pixel_prepare.h"
 
 #include <base/hash.h>
+#include <base/io.h>
 #include <base/log.h>
 #include <base/mem.h>
 #include <base/system.h>
@@ -14,9 +15,10 @@
 
 #include <cstdlib>
 #include <new>
+#include <stdexcept>
 #include <utility>
 
-size_t CQmPreparedSkinTextures::FindSource(size_t Slot, const CImageInfo &Source, const CDataSprite &Sprite) const
+size_t CQmPreparedSkinTextures::FindSource(size_t Slot, const CImageInfo &Source, const CDataSprite &Sprite, const IJob *pJob) const
 {
 	size_t X, Y, Width, Height, Size;
 	if(!Source.m_pData || !Sprite.m_pSet || !Source.DataSize(Size) ||
@@ -39,7 +41,11 @@ size_t CQmPreparedSkinTextures::FindSource(size_t Slot, const CImageInfo &Source
 			continue;
 		size_t Row = 0;
 		while(Row < Height && mem_comp(pStart + Row * Pitch, Image.m_pData + Row * RowBytes, RowBytes) == 0)
+		{
+			if((Row & 31) == 0 && QmSkinPixels::Cancelled(pJob))
+				return Slot;
 			++Row;
+		}
 		if(Row == Height)
 			return Candidate;
 	}
@@ -58,7 +64,9 @@ bool CQmPreparedSkinTextures::PrepareVariant(size_t Variant, const CImageInfo &S
 			return false;
 		const size_t Slot = First + Index;
 		const auto &Sprite = pSprites[SpriteId(Index)];
-		const size_t Owner = FindSource(Slot, Source, Sprite);
+		const size_t Owner = FindSource(Slot, Source, Sprite, pJob);
+		if(QmSkinPixels::Cancelled(pJob))
+			return false;
 		if(Owner != Slot || ExtractSpriteImage(Source, &Sprite, m_aImages[Slot]))
 			m_aSources[Slot] = static_cast<uint8_t>(Owner + 1);
 		else
@@ -75,7 +83,7 @@ int CQmPreparedSkinTextures::UploadCount(size_t First) const
 	return Count;
 }
 
-bool CQmPreparedSkinTextures::UploadNext(IGraphics &Graphics, CSkin &Skin, size_t &Slot, const CImageInfo &Original, const CImageInfo &Colorable, const CDataSprite *pSprites, size_t *pPreparedBytes)
+bool CQmPreparedSkinTextures::UploadNext(IGraphics &Graphics, CSkin &Skin, size_t &Slot, const CImageInfo &Original, const CImageInfo &Colorable, const CDataSprite *pSprites, size_t *pPreparedBytes, bool AllowDefer)
 {
 	if(Slot >= CSkin::NUM_TEXTURE_SLOTS || SourceSlot(Slot) != Slot || !pSprites || Skin.TextureSlot(Slot).IsValid())
 		return false;
@@ -86,16 +94,36 @@ bool CQmPreparedSkinTextures::UploadNext(IGraphics &Graphics, CSkin &Skin, size_
 	IGraphics::CTextureHandle Texture;
 	try
 	{
-		if(Prepared)
+		if(!Prepared)
+			Texture = Graphics.LoadSpriteTexture(Source, std::nullopt, &Sprite);
+		else if(!AllowDefer || m_LegacyUpload)
 			Texture = Graphics.LoadTextureRawMove(m_aImages[Slot], 0, Sprite.m_pName);
 		else
-			Texture = Graphics.LoadSpriteTexture(Source, std::nullopt, &Sprite);
+		{
+			SGraphicsUploadRelease Release{};
+			if(!Graphics.TryLoadTextureRawMoveOwned(m_aImages[Slot], 0, Sprite.m_pName, Release, Texture))
+			{
+				// 拒收没有转移像素。保留其他已发布槽，连续拒收后该皮肤沿用原上传接口。
+				if(++m_Refusals < 3)
+					return false;
+				m_LegacyUpload = true;
+				m_Refusals = 0;
+				Texture = Graphics.LoadTextureRawMove(m_aImages[Slot], 0, Sprite.m_pName);
+			}
+			m_Refusals = 0;
+		}
 	}
 	catch(const std::bad_alloc &)
 	{
+		m_Refusals = 0;
 		return false;
 	}
-	if(!Texture.IsValid() || Texture.IsNullTexture())
+	catch(const std::length_error &)
+	{
+		m_Refusals = 0;
+		return false;
+	}
+	if(!Texture.IsValid() || Texture.IsNullTexture() || !Graphics.IsTextureHandleAllocated(Texture))
 		return false;
 	Skin.TextureSlot(Slot) = Texture;
 	++Slot;
@@ -158,7 +186,7 @@ bool CSkins::PrepareSkinData(const char *pName, SQmSkinSourceData &Data, const I
 	// 才复制一整份 RGBA，否则把刚解码的存储直接交给可着色版本复用。
 	Data.m_SourceWidth = Data.m_Info.m_Width;
 	Data.m_SourceHeight = Data.m_Info.m_Height;
-	Data.m_PreparedVisuals = QmPrepareOriginalSkinVisuals(Data.m_Info, g_pData->m_aSprites);
+	Data.m_PreparedVisuals = QmPrepareOriginalSkinVisuals(Data.m_Info, g_pData->m_aSprites, pJob);
 	if(Cancelled())
 		return false;
 	auto pPrepared = std::make_unique<CQmPreparedSkinTextures>();
@@ -192,7 +220,7 @@ bool CSkins::PrepareSkinData(const char *pName, SQmSkinSourceData &Data, const I
 	if(SameAvatar)
 		Data.m_PreparedVisuals.m_pColorableAvatar = Data.m_PreparedVisuals.m_pOriginalAvatar;
 	else
-		Data.m_PreparedVisuals.m_pColorableAvatar = QmPrepareSkinChatAvatar(Data.m_InfoGrayscale, g_pData->m_aSprites);
+		Data.m_PreparedVisuals.m_pColorableAvatar = QmPrepareSkinChatAvatar(Data.m_InfoGrayscale, g_pData->m_aSprites, pPrepared.get(), Data.m_PreparedVisuals.m_pOriginalAvatar.get());
 	if(CompleteColorable)
 		Data.m_InfoGrayscale.Free();
 	if(Cancelled())
@@ -203,9 +231,9 @@ bool CSkins::PrepareSkinData(const char *pName, SQmSkinSourceData &Data, const I
 	return true;
 }
 
-bool SQmSkinSourceData::UploadNext(IGraphics &Graphics, CSkin &Skin, size_t *pPreparedBytes)
+bool SQmSkinSourceData::UploadNext(IGraphics &Graphics, CSkin &Skin, size_t *pPreparedBytes, bool AllowDefer)
 {
-	return m_pPreparedTextures && m_pPreparedTextures->UploadNext(Graphics, Skin, m_UploadSlot, m_Info, m_InfoGrayscale, g_pData->m_aSprites, pPreparedBytes);
+	return m_pPreparedTextures && m_pPreparedTextures->UploadNext(Graphics, Skin, m_UploadSlot, m_Info, m_InfoGrayscale, g_pData->m_aSprites, pPreparedBytes, AllowDefer);
 }
 
 void SQmSkinSourceData::ReadLastModified(IStorage *pStorage, const char *pPath, int StorageType)
@@ -269,17 +297,26 @@ void CQmSkinDownloadJob::Run()
 			Decoded = QmSkinPixels::LoadFile(*m_pStorage, aPath, IStorage::TYPE_SAVE, Data.m_Info, this);
 		else
 		{
-			// 摘要与解码必须来自同一份文件内容，不能在两次打开之间被替换。
-			void *pPngData = nullptr;
-			unsigned PngSize = 0;
-			const bool Read = State() != STATE_ABORTED && m_pStorage->ReadFile(aPath, IStorage::TYPE_SAVE, &pPngData, &PngSize);
-			const std::unique_ptr<void, decltype(&free)> pFile(pPngData, free);
-			if(!Read)
+			// 可比对的小文件只打开一次。超出响应上限的旧本地皮肤仍能加载，直接流式解码。
+			std::unique_ptr<void, decltype(&io_close)> File(m_pStorage->OpenFile(aPath, IOFLAG_READ, IStorage::TYPE_SAVE), io_close);
+			if(!File || State() == STATE_ABORTED)
 				return;
-			if(State() != STATE_ABORTED)
-				Decoded = CImageLoader::LoadPng(pFile.get(), PngSize, aPath, Data.m_Info);
-			if(Decoded && PngSize <= CQmSkinDownloadSession::MAX_RESPONSE_SIZE && State() != STATE_ABORTED)
-				CacheDigest = sha256(pFile.get(), PngSize);
+			const int64_t Size = io_length(File.get());
+			if(Size < 0 || Size > static_cast<int64_t>(CQmSkinDownloadSession::MAX_RESPONSE_SIZE))
+			{
+				int Incompatible = 0;
+				Decoded = CImageLoader::LoadPng(File.release(), aPath, Data.m_Info, Incompatible);
+			}
+			else
+			{
+				const unsigned Bytes = static_cast<unsigned>(Size);
+				std::unique_ptr<void, decltype(&free)> pPng(malloc(Bytes + 1), free);
+				if(!pPng || io_read(File.get(), pPng.get(), Bytes + 1) != Bytes || io_error(File.get()) != 0 || io_close(File.release()) != 0 || State() == STATE_ABORTED)
+					return;
+				Decoded = CImageLoader::LoadPng(pPng.get(), Bytes, aPath, Data.m_Info);
+				if(Decoded && State() != STATE_ABORTED)
+					CacheDigest = sha256(pPng.get(), Bytes);
+			}
 		}
 	}
 	if(State() == STATE_ABORTED)

@@ -104,3 +104,58 @@ TEST(SkinUsageTracking, PromotionAfterFailurePublishesUsageThenRemovesBackground
 	EXPECT_TRUE(Background.empty());
 	EXPECT_FALSE(BackgroundEntry.has_value());
 }
+
+TEST(SkinUsageTracking, CurrentViewportWinsTheUploadSlotAndPriorityChangesWaitForTheNextSnapshot)
+{
+	int Older = 1, Visible = 2, Later = 3, OtherVisible = 4, BackgroundSkin = 5;
+	std::list<int *> Usage{&Older, &Visible, &Later, &OtherVisible}, Background{&BackgroundSkin};
+	std::vector<int *> Snapshot;
+	std::vector<int> Visits;
+	const auto First = [&](int *pItem) { return pItem == &Visible || pItem == &OtherVisible; };
+	const auto Stop = [&](int *pItem, bool) {
+		Visits.push_back(*pItem);
+		return false;
+	};
+	EXPECT_FALSE(QmVisitTrackedSkinUploads(Usage, Background, Snapshot, Stop, [] { return false; }, First));
+	EXPECT_EQ(Visits, (std::vector<int>{2}));
+	Visits.clear();
+	const auto Visit = [&](int *pItem, bool) {
+		Visits.push_back(*pItem);
+		if(pItem == &Visible)
+			Usage.remove(&OtherVisible);
+		return true;
+	};
+	EXPECT_TRUE(QmVisitTrackedSkinUploads(Usage, Background, Snapshot, Visit, [] { return false; }, First));
+	EXPECT_EQ(Visits, (std::vector<int>{2, 4, 1, 3, 5}));
+}
+
+TEST(SkinUsageTracking, ActiveNamesMatchTheSamePlayersBeforeAndAfterBatchIndexing)
+{
+	struct SPlayer
+	{
+		bool m_Active;
+		const char *m_aSkinName;
+	};
+	SPlayer aPlayers[16]{};
+	for(auto &Player : aPlayers)
+		Player = {true, "default"};
+	aPlayers[1] = {true, "kitty"};
+	aPlayers[5] = {false, "redstripe"};
+	aPlayers[12] = {true, ""};
+	aPlayers[15] = {true, "zebra"};
+
+	CQmActiveSkinNames<16> Batch;
+	EXPECT_FALSE(Batch.Contains(aPlayers, nullptr));
+	EXPECT_TRUE(Batch.Contains(aPlayers, "Kitty"));
+	EXPECT_TRUE(Batch.Contains(aPlayers, "KITTY"));
+	EXPECT_TRUE(Batch.Contains(aPlayers, "ZeBrA"));
+	EXPECT_TRUE(Batch.Contains(aPlayers, "default"));
+	EXPECT_FALSE(Batch.Contains(aPlayers, "redstripe"));
+	EXPECT_FALSE(Batch.Contains(aPlayers, ""));
+
+	aPlayers[1].m_Active = false;
+	aPlayers[5].m_Active = true;
+	CQmActiveSkinNames<16> Next;
+	EXPECT_FALSE(Next.Contains(aPlayers, "kitty"));
+	EXPECT_TRUE(Next.Contains(aPlayers, "RedStripe"));
+}

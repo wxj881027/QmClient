@@ -1212,6 +1212,7 @@ void CSkins::OnConsoleInit()
 
 void CSkins::OnInit()
 {
+	m_GraphicsVersion = Graphics()->GraphicsResourcesResetVersion();
 	m_RestoringSkinQueues = false;
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
 		ClampSkinQueueIndex(Dummy);
@@ -1292,8 +1293,74 @@ void CSkins::OnShutdown()
 	m_HasInitialSkinDirectoryScan = false;
 }
 
+class CSkins::CActiveSkins
+{
+	CQmActiveSkinNames<MAX_CLIENTS> m_Players;
+	const CGameClient *m_pClient;
+
+public:
+	explicit CActiveSkins(const CGameClient *pClient) :
+		m_pClient(pClient)
+	{
+	}
+
+	bool Contains(const char *pName)
+	{
+		if(!pName || !*pName)
+			return false;
+		if(str_comp_nocase(g_Config.m_ClPlayerSkin, pName) == 0 || str_comp_nocase(g_Config.m_ClDummySkin, pName) == 0)
+			return true;
+		return m_pClient && m_Players.Contains(m_pClient->m_aClients, pName);
+	}
+};
+
+void CSkins::RecoverGraphicsResources()
+{
+	m_GraphicsVersion = Graphics()->GraphicsResourcesResetVersion();
+	m_ContainerUpdateTime.reset();
+	m_SkinSourceBytes.Reset();
+	CActiveSkins Active(GameClient());
+	// 每个容器在本轮只出现一次，去重只需查重建前已排队的名称。
+	const size_t Pending = m_vSkinsTexturesUnloadedThisFrame.size();
+	for(auto &[_, pContainer] : m_Skins)
+	{
+		if(!pContainer->m_pSkin && !pContainer->m_pPendingSkin)
+			continue;
+		// 已提交的槽没有 CPU 像素，跨设备不能接着上传。尚未交出任何像素的任务可继续。
+		const bool Restart = pContainer->m_pPendingSkin && pContainer->m_pLoadJob && pContainer->m_pLoadJob->m_Data.m_UploadSlot > 0;
+		if(pContainer->m_pSkin && pContainer->Name()[0])
+		{
+			auto &vNames = m_vSkinsTexturesUnloadedThisFrame;
+			const auto End = vNames.begin() + Pending;
+			if(std::find(vNames.begin(), End, pContainer->Name()) == End)
+				vNames.emplace_back(pContainer->Name());
+		}
+		pContainer->m_pSkin.reset();
+		pContainer->m_pPendingSkin.reset();
+		pContainer->m_LoadedSource.reset();
+		pContainer->m_SettingsSourceApproxBytes = 0;
+		if(!Restart && (pContainer->m_pLoadJob || pContainer->m_pDownloadSession))
+		{
+			pContainer->SetState(CSkinContainer::EState::LOADING, pContainer->m_LoadPriority);
+			continue;
+		}
+		// 已经离开视窗的旧缓存无需全部重新解码。仍在准备或实际使用的角色按原有准入恢复。
+		const bool Visible = Active.Contains(pContainer->Name()) || m_SettingsLoadViewport.Contains(pContainer->Name());
+		const bool Requested = Restart || pContainer->m_State != CSkinContainer::EState::LOADED;
+		const auto Priority = Visible ? ESettingsResourcePriority::VISIBLE : pContainer->m_LoadPriority;
+		pContainer->SetState(CSkinContainer::EState::UNLOADED);
+		if(!pContainer->IsAlwaysLoaded() && (Visible || Requested))
+			pContainer->SetState(CSkinContainer::EState::BACKGROUND_REQUESTED, Priority);
+	}
+	// 默认与特殊角色需要立即可绘制。其余条目沿用原有优先级、并发数和内存准入。
+	for(const char *pName : {"default", "x_ninja", "x_spec"})
+		LoadSkinDirect(pName);
+}
+
 void CSkins::OnUpdate()
 {
+	if(m_GraphicsVersion != Graphics()->GraphicsResourcesResetVersion())
+		RecoverGraphicsResources();
 	const bool PerfEnabled = QmPerfEnabled();
 	CPerfTimer StageTimer(PerfEnabled);
 	auto LogStage = [&](const char *pStage) {
@@ -1579,26 +1646,7 @@ void CSkins::PrepareSettingsThroughputForFrame()
 	}
 }
 
-bool CSkins::SkinNameInActiveUse(const char *pSkinName) const
-{
-	if(pSkinName == nullptr || pSkinName[0] == '\0')
-		return false;
-	if(g_Config.m_ClPlayerSkin[0] != '\0' && str_comp_nocase(g_Config.m_ClPlayerSkin, pSkinName) == 0)
-		return true;
-	if(g_Config.m_ClDummySkin[0] != '\0' && str_comp_nocase(g_Config.m_ClDummySkin, pSkinName) == 0)
-		return true;
-	if(GameClient() == nullptr)
-		return false;
-	for(const auto &Client : GameClient()->m_aClients)
-	{
-		if(Client.m_Active && Client.m_aSkinName[0] != '\0' &&
-			str_comp_nocase(Client.m_aSkinName, pSkinName) == 0)
-			return true;
-	}
-	return false;
-}
-
-void CSkins::ReleaseSettingsSkinRequest(const char *pSkinName)
+void CSkins::ReleaseSettingsSkinRequest(const char *pSkinName, CActiveSkins &Active)
 {
 	if(pSkinName == nullptr || pSkinName[0] == '\0')
 		return;
@@ -1610,7 +1658,7 @@ void CSkins::ReleaseSettingsSkinRequest(const char *pSkinName)
 		pSkinContainer->m_State == CSkinContainer::EState::PENDING ||
 		pSkinContainer->m_State == CSkinContainer::EState::LOADING ||
 		pSkinContainer->m_State == CSkinContainer::EState::BACKGROUND_REQUESTED;
-	if(!SettingsSkinShouldReleaseViewportRequest(false, SkinNameInActiveUse(pSkinContainer->Name()),
+	if(!SettingsSkinShouldReleaseViewportRequest(false, Active.Contains(pSkinContainer->Name()),
 		   pSkinContainer->IsAlwaysLoaded(), pSkinContainer->m_LoadPriority, PendingOrLoading))
 		return;
 	pSkinContainer->SetState(CSkinContainer::EState::UNLOADED);
@@ -1618,19 +1666,21 @@ void CSkins::ReleaseSettingsSkinRequest(const char *pSkinName)
 
 void CSkins::ReleaseSettingsSkinLoadRequests()
 {
+	CActiveSkins Active(GameClient());
 	for(const std::string &SkinName : m_SettingsLoadViewport.PublishedNames())
-		ReleaseSettingsSkinRequest(SkinName.c_str());
+		ReleaseSettingsSkinRequest(SkinName.c_str(), Active);
 }
 
 void CSkins::SetSettingsVisibleSkinLoads(std::vector<std::string> Names, bool MeasurementOnly)
 {
-	const std::vector<std::string> vPreviousNames = m_SettingsLoadViewport.PublishedNames();
+	// 发布成功后 Publish 通过交换把旧视窗归还给调用方，稳定帧和测量不复制名称列表。
 	if(!m_SettingsLoadViewport.Publish(std::move(Names), MeasurementOnly))
 		return;
-	for(const std::string &SkinName : vPreviousNames)
+	CActiveSkins Active(GameClient());
+	for(const std::string &SkinName : Names)
 	{
 		if(!m_SettingsLoadViewport.Contains(SkinName))
-			ReleaseSettingsSkinRequest(SkinName.c_str());
+			ReleaseSettingsSkinRequest(SkinName.c_str(), Active);
 	}
 }
 
@@ -1832,6 +1882,7 @@ void CSkins::UpdateUnloadSkins(CSkinLoadingStats &Stats)
 	size_t NumToUnload = CountFuseExceeded ?
 				     std::min<size_t>(Stats.m_NumPending + Stats.m_NumLoading - (size_t)CountFuseLimit, 16) :
 				     16;
+	CActiveSkins Active(GameClient());
 	auto TryUnloadContainer = [&](CSkinContainer *pSkinContainer) {
 		if(pSkinContainer->m_State != CSkinContainer::EState::PENDING &&
 			pSkinContainer->m_State != CSkinContainer::EState::LOADED)
@@ -1843,8 +1894,8 @@ void CSkins::UpdateUnloadSkins(CSkinLoadingStats &Stats)
 			return false;
 		}
 		const std::chrono::nanoseconds TimeUnused = UnloadStart - pSkinContainer->m_LastLoadRequest.value();
-		if(DeviceBudgetExceeded && (pSkinContainer->m_AlwaysLoaded || SkinNameInActiveUse(pSkinContainer->Name()) ||
-						 m_SettingsLoadViewport.Contains(pSkinContainer->Name())))
+		if(DeviceBudgetExceeded && (pSkinContainer->m_AlwaysLoaded || Active.Contains(pSkinContainer->Name()) ||
+						   m_SettingsLoadViewport.Contains(pSkinContainer->Name())))
 			return false;
 		if(!DeviceBudgetExceeded &&
 			TimeUnused < (pSkinContainer->m_State == CSkinContainer::EState::LOADED ? MIN_UNLOAD_TIME_LOADED : MIN_UNLOAD_TIME_PENDING))
@@ -2467,10 +2518,10 @@ CSkins::ESkinProcessResult CSkins::DrainSettingsSkinPreviewUpload(CSkinContainer
 		}
 		size_t PreparedBytes = 0;
 		const auto UploadStart = time_get_nanoseconds();
-		const bool Uploaded = Data.UploadNext(*Graphics(), *pSkinContainer->m_pPendingSkin, &PreparedBytes);
+		const bool Uploaded = Data.UploadNext(*Graphics(), *pSkinContainer->m_pPendingSkin, &PreparedBytes, true);
 		m_SkinUploadFrameBudget.RecordUpload(time_get_nanoseconds() - UploadStart, Uploaded, PreparedBytes);
 		if(!Uploaded)
-			return FailUpload();
+			return Prepared.Deferred() ? ESkinProcessResult::BREAK_UPLOAD : FailUpload();
 		SkinPreviewUploadBudget.Commit();
 	}
 
@@ -2553,7 +2604,13 @@ void CSkins::UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseco
 	const auto DeferBackground = [&] {
 		return SettingsSkinFinalizeShouldDeferBackgroundSweep(ProcessedHighPrioritySkin, SkinsProcessedThisFrame, MaxSkinsPerFrame);
 	};
-	if(!QmVisitTrackedSkinUploads(m_SkinsUsageList, m_SkinsBackgroundList, m_vpSkinUsageSnapshot, Finalize, DeferBackground))
+	const bool TeeActive = ActiveSettingsTeePage(GameClient());
+	const auto First = [&](const CSkinContainer *pContainer) {
+		if(!pContainer->m_pLoadJob)
+			return false;
+		return TeeActive ? m_SettingsLoadViewport.Contains(pContainer->Name()) : pContainer->m_LoadPriority == ESettingsResourcePriority::VISIBLE;
+	};
+	if(!QmVisitTrackedSkinUploads(m_SkinsUsageList, m_SkinsBackgroundList, m_vpSkinUsageSnapshot, Finalize, DeferBackground, First))
 		return;
 
 	if(SkinsProcessedThisFrame >= MaxSkinsPerFrame)
@@ -2603,6 +2660,8 @@ void CSkins::RefreshEventSkins()
 
 void CSkins::Refresh(TSkinLoadedCallback &&SkinLoadedCallback)
 {
+	if(m_GraphicsVersion != Graphics()->GraphicsResourcesResetVersion())
+		RecoverGraphicsResources();
 	if(m_pSkinDirectoryScanJob)
 	{
 		m_pSkinDirectoryScanJob->Abort();

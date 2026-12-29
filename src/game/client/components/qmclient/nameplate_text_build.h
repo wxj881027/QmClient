@@ -13,7 +13,7 @@ class CQmNameplateTextContext
 {
 	TTextRender &m_Text;
 	TGraphics &m_Graphics;
-	unsigned m_PreviousFlags;
+	unsigned m_PreviousFlags = 0;
 	float m_aScreen[4]{};
 	bool m_MapEnabled;
 	bool m_FlagsTouched = false;
@@ -27,11 +27,7 @@ class CQmNameplateTextContext
 
 public:
 	CQmNameplateTextContext(TTextRender &Text, TGraphics &Graphics, bool MapEnabled) :
-		m_Text(Text), m_Graphics(Graphics), m_PreviousFlags(Text.GetRenderFlags()), m_MapEnabled(MapEnabled)
-	{
-		if(m_MapEnabled)
-			m_Graphics.GetScreen(&m_aScreen[0], &m_aScreen[1], &m_aScreen[2], &m_aScreen[3]);
-	}
+		m_Text(Text), m_Graphics(Graphics), m_MapEnabled(MapEnabled) {}
 	CQmNameplateTextContext(const CQmNameplateTextContext &) = delete;
 	CQmNameplateTextContext &operator=(const CQmNameplateTextContext &) = delete;
 	~CQmNameplateTextContext()
@@ -44,9 +40,15 @@ public:
 		{
 		}
 	}
+	// 一块名牌共用一套烘焙映射和标志。只在第一个未命中部件上保存并切换，整块命中不触碰后端。
 	template<typename TMap>
 	void Apply(unsigned Flags, TMap &&Map)
 	{
+		if(m_FlagsTouched)
+			return;
+		m_PreviousFlags = m_Text.GetRenderFlags();
+		if(m_MapEnabled)
+			m_Graphics.GetScreen(&m_aScreen[0], &m_aScreen[1], &m_aScreen[2], &m_aScreen[3]);
 		m_FlagsTouched = true;
 		m_Text.SetRenderFlags(Flags);
 		if(m_MapEnabled)

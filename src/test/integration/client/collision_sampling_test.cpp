@@ -105,6 +105,43 @@ TEST_F(CollisionSampling, FrontDeathUnderSolidAndCenterOnlyPenaltyRemainDistinct
 	EXPECT_FALSE(m_Collision.HasDeathAtCorners(vec2(16, 16), vec2(9, -9)));
 }
 
+TEST_F(CollisionSampling, GroundFeetKeepBothRoundedEdgesAndRequireSolidTiles)
+{
+	m_Map.SetGameTile(1, 1, TILE_NOHOOK);
+	Initialize();
+	EXPECT_FALSE(m_Collision.IsOnGround(vec2(17.5f, 12.49f), 28));
+	EXPECT_FALSE(m_Collision.IsOnGround(vec2(17.49f, 12.5f), 28));
+	EXPECT_TRUE(m_Collision.IsOnGround(vec2(17.5f, 12.5f), 28));
+	EXPECT_TRUE(m_Collision.IsOnGround(vec2(77.49f, 12.5f), 28));
+	EXPECT_FALSE(m_Collision.IsOnGround(vec2(77.5f, 12.5f), 28));
+	m_Collision.SetCollisionAt(48, 48, TILE_NOLASER);
+	EXPECT_FALSE(m_Collision.IsOnGround(vec2(48, 29), 28));
+}
+
+TEST_F(CollisionSampling, DoorLineExcludesItsTailAndNeverWritesTheObstacleCell)
+{
+	m_Map.SetGameTile(2, 0, TILE_NOHOOK);
+	Initialize();
+	const auto Door = [&](int Index) {
+		CDoorTile Tile{};
+		m_Collision.GetDoorTile(Index, &Tile);
+		return Tile.m_Number;
+	};
+	const vec2 Start(16, 16), Direction(1, 0);
+	m_Collision.SetDoorCollisionLine(Start, Direction, 17, TILE_STOPA, 1);
+	EXPECT_EQ(Door(0), 1);
+	EXPECT_EQ(Door(1), 0);
+	m_Collision.SetDoorCollisionLine(Start, Direction, 18, TILE_STOPA, 2);
+	EXPECT_EQ(Door(1), 2);
+	m_Collision.SetDoorCollisionAt(80, 16, TILE_STOPA, 0, 3);
+	m_Collision.SetDoorCollisionLine(Start, Direction, 160, TILE_STOPA, 256);
+	EXPECT_EQ(Door(0), 2);
+	m_Collision.SetDoorCollisionLine(Start, Direction, 160, TILE_AIR, 0);
+	EXPECT_EQ(Door(0), 0);
+	EXPECT_EQ(Door(1), 0);
+	EXPECT_EQ(Door(2), 3);
+}
+
 TEST_F(CollisionSampling, GroundProbeCombinesDirectionsAndOnlyTheCenterCanBeOverridden)
 {
 	m_Map.SetGameTile(1, 2, TILE_STOP);

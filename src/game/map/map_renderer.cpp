@@ -22,10 +22,15 @@ void CMapRenderer::Clear()
 	for(auto &pLayer : m_vpRenderLayers)
 		if(pLayer)
 			pLayer->Unload();
-	m_vGroups.clear();
-	m_vpRenderLayers.clear();
+	// 全部卸载成功后才释放数组，失败时保留原来的重试路径。
+	std::vector<SRenderGroup>().swap(m_vGroups);
+	std::vector<std::unique_ptr<CRenderLayer>>().swap(m_vpRenderLayers);
 	m_pSharedSurfaceTopology.reset();
-	m_pFirstWorldTile = nullptr;
+	m_BackgroundGroups = {};
+	m_ForegroundGroups = {};
+	m_NumBackgroundLayers = 0;
+	m_FirstWorldTile.reset();
+	m_LayersStart = 0;
 	m_pSurfaceGame = nullptr;
 	m_pSurfaceFront = nullptr;
 	m_pLoadEnvelopeManager.reset();
@@ -74,6 +79,14 @@ void CMapRenderer::BeginLoad(ERenderType Type, CLayers *pLayers, IMapImages *pMa
 		if((Type == ERenderType::RENDERTYPE_BACKGROUND || Type == ERenderType::RENDERTYPE_BACKGROUND_FORCE) && CountPassedGameLayer)
 			break;
 	}
+	if(pLayers->Map() && m_LoadTotalWork > 0)
+	{
+		int LayersCount = 0;
+		pLayers->Map()->GetType(MAPITEMTYPE_LAYER, &m_LayersStart, &LayersCount);
+		if(LayersCount > 0)
+			m_vpRenderLayers.reserve(std::min(m_LoadTotalWork, LayersCount));
+		m_vGroups.reserve(std::min(m_LoadTotalWork, pLayers->NumGroups()));
+	}
 	if(m_LoadTotalWork == 0 && m_LoadCallback.has_value())
 		(*m_LoadCallback)(1, 1);
 }
@@ -89,8 +102,6 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 	}
 
 	MaxLayers = std::max(MaxLayers, 1);
-	int LayersStart, LayersCount;
-	m_pLoadLayers->Map()->GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersCount);
 	int ProcessedLayers = 0;
 	// 首轮至少推进一个位置，后续扫描都检查截止时间。
 	for(bool WithinDeadline = true;
@@ -124,8 +135,7 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 
 			if(m_vGroups.empty() || m_vGroups.back().m_View.GetGroup() != m_LoadGroupId)
 			{
-				const size_t First = m_vpRenderLayers.size();
-				m_vGroups.push_back({CRenderLayerGroup(m_LoadGroupId, pGroup), First, First});
+				m_vGroups.push_back({CRenderLayerGroup(m_LoadGroupId, pGroup), {}, {}, {}});
 				m_vGroups.back().m_View.CRenderComponent::OnInit(this);
 			}
 
@@ -189,7 +199,7 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 			}
 			else if(pLayer->m_Type == LAYERTYPE_QUADS)
 			{
-				auto *pQuadLayer = MapRenderItems::QuadLayer(*m_pLoadLayers->Map(), LayersStart + pGroup->m_StartLayer + m_LoadLayerId);
+				auto *pQuadLayer = MapRenderItems::QuadLayer(*m_pLoadLayers->Map(), m_LayersStart + pGroup->m_StartLayer + m_LoadLayerId);
 				if(pQuadLayer != nullptr)
 					pRenderLayer = std::make_unique<CRenderLayerQuads>(m_LoadGroupId, m_LoadLayerId, pLayer->m_Flags, pQuadLayer);
 			}
@@ -198,8 +208,8 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 				pRenderLayer->OnInit(Graphics(), TextRender(), RenderMap(), m_pLoadEnvelopeManager, m_pLoadLayers->Map(), m_pLoadImages, m_TileAndQuadBuffering);
 				if(pRenderLayer->IsValid())
 				{
-					if(!m_pFirstWorldTile && pLayer->m_Type == LAYERTYPE_TILES && pGroup->m_ParallaxX == 100 && pGroup->m_ParallaxY == 100)
-						m_pFirstWorldTile = pRenderLayer.get();
+					if(!m_FirstWorldTile && pLayer->m_Type == LAYERTYPE_TILES && pGroup->m_ParallaxX == 100 && pGroup->m_ParallaxY == 100)
+						m_FirstWorldTile = m_vpRenderLayers.size();
 					m_LayerTask = pRenderLayer->Prepare();
 					m_pPreparingLayer = std::move(pRenderLayer);
 				}
@@ -250,8 +260,15 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 		}
 
 		// 无绘制内容的位置只保留空槽，调试裁剪叠加仍能按原始图层顺序显示。
+		const size_t Index = m_vpRenderLayers.size();
 		m_vpRenderLayers.push_back(std::move(m_pPreparingLayer));
-		m_vGroups.back().m_End = m_vpRenderLayers.size();
+		auto &Group = m_vGroups.back();
+		Group.m_All.Include(Index);
+		(m_LoadPassedGameLayer ? m_ForegroundGroups : m_BackgroundGroups).Include(m_vGroups.size() - 1);
+		if(!m_LoadPassedGameLayer)
+			m_NumBackgroundLayers = Index + 1;
+		if(const auto &pLayer = m_vpRenderLayers.back())
+			(pLayer->IsDesignLayer() ? Group.m_Design : Group.m_Entities).Include(Index);
 		++m_LoadLayerId;
 		++m_LoadCompletedWork;
 		if(m_LoadCallback.has_value())
@@ -284,28 +301,59 @@ void CMapRenderer::Render(const CRenderLayerParams &Params, const std::function<
 			0, 0, Graphics()->GameScreenAspect(), Params.m_Zoom, aInterface.data());
 	};
 	UpdateInterface();
+	// 同一份完整地图可在主视图、小窗和预览中切换通道。只复用层序，投影和裁剪仍取当前相机。
+	const bool Foreground = Params.m_RenderType == RENDERTYPE_FOREGROUND;
+	const bool FullDesign = Params.m_RenderType == RENDERTYPE_FULL_DESIGN;
+	const bool ForceBackground = Params.m_RenderType == RENDERTYPE_BACKGROUND_FORCE;
+	const size_t PassFirst = Foreground ? m_NumBackgroundLayers : 0;
+	const size_t PassEnd = (FullDesign || Foreground) ? m_vpRenderLayers.size() : m_NumBackgroundLayers;
+	const bool Design = Params.m_EntityOverlayVal != 100 || ForceBackground;
+	const bool Entities = Params.m_EntityOverlayVal && !FullDesign && !ForceBackground;
 	bool DrewBeforeTiles = false;
 	bool DeferredGameOutlines = false;
-	for(auto &Group : m_vGroups)
+	const SLayerRange Groups = (FullDesign || Params.m_DebugRenderGroupClips) ?
+					   SLayerRange{0, m_vGroups.size()} :
+					   (Foreground ? m_ForegroundGroups : m_BackgroundGroups);
+	for(size_t GroupIndex = Groups.m_First; GroupIndex < Groups.m_End; ++GroupIndex)
 	{
-		// 投影只能在本次相机调用内共享。主视图、小窗和离线预览可能使用不同宽高比。
+		auto &Group = m_vGroups[GroupIndex];
+		const size_t First = std::max(Group.m_All.m_First, PassFirst);
+		const size_t End = std::min(Group.m_All.m_End, PassEnd);
+		const bool HasCallback = BeforeWorldTiles && m_FirstWorldTile && *m_FirstWorldTile >= First && *m_FirstWorldTile < End;
+		SLayerRange Range = Group.m_All;
 		bool Visible = false;
 		if(!Params.m_DebugRenderGroupClips)
 		{
+			// 首个世界图块即使被隐藏，也要保留它前面的插入点。
+			if(!HasCallback)
+			{
+				if(!Design && !Entities)
+					continue;
+				if(!Design || !Entities)
+					Range = Design ? Group.m_Design : Group.m_Entities;
+			}
+			Range.m_First = std::max(Range.m_First, First);
+			Range.m_End = std::min(Range.m_End, End);
+			if(Range.m_First >= Range.m_End)
+				continue;
 			Visible = Group.m_View.ApplyView(Params, aInterface);
-			if(!Visible && (!BeforeWorldTiles || DrewBeforeTiles || !m_pFirstWorldTile || m_pFirstWorldTile->GetGroup() != Group.m_View.GetGroup()))
+			if(!Visible && !HasCallback)
 				continue;
 		}
-		for(size_t i = Group.m_First; i < Group.m_End; ++i)
+		for(size_t i = Range.m_First; i < Range.m_End; ++i)
 		{
-			// 旧的调试绘制在每层的两次裁剪判定中各叠加一次，保持其颜色和顺序。
+			// 调试模式在所有原始位置叠加裁剪框，包括空槽和当前通道之外的图层。
 			if(Params.m_DebugRenderGroupClips)
+			{
 				Visible = Group.m_View.DoRender(Params) && Group.m_View.ApplyView(Params, aInterface);
+				if(i < First || i >= End)
+					continue;
+			}
 			const auto &pRenderLayer = m_vpRenderLayers[i];
-			if(!pRenderLayer || !MapRenderLayerInPass(Params.m_RenderType, pRenderLayer->GetGroup(), pRenderLayer->GetLayer(), m_GameGroupId, m_GameLayerId))
+			if(!pRenderLayer)
 				continue;
 
-			if(BeforeWorldTiles && pRenderLayer.get() == m_pFirstWorldTile)
+			if(HasCallback && i == *m_FirstWorldTile)
 			{
 				Graphics()->ClipDisable();
 				Graphics()->MapScreenToGameInterface(Params.m_Center.x, Params.m_Center.y, Params.m_Zoom);

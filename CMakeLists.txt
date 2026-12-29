@@ -3610,6 +3610,7 @@ if(CLIENT)
     sound_buffer.h
     keynames.cpp
     keynames.h
+    network_wait.h
     notifications.cpp
     notifications.h
     serverbrowser.cpp
@@ -4536,6 +4537,7 @@ if(CLIENT)
     components/qmclient/scripting.h
     components/qmclient/skin_download_session.h
     components/qmclient/skin_name_index.h
+    components/qmclient/skin_part_plan.h
     components/qmclient/skin_pixel_prepare.h
     components/qmclient/skin_prepared_textures.h
     components/qmclient/skin_prepared_visuals.h
@@ -5762,6 +5764,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/engine/map_download_file_test.cpp
     src/test/integration/engine/message_repack_test.cpp
     src/test/integration/engine/client_snapshot_ticks_test.cpp
+    src/test/unit/engine/network_wait_test.cpp
     src/test/unit/engine/snapshot_assembly_test.cpp
     src/test/unit/engine/map_download_progress_test.cpp
     src/test/unit/engine/qm_background_refresh_test.cpp

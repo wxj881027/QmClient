@@ -389,3 +389,22 @@ TEST_F(CNameplateDensityTest, MultiViewRetainsSufficientSamplingWhileZooming)
 	EXPECT_GE(m_Density.Ratio() * 2.0f, 2.0f);
 	EXPECT_EQ(m_Budget, 10);
 }
+
+TEST(QmNameplateMultiView, SharingFollowsPhysicalSamplingInsteadOfLocalRevision)
+{
+	CQmNameplateDensity Primary, Frame;
+	int Budget = 1;
+	const float Grid = std::log(2.f);
+	ASSERT_TRUE(Primary.Update(1.f, 1.f, Grid, false, 1, 1, Budget));
+	ASSERT_TRUE(Frame.Update(1.f, 2.f, Grid, false, 1, 1, Budget));
+	ASSERT_FLOAT_EQ(Primary.Ratio(), Frame.Ratio());
+	EXPECT_EQ(Primary.Revision(), Frame.Revision());
+	EXPECT_FALSE(Primary.SameSampling(Frame));
+
+	EXPECT_FALSE(Primary.Update(1.f, 2.f, Grid, false, 1, 1, Budget));
+	EXPECT_FALSE(Primary.SameSampling(Frame));
+	Budget = 1;
+	ASSERT_TRUE(Primary.Update(1.f, 2.f, Grid, false, 1, 1, Budget));
+	EXPECT_NE(Primary.Revision(), Frame.Revision());
+	EXPECT_TRUE(Primary.SameSampling(Frame));
+}
