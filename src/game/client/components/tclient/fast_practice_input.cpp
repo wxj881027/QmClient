@@ -218,6 +218,8 @@ int CFastPractice::SnapServerInput(int *pData, bool Dummy, bool Force)
 	CNetObj_PlayerInput Input;
 	if(!m_InputLock.TakeServerInput(Slot, Force && (!Dummy || !g_Config.m_ClDummyHammer), Input))
 		return 0;
+	if(qm_mobile_spectator::PlatformSupported() && qm_mobile_spectator::Enabled())
+		qm_mobile_spectator::NeutralizeGameplayInput(Input, Input);
 	mem_copy(pData, &Input, sizeof(Input));
 	return sizeof(Input);
 }

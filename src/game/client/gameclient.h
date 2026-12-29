@@ -1032,7 +1032,10 @@ public:
 	void OnActivateEditor() override;
 	void OnDummySwap() override;
 	SInputSample OnSnapInput(int *pData, bool Dummy, bool Force) override;
-	void PrepareInputForSend(int *pData, int Size, bool Dummy) override;
+	bool SpectatorInputOnly() const
+	{
+		return qm_mobile_spectator::PlatformSupported() && qm_mobile_spectator::Enabled() && !m_FastPractice.Enabled();
+	}
 	void OnShutdown() override;
 	void OnEnterGame() override;
 	void OnRconType(bool UsernameReq) override;

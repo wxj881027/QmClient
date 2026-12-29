@@ -600,7 +600,9 @@ TEST(QmMobileSpectator, GameplayInputIsReleasedWithoutLosingCameraAndChatFlags)
 	Input.m_TargetX = 123;
 	Input.m_TargetY = 456;
 	Input.m_PlayerFlags = PLAYERFLAG_CHATTING | PLAYERFLAG_SPEC_CAM;
-	NeutralizeGameplayInput(Input);
+	CNetObj_PlayerInput Previous{};
+	Previous.m_Fire = 63;
+	NeutralizeGameplayInput(Input, Previous);
 	EXPECT_EQ(Input.m_Direction, 0);
 	EXPECT_EQ(Input.m_Jump, 0);
 	EXPECT_EQ(Input.m_Hook, 0);
@@ -611,8 +613,30 @@ TEST(QmMobileSpectator, GameplayInputIsReleasedWithoutLosingCameraAndChatFlags)
 	EXPECT_EQ(Input.m_TargetX, 123);
 	EXPECT_EQ(Input.m_TargetY, 456);
 	EXPECT_EQ(Input.m_PlayerFlags, PLAYERFLAG_CHATTING | PLAYERFLAG_SPEC_CAM);
-	NeutralizeGameplayInput(Input);
+	NeutralizeGameplayInput(Input, Input);
 	EXPECT_EQ(Input.m_Fire, 0);
+}
+
+TEST(QmMobileSpectator, SuppressedGameplayCannotAdvanceNonzeroServerCounters)
+{
+	CNetObj_PlayerInput Previous{};
+	Previous.m_Fire = 12;
+	Previous.m_NextWeapon = 21;
+	Previous.m_PrevWeapon = 62;
+	for(int i = 0; i < 3; ++i)
+	{
+		auto Input = Previous;
+		Input.m_Fire += 2;
+		Input.m_NextWeapon = 27;
+		Input.m_PrevWeapon = 3;
+		Input.m_TargetX = 18 + i;
+		NeutralizeGameplayInput(Input, Previous);
+		EXPECT_EQ(Input.m_Fire, 12);
+		EXPECT_EQ(Input.m_NextWeapon, 22);
+		EXPECT_EQ(Input.m_PrevWeapon, 62);
+		EXPECT_EQ(Input.m_TargetX, 18 + i);
+		Previous = Input;
+	}
 }
 
 TEST(QmMobileTouchRules, OutsideTapOnlyClosesForShortStillTap)

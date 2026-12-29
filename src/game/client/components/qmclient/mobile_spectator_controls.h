@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_MOBILE_SPECTATOR_CONTROLS_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_MOBILE_SPECTATOR_CONTROLS_H
 
+#include "input_state.h"
 #include "mobile_vote_bar.h"
 
 #include <base/detect.h>
@@ -237,15 +238,14 @@ namespace qm_mobile_spectator
 		return Direction * (1000.0f * Zoom * std::clamp(FrameTime, 0.0f, 0.05f));
 	}
 
-	inline void NeutralizeGameplayInput(CNetObj_PlayerInput &Input)
+	// 观战期间的操作不能推进服务器计数。只松开上一包持有的键，保留本次镜头和界面标志。
+	inline void NeutralizeGameplayInput(CNetObj_PlayerInput &Input, const CNetObj_PlayerInput &Previous)
 	{
 		Input.m_Direction = 0;
 		Input.m_Jump = 0;
 		Input.m_Hook = 0;
-		Input.m_Fire = (Input.m_Fire + (Input.m_Fire & 1)) & INPUT_STATE_MASK;
 		Input.m_WantedWeapon = 0;
-		Input.m_NextWeapon = 0;
-		Input.m_PrevWeapon = 0;
+		SQmInputCounters::From(Previous).Released().Store(Input);
 	}
 
 	class CTouchState

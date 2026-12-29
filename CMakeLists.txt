@@ -3576,6 +3576,7 @@ if(CLIENT)
     ghost.cpp
     ghost.h
     game_ping.h
+    input_packet.h
     input_ring.h
     input_timing.h
     prediction_timeline.h
@@ -5880,6 +5881,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/engine/friends_revision_test.cpp
     src/test/unit/engine/friends_identity_test.cpp
     src/test/unit/engine/friends_pin_test.cpp
+    src/test/unit/engine/input_packet_test.cpp
     src/test/unit/engine/input_ring_test.cpp
     src/test/integration/engine/friends_pin_persistence_test.cpp
     src/test/integration/engine/friends_note_persistence_test.cpp

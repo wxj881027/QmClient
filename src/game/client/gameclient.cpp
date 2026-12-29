@@ -1951,7 +1951,7 @@ bool CGameClient::UpdateLocalPrediction()
 bool CGameClient::UpdatePredictionInputs()
 {
 	// 先取样再合并请求。不能让同一帧的切换、快照和按键各自重演一遍旧世界。
-	const auto Preview = SInputPreview::Configured(QpiActive() && !m_IsDummySwapping);
+	const auto Preview = SpectatorInputOnly() ? SInputPreview{} : SInputPreview::Configured(QpiActive() && !m_IsDummySwapping);
 	if(Preview != m_InputPreview)
 	{
 		// 卡片、控制台和绑定都可在两份快照之间切换。不要用新时刻读取旧模式的预览。
@@ -3368,12 +3368,6 @@ void CGameClient::FormatStreamerVoteText(const char *pText, char *pBuf, int BufS
 		AppendVoteText(pBuf, BufSize, Length, pCursor, 1);
 		++pCursor;
 	}
-}
-
-void CGameClient::PrepareInputForSend(int *pData, int Size, bool)
-{
-	if(qm_mobile_spectator::Enabled() && Size >= (int)sizeof(CNetObj_PlayerInput))
-		qm_mobile_spectator::NeutralizeGameplayInput(*reinterpret_cast<CNetObj_PlayerInput *>(pData));
 }
 
 void CGameClient::OnRelease()

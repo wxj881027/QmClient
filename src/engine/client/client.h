@@ -62,6 +62,7 @@ class CQmPerfFileSwitchLogger;
 class CDemoEdit;
 class IDemoRecorder;
 class CMsgPacker;
+class CPacker;
 class CUnpacker;
 class IConfigManager;
 class IDiscord;
@@ -454,6 +455,7 @@ private:
 	void PollMapLoad();
 	int MaxLatencyTicks() const;
 	int SendMsgImpl(int Conn, CMsgPacker *pMsg, int Flags, int64_t *pSentAt);
+	int SendPacked(int Conn, const CPacker &Pack, int Flags, int64_t *pSentAt, ENetSubmission Submission);
 	void ResetAutoPredictionMargin();
 	void PublishPredictionFrame(int64_t Now);
 	std::chrono::nanoseconds ChoosePredictionMargin(int Conn, int64_t Now, int64_t WithoutMargin, int64_t GameTime);

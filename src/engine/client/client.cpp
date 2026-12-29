@@ -6,6 +6,7 @@
 #include "demoedit.h"
 #include "frame_pacer.h"
 #include "friends.h"
+#include "input_packet.h"
 #include "ios_socket_recovery.h"
 #include "map_download_request.h"
 #include "map_download_resolver.h"
@@ -873,17 +874,19 @@ int CClient::SendMsgImpl(int Conn, CMsgPacker *pMsg, int Flags, int64_t *pSentAt
 {
 	if(pSentAt)
 		*pSentAt = -1;
-	CNetChunk Packet;
-
 	if(State() == IClient::STATE_OFFLINE)
 		return -1;
 
-	// repack message (inefficient)
 	CPacker Pack;
 	if(!client_message::Repack(*pMsg, Pack, IsSixup(), g_UuidManager, Flags))
 		return -1;
+	const bool Input = pMsg->m_System && pMsg->m_MsgId == NETMSG_INPUT && (Flags & MSGFLAG_FLUSH);
+	return SendPacked(Conn, Pack, Flags, pSentAt, Input ? ENetSubmission::PLAYER_INPUT : ENetSubmission::STANDARD);
+}
 
-	mem_zero(&Packet, sizeof(CNetChunk));
+int CClient::SendPacked(int Conn, const CPacker &Pack, int Flags, int64_t *pSentAt, ENetSubmission Submission)
+{
+	CNetChunk Packet{};
 	Packet.m_ClientId = 0;
 	Packet.m_pData = Pack.Data();
 	Packet.m_DataSize = Pack.Size();
@@ -905,10 +908,7 @@ int CClient::SendMsgImpl(int Conn, CMsgPacker *pMsg, int Flags, int64_t *pSentAt
 	}
 
 	if(!(Flags & MSGFLAG_NOSEND))
-	{
-		const bool Input = pMsg->m_System && pMsg->m_MsgId == NETMSG_INPUT && (Flags & MSGFLAG_FLUSH);
-		return m_aNetClient[Conn].Send(&Packet, pSentAt, Input ? ENetSubmission::PLAYER_INPUT : ENetSubmission::STANDARD);
-	}
+		return m_aNetClient[Conn].Send(&Packet, pSentAt, Submission);
 
 	return 0;
 }
@@ -1178,14 +1178,11 @@ int CClient::PendingResendCount() const
 
 std::optional<int64_t> CClient::SendInputPacket(int Conn, int AckTick, int InputTick, std::span<const int> Payload)
 {
-	CMsgPacker Msg(NETMSG_INPUT, true);
-	Msg.AddInt(AckTick);
-	Msg.AddInt(InputTick);
-	Msg.AddInt(static_cast<int>(Payload.size_bytes()));
-	for(int Word : Payload)
-		Msg.AddInt(Word);
+	CPacker Pack;
+	if(State() == IClient::STATE_OFFLINE || !PackClientInput(Pack, AckTick, InputTick, Payload, IsSixup(), g_UuidManager))
+		return std::nullopt;
 	int64_t SentAt = -1;
-	if(SendMsgImpl(Conn, &Msg, MSGFLAG_FLUSH, &SentAt) != 0 || SentAt < 0)
+	if(SendPacked(Conn, Pack, MSGFLAG_FLUSH, &SentAt, ENetSubmission::PLAYER_INPUT) != 0 || SentAt < 0)
 		return std::nullopt;
 	return SentAt;
 }
@@ -1230,17 +1227,8 @@ void CClient::SendInput(const CPredictionTimeline::SFrame &Frame, bool RecoveryO
 
 		if(Size)
 		{
-			auto Payload = Ring.PacketBuffer();
-			dbg_assert(Size > 0 && Size % (int)sizeof(int) == 0 && (size_t)Size <= Payload.size_bytes(), "invalid input size");
-			mem_copy(Payload.data(), pInput, (size_t)Size);
-			GameClient()->PrepareInputForSend(Payload.data(), Size, Dummy);
-			if(ViewConn != g_Config.m_ClDummy || Generation != Stream.Generation())
-				return;
+			dbg_assert(Size > 0 && Size % (int)sizeof(int) == 0 && (size_t)Size <= MAX_INPUT_SIZE * sizeof(int), "invalid input size");
 			const size_t Count = (size_t)Size / sizeof(int);
-			static constexpr size_t FLAGS_OFFSET = offsetof(CNetObj_PlayerInput, m_PlayerFlags) / sizeof(int);
-			if(Count > FLAGS_OFFSET && IsSixup())
-				Payload[FLAGS_OFFSET] = PlayerFlags_SixToSeven(Payload[FLAGS_OFFSET]);
-
 			const auto Transmit = [&](int Ack, int Tick, std::span<const int> Data) { return SendInputPacket(Conn, Ack, Tick, Data); };
 			Ring.Send(InputTick, {Frame.m_Window.m_Predicted, Frame.m_AppliedMargin}, Stream.AckTick(), Count, Transmit, Sample.m_Link);
 			// ugly workaround for dummy. we need to send input with dummy to prevent
@@ -3792,13 +3780,7 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 		const CNetObj_PlayerInput Input = {0, 0, -1};
 		const auto aInput = std::bit_cast<std::array<int, sizeof(Input) / sizeof(int)>>(Input);
 		static_assert(aInput.size() == MIN_INPUT_SIZE);
-		CMsgPacker InputMsg(NETMSG_INPUT, true);
-		InputMsg.AddInt(GameTick);
-		InputMsg.AddInt(GameTick);
-		InputMsg.AddInt(sizeof(Input));
-		for(const int Value : aInput)
-			InputMsg.AddInt(Value);
-		SendMsg(Conn, &InputMsg, MSGFLAG_FLUSH);
+		SendInputPacket(Conn, GameTick, GameTick, aInput);
 		if(!Stream.IsCurrent(Generation, GameTick))
 			return;
 	}

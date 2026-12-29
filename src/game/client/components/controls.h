@@ -136,6 +136,7 @@ private:
 	vec2 m_PressPos = vec2(0, 0);
 	CActionAim m_aActionAim[NUM_DUMMIES];
 	void StoreActionAim(int Slot, CActionAim::EAction Action);
+	int SnapSpectatorInput(int *pData, int Slot, bool Force);
 	bool SampleAim(int Slot, bool Precision, CNetObj_PlayerInput &Input) const;
 	void ClampMousePosition(vec2 &Position) const;
 	bool AcceptQpiInput() const;

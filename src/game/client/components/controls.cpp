@@ -611,10 +611,37 @@ void CControls::RebaseActions(int Slot, const SQmInputCounters &Counters, bool R
 	m_InputOwner.Rebase(Slot, m_aInputData[Slot]);
 }
 
+int CControls::SnapSpectatorInput(int *pData, int Slot, bool Force)
+{
+	const bool Local = Slot == g_Config.m_ClDummy;
+	if(!Local)
+		m_InputOwner.LeaveHammer(m_aInputData, m_aLastData);
+	const auto &Previous = m_InputOwner.Sampled(Slot);
+	auto &Physical = m_aInputData[Slot];
+	if(Local)
+		SetInputTarget(Physical, m_aMousePos[Slot]);
+	qm_mobile_spectator::NeutralizeGameplayInput(Physical, Previous);
+	const bool Changed = QmInputActionsChanged(Physical, Previous) || Physical.m_PlayerFlags != Previous.m_PlayerFlags;
+	const int64_t Now = time_get();
+	const auto Interval = (Physical.m_PlayerFlags & PLAYERFLAG_PLAYING) ? time_freq() / 25 : time_freq();
+	const bool Send = Force || Changed || (Local && Now > m_LastSendTime + Interval);
+	// 关闭观战模式后第一拍仍从已发送的按键状态开始，不能补发观战时滚过的武器。
+	RebaseActions(Slot, SQmInputCounters::From(Physical), true);
+	m_aLastData[Slot] = m_aFastInput[Slot] = Physical;
+	if(!Send)
+		return 0;
+	if(Local)
+		m_LastSendTime = Now;
+	mem_copy(pData, &Physical, sizeof(Physical));
+	return sizeof(Physical);
+}
+
 int CControls::SnapDummyInput(int *pData, bool Force)
 {
 	const int Slot = m_InputOwner.Slot();
 	const int Other = !Slot;
+	if(GameClient()->SpectatorInputOnly())
+		return SnapSpectatorInput(pData, Other, Force);
 	auto &Physical = m_aInputData[Other];
 	const auto Actions = GameClient()->m_FastPractice.BeginActionSample(Other, Physical, g_Config.m_ClDummyHammer);
 	if(g_Config.m_ClDummyHammer && !Actions.m_Blocked)
@@ -684,6 +711,9 @@ int CControls::SnapInput(int *pData, bool Force)
 	if(g_Config.m_QmNameplatePingCircle)
 		for(auto &InputData : m_aInputData)
 			InputData.m_PlayerFlags |= PLAYERFLAG_SCOREBOARD;
+
+	if(GameClient()->SpectatorInputOnly())
+		return SnapSpectatorInput(pData, Slot, Force);
 
 	// 在处理瞄准、短按和复制前结清动作，保证输入环、网络与预测使用同一组计数。
 	const auto Actions = GameClient()->m_FastPractice.BeginActionSample(Slot, m_aInputData[Slot], false);

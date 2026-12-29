@@ -159,12 +159,12 @@ TEST(QmInputRing, LocalInputLinksAreNotPacketPayloadOrTransmissionFeedback)
 	CInputRing<2, 3> Ring;
 	const SInputLink Own{true, true};
 	Ring.WriteBuffer()[0] = 61;
-	Ring.PacketBuffer()[0] = 92;
-	Ring.Send(32, {400, 5}, 27, 1, [](int Ack, int Tick, std::span<const int> Data) {
+	Ring.Send(32, {400, 5}, 27, 1, [&](int Ack, int Tick, std::span<const int> Data) {
 		EXPECT_EQ(Ack, 27);
 		EXPECT_EQ(Tick, 32);
 		EXPECT_EQ(Data.size(), 1u);
-		EXPECT_EQ(Data[0], 92);
+		EXPECT_EQ(Data[0], 61);
+		EXPECT_EQ(Data.data(), Ring.WriteBuffer());
 		return std::optional<int64_t>{}; }, Own);
 	EXPECT_EQ(Ring.LinkAt(32), Own);
 	ASSERT_NE(Ring.Latest(32), nullptr);
@@ -302,15 +302,15 @@ TEST(QmInputRing, ClockRebaseKeepsHeldControlsButDiscardsFutureAndOldFeedback)
 TEST(QmInputRing, SnapshotResyncReusesOnlyTheTransmittedInputOnceWithoutAdvancingHistory)
 {
 	CInputRing<2, 3> Ring;
-	Ring.WriteBuffer()[0] = 17;
-	auto Payload = Ring.PacketBuffer();
-	Payload[0] = 42;
-	Payload[1] = 75;
+	auto *pPublished = Ring.WriteBuffer();
+	pPublished[0] = 42;
+	pPublished[1] = 75;
 	int Packets = 0;
 	const auto Transmit = [&](int Ack, int Tick, std::span<const int> Data) {
 		EXPECT_EQ(Ack, Packets ? -1 : 97);
 		EXPECT_EQ(Tick, 103);
 		EXPECT_EQ(Data.size(), 2u);
+		EXPECT_EQ(Data.data(), pPublished);
 		EXPECT_EQ(Data[0], 42);
 		EXPECT_EQ(Data[1], 75);
 		++Packets;
@@ -321,7 +321,9 @@ TEST(QmInputRing, SnapshotResyncReusesOnlyTheTransmittedInputOnceWithoutAdvancin
 	const auto Revision = Ring.Revision();
 	const size_t Slot = Ring.NextSlot();
 	ASSERT_NE(Ring.Latest(103), nullptr);
-	EXPECT_EQ(*Ring.Latest(103), 17);
+	EXPECT_EQ(*Ring.Latest(103), 42);
+	// 后一拍即使已经写入但还未提交，也不能污染上一拍的重发。
+	Ring.WriteBuffer()[0] = 17;
 	EXPECT_FALSE(Ring.Resync(102, Transmit));
 	EXPECT_TRUE(Ring.Resync(103, Transmit));
 	EXPECT_TRUE(Ring.Resync(103, Transmit));
@@ -346,7 +348,7 @@ TEST(QmInputRing, ResyncRetriesTransportFailureAndDropsPayloadOnDisconnect)
 			return std::optional<int64_t>{1090};
 		return ++Attempts >= 2 ? std::optional<int64_t>{1095} : std::nullopt;
 	};
-	Ring.PacketBuffer()[0] = 8;
+	Ring.WriteBuffer()[0] = 8;
 	Ring.Send(110, {1100, 8}, 100, 1, Retry);
 	EXPECT_TRUE(Ring.Resync(110, Retry));
 	EXPECT_TRUE(Ring.Resync(110, Retry));
@@ -354,7 +356,7 @@ TEST(QmInputRing, ResyncRetriesTransportFailureAndDropsPayloadOnDisconnect)
 	EXPECT_EQ(Attempts, 2);
 	Ring.Reset();
 	EXPECT_FALSE(Ring.Resync(110, Retry));
-	Ring.PacketBuffer()[0] = 9;
+	Ring.WriteBuffer()[0] = 9;
 	Ring.Send(110, {1105, 8}, -1, 1, SubmitAt(1095));
 	EXPECT_TRUE(Ring.Resync(110, Retry));
 	EXPECT_EQ(Attempts, 2);
@@ -364,7 +366,6 @@ TEST(QmInputRing, FailedTransmissionCanPredictLocallyWithoutBeingAttributedNetwo
 {
 	CInputRing<2, 3> Ring;
 	Ring.WriteBuffer()[0] = 15;
-	Ring.PacketBuffer()[0] = 16;
 	Ring.Send(120, {1200, 10}, 101, 1, FailedSubmission);
 	ASSERT_NE(Ring.Latest(120), nullptr);
 	EXPECT_EQ(*Ring.Latest(120), 15);
@@ -385,7 +386,7 @@ TEST(QmInputRing, MissingSnapshotDefersSamplingUntilInputDispatchAndOnlyForThatC
 	EXPECT_TRUE(Dummy.NeedsSample(101));
 	EXPECT_TRUE(Dummy.BeginSample(101, -1));
 	EXPECT_FALSE(Dummy.NeedsSample(101));
-	Dummy.PacketBuffer()[0] = 5;
+	Dummy.WriteBuffer()[0] = 5;
 	Dummy.Send(101, {1010, 10}, -1, 1, SubmitAt(1000));
 	EXPECT_FALSE(Dummy.NeedsSample(102));
 	EXPECT_FALSE(Main.BeginSample(101, 97));
@@ -402,7 +403,7 @@ TEST(QmInputRing, IdleInputAlreadySampledDoesNotConsumeAnotherActionInTheSameTic
 	// 这一拍的分身锤没有载荷，仍然不能重复推进计数器。
 	EXPECT_FALSE(Ring.NeedsSample(102));
 	EXPECT_TRUE(Ring.BeginSample(103, -1));
-	Ring.PacketBuffer()[0] = 7;
+	Ring.WriteBuffer()[0] = 7;
 	Ring.Send(103, {1030, 10}, -1, 1, SubmitAt(1020));
 	EXPECT_FALSE(Ring.BeginSample(104, -1));
 }
@@ -424,12 +425,12 @@ TEST(QmInputRing, RecoveryBeforeSamplingOrConnectionChangeCancelsOutstandingRequ
 TEST(QmInputRing, FailedSnapshotRequestRetriesOnTheNextNormalSampleWithoutAnotherBadPacket)
 {
 	CInputRing<2, 3> Ring;
-	Ring.PacketBuffer()[0] = 3;
+	Ring.WriteBuffer()[0] = 3;
 	Ring.Send(101, {1010, 10}, 98, 1, SubmitAt(1000));
 	ASSERT_TRUE(Ring.Resync(101, FailedSubmission));
 	EXPECT_FALSE(Ring.NeedsSample(101));
 	ASSERT_TRUE(Ring.BeginSample(102, -1));
-	Ring.PacketBuffer()[0] = 4;
+	Ring.WriteBuffer()[0] = 4;
 	Ring.Send(102, {1020, 10}, -1, 1, FailedSubmission);
 	EXPECT_FALSE(Ring.NeedsSample(102));
 	EXPECT_TRUE(Ring.BeginSample(103, -1));
@@ -438,7 +439,7 @@ TEST(QmInputRing, FailedSnapshotRequestRetriesOnTheNextNormalSampleWithoutAnothe
 TEST(QmInputRing, LocalWorkBeforeSubmittingAnInputDoesNotBecomeNetworkDelay)
 {
 	CInputRing<2, 4> Ring;
-	Ring.PacketBuffer()[0] = 3;
+	Ring.WriteBuffer()[0] = 3;
 	Ring.Send(110, {2100, 10}, 103, 1, SubmitAt(1000));
 	const auto *pImmediate = Ring.FeedbackFor(110, 1020, true);
 	ASSERT_NE(pImmediate, nullptr);
@@ -447,7 +448,7 @@ TEST(QmInputRing, LocalWorkBeforeSubmittingAnInputDoesNotBecomeNetworkDelay)
 
 	// 同一取样位置晚 12 个单位提交，服务器报告的余量也会相应少 12。
 	Ring.Reset();
-	Ring.PacketBuffer()[0] = 3;
+	Ring.WriteBuffer()[0] = 3;
 	Ring.Send(110, {2100, 10}, 103, 1, SubmitAt(1012));
 	const auto *pDelayed = Ring.FeedbackFor(110, 1030, true);
 	ASSERT_NE(pDelayed, nullptr);
@@ -461,11 +462,11 @@ TEST(QmInputRing, LocalWorkBeforeSubmittingAnInputDoesNotBecomeNetworkDelay)
 TEST(QmInputRing, BufferedFeedbackCannotMatchAReusedTickAfterClockRepair)
 {
 	CInputRing<2, 4> Ring;
-	Ring.PacketBuffer()[0] = 3;
+	Ring.WriteBuffer()[0] = 3;
 	Ring.Send(110, {2100, 10}, 103, 1, SubmitAt(1000));
 	ASSERT_NE(Ring.FeedbackFor(110, 1005, true), nullptr);
 	Ring.Rebase(110);
-	Ring.PacketBuffer()[0] = 4;
+	Ring.WriteBuffer()[0] = 4;
 	Ring.Send(110, {3100, 10}, 103, 1, SubmitAt(1020));
 	for(bool Precision : {false, true})
 	{
@@ -482,9 +483,9 @@ TEST(QmInputRing, FeedbackBeforeARepeatCanStillUseTheFirstSubmissionAcrossWrap)
 	CInputRing<2, 3> Ring;
 	Send(Ring, 107, 1);
 	Send(Ring, 108, 2);
-	Ring.PacketBuffer()[0] = 3;
+	Ring.WriteBuffer()[0] = 3;
 	Ring.Send(110, {2100, 10}, 103, 1, SubmitAt(1000));
-	Ring.PacketBuffer()[0] = 4;
+	Ring.WriteBuffer()[0] = 4;
 	Ring.Send(110, {2200, 20}, 103, 1, SubmitAt(1010));
 	ASSERT_NE(Ring.FeedbackFor(110, 1005, false), nullptr);
 	EXPECT_EQ(Ring.FeedbackFor(110, 1005, false)->m_Time, 1000);
@@ -492,4 +493,31 @@ TEST(QmInputRing, FeedbackBeforeARepeatCanStillUseTheFirstSubmissionAcrossWrap)
 	EXPECT_EQ(Ring.FeedbackFor(110, 1020, false)->m_Time, 1010);
 	ASSERT_NE(Ring.FeedbackFor(110, 1020, true), nullptr);
 	EXPECT_EQ(Ring.FeedbackFor(110, 1020, true)->m_Time, 1000);
+}
+
+TEST(QmInputRing, SnapshotRecoveryUsesLastSubmissionAcrossWrapEvenIfPredictionSelectsAnEarlierSlot)
+{
+	CInputRing<2, 2> Ring;
+	Send(Ring, 40, 10);
+	Send(Ring, 41, 11);
+	Ring.WriteBuffer()[0] = 12;
+	Ring.Send(42, {100, 5}, 40, 1, SubmitAt(90));
+	Ring.WriteBuffer()[0] = 13;
+	Ring.Send(42, {101, 5}, 40, 1, SubmitAt(92));
+	ASSERT_NE(Ring.Latest(42), nullptr);
+	EXPECT_EQ(*Ring.Latest(42), 12);
+	Ring.WriteBuffer()[0] = 14;
+	int Calls = 0;
+	const auto SendAgain = [&](int Ack, int Tick, std::span<const int> Input) {
+		EXPECT_EQ(Ack, -1);
+		EXPECT_EQ(Tick, 42);
+		EXPECT_EQ(Input.size(), 1u);
+		EXPECT_EQ(Input[0], 13);
+		return std::optional<int64_t>{++Calls == 1 ? -1 : 97};
+	};
+	ASSERT_TRUE(Ring.Resync(42, SendAgain));
+	ASSERT_TRUE(Ring.Resync(42, SendAgain));
+	ASSERT_TRUE(Ring.Resync(42, SendAgain));
+	EXPECT_EQ(Calls, 2);
+	EXPECT_EQ(*Ring.Latest(42), 12);
 }

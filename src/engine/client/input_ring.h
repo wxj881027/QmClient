@@ -44,8 +44,7 @@ private:
 	std::array<STiming, Capacity> m_aTiming;
 	// 写入槽始终在已发布的 Capacity 次输入之外。组包取消时不覆盖最旧输入，也不推进版本。
 	int m_aaData[Capacity + 1][Words]{};
-	// 仅保留最近一份已经过练习输入过滤、协议转换的载荷。请求全量快照不再消耗按键。
-	std::array<int, Words> m_aPacket{};
+	// 最近成功提交的输入仍在已发布的槽里。下次发布、重建时钟或断线时取消其补发资格。
 	size_t m_PacketWords = 0;
 	int m_PacketTick = -1;
 	int m_PacketAck = -1;
@@ -177,16 +176,12 @@ public:
 		return m_SnapshotRequested;
 	}
 
-	std::span<int, Words> PacketBuffer()
-	{
-		m_PacketWords = 0;
-		return m_aPacket;
-	}
-
 	template<typename TSend>
 	void Send(int Tick, STiming Timing, int Ack, size_t Count, TSend &&Transmit, SInputLink Link = {})
 	{
-		const auto SentAt = Count && Count <= Words ? Transmit(Ack, Tick, std::span<const int>(m_aPacket).first(Count)) : std::nullopt;
+		if(!Count || Count > Words)
+			return;
+		const auto SentAt = Transmit(Ack, Tick, std::span<const int>(m_aaData[m_Write]).first(Count));
 		const bool Sent = SentAt && *SentAt >= 0;
 		Timing.m_Time = Sent ? *SentAt : -1;
 		// 发送失败仍保留本地输入，但不能伪造网络回报样本。
@@ -207,8 +202,14 @@ public:
 		if(!m_PacketWords || Tick != m_PacketTick)
 			return false;
 		// 同一拍只补发一次。发送失败则允许下一个缺基准包重试，或由下次正常采样携带请求。
-		if(m_PacketAck != -1 && Transmit(-1, Tick, std::span<const int>(m_aPacket).first(m_PacketWords)))
-			m_PacketAck = -1;
+		if(m_PacketAck != -1)
+		{
+			// 读实际提交的槽，不能按拍号重新选取。一次补采样也可能复用同一拍。
+			const size_t Previous = m_Write == 0 ? Capacity : m_Write - 1;
+			const auto SentAt = Transmit(-1, Tick, std::span<const int>(m_aaData[Previous]).first(m_PacketWords));
+			if(SentAt && *SentAt >= 0)
+				m_PacketAck = -1;
+		}
 		m_SnapshotRequested = m_PacketAck != -1;
 		return true;
 	}
