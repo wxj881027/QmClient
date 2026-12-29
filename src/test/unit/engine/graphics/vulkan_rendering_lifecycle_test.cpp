@@ -545,9 +545,34 @@ TEST(VulkanRenderingPipelines, FsaaChangesKeepBlurTargetSingleSampleAndSwapSampl
 			VK_SUCCESS);
 		EXPECT_EQ(Calls, 2);
 		EXPECT_EQ(Multisampling.rasterizationSamples, Samples);
-		EXPECT_EQ(&SelectQmVulkanPipeline(true, false, Swap, Target), &Target);
-		EXPECT_EQ(&SelectQmVulkanPipeline(false, false, Swap, Target), &Swap);
+		EXPECT_EQ(&SelectQmVulkanPipeline({3, false}, Swap, Target), &Target);
+		if(Samples != VK_SAMPLE_COUNT_1_BIT)
+			EXPECT_EQ(&SelectQmVulkanPipeline({3, true}, Swap, Target), &Swap);
+		EXPECT_EQ(&SelectQmVulkanPipeline({}, Swap, Target), &Swap);
 	}
+}
+
+TEST(VulkanRenderingPipelines, FilterVariantsFollowOutputAttachmentsAndShareSingleSampleOnFallback)
+{
+	const auto Select = [](bool Depth, int Samples, bool Available) {
+		return SQmVulkanTargetFormat::Select(Samples, Depth, VK_SAMPLE_COUNT_4_BIT,
+			VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_D32_SFLOAT, Available, Available);
+	};
+	std::array<bool, 4> aUsed{};
+	for(bool Depth : {false, true})
+	{
+		for(int Samples : {1, 4})
+		{
+			const auto Output = Select(Depth, Samples, true);
+			ASSERT_LT(Output.PipelineIndex(), aUsed.size());
+			EXPECT_FALSE(aUsed[Output.PipelineIndex()]);
+			aUsed[Output.PipelineIndex()] = true;
+			EXPECT_EQ(Output.HasDepth(), Depth);
+			EXPECT_EQ(Output.m_Color, Samples > 1 ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R8G8B8A8_UNORM);
+			EXPECT_EQ(Select(Depth, Samples, false), Select(Depth, 1, true));
+		}
+	}
+	EXPECT_EQ(Select(false, 1, true).PipelineIndex(), 0u);
 }
 
 TEST(VulkanRenderingPipelines, DefaultFailureStopsBeforeCreatingTargetVariant)
@@ -592,10 +617,48 @@ TEST(VulkanRenderingPipelines, ActiveTargetSelectsTargetVariantAndEndRestoresSwa
 {
 	int Swap = 1;
 	int Target = 2;
-	EXPECT_EQ(&SelectQmVulkanPipeline(false, false, Swap, Target), &Swap);
-	EXPECT_EQ(&SelectQmVulkanPipeline(true, false, Swap, Target), &Target);
-	EXPECT_EQ(&SelectQmVulkanPipeline(false, false, Swap, Target), &Swap);
-	EXPECT_EQ(&SelectQmVulkanPipeline(true, true, Swap, Target), &Swap);
+	int NoVariant = 0;
+	SQmVulkanTargetPass Pass;
+	EXPECT_EQ(&SelectQmVulkanPipeline(Pass, Swap, Target), &Swap);
+	Pass = {0, false};
+	EXPECT_EQ(&SelectQmVulkanPipeline(Pass, Swap, Target), &Target);
+	EXPECT_EQ(&SelectQmVulkanPipeline(Pass, Swap, NoVariant), &Swap);
+	Pass = {0, true};
+	EXPECT_EQ(&SelectQmVulkanPipeline(Pass, Swap, Target), &Swap);
+	Pass = {};
+	EXPECT_EQ(&SelectQmVulkanPipeline(Pass, Swap, Target), &Swap);
+}
+
+TEST(VulkanRenderingPipelines, OnlyMultisampledColorPassTransitionsResolvedImageAfterEnd)
+{
+	EXPECT_EQ(SQmVulkanTargetPass::FinalLayout(false, false), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	EXPECT_EQ(SQmVulkanTargetPass::FinalLayout(false, true), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	EXPECT_EQ(SQmVulkanTargetPass::FinalLayout(true, true), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	EXPECT_EQ(SQmVulkanTargetPass::FinalLayout(true, false), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+}
+
+TEST(VulkanRenderingPipelines, IndependentClearsUseTheirOwnRenderAreaAndKeepWindowBackground)
+{
+	const VkExtent2D Window{800, 600};
+	const std::array<float, 4> aSky{0.2f, 0.4f, 0.5f, 0.0f}, aGreen{0.0f, 1.0f, 0.0f, 0.0f};
+	auto aWindow = aSky;
+	SQmVulkanTargetPass Pass{1, true, {{0, 0}, {1600, 1200}}};
+	const auto SameColor = Pass.ClearArea(Window, aWindow, aSky, false);
+	EXPECT_EQ(SameColor.extent.width, 1600u);
+	EXPECT_EQ(SameColor.extent.height, 1200u);
+	Pass = {2, false, {{4, 7}, {120, 85}}};
+	const auto Small = Pass.ClearArea(Window, aWindow, aGreen, false);
+	EXPECT_EQ(Small.offset.x, 4);
+	EXPECT_EQ(Small.offset.y, 7);
+	EXPECT_EQ(Small.extent.width, 120u);
+	EXPECT_EQ(Small.extent.height, 85u);
+	EXPECT_EQ(aWindow, aSky);
+	Pass = {};
+	EXPECT_EQ(Pass.ClearArea(Window, aWindow, aSky, false).extent.width, 0u);
+	EXPECT_EQ(Pass.ClearArea(Window, aWindow, aGreen, true).extent.width, Window.width);
+	EXPECT_EQ(aWindow, aSky);
+	EXPECT_EQ(Pass.ClearArea(Window, aWindow, aGreen, false).extent.height, Window.height);
+	EXPECT_EQ(aWindow, aGreen);
 }
 
 TEST(VulkanRenderingPipelines, OptionalFailureCanFallbackButDeviceLossCannot)
@@ -805,6 +868,10 @@ namespace
 	{
 		VkImage m_Image = VK_NULL_HANDLE;
 		VkFramebuffer m_Framebuffer = VK_NULL_HANDLE;
+		uint32_t m_Width = 0, m_Height = 0;
+		SQmVulkanTargetFormat m_Attachments;
+		int m_RequestedSamples = 1;
+		bool m_RequestedDepth = false;
 	};
 
 	class VulkanRenderTargetLifetime : public testing::Test
@@ -837,6 +904,99 @@ namespace
 			});
 		}
 	};
+}
+
+TEST_F(VulkanRenderTargetLifetime, PausedRequestRestoresOnceAtFirstWriteWithOriginalSizeAndDepth)
+{
+	STestRenderTarget Target;
+	Target.m_Width = 320;
+	Target.m_Height = 180;
+	Target.m_RequestedDepth = true;
+	const SQmVulkanTargetFormat Format{VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_D32_SFLOAT, VK_SAMPLE_COUNT_4_BIT};
+	Target.m_RequestedSamples = 4;
+	unsigned Creates = 0;
+	const auto Write = [&] {
+		return PrepareQmVulkanTargetWrite(Target, 2, Format, [&](auto &Old) { return Release(Old, 0); }, [&](const auto &Request) {
+				++Creates;
+				EXPECT_EQ(Request.m_TargetId, 2);
+				EXPECT_EQ(Request.m_Width, 320);
+				EXPECT_EQ(Request.m_Height, 180);
+				EXPECT_TRUE(Request.m_WithDepth);
+				EXPECT_EQ(Request.m_SampleCount, 4);
+				Target = {Handle<VkImage>(1), Handle<VkFramebuffer>(2), 320, 180, Format, 4, true};
+				return true; });
+	};
+	ASSERT_TRUE(Write());
+	ASSERT_TRUE(Write());
+	EXPECT_EQ(Creates, 1u);
+	EXPECT_EQ(m_Waits, 0);
+	EXPECT_EQ(m_Submits, 0);
+}
+
+TEST_F(VulkanRenderTargetLifetime, ChangedAttachmentRetiresPriorSamplingUntilFrameCompletion)
+{
+	STestRenderTarget Target{Handle<VkImage>(1), Handle<VkFramebuffer>(2), 320, 180, {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_UNDEFINED, VK_SAMPLE_COUNT_4_BIT}, 4};
+	const auto Write = [&](VkSampleCountFlagBits Samples, VkFormat Format, bool Accept) {
+		const auto Selected = SQmVulkanTargetFormat::Select(Target.m_RequestedSamples, false, Samples, VK_FORMAT_R8G8B8A8_UNORM, Format, VK_FORMAT_UNDEFINED, true, false);
+		return PrepareQmVulkanTargetWrite(Target, 2, Selected, [&](auto &Old) { return Accept && Release(Old, 3); }, [&](const auto &Request) {
+				EXPECT_EQ(Request.m_SampleCount, 4);
+				Target = {Handle<VkImage>(10 + m_vReleased.size()), Handle<VkFramebuffer>(7), 320, 180, Selected, 4};
+				return true; });
+	};
+	ASSERT_FALSE(Write(VK_SAMPLE_COUNT_4_BIT, VK_FORMAT_R8G8B8A8_UNORM, false));
+	EXPECT_EQ(Target.m_Image, Handle<VkImage>(1));
+	ASSERT_TRUE(Write(VK_SAMPLE_COUNT_4_BIT, VK_FORMAT_R8G8B8A8_UNORM, true));
+	EXPECT_EQ(Target.m_Image, Handle<VkImage>(10));
+	Complete(1);
+	EXPECT_TRUE(m_vReleased.empty());
+	Complete(3);
+	ASSERT_EQ(m_vReleased.size(), 1u);
+	EXPECT_EQ(m_vReleased[0].m_Image, Handle<VkImage>(1));
+	ASSERT_TRUE(Write(VK_SAMPLE_COUNT_1_BIT, VK_FORMAT_R8G8B8A8_UNORM, true));
+	EXPECT_EQ(Target.m_Attachments.m_Samples, VK_SAMPLE_COUNT_1_BIT);
+	EXPECT_EQ(Target.m_Image, Handle<VkImage>(11));
+	EXPECT_TRUE(Write(VK_SAMPLE_COUNT_1_BIT, VK_FORMAT_B8G8R8A8_UNORM, false));
+	EXPECT_EQ(m_Submits, 0);
+	EXPECT_EQ(m_Waits, 0);
+}
+
+TEST_F(VulkanRenderTargetLifetime, ReusesAvailableFormatUntilDepthOrSamplingActuallyChanges)
+{
+	STestRenderTarget Target;
+	Target.m_Width = 800;
+	Target.m_Height = 600;
+	Target.m_RequestedDepth = true;
+	Target.m_RequestedSamples = 4;
+	int Creates = 0;
+	const auto Write = [&](VkFormat Depth, bool ColorMsaa, bool DepthMsaa) {
+		const auto Format = SQmVulkanTargetFormat::Select(Target.m_RequestedSamples, Target.m_RequestedDepth, VK_SAMPLE_COUNT_4_BIT,
+			VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8A8_UNORM, Depth, ColorMsaa, DepthMsaa);
+		return PrepareQmVulkanTargetWrite(Target, 1, Format, [&](auto &Old) { return Release(Old, 0); }, [&](const auto &Request) {
+				EXPECT_TRUE(Request.m_WithDepth);
+				EXPECT_EQ(Request.m_SampleCount, 4);
+				EXPECT_EQ(Target.m_Width, 0u);
+				++Creates;
+				Target = {Handle<VkImage>(Creates), Handle<VkFramebuffer>(2), 800, 600, Format, Request.m_SampleCount, Request.m_WithDepth};
+				return true; });
+	};
+	ASSERT_TRUE(Write(VK_FORMAT_UNDEFINED, false, false));
+	ASSERT_TRUE(Write(VK_FORMAT_UNDEFINED, false, false));
+	EXPECT_EQ(Creates, 1);
+	EXPECT_FALSE(Target.m_Attachments.HasDepth());
+	EXPECT_FALSE(Target.m_Attachments.Multisampled());
+	ASSERT_TRUE(Write(VK_FORMAT_D32_SFLOAT, true, false));
+	ASSERT_TRUE(Write(VK_FORMAT_D32_SFLOAT, true, false));
+	EXPECT_EQ(Creates, 2);
+	EXPECT_TRUE(Target.m_Attachments.HasDepth());
+	EXPECT_FALSE(Target.m_Attachments.Multisampled());
+	Complete(0);
+	ASSERT_TRUE(Write(VK_FORMAT_D32_SFLOAT, true, true));
+	EXPECT_EQ(Creates, 3);
+	EXPECT_TRUE(Target.m_Attachments.Multisampled());
+	ASSERT_TRUE(Write(VK_FORMAT_D16_UNORM, true, true));
+	EXPECT_EQ(Creates, 4);
+	EXPECT_EQ(Target.m_Attachments.m_Depth, VK_FORMAT_D16_UNORM);
+	EXPECT_EQ(m_Waits + m_Submits, 0);
 }
 
 TEST_F(VulkanRenderTargetLifetime, ATargetDestroyedWhilePausedWaitsForEarlierGpuWork)

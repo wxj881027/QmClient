@@ -4,6 +4,7 @@
 
 #include "collision.h"
 #include "mapitems.h"
+#include "player_area_index.h"
 #include "teamscore.h"
 
 #include <base/system.h>
@@ -199,7 +200,7 @@ void CCharacterCore::Reset()
 	m_Input.m_TargetY = -1;
 }
 
-// 登记表只过滤空槽。每轮都读取当前物理世界中的实体和位置，不能借用角色移动前的网格。
+// 每个候选只访问一次。位置、队伍和碰撞资格始终读取轮到当前玩家时的实际状态。
 static void VisitPeers(const CWorldCore &World, const CCharacterCore *pSelf, const CClientIdSet &Players, const auto &Visit)
 {
 	Players.VisitSnapshot([&](int Id) {
@@ -229,7 +230,7 @@ namespace
 	};
 }
 
-void CCharacterCore::Tick(bool UseInput, bool DoDeferredTick, const CClientIdSet &Players)
+void CCharacterCore::Tick(bool UseInput, bool DoDeferredTick, const CClientIdSet &Players, const CPlayerAreaIndex *pArea)
 {
 	m_MoveRestrictions = m_pCollision->GetMoveRestrictions(UseInput ? IsSwitchActiveCb : nullptr, this, m_Pos);
 	m_TriggeredEvents = 0;
@@ -392,7 +393,8 @@ void CCharacterCore::Tick(bool UseInput, bool DoDeferredTick, const CClientIdSet
 			constexpr float Radius = PhysicalSize() + 2.0f;
 			// 与 closest_point_on_line 使用相同的浮点末端，避免大坐标相减后抵消。
 			const SPlayerBounds Bounds(m_HookPos, mix(m_HookPos, NewPos, 1.0f), Radius);
-			VisitPeers(*m_pWorld, this, Players, [&](int Id, CCharacterCore *pOther) {
+			const auto CandidatesInRange = pArea ? pArea->Narrow(Players, Bounds.m_Min, Bounds.m_Max) : Players;
+			VisitPeers(*m_pWorld, this, CandidatesInRange, [&](int Id, CCharacterCore *pOther) {
 				if(Bounds.Outside(pOther->m_Pos))
 					return;
 				if(!(m_Super || pOther->m_Super) && ((m_Id != -1 && !m_pTeams->CanCollide(Id, m_Id)) || pOther->m_Solo || m_Solo))
@@ -499,16 +501,18 @@ void CCharacterCore::Tick(bool UseInput, bool DoDeferredTick, const CClientIdSet
 	}
 
 	if(DoDeferredTick)
-		TickDeferred(Players);
+		TickDeferred(Players, pArea);
 }
 
-void CCharacterCore::TickDeferred(const CClientIdSet &Players)
+void CCharacterCore::TickDeferred(const CClientIdSet &Players, const CPlayerAreaIndex *pArea)
 {
 	if(m_pWorld)
 	{
-		VisitPeers(*m_pWorld, this, Players, [&](int i, CCharacterCore *pCharCore) {
-			// 任一轴的间距已达到推力半径就不可能接触。被钩住的人仍要处理远距离拉力。
-			constexpr float PushRadius = PhysicalSize() * 1.25f;
+		constexpr float PushRadius = PhysicalSize() * 1.25f;
+		constexpr vec2 Extent(PushRadius, PushRadius);
+		// 即使隔着多个格子，被钩住的人也要按原编号顺序接受远距离拉力。
+		const auto Nearby = pArea ? pArea->Narrow(Players, m_Pos - Extent, m_Pos + Extent, m_HookedPlayer) : Players;
+		VisitPeers(*m_pWorld, this, Nearby, [&](int i, CCharacterCore *pCharCore) {
 			const vec2 Offset = m_Pos - pCharCore->m_Pos;
 			if(i != m_HookedPlayer && std::max(std::abs(Offset.x), std::abs(Offset.y)) >= PushRadius)
 				return;
@@ -577,7 +581,7 @@ void CCharacterCore::TickDeferred(const CClientIdSet &Players)
 		m_Vel = normalize(m_Vel) * 6000;
 }
 
-void CCharacterCore::Move(const CClientIdSet &Players)
+void CCharacterCore::Move(const CClientIdSet &Players, const CPlayerAreaIndex *pArea)
 {
 	float RampValue = VelocityRamp(length(m_Vel) * 50, m_Tuning.m_VelrampStart, m_Tuning.m_VelrampRange, m_Tuning.m_VelrampCurvature);
 	float InverseRamp = std::isfinite(RampValue) && RampValue != 0.0f ? 1.0f / RampValue : 0.0f;
@@ -631,7 +635,8 @@ void CCharacterCore::Move(const CClientIdSet &Players)
 			// 移动判定期间没有回调改变对方位置。只复制坐标，避免每个子步追随角色指针。
 			std::array<vec2, MAX_CLIENTS> aColliders;
 			size_t Count = 0;
-			VisitPeers(*m_pWorld, this, Players, [&](int Id, const CCharacterCore *pOther) {
+			const auto CandidatesInRange = pArea ? pArea->Narrow(Players, Bounds.m_Min, Bounds.m_Max) : Players;
+			VisitPeers(*m_pWorld, this, CandidatesInRange, [&](int Id, const CCharacterCore *pOther) {
 				if(Bounds.Outside(pOther->m_Pos))
 					return;
 				if(!(pOther->m_Super || m_Super) && (m_Solo || pOther->m_Solo || pOther->m_CollisionDisabled || (m_Id != -1 && !m_pTeams->CanCollide(m_Id, Id))))

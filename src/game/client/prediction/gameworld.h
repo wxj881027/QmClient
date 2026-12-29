@@ -299,6 +299,7 @@ private:
 	{
 		m_QueryOrderValid = false;
 		m_pCharacterGrid = nullptr;
+		m_pCoreArea = nullptr;
 	}
 	template<typename T, typename TData>
 	T *ClaimLocalMatch(int Type, int Id, const TData &Data, bool IdInUse);
@@ -431,6 +432,8 @@ private:
 	bool m_QueryOrderValid = false;
 	// 仅在非角色实体的 Tick 阶段借用栈上的筛选表，不随世界复制或跨 tick 复用。
 	SCharacterGrid *m_pCharacterGrid = nullptr;
+	// 角色阶段改按玩家编号查询。传送、冲刺和逐人量化移动后都要追加当下的新坐标。
+	CPlayerAreaIndex *m_pCoreArea = nullptr;
 
 	CCollision *m_pCollision;
 	CTuningParams *m_pTuningList = nullptr;
@@ -657,21 +660,15 @@ inline bool QmCheckPredictedEventHandled(std::vector<CGameWorld::CPredictedEvent
 		*pVisualOwner = Closest->m_VisualOwner;
 	if(pUnplayedMatch != nullptr)
 		*pUnplayedMatch = !Closest->m_Handled;
-	if(!Closest->m_Handled)
-		Closest->m_Handled = true;
+	Closest->m_Handled = true;
 	if(Closest->m_ServerConfirmed)
 		return true;
-	// 保留一个短期确认屏障，防止同一 snapshot 中的重复服务端事件再次播放。
-	// 声音等无实体 Id 的事件只在当前/下一 tick 内屏蔽。
+	// 重复确认只作为短期屏障。声音和挥锤保存已知来源，否则附近另一角色会再次认领同一条声音。
 	Closest->m_ServerConfirmed = true;
-	if(Closest->m_Handled)
-	{
-		// 保留已知挥锤的角色和按键，供同一快照稍后处理的命中事件核对。
-		if(Closest->m_HammerFire < 0)
-			Closest->m_Id = -1;
-		Closest->m_Tick = CheckEvent.m_Tick;
-		Closest->m_Pos = CheckEvent.m_Pos;
-	}
+	if(Closest->m_EventId != NETEVENTTYPE_SOUNDWORLD && Closest->m_HammerFire < 0)
+		Closest->m_Id = -1;
+	Closest->m_Tick = CheckEvent.m_Tick;
+	Closest->m_Pos = CheckEvent.m_Pos;
 	return true;
 }
 

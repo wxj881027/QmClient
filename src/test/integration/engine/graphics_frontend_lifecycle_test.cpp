@@ -953,6 +953,7 @@ TEST_F(CGraphicsFrontendTest, NestedPassAndSamplingTheBoundAttachmentAreRejected
 	Panel.m_W = Panel.m_H = 10;
 	ASSERT_TRUE(Graphics.BeginRenderTarget(A, ColorRGBA(0, 0, 0, 0)));
 	EXPECT_FALSE(Graphics.BeginRenderTarget(B, ColorRGBA(0, 0, 0, 0)));
+	Graphics.ClipEnable(200, 150, 400, 300);
 	Graphics.DrawRenderTarget(A, Panel);
 	Graphics.DrawRenderTarget(B, Panel);
 	Graphics.EndRenderTarget();
@@ -967,6 +968,14 @@ TEST_F(CGraphicsFrontendTest, NestedPassAndSamplingTheBoundAttachmentAreRejected
 	ASSERT_EQ(vDraws.size(), 2u);
 	EXPECT_EQ(vDraws[0]->m_TargetId, B.Id());
 	EXPECT_EQ(vDraws[1]->m_TargetId, A.Id());
+	const auto vBegins = Submitted<CCommandBuffer::SCommand_RenderTarget_Begin>();
+	ASSERT_EQ(vBegins.size(), 2u);
+	const auto Clip = vBegins[0]->m_ClipSpace.Map(vDraws[0]->m_State, 100, 80);
+	EXPECT_EQ(Clip.m_X, 25);
+	EXPECT_EQ(Clip.m_Y, 20);
+	EXPECT_EQ(Clip.m_W, 50);
+	EXPECT_EQ(Clip.m_H, 40);
+	EXPECT_FALSE(vDraws[1]->m_State.m_ClipEnable);
 	Graphics.DestroyRenderTarget(&B);
 	Graphics.DestroyRenderTarget(&A);
 }
@@ -1196,11 +1205,26 @@ TEST_F(CGraphicsFrontendTest, SwapClosesInterruptedVideoFrameBeforePresenting)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);
 	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Source = Graphics.CreateRenderTarget(64, 64);
+	ASSERT_TRUE(Source.IsValid());
 	ASSERT_TRUE(Graphics.BeginVideoFrame(1600, 1200, 1));
+	Graphics.ClipEnable(1000, 100, 200, 300);
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_W = Panel.m_H = 64;
+	Graphics.DrawRenderTarget(Source, Panel);
 
 	m_pGraphics->Swap();
 
 	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	const auto vBegins = Submitted<CCommandBuffer::SCommand_RenderTarget_Begin>();
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderTarget_Draw>();
+	ASSERT_EQ(vBegins.size(), 1u);
+	ASSERT_EQ(vDraws.size(), 1u);
+	const auto Clip = vBegins.front()->m_ClipSpace.Map(vDraws.front()->m_State, 1600, 1200);
+	EXPECT_EQ(Clip.m_X, 1000);
+	EXPECT_EQ(Clip.m_Y, 100);
+	EXPECT_EQ(Clip.m_W, 200);
+	EXPECT_EQ(Clip.m_H, 300);
 	std::vector<unsigned> vCommands;
 	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand != nullptr; pCommand = pCommand->m_pNext)
 	{
@@ -1219,6 +1243,7 @@ TEST_F(CGraphicsFrontendTest, SwapClosesInterruptedVideoFrameBeforePresenting)
 	EXPECT_EQ(m_pGraphics->ScreenHeight(), 600);
 	EXPECT_TRUE(Graphics.BeginVideoFrame(1600, 1200, 1));
 	Graphics.StopVideoFrame();
+	Graphics.DestroyRenderTarget(&Source);
 }
 
 TEST_F(CGraphicsFrontendTest, ShutdownClearsInterruptedOffscreenFrameBeforeReinitialization)

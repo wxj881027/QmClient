@@ -50,6 +50,8 @@ public:
 	};
 
 	// events
+	// 同一批事件可能先失焦再获焦。取样结束时的窗口状态无法还原这次交接。
+	virtual bool FocusLostThisUpdate() const { return false; }
 	virtual void ConsumeEvents(std::function<void(const CEvent &Event)> Consumer) const = 0;
 	/**
 	 * Clears the events and @link KeyPress @endlink state for this frame. Must be called at the end of each frame.

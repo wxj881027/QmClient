@@ -9,7 +9,6 @@
 #ifndef BACKEND_NO_SDL
 #include <engine/client/backend_sdl.h>
 #endif
-#include <engine/client/backend/render_target_geometry.h>
 #include <engine/client/backend/screenshot_image.h>
 #include <engine/client/qm_graphics_adapters.h>
 #include <engine/graphics.h>
@@ -60,8 +59,7 @@ void CCommandProcessorFragment_OpenGL::SetClipRect(const CCommandBuffer::SState 
 	if(m_RenderTargetActive)
 	{
 		const auto &Target = m_vRenderTargets[m_ActiveRenderTargetId];
-		const auto Clip = render_target_geometry::MapScreenClip(State.m_ClipX, State.m_ClipY, State.m_ClipW, State.m_ClipH,
-			m_CanvasWidth, m_CanvasHeight, Target.m_Width, Target.m_Height);
+		const auto Clip = m_TargetClipSpace.Map(State, Target.m_Width, Target.m_Height);
 		SetScissor(Clip.m_X, Target.m_Height - Clip.m_Y - Clip.m_H, Clip.m_W, Clip.m_H);
 	}
 	else
@@ -1195,7 +1193,9 @@ void CCommandProcessorFragment_OpenGL::Cmd_Clear(const CCommandBuffer::SCommand_
 	{
 		glDisable(GL_SCISSOR_TEST);
 	}
-	if(m_HasDisplayCutout)
+	// 窗口的显示缺口与视口偏移不适用于独立附件。
+	const bool ClearCutout = m_HasDisplayCutout && !m_RenderTargetActive;
+	if(ClearCutout)
 	{
 		glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -1208,7 +1208,7 @@ void CCommandProcessorFragment_OpenGL::Cmd_Clear(const CCommandBuffer::SCommand_
 	{
 		glEnable(GL_SCISSOR_TEST);
 	}
-	else if(m_HasDisplayCutout)
+	else if(ClearCutout)
 	{
 		glDisable(GL_SCISSOR_TEST);
 	}

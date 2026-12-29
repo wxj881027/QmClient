@@ -16,6 +16,7 @@
 #include <engine/client/backend/backend_base.h>
 #include <engine/client/backend/opengl/buffer_data.h>
 #include <engine/client/backend/opengl/render_target_state.h>
+#include <engine/client/backend/render_target_geometry.h>
 #include <engine/client/backend/target_readback.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_defines.h>
@@ -88,6 +89,7 @@ protected:
 	opengl_render_target::SWindowState ReadWindowState();
 	static void RestoreFramebuffers(const opengl_render_target::SWindowState &Window);
 	bool m_RenderTargetActive = false;
+	render_target_geometry::SClipSpace m_TargetClipSpace;
 	// 旧版 GL 不创建滤镜程序，离屏入口也必须据此保留清空。
 	bool m_GaussianBlurProgramValid = false;
 	int m_ActiveRenderTargetId = -1;

@@ -67,7 +67,6 @@ namespace vulkan_swapchain
 #include <engine/client/backend/backend_base.h>
 #include <engine/client/backend/graphics_stream_run.h>
 #include <engine/client/backend/readback_image.h>
-#include <engine/client/backend/render_target_geometry.h>
 #include <engine/client/backend/target_readback.h>
 #include <engine/client/backend/material_indices.h>
 #include <engine/client/backend/vulkan/backend_vulkan.h>
@@ -562,19 +561,19 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		VkImage m_ResolveImage = VK_NULL_HANDLE;
 		SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_ResolveImageMem;
 		VkFramebuffer m_Framebuffer = VK_NULL_HANDLE;
-		VkFormat m_Format = VK_FORMAT_UNDEFINED;
+		SQmVulkanTargetFormat m_Attachments;
 		VkImageLayout m_Layout = VK_IMAGE_LAYOUT_UNDEFINED;
 		VkImageLayout m_MSAALayout = VK_IMAGE_LAYOUT_UNDEFINED;
 		uint32_t m_Width = 0;
 		uint32_t m_Height = 0;
-		uint32_t m_SampleCount = 1;
+		int m_RequestedSamples = 1;
+		bool m_RequestedDepth = false;
 		VkImage m_DepthImage = VK_NULL_HANDLE;
 		SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_DepthImageMem;
 		VkImageView m_DepthImageView = VK_NULL_HANDLE;
-		bool m_HasDepth = false;
 		std::array<SDeviceDescriptorSet, 2> m_aVKStandardTexturedDescrSets;
 
-		bool CanDiscardForFilter() const { return m_SampleCount == 1 && !m_HasDepth; }
+		bool CanDiscardForFilter() const { return !m_Attachments.Multisampled() && !m_Attachments.HasDepth(); }
 
 		bool CanFilterInto(const SRenderTarget &Destination) const
 		{
@@ -669,7 +668,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		std::array<std::array<std::array<VkPipelineLayout, VULKAN_BACKEND_TEXTURE_MODE_COUNT>, VULKAN_BACKEND_CLIP_MODE_COUNT>, VULKAN_BACKEND_BLEND_MODE_COUNT> m_aaaPipelineLayouts{};
 		std::array<std::array<std::array<VkPipeline, VULKAN_BACKEND_TEXTURE_MODE_COUNT>, VULKAN_BACKEND_CLIP_MODE_COUNT>, VULKAN_BACKEND_BLEND_MODE_COUNT> m_aaaPipelines{};
 		decltype(m_aaaPipelines) m_aaaRenderTargetPipelines{};
-		bool m_RenderTargetOnly = false;
 
 		void Destroy(VkDevice &Device)
 		{
@@ -681,7 +679,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 							vkDestroyPipeline(Device, Pipeline, nullptr);
 						Pipeline = VK_NULL_HANDLE;
 					}
-			m_RenderTargetOnly = false;
 			// 布局由设备统一拥有，管线只借用。
 			m_aaaPipelineLayouts = {};
 			for(auto &aaPipe : m_aaaPipelines)
@@ -1352,7 +1349,7 @@ private:
 	SPipelineContainer m_ProceduralEntityBatchPipeline;
 	bool m_ProceduralEntityBatchPipelineValid = false;
 	bool m_ProceduralEntityBatchPipelineRequired = false;
-	SPipelineContainer m_GaussianBlurPipeline;
+	std::array<SPipelineContainer, 4> m_aGaussianBlurPipelines;
 	bool m_GaussianBlurPipelineValid = false;
 	struct SMesh3DVk
 	{
@@ -1439,9 +1436,8 @@ private:
 	PFN_vkQueuePresentKHR m_pfnQueuePresentKHR = nullptr;
 
 	bool m_SwapRenderPassActive = false;
-	bool m_RenderTargetActive = false;
+	SQmVulkanTargetPass m_TargetPass;
 	bool m_AcquireSemaphoreConsumed = false;
-	int m_ActiveRenderTargetId = -1;
 	// 渲染目标渲染通道进行中收到的销毁请求，延迟到 Cmd_RenderTarget_End 后统一处理（目标 id + 当时的 image 句柄，防止重建复用后误销毁）
 	std::vector<std::pair<size_t, VkImage>> m_vPendingRenderTargetDestroy;
 	bool m_SavedHasDynamicViewport = false;
@@ -1468,7 +1464,6 @@ private:
 		VkBuffer m_IndexBuffer = VK_NULL_HANDLE;
 		size_t m_EstimatedRenderCallCount = 0;
 		uint32_t m_ThreadIndex = 0;
-		bool m_ClearColorInRenderThread = false;
 		bool m_SkipRender = false;
 		bool m_HasDynamicState = false;
 		uint32_t m_SpriteSetIndex = 0;
@@ -1798,7 +1793,7 @@ protected:
 		if(Request.Recording())
 		{
 			// 同步调用方可能在下一次交换前就需要结果。正常异步路径不在这里切断绘制。
-			if(m_RenderingPaused || !m_FramePrepared || m_RenderTargetActive || !m_SwapRenderPassActive)
+			if(m_RenderingPaused || !m_FramePrepared || m_TargetPass || !m_SwapRenderPassActive)
 			{
 				// 在另一离屏通道内不能结束交换链。只报告此笔失败，不中断当前通道或释放在用缓冲。
 				Request.Cancel();
@@ -2595,7 +2590,7 @@ protected:
 		{
 			dbg_msg("vulkan", "black frame candidate: presented image=%u/%u render_commands=%" PRIu64 " command_count=%" PRIu64 " swap_pass_active=%d render_target_active=%d rendering_paused=%d",
 				m_CurImageIndex, m_SwapChainImageCount, m_FrameProfileStats.m_RenderCommands, m_FrameProfileStats.m_CommandCount,
-				m_SwapRenderPassActive ? 1 : 0, m_RenderTargetActive ? 1 : 0, m_RenderingPaused ? 1 : 0);
+				m_SwapRenderPassActive ? 1 : 0, m_TargetPass ? 1 : 0, m_RenderingPaused ? 1 : 0);
 		}
 
 		QM_TRACY_ZONE("VkPresent");
@@ -3542,7 +3537,7 @@ protected:
 
 	VkPipeline &GetPipeline(SPipelineContainer &Container, bool IsTextured, size_t BlendModeIndex, size_t DynamicIndex)
 	{
-		return SelectQmVulkanPipeline(m_RenderTargetActive, Container.m_RenderTargetOnly,
+		return SelectQmVulkanPipeline(m_TargetPass,
 			Container.m_aaaPipelines[BlendModeIndex][DynamicIndex][(size_t)IsTextured],
 			Container.m_aaaRenderTargetPipelines[BlendModeIndex][DynamicIndex][(size_t)IsTextured]);
 	}
@@ -3640,12 +3635,9 @@ protected:
 			// the scissor always assumes the presented viewport, because the front-end keeps the calculation
 			// for the forced viewport in sync
 			auto ScissorViewport = m_VKSwapImgAndViewportExtent.GetPresentedImageViewport();
-			if(m_RenderTargetActive)
+			if(m_TargetPass)
 			{
-				const auto &Target = m_vRenderTargets[m_ActiveRenderTargetId];
-				const auto Clip = State.m_ClipEnable ? render_target_geometry::MapScreenClip(State.m_ClipX, State.m_ClipY, State.m_ClipW, State.m_ClipH,
-									       ScissorViewport.width, ScissorViewport.height, Target.m_Width, Target.m_Height) :
-								       render_target_geometry::SClipRect{0, 0, (int)Target.m_Width, (int)Target.m_Height};
+				const auto Clip = m_TargetPass.m_ClipSpace.Map(State, m_DynamicViewportSize.width, m_DynamicViewportSize.height);
 				Scissor.offset = {Clip.m_X, Clip.m_Y};
 				Scissor.extent = {(uint32_t)Clip.m_W, (uint32_t)Clip.m_H};
 			}
@@ -5582,7 +5574,6 @@ public:
 		VkPipelineLayout &PipeLayout = GetPipeLayout(PipeContainer, HasSampler, size_t(BlendMode), size_t(DynamicMode));
 		VkPipeline &Pipeline = PipeContainer.m_aaaPipelines[BlendMode][DynamicMode][(size_t)HasSampler];
 		VkPipeline &TargetPipeline = PipeContainer.m_aaaRenderTargetPipelines[BlendMode][DynamicMode][(size_t)HasSampler];
-		PipeContainer.m_RenderTargetOnly = RenderPass == m_VKRenderTargetRenderPass || RenderPass == m_VKRenderTargetDepthRenderPass || RenderPass == m_VKRenderTargetDepthMsaaRenderPass;
 
 		const auto Sets = std::span<const VkDescriptorSetLayout>(aSetLayouts).first(HasSampler || ForceRequireDescriptors ? aSetLayouts.size() : 0);
 		const auto LayoutResult = m_PipelineLibrary.Layout(Sets, aPushConstants, PipeLayout, [&](const auto &Info, auto &Layout) {
@@ -6170,7 +6161,7 @@ public:
 	[[nodiscard]] bool CreateProceduralRingGraphicsPipeline(const char *pVertName, const char *pFragName);
 	[[nodiscard]] bool CreateProceduralEntityBatchGraphicsPipeline(const char *pVertName, const char *pFragName);
 
-	[[nodiscard]] bool CreateGaussianBlurGraphicsPipeline(const char *pVertName, const char *pFragName);
+	[[nodiscard]] bool CreateGaussianBlurGraphicsPipeline(SQmVulkanTargetFormat Format);
 
 	template<bool IsTextured>
 	[[nodiscard]] bool CreateQuadGroupedGraphicsPipelineImpl(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode)
@@ -7067,6 +7058,10 @@ public:
 
 	void DestroyRenderTarget(SRenderTarget &Target) { DestroyRenderTarget(Target, m_CurImageIndex); }
 	void DestroyRenderTarget(SRenderTarget &Target, size_t FrameImageIndex);
+	[[nodiscard]] bool RetireRenderTarget(SRenderTarget &Target);
+	[[nodiscard]] SQmVulkanTargetFormat RenderTargetFormat(const SRenderTarget &Target) const;
+	[[nodiscard]] VkRenderPass RenderTargetPass(SQmVulkanTargetFormat Attachments) const;
+	[[nodiscard]] bool PrepareRenderTargetWrite(int TargetId);
 
 	[[nodiscard]] bool CreateNew3DTexturedStandardDescriptorSets(size_t TextureSlot)
 	{
@@ -7215,11 +7210,11 @@ public:
 			return -1;
 		if(!CreateRenderPass(m_VKRenderPassLoadDiscard, false, true, FinalLayout, FinalLayout, false, VK_FORMAT_UNDEFINED, false))
 			return -1;
-		if(!CreateRenderPass(m_VKRenderTargetRenderPass, true, false, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true, RenderTargetReadbackFormat(), true, &m_VKFilterOverwritePass))
+		if(!CreateRenderPass(m_VKRenderTargetRenderPass, true, false, SQmVulkanTargetPass::FinalLayout(false, false), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true, RenderTargetReadbackFormat(), true, &m_VKFilterOverwritePass))
 			return -1;
 		// 背景层使用与交换链同采样数的离屏目标：世界渲染进 MSAA 附件，render pass
 		// 结束时 resolve 到单采样图像，模糊/合成只读取该图像，文字随后直接写交换链。
-		if(HasMultiSampling() && !CreateRenderPass(m_VKRenderTargetMsaaRenderPass, true, false, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, false, m_VKSurfFormat.format, false))
+		if(HasMultiSampling() && !CreateRenderPass(m_VKRenderTargetMsaaRenderPass, true, false, SQmVulkanTargetPass::FinalLayout(true, false), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, false, m_VKSurfFormat.format, false))
 			return -1;
 		m_VKDepthFormat = SelectDepthFormat();
 		if(m_VKDepthFormat != VK_FORMAT_UNDEFINED)
@@ -7463,7 +7458,7 @@ public:
 
 	[[nodiscard]] bool GetGraphicCommandBuffer(VkCommandBuffer *&pDrawCommandBuffer, size_t RenderThreadIndex)
 	{
-		if(m_RenderTargetActive)
+		if(m_TargetPass)
 		{
 			pDrawCommandBuffer = &CurrentFrame().Draw();
 			return true;
@@ -8076,7 +8071,7 @@ public:
 		++m_FrameProfileStats.m_RenderCommands;
 		if(m_RenderingPaused)
 			return RUN_COMMAND_COMMAND_HANDLED;
-		const size_t Thread = m_RenderScheduler.ThreadIndex(m_ForceSingleThreadedRender || m_RenderTargetActive);
+		const size_t Thread = m_RenderScheduler.ThreadIndex(m_ForceSingleThreadedRender || m_TargetPass);
 		const bool Queue = Thread != 0;
 		SRenderCommandExecuteBuffer Local;
 		auto &Buffer = Queue ?
@@ -8584,30 +8579,19 @@ public:
 
 	void Cmd_Clear_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_Clear *pCommand)
 	{
-		if(!pCommand->m_ForceClear)
-		{
-			bool ColorChanged = m_aClearColor[0] != pCommand->m_Color.r || m_aClearColor[1] != pCommand->m_Color.g ||
-					    m_aClearColor[2] != pCommand->m_Color.b || m_aClearColor[3] != pCommand->m_Color.a;
-			m_aClearColor[0] = pCommand->m_Color.r;
-			m_aClearColor[1] = pCommand->m_Color.g;
-			m_aClearColor[2] = pCommand->m_Color.b;
-			m_aClearColor[3] = pCommand->m_Color.a;
-			if(ColorChanged)
-				ExecBuffer.m_ClearColorInRenderThread = true;
-		}
-		else
-		{
-			ExecBuffer.m_ClearColorInRenderThread = true;
-		}
+		// 在分派时确定本次清屏范围，录制线程不访问后续视图的可变状态。
+		const auto &Color = pCommand->m_Color;
+		ExecBuffer.m_Scissor = m_TargetPass.ClearArea(m_VKSwapImgAndViewportExtent.m_SwapImageViewport,
+			m_aClearColor, {Color.r, Color.g, Color.b, Color.a}, pCommand->m_ForceClear);
 		ExecBuffer.m_EstimatedRenderCallCount = 0;
 	}
 
 	[[nodiscard]] bool Cmd_Clear(const CCommandBuffer::SCommand_Clear *pCommand, const SRenderCommandExecuteBuffer &ExecBuffer)
 	{
-		if(ExecBuffer.m_ClearColorInRenderThread)
+		if(ExecBuffer.m_Scissor.extent.width && ExecBuffer.m_Scissor.extent.height)
 		{
 			std::array<VkClearAttachment, 1> aAttachments = {VkClearAttachment{VK_IMAGE_ASPECT_COLOR_BIT, 0, VkClearValue{VkClearColorValue{{pCommand->m_Color.r, pCommand->m_Color.g, pCommand->m_Color.b, pCommand->m_Color.a}}}}};
-			std::array<VkClearRect, 1> aClearRects = {VkClearRect{{{0, 0}, m_VKSwapImgAndViewportExtent.m_SwapImageViewport}, 0, 1}};
+			std::array<VkClearRect, 1> aClearRects = {VkClearRect{ExecBuffer.m_Scissor, 0, 1}};
 
 			VkCommandBuffer *pCommandBuffer;
 			if(!GetGraphicCommandBuffer(pCommandBuffer, ExecBuffer.m_ThreadIndex))
@@ -8642,7 +8626,7 @@ public:
 
 		// 次级缓冲尚未取出，且主缓冲还没开始绘制时，才能折叠本段的底色。
 		if(m_ThreadCount == 1 && CurrentFrame().m_vLanes[0].Pending() == VK_NULL_HANDLE && m_SwapRenderPassActive &&
-			!m_RenderTargetActive && !ExecBuffer.m_HasDynamicState && !HasMultiSampling() &&
+			!m_TargetPass && !ExecBuffer.m_HasDynamicState && !HasMultiSampling() &&
 			m_SwapPassPlan.TryFoldBackgroundQuad(*pCommand, m_VKSurfFormat.format, m_SwapPassClearColor))
 			return true;
 		return RenderStandard(ExecBuffer, *pCommand, pCommand->m_pVertices);

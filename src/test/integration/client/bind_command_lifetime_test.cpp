@@ -201,3 +201,48 @@ TEST(BindCommandLifetime, ReleaseCommandCanResetActiveRecordsWhileTailContinues)
 	EXPECT_EQ(State.m_vStrokes, (std::vector<int>{0}));
 	EXPECT_EQ(State.m_ActiveBinds.Find([](const CActiveBindStorage::CActiveBind &) { return true; }), 0u);
 }
+
+TEST(BindCommandLifetime, OverlayReleaseEndsTheOriginalFireWithoutExecutingReboundCommands)
+{
+	auto pConsole = CreateConsole(CFGFLAG_CLIENT);
+	SExecution State;
+	pConsole->Register("+fire", "", CFGFLAG_CLIENT, RecordStroke, &State, "");
+	pConsole->Register("+mark", "", CFGFLAG_CLIENT, Mark, &State, "");
+	ASSERT_TRUE(State.m_Binds.Bind(KEY_X, "+fire"));
+	ASSERT_TRUE(State.m_ActiveBinds.Press(KEY_X, KeyModifier::NONE, [&]() {
+		CBinds::ExecuteCommand(pConsole.get(), State.m_Binds.Get(KEY_X, KeyModifier::NONE), false, true, IConsole::CLIENT_ID_UNSPECIFIED);
+		State.m_ActiveBinds.Pressing()->Button(0, CQpiBindRelease::EButton::FIRE, true);
+	}));
+	ASSERT_TRUE(State.m_Binds.Bind(KEY_X, "+mark"));
+	State.m_ActiveBinds.RetainReleases();
+	const auto Id = State.m_ActiveBinds.Find([](const auto &Bind) { return Bind.m_Key == KEY_X; });
+	ASSERT_TRUE(State.m_ActiveBinds.Update(Id, [&](CActiveBindStorage::CActiveBind &Bind) {
+		Bind.m_Gameplay.ReleaseToConsole(0, pConsole.get());
+		return false;
+	}));
+	EXPECT_EQ(State.m_vStrokes, (std::vector<int>{1, 0}));
+	EXPECT_EQ(State.m_Markers, 0);
+}
+
+TEST(BindCommandLifetime, InterruptedDummyBindReleasesOnlyTemporaryControlAndRestoresThroughTheConsole)
+{
+	auto pConsole = CreateConsole(CFGFLAG_CLIENT);
+	struct SButtons
+	{
+		CQpiBindRelease m_Held;
+		std::vector<std::string> m_vReleased;
+	} Buttons;
+	const auto Toggle = [](IConsole::IResult *pResult, void *pUser) {
+		auto &State = *static_cast<SButtons *>(pUser);
+		if(pResult->GetInteger(0))
+			State.m_Held.Toggle(*pResult);
+		else
+			State.m_vReleased.emplace_back(pResult->GetString(1));
+	};
+	pConsole->Register("+toggle", "s[name] s[on] s[off]", CFGFLAG_CLIENT, Toggle, &Buttons, "");
+	pConsole->Register("+toggle_restore", "s[name] s[on]", CFGFLAG_CLIENT, Toggle, &Buttons, "");
+	CBinds::ExecuteCommand(pConsole.get(), "+toggle cl_dummy_control 1 0; +toggle_restore cl_dummy_hook 1; +toggle cl_dummy 1 0", false, true, IConsole::CLIENT_ID_UNSPECIFIED);
+	Buttons.m_Held.ReleaseToConsole(0, pConsole.get());
+	Buttons.m_Held.ReleaseToConsole(0, pConsole.get());
+	EXPECT_EQ(Buttons.m_vReleased, (std::vector<std::string>{"cl_dummy_control", "cl_dummy_hook"}));
+}

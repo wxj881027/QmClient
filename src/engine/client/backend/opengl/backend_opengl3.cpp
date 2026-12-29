@@ -977,7 +977,9 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Clear(const CCommandBuffer::SComma
 	{
 		glDisable(GL_SCISSOR_TEST);
 	}
-	if(m_HasDisplayCutout)
+	// 窗口的显示缺口与视口偏移不适用于独立附件。
+	const bool ClearCutout = m_HasDisplayCutout && !m_RenderTargetActive;
+	if(ClearCutout)
 	{
 		glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 		m_ClearColor.r = m_ClearColor.g = m_ClearColor.b = 0.0f;
@@ -985,17 +987,19 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Clear(const CCommandBuffer::SComma
 		SetScissor(m_ViewportX, m_ViewportY, m_CanvasWidth, m_CanvasHeight);
 		glEnable(GL_SCISSOR_TEST);
 	}
-	if(pCommand->m_Color.r != m_ClearColor.r || pCommand->m_Color.g != m_ClearColor.g || pCommand->m_Color.b != m_ClearColor.b)
+	// Begin/End 会替换、恢复驱动清屏色。离屏内显式清屏不能命中或更新窗口缓存。
+	if(m_RenderTargetActive || pCommand->m_Color.r != m_ClearColor.r || pCommand->m_Color.g != m_ClearColor.g || pCommand->m_Color.b != m_ClearColor.b)
 	{
 		glClearColor(pCommand->m_Color.r, pCommand->m_Color.g, pCommand->m_Color.b, 0.0f);
-		m_ClearColor = pCommand->m_Color;
+		if(!m_RenderTargetActive)
+			m_ClearColor = pCommand->m_Color;
 	}
 	glClear(GL_COLOR_BUFFER_BIT);
 	if(ClipWasEnabled)
 	{
 		glEnable(GL_SCISSOR_TEST);
 	}
-	else if(m_HasDisplayCutout)
+	else if(ClearCutout)
 	{
 		glDisable(GL_SCISSOR_TEST);
 	}

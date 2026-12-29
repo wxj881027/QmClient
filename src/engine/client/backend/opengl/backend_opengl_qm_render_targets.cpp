@@ -253,6 +253,7 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Begin(const CCommandBuff
 
 	m_OffscreenState.Begin([this] { return ReadWindowState(); });
 	m_RenderTargetActive = true;
+	m_TargetClipSpace = pCommand->m_ClipSpace;
 	glBindFramebuffer(GL_FRAMEBUFFER, Target.m_SampleCount > 1 && Target.m_MultisampleFramebuffer != 0 ? Target.m_MultisampleFramebuffer : Target.m_Framebuffer);
 	glViewport(0, 0, Target.m_Width, Target.m_Height);
 	glDisable(GL_SCISSOR_TEST);

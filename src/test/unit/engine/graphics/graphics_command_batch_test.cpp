@@ -1345,6 +1345,38 @@ TEST(GraphicsMixedSprites, FailedPromotionOrAppendLeavesEveryExistingInstanceInt
 	}
 }
 
+TEST(GraphicsFrameCommands, AdjacentClearBecomesAttachmentLoadWithoutMovingLaterClears)
+{
+	CCommandBuffer Commands(4096, 128);
+	CCommandBuffer::SCommand_RenderTarget_Begin Begin;
+	Begin.m_TargetId = 1;
+	Begin.m_ClearColor = {};
+	CCommandBuffer::SCommand_Clear Clear;
+	Clear.m_Color = {0.1f, 0.25f, 0.5f, 0.0f};
+	ASSERT_TRUE(Commands.AddCommandUnsafe(Begin));
+	ASSERT_TRUE(Commands.AddCommandUnsafe(Clear));
+	const auto *pBegin = static_cast<const CCommandBuffer::SCommand_RenderTarget_Begin *>(Commands.Head());
+	ASSERT_NE(pBegin, nullptr);
+	EXPECT_EQ(pBegin->m_pNext, nullptr);
+	EXPECT_EQ(pBegin->m_ClearColor.r, 0.1f);
+	EXPECT_EQ(pBegin->m_ClearColor.g, 0.25f);
+	EXPECT_EQ(pBegin->m_ClearColor.b, 0.5f);
+
+	ASSERT_TRUE(Commands.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_Draw{}));
+	Clear.m_Color = {};
+	ASSERT_TRUE(Commands.AddCommandUnsafe(Clear));
+	ASSERT_NE(pBegin->m_pNext, nullptr);
+	ASSERT_NE(pBegin->m_pNext->m_pNext, nullptr);
+	EXPECT_EQ(pBegin->m_pNext->m_pNext->m_Cmd, CCommandBuffer::CMD_CLEAR);
+	EXPECT_EQ(pBegin->m_ClearColor.r, 0.1f);
+	Commands.Reset();
+	ASSERT_TRUE(Commands.AddCommandUnsafe(Begin));
+	Clear.m_ForceClear = true;
+	ASSERT_TRUE(Commands.AddCommandUnsafe(Clear));
+	ASSERT_NE(Commands.Head()->m_pNext, nullptr);
+	EXPECT_EQ(Commands.Head()->m_pNext->m_Cmd, CCommandBuffer::CMD_CLEAR);
+}
+
 TEST(GraphicsFrameCommands, ControlsAndCompletedReadbacksDoNotAcquireAnotherGpuFrame)
 {
 	using TCmd = CCommandBuffer;

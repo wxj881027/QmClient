@@ -23,9 +23,9 @@
 #include <game/collision.h>
 #include <game/mapbugs.h>
 #include <game/mapitems.h>
+#include <game/player_area_index.h>
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -182,20 +182,16 @@ void CGameWorld::QueryEntities(int Type, F &&Visit)
 // 两轴分别折叠到固定格子，位号是实体链顺序。折叠冲突只会多检查候选，不改变命中顺序。
 struct CGameWorld::SCharacterGrid
 {
-	static constexpr int NUM_BINS = 32;
-	static constexpr int WORD_BITS = 64;
-	using TMask = std::array<uint64_t, (MAX_CLIENTS + WORD_BITS - 1) / WORD_BITS>;
-	using TAxis = std::array<TMask, NUM_BINS>;
-
 	CGameWorld &m_World;
-	TAxis m_aX;
-	TAxis m_aY;
+	std::optional<CPlayerAreaIndex> m_Index;
 	float m_MaxRadius = 0.0f;
-	bool m_Built = false;
 
 	explicit SCharacterGrid(CGameWorld &World) :
 		m_World(World)
 	{
+		// 嵌套推进可以改写外层正在借用的坐标。内层结束后外层保持直接查询。
+		World.m_pCharacterGrid = nullptr;
+		World.m_pCoreArea = nullptr;
 		const TEntityLists &Lists = World.m_aEntities;
 		const size_t Actors = Lists[ENTTYPE_CHARACTER].m_Count;
 		if(Actors < MIN_INDEXED_COUNT || Actors > MAX_CLIENTS)
@@ -206,80 +202,69 @@ struct CGameWorld::SCharacterGrid
 		if(Queries >= MIN_BATCH_COUNT)
 			World.m_pCharacterGrid = this;
 	}
-	~SCharacterGrid() { m_World.m_pCharacterGrid = nullptr; }
-
-	static bool InRange(vec2 Pos)
+	~SCharacterGrid()
 	{
-		// 极端坐标、无穷和 NaN 全部走原遍历，格子坐标和跨度计算不会越过 int。
-		constexpr float Max = 16777216.0f;
-		return std::abs(Pos.x) <= Max && std::abs(Pos.y) <= Max;
+		m_World.m_pCharacterGrid = nullptr;
+		m_World.m_pCoreArea = nullptr;
 	}
-
-	static int Cell(float Value) { return static_cast<int>(Value / 128.0f); }
-	static unsigned Bin(int Index) { return static_cast<unsigned>(Index) % NUM_BINS; }
 
 	bool Build()
 	{
-		m_aX.fill({});
-		m_aY.fill({});
-		size_t Rank = 0;
+		auto &Index = m_Index.emplace();
+		int Rank = 0;
 		m_World.QueryEntities(ENTTYPE_CHARACTER, [&](CEntity *pEnt) {
-			if(!InRange(pEnt->m_Pos) || !std::isfinite(pEnt->m_ProximityRadius))
+			if(!std::isfinite(pEnt->m_ProximityRadius) || !Index.Include(Rank, pEnt->m_Pos))
 				return false;
 			m_MaxRadius = std::max(m_MaxRadius, pEnt->m_ProximityRadius);
-			const uint64_t Bit = uint64_t{1} << (Rank % WORD_BITS);
-			m_aX[Bin(Cell(pEnt->m_Pos.x))][Rank / WORD_BITS] |= Bit;
-			m_aY[Bin(Cell(pEnt->m_Pos.y))][Rank / WORD_BITS] |= Bit;
 			++Rank;
 			return true;
 		});
-		m_Built = Rank == m_World.m_aEntities[ENTTYPE_CHARACTER].m_Count;
-		if(!m_Built)
-			m_World.m_pCharacterGrid = nullptr;
-		return m_Built;
-	}
-
-	static TMask Gather(const TAxis &Axis, int First, int Last)
-	{
-		TMask Result = Axis[Bin(First)];
-		for(int CellIndex = First + 1; CellIndex <= Last; ++CellIndex)
-		{
-			const TMask &Mask = Axis[Bin(CellIndex)];
-			for(size_t Word = 0; Word < Result.size(); ++Word)
-				Result[Word] |= Mask[Word];
-		}
-		return Result;
+		if(static_cast<size_t>(Rank) == m_World.m_aEntities[ENTTYPE_CHARACTER].m_Count)
+			return true;
+		m_World.m_pCharacterGrid = nullptr;
+		return false;
 	}
 
 	template<typename F>
 	bool Query(vec2 From, vec2 To, float Radius, F &&Visit)
 	{
-		if(!m_Built && !Build())
+		if(!m_Index && !Build())
 			return false;
-		// closest_point_on_line 使用 From + (To - From) * t，t 被限制在 [0,1]。
-		// 按同一表达式取两端包围盒，避免大坐标抵消时实际末端与 To 不同。
+		// closest_point_on_line 使用 From + (To - From) * t，按同一表达式保留端点舍入。
 		const vec2 End = mix(From, To, 1.0f);
-		if(!InRange(From) || !InRange(End) || !std::isfinite(Radius))
+		if(!CPlayerAreaIndex::InRange(From) || !CPlayerAreaIndex::InRange(End) || !std::isfinite(Radius))
 			return false;
 		const float Bound = std::max(1.0f, Radius + m_MaxRadius);
 		const vec2 Min(std::min(From.x, End.x) - Bound, std::min(From.y, End.y) - Bound);
 		const vec2 Max(std::max(From.x, End.x) + Bound, std::max(From.y, End.y) + Bound);
-		if(!InRange(Min) || !InRange(Max))
+		const auto Candidates = m_Index->Query(Min, Max);
+		if(!Candidates)
 			return false;
-		const int Left = Cell(Min.x), Right = Cell(Max.x);
-		const int Top = Cell(Min.y), Bottom = Cell(Max.y);
-		if(Right - Left + Bottom - Top >= NUM_BINS / 2)
-			return false;
-		const TMask X = Gather(m_aX, Left, Right);
-		const TMask Y = Gather(m_aY, Top, Bottom);
-		for(size_t Word = 0; Word < X.size(); ++Word)
-			for(uint64_t Candidates = X[Word] & Y[Word]; Candidates; Candidates &= Candidates - 1)
-			{
-				const size_t Rank = Word * WORD_BITS + std::countr_zero(Candidates);
-				if(!Visit(m_World.m_apQueryOrder[Rank]))
-					return true;
-			}
+		for(int Rank : *Candidates)
+			if(!Visit(m_World.m_apQueryOrder[Rank]))
+				break;
 		return true;
+	}
+
+	void BeginPhysics()
+	{
+		// 实体查询按强弱顺序，角色核心按编号顺序，位置也可能因传送分离。重用存储，不借用旧的位号。
+		m_World.m_pCharacterGrid = nullptr;
+		const size_t Count = m_World.m_aEntities[ENTTYPE_CHARACTER].m_Count;
+		if(Count < MIN_INDEXED_COUNT || Count > MAX_CLIENTS || !m_World.HasInternalCharacterIndex())
+			return;
+		auto &Index = m_Index.emplace();
+		size_t Included = 0;
+		for(int Id : m_World.m_CharacterIds)
+		{
+			const auto *pCore = m_World.m_Core.m_apCharacters[Id];
+			const auto *pCharacter = m_World.m_apCharacters[Id];
+			if(!pCore || !pCharacter || pCore != pCharacter->Core() || !Index.Include(Id, pCore->m_Pos))
+				return;
+			++Included;
+		}
+		if(Included == Count)
+			m_World.m_pCoreArea = &Index;
 	}
 };
 
@@ -836,7 +821,7 @@ bool CGameWorld::TrySetSwitchState(int Number, int Team, int Type, int Delay)
 void CGameWorld::Tick()
 {
 	CQmAxiomQuadTimeScope QuadTime(m_pCollision, GameTick(), GameTickSpeed());
-	// 此阶段只修改角色速度、冻结和武器。角色自己开始步进前停止借用位置表。
+	// 非角色实体只查强弱顺序。角色阶段重建为核心坐标，随本轮移动增量补入。
 	SCharacterGrid Grid(*this);
 	for(int i = 0; i < NUM_ENTTYPES; i++)
 	{
@@ -844,7 +829,7 @@ void CGameWorld::Tick()
 		if(i == ENTTYPE_PLASMA + 1 && m_PracticeGuns.Size())
 			m_PracticeGuns.Tick(*this);
 		if(i == ENTTYPE_CHARACTER)
-			m_pCharacterGrid = nullptr;
+			Grid.BeginPhysics();
 		const auto &List = m_aEntities[i];
 		if(!List.m_pFirst)
 			continue;
@@ -889,6 +874,9 @@ void CGameWorld::Tick()
 			++List.m_SnapAdvance;
 			continue;
 		}
+		// 外部实体可在延迟回调中改写角色位置。此后整轮使用直接查询。
+		if(Type != ENTTYPE_CHARACTER && (gs_aEntityPhases[Type].m_Deferred || List.m_ReusableCount != List.m_Count))
+			m_pCoreArea = nullptr;
 		CEntityIterator Iterator(this, List.m_pFirst);
 		Iterator.AllowEntityRemoval();
 		while(CEntity *pEnt = Iterator.Next())
@@ -2560,10 +2548,10 @@ void CGameWorld::ClearEntities(const SPreparedCopy *pCopy)
 	// 所有已建索引都只引用原槽时才可继续使用。实体位置在回滚后可能完全不同，空间筛选表总要释放。
 	if(!Bulk || (m_IndexedTypes & ~pCopy->m_RestoreTypes).any())
 		m_IndexedTypes.reset();
-	if(Bulk && pCopy->m_RestoreTypes[ENTTYPE_CHARACTER])
-		m_pCharacterGrid = nullptr;
-	else
-		InvalidateCharacterQueries();
+	if(!Bulk || !pCopy->m_RestoreTypes[ENTTYPE_CHARACTER])
+		m_QueryOrderValid = false;
+	m_pCharacterGrid = nullptr;
+	m_pCoreArea = nullptr;
 	for(int Type = 0; Type < NUM_ENTTYPES; Type++)
 	{
 		auto &List = m_aEntities[Type];
@@ -2626,6 +2614,14 @@ void CGameWorld::CreatePredictedEvent(const CPredictedEvent &NewEvent)
 		[&](const CPredictedEvent &Event) { return QmPredictedEventMatchesForCreation(Event, NewEvent); });
 	if(!pFound)
 		(void)m_PredictedEvents.TryAppend(NewEvent);
+	else if(NewEvent.m_EventId == NETEVENTTYPE_SOUNDWORLD && pFound->m_ServerConfirmed && pFound->m_Id < 0 && NewEvent.m_Id >= 0)
+	{
+		// 快照先发声时，只有第一份匹配的预测可以认领这条匿名记录。
+		// 保留确认时的位置和时间，同来源重演仍由原先的匹配窗口去重。
+		pFound->m_Id = NewEvent.m_Id;
+		pFound->m_HammerFire = NewEvent.m_HammerFire;
+		m_PredictedEvents.Changed(false);
+	}
 	else if(NewEvent.m_EventId == NETEVENTTYPE_SOUNDWORLD && !pFound->m_Handled && pFound->m_Pos != NewEvent.m_Pos)
 	{
 		// 预测校正位置时保留同一声音身份，同时更新尚未播放事件的

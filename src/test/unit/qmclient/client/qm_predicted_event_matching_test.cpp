@@ -39,8 +39,12 @@ TEST(QmPredictedEventMatching, GeneralConfirmationKeepsSpatialPriorityBeforeRece
 	EXPECT_TRUE(QmCheckPredictedEventHandled(Events, Sound(103)));
 	EXPECT_FALSE(Events[0].m_Handled);
 	EXPECT_TRUE(Events[1].m_Handled);
-	EXPECT_EQ(Events[1].m_Id, -1);
+	EXPECT_EQ(Events[1].m_Id, Near.m_Id);
 	EXPECT_EQ(Events[1].m_Tick, 103);
+	auto Another = Sound(103);
+	Another.m_Id = 2;
+	EXPECT_FALSE(QmPredictedEventMatchesForCreation(Events[1], Another));
+	EXPECT_TRUE(QmPredictedEventMatchesForCreation(Events[1], Sound(103)));
 }
 
 TEST(QmPredictedEventMatching, GeneralConfirmationKeepsInclusiveWindowAtBothIntegerEnds)

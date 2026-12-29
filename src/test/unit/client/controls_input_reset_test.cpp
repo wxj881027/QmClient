@@ -57,3 +57,19 @@ TEST(ControlsInputReset, RebasesPressedCountersOnConnectionReset)
 	EXPECT_EQ(Input.m_PrevWeapon, 0);
 	EXPECT_EQ(Input.m_TargetX, 128);
 }
+
+TEST(ControlsInputReset, OverlayKeepsOnlyHooksThatWereSentAndRemainHeld)
+{
+	for(int Sent : {0, 1})
+		for(int Held : {0, 1})
+		{
+			CNetObj_PlayerInput Last{}, Current{};
+			Last.m_Hook = Sent;
+			Last.m_TargetX = 72;
+			Current.m_Hook = Held;
+			CControls::ResetHeldInput(Last, Current, CControls::EHookReset::KEEP_IF_STILL_HELD);
+			EXPECT_EQ(Current.m_Hook, Sent && Held);
+			EXPECT_EQ(Last.m_Hook, Current.m_Hook);
+			EXPECT_EQ(Current.m_TargetX, 72);
+		}
+}

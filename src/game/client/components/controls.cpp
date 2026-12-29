@@ -14,6 +14,7 @@
 
 #include <game/client/components/camera.h>
 #include <game/client/components/chat.h>
+#include <game/client/components/console.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/input_state.h>
 #include <game/client/components/scoreboard.h>
@@ -52,6 +53,7 @@ void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 	CancelQpi(Dummy);
 	if(RebaseCounters)
 	{
+		m_aQpiBoundHook[Dummy] = false;
 		m_aQpi[Dummy] = {};
 		m_aQpiDummyButtons[Dummy] = {};
 	}
@@ -110,6 +112,7 @@ void CControls::OnPlayerDeath()
 void CControls::OnDummySwap()
 {
 	// 配置已切换，输入缓冲还属于原来的分身。
+	m_aQpiBoundHook[!g_Config.m_ClDummy] = false;
 	ReleaseDummyButtons(g_Config.m_ClDummy);
 	CancelQpi(!g_Config.m_ClDummy);
 	for(auto &SpawnWeapon : m_aSpawnWeapon)
@@ -181,6 +184,7 @@ bool CControls::AcceptQpiInput() const
 bool CControls::CanPreviewInput() const
 {
 	return !GameClient()->m_Chat.IsActive() &&
+	       (!GameClient()->m_GameConsole.IsActive() || GameClient()->m_GameConsole.IsClosing()) &&
 	       (!GameClient()->m_Menus.IsActive() || GameClient()->m_Menus.IsClosing());
 }
 
@@ -193,6 +197,13 @@ void CControls::BeginInputFrame()
 
 void CControls::FinishInputFrame()
 {
+	const bool LostFocus = Input()->FocusLostThisUpdate();
+	if(LostFocus)
+		GameClient()->m_Binds.OnFocusLost();
+	// 消费事件期间也可能打开浮层或丢失焦点。取消旧短按和瞄准点，但保留
+	// 实际按住的键以及已经发出的短按下一拍必须补发的松开。
+	if(g_Config.m_QmQpi && (LostFocus || !CanPreviewInput()))
+		CancelQpi(g_Config.m_ClDummy);
 	if(g_Config.m_ClSubTickAiming)
 		for(int Slot = 0; Slot < NUM_DUMMIES; ++Slot)
 			m_aActionAim[Slot].Finish(m_aMousePos[Slot]);
@@ -231,17 +242,32 @@ void CControls::RecordQpiEdge(const int *pVariable, bool Pressed)
 		CancelQpi(Slot);
 		return;
 	}
+	auto *pPress = GameClient()->m_Binds.Pressing();
+	using EButton = CQpiBindRelease::EButton;
 	if(pVariable == &m_aInputData[Slot].m_Hook)
 	{
+		if(pPress)
+		{
+			pPress->Button(Slot, EButton::HOOK, Pressed);
+			m_aQpiBoundHook[Slot] |= Pressed;
+		}
 		CNetObj_PlayerInput Aim{};
-		if(Pressed && g_Config.m_ClSubTickAiming && GameClient()->m_Binds.m_HandlingNewBind)
+		if(Pressed && g_Config.m_ClSubTickAiming && pPress)
 			SetInputTarget(Aim, m_PressSlot == Slot ? m_PressPos : m_aMousePos[Slot]);
 		Queue.Hook(Pressed, Aim.m_TargetX, Aim.m_TargetY);
 	}
 	else if(pVariable == &m_aInputData[Slot].m_Jump)
+	{
+		if(pPress)
+			pPress->Button(Slot, EButton::JUMP, Pressed);
 		Queue.Jump(Pressed);
+	}
 	else if(pVariable == &m_aInputDirectionLeft[Slot] || pVariable == &m_aInputDirectionRight[Slot])
+	{
+		if(pPress)
+			pPress->Button(Slot, pVariable == &m_aInputDirectionLeft[Slot] ? EButton::LEFT : EButton::RIGHT, Pressed);
 		Queue.Direction(Pressed, m_aInputDirectionLeft[Slot] != 0, m_aInputDirectionRight[Slot] != 0);
+	}
 }
 
 void CControls::ConKeyInputState(IConsole::IResult *pResult, void *pUserData)
@@ -258,7 +284,7 @@ void CControls::ConKeyInputState(IConsole::IResult *pResult, void *pUserData)
 	if(g_Config.m_QmQpi && Before != Stroke)
 		pState->m_pControls->RecordQpiEdge(pVariable, Stroke != 0);
 
-	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.m_HandlingNewBind)
+	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.Pressing())
 		pState->m_pControls->StoreActionAim(g_Config.m_ClDummy, CActionAim::EAction::HOOK);
 }
 
@@ -274,8 +300,20 @@ void CControls::ConKeyInputCounter(IConsole::IResult *pResult, void *pUserData)
 	// 开火、上一件和下一件武器共用计数器，滚轮切枪时 WantedWeapon 仍为零。
 	if(Stroke)
 		pState->m_pControls->m_aSpawnWeapon[g_Config.m_ClDummy].Cancel();
+	if(g_Config.m_QmQpi && (*pVariable & 1) != Stroke)
+	{
+		auto *pControls = pState->m_pControls;
+		if(auto *pPress = pControls->GameClient()->m_Binds.Pressing(); pPress && pControls->AcceptQpiInput())
+		{
+			using EButton = CQpiBindRelease::EButton;
+			const int Slot = g_Config.m_ClDummy;
+			const bool Next = pVariable == &pControls->m_aInputData[Slot].m_NextWeapon;
+			const auto Weapon = Next ? EButton::NEXT : EButton::PREV;
+			pPress->Button(Slot, pState->m_IsMouseAction ? EButton::FIRE : Weapon, Stroke != 0);
+		}
+	}
 	*pVariable = QmInputCounterAfterEvent(*pVariable, Stroke);
-	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.m_HandlingNewBind)
+	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.Pressing())
 		pState->m_pControls->StoreActionAim(g_Config.m_ClDummy, CActionAim::EAction::FIRE);
 }
 
@@ -556,8 +594,11 @@ int CControls::SnapInput(int *pData, bool Force)
 	if(!(m_aInputData[g_Config.m_ClDummy].m_PlayerFlags & PLAYERFLAG_PLAYING))
 	{
 		ReleaseDummyButtons(!Slot);
+		// 临时重置仍保留已经挂住的钩子，但不能用上一包覆盖菜单期间收到的松开。
+		const bool KeepPhysical = m_aQpiBoundHook[Slot];
+		Send |= KeepPhysical && m_aLastData[Slot].m_Hook && !m_aInputData[Slot].m_Hook;
 		if(!GameClient()->m_GameInfo.m_BugDDRaceInput)
-			ResetInput(g_Config.m_ClDummy);
+			ResetInput(Slot, KeepPhysical ? EHookReset::KEEP_IF_STILL_HELD : EHookReset::KEEP_HELD);
 
 		// set the target anyway though so that we can keep seeing our surroundings,
 		// even if chat or menu are activated
@@ -624,6 +665,8 @@ int CControls::SnapInput(int *pData, bool Force)
 	}
 
 	// 原始输入留给按键重置和分身同步。单独比较自动请求，开始和结束时都要发送变化。
+	if(!m_aInputData[Slot].m_Hook)
+		m_aQpiBoundHook[Slot] = false;
 	m_aLastData[Slot] = m_aInputData[Slot];
 	if(g_Config.m_DbgStress)
 		Output = m_aInputData[Slot];

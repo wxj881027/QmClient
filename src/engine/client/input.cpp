@@ -799,6 +799,7 @@ int CInput::Update()
 	}
 	m_LastUpdate = Now;
 
+	m_FocusLostThisUpdate = false;
 	BeginSdlInputUpdate(m_vInputEvents, m_InputCounter);
 
 	if(m_OrderedMouse != (g_Config.m_QmQpi && g_Config.m_ClSubTickAiming))
@@ -1024,6 +1025,7 @@ int CInput::Update()
 			IgnoreKeys = true;
 			break;
 		case SDL_EVENT_WINDOW_FOCUS_LOST:
+			m_FocusLostThisUpdate = true;
 			m_ActionMotion.Cancel(m_vInputEvents);
 			if(g_Config.m_QmInputLatencyProbe)
 				qm_smoothness::g_Input.Reset();

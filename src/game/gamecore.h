@@ -22,6 +22,7 @@
 #include <vector>
 
 class CCollision;
+class CPlayerAreaIndex;
 class CTeamsCore;
 
 class CTuneParam
@@ -249,9 +250,9 @@ public:
 	void Init(CWorldCore *pWorld, CCollision *pCollision, CTeamsCore *pTeams = nullptr);
 	void SetCoreWorld(CWorldCore *pWorld, CCollision *pCollision, CTeamsCore *pTeams);
 	void Reset();
-	void TickDeferred(const CClientIdSet &Players = CClientIdSet::All());
-	void Tick(bool UseInput, bool DoDeferredTick = true, const CClientIdSet &Players = CClientIdSet::All());
-	void Move(const CClientIdSet &Players = CClientIdSet::All());
+	void TickDeferred(const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
+	void Tick(bool UseInput, bool DoDeferredTick = true, const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
+	void Move(const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
 
 	void Read(const CNetObj_CharacterCore *pObjCore);
 	void Write(CNetObj_CharacterCore *pObjCore) const;

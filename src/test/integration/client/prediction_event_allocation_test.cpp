@@ -383,6 +383,55 @@ TEST_F(PredictionEventAllocation, EarlierSnapshotClaimsOnlyOneActorsImmediateSou
 	EXPECT_TRUE(m_World.ClaimImmediateSound(Position, 7, 3));
 }
 
+TEST_F(PredictionEventAllocation, ConfirmedImmediateSoundCannotSuppressTheOtherLocalActor)
+{
+	const vec2 Position(10, 20);
+	const vec2 Nearby(26, 20);
+	ASSERT_TRUE(m_World.ClaimImmediateSound(Position, SOUND_HOOK_ATTACH_GROUND, 3));
+	bool Unplayed = true;
+	ASSERT_TRUE(m_World.CheckPredictedEventHandled(
+		{NETEVENTTYPE_SOUNDWORLD, Position, -1, m_World.GameTick(), SOUND_HOOK_ATTACH_GROUND}, &Unplayed));
+	EXPECT_FALSE(Unplayed);
+
+	// 先切换到另一名角色，再重演原角色，确认记录不能转移归属。
+	EXPECT_TRUE(m_World.ClaimImmediateSound(Nearby, SOUND_HOOK_ATTACH_GROUND, 4));
+	EXPECT_FALSE(m_World.ClaimImmediateSound(Position, SOUND_HOOK_ATTACH_GROUND, 3));
+	EXPECT_FALSE(m_World.ClaimImmediateSound(Nearby, SOUND_HOOK_ATTACH_GROUND, 4));
+	ASSERT_EQ(m_World.m_PredictedEvents.Entries().size(), 2u);
+	EXPECT_EQ(m_World.m_PredictedEvents.Entries()[0].m_Id, 3);
+	EXPECT_EQ(m_World.m_PredictedEvents.Entries()[1].m_Id, 4);
+}
+
+TEST_F(PredictionEventAllocation, EarlierSnapshotClaimsOnlyOneActorsQueuedSound)
+{
+	const vec2 Position(10, 20);
+	CGameWorld::CPredictedEvent Server(NETEVENTTYPE_SOUNDWORLD, Position, -1, m_World.GameTick(), SOUND_GUN_FIRE);
+	Server.m_Handled = true;
+	Server.m_ServerConfirmed = true;
+	ASSERT_TRUE(m_World.TryAppendPredictedEvent(Server));
+	const auto Result = FailAllocation([&] { m_World.CreatePredictedSound(Position, SOUND_GUN_FIRE, 3); });
+	EXPECT_FALSE(Result.m_Triggered);
+	EXPECT_FALSE(Result.m_Threw);
+
+	// 主角色重复预测不得重播，分身在同一位置独立开火仍要收到反馈。
+	m_World.CreatePredictedSound(Position, SOUND_GUN_FIRE, 3);
+	m_World.CreatePredictedSound(Position, SOUND_GUN_FIRE, 4);
+	m_World.CreatePredictedSound(Position, SOUND_GUN_FIRE, 4);
+	int Played = 0;
+	const auto Play = [&](const auto &Event) {
+		++Played;
+		EXPECT_EQ(Event.m_Id, 4);
+		EXPECT_EQ(Event.m_ExtraInfo, SOUND_GUN_FIRE);
+		return true;
+	};
+	m_World.m_PredictedEvents.Process(m_World.GameTick(), SERVER_TICK_SPEED, Play);
+	m_World.m_PredictedEvents.Process(m_World.GameTick(), SERVER_TICK_SPEED, Play);
+	EXPECT_EQ(Played, 1);
+	ASSERT_EQ(m_World.m_PredictedEvents.Entries().size(), 2u);
+	EXPECT_EQ(m_World.m_PredictedEvents.Entries()[0].m_Id, 3);
+	EXPECT_TRUE(m_World.m_PredictedEvents.Entries()[0].m_ServerConfirmed);
+}
+
 TEST_F(PredictionEventAllocation, UnplayedSoundMovesToTheCorrectedPositionAndOnlyPlaysOnce)
 {
 	m_World.CreatePredictedSound(vec2(10, 20), 7, 3);

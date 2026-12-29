@@ -9,6 +9,7 @@
 
 #include <engine/client/backend/graphics_stream_run.h>
 #include <engine/client/backend/material_indices.h>
+#include <engine/client/backend/render_target_geometry.h>
 #include <engine/client/backend/target_readback.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/quad_container_render.h>
@@ -247,6 +248,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	bool m_SkipCurrentFrame = false;
 	uint32_t m_MultiSamplingCount = 0;
 	CMetalRenderTargetState m_RenderTargetState;
+	render_target_geometry::SClipSpace m_TargetClipSpace;
 	uint32_t m_DrawableWidth = 0;
 	uint32_t m_DrawableHeight = 0;
 	uint32_t m_ViewportX = 0;
@@ -3213,24 +3215,21 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	{
 		if(m_CurrentRenderEncoder == nil)
 			return;
-		uint32_t Width = m_ViewportWidth;
-		uint32_t Height = m_ViewportHeight;
+		const uint32_t Width = m_ViewportWidth;
+		const uint32_t Height = m_ViewportHeight;
 		const int ActiveTargetId = m_RenderTargetState.ActiveTargetId();
 		if(ActiveTargetId >= 0 && static_cast<size_t>(ActiveTargetId) < m_vRenderTargets.size())
 		{
 			const SRenderTarget &Target = m_vRenderTargets[ActiveTargetId];
-			Width = Target.m_Width;
-			Height = Target.m_Height;
+			// 小窗等目标与窗口共用逻辑裁剪坐标，按本次通道的尺寸映射并转换到左上角。
+			const auto Clip = m_TargetClipSpace.Map(State, Target.m_Width, Target.m_Height);
+			BindScissorRect({static_cast<NSUInteger>(Clip.m_X), static_cast<NSUInteger>(Clip.m_Y),
+				static_cast<NSUInteger>(Clip.m_W), static_cast<NSUInteger>(Clip.m_H)});
+			return;
 		}
 		if(!State.m_ClipEnable)
 		{
-			const MTLScissorRect Rect{0, 0, Width, Height};
-			if(!m_HasBoundScissorRect || !ScissorRectsEqual(m_BoundScissorRect, Rect))
-			{
-				[m_CurrentRenderEncoder setScissorRect:Rect];
-				m_BoundScissorRect = Rect;
-				m_HasBoundScissorRect = true;
-			}
+			BindScissorRect({0, 0, Width, Height});
 			return;
 		}
 		const auto ClampCoordinate = [](long long Value, uint32_t Dimension) {
@@ -3248,6 +3247,11 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			static_cast<NSUInteger>(std::max(static_cast<long long>(Height) - ClipTop, 0LL)),
 			static_cast<NSUInteger>(std::max(ClipRight - ClipLeft, 0LL)),
 			static_cast<NSUInteger>(std::max(ClipTop - ClipBottom, 0LL))};
+		BindScissorRect(Rect);
+	}
+
+	void BindScissorRect(const MTLScissorRect &Rect)
+	{
 		if(!m_HasBoundScissorRect || !ScissorRectsEqual(m_BoundScissorRect, Rect))
 		{
 			[m_CurrentRenderEncoder setScissorRect:Rect];
@@ -3784,6 +3788,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		EndActiveEncoders();
 		if(!m_RenderTargetState.Begin(pCommand->m_TargetId))
 			return true;
+		m_TargetClipSpace = pCommand->m_ClipSpace;
 		const bool Overwrite = m_GaussianBlurPipeline != nil && m_QuadIndexBuffer != nil && m_ClampSampler != nil &&
 				       CCommandBuffer::CanOverwriteWithFilter(*pCommand, m_vRenderTargets);
 		const MTLLoadAction Load = Overwrite ? MTLLoadActionDontCare : MTLLoadActionClear;

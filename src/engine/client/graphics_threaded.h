@@ -5,6 +5,7 @@
 #include <base/sphore.h>
 #include <base/system.h>
 
+#include <engine/client/backend/render_target_geometry.h>
 #include <engine/client/buffer_container_pool.h>
 #include <engine/client/buffer_object_pool.h>
 #include <engine/client/graphics_readback_completion.h>
@@ -314,7 +315,7 @@ public:
 		SCommand_Clear() :
 			SCommand(CMD_CLEAR) {}
 		SColorf m_Color;
-		bool m_ForceClear;
+		bool m_ForceClear = false;
 	};
 
 	struct SCommand_Signal : public SCommand
@@ -520,6 +521,7 @@ public:
 		int m_TargetId = -1;
 		SColorf m_ClearColor;
 		SState m_State;
+		render_target_geometry::SClipSpace m_ClipSpace;
 
 		// 仅由完整的背板依赖链设置。没有证实局部取样时，附件操作保留完整范围。
 		SBackdropRegion::SScissor m_FilterArea{};
@@ -1307,6 +1309,16 @@ public:
 			if(m_pPendingIndices && Command.m_RequiredIndicesNum % 6 == 0)
 			{
 				m_pPendingIndices->m_RequiredIndicesNum = std::max(m_pPendingIndices->m_RequiredIndicesNum, Command.m_RequiredIndicesNum);
+				return true;
+			}
+		}
+
+		// 离屏开始后立即清屏，只需要一次附件加载。只看相邻命令，不跨绘制、上传或提交边界。
+		if constexpr(std::is_same_v<T, SCommand_Clear>)
+		{
+			if(!Command.m_ForceClear && !m_RecordingBackdrop && m_pCmdBufferTail && m_pCmdBufferTail->m_Cmd == CMD_RENDER_TARGET_BEGIN)
+			{
+				static_cast<SCommand_RenderTarget_Begin *>(m_pCmdBufferTail)->m_ClearColor = Command.m_Color;
 				return true;
 			}
 		}

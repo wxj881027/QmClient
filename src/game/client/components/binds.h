@@ -208,6 +208,8 @@ public:
 	struct CActiveBind : CBindSlot
 	{
 		const CId m_Id;
+		CQpiBindRelease m_Gameplay;
+		bool m_ReleaseOnly = false;
 		CQmShortcutHeldBind m_ShortcutState;
 		CActiveBind(int Key, int ModifierMask, CId Id) noexcept :
 			CBindSlot(Key, ModifierMask), m_Id(Id) {}
@@ -215,6 +217,7 @@ public:
 
 private:
 	std::vector<std::shared_ptr<CActiveBind>> m_vBinds;
+	CActiveBind *m_pPressing = nullptr;
 	CId m_LastId = 0;
 	size_t m_PendingAdmissions = 0;
 
@@ -228,9 +231,59 @@ public:
 	CActiveBindStorage(const CActiveBindStorage &) = delete;
 	CActiveBindStorage &operator=(const CActiveBindStorage &) = delete;
 
+	CQpiBindRelease *Pressing() { return m_pPressing ? &m_pPressing->m_Gameplay : nullptr; }
+
+	// 浮层关闭时仍按住的游戏键只等一次真实松开。重复键不能再次执行绑定，
+	// 没有游戏动作的按键仍随浮层一起清空。
+	void RetainReleases()
+	{
+		std::erase_if(m_vBinds, [](const auto &pBind) {
+			if(pBind->m_ShortcutState.Restricted() || !pBind->m_Gameplay.Pending())
+				return true;
+			pBind->m_ReleaseOnly = true;
+			return false;
+		});
+	}
+
+	template<typename FGet, typename FRelease>
+	void FocusLost(FGet &&Get, FRelease &&Release)
+	{
+		// 先让真实松键完成，只有平台没交付松开的按键才需要兜底。
+		Visit([&](const CActiveBind &Active) {
+			if(!Active.m_Gameplay.Pending() || Active.m_ShortcutState.Restricted())
+				return;
+			Update(Active.m_Id, [&](CActiveBind &Bind) {
+				const bool KeepPanel = !Bind.m_ReleaseOnly && Bind.m_ShortcutState.ReleaseWhileUnfocused(Get(Bind), [](const char *) {});
+				Release(Bind);
+				return KeepPanel;
+			});
+		});
+	}
+
+	bool CanRepeat(int Key) const
+	{
+		return Find([&](const CActiveBind &Bind) { return Bind.m_Key == Key && !Bind.m_ReleaseOnly; }) != 0;
+	}
+
 	void Clear() noexcept
 	{
 		m_vBinds.clear();
+	}
+
+	template<typename F>
+	void EndSession(F &&Release)
+	{
+		// 断开或换图时控制器自己清按键。只归还仍由按键临时接管的配置，不能带到下一局。
+		const CId Last = m_LastId;
+		if(m_pPressing && m_pPressing->m_Gameplay.Pending())
+			Release(m_pPressing->m_Gameplay);
+		while(!m_vBinds.empty() && m_vBinds.front()->m_Id <= Last)
+		{
+			auto pBind = std::move(m_vBinds.front());
+			m_vBinds.erase(m_vBinds.begin());
+			if(!pBind->m_ShortcutState.Restricted() && pBind->m_Gameplay.Pending())
+				Release(pBind->m_Gameplay);
+		}
 	}
 
 	template<typename F>
@@ -266,15 +319,18 @@ public:
 		const CId Id = ++m_LastId;
 		auto pBind = std::make_shared<CActiveBind>(Key, ModifierMask, Id);
 		++m_PendingAdmissions;
+		auto *pPrevious = std::exchange(m_pPressing, pBind.get());
 		try
 		{
 			Execute();
 		}
 		catch(...)
 		{
+			m_pPressing = pPrevious;
 			--m_PendingAdmissions;
 			throw;
 		}
+		m_pPressing = pPrevious;
 		--m_PendingAdmissions;
 		m_vBinds.push_back(std::move(pBind));
 		return true;
@@ -340,8 +396,9 @@ public:
 		bool OnInput(const IInput::CEvent &Event) override;
 	};
 
-	// 本次按键事件是否正在执行新绑定的按下命令；子 tick 瞄准只认首次按下。
-	bool m_HandlingNewBind;
+	// 仅新按下命令的回调期间可登记动作和子 tick 瞄准。
+	CQpiBindRelease *Pressing() { return m_ActiveBinds.Pressing(); }
+	void OnFocusLost();
 
 	CBindsSpecial m_SpecialBinds;
 
@@ -435,8 +492,8 @@ public:
 
 	void OnConsoleInit() override;
 	void OnRender() override;
-	void OnReset() override { m_ActiveBinds.Clear(); }
-	void OnRelease() override { m_ActiveBinds.Clear(); }
+	void OnReset() override;
+	void OnRelease() override { m_ActiveBinds.RetainReleases(); }
 	bool OnInput(const IInput::CEvent &Event) override;
 
 	// DDRace
@@ -446,6 +503,8 @@ public:
 private:
 	CBindStorage m_Storage;
 	using CActiveBind = CActiveBindStorage::CActiveBind;
+	void ReleaseGameplay(CActiveBind &Bind);
+	static void ConchainToggle(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	CActiveBindStorage m_ActiveBinds;
 };
 #endif

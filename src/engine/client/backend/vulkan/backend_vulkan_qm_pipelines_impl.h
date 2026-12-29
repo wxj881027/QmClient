@@ -165,15 +165,18 @@ inline bool CCommandProcessorFragment_Vulkan::CreateProceduralEntityBatchGraphic
 	return true;
 }
 
-inline bool CCommandProcessorFragment_Vulkan::CreateGaussianBlurGraphicsPipeline(const char *pVertName, const char *pFragName)
+inline bool CCommandProcessorFragment_Vulkan::CreateGaussianBlurGraphicsPipeline(SQmVulkanTargetFormat Format)
 {
 	std::array<VkVertexInputAttributeDescription, 0> aAttributeDescriptions{};
 	std::array<VkDescriptorSetLayout, 1> aSetLayouts = {m_StandardTexturedDescriptorSetLayout};
 	std::array<VkPushConstantRange, 1> aPushConstants{};
 	aPushConstants[0] = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SUniformGaussianBlur)};
-	return CreateGraphicsPipeline<true>(pVertName, pFragName, m_GaussianBlurPipeline, 0, aAttributeDescriptions, aSetLayouts, aPushConstants,
+	VkPipelineDepthStencilStateCreateInfo Depth{};
+	Depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+	return CreateGraphicsPipeline<true>("shader/vulkan/gaussian_blur.vert.spv", "shader/vulkan/gaussian_blur.frag.spv",
+		m_aGaussianBlurPipelines[Format.PipelineIndex()], 0, aAttributeDescriptions, aSetLayouts, aPushConstants,
 		VULKAN_BACKEND_TEXTURE_MODE_TEXTURED, VULKAN_BACKEND_BLEND_MODE_NONE, VULKAN_BACKEND_CLIP_MODE_DYNAMIC_SCISSOR_AND_VIEWPORT, false,
-		m_VKRenderTargetRenderPass, VK_SAMPLE_COUNT_1_BIT, false, false);
+		RenderTargetPass(Format), Format.m_Samples, false, false, Format.HasDepth() ? &Depth : nullptr);
 }
 
 inline bool CCommandProcessorFragment_Vulkan::CreateRender3DGraphicsPipelines()
@@ -370,7 +373,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_DeleteMesh3D(const CCommandBuf
 inline bool CCommandProcessorFragment_Vulkan::Cmd_Begin3D(const CCommandBuffer::SCommand_Begin3D *pCommand)
 {
 	m_In3DPass = false;
-	if(m_RenderingPaused || !m_Render3DPipelinesValid || !m_RenderTargetActive || pCommand->m_pView == nullptr)
+	if(m_RenderingPaused || !m_Render3DPipelinesValid || !m_TargetPass || pCommand->m_pView == nullptr)
 		return true;
 	if(!EnsureRender3DFallbackTexture())
 		return false;
@@ -429,19 +432,19 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_Begin3D(const CCommandBuffer::
 
 inline bool CCommandProcessorFragment_Vulkan::Cmd_DrawMesh3D(const CCommandBuffer::SCommand_DrawMesh3D *pCommand)
 {
-	if(m_RenderingPaused || !m_In3DPass || !m_Render3DPipelinesValid || !m_RenderTargetActive)
+	if(m_RenderingPaused || !m_In3DPass || !m_Render3DPipelinesValid || !m_TargetPass)
 		return true;
 	if(pCommand->m_MeshId < 0 || (size_t)pCommand->m_MeshId >= m_vMeshes3D.size())
 		return true;
 	const SMesh3DVk &Mesh = m_vMeshes3D[pCommand->m_MeshId];
-	if(!Mesh.m_Valid || Mesh.m_VertexCount == 0 || m_ActiveRenderTargetId < 0 || (size_t)m_ActiveRenderTargetId >= m_vRenderTargets.size())
+	if(!Mesh.m_Valid || Mesh.m_VertexCount == 0 || (size_t)m_TargetPass.m_Id >= m_vRenderTargets.size())
 		return true;
 
-	const SRenderTarget &Target = m_vRenderTargets[m_ActiveRenderTargetId];
-	const size_t MsaaIdx = Target.m_SampleCount > 1 ? 1 : 0;
+	const SRenderTarget &Target = m_vRenderTargets[m_TargetPass.m_Id];
+	const size_t MsaaIdx = Target.m_Attachments.Multisampled() ? 1 : 0;
 	const size_t CullIdx = pCommand->m_Options.m_CullBackface ? 1 : 0;
 	size_t DepthMode = 0;
-	if(Target.m_HasDepth)
+	if(Target.m_Attachments.HasDepth())
 	{
 		if(!pCommand->m_Options.m_DepthTest)
 			DepthMode = 1;
@@ -790,12 +793,12 @@ inline int CCommandProcessorFragment_Vulkan::InitQmPipelines()
 		SyncProceduralEntityBatchCapability();
 	}
 	// 背景模糊独立于 SDF/圆环增强模式，管线预备好后由 UI 总开关即时控制。
-	m_GaussianBlurPipelineValid = CreateGaussianBlurGraphicsPipeline("shader/vulkan/gaussian_blur.vert.spv", "shader/vulkan/gaussian_blur.frag.spv");
+	m_GaussianBlurPipelineValid = CreateGaussianBlurGraphicsPipeline({RenderTargetReadbackFormat()});
 	if(m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
 		return -1;
 	if(!m_GaussianBlurPipelineValid)
 	{
-		m_GaussianBlurPipeline.Destroy(m_VKDevice);
+		m_aGaussianBlurPipelines[0].Destroy(m_VKDevice);
 		SetWarning(EGfxWarningType::GFX_WARNING_TYPE_INIT_FAILED, "Gaussian blur pipeline unavailable, falling back to unblurred rendering.");
 	}
 
@@ -830,7 +833,8 @@ inline void CCommandProcessorFragment_Vulkan::CleanupQmPipelines()
 	m_ProceduralEntityBatchPipeline.Destroy(m_VKDevice);
 	m_ProceduralEntityBatchPipelineValid = false;
 	SyncProceduralEntityBatchCapability();
-	m_GaussianBlurPipeline.Destroy(m_VKDevice);
+	for(auto &Pipeline : m_aGaussianBlurPipelines)
+		Pipeline.Destroy(m_VKDevice);
 	m_GaussianBlurPipelineValid = false;
 	for(auto &aaCull : m_aaaRender3DPipelines)
 		for(auto &aDepth : aaCull)

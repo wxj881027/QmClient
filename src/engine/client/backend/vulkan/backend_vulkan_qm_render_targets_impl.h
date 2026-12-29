@@ -306,9 +306,23 @@ inline bool CCommandProcessorFragment_Vulkan::SubmitRecordedCommandsAndRestartSw
 	return true;
 }
 
+inline SQmVulkanTargetFormat CCommandProcessorFragment_Vulkan::RenderTargetFormat(const SRenderTarget &Target) const
+{
+	return SQmVulkanTargetFormat::Select(Target.m_RequestedSamples, Target.m_RequestedDepth, GetSampleCount(),
+		RenderTargetReadbackFormat(), m_VKSurfFormat.format, SupportsRenderTargetDepth() ? m_VKDepthFormat : VK_FORMAT_UNDEFINED,
+		m_VKRenderTargetMsaaRenderPass != VK_NULL_HANDLE, m_VKRenderTargetDepthMsaaRenderPass != VK_NULL_HANDLE);
+}
+
+inline VkRenderPass CCommandProcessorFragment_Vulkan::RenderTargetPass(SQmVulkanTargetFormat Attachments) const
+{
+	if(Attachments.Multisampled())
+		return Attachments.HasDepth() ? m_VKRenderTargetDepthMsaaRenderPass : m_VKRenderTargetMsaaRenderPass;
+	return Attachments.HasDepth() ? m_VKRenderTargetDepthRenderPass : m_VKRenderTargetRenderPass;
+}
+
 inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Create(const CCommandBuffer::SCommand_RenderTarget_Create *pCommand)
 {
-	if(pCommand->m_TargetId < 0 || pCommand->m_Width <= 0 || pCommand->m_Height <= 0 || m_VKRenderTargetRenderPass == VK_NULL_HANDLE)
+	if(pCommand->m_TargetId < 0 || pCommand->m_Width <= 0 || pCommand->m_Height <= 0)
 		return true;
 	const size_t TargetId = (size_t)pCommand->m_TargetId;
 	while(TargetId >= m_vRenderTargets.size())
@@ -316,120 +330,64 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Create(const CCom
 
 	SRenderTarget &Target = m_vRenderTargets[TargetId];
 	// 前端先排入销毁命令再复用槽位。异常命令序列不得销毁仍被录制或在途命令引用的旧对象。
-	if(Target.m_Image != VK_NULL_HANDLE)
+	if(Target.m_Image != VK_NULL_HANDLE || Target.m_Width != 0)
 	{
 		SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Creating a render target in an occupied slot.");
 		return false;
 	}
 	Target.m_Width = pCommand->m_Width;
 	Target.m_Height = pCommand->m_Height;
+	Target.m_RequestedSamples = pCommand->m_SampleCount;
+	Target.m_RequestedDepth = pCommand->m_WithDepth;
+	// 窗口已销毁时还不能建帧缓冲。逻辑槽位和尺寸仍有效，第一次写入前再创建附件。
+	if(m_VKRenderTargetRenderPass == VK_NULL_HANDLE)
+		return true;
 
-	const bool WithDepth = pCommand->m_WithDepth && SupportsRenderTargetDepth();
-	const VkImageAspectFlags DepthAspectMask = m_VKDepthFormat == VK_FORMAT_D24_UNORM_S8_UINT ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) : VK_IMAGE_ASPECT_DEPTH_BIT;
-	const bool Multisampled = pCommand->m_SampleCount > 1 && GetSampleCount() != VK_SAMPLE_COUNT_1_BIT && (WithDepth ? (m_VKRenderTargetDepthMsaaRenderPass != VK_NULL_HANDLE) : (m_VKRenderTargetMsaaRenderPass != VK_NULL_HANDLE));
-	Target.m_HasDepth = WithDepth;
-	if(Multisampled)
-	{
-		// 背景层复用交换链的附件格式与子通道结构，因此可以直接使用为交换链
-		// render pass 创建的普通管线；不能使用只读回读用的 RGBA8 格式。
-		Target.m_Format = m_VKSurfFormat.format;
-		Target.m_SampleCount = (uint32_t)GetSampleCount();
-		if(!CreateImage(Target.m_Width, Target.m_Height, 1, 1, Target.m_Format, VK_IMAGE_TILING_OPTIMAL, Target.m_Image, Target.m_ImageMem, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, GetSampleCount()))
-		{
-			DestroyRenderTarget(Target);
+	Target.m_Attachments = RenderTargetFormat(Target);
+	const auto Format = Target.m_Attachments;
+	const auto CreateAttachments = [&] {
+		constexpr VkImageUsageFlags Readable = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+		const VkImageUsageFlags Usage = Format.Multisampled() ? VkImageUsageFlags{VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT} : (Readable | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+		if(!CreateImage(Target.m_Width, Target.m_Height, 1, 1, Format.m_Color, VK_IMAGE_TILING_OPTIMAL, Target.m_Image, Target.m_ImageMem, Usage, Format.m_Samples))
 			return false;
-		}
-		Target.m_AttachmentImageView = CreateImageView(Target.m_Image, Target.m_Format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
-		if(Target.m_AttachmentImageView == VK_NULL_HANDLE)
+		// 附件顺序与通道声明一致。单采样时颜色图直接供采样，多采样时只读取解析后的图。
+		std::array<VkImageView, 3> aViews{};
+		uint32_t Count = 0;
+		if(Format.Multisampled())
 		{
-			DestroyRenderTarget(Target);
-			return false;
+			Target.m_AttachmentImageView = CreateImageView(Target.m_Image, Format.m_Color, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+			if(Target.m_AttachmentImageView == VK_NULL_HANDLE ||
+				!CreateImage(Target.m_Width, Target.m_Height, 1, 1, Format.m_Color, VK_IMAGE_TILING_OPTIMAL, Target.m_ResolveImage, Target.m_ResolveImageMem, Readable, VK_SAMPLE_COUNT_1_BIT))
+				return false;
+			aViews[Count++] = Target.m_AttachmentImageView;
 		}
-		if(!CreateImage(Target.m_Width, Target.m_Height, 1, 1, Target.m_Format, VK_IMAGE_TILING_OPTIMAL, Target.m_ResolveImage, Target.m_ResolveImageMem, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_SAMPLE_COUNT_1_BIT))
-		{
-			DestroyRenderTarget(Target);
-			return false;
-		}
-		Target.m_ImageView = CreateImageView(Target.m_ResolveImage, Target.m_Format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+		Target.m_ImageView = CreateImageView(Format.Multisampled() ? Target.m_ResolveImage : Target.m_Image, Format.m_Color, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
 		if(Target.m_ImageView == VK_NULL_HANDLE)
-		{
-			DestroyRenderTarget(Target);
 			return false;
-		}
-		if(WithDepth)
+		aViews[Count++] = Target.m_ImageView;
+		if(Format.HasDepth())
 		{
-			if(!CreateImage(Target.m_Width, Target.m_Height, 1, 1, m_VKDepthFormat, VK_IMAGE_TILING_OPTIMAL, Target.m_DepthImage, Target.m_DepthImageMem, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, GetSampleCount()))
-			{
-				DestroyRenderTarget(Target);
+			if(!CreateImage(Target.m_Width, Target.m_Height, 1, 1, Format.m_Depth, VK_IMAGE_TILING_OPTIMAL, Target.m_DepthImage, Target.m_DepthImageMem, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, Format.m_Samples))
 				return false;
-			}
-			Target.m_DepthImageView = CreateImageView(Target.m_DepthImage, m_VKDepthFormat, VK_IMAGE_VIEW_TYPE_2D, 1, 1, DepthAspectMask);
+			VkImageAspectFlags Aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
+			if(Format.m_Depth == VK_FORMAT_D24_UNORM_S8_UINT)
+				Aspect |= VK_IMAGE_ASPECT_STENCIL_BIT;
+			Target.m_DepthImageView = CreateImageView(Target.m_DepthImage, Format.m_Depth, VK_IMAGE_VIEW_TYPE_2D, 1, 1, Aspect);
 			if(Target.m_DepthImageView == VK_NULL_HANDLE)
-			{
-				DestroyRenderTarget(Target);
 				return false;
-			}
+			aViews[Count++] = Target.m_DepthImageView;
 		}
-		std::array<VkImageView, 3> aAttachments = {Target.m_AttachmentImageView, Target.m_ImageView, Target.m_DepthImageView};
-		VkFramebufferCreateInfo FramebufferInfo{};
-		FramebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-		FramebufferInfo.renderPass = WithDepth ? m_VKRenderTargetDepthMsaaRenderPass : m_VKRenderTargetMsaaRenderPass;
-		FramebufferInfo.attachmentCount = WithDepth ? 3 : 2;
-		FramebufferInfo.pAttachments = aAttachments.data();
-		FramebufferInfo.width = Target.m_Width;
-		FramebufferInfo.height = Target.m_Height;
-		FramebufferInfo.layers = 1;
-		if(vkCreateFramebuffer(m_VKDevice, &FramebufferInfo, nullptr, &Target.m_Framebuffer) != VK_SUCCESS)
-		{
-			DestroyRenderTarget(Target);
-			return false;
-		}
-	}
-	else
-	{
-		Target.m_Format = RenderTargetReadbackFormat();
-		Target.m_SampleCount = 1;
-		if(!CreateImage(Target.m_Width, Target.m_Height, 1, 1, Target.m_Format, VK_IMAGE_TILING_OPTIMAL, Target.m_Image, Target.m_ImageMem, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_SAMPLE_COUNT_1_BIT))
-		{
-			DestroyRenderTarget(Target);
-			return false;
-		}
-		Target.m_ImageView = CreateImageView(Target.m_Image, Target.m_Format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
-		if(Target.m_ImageView == VK_NULL_HANDLE)
-		{
-			DestroyRenderTarget(Target);
-			return false;
-		}
-		if(WithDepth)
-		{
-			if(!CreateImage(Target.m_Width, Target.m_Height, 1, 1, m_VKDepthFormat, VK_IMAGE_TILING_OPTIMAL, Target.m_DepthImage, Target.m_DepthImageMem, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_SAMPLE_COUNT_1_BIT))
-			{
-				DestroyRenderTarget(Target);
-				return false;
-			}
-			Target.m_DepthImageView = CreateImageView(Target.m_DepthImage, m_VKDepthFormat, VK_IMAGE_VIEW_TYPE_2D, 1, 1, DepthAspectMask);
-			if(Target.m_DepthImageView == VK_NULL_HANDLE)
-			{
-				DestroyRenderTarget(Target);
-				return false;
-			}
-		}
-		std::array<VkImageView, 2> aAttachments = {Target.m_ImageView, Target.m_DepthImageView};
-		VkFramebufferCreateInfo FramebufferInfo{};
-		FramebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-		FramebufferInfo.renderPass = WithDepth ? m_VKRenderTargetDepthRenderPass : m_VKRenderTargetRenderPass;
-		FramebufferInfo.attachmentCount = WithDepth ? 2 : 1;
-		FramebufferInfo.pAttachments = aAttachments.data();
-		FramebufferInfo.width = Target.m_Width;
-		FramebufferInfo.height = Target.m_Height;
-		FramebufferInfo.layers = 1;
-		if(vkCreateFramebuffer(m_VKDevice, &FramebufferInfo, nullptr, &Target.m_Framebuffer) != VK_SUCCESS)
-		{
-			DestroyRenderTarget(Target);
-			return false;
-		}
-	}
-	if(!CreateRenderTargetDescriptorSet(Target, 0) || !CreateRenderTargetDescriptorSet(Target, 1))
+		VkFramebufferCreateInfo Info{};
+		Info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+		Info.renderPass = RenderTargetPass(Format);
+		Info.attachmentCount = Count;
+		Info.pAttachments = aViews.data();
+		Info.width = Target.m_Width;
+		Info.height = Target.m_Height;
+		Info.layers = 1;
+		return vkCreateFramebuffer(m_VKDevice, &Info, nullptr, &Target.m_Framebuffer) == VK_SUCCESS;
+	};
+	if(!CreateAttachments() || !CreateRenderTargetDescriptorSet(Target, 0) || !CreateRenderTargetDescriptorSet(Target, 1))
 	{
 		DestroyRenderTarget(Target);
 		return false;
@@ -442,22 +400,40 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Destroy(const CCo
 	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size())
 		return true;
 	SRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
-	if(!m_RenderingPaused && m_RenderTargetActive)
+	if(Target.m_Image == VK_NULL_HANDLE)
+	{
+		// 暂停期间只记录了创建请求，不需要等待或进入退休队列。
+		Target = {};
+		return true;
+	}
+	if(!m_RenderingPaused && m_TargetPass)
 	{
 		// 当前附件直到 End 才能换代。其余目标的旧句柄由本帧图形栅栏保护，
 		// 立即腾出逻辑槽位，不为普通跨层资源释放打断通道或提交半帧。
-		if(m_ActiveRenderTargetId == pCommand->m_TargetId || Target.m_Image == VK_NULL_HANDLE)
+		if(m_TargetPass.m_Id == pCommand->m_TargetId)
 			return true;
 		if(m_FramePrepared && m_RetiredRenderTargets.TryRetire(Target, m_CurImageIndex))
 			return true;
 		m_vPendingRenderTargetDestroy.emplace_back(pCommand->m_TargetId, Target.m_Image);
 		return true;
 	}
+	return RetireRenderTarget(Target);
+}
+
+inline bool CCommandProcessorFragment_Vulkan::RetireRenderTarget(SRenderTarget &Target)
+{
 	// 获取交换链图像时可能因 surface 丢失直接暂停，先前提交的帧仍可能使用此目标。
-	return m_RetiredRenderTargets.Release(Target, m_CurImageIndex, m_RenderingPaused, m_FramePrepared,
-		[this] { return CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for the device before destroying a render target outside a frame failed."); },
-		[this] { return SubmitCurrentCommandsAndRestartSwapPass(); },
-		[this](SRenderTarget &Old) { DestroyRenderTarget(Old); });
+	return m_RetiredRenderTargets.Release(Target, m_CurImageIndex, m_RenderingPaused, m_FramePrepared, [this] { return CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for the device before destroying a render target outside a frame failed."); }, [this] {
+			// 连续离屏通道之间没有正在录制的窗口通道，退休队列满时直接提交已结束的段。
+			return m_SwapRenderPassActive ? SubmitCurrentCommandsAndRestartSwapPass() : SubmitRecordedCommandsAndRestartSwapPass(); }, [this](SRenderTarget &Old) { DestroyRenderTarget(Old); });
+}
+
+inline bool CCommandProcessorFragment_Vulkan::PrepareRenderTargetWrite(int TargetId)
+{
+	if(m_VKRenderTargetRenderPass == VK_NULL_HANDLE)
+		return false;
+	auto &Attachment = m_vRenderTargets[TargetId];
+	return PrepareQmVulkanTargetWrite(Attachment, TargetId, RenderTargetFormat(Attachment), [this](SRenderTarget &Target) { return RetireRenderTarget(Target); }, [this](const auto &Request) { return Cmd_RenderTarget_Create(&Request); });
 }
 
 inline bool CCommandProcessorFragment_Vulkan::Cmd_TracyGpuMarker(const CCommandBuffer::SCommand_TracyGpuMarker *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
@@ -500,28 +476,28 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 {
 	if(m_RenderingPaused)
 		return true;
-	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size() || m_RenderTargetActive)
+	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size() || m_TargetPass)
 		return true;
+	if(!PrepareRenderTargetWrite(pCommand->m_TargetId))
+		return false;
 	SRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
-	if(Target.m_Framebuffer == VK_NULL_HANDLE)
-		return true;
 	// 连续离屏阶段只在第一次离开窗口通道时收束录制线程。
 	if(m_SwapRenderPassActive && !EndSwapRenderPassForExternalWork())
 		return false;
 	auto &CommandBuffer = GetMainGraphicCommandBuffer();
-	const bool Multisampled = Target.m_SampleCount > 1 && Target.m_ResolveImage != VK_NULL_HANDLE;
+	const bool Multisampled = Target.m_Attachments.Multisampled() && Target.m_ResolveImage != VK_NULL_HANDLE;
 	if(Multisampled)
 	{
-		if(Target.m_MSAALayout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL && !ImageBarrier(CommandBuffer, Target.m_Image, 0, 1, 0, 1, Target.m_Format, Target.m_MSAALayout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL))
+		if(Target.m_MSAALayout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL && !ImageBarrier(CommandBuffer, Target.m_Image, 0, 1, 0, 1, Target.m_Attachments.m_Color, Target.m_MSAALayout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL))
 			return false;
 		Target.m_MSAALayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-		if(Target.m_Layout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL && !ImageBarrier(CommandBuffer, Target.m_ResolveImage, 0, 1, 0, 1, Target.m_Format, Target.m_Layout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL))
+		if(Target.m_Layout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL && !ImageBarrier(CommandBuffer, Target.m_ResolveImage, 0, 1, 0, 1, Target.m_Attachments.m_Color, Target.m_Layout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL))
 			return false;
 		Target.m_Layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	}
 	else
 	{
-		if(Target.m_Layout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL && !ImageBarrier(CommandBuffer, Target.m_Image, 0, 1, 0, 1, Target.m_Format, Target.m_Layout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL))
+		if(Target.m_Layout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL && !ImageBarrier(CommandBuffer, Target.m_Image, 0, 1, 0, 1, Target.m_Attachments.m_Color, Target.m_Layout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL))
 			return false;
 		Target.m_Layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	}
@@ -530,16 +506,11 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 	RenderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	const bool Overwrite = m_GaussianBlurPipelineValid && m_VKFilterOverwritePass != VK_NULL_HANDLE &&
 			       CCommandBuffer::CanOverwriteWithFilter(*pCommand, m_vRenderTargets);
-	if(Overwrite)
-		RenderPassInfo.renderPass = m_VKFilterOverwritePass;
-	else if(Multisampled)
-		RenderPassInfo.renderPass = Target.m_HasDepth ? m_VKRenderTargetDepthMsaaRenderPass : m_VKRenderTargetMsaaRenderPass;
-	else
-		RenderPassInfo.renderPass = Target.m_HasDepth ? m_VKRenderTargetDepthRenderPass : m_VKRenderTargetRenderPass;
+	RenderPassInfo.renderPass = Overwrite ? m_VKFilterOverwritePass : RenderTargetPass(Target.m_Attachments);
 	RenderPassInfo.framebuffer = Target.m_Framebuffer;
 	RenderPassInfo.renderArea.offset = {0, 0};
 	RenderPassInfo.renderArea.extent = {Target.m_Width, Target.m_Height};
-	if(!Multisampled && !Target.m_HasDepth && pCommand->HasFilterArea(Target.m_Width, Target.m_Height))
+	if(!Multisampled && !Target.m_Attachments.HasDepth() && pCommand->HasFilterArea(Target.m_Width, Target.m_Height))
 	{
 		const auto &Rect = pCommand->m_FilterArea;
 		RenderPassInfo.renderArea.offset = {Rect.m_X0, Rect.m_Y0};
@@ -549,11 +520,11 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 	aClearValues[0].color = {{pCommand->m_ClearColor.r, pCommand->m_ClearColor.g, pCommand->m_ClearColor.b, pCommand->m_ClearColor.a}};
 	aClearValues[1].color = aClearValues[0].color;
 	aClearValues[2].depthStencil = {1.0f, 0};
-	if(Target.m_HasDepth && !Multisampled)
+	if(Target.m_Attachments.HasDepth() && !Multisampled)
 		aClearValues[1].depthStencil = {1.0f, 0};
 	if(!Overwrite)
 	{
-		RenderPassInfo.clearValueCount = Target.m_HasDepth ? (Multisampled ? 3u : 2u) : 1u;
+		RenderPassInfo.clearValueCount = Target.m_Attachments.HasDepth() ? (Multisampled ? 3u : 2u) : 1u;
 		RenderPassInfo.pClearValues = aClearValues.data();
 	}
 	vkCmdBeginRenderPass(CommandBuffer, &RenderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
@@ -572,8 +543,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 	m_HasDynamicViewport = true;
 	m_DynamicViewportOffset = {0, 0};
 	m_DynamicViewportSize = {Target.m_Width, Target.m_Height};
-	m_RenderTargetActive = true;
-	m_ActiveRenderTargetId = pCommand->m_TargetId;
+	m_TargetPass = {pCommand->m_TargetId, Multisampled, RenderPassInfo.renderArea, pCommand->m_ClipSpace};
 	m_In3DPass = false;
 	ResetDrawCommandState(0);
 	return true;
@@ -583,7 +553,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_End(const CComman
 {
 	if(m_RenderingPaused)
 		return true;
-	if(!m_RenderTargetActive || m_ActiveRenderTargetId < 0 || (size_t)m_ActiveRenderTargetId >= m_vRenderTargets.size())
+	if(!m_TargetPass || (size_t)m_TargetPass.m_Id >= m_vRenderTargets.size())
 		return true;
 	auto &CommandBuffer = GetMainGraphicCommandBuffer();
 	vkCmdEndRenderPass(CommandBuffer);
@@ -592,14 +562,14 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_End(const CComman
 	m_pTracyGpuRtScope = nullptr;
 #endif
 	m_In3DPass = false;
-	SRenderTarget &Target = m_vRenderTargets[m_ActiveRenderTargetId];
-	// 多采样 render pass 在结束子通道时已完成 resolve，resolve 图从此可被采样；
-	// MSAA 附件停留在 COLOR_ATTACHMENT，下一次 Begin 可直接复用。
+	SRenderTarget &Target = m_vRenderTargets[m_TargetPass.m_Id];
+	// MSAA 颜色附件不采样，继续留在 COLOR_ATTACHMENT。只转换已经 resolve 的单采样图。
+	const auto Layout = SQmVulkanTargetPass::FinalLayout(m_TargetPass.m_Multisampled, Target.m_Attachments.HasDepth());
+	if(Layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
+		!ImageBarrier(CommandBuffer, Target.m_ResolveImage, 0, 1, 0, 1, Target.m_Attachments.m_Color, Layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+		return false;
 	Target.m_Layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	if(Target.m_SampleCount > 1 && Target.m_ResolveImage != VK_NULL_HANDLE)
-		Target.m_MSAALayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-	m_RenderTargetActive = false;
-	m_ActiveRenderTargetId = -1;
+	m_TargetPass = {};
 	m_HasDynamicViewport = m_SavedHasDynamicViewport;
 	m_DynamicViewportOffset = m_SavedDynamicViewportOffset;
 	m_DynamicViewportSize = m_SavedDynamicViewportSize;
@@ -637,16 +607,16 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Readback(const CC
 		return true;
 	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size() || pCommand->m_pImage == nullptr)
 		return true;
-	if(m_RenderingPaused || m_RenderTargetActive || !m_SwapRenderPassActive)
+	if(m_RenderingPaused || m_TargetPass || !m_SwapRenderPassActive)
 		return true;
 	SRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
-	const bool Multisampled = Target.m_SampleCount > 1;
+	const bool Multisampled = Target.m_Attachments.Multisampled();
 	const VkImage ReadbackImage = Multisampled ? Target.m_ResolveImage : Target.m_Image;
 	if(Target.m_Layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL || ReadbackImage == VK_NULL_HANDLE || Target.m_Width == 0 || Target.m_Height == 0)
 		return true;
 
-	const bool IsB8G8R8A8 = Target.m_Format == VK_FORMAT_B8G8R8A8_UNORM || Target.m_Format == VK_FORMAT_B8G8R8A8_SRGB;
-	const bool IsR8G8B8A8 = Target.m_Format == VK_FORMAT_R8G8B8A8_UNORM || Target.m_Format == VK_FORMAT_R8G8B8A8_SRGB;
+	const bool IsB8G8R8A8 = Target.m_Attachments.m_Color == VK_FORMAT_B8G8R8A8_UNORM || Target.m_Attachments.m_Color == VK_FORMAT_B8G8R8A8_SRGB;
+	const bool IsR8G8B8A8 = Target.m_Attachments.m_Color == VK_FORMAT_R8G8B8A8_UNORM || Target.m_Attachments.m_Color == VK_FORMAT_R8G8B8A8_SRGB;
 	if(!IsB8G8R8A8 && !IsR8G8B8A8)
 		return true;
 	uint32_t Width, Height;
@@ -661,7 +631,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Readback(const CC
 	if(!EndSwapRenderPassForExternalWork())
 		return false;
 	const auto CommandBuffer = GetMainGraphicCommandBuffer();
-	if(!ImageBarrier(CommandBuffer, ReadbackImage, 0, 1, 0, 1, Target.m_Format, Target.m_Layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL))
+	if(!ImageBarrier(CommandBuffer, ReadbackImage, 0, 1, 0, 1, Target.m_Attachments.m_Color, Target.m_Layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL))
 		return false;
 	// 按紧密行宽保留原始字节，包括已解析的多采样 sRGB 像素。只在交付 BGRA 时交换红蓝。
 	VkBufferImageCopy Region{};
@@ -671,7 +641,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Readback(const CC
 	const auto Host = QmVulkanHostReadBarrier(Slot.m_Buffer.m_Buffer, Bytes);
 	RecordBarrier(0, 1, 0);
 	vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &Host, 0, nullptr);
-	if(!ImageBarrier(CommandBuffer, ReadbackImage, 0, 1, 0, 1, Target.m_Format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+	if(!ImageBarrier(CommandBuffer, ReadbackImage, 0, 1, 0, 1, Target.m_Attachments.m_Color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
 		return false;
 	BeginSwapRenderPass(m_VKRenderPassLoad);
 
@@ -692,14 +662,14 @@ inline ERunCommandReturnTypes CCommandProcessorFragment_Vulkan::DispatchTargetDr
 	if(Image == VK_NULL_HANDLE || Target.m_aVKStandardTexturedDescrSets[GetAddressModeIndex(pCommand->m_State)].m_Descriptor == VK_NULL_HANDLE)
 		return RUN_COMMAND_COMMAND_HANDLED;
 
-	const auto Plan = QmVulkanTargetSamplePlan(Id, m_ActiveRenderTargetId, Target.m_Layout);
+	const auto Plan = QmVulkanTargetSamplePlan(Id, m_TargetPass.m_Id, Target.m_Layout);
 	if(Plan == EQmVulkanTargetSample::SKIP)
 		return RUN_COMMAND_COMMAND_HANDLED;
 	if(Plan == EQmVulkanTargetSample::TRANSITION)
 	{
 		const auto Start = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
 		if(!EndSwapRenderPassForExternalWork() ||
-			!ImageBarrier(GetMainGraphicCommandBuffer(), Image, 0, 1, 0, 1, Target.m_Format, Target.m_Layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+			!ImageBarrier(GetMainGraphicCommandBuffer(), Image, 0, 1, 0, 1, Target.m_Attachments.m_Color, Target.m_Layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
 			return FinishMainCommand(pCommand, false, Start);
 		Target.m_Layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		BeginSwapRenderPass(m_VKRenderPassLoad);
@@ -735,16 +705,16 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 				      m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_SRGB || m_VKSurfFormat.format == VK_FORMAT_R8G8B8A8_SRGB;
 		const bool Supported = SupportsBackbufferCapture();
 		const bool Multisampled = HasMultiSampling();
-		const bool CanCapture = !m_RenderingPaused && Supported && !m_RenderTargetActive && m_SwapRenderPassActive &&
+		const bool CanCapture = !m_RenderingPaused && Supported && !m_TargetPass && m_SwapRenderPassActive &&
 					pCommand->m_TargetId >= 0 && (size_t)pCommand->m_TargetId < m_vRenderTargets.size() && m_CurImageIndex < m_vSwapChainImages.size();
 		if(!CanCapture || m_FrameDiagnostics.m_GraphicsTrace >= 1)
 			log_info("gfx/vulkan", "backbuffer capture probe: %s (paused=%d supported=%d format=%d format_ok=%d swap_blit=%d rgba_blit=%d multisample=%d target_active=%d swap_pass=%d)",
 				CanCapture ? "active" : "skipped",
 				(int)m_RenderingPaused, (int)Supported, (int)m_VKSurfFormat.format, (int)FormatOk,
 				(int)m_OptimalSwapChainImageBlitting, (int)m_OptimalRGBAImageBlitting,
-				(int)Multisampled, (int)m_RenderTargetActive, (int)m_SwapRenderPassActive);
+				(int)Multisampled, m_TargetPass ? 1 : 0, (int)m_SwapRenderPassActive);
 	}
-	if(m_RenderingPaused || !SupportsBackbufferCapture() || m_RenderTargetActive || !m_SwapRenderPassActive || pCommand->m_TargetId < 0 ||
+	if(m_RenderingPaused || !SupportsBackbufferCapture() || m_TargetPass || !m_SwapRenderPassActive || pCommand->m_TargetId < 0 ||
 		(size_t)pCommand->m_TargetId >= m_vRenderTargets.size() || m_CurImageIndex >= m_vSwapChainImages.size())
 	{
 		// 静默跳过会让模糊目标保留上一帧的旧内容，是画面闪烁的候选来源之一；
@@ -752,11 +722,13 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 		if(m_FrameDiagnostics.m_GraphicsTrace >= 1)
 			dbg_msg("vulkan", "backbuffer capture skipped: paused=%d capture_supported=%d msaa=%d target_active=%d swap_pass_active=%d",
 				m_RenderingPaused ? 1 : 0, SupportsBackbufferCapture() ? 1 : 0, HasMultiSampling() ? 1 : 0,
-				m_RenderTargetActive ? 1 : 0, m_SwapRenderPassActive ? 1 : 0);
+				m_TargetPass ? 1 : 0, m_SwapRenderPassActive ? 1 : 0);
 		return true;
 	}
+	if(!PrepareRenderTargetWrite(pCommand->m_TargetId))
+		return false;
 	SRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
-	if(Target.m_SampleCount != 1 || Target.m_Image == VK_NULL_HANDLE || Target.m_Width == 0 || Target.m_Height == 0 ||
+	if(Target.m_Attachments.Multisampled() || Target.m_Image == VK_NULL_HANDLE || Target.m_Width == 0 || Target.m_Height == 0 ||
 		(Target.m_Layout != VK_IMAGE_LAYOUT_UNDEFINED && Target.m_Layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
 		return true;
 
@@ -818,11 +790,11 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 {
 	if(m_RenderingPaused)
 		return true;
-	// 模糊始终使用单采样离屏管线，交换链的 FSAA 不影响此通道。
-	if(!m_GaussianBlurPipelineValid || !m_RenderTargetActive || !pCommand->CanDraw(m_ActiveRenderTargetId, m_vRenderTargets))
+	// 滤镜读取已解析的颜色图，管线取决于写入目标，不能直接沿用窗口采样数。
+	if(!m_GaussianBlurPipelineValid || !m_TargetPass || !pCommand->CanDraw(m_TargetPass.m_Id, m_vRenderTargets))
 		return true;
 	SRenderTarget &Source = m_vRenderTargets[pCommand->m_SourceTargetId];
-	const SRenderTarget &Destination = m_vRenderTargets[m_ActiveRenderTargetId];
+	const SRenderTarget &Destination = m_vRenderTargets[m_TargetPass.m_Id];
 
 	// Begin 已结束交换链绘制并等待录制线程，离屏通道只在主命令缓冲内录制。
 	if(m_HasError)
@@ -838,8 +810,15 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 	ExecBufferFillDynamicStates(State, ExecBuffer);
 	constexpr size_t BlendModeIndex = VULKAN_BACKEND_BLEND_MODE_NONE;
 	constexpr size_t DynamicIndex = VULKAN_BACKEND_CLIP_MODE_DYNAMIC_SCISSOR_AND_VIEWPORT;
-	auto &PipeLayout = GetPipeLayout(m_GaussianBlurPipeline, true, BlendModeIndex, DynamicIndex);
-	auto &PipeLine = GetPipeline(m_GaussianBlurPipeline, true, BlendModeIndex, DynamicIndex);
+	auto &Container = m_aGaussianBlurPipelines[Destination.m_Attachments.PipelineIndex()];
+	auto &PipeLine = GetPipeline(Container, true, BlendModeIndex, DynamicIndex);
+	// 常用单采样管线已在初始化时就绪。只有写入特殊附件的滤镜才需要其余变体。
+	if(PipeLine == VK_NULL_HANDLE && !CreateGaussianBlurGraphicsPipeline(Destination.m_Attachments))
+	{
+		SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Creating a compatible render target filter pipeline failed.");
+		return false;
+	}
+	auto &PipeLayout = GetPipeLayout(Container, true, BlendModeIndex, DynamicIndex);
 	const SBackdropScissors Regions(pCommand->m_Regions, ivec2(static_cast<int>(Destination.m_Width), static_cast<int>(Destination.m_Height)));
 	const auto ScissorAt = [&Regions](int Index) {
 		const auto &Rect = Regions.m_aRects[Index];
@@ -888,6 +867,7 @@ inline void CCommandProcessorFragment_Vulkan::CleanupQmRenderTargets()
 	for(auto &RenderTarget : m_vRenderTargets)
 		DestroyRenderTarget(RenderTarget);
 	m_vPendingRenderTargetDestroy.clear();
+	m_TargetPass = {};
 	m_vRenderTargets.clear();
 }
 #endif

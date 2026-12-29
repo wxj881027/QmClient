@@ -2,6 +2,7 @@
 #define ENGINE_CLIENT_BACKEND_VULKAN_VULKAN_RENDERING_LIFECYCLE_H
 
 #include <engine/client/backend/readback_image.h>
+#include <engine/client/backend/render_target_geometry.h>
 #include <engine/client/graphics_threaded.h>
 
 #include <vulkan/vulkan_core.h>
@@ -202,11 +203,85 @@ inline bool QmVulkanPipelineFailureIsFatal(VkResult Result, bool Required)
 	return Required || Result == VK_ERROR_DEVICE_LOST;
 }
 
-template<typename TPipeline>
-TPipeline &SelectQmVulkanPipeline(bool TargetActive, bool TargetOnly, TPipeline &SwapPipeline, TPipeline &TargetPipeline)
+// 逻辑请求的尺寸、采样数和深度需求可跨窗口存活。物理附件只与当前可用通道匹配。
+struct SQmVulkanTargetFormat
 {
-	// 专用于离屏的模糊管线已经放在主槽位；普通管线必须选择离屏变体。
-	return TargetActive && !TargetOnly ? TargetPipeline : SwapPipeline;
+	VkFormat m_Color = VK_FORMAT_UNDEFINED;
+	VkFormat m_Depth = VK_FORMAT_UNDEFINED;
+	VkSampleCountFlagBits m_Samples = VK_SAMPLE_COUNT_1_BIT;
+
+	bool HasDepth() const { return m_Depth != VK_FORMAT_UNDEFINED; }
+	bool Multisampled() const { return m_Samples != VK_SAMPLE_COUNT_1_BIT; }
+	// 同一轮交换链只有一套格式和多采样数。通道重建时一并释放所有变体。
+	size_t PipelineIndex() const { return (HasDepth() ? 2u : 0u) + (Multisampled() ? 1u : 0u); }
+	bool operator==(const SQmVulkanTargetFormat &) const = default;
+
+	static SQmVulkanTargetFormat Select(int RequestedSamples, bool RequestedDepth, VkSampleCountFlagBits Samples,
+		VkFormat Readback, VkFormat Surface, VkFormat Depth, bool ColorMsaaAvailable, bool DepthMsaaAvailable)
+	{
+		const bool WithDepth = RequestedDepth && Depth != VK_FORMAT_UNDEFINED;
+		const bool Msaa = RequestedSamples > 1 && Samples != VK_SAMPLE_COUNT_1_BIT &&
+				  (WithDepth ? DepthMsaaAvailable : ColorMsaaAvailable);
+		return {Msaa ? Surface : Readback, WithDepth ? Depth : VK_FORMAT_UNDEFINED, Msaa ? Samples : VK_SAMPLE_COUNT_1_BIT};
+	}
+};
+
+// 换链后保留上一幅可采样的图，直到调用方真正要覆盖它。暂停期间尚无附件的请求也从此处恢复。
+template<typename TTarget, typename TRetire, typename TCreate>
+bool PrepareQmVulkanTargetWrite(TTarget &Target, int Id, SQmVulkanTargetFormat Format, TRetire Retire, TCreate Create)
+{
+	if(Target.m_Width == 0 || Target.m_Height == 0)
+		return false;
+	if(Target.m_Framebuffer != VK_NULL_HANDLE && Target.m_Attachments == Format)
+		return true;
+
+	// 退休会清空槽位。先取出创建参数，不保存驱动对象地址。
+	CCommandBuffer::SCommand_RenderTarget_Create Request;
+	Request.m_TargetId = Id;
+	Request.m_Width = static_cast<int>(Target.m_Width);
+	Request.m_Height = static_cast<int>(Target.m_Height);
+	Request.m_SampleCount = Target.m_RequestedSamples;
+	Request.m_WithDepth = Target.m_RequestedDepth;
+	return Retire(Target) && Create(Request);
+}
+
+// 目标表可以扩容、回收和复用编号。记录通道真正使用的裁剪空间和附件，普通绘制不用再查目标表。
+struct SQmVulkanTargetPass
+{
+	int m_Id = -1;
+	bool m_Multisampled = false;
+	VkRect2D m_Area{};
+	render_target_geometry::SClipSpace m_ClipSpace{};
+
+	explicit operator bool() const { return m_Id >= 0; }
+
+	// 多采样颜色通道复用窗口管线，需要完全一致的子通道依赖。只在通道结束后转换 resolve 图。
+	// 单采样和带深度的专用通道在各自的 render pass 内完成布局转换。
+	static VkImageLayout FinalLayout(bool Multisampled, bool Depth)
+	{
+		return Multisampled && !Depth ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	}
+
+	VkRect2D ClearArea(VkExtent2D Window, std::array<float, 4> &aWindowColor, std::array<float, 4> aColor, bool Force) const
+	{
+		// 每次离屏 Begin 都会重新加载附件。同色也不能复用窗口的清屏结果或改变下一帧窗口底色。
+		if(*this)
+			return m_Area;
+		if(!Force)
+		{
+			if(aWindowColor == aColor)
+				return {};
+			aWindowColor = aColor;
+		}
+		return {{0, 0}, Window};
+	}
+};
+
+template<typename TPipeline>
+TPipeline &SelectQmVulkanPipeline(const SQmVulkanTargetPass &Pass, TPipeline &SwapPipeline, TPipeline &TargetPipeline)
+{
+	// 普通管线的第二个槽位只供单采样目标使用。专用管线直接放在第一个槽位。
+	return Pass && !Pass.m_Multisampled && TargetPipeline != TPipeline{} ? TargetPipeline : SwapPipeline;
 }
 
 template<typename TCreate>
@@ -215,7 +290,7 @@ VkResult CreateQmVulkanGraphicsPipelines(const VkGraphicsPipelineCreateInfo &Inf
 	VkResult Result = Create(Info, Pipeline);
 	if(Result != VK_SUCCESS || TargetPass == VK_NULL_HANDLE)
 		return Result;
-	// 布局和 shader 共用，离屏附件始终单采样，不能继承交换链的 MSAA。
+	// 第二个槽位复用布局和 shader，单采样附件不能继承交换链的 MSAA。
 	VkPipelineMultisampleStateCreateInfo TargetMultisampling = *Info.pMultisampleState;
 	TargetMultisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 	VkGraphicsPipelineCreateInfo TargetInfo = Info;

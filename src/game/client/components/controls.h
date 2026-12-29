@@ -31,6 +31,7 @@ public:
 	enum class EHookReset
 	{
 		KEEP_HELD,
+		KEEP_IF_STILL_HELD,
 		RELEASE_HELD,
 	};
 
@@ -81,7 +82,7 @@ public:
 			LastInput.m_Fire++;
 		LastInput.m_Fire &= INPUT_STATE_MASK;
 		LastInput.m_Jump = 0;
-		if(HookReset == EHookReset::RELEASE_HELD)
+		if(HookReset == EHookReset::RELEASE_HELD || (HookReset == EHookReset::KEEP_IF_STILL_HELD && !Input.m_Hook))
 			LastInput.m_Hook = 0;
 		// 服务器在连接/换图重建时会把该客户端的上一份输入清零；
 		// 客户端必须同步把按键计数器归零，否则第一包会被计数成一次按下。
@@ -103,6 +104,8 @@ public:
 	bool PreviewDummyInput(CNetObj_PlayerInput &Output, const CNetObj_PlayerInput *pSent, int LocalTee, int DummyTee) const;
 
 private:
+	// 在菜单里关闭 QPI 后，仍要把此前按下的钩子的松开动作发出去。
+	bool m_aQpiBoundHook[NUM_DUMMIES]{};
 	CQpiInput m_aQpi[NUM_DUMMIES];
 	bool m_CopyQpi = false;
 	bool m_IndependentButtons = false;

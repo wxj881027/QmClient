@@ -95,6 +95,7 @@ private:
 	bool m_JoystickInitialized = false;
 	SDL_Window *Window() const;
 
+	bool m_FocusLostThisUpdate = false;
 	bool m_MouseFocus;
 
 	// IME support
@@ -156,6 +157,7 @@ public:
 	int Update() override;
 	void Shutdown() override;
 
+	bool FocusLostThisUpdate() const override { return m_FocusLostThisUpdate; }
 	void ConsumeEvents(std::function<void(const CEvent &Event)> Consumer) const override;
 	void Clear() override;
 	float GetUpdateTime() const override;

@@ -239,6 +239,7 @@ private:
 		bool m_CornerDeath = false;
 	};
 	SPreTickContact TickCore();
+	void UpdateCoreArea(vec2 Before);
 	void PredictDeath(const SPreTickContact &Pre);
 	void HandleTeleport(int Type, int Number);
 	void TeleportToCheckpoint(bool ResetVelocity, bool ReleaseHookedPlayers);

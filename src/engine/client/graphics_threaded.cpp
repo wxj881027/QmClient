@@ -1102,6 +1102,7 @@ bool CGraphics_Threaded::BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA
 	Cmd.m_ClearColor.g = ClearColor.g;
 	Cmd.m_ClearColor.b = ClearColor.b;
 	Cmd.m_ClearColor.a = ClearColor.a;
+	Cmd.m_ClipSpace = {ScreenWidth(), ScreenHeight()};
 	Cmd.m_State = m_State;
 	Cmd.m_State.m_ClipEnable = false;
 	AddCmd(Cmd);
@@ -1515,8 +1516,12 @@ bool CGraphics_Threaded::BeginOffscreenTileFrame(int TileWidth, int TileHeight, 
 		log_error("graphics", "could not create the %dx%d offscreen target for supersampling", TileWidth, TileHeight);
 		return false;
 	}
+	// 先结束窗口的顶点批，再由 Begin 记录这次绘制的逻辑裁剪范围。
+	FlushVertices();
+	SetRenderScreenSize(LogicalWidth, LogicalHeight);
 	if(!BeginRenderTarget(m_OffscreenFrameTarget, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
 	{
+		SetRenderScreenSize(0, 0);
 		DestroyRenderTarget(&m_OffscreenFrameTarget);
 		return false;
 	}
@@ -1526,7 +1531,6 @@ bool CGraphics_Threaded::BeginOffscreenTileFrame(int TileWidth, int TileHeight, 
 	// 分块时逻辑尺寸是整幅（N 倍），物理目标只是其中一块。
 	m_OffscreenFrameWidth = TileWidth;
 	m_OffscreenFrameHeight = TileHeight;
-	SetRenderScreenSize(LogicalWidth, LogicalHeight);
 	return true;
 }
 
@@ -1601,13 +1605,15 @@ bool CGraphics_Threaded::BeginVideoFrame(int Width, int Height, int SampleCount)
 		m_VideoFrameSampleCount = SampleCount;
 	}
 
-	if(!BeginRenderTarget(m_VideoFrameTarget, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
-		return false;
-	m_VideoFrameActive = true;
-
-	// 帧内所有按屏幕尺寸排版与取样的代码必须看到导出尺寸（与静帧离屏同因），
-	// 否则世界会画在窗口大小的角落里，文字也不会按导出像素重新光栅化。
+	// 视频裁剪坐标来自导出尺寸，窗口只负责结束后的预览。
+	FlushVertices();
 	SetRenderScreenSize(Width, Height);
+	if(!BeginRenderTarget(m_VideoFrameTarget, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
+	{
+		SetRenderScreenSize(0, 0);
+		return false;
+	}
+	m_VideoFrameActive = true;
 	return true;
 }
 
@@ -2188,6 +2194,8 @@ void CGraphics_Threaded::TextureSet(CTextureHandle TextureId)
 
 void CGraphics_Threaded::Clear(float r, float g, float b, bool ForceClearNow)
 {
+	if(m_ActiveRenderTarget.IsValid())
+		FlushVertices();
 	CCommandBuffer::SCommand_Clear Cmd;
 	Cmd.m_Color.r = r;
 	Cmd.m_Color.g = g;

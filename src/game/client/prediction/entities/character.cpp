@@ -11,6 +11,7 @@
 
 #include <game/collision.h>
 #include <game/mapitems.h>
+#include <game/player_area_index.h>
 #include <game/qm_axiom_quad_collision.h>
 
 #include <array>
@@ -612,7 +613,7 @@ CCharacter::SPreTickContact CCharacter::TickCore()
 	SPreTickContact Pre = DDRaceTick();
 	const bool SameCenter = m_Core.m_Pos == m_Pos && m_Core.m_Id == GetCid() && m_Core.m_Id >= 0 && m_Core.Collision() == Collision();
 	m_Core.m_Input = m_Input;
-	m_Core.Tick(true, !m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce, GameWorld()->CharacterIds());
+	m_Core.Tick(true, !m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce, GameWorld()->CharacterIds(), GameWorld()->m_pCoreArea);
 	if(SameCenter)
 		Pre.m_MoveRestrictions = m_Core.MoveRestrictions();
 	UpdateQmAxiomHook();
@@ -629,9 +630,10 @@ void CCharacter::Tick()
 {
 	if(m_PredictedDead)
 		return;
+	const vec2 Before = m_Core.m_Pos;
 	SPreTickContact Pre;
 	if(m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce)
-		m_Core.TickDeferred(GameWorld()->CharacterIds());
+		m_Core.TickDeferred(GameWorld()->CharacterIds(), GameWorld()->m_pCoreArea);
 	else
 		Pre = TickCore();
 
@@ -671,15 +673,26 @@ void CCharacter::Tick()
 
 	m_PrevPrevPos = m_PrevPos;
 	m_PrevPos = m_Core.m_Pos;
+	UpdateCoreArea(Before);
+}
+
+void CCharacter::UpdateCoreArea(vec2 Before)
+{
+	// 同拍后面的人必须能命中已跨格的角色，包括传送和忍者冲刺。
+	auto &pArea = GameWorld()->m_pCoreArea;
+	if(pArea && Before != m_Core.m_Pos && !pArea->Include(GetCid(), m_Core.m_Pos))
+		pArea = nullptr;
 }
 
 void CCharacter::TickDeferred()
 {
 	if(m_PredictedDead)
 		return;
-	m_Core.Move(GameWorld()->CharacterIds());
+	const vec2 Before = m_Core.m_Pos;
+	m_Core.Move(GameWorld()->CharacterIds(), GameWorld()->m_pCoreArea);
 	m_Core.Quantize();
 	m_Pos = m_Core.m_Pos;
+	UpdateCoreArea(Before);
 }
 
 bool CCharacter::TakeDamage(vec2 Force, int Dmg, int From, int Weapon)

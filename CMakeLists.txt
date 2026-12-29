@@ -3357,6 +3357,7 @@ set_src(GAME_SHARED GLOB src/game
   mapitems_ex.h
   mapitems_ex_types.h
   penalty_sampling.h
+  player_area_index.h
   prng.cpp
   prng.h
   qm_axiom_quad_collision.cpp
@@ -8153,6 +8154,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/components/qmclient/practice_tick_shift.cpp
       src/game/client/components/qmclient/snapshot_entities.cpp
       src/test/integration/client/prediction_entity_copy_test.cpp
+      src/test/integration/client/prediction_player_area_test.cpp
       src/test/integration/client/prediction_input_step_test.cpp
       src/test/integration/client/prediction_shots_test.cpp
       src/test/integration/client/prediction_world_copy_test.cpp
