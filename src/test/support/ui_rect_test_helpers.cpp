@@ -7,6 +7,6 @@ float CUi::PixelSize()
 	return 1.0f;
 }
 
-void CUi::RenderGaussianBlur(const CUIRect &, float, int, float)
+void CUi::RenderGaussianBlur(const CUIRect &, float, int, float, bool)
 {
 }
