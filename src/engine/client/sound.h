@@ -149,7 +149,7 @@ class CSound : public IEngineSound
 		std::atomic<int> m_Tick{0};
 	};
 	std::array<SPlaybackCursor, NUM_VOICES> m_aPlaybackCursors{};
-	// 仅状态锁持有者更新。零表示正在推进一整批，提交者不能混用前后两个时刻的游标。
+	// 推进、定位和撤销已跟踪声部时一起换代。零表示还在写入，提交者不能混用前后两个时刻的游标。
 	std::atomic<uint64_t> m_PlaybackRevision{1};
 	CChannel m_aChannels[NUM_CHANNELS] GUARDED_BY(m_SoundLock) = {{255, 0}};
 	int m_NextVoice GUARDED_BY(m_SoundLock) = 0;
@@ -207,8 +207,8 @@ class CSound : public IEngineSound
 	bool PrepareMixBuffers(unsigned MaxFrames) REQUIRES(!m_MixLock, !m_SoundLock);
 	SMixBlock CaptureBlock(unsigned Frames, vec2 Listener) REQUIRES(m_MixLock, !m_SoundLock);
 	std::span<const SMixRun> PrepareMixRuns(const SMixBlock &Block) REQUIRES(m_MixLock);
-	template<bool Add>
-	static void MixVoice(int *pOutput, const SMixBlock &Block, const SMixRun &Run, const SMixRun *pNext);
+	template<bool Add, typename TWrite>
+	static void MixVoice(const int *pMix, const SMixBlock &Block, const SMixRun &Run, const SMixRun *pNext, const TWrite &Write);
 	// 返回实际读取的 PCM 片段数。零表示没有可听声部，可省略设备信号检测。
 	size_t MixBlock(short *pFinalOut, const SMixBlock &Block) REQUIRES(m_MixLock);
 	bool MixFrames(short *pFinalOut, unsigned Frames, vec2 Listener) REQUIRES(!m_MixLock, !m_SoundLock);
@@ -223,6 +223,7 @@ class CSound : public IEngineSound
 	using TVoiceTimeline = CVoiceUpdateCache::STimeline;
 	TVoiceTimeline VoiceTimeline(const CVoice &Voice) const REQUIRES(m_SoundLock);
 	static int ResolveTick(const TVoiceTimeline &Timeline, int Current, float TimeOffset);
+	void InvalidateVoiceLocked(int Id) REQUIRES(m_SoundLock);
 	void PublishVoiceTickLocked(int Id) REQUIRES(m_SoundLock);
 	void SetVoiceTimeOffsetLocked(int Id, float TimeOffset) REQUIRES(m_SoundLock);
 	struct SVoiceCheck
@@ -233,7 +234,7 @@ class CSound : public IEngineSound
 		int m_Volume;
 	};
 	bool CheckVoice(const SVoiceUpdate &Update, const CVoiceUpdateCache &Cache, SVoiceCheck &Check) const;
-	void ApplyVoiceUpdateLocked(const SVoiceUpdate &Update, CVoiceUpdateCache *pCache, const SVoiceCheck *pCheck, uint64_t Revision) REQUIRES(m_SoundLock);
+	bool ApplyVoiceUpdateLocked(const SVoiceUpdate &Update, CVoiceUpdateCache *pCache, const SVoiceCheck *pCheck, uint64_t Revision) REQUIRES(m_SoundLock);
 
 	static bool SDLCALL HandleAudioDeviceEvent(void *pUser, SDL_Event *pEvent);
 	int InitPlayback(bool Enabled, int Rate, int BufferSize) REQUIRES(!m_MixLock, !m_SoundLock);

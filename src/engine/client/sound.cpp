@@ -56,15 +56,22 @@ namespace
 
 	public:
 		explicit CPlaybackBatch(std::atomic<uint64_t> &Published) :
-			m_Published(Published), m_Revision(Published.load(std::memory_order_relaxed) + 1)
+			m_Published(Published), m_Revision(Published.load(std::memory_order_relaxed))
 		{
+			// 声部也会在取块时自然结束。嵌套的撤销由最外层一次发布。
 			if(!m_Revision)
+				return;
+			if(++m_Revision == 0)
 				++m_Revision;
 			m_Published.store(0, std::memory_order_release);
 		}
 		CPlaybackBatch(const CPlaybackBatch &) = delete;
 		CPlaybackBatch &operator=(const CPlaybackBatch &) = delete;
-		~CPlaybackBatch() { m_Published.store(m_Revision, std::memory_order_release); }
+		~CPlaybackBatch()
+		{
+			if(m_Revision)
+				m_Published.store(m_Revision, std::memory_order_release);
+		}
 		uint64_t Revision() const { return m_Revision; }
 	};
 }
@@ -76,7 +83,7 @@ void CSound::ReleaseVoiceLocked(int VoiceId)
 		return;
 	m_aSampleVoices[Voice.m_pSample->m_Index].Remove(VoiceId);
 	m_ActiveVoices.Remove(VoiceId);
-	m_aPlaybackCursors[VoiceId].m_Revision.store(0, std::memory_order_release);
+	InvalidateVoiceLocked(VoiceId);
 	Voice.Release();
 	m_ActiveVoiceCount.store(m_ActiveVoiceCount.load(std::memory_order_relaxed) - 1, std::memory_order_release);
 }
@@ -325,34 +332,35 @@ namespace
 
 	// 通道数和并行读取段数在编译时固定。顺序相邻的两个声部共用一次输出读写，
 	// 左右声道各自按原声部顺序累加，不在两个声部之间限幅或缩放。
-	template<bool Add, unsigned Channels, size_t Count>
-	void MixPcm(int *pOutput, unsigned Frames, const std::array<SPcmRead, Count> &aReads)
+	template<bool Add, unsigned Channels, size_t Count, typename TWrite>
+	void MixPcm(const int *pMix, unsigned Begin, unsigned Frames, const std::array<SPcmRead, Count> &aReads, const TWrite &Write)
 	{
 		for(unsigned i = 0; i < Frames; ++i)
 		{
-			int Left = Add ? pOutput[2 * i] : 0;
-			int Right = Add ? pOutput[2 * i + 1] : 0;
+			const unsigned Frame = Begin + i;
+			int Left = Add ? pMix[2 * Frame] : 0;
+			int Right = Add ? pMix[2 * Frame + 1] : 0;
 			for(const auto &Read : aReads)
 			{
 				Left += Read.m_pData[Channels * i] * Read.m_Left;
 				Right += Read.m_pData[Channels * i + Channels - 1] * Read.m_Right;
 			}
-			pOutput[2 * i] = Left;
-			pOutput[2 * i + 1] = Right;
+			Write(Frame, Left, Right);
 		}
 	}
 }
 
-template<bool Add>
-void CSound::MixVoice(int *pOutput, const SMixBlock &Block, const SMixRun &Run, const SMixRun *pNext)
+template<bool Add, typename TWrite>
+void CSound::MixVoice(const int *pMix, const SMixBlock &Block, const SMixRun &Run, const SMixRun *pNext, const TWrite &Write)
 {
 	const auto &Source = Block.m_Voices[Run.m_Source];
+	unsigned Begin = 0;
 	const auto Mix = [&](unsigned Length, const auto &aReads) {
 		if(Source.m_Channels == 1)
-			MixPcm<Add, 1>(pOutput, Length, aReads);
+			MixPcm<Add, 1>(pMix, Begin, Length, aReads, Write);
 		else
-			MixPcm<Add, 2>(pOutput, Length, aReads);
-		pOutput += 2 * Length;
+			MixPcm<Add, 2>(pMix, Begin, Length, aReads, Write);
+		Begin += Length;
 	};
 	const SPcmRead First{Source.m_pData, Run.m_Left, Run.m_Right};
 	if(pNext)
@@ -373,11 +381,8 @@ void CSound::MixVoice(int *pOutput, const SMixBlock &Block, const SMixRun &Run, 
 	{
 		const int L = pLoop[0] * Run.m_Left;
 		const int R = pLoop[Source.m_Channels - 1] * Run.m_Right;
-		for(unsigned i = 0; i < Remaining; ++i)
-		{
-			pOutput[2 * i] = (Add ? pOutput[2 * i] : 0) + L;
-			pOutput[2 * i + 1] = (Add ? pOutput[2 * i + 1] : 0) + R;
-		}
+		for(unsigned i = Begin; i < Block.m_Frames; ++i)
+			Write(i, (Add ? pMix[2 * i] : 0) + L, (Add ? pMix[2 * i + 1] : 0) + R);
 		return;
 	}
 	const std::array Loop{SPcmRead{pLoop, Run.m_Left, Run.m_Right}};
@@ -395,35 +400,25 @@ size_t CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
 	unsigned Written = 0;
 	int *pMix = m_pMixBuffer.get();
 	const auto Runs = PrepareMixRuns(Block);
-	// 单段直读包括合并后的同相声部。没有后续累加时直接写最终采样，避免往返整数缓冲。
+	// 居中单声道只需做一次主音量转换，再把结果写到左右两侧。
 	if(Runs.size() == 1)
 	{
 		const auto &Run = Runs.front();
 		const auto &Source = Block.m_Voices[Run.m_Source];
-		if(!Source.m_LoopFrames)
+		if(!Source.m_LoopFrames && Source.m_Channels == 1 && Run.m_Left == Run.m_Right)
 		{
-			if(Source.m_Channels == 1 && Run.m_Left == Run.m_Right)
+			for(unsigned i = 0; i < Source.m_Frames; ++i)
 			{
-				for(unsigned i = 0; i < Source.m_Frames; ++i)
-				{
-					const short Sample = QmSoundMixSample(Source.m_pData[i] * Run.m_Left, Block.m_MasterVolume);
-					pFinalOut[2 * i] = pFinalOut[2 * i + 1] = Sample;
-				}
-			}
-			else
-			{
-				const short *pIn = Source.m_pData;
-				for(unsigned i = 0; i < Source.m_Frames; ++i, pIn += Source.m_Channels)
-				{
-					pFinalOut[2 * i] = QmSoundMixSample(pIn[0] * Run.m_Left, Block.m_MasterVolume);
-					pFinalOut[2 * i + 1] = QmSoundMixSample(pIn[Source.m_Channels - 1] * Run.m_Right, Block.m_MasterVolume);
-				}
+				const short Sample = QmSoundMixSample(Source.m_pData[i] * Run.m_Left, Block.m_MasterVolume);
+				pFinalOut[2 * i] = pFinalOut[2 * i + 1] = Sample;
 			}
 			m_ReadingBlock.store(0, std::memory_order_release);
 			std::fill(pFinalOut + Source.m_Frames * 2, pFinalOut + Frames * 2, short{0});
 			return 1;
 		}
 	}
+
+	unsigned Converted = 0;
 	for(size_t i = 0; i < Runs.size(); ++i)
 	{
 		const auto &Run = Runs[i];
@@ -437,23 +432,39 @@ size_t CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
 			if(Other.m_Frames == Frames && Other.m_Channels == Source.m_Channels)
 				pNext = &Runs[++i];
 		}
-		// 第一段直接覆盖，后续声部只有超出已写范围时才补零。上一个块的尾部不参与混音。
-		if(!Written)
-			MixVoice<false>(pMix, Block, Run, pNext);
+		// 第一段直接覆盖，后续声部只有超出已写范围时才补零。
+		if(Written && End > Written)
+			std::fill(pMix + Written * 2, pMix + End * 2, 0);
+		const auto Mix = [&](const auto &Write) {
+			if(Written)
+				MixVoice<true>(pMix, Block, Run, pNext, Write);
+			else
+				MixVoice<false>(pMix, Block, Run, pNext, Write);
+		};
+		if(i + 1 == Runs.size())
+		{
+			// 最后一组累加完直接写声卡或录像缓冲，不把最终整数和写回再读出。
+			Mix([pFinalOut, Master = Block.m_MasterVolume](unsigned Frame, int Left, int Right) {
+				pFinalOut[2 * Frame] = QmSoundMixSample(Left, Master);
+				pFinalOut[2 * Frame + 1] = QmSoundMixSample(Right, Master);
+			});
+			Converted = End;
+		}
 		else
 		{
-			if(End > Written)
-				std::fill(pMix + Written * 2, pMix + End * 2, 0);
-			MixVoice<true>(pMix, Block, Run, pNext);
+			Mix([pMix](unsigned Frame, int Left, int Right) {
+				pMix[2 * Frame] = Left;
+				pMix[2 * Frame + 1] = Right;
+			});
 		}
 		Written = std::max(Written, End);
 	}
 
-	// 此后只读混音缓冲。控制线程可以回收本块撤销的 PCM，无需等待主音量转换。
+	// 此后只读混音缓冲，控制线程可以回收本块撤销的 PCM。
 	if(!Block.m_Voices.empty())
 		m_ReadingBlock.store(0, std::memory_order_release);
-	// SDL_AUDIO_S16 和录像使用的 AV_SAMPLE_FMT_S16 都采用本机字节序。
-	for(unsigned i = 0; i < Written * 2; ++i)
+	// 最后一组先结束时，较长声部的尾段仍在整数缓冲里。
+	for(unsigned i = Converted * 2; i < Written * 2; ++i)
 		pFinalOut[i] = QmSoundMixSample(pMix[i], Block.m_MasterVolume);
 	std::fill(pFinalOut + Written * 2, pFinalOut + Frames * 2, short{0});
 	return Runs.size();
@@ -546,6 +557,7 @@ bool CSound::PrepareMixBuffers(unsigned MaxFrames)
 	if(m_MaxFrames != MaxFrames)
 	{
 		// 定位容差取决于块大小，旧容差不能沿用到新设备。
+		const CPlaybackBatch Publish(m_PlaybackRevision);
 		for(int Id = m_ActiveVoices.Next(); Id >= 0; Id = m_ActiveVoices.Next(Id + 1))
 			m_aPlaybackCursors[Id].m_Revision.store(0, std::memory_order_release);
 	}
@@ -1527,6 +1539,7 @@ void CSound::SetSampleCurrentTime(int SampleId, float Time)
 	{
 		m_aVoices[VoiceId].m_Tick = Tick;
 		m_aVoices[VoiceId].m_RequestedAt = -1;
+		const CPlaybackBatch Publish(m_PlaybackRevision);
 		PublishVoiceTickLocked(VoiceId);
 	}
 	else
@@ -1561,7 +1574,7 @@ void CSound::SetVoiceVolume(CVoiceHandle Voice, float Volume)
 
 	Volume = std::clamp(Volume, 0.0f, 1.0f);
 	m_aVoices[VoiceId].m_Vol = (int)(Volume * 255.0f);
-	m_aPlaybackCursors[VoiceId].m_Revision.store(0, std::memory_order_release);
+	InvalidateVoiceLocked(VoiceId);
 }
 
 void CSound::SetVoiceFalloff(CVoiceHandle Voice, float Falloff)
@@ -1591,7 +1604,7 @@ void CSound::SetVoicePosition(CVoiceHandle Voice, vec2 Position)
 		return;
 
 	m_aVoices[VoiceId].m_Position = Position;
-	m_aPlaybackCursors[VoiceId].m_Revision.store(0, std::memory_order_release);
+	InvalidateVoiceLocked(VoiceId);
 }
 
 void CSound::SetVoiceTimeOffset(CVoiceHandle Voice, float TimeOffset)
@@ -1647,6 +1660,16 @@ int CSound::ResolveTick(const TVoiceTimeline &Timeline, int Current, float TimeO
 	return Target;
 }
 
+void CSound::InvalidateVoiceLocked(int Id)
+{
+	auto &Cursor = m_aPlaybackCursors[Id];
+	if(!Cursor.m_Revision.load(std::memory_order_relaxed))
+		return;
+	// 停止、手动改音量或位置也能发生在批量预检与取锁之间。
+	const CPlaybackBatch Publish(m_PlaybackRevision);
+	Cursor.m_Revision.store(0, std::memory_order_release);
+}
+
 void CSound::PublishVoiceTickLocked(int Id)
 {
 	auto &Cursor = m_aPlaybackCursors[Id];
@@ -1664,6 +1687,7 @@ void CSound::SetVoiceTimeOffsetLocked(int Id, float TimeOffset)
 	{
 		Voice.m_Tick = Tick;
 		Voice.m_RequestedAt = -1;
+		const CPlaybackBatch Publish(m_PlaybackRevision);
 		PublishVoiceTickLocked(Id);
 	}
 }
@@ -1693,15 +1717,13 @@ bool CSound::CheckVoice(const SVoiceUpdate &Update, const CVoiceUpdateCache &Cac
 	       Cursor.m_Revision.load(std::memory_order_acquire) == State.m_Revision;
 }
 
-void CSound::ApplyVoiceUpdateLocked(const SVoiceUpdate &Update, CVoiceUpdateCache *pCache, const SVoiceCheck *pCheck, uint64_t Revision)
+bool CSound::ApplyVoiceUpdateLocked(const SVoiceUpdate &Update, CVoiceUpdateCache *pCache, const SVoiceCheck *pCheck, uint64_t Revision)
 {
 	const auto Handle = Update.m_Voice;
 	const int Id = Handle.Id();
 	const bool Active = Handle.IsValid() && Id < NUM_VOICES && m_aVoices[Id].m_Age == Handle.Age() && m_aVoices[Id].m_pSample;
-	if(Update.m_pFinished)
-		*Update.m_pFinished = !Active;
 	if(!Active)
-		return;
+		return false;
 
 	auto &Voice = m_aVoices[Id];
 	auto &Cursor = m_aPlaybackCursors[Id];
@@ -1735,7 +1757,7 @@ void CSound::ApplyVoiceUpdateLocked(const SVoiceUpdate &Update, CVoiceUpdateCach
 			Cursor.m_Tick.store(Tick, std::memory_order_release);
 	}
 	if(!pCache)
-		return;
+		return true;
 	if(!Previous || Changed)
 	{
 		Cursor.m_Tick.store(Tick, std::memory_order_release);
@@ -1746,6 +1768,7 @@ void CSound::ApplyVoiceUpdateLocked(const SVoiceUpdate &Update, CVoiceUpdateCach
 	auto &State = pCache->m_aStates[Id];
 	if(State.m_Revision != Revision || State.m_Handle != Handle || Changed)
 		State = {Revision, Handle, Voice.m_Position, Volume, VoiceTimeline(Voice)};
+	return true;
 }
 
 void CSound::UpdateVoices(std::span<const SVoiceUpdate> Updates, CVoiceUpdateCache *pCache)
@@ -1764,25 +1787,43 @@ void CSound::UpdateVoices(std::span<const SVoiceUpdate> Updates, CVoiceUpdateCac
 	{
 		const auto Batch = Updates.first(std::min(Updates.size(), VOICE_BATCH_SIZE));
 		Updates = Updates.subspan(Batch.size());
+		static_assert(VOICE_BATCH_SIZE <= std::numeric_limits<uint32_t>::digits);
 		const uint64_t Before = pCache ? m_PlaybackRevision.load(std::memory_order_acquire) : 0;
+		uint32_t Pending = 0;
 		if(Before)
 		{
-			bool InSync = true;
+			std::bitset<NUM_VOICES> Changed;
 			for(size_t i = 0; i < Batch.size(); ++i)
-				InSync &= CheckVoice(Batch[i], *pCache, aChecks[i]);
-			// 混音或另一批控制跨过了预检区间时，持锁复核整批的实际播放位置。
-			if(InSync && m_PlaybackRevision.load(std::memory_order_acquire) == Before)
 			{
-				for(const auto &Update : Batch)
-					if(Update.m_pFinished)
-						*Update.m_pFinished = false;
-				continue;
+				const int Id = Batch[i].m_Voice.Id();
+				// 前一项可能已经移动了同一声部。后续同槽更新仍须按提交顺序复核。
+				if(CheckVoice(Batch[i], *pCache, aChecks[i]) && (!Pending || !Changed[Id]))
+					continue;
+				Pending |= uint32_t{1} << i;
+				if(Id >= 0 && Id < NUM_VOICES)
+					Changed[Id] = true;
 			}
 		}
-		const CLockScope LockScope(m_SoundLock);
-		const CPlaybackBatch Publish(m_PlaybackRevision);
+
+		uint32_t Finished = 0;
+		if(!Before || Pending || m_PlaybackRevision.load(std::memory_order_acquire) != Before)
+		{
+			const CLockScope LockScope(m_SoundLock);
+			// 只有声卡或其他控制跨过预检区间时才退回整批。通常只处理移动和变音量的几项。
+			if(!Before || m_PlaybackRevision.load(std::memory_order_relaxed) != Before)
+				Pending = ~uint32_t{0} >> (std::numeric_limits<uint32_t>::digits - Batch.size());
+			const CPlaybackBatch Publish(m_PlaybackRevision);
+			for(; Pending; Pending &= Pending - 1)
+			{
+				const unsigned i = std::countr_zero(Pending);
+				if(!ApplyVoiceUpdateLocked(Batch[i], pCache, Before ? &aChecks[i] : nullptr, Publish.Revision()))
+					Finished |= uint32_t{1} << i;
+			}
+		}
+		// 结果指针属于提交者，离开锁再写回。即使多项共用指针也保持最后一项生效。
 		for(size_t i = 0; i < Batch.size(); ++i)
-			ApplyVoiceUpdateLocked(Batch[i], pCache, Before ? &aChecks[i] : nullptr, Publish.Revision());
+			if(Batch[i].m_pFinished)
+				*Batch[i].m_pFinished = (Finished & (uint32_t{1} << i)) != 0;
 	}
 }
 

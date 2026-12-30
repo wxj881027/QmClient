@@ -479,6 +479,45 @@ TEST_F(SoundMixing, ShortFirstVoiceAndLongerSecondVoiceNeverReadThePreviousTail)
 	m_Sound.UnloadSample(Long);
 }
 
+TEST_F(SoundMixing, ShortLastVoiceLeavesTheEarlierStereoPairPlayingToTheEnd)
+{
+	const short aFirst[] = {25856, -25856, -12928, 12928, 25856, -25856, 12928, -12928};
+	const short aSecond[] = {12928, -12928, 25856, -25856, -12928, 12928, 25856, -25856};
+	const short aLast[] = {-12928};
+	const int aSamples[] = {
+		m_Sound.LoadRawPcmFromMem(aFirst, 4, 48000, 2, true, "first"),
+		m_Sound.LoadRawPcmFromMem(aSecond, 4, 48000, 2, true, "second"),
+		m_Sound.LoadRawPcmFromMem(aLast, 1, 48000, 1, true, "last")};
+	for(const int Id : aSamples)
+	{
+		ASSERT_GE(Id, 0);
+		ASSERT_TRUE(m_Sound.Play(0, Id, 0, 1.0f).IsValid());
+	}
+	// 起音处的反相单声道可以抵消超幅，最后三帧只有前两个声部。
+	EXPECT_EQ(Mix(), (std::array<short, 8>{25500, -32768, 12750, -12750, 12750, -12750, 32767, -32768}));
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
+	m_Sound.UnloadSamples(aSamples);
+}
+
+TEST_F(SoundMixing, LoopAfterIntroAddsToTheEarlierVoiceAtTheSameFrame)
+{
+	const short aLong[] = {12928, -12928, 25856, 0, 0, 12928, -12928, 25856};
+	const short aShort[] = {12928, -12928};
+	const int Long = m_Sound.LoadRawPcmFromMem(aLong, 4, 48000, 2, true, "stereo");
+	const int Short = m_Sound.LoadRawPcmFromMem(aShort, 2, 48000, 1, true, "intro");
+	ASSERT_GE(Long, 0);
+	ASSERT_GE(Short, 0);
+	const int Loop = m_Sound.RegisterSample(CSoundVoiceTestAccess::SampleWithBounds(m_Sound, Short, 2, 1));
+	m_Sound.UnloadSample(Short);
+	ASSERT_GE(Loop, 0);
+	ASSERT_TRUE(m_Sound.Play(0, Long, 0, 1.0f).IsValid());
+	ASSERT_TRUE(m_Sound.Play(0, Loop, ISound::FLAG_LOOP, 1.0f).IsValid());
+	EXPECT_EQ(Mix(), (std::array<short, 8>{25500, 0, 12750, -12750, -12750, 0, -25500, 12750}));
+	EXPECT_EQ(Mix(), (std::array<short, 8>{-12750, -12750, -12750, -12750, -12750, -12750, -12750, -12750}));
+	m_Sound.UnloadSample(Loop);
+	m_Sound.UnloadSample(Long);
+}
+
 TEST_F(SoundMixing, OutOfRangeChannelGainKeepsTheWholeBlockInOriginalOrder)
 {
 	const short aPcm[] = {6464, -6464, 0, 0};
@@ -879,6 +918,33 @@ TEST_F(SoundStreaming, RepeatedHandleSeeksSeeEarlierChangesWithinAndAcrossBatche
 	aAcrossBatches.back() = Reset;
 	m_Sound.UpdateVoices(aAcrossBatches, &m_Cache);
 	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, m_Old), 0);
+}
+
+TEST_F(SoundStreaming, MixedBatchRestoresAnEarlierSeekAndReportsCompletionInSubmissionOrder)
+{
+	ASSERT_NO_FATAL_FAILURE(PrepareTiming(48000, 0));
+	const auto Other = m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(Other.IsValid());
+	const ISound::SVoiceUpdate Origin{m_Old, 0.0f, vec2(0, 0), 1.0f};
+	const ISound::SVoiceUpdate aInitial[] = {Origin, {Other, 0.0f, vec2(0, 0), 1.0f}};
+	m_Sound.UpdateVoices(aInitial, &m_Cache);
+
+	bool EndedThenPlaying = true;
+	bool PlayingThenEnded = false;
+	std::array<ISound::SVoiceUpdate, ISound::VOICE_BATCH_SIZE> aUpdates;
+	aUpdates.fill(Origin);
+	aUpdates[0] = {{}, -1.0f, vec2(0, 0), 1.0f, &EndedThenPlaying};
+	aUpdates[1].m_pFinished = &EndedThenPlaying;
+	aUpdates[2].m_TimeOffset = 0.5f;
+	// 第三项先定位到中段。后面指向起点的更新在预检时看似没变，仍必须撤销这次定位。
+	aUpdates[4].m_pFinished = &PlayingThenEnded;
+	aUpdates[aUpdates.size() - 2] = {Other, 0.75f, vec2(0, 0), 1.0f};
+	aUpdates.back() = {{}, -1.0f, vec2(0, 0), 1.0f, &PlayingThenEnded};
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	EXPECT_FALSE(EndedThenPlaying);
+	EXPECT_TRUE(PlayingThenEnded);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, m_Old), 0);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, Other), 36000);
 }
 
 TEST_F(SoundStreaming, ShorterDeviceBlockRechecksSeekTolerance)
