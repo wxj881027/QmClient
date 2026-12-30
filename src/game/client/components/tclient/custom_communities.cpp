@@ -30,7 +30,7 @@ void CCustomCommunities::DownloadCustomCommunitiesDDNetInfo()
 	{
 		auto *pServerBrowser = dynamic_cast<CServerBrowser *>(ServerBrowser());
 		dbg_assert(pServerBrowser, "pServerBrowser is nullptr");
-		pServerBrowser->m_CustomCommunitiesFunction = nullptr;
+		pServerBrowser->SetCustomCommunitiesSource(nullptr);
 		pServerBrowser->LoadDDNetServers();
 		return;
 	}
@@ -66,7 +66,7 @@ void CCustomCommunities::ApplyCustomCommunitiesInfo(TQmCommunityInfo pInfo)
 	if(m_pCustomCommunitiesDDNetInfo)
 		json_value_free(m_pCustomCommunitiesDDNetInfo);
 	m_pCustomCommunitiesDDNetInfo = pInfo.release();
-	pServerBrowser->m_CustomCommunitiesFunction = [&](std::vector<json_value *> &vCommunities) {
+	pServerBrowser->SetCustomCommunitiesSource([this](std::vector<json_value *> &vCommunities) {
 		const json_value &Communities = (*m_pCustomCommunitiesDDNetInfo)["communities"];
 		if(Communities.type == json_array)
 		{
@@ -75,7 +75,7 @@ void CCustomCommunities::ApplyCustomCommunitiesInfo(TQmCommunityInfo pInfo)
 				Communities.u.array.values,
 				Communities.u.array.values + Communities.u.array.length);
 		}
-	};
+	});
 	pServerBrowser->LoadDDNetServers();
 	QmPerfLogStage("perf/custom_communities", "apply", ApplyTimer.ElapsedMs(), false, Client());
 }

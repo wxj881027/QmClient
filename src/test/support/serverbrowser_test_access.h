@@ -12,10 +12,10 @@ class CServerBrowserTestAccess
 {
 public:
 	static void SetStorage(CServerBrowser &Browser, IStorage *pStorage) { Browser.m_pStorage = pStorage; }
-	static const json_value *Info(const CServerBrowser &Browser) { return Browser.m_pDDNetInfo; }
+	static const json_value *Info(const CServerBrowser &Browser) { return Browser.m_pDDNetInfo.get(); }
 	static void SetCustomSource(CServerBrowser &Browser, std::function<void(std::vector<json_value *> &)> Source)
 	{
-		Browser.m_CustomCommunitiesFunction = std::move(Source);
+		Browser.SetCustomCommunitiesSource(std::move(Source));
 	}
 	static void Initialize(CServerBrowser &Browser, IFriends *pFriends, IFavorites *pFavorites)
 	{
@@ -92,8 +92,7 @@ public:
 	static void SetMaxRequests(CServerBrowser &Browser, int Count) { Browser.m_CurrentMaxRequests = Count; }
 	static void LoadCommunities(CServerBrowser &Browser, json_value *pInfo)
 	{
-		json_value_free(Browser.m_pDDNetInfo);
-		Browser.m_pDDNetInfo = pInfo;
+		Browser.m_pDDNetInfo.reset(pInfo, json_value_free);
 		Browser.LoadDDNetServers();
 	}
 };

@@ -664,8 +664,9 @@ public:
 
 	EInfoState InfoState() const override { return m_InfoState; }
 	void RequestDDNetInfo() override;
-	void ResetDDNetInfoTask();
-	void LoadDDNetInfo(IHttpRequest *pResponse = nullptr);
+	void LoadDDNetInfo();
+	void ApplyDDNetInfo(const json_value *pDDNetInfo);
+	void PollDDNetInfo();
 
 	bool IsSixup() const override { return m_Sixup; }
 

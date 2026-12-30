@@ -260,16 +260,20 @@ public:
 	void Clean(const std::vector<CCommunity> &vAllowedCommunities);
 	// Clean 的实现主体：以"当前存在的社区"为输入，便于单测覆盖。
 	void CleanCountries(const std::set<CCommunityId> &vExistingCommunityIds);
+	uint64_t Revision() const { return m_Revision; }
 	void Swap(CExcludedCommunityCountryFilterList &Other) noexcept
 	{
 		m_Entries.swap(Other.m_Entries);
 		m_AllowedCountries.swap(Other.m_AllowedCountries);
+		++m_Revision;
+		++Other.m_Revision;
 		m_CheckedRevision.reset();
 		Other.m_CheckedRevision.reset();
 	}
 	void Save(IConfigManager *pConfigManager) const;
 
 private:
+	uint64_t m_Revision = 0;
 	// 确保当前 key 存在保留基线：缺失时按"当前可见的可选国家"（可选国家减去排除名单）建立。
 	// 供 AutoExcludeNewCountries 与"用户让某国可见"使用，避免基线只包含刚点的那一个国家，
 	// 从而在其他国家出现时把它们误当成新国家排除掉。
@@ -301,10 +305,17 @@ public:
 	bool Filtered(const char *pTypeName) const override;
 	bool Empty() const override;
 	void Clean(const std::vector<CCommunity> &vAllowedCommunities);
-	void Swap(CExcludedCommunityTypeFilterList &Other) noexcept { m_Entries.swap(Other.m_Entries); }
+	uint64_t Revision() const { return m_Revision; }
+	void Swap(CExcludedCommunityTypeFilterList &Other) noexcept
+	{
+		++m_Revision;
+		++Other.m_Revision;
+		m_Entries.swap(Other.m_Entries);
+	}
 	void Save(IConfigManager *pConfigManager) const;
 
 private:
+	uint64_t m_Revision = 0;
 	const ICommunityCache *m_pCommunityCache;
 	std::map<CCommunityId, std::set<CCommunityTypeName>> m_Entries;
 };
@@ -401,7 +412,16 @@ public:
 	const CServerInfo *SortedGet(int Index) const override;
 	bool SetQmClientServerCounts(const std::unordered_map<std::string, int> &Counts) override;
 
-	const json_value *LoadDDNetInfo(IHttpRequest *pResponse = nullptr);
+	const json_value *LoadDDNetInfo();
+	// 本地缓存供启动与恢复使用。网络响应只经由下列异步路径进入浏览器。
+	bool BeginDDNetInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse);
+	bool DDNetInfoPending() const { return m_pInfoDownload != nullptr; }
+	struct SInfoResult
+	{
+		const json_value *m_pInfo;
+		bool m_Changed;
+	};
+	std::optional<SInfoResult> PollDDNetInfoUpdate(IEngine &Engine);
 	bool LoadDDNetServers();
 	void UpdateServerFilteredPlayers(CServerInfo *pInfo) const;
 	void UpdateServerFriends(CServerInfo *pInfo) const;
@@ -460,7 +480,9 @@ private:
 	class CServerListUpdate;
 	struct CSortBackup;
 	class CSortUpdate;
+	class CCommunityData;
 	class CCommunityUpdate;
+	class CInfoDownload;
 
 	CNetClient *m_pNetClient = nullptr;
 	IConfigManager *m_pConfigManager = nullptr;
@@ -565,7 +587,9 @@ private:
 	CExcludedCommunityCountryFilterList m_CountriesFilter;
 	CExcludedCommunityTypeFilterList m_TypesFilter;
 
-	json_value *m_pDDNetInfo = nullptr;
+	std::shared_ptr<const json_value> m_pDDNetInfo;
+	std::shared_ptr<CInfoDownload> m_pInfoDownload;
+	uint64_t m_CommunityRevision = 0;
 	std::optional<SHA256_DIGEST> m_DDNetInfoSha256;
 	bool m_CommunityUpdateFailed = false;
 	int64_t m_CommunityUpdateRetryAt = 0;
@@ -676,6 +700,11 @@ private:
 
 	// TClient
 	std::function<void(std::vector<json_value *> &)> m_CustomCommunitiesFunction = nullptr;
+	void SetCustomCommunitiesSource(std::function<void(std::vector<json_value *> &)> Source)
+	{
+		m_CustomCommunitiesFunction = std::move(Source);
+		++m_CommunityRevision;
+	}
 	friend class CCustomCommunities;
 
 	// QmClient: 难度排序键由客户端注入（Qm 地图难度目录），未注入或未收录返回星级 -1。

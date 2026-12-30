@@ -58,7 +58,6 @@
 #include <engine/favorites.h>
 #include <engine/graphics.h>
 #include <engine/http.h>
-#include <engine/http_response_validation.h>
 #include <engine/input.h>
 #include <engine/keys.h>
 #include <engine/map.h>
@@ -4017,13 +4016,22 @@ void CClient::FinishMapDownload(EMapLoadSource Source)
 	StartMapLoad(std::move(vPaths), m_MapdownloadSha256, m_MapdownloadCrc, Source, nullptr, m_aMapdownloadFilenameTemp);
 }
 
-void CClient::ResetDDNetInfoTask()
+void CClient::PollDDNetInfo()
 {
 	if(m_pDDNetInfoTask)
 	{
-		m_pDDNetInfoTask->Abort();
-		m_pDDNetInfoTask = nullptr;
+		if(!m_ServerBrowser.BeginDDNetInfoUpdate(*Engine(), std::move(m_pDDNetInfoTask)))
+			m_InfoState = EInfoState::ERROR;
 	}
+	if(!m_ServerBrowser.DDNetInfoPending())
+		return;
+	const auto Result = m_ServerBrowser.PollDDNetInfoUpdate(*Engine());
+	if(!Result)
+		return;
+	if(Result->m_Changed && Result->m_pInfo)
+		ApplyDDNetInfo(Result->m_pInfo);
+	else
+		m_InfoState = Result->m_pInfo ? EInfoState::SUCCESS : EInfoState::ERROR;
 }
 
 typedef std::tuple<int, int, int> TVersion;
@@ -4049,10 +4057,13 @@ static TVersion ToVersion(char *pStr)
 	return std::make_tuple(aVersion[0], aVersion[1], aVersion[2]);
 }
 
-void CClient::LoadDDNetInfo(IHttpRequest *pResponse)
+void CClient::LoadDDNetInfo()
 {
-	const json_value *pDDNetInfo = m_ServerBrowser.LoadDDNetInfo(pResponse);
+	ApplyDDNetInfo(m_ServerBrowser.LoadDDNetInfo());
+}
 
+void CClient::ApplyDDNetInfo(const json_value *pDDNetInfo)
+{
 	if(!pDDNetInfo)
 	{
 		m_InfoState = EInfoState::ERROR;
@@ -5322,29 +5333,12 @@ void CClient::Update()
 		}
 	}
 
-	if(m_pDDNetInfoTask)
+	if((m_pDDNetInfoTask && m_pDDNetInfoTask->Done()) || m_ServerBrowser.DDNetInfoPending())
 	{
-		if(m_pDDNetInfoTask->State() == EHttpState::DONE)
-		{
-			if(m_ServerBrowser.DDNetInfoSha256() == m_pDDNetInfoTask->ResultSha256())
-			{
-				log_debug("client/info", "DDNet info already up-to-date");
-				CHttpResponseValidation Validation(*m_pDDNetInfoTask);
-				m_InfoState = Validation.Commit() ? EInfoState::SUCCESS : EInfoState::ERROR;
-			}
-			else
-			{
-				log_debug("client/info", "Loading new DDNet info");
-				LoadDDNetInfo(m_pDDNetInfoTask.get());
-			}
-
-			ResetDDNetInfoTask();
-		}
-		else if(m_pDDNetInfoTask->State() == EHttpState::ERROR || m_pDDNetInfoTask->State() == EHttpState::ABORTED)
-		{
-			ResetDDNetInfoTask();
-			m_InfoState = EInfoState::ERROR;
-		}
+		CPerfTimer Stage(PerfEnabled);
+		PollDDNetInfo();
+		if(PerfEnabled)
+			QmPerfLogStage("perf/main_thread", "update_ddnet_info", Stage.ElapsedMs(), false, this);
 	}
 
 	if(State() == IClient::STATE_ONLINE)
@@ -5734,10 +5728,11 @@ void CClient::Run()
 		if(!WatchFocus)
 			return Armed && WaitForSingleObject(Timer, TimeoutMs) != WAIT_FAILED ? EWake::ELAPSED : EWake::FAILED;
 
-		// 激活通知可能是同步窗口消息。排除原始鼠标移动和绘制通知，避免后台响应每次移动。
-		// 不取走或分发消息。没有高精度计时器的系统仍能由窗口通知提前唤醒。
+		// 后台等待要包含完整的鼠标消息。只等按键和鼠标按钮时，即使 SDL 一直在取消息，
+		// Windows 也可能在几秒后把窗口判为未响应并盖上白色替身窗口。
+		// 不取走消息，也不监听原始输入。同一截止时间内的重复唤醒由 CQmWindowsIdle 合并。
 		const DWORD Count = Armed ? 1 : 0;
-		const DWORD Wake = MsgWaitForMultipleObjectsEx(Count, Armed ? &Timer : nullptr, TimeoutMs, QS_SENDMESSAGE | QS_KEY | QS_MOUSEBUTTON, 0);
+		const DWORD Wake = MsgWaitForMultipleObjectsEx(Count, Armed ? &Timer : nullptr, TimeoutMs, QS_SENDMESSAGE | QS_KEY | QS_MOUSE, 0);
 		if(Wake == WAIT_FAILED)
 			return EWake::FAILED;
 		return Wake == WAIT_OBJECT_0 + Count ? EWake::WINDOW : EWake::ELAPSED;
@@ -10418,7 +10413,7 @@ EDemoMarkerResult CClient::AddDemoMarker()
 
 void CClient::RequestDDNetInfo()
 {
-	if(m_pDDNetInfoTask && !m_pDDNetInfoTask->Done())
+	if(m_pDDNetInfoTask || m_ServerBrowser.DDNetInfoPending())
 		return;
 
 	char aUrl[256];
