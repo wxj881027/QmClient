@@ -4534,16 +4534,12 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 
 	bool FoundGameInfoEx = false;
 	bool GotSwitchStateTeam = false;
+	CClientIdSet PlayerIds;
 	const CNetObj_DDNetPlayer *apDDNetPlayers[MAX_CLIENTS] = {};
 	bool HasUnsetDDNetFinishTimes = false;
 	bool HasTrueMillisecondFinishTimes = false;
 	bool GameOverStarted = false;
 	m_aSwitchStateTeam[g_Config.m_ClDummy] = -1;
-
-	for(auto &Client : m_aClients)
-	{
-		Client.m_SpecCharPresent = false;
-	}
 
 	// go through all the items in the snapshot and gather the info we want
 	{
@@ -4582,8 +4578,9 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			{
 				const CNetObj_PlayerInfo *pInfo = (const CNetObj_PlayerInfo *)Item.m_pData;
 
-				if(pInfo->m_ClientId < MAX_CLIENTS && pInfo->m_ClientId == Item.m_Id)
+				if(in_range(pInfo->m_ClientId, MAX_CLIENTS - 1) && pInfo->m_ClientId == Item.m_Id)
 				{
+					PlayerIds.insert(pInfo->m_ClientId);
 					m_aClients[pInfo->m_ClientId].m_Team = pInfo->m_Team;
 					m_aClients[pInfo->m_ClientId].m_Active = true;
 					m_Snap.m_apPlayerInfos[pInfo->m_ClientId] = pInfo;
@@ -4717,13 +4714,8 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			{
 				const CNetObj_SpecChar *pSpecCharData = (const CNetObj_SpecChar *)Item.m_pData;
 
-				if(Item.m_Id < MAX_CLIENTS)
-				{
-					CClientData *pClient = &m_aClients[Item.m_Id];
-					pClient->m_SpecCharPresent = true;
-					pClient->m_SpecChar.x = pSpecCharData->m_X;
-					pClient->m_SpecChar.y = pSpecCharData->m_Y;
-				}
+				if(in_range(Item.m_Id, MAX_CLIENTS - 1))
+					m_Scene.SetSpectator(Item.m_Id, vec2(pSpecCharData->m_X, pSpecCharData->m_Y), true);
 			}
 			else if(Item.m_Type == NETOBJTYPE_SPECTATORINFO)
 			{
@@ -4916,11 +4908,13 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	}
 
 	// 隐私替换依赖本地和好友身份，在构建皮肤前发布关系。
-	m_PlayerDirectory.PublishIdentities(m_Snap, m_aClients, *Friends(), *Foes(), g_Config.m_ClFriendsIgnoreClan != 0);
+	const auto Departed = m_PlayerDirectory.PublishIdentities(m_Snap, PlayerIds, m_aClients, *Friends(), *Foes(), g_Config.m_ClFriendsIgnoreClan != 0);
 
 	const SSkinFrame SkinFrame = CaptureSkinFrame();
-	for(CClientData &Client : m_aClients)
-		Client.UpdateSkinInfo(SkinFrame);
+	// 0.7 的换装消息和玩家快照可以异步抵达。0.6 只处理本拍成员和仍待清理的离场槽。
+	auto SkinIds = SkinFrame.m_Sixup ? CClientIdSet::All() : PlayerIds;
+	SkinIds |= Departed;
+	SkinIds.VisitSnapshot([&](int Id) { m_aClients[Id].UpdateSkinInfo(SkinFrame); });
 	LogSnapshotStage("snapshot_skins");
 
 	if(m_FastPractice.Enabled())
@@ -4947,27 +4941,24 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 		}
 	}
 
-	// clear out unneeded client data
-	for(int i = 0; i < MAX_CLIENTS; ++i)
-	{
-		if(!m_Snap.m_aCharacters[i].m_Active || !m_Snap.m_apPlayerInfos[i])
-			m_Players.ResetPlayerAnimation(i);
-		if(!m_Snap.m_apPlayerInfos[i] && m_aClients[i].m_Active)
-		{
-			m_Scene.ResetCharacter(i);
-			m_NamePlates.ClearChatBubble(i);
-			m_PlayerDirectory.InvalidateProfile(i);
-			m_aClients[i].Reset();
-			m_Predictions.Reset(i);
-			m_PlayerMotion.Reset(i);
-			m_QpiFrame.Forget(i);
-			m_QpiClock.Forget(i);
-			m_PreInputs.ResetClient(i);
-			m_aStats[i].Reset();
-		}
-	}
+	// 只清理由上次名单退出的玩家。地图重置可能已先清空所有槽。
+	Departed.VisitSnapshot([&](int Id) {
+		if(!m_aClients[Id].m_Active)
+			return;
+		m_Scene.ResetCharacter(Id);
+		m_NamePlates.ClearChatBubble(Id);
+		m_PlayerDirectory.InvalidateProfile(Id);
+		m_aClients[Id].Reset();
+		m_Predictions.Reset(Id);
+		m_PlayerMotion.Reset(Id);
+		m_QpiFrame.Forget(Id);
+		m_QpiClock.Forget(Id);
+		m_PreInputs.ResetClient(Id);
+		m_aStats[Id].Reset();
+	});
 
 	m_Scene.Publish(m_Snap, m_aClients, m_Teams);
+	m_Players.ResetMissingAnimations(PlayerIds, m_Scene.Characters().Members());
 
 	if(Client()->State() == IClient::STATE_ONLINE)
 	{
@@ -6717,7 +6708,6 @@ void CGameClient::CClientData::Reset()
 	m_SkinTransition = {};
 	m_SkinBinding = {};
 
-	m_Angle = 0.0f;
 	m_Active = false;
 	m_ChatIgnore = false;
 	m_EmoticonIgnore = false;
@@ -6729,13 +6719,12 @@ void CGameClient::CClientData::Reset()
 	m_Paused = false;
 	m_Spec = false;
 
-	std::fill(std::begin(m_aSwitchStates), std::end(m_aSwitchStates), 0);
+	m_FinishTimeSeconds = FinishTime::UNSET;
+	m_FinishTimeMillis = 0;
+	m_IsVolleyBall = false;
 
 	m_Snapped.m_Tick = -1;
 	m_Evolved.Reset();
-
-	m_SpecCharPresent = false;
-	m_SpecChar = vec2(0.0f, 0.0f);
 
 	for(auto &Info : m_aSixup)
 		Info.Reset();
@@ -7629,7 +7618,7 @@ void CGameClient::RenderDummyScene(vec2 Center, float Zoom)
 void CGameClient::UpdateRenderedCharacters()
 {
 	const auto Ghosts = PlayerGhostSettings();
-	m_Scene.RestorePracticeSpectators(m_aClients);
+	m_Scene.RestorePracticeSpectators();
 	BeginScenePresentation();
 	m_HookCollCandidates.Reset();
 	const bool Practice = m_FastPractice.Enabled();
@@ -7825,7 +7814,7 @@ void CGameClient::UpdateRenderedCharacters()
 				QmApplyPracticeRenderState(Player, m_Predictions.Current(i), *pPracticeChar->Core());
 			// /spec 落地静止后服务器把角色移出世界，只在原位置保留 x_spec 轮廓；
 			// 分支角色留在世界供 /tc 与恢复使用，这里隐藏正身并发出轮廓位置。
-			m_Scene.PublishPracticeSpectator(i, Player, m_FastPractice.IsPracticeCharacterHidden(i), Pos);
+			m_Scene.PublishPracticeSpectator(i, m_FastPractice.IsPracticeCharacterHidden(i), Pos);
 		}
 		if(i == m_Snap.m_LocalClientId && (Predicting || (IsPracticeParticipant && m_FastPractice.ForcePredictPractice())))
 		{

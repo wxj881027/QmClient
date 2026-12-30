@@ -27,7 +27,6 @@ namespace
 			char m_aClan[MAX_CLAN_LENGTH]{};
 			bool m_Active = false;
 			bool m_Solo = false;
-			bool m_SpecCharPresent = false;
 			bool m_Friend = false;
 			bool m_Foe = false;
 		};
@@ -69,11 +68,103 @@ namespace
 		{
 			auto &Snap = m_Game.m_Snap;
 			std::fill_n(Snap.m_apInfoByName, MAX_CLIENTS, nullptr);
-			m_Directory.PublishIdentities(Snap, m_Game.m_aClients, m_Friends, m_Friends, false);
+			CClientIdSet Present;
+			for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+				if(Snap.m_apPlayerInfos[Id])
+					Present.insert(Id);
+			m_Directory.PublishIdentities(Snap, Present, m_Game.m_aClients, m_Friends, m_Friends, false);
 			m_Game.m_Scene.Publish(Snap, m_Game.m_aClients, m_Teams);
 			m_Directory.BindNames(Snap);
 		}
 	};
+}
+
+TEST_F(QmExtensionPlayers, DeparturesArePublishedOnceAndFriendsFollowTheCurrentConnection)
+{
+	class CTestFriends final : public CFriendLastSeenTestFriends
+	{
+	public:
+		mutable int m_Reads = 0;
+		bool IsFriend(const char *pName, const char *, bool) const override
+		{
+			++m_Reads;
+			return str_comp(pName, "Alice") == 0;
+		}
+	} Friends;
+	constexpr int Id = MAX_CLIENTS - 1;
+	Add(Id, "Alice");
+	Add(0, "Bob");
+	auto &Snap = m_Game.m_Snap;
+	auto &Player = m_Game.m_aClients[Id];
+	Snap.m_LocalClientId = 0;
+	CClientIdSet Present;
+	Present.insert(0);
+	Present.insert(Id);
+	const auto Update = [&] {
+		return m_Directory.PublishIdentities(Snap, Present, m_Game.m_aClients, Friends, m_Friends, false);
+	};
+	EXPECT_TRUE(Update().empty());
+	EXPECT_TRUE(Player.m_Friend);
+	EXPECT_EQ(Friends.m_Reads, 2);
+	Snap.m_LocalClientId = Id;
+	EXPECT_TRUE(Update().empty());
+	EXPECT_FALSE(Player.m_Friend);
+	EXPECT_EQ(Friends.m_Reads, 2);
+	Snap.m_LocalClientId = 0;
+	Friends.Set({"Alice"});
+	EXPECT_TRUE(Update().empty());
+	EXPECT_TRUE(Player.m_Friend);
+	EXPECT_EQ(Friends.m_Reads, 4);
+
+	Snap.m_apPlayerInfos[Id] = nullptr;
+	Present.erase(Id);
+	const auto Left = Update();
+	EXPECT_TRUE(Left.contains(Id));
+	EXPECT_FALSE(Left.contains(0));
+	EXPECT_FALSE(Player.m_Friend);
+	EXPECT_TRUE(Update().empty());
+	Add(Id, "Changed");
+	Present.insert(Id);
+	EXPECT_TRUE(Update().empty());
+	EXPECT_FALSE(Player.m_Friend);
+	EXPECT_EQ(Friends.m_Reads, 5);
+	m_Directory.BindNames(Snap);
+	EXPECT_EQ(Snap.m_apInfoByName[0], &m_aInfo[0]);
+	EXPECT_EQ(Snap.m_apInfoByName[1], &m_aInfo[Id]);
+}
+
+TEST_F(QmExtensionPlayers, ProfileRevisionsInvalidateOnlyTheDecodedIdentityAndRebindFreshInfo)
+{
+	constexpr int Id = 3;
+	Add(Id, "Zoe");
+	Add(6, "Bee");
+	CNetObj_ClientInfo Profile{};
+	const auto Decode = [&](const char *pName) {
+		m_Directory.PublishProfile(Id, Profile, {-1, false, false}, [&] {
+			str_copy(m_Game.m_aClients[Id].m_aName, pName);
+			return CPlayerDirectory::SProfileFlags{};
+		});
+		Publish();
+	};
+	Decode("Zoe");
+	EXPECT_EQ(m_Game.m_Snap.m_apInfoByName[1], &m_aInfo[Id]);
+	const auto Revision = m_Directory.IdentityRevision();
+	CNetObj_PlayerInfo Replacement = m_aInfo[Id];
+	m_Game.m_Snap.m_apPlayerInfos[Id] = &Replacement;
+	Decode("Zoe");
+	EXPECT_EQ(m_Directory.IdentityRevision(), Revision);
+	EXPECT_EQ(m_Game.m_Snap.m_apInfoByName[1], &Replacement);
+
+	Profile.m_ColorBody = 123;
+	Decode("Zoe");
+	EXPECT_EQ(m_Directory.IdentityRevision(), Revision);
+	Profile.m_aName[0] = 1;
+	Decode("Amy");
+	EXPECT_GT(m_Directory.IdentityRevision(), Revision);
+	EXPECT_EQ(m_Game.m_Snap.m_apInfoByName[0], &Replacement);
+	m_Directory.InvalidateProfile(Id);
+	Decode("Zoe");
+	EXPECT_EQ(m_Game.m_Snap.m_apInfoByName[1], &Replacement);
 }
 
 TEST_F(QmExtensionPlayers, ExactNameUsesLowestMatchingIdIncludingSpectators)

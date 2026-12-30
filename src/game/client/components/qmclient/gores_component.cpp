@@ -488,9 +488,8 @@ std::optional<vec2> CQmGores::GoresMapProgressPosition(int ClientId) const
 		CharacterPosition = vec2((float)Character.m_Cur.m_X, (float)Character.m_Cur.m_Y);
 	if(ClientId == GoresMapProgressClientId(NUM_DUMMIES))
 	{
-		const auto &Client = GameClient()->m_aClients[ClientId];
-		if(Client.m_SpecCharPresent)
-			SpecCharacterPosition = Client.m_SpecChar;
+		if(GameClient()->Scene().SpectatorCharacters().Contains(ClientId))
+			SpecCharacterPosition = GameClient()->Scene().SpectatorPosition(ClientId);
 		const auto *pSpectator = GameClient()->m_Snap.m_pSpectatorInfo;
 		// 跟随坐标必须属于当前目标，切换目标时不能沿用上一人的位置。
 		if(pSpectator && pSpectator->m_SpectatorId == ClientId)

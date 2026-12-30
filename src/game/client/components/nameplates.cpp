@@ -1899,7 +1899,7 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 		Alpha *= ResolveQmPausedSpectatorAlpha(
 			g_Config.m_QmPausedSpectatorFade != 0,
 			g_Config.m_QmPausedSpectatorAlpha,
-			GameClient()->m_aClients[ClientId].m_SpecCharPresent,
+			GameClient()->Scene().SpectatorCharacters().Contains(ClientId),
 			g_Config.m_QmPausedSpectatorFade && GameClient()->QmWaterHammerIndicator().IsInPenaltyArea(Position),
 			1.0f);
 	}
@@ -2049,7 +2049,7 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 		const CGameClient::CSnapState::CCharacterInfo &Selected = GameClient()->m_Snap.m_aCharacters[SelectedId];
 		const CGameClient::CSnapState::CCharacterInfo &Other = GameClient()->m_Snap.m_aCharacters[ClientId];
 
-		if((Selected.m_HasExtendedData || GameClient()->m_aClients[SelectedId].m_SpecCharPresent) && Other.m_HasExtendedData)
+		if((Selected.m_HasExtendedData || GameClient()->Scene().SpectatorCharacters().Contains(SelectedId)) && Other.m_HasExtendedData)
 		{
 			int SelectedStrongWeakId = Selected.m_HasExtendedData ? Selected.m_ExtendedData.m_StrongWeakId : 0;
 			Data.m_HookStrongWeakId = Other.m_ExtendedData.m_StrongWeakId;
@@ -3119,9 +3119,9 @@ void CNamePlates::OnRender()
 			const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apPlayerInfos[i];
 			// Each player can also have a spectator char whose name plate is displayed independently
 			const bool FollowedCharacterWillRender = Following && Spec.m_SpectatorId == i && Scene.Characters().Contains(i);
-			if(GameClient()->m_aClients[i].m_SpecCharPresent && RenderRegularNameplates && !FollowedCharacterWillRender)
+			if(Scene.SpectatorCharacters().Contains(i) && RenderRegularNameplates && !FollowedCharacterWillRender)
 			{
-				RenderNamePlateGame(View, GameClient()->m_aClients[i].m_SpecChar, pInfo, 0.4f, true);
+				RenderNamePlateGame(View, Scene.SpectatorPosition(i), pInfo, 0.4f, true);
 			}
 			if(!Scene.Characters().Contains(i) || Scene.Character(i).m_PredictedDead || GameClient()->m_aClients[i].m_IsVolleyBall)
 				return;

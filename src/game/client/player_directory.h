@@ -11,6 +11,8 @@
 
 #include <generated/protocol.h>
 
+#include <game/client_id_set.h>
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -44,13 +46,13 @@ private:
 		SProfileContext m_Context{};
 		SProfileFlags m_Flags;
 		bool m_Decoded = false;
+		bool m_IdentityApplied = false;
 	};
 
 	struct SIdentity
 	{
 		char m_aName[MAX_NAME_LENGTH]{};
 		char m_aClan[MAX_CLAN_LENGTH]{};
-		bool m_Present = false;
 		bool m_Playing = false;
 		bool m_Friend = false;
 		bool m_Foe = false;
@@ -69,6 +71,7 @@ private:
 		}
 	};
 
+	CClientIdSet m_Present;
 	std::array<SProfile, MAX_CLIENTS> m_aProfiles{};
 	std::array<SIdentity, MAX_CLIENTS> m_aIdentity{};
 	std::array<SStanding, MAX_CLIENTS> m_aStandings{};
@@ -104,6 +107,7 @@ public:
 			return Row.m_Flags;
 
 		Row.m_Decoded = false;
+		Row.m_IdentityApplied = false;
 		Row.m_Flags = Decode();
 		Row.m_Source = Source;
 		Row.m_Context = Context;
@@ -117,39 +121,43 @@ public:
 	void InvalidateRelations() { ++m_RelationRevision; }
 
 	template<typename TSnap, typename TClients>
-	void PublishIdentities(const TSnap &Snap, TClients &aClients, const IFriends &Friends, const IFriends &Foes, bool IgnoreClan)
+	CClientIdSet PublishIdentities(const TSnap &Snap, const CClientIdSet &Present, TClients &aClients, const IFriends &Friends, const IFriends &Foes, bool IgnoreClan)
 	{
 		const bool RefreshFriends = Friends.Revision() != m_FriendsRevision || IgnoreClan != m_IgnoreClan;
 		const bool RefreshFoes = Foes.Revision() != m_FoesRevision || IgnoreClan != m_IgnoreClan;
-		bool NamesChanged = false;
+		// 成员在读取有效 PLAYERINFO 时登记。分身切换或快照指针失效时仍保留上次成功发布的名单。
+		const auto Departed = m_Present.Without(Present);
+		Departed.VisitSnapshot([&](int Id) {
+			auto &Row = m_aIdentity[Id];
+			if(Row.m_Playing)
+				++m_AppearanceRevision;
+			Row.m_Playing = false;
+			aClients[Id].m_Friend = aClients[Id].m_Foe = false;
+		});
+		bool NamesChanged = m_Present != Present;
 		bool ClansChanged = false;
-		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
-		{
+		Present.VisitSnapshot([&](int Id) {
 			auto &Client = aClients[Id];
 			auto &Row = m_aIdentity[Id];
-			const bool Playing = Snap.m_apPlayerInfos[Id] && Client.m_Active && Snap.m_apPlayerInfos[Id]->m_Team != TEAM_SPECTATORS;
+			const bool Playing = Client.m_Active && Snap.m_apPlayerInfos[Id]->m_Team != TEAM_SPECTATORS;
 			if(Playing != Row.m_Playing)
 			{
 				Row.m_Playing = Playing;
 				++m_AppearanceRevision;
 			}
-			if(!Snap.m_apPlayerInfos[Id])
-			{
-				NamesChanged |= Row.m_Present;
-				Row.m_Present = false;
-				Client.m_Friend = Client.m_Foe = false;
-				continue;
-			}
-
-			const bool NameChanged = !Row.m_Present || str_comp(Row.m_aName, Client.m_aName) != 0;
-			const bool ClanChanged = !Row.m_Present || str_comp(Row.m_aClan, Client.m_aClan) != 0;
+			// 只有解码成功且发布过的资料才可省掉字符串比较。缺少 CLIENTINFO 时仍读当前槽。
+			auto &Profile = m_aProfiles[Id];
+			const bool New = !m_Present.contains(Id);
+			const bool Check = !Profile.m_Decoded || !Profile.m_IdentityApplied;
+			const bool NameChanged = New || (Check && str_comp(Row.m_aName, Client.m_aName) != 0);
+			const bool ClanChanged = New || (Check && str_comp(Row.m_aClan, Client.m_aClan) != 0);
+			Profile.m_IdentityApplied = Profile.m_Decoded;
 			NamesChanged |= NameChanged;
 			ClansChanged |= ClanChanged;
 			if(NameChanged)
 				str_copy(Row.m_aName, Client.m_aName);
 			if(ClanChanged)
 				str_copy(Row.m_aClan, Client.m_aClan);
-			Row.m_Present = true;
 			if(NameChanged || ClanChanged || RefreshFriends)
 				Row.m_Friend = Friends.IsFriend(Client.m_aName, Client.m_aClan, true);
 			if(NameChanged || ClanChanged || RefreshFoes)
@@ -159,7 +167,8 @@ public:
 				InvalidateRelations();
 			Client.m_Friend = Friend;
 			Client.m_Foe = Id != Snap.m_LocalClientId && Row.m_Foe;
-		}
+		});
+		m_Present = Present;
 
 		m_FriendsRevision = Friends.Revision();
 		m_FoesRevision = Foes.Revision();
@@ -167,12 +176,10 @@ public:
 		if(NamesChanged || ClansChanged)
 			++m_IdentityRevision;
 		if(!NamesChanged)
-			return;
+			return Departed;
 
 		m_Count = 0;
-		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
-			if(m_aIdentity[Id].m_Present)
-				m_aByName[m_Count++] = Id;
+		Present.VisitSnapshot([&](int Id) { m_aByName[m_Count++] = Id; });
 		std::sort(m_aByName.begin(), m_aByName.begin() + m_Count, [&](int A, int B) {
 			const int Result = str_comp_nocase(m_aIdentity[A].m_aName, m_aIdentity[B].m_aName);
 			return Result != 0 ? Result < 0 : A < B;
@@ -180,6 +187,7 @@ public:
 		for(int i = 0; i < m_Count; ++i)
 			m_aNameRank[m_aByName[i]] = i;
 		m_ScoreDirty = true;
+		return Departed;
 	}
 
 	template<typename TSnap>

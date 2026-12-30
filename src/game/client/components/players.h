@@ -17,6 +17,7 @@
 #include <game/client/components/qmclient/qm_hook_coll_visibility.h>
 #include <game/client/components/qmclient/weapon_animation.h>
 #include <game/client/render.h>
+#include <game/client_id_set.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -126,6 +127,7 @@ class CPlayers : public CComponent
 		std::optional<SPlayerMotion> m_Motion;
 	};
 	SPreparedPlayer m_aPlayers[MAX_CLIENTS];
+	CClientIdSet m_AnimatedPlayers;
 	SPreparedPlayer &PreparePlayer(int ClientId);
 	std::optional<float> PracticeAttackTime(int ClientId);
 
@@ -217,6 +219,7 @@ public:
 
 	int Sizeof() const override { return sizeof(*this); }
 	void ResetPlayerAnimation(int ClientId);
+	void ResetMissingAnimations(CClientIdSet Players, const CClientIdSet &Characters);
 	void OnMapLoad() override;
 	void OnReset() override;
 	void OnInit() override;

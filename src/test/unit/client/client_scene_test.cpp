@@ -168,39 +168,55 @@ TEST(PlayerPredictions, ResetForReuseOnlyClearsTheDepartingSlotAndNeverModifiesT
 	EXPECT_EQ(Predictions.Regular(2).m_FreezeEnd, 105);
 }
 
+TEST(ClientScene, SpectatorsKeepLastKnownPositionsButNeverDisplayStaleOutlines)
+{
+	CClientScene Scene;
+	constexpr int Last = MAX_CLIENTS - 1;
+	Scene.SetSpectator(Last, vec2(23, 67), true);
+	Scene.SetSpectator(1, vec2(70, 12), true);
+	Scene.SetSpectator(Last, vec2(35, 99), true);
+	ASSERT_EQ(Scene.SpectatorCharacters().Size(), 2);
+	EXPECT_EQ(*Scene.SpectatorCharacters().begin(), 1);
+	Scene.PublishPracticeSpectator(1, false, vec2(0, 0));
+	Scene.PublishPracticeSpectator(Last, true, vec2(85, 70));
+	EXPECT_FALSE(Scene.SpectatorCharacters().Contains(1));
+	EXPECT_EQ(Scene.SpectatorPosition(Last), vec2(85, 70));
+	Scene.RestorePracticeSpectators();
+	EXPECT_EQ(Scene.SpectatorCharacters().Size(), 2);
+	EXPECT_EQ(Scene.SpectatorPosition(Last), vec2(35, 99));
+	Scene.Invalidate();
+	EXPECT_TRUE(Scene.SpectatorCharacters().Empty());
+	EXPECT_EQ(Scene.SpectatorPosition(Last), vec2(35, 99));
+	Scene.ResetCharacter(Last);
+	EXPECT_EQ(Scene.SpectatorPosition(Last), vec2(0, 0));
+}
+
 TEST_F(CCharacterPublication, PracticeSpectatorReplacesBodyAndHookOnlyForThisFrame)
 {
-	struct SClient
-	{
-		bool m_SpecCharPresent = false;
-		vec2 m_SpecChar{};
-	};
-	std::array<SClient, MAX_CLIENTS> aClients{};
 	m_Scene.BeginFrame();
 	for(const int Id : {2, 64})
 	{
 		Publish(Id, ESource::PREDICTED_LOCAL, true).m_Cur.m_HookState = HOOK_FLYING;
 		const vec2 Pos(Id, 42);
-		m_Scene.PublishPracticeSpectator(Id, aClients[Id], true, Pos);
+		m_Scene.PublishPracticeSpectator(Id, true, Pos);
 		m_Scene.PublishPosition(Id, Pos, true);
 		EXPECT_TRUE(m_Scene.SpectatorCharacters().Contains(Id));
 		EXPECT_FALSE(m_Scene.Bodies().Contains(Id));
 		EXPECT_FALSE(m_Scene.Hooks().Contains(Id));
-		EXPECT_TRUE(aClients[Id].m_SpecCharPresent);
-		EXPECT_EQ(aClients[Id].m_SpecChar, Pos);
+		EXPECT_EQ(m_Scene.SpectatorPosition(Id), Pos);
 	}
 
-	m_Scene.RestorePracticeSpectators(aClients);
+	m_Scene.RestorePracticeSpectators();
 	m_Scene.BeginFrame();
 	for(const int Id : {2, 64})
 	{
 		Publish(Id, ESource::PREDICTED_LOCAL, true).m_Cur.m_HookState = HOOK_FLYING;
-		m_Scene.PublishPracticeSpectator(Id, aClients[Id], false, vec2(9, 9));
+		m_Scene.PublishPracticeSpectator(Id, false, vec2(9, 9));
 		m_Scene.PublishPosition(Id, vec2(9, 9), true);
 		EXPECT_FALSE(m_Scene.SpectatorCharacters().Contains(Id));
 		EXPECT_TRUE(m_Scene.Bodies().Contains(Id));
 		EXPECT_TRUE(m_Scene.Hooks().Contains(Id));
-		EXPECT_FALSE(aClients[Id].m_SpecCharPresent);
+		EXPECT_EQ(m_Scene.SpectatorPosition(Id), vec2(0, 0));
 	}
 }
 

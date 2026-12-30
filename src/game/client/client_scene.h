@@ -143,8 +143,6 @@ public:
 				m_Active.Add(Id);
 			if(Snap.m_apPlayerInfos[Id])
 				m_Players.Add(Id);
-			if(aClients[Id].m_SpecCharPresent)
-				m_Spectators.Add(Id);
 			if(Snap.m_aCharacters[Id].m_Active)
 			{
 				m_Characters.Add(Id);
@@ -406,6 +404,7 @@ public:
 		Frame = {};
 		Frame.m_Prev.m_Tick = Frame.m_Cur.m_Tick = -1;
 		m_aPositions[Id] = vec2(0, 0);
+		SetSpectator(Id, vec2(0, 0), false);
 		m_IndexReady = false;
 	}
 
@@ -514,37 +513,39 @@ public:
 		m_Hooks.Clear();
 	}
 
+	// 本拍是否有轮廓与最后一次旁观坐标是两个独立条件。多目标跟随仍可读取
+	// 没有新轮廓的旁观者坐标，绘制与 HUD 则必须先查询本拍成员。
+	vec2 SpectatorPosition(int Id) const { return m_aSpectatorPositions[Id]; }
+
+	void SetSpectator(int Id, vec2 Position, bool Present)
+	{
+		m_aSpectatorPositions[Id] = Position;
+		if(Present)
+			m_Spectators.Insert(Id);
+		else
+			m_Spectators.Remove(Id);
+	}
+
 	// 练习只覆盖主号、分身本帧的轮廓。切回服务器或同拍解除旁观时还原原快照。
-	template<typename TClients>
-	void RestorePracticeSpectators(TClients &aClients)
+	void RestorePracticeSpectators()
 	{
 		while(m_NumPracticeOverrides > 0)
 		{
 			const auto &Saved = m_aPracticeOverrides[--m_NumPracticeOverrides];
-			auto &Player = aClients[Saved.m_Id];
-			Player.m_SpecCharPresent = Saved.m_Present;
-			Player.m_SpecChar = Saved.m_Position;
-			if(Saved.m_Present)
-				m_Spectators.Insert(Saved.m_Id);
-			else
-				m_Spectators.Remove(Saved.m_Id);
+			SetSpectator(Saved.m_Id, Saved.m_Position, Saved.m_Present);
 		}
 	}
 
-	template<typename TClient>
-	void PublishPracticeSpectator(int Id, TClient &Player, bool Hidden, vec2 Position)
+	void PublishPracticeSpectator(int Id, bool Hidden, vec2 Position)
 	{
-		if(!Hidden && !Player.m_SpecCharPresent)
+		const bool Present = m_Spectators.Contains(Id);
+		if((!Hidden && !Present) || m_NumPracticeOverrides >= m_aPracticeOverrides.size())
 			return;
-		if(m_NumPracticeOverrides >= m_aPracticeOverrides.size())
-			return;
-		m_aPracticeOverrides[m_NumPracticeOverrides++] = {Id, Player.m_SpecCharPresent, Player.m_SpecChar};
-		Player.m_SpecCharPresent = Hidden;
+		m_aPracticeOverrides[m_NumPracticeOverrides++] = {Id, Present, SpectatorPosition(Id)};
 		if(Hidden)
 		{
-			Player.m_SpecChar = Position;
+			SetSpectator(Id, Position, true);
 			m_aFrames[Id].m_PredictedDead = true;
-			m_Spectators.Insert(Id);
 		}
 		else
 			m_Spectators.Remove(Id);
@@ -681,6 +682,7 @@ private:
 	CIds m_Characters;
 	CIds m_Frozen;
 	CIds m_Spectators;
+	std::array<vec2, MAX_CLIENTS> m_aSpectatorPositions{};
 	struct SPracticeOverride
 	{
 		int m_Id;

@@ -555,7 +555,6 @@ namespace
 		{
 			bool m_Active = false;
 			bool m_Spec = false;
-			bool m_SpecCharPresent = false;
 			bool m_Solo = false;
 			bool m_LiveFrozen = false;
 			int m_FreezeEnd = 0;

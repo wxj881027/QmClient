@@ -5814,7 +5814,7 @@ namespace
 
 inline float CHud::GetMovementInformationBoxHeight()
 {
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active && (GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW || GameClient()->m_aClients[GameClient()->m_Snap.m_SpecInfo.m_SpectatorId].m_SpecCharPresent))
+	if(GameClient()->m_Snap.m_SpecInfo.m_Active && (GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW || GameClient()->Scene().SpectatorCharacters().Contains(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId)))
 		return g_Config.m_ClShowhudPlayerPosition ? 3.0f * MOVEMENT_INFORMATION_LINE_HEIGHT + 2.0f : 0.0f;
 	float BoxHeight = 3.0f * MOVEMENT_INFORMATION_LINE_HEIGHT * (g_Config.m_ClShowhudPlayerPosition + g_Config.m_ClShowhudPlayerSpeed) + MOVEMENT_INFORMATION_LINE_HEIGHT * g_Config.m_ClShowhudPlayerAngle;
 	// 新增玩家统计显示行（3行：存活时长、救醒/落水、出钩比例）
@@ -5854,8 +5854,8 @@ CHud::CMovementInformation CHud::GetMovementInformation(int ClientId, int Conn, 
 		return Out;
 	if(ClientId == SPEC_FREEVIEW)
 		Out.m_Pos = GameClient()->m_Camera.m_Center / 32.0f;
-	else if(GameClient()->m_aClients[ClientId].m_SpecCharPresent)
-		Out.m_Pos = GameClient()->m_aClients[ClientId].m_SpecChar / 32.0f;
+	else if(GameClient()->Scene().SpectatorCharacters().Contains(ClientId))
+		Out.m_Pos = GameClient()->Scene().SpectatorPosition(ClientId) / 32.0f;
 	else
 	{
 		// QPI 与练习模式可以修改显示角色，面板仍取当前连接的服务器快照。
@@ -5884,7 +5884,7 @@ void CHud::RenderMovementInformation()
 	if(ClientId != SPEC_FREEVIEW && !QmHudHasClientTarget(ClientId))
 		return;
 	const bool FastPracticeParticipant = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId);
-	const bool PosOnly = ClientId == SPEC_FREEVIEW || (GameClient()->m_aClients[ClientId].m_SpecCharPresent);
+	const bool PosOnly = ClientId == SPEC_FREEVIEW || GameClient()->Scene().SpectatorCharacters().Contains(ClientId);
 	const bool ShowPosition = g_Config.m_ClShowhudPlayerPosition;
 	const bool ShowSpeed = !PosOnly && (g_Config.m_ClShowhudPlayerSpeed || FastPracticeParticipant);
 	const bool ShowAngle = !PosOnly && g_Config.m_ClShowhudPlayerAngle;
@@ -7210,9 +7210,8 @@ try
 			return vec2((float)Char.m_Cur.m_X, (float)Char.m_Cur.m_Y);
 		if(AllowSpectatorFallback)
 		{
-			const auto &Client = GameClient()->m_aClients[ClientId];
-			if(Client.m_SpecCharPresent)
-				return Client.m_SpecChar;
+			if(GameClient()->Scene().SpectatorCharacters().Contains(ClientId))
+				return GameClient()->Scene().SpectatorPosition(ClientId);
 			const auto *pSpec = GameClient()->m_Snap.m_pSpectatorInfo;
 			if(pSpec && pSpec->m_SpectatorId == ClientId)
 				return vec2((float)pSpec->m_X, (float)pSpec->m_Y);

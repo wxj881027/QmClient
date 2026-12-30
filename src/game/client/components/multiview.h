@@ -52,7 +52,7 @@ namespace QmSpectatorSelection
 			{
 				if(!Character.m_Active && !aClients[Id].m_Spec)
 					continue;
-				const vec2 Pos = Character.m_Active ? vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y) : aClients[Id].m_SpecChar;
+				const vec2 Pos = Character.m_Active ? vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y) : Scene.SpectatorPosition(Id);
 				if(Pos.x <= Min.x || Pos.x >= Max.x || Pos.y <= Min.y || Pos.y >= Max.y)
 					continue;
 			}
@@ -81,7 +81,7 @@ namespace QmSpectatorSelection
 				continue;
 
 			// 入画判定沿用快照，距离比较沿用场景位置和原浮点精度。等距时保留较小的 ID。
-			const vec2 Position = Character.m_Active ? Scene.Position(Id) : aClients[Id].m_SpecChar;
+			const vec2 Position = Character.m_Active ? Scene.Position(Id) : Scene.SpectatorPosition(Id);
 			const float Distance = distance(Origin, Position);
 			if(View.m_Target == SPEC_FREEVIEW || Distance < ClosestDistance)
 			{

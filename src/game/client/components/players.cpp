@@ -1484,6 +1484,8 @@ CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 	Result.m_Frame = Frame;
 	Result.m_Motion.reset();
 	const auto &ClientData = GameClient()->m_aClients[i];
+	if(!Result.m_Appearance.Get())
+		m_AnimatedPlayers.insert(i);
 	Result.m_Appearance.SetSource(&ClientData.m_RenderInfo);
 	int Flags = 0;
 	const auto &Character = ClientData.RenderFrame();
@@ -1585,35 +1587,30 @@ void CPlayers::RenderView(const CScreenRect &ScreenRect)
 
 	// 旁观/暂停玩家自身的 Tee 不随快照下发，用 x_spec 幽灵画在其旁观位置上，
 	// 否则玩家进入旁观后在世界里完全不可见。皮肤与渲染信息本帧内不变。
-	const bool SpectatorTeeRenderable = !GameClient()->Scene().SpectatorCharacters().Empty() &&
-		GameClient()->m_Skins.FindOrNullptr("x_spec") != nullptr &&
-		SpectatorTeeRenderInfo() != nullptr &&
-		SpectatorTeeRenderInfo()->TeeRenderInfo().Valid();
+	const auto &Scene = GameClient()->Scene();
+	const bool SpectatorTeeRenderable = !Scene.SpectatorCharacters().Empty() &&
+					    GameClient()->m_Skins.FindOrNullptr("x_spec") != nullptr &&
+					    SpectatorTeeRenderInfo() != nullptr &&
+					    SpectatorTeeRenderInfo()->TeeRenderInfo().Valid();
 	if(SpectatorTeeRenderable)
 	{
 		// render spectating players
-		for(const int ClientId : GameClient()->Scene().SpectatorCharacters())
+		for(const int ClientId : Scene.SpectatorCharacters())
 		{
-			const auto &Client = GameClient()->m_aClients[ClientId];
-			float Alpha = (GameClient()->IsOtherTeam(ClientId) || ClientId < 0) ? g_Config.m_ClShowOthersAlpha / 100.f : 1.f;
-			if(ClientId == -2) // ghost
-			{
-				Alpha = g_Config.m_ClRaceGhostAlpha / 100.f;
-			}
-			if(!ScreenRect.Inside(Client.m_SpecChar))
+			const vec2 Position = Scene.SpectatorPosition(ClientId);
+			if(!ScreenRect.Inside(Position))
 				continue;
 			// 只在开启功能时查询水域，透明度与名牌保持一致。
-			Alpha = ResolveQmPausedSpectatorAlpha(
+			const float Alpha = ResolveQmPausedSpectatorAlpha(
 				g_Config.m_QmPausedSpectatorFade != 0,
 				g_Config.m_QmPausedSpectatorAlpha,
-				Client.m_SpecCharPresent,
-				g_Config.m_QmPausedSpectatorFade && GameClient()->QmWaterHammerIndicator().IsInPenaltyArea(Client.m_SpecChar),
-				Alpha);
-			RenderTools()->RenderTee(CAnimState::GetIdle(), &SpectatorTeeRenderInfo()->TeeRenderInfo(), EMOTE_BLINK, vec2(1, 0), Client.m_SpecChar, Alpha);
+				true,
+				g_Config.m_QmPausedSpectatorFade && GameClient()->QmWaterHammerIndicator().IsInPenaltyArea(Position),
+				GameClient()->OtherTeamAlpha(ClientId));
+			RenderTools()->RenderTee(CAnimState::GetIdle(), &SpectatorTeeRenderInfo()->TeeRenderInfo(), EMOTE_BLINK, vec2(1, 0), Position, Alpha);
 		}
 	}
 
-	const auto &Scene = GameClient()->Scene();
 	const auto View = GameClient()->IsRenderingDummyMiniMap() ? EQmPlayerView::INSET : EQmPlayerView::MAIN;
 	const auto DrawPlayer = [&](int ClientId, bool Last) {
 		const auto &Frame = Scene.Character(ClientId);
@@ -1697,6 +1694,7 @@ void CPlayers::ResetPlayerAnimation(int ClientId)
 	if(!Player.m_Appearance.Get())
 		return;
 	Player.m_Frame = 0;
+	m_AnimatedPlayers.erase(ClientId);
 	Player.m_Appearance.SetSource(nullptr);
 	Player.m_BallRotation = {};
 	Player.m_Ground = {};
@@ -1708,11 +1706,17 @@ void CPlayers::ResetPlayerAnimation(int ClientId)
 	m_aMuzzles[ClientId] = {};
 }
 
+void CPlayers::ResetMissingAnimations(CClientIdSet Players, const CClientIdSet &Characters)
+{
+	// 缺少任一份快照都要重置。练习世界也可能为服务器名单之外的角色建立动画。
+	Players &= Characters;
+	m_AnimatedPlayers.Without(Players).VisitSnapshot([&](int Id) { ResetPlayerAnimation(Id); });
+}
+
 void CPlayers::OnReset()
 {
 	m_HookCollTraces.Reset();
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
-		ResetPlayerAnimation(ClientId);
+	ResetMissingAnimations({}, {});
 	m_ReplayAim = {};
 	m_ReplayPose = {};
 	m_ReplayGround = {};

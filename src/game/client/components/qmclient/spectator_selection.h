@@ -69,7 +69,7 @@ namespace QmSpectatorSelection
 				ESource Source = ESource::TIMER;
 				if((!Selected || m_Viewed[Id]) && Teams.Team(Id) == Team)
 				{
-					// m_Spec 与本次快照是否携带 m_SpecChar 是独立条件，不能只遍历活动角色。
+					// m_Spec 与本次快照是否携带旁观轮廓 是独立条件，不能只遍历活动角色。
 					if(m_Ready ? Scene.Characters().Contains(Id) : Snap.m_aCharacters[Id].m_Active)
 						Source = ESource::CHARACTER;
 					else if(aClients[Id].m_Spec)
@@ -153,7 +153,7 @@ namespace QmSpectatorSelection
 				if(Candidate.m_Source == ESource::TIMER)
 					continue;
 
-				const vec2 Position = Candidate.m_Source == ESource::CHARACTER ? Scene.Position(Id) : aClients[Id].m_SpecChar;
+				const vec2 Position = Candidate.m_Source == ESource::CHARACTER ? Scene.Position(Id) : Scene.SpectatorPosition(Id);
 				float Velocity = Candidate.m_Speed;
 				if(aClients[Id].m_FreezeEnd != 0 && distance(Previous, Position) > 1100.0f)
 				{

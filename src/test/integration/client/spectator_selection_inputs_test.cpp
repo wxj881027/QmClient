@@ -75,8 +75,6 @@ namespace
 			bool m_Active = false;
 			bool m_Solo = false;
 			bool m_Spec = false;
-			bool m_SpecCharPresent = false;
-			vec2 m_SpecChar{};
 			int m_FreezeEnd = 0;
 			bool m_Friend = false;
 		};
@@ -206,9 +204,9 @@ TEST_F(CSpectatorScene, UsesCurrentScenePositionsAndSpecFallbackWithoutActivePla
 	m_Snap.m_aCharacters[7].m_Cur.m_VelX = 3 * 256;
 	m_Snap.m_aCharacters[7].m_Cur.m_VelY = 4 * 256;
 	m_Clients[7].m_Spec = true;
-	m_Clients[7].m_SpecChar = vec2(999, 999);
+	m_Scene.SetSpectator(7, vec2(999, 999), false);
 	m_Clients[0].m_Spec = true;
-	m_Clients[0].m_SpecChar = vec2(-10, 8);
+	m_Scene.SetSpectator(0, vec2(-10, 8), false);
 	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
 	m_Scene.PublishPosition(7, vec2(4, 20), false);
 	ASSERT_TRUE(m_Scene.Active().Empty());
@@ -223,7 +221,7 @@ TEST_F(CSpectatorScene, UsesCurrentScenePositionsAndSpecFallbackWithoutActivePla
 
 	m_Scene.BeginFrame();
 	m_Scene.PublishPosition(7, vec2(-30, 3), false);
-	m_Clients[0].m_SpecChar = vec2(12, 7);
+	m_Scene.SetSpectator(0, vec2(12, 7), false);
 	m_Clients.m_Reads = 0;
 	const auto Next = Update(1.1f);
 	EXPECT_LT(m_Clients.m_Reads, InitialReads);
@@ -437,7 +435,7 @@ TEST_F(CSpectatorScene, ExplicitTeamKeepsUnspawnedMembersAndUsesSpecPositionWith
 	Player(1, 8);
 	m_Snap.m_aCharacters[7].m_Active = true;
 	m_Clients[8].m_Spec = true;
-	m_Clients[8].m_SpecChar = vec2(850, 100);
+	m_Scene.SetSpectator(8, vec2(850, 100), false);
 	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
 	m_Scene.PublishPosition(7, vec2(0, 0), false);
 	ASSERT_TRUE(m_Scene.SpectatorCharacters().Empty());

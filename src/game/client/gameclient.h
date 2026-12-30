@@ -891,6 +891,18 @@ public:
 		float m_EmoticonStartFraction;
 		int m_EmoticonStartTick;
 
+		// 快照和场景共用的成员、队伍和状态标志集中放置，不跨越皮肤与渲染资源。
+		int m_FinishTimeSeconds;
+		int m_FinishTimeMillis;
+		int m_AuthLevel;
+		bool m_Active;
+		bool m_ChatIgnore;
+		bool m_EmoticonIgnore;
+		bool m_Friend;
+		bool m_Foe;
+		bool m_Afk;
+		bool m_Paused;
+		bool m_Spec;
 		bool m_Solo;
 		bool m_Jetpack;
 		bool m_CollisionDisabled;
@@ -922,31 +934,11 @@ public:
 		uint64_t m_RenderInfoSkinGeneration = 0;
 		bool m_RenderInfoFallbackResidencyRequested = false;
 
-		float m_Angle;
-		bool m_Active;
-		bool m_ChatIgnore;
-		bool m_EmoticonIgnore;
-		bool m_Friend;
-		bool m_Foe;
-
-		int m_AuthLevel;
-		bool m_Afk;
-		bool m_Paused;
-		bool m_Spec;
-		int m_FinishTimeSeconds;
-		int m_FinishTimeMillis;
-
-		// Editor allows 256 switches for now.
-		bool m_aSwitchStates[256];
-
 		CNetObj_Character m_Snapped;
 		CSnapshotEvolution::CHistory m_Evolved;
 
 		const CClientScene::SCharacter &RenderFrame() const { return m_pGameClient->Scene().Character(m_ClientId); }
 		const vec2 &RenderPos() const { return m_pGameClient->Scene().Position(m_ClientId); }
-		bool m_SpecCharPresent;
-		vec2 m_SpecChar;
-
 		void UpdateSkin7HatSprite(int Dummy);
 		void UpdateSkin7BotDecoration(int Dummy);
 		void UpdateRenderInfo();
