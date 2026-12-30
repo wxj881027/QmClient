@@ -30,7 +30,8 @@ def read_frames(path):
 	with Path(path).open(encoding="utf-8-sig", newline="") as stream:
 		rows = []
 		for raw in csv.DictReader(stream):
-			row = {name: pm.number(value) for name, value in raw.items()}
+			# 时钟列保留整数，长时间运行后相邻两个计数仍可能只差一个单位。
+			row = {name: int(v) if isinstance(v, str) and v.isdecimal() else pm.number(v) for name, v in raw.items()}
 			if None in row.values() or row["counter_hz"] <= 0:
 				raise ValueError(f"无效帧 {raw.get('frame')}")
 			if rows and (row["frame"] <= rows[-1]["frame"] or row["counter_hz"] != rows[-1]["counter_hz"]):
@@ -214,10 +215,15 @@ def posted_responses(frames, phases, start, end, hz):
 			continue
 		events = []
 		observed = 0
+		short = {"paired": 0, "eligible": 0, "matched": 0, "render_before_release": 0, "present_before_release": 0}
 		for i, post in enumerate(posts):
 			t = post["post_qpc"]
 			stop = posts[i + 1]["post_qpc"] if i + 1 < len(posts) else end
 			key, action = post["label"].split()
+			paired = action == "down" and i + 1 < len(posts) and posts[i + 1]["label"] == key + " up"
+			# 两次投递开始的间隔短于一个 50 Hz 游戏时刻，窗口外的松键不补记。
+			tap = paired and 0 < (stop - t) * 50 < hz
+			short["paired"] += tap
 			want = (1 if key != "A" else -1) if action == "down" else 0
 			index = bisect.bisect_left(times, t)
 			if not index or index == len(rows):
@@ -236,7 +242,13 @@ def posted_responses(frames, phases, start, end, hz):
 			if previous is None or previous == want:
 				continue
 			observed += 1
-			for j in range(index, bisect.bisect_left(times, stop)):
+			# 短按保留可能在松手后才看到按下状态。只在下一次同类操作前观察，
+			# 不把这些晚出现的状态追记到原有按键响应事件或延时分布。
+			observe_until = stop
+			if tap:
+				short["eligible"] += 1
+				observe_until = posts[i + 2]["post_qpc"] if i + 2 < len(posts) else end
+			for j in range(index, bisect.bisect_left(times, observe_until)):
 				row = rows[j]
 				seen = value(row)
 				if seen is None or row["frame"] != rows[j - 1]["frame"] + 1 or row["local_id"] != rows[index - 1]["local_id"]:
@@ -245,19 +257,26 @@ def posted_responses(frames, phases, start, end, hz):
 					continue
 				if row["present_end_qpc"] < row["render_qpc"]:
 					break
+				if tap:
+					short["matched"] += 1
+					if row["render_qpc"] >= stop:
+						break
+					short["render_before_release"] += 1
+					short["present_before_release"] += row["present_end_qpc"] < stop
 				item = {"label": post["label"], "frame": int(row["frame"]), "at_s": (t - start) / hz,
 				        "post_cost_ms": (post["posted_qpc"] - t) * 1000 / hz,
 				        "to_render_ms": (row["render_qpc"] - t) * 1000 / hz,
 				        "to_present_ms": (row["present_end_qpc"] - t) * 1000 / hz}
-				if action == "down" and i + 1 < len(posts) and posts[i + 1]["label"] == key + " up":
+				if paired:
 					item["hold_ms"] = (stop - t) * 1000 / hz
+					item["present_before_release"] = row["present_end_qpc"] < stop
 				if correlated_gpu(row, hz):
 					item["to_gpu_end_ms"] = (row["gpu_end_qpc"] - t) * 1000 / hz
 				if "display_qpc" in row:
 					item["to_display_ms"] = (row["display_qpc"] - t) * 1000 / hz
 				events.append(item)
 				break
-		result[name] = {"posted": len(posts), "transitions": observed, "events": events,
+		result[name] = {"posted": len(posts), "transitions": observed, "events": events, "short_presses": short,
 		                **{metric: pm.distribution([r[metric] for r in events if metric in r])
 		                   for metric in ("post_cost_ms", "to_render_ms", "to_present_ms", "to_gpu_end_ms", "to_display_ms")}}
 	return result
@@ -284,13 +303,55 @@ def loop_times(rows):
 	        "parts_ms": {k: pm.distribution(v) for k, v in values.items()}}
 
 
+def _motion_changed(prev, row):
+	return any(row[k] != prev[k] for k in ("direction", "hook", "jump"))
+
+
+def _delivery_counts(packets):
+	confirmed = sum(r["received_ns"] >= 0 for r in packets)
+	return {"sent": len(packets), "timing_replies": confirmed, "without_reply": len(packets) - confirmed,
+	        "late_replies": sum(r["received_ns"] >= 0 and r["left_ms"] < 0 for r in packets)}
+
+
+def _delivery_groups(packets, in_window):
+	"""只用同一连接的发送顺序。跟进指变化后下一拍发送了相同动作，无法据此识别发送原因。"""
+	groups = {name: [] for name in ("motion_change", "next_tick", "regular", "same_tick", "unknown")}
+	prev = None
+	prev_changed = False
+	for i, row in enumerate(packets):
+		tick = row["tick"]
+		rewound = i > 0 and (tick < packets[i - 1]["tick"] or row["sent_ns"] < packets[i - 1]["sent_ns"])
+		# 同一拍有多次提交时，反馈可能只指向最后一次。整拍单列，避免把前一次误计为变化未送达。
+		if ((i and tick == packets[i - 1]["tick"]) or
+		    (i + 1 < len(packets) and tick == packets[i + 1]["tick"])):
+			kind = "same_tick"
+		elif rewound or prev is None:
+			kind = "unknown"
+		elif _motion_changed(prev, row):
+			kind = "motion_change"
+		elif prev_changed and tick == prev["tick"] + 1:
+			kind = "next_tick"
+		else:
+			kind = "regular"
+		if in_window(row):
+			groups[kind].append(row)
+		prev_changed = kind == "motion_change"
+		prev = None if rewound or kind == "same_tick" else row
+	return {name: _delivery_counts(group) for name, group in groups.items()}
+
+
 def delivery_stats(path, frames, start, end, hz):
 	"""按实际发包时刻筛选。回报缺失可能来自乱序、丢包或采集截止，不能推定服务器未执行。"""
 	if not frames or hz <= 0 or end <= start:
 		raise ValueError("输入采集缺少有效时间范围")
 	anchor = min(frames, key=lambda r: abs(r["render_qpc"] - start))
-	lower = anchor["render_real_ns"] + (start - anchor["render_qpc"]) * 1e9 / hz
-	upper = lower + (end - start) * 1e9 / hz
+	# 用相对时间的整数交叉乘积处理半开区间，避免先把绝对纳秒数转成浮点数。
+	lower = (start - anchor["render_qpc"]) * 1_000_000_000
+	upper = (end - anchor["render_qpc"]) * 1_000_000_000
+
+	def in_window(row):
+		return lower <= (row["sent_ns"] - anchor["render_real_ns"]) * hz < upper
+
 	slots = {0: [], 1: []}
 	with Path(path).open(encoding="utf-8-sig", newline="") as stream:
 		for raw in csv.DictReader(stream):
@@ -303,20 +364,17 @@ def delivery_stats(path, frames, start, end, hz):
 			slots[slot].append(row)
 	result = {}
 	for slot, packets in slots.items():
-		active = [r for r in packets if lower <= r["sent_ns"] < upper]
+		active = [r for r in packets if in_window(r)]
 		if not active:
 			continue
 		confirmed = [r for r in active if r["received_ns"] >= 0]
 		edges = []
 		for prev, row, after in zip(packets, packets[1:], packets[2:]):
-			if not (lower <= row["sent_ns"] < upper and prev["tick"] < row["tick"] < after["tick"]):
-				continue
-			if any(row[k] != prev[k] for k in ("direction", "hook", "jump")):
+			if in_window(row) and prev["tick"] < row["tick"] < after["tick"] and _motion_changed(prev, row):
 				edges.append(after["tick"] - row["tick"])
 		result[str(slot)] = {
-			"sent": len(active), "timing_replies": len(confirmed),
-			"without_reply": len(active) - len(confirmed),
-			"late_replies": sum(r["left_ms"] < 0 for r in confirmed),
+			**_delivery_counts(active),
+			"by_motion": _delivery_groups(packets, in_window),
 			"left_ms": pm.distribution([r["left_ms"] for r in confirmed]),
 			"margin_ms": pm.distribution([r["margin_ms"] for r in confirmed]),
 			"round_trip_ms": pm.distribution([(r["received_ns"] - r["sent_ns"]) / 1e6 for r in confirmed]),
@@ -325,10 +383,37 @@ def delivery_stats(path, frames, start, end, hz):
 	return result
 
 
+def _step_evidence(prev, row, prediction):
+	"""列出突变时可以核对的证据。时间追赶和服务器修正可以同帧发生，不推断唯一原因。"""
+	loop_ns = row["render_ns"] - prev["render_ns"]
+	previous_work = prev["render_real_ns"] - prev["render_ns"]
+	# render_ns 是循环起点，render_real_ns 是进入绘制的时刻。上一轮更新耗时长时，
+	# 两次绘制的间隔会小于模拟所经历的时间。仅把实际积压并在本次追上的时间单列。
+	current_work = row["render_real_ns"] - row["render_ns"]
+	catchup = current_work >= 0 and previous_work - current_work >= 2_000_000
+	error = prediction is not None and prediction["regular_distance"] > 0
+	if catchup and error:
+		kind = "both"
+	elif catchup:
+		kind = "clock_catchup"
+	elif error:
+		kind = "same_tick_error"
+	else:
+		kind = "unknown"
+	return {"kind": kind, "frame": int(row["frame"]), "game_tick": row.get("game_tick"),
+	        "prediction_frame": int(prediction["frame"]) if prediction is not None else None,
+	        "regular_distance": prediction["regular_distance"] if prediction is not None else None,
+	        "render_gap_ms": (row["render_real_ns"] - prev["render_real_ns"]) / 1e6,
+	        "loop_gap_ms": loop_ns / 1e6, "previous_work_ms": previous_work / 1e6}
+
+
 def prediction_continuity(rows):
 	"""分别记录提前量中断和快速位移。快速位移可能来自传送或高速钩拉，不能直接判为错误。"""
 	steps = []
 	cameras = []
+	pending = {}
+	evidence = []
+	counts = dict.fromkeys(("clock_catchup", "same_tick_error", "both", "unknown"), 0)
 	drops = 0
 	equal_tick_zero = 0
 	equal_tick_frames = 0
@@ -340,15 +425,37 @@ def prediction_continuity(rows):
 		if (row["frame"] != prev["frame"] + 1 or row["local_id"] < 0 or not prev["focused"] or not row["focused"]
 		    or prev["qpi_lead_ticks"] < 0 or row["qpi_lead_ticks"] < 0
 		    or any(prev[k] != row[k] for k in ("state", "dummy", "local_id", "local_path"))):
+			pending.clear()
 			continue
+		# 探针把权威误差回填到当初预测该拍的首帧。只查当前连续片段，不能拿刚到的
+		# 快照去匹配另一位角色、另一条连接或这一帧刚算出的未来预测。
+		prediction = None
+		game = row.get("game_tick", -1)
+		previous = prev.get("game_tick", -1)
+		tick = prev.get("pred_tick", -1)
+		if (not 0 <= previous <= game or tick < 0 or row.get("pred_tick", -1) < tick
+		    or row["render_real_ns"] <= prev["render_real_ns"] or row["render_ns"] < prev["render_ns"]):
+			pending.clear()
+		else:
+			if tick > previous and prev.get("regular_distance", -1) >= 0:
+				pending[tick] = prev
+			if game > previous:
+				prediction = pending.get(game)
+				pending = {t: r for t, r in pending.items() if t > game}
 		drops += prev["qpi_lead_ticks"] > 0 and row["qpi_lead_ticks"] == 0
 		if 0 < row["render_real_ns"] - prev["render_real_ns"] < 2_000_000:
 			steps.append(math.hypot(row["local_x"] - prev["local_x"], row["local_y"] - prev["local_y"]))
 			cameras.append(math.hypot(row["camera_x"] - prev["camera_x"], row["camera_y"] - prev["camera_y"]))
+			if steps[-1] > 4:
+				item = _step_evidence(prev, row, prediction)
+				item.update(player_step=steps[-1], camera_step=cameras[-1])
+				evidence.append(item)
+				counts[item["kind"]] += 1
 	return {"equal_tick_frames": equal_tick_frames, "zero_lead_at_equal_tick": equal_tick_zero,
 	        "lead_dropouts": drops, "pairs_under_2ms": len(steps), "player_step": pm.distribution(steps),
 	        "camera_step": pm.distribution(cameras), "player_steps_over_4": sum(x > 4 for x in steps),
-	        "camera_steps_over_4": sum(x > 4 for x in cameras)}
+	        "camera_steps_over_4": sum(x > 4 for x in cameras),
+	        "player_steps_over_4_by_evidence": counts, "player_step_events": evidence}
 
 
 def prediction(rows):

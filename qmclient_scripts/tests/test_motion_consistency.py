@@ -169,6 +169,109 @@ class PredictionCheckTest(unittest.TestCase):
 		self.assertGreater(max(taps), .25)
 
 
+class InputEvidenceTest(unittest.TestCase):
+	def test_short_presses_keep_late_observations_out_of_original_response_samples(self):
+		rows = [frame(i, i) for i in range(17)]
+		for i, row in enumerate(rows):
+			row.update(direction=0, qpi_lead_ticks=1, hook_state=0, hook_drawn=int(i in (2, 5, 8, 14)))
+		# 首次可见时刻依次为 20、50、80、无。最后一组恰好 20ms，不属于短按。
+		posts = [{"label": label, "post_qpc": at, "posted_qpc": at + 1}
+		         for down, up in ((16, 24), (46, 53), (76, 79), (106, 111), (136, 156))
+		         for label, at in (("K down", down), ("K up", up))]
+		result = motion.posted_responses(rows, posts, 0, 170, 1000)["hook_drawn"]
+		self.assertEqual(result["short_presses"],
+		                 {"paired": 4, "eligible": 4, "matched": 3, "render_before_release": 2, "present_before_release": 1})
+		down = [e for e in result["events"] if e["label"] == "K down"]
+		self.assertEqual([e["frame"] for e in down], [2, 5, 14])
+		self.assertEqual([e["present_before_release"] for e in down], [True, False, True])
+		rows[7]["focused"] = 0
+		short = motion.posted_responses(rows, posts, 0, 170, 1000)["hook_drawn"]["short_presses"]
+		self.assertEqual(short["paired"], 4)
+		self.assertEqual(short["eligible"], 3)
+		self.assertEqual(short["matched"], 2)
+
+	def test_delivery_by_motion_uses_exact_window_and_send_order_for_both_connections(self):
+		ns = 2 ** 55 + 1
+		qpc = 2 ** 54 + 1
+		with tempfile.TemporaryDirectory() as folder:
+			path = Path(folder) / "frames.csv"
+			path.write_text(f"frame,render_real_ns,render_qpc,counter_hz\n1,{ns},{qpc},10000000\n", encoding="utf-8")
+			rows = motion.read_frames(path)
+			path = Path(folder) / "deliveries.csv"
+			# 以窗口外的上一拍建立参照。回报顺序颠倒，缺失回报里的余量无意义。
+			path.write_text(
+				"slot,tick,sent_ns,direction,hook,jump,received_ns,margin_ms,left_ms\n"
+				f"1,10,{ns+90},0,0,0,-1,0,0\n"
+				f"0,10,{ns+99},0,0,0,-1,0,0\n"
+				f"0,11,{ns+100},1,0,0,{ns+190},16,-6\n"
+				f"1,11,{ns+100},0,0,1,-1,0,0\n"
+				f"0,12,{ns+110},1,0,0,{ns+160},16,5\n"
+				f"1,12,{ns+110},0,0,1,{ns+170},16,-1\n"
+				f"0,13,{ns+140},1,1,0,-1,0,-9\n"
+				f"0,15,{ns+160},1,1,0,{ns+220},16,-2\n"
+				f"0,16,{ns+175},0,1,0,-1,0,0\n"
+				f"0,16,{ns+190},0,1,0,{ns+250},16,0\n"
+				f"0,17,{ns+200},0,1,0,-1,0,0\n"
+				f"0,20,{ns+299},-1,1,0,-1,0,0\n"
+				f"0,21,{ns+300},-1,1,0,-1,0,0\n", encoding="utf-8")
+			stats = motion.delivery_stats(path, rows, qpc + 1, qpc + 3, 10_000_000)
+		for totals in stats.values():
+			for field in ("sent", "late_replies", "without_reply", "timing_replies"):
+				self.assertEqual(sum(g[field] for g in totals["by_motion"].values()), totals[field])
+		self.assertEqual(stats["0"]["sent"], 8)
+		main = stats["0"]["by_motion"]
+		self.assertEqual(main["motion_change"], {"sent": 3, "timing_replies": 1, "late_replies": 1, "without_reply": 2})
+		self.assertEqual(main["next_tick"]["sent"], 1)
+		self.assertEqual(main["regular"]["late_replies"], 1)
+		self.assertEqual(main["same_tick"]["sent"], 2)
+		self.assertEqual(main["unknown"]["sent"], 1)
+		self.assertEqual(stats["1"]["by_motion"]["motion_change"]["without_reply"], 1)
+		self.assertEqual(stats["1"]["by_motion"]["next_tick"]["late_replies"], 1)
+
+	def test_delivery_does_not_infer_changes_from_rewound_ticks(self):
+		with tempfile.TemporaryDirectory() as folder:
+			path = Path(folder) / "deliveries.csv"
+			path.write_text(
+				"slot,tick,sent_ns,direction,hook,jump,received_ns,margin_ms,left_ms\n"
+				"0,8,0,0,0,0,-1,0,0\n0,7,1,1,0,0,-1,0,0\n0,9,2,0,0,0,-1,0,0\n", encoding="utf-8")
+			stats = motion.delivery_stats(path, [frame(0, 0)], 0, 1, 1000)["0"]
+		self.assertEqual(stats["by_motion"]["unknown"]["sent"], 3)
+		self.assertEqual(stats["by_motion"]["motion_change"]["sent"], 0)
+
+	@staticmethod
+	def step_rows(distance, catchup):
+		return [
+			dict(frame(1, 0), game_tick=98, pred_tick=101, regular_distance=distance, qpi_lead_ticks=1,
+			     render_ns=0, render_real_ns=100_000),
+			dict(frame(2, 1), game_tick=98, pred_tick=102, regular_distance=37, qpi_lead_ticks=1,
+			     render_ns=1_000_000, render_real_ns=11_000_000 if catchup else 1_000_000),
+			dict(frame(3, 9), game_tick=101, pred_tick=103, regular_distance=17, qpi_lead_ticks=1,
+			     render_ns=11_400_000 if catchup else 1_400_000, render_real_ns=11_500_000 if catchup else 1_500_000),
+		]
+
+	def test_step_keeps_clock_and_exact_authority_tick_evidence_independent(self):
+		for error, stalled, kind in ((4, False, "same_tick_error"), (0, True, "clock_catchup"),
+		                             (7, True, "both"), (-1, False, "unknown"), (0, False, "unknown")):
+			with self.subTest(kind=kind, error=error):
+				stats = motion.prediction_continuity(self.step_rows(error, stalled))
+				self.assertEqual(stats["player_steps_over_4"], 1)
+				self.assertEqual(stats["player_steps_over_4_by_evidence"][kind], 1)
+				step, = stats["player_step_events"]
+				self.assertEqual(step["frame"], 3)
+				self.assertEqual(step["regular_distance"], error if error >= 0 else None)
+				self.assertEqual(step["render_gap_ms"], .5)
+
+	def test_step_does_not_reuse_authority_across_broken_frame_chains(self):
+		for change in ({"local_id": 7}, {"dummy": 1}, {"local_path": 1}, {"focused": 0}, {"frame": 0},
+		               {"game_tick": 100}, {"pred_tick": 105}):
+			with self.subTest(change=change):
+				rows = self.step_rows(5, False)
+				rows[0].update(change)
+				stats = motion.prediction_continuity(rows)
+				self.assertEqual(stats["player_steps_over_4_by_evidence"]["unknown"], 1)
+				self.assertIsNone(stats["player_step_events"][0]["prediction_frame"])
+
+
 class GpuTimingTest(unittest.TestCase):
 	def test_delayed_completion_is_distinct_from_present_and_display(self):
 		rows = [frame(i, i) for i in range(8)]
@@ -420,6 +523,7 @@ class RunComparisonTest(unittest.TestCase):
 		a = self.sample("a", "base")
 		for other in (a, self.sample("b", "b", first_tick=12), self.sample("c", "b", physical="800x600"),
 		              self.sample("d", "b", demo_sha256="another"), self.sample("e", "b", set=["gfx_vsync=1"]),
-		              self.sample("f", "b", motion_hook=True), self.sample("g", "b", server_rx=[25, 0, 3, 1])):
+		              self.sample("f", "b", motion_hook=True), self.sample("g", "b", server_rx=[25, 0, 3, 1]),
+		              self.sample("h", "b", server_inputs=True)):
 			with self.subTest(other=other), self.assertRaises(ValueError):
 				compare_runs.compare([a], [other])

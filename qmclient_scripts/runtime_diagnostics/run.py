@@ -29,10 +29,11 @@ import ddnet_integration  # noqa: E402
 from process_harness import Process  # noqa: E402
 
 if __package__:
-	from . import motion_consistency, presentmon
+	from . import motion_consistency, presentmon, server_inputs
 else:
 	import motion_consistency
 	import presentmon
+	import server_inputs
 
 
 def _process_sample(pid):
@@ -408,6 +409,7 @@ def main() -> int:
 	parser.add_argument("--build-dir", type=Path, default=Path("cmake-build-fast"))
 	parser.add_argument("--duration", type=float, required=True, help="进游戏后的采样时长（秒），必填")
 	parser.add_argument("--server-exe", type=Path, help="单独指定同工作区构建的本地服务端，可用 Debug 服务端搭配 Release 客户端")
+	parser.add_argument("--server-inputs", action="store_true", help="仅随 --motion-run，核对隔离测试服的实际输入入队、分发和角色接收")
 	parser.add_argument("--server-rx", type=int, nargs=4, default=[0, 0, 0, 0],
 	                    metavar=("DELAY_MS", "JITTER_MS", "LOSS_PCT", "REORDER_PCT"),
 	                    help="连接后仅在本地服务器收包时模拟单向延迟、抖动及丢包和乱序概率")
@@ -463,6 +465,8 @@ def main() -> int:
 		settings.setdefault("qm_input_latency_probe", "1")
 		settings.setdefault("cl_antiping_players", "0")
 		settings.setdefault("qm_motion_probe", "1")
+	if args.server_inputs and (not args.motion_run or args.renderdoc or settings.get("qm_motion_probe") != "1"):
+		parser.error("--server-inputs 需要 --motion-run、qm_motion_probe 1 和单个客户端进程")
 	try:
 		tool = presentmon.executable(args.presentmon_exe) if args.presentmon else None
 	except FileNotFoundError as exc:
@@ -523,7 +527,7 @@ def main() -> int:
 		server_commands = [f"sv_map {args.map}", "sv_port 0"]
 		if args.dummies:
 			server_commands += ["sv_max_clients 128", f"dbg_dummies {args.dummies}"]
-		server = env.server(server_commands)
+		server = server_inputs.launch(env, server_commands, tmp_dir) if args.server_inputs else env.server(server_commands)
 		startup = [
 			"gfx_backend Vulkan",
 			"gfx_fullscreen 0",
@@ -535,7 +539,8 @@ def main() -> int:
 		startup += [s.replace("=", " ", 1) for s in args.set if not s.startswith(("qm_perf=", "qm_perf_auto_record="))]
 		startup += [f"{k} {v}" for k, v in settings.items() if k not in explicit]
 		client = env.client(startup)
-		server.wait_for_startup(timeout=30)
+		if not args.server_inputs:
+			server.wait_for_startup(timeout=30)
 		client.wait_for_startup(timeout=30)
 		if demo_src is not None:
 			# demo 播放自带内嵌地图快照，不连服务器（服务端仅作占位）。拷贝进客户端工作区再 play。
@@ -544,7 +549,8 @@ def main() -> int:
 			shutil.copyfile(demo_src, demo_dst)
 			client.command(f'play "demos/{demo_src.name}"')
 		else:
-			client.command(f"connect localhost:{server.port}")
+			host = "127.0.0.1" if args.server_inputs else "localhost"
+			client.command(f"connect {host}:{server.port}")
 			server.wait_for_log_prefix("server: player has entered the game", timeout=30)
 		if args.dummies:
 			server.command("status")
@@ -613,6 +619,9 @@ def main() -> int:
 				client.wait_for_exit(timeout=15)
 			if server and server.process.poll() is None:
 				server.exit()
+				if args.server_inputs:
+					# 服务端只在正常关服时一次性写盘，不能让 kill_all 中断写入。
+					server.wait_for_exit(timeout=15)
 		finally:
 			env.kill_all()
 			if capture:
@@ -650,6 +659,7 @@ def main() -> int:
 			"refresh_hz": rates or None, "start_qpc": start, "end_qpc": end, "counter_hz": hz,
 			"foreground_start": focused, "foreground_end": focused_end, "motion_run": args.motion_run,
 			"motion_mouse": args.motion_mouse, "motion_hook": args.motion_hook, "server_rx": args.server_rx,
+			"server_inputs": args.server_inputs,
 			"warmup_s": (max(args.warmup, 1.0) if capture else args.warmup), "settings": settings,
 			"swapchain": [line for line in log.splitlines() if "swapchain present:" in line],
 			"mode": "demo" if demo_src is not None else "connect", "demo": str(demo_src) if demo_src is not None else "",
@@ -681,6 +691,12 @@ def main() -> int:
 			if deliveries.is_file():
 				analysis["steady"]["deliveries"] = motion_consistency.delivery_stats(deliveries, frames, start, end, hz)
 				report["deliveries_csv"] = str(deliveries.relative_to(out_dir))
+			if args.server_inputs:
+				path = tmp_dir / server_inputs.FILENAME
+				if not path.is_file() or not deliveries.is_file() or not frames or frames[0]["frame"] != 1:
+					raise RuntimeError("核对服务端输入需要本轮完整的服务端、客户端发包及帧记录")
+				analysis["server_inputs"] = server_inputs.analyze(path, deliveries, frames, start, end, hz)
+				report["server_inputs_csv"] = str(path.relative_to(out_dir))
 		analysis["swapchains"] = chains
 		if capture:
 			analysis["presentmon_warnings"] = presentmon.warnings(capture.log)

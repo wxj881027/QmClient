@@ -5391,6 +5391,7 @@ if(SERVER)
     main.cpp
     name_ban.cpp
     name_ban.h
+    qm_input_probe.h
     register.cpp
     register.h
     server.cpp
@@ -5506,6 +5507,10 @@ if(SERVER)
       PROPERTY OUTPUT_NAME ${SERVER_EXECUTABLE}
   )
   target_link_libraries(game-server-without-main game-server-common)
+  if(QMCLIENT_TEST_STORAGE)
+    # 只在隔离开发构建中编入回环服输入核对。正常服务端不保留探针分支。
+    target_compile_definitions(game-server-without-main PRIVATE CONF_QMCLIENT_TEST_SERVER_INPUT)
+  endif()
   list(APPEND TARGETS_OWN game-server-without-main)
   list(APPEND TARGETS_LINK game-server-without-main)
 

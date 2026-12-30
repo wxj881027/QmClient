@@ -19,6 +19,9 @@
 #include <engine/map.h>
 #include <engine/server.h>
 #include <engine/server/authmanager.h>
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+#include <engine/server/qm_input_probe.h>
+#endif
 #include <engine/shared/client_brand.h>
 #include <engine/shared/compression.h>
 #include <engine/shared/config.h>
@@ -1372,6 +1375,10 @@ void CServer::SendConnLoggingCommand(CONN_LOGGING_CMD Cmd, const NETADDR *pAddr)
 
 int CServer::DelClientCallback(int ClientId, const char *pReason, void *pUser)
 {
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+	if(auto *pProbe = qm_server_input::CProbe::Active())
+		pProbe->Leave(ClientId);
+#endif
 	CServer *pThis = (CServer *)pUser;
 
 	char aBuf[256];
@@ -2087,6 +2094,10 @@ void CServer::ProcessClientPacket(CNetChunk *pPacket)
 				str_format(aBuf, sizeof(aBuf), "player has entered the game. ClientId=%d addr=<{%s}> sixup=%d", ClientId, ClientAddrString(ClientId, true), IsSixup(ClientId));
 				Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "server", aBuf);
 				m_aClients[ClientId].m_State = CClient::STATE_INGAME;
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+				if(auto *pProbe = qm_server_input::CProbe::Active(); pProbe && !m_aClients[ClientId].m_DebugDummy)
+					pProbe->Join(ClientId, Tick(), *ClientAddr(ClientId));
+#endif
 				if(!IsSixup(ClientId))
 				{
 					SendServerInfo(ClientAddr(ClientId), -1, SERVERINFO_EXTENDED, false);
@@ -2190,6 +2201,11 @@ void CServer::ProcessClientPacket(CNetChunk *pPacket)
 
 			// 在转发 pre-input 之前钳制，保证其他客户端与本服务端使用同一份输入。
 			GameServer()->OnClientPrepareInput(ClientId, pInput->m_aData);
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+			if(auto *pProbe = qm_server_input::CProbe::Active())
+				pProbe->Queue(ClientId, Tick(), m_aClients[ClientId].m_CurrentInput, m_aClients[ClientId].m_LastInputTick,
+					pInput->m_GameTick, pInput->m_aData);
+#endif
 
 			if(g_Config.m_SvPreInput &&
 				IntendedTick <= Tick() + 4 * TickSpeed() + 1 &&
@@ -3515,6 +3531,10 @@ int CServer::Run()
 
 	// start game
 	{
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+		qm_server_input::CProbe InputProbe(Config()->m_SvIpv4Only && str_comp(Config()->m_Bindaddr, "127.0.0.1") == 0 &&
+						   str_comp(Config()->m_SvRegister, "0") == 0);
+#endif
 		bool NonActive = false;
 
 		m_GameStartTime = time_get();
@@ -3646,13 +3666,23 @@ int CServer::Run()
 					{
 						if(Input.m_GameTick == Tick())
 						{
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+							if(auto *pProbe = qm_server_input::CProbe::Active())
+								pProbe->Dispatch(c, Tick(), static_cast<int>(&Input - m_aClients[c].m_aInputs), Input.m_aData);
+#endif
 							GameServer()->OnClientPredictedInput(c, Input.m_aData);
 							ClientHadInput = true;
 							break;
 						}
 					}
 					if(!ClientHadInput)
+					{
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+						if(auto *pProbe = qm_server_input::CProbe::Active())
+							pProbe->Dispatch(c, Tick(), -1, nullptr);
+#endif
 						GameServer()->OnClientPredictedInput(c, nullptr);
+					}
 				}
 
 				GameServer()->OnTick();
