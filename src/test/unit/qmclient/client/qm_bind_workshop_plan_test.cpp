@@ -66,7 +66,7 @@ TEST(QmBindWorkshop, ActionSetPresetDefaultsMapEveryActionToItsOwnKey)
 				EXPECT_NE(Slot, RecommendedSlotFor(Preset, Right)) << Preset.m_Id << " shares one default key";
 		}
 	}
-	EXPECT_EQ(NumGrouped, 8u) << "the eight grouped presets must stay grouped";
+	EXPECT_EQ(NumGrouped, 10u) << "the grouped presets must stay grouped";
 }
 
 TEST(QmBindWorkshop, ActionSetPlanWritesOneBindPerActionWithItsOwnKey)
@@ -118,15 +118,15 @@ TEST(QmBindWorkshop, ExclusivePresetPlanKeepsWritingOnlyTheChosenVariant)
 
 	// 给两个键槽也只写选中的那一条：互斥方案不能同时绑上两个动作。
 	const std::vector<CBindSlot> vSlots = {CBindSlot(KEY_X, KeyModifier::NONE), CBindSlot(KEY_V, KeyModifier::NONE)};
-	const SApplyPlan Plan = MakePresetPlan(*pPreset, 1, vSlots, Unbound);
+	const SApplyPlan Plan = MakePresetPlan(*pPreset, 0, vSlots, Unbound);
 	ASSERT_TRUE(Plan.Valid());
 	ASSERT_EQ(Plan.m_vEntries.size(), 1u) << "an exclusive preset keeps writing a single bind";
-	EXPECT_EQ(Plan.m_vEntries.front().m_Variant, 1u);
+	EXPECT_EQ(Plan.m_vEntries.front().m_Variant, 0u);
 	EXPECT_EQ(Plan.m_vEntries.front().m_Slot.m_Key, KEY_X) << "the second key slot is not part of an exclusive scheme";
 	EXPECT_NE(Plan.m_vEntries.front().m_Command.find("+weapon1"), std::string::npos);
 
 	// 单条入口给出同一条：两个入口对互斥方案不产生分歧。
-	const SApplyPlan Single = MakePresetPlan(*pPreset, 1, {CBindSlot(KEY_X, KeyModifier::NONE)}, Unbound);
+	const SApplyPlan Single = MakePresetPlan(*pPreset, 0, {CBindSlot(KEY_X, KeyModifier::NONE)}, Unbound);
 	ASSERT_EQ(Single.m_vEntries.size(), 1u);
 	EXPECT_EQ(Single.m_vEntries.front().m_Command, Plan.m_vEntries.front().m_Command);
 }
