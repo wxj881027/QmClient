@@ -120,28 +120,35 @@ TEST(QmMusicAppWatcher, RecognizesPlayersBySessionIdentifierWithoutMatchingHelpe
 TEST(QmMusicAppWatcher, ChangingPlayersTakesPriorityOverLateScanResults)
 {
 	CQmMusicSourceSelection Selection;
-	EXPECT_TRUE(Selection.UpdateSession("Spotify.exe", true));
+	EXPECT_TRUE(Selection.UpdateSession("Spotify.exe"));
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::SPOTIFY);
-	EXPECT_TRUE(Selection.UpdateSession("QQMusic.exe", true));
+	EXPECT_TRUE(Selection.UpdateSession("QQMusic.exe"));
 	Selection.UpdateRunningApps(1);
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::QQMUSIC);
-	EXPECT_FALSE(Selection.UpdateSession(nullptr, false));
+	EXPECT_FALSE(Selection.UpdateSession(nullptr));
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::NONE);
 }
 
-TEST(QmMusicAppWatcher, PausedAndUnsupportedSessionsCannotActivateBackgroundPlayers)
+TEST(QmMusicAppWatcher, PausedSupportedSessionKeepsSourceButUnsupportedSessionDoesNotActivateBackgroundPlayer)
 {
 	CQmMusicSourceSelection Selection;
-	Selection.UpdateSession("cloudmusic.exe", true);
+	Selection.UpdateSession("cloudmusic.exe");
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::NETEASE);
 	EXPECT_EQ(Selection.Active(false), EQmMusicSource::NONE);
+	// 暂停仍属于活动会话：保留来源供 API/歌词集成继续提供暂停态信息，且不被后台进程扫描覆盖。
+	EXPECT_TRUE(Selection.UpdateSession("cloudmusic.exe", true));
+	Selection.UpdateRunningApps(1);
+	EXPECT_EQ(Selection.Active(true), EQmMusicSource::NETEASE);
+	EXPECT_TRUE(Selection.UpdateSession("lx-music-desktop.exe", true));
+	EXPECT_EQ(Selection.Active(true), EQmMusicSource::LX_MUSIC);
+	// 停止会话不保留来源，同时阻止后台播放器覆盖。
 	EXPECT_TRUE(Selection.UpdateSession("cloudmusic.exe", false));
 	Selection.UpdateRunningApps(1);
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::NONE);
-	EXPECT_TRUE(Selection.UpdateSession("chrome.exe", true));
+	EXPECT_TRUE(Selection.UpdateSession("chrome.exe"));
 	Selection.UpdateRunningApps(1);
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::NONE);
-	Selection.UpdateSession("SodaMusic.exe", true);
+	Selection.UpdateSession("SodaMusic.exe");
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::SODA);
 	Selection.Reset();
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::NONE);
@@ -154,10 +161,10 @@ TEST(QmMusicAppWatcher, SingleAppFallbackClearsWhenProcessesDisappearOrBecomeAmb
 	const uint64_t Spotify = QmMusicHookMaskForProcess(L"Spotify.exe", pHooks, Count);
 	const uint64_t QQMusic = QmMusicHookMaskForProcess(L"QQMusic.exe", pHooks, Count);
 	CQmMusicSourceSelection Selection;
-	EXPECT_FALSE(Selection.UpdateSession(nullptr, false));
+	EXPECT_FALSE(Selection.UpdateSession(nullptr));
 	Selection.UpdateRunningApps(Spotify);
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::SPOTIFY);
-	EXPECT_FALSE(Selection.UpdateSession(nullptr, false));
+	EXPECT_FALSE(Selection.UpdateSession(nullptr));
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::SPOTIFY);
 	Selection.UpdateRunningApps(Spotify | QQMusic);
 	EXPECT_EQ(Selection.Active(true), EQmMusicSource::NONE);

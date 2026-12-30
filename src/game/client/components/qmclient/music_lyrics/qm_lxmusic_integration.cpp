@@ -228,6 +228,7 @@ void CLxMusicIntegration::OnUpdate()
 	if(GameClient() == nullptr)
 		return;
 
+	// 暂停态仍保留已识别来源，继续轮询开放 API 以提供音量、时长与歌词。
 	const bool Enabled = GameClient()->m_MusicAppWatcher.ActiveSource() == EQmMusicSource::LX_MUSIC;
 	const int ManualPort = g_Config.m_QmLxMusicPort;
 	if(!m_pImpl->m_ConfigInitialized || Enabled != m_pImpl->m_LastEnabled || ManualPort != m_pImpl->m_LastPort)

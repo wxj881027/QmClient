@@ -47,17 +47,24 @@ namespace
 	};
 
 	// 按实际字形墨迹上下沿居中，避免只按字号居中时数字/中文相对滑轨与旋钮视觉偏低。
-	SMediaLineMetrics MeasureMediaLine(ITextRender &TextRender, float FontSize, const char *pText, float MaxWidth)
+	// 宽度按自然排版测量，不带上限，调用方据此判断是否需要省略号。
+	SMediaLineMetrics MeasureMediaLine(ITextRender &TextRender, float FontSize, const char *pText)
 	{
 		SMediaLineMetrics Metrics;
-		if(pText == nullptr || pText[0] == '\0' || MaxWidth <= 0.0f)
+		if(pText == nullptr || pText[0] == '\0')
 			return Metrics;
 		STextSizeProperties Props{};
 		Props.m_pVisualTop = &Metrics.m_VisualTop;
 		Props.m_pVisualBottom = &Metrics.m_VisualBottom;
-		Metrics.m_Width = TextRender.TextWidth(FontSize, pText, -1, MaxWidth,
-			TEXTFLAG_DISALLOW_NEWLINE | TEXTFLAG_ELLIPSIS_AT_END, Props);
+		Metrics.m_Width = TextRender.TextWidth(FontSize, pText, -1, -1.0f, TEXTFLAG_DISALLOW_NEWLINE, Props);
 		return Metrics;
+	}
+
+	float MediaLineVisibleWidth(const SMediaLineMetrics &Metrics, float MaxWidth)
+	{
+		if(MaxWidth <= 0.0f)
+			return 0.0f;
+		return Metrics.m_Width > 0.0f ? std::min(Metrics.m_Width, MaxWidth) : MaxWidth;
 	}
 
 	void RenderMediaLine(ITextRender &TextRender, const SMediaLineMetrics &Metrics, float X, float CenterY, float FontSize,
@@ -65,10 +72,13 @@ namespace
 	{
 		if(pText == nullptr || pText[0] == '\0' || MaxWidth <= 0.0f)
 			return;
+		// 容器宽度恰好等于自然宽度时不能再带省略号排版，否则浮点误差会把完整文本截成“...”；
+		// 留 0.5px 余量，超出时仍按上限正常省略。
+		const bool Fits = Metrics.m_Width <= 0.0f || Metrics.m_Width <= MaxWidth + 0.5f;
 		CTextCursor Cursor;
 		Cursor.m_FontSize = FontSize;
-		Cursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_DISALLOW_NEWLINE | TEXTFLAG_ELLIPSIS_AT_END;
-		Cursor.m_LineWidth = MaxWidth;
+		Cursor.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_DISALLOW_NEWLINE | (Fits ? 0 : TEXTFLAG_ELLIPSIS_AT_END);
+		Cursor.m_LineWidth = Fits ? -1.0f : MaxWidth;
 		Cursor.SetPosition(vec2(X, CenterY - (Metrics.m_VisualTop + Metrics.m_VisualBottom) * 0.5f));
 		TextRender.TextColor(Color);
 		TextRender.TextOutlineColor(OutlineColor);
@@ -221,7 +231,7 @@ void CQmScoreboardMediaControls::RenderCard(CUi &Ui, ITextRender &TextRender, CT
 		TitleRect.w = QmScoreboardMediaTitleWidth(TitleNatural, Layout.m_Title.w, true);
 	}
 	const float TitleCenterY = TitleRect.y + TitleRect.h * 0.5f;
-	const SMediaLineMetrics TitleLine = MeasureMediaLine(TextRender, TitleFontSize, aLabel, TitleRect.w);
+	const SMediaLineMetrics TitleLine = MeasureMediaLine(TextRender, TitleFontSize, aLabel);
 	RenderMediaLine(TextRender, TitleLine, TitleRect.x, TitleCenterY, TitleFontSize, aLabel, TitleRect.w,
 		Foreground.WithMultipliedAlpha(Alpha), OutlineColor.WithMultipliedAlpha(Alpha));
 	if(HasLyric && Layout.m_Title.w > 0.0f)
@@ -231,14 +241,15 @@ void CQmScoreboardMediaControls::RenderCard(CUi &Ui, ITextRender &TextRender, CT
 		constexpr float LyricFontSize = 10.0f;
 		if(LyricW >= 24.0f)
 		{
-			const SMediaLineMetrics LyricLine = MeasureMediaLine(TextRender, LyricFontSize, Model.m_aLyric, LyricW);
+			const SMediaLineMetrics LyricLine = MeasureMediaLine(TextRender, LyricFontSize, Model.m_aLyric);
 			const float LyricCenterY = Layout.m_Title.y + Layout.m_Title.h * 0.5f;
 			RenderMediaLine(TextRender, LyricLine, LyricX, LyricCenterY, LyricFontSize, Model.m_aLyric, LyricW,
 				Foreground.WithMultipliedAlpha(Alpha * 0.42f), OutlineColor.WithMultipliedAlpha(Alpha * 0.42f));
 			const float Progress = std::clamp(Model.m_LyricProgress, 0.0f, 1.0f);
-			if(Progress > 0.0f && LyricLine.m_Width > 0.0f)
+			const float LyricVisibleWidth = MediaLineVisibleWidth(LyricLine, LyricW);
+			if(Progress > 0.0f && LyricVisibleWidth > 0.0f)
 			{
-				CUIRect Clip{LyricX, Layout.m_Title.y, LyricLine.m_Width * Progress, Layout.m_Title.h};
+				CUIRect Clip{LyricX, Layout.m_Title.y, LyricVisibleWidth * Progress, Layout.m_Title.h};
 				if(Clip.w > 0.0f)
 				{
 					// 卡拉 OK 进度：按当前行进度裁剪高亮层，左侧已唱部分逐渐变亮。
@@ -327,13 +338,14 @@ void CQmScoreboardMediaControls::RenderCard(CUi &Ui, ITextRender &TextRender, CT
 		FormatMediaTime(DurationMs, aTotal, sizeof(aTotal));
 		str_format(aRest, sizeof(aRest), " / %s", aTotal);
 		constexpr float TimeFontSize = 9.0f;
-		const SMediaLineMetrics CurrentLine = MeasureMediaLine(TextRender, TimeFontSize, aCurrent, Layout.m_TimeLabel.w);
-		const SMediaLineMetrics RestLine = MeasureMediaLine(TextRender, TimeFontSize, aRest, Layout.m_TimeLabel.w);
+		const SMediaLineMetrics CurrentLine = MeasureMediaLine(TextRender, TimeFontSize, aCurrent);
+		const SMediaLineMetrics RestLine = MeasureMediaLine(TextRender, TimeFontSize, aRest);
 		const SQmScoreboardMediaTimeRects TimeRects = QmScoreboardMediaTimeRects(Layout.m_TimeLabel, CurrentLine.m_Width, RestLine.m_Width);
 		const float TimeCenterY = Layout.m_TimeLabel.y + Layout.m_TimeLabel.h * 0.5f;
 		const ColorRGBA TimeColor = Foreground.WithMultipliedAlpha(0.80f * Alpha);
 		const ColorRGBA TimeOutline = OutlineColor.WithMultipliedAlpha(0.80f * Alpha);
-		RenderMediaLine(TextRender, CurrentLine, TimeRects.m_Current.x + TimeRects.m_Current.w - CurrentLine.m_Width,
+		const float CurrentVisibleWidth = MediaLineVisibleWidth(CurrentLine, TimeRects.m_Current.w);
+		RenderMediaLine(TextRender, CurrentLine, TimeRects.m_Current.x + TimeRects.m_Current.w - CurrentVisibleWidth,
 			TimeCenterY, TimeFontSize, aCurrent, TimeRects.m_Current.w, TimeColor, TimeOutline);
 		RenderMediaLine(TextRender, RestLine, TimeRects.m_Rest.x, TimeCenterY, TimeFontSize, aRest, TimeRects.m_Rest.w,
 			TimeColor, TimeOutline);
@@ -479,9 +491,10 @@ void CQmScoreboardMediaControls::RenderCard(CUi &Ui, ITextRender &TextRender, CT
 		else
 			str_format(aVolume, sizeof(aVolume), "%s: --", Localize("Volume"));
 		constexpr float VolumeFontSize = 9.0f;
-		const SMediaLineMetrics VolumeLine = MeasureMediaLine(TextRender, VolumeFontSize, aVolume, Layout.m_VolumeLabel.w);
+		const SMediaLineMetrics VolumeLine = MeasureMediaLine(TextRender, VolumeFontSize, aVolume);
 		// 音量文字右对齐到音量条左侧，保持与时间/进度条相同的 4px 间隔。
-		RenderMediaLine(TextRender, VolumeLine, Layout.m_VolumeLabel.x + Layout.m_VolumeLabel.w - VolumeLine.m_Width,
+		const float VolumeVisibleWidth = MediaLineVisibleWidth(VolumeLine, Layout.m_VolumeLabel.w);
+		RenderMediaLine(TextRender, VolumeLine, Layout.m_VolumeLabel.x + Layout.m_VolumeLabel.w - VolumeVisibleWidth,
 			Layout.m_VolumeLabel.y + Layout.m_VolumeLabel.h * 0.5f, VolumeFontSize, aVolume, Layout.m_VolumeLabel.w,
 			VolumeColor, OutlineColor.WithMultipliedAlpha(VolumeAlpha));
 		if(Interactive)

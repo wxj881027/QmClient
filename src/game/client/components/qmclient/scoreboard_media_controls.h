@@ -141,7 +141,7 @@ inline SQmScoreboardMediaCardLayout QmScoreboardMediaCardLayout(const CUIRect &C
 	const float ProgressW = std::max(0.0f, ContentW - (Layout.m_ShowVolume ? VolumeW + SectionGap : 0.0f));
 	Layout.m_ProgressHit = {ContentX, Row2Y, ProgressW, Row2H};
 	Layout.m_ShowTime = ProgressW >= 112.0f && Row2H > 0.0f;
-	constexpr float TimeW = 72.0f;
+	constexpr float TimeW = 88.0f;
 	constexpr float TimeGap = 4.0f;
 	if(Layout.m_ShowTime)
 		Layout.m_TimeLabel = {ContentX, Row2Y, TimeW, Row2H};
