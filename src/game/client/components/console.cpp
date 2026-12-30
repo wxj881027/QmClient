@@ -730,7 +730,7 @@ bool CGameConsole::CInstance::OnInput(const IInput::CEvent &Event)
 	if(Event.m_Flags & IInput::FLAG_PRESS)
 	{
 		if(m_Type == CONSOLETYPE_LOCAL && !m_ChatExportMode && m_pGameConsole->Input()->AltIsPressed() &&
-			Event.m_Key >= KEY_1 && Event.m_Key < KEY_1 + LOG_FILTER_BUTTON_COUNT && !m_pGameConsole->Input()->HasComposition())
+			Event.m_Key >= KEY_1 && Event.m_Key <= KEY_6 && !m_pGameConsole->Input()->HasComposition())
 		{
 			SetLogFilterMask(QmToggleConsoleLogFilterCategory(m_LogFilterMask, LogFilterCategoryForButton(Event.m_Key - KEY_1)));
 			Handled = true;
