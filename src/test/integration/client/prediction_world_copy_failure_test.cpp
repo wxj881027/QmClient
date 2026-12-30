@@ -5,6 +5,7 @@
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/entities/pickup.h>
 #include <game/client/prediction/entities/plasma.h>
+#include <game/client/prediction/input_step.h>
 #include <game/client/prediction/render_frame.h>
 #include <game/collision.h>
 #include <game/layers.h>
@@ -582,6 +583,58 @@ TEST(PredictionWorldCopyFailure, EqualBatchesKeepSlotOrderAndRebindHooksTeamsAnd
 	Current.GetCharacterById(Count)->ReleaseHook();
 	EXPECT_FALSE(Current.GetCharacterById(Count + 1)->Core()->m_AttachedPlayers.contains(Count));
 	EXPECT_TRUE(Second.GetCharacterById(Count + 1)->Core()->m_AttachedPlayers.contains(Count));
+}
+
+TEST(PredictionWorldCopyFailure, RegularSamplesStayPublishedUntilTheForkIsComplete)
+{
+	CPredictionTestWorld Source, Preview;
+	CPlayerPredictions Predictions;
+	constexpr int Last = MAX_CLIENTS - 1;
+	auto *pFirst = AddCharacter(Source, 0);
+	auto *pLast = AddCharacter(Source, Last);
+	Source.m_GameTick = 100;
+	EditCharacterCore(pFirst, [](CCharacterCore &Core) { Core.m_Pos = vec2(110, 220); });
+	EditCharacterCore(pLast, [](CCharacterCore &Core) {
+		Core.m_Pos = vec2(330, 440);
+		Core.m_FreezeEnd = 140;
+	});
+	const auto Collect = [&](CPlayerPredictions::CRegularBatch &Batch) {
+		Source.VisitCharacters([&](int Id, const CCharacter &Actor) { Batch.Capture(Id, *Actor.Core()); });
+	};
+	{
+		CPlayerPredictions::CRegularBatch Unfinished(Predictions);
+		Collect(Unfinished);
+		bool Forked, Failed;
+		{
+			CPredictionAllocationFailure Failure;
+			Forked = QmFinishRegularPredictionTick(Source, Preview, 100, [](int) {});
+			Failed = Failure.Triggered();
+		}
+		ASSERT_TRUE(Failed);
+		ASSERT_FALSE(Forked);
+	}
+	EXPECT_EQ(Predictions.Regular(0).m_Pos, vec2(0, 0));
+	EXPECT_EQ(Predictions.Regular(Last).m_FreezeEnd, 0);
+
+	CPlayerPredictions::CRegularBatch Retry(Predictions);
+	Collect(Retry);
+	ASSERT_TRUE(QmFinishRegularPredictionTick(Source, Preview, 100, [](int) {}));
+	Retry.Publish();
+	EXPECT_EQ(Predictions.Regular(0).m_Pos, vec2(110, 220));
+	EXPECT_EQ(Predictions.Regular(Last).m_FreezeEnd, 140);
+
+	// 后续稀疏批次只切换写入过的槽位，重复写同一角色以最后一次为准。
+	CCharacterCore Next{};
+	Next.m_Pos = vec2(445, 10);
+	Retry.Capture(Last, Next);
+	Next.m_Pos.x = 456;
+	Retry.Capture(Last, Next);
+	EXPECT_EQ(Predictions.Regular(Last).m_Pos, vec2(330, 440));
+	Retry.Publish();
+	Retry.Publish();
+	EXPECT_EQ(Predictions.Regular(Last).m_Pos, vec2(456, 10));
+	EXPECT_EQ(Predictions.Regular(Last).m_FreezeEnd, 0);
+	EXPECT_EQ(Predictions.Regular(0).m_Pos, vec2(110, 220));
 }
 
 TEST(PredictionWorldCopyFailure, ReaimRestoresBothActorsAndDetachesAnAbandonedPreview)

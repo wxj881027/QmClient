@@ -11,6 +11,7 @@
 #include <game/gamecore.h>
 
 #include <array>
+#include <bitset>
 #include <vector>
 
 // 只发布上一拍的连续运动和持有武器。切换主控或从同拍快照接续后，
@@ -67,8 +68,33 @@ public:
 	const CCharacterCore &Current(int Id) const { return m_aCurrent[Id]; }
 	SPreviousPrediction &Previous(int Id) { return m_aPrevious[Id]; }
 	const SPreviousPrediction &Previous(int Id) const { return m_aPrevious[Id]; }
-	SRegularPrediction &Regular(int Id) { return m_aRegular[Id]; }
-	const SRegularPrediction &Regular(int Id) const { return m_aRegular[Id]; }
+	const SRegularPrediction &Regular(int Id) const { return m_aaRegular[Id][m_RegularSlot[Id]]; }
+
+	// 常规末拍与轨迹一起采集。外推分支建立成功才切换读槽。若中途返回，
+	// 本批的写槽不对外可见，没出现的角色也不会换回更早的旧记录。
+	class CRegularBatch
+	{
+		CPlayerPredictions &m_Owner;
+		std::bitset<MAX_CLIENTS> m_Written;
+
+	public:
+		explicit CRegularBatch(CPlayerPredictions &Owner) :
+			m_Owner(Owner) {}
+		CRegularBatch(const CRegularBatch &) = delete;
+		CRegularBatch &operator=(const CRegularBatch &) = delete;
+
+		void Capture(int Id, const CCharacterCore &Core)
+		{
+			m_Owner.m_aaRegular[Id][!m_Owner.m_RegularSlot[Id]] = SRegularPrediction::Capture(Core);
+			m_Written[Id] = true;
+		}
+
+		void Publish()
+		{
+			m_Owner.m_RegularSlot ^= m_Written;
+			m_Written.reset();
+		}
+	};
 
 	vec2 Interpolate(int Id, float Intra) const
 	{
@@ -82,7 +108,7 @@ public:
 		Current(Id) = Core.DetachedCopy();
 		if(History == EHistory::RESET)
 			Previous(Id) = SPreviousPrediction::Capture(Core);
-		Regular(Id) = SRegularPrediction::Capture(Core);
+		m_aaRegular[Id][m_RegularSlot[Id]] = SRegularPrediction::Capture(Core);
 	}
 
 	void Reset(int Id)
@@ -91,13 +117,14 @@ public:
 		Current(Id) = {};
 		Current(Id).Reset();
 		Previous(Id) = {};
-		Regular(Id) = {};
+		m_aaRegular[Id] = {};
 	}
 
 private:
 	std::array<CCharacterCore, MAX_CLIENTS> m_aCurrent{};
 	std::array<SPreviousPrediction, MAX_CLIENTS> m_aPrevious;
-	std::array<SRegularPrediction, MAX_CLIENTS> m_aRegular;
+	std::array<std::array<SRegularPrediction, 2>, MAX_CLIENTS> m_aaRegular;
+	std::bitset<MAX_CLIENTS> m_RegularSlot;
 };
 
 // 上一 tick 只发布插值和爆炸归属所需的值。快照实体销毁、复用或更换世界后仍能独立读取。

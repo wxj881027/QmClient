@@ -5953,6 +5953,7 @@ void CGameClient::OnPredict()
 	double ApplyInputMs = 0.0;
 	double WorldTickMs = 0.0;
 	double ForkMs = 0.0;
+	CPlayerPredictions::CRegularBatch RegularBatch(m_Predictions);
 	for(int Tick = StartTick; !ReuseFastInput && Tick <= FinalTickSelf; Tick++)
 	{
 		if(Tick == FinalTickRegular + 1)
@@ -6105,8 +6106,8 @@ void CGameClient::OnPredict()
 				m_QpiClock.RecordPeer(Tick, i, SQpiOutcome::Predicted(Actor));
 			if(pHookPeers && pLocalChar != &Actor)
 				pHookPeers->Observe(i, Actor, World.m_Teams);
-			if(!ForkFastInput && Tick == FinalTickRegular)
-				m_Predictions.Regular(i) = SRegularPrediction::Capture(Core);
+			if(Tick == FinalTickRegular)
+				RegularBatch.Capture(i, Core);
 			m_PlayerMotion.RecordCore(i, Tick, Core);
 		};
 		if(CompareQpi && CaptureQpi)
@@ -6182,11 +6183,11 @@ void CGameClient::OnPredict()
 				   if(ForkFastInput && EventTick == FinalTickRegular)
 					   PhaseTimer.Reset(); }, ForkFastInput))
 			return;
-		if(ForkFastInput && Tick == FinalTickRegular)
+		if(Tick == FinalTickRegular)
 		{
-			ForkMs = PhaseTimer.ElapsedMs();
-			// 分叉可能因分配失败中断，成功后才替换上一份常规状态。
-			World.VisitCharacters([&](int i, const CCharacter &Actor) { m_Predictions.Regular(i) = SRegularPrediction::Capture(*Actor.Core()); });
+			if(ForkFastInput)
+				ForkMs = PhaseTimer.ElapsedMs();
+			RegularBatch.Publish();
 		}
 	}
 
