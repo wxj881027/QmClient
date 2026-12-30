@@ -630,6 +630,9 @@ CCharacter::SPreTickContact CCharacter::TickCore()
 	// 冻结期间可以一直按钩，真正读取准星的是解冻后首次出钩的这一拍。
 	if(Result.m_HookUsedAim)
 		GameWorld()->ObserveActionAim(GetCid(), m_Input);
+	// 核心按编号依次尝试更近的目标。只把本拍最终抓住的玩家加入预测交互组。
+	if((m_Core.m_TriggeredEvents & COREEVENT_HOOK_ATTACH_PLAYER) && m_Core.HookedPlayer() >= 0)
+		GameWorld()->ObserveInteraction(GetCid(), m_Core.HookedPlayer());
 	if(SameCenter)
 		Pre.m_MoveRestrictions = m_Core.MoveRestrictions();
 	UpdateQmAxiomHook();
@@ -1488,14 +1491,24 @@ CCharacter::CCharacter(CGameWorld *pGameWorld, int Id, CNetObj_Character *pChar,
 	Read(pChar, pExtended, false);
 }
 
-void CCharacter::AntiPingInterference(int ClientId, bool DisallowReset, bool HasToBeUnfrozen)
+void CCharacter::AntiPingInterference(int ClientId)
 {
+	// 武器命中已经完成判定，锤醒时也要登记。
 	GameWorld()->ObserveInteraction(GetCid(), ClientId);
-	// 非冻结时为我们钩住或撞到的玩家启用 antiping；被救援时非冻结检查有帮助
-	// 若干扰的玩家本身弹开或钩住别人，则级联预测：被干扰者也可为他人启用 antiping
-	if(HasToBeUnfrozen && m_FreezeTime)
-		return;
+	UpdateAntiPingInterference(ClientId, false);
+}
 
+void CCharacter::OnCoreInterference(int ClientId, bool DisallowReset)
+{
+	// 推挤已经施加了冲量，逐次登记。飞钩的中间候选只保留原有的 AntiPing 通知顺序。
+	if(DisallowReset)
+		GameWorld()->ObserveInteraction(GetCid(), ClientId);
+	if(!m_FreezeTime)
+		UpdateAntiPingInterference(ClientId, DisallowReset);
+}
+
+void CCharacter::UpdateAntiPingInterference(int ClientId, bool DisallowReset)
+{
 	// 尚未出现、已移除或只为回滚保留的角色都不参与干扰传播。
 	CCharacter *pInterferingChar = GameWorld()->GetAliveCharacterById(ClientId);
 	if(pInterferingChar == nullptr)

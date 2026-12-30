@@ -6061,6 +6061,7 @@ void CGameClient::OnPredict()
 		}
 
 		const bool FirstOutcome = Qpi && !CaptureQpi && m_QpiClock.Record(Tick, [&] { return SQpiOutcome::Predicted(*pLocalChar); });
+		auto *pHookPeers = Qpi && !CaptureQpi ? m_QpiBranch.HookPeers(Tick) : nullptr;
 		// 核心、历史坐标和本次互动的校正样本读取同一模拟结果，共享一次遍历。
 		const auto PublishCharacter = [&](int i, const CCharacter &Actor) {
 			if(PublishOthers)
@@ -6076,6 +6077,8 @@ void CGameClient::OnPredict()
 				((pContacts && pContacts->Linked(m_Snap.m_LocalClientId, i)) ||
 					Core.HookedPlayer() == m_Snap.m_LocalClientId || pLocalChar->Core()->HookedPlayer() == i))
 				m_QpiClock.RecordPeer(Tick, i, SQpiOutcome::Predicted(Actor));
+			if(pHookPeers && pLocalChar != &Actor)
+				pHookPeers->Observe(i, Actor, World.m_Teams);
 			if(!ForkFastInput && Tick == FinalTickRegular)
 				m_aClients[i].m_RegularPredicted = SRegularPrediction::Capture(Core);
 			m_PlayerMotion.RecordCore(i, Tick, Core);

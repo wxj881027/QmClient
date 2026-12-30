@@ -1,6 +1,8 @@
 #include <engine/shared/config.h>
 
 #include <game/client/prediction/entities/dragger.h>
+#include <game/client/prediction/qpi_branch.h>
+#include <game/client/prediction/qpi_frame.h>
 #include <game/collision.h>
 #include <game/layers.h>
 #include <game/player_area_index.h>
@@ -103,6 +105,137 @@ TEST(PredictionPlayerArea, LaterMoverHitsAnAlreadyQuantizedCharacterAcrossACellB
 	World.CompareTick();
 	EXPECT_EQ(World.m_Indexed.GetCharacterById(92)->Core()->m_Pos.x, 139.0f);
 	EXPECT_GT(World.m_Indexed.GetCharacterById(1)->Core()->m_Pos.x, 161.0f);
+}
+
+TEST(PredictionPlayerArea, HookReplacedByCloserTargetCannotPullASeparateContactGroupIntoThePreview)
+{
+	for(bool Independent : {false, true})
+	{
+		SCOPED_TRACE(Independent);
+		CPlayerAreaWorld World;
+		World.m_Direct.m_WorldConfig.m_NoWeakHookAndBounce = Independent;
+		// 钩头从 106 飞向 186。先试到 1，再被更近的 64 替代。1 和 2 之间还有真实推挤。
+		World.Add(0, 64, 128, 0, HOOK_FLYING);
+		World.Add(1, 193, 128);
+		World.Add(2, 215, 128);
+		World.Add(64, 132, 128);
+		World.m_Direct.GetCharacterById(0)->m_IsLocal = true;
+		World.Pad();
+		ASSERT_TRUE(World.m_Indexed.CopyWorldClean(&World.m_Direct));
+		CQpiFrame Direct, Indexed;
+		{
+			CGameWorld::CInteractionScope ObserveDirect(World.m_Direct, &Direct.BeginRegular(101, 0));
+			CGameWorld::CInteractionScope ObserveIndexed(World.m_Indexed, &Indexed.BeginRegular(101, 0));
+			World.CompareTick();
+		}
+
+		const auto Check = [](CGameWorld &Actors, CQpiFrame &Frame) {
+			ASSERT_EQ(Actors.GetCharacterById(0)->Core()->HookedPlayer(), 64);
+			EXPECT_TRUE(Actors.GetCharacterById(1)->Core()->m_AttachedPlayers.empty());
+			EXPECT_TRUE(Actors.GetCharacterById(64)->Core()->m_AttachedPlayers.contains(0));
+			// 原有动态 AntiPing 仍收到候选通知，不让它替代真实物理接触。
+			EXPECT_TRUE(Actors.GetCharacterById(1)->IsInterfering());
+			EXPECT_TRUE(Actors.GetCharacterById(64)->IsInterfering());
+			auto &Links = Frame.Begin(101, 0);
+			EXPECT_TRUE(Links.Linked(0, 64));
+			EXPECT_TRUE(Links.Linked(1, 2));
+			EXPECT_FALSE(Links.Linked(0, 1));
+			EXPECT_FALSE(Links.Linked(0, 2));
+			for(int Id : {0, 1, 2, 64})
+				Frame.Track(Id, -1, Actors.GetCharacterById(Id)->Core()->HookedPlayer(), -1, -1, -1);
+			Frame.Publish(101, 0, false, [](int, auto &) {});
+			EXPECT_NE(Frame.Select(64, false).Linked(), nullptr);
+			EXPECT_EQ(Frame.Select(1, false).m_pCharacter, nullptr);
+			EXPECT_EQ(Frame.Select(2, false).m_pCharacter, nullptr);
+		};
+		Check(World.m_Direct, Direct);
+		Check(World.m_Indexed, Indexed);
+	}
+}
+
+TEST(PredictionPlayerArea, DelayedHookCannotBlameInputForAPlayerCorrectedDuringFlight)
+{
+	struct SNormalPrediction
+	{
+		int m_Debug = std::exchange(g_Config.m_Debug, 0);
+		int m_Events = std::exchange(g_Config.m_DbgPredictEvents, 0);
+		~SNormalPrediction()
+		{
+			g_Config.m_Debug = m_Debug;
+			g_Config.m_DbgPredictEvents = m_Events;
+		}
+	} Normal;
+	enum class ECorrection
+	{
+		NONE,
+		MOVED,
+		SOLO,
+		EARLIER,
+		UNRELATED
+	};
+	for(auto Correction : {ECorrection::NONE, ECorrection::MOVED, ECorrection::SOLO, ECorrection::EARLIER, ECorrection::UNRELATED})
+	{
+		SCOPED_TRACE(static_cast<int>(Correction));
+		CPlayerAreaWorld World;
+		World.Add(0, 80, 80);
+		World.Add(1, 330, 80, -10);
+		World.Add(64, 400, 300);
+		auto &Actual = World.m_Direct;
+		auto *pMain = Actual.GetCharacterById(0);
+		CNetObj_PlayerInput Idle{};
+		Idle.m_TargetX = 1;
+		auto Hook = Idle;
+		Hook.m_Hook = 1;
+		const SPredictionInputs Launch{&Hook, nullptr, false};
+		CQpiBranch Branch;
+		CGameWorld *pLate = nullptr;
+		const auto Capture = [&](int Tick, bool Direct, CGameWorld &Late) {
+			if(Tick == 103 && Direct)
+				pLate = &Late;
+		};
+		const auto PublishPeers = [&] {
+			auto *pPeers = Branch.HookPeers(Actual.GameTick());
+			ASSERT_NE(pPeers, nullptr);
+			Actual.VisitCharacters([&](int Id, const CCharacter &Actor) {
+				if(Id != 0)
+					pPeers->Observe(Id, Actor, Actual.m_Teams);
+			});
+		};
+		ASSERT_TRUE(Branch.Simulate(Actual, 101, 0, -1, {&Idle, nullptr, false}, false, Capture));
+		for(int Tick : {101, 102})
+		{
+			if(Tick == 102)
+				ASSERT_FLOAT_EQ(Branch.AdvanceHook(Actual, Tick, 0, -1, Launch, Capture), 0.0f);
+			Launch.Apply(Actual, Tick, *pMain, nullptr, [](int, bool, CGameWorld &) {});
+			Actual.Tick();
+			ASSERT_EQ(pMain->Core()->m_HookState, HOOK_FLYING);
+			Branch.ObserveHook(Actual, 0, -1, &Hook, Tick == 101);
+			ASSERT_NO_FATAL_FAILURE(PublishPeers());
+			if(Tick == 101 && Correction == ECorrection::EARLIER)
+				EditCharacterCore(Actual.GetCharacterById(1), [](CCharacterCore &Core) { Core.m_Pos.y += 64; });
+			if(Tick == 102)
+			{
+				if(Correction == ECorrection::MOVED)
+					EditCharacterCore(Actual.GetCharacterById(1), [](CCharacterCore &Core) { Core.m_Pos.x += 64; });
+				else if(Correction == ECorrection::SOLO)
+					Actual.Teams()->SetSolo(1, true);
+				else if(Correction == ECorrection::UNRELATED)
+					EditCharacterCore(Actual.GetCharacterById(64), [](CCharacterCore &Core) { Core.m_Pos.x += 64; });
+			}
+			// 同拍重建。相同状态、无关玩家的移动都不应撤销本来有效的比较。
+			ASSERT_NO_FATAL_FAILURE(PublishPeers());
+		}
+		// 第二段钩头到 282。玩家 1 从 320 走到 310 后才进入抓取半径，晚一拍确实可能命中。
+		ASSERT_EQ(pMain->Core()->m_HookPos, vec2(282, 80));
+		const float Risk = Branch.AdvanceHook(Actual, 103, 0, -1, Launch, Capture);
+		ASSERT_NE(pLate, nullptr);
+		EXPECT_EQ(pLate->GetCharacterById(0)->Core()->HookedPlayer(), 1);
+		EXPECT_EQ(pMain->Core()->HookedPlayer(), -1);
+		EXPECT_EQ(Actual.GameTick(), 102);
+		const bool Valid = Correction == ECorrection::NONE || Correction == ECorrection::UNRELATED;
+		EXPECT_FLOAT_EQ(Risk, Valid ? 1.0f : 0.0f);
+		EXPECT_FALSE(Branch.TrackingHook());
+	}
 }
 
 TEST(PredictionPlayerArea, EqualHookCandidatesUsePlayerOrderAndDistantHookKeepsPulling)

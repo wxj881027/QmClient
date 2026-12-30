@@ -179,7 +179,7 @@ public:
 	bool IsSuper() const { return m_Core.m_Super; }
 
 	// antiping
-	void AntiPingInterference(int ClientId, bool DisallowReset = false, bool HasToBeUnfrozen = false);
+	void AntiPingInterference(int ClientId);
 	bool IsInterfering() const { return m_Interfering; }
 	int m_FreezeAccumulation;
 	int m_AliveAccumulation;
@@ -205,7 +205,8 @@ private:
 	vec2 m_QmAxiomHookLocalPos = vec2(0, 0);
 	bool m_LastQmAxiomRefillJumps = false;
 
-	void OnCoreInterference(int ClientId, bool DisallowReset) { AntiPingInterference(ClientId, DisallowReset, true); }
+	void OnCoreInterference(int ClientId, bool DisallowReset);
+	void UpdateAntiPingInterference(int ClientId, bool DisallowReset);
 
 	// weapon info
 	std::bitset<MAX_CLIENTS> m_NinjaHitClients;

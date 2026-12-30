@@ -9,6 +9,7 @@
 #include <engine/shared/config.h>
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <optional>
 
@@ -86,6 +87,67 @@ class CQpiBranch
 		bool Active() const { return m_FirstTick >= 0; }
 	};
 	SHookFlight m_Flight;
+
+	// 晚一拍的钩头可能第一次碰到尚未与主控相连的人。只对照同拍重演前后的真实轨迹，
+	// 不把两条分支本来就有的运动差异当成校正。无关玩家的校正不终止追钩。
+	class CHookPeers
+	{
+		struct SBody
+		{
+			vec2 m_Pos;
+			vec2 m_Vel;
+			int m_Team;
+			bool m_TeamSolo;
+			bool m_Solo;
+			bool m_Super;
+			bool m_Dead;
+
+			bool operator==(const SBody &) const = default;
+
+			static SBody Read(const CCharacter &Actor, const CTeamsCore &Teams)
+			{
+				const auto &Core = *Actor.Core();
+				return {Core.m_Pos, Core.m_Vel, Teams.Team(Actor.GetId()), Teams.GetSolo(Actor.GetId()),
+					Core.m_Solo, Core.m_Super, Actor.IsPredictedDead()};
+			}
+		};
+		std::array<SBody, MAX_CLIENTS> m_aBodies{};
+		CClientIdSet m_Seen;
+		CClientIdSet m_Corrected;
+
+	public:
+		void Begin(bool NewFlight)
+		{
+			m_Seen.clear();
+			if(NewFlight)
+				m_Corrected.clear();
+		}
+
+		void Observe(int Id, const CCharacter &Actor, const CTeamsCore &Teams)
+		{
+			if(m_Corrected.contains(Id))
+				return;
+			const auto Body = SBody::Read(Actor, Teams);
+			if(!m_Seen.contains(Id))
+			{
+				m_aBodies[Id] = Body;
+				m_Seen.insert(Id);
+			}
+			else if(m_aBodies[Id] != Body)
+				m_Corrected.insert(Id);
+		}
+
+		bool Corrected(int Id, CGameWorld &Actual) const
+		{
+			if(m_Corrected.contains(Id))
+				return true;
+			if(!m_Seen.contains(Id))
+				return false;
+			const auto *pPeer = Actual.GetCharacterById(Id);
+			return !pPeer || m_aBodies[Id] != SBody::Read(*pPeer, Actual.m_Teams);
+		}
+	};
+	CHookPeers m_HookPeers;
 
 	static bool Equal(const CNetObj_PlayerInput &A, const CNetObj_PlayerInput &B)
 	{
@@ -221,6 +283,18 @@ public:
 
 	bool TrackingHook() const { return m_Flight.Active(); }
 
+	// 由常规世界原有的角色发布循环填充。已进入牵引或回收阶段后不再采集候选。
+	CHookPeers *HookPeers(int Tick)
+	{
+		if(!TrackingHook() || Tick != m_Flight.m_AnchorTick)
+			return nullptr;
+		const auto *pLate = m_Flight.m_pWorld->GetCharacterById(m_Flight.m_LocalId);
+		if(!pLate)
+			return nullptr;
+		const int State = pLate->Core()->m_HookState;
+		return State == HOOK_IDLE || State == HOOK_FLYING ? &m_HookPeers : nullptr;
+	}
+
 	void ConfirmThrough(int Tick)
 	{
 		// 服务器已处理过出钩那拍，后续沿确认结果继续预测。只有晚一拍的假设失去意义。
@@ -261,7 +335,8 @@ public:
 		if(Target >= 0)
 		{
 			const auto *pTarget = Source.GetCharacterById(Target);
-			if(pTarget && (!Flight.m_Target || SHookAnchor::Read(*pTarget, Source.m_Teams) != *Flight.m_Target))
+			if(m_HookPeers.Corrected(Target, Source) ||
+				(pTarget && (!Flight.m_Target || SHookAnchor::Read(*pTarget, Source.m_Teams) != *Flight.m_Target)))
 				return 0.0f;
 			const auto *pDelayedTarget = Late.GetCharacterById(Target);
 			if(pTarget && pDelayedTarget)
@@ -275,6 +350,10 @@ public:
 		pLate = Late.GetCharacterById(LocalId);
 		if(!pLate)
 			return 1.0f;
+		// 实际主控可能仍在飞行。旧世界刚抓住的人若已被校正，不能把这次误命中算作晚发一拍的代价。
+		const int LateTarget = pLate->Core()->HookedPlayer();
+		if(LateTarget >= 0 && LateTarget != Target && m_HookPeers.Corrected(LateTarget, Source))
+			return Risk;
 		Risk = std::max(Risk, CompareHook(*pNow->Core(), *pLate->Core(), true));
 		const auto State = pNow->Core()->m_HookState;
 		// 接触后的连续牵引也可能在后一拍才碰到冻区。保留尚未确认且仍有区分度的分支。
@@ -294,7 +373,8 @@ public:
 			Flight.Stop();
 			return;
 		}
-		if(Compared && m_Valid && !m_Previous.m_Hook && m_pDelayed->GameTick() == Tick)
+		const bool NewFlight = Compared && m_Valid && !m_Previous.m_Hook && m_pDelayed->GameTick() == Tick;
+		if(NewFlight)
 		{
 			Flight.m_pWorld.swap(m_pDelayed);
 			m_Valid = false;
@@ -309,6 +389,7 @@ public:
 			Flight.Stop();
 			return;
 		}
+		m_HookPeers.Begin(NewFlight);
 		Flight.m_AnchorTick = Tick;
 		Flight.m_Characters = Actual.CharacterIds();
 		Flight.m_Anchor = SHookAnchor::Read(*pMain, Actual.m_Teams);
