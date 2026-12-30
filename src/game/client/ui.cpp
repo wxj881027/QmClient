@@ -856,7 +856,7 @@ IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget(const vec4 *pScreenUv) co
 	return Target;
 }
 
-void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, float Rounding)
+void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, float Rounding, bool AlignToPixel)
 {
 	// 诊断采样（qm_blur_roi）：统计真实触发模糊的调用者与物理像素矩形。
 	// Rect 是 QmUi 虚拟坐标（600 高），物理像素须经当前屏幕映射换算。
@@ -992,7 +992,7 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 	// 掩码这层如果还用原始亚像素矩形，两者最多差半个像素——差的那一侧会漏出一条没被
 	// 面板盖住的模糊背景（看起来像一条细白线，且随亚像素位置在上/下边之间跳）。
 	const float MaskPixelSize = std::max(std::abs(MappedWidth) / std::max((float)Graphics()->ScreenWidth(), 1.0f), 0.0001f);
-	const SRoundedRectGeometry MaskGeometry = ResolveRoundedRectGeometry(Rect.x, Rect.y, Rect.w, Rect.h, Rounding, MaskPixelSize);
+	const SRoundedRectGeometry MaskGeometry = ResolveRoundedRectGeometry(Rect.x, Rect.y, Rect.w, Rect.h, Rounding, AlignToPixel ? MaskPixelSize : 0.0f);
 	// 掩码是硬边多边形，而面板走 SDF 抗锯齿。半透明表面在圆角边缘的覆盖率小于 1 时，
 	// 硬掩码会把模糊背景整块铺出来，盖住本应渐隐的填充，形成一圈亮白/毛边。
 	// 圆形/圆角掩码接管羽化时，把羽化带以 SDF 边缘为中心；无圆角或零圆角掩码不进入
@@ -3276,7 +3276,7 @@ bool CUi::DrawQmIcon(const CUIRect &Rect, const EQmIcon Icon, const char *pFallb
 	// 否则会出现一圈亮边压着图标；浅色文字仍保留原来的深色弱描边。
 	const ColorRGBA IconColor = QmSignalIconFamily(Icon) ? Color : ConfiguredQmUiIconColor(Color, Icon);
 	pTextRender->TextColor(IconColor);
-	pTextRender->TextOutlineColor(ResolveUiTextOutlineColor(IconColor, pTextRender->GetTextOutlineColor().a));
+	pTextRender->TextOutlineColor(ResolveUiTextOutlineColor(IconColor, QmUiTextOutlineFadeAlpha(pTextRender->GetTextOutlineColor())));
 	const CQmIconSemanticColorScope SemanticColorScope(QmUiIconHasSemanticColor(Icon));
 	// 实心态切换 Fill 字面渲染同一码位；字形文本与度量不变，缓存按预设自然隔离。
 	pTextRender->SetFontPreset(ForceOutlineStyle ? EFontPreset::ICON_FONT : QmUiIconFilledStyle(Icon) ? EFontPreset::ICON_FONT_FILL :

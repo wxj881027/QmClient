@@ -182,7 +182,7 @@ namespace qm_island
 			return;
 
 		const float Limit = std::min(Rect.w, Rect.h) * 0.45f;
-		const float Rim = std::min(ui_token::island_glow::RIM_PIXELS * PixelSize, Limit);
+		const float Rim = std::min(Glow.m_RimPixels * PixelSize, Limit);
 		const float Halo = ui_token::island_glow::HALO_PIXELS * PixelSize;
 		const float Inner = Inset ? -Rim : -Rim * 0.5f;
 		const float Outer = Inset ? 0.0f : Rim * 0.5f;
@@ -199,7 +199,7 @@ namespace qm_island
 			const auto &A = Glow.m_aColors[Index];
 			const auto &B = Glow.m_aColors[(Index + 1) % Glow.m_aColors.size()];
 			const float T = QmHudMediaIslandLiquidSmoothStep(Stop - std::floor(Stop));
-			return ColorRGBA(mix(A.r, B.r, T), mix(A.g, B.g, T), mix(A.b, B.b, T), Glow.m_Alpha);
+			return ColorRGBA(mix(A.r, B.r, T), mix(A.g, B.g, T), mix(A.b, B.b, T), 1.0f);
 		};
 
 		Graphics.TextureClear();
@@ -208,6 +208,9 @@ namespace qm_island
 		vec2 InnerPoint = Point(Inner, 0.0f);
 		vec2 HaloPoint = Point(Edge, 0.0f);
 		ColorRGBA Color = Tint(OuterPoint);
+		// 描边带与 Halo 分离透明度：前者跟独立配置 RimOpacity，后者跟脉冲/常亮 Alpha。
+		ColorRGBA RimColor = Color.WithAlpha(Glow.m_RimOpacity);
+		ColorRGBA HaloColor = Color.WithMultipliedAlpha(0.30f * Glow.m_Alpha);
 		for(int i = 1; i <= Segments; ++i)
 		{
 			const float Fraction = static_cast<float>(i) / Segments;
@@ -215,17 +218,21 @@ namespace qm_island
 			const vec2 NextInnerPoint = Point(Inner, Fraction);
 			const vec2 NextHaloPoint = Point(Edge, Fraction);
 			const ColorRGBA NextColor = Tint(NextOuterPoint);
+			const ColorRGBA NextRimColor = NextColor.WithAlpha(Glow.m_RimOpacity);
+			const ColorRGBA NextHaloColor = NextColor.WithMultipliedAlpha(0.30f * Glow.m_Alpha);
 			const IGraphics::CFreeformItem Band(OuterPoint, NextOuterPoint, InnerPoint, NextInnerPoint);
-			Graphics.SetColor4(Color, NextColor, NextColor, Color);
+			Graphics.SetColor4(RimColor, NextRimColor, NextRimColor, RimColor);
 			Graphics.QuadsDrawFreeform(&Band, 1);
 
 			const IGraphics::CFreeformItem Fade(Inset ? InnerPoint : OuterPoint, Inset ? NextInnerPoint : NextOuterPoint, HaloPoint, NextHaloPoint);
-			Graphics.SetColor4(Color.WithMultipliedAlpha(0.30f), NextColor.WithMultipliedAlpha(0.30f), NextColor.WithAlpha(0.0f), Color.WithAlpha(0.0f));
+			Graphics.SetColor4(HaloColor, NextHaloColor, NextHaloColor.WithAlpha(0.0f), HaloColor.WithAlpha(0.0f));
 			Graphics.QuadsDrawFreeform(&Fade, 1);
 			OuterPoint = NextOuterPoint;
 			InnerPoint = NextInnerPoint;
 			HaloPoint = NextHaloPoint;
 			Color = NextColor;
+			RimColor = NextRimColor;
+			HaloColor = NextHaloColor;
 		}
 		Graphics.QuadsEnd();
 	}

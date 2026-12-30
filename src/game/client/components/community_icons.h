@@ -68,7 +68,7 @@ class CCommunityIcons : public CComponentInterfaces
 {
 public:
 	const CCommunityIcon *Find(const char *pCommunityId);
-	void Render(const CCommunityIcon *pIcon, CUIRect Rect, bool Active, float AlphaMul = 1.0f);
+	void Render(const CCommunityIcon *pIcon, CUIRect Rect, bool Active, float AlphaMul = 1.0f, int64_t CustomStartTime = 0);
 	void Load();
 	void Update();
 	void Shutdown();

@@ -1625,7 +1625,7 @@ int CMenus::DoButton_MenuInternal(CButtonContainer *pButtonContainer, const char
 		if(pImage)
 		{
 			const auto ImageTexture = Ui()->HotItem() == pButtonContainer ? pImage->m_OrgTexture : pImage->m_GreyTexture;
-			const float ImageFade = qm_motion::ResolveTextureAppearFade(ImageTexture);
+			const float ImageFade = qm_motion::ResolveTextureAppearFade(ImageTexture, Ui()->MeasurementOnly());
 			if(ImageFade > 0.001f)
 			{
 				Graphics()->TextureSet(ImageTexture);
@@ -1652,7 +1652,7 @@ int CMenus::DoButton_MenuInternal(CButtonContainer *pButtonContainer, const char
 			if(pIconTexture != nullptr && pIconTexture->IsValid())
 			{
 				// 站点图标纹理：等比铺满图标格，留少量内边距避免顶格。
-				const float IconFade = qm_motion::ResolveTextureAppearFade(*pIconTexture);
+				const float IconFade = qm_motion::ResolveTextureAppearFade(*pIconTexture, Ui()->MeasurementOnly());
 				if(IconFade > 0.001f)
 				{
 					const float Inset = IconRect.h * 0.08f;
@@ -6477,29 +6477,33 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 			Icon.HMargin(3.0f, &Icon);
 			// 与语言列表国旗共用同一套入场语言：0.28s 回弹缩放 + 前 25% 淡入，
 			// 关闭动效时直接显示；离屏超过重现间隔后滚动回来会重播。
-			const int64_t Now = time_get();
-			const int64_t Frequency = std::max<int64_t>(1, time_freq());
-			const bool Reappeared = Theme.m_IconLastRenderTimestamp <= 0 || Now - Theme.m_IconLastRenderTimestamp >= (int64_t)(COUNTRY_FLAG_ANIM_REAPPEAR_GAP * Frequency);
-			Theme.m_IconLastRenderTimestamp = Now;
+			// 设置文本计划/预热的测量趟只读，不能提前推进或吞掉入场状态。
 			float IconScale = 1.0f;
 			float IconFade = 1.0f;
-			if(g_Config.m_QmUiMotionLevel <= 0)
+			if(!Ui()->MeasurementOnly())
 			{
-				Theme.m_IconAnimStart = 0;
-			}
-			else
-			{
-				if(Reappeared)
-					Theme.m_IconAnimStart = Now;
-				if(Theme.m_IconAnimStart > 0 && Now >= Theme.m_IconAnimStart)
+				const int64_t Now = time_get();
+				const int64_t Frequency = std::max<int64_t>(1, time_freq());
+				const bool Reappeared = Theme.m_IconLastRenderTimestamp <= 0 || Now - Theme.m_IconLastRenderTimestamp >= (int64_t)(COUNTRY_FLAG_ANIM_REAPPEAR_GAP * Frequency);
+				Theme.m_IconLastRenderTimestamp = Now;
+				if(g_Config.m_QmUiMotionLevel <= 0)
 				{
-					const auto EntryParams = ResolveCountryFlagEntryParams(g_Config.m_QmUiMotionLevel);
-					const float Elapsed = (Now - Theme.m_IconAnimStart) / (float)Frequency;
-					if(Elapsed < EntryParams.m_Duration)
+					Theme.m_IconAnimStart = 0;
+				}
+				else
+				{
+					if(Reappeared)
+						Theme.m_IconAnimStart = Now;
+					if(Theme.m_IconAnimStart > 0 && Now >= Theme.m_IconAnimStart)
 					{
-						const float Progress = Elapsed / EntryParams.m_Duration;
-						IconScale = ComputeCountryFlagEntryScale(Progress, EntryParams.m_Overshoot);
-						IconFade = ComputeCountryFlagEntryAlpha(Progress);
+						const auto EntryParams = ResolveCountryFlagEntryParams(g_Config.m_QmUiMotionLevel);
+						const float Elapsed = (Now - Theme.m_IconAnimStart) / (float)Frequency;
+						if(Elapsed < EntryParams.m_Duration)
+						{
+							const float Progress = Elapsed / EntryParams.m_Duration;
+							IconScale = ComputeCountryFlagEntryScale(Progress, EntryParams.m_Overshoot);
+							IconFade = ComputeCountryFlagEntryAlpha(Progress);
+						}
 					}
 				}
 			}
@@ -7316,6 +7320,7 @@ void CMenus::OnShutdown()
 	m_BrowserFollowSearch = {};
 	m_FriendsCategoryNamesRevision = UINT64_MAX;
 	m_aBrowserPageRows = {};
+	m_FriendIconEntries = {};
 	m_qBrowserRows.clear();
 	m_vBrowserPlayers.clear();
 	m_MapPreviewPanel.Shutdown();

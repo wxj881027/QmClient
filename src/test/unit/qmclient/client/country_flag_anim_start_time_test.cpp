@@ -190,6 +190,21 @@ TEST_F(CountryFlagEntryLifecycle, NonpositiveFrequencyUsesMinimumTickFrequency)
 	}
 }
 
+TEST(CountryFlagCellEntryLifecycle, VisibleIconsKeepSeparateEntrancesAcrossSortingAndEvictInactiveRows)
+{
+	CVisibleIconEntries Cards, Servers;
+	EXPECT_EQ(Servers.Start(1, true, kNow, kFreq), 0);
+	EXPECT_EQ(Servers.Start(1, false, kNow + 1, kFreq), kNow + 1);
+	EXPECT_EQ(Cards.Start(1, false, kNow + 5, kFreq), kNow + 5);
+	EXPECT_EQ(Servers.Start(2, false, kNow + 7, kFreq), kNow + 7);
+	EXPECT_EQ(Servers.Start(1, false, kNow + 10, kFreq), kNow + 1);
+	EXPECT_EQ(Servers.Start(2, true, kNow + kGapTicks, kFreq), kNow + 7);
+	EXPECT_EQ(Servers.Start(1, false, kNow + kGapTicks + 7, kFreq), kNow + 1);
+	EXPECT_EQ(Servers.Start(2, true, kNow + kGapTicks + 7, kFreq), 0);
+	EXPECT_EQ(Servers.Start(2, false, kNow + kGapTicks + 8, kFreq), kNow + kGapTicks + 8);
+	EXPECT_EQ(Servers.Start(1, false, kNow, kFreq), kNow);
+}
+
 TEST(CountryFlagCellEntryLifecycle, CellKeepsStartWhileContinuouslyVisible)
 {
 	SCountryFlagCellEntryState State;

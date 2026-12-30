@@ -26,6 +26,7 @@
 #include <game/client/animstate.h>
 #include <game/client/components/assets_resource_registry.h>
 #include <game/client/components/binds.h>
+#include <game/client/components/countryflags.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/components/qmclient/bind_menu.h>
@@ -247,14 +248,42 @@ namespace
 		List.DoAutoSpacing(ui_token::list::ROW_SPACING);
 		List.SetVisibleRowRange(1, ui_token::list::MAX_VISIBLE_ROWS);
 		List.DoStart(RowHeight, static_cast<int>(vProfiles.size()), 2, ui_token::list::MAX_VISIBLE_ROWS, pState->m_PopupSelected, &View, false);
+		static std::vector<SCountryFlagCellEntryState> s_vPopupFlagEntryStates;
+		static std::vector<uint64_t> s_vPopupFlagEntryKeys;
+		s_vPopupFlagEntryStates.resize(vProfiles.size());
+		s_vPopupFlagEntryKeys.resize(vProfiles.size());
+		const int64_t FlagNow = time_get();
+		const int64_t FlagFrequency = std::max<int64_t>(1, time_freq());
+		const auto ProfileFlagKey = [](const CProfile &Profile) {
+			uint64_t Key = 1469598103934665603ULL;
+			const auto Mix = [&Key](const char *pText) {
+				Key ^= str_quickhash(pText != nullptr ? pText : "");
+				Key *= 1099511628211ULL;
+			};
+			Key ^= Profile.m_Fields;
+			Key *= 1099511628211ULL;
+			Mix(Profile.m_Label);
+			Mix(Profile.m_Name);
+			Mix(Profile.m_Clan);
+			Mix(Profile.m_SkinName);
+			Key = Key * 1099511628211ULL + static_cast<uint64_t>(static_cast<uint32_t>(Profile.m_CountryFlag));
+			return Key;
+		};
 		for(size_t Index = 0; Index < vProfiles.size(); ++Index)
 		{
 			const CListboxItem Item = List.DoNextItem(&pState->m_vPopupItemIds[Index], static_cast<int>(Index) == pState->m_PopupSelected);
 			if(!Item.m_Visible)
 				continue;
+			const uint64_t FlagKey = ProfileFlagKey(vProfiles[Index]);
+			if(s_vPopupFlagEntryKeys[Index] != FlagKey)
+			{
+				s_vPopupFlagEntryKeys[Index] = FlagKey;
+				s_vPopupFlagEntryStates[Index] = SCountryFlagCellEntryState{};
+			}
+			const int64_t FlagEntryStart = ResolveCountryFlagCellEntryStart(s_vPopupFlagEntryStates[Index], true, pUi->MeasurementOnly(), FlagNow, FlagFrequency);
 			DrawRoundedSurface(pUi, Item.m_Rect, ui_token::color::SURFACE_HIGHLIGHT, ui_token::color::BORDER_SUBTLE, ui_token::radius::MENU);
 			List.DrawItemFeedback(static_cast<int>(Index), Item, ui_token::radius::MENU);
-			qm_profiles_layout::RenderProfileCard(pUi, pGameClient, Item.m_ContentRect, vProfiles[Index], Metrics);
+			qm_profiles_layout::RenderProfileCard(pUi, pGameClient, Item.m_ContentRect, vProfiles[Index], Metrics, nullptr, FlagEntryStart);
 		}
 		const int NewSelected = List.DoEnd();
 		if(Active && NewSelected >= 0 && NewSelected < static_cast<int>(vProfiles.size()))

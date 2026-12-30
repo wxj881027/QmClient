@@ -87,43 +87,62 @@ TEST(QmScoreboardFooter, RemainingHeightNeverNegative)
 
 TEST(QmScoreboardFooter, HintReserveKeepsSpectatorsAboveFooterBottom)
 {
-	CUIRect Area = {0.0f, 100.0f, 400.0f, 100.0f};
+	CUIRect Area = {0.0f, 100.0f, 400.0f, QmScoreboardFooterHeight};
 	float CursorY = Area.y;
-	const CUIRect Reserved = QmScoreboardFooterAreaWithHintReserved(Area, true, 20.0f, 5.0f);
-	EXPECT_FLOAT_EQ(Reserved.h, 75.0f);
-	const CUIRect Spectators = QmScoreboardFooterBlock(Reserved, CursorY, 400.0f, Reserved.h, 5.0f);
-	const CUIRect Hint = QmScoreboardFooterBlock(Area, CursorY, 140.0f, 20.0f, 0.0f);
+	const CUIRect Media = QmScoreboardFooterBlock(Area, CursorY, 400.0f, QmScoreboardFooterMediaHeight, QmScoreboardFooterGap);
+	const CUIRect Reserved = QmScoreboardFooterAreaWithHintReserved(Area, true, QmScoreboardFooterPillHeight, QmScoreboardFooterGap);
+	const CUIRect Spectators = QmScoreboardFooterBlock(Reserved, CursorY, 400.0f, QmScoreboardFooterPillHeight, QmScoreboardFooterGap);
+	const CUIRect Hint = QmScoreboardFooterBlock(Area, CursorY, 140.0f, QmScoreboardFooterPillHeight, 0.0f);
+	ASSERT_GT(Media.w, 0.0f);
 	ASSERT_GT(Spectators.w, 0.0f);
 	ASSERT_GT(Hint.w, 0.0f);
-	EXPECT_LE(Hint.y + Hint.h, Area.y + Area.h);
+	EXPECT_FLOAT_EQ(Spectators.h, Hint.h);
+	EXPECT_LE(Hint.y + Hint.h, Area.y + Area.h + 0.001f);
 }
 
 TEST(QmScoreboardFooter, SpectatorPanelShrinksToMeasuredLines)
 {
-	// 10 行的可用高度，实际只排了 1 行：背景收缩到 1 行 + 上下留白。
-	EXPECT_FLOAT_EQ(QmScoreboardSpectatorPanelHeight(100.0f, 1, 9, 11.0f, 10.0f), 21.0f);
+	constexpr float VerticalPadding = QmScoreboardFooterPillHeight - QmScoreboardFooterPillFontSize;
+	// 单行也保持与提示胶囊一致的 22 高。
+	EXPECT_FLOAT_EQ(QmScoreboardSpectatorPanelHeight(100.0f, 1, 9, 11.0f, VerticalPadding), QmScoreboardFooterPillHeight);
 	// 排满可用行数时取较小者，不越出可用高度。
-	EXPECT_FLOAT_EQ(QmScoreboardSpectatorPanelHeight(100.0f, 20, 9, 11.0f, 10.0f), 100.0f);
+	EXPECT_FLOAT_EQ(QmScoreboardSpectatorPanelHeight(100.0f, 20, 9, 11.0f, VerticalPadding), 100.0f);
 	// 测量行数为 0 时只保留留白，不退化成负高度。
-	EXPECT_FLOAT_EQ(QmScoreboardSpectatorPanelHeight(100.0f, 0, 9, 11.0f, 10.0f), 10.0f);
+	EXPECT_FLOAT_EQ(QmScoreboardSpectatorPanelHeight(100.0f, 0, 9, 11.0f, VerticalPadding), VerticalPadding);
 	// 内容超出上限时按上限截断。
-	EXPECT_FLOAT_EQ(QmScoreboardSpectatorPanelHeight(500.0f, 40, 3, 11.0f, 10.0f), 43.0f);
+	EXPECT_FLOAT_EQ(QmScoreboardSpectatorPanelHeight(500.0f, 40, 3, 11.0f, VerticalPadding), 44.0f);
+}
+
+TEST(QmScoreboardFooter, SpectatorPanelNeedsOnePillHeightAndNeverOverflowsLines)
+{
+	constexpr float VerticalPadding = QmScoreboardFooterPillHeight - QmScoreboardFooterPillFontSize;
+	EXPECT_EQ(QmScoreboardSpectatorMaxLines(QmScoreboardFooterPillHeight - 0.1f, QmScoreboardFooterPillFontSize, VerticalPadding), 0);
+	EXPECT_EQ(QmScoreboardSpectatorMaxLines(QmScoreboardFooterPillHeight, QmScoreboardFooterPillFontSize, VerticalPadding), 1);
+	// 高度只够一行多 10px 时仍只排 1 行，避免第二行文字溢出背景。
+	EXPECT_EQ(QmScoreboardSpectatorMaxLines(QmScoreboardFooterPillHeight + 10.0f, QmScoreboardFooterPillFontSize, VerticalPadding), 1);
+	EXPECT_EQ(QmScoreboardSpectatorMaxLines(QmScoreboardFooterPillHeight + 11.0f, QmScoreboardFooterPillFontSize, VerticalPadding), 2);
 }
 
 TEST(QmScoreboardFooter, TallerPanelLeavesFooterInsideDefaultScreen)
 {
 	const float Height = QmScoreboardPanelHeight(600.0f, 75.0f);
-	EXPECT_FLOAT_EQ(Height, 415.0f);
-	CUIRect Footer{0.0f, 75.0f + Height + 5.0f, 450.0f, 100.0f};
+	EXPECT_FLOAT_EQ(Height, 407.0f);
+	CUIRect Footer{0.0f, 75.0f + Height + QmScoreboardFooterGap, 450.0f, QmScoreboardFooterHeight};
 	float CursorY = Footer.y;
-	const CUIRect Media = QmScoreboardFooterBlock(Footer, CursorY, 450.0f, 25.0f, 5.0f);
-	EXPECT_FLOAT_EQ(Media.h, 25.0f);
-	EXPECT_LE(CursorY, 595.0f);
+	const CUIRect Media = QmScoreboardFooterBlock(Footer, CursorY, 450.0f, QmScoreboardFooterMediaHeight, QmScoreboardFooterGap);
+	EXPECT_FLOAT_EQ(Media.h, QmScoreboardFooterMediaHeight);
+	const CUIRect HintReserve = QmScoreboardFooterAreaWithHintReserved(Footer, true, QmScoreboardFooterPillHeight, QmScoreboardFooterGap);
+	const CUIRect Spectator = QmScoreboardFooterBlock(HintReserve, CursorY, 450.0f, QmScoreboardFooterPillHeight, QmScoreboardFooterGap);
+	const CUIRect Hint = QmScoreboardFooterBlock(Footer, CursorY, 140.0f, QmScoreboardFooterPillHeight, 0.0f);
+	EXPECT_GT(Spectator.w, 0.0f);
+	EXPECT_FLOAT_EQ(Hint.y + Hint.h, 595.0f);
 }
 
 TEST(QmScoreboardFooter, EnlargedUiClampsPanelToLeaveFooterSpace)
 {
-	EXPECT_FLOAT_EQ(QmScoreboardPanelHeight(400.0f, 75.0f), 215.0f);
+	EXPECT_FLOAT_EQ(QmScoreboardPanelHeight(400.0f, 75.0f), 207.0f);
 	EXPECT_FLOAT_EQ(QmScoreboardPanelHeight(1200.0f, 75.0f), 415.0f);
 	EXPECT_FLOAT_EQ(QmScoreboardPanelHeight(100.0f, 75.0f), 0.0f);
+	// Goals 行与间距也计入底部预算，底栏整体仍落在屏幕底边 5px 留白之上。
+	EXPECT_FLOAT_EQ(QmScoreboardPanelHeight(600.0f, 75.0f, true), 377.0f);
 }

@@ -107,7 +107,8 @@ void CQmMusicAppWatcher::UpdateSource()
 
 	// 优先读取已发布的媒体会话。切播放器无需等到下一次进程采样。
 	const auto *pMedia = GameClient()->m_SystemMediaControls.Playback();
-	if(m_Selection.UpdateSession(pMedia ? pMedia->m_aSourceAppId : nullptr, pMedia && pMedia->m_Playing))
+	const bool SessionActive = pMedia && pMedia->m_PlaybackState != CSystemMediaControls::EPlaybackState::Stopped;
+	if(m_Selection.UpdateSession(pMedia ? pMedia->m_aSourceAppId : nullptr, SessionActive))
 	{
 		CancelScan();
 		return;

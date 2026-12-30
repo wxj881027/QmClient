@@ -6035,6 +6035,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/qmclient/client/qm_statistics_file_test.cpp
     src/test/integration/engine/config_migration_backup_test.cpp
     src/test/integration/engine/qm_storage_layout_test.cpp
+    src/test/integration/engine/qm_userdir_migration_test.cpp
     src/test/integration/qmclient/client/bounded_file_reader_test.cpp
     src/test/integration/qmclient/client/custom_community_info_test.cpp
     src/test/integration/qmclient/client/custom_community_cache_download_test.cpp

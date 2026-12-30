@@ -112,6 +112,19 @@ TEST_F(QmHudNotificationActivity, LastNotificationExpiresWithoutDroppingTheEdito
 	EXPECT_FALSE(Scheduled());
 }
 
+TEST_F(QmHudNotificationActivity, DisablingInsideTheEditorClearsMessagesButKeepsThePlaceholder)
+{
+	m_Notifications.SetHudEditorPreview(true);
+	ASSERT_TRUE(m_Notifications.HandleServerChat("Team save already in progress", true));
+	ASSERT_EQ(m_Notifications.NotificationCountForTests(), 1);
+	g_Config.m_QmHudNotificationsEnabled = 0;
+	EXPECT_TRUE(m_Notifications.PrepareNotifications(time_get()));
+	EXPECT_EQ(m_Notifications.NotificationCountForTests(), 0);
+	EXPECT_TRUE(Scheduled());
+	m_Notifications.SetHudEditorPreview(false);
+	EXPECT_FALSE(Scheduled());
+}
+
 TEST_F(QmHudNotificationActivity, LeavingEditorRetainsQueuedMessagesUntilDisabled)
 {
 	m_Notifications.SetHudEditorPreview(true);
@@ -329,6 +342,24 @@ TEST(QmHudNotifications, ZenModeHidesBasicInfoOnlyWhenSystemInfoOptionEnabled)
 	EXPECT_FALSE(Notifications.HandleServerChat("DDraceNetwork Version: 19.0", Route, &Analysis));
 	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::BasicInfo);
 	EXPECT_EQ(Notifications.NotificationCountForTests(), 1);
+}
+
+TEST(QmHudNotifications, QueueEchoHonoursZenModeHideEchoUnlessForced)
+{
+	const CScopedNotificationConfig ConfigScope;
+	g_Config.m_QmHudNotificationsEnabled = 1;
+	g_Config.m_QmHudNotificationsEcho = 1;
+	g_Config.m_QmFocusMode = 1;
+	g_Config.m_QmFocusModeHideEcho = 1;
+	g_Config.m_QmStreamerFilterWords = 0;
+	CTestHudNotifications Notifications;
+
+	EXPECT_FALSE(Notifications.QueueEcho("hidden echo", g_Config.m_ClMessageClientColor));
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 0);
+
+	EXPECT_TRUE(Notifications.QueueEcho("forced echo", g_Config.m_ClMessageClientColor, true));
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 1);
+	EXPECT_STREQ(Notifications.LastNotificationTextForTests(), "forced echo");
 }
 
 TEST(QmHudNotifications, ZenModeFiltersAlreadyQueuedNotificationsByClass)

@@ -71,7 +71,7 @@ inline EQmAxiomLoginReply QmClassifyAxiomLoginReply(const char *pText)
 
 	// 成功判定必须在失败词之前：服务器回复可能形如“登录成功，但……”，
 	// 若先匹配失败词会被当成可重试失败，造成反复重新登录。
-	if(TextContainsAny(pText, {"login successful", "login success", "you are logged in", "you are now logged in", "already logged in", "authentication successful", "authenticated successfully", "登入成功", "登录成功", "已经登录", "已登录", "已經登入", "已登入"}))
+	if(TextContainsAny(pText, {"login successful", "login success", "you are logged in", "you are now logged in", "already logged in", "authentication successful", "authenticated successfully", "登入成功", "登录成功", "已经登录", "已登录", "已經登入", "已登入", "欢迎回来"}))
 		return EQmAxiomLoginReply::SUCCESS;
 
 	if(TextContainsAny(pText, {"incorrect password", "password incorrect", "invalid password", "password invalid", "wrong password", "password wrong", "incorrect token", "token incorrect", "invalid token", "token invalid", "wrong token", "token wrong", "incorrect credential", "credential incorrect", "invalid credential", "credential invalid", "wrong credential", "credential wrong", "unauthenticated", "not authenticated", "密码错误", "密码不正确", "密碼錯誤", "密碼不正確", "凭证无效", "凭证错误", "憑證無效", "憑證錯誤", "令牌无效", "令牌错误", "令牌無效", "令牌錯誤", "token 无效", "token 無效", "无效 token", "無效 token",
@@ -128,8 +128,12 @@ inline const char *QmAxiomAutoLoginFailureKey(EQmAxiomLoginFailureReason Reason)
 
 inline bool QmShouldHandleAxiomLoginReply(EQmAxiomLoginReply Reply, int Attempts, bool WaitingReply)
 {
-	if(Attempts <= 0 || Reply == EQmAxiomLoginReply::IGNORE)
+	if(Reply == EQmAxiomLoginReply::IGNORE)
 		return false;
+	// Axiom 会在 50 个快照后通过 `/timeout` 自动登录；若它先完成，
+	// 服务器主动回复的成功消息也要结束等待，避免再发 `/login` 触发“已经登录过”。
+	if(Attempts <= 0)
+		return Reply == EQmAxiomLoginReply::SUCCESS;
 	if(WaitingReply)
 		return true;
 	return Reply == EQmAxiomLoginReply::SUCCESS || Reply == EQmAxiomLoginReply::HARD_FAILURE;
@@ -210,6 +214,55 @@ inline bool QmUpdateAxiomAutoLoginState(SQmAxiomAutoLoginState &State, int64_t N
 	return State.m_Attempts == 0 || (State.m_NextTryTick > 0 && Now >= State.m_NextTryTick);
 }
 
+// Axiom 未登录时在快照中固定下发占位名，登录成功后才改为账号名。
+// 用占位名到账号名的转换过滤本地改名等非登录变化；观察挂在连接生命周期上，
+// 玩家中途打开开关或“/timeout”自动登录先完成时仍能命中。
+inline constexpr const char *QMCLIENT_AXIOM_UNAUTHENTICATED_NAME = "(未登录)";
+
+struct SQmAxiomLocalNameObservation
+{
+	char m_aBaseline[64] = "";
+	char m_aCurrent[64] = "";
+	bool m_LoginReported = false;
+
+	static bool IsUnauthenticatedName(const char *pName)
+	{
+		return pName && str_comp(pName, QMCLIENT_AXIOM_UNAUTHENTICATED_NAME) == 0;
+	}
+
+	bool ConfirmsLogin() const
+	{
+		return m_aBaseline[0] != '\0' && m_aCurrent[0] != '\0' && IsUnauthenticatedName(m_aBaseline) && !IsUnauthenticatedName(m_aCurrent);
+	}
+
+	void Observe(const char *pLocalName)
+	{
+		if(!pLocalName || pLocalName[0] == '\0')
+			return;
+		if(m_aBaseline[0] == '\0')
+			str_copy(m_aBaseline, pLocalName, sizeof(m_aBaseline));
+		str_copy(m_aCurrent, pLocalName, sizeof(m_aCurrent));
+		if(str_comp(m_aCurrent, m_aBaseline) == 0)
+			m_LoginReported = false;
+	}
+
+	void MarkLoginReported()
+	{
+		m_LoginReported = true;
+	}
+};
+
+inline bool QmApplyAxiomObservedNameLogin(SQmAxiomAutoLoginState &State, SQmAxiomLocalNameObservation &Observation, int64_t Now, int64_t TimeFreq)
+{
+	if(!Observation.ConfirmsLogin() || State.m_Succeeded || State.m_HardFailed)
+		return false;
+	const bool FirstReport = !Observation.m_LoginReported;
+	if(QmApplyAxiomLoginReply(State, EQmAxiomLoginReply::SUCCESS, Now, TimeFreq) != EQmAxiomLoginReply::SUCCESS)
+		return false;
+	Observation.MarkLoginReported();
+	return FirstReport;
+}
+
 enum class EQmAxiomDummyLoginAction
 {
 	NONE,
@@ -262,7 +315,9 @@ class CQmAxiomAutoLogin : public CComponent
 {
 	CQmAxiomLoginAddress m_ServerAddress;
 	SQmAxiomAutoLoginState m_AutoLoginState;
+	SQmAxiomLocalNameObservation m_LocalNameObservation;
 	char m_aAutoLoginServer[NETADDR_MAXSTRSIZE] = "";
+	char m_aObservedServerAddress[NETADDR_MAXSTRSIZE] = "";
 	SQmAxiomDummyLoginState m_DummyLoginState;
 	bool m_AutoLoginEnabledLastFrame = false;
 	// 每服最多提示一次的门控：密码未填提示与重试耗尽提示。
@@ -273,6 +328,7 @@ class CQmAxiomAutoLogin : public CComponent
 	const char *CurrentCommunityId() const;
 	void TrySendLogin();
 	void TrySendDummyLogin();
+	void ResetConnectionObservation();
 
 public:
 	int Sizeof() const override { return sizeof(*this); }

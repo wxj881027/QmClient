@@ -6,6 +6,7 @@
 
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
+#include <engine/textrender.h>
 
 #include <game/client/components/hud_editor.h>
 #include <game/client/components/qmclient/demo_display.h>
@@ -30,6 +31,30 @@ namespace
 		Color.a *= std::clamp(Alpha, 0.0f, 1.0f);
 		return Color;
 	}
+
+	struct SNotificationTextLayout
+	{
+		STextBoundingBox m_TextBox;
+		float m_RepeatWrapWidth = 1.0f;
+		float m_TextWrapWidth = 1.0f;
+		float m_RepeatGap = 0.0f;
+		float m_BoxWidth = 0.0f;
+		float m_BoxHeight = 0.0f;
+	};
+
+	SNotificationTextLayout MeasureNotificationText(ITextRender *pTextRender, const QmHudNotifications::SNotification &Notification, float BaseWidth, float FontSize, float PaddingX, float PaddingY, float MinBoxWidth)
+	{
+		const float TextMaxWidth = std::max(1.0f, BaseWidth - PaddingX * 2.0f);
+		const bool HasRepeatText = Notification.m_aRepeatText[0] != '\0';
+		const float RepeatGap = HasRepeatText ? 4.0f * QmHudNotifications::SmallTextScale(FontSize) : 0.0f;
+		const STextBoundingBox RepeatTextBox = HasRepeatText ? pTextRender->TextBoundingBox(FontSize, Notification.m_aRepeatText, -1, TextMaxWidth) : STextBoundingBox{};
+		const float TextWrapWidth = std::max(1.0f, TextMaxWidth - (HasRepeatText ? RepeatGap + RepeatTextBox.m_W : 0.0f));
+		const STextBoundingBox TextBox = pTextRender->TextBoundingBox(FontSize, Notification.m_aText, -1, TextWrapWidth);
+		const float NaturalBoxW = std::max(MinBoxWidth, TextBox.m_W + RepeatGap + RepeatTextBox.m_W + PaddingX * 2.0f);
+		return {TextBox, TextMaxWidth, TextWrapWidth, RepeatGap,
+			std::min(BaseWidth, NaturalBoxW),
+			std::max(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f)};
+	}
 } // namespace
 
 // 两次定位和最后一次绘制借用同一组队列槽。HUD 编辑器可能在中途改变投影，
@@ -39,7 +64,7 @@ struct CQmHudNotifications::SFrame
 	struct SRow
 	{
 		SNotification *m_pNotification = nullptr;
-		STextBoundingBox m_TextBox{};
+		SNotificationTextLayout m_TextLayout{};
 		uint64_t m_AtlasRevision = 0;
 		bool m_Measured = false;
 	};
@@ -53,7 +78,7 @@ struct CQmHudNotifications::SFrame
 	const bool m_PreviewContent;
 	std::array<SRow, QmHudNotifications::MAX_NOTIFICATIONS> m_aRows{};
 	int m_Count = 0;
-	float m_TextMaxWidth = 0.0f;
+	float m_BaseWidth = 0.0f;
 	STextContainerLayout m_Layout{};
 	std::array<float, 4> m_aScreen{};
 	QmHudNotifications::SDisplayContext m_Display{};
@@ -78,19 +103,14 @@ struct CQmHudNotifications::SFrame
 	SFrame(const SFrame &) = delete;
 	SFrame &operator=(const SFrame &) = delete;
 
-	float TextWidthLimit(float Width) const { return std::max(1.0f, Width - m_PaddingX * 2.0f); }
-	float BoxHeight(const STextBoundingBox &Box) const { return std::max(m_FontSize + m_PaddingY * 2.0f, Box.m_H + m_PaddingY * 2.0f); }
-	float ReportedWidth(const STextBoundingBox &Box, float Width) const { return std::min(Width, std::max(m_MinBoxWidth, Box.m_W + m_PaddingX * 2.0f)); }
-
 	void BeginPass(const IGraphics &Graphics, const ITextRender &Text, float Width)
 	{
-		const float TextMaxWidth = TextWidthLimit(Width);
 		const auto Layout = Text.GetTextContainerLayout();
 		std::array<float, 4> aScreen;
 		Graphics.GetScreen(&aScreen[0], &aScreen[1], &aScreen[2], &aScreen[3]);
-		if(TextMaxWidth != m_TextMaxWidth || Layout != m_Layout || aScreen != m_aScreen)
+		if(Width != m_BaseWidth || Layout != m_Layout || aScreen != m_aScreen)
 		{
-			m_TextMaxWidth = TextMaxWidth;
+			m_BaseWidth = Width;
 			m_Layout = Layout;
 			m_aScreen = aScreen;
 			for(int i = 0; i < m_Count; ++i)
@@ -103,7 +123,7 @@ struct CQmHudNotifications::SFrame
 		}
 	}
 
-	const STextBoundingBox &Measure(ITextRender &Text, int Index)
+	const SNotificationTextLayout &Measure(ITextRender &Text, int Index)
 	{
 		auto &Row = m_aRows[Index];
 		auto &Notification = *Row.m_pNotification;
@@ -114,19 +134,20 @@ struct CQmHudNotifications::SFrame
 		const uint64_t Revision = Text.GlyphAtlasRevision();
 		if(!Row.m_Measured || Row.m_AtlasRevision != Revision)
 		{
-			Row.m_TextBox = Text.TextBoundingBox(m_FontSize, Notification.m_aText, -1, m_TextMaxWidth);
+			// 两次定位和最后绘制都要给重复计数留出宽度，正文才会在同一处换行。
+			Row.m_TextLayout = MeasureNotificationText(&Text, Notification, m_BaseWidth, m_FontSize, m_PaddingX, m_PaddingY, m_MinBoxWidth);
 			Row.m_AtlasRevision = Revision;
 			Row.m_Measured = true;
 		}
-		return Row.m_TextBox;
+		return Row.m_TextLayout;
 	}
 
 	CUIRect EditorAnchor(const IGraphics &Graphics, ITextRender &Text, const CUIRect &BaseRect)
 	{
 		if(m_PreviewContent)
 			BeginPass(Graphics, Text, BaseRect.w);
-		const auto Box = m_PreviewContent ? Measure(Text, 0) : Text.TextBoundingBox(m_FontSize, m_Preview.m_aText, -1, TextWidthLimit(BaseRect.w));
-		return QmHudNotifications::EditorPreviewDragRect(BaseRect, ReportedWidth(Box, BaseRect.w), BoxHeight(Box), m_Gap, m_MaxVisible);
+		const auto Layout = m_PreviewContent ? Measure(Text, 0) : MeasureNotificationText(&Text, m_Preview, BaseRect.w, m_FontSize, m_PaddingX, m_PaddingY, m_MinBoxWidth);
+		return QmHudNotifications::EditorPreviewDragRect(BaseRect, Layout.m_BoxWidth, Layout.m_BoxHeight, m_Gap, m_MaxVisible);
 	}
 };
 
@@ -140,10 +161,9 @@ CUIRect CQmHudNotifications::MeasureVisibleRect(const CUIRect &BaseRect, SFrame 
 	float UsedHeight = 0.0f;
 	for(int i = 0; i < Frame.m_Count; ++i)
 	{
-		const auto &TextBox = Frame.Measure(*TextRender(), i);
-		// 与原编辑器占位一致，重复计数只参与最终绘制的框宽。
-		MaxWidth = std::max(MaxWidth, Frame.ReportedWidth(TextBox, BaseRect.w));
-		UsedHeight += Frame.BoxHeight(TextBox) + (i + 1 < Frame.m_Count ? Frame.m_Gap : 0.0f);
+		const auto &Layout = Frame.Measure(*TextRender(), i);
+		MaxWidth = std::max(MaxWidth, Layout.m_BoxWidth);
+		UsedHeight += Layout.m_BoxHeight + (i + 1 < Frame.m_Count ? Frame.m_Gap : 0.0f);
 	}
 	return QmHudNotifications::NotificationVisibleRect(BaseRect, MaxWidth, UsedHeight, Flow);
 }
@@ -180,20 +200,20 @@ void CQmHudNotifications::OnRender()
 	{
 		if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 			return;
-		// 合影超采样静帧：通知内容来自聊天，抓帧那一帧同样不进成片。
+		// 合影超采样静帧不显示来自聊天的通知。
 		if(Client()->PoseCaptureActive())
 			return;
-#if defined(CONF_VIDEORECORDER)
-		// 通知内容来自聊天消息（被路由成通知的聊天行会被抑制），因此回放/导出跟随回放聊天显示配置，
-		// 普通录制跟随 cl_video_showchat，避免出现「聊天被抑制但通知又不录」的丢消息。
-		if(IVideo::Current() && !qm_demo_display::Resolve(g_Config, Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->ReplaySessionStatus().ViewMode(), true).m_Chat)
-			return;
-#endif
 	}
 
+	// 先清理队列，最后一条到期时编辑器当帧就能回落到占位预览。
 	if(!PrepareNotifications(time_get()))
 		return;
 	const bool PreviewContent = HudEditorPreview && m_vNotifications.empty();
+#if defined(CONF_VIDEORECORDER)
+	// 在线 Rank 1 查看模式仍接收实时聊天。只有纯回放才跟随回放聊天显示配置。
+	if(!HudEditorPreview && IVideo::Current() && !qm_demo_display::Resolve(g_Config, Client()->State() == IClient::STATE_DEMOPLAYBACK, true).m_Chat)
+		return;
+#endif
 	// HUD 编辑器预览豁免禅模式过滤；实时游戏下隐藏已入队的对应类别通知。
 	SQmFocusModeDecisions Focus;
 	if(!HudEditorPreview)
@@ -258,20 +278,6 @@ void CQmHudNotifications::OnRender()
 	Graphics()->MapScreen(SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1);
 }
 
-bool CQmHudNotifications::QueueEcho(const char *pMessage, unsigned EchoColor)
-{
-	if(!g_Config.m_QmHudNotificationsEnabled || !g_Config.m_QmHudNotificationsEcho)
-		return false;
-	if(pMessage == nullptr || pMessage[0] == '\0')
-		return false;
-
-	// 队列里只保存已经解析好的文本和颜色，渲染阶段不再依赖后续配置状态。
-	return QmHudNotifications::TryDelivery([&] {
-		const QmHudNotifications::SEchoNotificationPayload Payload = QmHudNotifications::BuildEchoNotificationPayload(pMessage, EchoColor);
-		return Queue(EKind::Echo, Payload.m_aText, Payload.m_Color, true);
-	});
-}
-
 bool CQmHudNotifications::ShouldSuppressServerChat(const char *pMessage)
 {
 	return HandleServerChat(pMessage, CurrentRouteConfig());
@@ -299,9 +305,7 @@ void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUI
 	const float FontSize = Frame.m_FontSize;
 	const float PaddingX = Frame.m_PaddingX;
 	const float PaddingY = Frame.m_PaddingY;
-	const float MinBoxWidth = Frame.m_MinBoxWidth;
 	const float Gap = Frame.m_Gap;
-	const float TextMaxWidth = Frame.m_TextMaxWidth;
 	const bool PreviewContent = Frame.m_PreviewContent;
 	const int64_t Now = time_get();
 	const float Blend = !PreviewContent && !StableEditorGeometry ? 1.0f - std::exp(-15.0f * std::clamp(Client()->RenderFrameTime(), 0.001f, 0.1f)) : 0.0f;
@@ -325,13 +329,10 @@ void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUI
 				OffsetX = (1.0f - Alpha) * 14.0f * QmHudNotifications::SmallTextScale(FontSize);
 		}
 
-		const auto &TextBox = Frame.Measure(*TextRender(), i);
+		const auto &Layout = Frame.Measure(*TextRender(), i);
 		const bool HasRepeatText = Notification.m_aRepeatText[0] != '\0';
-		const STextBoundingBox RepeatTextBox = HasRepeatText ? TextRender()->TextBoundingBox(FontSize, Notification.m_aRepeatText, -1, TextMaxWidth) : STextBoundingBox{};
-		const float RepeatGap = HasRepeatText ? Gap : 0.0f;
-		const float NaturalBoxW = std::max(MinBoxWidth, TextBox.m_W + RepeatGap + RepeatTextBox.m_W + PaddingX * 2.0f);
-		const float BoxW = QmHudNotifications::NotificationBoxWidth(BaseRect, NaturalBoxW);
-		const float BoxH = Frame.BoxHeight(TextBox);
+		const float BoxW = Layout.m_BoxWidth;
+		const float BoxH = Layout.m_BoxHeight;
 
 		// onetake Reflow 顺滑续接：位置变动时平滑吸附到目标 Y，消除列表项消除时的硬跳（帧率无关阻尼）
 		float RenderY = Y;
@@ -363,13 +364,13 @@ void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUI
 		const QmHudNotifications::STextColorConfig TextColorConfig = QmHudNotifications::TextColorConfig(TextSource, g_Config.m_ClMessageSystemColor, EchoColor);
 		const ColorRGBA TextColor = color_cast<ColorRGBA>(ColorHSLA(TextColorConfig.m_Color, TextColorConfig.m_HasAlpha));
 		TextRender()->TextColor(ApplyAlpha(TextColor, Alpha));
-		TextRender()->Text(Box.x + PaddingX, Box.y + PaddingY, FontSize, Notification.m_aText, TextMaxWidth);
+		TextRender()->Text(Box.x + PaddingX, Box.y + PaddingY, FontSize, Notification.m_aText, Layout.m_TextWrapWidth);
 		if(HasRepeatText)
 		{
 			const int RepeatElapsedMs = Notification.m_RepeatAnimTime > 0 ? (int)((Now - Notification.m_RepeatAnimTime) * 1000 / time_freq()) : AnimMs;
 			float RepeatScale = QmHudNotifications::RepeatCountElasticScale(AnimMs > 0 ? RepeatElapsedMs / (float)AnimMs : 1.0f);
-			const float RepeatX = Box.x + PaddingX + TextBox.m_W + RepeatGap;
-			TextRender()->Text(RepeatX, Box.y + PaddingY, FontSize * RepeatScale, Notification.m_aRepeatText, TextMaxWidth);
+			const float RepeatX = Box.x + PaddingX + Layout.m_TextBox.m_W + Layout.m_RepeatGap;
+			TextRender()->Text(RepeatX, Box.y + PaddingY, FontSize * RepeatScale, Notification.m_aRepeatText, Layout.m_RepeatWrapWidth);
 		}
 
 		Y += BoxH + Gap;

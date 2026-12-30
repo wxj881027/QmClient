@@ -330,3 +330,13 @@ TEST(Binds, AllocationLengthErrorPreservesBindingAndRevision)
 	EXPECT_STREQ(Binds.Get(KEY_X, KeyModifier::NONE), "+fire");
 	EXPECT_EQ(Binds.Revision(), Revision);
 }
+
+TEST(Binds, BindContainsCommandMatchesCompoundBindingParts)
+{
+	EXPECT_TRUE(BindContainsCommand("toggle_scoreboard_cursor; +spectate", "toggle_scoreboard_cursor"));
+	EXPECT_TRUE(BindContainsCommand("toggle_scoreboard_cursor; +spectate", "+spectate"));
+	EXPECT_TRUE(BindContainsCommand("  TOGGLE_SCOREBOARD_CURSOR ;+spectate", "toggle_scoreboard_cursor"));
+	EXPECT_FALSE(BindContainsCommand("toggle_scoreboard_cursor_extra; +spectate", "toggle_scoreboard_cursor"));
+	EXPECT_FALSE(BindContainsCommand("say \"toggle_scoreboard_cursor; +spectate\"", "toggle_scoreboard_cursor"));
+	EXPECT_FALSE(BindContainsCommand("+left", "toggle_scoreboard_cursor"));
+}

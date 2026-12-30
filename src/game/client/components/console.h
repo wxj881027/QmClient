@@ -117,7 +117,7 @@ private:
 	public:
 		enum
 		{
-			LOG_FILTER_BUTTON_COUNT = 5,
+			LOG_FILTER_BUTTON_COUNT = 6,
 		};
 
 		// 单行日志的类别与筛选掩码见 qm_console_log_filter.h；顶栏按钮是多选，

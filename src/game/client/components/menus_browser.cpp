@@ -197,7 +197,7 @@ static ColorRGBA BrowserTextOutlineColor()
 {
 	if(BrowserPanelUsesLightInk())
 		return ui_token::color::NEUTRAL_BLACK.WithAlpha(0.0f);
-	return ResolveUiTextOutlineColor(BrowserTextColor(), 0.3f);
+	return ResolveUiTextOutlineColor(BrowserTextColor());
 }
 
 // 集合内容签名（FNV-1a）：重放列表整列淡入前先确认「内容真的变了」，
@@ -1734,6 +1734,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	auto &vpServerBrowserUiElements = PageRows.m_vpElements;
 	const int ServerCount = ServerBrowser()->NumServers();
 	RowSlots.BeginPass(std::max(ServerCount, ServerBrowser()->NumSortedServers()));
+	const int64_t CommunityIconFrequency = time_freq();
+	const bool CommunityIconMeasurementOnly = Ui()->MeasurementOnly();
 
 	const auto MeasureColumn = [&](int ColumnId, const char *pText, float FontSize, float Padding = 0.0f) {
 		if(MeasureColumnContent)
@@ -1899,7 +1901,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					{
 						CUIRect CommunityIcon;
 						Button.Margin(2.0f, &CommunityIcon);
-						m_CommunityIcons.Render(pIcon, CommunityIcon, true, Ui()->ControlAlphaScale());
+						uint64_t IconKey = static_cast<uint64_t>(str_quickhash(pItem->m_aAddress));
+						IconKey = IconKey * 1099511628211ULL + static_cast<uint64_t>(str_quickhash(pCommunity->Id()));
+						const int64_t IconEntryStart = PageRows.m_IconEntries.Start(IconKey, CommunityIconMeasurementOnly, Now, CommunityIconFrequency);
+						m_CommunityIcons.Render(pIcon, CommunityIcon, true, Ui()->ControlAlphaScale(), IconEntryStart);
 						Ui()->DoButtonLogic(&pItem->m_aCommunityId, 0, &CommunityIcon, BUTTONFLAG_NONE);
 						GameClient()->m_Tooltips.DoToolTip(&pItem->m_aCommunityId, &CommunityIcon, pCommunity->Name());
 					}
@@ -2825,6 +2830,11 @@ void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View, const float Expa
 	static CScrollRegion s_ScrollRegion;
 	static std::vector<unsigned char> s_vItemIds;
 	static std::vector<unsigned char> s_vFavoriteButtonIds;
+	// 每个社区格独立计时入场，避免与服务器行/页签里同一社区图标的持续渲染互相抢占。
+	static std::vector<SCountryFlagCellEntryState> s_vCommunityIconEntryStates;
+	static std::vector<uint64_t> s_vCommunityIconEntryKeys;
+	s_vCommunityIconEntryStates.resize(MaxEntries);
+	s_vCommunityIconEntryKeys.resize(MaxEntries);
 
 	const float RowHeight = ui_token::server_browser::COMMUNITY_FILTER_ROW_HEIGHT;
 
@@ -2848,7 +2858,15 @@ void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View, const float Expa
 		const CCommunityIcon *pIcon = m_CommunityIcons.Find(pItemName);
 		if(pIcon != nullptr)
 		{
-			m_CommunityIcons.Render(pIcon, Icon, Active, Ui()->ControlAlphaScale());
+			const uint64_t IconKey = static_cast<uint64_t>(str_quickhash(pItemName));
+			if(s_vCommunityIconEntryKeys[ItemIndex] != IconKey)
+			{
+				s_vCommunityIconEntryKeys[ItemIndex] = IconKey;
+				s_vCommunityIconEntryStates[ItemIndex] = SCountryFlagCellEntryState{};
+			}
+			// RenderItem 只在 AddRect 判定可见后调用，这里传入的可见性为真。
+			const int64_t IconEntryStart = ResolveCountryFlagCellEntryStart(s_vCommunityIconEntryStates[ItemIndex], true, Ui()->MeasurementOnly(), time_get(), time_freq());
+			m_CommunityIcons.Render(pIcon, Icon, Active, Ui()->ControlAlphaScale(), IconEntryStart);
 		}
 
 		TextRender()->TextColor(BrowserTextColor().WithAlpha(Alpha));
@@ -2889,6 +2907,11 @@ void CMenus::RenderServerbrowserCountriesFilter(CUIRect View)
 
 	static CScrollRegion s_ScrollRegion;
 	static std::vector<unsigned char> s_vItemIds;
+	// 国家筛选卡也按格子维护国旗入场周期，避免依赖共享 CCountryFlag 的最近渲染时间。
+	static std::vector<SCountryFlagCellEntryState> s_vFlagEntryStates;
+	static std::vector<uint64_t> s_vFlagEntryKeys;
+	s_vFlagEntryStates.resize(MaxEntries);
+	s_vFlagEntryKeys.resize(MaxEntries);
 
 	const float RowHeight = COUNTRY_FILTER_ROW_HEIGHT;
 
@@ -2901,7 +2924,16 @@ void CMenus::RenderServerbrowserCountriesFilter(CUIRect View)
 		const float FlagWidth = std::min(Item.w, Item.h * 2.0f);
 		const float FlagHeight = std::min(Item.h, FlagWidth * 0.5f);
 		CUIRect FlagRect{Item.x + (Item.w - FlagWidth) * 0.5f, Item.y + (Item.h - FlagHeight) * 0.5f, FlagWidth, FlagHeight};
-		GameClient()->m_CountryFlags.Render(ServerBrowser()->CommunityCache().SelectableCountries()[ItemIndex]->FlagId(), ColorRGBA(1.0f, 1.0f, 1.0f, ((Active ? 0.9f : 0.2f) + (Ui()->HotItem() == pItemId ? 0.1f : 0.0f)) * Ui()->ControlAlphaScale()), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h);
+		const auto *pCountry = ServerBrowser()->CommunityCache().SelectableCountries()[ItemIndex];
+		const uint64_t FlagKey = static_cast<uint64_t>(str_quickhash(pCountry->Name())) * 1099511628211ULL + static_cast<uint64_t>(pCountry->FlagId());
+		if(s_vFlagEntryKeys[ItemIndex] != FlagKey)
+		{
+			s_vFlagEntryKeys[ItemIndex] = FlagKey;
+			s_vFlagEntryStates[ItemIndex] = SCountryFlagCellEntryState{};
+		}
+		// RenderItem 只在 AddRect 判定可见后调用，这里传入的可见性为真。
+		const int64_t FlagEntryStart = ResolveCountryFlagCellEntryStart(s_vFlagEntryStates[ItemIndex], true, Ui()->MeasurementOnly(), time_get(), time_freq());
+		GameClient()->m_CountryFlags.Render(pCountry->FlagId(), ColorRGBA(1.0f, 1.0f, 1.0f, ((Active ? 0.9f : 0.2f) + (Ui()->HotItem() == pItemId ? 0.1f : 0.0f)) * Ui()->ControlAlphaScale()), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h, FlagEntryStart);
 	};
 
 	RenderServerbrowserDDNetFilter(View, ServerBrowser()->CountriesFilter(), RowHeight, MaxEntries, EntriesPerRow, s_ScrollRegion, s_vItemIds, false, GetItemName, RenderItem);
@@ -3667,7 +3699,7 @@ void CMenus::ShowBrowserUnfollowConfirmation(const char *pName, const char *pCla
 	s_RemoveFriendPending = true;
 }
 
-void CMenus::RenderBrowserFriendServerLine(CUIRect Area, const CServerInfo &Server, const void *pTooltipId, float FontSize)
+void CMenus::RenderBrowserFriendServerLine(CUIRect Area, const CServerInfo &Server, const void *pTooltipId, float FontSize, int64_t CommunityIconEntryStart)
 {
 	using namespace ui_token::server_browser;
 	const CCommunity *pCommunity = ServerBrowser()->Community(Server.m_aCommunityId);
@@ -3678,7 +3710,7 @@ void CMenus::RenderBrowserFriendServerLine(CUIRect Area, const CServerInfo &Serv
 			CUIRect CommunityIcon;
 			Area.VSplitLeft(FRIENDS_CARD_COMMUNITY_WIDTH, &CommunityIcon, &Area);
 			Area.VSplitLeft(FRIENDS_ACTION_GAP, nullptr, &Area);
-			m_CommunityIcons.Render(pIcon, CommunityIcon, true);
+			m_CommunityIcons.Render(pIcon, CommunityIcon, true, 1.0f, CommunityIconEntryStart);
 			Ui()->DoButtonLogic(pTooltipId, 0, &CommunityIcon, BUTTONFLAG_NONE);
 			GameClient()->m_Tooltips.DoToolTip(pTooltipId, &CommunityIcon, pCommunity->Name());
 		}
@@ -4337,7 +4369,10 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 			}
 
 			if(Friend.ServerInfo())
-				RenderBrowserFriendServerLine(InfoLabel, *Friend.ServerInfo(), pCommunityTooltipId, FontSize - 2.0f);
+			{
+				const int64_t IconEntryStart = m_FriendIconEntries.Start(FriendUiIdBase, Ui()->MeasurementOnly(), ExpandNow, ExpandFreq);
+				RenderBrowserFriendServerLine(InfoLabel, *Friend.ServerInfo(), pCommunityTooltipId, FontSize - 2.0f, IconEntryStart);
+			}
 			else if(ShowLastSeen)
 			{
 				FormatOfflineLastSeenLabel(aBuf, sizeof(aBuf), BrowserFriendLastSeenValue(pLastSeen));

@@ -15,14 +15,15 @@
 // 单行日志的归属类别（位标志，便于直接与筛选掩码做与运算）
 enum
 {
-	QM_CONSOLE_LOG_CATEGORY_SYSTEM = 1 << 0, // 服务器与投票播报、网络、图形、存储、警告与报错
+	QM_CONSOLE_LOG_CATEGORY_CLIENT = 1 << 0, // 客户端自身日志：引擎、图形、输入、录制等诊断输出
 	QM_CONSOLE_LOG_CATEGORY_PLAYER = 1 << 1, // 玩家聊天、队伍聊天、私聊
 	QM_CONSOLE_LOG_CATEGORY_COMMAND = 1 << 2, // 命令回复、exec/echo 回显、脚本与菜单输出
 	QM_CONSOLE_LOG_CATEGORY_BINDS = 1 << 3, // bind / unbind 回显
+	QM_CONSOLE_LOG_CATEGORY_SERVER = 1 << 4, // 服务器发来的消息：服务器播报、投票与服务器回复
 };
 
 // 全部分类
-#define QM_CONSOLE_LOG_CATEGORY_ALL (QM_CONSOLE_LOG_CATEGORY_SYSTEM | QM_CONSOLE_LOG_CATEGORY_PLAYER | QM_CONSOLE_LOG_CATEGORY_COMMAND | QM_CONSOLE_LOG_CATEGORY_BINDS)
+#define QM_CONSOLE_LOG_CATEGORY_ALL (QM_CONSOLE_LOG_CATEGORY_CLIENT | QM_CONSOLE_LOG_CATEGORY_PLAYER | QM_CONSOLE_LOG_CATEGORY_COMMAND | QM_CONSOLE_LOG_CATEGORY_BINDS | QM_CONSOLE_LOG_CATEGORY_SERVER)
 
 /**
  * 判断日志的 system 名是否等于给定名字或是其子分类。
@@ -47,7 +48,7 @@ inline bool QmConsoleLogSystemIs(const char *pSystem, const char *pName)
 inline int QmClassifyConsoleLogSystem(const char *pSystem)
 {
 	if(!pSystem || pSystem[0] == '\0')
-		return QM_CONSOLE_LOG_CATEGORY_SYSTEM;
+		return QM_CONSOLE_LOG_CATEGORY_CLIENT;
 
 	if(QmConsoleLogSystemIs(pSystem, "binds"))
 		return QM_CONSOLE_LOG_CATEGORY_BINDS;
@@ -58,14 +59,19 @@ inline int QmClassifyConsoleLogSystem(const char *pSystem)
 		QmConsoleLogSystemIs(pSystem, "chat/whisper"))
 		return QM_CONSOLE_LOG_CATEGORY_PLAYER;
 
-	// 服务器播报与投票、命令回复、exec/echo 回显、脚本与菜单输出
+	// 服务器发来的消息：服务器播报、投票、服务器回复与 MOTD
 	if(QmConsoleLogSystemIs(pSystem, "chat/server") ||
-		QmConsoleLogSystemIs(pSystem, "chatresp") ||
+		QmConsoleLogSystemIs(pSystem, "server") ||
+		QmConsoleLogSystemIs(pSystem, "motd"))
+		return QM_CONSOLE_LOG_CATEGORY_SERVER;
+
+	// 客户端命令回复、exec/echo 回显、脚本与菜单输出
+	if(QmConsoleLogSystemIs(pSystem, "chatresp") ||
 		QmConsoleLogSystemIs(pSystem, "console") ||
 		QmConsoleLogSystemIs(pSystem, "chat/client"))
 		return QM_CONSOLE_LOG_CATEGORY_COMMAND;
 
-	return QM_CONSOLE_LOG_CATEGORY_SYSTEM;
+	return QM_CONSOLE_LOG_CATEGORY_CLIENT;
 }
 
 /**
@@ -140,19 +146,19 @@ inline bool QmExtractConsoleLogSystem(const char *pLine, size_t Length, char *pB
 	return pBuf[0] != '\0';
 }
 
-/** 按整行文本分类；取不到 system 名时归入系统类。 */
+/** 按整行文本分类；取不到 system 名时归入客户端类。 */
 inline int QmClassifyConsoleLogLine(const char *pLine, size_t Length)
 {
 	char aSystem[64];
 	if(!QmExtractConsoleLogSystem(pLine, Length, aSystem, sizeof(aSystem)))
-		return QM_CONSOLE_LOG_CATEGORY_SYSTEM;
+		return QM_CONSOLE_LOG_CATEGORY_CLIENT;
 	return QmClassifyConsoleLogSystem(aSystem);
 }
 
 /**
  * 把筛选掩码归一化到合法分类集合。
  *
- * 空掩码是合法状态：四类全部排除，日志区为空；顶栏按钮仍然保留，可随时恢复任一分类。
+ * 空掩码是合法状态：全部类别排除，日志区为空；顶栏按钮仍然保留，可随时恢复任一分类。
  */
 inline int QmNormalizeConsoleLogFilterMask(int Mask)
 {

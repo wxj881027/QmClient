@@ -32,6 +32,22 @@ TEST(QmMotionAppearFade, TextureFadeWaitsForFirstVisibleFrameAndHonorsMotionLeve
 	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&ReducedStart, 1075, 1000, 1, Full, Reduced), 0.5f);
 }
 
+TEST(QmMotionAppearFade, MeasurementDoesNotStartOrAdvanceFade)
+{
+	SUiAnimTransition Full;
+	Full.m_DurationSec = 0.25f;
+	SUiAnimTransition Reduced;
+	Reduced.m_DurationSec = 0.15f;
+	int64_t Start = 0;
+	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&Start, 1000, 1000, 2, Full, Reduced, true), 1.0f);
+	EXPECT_EQ(Start, 0);
+	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&Start, 1200, 1000, 2, Full, Reduced), 0.0f);
+	EXPECT_EQ(Start, 1200);
+	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&Start, 1325, 1000, 2, Full, Reduced, true), 1.0f);
+	EXPECT_EQ(Start, 1200);
+	EXPECT_FLOAT_EQ(qm_motion::ResolveSmoothAppearFade(&Start, 1325, 1000, 2, Full, Reduced), 0.5f);
+}
+
 TEST(QmListEntryAnimation, LongConsoleOverlayDoesNotReplayOnReturn)
 {
 	CQmListEntryAnimation Animation;

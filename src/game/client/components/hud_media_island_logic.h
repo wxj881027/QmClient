@@ -1392,7 +1392,8 @@ inline float QmHudMediaIslandSdfPadding(const SHudMediaIslandSdfRenderState &Sta
 	// SmoothUnion can move the zero contour outwards by Blend / 4. Keep the
 	// shader feather inside the quad as well, otherwise the liquid edge clips.
 	const float Feather = std::max(State.m_ScreenPixelSize, 0.0001f) * 0.9f;
-	const float Halo = State.m_Glow.m_Alpha > 0.0f ? ui_token::island_glow::HALO_PIXELS * State.m_ScreenPixelSize : 0.0f;
+	const float GlowReach = std::max(ui_token::island_glow::HALO_PIXELS, State.m_Glow.m_RimPixels * 0.5f);
+	const float Halo = State.m_Glow.m_Alpha > 0.0f ? GlowReach * State.m_ScreenPixelSize : 0.0f;
 	const float ShapeOverflow = std::max(0.0f, MaxSmoothUnion) * 0.25f + Feather + Halo;
 	const float ShadowOverflow = std::max(0.0f, State.m_OuterShadowSize) + Feather;
 	// 轮廓环整条都在主体外侧：外沿 = 中心线外扩距离 + 半个厚度。
@@ -1458,7 +1459,8 @@ inline bool QmHudMediaIslandBuildGpuSdfParams(const SHudMediaIslandSdfRenderStat
 
 	Params.Clear();
 	Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_CARD_RECT] = QmHudMediaIslandSdfRectVec4(State.m_AttachedCard.m_Rect);
-	Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_CARD_PARAMS] = vec4(State.m_AttachedCard.m_Radius, State.m_AttachedCard.m_SmoothUnion, 0, 0);
+	// z 复用为流光描边不透明度，保持命令缓冲布局不变。
+	Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_CARD_PARAMS] = vec4(State.m_AttachedCard.m_Radius, State.m_AttachedCard.m_SmoothUnion, State.m_Glow.m_RimOpacity, 0);
 	Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_RECT] = QmHudMediaIslandSdfRectVec4(State.m_Rect);
 	Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_MAIN_RECT] = QmHudMediaIslandSdfRectVec4(State.m_MainRect);
 	Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_CAPSULE_RECT] = QmHudMediaIslandSdfRectVec4(State.m_RightCapsule.m_Rect);
@@ -1473,8 +1475,11 @@ inline bool QmHudMediaIslandBuildGpuSdfParams(const SHudMediaIslandSdfRenderStat
 	{
 		using TParams = IGraphics::SMediaIslandSdfParams;
 		const float Pixel = std::max(State.m_ScreenPixelSize, 0.0001f);
+		// 与几何回退路径同口径：描边半宽不超过主体短边的 45%，避免小岛/附卡被整块清底。
+		const float MaxRim = std::min(State.m_MainRect.w, State.m_MainRect.h) * 0.45f;
+		const float Rim = std::min(State.m_Glow.m_RimPixels * Pixel, MaxRim);
 		Params.m_aData[TParams::DATA_GLOW] = vec4(State.m_Glow.m_Phase, State.m_Glow.m_Alpha,
-			ui_token::island_glow::RIM_PIXELS * Pixel, ui_token::island_glow::HALO_PIXELS * Pixel);
+			Rim, ui_token::island_glow::HALO_PIXELS * Pixel);
 		for(size_t i = 0; i < State.m_Glow.m_aColors.size(); ++i)
 		{
 			const ColorRGBA &Color = State.m_Glow.m_aColors[i];

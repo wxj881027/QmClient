@@ -35,7 +35,7 @@ namespace
 	// 预览图宽高比（高 / 宽）：卡片尺寸只跟列宽走，窗口变宽卡片等比变大。
 	constexpr float SCREENSHOT_GALLERY_PREVIEW_ASPECT = 0.60f;
 
-	void RenderScreenshotTexture(IGraphics *pGraphics, const CQmScreenshotManager::SThumbnail &Thumbnail, CUIRect Rect)
+	void RenderScreenshotTexture(IGraphics *pGraphics, const CQmScreenshotManager::SThumbnail &Thumbnail, CUIRect Rect, bool MeasurementOnly = false)
 	{
 		if(!Thumbnail.m_Texture.IsValid() || Thumbnail.m_Width <= 0 || Thumbnail.m_Height <= 0)
 			return;
@@ -48,7 +48,7 @@ namespace
 		ImageRect.y = Rect.y + (Rect.h - ImageRect.h) * 0.5f;
 
 		const float Fade = qm_motion::ResolveSmoothAppearFade(&Thumbnail.m_AppearStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
-			ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
+			ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED, MeasurementOnly);
 		if(Fade <= 0.001f)
 			return;
 		pGraphics->TextureSet(Thumbnail.m_Texture);
@@ -91,7 +91,7 @@ void CMenus::RenderDemoScreenshotWatermarkPreview(CUIRect PreviewRect, const CDe
 	const CQmScreenshotManager::SThumbnail *pThumbnail = LoadDemoScreenshotPreviewTexture(Item);
 	if(pThumbnail != nullptr && pThumbnail->m_Texture.IsValid())
 	{
-		RenderScreenshotTexture(Graphics(), *pThumbnail, PreviewRect);
+		RenderScreenshotTexture(Graphics(), *pThumbnail, PreviewRect, Ui()->MeasurementOnly());
 		return;
 	}
 	if(pThumbnail != nullptr && pThumbnail->m_LoadFailed)
@@ -304,7 +304,7 @@ void CMenus::RenderDemoScreenshotGallery(CUIRect ListBox, bool &WasListboxItemAc
 			const CQmScreenshotManager::SThumbnail *pThumbnail = m_ScreenshotManager.LoadThumbnail(aPath, pItem->m_StorageType);
 			if(pThumbnail != nullptr && pThumbnail->m_Texture.IsValid())
 			{
-				RenderScreenshotTexture(Graphics(), *pThumbnail, Preview);
+				RenderScreenshotTexture(Graphics(), *pThumbnail, Preview, Ui()->MeasurementOnly());
 			}
 			else if(pThumbnail != nullptr && pThumbnail->m_LoadFailed)
 			{

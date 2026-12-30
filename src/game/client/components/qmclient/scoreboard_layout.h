@@ -22,12 +22,10 @@ inline float QmScoreboardSoundMuteReserveWidth()
 	return QmScoreboardSoundMutePanelGap + QmScoreboardSoundMuteButtonSize + QmScoreboardSoundMuteScreenMargin;
 }
 
-// 面板居中时两侧按外挂控件取最大让位宽度，保证桌面端静音列与右侧媒体条都不贴边截断。
-inline float QmScoreboardMaxPanelWidth(float ScreenWidth, bool ReserveSoundMuteBar, bool ReserveMediaRail)
+// 面板居中时左侧按外挂静音列留出让位宽度，保证不贴边截断。
+inline float QmScoreboardMaxPanelWidth(float ScreenWidth, bool ReserveSoundMuteBar)
 {
-	const float SideReserve = std::max(
-		ReserveSoundMuteBar ? QmScoreboardSoundMuteReserveWidth() : 0.0f,
-		ReserveMediaRail ? QmScoreboardMediaReserveWidth() : 0.0f);
+	const float SideReserve = ReserveSoundMuteBar ? QmScoreboardSoundMuteReserveWidth() : 0.0f;
 	if(SideReserve > 0.0f)
 		return std::max(0.0f, ScreenWidth - 2.0f * SideReserve);
 	return std::max(200.0f, ScreenWidth - 10.0f);

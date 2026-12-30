@@ -26,6 +26,8 @@ namespace QmLxMusic
 		int64_t m_PositionMs = 0;
 		int64_t m_DurationMs = 0;
 		double m_PlaybackRate = 1.0;
+		int m_VolumePercent = 0;
+		bool m_Mute = false;
 
 		bool IsPlaying() const { return m_PlaybackStatus == "playing"; }
 	};
