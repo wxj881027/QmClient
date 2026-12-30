@@ -1498,6 +1498,8 @@ int CGraphicsBackend_SDL_GL::Init(const char *pName, int *pScreen, int *pWidth, 
 		CmdGL.m_pWindow = m_pWindow;
 		CmdGL.m_Width = *pCurrentWidth;
 		CmdGL.m_Height = *pCurrentHeight;
+		m_RenderTargetWrites.Resume();
+		CmdGL.m_pRenderTargetWrites = &m_RenderTargetWrites;
 		CmdGL.m_pTextureMemoryUsage = &m_TextureMemoryUsage;
 		CmdGL.m_pBufferMemoryUsage = &m_BufferMemoryUsage;
 		CmdGL.m_pStreamMemoryUsage = &m_StreamMemoryUsage;

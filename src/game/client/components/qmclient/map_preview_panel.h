@@ -518,6 +518,29 @@ public:
 	}
 };
 
+// 窗口暂停时可能丢掉一次已录制的离屏绘制。像素失效要立即补画，
+// 相机移动时的隔帧复用和提示模糊的临时复用都只能使用同一代已画好的内容。
+class CQmMapPreviewPixels
+{
+	uint64_t m_Revision = 0;
+	bool m_RenderPhase = false;
+
+public:
+	void Invalidate() { m_Revision = 0; }
+	void Publish(uint64_t Revision) { m_Revision = Revision; }
+	uint64_t Revision() const { return m_Revision; }
+	bool Current(uint64_t Revision) const { return Revision != 0 && Revision == m_Revision; }
+
+	bool NeedsRender(uint64_t Revision, bool ViewChanged, bool DeferForHighFps)
+	{
+		if(!Revision)
+			return false;
+		const bool Defer = DeferForHighFps && m_RenderPhase;
+		m_RenderPhase = DeferForHighFps && !m_RenderPhase;
+		return !Current(Revision) || (ViewChanged && !Defer);
+	}
+};
+
 // 预览绘制临时借用投影与裁剪；离屏目标只在 Begin 成功后由本作用域结束。
 class CQmMapPreviewDrawScope
 {

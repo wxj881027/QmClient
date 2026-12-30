@@ -293,17 +293,16 @@ public:
 	}
 
 	// 复制移动时只把主控的短按覆盖到本次发包。停用复制、切换主控后仍要给原连接补发松开。
-	bool CommitDummy(const CQpiInput *pSource, bool ControlButtons, CNetObj_PlayerInput &Input)
+	bool CommitDummy(const CNetObj_PlayerInput *pSource, bool ControlButtons, CNetObj_PlayerInput &Input)
 	{
 		const auto Physical = Input;
-		if(pSource && pSource->m_CommitTick >= 0)
+		if(pSource)
 		{
-			const auto &Sample = pSource->m_Committed;
-			Input.m_Direction = Sample.m_Direction;
+			Input.m_Direction = pSource->m_Direction;
 			if(!ControlButtons)
 			{
-				Input.m_Hook = Sample.m_Hook;
-				Input.m_Jump = Sample.m_Jump;
+				Input.m_Hook = pSource->m_Hook;
+				Input.m_Jump = pSource->m_Jump;
 			}
 		}
 		return TrackOverride(Physical, Input);

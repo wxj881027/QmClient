@@ -4,11 +4,37 @@
 #include <base/vmath.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <new>
 #include <vector>
+
+// 图形线程切换状态，前端只读取代次，不等待提交或栅栏。
+// 暂停时仍可创建、销毁或上传资源。只有实际跳过了写入，恢复时才让跨帧像素缓存失效。
+class CRenderTargetWriteState
+{
+	std::atomic<uint64_t> m_Published{1};
+	uint64_t m_Revision = 1;
+	bool m_Skipped = false;
+
+public:
+	uint64_t Revision() const { return m_Published.load(std::memory_order_relaxed); }
+	void Pause() { m_Published.store(0, std::memory_order_relaxed); }
+	void SkipWrite() { m_Skipped = true; }
+
+	void Resume()
+	{
+		if(m_Skipped)
+		{
+			if(++m_Revision == 0)
+				++m_Revision;
+			m_Skipped = false;
+		}
+		m_Published.store(m_Revision, std::memory_order_relaxed);
+	}
+};
 
 class CRenderTargetPool
 {

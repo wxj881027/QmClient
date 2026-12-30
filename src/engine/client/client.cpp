@@ -1205,6 +1205,8 @@ void CClient::SendInput(const CPredictionTimeline::SFrame &Frame, bool RecoveryO
 	if(InputTick <= 0)
 		return;
 
+	// 视角切换只改变角色分工。各连接独立检查本拍是否真的发过，仍空闲的连接可立即出手。
+	const bool KeepSubmitted = DummyConnected() && GameClient()->QpiActive();
 	bool Force = false;
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
 	{
@@ -1214,6 +1216,9 @@ void CClient::SendInput(const CPredictionTimeline::SFrame &Frame, bool RecoveryO
 		const auto &Stream = m_aSnapshotStreams[Conn];
 		const uint64_t Generation = Stream.Generation();
 		auto &Ring = m_aInputs[Conn];
+		const auto Transmit = [&](int Ack, int Tick, std::span<const int> Data) { return SendInputPacket(Conn, Ack, Tick, Data); };
+		if(KeepSubmitted && (!RecoveryOnly || Ring.NeedsSample(InputTick)) && Ring.ReuseSubmitted(InputTick, Stream.AckTick(), Transmit))
+			continue;
 		const bool Recover = Ring.BeginSample(InputTick, Stream.AckTick(), RecoveryOnly);
 		if(RecoveryOnly && !Recover)
 			continue;
@@ -1227,7 +1232,6 @@ void CClient::SendInput(const CPredictionTimeline::SFrame &Frame, bool RecoveryO
 		{
 			dbg_assert(Size > 0 && Size % (int)sizeof(int) == 0 && (size_t)Size <= MAX_INPUT_SIZE * sizeof(int), "invalid input size");
 			const size_t Count = (size_t)Size / sizeof(int);
-			const auto Transmit = [&](int Ack, int Tick, std::span<const int> Data) { return SendInputPacket(Conn, Ack, Tick, Data); };
 			Ring.Send(InputTick, {Frame.m_Window.m_Predicted, Frame.m_AppliedMargin}, Stream.AckTick(), Count, Transmit, Sample.m_Link);
 			// ugly workaround for dummy. we need to send input with dummy to prevent
 			// prediction time resets. but if we do it too often, then it's

@@ -608,6 +608,7 @@ public:
 	virtual bool UpdatePredictionInputs() = 0;
 	// 只有还需预览下一拍输入的客户端才在预测时钟与快照相遇时继续取样。
 	virtual bool PredictAtSnapshot() const { return false; }
+	virtual bool QpiActive() const { return false; }
 	virtual void OnPredict() = 0;
 	virtual void OnActivateEditor() = 0;
 	virtual void OnWindowResize() = 0;

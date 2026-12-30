@@ -63,6 +63,49 @@ public:
 		Cancel(&Graphics);
 		return EState::FAILED;
 	}
+
+	enum class EProgress
+	{
+		PENDING,
+		REDRAW,
+		FAILED,
+		READY,
+	};
+
+	// 暂停不消耗重试次数。即使复制尚未入队，恢复后也要先核对原绘制，
+	// 不能反复复制一张未画好的图。
+	EProgress Advance(IGraphics &Graphics, IGraphics::CRenderTargetHandle Target, uint64_t WriteRevision, CImageInfo &Image)
+	{
+		const uint64_t Current = Graphics.RenderTargetWriteRevision();
+		if(!Current)
+			return EProgress::PENDING;
+		if(Current != WriteRevision)
+		{
+			Cancel(&Graphics);
+			return EProgress::REDRAW;
+		}
+
+		if(!Pending())
+		{
+			if(Begin(Graphics, Target))
+				return EProgress::PENDING;
+		}
+		else
+		{
+			const auto State = Poll(Graphics, Image);
+			if(State == EState::PENDING)
+				return EProgress::PENDING;
+			if(State == EState::READY)
+			{
+				// 复制可能在绘制被跳过后才入队。完成信号到达后再次确认来源。
+				if(Graphics.RenderTargetWriteRevision() == WriteRevision)
+					return EProgress::READY;
+				Image.Free();
+				return EProgress::REDRAW;
+			}
+		}
+		return Graphics.RenderTargetWriteRevision() == WriteRevision ? EProgress::FAILED : EProgress::REDRAW;
+	}
 };
 
 #endif

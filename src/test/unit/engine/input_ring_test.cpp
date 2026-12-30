@@ -299,6 +299,90 @@ TEST(QmInputRing, ClockRebaseKeepsHeldControlsButDiscardsFutureAndOldFeedback)
 	EXPECT_EQ(Ring.FirstSentAt(125)->m_PredictionMargin, 125);
 }
 
+TEST(QmInputRing, ViewChangeOnlyReservesThePhysicalConnectionThatActuallySentThisTick)
+{
+	CInputRing<2, 3> Main, Dummy;
+	ASSERT_FALSE(Main.BeginSample(104, 96));
+	ASSERT_FALSE(Dummy.BeginSample(104, 96));
+	Main.WriteBuffer()[0] = 5;
+	Main.Send(104, {1040, 8}, 96, 1, SubmitAt(1032));
+	const auto Revision = Main.Revision();
+	EXPECT_TRUE(Main.ReuseSubmitted(104, 96, FailedSubmission));
+	EXPECT_EQ(Main.Revision(), Revision);
+	EXPECT_FALSE(Main.ReuseSubmitted(105, 96, FailedSubmission));
+	EXPECT_FALSE(Dummy.ReuseSubmitted(104, 96, FailedSubmission));
+
+	Dummy.WriteBuffer()[0] = 7;
+	Dummy.Send(104, {1040, 8}, 96, 1, FailedSubmission);
+	ASSERT_NE(Dummy.Latest(104), nullptr);
+	EXPECT_FALSE(Dummy.ReuseSubmitted(104, 96, FailedSubmission));
+	Dummy.WriteBuffer()[0] = 9;
+	Dummy.Send(104, {1040, 8}, 96, 1, SubmitAt(1035));
+	EXPECT_TRUE(Dummy.ReuseSubmitted(104, 96, FailedSubmission));
+
+	Main.Rebase(105);
+	ASSERT_NE(Main.Latest(104), nullptr);
+	EXPECT_FALSE(Main.ReuseSubmitted(104, 96, FailedSubmission));
+	Dummy.Rebase(104);
+	EXPECT_FALSE(Dummy.ReuseSubmitted(104, 96, FailedSubmission));
+	Dummy.WriteBuffer()[0] = 11;
+	Dummy.Send(104, {1040, 8}, 96, 1, SubmitAt(1036));
+	Dummy.Reset();
+	EXPECT_FALSE(Dummy.ReuseSubmitted(104, 96, FailedSubmission));
+}
+
+TEST(QmInputRing, SameTickViewChangeRetriesOnlyTheMissingSnapshotWithTheSubmittedPayload)
+{
+	CInputRing<2, 3> Ring;
+	Ring.WriteBuffer()[0] = 19;
+	Ring.Send(100, {1000, 9}, 94, 1, SubmitAt(991));
+	const auto Revision = Ring.Revision();
+	ASSERT_TRUE(Ring.Resync(100, FailedSubmission));
+	Ring.WriteBuffer()[0] = 42;
+	int Retries = 0;
+	const auto Retry = [&](int Ack, int Tick, std::span<const int> Data) {
+		++Retries;
+		EXPECT_EQ(Ack, -1);
+		EXPECT_EQ(Tick, 100);
+		EXPECT_EQ(Data.size(), 1u);
+		EXPECT_EQ(Data[0], 19);
+		return std::optional<int64_t>{996};
+	};
+	EXPECT_TRUE(Ring.ReuseSubmitted(100, -1, Retry));
+	EXPECT_TRUE(Ring.ReuseSubmitted(100, -1, Retry));
+	EXPECT_EQ(Retries, 1);
+	EXPECT_EQ(Ring.Revision(), Revision);
+	EXPECT_FALSE(Ring.NeedsSample(101));
+	Ring.RequestSnapshot();
+	EXPECT_TRUE(Ring.ReuseSubmitted(100, 98, Retry));
+	EXPECT_FALSE(Ring.NeedsSample(101));
+	EXPECT_EQ(Retries, 1);
+}
+
+TEST(QmInputRing, EarlierViewKeepsAnAlreadySubmittedTickWhileWaitingForTheNextResyncPayload)
+{
+	CInputRing<2, 3> Ring;
+	Ring.WriteBuffer()[0] = 4;
+	Ring.Send(101, {1010, 8}, 95, 1, SubmitAt(1002));
+	Ring.WriteBuffer()[0] = 6;
+	Ring.Send(102, {1020, 8}, 96, 1, SubmitAt(1012));
+	Ring.RequestSnapshot();
+	int Retries = 0;
+	const auto Transmit = [&](int, int, std::span<const int>) {
+		++Retries;
+		return std::optional<int64_t>{1030};
+	};
+	ASSERT_TRUE(Ring.NeedsSample(101));
+	EXPECT_TRUE(Ring.ReuseSubmitted(101, -1, Transmit));
+	EXPECT_FALSE(Ring.NeedsSample(101));
+	EXPECT_EQ(Retries, 0);
+	ASSERT_NE(Ring.Latest(101), nullptr);
+	EXPECT_EQ(Ring.Latest(101)[0], 4);
+	EXPECT_TRUE(Ring.NeedsSample(103));
+	EXPECT_FALSE(Ring.ReuseSubmitted(103, -1, Transmit));
+	EXPECT_TRUE(Ring.BeginSample(103, -1, true));
+}
+
 TEST(QmInputRing, SnapshotResyncReusesOnlyTheTransmittedInputOnceWithoutAdvancingHistory)
 {
 	CInputRing<2, 3> Ring;

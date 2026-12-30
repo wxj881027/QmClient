@@ -390,6 +390,9 @@ private:
 
 	bool AdvanceRender()
 	{
+		m_WriteRevision = m_pGraphics->RenderTargetWriteRevision();
+		if(!m_WriteRevision)
+			return false;
 		if(!m_RenderTarget.IsValid())
 		{
 			try
@@ -445,17 +448,19 @@ private:
 	{
 		try
 		{
-			if(!m_Readback.Pending())
+			using EProgress = CDeferredTargetReadback::EProgress;
+			switch(m_Readback.Advance(*m_pGraphics, m_RenderTarget, m_WriteRevision, m_Image))
 			{
-				if(!m_Readback.Begin(*m_pGraphics, m_RenderTarget) && ++m_RenderAttempts >= 60)
-					return Fail("readback_failed");
+			case EProgress::PENDING:
 				return false;
-			}
-			const auto State = m_Readback.Poll(*m_pGraphics, m_Image);
-			if(State == IGraphics::ERenderTargetReadbackState::PENDING)
+			case EProgress::REDRAW:
+				m_State = EState::RENDER;
 				return false;
-			if(State != IGraphics::ERenderTargetReadbackState::READY)
+			case EProgress::FAILED:
 				return ++m_RenderAttempts < 60 ? false : Fail("readback_failed");
+			case EProgress::READY:
+				break;
+			}
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -544,6 +549,7 @@ private:
 	std::unique_ptr<CQmPreviewImages> m_pImages;
 	std::unique_ptr<EntityBgPreview::CPreviewLayers> m_pRenderer;
 	IGraphics::CRenderTargetHandle m_RenderTarget;
+	uint64_t m_WriteRevision = 0;
 	CDeferredTargetReadback m_Readback;
 	CImageInfo m_Image;
 	vec2 m_CameraCenter{};

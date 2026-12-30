@@ -509,6 +509,8 @@ int CGraphicsBackend_EGL::InitProcessor(int Width, int Height, IStorage *pStorag
 		CmdGL.m_pWindow = nullptr;
 		CmdGL.m_Width = Width;
 		CmdGL.m_Height = Height;
+		m_RenderTargetWrites.Resume();
+		CmdGL.m_pRenderTargetWrites = &m_RenderTargetWrites;
 		CmdGL.m_pTextureMemoryUsage = &m_TextureMemoryUsage;
 		CmdGL.m_pBufferMemoryUsage = &m_BufferMemoryUsage;
 		CmdGL.m_pStreamMemoryUsage = &m_StreamMemoryUsage;

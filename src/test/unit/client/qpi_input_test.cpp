@@ -187,7 +187,7 @@ TEST(QpiInput, CopyOnlyChangesTheOutgoingPacketAndRestoresBothConnections)
 	ASSERT_TRUE(Main.Commit(10, true, true, Out));
 	CNetObj_PlayerInput Copy{};
 	Copy.m_Fire = 17;
-	ASSERT_TRUE(Dummy.CommitDummy(&Main, false, Copy));
+	ASSERT_TRUE(Dummy.CommitDummy(&Out, false, Copy));
 	EXPECT_EQ(Copy.m_Hook, 1);
 	EXPECT_EQ(Copy.m_Jump, 1);
 	EXPECT_EQ(Copy.m_Direction, -1);
@@ -214,7 +214,7 @@ TEST(QpiInput, DedicatedDummyButtonsHavePriorityOverMirroredTaps)
 	Main.Jump(false);
 	ASSERT_TRUE(Main.Commit(11, true, true, Out));
 	CNetObj_PlayerInput Copy{};
-	EXPECT_FALSE(Dummy.CommitDummy(&Main, true, Copy));
+	EXPECT_FALSE(Dummy.CommitDummy(&Out, true, Copy));
 	EXPECT_EQ(Copy.m_Hook, 0);
 	EXPECT_EQ(Copy.m_Jump, 0);
 }

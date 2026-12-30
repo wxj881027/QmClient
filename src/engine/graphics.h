@@ -928,6 +928,9 @@ public:
 	virtual void TextureSet(CTextureHandle Texture) = 0;
 	void TextureClear() { TextureSet(CTextureHandle()); }
 
+	// 只用于需要跨帧保留的离屏内容。录制写入前取值，复用前比较，0 表示暂停。
+	// 写入被跳过后代次改变，但设备、目标句柄与已上传资源仍然有效。
+	virtual uint64_t RenderTargetWriteRevision() const { return 1; }
 	virtual bool IsRenderTargetSupported() const = 0;
 	virtual bool IsRenderTargetGaussianBlurSupported() const = 0;
 	virtual bool IsBackbufferCaptureSupported() const = 0;

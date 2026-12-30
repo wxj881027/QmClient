@@ -58,6 +58,7 @@ namespace
 	struct SFrameProbe
 	{
 		CCommandBuffer *m_pSubmitted = nullptr;
+		CRenderTargetWriteState *m_pWrites = nullptr;
 		bool m_FailFrameAllocation = false;
 		bool m_SplitFrame = false;
 		bool m_ReadbackSignal = false;
@@ -92,6 +93,7 @@ namespace
 
 		int Init(const char *, int *, int *pWidth, int *pHeight, int *pRefreshRate, int *, int, int *pDesktopWidth, int *pDesktopHeight, int *pCurrentWidth, int *pCurrentHeight, IStorage *) override
 		{
+			m_Probe.m_pWrites = &m_RenderTargetWrites;
 			*pWidth = *pDesktopWidth = *pCurrentWidth = 800;
 			*pHeight = *pDesktopHeight = *pCurrentHeight = 600;
 			*pRefreshRate = 60;
@@ -106,6 +108,7 @@ namespace
 		int Shutdown() override
 		{
 			WaitForIdle();
+			m_Probe.m_pWrites = nullptr;
 			++m_Probe.m_Shutdowns;
 			return 0;
 		}
@@ -1181,6 +1184,126 @@ TEST_F(CGraphicsFrontendTest, DeferredReadbackSharesTheDrawSubmissionAndFlushesO
 	EXPECT_EQ(Result.Image().m_pData[2], 60);
 	EXPECT_FALSE(Request.Pending());
 	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::INVALID);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, SkippedPreviewDrawNeedsRepaintWithoutResetOrIdleWait)
+{
+	using EProgress = CDeferredTargetReadback::EProgress;
+	m_Probe.m_ReadbackSignal = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const auto Device = Graphics.GraphicsResourcesResetVersion();
+	const auto Before = Graphics.RenderTargetWriteRevision();
+	ASSERT_NE(Before, 0u);
+	auto Target = Graphics.CreateRenderTarget(16, 16);
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA()));
+	Graphics.EndRenderTarget();
+	CDeferredTargetReadback Request;
+	ASSERT_TRUE(Request.Begin(Graphics, Target));
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 1u);
+	CGraphicsReadbackCompletion Old(vCommands[0]->m_pImage, std::exchange(vCommands[0]->m_pCompletion, nullptr));
+
+	ASSERT_NE(m_Probe.m_pWrites, nullptr);
+	m_Probe.m_pWrites->Pause();
+	m_Probe.m_pWrites->SkipWrite();
+	COwnedImage Result;
+	const auto SubmittedCount = m_Probe.m_Submissions;
+	const auto *pInFlight = m_Probe.m_pSubmitted;
+	for(int Frame = 0; Frame < 90; ++Frame)
+		EXPECT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::PENDING);
+	m_Probe.m_pWrites->Resume();
+	const auto Now = Graphics.RenderTargetWriteRevision();
+	ASSERT_NE(Now, Before);
+	EXPECT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::REDRAW);
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::REDRAW);
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_EQ(m_Probe.m_Submissions, SubmittedCount);
+	EXPECT_EQ(m_Probe.m_pSubmitted, pInFlight);
+	EXPECT_EQ(Graphics.GraphicsResourcesResetVersion(), Device);
+	ASSERT_TRUE(Graphics.IsRenderTargetHandleAllocated(Target));
+
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA()));
+	Graphics.EndRenderTarget();
+	ASSERT_TRUE(Request.Begin(Graphics, Target));
+	m_pGraphics->Swap();
+	const auto vRetried = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vRetried.size(), 1u);
+	CGraphicsReadbackCompletion Retry(vRetried[0]->m_pImage, std::exchange(vRetried[0]->m_pCompletion, nullptr));
+	*Old.Image() = MakePixel();
+	Old.Complete();
+	EXPECT_EQ(Request.Advance(Graphics, Target, Now, Result.Image()), EProgress::PENDING);
+	EXPECT_EQ(Result.Image().m_pData, nullptr);
+	*Retry.Image() = MakePixel();
+	ASSERT_NE(Retry.Image()->m_pData, nullptr);
+	Retry.Image()->m_pData[2] = 71;
+	Retry.Complete();
+	ASSERT_EQ(Request.Advance(Graphics, Target, Now, Result.Image()), EProgress::READY);
+	ASSERT_NE(Result.Image().m_pData, nullptr);
+	EXPECT_EQ(Result.Image().m_pData[2], 71);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, PausingWithoutDroppedWritesKeepsCompletedPreviewReadback)
+{
+	using EProgress = CDeferredTargetReadback::EProgress;
+	m_Probe.m_ReadbackSignal = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const auto Before = Graphics.RenderTargetWriteRevision();
+	auto Target = Graphics.CreateRenderTarget(16, 16);
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA()));
+	Graphics.EndRenderTarget();
+	CDeferredTargetReadback Request;
+	COwnedImage Result;
+	EXPECT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::PENDING);
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 1u);
+	CGraphicsReadbackCompletion Transfer(vCommands[0]->m_pImage, std::exchange(vCommands[0]->m_pCompletion, nullptr));
+	*Transfer.Image() = MakePixel();
+	Transfer.Complete();
+	ASSERT_NE(m_Probe.m_pWrites, nullptr);
+	m_Probe.m_pWrites->Pause();
+	EXPECT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::PENDING);
+	m_Probe.m_pWrites->Resume();
+	ASSERT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::READY);
+	ASSERT_NE(Result.Image().m_pData, nullptr);
+	EXPECT_EQ(Result.Image().m_pData[2], 60);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, CompletedSubregionFromASkippedDrawCannotPopulateTheGlyphAtlas)
+{
+	using EProgress = CDeferredTargetReadback::EProgress;
+	m_Probe.m_ReadbackSignal = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const auto Before = Graphics.RenderTargetWriteRevision();
+	auto Target = Graphics.CreateRenderTarget(64, 64);
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA()));
+	Graphics.EndRenderTarget();
+	CDeferredTargetReadback Request;
+	ASSERT_TRUE(Request.Begin(Graphics, Target, ivec2(28, 40)));
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 1u);
+	CGraphicsReadbackCompletion Transfer(vCommands[0]->m_pImage, std::exchange(vCommands[0]->m_pCompletion, nullptr));
+	ASSERT_NE(m_Probe.m_pWrites, nullptr);
+	m_Probe.m_pWrites->Pause();
+	m_Probe.m_pWrites->SkipWrite();
+	m_Probe.m_pWrites->Resume();
+
+	// 读回请求本身成功也不代表这批字形被画过。
+	*Transfer.Image() = MakePixel();
+	Transfer.Complete();
+	COwnedImage Output;
+	EXPECT_EQ(Request.Advance(Graphics, Target, Before, Output.Image()), EProgress::REDRAW);
+	EXPECT_EQ(Output.Image().m_pData, nullptr);
+	EXPECT_FALSE(Request.Pending());
 	Graphics.DestroyRenderTarget(&Target);
 }
 

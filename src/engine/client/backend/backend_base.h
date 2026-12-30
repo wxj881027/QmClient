@@ -170,6 +170,7 @@ public:
 		uint32_t m_Height;
 
 		class IStorage *m_pStorage;
+		CRenderTargetWriteState *m_pRenderTargetWrites = nullptr;
 		std::atomic<uint64_t> *m_pTextureMemoryUsage;
 		std::atomic<uint64_t> *m_pBufferMemoryUsage;
 		std::atomic<uint64_t> *m_pStreamMemoryUsage;

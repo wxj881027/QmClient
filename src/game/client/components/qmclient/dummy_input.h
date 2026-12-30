@@ -225,7 +225,69 @@ class CQpiDummyActions
 	int m_Tick = -1;
 	SDummyInputRoute m_Committed{};
 
+	// 主号可能只采样而未发包，也可能本拍早已作为分身发过。仅在两个采样之间保留复制来源，
+	// 不提前改分身实体键、计数器或消耗独立按键。
+	struct SMainSample
+	{
+		int m_Tick = -1;
+		int m_Slot = -1;
+		SDummyInputRoute m_Route{};
+		CNetObj_PlayerInput m_Physical{};
+		CNetObj_PlayerInput m_Output{};
+		CNetObj_PlayerInput m_Last{};
+	};
+	SMainSample m_Main;
+
+	// 上一拍分身已经发过、主号仍能操作时，下一次复制要接上没有送达的变化。
+	// 中间跳拍、切号、改变按键归属都会截断复制，不能在重连后迟放旧动作。
+	bool ContinueCopy(int PreviousTick, int Slot, const SDummyInputRoute &Route) const
+	{
+		return PreviousTick >= 0 && m_Main.m_Tick == PreviousTick && m_Main.m_Slot == Slot &&
+		       m_Main.m_Route.m_Copy && Route.m_Copy && m_Main.m_Route.m_Control == Route.m_Control;
+	}
+
+	CNetObj_PlayerInput MergeCopy(CNetObj_PlayerInput Output, const CNetObj_PlayerInput &Physical, const CNetObj_PlayerInput &Last) const
+	{
+		const auto &Earlier = m_Main.m_Output;
+		if(!Output.m_Direction && Earlier.m_Direction && (!m_Main.m_Physical.m_Direction || Earlier.m_Direction != m_Main.m_Last.m_Direction))
+			Output.m_Direction = Earlier.m_Direction;
+		if(m_Main.m_Route.m_Control)
+			return Output;
+
+		// 新按下的键和排队中的松开优先。上一拍按下又松开的短钩只覆盖包，不会写回实体键。
+		const bool CopyHook = !Output.m_Hook && !Physical.m_Hook && Earlier.m_Hook &&
+				      (!m_Main.m_Physical.m_Hook || !m_Main.m_Last.m_Hook);
+		const bool CopyJump = !Output.m_Jump && !Physical.m_Jump && Earlier.m_Jump &&
+				      (!m_Main.m_Physical.m_Jump || !m_Main.m_Last.m_Jump);
+		const bool CopyFire = QmInputHasPress(m_Main.m_Last.m_Fire, Earlier.m_Fire);
+		if(!QmInputHasPress(Last.m_Fire, Output.m_Fire) && (CopyFire || CopyHook))
+		{
+			Output.m_TargetX = Earlier.m_TargetX;
+			Output.m_TargetY = Earlier.m_TargetY;
+		}
+		if(CopyHook)
+			Output.m_Hook = 1;
+		if(CopyJump)
+			Output.m_Jump = 1;
+		return Output;
+	}
+
 public:
+	// 一次采样和它的预览共用相同的实体键、出包值、上次实体键，这些借用只在调用期间有效。
+	struct SMainView
+	{
+		int m_Slot;
+		const CNetObj_PlayerInput &m_Physical;
+		const CNetObj_PlayerInput &m_Output;
+		const CNetObj_PlayerInput &m_Last;
+	};
+
+	struct SSample
+	{
+		SInputLink m_Link;
+		CNetObj_PlayerInput m_Source;
+	};
+
 	bool Pending() const { return m_Hook.Pending() || m_Jump.Pending() || m_Fire.Pending(); }
 
 	void Cancel()
@@ -234,6 +296,7 @@ public:
 		m_Jump.Reset();
 		m_Fire.Reset();
 		m_Tick = -1;
+		m_Main.m_Tick = -1;
 	}
 
 	void Record(const SDummyInputRoute &Before, const SDummyInputRoute &After, int X, int Y)
@@ -268,6 +331,52 @@ public:
 		Resolve(m_Hook, Route.m_Hook, true);
 		Resolve(m_Fire, Route.m_Fire, true);
 		return Route;
+	}
+
+	void Prepare(int Tick, const SDummyInputRoute &Route, SMainView Main)
+	{
+		if(Tick > 0 && ContinueCopy(Tick - 1, Main.m_Slot, Route))
+			m_Main.m_Output = MergeCopy(Main.m_Output, Main.m_Physical, Main.m_Last);
+		else
+		{
+			m_Main.m_Last = Main.m_Last;
+			m_Main.m_Output = Main.m_Output;
+		}
+		m_Main.m_Tick = Tick;
+		m_Main.m_Slot = Main.m_Slot;
+		m_Main.m_Route = Route;
+		m_Main.m_Physical = Main.m_Physical;
+	}
+
+	bool Prepared(int Tick, int Slot) const { return Tick >= 0 && m_Main.m_Tick == Tick && m_Main.m_Slot == Slot; }
+
+	// 独立短按会临时接管按键。先按配置判断两次复制是否相连，再解析本次短按，与实发顺序一致。
+	struct SPreview
+	{
+		SDummyInputRoute m_Route;
+		CNetObj_PlayerInput m_Output;
+	};
+
+	SPreview PreviewCopy(int PreviousTick, const SDummyInputRoute &Configured, SMainView Main, const CNetObj_PlayerInput &Dummy, const CQmDummyButtons &Buttons) const
+	{
+		const auto Route = Preview(Configured);
+		if(!ContinueCopy(PreviousTick, Main.m_Slot, Configured))
+			return {Route, Route.Preview(Dummy, Main.m_Output, Main.m_Last, Buttons)};
+		const auto Output = MergeCopy(Main.m_Output, Main.m_Physical, Main.m_Last);
+		return {Route, Route.Preview(Dummy, Output, m_Main.m_Last, Buttons)};
+	}
+
+	SSample Sample(int Tick, int Slot, const SDummyInputRoute &Fallback, const CNetObj_PlayerInput &Sent, const CNetObj_PlayerInput &Held, CNetObj_PlayerInput &Dummy, CQmDummyButtons &Buttons)
+	{
+		// 主号本拍已经发出时，沿用已提交的方向，不重复复制开火或滚轮，短按不写回实体键。
+		const bool HasMain = Prepared(Tick, Slot);
+		const auto Route = Commit(Tick, HasMain ? m_Main.m_Route : Fallback);
+		const auto Link = Route.Link(Buttons);
+		const auto &Source = HasMain ? m_Main.m_Output : Sent;
+		if(Route.Active() || Buttons.Held())
+			(void)Route.Apply(Dummy, HasMain ? m_Main.m_Physical : Held, Source, HasMain ? m_Main.m_Last : Source, &Buttons);
+		m_Main.m_Tick = -1;
+		return {Link, Source};
 	}
 
 	SDummyInputRoute Commit(int Tick, const SDummyInputRoute &Physical)

@@ -640,6 +640,7 @@ private:
 	struct SQmGpuBatch
 	{
 		IGraphics::CRenderTargetHandle m_Target;
+		uint64_t m_WriteRevision = 0;
 		CDeferredTargetReadback m_Readback;
 		std::vector<SQmGpuPlacement> m_vPlacements;
 		CImageInfo m_Image;
@@ -2519,11 +2520,15 @@ public:
 		ApplyQmGlyphUpload(pFontData);
 		if(m_QmGpuBatch.m_Readback.Pending())
 		{
-			const auto State = m_QmGpuBatch.m_Readback.Poll(*m_pGraphics, m_QmGpuBatch.m_Image);
-			if(State == IGraphics::ERenderTargetReadbackState::READY)
+			using EProgress = CDeferredTargetReadback::EProgress;
+			const auto Progress = m_QmGpuBatch.m_Readback.Advance(*m_pGraphics, m_QmGpuBatch.m_Target, m_QmGpuBatch.m_WriteRevision, m_QmGpuBatch.m_Image);
+			if(Progress == EProgress::READY)
 				++m_QmPerfGpuReadbacks;
-			else if(State != IGraphics::ERenderTargetReadbackState::PENDING)
+			else if(Progress != EProgress::PENDING)
+			{
+				// 三角形已随命令交给后端。丢写后按原字形重建，不能把旧画布的像素写进新字形。
 				FallbackQmGpuPlacements(pFontData);
+			}
 		}
 		if(!m_QmGlyphUpload.m_pJob && m_QmGpuBatch.m_Image.m_pData && !StartQmGlyphUpload())
 			FallbackQmGpuPlacements(pFontData);
@@ -2552,6 +2557,11 @@ public:
 			FallbackQmGpuPreparedGlyphs(pFontData);
 			return;
 		}
+
+		// 从取走网格到提交读回共用一个写入代次。暂停期间保留已准备的网格。
+		m_QmGpuBatch.m_WriteRevision = m_pGraphics->RenderTargetWriteRevision();
+		if(!m_QmGpuBatch.m_WriteRevision)
+			return;
 
 		const int TargetSize = QM_GPU_TARGET_DIM * QM_GPU_SUPERSAMPLE;
 		if(!m_QmGpuBatch.m_Target.IsValid())

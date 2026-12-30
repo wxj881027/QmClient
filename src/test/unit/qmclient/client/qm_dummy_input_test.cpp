@@ -786,7 +786,7 @@ TEST(DummyInputRoute, ABufferedTapProducesSamePreviewAndPacketWithoutChangingHel
 	EXPECT_EQ(Dummy.m_Hook, 0);
 	EXPECT_EQ(Dummy.m_Jump, 0);
 	auto Packet = Dummy;
-	EXPECT_TRUE(Other.CommitDummy(&Local, false, Packet));
+	EXPECT_TRUE(Other.CommitDummy(&Output, false, Packet));
 	EXPECT_FALSE(QmInputActionsChanged(Packet, Preview));
 	EXPECT_EQ(Packet.m_TargetX, Preview.m_TargetX);
 	EXPECT_EQ(Packet.m_TargetY, Preview.m_TargetY);
@@ -796,7 +796,7 @@ TEST(DummyInputRoute, ABufferedTapProducesSamePreviewAndPacketWithoutChangingHel
 	ASSERT_TRUE(Local.Commit(202, true, true, Output));
 	EXPECT_FALSE(Route.Apply(Dummy, Physical, Output, Physical));
 	Packet = Dummy;
-	EXPECT_TRUE(Other.CommitDummy(&Local, false, Packet));
+	EXPECT_TRUE(Other.CommitDummy(&Output, false, Packet));
 	EXPECT_EQ(Packet.m_Fire, 14);
 	EXPECT_EQ(Packet.m_NextWeapon, 5);
 	EXPECT_EQ(Packet.m_Hook, 0);
@@ -821,7 +821,7 @@ TEST(DummyInputRoute, CopyKeepsTheLastSameTickShotAimDuringReleaseAndDoesNotRepe
 		Local.Commit(Tick, true, true, Main);
 		EXPECT_FALSE(Route.Apply(Dummy, Physical, Main, Last));
 		auto Packet = Dummy;
-		Other.CommitDummy(&Local, false, Packet);
+		Other.CommitDummy(&Main, false, Packet);
 		EXPECT_EQ(Packet.m_TargetX, Main.m_TargetX);
 		EXPECT_EQ(Packet.m_TargetY, Main.m_TargetY);
 		EXPECT_EQ(Packet.m_Hook, Main.m_Hook);
@@ -863,6 +863,141 @@ TEST(DummyInputRoute, DedicatedButtonsApplyOnceToTheNextSampleIncludingTheLastRe
 	EXPECT_TRUE(Route.Apply(Dummy, Local, Local, Local));
 	EXPECT_FALSE(Route.Apply(Dummy, Local, Local, Local));
 	EXPECT_FALSE(QmInputActionsChanged(Dummy, Released));
+}
+
+TEST(QpiDummyActions, OnlyTheDummyIsFreeAndAnIndependentPressCanUseItsTickImmediately)
+{
+	CQpiDummyActions Actions;
+	CQmDummyButtons Buttons;
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	const SDummyInputRoute Down{true, true, 0, 1, 1};
+	Actions.Record(Copy, Down, -13, 47);
+	Actions.Record(Down, Copy, 0, 0);
+	CNetObj_PlayerInput Sent{}, Dummy{};
+	Sent.m_Direction = -1;
+	Sent.m_Fire = 19;
+	Sent.m_NextWeapon = 12;
+	Sent.m_TargetX = 76;
+	Dummy.m_Fire = 18;
+	Dummy.m_NextWeapon = 2;
+	const auto Link = Actions.Sample(33, 0, Copy, Sent, Sent, Dummy, Buttons).m_Link;
+	EXPECT_TRUE(Link.m_Copy);
+	EXPECT_TRUE(Link.m_OwnButtons);
+	EXPECT_EQ(Dummy.m_Direction, -1);
+	EXPECT_EQ(Dummy.m_Fire, 19);
+	EXPECT_EQ(Dummy.m_NextWeapon, 2);
+	EXPECT_EQ(Dummy.m_Hook, 1);
+	EXPECT_EQ(Dummy.m_TargetX, -13);
+	EXPECT_EQ(Dummy.m_TargetY, 47);
+	EXPECT_TRUE(Buttons.TakeSend());
+}
+
+TEST(QpiDummyActions, DeferredCopyKeepsCounterDeltasAndCancellationDropsTheOldOwner)
+{
+	CQpiDummyActions Actions;
+	CQmDummyButtons Buttons;
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	CNetObj_PlayerInput Last{}, Physical{}, Packet{}, Dummy{};
+	Last.m_Fire = INPUT_STATE_MASK - 1;
+	Last.m_NextWeapon = INPUT_STATE_MASK - 1;
+	Packet.m_Fire = 1;
+	Packet.m_NextWeapon = 0;
+	Packet.m_TargetX = 53;
+	Physical = Packet;
+	Actions.Prepare(80, Copy, {1, Physical, Packet, Last});
+	Actions.Prepare(81, Copy, {1, Physical, Packet, Packet});
+	ASSERT_TRUE(Actions.Prepared(81, 1));
+	ASSERT_FALSE(Actions.Prepared(81, 0));
+	Actions.Sample(81, 1, Copy, {}, {}, Dummy, Buttons);
+	EXPECT_EQ(Dummy.m_Fire, 3);
+	EXPECT_EQ(Dummy.m_NextWeapon, 2);
+	EXPECT_EQ(Dummy.m_TargetX, 53);
+	EXPECT_FALSE(Actions.Prepared(81, 1));
+	Actions.Prepare(82, Copy, {1, Physical, Packet, Last});
+	Actions.Cancel();
+	EXPECT_FALSE(Actions.Prepared(82, 1));
+	Actions.Sample(82, 0, Copy, {}, {}, Dummy, Buttons);
+	EXPECT_EQ(Dummy.m_Fire, 3);
+	EXPECT_EQ(Dummy.m_NextWeapon, 2);
+	EXPECT_EQ(Dummy.m_TargetX, 0);
+}
+
+TEST(QpiDummyActions, DeferredTapIsPreviewedAndSampledOnceWithoutChangingHeldButtons)
+{
+	CQpiDummyActions Actions;
+	CQpiInput Other;
+	CQmDummyButtons Buttons;
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	CNetObj_PlayerInput Held{}, Tap{}, Dummy{};
+	Held.m_TargetX = 110;
+	Tap.m_TargetX = -70;
+	Tap.m_TargetY = 38;
+	Tap.m_Hook = Tap.m_Jump = 1;
+	Tap.m_Direction = -1;
+	Actions.Prepare(40, Copy, {0, Held, Tap, Held});
+	for(int i = 0; i < 3; ++i)
+	{
+		const auto Preview = Actions.PreviewCopy(40, Copy, {0, Held, Held, Held}, Dummy, Buttons).m_Output;
+		EXPECT_EQ(Preview.m_Hook, 1);
+		EXPECT_EQ(Preview.m_Jump, 1);
+		EXPECT_EQ(Preview.m_Direction, -1);
+		EXPECT_EQ(Preview.m_TargetX, -70);
+		EXPECT_EQ(Preview.m_TargetY, 38);
+	}
+	Actions.Prepare(41, Copy, {0, Held, Held, Held});
+	const auto Sample = Actions.Sample(41, 0, Copy, Held, Held, Dummy, Buttons);
+	auto Packet = Dummy;
+	ASSERT_TRUE(Sample.m_Link.m_Copy);
+	EXPECT_TRUE(Other.CommitDummy(&Sample.m_Source, Sample.m_Link.m_OwnButtons, Packet));
+	EXPECT_EQ(Packet.m_Hook, 1);
+	EXPECT_EQ(Packet.m_Jump, 1);
+	EXPECT_EQ(Packet.m_Direction, -1);
+	EXPECT_EQ(Packet.m_TargetX, -70);
+	EXPECT_EQ(Packet.m_TargetY, 38);
+	EXPECT_EQ(Dummy.m_Hook, 0);
+	EXPECT_EQ(Dummy.m_Jump, 0);
+	EXPECT_EQ(Dummy.m_Direction, 0);
+	Actions.Prepare(42, Copy, {0, Held, Held, Held});
+	const auto Released = Actions.Sample(42, 0, Copy, Held, Held, Dummy, Buttons);
+	Packet = Dummy;
+	EXPECT_TRUE(Other.CommitDummy(&Released.m_Source, false, Packet));
+	EXPECT_EQ(Packet.m_Hook, 0);
+	EXPECT_EQ(Packet.m_Jump, 0);
+	EXPECT_EQ(Packet.m_Direction, 0);
+	EXPECT_EQ(Packet.m_TargetX, 110);
+}
+
+TEST(QpiDummyActions, DeferredCopyGivesPriorityToCurrentShotAndDirectionAndExpiresAfterAGap)
+{
+	CQpiDummyActions Actions;
+	CQmDummyButtons Buttons;
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	CNetObj_PlayerInput Held{}, Tap{}, New{}, Dummy{};
+	Tap.m_Hook = 1;
+	Tap.m_Direction = -1;
+	Tap.m_Fire = 2;
+	Tap.m_TargetX = -300;
+	Actions.Prepare(60, Copy, {0, Held, Tap, {}});
+	Held.m_Fire = Tap.m_Fire;
+	New.m_Direction = 1;
+	New.m_Fire = 3;
+	New.m_TargetX = 200;
+	const auto Preview = Actions.PreviewCopy(60, Copy, {0, New, New, Held}, Dummy, Buttons).m_Output;
+	EXPECT_EQ(Preview.m_Fire, 3);
+	EXPECT_EQ(Preview.m_Direction, 1);
+	EXPECT_EQ(Preview.m_TargetX, 200);
+	Actions.Prepare(61, Copy, {0, New, New, Held});
+	const auto Sample = Actions.Sample(61, 0, Copy, New, New, Dummy, Buttons);
+	EXPECT_EQ(Sample.m_Source.m_Direction, 1);
+	EXPECT_EQ(Dummy.m_TargetX, 200);
+	EXPECT_EQ(Dummy.m_Fire, 3);
+
+	Actions.Prepare(62, Copy, {0, Held, Tap, {}});
+	Actions.Prepare(64, Copy, {0, Held, Held, Held});
+	const auto AfterGap = Actions.Sample(64, 0, Copy, Held, Held, Dummy, Buttons);
+	EXPECT_EQ(AfterGap.m_Source.m_Hook, 0);
+	EXPECT_EQ(AfterGap.m_Source.m_Direction, 0);
+	EXPECT_EQ(Dummy.m_Fire, 3);
 }
 
 TEST(QpiDummyActions, CompleteHookTapKeepsItsAimUntilThePhysicalConnectionIsSampled)

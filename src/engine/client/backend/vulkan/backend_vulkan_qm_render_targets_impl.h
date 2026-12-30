@@ -442,7 +442,10 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_TracyGpuMarker(const CCommandB
 inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CCommandBuffer::SCommand_RenderTarget_Begin *pCommand)
 {
 	if(m_RenderingPaused)
+	{
+		m_pRenderTargetWrites->SkipWrite();
 		return true;
+	}
 	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size() || m_TargetPass)
 		return true;
 	if(!PrepareRenderTargetWrite(pCommand->m_TargetId))
@@ -684,6 +687,8 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 	if(m_RenderingPaused || !SupportsBackbufferCapture() || m_TargetPass || !m_SwapRenderPassActive || pCommand->m_TargetId < 0 ||
 		(size_t)pCommand->m_TargetId >= m_vRenderTargets.size() || m_CurImageIndex >= m_vSwapChainImages.size())
 	{
+		if(m_RenderingPaused)
+			m_pRenderTargetWrites->SkipWrite();
 		// 静默跳过会让模糊目标保留上一帧的旧内容，是画面闪烁的候选来源之一；
 		// 用 trace 开关暴露具体是哪个条件命中
 		if(m_FrameDiagnostics.m_GraphicsTrace >= 1)

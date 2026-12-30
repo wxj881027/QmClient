@@ -217,6 +217,23 @@ public:
 		return true;
 	}
 
+	// 换控后视角的预测拍可能落后于同一物理连接已经发出的输入。服务端同拍只取一个槽，
+	// 不能再消费新的短按。空闲、提交失败和时钟重建后保留的按住状态都没有发送凭据。
+	template<typename TSend>
+	bool ReuseSubmitted(int Tick, int Ack, TSend &&Transmit)
+	{
+		if(!SentAt(Tick))
+			return false;
+		// 历史槽只证明该拍发过，只有最近一包仍保存确切长度。旧拍没有可重发载荷时，
+		// 让下一拍带上快照请求，不能为此再次向控制器取样。
+		m_SampledTick = Tick;
+		if(Ack >= 0)
+			m_SnapshotRequested = false;
+		else if(m_SnapshotRequested)
+			Resync(Tick, Transmit);
+		return true;
+	}
+
 	// 服务器反馈只允许精确匹配，不能使用之前按住的输入对应的发送时间。
 	const STiming *SentAt(int Tick) const
 	{

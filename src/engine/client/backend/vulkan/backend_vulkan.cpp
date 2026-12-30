@@ -922,6 +922,7 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	bool m_SwapchainCreated = false;
 	bool m_VulkanInitializationComplete = false;
 	bool m_RenderingPaused = false;
+	CRenderTargetWriteState *m_pRenderTargetWrites = nullptr;
 	bool m_RetryAcquireNextFrame = false;
 	bool m_FramePrepared = false;
 	bool m_HasDynamicViewport = false;
@@ -2604,6 +2605,18 @@ protected:
 		return true;
 	}
 
+	void PauseRendering()
+	{
+		m_RenderingPaused = true;
+		m_pRenderTargetWrites->Pause();
+	}
+
+	void ResumeRendering()
+	{
+		m_RenderingPaused = false;
+		m_pRenderTargetWrites->Resume();
+	}
+
 	[[nodiscard]] bool PrepareFrame()
 	{
 		m_ForceSingleThreadedRender = false;
@@ -2660,7 +2673,7 @@ protected:
 			{
 				// 窗口可能还在改变尺寸。本帧只处理上传，下一帧再取图像。
 				m_RecreateSwapChain = true;
-				m_RenderingPaused = true;
+				PauseRendering();
 				m_RetryAcquireNextFrame = true;
 				return true;
 			}
@@ -2675,7 +2688,7 @@ protected:
 			if(!CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_SWAP_FAILED, "Waiting for device idle after losing the window surface failed."))
 				return false;
 			ReclaimRenderTargetsAfterGraphicsIdle();
-			m_RenderingPaused = true;
+			PauseRendering();
 			return true;
 		}
 		else if(!CheckVulkanResult(AcqResult, GFX_ERROR_TYPE_SWAP_FAILED, "vkAcquireNextImageKHR failed."))
@@ -2851,7 +2864,7 @@ protected:
 			if(!PureMemoryFrame())
 				return false;
 			if(std::exchange(m_RetryAcquireNextFrame, false))
-				m_RenderingPaused = false;
+				ResumeRendering();
 		}
 
 		return true;
@@ -8090,6 +8103,7 @@ public:
 		pCommand->m_pCapabilities->m_TrianglesAsQuads = true;
 
 		m_GlobalTextureLodBIAS = g_Config.m_GfxGLTextureLODBIAS;
+		m_pRenderTargetWrites = pCommand->m_pRenderTargetWrites;
 		m_pTextureMemoryUsage = pCommand->m_pTextureMemoryUsage;
 		m_pBufferMemoryUsage = pCommand->m_pBufferMemoryUsage;
 		m_pStreamMemoryUsage = pCommand->m_pStreamMemoryUsage;
@@ -9302,7 +9316,6 @@ public:
 				return false;
 #endif
 			m_RetryAcquireNextFrame = false;
-			m_RenderingPaused = false;
 			if(!PureMemoryFrame())
 				return false;
 			// 恢复通知仍同步重建交换链及其能力。下一条绘制、截图或交换命令按需获取图像，
@@ -9310,6 +9323,7 @@ public:
 			m_RecreateSwapChain = false;
 			if(RecreateSwapChain() != 0)
 				return false;
+			ResumeRendering();
 		}
 
 		return true;
@@ -9323,7 +9337,7 @@ public:
 		{
 			if(m_FramePrepared && !WaitFrame())
 				return false;
-			m_RenderingPaused = true;
+			PauseRendering();
 			m_FramePrepared = false;
 			m_PresentedSlot.reset();
 			VkResult WaitIdleResult = DeviceWaitIdle();

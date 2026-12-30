@@ -76,7 +76,7 @@ namespace
 		std::unique_ptr<CMapPreviewLayers> m_pRenderer;
 		CQmMapPreviewLayerPreparation m_LayerPreparation;
 		IGraphics::CRenderTargetHandle m_RenderTarget;
-		bool m_NeedsRender = true;
+		CQmMapPreviewPixels m_Pixels;
 		vec2 m_RenderedCenter{};
 		float m_RenderedZoom = 0.0f;
 		bool m_RenderedEntities = false;
@@ -94,8 +94,6 @@ namespace
 		float m_RetryAfterTime = 0.0f;
 		// 每次完整重绘递增；左下提示的模糊缓存据此判断是否需要重算。
 		uint64_t m_RenderSerial = 0;
-		// 高帧率下相机移动时隔帧重绘，避免预览离屏渲染把整帧拖慢。
-		bool m_RenderPhase = false;
 
 		void CancelLoad() noexcept
 		{
@@ -185,7 +183,8 @@ namespace
 			const int Levels = IGraphics::UsesDualKawasePyramid(Blur.m_Mode) ? Blur.m_Levels : 0;
 			auto Target = Renderer.m_HintBlurTarget.Get(*pGraphics);
 			const bool CacheSized = Target.IsValid() && Renderer.m_HintBlurTarget.Extent() == Size;
-			bool CacheUsable = CacheSized && Renderer.m_HintBlurMode == Blur.m_Mode && Renderer.m_HintBlurLevels == Levels &&
+			bool CacheUsable = CacheSized && Entry.m_Pixels.Current(Renderer.m_HintBlurRevision) &&
+					   Renderer.m_HintBlurMode == Blur.m_Mode && Renderer.m_HintBlurLevels == Levels &&
 					   str_comp(Renderer.m_aHintBlurMap, Entry.m_aMapName) == 0;
 			const bool CacheFresh = CacheUsable && Renderer.m_HintBlurSerial == Entry.m_RenderSerial;
 			if(!CacheFresh && (!CameraMoving || !CacheUsable))
@@ -222,6 +221,7 @@ namespace
 								CopyScope.EndRenderTarget();
 								Renderer.m_HintBlurMode = Blur.m_Mode;
 								Renderer.m_HintBlurLevels = Levels;
+								Renderer.m_HintBlurRevision = Entry.m_Pixels.Revision();
 								Renderer.m_HintBlurSerial = Entry.m_RenderSerial;
 								str_copy(Renderer.m_aHintBlurMap, Entry.m_aMapName);
 								CacheUsable = true;
@@ -416,7 +416,7 @@ public:
 		// 整图范围以游戏层瓦片数为准；缺游戏层的地图退回 64x64 默认值。
 		if(Entry.m_pLayers->GameLayer() != nullptr)
 			Entry.m_WorldSize = vec2(Entry.m_pLayers->GameLayer()->m_Width * 32.0f, Entry.m_pLayers->GameLayer()->m_Height * 32.0f);
-		Entry.m_NeedsRender = true;
+		Entry.m_Pixels.Invalidate();
 		Entry.m_pLoadJob.reset();
 		return false;
 	}
@@ -483,6 +483,7 @@ namespace
 		IGraphics::EBlurMode m_HintBlurMode = IGraphics::EBlurMode::GAUSSIAN;
 		int m_HintBlurLevels = 0;
 		uint64_t m_RenderSerial = 0;
+		uint64_t m_HintBlurRevision = 0;
 		uint64_t m_HintBlurSerial = 0;
 		char m_aHintBlurMap[MAX_MAP_LENGTH] = {};
 
@@ -622,6 +623,11 @@ namespace
 		const bool CameraMoving = Camera.Dragging() || Camera.ZoomAnimating();
 		const bool DeferForHighFps = CameraMoving && InputDt > 0.0f && InputDt < (1.0f / 180.0f);
 
+		// 在提交前取代次。图形线程即使在 End 前后恢复，也不能把旧写入归到新一代。
+		const uint64_t WriteRevision = pGameClient->Graphics()->RenderTargetWriteRevision();
+		if(!WriteRevision)
+			return;
+
 		// 使用画布对应的物理像素，避免高分屏把固定纹理再次放大。
 		const int TargetWidth = std::clamp((int)std::ceil(Preview.w * pGameClient->Graphics()->ScreenWidth() / pUi->Screen()->w), 128, 4096);
 		const int TargetHeight = std::max(32, (int)std::round(TargetWidth / Aspect));
@@ -653,7 +659,7 @@ namespace
 			pEntry->m_RenderTarget = Target;
 			pEntry->m_TargetHeight = TargetHeight;
 			pEntry->m_TargetWidth = TargetWidth;
-			pEntry->m_NeedsRender = true;
+			pEntry->m_Pixels.Invalidate();
 			pEntry->m_GraphicsResetVersion = ResetVersion;
 		}
 		if(!pEntry->m_RenderTarget.IsValid())
@@ -666,9 +672,7 @@ namespace
 		const bool DynamicBackground = EntityOnly && !IsDefaultBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities) && !IsBackgroundImageExtension(g_Config.m_ClBackgroundEntities);
 		const bool ViewChanged = Camera.Center() != pEntry->m_RenderedCenter || Camera.Zoom() != pEntry->m_RenderedZoom || EntityOnly != pEntry->m_RenderedEntities || PreviewBackdrop != pEntry->m_RenderedBackdrop ||
 					 (EntityOnly && (pEntry->m_RenderedBackgroundColor != g_Config.m_ClBackgroundEntitiesColor || str_comp(pEntry->m_aRenderedBackground, g_Config.m_ClBackgroundEntities) != 0)) || DynamicBackground;
-		const bool DeferRender = DeferForHighFps && !pEntry->m_NeedsRender && pEntry->m_RenderPhase;
-		pEntry->m_RenderPhase = DeferForHighFps ? !pEntry->m_RenderPhase : false;
-		if(pEntry->m_NeedsRender || (ViewChanged && !DeferRender))
+		if(pEntry->m_Pixels.NeedsRender(WriteRevision, ViewChanged, DeferForHighFps))
 		{
 			try
 			{
@@ -681,7 +685,7 @@ namespace
 				if(DrawScope.BeginRenderTarget(pEntry->m_RenderTarget, PreviewBackdrop))
 				{
 					// Begin 已清除旧像素；只有整次绘制与 End 成功才重新标记完整。
-					pEntry->m_NeedsRender = true;
+					pEntry->m_Pixels.Invalidate();
 					if(EntityOnly)
 						pGameClient->m_Background.RenderPreview(Camera.Center(), Camera.Zoom(), *pEntry->m_pRenderer);
 					// FULL_DESIGN 明确跳过实体；实体模式使用包含完整实体层的前景策略。
@@ -693,7 +697,7 @@ namespace
 					pEntry->m_RenderedBackgroundColor = g_Config.m_ClBackgroundEntitiesColor;
 					pEntry->m_RenderedBackdrop = PreviewBackdrop;
 					str_copy(pEntry->m_aRenderedBackground, g_Config.m_ClBackgroundEntities);
-					pEntry->m_NeedsRender = false;
+					pEntry->m_Pixels.Publish(WriteRevision);
 					pEntry->m_RenderSerial = ++pRenderer->m_RenderSerial;
 				}
 			}
@@ -704,7 +708,7 @@ namespace
 			{
 			}
 		}
-		if(pEntry->m_NeedsRender)
+		if(!pEntry->m_Pixels.Current(pGameClient->Graphics()->RenderTargetWriteRevision()))
 		{
 			pUi->DoLabel(&Preview, Localize("Initializing map layers"), 10.0f, TEXTALIGN_MC);
 			return;

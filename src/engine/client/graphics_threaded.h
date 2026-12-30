@@ -2081,7 +2081,12 @@ constexpr bool IsGraphicsBackendMetalInitError(int ErrorCode)
 // all these functions are called on the main thread
 class IGraphicsBackend
 {
+protected:
+	CRenderTargetWriteState m_RenderTargetWrites;
+
 public:
+	uint64_t RenderTargetWriteRevision() const { return m_RenderTargetWrites.Revision(); }
+
 	enum
 	{
 		INITFLAG_FULLSCREEN = 1 << 0,
@@ -2628,6 +2633,7 @@ public:
 	IGraphics::CTextureHandle LoadTextureRawMove(CImageInfo &Image, int Flags, const char *pTexName = nullptr) override;
 	bool TryLoadTextureRawMoveOwned(CImageInfo &Image, int Flags, const char *pTexName, SGraphicsUploadRelease &Release, IGraphics::CTextureHandle &Texture) override;
 
+	uint64_t RenderTargetWriteRevision() const override { return m_pBackend ? m_pBackend->RenderTargetWriteRevision() : 0; }
 	bool IsRenderTargetSupported() const override;
 	bool IsRenderTargetGaussianBlurSupported() const override;
 	bool IsBackbufferCaptureSupported() const override;

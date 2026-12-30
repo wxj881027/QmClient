@@ -594,7 +594,7 @@ SDummyInputRoute CControls::DummyRoute(bool AllowCopy)
 
 void CControls::RecordDummyActions(int Slot, const SDummyInputRoute &Before)
 {
-	if(Slot != g_Config.m_ClDummy || !Client()->DummyConnected() || g_Config.m_ClDummyHammer || !AcceptQpiInput())
+	if(Slot != g_Config.m_ClDummy || !Client()->DummyConnected() || GameClient()->m_aLocalIds[!Slot] < 0 || g_Config.m_ClDummyHammer || !AcceptQpiInput())
 	{
 		m_DummyActions.Cancel();
 		return;
@@ -694,6 +694,20 @@ int CControls::SnapDummyInput(int *pData, bool Force)
 	if(GameClient()->SpectatorInputOnly())
 		return SnapSpectatorInput(pData, Other, Force);
 	auto &Physical = m_aInputData[Other];
+	CQpiDummyActions::SSample Copy{};
+	if(!g_Config.m_ClDummyHammer && GameClient()->QpiActive())
+	{
+		const int Tick = Client()->PredGameTick(Slot);
+		if(m_DummyActions.Prepared(Tick, Slot) || CanPreviewInput())
+		{
+			const auto &Spec = GameClient()->m_Snap.m_SpecInfo;
+			const auto Route = DummyRoute(!Spec.m_Active || Spec.m_SpectatorId < 0);
+			Copy = m_DummyActions.Sample(Tick, Slot, Route, m_InputOwner.Sampled(Slot), m_aLastData[Slot], Physical, m_InputOwner.Buttons(Other));
+		}
+		else
+			m_DummyActions.Cancel();
+		m_DummyLink = Copy.m_Link;
+	}
 	const auto Actions = GameClient()->m_FastPractice.BeginActionSample(Other, Physical, g_Config.m_ClDummyHammer);
 	if(g_Config.m_ClDummyHammer && !Actions.m_Blocked)
 	{
@@ -704,7 +718,7 @@ int CControls::SnapDummyInput(int *pData, bool Force)
 		return sizeof(*pHammer);
 	}
 	auto Output = Physical;
-	const auto *pMain = m_DummyLink.m_Copy ? &m_aQpi[Slot] : nullptr;
+	const auto *pMain = Copy.m_Link.m_Copy ? &Copy.m_Source : nullptr;
 	const bool Restore = m_aQpi[Other].CommitDummy(pMain, m_DummyLink.m_OwnButtons, Output);
 	const bool Send = m_InputOwner.CommitDummy(Output, Force || Restore || Actions.m_Send);
 	// 短按只写入发包副本，切人和菜单重置沿用实体键。
@@ -780,6 +794,7 @@ int CControls::SnapInput(int *pData, bool Force)
 	// we freeze the input if chat or menu is activated
 	if(!(m_aInputData[g_Config.m_ClDummy].m_PlayerFlags & PLAYERFLAG_PLAYING))
 	{
+		m_DummyActions.Cancel();
 		ReleaseDummyButtons(!Slot);
 		// 临时重置仍保留已经挂住的钩子，但不能用上一包覆盖菜单期间收到的松开。
 		const bool KeepPhysical = m_aBoundHook[Slot];
@@ -810,17 +825,21 @@ int CControls::SnapInput(int *pData, bool Force)
 		Send |= m_aQpi[Slot].Commit(Client()->PredGameTick(Slot), Precision, UseHookAim, Output);
 
 		const auto &Spec = GameClient()->m_Snap.m_SpecInfo;
-		auto Route = DummyRoute(!Spec.m_Active || Spec.m_SpectatorId < 0);
-		if(Precision && !g_Config.m_ClDummyHammer && Client()->DummyConnected())
-			Route = m_DummyActions.Commit(Client()->PredGameTick(Slot), Route);
+		const auto Route = DummyRoute(!Spec.m_Active || Spec.m_SpectatorId < 0);
+		const bool WithDummy = Client()->DummyConnected() && !g_Config.m_ClDummyHammer &&
+				       (!Precision || GameClient()->m_aLocalIds[!Slot] >= 0);
+		if(Precision && WithDummy)
+			m_DummyActions.Prepare(Client()->PredGameTick(Slot), Route, {Slot, m_aInputData[Slot], Output, m_aLastData[Slot]});
 		else
-			m_DummyActions.Cancel();
-		if(Client()->DummyConnected() && !g_Config.m_ClDummyHammer)
 		{
-			auto &Buttons = m_InputOwner.Buttons(!Slot);
-			m_DummyLink = Route.Link(Buttons);
-			if(Route.Active() || Buttons.Held())
-				(void)Route.Apply(m_aInputData[!Slot], m_aInputData[Slot], Output, m_aLastData[Slot], &Buttons);
+			m_DummyActions.Cancel();
+			if(WithDummy)
+			{
+				auto &Buttons = m_InputOwner.Buttons(!Slot);
+				m_DummyLink = Route.Link(Buttons);
+				if(Route.Active() || Buttons.Held())
+					(void)Route.Apply(m_aInputData[!Slot], m_aInputData[Slot], Output, m_aLastData[Slot], &Buttons);
+			}
 		}
 
 		// stress testing
@@ -1095,9 +1114,8 @@ bool CControls::CheckNewInput(bool Precision)
 	if((g_Config.m_ClDummyCopyMoves || g_Config.m_ClDummyControl || Buttons.Held() || m_DummyActions.Pending()) && !g_Config.m_ClDummyHammer && GameClient()->PredictDummy())
 	{
 		m_QpiDummySlot = Other;
-		const auto Route = m_DummyActions.Preview(DummyRoute(true));
 		const auto &Dummy = m_aInputData[Other];
-		auto Preview = Route.Preview(Dummy, Input, m_aLastData[Slot], Buttons);
+		auto [Route, Preview] = m_DummyActions.PreviewCopy(Client()->PredGameTick(Slot), DummyRoute(true), {Slot, m_aInputData[Slot], Input, m_aLastData[Slot]}, Dummy, Buttons);
 		GameClient()->m_FastPractice.PreviewActions(Other, Preview);
 		const auto Link = Route.Link(Buttons);
 		Changed = Link != m_QpiDummyPreviewLink ||

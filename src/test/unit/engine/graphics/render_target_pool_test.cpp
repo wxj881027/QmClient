@@ -5,6 +5,38 @@
 #include <new>
 #include <vector>
 
+TEST(RenderTargetWriteState, ResumeWithoutDroppedWritesPreservesCachedContent)
+{
+	CRenderTargetWriteState State;
+	const auto Before = State.Revision();
+	ASSERT_NE(Before, 0u);
+	State.Pause();
+	EXPECT_EQ(State.Revision(), 0u);
+	State.Resume();
+	EXPECT_EQ(State.Revision(), Before);
+}
+
+TEST(RenderTargetWriteState, SplitSubmissionsDuringOnePauseInvalidateOnlyOnce)
+{
+	CRenderTargetWriteState State;
+	const auto Before = State.Revision();
+	State.Pause();
+	State.SkipWrite();
+	State.Pause();
+	State.SkipWrite();
+	EXPECT_EQ(State.Revision(), 0u);
+	State.Resume();
+	const auto Resumed = State.Revision();
+	EXPECT_NE(Resumed, 0u);
+	EXPECT_NE(Resumed, Before);
+	State.Resume();
+	EXPECT_EQ(State.Revision(), Resumed);
+	State.Pause();
+	State.SkipWrite();
+	State.Resume();
+	EXPECT_NE(State.Revision(), Resumed);
+}
+
 TEST(RenderTargetPool, DeferredDestructionKeepsSlotReservedUntilPassEnds)
 {
 	CRenderTargetPool Pool;
