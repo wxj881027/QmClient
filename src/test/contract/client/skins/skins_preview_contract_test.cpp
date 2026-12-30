@@ -39,25 +39,6 @@ TEST(SkinsContract, PrewarmPlayerPreviewReadyNoLongerBuildsPreviewCacheKeys)
 	EXPECT_EQ(PrewarmBody.find("ColorFeet"), std::string::npos);
 }
 
-TEST(SkinsContract, TeeSettingsRequestsNoLongerPromoteToPendingAtRequestSite)
-{
-	std::ifstream File(TestSourcePath("src/game/client/components/skins.cpp"));
-	ASSERT_TRUE(File.good());
-	std::stringstream Buffer;
-	Buffer << File.rdbuf();
-	const std::string Source = Buffer.str();
-
-	const size_t RequestLoadPos = Source.find("void CSkins::CSkinContainer::RequestLoad(ESettingsResourcePriority Priority)");
-	ASSERT_NE(RequestLoadPos, std::string::npos);
-	const size_t RequestLoadEnd = Source.find("CSkins::CSkinContainer::EState CSkins::CSkinContainer::DetermineInitialState() const", RequestLoadPos);
-	ASSERT_NE(RequestLoadEnd, std::string::npos);
-	const std::string RequestLoadBody = Source.substr(RequestLoadPos, RequestLoadEnd - RequestLoadPos);
-
-	EXPECT_NE(RequestLoadBody.find("const bool TeeSettingsActive = ActiveSettingsTeePage(m_pSkins->GameClient());"), std::string::npos);
-	EXPECT_NE(RequestLoadBody.find("SetState(EState::BACKGROUND_REQUESTED, Priority);"), std::string::npos);
-	EXPECT_EQ(RequestLoadBody.find("SetState(EState::PENDING, Priority);"), std::string::npos);
-}
-
 TEST(SkinsContract, SourceResidencyNoLongerDependsOnPreviewCachePins)
 {
 	std::ifstream File(TestSourcePath("src/game/client/components/skins.cpp"));

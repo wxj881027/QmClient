@@ -200,12 +200,13 @@ class CTextEffectBatch
 {
 	std::vector<STextCharQuad> &m_vQuads;
 	TDraw m_Draw;
+	size_t m_ExpectedQuads;
 
 public:
 	static constexpr size_t MAX_QUADS = 1024;
 
-	CTextEffectBatch(std::vector<STextCharQuad> &vQuads, TDraw Draw) :
-		m_vQuads(vQuads), m_Draw(Draw)
+	CTextEffectBatch(std::vector<STextCharQuad> &vQuads, TDraw Draw, size_t ExpectedQuads = 0) :
+		m_vQuads(vQuads), m_Draw(Draw), m_ExpectedQuads(std::min(ExpectedQuads, MAX_QUADS))
 	{
 		m_vQuads.clear();
 	}
@@ -223,6 +224,9 @@ public:
 	{
 		if(m_vQuads.size() == MAX_QUADS)
 			Flush();
+		// 逐字揭示会改变实际可见数量。在首次出现有效格子时为整行预留一批，透明行不分配。
+		if(m_vQuads.empty() && m_ExpectedQuads > m_vQuads.capacity())
+			m_vQuads.reserve(std::max<size_t>(m_ExpectedQuads, 16));
 		if(m_vQuads.size() == m_vQuads.capacity())
 			m_vQuads.reserve(std::clamp<size_t>(m_vQuads.size() * 2, 16, MAX_QUADS));
 		return m_vQuads.emplace_back();

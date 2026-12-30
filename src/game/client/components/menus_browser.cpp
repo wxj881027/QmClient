@@ -3343,20 +3343,17 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 			ScoreProps.SetColor(ui_token::color::SPECTATOR);
 		Ui()->DoLabel(&Score, Row.Score(), FontSize, TEXTALIGN_ML, ScoreProps);
 
-		// render tee if available
-		if(CurrentClient.m_aSkin[0] != '\0')
+		const auto Preview = CQmBrowserPlayerRow::Preview(CurrentClient);
+		if(Preview.m_pSkin)
 		{
 			const float TeeSize = std::min(Skin.w, Skin.h);
-			RenderTools()->RenderIdleClassicTeeAtCenter(*GameClient()->m_Skins.Find(CurrentClient.m_aSkin), TeeSize, CurrentClient.m_CustomSkinColors, CurrentClient.m_CustomSkinColorBody, CurrentClient.m_CustomSkinColorFeet,
+			RenderTools()->RenderIdleClassicTeeAtCenter(*GameClient()->m_Skins.Find(Preview.m_pSkin), TeeSize, Preview.m_CustomColors, Preview.m_Body, Preview.m_Feet,
 				vec2(Skin.x + TeeSize / 2.0f, Skin.y + Skin.h / 2.0f), CurrentClient.m_Afk ? EMOTE_BLINK : EMOTE_NORMAL);
-			Ui()->DoButtonLogic(&CurrentClient.m_aSkin, 0, &Skin, BUTTONFLAG_NONE);
-			GameClient()->m_Tooltips.DoToolTip(&CurrentClient.m_aSkin, &Skin, CurrentClient.m_aSkin);
-		}
-		else if(CurrentClient.m_aaSkin7[protocol7::SKINPART_BODY][0] != '\0')
-		{
-			const float TeeSize = std::min(Skin.w, Skin.h);
-			RenderTools()->RenderIdleClassicTeeAtCenter(*GameClient()->m_Skins.Find("default"), TeeSize, false, 0, 0,
-				vec2(Skin.x + TeeSize / 2.0f, Skin.y + Skin.h / 2.0f), CurrentClient.m_Afk ? EMOTE_BLINK : EMOTE_NORMAL);
+			if(Preview.m_Interactive)
+			{
+				Ui()->DoButtonLogic(&CurrentClient.m_aSkin, 0, &Skin, BUTTONFLAG_NONE);
+				GameClient()->m_Tooltips.DoToolTip(&CurrentClient.m_aSkin, &Skin, CurrentClient.m_aSkin);
+			}
 		}
 
 		// name

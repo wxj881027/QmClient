@@ -50,6 +50,25 @@ class CQmBrowserPlayerRow
 	char m_aScore[16]{};
 
 public:
+	struct SPreview
+	{
+		const char *m_pSkin = nullptr;
+		bool m_CustomColors = false;
+		int m_Body = 0;
+		int m_Feet = 0;
+		bool m_Interactive = false;
+	};
+
+	// 只在绘制当前行时借用皮肤名。仅报告 0.7 部件时使用经典默认外观，不提供名称按钮。
+	static SPreview Preview(const CServerInfo::CClient &Client)
+	{
+		if(Client.m_aSkin[0])
+			return {Client.m_aSkin, Client.m_CustomSkinColors, Client.m_CustomSkinColorBody, Client.m_CustomSkinColorFeet, true};
+		if(Client.m_aaSkin7[protocol7::SKINPART_BODY][0])
+			return {"default"};
+		return {};
+	}
+
 	void Update(const CServerInfo::CClient &Client, CServerInfo::EClientScoreKind Kind, const CServerBrowserFilter &Search)
 	{
 		const int ScoreValue = Client.m_Player ? Client.m_Score : 0;

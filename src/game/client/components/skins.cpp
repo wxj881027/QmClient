@@ -22,7 +22,6 @@
 
 #include <game/client/animstate.h>
 #include <game/client/components/menus.h>
-#include <game/client/components/qmclient/bounded_file_reader.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/qmclient/qm_chat_avatar.h>
 #include <game/client/components/qmclient/qm_skin_outline.h>
@@ -50,7 +49,6 @@ using namespace std::chrono_literals;
 
 static constexpr const char *OFFICIAL_SKIN_INDEX_URL = "https://ddnet.org/skins/skin/skins.json";
 static constexpr const char *OFFICIAL_SKIN_INDEX_CACHE_PATH = "downloadedskins/official_skins.json";
-static constexpr unsigned SKIN_CATALOG_MAX_BYTES = 16 * 1024 * 1024;
 static constexpr const char *DEFAULT_OFFICIAL_SKIN_URL = "https://skins.ddnet.org/skin/";
 static constexpr const char *DEFAULT_COMMUNITY_SKIN_URL = "https://skins.ddnet.org/skin/community/";
 static constexpr const char *DEFAULT_DDSTATS_SKIN_URL = "https://skins.ddstats.tw/";
@@ -788,19 +786,10 @@ void CSkins::CSkinContainer::RequestLoad(ESettingsResourcePriority Priority)
 	// when quickly scrolling through lists or if a player with a new skin quickly joins and leaves.
 	if(m_State == EState::UNLOADED || m_State == EState::BACKGROUND_REQUESTED)
 	{
-		// 等待中的可见需求不能被稍后到达的预取请求降级。
-		if(m_State == EState::BACKGROUND_REQUESTED && !SettingsResourcePriorityCanUpgrade(Priority, m_LoadPriority))
-			Priority = m_LoadPriority;
-		if(ActiveSettingsTeePage(m_pSkins->GameClient()))
-		{
-			SetState(EState::BACKGROUND_REQUESTED, Priority);
+		const auto Request = ResolveLoadRequest(m_State, m_LoadPriority, Priority, ActiveSettingsTeePage(m_pSkins->GameClient()));
+		SetState(Request.m_State, Request.m_Priority);
+		if(Request.m_State == EState::BACKGROUND_REQUESTED)
 			TouchUsage();
-		}
-		else if(Priority == ESettingsResourcePriority::VISIBLE || Priority == ESettingsResourcePriority::PREFETCH)
-		{
-			const ESettingsResourcePriority DirectPriority = Priority;
-			SetState(EState::PENDING, DirectPriority);
-		}
 	}
 	else if(m_State == EState::PENDING ||
 		m_State == EState::LOADING ||
@@ -3296,15 +3285,15 @@ void CSkins::LoadSkinCatalogCaches()
 	{
 		try
 		{
-			auto pJob = std::make_shared<CSkinCatalogParseJob>(Catalog.m_Source, Storage());
+			auto pJob = std::make_shared<qm_skin_catalog::CLoadJob>(Catalog.m_Source, *Storage());
 			if(Engine()->TryAddJob(pJob))
 			{
 				Catalog.m_pParseJob = std::move(pJob);
 				continue;
 			}
 			// 任务池尚不可用时保留离线缓存，不因入队失败跳过磁盘数据。
-			SSkinCatalogSnapshot Snapshot;
-			if(LoadSkinCatalogCache(*Storage(), Catalog.m_Source, Snapshot))
+			qm_skin_catalog::SSnapshot Snapshot;
+			if(qm_skin_catalog::CLoadJob::ReadCache(*Storage(), Catalog.m_Source, Snapshot))
 				PublishSkinCatalog(Catalog, std::move(Snapshot));
 		}
 		catch(const std::bad_alloc &)
@@ -3323,85 +3312,6 @@ bool CSkins::SkinCatalogCachesPending() const
 	});
 }
 
-bool CSkins::LoadSkinCatalogCache(IStorage &Storage, const SSkinCatalogSource &Source, SSkinCatalogSnapshot &Snapshot, const IJob *pJob)
-{
-	CQmCheckedFileData Cache;
-	if(!Cache.Read(Storage, Source.m_CachePath.c_str(), IStorage::TYPE_SAVE, SKIN_CATALOG_MAX_BYTES))
-		return false;
-	return ParseSkinCatalogData(Source, Cache.Data(), Cache.Size(), Snapshot, pJob);
-}
-
-bool CSkins::ParseSkinCatalogData(const SSkinCatalogSource &Source, const void *pFileData, size_t FileSize,
-	SSkinCatalogSnapshot &Snapshot, const IJob *pJob, const SHA256_DIGEST *pResponseHash)
-{
-	if(pJob && pJob->State() == IJob::STATE_ABORTED)
-		return false;
-	if(pFileData == nullptr || FileSize == 0 || FileSize > SKIN_CATALOG_MAX_BYTES)
-		return false;
-	std::vector<qm_skin_catalog::SEntry> vEntries;
-	const char *pData = static_cast<const char *>(pFileData);
-	switch(Source.m_Format)
-	{
-	case qm_skin_catalog::EFormat::DDNET_JSON:
-		vEntries = qm_skin_catalog::ParseDdnetJson(pData, FileSize);
-		break;
-	case qm_skin_catalog::EFormat::DDSTATS_HTML:
-		vEntries = qm_skin_catalog::MakeCatalogEntries(
-			qm_skin_catalog::ParseDdStatsCatalogNames(std::string_view(pData, FileSize)),
-			Source.m_DisplaySources, Source.m_RequestSources);
-		break;
-	case qm_skin_catalog::EFormat::DIRECTORY_HTML:
-		vEntries = qm_skin_catalog::MakeCatalogEntries(
-			qm_skin_catalog::ParseDirectoryCatalogNames(std::string_view(pData, FileSize)),
-			Source.m_DisplaySources, Source.m_RequestSources);
-		break;
-	}
-	auto pEntries = std::make_shared<qm_skin_catalog::TEntryMap>();
-	pEntries->reserve(vEntries.size());
-	for(auto &Entry : vEntries)
-	{
-		if(pJob && pJob->State() == IJob::STATE_ABORTED)
-			return false;
-		if(!Entry.m_Name.empty() && CSkin::IsValidName(Entry.m_Name.c_str()))
-			qm_skin_catalog::MergeEntry(*pEntries, std::move(Entry));
-	}
-	if(pEntries->empty())
-		return false;
-	Snapshot.m_ContentHash = pResponseHash ? *pResponseHash : sha256(pFileData, FileSize);
-	Snapshot.m_pEntries = std::move(pEntries);
-	return true;
-}
-
-CSkins::CSkinCatalogParseJob::CSkinCatalogParseJob(SSkinCatalogSource Source, IStorage *pStorage) :
-	m_Source(std::move(Source)),
-	m_pStorage(pStorage)
-{
-	Abortable(true);
-}
-
-CSkins::CSkinCatalogParseJob::CSkinCatalogParseJob(SSkinCatalogSource Source, std::shared_ptr<IHttpRequest> pResponse) :
-	IJob(EPriority::BACKGROUND),
-	m_Source(std::move(Source)),
-	m_pResponse(std::move(pResponse))
-{
-	Abortable(true);
-}
-
-void CSkins::CSkinCatalogParseJob::Run()
-{
-	if(State() == STATE_ABORTED)
-		return;
-	if(m_pStorage)
-	{
-		LoadSkinCatalogCache(*m_pStorage, m_Source, m_Snapshot, this);
-		return;
-	}
-	unsigned char *pData = nullptr;
-	size_t Size = 0;
-	m_pResponse->Result(&pData, &Size);
-	ParseSkinCatalogData(m_Source, pData, Size, m_Snapshot, this, &m_pResponse->ResultSha256());
-}
-
 void CSkins::QueueSkinCatalogRequests()
 {
 	// 必须先验证缓存再决定是否发送条件请求，损坏的本地文件不能让服务端返回 304。
@@ -3414,7 +3324,7 @@ void CSkins::QueueSkinCatalogRequests()
 		Catalog.m_pRequest = HttpGetBoth(
 			Catalog.m_Source.m_Url.c_str(), Storage(), Catalog.m_Source.m_CachePath.c_str(), IStorage::TYPE_SAVE);
 		Catalog.m_pRequest->Timeout(CTimeout{10000, 30000, 8192, 10});
-		Catalog.m_pRequest->MaxResponseSize(SKIN_CATALOG_MAX_BYTES);
+		Catalog.m_pRequest->MaxResponseSize(qm_skin_catalog::CLoadJob::MAX_BYTES);
 		Catalog.m_pRequest->SkipByFileTime(Catalog.m_Snapshot.m_pEntries != nullptr);
 		Catalog.m_pRequest->ValidateBeforeOverwrite(true);
 		Catalog.m_pRequest->LogProgress(HTTPLOG::NONE);
@@ -3443,96 +3353,51 @@ void CSkins::ProcessSkinCatalogRequests()
 	}
 	for(SSkinCatalogRuntime &Catalog : m_vSkinCatalogs)
 	{
-		// 目录解析在 worker 完成，主线程只接管结果并发布，避免 HTTP 完成帧出现 10ms+ 解析停顿。
-		if(Catalog.m_pParseJob != nullptr)
+		if(Catalog.m_pParseJob)
 		{
 			if(!Catalog.m_pParseJob->Finished())
 				continue;
-			const bool ParseSuccess = Catalog.m_pParseJob->Success();
-			SSkinCatalogSnapshot Snapshot = Catalog.m_pParseJob->TakeSnapshot();
-			Catalog.m_pParseJob.reset();
-			// 解析成功后才提交临时 HTTP 文件；解析失败时由 Validation 析构丢弃临时文件，
-			// 不能覆盖已有的有效缓存。
-			bool CommitSuccess = false;
-			if(Catalog.m_pRequest != nullptr)
-			{
-				auto pRequest = std::move(Catalog.m_pRequest);
-				CHttpResponseValidation Validation(*pRequest);
-				if(ParseSuccess && Snapshot.m_pEntries)
-					CommitSuccess = Validation.Commit();
-			}
-			if(ParseSuccess && Snapshot.m_pEntries && CommitSuccess)
-				PublishSkinCatalog(Catalog, std::move(Snapshot));
+			auto pJob = std::move(Catalog.m_pParseJob);
+			if(pJob->Success())
+				PublishSkinCatalog(Catalog, pJob->TakeSnapshot());
 			else
 				log_warn("skins", "Failed to parse or commit skin catalog %s; keeping cached entries", Catalog.m_Source.m_Url.c_str());
 			continue;
 		}
 
-		if(Catalog.m_pRequest == nullptr || !Catalog.m_pRequest->Done())
+		auto &pRequest = Catalog.m_pRequest;
+		if(!pRequest || !pRequest->Done())
 			continue;
-		// 请求完成不等于 HTTP 成功：断网、TLS 失败或中止都会进入非 DONE 终态。
-		// 此时只能读取 CompletedStatusCode，StatusCode 会触发“Request not done”断言。
-		auto pRequest = std::exchange(Catalog.m_pRequest, nullptr);
 		const EHttpState RequestState = pRequest->State();
 		const int StatusCode = pRequest->CompletedStatusCode();
-		bool Success = false;
 		if(RequestState == EHttpState::DONE)
 		{
-			if(StatusCode == 200)
+			try
 			{
-				unsigned char *pData = nullptr;
-				size_t Size = 0;
-				pRequest->Result(&pData, &Size);
-				if(pData != nullptr && Size > 0 && Size <= SKIN_CATALOG_MAX_BYTES)
+				auto pPath = m_SkinCacheWrites.TryAcquire(Catalog.m_Source.m_CachePath.c_str());
+				if(!pPath)
+					continue;
+				auto pJob = std::make_shared<qm_skin_catalog::CLoadJob>(Catalog.m_Source, pRequest, Catalog.m_Snapshot, std::move(pPath));
+				if(Engine()->TryAddJob(pJob))
 				{
-					if(Catalog.m_Snapshot.m_pEntries && Catalog.m_Snapshot.m_ContentHash == pRequest->ResultSha256())
-					{
-						// 同一来源的完全相同正文已经解析成功，仍需按原流程提交临时文件。
-						CHttpResponseValidation Validation(*pRequest);
-						Success = Validation.Commit();
-					}
-					else
-					{
-						try
-						{
-							auto pJob = std::make_shared<CSkinCatalogParseJob>(Catalog.m_Source, pRequest);
-							if(Engine()->TryAddJob(pJob))
-							{
-								Catalog.m_pRequest = std::move(pRequest);
-								Catalog.m_pParseJob = std::move(pJob);
-								Success = true;
-							}
-						}
-						catch(const std::bad_alloc &)
-						{
-						}
-						if(!Success)
-						{
-							CHttpResponseValidation Validation(*pRequest);
-						}
-					}
-				}
-				else
-				{
-					CHttpResponseValidation Validation(*pRequest);
+					// 交接后只由任务处理响应。刷新、退出只撤回任务，不再接触 HTTP 文件。
+					pRequest.reset();
+					Catalog.m_pParseJob = std::move(pJob);
+					continue;
 				}
 			}
-			else
+			catch(const std::bad_alloc &)
 			{
-				CHttpResponseValidation Validation(*pRequest);
-				if(StatusCode == 304)
-					Success = Catalog.m_Snapshot.m_pEntries && Validation.Commit();
 			}
+			CHttpResponseValidation Discard(*pRequest);
 		}
-		if(!Success)
-		{
-			log_warn("skins", "Failed to load skin catalog %s (state=%d, HTTP %d); keeping cached entries",
-				Catalog.m_Source.m_Url.c_str(), (int)RequestState, StatusCode);
-		}
+		pRequest.reset();
+		log_warn("skins", "Failed to load skin catalog %s (state=%d, HTTP %d); keeping cached entries",
+			Catalog.m_Source.m_Url.c_str(), (int)RequestState, StatusCode);
 	}
 }
 
-void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapshot &&Snapshot)
+void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, qm_skin_catalog::SSnapshot &&Snapshot)
 {
 	if(!Snapshot.m_pEntries || Catalog.m_Snapshot.m_ContentHash == Snapshot.m_ContentHash)
 		return;

@@ -36,6 +36,28 @@ static CImageInfo MakeTestSkinImage(size_t Width, size_t Height, CImageInfo::EIm
 	return Image;
 }
 
+TEST(Skins, TeePageDefersVisibleAndPrefetchRequestsWithoutDowngradingQueuedRows)
+{
+	using CContainer = CSkins::CSkinContainer;
+	using EState = CContainer::EState;
+	using EPriority = ESettingsResourcePriority;
+	for(const auto Priority : {EPriority::VISIBLE, EPriority::PREFETCH})
+	{
+		const auto Queued = CContainer::ResolveLoadRequest(EState::UNLOADED, EPriority::BACKGROUND, Priority, true);
+		EXPECT_EQ(Queued.m_State, EState::BACKGROUND_REQUESTED);
+		EXPECT_EQ(Queued.m_Priority, Priority);
+		const auto OutsidePage = CContainer::ResolveLoadRequest(EState::UNLOADED, EPriority::BACKGROUND, Priority, false);
+		EXPECT_EQ(OutsidePage.m_State, EState::PENDING);
+		EXPECT_EQ(OutsidePage.m_Priority, Priority);
+	}
+	const auto Later = CContainer::ResolveLoadRequest(EState::BACKGROUND_REQUESTED, EPriority::VISIBLE, EPriority::PREFETCH, true);
+	EXPECT_EQ(Later.m_State, EState::BACKGROUND_REQUESTED);
+	EXPECT_EQ(Later.m_Priority, EPriority::VISIBLE);
+	const auto Promoted = CContainer::ResolveLoadRequest(EState::BACKGROUND_REQUESTED, EPriority::PREFETCH, EPriority::VISIBLE, false);
+	EXPECT_EQ(Promoted.m_State, EState::PENDING);
+	EXPECT_EQ(Promoted.m_Priority, EPriority::VISIBLE);
+}
+
 TEST(Skins, UsageTrackingSkipsAlwaysLoadedStates)
 {
 	using EState = CSkins::CSkinContainer::EState;

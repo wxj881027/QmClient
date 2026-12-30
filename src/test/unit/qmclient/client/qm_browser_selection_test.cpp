@@ -606,3 +606,27 @@ TEST(BrowserSelection, UnversionedOrRepublishedRowsAreReclassifiedAfterSourceRep
 	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
 	EXPECT_EQ(Rows.size(), 0U);
 }
+
+TEST(BrowserRow, PreviewUsesClassicDefaultOnlyForSevenPartClientsWithoutAClassicName)
+{
+	CServerInfo::CClient Client{};
+	EXPECT_EQ(CQmBrowserPlayerRow::Preview(Client).m_pSkin, nullptr);
+	str_copy(Client.m_aaSkin7[protocol7::SKINPART_BODY], "standard");
+	Client.m_CustomSkinColors = true;
+	Client.m_CustomSkinColorBody = 123;
+	Client.m_CustomSkinColorFeet = 456;
+	const auto Fallback = CQmBrowserPlayerRow::Preview(Client);
+	EXPECT_STREQ(Fallback.m_pSkin, "default");
+	EXPECT_FALSE(Fallback.m_CustomColors);
+	EXPECT_FALSE(Fallback.m_Interactive);
+	EXPECT_EQ(Fallback.m_Body, 0);
+	EXPECT_EQ(Fallback.m_Feet, 0);
+
+	str_copy(Client.m_aSkin, "bluekitty");
+	const auto Classic = CQmBrowserPlayerRow::Preview(Client);
+	EXPECT_STREQ(Classic.m_pSkin, "bluekitty");
+	EXPECT_TRUE(Classic.m_Interactive);
+	EXPECT_TRUE(Classic.m_CustomColors);
+	EXPECT_EQ(Classic.m_Body, 123);
+	EXPECT_EQ(Classic.m_Feet, 456);
+}

@@ -16,7 +16,7 @@
 #include <game/client/component.h>
 #include <game/client/components/qmclient/recent_tee_skins.h>
 #include <game/client/components/qmclient/settings_resource_preview.h>
-#include <game/client/components/qmclient/skin_catalog_parse.h>
+#include <game/client/components/qmclient/skin_catalog_job.h>
 #include <game/client/components/qmclient/skin_download_session.h>
 #include <game/client/components/qmclient/skin_load_budget.h>
 #include <game/client/components/qmclient/skin_name_index.h>
@@ -197,6 +197,18 @@ public:
 		static bool SettingsResourcePriorityCanUpgrade(ESettingsResourcePriority Priority, ESettingsResourcePriority CurrentPriority)
 		{
 			return static_cast<int>(Priority) > static_cast<int>(CurrentPriority);
+		}
+		struct SLoadRequest
+		{
+			EState m_State;
+			ESettingsResourcePriority m_Priority;
+		};
+
+		// 可见和预取需求在皮肤页统一排队。滚动产生的预取不允许已可见的请求降级。
+		static SLoadRequest ResolveLoadRequest(EState State, ESettingsResourcePriority Existing, ESettingsResourcePriority Requested, bool TeeSettingsActive)
+		{
+			const auto Priority = State == EState::BACKGROUND_REQUESTED && !SettingsResourcePriorityCanUpgrade(Requested, Existing) ? Existing : Requested;
+			return {TeeSettingsActive || Priority == ESettingsResourcePriority::BACKGROUND ? EState::BACKGROUND_REQUESTED : EState::PENDING, Priority};
 		}
 		static SUsageTrackingUpdate UsageTrackingUpdate(EState State, bool AlwaysLoaded, bool HasUsageEntry)
 		{
@@ -1105,21 +1117,6 @@ private:
 		std::unordered_map<std::string, size_t> m_EntryByKey;
 	};
 
-	struct SSkinCatalogSource
-	{
-		std::string m_Url;
-		std::string m_CachePath;
-		qm_skin_catalog::EFormat m_Format = qm_skin_catalog::EFormat::DIRECTORY_HTML;
-		ESkinSourceMask m_DisplaySources = ESkinSourceMask::NONE;
-		ESkinSourceMask m_RequestSources = ESkinSourceMask::NONE;
-	};
-
-	struct SSkinCatalogSnapshot
-	{
-		std::optional<SHA256_DIGEST> m_ContentHash;
-		std::shared_ptr<const qm_skin_catalog::TEntryMap> m_pEntries;
-	};
-
 	// 目录合并游标与发布的只读快照共享节点，网络更新不会悬空正在读取的旧版本。
 	struct SSkinCatalogMerge
 	{
@@ -1128,37 +1125,15 @@ private:
 		bool m_Superseded = false;
 	};
 
-	// 磁盘与已完成的 HTTP 响应使用同一解析路径。作业不引用皮肤容器；
-	// 刷新撤回旧任务时，响应正文仍由工作线程持有到解析结束。
-	class CSkinCatalogParseJob : public IJob
-	{
-	public:
-		CSkinCatalogParseJob(SSkinCatalogSource Source, IStorage *pStorage);
-		CSkinCatalogParseJob(SSkinCatalogSource Source, std::shared_ptr<IHttpRequest> pResponse);
-
-		SSkinCatalogSnapshot TakeSnapshot() { return std::move(m_Snapshot); }
-		bool Success() const { return State() == STATE_DONE && m_Snapshot.m_pEntries; }
-
-	protected:
-		void Run() override;
-
-	private:
-		SSkinCatalogSource m_Source;
-		IStorage *m_pStorage = nullptr;
-		std::shared_ptr<IHttpRequest> m_pResponse;
-		SSkinCatalogSnapshot m_Snapshot;
-	};
-
 	struct SSkinCatalogRuntime
 	{
-		SSkinCatalogSource m_Source;
-		SSkinCatalogSnapshot m_Snapshot;
+		qm_skin_catalog::SSource m_Source;
+		qm_skin_catalog::SSnapshot m_Snapshot;
 		std::shared_ptr<IHttpRequest> m_pRequest;
-		std::shared_ptr<CSkinCatalogParseJob> m_pParseJob;
+		std::shared_ptr<qm_skin_catalog::CLoadJob> m_pParseJob;
 		bool m_RequestIssued = false;
 	};
 
-	static bool ParseSkinCatalogData(const SSkinCatalogSource &Source, const void *pFileData, size_t FileSize, SSkinCatalogSnapshot &Snapshot, const IJob *pJob = nullptr, const SHA256_DIGEST *pResponseHash = nullptr);
 	void LoadSkinFinish(CSkinContainer *pSkinContainer, CSkinLoadData &Data);
 	bool BeginSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &Data);
 	void RecordPublishedSkinSource(CSkinContainer *pSkinContainer, std::optional<time_t> Modified);
@@ -1201,9 +1176,8 @@ private:
 	void ProcessSkinDirectoryScanJob();
 	void BuildSkinCatalogSources();
 	void LoadSkinCatalogCaches();
-	static bool LoadSkinCatalogCache(IStorage &Storage, const SSkinCatalogSource &Source, SSkinCatalogSnapshot &Snapshot, const IJob *pJob = nullptr);
 	bool SkinCatalogCachesPending() const;
-	void PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapshot &&Snapshot);
+	void PublishSkinCatalog(SSkinCatalogRuntime &Catalog, qm_skin_catalog::SSnapshot &&Snapshot);
 	void QueueSkinCatalogRequests();
 	void ProcessSkinCatalogRequests();
 	void RefreshSkinCatalogSourceMasks();

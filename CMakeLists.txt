@@ -4551,6 +4551,8 @@ if(CLIENT)
     QmUi/QmScreenshotEditor.h
     components/qmclient/scripting.cpp
     components/qmclient/scripting.h
+    components/qmclient/skin_catalog_job.cpp
+    components/qmclient/skin_catalog_job.h
     components/qmclient/skin_download_session.h
     components/qmclient/skin_name_index.h
     components/qmclient/skin_part_plan.h
@@ -7154,6 +7156,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/screenshot_image_job.cpp
     src/game/client/components/important_alert.cpp
     src/game/client/components/qmclient/watermark_compositor.cpp
+    src/game/client/components/qmclient/skin_catalog_job.cpp
     src/game/client/components/qmclient/skin_source_job.cpp
     src/game/client/components/qmclient/skin_source_registry.cpp
     src/game/client/components/qmclient/scripting/impl.cpp

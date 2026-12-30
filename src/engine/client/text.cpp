@@ -7097,7 +7097,9 @@ public:
 		const auto View = TextEffectView(TextContainer, X, Y);
 		auto Submit = TextEffectSubmit(View, Tint, Outline);
 		auto Grid = CTextGridBatch(Columns, Rows, Graphics()->TextGridVectors(), [&](STextGridView GridView) { Submit({}, GridView); });
-		auto Batch = CTextEffectBatch(m_vTextEffectQuads, Submit);
+		const size_t CellsPerGlyph = std::clamp(Columns, 1, 8) * std::clamp(Rows, 1, 8);
+		const size_t ExpectedQuads = pGlyphFill && !Grid.Supported() ? std::min(vQuads.size(), CTextEffectBatch<decltype(Submit)>::MAX_QUADS) * CellsPerGlyph : 0;
+		auto Batch = CTextEffectBatch(m_vTextEffectQuads, Submit, ExpectedQuads);
 		for(size_t QuadIndex = 0; QuadIndex < vQuads.size(); ++QuadIndex)
 		{
 			const auto &Glyph = vQuads[QuadIndex];

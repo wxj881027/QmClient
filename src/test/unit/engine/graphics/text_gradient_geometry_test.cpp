@@ -316,3 +316,18 @@ TEST(TextGradientGeometry, EmptyAtlasPointKeepsOneRecordAndDoesNotCollapseRealGl
 	Draw();
 	EXPECT_EQ(vOutput.size(), 65u);
 }
+
+TEST(TextGradientGeometry, RevealAllocatesOnFirstVisibleCellAndCapsItsReservationAtOneBatch)
+{
+	std::vector<STextCharQuad> vScratch;
+	auto Batch = CTextEffectBatch(vScratch, [](std::span<STextCharQuad>) {}, 1000000u);
+	EXPECT_EQ(vScratch.capacity(), 0u);
+	Batch.Append();
+	const auto *pFirst = vScratch.data();
+	EXPECT_EQ(vScratch.capacity(), decltype(Batch)::MAX_QUADS);
+	Batch.Flush();
+	for(size_t i = 0; i < decltype(Batch)::MAX_QUADS; ++i)
+		Batch.Append();
+	EXPECT_EQ(vScratch.data(), pFirst);
+	Batch.Flush();
+}

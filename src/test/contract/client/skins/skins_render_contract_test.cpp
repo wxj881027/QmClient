@@ -39,13 +39,6 @@ TEST(SkinsContract, ManagedTeeRenderInfoDefersUnloadedSkinInsteadOfApplyingFallb
 	EXPECT_EQ(RefreshSkinBody.find("TeeInfo.Apply(m_Skins.Find("), std::string::npos);
 }
 
-TEST(SkinsContract, BrowserPreviewUsesDefaultSixSkin)
-{
-	const std::string BrowserSource = ReadTestSourceFile("src/game/client/components/menus_browser.cpp");
-	EXPECT_EQ(BrowserSource.find("m_Skins7.FindSkinPart"), std::string::npos);
-	EXPECT_NE(BrowserSource.find("GetTeeRenderInfo(vec2(Skin.w, Skin.h), \"default\", false, 0, 0)"), std::string::npos);
-}
-
 TEST(SkinsContract, StreamerSkinPrivacyStateChangesRefreshActiveManagedClientsImmediately)
 {
 	const std::string Source = ReadTestSourceFile("src/game/client/gameclient.cpp");

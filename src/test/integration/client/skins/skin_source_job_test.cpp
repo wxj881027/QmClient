@@ -4,6 +4,7 @@
 #include <engine/http.h>
 #include <engine/storage.h>
 
+#include <game/client/components/qmclient/skin_catalog_job.h>
 #include <game/client/components/qmclient/skin_pixel_prepare.h>
 #include <game/client/components/qmclient/skin_source_job.h>
 #include <game/client/components/skins.h>
@@ -94,6 +95,24 @@ namespace
 			m_Condition.notify_all();
 		}
 	};
+	class CTestCatalogRequest final : public CTestSkinRequest
+	{
+	public:
+		using CTestSkinRequest::CTestSkinRequest;
+		CPrepareBarrier *m_pRenameBarrier = nullptr;
+		bool m_FailRename = false;
+
+		void MarkConditional() { m_IfModifiedSince = 1; }
+
+	protected:
+		int RenameResponseFile(bool AllowDestinationRemoval) override
+		{
+			if(m_FailRename || (m_pRenameBarrier && !m_pRenameBarrier->Enter()))
+				return -1;
+			return IHttpRequest::RenameResponseFile(AllowDestinationRemoval);
+		}
+	};
+
 	thread_local CPrepareBarrier *s_pPrepareBarrier = nullptr;
 
 	// 预处理边界调用真实精灵提取，HasData 必须对应预备纹理而非只有解码像素。
@@ -239,6 +258,102 @@ protected:
 		return Red;
 	}
 };
+
+class SkinCatalogJob : public SkinSourceJob
+{
+protected:
+	const qm_skin_catalog::SSource m_Source{"https://skins.test/catalog", "downloadedskins/test skin.png", qm_skin_catalog::EFormat::DDNET_JSON};
+
+	std::shared_ptr<CTestCatalogRequest> Catalog(const std::string &Body, int Status = 200)
+	{
+		auto pRequest = std::make_shared<CTestCatalogRequest>(m_pStorage.get());
+		if(Status == 304)
+			pRequest->MarkConditional();
+		pRequest->Finish(std::vector<uint8_t>(Body.begin(), Body.end()), Status);
+		return pRequest;
+	}
+
+	std::shared_ptr<qm_skin_catalog::CLoadJob> Start(const std::shared_ptr<CTestCatalogRequest> &pRequest, const qm_skin_catalog::SSnapshot &Previous = {})
+	{
+		auto pJob = std::make_shared<qm_skin_catalog::CLoadJob>(m_Source, pRequest, Previous, m_CacheWrites.TryAcquire(m_Source.m_CachePath.c_str()));
+		EXPECT_TRUE(m_Pool.TryAdd(pJob));
+		return pJob;
+	}
+
+	static constexpr auto VALID = R"({"skins":[{"name":"cat","type":"normal","date":"2025-01-02","creator":"Alice"}]})";
+};
+
+TEST_F(SkinCatalogJob, FreshIdenticalAndNotModifiedRepliesShareOnlyValidatedEntries)
+{
+	auto pFirst = Start(Catalog(VALID));
+	ASSERT_TRUE(WaitForJobFinished(*pFirst));
+	ASSERT_TRUE(pFirst->Success());
+	const auto First = pFirst->TakeSnapshot();
+	ASSERT_EQ(First.m_pEntries->size(), 1u);
+	EXPECT_EQ(First.m_pEntries->begin()->second.m_Name, "cat");
+	for(const int Status : {200, 304})
+	{
+		auto pJob = Start(Catalog(Status == 304 ? "" : VALID, Status), First);
+		ASSERT_TRUE(WaitForJobFinished(*pJob));
+		ASSERT_TRUE(pJob->Success());
+		EXPECT_EQ(pJob->TakeSnapshot().m_pEntries, First.m_pEntries);
+	}
+	qm_skin_catalog::SSnapshot Disk;
+	ASSERT_TRUE(qm_skin_catalog::CLoadJob::ReadCache(*m_pStorage, m_Source, Disk));
+	EXPECT_EQ(Disk.m_ContentHash, First.m_ContentHash);
+}
+
+TEST_F(SkinCatalogJob, RejectedRepliesAndRenameFailuresPreservePreviousCache)
+{
+	auto pFirst = Start(Catalog(VALID));
+	ASSERT_TRUE(WaitForJobFinished(*pFirst));
+	ASSERT_TRUE(pFirst->Success());
+	const auto Previous = pFirst->TakeSnapshot();
+	auto pFailedRename = Catalog(VALID);
+	pFailedRename->m_FailRename = true;
+	auto pCanceled = Catalog(VALID);
+	pCanceled->Abort();
+	for(const auto &pRequest : {Catalog("invalid"), Catalog(VALID, 404), pFailedRename, pCanceled})
+	{
+		auto pJob = Start(pRequest, Previous);
+		ASSERT_TRUE(WaitForJobFinished(*pJob));
+		EXPECT_FALSE(pJob->Success());
+		EXPECT_EQ(pRequest->State(), EHttpState::ERROR);
+		EXPECT_FALSE(m_CacheWrites.HasPending());
+		qm_skin_catalog::SSnapshot Disk;
+		ASSERT_TRUE(qm_skin_catalog::CLoadJob::ReadCache(*m_pStorage, m_Source, Disk));
+		EXPECT_EQ(Disk.m_ContentHash, Previous.m_ContentHash);
+	}
+}
+
+TEST_F(SkinCatalogJob, NotModifiedNeedsAValidatedSnapshot)
+{
+	auto pJob = Start(Catalog("", 304));
+	ASSERT_TRUE(WaitForJobFinished(*pJob));
+	EXPECT_FALSE(pJob->Success());
+	EXPECT_FALSE(m_CacheWrites.HasPending());
+}
+
+TEST_F(SkinCatalogJob, RefreshCannotOvertakeACacheReplaceAlreadyInProgress)
+{
+	auto pRequest = Catalog(VALID);
+	pRequest->m_pRenameBarrier = &m_Barrier;
+	auto pJob = Start(pRequest);
+	ASSERT_TRUE(m_Barrier.WaitUntilEntered());
+	EXPECT_TRUE(pJob->Abort());
+	EXPECT_FALSE(m_CacheWrites.TryAcquire(m_Source.m_CachePath.c_str()));
+	m_Barrier.Release();
+	ASSERT_TRUE(WaitForJobFinished(*pJob));
+	EXPECT_FALSE(pJob->Success());
+	EXPECT_FALSE(m_CacheWrites.HasPending());
+	const char *pNewer = R"({"skins":[{"name":"dog","type":"normal","date":"2025-01-02","creator":"Bob"}]})";
+	auto pReplacement = Start(Catalog(pNewer));
+	ASSERT_TRUE(WaitForJobFinished(*pReplacement));
+	ASSERT_TRUE(pReplacement->Success());
+	qm_skin_catalog::SSnapshot Disk;
+	ASSERT_TRUE(qm_skin_catalog::CLoadJob::ReadCache(*m_pStorage, m_Source, Disk));
+	EXPECT_EQ(Disk.m_pEntries->begin()->second.m_Name, "dog");
+}
 
 TEST_F(SkinSourceJob, ValidCachePublishesPreparedTextures)
 {
