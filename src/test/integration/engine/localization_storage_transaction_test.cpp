@@ -38,7 +38,7 @@ namespace
 		char *ReadFileStr(const char *pName, int Type) override { return m_Storage.ReadFileStr(pName, Scoped(Type)); }
 		bool RetrieveTimes(const char *pName, int Type, time_t *pCreated, time_t *pModified) override { return m_Storage.RetrieveTimes(pName, Scoped(Type), pCreated, pModified); }
 		bool CalculateHashes(const char *pName, int Type, SHA256_DIGEST *pSha, unsigned *pCrc) override { return m_Storage.CalculateHashes(pName, Scoped(Type), pSha, pCrc); }
-		bool FindFile(const char *pName, const char *pPath, int Type, char *pBuffer, int Size) override { return m_Storage.FindFile(pName, pPath, Scoped(Type), pBuffer, Size); }
+		bool FindFile(const char *pName, const char *pPath, int Type, char *pBuffer, int Size, const std::function<bool()> &Cancelled) override { return m_Storage.FindFile(pName, pPath, Scoped(Type), pBuffer, Size, Cancelled); }
 		size_t FindFiles(const char *pName, const char *pPath, int Type, std::set<std::string> *pEntries) override { return m_Storage.FindFiles(pName, pPath, Scoped(Type), pEntries); }
 		bool RemoveFile(const char *pName, int Type) override { return m_Storage.RemoveFile(pName, Scoped(Type)); }
 		bool RemoveFolder(const char *pName, int Type) override { return m_Storage.RemoveFolder(pName, Scoped(Type)); }

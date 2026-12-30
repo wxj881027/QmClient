@@ -8,6 +8,7 @@
 #include <base/hash.h>
 #include <base/types.h>
 
+#include <functional>
 #include <vector>
 
 enum
@@ -23,6 +24,11 @@ class IMap : public IInterface
 public:
 	virtual int GetDataSize(int Index) const = 0;
 	virtual void *GetData(int Index) = 0;
+	// 和 GetData 一样由地图持有数据，取消时允许后续加载重新读取。
+	virtual void *PrepareData(int Index, const std::function<bool()> &Cancelled)
+	{
+		return Cancelled && Cancelled() ? nullptr : GetData(Index);
+	}
 	// 独立持有的 v4 压缩块可交给后台解码；缓存和需经过地图处理器的块走 GetData。
 	virtual bool CanReadCompressedData(int) const { return false; }
 	virtual bool ReadCompressedData(int, std::vector<unsigned char> &) { return false; }

@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -73,7 +74,7 @@ public:
 	CCollision();
 	~CCollision();
 
-	void Init(CLayers *pLayers);
+	bool Init(CLayers *pLayers, const std::function<bool()> &Cancelled = {});
 	void AdoptPrepared(CCollision &&Prepared, CLayers *pLayers);
 	void Unload();
 	void FillAntibot(CAntibotMapData *pMapData) const;

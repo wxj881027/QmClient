@@ -797,7 +797,7 @@ TEST_F(MapImageStream, CancellingShortReadSkipsRetry)
 TEST_F(MapImageStream, ShortenedProcessorOutputCannotPublishOriginalDimensions)
 {
 	ASSERT_NO_FATAL_FAILURE(Prepare(2, 1));
-	m_pReader->AddDataProcessor(0, [](void *pData, size_t) {
+	m_pReader->AddDataProcessor(0, [](void *pData, size_t, const std::function<bool()> &) {
 		return std::make_pair(pData, size_t{4});
 	});
 	CMapImageDecodeJob Job(m_pStorage.get(), "processed", false);
@@ -831,7 +831,7 @@ TEST_F(MapImageStream, TransferReappliesProcessorOnNextReadAndKeepsDeclaredSize)
 {
 	ASSERT_NO_FATAL_FAILURE(Prepare(2, 1));
 	int Calls = 0;
-	m_pReader->AddDataProcessor(0, [&Calls](void *pData, size_t) {
+	m_pReader->AddDataProcessor(0, [&Calls](void *pData, size_t, const std::function<bool()> &) {
 		*static_cast<uint8_t *>(pData) = static_cast<uint8_t>(++Calls);
 		return std::make_pair(pData, size_t{4});
 	});
@@ -946,7 +946,7 @@ TEST(MapImageDecode, ProcessedMapBlocksUseTheMapReader)
 
 	CDataFileReader Reader;
 	ASSERT_TRUE(Reader.Open(pStorage.get(), "processed.map", IStorage::TYPE_SAVE));
-	Reader.AddDataProcessor(Index, [](void *pData, size_t Size) {
+	Reader.AddDataProcessor(Index, [](void *pData, size_t Size, const std::function<bool()> &) {
 		*static_cast<unsigned char *>(pData) = 2;
 		return std::make_pair(pData, Size);
 	});
@@ -981,7 +981,7 @@ TEST(MapImageDecode, EmbeddedBlockWithProcessorFallsBackToProcessedPixels)
 
 	auto pReader = std::make_shared<CDataFileReader>();
 	ASSERT_TRUE(pReader->Open(pStorage.get(), "processed-image.map", IStorage::TYPE_SAVE));
-	pReader->AddDataProcessor(Index, [](void *pData, size_t) {
+	pReader->AddDataProcessor(Index, [](void *pData, size_t, const std::function<bool()> &) {
 		*static_cast<unsigned char *>(pData) = 2;
 		return std::make_pair(pData, size_t{4});
 	});

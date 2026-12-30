@@ -229,7 +229,7 @@ protected:
 				char aPath[IO_MAX_PATH_LENGTH];
 				char aFilename[IO_MAX_PATH_LENGTH];
 				str_format(aFilename, sizeof(aFilename), "%s.map", m_SearchMap.c_str());
-				if(m_pStorage->FindFile(aFilename, "maps", IStorage::TYPE_ALL, aPath, sizeof(aPath)))
+				if(m_pStorage->FindFile(aFilename, "maps", IStorage::TYPE_ALL, aPath, sizeof(aPath), Options.m_Cancelled))
 					LoadCandidate(aPath);
 			}
 		}

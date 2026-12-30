@@ -22,11 +22,12 @@ public:
 	bool Prepare(IMap &Map, const std::function<bool()> &Cancelled)
 	{
 		if(!m_Layers.InitForTransfer(&Map, false, Cancelled))
+		{
+			m_Collision.Unload();
 			return false;
-		m_Collision.Init(&m_Layers);
-		if(!Cancelled())
+		}
+		if(m_Collision.Init(&m_Layers, Cancelled))
 			return true;
-		m_Collision.Unload();
 		m_Layers.Unload();
 		return false;
 	}
@@ -35,7 +36,7 @@ public:
 
 	bool AdoptInto(IMap *pMap, CLayers &Layers, CCollision &Collision)
 	{
-		if(!pMap || m_Layers.Map() != pMap)
+		if(!pMap || m_Layers.Map() != pMap || m_Collision.Layers() != &m_Layers)
 			return false;
 		Layers = std::exchange(m_Layers, CLayers{});
 		Collision.AdoptPrepared(std::move(m_Collision), &Layers);

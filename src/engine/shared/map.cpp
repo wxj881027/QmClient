@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
+#include <memory>
 
 namespace
 {
@@ -60,6 +61,13 @@ void *CMap::GetData(int Index)
 	if(!DataBlockFitsBudget(m_DataFile, Index))
 		return nullptr;
 	return m_DataFile.GetData(Index);
+}
+
+void *CMap::PrepareData(int Index, const std::function<bool()> &Cancelled)
+{
+	if(!DataBlockFitsBudget(m_DataFile, Index))
+		return nullptr;
+	return m_DataFile.PrepareData(Index, Cancelled);
 }
 
 void *CMap::GetDataSwapped(int Index)
@@ -461,11 +469,13 @@ int CMap::Size() const
 	return m_DataFile.Size();
 }
 
-bool CMap::ValidateTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize)
+bool CMap::ValidateTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize, const std::function<bool()> &Cancelled)
 {
 	size_t DestIndex = 0;
 	for(size_t SrcIndex = 0; SrcIndex < SrcSize; ++SrcIndex)
 	{
+		if((SrcIndex & 4095) == 0 && Cancelled && Cancelled())
+			return false;
 		if(DestIndex == DestSize)
 		{
 			log_error("map/load", "Too much tile layer data (read %" PRIzu ", total %" PRIzu ").", SrcIndex, SrcSize);
@@ -488,28 +498,26 @@ bool CMap::ValidateTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize)
 	return true;
 }
 
-void CMap::ExtractValidatedTiles(CTile *pDest, size_t DestSize, const CTile *pSrc, size_t SrcSize)
+bool CMap::ExtractValidatedTiles(CTile *pDest, size_t DestSize, const CTile *pSrc, size_t SrcSize, const std::function<bool()> &Cancelled)
 {
 	size_t DestIndex = 0;
 	for(size_t SrcIndex = 0; SrcIndex < SrcSize; ++SrcIndex)
 	{
-		for(unsigned Counter = 0; Counter <= pSrc[SrcIndex].m_Skip && DestIndex < DestSize; Counter++)
-		{
-			pDest[DestIndex].m_Index = pSrc[SrcIndex].m_Index;
-			pDest[DestIndex].m_Flags = pSrc[SrcIndex].m_Flags;
-			pDest[DestIndex].m_Skip = 0;
-			pDest[DestIndex].m_MustBe0 = 0;
-			DestIndex++;
-		}
+		if((SrcIndex & 1023) == 0 && Cancelled && Cancelled())
+			return false;
+		const CTile &Source = pSrc[SrcIndex];
+		const size_t Run = std::min(static_cast<size_t>(Source.m_Skip) + 1, DestSize - DestIndex);
+		std::fill_n(pDest + DestIndex, Run, CTile{Source.m_Index, Source.m_Flags, 0, 0});
+		DestIndex += Run;
 	}
+	return true;
 }
 
 bool CMap::ExtractTiles(CTile *pDest, size_t DestSize, const CTile *pSrc, size_t SrcSize)
 {
 	if(!ValidateTileskip(DestSize, pSrc, SrcSize))
 		return false;
-	ExtractValidatedTiles(pDest, DestSize, pSrc, SrcSize);
-	return true;
+	return ExtractValidatedTiles(pDest, DestSize, pSrc, SrcSize);
 }
 
 CTile *CMap::DecodeTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize, const std::function<void *(size_t)> &Allocate)
@@ -517,18 +525,17 @@ CTile *CMap::DecodeTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize, 
 	return DecodeTileskip(DestSize, pSrc, SrcSize, Allocate, std::numeric_limits<size_t>::max());
 }
 
-CTile *CMap::DecodeTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize, const std::function<void *(size_t)> &Allocate, size_t MaxBytes)
+CTile *CMap::DecodeTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize, const std::function<void *(size_t)> &Allocate, size_t MaxBytes, const std::function<bool()> &Cancelled)
 {
-	if(DestSize == 0 || DestSize > MaxBytes / sizeof(CTile) || !ValidateTileskip(DestSize, pSrc, SrcSize))
+	if(DestSize == 0 || DestSize > MaxBytes / sizeof(CTile) || !ValidateTileskip(DestSize, pSrc, SrcSize, Cancelled))
 		return nullptr;
-	CTile *pTiles = static_cast<CTile *>(Allocate ? Allocate(DestSize * sizeof(CTile)) : malloc(DestSize * sizeof(CTile)));
+	std::unique_ptr<CTile, decltype(&free)> pTiles(static_cast<CTile *>(Allocate ? Allocate(DestSize * sizeof(CTile)) : malloc(DestSize * sizeof(CTile))), free);
 	if(pTiles == nullptr)
 	{
 		log_error("map/load", "Failed to allocate memory for tile layer data (tiles %" PRIzu ").", DestSize);
 		return nullptr;
 	}
-	ExtractValidatedTiles(pTiles, DestSize, pSrc, SrcSize);
-	return pTiles;
+	return ExtractValidatedTiles(pTiles.get(), DestSize, pSrc, SrcSize, Cancelled) ? pTiles.release() : nullptr;
 }
 
 bool CMap::ValidateMapVersion(CDataFileReader &NewDataFile)
@@ -910,7 +917,8 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 	// 保留可选层的惰性失败，声明长度不足或超预算的块无需分配或解压。
 	if(DataOversized || static_cast<size_t>(NewDataFile.GetDataSize(DataIndex)) < MinInputSize)
 		MaxInputSize = 0;
-	NewDataFile.AddDataProcessor(DataIndex, MaxInputSize, [LayerVersion, TileSize, LayerType, GroupIndex, LayerIndex, TilemapCount, TilemapSize](void *pData, size_t Size) -> std::pair<void *, size_t> {
+	NewDataFile.AddDataProcessor(DataIndex, MaxInputSize, [LayerVersion, TileSize, LayerType, GroupIndex, LayerIndex, TilemapCount, TilemapSize](void *pData, size_t Size, const std::function<bool()> &Cancelled) -> std::pair<void *, size_t> {
+		std::unique_ptr<void, decltype(&free)> pRaw(pData, free);
 		const size_t SavedTilesSize = Size / TileSize;
 		if(LayerVersion >= 4)
 		{
@@ -920,7 +928,6 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 			{
 				log_error("map/load", "Layer %d in group %d uses tileskip but this is only supported for tiles and game layers.",
 					LayerIndex, GroupIndex);
-				free(pData);
 				return std::make_pair(nullptr, 0);
 			}
 			auto *pSource = static_cast<CTile *>(pData);
@@ -928,19 +935,16 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 			// 校验全部记录后复用原块，逻辑长度不包含旧格式允许的不足一条的尾字节。
 			if(SavedTilesSize == TilemapCount)
 			{
-				if(!ValidateTileskip(TilemapCount, pSource, SavedTilesSize))
-				{
-					free(pData);
+				if(!ValidateTileskip(TilemapCount, pSource, SavedTilesSize, Cancelled))
 					return std::make_pair(nullptr, 0);
-				}
 				pSource[TilemapCount - 1].m_Skip = 0;
-				return std::make_pair(pSource, TilemapSize);
+				return std::make_pair(pRaw.release(), TilemapSize);
 			}
-			CTile *pTiles = DecodeTileskip(TilemapCount, pSource, SavedTilesSize, {}, MAX_DATA_SIZE);
-			free(pData);
-			if(pTiles == nullptr)
+			CTile *pTiles = DecodeTileskip(TilemapCount, pSource, SavedTilesSize, {}, MAX_DATA_SIZE, Cancelled);
+			if(!pTiles)
 			{
-				log_error("map/load", "Failed to extract tiles of layer %d in group %d.", LayerIndex, GroupIndex);
+				if(!Cancelled || !Cancelled())
+					log_error("map/load", "Failed to extract tiles of layer %d in group %d.", LayerIndex, GroupIndex);
 				return std::make_pair(nullptr, 0);
 			}
 			return std::make_pair(pTiles, TilemapSize);
@@ -949,7 +953,6 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 		{
 			log_error("map/load", "Tile data of layer %d in group %d is truncated (got %" PRIzu ", wanted %" PRIzu ").",
 				LayerIndex, GroupIndex, SavedTilesSize, TilemapCount);
-			free(pData);
 			return std::make_pair(nullptr, 0);
 		}
 		else if(LayerType == LAYERTYPE_TILES || LayerType == LAYERTYPE_GAME || LayerType == LAYERTYPE_FRONT)
@@ -957,18 +960,18 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 			const CTile *pTileData = static_cast<const CTile *>(pData);
 			for(size_t TileIndex = 0; TileIndex < TilemapCount; ++TileIndex)
 			{
+				if((TileIndex & 4095) == 0 && Cancelled && Cancelled())
+					return std::make_pair(nullptr, 0);
 				if(pTileData[TileIndex].m_Skip != 0)
 				{
 					log_error("map/load", "Tile data of layer %d in group %d contains non-zero skip value %d at index %" PRIzu " but version %d does not use tileskip.",
 						LayerIndex, GroupIndex, pTileData[TileIndex].m_Skip, TileIndex, LayerVersion);
-					free(pData);
 					return std::make_pair(nullptr, 0);
 				}
 				if(pTileData[TileIndex].m_MustBe0 != 0)
 				{
 					log_error("map/load", "Tile data of layer %d in group %d contains non-zero padding value %d at index %" PRIzu ".",
 						LayerIndex, GroupIndex, pTileData[TileIndex].m_MustBe0, TileIndex);
-					free(pData);
 					return std::make_pair(nullptr, 0);
 				}
 			}
@@ -978,16 +981,17 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 			const CSpeedupTile *pSpeedupData = static_cast<const CSpeedupTile *>(pData);
 			for(size_t TileIndex = 0; TileIndex < TilemapCount; ++TileIndex)
 			{
+				if((TileIndex & 4095) == 0 && Cancelled && Cancelled())
+					return std::make_pair(nullptr, 0);
 				if(pSpeedupData[TileIndex].m_MustBe0 != 0)
 				{
 					log_error("map/load", "Speedup tile data of layer %d in group %d contains non-zero padding value %d at index %" PRIzu ".",
 						LayerIndex, GroupIndex, pSpeedupData[TileIndex].m_MustBe0, TileIndex);
-					free(pData);
 					return std::make_pair(nullptr, 0);
 				}
 			}
 		}
-		return std::make_pair(pData, Size);
+		return std::make_pair(pRaw.release(), Size);
 	});
 
 	return true;

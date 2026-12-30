@@ -43,6 +43,8 @@ public:
 	CMapItemLayerTilemap *TuneLayer() const { return m_pTuneLayer; }
 
 private:
+	bool BindLayers(IMap *pMap, bool GameOnly, const std::function<bool()> &Cancelled);
+
 	int m_GroupsNum;
 	int m_GroupsStart;
 	int m_LayersNum;

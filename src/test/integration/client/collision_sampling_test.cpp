@@ -8,6 +8,8 @@
 #include <array>
 #include <limits>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -74,6 +76,68 @@ namespace
 			return Index == 2 ? &m_Layer : pItem;
 		}
 	};
+}
+
+TEST_F(CollisionSampling, CancellationInsideOptionalLayerReadDoesNotPublishAMissingLayer)
+{
+	class CInterruptedMap : public CPredictionCollisionMap
+	{
+	public:
+		bool m_Interrupt = false;
+
+		void *PrepareData(int Index, const std::function<bool()> &Cancelled) override
+		{
+			m_Interrupt = Index == 1;
+			return IMap::PrepareData(Index, Cancelled);
+		}
+	} Map;
+	m_Layers.Init(&Map, false);
+	EXPECT_FALSE(m_Collision.Init(&m_Layers, [&] { return std::exchange(Map.m_Interrupt, false); }));
+	EXPECT_EQ(m_Collision.Layers(), nullptr);
+	EXPECT_EQ(m_Collision.GetWidth(), 0);
+	ASSERT_TRUE(m_Collision.Init(&m_Layers, [] { return false; }));
+	ASSERT_NE(m_Collision.SwitchLayer(), nullptr);
+	EXPECT_EQ(m_Collision.m_HighestSwitchNumber, 3);
+	m_Collision.Unload();
+}
+
+TEST_F(CollisionSampling, InterruptedSwitchScanClearsAlreadyProcessedDataBeforeRetry)
+{
+	class CLongSwitchMap : public CPredictionCollisionMap
+	{
+	public:
+		std::vector<CTile> m_vGame;
+		std::vector<CSwitchTile> m_vSwitch;
+
+		CLongSwitchMap() :
+			m_vGame(256 * 256), m_vSwitch(m_vGame.size())
+		{
+			for(int i : {1, 2})
+			{
+				auto &Layer = *static_cast<CMapItemLayerTilemap *>(GetItem(i));
+				Layer.m_Width = Layer.m_Height = 256;
+			}
+			m_vSwitch.front().m_Number = 3;
+			m_vSwitch.back().m_Number = 9;
+		}
+
+		int GetDataSize(int Index) const override
+		{
+			return static_cast<int>(Index == 0 ? m_vGame.size() * sizeof(CTile) : m_vSwitch.size() * sizeof(CSwitchTile));
+		}
+		void *GetData(int Index) override
+		{
+			return Index == 0 ? static_cast<void *>(m_vGame.data()) : static_cast<void *>(m_vSwitch.data());
+		}
+	} Map;
+	m_Layers.Init(&Map, false);
+	EXPECT_FALSE(m_Collision.Init(&m_Layers, [&] { return m_Collision.m_HighestSwitchNumber == 3; }));
+	EXPECT_EQ(m_Collision.Layers(), nullptr);
+	EXPECT_EQ(m_Collision.SwitchLayer(), nullptr);
+	EXPECT_EQ(m_Collision.m_HighestSwitchNumber, 0);
+	ASSERT_TRUE(m_Collision.Init(&m_Layers));
+	EXPECT_EQ(m_Collision.m_HighestSwitchNumber, 9);
+	m_Collision.Unload();
 }
 
 TEST_F(CollisionSampling, DeathCornersKeepEdgeRoundingAndExcludeFreezeTiles)

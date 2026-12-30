@@ -602,7 +602,7 @@ TEST_F(QmBrowserMapPreviewLoader, SplitExternalImageKeepsTheResolvedPathWithoutR
 	ASSERT_EQ(pJob->m_vImages[1].m_pData, nullptr);
 	const auto Second = MapRenderItems::ReadImage(*pJob->m_pMap, pJob->m_Usage.m_Start + 1);
 	ASSERT_TRUE(Second);
-	pJob->m_pMap->GetReader()->AddDataProcessor(Second->m_ImageName, [&](void *pData, size_t Size) {
+	pJob->m_pMap->GetReader()->AddDataProcessor(Second->m_ImageName, [&](void *pData, size_t Size, const std::function<bool()> &) {
 		++NameReads;
 		return std::make_pair(pData, Size);
 	});
@@ -828,7 +828,7 @@ TEST_F(QmBrowserMapPreviewLoader, ProcessorCannotExposeLessDataThanThePreviewCop
 	CMap Map(m_pStorage.get());
 	auto &Reader = *Map.GetReader();
 	ASSERT_TRUE(Reader.Open(m_pStorage.get(), "maps/processed.map", IStorage::TYPE_SAVE));
-	Reader.AddDataProcessor(Index, [](void *pData, size_t) {
+	Reader.AddDataProcessor(Index, [](void *pData, size_t, const std::function<bool()> &) {
 		return std::make_pair(pData, size_t{4});
 	});
 	CQmBrowserMapPreviewLoadJob Job(m_pStorage.get(), "processed", "", false);

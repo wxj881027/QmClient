@@ -189,7 +189,7 @@ TEST_F(EditorMapInfo, OtherInfoVersionDoesNotDecodeItsSettingsTail)
 	WriteMap(Items);
 	ASSERT_TRUE(m_pMap->Load("editor_info.map", IStorage::TYPE_SAVE));
 	int Reads = 0;
-	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [&](void *pData, size_t) {
+	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [&](void *pData, size_t, const std::function<bool()> &) {
 		++Reads;
 		std::free(pData);
 		return std::pair<void *, size_t>{nullptr, 0};
@@ -301,7 +301,7 @@ TEST_F(EditorMapInfo, NullDataResultIsRejectedWithoutDereferencing)
 	WriteMap({});
 	ASSERT_TRUE(m_pMap->Load("editor_info.map", IStorage::TYPE_SAVE));
 	ASSERT_GT(m_pMap->GetDataSize(m_SettingsDataIndex), 0);
-	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [](void *pData, size_t) {
+	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		std::free(pData);
 		return std::pair<void *, size_t>{nullptr, 0};
 	});
@@ -313,7 +313,7 @@ TEST_F(EditorMapInfo, RepeatedPreparationKeepsFailedDecoderRejected)
 	WriteMap({});
 	ASSERT_TRUE(m_pMap->Load("editor_info.map", IStorage::TYPE_SAVE));
 	int Reads = 0;
-	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [&](void *pData, size_t) {
+	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [&](void *pData, size_t, const std::function<bool()> &) {
 		++Reads;
 		std::free(pData);
 		return std::pair<void *, size_t>{nullptr, 0};
@@ -327,7 +327,7 @@ TEST_F(EditorMapInfo, ProcessedDataUsesItsCurrentSizeInsteadOfTheDeclaredSize)
 {
 	WriteMap({});
 	ASSERT_TRUE(m_pMap->Load("editor_info.map", IStorage::TYPE_SAVE));
-	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [](void *pData, size_t) {
+	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		return std::pair<void *, size_t>{pData, sizeof("first")};
 	});
 	const auto Info = EditorMapLoad::ReadInfoItems(*m_pMap);
@@ -340,7 +340,7 @@ TEST_F(EditorMapInfo, ProcessedSizeCannotBorrowATerminatorFromTheOldTail)
 {
 	WriteMap({});
 	ASSERT_TRUE(m_pMap->Load("editor_info.map", IStorage::TYPE_SAVE));
-	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [](void *pData, size_t) {
+	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		return std::pair<void *, size_t>{pData, sizeof("first") - 1};
 	});
 	EXPECT_FALSE(EditorMapLoad::ReadInfoItems(*m_pMap));
@@ -350,7 +350,7 @@ TEST_F(EditorMapInfo, ProcessedEmptyDataKeepsAnEmptySettingsList)
 {
 	WriteMap({});
 	ASSERT_TRUE(m_pMap->Load("editor_info.map", IStorage::TYPE_SAVE));
-	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [](void *pData, size_t) {
+	m_pMap->GetReader()->AddDataProcessor(m_SettingsDataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		return std::pair<void *, size_t>{pData, 0};
 	});
 	const auto Info = EditorMapLoad::ReadInfoItems(*m_pMap);

@@ -80,6 +80,21 @@ TEST_F(CStoragePathBoundsTest, WriteWithShortPathOutputLeavesExistingFileIntact)
 	EXPECT_EQ(Read("retained.map"), "original");
 }
 
+TEST_F(CStoragePathBoundsTest, CancellationStopsTheEntireSearchAndRetryStartsAtTheRoot)
+{
+	ASSERT_TRUE(m_pStorage->CreateFolder("maps", IStorage::TYPE_SAVE));
+	ASSERT_TRUE(m_pStorage->CreateFolder("maps/one", IStorage::TYPE_SAVE));
+	ASSERT_TRUE(m_pStorage->CreateFolder("maps/one/two", IStorage::TYPE_SAVE));
+	ASSERT_NO_FATAL_FAILURE(Write("maps/one/two/target.map", "map"));
+	char aPath[IO_MAX_PATH_LENGTH] = "old.map";
+	int Checks = 0;
+	EXPECT_FALSE(m_pStorage->FindFile("target.map", "maps", IStorage::TYPE_ALL, aPath, sizeof(aPath), [&] { return ++Checks == 3; }));
+	EXPECT_EQ(Checks, 3);
+	EXPECT_STREQ(aPath, "");
+	ASSERT_TRUE(m_pStorage->FindFile("target.map", "maps", IStorage::TYPE_ALL, aPath, sizeof(aPath)));
+	EXPECT_STREQ(aPath, "maps/one/two/target.map");
+}
+
 TEST_F(CStoragePathBoundsTest, FindFileWithShortOutputReportsNoMatchAndAllowsRetry)
 {
 	ASSERT_TRUE(m_pStorage->CreateFolder("maps", IStorage::TYPE_SAVE));

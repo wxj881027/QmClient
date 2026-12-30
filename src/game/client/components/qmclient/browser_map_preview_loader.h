@@ -93,7 +93,7 @@ inline bool ResolveLocalPreviewMapPath(IStorage *pStorage, const char *pCurrentM
 	if(Cancelled())
 		return false;
 	str_format(aLeaf, sizeof(aLeaf), "%s.map", pMapName);
-	if(pStorage->FindFile(aLeaf, "maps", IStorage::TYPE_ALL, pOut, OutSize) && QmPreviewMapFileHasDataHeader(pStorage, pOut, MaxBytes))
+	if(pStorage->FindFile(aLeaf, "maps", IStorage::TYPE_ALL, pOut, OutSize, Cancelled) && QmPreviewMapFileHasDataHeader(pStorage, pOut, MaxBytes))
 		return true;
 
 	SMapDownloadProbeContext Probe;

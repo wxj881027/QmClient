@@ -74,7 +74,7 @@ namespace
 		}
 		void SetBudget(size_t Budget)
 		{
-			m_Reader.AddDataProcessor(0, Budget, [this](void *pData, size_t Size) {
+			m_Reader.AddDataProcessor(0, Budget, [this](void *pData, size_t Size, const std::function<bool()> &) {
 				++m_ProcessorCalls;
 				return std::make_pair(pData, Size);
 			});
@@ -220,6 +220,39 @@ TEST_F(DatafileReaderLimits, OneHighlyCompressedInputCanStopBetweenOutputSlices)
 	EXPECT_EQ(mem_comp(m_Reader.GetData(0), m_vLarge.data(), m_vLarge.size()), 0);
 }
 
+TEST_F(DatafileReaderLimits, CancellationDuringProcessingDropsOutputAndKeepsOriginalLength)
+{
+	ASSERT_TRUE(Open());
+	m_Reader.AddDataProcessor(0, [this](void *pData, size_t Size, const std::function<bool()> &Cancelled) {
+		++m_ProcessorCalls;
+		if(Cancelled && Cancelled())
+			return std::make_pair(pData, Size - 1);
+		return std::make_pair(pData, Size);
+	});
+	EXPECT_EQ(m_Reader.PrepareData(0, [this] { return m_ProcessorCalls == 1; }), nullptr);
+	EXPECT_FALSE(m_Reader.IsDataFailed(0));
+	EXPECT_EQ(m_Reader.GetDataSize(0), 8);
+	const auto *pData = static_cast<unsigned char *>(m_Reader.GetData(0));
+	ASSERT_NE(pData, nullptr);
+	EXPECT_EQ(pData[7], 8);
+	EXPECT_EQ(m_ProcessorCalls, 2);
+	EXPECT_EQ(m_Reader.GetData(0), pData);
+}
+
+TEST_F(DatafileReaderLimits, NestedProcessorCanReadOtherBlocksButCannotSeeItsOwnUnfinishedData)
+{
+	ASSERT_TRUE(Open());
+	m_Reader.AddDataProcessor(0, [this](void *pData, size_t Size, const std::function<bool()> &) {
+		++m_ProcessorCalls;
+		EXPECT_EQ(m_Reader.GetData(0), nullptr);
+		EXPECT_STREQ(m_Reader.GetDataString(1), "safe");
+		return std::make_pair(pData, Size);
+	});
+	ASSERT_NE(m_Reader.GetData(0), nullptr);
+	EXPECT_EQ(m_ProcessorCalls, 1);
+	EXPECT_FALSE(m_Reader.IsDataFailed(0));
+}
+
 TEST_F(DatafileReaderLimits, IdentityScanFailureIsNotCachedAndCanRetry)
 {
 	CDataFileReader Native;
@@ -312,7 +345,7 @@ TEST_F(DatafileReaderLimits, ReopenDiscardsTheOldProcessorBudget)
 TEST_F(DatafileReaderLimits, ExistingProcessorEntryHasNoImplicitInputLimit)
 {
 	ASSERT_TRUE(Open());
-	m_Reader.AddDataProcessor(0, [this](void *pData, size_t Size) {
+	m_Reader.AddDataProcessor(0, [this](void *pData, size_t Size, const std::function<bool()> &) {
 		++m_ProcessorCalls;
 		return std::make_pair(pData, Size);
 	});

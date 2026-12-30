@@ -974,21 +974,34 @@ namespace
 			char *m_pBuffer;
 			int m_BufferSize;
 			std::set<std::string> *m_pEntries;
+			const std::function<bool()> *m_pCancelled = nullptr;
+			bool m_Stopped = false;
+
+			bool Stop()
+			{
+				if(!m_Stopped && m_pCancelled)
+					m_Stopped = (*m_pCancelled)();
+				return m_Stopped;
+			}
 		};
 
 		bool FindFileAt(int Type, SFindFileCallbackData &Data) const
 		{
+			if(Data.Stop())
+				return true;
 			char aPath[IO_MAX_PATH_LENGTH];
 			// Windows 枚举会追加 /*，必须在进入原生枚举前预留空间。
 			if(!GetPathChecked(Type, Data.m_pPath, aPath, sizeof(aPath) - 2))
 				return false;
 			fs_listdir(aPath, FindFileCallback, Type, &Data);
-			return Data.m_pBuffer != nullptr && Data.m_pBuffer[0] != '\0';
+			return Data.m_Stopped || (Data.m_pBuffer != nullptr && Data.m_pBuffer[0] != '\0');
 		}
 
 		static int FindFileCallback(const char *pName, int IsDir, int Type, void *pUser)
 		{
-			SFindFileCallbackData Data = *static_cast<SFindFileCallbackData *>(pUser);
+			auto &Data = *static_cast<SFindFileCallbackData *>(pUser);
+			if(Data.Stop())
+				return 1;
 			if(IsDir ? pName[0] == '.' : str_comp(pName, Data.m_pFilename) != 0)
 				return 0;
 
@@ -999,8 +1012,12 @@ namespace
 			str_format(aPath, sizeof(aPath), "%s/%s", Data.m_pPath, pName);
 			if(IsDir)
 			{
+				// 递归期间共用取消状态。退回父目录后继续按原枚举顺序搜索。
+				const char *pParent = Data.m_pPath;
 				Data.m_pPath = aPath;
-				return Data.m_pStorage->FindFileAt(Type, Data);
+				const bool Stop = Data.m_pStorage->FindFileAt(Type, Data);
+				Data.m_pPath = pParent;
+				return Stop;
 			}
 
 			if(Data.m_pEntries != nullptr)
@@ -1032,11 +1049,11 @@ namespace
 			}
 		}
 
-		bool FindFile(const char *pFilename, const char *pPath, int Type, char *pBuffer, int BufferSize) override
+		bool FindFile(const char *pFilename, const char *pPath, int Type, char *pBuffer, int BufferSize, const std::function<bool()> &Cancelled) override
 		{
 			dbg_assert(BufferSize >= 1, "BufferSize invalid");
 			pBuffer[0] = '\0';
-			SFindFileCallbackData Data{this, pFilename, pPath, pBuffer, BufferSize, nullptr};
+			SFindFileCallbackData Data{this, pFilename, pPath, pBuffer, BufferSize, nullptr, Cancelled ? &Cancelled : nullptr};
 			FindFilesInternal(Type, Data);
 			return pBuffer[0] != '\0';
 		}

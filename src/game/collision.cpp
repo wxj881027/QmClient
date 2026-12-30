@@ -15,6 +15,7 @@
 #include <game/penalty_sampling.h>
 #include <game/qm_axiom_quad_collision.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -28,11 +29,11 @@
 #include <utility>
 
 template<typename TTile>
-static TTile *ReadTileLayer(IMap &Map, int DataIndex, int TileCount)
+static TTile *ReadTileLayer(IMap &Map, int DataIndex, int TileCount, const std::function<bool()> &Cancelled)
 {
 	if(TileCount > Map.GetDataSize(DataIndex) / static_cast<int>(sizeof(TTile)))
 		return nullptr;
-	return static_cast<TTile *>(Map.GetData(DataIndex));
+	return static_cast<TTile *>(Cancelled ? Map.PrepareData(DataIndex, Cancelled) : Map.GetData(DataIndex));
 }
 
 static bool IsValidTileIndex(int Index, int Width, int Height)
@@ -77,7 +78,7 @@ CCollision::~CCollision()
 	Unload();
 }
 
-void CCollision::Init(class CLayers *pLayers)
+bool CCollision::Init(CLayers *pLayers, const std::function<bool()> &Cancelled)
 try
 {
 	Unload();
@@ -86,7 +87,7 @@ try
 	if(!m_pLayers || !m_pLayers->Map() || !m_pLayers->GameLayer())
 	{
 		Unload();
-		return;
+		return false;
 	}
 
 	m_Width = m_pLayers->GameLayer()->m_Width;
@@ -94,97 +95,111 @@ try
 	if(m_Width <= 0 || m_Height <= 0)
 	{
 		Unload();
-		return;
+		return false;
 	}
 
 	const int64_t TileCount64 = static_cast<int64_t>(m_Width) * m_Height;
 	if(TileCount64 > std::numeric_limits<int>::max())
 	{
 		Unload();
-		return;
+		return false;
 	}
 	const int TileCount = static_cast<int>(TileCount64);
 
+	// 可选图层缺失可以继续载入，但任务一旦取消就不能把空层当成有效结果。
+	bool Aborted = false;
+	std::function<bool()> Stop;
+	if(Cancelled)
+		Stop = [&] {
+			if(!Aborted)
+				Aborted = Cancelled();
+			return Aborted;
+		};
 	IMap &Map = *m_pLayers->Map();
-	m_pTiles = ReadTileLayer<CTile>(Map, m_pLayers->GameLayer()->m_Data, TileCount);
+	m_pTiles = ReadTileLayer<CTile>(Map, m_pLayers->GameLayer()->m_Data, TileCount, Stop);
 	if(!m_pTiles)
 	{
 		Unload();
-		return;
+		return false;
 	}
 
 	if(m_pLayers->TeleLayer())
-		m_pTele = ReadTileLayer<CTeleTile>(Map, m_pLayers->TeleLayer()->m_Tele, TileCount);
+		m_pTele = ReadTileLayer<CTeleTile>(Map, m_pLayers->TeleLayer()->m_Tele, TileCount, Stop);
 	if(m_pLayers->SpeedupLayer())
-		m_pSpeedup = ReadTileLayer<CSpeedupTile>(Map, m_pLayers->SpeedupLayer()->m_Speedup, TileCount);
+		m_pSpeedup = ReadTileLayer<CSpeedupTile>(Map, m_pLayers->SpeedupLayer()->m_Speedup, TileCount, Stop);
 	if(m_pLayers->SwitchLayer())
-		m_pSwitch = ReadTileLayer<CSwitchTile>(Map, m_pLayers->SwitchLayer()->m_Switch, TileCount);
+		m_pSwitch = ReadTileLayer<CSwitchTile>(Map, m_pLayers->SwitchLayer()->m_Switch, TileCount, Stop);
 	if(m_pLayers->TuneLayer())
-		m_pTune = ReadTileLayer<CTuneTile>(Map, m_pLayers->TuneLayer()->m_Tune, TileCount);
+		m_pTune = ReadTileLayer<CTuneTile>(Map, m_pLayers->TuneLayer()->m_Tune, TileCount, Stop);
 	if(m_pLayers->FrontLayer())
-		m_pFront = ReadTileLayer<CTile>(Map, m_pLayers->FrontLayer()->m_Front, TileCount);
+		m_pFront = ReadTileLayer<CTile>(Map, m_pLayers->FrontLayer()->m_Front, TileCount, Stop);
 
-	if(m_pTele)
+	if(Stop && Stop())
 	{
-		for(int i = 0; i < TileCount; i++)
+		Unload();
+		return false;
+	}
+
+	// 每批记录仍按地图索引处理。只在批次间检查取消，避免逐格回调。
+	const auto Scan = [&](auto Process) {
+		for(int First = 0; First < TileCount;)
 		{
-			const unsigned char Number = m_pTele[i].m_Number;
-			const unsigned char Type = m_pTele[i].m_Type;
-			if(Number && Type)
-			{
-				const vec2 TelePos = vec2(i % m_Width * 32.0f + 16.0f, i / m_Width * 32.0f + 16.0f);
-				if(Type == TILE_TELEIN)
-				{
-					m_TeleIns.Add(Number, TelePos);
-				}
-				else if(Type == TILE_TELEOUT)
-				{
-					m_TeleOuts.Add(Number, TelePos);
-				}
-				else if(Type == TILE_TELECHECKOUT)
-				{
-					m_TeleCheckOuts.Add(Number, TelePos);
-				}
-				else
-				{
-					m_TeleOthers.Add(Number, TelePos);
-					if(Type == TILE_TELEINHOOK)
-						m_HasHookTeleIns = true;
-				}
-			}
+			if(Stop && Stop())
+				return false;
+			const int End = First + std::min(TileCount - First, 4096);
+			for(int i = First; i < End; ++i)
+				Process(i);
+			First = End;
 		}
+		return true;
+	};
+	const auto CollectTele = [&](int i) {
+		const unsigned char Number = m_pTele[i].m_Number;
+		const unsigned char Type = m_pTele[i].m_Type;
+		if(!Number || !Type)
+			return;
+
+		const vec2 TelePos(i % m_Width * 32.0f + 16.0f, i / m_Width * 32.0f + 16.0f);
+		switch(Type)
+		{
+		case TILE_TELEIN: m_TeleIns.Add(Number, TelePos); break;
+		case TILE_TELEOUT: m_TeleOuts.Add(Number, TelePos); break;
+		case TILE_TELECHECKOUT: m_TeleCheckOuts.Add(Number, TelePos); break;
+		default:
+			m_TeleOthers.Add(Number, TelePos);
+			if(Type == TILE_TELEINHOOK)
+				m_HasHookTeleIns = true;
+			break;
+		}
+	};
+	if(m_pTele && !Scan(CollectTele))
+	{
+		Unload();
+		return false;
 	}
 
 	if(m_pLayers->SwitchLayer())
-		m_pDoor = new CDoorTile[TileCount]{};
-
-	if(m_pSwitch)
 	{
-		for(int i = 0; i < TileCount; i++)
-		{
-			if(m_pSwitch[i].m_Number > m_HighestSwitchNumber)
-			{
-				m_HighestSwitchNumber = m_pSwitch[i].m_Number;
-			}
-
-			m_pDoor[i].m_Number = m_pSwitch[i].m_Number;
-
-			const unsigned char Index = m_pSwitch[i].m_Type;
-			if(Index <= TILE_NPH_ENABLE)
-			{
-				if((Index >= TILE_JUMP && Index <= TILE_SUBTRACT_TIME) ||
-					Index == TILE_ALLOW_TELE_GUN ||
-					Index == TILE_ALLOW_BLUE_TELE_GUN)
-				{
-					m_pSwitch[i].m_Type = Index;
-				}
-				else
-				{
-					m_pSwitch[i].m_Type = 0;
-				}
-			}
-		}
+		// 有开关数据时一次写全门格，避免初始化后再遍历同一份内存。
+		m_pDoor = m_pSwitch ? new CDoorTile[TileCount] : new CDoorTile[TileCount]{};
 	}
+	const auto InitializeDoor = [&](int i) {
+		CSwitchTile &Tile = m_pSwitch[i];
+		m_HighestSwitchNumber = std::max(m_HighestSwitchNumber, static_cast<int>(Tile.m_Number));
+		m_pDoor[i] = {0, 0, Tile.m_Number};
+
+		const unsigned char Index = Tile.m_Type;
+		if(Index <= TILE_NPH_ENABLE &&
+			!(Index >= TILE_JUMP && Index <= TILE_SUBTRACT_TIME) &&
+			Index != TILE_ALLOW_TELE_GUN && Index != TILE_ALLOW_BLUE_TELE_GUN)
+			Tile.m_Type = 0;
+	};
+	if((m_pSwitch && !Scan(InitializeDoor)) || (Stop && Stop()))
+	{
+		Unload();
+		return false;
+	}
+	return true;
 }
 catch(...)
 {

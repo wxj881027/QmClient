@@ -432,7 +432,7 @@ TEST_F(MapLoadAllocation, SettingsImportTransfersProcessedDataButCopiesPinnedLay
 			return Size == 7 ? nullptr : IOperations::Allocate(Size);
 		}
 	} Operations;
-	m_pMap->GetReader()->AddDataProcessor(0, [](void *pData, size_t) -> std::pair<void *, size_t> {
+	m_pMap->GetReader()->AddDataProcessor(0, [](void *pData, size_t, const std::function<bool()> &) -> std::pair<void *, size_t> {
 		free(pData);
 		void *pNew = malloc(7);
 		if(pNew)
@@ -488,7 +488,7 @@ TEST_F(MapLoadAllocation, QuadsAndSoundsStayPinnedWithoutPinningUnrelatedBlocks)
 TEST_F(MapLoadAllocation, SettingsImportRejectsCachedDataAboveTheMapBudget)
 {
 	// 仅伪造处理器返回的逻辑长度，不分配或读取超大缓冲。
-	m_pMap->GetReader()->AddDataProcessor(0, [](void *pData, size_t) {
+	m_pMap->GetReader()->AddDataProcessor(0, [](void *pData, size_t, const std::function<bool()> &) {
 		return std::make_pair(pData, static_cast<size_t>(std::numeric_limits<int>::max()));
 	});
 	ASSERT_NE(m_pMap->GetData(0), nullptr);

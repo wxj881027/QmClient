@@ -131,6 +131,7 @@ class CDataProcessorWrapper
 {
 public:
 	FDataProcessor m_DataProcessor;
+	bool m_Processing = false;
 	size_t m_MaxInputSize = std::numeric_limits<size_t>::max();
 };
 
@@ -411,6 +412,11 @@ public:
 			return m_ppDataPtrs[Index];
 		}
 
+		// 处理器可以读取其他块。直接或间接重入同一块时不能取走未校验的数据。
+		auto *pProcessor = m_ppDataProcessors[Index];
+		if(pProcessor && pProcessor->m_Processing)
+			return nullptr;
+
 		// Don't try to load the data again if it previously failed
 		if(m_pDataSizes[Index] < 0)
 		{
@@ -419,7 +425,7 @@ public:
 
 		const unsigned DataSize = GetFileDataSize(Index);
 		const size_t InputSize = m_Info.m_pDataSizes ? (size_t)m_Info.m_pDataSizes[Index] : DataSize;
-		if(m_ppDataProcessors[Index] && InputSize > m_ppDataProcessors[Index]->m_MaxInputSize)
+		if(pProcessor && InputSize > pProcessor->m_MaxInputSize)
 		{
 			log_error("datafile", "data exceeds processor input budget. index=%d size=%" PRIzu, Index, InputSize);
 			m_pDataSizes[Index] = -1;
@@ -467,28 +473,40 @@ public:
 			m_pDataSizes[Index] = -1;
 			return nullptr;
 		}
-		m_ppDataPtrs[Index] = pData;
-		m_pDataSizes[Index] = static_cast<int>(InputSize);
 		if(Swap)
-		{
-			SwapEndianInPlace(m_ppDataPtrs[Index], m_pDataSizes[Index]);
-		}
+			SwapEndianInPlace(pData, InputSize);
 
-		if(m_ppDataProcessors[Index] != nullptr)
+		// 处理器可能改变内存地址和展开长度。仅在处理成功时一起发布，取消则保留原有长度以便重试。
+		size_t Size = InputSize;
+		if(pProcessor)
 		{
-			const auto [pNewData, NewSize] = m_ppDataProcessors[Index]->m_DataProcessor(m_ppDataPtrs[Index], m_pDataSizes[Index]);
-			if(pNewData == nullptr || NewSize > (size_t)std::numeric_limits<int>::max())
+			struct SProcessingScope
+			{
+				bool &m_Active;
+				~SProcessingScope() { m_Active = false; }
+			} Scope{pProcessor->m_Processing};
+			pProcessor->m_Processing = true;
+			std::function<bool()> Cancelled;
+			if(pCancel)
+				Cancelled = [pCancel] { return pCancel->Check(); };
+			const auto [pNewData, NewSize] = pProcessor->m_DataProcessor(pData, Size, Cancelled);
+			if(pCancel && pCancel->m_Stopped)
 			{
 				free(pNewData);
-				m_ppDataPtrs[Index] = nullptr;
+				return nullptr;
+			}
+			if(!pNewData || NewSize > static_cast<size_t>(std::numeric_limits<int>::max()))
+			{
+				free(pNewData);
 				m_pDataSizes[Index] = -1;
 				return nullptr;
 			}
-			m_ppDataPtrs[Index] = pNewData;
-			m_pDataSizes[Index] = static_cast<int>(NewSize);
+			pData = pNewData;
+			Size = NewSize;
 		}
-
-		return m_ppDataPtrs[Index];
+		m_ppDataPtrs[Index] = pData;
+		m_pDataSizes[Index] = static_cast<int>(Size);
+		return pData;
 	}
 
 	void AddDataProcessor(int Index, size_t MaxInputSize, FDataProcessor DataProcessor) const
@@ -1071,12 +1089,12 @@ void *CDataFileReader::GetData(int Index)
 	return m_pDataFile->GetData(Index, false);
 }
 
-bool CDataFileReader::PrepareData(int Index, const std::function<bool()> &Cancelled)
+void *CDataFileReader::PrepareData(int Index, const std::function<bool()> &Cancelled)
 {
 	if(!Cancelled)
-		return GetData(Index) != nullptr;
+		return GetData(Index);
 	CDatafile::SBlockCancellation Control{Cancelled};
-	return m_pDataFile && !Control.Check() && m_pDataFile->GetData(Index, false, &Control) != nullptr;
+	return m_pDataFile && !Control.Check() ? m_pDataFile->GetData(Index, false, &Control) : nullptr;
 }
 
 void *CDataFileReader::GetDataSwapped(int Index)

@@ -29,7 +29,8 @@ enum
  * 返回不同数据或出错时，函数必须用 `free` 释放原始数据。
  * 返回长度须能由读取器的 `int` 长度接口表示，超范围结果由读取器释放并拒绝。
  */
-typedef std::function<std::pair<void *, size_t>(void *pData, size_t Size)> FDataProcessor;
+// 取消回调只在处理期间有效，不得保存到块或地图中。取消时返回值仍按相同的所有权规则释放。
+using FDataProcessor = std::function<std::pair<void *, size_t>(void *pData, size_t Size, const std::function<bool()> &Cancelled)>;
 
 // raw datafile access
 class IAllocationResource;
@@ -75,7 +76,7 @@ public:
 	int GetStoredDataSize(int Index) const;
 	void *GetData(int Index);
 	// 同步准备缓存，取消时丢弃当前块的临时数据，不写入永久失败状态。
-	[[nodiscard]] bool PrepareData(int Index, const std::function<bool()> &Cancelled);
+	[[nodiscard]] void *PrepareData(int Index, const std::function<bool()> &Cancelled);
 	bool CanReadCompressedData(int Index) const;
 	bool ReadCompressedData(int Index, std::vector<unsigned char> &vData) const;
 	// 分片读取 v4 压缩块，避免为超大内嵌资源先分配整块压缩缓冲。

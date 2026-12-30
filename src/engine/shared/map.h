@@ -39,6 +39,7 @@ public:
 
 	int GetDataSize(int Index) const override;
 	void *GetData(int Index) override;
+	void *PrepareData(int Index, const std::function<bool()> &Cancelled) override;
 	bool CanReadCompressedData(int Index) const override
 	{
 		return !IsLayerDataPinned(Index) && m_DataFile.CanReadCompressedData(Index);
@@ -86,15 +87,15 @@ public:
 	// 完整校验压缩流后才分配；分配器返回可交由 free 回收的缓冲，成功时由调用方接管。
 	static class CTile *DecodeTileskip(size_t DestSize, const class CTile *pSrc, size_t SrcSize, const std::function<void *(size_t)> &Allocate = {});
 	// 接收方可在校验与分配前限制展开字节数，避免分配其长度接口无法表示的缓冲。
-	static class CTile *DecodeTileskip(size_t DestSize, const class CTile *pSrc, size_t SrcSize, const std::function<void *(size_t)> &Allocate, size_t MaxBytes);
+	static class CTile *DecodeTileskip(size_t DestSize, const class CTile *pSrc, size_t SrcSize, const std::function<void *(size_t)> &Allocate, size_t MaxBytes, const std::function<bool()> &Cancelled = {});
 
 private:
 	bool IsLayerDataPinned(int Index) const
 	{
 		return m_LayerDataPinned && Index >= 0 && static_cast<size_t>(Index) < m_vLayerData.size() && m_vLayerData[Index];
 	}
-	static bool ValidateTileskip(size_t DestSize, const class CTile *pSrc, size_t SrcSize);
-	static void ExtractValidatedTiles(class CTile *pDest, size_t DestSize, const class CTile *pSrc, size_t SrcSize);
+	static bool ValidateTileskip(size_t DestSize, const class CTile *pSrc, size_t SrcSize, const std::function<bool()> &Cancelled = {});
+	static bool ExtractValidatedTiles(class CTile *pDest, size_t DestSize, const class CTile *pSrc, size_t SrcSize, const std::function<bool()> &Cancelled = {});
 	static bool ValidateMapVersion(CDataFileReader &NewDataFile);
 	bool UpgradeAndValidateTilesLayerItem(CDataFileReader &NewDataFile, int GroupIndex, int LayerIndex,
 		CMapItemLayerTilemap_v2 *pLayerTilemapBase, int LayerItemIndex, size_t LayerItemSize);
