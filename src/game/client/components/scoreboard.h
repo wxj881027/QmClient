@@ -254,7 +254,7 @@ class CScoreboard : public CComponent
 	void RenderTitleBar(CUIRect TitleBar, int Team, const char *pTitle, bool Subpixel);
 	void RenderServerPlayerCount(CUIRect Rect, const char *pText, float TextWidth);
 	void RenderGoals(CUIRect Goals);
-	void RenderFooter(CUIRect Footer);
+	void RenderFooter(CUIRect Footer, bool Interactive);
 	// 旁观者列表按实测行数/行宽收缩，背景只包住内容；返回实际占用的面板矩形。
 	CUIRect RenderSpectators(CUIRect Area, float &CursorY, float Gap);
 	void RenderCursorHint(CUIRect Hint, const char *pHint, const char *pKey, float KeyWidth, bool Bound);

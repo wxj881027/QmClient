@@ -10214,7 +10214,14 @@ int main(int argc, const char **argv)
 		const char *pPerformanceBackend = graphics_backend::BackendNameForGraphicsMode(graphics_backend::GRAPHICS_MODE_PERFORMANCE);
 		g_Config.m_QmGraphicsMode = str_comp_nocase(g_Config.m_GfxBackend, pPerformanceBackend) == 0 ? graphics_backend::GRAPHICS_MODE_PERFORMANCE : graphics_backend::GRAPHICS_MODE_COMPATIBILITY;
 	}
-	g_Config.m_ClConfigVersion = 5;
+	if(LoadedClientConfig && g_Config.m_ClConfigVersion < 6)
+	{
+		// 控制台筛选把系统类拆成服务器类（bit4）与客户端类（沿用原系统位 bit0）。
+		// 旧版服务器播报归在命令类（bit2），命令类开启时补上服务器位，保持原有可见性。
+		if(g_Config.m_QmConsoleFilterMask & (1 << 2))
+			g_Config.m_QmConsoleFilterMask |= (1 << 4);
+	}
+	g_Config.m_ClConfigVersion = 6;
 
 	// parse the command line arguments
 	pConsole->SetUnknownCommandCallback(UnknownArgumentCallback, pClient);

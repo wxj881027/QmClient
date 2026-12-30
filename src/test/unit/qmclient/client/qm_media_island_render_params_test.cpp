@@ -160,6 +160,7 @@ TEST(QmHudMediaIslandSdfGpuPacking, GrowingCardAndSpectatorCapsuleShareOneSurfac
 	State.m_HasRightCapsule = true;
 	State.m_RightCapsule = {{110, 4, 30, 20}, 10, 2};
 	State.m_AttachedCard = {{22, 20, 100, 45}, 6, 4};
+	State.m_Glow.m_RimOpacity = 0.6f;
 	State.m_Rect = QmHudMediaIslandSdfOuterRect(State);
 	EXPECT_LT(State.m_Rect.x, 22.0f);
 	EXPECT_GT(State.m_Rect.x + State.m_Rect.w, 140.0f);
@@ -169,6 +170,7 @@ TEST(QmHudMediaIslandSdfGpuPacking, GrowingCardAndSpectatorCapsuleShareOneSurfac
 	EXPECT_TRUE(Params.HasRightCapsule());
 	EXPECT_FLOAT_EQ(Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_CARD_RECT].w, 45.0f);
 	EXPECT_FLOAT_EQ(Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_CARD_PARAMS].y, 4.0f);
+	EXPECT_FLOAT_EQ(Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_CARD_PARAMS].z, 0.6f);
 }
 
 TEST(QmHudMediaIslandSdfBounds, RipplePaddingAlsoContainsTheDisplacedShadow)
@@ -264,6 +266,30 @@ TEST(QmHudIslandGlow, FinishKeepsFullPaletteAndIgnoresOverlappingEvents)
 	EXPECT_GT(Glow.Update(Input).m_Alpha, 0.0f);
 }
 
+TEST(QmHudIslandGlow, RimOpacityComesFromItsOwnSettingNotPulseAlpha)
+{
+	const int SavedOpacity = g_Config.m_QmHudIslandGlowOpacity;
+	g_Config.m_QmHudIslandGlowOpacity = 45;
+	CHudIslandGlow Glow;
+	CHudIslandGlow::SInput Input;
+	Input.m_Mode = 2;
+	Input.m_MotionLevel = 2;
+	const auto Idle = Glow.Update(Input);
+	EXPECT_FLOAT_EQ(Idle.m_RimOpacity, 0.45f);
+	Input.m_Now = 0.3;
+	Input.m_TrackChanged = true;
+	Glow.Update(Input);
+	Input.m_Now = 0.42;
+	Input.m_TrackChanged = false;
+	const auto Pulsing = Glow.Update(Input);
+	EXPECT_FLOAT_EQ(Pulsing.m_RimOpacity, 0.45f);
+	EXPECT_GT(Pulsing.m_Alpha, Idle.m_Alpha);
+	g_Config.m_QmHudIslandGlowOpacity = 0;
+	Input.m_Now = 0.6;
+	EXPECT_FLOAT_EQ(Glow.Update(Input).m_RimOpacity, 0.0f);
+	g_Config.m_QmHudIslandGlowOpacity = SavedOpacity;
+}
+
 TEST(QmHudIslandGlow, DisabledModesConsumeEventsAndReducedMotionStopsRotation)
 {
 	CHudIslandGlow Glow;
@@ -324,6 +350,9 @@ TEST(QmHudMediaIslandSdfGpuPacking, GlowExpandsFusedBoundsInPixelsAndLeavesCount
 	EXPECT_FLOAT_EQ(Params.m_aData[TParams::DATA_GLOW_COLORS + 3].y, 0.4f);
 	EXPECT_FLOAT_EQ(Params.Item(0, 1).w, 0.75f);
 	EXPECT_FLOAT_EQ(Params.Item(0, 2).z, 0.9f);
+	State.m_Glow.m_RimPixels = 2.7f;
+	ASSERT_TRUE(QmHudMediaIslandBuildGpuSdfParams(State, Params));
+	EXPECT_FLOAT_EQ(Params.m_aData[TParams::DATA_GLOW].z, 1.35f);
 	State.m_Glow = {};
 	ASSERT_TRUE(QmHudMediaIslandBuildGpuSdfParams(State, Params));
 	EXPECT_FLOAT_EQ(Params.m_aData[TParams::DATA_GLOW].y, 0.0f);

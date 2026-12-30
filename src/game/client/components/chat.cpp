@@ -419,6 +419,7 @@ CChat::CChat()
 	m_LargeAreaOpenTick = 0;
 	m_LastPresentationShowLargeArea = false;
 	m_PendingConsoleLineIndex = -1;
+	ResetPendingEchoRepeat();
 	m_BacklogCurLine = 0;
 	m_HistoryScrollAppliedLine = 0;
 	m_HistoryWheelSteps = 0;
@@ -962,7 +963,7 @@ void CChat::ClearLines()
 	m_PrevShowChat = false;
 	m_LargeAreaOpenTick = 0;
 	m_LastPresentationShowLargeArea = false;
-	// 清屏时直接丢弃 echo 重复计数，不清算：补出来的统计行会立刻被清掉。
+	// 清屏时直接丢弃上一段 echo 连续计数目标，避免清空后仍指向旧行。
 	ResetPendingEchoRepeat();
 }
 
@@ -1057,33 +1058,64 @@ static bool SkipChatHistoryLine(const SQmFocusModeDecisions &Focus, int ClientId
 	return true;
 }
 
-CChat::SQmChatHistoryExtent CChat::MeasureVisibleHistory(int BacklogLine, bool ShowLargeArea, float FallbackLineHeight, float ExtraLineSpacing, float ViewportHeight) const
+CChat::SQmChatHistoryExtent CChat::MeasureVisibleHistory(int BacklogLine, bool ShowLargeArea, float ExtraLineSpacing, float SplitGap, float ViewportHeight) const
 {
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
-	const float Fallback = std::max(0.0f, FallbackLineHeight);
 	const float Spacing = std::max(0.0f, ExtraLineSpacing);
+	int aIndices[MAX_LINES];
+	const int VisibleCount = CollectVisibleHistoryLineIndices(ShowLargeArea, BacklogLine, Focus, aIndices);
 
 	SQmChatHistoryExtent Extent;
 	float aRowExtents[MAX_LINES];
 	int RowCount = 0;
+	bool HasServerLine = false;
+	bool HasPlayerLine = false;
+	for(int VisibleIndex = 0; VisibleIndex < VisibleCount; ++VisibleIndex)
+	{
+		const CLine &Line = m_aLines[aIndices[VisibleIndex]];
+		++Extent.m_Lines;
+		const float LineFontSize = FontSizeForLine(Line.m_ClientId);
+		const float FallbackHeight = LineFontSize + (g_Config.m_ClChatOld ? 0.0f : PaddingYForFontSize(LineFontSize));
+		// 行高来自上一次排版（消息首次出现在可见区时量到的），与绘制用的是同一个值；
+		// 还没量过的行按一行高估，宁可让滑块略长也不让它凭空缩短。
+		const float MeasuredHeight = Line.m_Layout.HeightFor(ShowLargeArea);
+		const float RowExtent = (MeasuredHeight >= 0.0f ? MeasuredHeight : FallbackHeight) + Spacing;
+		Extent.m_Height += RowExtent;
+		if(RowCount < MAX_LINES)
+			aRowExtents[RowCount++] = RowExtent;
+		if(ChatSplitViewEnabled())
+		{
+			if(IsServerInfoChatLine(Line.m_ClientId))
+				HasServerLine = true;
+			else
+				HasPlayerLine = true;
+		}
+	}
+	if(ChatSplitViewEnabled() && HasServerLine && HasPlayerLine)
+		Extent.m_Height += std::max(0.0f, SplitGap);
+	float FittingViewport = ViewportHeight;
+	if(FittingViewport >= 0.0f && ChatSplitViewEnabled() && HasServerLine && HasPlayerLine)
+		FittingViewport = std::max(0.0f, FittingViewport - std::max(0.0f, SplitGap));
+	Extent.m_FittingLines = FittingViewport >= 0.0f ? QmChatOldestFittingLineCount(aRowExtents, RowCount, FittingViewport) : Extent.m_Lines;
+	return Extent;
+}
+
+int CChat::CollectVisibleHistoryLineIndices(bool ShowLargeArea, int BacklogLine, const SQmFocusModeDecisions &Focus, int *paIndices) const
+{
+	int Count = 0;
 	for(int i = 0, LinesToSkip = std::max(0, BacklogLine); i < MAX_LINES; ++i)
 	{
-		const CLine &Line = m_aLines[((m_CurrentLine - i) + MAX_LINES) % MAX_LINES];
+		const int LineIndex = ((m_CurrentLine - i) + MAX_LINES) % MAX_LINES;
+		const CLine &Line = m_aLines[LineIndex];
 		if(!Line.m_Initialized)
 			break;
 		if(SkipChatHistoryLine(Focus, Line.m_ClientId, Line.m_ForceVisible, Line.m_ServerMessageClass, LinesToSkip))
 			continue;
-		++Extent.m_Lines;
-		// 行高来自上一次排版（消息首次出现在可见区时量到的），与绘制用的是同一个值；
-		// 还没量过的行按一行高估，宁可让滑块略长也不让它凭空缩短。
-		const float MeasuredHeight = Line.m_Layout.HeightFor(ShowLargeArea);
-		const float RowExtent = (MeasuredHeight >= 0.0f ? MeasuredHeight : Fallback) + Spacing;
-		Extent.m_Height += RowExtent;
-		if(RowCount < MAX_LINES)
-			aRowExtents[RowCount++] = RowExtent;
+		if(!ShowLargeArea && Line.m_Presentation.m_State == EPresentationState::COLLAPSED)
+			continue;
+		paIndices[Count++] = LineIndex;
 	}
-	Extent.m_FittingLines = ViewportHeight >= 0.0f ? QmChatOldestFittingLineCount(aRowExtents, RowCount, ViewportHeight) : Extent.m_Lines;
-	return Extent;
+	return Count;
 }
 
 bool CChat::UpdateHistoryTouchScroll(const CUIRect &ChatRect, float HeightLimit, float HistoryBottom, float LineHeight, int TotalVisibleLines, int VisibleLineCapacity, bool StartAllowed)
@@ -1412,40 +1444,47 @@ void CChat::ConchainChatWidth(IConsole::IResult *pResult, void *pUserData, ICons
 
 void CChat::EchoLine(const char *pString, bool ForceVisible)
 {
+	const int PreviousLineIndex = m_CurrentLine;
 	AddLine(CLIENT_MSG, 0, pString, ForceVisible);
-	if(pString != nullptr && pString[0] != '\0')
+	// 只有确实写入新行时才建立可累计的目标；空文本/被过滤行不建立悬空目标。
+	if(m_CurrentLine != PreviousLineIndex && pString != nullptr && pString[0] != '\0' &&
+		std::clamp(g_Config.m_QmEchoMergeWindowMs, 0, 60000) > 0)
 	{
 		str_copy(m_aPendingEchoRepeat, pString);
 		m_PendingEchoRepeatCount = 1;
 		m_PendingEchoRepeatTime = time();
+		m_PendingEchoLineIndex = m_CurrentLine;
 	}
 }
 
 bool CChat::GateEchoRepeat(const char *pString)
 {
-	// echo 合并始终生效（不受 qm_message_merge 影响）：相同文本在窗口内连续出现时返回 true，
-	// 调用方什么都不做——控制台聊天栏与通知栏都不会被刷屏。
 	const int WindowMs = std::clamp(g_Config.m_QmEchoMergeWindowMs, 0, 60000);
 	const int64_t Now = time();
 	if(WindowMs > 0 && pString != nullptr && pString[0] != '\0' && str_comp(m_aPendingEchoRepeat, pString) == 0 &&
-		EchoRepeatWithinWindow(Now, m_PendingEchoRepeatTime, WindowMs))
+		EchoRepeatWithinWindow(Now, m_PendingEchoRepeatTime, WindowMs) &&
+		m_PendingEchoLineIndex >= 0 && m_PendingEchoLineIndex < MAX_LINES)
 	{
-		++m_PendingEchoRepeatCount;
-		m_PendingEchoRepeatTime = Now;
-		return true;
+		CLine &Line = m_aLines[m_PendingEchoLineIndex];
+		if(Line.m_Initialized && Line.m_ClientId == CLIENT_MSG)
+		{
+			++m_PendingEchoRepeatCount;
+			m_PendingEchoRepeatTime = Now;
+			// 连续 echo 直接刷新同一行，计数随按键实时变化，不再等窗口结束补一条统计线。
+			Line.m_TimesRepeated = m_PendingEchoRepeatCount - 1;
+			Line.DeleteTextContainers(TextRender());
+			Line.m_BackgroundRect = {};
+			Line.m_BackgroundRounding = 0.0f;
+			Line.m_Time = Now;
+			Line.m_Layout = {};
+			Line.m_ChatEmojiRect = {};
+			Line.m_ContentWidth = 0.0f;
+			BeginLinePresentation(Line.m_Presentation, Line.m_Time, true);
+			return true;
+		}
 	}
 
-	if(!HasPendingEchoRepeat())
-		return false;
-
-	// 新消息或窗口到期时结算这一段。聊天行用重复次数加一作为显示总数。
-	char aText[sizeof(m_aPendingEchoRepeat)];
-	str_copy(aText, m_aPendingEchoRepeat);
-	const int TimesRepeated = m_PendingEchoRepeatCount - 1;
-	const bool ShowSummary = WindowMs > 0 && Now >= m_PendingEchoRepeatTime;
 	ResetPendingEchoRepeat();
-	if(ShowSummary)
-		AddLine(CLIENT_MSG, 0, aText, false, std::nullopt, -1, TimesRepeated);
 	return false;
 }
 
@@ -1472,7 +1511,7 @@ void CChat::Echo(const char *pString, bool ForceVisible)
 		return;
 	const bool FocusHideEcho = GetQmFocusModeDecisions().m_HideEchoMessages && !ForceVisible;
 	const unsigned EchoColor = g_Config.m_ClMessageClientColor;
-	if(!FocusHideEcho && GameClient()->m_QmHudNotifications.QueueEcho(pString, EchoColor))
+	if(!FocusHideEcho && GameClient()->m_QmHudNotifications.QueueEcho(pString, EchoColor, ForceVisible))
 	{
 		char aBuf[1024];
 		str_format(aBuf, sizeof(aBuf), "— %s", pString);
@@ -2950,10 +2989,9 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 	if(!QmChatMessageFilter::ShouldShow(FilterSettings, Message))
 		return;
 
-	// 其它消息出现时先给上一段 echo 重复计数收口，避免统计被后面的消息挤掉。
-	// 必须放在下面「不显示客户端消息」的提前返回之前：被过滤掉的 echo 也要能触发收口。
-	if(HasPendingEchoRepeat())
-		GateEchoRepeat(nullptr);
+	// 其它消息出现时结束上一段 echo 连续计数，避免后续重复并入已经被隔开的旧行。
+	// 必须放在下面「不显示客户端消息」的提前返回之前：被过滤掉的 echo 也要能结束上一段。
+	ResetPendingEchoRepeat();
 
 	// TClient
 	if(ClientId == CLIENT_MSG && !g_Config.m_QmShowChatClient)
@@ -3297,12 +3335,12 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 {
 	bool EmojiLayoutChanged = false;
 	float x = HistoryStartX();
-	float FontSize = this->FontSize();
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 
 	// 图集或配置字体变化时，正文、头衔及表情行的布局缓存一起失效。
 	const uint64_t GlyphAtlasRevision = TextRender()->GlyphAtlasRevision();
-	const std::array<int, 8> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmTranslateOutgoingShowOriginal, g_Config.m_QmChatShowScrollbar, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds};
+	const std::array<int, 12> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmTranslateOutgoingShowOriginal, g_Config.m_QmChatShowScrollbar, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds,
+		g_Config.m_QmChatSplitView, g_Config.m_QmChatSplitServerFontSize, g_Config.m_QmChatSplitPlayerFontSize, g_Config.m_QmChatSplitGap};
 	if(m_PreparedGlyphAtlasRevision != GlyphAtlasRevision || m_aPreparedChatTextSettings != aChatTextSettings)
 	{
 		m_PreparedGlyphAtlasRevision = GlyphAtlasRevision;
@@ -3335,309 +3373,483 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 			       "";
 	};
 
-	const int TeeSize = MessageTeeSize();
-	float RealMsgPaddingX = MessagePaddingX();
-	float RealMsgPaddingY = MessagePaddingY();
-	float RealMsgPaddingTee = TeeSize + MESSAGE_TEE_PADDING_RIGHT;
-
-	if(g_Config.m_ClChatOld)
-	{
-		RealMsgPaddingX = 0;
-		RealMsgPaddingY = 0;
-		RealMsgPaddingTee = 0;
-	}
-
-	const float LineWidth = g_Config.m_ClChatWidth - (RealMsgPaddingX * 1.5f) - RealMsgPaddingTee;
-
 	const float HeightLimit = ShowLargeArea ? CHAT_HEIGHT_MIN : CHAT_HEIGHT_FULL;
 
-	float Begin = x;
-	float TextBegin = Begin + RealMsgPaddingX / 2.0f;
+	const float Begin = x;
 	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 	const float PixelSize = (ScreenY1 - ScreenY0) / Graphics()->ScreenHeight();
-	// 行间隔按配置像素换算到聊天虚拟坐标，0 保持默认行距。
+	// 行间隔和分栏间距按配置像素换算到聊天虚拟坐标，0 保持默认。
 	const float ExtraLineSpacing = (float)g_Config.m_QmChatLineSpacing * PixelSize;
+	const float SplitGap = ChatSplitViewEnabled() ? std::max(0, g_Config.m_QmChatSplitGap) * PixelSize : 0.0f;
 
-	for(int i = 0, LinesToSkip = m_BacklogCurLine; i < MAX_LINES; ++i)
+	int aVisibleIndices[MAX_LINES];
+	const int VisibleCount = CollectVisibleHistoryLineIndices(ShowLargeArea, m_BacklogCurLine, Focus, aVisibleIndices);
+	const bool SplitView = ChatSplitViewEnabled();
+	const int GroupPasses = SplitView ? 2 : 1;
+	float PreviousGroupTop = y;
+	bool PlayerGroupHadLines = false;
+	for(int GroupPass = 0; GroupPass < GroupPasses; ++GroupPass)
 	{
-		CLine &Line = m_aLines[((m_CurrentLine - i) + MAX_LINES) % MAX_LINES];
-		if(!Line.m_Initialized)
-			break;
-		if(SkipChatHistoryLine(Focus, Line.m_ClientId, Line.m_ForceVisible, Line.m_ServerMessageClass, LinesToSkip))
-			continue;
-		if(!ShowLargeArea && Line.m_Presentation.m_State == EPresentationState::COLLAPSED)
+		const bool ServerGroup = SplitView && GroupPass == 1;
+		const bool PlayerGroup = SplitView && GroupPass == 0;
+		float GroupY = GroupPass == 0 || !PlayerGroupHadLines ? y : PreviousGroupTop - SplitGap;
+		float GroupTop = GroupY;
+		bool GroupHasVisibleLine = false;
+		for(int VisibleIndex = 0; VisibleIndex < VisibleCount; ++VisibleIndex)
 		{
-			if(Line.m_ClientId == SERVER_MSG && QmMacosGraphicsDiagnosticsEnabled() && !Line.m_DiagnosticCollapsedSkipLogged)
+			const int LineIndex = aVisibleIndices[VisibleIndex];
+			CLine &Line = m_aLines[LineIndex];
+			if((ServerGroup && !IsServerInfoChatLine(Line.m_ClientId)) || (PlayerGroup && IsServerInfoChatLine(Line.m_ClientId)))
+				continue;
+			const float LineFontSize = FontSizeForLine(Line.m_ClientId);
+			const float LineTeeSize = TeeSizeForFontSize(LineFontSize);
+			float LinePaddingX = PaddingXForFontSize(LineFontSize);
+			float LinePaddingY = PaddingYForFontSize(LineFontSize);
+			float LinePaddingTee = LineTeeSize + MESSAGE_TEE_PADDING_RIGHT;
+			if(g_Config.m_ClChatOld)
 			{
-				char aPayload[256];
-				str_format(aPayload, sizeof(aPayload), "event=server_message_prepare_skip reason=collapsed class=%d text_container=%d text_container_valid=%d",
-					static_cast<int>(Line.m_ServerMessageClass), Line.m_TextContainerIndex.m_Index, Line.m_TextContainerIndex.Valid() ? 1 : 0);
-				QmMacosGraphicsDiagnosticsLogPayload("perf/autodiag_chat", aPayload, Client());
-				Line.m_DiagnosticCollapsedSkipLogged = true;
+				LinePaddingX = 0;
+				LinePaddingY = 0;
+				LinePaddingTee = 0;
 			}
-			continue;
-		}
+			const float LineWidth = g_Config.m_ClChatWidth - (LinePaddingX * 1.5f) - LinePaddingTee;
+			const float TextBegin = Begin + LinePaddingX / 2.0f;
 
-		const auto &Emojis = GameClient()->m_QmChatEmoji;
-		const EQmChatEmoji SingleEmoji = Line.m_LocalOriginal.empty() ? Line.m_EmojiMessage.m_Single : EQmChatEmoji::NONE;
-		const bool RenderChatEmoji = Emojis.CanRender(SingleEmoji);
-		const bool SingleEmojiChanged = QmChatEmojiInvalidateChangedLayout(RenderChatEmoji, Line.m_ChatEmojiImageLayout, Line.m_Layout.m_Height);
-		const uint32_t ReadyInlineEmojis = SingleEmoji == EQmChatEmoji::NONE ? Emojis.ReadyMask(Line.m_EmojiMessage.m_Mask | Line.m_LocalOriginalEmojiMask) : 0;
-		const bool LineEmojiLayoutChanged = SingleEmojiChanged || ReadyInlineEmojis != Line.m_ReadyInlineEmojiMask;
-		Line.m_ReadyInlineEmojiMask = ReadyInlineEmojis;
-		EmojiLayoutChanged |= LineEmojiLayoutChanged;
-		// 隐藏身份后清除旧消息的头衔，并重新计算包含头衔的布局缓存。
-		bool TitleHidden = false;
-		if(Line.m_SponsorChatStyle != EQmSponsorChatStyle::NONE && GameClient()->ShouldHideStreamerIdentity(Line.m_ClientId))
-		{
-			Line.m_SponsorChatStyle = EQmSponsorChatStyle::NONE;
-			TitleHidden = true;
-		}
-		if((Line.m_aQmTitle[0] != '\0' || Line.m_DeveloperBadge) && GameClient()->ShouldHideStreamerIdentity(Line.m_ClientId))
-		{
-			Line.m_aQmTitle[0] = '\0';
-			Line.m_DeveloperBadge = false;
-			TitleHidden = true;
-		}
-		for(auto &Author : Line.m_vMergedAuthors)
-		{
-			if(Line.m_SponsorChatStyle != EQmSponsorChatStyle::NONE && GameClient()->ShouldHideStreamerIdentity(Author.m_ClientId))
+			const auto &Emojis = GameClient()->m_QmChatEmoji;
+			const EQmChatEmoji SingleEmoji = Line.m_LocalOriginal.empty() ? Line.m_EmojiMessage.m_Single : EQmChatEmoji::NONE;
+			const bool RenderChatEmoji = Emojis.CanRender(SingleEmoji);
+			const bool SingleEmojiChanged = QmChatEmojiInvalidateChangedLayout(RenderChatEmoji, Line.m_ChatEmojiImageLayout, Line.m_Layout.m_Height);
+			const uint32_t ReadyInlineEmojis = SingleEmoji == EQmChatEmoji::NONE ? Emojis.ReadyMask(Line.m_EmojiMessage.m_Mask | Line.m_LocalOriginalEmojiMask) : 0;
+			const bool LineEmojiLayoutChanged = SingleEmojiChanged || ReadyInlineEmojis != Line.m_ReadyInlineEmojiMask;
+			Line.m_ReadyInlineEmojiMask = ReadyInlineEmojis;
+			EmojiLayoutChanged |= LineEmojiLayoutChanged;
+			// 隐藏身份后清除旧消息的头衔，并重新计算包含头衔的布局缓存。
+			bool TitleHidden = false;
+			if(Line.m_SponsorChatStyle != EQmSponsorChatStyle::NONE && GameClient()->ShouldHideStreamerIdentity(Line.m_ClientId))
 			{
 				Line.m_SponsorChatStyle = EQmSponsorChatStyle::NONE;
 				TitleHidden = true;
 			}
-			if((Author.m_aQmTitle[0] != '\0' || Author.m_DeveloperBadge) && GameClient()->ShouldHideStreamerIdentity(Author.m_ClientId))
+			if((Line.m_aQmTitle[0] != '\0' || Line.m_DeveloperBadge) && GameClient()->ShouldHideStreamerIdentity(Line.m_ClientId))
 			{
-				Author.m_aQmTitle[0] = '\0';
-				Author.m_DeveloperBadge = false;
+				Line.m_aQmTitle[0] = '\0';
+				Line.m_DeveloperBadge = false;
 				TitleHidden = true;
 			}
-		}
-		const bool MergedPlayerMessages = Line.m_TimesRepeated > 0 && !Line.m_vMergedAuthors.empty();
-		const auto HasWavyTitle = [&](const auto &Author) {
-			return Author.m_TitleAppearance.m_Opacity > 0 &&
-			       VisibleTitle(Author)[0] != '\0';
-		};
-		const bool WaveVisible = g_Config.m_QmTitleTextWave && (MergedPlayerMessages ?
-										       std::any_of(Line.m_vMergedAuthors.begin(), Line.m_vMergedAuthors.end(), HasWavyTitle) :
-										       HasWavyTitle(Line));
-		const float TitleBobPadding = WaveVisible ? FontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE : 0.0f;
-		if(LineEmojiLayoutChanged || TitleHidden || TitleBobPadding != Line.m_QmTitleBobPadding)
-		{
+			for(auto &Author : Line.m_vMergedAuthors)
+			{
+				if(Line.m_SponsorChatStyle != EQmSponsorChatStyle::NONE && GameClient()->ShouldHideStreamerIdentity(Author.m_ClientId))
+				{
+					Line.m_SponsorChatStyle = EQmSponsorChatStyle::NONE;
+					TitleHidden = true;
+				}
+				if((Author.m_aQmTitle[0] != '\0' || Author.m_DeveloperBadge) && GameClient()->ShouldHideStreamerIdentity(Author.m_ClientId))
+				{
+					Author.m_aQmTitle[0] = '\0';
+					Author.m_DeveloperBadge = false;
+					TitleHidden = true;
+				}
+			}
+			const bool MergedPlayerMessages = Line.m_TimesRepeated > 0 && !Line.m_vMergedAuthors.empty();
+			const auto HasWavyTitle = [&](const auto &Author) {
+				return Author.m_TitleAppearance.m_Opacity > 0 &&
+				       VisibleTitle(Author)[0] != '\0';
+			};
+			const bool WaveVisible = g_Config.m_QmTitleTextWave && (MergedPlayerMessages ?
+											       std::any_of(Line.m_vMergedAuthors.begin(), Line.m_vMergedAuthors.end(), HasWavyTitle) :
+											       HasWavyTitle(Line));
+			const float TitleBobPadding = WaveVisible ? LineFontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE : 0.0f;
+			if(LineEmojiLayoutChanged || TitleHidden || TitleBobPadding != Line.m_QmTitleBobPadding)
+			{
+				Line.DeleteTextContainers(TextRender());
+				Line.m_ChatEmojiRect = {};
+				Line.m_Layout.m_Height = -1.0f;
+				Line.m_QmTitleBobPadding = TitleBobPadding;
+			}
+			Line.m_Layout.SelectView(ShowLargeArea);
+			if(Line.m_ColorPreparationPending)
+				Line.m_Layout.m_Height = -1.0f;
+			const bool PreparedContent = RenderChatEmoji ? Line.m_ChatEmojiRect.w > 0.0f :
+								       Line.m_TextContainerIndex.Valid() || !Line.m_vInlineEmojis.empty();
+			const bool LinePrepared = !Line.m_ColorPreparationPending && PreparedContent;
+			if(LinePrepared && Line.m_Layout.m_Height >= 0.0f)
+			{
+				const float LayoutBottom = GroupY;
+				GroupY = AdvanceChatLineStack(GroupY, Line.m_Layout.m_Height, ExtraLineSpacing, ClampPresentationProgress(Line.m_Presentation.m_LayoutVisibility));
+				if(!QmScrollLineVisibleInViewportTop(GroupY, LayoutBottom, HeightLimit))
+					break;
+				GroupHasVisibleLine = true;
+				GroupTop = GroupY;
+				continue;
+			}
+
 			Line.DeleteTextContainers(TextRender());
 			Line.m_ChatEmojiRect = {};
-			Line.m_Layout.m_Height = -1.0f;
-			Line.m_QmTitleBobPadding = TitleBobPadding;
-		}
-		Line.m_Layout.SelectView(ShowLargeArea);
-		if(Line.m_ColorPreparationPending)
-			Line.m_Layout.m_Height = -1.0f;
-		const bool PreparedContent = RenderChatEmoji ? Line.m_ChatEmojiRect.w > 0.0f :
-							       Line.m_TextContainerIndex.Valid() || !Line.m_vInlineEmojis.empty();
-		const bool LinePrepared = !Line.m_ColorPreparationPending && PreparedContent;
-		if(LinePrepared && Line.m_Layout.m_Height >= 0.0f)
-		{
-			const float LayoutBottom = y;
-			y = AdvanceChatLineStack(y, Line.m_Layout.m_Height, ExtraLineSpacing, ClampPresentationProgress(Line.m_Presentation.m_LayoutVisibility));
-			if(!QmScrollLineVisibleInViewportTop(y, LayoutBottom, HeightLimit))
-				break;
-			continue;
-		}
+			Line.m_vDeveloperBadgeRects.clear();
+			Line.m_vTitleBadges.clear();
+			const auto LayoutTitle = [&](CTextCursor &Cursor, const auto &Author, bool Prepare) {
+				if(!g_Config.m_QmChatSponsorBadges || !GameClient()->m_QmClient.ShouldShowPlayerTitle(Author.m_ClientId))
+					return;
+				const char *pTitle = VisibleTitle(Author);
+				const bool DeveloperBadge = Author.m_LocalTitleAuthor ?
+								    LocalDeveloperTitle.m_ShowDeveloperBadge && !GameClient()->ShouldHideStreamerIdentity(Author.m_ClientId) :
+								    Author.m_DeveloperBadge;
+				if(QmUseDeveloperBadgeFallback(pTitle, DeveloperBadge, DeveloperBadgeAvailable))
+				{
+					const CUIRect Rect = QmLayoutDeveloperBadge(Cursor);
+					if(Prepare)
+						Line.m_vDeveloperBadgeRects.push_back(Rect);
+					return;
+				}
+				if(!pTitle[0])
+					return;
 
-		Line.DeleteTextContainers(TextRender());
-		Line.m_ChatEmojiRect = {};
-		Line.m_vDeveloperBadgeRects.clear();
-		Line.m_vTitleBadges.clear();
-		const auto LayoutTitle = [&](CTextCursor &Cursor, const auto &Author, bool Prepare) {
-			if(!g_Config.m_QmChatSponsorBadges || !GameClient()->m_QmClient.ShouldShowPlayerTitle(Author.m_ClientId))
-				return;
-			const char *pTitle = VisibleTitle(Author);
-			const bool DeveloperBadge = Author.m_LocalTitleAuthor ?
-							    LocalDeveloperTitle.m_ShowDeveloperBadge && !GameClient()->ShouldHideStreamerIdentity(Author.m_ClientId) :
-							    Author.m_DeveloperBadge;
-			if(QmUseDeveloperBadgeFallback(pTitle, DeveloperBadge, DeveloperBadgeAvailable))
-			{
-				const CUIRect Rect = QmLayoutDeveloperBadge(Cursor);
+				const auto &Appearance = Author.m_TitleAppearance;
+				std::string Text = QmTitleDisplayText(pTitle, Appearance);
+				const float LabelSize = Appearance.m_BackdropEnabled ? QmTitleBadgeLabelFontSize(Cursor.m_FontSize) : Cursor.m_FontSize;
+				const float LabelWidth = QmMeasureTitleText(*TextRender(), Text.c_str(), LabelSize).w;
+				const CUIRect Rect = QmLayoutTitleBadge(Cursor, LabelWidth, Appearance);
 				if(Prepare)
-					Line.m_vDeveloperBadgeRects.push_back(Rect);
-				return;
-			}
-			if(!pTitle[0])
-				return;
-
-			const auto &Appearance = Author.m_TitleAppearance;
-			std::string Text = QmTitleDisplayText(pTitle, Appearance);
-			const float LabelSize = Appearance.m_BackdropEnabled ? QmTitleBadgeLabelFontSize(Cursor.m_FontSize) : Cursor.m_FontSize;
-			const float LabelWidth = QmMeasureTitleText(*TextRender(), Text.c_str(), LabelSize).w;
-			const CUIRect Rect = QmLayoutTitleBadge(Cursor, LabelWidth, Appearance);
-			if(Prepare)
+				{
+					auto &Badge = Line.m_vTitleBadges.emplace_back();
+					Badge.m_Rect = Rect;
+					Badge.m_Appearance = Appearance;
+					Badge.m_DisplayText = std::move(Text);
+					Badge.m_SweepSeed = str_quickhash(Author.m_aName) | 0x80000000u;
+				}
+			};
+			const bool MultipleAuthors = Line.m_vMergedAuthors.size() > 1;
+			// 多人合并的续行只保留第一个人的前缀占位。
+			const bool IndentMessage = MultipleAuthors || !g_Config.m_ClChatOld;
+			float FirstAuthorPrefixWidth = 0.0f;
+			if(MultipleAuthors)
 			{
-				auto &Badge = Line.m_vTitleBadges.emplace_back();
-				Badge.m_Rect = Rect;
-				Badge.m_Appearance = Appearance;
-				Badge.m_DisplayText = std::move(Text);
-				Badge.m_SweepSeed = str_quickhash(Author.m_aName) | 0x80000000u;
+				const SMergedAuthor &FirstAuthor = Line.m_vMergedAuthors.front();
+				CTextCursor PrefixCursor;
+				PrefixCursor.m_FontSize = LineFontSize;
+				PrefixCursor.m_LineWidth = LineWidth;
+				LayoutTitle(PrefixCursor, FirstAuthor, false);
+				FirstAuthorPrefixWidth = PrefixCursor.m_X +
+							 TextRender()->TextWidth(LineFontSize, FirstAuthor.m_aName) + TextRender()->TextWidth(LineFontSize, ": ");
 			}
-		};
-		const bool MultipleAuthors = Line.m_vMergedAuthors.size() > 1;
-		// 多人合并的续行只保留第一个人的前缀占位。
-		const bool IndentMessage = MultipleAuthors || !g_Config.m_ClChatOld;
-		float FirstAuthorPrefixWidth = 0.0f;
-		if(MultipleAuthors)
-		{
-			const SMergedAuthor &FirstAuthor = Line.m_vMergedAuthors.front();
-			CTextCursor PrefixCursor;
-			PrefixCursor.m_FontSize = FontSize;
-			PrefixCursor.m_LineWidth = LineWidth;
-			LayoutTitle(PrefixCursor, FirstAuthor, false);
-			FirstAuthorPrefixWidth = PrefixCursor.m_X +
-						 TextRender()->TextWidth(FontSize, FirstAuthor.m_aName) + TextRender()->TextWidth(FontSize, ": ");
-		}
 
-		char aClientId[16] = "";
-		if(!MultipleAuthors && g_Config.m_QmChatShowIds && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0' && !GameClient()->ShouldHideStreamerIdentity(Line.m_ClientId))
-		{
-			GameClient()->FormatClientId(Line.m_ClientId, aClientId, EClientIdFormat::NO_INDENT);
-		}
+			char aClientId[16] = "";
+			if(!MultipleAuthors && g_Config.m_QmChatShowIds && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0' && !GameClient()->ShouldHideStreamerIdentity(Line.m_ClientId))
+			{
+				GameClient()->FormatClientId(Line.m_ClientId, aClientId, EClientIdFormat::NO_INDENT);
+			}
 
-		char aCount[12];
-		if(Line.m_ClientId < 0)
-			str_format(aCount, sizeof(aCount), "[%d] ", Line.m_TimesRepeated + 1);
-		else
-			str_format(aCount, sizeof(aCount), " [%d]", Line.m_TimesRepeated + 1);
+			char aCount[12];
+			if(Line.m_ClientId < 0)
+				str_format(aCount, sizeof(aCount), "[%d] ", Line.m_TimesRepeated + 1);
+			else
+				str_format(aCount, sizeof(aCount), " [%d]", Line.m_TimesRepeated + 1);
 
-		const char *pText = Line.m_aText;
-		if(Line.m_ClientId < 0 && CQmIslandMessages::PrivateMode() && CQmIslandMessages::IsSaveCodeLine(pText, Line.m_ClientId == SERVER_MSG))
-			pText = Localize("Save details hidden");
+			const char *pText = Line.m_aText;
+			if(Line.m_ClientId < 0 && CQmIslandMessages::PrivateMode() && CQmIslandMessages::IsSaveCodeLine(pText, Line.m_ClientId == SERVER_MSG))
+				pText = Localize("Save details hidden");
 
-		const CColoredParts ColoredParts = CColoredParts::ParseOrBorrow(pText, Line.m_ClientId == CLIENT_MSG);
-		Line.m_ColorPreparationPending = ColoredParts.ParseFailed();
-		if(!ColoredParts.Colors().empty() && ColoredParts.Colors()[0].m_Index == 0)
-			Line.m_CustomColor = ColoredParts.Colors()[0].m_Color;
-		pText = ColoredParts.Text();
-		const bool HideTranslatedText = pText != Line.m_aText;
-		char aStreamerText[MAX_LINE_LENGTH];
-		bool FilteredAfterColors = false;
-		if(g_Config.m_QmStreamerFilterWords)
-		{
-			str_copy(aStreamerText, pText);
-			FilteredAfterColors = QmStreamerWordFilter::Filter(aStreamerText, true);
-			pText = aStreamerText;
-		}
-		Line.m_RenderSponsorChatStyle = QmSponsorChatMessageStyle(
-			g_Config.m_QmSponsorChatEffects ? Line.m_SponsorChatStyle : EQmSponsorChatStyle::NONE,
-			Line.m_Highlighted, Line.m_Team, Line.m_Whisper,
-			Line.m_CustomColor.has_value() || !ColoredParts.Colors().empty(), Line.m_EmojiMessage.m_OnlyEmoji);
-
-		const char *pTranslatedError = nullptr;
-		const char *pTranslatedText = nullptr;
-		std::string StreamerTranslatedText;
-		const char *pTranslatedLanguage = nullptr;
-		if(!Line.m_LocalOriginal.empty() && !HideTranslatedText)
-		{
-			// 网络正文是译文，本地原文复用小字号第二文本块，主播隐藏时不展示。
-			pTranslatedText = Line.m_LocalOriginal.c_str();
+			const CColoredParts ColoredParts = CColoredParts::ParseOrBorrow(pText, Line.m_ClientId == CLIENT_MSG);
+			Line.m_ColorPreparationPending = ColoredParts.ParseFailed();
+			if(!ColoredParts.Colors().empty() && ColoredParts.Colors()[0].m_Index == 0)
+				Line.m_CustomColor = ColoredParts.Colors()[0].m_Color;
+			pText = ColoredParts.Text();
+			const bool HideTranslatedText = pText != Line.m_aText;
+			char aStreamerText[MAX_LINE_LENGTH];
+			bool FilteredAfterColors = false;
 			if(g_Config.m_QmStreamerFilterWords)
 			{
-				StreamerTranslatedText = QmChatTranslationDisplayText(Line.m_LocalOriginal, HideTranslatedText, true);
-				pTranslatedText = StreamerTranslatedText.c_str();
+				str_copy(aStreamerText, pText);
+				FilteredAfterColors = QmStreamerWordFilter::Filter(aStreamerText, true);
+				pText = aStreamerText;
 			}
-		}
-		else if(Line.m_pTranslateResponse != nullptr && Line.m_pTranslateResponse->m_Text[0])
-		{
-			// If hidden and there is translated text
-			if(HideTranslatedText)
+			Line.m_RenderSponsorChatStyle = QmSponsorChatMessageStyle(
+				g_Config.m_QmSponsorChatEffects ? Line.m_SponsorChatStyle : EQmSponsorChatStyle::NONE,
+				Line.m_Highlighted, Line.m_Team, Line.m_Whisper,
+				Line.m_CustomColor.has_value() || !ColoredParts.Colors().empty(), Line.m_EmojiMessage.m_OnlyEmoji);
+
+			const char *pTranslatedError = nullptr;
+			const char *pTranslatedText = nullptr;
+			std::string StreamerTranslatedText;
+			const char *pTranslatedLanguage = nullptr;
+			if(!Line.m_LocalOriginal.empty() && !HideTranslatedText)
 			{
-				pTranslatedError = Localize("Translated text hidden due to streamer mode");
-			}
-			else if(Line.m_pTranslateResponse->m_Error)
-			{
-				pTranslatedError = Line.m_pTranslateResponse->m_Text;
-			}
-			else
-			{
-				pTranslatedText = Line.m_pTranslateResponse->m_Text;
+				// 网络正文是译文，本地原文复用小字号第二文本块，主播隐藏时不展示。
+				pTranslatedText = Line.m_LocalOriginal.c_str();
 				if(g_Config.m_QmStreamerFilterWords)
 				{
-					StreamerTranslatedText = QmChatTranslationDisplayText(pTranslatedText, false, true);
+					StreamerTranslatedText = QmChatTranslationDisplayText(Line.m_LocalOriginal, HideTranslatedText, true);
 					pTranslatedText = StreamerTranslatedText.c_str();
 				}
-				if(Line.m_pTranslateResponse->m_Language[0] != '\0')
-					pTranslatedLanguage = Line.m_pTranslateResponse->m_Language;
 			}
-		}
+			else if(Line.m_pTranslateResponse != nullptr && Line.m_pTranslateResponse->m_Text[0])
+			{
+				// If hidden and there is translated text
+				if(HideTranslatedText)
+				{
+					pTranslatedError = Localize("Translated text hidden due to streamer mode");
+				}
+				else if(Line.m_pTranslateResponse->m_Error)
+				{
+					pTranslatedError = Line.m_pTranslateResponse->m_Text;
+				}
+				else
+				{
+					pTranslatedText = Line.m_pTranslateResponse->m_Text;
+					if(g_Config.m_QmStreamerFilterWords)
+					{
+						StreamerTranslatedText = QmChatTranslationDisplayText(pTranslatedText, false, true);
+						pTranslatedText = StreamerTranslatedText.c_str();
+					}
+					if(Line.m_pTranslateResponse->m_Language[0] != '\0')
+						pTranslatedLanguage = Line.m_pTranslateResponse->m_Language;
+				}
+			}
 
-		bool PrimaryIsNetworkText = true;
-		if(pTranslatedText)
-		{
-			const auto Blocks = QmChatTranslationTextBlocks(pText, pTranslatedText, !Line.m_LocalOriginal.empty(), g_Config.m_QmTranslateOutgoingShowOriginal != 0);
-			pText = Blocks.m_pPrimary;
-			pTranslatedText = Blocks.m_pSecondary;
-			PrimaryIsNetworkText = Blocks.m_PrimaryIsNetworkText;
-		}
-		const auto InlineEmojiMask = [&](bool NetworkText) {
-			return ReadyInlineEmojis & (NetworkText ? Line.m_EmojiMessage.m_Mask : Line.m_LocalOriginalEmojiMask);
-		};
-		const auto MeasureMessage = [&](CTextCursor &Cursor, const char *pMessage, bool NetworkText) {
-			QmLayoutInlineChatEmojis(Cursor, pMessage, InlineEmojiMask(NetworkText), [&](const char *pSegment, int Length) { TextRender()->TextEx(&Cursor, pSegment, Length); }, [](EQmChatEmoji, const CUIRect &) {});
-		};
+			bool PrimaryIsNetworkText = true;
+			if(pTranslatedText)
+			{
+				const auto Blocks = QmChatTranslationTextBlocks(pText, pTranslatedText, !Line.m_LocalOriginal.empty(), g_Config.m_QmTranslateOutgoingShowOriginal != 0);
+				pText = Blocks.m_pPrimary;
+				pTranslatedText = Blocks.m_pSecondary;
+				PrimaryIsNetworkText = Blocks.m_PrimaryIsNetworkText;
+			}
+			const auto InlineEmojiMask = [&](bool NetworkText) {
+				return ReadyInlineEmojis & (NetworkText ? Line.m_EmojiMessage.m_Mask : Line.m_LocalOriginalEmojiMask);
+			};
+			const auto MeasureMessage = [&](CTextCursor &Cursor, const char *pMessage, bool NetworkText) {
+				QmLayoutInlineChatEmojis(Cursor, pMessage, InlineEmojiMask(NetworkText), [&](const char *pSegment, int Length) { TextRender()->TextEx(&Cursor, pSegment, Length); }, [](EQmChatEmoji, const CUIRect &) {});
+			};
 
-		// get the y offset (calculate it if we haven't done that yet)
-		if(Line.m_Layout.m_Height < 0.0f)
-		{
-			CTextCursor MeasureCursor;
-			MeasureCursor.SetPosition(vec2(TextBegin, 0.0f));
-			MeasureCursor.m_FontSize = FontSize;
-			MeasureCursor.m_Flags = 0;
-			MeasureCursor.m_LineWidth = LineWidth;
-			MeasureCursor.m_LineSpacing = 2.0f * TitleBobPadding;
+			// get the y offset (calculate it if we haven't done that yet)
+			if(Line.m_Layout.m_Height < 0.0f)
+			{
+				CTextCursor MeasureCursor;
+				MeasureCursor.SetPosition(vec2(TextBegin, 0.0f));
+				MeasureCursor.m_FontSize = LineFontSize;
+				MeasureCursor.m_Flags = 0;
+				MeasureCursor.m_LineWidth = LineWidth;
+				MeasureCursor.m_LineSpacing = 2.0f * TitleBobPadding;
 
+				if(!MultipleAuthors && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')
+				{
+					MeasureCursor.m_X += LinePaddingTee;
+
+					if(Line.m_Friend && g_Config.m_ClMessageFriend)
+					{
+						MeasureSolidFriendHeart(TextRender(), &MeasureCursor);
+					}
+				}
+
+				TextRender()->TextEx(&MeasureCursor, aClientId);
+				if(MergedPlayerMessages)
+				{
+					for(size_t AuthorIndex = 0; AuthorIndex < Line.m_vMergedAuthors.size(); ++AuthorIndex)
+					{
+						if(AuthorIndex > 0)
+							TextRender()->TextEx(&MeasureCursor, ",");
+						LayoutTitle(MeasureCursor, Line.m_vMergedAuthors[AuthorIndex], false);
+						TextRender()->TextEx(&MeasureCursor, Line.m_vMergedAuthors[AuthorIndex].m_aName);
+					}
+				}
+				else
+				{
+					LayoutTitle(MeasureCursor, Line, false);
+					TextRender()->TextEx(&MeasureCursor, Line.m_aName);
+				}
+				if(Line.m_TimesRepeated > 0)
+					TextRender()->TextEx(&MeasureCursor, aCount);
+
+				// 与行高共用失效时机，绘制时复用同一换行决定。
+				Line.m_Layout.m_MergedMessageInline = MultipleAuthors && QmChatMergedMessageFitsInline(MeasureCursor, [&](CTextCursor &InlineCursor) {
+					TextRender()->TextEx(&InlineCursor, ": ");
+					QmChatApplyMergedMessageIndent(InlineCursor, FirstAuthorPrefixWidth);
+					if(RenderChatEmoji)
+						LayoutQmChatEmoji(InlineCursor, QmChatEmojiChatDisplaySize(LineFontSize));
+					else
+						MeasureMessage(InlineCursor, pText, PrimaryIsNetworkText);
+				});
+
+				if(Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')
+				{
+					TextRender()->TextEx(&MeasureCursor, MultipleAuthors && !Line.m_Layout.m_MergedMessageInline ? ":\n" : ": ");
+				}
+
+				CTextCursor AppendCursor = MeasureCursor;
+				AppendCursor.m_LongestLineWidth = 0.0f;
+				if(MultipleAuthors)
+				{
+					QmChatApplyMergedMessageIndent(AppendCursor, FirstAuthorPrefixWidth);
+				}
+				else if(IndentMessage)
+				{
+					QmChatApplyMessageIndent(AppendCursor);
+				}
+
+				if(RenderChatEmoji)
+				{
+					const SQmChatEmojiCursorLayout EmojiLayout = LayoutQmChatEmoji(AppendCursor, QmChatEmojiChatDisplaySize(LineFontSize));
+					Line.m_Layout.m_Height = std::max(AppendCursor.Height(), EmojiLayout.m_RequiredHeight + 2.0f * TitleBobPadding) + LinePaddingY;
+				}
+				else if(pTranslatedText || pTranslatedError)
+				{
+					Line.m_Layout.m_TextBlocks = QmChatMeasureTextBlocks(AppendCursor, QmChatTranslationFontSize(LineFontSize, g_Config.m_QmChatTranslationSize), [&](CTextCursor &Cursor) { MeasureMessage(Cursor, pText, PrimaryIsNetworkText); }, [&](CTextCursor &Cursor) {
+						MeasureMessage(Cursor, pTranslatedText ? pTranslatedText : pTranslatedError, !PrimaryIsNetworkText);
+						if(pTranslatedLanguage)
+						{
+							TextRender()->TextEx(&Cursor, " [");
+							TextRender()->TextEx(&Cursor, pTranslatedLanguage);
+							TextRender()->TextEx(&Cursor, "]");
+						} });
+					Line.m_Layout.m_Height = Line.m_Layout.m_TextBlocks.m_Height + LinePaddingY;
+				}
+				else
+				{
+					MeasureMessage(AppendCursor, pText, PrimaryIsNetworkText);
+				}
+
+				if(!RenderChatEmoji && !pTranslatedText && !pTranslatedError)
+					Line.m_Layout.m_Height = AppendCursor.Height() + LinePaddingY;
+			}
+
+			const float LineHeight = Line.m_Layout.m_Height;
+			const float LayoutVisibility = ClampPresentationProgress(Line.m_Presentation.m_LayoutVisibility);
+			const float LayoutBottom = GroupY;
+			GroupY = AdvanceChatLineStack(GroupY, LineHeight, ExtraLineSpacing, LayoutVisibility);
+			// 超出 HUD 的聊天高度预算：停止准备更旧消息。
+			if(!QmScrollLineVisibleInViewportTop(GroupY, LayoutBottom, HeightLimit))
+				break;
+			GroupHasVisibleLine = true;
+			GroupTop = GroupY;
+			// 渲染落点必须与上面的堆叠游标同口径减去额外行间隔，否则行距只减少可视行数、不改变行位置。
+			const float TargetY = LayoutBottom - (LineHeight + ExtraLineSpacing);
+
+			const float TextYOffset = TargetY + LinePaddingY / 2.0f;
+			if(Line.m_TextYOffset != TextYOffset)
+				Line.DeleteTextContainers(TextRender());
+			Line.m_TextYOffset = TextYOffset;
+
+			int CurRenderFlags = TextRender()->GetRenderFlags();
+			TextRender()->SetRenderFlags(CurRenderFlags | ETextRenderFlags::TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD);
+
+			// reset the cursor
+			CTextCursor LineCursor;
+			const float PrimaryVisualOffset = pTranslatedText || pTranslatedError ? Line.m_Layout.m_TextBlocks.m_PrimaryOffset : 0.0f;
+			LineCursor.SetPosition(vec2(TextBegin, Line.m_TextYOffset + TitleBobPadding + PrimaryVisualOffset));
+			LineCursor.m_FontSize = LineFontSize;
+			LineCursor.m_LineWidth = LineWidth;
+			LineCursor.m_LineSpacing = 2.0f * TitleBobPadding;
+			if(Line.m_TextContainerIndex.Valid())
+			{
+				CTextCursor ClearCursor = LineCursor;
+				TextRender()->RecreateTextContainerSoft(Line.m_TextContainerIndex, &ClearCursor, "");
+			}
+
+			// Message is from valid player
 			if(!MultipleAuthors && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')
 			{
-				MeasureCursor.m_X += RealMsgPaddingTee;
+				LineCursor.m_X += LinePaddingTee;
 
 				if(Line.m_Friend && g_Config.m_ClMessageFriend)
 				{
-					MeasureSolidFriendHeart(TextRender(), &MeasureCursor);
+					AppendSolidFriendHeart(
+						TextRender(),
+						Line.m_TextContainerIndex,
+						&LineCursor,
+						color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendHeartColor)));
 				}
 			}
 
-			TextRender()->TextEx(&MeasureCursor, aClientId);
+			// render name
+			ColorRGBA NameColor;
+			if(Line.m_CustomColor)
+				NameColor = *Line.m_CustomColor;
+			else if(Line.m_ClientId == SERVER_MSG)
+				NameColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageSystemColor));
+			else if(Line.m_ClientId == CLIENT_MSG)
+				NameColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageClientColor));
+			else
+				NameColor = PlayerNameColor(Line.m_ClientId, Line.m_NameColor, Line.m_Team);
+
 			if(MergedPlayerMessages)
 			{
+				TextRender()->TextColor(Line.m_vMergedAuthors.front().m_NameColor);
+				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, aClientId);
 				for(size_t AuthorIndex = 0; AuthorIndex < Line.m_vMergedAuthors.size(); ++AuthorIndex)
 				{
+					TextRender()->TextColor(Line.m_vMergedAuthors[AuthorIndex].m_NameColor);
 					if(AuthorIndex > 0)
-						TextRender()->TextEx(&MeasureCursor, ",");
-					LayoutTitle(MeasureCursor, Line.m_vMergedAuthors[AuthorIndex], false);
-					TextRender()->TextEx(&MeasureCursor, Line.m_vMergedAuthors[AuthorIndex].m_aName);
+						TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, ",");
+					LayoutTitle(LineCursor, Line.m_vMergedAuthors[AuthorIndex], true);
+					TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, Line.m_vMergedAuthors[AuthorIndex].m_aName);
 				}
+				NameColor = Line.m_vMergedAuthors.back().m_NameColor;
 			}
 			else
 			{
-				LayoutTitle(MeasureCursor, Line, false);
-				TextRender()->TextEx(&MeasureCursor, Line.m_aName);
+				TextRender()->TextColor(NameColor);
+				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, aClientId);
+				LayoutTitle(LineCursor, Line, true);
+				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, Line.m_aName);
 			}
-			if(Line.m_TimesRepeated > 0)
-				TextRender()->TextEx(&MeasureCursor, aCount);
 
-			// 与行高共用失效时机，绘制时复用同一换行决定。
-			Line.m_Layout.m_MergedMessageInline = MultipleAuthors && QmChatMergedMessageFitsInline(MeasureCursor, [&](CTextCursor &InlineCursor) {
-				TextRender()->TextEx(&InlineCursor, ": ");
-				QmChatApplyMergedMessageIndent(InlineCursor, FirstAuthorPrefixWidth);
-				if(RenderChatEmoji)
-					LayoutQmChatEmoji(InlineCursor, QmChatEmojiChatDisplaySize(FontSize));
-				else
-					MeasureMessage(InlineCursor, pText, PrimaryIsNetworkText);
-			});
+			if(Line.m_TimesRepeated > 0)
+			{
+				TextRender()->TextColor(1.0f, 1.0f, 1.0f, 0.3f);
+				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, aCount);
+			}
 
 			if(Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')
 			{
-				TextRender()->TextEx(&MeasureCursor, MultipleAuthors && !Line.m_Layout.m_MergedMessageInline ? ":\n" : ": ");
+				TextRender()->TextColor(NameColor);
+				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, MultipleAuthors && !Line.m_Layout.m_MergedMessageInline ? ":\n" : ": ");
 			}
 
-			CTextCursor AppendCursor = MeasureCursor;
+			ColorRGBA Color;
+			EQmChatGradientRole GradientRole = EQmChatGradientRole::NORMAL;
+			if(Line.m_CustomColor)
+			{
+				Color = *Line.m_CustomColor;
+			}
+			else if(Line.m_ClientId == SERVER_MSG)
+			{
+				Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageSystemColor));
+				GradientRole = EQmChatGradientRole::SYSTEM;
+			}
+			else if(Line.m_ClientId == CLIENT_MSG)
+			{
+				Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageClientColor));
+				GradientRole = EQmChatGradientRole::CLIENT;
+			}
+			else if(Line.m_Highlighted)
+			{
+				Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageHighlightColor));
+				GradientRole = EQmChatGradientRole::HIGHLIGHT;
+			}
+			else if(Line.m_Friend && g_Config.m_ClMessageFriend)
+			{
+				Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendColor));
+				GradientRole = EQmChatGradientRole::FRIEND;
+			}
+			else if(Line.m_Team)
+			{
+				Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageTeamColor));
+				GradientRole = EQmChatGradientRole::TEAM;
+			}
+			else // regular message
+			{
+				Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageColor));
+				GradientRole = EQmChatGradientRole::NORMAL;
+			}
+			if(Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::PLATINUM)
+				Color = QmSponsorChatPlatinumColor(0.0f, Color.a);
+			else if(Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::FLUID)
+				Color = ColorRGBA(1, 1, 1, Color.a);
+			TextRender()->TextColor(Color);
+
+			CTextCursor AppendCursor = LineCursor;
+			AppendCursor.m_TrackLineRanges = Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::PLATINUM;
 			AppendCursor.m_LongestLineWidth = 0.0f;
 			if(MultipleAuthors)
 			{
@@ -3648,298 +3860,133 @@ bool CChat::OnPrepareLines(float y, bool ShowLargeArea)
 				QmChatApplyMessageIndent(AppendCursor);
 			}
 
+			STextContainerIndex &BodyContainer = Line.m_RenderSponsorChatStyle != EQmSponsorChatStyle::NONE ? Line.m_BodyTextContainerIndex : Line.m_TextContainerIndex;
+			if(Line.m_BodyTextContainerIndex.Valid())
+			{
+				if(Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::NONE)
+					TextRender()->DeleteTextContainer(Line.m_BodyTextContainerIndex);
+				else
+				{
+					CTextCursor ClearCursor = AppendCursor;
+					TextRender()->RecreateTextContainerSoft(Line.m_BodyTextContainerIndex, &ClearCursor, "");
+				}
+			}
+			const auto AppendMessage = [&](CTextCursor &Cursor, const char *pMessage, bool UseGradient, bool NetworkText) {
+				const bool Platinum = Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::PLATINUM;
+				if(UseGradient && Platinum)
+					QmSponsorChatAddPlatinumSplits(Cursor, pMessage, Color.a);
+				if(NetworkText && !FilteredAfterColors && !ColoredParts.TryAddSplitsToCursor(Cursor))
+					Line.m_ColorPreparationPending = true;
+				const bool SpatialGradient = UseGradient && Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::NONE && Line.m_CustomColor == std::nullopt && ColoredParts.Colors().empty();
+				const auto Gradient = QmChatGradientStyle(g_Config, GradientRole, Color);
+				const CQmChatGradientPaint Paint(TextRender(), Cursor, pMessage, SpatialGradient ? &Gradient : nullptr);
+				const uint32_t InlineMask = InlineEmojiMask(NetworkText);
+				const auto EmitText = [&](const char *pSegment, int Length) {
+					if(InlineMask != 0 && !Cursor.m_vColorSplits.empty())
+					{
+						const auto FirstActive = std::find_if(Cursor.m_vColorSplits.begin(), Cursor.m_vColorSplits.end(), [&](const STextColorSplit &Split) {
+							return Split.m_Length < 0 || Split.m_CharIndex + Split.m_Length > Cursor.m_CharCount;
+						});
+						Cursor.m_vColorSplits.erase(Cursor.m_vColorSplits.begin(), FirstActive);
+					}
+					TextRender()->CreateOrAppendTextContainer(BodyContainer, &Cursor, pSegment, Length);
+				};
+				QmLayoutInlineChatEmojis(Cursor, pMessage, InlineMask, EmitText, [&](EQmChatEmoji Emoji, const CUIRect &Rect) {
+					Line.m_vInlineEmojis.push_back({Emoji, Rect});
+				});
+				Cursor.m_vColorSplits.clear();
+			};
+
 			if(RenderChatEmoji)
 			{
-				const SQmChatEmojiCursorLayout EmojiLayout = LayoutQmChatEmoji(AppendCursor, QmChatEmojiChatDisplaySize(FontSize));
-				Line.m_Layout.m_Height = std::max(AppendCursor.Height(), EmojiLayout.m_RequiredHeight + 2.0f * TitleBobPadding) + RealMsgPaddingY;
+				const SQmChatEmojiCursorLayout EmojiLayout = LayoutQmChatEmoji(AppendCursor, QmChatEmojiChatDisplaySize(LineFontSize));
+				Line.m_ChatEmojiRect = EmojiLayout.m_Rect;
 			}
 			else if(pTranslatedText || pTranslatedError)
 			{
-				Line.m_Layout.m_TextBlocks = QmChatMeasureTextBlocks(AppendCursor, QmChatTranslationFontSize(FontSize, g_Config.m_QmChatTranslationSize), [&](CTextCursor &Cursor) { MeasureMessage(Cursor, pText, PrimaryIsNetworkText); }, [&](CTextCursor &Cursor) {
-						MeasureMessage(Cursor, pTranslatedText ? pTranslatedText : pTranslatedError, !PrimaryIsNetworkText);
-						if(pTranslatedLanguage)
-						{
-							TextRender()->TextEx(&Cursor, " [");
-							TextRender()->TextEx(&Cursor, pTranslatedLanguage);
-							TextRender()->TextEx(&Cursor, "]");
-						} });
-				Line.m_Layout.m_Height = Line.m_Layout.m_TextBlocks.m_Height + RealMsgPaddingY;
-			}
-			else
-			{
-				MeasureMessage(AppendCursor, pText, PrimaryIsNetworkText);
-			}
-
-			if(!RenderChatEmoji && !pTranslatedText && !pTranslatedError)
-				Line.m_Layout.m_Height = AppendCursor.Height() + RealMsgPaddingY;
-		}
-
-		const float LineHeight = Line.m_Layout.m_Height;
-		const float LayoutVisibility = ClampPresentationProgress(Line.m_Presentation.m_LayoutVisibility);
-		const float LayoutBottom = y;
-		y = AdvanceChatLineStack(y, LineHeight, ExtraLineSpacing, LayoutVisibility);
-		// 超出 HUD 的聊天高度预算：停止准备更旧消息。
-		if(!QmScrollLineVisibleInViewportTop(y, LayoutBottom, HeightLimit))
-			break;
-		// 渲染落点必须与上面的堆叠游标同口径减去额外行间隔，否则行距只减少可视行数、不改变行位置。
-		const float TargetY = LayoutBottom - (LineHeight + ExtraLineSpacing);
-
-		const float TextYOffset = TargetY + RealMsgPaddingY / 2.0f;
-		if(Line.m_TextYOffset != TextYOffset)
-			Line.DeleteTextContainers(TextRender());
-		Line.m_TextYOffset = TextYOffset;
-
-		int CurRenderFlags = TextRender()->GetRenderFlags();
-		TextRender()->SetRenderFlags(CurRenderFlags | ETextRenderFlags::TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD);
-
-		// reset the cursor
-		CTextCursor LineCursor;
-		const float PrimaryVisualOffset = pTranslatedText || pTranslatedError ? Line.m_Layout.m_TextBlocks.m_PrimaryOffset : 0.0f;
-		LineCursor.SetPosition(vec2(TextBegin, Line.m_TextYOffset + TitleBobPadding + PrimaryVisualOffset));
-		LineCursor.m_FontSize = FontSize;
-		LineCursor.m_LineWidth = LineWidth;
-		LineCursor.m_LineSpacing = 2.0f * TitleBobPadding;
-		if(Line.m_TextContainerIndex.Valid())
-		{
-			CTextCursor ClearCursor = LineCursor;
-			TextRender()->RecreateTextContainerSoft(Line.m_TextContainerIndex, &ClearCursor, "");
-		}
-
-		// Message is from valid player
-		if(!MultipleAuthors && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')
-		{
-			LineCursor.m_X += RealMsgPaddingTee;
-
-			if(Line.m_Friend && g_Config.m_ClMessageFriend)
-			{
-				AppendSolidFriendHeart(
-					TextRender(),
-					Line.m_TextContainerIndex,
-					&LineCursor,
-					color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendHeartColor)));
-			}
-		}
-
-		// render name
-		ColorRGBA NameColor;
-		if(Line.m_CustomColor)
-			NameColor = *Line.m_CustomColor;
-		else if(Line.m_ClientId == SERVER_MSG)
-			NameColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageSystemColor));
-		else if(Line.m_ClientId == CLIENT_MSG)
-			NameColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageClientColor));
-		else
-			NameColor = PlayerNameColor(Line.m_ClientId, Line.m_NameColor, Line.m_Team);
-
-		if(MergedPlayerMessages)
-		{
-			TextRender()->TextColor(Line.m_vMergedAuthors.front().m_NameColor);
-			TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, aClientId);
-			for(size_t AuthorIndex = 0; AuthorIndex < Line.m_vMergedAuthors.size(); ++AuthorIndex)
-			{
-				TextRender()->TextColor(Line.m_vMergedAuthors[AuthorIndex].m_NameColor);
-				if(AuthorIndex > 0)
-					TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, ",");
-				LayoutTitle(LineCursor, Line.m_vMergedAuthors[AuthorIndex], true);
-				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, Line.m_vMergedAuthors[AuthorIndex].m_aName);
-			}
-			NameColor = Line.m_vMergedAuthors.back().m_NameColor;
-		}
-		else
-		{
-			TextRender()->TextColor(NameColor);
-			TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, aClientId);
-			LayoutTitle(LineCursor, Line, true);
-			TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, Line.m_aName);
-		}
-
-		if(Line.m_TimesRepeated > 0)
-		{
-			TextRender()->TextColor(1.0f, 1.0f, 1.0f, 0.3f);
-			TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, aCount);
-		}
-
-		if(Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')
-		{
-			TextRender()->TextColor(NameColor);
-			TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, MultipleAuthors && !Line.m_Layout.m_MergedMessageInline ? ":\n" : ": ");
-		}
-
-		ColorRGBA Color;
-		EQmChatGradientRole GradientRole = EQmChatGradientRole::NORMAL;
-		if(Line.m_CustomColor)
-		{
-			Color = *Line.m_CustomColor;
-		}
-		else if(Line.m_ClientId == SERVER_MSG)
-		{
-			Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageSystemColor));
-			GradientRole = EQmChatGradientRole::SYSTEM;
-		}
-		else if(Line.m_ClientId == CLIENT_MSG)
-		{
-			Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageClientColor));
-			GradientRole = EQmChatGradientRole::CLIENT;
-		}
-		else if(Line.m_Highlighted)
-		{
-			Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageHighlightColor));
-			GradientRole = EQmChatGradientRole::HIGHLIGHT;
-		}
-		else if(Line.m_Friend && g_Config.m_ClMessageFriend)
-		{
-			Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendColor));
-			GradientRole = EQmChatGradientRole::FRIEND;
-		}
-		else if(Line.m_Team)
-		{
-			Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageTeamColor));
-			GradientRole = EQmChatGradientRole::TEAM;
-		}
-		else // regular message
-		{
-			Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageColor));
-			GradientRole = EQmChatGradientRole::NORMAL;
-		}
-		if(Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::PLATINUM)
-			Color = QmSponsorChatPlatinumColor(0.0f, Color.a);
-		else if(Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::FLUID)
-			Color = ColorRGBA(1, 1, 1, Color.a);
-		TextRender()->TextColor(Color);
-
-		CTextCursor AppendCursor = LineCursor;
-		AppendCursor.m_TrackLineRanges = Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::PLATINUM;
-		AppendCursor.m_LongestLineWidth = 0.0f;
-		if(MultipleAuthors)
-		{
-			QmChatApplyMergedMessageIndent(AppendCursor, FirstAuthorPrefixWidth);
-		}
-		else if(IndentMessage)
-		{
-			QmChatApplyMessageIndent(AppendCursor);
-		}
-
-		STextContainerIndex &BodyContainer = Line.m_RenderSponsorChatStyle != EQmSponsorChatStyle::NONE ? Line.m_BodyTextContainerIndex : Line.m_TextContainerIndex;
-		if(Line.m_BodyTextContainerIndex.Valid())
-		{
-			if(Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::NONE)
-				TextRender()->DeleteTextContainer(Line.m_BodyTextContainerIndex);
-			else
-			{
-				CTextCursor ClearCursor = AppendCursor;
-				TextRender()->RecreateTextContainerSoft(Line.m_BodyTextContainerIndex, &ClearCursor, "");
-			}
-		}
-		const auto AppendMessage = [&](CTextCursor &Cursor, const char *pMessage, bool UseGradient, bool NetworkText) {
-			const bool Platinum = Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::PLATINUM;
-			if(UseGradient && Platinum)
-				QmSponsorChatAddPlatinumSplits(Cursor, pMessage, Color.a);
-			if(NetworkText && !FilteredAfterColors && !ColoredParts.TryAddSplitsToCursor(Cursor))
-				Line.m_ColorPreparationPending = true;
-			const bool SpatialGradient = UseGradient && Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::NONE && Line.m_CustomColor == std::nullopt && ColoredParts.Colors().empty();
-			const auto Gradient = QmChatGradientStyle(g_Config, GradientRole, Color);
-			const CQmChatGradientPaint Paint(TextRender(), Cursor, pMessage, SpatialGradient ? &Gradient : nullptr);
-			const uint32_t InlineMask = InlineEmojiMask(NetworkText);
-			const auto EmitText = [&](const char *pSegment, int Length) {
-				if(InlineMask != 0 && !Cursor.m_vColorSplits.empty())
+				AppendCursor.m_CalculateVisualBoundingBox = true;
+				AppendMessage(AppendCursor, pText, true, PrimaryIsNetworkText);
+				const float OriginalWidth = AppendCursor.m_LongestLineWidth;
+				CTextCursor SecondaryCursor = QmChatSecondaryCursor(AppendCursor,
+					QmChatTranslationFontSize(LineFontSize, g_Config.m_QmChatTranslationSize), Line.m_Layout.m_TextBlocks.m_SecondaryOffset);
+				ColorRGBA ColorSub = Color;
+				if(pTranslatedError)
 				{
-					const auto FirstActive = std::find_if(Cursor.m_vColorSplits.begin(), Cursor.m_vColorSplits.end(), [&](const STextColorSplit &Split) {
-						return Split.m_Length < 0 || Split.m_CharIndex + Split.m_Length > Cursor.m_CharCount;
-					});
-					Cursor.m_vColorSplits.erase(Cursor.m_vColorSplits.begin(), FirstActive);
+					ColorSub.r = 0.7f;
+					ColorSub.g = 0.6f;
+					ColorSub.b = 0.6f;
 				}
-				TextRender()->CreateOrAppendTextContainer(BodyContainer, &Cursor, pSegment, Length);
-			};
-			QmLayoutInlineChatEmojis(Cursor, pMessage, InlineMask, EmitText, [&](EQmChatEmoji Emoji, const CUIRect &Rect) {
-				Line.m_vInlineEmojis.push_back({Emoji, Rect});
-			});
-			Cursor.m_vColorSplits.clear();
-		};
-
-		if(RenderChatEmoji)
-		{
-			const SQmChatEmojiCursorLayout EmojiLayout = LayoutQmChatEmoji(AppendCursor, QmChatEmojiChatDisplaySize(FontSize));
-			Line.m_ChatEmojiRect = EmojiLayout.m_Rect;
-		}
-		else if(pTranslatedText || pTranslatedError)
-		{
-			AppendCursor.m_CalculateVisualBoundingBox = true;
-			AppendMessage(AppendCursor, pText, true, PrimaryIsNetworkText);
-			const float OriginalWidth = AppendCursor.m_LongestLineWidth;
-			CTextCursor SecondaryCursor = QmChatSecondaryCursor(AppendCursor,
-				QmChatTranslationFontSize(FontSize, g_Config.m_QmChatTranslationSize), Line.m_Layout.m_TextBlocks.m_SecondaryOffset);
-			ColorRGBA ColorSub = Color;
-			if(pTranslatedError)
-			{
-				ColorSub.r = 0.7f;
-				ColorSub.g = 0.6f;
-				ColorSub.b = 0.6f;
+				else
+				{
+					ColorSub.r *= 0.7f;
+					ColorSub.g *= 0.7f;
+					ColorSub.b *= 0.7f;
+				}
+				TextRender()->TextColor(ColorSub);
+				AppendMessage(SecondaryCursor, pTranslatedText ? pTranslatedText : pTranslatedError, pTranslatedError == nullptr, !PrimaryIsNetworkText);
+				if(pTranslatedLanguage)
+				{
+					ColorRGBA ColorLang = ColorSub;
+					ColorLang.r *= 0.8f;
+					ColorLang.g *= 0.8f;
+					ColorLang.b *= 0.8f;
+					TextRender()->TextColor(ColorLang);
+					TextRender()->CreateOrAppendTextContainer(BodyContainer, &SecondaryCursor, " [");
+					TextRender()->CreateOrAppendTextContainer(BodyContainer, &SecondaryCursor, pTranslatedLanguage);
+					TextRender()->CreateOrAppendTextContainer(BodyContainer, &SecondaryCursor, "]");
+				}
+				AppendCursor = std::move(SecondaryCursor);
+				AppendCursor.m_LongestLineWidth = std::max(OriginalWidth, AppendCursor.m_LongestLineWidth);
+				TextRender()->TextColor(Color);
 			}
 			else
 			{
-				ColorSub.r *= 0.7f;
-				ColorSub.g *= 0.7f;
-				ColorSub.b *= 0.7f;
+				AppendMessage(AppendCursor, pText, true, true);
 			}
-			TextRender()->TextColor(ColorSub);
-			AppendMessage(SecondaryCursor, pTranslatedText ? pTranslatedText : pTranslatedError, pTranslatedError == nullptr, !PrimaryIsNetworkText);
-			if(pTranslatedLanguage)
-			{
-				ColorRGBA ColorLang = ColorSub;
-				ColorLang.r *= 0.8f;
-				ColorLang.g *= 0.8f;
-				ColorLang.b *= 0.8f;
-				TextRender()->TextColor(ColorLang);
-				TextRender()->CreateOrAppendTextContainer(BodyContainer, &SecondaryCursor, " [");
-				TextRender()->CreateOrAppendTextContainer(BodyContainer, &SecondaryCursor, pTranslatedLanguage);
-				TextRender()->CreateOrAppendTextContainer(BodyContainer, &SecondaryCursor, "]");
-			}
-			AppendCursor = std::move(SecondaryCursor);
-			AppendCursor.m_LongestLineWidth = std::max(OriginalWidth, AppendCursor.m_LongestLineWidth);
-			TextRender()->TextColor(Color);
-		}
-		else
-		{
-			AppendMessage(AppendCursor, pText, true, true);
-		}
 
-		if(Line.m_aText[0] != '\0' || Line.m_aName[0] != '\0')
-		{
-			float FullWidth = RealMsgPaddingX * 1.5f;
-			if(IndentMessage)
+			if(Line.m_aText[0] != '\0' || Line.m_aName[0] != '\0')
 			{
-				FullWidth += QmChatIndentedContentWidth(LineCursor, AppendCursor);
+				float FullWidth = LinePaddingX * 1.5f;
+				if(IndentMessage)
+				{
+					FullWidth += QmChatIndentedContentWidth(LineCursor, AppendCursor);
+				}
+				else
+				{
+					FullWidth += std::max(LineCursor.m_LongestLineWidth, AppendCursor.m_LongestLineWidth);
+				}
+				Line.m_ContentWidth = std::max(0.0f, FullWidth);
+				if(!g_Config.m_ClChatOld)
+				{
+					// 消息气泡：单行取整行高一半 → 完整胶囊，多行保持圆角矩形（圆角比旧的一档大）。
+					// 这里只记录几何与圆角，绘制交给 DrawRoundedSurface 走公共圆角曲线链；旧实现
+					// 缓存一个直绘四边形容器，只认圆弧，换曲线档位后气泡与它自己的背景模糊会错位，
+					// 也没法让单行/多行用两种圆角。
+					// 单行气泡高度使用本条消息的字号，不能在分栏模式下沿用全局字号。
+					const float SingleLineHeight = LineFontSize + LinePaddingY;
+					const bool SingleLineBubble = ui_token::chat::BubbleIsSingleLine(LineHeight, SingleLineHeight);
+					Line.m_BackgroundRect = {Begin, TargetY, FullWidth, LineHeight};
+					Line.m_BackgroundRounding = ui_token::chat::BubbleRadius(SingleLineBubble, LineHeight, SingleLineHeight);
+				}
 			}
-			else
+
+			TextRender()->SetRenderFlags(CurRenderFlags);
+			if(Line.m_TextContainerIndex.Valid())
+				TextRender()->UploadTextContainer(Line.m_TextContainerIndex);
+			if(Line.m_BodyTextContainerIndex.Valid())
+				TextRender()->UploadTextContainer(Line.m_BodyTextContainerIndex);
+			if(Line.m_ClientId == SERVER_MSG && Line.m_TextContainerIndex.Valid() && QmMacosGraphicsDiagnosticsEnabled())
 			{
-				FullWidth += std::max(LineCursor.m_LongestLineWidth, AppendCursor.m_LongestLineWidth);
-			}
-			Line.m_ContentWidth = std::max(0.0f, FullWidth);
-			if(!g_Config.m_ClChatOld)
-			{
-				// 消息气泡：单行取整行高一半 → 完整胶囊，多行保持圆角矩形（圆角比旧的一档大）。
-				// 这里只记录几何与圆角，绘制交给 DrawRoundedSurface 走公共圆角曲线链；旧实现
-				// 缓存一个直绘四边形容器，只认圆弧，换曲线档位后气泡与它自己的背景模糊会错位，
-				// 也没法让单行/多行用两种圆角。
-				// 局部 FontSize 已是本帧字号（见 OnPrepareLines 开头），不能再当函数调用。
-				const float SingleLineHeight = FontSize + MessagePaddingY();
-				const bool SingleLineBubble = ui_token::chat::BubbleIsSingleLine(LineHeight, SingleLineHeight);
-				Line.m_BackgroundRect = {Begin, TargetY, FullWidth, LineHeight};
-				Line.m_BackgroundRounding = ui_token::chat::BubbleRadius(SingleLineBubble, LineHeight, SingleLineHeight);
+				char aPayload[192];
+				str_format(aPayload, sizeof(aPayload), "event=server_message_upload_requested class=%d text_container=%d text_buffering=%d",
+					static_cast<int>(Line.m_ServerMessageClass), Line.m_TextContainerIndex.m_Index, Graphics()->IsTextBufferingEnabled() ? 1 : 0);
+				QmMacosGraphicsDiagnosticsLogPayload("perf/autodiag_chat", aPayload, Client());
 			}
 		}
-
-		TextRender()->SetRenderFlags(CurRenderFlags);
-		if(Line.m_TextContainerIndex.Valid())
-			TextRender()->UploadTextContainer(Line.m_TextContainerIndex);
-		if(Line.m_BodyTextContainerIndex.Valid())
-			TextRender()->UploadTextContainer(Line.m_BodyTextContainerIndex);
-		if(Line.m_ClientId == SERVER_MSG && Line.m_TextContainerIndex.Valid() && QmMacosGraphicsDiagnosticsEnabled())
+		if(GroupPass == 0)
 		{
-			char aPayload[192];
-			str_format(aPayload, sizeof(aPayload), "event=server_message_upload_requested class=%d text_container=%d text_buffering=%d",
-				static_cast<int>(Line.m_ServerMessageClass), Line.m_TextContainerIndex.m_Index, Graphics()->IsTextBufferingEnabled() ? 1 : 0);
-			QmMacosGraphicsDiagnosticsLogPayload("perf/autodiag_chat", aPayload, Client());
+			PreviousGroupTop = GroupTop;
+			PlayerGroupHadLines = GroupHasVisibleLine;
 		}
 	}
 
@@ -3983,8 +4030,8 @@ void CChat::OnRender()
 		RebuildChat();
 	}
 	FlushPendingConsoleLine(false);
-	if(HasPendingEchoRepeat() && !EchoRepeatWithinWindow(time(), m_PendingEchoRepeatTime, std::clamp(g_Config.m_QmEchoMergeWindowMs, 0, 60000)))
-		GateEchoRepeat(nullptr);
+	if(HasPendingEchoLine() && !EchoRepeatWithinWindow(time(), m_PendingEchoRepeatTime, std::clamp(g_Config.m_QmEchoMergeWindowMs, 0, 60000)))
+		ResetPendingEchoRepeat();
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
 		HideCompletionHuds();
@@ -4431,17 +4478,7 @@ void CChat::OnRender()
 	const ColorRGBA BackgroundBaseColor = QmChatBubbleBackground(ConfigBackgroundColor, g_Config.m_ClChatOld != 0);
 	const ColorRGBA DefaultTextColor = TextRender()->DefaultTextColor();
 	const ColorRGBA DefaultTextOutlineColor = TextRender()->DefaultTextOutlineColor();
-	const int TeeSize = MessageTeeSize();
-
-	float RealMsgPaddingX = MessagePaddingX();
-	float RealMsgPaddingY = MessagePaddingY();
-	const float RowHeight = FontSize() + RealMsgPaddingY;
-
-	if(g_Config.m_ClChatOld)
-	{
-		RealMsgPaddingX = 0;
-		RealMsgPaddingY = 0;
-	}
+	const float RowHeight = FontSize() + (g_Config.m_ClChatOld ? 0.0f : MessagePaddingY());
 
 	// 行间隔按配置像素换算到聊天虚拟坐标，0 保持默认行距。
 	// ChatPixelSize 是一物理像素折成的聊天逻辑单位数，圆角表面也要用它：不传的话
@@ -4454,6 +4491,7 @@ void CChat::OnRender()
 		ChatPixelSize = (ScreenY1 - ScreenY0) / std::max(1, Graphics()->ScreenHeight());
 		ExtraLineSpacing = (float)g_Config.m_QmChatLineSpacing * ChatPixelSize;
 	}
+	const float SplitGap = ChatSplitViewEnabled() ? std::max(0, g_Config.m_QmChatSplitGap) * ChatPixelSize : 0.0f;
 
 	const float HistoryBottom = y;
 	const vec2 CommandHudMousePos = GetChatMousePos();
@@ -4464,7 +4502,7 @@ void CChat::OnRender()
 	//   行数 → 滚轮推进、行号夹取、滑块进度（0 = 顶部/最旧）；
 	//   总高度 → 滑块长度。消息会换行，"条数"并不等于"高度"，用条数算比例会把
 	//   滑块虚长成几乎整条轨道（本次要修的就是这个观感）。
-	const SQmChatHistoryExtent HistoryExtent = MeasureVisibleHistory(0, ShowLargeArea, FontSize() + RealMsgPaddingY, ExtraLineSpacing, HistoryHeight);
+	const SQmChatHistoryExtent HistoryExtent = MeasureVisibleHistory(0, ShowLargeArea, ExtraLineSpacing, SplitGap, HistoryHeight);
 	const int TotalVisibleLines = HistoryExtent.m_Lines;
 	const float HistoryContentHeight = HistoryExtent.m_Height;
 	// 可见容量按最旧一侧的实际行高量出：把末尾几条高消息算进来，
@@ -4521,7 +4559,9 @@ void CChat::OnRender()
 			if(!ShowLargeArea && Line.m_Presentation.m_State == EPresentationState::COLLAPSED)
 				continue;
 			const float MeasuredHeight = Line.m_Layout.HeightFor(ShowLargeArea);
-			return (MeasuredHeight >= 0.0f ? MeasuredHeight : RowHeight) + ExtraLineSpacing;
+			const float LineFontSize = FontSizeForLine(Line.m_ClientId);
+			const float FallbackHeight = LineFontSize + (g_Config.m_ClChatOld ? 0.0f : PaddingYForFontSize(LineFontSize));
+			return (MeasuredHeight >= 0.0f ? MeasuredHeight : FallbackHeight) + ExtraLineSpacing;
 		}
 		return HistoryFallbackStepExtent;
 	}();
@@ -4682,192 +4722,230 @@ void CChat::OnRender()
 	const CLine *pClickedLine = nullptr;
 	const CLine *pMenuLine = nullptr;
 
-	for(int i = 0, LinesToSkip = m_BacklogCurLine; i < MAX_LINES; ++i)
+	int aVisibleIndices[MAX_LINES];
+	const int VisibleCount = CollectVisibleHistoryLineIndices(ShowLargeArea, m_BacklogCurLine, Focus, aVisibleIndices);
+	const bool SplitView = ChatSplitViewEnabled();
+	const int GroupPasses = SplitView ? 2 : 1;
+	float PreviousGroupTop = y;
+	bool PlayerGroupHadLines = false;
+	for(int GroupPass = 0; GroupPass < GroupPasses; ++GroupPass)
 	{
-		const int LineIndex = ((m_CurrentLine - i) + MAX_LINES) % MAX_LINES;
-		CLine &Line = m_aLines[LineIndex];
-		if(!Line.m_Initialized)
-			break;
-		// HUD 编辑器只画固定预览内容，不把这一局的实时聊天快照搬进来。
-		if(HudEditorPreview)
-			continue;
-		if(SkipChatHistoryLine(Focus, Line.m_ClientId, Line.m_ForceVisible, Line.m_ServerMessageClass, LinesToSkip))
-			continue;
-		if(!ShowLargeArea && Line.m_Presentation.m_State == EPresentationState::COLLAPSED)
+		const bool ServerGroup = SplitView && GroupPass == 1;
+		const bool PlayerGroup = SplitView && GroupPass == 0;
+		float GroupY = GroupPass == 0 || !PlayerGroupHadLines ? y : PreviousGroupTop - SplitGap;
+		float GroupTop = GroupY;
+		bool GroupHasVisibleLine = false;
+		for(int VisibleIndex = 0; VisibleIndex < VisibleCount; ++VisibleIndex)
 		{
-			continue;
-		}
+			const int LineIndex = aVisibleIndices[VisibleIndex];
+			CLine &Line = m_aLines[LineIndex];
+			// HUD 编辑器只画固定预览内容，不把这一局的实时聊天快照搬进来。
+			if(HudEditorPreview)
+				continue;
+			if((ServerGroup && !IsServerInfoChatLine(Line.m_ClientId)) || (PlayerGroup && IsServerInfoChatLine(Line.m_ClientId)))
+				continue;
 
-		const float MeasuredHeight = Line.m_Layout.HeightFor(ShowLargeArea);
-		const bool LineHeightValid = MeasuredHeight >= 0.0f;
-		const float LineHeight = LineHeightValid ? MeasuredHeight : FontSize() + RealMsgPaddingY;
-		const float LayoutVisibility = ClampPresentationProgress(Line.m_Presentation.m_LayoutVisibility);
-		const float LayoutBottom = y;
-		y = AdvanceChatLineStack(y, LineHeight, ExtraLineSpacing, LayoutVisibility);
-		if(!QmScrollLineVisibleInViewportTop(y, LayoutBottom, HeightLimit))
-			break;
-		Line.m_Presentation.m_TargetY = LayoutBottom - (LineHeight + ExtraLineSpacing);
+			const float LineFontSize = FontSizeForLine(Line.m_ClientId);
+			const float LineTeeSize = TeeSizeForFontSize(LineFontSize);
+			const float LinePaddingX = g_Config.m_ClChatOld ? 0.0f : PaddingXForFontSize(LineFontSize);
+			const float LinePaddingY = g_Config.m_ClChatOld ? 0.0f : PaddingYForFontSize(LineFontSize);
+			const float LineRowHeight = LineFontSize + LinePaddingY;
+			const float MeasuredHeight = Line.m_Layout.HeightFor(ShowLargeArea);
+			const bool LineHeightValid = MeasuredHeight >= 0.0f;
+			const float LineHeight = LineHeightValid ? MeasuredHeight : LineRowHeight;
+			const float LayoutVisibility = ClampPresentationProgress(Line.m_Presentation.m_LayoutVisibility);
+			const float LayoutBottom = GroupY;
+			GroupY = AdvanceChatLineStack(GroupY, LineHeight, ExtraLineSpacing, LayoutVisibility);
+			if(!QmScrollLineVisibleInViewportTop(GroupY, LayoutBottom, HeightLimit))
+				break;
+			GroupHasVisibleLine = true;
+			GroupTop = GroupY;
+			Line.m_Presentation.m_TargetY = LayoutBottom - (LineHeight + ExtraLineSpacing);
 
-		// Don't abort the full render pass on a single malformed line.
-		if(!LineHeightValid)
-		{
-			continue;
-		}
-
-		if(!Line.m_Presentation.m_RenderYInitialized || HudEditorPreview || !ExtraAnimations || EmojiLayoutChanged)
-		{
-			Line.m_Presentation.m_RenderY = Line.m_Presentation.m_TargetY;
-			Line.m_Presentation.m_RenderYInitialized = true;
-		}
-		else
-			Line.m_Presentation.m_RenderY = SmoothPresentationY(Line.m_Presentation.m_RenderY, Line.m_Presentation.m_TargetY, DeltaSeconds);
-
-		const float RenderY = Line.m_Presentation.m_RenderY + Line.m_Presentation.m_RenderOffsetY;
-		// 硬性下边界：滚动弹簧过冲时行会被推过历史区底边，
-		// 文本容器不受裁剪约束就会压到输入行/状态栏上。超出就整行不画，
-		// 最后一条消息因此始终停在“全体”上方，和 HUD 编辑器预览一致。
-		if(RenderY + LineHeight + ExtraLineSpacing > HistoryBottom + 0.5f)
-			continue;
-		const float AnimAlpha = ClampPresentationProgress(Line.m_Presentation.m_RenderAlpha);
-		const float AnimOffsetX = Line.m_Presentation.m_RenderOffsetX;
-		const float AnimOffsetY = (RenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset;
-
-		if(AnimAlpha <= 0.001f)
-			continue;
-
-		// Fully transparent lines must not receive mouse interaction.
-		if(AnimAlpha <= 0.001f)
-			continue;
-
-		const float RenderScale = std::max(0.0f, Line.m_Presentation.m_RenderScale);
-		const float RenderedContentWidth = Line.m_ContentWidth * RenderScale;
-		ChatContentRight = std::max(ChatContentRight, x + AnimOffsetX + RenderedContentWidth);
-		const CUIRect RenderedTextRect = {x + AnimOffsetX, RenderY, RenderedContentWidth, LineHeight * RenderScale};
-		const bool MouseInsideLine = HistoryClipRect.Inside(MousePos) && IsChatLineHit(RenderedTextRect, MousePos);
-		if(CopyClickReleased && MouseInsideLine)
-		{
-			pClickedLine = &Line;
-		}
-
-		if(ChatLineMenuRequested && MouseInsideLine)
-		{
-			pMenuLine = &Line;
-		}
-		const bool IsPopupTarget =
-			(ChatLineMenuOpen && m_ChatLinePopupContext.m_LineIndex == LineIndex &&
-				m_ChatLinePopupContext.m_ClientId == Line.m_ClientId &&
-				m_ChatLinePopupContext.m_TeamNumber == Line.m_TeamNumber &&
-				str_comp(m_ChatLinePopupContext.m_aText, Line.m_aText) == 0) ||
-			(ChatLineMenuRequested && pMenuLine == &Line);
-
-		// 消息气泡底色：与背景模糊用同一个矩形、同一档圆角，一起走公共圆角表面链
-		// （曲线档位、圆角强度、SDF 与几何兜底都在里面，和卡片/面板同一条路）。
-		if(!g_Config.m_ClChatOld && Line.m_BackgroundRounding > 0.0f && Line.m_BackgroundRect.w > 0.0f)
-		{
-			const float QuadScale = RenderScale;
-			const float QuadY = Line.m_TextYOffset - RealMsgPaddingY / 2.0f;
-			const float QuadOffsetX = AnimOffsetX + x * (1.0f - QuadScale);
-			const float QuadOffsetY = AnimOffsetY + QuadY * (1.0f - QuadScale);
-			const auto &Rect = Line.m_BackgroundRect;
-			const CUIRect BubbleRect{Rect.x * QuadScale + QuadOffsetX, Rect.y * QuadScale + QuadOffsetY, Rect.w * QuadScale, Rect.h * QuadScale};
-			if(BackgroundBaseColor.a > 0.0f && BubbleRect.w > 0.0f && BubbleRect.h > 0.0f)
+			// Don't abort the full render pass on a single malformed line.
+			if(!LineHeightValid)
 			{
-				const float BubbleRounding = Line.m_BackgroundRounding * QuadScale;
-				Ui()->RenderGaussianBlur(BubbleRect, AnimAlpha, IGraphics::CORNER_ALL, BubbleRounding);
-				SRoundedSurfaceParams BubbleParams;
-				BubbleParams.m_Radius = BubbleRounding;
-				BubbleParams.m_PixelSize = ChatPixelSize;
-				DrawRoundedSurface(Ui(), BubbleRect, BackgroundBaseColor.WithMultipliedAlpha(AnimAlpha), ui_token::color::COLOR_TRANSPARENT, BubbleParams);
-			}
-		}
-		if(IsPopupTarget && RenderedTextRect.w > 0.0f && RenderedTextRect.h > 0.0f)
-		{
-			Graphics()->TextureClear();
-			const ColorRGBA SelectionColor = ColorRGBA(0.20f, 0.55f, 0.88f, 0.35f * AnimAlpha);
-			// 选区与气泡取同一档半径：选区就压在气泡上，两档半径会露出月牙。
-			const float Rounding = g_Config.m_ClChatOld ? 0.0f : Line.m_BackgroundRounding;
-			SRoundedSurfaceParams SelectionSurface;
-			SelectionSurface.m_Radius = Rounding;
-			SelectionSurface.m_Corners = IGraphics::CORNER_ALL;
-			SelectionSurface.m_PixelSize = ChatPixelSize;
-			DrawRoundedSurface(Ui(), CUIRect{RenderedTextRect.x, RenderedTextRect.y, RenderedTextRect.w, RenderedTextRect.h}, SelectionColor, ui_token::color::COLOR_TRANSPARENT, SelectionSurface);
-		}
-
-		const bool RenderChatEmoji = Line.m_ChatEmojiRect.w > 0.0f && GameClient()->m_QmChatEmoji.CanRender(Line.m_EmojiMessage.m_Single);
-		const bool HasInlineEmojis = !Line.m_vInlineEmojis.empty();
-		if(Line.m_ClientId == SERVER_MSG && !RenderChatEmoji && !HasInlineEmojis && !Line.m_TextContainerIndex.Valid() && QmMacosGraphicsDiagnosticsEnabled() && !Line.m_DiagnosticInvalidTextLogged)
-		{
-			char aPayload[192];
-			str_format(aPayload, sizeof(aPayload), "event=server_message_render_skip reason=invalid_text_container class=%d text_container=%d", static_cast<int>(Line.m_ServerMessageClass), Line.m_TextContainerIndex.m_Index);
-			QmMacosGraphicsDiagnosticsLogPayload("perf/autodiag_chat", aPayload, Client());
-			Line.m_DiagnosticInvalidTextLogged = true;
-		}
-		if(Line.m_TextContainerIndex.Valid() || RenderChatEmoji || HasInlineEmojis)
-		{
-			RenderedAnyLines = true;
-			// 横向入场动画不改变 HUD 锚点，避免贴边时边界反馈推动整个聊天区域。
-			ExtendBounds(x, RenderY, ChatRect.w - x, LineHeight);
-			if(Line.m_vMergedAuthors.size() <= 1 && !g_Config.m_ClChatOld && Line.m_pManagedTeeRenderInfo != nullptr)
-			{
-				CTeeRenderInfo &TeeRenderInfo = Line.m_pManagedTeeRenderInfo->TeeRenderInfo();
-				TeeRenderInfo.m_Size = TeeSize * Line.m_Presentation.m_RenderScale;
-
-				float OffsetTeeY = TeeSize / 2.0f;
-				float FullHeightMinusTee = RowHeight - TeeSize;
-
-				const vec2 TeeCenter(x + AnimOffsetX + (RealMsgPaddingX + TeeSize) / 2.0f, RenderY + Line.m_QmTitleBobPadding + OffsetTeeY + FullHeightMinusTee / 2.0f);
-				RenderTools()->RenderIdleTeeAtCenter(&TeeRenderInfo, TeeCenter, EMOTE_NORMAL, vec2(1, 0.1f), AnimAlpha);
+				continue;
 			}
 
-			if(RenderChatEmoji)
+			if(!Line.m_Presentation.m_RenderYInitialized || HudEditorPreview || !ExtraAnimations || EmojiLayoutChanged)
 			{
-				GameClient()->m_QmChatEmoji.Render(
-					Line.m_EmojiMessage.m_Single,
-					Line.m_ChatEmojiRect.x + AnimOffsetX,
-					Line.m_ChatEmojiRect.y + AnimOffsetY,
-					Line.m_ChatEmojiRect.w,
-					Line.m_ChatEmojiRect.h,
-					AnimAlpha);
+				Line.m_Presentation.m_RenderY = Line.m_Presentation.m_TargetY;
+				Line.m_Presentation.m_RenderYInitialized = true;
 			}
-			for(const auto &Emoji : Line.m_vInlineEmojis)
-				GameClient()->m_QmChatEmoji.Render(Emoji.m_Emoji, Emoji.m_Rect.x + AnimOffsetX, Emoji.m_Rect.y + AnimOffsetY, Emoji.m_Rect.w, Emoji.m_Rect.h, AnimAlpha);
+			else
+				Line.m_Presentation.m_RenderY = SmoothPresentationY(Line.m_Presentation.m_RenderY, Line.m_Presentation.m_TargetY, DeltaSeconds);
 
-			const float TitleAlpha = AnimAlpha * DefaultTextColor.a;
-			if(!Line.m_vTitleBadges.empty() && TitleAlpha > 0.0f)
+			const float RenderY = Line.m_Presentation.m_RenderY + Line.m_Presentation.m_RenderOffsetY;
+			// 硬性下边界：滚动弹簧过冲时行会被推过历史区底边，
+			// 文本容器不受裁剪约束就会压到输入行/状态栏上。超出就整行不画，
+			// 最后一条消息因此始终停在“全体”上方，和 HUD 编辑器预览一致。
+			if(RenderY + LineHeight + ExtraLineSpacing > HistoryBottom + 0.5f)
+				continue;
+			const float AnimAlpha = ClampPresentationProgress(Line.m_Presentation.m_RenderAlpha);
+			const float AnimOffsetX = Line.m_Presentation.m_RenderOffsetX;
+			const float AnimOffsetY = (RenderY + LinePaddingY / 2.0f) - Line.m_TextYOffset;
+
+			if(AnimAlpha <= 0.001f)
+				continue;
+
+			// Fully transparent lines must not receive mouse interaction.
+			if(AnimAlpha <= 0.001f)
+				continue;
+
+			const float RenderScale = std::max(0.0f, Line.m_Presentation.m_RenderScale);
+			const float RenderedContentWidth = Line.m_ContentWidth * RenderScale;
+			ChatContentRight = std::max(ChatContentRight, x + AnimOffsetX + RenderedContentWidth);
+			const CUIRect RenderedTextRect = {x + AnimOffsetX, RenderY, RenderedContentWidth, LineHeight * RenderScale};
+			const bool MouseInsideLine = HistoryClipRect.Inside(MousePos) && IsChatLineHit(RenderedTextRect, MousePos);
+			if(CopyClickReleased && MouseInsideLine)
 			{
-				const double Time = GameClient()->m_QmClient.TitleAnimationTime();
-				for(auto &Badge : Line.m_vTitleBadges)
+				pClickedLine = &Line;
+			}
+
+			if(ChatLineMenuRequested && MouseInsideLine)
+			{
+				pMenuLine = &Line;
+			}
+			const bool IsPopupTarget =
+				(ChatLineMenuOpen && m_ChatLinePopupContext.m_LineIndex == LineIndex &&
+					m_ChatLinePopupContext.m_ClientId == Line.m_ClientId &&
+					m_ChatLinePopupContext.m_TeamNumber == Line.m_TeamNumber &&
+					str_comp(m_ChatLinePopupContext.m_aText, Line.m_aText) == 0) ||
+				(ChatLineMenuRequested && pMenuLine == &Line);
+
+			// 消息气泡底色：与背景模糊用同一个矩形、同一档圆角，一起走公共圆角表面链
+			// （曲线档位、圆角强度、SDF 与几何兜底都在里面，和卡片/面板同一条路）。
+			if(!g_Config.m_ClChatOld && Line.m_BackgroundRounding > 0.0f && Line.m_BackgroundRect.w > 0.0f)
+			{
+				const float QuadScale = RenderScale;
+				const float QuadY = Line.m_TextYOffset - LinePaddingY / 2.0f;
+				const float QuadOffsetX = AnimOffsetX + x * (1.0f - QuadScale);
+				const float QuadOffsetY = AnimOffsetY + QuadY * (1.0f - QuadScale);
+				const auto &Rect = Line.m_BackgroundRect;
+				const CUIRect BubbleRect{Rect.x * QuadScale + QuadOffsetX, Rect.y * QuadScale + QuadOffsetY, Rect.w * QuadScale, Rect.h * QuadScale};
+				if(BackgroundBaseColor.a > 0.0f && BubbleRect.w > 0.0f && BubbleRect.h > 0.0f)
 				{
-					if(Badge.m_Appearance.m_Opacity <= 0)
-						continue;
-					Badge.UpdateText(*TextRender(), Badge.m_DisplayText.c_str(), g_Config.m_QmTitleTextWave != 0, Time);
-					GameClient()->m_QmClient.TitleBadge().Render(Graphics(), TextRender(), Badge, TitleAlpha, {AnimOffsetX, AnimOffsetY}, Time, Time);
+					const float BubbleRounding = Line.m_BackgroundRounding * QuadScale;
+					const ColorRGBA BubbleColor = BackgroundBaseColor.WithMultipliedAlpha(AnimAlpha);
+					// 行距 0 时相邻气泡的矩形数学上贴合，但亚像素边界上两个独立 SDF/模糊掩码各自抗锯齿
+					// 会留下一条浅缝：模糊掩码多铺 1 物理像素让两片不透明掩码重叠，填充再按透明度做
+					// 极小重叠补偿覆盖率衰减。绘制顺序是新消息在下先画、旧消息在上后画，因此只能向上延伸，
+					// 免得后画的上一行把模糊背景盖回下一行已画好的填充上。
+					const bool SeamlessStack = ExtraLineSpacing <= 0.0f;
+					CUIRect BlurRect = BubbleRect;
+					CUIRect FillRect = BubbleRect;
+					if(SeamlessStack)
+					{
+						BlurRect.y -= ChatPixelSize;
+						BlurRect.h += ChatPixelSize;
+						const float FillOverlap = ChatPixelSize * std::clamp(BubbleColor.a, 0.0f, 1.0f) * 0.5f;
+						FillRect.y -= FillOverlap;
+						FillRect.h += FillOverlap;
+					}
+					Ui()->RenderGaussianBlur(BlurRect, AnimAlpha, IGraphics::CORNER_ALL, BubbleRounding, false);
+					SRoundedSurfaceParams BubbleParams;
+					BubbleParams.m_Radius = BubbleRounding;
+					BubbleParams.m_PixelSize = ChatPixelSize;
+					// 聊天气泡逐行紧贴且随滚动/入场连续移动，像素对齐会让相邻气泡各自取整出 1px 缝。
+					BubbleParams.m_AlignToPixel = false;
+					DrawRoundedSurface(Ui(), FillRect, BubbleColor, ui_token::color::COLOR_TRANSPARENT, BubbleParams);
 				}
 			}
-
-			for(const CUIRect &Rect : Line.m_vDeveloperBadgeRects)
-				GameClient()->m_QmClient.DeveloperBadge().Render(Graphics(),
-					{Rect.x + AnimOffsetX, Rect.y + AnimOffsetY, Rect.w, Rect.h}, AnimAlpha * DefaultTextColor.a, GameClient()->m_QmClient.TitleAnimationTime());
-
-			if(Line.m_BodyTextContainerIndex.Valid())
+			if(IsPopupTarget && RenderedTextRect.w > 0.0f && RenderedTextRect.h > 0.0f)
 			{
-				const bool LatestVisibleSponsor = !HasVisibleSponsorMessage;
-				if(Line.m_RenderSponsorChatStyle != EQmSponsorChatStyle::NONE)
-					HasVisibleSponsorMessage = true;
-				const double AgeSeconds = static_cast<double>(Now - Line.m_Time) / time_freq();
-				SQmSponsorChatSweep SweepState;
-				if(!HudEditorPreview && Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::PLATINUM)
-					SweepState = QmSponsorChatSweepState(AgeSeconds, TextRender()->GetTextContainerRenderedLineCount(Line.m_BodyTextContainerIndex), LatestVisibleSponsor);
-				QmRenderSponsorChatText(Graphics(), TextRender(), Line.m_BodyTextContainerIndex,
-					Line.m_RenderSponsorChatStyle, AnimAlpha, AnimOffsetX, AnimOffsetY, FontSize(), SweepState, HudEditorPreview ? 0.0 : AgeSeconds);
+				Graphics()->TextureClear();
+				const ColorRGBA SelectionColor = ColorRGBA(0.20f, 0.55f, 0.88f, 0.35f * AnimAlpha);
+				// 选区与气泡取同一档半径：选区就压在气泡上，两档半径会露出月牙。
+				const float Rounding = g_Config.m_ClChatOld ? 0.0f : Line.m_BackgroundRounding;
+				SRoundedSurfaceParams SelectionSurface;
+				SelectionSurface.m_Radius = Rounding;
+				SelectionSurface.m_Corners = IGraphics::CORNER_ALL;
+				SelectionSurface.m_PixelSize = ChatPixelSize;
+				DrawRoundedSurface(Ui(), CUIRect{RenderedTextRect.x, RenderedTextRect.y, RenderedTextRect.w, RenderedTextRect.h}, SelectionColor, ui_token::color::COLOR_TRANSPARENT, SelectionSurface);
 			}
 
-			if(Line.m_TextContainerIndex.Valid())
+			const bool RenderChatEmoji = Line.m_ChatEmojiRect.w > 0.0f && GameClient()->m_QmChatEmoji.CanRender(Line.m_EmojiMessage.m_Single);
+			const bool HasInlineEmojis = !Line.m_vInlineEmojis.empty();
+			if(Line.m_ClientId == SERVER_MSG && !RenderChatEmoji && !HasInlineEmojis && !Line.m_TextContainerIndex.Valid() && QmMacosGraphicsDiagnosticsEnabled() && !Line.m_DiagnosticInvalidTextLogged)
 			{
-				const ColorRGBA TextColor = DefaultTextColor.WithMultipliedAlpha(AnimAlpha);
-				const ColorRGBA TextOutlineColor = DefaultTextOutlineColor.WithMultipliedAlpha(AnimAlpha);
-				TextRender()->RenderTextContainer(Line.m_TextContainerIndex, TextColor, TextOutlineColor, AnimOffsetX, AnimOffsetY);
+				char aPayload[192];
+				str_format(aPayload, sizeof(aPayload), "event=server_message_render_skip reason=invalid_text_container class=%d text_container=%d", static_cast<int>(Line.m_ServerMessageClass), Line.m_TextContainerIndex.m_Index);
+				QmMacosGraphicsDiagnosticsLogPayload("perf/autodiag_chat", aPayload, Client());
+				Line.m_DiagnosticInvalidTextLogged = true;
 			}
+			if(Line.m_TextContainerIndex.Valid() || RenderChatEmoji || HasInlineEmojis)
+			{
+				RenderedAnyLines = true;
+				// 横向入场动画不改变 HUD 锚点，避免贴边时边界反馈推动整个聊天区域。
+				ExtendBounds(x, RenderY, ChatRect.w - x, LineHeight);
+				if(Line.m_vMergedAuthors.size() <= 1 && !g_Config.m_ClChatOld && Line.m_pManagedTeeRenderInfo != nullptr)
+				{
+					CTeeRenderInfo &TeeRenderInfo = Line.m_pManagedTeeRenderInfo->TeeRenderInfo();
+					TeeRenderInfo.m_Size = LineTeeSize * Line.m_Presentation.m_RenderScale;
+
+					float OffsetTeeY = LineTeeSize / 2.0f;
+					float FullHeightMinusTee = LineRowHeight - LineTeeSize;
+
+					const vec2 TeeCenter(x + AnimOffsetX + (LinePaddingX + LineTeeSize) / 2.0f, RenderY + Line.m_QmTitleBobPadding + OffsetTeeY + FullHeightMinusTee / 2.0f);
+					RenderTools()->RenderIdleTeeAtCenter(&TeeRenderInfo, TeeCenter, EMOTE_NORMAL, vec2(1, 0.1f), AnimAlpha);
+				}
+
+				if(RenderChatEmoji)
+				{
+					GameClient()->m_QmChatEmoji.Render(
+						Line.m_EmojiMessage.m_Single,
+						Line.m_ChatEmojiRect.x + AnimOffsetX,
+						Line.m_ChatEmojiRect.y + AnimOffsetY,
+						Line.m_ChatEmojiRect.w,
+						Line.m_ChatEmojiRect.h,
+						AnimAlpha);
+				}
+				for(const auto &Emoji : Line.m_vInlineEmojis)
+					GameClient()->m_QmChatEmoji.Render(Emoji.m_Emoji, Emoji.m_Rect.x + AnimOffsetX, Emoji.m_Rect.y + AnimOffsetY, Emoji.m_Rect.w, Emoji.m_Rect.h, AnimAlpha);
+
+				const float TitleAlpha = AnimAlpha * DefaultTextColor.a;
+				if(!Line.m_vTitleBadges.empty() && TitleAlpha > 0.0f)
+				{
+					const double Time = GameClient()->m_QmClient.TitleAnimationTime();
+					for(auto &Badge : Line.m_vTitleBadges)
+					{
+						if(Badge.m_Appearance.m_Opacity <= 0)
+							continue;
+						Badge.UpdateText(*TextRender(), Badge.m_DisplayText.c_str(), g_Config.m_QmTitleTextWave != 0, Time);
+						GameClient()->m_QmClient.TitleBadge().Render(Graphics(), TextRender(), Badge, TitleAlpha, {AnimOffsetX, AnimOffsetY}, Time, Time);
+					}
+				}
+
+				for(const CUIRect &Rect : Line.m_vDeveloperBadgeRects)
+					GameClient()->m_QmClient.DeveloperBadge().Render(Graphics(),
+						{Rect.x + AnimOffsetX, Rect.y + AnimOffsetY, Rect.w, Rect.h}, AnimAlpha * DefaultTextColor.a, GameClient()->m_QmClient.TitleAnimationTime());
+
+				if(Line.m_BodyTextContainerIndex.Valid())
+				{
+					const bool LatestVisibleSponsor = !HasVisibleSponsorMessage;
+					if(Line.m_RenderSponsorChatStyle != EQmSponsorChatStyle::NONE)
+						HasVisibleSponsorMessage = true;
+					const double AgeSeconds = static_cast<double>(Now - Line.m_Time) / time_freq();
+					SQmSponsorChatSweep SweepState;
+					if(!HudEditorPreview && Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::PLATINUM)
+						SweepState = QmSponsorChatSweepState(AgeSeconds, TextRender()->GetTextContainerRenderedLineCount(Line.m_BodyTextContainerIndex), LatestVisibleSponsor);
+					QmRenderSponsorChatText(Graphics(), TextRender(), Line.m_BodyTextContainerIndex,
+						Line.m_RenderSponsorChatStyle, AnimAlpha, AnimOffsetX, AnimOffsetY, LineFontSize, SweepState, HudEditorPreview ? 0.0 : AgeSeconds);
+				}
+
+				if(Line.m_TextContainerIndex.Valid())
+				{
+					const ColorRGBA TextColor = DefaultTextColor.WithMultipliedAlpha(AnimAlpha);
+					const ColorRGBA TextOutlineColor = DefaultTextOutlineColor.WithMultipliedAlpha(AnimAlpha);
+					TextRender()->RenderTextContainer(Line.m_TextContainerIndex, TextColor, TextOutlineColor, AnimOffsetX, AnimOffsetY);
+				}
+			}
+		}
+		if(GroupPass == 0)
+		{
+			PreviousGroupTop = GroupTop;
+			PlayerGroupHadLines = GroupHasVisibleLine;
 		}
 	}
 
@@ -4939,45 +5017,72 @@ void CChat::OnRender()
 		// 底边位置与真正聊天时最后一条消息一致；内容仍是固定样例，不取实时快照。
 		// 与真实历史同一条底边：给输入行留一整行，预览最后一条消息停在「全体」上方。
 		const float PreviewBottom = QmChatHistoryBottom(300.0f - (20.0f * FontSize() / 6.0f + (g_Config.m_QmStatusBar ? g_Config.m_QmStatusBarHeight : 0.0f)), ScaledFontSize);
-		// 行距与真实历史用同一条推进量：预览逐行上移 RowHeight + ExtraLineSpacing，
-		// 最后一行底部同样停在输入行上沿，改行距时编辑器不会和实机错位。
-		// 正文可用宽度与真实消息同一条换算，长句在这里也必须换行，
-		// 不能画成一条冲出聊天气泡和蓝框的长线。
-		const float PreviewTextMaxWidth = std::max(1.0f, ChatRect.w - x - RealMsgPaddingX * 2.0f - (g_Config.m_ClChatOld ? 0.0f : MessageTeeSize() + 2.0f));
-		float PreviewCursorY = PreviewBottom;
-		for(int PreviewIndex = 0; PreviewIndex < (int)std::size(s_aPreviewLines) && PreviewCursorY > CHAT_HEIGHT_MIN; ++PreviewIndex)
+		const bool SplitPreview = ChatSplitViewEnabled();
+		const int PreviewPasses = SplitPreview ? 2 : 1;
+		float PreviewPreviousTop = PreviewBottom;
+		bool PreviewPlayerHadLines = false;
+		// 与真实分栏同一条底边推进顺序：先画下方玩家消息，再把服务器信息放到上方。
+		for(int PreviewPass = 0; PreviewPass < PreviewPasses; ++PreviewPass)
 		{
-			// 数组按时间正序排列，底部（最新）从最后一条往前取，预览读起来才像一段真实聊天，
-			// 而不是从第一句开始循环。
-			const SPreviewLine &Line = s_aPreviewLines[(int)std::size(s_aPreviewLines) - 1 - PreviewIndex % (int)std::size(s_aPreviewLines)];
-			char aPreviewText[256];
-			str_format(aPreviewText, sizeof(aPreviewText), "%s: %s", Line.m_pPrefix, Line.m_pMessage);
-			const STextBoundingBox TextBox = TextRender()->TextBoundingBox(FontSize(), aPreviewText, -1, PreviewTextMaxWidth);
-			const float LineHeight = std::max(RowHeight, TextBox.m_H + RealMsgPaddingY);
-			const float PreviewY = PreviewCursorY - LineHeight;
-			if(PreviewY < CHAT_HEIGHT_MIN)
-				break;
-			const float PreviewWidth = std::min(ChatRect.w - x, TextBox.m_W + RealMsgPaddingX * 1.5f + (g_Config.m_ClChatOld ? 0.0f : MessageTeeSize() + 2.0f));
-			ChatContentRight = std::max(ChatContentRight, x + PreviewWidth);
-
-			if(!g_Config.m_ClChatOld)
+			const bool ServerGroup = SplitPreview && PreviewPass == 1;
+			const bool PlayerGroup = SplitPreview && PreviewPass == 0;
+			const float GroupFontSize = SplitPreview ?
+							    SplitFontSize(ServerGroup ? g_Config.m_QmChatSplitServerFontSize : g_Config.m_QmChatSplitPlayerFontSize) :
+							    FontSize();
+			const float GroupTeeSize = TeeSizeForFontSize(GroupFontSize);
+			const float GroupPaddingX = g_Config.m_ClChatOld ? 0.0f : PaddingXForFontSize(GroupFontSize);
+			const float GroupPaddingY = g_Config.m_ClChatOld ? 0.0f : PaddingYForFontSize(GroupFontSize);
+			const float GroupRowHeight = GroupFontSize + GroupPaddingY;
+			// 正文可用宽度与真实消息同一条换算，长句在这里也必须换行，
+			// 不能画成一条冲出聊天气泡和蓝框的长线。
+			const float PreviewTextMaxWidth = std::max(1.0f, ChatRect.w - x - GroupPaddingX * 2.0f - (g_Config.m_ClChatOld ? 0.0f : GroupTeeSize + 2.0f));
+			float PreviewCursorY = PreviewPass == 0 || !PreviewPlayerHadLines ? PreviewBottom : PreviewPreviousTop - SplitGap;
+			const float PreviewGroupStart = PreviewCursorY;
+			bool PreviewGroupHasLines = false;
+			for(int PreviewIndex = 0; PreviewIndex < (int)std::size(s_aPreviewLines) && PreviewCursorY > CHAT_HEIGHT_MIN; ++PreviewIndex)
 			{
-				// 气泡按实际行高取单行/多行半径，和实机的换行消息一致。
-				const float PreviewRounding = ui_token::chat::BubbleRadius(ui_token::chat::BubbleIsSingleLine(LineHeight, RowHeight), LineHeight, RowHeight);
-				if(BackgroundBaseColor.a > 0.0f)
-					Ui()->RenderGaussianBlur({x, PreviewY, PreviewWidth, LineHeight}, 1.0f, IGraphics::CORNER_ALL, PreviewRounding);
-				SRoundedSurfaceParams PreviewSurface;
-				PreviewSurface.m_Radius = PreviewRounding;
-				PreviewSurface.m_Corners = IGraphics::CORNER_ALL;
-				PreviewSurface.m_PixelSize = ChatPixelSize;
-				DrawRoundedSurface(Ui(), CUIRect{x, PreviewY, PreviewWidth, LineHeight}, BackgroundBaseColor, ui_token::color::COLOR_TRANSPARENT, PreviewSurface);
-			}
+				// 数组按时间正序排列，底部（最新）从最后一条往前取，预览读起来才像一段真实聊天，
+				// 而不是从第一句开始循环。
+				const SPreviewLine &Line = s_aPreviewLines[(int)std::size(s_aPreviewLines) - 1 - PreviewIndex % (int)std::size(s_aPreviewLines)];
+				const bool ServerLine = str_comp(Line.m_pPrefix, "Server") == 0;
+				if(SplitPreview && ((ServerGroup && !ServerLine) || (PlayerGroup && ServerLine)))
+					continue;
+				char aPreviewText[256];
+				str_format(aPreviewText, sizeof(aPreviewText), "%s: %s", Line.m_pPrefix, Line.m_pMessage);
+				const STextBoundingBox TextBox = TextRender()->TextBoundingBox(GroupFontSize, aPreviewText, -1, PreviewTextMaxWidth);
+				const float LineHeight = std::max(GroupRowHeight, TextBox.m_H + GroupPaddingY);
+				const float PreviewY = PreviewCursorY - LineHeight;
+				if(PreviewY < CHAT_HEIGHT_MIN)
+					break;
+				const float PreviewWidth = std::min(ChatRect.w - x, TextBox.m_W + GroupPaddingX * 1.5f + (g_Config.m_ClChatOld ? 0.0f : GroupTeeSize + 2.0f));
+				ChatContentRight = std::max(ChatContentRight, x + PreviewWidth);
 
-			TextRender()->TextColor(Line.m_TextColor);
-			TextRender()->Text(x + (g_Config.m_ClChatOld ? 0.0f : RealMsgPaddingX), PreviewY + RealMsgPaddingY * 0.5f, FontSize(), aPreviewText, PreviewTextMaxWidth);
-			TextRender()->TextColor(TextRender()->DefaultTextColor());
-			ExtendBounds(x, PreviewY, PreviewWidth, LineHeight);
-			PreviewCursorY = PreviewY - ExtraLineSpacing;
+				if(!g_Config.m_ClChatOld)
+				{
+					// 气泡按实际行高取单行/多行半径，和实机的换行消息一致。
+					const float PreviewRounding = ui_token::chat::BubbleRadius(ui_token::chat::BubbleIsSingleLine(LineHeight, GroupRowHeight), LineHeight, GroupRowHeight);
+					if(BackgroundBaseColor.a > 0.0f)
+						Ui()->RenderGaussianBlur({x, PreviewY, PreviewWidth, LineHeight}, 1.0f, IGraphics::CORNER_ALL, PreviewRounding, false);
+					SRoundedSurfaceParams PreviewSurface;
+					PreviewSurface.m_Radius = PreviewRounding;
+					PreviewSurface.m_Corners = IGraphics::CORNER_ALL;
+					PreviewSurface.m_PixelSize = ChatPixelSize;
+					PreviewSurface.m_AlignToPixel = false;
+					DrawRoundedSurface(Ui(), CUIRect{x, PreviewY, PreviewWidth, LineHeight}, BackgroundBaseColor, ui_token::color::COLOR_TRANSPARENT, PreviewSurface);
+				}
+
+				TextRender()->TextColor(Line.m_TextColor);
+				TextRender()->Text(x + GroupPaddingX, PreviewY + GroupPaddingY * 0.5f, GroupFontSize, aPreviewText, PreviewTextMaxWidth);
+				TextRender()->TextColor(TextRender()->DefaultTextColor());
+				ExtendBounds(x, PreviewY, PreviewWidth, LineHeight);
+				PreviewCursorY = PreviewY - ExtraLineSpacing;
+				PreviewGroupHasLines = true;
+			}
+			if(PreviewPass == 0)
+			{
+				PreviewPreviousTop = PreviewGroupHasLines ? PreviewCursorY : PreviewGroupStart;
+				PreviewPlayerHadLines = PreviewGroupHasLines;
+			}
 		}
 
 		// 实机只有在输入框打开、历史超过视口时才画滚动条；编辑器要预览的就是那个状态，

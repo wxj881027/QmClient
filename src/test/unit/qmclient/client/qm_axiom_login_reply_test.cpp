@@ -53,6 +53,139 @@ TEST(QmAxiomLoginReply, UnrecognizedTokenOrCredentialErrorsRemainUnrelated)
 	}
 }
 
+TEST(QmAxiomLoginReply, AxiomWelcomeMessagesCountAsSuccessfulLogin)
+{
+	for(const char *pText : {"[登录] 欢迎回来 Player", "[登录] 重连成功！欢迎回来 Player"})
+	{
+		SCOPED_TRACE(pText);
+		EXPECT_EQ(QmClassifyAxiomLoginReply(pText), EQmAxiomLoginReply::SUCCESS);
+
+		SQmAxiomAutoLoginState State;
+		QmMarkAxiomAutoLoginAttempt(State, 1000, 1000);
+		EXPECT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply(pText), 1001, 1000, pText), EQmAxiomLoginReply::SUCCESS);
+		EXPECT_TRUE(State.m_Succeeded);
+		EXPECT_FALSE(State.m_WaitingReply);
+		EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+	}
+}
+
+TEST(QmAxiomLoginReply, ServerConfirmedAutoLoginBeforeAnyAttemptPreventsResend)
+{
+	SQmAxiomAutoLoginState State;
+	const char *pReply = "[登录] 欢迎回来 Player";
+	ASSERT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply(pReply), 1001, 1000, pReply), EQmAxiomLoginReply::SUCCESS);
+	EXPECT_TRUE(State.m_Succeeded);
+	EXPECT_EQ(State.m_Attempts, 0);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+
+	SQmAxiomAutoLoginState Unattempted;
+	EXPECT_EQ(QmApplyAxiomLoginReply(Unattempted, QmClassifyAxiomLoginReply("登录失败"), 1001, 1000, "登录失败"), EQmAxiomLoginReply::IGNORE);
+	EXPECT_FALSE(Unattempted.m_HardFailed);
+	EXPECT_TRUE(QmUpdateAxiomAutoLoginState(Unattempted, 1000000, 1000));
+}
+
+TEST(QmAxiomLoginReply, LocalNameChangeConfirmsLoginWithoutSuccessText)
+{
+	SQmAxiomLocalNameObservation Observation;
+	SQmAxiomAutoLoginState State;
+	QmMarkAxiomAutoLoginAttempt(State, 1000, 1000);
+	Observation.Observe(QMCLIENT_AXIOM_UNAUTHENTICATED_NAME);
+	EXPECT_FALSE(Observation.ConfirmsLogin());
+	Observation.Observe(QMCLIENT_AXIOM_UNAUTHENTICATED_NAME);
+	EXPECT_FALSE(Observation.ConfirmsLogin());
+	Observation.Observe("RegisteredAccount");
+	EXPECT_TRUE(Observation.ConfirmsLogin());
+	EXPECT_TRUE(QmApplyAxiomObservedNameLogin(State, Observation, 1003, 1000));
+	EXPECT_TRUE(State.m_Succeeded);
+	EXPECT_FALSE(State.m_WaitingReply);
+	EXPECT_EQ(State.m_NextTryTick, 0);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+	EXPECT_FALSE(QmApplyAxiomObservedNameLogin(State, Observation, 1004, 1000));
+}
+
+TEST(QmAxiomLoginReply, ServerNameChangeBeforeLoginAttemptMarksSucceeded)
+{
+	SQmAxiomLocalNameObservation Observation;
+	SQmAxiomAutoLoginState State;
+	Observation.Observe(QMCLIENT_AXIOM_UNAUTHENTICATED_NAME);
+	EXPECT_FALSE(Observation.ConfirmsLogin());
+	Observation.Observe("Account");
+	EXPECT_TRUE(Observation.ConfirmsLogin());
+	EXPECT_TRUE(QmApplyAxiomObservedNameLogin(State, Observation, 1001, 1000));
+	EXPECT_TRUE(State.m_Succeeded);
+	EXPECT_EQ(State.m_Attempts, 0);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+}
+
+TEST(QmAxiomLoginReply, LoginCompletedBeforeAutoLoginEnabledNeedsNoPasswordRequest)
+{
+	SQmAxiomLocalNameObservation Observation;
+	Observation.Observe(QMCLIENT_AXIOM_UNAUTHENTICATED_NAME);
+	// 本地配置名与账号名相同时也应只依赖服务器占位名到账号名的变化。
+	Observation.Observe("Player");
+	EXPECT_TRUE(Observation.ConfirmsLogin());
+	// 玩家在已经登录后才打开自动登录开关：自动登录状态为初始值，不应再发 /login。
+	SQmAxiomAutoLoginState State;
+	EXPECT_TRUE(QmApplyAxiomObservedNameLogin(State, Observation, 1000, 1000));
+	EXPECT_TRUE(State.m_Succeeded);
+	EXPECT_EQ(State.m_Attempts, 0);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+}
+
+TEST(QmAxiomLoginReply, ConnectionObservationResetsForNewServerConnection)
+{
+	SQmAxiomLocalNameObservation Observation;
+	Observation.Observe(QMCLIENT_AXIOM_UNAUTHENTICATED_NAME);
+	Observation.Observe("account-a");
+	EXPECT_TRUE(Observation.ConfirmsLogin());
+	Observation = {};
+	Observation.Observe(QMCLIENT_AXIOM_UNAUTHENTICATED_NAME);
+	EXPECT_FALSE(Observation.ConfirmsLogin());
+	Observation.Observe("account-b");
+	EXPECT_TRUE(Observation.ConfirmsLogin());
+}
+
+TEST(QmAxiomLoginReply, LocalRenameFromNonPlaceholderDoesNotConfirmLogin)
+{
+	SQmAxiomLocalNameObservation Observation;
+	Observation.Observe("Player");
+	Observation.Observe("FinishRenameName");
+	EXPECT_FALSE(Observation.ConfirmsLogin());
+	SQmAxiomAutoLoginState State;
+	EXPECT_FALSE(QmApplyAxiomObservedNameLogin(State, Observation, 1000, 1000));
+	EXPECT_FALSE(State.m_Succeeded);
+	EXPECT_TRUE(QmUpdateAxiomAutoLoginState(State, 1000, 1000));
+}
+
+TEST(QmAxiomLoginReply, ReportedNameChangeDoesNotReplayAfterStateReset)
+{
+	SQmAxiomLocalNameObservation Observation;
+	SQmAxiomAutoLoginState State;
+	Observation.Observe(QMCLIENT_AXIOM_UNAUTHENTICATED_NAME);
+	Observation.Observe("Account");
+	ASSERT_TRUE(QmApplyAxiomObservedNameLogin(State, Observation, 1000, 1000));
+	State = {};
+	EXPECT_FALSE(QmApplyAxiomObservedNameLogin(State, Observation, 1001, 1000));
+	EXPECT_TRUE(State.m_Succeeded);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+}
+
+TEST(QmAxiomLoginReply, ReturningToPlaceholderAllowsNewLoginConfirmation)
+{
+	SQmAxiomLocalNameObservation Observation;
+	SQmAxiomAutoLoginState State;
+	Observation.Observe(QMCLIENT_AXIOM_UNAUTHENTICATED_NAME);
+	Observation.Observe("Account");
+	ASSERT_TRUE(QmApplyAxiomObservedNameLogin(State, Observation, 1000, 1000));
+	State = {};
+	Observation.Observe(QMCLIENT_AXIOM_UNAUTHENTICATED_NAME);
+	EXPECT_FALSE(Observation.ConfirmsLogin());
+	Observation.Observe("NewAccount");
+	EXPECT_TRUE(Observation.ConfirmsLogin());
+	EXPECT_TRUE(QmApplyAxiomObservedNameLogin(State, Observation, 1001, 1000));
+	EXPECT_TRUE(State.m_Succeeded);
+}
+
 TEST(QmAxiomLoginReply, LateCredentialFailureStopsAnAlreadyScheduledRetry)
 {
 	SQmAxiomAutoLoginState State;

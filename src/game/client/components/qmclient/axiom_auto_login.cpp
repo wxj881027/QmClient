@@ -69,6 +69,12 @@ void CQmAxiomAutoLogin::DisableDummyReconnectForServer()
 	m_aDummyAutoLoginServer[0] = '\0';
 }
 
+void CQmAxiomAutoLogin::ResetConnectionObservation()
+{
+	m_LocalNameObservation = {};
+	m_aObservedServerAddress[0] = '\0';
+}
+
 void CQmAxiomAutoLogin::ResetState()
 {
 	m_AutoLoginState = {};
@@ -140,6 +146,8 @@ void CQmAxiomAutoLogin::OnMessage(int MsgType, void *pRawMsg)
 	const char *pText = pMsg->m_pMessage;
 	if(m_AutoLoginState.m_Succeeded || m_AutoLoginState.m_HardFailed || !IsAxiomCommunity() || !pText || pText[0] == '\0')
 		return;
+	if(g_Config.m_QmAxiomAutoLogin == 0 || g_Config.m_QmAxiomLoginPassword[0] == '\0')
+		return;
 
 	const EQmAxiomLoginReply Reply = QmClassifyAxiomLoginReply(pText);
 	const EQmAxiomLoginReply AppliedReply = QmApplyAxiomLoginReply(m_AutoLoginState, Reply, time_get(), time_freq(), pText);
@@ -154,6 +162,7 @@ void CQmAxiomAutoLogin::OnMessage(int MsgType, void *pRawMsg)
 
 	if(AppliedReply == EQmAxiomLoginReply::SUCCESS)
 	{
+		m_LocalNameObservation.MarkLoginReported();
 		GameClient()->Echo(Localize("Axiom auto login succeeded"));
 	}
 	else if(AppliedReply == EQmAxiomLoginReply::RETRYABLE_FAILURE)
@@ -168,6 +177,25 @@ void CQmAxiomAutoLogin::OnUpdate()
 	{
 		return;
 	}
+
+	char aServerAddress[NETADDR_MAXSTRSIZE] = "";
+	const NETADDR *pServerAddr = Client()->ServerAddress();
+	if(pServerAddr)
+		net_addr_str(pServerAddr, aServerAddress, sizeof(aServerAddress), true);
+	if(m_aObservedServerAddress[0] != '\0' && aServerAddress[0] != '\0' && str_comp(m_aObservedServerAddress, aServerAddress) != 0)
+	{
+		ResetState();
+		ResetConnectionObservation();
+	}
+	if(aServerAddress[0] != '\0')
+		str_copy(m_aObservedServerAddress, aServerAddress, sizeof(m_aObservedServerAddress));
+
+	// 自动登录开关和社区识别之前就要观察：中途开启开关、社区信息较晚或 /timeout 自动登录先完成时，
+	// 都依赖连接期间已记录的名字变化判断登录成功。
+	const int LocalClientId = Client()->GetLocalClientId(IClient::CONN_MAIN);
+	if(LocalClientId >= 0 && LocalClientId < MAX_CLIENTS)
+		m_LocalNameObservation.Observe(GameClient()->m_aClients[LocalClientId].m_aName);
+
 	if(g_Config.m_QmAxiomAutoLogin == 0)
 	{
 		if(m_AutoLoginEnabledLastFrame)
@@ -186,10 +214,6 @@ void CQmAxiomAutoLogin::OnUpdate()
 		return;
 	}
 
-	char aServerAddress[NETADDR_MAXSTRSIZE] = "";
-	const NETADDR *pServerAddr = Client()->ServerAddress();
-	if(pServerAddr)
-		net_addr_str(pServerAddr, aServerAddress, sizeof(aServerAddress), true);
 	if(m_aAutoLoginServer[0] != '\0' && aServerAddress[0] != '\0' && str_comp(m_aAutoLoginServer, aServerAddress) != 0)
 		ResetState();
 
@@ -220,9 +244,13 @@ void CQmAxiomAutoLogin::OnUpdate()
 			m_PasswordHintAnnounced = true;
 		}
 	}
-	else if(QmUpdateAxiomAutoLoginState(m_AutoLoginState, time_get(), time_freq()))
+	else
 	{
-		TrySendLogin();
+		if(QmApplyAxiomObservedNameLogin(m_AutoLoginState, m_LocalNameObservation, time_get(), time_freq()))
+			GameClient()->Echo(Localize("Axiom auto login succeeded"));
+		// 未观察到基线时先等待快照下发未登录名，避免基线捕获晚于登录成功而漏判变化。
+		else if(!m_LocalNameObservation.ConfirmsLogin() && m_LocalNameObservation.m_aBaseline[0] != '\0' && QmUpdateAxiomAutoLoginState(m_AutoLoginState, time_get(), time_freq()))
+			TrySendLogin();
 	}
 
 	// 重试耗尽（回执未被识别为已知失败原因）同样提示一次，避免无声停止。
@@ -238,5 +266,8 @@ void CQmAxiomAutoLogin::OnStateChange(int NewState, int OldState)
 	CComponent::OnStateChange(NewState, OldState);
 	// 地图切换通常是 ONLINE -> LOADING -> ONLINE，同一连接的认证状态应保留。
 	if(NewState == IClient::STATE_OFFLINE || NewState == IClient::STATE_DEMOPLAYBACK || OldState == IClient::STATE_DEMOPLAYBACK)
+	{
 		ResetState();
+		ResetConnectionObservation();
+	}
 }

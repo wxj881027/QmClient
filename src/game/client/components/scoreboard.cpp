@@ -309,12 +309,6 @@ namespace
 	// 两侧留白才对称。宽度另加 4~6px 舍入余量——TextWidth 与实际排版有零点几像素差，
 	// 没有余量时右端字符会被 MaxWidth 挤到贴边。
 	constexpr float SCOREBOARD_FOOTER_PAD_X = 10.0f;
-	// 媒体条上的圆形封面（参考灵动岛）：条高 25、封面 19 居中，左侧只留 3px——
-	// 圆是紧贴条端的「实物」，按文字内边距留白反而会把它推到中间。
-	constexpr float SCOREBOARD_MEDIA_BAR_HEIGHT = 25.0f;
-	constexpr float SCOREBOARD_MEDIA_COVER_SIZE = 19.0f;
-	constexpr float SCOREBOARD_MEDIA_COVER_PAD_X = 3.0f;
-	constexpr float SCOREBOARD_MEDIA_COVER_GAP = 6.0f;
 
 	bool ScoreboardInputCovered(const CGameClient &GameClient)
 	{
@@ -819,11 +813,17 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 
 	const float CornerRadius = SCOREBOARD_PANEL_RADIUS;
 
+	constexpr float PillFontSize = QmScoreboardFooterPillFontSize;
+	constexpr float PillVerticalPadding = QmScoreboardFooterPillHeight - PillFontSize;
+	const int MaxLines = QmScoreboardSpectatorMaxLines(AvailableHeight, PillFontSize, PillVerticalPadding);
+	if(MaxLines <= 0)
+		return {};
+
 	CTextCursor Cursor;
 	Cursor.SetPosition(vec2(0.0f, 0.0f));
-	Cursor.m_FontSize = 11.0f;
+	Cursor.m_FontSize = PillFontSize;
 	Cursor.m_LineWidth = std::max(0.0f, Area.w - 2.0f * SCOREBOARD_FOOTER_PAD_X);
-	Cursor.m_MaxLines = std::max(1, round_truncate(AvailableHeight / Cursor.m_FontSize));
+	Cursor.m_MaxLines = MaxLines;
 
 	int RemainingSpectators = 0;
 	for(const CNetObj_PlayerInfo *pInfo : GameClient()->m_Snap.m_apInfoByName)
@@ -853,7 +853,7 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 				TextRender()->TextEx(&ListCursor, ", ");
 			}
 
-			if(ListCursor.m_LineCount == ListCursor.m_MaxLines && Remaining >= 2)
+			if(CommaNeeded && ListCursor.m_LineCount == ListCursor.m_MaxLines && Remaining >= 2)
 			{
 				// This is less expensive than checking with a separate invisible
 				// text cursor though we waste some space at the end of the line.
@@ -914,7 +914,9 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 	CTextCursor MeasureCursor = Cursor;
 	MeasureCursor.m_Flags = 0;
 	RenderList(MeasureCursor);
-	const float PanelHeight = QmScoreboardSpectatorPanelHeight(AvailableHeight, MeasureCursor.m_LineCount, Cursor.m_MaxLines, Cursor.m_FontSize, 10.0f);
+	const float MeasuredTextHeight = std::max(PillFontSize, MeasureCursor.Height());
+	const float PanelHeight = std::min(AvailableHeight,
+		std::max(QmScoreboardFooterPillHeight, MeasuredTextHeight + PillVerticalPadding));
 	// 单行时宽度收到文字实测宽度；折行说明内容本来就撑满，保持整宽。
 	const float PanelWidth = MeasureCursor.m_LineCount <= 1 ?
 					 std::min(Area.w, MeasureCursor.m_LongestLineWidth + 2.0f * SCOREBOARD_FOOTER_PAD_X + 4.0f) :
@@ -923,14 +925,11 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 	if(SpectatorPanel.w <= 0.0f)
 		return {};
 
-	// 垂直留白与 QmScoreboardSpectatorPanelHeight 的 padding 参数对应（上下各 5）；
-	// 水平单独用 PAD_X，行宽测量时也是同一个值。
+	// 水平单独用 PAD_X（行宽测量时同一个值），文本在胶囊内垂直居中，避免溢出背景。
 	CUIRect SpectatorList = SpectatorPanel;
-	SpectatorList.y += 5.0f;
-	SpectatorList.h = std::max(0.0f, SpectatorList.h - 10.0f);
 	SpectatorList.x += SCOREBOARD_FOOTER_PAD_X;
 	SpectatorList.w = std::max(0.0f, SpectatorList.w - 2.0f * SCOREBOARD_FOOTER_PAD_X);
-	Cursor.SetPosition(SpectatorList.TopLeft());
+	Cursor.SetPosition(vec2(SpectatorList.x, SpectatorPanel.y + (SpectatorPanel.h - MeasuredTextHeight) * 0.5f));
 	Cursor.m_LineWidth = SpectatorList.w;
 
 	SpectatorPanel.Draw(ScoreboardUiColorSurface(ContentAlpha), IGraphics::CORNER_ALL, CornerRadius);
@@ -938,9 +937,9 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 	return SpectatorPanel;
 }
 
-// QmClient: 底栏上方的整宽媒体信息条。远程删除了三个 SMTC 播放控制按钮，
-// 只保留“正在播放”文本；控制交给系统媒体面板与音乐来源自身的快捷键。
-void CScoreboard::RenderFooter(CUIRect Footer)
+// QmClient: 底栏的合并媒体卡，把封面/曲名、横向播放控制、可拖动进度条与音量条
+// 收进同一张 iOS 灵动岛式胶囊；系统媒体会话与 LX Music 开放 API 各补各的能力。
+void CScoreboard::RenderFooter(CUIRect Footer, bool Interactive)
 {
 	const float ContentAlpha = m_AnimContentAlpha;
 
@@ -956,82 +955,41 @@ void CScoreboard::RenderFooter(CUIRect Footer)
 		}
 	}
 
-	char aMediaBuf[256] = "";
-	CSystemMediaControls::SState MediaState;
-	if(g_Config.m_QmSmtcEnable && GameClient()->m_SystemMediaControls.GetStateSnapshot(MediaState))
-	{
-		if(MediaState.m_aTitle[0] != '\0' && MediaState.m_aArtist[0] != '\0')
-			str_format(aMediaBuf, sizeof(aMediaBuf), "%s - %s", MediaState.m_aTitle, MediaState.m_aArtist);
-		else if(MediaState.m_aTitle[0] != '\0')
-			str_copy(aMediaBuf, MediaState.m_aTitle, sizeof(aMediaBuf));
-		else if(MediaState.m_aArtist[0] != '\0')
-			str_copy(aMediaBuf, MediaState.m_aArtist, sizeof(aMediaBuf));
-	}
-
 	const bool ShowCursorHint = !m_MouseUnlocked;
 	// 底栏从上往下堆叠：每块宽度按实测文字收缩并居中，空块不占位，
 	// 所以内容少时整排会向面板贴齐，不会在中间留出一段空白。
-	constexpr float FooterGap = 5.0f;
+	constexpr float FooterGap = QmScoreboardFooterGap;
 	float CursorY = Footer.y;
-	if(aMediaBuf[0] != '\0')
+	SQmScoreboardMediaCardModel MediaModel;
+	if(m_MediaControls.FetchModel(GameClient()->m_SystemMediaControls, GameClient()->m_LxMusicIntegration,
+		   g_Config.m_QmSmtcEnable != 0, MediaModel))
 	{
-		// 封面纹理由媒体组件统一预烘成圆形透明贴图（和 HUD 灵动岛同一张），
-		// 计分板这里只负责摆位，不重新裁圆、也不新传纹理。
-		const bool HasCover = MediaState.m_AlbumArtCircular.IsValid() && !MediaState.m_AlbumArtCircular.IsNullTexture();
-		// 唱片式自转：只随播放状态推进，暂停定格在当前角度；动效等级 0 不转。
-		// time_get() 先折成 double 再转 float 秒，避免大整数在 float 里丢低位。
-		const float CoverSpin = m_MediaCoverSpin.Advance(MediaState.m_Playing, g_Config.m_QmUiMotionLevel > 0,
-			static_cast<float>(static_cast<double>(time_get()) / static_cast<double>(time_freq())));
-		// 文字宽度之外再加 4px 舍入余量：TextWidth 与实际排版有零点几像素差，
-		// 没有余量时右端字符会被 MaxWidth 挤到贴边。
-		const float MediaWidth = SCOREBOARD_MEDIA_COVER_PAD_X + SCOREBOARD_MEDIA_COVER_SIZE + SCOREBOARD_MEDIA_COVER_GAP +
-					 TextRender()->TextWidth(11.0f, aMediaBuf) + SCOREBOARD_FOOTER_PAD_X + 4.0f;
-		const CUIRect MediaBar = QmScoreboardFooterBlock(Footer, CursorY, MediaWidth, SCOREBOARD_MEDIA_BAR_HEIGHT, FooterGap);
-		if(MediaBar.w > 0.0f)
+		const auto &Lyrics = GameClient()->m_LyricsPresentation.Frame();
+		if(Lyrics.m_Active && Lyrics.m_RowCount > 0)
 		{
-			MediaBar.Draw(ScoreboardUiColorSurface(ContentAlpha), IGraphics::CORNER_ALL, SCOREBOARD_PANEL_RADIUS);
-			const CUIRect Cover = {MediaBar.x + SCOREBOARD_MEDIA_COVER_PAD_X,
-				MediaBar.y + (MediaBar.h - SCOREBOARD_MEDIA_COVER_SIZE) * 0.5f,
-				SCOREBOARD_MEDIA_COVER_SIZE,
-				SCOREBOARD_MEDIA_COVER_SIZE};
-			if(HasCover)
+			const char *pLyric = Lyrics.m_aaRows[0][0] != '\0' ? Lyrics.m_aaRows[0] : (Lyrics.m_RowCount > 1 ? Lyrics.m_aaRows[1] : "");
+			if(pLyric[0] != '\0')
 			{
-				Graphics()->TextureSet(MediaState.m_AlbumArtCircular);
-				Graphics()->QuadsBegin();
-				// 圆形贴图绕自己的中心转：轮廓不变，只有图案在转，所以不需要额外裁切。
-				Graphics()->QuadsSetRotation(CoverSpin);
-				Graphics()->SetColor(1.0f, 1.0f, 1.0f, ContentAlpha);
-				const IGraphics::CQuadItem CoverQuad(Cover.x, Cover.y, Cover.w, Cover.h);
-				Graphics()->QuadsDrawTL(&CoverQuad, 1);
-				Graphics()->QuadsEnd();
-				Graphics()->QuadsSetRotation(0.0f);
-				Graphics()->TextureClear();
+				MediaModel.m_HasLyric = true;
+				str_copy(MediaModel.m_aLyric, pLyric, sizeof(MediaModel.m_aLyric));
+				MediaModel.m_LyricProgress = std::clamp(Lyrics.m_Progress, 0.0f, 1.0f);
 			}
-			else
-			{
-				// 没有封面时留一颗同尺寸的占位圆 + 音符，保证有/无封面时文字起点一致。
-				Graphics()->TextureClear();
-				Graphics()->QuadsBegin();
-				Graphics()->SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, 0.10f * ContentAlpha));
-				Graphics()->DrawCircle(Cover.x + Cover.w * 0.5f, Cover.y + Cover.h * 0.5f, Cover.w * 0.5f, 24);
-				Graphics()->QuadsEnd();
-				const CUIRect Icon = {Cover.x + Cover.w * 0.26f, Cover.y + Cover.h * 0.26f, Cover.w * 0.48f, Cover.h * 0.48f};
-				Ui()->DrawQmIcon(Icon, EQmIcon::MUSIC, FontIcons::FONT_ICON_MUSIC, ColorRGBA(1.0f, 1.0f, 1.0f, 0.55f * ContentAlpha));
-			}
-			CUIRect Label = MediaBar;
-			Label.x = Cover.x + Cover.w + SCOREBOARD_MEDIA_COVER_GAP;
-			Label.w = std::max(0.0f, MediaBar.x + MediaBar.w - SCOREBOARD_FOOTER_PAD_X - Label.x);
-			TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(ContentAlpha));
-			TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(ContentAlpha));
-			SLabelProperties Props;
-			Props.m_MaxWidth = Label.w;
-			Props.m_EllipsisAtEnd = true;
-			Props.m_MinimumFontSize = 11.0f;
-			Ui()->DoLabel(&Label, aMediaBuf, 11.0f, TEXTALIGN_ML, Props);
+		}
+		const CUIRect MediaCard = QmScoreboardFooterBlock(Footer, CursorY, QmScoreboardMediaCardWidth(Footer.w), QmScoreboardMediaCardHeight, FooterGap);
+		if(MediaCard.w > 0.0f)
+		{
+			const ColorRGBA CardBackground = ScoreboardUiColorSurface(ContentAlpha);
+			MediaCard.Draw(CardBackground, IGraphics::CORNER_ALL, MediaCard.h * 0.5f);
+			// 唱片式自转：只随播放状态推进，暂停定格在当前角度；动效等级 0 不转。
+			// time_get() 先折成 double 再转 float 秒，避免大整数在 float 里丢低位。
+			const float CoverSpin = m_MediaCoverSpin.Advance(MediaModel.m_Playing, g_Config.m_QmUiMotionLevel > 0,
+				static_cast<float>(static_cast<double>(time_get()) / static_cast<double>(time_freq())));
+			m_MediaControls.RenderCard(*Ui(), *TextRender(), GameClient()->m_Tooltips, GameClient()->m_SystemMediaControls,
+				GameClient()->m_LxMusicIntegration, MediaModel, MediaCard, Interactive, ContentAlpha, CardBackground, CoverSpin);
 		}
 	}
 	if(HasSpectators)
-		RenderSpectators(QmScoreboardFooterAreaWithHintReserved(Footer, ShowCursorHint, 20.0f, FooterGap), CursorY, FooterGap);
+		RenderSpectators(QmScoreboardFooterAreaWithHintReserved(Footer, ShowCursorHint, QmScoreboardFooterPillHeight, FooterGap), CursorY, FooterGap);
 	if(ShowCursorHint)
 	{
 		char aKey[64];
@@ -1039,9 +997,10 @@ void CScoreboard::RenderFooter(CUIRect Footer)
 		const bool Bound = aKey[0] != '\0';
 		const char *pHint = Bound ? Localize("Show cursor") : Localize("not bound");
 		const char *pKey = Bound ? aKey : "toggle_scoreboard_cursor";
-		const float KeyWidth = TextRender()->TextWidth(11.0f, pKey) + 2.0f * ui_token::spacing::XS;
-		const float HintWidth = TextRender()->TextWidth(11.0f, pHint) + KeyWidth + ui_token::spacing::XS + 2.0f * SCOREBOARD_FOOTER_PAD_X + 6.0f;
-		const CUIRect Hint = QmScoreboardFooterBlock(Footer, CursorY, HintWidth, 20.0f, 0.0f);
+		const float PillFontSize = QmScoreboardFooterPillFontSize;
+		const float KeyWidth = TextRender()->TextWidth(PillFontSize, pKey) + 2.0f * ui_token::spacing::XS;
+		const float HintWidth = TextRender()->TextWidth(PillFontSize, pHint) + KeyWidth + ui_token::spacing::XS + 2.0f * SCOREBOARD_FOOTER_PAD_X + 6.0f;
+		const CUIRect Hint = QmScoreboardFooterBlock(Footer, CursorY, HintWidth, QmScoreboardFooterPillHeight, 0.0f);
 		if(Hint.w > 2.0f * SCOREBOARD_FOOTER_PAD_X)
 			RenderCursorHint(Hint, pHint, pKey, KeyWidth, Bound);
 	}
@@ -1050,9 +1009,15 @@ void CScoreboard::RenderFooter(CUIRect Footer)
 void CScoreboard::RenderCursorHint(CUIRect Hint, const char *pHint, const char *pKey, float KeyWidth, bool Bound)
 {
 	const float ContentAlpha = m_AnimContentAlpha;
+	constexpr float PillFontSize = QmScoreboardFooterPillFontSize;
 	Hint.Draw(ScoreboardUiColorSurface(ContentAlpha), IGraphics::CORNER_ALL, SCOREBOARD_PANEL_RADIUS);
 	CUIRect Content, Label, Key;
-	Hint.VMargin(SCOREBOARD_FOOTER_PAD_X, &Content);
+	// 胶囊高 22：左右用 PAD_X，上下各留 2，键帽在 18 高内再缩 1px。
+	Content = Hint;
+	Content.x += SCOREBOARD_FOOTER_PAD_X;
+	Content.w = std::max(0.0f, Content.w - 2.0f * SCOREBOARD_FOOTER_PAD_X);
+	Content.y += 2.0f;
+	Content.h = std::max(0.0f, Content.h - 4.0f);
 	const float Gap = std::min(ui_token::spacing::XS, Content.w);
 	const float ChipWidth = std::min(KeyWidth, (Content.w - Gap) * 0.65f);
 	if(Bound)
@@ -1065,7 +1030,7 @@ void CScoreboard::RenderCursorHint(CUIRect Hint, const char *pHint, const char *
 		Content.VSplitLeft(ChipWidth, &Key, &Label);
 		Label.VSplitLeft(Gap, nullptr, &Label);
 	}
-	Key.HMargin(2.0f, &Key);
+	Key.HMargin(1.0f, &Key);
 	Key.Draw(ScoreboardWithUiAlpha(ui_token::color::ACCENT_PRIMARY_DIM, ContentAlpha), IGraphics::CORNER_ALL, ui_token::radius::SMALL_MENU);
 	TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(ContentAlpha));
 	TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(ContentAlpha));
@@ -1073,9 +1038,9 @@ void CScoreboard::RenderCursorHint(CUIRect Hint, const char *pHint, const char *
 	Props.m_MaxWidth = Label.w;
 	Props.m_EllipsisAtEnd = true;
 	Props.m_MinimumFontSize = 9.0f;
-	Ui()->DoLabel(&Label, pHint, 11.0f, TEXTALIGN_MC, Props);
+	Ui()->DoLabel(&Label, pHint, PillFontSize, TEXTALIGN_MC, Props);
 	Props.m_MaxWidth = Key.w;
-	Ui()->DoLabel(&Key, pKey, 11.0f, TEXTALIGN_MC, Props);
+	Ui()->DoLabel(&Key, pKey, PillFontSize, TEXTALIGN_MC, Props);
 }
 
 void CScoreboard::RenderSoundMuteBar(CUIRect ScoreboardRect)
@@ -2372,6 +2337,7 @@ void CScoreboard::OnRender()
 	const float ContentOffset = 0.0f;
 
 	const CNetObj_GameInfo *pGameInfoObj = GameClient()->m_Snap.m_pGameInfoObj;
+	const bool HasFooterGoals = pGameInfoObj && (pGameInfoObj->m_ScoreLimit || pGameInfoObj->m_TimeLimit || (pGameInfoObj->m_RoundNum && pGameInfoObj->m_RoundCurrent));
 	const bool Teams = GameClient()->IsTeamPlay();
 	CScoreboardPlayerRowPlan RedPlayerRows;
 	CScoreboardPlayerRowPlan BluePlayerRows;
@@ -2404,9 +2370,7 @@ void CScoreboard::OnRender()
 	}
 
 	// Scoreboard width: clamp to screen width for narrow aspect ratios
-	CSystemMediaControls::SState MediaState;
-	const bool HasMedia = GameClient()->m_SystemMediaControls.GetStateSnapshot(MediaState);
-	const float MaxScoreboardWidth = QmScoreboardMaxPanelWidth(Screen.w, !QmUiMobilePlatform(), HasMedia);
+	const float MaxScoreboardWidth = QmScoreboardMaxPanelWidth(Screen.w, !QmUiMobilePlatform());
 	const int ScoreboardColumns = ScrollMode ? 1 : (Teams ? 2 : (NumPlayers <= 16 ? 1 : (NumPlayers <= 64 ? 2 : 3)));
 	const float ClientBrandExtraWidth = g_Config.m_QmClientShowBadge ? RenderState.MarkerColumnWidth(TextRender(), BaseRowFontSize) : 0.0f;
 	const float BaseScoreboardWidth = QmScoreboardPanelBaseWidth(ScoreboardColumns, ClientBrandExtraWidth, StatsExtraWidth);
@@ -2415,7 +2379,7 @@ void CScoreboard::OnRender()
 
 	// 手机：面板顶到更高、整体加高，列表能看到更多行（桌面维持原高度）。
 	const float ScoreboardTop = QmUiMobilePlatform() ? 40.0f : 75.0f;
-	const float ScoreboardHeight = QmUiMobilePlatform() ? QmScoreboardScrollPanelHeight(Screen.h, ScoreboardTop) : QmScoreboardPanelHeight(Screen.h, ScoreboardTop);
+	const float ScoreboardHeight = QmUiMobilePlatform() ? QmScoreboardScrollPanelHeight(Screen.h, ScoreboardTop) : QmScoreboardPanelHeight(Screen.h, ScoreboardTop, HasFooterGoals);
 	CUIRect Scoreboard = {(Screen.w - ScoreboardWidth) / 2.0f, ScoreboardTop, ScoreboardWidth, ScoreboardHeight};
 	if(ExtraAnimations)
 	{
@@ -2775,24 +2739,22 @@ void CScoreboard::OnRender()
 	{
 		SScoreboardEntryAlphaScope EntryAlpha(m_AnimContentAlpha,
 			ScoreboardTextEntryFade(m_TextEntryElapsedSec, SCOREBOARD_TEXT_ENTRY_FOOTER_INDEX, g_Config.m_QmUiMotionLevel, NumPlayers));
-		m_MediaControls.Render(*Ui(), *TextRender(), GameClient()->m_Tooltips, GameClient()->m_SystemMediaControls, Scoreboard,
-			ScoreboardUiInteractive && m_MouseUnlocked && !GameClient()->m_HudEditor.IsActive(), m_AnimContentAlpha, ScoreboardUiColorSurface(m_AnimContentAlpha));
-
-		CUIRect Spectators = {Scoreboard.x, Scoreboard.y + Scoreboard.h + 5.0f, Scoreboard.w, 100.0f};
-		if(pGameInfoObj && (pGameInfoObj->m_ScoreLimit || pGameInfoObj->m_TimeLimit || (pGameInfoObj->m_RoundNum && pGameInfoObj->m_RoundCurrent)))
+		CUIRect Spectators = {Scoreboard.x, Scoreboard.y + Scoreboard.h + 5.0f, Scoreboard.w, QmScoreboardFooterHeight};
+		if(HasFooterGoals)
 		{
+			Spectators.h += QmScoreboardFooterGoalsHeight + QmScoreboardFooterGoalsGap;
 			CUIRect Goals;
 			CUIRect SpectatorRest;
 			CUiV2LayoutEngine LayoutEngine;
 			SUiStyle ColumnStyle;
 			ColumnStyle.m_Axis = EUiAxis::COLUMN;
-			ColumnStyle.m_Gap = 5.0f;
+			ColumnStyle.m_Gap = QmScoreboardFooterGoalsGap;
 			ColumnStyle.m_AlignItems = EUiAlign::STRETCH;
 			ColumnStyle.m_JustifyContent = EUiAlign::START;
 			static thread_local std::vector<SUiLayoutChild> s_vChildren;
 			std::vector<SUiLayoutChild> &vChildren = s_vChildren;
 			vChildren.assign(2, SUiLayoutChild{});
-			vChildren[0].m_Style.m_Height = SUiLength::Px(25.0f);
+			vChildren[0].m_Style.m_Height = SUiLength::Px(QmScoreboardFooterGoalsHeight);
 			vChildren[1].m_Style.m_Height = SUiLength::Flex(1.0f);
 			LayoutEngine.ComputeChildren(ColumnStyle, CUiV2LegacyAdapter::FromCUIRect(Spectators), vChildren);
 			Goals = CUiV2LegacyAdapter::ToCUIRect(vChildren[0].m_Box);
@@ -2800,7 +2762,7 @@ void CScoreboard::OnRender()
 			Spectators = SpectatorRest;
 			RenderGoals(Goals);
 		}
-		RenderFooter(Spectators);
+		RenderFooter(Spectators, ScoreboardUiInteractive && m_MouseUnlocked && !GameClient()->m_HudEditor.IsActive());
 		GameClient()->m_Voting.RenderScoreboard(Scoreboard, ScoreboardUiInteractive && m_MouseUnlocked && !GameClient()->m_HudEditor.IsActive(), m_AnimContentAlpha);
 
 		if(!g_Config.m_ClShowhudTimer)

@@ -135,6 +135,44 @@ namespace
 		str_utf8_trim_right(pText);
 	}
 
+	struct SLabelInkMetrics
+	{
+		float m_TextWidth = 0.0f;
+		float m_TextHeight = 0.0f;
+		float m_BiggestCharHeight = 0.0f;
+		float m_VisualTop = 0.0f;
+		float m_VisualBottom = 0.0f;
+		int m_LineCount = 0;
+	};
+
+	SLabelInkMetrics MeasureLabelInk(ITextRender *pTextRender, const char *pText, float FontSize, const SLabelProperties &Props, int Flags)
+	{
+		SLabelInkMetrics Metrics;
+		if(pTextRender == nullptr || pText == nullptr || pText[0] == '\0')
+			return Metrics;
+		STextSizeProperties SizeProps{};
+		SizeProps.m_pHeight = &Metrics.m_TextHeight;
+		SizeProps.m_pMaxCharacterHeightInLine = &Metrics.m_BiggestCharHeight;
+		SizeProps.m_pVisualTop = &Metrics.m_VisualTop;
+		SizeProps.m_pVisualBottom = &Metrics.m_VisualBottom;
+		SizeProps.m_pLineCount = &Metrics.m_LineCount;
+		Metrics.m_TextWidth = pTextRender->TextWidth(FontSize, pText, -1, Props.m_MaxWidth, Flags, SizeProps);
+		return Metrics;
+	}
+
+	// 混排不同字号与字形（汉字、数字、间隔号）时，DoLabel 的垂直居中按字体度量计算，
+	// 各字形的上下留白不同，视觉上会明显错位（例如间隔号偏高）；按墨迹包围盒求出偏移，
+	// 叠加到标签矩形上，保留 DoLabel 的截断与提示逻辑。
+	float InkCenterLabelOffsetY(ITextRender *pTextRender, const CUIRect &Rect, const char *pText, float FontSize, int Align, const SLabelProperties &Props, int Flags)
+	{
+		const SLabelInkMetrics Ink = MeasureLabelInk(pTextRender, pText, FontSize, Props, Flags);
+		if(Ink.m_LineCount != 1 || Rect.h <= 0.0f)
+			return 0.0f;
+		const vec2 CursorPos = CUi::CalcAlignedCursorPos(&Rect, vec2(Ink.m_TextWidth, Ink.m_TextHeight), Align, &Ink.m_BiggestCharHeight);
+		const float InkCenterY = CursorPos.y + (Ink.m_VisualTop + Ink.m_VisualBottom) * ui_token::tclient::HALF;
+		return Rect.y + Rect.h * ui_token::tclient::HALF - InkCenterY;
+	}
+
 	void MixProfileFields(uint64_t &Hash, const CProfile &Profile)
 	{
 		const auto Mix = [&Hash](const char *pText) {
@@ -239,7 +277,7 @@ namespace
 		pGameClient->RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeRenderInfo, Emote, Direction, Position);
 	}
 
-	void RenderProfileFlag(CGameClient *pGameClient, const CUIRect &Slot, const int CountryFlag, const float LineHeight, std::optional<bool> Highlighted = std::nullopt)
+	void RenderProfileFlag(CGameClient *pGameClient, const CUIRect &Slot, const int CountryFlag, const float LineHeight, std::optional<bool> Highlighted = std::nullopt, int64_t CustomStartTime = 0)
 	{
 		if(pGameClient == nullptr || CountryFlag == -2 || Slot.w <= 0.0f || Slot.h <= 0.0f)
 			return;
@@ -247,7 +285,7 @@ namespace
 		const float Height = Width / ui_token::tclient::profiles::FLAG_ASPECT_RATIO;
 		const CUIRect Flag{Slot.Center().x - Width * ui_token::tclient::HALF, Slot.Center().y - Height * ui_token::tclient::HALF, Width, Height};
 		const int CountryCode = g_Config.m_QmStreamerScoreboardDefaultFlags ? -1 : CountryFlag;
-		pGameClient->m_CountryFlags.Render(CountryCode, ui_token::color::NEUTRAL_WHITE, Flag.x, Flag.y, Flag.w, Flag.h, 0, Highlighted);
+		pGameClient->m_CountryFlags.Render(CountryCode, ui_token::color::NEUTRAL_WHITE, Flag.x, Flag.y, Flag.w, Flag.h, CustomStartTime, Highlighted);
 	}
 
 	void RenderPickerRowText(CUi *pUi, const CUIRect &Rect, const char *pText, const float FontSize, const ColorRGBA &Color)
@@ -268,7 +306,7 @@ namespace
 } // namespace
 
 void qm_profiles_layout::RenderProfileCard(CUi *pUi, CGameClient *pGameClient, CUIRect Content, const CProfile &Profile,
-	const SSettingsContentMetrics &Metrics, CUIRect *pDots)
+	const SSettingsContentMetrics &Metrics, CUIRect *pDots, int64_t CustomStartTime)
 {
 	const float AvatarSide = std::min(Content.h, Content.w * ui_token::tclient::profiles::GALLERY_AVATAR_MAX_WIDTH_RATIO);
 	CUIRect Avatar, Text;
@@ -317,7 +355,7 @@ void qm_profiles_layout::RenderProfileCard(CUi *pUi, CGameClient *pGameClient, C
 		str_copy(aDetail, Profile.Has(PROFILE_FIELD_NAME) && Profile.m_Name[0] ? "" : Localize("No fields selected"));
 	RenderPickerRowText(pUi, Detail, aDetail, Metrics.m_SmallSize, ui_token::color::TEXT_SECONDARY);
 	if(Profile.Has(PROFILE_FIELD_FLAG))
-		RenderProfileFlag(pGameClient, Flag, Profile.m_CountryFlag, LineHeight);
+		RenderProfileFlag(pGameClient, Flag, Profile.m_CountryFlag, LineHeight, std::nullopt, CustomStartTime);
 }
 
 namespace
@@ -965,11 +1003,13 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		Ui()->ShowPopupConfirm(Ui()->MouseX(), Ui()->MouseY(), &s_DeleteConfirm);
 	};
 
-	auto RenderLabel = [&](const CUIRect &Rect, const char *pText, const float LabelFontSize, const int Align, const ColorRGBA &Color) {
+	auto RenderLabel = [&](const CUIRect &Rect, const char *pText, const float LabelFontSize, const int Align, const ColorRGBA &Color, const bool CenterByInk = false) {
 		if(pText == nullptr || pText[0] == '\0' || Rect.w <= 0.0f || Rect.h <= 0.0f)
 			return;
 		CUIRect LabelRect = Rect;
 		SLabelProperties Props = TClientFixedLabelProperties(LabelFontSize, LabelRect.w);
+		if(CenterByInk)
+			LabelRect.y += InkCenterLabelOffsetY(TextRender(), LabelRect, pText, LabelFontSize, Align, Props, Ui()->GetLabelFlagsForProperties(Props, nullptr));
 		const ColorRGBA PreviousColor = TextRender()->GetTextColor();
 		TextRender()->TextColor(Color);
 		Ui()->DoLabel(&LabelRect, pText, LabelFontSize, Align, Props);
@@ -1113,6 +1153,20 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		Inner.HSplitTop(ProfileMetrics.m_LineHeight, &Header, &Inner);
 		Inner.HSplitTop(ProfileMetrics.m_LineSpacing, nullptr, &Inner);
 
+		// 语言文件可能带有用于对齐的尾随空格；先裁掉再测宽，避免计数被推到很远的列。
+		char aTitle[128];
+		str_copy(aTitle, Localize("Personal identities"), sizeof(aTitle));
+		TrimLocalizedTitleAlias(aTitle);
+		const char *pTitle = aTitle;
+		// 标题上下留白由行高与字形墨迹高度差决定；左右采用相同留白，
+		// 标题左边距和右侧按钮右边距才与视觉上的上边距一致。
+		const SLabelProperties TitleInkProps = TClientFixedLabelProperties(ProfileMetrics.m_HeadlineSize, Header.w);
+		const SLabelInkMetrics TitleInk = MeasureLabelInk(TextRender(), pTitle, ProfileMetrics.m_HeadlineSize, TitleInkProps, Ui()->GetLabelFlagsForProperties(TitleInkProps, nullptr));
+		const float TitleInkHeight = TitleInk.m_LineCount > 0 ? std::max(0.0f, TitleInk.m_VisualBottom - TitleInk.m_VisualTop) : ProfileMetrics.m_HeadlineSize;
+		const float HeaderInset = std::max(0.0f, (Header.h - TitleInkHeight) * ui_token::tclient::HALF);
+		Header.x += HeaderInset;
+		Header.w = std::max(0.0f, Header.w - ui_token::tclient::DOUBLE * HeaderInset);
+
 		char aCount[16];
 		str_format(aCount, sizeof(aCount), "%d", (int)vProfiles.size());
 		const float CountWidth = TextRender()->TextWidth(ProfileMetrics.m_BodySize, aCount);
@@ -1130,19 +1184,14 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		TitleArea.VSplitRight(HeaderGap, &TitleArea, nullptr);
 
 		const float SeparatorWidth = TextRender()->TextWidth(ProfileMetrics.m_BodySize, "·");
-		// 语言文件可能带有用于对齐的尾随空格；先裁掉再测宽，避免计数被推到很远的列。
-		char aTitle[128];
-		str_copy(aTitle, Localize("Personal identities"), sizeof(aTitle));
-		TrimLocalizedTitleAlias(aTitle);
-		const char *pTitle = aTitle;
 		const float TitleMaxWidth = std::max(0.0f, TitleArea.w - (CountWidth + SeparatorWidth + ui_token::tclient::DOUBLE * HeaderGap));
 		const float TitleWidth = std::min(TextRender()->TextWidth(ProfileMetrics.m_HeadlineSize, pTitle), TitleMaxWidth);
 		CUIRect Title{TitleArea.x, TitleArea.y, TitleWidth, TitleArea.h};
 		CUIRect Separator{Title.x + TitleWidth + HeaderGap, TitleArea.y, SeparatorWidth, TitleArea.h};
 		CUIRect Count{Separator.x + SeparatorWidth + HeaderGap, TitleArea.y, CountWidth, TitleArea.h};
-		RenderLabel(Title, pTitle, ProfileMetrics.m_HeadlineSize, TEXTALIGN_ML, ui_token::settings::SECTION_HEADING_COLOR);
-		RenderLabel(Separator, "·", ProfileMetrics.m_BodySize, TEXTALIGN_MC, ui_token::color::TEXT_TIP);
-		RenderLabel(Count, aCount, ProfileMetrics.m_BodySize, TEXTALIGN_ML, ui_token::color::TEXT_SECONDARY);
+		RenderLabel(Title, pTitle, ProfileMetrics.m_HeadlineSize, TEXTALIGN_ML, ui_token::settings::SECTION_HEADING_COLOR, true);
+		RenderLabel(Separator, "·", ProfileMetrics.m_BodySize, TEXTALIGN_MC, ui_token::color::TEXT_TIP, true);
+		RenderLabel(Count, aCount, ProfileMetrics.m_BodySize, TEXTALIGN_ML, ui_token::color::TEXT_SECONDARY, true);
 
 		const bool GalleryInteractive = !ReadOnly && Flow.Input() && !Ui()->RenderOnly();
 		if(ui_widget::DoIconButton(ProfilesCtx, &s_CaptureButton, EQmIcon::CAMERA, FontIcons::FONT_ICON_CAMERA, 0, CaptureButton,
@@ -1196,6 +1245,13 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		static std::vector<qm_profiles_layout::SProfileItemIds> s_vProfileItemIds;
 		if(s_vProfileItemIds.size() != vProfiles.size())
 			s_vProfileItemIds.resize(vProfiles.size());
+		// 档案卡片可能共用同一面国旗；滚动进视口时按卡片自己的可见周期重播入场。
+		static std::vector<SCountryFlagCellEntryState> s_vFlagEntryStates;
+		static std::vector<uint64_t> s_vFlagEntryKeys;
+		s_vFlagEntryStates.resize(vProfiles.size());
+		s_vFlagEntryKeys.resize(vProfiles.size());
+		const int64_t FlagNow = time_get();
+		const int64_t FlagFrequency = std::max<int64_t>(1, time_freq());
 
 		const float CardGutter = ProfileMetrics.m_LineSpacing * ui_token::tclient::HALF;
 		const float CardInset = ProfileMetrics.m_LineSpacing * ui_token::tclient::HALF;
@@ -1229,7 +1285,15 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 				RequestDeleteProfile((int)i);
 			CardInner.w = std::clamp(DeleteRect.x - CardInner.x, 0.0f, CardInner.w);
 			CUIRect Dots;
-			qm_profiles_layout::RenderProfileCard(Ui(), GameClient(), CardInner, vProfiles[i], ProfileMetrics, &Dots);
+			uint64_t FlagKey = 1469598103934665603ULL;
+			MixProfileFields(FlagKey, vProfiles[i]);
+			if(s_vFlagEntryKeys[i] != FlagKey)
+			{
+				s_vFlagEntryKeys[i] = FlagKey;
+				s_vFlagEntryStates[i] = SCountryFlagCellEntryState{};
+			}
+			const int64_t FlagEntryStart = ResolveCountryFlagCellEntryStart(s_vFlagEntryStates[i], true, Ui()->MeasurementOnly(), FlagNow, FlagFrequency);
+			qm_profiles_layout::RenderProfileCard(Ui(), GameClient(), CardInner, vProfiles[i], ProfileMetrics, &Dots, FlagEntryStart);
 			RenderFieldDots(Dots, vProfiles[i]);
 		}
 

@@ -8,6 +8,7 @@
 
 #include <engine/graphics.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -661,7 +662,11 @@ public:
 	}
 
 	ColorRGBA DefaultTextColor() const { return ColorRGBA(1, 1, 1, 1); }
-	ColorRGBA DefaultTextOutlineColor() const { return ColorRGBA(0, 0, 0, 0.3f); }
+	// 描边颜色/透明度只从这里派生；FadeAlpha 只乘默认值，不允许调用方自定义 RGBA。
+	ColorRGBA DefaultTextOutlineColor(float FadeAlpha = 1.0f) const
+	{
+		return ColorRGBA(0, 0, 0, 0.3f * std::clamp(FadeAlpha, 0.0f, 1.0f));
+	}
 	ColorRGBA DefaultTextSelectionColor() const { return ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f); }
 
 	//

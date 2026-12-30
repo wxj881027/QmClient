@@ -57,7 +57,9 @@ void CQmFocusMode::ApplyFocusModeEffects()
 			FocusActive ? "[[$FF7F7F]]" : "[[$A5FFA5]]",
 			Localize("Zen Mode"),
 			Localize(FocusActive ? "On" : "Off"));
-		GameClient()->Echo(aFocusMsg);
+		// 这个状态回显属于按键直接反馈：即使禅模式自己勾了「隐藏 Echo」也要走通知栏接管，
+		// 否则开启时被过滤进聊天历史（退出后才冒出来），关闭时却进通知栏。
+		GameClient()->Echo(aFocusMsg, true);
 	}
 
 	for(const SFocusOverrideTarget &Target : aTargets)

@@ -14,7 +14,7 @@ namespace
 {
 	const char *STATUS_JSON = R"json({"status":"playing","name":"晴天","singer":"周杰伦",
 		"albumName":"叶惠美","picUrl":"https://img.example/cover.jpg",
-		"progress":12.75,"duration":269,"playbackRate":1})json";
+		"progress":12.75,"duration":269,"playbackRate":1,"volume":62,"mute":false})json";
 
 	const char *LYRIC_JSON = R"json({"lyric":"[00:01.00]Hello world\n[00:03.50]Second line\n",
 		"tlyric":"[00:01.00]你好世界\n[00:03.50]第二行\n","rlyric":"","lxlyric":""})json";
@@ -46,6 +46,19 @@ TEST(QmLxMusicParser, StatusConvertsSecondsToMilliseconds)
 	EXPECT_EQ(Status.m_PositionMs, 12750);
 	EXPECT_EQ(Status.m_DurationMs, 269000);
 	EXPECT_DOUBLE_EQ(Status.m_PlaybackRate, 1.0);
+	EXPECT_EQ(Status.m_VolumePercent, 62);
+	EXPECT_FALSE(Status.m_Mute);
+}
+
+TEST(QmLxMusicParser, StatusClampsVolumeAndParsesMute)
+{
+	QmLxMusic::SStatus Status;
+	ASSERT_TRUE(QmLxMusic::ParseStatus(R"json({"volume":140,"mute":true})json", &Status));
+	EXPECT_EQ(Status.m_VolumePercent, 100);
+	EXPECT_TRUE(Status.m_Mute);
+	ASSERT_TRUE(QmLxMusic::ParseStatus(R"json({"volume":-5,"mute":"yes"})json", &Status));
+	EXPECT_EQ(Status.m_VolumePercent, 0);
+	EXPECT_FALSE(Status.m_Mute);
 }
 
 TEST(QmLxMusicParser, StatusTreatsStopedSpellingAsNotPlaying)

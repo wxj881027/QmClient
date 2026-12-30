@@ -196,6 +196,15 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 			if(const auto AlbumRows = SettingsDependentRows::Reveal("island-glow-album", this, Flow, g_Config.m_QmHudIslandGlow != 0))
 			{
 				DeclaredToggle(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmHudIslandGlowAlbum, "Match album cover colors", Localize("Match album cover colors"), &g_Config.m_QmHudIslandGlowAlbum);
+				CUIRect OpacityRow;
+				if(Flow.Control("hud-QmHudIslandGlowOpacity", LineHeight, OpacityRow, ui_token::settings::SubRowGap(LineSpacing)))
+				{
+					CUIRect Label, Control;
+					SplitSettingsControlRow(OpacityRow, Metrics, &Label, &Control);
+					RenderQmHudLabel("hud-QmHudIslandGlowOpacity", &Label, Localize("Edge glow opacity"), Metrics.m_BodySize);
+					static int s_GlowOpacityInputId;
+					RenderQmSettingsSliderWithValueInput(&s_GlowOpacityInputId, Control, &g_Config.m_QmHudIslandGlowOpacity, 0, 100, "%", Ui()->RenderOnly());
+				}
 			}
 		}
 	}

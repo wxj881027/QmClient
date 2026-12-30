@@ -494,12 +494,13 @@ float qm_wiki_media::Aspect(const SWikiMedia &Media)
 	return FrameHeight > 0.0f ? FrameWidth / FrameHeight : 1.0f;
 }
 
-void qm_wiki_media::Draw(const SWikiMedia &Media, const CUIRect &Rect, ColorRGBA Color)
+void qm_wiki_media::Draw(const SWikiMedia &Media, const CUIRect &Rect, ColorRGBA Color, int64_t *pAppearStart, bool MeasurementOnly)
 {
 	if(!Media.m_Valid || s_pGraphics == nullptr || Rect.w <= 0.0f || Rect.h <= 0.0f)
 		return;
-	const float Fade = qm_motion::ResolveSmoothAppearFade(&Media.m_AppearStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
-		ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED);
+	int64_t *pStart = pAppearStart != nullptr ? pAppearStart : &Media.m_AppearStart;
+	const float Fade = qm_motion::ResolveSmoothAppearFade(pStart, time_get(), time_freq(), g_Config.m_QmUiMotionLevel,
+		ui_token::motion::ASSETS_CARD_APPEAR_FADE, ui_token::motion::ASSETS_CARD_APPEAR_FADE_REDUCED, MeasurementOnly);
 	Color.a *= Fade;
 	if(Color.a <= 0.001f)
 		return;

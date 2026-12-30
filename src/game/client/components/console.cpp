@@ -730,7 +730,7 @@ bool CGameConsole::CInstance::OnInput(const IInput::CEvent &Event)
 	if(Event.m_Flags & IInput::FLAG_PRESS)
 	{
 		if(m_Type == CONSOLETYPE_LOCAL && !m_ChatExportMode && m_pGameConsole->Input()->AltIsPressed() &&
-			Event.m_Key >= KEY_1 && Event.m_Key <= KEY_5 && !m_pGameConsole->Input()->HasComposition())
+			Event.m_Key >= KEY_1 && Event.m_Key <= KEY_6 && !m_pGameConsole->Input()->HasComposition())
 		{
 			SetLogFilterMask(QmToggleConsoleLogFilterCategory(m_LogFilterMask, LogFilterCategoryForButton(Event.m_Key - KEY_1)));
 			Handled = true;
@@ -907,9 +907,10 @@ int CGameConsole::CInstance::LogFilterCategoryForButton(int ButtonIndex)
 	{
 	case 0: return QM_CONSOLE_LOG_CATEGORY_ALL;
 	case 1: return QM_CONSOLE_LOG_CATEGORY_PLAYER;
-	case 2: return QM_CONSOLE_LOG_CATEGORY_SYSTEM;
-	case 3: return QM_CONSOLE_LOG_CATEGORY_COMMAND;
-	case 4: return QM_CONSOLE_LOG_CATEGORY_BINDS;
+	case 2: return QM_CONSOLE_LOG_CATEGORY_SERVER;
+	case 3: return QM_CONSOLE_LOG_CATEGORY_CLIENT;
+	case 4: return QM_CONSOLE_LOG_CATEGORY_COMMAND;
+	case 5: return QM_CONSOLE_LOG_CATEGORY_BINDS;
 	default: return QM_CONSOLE_LOG_CATEGORY_ALL;
 	}
 }
@@ -1611,7 +1612,7 @@ void CGameConsole::OnRender()
 			pConsole->UpdateSearch();
 	}
 	const char *apFilterLabels[CInstance::LOG_FILTER_BUTTON_COUNT] = {
-		Localize("All"), Localize("Players"), Localize("System"), Localize("Commands"), Localize("Binds")};
+		Localize("All"), Localize("Players"), Localize("Server"), Localize("Client"), Localize("Commands"), Localize("Binds")};
 	constexpr float FilterSpacing = 4.0f;
 	constexpr float FilterPadding = 6.0f;
 	const float CategoryIndicatorWidth = FontSize + 4.0f;

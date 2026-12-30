@@ -124,6 +124,18 @@ TEST(QmCardSearchConfigKeys, MovedConfigKeysLocateTheirVisibleControlLabels)
 		{"qm_hud_island_enabled", "qm:dynamic_island", "hud", "Enable Dynamic Island"},
 		{"cl_showquads", "deck:ddnet-background", "ddnet", "Show background quads"},
 		{"qm_hud_notifications_enabled", "qm:hud_notifications", "hud", "Enable HUD notification bar"},
+		{"qm_hud_notifications_system", "qm:hud_notifications", "hud", "Take over server information"},
+		{"qm_hud_notifications_echo", "qm:hud_notifications", "hud", "Take over Echo messages"},
+		{"qm_hud_notifications_show_prompts", "qm:hud_notifications", "hud", "Take over important server prompts"},
+		{"qm_hud_notifications_show_unknown", "qm:hud_notifications", "hud", "Take over unknown server messages"},
+		{"qm_hud_notifications_show_basic_info", "qm:hud_notifications", "hud", "Take over basic server information"},
+		{"qm_hud_notifications_show_help_info", "qm:hud_notifications", "hud", "Take over server help and usage messages"},
+		{"qm_hud_notifications_hold_ms", "qm:hud_notifications", "hud", "Notification hold time"},
+		{"qm_hud_notifications_text_size", "qm:hud_notifications", "hud", "Notification text size"},
+		{"qm_hud_notifications_max_visible", "qm:hud_notifications", "hud", "Max visible notifications"},
+		{"qm_hud_notifications_edge_margin", "qm:hud_notifications", "hud", "Edge margin"},
+		{"qm_hud_notifications_bg_color", "qm:hud_notifications", "hud", "Notification background"},
+		{"qm_hud_notifications_anim_type", "qm:hud_notifications", "hud", "Popup animation"},
 		{"qm_ui_theme_preset", "deck:graphics-theme", "graphics-visual", "Theme"},
 	};
 	for(const auto &Case : aCases)

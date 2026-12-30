@@ -10,6 +10,7 @@
 
 #include <game/client/components/countryflags.h>
 #include <game/client/components/qmclient/community_icon_image.h>
+#include <game/client/ui.h>
 
 static constexpr size_t MAX_CONCURRENT_ICON_DOWNLOADS = 4;
 static constexpr char COMMUNITY_ICON_EXTENSION[] = ".png";
@@ -120,35 +121,50 @@ bool CCommunityIcons::LoadFinish(const char *pCommunityId, CImageInfo &Info, CIm
 	return true;
 }
 
-void CCommunityIcons::Render(const CCommunityIcon *pIcon, CUIRect Rect, bool Active, float AlphaMul)
+void CCommunityIcons::Render(const CCommunityIcon *pIcon, CUIRect Rect, bool Active, float AlphaMul, int64_t CustomStartTime)
 {
 	if(pIcon == nullptr)
 		return;
 	Rect.VMargin(Rect.w / 2.0f - Rect.h, &Rect);
 	// 与语言列表国旗、主题列表图标共用同一套弹性缩放入场。
-	const int64_t Now = time_get();
-	const int64_t Frequency = std::max<int64_t>(1, time_freq());
-	const bool Reappeared = pIcon->m_LastRenderTimestamp <= 0 || Now - pIcon->m_LastRenderTimestamp >= (int64_t)(COUNTRY_FLAG_ANIM_REAPPEAR_GAP * Frequency);
-	pIcon->m_LastRenderTimestamp = Now;
+	// 列表单元格自带 CustomStartTime 时按该时间输出但不推进共享纹理的自动入场进度；
+	// 测量趟只读，避免预布局/背景渲染提前推进或吞掉入场动画。
 	float Scale = 1.0f;
 	float Fade = 1.0f;
-	if(g_Config.m_QmUiMotionLevel <= 0)
+	if(!Ui()->MeasurementOnly())
 	{
-		pIcon->m_AnimStart = 0;
-	}
-	else
-	{
-		if(Reappeared)
-			pIcon->m_AnimStart = Now;
-		if(pIcon->m_AnimStart > 0 && Now >= pIcon->m_AnimStart)
+		const int64_t Now = time_get();
+		const int64_t Frequency = std::max<int64_t>(1, time_freq());
+		const int MotionLevel = g_Config.m_QmUiMotionLevel;
+		const bool Reappeared = pIcon->m_LastRenderTimestamp <= 0 || Now - pIcon->m_LastRenderTimestamp >= (int64_t)(COUNTRY_FLAG_ANIM_REAPPEAR_GAP * Frequency);
+		pIcon->m_LastRenderTimestamp = Now;
+		if(MotionLevel <= 0)
 		{
-			const auto EntryParams = ResolveCountryFlagEntryParams(g_Config.m_QmUiMotionLevel);
-			const float Elapsed = (Now - pIcon->m_AnimStart) / (float)Frequency;
-			if(Elapsed < EntryParams.m_Duration)
+			pIcon->m_AnimStart = 0;
+		}
+		else
+		{
+			if(CustomStartTime <= 0 && Reappeared)
+				pIcon->m_AnimStart = Now;
+			const int64_t AnimationStart = CustomStartTime > 0 ? CustomStartTime : pIcon->m_AnimStart;
+			if(AnimationStart > 0)
 			{
-				const float Progress = Elapsed / EntryParams.m_Duration;
-				Scale = ComputeCountryFlagEntryScale(Progress, EntryParams.m_Overshoot);
-				Fade = ComputeCountryFlagEntryAlpha(Progress);
+				if(Now < AnimationStart)
+				{
+					Scale = 0.0f;
+					Fade = 0.0f;
+				}
+				else
+				{
+					const auto EntryParams = ResolveCountryFlagEntryParams(MotionLevel);
+					const float Elapsed = (Now - AnimationStart) / (float)Frequency;
+					if(Elapsed < EntryParams.m_Duration)
+					{
+						const float Progress = Elapsed / EntryParams.m_Duration;
+						Scale = ComputeCountryFlagEntryScale(Progress, EntryParams.m_Overshoot);
+						Fade = ComputeCountryFlagEntryAlpha(Progress);
+					}
+				}
 			}
 		}
 	}
