@@ -327,7 +327,13 @@ class CClient : public IClient, public CDemoPlayer::IListener
 
 	CInputRing<MAX_INPUT_SIZE> m_aInputs[NUM_DUMMIES];
 	bool m_LastDummy = false;
-	bool m_DummySendConnInfo = false;
+	enum class EDummyHandshake
+	{
+		IDLE,
+		SEND_INFO,
+		ENTER_SENT,
+	};
+	EDummyHandshake m_DummyHandshake = EDummyHandshake::IDLE;
 	bool m_DummyConnecting = false;
 	bool m_DummyConnected = false;
 	double m_LastDummyConnectTime = 0.0;
@@ -541,7 +547,7 @@ public:
 
 	void SendTClientInfo(int Conn);
 	void SendInfo(int Conn);
-	void SendEnterGame(int Conn);
+	bool SendEnterGame(int Conn);
 	void SendReady(int Conn);
 	void SendMapRequest();
 	void PollMapDownloadWriter();

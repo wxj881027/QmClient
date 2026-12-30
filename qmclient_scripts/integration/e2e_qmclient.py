@@ -36,6 +36,7 @@ try:
 	)
 	from qmclient_scripts.integration.e2e_map_loading import (
 		scenario_current_map_entity_background_during_loading,
+		scenario_dummy_enters_once_per_load,
 		scenario_http_map_download_enters_game,
 		scenario_map_change_during_resource_preparation,
 		scenario_quit_with_predicted_laser_doors,
@@ -63,6 +64,7 @@ except ModuleNotFoundError:
 	)
 	from e2e_map_loading import (  # type: ignore[no-redef]
 		scenario_current_map_entity_background_during_loading,
+		scenario_dummy_enters_once_per_load,
 		scenario_http_map_download_enters_game,
 		scenario_map_change_during_resource_preparation,
 		scenario_quit_with_predicted_laser_doors,
@@ -537,6 +539,7 @@ E2E_TESTS: dict[str, Callable[[ProcessEnvironment], None]] = {
 	"invalid_statistics_preserved": scenario_invalid_statistics_preserved,
 	"map_change_during_resource_preparation": scenario_map_change_during_resource_preparation,
 	"quit_with_predicted_laser_doors": scenario_quit_with_predicted_laser_doors,
+	"dummy_enters_once_per_load": scenario_dummy_enters_once_per_load,
 	"http_map_download_enters_game": scenario_http_map_download_enters_game,
 	"udp_map_save_recovery": scenario_udp_map_save_recovery,
 	"current_map_entity_background_during_loading": scenario_current_map_entity_background_during_loading,

@@ -89,6 +89,48 @@ def _write_laser_door_map(path: Path) -> None:
 	_write_map_datafile(path, items, [bytes(tiles), bytes(switches)])
 
 
+def _check_dummy_entries(server, client) -> None:
+	"""只统计本轮两名真实客户端，利用分身发出的聊天回包确认已能操作。"""
+	entry = "server: player has entered the game. ClientId="
+	def entered(slot: int) -> int:
+		return sum(f"{entry}{slot} " in line for line in server._lines)
+
+	def round_trip(round_id: int) -> None:
+		server.wait_for(lambda line: line.startswith(entry) and entered(1) >= round_id,
+		                f"dummy ready in round {round_id}", 20)
+		client.command("cl_dummy 1")
+		tag = f"qm_dummy_join_{round_id}"
+		client.command(f"say {tag}")
+		server.wait_for(lambda line: "chat:" in line and "qm_dummy" in line and tag in line,
+		                f"dummy message in round {round_id}", 15)
+		client.wait_for(lambda line: "chat/all:" in line and tag in line,
+		                f"dummy round trip {round_id}", 15)
+		if (entered(0), entered(1)) != (round_id, round_id):
+			raise AssertionError(f"第 {round_id} 轮进服次数不符，主号 {entered(0)}，分身 {entered(1)}")
+
+	server.wait_for(lambda line: line.startswith(entry + "0 "), "main client entered", 20)
+	client.wait_for(lambda line: "Recording to 'demos/auto/" in line, "first map ready", 25)
+	client.command("dummy_connect")
+	round_trip(1)
+	server.command("reload")
+	round_trip(2)
+
+
+def scenario_dummy_enters_once_per_load(env: ProcessEnvironment) -> None:
+	"""初次连接和同图重载各进入一次，保留分身操作。"""
+	port = env.start_server(loopback=True)
+	env.server.command("sv_spamprotection 0")
+	client = env.start_client(
+		["name qm_main", "dummy_name qm_dummy", "cl_auto_demo_record 1", "cl_auto_demo_on_connect 1"],
+		connect_address=f"127.0.0.1:{port}",
+	)
+	_check_dummy_entries(env.server, client)
+	client.command("quit")
+	code = client.wait_for_exit(15)
+	if code:
+		raise AssertionError(f"client exit status {code}")
+
+
 def scenario_quit_with_predicted_laser_doors(env: ProcessEnvironment) -> None:
 	"""主世界和快速练习都已建立激光门时，客户端仍能完成退出清理。"""
 	map_name = "qm_e2e_laser_door"

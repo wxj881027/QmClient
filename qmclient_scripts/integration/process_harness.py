@@ -334,10 +334,10 @@ class ProcessEnvironment:
 		data_dir = self._build_dir / "data"
 		(self._temp_dir / "storage.cfg").write_text(f"add_path .\nadd_path {data_dir}\n", encoding="utf-8")
 
-	def start_server(self) -> int:
+	def start_server(self, *, loopback: bool = False) -> int:
 		self._server = Process(
 			"server",
-			[str(self._server_binary), "sv_register 0"],
+			[str(self._server_binary), "sv_register 0", *(["bindaddr 127.0.0.1", "sv_ipv4only 1", "sv_port 0"] if loopback else [])],
 			self._temp_dir,
 			fifo_command="sv_input_fifo",
 			pipe_prefix=self._temp_prefix,

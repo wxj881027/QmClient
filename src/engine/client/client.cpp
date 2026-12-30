@@ -959,10 +959,10 @@ void CClient::SendInfo(int Conn)
 	SendMsg(Conn, &Msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);
 }
 
-void CClient::SendEnterGame(int Conn)
+bool CClient::SendEnterGame(int Conn)
 {
 	CMsgPacker Msg(NETMSG_ENTERGAME, true);
-	SendMsg(Conn, &Msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);
+	return SendMsg(Conn, &Msg, MSGFLAG_VITAL | MSGFLAG_FLUSH) == 0;
 }
 
 void CClient::SendReady(int Conn)
@@ -1398,7 +1398,10 @@ void CClient::EnterGame(int Conn)
 
 	// now we will wait for two snapshots
 	// to finish the connection
-	SendEnterGame(Conn);
+	// 分身已把可靠进服消息与初始资料一起提交。确认时仍重置当前连接的快照和时钟，
+	// 但只在未提前提交或提交失败时补发，避免同一轮握手让服务器重复执行进服逻辑。
+	if(Conn != CONN_DUMMY || std::exchange(m_DummyHandshake, EDummyHandshake::IDLE) != EDummyHandshake::ENTER_SENT)
+		SendEnterGame(Conn);
 	OnEnterGame(Conn);
 
 	ServerInfoRequest(); // fresh one for timeout protection
@@ -2004,7 +2007,7 @@ void CClient::DummyConnect()
 	m_LastDummyConnectTime = GlobalTime();
 	m_aDidPostConnect[CONN_DUMMY] = false;
 	m_aRconAuthed[1] = 0;
-	m_DummySendConnInfo = true;
+	m_DummyHandshake = EDummyHandshake::SEND_INFO;
 
 	g_Config.m_ClDummyCopyMoves = 0;
 	g_Config.m_ClDummyHammer = 0;
@@ -2029,7 +2032,7 @@ void CClient::DummyDisconnect(const char *pReason)
 	ResetSnapshotStream(CONN_DUMMY);
 	m_aGamePingProbes[CONN_DUMMY].Reset();
 	m_InputTiming.DisconnectDummy();
-	m_DummySendConnInfo = false;
+	m_DummyHandshake = EDummyHandshake::IDLE;
 	m_DummyConnected = false;
 	m_DummyConnecting = false;
 	m_DummyReconnectOnReload = false;
@@ -4162,7 +4165,7 @@ CNetClient::ETransition CClient::ConnectionTransition(int Conn) const
 {
 	if(State() == IClient::STATE_DEMOPLAYBACK)
 		return CNetClient::ETransition::NONE;
-	const bool AwaitingConnect = Conn == CONN_MAIN ? State() == IClient::STATE_CONNECTING : m_DummySendConnInfo;
+	const bool AwaitingConnect = Conn == CONN_MAIN ? State() == IClient::STATE_CONNECTING : m_DummyHandshake == EDummyHandshake::SEND_INFO;
 	return m_aNetClient[Conn].PendingTransition(AwaitingConnect);
 }
 
@@ -4219,12 +4222,13 @@ bool CClient::PumpNetwork()
 		// progress on dummy connect when the connection is online
 		if(ConnectionTransition(CONN_DUMMY) == CNetClient::ETransition::CONNECTED)
 		{
-			m_DummySendConnInfo = false;
+			m_DummyHandshake = EDummyHandshake::IDLE;
 			SendInfo(CONN_DUMMY);
 			m_aNetClient[CONN_DUMMY].Update();
 			SendReady(CONN_DUMMY);
 			GameClient()->SendDummyInfo(true);
-			SendEnterGame(CONN_DUMMY);
+			if(SendEnterGame(CONN_DUMMY))
+				m_DummyHandshake = EDummyHandshake::ENTER_SENT;
 		}
 	}
 
@@ -4950,7 +4954,7 @@ void CClient::Update()
 	{
 		if(m_DummyReconnectOnReload && m_DummyConnected)
 		{
-			m_DummySendConnInfo = true;
+			m_DummyHandshake = EDummyHandshake::SEND_INFO;
 			m_DummyReconnectOnReload = false;
 		}
 #if defined(CONF_PLATFORM_IOS)
