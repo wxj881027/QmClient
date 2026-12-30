@@ -173,7 +173,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	};
 
 	static constexpr size_t gs_LayerBase = 57;
-	static constexpr unsigned gs_GridVectors = 512;
+	static constexpr unsigned gs_GridVectors = CGraphicsStreamRun::SPRITE_VECTORS;
 	static constexpr size_t gs_SolidBase = gs_LayerBase + 6;
 	static constexpr size_t gs_TextOutline = gs_SolidBase + 3;
 	static constexpr size_t gs_StreamAlignment = 256;
@@ -3648,25 +3648,14 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 1.0}))
 			return false;
-		unsigned FirstInstance = 0;
-		if(N)
-		{
-			if(!AllocateUniformData(Batch.m_pGridData, Batch.GridVectorCount() * sizeof(vec4), m_StreamUniformOffset))
-				return false;
+		const auto First = m_StreamRun.UploadSprites(Command, nullptr, TCommand::MAX_TEXTURES, [this](size_t Bytes) -> uint8_t * {
+			if(!ReserveFrameBytes(Bytes, m_StreamUniformOffset))
+				return nullptr;
 			m_StreamUniforms = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
-		}
-		else
-		{
-			const auto First = m_StreamRun.UploadLayers(Command, nullptr, TCommand::MAX_TEXTURES, [this](size_t Bytes) -> uint8_t * {
-				if(!ReserveFrameBytes(Bytes, m_StreamUniformOffset))
-					return nullptr;
-				m_StreamUniforms = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
-				return static_cast<uint8_t *>(m_StreamUniforms.contents) + m_StreamUniformOffset;
-			});
-			if(!First)
-				return false;
-			FirstInstance = *First;
-		}
+			return static_cast<uint8_t *>(m_StreamUniforms.contents) + m_StreamUniformOffset;
+		});
+		if(!First)
+			return false;
 		SetScissor(Command.m_State);
 		[m_CurrentRenderEncoder setRenderPipelineState:Pipeline];
 		[m_CurrentRenderEncoder setVertexBuffer:m_StreamUniforms offset:m_StreamUniformOffset atIndex:1];
@@ -3676,7 +3665,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		const auto IndexBuffer = N ? m_MaterialIndexBuffer : m_QuadIndexBuffer;
 		const size_t IndexCount = N ? SMaterialIndices::Count(N) : 6;
 		const size_t IndexOffset = N ? SMaterialIndices::First(N) * sizeof(uint16_t) : 0;
-		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:IndexCount indexType:IndexType indexBuffer:IndexBuffer indexBufferOffset:IndexOffset instanceCount:Batch.GridInstanceCount() baseVertex:0 baseInstance:FirstInstance];
+		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:IndexCount indexType:IndexType indexBuffer:IndexBuffer indexBufferOffset:IndexOffset instanceCount:Batch.GridInstanceCount() baseVertex:0 baseInstance:*First];
 		return true;
 	}
 

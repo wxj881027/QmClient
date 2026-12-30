@@ -12,21 +12,25 @@ layout(location = 2) flat out int slot;
 
 void main()
 {
-	int n = int(batch.data[0].x);
+	// 低 11 位为批内实例号，高位为材质头在共享上传区中的向量偏移。
+	int offset = gl_InstanceIndex >> 11;
+	int instance = gl_InstanceIndex & 2047;
+	vec4 header = batch.data[offset];
+	int n = int(header.x);
 	int side = n + 1;
 	ivec2 point = ivec2(gl_VertexIndex % side, gl_VertexIndex / side);
 	texCoord = vec2(point) / float(n);
-	int steps = int(batch.data[0].y);
+	int steps = int(header.y);
 	bool discardTransparentTrail = false;
 	vec4 projection;
 	vec4 color;
 	precise vec2 world;
-	int units = int(batch.data[0].z);
+	int units = int(header.z);
 	if(units > 0)
 	{
 		// 单位精灵共享投影，旋转后再缩放。每两个实例的颜色和纹理槽合为一个向量。
-		projection = batch.data[1];
-		vec4 pose = batch.data[2 + gl_InstanceIndex];
+		projection = batch.data[offset + 1];
+		vec4 pose = batch.data[offset + 2 + instance];
 		vec2 p = texCoord - vec2(0.5);
 		if(pose.w != 0.0)
 		{
@@ -34,18 +38,18 @@ void main()
 			p = vec2(p.x * axis.x - p.y * axis.y, p.x * axis.y + p.y * axis.x);
 		}
 		world = p * pose.z + pose.xy;
-		vec4 pairData = batch.data[2 + units + gl_InstanceIndex / 2];
-		ivec2 channels = ivec2((gl_InstanceIndex & 1) == 0 ? pairData.xy : pairData.zw);
+		vec4 pairData = batch.data[offset + 2 + units + instance / 2];
+		ivec2 channels = ivec2((instance & 1) == 0 ? pairData.xy : pairData.zw);
 		slot = channels.x >> 16;
 		color = vec4((channels.x >> 8) & 255, channels.x & 255, channels.y >> 8, channels.y & 255);
 	}
 	else if(steps > 0)
 	{
 		// 一段轨迹只上传一次，按原来由远到近的顺序展开各个样本。
-		int index = gl_InstanceIndex / steps;
-		int start = int(batch.data[0].w);
+		int index = instance / steps;
+		int start = offset + int(header.w);
 		int base = start + 4 * index;
-		float t = float(steps - (gl_InstanceIndex - index * steps)) / float(steps + 1);
+		float t = float(steps - (instance - index * steps)) / float(steps + 1);
 		vec4 pose = batch.data[base];
 		vec4 motion = batch.data[base + 1];
 		color = batch.data[base + 2];
@@ -67,9 +71,9 @@ void main()
 	else
 	{
 		// 头部记录实例起点。负号表示每个四边形自带一份完整颜色。
-		bool inlineTint = batch.data[0].w < 0.0;
-		int start = int(abs(batch.data[0].w));
-		int base = start + (inlineTint ? 3 : 2) * gl_InstanceIndex;
+		bool inlineTint = header.w < 0.0;
+		int start = offset + int(abs(header.w));
+		int base = start + (inlineTint ? 3 : 2) * instance;
 		vec4 axes = batch.data[base];
 		vec4 origin = batch.data[base + 1];
 		int selector = int(origin.w);
@@ -77,7 +81,7 @@ void main()
 		world = origin.xy + axes.xy * texCoord.x + axes.zw * texCoord.y;
 		// 负值表示整列或整行共用采样点，几何位置和纹理坐标仍取自完整网格。
 		int sampleIndex = units == -1 ? point.x : (units == -2 ? point.y : gl_VertexIndex);
-		color = batch.data[inlineTint ? base + 2 : 1 + (selector >> 6) + sampleIndex];
+		color = batch.data[inlineTint ? base + 2 : offset + 1 + (selector >> 6) + sampleIndex];
 		slot = selector & 7;
 		color.a *= origin.z;
 	}

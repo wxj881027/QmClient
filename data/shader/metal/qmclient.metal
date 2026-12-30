@@ -1464,8 +1464,10 @@ struct SMetalLayerOut
 	uint m_Slot [[flat]];
 };
 
-vertex SMetalLayerOut qmclient_layers_vertex(device const float4 *Data [[buffer(1)]], uint Vertex [[vertex_id]], uint Instance [[instance_id]])
+vertex SMetalLayerOut qmclient_layers_vertex(device const float4 *Stream [[buffer(1)]], uint Vertex [[vertex_id]], uint First [[instance_id]])
 {
+	device const float4 *Data = Stream + (First >> 11);
+	const uint Instance = First & 2047u;
 	const bool Compact = Data[1].w < 0;
 	const uint Stride = Compact ? 3 : 4;
 	const uint Base = Instance * Stride;
@@ -1504,8 +1506,10 @@ vertex SMetalLayerOut qmclient_layers_vertex(device const float4 *Data [[buffer(
 	return Out;
 }
 
-vertex SMetalLayerOut qmclient_grid_vertex(device const float4 *Data [[buffer(1)]], uint Vertex [[vertex_id]], uint Instance [[instance_id]])
+vertex SMetalLayerOut qmclient_grid_vertex(device const float4 *Stream [[buffer(1)]], uint Vertex [[vertex_id]], uint First [[instance_id]])
 {
+	device const float4 *Data = Stream + (First >> 11);
+	const uint Instance = First & 2047u;
 	const float4 Header = Data[0];
 	const uint N = uint(Header.x);
 	const uint Steps = uint(Header.y);

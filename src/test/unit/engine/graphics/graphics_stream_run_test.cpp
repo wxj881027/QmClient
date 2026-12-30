@@ -49,6 +49,30 @@ namespace
 		return Buffer.AddCommandUnsafe(Command);
 	}
 
+	bool RecordMaterial(T &Buffer, unsigned Count, unsigned TrailSteps)
+	{
+		TSprite Command;
+		Command.m_State.m_Texture = 4;
+		TBatch Layout{};
+		Layout.m_NumTextures = 1;
+		Layout.m_aTextures[0] = 4;
+		Layout.m_GridDivisions = 1;
+		Layout.m_Count = Count;
+		Layout.m_UnitSprites = TrailSteps == 0;
+		Layout.m_TrailSteps = TrailSteps;
+		Layout.m_NumProjections = Layout.m_UnitSprites ? 0 : 1;
+		void *pData = Buffer.m_DataBuffer.Alloc(sizeof(TBatch) + Layout.GridVectorCount() * sizeof(vec4), alignof(TBatch));
+		if(!pData)
+			return false;
+		auto *pBatch = new(pData) TBatch(Layout);
+		Command.m_pBatch = pBatch;
+		auto *pVectors = pBatch->m_pGridData = reinterpret_cast<vec4 *>(pBatch + 1);
+		pVectors[0] = vec4(1, static_cast<float>(TrailSteps), Layout.GridSampling(), Layout.GridHeader());
+		for(unsigned i = 1; i < Layout.GridVectorCount(); ++i)
+			pVectors[i] = vec4(2, 3, static_cast<float>(i), 0);
+		return Buffer.AddCommandUnsafe(Command);
+	}
+
 	const TSprite &Sprite(const T::SCommand *p) { return *static_cast<const TSprite *>(p); }
 
 	struct SLayerStorage
@@ -132,7 +156,7 @@ TEST(GraphicsLayerRun, PacksOnlyPayloadAndKeepsTheFirstInstanceAfterSkippedLayer
 	SLayerStorage Storage;
 	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
 	const auto *p = Buffer.Head();
-	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
+	ASSERT_EQ(Run.UploadSprites(Sprite(p), nullptr, 7, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Used, 9 * 3 * sizeof(vec4));
 	size_t Start = 0;
 	for(const auto *pLayer = p; pLayer; pLayer = pLayer->m_pNext)
@@ -142,33 +166,79 @@ TEST(GraphicsLayerRun, PacksOnlyPayloadAndKeepsTheFirstInstanceAfterSkippedLayer
 		Start += Batch.LayerBytes();
 	}
 	p = p->m_pNext->m_pNext;
-	EXPECT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 5u);
+	EXPECT_EQ(Run.UploadSprites(Sprite(p), nullptr, 7, Reserve), (5u * 3) << CGraphicsStreamRun::INSTANCE_BITS);
 	EXPECT_EQ(Storage.m_Requests, 1u);
 	EXPECT_EQ(Sprite(p).m_pBatch->m_aTextures[0], 3);
 }
 
-TEST(GraphicsLayerRun, CompactCroppedAndGridInstancesNeverShareAFormatMarker)
+TEST(GraphicsLayerRun, MixedSpritesKeepEachFormatMarkerAndMaterialHeaderInOneUpload)
 {
 	T Buffer(4096, 4096);
 	ASSERT_TRUE(RecordLayers(Buffer, 2, 1));
+	ASSERT_TRUE(RecordMaterial(Buffer, 3, 0));
 	ASSERT_TRUE(RecordLayers(Buffer, 3, 2, true));
-	ASSERT_TRUE(RecordLayers(Buffer, 4, 3, true));
-	ASSERT_TRUE(RecordLayers(Buffer, 1, 4, true));
-	auto *p = Buffer.Head();
-	auto *pGrid = Sprite(p->m_pNext->m_pNext->m_pNext).m_pBatch;
-	pGrid->m_GridDivisions = 1;
+	ASSERT_TRUE(RecordMaterial(Buffer, 2, 16));
+	ASSERT_TRUE(RecordLayers(Buffer, 1, 4));
 	CGraphicsStreamRun Run;
 	Run.Begin(Buffer);
 	SLayerStorage Storage;
 	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
-	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
-	EXPECT_EQ(Storage.m_Used, 2 * 3 * sizeof(vec4));
-	p = p->m_pNext;
-	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
-	EXPECT_EQ(Storage.m_Used, 7 * 4 * sizeof(vec4));
-	p = p->m_pNext;
-	EXPECT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 3u);
-	EXPECT_FALSE(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve));
+	unsigned Start = 0;
+	for(auto *p = Buffer.Head(); p; p = p->m_pNext)
+	{
+		const auto &Batch = *Sprite(p).m_pBatch;
+		const auto First = Run.UploadSprites(Sprite(p), nullptr, 7, Reserve);
+		ASSERT_TRUE(First.has_value());
+		EXPECT_EQ(*First, Start << CGraphicsStreamRun::INSTANCE_BITS);
+		// 最后一个实际实例也必须落在同一批内，不能进位到下一个头部。
+		EXPECT_EQ((*First + Batch.GridInstanceCount() - 1) >> CGraphicsStreamRun::INSTANCE_BITS, Start);
+		const vec4 *pInput = Batch.m_GridDivisions ? Batch.m_pGridData : Batch.m_pLayers;
+		const unsigned Vectors = Batch.m_GridDivisions ? Batch.GridVectorCount() : Batch.m_Count * Batch.LayerStride();
+		ASSERT_LE((Start + Vectors) * sizeof(vec4), Storage.m_Used);
+		EXPECT_EQ(std::memcmp(Storage.m_aBytes.data() + Start * sizeof(vec4), pInput, Vectors * sizeof(vec4)), 0);
+		Start += Vectors;
+	}
+	EXPECT_EQ(Storage.m_Used, Start * sizeof(vec4));
+	EXPECT_EQ(Storage.m_Requests, 1u);
+}
+
+TEST(GraphicsLayerRun, MixedRunEndsBeforeInvalidGridAndSkipsAnUnboundTexture)
+{
+	T Buffer(4096, 4096);
+	ASSERT_TRUE(RecordLayers(Buffer, 2, 1));
+	ASSERT_TRUE(RecordMaterial(Buffer, 2, 16));
+	ASSERT_TRUE(RecordLayers(Buffer, 3, 2, true));
+	ASSERT_TRUE(RecordMaterial(Buffer, 1, 0));
+	auto *p = Buffer.Head();
+	auto *pCropped = p->m_pNext->m_pNext;
+	auto *pInvalid = pCropped->m_pNext;
+	Sprite(pInvalid).m_pBatch->m_pGridData[0].z = -1.f;
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer);
+	SLayerStorage Storage;
+	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
+	ASSERT_EQ(Run.UploadSprites(Sprite(p), nullptr, 7, Reserve), 0u);
+	const unsigned Start = 6 + Sprite(p->m_pNext).m_pBatch->GridVectorCount();
+	EXPECT_EQ(Storage.m_Used, (Start + 12) * sizeof(vec4));
+	EXPECT_EQ(Run.UploadSprites(Sprite(pCropped), nullptr, 7, Reserve), Start << CGraphicsStreamRun::INSTANCE_BITS);
+	EXPECT_FALSE(Run.UploadSprites(Sprite(pInvalid), nullptr, 7, Reserve));
+	EXPECT_EQ(Storage.m_Requests, 1u);
+}
+
+TEST(GraphicsLayerRun, AFullPageOfUnitSpritesCannotAbsorbTheNextDraw)
+{
+	T Buffer(4096, 16384);
+	ASSERT_TRUE(RecordMaterial(Buffer, TBatch::MAX_UNIT_SPRITES, 0));
+	ASSERT_TRUE(RecordLayers(Buffer, 2, 2));
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer);
+	SLayerStorage Storage;
+	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
+	auto *p = Buffer.Head();
+	ASSERT_EQ(Run.UploadSprites(Sprite(p), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, CGraphicsStreamRun::SPRITE_VECTORS * sizeof(vec4));
+	EXPECT_EQ(Run.UploadSprites(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 6 * sizeof(vec4));
 	EXPECT_EQ(Storage.m_Requests, 2u);
 }
 
@@ -183,17 +253,17 @@ TEST(GraphicsLayerRun, RespectsShaderLimitAndRecordingLaneBoundary)
 	SLayerStorage Storage;
 	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
 	auto *p = Buffer.Head();
-	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
+	ASSERT_EQ(Run.UploadSprites(Sprite(p), nullptr, 7, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Used, 128 * 4 * sizeof(vec4));
-	EXPECT_EQ(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve), 125u);
-	EXPECT_EQ(Run.UploadLayers(Sprite(p->m_pNext->m_pNext), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Run.UploadSprites(Sprite(p->m_pNext), nullptr, 7, Reserve), (125u * 4) << CGraphicsStreamRun::INSTANCE_BITS);
+	EXPECT_EQ(Run.UploadSprites(Sprite(p->m_pNext->m_pNext), nullptr, 7, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Used, 4 * sizeof(vec4));
 	EXPECT_EQ(Storage.m_Requests, 2u);
 
 	Run.Begin(Buffer);
-	ASSERT_EQ(Run.UploadLayers(Sprite(p), p->m_pNext, 7, Reserve), 0u);
+	ASSERT_EQ(Run.UploadSprites(Sprite(p), p->m_pNext, 7, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Used, 125 * 4 * sizeof(vec4));
-	EXPECT_EQ(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Run.UploadSprites(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Used, 4 * 4 * sizeof(vec4));
 	EXPECT_EQ(Storage.m_Requests, 4u);
 }
@@ -212,18 +282,18 @@ TEST(GraphicsLayerRun, InsufficientSlotsAndExternalPayloadsEndTheUpload)
 	Run.Begin(Buffer);
 	SLayerStorage Storage;
 	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
-	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 1, Reserve), 0u);
+	ASSERT_EQ(Run.UploadSprites(Sprite(p), nullptr, 1, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Used, 2 * 3 * sizeof(vec4));
-	EXPECT_FALSE(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 1, Reserve));
+	EXPECT_FALSE(Run.UploadSprites(Sprite(p->m_pNext), nullptr, 1, Reserve));
 	EXPECT_EQ(Storage.m_Requests, 1u);
 
 	std::array<vec4, 9> aExternal;
 	std::memcpy(aExternal.data(), pSecond->m_pLayers, pSecond->LayerBytes());
 	pSecond->m_pLayers = aExternal.data();
 	Run.Begin(Buffer);
-	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
+	ASSERT_EQ(Run.UploadSprites(Sprite(p), nullptr, 7, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Used, 2 * 3 * sizeof(vec4));
-	ASSERT_EQ(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
+	ASSERT_EQ(Run.UploadSprites(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Used, 3 * 3 * sizeof(vec4));
 	EXPECT_EQ(std::memcmp(Storage.m_aBytes.data(), aExternal.data(), pSecond->LayerBytes()), 0);
 	EXPECT_EQ(Storage.m_Requests, 3u);
@@ -239,13 +309,13 @@ TEST(GraphicsLayerRun, AFailedAllocationOrNewSubmissionCannotReuseTheLastDeviceS
 	Run.Begin(Buffer);
 	SLayerStorage Storage;
 	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
-	EXPECT_FALSE(Run.UploadLayers(Sprite(p), nullptr, 7, [](size_t) -> uint8_t * { return nullptr; }));
-	EXPECT_EQ(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
+	EXPECT_FALSE(Run.UploadSprites(Sprite(p), nullptr, 7, [](size_t) -> uint8_t * { return nullptr; }));
+	EXPECT_EQ(Run.UploadSprites(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Used, 3 * 3 * sizeof(vec4));
-	EXPECT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Run.UploadSprites(Sprite(p), nullptr, 7, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Used, 5 * 3 * sizeof(vec4));
 	Run.Begin(Buffer);
-	EXPECT_EQ(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Run.UploadSprites(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
 	EXPECT_EQ(Storage.m_Requests, 3u);
 }
 

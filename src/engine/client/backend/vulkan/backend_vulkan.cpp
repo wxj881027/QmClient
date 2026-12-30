@@ -1312,7 +1312,7 @@ private:
 	SPipelineContainer m_SpriteMultiColoredPushPipeline;
 	SPipelineContainer m_SpriteLayersPipeline;
 	SPipelineContainer m_MaterialGridPipeline;
-	static constexpr unsigned MATERIAL_GRID_VECTORS = 512;
+	static constexpr unsigned MATERIAL_GRID_VECTORS = CGraphicsStreamRun::SPRITE_VECTORS;
 	bool m_MaterialGridEnabled = false;
 	using TSpriteCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
 	using TSpriteSets = std::array<VkDescriptorSet, 1 + TSpriteCommand::MAX_TEXTURES>;
@@ -9087,27 +9087,15 @@ public:
 		const unsigned N = Batch.m_GridDivisions;
 		if(!Batch.m_NumTextures || Batch.m_NumTextures > m_SpriteTextureSlots)
 			return true;
-		SDescriptorBinding Uniform;
-		uint32_t FirstInstance = 0;
-		if(N)
-		{
-			if(!m_MaterialGridEnabled || !Batch.ValidGrid(MATERIAL_GRID_VECTORS))
-				return true;
-			const unsigned Vectors = Batch.GridVectorCount();
-			if(!GetUniformBufferObject(Thread, false, Uniform, Batch.m_pGridData, Vectors * sizeof(vec4)))
-				return false;
-		}
-		else
-		{
-			auto &Run = VertexRun(Thread);
-			const auto First = Run.m_Source.UploadLayers(Command, Run.m_pEnd, m_SpriteTextureSlots, [&](size_t Bytes) {
-				return ReserveUniformBuffer(Thread, false, Run.m_InstanceUniform, Bytes);
-			});
-			if(!First)
-				return false;
-			FirstInstance = *First;
-			Uniform = Run.m_InstanceUniform;
-		}
+		if(N && (!m_MaterialGridEnabled || !Batch.ValidGrid(MATERIAL_GRID_VECTORS)))
+			return true;
+		auto &Run = VertexRun(Thread);
+		const auto First = Run.m_Source.UploadSprites(Command, Run.m_pEnd, m_SpriteTextureSlots, [&](size_t Bytes) {
+			return ReserveUniformBuffer(Thread, false, Run.m_InstanceUniform, Bytes);
+		});
+		if(!First)
+			return false;
+		const auto &Uniform = Run.m_InstanceUniform;
 
 		bool Textured;
 		size_t Blend, Dynamic, Address;
@@ -9124,7 +9112,7 @@ public:
 		auto &Sets = Thread ? m_vWorkerBatches[Thread - 1].m_vSpriteSets[ExecBuffer.m_SpriteSetIndex] : m_MainSpriteSets;
 		Sets[0] = Uniform.m_Descriptor;
 		BindSetRange(Thread, *pBuffer, Layout, Sets.data(), m_SpriteTextureSlots + 1, 0, Uniform.m_Offset);
-		DrawIndexed(Thread, *pBuffer, N ? SMaterialIndices::Count(N) : 6, Batch.GridInstanceCount(), N ? SMaterialIndices::First(N) : 0, 0, FirstInstance);
+		DrawIndexed(Thread, *pBuffer, N ? SMaterialIndices::Count(N) : 6, Batch.GridInstanceCount(), N ? SMaterialIndices::First(N) : 0, 0, *First);
 		return true;
 	}
 

@@ -13,9 +13,10 @@ layout(location = 2) flat out int slot;
 void main()
 {
 	// 三向量格式用负值标记整张贴图，低四位为纹理槽，再两位为翻转方向。
-	bool compact = batch.vectors[1].w < 0.0;
+	int offset = gl_InstanceIndex >> 11;
+	bool compact = batch.vectors[offset + 1].w < 0.0;
 	int stride = compact ? 3 : 4;
-	int base = gl_InstanceIndex * stride;
+	int base = offset + (gl_InstanceIndex & 2047) * stride;
 	vec4 projection = batch.vectors[base];
 	vec4 geometry = batch.vectors[base + 1];
 	vec4 uv;

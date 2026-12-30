@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <optional>
+#include <span>
 #include <type_traits>
 
 // 绘制状态与上传范围分离。顶点沿用连续区，精灵按批拷贝各自的有效载荷，不跨越不相容的命令。
@@ -17,6 +18,14 @@ class CGraphicsStreamRun
 	using TSprite = T::SCommand_RenderQuadContainerEx;
 
 public:
+	// Vulkan 和 Metal 的实例号低 11 位覆盖 128 段各 16 个样本的拖影。
+	// 高位是该次绘制在共享页中的向量偏移，布局与投影仍由各批次独立解释。
+	static constexpr unsigned SPRITE_VECTORS = 512;
+	static constexpr unsigned INSTANCE_BITS = 11;
+	static_assert(TSprite::MAX_LAYERS * 16 <= (1u << INSTANCE_BITS));
+	static_assert(TSprite::SBatch::MAX_UNIT_SPRITES <= (1u << INSTANCE_BITS));
+	static_assert(TSprite::MAX_LAYERS * 4 <= SPRITE_VECTORS);
+
 	enum class ELayout
 	{
 		STANDARD,
@@ -87,21 +96,35 @@ private:
 	uintptr_t m_Start = 0;
 	bool m_BaseVertex = false;
 
-	const TCommand *m_pNextLayer = nullptr;
-	unsigned m_FirstLayer = 0;
-	unsigned m_EndLayer = 0;
+	const TCommand *m_pNextSprite = nullptr;
+	unsigned m_SpriteVector = 0;
+	unsigned m_EndVector = 0;
 
-	static bool ValidLayers(const TSprite::SBatch *pBatch, unsigned Slots)
+	static std::span<const vec4> Payload(const TSprite::SBatch &Batch)
 	{
-		return pBatch && pBatch->m_pLayers && !pBatch->m_GridDivisions && !pBatch->m_pGridData && !pBatch->m_TrailSteps && !pBatch->m_UnitSprites &&
-		       pBatch->m_Count && pBatch->m_Count <= TSprite::MAX_LAYERS &&
-		       pBatch->m_NumTextures && pBatch->m_NumTextures <= Slots && pBatch->m_NumTextures <= TSprite::MAX_TEXTURES;
+		if(Batch.m_GridDivisions)
+			return {Batch.m_pGridData, Batch.GridVectorCount()};
+		return {Batch.m_pLayers, Batch.m_Count * Batch.LayerStride()};
 	}
 
-	bool OwnsLayers(const TSprite::SBatch &Batch) const
+	bool Owns(const vec4 *pData, size_t Bytes) const
 	{
-		const size_t Offset = reinterpret_cast<uintptr_t>(Batch.m_pLayers) - m_Base;
-		return Offset <= m_Used && Batch.LayerBytes() <= m_Used - Offset;
+		const size_t Offset = reinterpret_cast<uintptr_t>(pData) - m_Base;
+		return Offset <= m_Used && Bytes <= m_Used - Offset;
+	}
+
+	bool ValidSprite(const TSprite::SBatch *pBatch, unsigned Slots, bool LookAhead) const
+	{
+		if(!pBatch || !pBatch->m_NumTextures || pBatch->m_NumTextures > Slots || pBatch->m_NumTextures > TSprite::MAX_TEXTURES)
+			return false;
+		if(pBatch->m_GridDivisions)
+		{
+			// 预读前先检查头部归属。外部存储仅允许在轮到自身命令时读取。
+			return !pBatch->m_pLayers && (!LookAhead || Owns(pBatch->m_pGridData, sizeof(vec4))) &&
+			       pBatch->ValidGrid(SPRITE_VECTORS);
+		}
+		return pBatch->m_pLayers && !pBatch->m_pGridData && !pBatch->m_TrailSteps && !pBatch->m_UnitSprites &&
+		       pBatch->m_Count && pBatch->m_Count <= TSprite::MAX_LAYERS;
 	}
 
 	static SDraw Vertices(const void *pData, ELayout Layout, EPrimitiveType Type, unsigned Prims)
@@ -208,56 +231,57 @@ public:
 		Discard();
 	}
 
-	void Discard() { m_pNext = m_pAfter = m_pNextLayer = nullptr; }
+	void Discard() { m_pNext = m_pAfter = m_pNextSprite = nullptr; }
 
-	// 每个图层批次的纹理表夹在实例数据之间。只把实例写入同一个设备区间，
-	// 裁剪、纹理槽和透明顺序仍由各命令决定。旧 GL 的 gl_InstanceID 不含基址，不走此路径。
+	// 整图、裁切图、粒子和材质网格能顺序写入同一设备区间。只共享数据上传，
+	// 保留各命令的纹理槽、拓扑、裁剪与混合顺序，且不跨录制线程的终点。
 	template<typename TReserve>
-	std::optional<unsigned> UploadLayers(const TSprite &Command, const TCommand *pEnd, unsigned Slots, TReserve Reserve)
+	std::optional<unsigned> UploadSprites(const TSprite &Command, const TCommand *pEnd, unsigned Slots, TReserve Reserve)
 	{
 		const auto *pBatch = Command.m_pBatch;
-		if(!ValidLayers(pBatch, Slots))
+		if(!ValidSprite(pBatch, Slots, false))
 			return std::nullopt;
 
-		// 纹理在执行前失效时，跳过的绘制仍占用已上传的实例位置。
-		while(m_pNextLayer)
+		// 纹理在执行前失效时，未绘制命令的实例数据也占有原定的位置。
+		while(m_pNextSprite)
 		{
-			const auto *pCurrent = static_cast<const TSprite *>(m_pNextLayer);
-			const unsigned First = m_FirstLayer;
-			m_FirstLayer += pCurrent->m_pBatch->m_Count;
-			m_pNextLayer = m_FirstLayer < m_EndLayer ? pCurrent->m_pNext : nullptr;
+			const auto *pCurrent = static_cast<const TSprite *>(m_pNextSprite);
+			const unsigned First = m_SpriteVector << INSTANCE_BITS;
+			m_SpriteVector += static_cast<unsigned>(Payload(*pCurrent->m_pBatch).size());
+			m_pNextSprite = m_SpriteVector < m_EndVector ? pCurrent->m_pNext : nullptr;
 			if(pCurrent == &Command)
 				return First;
 		}
 
+		const auto First = Payload(*pBatch);
 		const TCommand *pAfter = Command.m_pNext;
-		unsigned Count = pBatch->m_Count;
-		if(pAfter && OwnsLayers(*pBatch))
+		size_t Vectors = First.size();
+		if(pAfter && pAfter != pEnd && Owns(First.data(), First.size_bytes()))
 		{
-			while(pAfter && pAfter != pEnd && pAfter->m_Cmd == T::CMD_RENDER_QUAD_CONTAINER_EX && Count < TSprite::MAX_LAYERS)
+			while(pAfter && pAfter != pEnd && pAfter->m_Cmd == T::CMD_RENDER_QUAD_CONTAINER_EX && Vectors < SPRITE_VECTORS)
 			{
 				const auto *pNext = static_cast<const TSprite *>(pAfter)->m_pBatch;
-				// 顶点着色器从第一条记录读取格式位，三向量和四向量格式必须各自起批。
-				if(!ValidLayers(pNext, Slots) || pNext->m_ExplicitUv != pBatch->m_ExplicitUv ||
-					pNext->m_Count > TSprite::MAX_LAYERS - Count || !OwnsLayers(*pNext))
+				if(!ValidSprite(pNext, Slots, true))
 					break;
-				Count += pNext->m_Count;
+				const auto Data = Payload(*pNext);
+				if(Data.size() > SPRITE_VECTORS - Vectors || !Owns(Data.data(), Data.size_bytes()))
+					break;
+				Vectors += Data.size();
 				pAfter = pAfter->m_pNext;
 			}
 		}
-		uint8_t *pDestination = Reserve(Count * pBatch->LayerStride() * sizeof(vec4));
+		uint8_t *pDestination = Reserve(Vectors * sizeof(vec4));
 		if(!pDestination)
 			return std::nullopt;
 		for(const TCommand *p = &Command; p != pAfter; p = p->m_pNext)
 		{
-			const auto &Batch = *static_cast<const TSprite *>(p)->m_pBatch;
-			const size_t Bytes = Batch.LayerBytes();
-			std::memcpy(pDestination, Batch.m_pLayers, Bytes);
-			pDestination += Bytes;
+			const auto Data = Payload(*static_cast<const TSprite *>(p)->m_pBatch);
+			std::memcpy(pDestination, Data.data(), Data.size_bytes());
+			pDestination += Data.size_bytes();
 		}
-		m_FirstLayer = pBatch->m_Count;
-		m_EndLayer = Count;
-		m_pNextLayer = Count == m_FirstLayer ? nullptr : Command.m_pNext;
+		m_SpriteVector = static_cast<unsigned>(First.size());
+		m_EndVector = static_cast<unsigned>(Vectors);
+		m_pNextSprite = pAfter == Command.m_pNext ? nullptr : Command.m_pNext;
 		return 0u;
 	}
 
