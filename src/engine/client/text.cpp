@@ -6913,7 +6913,7 @@ public:
 		DrawTextContainer(TextContainerIndex, TextContainer, TextColor, TextOutlineColor, Buffered);
 	}
 
-	void DrawTextContainer(STextContainerIndex TextContainerIndex, STextContainer &TextContainer, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, bool Buffered)
+	void DrawTextContainer(const STextContainerIndex &TextContainerIndex, STextContainer &TextContainer, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, bool Buffered)
 	{
 		// 确认可见后合并提交积累的字形，不让离屏文字触发图集同步。
 		if(!m_pGlyphMap->FlushPendingGlyphUploads())
@@ -7055,39 +7055,65 @@ public:
 
 	void RenderTextLayers(STextContainerIndex Index, std::span<const IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body) override
 	{
+		IGraphics::STextOutlineLayer aScratch[IGraphics::MAX_TEXT_OUTLINES];
+		DrawTextLayers(Index, Layers, Body, aScratch);
+	}
+
+	void RenderTextLayersInPlace(STextContainerIndex Index, std::span<IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body) override
+	{
+		DrawTextLayers(Index, Layers, Body, Layers);
+	}
+
+	void DrawTextLayers(const STextContainerIndex &Index, std::span<const IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body, std::span<IGraphics::STextOutlineLayer> Scratch)
+	{
 		if(!Index.Valid())
 			return;
 		auto &Container = GetTextContainer(Index);
 		auto &Info = Container.m_StringInfo;
 		// 选区、光标、HUD 测量需要每层独立的副作用，仍由逐层入口处理。
 		if(Layers.size() < 2 || Layers.size() > IGraphics::MAX_TEXT_OUTLINES || Info.m_SelectionQuadContainerIndex != -1 ||
-			!Graphics()->SupportsTextOutlines() || Graphics()->HudCapture() || Info.m_vCharacterQuads.empty() || !m_pGlyphMap->TexturesReady())
+			Graphics()->HudCapture() || Info.m_vCharacterQuads.empty() || !m_pGlyphMap->TexturesReady() || !Graphics()->IsTextBufferingEnabled())
 			return ITextRender::RenderTextLayers(Index, Layers, Body);
 
 		const auto Screen = Graphics()->GetScreen();
 		auto AlignedBody = Body;
-		std::span<const IGraphics::STextOutlineLayer> Draw = Layers;
-		IGraphics::STextOutlineLayer aAligned[IGraphics::MAX_TEXT_OUTLINES];
-		const bool Align = RequiresOffsetAlignment(Container);
-		if(Align)
+		auto Draw = Layers;
+		Scratch = Scratch.first(Layers.size());
+		const auto PrepareScratch = [&] {
+			if(Draw.data() != Scratch.data())
+				std::copy(Draw.begin(), Draw.end(), Scratch.begin());
+			Draw = Scratch;
+		};
+		if(RequiresOffsetAlignment(Container))
 		{
+			PrepareScratch();
 			const vec2 Scale = TextPixelScale(Screen.Size(), Graphics()->ScreenSize());
-			for(size_t i = 0; i < Layers.size(); ++i)
-			{
-				aAligned[i].m_Offset = PixelAlignedOffset(Container, Layers[i].m_Offset, Screen.m_TopLeft, Scale);
-				aAligned[i].m_Color = Layers[i].m_Color;
-			}
-			Draw = {aAligned, Layers.size()};
+			for(auto &Layer : Scratch)
+				Layer.m_Offset = PixelAlignedOffset(Container, Layer.m_Offset, Screen.m_TopLeft, Scale);
 			AlignedBody.m_Offset = PixelAlignedOffset(Container, Body.m_Offset, Screen.m_TopLeft, Scale);
 		}
 
-		// 正文可见的亚像素名牌仍借用调用方数组，不额外遍历各层。
+		// 每次从当前投影生成的偏移只对齐一次。设备拒绝批次时仍逐层检查上传和可见性。
+		const auto Replay = [&] {
+			const ColorRGBA Transparent(0.f, 0.f, 0.f, 0.f);
+			for(const auto &Layer : Draw)
+			{
+				if(!Index.Valid())
+					return;
+				DrawAlignedTextContainer(Index, Container, Screen, Layer.m_Offset, Transparent, Layer.m_Color);
+			}
+			if(Index.Valid())
+				DrawAlignedTextContainer(Index, Container, Screen, AlignedBody.m_Offset, Body.m_TextColor, Body.m_OutlineColor);
+		};
+		if(!Graphics()->SupportsTextOutlines())
+			return Replay();
+
+		// 正文可见的亚像素名牌直接使用原数组。仅边缘可见时按顺序原地保留伸入画面的图层。
 		const auto Offset = AlignedBody.m_Offset;
 		if(Info.Outside(CScreenRect(Screen.m_TopLeft - Offset, Screen.m_BottomRight - Offset)))
 		{
-			if(!Align)
-				std::copy(Layers.begin(), Layers.end(), aAligned);
-			Draw = Info.KeepVisible(Screen, {aAligned, Layers.size()});
+			PrepareScratch();
+			Draw = Info.KeepVisible(Screen, Scratch);
 			AlignedBody.m_TextColor.a = AlignedBody.m_OutlineColor.a = 0.f;
 		}
 
@@ -7103,15 +7129,14 @@ public:
 		}
 		else
 		{
-			// 回退始终从原始偏移开始，避免对齐两次。
 			if(!m_pGlyphMap->FlushPendingGlyphUploads())
-				return ITextRender::RenderTextLayers(Index, Layers, Body);
+				return Replay();
 			if(Info.NeedsUpload() && (!UploadTextContainer(Index) || Info.NeedsUpload()))
-				return ITextRender::RenderTextLayers(Index, Layers, Body);
+				return Replay();
 			Graphics()->TextureClear();
 			if(!Graphics()->RenderTextLayers(Info.m_QuadBufferContainerIndex, Info.ResidentQuads(), m_pGlyphMap->TextureDimension(),
 				   m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), Draw, AlignedBody))
-				return ITextRender::RenderTextLayers(Index, Layers, Body);
+				return Replay();
 			Container.m_StreamFirstDraw = false;
 		}
 		// 即使只有辉光可见，外部查询仍得到正文的位置。
@@ -7127,6 +7152,11 @@ public:
 
 		const auto Screen = Graphics()->GetScreen();
 		const auto Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), Screen.m_TopLeft, Screen.Width(), Screen.Height());
+		DrawAlignedTextContainer(TextContainerIndex, TextContainer, Screen, Offset, TextColor, TextOutlineColor);
+	}
+
+	void DrawAlignedTextContainer(const STextContainerIndex &TextContainerIndex, STextContainer &TextContainer, const CScreenRect &Screen, vec2 Offset, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor)
+	{
 		TextContainer.m_BoundingBox.m_X = Offset.x;
 		TextContainer.m_BoundingBox.m_Y = Offset.y;
 

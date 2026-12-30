@@ -85,7 +85,10 @@ namespace
 		{
 		public:
 			bool m_Accept = true;
+			bool m_SupportsLayers = true;
 			bool m_RejectNextContainer = false;
+			mutable unsigned m_ScreenReads = 0;
+			const STextOutlineLayer *m_pExpectedStorage = nullptr;
 			int m_LastLayerContainer = -1;
 			std::vector<STextOutlineLayer> m_vLayers;
 			std::vector<STextBody> m_vBodies;
@@ -96,9 +99,18 @@ namespace
 					return -1;
 				return CRealUiTestGraphics::CreateBufferContainer(pInfo);
 			}
-			bool SupportsTextOutlines() const override { return true; }
+			void GetScreen(float *pX0, float *pY0, float *pX1, float *pY1) const override
+			{
+				++m_ScreenReads;
+				CRealUiTestGraphics::GetScreen(pX0, pY0, pX1, pY1);
+			}
+			bool SupportsTextOutlines() const override { return m_SupportsLayers; }
 			bool RenderTextLayers(int Container, int, int, CTextureHandle, CTextureHandle, std::span<const STextOutlineLayer> Layers, const STextBody &Body) override
 			{
+				if(const auto *pExpected = std::exchange(m_pExpectedStorage, nullptr))
+				{
+					EXPECT_EQ(Layers.data(), pExpected);
+				}
 				if(!m_Accept)
 					return false;
 				m_LastLayerContainer = Container;
@@ -323,23 +335,139 @@ TEST_F(QmNameplateOutlineIntegration, PixelAlignedBatchMatchesPerLayerFallbackAn
 	EXPECT_EQ(vLayers.front().m_Color, Style.m_GlowColor.WithMultipliedAlpha(Style.m_TextColor.a));
 	ExpectContextRestored();
 
-	m_Device.m_vTextSubmissions.clear();
 	m_Device.m_Accept = false;
+	for(bool Supported : {false, true})
+	{
+		m_Device.m_SupportsLayers = Supported;
+		m_Device.m_vTextSubmissions.clear();
+		m_Device.m_ScreenReads = 0;
+		Draw();
+		EXPECT_EQ(m_Device.m_ScreenReads, 1u);
+		ASSERT_EQ(m_Device.m_vTextSubmissions.size(), vLayers.size() + 1);
+		EXPECT_EQ(m_Device.m_vBodies.size(), 1u);
+		for(size_t i = 0; i < vLayers.size(); ++i)
+		{
+			const auto &Submission = m_Device.m_vTextSubmissions[i];
+			EXPECT_EQ(Submission.m_Screen.x, 1.f - vLayers[i].m_Offset.x);
+			EXPECT_EQ(Submission.m_Screen.y, 2.f - vLayers[i].m_Offset.y);
+			EXPECT_EQ(Submission.m_OutlineColor, vLayers[i].m_Color);
+			EXPECT_EQ(Submission.m_TextColor.a, 0.f);
+		}
+		EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_TextColor, Body.m_TextColor);
+		EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_OutlineColor, Body.m_OutlineColor);
+		EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_Screen.x, 1.f - Body.m_Offset.x);
+		EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_Screen.y, 2.f - Body.m_Offset.y);
+		ExpectContextRestored();
+	}
+}
+
+TEST_F(QmNameplateOutlineIntegration, SharedLayersSurviveTwoViewsWhileWritableLayersReachTheDeviceInPlace)
+{
+	ASSERT_TRUE(Build(false, "Outline"));
+	const IGraphics::STextBody Body{{2.31f, 3.29f}, {1, 1, 1, 0.8f}, {0, 0, 0, 0.4f}};
+	std::array<IGraphics::STextOutlineLayer, 3> Layers{{
+		{{2.31f, 3.29f}, {1, 0, 0, 0.25f}},
+		{{2.31f, 3.29f}, {0, 1, 0, 0.5f}},
+		{{7.13f, 8.17f}, {0, 0, 1, 0.75f}},
+	}};
+	vec2 FirstOffset{};
+	for(bool SecondView : {false, true})
+	{
+		if(SecondView)
+		{
+			m_Device.MapScreen(1.25f, 2.125f, 601.25f, 402.125f);
+			Layers.front().m_Color = ColorRGBA(0.3f, 0.5f, 0.7f, 0.125f);
+		}
+		auto Scratch = Layers;
+		Text().RenderTextLayers(m_Index, Layers, Body);
+		const auto Reference = m_Device.m_vLayers;
+		ASSERT_EQ(Reference.size(), Layers.size());
+		for(size_t i = 0; i < Layers.size(); ++i)
+		{
+			EXPECT_EQ(Layers[i].m_Offset, Scratch[i].m_Offset);
+			EXPECT_EQ(Layers[i].m_Color, Scratch[i].m_Color);
+		}
+		m_Device.m_pExpectedStorage = Scratch.data();
+		Text().RenderTextLayersInPlace(m_Index, Scratch, Body);
+		EXPECT_EQ(m_Device.m_pExpectedStorage, nullptr);
+		ASSERT_EQ(m_Device.m_vLayers.size(), Layers.size());
+		for(size_t i = 0; i < Layers.size(); ++i)
+		{
+			EXPECT_EQ(m_Device.m_vLayers[i].m_Offset, Reference[i].m_Offset);
+			EXPECT_EQ(m_Device.m_vLayers[i].m_Color, Layers[i].m_Color);
+		}
+		EXPECT_EQ(Reference[0].m_Offset, Reference[1].m_Offset);
+		if(SecondView)
+		{
+			EXPECT_NE(Reference[0].m_Offset, FirstOffset);
+		}
+		else
+			FirstOffset = Reference[0].m_Offset;
+	}
+	EXPECT_EQ(m_Device.m_vBodies.size(), 4u);
+	ExpectContextRestored({1.25f, 2.125f, 601.25f, 402.125f});
+}
+
+TEST_F(QmNameplateOutlineIntegration, FailedLayerReplayRestoresTheScreenAndRetriesAllRingsWithFreshColors)
+{
+	ASSERT_TRUE(Build(false, "Replay"));
+	SQmTextEffectRenderStyle Style;
+	Style.m_Effects = QM_TEXT_EFFECT_GLOW | QM_TEXT_EFFECT_BORDER;
+	Style.m_BorderRange = 4.f;
+	Style.m_GlowRange = 8.125f;
+	const auto Draw = [&] { QmRenderTextContainerWithEffects(Text(), m_Index, Style, 2.31f, 3.29f); };
+	m_Device.m_Accept = false;
+	m_Device.m_FailTextDraw = true;
+	EXPECT_THROW(Draw(), std::bad_alloc);
+	ExpectContextRestored();
+	Style.m_GlowColor = ColorRGBA(0.f, 0.75f, 1.f, 0.625f);
+	Style.m_TextColor.a = 0.375f;
+	m_Device.m_Accept = true;
 	Draw();
-	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), vLayers.size() + 1);
-	EXPECT_EQ(m_Device.m_vBodies.size(), 1u);
-	for(size_t i = 0; i < vLayers.size(); ++i)
+	ASSERT_EQ(m_Device.m_vLayers.size(), 56u);
+	ASSERT_EQ(m_Device.m_vBodies.size(), 1u);
+	EXPECT_EQ(m_Device.m_vLayers.front().m_Color, Style.m_GlowColor.WithMultipliedAlpha(Style.m_TextColor.a));
+	EXPECT_EQ(m_Device.m_vBodies.front().m_TextColor, Style.m_TextColor);
+	EXPECT_TRUE(m_Device.m_vTextSubmissions.empty());
+	ExpectContextRestored();
+}
+
+TEST_F(QmNameplateOutlineIntegration, RejectedBatchReplaysOnlyVisibleLayersInOrderAndKeepsTheHiddenBodyPosition)
+{
+	ASSERT_TRUE(Build(false, "Edge"));
+	const IGraphics::STextBody Body{{1000, 1000}, {1, 1, 1, 0.8f}, {0, 0, 0, 0.4f}};
+	const std::array<IGraphics::STextOutlineLayer, 4> Layers{{
+		{{-1000, -1000}, {0, 0, 1, 0.25f}},
+		{{2.31f, 3.29f}, {1, 0, 0, 0.25f}},
+		{{1000, 1000}, {0, 0, 1, 0.25f}},
+		{{2.31f, 3.29f}, {0, 1, 0, 0.5f}},
+	}};
+	Text().RenderTextLayers(m_Index, Layers, Body);
+	ASSERT_EQ(m_Device.m_vLayers.size(), 2u);
+	ASSERT_EQ(m_Device.m_vBodies.size(), 1u);
+	const auto Hidden = m_Device.m_vBodies.front();
+	EXPECT_EQ(Hidden.m_TextColor.a, 0.f);
+	EXPECT_EQ(Hidden.m_OutlineColor.a, 0.f);
+	EXPECT_EQ(m_Device.m_vLayers.front().m_Color, Layers[1].m_Color);
+	EXPECT_EQ(m_Device.m_vLayers.back().m_Color, Layers[3].m_Color);
+
+	auto Scratch = Layers;
+	m_Device.m_Accept = false;
+	m_Device.m_pExpectedStorage = Scratch.data();
+	Text().RenderTextLayersInPlace(m_Index, Scratch, Body);
+	EXPECT_EQ(m_Device.m_pExpectedStorage, nullptr);
+	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), 2u);
+	for(size_t i = 0; i < m_Device.m_vLayers.size(); ++i)
 	{
 		const auto &Submission = m_Device.m_vTextSubmissions[i];
-		EXPECT_EQ(Submission.m_Screen.x, 1.f - vLayers[i].m_Offset.x);
-		EXPECT_EQ(Submission.m_Screen.y, 2.f - vLayers[i].m_Offset.y);
-		EXPECT_EQ(Submission.m_OutlineColor, vLayers[i].m_Color);
+		EXPECT_EQ(Submission.m_Screen.x, 1.f - m_Device.m_vLayers[i].m_Offset.x);
+		EXPECT_EQ(Submission.m_Screen.y, 2.f - m_Device.m_vLayers[i].m_Offset.y);
+		EXPECT_EQ(Submission.m_OutlineColor, m_Device.m_vLayers[i].m_Color);
 		EXPECT_EQ(Submission.m_TextColor.a, 0.f);
 	}
-	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_TextColor, Body.m_TextColor);
-	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_OutlineColor, Body.m_OutlineColor);
-	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_Screen.x, 1.f - Body.m_Offset.x);
-	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_Screen.y, 2.f - Body.m_Offset.y);
+	const auto Bounds = Text().GetBoundingBoxTextContainer(m_Index);
+	EXPECT_EQ(Bounds.m_X, Hidden.m_Offset.x);
+	EXPECT_EQ(Bounds.m_Y, Hidden.m_Offset.y);
 	ExpectContextRestored();
 }
 

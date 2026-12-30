@@ -750,6 +750,11 @@ public:
 			RenderTextContainer(Index, Transparent, Layer.m_Color, Layer.m_Offset.x, Layer.m_Offset.y);
 		RenderTextContainer(Index, Body.m_TextColor, Body.m_OutlineColor, Body.m_Offset.x, Body.m_Offset.y);
 	}
+	// 仅借用本次提交的可写暂存。允许原地对齐和压紧，保留供其他视口使用的图层应走只读入口。
+	virtual void RenderTextLayersInPlace(STextContainerIndex Index, std::span<IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body)
+	{
+		RenderTextLayers(std::move(Index), Layers, Body);
+	}
 	// 扫光只覆盖字形填充，复用容器布局和当前裁剪区域。
 	virtual void RenderTextContainerSweep(STextContainerIndex TextContainerIndex, const STextSweepParams &Params, float X, float Y) {} // NOLINT(performance-unnecessary-value-param)
 	// 同步取色并绘制已有布局的字形填充；采样坐标相对容器起点，不保存回调上下文。
