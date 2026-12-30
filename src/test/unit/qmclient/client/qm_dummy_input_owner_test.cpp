@@ -30,6 +30,115 @@ namespace
 	};
 }
 
+TEST_F(QmDummyInputOwner, FlightPreviewNeverConsumesAnActionOrItsResendWindow)
+{
+	for(int Slot : {0, 1})
+	{
+		m_Owner.Reset(Slot);
+		CQmDummyInputOwner Control;
+		Control.Reset(Slot);
+		CNetObj_PlayerInput Physical{};
+		Physical.m_WantedWeapon = WEAPON_LASER + 1;
+		m_aPhysical[!Slot] = Physical;
+		for(int Tick = 0; Tick < 3 * QM_DUMMY_HAMMER_INTERVAL; ++Tick)
+		{
+			const auto Before = m_Owner.Sampled(!Slot);
+			const vec2 Direction(1.0f + Tick, -1.0f - Tick);
+			CNetObj_PlayerInput Preview{};
+			EXPECT_FALSE(m_Owner.PreviewHammer(Slot, Direction, Preview));
+			for(int Frame = 0; Frame <= Tick % 40; ++Frame)
+				ASSERT_TRUE(m_Owner.PreviewHammer(!Slot, Direction, Preview));
+			EXPECT_EQ(m_Owner.Sampled(!Slot).m_Fire, Before.m_Fire);
+			EXPECT_EQ(m_aPhysical[!Slot].m_WantedWeapon, Physical.m_WantedWeapon);
+			const auto *pReal = Hammer(Direction, false);
+			const auto *pExpected = Control.SampleHammer(Physical, false, [=] { return Direction; });
+			EXPECT_EQ(pReal != nullptr, pExpected != nullptr);
+			EXPECT_FALSE(QmInputActionsChanged(Preview, Control.Sampled(!Slot)));
+			EXPECT_EQ(Preview.m_TargetX, Control.Sampled(!Slot).m_TargetX);
+			EXPECT_EQ(Preview.m_TargetY, Control.Sampled(!Slot).m_TargetY);
+			EXPECT_EQ(m_Owner.Sampled(!Slot).m_Fire, Control.Sampled(!Slot).m_Fire);
+			EXPECT_EQ(m_aPhysical[!Slot].m_WantedWeapon, Physical.m_WantedWeapon);
+		}
+	}
+}
+
+TEST_F(QmDummyInputOwner, FlightExitPreviewsRestoredKeysBeforeThePendingSample)
+{
+	auto &Physical = m_aPhysical[1];
+	Physical.m_Direction = -1;
+	Physical.m_Hook = 1;
+	Physical.m_TargetX = -31;
+	m_Owner.Record(1, Physical);
+	ASSERT_NE(Hammer(vec2(3, 40)), nullptr);
+	m_Owner.LeaveHammer(m_aPhysical, m_aLast);
+	auto &Buttons = m_Owner.Buttons(1);
+	ASSERT_FALSE(Buttons.Held());
+	CQpiDummyActions Actions;
+	const auto &Main = m_aPhysical[0];
+	CNetObj_PlayerInput Preview{};
+	for(int Frame = 0; Frame < 40; ++Frame)
+	{
+		ASSERT_TRUE(Buttons.NeedsPreview());
+		Preview = Actions.PreviewCopy(60, {}, {0, Main, Main, Main}, Physical, Buttons).m_Output;
+		EXPECT_EQ(Preview.m_Direction, -1);
+		EXPECT_EQ(Preview.m_Hook, 1);
+		EXPECT_FALSE(Preview.m_Fire & 1);
+		EXPECT_EQ(Preview.m_TargetX, -31);
+	}
+	Actions.Sample(61, 0, {}, Main, Main, Physical, Buttons);
+	ASSERT_TRUE(m_Owner.CommitDummy(Physical, false, 61));
+	EXPECT_FALSE(Buttons.NeedsPreview());
+	EXPECT_FALSE(QmInputActionsChanged(Preview, m_Owner.Sampled(1)));
+	EXPECT_EQ(Preview.m_TargetX, m_Owner.Sampled(1).m_TargetX);
+}
+
+TEST_F(QmDummyInputOwner, FlightCopyUsesTheSubmittedMainWithoutReplayingNewActions)
+{
+	for(bool Independent : {false, true})
+	{
+		CQpiDummyActions Actions;
+		CQpiInput DummyInput;
+		CQmDummyButtons Buttons;
+		SDummyInputRoute Route{true, Independent, 0, 0, 0};
+		CNetObj_PlayerInput Sent{};
+		Sent.m_Direction = -1;
+		Sent.m_Hook = 1;
+		Sent.m_TargetY = -50;
+		CNetObj_PlayerInput Live = Sent;
+		Live.m_Direction = 1;
+		Live.m_Hook = 0;
+		Live.m_Fire = 1;
+		Live.m_NextWeapon = 2;
+		Live.m_TargetY = 50;
+		CNetObj_PlayerInput Physical{};
+		Physical.m_Fire = 12;
+		if(Independent)
+		{
+			auto Press = Route;
+			Press.m_Jump = 1;
+			Actions.Record(Route, Press, 0, 0);
+			Actions.Record(Press, Route, 0, 0);
+		}
+		CNetObj_PlayerInput Preview{};
+		for(int Frame = 0; Frame < 40; ++Frame)
+		{
+			const auto Next = Actions.PreviewCopy(30, Route, {0, Live, Live, Sent}, Physical, Buttons, &Sent);
+			Preview = Next.m_Output;
+			EXPECT_EQ(Preview.m_Direction, -1);
+			EXPECT_EQ(Preview.m_Fire, 12);
+			EXPECT_EQ(Preview.m_NextWeapon, 0);
+			EXPECT_EQ(Preview.m_Hook, Independent ? 0 : 1);
+			EXPECT_EQ(Preview.m_Jump, Independent ? 1 : 0);
+			EXPECT_EQ(Actions.Pending(), Independent);
+		}
+		const auto Sample = Actions.Sample(31, 0, Route, Sent, Live, Physical, Buttons);
+		ASSERT_TRUE(Sample.m_Link.m_Copy);
+		DummyInput.CommitDummy(&Sample.m_Source, Sample.m_Link.m_OwnButtons, Physical);
+		EXPECT_FALSE(QmInputActionsChanged(Preview, Physical));
+		EXPECT_EQ(Preview.m_TargetY, Physical.m_TargetY);
+	}
+}
+
 TEST_F(QmDummyInputOwner, FirstHammerUsesOnlyTheReceivingConnectionsCounters)
 {
 	auto &Input = m_aPhysical[1];

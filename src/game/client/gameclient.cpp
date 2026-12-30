@@ -5897,23 +5897,38 @@ void CGameClient::OnPredict()
 	if(!pDummyChar)
 		DummyInputs.reset();
 
-	// 分身先手顺序取自输入环，实际动作还受锤击、复制移动和独立控制覆盖。
-	// 复用校验与模拟共用同一个解析入口，不能只比较鼠标位置或原始输入。
+	// 换控后另一条连接可能已经提交了下一拍。与 SendInput 使用相同的凭据，
+	// 只预览尚未锁定的输入，不让新视角的操作覆盖实际已经发出的那一拍。
+	const bool KeepMain = Qpi && Context.m_DummyConnected && Client()->InputSubmitted(FinalTickSelf, m_IsDummySwapping);
+	const bool KeepOther = Qpi && pDummyChar && Client()->InputSubmitted(FinalTickSelf, !m_IsDummySwapping);
 	const auto ResolveInputs = [&](int Tick, const CNetObj_PlayerInput *&pMain, const CNetObj_PlayerInput *&pOther, CNetObj_PlayerInput &OtherFast) {
 		pMain = Inputs.Get(Tick);
 		pOther = DummyInputs ? DummyInputs->Get(Tick) : nullptr;
-		const bool DummyFirst = pMain && pOther && pDummyChar->GetCid() < pLocalChar->GetCid();
+		const bool HavePair = pMain && pOther;
 		// 练习旁观时外推也沿用联网输入环里锁定的真身输入。
 		if(Tick > FinalTickRegular && !m_FastPractice.Enabled() && m_InputPreview.Enabled())
 		{
-			pMain = &m_Controls.m_aFastInput[LocalTee];
-			if(GetDummyFastInput(OtherFast, pOther, pDummyChar, LocalTee, DummyTee))
-				pOther = &OtherFast;
+			if(!KeepMain)
+				pMain = &m_Controls.m_aFastInput[LocalTee];
+			if(!KeepOther && pDummyChar)
+			{
+				// 下一锤在直接输入阶段发生。两人的位置均取自常规终点，不能用已插值的角色坐标。
+				const bool Preview = m_InputPreview.m_PreviewHammer ?
+							     m_Controls.PreviewHammer(DummyTee, pLocalChar->Core()->m_Pos - pDummyChar->Core()->m_Pos, OtherFast) :
+							     GetDummyFastInput(OtherFast, pOther, pDummyChar, LocalTee, DummyTee);
+				if(Preview)
+					pOther = &OtherFast;
+			}
 		}
-		return DummyFirst;
+		// 分身的首次有效输入可能就在预览中，保持与实际直接输入相同的编号顺序。
+		return pDummyChar && (Qpi ? pMain && pOther : HavePair) && pDummyChar->GetCid() < pLocalChar->GetCid();
 	};
-	// 即使输入值相同，独立出钩和复制出钩也有不同的对照轨迹。只影响预览，不撤销常规世界。
-	const auto PreviewLink = Qpi && pDummyChar && !g_Config.m_ClDummyHammer ? m_Controls.PreviewDummyLink(DummyTee) : SInputLink{};
+	// 即使输入值相同，独立出钩和复制出钩也有不同的对照轨迹。
+	SInputLink PreviewLink{};
+	if(KeepOther)
+		PreviewLink = DummyInputs->LinkAt(FinalTickSelf);
+	else if(Qpi && pDummyChar && !m_InputPreview.m_PreviewHammer)
+		PreviewLink = m_Controls.PreviewDummyLink(DummyTee);
 	bool ReuseFastInput = Reuse == EReuse::COMPLETE;
 	if(ReuseFastInput)
 	{
@@ -6038,7 +6053,7 @@ void CGameClient::OnPredict()
 		}
 		CCharacterInteractions *pContacts = nullptr;
 		if(CaptureQpi)
-			pContacts = &m_QpiFrame.Begin(FinalTickRegular, m_Snap.m_LocalClientId);
+			pContacts = &m_QpiFrame.Begin(FinalTickRegular, m_Snap.m_LocalClientId, Context.m_AntiPingPlayers ? QpiDummyId : -1);
 		else if(ProbeTick)
 			pContacts = &m_QpiFrame.BeginRegular(Tick, m_Snap.m_LocalClientId);
 		CGameWorld::CInteractionScope InteractionScope(World, pContacts);

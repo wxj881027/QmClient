@@ -76,6 +76,10 @@ public:
 	int SnapDummyInput(int *pData, bool Force);
 	const CNetObj_PlayerInput &SampledInput(int Slot) const { return m_InputOwner.Sampled(Slot); }
 	const CNetObj_PlayerInput *HammerInput(int Slot) const { return m_InputOwner.Hammer(Slot); }
+	bool PreviewHammer(int Slot, vec2 Direction, CNetObj_PlayerInput &Output) const
+	{
+		return m_InputOwner.PreviewHammer(Slot, Direction, Output);
+	}
 	const CNetObj_PlayerInput &DummyInput(int Slot, bool Hammer) const
 	{
 		if(const auto *pPacket = Hammer ? HammerInput(Slot) : nullptr)

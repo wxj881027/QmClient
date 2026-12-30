@@ -373,6 +373,73 @@ TEST(QpiFrame, SwitchingFromHookedDummyToReleaseKeepsTheDisplayedTickUntilContro
 	EXPECT_EQ(Frame.Select(MAX_CLIENTS, true).m_pCharacter, nullptr);
 }
 
+TEST(QpiFlight, LocalPairKeepsTheSameTimeBetweenPullsAndAcrossSameTickReaim)
+{
+	CQpiFrame Frame;
+	constexpr int Main = 3;
+	constexpr int Partner = MAX_CLIENTS - 1;
+	const auto Publish = [&](int Tick, bool Pull) {
+		Frame.Begin(Tick, Main, Partner);
+		Frame.Track(Main, -1, -1, Pull ? Partner : -1, -1, -1);
+		Frame.Track(Partner, -1, -1, -1, -1, -1);
+		Frame.Track(7, -1, -1, -1, -1, -1);
+		Frame.Publish(Tick, Main, false, [&](int Id, auto &Out) { Out.m_Core.m_X = 10 * Tick + Id; });
+	};
+	float Previous = 0;
+	for(int Tick = 100; Tick <= 150; ++Tick)
+	{
+		// 多次松开、重瞄，间隔既有不足八拍的也有超过八拍的。
+		const bool Pull = Tick % 5 == 0 && (Tick < 110 || Tick > 130);
+		Publish(Tick, !Pull);
+		Publish(Tick, Pull);
+		const auto A = Frame.Select(Main, false);
+		const auto B = Frame.Select(Partner, false);
+		ASSERT_NE(B.m_pCharacter, nullptr);
+		EXPECT_EQ(B.m_pCharacter->m_Core.m_X, 10 * Tick + Partner);
+		EXPECT_EQ(B.Linked() != nullptr, Pull);
+		EXPECT_FALSE(B.Releasing());
+		EXPECT_EQ(Frame.Select(7, false).m_pCharacter, nullptr);
+		for(int Step = 0; Step <= 40; ++Step)
+		{
+			const float Intra = Step / 40.0f;
+			const float Current = B.Phase(Intra, 0.75f).Elapsed(Tick, 0);
+			EXPECT_FLOAT_EQ(Current, A.Phase(Intra, 0.75f).Elapsed(Tick, 0));
+			if(Step == 0 && Tick > 100)
+				EXPECT_FLOAT_EQ(Current, Previous);
+			if(Step)
+				EXPECT_GT(Current, Previous);
+			Previous = Current;
+		}
+	}
+}
+
+TEST(QpiFlight, PartnerGroupFollowsPresentationWithoutInventingAHitOrKeepingAnOldSlot)
+{
+	CQpiFrame Frame;
+	constexpr int Main = 7;
+	constexpr int Partner = 1;
+	const auto Publish = [&](int Tick, int PartnerId, int Hooked) {
+		Frame.Begin(Tick, Main, PartnerId);
+		Frame.Track(Main, -1, -1, -1, -1, -1);
+		Frame.Track(Partner, -1, -1, Hooked, -1, -1);
+		Frame.Track(3, -1, -1, -1, -1, -1);
+		Frame.Publish(Tick, Main, false, [](int, auto &) {});
+	};
+	Publish(200, Partner, 3);
+	ASSERT_NE(Frame.Select(3, false).m_pCharacter, nullptr);
+	EXPECT_EQ(Frame.Select(3, false).Linked(), nullptr);
+	EXPECT_EQ(Frame.Select(Partner, false).Linked(), nullptr);
+	Publish(201, Partner, -1);
+	EXPECT_TRUE(Frame.Select(3, false).Releasing());
+	EXPECT_FALSE(Frame.Select(Partner, false).Releasing());
+	Frame.Forget(Partner);
+	Publish(201, -1, -1);
+	EXPECT_EQ(Frame.Select(Partner, false).m_pCharacter, nullptr);
+	Frame.Reset();
+	Publish(202, -1, -1);
+	EXPECT_EQ(Frame.Select(3, false).m_pCharacter, nullptr);
+}
+
 TEST(QpiFrame, LongLivedHookAndRescueReleaseAtTheirOwnLastTicksAcrossAReplay)
 {
 	CQpiFrame Frame;

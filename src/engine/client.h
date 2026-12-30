@@ -336,6 +336,8 @@ public:
 	// 返回零表示没有可复用的历史版本。换连接、覆盖或清空历史后必须换版本。
 	virtual uint64_t InputRevision(int) const { return 0; }
 	virtual SInputLink InputLinkAt(int, int) const { return {}; }
+	// 仅精确匹配实际成功提交的那一拍，沿用的按住状态仍允许预览。
+	virtual bool InputSubmitted(int, int) const { return false; }
 	// 只借用当前输入环，调用方不得跨输入写入或连接切换保留指针。
 	virtual void GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const
 	{

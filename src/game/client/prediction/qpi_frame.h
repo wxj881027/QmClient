@@ -37,7 +37,10 @@ private:
 	CCharacterInteractions m_Interactions;
 	std::array<SCharacter, MAX_CLIENTS> m_aCharacters{};
 	CClientIdSet m_Present;
+	// 实际接触用于救援与移动判断。显示组还包含另一条本地预测连接，不能把同钟当成碰撞。
 	CClientIdSet m_Linked;
+	CClientIdSet m_DisplayGroup;
+	int m_Partner = -1;
 	CQpiMotion m_Motion;
 	int m_MotionTuneZone = -1;
 
@@ -51,7 +54,7 @@ private:
 	CClientIdSet m_PendingRelease;
 	std::array<int, MAX_CLIENTS> m_aLastLinked{};
 
-	void AdvanceLinks(int Tick, int LocalId, bool All, const CClientIdSet &Linked)
+	void AdvanceDisplayGroup(int Tick, int LocalId, bool All, const CClientIdSet &Group)
 	{
 		if(All || LocalId != m_LocalId || m_PublishedTick < 0 || Tick < m_PublishedTick || Tick - m_PublishedTick > RELEASE_TICKS)
 		{
@@ -63,7 +66,7 @@ private:
 			if(Tick != m_PublishedTick)
 			{
 				m_PreviousGroupTick = m_PublishedTick;
-				m_PendingRelease = m_Linked;
+				m_PendingRelease = m_DisplayGroup;
 				m_PendingRelease.erase(LocalId);
 				// 只有更早断开的玩家需要逐个检查过期。新一组的年龄相同且仍在窗口内。
 				m_Releasing.Without(m_PendingRelease).VisitSnapshot([&](int Id) {
@@ -75,10 +78,10 @@ private:
 			// 同拍重瞄可能先松钩又连上。只接续上拍最终的关系，角色缺失后不允许沿用旧编号。
 			m_Releasing &= m_Present;
 			m_PendingRelease &= m_Present;
-			m_PendingRelease.Without(Linked).VisitSnapshot([&](int Id) { m_aLastLinked[Id] = m_PreviousGroupTick; });
-			m_PendingRelease &= Linked;
+			m_PendingRelease.Without(Group).VisitSnapshot([&](int Id) { m_aLastLinked[Id] = m_PreviousGroupTick; });
+			m_PendingRelease &= Group;
 		}
-		m_Linked = Linked;
+		m_DisplayGroup = Group;
 		m_PublishedTick = Tick;
 	}
 	int m_LocalId = -1;
@@ -97,6 +100,9 @@ public:
 	{
 		OnSnapshot();
 		m_PublishedTick = -1;
+		m_Partner = -1;
+		m_DisplayGroup.clear();
+		m_Linked.clear();
 		m_Motion.Reset();
 		m_Releasing.clear();
 		m_PendingRelease.clear();
@@ -107,6 +113,9 @@ public:
 			m_Motion.Reset();
 		m_Interactions.ForgetActionAim(Id);
 		m_Linked.erase(Id);
+		m_DisplayGroup.erase(Id);
+		if(m_Partner == Id)
+			m_Partner = -1;
 		m_PendingRelease.erase(Id);
 		m_Releasing.erase(Id);
 		m_Present.erase(Id);
@@ -127,9 +136,10 @@ public:
 		return m_RegularInteractions;
 	}
 
-	CCharacterInteractions &Begin(int RegularTick = -1, int LocalId = -1)
+	CCharacterInteractions &Begin(int RegularTick = -1, int LocalId = -1, int PredictedPartner = -1)
 	{
 		Invalidate();
+		m_Partner = PredictedPartner;
 		// 上一端点的锤醒、推挤可能只发生一次。同一拍重瞄时从常规接触关系重新开始，
 		// 不能丢掉真实接触，也不能继承刚被替换的预览钩点。
 		const bool ReuseRegular = RegularTick >= 0 && RegularTick == m_RegularTick && LocalId == m_RegularLocalId;
@@ -165,10 +175,19 @@ public:
 		CClientIdSet Linked;
 		m_Interactions.VisitGroup(LocalId, [&](int Id) { Linked.insert(Id); });
 		Linked &= m_Present;
-		AdvanceLinks(Tick, LocalId, All, Linked);
+		m_Linked = Linked;
+		// 双人飞行在出锤、松钩和重新抓住之间会短暂分离。分身的输入一直在本地模拟，
+		// 这段时间仍沿用主控的插值区间，避免下一次接触时一下跳过接近一整拍的位移。
+		auto Group = Linked;
+		if(!All && m_Present.contains(m_Partner) && !Linked.contains(m_Partner))
+		{
+			m_Interactions.VisitGroup(m_Partner, [&](int Id) { Group.insert(Id); });
+			Group &= m_Present;
+		}
+		AdvanceDisplayGroup(Tick, LocalId, All, Group);
 		if(!All)
 		{
-			m_Present = m_Linked;
+			m_Present = m_DisplayGroup;
 			m_Present |= m_Releasing;
 		}
 		m_Present.VisitSnapshot([&](int Id) { Read(Id, m_aCharacters[Id]); });
@@ -207,8 +226,7 @@ public:
 		return m_Motion.SampleRegular(Intra, Raw, From, To, StartLead);
 	}
 
-	// 判断提前量只区分实际主控和关联组。分身在武器呈现中属于本地玩家，
-	// 但不再相连后仍应和队友一样平滑退回常规时刻，不能整拍跳回。
+	// 退出显示组的角色平滑退回常规时刻，未实际接触的分身不触发救援逻辑。
 	struct SView
 	{
 		const SCharacter *m_pCharacter = nullptr;
@@ -230,10 +248,8 @@ public:
 	{
 		if(m_Tick < 0 || !m_Present.contains(Id))
 			return {};
-		if(m_Linked.contains(Id))
-			return {&m_aCharacters[Id], true, -1};
-		if(All)
-			return {&m_aCharacters[Id], false, -1};
+		if(All || m_DisplayGroup.contains(Id))
+			return {&m_aCharacters[Id], m_Linked.contains(Id), -1};
 		if(m_Releasing.contains(Id))
 			return {&m_aCharacters[Id], false, m_Tick - m_aLastLinked[Id] - 1};
 		return {};

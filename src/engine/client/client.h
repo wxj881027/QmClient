@@ -575,6 +575,7 @@ public:
 	const int *GetInput(int Tick, int IsDummy) const override;
 	uint64_t InputRevision(int IsDummy) const override;
 	SInputLink InputLinkAt(int Tick, int IsDummy) const override;
+	bool InputSubmitted(int Tick, int IsDummy) const override;
 	void GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const override;
 
 	const char *LatestVersion() const override;

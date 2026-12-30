@@ -11,6 +11,7 @@ struct SInputPreview
 	int m_FastMillis = 0;
 	int m_FreezeDelay = 0;
 	int m_MaxFreezeLag = 0;
+	bool m_PreviewHammer = false;
 
 	static constexpr SInputPreview Resolve(bool Precision, bool Fast, int Millis, bool Others)
 	{
@@ -20,6 +21,8 @@ struct SInputPreview
 	static SInputPreview Configured(bool Precision)
 	{
 		auto Settings = Resolve(Precision, g_Config.m_QmFastInput != 0, g_Config.m_QmFastInputAmount, g_Config.m_QmFastInputOthers != 0);
+		// 切换分身锤也会改变下一拍的物理结果，即使主号按键没有变化。
+		Settings.m_PreviewHammer = Precision && g_Config.m_ClDummyHammer;
 		if(g_Config.m_QmRemoveAnti)
 		{
 			Settings.m_FreezeDelay = g_Config.m_QmUnfreezeLagDelayTicks;

@@ -5,6 +5,7 @@
 #include <game/client/components/qmclient/dummy_input.h>
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/entities/projectile.h>
+#include <game/client/prediction/input_step.h>
 #include <game/client/prediction/qpi_frame.h>
 #include <game/client/prediction/render_frame.h>
 #include <game/collision.h>
@@ -192,6 +193,65 @@ namespace
 			}
 		};
 	};
+}
+
+TEST_F(PredictionTilePath, PairFlightPreviewAndRegularStepAgreeOnTheNextImpulse)
+{
+	Initialize();
+	for(bool Pull : {false, true})
+	{
+		CRun S(m_Collision, 160, 160, 160);
+		S.m_World.TuningList()->m_Gravity = CTuningParams::DEFAULT.m_Gravity;
+		auto Partner = S.m_Input;
+		Partner.m_Y += 38;
+		auto *pPartner = new CCharacter(&S.m_World, 1, &Partner);
+		S.m_World.InsertEntity(pPartner);
+		S.m_World.Teams()->Team(1, S.m_World.Teams()->Team(0));
+		CQmDummyInputOwner Owner;
+		CNetObj_PlayerInput Physical{};
+		const auto Aim = [&] { return S.m_pCharacter->Core()->m_Pos - pPartner->Core()->m_Pos; };
+		const auto *pFirst = Owner.SampleHammer(Physical, true, Aim);
+		ASSERT_NE(pFirst, nullptr);
+		const auto Held = *pFirst;
+		for(int i = 1; i < QM_DUMMY_HAMMER_INTERVAL; ++i)
+			Owner.SampleHammer(Physical, true, Aim);
+		pPartner->OnDirectInput(&Held);
+		pPartner->OnDirectInput(&Held);
+		pPartner->SetReloadTimer(0);
+
+		// 在同一个常规终点反复预览。旧按住状态没有新按下沿，下一次真实输入有。
+		CNetObj_PlayerInput Preview{};
+		for(int i = 0; i < 40; ++i)
+			ASSERT_TRUE(Owner.PreviewHammer(1, Aim(), Preview));
+		EXPECT_EQ(Owner.Sampled(1).m_Fire, Held.m_Fire);
+		EXPECT_EQ(CountInput(Held.m_Fire, Preview.m_Fire).m_Presses, 1);
+		const auto *pSample = Owner.SampleHammer(Physical, true, Aim);
+		ASSERT_NE(pSample, nullptr);
+		EXPECT_EQ(Preview.m_Fire, pSample->m_Fire);
+		CNetObj_PlayerInput Main{};
+		Main.m_TargetY = 1;
+		Main.m_Hook = Pull;
+		const auto Step = [&](CGameWorld &World, const CNetObj_PlayerInput &Input) {
+			CPreInputPlayback PreInputs(nullptr, 0, 1);
+			SPredictionInputs{&Main, &Input, false}.Apply(World, 101, *World.GetCharacterById(0), World.GetCharacterById(1), PreInputs);
+			World.Tick();
+			return World.GetCharacterById(0)->GetCore();
+		};
+		CPredictionTestWorld Future;
+		ASSERT_TRUE(Future.ForkFastInput(S.m_World));
+		const auto WithoutImpulse = Step(Future, Held);
+		ASSERT_TRUE(Future.ForkFastInput(S.m_World));
+		const auto Predicted = Step(Future, Preview);
+		const auto Regular = Step(S.m_World, *pSample);
+		EXPECT_LT(Regular.m_Vel.y, WithoutImpulse.m_Vel.y);
+		EXPECT_NE(Regular.m_Pos, WithoutImpulse.m_Pos);
+		EXPECT_EQ(Regular.m_Pos, Predicted.m_Pos);
+		EXPECT_EQ(Regular.m_Vel, Predicted.m_Vel);
+		EXPECT_EQ(Regular.m_HookPos, Predicted.m_HookPos);
+		EXPECT_EQ(Regular.HookedPlayer(), Predicted.HookedPlayer());
+		RecordProperty(Pull ? "previous_error_with_pull" : "previous_error", round_to_int(distance(Regular.m_Pos, WithoutImpulse.m_Pos)));
+		RecordProperty(Pull ? "preview_error_with_pull" : "preview_error", round_to_int(distance(Regular.m_Pos, Predicted.m_Pos)));
+	}
 }
 
 TEST_F(PredictionTilePath, SameTickBrakeStaysContinuousWhenGravityRemainderHitsTheFloor)

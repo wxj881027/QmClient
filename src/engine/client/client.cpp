@@ -1272,6 +1272,11 @@ SInputLink CClient::InputLinkAt(int Tick, int IsDummy) const
 	return m_aInputs[IsDummy ^ g_Config.m_ClDummy].LinkAt(Tick);
 }
 
+bool CClient::InputSubmitted(int Tick, int IsDummy) const
+{
+	return m_aInputs[IsDummy ^ g_Config.m_ClDummy].SentAt(Tick) != nullptr;
+}
+
 void CClient::GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const
 {
 	m_aInputs[IsDummy ^ g_Config.m_ClDummy].Range(FirstTick, Inputs);

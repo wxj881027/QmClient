@@ -26,6 +26,7 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <limits>
 
 CControls::CControls()
 {
@@ -1126,11 +1127,13 @@ bool CControls::CheckNewInput(bool Precision)
 	// 单人操作和上锤模式都没有需要采样的分身键。分身和主控使用同一次鼠标取样，
 	// 独立控制的钩、跳、开火则使用分身自己的实时按键。
 	const auto &Buttons = m_InputOwner.Buttons(Other);
-	if((g_Config.m_ClDummyCopyMoves || g_Config.m_ClDummyControl || Buttons.Held() || m_DummyActions.Pending()) && !g_Config.m_ClDummyHammer && GameClient()->PredictDummy())
+	if((g_Config.m_ClDummyCopyMoves || g_Config.m_ClDummyControl || Buttons.NeedsPreview() || m_DummyActions.Pending()) && !g_Config.m_ClDummyHammer && GameClient()->PredictDummy())
 	{
 		m_QpiDummySlot = Other;
 		const auto &Dummy = m_aInputData[Other];
-		auto [Route, Preview] = m_DummyActions.PreviewCopy(Client()->PredGameTick(Slot), DummyRoute(true), {Slot, m_aInputData[Slot], Input, m_aLastData[Slot]}, Dummy, Buttons);
+		const int Tick = Client()->PredGameTick(Slot);
+		const auto *pSubmitted = Tick < std::numeric_limits<int>::max() && Client()->InputSubmitted(Tick + 1, 0) ? &m_InputOwner.Sampled(Slot) : nullptr;
+		auto [Route, Preview] = m_DummyActions.PreviewCopy(Tick, DummyRoute(true), {Slot, m_aInputData[Slot], Input, m_aLastData[Slot]}, Dummy, Buttons, pSubmitted);
 		GameClient()->m_FastPractice.PreviewActions(Other, Preview);
 		const auto Link = Route.Link(Buttons);
 		Changed = Link != m_QpiDummyPreviewLink ||

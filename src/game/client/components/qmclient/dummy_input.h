@@ -21,6 +21,7 @@ class CQmDummyButtons
 
 public:
 	bool Held() const { return m_Jump || m_Fire || m_Hook; }
+	bool NeedsPreview() const { return Held() || m_Send; }
 
 	SInputLink Link(bool Copy, bool OwnButtons) const
 	{
@@ -356,8 +357,19 @@ public:
 		CNetObj_PlayerInput m_Output;
 	};
 
-	SPreview PreviewCopy(int PreviousTick, const SDummyInputRoute &Configured, SMainView Main, const CNetObj_PlayerInput &Dummy, const CQmDummyButtons &Buttons) const
+	SPreview PreviewCopy(int PreviousTick, const SDummyInputRoute &Configured, SMainView Main, const CNetObj_PlayerInput &Dummy, const CQmDummyButtons &Buttons, const CNetObj_PlayerInput *pSubmitted = nullptr) const
 	{
+		// 换控后主号可能早已发出下一拍，分身仍可操作。用实发时选取的来源，
+		// 不把之后的反打、出钩或开火复制给分身，也不提前消费独立按键。
+		if(pSubmitted)
+		{
+			const int Tick = PreviousTick + 1;
+			const bool HasMain = Prepared(Tick, Main.m_Slot);
+			auto Actions = *this;
+			const auto Route = Actions.Commit(Tick, HasMain ? m_Main.m_Route : Configured);
+			const auto &Source = HasMain ? m_Main.m_Output : *pSubmitted;
+			return {Route, Route.Preview(Dummy, Source, HasMain ? m_Main.m_Last : Source, Buttons)};
+		}
 		const auto Route = Preview(Configured);
 		if(!ContinueCopy(PreviousTick, Main.m_Slot, Configured))
 			return {Route, Route.Preview(Dummy, Main.m_Output, Main.m_Last, Buttons)};
@@ -529,6 +541,29 @@ public:
 			m_HammerActive = true;
 		}
 		return &Packet;
+	}
+
+	// QPI 只读下一次采样。平时直接沿用已发的按住状态，刷新拍在副本上走真实采样，
+	// 同一拍重演多少次都不消耗计数器、重发次数或实体武器选择。
+	bool PreviewHammer(int Slot, vec2 Direction, CNetObj_PlayerInput &Output) const
+	{
+		if(Slot != !m_Slot)
+			return false;
+		if(QmResolveDummyHammerSnap(m_HammerStep, m_Resends).m_Action != EDummyHammerSnapAction::REFRESH)
+		{
+			const auto *pHeld = Hammer(Slot);
+			if(!pHeld)
+				return false;
+			Output = *pHeld;
+			return true;
+		}
+		auto Preview = *this;
+		CNetObj_PlayerInput Physical{};
+		const auto *pNext = Preview.SampleHammer(Physical, true, [Direction] { return Direction; });
+		if(!pNext)
+			return false;
+		Output = *pNext;
+		return true;
 	}
 
 	void ReleaseButtons(int Slot, CNetObj_PlayerInput &Physical, CNetObj_PlayerInput &Last)
