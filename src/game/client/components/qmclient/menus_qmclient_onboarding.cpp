@@ -203,15 +203,27 @@ void CMenus::RenderQmOnboardingOverlay(CUIRect View, bool Active)
 		DrawRoundedSurface(pUi, Layout.m_Highlight, ColorRGBA(), Accent.WithAlpha(Accent.a * Progress), ui_token::radius::CARD, Layout.m_Metrics.m_HighlightBorderWidth);
 	}
 
+	const bool CardBlur = g_Config.m_QmGaussianBlur != 0 && pUi->GaussianBlurScopeActive();
+	if(CardBlur)
+		pUi->RenderGaussianBlur(Layout.m_Card, Progress, IGraphics::CORNER_ALL, ui_token::radius::CARD);
+	ColorRGBA CardFill = PanelTheme.m_Surface;
+	if(!CardBlur)
+	{
+		// 关闭背景模糊时，默认黑色低透明弹层底会直接变成纯黑；
+		// 用抬升底板合成主题表面再叠一层高光，保留主题色调与层级。
+		const ColorRGBA Elevated = ui_token::color::SURFACE_ELEVATED.WithAlpha(1.0f);
+		CardFill = CompositeUiSurface(ui_token::color::SURFACE_HIGHLIGHT, CompositeUiSurface(PanelTheme.m_Surface, Elevated));
+	}
+
 	IUiContext Ctx = SettingsUiContext("qm_onboarding_popup", UiScale);
 	Ctx.m_pTheme = &PanelTheme;
 	Ctx.m_pTooltips = &GameClient()->m_Tooltips;
-	CUiScopedSurfaceText SurfaceText(pTextRender, PanelTheme.m_Surface);
+	CUiScopedSurfaceText SurfaceText(pTextRender, CardFill);
 	CUiScopedControlAlphaScale ContentAlpha(pUi, Progress);
 	const ColorRGBA BasePrimaryText = pTextRender->GetTextColor();
 	const ColorRGBA PrimaryText = BasePrimaryText.WithAlpha(BasePrimaryText.a * Progress);
 	const ColorRGBA SecondaryText = BasePrimaryText.WithMultipliedAlpha(ui_token::color::TEXT_SECONDARY.a).WithAlpha(BasePrimaryText.a * ui_token::color::TEXT_SECONDARY.a * Progress);
-	const ColorRGBA CardSurface = PanelTheme.m_Surface.WithAlpha(PanelTheme.m_Surface.a * Progress);
+	const ColorRGBA CardSurface = CardFill.WithAlpha(CardFill.a * Progress);
 	const ColorRGBA CardBorder = ResolveUiStaticBorder(PanelTheme.m_Border).WithAlpha(PanelTheme.m_Border.a * Progress);
 	DrawRoundedSurface(pUi, Layout.m_Card, CardSurface, CardBorder, ui_token::radius::CARD, ResolveUiStaticBorderWidth(1.0f));
 
