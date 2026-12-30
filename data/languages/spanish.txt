@@ -398,9 +398,6 @@
 [Clan] %s
 == [Clan] %s
 
-\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## Encontrar un servidor\n\nEn la página de inicio elige «Jugar» y luego «Internet». Busca por nombre de mapa o servidor.\n\n## Acotar la lista\n\nUsa los filtros de dificultad de mapa y categoría. Si la lista está vacía, selecciona «Restablecer filtro».\n\n## Unirse\n\nElige un servidor y comprueba el número de jugadores y el ping. Pulsa Enter tras salir del cuadro de búsqueda o haz doble clic en la fila del servidor.
-
 _ or ' ' = blank spacer
 == _ o ' ' = espacio en blanco
 
@@ -2549,6 +2546,9 @@ Check input device, system default mic, and mic permission first
 Check output device, confirm headphones/speakers are still online
 == Revisa el dispositivo de salida, confirma que los auriculares/altavoces siguen conectados
 
+Check players, map and ping, then double-click a server row or press the connect button at the bottom right to join.
+== Comprueba jugadores, mapa y ping, y luego haz doble clic en una fila de servidor o pulsa el botón de conectar abajo a la derecha para unirte.
+
 Check to cap the client update rate at 480 Hz to save power, which may increase input latency. Uncheck to restore unlimited updates (0).
 == Marca la casilla para limitar las actualizaciones del cliente a 480 Hz y ahorrar energía; puede aumentar la latencia de entrada. Desmárcala para volver al modo sin límite (0).
 
@@ -2602,6 +2602,9 @@ Choose a target, then set its color; entity lasers can follow team colors.
 
 Choose an asset
 == Elegir recurso
+
+Choose and join
+== Elige y únete
 
 Choose clan
 == Elegir clan
@@ -2824,6 +2827,9 @@ Click again to find the next location.
 
 Click outside or press Esc to close
 == Haz clic fuera o pulsa Esc para cerrar
+
+Click Play to open the server browser and choose a map and server.
+== Pulsa «Jugar» para abrir el navegador de servidores y elegir un mapa y un servidor.
 
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == Haz clic en la vista previa de jugador o Dummy, escribe un nombre en tu skin y activa Colores personalizados para elegir cuerpo y pies.
@@ -5135,6 +5141,12 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Color personalizado del icono de conexión de la isla
 
+Dynamic Island edge glow rim opacity
+== Opacidad del borde luminoso de la Isla dinámica
+
+Dynamic Island edge glow rim thickness in percent of 1.35 px (temporary dev knob)
+== Grosor del borde luminoso de la Isla dinámica en porcentaje de 1.35 px (ajuste temporal de desarrollo)
+
 Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
 == Brillo del borde de la isla dinámica. 0=Desactivado, 1=Al cambiar de pista, recibir avisos o llegar a la meta, 2=Siempre
 
@@ -5176,6 +5188,9 @@ Echo the text in chat window
 
 Edge glow
 == Brillo del borde
+
+Edge glow opacity
+== Opacidad del brillo del borde
 
 Edge margin
 == Margen del borde
@@ -6401,6 +6416,9 @@ Filter full servers in browser
 Filter game type
 == Filtrar tipo de juego
 
+Filter maps
+== Filtrar mapas
+
 Filter out password protected servers in browser
 == Filtrar servidores protegidos con contraseña en el navegador
 
@@ -6427,9 +6445,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == Color de la consola para palabras bloqueadas
-
-Find a map and join a server
-== Buscar un mapa y unirse a un servidor
 
 Find all ban records for the specified IP address
 == Encontrar todos los registros de baneo para la dirección IP especificada
@@ -6484,6 +6499,9 @@ First finish
 
 First page in console
 == Primera página en la consola
+
+First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
+== Estado de la guía de inicio en el primer arranque: -1=no programada, 0=pendiente, 1=completada
 
 Fit view
 == Ajustar vista
@@ -6949,6 +6967,9 @@ Gameplay
 
 Gap aim rescue
 == Rescate apuntando al hueco
+
+Gap between server information and player chat in split chat view in pixels
+== Espacio entre la información del servidor y el chat de jugadores en la vista de chat dividido, en píxeles
 
 Gap between statusbar items
 == Espacio entre elementos de la barra de estado
@@ -10349,6 +10370,9 @@ New preset name
 New random timeout code
 == Nuevo código de tiempo de espera aleatorio
 
+New to DDNet? Click Tutorial to join the official tutorial map and learn movement, hooking and the basics.
+== ¿Eres nuevo en DDNet? Pulsa «Tutorial» para unirte al mapa tutorial oficial y aprender movimiento, gancho y lo básico.
+
 New version available
 == Nueva versión disponible
 
@@ -10999,9 +11023,6 @@ Open pie menu
 
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
-
-Open server browser
-== Abrir navegador de servidores
 
 Open settings
 == Abrir ajustes
@@ -11737,6 +11758,12 @@ Player already invited
 
 Player body color
 == Color del cuerpo del jugador
+
+Player chat font size
+== Tamaño de fuente del chat de jugadores
+
+Player chat font size in split chat view
+== Tamaño de fuente del chat de jugadores en la vista de chat dividido
 
 Player chat message
 == Mensaje de chat de jugador
@@ -13454,6 +13481,9 @@ Replay list: loading ...
 Replay list: not loaded yet
 == Lista de repeticiones: aún no cargada
 
+Replay onboarding guide
+== Ver de nuevo la guía de inicio
+
 Replay saved, camera path failed
 == Repetición guardada, falló la trayectoria de cámara
 
@@ -14213,6 +14243,9 @@ Search players or clans
 Search results
 == Resultados de la búsqueda
 
+Search servers
+== Buscar servidores
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14453,9 +14486,6 @@ Server browser filter presets (JSON)
 Server browser filter string
 == Cadena de filtro del navegador de servidores
 
-Server browser guide
-== Guía del navegador de servidores
-
 Server browser sort column
 == Columna de ordenación del navegador de servidores
 
@@ -14482,6 +14512,12 @@ Server hostname (0.7 only)
 
 Server info
 == Información del servidor
+
+Server information font size
+== Tamaño de fuente de la información del servidor
+
+Server information font size in split chat view
+== Tamaño de fuente de la información del servidor en la vista de chat dividido
 
 Server kick/spec votes are no longer actively moderated.
 == Los votos de expulsión/espectador del servidor ya no son moderados activamente.
@@ -14530,6 +14566,9 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == Opacidad de los fantasmas del servidor durante la práctica rápida (%)
+
+Server/chat gap
+== Espacio servidor/chat
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Pon el modo de visualización en mostrar con tecla o siempre visible, elige la línea guía de pistola y la predicción del ninja, y ajusta color, grosor y opacidad.
@@ -16100,6 +16139,9 @@ Skip
 Skip existing files
 == Omitir archivos existentes
 
+Skip guide
+== Omitir guía
+
 Skip render frames if waiting for previous frame during update cycle
 == Omitir fotogramas de renderizado si se espera al fotograma anterior durante el ciclo de actualización
 
@@ -16433,6 +16475,12 @@ Spin pop
 Split main and dummy into different teams for solo-run sync
 == Reparte el personaje principal y el clon en equipos distintos para sincronizar carreras en solitario
 
+Split server and player chat
+== Dividir servidor y chat de jugadores
+
+Split server information and player chat into separate areas
+== Dividir la información del servidor y el chat de jugadores en áreas separadas
+
 Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors.
 == Divide el vídeo exportado en segmentos de esta duración. 0 escribe un solo archivo. Los segmentos desactivan los fotogramas B para poder unirlos sin errores de marcas de tiempo.
 
@@ -16559,6 +16607,9 @@ Start or resume recording the practice line
 Start playback of ghosts
 == Iniciar reproducción de fantasmas
 
+Start playing
+== Empezar a jugar
+
 Start recording
 == Iniciar grabación
 
@@ -16666,6 +16717,9 @@ Steam not found
 
 Steam profile name
 == Nombre del perfil de Steam
+
+Step %d of %d
+== Paso %d de %d
 
 Still free after %d sponsors. Take a look?
 == Nos sostienen %d patrocinadores. ¿Lo ves?
@@ -16933,9 +16987,6 @@ Syncing
 
 Syncing remote stats
 == Sincronizando estadísticas remotas
-
-System
-== Sistema
 
 System default
 == Predeterminado del sistema
@@ -17426,6 +17477,9 @@ Thanks for supporting QmClient
 That cfg file does not exist yet
 == Ese archivo cfg aún no existe
 
+That is the basics. You can replay this guide later from Settings, General, Replay onboarding guide.
+== Eso es lo básico. Puedes volver a ver esta guía más tarde en «Ajustes → General → Ver de nuevo la guía de inicio».
+
 The audio device couldn't be initialised.
 == No se pudo inicializar el dispositivo de audio.
 
@@ -17632,6 +17686,9 @@ This cfg execs itself and would loop forever
 
 This cfg runs
 == Lo que ejecuta este cfg
+
+This client is built on DDNet. Take half a minute to learn how to find a server, try the tutorial and start playing.
+== Este cliente está basado en DDNet. Dedica medio minuto a aprender a encontrar un servidor, probar el tutorial y empezar a jugar.
 
 This connection cannot change names while connected. Reconnect with the saved names first.
 == Esta conexión no permite cambiar nombres durante la sesión. Reconéctate con los nombres guardados.
@@ -18296,6 +18353,9 @@ Try reselecting input device, confirm default mic or headset mic is online
 Try reselecting output device, confirm headphones/speakers are online
 == Intente volver a seleccionar el dispositivo de salida, confirme que los auriculares/altavoces estén en línea
 
+Try the tutorial
+== Prueba el tutorial
+
 Try to change name near finish
 == Intentar cambiar nombre cerca de la meta
 
@@ -18448,6 +18508,9 @@ Type a map name or choose one from the list.
 
 Type a map name or pick one below
 == Escribe el nombre de un mapa o elige uno abajo
+
+Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.
+== Escribe el nombre de un mapa, servidor o jugador en el cuadro de búsqueda. Prueba Beginner o Kobra 2 para encontrar un servidor rápidamente.
 
 Type a word; results filter as you type across cards and config names.
 == Escribe una palabra; los resultados se filtran al escribir entre tarjetas y nombres de configuración.
@@ -19037,6 +19100,9 @@ Use team colors for name plates
 Use Tee icons instead of circles
 == Usar iconos de Tee en lugar de círculos
 
+Use the filters on the right to narrow the list by difficulty, type, country or community. Novice is a good start for new players.
+== Usa los filtros de la derecha para acotar la lista por dificultad, tipo, país o comunidad. Novato es un buen comienzo para jugadores nuevos.
+
 Use the mouse wheel on a hovered module to scale it by 5%
 == Usa la rueda del ratón sobre un módulo para escalarlo un 5%
 
@@ -19535,6 +19601,9 @@ Website
 Welcome to DDRaceNetwork
 == Bienvenido a DDRaceNetwork
 
+Welcome to QmClient
+== Bienvenido a QmClient
+
 What level DDRace binding is set to (automatic, you don't need to use it).
 == A qué nivel está configurada la vinculación DDRace (automático, no necesitas usarlo)
 
@@ -19858,6 +19927,9 @@ You and other player need to have started the map
 
 You and the other player must not be paused.
 == Tú y el otro jugador no deben estar en pausa.
+
+You are all set
+== Todo listo
 
 You are already in the same team
 == Ya estáis en el mismo equipo

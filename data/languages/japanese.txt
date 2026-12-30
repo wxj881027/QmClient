@@ -398,9 +398,6 @@
 [Clan] %s
 == [クラン] %s
 
-\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## サーバーを探す\n\nスタートページから「プレイ」を選び、「インターネット」を選択します。マップ名またはサーバー名で検索してください。\n\n## リストを絞り込む\n\nマップの難易度とカテゴリのフィルターを使います。リストが空の場合は「フィルターをリセット」を選んでください。\n\n## 参加\n\nサーバーを選び、プレイヤー数と ping を確認します。検索ボックスから離れて Enter を押すか、サーバー行をダブルクリックします。
-
 _ or ' ' = blank spacer
 == _ または ' ' = 空白スペーサー
 
@@ -2549,6 +2546,9 @@ Check input device, system default mic, and mic permission first
 Check output device, confirm headphones/speakers are still online
 == まず出力デバイスを確認し、ヘッドホン/スピーカーがまだオンラインであることを確認する
 
+Check players, map and ping, then double-click a server row or press the connect button at the bottom right to join.
+== プレイヤー数、マップ、Ping を確認し、サーバー行をダブルクリックするか、右下の接続ボタンを押して参加します。
+
 Check to cap the client update rate at 480 Hz to save power, which may increase input latency. Uncheck to restore unlimited updates (0).
 == オンにすると省電力のため更新レートを 480 Hz に制限します。入力遅延が増える場合があります。オフで無制限（0）に戻ります。
 
@@ -2602,6 +2602,9 @@ Choose a target, then set its color; entity lasers can follow team colors.
 
 Choose an asset
 == アセットを選択
+
+Choose and join
+== 選択して参加
 
 Choose clan
 == クランを選択
@@ -2824,6 +2827,9 @@ Click again to find the next location.
 
 Click outside or press Esc to close
 == 外側をクリックするか Esc を押して閉じる
+
+Click Play to open the server browser and choose a map and server.
+== 「プレイ」をクリックしてサーバーブラウザーを開き、マップとサーバーを選択します。
 
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == プレイヤーまたは Dummy のプレビューをクリックし、スキン名を入力してから、カスタムカラーをオンにして体と足の色を選びます。
@@ -5135,6 +5141,12 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == ダイナミックアイランド接続アイコンのカスタム色
 
+Dynamic Island edge glow rim opacity
+== ダイナミックアイランドの縁の光彩リムの不透明度
+
+Dynamic Island edge glow rim thickness in percent of 1.35 px (temporary dev knob)
+== ダイナミックアイランドの縁の光彩リムの太さ（1.35 px に対する割合、一時的な開発用項目）
+
 Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
 == ダイナミックアイランドの縁の光。0=オフ、1=曲の切り替え・通知・ゴール時、2=常時
 
@@ -5176,6 +5188,9 @@ Echo the text in chat window
 
 Edge glow
 == 縁の光
+
+Edge glow opacity
+== 縁の光の不透明度
 
 Edge margin
 == エッジマージン
@@ -6401,6 +6416,9 @@ Filter full servers in browser
 Filter game type
 == フィルターするゲームタイプ
 
+Filter maps
+== マップを絞り込む
+
 Filter out password protected servers in browser
 == ブラウザでパスワード保護されたサーバーをフィルターする
 
@@ -6427,9 +6445,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == ブロックワードコンソール色
-
-Find a map and join a server
-== マップを探してサーバーに参加
 
 Find all ban records for the specified IP address
 == 指定された IP アドレスのすべての禁止記録を検索
@@ -6484,6 +6499,9 @@ First finish
 
 First page in console
 == コンソールの最初のページ
+
+First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
+== 初回起動時のオンボーディングガイド状態：-1=予定なし、0=表示待ち、1=完了
 
 Fit view
 == 全体を収める
@@ -6949,6 +6967,9 @@ Gameplay
 
 Gap aim rescue
 == 隙間エイム救出
+
+Gap between server information and player chat in split chat view in pixels
+== 分割チャット表示でサーバー情報とプレイヤーチャットの間隔（ピクセル）
 
 Gap between statusbar items
 == ステータスバーアイテム間の間隔
@@ -10349,6 +10370,9 @@ New preset name
 New random timeout code
 == 新しいランダムタイムアウトコード
 
+New to DDNet? Click Tutorial to join the official tutorial map and learn movement, hooking and the basics.
+== DDNet は初めてですか？「チュートリアル」をクリックして公式チュートリアルマップに参加し、移動やフック、基本操作を学びましょう。
+
 New version available
 == 新しいバージョンが利用可能です
 
@@ -10999,9 +11023,6 @@ Open pie menu
 
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
-
-Open server browser
-== サーバーブラウザーを開く
 
 Open settings
 == 設定を開く
@@ -11737,6 +11758,12 @@ Player already invited
 
 Player body color
 == プレイヤーのボディカラー
+
+Player chat font size
+== プレイヤーチャットの文字サイズ
+
+Player chat font size in split chat view
+== 分割チャット表示でのプレイヤーチャットの文字サイズ
 
 Player chat message
 == プレイヤーチャット
@@ -13454,6 +13481,9 @@ Replay list: loading ...
 Replay list: not loaded yet
 == リプレイ一覧：未読み込み
 
+Replay onboarding guide
+== 初回ガイドを再表示
+
 Replay saved, camera path failed
 == リプレイは保存しましたが、カメラパスの出力に失敗しました
 
@@ -14213,6 +14243,9 @@ Search players or clans
 Search results
 == 検索結果
 
+Search servers
+== サーバーを検索
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14453,9 +14486,6 @@ Server browser filter presets (JSON)
 Server browser filter string
 == サーバーブラウザフィルター文字列
 
-Server browser guide
-== サーバーブラウザーガイド
-
 Server browser sort column
 == サーバーブラウザのソート列
 
@@ -14482,6 +14512,12 @@ Server hostname (0.7 only)
 
 Server info
 == サーバー情報
+
+Server information font size
+== サーバー情報の文字サイズ
+
+Server information font size in split chat view
+== 分割チャット表示でのサーバー情報の文字サイズ
 
 Server kick/spec votes are no longer actively moderated.
 == サーバーのキック/観戦投票は、アクティブモデレーションの対象ではなくなりました。
@@ -14530,6 +14566,9 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == 高速練習中のサーバー側ゴーストの不透明度（%）
+
+Server/chat gap
+== サーバー情報/チャットの間隔
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 表示モードをキー表示か常に表示にし、ピストルのガイド線や忍者経路の予測を選び、色・線幅・不透明度を調整します。
@@ -16100,6 +16139,9 @@ Skip
 Skip existing files
 == 既存のファイルをスキップ
 
+Skip guide
+== ガイドをスキップ
+
 Skip render frames if waiting for previous frame during update cycle
 == 更新サイクル中に前のフレームを待つ場合、レンダリングフレームをスキップ
 
@@ -16433,6 +16475,12 @@ Spin pop
 Split main and dummy into different teams for solo-run sync
 == 本体と分身を別々のチームに入れ、solo ランの開始を同期します（team-0 で同期しにくいマップ向け）
 
+Split server and player chat
+== サーバー情報とプレイヤーチャットを分割
+
+Split server information and player chat into separate areas
+== サーバー情報とプレイヤーチャットを別々の領域に分割
+
 Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors.
 == 書き出す動画をこの長さで分割します。0 なら単一ファイル。分割時は B フレームを無効化し、結合時にタイムスタンプで失敗しないようにします。
 
@@ -16559,6 +16607,9 @@ Start or resume recording the practice line
 Start playback of ghosts
 == ゴーストの再生を開始
 
+Start playing
+== プレイを始める
+
 Start recording
 == 録画を開始
 
@@ -16666,6 +16717,9 @@ Steam not found
 
 Steam profile name
 == Steam プロフィール名
+
+Step %d of %d
+== ステップ %d / %d
 
 Still free after %d sponsors. Take a look?
 == %d 人のスポンサーに支えられています。見てみますか？
@@ -16933,9 +16987,6 @@ Syncing
 
 Syncing remote stats
 == リモート統計を同期中
-
-System
-== システム
 
 System default
 == システムデフォルト
@@ -17426,6 +17477,9 @@ Thanks for supporting QmClient
 That cfg file does not exist yet
 == その cfg ファイルはまだ存在しません
 
+That is the basics. You can replay this guide later from Settings, General, Replay onboarding guide.
+== 基本操作は以上です。このガイドは後で「設定 → 一般 → 初回ガイドを再表示」から再表示できます。
+
 The audio device couldn't be initialised.
 == オーディオデバイスを初期化できませんでした。
 
@@ -17632,6 +17686,9 @@ This cfg execs itself and would loop forever
 
 This cfg runs
 == この cfg が実行する内容
+
+This client is built on DDNet. Take half a minute to learn how to find a server, try the tutorial and start playing.
+== このクライアントは DDNet をベースにしています。半分手ほどでサーバーの探し方とチュートリアル、プレイ開始までを確認しましょう。
 
 This connection cannot change names while connected. Reconnect with the saved names first.
 == この接続では接続中に名前を変更できません。保存された名前で再接続してください。
@@ -18296,6 +18353,9 @@ Try reselecting input device, confirm default mic or headset mic is online
 Try reselecting output device, confirm headphones/speakers are online
 == 出力デバイスを再選択し、ヘッドフォン/スピーカーがオンラインであることを確認してください
 
+Try the tutorial
+== チュートリアルを試す
+
 Try to change name near finish
 == ゴール付近で名前を変更しようとする
 
@@ -18448,6 +18508,9 @@ Type a map name or choose one from the list.
 
 Type a map name or pick one below
 == マップ名を入力するか、下から選んでください
+
+Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.
+== 検索ボックスにマップ名、サーバー名、プレイヤー名を入力します。Beginner や Kobra 2 と入力するとサーバーをすばやく見つけられます。
 
 Type a word; results filter as you type across cards and config names.
 == 単語を入力すると、カードと設定名を対象に入力に合わせて結果が絞り込まれます。
@@ -19037,6 +19100,9 @@ Use team colors for name plates
 Use Tee icons instead of circles
 == 円の代わりに Tee アイコンを使用
 
+Use the filters on the right to narrow the list by difficulty, type, country or community. Novice is a good start for new players.
+== 右側のフィルターで難易度、タイプ、国、コミュニティ別にリストを絞り込めます。初心者はノービスから始めるのがおすすめです。
+
 Use the mouse wheel on a hovered module to scale it by 5%
 == ホバーした HUD モジュール上でマウスホイールを使用すると 5% 単位で拡大縮小します
 
@@ -19535,6 +19601,9 @@ Website
 Welcome to DDRaceNetwork
 == DDRaceNetwork へようこそ
 
+Welcome to QmClient
+== QmClient へようこそ
+
 What level DDRace binding is set to (automatic, you don't need to use it).
 == DDRace バインディングが設定されているレベル（自動設定のため、使用する必要はありません）。
 
@@ -19858,6 +19927,9 @@ You and other player need to have started the map
 
 You and the other player must not be paused.
 == あなたと相手はポーズ中であってはなりません。
+
+You are all set
+== 準備完了
 
 You are already in the same team
 == すでに同じチームに所属しています

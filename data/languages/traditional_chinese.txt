@@ -398,9 +398,6 @@
 [Clan] %s
 == [戰隊] %s
 
-\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## 尋找伺服器\n\n從開始頁選擇「開始遊戲」，然後選擇「互聯網」。按地圖名稱或伺服器名稱搜尋。\n\n## 縮小清單\n\n使用地圖難度與類別篩選。若清單為空，請選擇「重置篩選」。\n\n## 進入\n\n選擇伺服器並檢查玩家人數與延遲。離開搜尋框後按 Enter，或按兩下伺服器列。
-
 _ or ' ' = blank spacer
 == _ 或 ' ' = 空白間隔
 
@@ -2549,6 +2546,9 @@ Check input device, system default mic, and mic permission first
 Check output device, confirm headphones/speakers are still online
 == 建議先檢查輸出設備，確認耳機或揚聲器仍在線
 
+Check players, map and ping, then double-click a server row or press the connect button at the bottom right to join.
+== 查看人數、地圖和延遲，然後雙擊伺服器列，或點擊右下角的連線按鈕進入。
+
 Check to cap the client update rate at 480 Hz to save power, which may increase input latency. Uncheck to restore unlimited updates (0).
 == 勾選後將用戶端更新率限制為 480 Hz 以省電，輸入延遲可能增加。取消勾選恢復不設限（0）。
 
@@ -2602,6 +2602,9 @@ Choose a target, then set its color; entity lasers can follow team colors.
 
 Choose an asset
 == 選擇資源
+
+Choose and join
+== 選擇並加入
 
 Choose clan
 == 選擇戰隊
@@ -2824,6 +2827,9 @@ Click again to find the next location.
 
 Click outside or press Esc to close
 == 點擊外部或按 Esc 關閉
+
+Click Play to open the server browser and choose a map and server.
+== 點擊「開始遊戲」開啟伺服器瀏覽器，選擇地圖和伺服器。
 
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == 「玩家」「分身」兩個預覽分別編輯各自的一套資料：皮膚、身體色、腳色、預設眼睛、名稱和國家。「自定義顏色」開啟後才使用身體與腳色；預設眼睛只在新加入伺服器時應用。當前選中的預覽決定改哪一套。
@@ -5135,6 +5141,12 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 靈動島連線圖示自訂顏色
 
+Dynamic Island edge glow rim opacity
+== 靈動島邊緣流光描邊不透明度
+
+Dynamic Island edge glow rim thickness in percent of 1.35 px (temporary dev knob)
+== 靈動島邊緣流光描邊粗細（占 1.35 px 的百分比，臨時開發項）
+
 Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
 == 靈動島邊緣流光，0=關閉，1=切歌、收到通知或通關時亮起，2=常駐
 
@@ -5176,6 +5188,9 @@ Echo the text in chat window
 
 Edge glow
 == 邊緣流光
+
+Edge glow opacity
+== 邊緣流光不透明度
 
 Edge margin
 == 貼邊邊距
@@ -6401,6 +6416,9 @@ Filter full servers in browser
 Filter game type
 == 要過濾的遊戲類型
 
+Filter maps
+== 篩選地圖
+
 Filter out password protected servers in browser
 == 在瀏覽器中過濾掉受密碼保護的伺服器
 
@@ -6427,9 +6445,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == 被屏蔽詞控制台顏色
-
-Find a map and join a server
-== 尋找地圖並加入伺服器
 
 Find all ban records for the specified IP address
 == 查詢指定 IP 的全部封禁記錄
@@ -6484,6 +6499,9 @@ First finish
 
 First page in console
 == 控制台第一頁
+
+First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
+== 首次啟動新手引導狀態：-1=未安排，0=待顯示，1=已完成
 
 Fit view
 == 適配取景
@@ -6949,6 +6967,9 @@ Gameplay
 
 Gap aim rescue
 == 瞄縫救人
+
+Gap between server information and player chat in split chat view in pixels
+== 分欄聊天框中伺服器資訊與玩家聊天框之間的間距（像素）
 
 Gap between statusbar items
 == 狀態欄項目之間的間隔
@@ -10349,6 +10370,9 @@ New preset name
 New random timeout code
 == 隨機生成新的超時代碼
 
+New to DDNet? Click Tutorial to join the official tutorial map and learn movement, hooking and the basics.
+== 初次接觸 DDNet？點擊「教學」進入官方教學地圖，學習移動、鉤索和基礎操作。
+
 New version available
 == 有新版本可用
 
@@ -10999,9 +11023,6 @@ Open pie menu
 
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
-
-Open server browser
-== 開啟伺服器瀏覽器
 
 Open settings
 == 開啟設定
@@ -11737,6 +11758,12 @@ Player already invited
 
 Player body color
 == 玩家身體顏色
+
+Player chat font size
+== 玩家聊天框字號
+
+Player chat font size in split chat view
+== 分欄聊天框中玩家聊天框的字號
 
 Player chat message
 == 玩家聊天訊息
@@ -13454,6 +13481,9 @@ Replay list: loading ...
 Replay list: not loaded yet
 == 回放清單：尚未載入
 
+Replay onboarding guide
+== 重看新手引導
+
 Replay saved, camera path failed
 == 重播已儲存，鏡頭路徑匯出失敗
 
@@ -14213,6 +14243,9 @@ Search players or clans
 Search results
 == 搜尋結果
 
+Search servers
+== 搜尋伺服器
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14453,9 +14486,6 @@ Server browser filter presets (JSON)
 Server browser filter string
 == 伺服器瀏覽器過濾字符串
 
-Server browser guide
-== 伺服器瀏覽器指南
-
 Server browser sort column
 == 伺服器瀏覽器中的排序列
 
@@ -14482,6 +14512,12 @@ Server hostname (0.7 only)
 
 Server info
 == 伺服器信息
+
+Server information font size
+== 伺服器資訊字號
+
+Server information font size in split chat view
+== 分欄聊天框中伺服器資訊的字號
 
 Server kick/spec votes are no longer actively moderated.
 == 伺服器的踢人/旁觀投票已不再由主動管理員模式接管
@@ -14530,6 +14566,9 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == 快速練習中伺服器側影子的不透明度（%）
+
+Server/chat gap
+== 伺服器資訊/聊天框間距
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 軌跡線從武器位置按當前朝向和彈道規則外推，顯示手槍引導線或忍者飛行路徑；模式可選關閉、按住指定鍵顯示或常顯，顏色、線寬和透明度獨立。它只做本地預測，不保證命中。
@@ -16100,6 +16139,9 @@ Skip
 Skip existing files
 == 略過已存在的檔案
 
+Skip guide
+== 跳過引導
+
 Skip render frames if waiting for previous frame during update cycle
 == 在更新週期期間，如果渲染週期需要等待前一個渲染週期完成，則跳過渲染週期
 
@@ -16433,6 +16475,12 @@ Spin pop
 Split main and dummy into different teams for solo-run sync
 == 本體和分身分別進隊，方便開局 solo 同步（部分地圖不好同步時使用）
 
+Split server and player chat
+== 伺服器資訊與玩家聊天框分欄
+
+Split server information and player chat into separate areas
+== 將伺服器資訊和玩家聊天框分為兩個獨立區域
+
 Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors.
 == 把匯出影片依此時長分段。0 表示輸出單一檔案。分段會關閉 B 幀，確保拼接時不會因時間戳出錯。
 
@@ -16559,6 +16607,9 @@ Start or resume recording the practice line
 Start playback of ghosts
 == 開始播放鬼影
 
+Start playing
+== 開始遊玩
+
 Start recording
 == 開始錄製
 
@@ -16666,6 +16717,9 @@ Steam not found
 
 Steam profile name
 ==  Steam 個人資料名稱
+
+Step %d of %d
+== 步驟 %d / %d
 
 Still free after %d sponsors. Take a look?
 == 已經靠 %d 位贊助者撐到現在，要看看嗎？
@@ -16933,9 +16987,6 @@ Syncing
 
 Syncing remote stats
 == 正在同步遠程統計
-
-System
-== 系統
 
 System default
 == 系統默認
@@ -17426,6 +17477,9 @@ Thanks for supporting QmClient
 That cfg file does not exist yet
 == 該 cfg 檔案還不存在
 
+That is the basics. You can replay this guide later from Settings, General, Replay onboarding guide.
+== 以上就是基本操作。之後可在「設定 → 常規 → 重看新手引導」再次開啟這份指南。
+
 The audio device couldn't be initialised.
 == 初始化音頻設備失敗。
 
@@ -17632,6 +17686,9 @@ This cfg execs itself and would loop forever
 
 This cfg runs
 == 此 cfg 執行的內容
+
+This client is built on DDNet. Take half a minute to learn how to find a server, try the tutorial and start playing.
+== 本客戶端基於 DDNet 構建。花半分鐘了解如何尋找伺服器、試用教學並開始遊戲。
 
 This connection cannot change names while connected. Reconnect with the saved names first.
 == 此連線不支援線上改名，請使用存檔中的名字重新連線。
@@ -18296,6 +18353,9 @@ Try reselecting input device, confirm default mic or headset mic is online
 Try reselecting output device, confirm headphones/speakers are online
 == 建議重新選擇輸出設備，並確認耳機或揚聲器仍在線
 
+Try the tutorial
+== 試試教學
+
 Try to change name near finish
 == 接近終點時嘗試改名
 
@@ -18448,6 +18508,9 @@ Type a map name or choose one from the list.
 
 Type a map name or pick one below
 == 輸入地圖名，或在下方選擇
+
+Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.
+== 在搜尋框中輸入地圖名稱、伺服器名稱或玩家名稱。輸入 Beginner 或 Kobra 2 可以快速找到伺服器。
 
 Type a word; results filter as you type across cards and config names.
 == 搜尋框對卡片標題、功能名稱、配置變數名和別名做實時匹配，輸入即過濾結果；查詢會忽略常見問句詞，並支援按配置名直接定位。它不修改任何設定。
@@ -19037,6 +19100,9 @@ Use team colors for name plates
 Use Tee icons instead of circles
 == 用 Tee 圖標代替圓圈
 
+Use the filters on the right to narrow the list by difficulty, type, country or community. Novice is a good start for new players.
+== 使用右側的篩選，按難度、類型、國家或社群縮小列表範圍。新玩家適合從新手難度開始。
+
 Use the mouse wheel on a hovered module to scale it by 5%
 == 將鼠標懸停在 HUD 模塊上並滾動滾輪可按 5% 縮放
 
@@ -19535,6 +19601,9 @@ Website
 Welcome to DDRaceNetwork
 == 歡迎加入 DDRaceNetwork
 
+Welcome to QmClient
+== 歡迎使用 QmClient
+
 What level DDRace binding is set to (automatic, you don't need to use it).
 == DDRace 綁定設置為什麼級別（這是自動的，你不需要使用它）
 
@@ -19858,6 +19927,9 @@ You and other player need to have started the map
 
 You and the other player must not be paused.
 == 你和對方都不能處於暫停狀態，才能交換位置
+
+You are all set
+== 一切就緒
 
 You are already in the same team
 == 你們已經在同一隊伍

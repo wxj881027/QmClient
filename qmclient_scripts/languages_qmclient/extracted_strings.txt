@@ -132,7 +132,6 @@
 [%s] %s (Map: %s, Time: %s)
 [%s] · %d online
 [Clan] %s
-\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
 _ or ' ' = blank spacer
 a = View angle
 A bar too close to the edge is cut on unusual aspect ratios.
@@ -871,6 +870,7 @@ Check for updates automatically
 Check if voice server address is reachable
 Check input device, system default mic, and mic permission first
 Check output device, confirm headphones/speakers are still online
+Check players, map and ping, then double-click a server row or press the connect button at the bottom right to join.
 Check to cap the client update rate at 480 Hz to save power, which may increase input latency. Uncheck to restore unlimited updates (0).
 Check to set the background map name to %current%. Uncheck to clear the name.
 Check your devices before tweaking thresholds; most silent-mic cases are simply the wrong input device.
@@ -889,6 +889,7 @@ Choose a profile
 Choose a screen position and font size, then check the preview card for wrapping.
 Choose a target, then set its color; entity lasers can follow team colors.
 Choose an asset
+Choose and join
 Choose clan
 Choose colors for weapons and entity lasers
 Choose country flag
@@ -964,6 +965,7 @@ Click a slice in the preview to change that option's color; options only exist w
 Click a slice to set color
 Click again to find the next location.
 Click outside or press Esc to close
+Click Play to open the server browser and choose a map and server.
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 Click the key field beside "Chat", "Team chat" or "Chat command" and press the key you want to use.
 Click the key field beside "Hammer", "Pistol", "Shotgun" or "Next weapon" and press the key you want to use.
@@ -1750,6 +1752,8 @@ Dynamic Island background alpha
 Dynamic Island background color
 Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color, 3=Custom
 Dynamic island connection icon custom color
+Dynamic Island edge glow rim opacity
+Dynamic Island edge glow rim thickness in percent of 1.35 px (temporary dev knob)
 Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
 e.g. /Applications/Steam.app
 e.g. /usr/bin/steam
@@ -1764,6 +1768,7 @@ Echo the config value in chat window
 Echo the text
 Echo the text in chat window
 Edge glow
+Edge glow opacity
 Edge margin
 Edges
 Edit
@@ -2180,6 +2185,7 @@ Filter connecting players
 Filter empty servers in browser
 Filter full servers in browser
 Filter game type
+Filter maps
 Filter out password protected servers in browser
 Filter out servers that require login
 Filter out servers with player country mismatch (ISO 3166-1 numeric)
@@ -2189,7 +2195,6 @@ Filter presets
 Filter sensitive words
 Filter the list by name, select the values to change back, then confirm before resetting.
 Filtered word console color
-Find a map and join a server
 Find all ban records for the specified IP address
 Find CP
 Find QmClient communities and project links
@@ -2210,6 +2215,7 @@ Fire
 Fire and dummy hammer alternate while the key is held.
 First finish
 First page in console
+First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
 Fit view
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 Flag
@@ -2369,6 +2375,7 @@ Gamemode. When enabled, players join as spectators
 Gamepad sensitivity in menu/editor
 Gameplay
 Gap aim rescue
+Gap between server information and player chat in split chat view in pixels
 Gap between statusbar items
 Gap between tee and nametag
 Gather and disperse
@@ -3530,6 +3537,7 @@ New name:
 New preset name
 New random timeout code
 New tag
+New to DDNet? Click Tutorial to join the official tutorial map and learn movement, hooking and the basics.
 New version available
 New war group
 New wheel
@@ -3760,7 +3768,6 @@ Open modal
 Open package folder
 Open pie menu
 Open QmClient configuration file locations
-Open server browser
 Open settings
 Open spectator mode selector
 Open the card and enable only the elements you want; each option explains what it draws.
@@ -4010,6 +4017,8 @@ Played while offline when menu music is enabled.
 Player
 Player already invited
 Player body color
+Player chat font size
+Player chat font size in split chat view
 Player chat message
 Player clan
 Player completion
@@ -4586,6 +4595,7 @@ Replay ghost sounds and effects
 Replay list: failed to load, press Refresh to retry
 Replay list: loading ...
 Replay list: not loaded yet
+Replay onboarding guide
 Replay saved, camera path failed
 Replays directory
 Reply
@@ -4848,6 +4858,7 @@ Search player name
 Search players or clans
 Search presets
 Search results
+Search servers
 Search settings by title, feature, or keyword
 Search skins
 Search, filter, and manage skins
@@ -4931,7 +4942,6 @@ Server browser content column order (comma separated ids: community,name,map,dif
 Server browser exclude string
 Server browser filter presets (JSON)
 Server browser filter string
-Server browser guide
 Server browser sort column
 Server could not be started
 Server could not be started. Make sure to grant the notification permission in the app settings so the server can run in the background.
@@ -4941,6 +4951,8 @@ Server executable not found, can't run server
 Server filter
 Server hostname (0.7 only)
 Server info
+Server information font size
+Server information font size in split chat view
 Server kick/spec votes are no longer actively moderated.
 Server kick/spec votes will now be actively moderated.
 Server message
@@ -4957,6 +4969,7 @@ Server URL
 Server votes
 Server-dependent
 Server-side ghost opacity during fast practice (%)
+Server/chat gap
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust "Entity motion", "Custom colors" and "Custom outline colors" on the same card.
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
@@ -5483,6 +5496,7 @@ Skin: %s
 Skins directory
 Skip
 Skip existing files
+Skip guide
 Skip render frames if waiting for previous frame during update cycle
 Skip start menu
 Skip switch animation when hammering
@@ -5595,6 +5609,8 @@ Speedup reverse hint
 Sphere
 Spin pop
 Split main and dummy into different teams for solo-run sync
+Split server and player chat
+Split server information and player chat into separate areas
 Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors.
 Sponsor chat style draft: 0=Normal, 1=Platinum highlight, 2=Fluid
 Sponsor code
@@ -5637,6 +5653,7 @@ Start holding the hook before loading the savegame to keep the hook
 Start marker of replay slice
 Start or resume recording the practice line
 Start playback of ghosts
+Start playing
 Start recording
 Start recording a demo
 Start recording a video
@@ -5675,6 +5692,7 @@ Steam is installed but not running
 Steam is running
 Steam not found
 Steam profile name
+Step %d of %d
 Sticky
 Still free after %d sponsors. Take a look?
 Stop and save recording
@@ -5769,7 +5787,6 @@ Sync remote stats
 Sync Workshop Assets
 Syncing
 Syncing remote stats
-System
 System default
 System graphics settings
 System message
@@ -5939,6 +5956,7 @@ Texture palette
 Thank you for your company and trust. This is what gives me the courage to keep going.
 Thanks for supporting QmClient
 That cfg file does not exist yet
+That is the basics. You can replay this guide later from Settings, General, Replay onboarding guide.
 The audio device couldn't be initialised.
 The auth level you need to tele others
 The auto-enable delay starts when you join the map. Fast practice reset and server commands still work.
@@ -6008,6 +6026,7 @@ This bind contains an unfinished quote and cannot be edited safely.
 This bind is already over the local config line limit.
 This cfg execs itself and would loop forever
 This cfg runs
+This client is built on DDNet. Take half a minute to learn how to find a server, try the tutorial and start playing.
 This connection cannot change names while connected. Reconnect with the saved names first.
 This folder cannot be used as a media directory
 This folder contains files. Choose whether to move them to the new directory.
@@ -6234,6 +6253,7 @@ Troubleshooting suggestions
 Try again
 Try reselecting input device, confirm default mic or headset mic is online
 Try reselecting output device, confirm headphones/speakers are online
+Try the tutorial
 Try to change name near finish
 Try toggling voice or reconnecting to server
 Trying Axiom auto login
@@ -6285,6 +6305,7 @@ Type
 Type a folder path
 Type a map name or choose one from the list.
 Type a map name or pick one below
+Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.
 Type a word; results filter as you type across cards and config names.
 Type ID
 Type in the search field or switch between "All", "Favorites" and "Recent", then click a skin to apply it and use the plus icon to queue it.
@@ -6487,6 +6508,7 @@ Use style colors
 Use style colors (fixed built-in palette; off follows Tee colors)
 Use team colors for name plates
 Use Tee icons instead of circles
+Use the filters on the right to narrow the list by difficulty, type, country or community. Novice is a good start for new players.
 Use the mouse wheel on a hovered module to scale it by 5%
 Use the scoreboard cursor mode to scroll the list
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
@@ -6659,6 +6681,7 @@ Weapon trajectory helper width
 Weapons
 Website
 Welcome to DDRaceNetwork
+Welcome to QmClient
 What level DDRace binding is set to (automatic, you don't need to use it).
 Wheel
 Wheel distance per tick; hold Alt for 3x
@@ -6771,6 +6794,7 @@ y = DDNet memory usage
 Yes
 You and other player need to have started the map
 You and the other player must not be paused.
+You are all set
 You are already in the same team
 You are already on the latest version
 You are force-paused for %s seconds.

@@ -404,9 +404,6 @@
 [Clan] %s
 == [战队] %s
 
-\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## 查找服务器\n\n 从开始页选择「开始游戏」，然后选择「互联网」。按地图名或服务器名搜索。\n\n## 缩小列表\n\n 使用地图难度和类别筛选。如果列表为空，请选择「重置筛选」。\n\n## 加入\n\n 选择服务器并检查玩家数量和延迟。离开搜索框后按 Enter，或双击服务器行。
-
 _ or ' ' = blank spacer
 == _ 或 ' ' = 空白间隔
 
@@ -2621,6 +2618,9 @@ Check input device, system default mic, and mic permission first
 Check output device, confirm headphones/speakers are still online
 == 建议先检查输出设备，确认耳机或扬声器仍在线
 
+Check players, map and ping, then double-click a server row or press the connect button at the bottom right to join.
+== 查看人数、地图和延迟，然后双击服务器行，或点击右下角的连接按钮进入。
+
 Check to cap the client update rate at 480 Hz to save power, which may increase input latency. Uncheck to restore unlimited updates (0).
 == 勾选后将客户端更新率限制为 480 Hz 以省电，输入延迟可能增加。取消勾选恢复不限（0）。
 
@@ -2674,6 +2674,9 @@ Choose a target, then set its color; entity lasers can follow team colors.
 
 Choose an asset
 == 选择资源
+
+Choose and join
+== 选择并加入
 
 Choose clan
 == 选择战队
@@ -2899,6 +2902,9 @@ Click again to find the next location.
 
 Click outside or press Esc to close
 == 点击外部或按 Esc 关闭
+
+Click Play to open the server browser and choose a map and server.
+== 点击「开始游戏」打开服务器浏览器，选择地图和服务器。
 
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == 「玩家」「分身」两个预览分别编辑各自的一套数据：皮肤、身体色、脚色、默认眼睛、名称和国家。「自定义颜色」打开后才使用身体与脚色；默认眼睛只在新加入服务器时应用。当前选中的预览决定改哪一套。
@@ -5258,6 +5264,12 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 灵动岛连接图标自定义颜色
 
+Dynamic Island edge glow rim opacity
+== 灵动岛边缘流光描边不透明度
+
+Dynamic Island edge glow rim thickness in percent of 1.35 px (temporary dev knob)
+== 灵动岛边缘流光描边粗细（占 1.35 px 的百分比，临时开发项）
+
 Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
 == 灵动岛边缘流光，0=关闭，1=切歌、收到通知或通关时亮起，2=常驻
 
@@ -5299,6 +5311,9 @@ Echo the text in chat window
 
 Edge glow
 == 边缘流光
+
+Edge glow opacity
+== 边缘流光不透明度
 
 Edge margin
 == 贴边边距
@@ -6548,6 +6563,9 @@ Filter full servers in browser
 Filter game type
 == 要筛选的游戏类型
 
+Filter maps
+== 筛选地图
+
 Filter out password protected servers in browser
 == 在浏览器中筛选掉受密码保护的服务器
 
@@ -6574,9 +6592,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == 被屏蔽词控制台颜色
-
-Find a map and join a server
-== 查找地图并加入服务器
 
 Find all ban records for the specified IP address
 == 查询指定 IP 的全部封禁记录
@@ -6637,6 +6652,9 @@ First finish
 
 First page in console
 == 控制台第一页
+
+First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
+== 首次启动新手引导状态：-1=未安排，0=待展示，1=已完成
 
 Fit view
 == 适配取景
@@ -7114,6 +7132,9 @@ Gameplay
 
 Gap aim rescue
 == 瞄缝救人
+
+Gap between server information and player chat in split chat view in pixels
+== 分栏聊天框中服务器信息与玩家聊天框之间的间距（像素）
 
 Gap between statusbar items
 == 状态栏项目之间的间隔
@@ -10598,6 +10619,9 @@ New random timeout code
 New tag
 == 新标签
 
+New to DDNet? Click Tutorial to join the official tutorial map and learn movement, hooking and the basics.
+== 初次接触 DDNet？点击「教学」进入官方教学地图，学习移动、钩子和基础操作。
+
 New version available
 == 有新版本可用
 
@@ -11287,9 +11311,6 @@ Open pie menu
 
 Open QmClient configuration file locations
 == 打开 QmClient 配置文件位置
-
-Open server browser
-== 打开服务器浏览器
 
 Open settings
 == 打开设置
@@ -12037,6 +12058,12 @@ Player already invited
 
 Player body color
 == 玩家身体颜色
+
+Player chat font size
+== 玩家聊天框字号
+
+Player chat font size in split chat view
+== 分栏聊天框中玩家聊天框的字号
 
 Player chat message
 == 玩家聊天消息
@@ -13766,6 +13793,9 @@ Replay list: loading ...
 Replay list: not loaded yet
 == 回放列表：尚未加载
 
+Replay onboarding guide
+== 重看新手引导
+
 Replay saved, camera path failed
 == 回放已保存，镜头路径导出失败
 
@@ -14552,6 +14582,9 @@ Search presets
 Search results
 == 搜索结果
 
+Search servers
+== 搜索服务器
+
 Search settings by title, feature, or keyword
 == 按标题、功能或关键字搜索设置
 
@@ -14801,9 +14834,6 @@ Server browser filter presets (JSON)
 Server browser filter string
 == 服务器浏览器筛选字符串
 
-Server browser guide
-== 服务器浏览器指南
-
 Server browser sort column
 == 服务器浏览器中的排序列
 
@@ -14830,6 +14860,12 @@ Server hostname (0.7 only)
 
 Server info
 == 服务器信息
+
+Server information font size
+== 服务器信息字号
+
+Server information font size in split chat view
+== 分栏聊天框中服务器信息的字号
 
 Server kick/spec votes are no longer actively moderated.
 == 服务器的踢人/旁观投票已不再由主动管理员模式接管
@@ -14878,6 +14914,9 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == 快速练习中服务器侧影子的不透明度（%）
+
+Server/chat gap
+== 服务器信息/聊天框间距
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == 轨迹线从武器位置按当前朝向和弹道规则外推，显示手枪引导线或忍者飞行路径；模式可选关闭、按住指定键显示或常显，颜色、线宽和透明度独立。它只做本地预测，不保证命中。
@@ -16457,6 +16496,9 @@ Skip
 Skip existing files
 == 跳过已存在的文件
 
+Skip guide
+== 跳过引导
+
 Skip render frames if waiting for previous frame during update cycle
 == 在更新周期期间，如果渲染周期需要等待前一个渲染周期完成，则跳过渲染周期
 
@@ -16793,6 +16835,12 @@ Spin pop
 Split main and dummy into different teams for solo-run sync
 == 本体和分身分别进队，方便开局 solo 同步（部分地图不好同步时使用）
 
+Split server and player chat
+== 服务器信息与玩家聊天框分栏
+
+Split server information and player chat into separate areas
+== 将服务器信息和玩家聊天框分为两个独立区域
+
 Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors.
 == 把导出视频按该时长分段。0 表示输出单个文件。分段会关闭 B 帧，保证拼接时不会因时间戳出错。
 
@@ -16919,6 +16967,9 @@ Start or resume recording the practice line
 Start playback of ghosts
 == 开始播放鬼影
 
+Start playing
+== 开始游戏
+
 Start recording
 == 开始录制
 
@@ -17032,6 +17083,9 @@ Steam not found
 
 Steam profile name
 ==  Steam 个人资料名称
+
+Step %d of %d
+== 步骤 %d / %d
 
 Sticky
 == 粘滞
@@ -17314,9 +17368,6 @@ Syncing
 
 Syncing remote stats
 == 正在同步远程统计
-
-System
-== 系统
 
 System default
 == 系统默认
@@ -17825,6 +17876,9 @@ Thanks for supporting QmClient
 That cfg file does not exist yet
 == 该 cfg 文件还不存在
 
+That is the basics. You can replay this guide later from Settings, General, Replay onboarding guide.
+== 以上就是基础操作。之后可在「设置 → 常规 → 重看新手引导」再次打开这份指南。
+
 The audio device couldn't be initialised.
 == 初始化音频设备失败。
 
@@ -18031,6 +18085,9 @@ This cfg execs itself and would loop forever
 
 This cfg runs
 == 此 cfg 运行的内容
+
+This client is built on DDNet. Take half a minute to learn how to find a server, try the tutorial and start playing.
+== 本客户端基于 DDNet 构建。花半分钟了解如何寻找服务器、试用教学并开始游戏。
 
 This connection cannot change names while connected. Reconnect with the saved names first.
 == 此连接不支持在线改名，请使用存档中的名字重新连接。
@@ -18710,6 +18767,9 @@ Try reselecting input device, confirm default mic or headset mic is online
 Try reselecting output device, confirm headphones/speakers are online
 == 建议重新选择输出设备，并确认耳机或扬声器仍在线
 
+Try the tutorial
+== 试试教学
+
 Try to change name near finish
 == 接近终点时尝试改名
 
@@ -18862,6 +18922,9 @@ Type a map name or choose one from the list.
 
 Type a map name or pick one below
 == 输入地图名，或在下方选择
+
+Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.
+== 在搜索框中输入地图名、服务器名或玩家名。输入 Beginner 或 Kobra 2 可以快速找到服务器。
 
 Type a word; results filter as you type across cards and config names.
 == 搜索框对卡片标题、功能名称、配置变量名和别名做实时匹配，输入即过滤结果；查询会忽略常见问句词，并支持按配置名直接定位。它不修改任何设置。
@@ -19469,6 +19532,9 @@ Use team colors for name plates
 Use Tee icons instead of circles
 == 用 Tee 图标代替圆圈
 
+Use the filters on the right to narrow the list by difficulty, type, country or community. Novice is a good start for new players.
+== 使用右侧的筛选，按难度、类型、国家或社区缩小列表范围。新玩家适合从新手难度开始。
+
 Use the mouse wheel on a hovered module to scale it by 5%
 == 将鼠标悬停在 HUD 模块上并滚动滚轮可按 5% 缩放
 
@@ -19985,6 +20051,9 @@ Website
 Welcome to DDRaceNetwork
 == 欢迎加入 DDRaceNetwork
 
+Welcome to QmClient
+== 欢迎使用 QmClient
+
 What level DDRace binding is set to (automatic, you don't need to use it).
 == DDRace 绑定设置为什么级别（这是自动的，你不需要使用它）
 
@@ -20320,6 +20389,9 @@ You and other player need to have started the map
 
 You and the other player must not be paused.
 == 你和对方都不能处于暂停状态，才能交换位置
+
+You are all set
+== 一切就绪
 
 You are already in the same team
 == 你们已经在同一队伍

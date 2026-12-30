@@ -398,9 +398,6 @@
 [Clan] %s
 == [Klan] %s
 
-\n## Find a server\n\nOpen Play from the start page and select Internet. Search by map or server name.\n\n## Narrow the list\n\nUse the map difficulty and category filters. If the list is empty, select Reset filter.\n\n## Join\n\nSelect a server and check its player count and ping. Press Enter after leaving the search box, or double-click the server row.
-== \n## Sunucu bulma\n\nBaşlangıç sayfasında 'Oyna'yı ve ardından 'İnternet'i seçin. Harita veya sunucu adına göre arayın.\n\n## Listeyi daraltma\n\nHarita zorluğu ve kategori filtrelerini kullanın. Liste boşsa 'Filtreyi sıfırla'yı seçin.\n\n## Katılma\n\nBir sunucu seçin ve oyuncu sayısı ile ping'i kontrol edin. Arama kutusundan çıktıktan sonra Enter'a basın veya sunucu satırına çift tıklayın.
-
 _ or ' ' = blank spacer
 == _ veya ' ' = boşluk
 
@@ -2549,6 +2546,9 @@ Check input device, system default mic, and mic permission first
 Check output device, confirm headphones/speakers are still online
 == Önce çıkış cihazını kontrol edin, kulaklıkların/hoparlörlerin hala çalıştığını onaylayın
 
+Check players, map and ping, then double-click a server row or press the connect button at the bottom right to join.
+== Oyuncuları, haritayı ve pingi kontrol edin, ardından bir sunucu satırına çift tıklayın veya katılmak için sağ alttaki bağlan düğmesine basın.
+
 Check to cap the client update rate at 480 Hz to save power, which may increase input latency. Uncheck to restore unlimited updates (0).
 == İşaretlerseniz güç tasarrufu için istemci güncelleme hızı 480 Hz ile sınırlanır; girdi gecikmesi artabilir. İşareti kaldırınca sınır kalkar (0).
 
@@ -2602,6 +2602,9 @@ Choose a target, then set its color; entity lasers can follow team colors.
 
 Choose an asset
 == Varlık seç
+
+Choose and join
+== Seç ve katıl
 
 Choose clan
 == Klan seç
@@ -2824,6 +2827,9 @@ Click again to find the next location.
 
 Click outside or press Esc to close
 == Dışarı tıkla veya kapatmak için Esc’ye bas
+
+Click Play to open the server browser and choose a map and server.
+== "Oyna" düğmesine tıklayarak sunucu tarayıcısını açın ve bir harita ile sunucu seçin.
 
 Click the "Player" or "Dummy" preview, type a name under "Your skin", then turn on "Custom colors" to pick "Body" and "Feet".
 == Oyuncu veya Dummy önizlemesine tıkla, skin alanına bir ad yaz, sonra Özel renkler seçeneğini açıp gövde ve ayak renklerini seç.
@@ -5135,6 +5141,12 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Dynamic Island özel bağlantı simge rengi
 
+Dynamic Island edge glow rim opacity
+== Dinamik Ada kenar parıltısı çerçeve opaklığı
+
+Dynamic Island edge glow rim thickness in percent of 1.35 px (temporary dev knob)
+== Dinamik Ada kenar parıltısı çerçeve kalınlığı, 1.35 px'in yüzdesi olarak (geçici geliştirme ayarı)
+
 Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
 == Dinamik Ada kenar parıltısı. 0=Kapalı, 1=Parça değiştiğinde, bildirim geldiğinde veya harita bittiğinde, 2=Her zaman
 
@@ -5176,6 +5188,9 @@ Echo the text in chat window
 
 Edge glow
 == Kenar parıltısı
+
+Edge glow opacity
+== Kenar parıltısı opaklığı
 
 Edge margin
 == Kenar boşluğu
@@ -6401,6 +6416,9 @@ Filter full servers in browser
 Filter game type
 == Oyun türünü filtrele
 
+Filter maps
+== Haritaları filtrele
+
 Filter out password protected servers in browser
 == Tarayıcıda şifre korumalı sunucuları filtrele
 
@@ -6427,9 +6445,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == Engellenen Kelime Konsol Rengi
-
-Find a map and join a server
-== Harita bul ve bir sunucuya katıl
 
 Find all ban records for the specified IP address
 == Belirtilen IP adresi için tüm yasak kayıtlarını bul
@@ -6484,6 +6499,9 @@ First finish
 
 First page in console
 == Konsolda ilk sayfa
+
+First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
+== İlk çalıştırma başlangıç kılavuzu durumu: -1=planlanmadı, 0=bekliyor, 1=tamamlandı
 
 Fit view
 == Görünümü sığdır
@@ -6949,6 +6967,9 @@ Gameplay
 
 Gap aim rescue
 == Boşluk nişanı kurtarma
+
+Gap between server information and player chat in split chat view in pixels
+== Bölünmüş sohbet görünümünde sunucu bilgileri ile oyuncu sohbeti arasındaki boşluk (piksel)
 
 Gap between statusbar items
 == Durum çubuğu öğeleri arasındaki boşluk
@@ -10349,6 +10370,9 @@ New preset name
 New random timeout code
 == Yeni rastgele zaman aşımı kodu
 
+New to DDNet? Click Tutorial to join the official tutorial map and learn movement, hooking and the basics.
+== DDNet'te yeni misiniz? "Eğitim"e tıklayarak resmî eğitim haritasına katılın; hareket, kanca ve temel becerileri öğrenin.
+
 New version available
 == Yeni sürüm mevcut
 
@@ -10999,9 +11023,6 @@ Open pie menu
 
 Open QmClient configuration file locations
 == Open QmClient configuration file locations
-
-Open server browser
-== Sunucu tarayıcısını aç
 
 Open settings
 == Ayarları aç
@@ -11737,6 +11758,12 @@ Player already invited
 
 Player body color
 == Oyuncu vücut rengi
+
+Player chat font size
+== Oyuncu sohbeti yazı boyutu
+
+Player chat font size in split chat view
+== Bölünmüş sohbet görünümünde oyuncu sohbeti yazı boyutu
 
 Player chat message
 == Oyuncu sohbet mesajı
@@ -13454,6 +13481,9 @@ Replay list: loading ...
 Replay list: not loaded yet
 == Tekrar listesi: henüz yüklenmedi
 
+Replay onboarding guide
+== Başlangıç kılavuzunu tekrar izle
+
 Replay saved, camera path failed
 == Tekrar kaydedildi, kamera yolu aktarılamadı
 
@@ -14213,6 +14243,9 @@ Search players or clans
 Search results
 == Arama sonuçları
 
+Search servers
+== Sunucu ara
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -14453,9 +14486,6 @@ Server browser filter presets (JSON)
 Server browser filter string
 == Sunucu tarayıcı filtre dizesi
 
-Server browser guide
-== Sunucu tarayıcısı kılavuzu
-
 Server browser sort column
 == Sunucu tarayıcı sıralama sütunu
 
@@ -14482,6 +14512,12 @@ Server hostname (0.7 only)
 
 Server info
 == Sunucu bilgisi
+
+Server information font size
+== Sunucu bilgisi yazı boyutu
+
+Server information font size in split chat view
+== Bölünmüş sohbet görünümünde sunucu bilgisi yazı boyutu
 
 Server kick/spec votes are no longer actively moderated.
 == Sunucu atma/seyirci oyları artık aktif olarak yönetilmiyor.
@@ -14530,6 +14566,9 @@ Server-dependent
 
 Server-side ghost opacity during fast practice (%)
 == Hızlı pratik sırasında sunucu tarafı hayalet opaklığı (%)
+
+Server/chat gap
+== Sunucu/sohbet boşluğu
 
 Set "Display mode" to "Show on key" or "Always show", then pick "Pistol guide line" and "Predict ninja path", plus color, "Line width" and "Opacity".
 == Görüntüleme modunu tuşla göster veya her zaman göster yap, tabanca kılavuz çizgisi ile ninja yol tahminini seç, renk, çizgi kalınlığı ve saydamlığı ayarla.
@@ -16100,6 +16139,9 @@ Skip
 Skip existing files
 == Mevcut dosyaları atla
 
+Skip guide
+== Kılavuzu atla
+
 Skip render frames if waiting for previous frame during update cycle
 == Güncelleme döngüsü sırasında önceki kare bekleniyorsa oluşturma karelerini atla
 
@@ -16433,6 +16475,12 @@ Spin pop
 Split main and dummy into different teams for solo-run sync
 == Ana karakter ve kuklayı solo koşu senkronizasyonu için farklı takımlara dağıtır
 
+Split server and player chat
+== Sunucu ve oyuncu sohbetini ayır
+
+Split server information and player chat into separate areas
+== Sunucu bilgilerini ve oyuncu sohbetini ayrı alanlara böl
+
 Split the exported video into segments of this length. 0 writes a single file. Segments disable B-frames so they can be joined without timestamp errors.
 == Dışa aktarılan videoyu bu uzunlukta bölümlere ayırır. 0 tek dosya yazar. Bölümler B kareleri kapatır, böylece zaman damgası hatası olmadan birleştirilebilir.
 
@@ -16559,6 +16607,9 @@ Start or resume recording the practice line
 Start playback of ghosts
 == Hayaletlerin oynatımını başlat
 
+Start playing
+== Oyuna başla
+
 Start recording
 == Kaydı başlat
 
@@ -16666,6 +16717,9 @@ Steam not found
 
 Steam profile name
 == Steam profil adı
+
+Step %d of %d
+== Adım %d / %d
 
 Still free after %d sponsors. Take a look?
 == Bizi %d destekçi ayakta tutuyor. Bakmak ister misin?
@@ -16933,9 +16987,6 @@ Syncing
 
 Syncing remote stats
 == Uzak istatistikler senkronize ediliyor
-
-System
-== Sistem
 
 System default
 == Sistem varsayılanı
@@ -17426,6 +17477,9 @@ Thanks for supporting QmClient
 That cfg file does not exist yet
 == Bu cfg dosyası henüz yok
 
+That is the basics. You can replay this guide later from Settings, General, Replay onboarding guide.
+== Temeller bu kadar. Bu kılavuzu daha sonra "Ayarlar → Genel → Başlangıç kılavuzunu tekrar izle" bölümünden tekrar açabilirsiniz.
+
 The audio device couldn't be initialised.
 == Ses cihazı başlatılamadı.
 
@@ -17632,6 +17686,9 @@ This cfg execs itself and would loop forever
 
 This cfg runs
 == Bu cfg şunu çalıştırır
+
+This client is built on DDNet. Take half a minute to learn how to find a server, try the tutorial and start playing.
+== Bu istemci DDNet temellidir. Bir sunucuyu nasıl bulacağınızı, eğitimi nasıl deneyeceğinizi ve oyuna nasıl başlayacağınızı öğrenmek için yarım dakika ayırın.
 
 This connection cannot change names while connected. Reconnect with the saved names first.
 == Bu bağlantıda bağlıyken ad değiştirilemez. Önce kayıtlı adlarla yeniden bağlanın.
@@ -18296,6 +18353,9 @@ Try reselecting input device, confirm default mic or headset mic is online
 Try reselecting output device, confirm headphones/speakers are online
 == Çıkış cihazını yeniden seçmeyi deneyin, kulaklıkların/hoparlörlerin çevrimiçi olduğunu onaylayın
 
+Try the tutorial
+== Eğitimi dene
+
 Try to change name near finish
 == Bitişe yakın isim değiştirmeyi dene
 
@@ -18448,6 +18508,9 @@ Type a map name or choose one from the list.
 
 Type a map name or pick one below
 == Harita adı yazın veya aşağıdan seçin
+
+Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.
+== Arama kutusuna bir harita, sunucu veya oyuncu adı yazın. Hızlıca sunucu bulmak için Beginner veya Kobra 2'yi deneyin.
 
 Type a word; results filter as you type across cards and config names.
 == Bir sözcük yazın; yazdıkça sonuçlar kartlar ve yapılandırma adları arasında filtrelenir.
@@ -19037,6 +19100,9 @@ Use team colors for name plates
 Use Tee icons instead of circles
 == Daireler yerine Tee simgeleri kullan
 
+Use the filters on the right to narrow the list by difficulty, type, country or community. Novice is a good start for new players.
+== Listeyi zorluk, tür, ülke veya topluluğa göre daraltmak için sağdaki filtreleri kullanın. Yeni oyuncular için Acemi iyi bir başlangıçtır.
+
 Use the mouse wheel on a hovered module to scale it by 5%
 == Üzerine gelinen bir modülü fare tekerleği ile %5 oranında ölçeklendir
 
@@ -19535,6 +19601,9 @@ Website
 Welcome to DDRaceNetwork
 == DDRaceNetwork'e Hoş Geldiniz
 
+Welcome to QmClient
+== QmClient'a hoş geldiniz
+
 What level DDRace binding is set to (automatic, you don't need to use it).
 == DDRace bağlamasının hangi seviyeye ayarlandığı (otomatiktir, kullanmanız gerekmez).
 
@@ -19858,6 +19927,9 @@ You and other player need to have started the map
 
 You and the other player must not be paused.
 == Siz ve diğer oyuncu duraklatılmış olmamalısınız.
+
+You are all set
+== Her şey hazır
 
 You are already in the same team
 == Zaten aynı takımdasınız

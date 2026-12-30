@@ -970,6 +970,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - **唯一实现**：`qm_first_launch::ResolveMetrics` / `ContentWidth` / `ToggleTextWidth` / `TextLineSpacing` / `BuildLayout`（`src/game/client/components/qmclient/first_launch_ui.h`）负责全部几何与测量；欢迎页专用尺寸集中在 `ui_token::first_launch`（`UiTokens.h`），通用间距取 `ui_token::spacing` / `ui_token::settings`。页面入口 `CMenus::RenderQmFirstLaunchPopup`（`src/game/client/components/qmclient/menus_qmclient_first_launch.cpp`）：外壳用 `ui_widget::DrawSecondaryPanelChrome` 与二级面板共享遮罩、模糊、主题表面和静态边框；上下文用 `CMenus::SettingsUiContext` 并统一挂 `PanelTheme`；段落测量与绘制用 `MeasureSettingsParagraph` / `DrawSettingsParagraph`；控件复用 `ui_widget::{InputField, ToggleInput, DrawToggle, PrimaryButton, SecondaryButton}` 与 `CScrollRegion`；次级文字取 `ui_token::color::TEXT_SECONDARY.a`，控件底取 `ResolveConfiguredControlSurface`。
 - **禁止的反面写法**：在 `RenderPopupFullscreen` 里用 `DoButton_Menu` / `DoButton_CheckBox` 和硬编码 `VSplitLeft(60)` / `VMargin(80)` 拼页面；给欢迎页卡片使用任何投影阴影（本客户端 UI 无阴影风格）；在标题下加装饰横条；多行文字不设行距或测量与绘制用两套行距；用配置 tooltip 承载昵称传输说明（它会盖住昵称输入框，应改用开关下方的常显说明）；把说明文案写成不可换行的固定高度；输入框或开关挤到卡片外；窄视口下按钮互相重叠或被卡片裁掉。
 
+### 3.27 新手引导遮罩（Onboarding tour）
+
+- **定义**：首次启动新用户完成欢迎页后展示的分步新手导览：全屏压暗并把当前目标控件留在矩形聚光孔内，说明卡片按目标空间自动避让（右侧/左侧/下方/上方优先，空间不足时停靠可视区），卡片含步骤序号、关闭（跳过）、上一步/下一步/完成与进度步骤表。步骤可跨开始页与服务器浏览器，翻页时同步切换页面与筛选页签；完成或跳过写回 `qm_onboarding_done`，已有用户保持 `-1` 不自动弹出，可从设置通用卡重看。
+- **唯一实现**：纯布局与锚点 `qm_onboarding::ResolveMetrics` / `ContentWidth` / `BuildLayout`（`src/game/client/components/qmclient/onboarding_ui.h`）；步骤表 `qm_onboarding::STEPS` 与页面锚点 `SAnchors` 同文件；尺寸集中在 `ui_token::onboarding`（`UiTokens.h`）；状态机与渲染入口 `CMenus::StartQmOnboarding` / `UpdateQmOnboarding` / `SubmitQmOnboardingOverlay` / `RenderQmOnboardingOverlay`（`src/game/client/components/qmclient/menus_qmclient_onboarding.cpp`），走透明壳弹层 `m_TransparentShell` 阻断底层指针与滚动，卡片复用 `ui_widget::{IconButton, SecondaryButton, PrimaryButton}` 与 `DrawSettingsParagraph`，页面锚点由 `RenderStartMenuImpl` / `RenderServerbrowser` / `RenderServerbrowserStatusBox` 写入。
+- **禁止的反面写法**：把引导内容写成公告弹窗里的 Markdown 静态页面；在 `RenderPopupFullscreen` 里用一屏文本替代聚光与锚点；在引导激活时仍让底层页面消费 Esc/Enter/方向键或连接服务器；把目标矩形、卡片宽高、间距硬编码在渲染函数里而不进纯布局与 `ui_token::onboarding`；无法定位目标时把卡片画到屏幕外；把升级前已有用户默认设为会自动弹出（应保持 `qm_onboarding_done = -1`）。
+
 ## 四、后续更新维护协议
 
 1. **新增或重构组件/Token 时必须同轮更新本文件。** 每次在 `src/game/client/QmUi/` 新增、重构或废弃通用组件、布局原语、行级模式或 `ui_token::` 命名空间，必须在同一次 Git 提交内按「标题（英文名） / 一句话定义 / 唯一实现 / 禁止的反面写法」四项格式增删改对应条目，缺一项视为未完成。

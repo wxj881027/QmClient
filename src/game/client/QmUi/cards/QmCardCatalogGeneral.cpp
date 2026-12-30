@@ -213,6 +213,13 @@ namespace qm_card_catalog
 			Out.m_Render = [pMenus, GeneralMetrics, GeneralThemeListHeight](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
 				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClSkipStartMenu, "general-skip-main-menu", Localize("Skip the main menu"), &g_Config.m_ClSkipStartMenu, GeneralMetrics.m_LineHeight);
+				CUIRect OnboardingRow;
+				if(Flow.Control("general-onboarding", GeneralMetrics.m_ButtonHeight, OnboardingRow))
+				{
+					static CButtonContainer s_OnboardingButton;
+					if(pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_GENERAL, -1, -1, &s_OnboardingButton, "general-onboarding", Localize("Replay onboarding guide"), 0, &OnboardingRow, GeneralMetrics))
+						pMenus->StartQmOnboarding();
+				}
 				CUIRect ThemeList;
 				if(Flow.Control("general-theme-list", GeneralThemeListHeight, ThemeList, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
 					pMenus->RenderThemeSelection(ThemeList, &GeneralMetrics);
