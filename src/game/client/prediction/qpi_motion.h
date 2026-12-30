@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 // 同一拍内松键或反打会重新计算整个预览。从已画出的位置接向新的刹车终点，
 // 只重排这一物理段的剩余路程，抵达终点后不留偏移。发包、物理和瞄准都不使用这里的结果。
@@ -199,32 +200,87 @@ public:
 // 不移动物理端点，不跨入下一段，也不用画面坐标决定实际输入。
 class CQpiFlightMotion
 {
+public:
+	// 是否已有可复用的预测世界与两人起点是否相同无关。快照、聊天等都会撤销前者。
+	struct SOrigin
+	{
+		vec2 m_Position{};
+		vec2 m_Velocity{};
+		vec2 m_HookPosition{};
+		vec2 m_HookDirection{};
+		int m_HookState = 0;
+		int m_HookTick = 0;
+		int m_Target = -1;
+		int m_Jumped = 0;
+		int m_Direction = 0;
+		int m_Weapon = 0;
+		int m_TuneZone = 0;
+
+		bool operator==(const SOrigin &) const = default;
+		static SOrigin Read(const CCharacterCore &Core, int TuneZone)
+		{
+			return {Core.m_Pos, Core.m_Vel, Core.m_HookPos, Core.m_HookDir, Core.m_HookState, Core.m_HookTick,
+				Core.HookedPlayer(), Core.m_Jumped, Core.m_Direction, Core.m_ActiveWeapon, TuneZone};
+		}
+	};
+	struct SStep
+	{
+		bool m_RegularFree = false;
+		bool m_PreviewFree = false;
+		SOrigin m_Local{};
+		SOrigin m_Partner{};
+	};
+	struct SSample
+	{
+		vec2 m_Position;
+		std::optional<vec2> m_Velocity;
+	};
+
+private:
+	struct SEndpoint
+	{
+		vec2 m_Position{};
+		vec2 m_Velocity{};
+
+		bool operator==(const SEndpoint &) const = default;
+		static SEndpoint Read(const CNetObj_CharacterCore &Core)
+		{
+			return {vec2(Core.m_X, Core.m_Y), vec2(Core.m_VelX, Core.m_VelY) / 256.0f};
+		}
+	};
 	struct STrack
 	{
 		int m_FromTick = -1;
-		vec2 m_From{};
-		vec2 m_To{};
+		SEndpoint m_From;
+		SEndpoint m_To;
 		bool m_Contact = false;
 		float m_Intra = -1.0f;
 		vec2 m_Position{};
 		float m_AnchorIntra = -1.0f;
-		vec2 m_Anchor{};
+		SEndpoint m_Anchor;
 
-		vec2 Sample(int FromTick, bool Contact, bool Retarget, float Intra, vec2 Raw, vec2 From, vec2 To)
+		float Progress(float Intra) const { return (Intra - m_AnchorIntra) / (1.0f - m_AnchorIntra); }
+		vec2 Velocity(float Intra) const
 		{
-			// 提前量不足一拍时，同一段先在预览里画，余下部分才由常规区间画完。
-			// 跨过区间、时间回拨或服务器修正时，立即舍弃旧锚点。
+			return m_AnchorIntra < 0.0f ? mix(m_From.m_Velocity, m_To.m_Velocity, Intra) :
+						      mix(m_Anchor.m_Velocity, m_To.m_Velocity, Progress(Intra));
+		}
+
+		SSample Sample(int FromTick, bool Contact, bool Retarget, float Intra, vec2 Raw, SEndpoint From, SEndpoint To)
+		{
 			if(m_FromTick != FromTick || m_From != From || Intra < m_Intra)
 				m_AnchorIntra = -1.0f;
 			else if(m_To != To)
 			{
-				m_AnchorIntra = -1.0f;
 				if(Retarget && (Contact || m_Contact) && m_Intra >= 0.0f && m_Intra < 1.0f &&
-					length_squared(m_To - To) < CCharacterCore::PhysicalSize() * CCharacterCore::PhysicalSize())
+					length_squared(m_To.m_Position - To.m_Position) < CCharacterCore::PhysicalSize() * CCharacterCore::PhysicalSize())
 				{
+					// 重瞄也会改变漂移镜头与拖尾使用的速度。重新接续时保留上一帧实际可见的两个值。
+					m_Anchor = {m_Position, Velocity(m_Intra)};
 					m_AnchorIntra = m_Intra;
-					m_Anchor = m_Position;
 				}
+				else
+					m_AnchorIntra = -1.0f;
 			}
 			m_FromTick = FromTick;
 			m_From = From;
@@ -233,8 +289,13 @@ class CQpiFlightMotion
 			m_Intra = Intra;
 			if(Intra >= 1.0f)
 				m_AnchorIntra = -1.0f;
-			m_Position = m_AnchorIntra < 0.0f ? Raw : mix(m_Anchor, To, (Intra - m_AnchorIntra) / (1.0f - m_AnchorIntra));
-			return m_Position;
+			if(m_AnchorIntra < 0.0f)
+			{
+				m_Position = Raw;
+				return {Raw, std::nullopt};
+			}
+			m_Position = mix(m_Anchor.m_Position, To.m_Position, Progress(Intra));
+			return {m_Position, Velocity(Intra)};
 		}
 	};
 
@@ -242,16 +303,10 @@ class CQpiFlightMotion
 	int m_Tick = -1;
 	int m_Local = -1;
 	int m_Partner = -1;
-	bool m_Retarget = false;
 	bool m_Contact = false;
+	SStep m_Step;
 
 public:
-	struct SStep
-	{
-		bool m_FreeMovement;
-		bool m_SameRegular;
-	};
-
 	void Reset()
 	{
 		m_Tick = -1;
@@ -262,34 +317,43 @@ public:
 		}
 	}
 
-	void Publish(int Tick, int Local, int Partner, bool Contact, SStep Step)
+	void Publish(int Tick, int Local, int Partner, bool Contact, const SStep &Step)
 	{
-		if(!Step.m_FreeMovement || Local < 0 || Partner < 0 || Local == Partner)
+		if(!Step.m_RegularFree || Local < 0 || Partner < 0 || Local == Partner)
 		{
 			Reset();
 			return;
 		}
-		if(Local != m_Local || Partner != m_Partner || Tick < m_Tick || static_cast<int64_t>(Tick) > static_cast<int64_t>(m_Tick) + 1)
+		const bool SameTick = Tick == m_Tick;
+		if(Local != m_Local || Partner != m_Partner || Tick < m_Tick || static_cast<int64_t>(Tick) > static_cast<int64_t>(m_Tick) + 1 ||
+			(SameTick && (m_Step.m_Local != Step.m_Local || m_Step.m_Partner != Step.m_Partner)))
 			Reset();
-		m_Retarget = Step.m_SameRegular && Tick == m_Tick;
 		m_Tick = Tick;
 		m_Local = Local;
 		m_Partner = Partner;
 		m_Contact = Contact;
+		m_Step = Step;
+		if(!Step.m_PreviewFree)
+		{
+			// 下一段将碰墙或冻结，只停用该段。上一段仍可能在常规插值区间收尾。
+			for(auto &Track : m_aTracks)
+				if(Track.m_FromTick == Tick)
+					Track.m_FromTick = -1;
+		}
 	}
 
-	vec2 Sample(int Id, bool Ahead, float Intra, vec2 Raw, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To)
+	SSample Sample(int Id, bool Ahead, float Intra, vec2 Raw, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To)
 	{
 		if(m_Tick < 0 || (Id != m_Local && Id != m_Partner))
-			return Raw;
+			return {Raw, std::nullopt};
 		auto &Track = m_aTracks[Id == m_Local ? 0 : 1];
 		const int FromTick = m_Tick - int(!Ahead);
-		if(!Ahead && (Track.m_FromTick != FromTick || Track.m_AnchorIntra < 0.0f))
+		if((Ahead && !m_Step.m_PreviewFree) || (!Ahead && (Track.m_FromTick != FromTick || Track.m_AnchorIntra < 0.0f)))
 		{
 			Track.m_FromTick = -1;
-			return Raw;
+			return {Raw, std::nullopt};
 		}
-		return Track.Sample(FromTick, m_Contact, Ahead && m_Retarget, Intra, Raw, vec2(From.m_X, From.m_Y), vec2(To.m_X, To.m_Y));
+		return Track.Sample(FromTick, m_Contact, Ahead, Intra, Raw, SEndpoint::Read(From), SEndpoint::Read(To));
 	}
 };
 

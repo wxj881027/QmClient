@@ -692,6 +692,18 @@ void CGameClient::OnConsoleInit()
 	m_pStorage = Kernel()->RequestInterface<IStorage>();
 	m_pDemoPlayer = Kernel()->RequestInterface<IDemoPlayer>();
 #if defined(CONF_QMCLIENT_TEST_STORAGE)
+	// 后台桌面的双人飞行回归不使用系统键鼠。只向本机隔离服送入真实的按下或松开事件。
+	m_pConsole->Register("qm_test_pair_hook", "i[pressed]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUser) {
+		auto &Game = *static_cast<CGameClient *>(pUser);
+		const NETADDR *pPeer = Game.Client()->ServerAddress();
+		if(!pPeer || pPeer->type != NETTYPE_IPV4 || pPeer->ip[0] != 127 || pPeer->ip[1] || pPeer->ip[2] || pPeer->ip[3] != 1 ||
+			Game.Client()->State() != IClient::STATE_ONLINE || !Game.PredictDummy() || Game.m_Snap.m_LocalClientId < 0)
+			return;
+		const bool Pressed = pResult->GetInteger(0) != 0;
+		Game.m_Controls.m_aMousePos[g_Config.m_ClDummy] = vec2(0, 160);
+		Game.m_Controls.ClampMousePos();
+		Game.Console()->ExecuteLineStroked(Pressed, "+hook", IConsole::CLIENT_ID_UNSPECIFIED);
+		log_info("qm/test", "pair_hook=%d local=%d slot=%d tick=%d", (int)Pressed, Game.m_Snap.m_LocalClientId, g_Config.m_ClDummy, Game.Client()->PredGameTick(g_Config.m_ClDummy)); }, this, "Press or release hook in the loopback pair flight test");
 	// 仅隔离测试构建可注入。固定种子、尺寸和分布，不消耗游戏中的随机数。
 	m_pConsole->Register("qm_test_particles", "i[count]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUser) {
 		auto &Game = *static_cast<CGameClient *>(pUser);
@@ -2136,28 +2148,26 @@ int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
 vec2 CGameClient::DummyHammerDirection()
 {
 	const int DummyId = m_aLocalIds[!g_Config.m_ClDummy];
-	vec2 Dir = m_LocalInputPos - m_Predictions.Current(DummyId).m_Pos;
-	// 直接开火发生在输入拍推进之前。QPI 的显示提前量、冻结延迟和上一帧插值都不能改变锤子的方向。
-	if(m_Snap.m_LocalClientId >= 0 && Predict() && PredictDummy())
+	const int LocalId = m_Snap.m_LocalClientId;
+	if(LocalId >= 0 && Predict() && PredictDummy())
 	{
 		const int Snapshot = Client()->GameTick(g_Config.m_ClDummy);
-		const int Origin = Client()->PredGameTick(g_Config.m_ClDummy) - 1;
-		const bool Precision = !m_IsDummySwapping && QpiActive();
-		CGameWorld *pWorld = nullptr;
-		if(Precision && Origin == Snapshot && m_GameWorld.GameTick() == Snapshot)
-			pWorld = &m_GameWorld;
-		else if((Precision && m_PredictedTick == Origin && m_PredictedWorld.GameTick() == Origin && Origin >= Snapshot) ||
-			(m_NewTick && m_PredictedWorld.GameTick() > Snapshot))
-			pWorld = &m_PredictedWorld;
-		if(pWorld)
+		if(!m_IsDummySwapping && QpiActive())
 		{
-			const CCharacter *pLocalChar = pWorld->GetCharacterById(m_Snap.m_LocalClientId);
-			const CCharacter *pDummyChar = pWorld->GetCharacterById(DummyId);
+			const int Origin = Client()->PredGameTick(g_Config.m_ClDummy) - 1;
+			if(const auto Direction = QpiPairDirection(LocalId, DummyId, Origin, Snapshot, m_PredictedTick, m_GameWorld, m_PredictedWorld))
+				return *Direction;
+			return m_Predictions.Current(LocalId).m_Pos - m_Predictions.Current(DummyId).m_Pos;
+		}
+		if(m_NewTick && m_PredictedWorld.GameTick() > Snapshot)
+		{
+			const CCharacter *pLocalChar = m_PredictedWorld.GetCharacterById(LocalId);
+			const CCharacter *pDummyChar = m_PredictedWorld.GetCharacterById(DummyId);
 			if(pLocalChar && pDummyChar)
-				Dir = pLocalChar->Core()->m_Pos - pDummyChar->Core()->m_Pos;
+				return pLocalChar->Core()->m_Pos - pDummyChar->Core()->m_Pos;
 		}
 	}
-	return Dir;
+	return m_LocalInputPos - m_Predictions.Current(DummyId).m_Pos;
 }
 
 bool CGameClient::GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const CNetObj_PlayerInput *pDummyInputData, const CCharacter *pDummyChar, int LocalTee, int DummyTee) const
@@ -6321,18 +6331,30 @@ void CGameClient::OnPredict()
 				      !pPreview->Core()->MoveRestrictions() && !pPreview->Core()->m_Colliding;
 		const CQpiMotion::SFloor Floor{&m_Collision, CanSlide ? float(pPreview->Core()->m_Tuning.m_Gravity) : 0.0f};
 		// 只给能自由移动的两名本地角色保留接续点。受限、冻结、传送或换区时用实际坐标。
-		const auto FreeMovement = [](const CCharacter *pFrom, const CCharacter *pTo) {
-			const auto Free = [](const CCharacter &Player) {
-				const auto &Core = *Player.Core();
-				return !Player.IsPredictedDead() && !Player.m_FreezeTime && !Core.m_IsInFreeze && !Core.m_LiveFrozen &&
-				       !Core.m_DeepFrozen && !Core.m_FreezeEnd && !Core.m_Colliding && !Core.MoveRestrictions() && Core.m_ActiveWeapon != WEAPON_NINJA;
-			};
-			return pFrom && pTo && Free(*pFrom) && Free(*pTo) && pFrom->GetOverriddenTuneZone() == pTo->GetOverriddenTuneZone() &&
+		const auto Free = [](const CCharacter *pPlayer) {
+			if(!pPlayer || pPlayer->IsPredictedDead() || pPlayer->m_FreezeTime)
+				return false;
+			const auto &Core = *pPlayer->Core();
+			return !Core.m_IsInFreeze && !Core.m_LiveFrozen && !Core.m_DeepFrozen && !Core.m_FreezeEnd &&
+			       !Core.m_Colliding && !Core.MoveRestrictions() && Core.m_ActiveWeapon != WEAPON_NINJA;
+		};
+		const auto FreeStep = [&](const CCharacter *pFrom, const CCharacter *pTo) {
+			return Free(pTo) && pFrom->GetOverriddenTuneZone() == pTo->GetOverriddenTuneZone() &&
 			       pTo->m_PrevPos == pFrom->Core()->m_Pos && length_squared(pTo->Core()->m_Pos - pTo->m_PrevPos) < CCharacterCore::PhysicalSize() * CCharacterCore::PhysicalSize();
 		};
 		const int PartnerId = m_aLocalIds[DummyTee];
-		const bool FreePair = WithDummy && Context.m_AntiPingPlayers && PartnerId >= 0 && FreeMovement(pRegular, pPreview) &&
-				      FreeMovement(m_PredictedWorld.GetCharacterById(PartnerId), m_FastInputWorld.GetCharacterById(PartnerId));
+		CQpiFlightMotion::SStep Flight;
+		if(WithDummy && Context.m_AntiPingPlayers && PartnerId >= 0 && Free(pRegular))
+		{
+			const auto *pPartner = m_PredictedWorld.GetCharacterById(PartnerId);
+			if(Free(pPartner))
+			{
+				Flight.m_RegularFree = true;
+				Flight.m_PreviewFree = FreeStep(pRegular, pPreview) && FreeStep(pPartner, m_FastInputWorld.GetCharacterById(PartnerId));
+				Flight.m_Local = CQpiFlightMotion::SOrigin::Read(*pRegular->Core(), pRegular->GetOverriddenTuneZone());
+				Flight.m_Partner = CQpiFlightMotion::SOrigin::Read(*pPartner->Core(), pPartner->GetOverriddenTuneZone());
+			}
+		}
 		m_QpiFrame.Publish(FinalTickRegular, LocalId, m_InputPreview.m_AllPlayers, [&](int Id, CQpiFrame::SCharacter &Future) {
 			const auto *pChar = m_FastInputWorld.GetCharacterById(Id);
 			const auto &Core = *pChar->Core();
@@ -6342,7 +6364,7 @@ void CGameClient::OnPredict()
 			Future.m_Effects = SSceneCharacterEffects::Capture(Core);
 			Future.m_Frozen = pChar->m_FreezeTime != 0;
 			Future.m_Dead = pChar->IsPredictedDead();
-			Future.m_TuneZone = pChar->GetOverriddenTuneZone(); }, CanSlide ? pRegular->Core() : nullptr, CanSlide ? pRegular->GetOverriddenTuneZone() : -1, Floor, {FreePair, SameRegularTick});
+			Future.m_TuneZone = pChar->GetOverriddenTuneZone(); }, CanSlide ? pRegular->Core() : nullptr, CanSlide ? pRegular->GetOverriddenTuneZone() : -1, Floor, Flight);
 		const int Delay = m_InputPreview.m_FreezeDelay;
 		auto Freeze = pRegular ? CQpiClock::SFreezeSample::Capture(*pRegular) : CQpiClock::SFreezeSample{};
 		const auto *pExtra = Delay > 0 && Freeze.m_Remaining > 0 ? m_ExtraPredictedWorld.GetCharacterById(LocalId) : nullptr;
@@ -7853,8 +7875,13 @@ void CGameClient::UpdateRenderedCharacters()
 			else if(pQpi)
 				Pos.x = m_QpiFrame.RegularX(Phase.m_Intra, Pos.x, Frame.m_Prev, Frame.m_Cur, m_QpiClock.PresentationOffset(0.0f));
 		}
-		if(pQpi && Local)
-			Pos = m_QpiFrame.FlightPosition(i, Phase, Pos, Frame.m_Prev, Frame.m_Cur);
+		if(pQpi && Local && !Pose)
+		{
+			const auto Sample = m_QpiFrame.FlightSample(i, Phase, Pos, Frame.m_Prev, Frame.m_Cur);
+			Pos = Sample.m_Position;
+			if(Sample.m_Velocity)
+				m_Scene.PublishFlightVelocity(i, Phase.m_Intra, *Sample.m_Velocity);
+		}
 		if(FollowLocal)
 			m_LocalCharacterPos = Pos;
 		m_Scene.PublishPosition(i, Pos, pPracticeChar != nullptr);

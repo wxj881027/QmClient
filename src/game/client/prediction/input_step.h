@@ -5,6 +5,29 @@
 #include "gameworld.h"
 #include "pre_input_history.h"
 
+#include <optional>
+
+// 直接输入发生在世界向前走一拍之前。长帧跨过多拍时只取已经发布的最近共同起点，
+// 不使用包含下一锤的预览，也不能把画面里已提前的主号与常规拍的分身相减。
+inline std::optional<vec2> QpiPairDirection(int Local, int Partner, int Origin, int SnapshotTick, int PublishedTick, CGameWorld &Snapshot, CGameWorld &Regular)
+{
+	const auto Read = [Local, Partner](CGameWorld &World) -> std::optional<vec2> {
+		const auto *pLocal = World.GetCharacterById(Local);
+		const auto *pPartner = World.GetCharacterById(Partner);
+		if(!pLocal || !pPartner || pLocal == pPartner)
+			return std::nullopt;
+		return pLocal->Core()->m_Pos - pPartner->Core()->m_Pos;
+	};
+	if(PublishedTick > SnapshotTick && PublishedTick <= Origin && Regular.GameTick() == PublishedTick)
+	{
+		if(const auto Direction = Read(Regular))
+			return Direction;
+	}
+	if(SnapshotTick >= 0 && Snapshot.GameTick() == SnapshotTick && SnapshotTick <= Origin)
+		return Read(Snapshot);
+	return std::nullopt;
+}
+
 // 只在一次模拟调用内借用输入页。直接输入、预测输入和同拍对照分支共享已经排好序的记录，
 // 角色指针则必须从各自世界重新取得。消息改写或玩家离开时版本号使旧引用立即失效。
 class CPreInputPlayback

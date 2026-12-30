@@ -418,7 +418,7 @@ TEST(QpiFlight, LatePullReplacesOnlyTheUnseenPartOfBothPaths)
 	CQpiFrame Frame;
 	constexpr int Main = 1;
 	constexpr int Partner = 0;
-	const auto Publish = [&](int Tick, bool Pull, bool Resume) {
+	const auto Publish = [&](int Tick, bool Pull) {
 		Frame.Begin(Tick, Main, Partner);
 		Frame.Track(Main, -1, -1, Pull ? Partner : -1, -1, -1);
 		Frame.Track(Partner, -1, -1, -1, -1, -1);
@@ -426,7 +426,7 @@ TEST(QpiFlight, LatePullReplacesOnlyTheUnseenPartOfBothPaths)
 			Out.m_Core.m_X = Id == Main ? 84 : 112;
 			Out.m_Core.m_Y = Id == Main ? (Pull ? 88 : 96) : (Pull ? 102 : 106);
 		},
-			nullptr, -1, {}, {true, Resume});
+			nullptr, -1, {}, {true, true});
 	};
 	const auto Draw = [&](int Id, float Progress) {
 		CNetObj_CharacterCore From{};
@@ -434,20 +434,21 @@ TEST(QpiFlight, LatePullReplacesOnlyTheUnseenPartOfBothPaths)
 		From.m_Y = Id == Main ? 100 : 112;
 		const auto &To = Frame.Select(Id, false).m_pCharacter->m_Core;
 		const auto Raw = mix(vec2(From.m_X, From.m_Y), vec2(To.m_X, To.m_Y), Progress);
-		return Frame.FlightPosition(Id, {Progress, true}, Raw, From, To);
+		return Frame.FlightSample(Id, {Progress, true}, Raw, From, To).m_Position;
 	};
-	Publish(120, false, false);
+	Publish(120, false);
 	const auto Before = Draw(Main, 0.75f);
 	const auto BeforePartner = Draw(Partner, 0.75f);
 	ASSERT_EQ(Before, vec2(83, 97));
 	ASSERT_EQ(BeforePartner, vec2(111, 107.5f));
-	Publish(120, true, true);
+	Frame.OnSnapshot();
+	Publish(120, true);
 	EXPECT_EQ(Draw(Main, 0.75f), Before);
 	EXPECT_EQ(Draw(Partner, 0.75f), BeforePartner);
 	EXPECT_EQ(Draw(Main, 0.875f), vec2(83.5f, 92.5f));
 	EXPECT_EQ(Draw(Partner, 0.875f), vec2(111.5f, 104.75f));
 	// 同拍又松开，接续自真正画过的位置。没有新输入的重复绘制不多走一步。
-	Publish(120, false, true);
+	Publish(120, false);
 	EXPECT_EQ(Draw(Main, 0.875f), vec2(83.5f, 92.5f));
 	EXPECT_EQ(Draw(Main, 0.875f), vec2(83.5f, 92.5f));
 	EXPECT_EQ(Draw(Partner, 0.875f), vec2(111.5f, 104.75f));
@@ -461,16 +462,17 @@ TEST(QpiFlight, PartialPreviewFinishesOnTheMatchingRegularSegmentWithoutCarrying
 	CNetObj_CharacterCore Start{};
 	CNetObj_CharacterCore End{};
 	End.m_Y = -4;
-	Motion.Publish(100, 2, 3, true, {true, false});
-	ASSERT_EQ(Motion.Sample(2, true, 0.5f, vec2(0, -2), Start, End), vec2(0, -2));
+	Motion.Publish(100, 2, 3, true, {true, true});
+	ASSERT_EQ(Motion.Sample(2, true, 0.5f, vec2(0, -2), Start, End).m_Position, vec2(0, -2));
 	End.m_Y = -12;
 	Motion.Publish(100, 2, 3, true, {true, true});
-	ASSERT_EQ(Motion.Sample(2, true, 0.75f, vec2(0, -9), Start, End), vec2(0, -7));
+	ASSERT_EQ(Motion.Sample(2, true, 0.75f, vec2(0, -9), Start, End).m_Position, vec2(0, -7));
+	// 下一段将碰到墙，上一段必须走完。下一段的起点直接使用常规坐标。
 	Motion.Publish(101, 2, 3, false, {true, false});
-	EXPECT_EQ(Motion.Sample(2, false, 0.75f, vec2(0, -9), Start, End), vec2(0, -7));
-	EXPECT_EQ(Motion.Sample(2, false, 0.875f, vec2(0, -10.5f), Start, End), vec2(0, -9.5f));
-	EXPECT_EQ(Motion.Sample(2, false, 1.0f, vec2(0, -12), Start, End), vec2(0, -12));
-	EXPECT_EQ(Motion.Sample(2, true, 0.0f, vec2(0, -12), End, Start), vec2(0, -12));
+	EXPECT_EQ(Motion.Sample(2, false, 0.75f, vec2(0, -9), Start, End).m_Position, vec2(0, -7));
+	EXPECT_EQ(Motion.Sample(2, false, 0.875f, vec2(0, -10.5f), Start, End).m_Position, vec2(0, -9.5f));
+	EXPECT_EQ(Motion.Sample(2, false, 1.0f, vec2(0, -12), Start, End).m_Position, vec2(0, -12));
+	EXPECT_EQ(Motion.Sample(2, true, 0.0f, vec2(0, -12), End, Start).m_Position, vec2(0, -12));
 }
 
 TEST(QpiFlight, CorrectionsRewindsUnsafeMotionAndUnrelatedPlayersAlwaysTakeTheActualPath)
@@ -480,12 +482,12 @@ TEST(QpiFlight, CorrectionsRewindsUnsafeMotionAndUnrelatedPlayersAlwaysTakeTheAc
 		CNetObj_CharacterCore From{};
 		CNetObj_CharacterCore To{};
 		To.m_Y = 4;
-		Motion.Publish(10, 0, 1, Contact, {true, false});
+		Motion.Publish(10, 0, 1, Contact, {true, true});
 		Motion.Sample(Id, true, 0.5f, vec2(0, 2), From, To);
 		Motion.Publish(Tick, 0, Partner, Contact, Step);
 		To.m_Y = ToY;
 		const vec2 Raw(0, ToY * Progress);
-		EXPECT_EQ(Motion.Sample(Id, true, Progress, Raw, From, To), Raw);
+		EXPECT_EQ(Motion.Sample(Id, true, Progress, Raw, From, To).m_Position, Raw);
 	};
 	Draw(10, 1, 0, true, {true, false}, 0.5f, 12);
 	Draw(10, 1, 0, true, {false, true}, 0.5f, 12);
@@ -495,6 +497,92 @@ TEST(QpiFlight, CorrectionsRewindsUnsafeMotionAndUnrelatedPlayersAlwaysTakeTheAc
 	Draw(10, 1, 3, true, {true, true}, 0.5f, 12);
 	Draw(10, 1, 0, false, {true, true}, 0.5f, 12);
 	Draw(12, 1, 0, true, {true, true}, 0.5f, 12);
+}
+
+TEST(QpiFlight, VelocityFollowsRetargetsUntilThePhysicalEndpoint)
+{
+	CQpiFlightMotion Motion;
+	CNetObj_CharacterCore From{}, To{};
+	From.m_VelY = 512;
+	To.m_Y = -4;
+	Motion.Publish(32, 0, 3, true, {true, true});
+	const auto Draw = [&](float Intra) { return Motion.Sample(0, true, Intra, vec2(0, To.m_Y * Intra), From, To); };
+	ASSERT_FALSE(Draw(0.5f).m_Velocity);
+
+	To.m_Y = -12;
+	To.m_VelX = 2048;
+	To.m_VelY = -512;
+	Motion.Publish(32, 0, 3, true, {true, true});
+	const auto Kept = Draw(0.5f);
+	ASSERT_TRUE(Kept.m_Velocity);
+	EXPECT_EQ(*Kept.m_Velocity, vec2(0, 1));
+	const auto Half = Draw(0.75f);
+	ASSERT_TRUE(Half.m_Velocity);
+	EXPECT_EQ(*Half.m_Velocity, vec2(4, -0.5f));
+
+	// 同拍再改一次牵引力，位置可能量化到同一格，速度仍必须接续。
+	To.m_VelX = 0;
+	Motion.Publish(32, 0, 3, true, {true, true});
+	const auto Replaced = Draw(0.75f);
+	EXPECT_EQ(Replaced.m_Velocity, Half.m_Velocity);
+	EXPECT_EQ(Replaced.m_Position, Half.m_Position);
+	const auto Late = Draw(0.875f);
+	ASSERT_TRUE(Late.m_Velocity);
+	EXPECT_EQ(*Late.m_Velocity, vec2(2, -1.25f));
+	EXPECT_FALSE(Draw(1.0f).m_Velocity);
+}
+
+TEST(QpiFlight, CorrectingEitherRegularOriginDropsBothTrajectories)
+{
+	const auto Check = [](CQpiFlightMotion::SStep Corrected) {
+		CQpiFlightMotion Motion;
+		CNetObj_CharacterCore From{}, To{};
+		To.m_Y = 4;
+		Motion.Publish(80, 0, 1, true, {true, true});
+		for(int Id : {0, 1})
+			Motion.Sample(Id, true, 0.5f, vec2(0, 2), From, To);
+
+		Motion.Publish(80, 0, 1, true, Corrected);
+		To.m_Y = 12;
+		for(int Id : {0, 1})
+		{
+			const auto Sample = Motion.Sample(Id, true, 0.5f, vec2(0, 6), From, To);
+			EXPECT_EQ(Sample.m_Position, vec2(0, 6));
+			EXPECT_FALSE(Sample.m_Velocity);
+		}
+	};
+	CQpiFlightMotion::SStep Local{true, true};
+	Local.m_Local.m_Velocity.y = 1;
+	Check(Local);
+	CQpiFlightMotion::SStep Partner{true, true};
+	Partner.m_Partner.m_Target = 0;
+	Check(Partner);
+	Partner = {true, true};
+	Partner.m_Partner.m_TuneZone = 2;
+	Check(Partner);
+}
+
+TEST(QpiFlight, CorrectedCommitOrRewindCannotFinishAPreviousAnchor)
+{
+	const auto Draw = [](bool Free, float Intra, int EndY) {
+		CQpiFlightMotion Motion;
+		CNetObj_CharacterCore From{}, To{};
+		To.m_Y = -4;
+		Motion.Publish(17, 5, 1, true, {true, true});
+		Motion.Sample(5, true, 0.5f, vec2(0, -2), From, To);
+		To.m_Y = -12;
+		Motion.Publish(17, 5, 1, true, {true, true});
+		EXPECT_EQ(Motion.Sample(5, true, 0.75f, vec2(0, -9), From, To).m_Position, vec2(0, -7));
+		To.m_Y = EndY;
+		Motion.Publish(18, 5, 1, false, {Free, Free});
+		const vec2 Raw(0, EndY * Intra);
+		const auto Result = Motion.Sample(5, false, Intra, Raw, From, To);
+		EXPECT_EQ(Result.m_Position, Raw);
+		EXPECT_FALSE(Result.m_Velocity);
+	};
+	Draw(true, 0.8f, -9);
+	Draw(true, 0.7f, -12);
+	Draw(false, 0.8f, -12);
 }
 
 TEST(QpiFlight, PartnerGroupFollowsPresentationWithoutInventingAHitOrKeepingAnOldSlot)

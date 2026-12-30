@@ -173,7 +173,7 @@ public:
 
 	template<typename F>
 	void Publish(int Tick, int LocalId, bool All, F &&Read, const CCharacterCore *pStart = nullptr, int TuneZone = -1,
-		CQpiMotion::SFloor Floor = {}, CQpiFlightMotion::SStep Flight = {})
+		CQpiMotion::SFloor Floor = {}, const CQpiFlightMotion::SStep &Flight = {})
 	{
 		// 先收齐物理接触和跨拍挂钩，再决定需要提取哪些角色。后加入的桥接者也能连通整组。
 		CClientIdSet Linked;
@@ -228,7 +228,7 @@ public:
 		m_Motion.Publish(Tick, LocalId, From, Target.m_Core, Floor);
 	}
 
-	vec2 FlightPosition(int Id, CClientSceneTime::SPhase Phase, vec2 Position, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To)
+	CQpiFlightMotion::SSample FlightSample(int Id, CClientSceneTime::SPhase Phase, vec2 Position, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To)
 	{
 		return m_Flight.Sample(Id, Phase.m_Ahead, Phase.m_Intra, Position, From, To);
 	}

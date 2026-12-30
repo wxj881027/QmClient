@@ -196,6 +196,36 @@ namespace
 	};
 }
 
+TEST_F(PredictionTilePath, PairFlightUsesOnePublishedOriginEvenAfterSkippingATick)
+{
+	Initialize();
+	CRun Server(m_Collision, 160, 160, 160);
+	auto Other = Server.m_Input;
+	Other.m_Y += 38;
+	Server.m_World.InsertEntity(new CCharacter(&Server.m_World, 1, &Other));
+	const int Snapshot = Server.m_World.GameTick();
+	CPredictionTestWorld Regular;
+	ASSERT_TRUE(Regular.CopyWorld(&Server.m_World));
+	Regular.m_GameTick = Snapshot + 2;
+	auto *pLocal = Regular.GetCharacterById(0);
+	ASSERT_NE(pLocal, nullptr);
+	auto Core = pLocal->GetCore();
+	Core.m_Pos += vec2(10, -5);
+	pLocal->SetCore(Core);
+	const auto Direction = [&](int Origin, int Published) {
+		return QpiPairDirection(0, 1, Origin, Snapshot, Published, Server.m_World, Regular);
+	};
+	const vec2 Base(0, -38);
+	const vec2 Advanced(10, -43);
+	EXPECT_EQ(Direction(Snapshot + 2, Snapshot + 2), Advanced);
+	EXPECT_EQ(Direction(Snapshot + 3, Snapshot + 2), Advanced);
+	EXPECT_EQ(QpiPairDirection(1, 0, Snapshot + 4, Snapshot, Snapshot + 2, Server.m_World, Regular), -Advanced);
+	EXPECT_EQ(Direction(Snapshot, Snapshot + 2), Base);
+	EXPECT_EQ(Direction(Snapshot + 3, Snapshot + 1), Base);
+	EXPECT_FALSE(Direction(Snapshot - 1, Snapshot + 2));
+	EXPECT_FALSE(QpiPairDirection(0, 2, Snapshot + 2, Snapshot, Snapshot + 2, Server.m_World, Regular));
+}
+
 TEST_F(PredictionTilePath, PairFlightPreviewAndRegularStepAgreeOnTheNextImpulse)
 {
 	Initialize();
