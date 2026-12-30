@@ -479,6 +479,8 @@ public:
 	 * Whether the text was truncated with @link TEXTFLAG_STOP_AT_END @endlink or @link TEXTFLAG_ELLIPSIS_AT_END @endlink being set.
 	 */
 	bool m_Truncated = false;
+	// 短单行动画可在软重建时沿用未经偏移的网格。排版输入改变时仍完整排版。
+	bool m_ReuseAnimatedLayout = false;
 
 	// Color splits of the cursor to allow multicolored text
 	std::vector<STextColorSplit> m_vColorSplits;

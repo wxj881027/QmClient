@@ -3124,6 +3124,129 @@ struct STextContainerGlyph
 	int m_Line;
 };
 
+static GL_SColor TextVertexColor(const ColorRGBA &Color)
+{
+	return {static_cast<unsigned char>(Color.r * 255.f), static_cast<unsigned char>(Color.g * 255.f),
+		static_cast<unsigned char>(Color.b * 255.f), static_cast<unsigned char>(Color.a * 255.f)};
+}
+
+// 短单行头衔逐字提供渐变和可选平移。只为主动请求的容器保留未变换的两个对角，
+// 纹理坐标由原网格持有。每次从原坐标加偏移，往返动画不会累积浮点误差。
+struct SAnimatedTextLayout
+{
+	static constexpr size_t MAX_GLYPHS = 16;
+	struct SGlyphRect
+	{
+		vec2 m_First;
+		vec2 m_Opposite;
+		int m_Byte;
+		int m_Length;
+	};
+	struct SKey
+	{
+		STextContainerLayout m_Layout;
+		uint64_t m_AtlasRevision;
+		vec2 m_Origin;
+		int m_ActualSize;
+		float m_FontSize;
+
+		bool operator==(const SKey &) const = default;
+	};
+
+	SKey m_Key;
+	std::array<char, MAX_GLYPHS * 4> m_aText;
+	std::array<SGlyphRect, MAX_GLYPHS> m_aGlyphs;
+	size_t m_Length = 0;
+	size_t m_Count = 0;
+	uint64_t m_UnsettledBefore = 0;
+	STextDrawCursorResult m_Output{};
+
+	static bool Eligible(const CTextCursor &Cursor, std::string_view Text)
+	{
+		return !Text.empty() && Text.size() <= MAX_GLYPHS * 4 && Text.find('\n') == std::string_view::npos &&
+		       Cursor.m_Flags == TEXTFLAG_RENDER && Cursor.m_LineWidth < 0.f && Cursor.m_LineSpacing == 0.f &&
+		       Cursor.m_X == 0.f && Cursor.m_Y == 0.f && Cursor.m_StartX == 0.f && Cursor.m_StartY == 0.f &&
+		       Cursor.m_LineCount == 1 && !Cursor.m_GlyphCount && !Cursor.m_CharCount && !Cursor.m_Truncated &&
+		       Cursor.m_CalculateVisualBoundingBox && !Cursor.m_HasVisualBoundingBox &&
+		       Cursor.m_LongestLineWidth == 0.f && Cursor.m_MaxCharacterHeight == 0.f &&
+		       !Cursor.m_TrackLineRanges && !Cursor.m_TrackGlyphPositions && !Cursor.m_pfnColorSampler &&
+		       Cursor.m_CursorMode == TEXT_CURSOR_CURSOR_MODE_NONE && Cursor.m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_NONE &&
+		       Cursor.m_CursorCharacter == -1 && !Cursor.m_HasCursorRenderedPosition && Cursor.m_CursorRenderedPosition == vec2(-1.f, -1.f) &&
+		       !Cursor.m_vColorSplits.empty() && Cursor.m_vColorSplits.size() <= MAX_GLYPHS &&
+		       (Cursor.m_vCharOffsets.empty() || Cursor.m_vCharOffsets.size() == Cursor.m_vColorSplits.size());
+	}
+
+	void Begin(const SKey &Key, std::string_view Text, const CTextCursor &Cursor, uint64_t Unsettled)
+	{
+		m_Key = Key;
+		m_UnsettledBefore = Unsettled;
+		m_Count = 0;
+		m_Length = 0;
+		mem_copy(m_aText.data(), Text.data(), Text.size());
+		// 排版过程中游标会推进并改写色段，先记下原有 UTF-8 字节区间。
+		for(size_t i = 0; i < Cursor.m_vColorSplits.size(); ++i)
+		{
+			m_aGlyphs[i].m_Byte = Cursor.m_vColorSplits[i].m_CharIndex;
+			m_aGlyphs[i].m_Length = Cursor.m_vColorSplits[i].m_Length;
+		}
+	}
+
+	bool Record(const STextCharQuad &Quad, int Byte, int Length, size_t SplitCount)
+	{
+		if(m_Count >= SplitCount)
+			return false;
+		auto &Glyph = m_aGlyphs[m_Count++];
+		if(Glyph.m_Byte != Byte || Glyph.m_Length != Length)
+			return false;
+		Glyph.m_First = {Quad.m_aVertices[0].m_X, Quad.m_aVertices[0].m_Y};
+		Glyph.m_Opposite = {Quad.m_aVertices[2].m_X, Quad.m_aVertices[2].m_Y};
+		return true;
+	}
+
+	bool Apply(const SKey &Key, std::string_view Text, CTextCursor &Cursor, CTextGeometry &Mesh) const
+	{
+		if(m_Length != Text.size() || m_Key != Key || m_Count != Cursor.m_vColorSplits.size() ||
+			m_Count != Mesh.m_vCharacterQuads.size() || std::string_view(m_aText.data(), m_Length) != Text)
+			return false;
+		const bool Move = !Cursor.m_vCharOffsets.empty();
+		// 先验证整行，断段、透明字、缩放等情况仍交回原排版路径。
+		for(size_t i = 0; i < m_Count; ++i)
+		{
+			const auto &Split = Cursor.m_vColorSplits[i];
+			if(Split.m_CharIndex != m_aGlyphs[i].m_Byte || Split.m_Length != m_aGlyphs[i].m_Length || Split.m_Color.a == 0.f ||
+				(Move && (Cursor.m_vCharOffsets[i].m_CharIndex != Split.m_CharIndex || Cursor.m_vCharOffsets[i].m_Scale != 1.f)))
+				return false;
+		}
+		bool Changed = false;
+		for(size_t i = 0; i < m_Count; ++i)
+		{
+			const auto &Split = Cursor.m_vColorSplits[i];
+			const auto Left = TextVertexColor(Split.m_Color);
+			const auto Right = TextVertexColor(Split.m_ColorEnd);
+			const auto &Glyph = m_aGlyphs[i];
+			const vec2 Offset = Move ? vec2(Cursor.m_vCharOffsets[i].m_XOffset, Cursor.m_vCharOffsets[i].m_YOffset) : vec2(0.f, 0.f);
+			const vec2 First = Glyph.m_First + Offset;
+			const vec2 Opposite = Glyph.m_Opposite + Offset;
+			auto &aVertices = Mesh.m_vCharacterQuads[i].m_aVertices;
+			if(aVertices[0].m_X == First.x && aVertices[0].m_Y == First.y &&
+				aVertices[2].m_X == Opposite.x && aVertices[2].m_Y == Opposite.y &&
+				aVertices[0].m_Color == Left && aVertices[1].m_Color == Right)
+				continue;
+			aVertices[0].m_X = aVertices[3].m_X = First.x;
+			aVertices[0].m_Y = aVertices[1].m_Y = First.y;
+			aVertices[1].m_X = aVertices[2].m_X = Opposite.x;
+			aVertices[2].m_Y = aVertices[3].m_Y = Opposite.y;
+			aVertices[0].m_Color = aVertices[3].m_Color = Left;
+			aVertices[1].m_Color = aVertices[2].m_Color = Right;
+			Changed = true;
+		}
+		if(Changed)
+			Mesh.BeginAppend(true);
+		m_Output.Apply(Cursor);
+		return true;
+	}
+};
+
 struct STextContainer
 {
 	STextContainer()
@@ -3132,6 +3255,7 @@ struct STextContainer
 	}
 
 	CTextGeometry m_StringInfo;
+	std::unique_ptr<SAnimatedTextLayout> m_pAnimatedLayout;
 	CTextSweepLayout m_SweepLayout;
 	std::vector<STextContainerGlyph> m_vGlyphPositions;
 	int m_TrackedCharacters = 0;
@@ -3172,6 +3296,7 @@ struct STextContainer
 	{
 		m_StringInfo.m_QuadBufferObjectIndex = m_StringInfo.m_QuadBufferContainerIndex = m_StringInfo.m_SelectionQuadContainerIndex = -1;
 		m_StringInfo.Clear();
+		m_pAnimatedLayout.reset();
 		m_SweepLayout.Clear();
 		m_vGlyphPositions.clear();
 		m_TrackedCharacters = 0;
@@ -5380,6 +5505,7 @@ public:
 		MEASURE,
 		CREATE,
 		APPEND,
+		REPLACE,
 	};
 
 	struct SLayoutViewport
@@ -5893,7 +6019,8 @@ public:
 		const vec2 FakeToScreen = View.m_PixelScale;
 		const float CursorX = SafePixelAlign(pCursor->m_X, FakeToScreen.x, ScreenX0);
 		const float CursorY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y, ScreenY0);
-		if(Mode != ELayoutMode::APPEND)
+		const bool Existing = Mode == ELayoutMode::APPEND || Mode == ELayoutMode::REPLACE;
+		if(!Existing)
 		{
 			TextContainer.m_SingleTimeUse = (m_RenderFlags & TEXT_RENDER_FLAG_ONE_TIME_USE) != 0;
 			TextContainer.m_AlignedStartX = CursorX;
@@ -5942,7 +6069,29 @@ public:
 
 		const bool IsRendered = (pCursor->m_Flags & TEXTFLAG_RENDER) != 0;
 
-		if(Mode == ELayoutMode::APPEND && IsRendered && !Text.empty())
+		std::unique_ptr<SAnimatedTextLayout> pAnimated;
+		if(pCursor->m_ReuseAnimatedLayout && Mode != ELayoutMode::APPEND &&
+			(RenderFlags & TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD) == 0 && SAnimatedTextLayout::Eligible(*pCursor, Text))
+		{
+			// 光栅字号、最终对齐起点和世界字号决定本次顶点。平移镜头时仍按实际起点比较。
+			const SAnimatedTextLayout::SKey Key{TextLayout({}), GlyphAtlasRevision(), {DrawX, DrawY}, ActualSize, pCursor->m_AlignedFontSize};
+			if(Mode == ELayoutMode::REPLACE && TextContainer.m_pAnimatedLayout &&
+				TextContainer.m_pAnimatedLayout->Apply(Key, Text, *pCursor, TextContainer.m_StringInfo))
+			{
+				TextContainer.m_BoundingBox = pCursor->BoundingBox();
+				return;
+			}
+			pAnimated = std::move(TextContainer.m_pAnimatedLayout);
+			if(!pAnimated)
+				pAnimated.reset(new(std::nothrow) SAnimatedTextLayout);
+			if(pAnimated)
+				pAnimated->Begin(Key, Text, *pCursor, m_pGlyphMap->UnsettledMeasurements());
+		}
+		else if(Existing)
+			TextContainer.m_pAnimatedLayout.reset();
+		if(Mode == ELayoutMode::REPLACE)
+			TextContainer.m_StringInfo.Clear();
+		if(Existing && IsRendered && !Text.empty())
 			TextContainer.m_StringInfo.BeginAppend((RenderFlags & TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD) == 0);
 
 		const float CursorInnerWidth = View.m_CursorInnerWidth;
@@ -6138,10 +6287,10 @@ public:
 			pCursor->m_LongestLineWidth = std::max(pCursor->m_LongestLineWidth, DrawX - pCursor->m_StartX);
 		};
 		SGlyphRunAccess Run;
-		if(!Wrap && Mode != ELayoutMode::APPEND)
+		if(!Wrap && !Existing)
 			Run.Begin(*this, *pCursor, Text, RenderFlags, ActualSize, IsRendered);
 		// 追加时容器与当前字体标志可能不同，采样回调也可能重入文字系统。
-		const bool ReuseWordGlyphs = Mode != ELayoutMode::APPEND && !pCursor->m_pfnColorSampler;
+		const bool ReuseWordGlyphs = !Existing && !pCursor->m_pfnColorSampler;
 		CTextWordBuffer<SGlyph> Word;
 		std::optional<CTextCursor> WordCursor;
 		if(Wrap)
@@ -6254,6 +6403,7 @@ public:
 					pGlyph = m_pGlyphMap->GetGlyph(Character, ActualSize, Nameplate, RenderGlyphData);
 				if(!pGlyph)
 				{
+					pAnimated.reset();
 					Run.m_CanExtend = false;
 					pCursor->m_LongestLineWidth = std::max(pCursor->m_LongestLineWidth, DrawX - pCursor->m_StartX);
 				}
@@ -6421,37 +6571,29 @@ public:
 						TextCharQuad.m_aVertices[0].m_Y = CharY;
 						TextCharQuad.m_aVertices[0].m_U = pGlyph->m_aUVs[0];
 						TextCharQuad.m_aVertices[0].m_V = pGlyph->m_aUVs[3];
-						TextCharQuad.m_aVertices[0].m_Color.r = (unsigned char)(Color.r * 255.f);
-						TextCharQuad.m_aVertices[0].m_Color.g = (unsigned char)(Color.g * 255.f);
-						TextCharQuad.m_aVertices[0].m_Color.b = (unsigned char)(Color.b * 255.f);
-						TextCharQuad.m_aVertices[0].m_Color.a = (unsigned char)(Color.a * 255.f);
+						TextCharQuad.m_aVertices[0].m_Color = TextVertexColor(Color);
 
 						TextCharQuad.m_aVertices[1].m_X = CharX + CharWidth;
 						TextCharQuad.m_aVertices[1].m_Y = CharY;
 						TextCharQuad.m_aVertices[1].m_U = pGlyph->m_aUVs[2];
 						TextCharQuad.m_aVertices[1].m_V = pGlyph->m_aUVs[3];
-						TextCharQuad.m_aVertices[1].m_Color.r = (unsigned char)(ColorEnd.r * 255.f);
-						TextCharQuad.m_aVertices[1].m_Color.g = (unsigned char)(ColorEnd.g * 255.f);
-						TextCharQuad.m_aVertices[1].m_Color.b = (unsigned char)(ColorEnd.b * 255.f);
-						TextCharQuad.m_aVertices[1].m_Color.a = (unsigned char)(ColorEnd.a * 255.f);
+						TextCharQuad.m_aVertices[1].m_Color = TextVertexColor(ColorEnd);
 
 						TextCharQuad.m_aVertices[2].m_X = CharX + CharWidth;
 						TextCharQuad.m_aVertices[2].m_Y = CharY - CharHeight;
 						TextCharQuad.m_aVertices[2].m_U = pGlyph->m_aUVs[2];
 						TextCharQuad.m_aVertices[2].m_V = pGlyph->m_aUVs[1];
-						TextCharQuad.m_aVertices[2].m_Color.r = (unsigned char)(ColorEnd.r * 255.f);
-						TextCharQuad.m_aVertices[2].m_Color.g = (unsigned char)(ColorEnd.g * 255.f);
-						TextCharQuad.m_aVertices[2].m_Color.b = (unsigned char)(ColorEnd.b * 255.f);
-						TextCharQuad.m_aVertices[2].m_Color.a = (unsigned char)(ColorEnd.a * 255.f);
+						TextCharQuad.m_aVertices[2].m_Color = TextCharQuad.m_aVertices[1].m_Color;
 
 						TextCharQuad.m_aVertices[3].m_X = CharX;
 						TextCharQuad.m_aVertices[3].m_Y = CharY - CharHeight;
 						TextCharQuad.m_aVertices[3].m_U = pGlyph->m_aUVs[0];
 						TextCharQuad.m_aVertices[3].m_V = pGlyph->m_aUVs[1];
-						TextCharQuad.m_aVertices[3].m_Color.r = (unsigned char)(Color.r * 255.f);
-						TextCharQuad.m_aVertices[3].m_Color.g = (unsigned char)(Color.g * 255.f);
-						TextCharQuad.m_aVertices[3].m_Color.b = (unsigned char)(Color.b * 255.f);
-						TextCharQuad.m_aVertices[3].m_Color.a = (unsigned char)(Color.a * 255.f);
+						TextCharQuad.m_aVertices[3].m_Color = TextCharQuad.m_aVertices[0].m_Color;
+
+						if(pAnimated && (pGlyph->m_State != SGlyph::EState::RENDERED || pGlyph->m_Chr != Character ||
+									!pAnimated->Record(TextCharQuad, PrevCharCount, pCursor->m_CharCount - PrevCharCount, pCursor->m_vColorSplits.size())))
+							pAnimated.reset();
 
 						if(pCharOffset != nullptr)
 						{
@@ -6652,6 +6794,14 @@ public:
 		pCursor->m_LineCount = LineCount;
 
 		TextContainer.m_BoundingBox = pCursor->BoundingBox();
+		// 替代字形和暂时失败的字距不能固化到后续动画帧。
+		if(pAnimated && pAnimated->m_Key.m_AtlasRevision == GlyphAtlasRevision() && pAnimated->m_UnsettledBefore == m_pGlyphMap->UnsettledMeasurements() &&
+			pAnimated->m_Count == pCursor->m_vColorSplits.size() && pCursor->m_GlyphCount == static_cast<int>(pAnimated->m_Count))
+		{
+			pAnimated->m_Output.Store(*pCursor, ColorOption);
+			pAnimated->m_Length = Text.size();
+			TextContainer.m_pAnimatedLayout = std::move(pAnimated);
+		}
 		if(pCacheOutput)
 			pCacheOutput->Store(*pCursor, ColorOption);
 	}
@@ -6696,12 +6846,11 @@ public:
 			(pCursor->m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_NONE && pCursor->m_CursorMode == TEXT_CURSOR_CURSOR_MODE_NONE))
 			ClearTextOverlays(TextContainer);
 		TextContainer.m_aDebugText[0] = 0;
-		TextContainer.m_StringInfo.Clear();
 		TextContainer.m_SweepLayout.Clear();
 		TextContainer.m_vGlyphPositions.clear();
 		TextContainer.m_TrackedCharacters = 0;
 		TextContainer.m_HasSpatialGradient = false;
-		AppendTextContainer(TextContainerIndex, pCursor, pText, Length);
+		AppendTextContainerImpl(TextContainer, pCursor, LayoutText(pText, Length), LayoutViewport(), ELayoutMode::REPLACE);
 	}
 
 	void DeleteTextContainer(STextContainerIndex &TextContainerIndex) override
@@ -6731,6 +6880,9 @@ public:
 			return false;
 		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
 		if(!Graphics()->IsTextBufferingEnabled() || TextContainer.m_StringInfo.m_vCharacterQuads.empty())
+			return true;
+		// 掠光离开文字或量化后的颜色未变时，继续使用已上传的同一网格。
+		if(TextContainer.m_pAnimatedLayout && !TextContainer.m_StringInfo.NeedsUpload())
 			return true;
 		// 重建设备期间先保留当前布局。图集恢复后首次绘制才分配几何。
 		if(!m_pGlyphMap->TexturesReady())

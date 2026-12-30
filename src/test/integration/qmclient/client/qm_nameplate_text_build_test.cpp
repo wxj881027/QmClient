@@ -110,6 +110,154 @@ namespace
 
 		qm_ui_test::CRealUiTestGraphics *UiGraphics() override { return &m_Device; }
 	};
+
+	class QmAnimatedNameplate : public QmNameplateTextBuildIntegration
+	{
+	protected:
+		class CAnimatedGraphics : public qm_ui_test::CRealUiTestGraphics
+		{
+			void Record(size_t Size, const void *pData)
+			{
+				if(!m_pUpload)
+					return;
+				const auto *pQuads = static_cast<const STextCharQuad *>(pData);
+				m_pUpload->assign(pQuads, pQuads + Size / sizeof(STextCharQuad));
+			}
+
+		public:
+			std::vector<STextCharQuad> *m_pUpload = nullptr;
+			int CreateBufferObject(size_t Size, void *pData, int Flags, bool Moved = false) override
+			{
+				Record(Size, pData);
+				return CRealUiTestGraphics::CreateBufferObject(Size, pData, Flags, Moved);
+			}
+			void RecreateBufferObject(int Index, size_t Size, void *pData, int Flags, bool Moved = false) override
+			{
+				Record(Size, pData);
+				CRealUiTestGraphics::RecreateBufferObject(Index, Size, pData, Flags, Moved);
+			}
+		} m_Device;
+
+		STextContainerIndex m_Reference;
+		std::vector<STextCharQuad> m_vAnimated, m_vReference;
+		qm_ui_test::CRealUiTestGraphics *UiGraphics() override { return &m_Device; }
+		void TearDown() override
+		{
+			if(m_Ui.TextRender())
+				Text().DeleteTextContainer(m_Reference);
+			QmNameplateTextBuildIntegration::TearDown();
+		}
+
+		static CTextCursor Title(const char *pText, double Time, bool Wave = true, float Size = 17.25f)
+		{
+			CTextCursor Cursor;
+			Cursor.m_FontSize = Size;
+			Cursor.m_CalculateVisualBoundingBox = true;
+			SQmTitleAppearance Appearance;
+			Appearance.m_TextShimmer = true;
+			QmPrepareTitleTextCursor(Cursor, pText, Appearance, Wave, Time);
+			return Cursor;
+		}
+
+		// 两个独立容器使用同一份游标输入。对照组始终执行完整排版，比较设备最终收到的所有顶点。
+		void CompareFrame(const char *pText, CTextCursor Cursor)
+		{
+			CTextCursor Reference = Cursor;
+			Cursor.m_ReuseAnimatedLayout = true;
+			QmUpdateNameplateTextContainer(&Text(), m_Index, &Cursor, pText);
+			m_Device.m_pUpload = &m_vAnimated;
+			Text().PublishTextContainer(m_Index);
+			m_Device.m_pUpload = nullptr;
+			QmUpdateNameplateTextContainer(&Text(), m_Reference, &Reference, pText);
+			m_Device.m_pUpload = &m_vReference;
+			Text().PublishTextContainer(m_Reference);
+			m_Device.m_pUpload = nullptr;
+			Cursor.m_ReuseAnimatedLayout = false;
+			EXPECT_EQ(Cursor, Reference);
+			ASSERT_FALSE(m_vReference.empty());
+			ASSERT_EQ(m_vAnimated.size(), m_vReference.size());
+			for(size_t i = 0; i < m_vReference.size(); ++i)
+				for(int Corner = 0; Corner < 4; ++Corner)
+				{
+					const auto &Actual = m_vAnimated[i].m_aVertices[Corner];
+					const auto &Expected = m_vReference[i].m_aVertices[Corner];
+					EXPECT_EQ(Actual.m_X, Expected.m_X);
+					EXPECT_EQ(Actual.m_Y, Expected.m_Y);
+					EXPECT_EQ(Actual.m_U, Expected.m_U);
+					EXPECT_EQ(Actual.m_V, Expected.m_V);
+					EXPECT_EQ(Actual.m_Color, Expected.m_Color);
+				}
+		}
+	};
+}
+
+TEST_F(QmAnimatedNameplate, WaveAndShimmerReturnToTheOriginalMeshWithoutDrift)
+{
+	Text().SetRenderFlags(QmNameplateTextLayout({}, true, false, true).m_RenderFlags);
+	const char *pText = "A栖梦Z";
+	for(double Time : {0.0, 1.0 / 30.0, 0.25, 1.2, 2.5, 0.0})
+		CompareFrame(pText, Title(pText, Time));
+	CompareFrame(pText, Title(pText, 1.2, false));
+	CompareFrame(pText, Title(pText, 0.0));
+}
+
+TEST_F(QmAnimatedNameplate, UnchangedVertexBytesSkipTheUploadButMotionStillReachesTheDevice)
+{
+	Text().SetRenderFlags(QmNameplateTextLayout({}, true, false, true).m_RenderFlags);
+	const auto Publish = [&](float Red, float Offset) {
+		CTextCursor Cursor = Title("AG", 0.0, false);
+		Cursor.m_vColorSplits.front().m_Color.r = Red;
+		Cursor.m_vCharOffsets.emplace_back(0, 0.f, Offset);
+		Cursor.m_vCharOffsets.emplace_back(1, 0.f, 0.f);
+		Cursor.m_ReuseAnimatedLayout = true;
+		m_Reuse = true;
+		EXPECT_TRUE(m_Build.Run(Text(), m_Index, m_Reuse, false, m_Cache, [&] {
+			QmUpdateNameplateTextContainer(&Text(), m_Index, &Cursor, "AG");
+		}));
+	};
+	Publish(0.5f, 0.f);
+	ASSERT_TRUE(m_Index.Valid());
+	m_Device.ResetCounters();
+	Publish(0.5001f, 0.f);
+	EXPECT_EQ(m_Device.m_BufferBytes, 0u);
+	Publish(0.5001f, 0.0001f);
+	EXPECT_EQ(m_Device.m_BufferBytes, 2 * sizeof(STextCharQuad));
+	m_Device.ResetCounters();
+	Publish(0.6f, 0.0001f);
+	EXPECT_EQ(m_Device.m_BufferBytes, 2 * sizeof(STextCharQuad));
+	m_Device.m_vTextSubmissions.clear();
+	Text().RenderTextContainer(m_Index, Text().DefaultTextColor(), Text().DefaultTextOutlineColor(), 40.f, 45.f);
+	EXPECT_EQ(m_Device.m_BufferBytes, 2 * sizeof(STextCharQuad));
+	EXPECT_EQ(m_Device.m_vTextSubmissions.size(), 1u);
+}
+
+TEST_F(QmAnimatedNameplate, ReplacementDensityAndPixelAlignmentFollowTheCurrentLayout)
+{
+	Text().SetRenderFlags(QmNameplateTextLayout({}, true, true, true).m_RenderFlags);
+	CompareFrame("AV", Title("AV", 0.0));
+	CompareFrame("AV", Title("AV", 0.5));
+	CompareFrame("VA", Title("VA", 0.5));
+	CompareFrame("VA", Title("VA", 0.6, true, 17.26f));
+	m_Device.MapScreen(1.07f, 2.09f, 301.07f, 202.09f);
+	CompareFrame("VA", Title("VA", 0.7, true, 17.26f));
+	m_Device.MapScreen(1.07f, 2.09f, 601.07f, 402.09f);
+	CompareFrame("VA", Title("VA", 0.8, true, 17.26f));
+}
+
+TEST_F(QmAnimatedNameplate, TransparentAndScaledGlyphsFallbackThenResumeOrdinaryMotion)
+{
+	Text().SetRenderFlags(QmNameplateTextLayout({}, true, false, true).m_RenderFlags);
+	const char *pText = "Abg";
+	CompareFrame(pText, Title(pText, 0.0));
+	auto Scaled = Title(pText, 0.5);
+	Scaled.m_vCharOffsets.back().m_Scale = 1.125f;
+	CompareFrame(pText, Scaled);
+	CompareFrame(pText, Title(pText, 0.6));
+	auto Hidden = Title(pText, 0.7);
+	Hidden.m_vColorSplits.back().m_Color.a = 0.f;
+	CompareFrame(pText, Hidden);
+	CompareFrame(pText, Title(pText, 0.8));
+	CompareFrame(pText, Title(pText, 0.9));
 }
 
 TEST_F(QmNameplateOutlineIntegration, DeviceRejectingDensityKeepsTheOldLayerBufferUntilRetry)

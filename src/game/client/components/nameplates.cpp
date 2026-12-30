@@ -943,6 +943,7 @@ protected:
 		CTextCursor &Cursor = Storage.Get();
 		Cursor.m_FontSize = m_FontSize;
 		Cursor.m_CalculateVisualBoundingBox = true;
+		Cursor.m_ReuseAnimatedLayout = m_TextFrame >= 0;
 		m_TextRun.Apply(Cursor, m_DisplayText.c_str(), QmNameplateTitleTextAppearance(m_Appearance), m_Wave, std::max(0, m_TextFrame) / static_cast<double>(QM_TITLE_TEXT_WAVE_FPS));
 		QmWithNameplateTextColor(*This.TextRender(), ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), [&] {
 			QmUpdateNameplateTextContainer(This.TextRender(), m_TextContainerIndex, &Cursor, m_DisplayText.c_str());
