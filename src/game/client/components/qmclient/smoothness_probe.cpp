@@ -121,7 +121,7 @@ namespace qm_smoothness
 	void InputSent(int Slot, int Tick, int64_t At, const CNetObj_PlayerInput &Input)
 	{
 		if(s_pFrames && s_pFrames->m_pDeliveries)
-			s_pFrames->m_pDeliveries->Sent(Slot, Tick, At, Input.m_Direction, Input.m_Hook, Input.m_Jump);
+			s_pFrames->m_pDeliveries->Sent(Slot, Tick, At, Input.m_Direction, Input.m_Hook, Input.m_Jump, Input.m_Fire);
 	}
 
 	void InputFeedback(int Slot, int Tick, int64_t Sent, int64_t Received, int MarginMs, int LeftMs)
@@ -247,13 +247,7 @@ namespace qm_smoothness
 			str_format(aPacketPath, sizeof(aPacketPath), "tmp/qm_deliveries_%llu.csv", (unsigned long long)pFrames->At(0).m_RenderCounter);
 			std::ofstream Network(aPacketPath);
 			Network.imbue(std::locale::classic());
-			Network << "slot,tick,sent_ns,direction,hook,jump,received_ns,margin_ms,left_ms\n";
-			for(size_t i = 0; i < Packets.Size(); ++i)
-			{
-				const auto &D = Packets.At(i);
-				Network << D.m_Slot << ',' << D.m_Tick << ',' << D.m_Sent << ',' << D.m_Direction << ',' << D.m_Hook << ','
-					<< D.m_Jump << ',' << D.m_Received << ',' << D.m_MarginMs << ',' << D.m_LeftMs << '\n';
-			}
+			Packets.WriteCsv(Network);
 			Network.close();
 			if(!Network)
 				log_error("qm/probe", "Failed writing %s", aPacketPath);

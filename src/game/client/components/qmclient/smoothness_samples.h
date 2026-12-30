@@ -100,6 +100,7 @@ namespace qm_smoothness
 		int m_Direction;
 		int m_Hook;
 		int m_Jump;
+		int m_Fire = 0; // 保留发包时的完整按键计数，同一锤的补发仍使用相同计数。
 		int64_t m_Received = -1;
 		int m_MarginMs = 0;
 		int m_LeftMs = 0;
@@ -112,11 +113,11 @@ namespace qm_smoothness
 		std::array<std::array<uint64_t, 256>, 2> m_aaLatest{};
 
 	public:
-		void Sent(int Slot, int Tick, int64_t At, int Direction, int Hook, int Jump)
+		void Sent(int Slot, int Tick, int64_t At, int Direction, int Hook, int Jump, int Fire = 0)
 		{
 			if(static_cast<size_t>(Slot) >= m_aaLatest.size() || At < 0 || Tick < 0)
 				return;
-			this->Append() = {Slot, Tick, At, Direction, Hook, Jump};
+			this->Append() = {Slot, Tick, At, Direction, Hook, Jump, Fire};
 			auto &aLatest = m_aaLatest[Slot];
 			aLatest[Tick % aLatest.size()] = this->Written();
 		}
@@ -132,6 +133,17 @@ namespace qm_smoothness
 			pDelivery->m_Received = Received;
 			pDelivery->m_MarginMs = MarginMs;
 			pDelivery->m_LeftMs = LeftMs;
+		}
+
+		void WriteCsv(auto &Out) const
+		{
+			Out << "slot,tick,sent_ns,direction,hook,jump,received_ns,margin_ms,left_ms,fire\n";
+			for(size_t i = 0; i < this->Size(); ++i)
+			{
+				const auto &D = this->At(i);
+				Out << D.m_Slot << ',' << D.m_Tick << ',' << D.m_Sent << ',' << D.m_Direction << ',' << D.m_Hook << ','
+				    << D.m_Jump << ',' << D.m_Received << ',' << D.m_MarginMs << ',' << D.m_LeftMs << ',' << D.m_Fire << '\n';
+			}
 		}
 	};
 

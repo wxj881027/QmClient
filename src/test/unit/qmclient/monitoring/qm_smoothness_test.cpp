@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <sstream>
+
 TEST(QmSmoothness, WrapKeepsNewestFramesInCaptureOrder)
 {
 	qm_smoothness::CRing<int, 3> Ring;
@@ -61,6 +63,42 @@ TEST(QmSmoothness, ServerTimingOnlyPairsOnceWithTheActualConnectionAndSubmission
 	EXPECT_EQ(Packets.At(2).m_Received, -1);
 	Packets.Feedback(0, 356, 760, 770, 20, 5);
 	EXPECT_EQ(Packets.At(2).m_Received, 770);
+}
+
+TEST(QmSmoothness, DeliveryCsvAppendsTheSubmittedFireCounterForEachConnectionAndResend)
+{
+	qm_smoothness::CDeliveries<4> Packets;
+	Packets.Sent(0, 100, 650, -1, 0, 1, 8);
+	Packets.Sent(1, 100, 651, 0, 1, 0, 63);
+	Packets.Sent(1, 100, 660, 0, 1, 0, 63);
+	Packets.Sent(1, 125, 920, 0, 0, 0, 1);
+	Packets.Feedback(1, 100, 660, 670, 19, -3);
+	Packets.Feedback(0, 100, 650, 675, 20, 5);
+
+	std::ostringstream Csv;
+	Packets.WriteCsv(Csv);
+	EXPECT_EQ(Csv.str(),
+		"slot,tick,sent_ns,direction,hook,jump,received_ns,margin_ms,left_ms,fire\n"
+		"0,100,650,-1,0,1,675,20,5,8\n"
+		"1,100,651,0,1,0,-1,0,0,63\n"
+		"1,100,660,0,1,0,670,19,-3,63\n"
+		"1,125,920,0,0,0,-1,0,0,1\n");
+}
+
+TEST(QmSmoothness, DeliveryRingRetainsSeparateFireCountersWhenTheSameTickIsResampled)
+{
+	qm_smoothness::CDeliveries<2> Packets;
+	Packets.Sent(0, 100, 650, 0, 0, 0, 7);
+	Packets.Sent(0, 100, 655, 0, 0, 0, 9);
+	Packets.Feedback(0, 100, 650, 670, 12, 4);
+	ASSERT_EQ(Packets.Size(), 2u);
+	EXPECT_EQ(Packets.At(0).m_Fire, 7);
+	EXPECT_EQ(Packets.At(1).m_Fire, 9);
+	EXPECT_EQ(Packets.At(1).m_Received, -1);
+
+	Packets.Sent(1, 101, 680, 1, 0, 0);
+	EXPECT_EQ(Packets.At(0).m_Fire, 9);
+	EXPECT_EQ(Packets.At(1).m_Fire, 0);
 }
 
 TEST(QmSmoothness, FirstRenderUsingTheChangedDirectionConsumesTheEventOnce)
