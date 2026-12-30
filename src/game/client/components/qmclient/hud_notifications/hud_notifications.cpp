@@ -148,20 +148,6 @@ CUIRect CQmHudNotifications::MeasureVisibleRect(const CUIRect &BaseRect, SFrame 
 	return QmHudNotifications::NotificationVisibleRect(BaseRect, MaxWidth, UsedHeight, Flow);
 }
 
-void CQmHudNotifications::OnReset()
-{
-	m_vNotifications.clear();
-	m_HasLastSolo = false;
-	m_LastSolo = false;
-	m_PendingCompatPrompt = QmHudNotifications::ESoloPrompt::None;
-	m_PendingCompatUntil = 0;
-}
-
-void CQmHudNotifications::OnRelease()
-{
-	OnReset();
-}
-
 void CQmHudNotifications::OnNewSnapshot()
 {
 	bool Solo = false;
@@ -189,35 +175,25 @@ void CQmHudNotifications::OnNewSnapshot()
 
 void CQmHudNotifications::OnRender()
 {
-	const bool HudEditorPreview = GameClient()->m_HudEditor.IsActive();
-	if(!g_Config.m_QmHudNotificationsEnabled && !HudEditorPreview)
+	const bool HudEditorPreview = m_HudEditorPreview;
+	if(!HudEditorPreview && g_Config.m_QmHudNotificationsEnabled)
 	{
-		m_vNotifications.clear();
-		return;
-	}
-	const bool PreviewContent = HudEditorPreview && m_vNotifications.empty();
-	if(!HudEditorPreview && m_vNotifications.empty())
-		return;
-	if(!HudEditorPreview && Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-		return;
-	// 合影超采样静帧：通知内容来自聊天，抓帧那一帧同样不进成片。
-	if(!HudEditorPreview && Client()->PoseCaptureActive())
-		return;
+		if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+			return;
+		// 合影超采样静帧：通知内容来自聊天，抓帧那一帧同样不进成片。
+		if(Client()->PoseCaptureActive())
+			return;
 #if defined(CONF_VIDEORECORDER)
-	// 通知内容来自聊天消息（被路由成通知的聊天行会被抑制），因此回放/导出跟随回放聊天显示配置，
-	// 普通录制跟随 cl_video_showchat，避免出现「聊天被抑制但通知又不录」的丢消息。
-	if(!HudEditorPreview && IVideo::Current() && !qm_demo_display::Resolve(g_Config, Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->ReplaySessionStatus().ViewMode(), true).m_Chat)
-		return;
+		// 通知内容来自聊天消息（被路由成通知的聊天行会被抑制），因此回放/导出跟随回放聊天显示配置，
+		// 普通录制跟随 cl_video_showchat，避免出现「聊天被抑制但通知又不录」的丢消息。
+		if(IVideo::Current() && !qm_demo_display::Resolve(g_Config, Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->ReplaySessionStatus().ViewMode(), true).m_Chat)
+			return;
 #endif
+	}
 
-	const int HoldMs = QmHudNotifications::ClampHoldMs(g_Config.m_QmHudNotificationsHoldMs);
-	const int AnimMs = QmHudNotifications::ANIMATION_MS;
-	const int64_t Now = time_get();
-	const int64_t Lifetime = (int64_t)(HoldMs + 2 * AnimMs) * time_freq() / 1000;
-	while(!m_vNotifications.empty() && Now - m_vNotifications.front().m_StartTime > Lifetime)
-		m_vNotifications.pop_front();
-	if(!HudEditorPreview && m_vNotifications.empty())
+	if(!PrepareNotifications(time_get()))
 		return;
+	const bool PreviewContent = HudEditorPreview && m_vNotifications.empty();
 	// HUD 编辑器预览豁免禅模式过滤；实时游戏下隐藏已入队的对应类别通知。
 	SQmFocusModeDecisions Focus;
 	if(!HudEditorPreview)
