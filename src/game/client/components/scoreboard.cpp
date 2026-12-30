@@ -838,7 +838,7 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 				TextRender()->TextEx(&ListCursor, ", ");
 			}
 
-			if(CommaNeeded && ListCursor.m_LineCount == ListCursor.m_MaxLines && Remaining >= 2)
+			if(i > 0 && ListCursor.m_LineCount == ListCursor.m_MaxLines && Remaining >= 2)
 			{
 				const auto &aRemaining = m_RemainingSpectators.Get(g_Localization.Revision(), {Remaining}, [&](auto &aText) {
 					str_format(aText, sizeof(aText), Localize("%d others…", "Spectators"), Remaining);
