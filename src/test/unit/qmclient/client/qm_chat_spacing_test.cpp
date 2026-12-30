@@ -33,3 +33,20 @@ TEST(QmChatSpacing, VisibilityScalesLineAndSpacingTogether)
 	EXPECT_FLOAT_EQ(Y, 42.0f);
 	EXPECT_FLOAT_EQ(CChat::AdvanceChatLineStack(50.0f, 10.0f, 6.0f, 0.0f), 50.0f);
 }
+
+TEST(QmChatSpacing, SplitViewDefaultsKeepSingleColumn)
+{
+	EXPECT_EQ(DefaultConfig::QmChatSplitView, 0);
+	EXPECT_EQ(CConfig::ms_QmChatSplitView, 0);
+	EXPECT_EQ(DefaultConfig::QmChatSplitServerFontSize, 60);
+	EXPECT_EQ(DefaultConfig::QmChatSplitPlayerFontSize, 60);
+	EXPECT_EQ(DefaultConfig::QmChatSplitGap, 16);
+}
+
+TEST(QmChatSpacing, SplitViewClassifiesServerInfoLines)
+{
+	EXPECT_TRUE(CChat::IsServerInfoChatLine(CChat::SERVER_MSG));
+	EXPECT_TRUE(CChat::IsServerInfoChatLine(CChat::CLIENT_MSG));
+	EXPECT_FALSE(CChat::IsServerInfoChatLine(0));
+	EXPECT_FALSE(CChat::IsServerInfoChatLine(63));
+}

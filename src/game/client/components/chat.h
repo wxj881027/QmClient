@@ -271,16 +271,17 @@ private:
 	QmWordFilterList::CFileList m_BlockWordsFile;
 	QmWordFilterList::CFileList m_StreamerWordsFile;
 	uint64_t m_PreparedGlyphAtlasRevision = 0;
-	std::array<int, 8> m_aPreparedChatTextSettings = {-1, -1, -1, -1, -1, -1, -1, -1};
+	std::array<int, 12> m_aPreparedChatTextSettings = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 	int64_t m_LargeAreaOpenTick;
 	bool m_LastPresentationShowLargeArea;
 	int m_PendingConsoleLineIndex;
 
 	// echo 合并：与玩家消息合并（qm_message_merge）无关，始终生效。
-	// 相同文本在 qm_echo_merge_window_ms 内连续出现时只计数，等这一段结束后补一行带 [N] 的统计。
+	// 相同文本在 qm_echo_merge_window_ms 内连续出现时，直接就地刷新上一行计数。
 	char m_aPendingEchoRepeat[1024];
 	int64_t m_PendingEchoRepeatTime;
 	int m_PendingEchoRepeatCount;
+	int m_PendingEchoLineIndex;
 
 	CLine m_aLines[MAX_LINES];
 	int m_CurrentLine;
@@ -475,7 +476,8 @@ private:
 		// 从最旧一端量出的屏幕容量：滚到顶时这组消息必须完整可见。
 		int m_FittingLines = 1;
 	};
-	SQmChatHistoryExtent MeasureVisibleHistory(int BacklogLine, bool ShowLargeArea, float FallbackLineHeight, float ExtraLineSpacing, float ViewportHeight = -1.0f) const;
+	SQmChatHistoryExtent MeasureVisibleHistory(int BacklogLine, bool ShowLargeArea, float ExtraLineSpacing, float SplitGap, float ViewportHeight = -1.0f) const;
+	int CollectVisibleHistoryLineIndices(bool ShowLargeArea, int BacklogLine, const SQmFocusModeDecisions &Focus, int *paIndices) const;
 	void UpdatePresentationStates(int64_t Now, float DeltaSeconds, bool ShowLargeArea, bool ExtraAnimations, const SQmFocusModeDecisions &Focus);
 	bool UpdateHistoryTouchScroll(const CUIRect &ChatRect, float HeightLimit, float HistoryBottom, float LineHeight, int TotalVisibleLines, int VisibleLineCapacity, bool StartAllowed);
 
@@ -679,9 +681,8 @@ public:
 	void UnregisterCommand(const char *pName);
 	void Echo(const char *pString);
 	void Echo(const char *pString, bool ForceVisible);
-	// echo 合并闸门：相同文本在 qm_echo_merge_window_ms 内再次出现时返回 true，
-	// 调用方直接跳过，控制台聊天栏与通知栏都不会收到这一条。
-	// 同时负责在换文本时把上一段的 [N] 统计收口。始终生效，不受 qm_message_merge 影响。
+	// echo 合并闸门：相同文本在 qm_echo_merge_window_ms 内再次出现时，就地累计上一行并返回 true，
+	// 调用方跳过新增行与控制台/通知重复项。始终生效，不受 qm_message_merge 影响。
 	bool GateEchoRepeat(const char *pString);
 
 	void OnWindowResize() override;
@@ -712,11 +713,23 @@ public:
 	// 让聊天正文和输入行与 1.3 倍的菜单尺度接近。
 	static constexpr float QM_CHAT_MOBILE_FONT_SCALE = 1.3f;
 	float FontSize() const { return g_Config.m_ClChatFontSize / 10.0f * (QmUiMobilePlatform() ? QM_CHAT_MOBILE_FONT_SCALE : 1.0f); }
+	bool ChatSplitViewEnabled() const { return g_Config.m_QmChatSplitView != 0; }
+	static bool IsServerInfoChatLine(int ClientId) { return ClientId < 0; }
+	float SplitFontSize(int ConfiguredSize) const { return std::clamp(ConfiguredSize, 10, 100) / 10.0f * (QmUiMobilePlatform() ? QM_CHAT_MOBILE_FONT_SCALE : 1.0f); }
+	float FontSizeForLine(int ClientId) const
+	{
+		if(!ChatSplitViewEnabled())
+			return FontSize();
+		return SplitFontSize(IsServerInfoChatLine(ClientId) ? g_Config.m_QmChatSplitServerFontSize : g_Config.m_QmChatSplitPlayerFontSize);
+	}
+	static float PaddingXForFontSize(float Size) { return Size * (5 / 6.f); }
+	static float PaddingYForFontSize(float Size) { return Size * (1 / 6.f); }
+	static float TeeSizeForFontSize(float Size) { return Size * (7 / 6.f); }
 	// 手机端左侧有系统手势/边缘误触区，聊天整体右移，给最左侧的翻译按钮留出可点击空间。
 	float HistoryStartX() const;
-	float MessagePaddingX() const { return FontSize() * (5 / 6.f); }
-	float MessagePaddingY() const { return FontSize() * (1 / 6.f); }
-	float MessageTeeSize() const { return FontSize() * (7 / 6.f); }
+	float MessagePaddingX() const { return PaddingXForFontSize(FontSize()); }
+	float MessagePaddingY() const { return PaddingYForFontSize(FontSize()); }
+	float MessageTeeSize() const { return TeeSizeForFontSize(FontSize()); }
 
 	// 翻译按钮相关方法
 	vec2 GetChatMousePos() const;
@@ -768,12 +781,12 @@ public:
 	// echo 落地路径（两个 Echo 重载共用）：窗口开启时登记这一段重复文本。
 	void EchoLine(const char *pString, bool ForceVisible);
 	bool HasPendingEchoLine() const { return m_aPendingEchoRepeat[0] != '\0'; }
-	bool HasPendingEchoRepeat() const { return HasPendingEchoLine() && m_PendingEchoRepeatCount > 1; }
 	void ResetPendingEchoRepeat()
 	{
 		m_aPendingEchoRepeat[0] = '\0';
 		m_PendingEchoRepeatCount = 0;
 		m_PendingEchoRepeatTime = 0;
+		m_PendingEchoLineIndex = -1;
 	}
 
 	// ----- send functions -----
