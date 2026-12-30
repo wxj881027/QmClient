@@ -224,7 +224,7 @@ public:
 		if(Cancelled())
 			return;
 		m_pMap = std::make_unique<CMap>(m_pStorage);
-		if(!m_pMap->Load(aPath, IStorage::TYPE_ALL_OR_ABSOLUTE) || Cancelled())
+		if(!m_pMap->Load(aPath, IStorage::TYPE_ALL_OR_ABSOLUTE, {.m_Cancelled = [this] { return Cancelled(); }}) || Cancelled())
 			return;
 		m_pLayers = std::make_unique<CLayers>();
 		// 预览渲染不需要瓦片 skip 表；完整初始化会同步解压并扫描所有 tile 层，

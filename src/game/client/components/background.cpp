@@ -1718,8 +1718,7 @@ bool CBackground::TryAdvanceMapBackground()
 				return false;
 			}
 
-			m_pBackgroundMap->Adopt(std::move(*pJob->Map()));
-			m_pLayers->Init(m_pMap, true, false);
+			pJob->AdoptInto(*m_pBackgroundMap, *m_pLayers);
 			m_pBackgroundImages->m_ImageLoad = m_pBackgroundImages->LoadMapImages(m_pLayers, m_pMap, CMapImages::EImageLoadMode::ASYNC, pJob->Path(), pJob->ImageUsage());
 			m_BackgroundImagesLoading = true;
 		}

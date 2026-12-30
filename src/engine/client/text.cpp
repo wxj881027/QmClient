@@ -37,6 +37,7 @@
 #include <base/log.h>
 #include <base/math.h>
 #include <base/system.h>
+#include <base/windows.h>
 
 #include <engine/console.h>
 #include <engine/engine.h>
@@ -4619,28 +4620,43 @@ public:
 		return {g_Config.m_QmCustomFont, g_Config.m_QmCustomFontCjk, g_Config.m_QmCustomFontIcons};
 	}
 
+	// 恢复已选字体和列出候选必须使用同一来源。指定的测试字体不可读时，不能改查本机字体。
+	static std::vector<std::string> SystemFontFiles(const CQmFontScanJob::FCancelled &Cancelled, const std::vector<std::string> *pNames = nullptr)
+	{
+#if defined(CONF_QMCLIENT_TEST_STORAGE)
+		const auto TestFont = windows_getenv_utf8(L"QMCLIENT_TEST_SYSTEM_FONT_FILE");
+		if(!TestFont || (!TestFont->empty() && (!windows_is_absolute_path(*TestFont) || !QmIsFontFile(TestFont->c_str()) || !fs_is_file(TestFont->c_str()))))
+		{
+			log_error("test/font", "Invalid QMCLIENT_TEST_SYSTEM_FONT_FILE");
+			return {};
+		}
+		if(!TestFont->empty())
+		{
+			if(!pNames)
+				return {*TestFont};
+			const char *pDelay = std::getenv("QMCLIENT_TEST_FONT_LOOKUP_DELAY_MS");
+			const int DelayMs = pDelay != nullptr ? std::clamp(str_toint(pDelay), 0, 20000) : 0;
+			log_info("test/font", "lookup_begin delay_ms=%d", DelayMs);
+			const auto Deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(DelayMs);
+			while(!Cancelled() && std::chrono::steady_clock::now() < Deadline)
+				std::this_thread::sleep_until(std::min(Deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(10)));
+			auto vFiles = QmFindSelectedFontFiles({*TestFont}, *pNames, Cancelled);
+			log_info("test/font", "lookup_complete matches=%zu", vFiles.size());
+			return vFiles;
+		}
+#endif
+		auto vPaths = QmSystemFontPaths(Cancelled);
+		if(pNames)
+			return QmFindSelectedFontFiles(vPaths, *pNames, Cancelled);
+		return vPaths;
+	}
+
 	void RequestSystemFontRestore()
 	{
 		try
 		{
 			const auto FindFiles = [](const std::vector<std::string> &vNames, const CQmFontScanJob::FCancelled &Cancelled) {
-#if defined(CONF_QMCLIENT_TEST_STORAGE)
-				// 进程回归仅访问隔离 fixture，不枚举开发者安装的系统字体。
-				const char *pTestFont = std::getenv("QMCLIENT_TEST_SYSTEM_FONT_FILE");
-				if(pTestFont != nullptr && pTestFont[0] != '\0')
-				{
-					const char *pDelay = std::getenv("QMCLIENT_TEST_FONT_LOOKUP_DELAY_MS");
-					const int DelayMs = pDelay != nullptr ? std::clamp(str_toint(pDelay), 0, 20000) : 0;
-					log_info("test/font", "lookup_begin delay_ms=%d", DelayMs);
-					const auto Deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(DelayMs);
-					while(!Cancelled() && std::chrono::steady_clock::now() < Deadline)
-						std::this_thread::sleep_until(std::min(Deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(10)));
-					auto vFiles = QmFindSelectedFontFiles({pTestFont}, vNames, Cancelled);
-					log_info("test/font", "lookup_complete matches=%zu", vFiles.size());
-					return vFiles;
-				}
-#endif
-				return QmFindSelectedFontFiles(QmSystemFontPaths(Cancelled), vNames, Cancelled);
+				return SystemFontFiles(Cancelled, &vNames);
 			};
 			auto pJob = m_QmFontRestore.Request(FontRestoreSelection(), [this](const char *pName) { return m_pGlyphMap->QmHasFace(pName); }, FindFiles, CQmFontScanJob::ReadAbsolute);
 			if(pJob != nullptr)
@@ -4670,7 +4686,7 @@ public:
 				// 已恢复的文件不用为候选列表再次读取和计算摘要。
 				m_pQmSystemFontScan = std::make_shared<CQmFontScanJob>([LoadedSources = m_QmLoadedFontSources](const auto &Cancelled) {
 					std::vector<std::string> vPaths;
-					for(const std::string &Path : QmSystemFontPaths(Cancelled))
+					for(const std::string &Path : SystemFontFiles(Cancelled))
 						if(!LoadedSources.count("system:" + Path))
 							vPaths.push_back(Path);
 					return vPaths;

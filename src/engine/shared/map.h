@@ -59,11 +59,19 @@ public:
 	int NumItems() const override;
 
 	[[nodiscard]] bool Load(const char *pMapName, int StorageType) override;
-	// 内存域只借用到加载准备结束，不交给已发布地图或惰性处理器。
-	[[nodiscard]] bool Load(const char *pMapName, int StorageType, IAllocationResource *pPreparationMemory);
-	// 文件操作与 reader 同寿命，须存活到 Unload 或接收地图的对象卸载。
-	[[nodiscard]] bool Load(const char *pMapName, int StorageType, IAllocationResource *pPreparationMemory, CDataFileReader::IOperations *pOperations);
+	struct SLoadOptions
+	{
+		// 只有文件操作会随已发布的 reader 继续使用。分配器和回调只在 Load 期间借用。
+		IAllocationResource *m_pPreparationMemory = nullptr;
+		CDataFileReader::IOperations *m_pOperations = nullptr;
+		std::function<bool()> m_Cancelled{};
+		// 连接指定了地图标识时，在展开瓦片和准备碰撞前排除同名的其他版本。
+		std::function<bool(const SHA256_DIGEST &, unsigned)> m_AcceptIdentity{};
+	};
+	[[nodiscard]] bool Load(const char *pMapName, int StorageType, const SLoadOptions &Options);
 	void Adopt(CMap &&Other);
+	// 后台已绑定地图的图层索引指向被接管的文件内存，移交时只更新地图接口。
+	void Adopt(CMap &&Other, class CLayers &PreparedLayers);
 	void Unload() override;
 	bool IsLoaded() const override;
 	bool IsDataFailed(int Index) const override;

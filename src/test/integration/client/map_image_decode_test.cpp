@@ -416,8 +416,14 @@ TEST(MapImageRequests, EntityBackgroundSkipsOnlyForegroundResourcesAndMenuKeepsF
 		ASSERT_TRUE(pJob->Succeeded());
 		const auto Usage = pJob->ImageUsage();
 		CMap Adopted(pStorage.get());
-		Adopted.Adopt(std::move(*pJob->Map()));
+		CLayers Layers;
+		pJob->AdoptInto(Adopted, Layers);
 		pJob.reset();
+		ASSERT_EQ(Layers.Map(), &Adopted);
+		ASSERT_EQ(Layers.NumGroups(), 1);
+		ASSERT_EQ(Layers.NumLayers(), 4);
+		EXPECT_EQ(Layers.GameGroup(), Layers.GetGroup(0));
+		EXPECT_EQ(static_cast<void *>(Layers.GameLayer()), static_cast<void *>(Layers.GetLayer(1)));
 		ASSERT_EQ(Usage.m_Count, 2);
 		EXPECT_EQ(Usage.m_aFlags[0], SMapImageUsage::TILE | SMapImageUsage::QUAD);
 		EXPECT_EQ(Usage.m_aFlags[1], BackgroundOnly ? 0 : SMapImageUsage::QUAD);

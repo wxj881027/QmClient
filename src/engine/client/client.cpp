@@ -112,10 +112,9 @@
 #include <game/client/components/qmclient/smoothness_probe.h>
 #include <game/client/components/qmclient/smtc_process.h>
 #include <game/client/frame_scheduler.h>
-#include <game/collision.h>
-#include <game/layers.h>
 #include <game/localization.h>
 #include <game/map/map_render_items.h>
+#include <game/map/prepared_map.h>
 #include <game/mapitems.h>
 #include <game/version.h>
 
@@ -173,8 +172,7 @@ class CMapLoadJob final : public IJob
 	unsigned m_WantedCrc;
 	bool m_PrefetchSoundSources;
 	std::unique_ptr<CMap> m_pLoadedMap;
-	CLayers m_LoadedLayers;
-	std::shared_ptr<CCollision> m_pPreparedCollision;
+	std::unique_ptr<CPreparedMapPhysics> m_pPhysics;
 	std::string m_LoadedPath;
 	std::string m_Error;
 	double m_ElapsedMs = 0.0;
@@ -193,32 +191,33 @@ protected:
 				m_DownloadPublishFailed = true;
 				return;
 			}
+			CMap::SLoadOptions Options;
+			Options.m_Cancelled = [this] { return State() == STATE_ABORTED; };
+			if(m_WantedSha256 || m_WantedCrc != 0)
+			{
+				Options.m_AcceptIdentity = [this](const SHA256_DIGEST &Sha256, unsigned Crc) {
+					if(m_WantedSha256 ? Sha256 == *m_WantedSha256 : Crc == m_WantedCrc)
+						return true;
+					m_Error = m_WantedSha256 ? "map differs from the server (SHA-256 mismatch)" : "map differs from the server (CRC mismatch)";
+					return false;
+				};
+			}
 			const auto LoadCandidate = [&](const std::string &Path) {
-				if(State() == STATE_ABORTED)
+				if(Options.m_Cancelled())
 					return false;
 				auto pCandidate = std::make_unique<CMap>(m_pStorage);
-				if(!pCandidate->Load(Path.c_str(), IStorage::TYPE_ALL) || State() == STATE_ABORTED)
+				if(!pCandidate->Load(Path.c_str(), IStorage::TYPE_ALL, Options))
 					return false;
 
-				if(m_WantedSha256.has_value() && pCandidate->Sha256() != m_WantedSha256.value())
-				{
-					m_Error = "map differs from the server (SHA-256 mismatch)";
+				auto pPhysics = std::make_unique<CPreparedMapPhysics>();
+				if(!pPhysics->Prepare(*pCandidate, Options.m_Cancelled))
 					return false;
-				}
-				if(!m_WantedSha256.has_value() && m_WantedCrc != 0 && pCandidate->Crc() != m_WantedCrc)
-				{
-					m_Error = "map differs from the server (CRC mismatch)";
-					return false;
-				}
-
-				m_LoadedLayers.Init(pCandidate.get(), false, true, true);
-				m_pPreparedCollision = std::make_shared<CCollision>();
-				m_pPreparedCollision->Init(&m_LoadedLayers);
-				MapRenderItems::PrefetchDesignResources(*pCandidate, [this] { return State() == STATE_ABORTED; }, m_PrefetchSoundSources);
-				if(State() == STATE_ABORTED)
+				MapRenderItems::PrefetchDesignResources(*pCandidate, Options.m_Cancelled, m_PrefetchSoundSources);
+				if(Options.m_Cancelled())
 					return false;
 				m_LoadedPath = Path;
 				m_pLoadedMap = std::move(pCandidate);
+				m_pPhysics = std::move(pPhysics);
 				m_Success = true;
 				return true;
 			};
@@ -248,6 +247,7 @@ protected:
 public:
 	CMapLoadJob(IStorage *pStorage, std::vector<std::string> vPaths, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc,
 		const char *pSearchMap, const char *pDownloadTemp, bool PrefetchSoundSources) :
+		IJob(EPriority::INTERACTIVE),
 		m_pStorage(pStorage),
 		m_vPaths(std::move(vPaths)),
 		m_SearchMap(pSearchMap ? pSearchMap : ""),
@@ -264,8 +264,12 @@ public:
 	const std::string &LoadedPath() const { return m_LoadedPath; }
 	const std::string &Error() const { return m_Error; }
 	double ElapsedMs() const { return m_ElapsedMs; }
-	std::unique_ptr<CMap> TakeMap() { return std::move(m_pLoadedMap); }
-	std::shared_ptr<CCollision> TakeCollision() { return std::move(m_pPreparedCollision); }
+	std::unique_ptr<CPreparedMapPhysics> AdoptInto(CMap &Map)
+	{
+		dbg_assert(m_Success && m_pLoadedMap && m_pPhysics, "Missing prepared map");
+		Map.Adopt(std::move(*m_pLoadedMap), m_pPhysics->Layers());
+		return std::move(m_pPhysics);
+	}
 };
 
 class CConnectionLookupJob final : public IJob
@@ -2794,10 +2798,7 @@ void CClient::PollMapLoad()
 		return;
 	}
 
-	std::unique_ptr<CMap> pLoadedMap = pJob->TakeMap();
-	dbg_assert(pLoadedMap != nullptr, "Successful map load job must contain a map");
-	static_cast<CMap *>(m_pMap)->Adopt(std::move(*pLoadedMap));
-	GameClient()->SetPreparedMapCollision(pJob->TakeCollision());
+	GameClient()->SetPreparedMapPhysics(pJob->AdoptInto(*static_cast<CMap *>(m_pMap)));
 	str_copy(m_aCurrentMap, m_aMapdownloadName);
 	str_copy(m_aCurrentMapPath, pJob->LoadedPath().c_str());
 	char aBuf[256];

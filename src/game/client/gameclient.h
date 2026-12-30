@@ -54,6 +54,7 @@
 #include <game/collision.h>
 #include <game/gamecore.h>
 #include <game/layers.h>
+#include <game/map/prepared_map.h>
 #include <game/map/render_map.h>
 #include <game/mapbugs.h>
 #include <game/teamscore.h>
@@ -263,7 +264,7 @@ class CGameClient : public IGameClient
 	CComponentDispatch m_ComponentDispatch;
 	CLayers m_Layers;
 	CCollision m_Collision;
-	std::shared_ptr<CCollision> m_pPreparedMapCollision;
+	std::unique_ptr<CPreparedMapPhysics> m_pPreparedMapPhysics;
 
 public:
 	struct SDemoHudPlaybackState
@@ -991,7 +992,7 @@ public:
 	void OnMapLoadStart() override;
 	bool IsPreparingDemoMap() const;
 	void PrepareDemoMapResources(const std::function<bool(CMapLoadTask::TClock::time_point)> &Advance);
-	void SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision) override;
+	void SetPreparedMapPhysics(std::unique_ptr<CPreparedMapPhysics> &&pPhysics) override;
 	void OnRender() override;
 	void OnUpdate() override;
 	int RenderThrottleRefreshRate() const override;

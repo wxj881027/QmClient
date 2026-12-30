@@ -3,6 +3,8 @@
 #ifndef GAME_LAYERS_H
 #define GAME_LAYERS_H
 
+#include <functional>
+
 class CMapLoadTask;
 class IMap;
 
@@ -12,9 +14,14 @@ class CMapItemLayerTilemap;
 
 class CLayers
 {
+	// 只有文件所有权一起移动时，才允许在保留图层指针的情况下替换地图接口。
+	friend class CMap;
+
 public:
 	CLayers();
 	void Init(IMap *pMap, bool GameOnly, bool InitializeTilemapSkip = true, bool DeferDesignTileSkips = false);
+	// 后台只准备游戏层，装饰层由接收端按需处理。取消只影响尚未发布的候选。
+	bool InitForTransfer(IMap *pMap, bool GameOnly, const std::function<bool()> &Cancelled);
 	CMapLoadTask PrepareGameTileSkips();
 	CMapLoadTask PrepareDesignTileSkips();
 	void Unload();

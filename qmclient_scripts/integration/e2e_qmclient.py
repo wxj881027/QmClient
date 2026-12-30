@@ -492,7 +492,7 @@ def scenario_system_font_restore_no_false_hang(env: ProcessEnvironment) -> None:
 		from font_resources_smoke import write_font
 
 	family = "Qm System Restore Fixture"
-	font_path = env.path("system-font-fixture", "selected.ttf")
+	font_path = env.path("系统字体-🌙", "候选字体.ttf").resolve()
 	write_font(font_path, family)
 	env.start_client(
 		["qm_steam_auto_launch 0", "qm_show_system_fonts 0", 'qm_custom_font ""', f'qm_custom_font_cjk "{family}"', 'qm_custom_font_icons ""', "qm_graphics_trace 1"],

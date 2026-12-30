@@ -87,7 +87,7 @@ namespace
 		}
 		bool Load(const char *pFilename = "tiles.map")
 		{
-			return m_pMap->Load(pFilename, IStorage::TYPE_SAVE, nullptr, &m_Operations);
+			return m_pMap->Load(pFilename, IStorage::TYPE_SAVE, {.m_pOperations = &m_Operations});
 		}
 	};
 }

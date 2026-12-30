@@ -164,6 +164,62 @@ TEST_F(DatafileReaderLimits, OpenDoesNotScanFileIdentityUntilRequested)
 	EXPECT_EQ(m_Operations.m_Reads, ReadsAfterIdentity);
 }
 
+TEST_F(DatafileReaderLimits, CanceledIdentityScanDoesNotPublishAPrefixOrDisturbLaterReads)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteLarge());
+	ASSERT_TRUE(Open());
+	CDataFileReader Native;
+	ASSERT_TRUE(Native.Open(m_pStorage.get(), "small.map", IStorage::TYPE_SAVE));
+	const int Before = m_Operations.m_Reads;
+	EXPECT_FALSE(m_Reader.PrepareIdentity([&] { return m_Operations.m_Reads > Before; }));
+	EXPECT_EQ(m_Operations.m_Reads, Before + 1);
+	EXPECT_STREQ(m_Reader.GetDataString(1), "safe");
+	ASSERT_TRUE(m_Reader.PrepareIdentity([] { return false; }));
+	const int Complete = m_Operations.m_Reads;
+	EXPECT_EQ(m_Reader.Crc(), Native.Crc());
+	EXPECT_EQ(sha256_comp(m_Reader.Sha256(), Native.Sha256()), 0);
+	EXPECT_EQ(m_Operations.m_Reads, Complete);
+}
+
+TEST_F(DatafileReaderLimits, CanceledInflateRetainsTheProcessorForACompleteRetry)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteLarge());
+	ASSERT_TRUE(Open());
+	SetBudget(m_vLarge.size());
+	const int Before = m_Operations.m_Reads;
+	EXPECT_FALSE(m_Reader.PrepareData(0, [&] { return m_Operations.m_Reads > Before + 1; }));
+	EXPECT_EQ(m_Operations.m_Reads, Before + 2);
+	EXPECT_EQ(m_ProcessorCalls, 0);
+	EXPECT_FALSE(m_Reader.IsDataFailed(0));
+	EXPECT_EQ(m_Reader.GetDataSize(0), static_cast<int>(m_vLarge.size()));
+	ASSERT_TRUE(m_Reader.PrepareData(0, [] { return false; }));
+	ASSERT_NE(m_Reader.GetData(0), nullptr);
+	EXPECT_EQ(mem_comp(m_Reader.GetData(0), m_vLarge.data(), m_vLarge.size()), 0);
+	EXPECT_EQ(m_ProcessorCalls, 1);
+}
+
+TEST_F(DatafileReaderLimits, OneHighlyCompressedInputCanStopBetweenOutputSlices)
+{
+	m_vLarge.assign(2 * 1024 * 1024, 0);
+	m_vLarge.back() = 173;
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(m_pStorage.get(), "small.map"));
+	ASSERT_EQ(Writer.AddData(m_vLarge.size(), m_vLarge.data()), 0);
+	ASSERT_TRUE(Writer.Finish());
+	ASSERT_TRUE(Open());
+	ASSERT_LT(m_Reader.GetStoredDataSize(0), 256 * 1024);
+	const int Reads = m_Operations.m_Reads;
+	int ChecksWithData = 0;
+	EXPECT_FALSE(m_Reader.PrepareData(0, [&] {
+		return m_Operations.m_Reads > Reads && ++ChecksWithData >= 2;
+	}));
+	EXPECT_EQ(m_Operations.m_Reads, Reads + 1);
+	EXPECT_FALSE(m_Reader.IsDataFailed(0));
+	ASSERT_TRUE(m_Reader.PrepareData(0, [] { return false; }));
+	ASSERT_NE(m_Reader.GetData(0), nullptr);
+	EXPECT_EQ(mem_comp(m_Reader.GetData(0), m_vLarge.data(), m_vLarge.size()), 0);
+}
+
 TEST_F(DatafileReaderLimits, IdentityScanFailureIsNotCachedAndCanRetry)
 {
 	CDataFileReader Native;

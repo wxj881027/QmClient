@@ -4984,6 +4984,7 @@ if(CLIENT)
     map_load_task.h
     map_renderer.cpp
     map_renderer.h
+    prepared_map.h
     qm_entity_neighbors.h
     qm_entity_overlay_build_plan.h
     qm_entity_procedural.h

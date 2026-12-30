@@ -4,6 +4,7 @@
 #include <base/log.h>
 #include <base/math.h>
 #include <base/system.h>
+#include <base/windows.h>
 
 #include <engine/client/updater.h>
 #include <engine/shared/linereader.h>
@@ -76,36 +77,46 @@ namespace
 			else
 				str_copy(m_aExecutablePath, pExecutablePath);
 
-			if(InitializationType != EInitializationType::CLIENT_PORTABLE)
+			const bool IsClient = InitializationType == EInitializationType::CLIENT ||
+					      InitializationType == EInitializationType::CLIENT_PORTABLE || InitializationType == EInitializationType::CLIENT_TEST;
+			// 客户端只在 AddPath 实际选择 $USERDIR 时才解析用户目录。
+			if(!IsClient)
 				FindUserDirectory();
 			FindDataDirectory(pExecutablePath, InitializationType == EInitializationType::CLIENT_PORTABLE);
 			FindCurrentDirectory();
 			FindBinaryDirectory(pExecutablePath);
 
-			const bool IsClient = InitializationType == EInitializationType::CLIENT ||
-					      InitializationType == EInitializationType::CLIENT_PORTABLE || InitializationType == EInitializationType::CLIENT_TEST;
 #if defined(CONF_FAMILY_WINDOWS)
 			if(IsClient)
 			{
-				// 显式存储配置优先；普通版和便携版只在未配置时使用各自默认目录。
-				const char *pTestRoot = std::getenv("QMCLIENT_TEST_STORAGE_ROOT");
+				const auto TestRoot = windows_getenv_utf8(L"QMCLIENT_TEST_STORAGE_ROOT");
+				if(!TestRoot)
+				{
+					log_error("storage", "Failed to read QMCLIENT_TEST_STORAGE_ROOT as UTF-8");
+					return false;
+				}
 				if(InitializationType == EInitializationType::CLIENT_TEST)
 				{
-					if(!pTestRoot || !pTestRoot[0])
+					if(TestRoot->empty())
 					{
 						log_error("storage", "This isolated test client requires QMCLIENT_TEST_STORAGE_ROOT. Start it from the test runner or use a normal or portable client to play.");
 						return false;
 					}
-					if(!AddPath(pTestRoot))
+					// 隔离根是现存目录，不解释 storage.cfg 的占位符或相对路径。
+					if(!windows_is_absolute_path(*TestRoot) || !AddPath(TestRoot->c_str()))
+					{
+						log_error("storage", "QMCLIENT_TEST_STORAGE_ROOT must be an existing absolute directory");
 						return false;
+					}
 					AddPath("$DATADIR");
 				}
 				else
 				{
 					// 防止回归 runner 误用生产构建而污染真实用户存档。
-					if(InitializationType == EInitializationType::CLIENT && pTestRoot)
+					if(!TestRoot->empty())
 					{
-						log_error("storage", "isolated process tests require a QMCLIENT_TEST_STORAGE build");
+						log_error("storage", "isolated process tests require a QMCLIENT_TEST_STORAGE build (got %s)",
+							InitializationType == EInitializationType::CLIENT_PORTABLE ? "portable" : "normal");
 						return false;
 					}
 					if(!LoadPathsFromFile(pExecutablePath))

@@ -2153,15 +2153,15 @@ bool CGameClient::GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const C
 	return m_Controls.PreviewDummyInput(DummyFastInput, pDummyInputData, LocalTee, DummyTee);
 }
 
-void CGameClient::SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision)
+void CGameClient::SetPreparedMapPhysics(std::unique_ptr<CPreparedMapPhysics> &&pPhysics)
 {
-	m_pPreparedMapCollision = std::move(pCollision);
+	m_pPreparedMapPhysics = std::move(pPhysics);
 }
 
 void CGameClient::OnMapLoadStart()
 {
 	m_PredictionPrefix.Invalidate();
-	m_pPreparedMapCollision.reset();
+	m_pPreparedMapPhysics.reset();
 	if(m_ConnectionResourcePreparation.Pending())
 		dbg_msg("client/map", "canceled pending resource preparation for '%s'", Client()->GetCurrentMap());
 	// 取消旧任务并先释放借用地图数据的渲染资源，再让引擎替换地图文件。
@@ -2216,7 +2216,11 @@ void CGameClient::OnConnected()
 	const bool Live = Client()->State() == IClient::STATE_LOADING;
 	const bool Demo = IsPreparingDemoMap();
 	const auto PrepareMapLogic = [&] {
-		m_Layers.Init(Kernel()->RequestInterface<IMap>(), false, !m_pPreparedMapCollision && !Demo, Live);
+		IMap *pMap = Kernel()->RequestInterface<IMap>();
+		const bool Adopted = m_pPreparedMapPhysics && m_pPreparedMapPhysics->AdoptInto(pMap, m_Layers, m_Collision);
+		m_pPreparedMapPhysics.reset();
+		if(!Adopted)
+			m_Layers.Init(pMap, false, !Demo, Live);
 		if(Live)
 			m_DesignTileSkips = m_Layers.PrepareDesignTileSkips();
 		else if(Demo)
@@ -2228,12 +2232,7 @@ void CGameClient::OnConnected()
 			});
 		}
 		LogConnectStage("layers_init");
-		if(m_pPreparedMapCollision)
-		{
-			m_Collision.AdoptPrepared(std::move(*m_pPreparedMapCollision), Layers());
-			m_pPreparedMapCollision.reset();
-		}
-		else
+		if(!Adopted)
 			m_Collision.Init(Layers());
 		LogConnectStage("collision_init");
 		m_GameWorld.InitSwitchers(m_Collision.m_HighestSwitchNumber);
@@ -2332,7 +2331,7 @@ void CGameClient::OnReset()
 	m_PredictionRefreshPending = false;
 	m_PredictionPrefix.Invalidate();
 	m_SpectatorInterpolation.Reset();
-	m_pPreparedMapCollision.reset();
+	m_pPreparedMapPhysics.reset();
 	// 离开对局：自杀保护回到配置默认值，本局自动开启的拦截不会漏到下一局。
 	ResetQmSelfKillProtectionRound(false);
 	CancelConnectionResourcePreparation();

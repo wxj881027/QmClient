@@ -4,6 +4,7 @@
 
 #include "linereader.h"
 
+#include <base/dbg.h>
 #include <base/log.h>
 #include <base/mem.h>
 #include <base/str.h>
@@ -11,6 +12,7 @@
 #include <engine/storage.h>
 
 #include <game/gamecore.h>
+#include <game/layers.h>
 #include <game/mapitems.h>
 
 #include <algorithm>
@@ -204,17 +206,15 @@ int CMap::NumItems() const
 
 bool CMap::Load(const char *pMapName, int StorageType)
 {
-	return Load(pMapName, StorageType, nullptr);
+	return Load(pMapName, StorageType, {});
 }
 
-bool CMap::Load(const char *pMapName, int StorageType, IAllocationResource *pPreparationMemory)
-{
-	return Load(pMapName, StorageType, pPreparationMemory, nullptr);
-}
-
-bool CMap::Load(const char *pMapName, int StorageType, IAllocationResource *pPreparationMemory, CDataFileReader::IOperations *pOperations)
+bool CMap::Load(const char *pMapName, int StorageType, const SLoadOptions &Options)
 try
 {
+	const auto Cancelled = [&] { return Options.m_Cancelled && Options.m_Cancelled(); };
+	if(Cancelled())
+		return false;
 	IStorage *pStorage = m_pStorage;
 	if(pStorage == nullptr && Kernel() != nullptr)
 		pStorage = Kernel()->RequestInterface<IStorage>();
@@ -223,7 +223,7 @@ try
 
 	// 避免加载失败时留下不一致的 datafile，先单独加载新 datafile
 	CDataFileReader NewDataFile;
-	if(!NewDataFile.Open(pStorage, pMapName, StorageType, nullptr, pOperations))
+	if(!NewDataFile.Open(pStorage, pMapName, StorageType, nullptr, Options.m_pOperations, Options.m_Cancelled))
 		return false;
 
 	int64_t MapDataBytes = 0;
@@ -234,6 +234,13 @@ try
 		return false;
 	}
 
+	if(Options.m_AcceptIdentity &&
+		(!NewDataFile.PrepareIdentity(Options.m_Cancelled) ||
+			!Options.m_AcceptIdentity(NewDataFile.Sha256(), NewDataFile.Crc())))
+		return false;
+	if(Cancelled())
+		return false;
+
 	int GroupsStart, GroupsNum, LayersStart, LayersNum;
 	NewDataFile.GetType(MAPITEMTYPE_GROUP, &GroupsStart, &GroupsNum);
 	NewDataFile.GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersNum);
@@ -242,7 +249,7 @@ try
 	// 确保存在 game 层与 game group。
 	const CMapItemLayerTilemap *pGameLayer = nullptr;
 	// 图层编号已受类型范围约束，按编号去重，无需逐层分配树节点。
-	std::vector<bool, CBorrowedAllocator<bool>> vUsedLayers(LayersNum, false, CBorrowedAllocator<bool>{pPreparationMemory});
+	std::vector<bool, CBorrowedAllocator<bool>> vUsedLayers(LayersNum, false, CBorrowedAllocator<bool>{Options.m_pPreparationMemory});
 	for(int GroupIndex = 0; GroupIndex < GroupsNum; GroupIndex++)
 	{
 		const size_t GroupItemSize = NewDataFile.GetItemSize(GroupsStart + GroupIndex);
@@ -273,6 +280,8 @@ try
 		}
 		for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
 		{
+			if((LayerIndex & 255) == 0 && Cancelled())
+				return false;
 			const int RelativeIndex = pGroup->m_StartLayer + LayerIndex;
 			if(vUsedLayers[RelativeIndex])
 			{
@@ -322,12 +331,14 @@ try
 	// 先只标记瓦片块，完成去重与预算检查后再并入四边形、声音图层。
 	// 最终位图使用独立存储，移动给新地图时不会借用准备阶段的内存域。
 	std::vector<bool> vLayerData(NewDataFile.NumData(), false);
-	std::vector<int, CBorrowedAllocator<int>> vOtherLayerData{CBorrowedAllocator<int>{pPreparationMemory}};
+	std::vector<int, CBorrowedAllocator<int>> vOtherLayerData{CBorrowedAllocator<int>{Options.m_pPreparationMemory}};
 	for(int GroupIndex = 0; GroupIndex < GroupsNum; GroupIndex++)
 	{
 		const CMapItemGroup *pGroup = static_cast<CMapItemGroup *>(NewDataFile.GetItem(GroupsStart + GroupIndex));
 		for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
 		{
+			if((LayerIndex & 255) == 0 && Cancelled())
+				return false;
 			const int LayerItemIndex = LayersStart + pGroup->m_StartLayer + LayerIndex;
 			CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(NewDataFile.GetItem(LayerItemIndex));
 			if(pLayer->m_Type == LAYERTYPE_TILES)
@@ -347,6 +358,8 @@ try
 	// tile 数据已按惰性失败语义校验；其余原始数据仍在载入时满足单块与总量预算。
 	for(int Index = 0; Index < NewDataFile.NumData(); ++Index)
 	{
+		if((Index & 1023) == 0 && Cancelled())
+			return false;
 		if(vLayerData[Index])
 			continue;
 		const int Size = NewDataFile.GetDataSize(Index);
@@ -365,9 +378,10 @@ try
 		log_error("map/load", "Game layer data exceeds the raw data budget.");
 		return false;
 	}
-	if(NewDataFile.GetData(pGameLayer->m_Data) == nullptr)
+	if(!NewDataFile.PrepareData(pGameLayer->m_Data, Options.m_Cancelled))
 	{
-		log_error("map/load", "Game layer data is invalid.");
+		if(!Cancelled())
+			log_error("map/load", "Game layer data is invalid.");
 		return false;
 	}
 
@@ -376,6 +390,8 @@ try
 		if(Index >= 0 && Index < NewDataFile.NumData())
 			vLayerData[Index] = true;
 	}
+	if(Cancelled())
+		return false;
 	// 所有可能失败的准备工作均已结束，移动赋值会关闭旧文件。
 	m_DataFile = std::move(NewDataFile);
 	m_vLayerData = std::move(vLayerData);
@@ -396,6 +412,13 @@ void CMap::Adopt(CMap &&Other)
 	m_vLayerData = std::move(Other.m_vLayerData);
 	m_LayerDataPinned = Other.m_LayerDataPinned;
 	Other.m_LayerDataPinned = false;
+}
+
+void CMap::Adopt(CMap &&Other, CLayers &PreparedLayers)
+{
+	dbg_assert(PreparedLayers.Map() == &Other, "Prepared layers must belong to the incoming map");
+	Adopt(std::move(Other));
+	PreparedLayers.m_pMap = this;
 }
 
 void CMap::Unload()

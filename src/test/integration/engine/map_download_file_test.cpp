@@ -18,9 +18,26 @@ namespace
 	class CWriteBarrier final : public IJob
 	{
 		void Run() override {}
+
+	public:
+		CWriteBarrier() : IJob(EPriority::INTERACTIVE) {}
 	};
 
-	// 单线程且优先级相同，屏障完成时之前的写入已归还执行权。
+	class CBusyMapWorker final : public IJob
+	{
+		void Run() override
+		{
+			m_Started.set_value();
+			m_TimedOut = m_Release.get_future().wait_for(std::chrono::seconds(10)) != std::future_status::ready;
+		}
+
+	public:
+		std::promise<void> m_Started;
+		std::promise<void> m_Release;
+		bool m_TimedOut = false;
+	};
+
+	// 同一优先级且只有一个空闲线程时，屏障完成意味着之前的写入已归还执行权。
 	bool DrainWrites(CJobPool &Pool)
 	{
 		auto pBarrier = std::make_shared<CWriteBarrier>();
@@ -159,6 +176,41 @@ TEST_F(CMapDownloadFileTest, IdleDownloadReleasesSoleWorkerWithoutClosingOrReope
 	Pool.Shutdown();
 	pJob.reset();
 	EXPECT_EQ(ReadFile(Path.c_str()), "map");
+}
+
+TEST_F(CMapDownloadFileTest, DownloadAndResumedChunksUseTheInteractiveSlotWhileRegularWorkIsBlocked)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(2, thread_try_init, EJobPoolPolicy::INTERACTIVE));
+	auto pBusy = std::make_shared<CBusyMapWorker>();
+	ASSERT_TRUE(Pool.TryAdd(pBusy));
+	ASSERT_EQ(pBusy->m_Started.get_future().wait_for(std::chrono::seconds(2)), std::future_status::ready);
+
+	auto pDownload = std::make_shared<CMapDownloadWriteJob>(m_pStorage.get(), 17, &m_Operations);
+	const std::vector<unsigned char> vChunk(512 * 1024, 42);
+	ASSERT_TRUE(pDownload->Append(vChunk.data(), static_cast<unsigned>(vChunk.size())));
+	ASSERT_TRUE(pDownload->Backlogged());
+	ASSERT_TRUE(Pool.TryAdd(pDownload));
+	ASSERT_TRUE(DrainWrites(Pool));
+	ASSERT_FALSE(pDownload->Backlogged());
+	EXPECT_FALSE(pDownload->Finished());
+	EXPECT_EQ(m_Operations.m_Opens, 1);
+	EXPECT_EQ(m_Operations.m_Closes, 0);
+
+	ASSERT_TRUE(pDownload->Append(vChunk.data(), static_cast<unsigned>(vChunk.size())));
+	ASSERT_TRUE(DrainWrites(Pool));
+	EXPECT_FALSE(pDownload->Backlogged());
+	pDownload->Complete();
+	ASSERT_TRUE(WaitForJobFinished(*pDownload));
+	EXPECT_EQ(pDownload->State(), IJob::STATE_DONE);
+	EXPECT_EQ(pDownload->Error(), map_download::ESaveError::NONE);
+	EXPECT_EQ(m_Operations.m_Opens, 1);
+	EXPECT_EQ(m_Operations.m_Closes, 1);
+	EXPECT_FALSE(pBusy->Finished());
+	pBusy->m_Release.set_value();
+	ASSERT_TRUE(WaitForJobFinished(*pBusy));
+	EXPECT_FALSE(pBusy->m_TimedOut);
+	Pool.Shutdown();
 }
 
 TEST_F(CMapDownloadFileTest, BacklogClearsAfterDrainAndShutdownClosesPendingDownload)

@@ -103,6 +103,29 @@ void CLayers::Init(IMap *pMap, bool GameOnly, bool InitializeTilemapSkip, bool D
 		InitTilemapSkip(true, !GameOnly && !DeferDesignTileSkips).Finish();
 }
 
+bool CLayers::InitForTransfer(IMap *pMap, bool GameOnly, const std::function<bool()> &Cancelled)
+{
+	if(Cancelled())
+	{
+		Unload();
+		return false;
+	}
+	Init(pMap, GameOnly, false);
+	auto GameSkips = PrepareGameTileSkips();
+	// 复用逐帧准备的让出点，后台没有帧截止时间。每次到达让出点都检查连接是否还在。
+	while(!Cancelled())
+	{
+		if(GameSkips.Resume(CMapLoadTask::TClock::time_point::min()))
+		{
+			if(!Cancelled())
+				return true;
+			break;
+		}
+	}
+	Unload();
+	return false;
+}
+
 void CLayers::Unload()
 {
 	m_GroupsNum = 0;

@@ -83,7 +83,11 @@ class CMapDownloadWriteJob final : public IJob
 
 public:
 	CMapDownloadWriteJob(IStorage *pStorage, uint64_t Serial, CMapDownloadFileOperations *pOperations = nullptr) :
-		m_pStorage(pStorage), m_Serial(Serial), m_pIdleFile(std::make_unique<CMapDownloadFile>(pOperations))
+		// 积压到上限时主连接暂停收包，写入和唤醒都必须能使用交互任务名额。
+		IJob(EPriority::INTERACTIVE),
+		m_pStorage(pStorage),
+		m_Serial(Serial),
+		m_pIdleFile(std::make_unique<CMapDownloadFile>(pOperations))
 	{
 		Abortable(true);
 	}

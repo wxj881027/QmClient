@@ -5,6 +5,8 @@
 #include <engine/shared/map.h>
 
 #include <game/gamecore.h>
+#include <game/map/map_load_task.h>
+#include <game/map/prepared_map.h>
 #include <game/mapitems.h>
 
 #include <gtest/gtest.h>
@@ -146,10 +148,54 @@ TEST_F(MapLoadAllocation, ExistingVirtualEntryLoadsAndPublishesTheNewMap)
 	EXPECT_NE(m_pMap->GetData(1), nullptr);
 }
 
+TEST_F(MapLoadAllocation, WrongVersionIsRejectedBeforeLayerPreparationAndLeavesLiveMapIntact)
+{
+	CTrackedAllocationResource Memory;
+	CMap::SLoadOptions Options;
+	Options.m_pPreparationMemory = &Memory;
+	bool Compared = false;
+	SHA256_DIGEST Wanted{};
+	unsigned WantedCrc = 0;
+	Options.m_AcceptIdentity = [&](const SHA256_DIGEST &Hash, unsigned Crc) {
+		Wanted = Hash;
+		WantedCrc = Crc;
+		Compared = true;
+		return false;
+	};
+	ASSERT_FALSE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, Options));
+	ASSERT_TRUE(Compared);
+	EXPECT_EQ(Memory.m_Allocations, 0);
+	ExpectPrevious();
+
+	Options.m_AcceptIdentity = [&](const SHA256_DIGEST &Hash, unsigned Crc) {
+		return sha256_comp(Hash, Wanted) == 0 && Crc == WantedCrc;
+	};
+	ASSERT_TRUE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, Options));
+	EXPECT_GT(Memory.m_Allocations, 0);
+	EXPECT_EQ(sha256_comp(m_pMap->Sha256(), Wanted), 0);
+	EXPECT_EQ(m_pMap->Crc(), WantedCrc);
+	EXPECT_STREQ(m_pMap->GetDataString(0), "new");
+}
+
+TEST_F(MapLoadAllocation, CancellationAfterMetadataKeepsThePreviousMapAndReleasesScratch)
+{
+	CTrackedAllocationResource Memory;
+	CMap::SLoadOptions Options;
+	Options.m_pPreparationMemory = &Memory;
+	Options.m_Cancelled = [&] { return Memory.m_Allocations > 0; };
+	EXPECT_FALSE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, Options));
+	EXPECT_GT(Memory.m_Allocations, 0);
+	EXPECT_EQ(Memory.m_Live, 0);
+	ExpectPrevious();
+	Options.m_Cancelled = {};
+	ASSERT_TRUE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, Options));
+	EXPECT_STREQ(m_pMap->GetDataString(0), "new");
+}
+
 TEST_F(MapLoadAllocation, SuccessfulPreparationReleasesScratchBeforeReturning)
 {
 	CTrackedAllocationResource Memory;
-	ASSERT_TRUE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, &Memory));
+	ASSERT_TRUE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 	EXPECT_GT(Memory.m_Allocations, 0);
 	EXPECT_EQ(Memory.m_Live, 0);
 	EXPECT_STREQ(m_pMap->GetDataString(0), "new");
@@ -159,7 +205,7 @@ TEST_F(MapLoadAllocation, EveryIndexAllocationFailurePreservesThePreviousMapAndC
 {
 	CTrackedAllocationResource Baseline;
 	CMap Probe(m_pStorage.get());
-	ASSERT_TRUE(Probe.Load("new.map", IStorage::TYPE_SAVE, &Baseline));
+	ASSERT_TRUE(Probe.Load("new.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Baseline}));
 	ASSERT_GT(Baseline.m_Allocations, 0);
 	ASSERT_EQ(Baseline.m_Live, 0);
 	Probe.Unload();
@@ -170,13 +216,13 @@ TEST_F(MapLoadAllocation, EveryIndexAllocationFailurePreservesThePreviousMapAndC
 		CTrackedAllocationResource Memory;
 		Memory.m_FailAt = FailAt;
 		bool Loaded = true;
-		EXPECT_NO_THROW(Loaded = m_pMap->Load("new.map", IStorage::TYPE_SAVE, &Memory));
+		EXPECT_NO_THROW(Loaded = m_pMap->Load("new.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 		ASSERT_FALSE(Loaded);
 		EXPECT_EQ(Memory.m_Allocations, FailAt);
 		EXPECT_EQ(Memory.m_Live, 0);
 		ExpectPrevious();
 		Memory.m_FailAt = -1;
-		ASSERT_TRUE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, &Memory));
+		ASSERT_TRUE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 		EXPECT_EQ(Memory.m_Live, 0);
 		EXPECT_STREQ(m_pMap->GetDataString(0), "new");
 	}
@@ -187,7 +233,7 @@ TEST_F(MapLoadAllocation, NullIndexAllocationReturnsFailureWithoutReplacingTheMa
 	CTrackedAllocationResource Memory;
 	Memory.m_FailAt = 1;
 	Memory.m_ReturnNull = true;
-	EXPECT_FALSE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, &Memory));
+	EXPECT_FALSE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 	EXPECT_EQ(Memory.m_Live, 0);
 	ExpectPrevious();
 }
@@ -197,7 +243,7 @@ TEST_F(MapLoadAllocation, UnknownPreparationExceptionReturnsFailureAndKeepsTheMa
 	CTrackedAllocationResource Memory;
 	Memory.m_FailAt = 1;
 	Memory.m_ThrowUnknown = true;
-	EXPECT_FALSE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, &Memory));
+	EXPECT_FALSE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 	EXPECT_EQ(Memory.m_Live, 0);
 	ExpectPrevious();
 }
@@ -207,12 +253,12 @@ TEST_F(MapLoadAllocation, FailureAfterExplicitUnloadStaysUnloadedAndCanRetry)
 	m_pMap->Unload();
 	CTrackedAllocationResource Memory;
 	Memory.m_FailAt = 1;
-	EXPECT_FALSE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, &Memory));
+	EXPECT_FALSE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 	EXPECT_FALSE(m_pMap->IsLoaded());
 	EXPECT_EQ(m_pMap->File(), nullptr);
 	EXPECT_EQ(Memory.m_Live, 0);
 	Memory.m_FailAt = -1;
-	ASSERT_TRUE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, &Memory));
+	ASSERT_TRUE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 	EXPECT_STREQ(m_pMap->GetDataString(0), "new");
 }
 
@@ -220,7 +266,7 @@ TEST_F(MapLoadAllocation, DuplicateLayerReferencesKeepThePreviousMapAndReleaseSc
 {
 	ASSERT_NO_FATAL_FAILURE(Write("duplicate.map", "candidate", ECorruption::DUPLICATE_LAYERS));
 	CTrackedAllocationResource Memory;
-	EXPECT_FALSE(m_pMap->Load("duplicate.map", IStorage::TYPE_SAVE, &Memory));
+	EXPECT_FALSE(m_pMap->Load("duplicate.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 	EXPECT_EQ(Memory.m_Live, 0);
 	ExpectPrevious();
 }
@@ -229,7 +275,7 @@ TEST_F(MapLoadAllocation, InvalidRequiredGameDataCannotPublishTheCandidate)
 {
 	ASSERT_NO_FATAL_FAILURE(Write("bad-game.map", "candidate", ECorruption::SHORT_GAME));
 	CTrackedAllocationResource Memory;
-	EXPECT_FALSE(m_pMap->Load("bad-game.map", IStorage::TYPE_SAVE, &Memory));
+	EXPECT_FALSE(m_pMap->Load("bad-game.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 	EXPECT_EQ(Memory.m_Live, 0);
 	ExpectPrevious();
 }
@@ -238,7 +284,7 @@ TEST_F(MapLoadAllocation, InvalidOptionalTileDataStillFailsLazilyAfterSuccessful
 {
 	ASSERT_NO_FATAL_FAILURE(Write("bad-decor.map", "candidate", ECorruption::SHORT_DECOR));
 	CTrackedAllocationResource Memory;
-	ASSERT_TRUE(m_pMap->Load("bad-decor.map", IStorage::TYPE_SAVE, &Memory));
+	ASSERT_TRUE(m_pMap->Load("bad-decor.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 	EXPECT_EQ(Memory.m_Live, 0);
 	EXPECT_EQ(m_pMap->GetData(2), nullptr);
 	EXPECT_TRUE(m_pMap->IsLoaded());
@@ -250,7 +296,7 @@ TEST_F(MapLoadAllocation, TemporaryPreparationDomainIsNotBorrowedByLazyTileProce
 {
 	{
 		CTrackedAllocationResource Memory;
-		ASSERT_TRUE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, &Memory));
+		ASSERT_TRUE(m_pMap->Load("new.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 		EXPECT_EQ(Memory.m_Live, 0);
 	}
 	const auto *pDecor = static_cast<const CTile *>(m_pMap->GetData(2));
@@ -259,6 +305,57 @@ TEST_F(MapLoadAllocation, TemporaryPreparationDomainIsNotBorrowedByLazyTileProce
 	EXPECT_EQ(pDecor[3].m_Index, 9);
 	m_pMap->Unload();
 	EXPECT_FALSE(m_pMap->IsLoaded());
+}
+
+TEST_F(MapLoadAllocation, TransferredPhysicsKeepsTheOriginalLayerRecordsAndBindsThePermanentMap)
+{
+	CMap Target(m_pStorage.get());
+	CLayers Layers;
+	CCollision Collision;
+	{
+		CPreparedMapPhysics Prepared;
+		ASSERT_TRUE(Prepared.Prepare(*m_pMap, [] { return false; }));
+		auto *pOriginalGroup = Prepared.Layers().GameGroup();
+		auto *pOriginalLayer = Prepared.Layers().GameLayer();
+		ASSERT_NE(pOriginalLayer, nullptr);
+		EXPECT_FALSE(Prepared.AdoptInto(&Target, Layers, Collision));
+		EXPECT_EQ(Layers.Map(), nullptr);
+		Target.Adopt(std::move(*m_pMap), Prepared.Layers());
+		m_pMap.reset();
+		ASSERT_TRUE(Prepared.AdoptInto(&Target, Layers, Collision));
+		EXPECT_FALSE(Prepared.AdoptInto(&Target, Layers, Collision));
+		EXPECT_EQ(Layers.GameGroup(), pOriginalGroup);
+		EXPECT_EQ(Layers.GameLayer(), pOriginalLayer);
+	}
+	ASSERT_EQ(Layers.Map(), &Target);
+	EXPECT_EQ(Layers.GetGroup(0), Layers.GameGroup());
+	EXPECT_EQ(static_cast<void *>(Layers.GetLayer(0)), static_cast<void *>(Layers.GameLayer()));
+	EXPECT_EQ(Collision.Layers(), &Layers);
+	EXPECT_EQ(Collision.GetWidth(), 2);
+	EXPECT_EQ(Collision.GetHeight(), 2);
+	EXPECT_EQ(Target.GetData(1), m_pPreviousGame);
+	EXPECT_EQ(Target.TakeData(1), nullptr);
+	Layers.PrepareDesignTileSkips().Finish();
+	const auto *pDecor = static_cast<const CTile *>(Target.GetData(2));
+	ASSERT_NE(pDecor, nullptr);
+	EXPECT_EQ(pDecor[3].m_Index, 9);
+}
+
+TEST_F(MapLoadAllocation, CanceledGameLayerWorkCannotBeAdoptedAndCanBePreparedAgain)
+{
+	CPreparedMapPhysics Prepared;
+	CLayers Layers;
+	CCollision Collision;
+	const auto CancelWhenBound = [&] { return Prepared.Layers().Map() != nullptr; };
+	EXPECT_FALSE(Prepared.Prepare(*m_pMap, CancelWhenBound));
+	EXPECT_FALSE(Prepared.AdoptInto(m_pMap.get(), Layers, Collision));
+	EXPECT_EQ(Layers.Map(), nullptr);
+	EXPECT_EQ(Collision.Layers(), nullptr);
+	ExpectPrevious();
+	ASSERT_TRUE(Prepared.Prepare(*m_pMap, [] { return false; }));
+	EXPECT_TRUE(Prepared.AdoptInto(m_pMap.get(), Layers, Collision));
+	EXPECT_EQ(Collision.Layers(), &Layers);
+	EXPECT_EQ(Layers.Map(), m_pMap.get());
 }
 
 TEST_F(MapLoadAllocation, SelfAdoptionAndFailedReplacementKeepPinnedLayerData)
@@ -302,7 +399,7 @@ TEST_F(MapLoadAllocation, ExactTileskipRecordsKeepTheDecodedBufferAndNormalizeLa
 	} Operations;
 	ASSERT_NO_FATAL_FAILURE(Write("exact.map", "exact", ECorruption::NONE, ELayout::TILESKIP));
 	CMap Map(m_pStorage.get());
-	ASSERT_TRUE(Map.Load("exact.map", IStorage::TYPE_SAVE, nullptr, &Operations));
+	ASSERT_TRUE(Map.Load("exact.map", IStorage::TYPE_SAVE, {.m_pOperations = &Operations}));
 	for(int Index : {1, 2})
 	{
 		const auto *pTiles = static_cast<const CTile *>(Map.GetData(Index));
@@ -370,7 +467,7 @@ TEST_F(MapLoadAllocation, QuadsAndSoundsStayPinnedWithoutPinningUnrelatedBlocks)
 	ASSERT_NO_FATAL_FAILURE(Write("mixed.map", "tag", ECorruption::NONE, ELayout::MIXED));
 	{
 		CTrackedAllocationResource Memory;
-		ASSERT_TRUE(m_pMap->Load("mixed.map", IStorage::TYPE_SAVE, &Memory));
+		ASSERT_TRUE(m_pMap->Load("mixed.map", IStorage::TYPE_SAVE, {.m_pPreparationMemory = &Memory}));
 		EXPECT_EQ(Memory.m_Live, 0);
 	}
 	EXPECT_TRUE(m_pMap->CanReadCompressedData(3));

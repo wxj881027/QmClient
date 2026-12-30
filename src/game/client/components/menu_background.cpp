@@ -127,7 +127,6 @@ void CMenuBackground::ParseLoadedMapPositions()
 
 void CMenuBackground::BeginLoadedMapAsync(const CBackgroundMapLoadJob &Job)
 {
-	m_pLayers->Init(m_pMap, true, false);
 	ParseLoadedMapPositions();
 	m_pImages->Unload();
 	m_pImages->SetMaxTextureDimension(MENU_BACKGROUND_MAX_TEXTURE_DIMENSION);
@@ -265,7 +264,7 @@ void CMenuBackground::AdvanceLoading()
 		}
 		try
 		{
-			m_pOwnedBackgroundMap->Adopt(std::move(*pJob->Map()));
+			pJob->AdoptInto(*m_pOwnedBackgroundMap, *m_pLayers);
 			m_pMap = m_pBackgroundMap;
 			BeginLoadedMapAsync(*pJob);
 		}

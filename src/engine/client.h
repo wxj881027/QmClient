@@ -29,7 +29,7 @@
 #define CONNECTLINK_DOUBLE_SLASH "ddnet://"
 #define CONNECTLINK_NO_SLASH "ddnet:"
 
-class CCollision;
+class CPreparedMapPhysics;
 class CDemoExportJob;
 class CDemoSnapshotWriter;
 class CSnapshot;
@@ -568,7 +568,7 @@ public:
 	virtual bool ConnectionResourcePreparationFailed() const { return false; }
 	// 每次替换地图前都通知，即使客户端仍处于加载状态。
 	virtual void OnMapLoadStart() {}
-	virtual void SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision) {}
+	virtual void SetPreparedMapPhysics(std::unique_ptr<CPreparedMapPhysics> &&pPhysics) {}
 	// Render-only idle throttle requested by the game UI; 0 keeps the configured rate.
 	virtual int RenderThrottleRefreshRate() const = 0;
 	// 帧日志只读取界面的开关和设置页编号，不记录输入内容。

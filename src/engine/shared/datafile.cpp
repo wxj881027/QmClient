@@ -162,7 +162,7 @@ namespace
 			return true;
 		}
 
-		bool ScanIdentity(CDataFileReader::IOperations &Operations, IOHANDLE File, unsigned &Crc, SHA256_DIGEST &Sha256, int64_t &Size)
+		bool ScanIdentity(CDataFileReader::IOperations &Operations, IOHANDLE File, unsigned &Crc, SHA256_DIGEST &Sha256, int64_t &Size, const std::function<bool()> &Cancelled)
 		{
 			SHA256_CTX Sha256Ctxt;
 			sha256_init(&Sha256Ctxt);
@@ -171,6 +171,8 @@ namespace
 			unsigned char aBuffer[64 * 1024];
 			while(true)
 			{
+				if(Cancelled && Cancelled())
+					return false;
 				unsigned Bytes;
 				if(!ReadAt(Operations, File, ResultSize, aBuffer, sizeof(aBuffer), Bytes, ResultSize != 0) ||
 					Bytes > sizeof(aBuffer) || (int64_t)Bytes > std::numeric_limits<int>::max() - ResultSize)
@@ -201,7 +203,7 @@ public:
 	std::unique_ptr<CDatafileAccess> m_pAccess;
 	std::atomic<bool> m_IdentityComputed = false;
 
-	bool EnsureIdentity()
+	bool EnsureIdentity(const std::function<bool()> &Cancelled = {})
 	{
 		if(m_IdentityComputed.load(std::memory_order_acquire))
 			return true;
@@ -213,9 +215,10 @@ public:
 		unsigned Crc = 0;
 		SHA256_DIGEST Sha256{};
 		int64_t Size = 0;
-		if(!m_pAccess->ScanIdentity(Operations, m_File, Crc, Sha256, Size) || Size != m_FileSize)
+		if(!m_pAccess->ScanIdentity(Operations, m_File, Crc, Sha256, Size, Cancelled) || Size != m_FileSize)
 		{
-			log_error("datafile", "failed to calculate file identity");
+			if(!Cancelled || !Cancelled())
+				log_error("datafile", "failed to calculate file identity");
 			return false;
 		}
 		m_Crc = Crc;
@@ -305,7 +308,20 @@ public:
 		return true;
 	}
 
-	void *ReadCompressedBlock(int Index, CDataFileReader::IOperations &Operations, unsigned StoredSize, unsigned OutputSize) const
+	// 取消只在一次同步读取中有效，不能被已发布文件或延迟处理器持有。
+	struct SBlockCancellation
+	{
+		const std::function<bool()> &m_Callback;
+		bool m_Stopped = false;
+		bool Check()
+		{
+			if(!m_Stopped)
+				m_Stopped = m_Callback();
+			return m_Stopped;
+		}
+	};
+
+	void *ReadCompressedBlock(int Index, CDataFileReader::IOperations &Operations, unsigned StoredSize, unsigned OutputSize, SBlockCancellation *pCancel) const
 	{
 		// 小块只分配最终输出。大块按固定上限读入，直接解压到可移交的缓存。
 		unsigned char aSmall[1024];
@@ -333,6 +349,8 @@ public:
 		int Result = Z_OK;
 		Bytef Overflow;
 		const bool Read = ReadChunks(Index, Operations, pInput ? pInput.get() : aSmall, Capacity, [&](unsigned char *pBytes, unsigned Size) {
+			if(pCancel && pCancel->Check())
+				return false;
 			if(!pOutput)
 			{
 				pOutput.reset(Operations.Allocate(OutputSize));
@@ -342,26 +360,35 @@ public:
 					return false;
 				}
 				Stream.next_out = static_cast<Bytef *>(pOutput.get());
-				Stream.avail_out = OutputSize;
 			}
 			// 与 uncompress 一致，允许流后填充，但整个存储块必须都能读出。
 			Stream.next_in = pBytes;
 			Stream.avail_in = Size;
 			while(Stream.avail_in && Result != Z_STREAM_END)
 			{
-				if(Stream.avail_out == 0)
+				const unsigned Remaining = OutputSize - static_cast<unsigned>(Stream.total_out);
+				if(Remaining == 0)
 				{
 					// 输出恰好填满时，流尾校验字节可能还在下一片。只允许继续校验。
 					Stream.next_out = &Overflow;
 					Stream.avail_out = 1;
 				}
-				// 输入和输出一次可用时，允许 zlib 直接用最终缓冲作为历史窗口。
-				Result = inflate(&Stream, StoredSize == Capacity ? Z_FINISH : Z_NO_FLUSH);
+				else if(Stream.avail_out == 0)
+				{
+					// 大片空白地图可能只有很小的压缩输入。按实际输出分段检查，仍直写最终缓冲。
+					if(Stream.total_out && pCancel && pCancel->Check())
+						return false;
+					Stream.avail_out = pCancel ? std::min(Remaining, DATA_CHUNK_SIZE) : Remaining;
+				}
+				const bool Finish = StoredSize == Capacity && Stream.avail_out >= Remaining;
+				Result = inflate(&Stream, Finish ? Z_FINISH : Z_NO_FLUSH);
 				if((Result != Z_OK && Result != Z_STREAM_END) || Stream.total_out > OutputSize)
 					return false;
 			}
 			return true;
 		});
+		if(pCancel && pCancel->m_Stopped)
+			return nullptr;
 		if(!Read || Result != Z_STREAM_END || Stream.total_out != OutputSize)
 		{
 			log_error("datafile", "failed to read or uncompress data. index=%d result=%d wanted=%u got=%lu", Index, Result, OutputSize, Stream.total_out);
@@ -370,7 +397,7 @@ public:
 		return pOutput.release();
 	}
 
-	void *GetData(int Index, bool Swap) const
+	void *GetData(int Index, bool Swap, SBlockCancellation *pCancel = nullptr) const
 	{
 		// Invalid data indices may appear in map items
 		if(Index < 0 || Index >= m_Header.m_NumRawData)
@@ -405,19 +432,36 @@ public:
 		if(InputSize == 0)
 			log_error("datafile", "data size invalid. index=%d", Index);
 		else if(m_Info.m_pDataSizes)
-			pData = ReadCompressedBlock(Index, Operations, DataSize, static_cast<unsigned>(InputSize));
+			pData = ReadCompressedBlock(Index, Operations, DataSize, static_cast<unsigned>(InputSize), pCancel);
 		else
 		{
 			// v3 的原始数据直接读入最终缓冲。
 			std::unique_ptr<void, decltype(&free)> pRaw(Operations.Allocate(DataSize), free);
-			unsigned Got;
 			if(!pRaw)
 				log_error("datafile", "out of memory for uncompressed data. index=%d size=%u", Index, DataSize);
-			else if(!m_pAccess->ReadAt(Operations, m_File, m_DataStartOffset + m_Info.m_pDataOffsets[Index], pRaw.get(), DataSize, Got, false) || Got != DataSize)
-				log_error("datafile", "truncation error. index=%d wanted=%u got=%u", Index, DataSize, Got);
 			else
-				pData = pRaw.release();
+			{
+				const auto Begin = m_DataStartOffset + m_Info.m_pDataOffsets[Index];
+				unsigned Offset = 0;
+				while(Offset < DataSize)
+				{
+					const unsigned Want = pCancel ? std::min(DATA_CHUNK_SIZE, DataSize - Offset) : DataSize;
+					unsigned Got;
+					if(!m_pAccess->ReadAt(Operations, m_File, Begin + Offset, static_cast<unsigned char *>(pRaw.get()) + Offset, Want, Got, Offset != 0) || Got != Want)
+					{
+						log_error("datafile", "truncation error. index=%d wanted=%u got=%u", Index, Want, Got);
+						break;
+					}
+					Offset += Got;
+					if(pCancel && pCancel->Check())
+						return nullptr;
+				}
+				if(Offset == DataSize)
+					pData = pRaw.release();
+			}
 		}
+		if(pCancel && pCancel->m_Stopped)
+			return nullptr;
 		if(!pData)
 		{
 			m_pDataSizes[Index] = -1;
@@ -512,7 +556,7 @@ public:
 		return true;
 	}
 
-	bool Validate(IAllocationResource *pMemory) const
+	bool Validate(IAllocationResource *pMemory, const std::function<bool()> &Cancelled) const
 	{
 #define Check(Test, ErrorMessage, ...) \
 	do \
@@ -523,6 +567,8 @@ public:
 			return false; \
 		} \
 	} while(false)
+
+		const auto CheckCancel = [&](int Index) { return (Index & 1023) == 0 && Cancelled && Cancelled(); };
 
 		// 类型和 ID 各占 16 位。复用同一张表，按类型切换时只重置访问到的字，
 		// 避免为每个条目分配哈希节点，也避免在每种类型开始时清空整张表。
@@ -551,6 +597,8 @@ public:
 		int64_t CountedItems = 0;
 		for(int Index = 0; Index < m_Header.m_NumItemTypes; Index++)
 		{
+			if(CheckCancel(Index))
+				return false;
 			const CDatafileItemType &ItemType = m_Info.m_pItemTypes[Index];
 			Check(ItemType.m_Type >= 0 && ItemType.m_Type <= MAX_ITEM_TYPE, "item type has invalid type. index=%d type=%d", Index, ItemType.m_Type);
 			Check(FirstUse(0, ItemType.m_Type), "item type has duplicate type. index=%d type=%d", Index, ItemType.m_Type);
@@ -568,6 +616,8 @@ public:
 		int PrevItemOffset = -1;
 		for(int Index = 0; Index < m_Header.m_NumItems; Index++)
 		{
+			if(CheckCancel(Index))
+				return false;
 			const int Offset = m_Info.m_pItemOffsets[Index];
 			if(Index == 0)
 			{
@@ -586,9 +636,13 @@ public:
 		int64_t TotalItemSize = 0;
 		for(int TypeIndex = 0; TypeIndex < m_Header.m_NumItemTypes; TypeIndex++)
 		{
+			if(CheckCancel(TypeIndex))
+				return false;
 			const CDatafileItemType &ItemType = m_Info.m_pItemTypes[TypeIndex];
 			for(int ItemIndex = ItemType.m_Start; ItemIndex < ItemType.m_Start + ItemType.m_Num; ItemIndex++)
 			{
+				if(CheckCancel(ItemIndex))
+					return false;
 				const int FileItemSize = GetFileItemSize(ItemIndex);
 				Check(FileItemSize >= (int)sizeof(CDatafileItem), "map item too small for header. type_index=%d item_index=%d size=%d header=%d", TypeIndex, ItemIndex, FileItemSize, (int)sizeof(CDatafileItem));
 				const CDatafileItem *pItem = GetItem(ItemIndex);
@@ -614,6 +668,8 @@ public:
 		int PrevDataOffset = -1;
 		for(int Index = 0; Index < m_Header.m_NumRawData; Index++)
 		{
+			if(CheckCancel(Index))
+				return false;
 			const int Offset = m_Info.m_pDataOffsets[Index];
 			if(Index == 0)
 			{
@@ -632,6 +688,8 @@ public:
 		{
 			for(int Index = 0; Index < m_Header.m_NumRawData; Index++)
 			{
+				if(CheckCancel(Index))
+					return false;
 				const int Size = m_Info.m_pDataSizes[Index];
 				Check(Size >= 0, "data size invalid. index=%d size=%d", Index, Size);
 				if(Size == 0)
@@ -676,7 +734,7 @@ int64_t CDataFileReader::IOperations::Length(IOHANDLE File) noexcept { return io
 unsigned CDataFileReader::IOperations::Read(IOHANDLE File, void *pData, unsigned Size) noexcept { return io_read(File, pData, Size); }
 void *CDataFileReader::IOperations::Allocate(size_t Size) noexcept { return malloc(Size); }
 
-bool CDataFileReader::Open(class IStorage *pStorage, const char *pFilename, int StorageType, IAllocationResource *pValidationMemory, IOperations *pOperations)
+bool CDataFileReader::Open(class IStorage *pStorage, const char *pFilename, int StorageType, IAllocationResource *pValidationMemory, IOperations *pOperations, const std::function<bool()> &Cancelled)
 try
 {
 	dbg_assert(m_pDataFile == nullptr, "File already open");
@@ -817,8 +875,10 @@ try
 	if(IdentityReady)
 	{
 		int64_t ActualSize = 0;
-		if(!pAccess->ScanIdentity(Operations, File, IdentityCrc, IdentitySha256, ActualSize) || ActualSize != FileSize)
+		if(!pAccess->ScanIdentity(Operations, File, IdentityCrc, IdentitySha256, ActualSize, Cancelled) || ActualSize != FileSize)
 		{
+			if(Cancelled && Cancelled())
+				return false;
 			log_error("datafile", "invalid file size or truncated file. expected=%" PRId64 " actual=%" PRId64, FileSize, ActualSize);
 			return false;
 		}
@@ -829,6 +889,8 @@ try
 		}
 	}
 
+	if(Cancelled && Cancelled())
+		return false;
 	void *pMemory = malloc(AllocSize);
 	if(!pMemory)
 	{
@@ -884,7 +946,7 @@ try
 		pTmpDataFile->m_Info.m_pDataSizes = nullptr;
 		pTmpDataFile->m_Info.m_pItemStart = (char *)&pTmpDataFile->m_Info.m_pDataOffsets[pTmpDataFile->m_Header.m_NumRawData];
 	}
-	if(!pTmpDataFile->Validate(pValidationMemory))
+	if((Cancelled && Cancelled()) || !pTmpDataFile->Validate(pValidationMemory, Cancelled))
 	{
 		return false;
 	}
@@ -1007,6 +1069,14 @@ void *CDataFileReader::GetData(int Index)
 	dbg_assert(m_pDataFile != nullptr, "File not open");
 
 	return m_pDataFile->GetData(Index, false);
+}
+
+bool CDataFileReader::PrepareData(int Index, const std::function<bool()> &Cancelled)
+{
+	if(!Cancelled)
+		return GetData(Index) != nullptr;
+	CDatafile::SBlockCancellation Control{Cancelled};
+	return m_pDataFile && !Control.Check() && m_pDataFile->GetData(Index, false, &Control) != nullptr;
 }
 
 void *CDataFileReader::GetDataSwapped(int Index)
@@ -1215,6 +1285,11 @@ int CDataFileReader::NumItems() const
 	dbg_assert(m_pDataFile != nullptr, "File not open");
 
 	return m_pDataFile->m_Header.m_NumItems;
+}
+
+bool CDataFileReader::PrepareIdentity(const std::function<bool()> &Cancelled) const
+{
+	return m_pDataFile && (!Cancelled || !Cancelled()) && m_pDataFile->EnsureIdentity(Cancelled);
 }
 
 SHA256_DIGEST CDataFileReader::Sha256() const

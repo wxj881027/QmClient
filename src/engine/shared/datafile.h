@@ -62,7 +62,9 @@ public:
 	// 校验分配器只在 Open 期间借用；空指针沿用普通 new/delete 分配。
 	[[nodiscard]] bool Open(class IStorage *pStorage, const char *pFilename, int StorageType, IAllocationResource *pValidationMemory);
 	// 文件操作只借用，须存活到 Close 或移动后的持有者关闭；默认操作不保留临时对象。
-	[[nodiscard]] bool Open(class IStorage *pStorage, const char *pFilename, int StorageType, IAllocationResource *pValidationMemory, IOperations *pOperations);
+	[[nodiscard]] bool Open(class IStorage *pStorage, const char *pFilename, int StorageType, IAllocationResource *pValidationMemory, IOperations *pOperations, const std::function<bool()> &Cancelled = {});
+	// 确认已完整读取两项文件校验值。取消或读取失败时不缓存部分结果，之后仍可重试。
+	[[nodiscard]] bool PrepareIdentity(const std::function<bool()> &Cancelled) const;
 	void Close();
 	bool IsOpen() const;
 	// 直接借用句柄时，调用者须自行排除与读取器并行操作游标的情况。
@@ -72,6 +74,8 @@ public:
 	bool IsDataFailed(int Index) const;
 	int GetStoredDataSize(int Index) const;
 	void *GetData(int Index);
+	// 同步准备缓存，取消时丢弃当前块的临时数据，不写入永久失败状态。
+	[[nodiscard]] bool PrepareData(int Index, const std::function<bool()> &Cancelled);
 	bool CanReadCompressedData(int Index) const;
 	bool ReadCompressedData(int Index, std::vector<unsigned char> &vData) const;
 	// 分片读取 v4 压缩块，避免为超大内嵌资源先分配整块压缩缓冲。
