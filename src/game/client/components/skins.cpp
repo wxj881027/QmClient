@@ -52,7 +52,6 @@ static constexpr const char *OFFICIAL_SKIN_INDEX_CACHE_PATH = "downloadedskins/o
 static constexpr const char *DEFAULT_OFFICIAL_SKIN_URL = "https://skins.ddnet.org/skin/";
 static constexpr const char *DEFAULT_COMMUNITY_SKIN_URL = "https://skins.ddnet.org/skin/community/";
 static constexpr const char *DEFAULT_DDSTATS_SKIN_URL = "https://skins.ddstats.tw/";
-static constexpr int SKIN_CATALOG_MERGE_BUDGET = 256;
 // 来源登记可能在一次下载批次里连续到达；等一小段静默再重建计划，
 // 避免把一次目录加载拆成多次 generation 重置。
 static constexpr std::chrono::milliseconds SKIN_LIST_SOURCE_REFRESH_SETTLE_TIME{250};
@@ -567,8 +566,9 @@ CSkins::CSkinLoadJob::CSkinLoadJob(IStorage *pStorage, const char *pName, int St
 {
 }
 
-CSkins::CSkinListPlanJob::CSkinListPlanJob(TSkinListEntries vEntries, std::shared_ptr<const TSkinListEntries> pOrderedEntries, std::string Filter, int Generation, int SortMode) :
+CSkins::CSkinListPlanJob::CSkinListPlanJob(SSources Sources, TSkinListEntries vEntries, std::shared_ptr<const TSkinListEntries> pOrderedEntries, std::string Filter, int Generation, int SortMode) :
 	IJob(EPriority::INTERACTIVE),
+	m_Sources(std::move(Sources)),
 	m_vEntries(std::move(vEntries)),
 	m_Filter(std::move(Filter)),
 	m_SortMode(SortMode)
@@ -647,8 +647,25 @@ void CSkins::CSkinListPlanJob::Run()
 {
 	if(State() == STATE_ABORTED)
 		return;
+	// 主线程仅拷贝驻留名称，折叠、索引节点的分配和释放均留在工作线程。
+	qm_skin_catalog::TResidentKeys ResidentKeys;
+	ResidentKeys.reserve(m_Sources.m_vResidentNames.size());
+	for(const std::string &Name : m_Sources.m_vResidentNames)
+	{
+		if(State() == STATE_ABORTED)
+			return;
+		ResidentKeys.emplace(CSkinNameIndex::Key(Name.c_str()));
+	}
+	m_Sources.m_vResidentNames.clear();
 	if(!m_Result.m_pOrderedEntries)
 	{
+		const auto Cancelled = [this] { return State() == STATE_ABORTED; };
+		if(!m_Sources.m_Catalog.VisitDeferred(ResidentKeys, m_Sources.m_Filter, Cancelled, [&](const qm_skin_catalog::SMatch &Match) {
+			   auto &Entry = m_vEntries.emplace_back();
+			   Entry.m_Name = Match.m_pDisplayName;
+			   Entry.m_OfficialReleaseDate = Match.m_OfficialReleaseDate;
+		   }))
+			return;
 		// 排序键不依赖搜索文字。先稳定排序，之后任意筛选都保持相同顺序。
 		auto Plan = BuildSettingsSkinListPlan(std::move(m_vEntries), m_SortMode, false);
 		m_Result.m_pOrderedEntries = std::make_shared<const TSkinListEntries>(std::move(Plan.m_vEntries));
@@ -674,9 +691,20 @@ void CSkins::CSkinListPlanJob::Run()
 		}
 		m_Result.m_pPlannedEntries = std::move(pMatches);
 	}
-	// 在 worker 一次分配最终行数，容器指针仍由主线程分帧绑定。
-	if(State() != STATE_ABORTED)
-		m_Result.m_vRows.resize(m_Result.m_pPlannedEntries->size());
+	if(State() == STATE_ABORTED)
+		return;
+	// 在最终的搜索顺序上建立待绑定行号。首屏之外的纯目录行没有加载任务也不占容器。
+	const auto &vPlanned = *m_Result.m_pPlannedEntries;
+	m_Result.m_vRows.resize(vPlanned.size());
+	m_Result.m_vResidentRows.reserve(std::min(ResidentKeys.size(), vPlanned.size()));
+	for(size_t Index = 0; Index < vPlanned.size(); ++Index)
+	{
+		if(State() == STATE_ABORTED)
+			return;
+		char aLower[256];
+		if(ResidentKeys.contains(CSkinNameIndex::WriteKey(vPlanned[Index].m_Name.c_str(), aLower)))
+			m_Result.m_vResidentRows.push_back(static_cast<int>(Index));
+	}
 }
 
 auto CSkins::InsertSkinContainer(std::unique_ptr<CSkinContainer> pContainer) -> decltype(m_Skins)::iterator
@@ -1038,7 +1066,7 @@ CSkins::CSkins() :
 
 bool CSkins::IsSpecialSkin(const char *pName)
 {
-	return str_utf8_comp_nocase_num(pName, "x_", 2) == 0;
+	return qm_skin_catalog::IsSpecialName(pName);
 }
 
 bool CSkins::IsVanillaSkin(const char *pName)
@@ -1276,7 +1304,7 @@ void CSkins::OnShutdown()
 			DiscardSkinPreviewUpload(pSkinContainer.get());
 	}
 	m_vpSkinDownloads.clear();
-	m_PendingSkinCatalogs.clear();
+	m_Catalog.Clear();
 	m_vSkinCatalogs.clear();
 	m_LoadingStats = {};
 	m_SkinSourceBytes.Reset();
@@ -1391,9 +1419,7 @@ void CSkins::OnUpdate()
 	}
 	LogStage("skin_queue");
 
-	// 目录/缓存合并是列表的输入，不属于低频皮肤纹理更新。把它们留在下面的
-	// 25–500ms 节流之后，会把 9k 条目录的合并拖到十几秒，并让数量标签长期停在
-	// Loading；这里仍由各自的条目预算限制每帧工作量。
+	// 目录只发布快照；磁盘扫描与列表计划各自推进，不等低频纹理更新。
 	if(m_pSkinSourcesLoadJob && m_pSkinSourcesLoadJob->Finished())
 	{
 		if(m_pSkinSourcesLoadJob->State() == IJob::STATE_DONE)
@@ -1409,8 +1435,6 @@ void CSkins::OnUpdate()
 		if(m_CatalogRevision != PreviousRevision)
 			RefreshSkinCatalogSourceMasks();
 		LogStage("skin_catalogs");
-		ProcessPendingSkinCatalogEntries();
-		LogStage("skin_catalog_entries");
 		ProcessSkinDirectoryScanJob();
 		LogStage("directory_results");
 	}
@@ -2665,7 +2689,7 @@ void CSkins::Refresh(TSkinLoadedCallback &&SkinLoadedCallback)
 			Catalog.m_pParseJob->Abort();
 		Catalog.m_pParseJob.reset();
 	}
-	m_PendingSkinCatalogs.clear();
+	m_Catalog.Clear();
 	m_vPendingSkinDirectoryEntries.clear();
 	m_SkinDirectoryMergeCursor = 0;
 	m_SkinNameIndex.Clear();
@@ -2677,8 +2701,7 @@ void CSkins::Refresh(TSkinLoadedCallback &&SkinLoadedCallback)
 	{
 		// 配置变更后旧来源不能继续参与筛选和下载。即使新缓存全部缺失或解析失败，
 		// 也不能等到下次成功发布才清空旧掩码。
-		pSkinContainer->SetCatalogSources(ESkinSourceMask::NONE, ESkinSourceMask::NONE);
-		pSkinContainer->m_CatalogRevision = m_CatalogRevision;
+		SetCatalogEntry(*pSkinContainer, {});
 		if(str_comp(pSkinContainer->Name(), "default") == 0)
 		{
 			continue;
@@ -2738,8 +2761,9 @@ CSkins::CSkinLoadingStats CSkins::LoadingStats() const
 void CSkins::CSkinList::ResetPlan(std::shared_ptr<const TSkinListEntries> pPlannedEntries, int UnfilteredCount)
 {
 	m_pPlannedEntries = std::move(pPlannedEntries);
+	m_vResidentRows.clear();
 	m_MergeCursor = 0;
-	m_MaterializedCount = 0;
+	m_vBoundRows.clear();
 	m_UnfilteredCount = UnfilteredCount;
 	m_PlanKnown = true;
 	m_FullIndexMerged = m_pPlannedEntries->empty();
@@ -2752,8 +2776,9 @@ void CSkins::CSkinList::ClearPlan()
 	const bool HadPlan = m_PlanKnown || m_pPlannedEntries || !m_vSkins.empty();
 	m_pPlannedEntries.reset();
 	m_vSkins.clear();
+	m_vResidentRows.clear();
 	m_MergeCursor = 0;
-	m_MaterializedCount = 0;
+	m_vBoundRows.clear();
 	m_UnfilteredCount = 0;
 	m_PlanKnown = false;
 	m_FullIndexMerged = true;
@@ -2762,6 +2787,15 @@ void CSkins::CSkinList::ClearPlan()
 		++m_Revision;
 		++m_MaterializedRevision;
 	}
+}
+
+const CSkins::CSkinContainer *CSkins::ExistingSkinListContainer(int Index) const
+{
+	const auto *pEntry = m_SkinList.PlannedEntry(Index);
+	if(!pEntry)
+		return nullptr;
+	const auto It = m_Skins.find(pEntry->m_Name);
+	return It == m_Skins.end() ? nullptr : It->second.get();
 }
 
 bool CSkins::MaterializeSkinListEntry(int Index)
@@ -2778,11 +2812,13 @@ bool CSkins::BindSkinListEntry(std::vector<CSkinListEntry> &vRows, int Index)
 	if(Entry.SkinContainer() != nullptr)
 		return true;
 
-	const auto SkinIt = m_Skins.find(pPlanned->m_Name);
-	if(SkinIt == m_Skins.end())
+	const char *pName = pPlanned->m_Name.c_str();
+	char aLower[256];
+	const auto *pContainer = FindValidatedContainer(pName, CSkinNameIndex::WriteKey(pName, aLower), false, true);
+	if(!pContainer)
 		return false;
-	Entry = MakeSkinListEntry(*pPlanned, SkinIt->second.get());
-	++m_SkinList.m_MaterializedCount;
+	Entry = MakeSkinListEntry(*pPlanned, pContainer);
+	m_SkinList.m_vBoundRows.push_back(Index);
 	++m_SkinList.m_MaterializedRevision;
 	return true;
 }
@@ -2809,13 +2845,14 @@ void CSkins::RequestSkinListLoad(int Index, ESettingsResourcePriority Priority)
 		return;
 	}
 
-	// 未物化或计划名字对应的容器刚被创建：按计划名字请求，绝不回退到默认皮肤。
-	const SSettingsSkinListEntry *pPlannedEntry = m_SkinList.PlannedEntry(Index);
-	if(pPlannedEntry == nullptr)
+	if(Priority == ESettingsResourcePriority::BACKGROUND)
+	{
+		if(const auto *pExisting = ExistingSkinListContainer(Index))
+			const_cast<CSkinContainer *>(pExisting)->RequestLoad(Priority);
 		return;
-	const CSkinContainer *pSkinContainer = FindContainerOrNullptrUnprefixed(pPlannedEntry->m_Name.c_str(), false);
-	if(pSkinContainer != nullptr)
-		const_cast<CSkinContainer *>(pSkinContainer)->RequestLoad(Priority);
+	}
+	if(MaterializeSkinListEntry(Index))
+		m_SkinList.m_vSkins[Index].RequestLoad(Priority);
 }
 
 bool CSkins::SkinListFilterCurrent() const
@@ -2862,7 +2899,8 @@ bool CSkins::SkinListSourcesPending() const
 	SSkinListSourceSettleState State;
 	State.m_HasInitialDirectoryScan = m_HasInitialSkinDirectoryScan;
 	State.m_DirectoryScanPending = m_pSkinDirectoryScanJob != nullptr || !m_vPendingSkinDirectoryEntries.empty();
-	State.m_CatalogMergePending = !m_PendingSkinCatalogs.empty();
+	// 目录合并已并入列表计划，只有工作线程完成后才算整表就绪。
+	State.m_CatalogMergePending = m_pSkinListPlanJob != nullptr;
 	State.m_CatalogRequestPending = std::any_of(m_vSkinCatalogs.begin(), m_vSkinCatalogs.end(), [](const SSkinCatalogRuntime &Catalog) {
 		return (Catalog.m_pRequest || Catalog.m_pParseJob) && !Catalog.m_Snapshot.m_pEntries;
 	});
@@ -2948,15 +2986,9 @@ bool CSkins::PrewarmPlayerPreviewReady(int Dummy, int MaxEntries, bool Progressi
 	const char *pMissReason = SelectedReady ? "visible_source_loading" : "selected_source_loading";
 	for(int i = 0; i < VisibleTotal; ++i)
 	{
-		const CSkinContainer *pContainer = nullptr;
-		if(i < (int)List.Skins().size())
-			pContainer = List.Skins()[i].SkinContainer();
-		if(pContainer == nullptr)
-		{
-			const SSettingsSkinListEntry *pPlannedEntry = List.PlannedEntry(i);
-			if(pPlannedEntry != nullptr)
-				pContainer = FindContainerOrNullptrUnprefixed(pPlannedEntry->m_Name.c_str(), false);
-		}
+		if(!MaterializeSkinListEntry(i))
+			continue;
+		const CSkinContainer *pContainer = List.Skins()[i].SkinContainer();
 		if(pContainer == nullptr)
 			continue;
 
@@ -3018,6 +3050,25 @@ CSkins::TSkinListEntries CSkins::BuildSkinListSnapshot()
 	// 列表重建只登记收藏，不代表这些皮肤当前可见；否则启动便会批量下载所有收藏。
 	for(const auto &FavoriteSkin : m_Favorites)
 		FindContainerOrNullptr(FavoriteSkin.c_str(), false);
+
+	// 配色队列原皮、收藏及两个角色在排序前已有身份。只登记目录命中的名字，
+	// 不为未知名称创建额外占位，也不在这里触发下载。
+	const auto EnsureListed = [&](const char *pName) {
+		if(!CSkin::IsValidName(pName))
+			return;
+		char aLower[256];
+		FindValidatedContainer(pName, CSkinNameIndex::WriteKey(pName, aLower), false, true);
+	};
+	// 原生皮肤即使只有线上记录也沿用本地容器的原生、官方筛选标记。
+	for(const char *pName : VANILLA_SKINS)
+		EnsureListed(pName);
+	for(const auto &Name : m_Favorites)
+		EnsureListed(Name.c_str());
+	for(const auto &vQueue : m_aSkinQueue)
+		for(const auto &Queued : vQueue)
+			EnsureListed(Queued.m_SkinName.c_str());
+	EnsureListed(g_Config.m_ClPlayerSkin);
+	EnsureListed(g_Config.m_ClDummySkin);
 
 	const CSkinListEntry::SColorKey MainColorKey = MakeSkinListColorKey(0);
 	const CSkinListEntry::SColorKey DummyColorKey = MakeSkinListColorKey(1);
@@ -3108,7 +3159,14 @@ bool CSkins::QueueSkinListPlanJob()
 	m_SkinList.m_ListFilter = static_cast<int>(ResolveSkinListFilter(g_Config.m_QmSkinListFilter, g_Config.m_ClVanillaSkinsOnly != 0));
 	m_SkinList.m_Search = g_Config.m_ClSkinFilterString;
 	m_SkinList.m_SortMode = std::clamp(g_Config.m_QmSkinSortMode, 0, 1);
-	auto pJob = std::make_shared<CSkinListPlanJob>(std::move(vEntries), m_SkinList.m_pOrderedEntries, m_SkinList.m_Search, ++m_SkinListPlanGeneration, m_SkinList.m_SortMode);
+	CSkinListPlanJob::SSources Sources;
+	if(!m_SkinList.m_pOrderedEntries)
+		Sources.m_Catalog = m_Catalog;
+	Sources.m_Filter = SkinListFilterFromInt(m_SkinList.m_ListFilter);
+	Sources.m_vResidentNames.reserve(m_Skins.size());
+	for(const auto &[Name, _] : m_Skins)
+		Sources.m_vResidentNames.push_back(Name);
+	auto pJob = std::make_shared<CSkinListPlanJob>(std::move(Sources), std::move(vEntries), m_SkinList.m_pOrderedEntries, m_SkinList.m_Search, ++m_SkinListPlanGeneration, m_SkinList.m_SortMode);
 	m_SkinList.m_aSelectedNames = {g_Config.m_ClPlayerSkin, g_Config.m_ClDummySkin};
 	m_SkinList.m_MainColorKey = MakeSkinListColorKey(0);
 	m_SkinList.m_DummyColorKey = MakeSkinListColorKey(1);
@@ -3141,13 +3199,6 @@ void CSkins::ProcessSkinDirectoryScanJob()
 			{
 				for(const auto &Entry : m_vPendingSkinDirectoryEntries)
 					m_SkinNotFoundKeys.erase(CSkinNameIndex::Key(Entry.m_Name.c_str()));
-			}
-			for(const SSkinCatalogRuntime &Catalog : m_vSkinCatalogs)
-			{
-				if(!Catalog.m_Snapshot.m_pEntries)
-					continue;
-				for(const auto &[Key, Entry] : *Catalog.m_Snapshot.m_pEntries)
-					m_SkinNameIndex.AddByKey(Key, Entry.m_Name.c_str(), 0);
 			}
 			m_SkinDirectoryMergeCursor = 0;
 		}
@@ -3403,45 +3454,36 @@ void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, qm_skin_catalog::S
 		return;
 
 	const auto pOld = Catalog.m_Snapshot.m_pEntries;
-	m_PendingSkinCatalogs.push_back({Snapshot.m_pEntries, Snapshot.m_pEntries->cbegin()});
+	m_Catalog.Publish(pOld, Snapshot.m_pEntries);
 	Catalog.m_Snapshot = std::move(Snapshot);
 	++m_CatalogRevision;
 
+	// 旧计划只持有自己的只读表。源变更后撤回任务，已发布的行在新计划就绪前继续显示。
+	if(m_pSkinListPlanJob)
+	{
+		m_pSkinListPlanJob->Abort();
+		m_pSkinListPlanJob.reset();
+	}
+	if(!m_SkinNotFoundKeys.empty())
+		std::erase_if(m_SkinNotFoundKeys, [&](const auto &Key) { return Catalog.m_Snapshot.m_pEntries->contains(Key); });
 	if(pOld)
 	{
-		// 正在合并的旧批次保留自身游标。只在消费到过期项时检查当前来源，
-		// 不重新复制整个目录，也不让已经处理的前缀再次经过主线程。
-		for(auto &Pending : m_PendingSkinCatalogs)
-			if(Pending.m_pEntries == pOld)
-				Pending.m_Superseded = true;
-
+		// 只检查有实际资源的身份。纯目录项随来源表替换消失，无需扫描旧目录。
 		std::vector<std::string> vRemoveContainers;
-		for(const auto &[Key, Entry] : *pOld)
+		for(const auto &[Name, pContainer] : m_Skins)
 		{
-			if(Catalog.m_Snapshot.m_pEntries->contains(Key))
+			if(!pContainer->IsCatalogOnly() || !pOld->contains(Name) || Catalog.m_Snapshot.m_pEntries->contains(Name))
 				continue;
-			const auto [Display, Request] = CatalogSourcesForKey(Key);
-			const bool InAnyCatalog = Display != ESkinSourceMask::NONE || Request != ESkinSourceMask::NONE;
-			if(InAnyCatalog)
-				continue;
-			const auto It = m_Skins.find(Entry.m_Name);
-			if(It == m_Skins.end())
-				continue;
-			const CSkinContainer *pSkinContainer = It->second.get();
-			if(!ShouldRemoveStaleCatalogOnly(
-				   pSkinContainer->IsCatalogOnly(), pSkinContainer->m_pSkin != nullptr,
-				   pSkinContainer->m_SkinSource, CatalogOnlySkinReferenced(pSkinContainer), InAnyCatalog))
-				continue;
-			vRemoveContainers.push_back(Entry.m_Name);
+			char aLower[256];
+			const auto Match = m_Catalog.Find({Name.c_str(), CSkinNameIndex::WriteKey(Name.c_str(), aLower)});
+			if(ShouldRemoveStaleCatalogOnly(
+				   true, pContainer->m_pSkin != nullptr, pContainer->m_SkinSource,
+				   CatalogOnlySkinReferenced(pContainer.get()), Match.m_pDisplayName != nullptr))
+				vRemoveContainers.push_back(Name);
 		}
 		if(!vRemoveContainers.empty())
 		{
-			// 列表条目持有容器指针，先清空已发布和待物化的列表再销毁容器。
-			if(m_pSkinListPlanJob)
-			{
-				m_pSkinListPlanJob->Abort();
-				m_pSkinListPlanJob.reset();
-			}
+			// 每一行可借用容器指针，移除容器前先使旧列表和派生集合失效。
 			m_vPendingSkinListEntries.clear();
 			m_SkinList.ClearPlan();
 			for(const std::string &Name : vRemoveContainers)
@@ -3496,38 +3538,27 @@ void CSkins::RemoveSkinContainer(const char *pSkinName)
 		--m_LoadingStats.StateCount(pSkinContainer->m_State);
 		pSkinContainer->m_StateCounted = false;
 	}
-	m_SkinNameIndex.Remove(pSkinContainer->Name());
 	m_SkinNotFoundKeys.erase(CSkinNameIndex::Key(pSkinContainer->Name()));
 	std::erase(m_vpSkinDownloads, pSkinContainer);
 	m_vpSkinUsageSnapshot.clear();
 	m_Skins.erase(It);
 }
 
-std::pair<ESkinSourceMask, ESkinSourceMask> CSkins::CatalogSourcesForKey(const std::string &Key) const
+void CSkins::SetCatalogEntry(CSkinContainer &Container, const qm_skin_catalog::SMatch &Match) const
 {
-	ESkinSourceMask Display = ESkinSourceMask::NONE;
-	ESkinSourceMask Request = ESkinSourceMask::NONE;
-	for(const auto &Catalog : m_vSkinCatalogs)
-	{
-		const auto &pEntries = Catalog.m_Snapshot.m_pEntries;
-		if(!pEntries)
-			continue;
-		const auto It = pEntries->find(Key);
-		if(It == pEntries->end())
-			continue;
-		Display |= It->second.m_DisplaySources;
-		Request |= It->second.m_RequestSources;
-	}
-	return {Display, Request};
+	Container.SetCatalogSources(Match.m_DisplaySources, Match.m_RequestSources);
+	Container.SetOfficialReleaseDate(Match.m_OfficialReleaseDate);
+	Container.SetOfficialCreator(Match.m_pOfficialCreator);
+	Container.m_CatalogRevision = m_CatalogRevision;
 }
 
 void CSkins::ApplyCatalogSources(CSkinContainer *pSkinContainer) const
 {
 	if(pSkinContainer == nullptr || pSkinContainer->m_CatalogRevision == m_CatalogRevision)
 		return;
-	const auto [Display, Request] = CatalogSourcesForKey(CSkinNameIndex::Key(pSkinContainer->Name()));
-	pSkinContainer->SetCatalogSources(Display, Request);
-	pSkinContainer->m_CatalogRevision = m_CatalogRevision;
+	const char *pName = pSkinContainer->Name();
+	char aLower[256];
+	SetCatalogEntry(*pSkinContainer, m_Catalog.Find({pName, CSkinNameIndex::WriteKey(pName, aLower)}));
 }
 
 void CSkins::RefreshSkinCatalogSourceMasks()
@@ -3538,60 +3569,6 @@ void CSkins::RefreshSkinCatalogSourceMasks()
 		if(pSkinContainer->IsCatalogOnly() && pSkinContainer->State() == CSkinContainer::EState::NOT_FOUND)
 			pSkinContainer->SetState(CSkinContainer::EState::UNLOADED);
 	}
-}
-
-void CSkins::ProcessPendingSkinCatalogEntries()
-{
-	if(m_PendingSkinCatalogs.empty())
-		return;
-
-	bool Dirty = false;
-	SSettingsResourceMergeBudget MergeBudget;
-	MergeBudget.m_MaxListEntries = SKIN_CATALOG_MERGE_BUDGET;
-	while(!m_PendingSkinCatalogs.empty() &&
-		SettingsResourceConsumeMergeEntry(MergeBudget, SettingsFrameBudgetOrNull(GameClient())))
-	{
-		auto &Pending = m_PendingSkinCatalogs.front();
-		const auto &[Key, Entry] = *Pending.m_Next;
-		if(Pending.m_Superseded)
-		{
-			const auto [Display, Request] = CatalogSourcesForKey(Key);
-			if(Display == ESkinSourceMask::NONE && Request == ESkinSourceMask::NONE)
-			{
-				if(++Pending.m_Next == Pending.m_pEntries->end())
-					m_PendingSkinCatalogs.pop_front();
-				continue;
-			}
-		}
-		m_SkinNameIndex.AddByKey(Key, Entry.m_Name.c_str(), 0);
-		m_SkinNotFoundKeys.erase(Key);
-
-		auto ExistingSkin = m_Skins.find(Entry.m_Name);
-		if(ExistingSkin == m_Skins.end())
-		{
-			const CSkinContainer::EType Type = PreferredContainerType(Entry.m_Name.c_str());
-			auto pSkinContainer = std::make_unique<CSkinContainer>(this, Entry.m_Name.c_str(), Type, ContainerStorageTypeFor(Type));
-			pSkinContainer->SetCatalogOnly(Type == CSkinContainer::EType::DOWNLOAD);
-			ApplyCatalogSources(pSkinContainer.get());
-			pSkinContainer->SetOfficialReleaseDate(Entry.m_OfficialReleaseDate);
-			pSkinContainer->SetOfficialCreator(Entry.m_OfficialCreator.c_str());
-			InsertSkinContainer(std::move(pSkinContainer));
-		}
-		else
-		{
-			CSkinContainer *pSkinContainer = ExistingSkin->second.get();
-			ApplyCatalogSources(pSkinContainer);
-			if(Entry.m_OfficialReleaseDate != 0)
-				pSkinContainer->SetOfficialReleaseDate(Entry.m_OfficialReleaseDate);
-			if(!Entry.m_OfficialCreator.empty())
-				pSkinContainer->SetOfficialCreator(Entry.m_OfficialCreator.c_str());
-		}
-		if(++Pending.m_Next == Pending.m_pEntries->end())
-			m_PendingSkinCatalogs.pop_front();
-		Dirty = true;
-	}
-	if(Dirty)
-		m_SkinList.ForceRefresh();
 }
 
 void CSkins::ProcessSkinListPlanJob()
@@ -3631,7 +3608,7 @@ void CSkins::ProcessSkinListPlanJob()
 	}
 
 	if(m_SkinList.m_NeedsUpdate && m_pSkinListPlanJob == nullptr && (m_SkinList.FullIndexMerged() || !QueryCurrent) &&
-		m_HasInitialSkinDirectoryScan && m_vPendingSkinDirectoryEntries.empty() && m_PendingSkinCatalogs.empty())
+		m_HasInitialSkinDirectoryScan && m_vPendingSkinDirectoryEntries.empty())
 	{
 		m_vPendingSkinListEntries.clear();
 		m_SkinList.m_NeedsUpdate = !QueueSkinListPlanJob();
@@ -3655,7 +3632,9 @@ void CSkins::ApplySkinListPlan(CSkinListPlanJob::SResult &&Result)
 	for(int Index = 0; Index < FirstPageEntries; ++Index)
 		BindSkinListEntry(m_vPendingSkinListEntries, Index);
 	m_SkinList.m_vSkins = std::move(m_vPendingSkinListEntries);
-	m_SkinList.m_MergeCursor = FirstPageEntries;
+	m_SkinList.m_vResidentRows = std::move(Result.m_vResidentRows);
+	const auto &vResident = m_SkinList.m_vResidentRows;
+	m_SkinList.m_MergeCursor = std::lower_bound(vResident.begin(), vResident.end(), FirstPageEntries) - vResident.begin();
 	// 设置页未打开时不主动拉取首屏皮肤；目录条目可能已在后台刷新，
 	// 否则启动阶段会为了不可见的列表发出网络请求，旧目录条目也会产生 404。
 	const bool TeeSettingsActive = ActiveSettingsTeePage(GameClient());
@@ -3664,13 +3643,13 @@ void CSkins::ApplySkinListPlan(CSkinListPlanJob::SResult &&Result)
 		if(m_SkinList.m_vSkins[Index].SkinContainer() != nullptr)
 			m_SkinList.m_vSkins[Index].RequestLoad(ESettingsResourcePriority::VISIBLE);
 	}
-	if(m_SkinList.m_vSkins.empty())
+	if(m_SkinList.m_MergeCursor == vResident.size())
 		FinishSkinListMaterialization();
 }
 
 bool CSkins::MergeSkinListEntries()
 {
-	const size_t TotalEntries = m_SkinList.m_vSkins.size();
+	const size_t TotalEntries = m_SkinList.m_vResidentRows.size();
 	if(m_SkinList.m_FullIndexMerged || m_SkinList.m_MergeCursor >= TotalEntries)
 	{
 		FinishSkinListMaterialization();
@@ -3692,7 +3671,7 @@ bool CSkins::MergeSkinListEntries()
 		if(!SettingsResourceConsumeMergeEntry(MergeBudget))
 			break;
 
-		MaterializeSkinListEntry((int)m_SkinList.m_MergeCursor++);
+		MaterializeSkinListEntry(m_SkinList.m_vResidentRows[m_SkinList.m_MergeCursor++]);
 		++MergedEntries;
 	}
 	LogSkinSettingsResourcePerf("merge", (int)MergedEntries, SETTINGS_SKIN_LIST_MERGE_MAX_PER_FRAME, (int)(TotalEntries - m_SkinList.m_MergeCursor), m_SkinList.m_MergeCursor < TotalEntries ? ESettingsWarmupMissReason::JOB_RESULT_PENDING : ESettingsWarmupMissReason::NONE, 0.0);
@@ -3775,11 +3754,10 @@ const CSkins::CSkinContainer *CSkins::FindPrefixedContainer(const char *pName, b
 {
 	char aLower[256];
 	const auto Key = CSkinNameIndex::WriteKey(pName, aLower);
-	const auto It = m_Skins.find(SSkinNameLookup{pName, Key});
-	if(It == m_Skins.end())
+	// 未命中前缀时只允许已知来源按需建容器。没有对应目录时不会为每名玩家发起探测。
+	CSkinContainer *pContainer = FindValidatedContainer(pName, Key, false, true);
+	if(!pContainer)
 		return nullptr;
-	// 只请求已有来源的前缀皮肤，纹理就绪前继续使用原皮肤。
-	CSkinContainer *pContainer = It->second.get();
 	const bool AvailableLocally = pContainer->Skin() != nullptr || pContainer->LastModified() != 0;
 	if(RequestLoad && CSkinContainer::CanLoadForPrefix(pContainer->Type(), AvailableLocally, pContainer->m_CatalogRequestSources) &&
 		(m_SkinNotFoundKeys.empty() || !m_SkinNotFoundKeys.contains(Key)))
@@ -3808,19 +3786,26 @@ const CSkins::CSkinContainer *CSkins::FindContainerImpl(const char *pName, bool 
 	return FindValidatedContainer(pName, CSkinNameIndex::WriteKey(pName, aLower), RequestLoad);
 }
 
-const CSkins::CSkinContainer *CSkins::FindValidatedContainer(const char *pName, std::string_view Key, bool RequestLoad)
+CSkins::CSkinContainer *CSkins::FindValidatedContainer(const char *pName, std::string_view Key, bool RequestLoad, bool KnownOnly)
 {
-	// 容器本身已经按不区分大小写的名字索引。只在首次建容器时查询目录文件名。
-	auto ExistingSkin = m_Skins.find(SSkinNameLookup{pName, Key});
+	const SSkinNameLookup Lookup{pName, Key};
+	auto ExistingSkin = m_Skins.find(Lookup);
 	if(ExistingSkin == m_Skins.end())
 	{
-		const char *pCanonical = m_SkinNameIndex.FindByKey(Key);
-		const char *pCanonicalName = pCanonical ? pCanonical : pName;
-		const CSkinContainer::EType Type = PreferredContainerType(pCanonicalName);
-		auto pSkinContainer = std::make_unique<CSkinContainer>(this, pCanonicalName, Type, ContainerStorageTypeFor(Type));
-		ApplyCatalogSources(pSkinContainer.get());
+		const auto Match = m_Catalog.Find(Lookup);
+		if(KnownOnly && !Match.m_pDisplayName)
+			return nullptr;
+		// 展示名沿用目录中的首个拼写，缓存路径另按磁盘优先级和大小写规则选择。
+		const char *pDiskName = m_SkinNameIndex.FindByKey(Key);
+		const char *pDisplayName = pDiskName ? pDiskName : Match.m_pDisplayName ? Match.m_pDisplayName :
+											  pName;
+		const CSkinContainer::EType Type = PreferredContainerType(pDisplayName);
+		auto pSkinContainer = std::make_unique<CSkinContainer>(this, pDisplayName, Type, ContainerStorageTypeFor(Type));
+		pSkinContainer->SetCatalogOnly(!pDiskName && Match.m_pDisplayName && Type == CSkinContainer::EType::DOWNLOAD);
+		SetCatalogEntry(*pSkinContainer, Match);
 		ExistingSkin = InsertSkinContainer(std::move(pSkinContainer));
-		m_SkinList.InvalidateOrder();
+		if(!Match.m_pDisplayName)
+			m_SkinList.InvalidateOrder();
 	}
 	else
 	{
@@ -4408,7 +4393,7 @@ void CSkins::RandomizeSkin(int Dummy)
 		*pColorFeet = Feet.Pack(false);
 	}
 
-	std::vector<const CSkinContainer *> vpConsideredSkins;
+	std::vector<const char *> vpConsideredSkins;
 	for(const auto &[_, pSkinContainer] : m_Skins)
 	{
 		if(pSkinContainer->m_State == CSkinContainer::EState::ERROR ||
@@ -4417,8 +4402,16 @@ void CSkins::RandomizeSkin(int Dummy)
 		{
 			continue;
 		}
-		vpConsideredSkins.push_back(pSkinContainer.get());
+		vpConsideredSkins.push_back(pSkinContainer->Name());
 	}
+	// 随机换装与列表搜索互不影响，未曾滚动到的目录皮肤也参与选择。
+	const bool VanillaOnly = VanillaSkinsOnlyActive(g_Config.m_QmSkinListFilter, g_Config.m_ClVanillaSkinsOnly != 0);
+	m_Catalog.Visit([&](const std::string &Key, const qm_skin_catalog::SMatch &Match) {
+		if(!IsSpecialSkin(Match.m_pDisplayName) && (!VanillaOnly || IsVanillaSkin(Match.m_pDisplayName)) &&
+			!m_Skins.contains(SSkinNameLookup{Match.m_pDisplayName, Key}))
+			vpConsideredSkins.push_back(Match.m_pDisplayName);
+		return true;
+	});
 	const char *pRandomSkin;
 	if(vpConsideredSkins.empty())
 	{
@@ -4426,7 +4419,7 @@ void CSkins::RandomizeSkin(int Dummy)
 	}
 	else
 	{
-		pRandomSkin = vpConsideredSkins[rand() % vpConsideredSkins.size()]->Name();
+		pRandomSkin = vpConsideredSkins[rand() % vpConsideredSkins.size()];
 	}
 
 	char *pSkinName = Dummy ? g_Config.m_ClDummySkin : g_Config.m_ClPlayerSkin;

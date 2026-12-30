@@ -100,7 +100,7 @@ public:
 			if(Existing->second.m_Priority > Priority)
 				return false;
 			if(Existing->second.m_Priority == Priority &&
-				(SkinNameHasUpperCase(Existing->second.m_Name.c_str()) || !SkinNameHasUpperCase(pName)))
+				!PreferSpelling(Existing->second.m_Name.c_str(), pName))
 				return false;
 			Existing->second = SEntry{pName, Priority};
 		}
@@ -117,10 +117,19 @@ public:
 		return FindByKey(WriteKey(pName, aLower));
 	}
 
-	const char *FindByKey(std::string_view NameKey) const
+	// 本地文件优先；已下载文件与在线目录同级，同级沿用首个带大写字母的拼写。
+	static bool PreferSpelling(const char *pCurrent, const char *pCandidate)
+	{
+		return pCandidate && (!pCurrent || (!SkinNameHasUpperCase(pCurrent) && SkinNameHasUpperCase(pCandidate)));
+	}
+
+	const char *FindByKey(std::string_view NameKey, const char *pCatalogName = nullptr) const
 	{
 		const auto Entry = m_Entries.find(NameKey);
-		return Entry == m_Entries.end() ? nullptr : Entry->second.m_Name.c_str();
+		if(Entry == m_Entries.end())
+			return pCatalogName;
+		const char *pName = Entry->second.m_Name.c_str();
+		return Entry->second.m_Priority <= 0 && PreferSpelling(pName, pCatalogName) ? pCatalogName : pName;
 	}
 
 	bool Contains(const char *pName) const

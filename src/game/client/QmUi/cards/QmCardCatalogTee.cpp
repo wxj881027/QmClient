@@ -275,6 +275,7 @@ namespace
 		ESettingsSkinBackgroundRequestBlockReason m_LastRequestBudgetBlockReason = ESettingsSkinBackgroundRequestBlockReason::NONE;
 		bool m_BackgroundRequestScanComplete = false;
 		uint64_t m_BackgroundRequestScanRevision = std::numeric_limits<uint64_t>::max();
+		EQmTeeSkinCollection m_BackgroundRequestCollection = EQmTeeSkinCollection::ALL;
 		uint64_t m_FullListSettledRevision = std::numeric_limits<uint64_t>::max();
 		int m_FullListSettledCount = 0;
 		uint64_t m_SelectedIndexRevision = std::numeric_limits<uint64_t>::max();
@@ -282,6 +283,16 @@ namespace
 		SQmRecentTeeSkin m_SelectedAppearance;
 		int m_SelectedIndex = -1;
 		SSettingsPreviewSkinTransitionState m_ListPaletteTransition;
+
+		void SyncBackgroundScan(uint64_t Revision, EQmTeeSkinCollection Collection)
+		{
+			if(m_BackgroundRequestScanRevision == Revision && m_BackgroundRequestCollection == Collection)
+				return;
+			m_BackgroundRequestScanComplete = false;
+			m_BackgroundRequestScanRevision = Revision;
+			m_BackgroundRequestCollection = Collection;
+			m_BackgroundRequestCursor = 0;
+		}
 	};
 
 	STeeSettingsPageState gs_TeeSettingsPageState;
@@ -1545,13 +1556,17 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	const auto SwapFirst = [PinnedIndex](int Index) { return SettingsTeeSkinSwapFirst(Index, PinnedIndex); };
 	const int OldSelected = SwapFirst(gs_TeeSettingsPageState.m_SelectedIndex);
 	const uint64_t MaterializedRevision = SkinList.MaterializedRevision();
-	const bool NeedFullListSettledScan = NeedFullListSourceState && gs_TeeSettingsPageState.m_FullListSettledRevision != MaterializedRevision;
+	const bool NeedFullListSettledScan = NeedFullListSourceState &&
+					     (NeedSelectedIndexScan || gs_TeeSettingsPageState.m_FullListSettledRevision != MaterializedRevision);
 	if(NeedFullListSettledScan)
 	{
 		TotalSourceSettledCount = 0;
-		for(const CSkins::CSkinListEntry &SkinListEntry : vSkinList)
+		// 未绑定的目录行一定还没加载，无需在每次滚动新增可见项时遍历整张列表。
+		const int ScanCount = AllSkinsCollection ? SkinList.MaterializedCount() : static_cast<int>(vSkinList.size());
+		for(int i = 0; i < ScanCount; ++i)
 		{
-			const CSkins::CSkinContainer *pSkinContainer = SkinListEntry.SkinContainer();
+			const int Index = AllSkinsCollection ? SkinList.BoundRows()[i] : i;
+			const CSkins::CSkinContainer *pSkinContainer = vSkinList[Index].SkinContainer();
 			if(pSkinContainer == nullptr)
 				continue;
 			++PrescanItemsScanned;
@@ -2084,12 +2099,8 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	int BackgroundScanSkippedVisible = 0;
 	const char *pBackgroundScanBlockReason = "none";
 	const auto BackgroundScanStartTime = time_get_nanoseconds();
-	if(gs_TeeSettingsPageState.m_BackgroundRequestScanRevision != ListRevision)
-	{
-		gs_TeeSettingsPageState.m_BackgroundRequestScanComplete = false;
-		gs_TeeSettingsPageState.m_BackgroundRequestScanRevision = ListRevision;
-		s_BackgroundRequestCursor = 0;
-	}
+	gs_TeeSettingsPageState.SyncBackgroundScan(ListRevision, gs_TeeSkinCollection.m_Collection);
+	const size_t BackgroundCount = AllSkinsCollection ? SkinList.ResidentRows().size() : vSkinList.size();
 	if(!VisibleSourceSettled)
 	{
 		pBackgroundScanBlockReason = "visible_source_unsettled";
@@ -2108,9 +2119,10 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	}
 	if(g_Config.m_QmSettingsPrewarm != 0 && VisibleSourceSettled && BackgroundRequestBudget > 0 && !vSkinList.empty() && !gs_TeeSettingsPageState.m_BackgroundRequestScanComplete)
 	{
-		for(; s_BackgroundRequestCursor < vSkinList.size() && BackgroundScanItemsScanned < (int)TEE_BACKGROUND_SCAN_LIMIT && BackgroundRequestsIssued < BackgroundRequestBudget;)
+		for(; s_BackgroundRequestCursor < BackgroundCount && BackgroundScanItemsScanned < (int)TEE_BACKGROUND_SCAN_LIMIT && BackgroundRequestsIssued < BackgroundRequestBudget;)
 		{
-			const size_t BackgroundIndex = s_BackgroundRequestCursor++;
+			const size_t Position = s_BackgroundRequestCursor++;
+			const size_t BackgroundIndex = AllSkinsCollection ? static_cast<size_t>(SkinList.ResidentRows()[Position]) : Position;
 			++BackgroundScanItemsScanned;
 			if(std::binary_search(vVisibleSkinIndices.begin(), vVisibleSkinIndices.end(), (size_t)SwapFirst((int)BackgroundIndex)))
 			{
@@ -2119,16 +2131,15 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			}
 
 			const CSkins::CSkinContainer *pBackgroundContainer = vSkinList[BackgroundIndex].SkinContainer();
-			const SSettingsSkinListEntry *pBackgroundPlannedEntry = AllSkinsCollection ? SkinList.PlannedEntry((int)BackgroundIndex) : nullptr;
-			if(pBackgroundContainer == nullptr && pBackgroundPlannedEntry != nullptr)
-				pBackgroundContainer = GameClient()->m_Skins.FindContainerOrNullptrUnprefixed(pBackgroundPlannedEntry->m_Name.c_str(), false);
+			if(pBackgroundContainer == nullptr && AllSkinsCollection)
+				pBackgroundContainer = GameClient()->m_Skins.ExistingSkinListContainer((int)BackgroundIndex);
 			if(pBackgroundContainer == nullptr || pBackgroundContainer->IsCatalogOnly() || pBackgroundContainer->State() != CSkins::CSkinContainer::EState::UNLOADED)
 				continue;
 
 			const_cast<CSkins::CSkinContainer *>(pBackgroundContainer)->RequestLoad(ESettingsResourcePriority::BACKGROUND);
 			++BackgroundRequestsIssued;
 		}
-		if(s_BackgroundRequestCursor >= vSkinList.size())
+		if(s_BackgroundRequestCursor >= BackgroundCount)
 		{
 			gs_TeeSettingsPageState.m_BackgroundRequestScanComplete = true;
 			pBackgroundScanBlockReason = "scan_complete";
@@ -2601,6 +2612,8 @@ void CMenus::AdvanceSettingsTeeSkinListOffscreen()
 	int VisibleValid = 0;
 	for(int i = VisibleTotal - 1; i >= 0; --i)
 	{
+		if(AllSkinsCollection)
+			GameClient()->m_Skins.MaterializeSkinListEntry(i);
 		CSkins::CSkinListEntry &Entry = vSkinList[i];
 		const CSkins::CSkinContainer *pContainer = Entry.SkinContainer();
 		if(pContainer == nullptr)
@@ -2636,32 +2649,25 @@ void CMenus::AdvanceSettingsTeeSkinListOffscreen()
 	gs_TeeSettingsPageState.m_LastRequestBudgetActual = BackgroundBudget;
 	gs_TeeSettingsPageState.m_LastRequestBudgetBlockReason = BackgroundBudgetDecision.m_BlockReason;
 	size_t &BackgroundCursor = gs_TeeSettingsPageState.m_BackgroundRequestCursor;
-	if(gs_TeeSettingsPageState.m_BackgroundRequestScanRevision != ListRevision)
-	{
-		gs_TeeSettingsPageState.m_BackgroundRequestScanComplete = false;
-		gs_TeeSettingsPageState.m_BackgroundRequestScanRevision = ListRevision;
-		BackgroundCursor = 0;
-	}
+	gs_TeeSettingsPageState.SyncBackgroundScan(ListRevision, gs_TeeSkinCollection.m_Collection);
+	const size_t BackgroundCount = AllSkinsCollection ? SkinList.ResidentRows().size() : vSkinList.size();
 	if(g_Config.m_QmSettingsPrewarm != 0 && m_SettingsHighPrioritySettled && !vSkinList.empty() && !gs_TeeSettingsPageState.m_BackgroundRequestScanComplete)
 	{
-		for(size_t Attempts = 0; Attempts < TEE_BACKGROUND_SCAN_LIMIT && BackgroundCursor < vSkinList.size() && BackgroundBudget > 0; ++Attempts)
+		for(size_t Attempts = 0; Attempts < TEE_BACKGROUND_SCAN_LIMIT && BackgroundCursor < BackgroundCount && BackgroundBudget > 0; ++Attempts)
 		{
-			const size_t Index = BackgroundCursor++;
+			const size_t Position = BackgroundCursor++;
+			const size_t Index = AllSkinsCollection ? static_cast<size_t>(SkinList.ResidentRows()[Position]) : Position;
 			if((int)Index < VisibleTotal)
 				continue;
 			const CSkins::CSkinContainer *pContainer = vSkinList[Index].SkinContainer();
 			if(pContainer == nullptr && AllSkinsCollection)
-			{
-				const SSettingsSkinListEntry *pPlannedEntry = SkinList.PlannedEntry((int)Index);
-				if(pPlannedEntry != nullptr)
-					pContainer = GameClient()->m_Skins.FindContainerOrNullptrUnprefixed(pPlannedEntry->m_Name.c_str(), false);
-			}
+				pContainer = GameClient()->m_Skins.ExistingSkinListContainer((int)Index);
 			if(pContainer == nullptr || pContainer->IsCatalogOnly() || pContainer->State() != CSkins::CSkinContainer::EState::UNLOADED)
 				continue;
 			const_cast<CSkins::CSkinContainer *>(pContainer)->RequestLoad(ESettingsResourcePriority::BACKGROUND);
 			--BackgroundBudget;
 		}
-		if(BackgroundCursor >= vSkinList.size())
+		if(BackgroundCursor >= BackgroundCount)
 			gs_TeeSettingsPageState.m_BackgroundRequestScanComplete = true;
 	}
 

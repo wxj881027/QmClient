@@ -187,6 +187,12 @@ namespace
 		SPopupMenuId m_PopupId;
 		CListBox m_List;
 		std::vector<int> m_vItemIds;
+		std::optional<uint64_t> m_SkinRowsRevision;
+		std::string m_SkinRowsFilter;
+		std::string m_CurrentSkin;
+		std::string m_SelectedSkin;
+		bool m_HasCurrentSkin = false;
+		int m_SelectedSkinRow = -1;
 		CLineInputBuffered<32> m_Search;
 		CLineInputBuffered<MAX_CLAN_LENGTH> m_CustomClan;
 		bool m_CustomClanMode = false;
@@ -402,9 +408,9 @@ namespace
 			ui_widget::InputField(Ctx, &pState->m_Search, SearchRow, SearchOptions);
 		}
 
-		pState->m_vItemIds.clear();
 		if(pState->m_Mode == EProfilePicker::CLAN)
 		{
+			pState->m_vItemIds.clear();
 			auto &Profiles = pState->m_pGameClient->m_SkinProfiles;
 			const auto &vClans = Profiles.ProfileClans();
 			const char *pCurrent = pState->m_Tee ? g_Config.m_ClDummyClan : g_Config.m_PlayerClan;
@@ -543,23 +549,47 @@ namespace
 			const int CurrentFeet = Dummy ? g_Config.m_ClDummyColorFeet : g_Config.m_ClPlayerColorFeet;
 			const bool CurrentCustom = (Dummy ? g_Config.m_ClDummyUseCustomColor : g_Config.m_ClPlayerUseCustomColor) != 0;
 			auto &Skins = pState->m_pGameClient->m_Skins;
-			const char *pSearch = pState->m_Search.IsEmpty() ? nullptr : pState->m_Search.GetString();
-			std::vector<CSkins::CSkinListEntry *> vRows;
-			for(CSkins::CSkinListEntry &Entry : Skins.SkinList().Skins())
+			const auto &SkinList = Skins.SkinList();
+			const char *pSearch = pState->m_Search.GetString();
+			// 只缓存发布计划里的行号。目录可以大于已加载的集合，跳过空容器会漏掉整页皮肤。
+			auto &vRows = pState->m_vItemIds;
+			const bool RowsChanged = pState->m_SkinRowsRevision != SkinList.Revision() ||
+						 pState->m_SkinRowsFilter != pSearch || pState->m_CurrentSkin != pCurrentSkin;
+			if(RowsChanged)
 			{
-				const CSkins::CSkinContainer *pContainer = Entry.SkinContainer();
-				if(pContainer == nullptr)
-					continue;
-				if(pSearch != nullptr && str_utf8_find_nocase(pContainer->Name(), pSearch) == nullptr)
-					continue;
-				vRows.push_back(&Entry);
+				vRows.clear();
+				int Current = -1;
+				for(int Index = 0; Index < SkinList.ItemCount(); ++Index)
+				{
+					const auto *pEntry = SkinList.PlannedEntry(Index);
+					if(!pEntry || (pSearch[0] && !str_utf8_find_nocase(pEntry->m_Name.c_str(), pSearch)))
+						continue;
+					if(Current < 0 && pEntry->m_Name == pCurrentSkin)
+						Current = static_cast<int>(vRows.size());
+					vRows.push_back(Index);
+				}
+				if(Current > 0)
+					std::rotate(vRows.begin(), vRows.begin() + Current, vRows.begin() + Current + 1);
+				pState->m_HasCurrentSkin = Current >= 0;
+				pState->m_SkinRowsRevision = SkinList.Revision();
+				pState->m_SkinRowsFilter = pSearch;
+				pState->m_CurrentSkin = pCurrentSkin;
 			}
-			const auto Current = std::find_if(vRows.begin(), vRows.end(), [pCurrentSkin](const auto *pEntry) {
-				return str_comp(pEntry->SkinContainer()->Name(), pCurrentSkin) == 0;
-			});
-			const bool HasCurrent = Current != vRows.end();
-			if(HasCurrent)
-				std::rotate(vRows.begin(), Current, Current + 1);
+			const bool HasCurrent = pState->m_HasCurrentSkin;
+			if(RowsChanged || pState->m_SelectedSkin != Profile.m_SkinName)
+			{
+				pState->m_SelectedSkinRow = -1;
+				for(size_t i = 0; i < vRows.size(); ++i)
+				{
+					if(SkinList.PlannedEntry(vRows[i])->m_Name == Profile.m_SkinName)
+					{
+						pState->m_SelectedSkinRow = static_cast<int>(i);
+						break;
+					}
+				}
+				pState->m_SelectedSkin = Profile.m_SkinName;
+			}
+			const int Selected = pState->m_SelectedSkinRow;
 
 			bool CustomColors = Profile.Has(PROFILE_FIELD_COLORS) && Profile.m_UseCustomColors;
 			const int MotionLevel = g_Config.m_QmUiMotionLevel;
@@ -577,18 +607,6 @@ namespace
 				ui_token::list::PaddedRowsHeight((int)vRows.size(), RowHeight, ui_token::list::ROW_SPACING, Padding));
 			CUIRect Footer;
 			View.HSplitTop(ListHeight, &View, &Footer);
-			pState->m_vItemIds.resize(vRows.size());
-			for(size_t i = 0; i < vRows.size(); ++i)
-				pState->m_vItemIds[i] = (int)i;
-			int Selected = -1;
-			for(size_t i = 0; i < vRows.size(); ++i)
-			{
-				if(str_comp(vRows[i]->SkinContainer()->Name(), Profile.m_SkinName) == 0)
-				{
-					Selected = (int)i;
-					break;
-				}
-			}
 			pState->m_List.SetActive(Active);
 			pState->m_List.SetWheelOwnerPriority(EUiWheelOwnerPriority::POPUP);
 			pState->m_List.SetScrollProfile(EQmScrollProfile::POPUP_LIST);
@@ -600,12 +618,16 @@ namespace
 			const int SkinVisibleRows = std::max(1, (int)((View.h + ui_token::list::ROW_SPACING) / (RowHeight + ui_token::list::ROW_SPACING)));
 			pState->m_List.SetVisibleRowRange(1, SkinVisibleRows);
 			pState->m_List.DoStart(RowHeight, (int)vRows.size(), 1, SkinVisibleRows, Selected, &View, false);
-			for(size_t i = 0; i < vRows.size(); ++i)
+			const auto VisibleRange = SettingsSkinListVisibleRangeForScroll(pState->m_List.ScrollOffsetY(), pState->m_List.ViewHeight(),
+				pState->m_List.RowHeight() + ui_token::list::ROW_SPACING, 1, static_cast<int>(vRows.size()), 2);
+			pState->m_List.SkipItems(VisibleRange.m_FirstItem);
+			for(int i = VisibleRange.m_FirstItem; i < VisibleRange.m_EndItem; ++i)
 			{
-				const CListboxItem Item = pState->m_List.DoNextItem(&pState->m_vItemIds[i], (int)i == Selected, ui_token::list::RowRadius(RowHeight));
+				const CListboxItem Item = pState->m_List.DoNextItem(&vRows[i], i == Selected, ui_token::list::RowRadius(RowHeight));
 				if(!Item.m_Visible)
 					continue;
-				vRows[i]->RequestLoad(ESettingsResourcePriority::VISIBLE);
+				Skins.RequestSkinListLoad(vRows[i], ESettingsResourcePriority::VISIBLE);
+				const auto &SkinEntry = *SkinList.PlannedEntry(vRows[i]);
 				pState->m_List.DrawItemFeedback((int)i, Item, ui_token::list::RowRadius(RowHeight));
 				CUIRect Row = Item.m_ContentRect;
 				Row.VMargin(Metrics.m_LineSpacing, &Row);
@@ -613,8 +635,8 @@ namespace
 				Row.VSplitLeft(Row.h, &Preview, &Name);
 				Name.VSplitLeft(Spacing, nullptr, &Name);
 				CProfile RowProfile = Profile;
-				str_copy(RowProfile.m_SkinName, vRows[i]->SkinContainer()->Name());
-				const auto &ColorKey = vRows[i]->ColorKey();
+				str_copy(RowProfile.m_SkinName, SkinEntry.m_Name.c_str());
+				const auto &ColorKey = SkinEntry.m_ColorKey;
 				if(i == 0 && HasCurrent && Selected != 0)
 				{
 					RowProfile.m_UseCustomColors = CurrentCustom;
@@ -634,9 +656,10 @@ namespace
 				else
 					RowProfile.Set(PROFILE_FIELD_COLORS, false);
 				RenderProfileTee(pState->m_pGameClient, Preview, RowProfile, ui_token::tclient::profiles::PICKER_TEE_RATIO);
-				RenderPickerRowText(pUi, Name, vRows[i]->SkinContainer()->Name(), BodySize,
+				RenderPickerRowText(pUi, Name, SkinEntry.m_Name.c_str(), BodySize,
 					(int)i == Selected ? ui_token::color::TEXT_PRIMARY : ui_token::color::TEXT_SECONDARY);
 			}
+			pState->m_List.SkipItems(static_cast<int>(vRows.size()) - VisibleRange.m_EndItem);
 			const int NewSelected = pState->m_List.DoEnd();
 
 			CUIRect ColorsRow;
@@ -696,9 +719,10 @@ namespace
 			}
 			if(Active && (pState->m_List.WasItemSelected() || pState->m_List.WasItemActivated()) && NewSelected >= 0 && NewSelected < (int)vRows.size())
 			{
-				str_copy(Profile.m_SkinName, vRows[NewSelected]->SkinContainer()->Name());
+				const auto &SkinEntry = *SkinList.PlannedEntry(vRows[NewSelected]);
+				str_copy(Profile.m_SkinName, SkinEntry.m_Name.c_str());
 				Profile.Set(PROFILE_FIELD_SKIN, true);
-				const auto &ColorKey = vRows[NewSelected]->ColorKey();
+				const auto &ColorKey = SkinEntry.m_ColorKey;
 				if(NewSelected == 0 && HasCurrent)
 				{
 					Profile.m_BodyColor = CurrentBody;
@@ -1038,6 +1062,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		Picker.m_Search.Clear();
 		Picker.m_List.Reset();
 		Picker.m_vItemIds.clear();
+		Picker.m_SkinRowsRevision.reset();
 		if(Mode == EProfilePicker::CLAN)
 			GameClient()->m_SkinProfiles.ProfileClans();
 	};

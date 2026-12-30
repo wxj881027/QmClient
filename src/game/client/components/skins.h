@@ -36,7 +36,6 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <limits>
 #include <list>
@@ -477,7 +476,10 @@ public:
 		int UnfilteredCount() const { return m_UnfilteredCount; }
 		// 计划发布后 m_vSkins 就是全量计划长度；未物化槽位为空，UI 用计划元数据画骨架。
 		int ItemCount() const { return (int)m_vSkins.size(); }
-		int MaterializedCount() const { return m_MaterializedCount; }
+		int MaterializedCount() const { return static_cast<int>(m_vBoundRows.size()); }
+		const std::vector<int> &BoundRows() const { return m_vBoundRows; }
+		// 驻留行沿用计划顺序，供后台预热遍历。可见项另外按需绑定。
+		const std::vector<int> &ResidentRows() const { return m_vResidentRows; }
 		uint64_t Revision() const { return m_Revision; }
 		// 与 Revision 分开：原位填充只推进它，不触发收藏/最近集合的整表重建。
 		uint64_t MaterializedRevision() const { return m_MaterializedRevision; }
@@ -508,8 +510,11 @@ public:
 		std::shared_ptr<const TSkinListEntries> m_pPlannedEntries;
 		uint64_t m_SourceRevision = 0;
 		uint64_t m_QueuedSourceRevision = 0;
+		// 整表的顺序与数量由计划表示。只有当时已经存在的容器需要分批补绑，
+		// 其余行等首屏、滚动或按名取用时再创建。
+		std::vector<int> m_vResidentRows;
 		size_t m_MergeCursor = 0;
-		int m_MaterializedCount = 0;
+		std::vector<int> m_vBoundRows;
 		int m_UnfilteredCount = 0;
 		uint64_t m_Revision = 0;
 		uint64_t m_MaterializedRevision = 0;
@@ -728,6 +733,7 @@ public:
 	bool SkinListSourceDataReady();
 	// 计划已知后，任意可见下标都可以按计划名字物化并请求加载；未物化时返回 false。
 	bool MaterializeSkinListEntry(int Index);
+	const CSkinContainer *ExistingSkinListContainer(int Index) const;
 	void MaterializeSkinListRange(int FirstIndex, int EndIndex, bool RequestVisible = false);
 	void RequestSkinListLoad(int Index, ESettingsResourcePriority Priority);
 	uint64_t SettingsSourceUploadsCompleted() const { return m_SettingsSourceUploadsCompleted; }
@@ -1062,7 +1068,14 @@ private:
 	class CSkinListPlanJob : public IJob
 	{
 	public:
-		CSkinListPlanJob(TSkinListEntries vEntries, std::shared_ptr<const TSkinListEntries> pOrderedEntries, std::string Filter, int Generation, int SortMode);
+		struct SSources
+		{
+			qm_skin_catalog::CDirectory m_Catalog;
+			std::vector<std::string> m_vResidentNames;
+			ESkinListFilter m_Filter = ESkinListFilter::ALL;
+		};
+
+		CSkinListPlanJob(SSources Sources, TSkinListEntries vEntries, std::shared_ptr<const TSkinListEntries> pOrderedEntries, std::string Filter, int Generation, int SortMode);
 
 		struct SResult
 		{
@@ -1070,6 +1083,7 @@ private:
 			std::shared_ptr<const TSkinListEntries> m_pOrderedEntries;
 			std::shared_ptr<const TSkinListEntries> m_pPlannedEntries;
 			std::vector<CSkinListEntry> m_vRows;
+			std::vector<int> m_vResidentRows;
 		};
 
 		SResult TakeResult() { return std::move(m_Result); }
@@ -1078,6 +1092,7 @@ private:
 		void Run() override;
 
 	private:
+		SSources m_Sources;
 		TSkinListEntries m_vEntries;
 		std::string m_Filter;
 		int m_SortMode = 0;
@@ -1117,14 +1132,6 @@ private:
 		std::unordered_map<std::string, size_t> m_EntryByKey;
 	};
 
-	// 目录合并游标与发布的只读快照共享节点，网络更新不会悬空正在读取的旧版本。
-	struct SSkinCatalogMerge
-	{
-		std::shared_ptr<const qm_skin_catalog::TEntryMap> m_pEntries;
-		qm_skin_catalog::TEntryMap::const_iterator m_Next;
-		bool m_Superseded = false;
-	};
-
 	struct SSkinCatalogRuntime
 	{
 		qm_skin_catalog::SSource m_Source;
@@ -1142,7 +1149,7 @@ private:
 	void LoadSkinDirect(const char *pName);
 	const CSkinContainer *FindPrefixedContainer(const char *pName, bool RequestLoad);
 	const CSkinContainer *FindContainerImpl(const char *pName, bool RequestLoad = true);
-	const CSkinContainer *FindValidatedContainer(const char *pName, std::string_view Key, bool RequestLoad);
+	CSkinContainer *FindValidatedContainer(const char *pName, std::string_view Key, bool RequestLoad, bool KnownOnly = false);
 
 	void UpdateUnloadSkins(CSkinLoadingStats &Stats);
 	void UpdateDeviceMemoryBudget(bool TeeSettingsActive);
@@ -1166,7 +1173,10 @@ private:
 	CQmSkinCacheWrites m_SkinCacheWrites;
 	const char *CanonicalSkinName(const char *pName) const
 	{
-		const char *pCanonical = m_SkinNameIndex.Find(pName);
+		char aLower[256];
+		const auto Key = CSkinNameIndex::WriteKey(pName, aLower);
+		const auto Match = m_Catalog.Find({pName, Key});
+		const char *pCanonical = m_SkinNameIndex.FindByKey(Key, Match.m_pDownloadName);
 		return pCanonical == nullptr ? pName : pCanonical;
 	}
 	void UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseconds StartTime, std::chrono::nanoseconds MaxTime);
@@ -1181,8 +1191,7 @@ private:
 	void QueueSkinCatalogRequests();
 	void ProcessSkinCatalogRequests();
 	void RefreshSkinCatalogSourceMasks();
-	void ProcessPendingSkinCatalogEntries();
-	std::pair<ESkinSourceMask, ESkinSourceMask> CatalogSourcesForKey(const std::string &Key) const;
+	void SetCatalogEntry(CSkinContainer &Container, const qm_skin_catalog::SMatch &Match) const;
 	void ApplyCatalogSources(CSkinContainer *pSkinContainer) const;
 	bool SkinListSourcesPending() const;
 	bool SkinListFilterCurrent() const;
@@ -1264,7 +1273,7 @@ private:
 	std::shared_ptr<CSkinListPlanJob> m_pSkinListPlanJob;
 	std::vector<SSkinCatalogRuntime> m_vSkinCatalogs;
 	uint64_t m_CatalogRevision = 1;
-	std::deque<SSkinCatalogMerge> m_PendingSkinCatalogs;
+	qm_skin_catalog::CDirectory m_Catalog;
 	std::vector<CSkinListEntry> m_vPendingSkinListEntries;
 	int m_SkinListPlanGeneration = 0;
 	std::vector<CSkinDirectoryScanJob::SResult::SEntry> m_vPendingSkinDirectoryEntries;

@@ -4,6 +4,7 @@
 
 #include <generated/client_data.h>
 
+#include <game/client/components/qmclient/skin_catalog_job.h>
 #include <game/client/components/qmclient/skin_load_budget.h>
 #include <game/client/components/skins.h>
 #include <game/client/render.h>
@@ -493,6 +494,99 @@ TEST(SkinCatalog, SameNameKeepsEveryCatalogMembership)
 	EXPECT_TRUE(SkinSourceMaskHas(Entry.m_RequestSources, ESkinSourceMask::DDSTATS));
 	EXPECT_EQ(Entry.m_OfficialReleaseDate, 20260202);
 	EXPECT_EQ(Entry.m_OfficialCreator, "Bob");
+}
+
+TEST(SkinCatalog, VirtualAliasesKeepFirstDisplayNameAndResolveDownloadSpellingIndependently)
+{
+	using namespace qm_skin_catalog;
+	auto pStats = std::make_shared<TEntryMap>();
+	auto pOfficial = std::make_shared<TEntryMap>();
+	MergeEntry(*pStats, {"shared", ESkinSourceMask::DDSTATS | ESkinSourceMask::CUSTOM, ESkinSourceMask::DDSTATS, 0, ""});
+	MergeEntry(*pOfficial, {"ShArEd", ESkinSourceMask::OFFICIAL, ESkinSourceMask::OFFICIAL, 20260912, "Creator"});
+	CDirectory Directory;
+	Directory.Publish({}, pStats);
+	Directory.Publish({}, pOfficial);
+	char aLower[256];
+	const auto Key = CSkinNameIndex::WriteKey("SHARED", aLower);
+	const auto Match = Directory.Find({"SHARED", Key});
+	EXPECT_STREQ(Match.m_pDisplayName, "shared");
+	EXPECT_STREQ(Match.m_pDownloadName, "ShArEd");
+	EXPECT_EQ(Match.m_OfficialReleaseDate, 20260912);
+	EXPECT_STREQ(Match.m_pOfficialCreator, "Creator");
+	EXPECT_EQ(Match.m_DisplaySources, ESkinSourceMask::OFFICIAL | ESkinSourceMask::DDSTATS | ESkinSourceMask::CUSTOM);
+	EXPECT_EQ(Match.m_RequestSources, ESkinSourceMask::OFFICIAL | ESkinSourceMask::DDSTATS);
+
+	CSkinNameIndex Files;
+	EXPECT_STREQ(Files.FindByKey(Key, Match.m_pDownloadName), "ShArEd");
+	ASSERT_TRUE(Files.Add("shared", 0));
+	EXPECT_STREQ(Files.FindByKey(Key, Match.m_pDownloadName), "ShArEd");
+	ASSERT_TRUE(Files.Add("ShaRed", 0));
+	EXPECT_STREQ(Files.FindByKey(Key, Match.m_pDownloadName), "ShaRed");
+	ASSERT_TRUE(Files.Add("shared", 1));
+	EXPECT_STREQ(Files.FindByKey(Key, Match.m_pDownloadName), "shared");
+	EXPECT_EQ(Directory.Find({"absent", "absent"}).m_pDisplayName, nullptr);
+}
+
+TEST(SkinCatalog, RefreshReplacesOneSourceWithoutInvalidatingAnInflightPlan)
+{
+	using namespace qm_skin_catalog;
+	auto pOld = std::make_shared<TEntryMap>();
+	auto pOther = std::make_shared<TEntryMap>();
+	auto pNew = std::make_shared<TEntryMap>();
+	MergeEntry(*pOld, {"blue", ESkinSourceMask::OFFICIAL, ESkinSourceMask::OFFICIAL, 20241010, "Old"});
+	MergeEntry(*pOld, {"retired", ESkinSourceMask::OFFICIAL, ESkinSourceMask::OFFICIAL, 0, ""});
+	MergeEntry(*pOther, {"BLUE", ESkinSourceMask::DDSTATS, ESkinSourceMask::DDSTATS, 0, ""});
+	MergeEntry(*pNew, {"Blue", ESkinSourceMask::COMMUNITY, ESkinSourceMask::COMMUNITY, 0, ""});
+	CDirectory Active;
+	Active.Publish({}, pOld);
+	Active.Publish({}, pOther);
+	CDirectory InFlight = Active;
+	const std::weak_ptr<const TEntryMap> Lifetime = pOld;
+	Active.Publish(pOld, pNew);
+	pOld.reset();
+	const auto Current = Active.Find({"blue", "blue"});
+	EXPECT_STREQ(Current.m_pDisplayName, "Blue");
+	EXPECT_STREQ(Current.m_pDownloadName, "Blue");
+	EXPECT_EQ(Current.m_RequestSources, ESkinSourceMask::COMMUNITY | ESkinSourceMask::DDSTATS);
+	EXPECT_EQ(Current.m_OfficialReleaseDate, 0);
+	EXPECT_EQ(Current.m_pOfficialCreator, nullptr);
+	EXPECT_EQ(Active.Find({"retired", "retired"}).m_pDisplayName, nullptr);
+	Active.Clear();
+	EXPECT_EQ(Active.Find({"blue", "blue"}).m_pDisplayName, nullptr);
+	EXPECT_FALSE(Lifetime.expired());
+	EXPECT_STREQ(InFlight.Find({"retired", "retired"}).m_pDisplayName, "retired");
+	EXPECT_STREQ(InFlight.Find({"blue", "blue"}).m_pOfficialCreator, "Old");
+	InFlight.Clear();
+	EXPECT_TRUE(Lifetime.expired());
+}
+
+TEST(SkinCatalog, DeferredRowsMergeMembershipBeforeFilteringAndSkipResidentAliases)
+{
+	using namespace qm_skin_catalog;
+	auto pStats = std::make_shared<TEntryMap>();
+	auto pOfficial = std::make_shared<TEntryMap>();
+	MergeEntry(*pStats, {"blue", ESkinSourceMask::DDSTATS, ESkinSourceMask::DDSTATS, 0, ""});
+	MergeEntry(*pStats, {"stats", ESkinSourceMask::DDSTATS, ESkinSourceMask::DDSTATS, 0, ""});
+	MergeEntry(*pOfficial, {"Blue", ESkinSourceMask::OFFICIAL, ESkinSourceMask::OFFICIAL, 20241010, "Maker"});
+	MergeEntry(*pOfficial, {"Étoile", ESkinSourceMask::OFFICIAL, ESkinSourceMask::OFFICIAL, 0, ""});
+	MergeEntry(*pOfficial, {"X_hidden", ESkinSourceMask::OFFICIAL, ESkinSourceMask::OFFICIAL, 0, ""});
+	CDirectory Directory;
+	Directory.Publish({}, pStats);
+	Directory.Publish({}, pOfficial);
+	TResidentKeys ResidentKeys{CSkinNameIndex::Key("éTOILE")};
+	std::vector<std::string> vNames;
+	const auto Collect = [&](const SMatch &Match) { vNames.emplace_back(Match.m_pDisplayName); };
+	const auto Running = [] { return false; };
+	ASSERT_TRUE(Directory.VisitDeferred(ResidentKeys, ESkinListFilter::OFFICIAL, Running, Collect));
+	ASSERT_EQ(vNames.size(), 1u);
+	EXPECT_EQ(vNames.front(), "blue");
+	vNames.clear();
+	ASSERT_TRUE(Directory.VisitDeferred(ResidentKeys, ESkinListFilter::ALL, Running, Collect));
+	std::sort(vNames.begin(), vNames.end());
+	EXPECT_EQ(vNames, (std::vector<std::string>{"blue", "stats"}));
+	vNames.clear();
+	EXPECT_FALSE(Directory.VisitDeferred(ResidentKeys, ESkinListFilter::ALL, [] { return true; }, Collect));
+	EXPECT_TRUE(vNames.empty());
 }
 
 TEST(Skins, SettingsResourcePriorityOnlyUpgradesTowardVisible)
