@@ -4827,10 +4827,12 @@ void CChat::OnRender()
 				if(BackgroundBaseColor.a > 0.0f && BubbleRect.w > 0.0f && BubbleRect.h > 0.0f)
 				{
 					const float BubbleRounding = Line.m_BackgroundRounding * QuadScale;
-					Ui()->RenderGaussianBlur(BubbleRect, AnimAlpha, IGraphics::CORNER_ALL, BubbleRounding);
+					Ui()->RenderGaussianBlur(BubbleRect, AnimAlpha, IGraphics::CORNER_ALL, BubbleRounding, false);
 					SRoundedSurfaceParams BubbleParams;
 					BubbleParams.m_Radius = BubbleRounding;
 					BubbleParams.m_PixelSize = ChatPixelSize;
+					// 聊天气泡逐行紧贴且随滚动/入场连续移动，像素对齐会让相邻气泡各自取整出 1px 缝。
+					BubbleParams.m_AlignToPixel = false;
 					DrawRoundedSurface(Ui(), BubbleRect, BackgroundBaseColor.WithMultipliedAlpha(AnimAlpha), ui_token::color::COLOR_TRANSPARENT, BubbleParams);
 				}
 			}
@@ -5044,11 +5046,12 @@ void CChat::OnRender()
 					// 气泡按实际行高取单行/多行半径，和实机的换行消息一致。
 					const float PreviewRounding = ui_token::chat::BubbleRadius(ui_token::chat::BubbleIsSingleLine(LineHeight, GroupRowHeight), LineHeight, GroupRowHeight);
 					if(BackgroundBaseColor.a > 0.0f)
-						Ui()->RenderGaussianBlur({x, PreviewY, PreviewWidth, LineHeight}, 1.0f, IGraphics::CORNER_ALL, PreviewRounding);
+						Ui()->RenderGaussianBlur({x, PreviewY, PreviewWidth, LineHeight}, 1.0f, IGraphics::CORNER_ALL, PreviewRounding, false);
 					SRoundedSurfaceParams PreviewSurface;
 					PreviewSurface.m_Radius = PreviewRounding;
 					PreviewSurface.m_Corners = IGraphics::CORNER_ALL;
 					PreviewSurface.m_PixelSize = ChatPixelSize;
+					PreviewSurface.m_AlignToPixel = false;
 					DrawRoundedSurface(Ui(), CUIRect{x, PreviewY, PreviewWidth, LineHeight}, BackgroundBaseColor, ui_token::color::COLOR_TRANSPARENT, PreviewSurface);
 				}
 
