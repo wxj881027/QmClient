@@ -1472,7 +1472,7 @@ void CChat::Echo(const char *pString, bool ForceVisible)
 		return;
 	const bool FocusHideEcho = GetQmFocusModeDecisions().m_HideEchoMessages && !ForceVisible;
 	const unsigned EchoColor = g_Config.m_ClMessageClientColor;
-	if(!FocusHideEcho && GameClient()->m_QmHudNotifications.QueueEcho(pString, EchoColor))
+	if(!FocusHideEcho && GameClient()->m_QmHudNotifications.QueueEcho(pString, EchoColor, ForceVisible))
 	{
 		char aBuf[1024];
 		str_format(aBuf, sizeof(aBuf), "— %s", pString);

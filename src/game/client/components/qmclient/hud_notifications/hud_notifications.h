@@ -173,7 +173,7 @@ namespace QmHudNotifications
 	}
 
 	// 禅模式对已入队通知的可见性判定：与服务器消息入队时共用同一分类。
-	// Echo 由聊天回显入口按 ForceVisible 单独控制，这里不重复过滤。
+	// Echo 由 QueueEcho 入队入口按 ForceVisible 统一控制，这里不重复过滤。
 	inline bool ShouldHideNotificationForFocus(ENotificationKind Kind, bool IsBasicInfo, const SQmFocusModeDecisions &Focus)
 	{
 		if(Kind == ENotificationKind::Echo)
@@ -207,7 +207,22 @@ public:
 		return Decision.m_QueueNotification;
 	}
 
-	bool QueueEcho(const char *pMessage, unsigned EchoColor);
+	bool QueueEcho(const char *pMessage, unsigned EchoColor, bool ForceVisible = false)
+	{
+		if(!g_Config.m_QmHudNotificationsEnabled || !g_Config.m_QmHudNotificationsEcho)
+			return false;
+		if(pMessage == nullptr || pMessage[0] == '\0')
+			return false;
+		// 聊天 Echo 入口之外还有按键/保护提示直接入队，这里统一执行禅模式隐藏，避免绕过 HideEcho。
+		if(!ForceVisible && GetQmFocusModeDecisions().m_HideEchoMessages)
+			return false;
+
+		// 队列里只保存已经解析好的文本和颜色，渲染阶段不再依赖后续配置状态。
+		return QmHudNotifications::TryDelivery([&] {
+			const QmHudNotifications::SEchoNotificationPayload Payload = QmHudNotifications::BuildEchoNotificationPayload(pMessage, EchoColor);
+			return Queue(EKind::Echo, Payload.m_aText, Payload.m_Color, true);
+		});
+	}
 	bool HandleServerChat(const char *pMessage, const QmHudNotifications::SServerMessageRouteConfig &RouteConfig, QmHudNotifications::SServerMessageAnalysis *pAnalysisResult = nullptr)
 	{
 		if(pAnalysisResult != nullptr)

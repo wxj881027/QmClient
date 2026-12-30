@@ -250,6 +250,24 @@ TEST(QmHudNotifications, ZenModeHidesBasicInfoOnlyWhenSystemInfoOptionEnabled)
 	EXPECT_EQ(Notifications.NotificationCountForTests(), 1);
 }
 
+TEST(QmHudNotifications, QueueEchoHonoursZenModeHideEchoUnlessForced)
+{
+	const CScopedNotificationConfig ConfigScope;
+	g_Config.m_QmHudNotificationsEnabled = 1;
+	g_Config.m_QmHudNotificationsEcho = 1;
+	g_Config.m_QmFocusMode = 1;
+	g_Config.m_QmFocusModeHideEcho = 1;
+	g_Config.m_QmStreamerFilterWords = 0;
+	CTestHudNotifications Notifications;
+
+	EXPECT_FALSE(Notifications.QueueEcho("hidden echo", g_Config.m_ClMessageClientColor));
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 0);
+
+	EXPECT_TRUE(Notifications.QueueEcho("forced echo", g_Config.m_ClMessageClientColor, true));
+	EXPECT_EQ(Notifications.NotificationCountForTests(), 1);
+	EXPECT_STREQ(Notifications.LastNotificationTextForTests(), "forced echo");
+}
+
 TEST(QmHudNotifications, ZenModeFiltersAlreadyQueuedNotificationsByClass)
 {
 	SQmFocusModeDecisions Focus;

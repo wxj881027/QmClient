@@ -466,6 +466,103 @@ TEST(QmHudNotificationRules, CategoryFiltersCanDisablePromptAndUnknownMessages)
 	EXPECT_FALSE(Decision.m_QueueNotification);
 }
 
+TEST(QmHudNotificationRules, AnalyzesChineseJoinAndInfoBasicMessages)
+{
+	for(const char *pMessage : {"'Alpha' 已进入并加入了 game", "'Alpha' 已进入并加入了 spectators", "'Alpha' 加入了 game", "'Alpha' 加入了 spectators"})
+	{
+		SCOPED_TRACE(pMessage);
+		const auto Analysis = QmHudNotifications::AnalyzeServerMessage(pMessage, QmHudNotifications::ESoloPrompt::None);
+		EXPECT_EQ(Analysis.m_Route, QmHudNotifications::EServerMessageRoute::None);
+		EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::BasicInfo);
+		EXPECT_EQ(Analysis.m_Domain, QmHudNotifications::EServerMessageDomain::Status);
+		EXPECT_TRUE(Analysis.m_UseFallbackLocalization);
+		EXPECT_TRUE(QmHudNotifications::ShouldExcludeSystemNotification(pMessage));
+	}
+
+	auto Analysis = QmHudNotifications::AnalyzeServerMessage("DDraceNetwork 模组版本: 18.9", QmHudNotifications::ESoloPrompt::None);
+	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::BasicInfo);
+	EXPECT_TRUE(Analysis.m_UseFallbackLocalization);
+	EXPECT_TRUE(QmHudNotifications::ShouldExcludeSystemNotification("DDraceNetwork 模组版本: 18.9"));
+	EXPECT_TRUE(QmHudNotifications::ShouldExcludeSystemNotification("Or visit DDNet.org"));
+
+	Analysis = QmHudNotifications::AnalyzeServerMessage("'Alpha' 加入了 5 队", QmHudNotifications::ESoloPrompt::None);
+	EXPECT_EQ(Analysis.m_Domain, QmHudNotifications::EServerMessageDomain::Team);
+	EXPECT_EQ(Analysis.m_DynamicSemantic.m_Key, QmHudNotifications::EDynamicMessageKey::TeamJoined);
+}
+
+TEST(QmHudNotificationRules, AnalyzesChineseSwapRescueMessages)
+{
+	struct SCase
+	{
+		const char *m_pMessage;
+		const char *m_pLocalized;
+	};
+	const SCase aCases[] = {
+		{"你已经向 Beta 发过交换请求了。", "You have already requested to swap with Beta."},
+		{"Alpha 请求与你交换位置。请等待 3 秒后输入 /swap Alpha 完成交换。", "Alpha has requested to swap with you. To complete the swap process please wait 3 seconds and then type /swap Alpha."},
+		{"Alpha 请求与 Beta 交换位置。", "Alpha has requested to swap with Beta"},
+		{"你还需要等待 5 秒才能交换位置。", "You have to wait 5 seconds until you can swap"},
+		{"你的交换请求已在 7 秒前超时，请重新输入 /swap 发起。", "Your swap request timed out 7 seconds ago, use /swap again to request"},
+		{"你已取消与 Beta 的交换。", "You canceled the swap with Beta"},
+		{"Alpha 已取消与你的交换。", "Alpha canceled the swap with you"},
+		{"Alpha 已取消与 Beta 的交换。", "Alpha canceled the swap with Beta"},
+		{"Alpha 与 Beta 已完成交换。", "Alpha and Beta have swapped"},
+		{"你们的锁队全员都被处死了，因为 'Alpha' kill 了自己。", "Your locked team was killed because 'Alpha' killed themselves"},
+		{"你们的锁队全员都被处死了，因为 'Alpha' 死亡了。", "Your locked team was killed because 'Alpha' died"},
+	};
+	for(const SCase &Case : aCases)
+	{
+		SCOPED_TRACE(Case.m_pMessage);
+		const auto Analysis = QmHudNotifications::AnalyzeServerMessage(Case.m_pMessage, QmHudNotifications::ESoloPrompt::None);
+		EXPECT_EQ(Analysis.m_Route, QmHudNotifications::EServerMessageRoute::System);
+		EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::Prompt);
+		EXPECT_EQ(Analysis.m_Domain, QmHudNotifications::EServerMessageDomain::SwapRescue);
+		EXPECT_FALSE(Analysis.m_UseFallbackLocalization);
+		EXPECT_STREQ(Analysis.m_aLocalizedText, Case.m_pLocalized);
+	}
+}
+
+TEST(QmHudNotificationRules, AnalyzesChinesePracticeVoteAndUnfinishableTeamMessages)
+{
+	auto Analysis = QmHudNotifications::AnalyzeServerMessage("'Alice' 发起了开启队伍练习模式投票。开启后可以使用练习命令，但不会获得排名。输入 /practice 投票（当前 1/3 票）", QmHudNotifications::ESoloPrompt::None);
+	EXPECT_EQ(Analysis.m_Route, QmHudNotifications::EServerMessageRoute::System);
+	EXPECT_EQ(Analysis.m_Class, QmHudNotifications::EServerMessageClass::Prompt);
+	EXPECT_EQ(Analysis.m_Domain, QmHudNotifications::EServerMessageDomain::VoteModeration);
+	EXPECT_STREQ(Analysis.m_aLocalizedText, "'Alice' called vote to enable practice mode for your team. Current votes 1/3");
+	EXPECT_FALSE(Analysis.m_UseFallbackLocalization);
+
+	Analysis = QmHudNotifications::AnalyzeServerMessage("'Alice' 发起了关闭队伍练习模式投票。开启后可以使用练习命令，但不会获得排名。输入 /practice 投票（当前 2/3 票）", QmHudNotifications::ESoloPrompt::None);
+	EXPECT_EQ(Analysis.m_Domain, QmHudNotifications::EServerMessageDomain::VoteModeration);
+	EXPECT_STREQ(Analysis.m_aLocalizedText, "'Alice' called vote to disable practice mode for your team. Current votes 2/3");
+
+	Analysis = QmHudNotifications::AnalyzeServerMessage("这个队伍已无法完赛，因为 'Alpha' 在碰到起点前离开了队伍", QmHudNotifications::ESoloPrompt::None);
+	EXPECT_EQ(Analysis.m_Domain, QmHudNotifications::EServerMessageDomain::Team);
+	EXPECT_STREQ(Analysis.m_aLocalizedText, "This team cannot finish anymore because 'Alpha' left the team before hitting the start");
+	EXPECT_FALSE(Analysis.m_UseFallbackLocalization);
+}
+
+TEST(QmHudNotificationRules, NormalizesChineseRaceTimePlayerNames)
+{
+	struct SCase
+	{
+		const char *m_pMessage;
+		const char *m_pLocalized;
+	};
+	const SCase aCases[] = {
+		{"你的当前用时是 01:23", "Your current race time is 01:23"},
+		{"Alpha 的当前用时是 01:23", "Alpha current race time is 01:23"},
+		{"Alpha 当前用时是 01:23", "Alpha current race time is 01:23"},
+	};
+	for(const SCase &Case : aCases)
+	{
+		SCOPED_TRACE(Case.m_pMessage);
+		const auto Analysis = QmHudNotifications::AnalyzeServerMessage(Case.m_pMessage, QmHudNotifications::ESoloPrompt::None);
+		EXPECT_EQ(Analysis.m_Domain, QmHudNotifications::EServerMessageDomain::Status);
+		EXPECT_STREQ(Analysis.m_aLocalizedText, Case.m_pLocalized);
+		EXPECT_FALSE(Analysis.m_UseFallbackLocalization);
+	}
+}
+
 TEST(QmHudNotificationRules, QueuedServerNotificationsAreSuppressedFromChat)
 {
 	QmHudNotifications::SServerMessageRouteConfig Config;
