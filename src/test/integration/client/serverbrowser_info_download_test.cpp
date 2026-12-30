@@ -17,41 +17,11 @@
 
 namespace
 {
-	// 用真实作业池执行每个步骤，测试线程控制何时接纳下一步，重现刷新与落盘交错。
-	class CInfoEngine final : public IEngine
-	{
-		CJobPool m_Pool;
-
-	public:
-		std::shared_ptr<IJob> m_pWaiting;
-		bool m_Reject = false;
-		CInfoEngine() { m_Pool.Init(1); }
-		~CInfoEngine() override { m_Pool.Shutdown(); }
-		void Init() override {}
-		void AddJob(std::shared_ptr<IJob> pJob) override { (void)TryAddJob(std::move(pJob)); }
-		bool TryAddJob(std::shared_ptr<IJob> pJob) override
-		{
-			if(m_Reject || m_pWaiting)
-				return false;
-			m_pWaiting = std::move(pJob);
-			return true;
-		}
-		void ShutdownJobs() override {}
-		void SetAdditionalLogger(std::shared_ptr<ILogger> &&) override {}
-		void Step()
-		{
-			ASSERT_TRUE(m_pWaiting);
-			const auto pJob = std::move(m_pWaiting);
-			ASSERT_TRUE(m_Pool.TryAdd(pJob));
-			ASSERT_TRUE(WaitForJobFinished(*pJob));
-		}
-	};
-
 	class ServerBrowserInfoDownload : public ServerBrowserTests::CServerBrowserFixture
 	{
 	protected:
 		CTestInfo m_TestInfo;
-		CInfoEngine m_Engine;
+		CInfoDownloadTestEngine m_Engine;
 		std::unique_ptr<IStorage> m_pStorage;
 		void SetUp() override
 		{
@@ -339,4 +309,24 @@ TEST_F(ServerBrowserInfoDownload, AbortingBetweenParseAndCommitDiscardsNewInfo)
 	EXPECT_EQ(Cached(), Info("old"));
 	EXPECT_NE(m_Browser.Community("old"), nullptr);
 	EXPECT_FALSE(fs_is_file(pRequest->TemporaryPath()));
+}
+
+TEST_F(ServerBrowserInfoDownload, EqualDownloadRechecksLocalReplacementOnWorkerBeforeBinding)
+{
+	ASSERT_NO_FATAL_FAILURE(LoadInitial());
+	auto pRequest = Request();
+	ASSERT_NO_FATAL_FAILURE(pRequest->Finish(Info("old")));
+	ASSERT_TRUE(m_Browser.BeginDDNetInfoUpdate(m_Engine, pRequest));
+	ASSERT_NO_FATAL_FAILURE(m_Engine.Step());
+	ASSERT_NO_FATAL_FAILURE(WriteInfoDownloadCache(m_pStorage.get(), DDNET_INFO_FILE, Info("local")));
+	ASSERT_NE(m_Browser.LoadDDNetInfo(), nullptr);
+	EXPECT_FALSE(m_Browser.PollDDNetInfoUpdate(m_Engine));
+	ASSERT_NO_FATAL_FAILURE(WriteInfoDownloadCache(m_pStorage.get(), DDNET_INFO_FILE, Info("latest")));
+	ASSERT_NO_FATAL_FAILURE(m_Engine.Step());
+	const auto Result = m_Browser.PollDDNetInfoUpdate(m_Engine);
+	ASSERT_TRUE(Result && Result->m_Changed && Result->m_pInfo);
+	EXPECT_NE(m_Browser.Community("latest"), nullptr);
+	EXPECT_EQ(m_Browser.Community("local"), nullptr);
+	EXPECT_EQ(m_Browser.Community("old"), nullptr);
+	EXPECT_EQ(Cached(), Info("latest"));
 }

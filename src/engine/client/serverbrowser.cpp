@@ -309,6 +309,8 @@ CServerBrowser::CServerBrowser(std::function<int64_t()> UpdateClock) :
 
 CServerBrowser::~CServerBrowser()
 {
+	CancelCustomInfoUpdate();
+	m_pCustomInfoDownload.reset();
 	m_pInfoDownload.reset();
 
 	delete m_pHttp;
@@ -319,6 +321,8 @@ CServerBrowser::~CServerBrowser()
 
 void CServerBrowser::Shutdown()
 {
+	CancelCustomInfoUpdate();
+	m_pCustomInfoDownload.reset();
 	m_pInfoDownload.reset();
 	if(m_pHttp != nullptr)
 	{
@@ -2381,19 +2385,21 @@ class CServerBrowser::CCommunityUpdate
 		bool m_PreserveFilters;
 		bool operator==(const SInputs &) const = default;
 
-		static SInputs Read(const CServerBrowser &Browser)
+		static SInputs Read(const CServerBrowser &Browser, const json_value *pCustomInfo)
 		{
 			return {
 				Browser.m_CommunityRevision, Browser.m_SourceRowsRevision, Browser.m_ServerInfoRevision, Browser.m_PingRequestRevision,
 				Browser.m_FavoriteCommunitiesFilter.Revision(), Browser.m_CommunitiesFilter.Revision(),
 				Browser.m_CountriesFilter.Revision(), Browser.m_TypesFilter.Revision(),
 				Browser.m_vpServerlist.size(), Browser.m_ServerlistType, Browser.DetermineOwnLocation(),
-				str_comp(g_Config.m_BrLocation, "auto") == 0, PreserveUnloadedCustomFilters(static_cast<bool>(Browser.m_CustomCommunitiesFunction))};
+				str_comp(g_Config.m_BrLocation, "auto") == 0, PreserveUnloadedCustomFilters(pCustomInfo || Browser.m_CustomCommunitiesFunction)};
 		}
 	};
 	CServerBrowser &m_Browser;
 	const SInputs m_Inputs;
 	const json_value *m_pInfo;
+	const json_value *m_pCustomInfo;
+	const bool m_HasOverride;
 	std::optional<SHA256_DIGEST> m_InfoSha256;
 	bool m_ReloadLocation;
 	int m_OwnLocation;
@@ -2407,12 +2413,25 @@ class CServerBrowser::CCommunityUpdate
 	std::vector<CEntry> m_vEntries;
 
 public:
-	CCommunityUpdate(CServerBrowser &Browser, const json_value *pInfo, std::optional<SHA256_DIGEST> InfoSha256, bool ReloadLocation) :
-		m_Browser(Browser), m_Inputs(SInputs::Read(Browser)), m_pInfo(pInfo), m_InfoSha256(InfoSha256), m_ReloadLocation(ReloadLocation), m_OwnLocation(Browser.m_OwnLocation), m_ServerlistType(Browser.m_ServerlistType), m_Favorites(Browser.m_FavoriteCommunitiesFilter), m_Excluded(Browser.m_CommunitiesFilter), m_Countries(Browser.m_CountriesFilter), m_Types(Browser.m_TypesFilter), m_Cache(&Browser)
+	CCommunityUpdate(CServerBrowser &Browser, const json_value *pInfo, const json_value *pCustomInfo, std::optional<SHA256_DIGEST> InfoSha256, bool ReloadLocation) :
+		m_Browser(Browser), m_Inputs(SInputs::Read(Browser, pCustomInfo)), m_pInfo(pInfo), m_pCustomInfo(pCustomInfo), m_HasOverride(static_cast<bool>(Browser.m_CustomCommunitiesFunction)), m_InfoSha256(InfoSha256), m_ReloadLocation(ReloadLocation), m_OwnLocation(Browser.m_OwnLocation), m_ServerlistType(Browser.m_ServerlistType), m_Favorites(Browser.m_FavoriteCommunitiesFilter), m_Excluded(Browser.m_CommunitiesFilter), m_Countries(Browser.m_CountriesFilter), m_Types(Browser.m_TypesFilter), m_Cache(&Browser)
 	{
 	}
 	void Prepare(CCommunityData *pPrepared = nullptr);
-	bool Current() const { return m_Inputs == SInputs::Read(m_Browser); }
+	void BindRows();
+	void Rebind(CCommunityUpdate &Previous)
+	{
+		if(m_HasOverride || Previous.m_HasOverride)
+		{
+			// 旧接口允许回调按当时的用户选择重排或移除社区，不能复用改写前的顺序。
+			Prepare();
+			return;
+		}
+		m_Data.m_Communities.Swap(Previous.m_Data.m_Communities);
+		m_Data.m_CommunityServersByAddr.swap(Previous.m_Data.m_CommunityServersByAddr);
+		BindRows();
+	}
+	bool Current() const { return m_Inputs == SInputs::Read(m_Browser, m_pCustomInfo); }
 	void Commit() noexcept
 	{
 		dbg_assert(m_vEntries.size() == m_Browser.m_vpServerlist.size(), "server list changed before community publication");
@@ -2462,7 +2481,7 @@ const json_value *CServerBrowser::LoadDDNetInfo()
 		if(!pInfo)
 			return nullptr;
 		const SHA256_DIGEST Digest = sha256(pData, Length);
-		CCommunityUpdate Update(*this, pInfo.get(), Digest, true);
+		CCommunityUpdate Update(*this, pInfo.get(), m_CustomInfo.m_pInfo.get(), Digest, true);
 		Update.Prepare();
 		Update.Commit();
 		m_pDDNetInfo = std::move(pInfo);
@@ -2485,168 +2504,359 @@ class CServerBrowser::CInfoDownload
 		const std::shared_ptr<IHttpRequest> m_pResponse;
 
 	private:
-		CHttpResponseValidation m_Validation;
+		std::optional<CHttpResponseValidation> m_Validation;
 		bool m_Committed = false;
 
 		void Run() override
 		{
 			if(State() != STATE_ABORTED)
-				m_Committed = m_Validation.Commit();
+				m_Committed = m_Validation->Commit();
 		}
 
 	public:
 		explicit CFile(std::shared_ptr<IHttpRequest> pResponse) :
-			IJob(EPriority::BACKGROUND), m_pResponse(std::move(pResponse)), m_Validation(*m_pResponse)
+			IJob(EPriority::BACKGROUND), m_pResponse(std::move(pResponse)), m_Validation(std::in_place, *m_pResponse)
 		{
 			Abortable(true);
 		}
 
+		// 在解析任务结束前拒绝损坏的正文，临时文件的删除也由工作线程完成。
+		void Discard() { m_Validation.reset(); }
 		bool Committed() const { return State() == STATE_DONE && m_Committed; }
 	};
 
+	// 两份文档都由任务持有。工作线程不持有组件、浏览器、用户回调或服务器行。
 	class CParse final : public IJob
 	{
-		std::shared_ptr<CFile> m_pFile;
-
-		void Run() override
-		{
-			const auto pFile = std::move(m_pFile);
-			if(State() == STATE_ABORTED || pFile->m_pResponse->IsAbortRequested())
-				return;
-			unsigned char *pData;
-			size_t Length;
-			pFile->m_pResponse->Result(&pData, &Length);
-			m_pInfo = ParseDDNetInfo(pData, Length);
-			if(m_pInfo && State() != STATE_ABORTED)
-				m_Official.Add(m_pInfo.get(), CCommunityData::Official(m_pInfo.get()));
-		}
-
 	public:
-		explicit CParse(std::shared_ptr<CFile> pFile) :
-			IJob(EPriority::BACKGROUND), m_pFile(std::move(pFile))
+		bool m_Custom = false;
+		std::shared_ptr<CFile> m_pFile;
+		FCustomInfoReader m_Read;
+		SCommunityDocument m_Previous;
+		SCommunityDocument m_Document;
+		std::shared_ptr<const json_value> m_pOther;
+		IStorage *m_pReloadStorage = nullptr;
+		CCommunityData m_Data;
+		bool m_Ready = false;
+		bool m_Unchanged = false;
+
+		CParse() :
+			IJob(EPriority::BACKGROUND)
 		{
 			Abortable(true);
 		}
-		std::shared_ptr<const json_value> m_pInfo;
-		CCommunityData m_Official;
+
+	private:
+		void Run() override
+		{
+			const auto pFile = std::move(m_pFile);
+			const auto Cancelled = [&] { return State() == STATE_ABORTED || (pFile && pFile->m_pResponse->IsAbortRequested()); };
+			if(Cancelled())
+			{
+				if(pFile)
+					pFile->Discard();
+				return;
+			}
+			const bool ReadSource = static_cast<bool>(m_Read);
+			if(ReadSource)
+			{
+				auto Read = std::move(m_Read);
+				m_Document = Read(m_Previous);
+				m_Unchanged = m_Document.m_pInfo && m_Document.m_pInfo == m_Previous.m_pInfo;
+			}
+			else if(m_pReloadStorage)
+			{
+				void *pData = nullptr;
+				unsigned Length = 0;
+				if(!m_pReloadStorage->ReadFile(DDNET_INFO_FILE, IStorage::TYPE_SAVE, &pData, &Length))
+					return;
+				const std::unique_ptr<void, decltype(&free)> pBuffer(pData, free);
+				m_Document = {ParseDDNetInfo(pData, Length), sha256(pData, Length)};
+			}
+			else if(pFile && !m_Document.m_pInfo)
+			{
+				unsigned char *pData = nullptr;
+				size_t Length = 0;
+				pFile->m_pResponse->Result(&pData, &Length);
+				m_Document.m_pInfo = ParseDDNetInfo(pData, Length);
+			}
+			if(Cancelled() || (!m_Document.m_pInfo && (!m_Custom || pFile || ReadSource)))
+			{
+				if(pFile)
+					pFile->Discard();
+				return;
+			}
+			if(!m_Unchanged)
+			{
+				const auto *pOfficial = m_Custom ? m_pOther.get() : m_Document.m_pInfo.get();
+				const auto *pCustom = m_Custom ? m_Document.m_pInfo.get() : m_pOther.get();
+				// 官方优先，重复社区、地址和特殊字段的回退仍按原始顺序合并。
+				m_Data.Add(pOfficial, CCommunityData::Official(pOfficial));
+				if(Cancelled())
+				{
+					if(pFile)
+						pFile->Discard();
+					return;
+				}
+				m_Data.Add(pOfficial, CCommunityData::Official(pCustom));
+			}
+			m_Ready = true;
+		}
 	};
 
+	const bool m_Custom;
+	const CCompletionSignal m_Signal;
 	std::shared_ptr<CFile> m_pFile;
 	std::shared_ptr<CParse> m_pParse;
-	std::shared_ptr<const json_value> m_pInfo;
+	SCommunityDocument m_Document;
+	std::shared_ptr<const json_value> m_pOther;
 	std::unique_ptr<CCommunityUpdate> m_pUpdate;
-	SHA256_DIGEST m_Digest;
+	bool m_FileStarted = false;
+	bool m_Cancelled = false;
+	bool m_Unchanged = false;
 	static constexpr SInfoResult FAILED{nullptr, false};
 
-public:
-	explicit CInfoDownload(std::shared_ptr<IHttpRequest> pResponse) :
-		m_pFile(std::make_shared<CFile>(std::move(pResponse))),
-		m_Digest(m_pFile->m_pResponse->ResultSha256())
+	const std::shared_ptr<const json_value> &Other(const CServerBrowser &Browser) const
 	{
+		return m_Custom ? Browser.m_pDDNetInfo : Browser.m_CustomInfo.m_pInfo;
+	}
+
+	bool QueueParse(IEngine &Engine, const CServerBrowser &Browser, FCustomInfoReader Read = {}, IStorage *pReloadStorage = nullptr)
+	{
+		m_pUpdate.reset();
+		m_pOther = Other(Browser);
+		m_pParse = std::make_shared<CParse>();
+		m_pParse->m_Custom = m_Custom;
+		m_pParse->m_Document = m_Document;
+		m_pParse->m_pOther = m_pOther;
+		m_pParse->m_pReloadStorage = pReloadStorage;
+		if(Read)
+		{
+			m_pParse->m_Previous = Browser.m_CustomInfo;
+			m_pParse->m_Read = std::move(Read);
+		}
+		if(!m_FileStarted)
+			m_pParse->m_pFile = m_pFile;
+		m_pParse->NotifyOnCompletion(m_Signal);
+		return Engine.TryAddJob(m_pParse);
+	}
+
+	bool QueueFile(IEngine &Engine)
+	{
+		m_pFile->NotifyOnCompletion(m_Signal);
+		m_FileStarted = Engine.TryAddJob(m_pFile);
+		return m_FileStarted;
+	}
+
+	std::unique_ptr<CCommunityUpdate> NewUpdate(CServerBrowser &Browser) const
+	{
+		if(m_Custom)
+			return std::make_unique<CCommunityUpdate>(Browser, m_pOther.get(), m_Document.m_pInfo.get(), Browser.m_DDNetInfoSha256, false);
+		return std::make_unique<CCommunityUpdate>(Browser, m_Document.m_pInfo.get(), m_pOther.get(), m_Document.m_Digest, true);
+	}
+
+public:
+	CInfoDownload(bool Custom, const CCompletionSignal &Signal, const std::shared_ptr<IHttpRequest> &pResponse) :
+		m_Custom(Custom), m_Signal(Signal)
+	{
+		if(pResponse)
+		{
+			m_Document.m_Digest = pResponse->ResultSha256();
+			m_pFile = std::make_shared<CFile>(pResponse);
+		}
 	}
 
 	~CInfoDownload()
 	{
-		// 停机时只撤回任务，不阻塞主线程。工作线程不访问浏览器和客户端。
 		if(m_pParse && !m_pParse->Finished())
 			m_pParse->Abort();
-		if(!m_pFile->Finished())
+		if(m_pFile && !m_pFile->Finished())
 			m_pFile->Abort();
 	}
 
-	bool Start(IEngine &Engine, const CServerBrowser &Browser)
+	bool Start(IEngine &Engine, const CServerBrowser &Browser, FCustomInfoReader Read)
 	{
-		if(Browser.m_DDNetInfoSha256 == m_Digest)
-			return Engine.TryAddJob(m_pFile);
-		m_pParse = std::make_shared<CParse>(m_pFile);
-		return Engine.TryAddJob(m_pParse);
+		const auto &pCurrent = m_Custom ? Browser.m_CustomInfo.m_pInfo : Browser.m_pDDNetInfo;
+		const auto &Digest = m_Custom ? Browser.m_CustomInfo.m_Digest : Browser.m_DDNetInfoSha256;
+		// 老缓存只要求根为对象，不能据此放行缺少 communities 数组的新下载。
+		if(m_pFile && pCurrent && m_Document.m_Digest == Digest && (!m_Custom || (*pCurrent)["communities"].type == json_array))
+		{
+			m_Unchanged = true;
+			m_Document.m_pInfo = pCurrent;
+			return QueueFile(Engine);
+		}
+		return QueueParse(Engine, Browser, std::move(Read));
+	}
+
+	// 尚未开始的候选立即撤回。已经交给文件任务的请求只发取消信号；
+	// 等它真正退出才允许下一次写入同一路径，主线程不等待磁盘。
+	bool Cancel()
+	{
+		m_Cancelled = true;
+		if(m_pFile)
+			m_pFile->m_pResponse->Abort();
+		return !m_FileStarted || m_pFile->Finished();
 	}
 
 	std::optional<SInfoResult> Poll(IEngine &Engine, CServerBrowser &Browser)
 	{
+		if(m_Cancelled)
+		{
+			if(m_FileStarted && !m_pFile->Finished())
+				return std::nullopt;
+			return FAILED;
+		}
 		if(m_pParse)
 		{
 			if(!m_pParse->Finished())
 				return std::nullopt;
-			auto pParse = std::move(m_pParse);
-			if(pParse->State() != IJob::STATE_DONE || !pParse->m_pInfo || m_pFile->m_pResponse->IsAbortRequested())
+			const auto pParse = std::move(m_pParse);
+			if(pParse->State() != IJob::STATE_DONE || !pParse->m_Ready || (m_pFile && m_pFile->m_pResponse->IsAbortRequested()))
 				return FAILED;
-			m_pInfo = std::move(pParse->m_pInfo);
-			m_pUpdate = std::make_unique<CCommunityUpdate>(Browser, m_pInfo.get(), m_Digest, true);
-			// 自定义社区、筛选器和延迟缓存仅在主线程接入，拒绝候选数据时尚未替换磁盘缓存。
-			m_pUpdate->Prepare(&pParse->m_Official);
-			if(!Engine.TryAddJob(m_pFile))
-				return FAILED;
+			m_Document = std::move(pParse->m_Document);
+			m_Unchanged = pParse->m_Unchanged;
+			if(!m_Unchanged && m_pOther == Other(Browser))
+			{
+				m_pUpdate = NewUpdate(Browser);
+				m_pUpdate->Prepare(&pParse->m_Data);
+			}
 		}
 
-		if(!m_pFile->Finished())
-			return std::nullopt;
-		if(!m_pFile->Committed())
+		if(m_Cancelled)
 			return FAILED;
-		if(!m_pUpdate)
+		if(m_FileStarted)
 		{
-			// 恢复网络过程中可能重新载入了另一份本地缓存。
-			if(Browser.m_DDNetInfoSha256 != m_Digest)
-				return SInfoResult{Browser.LoadDDNetInfo(), true};
-			return SInfoResult{Browser.m_pDDNetInfo.get(), false};
+			if(!m_pFile->Finished())
+				return std::nullopt;
+			if(!m_pFile->Committed())
+				return FAILED;
+		}
+		if(!m_Unchanged && m_pOther != Other(Browser))
+		{
+			// 另一份文档先发布时，重用解析结果重新合并。已提交的文件不能再提交一次。
+			if(!QueueParse(Engine, Browser))
+				return FAILED;
+			return std::nullopt;
+		}
+		if(m_pFile && !m_FileStarted)
+		{
+			if(!QueueFile(Engine))
+				return FAILED;
+			if(!m_pFile->Finished())
+				return std::nullopt;
+			if(!m_pFile->Committed())
+				return FAILED;
+		}
+		if(m_Unchanged)
+		{
+			if(!m_Custom && Browser.m_DDNetInfoSha256 != m_Document.m_Digest)
+			{
+				// 恢复网络期间可能重新载入了别的本地版本，重新读取最终文件也走后台。
+				if(!Browser.m_pStorage || !QueueParse(Engine, Browser, {}, Browser.m_pStorage))
+					return FAILED;
+				return std::nullopt;
+			}
+			return SInfoResult{m_Custom ? Browser.m_CustomInfo.m_pInfo.get() : Browser.m_pDDNetInfo.get(), false};
 		}
 
 		if(!m_pUpdate->Current())
 		{
-			// 保存期间切页、换服或更改筛选条件，只重新绑定新状态，不使用原服务器行。
-			m_pUpdate = std::make_unique<CCommunityUpdate>(Browser, m_pInfo.get(), m_Digest, true);
-			m_pUpdate->Prepare();
+			auto pLatest = NewUpdate(Browser);
+			pLatest->Rebind(*m_pUpdate);
+			m_pUpdate = std::move(pLatest);
 		}
+		if(m_Cancelled)
+			return FAILED;
 		m_pUpdate->Commit();
-		Browser.m_pDDNetInfo = std::move(m_pInfo);
-		Browser.m_DDNetInfoSha256 = m_Digest;
+		if(m_Custom)
+		{
+			Browser.m_CustomInfo = std::move(m_Document);
+			return SInfoResult{Browser.m_CustomInfo.m_pInfo.get(), true};
+		}
+		Browser.m_pDDNetInfo = std::move(m_Document.m_pInfo);
+		Browser.m_DDNetInfoSha256 = m_Document.m_Digest;
 		return SInfoResult{Browser.m_pDDNetInfo.get(), true};
 	}
 };
 
-bool CServerBrowser::BeginDDNetInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse)
+bool CServerBrowser::BeginInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse, bool Custom, FCustomInfoReader Read, const CCompletionSignal &Signal)
 {
-	if(!pResponse || pResponse->State() != EHttpState::DONE || m_pInfoDownload)
+	auto &pCurrent = Custom ? m_pCustomInfoDownload : m_pInfoDownload;
+	if(pCurrent || (!Custom && !pResponse) || (pResponse && pResponse->State() != EHttpState::DONE) || (Custom && pResponse && !Read))
 		return false;
 
 	std::shared_ptr<CInfoDownload> pDownload;
 	try
 	{
-		pDownload = std::make_shared<CInfoDownload>(pResponse);
-		if(!pDownload->Start(Engine, *this))
+		pDownload = std::make_shared<CInfoDownload>(Custom, Signal, pResponse);
+		if(!pDownload->Start(Engine, *this, std::move(Read)))
 			return false;
-		m_pInfoDownload = std::move(pDownload);
+		pCurrent = std::move(pDownload);
 		return true;
 	}
 	catch(...)
 	{
-		if(!pDownload)
+		if(pResponse && !pDownload)
 		{
 			CHttpResponseValidation Discard(*pResponse);
 		}
-		log_error("serverbrowser", "failed to queue DDNet info");
+		log_error("serverbrowser", "failed to queue community info");
 		return false;
 	}
 }
 
-std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollDDNetInfoUpdate(IEngine &Engine)
+std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollInfoUpdate(IEngine &Engine, std::shared_ptr<CInfoDownload> &pCurrent)
 {
-	if(!m_pInfoDownload)
+	const auto pDownload = pCurrent;
+	if(!pDownload)
 		return std::nullopt;
 	try
 	{
-		const auto pDownload = m_pInfoDownload;
 		auto Result = pDownload->Poll(Engine, *this);
-		if(Result && pDownload == m_pInfoDownload)
-			m_pInfoDownload.reset();
+		if(Result && pDownload == pCurrent)
+			pCurrent.reset();
 		return Result;
 	}
 	catch(...)
 	{
-		m_pInfoDownload.reset();
-		log_error("serverbrowser", "failed to publish DDNet info; retaining previous info and communities");
+		if(pDownload == pCurrent)
+			pCurrent.reset();
+		log_error("serverbrowser", "failed to publish community info; retaining previous info and communities");
 		return SInfoResult{nullptr, false};
 	}
+}
+
+bool CServerBrowser::BeginDDNetInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse)
+{
+	return BeginInfoUpdate(Engine, std::move(pResponse), false, {}, {});
+}
+
+std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollDDNetInfoUpdate(IEngine &Engine)
+{
+	return PollInfoUpdate(Engine, m_pInfoDownload);
+}
+
+bool CServerBrowser::BeginCustomInfoUpdate(IEngine &Engine, FCustomInfoReader Read, std::shared_ptr<IHttpRequest> pResponse, const CCompletionSignal &Signal)
+{
+	return BeginInfoUpdate(Engine, std::move(pResponse), true, std::move(Read), Signal);
+}
+
+std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollCustomInfoUpdate(IEngine &Engine)
+{
+	return PollInfoUpdate(Engine, m_pCustomInfoDownload);
+}
+
+void CServerBrowser::CancelCustomInfoUpdate()
+{
+	if(m_pCustomInfoDownload && m_pCustomInfoDownload->Cancel())
+		m_pCustomInfoDownload.reset();
+}
+
+void CServerBrowser::ClearCustomInfo()
+{
+	// 移除来源不能因任务池拒绝而失效。保留原来的失败重试路径。
+	SetCustomCommunitiesSource(nullptr);
+	LoadDDNetServers();
 }
 
 bool CServerBrowser::LoadDDNetServers()
@@ -2654,7 +2864,7 @@ bool CServerBrowser::LoadDDNetServers()
 	++m_CommunityRevision;
 	try
 	{
-		CCommunityUpdate Update(*this, m_pDDNetInfo.get(), m_DDNetInfoSha256, false);
+		CCommunityUpdate Update(*this, m_pDDNetInfo.get(), m_CustomInfo.m_pInfo.get(), m_DDNetInfoSha256, false);
 		Update.Prepare();
 		Update.Commit();
 		return true;
@@ -2895,24 +3105,35 @@ void CServerBrowser::CCommunityData::Add(const json_value *pInfo, std::span<json
 
 void CServerBrowser::CCommunityUpdate::Prepare(CCommunityData *pPrepared)
 {
-	const auto Official = CCommunityData::Official(m_pInfo);
-	std::vector<json_value *> vCombined;
-	std::span<json_value *const> Communities = Official;
-	if(m_Browser.m_CustomCommunitiesFunction)
+	if(m_HasOverride)
 	{
+		// 本地回调可能借用主线程对象，不能随文档交给后台任务。
+		const auto Official = CCommunityData::Official(m_pInfo);
+		std::vector<json_value *> vCombined;
 		if(!Official.empty())
 			vCombined.assign(Official.begin(), Official.end());
-		m_Browser.m_CustomCommunitiesFunction(vCombined);
-		Communities = vCombined;
+		const auto Override = m_Browser.m_CustomCommunitiesFunction;
+		Override(vCombined);
+		std::span<json_value *const> Communities = vCombined;
+		if(pPrepared && !m_pCustomInfo && Communities.size() >= Official.size() &&
+			(Official.empty() || std::equal(Official.begin(), Official.end(), Communities.begin())))
+		{
+			m_Data.m_Communities.Swap(pPrepared->m_Communities);
+			m_Data.m_CommunityServersByAddr.swap(pPrepared->m_CommunityServersByAddr);
+			Communities = Communities.subspan(Official.size());
+		}
+		m_Data.Add(m_pInfo, Communities);
 	}
-	// 正常来源只追加社区。允许回调改写顺序或移除元素，此时沿用最终的完整顺序解析。
-	if(pPrepared && Communities.size() >= Official.size() && (Official.empty() || std::equal(Official.begin(), Official.end(), Communities.begin())))
+	else if(pPrepared)
 	{
 		m_Data.m_Communities.Swap(pPrepared->m_Communities);
 		m_Data.m_CommunityServersByAddr.swap(pPrepared->m_CommunityServersByAddr);
-		Communities = Communities.subspan(Official.size());
 	}
-	m_Data.Add(m_pInfo, Communities);
+	else
+	{
+		m_Data.Add(m_pInfo, CCommunityData::Official(m_pInfo));
+		m_Data.Add(m_pInfo, CCommunityData::Official(m_pCustomInfo));
+	}
 
 	// Add default none community
 	{
@@ -2921,7 +3142,11 @@ void CServerBrowser::CCommunityUpdate::Prepare(CCommunityData *pPrepared)
 		NoneCommunity.m_vTypes.emplace_back(COMMUNITY_TYPE_NONE);
 		m_Data.m_Communities.Append(std::move(NoneCommunity));
 	}
+	BindRows();
+}
 
+void CServerBrowser::CCommunityUpdate::BindRows()
+{
 	if(!m_Inputs.m_PreserveFilters)
 	{
 		m_Favorites.Clean(m_Data.m_Communities.Entries());
@@ -3865,7 +4090,7 @@ void CExcludedCommunityTypeFilterList::Save(IConfigManager *pConfigManager) cons
 
 void CServerBrowser::CleanFilters()
 {
-	if(m_Communities.m_vEntries.empty() || PreserveUnloadedCustomFilters(static_cast<bool>(m_CustomCommunitiesFunction)))
+	if(m_Communities.m_vEntries.empty() || PreserveUnloadedCustomFilters(m_CustomInfo.m_pInfo || m_CustomCommunitiesFunction))
 		return;
 	// 清理可能分配集合；所有列表准备成功后才同时替换，避免只删除一部分用户筛选。
 	auto Favorites = m_FavoriteCommunitiesFilter;

@@ -28,6 +28,7 @@ struct SNetConnlessTiming;
 class IConfigManager;
 class IConsole;
 class IEngine;
+class CCompletionSignal;
 class IFavorites;
 class IFriends;
 class IServerBrowserHttp;
@@ -422,6 +423,20 @@ public:
 		bool m_Changed;
 	};
 	std::optional<SInfoResult> PollDDNetInfoUpdate(IEngine &Engine);
+
+	// 读取器只在工作线程执行。空读取器移除自定义来源，官方与自定义使用同一套准备和提交逻辑。
+	struct SCommunityDocument
+	{
+		std::shared_ptr<const json_value> m_pInfo;
+		std::optional<SHA256_DIGEST> m_Digest;
+	};
+	using FCustomInfoReader = std::function<SCommunityDocument(const SCommunityDocument &)>;
+	bool BeginCustomInfoUpdate(IEngine &Engine, FCustomInfoReader Read, std::shared_ptr<IHttpRequest> pResponse, const CCompletionSignal &Signal);
+	bool CustomInfoPending() const { return m_pCustomInfoDownload != nullptr; }
+	std::optional<SInfoResult> PollCustomInfoUpdate(IEngine &Engine);
+	void CancelCustomInfoUpdate();
+	void ClearCustomInfo();
+
 	bool LoadDDNetServers();
 	void UpdateServerFilteredPlayers(CServerInfo *pInfo) const;
 	void UpdateServerFriends(CServerInfo *pInfo) const;
@@ -589,6 +604,10 @@ private:
 
 	std::shared_ptr<const json_value> m_pDDNetInfo;
 	std::shared_ptr<CInfoDownload> m_pInfoDownload;
+	SCommunityDocument m_CustomInfo;
+	std::shared_ptr<CInfoDownload> m_pCustomInfoDownload;
+	bool BeginInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse, bool Custom, FCustomInfoReader Read, const CCompletionSignal &Signal);
+	std::optional<SInfoResult> PollInfoUpdate(IEngine &Engine, std::shared_ptr<CInfoDownload> &pCurrent);
 	uint64_t m_CommunityRevision = 0;
 	std::optional<SHA256_DIGEST> m_DDNetInfoSha256;
 	bool m_CommunityUpdateFailed = false;
@@ -702,6 +721,8 @@ private:
 	std::function<void(std::vector<json_value *> &)> m_CustomCommunitiesFunction = nullptr;
 	void SetCustomCommunitiesSource(std::function<void(std::vector<json_value *> &)> Source)
 	{
+		CancelCustomInfoUpdate();
+		m_CustomInfo = {};
 		m_CustomCommunitiesFunction = std::move(Source);
 		++m_CommunityRevision;
 	}
