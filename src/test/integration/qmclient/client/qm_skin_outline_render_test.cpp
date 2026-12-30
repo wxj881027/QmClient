@@ -4,6 +4,7 @@
 #include <test/support/icon_benchmark_graphics.h>
 
 #include <array>
+#include <vector>
 
 namespace
 {
@@ -24,6 +25,8 @@ namespace
 		uint32_t m_Generation = 1;
 		bool m_FailUpload = false;
 		SSpriteRect m_LastRect{};
+		std::vector<SSpriteRect> m_vRects;
+		int m_Batches = 0;
 		vec4 m_LastSubset{};
 		CTextureHandle LoadTextureRawMove(CImageInfo &Image, int Flags, const char *pTexName) override
 		{
@@ -41,6 +44,8 @@ namespace
 		}
 		void RenderSpriteRects(std::span<const SSpriteRect> Rects) override
 		{
+			++m_Batches;
+			m_vRects.insert(m_vRects.end(), Rects.begin(), Rects.end());
 			if(!Rects.empty())
 				m_LastRect = Rects.back();
 			IGraphics::RenderSpriteRects(Rects);
@@ -208,4 +213,130 @@ TEST_F(CQmSkinOutlineRenderTest, SpriteRectsPreservePoseFlipAndResetSubsetOnCach
 	Outline.RenderGlow(&m_Graphics, {20, 10}, {4, 3}, 0.5f, {1, 1, 1, 1}, 1);
 	EXPECT_EQ(Rect.m_Uv, vec4(0, 0, 1, 1));
 	Outline.Unload(&m_Graphics);
+}
+
+TEST_F(CQmSkinOutlineRenderTest, AlternatingTeamAndWarListPlayersKeepBothMasksOnOneSkin)
+{
+	CQmSkinOutline Part(m_Source, {0, 0}, {0, 0}, {2, 2}, {2, 2}, Allocate);
+	const auto War = QmWarListTeeGlowParams(1.f);
+	const auto Team = QmResolveTeamTeeGlowParams(80, 40, 1.f);
+	const auto SameRadius = QmResolveTeamTeeGlowParams(50, 30, 0.5f);
+	ASSERT_NE(War.m_Radius, Team.m_Radius);
+	ASSERT_EQ(War.m_Radius, SameRadius.m_Radius);
+	const auto Draw = [&](SQmTeamTeeGlowParams Params, ColorRGBA Color) {
+		Part.RenderGlow(&m_Graphics, {0, 0}, {2, 2}, 0, Color.WithAlpha(Params.m_Alpha), Params.m_Radius);
+		return m_Graphics.m_LastRect.m_Texture.Id();
+	};
+	const ColorRGBA Red(1.f, 0.f, 0.f, 1.f), Blue(0.f, 0.f, 1.f, 1.f);
+	const int WarTexture = Draw(War, Red);
+	const int TeamTexture = Draw(Team, Blue);
+	ASSERT_NE(WarTexture, TeamTexture);
+	// 禁止新分配，确认两个半径都能继续绘制且不会误用上一次的颜色。
+	s_FailAllocation = true;
+	constexpr unsigned Rounds = 16;
+	for(unsigned i = 0; i < Rounds; ++i)
+	{
+		EXPECT_EQ(Draw(War, Red), WarTexture);
+		EXPECT_FLOAT_EQ(m_Graphics.m_LastRect.m_Color.r, 1.f);
+		EXPECT_EQ(Draw(Team, Blue), TeamTexture);
+		EXPECT_FLOAT_EQ(m_Graphics.m_LastRect.m_Color.b, 1.f);
+	}
+	EXPECT_EQ(Draw(SameRadius, Blue), WarTexture);
+	EXPECT_FLOAT_EQ(m_Graphics.m_LastRect.m_Color.a, SameRadius.m_Alpha);
+	EXPECT_EQ(m_Graphics.m_Quads, 2 * Rounds + 3);
+	EXPECT_EQ(m_Graphics.m_Uploads, 2u);
+	EXPECT_EQ(m_Graphics.m_Unloads, 0);
+	Part.Unload(&m_Graphics);
+	Part.Unload(&m_Graphics);
+	EXPECT_EQ(m_Graphics.m_Unloads, 2);
+}
+
+TEST_F(CQmSkinOutlineRenderTest, ResizingTeamGlowEvictsOnlyTheAdjustableMaskAndHandlesDeviceReset)
+{
+	CQmSkinOutline Part(m_Source, {0, 0}, {0, 0}, {2, 2}, {2, 2}, Allocate);
+	const auto Draw = [&](int Radius) {
+		Part.RenderGlow(&m_Graphics, {0, 0}, {2, 2}, 0, {1, 1, 1, 1}, Radius);
+		return m_Graphics.m_LastRect.m_Texture;
+	};
+	const int FixedRadius = QmWarListTeeGlowParams(1.f).m_Radius;
+	const auto Fixed = Draw(FixedRadius);
+	const auto Team = Draw(10);
+	m_Graphics.m_FailUpload = true;
+	Draw(14);
+	EXPECT_EQ(m_Graphics.m_Quads, 2u);
+	EXPECT_EQ(m_Graphics.m_Unloads, 0);
+	EXPECT_EQ(Draw(FixedRadius).Id(), Fixed.Id());
+	EXPECT_EQ(Draw(10).Id(), Team.Id());
+	m_Graphics.m_FailUpload = false;
+	EXPECT_NE(Draw(14).Id(), Team.Id());
+	EXPECT_EQ(Draw(FixedRadius).Id(), Fixed.Id());
+	EXPECT_EQ(m_Graphics.m_Unloads, 1);
+	EXPECT_EQ(m_Graphics.m_Uploads, 4u);
+	++m_Graphics.m_Generation;
+	m_Graphics.m_NextId = Fixed.Id();
+	const auto NewFixed = Draw(FixedRadius);
+	EXPECT_EQ(NewFixed.Id(), Fixed.Id());
+	EXPECT_EQ(NewFixed.Generation(), m_Graphics.m_Generation);
+	EXPECT_EQ(m_Graphics.m_Unloads, 1);
+	Part.Unload(&m_Graphics);
+	EXPECT_EQ(m_Graphics.m_Unloads, 2);
+}
+
+TEST_F(CQmSkinOutlineRenderTest, OneBatchPreservesOverlappingFeetDecorationAndBodyInInsertionOrder)
+{
+	CQmSkinOutline Feet(m_Source, {0, 0}, {0, 0}, {2, 2}, {2, 2}, Allocate);
+	CQmSkinOutline Decoration(m_Source, {0, 0}, {0, 0}, {2, 2}, {2, 2}, Allocate);
+	CQmSkinOutline Body(m_Source, {0, 0}, {0, 0}, {2, 2}, {2, 2}, Allocate);
+	CQmSkinOutline::CBatch Batch(&m_Graphics, CQmSkinOutline::EMask::GLOW, {1, 0, 0, 0.4f}, 1);
+	Batch.Add(Feet, {2, 0}, {4, 2}, 0.2f, true);
+	Batch.Add(Feet, {-2, 0}, {5, 2}, -0.1f);
+	Batch.Add(Decoration, {0, 1}, {7, 7}, 0.3f);
+	Batch.Add(Body, {0, 0}, {9, 9}, 0.5f);
+	EXPECT_EQ(m_Graphics.m_Batches, 0);
+	Batch.Submit();
+	Batch.Submit();
+	EXPECT_EQ(m_Graphics.m_Batches, 1);
+	EXPECT_EQ(m_Graphics.m_Uploads, 3u);
+	EXPECT_EQ(m_Graphics.m_Quads, 4u);
+	const auto &vRects = m_Graphics.m_vRects;
+	ASSERT_EQ(vRects.size(), 4u);
+	EXPECT_EQ(vRects[0].m_Position, vec2(2, 0));
+	EXPECT_EQ(vRects[0].m_Size, vec2(12, 6));
+	EXPECT_EQ(vRects[0].m_Uv, vec4(1, 0, 0, 1));
+	EXPECT_EQ(vRects[1].m_Position, vec2(-2, 0));
+	EXPECT_EQ(vRects[1].m_Uv, vec4(0, 0, 1, 1));
+	EXPECT_EQ(vRects[1].m_Texture.Id(), vRects[0].m_Texture.Id());
+	EXPECT_NE(vRects[2].m_Texture.Id(), vRects[1].m_Texture.Id());
+	EXPECT_NE(vRects[3].m_Texture.Id(), vRects[2].m_Texture.Id());
+	EXPECT_EQ(vRects[2].m_Position, vec2(0, 1));
+	EXPECT_EQ(vRects[3].m_Position, vec2(0, 0));
+	EXPECT_FLOAT_EQ(vRects[3].m_Rotation, 0.5f);
+	for(const auto &Rect : vRects)
+		EXPECT_FLOAT_EQ(Rect.m_Color.a, 0.4f);
+	EXPECT_EQ(m_Graphics.m_LastSubset, vec4(0, 0, 1, 1));
+	Feet.Unload(&m_Graphics);
+	Decoration.Unload(&m_Graphics);
+	Body.Unload(&m_Graphics);
+	EXPECT_EQ(m_Graphics.m_Unloads, 3);
+}
+
+TEST_F(CQmSkinOutlineRenderTest, FailedPartDoesNotDropItsNeighborsOrRetainAStaleFlip)
+{
+	CQmSkinOutline Feet(m_Source, {0, 0}, {0, 0}, {2, 2}, {2, 2}, Allocate);
+	CQmSkinOutline Body(m_Source, {0, 0}, {0, 0}, {2, 2}, {2, 2}, Allocate);
+	CQmSkinOutline::CBatch Batch(&m_Graphics, CQmSkinOutline::EMask::OUTLINE, {0, 1, 0, 0.7f}, 2);
+	Batch.Add(Body, {1, 0}, {4, 4}, 1.f);
+	s_FailAllocation = true;
+	Batch.Add(Feet, {2, 0}, {4, 2}, 0.f);
+	s_FailAllocation = false;
+	Batch.Add(Feet, {3, 0}, {4, 2}, 0.f, true);
+	Batch.Submit();
+	ASSERT_EQ(m_Graphics.m_vRects.size(), 2u);
+	EXPECT_EQ(m_Graphics.m_vRects[0].m_Position, vec2(1, 0));
+	EXPECT_EQ(m_Graphics.m_vRects[1].m_Position, vec2(3, 0));
+	EXPECT_EQ(m_Graphics.m_vRects[1].m_Uv, vec4(1, 0, 0, 1));
+	EXPECT_EQ(m_Graphics.m_LastSubset, vec4(0, 0, 1, 1));
+	EXPECT_EQ(m_Graphics.m_Uploads, 2u);
+	Feet.Unload(&m_Graphics);
+	Body.Unload(&m_Graphics);
 }

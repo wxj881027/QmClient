@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_QM_SKIN_OUTLINE_H
 
 #include "qm_distance_transform.h"
+#include "team_tee_glow.h"
 
 #include <base/vmath.h>
 
@@ -28,24 +29,30 @@ class CQmSkinOutline
 	CImageInfo m_Mask;
 	vec2 m_RenderSize;
 	material::CMaskCache<int> m_Outline;
-	material::CMaskCache<int> m_Glow;
+	// 共用皮肤的不同玩家可在同一帧交替使用敌对列表固定半径和队伍自定义半径。
+	// 按实际半径选槽，相等时只上传一次。调节队伍半径只替换可变槽，不按滑杆值累积纹理。
+	material::CMaskCache<int> m_FixedGlow;
+	material::CMaskCache<int> m_AdjustableGlow;
 	static constexpr int MAX_OUTLINE_WIDTH = 6;
 	static void *Allocate(size_t Size) noexcept { return malloc(Size); }
 	void *(*m_pAllocate)(size_t) noexcept;
 
+public:
 	enum class EMask
 	{
 		OUTLINE,
 		GLOW,
 	};
 
-	void RenderMask(IGraphics *pGraphics, EMask Mask, vec2 Position, vec2 Size, float Angle, ColorRGBA Color, int Spread, bool Flip)
+private:
+	const material::SSurface *PrepareMask(IGraphics *pGraphics, EMask Mask, int Spread)
 	{
-		if(Spread <= 0 || Color.a <= 0.0f || m_Mask.m_pData == nullptr)
-			return;
+		if(!m_Mask.m_pData)
+			return nullptr;
 		const bool Glow = Mask == EMask::GLOW;
-		auto &Cache = Glow ? m_Glow : m_Outline;
 		Spread = std::min(Spread, Glow ? MAX_GLOW_RADIUS : MAX_OUTLINE_WIDTH);
+		auto &GlowCache = Spread == QM_WAR_LIST_TEE_GLOW_RADIUS ? m_FixedGlow : m_AdjustableGlow;
+		auto &Cache = Glow ? GlowCache : m_Outline;
 		const bool Ready = Cache.Prepare(*pGraphics, Spread, [&]() -> material::SSurface {
 			COwnedImage Owner(Glow ? BuildGlowImage(Spread) : BuildImage(Spread));
 			CImageInfo &Image = Owner.Image();
@@ -54,17 +61,52 @@ class CQmSkinOutline
 			const vec2 Extent((float)Image.m_Width / m_Mask.m_Width, (float)Image.m_Height / m_Mask.m_Height);
 			return {pGraphics->LoadTextureRawMove(Image, IGraphics::TEXLOAD_MASK, Glow ? "qm_skin_glow" : "qm_skin_outline"), Extent};
 		});
-		if(!Ready)
-			return;
-		const auto &Surface = Cache.Surface();
-		const IGraphics::SSpriteRect Rect{Surface.m_Texture, Position, Size * Surface.m_Extent, Color, Angle,
-			vec4(Flip ? 1.f : 0.f, 0.f, Flip ? 0.f : 1.f, 1.f)};
-		pGraphics->RenderSpriteRects({&Rect, 1});
-		pGraphics->QuadsSetSubset(0, 0, 1, 1);
+		return Ready ? &Cache.Surface() : nullptr;
 	}
 
 public:
 	static constexpr int MAX_GLOW_RADIUS = 24;
+
+	// 一个批次只包含同一效果、同一半径的部件，后续部件不会替换前面已经选好的遮罩。
+	// 只暂存本次提交的实例数据，不持有皮肤指针；装饰、身体和两只脚按调用顺序混合。
+	class CBatch
+	{
+		IGraphics *m_pGraphics;
+		EMask m_Effect;
+		ColorRGBA m_Color;
+		int m_Spread;
+		std::array<IGraphics::SSpriteRect, 4> m_aRects;
+		size_t m_Count = 0;
+
+	public:
+		CBatch(IGraphics *pGraphics, EMask Mask, ColorRGBA Color, int Spread) :
+			m_pGraphics(pGraphics), m_Effect(Mask), m_Color(Color), m_Spread(Spread)
+		{
+		}
+
+		void Add(CQmSkinOutline &Part, vec2 Position, vec2 Size, float Angle, bool Flip = false)
+		{
+			if(m_Spread <= 0 || m_Color.a <= 0.0f)
+				return;
+			if(m_Count == m_aRects.size())
+				Submit();
+			const auto *pSurface = Part.PrepareMask(m_pGraphics, m_Effect, m_Spread);
+			if(!pSurface)
+				return;
+			m_aRects[m_Count++] = {pSurface->m_Texture, Position, Size * pSurface->m_Extent, m_Color, Angle,
+				vec4(Flip ? 1.f : 0.f, 0.f, Flip ? 0.f : 1.f, 1.f)};
+		}
+
+		void Submit()
+		{
+			if(!m_Count)
+				return;
+			m_pGraphics->RenderSpriteRects({m_aRects.data(), m_Count});
+			m_pGraphics->QuadsSetSubset(0, 0, 1, 1);
+			m_Count = 0;
+		}
+	};
+
 	// 分配边界须返回兼容free的缓冲；函数需存活到描边对象销毁。
 	CQmSkinOutline(const CImageInfo &Source, ivec2 FillPos, ivec2 OutlinePos, ivec2 Size, vec2 RenderSize, void *(*pAllocate)(size_t) noexcept = Allocate) :
 		m_RenderSize(RenderSize), m_pAllocate(pAllocate)
@@ -269,18 +311,23 @@ public:
 	void Unload(IGraphics *pGraphics)
 	{
 		m_Outline.Clear(*pGraphics);
-		m_Glow.Clear(*pGraphics);
+		m_FixedGlow.Clear(*pGraphics);
+		m_AdjustableGlow.Clear(*pGraphics);
 		m_Mask.Free();
 	}
 
 	void RenderGlow(IGraphics *pGraphics, vec2 Position, vec2 Size, float Angle, ColorRGBA Color, int Radius, bool Flip = false)
 	{
-		RenderMask(pGraphics, EMask::GLOW, Position, Size, Angle, Color, Radius, Flip);
+		CBatch Batch(pGraphics, EMask::GLOW, Color, Radius);
+		Batch.Add(*this, Position, Size, Angle, Flip);
+		Batch.Submit();
 	}
 
 	void Render(IGraphics *pGraphics, vec2 Position, vec2 Size, float Angle, ColorRGBA Color, int Width, bool Flip = false)
 	{
-		RenderMask(pGraphics, EMask::OUTLINE, Position, Size, Angle, Color, Width, Flip);
+		CBatch Batch(pGraphics, EMask::OUTLINE, Color, Width);
+		Batch.Add(*this, Position, Size, Angle, Flip);
+		Batch.Submit();
 	}
 };
 

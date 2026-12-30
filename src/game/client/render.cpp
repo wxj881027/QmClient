@@ -373,7 +373,8 @@ void CRenderTools::RenderTeeGlow(const CAnimState *pAnim, const STeeDrawInfo &Dr
 		return;
 
 	const ColorRGBA Color = GlowColor.WithAlpha(FinalAlpha);
-	// 使用皮肤纯白距离场光晕遮罩（CQmSkinOutline::RenderGlow），避免经典黑描边贴图乘色变黑。
+	// 光晕先画双脚再画身体，保留纯白距离场遮罩和每一层的原始透明度。
+	CQmSkinOutline::CBatch Glow(Graphics(), CQmSkinOutline::EMask::GLOW, Color, GlowRadius);
 	const auto &Sixup = pInfo->m_aSixup[g_Config.m_ClDummy];
 	const bool SixupBodyValid = IsDrawableTextureAlive(Graphics(), Sixup.PartTexture(protocol7::SKINPART_BODY));
 	const bool SixBodyValid = !SixupBodyValid && IsDrawableTextureAlive(Graphics(), pInfo->m_CustomColoredSkin ? pInfo->m_ColorableRenderSkin.m_Body : pInfo->m_OriginalRenderSkin.m_Body);
@@ -387,8 +388,8 @@ void CRenderTools::RenderTeeGlow(const CAnimState *pAnim, const STeeDrawInfo &Dr
 				if(!HasTeePreviewLayer(Draw.m_TeeRenderFlags, Front ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE))
 					continue;
 				const CAnimKeyframe *pFoot = Front ? pAnim->GetFrontFoot() : pAnim->GetBackFoot();
-				Sixup.m_apQmSkinOutlines[protocol7::SKINPART_FEET]->RenderGlow(Graphics(), Pos + vec2(pFoot->m_X, pFoot->m_Y) * AnimScale,
-					FeetScale * (Draw.m_Size / 2.1f), pFoot->m_Angle * pi * 2 + FeetAngle, Color, GlowRadius);
+				Glow.Add(*Sixup.m_apQmSkinOutlines[protocol7::SKINPART_FEET], Pos + vec2(pFoot->m_X, pFoot->m_Y) * AnimScale,
+					FeetScale * (Draw.m_Size / 2.1f), pFoot->m_Angle * pi * 2 + FeetAngle);
 			}
 		}
 		if(HasTeePreviewLayer(Draw.m_TeeRenderFlags, TEE_PREVIEW_LAYER_BODY_OUTLINE))
@@ -396,8 +397,8 @@ void CRenderTools::RenderTeeGlow(const CAnimState *pAnim, const STeeDrawInfo &Dr
 			for(int Part : {protocol7::SKINPART_DECORATION, protocol7::SKINPART_BODY})
 			{
 				if(Sixup.m_apQmSkinOutlines[Part])
-					Sixup.m_apQmSkinOutlines[Part]->RenderGlow(Graphics(), Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * AnimScale,
-						BodyScale * Draw.m_Size, pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Color, GlowRadius);
+					Glow.Add(*Sixup.m_apQmSkinOutlines[Part], Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * AnimScale,
+						BodyScale * Draw.m_Size, pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
 			}
 		}
 	}
@@ -416,8 +417,8 @@ void CRenderTools::RenderTeeGlow(const CAnimState *pAnim, const STeeDrawInfo &Dr
 				if(!HasTeePreviewLayer(Draw.m_TeeRenderFlags, Front ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE))
 					continue;
 				const CAnimKeyframe *pFoot = Front ? pAnim->GetFrontFoot() : pAnim->GetBackFoot();
-				pFeetOutline->RenderGlow(Graphics(), Pos + vec2(pFoot->m_X, pFoot->m_Y) * AnimScale,
-					vec2(FeetWidth, FeetHeight), pFoot->m_Angle * pi * 2 + FeetAngle, Color, GlowRadius, Dir.x < 0 && Draw.m_FeetFlipped);
+				Glow.Add(*pFeetOutline, Pos + vec2(pFoot->m_X, pFoot->m_Y) * AnimScale,
+					vec2(FeetWidth, FeetHeight), pFoot->m_Angle * pi * 2 + FeetAngle, Dir.x < 0 && Draw.m_FeetFlipped);
 			}
 		}
 		if(pInfo->m_OriginalRenderSkin.m_QmBodyOutline && HasTeePreviewLayer(Draw.m_TeeRenderFlags, TEE_PREVIEW_LAYER_BODY_OUTLINE))
@@ -426,11 +427,12 @@ void CRenderTools::RenderTeeGlow(const CAnimState *pAnim, const STeeDrawInfo &Dr
 			const float BodyBaseSize = BaseSize * Classic.m_Body;
 			float RenderBodyScale;
 			GetRenderTeeBodyScale(BodyBaseSize, RenderBodyScale);
-			pInfo->m_OriginalRenderSkin.m_QmBodyOutline->RenderGlow(Graphics(), Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * BodyAnimScale,
-				BodyScale * (64.0f * RenderBodyScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Color, GlowRadius);
+			Glow.Add(*pInfo->m_OriginalRenderSkin.m_QmBodyOutline, Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * BodyAnimScale,
+				BodyScale * (64.0f * RenderBodyScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
 		}
 	}
 
+	Glow.Submit();
 	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
 	Graphics()->QuadsSetRotation(0);
 }
@@ -447,13 +449,14 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const STeeDrawInfo &Draw,
 		const auto &Sixup = pInfo->m_aSixup[g_Config.m_ClDummy];
 		const float OutlineAnimScale = Draw.m_Size / 64.0f;
 		const ColorRGBA OutlineColor = Draw.m_QmSkinOutlineColor.WithAlpha(Draw.m_QmSkinOutlineColor.a * Alpha);
+		CQmSkinOutline::CBatch Outline(Graphics(), CQmSkinOutline::EMask::OUTLINE, OutlineColor, Draw.m_QmSkinOutlineWidth);
 		if(HasTeePreviewLayer(Draw.m_TeeRenderFlags, TEE_PREVIEW_LAYER_BODY_OUTLINE))
 		{
 			for(int Part : {protocol7::SKINPART_DECORATION, protocol7::SKINPART_BODY})
 			{
 				if(Sixup.m_apQmSkinOutlines[Part])
-					Sixup.m_apQmSkinOutlines[Part]->Render(Graphics(), Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * OutlineAnimScale,
-						BodyScale * Draw.m_Size, pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, OutlineColor, Draw.m_QmSkinOutlineWidth);
+					Outline.Add(*Sixup.m_apQmSkinOutlines[Part], Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * OutlineAnimScale,
+						BodyScale * Draw.m_Size, pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
 			}
 		}
 		if(Sixup.m_apQmSkinOutlines[protocol7::SKINPART_FEET])
@@ -463,10 +466,11 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const STeeDrawInfo &Draw,
 				if(!HasTeePreviewLayer(Draw.m_TeeRenderFlags, Front ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE))
 					continue;
 				const CAnimKeyframe *pFoot = Front ? pAnim->GetFrontFoot() : pAnim->GetBackFoot();
-				Sixup.m_apQmSkinOutlines[protocol7::SKINPART_FEET]->Render(Graphics(), Pos + vec2(pFoot->m_X, pFoot->m_Y) * OutlineAnimScale,
-					FeetScale * (Draw.m_Size / 2.1f), pFoot->m_Angle * pi * 2 + FeetAngle, OutlineColor, Draw.m_QmSkinOutlineWidth);
+				Outline.Add(*Sixup.m_apQmSkinOutlines[protocol7::SKINPART_FEET], Pos + vec2(pFoot->m_X, pFoot->m_Y) * OutlineAnimScale,
+					FeetScale * (Draw.m_Size / 2.1f), pFoot->m_Angle * pi * 2 + FeetAngle);
 			}
 		}
+		Outline.Submit();
 	}
 
 	const auto &Skin = pInfo->m_aSixup[g_Config.m_ClDummy];
@@ -602,12 +606,13 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const STeeDrawParams &Dra
 	if(Draw.m_QmSkinOutlineWidth > 0 && Alpha > 0.0f)
 	{
 		const ColorRGBA Color = Draw.m_QmSkinOutlineColor.WithAlpha(Draw.m_QmSkinOutlineColor.a * Alpha);
+		CQmSkinOutline::CBatch Outline(Graphics(), CQmSkinOutline::EMask::OUTLINE, Color, Draw.m_QmSkinOutlineWidth);
 		const float BodySize = Draw.m_Size * Classic.m_Body;
 		float BodyRenderScale;
 		GetRenderTeeBodyScale(BodySize, BodyRenderScale);
 		if(Material.m_Original.m_QmBodyOutline && HasTeePreviewLayer(Draw.m_TeeRenderFlags, TEE_PREVIEW_LAYER_BODY_OUTLINE))
-			Material.m_Original.m_QmBodyOutline->Render(Graphics(), Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * (BodySize / 64.0f),
-				BodyScale * (64.0f * BodyRenderScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Color, Draw.m_QmSkinOutlineWidth);
+			Outline.Add(*Material.m_Original.m_QmBodyOutline, Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * (BodySize / 64.0f),
+				BodyScale * (64.0f * BodyRenderScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
 		const auto &pFeetOutline = Material.m_Original.m_QmFeetOutline;
 		if(pFeetOutline)
 		{
@@ -617,10 +622,11 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const STeeDrawParams &Dra
 				if(!HasTeePreviewLayer(Draw.m_TeeRenderFlags, Front ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE))
 					continue;
 				const CAnimKeyframe *pFoot = Front ? pAnim->GetFrontFoot() : pAnim->GetBackFoot();
-				pFeetOutline->Render(Graphics(), Pos + vec2(pFoot->m_X, pFoot->m_Y) * (Draw.m_Size / 64.0f),
-					vec2(FeetSize * FeetScale.x, FeetSize * 0.5f * FeetScale.y), pFoot->m_Angle * pi * 2 + FeetAngle, Color, Draw.m_QmSkinOutlineWidth, Dir.x < 0 && Draw.m_FeetFlipped);
+				Outline.Add(*pFeetOutline, Pos + vec2(pFoot->m_X, pFoot->m_Y) * (Draw.m_Size / 64.0f),
+					vec2(FeetSize * FeetScale.x, FeetSize * 0.5f * FeetScale.y), pFoot->m_Angle * pi * 2 + FeetAngle, Dir.x < 0 && Draw.m_FeetFlipped);
 			}
 		}
+		Outline.Submit();
 	}
 	// 各层共享姿态。小角色的脚沿用原始乘除顺序，避免位移和尺寸发生舍入变化。
 	const int Mask = ResolveTeePreviewLayers(Draw.m_TeeRenderFlags);
