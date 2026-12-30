@@ -3,10 +3,26 @@
 
 #include <game/client/ui_rect.h>
 
-// 默认主面板向下增加 30，保留底栏 100、面板间隙 5 和屏幕底边 5。
-inline float QmScoreboardPanelHeight(float ScreenHeight, float PanelTop)
+#include <algorithm>
+#include <cmath>
+
+// 底栏三块共用一套尺寸：媒体胶囊 54、旁观者与按键提示同为 22 高/11 号字，间距 5。
+inline constexpr float QmScoreboardFooterMediaHeight = 54.0f;
+inline constexpr float QmScoreboardFooterPillHeight = 22.0f;
+inline constexpr float QmScoreboardFooterPillFontSize = 11.0f;
+inline constexpr float QmScoreboardFooterGap = 5.0f;
+inline constexpr float QmScoreboardFooterScreenMargin = 5.0f;
+inline constexpr float QmScoreboardFooterGoalsHeight = 25.0f;
+inline constexpr float QmScoreboardFooterGoalsGap = 5.0f;
+inline constexpr float QmScoreboardFooterHeight =
+	QmScoreboardFooterMediaHeight + QmScoreboardFooterGap + QmScoreboardFooterPillHeight + QmScoreboardFooterGap + QmScoreboardFooterPillHeight;
+
+// 主面板高度给完整底栏（媒体 + 旁观者 + 提示）、面板间隙和屏幕底边让位；
+// 存在比分/时间/回合 Goals 行时再额外扣掉该行与间距，避免底栏越出屏幕。
+inline float QmScoreboardPanelHeight(float ScreenHeight, float PanelTop, bool ReserveGoals = false)
 {
-	return std::min(415.0f, std::max(0.0f, ScreenHeight - PanelTop - 110.0f));
+	const float GoalsExtra = ReserveGoals ? QmScoreboardFooterGoalsHeight + QmScoreboardFooterGoalsGap : 0.0f;
+	return std::min(415.0f, std::max(0.0f, ScreenHeight - PanelTop - (QmScoreboardFooterGap + QmScoreboardFooterHeight + QmScoreboardFooterScreenMargin + GoalsExtra)));
 }
 
 // 手机滚动模式：面板高度吃满可视区，滚动列表不再挤在默认高度里。
@@ -44,6 +60,14 @@ inline CUIRect QmScoreboardFooterAreaWithHintReserved(CUIRect Area, bool HasHint
 	if(HasHint)
 		Area.h = std::max(0.0f, Area.h - std::max(0.0f, HintHeight) - std::max(0.0f, Gap));
 	return Area;
+}
+
+// 可用高度不足一个胶囊时不显示旁观者面板；否则按整数行限制，文本不会超出背景。
+inline int QmScoreboardSpectatorMaxLines(float AvailableHeight, float FontSize, float VerticalPadding)
+{
+	if(FontSize <= 0.0f || AvailableHeight < FontSize + VerticalPadding)
+		return 0;
+	return std::max(1, static_cast<int>(std::floor((AvailableHeight - VerticalPadding) / FontSize)));
 }
 
 // 旁观者背景按实际行数收缩，避免人少时留下一大片空面板；

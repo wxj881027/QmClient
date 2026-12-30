@@ -59,11 +59,14 @@ TEST(QmNewUiMenuGameplayHudContract, FastPracticeSurfacesPracticeStateInHud)
 	const std::string HudHeader = ReadTextFile("src/game/client/components/hud.h");
 
 	const std::string PlayerStateBody = FunctionBody(HudSource, "void CHud::RenderPlayerState(");
+	const std::string PlayerStateCoreBody = FunctionBody(HudSource, "void CHud::RenderPlayerStateCore(");
 	ASSERT_FALSE(PlayerStateBody.empty());
-	EXPECT_NE(PlayerStateBody.find("const bool FastPracticeParticipant = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId);"), std::string::npos);
-	EXPECT_NE(PlayerStateBody.find("|| FastPracticeParticipant"), std::string::npos);
+	ASSERT_FALSE(PlayerStateCoreBody.empty());
+	EXPECT_NE(PlayerStateBody.find("GameClient()->m_FastPractice.IsPracticeParticipant(ClientId)"), std::string::npos);
+	EXPECT_NE(PlayerStateCoreBody.find("|| FastPracticeParticipant"), std::string::npos);
 	EXPECT_EQ(PlayerStateBody.find("m_FastPractice.Enabled()"), std::string::npos);
-	EXPECT_NE(PlayerStateBody.find("m_PracticeModeOffset"), std::string::npos);
+	EXPECT_EQ(PlayerStateCoreBody.find("m_FastPractice.Enabled()"), std::string::npos);
+	EXPECT_NE(PlayerStateCoreBody.find("m_PracticeModeOffset"), std::string::npos);
 
 	const std::string MovementBody = FunctionBody(HudSource, "void CHud::RenderMovementInformation()");
 	ASSERT_FALSE(MovementBody.empty());

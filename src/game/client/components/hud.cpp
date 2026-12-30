@@ -1293,11 +1293,13 @@ void CHud::RenderGameTimer()
 		(void)DotCenter;
 		// 用户校准：录制状态不再显示红点；计分板（Tab）展开时保留文本状态显示。
 
-		if(QmHudRecordingPresentation(ShowRecordingStatus, ScoreboardExpanded, false, false).RecordingTextAlpha(StatusTextAlpha) > 0.001f && StatusWidth > RawCollapsedWidth + QmHudMediaIslandScaled(2.0f))
+		const float RecordingTextFade = QmHudRecordingPresentation(ShowRecordingStatus, ScoreboardExpanded, false, false).RecordingTextAlpha(StatusTextAlpha);
+		if(RecordingTextFade > 0.001f && StatusWidth > RawCollapsedWidth + QmHudMediaIslandScaled(2.0f))
 		{
 			const float TextX = StatusSectionX + StatusPaddingLeft + StatusDotSize + StatusDotGap;
 			const float TextY = TimerCapsule.m_BoxY + (TimerCapsule.m_BoxH - StatusFontSize) * 0.5f - QmHudMediaIslandScaled(0.5f);
-			TextRender()->TextColor(0.97f, 0.98f, 1.0f, 0.90f * StatusTextAlpha);
+			TextRender()->TextColor(0.97f, 0.98f, 1.0f, 0.90f);
+			const CUiScopedControlAlphaScale AlphaScale(Ui(), RecordingTextFade);
 			TextRender()->Text(TextX, TextY, StatusFontSize, pRecordingText, -1.0f);
 		}
 	}
@@ -4611,6 +4613,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		mix(EntrancePose.m_BackgroundColor.a, 1.0f, BlackMix));
 	CurrentSdfState.m_Glow = UpdateIslandGlow(Now, TrackUpdate == EHudMediaIslandTrackUpdate::TRACK_CHANGED, FinishOpening ? FinishId : 0);
 	CurrentSdfState.m_Glow.m_Alpha *= BaseEntranceContentAlpha;
+	CurrentSdfState.m_Glow.m_RimOpacity *= EntranceContentAlpha;
 	CurrentSdfState.m_ScreenPixelSize = ScreenPixelSize;
 	CurrentSdfState.m_Rect = QmHudMediaIslandSdfOuterRect(CurrentSdfState);
 	IGraphics::CRenderTargetHandle Backdrop;
@@ -5004,13 +5007,15 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 					// 主行字号随 StackBlend 插值（5.3 → 4.4）：连续字号下这是一次平滑缩小。
 					// 次行字号固定 4.4：录像/冻结状态只做滑入 + 淡出，不再叠加字号变化。
 					const float PrimaryFontSize = mix(StatusFontSize, StackedStatusFontSize, StackBlend);
-					const auto RenderInfoLine = [&](const char *pText, float FontSize, float CenterY, const ColorRGBA &Color) {
-						if(pText == nullptr || pText[0] == '\0')
+					const auto RenderInfoLine = [&](const char *pText, float FontSize, float CenterY, const ColorRGBA &Color, float Fade) {
+						if(pText == nullptr || pText[0] == '\0' || Fade <= 0.001f)
 							return;
 						const float TextWidth = std::round(TextRender()->TextBoundingBox(FontSize, pText).m_W);
 						const float TextX = StatusSectionX + InfoTextInset + std::max(0.0f, (StatusWidth - InfoTextInset - StatusPaddingRight - TextWidth) * 0.5f);
 						const float TextY = CenterY - FontSize * 0.5f - QmHudMediaIslandScaled(0.4f);
 						TextRender()->TextColor(Color);
+						// 描边同样乘淡出系数，否则正文透明后黑色轮廓会残留成一块黑字。
+						const CUiScopedControlAlphaScale AlphaScale(Ui(), Fade);
 						TextRender()->Text(TextX, TextY, FontSize, pText, -1.0f);
 					};
 
@@ -5021,11 +5026,11 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 					const SHudMediaIslandInfoStackLayout InfoStackLayout = QmHudMediaIslandMirroredInfoStack(HeaderY, BaseIslandHeight, StackedStatusFontSize, InfoStackGap);
 					const float PrimaryCenterY = mix(SingleCenterY, InfoStackLayout.m_TopCenterY, StackBlend);
 					const float SecondaryCenterY = mix(SingleCenterY, InfoStackLayout.m_BottomCenterY, StackBlend);
-					RenderInfoLine(InfoStackLines.m_pPrimary, PrimaryFontSize, PrimaryCenterY, ColorRGBA(0.98f, 0.99f, 1.0f, 0.94f * StatusAlpha * EntranceContentAlpha));
+					RenderInfoLine(InfoStackLines.m_pPrimary, PrimaryFontSize, PrimaryCenterY, ColorRGBA(0.98f, 0.99f, 1.0f, 0.94f * EntranceContentAlpha), StatusAlpha);
 					// 行数回落时内容已经不在 InfoStackLines 里，用上一帧缓存把它淡出。
 					const char *pSecondaryText = InfoStackLines.m_HasSecondary ? InfoStackLines.m_aSecondary : m_RecordingStatusAnimState.m_aSecondaryCache;
 					if(StackBlend > 0.002f)
-						RenderInfoLine(pSecondaryText, StackedStatusFontSize, SecondaryCenterY, ColorRGBA(0.86f, 0.90f, 0.97f, 0.86f * StatusAlpha * EntranceContentAlpha * StackBlend));
+						RenderInfoLine(pSecondaryText, StackedStatusFontSize, SecondaryCenterY, ColorRGBA(0.86f, 0.90f, 0.97f, 0.86f * EntranceContentAlpha), StatusAlpha * StackBlend);
 				}
 				else
 				{
@@ -7552,6 +7557,7 @@ void CHud::RenderAttachedIslands(const QmIslandMessages::SMessage &Message)
 		{
 			auto Glow = UpdateIslandGlow(time_get(), false, 0);
 			Glow.m_Alpha *= Capsule.m_ContentAlpha;
+			Glow.m_RimOpacity *= Capsule.m_ContentAlpha;
 			const float Pixel = QmHudMediaIslandScreenPixelSize(0.0f, 0.0f, m_Width, m_Height, Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
 			qm_island::DrawGlowGeometry(*Graphics(), Capsule.m_Rect, Capsule.m_Radius, Pixel, Glow, false);
 		}

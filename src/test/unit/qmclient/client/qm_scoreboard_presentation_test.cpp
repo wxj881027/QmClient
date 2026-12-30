@@ -235,16 +235,13 @@ TEST(QmScoreboardPresentation, PanelReservesBadgeAndStatisticsWidthForEachColumn
 	EXPECT_FLOAT_EQ(QmScoreboardPanelBaseWidth(3, BrandWidth, StatsExtraWidth), 1096.0f);
 }
 
-TEST(QmScoreboardPresentation, ExpandedPanelCanBeClampedToLeaveRoomForMedia)
+TEST(QmScoreboardPresentation, ExpandedPanelNoLongerReservesSideRoomForMedia)
 {
 	const CUIRect Screen{0.0f, 0.0f, 1024.0f, 600.0f};
 	const float BaseWidth = QmScoreboardPanelBaseWidth(2, 24.0f, 58.0f);
-	const float Width = std::min(BaseWidth, QmScoreboardMediaMaxWidth(Screen.w, true));
-	ASSERT_LT(Width, BaseWidth);
-	const CUIRect Panel{(Screen.w - Width) * 0.5f, 75.0f, Width, 385.0f};
-	const CUIRect Rail = QmScoreboardMediaRail(Panel, Screen);
-	EXPECT_GE(Rail.x - (Panel.x + Panel.w), QmScoreboardMediaRailGap);
-	EXPECT_LE(Rail.x + Rail.w + QmScoreboardMediaRailScreenMargin, Screen.w);
+	const float Width = std::min(BaseWidth, QmScoreboardMaxPanelWidth(Screen.w, false));
+	EXPECT_FLOAT_EQ(Width, BaseWidth);
+	EXPECT_FLOAT_EQ(QmScoreboardMaxPanelWidth(Screen.w, false), Screen.w - 10.0f);
 }
 
 TEST(QmScoreboardPresentation, SoundMuteBarAnchorsAndClipsAtPanelEdgeNotInsetContent)
@@ -271,20 +268,16 @@ TEST(QmScoreboardPresentation, SoundMuteBarFitsWithoutClippingAcrossDesktopViewp
 	const float BaseWideWidth = QmScoreboardPanelBaseWidth(2, 24.0f, 58.0f);
 	for(const float ScreenWidth : {400.0f, 800.0f, 960.0f, 1066.67f, 1422.22f})
 	{
-		for(const bool HasMedia : {false, true})
-		{
-			SCOPED_TRACE(ScreenWidth);
-			SCOPED_TRACE(HasMedia);
-			const CUIRect Screen{0.0f, 0.0f, ScreenWidth, 600.0f};
-			const float MaxWidth = QmScoreboardMaxPanelWidth(Screen.w, true, HasMedia);
-			const float Width = std::min(BaseWideWidth, MaxWidth);
-			const CUIRect Panel{(Screen.w - Width) * 0.5f, 75.0f, Width, 415.0f};
-			const auto Layout = QmScoreboardResolveSoundMuteBarLayout(Panel, Screen, 9);
-			ASSERT_TRUE(Layout.m_HasSpace);
-			EXPECT_GE(Layout.m_ColumnX, Screen.x + QmScoreboardSoundMuteScreenMargin - 0.001f);
-			EXPECT_FLOAT_EQ(Panel.x - (Layout.m_ColumnX + QmScoreboardSoundMuteButtonSize), QmScoreboardSoundMutePanelGap);
-			EXPECT_FLOAT_EQ(Layout.m_ClipRect.x + Layout.m_ClipRect.w, Panel.x);
-		}
+		SCOPED_TRACE(ScreenWidth);
+		const CUIRect Screen{0.0f, 0.0f, ScreenWidth, 600.0f};
+		const float MaxWidth = QmScoreboardMaxPanelWidth(Screen.w, true);
+		const float Width = std::min(BaseWideWidth, MaxWidth);
+		const CUIRect Panel{(Screen.w - Width) * 0.5f, 75.0f, Width, 415.0f};
+		const auto Layout = QmScoreboardResolveSoundMuteBarLayout(Panel, Screen, 9);
+		ASSERT_TRUE(Layout.m_HasSpace);
+		EXPECT_GE(Layout.m_ColumnX, Screen.x + QmScoreboardSoundMuteScreenMargin - 0.001f);
+		EXPECT_FLOAT_EQ(Panel.x - (Layout.m_ColumnX + QmScoreboardSoundMuteButtonSize), QmScoreboardSoundMutePanelGap);
+		EXPECT_FLOAT_EQ(Layout.m_ClipRect.x + Layout.m_ClipRect.w, Panel.x);
 	}
 }
 

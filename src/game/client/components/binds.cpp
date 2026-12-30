@@ -25,19 +25,6 @@
 
 static constexpr LOG_COLOR BIND_PRINT_COLOR{255, 255, 204};
 
-[[maybe_unused]] static bool BindContainsCommand(const char *pBind, const char *pCommand)
-{
-	if(!pBind || !pCommand || pCommand[0] == '\0')
-		return false;
-
-	bool Found = false;
-	ForEachTopLevelBindCommand(pBind, [&](const char *pNormalizedCommand) {
-		if(!Found && str_comp_nocase(pNormalizedCommand, pCommand) == 0)
-			Found = true;
-	});
-	return Found;
-}
-
 static bool ShouldAppendGoresPrevWeapon(const CGameClient *pGameClient)
 {
 	return pGameClient != nullptr && pGameClient->m_QmGores.ShouldAppendGoresPrevWeapon();
@@ -479,6 +466,7 @@ const char *CBinds::Get(const CBindSlot &BindSlot) const
 void CBinds::GetKey(const char *pBindStr, char *pBuf, size_t BufSize) const
 {
 	pBuf[0] = '\0';
+	bool FoundCompound = false;
 	for(int Modifier = KeyModifier::NONE; Modifier < KeyModifier::COMBINATION_COUNT; Modifier++)
 	{
 		for(int KeyId = KEY_FIRST; KeyId < KEY_LAST; KeyId++)
@@ -491,6 +479,13 @@ void CBinds::GetKey(const char *pBindStr, char *pBuf, size_t BufSize) const
 			{
 				GetKeyBindName(KeyId, Modifier, pBuf, BufSize);
 				return;
+			}
+			// 组合绑定（如 mouse3 的 "toggle_scoreboard_cursor; +spectate"）也执行该命令，
+			// 只有找不到单独绑定的按键时才回退显示组合里的首个按键。
+			if(!FoundCompound && BindContainsCommand(pBind, pBindStr))
+			{
+				FoundCompound = true;
+				GetKeyBindName(KeyId, Modifier, pBuf, BufSize);
 			}
 		}
 	}
@@ -788,7 +783,9 @@ void CBinds::SetDDRaceBinds(bool FreeOnly)
 		Bind(KEY_EQUALS, "spectate_next", FreeOnly);
 	}
 
-	if(g_Config.m_ClDDRaceBindsSet < 2)
+	// 旧配置的等级可能已到 2/3 却没有这两个默认绑定（例如来自其它客户端或旧分支），
+	// 升级到新等级时补一次；FreeOnly 保证不覆盖用户已有的按键。
+	if(g_Config.m_ClDDRaceBindsSet < 4)
 	{
 		const bool DontModifySpectate = FreeOnly && str_comp(Get(KEY_MOUSE_3, KeyModifier::NONE), "+spectate") != 0;
 		Bind(KEY_MOUSE_3, "toggle_scoreboard_cursor; +spectate", DontModifySpectate);
@@ -800,5 +797,5 @@ void CBinds::SetDDRaceBinds(bool FreeOnly)
 		Bind(KEY_W, "+jump", FreeOnly);
 	}
 
-	g_Config.m_ClDDRaceBindsSet = 3;
+	g_Config.m_ClDDRaceBindsSet = 4;
 }

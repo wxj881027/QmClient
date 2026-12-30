@@ -575,6 +575,170 @@ namespace
 		}
 		return Success;
 	}
+
+	bool AbsolutePathIsLink(const char *pPath)
+	{
+		if(pPath == nullptr || pPath[0] == '\0')
+			return false;
+#if defined(CONF_FAMILY_WINDOWS)
+		const std::wstring Wide = windows_utf8_to_wide(pPath);
+		const DWORD Attributes = GetFileAttributesW(Wide.c_str());
+		return Attributes != INVALID_FILE_ATTRIBUTES && (Attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
+		struct stat Stat;
+		return lstat(pPath, &Stat) == 0 && S_ISLNK(Stat.st_mode);
+#endif
+	}
+
+	bool FormatJoinedPath(char *pOut, size_t OutSize, const char *pLeft, const char *pRight)
+	{
+		if(pOut == nullptr || OutSize == 0 || pLeft == nullptr || pRight == nullptr)
+			return false;
+		const size_t Length = str_length(pLeft) + 1 + str_length(pRight);
+		if(Length >= OutSize)
+			return false;
+		str_format(pOut, OutSize, "%s/%s", pLeft, pRight);
+		return true;
+	}
+
+	bool IsValidChildName(const char *pName)
+	{
+		if(pName == nullptr || pName[0] == '\0' || str_comp(pName, ".") == 0 || str_comp(pName, "..") == 0)
+			return false;
+		return str_find(pName, "/") == nullptr && str_find(pName, "\\") == nullptr;
+	}
+
+	bool SkipLegacyUserdirTreePath(const char *pRelative)
+	{
+		return str_comp(pRelative, "qmclient/cache") == 0 || str_startswith(pRelative, "qmclient/cache/") != nullptr ||
+		       str_comp(pRelative, "qmclient/runtime") == 0 || str_startswith(pRelative, "qmclient/runtime/") != nullptr;
+	}
+
+	bool CopyMissingFileFromAbsoluteSource(IStorage *pStorage, const char *pSourceAbs, const char *pTargetRel)
+	{
+		if(pStorage->FileExists(pTargetRel, IStorage::TYPE_SAVE))
+			return true;
+		if(AbsolutePathIsLink(pSourceAbs))
+		{
+			log_warn("storage_layout", "Skipping linked legacy user file '%s'", pSourceAbs);
+			return true;
+		}
+
+		if(const char *pSlash = str_rchr(pTargetRel, '/'); pSlash != nullptr)
+		{
+			char aParent[IO_MAX_PATH_LENGTH];
+			const int FolderLength = static_cast<int>(pSlash - pTargetRel);
+			if(FolderLength <= 0 || FolderLength >= static_cast<int>(sizeof(aParent)))
+				return false;
+			str_copy(aParent, pTargetRel, FolderLength + 1);
+			if(!EnsureFolderPath(pStorage, aParent))
+				return false;
+		}
+
+		char aTemp[IO_MAX_PATH_LENGTH];
+		const int TempLength = str_format(aTemp, sizeof(aTemp), "%s.%d.userdir_migrating", pTargetRel, pid());
+		if(TempLength >= static_cast<int>(sizeof(aTemp)))
+			return false;
+		pStorage->RemoveFile(aTemp, IStorage::TYPE_SAVE);
+
+		IOHANDLE Source = pStorage->OpenFile(pSourceAbs, IOFLAG_READ, IStorage::TYPE_ABSOLUTE);
+		if(Source == nullptr)
+		{
+			log_error("storage_layout", "Could not read legacy user file '%s'", pSourceAbs);
+			return false;
+		}
+		IOHANDLE Destination = pStorage->OpenFile(aTemp, IOFLAG_WRITE | IOFLAG_EXCLUSIVE, IStorage::TYPE_SAVE);
+		if(Destination == nullptr)
+		{
+			io_close(Source);
+			log_error("storage_layout", "Could not create migrated user file '%s'", pTargetRel);
+			return false;
+		}
+
+		bool Success = true;
+		unsigned char aBuffer[64 * 1024];
+		while(true)
+		{
+			const int Read = io_read(Source, aBuffer, sizeof(aBuffer));
+			if(Read < 0 || (Read > 0 && io_write(Destination, aBuffer, static_cast<unsigned>(Read)) != static_cast<unsigned>(Read)))
+			{
+				Success = false;
+				break;
+			}
+			if(Read == 0)
+				break;
+		}
+		Success &= io_close(Source) == 0;
+		Success &= io_close(Destination) == 0;
+		if(!Success)
+		{
+			pStorage->RemoveFile(aTemp, IStorage::TYPE_SAVE);
+			return false;
+		}
+		if(pStorage->FileExists(pTargetRel, IStorage::TYPE_SAVE))
+		{
+			pStorage->RemoveFile(aTemp, IStorage::TYPE_SAVE);
+			return true;
+		}
+		if(!pStorage->MoveFileNoReplace(aTemp, pTargetRel, IStorage::TYPE_SAVE))
+		{
+			pStorage->RemoveFile(aTemp, IStorage::TYPE_SAVE);
+			log_error("storage_layout", "Could not publish migrated user file '%s'", pTargetRel);
+			return false;
+		}
+		return true;
+	}
+
+	bool CopyMissingDirectoryTreeFromAbsoluteSource(IStorage *pStorage, const char *pSourceDirAbs, const char *pTargetDirRel)
+	{
+		if(SkipLegacyUserdirTreePath(pTargetDirRel))
+			return true;
+		if(AbsolutePathIsLink(pSourceDirAbs))
+		{
+			log_warn("storage_layout", "Skipping linked legacy user directory '%s'", pSourceDirAbs);
+			return true;
+		}
+		if(PathIsLink(pStorage, pTargetDirRel))
+		{
+			log_error("storage_layout", "Refusing to migrate into linked directory '%s'", pTargetDirRel);
+			return false;
+		}
+		if(!EnsureFolderPath(pStorage, pTargetDirRel))
+			return false;
+
+		std::vector<STreeEntry> vEntries;
+		pStorage->ListDirectoryInfo(IStorage::TYPE_ABSOLUTE, pSourceDirAbs, CollectTreeEntry, &vEntries);
+		bool Success = true;
+		for(const STreeEntry &Entry : vEntries)
+		{
+			if(!IsValidChildName(Entry.m_Name.c_str()))
+			{
+				log_error("storage_layout", "Refusing invalid legacy user entry '%s'", Entry.m_Name.c_str());
+				Success = false;
+				continue;
+			}
+			char aSource[IO_MAX_PATH_LENGTH];
+			char aTarget[IO_MAX_PATH_LENGTH];
+			if(!FormatJoinedPath(aSource, sizeof(aSource), pSourceDirAbs, Entry.m_Name.c_str()) ||
+				!FormatJoinedPath(aTarget, sizeof(aTarget), pTargetDirRel, Entry.m_Name.c_str()))
+			{
+				Success = false;
+				continue;
+			}
+			if(Entry.m_IsDirectory)
+			{
+				if(!CopyMissingDirectoryTreeFromAbsoluteSource(pStorage, aSource, aTarget))
+					Success = false;
+				continue;
+			}
+			if(!CopyMissingFileFromAbsoluteSource(pStorage, aSource, aTarget))
+			{
+				log_error("storage_layout", "Could not migrate legacy user file '%s'", aSource);
+				Success = false;
+			}
+		}
+		return Success;
+	}
 }
 
 namespace qm_storage
@@ -660,6 +824,90 @@ namespace qm_storage
 				return false;
 		}
 		log_info("storage_layout", "QmClient storage layout is ready at '%s'", ROOT_DIR);
+		return true;
+	}
+
+	bool MigrateLegacyUserDirectory(IStorage *pStorage, const char *pLegacyUserDir)
+	{
+		if(pStorage == nullptr)
+			return false;
+		if(pLegacyUserDir == nullptr || pLegacyUserDir[0] == '\0')
+			return true;
+		if(pStorage->FileExists(USERDIR_MIGRATION_MARKER_FILE, IStorage::TYPE_SAVE))
+			return true;
+		// 目标目录已有 QmClient 配置时视为用户已在此目录使用，避免旧目录数据覆盖现状。
+		if(pStorage->FileExists(SETTINGS_FILE, IStorage::TYPE_SAVE))
+			return true;
+
+		char aLegacyQmclientDir[IO_MAX_PATH_LENGTH];
+		if(!FormatJoinedPath(aLegacyQmclientDir, sizeof(aLegacyQmclientDir), pLegacyUserDir, ROOT_DIR))
+			return false;
+
+		static constexpr const char *s_apLegacyRootFiles[] = {
+			"settings_ddnet.cfg",
+			"settings_qmclient.cfg",
+			"qmclient_profiles.cfg",
+			"qmclient_chatbinds.cfg",
+			"qmclient_warlist.cfg",
+			"autoexec_client.cfg",
+			"autoexec.cfg",
+		};
+
+		const bool HasLegacyQmclientDir = pStorage->FolderExists(aLegacyQmclientDir, IStorage::TYPE_ABSOLUTE) && !AbsolutePathIsLink(aLegacyQmclientDir);
+		bool HasLegacyData = HasLegacyQmclientDir;
+		if(!HasLegacyData)
+		{
+			for(const char *pName : s_apLegacyRootFiles)
+			{
+				char aSource[IO_MAX_PATH_LENGTH];
+				if(FormatJoinedPath(aSource, sizeof(aSource), pLegacyUserDir, pName) &&
+					pStorage->FileExists(aSource, IStorage::TYPE_ABSOLUTE))
+				{
+					HasLegacyData = true;
+					break;
+				}
+			}
+		}
+		if(!HasLegacyData)
+			return true;
+
+		bool Success = true;
+		if(HasLegacyQmclientDir)
+			Success &= CopyMissingDirectoryTreeFromAbsoluteSource(pStorage, aLegacyQmclientDir, ROOT_DIR);
+		for(const char *pName : s_apLegacyRootFiles)
+		{
+			char aSource[IO_MAX_PATH_LENGTH];
+			if(!FormatJoinedPath(aSource, sizeof(aSource), pLegacyUserDir, pName))
+			{
+				Success = false;
+				continue;
+			}
+			if(!pStorage->FileExists(aSource, IStorage::TYPE_ABSOLUTE))
+				continue;
+			if(!CopyMissingFileFromAbsoluteSource(pStorage, aSource, pName))
+			{
+				log_error("storage_layout", "Could not migrate legacy user file '%s'", aSource);
+				Success = false;
+			}
+		}
+		if(!Success)
+		{
+			log_error("storage_layout", "Legacy user directory migration is incomplete; the original files remain untouched");
+			return false;
+		}
+
+		if(!EnsureFolderPath(pStorage, RUNTIME_DIR))
+			return false;
+		IOHANDLE Marker = pStorage->OpenFile(USERDIR_MIGRATION_MARKER_FILE, IOFLAG_WRITE, IStorage::TYPE_SAVE);
+		if(Marker == nullptr)
+			return false;
+		static constexpr char VERSION[] = "1\n";
+		constexpr unsigned VERSION_LENGTH = sizeof(VERSION) - 1;
+		const bool Written = io_write(Marker, VERSION, VERSION_LENGTH) == VERSION_LENGTH;
+		const bool Closed = io_close(Marker) == 0;
+		if(!Written || !Closed)
+			return false;
+		log_info("storage_layout", "Migrated legacy Teeworlds user data into the current user directory");
 		return true;
 	}
 }

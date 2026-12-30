@@ -8,6 +8,7 @@
 
 #include <engine/client/updater.h>
 #include <engine/shared/linereader.h>
+#include <engine/shared/qm_storage_layout.h>
 #include <engine/storage.h>
 
 #include <zlib.h>
@@ -55,6 +56,7 @@ namespace
 		char m_aaStoragePaths[MAX_PATHS][IO_MAX_PATH_LENGTH];
 		int m_NumPaths = 0;
 		char m_aUserdir[IO_MAX_PATH_LENGTH] = "";
+		char m_aLegacyUserdir[IO_MAX_PATH_LENGTH] = "";
 		char m_aDatadir[IO_MAX_PATH_LENGTH] = "";
 		char m_aCurrentdir[IO_MAX_PATH_LENGTH] = "";
 		char m_aBinarydir[IO_MAX_PATH_LENGTH] = "";
@@ -151,6 +153,16 @@ namespace
 					log_error("storage", "failed to create the user directory");
 					return false;
 				}
+			}
+
+			// 早期版本在 DDNet 目录不存在时回退使用 Teeworlds 目录；DDNet 目录出现后
+			// 把其中的 QmClient 数据迁移过来，否则用户会突然变成全新配置。
+			if(IsClient && m_aLegacyUserdir[0] != '\0' &&
+				m_aaStoragePaths[TYPE_SAVE][0] != '\0' &&
+				str_comp(m_aaStoragePaths[TYPE_SAVE], m_aUserdir) == 0)
+			{
+				if(!qm_storage::MigrateLegacyUserDirectory(this, m_aLegacyUserdir))
+					log_warn("storage", "legacy Teeworlds user directory migration is incomplete; will retry on next start");
 			}
 
 			bool Success = true;
@@ -371,25 +383,37 @@ namespace
 
 		void FindUserDirectory()
 		{
+			m_aLegacyUserdir[0] = '\0';
 #if defined(CONF_PLATFORM_ANDROID)
 			// See InitAndroid in android_main.cpp for details about Android storage handling.
 			// The current working directory is set to the app specific external storage location
 			// on Android. The user data is stored within a folder "user" in the external storage.
 			str_copy(m_aUserdir, "user");
 #else
-			char aFallbackUserdir[IO_MAX_PATH_LENGTH];
-			if(fs_storage_path("DDNet", m_aUserdir, sizeof(m_aUserdir)))
+			char aPrimaryUserdir[IO_MAX_PATH_LENGTH] = "";
+			char aFallbackUserdir[IO_MAX_PATH_LENGTH] = "";
+			if(fs_storage_path("DDNet", aPrimaryUserdir, sizeof(aPrimaryUserdir)))
 			{
 				log_error("storage", "could not determine user directory");
+				aPrimaryUserdir[0] = '\0';
 			}
 			if(fs_storage_path("Teeworlds", aFallbackUserdir, sizeof(aFallbackUserdir)))
 			{
 				log_error("storage", "could not determine fallback user directory");
+				aFallbackUserdir[0] = '\0';
 			}
 
-			if((m_aUserdir[0] == '\0' || !fs_is_dir(m_aUserdir)) && aFallbackUserdir[0] != '\0' && fs_is_dir(aFallbackUserdir))
+			const bool PrimaryExists = aPrimaryUserdir[0] != '\0' && fs_is_dir(aPrimaryUserdir);
+			const bool FallbackExists = aFallbackUserdir[0] != '\0' && fs_is_dir(aFallbackUserdir);
+			if(!PrimaryExists && FallbackExists)
 			{
-				str_copy(m_aUserdir, aFallbackUserdir);
+				str_copy(m_aUserdir, aFallbackUserdir, sizeof(m_aUserdir));
+			}
+			else
+			{
+				str_copy(m_aUserdir, aPrimaryUserdir, sizeof(m_aUserdir));
+				if(PrimaryExists && FallbackExists && str_comp(aPrimaryUserdir, aFallbackUserdir) != 0)
+					str_copy(m_aLegacyUserdir, aFallbackUserdir, sizeof(m_aLegacyUserdir));
 			}
 #endif
 		}

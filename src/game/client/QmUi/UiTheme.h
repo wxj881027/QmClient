@@ -38,13 +38,20 @@ inline ColorRGBA ResolveUiSurfaceForeground(ColorRGBA Surface, ColorRGBA Backdro
 	return ui_token::color::NEUTRAL_WHITE;
 }
 
-// 文本外描边只给浅色文字做深色弱保护；深色文字再套一层亮色描边会形成脏白边。
-// 暗色主题（白字）保持既有的黑描边强度，浅色主题（黑字）直接关闭描边。
-inline ColorRGBA ResolveUiTextOutlineColor(ColorRGBA TextColor, float OutlineAlpha)
+// 文本描边的 RGB 与基础 alpha 固定沿用引擎 DefaultTextOutlineColor（0,0,0,0.3）。
+// 第二个参数只是整体淡入淡出系数，不是描边 alpha；深色文字直接关闭描边。
+inline constexpr float QM_UI_TEXT_OUTLINE_ALPHA = 0.3f;
+
+inline float QmUiTextOutlineFadeAlpha(ColorRGBA Outline)
+{
+	return std::clamp(Outline.a / QM_UI_TEXT_OUTLINE_ALPHA, 0.0f, 1.0f);
+}
+
+inline ColorRGBA ResolveUiTextOutlineColor(ColorRGBA TextColor, float FadeAlpha = 1.0f)
 {
 	if(UiSurfaceLuminance(TextColor) <= 0.179f)
 		return ui_token::color::NEUTRAL_BLACK.WithAlpha(0.0f);
-	return ui_token::color::NEUTRAL_BLACK.WithAlpha(OutlineAlpha);
+	return ColorRGBA(0.0f, 0.0f, 0.0f, QM_UI_TEXT_OUTLINE_ALPHA * std::clamp(FadeAlpha, 0.0f, 1.0f));
 }
 
 // 外溢光（搜索框聚焦光晕这类"从控件边缘散出去的光"）在浅色表面上会明显更亮：

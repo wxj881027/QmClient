@@ -407,6 +407,12 @@ namespace
 			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::Team, Analysis.m_aLocalizedText);
 			return true;
 		}
+		if(ExtractWrappedValue(pMessage, "这个队伍已无法完赛，因为 '", "' 在碰到起点前离开了队伍", aValueA, sizeof(aValueA)))
+		{
+			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("This team cannot finish anymore because '%s' left the team before hitting the start"), aValueA);
+			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::Team, Analysis.m_aLocalizedText);
+			return true;
+		}
 		return false;
 	}
 
@@ -422,7 +428,7 @@ namespace
 			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
 			return true;
 		}
-		if(ExtractWrappedValue(pMessage, "你已经向 ", " 发过交换请求了", aValueA, sizeof(aValueA)))
+		if(ExtractWrappedValue(pMessage, "你已经向 ", " 发过交换请求了。", aValueA, sizeof(aValueA)))
 		{
 			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("You have already requested to swap with %s."), aValueA);
 			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
@@ -460,13 +466,47 @@ namespace
 				return true;
 			}
 		}
+		if(str_endswith(pMessage, "。") && str_find(pMessage, " 请求与你交换位置。请等待 ") != nullptr)
+		{
+			const char *pMiddle = " 请求与你交换位置。请等待 ";
+			const char *pMiddlePos = str_find(pMessage, pMiddle);
+			const char *pSecondsStart = pMiddlePos == nullptr ? nullptr : pMiddlePos + str_length(pMiddle);
+			const char *pMiddle2 = " 秒后输入 /swap ";
+			const char *pMiddle2Pos = pSecondsStart == nullptr ? nullptr : str_find(pSecondsStart, pMiddle2);
+			if(pMiddlePos != nullptr && pMiddle2Pos != nullptr)
+			{
+				str_truncate(aValueA, sizeof(aValueA), pMessage, pMiddlePos - pMessage);
+				str_truncate(aValueB, sizeof(aValueB), pSecondsStart, pMiddle2Pos - pSecondsStart);
+				const char *pNameStart = pMiddle2Pos + str_length(pMiddle2);
+				const char *pDone = str_find(pNameStart, " 完成交换。");
+				if(pDone != nullptr)
+				{
+					str_truncate(aValueC, sizeof(aValueC), pNameStart, pDone - pNameStart);
+					str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("%s has requested to swap with you. To complete the swap process please wait %s seconds and then type /swap %s."), aValueA, aValueB, aValueC);
+					SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
+					return true;
+				}
+			}
+		}
 		if(ExtractTwoWrappedValues(pMessage, "", " has requested to swap with ", ".", aValueA, sizeof(aValueA), aValueB, sizeof(aValueB)))
 		{
 			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("%s has requested to swap with %s"), aValueA, aValueB);
 			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
 			return true;
 		}
+		if(ExtractTwoWrappedValues(pMessage, "", " 请求与 ", " 交换位置。", aValueA, sizeof(aValueA), aValueB, sizeof(aValueB)))
+		{
+			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("%s has requested to swap with %s"), aValueA, aValueB);
+			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
+			return true;
+		}
 		if(ExtractWrappedValue(pMessage, "You have to wait ", " seconds until you can swap.", aValueA, sizeof(aValueA)))
+		{
+			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("You have to wait %s seconds until you can swap"), aValueA);
+			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
+			return true;
+		}
+		if(ExtractWrappedValue(pMessage, "你还需要等待 ", " 秒才能交换位置。", aValueA, sizeof(aValueA)))
 		{
 			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("You have to wait %s seconds until you can swap"), aValueA);
 			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
@@ -515,7 +555,19 @@ namespace
 			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
 			return true;
 		}
+		if(ExtractWrappedValue(pMessage, "你的交换请求已在 ", " 秒前超时，请重新输入 /swap 发起。", aValueA, sizeof(aValueA)))
+		{
+			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("Your swap request timed out %s seconds ago, use /swap again to request"), aValueA);
+			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
+			return true;
+		}
 		if(ExtractTwoWrappedValues(pMessage, "", " has swapped with ", ".", aValueA, sizeof(aValueA), aValueB, sizeof(aValueB)))
+		{
+			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("%s and %s have swapped"), aValueA, aValueB);
+			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
+			return true;
+		}
+		if(ExtractTwoWrappedValues(pMessage, "", " 与 ", " 已完成交换。", aValueA, sizeof(aValueA), aValueB, sizeof(aValueB)))
 		{
 			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("%s and %s have swapped"), aValueA, aValueB);
 			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
@@ -527,13 +579,31 @@ namespace
 			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
 			return true;
 		}
+		if(ExtractWrappedValue(pMessage, "你已取消与 ", " 的交换。", aValueA, sizeof(aValueA)))
+		{
+			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("You canceled the swap with %s"), aValueA);
+			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
+			return true;
+		}
 		if(ExtractWrappedValue(pMessage, "", " has canceled swap with you.", aValueA, sizeof(aValueA)))
 		{
 			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("%s canceled the swap with you"), aValueA);
 			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
 			return true;
 		}
+		if(ExtractWrappedValue(pMessage, "", " 已取消与你的交换。", aValueA, sizeof(aValueA)))
+		{
+			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("%s canceled the swap with you"), aValueA);
+			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
+			return true;
+		}
 		if(ExtractTwoWrappedValues(pMessage, "", " has canceled swap with ", ".", aValueA, sizeof(aValueA), aValueB, sizeof(aValueB)))
+		{
+			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("%s canceled the swap with %s"), aValueA, aValueB);
+			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
+			return true;
+		}
+		if(ExtractTwoWrappedValues(pMessage, "", " 已取消与 ", " 的交换。", aValueA, sizeof(aValueA), aValueB, sizeof(aValueB)))
 		{
 			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("%s canceled the swap with %s"), aValueA, aValueB);
 			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
@@ -555,6 +625,18 @@ namespace
 				SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
 				return true;
 			}
+		}
+		if(ExtractWrappedValue(pMessage, "你们的锁队全员都被处死了，因为 '", "' kill 了自己。", aValueA, sizeof(aValueA)))
+		{
+			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("Your locked team was killed because '%s' %s"), aValueA, Localize("killed themselves"));
+			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
+			return true;
+		}
+		if(ExtractWrappedValue(pMessage, "你们的锁队全员都被处死了，因为 '", "' 死亡了。", aValueA, sizeof(aValueA)))
+		{
+			str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("Your locked team was killed because '%s' %s"), aValueA, Localize("died"));
+			SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::SwapRescue, Analysis.m_aLocalizedText);
+			return true;
 		}
 		return false;
 	}
@@ -589,6 +671,31 @@ namespace
 						SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::VoteModeration, Analysis.m_aLocalizedText);
 						return true;
 					}
+				}
+			}
+		}
+		if(pMessage[0] == '\'' && str_find(pMessage + 1, "' 发起了") != nullptr && str_endswith(pMessage, " 票）") != nullptr)
+		{
+			const char *pMiddle = "' 发起了";
+			const char *pMiddlePos = str_find(pMessage + 1, pMiddle);
+			if(pMiddlePos != nullptr)
+			{
+				str_truncate(aValueA, sizeof(aValueA), pMessage + 1, pMiddlePos - (pMessage + 1));
+				const char *pModeStart = pMiddlePos + str_length(pMiddle);
+				const char *pModeEnd = str_find(pModeStart, "队伍练习模式投票。");
+				const char *pVoteLabel = "输入 /practice 投票（当前 ";
+				const char *pVoteStart = pModeEnd == nullptr ? nullptr : str_find(pModeEnd, pVoteLabel);
+				const char *pVotes = pVoteStart == nullptr ? nullptr : pVoteStart + str_length(pVoteLabel);
+				const char *pSlashPos = pVotes == nullptr ? nullptr : str_find(pVotes, "/");
+				const char *pSuffixPos = str_endswith(pMessage, " 票）");
+				if(pModeEnd != nullptr && pSlashPos != nullptr && pSuffixPos != nullptr && pSuffixPos > pSlashPos)
+				{
+					str_truncate(aValueB, sizeof(aValueB), pModeStart, pModeEnd - pModeStart);
+					str_truncate(aValueC, sizeof(aValueC), pVotes, pSlashPos - pVotes);
+					str_truncate(aValueD, sizeof(aValueD), pSlashPos + 1, pSuffixPos - (pSlashPos + 1));
+					str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("'%s' called vote to %s practice mode for your team. Current votes %s/%s"), aValueA, str_comp(aValueB, "开启") == 0 ? Localize("enable") : Localize("disable"), aValueC, aValueD);
+					SetLocalizedAnalysis(Analysis, QmHudNotifications::EServerMessageRoute::System, QmHudNotifications::EServerMessageClass::Prompt, QmHudNotifications::EServerMessageDomain::VoteModeration, Analysis.m_aLocalizedText);
+					return true;
 				}
 			}
 		}
@@ -1012,7 +1119,16 @@ namespace
 			{
 				str_truncate(aValueA, sizeof(aValueA), pMessage, pMiddle - pMessage);
 				str_copy(aValueB, pMiddle + str_length("当前用时是 "), sizeof(aValueB));
-				if(str_comp(aValueA, "你的") == 0)
+				int NameLen = str_length(aValueA);
+				while(NameLen > 0 && aValueA[NameLen - 1] == ' ')
+					aValueA[--NameLen] = '\0';
+				const char *pPossessiveSuffix = " 的";
+				if(str_endswith(aValueA, pPossessiveSuffix) != nullptr)
+				{
+					NameLen -= str_length(pPossessiveSuffix);
+					aValueA[NameLen] = '\0';
+				}
+				if(str_comp(aValueA, "你") == 0 || str_comp(aValueA, "你的") == 0)
 					str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("Your current race time is %s"), aValueB);
 				else
 					str_format(Analysis.m_aLocalizedText, sizeof(Analysis.m_aLocalizedText), Localize("%s current race time is %s"), aValueA, aValueB);
@@ -1158,10 +1274,15 @@ namespace
 		const bool IsLeaveGameBroadcastZh = pLeaveGameMarkerZh != nullptr &&
 						    (str_comp(pLeaveGameMarkerZh, "' 离开了游戏") == 0 ||
 							    (str_comp_num(pLeaveGameMarkerZh, "' 离开了游戏（", str_length("' 离开了游戏（")) == 0 && str_endswith(pMessage, "）") != nullptr));
+		const bool IsJoinGameBroadcastZh = pMessage[0] == '\'' &&
+						   (str_find(pMessage + 1, "' 已进入并加入了 ") != nullptr ||
+							   str_endswith(pMessage, " 加入了 game") != nullptr ||
+							   str_endswith(pMessage, " 加入了 spectators") != nullptr);
 		return str_endswith(pMessage, " entered and joined the game") ||
 		       str_endswith(pMessage, " joined the game") ||
 		       IsLeaveGameBroadcast ||
-		       IsLeaveGameBroadcastZh;
+		       IsLeaveGameBroadcastZh ||
+		       IsJoinGameBroadcastZh;
 	}
 
 	bool IsBasicInfoServerMessage(const char *pMessage)
@@ -1169,6 +1290,8 @@ namespace
 		static const char *const s_apPrefixes[] = {
 			"DDraceNetwork 版本:",
 			"DDraceNetwork Version:",
+			"DDraceNetwork 模组版本:",
+			"DDraceNetwork Mod. Version:",
 			"Git 提交哈希:",
 			"Git revision hash:",
 			"官方网站:",
@@ -1176,6 +1299,7 @@ namespace
 			"更多命令请查看:",
 			"For more info:",
 			"或访问 DDNet.org",
+			"Or visit DDNet.org",
 			"请访问 DDNet.org",
 			"Please visit DDNet.org",
 		};

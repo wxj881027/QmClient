@@ -320,7 +320,7 @@ void CQmSpeedupReverseHint::OnRender()
 		const auto Motion = g_Config.m_QmSpeedupReverseLiveColor ? CharacterMotion(ViewClientId()) : std::nullopt;
 		CUiScopedTextRenderState TextState(*TextRender());
 		const ITextRender::CScopedDrawCache DrawCache(*TextRender());
-		TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor().WithAlpha(Alpha));
+		TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor(Alpha));
 		for(size_t Index = 0; Index < m_vClusters.size(); ++Index)
 		{
 			const auto &Label = m_vLabels[Index];

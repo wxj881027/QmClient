@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 class CGameClient;
 class CProfile;
@@ -15,7 +16,7 @@ class CUi;
 namespace qm_profiles_layout
 {
 	void RenderProfileCard(CUi *pUi, CGameClient *pGameClient, CUIRect Content, const CProfile &Profile,
-		const SSettingsContentMetrics &Metrics, CUIRect *pDots = nullptr);
+		const SSettingsContentMetrics &Metrics, CUIRect *pDots = nullptr, int64_t CustomStartTime = 0);
 
 	struct SProfileItemIds
 	{

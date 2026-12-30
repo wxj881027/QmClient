@@ -422,6 +422,7 @@ CChat::CChat()
 	m_LargeAreaOpenTick = 0;
 	m_LastPresentationShowLargeArea = false;
 	m_PendingConsoleLineIndex = -1;
+	ResetPendingEchoRepeat();
 	m_BacklogCurLine = 0;
 	m_HistoryScrollAppliedLine = 0;
 	m_HistoryWheelSteps = 0;
@@ -935,7 +936,7 @@ void CChat::ClearLines()
 	m_PrevShowChat = false;
 	m_LargeAreaOpenTick = 0;
 	m_LastPresentationShowLargeArea = false;
-	// 清屏时直接丢弃 echo 重复计数，不清算：补出来的统计行会立刻被清掉。
+	// 清屏时直接丢弃上一段 echo 连续计数目标，避免清空后仍指向旧行。
 	ResetPendingEchoRepeat();
 }
 
@@ -1027,19 +1028,32 @@ std::span<const int> CChat::VisibleHistory(const SQmFocusModeDecisions &Focus)
 	});
 }
 
-CChat::SQmChatHistoryExtent CChat::MeasureVisibleHistory(std::span<const int> Indices, bool ShowLargeArea, float FallbackLineHeight, float ExtraLineSpacing, float ViewportHeight) const
+CChat::SQmChatHistoryExtent CChat::MeasureVisibleHistory(std::span<const int> Indices, bool ShowLargeArea, float ExtraLineSpacing, float SplitGap, float ViewportHeight) const
 {
-	const float Fallback = std::max(0.0f, FallbackLineHeight);
 	const float Spacing = std::max(0.0f, ExtraLineSpacing);
 	SQmChatHistoryExtent Extent;
 	float aRowExtents[MAX_LINES];
+	bool HasServerLine = false;
+	bool HasPlayerLine = false;
 	for(const int Index : Indices)
 	{
-		// 首次进入视口前保留原有的单行估算。译文和表情随时可能改变行高。
-		const float MeasuredHeight = m_aLines[Index].m_Layout.HeightFor(ShowLargeArea);
-		const float RowExtent = (MeasuredHeight >= 0.0f ? MeasuredHeight : Fallback) + Spacing;
+		const CLine &Line = m_aLines[Index];
+		if(!ShowLargeArea && Line.m_Presentation.m_State == EPresentationState::COLLAPSED)
+			continue;
+		// 首次进入视口前按所在分栏的字号估算。译文和表情随时可能改变行高。
+		const float MeasuredHeight = Line.m_Layout.HeightFor(ShowLargeArea);
+		const float RowExtent = (MeasuredHeight >= 0.0f ? MeasuredHeight : FallbackLineHeight(Line.m_ClientId)) + Spacing;
 		Extent.m_Height += RowExtent;
 		aRowExtents[Extent.m_Lines++] = RowExtent;
+		if(IsServerInfoChatLine(Line.m_ClientId))
+			HasServerLine = true;
+		else
+			HasPlayerLine = true;
+	}
+	if(HasServerLine && HasPlayerLine)
+	{
+		Extent.m_Height += SplitGap;
+		ViewportHeight = std::max(0.0f, ViewportHeight - SplitGap);
 	}
 	Extent.m_FittingLines = QmChatOldestFittingLineCount(aRowExtents, Extent.m_Lines, ViewportHeight);
 	return Extent;
@@ -1366,40 +1380,47 @@ void CChat::ConchainChatWidth(IConsole::IResult *pResult, void *pUserData, ICons
 
 void CChat::EchoLine(const char *pString, bool ForceVisible)
 {
+	const int PreviousLineIndex = m_CurrentLine;
 	AddLine(CLIENT_MSG, 0, pString, ForceVisible);
-	if(pString != nullptr && pString[0] != '\0')
+	// 只有确实写入新行时才建立可累计的目标；空文本/被过滤行不建立悬空目标。
+	if(m_CurrentLine != PreviousLineIndex && pString != nullptr && pString[0] != '\0' &&
+		std::clamp(g_Config.m_QmEchoMergeWindowMs, 0, 60000) > 0)
 	{
 		str_copy(m_aPendingEchoRepeat, pString);
 		m_PendingEchoRepeatCount = 1;
 		m_PendingEchoRepeatTime = time();
+		m_PendingEchoLineIndex = m_CurrentLine;
 	}
 }
 
 bool CChat::GateEchoRepeat(const char *pString)
 {
-	// echo 合并始终生效（不受 qm_message_merge 影响）：相同文本在窗口内连续出现时返回 true，
-	// 调用方什么都不做——控制台聊天栏与通知栏都不会被刷屏。
 	const int WindowMs = std::clamp(g_Config.m_QmEchoMergeWindowMs, 0, 60000);
 	const int64_t Now = time();
 	if(WindowMs > 0 && pString != nullptr && pString[0] != '\0' && str_comp(m_aPendingEchoRepeat, pString) == 0 &&
-		EchoRepeatWithinWindow(Now, m_PendingEchoRepeatTime, WindowMs))
+		EchoRepeatWithinWindow(Now, m_PendingEchoRepeatTime, WindowMs) &&
+		m_PendingEchoLineIndex >= 0 && m_PendingEchoLineIndex < MAX_LINES)
 	{
-		++m_PendingEchoRepeatCount;
-		m_PendingEchoRepeatTime = Now;
-		return true;
+		CLine &Line = m_aLines[m_PendingEchoLineIndex];
+		if(Line.m_Initialized && Line.m_ClientId == CLIENT_MSG)
+		{
+			++m_PendingEchoRepeatCount;
+			m_PendingEchoRepeatTime = Now;
+			// 连续 echo 直接刷新同一行，计数随按键实时变化，不再等窗口结束补一条统计线。
+			Line.m_TimesRepeated = m_PendingEchoRepeatCount - 1;
+			Line.DeleteTextContainers(TextRender());
+			Line.m_BackgroundRect = {};
+			Line.m_BackgroundRounding = 0.0f;
+			Line.m_Time = Now;
+			Line.m_Layout = {};
+			Line.m_ChatEmojiRect = {};
+			Line.m_ContentWidth = 0.0f;
+			BeginLinePresentation(Line.m_Presentation, Line.m_Time, true);
+			return true;
+		}
 	}
 
-	if(!HasPendingEchoRepeat())
-		return false;
-
-	// 新消息或窗口到期时结算这一段。聊天行用重复次数加一作为显示总数。
-	char aText[sizeof(m_aPendingEchoRepeat)];
-	str_copy(aText, m_aPendingEchoRepeat);
-	const int TimesRepeated = m_PendingEchoRepeatCount - 1;
-	const bool ShowSummary = WindowMs > 0 && Now >= m_PendingEchoRepeatTime;
 	ResetPendingEchoRepeat();
-	if(ShowSummary)
-		AddLine(CLIENT_MSG, 0, aText, false, std::nullopt, -1, TimesRepeated);
 	return false;
 }
 
@@ -1426,7 +1447,7 @@ void CChat::Echo(const char *pString, bool ForceVisible)
 		return;
 	const bool FocusHideEcho = GetQmFocusModeDecisions().m_HideEchoMessages && !ForceVisible;
 	const unsigned EchoColor = g_Config.m_ClMessageClientColor;
-	if(!FocusHideEcho && GameClient()->m_QmHudNotifications.QueueEcho(pString, EchoColor))
+	if(!FocusHideEcho && GameClient()->m_QmHudNotifications.QueueEcho(pString, EchoColor, ForceVisible))
 	{
 		char aBuf[1024];
 		str_format(aBuf, sizeof(aBuf), "— %s", pString);
@@ -2906,10 +2927,9 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 	if(!QmChatMessageFilter::ShouldShow(FilterSettings, Message))
 		return;
 
-	// 其它消息出现时先给上一段 echo 重复计数收口，避免统计被后面的消息挤掉。
-	// 必须放在下面「不显示客户端消息」的提前返回之前：被过滤掉的 echo 也要能触发收口。
-	if(HasPendingEchoRepeat())
-		GateEchoRepeat(nullptr);
+	// 其它消息出现时结束上一段 echo 连续计数，避免后续重复并入已经被隔开的旧行。
+	// 必须放在下面「不显示客户端消息」的提前返回之前：被过滤掉的 echo 也要能结束上一段。
+	ResetPendingEchoRepeat();
 
 	// TClient
 	if(ClientId == CLIENT_MSG && !g_Config.m_QmShowChatClient)
@@ -3242,14 +3262,14 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 		GameClient()->m_Translate.AutoTranslate(CurrentLine);
 }
 
-bool CChat::OnPrepareLines(std::span<const int> Indices, bool ShowLargeArea, CQmChatHistoryLayout<MAX_LINES> &Layout)
+bool CChat::OnPrepareLines(std::span<const int> Indices, bool ShowLargeArea, float ExtraLineSpacing, float SplitGap, CQmChatHistoryLayout<MAX_LINES> &Layout)
 {
 	bool EmojiLayoutChanged = false;
-	const float FontSize = this->FontSize();
 
 	// 图集或配置字体变化时，正文、头衔及表情行的布局缓存一起失效。
 	const uint64_t GlyphAtlasRevision = TextRender()->GlyphAtlasRevision();
-	const std::array<int, 8> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmTranslateOutgoingShowOriginal, g_Config.m_QmChatShowScrollbar, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds};
+	const std::array<int, 12> aChatTextSettings = {g_Config.m_ClChatFontSize, g_Config.m_ClChatWidth, g_Config.m_QmChatTranslationSize, g_Config.m_QmTranslateOutgoingShowOriginal, g_Config.m_QmChatShowScrollbar, g_Config.m_QmChatScrollbarRight, g_Config.m_QmChatHideSystemPrefix, g_Config.m_QmChatShowIds,
+		g_Config.m_QmChatSplitView, g_Config.m_QmChatSplitServerFontSize, g_Config.m_QmChatSplitPlayerFontSize, g_Config.m_QmChatSplitGap};
 	const auto &QmClient = GameClient()->m_QmClient;
 	const bool HasDeveloperCredential = QmClient.HasDeveloperCredential();
 	const std::array<int, 7> aTitleVisibility = {g_Config.m_QmShowMainTitle, g_Config.m_QmShowDummyTitle, g_Config.m_QmChatSponsorBadges, g_Config.m_QmDeveloperTitle, HasDeveloperCredential,
@@ -3275,22 +3295,29 @@ bool CChat::OnPrepareLines(std::span<const int> Indices, bool ShowLargeArea, CQm
 			       "";
 	};
 
-	const int TeeSize = MessageTeeSize();
-	float RealMsgPaddingX = MessagePaddingX();
-	float RealMsgPaddingY = MessagePaddingY();
-	float RealMsgPaddingTee = TeeSize + MESSAGE_TEE_PADDING_RIGHT;
-
-	if(g_Config.m_ClChatOld)
+	// 滚动先按时间跳过消息，再在分栏模式下各自保留从新到旧的顺序。
+	// 不改动历史索引，绘制和点击都直接使用本次排好的行。
+	std::array<int, MAX_LINES> aGroupedIndices;
+	if(ChatSplitViewEnabled())
 	{
-		RealMsgPaddingX = 0;
-		RealMsgPaddingY = 0;
-		RealMsgPaddingTee = 0;
+		size_t Count = 0;
+		for(bool ServerGroup : {false, true})
+		{
+			for(const int Index : Indices)
+			{
+				const CLine &Line = m_aLines[Index];
+				if(IsServerInfoChatLine(Line.m_ClientId) != ServerGroup)
+					continue;
+				// 展开历史时，尚未轮到入场的消息只截断本组，另一组仍可显示。
+				if(ShowLargeArea && Line.m_Presentation.m_LayoutVisibility <= 0.0f)
+					break;
+				aGroupedIndices[Count++] = Index;
+			}
+		}
+		Indices = std::span(aGroupedIndices).first(Count);
 	}
 
-	const float LineWidth = g_Config.m_ClChatWidth - (RealMsgPaddingX * 1.5f) - RealMsgPaddingTee;
-
 	const float Begin = HistoryStartX();
-	const float TextBegin = Begin + RealMsgPaddingX / 2.0f;
 	for(const int Index : Indices)
 	{
 		CLine &Line = m_aLines[Index];
@@ -3306,6 +3333,20 @@ bool CChat::OnPrepareLines(std::span<const int> Indices, bool ShowLargeArea, CQm
 			}
 			continue;
 		}
+
+		if(SplitGap > 0.0f && IsServerInfoChatLine(Line.m_ClientId))
+		{
+			// Advance 自带行距。只在两组都有可见行时额外消耗一次分栏间距。
+			if(!Layout.Rows().empty() && !Layout.Advance(SplitGap - ExtraLineSpacing, 1.0f))
+				break;
+			SplitGap = 0.0f;
+		}
+		const float FontSize = FontSizeForLine(Line.m_ClientId);
+		const float RealMsgPaddingX = g_Config.m_ClChatOld ? 0.0f : PaddingXForFontSize(FontSize);
+		const float RealMsgPaddingY = g_Config.m_ClChatOld ? 0.0f : PaddingYForFontSize(FontSize);
+		const float RealMsgPaddingTee = g_Config.m_ClChatOld ? 0.0f : TeeSizeForFontSize(FontSize) + MESSAGE_TEE_PADDING_RIGHT;
+		const float LineWidth = g_Config.m_ClChatWidth - RealMsgPaddingX * 1.5f - RealMsgPaddingTee;
+		const float TextBegin = Begin + RealMsgPaddingX / 2.0f;
 
 		const auto &Emojis = GameClient()->m_QmChatEmoji;
 		const EQmChatEmoji SingleEmoji = Line.m_LocalOriginal.empty() ? Line.m_EmojiMessage.m_Single : EQmChatEmoji::NONE;
@@ -3836,8 +3877,7 @@ bool CChat::OnPrepareLines(std::span<const int> Indices, bool ShowLargeArea, CQm
 				// 这里只记录几何与圆角，绘制交给 DrawRoundedSurface 走公共圆角曲线链；旧实现
 				// 缓存一个直绘四边形容器，只认圆弧，换曲线档位后气泡与它自己的背景模糊会错位，
 				// 也没法让单行/多行用两种圆角。
-				// 局部 FontSize 已是本帧字号（见 OnPrepareLines 开头），不能再当函数调用。
-				const float SingleLineHeight = FontSize + MessagePaddingY();
+				const float SingleLineHeight = FontSize + RealMsgPaddingY;
 				const bool SingleLineBubble = ui_token::chat::BubbleIsSingleLine(LineHeight, SingleLineHeight);
 				Line.m_BackgroundRect = {Begin, TargetY, FullWidth, LineHeight};
 				Line.m_BackgroundRounding = ui_token::chat::BubbleRadius(SingleLineBubble, LineHeight, SingleLineHeight);
@@ -3898,8 +3938,8 @@ void CChat::OnRender()
 		RebuildChat();
 	}
 	FlushPendingConsoleLine(false);
-	if(HasPendingEchoRepeat() && !EchoRepeatWithinWindow(time(), m_PendingEchoRepeatTime, std::clamp(g_Config.m_QmEchoMergeWindowMs, 0, 60000)))
-		GateEchoRepeat(nullptr);
+	if(HasPendingEchoLine() && !EchoRepeatWithinWindow(time(), m_PendingEchoRepeatTime, std::clamp(g_Config.m_QmEchoMergeWindowMs, 0, 60000)))
+		ResetPendingEchoRepeat();
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
 		HideCompletionHuds();
@@ -4346,17 +4386,7 @@ void CChat::OnRender()
 	const ColorRGBA BackgroundBaseColor = QmChatBubbleBackground(ConfigBackgroundColor, g_Config.m_ClChatOld != 0);
 	const ColorRGBA DefaultTextColor = TextRender()->DefaultTextColor();
 	const ColorRGBA DefaultTextOutlineColor = TextRender()->DefaultTextOutlineColor();
-	const int TeeSize = MessageTeeSize();
-
-	float RealMsgPaddingX = MessagePaddingX();
-	float RealMsgPaddingY = MessagePaddingY();
-	const float RowHeight = FontSize() + RealMsgPaddingY;
-
-	if(g_Config.m_ClChatOld)
-	{
-		RealMsgPaddingX = 0;
-		RealMsgPaddingY = 0;
-	}
+	const float RowHeight = FontSize() + (g_Config.m_ClChatOld ? 0.0f : MessagePaddingY());
 
 	// 行间隔按配置像素换算到聊天虚拟坐标，0 保持默认行距。
 	// ChatPixelSize 是一物理像素折成的聊天逻辑单位数，圆角表面也要用它：不传的话
@@ -4369,6 +4399,7 @@ void CChat::OnRender()
 		ChatPixelSize = (ScreenY1 - ScreenY0) / std::max(1, Graphics()->ScreenHeight());
 		ExtraLineSpacing = (float)g_Config.m_QmChatLineSpacing * ChatPixelSize;
 	}
+	const float SplitGap = ChatSplitViewEnabled() ? std::max(0, g_Config.m_QmChatSplitGap) * ChatPixelSize : 0.0f;
 
 	const float HistoryBottom = y;
 	const vec2 CommandHudMousePos = GetChatMousePos();
@@ -4382,7 +4413,7 @@ void CChat::OnRender()
 	const auto HistoryLines = VisibleHistory(Focus);
 	// 收起输入框时滚动状态固定归零，无需读取每条历史记录的行高。
 	const SQmChatHistoryExtent HistoryExtent = InputActive ?
-							   MeasureVisibleHistory(HistoryLines, ShowLargeArea, FontSize() + RealMsgPaddingY, ExtraLineSpacing, HistoryHeight) :
+							   MeasureVisibleHistory(HistoryLines, ShowLargeArea, ExtraLineSpacing, SplitGap, HistoryHeight) :
 							   SQmChatHistoryExtent{};
 	const int TotalVisibleLines = HistoryExtent.m_Lines;
 	const float HistoryContentHeight = HistoryExtent.m_Height;
@@ -4442,7 +4473,7 @@ void CChat::OnRender()
 			if(!ShowLargeArea && Line.m_Presentation.m_State == EPresentationState::COLLAPSED)
 				continue;
 			const float MeasuredHeight = Line.m_Layout.HeightFor(ShowLargeArea);
-			StepExtent = (MeasuredHeight >= 0.0f ? MeasuredHeight : RowHeight) + ExtraLineSpacing;
+			StepExtent = (MeasuredHeight >= 0.0f ? MeasuredHeight : FallbackLineHeight(Line.m_ClientId)) + ExtraLineSpacing;
 			break;
 		}
 		y += QmChatHistoryLayoutOffset(m_HistoryScroll.Offset(), m_BacklogCurLine, StepExtent);
@@ -4595,7 +4626,7 @@ void CChat::OnRender()
 
 	// 触摸或滚动条拖拽可在本帧改变起点。此时才取最终切片，并复用预排版的行几何。
 	CQmChatHistoryLayout<MAX_LINES> Layout(y, ExtraLineSpacing, HeightLimit);
-	const bool EmojiLayoutChanged = OnPrepareLines(ScrolledLines(), ShowLargeArea, Layout);
+	const bool EmojiLayoutChanged = OnPrepareLines(ScrolledLines(), ShowLargeArea, ExtraLineSpacing, SplitGap, Layout);
 	const SQmChatInputPixelClip HistoryPixelClip = QmChatInputPixelClip(HistoryClipRect,
 		m_ChatInputMapRect, Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
 	Graphics()->ClipEnable(HistoryPixelClip.m_X, HistoryPixelClip.m_Y, HistoryPixelClip.m_W, HistoryPixelClip.m_H);
@@ -4612,6 +4643,11 @@ void CChat::OnRender()
 			break;
 		const int LineIndex = Row.m_LineIndex;
 		CLine &Line = m_aLines[LineIndex];
+		const float LineFontSize = FontSizeForLine(Line.m_ClientId);
+		const float LineTeeSize = TeeSizeForFontSize(LineFontSize);
+		const float LinePaddingX = g_Config.m_ClChatOld ? 0.0f : PaddingXForFontSize(LineFontSize);
+		const float LinePaddingY = g_Config.m_ClChatOld ? 0.0f : PaddingYForFontSize(LineFontSize);
+		const float LineRowHeight = LineFontSize + LinePaddingY;
 		const float LineHeight = Row.m_Height;
 		Line.m_Presentation.m_TargetY = Row.m_TargetY;
 
@@ -4631,7 +4667,7 @@ void CChat::OnRender()
 			continue;
 		const float AnimAlpha = ClampPresentationProgress(Line.m_Presentation.m_RenderAlpha);
 		const float AnimOffsetX = Line.m_Presentation.m_RenderOffsetX;
-		const float AnimOffsetY = (RenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset;
+		const float AnimOffsetY = (RenderY + LinePaddingY / 2.0f) - Line.m_TextYOffset;
 
 		// 完全透明的消息不参与鼠标命中。
 		if(AnimAlpha <= 0.001f)
@@ -4663,7 +4699,7 @@ void CChat::OnRender()
 		if(!g_Config.m_ClChatOld && Line.m_BackgroundRounding > 0.0f && Line.m_BackgroundRect.w > 0.0f)
 		{
 			const float QuadScale = RenderScale;
-			const float QuadY = Line.m_TextYOffset - RealMsgPaddingY / 2.0f;
+			const float QuadY = Line.m_TextYOffset - LinePaddingY / 2.0f;
 			const float QuadOffsetX = AnimOffsetX + x * (1.0f - QuadScale);
 			const float QuadOffsetY = AnimOffsetY + QuadY * (1.0f - QuadScale);
 			const auto &Rect = Line.m_BackgroundRect;
@@ -4671,11 +4707,29 @@ void CChat::OnRender()
 			if(BackgroundBaseColor.a > 0.0f && BubbleRect.w > 0.0f && BubbleRect.h > 0.0f)
 			{
 				const float BubbleRounding = Line.m_BackgroundRounding * QuadScale;
-				Ui()->RenderGaussianBlur(BubbleRect, AnimAlpha, IGraphics::CORNER_ALL, BubbleRounding);
+				const ColorRGBA BubbleColor = BackgroundBaseColor.WithMultipliedAlpha(AnimAlpha);
+				// 行距 0 时相邻气泡的矩形数学上贴合，但亚像素边界上两个独立 SDF/模糊掩码各自抗锯齿
+				// 会留下一条浅缝：模糊掩码多铺 1 物理像素让两片不透明掩码重叠，填充再按透明度做
+				// 极小重叠补偿覆盖率衰减。绘制顺序是新消息在下先画、旧消息在上后画，因此只能向上延伸，
+				// 免得后画的上一行把模糊背景盖回下一行已画好的填充上。
+				const bool SeamlessStack = ExtraLineSpacing <= 0.0f;
+				CUIRect BlurRect = BubbleRect;
+				CUIRect FillRect = BubbleRect;
+				if(SeamlessStack)
+				{
+					BlurRect.y -= ChatPixelSize;
+					BlurRect.h += ChatPixelSize;
+					const float FillOverlap = ChatPixelSize * std::clamp(BubbleColor.a, 0.0f, 1.0f) * 0.5f;
+					FillRect.y -= FillOverlap;
+					FillRect.h += FillOverlap;
+				}
+				Ui()->RenderGaussianBlur(BlurRect, AnimAlpha, IGraphics::CORNER_ALL, BubbleRounding, false);
 				SRoundedSurfaceParams BubbleParams;
 				BubbleParams.m_Radius = BubbleRounding;
 				BubbleParams.m_PixelSize = ChatPixelSize;
-				DrawRoundedSurface(Ui(), BubbleRect, BackgroundBaseColor.WithMultipliedAlpha(AnimAlpha), ui_token::color::COLOR_TRANSPARENT, BubbleParams);
+				// 聊天气泡逐行紧贴且随滚动/入场连续移动，像素对齐会让相邻气泡各自取整出 1px 缝。
+				BubbleParams.m_AlignToPixel = false;
+				DrawRoundedSurface(Ui(), FillRect, BubbleColor, ui_token::color::COLOR_TRANSPARENT, BubbleParams);
 			}
 		}
 		if(IsPopupTarget && RenderedTextRect.w > 0.0f && RenderedTextRect.h > 0.0f)
@@ -4708,12 +4762,12 @@ void CChat::OnRender()
 			if(Line.m_vMergedAuthors.size() <= 1 && !g_Config.m_ClChatOld && Line.m_pManagedTeeRenderInfo != nullptr)
 			{
 				STeeDrawInfo TeeRenderInfo(Line.m_pManagedTeeRenderInfo->TeeRenderInfo(), Line.m_LocalAuthor);
-				TeeRenderInfo.m_Size = TeeSize * Line.m_Presentation.m_RenderScale;
+				TeeRenderInfo.m_Size = LineTeeSize * Line.m_Presentation.m_RenderScale;
 
-				float OffsetTeeY = TeeSize / 2.0f;
-				float FullHeightMinusTee = RowHeight - TeeSize;
+				float OffsetTeeY = LineTeeSize / 2.0f;
+				float FullHeightMinusTee = LineRowHeight - LineTeeSize;
 
-				const vec2 TeeCenter(x + AnimOffsetX + (RealMsgPaddingX + TeeSize) / 2.0f, RenderY + Line.m_QmTitleBobPadding + OffsetTeeY + FullHeightMinusTee / 2.0f);
+				const vec2 TeeCenter(x + AnimOffsetX + (LinePaddingX + LineTeeSize) / 2.0f, RenderY + Line.m_QmTitleBobPadding + OffsetTeeY + FullHeightMinusTee / 2.0f);
 				RenderTools()->RenderIdleTeeAtCenter(TeeRenderInfo, TeeCenter, EMOTE_NORMAL, vec2(1, 0.1f), AnimAlpha);
 			}
 
@@ -4757,7 +4811,7 @@ void CChat::OnRender()
 				if(!HudEditorPreview && Line.m_RenderSponsorChatStyle == EQmSponsorChatStyle::PLATINUM)
 					SweepState = QmSponsorChatSweepState(AgeSeconds, TextRender()->GetTextContainerRenderedLineCount(Line.m_BodyTextContainerIndex), LatestVisibleSponsor);
 				QmRenderSponsorChatText(Graphics(), TextRender(), Line.m_BodyTextContainerIndex,
-					Line.m_RenderSponsorChatStyle, AnimAlpha, AnimOffsetX, AnimOffsetY, FontSize(), SweepState, HudEditorPreview ? 0.0 : AgeSeconds);
+					Line.m_RenderSponsorChatStyle, AnimAlpha, AnimOffsetX, AnimOffsetY, LineFontSize, SweepState, HudEditorPreview ? 0.0 : AgeSeconds);
 			}
 
 			if(Line.m_TextContainerIndex.Valid())
@@ -4837,45 +4891,72 @@ void CChat::OnRender()
 		// 底边位置与真正聊天时最后一条消息一致；内容仍是固定样例，不取实时快照。
 		// 与真实历史同一条底边：给输入行留一整行，预览最后一条消息停在「全体」上方。
 		const float PreviewBottom = QmChatHistoryBottom(300.0f - (20.0f * FontSize() / 6.0f + (g_Config.m_QmStatusBar ? g_Config.m_QmStatusBarHeight : 0.0f)), ScaledFontSize);
-		// 行距与真实历史用同一条推进量：预览逐行上移 RowHeight + ExtraLineSpacing，
-		// 最后一行底部同样停在输入行上沿，改行距时编辑器不会和实机错位。
-		// 正文可用宽度与真实消息同一条换算，长句在这里也必须换行，
-		// 不能画成一条冲出聊天气泡和蓝框的长线。
-		const float PreviewTextMaxWidth = std::max(1.0f, ChatRect.w - x - RealMsgPaddingX * 2.0f - (g_Config.m_ClChatOld ? 0.0f : MessageTeeSize() + 2.0f));
-		float PreviewCursorY = PreviewBottom;
-		for(int PreviewIndex = 0; PreviewIndex < (int)std::size(s_aPreviewLines) && PreviewCursorY > CHAT_HEIGHT_MIN; ++PreviewIndex)
+		const bool SplitPreview = ChatSplitViewEnabled();
+		const int PreviewPasses = SplitPreview ? 2 : 1;
+		float PreviewPreviousTop = PreviewBottom;
+		bool PreviewPlayerHadLines = false;
+		// 与真实分栏同一条底边推进顺序：先画下方玩家消息，再把服务器信息放到上方。
+		for(int PreviewPass = 0; PreviewPass < PreviewPasses; ++PreviewPass)
 		{
-			// 数组按时间正序排列，底部（最新）从最后一条往前取，预览读起来才像一段真实聊天，
-			// 而不是从第一句开始循环。
-			const SPreviewLine &Line = s_aPreviewLines[(int)std::size(s_aPreviewLines) - 1 - PreviewIndex % (int)std::size(s_aPreviewLines)];
-			char aPreviewText[256];
-			str_format(aPreviewText, sizeof(aPreviewText), "%s: %s", Line.m_pPrefix, Line.m_pMessage);
-			const STextBoundingBox TextBox = TextRender()->TextBoundingBox(FontSize(), aPreviewText, -1, PreviewTextMaxWidth);
-			const float LineHeight = std::max(RowHeight, TextBox.m_H + RealMsgPaddingY);
-			const float PreviewY = PreviewCursorY - LineHeight;
-			if(PreviewY < CHAT_HEIGHT_MIN)
-				break;
-			const float PreviewWidth = std::min(ChatRect.w - x, TextBox.m_W + RealMsgPaddingX * 1.5f + (g_Config.m_ClChatOld ? 0.0f : MessageTeeSize() + 2.0f));
-			ChatContentRight = std::max(ChatContentRight, x + PreviewWidth);
-
-			if(!g_Config.m_ClChatOld)
+			const bool ServerGroup = SplitPreview && PreviewPass == 1;
+			const bool PlayerGroup = SplitPreview && PreviewPass == 0;
+			const float GroupFontSize = SplitPreview ?
+							    SplitFontSize(ServerGroup ? g_Config.m_QmChatSplitServerFontSize : g_Config.m_QmChatSplitPlayerFontSize) :
+							    FontSize();
+			const float GroupTeeSize = TeeSizeForFontSize(GroupFontSize);
+			const float GroupPaddingX = g_Config.m_ClChatOld ? 0.0f : PaddingXForFontSize(GroupFontSize);
+			const float GroupPaddingY = g_Config.m_ClChatOld ? 0.0f : PaddingYForFontSize(GroupFontSize);
+			const float GroupRowHeight = GroupFontSize + GroupPaddingY;
+			// 正文可用宽度与真实消息同一条换算，长句在这里也必须换行，
+			// 不能画成一条冲出聊天气泡和蓝框的长线。
+			const float PreviewTextMaxWidth = std::max(1.0f, ChatRect.w - x - GroupPaddingX * 2.0f - (g_Config.m_ClChatOld ? 0.0f : GroupTeeSize + 2.0f));
+			float PreviewCursorY = PreviewPass == 0 || !PreviewPlayerHadLines ? PreviewBottom : PreviewPreviousTop - SplitGap;
+			const float PreviewGroupStart = PreviewCursorY;
+			bool PreviewGroupHasLines = false;
+			for(int PreviewIndex = 0; PreviewIndex < (int)std::size(s_aPreviewLines) && PreviewCursorY > CHAT_HEIGHT_MIN; ++PreviewIndex)
 			{
-				// 气泡按实际行高取单行/多行半径，和实机的换行消息一致。
-				const float PreviewRounding = ui_token::chat::BubbleRadius(ui_token::chat::BubbleIsSingleLine(LineHeight, RowHeight), LineHeight, RowHeight);
-				if(BackgroundBaseColor.a > 0.0f)
-					Ui()->RenderGaussianBlur({x, PreviewY, PreviewWidth, LineHeight}, 1.0f, IGraphics::CORNER_ALL, PreviewRounding);
-				SRoundedSurfaceParams PreviewSurface;
-				PreviewSurface.m_Radius = PreviewRounding;
-				PreviewSurface.m_Corners = IGraphics::CORNER_ALL;
-				PreviewSurface.m_PixelSize = ChatPixelSize;
-				DrawRoundedSurface(Ui(), CUIRect{x, PreviewY, PreviewWidth, LineHeight}, BackgroundBaseColor, ui_token::color::COLOR_TRANSPARENT, PreviewSurface);
-			}
+				// 数组按时间正序排列，底部（最新）从最后一条往前取，预览读起来才像一段真实聊天，
+				// 而不是从第一句开始循环。
+				const SPreviewLine &Line = s_aPreviewLines[(int)std::size(s_aPreviewLines) - 1 - PreviewIndex % (int)std::size(s_aPreviewLines)];
+				const bool ServerLine = str_comp(Line.m_pPrefix, "Server") == 0;
+				if(SplitPreview && ((ServerGroup && !ServerLine) || (PlayerGroup && ServerLine)))
+					continue;
+				char aPreviewText[256];
+				str_format(aPreviewText, sizeof(aPreviewText), "%s: %s", Line.m_pPrefix, Line.m_pMessage);
+				const STextBoundingBox TextBox = TextRender()->TextBoundingBox(GroupFontSize, aPreviewText, -1, PreviewTextMaxWidth);
+				const float LineHeight = std::max(GroupRowHeight, TextBox.m_H + GroupPaddingY);
+				const float PreviewY = PreviewCursorY - LineHeight;
+				if(PreviewY < CHAT_HEIGHT_MIN)
+					break;
+				const float PreviewWidth = std::min(ChatRect.w - x, TextBox.m_W + GroupPaddingX * 1.5f + (g_Config.m_ClChatOld ? 0.0f : GroupTeeSize + 2.0f));
+				ChatContentRight = std::max(ChatContentRight, x + PreviewWidth);
 
-			TextRender()->TextColor(Line.m_TextColor);
-			TextRender()->Text(x + (g_Config.m_ClChatOld ? 0.0f : RealMsgPaddingX), PreviewY + RealMsgPaddingY * 0.5f, FontSize(), aPreviewText, PreviewTextMaxWidth);
-			TextRender()->TextColor(TextRender()->DefaultTextColor());
-			ExtendBounds(x, PreviewY, PreviewWidth, LineHeight);
-			PreviewCursorY = PreviewY - ExtraLineSpacing;
+				if(!g_Config.m_ClChatOld)
+				{
+					// 气泡按实际行高取单行/多行半径，和实机的换行消息一致。
+					const float PreviewRounding = ui_token::chat::BubbleRadius(ui_token::chat::BubbleIsSingleLine(LineHeight, GroupRowHeight), LineHeight, GroupRowHeight);
+					if(BackgroundBaseColor.a > 0.0f)
+						Ui()->RenderGaussianBlur({x, PreviewY, PreviewWidth, LineHeight}, 1.0f, IGraphics::CORNER_ALL, PreviewRounding, false);
+					SRoundedSurfaceParams PreviewSurface;
+					PreviewSurface.m_Radius = PreviewRounding;
+					PreviewSurface.m_Corners = IGraphics::CORNER_ALL;
+					PreviewSurface.m_PixelSize = ChatPixelSize;
+					PreviewSurface.m_AlignToPixel = false;
+					DrawRoundedSurface(Ui(), CUIRect{x, PreviewY, PreviewWidth, LineHeight}, BackgroundBaseColor, ui_token::color::COLOR_TRANSPARENT, PreviewSurface);
+				}
+
+				TextRender()->TextColor(Line.m_TextColor);
+				TextRender()->Text(x + GroupPaddingX, PreviewY + GroupPaddingY * 0.5f, GroupFontSize, aPreviewText, PreviewTextMaxWidth);
+				TextRender()->TextColor(TextRender()->DefaultTextColor());
+				ExtendBounds(x, PreviewY, PreviewWidth, LineHeight);
+				PreviewCursorY = PreviewY - ExtraLineSpacing;
+				PreviewGroupHasLines = true;
+			}
+			if(PreviewPass == 0)
+			{
+				PreviewPreviousTop = PreviewGroupHasLines ? PreviewCursorY : PreviewGroupStart;
+				PreviewPlayerHadLines = PreviewGroupHasLines;
+			}
 		}
 
 		// 实机只有在输入框打开、历史超过视口时才画滚动条；编辑器要预览的就是那个状态，

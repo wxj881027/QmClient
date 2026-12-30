@@ -20,7 +20,7 @@ MACRO_CONFIG_INT(QmEditorCollabFollowPlacement, qm_editor_collab_follow_placemen
 // Log / 日志
 MACRO_CONFIG_INT(QmSteamAutoLaunch, qm_steam_auto_launch, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Automatically launch Steam when the client is started externally, so Steam can track your playtime")
 MACRO_CONFIG_STR(QmSteamClientPath, qm_steam_client_path, 1024, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Steam client path with optional launch arguments (leave empty to detect automatically)")
-MACRO_CONFIG_INT(QmConsoleFilterMask, qm_console_filter_mask, 15, 0, 15, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Local console log category filter mask (bit flags)")
+MACRO_CONFIG_INT(QmConsoleFilterMask, qm_console_filter_mask, 31, 0, 31, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Local console log category filter mask (bit flags)")
 MACRO_CONFIG_INT(QmConsoleFontSize, qm_console_font_size, 9, 1, 24, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Console font size")
 // 0=现代终端 1=经典 PowerShell 2=自定义；3 起为 Windows Terminal 内置配色
 //（顺序见 console_color_schemes.h，只在末尾追加，不重排）。
@@ -880,6 +880,9 @@ MACRO_CONFIG_INT(QmHudIslandQq, qm_hud_island_qq, 0, 0, 1, CFGFLAG_CLIENT | CFGF
 MACRO_CONFIG_INT(QmHudIslandLogo, qm_hud_island_logo, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the QmClient logo when the left side of the Dynamic Island is empty")
 MACRO_CONFIG_INT(QmHudIslandGlow, qm_hud_island_glow, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always")
 MACRO_CONFIG_INT(QmHudIslandGlowAlbum, qm_hud_island_glow_album, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tint the Dynamic Island glow with the album cover color during playback")
+// 临时开发配置，不落盘，避免污染用户配置；100 = 设计稿 1.35 px 基准，默认 500 ≈ 6.75 px。
+MACRO_CONFIG_INT(QmHudIslandGlowRim, qm_hud_island_glow_rim, 500, 1, 1500, CFGFLAG_CLIENT, "Dynamic Island edge glow rim thickness in percent of 1.35 px (temporary dev knob)")
+MACRO_CONFIG_INT(QmHudIslandGlowOpacity, qm_hud_island_glow_opacity, 80, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island edge glow rim opacity")
 // 灵动岛默认底 #050b1380：HSL(0x98, 0x95, 0x0C) = RGB(5, 11, 19)，配 50% 透明。
 MACRO_CONFIG_COL(QmHudIslandBgColor, qm_hud_island_bg_color, 0x98950C, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background color")
 MACRO_CONFIG_INT(QmHudIslandBgOpacity, qm_hud_island_bg_opacity, 50, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background alpha")
@@ -1006,6 +1009,10 @@ MACRO_CONFIG_INT(QmEchoMergeWindowMs, qm_echo_merge_window_ms, 2000, 0, 60000, C
 MACRO_CONFIG_INT(QmChatHideSystemPrefix, qm_chat_hide_system_prefix, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the *** prefix before server chat messages")
 MACRO_CONFIG_INT(QmChatShowIds, qm_chat_show_ids, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show client IDs in chat")
 MACRO_CONFIG_INT(QmChatLineSpacing, qm_chat_line_spacing, 0, 0, 32, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Extra vertical spacing between chat lines in pixels (0 = default)")
+MACRO_CONFIG_INT(QmChatSplitView, qm_chat_split_view, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Split server information and player chat into separate areas")
+MACRO_CONFIG_INT(QmChatSplitServerFontSize, qm_chat_split_server_size, 60, 10, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Server information font size in split chat view")
+MACRO_CONFIG_INT(QmChatSplitPlayerFontSize, qm_chat_split_player_size, 60, 10, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Player chat font size in split chat view")
+MACRO_CONFIG_INT(QmChatSplitGap, qm_chat_split_gap, 16, 0, 120, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gap between server information and player chat in split chat view in pixels")
 MACRO_CONFIG_INT(QmChatBubble, qm_chat_bubble, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show chat bubbles above players")
 MACRO_CONFIG_INT(QmChatBubbleStyle, qm_chat_bubble_style, 3, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat bubble style (0=Comic dialogue, 1=Candy gradient, 2=Cloud bubble, 3=Default)")
 MACRO_CONFIG_INT(QmChatBubbleCustomColors, qm_chat_bubble_custom_colors, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use custom chat bubble colors")

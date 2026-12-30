@@ -139,8 +139,10 @@ public:
 		return Source;
 	}
 
-	// 空指针表示没有会话。暂停、停止或不支持的会话都不能被后台播放器覆盖。
-	bool UpdateSession(const char *pAppId, bool Playing)
+	// 空指针表示没有会话；SessionActive 表示会话未停止（含暂停）。
+	// 即使暂停也保留已识别播放器的来源，API/歌词集成才能继续提供暂停态的音量、时长和歌词；
+	// 停止或不支持的会话仍归 NONE，并阻止后台扫描把其他播放器顶上来。
+	bool UpdateSession(const char *pAppId, bool SessionActive = true)
 	{
 		if(!pAppId)
 		{
@@ -149,7 +151,7 @@ public:
 			return false;
 		}
 		m_HasSession = true;
-		m_Source = Playing ? ResolveApp(pAppId) : EQmMusicSource::NONE;
+		m_Source = SessionActive ? ResolveApp(pAppId) : EQmMusicSource::NONE;
 		return true;
 	}
 

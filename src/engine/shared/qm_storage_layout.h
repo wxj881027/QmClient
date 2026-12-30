@@ -96,6 +96,7 @@ namespace qm_storage
 	inline constexpr const char *EDITOR_COLLAB_SNAPSHOT_FILE = "qmclient/runtime/editor/collab_snapshot.map";
 	inline constexpr const char *EDITOR_COLLAB_INCOMING_FILE = "qmclient/runtime/editor/collab_incoming.map";
 	inline constexpr const char *LAYOUT_MIGRATION_MARKER_FILE = "qmclient/runtime/storage_layout_v2.done";
+	inline constexpr const char *USERDIR_MIGRATION_MARKER_FILE = "qmclient/runtime/userdir_migration_v1.done";
 
 	bool EnsureStorageLayout(IStorage *pStorage);
 	bool EnsureFolder(IStorage *pStorage, const char *pPath);
@@ -104,6 +105,9 @@ namespace qm_storage
 	// state/legacy/conflicts，避免单个历史冲突永久阻塞布局收敛。
 	// 全部旧路径处理完成后才写 marker，可安全重复调用。
 	bool MigrateStorageLayout(IStorage *pStorage);
+	// 旧版本在仅存在 Teeworlds 目录时把 QmClient 数据保存在其中；DDNet 用户目录出现后
+	// 将其中尚未覆盖的配置与用户数据复制到当前用户目录，不修改旧目录。可安全重复调用。
+	bool MigrateLegacyUserDirectory(IStorage *pStorage, const char *pLegacyUserDir);
 }
 
 #endif

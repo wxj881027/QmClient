@@ -42,6 +42,7 @@ from checks import (  # noqa: E402
 	test_structure,
 	strict_build,
 	style,
+	text_outline,
 	tests,
 	ui_color_tokens,
 )
@@ -122,6 +123,7 @@ _CHECK_SPECS = (
 	CheckSpec("shell", shell, _ALL_MODES, skip_attr="skip_shell_check"),
 	CheckSpec("settings_ui", settings_ui, _SOURCE_MODES, scope_kind="changed"),
 	CheckSpec("ui_color_tokens", ui_color_tokens, _SOURCE_MODES, scope_kind="changed"),
+	CheckSpec("text_outline", text_outline, _SOURCE_MODES, scope_kind="changed"),
 	CheckSpec("qm_tclient_tokens", qm_tclient_tokens, _SOURCE_MODES, scope_kind="changed"),
 	CheckSpec("rust_deps", rust_deps, _SOURCE_MODES),
 	CheckSpec("overlay_usage", overlay_usage, _SOURCE_MODES, scope_kind="changed"),

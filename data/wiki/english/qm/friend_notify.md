@@ -4,7 +4,7 @@ Friend detection and alerts: it scans the player lists of the server browser for
 
 ## In game
 
-- "Notify when friends come online" is not a push feed but a list scan: it processes 32 servers' info per frame and reports only once a full pass is done. The first time a server is seen, a silent baseline is built, so it does not pop everyone at once. Hits go out as chat Echo; with "Route Echo messages to notifications" on, the alert becomes an on-screen popup. If a friend is not seen again within 10 seconds they count as offline, and a later hit notifies again.
+- "Notify when friends come online" is not a push feed but a list scan: it processes 32 servers' info per frame and reports only once a full pass is done. The first time a server is seen, a silent baseline is built, so it does not pop everyone at once. Hits go out as chat Echo; with "Take over Echo messages" on, the alert becomes an on-screen popup. If a friend is not seen again within 10 seconds they count as offline, and a later hit notifies again.
 - "Auto greet friends entering map" watches the current server's player list, waits 3 seconds after a friend appears, then sends a public chat line in the form "name: greeting".
 - "Large text announcement for friend joining" draws large text on screen, displayed only on your machine; %s in the text is replaced with the friend's name (multiple names joined with spaces).
 - "Auto-follow delay" covers something else: after you choose to follow a friend, it is how long the client waits before auto-connecting when they switch servers (0–30 seconds, default 3 seconds).

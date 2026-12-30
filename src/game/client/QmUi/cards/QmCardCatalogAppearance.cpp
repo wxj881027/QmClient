@@ -656,6 +656,27 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					}
 				}
 
+				if(DeclaredToggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, &g_Config.m_QmChatSplitView, "appearance-chat-split-view", Localize("Split server and player chat"), &g_Config.m_QmChatSplitView, &LeftView, LineSize, RowSpacing, AppearanceBodySize))
+					pChat->RebuildChat();
+				if(const auto SplitChatRows = SettingsDependentRows::Reveal("appearance-chat-split-view", this, Flow, g_Config.m_QmChatSplitView != 0))
+				{
+					if(Flow.Control("appearance-chat-split-server-font-size", LineSize, Button))
+					{
+						if(DoAppearanceNumericField(APPEARANCE_TAB_CHAT, "appearance-chat-split-server-font-size", &g_Config.m_QmChatSplitServerFontSize, &g_Config.m_QmChatSplitServerFontSize, Button, Localize("Server information font size"), 10, 100))
+							pChat->RebuildChat();
+					}
+					if(Flow.Control("appearance-chat-split-player-font-size", LineSize, Button))
+					{
+						if(DoAppearanceNumericField(APPEARANCE_TAB_CHAT, "appearance-chat-split-player-font-size", &g_Config.m_QmChatSplitPlayerFontSize, &g_Config.m_QmChatSplitPlayerFontSize, Button, Localize("Player chat font size"), 10, 100))
+							pChat->RebuildChat();
+					}
+					if(Flow.Control("appearance-chat-split-gap", LineSize, Button))
+					{
+						if(DoAppearanceNumericField(APPEARANCE_TAB_CHAT, "appearance-chat-split-gap", &g_Config.m_QmChatSplitGap, &g_Config.m_QmChatSplitGap, Button, Localize("Server/chat gap"), 0, 120, &CUi::ms_LinearScrollbarScale, 0, " px"))
+							pChat->RebuildChat();
+					}
+				}
+
 				if(Flow.Control("appearance-chat-width", LineSize, Button))
 				{
 					if(DoAppearanceNumericField(APPEARANCE_TAB_CHAT, "appearance-chat-width", &g_Config.m_ClChatWidth, &g_Config.m_ClChatWidth, Button, Localize("Chat width"), 140, 400))
@@ -1181,7 +1202,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					const auto Source = GameClient()->m_MapImages.GetHookPreviewTileSource(TileIndex, TileTexture);
 					if(Source == CMapImages::EHookPreviewTileSource::SMALL_TEXTURE)
 					{
-						const float Fade = qm_motion::ResolveTextureAppearFade(TileTexture);
+						const float Fade = qm_motion::ResolveTextureAppearFade(TileTexture, Ui()->MeasurementOnly());
 						if(Fade <= 0.001f)
 							return;
 						Graphics()->TextureClear();
@@ -1196,7 +1217,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					else if(Source == CMapImages::EHookPreviewTileSource::FULL_ENTITIES_LOADED)
 					{
 						const auto Entities = GameClient()->m_MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH);
-						const float Fade = qm_motion::ResolveTextureAppearFade(Entities);
+						const float Fade = qm_motion::ResolveTextureAppearFade(Entities, Ui()->MeasurementOnly());
 						if(Fade <= 0.001f)
 							return;
 						Graphics()->TextureClear();
@@ -1456,6 +1477,10 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClShowChatTeamMembersOnly != 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmShowChatClient != 0);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatLineSpacing);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatSplitView != 0);
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(std::clamp(g_Config.m_QmChatSplitServerFontSize, 0, 255));
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(std::clamp(g_Config.m_QmChatSplitPlayerFontSize, 0, 255));
+	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatSplitGap);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatShowIds);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_ClMessageFriend);
 	AppearanceLayoutRevision = AppearanceLayoutRevision * 1099511628211ULL ^ static_cast<uint64_t>(g_Config.m_QmChatHideSystemPrefix);

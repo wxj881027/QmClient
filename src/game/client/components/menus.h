@@ -52,6 +52,7 @@
 #include <game/client/component.h>
 #include <game/client/components/assets_resource_registry.h>
 #include <game/client/components/community_icons.h>
+#include <game/client/components/countryflags.h>
 #include <game/client/components/mapimages.h>
 #include <game/client/components/menus_close_reset_gate.h>
 #include <game/client/components/menus_ingame_touch_controls.h>
@@ -2250,6 +2251,7 @@ protected:
 		}
 	};
 	CQmBrowserFriendList m_BrowserFriendList;
+	CVisibleIconEntries m_FriendIconEntries;
 	CQmBrowserOnlineFriends m_BrowserOnlineFriends;
 	CQmBrowserFollowSearch m_BrowserFollowSearch;
 	CLineInputBuffered<MAX_NAME_LENGTH> m_BrowserPlayerFollowInput;
@@ -2620,6 +2622,7 @@ private:
 	struct SBrowserPageRows
 	{
 		CListBoxRowSlots m_Slots;
+		CVisibleIconEntries m_IconEntries;
 		std::vector<CUIElement *> m_vpElements;
 	};
 	std::array<SBrowserPageRows, IServerBrowser::NUM_TYPES> m_aBrowserPageRows;
@@ -2667,7 +2670,7 @@ private:
 	void RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *pSelectedServer);
 	void RenderServerbrowserFriends(CUIRect View);
 	float RenderServerbrowserFriendsSearch(CUIRect View);
-	void RenderBrowserFriendServerLine(CUIRect Area, const CServerInfo &Server, const void *pTooltipId, float FontSize);
+	void RenderBrowserFriendServerLine(CUIRect Area, const CServerInfo &Server, const void *pTooltipId, float FontSize, int64_t CommunityIconEntryStart = 0);
 	void RenderBrowserQuickFollowClan(CUIRect Area, const char *pTag, CButtonContainer &Button);
 	void FocusBrowserClanSearch();
 	void OpenBrowserPlayerFollowCategories(const char *pName, const char *pClan);

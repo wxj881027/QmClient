@@ -588,7 +588,7 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 			if(Source == CMapImages::EHookPreviewTileSource::FULL_ENTITIES_LOADED)
 			{
 				const auto Entities = GameClient()->m_MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH);
-				const float Fade = qm_motion::ResolveTextureAppearFade(Entities);
+				const float Fade = qm_motion::ResolveTextureAppearFade(Entities, Ui()->MeasurementOnly());
 				if(Fade > 0.001f)
 				{
 					Graphics()->TextureClear();
@@ -599,7 +599,7 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 			}
 			else if(Source == CMapImages::EHookPreviewTileSource::SMALL_TEXTURE)
 			{
-				const float Fade = qm_motion::ResolveTextureAppearFade(TileTexture);
+				const float Fade = qm_motion::ResolveTextureAppearFade(TileTexture, Ui()->MeasurementOnly());
 				if(Fade > 0.001f)
 				{
 					Graphics()->TextureClear();

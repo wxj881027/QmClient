@@ -219,7 +219,7 @@ void CVoiceComponent::RenderOverlay()
 	const CUiScopedTextRenderState TextState(*TextRender());
 	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
-	TextRender()->TextOutlineColor(ResolveUiTextOutlineColor(Foreground, Hud::IDLE_ALPHA));
+	TextRender()->TextOutlineColor(ResolveUiTextOutlineColor(Foreground));
 
 	SRoundedSurfaceParams Pill;
 	Pill.m_PixelSize = Pixel;

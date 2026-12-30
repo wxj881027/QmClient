@@ -16,6 +16,7 @@
 - **统一动画与过渡**：动画时长、阻尼、缓动与过渡统一走全局动画 Token 与通用过渡机制，不在局部手写 Lerp 系数。
 - **卡片化与自管生命周期**：容器统一纳入全局卡片体系；二级菜单、弹窗、下拉框等组件完整管理自身生命周期（打开、互斥切换、点击外部/Esc 关闭、销毁清理），改动前核查既有契约防回归。
 - **视觉层配色边界**：同一视觉层仅保留一份配置（控件底、弹层底、界面表面、卡片、强调色、文字）；选中色与活动态描边不单设配置，组件内部角色色归入该组件的 token 命名空间；预览可直接操作的交互无需重复等价表单控件。
+- **文本描边固定默认 RGBA**：普通 UI 与计分板文本必须使用 `TextRender()->DefaultTextOutlineColor(FadeAlpha)` 或 `ResolveUiTextOutlineColor(Foreground, FadeAlpha)`，基础 RGBA 固定为 `(0, 0, 0, 0.3)`，只允许乘淡入淡出系数 `FadeAlpha`。禁止 `TextOutlineColor(ColorRGBA(...))`、`TextOutlineColor(r, g, b, a)` 或 `.WithAlpha(...)` 手动改写描边颜色/透明度；确有视觉组件需要例外时，归入组件角色 token 并在 `UiTokens.h` 与视觉分组规范中登记。
 
 ## 同步与验证
 

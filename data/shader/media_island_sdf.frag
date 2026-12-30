@@ -225,7 +225,16 @@ void main()
 		float Rim = Coverage(abs(ShapeDistance) - Glow.z * 0.5, Feather);
 		float Halo = 1.0 - smoothstep(0.0, Glow.w, max(ShapeDistance, 0.0));
 		float Outside = smoothstep(-Feather, Feather, ShapeDistance);
-		Composite(PremulColor, Alpha, vec4(Tint, Glow.y), Rim + (1.0 - Rim) * Outside * Halo * Halo * 0.36);
+		// 描边带先清掉底层（半透明岛底与游戏背景），再按独立描边不透明度叠上流光色；
+		// 不允许底层透出，否则内外两种底色会显出分层的双边框。
+		float RimOpacity = clamp(Data(46).z, 0.0, 1.0);
+		if(RimOpacity > 0.0)
+		{
+			PremulColor *= 1.0 - Rim;
+			Alpha *= 1.0 - Rim;
+			Composite(PremulColor, Alpha, vec4(Tint, RimOpacity), Rim);
+		}
+		Composite(PremulColor, Alpha, vec4(Tint, Glow.y), (1.0 - Rim) * Outside * Halo * Halo * 0.36);
 	}
 	// 轮廓环：贴着主体外轮廓绕一圈的倒计时环（Data(7).z = 厚度，0 表示关闭；
 	// Data(7).w = 环中心线相对轮廓外扩的距离）。颜色、进度、淡入都取第 0 个 item，
