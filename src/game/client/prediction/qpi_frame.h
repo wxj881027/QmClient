@@ -42,6 +42,7 @@ private:
 	CClientIdSet m_DisplayGroup;
 	int m_Partner = -1;
 	CQpiMotion m_Motion;
+	CQpiFlightMotion m_Flight;
 	int m_MotionTuneZone = -1;
 
 	// 关联解除后只调整显示时刻，位置仍在物理生成的相邻端点上取样。
@@ -104,6 +105,7 @@ public:
 		m_DisplayGroup.clear();
 		m_Linked.clear();
 		m_Motion.Reset();
+		m_Flight.Reset();
 		m_Releasing.clear();
 		m_PendingRelease.clear();
 	}
@@ -111,6 +113,8 @@ public:
 	{
 		if(Id == m_LocalId)
 			m_Motion.Reset();
+		if(Id == m_Partner || Id == m_LocalId)
+			m_Flight.Reset();
 		m_Interactions.ForgetActionAim(Id);
 		m_Linked.erase(Id);
 		m_DisplayGroup.erase(Id);
@@ -169,7 +173,7 @@ public:
 
 	template<typename F>
 	void Publish(int Tick, int LocalId, bool All, F &&Read, const CCharacterCore *pStart = nullptr, int TuneZone = -1,
-		CQpiMotion::SFloor Floor = {})
+		CQpiMotion::SFloor Floor = {}, CQpiFlightMotion::SStep Flight = {})
 	{
 		// 先收齐物理接触和跨拍挂钩，再决定需要提取哪些角色。后加入的桥接者也能连通整组。
 		CClientIdSet Linked;
@@ -193,6 +197,10 @@ public:
 		m_Present.VisitSnapshot([&](int Id) { Read(Id, m_aCharacters[Id]); });
 		m_LocalId = LocalId;
 		m_Tick = Tick;
+		if(m_Present.contains(m_Partner) && m_Present.contains(LocalId))
+			m_Flight.Publish(Tick, LocalId, m_Partner, Linked.contains(m_Partner), Flight);
+		else
+			m_Flight.Reset();
 
 		// 只在生成新端点时检查一次。与其他玩家发生互动时整组使用同一条物理时间线。
 		Linked.erase(LocalId);
@@ -218,6 +226,11 @@ public:
 		CNetObj_CharacterCore From{};
 		pStart->Write(&From);
 		m_Motion.Publish(Tick, LocalId, From, Target.m_Core, Floor);
+	}
+
+	vec2 FlightPosition(int Id, CClientSceneTime::SPhase Phase, vec2 Position, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To)
+	{
+		return m_Flight.Sample(Id, Phase.m_Ahead, Phase.m_Intra, Position, From, To);
 	}
 
 	float LocalX(float Intra, float Raw, float EndLead = 1.0f) { return m_Motion.Sample(Intra, Raw, EndLead); }

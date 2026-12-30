@@ -6320,6 +6320,19 @@ void CGameClient::OnPredict()
 				      pPreview && !pPreview->IsPredictedDead() && pPreview->m_PrevPos == pRegular->Core()->m_Pos &&
 				      !pPreview->Core()->MoveRestrictions() && !pPreview->Core()->m_Colliding;
 		const CQpiMotion::SFloor Floor{&m_Collision, CanSlide ? float(pPreview->Core()->m_Tuning.m_Gravity) : 0.0f};
+		// 只给能自由移动的两名本地角色保留接续点。受限、冻结、传送或换区时用实际坐标。
+		const auto FreeMovement = [](const CCharacter *pFrom, const CCharacter *pTo) {
+			const auto Free = [](const CCharacter &Player) {
+				const auto &Core = *Player.Core();
+				return !Player.IsPredictedDead() && !Player.m_FreezeTime && !Core.m_IsInFreeze && !Core.m_LiveFrozen &&
+				       !Core.m_DeepFrozen && !Core.m_FreezeEnd && !Core.m_Colliding && !Core.MoveRestrictions() && Core.m_ActiveWeapon != WEAPON_NINJA;
+			};
+			return pFrom && pTo && Free(*pFrom) && Free(*pTo) && pFrom->GetOverriddenTuneZone() == pTo->GetOverriddenTuneZone() &&
+			       pTo->m_PrevPos == pFrom->Core()->m_Pos && length_squared(pTo->Core()->m_Pos - pTo->m_PrevPos) < CCharacterCore::PhysicalSize() * CCharacterCore::PhysicalSize();
+		};
+		const int PartnerId = m_aLocalIds[DummyTee];
+		const bool FreePair = WithDummy && Context.m_AntiPingPlayers && PartnerId >= 0 && FreeMovement(pRegular, pPreview) &&
+				      FreeMovement(m_PredictedWorld.GetCharacterById(PartnerId), m_FastInputWorld.GetCharacterById(PartnerId));
 		m_QpiFrame.Publish(FinalTickRegular, LocalId, m_InputPreview.m_AllPlayers, [&](int Id, CQpiFrame::SCharacter &Future) {
 			const auto *pChar = m_FastInputWorld.GetCharacterById(Id);
 			const auto &Core = *pChar->Core();
@@ -6329,7 +6342,7 @@ void CGameClient::OnPredict()
 			Future.m_Effects = SSceneCharacterEffects::Capture(Core);
 			Future.m_Frozen = pChar->m_FreezeTime != 0;
 			Future.m_Dead = pChar->IsPredictedDead();
-			Future.m_TuneZone = pChar->GetOverriddenTuneZone(); }, CanSlide ? pRegular->Core() : nullptr, CanSlide ? pRegular->GetOverriddenTuneZone() : -1, Floor);
+			Future.m_TuneZone = pChar->GetOverriddenTuneZone(); }, CanSlide ? pRegular->Core() : nullptr, CanSlide ? pRegular->GetOverriddenTuneZone() : -1, Floor, {FreePair, SameRegularTick});
 		const int Delay = m_InputPreview.m_FreezeDelay;
 		auto Freeze = pRegular ? CQpiClock::SFreezeSample::Capture(*pRegular) : CQpiClock::SFreezeSample{};
 		const auto *pExtra = Delay > 0 && Freeze.m_Remaining > 0 ? m_ExtraPredictedWorld.GetCharacterById(LocalId) : nullptr;
@@ -7831,15 +7844,19 @@ void CGameClient::UpdateRenderedCharacters()
 			// 分支角色留在世界供 /tc 与恢复使用，这里隐藏正身并发出轮廓位置。
 			m_Scene.PublishPracticeSpectator(i, m_FastPractice.IsPracticeCharacterHidden(i), Pos);
 		}
-		if(i == m_Snap.m_LocalClientId && (Predicting || (IsPracticeParticipant && m_FastPractice.ForcePredictPractice())))
+		const bool FollowLocal = i == m_Snap.m_LocalClientId && (Predicting || (IsPracticeParticipant && m_FastPractice.ForcePredictPractice()));
+		if(FollowLocal)
 		{
 			m_LocalInputPos = Pos;
 			if(pAhead)
 				Pos.x = m_QpiFrame.LocalX(Phase.m_Intra, Pos.x, m_QpiClock.PresentationOffset(1.0f));
 			else if(pQpi)
 				Pos.x = m_QpiFrame.RegularX(Phase.m_Intra, Pos.x, Frame.m_Prev, Frame.m_Cur, m_QpiClock.PresentationOffset(0.0f));
-			m_LocalCharacterPos = Pos;
 		}
+		if(pQpi && Local)
+			Pos = m_QpiFrame.FlightPosition(i, Phase, Pos, Frame.m_Prev, Frame.m_Cur);
+		if(FollowLocal)
+			m_LocalCharacterPos = Pos;
 		m_Scene.PublishPosition(i, Pos, pPracticeChar != nullptr);
 
 		// 交换只影响非主控的画面。平滑历史和预测窗口与这一帧其他角色共用，

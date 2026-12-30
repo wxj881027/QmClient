@@ -16,6 +16,7 @@
 #include <test/support/prediction_collision_map.h>
 #include <test/support/prediction_world.h>
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <utility>
@@ -252,6 +253,92 @@ TEST_F(PredictionTilePath, PairFlightPreviewAndRegularStepAgreeOnTheNextImpulse)
 		RecordProperty(Pull ? "previous_error_with_pull" : "previous_error", round_to_int(distance(Regular.m_Pos, WithoutImpulse.m_Pos)));
 		RecordProperty(Pull ? "preview_error_with_pull" : "preview_error", round_to_int(distance(Regular.m_Pos, Predicted.m_Pos)));
 	}
+}
+
+TEST_F(PredictionTilePath, PairFlightPreviewMatchesEachCommittedStepAcrossHammerAndHookCycles)
+{
+	Initialize();
+	int MaxError = 0;
+	for(int MainId : {0, 1})
+	{
+		SCOPED_TRACE(MainId);
+		const int DummyId = 1 - MainId;
+		CRun S(m_Collision, 240, 240, MainId == 0 ? 240 : 278);
+		S.m_World.m_LocalClientId = MainId;
+		S.m_World.TuningList()->m_Gravity = CTuningParams::DEFAULT.m_Gravity;
+		auto Second = S.m_Input;
+		Second.m_Y = MainId == 0 ? 278 : 240;
+		auto *pSecond = new CCharacter(&S.m_World, 1, &Second);
+		S.m_World.InsertEntity(pSecond);
+		S.m_World.Teams()->Team(1, S.m_World.Teams()->Team(0));
+		pSecond->Read(&Second, nullptr, true);
+
+		const auto *pMain = S.m_World.GetCharacterById(MainId);
+		const auto *pDummy = S.m_World.GetCharacterById(DummyId);
+		const auto Aim = [&] { return pMain->Core()->m_Pos - pDummy->Core()->m_Pos; };
+		CNetObj_PlayerInput Main{};
+		Main.m_TargetY = 1;
+		const auto Advance = [&](CGameWorld &World, const CNetObj_PlayerInput &Input) {
+			CPreInputPlayback PreInputs(nullptr, MainId, DummyId);
+			SPredictionInputs{&Main, &Input, DummyId < MainId}.Apply(World, World.GameTick() + 1,
+				*World.GetCharacterById(MainId), World.GetCharacterById(DummyId), PreInputs);
+			World.Tick();
+		};
+
+		// 空手输入一拍后才开启自动锤。两次出锤之间由真实装填和牵引决定能否再次命中。
+		CQmDummyInputOwner Owner;
+		CNetObj_PlayerInput Physical{};
+		Physical.m_TargetY = -1;
+		Advance(S.m_World, Physical);
+		auto Sent = Physical;
+		CPredictionTestWorld Future;
+		for(int Step = 0; Step < QM_DUMMY_HAMMER_INTERVAL + 4; ++Step)
+		{
+			SCOPED_TRACE(Step);
+			// 两人拉到最远处时短暂松钩。第二锤出手时再松一拍，紧接着重新挂住。
+			Main.m_Hook = (Step < 10 || Step >= 15) && Step != QM_DUMMY_HAMMER_INTERVAL;
+			const int SourceTick = S.m_World.GameTick();
+			const int BeforeFire = Owner.Sampled(1).m_Fire;
+			CNetObj_PlayerInput Preview{};
+			ASSERT_TRUE(Owner.PreviewHammer(1, Aim(), Preview));
+			ASSERT_TRUE(Future.ForkFastInput(S.m_World));
+			Advance(Future, Preview);
+			ASSERT_EQ(S.m_World.GameTick(), SourceTick);
+			ASSERT_EQ(Owner.Sampled(1).m_Fire, BeforeFire);
+
+			// 没有新包的拍沿用最后实际送出的输入，不借用预览结果。
+			if(const auto *pPacket = Owner.SampleHammer(Physical, true, Aim))
+				Sent = *pPacket;
+			EXPECT_EQ(Preview.m_Fire, Sent.m_Fire);
+			EXPECT_EQ(Preview.m_TargetX, Sent.m_TargetX);
+			EXPECT_EQ(Preview.m_TargetY, Sent.m_TargetY);
+			Advance(S.m_World, Sent);
+			ASSERT_EQ(Future.GameTick(), S.m_World.GameTick());
+			EXPECT_EQ(pMain->Core()->HookedPlayer(), Main.m_Hook ? DummyId : -1);
+			const bool Strike = Step == 0 || Step == QM_DUMMY_HAMMER_INTERVAL;
+			EXPECT_EQ(pDummy->GetAttackTick() == SourceTick, Strike);
+			EXPECT_EQ(pMain->GetLastDamageTick() == SourceTick, Strike);
+			for(int Id : {MainId, DummyId})
+			{
+				SCOPED_TRACE(Id);
+				const auto *pPreview = Future.GetCharacterById(Id);
+				const auto *pActual = S.m_World.GetCharacterById(Id);
+				const auto &A = *pPreview->Core();
+				const auto &B = *pActual->Core();
+				MaxError = std::max(MaxError, round_to_int(distance(A.m_Pos, B.m_Pos)));
+				EXPECT_EQ(A.m_Pos, B.m_Pos);
+				EXPECT_EQ(A.m_Vel, B.m_Vel);
+				EXPECT_EQ(A.m_HookPos, B.m_HookPos);
+				EXPECT_EQ(A.m_HookState, B.m_HookState);
+				EXPECT_EQ(A.m_HookTick, B.m_HookTick);
+				EXPECT_EQ(A.HookedPlayer(), B.HookedPlayer());
+				EXPECT_EQ(pPreview->GetAttackTick(), pActual->GetAttackTick());
+				EXPECT_EQ(pPreview->GetReloadTimer(), pActual->GetReloadTimer());
+				EXPECT_EQ(pPreview->GetLastDamageTick(), pActual->GetLastDamageTick());
+			}
+		}
+	}
+	RecordProperty("max_pair_preview_position_error", MaxError);
 }
 
 TEST_F(PredictionTilePath, SameTickBrakeStaysContinuousWhenGravityRemainderHitsTheFloor)

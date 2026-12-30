@@ -195,4 +195,102 @@ public:
 	}
 };
 
+// 双人飞行的同拍重瞄可能改变两人的受力。只接续已经画出的那一段，
+// 不移动物理端点，不跨入下一段，也不用画面坐标决定实际输入。
+class CQpiFlightMotion
+{
+	struct STrack
+	{
+		int m_FromTick = -1;
+		vec2 m_From{};
+		vec2 m_To{};
+		bool m_Contact = false;
+		float m_Intra = -1.0f;
+		vec2 m_Position{};
+		float m_AnchorIntra = -1.0f;
+		vec2 m_Anchor{};
+
+		vec2 Sample(int FromTick, bool Contact, bool Retarget, float Intra, vec2 Raw, vec2 From, vec2 To)
+		{
+			// 提前量不足一拍时，同一段先在预览里画，余下部分才由常规区间画完。
+			// 跨过区间、时间回拨或服务器修正时，立即舍弃旧锚点。
+			if(m_FromTick != FromTick || m_From != From || Intra < m_Intra)
+				m_AnchorIntra = -1.0f;
+			else if(m_To != To)
+			{
+				m_AnchorIntra = -1.0f;
+				if(Retarget && (Contact || m_Contact) && m_Intra >= 0.0f && m_Intra < 1.0f &&
+					length_squared(m_To - To) < CCharacterCore::PhysicalSize() * CCharacterCore::PhysicalSize())
+				{
+					m_AnchorIntra = m_Intra;
+					m_Anchor = m_Position;
+				}
+			}
+			m_FromTick = FromTick;
+			m_From = From;
+			m_To = To;
+			m_Contact = Contact;
+			m_Intra = Intra;
+			if(Intra >= 1.0f)
+				m_AnchorIntra = -1.0f;
+			m_Position = m_AnchorIntra < 0.0f ? Raw : mix(m_Anchor, To, (Intra - m_AnchorIntra) / (1.0f - m_AnchorIntra));
+			return m_Position;
+		}
+	};
+
+	STrack m_aTracks[2];
+	int m_Tick = -1;
+	int m_Local = -1;
+	int m_Partner = -1;
+	bool m_Retarget = false;
+	bool m_Contact = false;
+
+public:
+	struct SStep
+	{
+		bool m_FreeMovement;
+		bool m_SameRegular;
+	};
+
+	void Reset()
+	{
+		m_Tick = -1;
+		for(auto &Track : m_aTracks)
+		{
+			Track.m_FromTick = -1;
+			Track.m_AnchorIntra = -1.0f;
+		}
+	}
+
+	void Publish(int Tick, int Local, int Partner, bool Contact, SStep Step)
+	{
+		if(!Step.m_FreeMovement || Local < 0 || Partner < 0 || Local == Partner)
+		{
+			Reset();
+			return;
+		}
+		if(Local != m_Local || Partner != m_Partner || Tick < m_Tick || static_cast<int64_t>(Tick) > static_cast<int64_t>(m_Tick) + 1)
+			Reset();
+		m_Retarget = Step.m_SameRegular && Tick == m_Tick;
+		m_Tick = Tick;
+		m_Local = Local;
+		m_Partner = Partner;
+		m_Contact = Contact;
+	}
+
+	vec2 Sample(int Id, bool Ahead, float Intra, vec2 Raw, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To)
+	{
+		if(m_Tick < 0 || (Id != m_Local && Id != m_Partner))
+			return Raw;
+		auto &Track = m_aTracks[Id == m_Local ? 0 : 1];
+		const int FromTick = m_Tick - int(!Ahead);
+		if(!Ahead && (Track.m_FromTick != FromTick || Track.m_AnchorIntra < 0.0f))
+		{
+			Track.m_FromTick = -1;
+			return Raw;
+		}
+		return Track.Sample(FromTick, m_Contact, Ahead && m_Retarget, Intra, Raw, vec2(From.m_X, From.m_Y), vec2(To.m_X, To.m_Y));
+	}
+};
+
 #endif
