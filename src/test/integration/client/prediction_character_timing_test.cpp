@@ -2,6 +2,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/components/qmclient/dummy_input.h>
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/entities/projectile.h>
 #include <game/client/prediction/qpi_frame.h>
@@ -564,6 +565,93 @@ TEST_F(PredictionTilePath, FrozenInputRemainsBlockedOnThawAndResumesWithoutAnoth
 	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Hook, 1);
 }
 
+TEST_F(PredictionTilePath, HeldHookReaimsTheFirstPlayablePreviewAfterThawButNotItsFlight)
+{
+	Initialize();
+	for(int Sign : {-1, 1})
+	{
+		SCOPED_TRACE(Sign);
+		CRun S(m_Collision, 240, 240, 240);
+		CNetObj_PlayerInput Held{};
+		Held.m_Hook = 1;
+		Held.m_TargetX = Sign;
+		CQpiInput Queue;
+		Queue.Hook(true, Sign, 0);
+		Queue.Commit(100, true, true, Held);
+		S.m_pCharacter->m_FreezeTime = 2;
+		S.m_pCharacter->OnPredictedInput(&Held);
+		S.m_pCharacter->PreTick();
+		ASSERT_EQ(S.m_pCharacter->m_FreezeTime, 0);
+		ASSERT_EQ(S.m_pCharacter->Core()->m_HookState, HOOK_IDLE);
+		ASSERT_EQ(S.m_pCharacter->Core()->m_Input.m_Hook, 0);
+
+		CQpiFrame Frame;
+		const auto Advance = [&](const CNetObj_PlayerInput &Input) {
+			const int Tick = S.m_World.GameTick();
+			CGameWorld::CInteractionScope Observe(S.m_World, &Frame.Begin(Tick, 0));
+			++S.m_World.m_GameTick;
+			S.m_pCharacter->OnPredictedInput(&Input);
+			S.m_pCharacter->PreTick();
+			Frame.Track(0, -1, -1, -1, -1, -1);
+			Frame.Publish(Tick, 0, false, [](int, CQpiFrame::SCharacter &) {});
+			return Frame.UsedHeldAim(Tick, 0, 0, Input);
+		};
+		const bool Launch = Advance(Held);
+		ASSERT_EQ(S.m_pCharacter->Core()->m_HookState, HOOK_FLYING);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_HookDir, vec2(Sign, 0));
+		EXPECT_TRUE(Launch);
+
+		auto Moved = Held;
+		Moved.m_TargetX = -Sign;
+		Moved = Queue.Preview(Moved, true);
+		EXPECT_FALSE(QmInputActionsChanged(Moved, Held));
+		EXPECT_FALSE(Queue.ShouldReaim(Moved, Held, Held));
+		EXPECT_TRUE(Queue.ShouldReaim(Moved, Held, Held, Launch));
+		EXPECT_FALSE(Queue.ShouldReaim(Held, Held, Held, Launch));
+		const SDummyInputRoute Copy{true, false, 0, 0, 0};
+		EXPECT_TRUE(Copy.NeedsReplay(Moved, Held, Held, Launch));
+
+		const bool Flight = Advance(Moved);
+		EXPECT_FALSE(Flight);
+		EXPECT_FALSE(Queue.ShouldReaim(Moved, Held, Held, Flight));
+		EXPECT_FALSE(Copy.NeedsReplay(Moved, Held, Held, Flight));
+		EXPECT_EQ(S.m_pCharacter->Core()->m_HookDir, vec2(Sign, 0));
+	}
+}
+
+TEST_F(PredictionTilePath, HookTeleportUsesNewAimEvenWhenTheCoreClearsLaunchEvents)
+{
+	m_Map.m_aTele[18] = {1, TILE_TELEINHOOK};
+	m_Map.m_aTele[25] = {1, TILE_TELEOUT};
+	Initialize();
+	for(bool SpecCam : {false, true})
+	{
+		CRun S(m_Collision, 48, 48);
+		EditCharacterCore(S.m_pCharacter, [](CCharacterCore &Core) {
+			Core.m_HookState = HOOK_FLYING;
+			Core.m_HookPos = vec2(48, 48);
+			Core.m_HookDir = vec2(1, 0);
+		});
+		CNetObj_PlayerInput Held{};
+		Held.m_Hook = 1;
+		Held.m_TargetY = 1;
+		Held.m_PlayerFlags = SpecCam ? PLAYERFLAG_SPEC_CAM : PLAYERFLAG_PLAYING;
+		CCharacterInteractions Contacts;
+		CGameWorld::CInteractionScope Observe(S.m_World, &Contacts);
+		S.m_pCharacter->OnPredictedInput(&Held);
+		S.m_pCharacter->PreTick();
+		ASSERT_TRUE(S.m_pCharacter->Core()->m_NewHook);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_TriggeredEvents & COREEVENT_HOOK_LAUNCH, 0);
+		if(!SpecCam)
+			EXPECT_EQ(S.m_pCharacter->Core()->m_HookDir, vec2(0, 1));
+		EXPECT_EQ(Contacts.UsedActionAim(0), !SpecCam);
+		Contacts.Reset();
+		++S.m_World.m_GameTick;
+		S.m_pCharacter->PreTick();
+		EXPECT_FALSE(Contacts.UsedActionAim(0));
+	}
+}
+
 TEST_F(PredictionTilePath, HeldHammerUsesAimOnTheThawStepEvenAfterAMiss)
 {
 	Initialize();
@@ -586,13 +674,13 @@ TEST_F(PredictionTilePath, HeldHammerUsesAimOnTheThawStepEvenAfterAMiss)
 		CCharacterInteractions Contacts;
 		CGameWorld::CInteractionScope Observe(S.m_World, &Contacts);
 		S.m_pCharacter->OnDirectInput(&Held);
-		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		EXPECT_FALSE(Contacts.UsedActionAim(0));
 		S.m_pCharacter->OnPredictedInput(&Held);
 		S.m_pCharacter->Tick();
 		EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 0);
 		EXPECT_EQ(S.m_pCharacter->GetAttackTick(), S.m_World.GameTick());
-		EXPECT_TRUE(Contacts.UsedWeaponAim(0));
-		EXPECT_FALSE(Contacts.UsedWeaponAim(1));
+		EXPECT_TRUE(Contacts.UsedActionAim(0));
+		EXPECT_FALSE(Contacts.UsedActionAim(1));
 		EXPECT_EQ(pTarget->Rescuer(), Direction > 0 ? 0 : -1);
 	}
 }
@@ -932,19 +1020,19 @@ TEST(PredictionCharacterTiming, JetpackUsesHeldAimDuringReloadButNotWhenFrozenOr
 		CCharacterInteractions Contacts;
 		CGameWorld::CInteractionScope Observe(S.m_World, &Contacts);
 		S.m_pCharacter->OnDirectInput(&Held);
-		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		EXPECT_FALSE(Contacts.UsedActionAim(0));
 		S.m_pCharacter->HandleWeapons();
-		EXPECT_TRUE(Contacts.UsedWeaponAim(0));
+		EXPECT_TRUE(Contacts.UsedActionAim(0));
 		EXPECT_LT(S.m_pCharacter->Core()->m_Vel.x * Direction, 0.0f);
 
 		Contacts.Reset();
 		S.m_pCharacter->m_FreezeTime = 10;
 		S.m_pCharacter->HandleWeapons();
-		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		EXPECT_FALSE(Contacts.UsedActionAim(0));
 		S.m_pCharacter->m_FreezeTime = 0;
 		S.m_World.TuningList()->m_JetpackStrength = 0.0f;
 		S.m_pCharacter->HandleWeapons();
-		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		EXPECT_FALSE(Contacts.UsedActionAim(0));
 		EXPECT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 	}
 }
@@ -962,17 +1050,17 @@ TEST(PredictionCharacterTiming, HeldGrenadeOnlyUsesLiveAimOnTheActualShot)
 		CGameWorld::CInteractionScope Observe(S.m_World, &Contacts);
 		S.m_pCharacter->OnDirectInput(&Held);
 		S.m_pCharacter->HandleWeapons();
-		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		EXPECT_FALSE(Contacts.UsedActionAim(0));
 		EXPECT_EQ(S.m_pCharacter->GetReloadTimer(), 0);
 		S.m_pCharacter->SetWeaponAmmo(WEAPON_GRENADE, 0);
 		S.m_pCharacter->OnDirectInput(&Held);
-		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		EXPECT_FALSE(Contacts.UsedActionAim(0));
 		S.m_pCharacter->SetWeaponAmmo(WEAPON_GRENADE, -1);
 
 		Held.m_TargetX = -1;
 		Held.m_PlayerFlags = SpecCam ? PLAYERFLAG_SPEC_CAM : PLAYERFLAG_PLAYING;
 		S.m_pCharacter->OnDirectInput(&Held);
-		EXPECT_EQ(Contacts.UsedWeaponAim(0), !SpecCam);
+		EXPECT_EQ(Contacts.UsedActionAim(0), !SpecCam);
 		const auto *pShot = static_cast<CProjectile *>(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next());
 		ASSERT_NE(pShot, nullptr);
 		EXPECT_FLOAT_EQ(pShot->GetDirection().x, SpecCam ? 1.0f : -1.0f);

@@ -62,11 +62,17 @@ public:
 			m_pInteractions->Link(From, To);
 	}
 
+	void ObserveActionAim(int Id, const CNetObj_PlayerInput &Input)
+	{
+		// 旁观镜头的输入沿用上次有效方向。移动鼠标不会改变这次判定。
+		if(m_pInteractions && !(Input.m_PlayerFlags & PLAYERFLAG_SPEC_CAM))
+			m_pInteractions->ObserveActionAim(Id);
+	}
+
 	void ObserveWeaponAim(int Id, const CNetObj_PlayerInput &Input)
 	{
-		// 旁观镜头的直接输入沿用上次方向。移动鼠标不会改变这次武器判定。
-		if(m_pInteractions && (Input.m_Fire & 1) && !(Input.m_PlayerFlags & PLAYERFLAG_SPEC_CAM))
-			m_pInteractions->ObserveWeaponAim(Id);
+		if(Input.m_Fire & 1)
+			ObserveActionAim(Id, Input);
 	}
 
 	enum

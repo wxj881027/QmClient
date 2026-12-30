@@ -1118,8 +1118,8 @@ bool CControls::CheckNewInput(bool Precision)
 	Input = m_aQpi[Slot].Preview(Input, UseHookAim);
 
 	// 只检查这一拍已发布的实际预览。主控和分身共用主控时间，不用分身上次切换前的旧时钟。
-	const auto HeldWeaponAim = [&](int Id, const CNetObj_PlayerInput &Sample) {
-		return (Sample.m_Fire & 1) && GameClient()->m_QpiFrame.UsedWeaponAim(Client()->PredGameTick(Slot), GameClient()->m_Snap.m_LocalClientId, Id);
+	const auto HeldAim = [&](int Id, const CNetObj_PlayerInput &Sample) {
+		return GameClient()->m_QpiFrame.UsedHeldAim(Client()->PredGameTick(Slot), GameClient()->m_Snap.m_LocalClientId, Id, Sample);
 	};
 	bool Changed = false;
 	// 单人操作和上锤模式都没有需要采样的分身键。分身和主控使用同一次鼠标取样，
@@ -1133,7 +1133,7 @@ bool CControls::CheckNewInput(bool Precision)
 		GameClient()->m_FastPractice.PreviewActions(Other, Preview);
 		const auto Link = Route.Link(Buttons);
 		Changed = Link != m_QpiDummyPreviewLink ||
-			  Route.NeedsReplay(Preview, m_QpiDummyPreview, Dummy, HeldWeaponAim(GameClient()->m_aLocalIds[Other], Preview));
+			  Route.NeedsReplay(Preview, m_QpiDummyPreview, Dummy, HeldAim(GameClient()->m_aLocalIds[Other], Preview));
 		m_QpiDummyPreviewLink = Link;
 		m_QpiDummyPreview = Preview;
 	}
@@ -1143,7 +1143,7 @@ bool CControls::CheckNewInput(bool Precision)
 		ApplySpawnWeapon(Input);
 	auto &Previous = m_aFastInput[Slot];
 	Changed |= QmInputActionsChanged(Input, Previous) ||
-		   m_aQpi[Slot].ShouldReaim(Input, Previous, m_aLastData[Slot], HeldWeaponAim(GameClient()->m_Snap.m_LocalClientId, Input));
+		   m_aQpi[Slot].ShouldReaim(Input, Previous, m_aLastData[Slot], HeldAim(GameClient()->m_Snap.m_LocalClientId, Input));
 	Previous = Input;
 	return Changed || OldDummy != m_QpiDummySlot;
 }

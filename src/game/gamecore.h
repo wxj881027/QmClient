@@ -251,7 +251,12 @@ public:
 	void SetCoreWorld(CWorldCore *pWorld, CCollision *pCollision, CTeamsCore *pTeams);
 	void Reset();
 	void TickDeferred(const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
-	void Tick(bool UseInput, bool DoDeferredTick = true, const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
+	// 只返回本次实际读取的钩子瞄准依赖。传送钩会清掉音效事件，不能由事件掩码推断。
+	struct STickResult
+	{
+		bool m_HookUsedAim;
+	};
+	STickResult Tick(bool UseInput, bool DoDeferredTick = true, const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
 	void Move(const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
 
 	void Read(const CNetObj_CharacterCore *pObjCore);

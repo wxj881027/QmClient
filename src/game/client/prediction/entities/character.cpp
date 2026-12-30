@@ -626,7 +626,10 @@ CCharacter::SPreTickContact CCharacter::TickCore()
 	SPreTickContact Pre = DDRaceTick();
 	const bool SameCenter = m_Core.m_Pos == m_Pos && m_Core.m_Id == GetCid() && m_Core.m_Id >= 0 && m_Core.Collision() == Collision();
 	m_Core.m_Input = m_Input;
-	m_Core.Tick(true, !m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce, GameWorld()->CharacterIds(), GameWorld()->m_pCoreArea);
+	const auto Result = m_Core.Tick(true, !m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce, GameWorld()->CharacterIds(), GameWorld()->m_pCoreArea);
+	// 冻结期间可以一直按钩，真正读取准星的是解冻后首次出钩的这一拍。
+	if(Result.m_HookUsedAim)
+		GameWorld()->ObserveActionAim(GetCid(), m_Input);
 	if(SameCenter)
 		Pre.m_MoveRestrictions = m_Core.MoveRestrictions();
 	UpdateQmAxiomHook();

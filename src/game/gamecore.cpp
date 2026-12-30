@@ -230,10 +230,11 @@ namespace
 	};
 }
 
-void CCharacterCore::Tick(bool UseInput, bool DoDeferredTick, const CClientIdSet &Players, const CPlayerAreaIndex *pArea)
+CCharacterCore::STickResult CCharacterCore::Tick(bool UseInput, bool DoDeferredTick, const CClientIdSet &Players, const CPlayerAreaIndex *pArea)
 {
 	m_MoveRestrictions = m_pCollision->GetMoveRestrictions(UseInput ? IsSwitchActiveCb : nullptr, this, m_Pos);
 	m_TriggeredEvents = 0;
+	STickResult Result{};
 
 	// get ground state
 	const bool Grounded = m_pCollision->IsOnGround(m_Pos, PhysicalSize());
@@ -308,6 +309,7 @@ void CCharacterCore::Tick(bool UseInput, bool DoDeferredTick, const CClientIdSet
 				m_HookState = HOOK_FLYING;
 				m_HookPos = m_Pos + TargetDirection * PhysicalSize() * 1.5f;
 				m_HookDir = TargetDirection;
+				Result.m_HookUsedAim = true;
 				SetHookedPlayer(-1);
 				m_HookTick = (float)SERVER_TICK_SPEED * (1.25f - m_Tuning.m_HookDuration);
 				m_TriggeredEvents |= COREEVENT_HOOK_LAUNCH;
@@ -438,6 +440,7 @@ void CCharacterCore::Tick(bool UseInput, bool DoDeferredTick, const CClientIdSet
 				int RandomOut = m_pWorld->RandomOr0(m_pCollision->TeleOuts(TeleNr - 1).size());
 				m_HookPos = m_pCollision->TeleOuts(TeleNr - 1)[RandomOut] + TargetDirection * PhysicalSize() * 1.5f;
 				m_HookDir = TargetDirection;
+				Result.m_HookUsedAim = true;
 				m_HookTeleBase = m_HookPos;
 			}
 			else
@@ -502,6 +505,7 @@ void CCharacterCore::Tick(bool UseInput, bool DoDeferredTick, const CClientIdSet
 
 	if(DoDeferredTick)
 		TickDeferred(Players, pArea);
+	return Result;
 }
 
 void CCharacterCore::TickDeferred(const CClientIdSet &Players, const CPlayerAreaIndex *pArea)

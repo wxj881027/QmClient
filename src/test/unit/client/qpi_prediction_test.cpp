@@ -225,34 +225,37 @@ TEST(QpiFrame, TimeRemainsContinuousWhenSwitchingInterpolationIntervals)
 TEST(QpiFrame, AimUseBelongsToTheLatestPreviewEvenForAnUnlinkedDummy)
 {
 	CQpiFrame Frame;
+	CNetObj_PlayerInput Held{};
+	Held.m_Fire = 1;
 	auto &Regular = Frame.BeginRegular(52, 3);
 	Regular.Link(3, 5);
-	Regular.ObserveWeaponAim(3);
+	Regular.ObserveActionAim(3);
 	const auto Publish = [&] {
 		for(int Id : {3, 5, 8})
 			Frame.Track(Id, -1, -1, -1, -1, -1);
 		Frame.Publish(52, 3, false, [](int, CQpiFrame::SCharacter &) {});
 	};
-	Frame.Begin(52, 3).ObserveWeaponAim(8);
-	EXPECT_FALSE(Frame.UsedWeaponAim(52, 3, 8));
+	Frame.Begin(52, 3).ObserveActionAim(8);
+	EXPECT_FALSE(Frame.UsedHeldAim(52, 3, 8, Held));
 	Publish();
 	EXPECT_NE(Frame.Select(5, false).m_pCharacter, nullptr);
 	EXPECT_EQ(Frame.Select(8, false).m_pCharacter, nullptr);
-	EXPECT_TRUE(Frame.UsedWeaponAim(52, 3, 8));
-	EXPECT_FALSE(Frame.UsedWeaponAim(52, 3, 3));
-	EXPECT_FALSE(Frame.UsedWeaponAim(53, 3, 8));
-	EXPECT_FALSE(Frame.UsedWeaponAim(52, 8, 8));
+	EXPECT_TRUE(Frame.UsedHeldAim(52, 3, 8, Held));
+	EXPECT_FALSE(Frame.UsedHeldAim(52, 3, 8, {}));
+	EXPECT_FALSE(Frame.UsedHeldAim(52, 3, 3, Held));
+	EXPECT_FALSE(Frame.UsedHeldAim(53, 3, 8, Held));
+	EXPECT_FALSE(Frame.UsedHeldAim(52, 8, 8, Held));
 
-	Frame.Begin(52, 3).ObserveWeaponAim(3);
+	Frame.Begin(52, 3).ObserveActionAim(3);
 	Publish();
-	EXPECT_FALSE(Frame.UsedWeaponAim(52, 3, 8));
-	EXPECT_TRUE(Frame.UsedWeaponAim(52, 3, 3));
+	EXPECT_FALSE(Frame.UsedHeldAim(52, 3, 8, Held));
+	EXPECT_TRUE(Frame.UsedHeldAim(52, 3, 3, Held));
 	Frame.Forget(3);
-	EXPECT_FALSE(Frame.UsedWeaponAim(52, 3, 3));
-	Frame.Begin(52, 3).ObserveWeaponAim(8);
+	EXPECT_FALSE(Frame.UsedHeldAim(52, 3, 3, Held));
+	Frame.Begin(52, 3).ObserveActionAim(8);
 	Publish();
 	Frame.OnSnapshot();
-	EXPECT_FALSE(Frame.UsedWeaponAim(52, 3, 8));
+	EXPECT_FALSE(Frame.UsedHeldAim(52, 3, 8, Held));
 }
 
 TEST(QpiFrame, ARealHammerHitSurvivesReaimButThePreviousPreviewTargetDoesNot)
