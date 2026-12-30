@@ -463,6 +463,12 @@ namespace client_snapshot
 			return true;
 		}
 	};
+
+	// 分身收到连接确认时还没有游戏时钟。预测余量和延迟查询都等第二份快照发布后再切换。
+	inline int PredictionConnection(std::span<const CStream, NUM_DUMMIES> Streams, int View)
+	{
+		return Streams[View].Current() ? View : IClient::CONN_MAIN;
+	}
 }
 
 #endif

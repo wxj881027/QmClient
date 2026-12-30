@@ -267,6 +267,43 @@ TEST(SnapshotStream, ResetDuringTranslationCannotPublishTheOldConnection)
 	EXPECT_TRUE(Stream.Acknowledge(Stream.Generation(), 31));
 }
 
+TEST(SnapshotStream, PredictionWaitsForTheDummyPlaybackClockBeforeSwitching)
+{
+	CStream aStreams[NUM_DUMMIES];
+	auto &Main = aStreams[IClient::CONN_MAIN];
+	auto &Dummy = aStreams[IClient::CONN_DUMMY];
+	const auto Selected = [&] { return client_snapshot::PredictionConnection(aStreams, IClient::CONN_DUMMY); };
+	EXPECT_EQ(Selected(), IClient::CONN_MAIN);
+	ASSERT_EQ(StoreEmpty(Main, 300, -1), EStore::OK);
+	ASSERT_EQ(StoreEmpty(Main, 302, 300), EStore::OK);
+	ASSERT_TRUE(Main.BeginPlayback(1000));
+
+	ASSERT_EQ(StoreEmpty(Dummy, 303, -1), EStore::OK);
+	EXPECT_EQ(Selected(), IClient::CONN_MAIN);
+	ASSERT_EQ(StoreEmpty(Dummy, 305, 303), EStore::OK);
+	EXPECT_EQ(Selected(), IClient::CONN_MAIN);
+	ASSERT_TRUE(Dummy.BeginPlayback(1000));
+	EXPECT_EQ(Selected(), IClient::CONN_DUMMY);
+	EXPECT_EQ(client_snapshot::PredictionConnection(aStreams, IClient::CONN_MAIN), IClient::CONN_MAIN);
+	Dummy.Reset();
+	EXPECT_EQ(Selected(), IClient::CONN_MAIN);
+	EXPECT_EQ(Main.Current()->m_Tick, 302);
+}
+
+TEST(SnapshotStream, ResetMainNeverSelectsTheOtherConnectionOnItsOwn)
+{
+	CStream aStreams[NUM_DUMMIES];
+	for(auto &Stream : aStreams)
+	{
+		ASSERT_EQ(StoreEmpty(Stream, 100, -1), EStore::OK);
+		ASSERT_EQ(StoreEmpty(Stream, 102, 100), EStore::OK);
+		ASSERT_TRUE(Stream.BeginPlayback(1000));
+	}
+	aStreams[IClient::CONN_MAIN].Reset();
+	EXPECT_EQ(client_snapshot::PredictionConnection(aStreams, IClient::CONN_MAIN), IClient::CONN_MAIN);
+	EXPECT_EQ(client_snapshot::PredictionConnection(aStreams, IClient::CONN_DUMMY), IClient::CONN_DUMMY);
+}
+
 TEST(SnapshotStream, EachConnectionAdvancesInOrderOnlyAfterItsCurrentTick)
 {
 	CStream Main;

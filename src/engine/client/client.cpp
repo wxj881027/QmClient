@@ -5108,7 +5108,7 @@ void CClient::Update()
 		{
 			// 记录已处理的视角。回调或重连在本轮稍后切回主号时，下轮仍会重新发布主号快照。
 			m_LastDummy = ViewConn != 0;
-			m_InputTiming.BeginView(m_aInputs[ViewConn].LatestTick());
+			m_InputTiming.BeginView(ViewConn, m_aInputs[ViewConn].LatestTick());
 			m_PublishedSnapshotConn = -1;
 			GameClient()->InvalidateSnapshot();
 			GameClient()->OnDummySwap();
@@ -10471,7 +10471,8 @@ void CClient::RequestDDNetInfo()
 
 SPredictionWindow CClient::PredictionWindow() const
 {
-	return m_Timeline.FrameAt(g_Config.m_ClDummy, time_get()).m_Window;
+	const int Conn = client_snapshot::PredictionConnection(m_aSnapshotStreams, g_Config.m_ClDummy);
+	return m_Timeline.FrameAt(Conn, time_get()).m_Window;
 }
 
 void CClient::AddWarning(const SWarning &Warning)
@@ -10508,8 +10509,7 @@ void CClient::ResetAutoPredictionMargin()
 
 void CClient::PublishPredictionFrame(int64_t Now)
 {
-	// 分身收齐前两份快照之前，自己的游戏时钟仍为零。此时只能使用主号的有效样本。
-	const int Conn = m_aSnapshotStreams[g_Config.m_ClDummy].Current() ? g_Config.m_ClDummy : CONN_MAIN;
+	const int Conn = client_snapshot::PredictionConnection(m_aSnapshotStreams, g_Config.m_ClDummy);
 	m_Timeline.BeginFrame(Conn, Now, g_Config.m_QmSmoothPredictionMargin, [&](int64_t Base, int64_t GameTime) {
 		m_PredictionMargin = ChoosePredictionMargin(Conn, Now, Base, GameTime);
 		return m_PredictionMargin.count();

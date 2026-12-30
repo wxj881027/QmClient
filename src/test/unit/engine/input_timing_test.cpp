@@ -171,7 +171,7 @@ TEST_F(InputTiming, ViewChangeNeverBecomesNetworkJitter)
 
 TEST_F(InputTiming, PreviousViewRepliesStillCorrectSharedClockWithoutAdjustingNewVisualLead)
 {
-	m_Timing.BeginView(110);
+	m_Timing.BeginView(1, 110);
 	const auto Old = m_Timing.Observe(1, 110, 12, -2, 1040ms, true, true);
 	EXPECT_TRUE(Old.m_Fresh);
 	EXPECT_TRUE(Old.m_CorrectClock);
@@ -182,6 +182,34 @@ TEST_F(InputTiming, PreviousViewRepliesStillCorrectSharedClockWithoutAdjustingNe
 	m_Timing.Reset();
 	m_Timing.SetPrecision(true);
 	EXPECT_TRUE(m_Timing.Observe(0, 80, 12, 6, 1080ms, true, false).m_CurrentView);
+}
+
+TEST_F(InputTiming, PrecisionToggleKeepsInFlightRepliesOnThePreviousView)
+{
+	m_Timing.BeginView(1, 110);
+	m_Timing.SetPrecision(false);
+	m_Timing.SetPrecision(true);
+	const auto Delayed = m_Timing.Observe(1, 110, 12, -4, 1250ms, true, true);
+	EXPECT_TRUE(Delayed.m_Fresh);
+	EXPECT_TRUE(Delayed.m_CorrectClock);
+	EXPECT_FALSE(Delayed.m_CurrentView);
+	EXPECT_TRUE(m_Timing.Observe(1, 111, 12, 8, 1270ms, true, true).m_CurrentView);
+
+	m_Timing.Reset();
+	m_Timing.SetPrecision(true);
+	EXPECT_TRUE(m_Timing.Observe(1, 80, 12, 8, 1350ms, true, true).m_CurrentView);
+}
+
+TEST_F(InputTiming, ReconnectingDummyOnlyForgetsItsOwnViewBoundary)
+{
+	m_Timing.BeginView(1, 120);
+	m_Timing.BeginView(0, 125);
+	m_Timing.DisconnectDummy();
+	EXPECT_FALSE(m_Timing.Observe(0, 124, 12, -4, 1120ms, true, false).m_CurrentView);
+	EXPECT_TRUE(m_Timing.Observe(0, 126, 12, 8, 1160ms, true, false).m_CurrentView);
+	const auto Reconnected = m_Timing.Observe(1, 119, 12, 8, 1180ms, true, true);
+	EXPECT_TRUE(Reconnected.m_CurrentView);
+	EXPECT_FALSE(Reconnected.m_CorrectClock);
 }
 
 TEST(InputClock, ACorrectionAcrossTheSentTickBoundaryCannotReplayThePreviousPhase)

@@ -67,7 +67,7 @@ private:
 	};
 	std::array<SConnection, NUM_DUMMIES> m_aConnections{};
 	int m_LastClockTick = -1;
-	int m_LastPreviousViewTick = -1;
+	std::array<int, NUM_DUMMIES> m_aLastPreviousViewTicks{-1, -1};
 	bool m_RetryClock = false;
 	bool m_Precision = false;
 	bool m_HasHistory = false;
@@ -155,15 +155,22 @@ public:
 	{
 		if(Enabled != m_Precision)
 		{
+			// 切换精确输入不会撤回已发的包。旧视角的回报仍只能校时，不能改变当前画面。
+			const auto aPreviousViewTicks = m_aLastPreviousViewTicks;
 			Reset();
+			m_aLastPreviousViewTicks = aPreviousViewTicks;
 			m_Precision = Enabled;
 		}
 	}
 
-	void DisconnectDummy() { m_aConnections[1] = {}; }
+	void DisconnectDummy()
+	{
+		m_aConnections[1] = {};
+		m_aLastPreviousViewTicks[1] = -1;
+	}
 
 	// 物理连接继续接收在途回报，但切视角前发出的输入不再影响当前画面的提前量。
-	void BeginView(int LastSentTick) { m_LastPreviousViewTick = LastSentTick; }
+	void BeginView(int Slot, int LastSentTick) { m_aLastPreviousViewTicks[Slot] = LastSentTick; }
 
 	float JitterMs(int Slot) const { return m_aConnections[Slot].m_Latency.m_JitterMs; }
 
@@ -222,7 +229,7 @@ public:
 			m_LastClockTick = Tick;
 			m_RetryClock = false;
 		}
-		return {true, CorrectClock, Tick > m_LastPreviousViewTick};
+		return {true, CorrectClock, Tick > m_aLastPreviousViewTicks[Slot]};
 	}
 
 	// 第一份回报被平滑时钟判为尖峰并忽略时，另一条连接仍可用同拍的正常回报校正一次。
