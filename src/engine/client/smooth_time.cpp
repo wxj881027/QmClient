@@ -63,6 +63,7 @@ CSmoothTime::EUpdateStatus CSmoothTime::Update(CGraph *pGraph, int64_t Target, i
 {
 	bool UpdateTimer = true;
 	EUpdateStatus UpdateStatus = EUpdateStatus::STABLE;
+	float NextSpeed = m_aAdjustSpeed[AdjustDirection];
 
 	if(TimeLeft < 0)
 	{
@@ -85,8 +86,8 @@ CSmoothTime::EUpdateStatus CSmoothTime::Update(CGraph *pGraph, int64_t Target, i
 		{
 			UpdateStatus = EUpdateStatus::UNSTABLE;
 			pGraph->Add(TimeLeft, ColorRGBA(1.0f, 0.0f, 0.0f, 0.75f));
-			if(m_aAdjustSpeed[AdjustDirection] < 30.0f)
-				m_aAdjustSpeed[AdjustDirection] *= 2.0f;
+			if(NextSpeed < 30.0f)
+				NextSpeed *= 2.0f;
 		}
 	}
 	else
@@ -96,14 +97,16 @@ CSmoothTime::EUpdateStatus CSmoothTime::Update(CGraph *pGraph, int64_t Target, i
 
 		pGraph->Add(TimeLeft, ColorRGBA(0.0f, 1.0f, 0.0f, 0.75f));
 
-		m_aAdjustSpeed[AdjustDirection] *= 0.95f;
-		if(m_aAdjustSpeed[AdjustDirection] < 2.0f)
-			m_aAdjustSpeed[AdjustDirection] = 2.0f;
+		NextSpeed *= 0.95f;
+		if(NextSpeed < 2.0f)
+			NextSpeed = 2.0f;
 	}
 
 	if(UpdateTimer)
 	{
+		// 先按旧速度走到本次回包时刻。新速度只作用于接下来的时间，避免同一时刻读出两个进度。
 		m_Current = GetWithoutMargin(Now);
+		m_aAdjustSpeed[AdjustDirection] = NextSpeed;
 		m_Snap = Now;
 		m_Target = m_SmoothMargin ? Target - AppliedMargin(Now) : Target;
 	}
