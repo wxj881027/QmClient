@@ -266,6 +266,8 @@ public:
 	void PublishQpi(int Id, bool UsesQpi, const CClientSceneTime::SPhase *pRelease)
 	{
 		auto &Frame = m_aFrames[Id];
+		if(Frame.m_UsesQpi && !UsesQpi)
+			m_VelocityReady.reset(Id);
 		Frame.m_UsesQpi = UsesQpi;
 		Frame.m_ReleaseIntra = pRelease ? pRelease->m_Intra : -1.0f;
 		// 分身松钩后按自己的节奏逐拍回归。暂停时保留最近的挥锤相位。
@@ -291,19 +293,29 @@ public:
 		const auto &Frame = Character(Id);
 		return Frame.m_PoseTick >= 0 ? Frame.m_PoseIntra : Phase(Id).m_Intra;
 	}
-	// 用角色实际显示的相邻两个核心取速度。镜头、玩家和拖尾可共用同一个样本，
-	// 旁观、练习或鬼影若另有时间源，传入各自的插值位置。
+	// 飞行接续速度已按显示时刻插值，单位为每拍位移，与 RenderVelocity 一致。
+	void PublishFlightVelocity(int Id, float Intra, vec2 Velocity)
+	{
+		m_aVelocities[Id] = {Velocity, Intra};
+		m_VelocityReady.set(Id);
+	}
+
+	// 镜头、玩家和拖尾共享本帧发布的速度。没有接续时缓存首次取样，
+	// 其他视角查询不同的时刻只读取核心，不覆盖本帧的样本。
 	vec2 RenderVelocity(int Id, float Intra) const
 	{
 		auto &Sample = m_aVelocities[Id];
-		if(!m_VelocityReady[Id] || Sample.m_Intra != Intra)
+		const bool Ready = m_VelocityReady[Id];
+		if(Ready && Sample.m_Intra == Intra)
+			return Sample.m_Velocity;
+		const auto &Frame = Character(Id);
+		const vec2 Velocity = mix(vec2(Frame.m_Prev.m_VelX, Frame.m_Prev.m_VelY), vec2(Frame.m_Cur.m_VelX, Frame.m_Cur.m_VelY), Intra) / 256.0f;
+		if(!Ready)
 		{
-			const auto &Frame = Character(Id);
-			Sample.m_Intra = Intra;
-			Sample.m_Velocity = mix(vec2(Frame.m_Prev.m_VelX, Frame.m_Prev.m_VelY), vec2(Frame.m_Cur.m_VelX, Frame.m_Cur.m_VelY), Intra) / 256.0f;
+			Sample = {Velocity, Intra};
 			m_VelocityReady.set(Id);
 		}
-		return Sample.m_Velocity;
+		return Velocity;
 	}
 
 	vec2 CameraVelocity(int Id, vec2 RegularVelocity) const
@@ -341,12 +353,16 @@ public:
 
 	vec2 HookTargetPosition(int Id, bool LocalHook, int Owner = -1) const
 	{
+		const vec2 Target = Position(Id);
 		if(LocalHook && m_ImagesReady[Id])
 		{
 			const auto &Images = m_aImages[Id];
-			return Images.m_Ghost.m_Swapped && Images.m_Ghost.m_Alpha > 0.0f ? Images.m_Ghost.m_Position : Images.m_Body;
+			// 仅显示服务器对照残影时，正身仍沿用预测位置，首次挂钩也要走完飞行段。
+			if(Images.m_Ghost.m_Swapped)
+				return Images.m_Ghost.m_Alpha > 0.0f ? Images.m_Ghost.m_Position : Images.m_Body;
+			if(Images.m_Body != Target)
+				return Images.m_Body;
 		}
-		const vec2 Target = Position(Id);
 		if(!m_Bodies.Contains(Owner) || !m_Bodies.Contains(Id))
 			return Target;
 		const auto &Source = Character(Owner);
@@ -433,12 +449,14 @@ public:
 	void InvalidatePredictions()
 	{
 		m_Ready &= ~m_FromPrediction;
+		m_VelocityReady &= ~m_FromPrediction;
 		m_FromPrediction.reset();
 	}
 
 	void DiscardPredictionView()
 	{
 		m_Ready.reset();
+		m_VelocityReady.reset();
 		m_FromPrediction.reset();
 		for(auto &Frame : m_aFrames)
 		{
@@ -458,11 +476,11 @@ public:
 		const bool Local = Source == ESource::PREDICTED_LOCAL;
 		const bool Ahead = Predicted && pAhead;
 		const int PoseTick = Predicted && !Ahead && Pose ? Pose.m_Tick : -1;
+		m_VelocityReady.reset(Id);
 		if(Transient || !m_Ready[Id] || Frame.m_PoseTick != PoseTick || Frame.m_IsPredicted != Predicted || Frame.m_IsPredictedLocal != Local || Frame.m_Ahead != Ahead)
 		{
 			m_Ready.reset(Id);
 			m_RenderTravelReady.reset(Id);
-			m_VelocityReady.reset(Id);
 			Initialize(Frame);
 			if(Predicted)
 			{

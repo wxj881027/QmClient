@@ -278,6 +278,40 @@ TEST_F(CCharacterPublication, FirstFlyingHookContactTracksTheMovingPartnerUntilC
 	EXPECT_EQ(Draw(0.5f, 1.0f, vec2(170, 64)), vec2(170, 64));
 }
 
+TEST_F(CCharacterPublication, UnswappedServerGhostKeepsTheFlyingHookOnItsWayToThePartner)
+{
+	m_Scene.BeginFrame();
+	m_Scene.PublishTime({50, 0.0f, 54, 0.625f, 54, 50, true, false, true}, 0.75f);
+	CNetObj_CharacterCore Ahead{};
+	Ahead.m_HookState = HOOK_GRABBED;
+	Ahead.m_HookedPlayer = 7;
+	auto &Owner = Publish(1, ESource::PREDICTED_LOCAL, false, &Ahead);
+	Owner.m_Prev.m_HookState = HOOK_FLYING;
+	Owner.m_Prev.m_HookedPlayer = -1;
+	Owner.m_Prev.m_HookX = 100;
+	Owner.m_Prev.m_HookY = 60;
+	Ahead.m_HookState = HOOK_IDLE;
+	Ahead.m_HookedPlayer = -1;
+	auto &Partner = Publish(7, ESource::PREDICTED_LOCAL, false, &Ahead);
+	Partner.m_Prev.m_X = 160;
+	Partner.m_Prev.m_Y = 60;
+	m_Scene.PublishQpi(1, true, nullptr);
+	m_Scene.PublishQpi(7, true, nullptr);
+	m_Scene.PublishPosition(1, vec2(20, 60), true);
+	const vec2 Body(164, 62);
+	const vec2 Server(140, 50);
+	m_Scene.PublishPosition(7, Body, true);
+	ASSERT_EQ(m_Scene.HookTargetPosition(7, true, 1), vec2(134, 62));
+	m_Scene.PublishImages(7, Body, {Server, 0.5f, false, false});
+	EXPECT_EQ(m_Scene.HookTargetPosition(7, true, 1), vec2(134, 62));
+	m_Scene.PublishImages(7, Server, {Body, 0.5f, false, false});
+	EXPECT_EQ(m_Scene.HookTargetPosition(7, true, 1), Server);
+	m_Scene.PublishImages(7, Server, {Body, 0.5f, false, true});
+	EXPECT_EQ(m_Scene.HookTargetPosition(7, true, 1), Body);
+	m_Scene.PublishImages(7, Body, {Server, 0.0f, false, true});
+	EXPECT_EQ(m_Scene.HookTargetPosition(7, true, 1), Body);
+}
+
 TEST_F(CCharacterPublication, InvisibleOrUnswappedImagesKeepTheHookAtTheVisibleBody)
 {
 	m_Scene.BeginFrame();
@@ -500,6 +534,91 @@ TEST_F(CCharacterPublication, VelocityUsesTheDisplayedIntervalAndRejectsReplaced
 	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.75f), vec2(-2.75f, 0.75f));
 	m_Scene.ResetCharacter(3);
 	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.75f), vec2(0, 0));
+}
+
+TEST_F(CCharacterPublication, CameraAndCharacterKeepThePublishedFlightVelocityAcrossOtherPhaseQueries)
+{
+	struct
+	{
+		int m_LocalClientId = 3;
+		struct
+		{
+			bool m_Active = false;
+			int m_SpectatorId = SPEC_FREEVIEW;
+		} m_SpecInfo;
+		struct
+		{
+			bool m_Active = false;
+			bool m_HasExtendedData = false;
+			bool m_HasExtendedDisplayInfo = false;
+			CNetObj_DDNetCharacter m_ExtendedData{};
+		} m_aCharacters[MAX_CLIENTS]{};
+		const CNetObj_PlayerInfo *m_apPlayerInfos[MAX_CLIENTS]{};
+		const CNetObj_PlayerInfo *m_apPrevPlayerInfos[MAX_CLIENTS]{};
+	} Snap;
+	struct
+	{
+		bool m_Active = false;
+		bool m_Solo = false;
+	} aClients[MAX_CLIENTS]{};
+	Snap.m_aCharacters[3].m_Active = aClients[3].m_Active = true;
+	m_Scene.Publish(Snap, aClients, CTeamsCore{});
+	m_Scene.BeginFrame();
+	m_Scene.PublishTime({50, 0.0f, 54, 0.5f, 54, 50, true, false, true}, 0.75f);
+	m_Snapshot.m_Prev.m_VelX = -512;
+	m_Snapshot.m_Prev.m_VelY = 256;
+	CNetObj_CharacterCore Ahead{};
+	Ahead.m_VelX = 512;
+	Ahead.m_VelY = -768;
+	Publish(3, ESource::PREDICTED_LOCAL, false, &Ahead);
+	m_Scene.PublishQpi(3, true, nullptr);
+	const float Intra = m_Scene.MotionIntra(3);
+	const vec2 Regular(7, 8);
+	const vec2 Flight(1.125f, -3.5f);
+	ASSERT_EQ(Intra, 0.25f);
+	ASSERT_EQ(m_Scene.CameraVelocity(3, Regular), vec2(-1, 0));
+	m_Scene.PublishFlightVelocity(3, Intra, Flight);
+	m_Scene.PublishPosition(3, vec2(24, 50), false);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, Intra), Flight);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.75f), vec2(1, -2));
+	EXPECT_EQ(m_Scene.CameraVelocity(3, Regular), Flight);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 1.0f), vec2(2, -3));
+	EXPECT_EQ(m_Scene.RenderVelocity(3, Intra), Flight);
+	m_Scene.PublishFlightVelocity(3, Intra, vec2(-4, 2));
+	EXPECT_EQ(m_Scene.CameraVelocity(3, Regular), vec2(-4, 2));
+	m_Scene.PublishQpi(3, false, nullptr);
+	EXPECT_EQ(m_Scene.CameraVelocity(3, Regular), Regular);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, Intra), vec2(-1, 0));
+}
+
+TEST_F(CCharacterPublication, FlightVelocityExpiresWithTheFrameAndThePublishedCharacter)
+{
+	m_Snapshot.m_Cur.m_VelX = 1024;
+	m_Scene.BeginFrame();
+	const auto Anchor = [&](int Id) {
+		Publish(Id, ESource::PREDICTED_LOCAL);
+		m_Scene.PublishQpi(Id, true, nullptr);
+		m_Scene.PublishFlightVelocity(Id, 0.5f, vec2(9, -3));
+		EXPECT_EQ(m_Scene.RenderVelocity(Id, 0.5f), vec2(9, -3));
+	};
+	Anchor(3);
+	Anchor(7);
+	m_Scene.ResetCharacter(7);
+	EXPECT_EQ(m_Scene.RenderVelocity(7, 0.5f), vec2(0, 0));
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.5f), vec2(9, -3));
+	m_Scene.BeginFrame();
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.5f), vec2(2, 0));
+
+	Anchor(3);
+	m_Scene.InvalidatePredictions();
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.5f), vec2(2, 0));
+	Anchor(3);
+	m_Scene.DiscardPredictionView();
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.5f), vec2(2, 0));
+	Anchor(3);
+	m_Snapshot.m_Cur.m_VelX = -512;
+	Publish(3, ESource::SNAPSHOT);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.5f), vec2(-1, 0));
 }
 
 TEST_F(CCharacterPublication, ReleasingDummySwingsAtItsOwnProjectileTimeAndKeepsAnimationOnPause)
