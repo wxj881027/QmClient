@@ -4827,13 +4827,29 @@ void CChat::OnRender()
 				if(BackgroundBaseColor.a > 0.0f && BubbleRect.w > 0.0f && BubbleRect.h > 0.0f)
 				{
 					const float BubbleRounding = Line.m_BackgroundRounding * QuadScale;
-					Ui()->RenderGaussianBlur(BubbleRect, AnimAlpha, IGraphics::CORNER_ALL, BubbleRounding, false);
+					const ColorRGBA BubbleColor = BackgroundBaseColor.WithMultipliedAlpha(AnimAlpha);
+					// 行距 0 时相邻气泡的矩形数学上贴合，但亚像素边界上两个独立 SDF/模糊掩码各自抗锯齿
+					// 会留下一条浅缝：模糊掩码多铺 1 物理像素让两片不透明掩码重叠，填充再按透明度做
+					// 极小重叠补偿覆盖率衰减。绘制顺序是新消息在下先画、旧消息在上后画，因此只能向上延伸，
+					// 免得后画的上一行把模糊背景盖回下一行已画好的填充上。
+					const bool SeamlessStack = ExtraLineSpacing <= 0.0f;
+					CUIRect BlurRect = BubbleRect;
+					CUIRect FillRect = BubbleRect;
+					if(SeamlessStack)
+					{
+						BlurRect.y -= ChatPixelSize;
+						BlurRect.h += ChatPixelSize;
+						const float FillOverlap = ChatPixelSize * std::clamp(BubbleColor.a, 0.0f, 1.0f) * 0.5f;
+						FillRect.y -= FillOverlap;
+						FillRect.h += FillOverlap;
+					}
+					Ui()->RenderGaussianBlur(BlurRect, AnimAlpha, IGraphics::CORNER_ALL, BubbleRounding, false);
 					SRoundedSurfaceParams BubbleParams;
 					BubbleParams.m_Radius = BubbleRounding;
 					BubbleParams.m_PixelSize = ChatPixelSize;
 					// 聊天气泡逐行紧贴且随滚动/入场连续移动，像素对齐会让相邻气泡各自取整出 1px 缝。
 					BubbleParams.m_AlignToPixel = false;
-					DrawRoundedSurface(Ui(), BubbleRect, BackgroundBaseColor.WithMultipliedAlpha(AnimAlpha), ui_token::color::COLOR_TRANSPARENT, BubbleParams);
+					DrawRoundedSurface(Ui(), FillRect, BubbleColor, ui_token::color::COLOR_TRANSPARENT, BubbleParams);
 				}
 			}
 			if(IsPopupTarget && RenderedTextRect.w > 0.0f && RenderedTextRect.h > 0.0f)
