@@ -486,7 +486,6 @@ private:
 	double m_QmPerfUpdatePumpMs = 0.0;
 	double m_QmPerfUpdatePollMapLoadMs = 0.0;
 	double m_QmPerfUpdateRedundancyMs = 0.0;
-	double m_QmPerfUpdateResourcePrepareMs = 0.0;
 	double m_QmPerfUpdateGameClientMs = 0.0;
 	double m_QmPerfUpdateEditorMs = 0.0;
 	double m_QmPerfUpdateServerBrowserMs = 0.0;

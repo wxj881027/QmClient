@@ -108,4 +108,65 @@ namespace
 		Pacer.Submitted(5 * Ms);
 		EXPECT_EQ(Pacer.WakeTime(5 * Ms, false), 50 * Ms);
 	}
+
+	using EWork = CFramePacer::EConnectionWork;
+
+	TEST(FramePacer, MapPreparationRunsBetweenSlowFramesWithoutExtraSubmissions)
+	{
+		CFramePacer Pacer;
+		ASSERT_TRUE(Pacer.Begin(0, 1, 0, true));
+		EXPECT_TRUE(Pacer.ScheduleConnection(0, EWork::WAITING, 144, true));
+		Pacer.Submitted(0);
+		EXPECT_EQ(Pacer.WakeTime(0, true), time_freq() / 60);
+
+		// 工作线程比下一次网络轮询更早完成，第一批资源当场接手。
+		ASSERT_FALSE(Pacer.Begin(Ms, 1, 0, true));
+		EXPECT_TRUE(Pacer.ScheduleConnection(Ms, EWork::PREPARING, 144, false));
+		const auto Next = Pacer.WakeTime(Ms, true);
+		EXPECT_GT(Next, Ms);
+		EXPECT_LT(Next, 10 * Ms);
+		EXPECT_FALSE(Pacer.ScheduleConnection(Ms + 1000, EWork::PREPARING, 144, false));
+		EXPECT_EQ(Pacer.WakeTime(Ms + 1000, true), Next);
+		EXPECT_FALSE(Pacer.Begin(Next, 1, 0, true));
+		EXPECT_TRUE(Pacer.ScheduleConnection(Next, EWork::PREPARING, 144, false));
+
+		// 连接完成后，只保留原本的后台刷新时间。
+		EXPECT_FALSE(Pacer.ScheduleConnection(Next, EWork::NONE, 144, false));
+		EXPECT_EQ(Pacer.WakeTime(Next, true), time_freq());
+		EXPECT_TRUE(Pacer.Begin(time_freq(), 1, 0, true));
+	}
+
+	TEST(FramePacer, PreparationDoesNotDisplaceTheNextFrameOrReplayPastWork)
+	{
+		CFramePacer Pacer;
+		ASSERT_TRUE(Pacer.Begin(0, 30, 0, true));
+		Pacer.Submitted(0);
+		const auto RenderAt = Pacer.WakeTime(0, false);
+		ASSERT_FALSE(Pacer.Begin(RenderAt - Ms, 30, 0, true));
+		EXPECT_FALSE(Pacer.ScheduleConnection(RenderAt - Ms, EWork::PREPARING, 60, false));
+		EXPECT_EQ(Pacer.WakeTime(RenderAt - Ms, false), RenderAt);
+		EXPECT_TRUE(Pacer.Begin(RenderAt, 30, 0, true));
+		EXPECT_TRUE(Pacer.ScheduleConnection(RenderAt, EWork::PREPARING, 60, true));
+		Pacer.Submitted(RenderAt);
+		EXPECT_TRUE(Pacer.ScheduleConnection(RenderAt + 20 * Ms, EWork::PREPARING, 60, false));
+		EXPECT_GT(Pacer.WakeTime(RenderAt + 20 * Ms, false), RenderAt + 20 * Ms);
+	}
+
+	TEST(FramePacer, HiddenLoadingKeepsProgressAndRestoringUnlimitedFramesNeverSleeps)
+	{
+		CFramePacer Pacer;
+		EXPECT_TRUE(Pacer.Begin(0, 1, 0, false));
+		ASSERT_TRUE(Pacer.ScheduleConnection(0, EWork::PREPARING, 60, false));
+		const auto Next = Pacer.WakeTime(0, true);
+		EXPECT_LT(Next, time_freq() / 60);
+		EXPECT_FALSE(Pacer.Begin(Next, 1, 0, false));
+		EXPECT_TRUE(Pacer.ScheduleConnection(Next, EWork::PREPARING, 60, false));
+		for(auto Work : {EWork::PREPARING, EWork::WAITING, EWork::NONE})
+		{
+			EXPECT_TRUE(Pacer.Begin(Next, 0, 0, true));
+			EXPECT_TRUE(Pacer.ScheduleConnection(Next, Work, 60, true));
+			Pacer.Submitted(Next);
+			EXPECT_EQ(Pacer.WakeTime(Next, false), CFramePacer::NO_DEADLINE);
+		}
+	}
 }

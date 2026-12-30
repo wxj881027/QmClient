@@ -4845,7 +4845,6 @@ void CClient::Update()
 	m_QmPerfUpdatePumpMs = 0.0;
 	m_QmPerfUpdatePollMapLoadMs = 0.0;
 	m_QmPerfUpdateRedundancyMs = 0.0;
-	m_QmPerfUpdateResourcePrepareMs = 0.0;
 	m_QmPerfUpdateGameClientMs = 0.0;
 	m_QmPerfUpdateEditorMs = 0.0;
 	m_QmPerfUpdateServerBrowserMs = 0.0;
@@ -4942,7 +4941,6 @@ void CClient::Update()
 	else
 		UpdateUpstreamRedundancy(MainDrained);
 
-	m_QmPerfUpdateResourcePrepareMs = 0.0;
 	if(GameClient()->ConnectionResourcePreparationFailed())
 	{
 		DisconnectWithReason(gs_aMapResourcePreparationError);
@@ -5708,7 +5706,6 @@ void CClient::Run()
 	bool LastG = false;
 
 	CFramePacer Pacer;
-	int64_t NextHiddenLoadingStep = 0;
 #if defined(CONF_FAMILY_WINDOWS)
 	// 最低目标版本的 SDK 宏未公开 CREATE_WAITABLE_TIMER_HIGH_RESOLUTION。
 	constexpr DWORD HighResolution = 0x00000002;
@@ -5751,12 +5748,14 @@ void CClient::Run()
 	int TickDiagnosticUpdateCalls = 0;
 	double TickDiagnosticMaxUpdateMs = 0.0;
 	double TickDiagnosticSnapshotPredictMs = 0.0;
+	double TickDiagnosticResourceMs = 0.0;
 	double TickDiagnosticRenderMs = 0.0;
 	double TickDiagnosticSwapMs = 0.0;
 	double FrameAccumulatedUpdateMs = 0.0;
 	int FrameUpdateCalls = 0;
 	double FrameMaxUpdateMs = 0.0;
 	double FrameAccumulatedSnapshotPredictMs = 0.0;
+	double FrameResourcePrepareMs = 0.0;
 	double FrameAccumulatedRenderMs = 0.0;
 	int FrameBackendBusyLoops = 0;
 	int FrameRateLimitedLoops = 0;
@@ -5790,12 +5789,14 @@ void CClient::Run()
 			TickDiagnosticUpdateCalls = 0;
 			TickDiagnosticMaxUpdateMs = 0.0;
 			TickDiagnosticSnapshotPredictMs = 0.0;
+			TickDiagnosticResourceMs = 0.0;
 			TickDiagnosticRenderMs = 0.0;
 			TickDiagnosticSwapMs = 0.0;
 			FrameAccumulatedUpdateMs = 0.0;
 			FrameUpdateCalls = 0;
 			FrameMaxUpdateMs = 0.0;
 			FrameAccumulatedSnapshotPredictMs = 0.0;
+			FrameResourcePrepareMs = 0.0;
 			FrameAccumulatedRenderMs = 0.0;
 			FrameBackendBusyLoops = 0;
 			FrameRateLimitedLoops = 0;
@@ -6008,17 +6009,16 @@ void CClient::Run()
 			if(PerfEnabled && ClientUpdateMs >= 8.0)
 			{
 				const double AccountedMs = m_QmPerfUpdatePumpMs + m_QmPerfUpdatePollMapLoadMs + m_QmPerfUpdateRedundancyMs +
-							   m_QmPerfUpdateResourcePrepareMs + m_QmPerfUpdateGameClientMs + m_QmPerfUpdateEditorMs +
+							   m_QmPerfUpdateGameClientMs + m_QmPerfUpdateEditorMs +
 							   m_QmPerfLastSnapshotPredictMs + m_QmPerfUpdateServerBrowserMs + m_QmPerfUpdateDiscordSteamMs;
 				const double OtherMs = std::max(0.0, ClientUpdateMs - AccountedMs);
 				char aPayload[512];
 				str_format(aPayload, sizeof(aPayload),
-					"event=update_spike_detail total_ms=%.3f pump_ms=%.3f poll_map_load_ms=%.3f redundancy_ms=%.3f resource_prepare_ms=%.3f gameclient_ms=%.3f editor_ms=%.3f snapshot_predict_ms=%.3f serverbrowser_ms=%.3f discord_steam_ms=%.3f other_ms=%.3f state=%d editor=%d",
+					"event=update_spike_detail total_ms=%.3f pump_ms=%.3f poll_map_load_ms=%.3f redundancy_ms=%.3f gameclient_ms=%.3f editor_ms=%.3f snapshot_predict_ms=%.3f serverbrowser_ms=%.3f discord_steam_ms=%.3f other_ms=%.3f state=%d editor=%d",
 					ClientUpdateMs,
 					m_QmPerfUpdatePumpMs,
 					m_QmPerfUpdatePollMapLoadMs,
 					m_QmPerfUpdateRedundancyMs,
-					m_QmPerfUpdateResourcePrepareMs,
 					m_QmPerfUpdateGameClientMs,
 					m_QmPerfUpdateEditorMs,
 					m_QmPerfLastSnapshotPredictMs,
@@ -6044,7 +6044,8 @@ void CClient::Run()
 			bool AsyncRenderOld = g_Config.m_GfxAsyncRenderOld;
 			// 后台节拍按模式解析：跟随显示器 / 自定义 cl_refresh_rate_inactive / 不限。
 			// 每帧重算，切换模式或显示器刷新率变化后无需重启；前台限帧更低时沿用前台值。
-			const int InactiveRefreshRate = QmResolveBackgroundRefreshRate(QmBackgroundRefreshModeFromConfig(g_Config.m_QmBackgroundRefreshMode), g_Config.m_ClRefreshRateInactive, Graphics()->ScreenRefreshRate(), g_Config.m_ClRefreshRate);
+			const int DisplayRate = Graphics()->ScreenRefreshRate();
+			const int InactiveRefreshRate = QmResolveBackgroundRefreshRate(QmBackgroundRefreshModeFromConfig(g_Config.m_QmBackgroundRefreshMode), g_Config.m_ClRefreshRateInactive, DisplayRate, g_Config.m_ClRefreshRate);
 			Inactive = InactiveRefreshRate > 0 && !m_pGraphics->WindowActive();
 			const int RefreshRate = Inactive ? InactiveRefreshRate : g_Config.m_ClRefreshRate;
 			int GfxRefreshRate = g_Config.m_GfxRefreshRate;
@@ -6086,23 +6087,23 @@ void CClient::Run()
 				FrameRateLimitedLoops += !RenderDue;
 			}
 
-			if(BackendReady && RenderDue && (IsRenderActive || State() == IClient::STATE_LOADING))
+			using EConnectionWork = CFramePacer::EConnectionWork;
+			EConnectionWork Work = EConnectionWork::NONE;
+			if(State() == IClient::STATE_CONNECTING || State() == IClient::STATE_LOADING)
+				Work = GameClient()->ConnectionResourcePreparationPending() ? EConnectionWork::PREPARING : EConnectionWork::WAITING;
+			const bool Submitting = IsRenderActive && BackendReady && RenderDue;
+			if(Pacer.ScheduleConnection(Now, Work, DisplayRate, Submitting))
 			{
-				// 只在准备提交渲染帧时推进资源。最小化时仍按显示周期推进连接。
-				if(IsRenderActive || Now >= NextHiddenLoadingStep)
-				{
-					CPerfTimer ResourcePrepareTimer(PerfEnabled);
-					GameClient()->OnConnectionResourceUpdate();
-					m_QmPerfUpdateResourcePrepareMs = ResourcePrepareTimer.ElapsedMs();
-					NextHiddenLoadingStep = Now + time_freq() / std::max(60, Graphics()->ScreenRefreshRate());
-				}
+				CPerfTimer ResourcePrepareTimer(m_QmPerfFileLoggerActive);
+				GameClient()->OnConnectionResourceUpdate();
+				if(m_QmPerfFileLoggerActive)
+					FrameResourcePrepareMs += ResourcePrepareTimer.ElapsedMs();
 			}
-			if(IsRenderActive && BackendReady && RenderDue)
+			if(Submitting)
 			{
 				if(PerfEnabled)
 				{
 					m_PerfRenderLimit = Pacer.RenderRate();
-					const int DisplayRate = Graphics()->ScreenRefreshRate();
 					if(g_Config.m_GfxVsync && DisplayRate > 0 && (m_PerfRenderLimit == 0 || DisplayRate < m_PerfRenderLimit))
 						m_PerfRenderLimit = DisplayRate;
 				}
@@ -6349,6 +6350,7 @@ void CClient::Run()
 					const int IntervalUpdateCalls = FrameUpdateCalls;
 					const double IntervalMaxUpdateMs = FrameMaxUpdateMs;
 					const double IntervalSnapshotPredictMs = FrameAccumulatedSnapshotPredictMs;
+					const double IntervalResourcePrepareMs = std::exchange(FrameResourcePrepareMs, 0.0);
 					const double IntervalRenderMs = FrameAccumulatedRenderMs;
 					const double IntervalSwapMs = MainThreadSwapMs;
 					const int BackendBusyLoops = std::exchange(FrameBackendBusyLoops, 0);
@@ -6367,12 +6369,13 @@ void CClient::Run()
 						char aPayload[1024];
 						const bool HasSnapshot = CurrentState == IClient::STATE_ONLINE && m_aSnapshotStreams[Conn].LastTime() > 0;
 						str_format(aPayload, sizeof(aPayload),
-							"event=slow_frame_diag frame_ms=%.3f update_ms=%.3f update_calls=%d update_max_ms=%.3f snapshot_predict_ms=%.3f render_ms=%.3f swap_ms=%.3f state=%d editor=%d game_tick=%d prev_game_tick=%d pred_tick=%d intra_tick=%.4f pred_intra_tick=%.4f game_tick_time_ms=%.3f prediction_lead_ms=%.3f prediction_margin_ms=%.3f monotonic_ms=%.3f snapshot_age_ms=%.3f snapshot_tick=%d snapshot_delivery_stalled=%d max_pump_gap_ms=%.3f backend_busy_loops=%d rate_limited_loops=%d idle_wait_ms=%.3f window_active=%d inactive_throttle=%d render_limit=%d previous_submit_frame=%" PRIu64,
+							"event=slow_frame_diag frame_ms=%.3f update_ms=%.3f update_calls=%d update_max_ms=%.3f snapshot_predict_ms=%.3f resource_prepare_ms=%.3f render_ms=%.3f swap_ms=%.3f state=%d editor=%d game_tick=%d prev_game_tick=%d pred_tick=%d intra_tick=%.4f pred_intra_tick=%.4f game_tick_time_ms=%.3f prediction_lead_ms=%.3f prediction_margin_ms=%.3f monotonic_ms=%.3f snapshot_age_ms=%.3f snapshot_tick=%d snapshot_delivery_stalled=%d max_pump_gap_ms=%.3f backend_busy_loops=%d rate_limited_loops=%d idle_wait_ms=%.3f window_active=%d inactive_throttle=%d render_limit=%d previous_submit_frame=%" PRIu64,
 							FrameMs,
 							IntervalUpdateMs,
 							IntervalUpdateCalls,
 							IntervalMaxUpdateMs,
 							IntervalSnapshotPredictMs,
+							IntervalResourcePrepareMs,
 							IntervalRenderMs,
 							IntervalSwapMs,
 							CurrentState,
@@ -6399,6 +6402,7 @@ void CClient::Run()
 					TickDiagnosticUpdateCalls += IntervalUpdateCalls;
 					TickDiagnosticMaxUpdateMs = std::max(TickDiagnosticMaxUpdateMs, IntervalMaxUpdateMs);
 					TickDiagnosticSnapshotPredictMs += IntervalSnapshotPredictMs;
+					TickDiagnosticResourceMs += IntervalResourcePrepareMs;
 					TickDiagnosticRenderMs += IntervalRenderMs;
 					TickDiagnosticSwapMs += IntervalSwapMs;
 					if(LastTickDiagnosticTime == 0)
@@ -6410,7 +6414,7 @@ void CClient::Run()
 						const int PredTickDelta = LastTickDiagnosticState == CurrentState && LastTickDiagnosticPredTick >= 0 && CurrentState == IClient::STATE_ONLINE ? PredTick - LastTickDiagnosticPredTick : -1;
 						char aPayload[640];
 						str_format(aPayload, sizeof(aPayload),
-							"event=render_tick_sample interval_ms=%.1f render_frames=%d max_frame_ms=%.3f update_ms=%.3f update_calls=%d max_update_ms=%.3f snapshot_predict_ms=%.3f render_ms=%.3f swap_ms=%.3f state=%d editor=%d game_tick=%d game_tick_delta=%d prev_game_tick=%d pred_tick=%d pred_tick_delta=%d intra_tick=%.4f pred_intra_tick=%.4f game_tick_time_ms=%.3f prediction_lead_ms=%.3f prediction_margin_ms=%.3f",
+							"event=render_tick_sample interval_ms=%.1f render_frames=%d max_frame_ms=%.3f update_ms=%.3f update_calls=%d max_update_ms=%.3f snapshot_predict_ms=%.3f resource_prepare_ms=%.3f render_ms=%.3f swap_ms=%.3f state=%d editor=%d game_tick=%d game_tick_delta=%d prev_game_tick=%d pred_tick=%d pred_tick_delta=%d intra_tick=%.4f pred_intra_tick=%.4f game_tick_time_ms=%.3f prediction_lead_ms=%.3f prediction_margin_ms=%.3f",
 							SampleIntervalMs,
 							TickDiagnosticFrameCount,
 							TickDiagnosticFrameMsMax,
@@ -6418,6 +6422,7 @@ void CClient::Run()
 							TickDiagnosticUpdateCalls,
 							TickDiagnosticMaxUpdateMs,
 							TickDiagnosticSnapshotPredictMs,
+							TickDiagnosticResourceMs,
 							TickDiagnosticRenderMs,
 							TickDiagnosticSwapMs,
 							CurrentState,
@@ -6443,6 +6448,7 @@ void CClient::Run()
 						TickDiagnosticUpdateCalls = 0;
 						TickDiagnosticMaxUpdateMs = 0.0;
 						TickDiagnosticSnapshotPredictMs = 0.0;
+						TickDiagnosticResourceMs = 0.0;
 						TickDiagnosticRenderMs = 0.0;
 						TickDiagnosticSwapMs = 0.0;
 					}

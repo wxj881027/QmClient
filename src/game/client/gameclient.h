@@ -988,6 +988,7 @@ public:
 	// hooks
 	void OnConnected() override;
 	void OnConnectionResourceUpdate() override;
+	bool ConnectionResourcePreparationPending() const override { return m_ConnectionResourcePreparation.Pending(); }
 	bool ConnectionResourcePreparationFailed() const override { return m_ConnectionResourcePreparation.Failed(); }
 	void OnMapLoadStart() override;
 	bool IsPreparingDemoMap() const;

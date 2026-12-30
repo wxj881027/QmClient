@@ -3,6 +3,8 @@
 
 #include <base/time.h>
 
+#include <engine/shared/qm_loading_frame_budget.h>
+
 #include <algorithm>
 #include <cstdint>
 #include <limits>
@@ -65,6 +67,18 @@ class CFramePacer
 	bool m_Visible = false;
 
 public:
+	enum class EConnectionWork
+	{
+		NONE,
+		WAITING,
+		PREPARING,
+	};
+
+private:
+	int64_t m_ConnectionAt = NO_DEADLINE;
+	EConnectionWork m_ConnectionWork = EConnectionWork::NONE;
+
+public:
 	static constexpr int64_t NO_DEADLINE = std::numeric_limits<int64_t>::max();
 
 	// 只控制主循环何时最晚醒来，不阻止提早收到的按键或网络包生效。
@@ -83,15 +97,51 @@ public:
 
 	int RenderRate() const { return m_Render.Rate(); }
 
+	// 地图工作与展示分开计时。渲染时沿用原有切片；低帧率时也能在两帧之间继续准备。
+	// 网络或输入额外唤醒主循环时不重复领取同一片时间，也不推进绘制相位。
+	[[nodiscard]] bool ScheduleConnection(int64_t Now, EConnectionWork Work, int DisplayRate, bool Submitting)
+	{
+		// 无限帧的前台主循环没有休眠截止时间，不能因进服产生一个新的限帧器。
+		if(Work == EConnectionWork::NONE || (m_Visible && !m_Render.Rate()))
+		{
+			m_ConnectionWork = EConnectionWork::NONE;
+			m_ConnectionAt = NO_DEADLINE;
+			return Submitting;
+		}
+		const bool Changed = Work != m_ConnectionWork;
+		m_ConnectionWork = Work;
+		if(!Changed && !Submitting && Now < m_ConnectionAt)
+			return false;
+
+		// 后台即使只绘制 1 Hz，握手、收包和工作线程的完成通知也需要及时处理。
+		if(Work == EConnectionWork::WAITING)
+		{
+			m_ConnectionAt = Now + time_freq() / 60;
+			return Submitting;
+		}
+
+		const auto Budget = QmLoadingFrameBudget(DisplayRate).m_Resources.count();
+		// 不在即将绘制前再插入一整个切片。后端忙时保留到期帧，不在后台反复空转。
+		if(!Submitting && m_Visible && m_Render.At() > Now && m_Render.At() - Now <= Budget)
+		{
+			m_ConnectionAt = m_Render.At();
+			return false;
+		}
+		// 不追赶因加载超时而错过的切片。两次准备之间为输入、网络和其他任务留出时间。
+		m_ConnectionAt = Now + std::max<int64_t>(time_freq() / 1000, Budget * 2);
+		return true;
+	}
+
 	void Submitted(int64_t Now) { m_Render.Advance(Now); }
 
 	[[nodiscard]] int64_t WakeTime(int64_t Now, bool Inactive) const
 	{
 		// 后台已有更新上限，图形线程长时间占用时也不空转。再次激活会立即看到待提交帧。
 		if(!m_Visible || (Inactive && m_Render.Due(Now)))
-			return m_Update.At();
+			return !m_Update.Rate() ? NO_DEADLINE : std::min(m_ConnectionAt, m_Update.At());
 		// 同频时只保留实际绘制的相位，长时间占用后不为已经错开的旧节拍再唤醒一次。
-		return m_Render.Rate() == m_Update.Rate() ? m_Render.At() : std::min(m_Update.At(), m_Render.At());
+		const int64_t NextFrame = m_Render.Rate() == m_Update.Rate() ? m_Render.At() : std::min(m_Update.At(), m_Render.At());
+		return std::min(m_ConnectionAt, NextFrame);
 	}
 };
 
