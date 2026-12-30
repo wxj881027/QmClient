@@ -443,6 +443,8 @@ private:
 	EPredictionReuse m_PredictionReuse = EPredictionReuse::NONE;
 	int m_ResumeSourceTick = 0;
 	uint64_t m_CopyCollisionRevision = 0;
+	void TrackContactEvent(const CPredictedEvent &Event, const CPredictedEvent *pPrevious);
+	std::optional<uint64_t> m_ContactHistory;
 	uint64_t m_SyncedEvents = 0;
 	uint64_t m_ParentEvents = 0;
 	void SyncPredictedEvents(CGameWorld &From);

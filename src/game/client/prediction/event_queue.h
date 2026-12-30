@@ -78,6 +78,8 @@ class CPredictedEventQueue
 
 	std::vector<CPredictedEvent> m_vEvents;
 	uint64_t m_Revision = 0;
+	// 追加和正常播放只推进队列。丢弃、改写或替换历史会让已经确认的播放依据失效。
+	uint64_t m_HistoryRevision = 0;
 	mutable SWindow m_Window;
 	mutable bool m_Dirty = false;
 
@@ -97,6 +99,7 @@ class CPredictedEventQueue
 	void Changed(bool Timing = true)
 	{
 		++m_Revision;
+		++m_HistoryRevision;
 		m_Dirty |= Timing;
 	}
 
@@ -128,6 +131,7 @@ class CPredictedEventQueue
 	void CopiedFrom(const CPredictedEventQueue &Other)
 	{
 		++m_Revision;
+		++m_HistoryRevision;
 		m_Window = Other.m_Window;
 		m_Dirty = Other.m_Dirty;
 	}
@@ -157,7 +161,8 @@ class CPredictedEventQueue
 			if(Write)
 				Next.m_LastTick = m_vEvents[Write - 1].m_Tick;
 		}
-		Changed();
+		++m_Revision;
+		m_Dirty = true;
 		for(size_t Read = Write; Read < m_vEvents.size(); ++Read)
 		{
 			auto &Event = m_vEvents[Read];
@@ -181,6 +186,8 @@ class CPredictedEventQueue
 				m_vEvents[Write] = Event;
 			++Write;
 		}
+		if(Write != m_vEvents.size())
+			++m_HistoryRevision;
 		m_vEvents.erase(m_vEvents.begin() + Write, m_vEvents.end());
 		m_Window = Next;
 		m_Dirty = false;
@@ -215,6 +222,8 @@ public:
 		std::swap(m_Dirty, Other.m_Dirty);
 		++m_Revision;
 		++Other.m_Revision;
+		++m_HistoryRevision;
+		++Other.m_HistoryRevision;
 	}
 
 	void Clear()
@@ -225,6 +234,7 @@ public:
 		m_Window = {};
 		m_Dirty = false;
 		++m_Revision;
+		++m_HistoryRevision;
 	}
 
 	bool Append(const CPredictedEvent &Event)

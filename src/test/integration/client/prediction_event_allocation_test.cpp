@@ -305,6 +305,245 @@ TEST_F(PredictionEventAllocation, ClaimingTheLastPendingMovementSoundAllowsResum
 	EXPECT_TRUE(m_World.m_PredictedEvents.Entries()[1].m_Handled);
 }
 
+TEST_F(PredictionEventAllocation, HandledHammerPressResumesWithoutReplayingAndTheNextPressStillPlays)
+{
+	CPredictionTestWorld Regular;
+	const auto Swing = [&](int Fire) {
+		Regular.CreatePredictedSound(vec2(10, 20), SOUND_HAMMER_FIRE, 3, Fire);
+		Regular.CreatePredictedHammerHitEvent(vec2(26, 20), 3, 4, Fire);
+	};
+	int Sounds = 0;
+	int Hits = 0;
+	const auto Play = [&](int Fire) {
+		Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [&](const auto &Event) {
+			EXPECT_EQ(Event.m_Id, 3);
+			EXPECT_EQ(Event.m_HammerFire, Fire);
+			if(Event.m_EventId == NETEVENTTYPE_SOUNDWORLD)
+			{
+				EXPECT_EQ(Event.m_ExtraInfo, SOUND_HAMMER_FIRE);
+				++Sounds;
+			}
+			else
+			{
+				EXPECT_EQ(Event.m_EventId, NETEVENTTYPE_HAMMERHIT);
+				EXPECT_EQ(Event.m_ExtraInfo, 4);
+				++Hits;
+			}
+			return true;
+		});
+	};
+
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	Swing(7);
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	Play(7);
+	ASSERT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	ASSERT_EQ(m_World.m_PredictedEvents.Entries().size(), 2u);
+	EXPECT_EQ(Sounds, 1);
+	EXPECT_EQ(Hits, 1);
+
+	// 同一份输入完整重演后，挥锤和命中都应保留原来的播放记录。
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	Swing(7);
+	Play(7);
+	ASSERT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	EXPECT_EQ(Sounds, 1);
+	EXPECT_EQ(Hits, 1);
+
+	Regular.m_GameTick += SERVER_TICK_SPEED / 2;
+	Swing(9);
+	Play(9);
+	ASSERT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	EXPECT_EQ(Sounds, 2);
+	EXPECT_EQ(Hits, 2);
+	EXPECT_EQ(m_World.m_PredictedEvents.Entries().size(), 4u);
+}
+
+TEST_F(PredictionEventAllocation, PlayerHookResumesOnlyAfterPlaybackAndKeepsItsOwnerOnReplay)
+{
+	CPredictionTestWorld Regular;
+	int Played = 0;
+	const auto Play = [&](const auto &Event) {
+		EXPECT_EQ(Event.m_EventId, NETEVENTTYPE_SOUNDWORLD);
+		EXPECT_EQ(Event.m_ExtraInfo, SOUND_HOOK_ATTACH_PLAYER);
+		EXPECT_EQ(Event.m_Id, 3);
+		++Played;
+		return true;
+	};
+	for(int Replay = 0; Replay < 2; ++Replay)
+	{
+		SCOPED_TRACE(Replay);
+		ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+		++Regular.m_GameTick;
+		Regular.CreatePredictedSound(vec2(10, 20), SOUND_HOOK_ATTACH_PLAYER, 3);
+		if(Replay == 0)
+			EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+		Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, Play);
+		ASSERT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+		EXPECT_EQ(Played, 1);
+		ASSERT_EQ(m_World.m_PredictedEvents.Entries().size(), 1u);
+		EXPECT_TRUE(m_World.m_PredictedEvents.Entries().front().m_Handled);
+		EXPECT_EQ(m_World.m_PredictedEvents.Entries().front().m_Id, 3);
+	}
+}
+
+TEST_F(PredictionEventAllocation, FilteredSwingRequiresReplayButKeepsTheHitPlayedOnTheSameTick)
+{
+	CPredictionTestWorld Regular;
+	const auto Swing = [&] {
+		Regular.CreatePredictedSound(vec2(10, 20), SOUND_HAMMER_FIRE, 3, 7);
+		Regular.CreatePredictedHammerHitEvent(vec2(26, 20), 3, 4, 7);
+	};
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	Swing();
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [](const auto &Event) {
+		return Event.m_EventId != NETEVENTTYPE_SOUNDWORLD;
+	});
+	ASSERT_EQ(Regular.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_EQ(Regular.m_PredictedEvents.Entries().front().m_EventId, NETEVENTTYPE_HAMMERHIT);
+	EXPECT_TRUE(Regular.m_PredictedEvents.Entries().front().m_Handled);
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+
+	// 重新允许声音时，完整重演只补上之前被过滤的挥锤声。
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	Swing();
+	int Played = 0;
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [&](const auto &Event) {
+		EXPECT_EQ(Event.m_EventId, NETEVENTTYPE_SOUNDWORLD);
+		EXPECT_EQ(Event.m_ExtraInfo, SOUND_HAMMER_FIRE);
+		++Played;
+		return true;
+	});
+	EXPECT_EQ(Played, 1);
+	EXPECT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+}
+
+TEST_F(PredictionEventAllocation, EarlierAnonymousHookConfirmationSuppressesPlaybackButRequiresReplay)
+{
+	CPredictionTestWorld Regular;
+	const vec2 Pos(10, 20);
+	CGameWorld::CPredictedEvent Server(NETEVENTTYPE_SOUNDWORLD, Pos, -1, m_World.GameTick() + 1, SOUND_HOOK_ATTACH_PLAYER);
+	Server.m_Handled = true;
+	Server.m_ServerConfirmed = true;
+	ASSERT_TRUE(Regular.TryAppendPredictedEvent(Server));
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	Regular.CreatePredictedSound(Pos, SOUND_HOOK_ATTACH_PLAYER, 3);
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [](const auto &) {
+		ADD_FAILURE() << "Already played by the snapshot";
+		return true;
+	});
+	ASSERT_EQ(Regular.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_EQ(Regular.m_PredictedEvents.Entries().front().m_Id, 3);
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+}
+
+TEST_F(PredictionEventAllocation, DeletingHandledHookHistoryCannotBeMaskedByAnotherPlayedHook)
+{
+	CPredictionTestWorld Regular;
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	Regular.CreatePredictedSound(vec2(10, 20), SOUND_HOOK_ATTACH_PLAYER, 3);
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [](const auto &) { return true; });
+	ASSERT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	Regular.m_PredictedEvents.DropThrough(Regular.GameTick());
+	ASSERT_TRUE(Regular.m_PredictedEvents.Entries().empty());
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	++Regular.m_GameTick;
+	Regular.CreatePredictedSound(vec2(10, 20), SOUND_HOOK_ATTACH_PLAYER, 4);
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [](const auto &) { return true; });
+	ASSERT_EQ(Regular.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+}
+
+TEST_F(PredictionEventAllocation, SnapshotCorrectionInvalidatesAnAlreadyPlayedHammerHit)
+{
+	CPredictionTestWorld Regular;
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	Regular.CreatePredictedHammerHitEvent(vec2(26, 20), 3, 4, 7);
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [](const auto &) { return true; });
+	ASSERT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+
+	bool Unplayed = true;
+	const vec2 Corrected(28, 20);
+	ASSERT_TRUE(Regular.CheckPredictedHammerHitHandled(
+		{NETEVENTTYPE_HAMMERHIT, Corrected, 3, Regular.GameTick(), 4}, &Unplayed));
+	EXPECT_FALSE(Unplayed);
+	ASSERT_EQ(Regular.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_EQ(Regular.m_PredictedEvents.Entries().front().m_Pos, Corrected);
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+}
+
+TEST_F(PredictionEventAllocation, HammerCorrectionOnReplayDoesNotReopenPlaybackOrAllowResume)
+{
+	CPredictionTestWorld Regular;
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	const vec2 Pos(26, 20);
+	Regular.CreatePredictedHammerHitEvent(Pos, 3, 4, 7);
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [](const auto &) { return true; });
+	ASSERT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+
+	// 分别修正位置和时间，两个分支都仍然对应同一次按下。
+	for(int Delta : {0, 1})
+	{
+		SCOPED_TRACE(Delta);
+		ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+		Regular.m_GameTick += 1 + Delta;
+		Regular.CreatePredictedHammerHitEvent(Delta == 0 ? vec2(28, 20) : Pos, 3, 4, 7);
+		ASSERT_EQ(Regular.m_PredictedEvents.Entries().size(), 1u);
+		const auto &Hit = Regular.m_PredictedEvents.Entries().front();
+		EXPECT_TRUE(Hit.m_Handled);
+		EXPECT_EQ(Hit.m_Pos, Pos);
+		EXPECT_EQ(Hit.m_Tick, m_World.GameTick() + 1);
+		EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	}
+}
+
+TEST_F(PredictionEventAllocation, HammerWithoutPressCounterStillRequiresReplayAfterPlayback)
+{
+	CPredictionTestWorld Regular;
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	Regular.CreatePredictedHammerHitEvent(vec2(26, 20), 3, 4);
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [](const auto &) { return true; });
+	ASSERT_EQ(Regular.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_TRUE(Regular.m_PredictedEvents.Entries().front().m_Handled);
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+}
+
+TEST_F(PredictionEventAllocation, FailedContactAllocationRequiresReplayEvenAfterAnotherContactPlays)
+{
+	CPredictionTestWorld Regular;
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	const vec2 Pos(26, 20);
+	const auto Result = FailAllocation([&] { Regular.CreatePredictedHammerHitEvent(Pos, 3, 4, 7); });
+	ExpectFailureContained(Result);
+	ASSERT_TRUE(Regular.m_PredictedEvents.Entries().empty());
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	Regular.CreatePredictedSound(Pos, SOUND_HOOK_ATTACH_PLAYER, 3);
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [](const auto &) { return true; });
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	Regular.CreatePredictedHammerHitEvent(Pos, 3, 4, 7);
+	int Played = 0;
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [&](const auto &Event) {
+		EXPECT_EQ(Event.m_EventId, NETEVENTTYPE_HAMMERHIT);
+		++Played;
+		return true;
+	});
+	EXPECT_EQ(Played, 1);
+	EXPECT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+}
+
 TEST_F(PredictionEventAllocation, ExplosionFailureDoesNotEscape)
 {
 	const auto Result = FailAllocation([&] { m_World.CreatePredictedExplosionEvent(vec2(10, 20), 700, 5); });

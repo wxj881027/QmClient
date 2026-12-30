@@ -1850,8 +1850,9 @@ bool CGameWorld::CanResumePrediction(const CGameWorld &From, int TickSpeed) cons
 {
 	if(m_FastInputFork || !HasCurrentPredictionSource(From))
 		return false;
-	// 过期记录可能刚在末 tick 被处理，下次完整重演会删除，不能直接跳过。
-	return m_PredictedEvents.CanResume(GameTick(), TickSpeed);
+	// 未播放、被过滤或已校正的接触仍要重演。完整保留的声音和锤花才允许跳过。
+	return (!m_ContactHistory || *m_ContactHistory == m_PredictedEvents.m_HistoryRevision) &&
+	       m_PredictedEvents.CanResume(GameTick(), TickSpeed);
 }
 
 void CGameWorld::SyncPredictedEvents(CGameWorld &From)
@@ -2465,6 +2466,7 @@ void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWo
 			m_aFreeSlots[Type].Trim(std::clamp<size_t>(m_aEntities[Type].m_Count, MIN_BATCH_COUNT, MAX_CLIENTS));
 	m_IsValidCopy = pParent != nullptr;
 	m_FastInputFork = Copy.m_Mode == ECopyMode::FAST_INPUT;
+	m_ContactHistory.reset();
 	m_PredictionReuse = (Copy.m_Mode == ECopyMode::LINKED_KEEP_EVENTS || m_FastInputFork) ? EPredictionReuse::COMPLETE : EPredictionReuse::NONE;
 	m_ResumeSourceTick = From.GameTick();
 	m_CopyCollisionRevision = m_pCollision ? m_pCollision->PredictionRevision() : 0;
@@ -2688,6 +2690,28 @@ bool CGameWorld::TryAppendPredictedEvent(const CPredictedEvent &Event) noexcept
 	return m_PredictedEvents.TryAppend(Event);
 }
 
+void CGameWorld::TrackContactEvent(const CPredictedEvent &Event, const CPredictedEvent *pPrevious)
+{
+	if(m_PredictionReuse == EPredictionReuse::NONE)
+		return;
+
+	// 只认带明确来源和按下计数的锤击，以及直接挂人的声音。同一输入再次模拟时，
+	// 完全相同的记录不会再触发回调。匿名确认、跨拍匹配和位置修正仍走完整重演。
+	const bool Sound = Event.m_EventId == NETEVENTTYPE_SOUNDWORLD;
+	const bool Hit = Event.m_EventId == NETEVENTTYPE_HAMMERHIT && in_range(Event.m_ExtraInfo, MAX_CLIENTS - 1);
+	const bool Hammer = Event.m_HammerFire >= 0 && (Hit || (Sound && Event.m_ExtraInfo == SOUND_HAMMER_FIRE));
+	const bool Hook = Sound && Event.m_ExtraInfo == SOUND_HOOK_ATTACH_PLAYER;
+	if(m_FastInputFork || !in_range(Event.m_Id, MAX_CLIENTS - 1) || (!Hammer && !Hook) || Event.m_ServerConfirmed ||
+		(pPrevious && (pPrevious->m_ServerConfirmed || pPrevious->m_Id != Event.m_Id || pPrevious->m_Tick != Event.m_Tick ||
+				      pPrevious->m_HammerFire != Event.m_HammerFire || pPrevious->m_Pos != Event.m_Pos)))
+	{
+		m_PredictionReuse = EPredictionReuse::NONE;
+		return;
+	}
+	if(!m_ContactHistory)
+		m_ContactHistory = m_PredictedEvents.m_HistoryRevision;
+}
+
 void CGameWorld::CreatePredictedEvent(const CPredictedEvent &NewEvent)
 {
 	// 只认世界配置：cl_predict_events 与服务器的 PREDICT_EVENTS 能力已经在
@@ -2695,13 +2719,14 @@ void CGameWorld::CreatePredictedEvent(const CPredictedEvent &NewEvent)
 	// 这个开关（分支不消费服务器事件），这里再查一遍全局配置会把它挡掉。
 	if(!NewEvent.HasValidPosition() || !m_WorldConfig.m_PredictEvents)
 		return;
-	// 即使重复事件被队列去重，重演时仍可能重新匹配、修正或触发回调。
-	m_PredictionReuse = EPredictionReuse::NONE;
-
 	auto *pFound = m_PredictedEvents.FindSince(static_cast<int64_t>(NewEvent.m_Tick) - QM_HAMMER_CORRECTION_TICKS,
 		[&](const CPredictedEvent &Event) { return QmPredictedEventMatchesForCreation(Event, NewEvent); });
+	TrackContactEvent(NewEvent, pFound);
 	if(!pFound)
-		(void)m_PredictedEvents.TryAppend(NewEvent);
+	{
+		if(!m_PredictedEvents.TryAppend(NewEvent))
+			m_PredictionReuse = EPredictionReuse::NONE;
+	}
 	else if(NewEvent.m_EventId == NETEVENTTYPE_SOUNDWORLD && pFound->m_ServerConfirmed && pFound->m_Id < 0 && NewEvent.m_Id >= 0)
 	{
 		// 快照先发声时，只有第一份匹配的预测可以认领这条匿名记录。
@@ -2807,8 +2832,6 @@ void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id, int TargetId, i
 	// 同上：世界配置已经包含用户开关，分支世界可以独立决定是否预测事件。
 	if(!m_WorldConfig.m_PredictEvents)
 		return;
-	m_PredictionReuse = EPredictionReuse::NONE;
-
 	CPredictedEvent Event(NETEVENTTYPE_HAMMERHIT, Pos, Id, GameTick(), TargetId);
 	Event.m_VisualOwner = Id;
 	Event.m_HammerFire = HammerFire;
@@ -2818,6 +2841,7 @@ void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id, int TargetId, i
 	if(auto *pFound = m_PredictedEvents.FindSince(static_cast<int64_t>(Event.m_Tick) - QM_HAMMER_CORRECTION_TICKS,
 		   [&](const CPredictedEvent &Existing) { return QmPredictedHammerHitMatchesForCreation(Existing, Event); }))
 	{
+		TrackContactEvent(Event, pFound);
 		// 已播放的粒子保留原位置，以便快照确认时找到对应的命中。
 		if(!pFound->m_Handled && pFound->m_Pos != Event.m_Pos)
 		{
