@@ -53,6 +53,59 @@ TEST(QmAxiomLoginReply, UnrecognizedTokenOrCredentialErrorsRemainUnrelated)
 	}
 }
 
+TEST(QmAxiomLoginReply, LocalNameChangeConfirmsLoginWithoutSuccessText)
+{
+	SQmAxiomLocalNameObservation Observation;
+	SQmAxiomAutoLoginState State;
+	QmMarkAxiomAutoLoginAttempt(State, 1000, 1000);
+	EXPECT_FALSE(Observation.Observe("server-unlogged-placeholder"));
+	EXPECT_FALSE(Observation.Observe("server-unlogged-placeholder"));
+	EXPECT_TRUE(Observation.Observe("RegisteredAccount"));
+	EXPECT_TRUE(QmApplyAxiomObservedNameLogin(State, Observation, 1003, 1000));
+	EXPECT_TRUE(State.m_Succeeded);
+	EXPECT_FALSE(State.m_WaitingReply);
+	EXPECT_EQ(State.m_NextTryTick, 0);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+	EXPECT_FALSE(QmApplyAxiomObservedNameLogin(State, Observation, 1004, 1000));
+}
+
+TEST(QmAxiomLoginReply, ServerNameChangeBeforeLoginAttemptMarksSucceeded)
+{
+	SQmAxiomLocalNameObservation Observation;
+	SQmAxiomAutoLoginState State;
+	EXPECT_FALSE(Observation.Observe("placeholder"));
+	EXPECT_TRUE(Observation.Observe("Account"));
+	EXPECT_TRUE(QmApplyAxiomObservedNameLogin(State, Observation, 1001, 1000));
+	EXPECT_TRUE(State.m_Succeeded);
+	EXPECT_EQ(State.m_Attempts, 0);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+}
+
+TEST(QmAxiomLoginReply, LoginCompletedBeforeAutoLoginEnabledNeedsNoPasswordRequest)
+{
+	SQmAxiomLocalNameObservation Observation;
+	EXPECT_FALSE(Observation.Observe("未登录占位"));
+	// 本地配置名与账号名相同时也应只依赖服务器占位名到账号名的变化。
+	EXPECT_TRUE(Observation.Observe("Player"));
+	// 玩家在已经登录后才打开自动登录开关：自动登录状态为初始值，不应再发 /login。
+	SQmAxiomAutoLoginState State;
+	EXPECT_TRUE(QmApplyAxiomObservedNameLogin(State, Observation, 1000, 1000));
+	EXPECT_TRUE(State.m_Succeeded);
+	EXPECT_EQ(State.m_Attempts, 0);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+}
+
+TEST(QmAxiomLoginReply, ConnectionObservationResetsForNewServerConnection)
+{
+	SQmAxiomLocalNameObservation Observation;
+	EXPECT_FALSE(Observation.Observe("placeholder-a"));
+	EXPECT_TRUE(Observation.Observe("account-a"));
+	Observation = {};
+	EXPECT_FALSE(Observation.Observe("placeholder-b"));
+	EXPECT_FALSE(Observation.m_Changed);
+	EXPECT_TRUE(Observation.Observe("account-b"));
+}
+
 TEST(QmAxiomLoginReply, LateCredentialFailureStopsAnAlreadyScheduledRetry)
 {
 	SQmAxiomAutoLoginState State;
