@@ -96,10 +96,10 @@ inline unsigned int GraphicsQuadFirstIndex(const void *pOffset)
 	return static_cast<unsigned int>(reinterpret_cast<uintptr_t>(pOffset) / sizeof(unsigned int));
 }
 
-// 回调同步消费暂存区，不能修改源容器；提交失败继续传播，不重放已提交前缀。
-template<typename TQuads, typename TVertex, size_t Capacity, typename TTransform, typename TSubmit>
+// 每批单独取得写入地址。提交可能切换命令缓冲，后续批次不能沿用先前的指针。
+template<size_t Capacity, typename TQuads, typename TPrepare, typename TTransform, typename TSubmit>
 bool StreamGraphicsQuads(const TQuads &Quads, int Offset, int Count, bool Triangles,
-	TVertex (&aVertices)[Capacity], TTransform &&Transform, TSubmit &&Submit)
+	TPrepare &&Prepare, TTransform &&Transform, TSubmit &&Submit)
 {
 	static_assert(Capacity >= 6 && Capacity <= static_cast<size_t>(std::numeric_limits<int>::max()));
 	if(!GraphicsResolveQuadRange(Quads.size(), Offset, Count))
@@ -110,10 +110,14 @@ bool StreamGraphicsQuads(const TQuads &Quads, int Offset, int Count, bool Triang
 	for(int Done = 0; Done < Count;)
 	{
 		const int Batch = std::min(Count - Done, QuadsPerBatch);
+		const int VertexCount = Batch * VerticesPerQuad;
+		auto *pBatch = Prepare(VertexCount);
+		if(!pBatch)
+			return false;
 		for(int i = 0; i < Batch; ++i)
 		{
 			const auto &Quad = Quads[static_cast<size_t>(Offset) + Done + i];
-			auto *pVertices = &aVertices[i * VerticesPerQuad];
+			auto *pVertices = pBatch + i * VerticesPerQuad;
 			if(Triangles)
 			{
 				constexpr int aOrder[] = {0, 1, 2, 0, 2, 3};
@@ -124,10 +128,18 @@ bool StreamGraphicsQuads(const TQuads &Quads, int Offset, int Count, bool Triang
 				std::copy_n(Quad.m_aVertices, 4, pVertices);
 			Transform(pVertices, VerticesPerQuad);
 		}
-		Submit(Batch * VerticesPerQuad);
+		Submit(VertexCount);
 		Done += Batch;
 	}
 	return true;
+}
+
+// 固定暂存区由回调同步消费。提交失败继续传播，不重放已提交前缀。
+template<typename TQuads, typename TVertex, size_t Capacity, typename TTransform, typename TSubmit>
+bool StreamGraphicsQuads(const TQuads &Quads, int Offset, int Count, bool Triangles,
+	TVertex (&aVertices)[Capacity], TTransform &&Transform, TSubmit &&Submit)
+{
+	return StreamGraphicsQuads<Capacity>(Quads, Offset, Count, Triangles, [&](int) { return aVertices; }, Transform, Submit);
 }
 
 #endif

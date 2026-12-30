@@ -196,6 +196,24 @@ TEST(QuadContainerStream, InvalidRangeDoesNotTransformSubmitOrWrite)
 		EXPECT_EQ(Vertex, -1);
 }
 
+TEST(QuadContainerStream, FailedDestinationStopsBeforeTransformingOrReplayingThePrefix)
+{
+	int aVertices[8]{};
+	int Requests = 0;
+	int Transforms = 0;
+	int Submissions = 0;
+	const auto Prepare = [&](int Count) -> int * {
+		EXPECT_EQ(Count, 8);
+		return ++Requests == 1 ? aVertices : nullptr;
+	};
+	EXPECT_FALSE(StreamGraphicsQuads<8>(gs_vQuads, 0, -1, false, Prepare, [&](int *, int) { ++Transforms; }, [&](int) { ++Submissions; }));
+	EXPECT_EQ(Requests, 2);
+	EXPECT_EQ(Transforms, 2);
+	EXPECT_EQ(Submissions, 1);
+	EXPECT_EQ(aVertices[0], 0);
+	EXPECT_EQ(aVertices[7], 13);
+}
+
 TEST(QuadContainerStream, SubmissionFailureDoesNotReplayTheAcceptedPrefix)
 {
 	int aVertices[8]{};

@@ -7357,14 +7357,21 @@ public:
 		return true;
 	}
 
-	// 字形和描边均使用顶点阶段的动态描述符。录制线程只前瞻本段，切换布局后重新上传。
-	[[nodiscard]] bool UploadTextRun(size_t Thread, const CCommandBuffer::SCommand_RenderText &Command, SDescriptorBinding &Uniform, uint32_t &First)
+	// 字形和描边只供顶点阶段使用，圆角由顶点与片元共享。各线程只前瞻本段连续的同类实例。
+	template<typename T>
+	[[nodiscard]] bool UploadInstanceRun(size_t Thread, const T &Command, SDescriptorBinding &Uniform, uint32_t &First)
 	{
 		auto &Run = VertexRun(Thread);
-		const auto Draw = Run.m_Source.TakeText(Command, Run.m_pEnd);
+		constexpr bool Rounded = std::is_same_v<T, CCommandBuffer::SCommand_RenderRoundedRectSdf>;
+		const auto Draw = [&] {
+			if constexpr(Rounded)
+				return Run.m_Source.TakeRounded(Command, Run.m_pEnd, m_QmRoundedRectSdfTexturePipelineValid);
+			else
+				return Run.m_Source.TakeText(Command, Run.m_pEnd);
+		}();
 		if(!Draw.m_Count)
 			return false;
-		if(Draw.m_UploadBytes && !GetUniformBufferObject(Thread, false, Run.m_InstanceUniform, Draw.m_pVertices, Draw.m_UploadBytes))
+		if(Draw.m_UploadBytes && !GetUniformBufferObject(Thread, Rounded, Run.m_InstanceUniform, Draw.m_pVertices, Draw.m_UploadBytes))
 		{
 			Run.m_Source.Discard();
 			return false;
@@ -8913,7 +8920,7 @@ public:
 			static_assert(SText::MAX_OUTLINES == 64 && SText::MAX_OUTLINES * sizeof(SText::SOutline) <= UNIFORM_RANGE);
 			SDescriptorBinding Uniform;
 			uint32_t First;
-			if(!UploadTextRun(ExecBuffer.m_ThreadIndex, *pCommand, Uniform, First))
+			if(!UploadInstanceRun(ExecBuffer.m_ThreadIndex, *pCommand, Uniform, First))
 				return false;
 			auto &PipeLayout = GetPipeLayout(m_TextOutlinePipeline, IsTextured, BlendModeIndex, DynamicIndex);
 			BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, GetPipeline(m_TextOutlinePipeline, IsTextured, BlendModeIndex, DynamicIndex));
@@ -8944,7 +8951,7 @@ public:
 			else
 			{
 				uint32_t First;
-				if(!UploadTextRun(ExecBuffer.m_ThreadIndex, *pCommand, Uniform, First))
+				if(!UploadInstanceRun(ExecBuffer.m_ThreadIndex, *pCommand, Uniform, First))
 					return false;
 				// 压缩字形由 gl_VertexIndex 选取，每字形对应四个顶点。
 				VertexOffset = static_cast<int32_t>(First * 4);

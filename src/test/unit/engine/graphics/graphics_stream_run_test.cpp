@@ -92,6 +92,25 @@ namespace
 		return *static_cast<const TText *>(pCommand);
 	}
 
+	using TRect = T::SCommand_RenderRoundedRectSdf;
+	bool RecordRounded(T &Buffer, unsigned Count, int Texture = -1)
+	{
+		TRect Cmd;
+		Cmd.m_Count = Count;
+		Cmd.m_Textured = Texture >= 0;
+		Cmd.m_State.m_Texture = Texture;
+		Cmd.m_State.m_ClipEnable = Count > 1;
+		Cmd.m_State.m_ScreenBR = vec2(100.f, 100.f * Count);
+		return Buffer.TryRecord(Cmd, Count * sizeof(TRect::SInstance), [&](void *pData) {
+			Cmd.m_pInstances = static_cast<TRect::SInstance *>(pData);
+		});
+	}
+
+	const TRect &Rounded(const T::SCommand *pCommand)
+	{
+		return *static_cast<const TRect *>(pCommand);
+	}
+
 	T::SCommand_Render Quad(int Texture = -1)
 	{
 		T::SCommand_Render Cmd{};
@@ -592,6 +611,104 @@ TEST(GraphicsStreamRun, IndependentRecordingLanesCannotUploadEachOthersContiguou
 	EXPECT_EQ(SecondLane.Take(*pBoundary->m_pNext->m_pNext).m_First, 8u);
 }
 
+TEST(GraphicsRoundedRun, TextureClipAndProjectionChangesKeepTheirOwnOrderedInstanceRanges)
+{
+	T Buffer(4096, 4096);
+	ASSERT_TRUE(RecordRounded(Buffer, 1));
+	ASSERT_TRUE(RecordRounded(Buffer, 3, 7));
+	ASSERT_TRUE(RecordRounded(Buffer, 2, 8));
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer, true);
+	const auto *p = Buffer.Head();
+	const auto First = Run.TakeRounded(Rounded(p), nullptr, true);
+	EXPECT_EQ(First.m_Layout, ELayout::ROUNDED);
+	EXPECT_EQ(First.m_pVertices, Rounded(p).m_pInstances);
+	EXPECT_EQ(First.m_UploadBytes, 6 * sizeof(TRect::SInstance));
+	EXPECT_EQ(First.m_First, 0u);
+	EXPECT_EQ(First.m_Count, 1u);
+	const auto Second = Run.TakeRounded(Rounded(p->m_pNext), nullptr, true);
+	EXPECT_EQ(Second.m_UploadBytes, 0u);
+	EXPECT_EQ(Second.m_First, 1u);
+	EXPECT_EQ(Second.m_Count, 3u);
+	const auto Last = Run.TakeRounded(Rounded(p->m_pNext->m_pNext), nullptr, true);
+	EXPECT_EQ(Last.m_UploadBytes, 0u);
+	EXPECT_EQ(Last.m_First, 4u);
+	EXPECT_EQ(Last.m_Count, 2u);
+
+	Run.Begin(Buffer, true);
+	EXPECT_EQ(Run.TakeRounded(Rounded(p), nullptr, true).m_UploadBytes, First.m_UploadBytes);
+	EXPECT_EQ(Run.TakeRounded(Rounded(p->m_pNext->m_pNext), nullptr, true).m_First, 4u);
+}
+
+TEST(GraphicsRoundedRun, FullShaderArrayStartsANewUploadAndDoesNotSplitADraw)
+{
+	T Buffer(4096, 8192);
+	ASSERT_TRUE(RecordRounded(Buffer, 10));
+	ASSERT_TRUE(RecordRounded(Buffer, 2));
+	ASSERT_TRUE(RecordRounded(Buffer, 11));
+	ASSERT_TRUE(RecordRounded(Buffer, 2));
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer, true);
+	const auto *p = Buffer.Head();
+	EXPECT_EQ(Run.TakeRounded(Rounded(p), nullptr, true).m_UploadBytes, TRect::MAX_INSTANCES * sizeof(TRect::SInstance));
+	p = p->m_pNext;
+	EXPECT_EQ(Run.TakeRounded(Rounded(p), nullptr, true).m_First, 10u);
+	p = p->m_pNext;
+	EXPECT_EQ(Run.TakeRounded(Rounded(p), nullptr, true).m_UploadBytes, 11 * sizeof(TRect::SInstance));
+	const auto Last = Run.TakeRounded(Rounded(p->m_pNext), nullptr, true);
+	EXPECT_EQ(Last.m_UploadBytes, 2 * sizeof(TRect::SInstance));
+	EXPECT_EQ(Last.m_First, 0u);
+}
+
+TEST(GraphicsRoundedRun, IndependentLanesStartAtTheirOwnFirstInstance)
+{
+	T Buffer(4096, 4096);
+	ASSERT_TRUE(RecordRounded(Buffer, 2));
+	ASSERT_TRUE(RecordRounded(Buffer, 1, 7));
+	ASSERT_TRUE(RecordRounded(Buffer, 3));
+	const auto *p = Buffer.Head();
+	const auto *pNext = p->m_pNext;
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer, true);
+	auto SecondLane = Run;
+	EXPECT_EQ(Run.TakeRounded(Rounded(p), pNext, true).m_UploadBytes, 2 * sizeof(TRect::SInstance));
+	const auto Second = SecondLane.TakeRounded(Rounded(pNext), nullptr, true);
+	EXPECT_EQ(Second.m_UploadBytes, 4 * sizeof(TRect::SInstance));
+	EXPECT_EQ(Second.m_First, 0u);
+}
+
+TEST(GraphicsRoundedRun, MissingTexturePipelineDoesNotUploadUnusedInstances)
+{
+	T Buffer(4096, 4096);
+	ASSERT_TRUE(RecordRounded(Buffer, 2));
+	ASSERT_TRUE(RecordRounded(Buffer, 1, 7));
+	ASSERT_TRUE(RecordRounded(Buffer, 3));
+	const auto *p = Buffer.Head();
+	const auto *pNext = p->m_pNext;
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer, true);
+	EXPECT_EQ(Run.TakeRounded(Rounded(p), nullptr, false).m_UploadBytes, 2 * sizeof(TRect::SInstance));
+	EXPECT_EQ(Run.TakeRounded(Rounded(pNext), nullptr, false).m_Count, 0u);
+	EXPECT_EQ(Run.TakeRounded(Rounded(pNext->m_pNext), nullptr, false).m_UploadBytes, 3 * sizeof(TRect::SInstance));
+}
+
+TEST(GraphicsRoundedRun, DiscardRequiresFreshUploadOfTheRemainingInstances)
+{
+	T Buffer(4096, 4096);
+	ASSERT_TRUE(RecordRounded(Buffer, 2));
+	ASSERT_TRUE(RecordRounded(Buffer, 1, 7));
+	ASSERT_TRUE(RecordRounded(Buffer, 3));
+	const auto *p = Buffer.Head();
+	const auto *pNext = p->m_pNext;
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer, true);
+	EXPECT_EQ(Run.TakeRounded(Rounded(p), nullptr, true).m_UploadBytes, 6 * sizeof(TRect::SInstance));
+	Run.Discard();
+	const auto Retry = Run.TakeRounded(Rounded(pNext), nullptr, true);
+	EXPECT_EQ(Retry.m_UploadBytes, 4 * sizeof(TRect::SInstance));
+	EXPECT_EQ(Retry.m_First, 0u);
+}
+
 TEST(GraphicsStreamRun, PipelineWithoutVertexUploadDoesNotConsumeItsNeighbours)
 {
 	T Buffer(4096, 4096);
@@ -612,6 +729,64 @@ TEST(GraphicsStreamRun, PipelineWithoutVertexUploadDoesNotConsumeItsNeighbours)
 	const auto Suffix = Stream.Take(*pFirst->m_pNext->m_pNext);
 	EXPECT_EQ(Suffix.m_UploadBytes, 4 * sizeof(T::SVertex));
 	EXPECT_EQ(Suffix.m_First, 0u);
+}
+
+TEST(GraphicsStreamRun, RepeatedBackdropClipsShareVerticesAndKeepTheFollowingOffset)
+{
+	T Buffer(4096, 4096);
+	T::SCommand_RenderTarget_Draw Copy;
+	Copy.m_TargetId = 3;
+	Copy.m_PrimCount = 1;
+	Copy.m_State.m_ClipEnable = true;
+	Copy.m_State.m_ClipW = Copy.m_State.m_ClipH = 16;
+	ASSERT_TRUE(Record(Buffer, Copy, 4));
+	for(int X : {32, 64})
+	{
+		Copy.m_State.m_ClipX = X;
+		ASSERT_TRUE(Buffer.AddCommandUnsafe(Copy));
+	}
+	auto Tail = Quad(7);
+	ASSERT_TRUE(Record(Buffer, Tail, 4));
+
+	CGraphicsStreamRun Run;
+	for(bool BaseVertex : {false, true})
+	{
+		Run.Begin(Buffer, BaseVertex);
+		const auto *p = Buffer.Head();
+		EXPECT_EQ(Run.Take(*p).m_UploadBytes, 8 * sizeof(T::SVertex));
+		for(int i = 0; i < 2; ++i)
+		{
+			p = p->m_pNext;
+			const auto Region = Run.Take(*p);
+			EXPECT_EQ(Region.m_First, 0u);
+			EXPECT_EQ(Region.m_UploadBytes, 0u);
+			EXPECT_EQ(Region.m_Count, 4u);
+		}
+		const auto Last = Run.Take(*p->m_pNext);
+		EXPECT_EQ(Last.m_First, 4u);
+		EXPECT_EQ(Last.m_UploadBytes, 0u);
+	}
+}
+
+TEST(GraphicsStreamRun, RepeatedBackdropAddressDoesNotShareDifferentLengthsOrBorrowedData)
+{
+	T Buffer(4096, 4096);
+	T::SCommand_RenderTarget_Draw Copy;
+	Copy.m_PrimCount = 1;
+	ASSERT_TRUE(Record(Buffer, Copy, 8));
+	Copy.m_PrimCount = 2;
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Copy));
+	T::SVertex aExternal[8]{};
+	Copy.m_pVertices = aExternal;
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Copy));
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Copy));
+
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer, true);
+	const auto *p = Buffer.Head();
+	EXPECT_EQ(Run.Take(*p).m_UploadBytes, 4 * sizeof(T::SVertex));
+	for(p = p->m_pNext; p; p = p->m_pNext)
+		EXPECT_EQ(Run.Take(*p).m_UploadBytes, 8 * sizeof(T::SVertex));
 }
 
 TEST(GraphicsStreamRun, IndexedPanelsUploadOnlyUniquePointsBetweenRegularQuads)

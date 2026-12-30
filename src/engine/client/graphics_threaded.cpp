@@ -215,6 +215,12 @@ void CGraphics_Threaded::ApplyHudProjection(CCommandBuffer::SState &State) const
 	}
 }
 
+// 顶点写入与提交必须选用同一格式。后端自己用索引拆三角形时只写四角。
+bool CGraphics_Threaded::ExpandQuadVertices() const
+{
+	return g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad;
+}
+
 template<typename TCommand, typename TVertex>
 void CGraphics_Threaded::FlushVerticesImpl(SImmediateVertices<TVertex> &Vertices, bool KeepVertices)
 {
@@ -235,7 +241,7 @@ void CGraphics_Threaded::FlushVerticesImpl(SImmediateVertices<TVertex> &Vertices
 	}
 
 	TCommand Cmd;
-	if(m_Drawing == EDrawing::QUADS && !(g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad))
+	if(m_Drawing == EDrawing::QUADS && !ExpandQuadVertices())
 	{
 		Cmd.m_PrimType = EPrimitiveType::QUADS;
 		Cmd.m_PrimCount = Count / 4;
@@ -2318,7 +2324,7 @@ void CGraphics_Threaded::SetColor4(ColorRGBA TopLeft, ColorRGBA TopRight, ColorR
 void CGraphics_Threaded::ChangeColorOfQuadVertices(size_t QuadOffset, unsigned char r, unsigned char g, unsigned char b, unsigned char a)
 {
 	const CCommandBuffer::SColor Color(r, g, b, a);
-	const size_t VertNum = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad ? 6 : 4;
+	const size_t VertNum = ExpandQuadVertices() ? 6 : 4;
 	if(!GraphicsCanRecolorQuad(QuadOffset, m_NumVertices, VertNum))
 		return;
 	for(size_t i = 0; i < VertNum; ++i)
@@ -2379,7 +2385,7 @@ void CGraphics_Threaded::DrawImmediateQuads(SImmediateVertices<TVertex> &Vertice
 	if(!pItems || !Count)
 		return;
 
-	const bool Triangles = (g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad) || (Freeform && m_Drawing == EDrawing::TRIANGLES);
+	const bool Triangles = ExpandQuadVertices() || (Freeform && m_Drawing == EDrawing::TRIANGLES);
 	const int VerticesPerQuad = Triangles ? 6 : 4;
 	float Layer = 0.0f;
 	if constexpr(Tex3D)
@@ -2502,7 +2508,7 @@ void CGraphics_Threaded::TrianglesDrawSolid(std::span<const SSolidTriangleList> 
 void CGraphics_Threaded::QuadsDrawSolid(std::span<const TSolidQuad> Quads)
 {
 	dbg_assert(m_Drawing == EDrawing::QUADS, "solid quads outside of QuadsBegin");
-	if(!m_SolidStream || m_pHudCapture || m_State.m_Texture >= 0 || (g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad))
+	if(!m_SolidStream || m_pHudCapture || m_State.m_Texture >= 0 || ExpandQuadVertices())
 		return IGraphics::QuadsDrawSolid(Quads);
 	if(Quads.empty())
 		return;
@@ -4177,6 +4183,31 @@ bool CCommandBuffer::TryMergeQuadContainer(const SCommand_RenderQuadContainer &C
 	return true;
 }
 
+template<typename TTransform>
+void CGraphics_Threaded::SubmitUnbufferedQuads(const SQuadContainer &Container, int Offset, int Count, bool ChangeWrapMode, TTransform Transform)
+{
+	FlushVertices(false);
+	if(!m_pHudCapture && EmptySpriteTexture(m_State.m_Texture))
+	{
+		m_Drawing = EDrawing::NONE;
+		return;
+	}
+
+	// 与立即绘制共用帧内写入区。数据区不足时使用暂存，命令区不足时由 Flush 在切换前取回顶点。
+	const auto Prepare = [&](int VertexCount) {
+		return m_Vertices.Prepare(m_FrameCommands.Current(), 0, VertexCount);
+	};
+	const auto Submit = [&](int VertexCount) {
+		m_NumVertices = VertexCount;
+		m_Drawing = EDrawing::QUADS;
+		if(ChangeWrapMode)
+			WrapClamp();
+		FlushVertices(false);
+		m_Drawing = EDrawing::NONE;
+	};
+	StreamGraphicsQuads<CCommandBuffer::MAX_VERTICES>(Container.m_vQuads, Offset, Count, ExpandQuadVertices(), Prepare, Transform, Submit);
+}
+
 void CGraphics_Threaded::RenderQuadContainer(int ContainerIndex, int QuadDrawNum)
 {
 	RenderQuadContainer(ContainerIndex, 0, QuadDrawNum);
@@ -4230,18 +4261,7 @@ void CGraphics_Threaded::RenderQuadContainer(int ContainerIndex, int QuadOffset,
 		}
 	}
 	else
-	{
-		FlushVertices(false);
-		const auto Submit = [&](int VertexCount) {
-			m_NumVertices = VertexCount;
-			m_Drawing = EDrawing::QUADS;
-			if(ChangeWrapMode)
-				WrapClamp();
-			FlushVertices(false);
-			m_Drawing = EDrawing::NONE;
-		};
-		StreamGraphicsQuads(Container.m_vQuads, QuadOffset, QuadDrawNum, g_Config.m_GfxQuadAsTriangle, m_Vertices.m_aScratch, [](auto *, int) {}, Submit);
-	}
+		SubmitUnbufferedQuads(Container, QuadOffset, QuadDrawNum, ChangeWrapMode, [](auto *, int) {});
 	WrapNormal();
 }
 
@@ -4675,7 +4695,6 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 	}
 	else
 	{
-		FlushVertices(false);
 		const auto Transform = [&](auto *pVertices, int VertexCount) {
 			for(int n = 0; n < VertexCount; ++n)
 			{
@@ -4696,14 +4715,7 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 				pVertices[n].m_Pos.y += Y;
 			}
 		};
-		const auto Submit = [&](int VertexCount) {
-			m_NumVertices = VertexCount;
-			m_Drawing = EDrawing::QUADS;
-			WrapClamp();
-			FlushVertices(false);
-			m_Drawing = EDrawing::NONE;
-		};
-		StreamGraphicsQuads(Container.m_vQuads, QuadOffset, QuadDrawNum, g_Config.m_GfxQuadAsTriangle, m_Vertices.m_aScratch, Transform, Submit);
+		SubmitUnbufferedQuads(Container, QuadOffset, QuadDrawNum, true, Transform);
 	}
 	WrapNormal();
 }

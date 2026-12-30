@@ -591,21 +591,18 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderRoundedRectSdf(const CCo
 	BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 	using TRounded = CCommandBuffer::SCommand_RenderRoundedRectSdf;
 	static_assert(TRounded::MAX_INSTANCES == 12 && sizeof(TRounded::SInstance) * TRounded::MAX_INSTANCES <= UNIFORM_RANGE);
-	const uint32_t Count = pCommand->m_Count;
-	const size_t Bytes = Count * sizeof(*pCommand->m_pInstances);
 	SDescriptorBinding Uniform;
-	auto *pData = ReserveUniformBuffer(ExecBuffer.m_ThreadIndex, true, Uniform, Bytes);
-	if(!pData)
+	uint32_t First;
+	if(!UploadInstanceRun(ExecBuffer.m_ThreadIndex, *pCommand, Uniform, First))
 		return false;
-	mem_copy(pData, pCommand->m_pInstances, Bytes);
 
-	// 顶点与片元共享同一个描述符，投影以外的数据只上传一次。
+	// gl_InstanceIndex 包含首实例偏移，片元阶段继续使用顶点传入的同一编号。
 	if(Textured)
 		BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
 	else
 		BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, Uniform);
 	PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, m);
-	DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, 6, Count, 0, 0, 0);
+	DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, 6, pCommand->m_Count, 0, 0, First);
 	return true;
 }
 

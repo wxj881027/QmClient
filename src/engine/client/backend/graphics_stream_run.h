@@ -28,6 +28,7 @@ public:
 		SURFACE,
 		RING,
 		ENTITY,
+		ROUNDED,
 	};
 
 	struct SProjection
@@ -50,7 +51,8 @@ public:
 
 		bool Instanced() const
 		{
-			return m_Layout == ELayout::RING || m_Layout == ELayout::ENTITY || m_Layout == ELayout::GLYPH || m_Layout == ELayout::OUTLINE;
+			return m_Layout == ELayout::RING || m_Layout == ELayout::ENTITY || m_Layout == ELayout::GLYPH ||
+			       m_Layout == ELayout::OUTLINE || m_Layout == ELayout::ROUNDED;
 		}
 
 		// 普通顶点、自由文字和面板网格都由位置、UV 和四个颜色字节组成。用途仅决定各条绘制的绑定。
@@ -69,6 +71,8 @@ public:
 				return sizeof(T::SCommand_RenderProceduralEntityBatch::SInstance);
 			if(m_Layout == ELayout::RING)
 				return sizeof(T::SCommand_RenderProceduralRing::SInstance);
+			if(m_Layout == ELayout::ROUNDED)
+				return sizeof(T::SCommand_RenderRoundedRectSdf::SInstance);
 			if(m_Layout == ELayout::SOLID)
 				return sizeof(GL_SSolidVertex);
 			return m_Layout == ELayout::TEX3D ? sizeof(T::SVertexTex3DStream) : sizeof(T::SVertex);
@@ -115,8 +119,8 @@ private:
 		return Vertices(Draw.m_pVertices, ELayout::STANDARD, Draw.m_PrimType, Draw.m_PrimCount);
 	}
 
-	template<typename TDraw>
-	static SDraw Instances(const TCommand &Command, ELayout Layout)
+	template<typename TDraw, ELayout Layout>
+	static SDraw Instances(const TCommand &Command)
 	{
 		const auto &Draw = static_cast<const TDraw &>(Command);
 		if(!Draw.m_pInstances || !Draw.m_Count || Draw.m_Count > TDraw::MAX_INSTANCES)
@@ -188,8 +192,8 @@ private:
 			return {Draw.m_pVertices, ELayout::SURFACE, EPrimitiveType::QUADS, Draw.VertexCount()};
 		}
 		case T::CMD_RENDER_MEDIA_ISLAND_SDF: return Standard<T::SCommand_RenderMediaIslandSdf>(Command);
-		case T::CMD_RENDER_PROCEDURAL_RING: return Instances<T::SCommand_RenderProceduralRing>(Command, ELayout::RING);
-		case T::CMD_RENDER_PROCEDURAL_ENTITY_BATCH: return Instances<T::SCommand_RenderProceduralEntityBatch>(Command, ELayout::ENTITY);
+		case T::CMD_RENDER_PROCEDURAL_RING: return Instances<T::SCommand_RenderProceduralRing, ELayout::RING>(Command);
+		case T::CMD_RENDER_PROCEDURAL_ENTITY_BATCH: return Instances<T::SCommand_RenderProceduralEntityBatch, ELayout::ENTITY>(Command);
 		default: return {};
 		}
 	}
@@ -271,6 +275,22 @@ public:
 		return Scan<InstanceOffsets, Describe>(Command, Include);
 	}
 
+	// 圆角的两种着色器使用相同的实例数组。仅支持首实例偏移的后端主动选择此路径，
+	// 纹理、裁剪和投影仍随各自的绘制命令提交。
+	SDraw TakeRounded(const T::SCommand_RenderRoundedRectSdf &Command, const TCommand *pEnd, bool TexturedPipeline)
+	{
+		using TRect = T::SCommand_RenderRoundedRectSdf;
+		const auto Include = [pEnd, TexturedPipeline](const TCommand &Next) {
+			if(&Next == pEnd || Next.m_Cmd != TRect::COMMAND)
+				return false;
+			const auto &Rect = static_cast<const TRect &>(Next);
+			return !Rect.m_Textured || (TexturedPipeline && Rect.m_State.m_Texture >= 0);
+		};
+		if(!Include(Command))
+			return {};
+		return Scan<true, Instances<TRect, ELayout::ROUNDED>>(Command, Include, TRect::MAX_INSTANCES);
+	}
+
 	// 字形、描边分别按实例计偏移，四角文字按顶点计。只共享源数据，各次绘制的颜色、裁剪、投影仍然独立。
 	template<size_t HeaderBytes = 0, size_t Alignment = 1>
 	SDraw TakeText(const T::SCommand_RenderText &Command, const TCommand *pEnd = nullptr, unsigned OutlineLimit = T::SCommand_RenderText::MAX_OUTLINES)
@@ -320,10 +340,19 @@ private:
 		while(pNext && Total < Limit && Include(*pNext))
 		{
 			const SDraw Next = Read(*pNext);
+			if(reinterpret_cast<uintptr_t>(Next.m_pVertices) != Address + Draw.m_UploadBytes)
+			{
+				// 分离的背景裁剪区重复引用同一份帧内网格。各次绘制从原点取数，
+				// 不推进上传尾地址，后面紧邻的独立顶点仍可接在这段之后。
+				if(Command.m_Cmd != T::CMD_RENDER_TARGET_DRAW || pNext->m_Cmd != Command.m_Cmd ||
+					Next.m_pVertices != Draw.m_pVertices || Next.m_Layout != Draw.m_Layout || Next.m_Count != Draw.m_Count)
+					break;
+				pNext = pNext->m_pNext;
+				continue;
+			}
 			if(!Next.m_Count || Next.m_CacheKey || Next.m_Count > Limit - Total ||
 				(Next.m_Layout != Draw.m_Layout && !(Draw.StandardVertices() && Next.StandardVertices())) ||
 				(!m_BaseVertex && (Next.m_Layout == ELayout::SURFACE || (!Draw.Instanced() && Next.m_Primitive == EPrimitiveType::QUADS && Total % 4 != 0))) ||
-				reinterpret_cast<uintptr_t>(Next.m_pVertices) != Address + Draw.m_UploadBytes ||
 				Next.m_Count * Stride > m_Used - Offset - Draw.m_UploadBytes)
 				break;
 			const size_t Bytes = Next.m_Count * Stride;

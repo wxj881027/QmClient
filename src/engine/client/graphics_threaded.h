@@ -2282,6 +2282,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_GLUses2DTextureArrays;
 	bool m_GLHasTextureArraysSupport;
 	bool m_GLUseTrianglesAsQuad;
+	bool ExpandQuadVertices() const;
 	bool m_GLRenderTargetsSupported;
 	bool m_GLRenderTargetGaussianBlurSupported;
 	bool m_GLBackbufferCaptureSupported;
@@ -2476,6 +2477,9 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	uint32_t m_GraphicsResourcesResetVersion = 0;
 
 	void SubmitTileRanges(CCommandBuffer::SCommand_RenderTileLayer &Command, int Container, const ColorRGBA &Color, char *const *ppOffsets, const unsigned *pCounts, size_t Count);
+
+	template<typename TTransform>
+	void SubmitUnbufferedQuads(const SQuadContainer &Container, int Offset, int Count, bool ChangeWrapMode, TTransform Transform);
 
 	template<typename TSprite>
 	void SubmitSprites(int ContainerIndex, int QuadOffset, int DrawCount, const TSprite *pSprites);
