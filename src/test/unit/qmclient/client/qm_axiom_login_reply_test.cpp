@@ -53,6 +53,37 @@ TEST(QmAxiomLoginReply, UnrecognizedTokenOrCredentialErrorsRemainUnrelated)
 	}
 }
 
+TEST(QmAxiomLoginReply, AxiomWelcomeMessagesCountAsSuccessfulLogin)
+{
+	for(const char *pText : {"[登录] 欢迎回来 Player", "[登录] 重连成功！欢迎回来 Player"})
+	{
+		SCOPED_TRACE(pText);
+		EXPECT_EQ(QmClassifyAxiomLoginReply(pText), EQmAxiomLoginReply::SUCCESS);
+
+		SQmAxiomAutoLoginState State;
+		QmMarkAxiomAutoLoginAttempt(State, 1000, 1000);
+		EXPECT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply(pText), 1001, 1000, pText), EQmAxiomLoginReply::SUCCESS);
+		EXPECT_TRUE(State.m_Succeeded);
+		EXPECT_FALSE(State.m_WaitingReply);
+		EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+	}
+}
+
+TEST(QmAxiomLoginReply, ServerConfirmedAutoLoginBeforeAnyAttemptPreventsResend)
+{
+	SQmAxiomAutoLoginState State;
+	const char *pReply = "[登录] 欢迎回来 Player";
+	ASSERT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply(pReply), 1001, 1000, pReply), EQmAxiomLoginReply::SUCCESS);
+	EXPECT_TRUE(State.m_Succeeded);
+	EXPECT_EQ(State.m_Attempts, 0);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 1000000, 1000));
+
+	SQmAxiomAutoLoginState Unattempted;
+	EXPECT_EQ(QmApplyAxiomLoginReply(Unattempted, QmClassifyAxiomLoginReply("登录失败"), 1001, 1000, "登录失败"), EQmAxiomLoginReply::IGNORE);
+	EXPECT_FALSE(Unattempted.m_HardFailed);
+	EXPECT_TRUE(QmUpdateAxiomAutoLoginState(Unattempted, 1000000, 1000));
+}
+
 TEST(QmAxiomLoginReply, LocalNameChangeConfirmsLoginWithoutSuccessText)
 {
 	SQmAxiomLocalNameObservation Observation;
