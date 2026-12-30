@@ -47,8 +47,9 @@ namespace qm_wiki_media
 	const SWikiMedia *TryLoad(const char *pPath);
 	// 每帧可解码的数量；负数表示不限额（默认）。
 	void ResetFrameBudget(int Loads);
-	// 动图按全局时间循环播放，静态图固定在首帧。
-	void Draw(const SWikiMedia &Media, const CUIRect &Rect, ColorRGBA Color);
+	// 动图按全局时间循环播放，静态图固定在首帧。pAppearStart 为空时用资源级淡入起点；
+	// 文档内每个块可传入自己的起点，避免同一图片在多个位置共享一次淡入。
+	void Draw(const SWikiMedia &Media, const CUIRect &Rect, ColorRGBA Color, int64_t *pAppearStart = nullptr, bool MeasurementOnly = false);
 	float Aspect(const SWikiMedia &Media);
 } // namespace qm_wiki_media
 

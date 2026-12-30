@@ -186,6 +186,12 @@ uint64_t CMenus::BuildPlayerSettingsCards(const qm_card_catalog::SQmCardBuildCon
 			Content.HSplitBottom(5.0f * UiScale, &Content, nullptr);
 			int SelectedOld = -1;
 			static CListBox s_ListBox;
+			static std::vector<SCountryFlagCellEntryState> s_vFlagEntryStates;
+			static std::vector<uint64_t> s_vFlagEntryKeys;
+			s_vFlagEntryStates.resize(s_vFilteredFlags.size());
+			s_vFlagEntryKeys.resize(s_vFilteredFlags.size());
+			const int64_t FlagNow = time_get();
+			const int64_t FlagFrequency = std::max<int64_t>(1, time_freq());
 			s_ListBox.SetScrollProfile(EQmScrollProfile::SETTINGS_GRID);
 			s_ListBox.SetWheelOwnerPriority(EUiWheelOwnerPriority::COMPOSITE_CONTROL);
 			s_ListBox.DoStart(48.0f * UiScale, s_vFilteredFlags.size(), 10, 2, SelectedOld, &Content);
@@ -206,7 +212,14 @@ uint64_t CMenus::BuildPlayerSettingsCards(const qm_card_catalog::SQmCardBuildCon
 				const float OldWidth = FlagRect.w;
 				FlagRect.w = FlagRect.h * 2.0f;
 				FlagRect.x += (OldWidth - FlagRect.w) / 2.0f;
-				GameClient()->m_CountryFlags.Render(Entry.m_pFlag->m_CountryCode, ui_token::color::NEUTRAL_WHITE, FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h);
+				const uint64_t FlagKey = static_cast<uint64_t>(str_quickhash(Entry.m_pFlag->m_aCountryCodeString)) * 1099511628211ULL + static_cast<uint64_t>(Entry.m_pFlag->m_CountryCode);
+				if(s_vFlagEntryKeys[i] != FlagKey)
+				{
+					s_vFlagEntryKeys[i] = FlagKey;
+					s_vFlagEntryStates[i] = SCountryFlagCellEntryState{};
+				}
+				const int64_t FlagEntryStart = ResolveCountryFlagCellEntryStart(s_vFlagEntryStates[i], true, Ui()->MeasurementOnly(), FlagNow, FlagFrequency);
+				GameClient()->m_CountryFlags.Render(Entry.m_pFlag->m_CountryCode, ui_token::color::NEUTRAL_WHITE, FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h, FlagEntryStart);
 				if(Entry.m_pFlag->m_Texture.IsValid() || Entry.m_pFlag->m_CountryCode == -1)
 				{
 					SLabelProperties Props;

@@ -4,6 +4,7 @@
 #ifndef GAME_CLIENT_QMUI_QMWIKIMARKDOWN_H
 #define GAME_CLIENT_QMUI_QMWIKIMARKDOWN_H
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,8 @@ struct SWikiBlock
 	std::string m_AltText;
 	// 代码块与数学块的原文（保留换行）。
 	std::string m_Text;
+	// 该块内联/块级媒体首次可见时的淡入起点；同一图片重复出现时各自独立淡入。
+	mutable int64_t m_MediaAppearStart = 0;
 };
 
 class CWikiMarkdown

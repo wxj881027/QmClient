@@ -940,6 +940,12 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 	static CQmListRowFeedback s_SelectedFeedback;
 	static CQmListRowFeedback s_HoverFeedback;
 	static bool s_ScrollFeedbackSnap = false;
+	// 语言列表里有多组共用国码的条目（如简体/繁体中文、塞尔维亚两种写法），
+	// 必须按行维护入场周期，不能共用 CCountryFlag 的共享最近渲染时间。
+	static std::vector<SCountryFlagCellEntryState> s_vFlagEntryStates;
+	static std::vector<uint64_t> s_vFlagEntryKeys;
+	s_vFlagEntryStates.resize(NumRows);
+	s_vFlagEntryKeys.resize(NumRows);
 	// 设置分类切换时显式重放：间隙启发在该页同样不可靠（后台趟持续渲染），
 	// 与服务器列表同款序号制，保证每次切回设置页都重放。
 	static int s_EntryRestartSeq = -1;
@@ -1029,7 +1035,15 @@ bool CMenus::RenderLanguageSelection(CUIRect MainView, const SSettingsContentMet
 		FlagRect.HMargin(3.0f, &FlagRect);
 		// 国旗是裸纹理 quad（不经过 CUi 显隐系数），行淡入系数单独传入。
 		// 「跟随系统语言」行复用 countryflags 的 default（None）旗标。
-		GameClient()->m_CountryFlags.Render(SystemRow ? -1 : pLanguage->m_CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->ControlAlphaScale()), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h);
+		uint64_t FlagKey = static_cast<uint64_t>(str_quickhash(SystemRow ? LANGUAGE_SYSTEM_ROW_TEXT_ID : pLanguage->m_Filename.c_str()));
+		FlagKey = FlagKey * 1099511628211ULL + static_cast<uint64_t>(SystemRow ? -1 : pLanguage->m_CountryCode);
+		if(s_vFlagEntryKeys[Row] != FlagKey)
+		{
+			s_vFlagEntryKeys[Row] = FlagKey;
+			s_vFlagEntryStates[Row] = SCountryFlagCellEntryState{};
+		}
+		const int64_t FlagEntryStart = ResolveCountryFlagCellEntryStart(s_vFlagEntryStates[Row], true, MeasurementPass, EntryNow, EntryFreq);
+		GameClient()->m_CountryFlags.Render(SystemRow ? -1 : pLanguage->m_CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, Ui()->ControlAlphaScale()), FlagRect.x, FlagRect.y, FlagRect.w, FlagRect.h, FlagEntryStart);
 		if(UseCache)
 		{
 			CUIElement &LabelElement = SystemRow ? SettingsTextElement(SETTINGS_LANGUAGE, -1, LANGUAGE_SYSTEM_ROW_TEXT_ID) : LanguageTextElement(*pLanguage);

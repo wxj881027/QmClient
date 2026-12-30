@@ -293,7 +293,7 @@ namespace
 						MediaRect.y = Y + (LineHeight - MediaHeight) * 0.5f;
 						MediaRect.w = std::max(1.0f, MediaHeight * qm_wiki_media::Aspect(*pMedia));
 						MediaRect.h = MediaHeight;
-						qm_wiki_media::Draw(*pMedia, MediaRect, Style.m_Text);
+						qm_wiki_media::Draw(*pMedia, MediaRect, Style.m_Text, nullptr, Ctx.m_pUi != nullptr && Ctx.m_pUi->MeasurementOnly());
 					}
 					continue;
 				}
@@ -677,7 +677,7 @@ namespace
 				Media.h = Layout.m_MediaHeight;
 				const SWikiMedia *pMedia = qm_wiki_media::Get(Layout.m_MediaPath.c_str());
 				if(pMedia != nullptr)
-					qm_wiki_media::Draw(*pMedia, Media, ui_token::color::NEUTRAL_WHITE);
+					qm_wiki_media::Draw(*pMedia, Media, ui_token::color::NEUTRAL_WHITE, &Block.m_MediaAppearStart, Ctx.m_pUi != nullptr && Ctx.m_pUi->MeasurementOnly());
 			}
 			else
 			{
@@ -710,7 +710,7 @@ namespace
 				Media.w = Media.h * Aspect;
 				Media.x = Area.x + (Area.w - Media.w) * 0.5f;
 				Media.y = Area.y;
-				qm_wiki_media::Draw(*pMedia, Media, ui_token::color::NEUTRAL_WHITE);
+				qm_wiki_media::Draw(*pMedia, Media, ui_token::color::NEUTRAL_WHITE, &Block.m_MediaAppearStart, Ctx.m_pUi != nullptr && Ctx.m_pUi->MeasurementOnly());
 			}
 			else
 			{

@@ -793,7 +793,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 				return;
 			const bool SmallTexture = Source == CMapImages::EHookPreviewTileSource::SMALL_TEXTURE;
 			const auto TileTexture = SmallTexture ? Texture : MapImages.GetEntities(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH);
-			const float TileFade = qm_motion::ResolveTextureAppearFade(TileTexture);
+			const float TileFade = qm_motion::ResolveTextureAppearFade(TileTexture, Ui()->MeasurementOnly());
 			if(TileFade <= 0.001f)
 				return;
 			const ColorRGBA TileColor = ui_token::color::NEUTRAL_WHITE.WithMultipliedAlpha(TileFade);

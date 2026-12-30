@@ -277,7 +277,7 @@ namespace
 		pGameClient->RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeRenderInfo, Emote, Direction, Position);
 	}
 
-	void RenderProfileFlag(CGameClient *pGameClient, const CUIRect &Slot, const int CountryFlag, const float LineHeight, std::optional<bool> Highlighted = std::nullopt)
+	void RenderProfileFlag(CGameClient *pGameClient, const CUIRect &Slot, const int CountryFlag, const float LineHeight, std::optional<bool> Highlighted = std::nullopt, int64_t CustomStartTime = 0)
 	{
 		if(pGameClient == nullptr || CountryFlag == -2 || Slot.w <= 0.0f || Slot.h <= 0.0f)
 			return;
@@ -285,7 +285,7 @@ namespace
 		const float Height = Width / ui_token::tclient::profiles::FLAG_ASPECT_RATIO;
 		const CUIRect Flag{Slot.Center().x - Width * ui_token::tclient::HALF, Slot.Center().y - Height * ui_token::tclient::HALF, Width, Height};
 		const int CountryCode = g_Config.m_QmStreamerScoreboardDefaultFlags ? -1 : CountryFlag;
-		pGameClient->m_CountryFlags.Render(CountryCode, ui_token::color::NEUTRAL_WHITE, Flag.x, Flag.y, Flag.w, Flag.h, 0, Highlighted);
+		pGameClient->m_CountryFlags.Render(CountryCode, ui_token::color::NEUTRAL_WHITE, Flag.x, Flag.y, Flag.w, Flag.h, CustomStartTime, Highlighted);
 	}
 
 	void RenderPickerRowText(CUi *pUi, const CUIRect &Rect, const char *pText, const float FontSize, const ColorRGBA &Color)
@@ -306,7 +306,7 @@ namespace
 } // namespace
 
 void qm_profiles_layout::RenderProfileCard(CUi *pUi, CGameClient *pGameClient, CUIRect Content, const CProfile &Profile,
-	const SSettingsContentMetrics &Metrics, CUIRect *pDots)
+	const SSettingsContentMetrics &Metrics, CUIRect *pDots, int64_t CustomStartTime)
 {
 	const float AvatarSide = std::min(Content.h, Content.w * ui_token::tclient::profiles::GALLERY_AVATAR_MAX_WIDTH_RATIO);
 	CUIRect Avatar, Text;
@@ -355,7 +355,7 @@ void qm_profiles_layout::RenderProfileCard(CUi *pUi, CGameClient *pGameClient, C
 		str_copy(aDetail, Profile.Has(PROFILE_FIELD_NAME) && Profile.m_Name[0] ? "" : Localize("No fields selected"));
 	RenderPickerRowText(pUi, Detail, aDetail, Metrics.m_SmallSize, ui_token::color::TEXT_SECONDARY);
 	if(Profile.Has(PROFILE_FIELD_FLAG))
-		RenderProfileFlag(pGameClient, Flag, Profile.m_CountryFlag, LineHeight);
+		RenderProfileFlag(pGameClient, Flag, Profile.m_CountryFlag, LineHeight, std::nullopt, CustomStartTime);
 }
 
 namespace
@@ -1245,6 +1245,13 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		static std::vector<qm_profiles_layout::SProfileItemIds> s_vProfileItemIds;
 		if(s_vProfileItemIds.size() != vProfiles.size())
 			s_vProfileItemIds.resize(vProfiles.size());
+		// 档案卡片可能共用同一面国旗；滚动进视口时按卡片自己的可见周期重播入场。
+		static std::vector<SCountryFlagCellEntryState> s_vFlagEntryStates;
+		static std::vector<uint64_t> s_vFlagEntryKeys;
+		s_vFlagEntryStates.resize(vProfiles.size());
+		s_vFlagEntryKeys.resize(vProfiles.size());
+		const int64_t FlagNow = time_get();
+		const int64_t FlagFrequency = std::max<int64_t>(1, time_freq());
 
 		const float CardGutter = ProfileMetrics.m_LineSpacing * ui_token::tclient::HALF;
 		const float CardInset = ProfileMetrics.m_LineSpacing * ui_token::tclient::HALF;
@@ -1278,7 +1285,15 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 				RequestDeleteProfile((int)i);
 			CardInner.w = std::clamp(DeleteRect.x - CardInner.x, 0.0f, CardInner.w);
 			CUIRect Dots;
-			qm_profiles_layout::RenderProfileCard(Ui(), GameClient(), CardInner, vProfiles[i], ProfileMetrics, &Dots);
+			uint64_t FlagKey = 1469598103934665603ULL;
+			MixProfileFields(FlagKey, vProfiles[i]);
+			if(s_vFlagEntryKeys[i] != FlagKey)
+			{
+				s_vFlagEntryKeys[i] = FlagKey;
+				s_vFlagEntryStates[i] = SCountryFlagCellEntryState{};
+			}
+			const int64_t FlagEntryStart = ResolveCountryFlagCellEntryStart(s_vFlagEntryStates[i], true, Ui()->MeasurementOnly(), FlagNow, FlagFrequency);
+			qm_profiles_layout::RenderProfileCard(Ui(), GameClient(), CardInner, vProfiles[i], ProfileMetrics, &Dots, FlagEntryStart);
 			RenderFieldDots(Dots, vProfiles[i]);
 		}
 

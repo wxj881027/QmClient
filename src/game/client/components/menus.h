@@ -2657,7 +2657,7 @@ private:
 	void RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *pSelectedServer);
 	void RenderServerbrowserFriends(CUIRect View);
 	float RenderServerbrowserFriendsSearch(CUIRect View);
-	void RenderBrowserFriendServerLine(CUIRect Area, const CServerInfo &Server, const void *pTooltipId, float FontSize);
+	void RenderBrowserFriendServerLine(CUIRect Area, const CServerInfo &Server, const void *pTooltipId, float FontSize, int64_t CommunityIconEntryStart = 0);
 	void RenderBrowserQuickFollowClan(CUIRect Area, const char *pTag, CButtonContainer &Button);
 	void FocusBrowserClanSearch();
 	void OpenBrowserPlayerFollowCategories(const char *pName, const char *pClan);

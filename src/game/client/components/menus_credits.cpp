@@ -638,7 +638,7 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 			const bool HasImage = Flow.Control("sponsor-image", std::clamp(Content.w * 0.18f, LineHeight * 2.0f, LineHeight * 4.0f), Row);
 			if(HasImage && Flow.Drawing() && !ReadOnly)
 			{
-				const float ImageFade = qm_motion::ResolveTextureAppearFade(pSponsorImage->m_OrgTexture);
+				const float ImageFade = qm_motion::ResolveTextureAppearFade(pSponsorImage->m_OrgTexture, Ui()->MeasurementOnly());
 				if(ImageFade > 0.001f)
 				{
 					Graphics()->TextureSet(pSponsorImage->m_OrgTexture);
