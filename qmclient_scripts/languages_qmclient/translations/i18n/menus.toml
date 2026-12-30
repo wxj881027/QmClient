@@ -18759,22 +18759,6 @@ turkish = "Hayaleti göster"
 polish = "Pokaż ducha"
 
 [[message]]
-key = "Show ghost direction"
-[message.translations]
-simplified_chinese = "显示影子朝向"
-traditional_chinese = "顯示影子朝向"
-japanese = "ゴーストの向きを表示"
-korean = "고스트 방향 표시"
-russian = "Показывать направление призрака"
-german = "Geister-Richtung anzeigen"
-spanish = "Mostrar la dirección del fantasma"
-french = "Afficher la direction du fantôme"
-brazilian_portuguese = "Mostrar a direção do fantasma"
-portuguese = "Mostrar a direção do fantasma"
-turkish = "Hayalet yönünü göster"
-polish = "Pokaż kierunek ducha"
-
-[[message]]
 key = "Show graphics library warnings and errors if GPU supports (0 = none, 1 = minimal, 2 = impacting performance, 3 = verbose, 4 = all)."
 [message.translations]
 simplified_chinese = "如果 GPU 支持，则显示图形库警告和错误（0：无、1：最小、2：影响性能、3：详细、4：全部）"
@@ -25279,8 +25263,8 @@ polish = "Aktualizacja jest gotowa. Wyjście zainstaluje ją, a klient uruchomi 
 [[message]]
 key = "Install downloaded updates when quitting"
 [message.translations]
-simplified_chinese = "退出时自动更新客户端"
-traditional_chinese = "退出時安裝已下載的更新"
+simplified_chinese = "退出时自动更新"
+traditional_chinese = "退出時自動更新"
 japanese = "終了時にダウンロード済みの更新をインストールする"
 korean = "종료할 때 다운로드한 업데이트 설치"
 russian = "Устанавливать скачанное обновление при выходе"
@@ -25375,8 +25359,8 @@ polish = "Gotowe do publikacji"
 [[message]]
 key = "Install a downloaded update when the client exits"
 [message.translations]
-simplified_chinese = "退出时自动更新客户端"
-traditional_chinese = "用戶端退出時安裝已下載的更新"
+simplified_chinese = "退出时自动更新"
+traditional_chinese = "退出時自動更新"
 japanese = "クライアント終了時にダウンロード済みの更新をインストールする"
 korean = "클라이언트 종료 시 다운로드한 업데이트 설치"
 russian = "Устанавливать скачанное обновление при выходе клиента"

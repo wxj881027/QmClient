@@ -749,6 +749,16 @@ int CCharacter::Team()
 
 void CCharacter::SetPredictedDead(bool Dead)
 {
+	SetPhysicsInactive(Dead, false);
+}
+
+void CCharacter::PauseForPractice()
+{
+	SetPhysicsInactive(true, true);
+}
+
+void CCharacter::SetPhysicsInactive(bool Dead, bool PracticePause)
+{
 	if(m_PredictedDead == Dead)
 		return;
 	m_PredictedDead = Dead;
@@ -771,6 +781,16 @@ void CCharacter::SetPredictedDead(bool Dead)
 			if(!pWorld->m_ReadingSnapshot && !pWorld->m_PendingHookLinks.empty())
 				pWorld->ResolvePendingHooks();
 		}
+		return;
+	}
+
+	// 本地 /spec 已解开玩家之间的钩子，只暂时摘除物理槽。
+	// 保留地形挂钩、动态墙面锚点和单人状态，恢复后继续使用。
+	if(PracticePause)
+	{
+		if(Registered)
+			pWorld->m_PendingHookLinks |= m_Core.m_AttachedPlayers;
+		m_Core.m_AttachedPlayers.clear();
 		return;
 	}
 

@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BIND_KEYBOARD_2D_RENDERER_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BIND_KEYBOARD_2D_RENDERER_H
 
+#include "bind_editor.h"
 #include "bind_keyboard_2d.h"
 #include "bind_keyboard_2d_blur.h"
 #include "bind_keyboard_2d_keycap.h"
@@ -159,10 +160,12 @@ namespace qm_bind_studio
 		static void DrawFallback(CUi &Ui, const SKeyboard2DCamera &Camera, const CBinds &Binds, int Key, const char *pLabel, const CUIRect &Rect, const SKeycapStyle &Style, float Pixel)
 		{
 			char aName[64];
+			std::string DisplayName;
 			if(!pLabel)
 			{
 				Binds.GetKeyBindName(Key, KeyModifier::NONE, aName, sizeof(aName));
-				pLabel = aName;
+				DisplayName = qm_bind_editor::FormatStandardBindKeyName(Key, KeyModifier::NONE, aName);
+				pLabel = DisplayName.c_str();
 			}
 			const float Side = std::min(Rect.w, Rect.h);
 			const float Width = Style.m_Face.a == 0.0f ? Side * 0.05f : Style.m_Stroke;

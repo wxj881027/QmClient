@@ -1,4 +1,5 @@
 #include <game/client/QmUi/SettingsToggleGrid.h>
+#include <game/client/QmUi/SettingsToggleLogic.h>
 
 #include <gtest/gtest.h>
 
@@ -356,6 +357,60 @@ TEST(SettingsToggleGrid, DynamicGroupUsesColumnMaximaAndRemeasuredRowHeights)
 	EXPECT_FLOAT_EQ(Grid.Height(), 160);
 	EXPECT_FLOAT_EQ(Grid.Cell(Area, 2).y, 130);
 	EXPECT_FLOAT_EQ(Grid.Cell(Area, 3).y + Grid.Cell(Area, 3).h, Area.y + Area.h);
+}
+
+TEST(SettingsToggleLogic, InteractionBlocksInputForDisabledTemporaryOverrideAndReadOnly)
+{
+	const auto Normal = qm_settings_toggle::ResolveInteraction(true, false, false, false);
+	EXPECT_TRUE(Normal.m_InputPass);
+	EXPECT_TRUE(Normal.m_AllowInput);
+	EXPECT_FALSE(Normal.m_Disabled);
+
+	const auto Disabled = qm_settings_toggle::ResolveInteraction(true, true, false, false);
+	EXPECT_TRUE(Disabled.m_InputPass);
+	EXPECT_FALSE(Disabled.m_AllowInput);
+	EXPECT_TRUE(Disabled.m_Disabled);
+
+	const auto Override = qm_settings_toggle::ResolveInteraction(true, false, false, true);
+	EXPECT_TRUE(Override.m_InputPass);
+	EXPECT_FALSE(Override.m_AllowInput);
+	EXPECT_TRUE(Override.m_Disabled);
+	EXPECT_TRUE(Override.m_OverrideBlocked);
+
+	const auto ReadOnly = qm_settings_toggle::ResolveInteraction(true, false, true, false);
+	EXPECT_FALSE(ReadOnly.m_InputPass);
+	EXPECT_FALSE(ReadOnly.m_AllowInput);
+}
+
+TEST(SettingsToggleLogic, ApplyChangeFlipsOrRunsCallbackOnlyWhenInputAllowed)
+{
+	int Value = 0;
+	bool CallbackRan = false;
+	auto Callback = [](void *pUser) { *static_cast<bool *>(pUser) = true; };
+
+	EXPECT_FALSE(qm_settings_toggle::ApplyChange(true, false, &Value, Callback, &CallbackRan));
+	EXPECT_EQ(Value, 0);
+	EXPECT_FALSE(CallbackRan);
+
+	EXPECT_TRUE(qm_settings_toggle::ApplyChange(true, true, &Value, Callback, &CallbackRan));
+	EXPECT_EQ(Value, 1);
+	EXPECT_TRUE(CallbackRan);
+
+	int NonBinary = 50;
+	CallbackRan = false;
+	EXPECT_TRUE(qm_settings_toggle::ApplyChange(true, true, nullptr, Callback, &CallbackRan));
+	EXPECT_EQ(NonBinary, 50);
+	EXPECT_TRUE(CallbackRan);
+}
+
+TEST(SettingsToggleLogic, TooltipModePrefersOverrideAndHonorsImmediateFlag)
+{
+	using qm_settings_toggle::ETooltipMode;
+	EXPECT_EQ(qm_settings_toggle::ResolveTooltipMode(false, false, true, false), ETooltipMode::NONE);
+	EXPECT_EQ(qm_settings_toggle::ResolveTooltipMode(true, true, true, false), ETooltipMode::NONE);
+	EXPECT_EQ(qm_settings_toggle::ResolveTooltipMode(true, false, false, false), ETooltipMode::NONE);
+	EXPECT_EQ(qm_settings_toggle::ResolveTooltipMode(true, false, true, false), ETooltipMode::DELAYED);
+	EXPECT_EQ(qm_settings_toggle::ResolveTooltipMode(true, false, true, true), ETooltipMode::IMMEDIATE);
 }
 
 TEST(SettingsToggleGrid, ReusedDynamicGroupDropsPreviousWidthsHeightsAndEmptyRows)

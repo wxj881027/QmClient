@@ -976,7 +976,7 @@ void CServerBrowser::Filter()
 			}
 
 			if(!Filtered)
-				Filtered = !m_FilterCache.Matches(ServerIndex, Info);
+				Filtered = !m_FilterCache.Matches(ServerIndex, Info, m_QuickSearchMatchFunction, m_QuickExcludeMatchFunction);
 		}
 
 		if(!pEntry->m_FriendStateValid || pEntry->m_FriendStateRevision != FriendsRevision || pEntry->m_FriendStateIgnoreClan != IgnoreClan)

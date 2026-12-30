@@ -4,6 +4,8 @@
 
 #include <base/system.h>
 
+#include <game/client/QmUi/UiTokens.h>
+
 #include <algorithm>
 
 namespace qm_ui
@@ -102,6 +104,14 @@ namespace qm_ui
 		const float In = ToastSpringIn(static_cast<float>(Age));
 		const float Out = EaseOutCubic(static_cast<float>((Age - Entry.m_HoldSec) / FADE_OUT_SEC));
 		return (0.94f + 0.06f * In) * (1.0f - Out) + 0.96f * Out;
+	}
+
+	float ToastWidth(const float TextWidth, const float ActionWidth, const bool ShowIcon, const float ScreenWidth)
+	{
+		const float IconWidth = ShowIcon ? ui_token::toast::ICON_SIZE + ui_token::toast::ICON_GAP : 0.0f;
+		// 文本测量含亚像素误差，留 10px 余量避免最后一行误触省略号。
+		const float Content = TextWidth + ActionWidth + IconWidth + 2.0f * ui_token::toast::PADDING_X + 10.0f;
+		return std::min(std::min(Content, ui_token::toast::MAX_WIDTH), std::max(0.0f, ScreenWidth));
 	}
 
 	void Toast(EQmToastKind Kind, const char *pText, const SToastOptions &Options)

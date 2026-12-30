@@ -668,6 +668,9 @@ Add keyframe
 Add latency for antiping (0 to disable)
 == Antiping için gecikme ekle (devre dışı bırakmak için 0)
 
+Add marker
+== İşaretçi ekle
+
 Add one
 == Bir tane ekle
 
@@ -725,9 +728,6 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == Belirli bir savaş girişi ekler
 
-Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
-== Silahlara, kancalara, parçacıklara ve imleçlere dış çizgi, parlama veya hareket bulanıklığı ekler.
-
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == İsim plakası yazısına kenarlık, renk geçişi, gökkuşağı ve parlama efektleri ekler; oynarken, izlerken ve demolarda ayrı kapsamlar sunar.
 
@@ -739,6 +739,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == Canlı kalma süresi, kurtarma ve dondurma sayıları, kanca sol/sağ oranı için HUD satırları ve harita ilerleme çubuğu ekler.
+
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== Silahlara, parçacıklara, işaretçilere ve kanca zincirine dış çizgi, parlama, hareket bulanıklığı ve akan renkler ekler.
 
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == Skor tablosuna puan sorgulama, ölüm sonrası gösterim, kalabalık sunucular için kaydırma ve isim filtresi ekler.
@@ -938,9 +941,6 @@ Allow voting to move players to spectators
 Allow voting to pause players (instead of moving to spectators)
 == Oyuncuları duraklatmak için oylamaya izin ver (seyirciye taşımak yerine)
 
-Allows maps to render with more detail
-== Haritaların daha detaylı görüntülenmesine izin verir
-
 Alpha
 == Alfa
 
@@ -1099,6 +1099,9 @@ Apple
 
 Apple capsule
 == Apple kapsül
+
+Application scope
+== Uygulama kapsamı
 
 Applied to %d same-family part(s).
 == %d adet aynı aile parçasına uygulandı.
@@ -1795,9 +1798,6 @@ Bar: a thin vertical line between characters
 
 Base path for HTTPS map download URLs to clients
 == İstemcilere HTTPS harita indirme URL'leri için temel yol
-
-Base prediction margin
-== Temel tahmin payı
 
 Basic
 == Temel
@@ -2597,9 +2597,6 @@ Choose a profile
 Choose a screen position and font size, then check the preview card for wrapping.
 == Ekran konumunu ve yazı boyutunu seç, ardından önizleme kartında satır kayması olup olmadığına bak.
 
-Choose a target and turn on the effects you want. Each target keeps its own settings.
-== Bir hedef seç ve istediğin efektleri aç. Her hedefin ayarları ayrı kaydedilir.
-
 Choose a target, then set its color; entity lasers can follow team colors.
 == Bir hedef seçin, ardından rengini ayarlayın; varlık lazerleri takım renklerini izleyebilir.
 
@@ -2620,9 +2617,6 @@ Choose default eyes when joining a server
 
 Choose export name first.
 == Önce dışa aktarma adını seçin.
-
-Choose flag
-== Bayrak seç
 
 Choose folder
 == Klasör seç
@@ -2950,6 +2944,9 @@ Collapse settings sidebar to an icon-only rail
 
 Collapse sidebar
 == Kenar çubuğunu daralt
+
+Collapse the server browser communities filter card
+== Sunucu tarayıcısı topluluk filtresi kartını daralt
 
 Collect CP %d before teleporting
 == Işınlanmadan önce CP %d noktasını etkinleştir
@@ -3677,6 +3674,9 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == Yapılandırma paketi kaydedilemedi.
 
+Could not save preset. Filter text is invalid or preset storage is full.
+== Ön ayar kaydedilemedi. Filtre metni geçersiz veya ön ayar depolama alanı dolu.
+
 Could not save title credential
 == Unvan kimlik bilgileri kaydedilemedi
 
@@ -3920,6 +3920,9 @@ Customize the position jump hint
 Customize vote display and interaction
 == Customize vote display and interaction
 
+Customizes the practice menu HUD and its trigger key. Normal practice shows the common entries; fast practice adds its own entries.
+== Pratik menüsü HUD'unu ve tetikleme tuşunu özelleştirir. Normal pratik ortak girişleri gösterir; hızlı pratik kendi girişlerini ekler.
+
 Custom…
 == Özel…
 
@@ -4130,6 +4133,9 @@ Deep freeze tile outline color
 Deep freeze tile outline width
 == Derin dondurma karolarının kenar kalınlığı
 
+Deep freeze/Unfreeze
+== Derin donma/Buzunu çöz
+
 Deep unfreeze
 == Derin çözme
 
@@ -4142,8 +4148,8 @@ Deep unfreeze tile outline color
 Deep unfreeze tile outline width
 == Derin çözme karolarının kenar kalınlığı
 
-Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom)
-== Deepfly modu (0=normal, 1=DF, 2=HDF, 3=özel)
+Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom, 4=PF)
+== Deepfly modu (0=normal, 1=DF, 2=HDF, 3=özel, 4=PF)
 
 DeepL API
 == DeepL API
@@ -4261,9 +4267,6 @@ Delete folder
 
 Delete group
 == Grubu sil
-
-Delete identity
-== Kimliği sil
 
 Delete screenshot
 == Ekran görüntüsünü sil
@@ -4457,8 +4460,11 @@ Disable clipping
 Disable fast practice mode
 == Hızlı pratik modunu kapat
 
+Disable invincibility
+== Dokunulmazlığı devre dışı bırak
+
 Disabled
-== Devre dışı
+== Devre Dışı
 
 Disabling system messages also hides server warnings.
 == Sistem mesajlarını kapatmak sunucu uyarılarını da gizler.
@@ -4655,6 +4661,9 @@ Download
 Download "%s"?
 == "%s" indirilsin mi?
 
+Download available client updates automatically
+== Kullanılabilir istemci güncellemelerini otomatik indir
+
 Download community skins
 == Topluluk görünümlerini indir
 
@@ -4681,6 +4690,12 @@ Download the rank 1 demo for this map
 
 Download update
 == Güncellemeyi indir
+
+Download updates automatically
+== Güncellemeleri otomatik indir
+
+Download updates automatically is on · turn it off in Settings
+== Otomatik güncelleme indirme açık · Ayarlardan kapatılabilir
 
 Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.
 == İndirme doğrulandı. «Çık ve kur» mevcut sürümü değiştirir; ayarlarınız korunur. «Daha sonra» seçeneği güncellemeyi istemciden çıktığınızda kurar.
@@ -5180,9 +5195,6 @@ Edit camera
 Edit color
 == Renkleri düzenle
 
-Edit Entry
-== Girişi Düzenle
-
 Edit exceeds the 64 KiB limit by %zu bytes.
 == Düzenleme 64 KiB sınırını %zu bayt aşıyor.
 
@@ -5284,6 +5296,9 @@ Empty lyrics received. Retrying…
 
 Empty slots still take space, so clear the ones you no longer use.
 == Boş dilimler de yer kaplar; artık kullanmadıklarını temizle.
+
+Empty uses system proxy; e.g. http://127.0.0.1:7890
+== Boş bırakılırsa sistem proxy'si kullanılır; örn. http://127.0.0.1:7890
 
 enable
 == etkinleştir
@@ -5426,6 +5441,9 @@ Enable each element, then set its position and size; the HUD draws on top of the
 Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 == İfade gözleri etkinleştirilsin mi? 1=etkin, 0=devre dışı, -1=devre dışı.
 
+Enable endless hook
+== Sonsuz kancayı etkinleştir
+
 Enable enhanced laser effect (glow + pulse animation)
 == Gelişmiş lazer efektlerini etkinleştir (parlama + darbe animasyonu)
 
@@ -5494,6 +5512,12 @@ Enable IME border
 
 Enable in-game touch controls
 == Oyun içi dokunmatik kontrolleri etkinleştir
+
+Enable infinite jump
+== Sonsuz zıplamayı etkinleştir
+
+Enable invincibility
+== Dokunulmazlığı etkinleştir
 
 Enable Jelly Tee
 == Jelly Tee'yi Etkinleştir
@@ -5726,6 +5750,9 @@ Enable Zen mode
 Enable/disable infinite hook.
 == Sınırsız kancayı etkinleştir/kapat
 
+Enable/Disable invincibility
+== Dokunulmazlığı etkinleştir/devre dışı bırak
+
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 == Dörtlü hizalamayı etkinleştir/devre dışı bırak. Etkinleştirildiğinde, kırmızı çizgiler hareket eden dörtlülerin/noktaların diğerlerine nasıl hizalandığını ve yapıştığını gösterir
 
@@ -5756,9 +5783,6 @@ End bounce
 End marker of replay slice
 == Tekrar diliminin bitiş işareti
 
-Endless hook
-== Sonsuz kanca
-
 Endless hook has been activated
 == Sonsuz kanca etkinleştirildi
 
@@ -5770,6 +5794,9 @@ Endless hook indicator
 
 Endless hook indicator style (0=infinity symbol, 1=rainbow ring)
 == Sonsuz kanca göstergesi stili (0=sonsuzluk simgesi, 1=gökkuşağı halkası)
+
+Endless hook/Remove endless hook
+== Sonsuz kanca/Sonsuz kancayı kaldır
 
 Endpoint
 == Uç nokta
@@ -5836,6 +5863,12 @@ Enter Username
 
 Enter your sponsor code
 == Sana verilen destekçi kodunu gir
+
+Enter/Exit fast practice
+== Hızlı pratiğe gir/çık
+
+Enter/Exit solo mode
+== Solo moduna gir/çık
 
 Entities
 == Varlıklar
@@ -5968,6 +6001,9 @@ Exchange (ProRes 422 HQ / MOV)
 
 Exclude
 == Hariç tut
+
+Excluded from practice menu
+== Pratik menüsünden hariç
 
 Execs itself
 == Kendini exec eder
@@ -6383,6 +6419,9 @@ Filter out servers without friends
 Filter out spectators from player count
 == İzleyicileri oyuncu sayısından filtrele
 
+Filter presets
+== Filtre ön ayarları
+
 Filter sensitive words
 == Hassas kelimeleri filtrele
 
@@ -6617,9 +6656,6 @@ Font weight:
 Fonts without CJK glyphs show fallback squares for Chinese text.
 == CJK glifleri olmayan yazı tipleri, Çince metinde yedek kareler gösterir.
 
-For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
-== Kancanın ucunu daha net görmek için bulanıklığın pozlama süresini kısalt veya parlama gücünü azalt.
-
 for Gores
 == for Gores
 
@@ -6659,11 +6695,14 @@ FPM
 FPS
 == FPS
 
+FPS curve
+== FPS eğrisi
+
 FPS only
 == Yalnızca FPS
 
-FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS paneli içeriği: 0 yalnızca FPS, 1 kare süresi, 2 ağ ve kare süresi, 3 ana iş parçacığı süresi
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time, 4 FPS curve
+== FPS paneli içeriği: 0 yalnızca FPS, 1 kare süresi, 2 ağ ve kare süresi, 3 ana iş parçacığı süresi, 4 FPS eğrisi
 
 Fraction of players needed to pass a vote
 == Bir oylamanın geçmesi için gereken oyuncu oranı
@@ -6947,6 +6986,9 @@ Gently follow the camera
 Get all weapons
 == Tüm silahları al
 
+Get/Remove all weapons
+== Tüm silahları al/kaldır
+
 Getting game info
 == Oyun bilgisi alınıyor
 
@@ -7024,6 +7066,12 @@ Gives you endless hook
 
 Gives you infinite jump
 == Sana sonsuz zıplama verir
+
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== Parlama yalnızca istemcinizde oluşturulur; diğer oyuncular bunu görmez ve sunucu oynanışı değişmez.
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== Parlama oyuncu kapsamı: 0=Ana Tee, 1=Dummy, 2=Diğerleri, 3=Tümü
 
 Glitch
 == Hata
@@ -7228,6 +7276,9 @@ Grenade launch
 
 Grenade pickup
 == Bomba atar alma
+
+Grenade/Remove grenade
+== El bombası/El bombasını kaldır
 
 Ground jump
 == Yerden zıplama
@@ -7610,6 +7661,9 @@ Hold still
 Hold the wheel key to see the selection move; release it to run the highlighted slot.
 == Seçimin hareket ettiğini görmek için çark tuşunu basılı tut, vurgulanan dilimi çalıştırmak için bırak.
 
+Hold to open the practice menu. Fast practice is a superset of the common practice entries.
+== Pratik menüsünü açmak için basılı tutun. Hızlı pratik, ortak pratik girişlerinin üst kümesidir.
+
 Hook
 == Kanca
 
@@ -7979,6 +8033,9 @@ Include Team 0 in the Gores team drown board
 Include the in-game HUD in the recording.
 == Kayda oyun içi HUD'u dahil et.
 
+Included in practice menu
+== Pratik menüsüne dahil
+
 Incoming auto-translation mode (0=Only translate when not in target language, 1=Always translate)
 == Gelen mesajlar için otomatik çeviri modu (0=yalnızca hedef dilde değilse çevir, 1=her zaman çevir)
 
@@ -8035,6 +8092,9 @@ Infinite extension
 
 Infinite hook for super players on/off.
 == Süper oyuncular için sonsuz kanca açık/kapalı.
+
+Infinite jump/Remove infinite jump
+== Sonsuz zıplama/Sonsuz zıplamayı kaldır
 
 Infinity symbol
 == Sonsuzluk simgesi
@@ -8113,6 +8173,9 @@ Insane
 
 Install a downloaded update when the client exits
 == İstemci kapanırken indirilen güncellemeyi kur
+
+Install and restart automatically when an update is ready
+== Güncelleme hazır olduğunda otomatik kur ve yeniden başlat
 
 Install downloaded updates when quitting
 == Çıkarken indirilen güncellemeleri kur
@@ -8318,6 +8381,9 @@ Jelly strength
 Jetpack
 == Jetpack
 
+Jetpack/Remove jetpack
+== Jetpack/Jetpack'i kaldır
+
 Join
 == Katıl
 
@@ -8507,8 +8573,8 @@ Keys for your second tee: switching to it, making it jump, fire or hook, and cop
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == Sohbeti, takım sohbetini ve sohbet komutlarını açan tuşlarla sesli sohbet ve son satırını yineleme.
 
-Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
-== Yerleşik Kimlik, Sohbet, Varlıklar ve Özel bağlama menülerini açan tuşlar.
+Keys that open each built-in bind menu preset: identity, chat, assets, custom, and the practice menu.
+== Yerleşik bağlama menüsü ön ayarlarını açan tuşlar: kimlik, sohbet, varlıklar, özel ve pratik menüsü.
 
 Keys that select each weapon and step to the next or previous one.
 == Her silahı seçen ve bir sonraki ya da önceki silaha geçen tuşlar.
@@ -8633,6 +8699,9 @@ Laser Size/Thickness (percentage, 100=default)
 Laser style
 == Lazer stili
 
+Laser/Remove laser
+== Lazer/Lazeri kaldır
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == Kendi attığınız lazerler size de isabet edebilir ve sizi sekme noktasına çeker (DDRace Beta gibi)
 
@@ -8743,6 +8812,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 
 Leave the pose session
 == Poz oturumundan ayrıl
+
+Left click to include, right click to exclude
+== Dahil etmek için sol tık, hariç tutmak için sağ tık
 
 Left jump
 == Sol zıplama
@@ -8920,6 +8992,12 @@ Literal
 
 Live director
 == Canlı yönetmen
+
+Live freeze
+== Canlı dondurma
+
+Live freeze/Unfreeze
+== Canlı dondurma/Buzunu çöz
 
 Live speedup label colors
 == Hızlandırıcı etiketlerinde dinamik renkler
@@ -9242,14 +9320,29 @@ Manual Steam path is invalid; using automatic detection
 Manual target
 == Manuel hedef
 
+Manual update proxy
+== Manuel güncelleme proxy'si
+
+Manual update proxy address; empty follows the system proxy
+== Manuel güncelleme proxy adresi; boş bırakılırsa sistem proxy'sini izler
+
 Map
 == Harita
 
 Map and environment
 == Harita ve çevre
 
-Map browser difficulty category filter bitmask (bits 0-14, see map_vote_difficulty.h)
-== Harita tarayıcısı zorluk kategori filtresi bit maskesi (bit 0-14, bkz. map_vote_difficulty.h)
+Map browser boolean filter exclude bitmask (see browser_filter.h)
+== Harita tarayıcısı mantıksal filtre hariç tutma bit maskesi (bkz. browser_filter.h)
+
+Map browser difficulty category exclude bitmask (bits 0-17, right-click filter chips)
+== Harita tarayıcısı zorluk kategorisi hariç tutma bit maskesi (bit 0-17, filtre çiplerine sağ tık)
+
+Map browser difficulty category filter bitmask (bits 0-17, see map_vote_difficulty.h)
+== Harita tarayıcısı zorluk kategori filtresi bit maskesi (bit 0-17, bkz. map_vote_difficulty.h)
+
+Map browser difficulty star exclude bitmask (bits 1-5, right-click filter chips)
+== Harita tarayıcısı zorluk yıldızı hariç tutma bit maskesi (bit 1-5, filtre çiplerine sağ tık)
 
 Map browser difficulty star filter bitmask (bits 1-5)
 == Harita tarayıcısı zorluk yıldızı filtresi bit maskesi (bitler 1-5)
@@ -9737,6 +9830,9 @@ Minutes on server before a player can call a map change vote (0 = disabled)
 Minutes to save replay on ESC menu
 == ESC menüsünde kayıt kaydetme dakikası
 
+Mirror
+== Yansı
+
 Misc
 == Çeşitli
 
@@ -9865,6 +9961,9 @@ Moved %d files to the new directory
 
 Movement
 == Hareket
+
+Movement & abilities
+== Hareket ve yetenekler
 
 Moves to the point with x/y-coordinates ii
 == x/y-koordinatları ii olan noktaya gider
@@ -10301,6 +10400,9 @@ Ninja pickup
 Ninja slash
 == Ninja darbesi
 
+Ninja/Remove ninja
+== Ninja/Ninja'yı kaldır
+
 No
 == Hayır
 
@@ -10327,9 +10429,6 @@ No audio issues detected
 
 No buttons match your filter criteria
 == Filtre kriterlerinize uyan düğme yok
-
-No cached replays. Search and download from Map replays.
-== Önbellekte tekrar yok. Harita tekrarları bölümünden arayıp indirebilirsin.
 
 No callable peer found
 == Aranabilir eş bulunamadı
@@ -10513,6 +10612,9 @@ No preview
 
 No rank 1 replay was found for this map
 == Bu harita için Rank 1 tekrarı bulunamadı
+
+No Rank 1 replays cached yet. Search and download from the Rank 1 page.
+== Henüz önbelleğe alınmış Rank 1 demosu yok. Rank 1 sayfasından arayıp indirebilirsin.
 
 No reason given
 == Sebep belirtilmedi
@@ -10721,6 +10823,9 @@ Official
 Official community links
 == Resmi topluluk bağlantıları
 
+Official GitHub
+== Resmî GitHub
+
 Official site: DDNet.org
 == Resmî site: DDNet.org
 
@@ -10771,9 +10876,6 @@ Online
 
 Online friends
 == Çevrimiçi arkadaşlar
-
-Online Players
-== Çevrimiçi Oyuncular
 
 Only .wv files are supported right now.
 == Şu anda yalnızca .wv dosyaları desteklenmektedir.
@@ -11384,11 +11486,17 @@ Pet Skin:
 Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 == Evcil hayvanlar tamamen görseldir; ek çizim performansı düşürüyorsa kapatın.
 
+PF
+== PF
+
 Phrase
 == İfade
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == "Stable" veya "Preview" seçin, "Güncellemeleri otomatik olarak denetle"yi açın veya kapatın, ardından güncelleme panelini açmak için "Güncellemeleri denetle"yi kullanın.
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== Bir "Hedef" seçin, silahlar, kesikler ve kancalar için bir "Uygulama kapsamı" belirleyin, "Kontur ve parlama" seçeneğini açın, ardından "Renk", "Kontur" ve "Işık akışı" değerlerini ayarlamak için "Render ön ayarı" veya "Kişisel ayarlar" kullanın.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == Bir renk ön ayarı veya özel bir renk seçin, ardından normal veya kalın yazı ağırlığını seçin.
@@ -11912,6 +12020,15 @@ Position Y
 Position:
 == Konum:
 
+Practice HUD
+== Pratik HUD
+
+Practice menu
+== Pratik menüsü
+
+Practice menu hidden entries bitmask
+== Pratik menüsü gizli giriş bit maskesi
+
 Practice mode can't be enabled in team 0 mode.
 == Takım 0 modunda antrenman modu etkinleştirilemez.
 
@@ -12052,9 +12169,6 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == F2'ye basın, giriş yapın ve şunu kullanın: change_map map_name
-
-Press window
-== Basma aralığı
 
 Press your kill key %d times quickly to confirm
 == Onaylamak için intihar tuşuna hızlıca %d kez basın
@@ -12710,8 +12824,14 @@ Random unfinished map
 Randomize player color (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag) example: 0011 = randomize skin and flag [number is position]
 == Oyuncu rengini rastgeleleştir (0 = tümü, 1 = vücut, 2 = ayak, 3 = cilt, 4 = bayrak) örnek: 0011 = cilt ve bayrağı rastgeleleştir [sayı konumdur]
 
+Rank 1 demo already cached under 'Rank 1 replays': %s
+== Rank 1 demosu zaten 'Rank 1 replays' içinde önbelleğe alındı: %s
+
 Rank 1 demo downloaded to '%s'
 == Rank 1 demosu '%s' konumuna indirildi
+
+Rank 1 replays
+== Rank 1 demoları
 
 Rank ghost loaded: %s, %s s. It follows your current run.
 == Rank hayaleti yüklendi: %s, %s sn. Mevcut koşunu takip ediyor.
@@ -12784,9 +12904,6 @@ Rank ghost: the downloaded replay is not a valid demo
 
 Rank ghost: the replay has an invalid run range
 == Rank hayaleti: tekrarın koşu aralığı geçersiz
-
-Rank ghost: the replay list is empty or malformed
-== Rank hayaleti: tekrar listesi boş veya bozuk
 
 Rank ghost: this replay has no playable tee
 == Rank 1 hayaleti: bu tekrarda oynatılabilir Tee yok
@@ -12886,6 +13003,9 @@ Record to a file
 
 Recorder FPS
 == Kayıt FPS
+
+Recording
+== Kayıt
 
 Red
 == Kırmızı
@@ -13076,6 +13196,9 @@ Remove chat
 Remove clan name from list
 == Klan adını listeden kaldır
 
+Remove endless hook
+== Sonsuz kancayı kaldır
+
 Remove friend
 == Arkadaşı kaldır
 
@@ -13088,17 +13211,35 @@ Remove from history
 Remove from queue
 == Sıradan kaldır
 
+Remove grenade
+== El bombasını kaldır
+
+Remove infinite jump
+== Sonsuz zıplamayı kaldır
+
 Remove Item
 == Öğeyi Kaldır
 
+Remove jetpack
+== Jetpack'i kaldır
+
+Remove laser
+== Lazeri kaldır
+
 Remove Logo
 == Logoyu kaldır
+
+Remove ninja
+== Ninja'yı kaldır
 
 Remove right to vote from player with client ID
 == İstemci kimliğine sahip oyuncunun oy kullanma hakkını kaldır
 
 Remove right to vote from player with IP address
 == IP adresine sahip oyuncunun oy kullanma hakkını kaldır
+
+Remove shotgun
+== Pompalıyı kaldır
 
 Removed %s from friends
 == %s arkadaşlardan kaldırıldı
@@ -13237,9 +13378,6 @@ Renders a live preview of the current chat appearance.
 
 Renders the demo that is currently playing into a video file. It runs as fast as the encoder allows instead of in real time, so a five-minute demo usually finishes in tens of seconds.
 == Oynatılan demoyu video dosyasına işler. Dışa aktarma gerçek zamanlı değil, kodlayıcının izin verdiği hızda çalışır; beş dakikalık bir demo genellikle onlarca saniyede biter.
-
-Renders your frame rate in the top right
-== Sağ üstte kare hızınızı gösterir
 
 Repeat message
 == Mesajı tekrarla
@@ -13493,6 +13631,12 @@ Restart in x seconds (0 = abort)
 Restart the client
 == İstemciyi yeniden başlat
 
+Restart to update automatically
+== Güncellemek için otomatik yeniden başlat
+
+Restart to update automatically is on · turn it off in Settings
+== Güncelleme için otomatik yeniden başlatma açık · Ayarlardan kapatılabilir
+
 Restarting. Please wait…
 == Yeniden başlatılıyor. Lütfen bekleyin…
 
@@ -13547,6 +13691,9 @@ Retry remote stats
 Retrying…
 == Yeniden deneniyor…
 
+Return to last teleport
+== Son ışınlanmaya dön
+
 Return to respawn point
 == Yeniden doğma noktasına dön
 
@@ -13588,9 +13735,6 @@ Rewind / Fast forward
 
 Rewind practice world
 == Pratik dünyasını geri sar
-
-Rifle
-== Tüfek
 
 Rifle Laser Inner Color
 == Tüfek Lazer İç Rengi
@@ -13808,6 +13952,9 @@ Save player names in replay
 Save PNG copy
 == PNG kopyası kaydet
 
+Save practice ghost
+== Pratik hayaletini kaydet
+
 Save replay of best time per game
 == Oyun başına en iyi sürenin tekrar oynatmasını kaydet
 
@@ -13840,6 +13987,9 @@ Save the current team
 
 Save the file first
 == Önce dosyayı kaydedin
+
+Save the line you just ran as a practice ghost group.
+== Az önce koştuğun hattı pratik hayalet grubu olarak kaydeder.
 
 Save the team as %s
 == Takımı %s olarak kaydet
@@ -14201,12 +14351,6 @@ Self and friends
 Self only
 == Yalnızca kendim
 
-Self-kill off
-== İntiharı kapat
-
-Self-kill on
-== İntiharı aç
-
 Self-kill protection disabled
 == İntihar koruması kapatıldı
 
@@ -14311,6 +14455,9 @@ Server browser content column order (comma separated ids: community,name,map,dif
 
 Server browser exclude string
 == Sunucu tarayıcı hariç tutma dizesi
+
+Server browser filter presets (JSON)
+== Sunucu tarayıcısı filtre ön ayarları (JSON)
 
 Server browser filter string
 == Sunucu tarayıcı filtre dizesi
@@ -14458,6 +14605,9 @@ Set team for a player (spectators = -1, game = 0)
 
 Set the missing clip points before exporting.
 == Dışa aktarmadan önce eksik klip noktalarını ayarla.
+
+Set the trigger key and drag or click entries between the two pools to include or hide them. Paired commands such as solo enter/exit share one switchable entry whose label follows the current state.
+== Tetik tuşunu ayarlayın ve iki havuz arasındaki girişleri dahil etmek ya da gizlemek için sürükleyin veya tıklayın. Solo moda girme/çıkma gibi eşleştirilmiş komutlar, adı geçerli durumu izleyen tek bir değiştirilebilir girişi paylaşır.
 
 Set timeout protection code s
 == Zaman aşımı koruma kodu s'yi ayarla
@@ -14614,6 +14764,9 @@ Shotgun Laser Outline Color
 
 Shotgun laser outline color
 == Pompalı lazer dış hat rengi
+
+Shotgun/Remove shotgun
+== Pompalı/Pompalıyı kaldır
 
 Show %s group
 == %s grubunu göster
@@ -14813,9 +14966,6 @@ Show default flag in scoreboard
 Show default mod rules.
 == Varsayılan mod kurallarını göster.
 
-Show direction key indicators above rank ghost members in view mode
-== Görüntüleme modunda rank hayaleti üyelerinin üzerinde yön tuşu göstergelerini göster
-
 Show dotted map route debug
 == Noktalı harita rota hata ayıklamasını göster
 
@@ -14956,9 +15106,6 @@ Show generated skin outline for other tees
 
 Show ghost
 == Hayaleti göster
-
-Show ghost direction
-== Hayalet yönünü göster
 
 Show Gores ahead/behind Tee panel
 == Gores öndeki/arkadaki Tee panelini göster
@@ -17147,6 +17294,9 @@ Teleport tile outline width
 Teleport to cursor
 == İmlece ışınla
 
+Teleport to finish
+== Bitime ışınlan
+
 Teleport yourself out of freeze if auto rescue mode is enabled, otherwise it will set position for rescuing if grounded and teleport you out of freeze if not (use sv_rescue 1 to enable this feature)
 == Otomatik kurtarma modu etkinse kendini donmadan ışınla, aksi takdirde yerdeysen kurtarma için konum belirler ve değilsen seni donmadan ışınlar (bu özelliği etkinleştirmek için sv_rescue 1 kullanın)
 
@@ -17335,6 +17485,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 
 The FPS at which the recorder should record replay.
 == Kaydedicinin tekrarı kaydetmesi gereken FPS.
+
+The hidden list is stored in qm_practice_menu_hidden and applies to both practice and fast practice.
+== Gizli liste qm_practice_menu_hidden içinde saklanır ve hem normal hem de hızlı pratik için geçerlidir.
 
 The identity menu is full.
 == Kimlik menüsü dolu.
@@ -17753,9 +17906,6 @@ Title bob wavelength in pixels
 Title color
 == Unvan rengi
 
-Title display
-== Unvan görünümü
-
 Title light sweep speed in 1/100 row per second (0 = off)
 == Unvan ışık tarama hızı (saniyede 1/100 satır, 0 = kapalı)
 
@@ -17876,6 +18026,9 @@ Toggle microphone mute
 Toggle or set the switch on or off for the specified time (or indefinitely by default)
 == Belirtilen süre için anahtarı açık veya kapalı olarak değiştir veya ayarla (varsayılan olarak süresiz)
 
+Toggle practice timer
+== Pratik zamanlayıcısını aç/kapat
+
 Toggle receiving whispers
 == Fısıltı alma durumunu değiştir
 
@@ -17975,9 +18128,6 @@ Toolbox page
 Tools
 == Araçlar
 
-Tooltip preview
-== Araç ipucu ön izlemesi
-
 Tooltips
 == Araç ipuçları
 
@@ -18014,8 +18164,8 @@ Total points
 Total: %d save(s)
 == Toplam: %d save
 
-Trace movement and cursor input to the first affected present
-== Hareket ve imleç girdilerini etkiledikleri ilk kare gösterilene kadar izle
+Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)
+== Girişten karenin gösterimine kadar geçen süreyi izle (1). Başlangıçta 2 olarak ayarlanırsa Vulkan GPU zaman damgalarını da kaydet
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU ölçümü: trace bütünlüğü için komut kaydını tek iş parçacığına zorla
@@ -18191,8 +18341,8 @@ Tuning parameter
 Turn it off to play normally; the switch applies immediately without restarting the client.
 == Normal oynamak için bu seçeneği kapatın. Değişiklik istemciyi yeniden başlatmadan hemen uygulanır.
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== Diğer oyuncularınkiler dâhil sunucudaki tüm Tee’leri gizlemek için “Ana dünya hayaletini göster” seçeneğini kapatın. Seçenek açıkken görünürlüğü opaklık kaydırıcısıyla ayarlayabilirsiniz. Antrenman menüsündeki komutlara tuş atamak için “Kontroller” altında “Hızlı antrenman” bölümünü açın.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the practice menu key and the commands from the practice menu.
+== "Ana dünya hayaletini göster" seçeneğini kapatmak, diğer oyuncular dahil sunucudaki tüm Tee'leri gizler; açıkken görünürlüklerini opaklık kaydırıcısı belirler. Kontroller bölümünde "Hızlı pratik"i açarak pratik menüsü tuşunu ve pratik menüsü komutlarını bağlayabilirsin.
 
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == Gelen mesajları otomatik çevir seçeneğini aç, çeviri hizmetini seç, gelen mesajların çevrileceği dili belirle ve çeviriyi test et düğmesine bas.
@@ -18473,6 +18623,9 @@ Underscore: a line under the character that follows
 Undo deep freeze
 == Derin donmayı geri al
 
+Undo live freeze
+== Canlı dondurmayı geri al
+
 Unexpected map upload response.
 == Harita yüklemesine beklenmeyen yanıt geldi.
 
@@ -18662,6 +18815,9 @@ Update channel
 Update channel: -1 follow the installed build, 0 stable, 1 preview
 == Güncelleme kanalı: -1 kurulu yapıyı izler, 0 kararlı, 1 önizleme
 
+Update download source: 0 automatic, 1 official GitHub, 2 mirror
+== Güncelleme indirme kaynağı: 0 otomatik, 1 resmî GitHub, 2 yansı
+
 Update failed
 == Güncelleme başarısız
 
@@ -18679,6 +18835,9 @@ Update or add a specific war group
 
 Update ready to install
 == Güncelleme kuruluma hazır
+
+Update source
+== Güncelleme kaynağı
 
 Update sources are temporarily unavailable
 == Güncelleme kaynakları geçici olarak kullanılamıyor
@@ -18749,6 +18908,9 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == Yerel saat için 12 saatlik saat kullan
 
+Use a proxy for update downloads
+== Güncelleme indirmeleri için proxy kullan
+
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Alternatif antiping yumuşatma kullan, cl_antiping_smooth ile uyumsuz
 
@@ -18769,9 +18931,6 @@ Use current map as background
 
 Use current name
 == Geçerli adı kullan
-
-Use current skin and colors
-== Mevcut skin ve renkleri kullan
 
 Use custom chat bubble colors
 == Özel sohbet balonu renkleri kullan
@@ -18850,6 +19009,9 @@ Use pre-input to predict other players for more accurate input prediction
 
 Use procedural ring pipeline
 == Prosedürel halka işlem hattını kullan
+
+Use proxy for updates
+== Güncellemeler için proxy kullan
 
 Use public word filter
 == Ortak kelime filtresini kullan
@@ -19630,6 +19792,9 @@ Word list must be UTF-8 text without NUL characters.
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == Yakalanan kareleri kodlayıcının piksel biçimine dönüştüren çalışan iş parçacıkları. Çoğu CPU için 2-4 yeterlidir; fazlası yalnızca kodlayıcı hızlıysa işe yarar.
+
+World & teleport
+== Dünya ve ışınlanma
 
 World lyrics
 == Dünyada şarkı sözleri
@@ -20456,14 +20621,6 @@ Block
 == Engelle
 
 [Self-kill protection]
-Only client-initiated K / kill is affected; server commands and map deaths are not.
-== Yalnızca istemcinin gönderdiği K / kill etkilenir; sunucu komutları ve harita ölümleri etkilenmez.
-
-[Self-kill protection]
-Press kill 3 times within the window to confirm; the count resets when the window expires.
-== Onaylamak için zaman aralığında kill'e 3 kez basın; süre bitince sayaç sıfırlanır.
-
-[Self-kill protection]
 Self-kill protection: off
 == İntihar koruması: kapalı
 
@@ -20474,10 +20631,6 @@ Self-kill protection: on
 [Self-kill protection]
 Toggle: Self-kill protection
 == Değiştir: intihar koruması
-
-[Self-kill protection]
-Triple press
-== Üç kez bas
 
 [Settings tab]
 Gameplay

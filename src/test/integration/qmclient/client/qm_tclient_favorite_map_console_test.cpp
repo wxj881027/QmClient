@@ -1,6 +1,6 @@
 #include <engine/shared/config.h>
 
-#include <game/client/components/tclient/tclient.h>
+#include <game/client/components/qmclient/map_library_component.h>
 
 #include <gtest/gtest.h>
 

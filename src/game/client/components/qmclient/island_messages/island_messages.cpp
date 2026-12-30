@@ -31,7 +31,7 @@ QmIslandMessages::SOptions CQmIslandMessages::Options() const
 	return {
 		g_Config.m_QmHudIslandSaveMessages != 0,
 		g_Config.m_QmHudIslandHighlights != 0,
-		g_Config.m_QmNotifyWhenLast && GameClient()->m_TClient.IsGoresGameMode(),
+		g_Config.m_QmNotifyWhenLast && GameClient()->m_QmGores.IsGoresGameMode(),
 		g_Config.m_QmHudIslandQq && g_Config.m_ClShowhud && m_Qq.Access() == QmIslandMessages::CQqNotifications::EAccess::ALLOWED,
 		PrivateMode(),
 	};

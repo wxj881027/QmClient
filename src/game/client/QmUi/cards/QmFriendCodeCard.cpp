@@ -5,6 +5,7 @@
 #include <engine/shared/localization.h>
 
 #include <game/client/QmUi/SettingsContentLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/friend_code.h>
 #include <game/client/components/qmclient/friend_code_publication.h>
@@ -75,12 +76,10 @@ void qm_card_catalog::QmCardRenderHook::RenderFriendCodeControls(CMenus *pMenus,
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
 	const auto Button = [&](int Index, const char *pId, const char *pLabel) {
-		bool Clicked = false;
-		if(Flow.Control(pId, Metrics.m_ButtonHeight, Row))
-		{
-			Clicked = pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_QMCLIENT, CMenus::QMCLIENT_SETTINGS_TAB_SOCIAL, CMenus::QMCLIENT_SETTINGS_TAB_SOCIAL, &State.m_aButtons[Index], pId, pLabel, 0, &Row, Metrics);
-		}
-		Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
+		qm_settings_row::CSettingsRow ButtonRow(Flow, pId, Metrics.m_ButtonHeight);
+		if(!ButtonRow)
+			return false;
+		const bool Clicked = pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_QMCLIENT, CMenus::QMCLIENT_SETTINGS_TAB_SOCIAL, CMenus::QMCLIENT_SETTINGS_TAB_SOCIAL, &State.m_aButtons[Index], pId, pLabel, 0, &ButtonRow.Get(), Metrics);
 		return Clicked && Interactive && !State.m_ConfirmPending && (Index != 2 || !State.m_Publication.Pending());
 	};
 	if(Button(0, "friend-code-copy", Localize("Copy friend code")))
@@ -102,8 +101,15 @@ void qm_card_catalog::QmCardRenderHook::RenderFriendCodeControls(CMenus *pMenus,
 		State.m_pStatus = State.m_HasPreview ? nullptr : Localizable("Invalid, damaged or unsupported friend code.");
 	}
 	if(Flow.Control("friend-code-replace", Metrics.m_LineHeight, Row))
-		pMenus->RenderQmFunctionCheckbox(&State.m_Replace, "friend-code-replace", Localize("Replace all friends"), &State.m_Replace, &Row, !Interactive || State.m_ConfirmPending);
-	Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
+	{
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = State.m_Replace != 0;
+		Spec.m_pFlipValue = &State.m_Replace;
+		Spec.m_pConfigValue = &State.m_Replace;
+		Spec.m_pOverrideValue = &State.m_Replace;
+		Spec.m_ProcessInput = !pMenus->Ui()->MeasurementOnly() && ((Interactive && !State.m_ConfirmPending) || pMenus->Ui()->BackgroundRender());
+		pMenus->DoSettingsFlowToggleRect(Row, CMenus::SETTINGS_QMCLIENT, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, &State.m_Replace, "friend-code-replace", Localize("Replace all friends"), Spec);
+	}
 	if(Button(2, "friend-code-import", Localize("Import friend code")))
 	{
 		if(!State.m_HasPreview)
@@ -123,7 +129,7 @@ void qm_card_catalog::QmCardRenderHook::RenderFriendCodeControls(CMenus *pMenus,
 	}
 	// 用最长的固定说明测量换行高度，状态变化无需重建整个好友卡片。
 	const char *pHelp = Localize("Import merges friends and keeps local duplicates by default. Codes contain private names and notes.");
-	Flow.Text("friend-code-status", pHelp, 0.0f, Metrics.m_SmallSize, ui_token::settings::RowGap(Metrics.m_LineSpacing), [pMenus](const char *pText, float Width, float Size) { return pMenus->TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H + Size * 0.25f; }, [&](const CUIRect &Rect, const char *pText) {
+	qm_settings_row::NoteRow(Flow, "friend-code-status", pHelp, 0.0f, Metrics.m_SmallSize, [pMenus](const char *pText, float Width, float Size) { return pMenus->TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H + Size * 0.25f; }, [&](const CUIRect &Rect, const char *pText) {
 			char aPreview[128];
 			str_format(aPreview, sizeof(aPreview), Localize("Ready to import: %d friends, %d categories."), static_cast<int>(State.m_Preview.m_vFriends.size()), static_cast<int>(State.m_Preview.m_vCategories.size()));
 			if(State.m_pStatus)

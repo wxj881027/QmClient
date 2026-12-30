@@ -3,6 +3,7 @@
 #include "hud.h"
 
 #include "binds.h"
+#include "binds_deepfly_mode.h"
 #include "camera.h"
 #include "controls.h"
 #include "jump_hint_utils.h"
@@ -893,7 +894,7 @@ namespace
 		{
 			if(!QmHudMediaIslandSwapVisibleForConnection(Dummy, g_Config.m_ClDummy))
 				continue;
-			for(const SSwapCountdownState &State : GameClient.m_TClient.GetSwapCountdowns(Dummy))
+			for(const SSwapCountdownState &State : GameClient.m_QmSwapCountdown.GetSwapCountdowns(Dummy))
 			{
 				if(Out.m_Count < (int)Out.m_aInfos.size() && BuildSwapCountdownInfo(GameClient, Client, Dummy, State, Out.m_aInfos[Out.m_Count]))
 					++Out.m_Count;
@@ -999,7 +1000,6 @@ void CHud::ResetHudContainers()
 		TextRender()->DeleteTextContainer(ScoreInfo.m_OptionalNameTextContainerIndex);
 		TextRender()->DeleteTextContainer(ScoreInfo.m_TextRankContainerIndex);
 		TextRender()->DeleteTextContainer(ScoreInfo.m_TextScoreContainerIndex);
-		Graphics()->DeleteQuadContainer(ScoreInfo.m_RoundRectQuadContainerIndex);
 
 		ScoreInfo.Reset();
 	}
@@ -1376,8 +1376,6 @@ void CHud::RenderScoreHud()
 			bool RecreateRect = ForceScoreInfoInit;
 			for(int t = 0; t < 2; t++)
 			{
-				if(m_aScoreInfo[t].m_RoundRectCorners != ScoreHudCorners)
-					RecreateRect = true;
 				aRecreateTeamScore[t] = str_comp(aScoreTeam[t], m_aScoreInfo[t].m_aScoreText) != 0 ||
 							SScoreInfo::NeedsTextContainer(m_aScoreInfo[t].m_TextScoreContainerIndex, aScoreTeam[t]);
 				if(aRecreateTeamScore[t])
@@ -1397,24 +1395,9 @@ void CHud::RenderScoreHud()
 			{
 				const CUIRect TeamBox = QmScoreHudTeamBoxRect(m_Width, StartY + t * 20, ScoreWidthMax, ImageSize, ScoreSingleBoxHeight);
 				// draw box
-				if(RecreateRect)
-				{
-					Graphics()->DeleteQuadContainer(m_aScoreInfo[t].m_RoundRectQuadContainerIndex);
-
-					if(t == 0)
-						Graphics()->SetColor(0.975f, 0.17f, 0.17f, 0.3f);
-					else
-						Graphics()->SetColor(0.17f, 0.46f, 0.975f, 0.3f);
-					m_aScoreInfo[t].m_RoundRectQuadContainerIndex = Graphics()->CreateRectQuadContainer(TeamBox.x, TeamBox.y, TeamBox.w, TeamBox.h, 5.0f, ScoreHudCorners);
-					m_aScoreInfo[t].m_RoundRectCorners = ScoreHudCorners;
-				}
-				if(m_aScoreInfo[t].m_RoundRectQuadContainerIndex != -1)
-				{
-					Ui()->RenderGaussianBlur({TeamBox.x, TeamBox.y, TeamBox.w, TeamBox.h}, 1.0f, ScoreHudCorners, 5.0f);
-					Graphics()->TextureClear();
-					Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-					Graphics()->RenderQuadContainer(m_aScoreInfo[t].m_RoundRectQuadContainerIndex, -1);
-				}
+				const ColorRGBA TeamBoxColor = t == 0 ? ColorRGBA(0.975f, 0.17f, 0.17f, 0.3f) : ColorRGBA(0.17f, 0.46f, 0.975f, 0.3f);
+				Ui()->RenderGaussianBlur({TeamBox.x, TeamBox.y, TeamBox.w, TeamBox.h}, 1.0f, ScoreHudCorners, 5.0f);
+				DrawRoundedSurface(Ui(), TeamBox, TeamBoxColor, ColorRGBA(), 5.0f, 0.0f, ScoreHudCorners);
 
 				// draw score
 				if(aRecreateTeamScore[t])
@@ -1506,8 +1489,6 @@ void CHud::RenderScoreHud()
 			bool RecreateRect = ForceScoreInfoInit;
 			for(int t = 0; t < 2; t++)
 			{
-				if(m_aScoreInfo[t].m_RoundRectCorners != ScoreHudCorners)
-					RecreateRect = true;
 				if(RecreateScores)
 				{
 					m_aScoreInfo[t].m_ScoreTextWidth = TextRender()->TextWidth(14.0f, aScore[t], -1, -1.0f);
@@ -1545,24 +1526,10 @@ void CHud::RenderScoreHud()
 			for(int t = 0; t < 2; t++)
 			{
 				// draw box
-				if(RecreateRect)
-				{
-					Graphics()->DeleteQuadContainer(m_aScoreInfo[t].m_RoundRectQuadContainerIndex);
-
-					if(t == Local)
-						Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.25f);
-					else
-						Graphics()->SetColor(0.0f, 0.0f, 0.0f, 0.25f);
-					m_aScoreInfo[t].m_RoundRectQuadContainerIndex = Graphics()->CreateRectQuadContainer(ScoreLayout.m_BoxLeft, StartY + t * 20, ScoreLayout.m_BoxWidth, ScoreSingleBoxHeight, 5.0f, ScoreHudCorners);
-					m_aScoreInfo[t].m_RoundRectCorners = ScoreHudCorners;
-				}
-				if(m_aScoreInfo[t].m_RoundRectQuadContainerIndex != -1)
-				{
-					Ui()->RenderGaussianBlur({ScoreLayout.m_BoxLeft, StartY + t * 20, ScoreLayout.m_BoxWidth, ScoreSingleBoxHeight}, 1.0f, ScoreHudCorners, 5.0f);
-					Graphics()->TextureClear();
-					Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-					Graphics()->RenderQuadContainer(m_aScoreInfo[t].m_RoundRectQuadContainerIndex, -1);
-				}
+				const CUIRect ScoreBox{ScoreLayout.m_BoxLeft, StartY + t * 20, ScoreLayout.m_BoxWidth, ScoreSingleBoxHeight};
+				const ColorRGBA ScoreBoxColor = t == Local ? ColorRGBA(1.0f, 1.0f, 1.0f, 0.25f) : ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f);
+				Ui()->RenderGaussianBlur(ScoreBox, 1.0f, ScoreHudCorners, 5.0f);
+				DrawRoundedSurface(Ui(), ScoreBox, ScoreBoxColor, ColorRGBA(), 5.0f, 0.0f, ScoreHudCorners);
 
 				if(RecreateScores)
 				{
@@ -3061,7 +3028,7 @@ void CHud::PreparePlayerStateQuads()
 QmHudMapProgress::ESurface CHud::MapProgressSurface() const
 {
 	const bool Enabled = GameClient()->m_HudEditor.IsActive() ||
-			     (GameClient()->m_TClient.IsGoresMapProgressEnabled() && !GetQmFocusModeDecisions().m_HideMapProgress);
+			     (GameClient()->m_QmGores.IsGoresMapProgressEnabled() && !GetQmFocusModeDecisions().m_HideMapProgress);
 	return QmHudMapProgress::ResolveSurface(Enabled, g_Config.m_QmPlayerStatsMapProgressStyle,
 		g_Config.m_QmPlayerStatsHud != 0, g_Config.m_QmHudIslandEnabled);
 }
@@ -3121,7 +3088,7 @@ void CHud::EnsureMediaIslandFrameCache() const
 	}
 
 	const int Dummy = g_Config.m_ClDummy;
-	const auto &vSwaps = GameClient()->m_TClient.GetSwapCountdowns(Dummy);
+	const auto &vSwaps = GameClient()->m_QmSwapCountdown.GetSwapCountdowns(Dummy);
 	if(std::any_of(vSwaps.begin(), vSwaps.end(), [&](const SSwapCountdownState &Swap) {
 		   return QmHudMediaIslandVisibleSwap(Swap, Dummy, Client()->GameTick(Dummy), Client()->GameTickSpeed()).has_value();
 	   }))
@@ -3181,7 +3148,7 @@ bool CHud::HasIncomingSwapSlice() const
 			continue;
 		const int CurTick = Client()->GameTick(Dummy);
 		const double ExactTick = static_cast<double>(CurTick) + std::clamp(static_cast<double>(Client()->IntraGameTick(Dummy)), 0.0, 1.0);
-		for(const auto &Swap : GameClient()->m_TClient.GetSwapCountdowns(Dummy))
+		for(const auto &Swap : GameClient()->m_QmSwapCountdown.GetSwapCountdowns(Dummy))
 		{
 			const auto Lifecycle = QmHudMediaIslandSwapLifecycle(Swap.m_StartTick, CurTick, TickSpeed);
 			if(!Swap.m_Outgoing && Lifecycle.m_Visible && !Lifecycle.m_Completed && static_cast<double>(Lifecycle.m_EndTick) - ExactTick <= 10.0 * static_cast<double>(TickSpeed))
@@ -3496,7 +3463,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		static_cast<float>(static_cast<double>(Now) / static_cast<double>(time_freq())));
 	const int TickSpeed = Client()->GameTickSpeed();
 	const int SwapDummy = g_Config.m_ClDummy;
-	const auto &vSwaps = GameClient()->m_TClient.GetSwapCountdowns(SwapDummy);
+	const auto &vSwaps = GameClient()->m_QmSwapCountdown.GetSwapCountdowns(SwapDummy);
 	std::array<SHudMediaIslandCountdownInput, SHudMediaIslandAnimState::SATELLITE_LIVE_MAX_ITEMS> aCountdownInputs{};
 	SHudMediaIslandSwapSelection Swaps;
 	if(!vSwaps.empty())
@@ -4722,7 +4689,11 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		RenderTextEye(FontIcons::FONT_ICON_EYE, SpectatorIconPose.m_OpenScaleX, SpectatorIconPose.m_OpenScaleY, SpectatorIconPose.m_OpenAlpha);
 		if(CountAlpha > 0.001f)
 		{
-			TextRender()->TextColor(0.98f, 0.99f, 1.0f, 0.86f * SpectatorLiquidCapsule.m_ContentAlpha * EntranceContentAlpha * CountAlpha);
+			// 旁观计数还会随胶囊内容与数字显隐淡出，描边必须跟正文走同一系数，
+			// 不能继续沿用只乘入场透明度的全局描边。
+			const float CountFade = SpectatorLiquidCapsule.m_ContentAlpha * CountAlpha;
+			TextRender()->TextColor(0.98f, 0.99f, 1.0f, 0.86f * EntranceContentAlpha);
+			const CUiScopedControlAlphaScale Fade(Ui(), CountFade);
 			TextRender()->Text(Layout.m_CountVisualX + SpectatorIconPose.m_CountOffsetX * ContentScale, SatelliteCenterY - SpectatorInkCenterY(*TextRender(), FontSize, aSpectatorBuf), FontSize, aSpectatorBuf, -1.0f);
 		}
 	}
@@ -4811,9 +4782,9 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		const ITextRender::CScopedDrawCache IslandTextCache(*TextRender(), EntranceContentAlpha >= 0.999f && !RenderFinishActive && !GameClient()->m_HudEditor.IsActive());
 		const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
 		const bool Preview = GameClient()->m_HudEditor.IsActive();
-		const bool HasProgress = ShowMapProgress && (Preview || GameClient()->m_TClient.HasGoresMapProgress(DummyIndex));
-		const float TargetProgress = Preview ? 0.426f : (HasProgress ? GameClient()->m_TClient.GetGoresMapProgress(DummyIndex) : 0.0f);
-		const int ProgressClientId = HasProgress && !Preview ? GameClient()->m_TClient.GetGoresMapProgressClientId(DummyIndex) : -1;
+		const bool HasProgress = ShowMapProgress && (Preview || GameClient()->m_QmGores.HasGoresMapProgress(DummyIndex));
+		const float TargetProgress = Preview ? 0.426f : (HasProgress ? GameClient()->m_QmGores.GetGoresMapProgress(DummyIndex) : 0.0f);
+		const int ProgressClientId = HasProgress && !Preview ? GameClient()->m_QmGores.GetGoresMapProgressClientId(DummyIndex) : -1;
 		const float Progress = ShowMapProgress ? m_aIslandMapProgress[DummyIndex].Update(HasProgress, TargetProgress, GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt, ProgressClientId) : 0.0f;
 		const ColorRGBA ProgressColor = QmHudMapProgress::ResolveProgressColor(Progress);
 		float WaveSampleTime = 0.0f;
@@ -5194,19 +5165,31 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 
 void CHud::RenderPlayerState(const int ClientId)
 {
+	const auto &CharacterData = GameClient()->m_Snap.m_aCharacters[ClientId];
+	const auto &ClientData = GameClient()->m_aClients[ClientId];
+	RenderPlayerStateCore(
+		ClientData.m_Predicted, GameClient()->Scene().Character(ClientId).m_Cur, ClientId,
+		GameClient()->m_FastPractice.IsPracticeParticipant(ClientId),
+		CharacterData.m_HasExtendedDisplayInfo,
+		CharacterData.m_HasExtendedDisplayInfo ? CharacterData.m_ExtendedData.m_Flags : 0,
+		CharacterData.m_ExtendedData.m_Jumps,
+		Client()->GameTick(g_Config.m_ClDummy));
+}
+
+void CHud::RenderPlayerStateCore(const CCharacterCore &Character, const CNetObj_Character &Player, const int AnimClientId, const bool FastPracticeParticipant, const bool HasExtendedDisplayInfo, const uint32_t ExtendedFlags, const int ExtendedJumps, const int CurrentTick)
+{
 	CQmPlayerStateHudBounds VisibleBounds;
 	const auto Layout = BarLayout();
 	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
-	const bool FastPracticeParticipant = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId);
 
-	// 持有武器和能力仍来自常规角色核心，选中态与跳跃图标跟随场景发布的显示角色。
-	const CCharacterCore *pCharacter = &GameClient()->m_aClients[ClientId].m_Predicted;
-	const CNetObj_Character *pPlayer = &GameClient()->Scene().Character(ClientId).m_Cur;
+	// 在线玩家用预测角色/快照渲染；回放模式传入由录制状态重建的只读副本。
+	const CCharacterCore *pCharacter = &Character;
+	const CNetObj_Character *pPlayer = &Player;
 	int TotalJumpsToDisplay = 0;
 	if(g_Config.m_ClShowhudJumpsIndicator)
 	{
 		int AvailableJumpsToDisplay;
-		if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo)
+		if(HasExtendedDisplayInfo)
 		{
 			const bool Grounded = Collision()->IsOnGround(vec2(pPlayer->m_X, pPlayer->m_Y), CCharacterCore::PhysicalSize());
 			int UsedJumps = pCharacter->m_JumpedTotal;
@@ -5242,7 +5225,7 @@ void CHud::RenderPlayerState(const int ClientId)
 		else
 		{
 			// 服务器下发的跳跃数可能越界，直接当绘制数量会越界读取 quad。
-			TotalJumpsToDisplay = AvailableJumpsToDisplay = std::clamp(absolute(GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Jumps), 0, 10);
+			TotalJumpsToDisplay = AvailableJumpsToDisplay = std::clamp(absolute(ExtendedJumps), 0, 10);
 		}
 
 		// render available and used jumps
@@ -5269,7 +5252,7 @@ void CHud::RenderPlayerState(const int ClientId)
 	float y = Layout.WeaponsY();
 	{
 		const float Dt = std::clamp(GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt, 0.0f, qm_hud_weapon_bar::MAX_FRAME_DT);
-		m_WeaponBarAnim.Update(ClientId, pPlayer->m_Weapon, Weapons.m_aTargets, g_Config.m_QmUiMotionLevel, Dt);
+		m_WeaponBarAnim.Update(AnimClientId, pPlayer->m_Weapon, Weapons.m_aTargets, g_Config.m_QmUiMotionLevel, Dt);
 		VisibleBounds.AddWeaponBar(m_WeaponBarAnim, y, m_aWeaponHudSize);
 		const int ActiveWeapon = m_WeaponBarAnim.ActiveWeapon();
 		// 切枪时允许旧图标继续淡出，当前武器最后绘制，保留相邻图标重叠时的顺序。
@@ -5298,8 +5281,8 @@ void CHud::RenderPlayerState(const int ClientId)
 		{
 			const int DurationTicks = g_pData->m_Weapons.m_Ninja.m_Duration * Client()->GameTickSpeed() / 1000;
 			const int64_t EndTick = static_cast<int64_t>(pCharacter->m_Ninja.m_ActivationTick) + DurationTicks;
-			const float NinjaProgress = QmHudNinjaProgress(EndTick, Client()->GameTick(g_Config.m_ClDummy), DurationTicks);
-			if(NinjaProgress > 0.0f && GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo)
+			const float NinjaProgress = QmHudNinjaProgress(EndTick, CurrentTick, DurationTicks);
+			if(NinjaProgress > 0.0f && HasExtendedDisplayInfo)
 			{
 				RenderNinjaBarPos(WeaponRight, y - 12, 6.f, 24.f, NinjaProgress);
 				VisibleBounds.AddRect({WeaponRight, y - 12.0f, 6.0f, 24.0f});
@@ -5315,8 +5298,7 @@ void CHud::RenderPlayerState(const int ClientId)
 	}
 
 	const auto &Skin = GameClient()->m_HudSkin;
-	const auto &Snap = GameClient()->m_Snap.m_aCharacters[ClientId];
-	const int Flags = Snap.m_HasExtendedDisplayInfo ? Snap.m_ExtendedData.m_Flags : 0;
+	const uint32_t Flags = HasExtendedDisplayInfo ? ExtendedFlags : 0;
 	const auto &aWeapons = pCharacter->m_aWeapons;
 	const bool TeleGun = pCharacter->m_HasTelegunGun && aWeapons[WEAPON_GUN].m_Got;
 	qm_hud::CStatusRows Rows(y + 12.0f + (TotalJumpsToDisplay > 0 ? 12.0f : 0.0f));
@@ -5683,7 +5665,8 @@ namespace
 			case 0: return EQmBindStatusTone::OK;
 			case 1: return EQmBindStatusTone::DANGER;
 			case 2:
-			case 3: return EQmBindStatusTone::WARNING;
+			case 3:
+			case 4: return EQmBindStatusTone::WARNING;
 			default: return EQmBindStatusTone::NONE;
 			}
 		case EQmBindStatusLine::DUMMY_CONTROL:
@@ -5785,6 +5768,8 @@ namespace
 				pHammerState = Localize("HDF");
 			else if(DeepflyMode == 3)
 				pHammerState = Localize("Custom");
+			else if(DeepflyMode == DEEPFLY_MODE_PF)
+				pHammerState = Localize("PF");
 			str_format(Lines.m_aHammerLine, sizeof(Lines.m_aHammerLine), Localize("Hammer: %s"), pHammerState);
 		}
 
@@ -5973,7 +5958,7 @@ void CHud::RenderMovementInformation()
 	// 世界背景直接透过文字，和旁边已经模糊过的 HUD 面板不是同一种玻璃。整块先模糊再铺底：
 	// 岛内所有行共用同一个矩形，避免上半模糊、下半清晰的分缝。
 	Ui()->RenderGaussianBlur({StartX, StartY, BoxWidth, BoxHeight}, 1.0f, HudEditorScope.m_Corners, ui_token::radius::BASE);
-	Graphics()->DrawRect(StartX, StartY, BoxWidth, BoxHeight, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), HudEditorScope.m_Corners, ui_token::radius::BASE);
+	DrawRoundedSurface(Ui(), CUIRect{StartX, StartY, BoxWidth, BoxHeight}, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), ColorRGBA(), ui_token::radius::BASE, 0.0f, HudEditorScope.m_Corners);
 
 	// 标签和按键状态通常会连续多帧保持不变。拖动与彩虹变色时不缓存逐帧不同的文字。
 	const ITextRender::CScopedDrawCache MovementTextCache(*TextRender(), !GameClient()->m_HudEditor.IsActive() && !(g_Config.m_ClHudRainbowColors && (ShowStats || ShowKeyStatus)));
@@ -6092,7 +6077,7 @@ void CHud::RenderMovementInformation()
 			// 玩家统计HUD显示
 			if(ShowStats)
 			{
-				const auto &Stats = GameClient()->m_TClient.GetPlayerStats(g_Config.m_ClDummy);
+				const auto &Stats = GameClient()->m_QmPlayerStats.GetPlayerStats(g_Config.m_ClDummy);
 				int TickSpeed = Client()->GameTickSpeed();
 				char aBuf[128];
 
@@ -6134,8 +6119,8 @@ void CHud::RenderMovementInformation()
 				if(MapProgressSurface() == QmHudMapProgress::ESurface::PLAYER_STATS)
 				{
 					const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
-					const bool HasProgress = GameClient()->m_TClient.HasGoresMapProgress(DummyIndex);
-					const float Progress = HasProgress ? GameClient()->m_TClient.GetGoresMapProgress(DummyIndex) : 0.0f;
+					const bool HasProgress = GameClient()->m_QmGores.HasGoresMapProgress(DummyIndex);
+					const float Progress = HasProgress ? GameClient()->m_QmGores.GetGoresMapProgress(DummyIndex) : 0.0f;
 
 					if(HasProgress)
 						str_format(aBuf, sizeof(aBuf), Localize("Map Progress: %.1f%%"), Progress * 100.0f);
@@ -6265,9 +6250,9 @@ void CHud::RenderMapProgressBar()
 		return;
 
 	const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
-	const bool HasProgress = Preview || GameClient()->m_TClient.HasGoresMapProgress(DummyIndex);
-	const float TargetProgress = Preview ? 0.426f : (HasProgress ? std::clamp(GameClient()->m_TClient.GetGoresMapProgress(DummyIndex), 0.0f, 1.0f) : 0.0f);
-	const int ProgressClientId = Preview ? -1 : GameClient()->m_TClient.GetGoresMapProgressClientId(DummyIndex);
+	const bool HasProgress = Preview || GameClient()->m_QmGores.HasGoresMapProgress(DummyIndex);
+	const float TargetProgress = Preview ? 0.426f : (HasProgress ? std::clamp(GameClient()->m_QmGores.GetGoresMapProgress(DummyIndex), 0.0f, 1.0f) : 0.0f);
+	const int ProgressClientId = Preview ? -1 : GameClient()->m_QmGores.GetGoresMapProgressClientId(DummyIndex);
 	auto &ProgressState = m_aMapProgress[DummyIndex];
 	const bool ProgressWasInitialized = ProgressState.IsTracking(ProgressClientId);
 	const float PreviousDisplayedProgress = ProgressState.Displayed();
@@ -6672,20 +6657,22 @@ void CHud::OnRender()
 									 GetQmFocusModeDecisions().m_HideHud);
 	const auto View = PlayerView(ReplayView);
 	bool PlayerStateRendered = false;
+	const auto RenderHudMain = [&](const CNetObj_Character *pCharacter) {
+		if(!g_Config.m_ClShowhudHealthAmmo || !pCharacter)
+			return;
+		const float Height = static_cast<float>(std::max(BarLayout().Height(), 12));
+		const auto Scope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, Height});
+		RenderAmmoHealthAndArmor(pCharacter);
+		GameClient()->m_HudEditor.EndTransform(Scope);
+	};
 	if(MainHudVisible)
 	{
 		if(View.HasCharacter())
 		{
 			const auto &Snap = GameClient()->m_Snap;
 			const auto &Character = Snap.m_aCharacters[View.m_Id];
-			if(g_Config.m_ClShowhudHealthAmmo)
-			{
-				// 生命、护甲和弹药取观战或本地快照，不能切换成提前显示的武器帧。
-				const float Height = static_cast<float>(std::max(BarLayout().Height(), 12));
-				const auto Scope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, Height});
-				RenderAmmoHealthAndArmor(View.m_Local ? Snap.m_pLocalCharacter : &Character.m_Cur);
-				GameClient()->m_HudEditor.EndTransform(Scope);
-			}
+			// 生命、护甲和弹药仍取本地或观战快照，不能切换成提前显示的武器帧。
+			RenderHudMain(View.m_Local ? Snap.m_pLocalCharacter : &Character.m_Cur);
 			if(Character.m_HasExtendedData && g_Config.m_ClShowhudDDRace && GameClient()->m_GameInfo.m_HudDDRace &&
 				(View.m_Local || !GameClient()->m_MultiView.IsActivated() || GameClient()->m_MultiView.ShowHud()))
 			{
@@ -6693,6 +6680,39 @@ void CHud::OnRender()
 				RenderPlayerState(View.m_Id);
 				PlayerStateRendered = true;
 				GameClient()->m_HudEditor.EndTransform(Scope);
+			}
+		}
+
+		else if(ReplayView)
+		{
+			CRankGhost::SViewHudState ViewHud{};
+			if(GameClient()->m_RankGhost.GetViewHudState(ViewHud))
+			{
+				CNetObj_Character ViewChar{};
+				ViewChar.m_X = ViewHud.m_X;
+				ViewChar.m_Y = ViewHud.m_Y;
+				ViewChar.m_Health = ViewHud.m_Health;
+				ViewChar.m_Armor = ViewHud.m_Armor;
+				ViewChar.m_AmmoCount = ViewHud.m_Ammo;
+				ViewChar.m_Weapon = ViewHud.m_Weapon;
+				ViewChar.m_Jumped = ViewHud.m_Jumped;
+				RenderHudMain(&ViewChar);
+				CCharacterCore ViewCore{};
+				CNetObj_DDNetCharacter ViewDDNet{};
+				ViewDDNet.m_Flags = ViewHud.m_Flags;
+				ViewDDNet.m_JumpedTotal = ViewHud.m_JumpedTotal;
+				ViewDDNet.m_Jumps = ViewHud.m_Jumps;
+				ViewDDNet.m_NinjaActivationTick = ViewHud.m_NinjaActivationTick;
+				ViewDDNet.m_FreezeEnd = ViewHud.m_FreezeEnd;
+				ViewCore.ReadDDNet(&ViewDDNet);
+				if(ViewHud.m_HasExtendedData && g_Config.m_ClShowhudDDRace)
+				{
+					const bool ViewExtendedDisplay = ViewHud.m_JumpedTotal != -1;
+					const auto HudPlayerStateScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudPlayerState, {0.0f, 5.0f, 180.0f, 110.0f});
+					RenderPlayerStateCore(ViewCore, ViewChar, MAX_CLIENTS, false, ViewExtendedDisplay, ViewHud.m_Flags, ViewHud.m_Jumps, ViewHud.m_Tick);
+					PlayerStateRendered = true;
+					GameClient()->m_HudEditor.EndTransform(HudPlayerStateScope);
+				}
 			}
 		}
 
@@ -6722,7 +6742,7 @@ void CHud::OnRender()
 		RenderFrozenHud();
 		RenderDummyMiniMap();
 		RenderTextInfo();
-		GameClient()->m_TClient.RenderCenterLines();
+		GameClient()->m_QmRenderHelpers.RenderCenterLines();
 		RenderFollowSwitchCountdowns();
 		RenderFollowHookCountdown();
 		// 同一帧只读一次消息槽，让内嵌歌词、歌词附岛与通知同时切换。
@@ -7005,7 +7025,7 @@ try
 {
 	if(!g_Config.m_QmGoresDrownBoard)
 		return;
-	const bool Gores = GameClient()->m_TClient.IsGoresDrownBoardMode();
+	const bool Gores = GameClient()->m_QmGores.IsGoresDrownBoardMode();
 	if(!Gores)
 		return;
 
@@ -7032,7 +7052,7 @@ try
 		{
 			if(!GameClient()->m_aClients[ClientId].m_Active || !GameClient()->m_Snap.m_apPlayerInfos[ClientId])
 				continue;
-			aPlayers[EntriesCount++] = {ClientId, GameClient()->m_TClient.GetGoresDrownCount(ClientId)};
+			aPlayers[EntriesCount++] = {ClientId, GameClient()->m_QmGores.GetGoresDrownCount(ClientId)};
 		}
 	}
 	if(EntriesCount == 0 && Preview)
@@ -7164,7 +7184,7 @@ try
 		return;
 
 	const bool Preview = GameClient()->m_HudEditor.IsActive();
-	const bool IsGoresMode = GameClient()->m_TClient.IsGoresDrownBoardMode();
+	const bool IsGoresMode = GameClient()->m_QmGores.IsGoresDrownBoardMode();
 	if(!Preview && !IsGoresMode)
 		return;
 
@@ -7174,7 +7194,7 @@ try
 	const float RenderAlpha = Preview ? std::max(PanelAlpha, 0.55f) : PanelAlpha;
 
 	const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
-	int RefId = GameClient()->m_TClient.GetGoresMapProgressClientId(DummyIndex);
+	int RefId = GameClient()->m_QmGores.GetGoresMapProgressClientId(DummyIndex);
 	if(RefId < 0 || RefId >= MAX_CLIENTS)
 		RefId = GameClient()->m_aLocalIds[DummyIndex] >= 0 ? GameClient()->m_aLocalIds[DummyIndex] : GameClient()->m_Snap.m_LocalClientId;
 
@@ -7205,7 +7225,7 @@ try
 	const auto DisplayMode = QmGoresRelativeProgress::ResolveDisplayMode(g_Config.m_QmGoresRelativeProgressMode);
 	const int MaxTees = std::clamp(g_Config.m_QmGoresRelativeProgressMaxTees, 1, 16);
 	const QmGoresRelativeProgress::SSummary *pSummary = nullptr;
-	const auto Distance = HasRefClient && IsGoresMode ? GameClient()->m_TClient.GoresDistanceView() : CTClient::SGoresDistanceView{};
+	const auto Distance = HasRefClient && IsGoresMode ? GameClient()->m_QmGores.GoresDistanceView() : CQmGores::SGoresDistanceView{};
 	if(Distance)
 	{
 		const auto RefPos = ResolveClientPosition(RefId, true);

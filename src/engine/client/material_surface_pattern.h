@@ -24,6 +24,20 @@ namespace material
 		ROUND_GRID_2,
 		ROUND_GRID_3,
 		ROUND_GRID_4,
+		PARTIAL_1,
+		PARTIAL_2,
+		PARTIAL_3,
+		PARTIAL_GRID_1,
+		PARTIAL_GRID_2,
+		PARTIAL_GRID_3,
+		CAPSULE_32,
+		CAPSULE_36,
+		CAPSULE_64,
+		CAPSULE_68,
+		CAPSULE_EDGE_32,
+		CAPSULE_EDGE_36,
+		CAPSULE_EDGE_64,
+		CAPSULE_EDGE_68,
 		COUNT,
 	};
 
@@ -43,6 +57,21 @@ namespace material
 		constexpr EPattern Rounded(unsigned Corners, bool Grid)
 		{
 			return static_cast<EPattern>(static_cast<unsigned>(Grid ? EPattern::ROUND_GRID_1 : EPattern::ROUND_1) + Corners - 1);
+		}
+
+		constexpr EPattern Partial(unsigned Corners, bool Grid)
+		{
+			return static_cast<EPattern>(static_cast<unsigned>(Grid ? EPattern::PARTIAL_GRID_1 : EPattern::PARTIAL_1) + Corners - 1);
+		}
+
+		// 每象限有 8 段端头，可选 8 段肩部与 1 段直边。
+		inline constexpr std::array<unsigned, 4> CAPSULE_SIZES{32, 36, 64, 68};
+		constexpr EPattern Capsule(unsigned Count, bool Edge)
+		{
+			for(unsigned i = 0; i < CAPSULE_SIZES.size(); ++i)
+				if(CAPSULE_SIZES[i] == Count)
+					return static_cast<EPattern>(static_cast<unsigned>(Edge ? EPattern::CAPSULE_EDGE_32 : EPattern::CAPSULE_32) + i);
+			return EPattern::COUNT;
 		}
 
 		// 兼容路径和设备索引都从这一处取四角，保留逐层混合、扇面顺序和退化图元。
@@ -77,19 +106,57 @@ namespace material
 				return Prev + Stride + Columns + 1;
 			}
 
-			const bool Grid = Pattern == EPattern::GRID || Pattern >= EPattern::ROUND_GRID_1;
-			const unsigned Corners = Pattern == EPattern::GRID ? 0 :
-				static_cast<unsigned>(Pattern) - static_cast<unsigned>(Grid ? EPattern::ROUND_GRID_1 : EPattern::ROUND_1) + 1;
+			if(Pattern >= EPattern::CAPSULE_32)
+			{
+				const bool Edge = Pattern >= EPattern::CAPSULE_EDGE_32;
+				const auto First = Edge ? EPattern::CAPSULE_EDGE_32 : EPattern::CAPSULE_32;
+				const unsigned Count = CAPSULE_SIZES[static_cast<unsigned>(Pattern) - static_cast<unsigned>(First)];
+				const unsigned Stride = Edge ? 2 : 1;
+				for(unsigned i = 0; i < Count; ++i)
+				{
+					const unsigned A = 1 + i * Stride;
+					const unsigned B = 1 + ((i + 1) % Count) * Stride;
+					if(Edge)
+						Quad(A, B, B + 1, A + 1);
+					Quad(0, A + Stride - 1, B + Stride - 1, 0);
+				}
+				return 1 + Count * Stride;
+			}
+
+			const bool PartialFeather = Pattern >= EPattern::PARTIAL_1;
+			const bool Grid = Pattern == EPattern::GRID || Pattern >= (PartialFeather ? EPattern::PARTIAL_GRID_1 : EPattern::ROUND_GRID_1);
+			const auto FirstCorner = PartialFeather ? Partial(1, Grid) : Rounded(1, Grid);
+			const unsigned Corners = Pattern == EPattern::GRID ? 0 : static_cast<unsigned>(Pattern) - static_cast<unsigned>(FirstCorner) + 1;
+			unsigned Prefix = 0;
+			if(PartialFeather)
+			{
+				// 先沿外圈依次画圆弧和直边，再由通用圆角填充处理内圈。
+				for(unsigned Corner = 0; Corner < Corners; ++Corner)
+				{
+					for(unsigned i = 0; i < CORNER_ROWS; ++i)
+					{
+						const unsigned A = Prefix + i * 2;
+						Quad(A, A + 2, A + 3, A + 1);
+					}
+					Prefix += 2 * (CORNER_ROWS + 1);
+				}
+				for(int i = 0; i < 4; ++i)
+				{
+					Quad(Prefix, Prefix + 1, Prefix + 2, Prefix + 3);
+					Prefix += 4;
+				}
+			}
+
 			// 每角一个中心点和完整弧线，仍按每两段交替绘制各角。
 			for(unsigned i = 0; i < SEGMENTS && Corners; i += 2)
 				for(unsigned Corner = 0; Corner < Corners; ++Corner)
 				{
-					const unsigned Center = Corner * (SEGMENTS + 2);
+					const unsigned Center = Prefix + Corner * (SEGMENTS + 2);
 					Quad(Center, Center + i + 1, Center + i + 2, Center + i + 3);
 				}
 
 			const unsigned Rects = Corners ? 5 + (4 - Corners) : 1;
-			unsigned Base = Corners * (SEGMENTS + 2);
+			unsigned Base = Prefix + Corners * (SEGMENTS + 2);
 			for(unsigned Rect = 0; Rect < Rects; ++Rect)
 			{
 				if(Grid)

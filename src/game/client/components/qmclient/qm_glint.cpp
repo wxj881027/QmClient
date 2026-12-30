@@ -5,6 +5,8 @@
 #include <engine/shared/jobs.h>
 #include <engine/shared/config.h>
 
+#include <game/client/QmUi/UiTokens.h>
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -19,8 +21,6 @@ namespace qm_glint
 		Config.m_QmGlint##Name##Flow, Config.m_QmGlint##Name##Speed, Config.m_QmGlint##Name##Angle, Config.m_QmGlint##Name##Shape, \
 		Config.m_QmGlint##Name##Width, Config.m_QmGlint##Name##Opacity, Config.m_QmGlint##Name##Softness, Config.m_QmGlint##Name##Bloom, \
 		Config.m_QmGlint##Name##Intensity, Config.m_QmGlint##Name##Quality, Config.m_QmGlint##Name##Blur, Config.m_QmGlint##Name##Exposure, Config.m_QmGlint##Name##Strength
-#define QM_POINTER(Name) \
-	QM_STYLE(Name), nullptr, &Config.m_QmGlint##Name##Adaptive, &Config.m_QmGlint##Name##Radius
 		switch(Target)
 		{
 		case HOOK: return {QM_STYLE(Hook)};
@@ -32,11 +32,10 @@ namespace qm_glint
 		case SLASH: return {QM_STYLE(Slash), &Config.m_QmGlintSlashHollow};
 		case PARTICLES: return {QM_STYLE(Particles)};
 		case EXTRAS: return {QM_STYLE(Extras)};
-		case CURSOR: return {QM_POINTER(Cursor)};
-		case CROSSHAIR: return {QM_POINTER(Crosshair)};
+		case CURSOR: return {QM_STYLE(Cursor), nullptr, &Config.m_QmGlintCursorAdaptive, &Config.m_QmGlintCursorRadius};
+		case CROSSHAIR: return {QM_STYLE(Crosshair), nullptr, &Config.m_QmGlintCrosshairAdaptive, &Config.m_QmGlintCrosshairRadius};
 		default: return {QM_STYLE(Hammer), &Config.m_QmGlintHammerHollow};
 		}
-#undef QM_POINTER
 #undef QM_STYLE
 	}
 
@@ -136,16 +135,19 @@ namespace qm_glint
 		if(m_Owner != Owner)
 		{
 			m_Owner = Owner;
-			m_aTracks = {};
+			for(auto &aTracks : m_aTracks)
+				aTracks = {};
 		}
 	}
 
-	STrail CSystem::Track(ETarget Target, const SPose &Pose, double Time)
+	STrail CSystem::Track(ETarget Target, const SPose &Pose, double Time, int Owner)
 	{
 		const SStyle Settings = Style(g_Config, Target);
 		if(!Settings.Blur() || !Settings.Active())
 			return {};
-		return m_aTracks[Target].Update(Pose, Time, Settings.m_Exposure, m_Frame);
+		if(Owner < 0 || Owner >= MAX_CLIENTS)
+			return {};
+		return m_aTracks[Owner][Target].Update(Pose, Time, Settings.m_Exposure, m_Frame);
 	}
 
 	static float Luma(ColorRGBA C)
@@ -312,7 +314,8 @@ namespace qm_glint
 		if(Entry.m_MaskIndex >= 0)
 			ReleaseMasks(&Graphics, Entry.m_MaskIndex);
 		Entry = {};
-		m_aTracks[Target] = {};
+		for(auto &aTracks : m_aTracks)
+			aTracks[Target] = {};
 		if(Target == CURSOR || Target == CROSSHAIR)
 			m_aPointers[Target - CURSOR] = {};
 
@@ -328,7 +331,8 @@ namespace qm_glint
 	void CSystem::ResetMotion()
 	{
 		m_aPointers = {};
-		m_aTracks = {};
+		for(auto &aTracks : m_aTracks)
+			aTracks = {};
 		m_NextSample = 0;
 	}
 
@@ -469,14 +473,14 @@ namespace qm_glint
 		PrepareTrail(Graphics, Target, Variant, Texture).Draw(Batch, Pose, Trail.m_Delta, Trail.m_Rotation, Tint);
 	}
 
-	bool CSystem::DrawMoving(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, bool Preview)
+	bool CSystem::DrawMoving(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, int Owner)
 	{
 		const SStyle Settings = Style(g_Config, Target);
 		if(!Settings.Blur())
-			return Draw(Graphics, Target, Variant, Pose, Time, Preview);
+			return Draw(Graphics, Target, Variant, Pose, Time, false);
 
 		// 即使离开屏幕也要更新速度，返回时不能把几帧的位移连成一条拖影。
-		const STrail Trail = Preview ? STrail{vec2(std::cos(Time * 3) * Pose.m_Size.x * Settings.m_Exposure * 0.03f, 0)} : Track(Target, Pose, Time);
+		const STrail Trail = Track(Target, Pose, Time, Owner);
 		if(!Settings.m_Strength || Pose.m_Size.x <= 0 || Pose.m_Size.y <= 0 || Pose.m_Alpha <= 0 ||
 			!Visible(Graphics, Target, Variant, Pose, Settings, Trail.m_Delta))
 			return false;
@@ -484,10 +488,17 @@ namespace qm_glint
 		// 镂空武器的拖影和外壳使用同一张遮罩。相邻图层共用批次，保持先拖影再外壳。
 		const bool Moving = Trail.m_Delta != vec2(0, 0) || Trail.m_Rotation != 0.0f;
 		const auto BlurPass = Moving ? PrepareTrail(Graphics, Target, Variant, Texture) : material::STrailPass{};
-		const auto Shell = PrepareShell(Graphics, Target, Variant, Time, Preview);
+		const auto Shell = PrepareShell(Graphics, Target, Variant, Time, false);
 		CBatch Batch(Graphics);
 		BlurPass.Draw(Batch, Pose, Trail.m_Delta, Trail.m_Rotation, Tint);
 		return Shell.Draw(Batch, Pose) && Settings.m_pHollow && *Settings.m_pHollow;
+	}
+
+	bool CSystem::DrawPreview(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, const STrail &Trail)
+	{
+		if(Style(g_Config, Target).Blur())
+			Blur(Graphics, Target, Variant, Texture, Pose, Trail, Tint);
+		return Draw(Graphics, Target, Variant, Pose, Time, true);
 	}
 
 	material::SFillPass CSystem::PrepareShell(IGraphics &Graphics, ETarget Target, int Variant, double Time, bool Preview)
@@ -536,10 +547,12 @@ namespace qm_glint
 		const float Size = std::max(1.0f, Pose.m_Size.x * Scale.x);
 		if(Settings.Blur())
 		{
-			const vec2 Trail = Preview ? vec2(std::cos(Time * 3) * Size * Settings.m_Exposure * 0.03f, 0) :
+			const float PreviewLength = length(Pose.m_Size) * Scale.x;
+			const float WorldLength = Target == CROSSHAIR ? 64.0f * 0.36f : length(vec2(24.0f, 24.0f));
+			const vec2 Trail = Preview ? vec2(std::cos(Time * 3) * ReferenceTrailDistance(PreviewLength, WorldLength, Settings.m_Exposure), 0) :
 						     State.m_Motion.Update(Pixels, Time, Settings.m_Exposure);
 			if(length(Trail) > 0.5f)
-				Blur(Graphics, Target, Variant, Texture, Pose, {Trail / Scale}, ColorRGBA(1, 1, 1, 1));
+				Blur(Graphics, Target, Variant, Texture, Pose, {Trail / Scale}, ui_token::color::NEUTRAL_WHITE);
 		}
 		else if(!Preview)
 			State.m_Motion = {};
@@ -581,7 +594,7 @@ namespace qm_glint
 				m_NextSample = Time + 0.1;
 			}
 			const ColorRGBA Foreground = Entry.m_aPalette[0];
-			ColorRGBA Color = Preview ? ContrastColor(ColorRGBA(0.1f, 0.1f, 0.1f, 1), Foreground) : State.m_Contrast.Update(State.m_Background, Foreground, Time);
+			ColorRGBA Color = Preview ? ContrastColor(ui_token::color::NEUTRAL_BLACK, Foreground) : State.m_Contrast.Update(State.m_Background, Foreground, Time);
 			Color.a *= Settings.m_Strength * 0.01f;
 			auto &Highlight = Preview ? Masks.m_PreviewHighlight : Masks.m_Highlight;
 			const SGeometry Geometry{0, round_to_int(1600 / Size), 25, round_to_int(100 * Radius / Size), 150, Settings.m_Quality};

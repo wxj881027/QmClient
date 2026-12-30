@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,15 @@ public:
 	bool Active() const { return !m_Input.empty(); }
 	bool SameInput(const char *pInput) const { return m_Input == pInput; }
 	uint64_t Revision() const { return m_Revision; }
+
+	template<typename TMatch>
+	void ForEachToken(const TMatch &Match) const
+	{
+		for(const auto &Token : m_vTokens)
+			Match(Token.m_Text.c_str(), Token.m_Exact);
+	}
+
+	void Invalidate() { ++m_Revision; }
 
 	bool Matches(const char *pText) const
 	{
@@ -151,6 +161,15 @@ public:
 		return m_Include.SameInput(pInclude) && m_Exclude.SameInput(pExclude);
 	}
 
+	bool InvalidateQuickMatches()
+	{
+		if(!m_Include.Active() && !m_Exclude.Active())
+			return false;
+		m_Include.Invalidate();
+		m_Exclude.Invalidate();
+		return true;
+	}
+
 	void Clear() { m_vRows.clear(); }
 	void Invalidate(size_t Index)
 	{
@@ -169,7 +188,10 @@ public:
 		return FilteredPlayers(m_vRows[Index], Info, SkipSpectators, m_SkipConnecting);
 	}
 
-	bool Matches(size_t Index, CServerInfo &Info)
+	using FQuickSearch = std::function<int(const CServerInfo *, const char *, bool)>;
+	using FQuickExclude = std::function<bool(const CServerInfo *, const char *, bool)>;
+
+	bool Matches(size_t Index, CServerInfo &Info, const FQuickSearch &Search = {}, const FQuickExclude &Exclude = {})
 	{
 		SRow &Row = m_vRows[Index];
 		if(m_Include.Active())
@@ -191,6 +213,10 @@ public:
 						break;
 					}
 				}
+				if(Search)
+					m_Include.ForEachToken([&](const char *pToken, bool Exact) {
+						Hits |= Search(&Info, pToken, Exact);
+					});
 				Row.m_SearchHit = Hits;
 				Row.m_SearchRevision = m_Include.Revision();
 				Row.m_SkipConnecting = m_SkipConnecting;
@@ -204,6 +230,10 @@ public:
 		if(Row.m_ExcludeRevision != m_Exclude.Revision())
 		{
 			Row.m_Excluded = m_Exclude.Matches(Info.m_aName) || m_Exclude.Matches(Info.m_aMap) || m_Exclude.Matches(Info.m_aGameType);
+			if(!Row.m_Excluded && Exclude)
+				m_Exclude.ForEachToken([&](const char *pToken, bool Exact) {
+					Row.m_Excluded = Row.m_Excluded || Exclude(&Info, pToken, Exact);
+				});
 			Row.m_ExcludeRevision = m_Exclude.Revision();
 		}
 		return !Row.m_Excluded;

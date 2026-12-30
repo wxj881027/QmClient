@@ -27,55 +27,22 @@ TEST(QmPracticeRescue, FreezePickupRangeBlocksSavingARescuePoint)
 	EXPECT_FALSE(QmPracticeCanSetRescuePoint(false, false, true, true));
 }
 
-TEST(QmPracticeRescue, FrozenOutsideFreezeTileStillBlocksRescueRefresh)
+TEST(QmPracticeRescue, FrozenOnNormalPlatformStillAllowsRescueRefresh)
 {
-	// 水里/冻结后落到普通地面：m_IsInFreeze 可能已经为 false，但只要冻结计时
-	// 还在，就不能把救援点覆盖到水里，否则 /r 只会原地解冻。
+	// 水里/冻结后落到普通平台：普通冻结计时还在，但已不在冻结/水体积内，
+	// 服务器 TrySetRescue 同样刷新救援点，/r 才能在当前平台直接解冻。
 	EXPECT_TRUE(QmPracticeIsFrozenForRescue(50, false, false, 0));
-	EXPECT_FALSE(QmPracticeCanRefreshRescuePoint(true, false, false, true, false));
+	EXPECT_TRUE(QmPracticeCanSetRescuePoint(false, false, true, false));
 }
 
-TEST(QmPracticeRescue, NonFrozenSafeGroundKeepsRefreshingTheRescuePoint)
-{
-	EXPECT_FALSE(QmPracticeIsFrozenForRescue(0, false, false, 0));
-	EXPECT_TRUE(QmPracticeCanRefreshRescuePoint(false, false, false, true, false));
-}
-
-TEST(QmPracticeRescue, DeepLiveAndFreezeEndStatesAllBlockRescueRefresh)
+TEST(QmPracticeRescue, DeepLiveAndFreezeEndStatesAreFrozenButDoNotBlockPlatformRescue)
 {
 	EXPECT_TRUE(QmPracticeIsFrozenForRescue(0, true, false, 0));
 	EXPECT_TRUE(QmPracticeIsFrozenForRescue(0, false, true, 0));
 	EXPECT_TRUE(QmPracticeIsFrozenForRescue(0, false, false, -1));
-	EXPECT_FALSE(QmPracticeCanRefreshRescuePoint(true, false, true, true, false));
-	EXPECT_FALSE(QmPracticeCanRefreshRescuePoint(true, false, false, true, false));
-}
-
-TEST(QmPracticeRescue, FirstSafeGroundSeedsTheRescuePoint)
-{
-	const SQmPracticeRescueRefreshPlan Plan = QmPlanPracticeRescueRefresh(true, false, false);
-	EXPECT_TRUE(Plan.m_CaptureGround);
-	EXPECT_TRUE(Plan.m_SeedRescue);
-	EXPECT_FALSE(Plan.m_PromoteGround);
-}
-
-TEST(QmPracticeRescue, StandingOnANewPlatformDoesNotOverwriteTheRescuePoint)
-{
-	// 已经站在新平台上：只更新待定点，不覆盖 /r 的“上一个平台”。
-	const SQmPracticeRescueRefreshPlan Plan = QmPlanPracticeRescueRefresh(true, true, true);
-	EXPECT_TRUE(Plan.m_CaptureGround);
-	EXPECT_FALSE(Plan.m_SeedRescue);
-	EXPECT_FALSE(Plan.m_PromoteGround);
-}
-
-TEST(QmPracticeRescue, LeavingGroundPromotesThePreviousPlatform)
-{
-	const SQmPracticeRescueRefreshPlan JumpOff = QmPlanPracticeRescueRefresh(false, true, true);
-	EXPECT_FALSE(JumpOff.m_CaptureGround);
-	EXPECT_FALSE(JumpOff.m_SeedRescue);
-	EXPECT_TRUE(JumpOff.m_PromoteGround);
-
-	const SQmPracticeRescueRefreshPlan AlreadyAirborne = QmPlanPracticeRescueRefresh(false, false, true);
-	EXPECT_FALSE(AlreadyAirborne.m_PromoteGround);
+	// 穿过深度冻结/冻结/活冻 tile 仍由 InFreeze 与 DeepFrozen 阻止保存。
+	EXPECT_FALSE(QmPracticeCanSetRescuePoint(true, false, true, false));
+	EXPECT_FALSE(QmPracticeCanSetRescuePoint(false, true, true, false));
 }
 
 TEST(QmPracticeRescue, CollisionBoxCatchesWaterThatOnlyTouchesTheBody)

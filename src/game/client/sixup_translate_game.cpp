@@ -90,7 +90,7 @@ void CGameClient::DoTeamChangeMessage7(const char *pName, int ClientId, int Team
 	}
 	// 仅入服提示触发好友问候，普通换队保持静默。
 	if(pPrefix[0] != '\0')
-		m_TClient.HandleFriendEnterMessage(-1, 0, aBuf);
+		m_QmFriendNotify.HandleFriendEnterMessage(-1, 0, aBuf);
 	m_Chat.AddLine(-1, 0, aBuf);
 }
 
@@ -423,7 +423,7 @@ void *CGameClient::TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn)
 
 		const bool ApplyVoteState = CVoting::CanApplySixupVoteState(Conn == g_Config.m_ClDummy, Client()->State() == IClient::STATE_DEMOPLAYBACK);
 		if(ApplyVoteState)
-			m_TClient.SetVoteCallerId(pMsg7->m_Timeout ? pMsg7->m_ClientId : -1);
+			m_QmVoteAutomation.SetVoteCallerId(pMsg7->m_Timeout ? pMsg7->m_ClientId : -1);
 		pMsg->m_Timeout = pMsg7->m_Timeout;
 		pMsg->m_pDescription = pMsg7->m_pDescription;
 		pMsg->m_pReason = pMsg7->m_pReason;
@@ -531,7 +531,7 @@ void *CGameClient::TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn)
 			str_format(s_aBuf, sizeof(s_aBuf), "'%s' has left the game (%s)", DepartedName.c_str(), pMsg7->m_pReason);
 		else
 			str_format(s_aBuf, sizeof(s_aBuf), "'%s' has left the game", DepartedName.c_str());
-		m_TClient.HandleFriendEnterMessage(-1, 0, s_aBuf);
+		m_QmFriendNotify.HandleFriendEnterMessage(-1, 0, s_aBuf);
 		if(pMsg7->m_Silent)
 			return nullptr;
 		m_Chat.AddLine(-1, 0, s_aBuf);

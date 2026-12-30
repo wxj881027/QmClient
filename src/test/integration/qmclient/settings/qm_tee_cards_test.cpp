@@ -33,7 +33,8 @@ TEST(QmTeeCards, DefaultReadingOrderStartsWithSharedEditorAndLibrary)
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
 	std::vector<int> vActive;
-	for(const char *pId : qm_card_catalog::CatalogPageStableIds("tee"))
+	const auto &vTeePageIds = qm_card_catalog::CatalogPageStableIds("tee");
+	for(const char *pId : vTeePageIds)
 	{
 		EXPECT_TRUE(qm_card_catalog::HasCardModule(pId)) << pId;
 		const int Index = Model.StateIndexForStableId(pId);
@@ -51,7 +52,7 @@ TEST(QmTeeCards, DefaultReadingOrderStartsWithSharedEditorAndLibrary)
 	// 其余卡片由默认瀑布铺满两列：不丢卡、不重复，两列都非空。
 	EXPECT_FALSE(Columns[1].empty());
 	EXPECT_FALSE(Columns[2].empty());
-	for(const char *pId : qm_card_catalog::CatalogPageStableIds("tee"))
+	for(const char *pId : vTeePageIds)
 		EXPECT_EQ(std::count(vOrder.begin(), vOrder.end(), std::string(pId)), 1) << pId;
 	const auto &Visual = qm_card_catalog::VisualCardStableIds();
 	EXPECT_TRUE(std::none_of(Visual.begin(), Visual.end(), [](const char *pId) { return std::string(pId) == "qm:skin_appearance"; }));

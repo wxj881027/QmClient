@@ -15,6 +15,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/important_alert.h>
 #include <game/client/gameclient.h>
@@ -37,7 +38,6 @@ void CMotd::Clear()
 	m_ServerMotdTime = 0;
 	SetRenderActive(false);
 	m_TouchRect.reset();
-	Graphics()->DeleteQuadContainer(m_RectQuadContainer);
 	TextRender()->DeleteTextContainer(m_TextContainerIndex);
 }
 
@@ -54,7 +54,6 @@ void CMotd::OnStateChange(int NewState, int OldState)
 
 void CMotd::OnWindowResize()
 {
-	Graphics()->DeleteQuadContainer(m_RectQuadContainer);
 	TextRender()->DeleteTextContainer(m_TextContainerIndex);
 }
 
@@ -87,19 +86,8 @@ void CMotd::OnRender()
 	const float RectY = 160.0f;
 	m_TouchRect = CUIRect{RectX / ScreenWidth, RectY / ScreenHeight, RectWidth / ScreenWidth, RectHeight / ScreenHeight};
 
-	if(m_RectQuadContainer == -1)
-	{
-		Graphics()->SetColor(ui_token::color::SURFACE_ELEVATED);
-		m_RectQuadContainer = Graphics()->CreateRectQuadContainer(RectX, RectY, RectWidth, RectHeight, FontSize, IGraphics::CORNER_ALL);
-		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-	}
-
-	if(m_RectQuadContainer != -1)
-	{
-		Ui()->RenderGaussianBlur({RectX, RectY, RectWidth, RectHeight}, 1.0f, IGraphics::CORNER_ALL, FontSize);
-		Graphics()->TextureClear();
-		Graphics()->RenderQuadContainer(m_RectQuadContainer, -1);
-	}
+	Ui()->RenderGaussianBlur({RectX, RectY, RectWidth, RectHeight}, 1.0f, IGraphics::CORNER_ALL, FontSize);
+	DrawRoundedSurface(Ui(), CUIRect{RectX, RectY, RectWidth, RectHeight}, ui_token::color::SURFACE_ELEVATED, ColorRGBA(), FontSize, 0.0f, IGraphics::CORNER_ALL);
 
 	if(!m_TextContainerIndex.Valid())
 	{

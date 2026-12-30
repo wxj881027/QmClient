@@ -52,7 +52,17 @@ public:
 	CEntityAtlasQueue &operator=(const CEntityAtlasQueue &) = delete;
 	~CEntityAtlasQueue();
 
-	static std::shared_ptr<CMapImageDecodeJob> CreateDecodeJob(IStorage *pStorage, const char *pPath, bool Blank);
+	// 移动砖使用独立的 2D 纹理。先从原图取色，再将静态图集的调校砖转灰。
+	struct SMovingTiles
+	{
+		SStyle m_Style;
+		std::array<COwnedImage, 256> m_aTiles;
+		explicit SMovingTiles(const SStyle &Style) : m_Style(Style) {}
+		void Prepare(const CImageInfo &Source, const IJob *pJob = nullptr);
+	};
+	static bool ValidTile(int Layer, bool Masked, EMapImageModType Mod, int Tile);
+	static bool BuildTile(const CImageInfo &Source, COwnedImage &TileImage, int Layer, int Tile, const SStyle &Style);
+	static std::shared_ptr<CMapImageDecodeJob> CreateDecodeJob(IStorage *pStorage, const char *pPath, bool Blank, std::shared_ptr<SMovingTiles> pMoving = {});
 	static void PrepareSource(CImageInfo &Source);
 	static bool Build(const CImageInfo &Source, CImageInfo &Atlas, int Step, const SStyle &Style, const IJob *pJob = nullptr);
 

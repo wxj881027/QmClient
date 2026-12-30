@@ -138,7 +138,13 @@ namespace qm_update
 		void Start(double Now)
 		{
 			m_Deadline.Begin(Now);
-			m_pRequest = m_Factory(m_Attempt.Current()->m_Prefix + m_OfficialUrl);
+			const std::string Url = SourceUrl(*m_Attempt.Current(), m_OfficialUrl);
+			if(Url.empty())
+			{
+				FailLocally();
+				return;
+			}
+			m_pRequest = m_Factory(Url);
 			if(!m_pRequest)
 				FailLocally();
 		}
@@ -338,8 +344,18 @@ namespace qm_update
 		for(const auto &Request : Requests)
 			Failed |= Request && Request->Done() && (Request->State() != EHttpState::DONE || Request->StatusCode() != 200);
 		for(size_t Index = 0; Index < N; ++Index)
-			if(Requests[Index] && !Requests[Index]->Done() && (Failed || Deadlines[Index].Expired(Now, Requests[Index]->Current())))
+		{
+			if(!Requests[Index] || Requests[Index]->Done())
+				continue;
+			// 附件仍在 HTTP 队列中时没有真正开始传输，不能把排队时间算作首字节超时。
+			if(Requests[Index]->State() == EHttpState::QUEUED)
+			{
+				Deadlines[Index].Reset();
+				continue;
+			}
+			if(Failed || Deadlines[Index].Expired(Now, Requests[Index]->Current()))
 				Requests[Index]->Abort();
+		}
 	}
 }
 #endif

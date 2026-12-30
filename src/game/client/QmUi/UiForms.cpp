@@ -5,6 +5,7 @@
 
 #include "QmIconSwap.h"
 #include "QmPasswordIcon.h"
+#include "QmTextSwap.h"
 #include "SettingsPageLayout.h"
 #include "UiButtons.h"
 #include "UiFormLogic.h"
@@ -419,6 +420,24 @@ namespace ui_widget
 		pInput->SetEmptyText(Options.m_pPlaceholder != nullptr ? Options.m_pPlaceholder : (Search ? Localize("Search") : nullptr));
 		if(!Options.m_ProcessInput && !RenderOnly)
 			pInput->Deactivate();
+		// 输入框内部文本的默认显隐过渡：占位符 ↔ 输入值以及显示变体（如密码显隐）
+		// 切换时旧文本淡出、新文本淡入；同一非空状态下逐字编辑原地更新，不逐键闪烁。
+		qm_text_swap::SBinding TextSwap;
+		const bool InputEmpty = pInput->IsEmpty();
+		bool SwappedContentVariant = false;
+		if(Options.m_DefaultTextTransition && !Ctx.m_pUi->MeasurementOnly())
+		{
+			const char *pSwapText = pInput->GetDisplayedString();
+			if(InputEmpty && pInput->GetEmptyText() != nullptr)
+				pSwapText = pInput->GetEmptyText();
+			const uint64_t ContentId = InputEmpty ? 1ull : 2ull + Options.m_TextSwapVariant;
+			const uint64_t TextSwapKey = BuildUiAnimNodeKey(Ctx.m_ScopeHash ^ 0x494E5054u, reinterpret_cast<uint64_t>(pInput));
+			TextSwap = qm_text_swap::Resolve(Ctx, pInput->TextSwapState(), TextSwapKey, ContentId, pSwapText, ui_token::motion::TEXT_SWAP);
+			// 只有两侧都是非空正文时才回显旧文本；占位符 ↔ 输入值保持既有处理，
+			// 密码显隐则在掩码与明文之间完成双向退场/入场。
+			const qm_text_swap::SState &SwapState = pInput->TextSwapState();
+			SwappedContentVariant = TextSwap.m_Active && !InputEmpty && SwapState.m_PreviousContentId > 1 && SwapState.m_ContentId > 1;
+		}
 
 		const ColorRGBA InputIconColor = ResolveUiSurfaceIconColor(PlateColor, Ctx.m_pUi->TextRender()->GetTextColor());
 		const char *pLeadingIcon = Options.m_pLeadingIcon != nullptr ? Options.m_pLeadingIcon : (Search ? FontIcons::FONT_ICON_MAGNIFYING_GLASS : nullptr);
@@ -432,8 +451,12 @@ namespace ui_widget
 		RenderOptions.m_DrawBackground = false;
 		RenderOptions.m_ProcessInput = ProcessInput;
 		RenderOptions.m_ReleaseFocusOnEnter = Options.m_ReleaseFocusOnEnter;
-		RenderOptions.m_TextAlpha = Options.m_TextAlpha;
-		RenderOptions.m_TextOffsetY = Options.m_TextOffsetY;
+		RenderOptions.m_TextAlpha = TextSwap.m_Active ? std::clamp(Options.m_TextAlpha * TextSwap.m_Progress, 0.0f, 1.0f) : Options.m_TextAlpha;
+		// 默认过渡复用关键词回复同一套文本切换轨道：旧文本上移淡出，新文本自下浮入。
+		const float DefaultSwapOffset = TextSwap.m_Active && Options.m_DefaultTextTransition && Options.m_Mode != EInputFieldMode::MULTILINE ?
+							qm_text_swap::ToOffsetY(TextSwap) :
+							0.0f;
+		RenderOptions.m_TextOffsetY = Options.m_TextOffsetY + DefaultSwapOffset;
 		// 带内联单位的是数值框：数字与单位都按各自最大字形居中，视觉中心一致。
 		RenderOptions.m_CenterVerticallyByInk = InlineTrailingText;
 		CUIRect InputHitRect = Layout.m_ShellRect;
@@ -466,6 +489,25 @@ namespace ui_widget
 		// 确认与失焦统一由 DoEditBox 的路由热键处理，避免 IME 已消费的原始按键再次生效。
 		if(RenderOnly)
 			pInput->SetEmptyText(pPreviousPlaceholder);
+		// 清空时旧值仍在场、显隐切换时旧掩码/明文仍在场：叠画一份淡出的旧文本；
+		// 占位符淡入由 m_TextAlpha 承担。
+		if(TextSwap.m_Active && (InputEmpty || SwappedContentVariant) && !InlineTrailingText && TextSwap.m_pFromText != nullptr &&
+			!Ctx.m_pUi->MeasurementOnly() && !Ctx.m_pUi->DrawingSuppressed())
+		{
+			if(Options.m_Mode == EInputFieldMode::MULTILINE)
+			{
+				CUIRect EchoTextRect = Layout.m_ContentRect;
+				SLabelProperties Props;
+				Props.m_MaxWidth = std::max(1.0f, EchoTextRect.w);
+				CUiScopedSurfaceText EchoSurfaceText(Ctx.m_pUi->TextRender(), PlateColor);
+				CUiScopedControlAlphaScale Fade(Ctx.m_pUi, 1.0f - TextSwap.m_Progress);
+				Ctx.m_pUi->ClipEnable(&Layout.m_ShellRect);
+				Ctx.m_pUi->DoLabel(&EchoTextRect, TextSwap.m_pFromText, FontSize, TEXTALIGN_TL, Props);
+				Ctx.m_pUi->ClipDisable();
+			}
+			else if(TextAlign == TEXTALIGN_ML)
+				qm_text_swap::DrawInputEcho(*Ctx.m_pUi, Layout, FontSize, TextSwap, false, true);
+		}
 
 		if(Layout.m_ClearRect.w > 0.0f && !Ctx.m_pUi->MeasurementOnly() && (ShowClear || ClearAlpha > 0.01f))
 		{
@@ -605,6 +647,8 @@ namespace ui_widget
 		FieldOptions.m_pTrailingActionId = &pState->m_Toggle;
 		FieldOptions.m_pTrailingActionIcon = pState->m_Visible ? FontIcons::FONT_ICON_EYE_SLASH : FontIcons::FONT_ICON_EYE;
 		FieldOptions.m_TrailingActionQmIcon = static_cast<int>(pState->m_Visible ? EQmIcon::EYE_OFF : EQmIcon::EYE);
+		// 显隐切换时改变非空文本变体，让掩码 ↔ 明文复用同一套换字过渡。
+		FieldOptions.m_TextSwapVariant = pState->m_Visible ? 1ull : 0ull;
 		FieldOptions.m_TrailingWidth = Options.m_TrailingWidth > 0.0f ? Options.m_TrailingWidth : std::max(Rect.h, 18.0f * std::max(Ctx.m_UiScale, 0.1f));
 		FieldOptions.m_Clearable = Options.m_Clearable;
 
@@ -1136,6 +1180,7 @@ namespace ui_widget
 			return Pressed;
 		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ctx.m_pUi);
 		SButtonSurfaceOptions Options;
+		Options.m_Enabled = Enabled;
 		Options.m_Selected = Selected && Enabled;
 		Options.m_Radius = ui_token::radius::PILL;
 		// 每个胶囊都带自己的胶囊底（静止态也画），只有选中态换成强调色；
@@ -1156,6 +1201,45 @@ namespace ui_widget
 		// 按钮字号由调用点给（设置面板里就是正文档），不再固定一档比正文更大的字号。
 		TruncatedLabel(Ctx, pId, LabelRect, pLabel, FontSize, TEXTALIGN_MC, Props);
 		return Pressed;
+	}
+
+	ETriStateChipAction TriStateFilterChip(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, bool Included, bool Excluded, bool Enabled, float FontSize)
+	{
+		if(Ctx.m_pUi == nullptr || pId == nullptr)
+			return ETriStateChipAction::NONE;
+		const int Clicked = Enabled && !Ctx.m_pUi->RenderOnly() ? Ctx.m_pUi->DoButtonLogic(pId, 0, &Rect, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT) : 0;
+		const ETriStateChipAction Action = Clicked == 1 ? ETriStateChipAction::PRIMARY : Clicked == 2 ? ETriStateChipAction::SECONDARY :
+														ETriStateChipAction::NONE;
+		if(Ctx.m_pUi->MeasurementOnly() || Ctx.m_pUi->DrawingSuppressed())
+			return Action;
+		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ctx.m_pUi);
+		SButtonSurfaceOptions Options;
+		Options.m_Enabled = Enabled;
+		Options.m_Selected = (Included || Excluded) && Enabled;
+		Options.m_Radius = ui_token::radius::PILL;
+		if(Excluded && Enabled)
+		{
+			// 排除态与包含态区分：填充压暗成危险色，描边也走危险色，文字前加 × 号。
+			Options.m_Color = ui_token::color::DANGER.WithAlpha(0.24f);
+			Options.m_BorderOverride = ui_token::color::DANGER;
+		}
+		DrawButtonSurface(Ctx, pId, Rect, Options);
+		SLabelProperties Props;
+		const float TextInset = std::max(ui_token::spacing::XS * 0.5f, FontSize * ui_token::server_filter::CHIP_TEXT_INSET_RATIO);
+		CUIRect LabelRect = Rect;
+		LabelRect.VMargin(std::min(TextInset, Rect.w * 0.25f), &LabelRect);
+		Props.m_MinimumFontSize = std::min(FontSize, ui_token::server_filter::CHIP_MIN_FONT_SIZE);
+		Props.SetColor(!Enabled ? ui_token::color::TEXT_DISABLED : Excluded ? ui_token::color::DANGER :
+										      ui_token::color::TEXT_PRIMARY);
+		char aExcludedLabel[192];
+		const char *pDisplay = pLabel != nullptr ? pLabel : "";
+		if(Excluded && Enabled)
+		{
+			str_format(aExcludedLabel, sizeof(aExcludedLabel), "\xC3\x97 %s", pDisplay);
+			pDisplay = aExcludedLabel;
+		}
+		TruncatedLabel(Ctx, pId, LabelRect, pDisplay, FontSize, TEXTALIGN_MC, Props);
+		return Action;
 	}
 
 	SToggleInputResult ToggleInput(const IUiContext &Ctx, const void *pId, bool *pValue, const CUIRect &Rect, const CUIRect &HitRect, bool ProcessInput)

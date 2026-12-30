@@ -12,6 +12,8 @@
 #include <engine/console.h>
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
+#include <engine/shared/linereader.h>
+#include <engine/storage.h>
 
 #include <game/client/components/chat.h>
 #include <game/client/components/console.h>
@@ -38,7 +40,7 @@ static constexpr LOG_COLOR BIND_PRINT_COLOR{255, 255, 204};
 
 static bool ShouldAppendGoresPrevWeapon(const CGameClient *pGameClient)
 {
-	return pGameClient != nullptr && pGameClient->m_TClient.ShouldAppendGoresPrevWeapon();
+	return pGameClient != nullptr && pGameClient->m_QmGores.ShouldAppendGoresPrevWeapon();
 }
 
 static bool IsExactDebugGraphToggleCommand(const char *pCommand)
@@ -212,7 +214,8 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 	const bool DemoPlayback = Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	const bool PlaybackClaimsKey = ViewMode ? (GameClient()->m_Menus.PlaybackShortcutsActive() || PlaybackDirectionClaim) :
 						  (DemoPlayback && PlaybackDirectionClaim);
-	if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && QmPlaybackShortcutKey(Event.m_Key) && PlaybackClaimsKey &&
+	const bool PlaybackKey = ViewMode ? QmOnlineReplayShortcutKey(Event.m_Key) : QmPlaybackShortcutKey(Event.m_Key);
+	if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && PlaybackKey && PlaybackClaimsKey &&
 		!(ViewMode && GameClient()->m_Menus.ClaimOnlineReplaySpectatorBind(Event.m_Key)))
 		return false;
 
@@ -414,14 +417,40 @@ void CBinds::UnbindAll()
 	g_Config.m_QmDeepflyMode = DetectDeepflyModeFromAllBinds();
 }
 
+static bool ResolveDeepflyExecFile(void *pUserData, const char *pFilename, std::string &OutContent)
+{
+	IStorage *pStorage = static_cast<IStorage *>(pUserData);
+	if(pStorage == nullptr || pFilename == nullptr || pFilename[0] == '\0')
+		return false;
+
+	// 与控制台 exec 一致：先按 TYPE_ALL 搜索，找不到再读程序目录旁的文件。
+	char aExecutableFile[IO_MAX_PATH_LENGTH];
+	const char *pPath = pFilename;
+	int StorageType = IStorage::TYPE_ALL;
+	if(!pStorage->FileExists(pFilename, IStorage::TYPE_ALL) && pStorage->GetExecutablePath(pFilename, aExecutableFile, sizeof(aExecutableFile)))
+	{
+		pPath = aExecutableFile;
+		StorageType = IStorage::TYPE_ABSOLUTE;
+	}
+
+	CLineReader Reader;
+	constexpr unsigned MAX_EXEC_SCRIPT_BYTES = 64 * 1024;
+	if(!Reader.OpenFileWithBudget(pStorage->OpenFile(pPath, IOFLAG_READ, StorageType), MAX_EXEC_SCRIPT_BYTES, true))
+		return false;
+
+	OutContent.clear();
+	while(const char *pLine = Reader.Get())
+	{
+		OutContent.append(pLine);
+		OutContent.push_back('\n');
+	}
+	return true;
+}
+
 int CBinds::DetectDeepflyModeFromAllBinds() const
 {
-	// 汇总规则：DF 必须是「同一个 bind 里开火+锤子切换」；单独的 +fire 键（如备用开火键）
-	// 只在没有任何深飞 bind 时才作为 Normal，不参与把 HDF 抬成 DF。
-	bool HasDf = false;
-	bool HasHdf = false;
-	bool HasCustom = false;
-
+	std::vector<SDeepflyBinding> vBindings;
+	vBindings.reserve(64);
 	for(int Modifier = KeyModifier::NONE; Modifier < KeyModifier::COMBINATION_COUNT; Modifier++)
 	{
 		for(int KeyId = KEY_FIRST; KeyId < KEY_LAST; KeyId++)
@@ -429,26 +458,12 @@ int CBinds::DetectDeepflyModeFromAllBinds() const
 			const char *pBind = Get(KeyId, Modifier);
 			if(!pBind[0])
 				continue;
-
-			switch(DetectDeepflyModeFromBindCommand(pBind))
-			{
-			case DEEPFLY_MODE_CUSTOM: HasCustom = true; break;
-			case DEEPFLY_MODE_DF: HasDf = true; break;
-			case DEEPFLY_MODE_HDF: HasHdf = true; break;
-			case DEEPFLY_MODE_NORMAL: break;
-			default: break; // DEEPFLY_MODE_NONE：不算深飞 bind
-			}
+			vBindings.push_back({KeyId, pBind});
 		}
 	}
 
-	if(HasCustom)
-		return DEEPFLY_MODE_CUSTOM;
-	if(HasDf)
-		return DEEPFLY_MODE_DF;
-	if(HasHdf)
-		return DEEPFLY_MODE_HDF;
-	// 无任何深飞 bind 时保持 Normal（与配置默认 0=Normal 一致）
-	return DEEPFLY_MODE_NORMAL;
+	IStorage *pStorage = InterfacesInitialized() ? GameClient()->Storage() : nullptr;
+	return DetectDeepflyModeFromBindings(vBindings.data(), vBindings.size(), ResolveDeepflyExecFile, pStorage);
 }
 
 const char *CBinds::Get(int KeyId, int ModifierCombination) const

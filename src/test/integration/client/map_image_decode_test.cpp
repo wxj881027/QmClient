@@ -223,8 +223,11 @@ TEST(EntityAtlasQueue, DecodePreparesNativePngAndTransparentSelectionBeforePubli
 
 	CJobPool Pool;
 	ASSERT_TRUE(Pool.TryInit(1));
-	auto pRegular = CEntityAtlasQueue::CreateDecodeJob(pStorage.get(), "atlas.png", false);
-	auto pBlank = CEntityAtlasQueue::CreateDecodeJob(pStorage.get(), "atlas.png", true);
+	const CEntityAtlasQueue::SStyle Style{MAP_IMAGE_MOD_TYPE_DDNET, true, ColorRGBA(1.f, 0.f, 0.f, 0.5f)};
+	auto pMoving = std::make_shared<CEntityAtlasQueue::SMovingTiles>(Style);
+	auto pEmpty = std::make_shared<CEntityAtlasQueue::SMovingTiles>(Style);
+	auto pRegular = CEntityAtlasQueue::CreateDecodeJob(pStorage.get(), "atlas.png", false, pMoving);
+	auto pBlank = CEntityAtlasQueue::CreateDecodeJob(pStorage.get(), "atlas.png", true, pEmpty);
 	ASSERT_TRUE(Pool.TryAdd(pRegular));
 	ASSERT_TRUE(Pool.TryAdd(pBlank));
 	ASSERT_TRUE(WaitForJobFinished(*pRegular));
@@ -240,6 +243,31 @@ TEST(EntityAtlasQueue, DecodePreparesNativePngAndTransparentSelectionBeforePubli
 	ASSERT_TRUE(pBlank->m_Image.DataSize(BlankSize));
 	ASSERT_EQ(Size, RegularSize);
 	ASSERT_EQ(Size, BlankSize);
+
+	// 移动调校砖保留原始颜色，独立于静态调色图集。透明皮肤不能带出原图。
+	const auto &Tune = pMoving->m_aTiles[TILE_TUNE].Image();
+	const auto &BlankTune = pEmpty->m_aTiles[TILE_TUNE].Image();
+	ASSERT_NE(Tune.m_pData, nullptr);
+	ASSERT_NE(BlankTune.m_pData, nullptr);
+	ASSERT_EQ(Tune.m_Width, 2u);
+	ASSERT_EQ(Tune.m_Height, 3u);
+	const size_t TuneX = (TILE_TUNE % 16) * Tune.m_Width;
+	const size_t TuneY = (TILE_TUNE / 16) * Tune.m_Height;
+	for(size_t Y = 0; Y < Tune.m_Height; ++Y)
+	{
+		const auto *pRow = pExpected->m_pData + ((TuneY + Y) * pExpected->m_Width + TuneX) * 4;
+		EXPECT_EQ(mem_comp(Tune.m_pData + Y * Tune.m_Width * 4, pRow, Tune.m_Width * 4), 0);
+		for(size_t X = 0; X < Tune.m_Width; ++X)
+			EXPECT_EQ(BlankTune.PixelColor(X, Y).a, 0.f);
+	}
+	const auto &Freeze = pMoving->m_aTiles[TILE_FREEZE].Image();
+	ASSERT_NE(Freeze.m_pData, nullptr);
+	const auto Tinted = Freeze.PixelColor(0, 0);
+	EXPECT_GT(Tinted.r, 0.f);
+	EXPECT_EQ(Tinted.g, 0.f);
+	EXPECT_EQ(Tinted.b, 0.f);
+	EXPECT_GT(Tinted.a, 0.f);
+	EXPECT_LE(Tinted.a, 0.5f);
 	CEntityAtlasQueue::PrepareSource(*pExpected);
 	EXPECT_EQ(mem_comp(pRegular->m_Image.m_pData, pExpected->m_pData, Size), 0);
 	ClearImageToTransparent(*pExpected);

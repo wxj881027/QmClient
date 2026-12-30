@@ -17,16 +17,20 @@
 
 inline constexpr int QM_GHOST_FREEZE_MARKER_MASK = 0xFFFF0000;
 inline constexpr int QM_GHOST_FREEZE_MARKER = 0x514D0000;
+// 低 16 位：0 = 未冻结，0xFFFE 以下 = 倒计时剩余 tick，0xFFFF = 深度冻结（无进度条）。
+inline constexpr int QM_GHOST_FREEZE_DEEP = 0xFFFF;
 
-// FreezeTicks <= 0 表示明确未冻结；正值写入剩余 tick（截到 16 位）。
+// FreezeTicks <= 0 表示明确未冻结；深度冻结用独立哨兵值，普通倒计时截到 0xFFFE。
 inline int QmEncodeGhostFreezeMarker(int FreezeTicks)
 {
 	if(FreezeTicks <= 0)
 		return QM_GHOST_FREEZE_MARKER;
-	return QM_GHOST_FREEZE_MARKER | std::min(FreezeTicks, 0xFFFF);
+	if(FreezeTicks == QM_GHOST_FREEZE_DEEP)
+		return QM_GHOST_FREEZE_MARKER | QM_GHOST_FREEZE_DEEP;
+	return QM_GHOST_FREEZE_MARKER | std::min(FreezeTicks, QM_GHOST_FREEZE_DEEP - 1);
 }
 
-// -1 = 旧文件帧（无显式标记），0 = 明确未冻结，>0 = 冻结且剩余 tick。
+// -1 = 旧文件帧（无显式标记），0 = 明确未冻结，>0 = 冻结（0xFFFF 为深度冻结）。
 inline int QmDecodeGhostFreezeMarker(int VelY)
 {
 	if((VelY & QM_GHOST_FREEZE_MARKER_MASK) != QM_GHOST_FREEZE_MARKER)
@@ -39,9 +43,9 @@ inline int QmDecodeGhostFreezeMarker(int VelY)
 inline int QmGhostFreezeTicksFromEnd(int FreezeEnd, int Tick)
 {
 	if(FreezeEnd < 0)
-		return 1;
+		return QM_GHOST_FREEZE_DEEP;
 	if(FreezeEnd > Tick)
-		return FreezeEnd - Tick;
+		return std::min(FreezeEnd - Tick, QM_GHOST_FREEZE_DEEP - 1);
 	return 0;
 }
 
@@ -54,15 +58,22 @@ inline bool QmGhostFrameFrozen(int VelY, bool LegacyNinjaMarker)
 	return LegacyNinjaMarker;
 }
 
+inline bool QmGhostFrameDeepFrozen(int VelY)
+{
+	return QmDecodeGhostFreezeMarker(VelY) == QM_GHOST_FREEZE_DEEP;
+}
+
 struct SGhostFreezeSpan
 {
 	int m_StartTick = 0;
 	int m_EndTick = 0;
+	// 深度冻结没有解冻截止时间，与实机一致只显示冰冻着色/星星，不画倒计时条。
+	bool m_Deep = false;
 };
 
 // vRelativeTicks 与 vFrozen 逐帧给出相对于影子起始 tick 的帧位置和冻结标记
-// （0 = 未冻结）。连续冻结帧合成一个区间；单帧冻结也保留（渲染侧判定
-// 时长不足时不画）。
+// （0 = 未冻结，1 = 普通冻结，2 = 深度冻结）。连续冻结帧合成一个区间；
+// 单帧冻结也保留（渲染侧判定时长不足时不画）。
 inline void QmCollectGhostFreezeSpans(const std::vector<int> &vRelativeTicks, const std::vector<unsigned char> &vFrozen, std::vector<SGhostFreezeSpan> &vOut)
 {
 	vOut.clear();
@@ -70,18 +81,20 @@ inline void QmCollectGhostFreezeSpans(const std::vector<int> &vRelativeTicks, co
 	bool InSpan = false;
 	for(int Index = 0; Index < Count; Index++)
 	{
-		const bool Frozen = vFrozen[Index] != 0;
-		if(Frozen && !InSpan)
+		const unsigned char Frozen = vFrozen[Index];
+		if(Frozen != 0 && !InSpan)
 		{
 			SGhostFreezeSpan Span;
 			Span.m_StartTick = vRelativeTicks[Index];
 			Span.m_EndTick = vRelativeTicks[Index];
+			Span.m_Deep = Frozen == 2;
 			vOut.push_back(Span);
 			InSpan = true;
 		}
-		else if(Frozen)
+		else if(Frozen != 0)
 		{
 			vOut.back().m_EndTick = vRelativeTicks[Index];
+			vOut.back().m_Deep = vOut.back().m_Deep || Frozen == 2;
 		}
 		else
 		{
@@ -90,15 +103,15 @@ inline void QmCollectGhostFreezeSpans(const std::vector<int> &vRelativeTicks, co
 	}
 }
 
-// 播放头在冻结区间内返回剩余比例（1 → 0）；不在冻结段、或区间没有可信时长
-// （单帧冻结）时返回 -1，调用方据此跳过绘制。
+// 播放头在冻结区间内返回剩余比例（1 → 0）；不在冻结段、深度冻结或区间
+// 没有可信时长（单帧冻结）时返回 -1，调用方据此跳过绘制。
 inline float QmGhostFreezeProgress(const std::vector<SGhostFreezeSpan> &vSpans, const int Tick)
 {
 	for(const SGhostFreezeSpan &Span : vSpans)
 	{
 		if(Tick < Span.m_StartTick || Tick > Span.m_EndTick)
 			continue;
-		if(Span.m_EndTick <= Span.m_StartTick)
+		if(Span.m_Deep || Span.m_EndTick <= Span.m_StartTick)
 			return -1.0f;
 		const float Progress = static_cast<float>(static_cast<int64_t>(Span.m_EndTick) - Tick) /
 				       static_cast<float>(static_cast<int64_t>(Span.m_EndTick) - Span.m_StartTick);

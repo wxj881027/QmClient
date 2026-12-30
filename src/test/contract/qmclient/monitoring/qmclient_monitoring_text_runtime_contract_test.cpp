@@ -73,7 +73,7 @@ TEST(QmMonitoringTextRuntimeContract, SettingsStableTextVisibleMissBuildsSynchro
 	EXPECT_TRUE(ContainsAll(Header, {
 						"const char *DoSettingsMenuLabel(int Page, int Tab, int Subtab",
 						"int DoSettingsButton_Menu(int Page, int Tab, int Subtab, CButtonContainer *pBC",
-						"int DoSettingsButton_CheckBox(int Page, int Tab, int Subtab",
+						"int DoSettingsButton_Toggle(int Page, int Tab, int Subtab",
 						"bool DoSettingsScrollbarOption(int Page, int Tab, int Subtab",
 					}));
 	EXPECT_NE(Source.find("CUIElement &TextElement = MenuTextElement(MENU_TEXT_SCOPE_SETTINGS, Page, Tab, Subtab, pTextId, StyleKey);"), std::string::npos);

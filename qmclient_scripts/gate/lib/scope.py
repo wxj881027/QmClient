@@ -133,7 +133,6 @@ def collect_scope(
 			base_ref_failure_reason="",
 		)
 
-	# merge-base
 	base_ref_available = True
 	base_ref_failure_reason = ""
 	branch_files: list[str] = []

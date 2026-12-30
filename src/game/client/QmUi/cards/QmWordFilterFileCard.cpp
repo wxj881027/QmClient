@@ -2,6 +2,7 @@
 #include <engine/textrender.h>
 
 #include <game/client/QmUi/SettingsContentLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/chat.h>
@@ -69,7 +70,7 @@ namespace
 	}
 } // namespace
 
-void CMenus::RenderQmWordFilterFileContent(CUIRect &Content, bool Streamer, float LineHeight, float LineSpacing, float BodySize)
+void CMenus::RenderQmWordFilterFileContent(CUIRect &Content, bool Streamer, float LineHeight, float BodySize)
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	const auto &Metrics = CurrentSettingsContentMetrics();
@@ -116,9 +117,10 @@ void CMenus::RenderQmWordFilterFileContent(CUIRect &Content, bool Streamer, floa
 
 	// 「词表文件」标签、路径输入框、文件选择与重新加载按钮同一行：
 	// 输入框吃掉余宽，两个图标按钮贴右端；词表格式说明放在悬浮提示里。
-	CUIRect Row;
-	if(Flow.Control("word-filter-file-label", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	const qm_settings_row::CSettingsRow FileRow(Flow, "word-filter-file-label", LineHeight);
+	if(FileRow)
 	{
+		CUIRect Row = FileRow.Get();
 		CUIRect LabelColumn, ControlColumn;
 		SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
 		Ui()->DoLabel(&LabelColumn, Localize("Word list file"), BodySize, TEXTALIGN_ML);
@@ -147,20 +149,19 @@ void CMenus::RenderQmWordFilterFileContent(CUIRect &Content, bool Streamer, floa
 	}
 
 	const auto &File = GameClient()->m_Chat.WordFilterFile(Streamer);
-	// 只有已经指定词表文件且没有加载错误时才显示词条计数；样式与 Steam 状态行一致。
-	if(pPath[0] != '\0' && File.Error().empty())
-	{
-		char aCount[128];
+	const bool ShowCount = pPath[0] != '\0' && File.Error().empty();
+	const bool ShowStatus = !File.Error().empty();
+	// 小字说明行走带显隐动画的行级组件：出现/消失时由 reveal 驱动行高与透明度，
+	// 消失过程中保留上一份文本，不与相邻行瞬切。
+	static qm_settings_row::SFadeText s_aCountFade[2];
+	static qm_settings_row::SFadeText s_aStatusFade[2];
+	char aCount[128] = "";
+	if(ShowCount)
 		str_format(aCount, sizeof(aCount), Localize("%d words loaded"), static_cast<int>(File.Words().size()));
-		Flow.Text("word-filter-file-count", aCount, 0.0f, SmallSize, ui_token::settings::RowGap(LineSpacing), [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [this, &Metrics](const CUIRect &TextRect, const char *pText) {
+	qm_settings_row::RevealNoteRow(Flow, this, "word-filter-file-count", ShowCount, aCount, s_aCountFade[Index], 0.0f, SmallSize, [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [this, &Metrics](const CUIRect &TextRect, const char *pText) {
 			SLabelProperties Props;
 			Props.m_MaxWidth = TextRect.w;
 			QmDrawSettingsSecondaryLabel(*Ui(), *TextRender(), TextRect, pText, Metrics.m_SmallSize, TEXTALIGN_ML, Props); }, LineHeight);
-	}
-
-	if(!File.Error().empty())
-	{
-		const char *pStatus = Localize(File.Error().c_str());
-		Flow.Text("word-filter-file-status", pStatus, 0.0f, SmallSize, ui_token::settings::RowGap(LineSpacing), [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; }, [this, SmallSize](const CUIRect &Rect, const char *pText) { Ui()->DoLabel(&Rect, pText, SmallSize, TEXTALIGN_ML, {.m_MaxWidth = Rect.w}); }, LineHeight);
-	}
+	const char *pStatus = ShowStatus ? Localize(File.Error().c_str()) : "";
+	qm_settings_row::RevealNoteRow(Flow, this, "word-filter-file-status", ShowStatus, pStatus, s_aStatusFade[Index], 0.0f, SmallSize, [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; }, [this, SmallSize](const CUIRect &Rect, const char *pText) { Ui()->DoLabel(&Rect, pText, SmallSize, TEXTALIGN_ML, {.m_MaxWidth = Rect.w}); }, LineHeight);
 }

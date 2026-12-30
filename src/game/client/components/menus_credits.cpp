@@ -362,7 +362,7 @@ void CMenus::AppendDdnetContributorCard(std::vector<SSettingsCardDefinition> &vC
 		static SSettingsParagraphState s_ContributorNamesParagraph;
 		DrawSettingsParagraphRow(Flow, Ui(), s_ContributorNamesParagraph, "ddnet-contributor-names", s_Contributors.c_str(), BodySize, ParagraphLineSpacing, LineHeight);
 	};
-	qm_settings_content::UseDeclaredContent(DdnetCredits, Ui(), TextRender());
+	qm_settings_content::UseDeclaredContent(DdnetCredits, Ui(), TextRender(), LineSpacing);
 	vCards.push_back(std::move(DdnetCredits));
 }
 
@@ -460,7 +460,7 @@ void CMenus::AppendTClientDeveloperCard(std::vector<SSettingsCardDefinition> &vC
 			}
 		}
 	};
-	qm_settings_content::UseDeclaredContent(Developers, Ui(), TextRender());
+	qm_settings_content::UseDeclaredContent(Developers, Ui(), TextRender(), LineSpacing);
 	vCards.push_back(std::move(Developers));
 }
 
@@ -554,7 +554,7 @@ void CMenus::AppendFriendLinkCards(std::vector<SSettingsCardDefinition> &vCards,
 				Client()->ViewLink("https://www.kexusama.cn/");
 		}
 	};
-	qm_settings_content::UseDeclaredContent(FriendLinks, Ui(), TextRender());
+	qm_settings_content::UseDeclaredContent(FriendLinks, Ui(), TextRender(), LineSpacing);
 	vCards.push_back(std::move(FriendLinks));
 }
 
@@ -611,7 +611,7 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 				Client()->ViewLink("https://qmclient.icu");
 		}
 	};
-	qm_settings_content::UseDeclaredContent(Community, Ui(), TextRender());
+	qm_settings_content::UseDeclaredContent(Community, Ui(), TextRender(), LineSpacing);
 	vCards.push_back(std::move(Community));
 
 	SSettingsCardDefinition Sponsors;
@@ -620,8 +620,8 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 		CSettingsContentLayoutFlow Flow(Content);
 		CUIRect Row;
 		const auto Measure = [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H + Size * 0.25f; };
-		const auto Text = [&](const char *pId, const char *pValue, float Size, float Spacing) {
-			Flow.Text(pId, pValue, 0.0f, Size, Spacing, Measure, [this, pId, Size](const CUIRect &Rect, const char *pText) { DoSettingsMenuLabel(SETTINGS_CONTRIBUTORS, -1, -1, pId, &Rect, pText, Size, TEXTALIGN_ML, {.m_MaxWidth = Rect.w, .m_EnableWidthCheck = false}, (int)Rect.w); }, LineHeight);
+		const auto Text = [&](const char *pId, const char *pValue, float Size) {
+			Flow.Text(pId, pValue, 0.0f, Size, Measure, [this, pId, Size](const CUIRect &Rect, const char *pText) { DoSettingsMenuLabel(SETTINGS_CONTRIBUTORS, -1, -1, pId, &Rect, pText, Size, TEXTALIGN_ML, {.m_MaxWidth = Rect.w, .m_EnableWidthCheck = false}, (int)Rect.w); }, LineHeight);
 		};
 		static CButtonContainer s_SponsorButton;
 		static CButtonContainer s_RefreshSponsorsButton;
@@ -748,8 +748,7 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 			Row.Margin(TipSize * 0.125f, &Row);
 			DrawSettingsParagraph(Ui(), s_SponsorNamesParagraph, Row, Flow.PublishedText("sponsor-names", pNames), TipSize, NamesLineSpacing);
 		}
-		Flow.Space(LineSpacing);
-		Text("qmclient-community-thanks", Localize("Thank you for your company and trust. This is what gives me the courage to keep going."), BodySize, 0.0f);
+		Text("qmclient-community-thanks", Localize("Thank you for your company and trust. This is what gives me the courage to keep going."), BodySize);
 		if(Flow.Drawing())
 			TextRender()->TextColor(PreviousColor);
 
@@ -786,17 +785,16 @@ void CMenus::AppendQmClientContributorCards(std::vector<SSettingsCardDefinition>
 					pDevStatus = Localize("Draft file is empty");
 				break;
 			}
-			Flow.Space(LineSpacing);
 			std::string DraftStatus = "sponsors_draft.md";
 			if(pDevStatus)
 			{
 				DraftStatus += ": ";
 				DraftStatus += pDevStatus;
 			}
-			Text("qmclient-community-sponsors-draft-status", DraftStatus.c_str(), TipSize, 0.0f);
+			Text("qmclient-community-sponsors-draft-status", DraftStatus.c_str(), TipSize);
 		}
 	};
-	qm_settings_content::UseDeclaredContent(Sponsors, Ui(), TextRender());
+	qm_settings_content::UseDeclaredContent(Sponsors, Ui(), TextRender(), LineSpacing);
 	vCards.push_back(std::move(Sponsors));
 
 	qm_card_catalog::SQmCardBuildContext CardBuild;

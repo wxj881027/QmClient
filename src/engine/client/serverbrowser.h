@@ -730,6 +730,17 @@ private:
 
 	// QmClient: 难度排序键由客户端注入（Qm 地图难度目录），未注入或未收录返回星级 -1。
 	std::function<SQmMapDifficultySortKey(const CServerInfo *)> m_MapDifficultySortKeyFunction = nullptr;
+	// QmClient: 文本搜索/排除的扩展匹配（难度类别/星级/游戏类型等），返回 QUICK_* 命中位或是否排除。
+	CServerBrowserFilterCache::FQuickSearch m_QuickSearchMatchFunction;
+	CServerBrowserFilterCache::FQuickExclude m_QuickExcludeMatchFunction;
+	void InvalidateQuickMatches()
+	{
+		const bool Active = m_FilterCache.InvalidateQuickMatches();
+		if(Active)
+			m_Filtered.m_Valid = false;
+		if(Active || GetSortColumn() == IServerBrowser::SORT_DIFFICULTY)
+			RequestResort();
+	}
 	friend class CMenus;
 };
 

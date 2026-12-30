@@ -4,6 +4,7 @@
 #include "bind_menu.h"
 #include "bindwheel_state.h"
 
+#include <base/str.h>
 #include <base/vmath.h>
 
 #include <game/client/QmUi/QmAnimationBackend.h>
@@ -15,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace qm_bind_menu_preview
 {
@@ -23,6 +25,14 @@ namespace qm_bind_menu_preview
 		return Value * std::max(0.75f, UiScale);
 	}
 
+	struct SPanelRow
+	{
+		bool m_Header = false;
+		const char *m_pCategory = nullptr;
+		std::array<int, ui_token::bind_menu::PRACTICE_PANEL_WIDE_COLUMNS> m_aOptions{};
+		int m_OptionCount = 0;
+	};
+
 	struct SLayout
 	{
 		qm_bind_menu::ELayout m_Layout = qm_bind_menu::ELayout::PANEL;
@@ -30,9 +40,15 @@ namespace qm_bind_menu_preview
 		CUIRect m_Title{};
 		CUIRect m_Rows{};
 		float m_RowHeight = 0.0f;
+		float m_HeaderRowHeight = 0.0f;
 		float m_RowSpacing = 0.0f;
+		float m_CellWidth = 0.0f;
+		float m_ColumnSpacing = 0.0f;
 		int m_VisibleRows = 0;
+		int m_TotalRows = 0;
+		int m_Columns = 1;
 		int m_Scroll = 0;
+		std::vector<SPanelRow> m_PanelRows;
 		vec2 m_Center{};
 		float m_WheelRadius = 0.0f;
 		float m_WheelInnerRadius = 0.0f;
@@ -187,7 +203,7 @@ namespace qm_bind_menu_preview
 	}
 
 	inline SLayout BuildLayout(const CUIRect &Area, qm_bind_menu::ELayout LayoutKind, int OptionCount, int Scroll, float UiScale,
-		bool ScreenOverlay = false, qm_bind_menu::EMenu Menu = qm_bind_menu::EMenu::CUSTOM)
+		bool ScreenOverlay = false, qm_bind_menu::EMenu Menu = qm_bind_menu::EMenu::CUSTOM, const char *const *ppCategories = nullptr)
 	{
 		SLayout Layout;
 		Layout.m_Layout = LayoutKind;
@@ -255,27 +271,96 @@ namespace qm_bind_menu_preview
 
 		const float MaxWidth = std::min(Area.w, LayoutScale(ui_token::bind_menu::PANEL_MAX_WIDTH, UiScale));
 		const float MinWidth = std::min(LayoutScale(ui_token::bind_menu::PANEL_MIN_WIDTH, UiScale), MaxWidth);
-		const float PanelWidth = std::clamp(Area.w * ui_token::bind_menu::PANEL_WIDTH_RATIO, MinWidth, MaxWidth);
+		const bool PracticeGrid = Menu == qm_bind_menu::EMenu::PRACTICE;
+		const float PanelWidth = std::clamp(
+			Area.w * (PracticeGrid ? ui_token::bind_menu::PRACTICE_PANEL_WIDTH_RATIO : ui_token::bind_menu::PANEL_WIDTH_RATIO),
+			MinWidth, MaxWidth);
 		const float HeaderHeight = LayoutScale(ui_token::font::HEADLINE * 2.0f, UiScale);
-		const float RowHeightRows = Menu == qm_bind_menu::EMenu::ASSETS ?
-						    ui_token::bind_menu::ASSET_PANEL_ROW_HEIGHT_ROWS :
-						    ui_token::bind_menu::PANEL_ROW_HEIGHT_ROWS;
+		const int Columns = PracticeGrid ?
+					    (PanelWidth >= LayoutScale(ui_token::bind_menu::PRACTICE_PANEL_WIDE_WIDTH, UiScale) ?
+							    ui_token::bind_menu::PRACTICE_PANEL_WIDE_COLUMNS :
+							    ui_token::bind_menu::PRACTICE_PANEL_COLUMNS) :
+					    1;
+		const float RowHeightRows = PracticeGrid ? ui_token::bind_menu::PRACTICE_PANEL_ROW_HEIGHT_ROWS :
+							   (Menu == qm_bind_menu::EMenu::ASSETS ? ui_token::bind_menu::ASSET_PANEL_ROW_HEIGHT_ROWS :
+												  ui_token::bind_menu::PANEL_ROW_HEIGHT_ROWS);
 		const float RowHeight = LayoutScale(ui_token::list::ROW_HEIGHT * RowHeightRows, UiScale);
+		const float HeaderRowHeight = PracticeGrid ?
+						      LayoutScale(ui_token::list::ROW_HEIGHT * ui_token::bind_menu::PRACTICE_PANEL_HEADER_HEIGHT_ROWS, UiScale) :
+						      RowHeight;
 		const float RowSpacing = LayoutScale(ui_token::list::ROW_SPACING, UiScale);
-		const int MaxVisibleRows = ScreenOverlay ? ui_token::bind_menu::PANEL_MAX_VISIBLE_ROWS : ui_token::bind_menu::PREVIEW_MAX_VISIBLE_ROWS;
+		const float ColumnSpacing = PracticeGrid ? RowSpacing : 0.0f;
+		const bool Grouped = PracticeGrid && Columns > 1 && ppCategories != nullptr;
+		Layout.m_PanelRows.clear();
+		if(Grouped)
+		{
+			Layout.m_PanelRows.reserve(OptionCount + 8);
+			const char *pLastCategory = nullptr;
+			for(int Index = 0; Index < OptionCount; ++Index)
+			{
+				const char *pCategory = ppCategories[Index] != nullptr ? ppCategories[Index] : "";
+				if(Index == 0 || pLastCategory == nullptr || str_comp(pCategory, pLastCategory) != 0)
+				{
+					SPanelRow HeaderRow;
+					HeaderRow.m_Header = true;
+					HeaderRow.m_pCategory = pCategory;
+					Layout.m_PanelRows.push_back(HeaderRow);
+					pLastCategory = pCategory;
+				}
+				if(Layout.m_PanelRows.empty() || Layout.m_PanelRows.back().m_Header ||
+					Layout.m_PanelRows.back().m_OptionCount >= Columns)
+				{
+					SPanelRow OptionRow;
+					Layout.m_PanelRows.push_back(OptionRow);
+				}
+				SPanelRow &Row = Layout.m_PanelRows.back();
+				Row.m_aOptions[Row.m_OptionCount++] = Index;
+			}
+		}
+		const int TotalRows = Grouped ? (int)Layout.m_PanelRows.size() :
+						(Columns > 1 ? (OptionCount + Columns - 1) / Columns : OptionCount);
+		// 练习面板由可用高度决定显示行数，避免固定行数上限把已包含的选项截在预览外。
+		const int MaxVisibleRows = PracticeGrid ? TotalRows :
+							  (ScreenOverlay ? ui_token::bind_menu::PANEL_MAX_VISIBLE_ROWS : ui_token::bind_menu::PREVIEW_MAX_VISIBLE_ROWS);
 		const float AvailableHeight = ScreenOverlay ?
-						      std::min(LayoutScale(ui_token::bind_menu::PANEL_MAX_HEIGHT, UiScale),
+						      std::min(LayoutScale(PracticeGrid ? ui_token::bind_menu::PRACTICE_PANEL_MAX_HEIGHT :
+											  ui_token::bind_menu::PANEL_MAX_HEIGHT,
+								       UiScale),
 							      std::max(0.0f, Area.h - Padding * 2.0f)) :
 						      std::max(0.0f, Area.h - Padding * 2.0f);
 		const float FixedHeight = HeaderHeight + Gap + Padding * 2.0f;
-		const float RowPitch = RowHeight + RowSpacing;
-		const int AreaRows = std::max(0, (int)std::floor((AvailableHeight - FixedHeight + RowSpacing) / std::max(1.0f, RowPitch)));
-		const int VisibleRows = std::clamp(OptionCount, 0, std::min(MaxVisibleRows, AreaRows));
+		const float AvailableRowsHeight = std::max(0.0f, AvailableHeight - FixedHeight);
+		int VisibleRows = 0;
+		float RowsHeight = 0.0f;
+		if(Grouped)
+		{
+			float UsedHeight = 0.0f;
+			for(int RowIndex = 0; RowIndex < TotalRows; ++RowIndex)
+			{
+				const float CurrentRowHeight = Layout.m_PanelRows[RowIndex].m_Header ? HeaderRowHeight : RowHeight;
+				const float Needed = UsedHeight + (VisibleRows > 0 ? RowSpacing : 0.0f) + CurrentRowHeight;
+				if(Needed > AvailableRowsHeight + 0.01f)
+					break;
+				UsedHeight = Needed;
+				++VisibleRows;
+			}
+			RowsHeight = VisibleRows > 0 ? UsedHeight : std::max(HeaderRowHeight, LayoutScale(ui_token::font::BODY * 2.0f, UiScale));
+		}
+		else
+		{
+			const float RowPitch = RowHeight + RowSpacing;
+			const int AreaRows = std::max(0, (int)std::floor((AvailableHeight - FixedHeight + RowSpacing) / std::max(1.0f, RowPitch)));
+			VisibleRows = std::clamp(TotalRows, 0, std::min(MaxVisibleRows, AreaRows));
+			RowsHeight = VisibleRows > 0 ? ui_token::list::RowsHeight(VisibleRows, RowHeight, RowSpacing) :
+						       std::max(RowHeight, LayoutScale(ui_token::font::BODY * 2.0f, UiScale));
+		}
 		Layout.m_VisibleRows = VisibleRows;
+		Layout.m_TotalRows = TotalRows;
+		Layout.m_Columns = Columns;
 		Layout.m_RowHeight = RowHeight;
+		Layout.m_HeaderRowHeight = HeaderRowHeight;
 		Layout.m_RowSpacing = RowSpacing;
-		const float RowsHeight = VisibleRows > 0 ? ui_token::list::RowsHeight(VisibleRows, RowHeight, RowSpacing) :
-							   std::max(RowHeight, LayoutScale(ui_token::font::BODY * 2.0f, UiScale));
+		Layout.m_ColumnSpacing = ColumnSpacing;
 		const float PanelHeight = std::min(AvailableHeight, FixedHeight + RowsHeight);
 		Layout.m_Panel = CUIRect{Area.Center().x - PanelWidth * 0.5f, Area.y + (Area.h - PanelHeight) * 0.5f, PanelWidth, PanelHeight};
 		const float InnerHeight = std::max(0.0f, PanelHeight - Padding * 2.0f);
@@ -284,8 +369,21 @@ namespace qm_bind_menu_preview
 			std::max(0.0f, InnerHeight - TitleHeight - Gap));
 		Layout.m_Title = CUIRect{Layout.m_Panel.x + Padding, Layout.m_Panel.y + Padding, Layout.m_Panel.w - Padding * 2.0f, TitleHeight};
 		Layout.m_Rows = CUIRect{Layout.m_Panel.x + Padding, Layout.m_Title.y + Layout.m_Title.h + Gap, Layout.m_Panel.w - Padding * 2.0f, RowsHeightFinal};
-		Layout.m_Scroll = std::clamp(Scroll, 0, std::max(0, OptionCount - VisibleRows));
+		Layout.m_CellWidth = Columns > 1 ?
+					     std::max(0.0f, (Layout.m_Rows.w - ColumnSpacing * (Columns - 1)) / Columns) :
+					     Layout.m_Rows.w;
+		Layout.m_Scroll = std::clamp(Scroll, 0, std::max(0, TotalRows - VisibleRows));
 		return Layout;
+	}
+
+	// 预览卡片需要的高度：按全部分类行铺满计算，避免窄宽度切到 3 列后固定高度截断条目。
+	inline float MeasurePanelHeight(const CUIRect &Area, int OptionCount, float UiScale, bool ScreenOverlay,
+		qm_bind_menu::EMenu Menu, const char *const *ppCategories = nullptr)
+	{
+		CUIRect Tall = Area;
+		Tall.h = 1000000.0f;
+		const SLayout Layout = BuildLayout(Tall, qm_bind_menu::ELayout::PANEL, OptionCount, 0, UiScale, ScreenOverlay, Menu, ppCategories);
+		return Layout.m_Panel.h + LayoutScale(ui_token::panel::PADDING, UiScale) * 2.0f;
 	}
 
 	inline int HitTest(const SLayout &Layout, vec2 Mouse, int OptionCount, int Scroll)
@@ -293,8 +391,53 @@ namespace qm_bind_menu_preview
 		if(OptionCount <= 0)
 			return -1;
 		if(Layout.m_Layout == qm_bind_menu::ELayout::PANEL)
+		{
+			if(Layout.m_Columns > 1 && !Layout.m_PanelRows.empty())
+			{
+				if(Layout.m_CellWidth <= 0.0f || Mouse.x < Layout.m_Rows.x || Mouse.y < Layout.m_Rows.y)
+					return -1;
+				const float ColumnPitch = Layout.m_CellWidth + Layout.m_ColumnSpacing;
+				const int LastRow = std::min((int)Layout.m_PanelRows.size(), Layout.m_Scroll + Layout.m_VisibleRows);
+				float RowY = Layout.m_Rows.y;
+				for(int RowIndex = Layout.m_Scroll; RowIndex < LastRow; ++RowIndex)
+				{
+					const SPanelRow &Row = Layout.m_PanelRows[RowIndex];
+					const float CurrentRowHeight = Row.m_Header ? Layout.m_HeaderRowHeight : Layout.m_RowHeight;
+					if(Mouse.y >= RowY && Mouse.y <= RowY + CurrentRowHeight)
+					{
+						if(Row.m_Header)
+							return -1;
+						const float RelativeX = Mouse.x - Layout.m_Rows.x;
+						const int Column = (int)std::floor(RelativeX / ColumnPitch);
+						if(Column < 0 || Column >= Row.m_OptionCount || RelativeX > Column * ColumnPitch + Layout.m_CellWidth)
+							return -1;
+						const int Index = Row.m_aOptions[Column];
+						return Index >= 0 && Index < OptionCount ? Index : -1;
+					}
+					RowY += CurrentRowHeight + Layout.m_RowSpacing;
+				}
+				return -1;
+			}
+			if(Layout.m_Columns > 1)
+			{
+				const float RowPitch = Layout.m_RowHeight + Layout.m_RowSpacing;
+				const float ColPitch = Layout.m_CellWidth + Layout.m_ColumnSpacing;
+				if(RowPitch <= 0.0f || ColPitch <= 0.0f || Mouse.x < Layout.m_Rows.x || Mouse.y < Layout.m_Rows.y)
+					return -1;
+				const float RelativeX = Mouse.x - Layout.m_Rows.x;
+				const float RelativeY = Mouse.y - Layout.m_Rows.y;
+				const int Column = (int)std::floor(RelativeX / ColPitch);
+				const int VisibleRow = (int)std::floor(RelativeY / RowPitch);
+				if(Column < 0 || Column >= Layout.m_Columns || VisibleRow < 0 || VisibleRow >= Layout.m_VisibleRows)
+					return -1;
+				if(RelativeX > Column * ColPitch + Layout.m_CellWidth || RelativeY > VisibleRow * RowPitch + Layout.m_RowHeight)
+					return -1;
+				const int Index = (Layout.m_Scroll + VisibleRow) * Layout.m_Columns + Column;
+				return Index >= 0 && Index < OptionCount ? Index : -1;
+			}
 			return CQmBindWheelState::SelectedPanel(Mouse, Layout.m_Rows.x, Layout.m_Rows.y, Layout.m_Rows.w,
 				Layout.m_RowHeight, OptionCount, Layout.m_Scroll, Layout.m_RowSpacing);
+		}
 
 		for(int Index = 0; Index < OptionCount; ++Index)
 		{

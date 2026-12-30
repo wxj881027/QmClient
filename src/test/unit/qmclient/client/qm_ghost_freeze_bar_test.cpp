@@ -103,19 +103,37 @@ TEST(QmGhostFreezeBar, ExplicitMarkerSeparatesGenuineNinjaFromFreeze)
 	EXPECT_FALSE(QmGhostFrameFrozen(0, false));
 }
 
-// 剩余 tick 截到 16 位，防止超长冻结污染标记位。
+// 剩余 tick 截到 16 位，防止超长冻结污染标记位；0xFFFF 保留给深度冻结。
 TEST(QmGhostFreezeBar, MarkerClampsRemainingTicksTo16Bits)
 {
-	EXPECT_EQ(QmDecodeGhostFreezeMarker(QmEncodeGhostFreezeMarker(70000)), 0xFFFF);
+	EXPECT_EQ(QmDecodeGhostFreezeMarker(QmEncodeGhostFreezeMarker(70000)), QM_GHOST_FREEZE_DEEP - 1);
 	EXPECT_EQ(QmDecodeGhostFreezeMarker(QmEncodeGhostFreezeMarker(-5)), 0);
+	EXPECT_EQ(QmDecodeGhostFreezeMarker(QmEncodeGhostFreezeMarker(QM_GHOST_FREEZE_DEEP)), QM_GHOST_FREEZE_DEEP);
 }
 
 // 冻结结束 tick 的三种状态：深度冻结无结束时间、正常倒计时、已过期不算冻结。
 TEST(QmGhostFreezeBar, FreezeEndConvertsToRemainingTicks)
 {
 	EXPECT_EQ(QmGhostFreezeTicksFromEnd(0, 100), 0);
-	EXPECT_EQ(QmGhostFreezeTicksFromEnd(-1, 100), 1);
+	EXPECT_EQ(QmGhostFreezeTicksFromEnd(-1, 100), QM_GHOST_FREEZE_DEEP);
 	EXPECT_EQ(QmGhostFreezeTicksFromEnd(137, 100), 37);
 	EXPECT_EQ(QmGhostFreezeTicksFromEnd(100, 100), 0);
 	EXPECT_EQ(QmGhostFreezeTicksFromEnd(90, 100), 0);
+}
+
+// 深度冻结没有倒计时，回放不能画进度条；普通冻结仍按剩余比例显示。
+TEST(QmGhostFreezeBar, DeepFreezeSpanProducesNoProgressBar)
+{
+	std::vector<SGhostFreezeSpan> vSpans;
+	QmCollectGhostFreezeSpans({10, 12, 14, 16}, {0, 2, 2, 0}, vSpans);
+	ASSERT_EQ(vSpans.size(), 1u);
+	EXPECT_TRUE(vSpans[0].m_Deep);
+	EXPECT_FLOAT_EQ(QmGhostFreezeProgress(vSpans, 12), -1.0f);
+
+	QmCollectGhostFreezeSpans({10, 12, 14, 16}, {0, 1, 1, 0}, vSpans);
+	ASSERT_EQ(vSpans.size(), 1u);
+	EXPECT_FALSE(vSpans[0].m_Deep);
+	EXPECT_FLOAT_EQ(QmGhostFreezeProgress(vSpans, 12), 1.0f);
+	EXPECT_FLOAT_EQ(QmGhostFreezeProgress(vSpans, 13), 0.5f);
+	EXPECT_FLOAT_EQ(QmGhostFreezeProgress(vSpans, 14), 0.0f);
 }

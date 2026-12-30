@@ -4,6 +4,7 @@
 
 #include <game/client/QmUi/QmPopconfirmGeometry.h>
 #include <game/client/QmUi/QmToast.h>
+#include <game/client/QmUi/UiTokens.h>
 
 #include <gtest/gtest.h>
 
@@ -113,6 +114,22 @@ TEST(QmToastQueue, SpringMotionLiftsAndScalesInFullMotionOnly)
 			EXPECT_FLOAT_EQ(Queue.EntryScale(Entry, NowSec, MotionLevel), 1.0f);
 		}
 	}
+}
+
+TEST(QmToastLayout, WidthAdaptsToContentWithIconAndCapsAtLimits)
+{
+	const float Base = 2.0f * ui_token::toast::PADDING_X + 10.0f;
+	// 短文案不再被旧的固定最小宽度撑开。
+	EXPECT_FLOAT_EQ(qm_ui::ToastWidth(24.0f, 0.0f, false, 1920.0f), 24.0f + Base);
+	// 成功勾选图标计入左侧宽度。
+	const float IconWidth = ui_token::toast::ICON_SIZE + ui_token::toast::ICON_GAP;
+	EXPECT_FLOAT_EQ(qm_ui::ToastWidth(24.0f, 0.0f, true, 1920.0f), 24.0f + IconWidth + Base);
+	EXPECT_TRUE(qm_ui::ToastShowsCheck(EQmToastKind::SUCCESS));
+	EXPECT_FALSE(qm_ui::ToastShowsCheck(EQmToastKind::INFO));
+	EXPECT_FALSE(qm_ui::ToastShowsCheck(EQmToastKind::FAILED));
+	// 长文案与动作按钮受最大宽度约束，窄屏不超过屏幕宽度。
+	EXPECT_FLOAT_EQ(qm_ui::ToastWidth(1000.0f, 40.0f, true, 1920.0f), ui_token::toast::MAX_WIDTH);
+	EXPECT_FLOAT_EQ(qm_ui::ToastWidth(1000.0f, 40.0f, true, 300.0f), 300.0f);
 }
 
 TEST(QmPopconfirmLayout, HangsBelowAnchorRightAligned)

@@ -1,4 +1,4 @@
-#include <game/client/components/tclient/tclient.h>
+#include <game/client/components/qmclient/client_commands_component.h>
 
 #include <gtest/gtest.h>
 

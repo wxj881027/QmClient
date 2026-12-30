@@ -58,7 +58,7 @@ bool CQmDemoCamera::EnsureSession()
 	m_PanelOpen = false;
 	m_Selected = -1;
 	m_aPendingFilename[0] = '\0';
-	GameClient()->m_TClient.SetForcedAspect();
+	GameClient()->m_QmAspect.SetForcedAspect();
 	Select(m_Selected);
 	return true;
 }
@@ -74,7 +74,7 @@ void CQmDemoCamera::OnStateChange(int NewState, int OldState)
 		m_Editing = false;
 		m_PanelOpen = false;
 		m_Selected = -1;
-		GameClient()->m_TClient.QueueAspectApply();
+		GameClient()->m_QmAspect.QueueAspectApply();
 	}
 }
 
@@ -117,7 +117,7 @@ void CQmDemoCamera::SetPanelOpen(bool Open)
 {
 	EnsureSession();
 	m_PanelOpen = Open;
-	GameClient()->m_TClient.SetForcedAspect();
+	GameClient()->m_QmAspect.SetForcedAspect();
 }
 
 void CQmDemoCamera::Changed()
@@ -125,7 +125,7 @@ void CQmDemoCamera::Changed()
 	m_Sessions.Changed();
 	m_EditFailed = false;
 	m_Sessions.SaveCurrent([this](const std::string &Path, const qm_demo_camera::SProject &Project) { return SaveProject(Path, Project); });
-	GameClient()->m_TClient.SetForcedAspect();
+	GameClient()->m_QmAspect.SetForcedAspect();
 }
 
 bool CQmDemoCamera::Save()

@@ -44,7 +44,7 @@ namespace qm_hud
 
 		constexpr bool HasCharacter() const { return QmHudHasClientTarget(m_Id); }
 
-		// 回放查看模式隐藏生命、弹药与武器栏，运动面板仍使用原快照的观战目标。
+		// 回放查看模式从录制状态单独重建生命、弹药与武器栏，不读取在线角色。
 		static constexpr SView Resolve(int LocalId, bool HasLocal, bool GameOver, bool Spectating, int SpectatorId, bool ReplayView)
 		{
 			if(ReplayView)

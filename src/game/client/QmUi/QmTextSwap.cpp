@@ -31,6 +31,7 @@ bool qm_text_swap::SState::Update(const uint64_t ContentId, const char *pText)
 		return false;
 	}
 
+	m_PreviousContentId = m_ContentId;
 	m_ContentId = ContentId;
 	m_PreviousText = std::move(m_CurrentText);
 	m_CurrentText = pSafeText;
@@ -52,6 +53,7 @@ void qm_text_swap::SState::Reset()
 	m_PreviousText.clear();
 	m_CurrentText.clear();
 	m_ContentId = 0;
+	m_PreviousContentId = 0;
 	m_Initialized = false;
 	m_Animating = false;
 	m_PendingRestart = false;
@@ -120,9 +122,9 @@ float qm_text_swap::ToOffsetY(const SBinding &Binding)
 }
 
 void qm_text_swap::DrawInputEcho(CUi &Ui, const ui_widget::SInputFieldLayout &Layout, const float BodySize,
-	const SBinding &Binding, const bool InputActive)
+	const SBinding &Binding, const bool InputActive, const bool AllowWhenActive)
 {
-	if(InputActive || !Binding.m_Active || Binding.m_pFromText == nullptr || Binding.m_pFromText[0] == '\0' ||
+	if((InputActive && !AllowWhenActive) || !Binding.m_Active || Binding.m_pFromText == nullptr || Binding.m_pFromText[0] == '\0' ||
 		Binding.m_Progress >= 0.999f)
 		return;
 

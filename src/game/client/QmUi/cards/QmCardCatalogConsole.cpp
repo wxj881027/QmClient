@@ -15,7 +15,7 @@
 
 void CMenus::RenderQmConsoleContent(CUIRect &View, const SSettingsContentMetrics &Metrics, bool PrewarmOnly)
 {
-	CSettingsContentLayoutFlow Flow(View);
+	CSettingsContentLayoutFlow Flow(View, Metrics.m_LineSpacing);
 	// 后台帧保留真实控件绘制，只有纯测量帧才进入 RenderOnly。
 	const bool MeasureOnly = PrewarmOnly && !Ui()->BackgroundRender();
 	if(MeasureOnly)
@@ -38,9 +38,7 @@ void CMenus::RenderQmConsoleContent(CUIRect &View, const SSettingsContentMetrics
 	const IUiContext Ctx = SettingsUiContext("console_appearance", Metrics.m_UiScale);
 	CUIRect Row;
 	const auto TakeRow = [&](const char *pId, float Height) {
-		const bool HasRow = Flow.Control(pId, Height, Row);
-		Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
-		return HasRow;
+		return Flow.Control(pId, Height, Row);
 	};
 	const auto Numeric = [&](ui_widget::SNumericFieldState &State, int *pValue, const char *pId, const char *pLabel, int Min, int Max, const char *pSuffix) {
 		if(!TakeRow(pId, Metrics.m_LineHeight))
@@ -96,8 +94,8 @@ void CMenus::RenderQmConsoleContent(CUIRect &View, const SSettingsContentMetrics
 		CUIRect Content = RowRect;
 		Content.Margin(std::min(Metrics.m_BodySize * 0.6f, Content.h * 0.3f), &Content);
 		// 勾选位固定在右侧；选中与否都不移动文字起点，切换时列表不会跳。
-		CUIRect CheckBox;
-		Content.VSplitRight(std::min(Content.h, Metrics.m_BodySize * 1.6f), &Content, &CheckBox);
+		CUIRect ToggleRect;
+		Content.VSplitRight(std::min(Content.h, Metrics.m_BodySize * 1.6f), &Content, &ToggleRect);
 		const float SwatchHeight = std::min(Content.h * 0.86f, Metrics.m_BodySize * 1.9f);
 		const float SwatchWidth = std::max(0.0f, std::min(SwatchHeight * 0.95f * 8.0f, Content.w * 0.5f));
 		CUIRect Swatch = {Content.x, Content.y + (Content.h - SwatchHeight) * 0.5f, SwatchWidth, SwatchHeight};
@@ -116,15 +114,21 @@ void CMenus::RenderQmConsoleContent(CUIRect &View, const SSettingsContentMetrics
 		if(Selected)
 		{
 			CUIRect Dot;
-			CheckBox.VSplitMid(&CheckBox, &Dot);
+			ToggleRect.VSplitMid(&ToggleRect, &Dot);
 			const float Diameter = std::min(Dot.h, Dot.w) * 0.55f;
 			Dot = {Dot.x + (Dot.w - Diameter) * 0.5f, Dot.y + (Dot.h - Diameter) * 0.5f, Diameter, Diameter};
 			DrawRoundedSurface(Ui(), Dot, AccentColor, ColorRGBA(), ui_token::radius::PILL);
 		}
 	};
 	const auto RenderHighlight = [&] {
-		if(TakeRow("console-highlight", Metrics.m_LineHeight) && DoButton_CheckBox(&Controls.m_Highlight, Localize("Highlight console commands"), g_Config.m_QmConsoleHighlightCommands, &Row, Metrics.m_BodySize))
-			g_Config.m_QmConsoleHighlightCommands ^= 1;
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_QmConsoleHighlightCommands != 0;
+		Spec.m_pFlipValue = &g_Config.m_QmConsoleHighlightCommands;
+		Spec.m_pConfigValue = &g_Config.m_QmConsoleHighlightCommands;
+		Spec.m_pOverrideValue = &g_Config.m_QmConsoleHighlightCommands;
+		Spec.m_pRowId = "console-highlight";
+		Spec.m_FontSize = Metrics.m_BodySize;
+		DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, -1, -1, &Controls.m_Highlight, "console-highlight", Localize("Highlight console commands"), Metrics.m_LineHeight, Spec);
 	};
 	// 控制台面板始终显示完整设置。
 	{
@@ -223,7 +227,7 @@ void CMenus::RenderQmConsoleContent(CUIRect &View, const SSettingsContentMetrics
 			{
 				char aId[32];
 				str_format(aId, sizeof(aId), "console-color-%zu", i);
-				if(Flow.Control(aId, ResolveSettingsColorRowLayout({}, Metrics, false).m_ConsumedHeight, Row))
+				if(Flow.Control(aId, ResolveSettingsColorRowLayout({}, Metrics, false, false).m_ConsumedHeight, Row))
 				{
 					CUIRect ColorRow = Row;
 					DoLine_ColorPicker(&Controls.m_aColorReset[i], Metrics, &ColorRow, aColors[i].m_pLabel, aColors[i].m_pValue,
@@ -257,6 +261,8 @@ void CMenus::RenderQmConsoleContent(CUIRect &View, const SSettingsContentMetrics
 		TextRender()->TextEx(&Cursor, pPreview);
 		TextRender()->TextColor(Previous);
 	}
+	// 保留末行底部间距，与 ContentHeight 的逐行行距口径一致。
+	Flow.Space(Metrics.m_LineSpacing);
 	if(MeasureOnly)
 		Ui()->EndRenderOnly();
 }

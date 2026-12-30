@@ -8,6 +8,7 @@
 
 #include <engine/shared/config.h>
 
+#include <game/client/qm_icon.h>
 #include <game/client/ui.h>
 
 #include <algorithm>
@@ -20,9 +21,9 @@ namespace qm_ui
 		constexpr float TOAST_PADDING_X = ui_token::toast::PADDING_X;
 		constexpr float TOAST_GAP = ui_token::toast::GAP;
 		constexpr float TOAST_BOTTOM_MARGIN = ui_token::toast::BOTTOM_MARGIN;
-		constexpr float TOAST_MIN_WIDTH = ui_token::toast::MIN_WIDTH;
-		constexpr float TOAST_MAX_WIDTH = ui_token::toast::MAX_WIDTH;
 		constexpr float TOAST_ACTION_HEIGHT = ui_token::toast::ACTION_HEIGHT;
+		constexpr float TOAST_ICON_SIZE = ui_token::toast::ICON_SIZE;
+		constexpr float TOAST_ICON_GAP = ui_token::toast::ICON_GAP;
 
 		ColorRGBA ToastAccent(EQmToastKind Kind)
 		{
@@ -68,8 +69,8 @@ namespace qm_ui
 
 			const float TextWidth = pTextRender->TextWidth(ui_token::font::BODY, Entry.m_Text.c_str(), -1, -1.0f);
 			const float ActionWidth = Entry.m_ActionLabel.empty() ? 0.0f : pTextRender->TextWidth(ui_token::font::BODY, Entry.m_ActionLabel.c_str(), -1, -1.0f) + 16.0f;
-			const float PreferredWidth = std::clamp(TextWidth + ActionWidth + 2.0f * TOAST_PADDING_X + 10.0f, TOAST_MIN_WIDTH, TOAST_MAX_WIDTH);
-			const float Width = std::min(PreferredWidth, Screen.w);
+			const bool ShowIcon = ToastShowsCheck(Entry.m_Kind);
+			const float Width = ToastWidth(TextWidth, ActionWidth, ShowIcon, Screen.w);
 
 			CUIRect Rect;
 			const float Scale = Queue.EntryScale(Entry, NowSec, MotionLevel);
@@ -92,6 +93,13 @@ namespace qm_ui
 			Inner.Margin(TOAST_PADDING_X, &Inner);
 
 			CUIRect Label = Inner;
+			if(ShowIcon)
+			{
+				const CUIRect IconRect{Inner.x, Rect.y + (Rect.h - TOAST_ICON_SIZE) * 0.5f, TOAST_ICON_SIZE, TOAST_ICON_SIZE};
+				pUi->DrawQmIcon(IconRect, EQmIcon::CHECK, FontIcons::FONT_ICON_CHECK, Accent.WithAlpha(Alpha));
+				Label.x += TOAST_ICON_SIZE + TOAST_ICON_GAP;
+				Label.w = std::max(0.0f, Label.w - (TOAST_ICON_SIZE + TOAST_ICON_GAP));
+			}
 			const float ActionSlotWidth = std::min(ActionWidth, Label.w);
 			if(ActionSlotWidth > 0.0f)
 			{

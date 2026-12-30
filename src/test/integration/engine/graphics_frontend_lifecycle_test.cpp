@@ -892,7 +892,9 @@ TEST_F(CGraphicsFrontendTest, ProjectedPanelsShareIndicesButRetainPerPanelOpacit
 	ASSERT_EQ(vDraws[0]->m_Pattern, material::ESurfacePattern::FEATHER_GRID);
 	ASSERT_EQ(vDraws[0]->VertexCount(), Shape.m_Vertices * Capacity);
 	ASSERT_EQ(vDraws[1]->VertexCount(), Shape.m_Vertices);
-	EXPECT_EQ(vDraws[2]->m_Pattern, material::ESurfacePattern::ROUND_GRID_1);
+	EXPECT_EQ(vDraws[2]->m_Pattern, material::ESurfacePattern::PARTIAL_GRID_1);
+	EXPECT_EQ(vDraws[2]->m_pVertices[0].m_Color.a, 0);
+	EXPECT_EQ(vDraws[2]->m_pVertices[1].m_Color.a, 128);
 	for(unsigned i = 0; i <= Capacity; ++i)
 	{
 		const auto *pPoints = vDraws[i / Capacity]->m_pVertices + i % Capacity * Shape.m_Vertices;
@@ -1382,6 +1384,70 @@ TEST_F(CGraphicsFrontendTest, BlurIntermediatesShareStorageButRetainSeparateLife
 	m_pGraphics->Swap();
 	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_Create>().size(), 2u);
 	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_Destroy>().size(), 2u);
+}
+
+TEST_F(CGraphicsFrontendTest, AppleCapsuleCenteredFeatherMaskReusesCache)
+{
+	m_Probe.m_MaterialGridVectors = 512;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Target = Graphics.CreateRenderTarget(320, 240);
+	ASSERT_TRUE(Target.IsValid());
+	m_pGraphics->Swap();
+
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_X = 10.0f;
+	Panel.m_Y = 16.0f;
+	Panel.m_W = 120.0f;
+	Panel.m_H = 40.0f;
+	Panel.m_Rounding = 20.0f;
+	Panel.m_Corners = IGraphics::CORNER_ALL;
+	Panel.m_EdgeFeather = 0.75f;
+	Panel.m_EdgeFeatherCentered = true;
+	Panel.m_CornerSeam = 2.5f;
+	for(int Frame = 0; Frame < 3; ++Frame)
+	{
+		if(Frame == 1)
+		{
+			Graphics.DrawRenderTarget(Target, Panel);
+		}
+		else
+		{
+			bool Failed;
+			size_t Attempts;
+			{
+				CPredictionAllocationFailure Failure;
+				Graphics.DrawRenderTarget(Target, Panel);
+				Failed = Failure.Triggered();
+				Attempts = Failure.Attempts();
+			}
+			EXPECT_EQ(Failed, Frame == 0);
+			EXPECT_EQ(Attempts, Frame == 0 ? 1u : 0u);
+		}
+		m_pGraphics->Swap();
+		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+		int Draws = 0;
+		for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+		{
+			if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER_TARGET_DRAW)
+				continue;
+			const auto *pDraw = static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw *>(pCmd);
+			ASSERT_NE(pDraw->m_pVertices, nullptr);
+			EXPECT_GT(pDraw->m_PrimCount, 1u);
+			bool HasTransparent = false, HasOpaque = false;
+			for(unsigned i = 0; i < pDraw->VertexCount(); ++i)
+			{
+				const uint8_t Alpha = pDraw->m_pVertices[i].m_Color.a;
+				HasTransparent = HasTransparent || Alpha == 0;
+				HasOpaque = HasOpaque || Alpha == 255;
+			}
+			EXPECT_TRUE(HasTransparent);
+			EXPECT_TRUE(HasOpaque);
+			++Draws;
+		}
+		EXPECT_EQ(Draws, 1);
+	}
+	Graphics.DestroyRenderTarget(&Target);
 }
 
 TEST_F(CGraphicsFrontendTest, RenderTargetAllocationFailureLeavesNoCreateCommand)

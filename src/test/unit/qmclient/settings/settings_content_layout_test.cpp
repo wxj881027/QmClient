@@ -1,7 +1,10 @@
 // 公共内容声明、不可变行布局与输入回放；不复制页面行数或测量算法。
+#include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsCardDeck.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPersonalization.h>
+#include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/UiTokens.h>
 
 #include <gtest/gtest.h>
 
@@ -24,7 +27,7 @@ TEST(SettingsContentLayout, DeclarationDoesNotExecuteControlInputOrDrawing)
 		if(Flow.Control("toggle", 20, Row))
 			++Executions;
 		Flow.Space(4);
-		Flow.Text("help", "A description", 40, 10, 4, [&](const char *, float, float) { ++Executions; return 10.0f; }, [&](const CUIRect &, const char *) { ++Executions; });
+		Flow.Text("help", "A description", 40, 10, [&](const char *, float, float) { ++Executions; return 10.0f; }, [&](const CUIRect &, const char *) { ++Executions; }, 0.0f, 4.0f);
 	}
 	ASSERT_EQ(vRows.size(), 2u);
 	EXPECT_EQ(Executions, 0);
@@ -59,6 +62,212 @@ TEST(SettingsContentLayout, RowGapSeparatesFastPracticeToggleAndValueRows)
 	ASSERT_NE(pTimer, nullptr);
 	EXPECT_FLOAT_EQ(pValue->m_Rect.y - (pToggle->m_Rect.y + pToggle->m_Rect.h), Metrics.m_LineSpacing);
 	EXPECT_FLOAT_EQ(pTimer->m_Rect.y - (pValue->m_Rect.y + pValue->m_Rect.h), Metrics.m_LineSpacing);
+}
+
+TEST(SettingsContentLayout, DefaultRowSpacingSeparatesOmittedRowSpacing)
+{
+	constexpr float DefaultGap = 6.0f;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = DefaultGap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("first", 20, Row);
+		Flow.Control("second", 20, Row);
+		Flow.MeasuredControl("third", "multiline", 20, 10, 0, 0, 0, Row, {});
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pFirst = pLayout->Find("first");
+	const auto *pSecond = pLayout->Find("second");
+	const auto *pThird = pLayout->Find("third");
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_NE(pSecond, nullptr);
+	ASSERT_NE(pThird, nullptr);
+	EXPECT_FLOAT_EQ(pFirst->m_Rect.y, 0);
+	EXPECT_FLOAT_EQ(pSecond->m_Rect.y, 20 + DefaultGap);
+	EXPECT_FLOAT_EQ(pThird->m_Rect.y, pSecond->m_Rect.y + pSecond->m_Rect.h + DefaultGap);
+}
+
+TEST(SettingsContentLayout, TextRowsUseDefaultLeadingSpacing)
+{
+	constexpr float DefaultGap = 6.0f;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = DefaultGap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("first", 20, Row);
+		Flow.Text("help", "A description", 0, 10, {}, [](const CUIRect &, const char *) {});
+		Flow.TextColumns("columns", "label", "value", 10, 20, 0.5f, 4, {}, [](const CUIRect &, const char *) {});
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pFirst = pLayout->Find("first");
+	const auto *pHelp = pLayout->Find("help");
+	const auto *pColumns = pLayout->Find("columns");
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_NE(pHelp, nullptr);
+	ASSERT_NE(pColumns, nullptr);
+	EXPECT_FLOAT_EQ(pFirst->m_Declaration.m_Spacing, DefaultGap);
+	EXPECT_FLOAT_EQ(pHelp->m_Rect.y, pFirst->m_Rect.y + pFirst->m_Rect.h + DefaultGap);
+	EXPECT_FLOAT_EQ(pColumns->m_Rect.y, pHelp->m_Rect.y + pHelp->m_Rect.h + DefaultGap);
+}
+
+TEST(SettingsContentLayout, ExplicitSpacingDoesNotStackWithExistingTrailingGap)
+{
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("first", 20, Row);
+		Flow.Space(4);
+		Flow.Control("second", 20, Row, 6);
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pFirst = pLayout->Find("first");
+	const auto *pSecond = pLayout->Find("second");
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_NE(pSecond, nullptr);
+	EXPECT_FLOAT_EQ(pSecond->m_Rect.y - (pFirst->m_Rect.y + pFirst->m_Rect.h), 6);
+}
+
+TEST(SettingsContentLayout, RevealFirstRowAutoSpacingDoesNotStackWithPreviousRow)
+{
+	constexpr float DefaultGap = 6.0f;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = DefaultGap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("fold", 20, Row);
+		const auto Reveal = Flow.BeginReveal(1.0f, "group");
+		Flow.Control("detail", 20, Row);
+		Flow.EndReveal(Reveal);
+		Flow.Control("below", 20, Row);
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pFold = pLayout->Find("fold");
+	const auto *pDetail = pLayout->Find("detail");
+	const auto *pBelow = pLayout->Find("below");
+	ASSERT_NE(pFold, nullptr);
+	ASSERT_NE(pDetail, nullptr);
+	ASSERT_NE(pBelow, nullptr);
+	EXPECT_FLOAT_EQ(pDetail->m_Rect.y - (pFold->m_Rect.y + pFold->m_Rect.h), DefaultGap);
+	EXPECT_FLOAT_EQ(pBelow->m_Rect.y - (pDetail->m_Rect.y + pDetail->m_Rect.h), DefaultGap);
+}
+
+TEST(SettingsContentLayout, RevealFirstRowPreservesExplicitSectionGap)
+{
+	constexpr float DefaultGap = 6.0f;
+	constexpr float SectionGap = 12.0f;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = DefaultGap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("fold", 20, Row);
+		const auto Reveal = Flow.BeginReveal(1.0f, "group", 0.0f, DefaultGap);
+		Flow.Control("detail", 20, Row, SectionGap);
+		Flow.EndReveal(Reveal);
+		Flow.Control("below", 20, Row);
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pFold = pLayout->Find("fold");
+	const auto *pDetail = pLayout->Find("detail");
+	const auto *pBelow = pLayout->Find("below");
+	ASSERT_NE(pFold, nullptr);
+	ASSERT_NE(pDetail, nullptr);
+	ASSERT_NE(pBelow, nullptr);
+	EXPECT_FLOAT_EQ(pDetail->m_Rect.y - (pFold->m_Rect.y + pFold->m_Rect.h), SectionGap);
+	EXPECT_FLOAT_EQ(pBelow->m_Rect.y - (pDetail->m_Rect.y + pDetail->m_Rect.h), DefaultGap);
+}
+
+TEST(SettingsContentLayout, RevealAtDeclarationEndDoesNotContributeTrailingGap)
+{
+	constexpr float DefaultGap = 6.0f;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = DefaultGap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("fold", 20, Row);
+		// 模拟父行在从属组出现前已经预留的尾距，收起后不应留在卡片末尾。
+		Flow.Space(DefaultGap);
+		const auto Reveal = Flow.BeginReveal(1.0f, "group", 0.0f, DefaultGap);
+		Flow.Control("detail", 20, Row);
+		Flow.EndReveal(Reveal);
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pFold = pLayout->Find("fold");
+	const auto *pDetail = pLayout->Find("detail");
+	ASSERT_NE(pFold, nullptr);
+	ASSERT_NE(pDetail, nullptr);
+	EXPECT_FLOAT_EQ(pLayout->Height(), pFold->m_Rect.h + DefaultGap + pDetail->m_Rect.h);
+}
+
+TEST(SettingsContentLayout, DeclaredContentWithoutExplicitSpacingUsesBaseGap)
+{
+	const float Gap = qm_settings_content::ResolveSettingsCardRowSpacing(-1.0f);
+	EXPECT_FLOAT_EQ(Gap, ui_token::settings::ROW_GAP);
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = Gap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("first", 20, Row);
+		Flow.Control("second", 20, Row);
+	}
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pFirst = pLayout->Find("first");
+	const auto *pSecond = pLayout->Find("second");
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_NE(pSecond, nullptr);
+	EXPECT_FLOAT_EQ(pSecond->m_Rect.y - (pFirst->m_Rect.y + pFirst->m_Rect.h), Gap);
+}
+
+TEST(SettingsContentLayout, NoteRowDeclaresLeadingGapAndLeavesTrailingToNextRow)
+{
+	constexpr float DefaultGap = 6.0f;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = DefaultGap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("row", 20, Row);
+		qm_settings_row::NoteRow(Flow, "note", "status", 0, 10, [](const char *, float, float) { return 10.0f; }, [](const CUIRect &, const char *) {}, 10.0f);
+		Flow.Control("below", 20, Row);
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pRow = pLayout->Find("row");
+	const auto *pNote = pLayout->Find("note");
+	const auto *pBelow = pLayout->Find("below");
+	ASSERT_NE(pRow, nullptr);
+	ASSERT_NE(pNote, nullptr);
+	ASSERT_NE(pBelow, nullptr);
+	EXPECT_FLOAT_EQ(pNote->m_Rect.y - (pRow->m_Rect.y + pRow->m_Rect.h), DefaultGap);
+	EXPECT_FLOAT_EQ(pBelow->m_Rect.y - (pNote->m_Rect.y + pNote->m_Rect.h), DefaultGap);
 }
 
 TEST(SettingsContentLayout, InputGrowthPublishesFinalLayoutInTheSameFrame)
@@ -170,7 +379,7 @@ TEST(SettingsContentLayout, TextDrawingUsesThePublishedTextAndTranslatedRowOrigi
 	std::string Text;
 	CSettingsContentLayoutScope Scope(*pLayout, ESettingsContentPass::DRAW);
 	CSettingsContentLayoutFlow Flow(Content);
-	Flow.Text("help", "Changed during draw", 999, 999, 999, [](const char *, float, float) -> float { ADD_FAILURE() << "draw must not measure"; return 999; }, [&](const CUIRect &Row, const char *pText) { Submitted = Row; Text = pText; });
+	Flow.Text("help", "Changed during draw", 999, 999, [](const char *, float, float) -> float { ADD_FAILURE() << "draw must not measure"; return 999; }, [&](const CUIRect &Row, const char *pText) { Submitted = Row; Text = pText; });
 	EXPECT_EQ(Text, "Published text");
 	EXPECT_FLOAT_EQ(Submitted.x, 100);
 	EXPECT_FLOAT_EQ(Submitted.y, 100);
@@ -247,14 +456,14 @@ TEST(SettingsContentLayout, TextMinimumHeightIsPreservedUntilWrappedTextExceedsI
 	{
 		CSettingsContentLayoutScope Scope(vRows);
 		CSettingsContentLayoutFlow Flow(Content);
-		Flow.Text("status", "Message", 0, 10, 0, Measure, Draw, 40);
+		Flow.Text("status", "Message", 0, 10, Measure, Draw, 40);
 	}
 	EXPECT_EQ(DrawCalls, 0);
 	CSettingsContentLayoutCache Cache;
 	EXPECT_FLOAT_EQ(Cache.Resolve(vRows, 320, 1, Measure)->Height(), 40);
 	EXPECT_FLOAT_EQ(Cache.Resolve(vRows, 80, 1, Measure)->Height(), 60);
 	CSettingsContentLayoutFlow Legacy(Content);
-	Legacy.Text("status", "Message", 0, 10, 0, Measure, Draw, 40);
+	Legacy.Text("status", "Message", 0, 10, Measure, Draw, 40);
 	EXPECT_EQ(DrawCalls, 1);
 	EXPECT_FLOAT_EQ(Content.y, 40);
 }
@@ -529,4 +738,48 @@ TEST(SettingsContentLayout, ReducedMotionOpensFasterThanFullMotion)
 	Full.Update(true, 0.016f, 2);
 	EXPECT_GT(Reduced.Fade(1), Full.Fade(2));
 	EXPECT_LT(Reduced.Fade(1), 1.0f);
+}
+
+TEST(SettingsContentLayout, SettingsInputRowDeclaresStandardRowAndSplitsControl)
+{
+	constexpr float DefaultGap = 6.0f;
+	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(1200.0f);
+	constexpr float RowHeight = 28.0f;
+	constexpr ESettingsControlWidth ControlWidth = ESettingsControlWidth::NUMBER;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = DefaultGap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("before", 20, Row);
+		const auto Declared = qm_settings_row::DeclareSettingsInputRow(Flow, "input-row", Metrics, RowHeight, qm_settings_row::AUTO_SPACING, ControlWidth);
+		EXPECT_FALSE(static_cast<bool>(Declared));
+		Flow.Control("after", 20, Row);
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pBefore = pLayout->Find("before");
+	const auto *pInput = pLayout->Find("input-row");
+	const auto *pAfter = pLayout->Find("after");
+	ASSERT_NE(pBefore, nullptr);
+	ASSERT_NE(pInput, nullptr);
+	ASSERT_NE(pAfter, nullptr);
+	EXPECT_FLOAT_EQ(pInput->m_Rect.h, RowHeight);
+	EXPECT_FLOAT_EQ(pInput->m_Rect.y - (pBefore->m_Rect.y + pBefore->m_Rect.h), DefaultGap);
+	EXPECT_FLOAT_EQ(pAfter->m_Rect.y - (pInput->m_Rect.y + pInput->m_Rect.h), DefaultGap);
+
+	CUIRect DrawContent{0, pInput->m_Rect.y, 320, pInput->m_Rect.h};
+	CSettingsContentLayoutScope DrawScope(*pLayout, ESettingsContentPass::DRAW);
+	CSettingsContentLayoutFlow DrawFlow(DrawContent);
+	const auto Drawn = qm_settings_row::DeclareSettingsInputRow(DrawFlow, "input-row", Metrics, RowHeight, qm_settings_row::AUTO_SPACING, ControlWidth);
+	ASSERT_TRUE(static_cast<bool>(Drawn));
+	EXPECT_FLOAT_EQ(Drawn.m_Row.w, pInput->m_Rect.w);
+	const auto Expected = ResolveSettingsControlRowLayout(Drawn.m_Row, Metrics, ControlWidth, 0.0f);
+	EXPECT_FLOAT_EQ(Drawn.m_LabelRect.x, Expected.m_LabelRect.x);
+	EXPECT_FLOAT_EQ(Drawn.m_LabelRect.w, Expected.m_LabelRect.w);
+	EXPECT_FLOAT_EQ(Drawn.m_ControlRect.x, Expected.m_ControlRect.x);
+	EXPECT_FLOAT_EQ(Drawn.m_ControlRect.w, Expected.m_ControlRect.w);
+	EXPECT_LT(Drawn.m_ControlRect.w, Drawn.m_Row.w);
 }

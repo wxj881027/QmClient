@@ -22,6 +22,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsPersonalization.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
@@ -104,12 +105,17 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 	const float BodySize = Metrics.m_BodySize;
 	const float LineSpacing = Metrics.m_LineSpacing;
 	CUIRect Row, LabelCol, ControlCol;
-	auto DoQmSettingsCheckboxAuto = [this, &Flow, ReadOnly](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float) {
+	auto DoQmSettingsToggleAuto = [this, &Flow, ReadOnly](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float) {
 		Ui()->DoConfigTooltip(pId, pRect, pValue);
-		const bool Changed = DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, *pValue, pRect) != 0;
-		if(Changed && Flow.Input() && !ReadOnly)
-			*pValue ^= 1;
-		return Changed;
+		if(pRect == nullptr)
+			return false;
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = *pValue != 0;
+		Spec.m_pFlipValue = pValue;
+		Spec.m_pConfigValue = pValue;
+		Spec.m_pOverrideValue = pValue;
+		Spec.m_ProcessInput = Flow.Input() && !ReadOnly;
+		return DoSettingsFlowToggleRect(*pRect, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, Spec);
 	};
 	auto DoQmSettingsLabel = [this](const char *pTextId, CUIRect *pRect, const char *pText, float FontSize) {
 		RenderQmHudLabel(pTextId, pRect, pText, FontSize);
@@ -131,7 +137,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 	QmClientVoiceTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
 
 	if(Flow.Control("voice-enabled", LineHeight, Row))
-		DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceEnable, "Enable voice", Localize("Enable voice"), &g_Config.m_QmVoiceEnable, &Row, LineHeight);
+		DoQmSettingsToggleAuto(&g_Config.m_QmVoiceEnable, "Enable voice", Localize("Enable voice"), &g_Config.m_QmVoiceEnable, &Row, LineHeight);
 
 	if(const auto VoiceEnableRevealScope = SettingsDependentRows::Reveal("voice-enable", this, Flow, g_Config.m_QmVoiceEnable))
 	{
@@ -286,18 +292,17 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 			const auto StatusRowStyle = ui_token::settings::MakeSubRowStyle(Metrics.m_SmallSize, LineSpacing);
 			const float PrimaryFraction = Content.w > 0 ? (Columns.m_ControlRect.x - Content.x) / Content.w : 0;
 			const float Gap = Columns.m_ControlRect.x - Columns.m_LabelRect.x - Columns.m_LabelRect.w;
-			Flow.Space(ui_token::settings::RowGap(LineSpacing));
-			Flow.TextColumns(pId, pTitle, pValue, Metrics.m_SmallSize, LineHeight, PrimaryFraction, Gap, 0.0f, [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; }, [&](const CUIRect &Column, const char *pText) {
-				// 状态行是「读数据」不是「改设置」：整体左缩进一档、字号取小字、颜色取次要色，
-				// 两列同一套，避免标签比数值还大。
-				CUIRect Indented = Column;
-				StatusRowStyle.Apply(Indented);
-				SLabelProperties Props;
-				Props.m_MaxWidth = Indented.w;
-				const ColorRGBA PreviousColor = TextRender()->GetTextColor();
-				TextRender()->TextColor(ui_token::color::TEXT_SECONDARY);
-				Ui()->DoLabel(&Indented, pText, Metrics.m_SmallSize, TEXTALIGN_ML, Props);
-				TextRender()->TextColor(PreviousColor); });
+			qm_settings_row::TextColumnsRow(Flow, pId, pTitle, pValue, Metrics.m_SmallSize, LineHeight, PrimaryFraction, Gap, [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; }, [&](const CUIRect &Column, const char *pText) {
+					// 状态行是「读数据」不是「改设置」：整体左缩进一档、字号取小字、颜色取次要色，
+					// 两列同一套，避免标签比数值还大。
+					CUIRect Indented = Column;
+					StatusRowStyle.Apply(Indented);
+					SLabelProperties Props;
+					Props.m_MaxWidth = Indented.w;
+					const ColorRGBA PreviousColor = TextRender()->GetTextColor();
+					TextRender()->TextColor(ui_token::color::TEXT_SECONDARY);
+					Ui()->DoLabel(&Indented, pText, Metrics.m_SmallSize, TEXTALIGN_ML, Props);
+					TextRender()->TextColor(PreviousColor); });
 		};
 
 		auto LocalizeVoiceUiActionHint = [&](const VoiceUtils::SVoiceUiStatus &Status) {
@@ -364,7 +369,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 			}
 		}
 
-		if(Flow.Control("voice-room-password", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("voice-room-password", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelCol, &ControlCol);
 			DoQmSettingsLabel("qmclient-voice-room-password", &LabelCol, Localize("Room password"), BodySize);
@@ -376,12 +381,12 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 			ui_widget::PasswordField(QmClientVoiceTextInputCtx, &s_VoiceToken, ControlCol, &s_VoiceTokenState, VoiceTokenOptions);
 		}
 
-		if(Flow.Control("voice-mic-muted", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("voice-mic-muted", LineHeight, Row))
 		{
-			DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceMicMute, "Mute microphone", Localize("Mute microphone"), &g_Config.m_QmVoiceMicMute, &Row, LineHeight);
+			DoQmSettingsToggleAuto(&g_Config.m_QmVoiceMicMute, "Mute microphone", Localize("Mute microphone"), &g_Config.m_QmVoiceMicMute, &Row, LineHeight);
 		}
 
-		if(Flow.Control("voice-mic-volume", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("voice-mic-volume", LineHeight, Row))
 		{
 			{
 				CUIRect LabelColValue, ControlColValue;
@@ -392,14 +397,14 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 			}
 		}
 
-		if(Flow.Control("voice-vad", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("voice-vad", LineHeight, Row))
 		{
-			DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceVadEnable, "Auto unmute when speaking", Localize("Auto unmute when speaking"), &g_Config.m_QmVoiceVadEnable, &Row, LineHeight);
+			DoQmSettingsToggleAuto(&g_Config.m_QmVoiceVadEnable, "Auto unmute when speaking", Localize("Auto unmute when speaking"), &g_Config.m_QmVoiceVadEnable, &Row, LineHeight);
 		}
 
-		if(Flow.Control("voice-hear-vad", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("voice-hear-vad", LineHeight, Row))
 		{
-			DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceHearVad, "Hear voice-activated speech", Localize("Hear voice-activated speech"), &g_Config.m_QmVoiceHearVad, &Row, LineHeight);
+			DoQmSettingsToggleAuto(&g_Config.m_QmVoiceHearVad, "Hear voice-activated speech", Localize("Hear voice-activated speech"), &g_Config.m_QmVoiceHearVad, &Row, LineHeight);
 		}
 
 		// 「个性调整」折叠行：语音细调属于配置层，不再用一个开关冒充入口。
@@ -408,7 +413,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 		static CButtonContainer s_VoiceAdvancedFoldRowButton;
 		CUIRect VoiceAdvancedFoldRow;
 		// 折叠行就是普通一行，行前只留一档行距（不再画分割线）。
-		if(Flow.Control("voice-advanced", LineHeight, VoiceAdvancedFoldRow, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("voice-advanced", LineHeight, VoiceAdvancedFoldRow))
 		{
 			const SSettingsFoldRowStyle VoiceAdvancedFoldStyle = ResolveSettingsFoldRowStyle(
 				SettingsCardDeckVisualOptions().m_BorderColor,
@@ -425,9 +430,9 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 			// 块内第一行（voice-connection-status）自己声明行距，折叠行之后不再额外补 Space。
 			// 显隐复用统一曲线：高度按进度长出来，收起时先收高度再停声明。
 			const CSettingsContentRevealScope VoiceAdvancedRevealScope(Ui(), Flow, AdvancedProgress, "voice-advanced-section", 0.0f, !g_Config.m_QmVoiceShowAdvanced);
-			if(Flow.Control("voice-connection-status", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("voice-connection-status", LineHeight, Row))
 			{
-				DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceShowConnectionStatus, "Show voice connection status", Localize("Show voice connection status"), &g_Config.m_QmVoiceShowConnectionStatus, &Row, LineHeight);
+				DoQmSettingsToggleAuto(&g_Config.m_QmVoiceShowConnectionStatus, "Show voice connection status", Localize("Show voice connection status"), &g_Config.m_QmVoiceShowConnectionStatus, &Row, LineHeight);
 			}
 
 			// 状态块和其它条件行一样走入場动画：高度从 0 长出来、内容淡入，关掉时先收高度再停声明。
@@ -447,7 +452,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				RenderVoiceStatusRow("voice-status-reason", Localize("Detailed reason"), pPrimaryError[0] != '\0' ? pPrimaryError : Localize("No audio issues detected"));
 			}
 
-			if(Flow.Control("voice-server-url", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("voice-server-url", LineHeight, Row))
 			{
 				SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelCol, &ControlCol);
 				DoQmSettingsLabel("qmclient-voice-server-ip", &LabelCol, Localize("Server URL"), BodySize);
@@ -457,7 +462,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				ui_widget::InputField(QmClientVoiceTextInputCtx, &s_VoiceServer, ControlCol, "wss://qmclient.icu/ws/voice", BodySize, nullptr, true);
 			}
 
-			if(Flow.Control("voice-input-device", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("voice-input-device", LineHeight, Row))
 			{
 				SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelCol, &ControlCol);
 				DoQmSettingsLabel("qmclient-voice-input-device", &LabelCol, Localize("Input device"), BodySize);
@@ -488,7 +493,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				}
 			}
 
-			if(Flow.Control("voice-output-device", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("voice-output-device", LineHeight, Row))
 			{
 				SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelCol, &ControlCol);
 				DoQmSettingsLabel("qmclient-voice-output-device", &LabelCol, Localize("Output device"), BodySize);
@@ -519,7 +524,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				}
 			}
 
-			if(Flow.Control("voice-bitrate", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("voice-bitrate", LineHeight, Row))
 			{
 				{
 					static std::vector<const char *> s_VoiceBitrateProfileDropDownNames;
@@ -544,7 +549,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 
 			if(const auto VadOptionsRows = SettingsDependentRows::Reveal("vad-options", this, Flow, g_Config.m_QmVoiceVadEnable))
 			{
-				if(Flow.Control("voice-vad-threshold", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				if(Flow.Control("voice-vad-threshold", LineHeight, Row))
 				{
 					{
 						CUIRect LabelColValue, ControlColValue;
@@ -555,7 +560,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 					}
 				}
 
-				if(Flow.Control("voice-vad-delay", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				if(Flow.Control("voice-vad-delay", LineHeight, Row))
 				{
 					{
 						CUIRect LabelColValue, ControlColValue;
@@ -569,7 +574,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 
 			// 放电延迟（VAD 打开时才有）与播放音量是相邻两行：行距归这一行自己声明，
 			// 否则 VAD 打开时会多补一档、关掉又少一档（档位随条件漂移）。
-			if(Flow.Control("voice-playback-volume", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("voice-playback-volume", LineHeight, Row))
 			{
 				{
 					CUIRect LabelColValue, ControlColValue;
@@ -580,14 +585,14 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				}
 			}
 
-			if(Flow.Control("voice-stereo", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("voice-stereo", LineHeight, Row))
 			{
-				DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceStereo, "Enable stereo positioning", Localize("Enable stereo positioning"), &g_Config.m_QmVoiceStereo, &Row, LineHeight);
+				DoQmSettingsToggleAuto(&g_Config.m_QmVoiceStereo, "Enable stereo positioning", Localize("Enable stereo positioning"), &g_Config.m_QmVoiceStereo, &Row, LineHeight);
 			}
 
 			if(const auto StereoOptionsRows = SettingsDependentRows::Reveal("stereo-options", this, Flow, g_Config.m_QmVoiceStereo))
 			{
-				if(Flow.Control("voice-stereo-width", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				if(Flow.Control("voice-stereo-width", LineHeight, Row))
 				{
 					{
 						CUIRect LabelColValue, ControlColValue;
@@ -599,7 +604,7 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				}
 			}
 
-			if(Flow.Control("voice-radius", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("voice-radius", LineHeight, Row))
 			{
 				{
 					CUIRect LabelColValue, ControlColValue;
@@ -610,9 +615,9 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 				}
 			}
 
-			if(Flow.Control("voice-group-global", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("voice-group-global", LineHeight, Row))
 			{
-				DoQmSettingsCheckboxAuto(&g_Config.m_QmVoiceGroupGlobal, "Full map listen in same room", Localize("Full map listen in same room"), &g_Config.m_QmVoiceGroupGlobal, &Row, LineHeight);
+				DoQmSettingsToggleAuto(&g_Config.m_QmVoiceGroupGlobal, "Full map listen in same room", Localize("Full map listen in same room"), &g_Config.m_QmVoiceGroupGlobal, &Row, LineHeight);
 			}
 		}
 	}

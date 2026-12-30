@@ -16,6 +16,7 @@
 #include <game/client/components/qmclient/item_render_math.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/qm_laser_render.h>
+#include <game/client/components/qmclient/rank_view_timeline.h>
 #include <game/client/components/qmclient/shadow_gun_replay.h>
 #include <game/client/components/tclient/fast_practice.h>
 #include <game/client/gameclient.h>
@@ -609,9 +610,10 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 		return;
 
 	const bool RenderingMini = GameClient()->IsRenderingDummyMiniMap();
+	const bool ViewModeActive = !RenderingMini && GameClient()->ReplaySessionStatus().ViewMode();
 	auto *pPracticeWorld = RenderingMini ? nullptr : GameClient()->m_FastPractice.PracticeLightWorld();
 	const auto Sources = SItemViewSources::Resolve(RenderingMini, !RenderingMini && GameClient()->m_RankGhost.HasRecordedWorld(),
-		pPracticeWorld != nullptr, !RenderingMini && GameClient()->Predict() && GameClient()->AntiPingGunfire());
+		pPracticeWorld != nullptr, !RenderingMini && !ViewModeActive && GameClient()->Predict() && GameClient()->AntiPingGunfire());
 	const bool UsePredicted = Sources.m_Shots == EItemWorld::PREDICTED;
 	const bool IsSuper = GameClient()->IsLocalCharSuper();
 	const int Tick = Client()->GameTick(g_Config.m_ClDummy);
@@ -641,24 +643,75 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 			 (From.y < ScreenRectLaser.m_TopLeft.y && To.y < ScreenRectLaser.m_TopLeft.y) || (From.y > ScreenRectLaser.m_BottomRight.y && To.y > ScreenRectLaser.m_BottomRight.y));
 	};
 
+	// 录制物件与在线快照共用闪烁和门折叠规则，起算 tick 由各自的时间线提供。
+	const auto ResolveLaserVisual = [](CLaserData &Data, const SQmItemPhase &Clock, int NowTick, int DraggerTick, bool Inactive, bool Super) {
+		bool Blink = Clock.m_BlinkingPickup;
+		int Start = NowTick;
+		switch(Data.m_Type)
+		{
+		case LASERTYPE_FREEZE:
+			Blink = Clock.m_BlinkingLight;
+			Start = DraggerTick;
+			break;
+		case LASERTYPE_GUN:
+			Start = Clock.m_GunStartTick;
+			break;
+		case LASERTYPE_DRAGGER:
+			Start = DraggerTick;
+			break;
+		case LASERTYPE_DOOR:
+			Blink = false;
+			if(Data.m_Predict && (Inactive || Super))
+				Data.m_From = Data.m_To;
+			break;
+		}
+		if(Data.m_Predict && Inactive && Blink)
+			return false;
+		if(Data.m_StartTick <= 0 && Start != -1)
+			Data.m_StartTick = Start;
+		return true;
+	};
+
 	CSpriteBatch Sprites(*Graphics(), m_ItemsQuadContainerIndex);
 	if(Sources.m_Recorded)
 	{
-		const int Tick = GameClient()->m_Ghost.ManualTimeline().ToAbsolute(GameClient()->m_Ghost.ManualPlaybackTick());
-		for(const auto &Item : GameClient()->m_RankGhost.ViewRecordedItems(Tick))
+		const auto &Ghost = GameClient()->m_RankGhost;
+		const auto *pViewWorld = Ghost.ViewMechanismWorld();
+		const auto &Switchers = pViewWorld ? pViewWorld->Switchers() : aPlayableSwitchers;
+		const int Team = qmclient::rank_ghost::ResolveViewSwitchTeam(Ghost.ViewSwitchTeam(), PlayableSwitcherTeam);
+		const auto ViewInactive = [&](int Number) {
+			return Number > 0 && static_cast<size_t>(Number) < Switchers.size() && !Switchers[Number].m_aStatus[Team];
+		};
+		const int PlaybackTick = GameClient()->m_Ghost.ManualPlaybackTick();
+		const int ViewTick = GameClient()->m_Ghost.ManualTimeline().ToAbsolute(PlaybackTick);
+		const int Speed = std::max(1, Client()->GameTickSpeed());
+		const int Relative = std::max(0, PlaybackTick) % Speed;
+		auto ViewPhase = SQmItemPhase::Resolve(Relative, Speed);
+		ViewPhase.m_GunStartTick = ViewTick - (Relative - ViewPhase.m_GunStartTick);
+		const int ViewDraggerTick = std::max(ViewPhase.m_GunStartTick, ViewTick - 4);
+		for(const auto &Item : Ghost.ViewRecordedItems(ViewTick))
 		{
 			if(const auto *pProjectile = std::get_if<CProjectileData>(&Item.m_Data))
-				RenderProjectile(Sprites, pProjectile, Item.m_Id, ScreenRectProjectile, Tick);
+			{
+				if(ViewInactive(pProjectile->m_SwitchNumber) && (pProjectile->m_Explosive ? ViewPhase.m_BlinkingLight : ViewPhase.m_BlinkingProj))
+					continue;
+				RenderProjectile(Sprites, pProjectile, Item.m_Id, ScreenRectProjectile, ViewTick);
+			}
 			else if(const auto *pLaser = std::get_if<CLaserData>(&Item.m_Data))
 			{
-				if(IsLaserInside(*pLaser))
-					RenderLaser(Sprites, pLaser, false, 1.0f, Tick);
+				if(!IsLaserInside(*pLaser))
+					continue;
+				auto Data = *pLaser;
+				if(ResolveLaserVisual(Data, ViewPhase, ViewTick, ViewDraggerTick, ViewInactive(Data.m_SwitchNumber), false))
+					RenderLaser(Sprites, &Data, false, 1.0f, ViewTick);
 			}
 			else if(const auto *pPickup = std::get_if<CPickupData>(&Item.m_Data))
 			{
+				if(ViewInactive(pPickup->m_SwitchNumber) && ViewPhase.m_BlinkingPickup)
+					continue;
 				CNetObj_Pickup Pickup{};
 				if(ScreenRectPickup.Inside(pPickup->m_Pos) && pPickup->TryFillNetObj(Pickup))
-					RenderPickup(Sprites, &Pickup, &Pickup, false, pPickup->m_Flags, Tick);
+					RenderPickup(Sprites, &Pickup, &Pickup, false, pPickup->m_Flags, ViewTick);
 			}
 		}
 		Sprites.Flush();
@@ -727,7 +780,7 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 			if(pWorld == nullptr)
 				return;
 			const int ViewTick = IsViewWorld ? GameClient()->m_Ghost.ManualPlaybackTick() : -1;
-			const float Alpha = IsViewWorld ? 0.55f : 1.0f;
+			const float Alpha = 1.0f;
 			CGameWorld::CEntityIterator LightIterator(pWorld, CGameWorld::ENTTYPE_LIGHT);
 			while(CEntity *pEnt = LightIterator.Next())
 			{
@@ -811,19 +864,21 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 			}
 		};
 
-		// 查看模式与练习分支可能同时存在：影子机关半透明叠加，但绝不能因为
-		// 打开回放就把正在游玩的练习机关从画面里挤掉。
+		// 查看模式不叠加服务器快照。回放与练习分别从自己的开关画布读取机关状态。
 		if(CGameWorld *pViewWorld = Sources.m_Shadow ? GameClient()->m_RankGhost.ViewMechanismWorld() : nullptr)
 		{
 			const int ViewTeam = GameClient()->m_RankGhost.ViewSwitchTeam();
 			DrawMechanismWorld(pViewWorld, true, ViewTeam >= 0 ? ViewTeam : PlayableSwitcherTeam);
 		}
 		if(pPracticeWorld)
-			DrawMechanismWorld(pPracticeWorld, false, PlayableSwitcherTeam);
+		{
+			const int Team = GameClient()->m_FastPractice.PracticeSwitchTeam();
+			DrawMechanismWorld(pPracticeWorld, false, Team >= 0 ? Team : PlayableSwitcherTeam);
+		}
 	}
 
 	// 练习分支独占机关来源，不再收集一份永远不会和快照同时使用的去重表。
-	if(Sources.m_Snapshot)
+	if(Sources.m_Snapshot && !ViewModeActive)
 	{
 		auto &World = GameClient()->m_GameWorld;
 		const auto &Objects = GameClient()->SnapshotObjects();
@@ -896,55 +951,15 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 				}
 				const bool Inactive = InactiveSwitch(Data.m_SwitchNumber);
 
-				bool IsEntBlink = false;
-				int EntStartTick = -1;
-				if(Data.m_Type == LASERTYPE_FREEZE)
-				{
-					IsEntBlink = Phase.m_BlinkingLight;
-					EntStartTick = DraggerStartTick;
-				}
-				else if(Data.m_Type == LASERTYPE_GUN)
-				{
-					IsEntBlink = Phase.m_BlinkingPickup;
-					EntStartTick = Phase.m_GunStartTick;
-				}
-				else if(Data.m_Type == LASERTYPE_DRAGGER)
-				{
-					IsEntBlink = Phase.m_BlinkingPickup;
-					EntStartTick = DraggerStartTick;
-				}
-				else if(Data.m_Type == LASERTYPE_DOOR)
-				{
-					if(Data.m_Predict && (Inactive || IsSuper))
-					{
-						Data.m_From.x = Data.m_To.x;
-						Data.m_From.y = Data.m_To.y;
-					}
-					EntStartTick = Tick;
-				}
-				else
-				{
-					IsEntBlink = Phase.m_BlinkingPickup;
-					EntStartTick = Tick;
-				}
-
-				if(Data.m_Predict && Inactive && IsEntBlink)
-				{
-					continue;
-				}
-
-				if(Data.m_StartTick <= 0 && EntStartTick != -1)
-				{
-					Data.m_StartTick = EntStartTick;
-				}
-
-				RenderLaser(Sprites, &Data);
+				if(ResolveLaserVisual(Data, Phase, Tick, DraggerStartTick, Inactive, IsSuper))
+					RenderLaser(Sprites, &Data);
 			}
 		}
 	}
 
 	Sprites.Flush();
-	RenderFlags();
+	if(!ViewModeActive)
+		RenderFlags();
 
 	Graphics()->QuadsSetRotation(0);
 	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);

@@ -75,7 +75,7 @@ namespace VoiceUtils
 		uint16_t m_PayloadSize = 0;
 		// Filters packets to the current gameplay session/server context.
 		uint32_t m_ContextHash = 0;
-		// Encodes room/group identity used for hearability checks.
+		// Used for hearability checks.
 		uint32_t m_TokenHash = 0;
 		uint8_t m_Flags = 0;
 		uint16_t m_SenderId = 0;

@@ -57,6 +57,7 @@ void CFastPractice::RecordPracticeFrames(CGameWorld &World, int Tick, int LocalC
 		Frame.m_VelY = (int)(pCore->m_Vel.y * 256.0f);
 		Frame.m_Angle = pCore->m_Angle;
 		Frame.m_Direction = pCore->m_Direction;
+		Frame.m_Jumped = pCore->m_Jumped;
 		Frame.m_Weapon = pCore->m_ActiveWeapon;
 		Frame.m_HookState = pCore->m_HookState;
 		Frame.m_HookX = (int)pCore->m_HookPos.x;
@@ -64,7 +65,8 @@ void CFastPractice::RecordPracticeFrames(CGameWorld &World, int Tick, int LocalC
 		Frame.m_AttackTick = pChar->GetAttackTick();
 		// 分支世界没有服务器快照，冻结状态取预测角色自己的倒计时；
 		// 保存幽灵时写入显式冻结标记，回放才有冻结条与冻结表现。
-		Frame.m_FreezeTicks = pChar->m_FreezeTime;
+		// 深度冻结没有倒计时，写入独立哨兵值让回放只显示冻结表现、不画进度条。
+		Frame.m_FreezeTicks = pCore->m_DeepFrozen ? QM_GHOST_FREEZE_DEEP : pChar->m_FreezeTime;
 		GameClient()->m_LocalWorld.AddTrackFrame(TrackIndex, Frame);
 	};
 	Record(0, LocalClientId);
@@ -120,13 +122,6 @@ void CFastPractice::OnPracticePositionJump()
 {
 	// 位置突变只切录制段，不动计时：练习计时统计的是整段练习会话的时长，
 	// /r、传送和死亡回退不应把它清零。
-	// 传送会换到另一块平台：上一帧的“待固定地面点”属于旧位置，不能在新位置
-	// 起跳时被误固化成救援点。
-	for(auto &State : m_aPracticeCommandState)
-	{
-		State.m_HasGroundTee = false;
-		State.m_GroundTee = {};
-	}
 	// 低频诊断点：位置突变必须切段，否则 /pg 出来的线路会带一道穿墙直线。
 	dbg_msg("fast_practice", "segment boundary: frames=%d events=%d switches=%d",
 		GameClient()->m_LocalWorld.CurrentFrameCount(), GameClient()->m_LocalWorld.CurrentEventCount(),

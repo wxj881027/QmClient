@@ -407,20 +407,20 @@ TEST_F(HttpScheduler, ExceptionAfterOpeningCandidateClosesAndRemovesIt)
 TEST_F(HttpScheduler, PerHostLimitDefersOnlyThatHostAndCancellationReleasesCapacity)
 {
 	std::vector<std::shared_ptr<CPreparedRequest>> vpRequests;
-	for(int Index = 0; Index < 5; ++Index)
+	for(int Index = 0; Index < 9; ++Index)
 		vpRequests.push_back(Submit());
 	auto pOther = Submit("https://other.test/body");
 	ASSERT_TRUE(m_Http.Pump());
-	EXPECT_EQ(m_Http.RunningForHost("scheduler.test"), 4u);
+	EXPECT_EQ(m_Http.RunningForHost("scheduler.test"), 8u);
 	EXPECT_EQ(pOther->State(), EHttpState::RUNNING);
 	EXPECT_EQ(vpRequests.back()->State(), EHttpState::QUEUED);
 	vpRequests.front()->Abort();
 	m_Http.Cancel();
 	EXPECT_EQ(vpRequests.front()->State(), EHttpState::ABORTED);
-	EXPECT_EQ(m_Http.RunningForHost("scheduler.test"), 3u);
+	EXPECT_EQ(m_Http.RunningForHost("scheduler.test"), 7u);
 	ASSERT_TRUE(m_Http.Pump());
 	EXPECT_EQ(vpRequests.back()->State(), EHttpState::RUNNING);
-	EXPECT_EQ(m_Http.RunningForHost("scheduler.test"), 4u);
+	EXPECT_EQ(m_Http.RunningForHost("scheduler.test"), 8u);
 }
 
 TEST_F(HttpScheduler, GlobalLimitDefersSeventeenthRequestAcrossDifferentHosts)
@@ -445,23 +445,23 @@ TEST_F(HttpScheduler, GlobalLimitDefersSeventeenthRequestAcrossDifferentHosts)
 TEST_F(HttpScheduler, DeferredRequestsRetainPriorityOverLaterSubmissions)
 {
 	std::vector<std::shared_ptr<CPreparedRequest>> vpRequests;
-	for(int Index = 0; Index < 6; ++Index)
+	for(int Index = 0; Index < 10; ++Index)
 		vpRequests.push_back(Submit());
 	ASSERT_TRUE(m_Http.Pump());
 	auto pNewest = Submit();
 	vpRequests.front()->Abort();
 	m_Http.Cancel();
 	ASSERT_TRUE(m_Http.Pump());
-	EXPECT_EQ(vpRequests[4]->State(), EHttpState::RUNNING);
+	EXPECT_EQ(vpRequests[8]->State(), EHttpState::RUNNING);
 	const auto Pending = m_Http.Pending();
 	ASSERT_EQ(Pending.size(), 2u);
-	EXPECT_EQ(Pending[0], vpRequests[5]);
+	EXPECT_EQ(Pending[0], vpRequests[9]);
 	EXPECT_EQ(Pending[1], pNewest);
 }
 
 TEST_F(HttpScheduler, CancelledDeferredRequestCompletesWhileHostRemainsFull)
 {
-	for(int Index = 0; Index < 4; ++Index)
+	for(int Index = 0; Index < 8; ++Index)
 		Submit();
 	auto pDeferred = Submit();
 	ASSERT_TRUE(m_Http.Pump());
@@ -470,7 +470,7 @@ TEST_F(HttpScheduler, CancelledDeferredRequestCompletesWhileHostRemainsFull)
 	EXPECT_EQ(pDeferred->State(), EHttpState::ABORTED);
 	EXPECT_EQ(pDeferred->m_ConfigureCalls, 0);
 	EXPECT_TRUE(m_Http.Pending().empty());
-	EXPECT_EQ(m_Http.Running(), 4u);
+	EXPECT_EQ(m_Http.Running(), 8u);
 }
 
 TEST_F(HttpScheduler, CompletedRequestCannotBeResubmittedOrNotifyTwice)
@@ -491,7 +491,7 @@ TEST_F(HttpScheduler, CompletedRequestCannotBeResubmittedOrNotifyTwice)
 TEST_F(HttpScheduler, ShutdownCompletesRunningDeferredAndNewPendingRequests)
 {
 	std::vector<std::shared_ptr<CPreparedRequest>> vpRequests;
-	for(int Index = 0; Index < 5; ++Index)
+	for(int Index = 0; Index < 9; ++Index)
 		vpRequests.push_back(Submit());
 	ASSERT_TRUE(m_Http.Pump());
 	vpRequests.push_back(Submit("https://another.test/body"));

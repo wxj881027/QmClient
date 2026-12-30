@@ -751,7 +751,7 @@ void CGameClient::OnConsoleInit()
 	m_ComponentDispatch.Register(&m_Voting, "voting");
 	m_ComponentDispatch.RegisterSession(&m_Particles, "particles", EStage::WORLD, "GpuZoneEntities");
 	m_ComponentDispatch.Register(&m_RaceDemo, "race_demo");
-	m_ComponentDispatch.Register(&m_Rainbow, "rainbow", EStage::WORLD, "GpuZoneOther", &g_Config.m_QmRainbowEnabled);
+	m_ComponentDispatch.Register(&m_Rainbow, "rainbow", EStage::WORLD);
 	m_ComponentDispatch.Register(&m_MapSounds, "map_sounds");
 	m_ComponentDispatch.Register(&m_Censor, "censor");
 	m_ComponentDispatch.RegisterSession(&m_Background, "background", EStage::WORLD, "GpuZoneBackground");
@@ -765,6 +765,22 @@ void CGameClient::OnConsoleInit()
 	m_ComponentDispatch.Register(&m_Translate, "translate");
 	m_ComponentDispatch.Register(&m_Ghost, "ghost");
 	m_ComponentDispatch.Register(&m_QmClient, "qmclient");
+	m_ComponentDispatch.Register(&m_QmUpdateClient, "qm_update_client");
+	m_ComponentDispatch.Register(&m_QmSoloSplit, "solo_split");
+	m_ComponentDispatch.Register(&m_QmPlayerStats, "player_stats");
+	m_ComponentDispatch.Register(&m_QmSwapCountdown, "swap_countdown");
+	m_ComponentDispatch.Register(&m_QmFriendNotify, "friend_notify");
+	m_ComponentDispatch.Register(&m_QmMapLibrary, "map_library");
+	m_ComponentDispatch.Register(&m_QmLocalSaves, "local_saves");
+	m_ComponentDispatch.Register(&m_QmFreezeWakeup, "freeze_wakeup");
+	m_ComponentDispatch.Register(&m_QmFinishRename, "finish_rename");
+	m_ComponentDispatch.Register(&m_QmChatAutomation, "chat_automation");
+	m_ComponentDispatch.Register(&m_QmClientCommands, "client_commands");
+	m_ComponentDispatch.Register(&m_QmAspect, "aspect");
+	m_ComponentDispatch.Register(&m_QmWaterFall, "waterfall");
+	m_ComponentDispatch.Register(&m_QmPracticeRescue, "practice_rescue");
+	m_ComponentDispatch.Register(&m_QmFocusMode, "focus_mode");
+	m_ComponentDispatch.Register(&m_QmRenderHelpers, "render_helpers");
 	m_ComponentDispatch.Register(&m_FinishSummary, "finish_summary");
 	m_ComponentDispatch.Register(&m_IslandMessages, "island_messages");
 	m_ComponentDispatch.Register(&m_QmAxiomAutoLogin, "axiom_auto_login");
@@ -776,7 +792,10 @@ void CGameClient::OnConsoleInit()
 	m_ComponentDispatch.Register(&m_QmWaterHammerIndicator, "water_hammer_indicator");
 	m_ComponentDispatch.Register(&m_QmWeaponTrajectory, "weapon_trajectory");
 	m_ComponentDispatch.Register(&m_RankGhost, "rank_ghost");
-	m_ComponentDispatch.Register(&m_TClient, "tclient");
+	m_ComponentDispatch.Register(&m_QmGores, "gores");
+	m_ComponentDispatch.Register(&m_QmVoteAutomation, "vote_automation");
+	m_ComponentDispatch.Register(&m_QmClientRuntime, "client_runtime");
+	m_ComponentDispatch.Register(&m_QmVolleyball, "volleyball");
 	m_ComponentDispatch.Register(&m_FastPractice, "fast_practice");
 	m_ComponentDispatch.Register(&m_Voice, "voice");
 	m_ComponentDispatch.Register(&m_MusicAppWatcher, "music_app_watcher");
@@ -845,7 +864,7 @@ void CGameClient::OnConsoleInit()
 	m_ComponentDispatch.RegisterInput(
 		&m_KeyBinder, &m_Binds.m_SpecialBinds, &m_GameConsole, &m_Chat,
 		&m_Scoreboard, &m_Motd, &m_Spectator, &m_BindWheel, &m_Emoticon,
-		&m_ImportantAlert, &m_Menus, &m_PieMenu, &m_HudEditor, &m_TClient,
+		&m_ImportantAlert, &m_Menus, &m_PieMenu, &m_HudEditor,
 		&m_Controls, &m_QmMobileSpectator, &m_TouchControls, &m_Binds);
 
 	// initialize client data
@@ -1966,18 +1985,24 @@ bool CGameClient::UpdatePredictionInputs()
 int CGameClient::PackDemoHudState(int DummyResetOnSwitch, int DeepflyMode, bool DummyControl, bool DummyCopyMoves)
 {
 	const int ClampedDummyResetOnSwitch = std::clamp(DummyResetOnSwitch, 0, 3);
-	const int ClampedDeepflyMode = std::clamp(DeepflyMode, 0, 3);
+	int ClampedDeepflyMode = std::clamp(DeepflyMode, 0, 4);
+	// PF 用最高位单独记录，2 位旧字段保持 0..3，旧 demo 的取值不受影响。
+	const bool DeepflyPf = ClampedDeepflyMode == DEEPFLY_MODE_PF;
+	if(DeepflyPf)
+		ClampedDeepflyMode = 0;
 	return ClampedDummyResetOnSwitch |
 	       (ClampedDeepflyMode << 2) |
 	       ((DummyControl ? 1 : 0) << 4) |
-	       ((DummyCopyMoves ? 1 : 0) << 5);
+	       ((DummyCopyMoves ? 1 : 0) << 5) |
+	       ((DeepflyPf ? 1 : 0) << 6);
 }
 
 void CGameClient::UnpackDemoHudState(int PackedState)
 {
 	m_DemoHudPlaybackState.m_Valid = true;
 	m_DemoHudPlaybackState.m_DummyResetOnSwitch = PackedState & 0x3;
-	m_DemoHudPlaybackState.m_DeepflyMode = (PackedState >> 2) & 0x3;
+	const bool DeepflyPf = ((PackedState >> 6) & 0x1) != 0;
+	m_DemoHudPlaybackState.m_DeepflyMode = DeepflyPf ? DEEPFLY_MODE_PF : ((PackedState >> 2) & 0x3);
 	m_DemoHudPlaybackState.m_DummyControl = ((PackedState >> 4) & 0x1) != 0;
 	m_DemoHudPlaybackState.m_DummyCopyMoves = ((PackedState >> 5) & 0x1) != 0;
 }
@@ -2588,12 +2613,12 @@ void CGameClient::OnRender()
 	if(PerfEnabled)
 		vComponentRenderMs.assign(m_ComponentDispatch.All().size(), 0.0);
 
-	if(m_TClient.IsPreparingUpdateForShutdown())
+	if(m_QmUpdateClient.IsPreparingUpdateForShutdown())
 	{
 		Graphics()->Clear(0.0f, 0.0f, 0.0f);
 		Ui()->MapScreen();
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
-		Ui()->DoLabel(Ui()->Screen(), m_TClient.UpdateShutdownMessage(), 16.0f, TEXTALIGN_MC);
+		Ui()->DoLabel(Ui()->Screen(), m_QmUpdateClient.UpdateShutdownMessage(), 16.0f, TEXTALIGN_MC);
 		Input()->Clear();
 		return;
 	}
@@ -2800,7 +2825,7 @@ void CGameClient::OnRender()
 	// resend player and dummy info if it was filtered by server
 	if(m_aLocalIds[0] >= 0 && Client()->State() == IClient::STATE_ONLINE && !m_Menus.IsActive() && WasNewTick)
 	{
-		if(m_aCheckInfo[0] == 0 && !m_TClient.IsFinishRenamePending(0))
+		if(m_aCheckInfo[0] == 0 && !m_QmFinishRename.IsFinishRenamePending(0))
 		{
 			if(m_pClient->IsSixup())
 			{
@@ -2832,7 +2857,7 @@ void CGameClient::OnRender()
 
 		if(m_aLocalIds[1] >= 0)
 		{
-			if(m_aCheckInfo[1] == 0 && !m_TClient.IsFinishRenamePending(1))
+			if(m_aCheckInfo[1] == 0 && !m_QmFinishRename.IsFinishRenamePending(1))
 			{
 				if(m_pClient->IsSixup())
 				{
@@ -2913,7 +2938,7 @@ void CGameClient::OnDummyDisconnect()
 	// 断开时取消该连接的译文与附注，重连即使复用玩家编号也不能继承旧任务。
 	m_Translate.InvalidateOutgoingConnection(IClient::CONN_DUMMY);
 	m_Chat.InvalidateOutgoingConnection(IClient::CONN_DUMMY);
-	TClientComponent().CancelSoloSplit();
+	m_QmSoloSplit.CancelSoloSplit();
 	m_aLocalIds[1] = -1;
 	m_aNextChangeInfo[1] = -1;
 	m_aCcidAnnouncements[1] = {};
@@ -3006,6 +3031,9 @@ bool CGameClient::PredictionAllowed() const
 {
 	if(!g_Config.m_ClPredict && !m_FastPractice.Enabled())
 		return false;
+	// 练习本地 /spec 的旁观由分支世界接管渲染；不再从主世界预测取角色核心。
+	if(m_FastPractice.IsLocalPracticeSpectating())
+		return false;
 
 	if(m_Snap.m_pGameInfoObj)
 	{
@@ -3017,6 +3045,10 @@ bool CGameClient::PredictionAllowed() const
 
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 		return false;
+
+	// 练习分支启用时以分支预测为准，不被服务器暂停/旁观快照的字段挡掉。
+	if(m_FastPractice.ForcePredictPractice())
+		return true;
 
 	return !m_Snap.m_SpecInfo.m_Active && m_Snap.m_pLocalCharacter;
 }
@@ -3441,11 +3473,11 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 	if(MsgId == NETMSGTYPE_SV_CHAT)
 	{
 		CNetMsg_Sv_Chat *pMsg = (CNetMsg_Sv_Chat *)pRawMsg;
-		m_TClient.OnChatMessage(pMsg, Conn);
+		m_QmChatAutomation.OnChatMessage(pMsg, Conn);
 		if(pMsg->m_ClientId < 0 && pMsg->m_pMessage != nullptr)
 		{
-			m_TClient.HandleLocalSaveMessage(pMsg, Conn);
-			m_TClient.HandleSwapCountdownMessage(pMsg->m_pMessage, Conn);
+			m_QmLocalSaves.HandleLocalSaveMessage(pMsg, Conn);
+			m_QmSwapCountdown.HandleSwapCountdownMessage(pMsg->m_pMessage, Conn);
 			m_Hud.HandleSpamProtectionMessage(pMsg->m_pMessage);
 		}
 	}
@@ -3937,7 +3969,7 @@ void CGameClient::RenderShutdownMessage()
 
 bool CGameClient::PrepareForShutdown(bool Force)
 {
-	return m_TClient.PrepareForShutdown(Force);
+	return m_QmUpdateClient.PrepareForShutdown(Force);
 }
 
 void CGameClient::ProcessDemoSnapshot(CSnapshot *pSnap, std::span<const SDemoSnapshotItem> Items)
@@ -5324,7 +5356,7 @@ void CGameClient::UpdateAutoTeamLock()
 	std::array<int, NUM_DUMMIES> aTeams{};
 	std::array<int, NUM_DUMMIES> aTeamSupers{};
 	std::array<int64_t, NUM_DUMMIES> aGameTicks{};
-	const bool SuppressSoloTeams = g_Config.m_QmSoloSplitAutoTeamLock != 0 && m_TClient.IsSoloSplitPending();
+	const bool SuppressSoloTeams = g_Config.m_QmSoloSplitAutoTeamLock != 0 && m_QmSoloSplit.IsSoloSplitPending();
 	for(int Connection = 0; Connection < NUM_DUMMIES; ++Connection)
 	{
 		const int ClientId = m_aLocalIds[Connection];
@@ -6587,6 +6619,8 @@ namespace
 
 void CGameClient::CClientData::UpdateRenderInfo()
 {
+	// 换肤过渡和贴图回退都可能复用上一份渲染信息，先移除临时彩虹色。
+	m_RainbowTee.Restore(m_RenderInfo);
 	// 独立的设备、资源和隐私事件不能把过期的角色资料标记为已应用。
 	m_SkinBinding.Invalidate();
 	if(!m_pSkinInfo)
@@ -6690,6 +6724,7 @@ void CGameClient::CClientData::Reset()
 		m_pSkinInfo = nullptr;
 	}
 	m_RenderInfo.Reset();
+	m_RainbowTee = {};
 	m_SkinTransition = {};
 	m_SkinBinding = {};
 
@@ -6835,7 +6870,7 @@ void CGameClient::UpdateCcidAnnouncements()
 		if(Id < 0 || Id >= MAX_CLIENTS || (Conn == IClient::CONN_DUMMY && !Client()->DummyConnected()) ||
 			!m_Snap.m_aClientInfoValid[Id] || !m_aClients[Id].m_Active)
 			continue;
-		const bool Blocked = m_TClient.IsFinishRenamePending(Conn) || Client()->GameTick(Conn) < m_aNextChangeInfo[Conn];
+		const bool Blocked = m_QmFinishRename.IsFinishRenamePending(Conn) || Client()->GameTick(Conn) < m_aNextChangeInfo[Conn];
 		const bool EchoMatches = Announce ? m_Snap.m_aAnnouncesQm[Id] : !m_Snap.m_aPublicClientSignal[Id];
 		if(!m_aCcidAnnouncements[Conn].TakeUpdate(Announce, Blocked, EchoMatches, Now))
 			continue;
@@ -6861,7 +6896,7 @@ void CGameClient::UpdateCcidAnnouncements()
 
 void CGameClient::SendInfo(bool Start)
 {
-	if(!Start && m_TClient.IsFinishRenamePending(0))
+	if(!Start && m_QmFinishRename.IsFinishRenamePending(0))
 		return;
 
 	UpdateLocalSkinInfo(0);
@@ -6908,7 +6943,7 @@ void CGameClient::SendInfo(bool Start)
 
 void CGameClient::SendDummyInfo(bool Start)
 {
-	if(!Start && m_TClient.IsFinishRenamePending(1))
+	if(!Start && m_QmFinishRename.IsFinishRenamePending(1))
 		return;
 	UpdateLocalSkinInfo(1);
 
@@ -7605,6 +7640,7 @@ void CGameClient::RenderDummyScene(vec2 Center, float Zoom)
 void CGameClient::UpdateRenderedCharacters()
 {
 	const auto Ghosts = PlayerGhostSettings();
+	m_Scene.RestorePracticeSpectators(m_aClients);
 	BeginScenePresentation();
 	m_HookCollCandidates.Reset();
 	const bool Practice = m_FastPractice.Enabled();
@@ -7806,11 +7842,12 @@ void CGameClient::UpdateRenderedCharacters()
 			Frame.m_Prev.m_Emote = Emote;
 			// 冻结状态也只有分支世界知道：快照里的 FreezeEnd 属于服务器时间线。
 			// 本地/分身 Tee 的冻结皮肤与武器隐藏读 m_Predicted，HUD 读 ClientData；
-			// 快照的 ReadDDNet 会把主世界的值写进这两处，因此渲染前统一覆盖。
+			// 快照的 ReadDDNet 会把主世界的值写进这两处，因此渲染前统一覆盖为分支状态。
 			if(pPracticeChar)
-			{
-				QmApplyPracticeRenderFreeze(Player, QmResolvePracticeRenderFreeze(*pPracticeChar->Core()));
-			}
+				QmApplyPracticeRenderState(Player, pPracticeChar->GetCore());
+			// /spec 落地静止后服务器把角色移出世界，只在原位置保留 x_spec 轮廓；
+			// 分支角色留在世界供 /tc 与恢复使用，这里隐藏正身并发出轮廓位置。
+			m_Scene.PublishPracticeSpectator(i, Player, m_FastPractice.IsPracticeCharacterHidden(i), Pos);
 		}
 		if(i == m_Snap.m_LocalClientId && (Predicting || (IsPracticeParticipant && m_FastPractice.ForcePredictPractice())))
 		{
@@ -7851,7 +7888,12 @@ void CGameClient::UpdateRenderedCharacters()
 
 void CGameClient::HandlePredictedEvents(const int Tick)
 {
-	auto &Events = m_PredictedWorld.m_PredictedEvents;
+	HandlePredictedEvents(Tick, m_PredictedWorld);
+}
+
+void CGameClient::HandlePredictedEvents(const int Tick, CGameWorld &World)
+{
+	auto &Events = World.m_PredictedEvents;
 	if(!Events.HasDue(Tick))
 	{
 		Events.Prune(Tick, Client()->GameTickSpeed());

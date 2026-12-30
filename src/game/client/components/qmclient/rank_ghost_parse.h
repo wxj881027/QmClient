@@ -26,6 +26,7 @@
 #include <atomic>
 #include <map>
 #include <memory>
+#include <new>
 #include <optional>
 #include <vector>
 
@@ -60,8 +61,16 @@ struct STrackContext
 	CGhostSkin m_Skin{};
 	char m_aOwner[MAX_NAME_LENGTH] = "";
 	int m_Cid = -1;
+	// 首次记录到有效帧时的队伍号：sidecar/HUD 分组按跑图队伍，而不是 demo 末尾退队后的 0。
+	int m_Team = -1;
 	bool m_FoundClientInfo = false;
 	bool m_SawDeepFreeze = false;
+
+	// 结算时玩家可能已离队/重置，轨迹归属优先采用跑图期间记录的首个有效队伍。
+	int TeamOr(int LiveTeam) const
+	{
+		return m_Team >= TEAM_FLOCK && m_Team < NUM_DDRACE_TEAMS ? m_Team : LiveTeam;
+	}
 
 	bool AddFrame(const CGhostCharacter &Frame, const CNetObj_DDNetCharacter *pCharacter)
 	{
@@ -104,6 +113,17 @@ public:
 	{
 		constexpr int MIN_PATH_TICKS = 25;
 		return Track.m_Path.Size() >= MIN_PATH_TICKS && (IsListed(Track.m_Cid) || (m_AllowTeammates && Track.m_SawDeepFreeze));
+	}
+
+	// 官方名单外的同队轨迹只用于保留深冻分身，且结算时仍须属于主选手队伍；
+	// 中途加入又离队的玩家即使曾经同队并深冻过，也不能混进影子或写成队伍 0。
+	bool IsPlayableForTeam(const STrackContext &Track, int TrackTeam, int PrimaryTeam) const
+	{
+		if(IsListed(Track.m_Cid))
+			return IsPlayable(Track);
+		if(PrimaryTeam <= TEAM_FLOCK || PrimaryTeam >= TEAM_SUPER || TrackTeam != PrimaryTeam)
+			return false;
+		return IsPlayable(Track);
 	}
 
 	// 额外轨迹不能挤占原名单的采样预算。到达上限时退回只回放名单内的角色。
@@ -158,6 +178,13 @@ struct SParseContext
 
 	SParseContext();
 };
+
+// 查看时间线的 sidecar 路径与事务写入由解析/查看/job 共用，避免三处各写一套。
+namespace qmclient::rank_ghost
+{
+	bool ViewTimelinePathFor(IStorage *pStorage, const char *pGhostStoragePath, char *pBuf, size_t BufSize);
+	bool WriteViewTimelineFile(IStorage *pStorage, const char *pGhostStoragePath, const SViewTimeline &Timeline);
+}
 
 // 头文件中前向声明的解析状态
 struct CRankGhost::SParseState final : public IJob, private CDemoPlayer::IListener

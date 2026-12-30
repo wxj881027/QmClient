@@ -94,7 +94,7 @@ namespace
 			{{"Right", "+right; +jump", {}},
 				{"Left", "+left; +jump", {}},
 				{"Hint", "exec 三格水提示.cfg", {}},
-				{"Chat", "say \\\"三格水? 太简单了吧!!! , 向右:.62 .63 .66 .81, 向左:.16 .31 .34\\\"", {}}},
+				{"Chat", "say \"三格水? 太简单了吧!!! , 向右:.62 .63 .66 .81, 向左:.16 .31 .34\"", {}}},
 			{}, EBindGrouping::ACTION_SET,
 			{// 右跳/左跳各是一个方向键长按，提示与喊话是另外两件事：四个键都能同时存在。
 				CBindSlot(KEY_RIGHT, 1 << KeyModifier::ALT), CBindSlot(KEY_LEFT, 1 << KeyModifier::ALT),
@@ -134,27 +134,27 @@ namespace
 		Add("dummy_control", "分身控制", "cfg 包：一键开关分身控制。", ECategory::DUMMY, CBindSlot(KEY_GRAVE, KeyModifier::NONE), true,
 			{{"Toggle", "exec 开启分身控制.cfg", {}}});
 		Add("df_mode", "DF 模式", "左键双锤、右键出钩。", ECategory::FLYING, CBindSlot(KEY_E, KeyModifier::NONE), false,
-			{{"Mode", "echo DF 模式; bind mouse1 \\\"+fire; +toggle cl_dummy_hammer 1 0\\\"; bind mouse2 +hook", {}}});
+			{{"Mode", "echo DF 模式; bind mouse1 \"+fire; +toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook", {}}});
 		Add("hdf_mode", "HDF 模式", "左键只出分身锤，右键出钩。", ECategory::FLYING, CBindSlot(KEY_R, KeyModifier::NONE), false,
-			{{"Mode", "echo HDF 模式; bind mouse1 \\\"+toggle cl_dummy_hammer 1 0\\\"; bind mouse2 +hook", {}}});
+			{{"Mode", "echo HDF 模式; bind mouse1 \"+toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook", {}}});
 		Add("pf_mode", "PF 模式", "右键出钩带分身锤。", ECategory::FLYING, CBindSlot(KEY_O, KeyModifier::NONE), false,
-			{{"Mode", "echo PF 模式; bind mouse1 \\\"+fire\\\"; bind mouse2 \\\"+hook; +toggle cl_dummy_hammer 1 0\\\"", {}}});
+			{{"Mode", "echo PF 模式; bind mouse1 \"+fire\"; bind mouse2 \"+hook; +toggle cl_dummy_hammer 1 0\"", {}}});
 		Add("normal_mode", "正常模式", "还原左右键与自动锤。", ECategory::FLYING, CBindSlot(KEY_F, KeyModifier::NONE), false,
 			{{"Mode", "echo 正常模式; bind mouse1 +fire; bind mouse2 +hook; cl_dummy_hammer 0", {}}});
 		Add("three_fly", "三飞模式", "左键分身锤、右键出钩。", ECategory::FLYING, CBindSlot(KEY_Y, KeyModifier::NONE), false,
-			{{"Mode", "echo 3Fly 模式; bind mouse2 \\\"+hook; cl_dummy_hammer 0\\\"; bind mouse1 \\\"+toggle cl_dummy_hammer 1 0\\\"", {}},
-				{"Reset variant", "echo 3Fly 模式; bind mouse1 \\\"dummy_reset; cl_dummy_hammer 1; cl_dummy_copy_moves 0\\\"; bind mouse2 \\\"dummy_reset; +hook; cl_dummy_hammer 0; cl_dummy_copy_moves 1\\\"", {}}});
+			{{"Mode", "echo 3Fly 模式; bind mouse2 \"+hook; cl_dummy_hammer 0\"; bind mouse1 \"+toggle cl_dummy_hammer 1 0\"", {}},
+				{"Reset variant", "echo 3Fly 模式; bind mouse1 \"dummy_reset; cl_dummy_hammer 1; cl_dummy_copy_moves 0\"; bind mouse2 \"dummy_reset; +hook; cl_dummy_hammer 0; cl_dummy_copy_moves 1\"", {}}});
 		Add("three_fly_hammer", "三飞分身锤", "侧键直接出分身锤。", ECategory::FLYING, CBindSlot(KEY_MOUSE_5, KeyModifier::NONE), false,
 			{{"Dummy hammer", "+toggle cl_dummy_control 1 0; +toggle cl_dummy_fire 1 0", {}},
 				{"With main fire", "+toggle cl_dummy_control 1 0; +toggle cl_dummy_fire 1 0; +fire", {}},
 				{"Deep fly", "dummy_reset; cl_dummy_copy_moves 0; +weapon1; +fire; +toggle cl_dummy_hammer 1 0", {}}});
 		Add("number_key_hdf_df", "数字键切飞", "数字键切锤并改写左键。", ECategory::FLYING, CBindSlot(KEY_1, KeyModifier::NONE), false,
-			{{"Hammer", "+weapon1;+showhookcoll; bind # \\\"toggle cl_dummy 0 1\\\";bind mouse1 \\\"+toggle cl_dummy_hammer 1 0\\\"", {}},
-				{"Sync", "+weapon1;cl_dummy_restore_weapon 1;toggle cl_dummy_copy_moves 0 1;bind # \\\"toggle cl_dummy 0 1\\\";bind mouse1 \\\"+toggle cl_dummy_hammer 1 0\\\";bind @ \\\"toggle cl_dummy_copy_moves 0 1\\\"", {}}});
+			{{"Hammer", "+weapon1;+showhookcoll; bind 3 \"toggle cl_dummy 0 1\";bind mouse1 \"+toggle cl_dummy_hammer 1 0\"", {}},
+				{"Sync", "+weapon1;cl_dummy_restore_weapon 1;toggle cl_dummy_copy_moves 0 1;bind 3 \"toggle cl_dummy 0 1\";bind mouse1 \"+toggle cl_dummy_hammer 1 0\";bind 2 \"toggle cl_dummy_copy_moves 0 1\"", {}}});
 		// HDF 切 DF 是「一组动作」：描述就写着两键互换，HDF 与 DF 各占一个键。
 		Add("hdf_df_no_stuck", "HDF 切 DF 不卡锤", "两键互换 HDF/DF，不卡锤。", ECategory::FLYING, CBindSlot(KEY_R, KeyModifier::NONE), false,
-			{{"HDF", "dummy_reset; cl_dummy_copy_moves 0; +nextweapon; +fire; bind mouse1 \\\"+weapon1; +toggle cl_dummy_hammer 1 0; bind mouse1 \\\\\\\"+toggle cl_dummy_hammer 1 0\\\\\\\"\\\"", {}},
-				{"DF", "+weapon1; bind mouse1 \\\"+fire; +toggle cl_dummy_hammer 1 0\\\"", {}}},
+			{{"HDF", "dummy_reset; cl_dummy_copy_moves 0; +nextweapon; +fire; bind mouse1 \"+weapon1; +toggle cl_dummy_hammer 1 0; bind mouse1 \\\"+toggle cl_dummy_hammer 1 0\\\"\"", {}},
+				{"DF", "+weapon1; bind mouse1 \"+fire; +toggle cl_dummy_hammer 1 0\"", {}}},
 			{}, EBindGrouping::ACTION_SET,
 			{CBindSlot(KEY_R, KeyModifier::NONE), CBindSlot(KEY_E, KeyModifier::NONE)});
 		Add("df_hdf_switch", "切飞不卡锤", "cfg 包：长按开火也不卡锤。", ECategory::FLYING, CBindSlot(KEY_E, KeyModifier::NONE), true,
@@ -255,8 +255,8 @@ namespace
 			{{"Rename", "echo 改名字; player_name XXX; dummy_name XXX", {}}});
 		Add("kill_protect", "防自杀", "中键自杀，F5 禁用，F7 超级自杀。", ECategory::UTILITY, CBindSlot(KEY_MOUSE_3, KeyModifier::NONE), false,
 			{{"Kill", "echo Kill; kill", {}},
-				{"F5 disable", "bind mouse3 \\\"echo 自救; say /rescue\\\"", {}},
-				{"F6 enable", "bind mouse3 \\\"echo Kill; kill\\\"", {}},
+				{"F5 disable", "bind mouse3 \"echo 自救; say /rescue\"", {}},
+				{"F6 enable", "bind mouse3 \"echo Kill; kill\"", {}},
 				{"F7 super kill", "echo Super Kill; say /kill", {}}},
 			{}, EBindGrouping::ACTION_SET,
 			{CBindSlot(KEY_MOUSE_3, KeyModifier::NONE), CBindSlot(KEY_F5, KeyModifier::NONE), CBindSlot(KEY_F6, KeyModifier::NONE), CBindSlot(KEY_F7, KeyModifier::NONE)});

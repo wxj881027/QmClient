@@ -18,6 +18,7 @@ namespace
 {
 	constexpr const char *PUBLIC_WORDS_URL = "https://qmclient.icu/api/v1/word-filter";
 	constexpr const char *CACHE_PATH = qm_storage::WORD_FILTER_CACHE_FILE;
+	constexpr const char *CENSOR_LIST_FILE = "censorlist.txt";
 
 	void SaveCache(IStorage *pStorage, std::string_view Content)
 	{
@@ -94,25 +95,31 @@ bool QmPublicWordFilter::CState::CompleteRefresh(uint64_t Generation, std::optio
 
 bool QmPublicWordFilter::CState::Filter(std::string &Text, const char *pReplacement, bool MultiReplace, std::vector<std::string> *pMatched) const
 {
-	if(!m_Enabled || m_List.Words().empty())
+	if(!m_Enabled || !HasWords())
 		return false;
 	const size_t PreviousMatchCount = pMatched ? pMatched->size() : 0;
 	try
 	{
 		std::vector<std::pair<size_t, size_t>> vMatches;
-		for(const std::string &Word : m_List.Words())
+		const std::vector<std::string> *apWordLists[] = {&m_List.Words(), &m_vBuiltinWords};
+		for(const auto *pWordList : apWordLists)
 		{
-			const char *pCursor = Text.c_str();
-			const char *pEnd = nullptr;
-			bool Matched = false;
-			while(const char *pStart = str_utf8_find_nocase(pCursor, Word.c_str(), &pEnd))
+			for(const std::string &Word : *pWordList)
 			{
-				vMatches.emplace_back(pStart - Text.c_str(), pEnd - Text.c_str());
-				pCursor = pEnd;
-				Matched = true;
+				if(Word.empty())
+					continue;
+				const char *pCursor = Text.c_str();
+				const char *pEnd = nullptr;
+				bool Matched = false;
+				while(const char *pStart = str_utf8_find_nocase(pCursor, Word.c_str(), &pEnd))
+				{
+					vMatches.emplace_back(pStart - Text.c_str(), pEnd - Text.c_str());
+					pCursor = pEnd;
+					Matched = true;
+				}
+				if(Matched && pMatched && std::find(pMatched->begin(), pMatched->end(), Word) == pMatched->end())
+					pMatched->push_back(Word);
 			}
-			if(Matched && pMatched && std::find(pMatched->begin(), pMatched->end(), Word) == pMatched->end())
-				pMatched->push_back(Word);
 		}
 		if(vMatches.empty())
 			return false;
@@ -162,9 +169,16 @@ QmPublicWordFilter::CClient::~CClient()
 	Shutdown();
 }
 
+void QmPublicWordFilter::CState::SetBuiltinWords(std::vector<std::string> vWords)
+{
+	if(m_vBuiltinWords != vWords)
+		m_vBuiltinWords = std::move(vWords);
+}
+
 void QmPublicWordFilter::CClient::Initialize(IStorage *pStorage, bool Enabled)
 {
 	m_State.SetEnabled(Enabled);
+	RefreshBuiltin(pStorage, true);
 	if(!pStorage)
 		return;
 	IOHANDLE File = pStorage->OpenFile(CACHE_PATH, IOFLAG_READ, IStorage::TYPE_SAVE);
@@ -185,6 +199,21 @@ void QmPublicWordFilter::CClient::Initialize(IStorage *pStorage, bool Enabled)
 		m_State.Restore(Content);
 }
 
+void QmPublicWordFilter::CClient::RefreshBuiltin(IStorage *pStorage, bool Force)
+{
+	if(!pStorage)
+		return;
+	char aDataPath[IO_MAX_PATH_LENGTH];
+	if(pStorage->GetDataPath(CENSOR_LIST_FILE, aDataPath, sizeof(aDataPath)))
+		m_BuiltinList.Refresh(pStorage, aDataPath, Force);
+	else
+		m_BuiltinList.Refresh(pStorage, CENSOR_LIST_FILE, Force);
+	if(m_BuiltinRevision == m_BuiltinList.Revision())
+		return;
+	m_BuiltinRevision = m_BuiltinList.Revision();
+	m_State.SetBuiltinWords(m_BuiltinList.Words());
+}
+
 void QmPublicWordFilter::CClient::Update(IHttp *pHttp, IStorage *pStorage, bool Enabled, int64_t Now)
 {
 	m_State.SetEnabled(Enabled);
@@ -193,6 +222,7 @@ void QmPublicWordFilter::CClient::Update(IHttp *pHttp, IStorage *pStorage, bool 
 		Shutdown();
 		return;
 	}
+	RefreshBuiltin(pStorage);
 	if(m_pRequest && m_pRequest->Done())
 	{
 		std::optional<std::string_view> Content;

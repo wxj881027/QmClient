@@ -4,6 +4,7 @@
 #define GAME_CLIENT_LINEINPUT_H
 
 #include "QmUi/QmLineInputMotion.h"
+#include "QmUi/QmTextSwapState.h"
 
 #include <base/vmath.h>
 
@@ -130,6 +131,7 @@ private:
 	float m_ScrollOffsetYChange = 0.0f;
 	vec2 m_CaretPosition;
 	CQmLineInputMotion m_InputMotion;
+	qm_text_swap::SState m_TextSwap;
 	SMouseSelection m_MouseSelection;
 	size_t m_LastCompositionCursorPos;
 
@@ -145,6 +147,9 @@ private:
 	// 多行输入：回车产生换行、粘贴保留换行；单行输入保持既有语义。
 	bool m_Multiline = false;
 	double m_CaretVisibleUntil = 0.0;
+	// 光标闪烁相位锚点（秒）：激活与光标/文本变化时刷新，相位按「当前时间 - 锚点」取模。
+	// 锚点保证输入框每次激活都从亮相段开始（显→隐），不会继承进程时钟的任意相位。
+	double m_CaretBlinkAnchorSec = 0.0;
 	bool m_AnimateCaretPosition = true;
 	float m_CaretBarCenterOffsetY = 0.0f;
 
@@ -280,6 +285,7 @@ public:
 
 	const char *GetEmptyText() const { return m_pEmptyText; }
 	void SetEmptyText(const char *pText) { m_pEmptyText = pText; }
+	qm_text_swap::SState &TextSwapState() { return m_TextSwap; }
 
 	void SetClipboardLineCallback(const FClipboardLineCallback &pfnClipboardLineCallback) { m_pfnClipboardLineCallback = pfnClipboardLineCallback; }
 	// 多行输入由 DoEditBoxMultiLine 打开：回车写入换行，粘贴保留换行。

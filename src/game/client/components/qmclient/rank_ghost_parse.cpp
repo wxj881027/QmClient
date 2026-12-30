@@ -21,6 +21,7 @@
 #include <engine/shared/demo_output.h>
 #include <engine/shared/network.h>
 #include <engine/shared/protocolglue.h>
+#include <engine/shared/qm_rank_ghost.h>
 #include <engine/shared/snapshot.h>
 #include <engine/storage.h>
 
@@ -41,6 +42,73 @@
 #include <utility>
 #include <vector>
 
+namespace qmclient::rank_ghost
+{
+	// sidecar 缓存路径：多轨组 <base>/events.qmevt，单轨迹 <base>.qmevt。
+	bool ViewTimelinePathFor(IStorage *pStorage, const char *pGhostStoragePath, char *pBuf, size_t BufSize)
+	{
+		if(pStorage == nullptr || pGhostStoragePath == nullptr || pBuf == nullptr || BufSize == 0)
+			return false;
+		char aBase[IO_MAX_PATH_LENGTH];
+		str_copy(aBase, pGhostStoragePath, sizeof(aBase));
+		const size_t Len = str_length(aBase);
+		if(Len > 4 && str_endswith(aBase, ".gho"))
+			aBase[Len - 4] = '\0';
+		if(pStorage->FolderExists(aBase, IStorage::TYPE_SAVE) && !qmclient::rank_demo::ListCacheFiles(pStorage, aBase, ".gho").empty())
+		{
+			str_format(pBuf, BufSize, "%s/events.qmevt", aBase);
+			return true;
+		}
+		str_format(pBuf, BufSize, "%s.qmevt", aBase);
+		return true;
+	}
+
+	// 统一事务写入路径；失败由调用方记录到可见状态，不再静默吞掉。
+	bool WriteViewTimelineFile(IStorage *pStorage, const char *pGhostStoragePath, const SViewTimeline &Timeline)
+	{
+		char aPath[IO_MAX_PATH_LENGTH];
+		if(pStorage == nullptr || !ViewTimelinePathFor(pStorage, pGhostStoragePath, aPath, sizeof(aPath)))
+			return false;
+		// 空时间线也要清掉旧 sidecar，否则损坏的旧缓存会让下次加载持续失败并反复触发重建。
+		if(Timeline.m_vEvents.empty() && Timeline.m_vSwitchStates.empty() && Timeline.m_vMessages.empty())
+		{
+			pStorage->RemoveFile(aPath, IStorage::TYPE_SAVE);
+			return true;
+		}
+		try
+		{
+			demo_output::CTransaction Output;
+			if(!Output.Prepare(*pStorage, aPath))
+			{
+				log_error("rank_ghost", "failed to prepare view timeline transaction '%s'", aPath);
+				return false;
+			}
+			std::unique_ptr<void, decltype(&io_close)> pFile(io_open(Output.Filename(), IOFLAG_WRITE), io_close);
+			if(!pFile)
+			{
+				log_error("rank_ghost", "failed to open view timeline '%s'", aPath);
+				return false;
+			}
+			const bool Written = qmclient::rank_ghost::WriteViewTimeline(pFile.get(), Timeline) &&
+					     io_flush(pFile.get()) == 0 && io_error(pFile.get()) == 0;
+			const bool Closed = io_close(pFile.release()) == 0;
+			if(!Written || !Closed || !Output.Publish())
+			{
+				log_error("rank_ghost", "failed to publish view timeline '%s'", aPath);
+				return false;
+			}
+			log_info("rank_ghost", "view timeline written: %d events, %d switch states, %d messages ('%s')",
+				(int)Timeline.m_vEvents.size(), (int)Timeline.m_vSwitchStates.size(), (int)Timeline.m_vMessages.size(), aPath);
+			return true;
+		}
+		catch(const std::exception &Exception)
+		{
+			log_error("rank_ghost", "failed to publish view timeline: %s", Exception.what());
+			return false;
+		}
+	}
+} // namespace qmclient::rank_ghost
+
 namespace
 {
 	// 按 CGhostRecorder 的格式写 ghost 文件。
@@ -49,59 +117,45 @@ namespace
 	class CGhostFileWriter
 	{
 		IOHANDLE m_File = nullptr;
-		alignas(uint32_t) char m_aBuffer[MAX_CHUNK_SIZE] = {};
-		alignas(uint32_t) char m_aBufferTemp[MAX_CHUNK_SIZE] = {};
-		char *m_pBufferPos = m_aBuffer;
+		alignas(uint32_t) unsigned char m_aBuffer[MAX_CHUNK_SIZE] = {};
+		size_t m_BufferUsed = 0;
 		int m_BufferNumItems = 0;
-		std::optional<CGhostItem> m_LastItem;
+		int m_BufferType = -1;
+		size_t m_BufferItemSize = 0;
 		bool m_Failed = false;
 
 		void ResetBuffer()
 		{
-			m_pBufferPos = m_aBuffer;
+			m_BufferUsed = 0;
 			m_BufferNumItems = 0;
+			m_BufferType = -1;
+			m_BufferItemSize = 0;
 		}
 
 		bool FlushChunk()
 		{
-			const int Size = (int)(m_pBufferPos - m_aBuffer);
-			if(Size == 0 || m_BufferNumItems == 0 || !m_LastItem.has_value())
+			if(m_BufferNumItems == 0)
 			{
 				ResetBuffer();
 				return !m_Failed;
 			}
-
-			int CompressedSize = CVariableInt::Compress(m_aBuffer, Size, m_aBufferTemp, sizeof(m_aBufferTemp));
-			if(CompressedSize < 0)
+			uint8_t *pData = nullptr;
+			size_t DataSize = 0;
+			char aError[256];
+			if(!qm_rank_ghost_encode_chunk(m_BufferType, m_aBuffer, m_BufferNumItems, m_BufferItemSize, &pData, &DataSize, aError, sizeof(aError)) || pData == nullptr)
 			{
 				m_Failed = true;
 				ResetBuffer();
-				m_LastItem = std::nullopt;
 				return false;
 			}
-			CompressedSize = CNetBase::Compress(m_aBufferTemp, CompressedSize, m_aBuffer, sizeof(m_aBuffer));
-			if(CompressedSize < 0)
+			const bool Written = DataSize >= 4 && io_write(m_File, pData, 4) == 4 && io_write(m_File, pData + 4, static_cast<unsigned>(DataSize - 4)) == DataSize - 4;
+			qm_rank_ghost_free_bytes(pData, DataSize);
+			if(!Written)
 			{
 				m_Failed = true;
 				ResetBuffer();
-				m_LastItem = std::nullopt;
 				return false;
 			}
-
-			unsigned char aChunkHeader[4];
-			aChunkHeader[0] = m_LastItem.value().m_Type & 0xff;
-			aChunkHeader[1] = m_BufferNumItems & 0xff;
-			aChunkHeader[2] = (CompressedSize >> 8) & 0xff;
-			aChunkHeader[3] = CompressedSize & 0xff;
-			if(io_write(m_File, aChunkHeader, sizeof(aChunkHeader)) != sizeof(aChunkHeader) || io_write(m_File, m_aBuffer, CompressedSize) != static_cast<unsigned>(CompressedSize))
-			{
-				m_Failed = true;
-				ResetBuffer();
-				m_LastItem = std::nullopt;
-				return false;
-			}
-
-			m_LastItem = std::nullopt;
 			ResetBuffer();
 			return true;
 		}
@@ -129,7 +183,6 @@ namespace
 				return false;
 			}
 
-			m_LastItem = std::nullopt;
 			m_Failed = false;
 			ResetBuffer();
 			return true;
@@ -137,36 +190,22 @@ namespace
 
 		bool WriteData(int Type, const void *pData, size_t Size)
 		{
-			if(m_File == nullptr || m_Failed || Size == 0 || Size > MAX_ITEM_SIZE || Size % sizeof(uint32_t) != 0)
+			if(m_File == nullptr || m_Failed || pData == nullptr || Size == 0 || Size > MAX_ITEM_SIZE || Size % sizeof(uint32_t) != 0)
 				return false;
-			if((size_t)(sizeof(m_aBuffer) - (m_pBufferPos - m_aBuffer)) < Size)
+			if(m_BufferNumItems != 0 && (m_BufferType != Type || m_BufferItemSize != Size))
 			{
 				if(!FlushChunk())
 					return false;
 			}
-
-			CGhostItem Item;
-			mem_copy(Item.m_aData, pData, Size);
-			Item.m_Size = Size;
-			Item.m_Type = Type;
-			if(m_LastItem.has_value() && m_LastItem.value().m_Type == Item.m_Type)
-			{
-				// 同类型连续项写差分
-				const uint32_t *pPast = (const uint32_t *)m_LastItem.value().m_aData;
-				const uint32_t *pCurrent = (const uint32_t *)Item.m_aData;
-				uint32_t *pOut = (uint32_t *)m_pBufferPos;
-				for(size_t i = 0; i < Size / sizeof(uint32_t); i++)
-					pOut[i] = pCurrent[i] - pPast[i];
-			}
-			else
+			if(m_BufferUsed + Size > sizeof(m_aBuffer) || m_BufferNumItems >= NUM_ITEMS_PER_CHUNK)
 			{
 				if(!FlushChunk())
 					return false;
-				mem_copy(m_pBufferPos, Item.m_aData, Size);
 			}
-
-			m_LastItem = Item;
-			m_pBufferPos += Size;
+			mem_copy(m_aBuffer + m_BufferUsed, pData, Size);
+			m_BufferUsed += Size;
+			m_BufferType = Type;
+			m_BufferItemSize = Size;
 			m_BufferNumItems++;
 			if(m_BufferNumItems >= NUM_ITEMS_PER_CHUNK)
 				FlushChunk();
@@ -204,7 +243,8 @@ namespace
 		// 真实忍者帧因此能正常显示；旧版 .gho 才回退到武器判定。
 		Out.m_VelY = QmEncodeGhostFreezeMarker(pDDNetChar != nullptr ? QmGhostFreezeTicksFromEnd(pDDNetChar->m_FreezeEnd, GhostTick) : 0);
 		Out.m_Angle = Char.m_Angle;
-		Out.m_Direction = QmEncodeGhostDirection(Char.m_Direction, pDDNetChar != nullptr ? pDDNetChar->m_StrongWeakId : 0);
+		Out.m_Direction = QmEncodeGhostDirection(Char.m_Direction, pDDNetChar != nullptr ? pDDNetChar->m_StrongWeakId : 0,
+			(Char.m_Jumped & 1) != 0, (Char.m_Jumped & 2) != 0);
 		Out.m_Weapon = Char.m_Weapon;
 		Out.m_HookState = Char.m_HookState;
 		Out.m_HookX = Char.m_HookX;
@@ -220,7 +260,7 @@ namespace
 		for(size_t i = 0; i < vpTracks.size(); i++)
 		{
 			const STrackContext *pTrack = vpTracks[i];
-			const int Team = pTrack->m_Cid >= 0 && pTrack->m_Cid < MAX_CLIENTS ? Parse.m_aTeams[pTrack->m_Cid] : -1;
+			const int Team = pTrack->TeamOr(pTrack->m_Cid >= 0 && pTrack->m_Cid < MAX_CLIENTS ? Parse.m_aTeams[pTrack->m_Cid] : -1);
 			if(Team < TEAM_FLOCK || Team >= NUM_DDRACE_TEAMS)
 				continue;
 			char aFilename[IO_MAX_PATH_LENGTH];
@@ -293,6 +333,7 @@ namespace
 			OutChar.m_VelX = Char.m_VelX;
 			OutChar.m_Angle = Char.m_Angle;
 			OutChar.m_Direction = Char.m_Direction;
+			OutChar.m_Jumped = Char.m_Jumped;
 			OutChar.m_Weapon = Char.m_Weapon;
 			OutChar.m_HookState = Char.m_HookState;
 			OutChar.m_HookX = Char.m_HookX;
@@ -369,6 +410,8 @@ namespace
 				StrToInts(TrackIt->second.m_Skin.m_aSkin, std::size(TrackIt->second.m_Skin.m_aSkin), "default");
 			}
 			STrackContext &Track = TrackIt->second;
+			if(Track.m_Team < TEAM_FLOCK || Track.m_Team >= NUM_DDRACE_TEAMS)
+				Track.m_Team = Parse.m_aTeams[Cid];
 			ExtractClientInfo(Parse, pSnapshot, Cid, Track);
 
 			CNetObj_Character Char;
@@ -610,12 +653,18 @@ void CRankGhost::SParseState::PrepareTracks()
 
 	// 主选手轨迹在前，其余按 cid 排序；过短的轨迹（中途加入/离开）丢弃
 	auto &vpTracks = m_vpTracks;
+	// 结算阶段队伍可能已变化（完赛后离队/重置），但轨迹归属应使用跑图期间记录的首个有效队伍。
+	const auto TeamOf = [&](const STrackContext &Track) {
+		return Track.TeamOr(Track.m_Cid >= 0 && Track.m_Cid < MAX_CLIENTS ? Parse.m_aTeams[Track.m_Cid] : -1);
+	};
 	auto PrimaryIt = Parse.m_Tracks.find(Parse.m_Cid);
-	if(PrimaryIt != Parse.m_Tracks.end() && Parse.m_Roster.IsPlayable(PrimaryIt->second))
+	const int PrimaryTeam = PrimaryIt != Parse.m_Tracks.end() ? TeamOf(PrimaryIt->second) :
+								    (Parse.m_Cid >= 0 && Parse.m_Cid < MAX_CLIENTS ? Parse.m_aTeams[Parse.m_Cid] : -1);
+	if(PrimaryIt != Parse.m_Tracks.end() && Parse.m_Roster.IsPlayableForTeam(PrimaryIt->second, TeamOf(PrimaryIt->second), PrimaryTeam))
 		vpTracks.push_back(&PrimaryIt->second);
 	for(auto &TrackEntry : Parse.m_Tracks)
 	{
-		if(TrackEntry.first == Parse.m_Cid || !Parse.m_Roster.IsPlayable(TrackEntry.second))
+		if(TrackEntry.first == Parse.m_Cid || !Parse.m_Roster.IsPlayableForTeam(TrackEntry.second, TeamOf(TrackEntry.second), PrimaryTeam))
 			continue;
 		vpTracks.push_back(&TrackEntry.second);
 	}
@@ -703,7 +752,7 @@ void CRankGhost::UpdateParseStage()
 		return;
 	}
 	if(m_pImport && (Client()->State() != IClient::STATE_ONLINE || !GameClient()->Map() ||
-		m_pParse->m_Map != Client()->GetCurrentMap() || m_pParse->m_MapSha != GameClient()->Map()->Sha256()))
+				m_pParse->m_Map != Client()->GetCurrentMap() || m_pParse->m_MapSha != GameClient()->Map()->Sha256()))
 	{
 		Fail(Localize("Error playing demo"));
 		return;
@@ -775,33 +824,10 @@ void CRankGhost::FinishParse()
 	// 查看模式时间线随影子一起缓存到 sidecar 文件
 	PublishTimeline();
 
-	if(!LoadGhostTarget(nullptr, pState.get()))
-	{
-		// 生成成功但当前地图还不是目标地图：保留文件，等地图加载后由 OnUpdate 重试
-		const std::string &TargetMap = !m_PendingMap.empty() ? m_PendingMap : m_ActiveEntry.m_Map;
-		if(!m_pImport && (Client()->GetCurrentMap()[0] == '\0' || str_comp_nocase(Client()->GetCurrentMap(), TargetMap.c_str()) != 0))
-		{
-			m_RetryLoadPending = true;
-			m_RetryLoadDeadline = time_get() + time_freq() * 30;
-			m_RetryLoadNextAttempt = time_get() + time_freq() / 2;
-			m_PendingNotify = Localize("Rank ghost: replay converted, waiting for the map to load ...");
-			return;
-		}
-		log_error("rank_ghost", "ghost written but loading failed (map is loaded)");
-		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to load the generated ghost (join the map first)"));
-		return;
-	}
-	m_RecordedWorld = std::move(pState->m_RecordedWorld);
-	log_info("rank_ghost", "ghost loaded: %d tracks, %d ms", (int)vpTracks.size(), TimeMs);
-
-	char aName[MAX_NAME_LENGTH];
-	str_copy(aName, vpTracks[0]->m_aOwner, sizeof(aName));
-	if(aName[0] == '\0')
-		str_copy(aName, m_ActiveEntry.m_Names.c_str(), sizeof(aName));
-	char aTime[32];
-	str_format(aTime, sizeof(aTime), "%.2f", TimeMs / 1000.0f);
-	if(!m_pLoadedImport)
-		NotifyLoaded(aName, aTime);
+	// 影子文件读取/预处理放到后台任务，完成后由主线程发布槽位并接管录制世界。
+	m_RecordedWorld = {};
+	const char *pOwner = vpTracks.empty() ? "" : vpTracks[0]->m_aOwner;
+	StartGhostTargetLoadAfterParse(pOwner, (int)vpTracks.size(), TimeMs, std::move(pState->m_RecordedWorld));
 }
 
 void CRankGhost::SParseState::RecordViewItems(const CSnapshot &Snapshot, int Tick)
@@ -831,6 +857,55 @@ void CRankGhost::SParseState::RecordViewItems(const CSnapshot &Snapshot, int Tic
 			World.m_vItems.push_back({Id, ExtractPickupInfo(NETOBJTYPE_PICKUP, &Pickup, nullptr)});
 			continue;
 		}
+		if(Size == (Sixup ? (int)sizeof(protocol7::CNetObj_Character) : (int)sizeof(CNetObj_Character)) &&
+			Type == (Sixup ? (int)protocol7::NETOBJTYPE_CHARACTER : (int)NETOBJTYPE_CHARACTER) &&
+			Id == Parse.m_Cid)
+		{
+			SViewHudState Hud{};
+			Hud.m_Tick = Tick;
+			if(Sixup)
+			{
+				const auto *pChar = static_cast<const protocol7::CNetObj_Character *>(pData);
+				Hud.m_X = pChar->m_X;
+				Hud.m_Y = pChar->m_Y;
+				Hud.m_Health = pChar->m_Health;
+				Hud.m_Armor = pChar->m_Armor;
+				Hud.m_Ammo = pChar->m_AmmoCount;
+				Hud.m_Weapon = pChar->m_Weapon;
+				Hud.m_Jumped = pChar->m_Jumped;
+			}
+			else
+			{
+				const auto *pChar = static_cast<const CNetObj_Character *>(pData);
+				Hud.m_X = pChar->m_X;
+				Hud.m_Y = pChar->m_Y;
+				Hud.m_Health = pChar->m_Health;
+				Hud.m_Armor = pChar->m_Armor;
+				Hud.m_Ammo = pChar->m_AmmoCount;
+				Hud.m_Weapon = pChar->m_Weapon;
+				Hud.m_Jumped = pChar->m_Jumped;
+			}
+			const int ExtIndex = FindObjItemIndex(&Snapshot, NETOBJTYPE_DDNETCHARACTER, Parse.m_Cid);
+			if(ExtIndex >= 0)
+			{
+				CUnpacker ExtUnpacker;
+				ExtUnpacker.Reset(Snapshot.GetItem(ExtIndex)->Data(), Snapshot.GetItemSize(ExtIndex));
+				const void *pRaw = Parse.m_NetObjHandler.SecureUnpackObj(NETOBJTYPE_DDNETCHARACTER, &ExtUnpacker);
+				if(pRaw != nullptr)
+				{
+					CNetObj_DDNetCharacter ExtData;
+					mem_copy(&ExtData, pRaw, sizeof(ExtData));
+					Hud.m_HasExtendedData = true;
+					Hud.m_Flags = ExtData.m_Flags;
+					Hud.m_JumpedTotal = ExtData.m_JumpedTotal;
+					Hud.m_Jumps = ExtData.m_Jumps;
+					Hud.m_NinjaActivationTick = ExtData.m_NinjaActivationTick;
+					Hud.m_FreezeEnd = ExtData.m_FreezeEnd;
+				}
+			}
+			World.m_vHud.push_back(Hud);
+			continue;
+		}
 		if(Sixup && Type != protocol7::NETOBJTYPE_PROJECTILE && Type != protocol7::NETOBJTYPE_LASER)
 			continue;
 		const int ExIndex = Sixup ? -1 : FindObjItemIndex(&Snapshot, NETOBJTYPE_ENTITYEX, Id);
@@ -846,7 +921,7 @@ void CRankGhost::SParseState::RecordViewItems(const CSnapshot &Snapshot, int Tic
 		else if((Type == NETOBJTYPE_PICKUP && Size == sizeof(CNetObj_Pickup)) || (Type == NETOBJTYPE_DDNETPICKUP && Size == sizeof(CNetObj_DDNetPickup)))
 			World.m_vItems.push_back({Id, ExtractPickupInfo(Type, pData, pExtra)});
 	}
-	if(World.m_vFrames.size() * sizeof(SRecordedWorld::SFrame) + World.m_vItems.size() * sizeof(SRecordedItem) > qmclient::rank_ghost::MAX_TIMELINE_BYTES)
+	if(World.m_vFrames.size() * sizeof(SRecordedWorld::SFrame) + World.m_vItems.size() * sizeof(SRecordedItem) + World.m_vHud.size() * sizeof(SViewHudState) > qmclient::rank_ghost::MAX_TIMELINE_BYTES)
 		Parse.m_LimitExceeded = true;
 }
 
@@ -859,6 +934,19 @@ std::span<const CRankGhost::SRecordedItem> CRankGhost::ViewRecordedItems(int Tic
 	const size_t Start = std::prev(Next)->m_FirstItem;
 	const size_t End = Next == vFrames.end() ? m_RecordedWorld.m_vItems.size() : Next->m_FirstItem;
 	return std::span(m_RecordedWorld.m_vItems).subspan(Start, End - Start);
+}
+
+bool CRankGhost::GetViewHudState(SViewHudState &Out) const
+{
+	if(!IsViewModeActive() || m_RecordedWorld.m_vHud.empty())
+		return false;
+	const int Tick = GameClient()->m_Ghost.ManualTimeline().ToAbsolute(GameClient()->m_Ghost.ManualPlaybackTick());
+	const auto &vHud = m_RecordedWorld.m_vHud;
+	const auto It = std::upper_bound(vHud.begin(), vHud.end(), Tick, [](int Target, const SViewHudState &State) { return Target < State.m_Tick; });
+	if(It == vHud.begin())
+		return false;
+	Out = *std::prev(It);
+	return true;
 }
 
 void CRankGhost::SParseState::OnDemoPlayerSnapshot(void *pData, int Size)
@@ -921,9 +1009,18 @@ void CRankGhost::SParseState::OnDemoPlayerMessage(void *pData, int Size)
 	bool Sys;
 	if(UnpackMessageId(&Msg, &Sys, &Unpacker, &Packer) == UNPACKMESSAGE_ERROR || Sys)
 		return;
+	// 消息按 tick 顺序到达。终点成绩可能紧跟在 run 结束标记之后（服务端在终点帧
+	// 才发送），因此允许越过终点两个 tick，并把相对 tick 钳在轨迹长度内，
+	// 否则播放头永远到不了这条记录。
+	const int Tick = Parse.m_pPlayer->Info()->m_Info.m_CurrentTick;
 	if(Msg == NETMSGTYPE_SV_TEAMSSTATE || Msg == NETMSGTYPE_SV_TEAMSSTATELEGACY)
 	{
 		// demo 的开关状态不携带队伍号，必须从同一时间线的队伍消息恢复。
+		// run 结束后玩家陆续退队/重置产生的队伍变化不能覆盖结算时的队伍归属，
+		// 否则深冻分身的 sidecar 会被写成 team 0，旁观面板里像脱离了队伍。
+		// run 开始前的队伍消息仍要记录，后续帧和回放机关都要用。
+		if(static_cast<int64_t>(Tick) > static_cast<int64_t>(Parse.m_RunEnd) + 2)
+			return;
 		for(int i = 0; i < MAX_CLIENTS; ++i)
 		{
 			const int Team = Unpacker.GetInt();
@@ -934,10 +1031,6 @@ void CRankGhost::SParseState::OnDemoPlayerMessage(void *pData, int Size)
 		return;
 	}
 
-	// 消息按 tick 顺序到达。终点成绩可能紧跟在 run 结束标记之后（服务端在终点帧
-	// 才发送），因此允许越过终点两个 tick，并把相对 tick 钳在轨迹长度内，
-	// 否则播放头永远到不了这条记录。
-	const int Tick = Parse.m_pPlayer->Info()->m_Info.m_CurrentTick;
 	if(Tick < Parse.m_RunStart || static_cast<int64_t>(Tick) > static_cast<int64_t>(Parse.m_RunEnd) + 2)
 		return;
 	const int RelTick = std::min(Tick - Parse.m_RunStart, Parse.m_RunEnd - Parse.m_RunStart);

@@ -1,13 +1,11 @@
 #ifndef GAME_CLIENT_QMUI_QMTEXTSWAP_H
 #define GAME_CLIENT_QMUI_QMTEXTSWAP_H
 
+#include "QmTextSwapState.h"
 #include "UiContext.h"
 #include "UiTokens.h"
 
 #include <game/client/ui_rect.h>
-
-#include <cstdint>
-#include <string>
 
 namespace ui_widget
 {
@@ -24,20 +22,6 @@ namespace ui_widget
 // - 测量/只读趟只读进度不推进；一帧多趟出图时两次读到的进度一致。
 namespace qm_text_swap
 {
-	struct SState
-	{
-		std::string m_PreviousText;
-		std::string m_CurrentText;
-		uint64_t m_ContentId = 0;
-		bool m_Initialized = false;
-		bool m_Animating = false;
-		bool m_PendingRestart = false;
-
-		// 返回是否启动了一轮新过渡。纯状态机，不依赖 UI 运行时。
-		bool Update(uint64_t ContentId, const char *pText);
-		void Reset();
-	};
-
 	struct SBinding
 	{
 		const char *m_pFromText = nullptr;
@@ -57,10 +41,11 @@ namespace qm_text_swap
 	float FromOffsetY(const SBinding &Binding);
 	float ToOffsetY(const SBinding &Binding);
 
-	// 输入框换字时叠画旧文本：与输入框共用内容矩形和表面前景色，
+	// 输入框换字时叠画旧文本：与输入框共用内容矩形与表面前景色，
 	// 透明度走 CUiScopedControlAlphaScale，和从属行显隐同一套退场方式。
+	// AllowWhenActive 供输入框默认显隐过渡使用，调用方自定义换字仍默认跳过活动输入。
 	void DrawInputEcho(CUi &Ui, const ui_widget::SInputFieldLayout &Layout, float BodySize,
-		const SBinding &Binding, bool InputActive);
+		const SBinding &Binding, bool InputActive, bool AllowWhenActive = false);
 } // namespace qm_text_swap
 
 #endif

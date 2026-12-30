@@ -1,7 +1,7 @@
-#include <game/client/components/qmclient/rank_demo_manifest.h>
-#include <game/client/components/qmclient/rank_demo_sort.h>
+#include <game/client/components/qmclient/rank_list_controller.h>
 
 #include <gtest/gtest.h>
+#include <test/support/rank_manifest_fixture.h>
 
 #include <vector>
 
@@ -26,6 +26,13 @@ namespace
 		for(const auto &Entry : Entries)
 			Demos.push_back(Entry.m_Demo);
 		return Demos;
+	}
+
+	void SortRust(std::vector<qmclient::rank_demo::SEntry> &vEntries, const qmclient::rank_demo::SSortState &State)
+	{
+		qmclient::rank_demo::CManifest Manifest;
+		ASSERT_TRUE(qmclient::test::ParseFixture(vEntries, Manifest));
+		vEntries = qmclient::rank_demo::BuildRankListSnapshot(Manifest, "Map", "", State, 0, {}).m_vEntries;
 	}
 } // namespace
 
@@ -64,7 +71,7 @@ TEST(QmRankDemoSort, NoneStateKeepsCollectionOrder)
 		MakeEntry("a.demo", "Alpha", "120.0", 10),
 	};
 	const qmclient::rank_demo::SSortState State;
-	qmclient::rank_demo::SortEntries(vEntries, State);
+	SortRust(vEntries, State);
 	EXPECT_EQ(DemoOrder(vEntries), (std::vector<std::string>{"b.demo", "a.demo"}));
 }
 
@@ -78,7 +85,7 @@ TEST(QmRankDemoSort, ModeSortPutsSoloFirstThenTeam)
 	};
 	qmclient::rank_demo::SSortState State;
 	State.m_Column = qmclient::rank_demo::ESortColumn::MODE;
-	qmclient::rank_demo::SortEntries(vEntries, State);
+	SortRust(vEntries, State);
 
 	const auto Demos = DemoOrder(vEntries);
 	ASSERT_EQ(Demos.size(), 4U);
@@ -97,11 +104,11 @@ TEST(QmRankDemoSort, PlayersSortIsCaseInsensitiveAndReversible)
 	};
 	qmclient::rank_demo::SSortState State;
 	State.m_Column = qmclient::rank_demo::ESortColumn::PLAYERS;
-	qmclient::rank_demo::SortEntries(vEntries, State);
+	SortRust(vEntries, State);
 	EXPECT_EQ(DemoOrder(vEntries), (std::vector<std::string>{"a.demo", "b.demo", "c.demo"}));
 
 	State.m_Descending = true;
-	qmclient::rank_demo::SortEntries(vEntries, State);
+	SortRust(vEntries, State);
 	EXPECT_EQ(DemoOrder(vEntries), (std::vector<std::string>{"c.demo", "b.demo", "a.demo"}));
 }
 
@@ -114,7 +121,7 @@ TEST(QmRankDemoSort, TimeSortComparesNumericNotLexicographic)
 	};
 	qmclient::rank_demo::SSortState State;
 	State.m_Column = qmclient::rank_demo::ESortColumn::TIME;
-	qmclient::rank_demo::SortEntries(vEntries, State);
+	SortRust(vEntries, State);
 	EXPECT_EQ(DemoOrder(vEntries), (std::vector<std::string>{"short.demo", "long.demo"}));
 }
 
@@ -127,11 +134,11 @@ TEST(QmRankDemoSort, TimeSortDescendingFlipsTieBreakWithPrimaryKey)
 	};
 	qmclient::rank_demo::SSortState State;
 	State.m_Column = qmclient::rank_demo::ESortColumn::TIME;
-	qmclient::rank_demo::SortEntries(vEntries, State);
+	SortRust(vEntries, State);
 	EXPECT_EQ(DemoOrder(vEntries), (std::vector<std::string>{"c.demo", "a.demo", "b.demo"}));
 
 	State.m_Descending = true;
-	qmclient::rank_demo::SortEntries(vEntries, State);
+	SortRust(vEntries, State);
 	EXPECT_EQ(DemoOrder(vEntries), (std::vector<std::string>{"b.demo", "a.demo", "c.demo"}));
 }
 
@@ -144,11 +151,11 @@ TEST(QmRankDemoSort, DateSortUsesTimestampAndBreaksTiesByDemoName)
 	};
 	qmclient::rank_demo::SSortState State;
 	State.m_Column = qmclient::rank_demo::ESortColumn::DATE;
-	qmclient::rank_demo::SortEntries(vEntries, State);
+	SortRust(vEntries, State);
 	EXPECT_EQ(DemoOrder(vEntries), (std::vector<std::string>{"a.demo", "b.demo", "z.demo"}));
 
 	State.m_Descending = true;
-	qmclient::rank_demo::SortEntries(vEntries, State);
+	SortRust(vEntries, State);
 	EXPECT_EQ(DemoOrder(vEntries), (std::vector<std::string>{"z.demo", "b.demo", "a.demo"}));
 }
 
@@ -161,7 +168,7 @@ TEST(QmRankDemoSort, SortIsStableForEqualKeys)
 	qmclient::rank_demo::SSortState State;
 	State.m_Column = qmclient::rank_demo::ESortColumn::PLAYERS;
 	State.m_Descending = true;
-	qmclient::rank_demo::SortEntries(vEntries, State);
+	SortRust(vEntries, State);
 	// 主键相等时由 demo 名兜底；兜底键同样跟随方向翻转，结果与输入顺序无关。
 	EXPECT_EQ(DemoOrder(vEntries), (std::vector<std::string>{"other.demo", "demo.demo"}));
 }

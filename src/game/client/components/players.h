@@ -30,7 +30,15 @@ std::optional<vec2> QmRenderedHookPosition(const CNetObj_Character &Prev, const 
 	if(Cur.m_HookState <= 0)
 		return std::nullopt;
 	if(Cur.m_HookedPlayer != -1)
-		return ResolveTargetPosition(Cur.m_HookedPlayer);
+	{
+		const std::optional<vec2> Target = ResolveTargetPosition(Cur.m_HookedPlayer);
+		if(Target)
+			return Target;
+		// 目标玩家不在当前快照里（demo 跳到半途/目标已消失）时退回快照的钩点，
+		// 不能把仍处于抓取状态的钩子整个藏掉。
+		if(Prev.m_HookState <= 0)
+			return vec2(Cur.m_HookX, Cur.m_HookY);
+	}
 	return mix(vec2(Prev.m_HookX, Prev.m_HookY), vec2(Cur.m_HookX, Cur.m_HookY), Intra);
 }
 
@@ -121,18 +129,18 @@ class CPlayers : public CComponent
 	SPreparedPlayer &PreparePlayer(int ClientId);
 	std::optional<float> PracticeAttackTime(int ClientId);
 
-	void RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha);
+	void RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha, bool Local);
 	void RenderHand7(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha);
 
-	void RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha);
-	bool DrawWeaponGlint(int Weapon, vec2 Center, float Rotation, bool Flipped, ColorRGBA Tint);
+	void RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha, bool Local);
+	bool DrawWeaponGlint(int Weapon, vec2 Center, float Rotation, bool Flipped, ColorRGBA Tint, int Owner);
 	struct SWeaponDraw;
 	void RenderPlayerWeapon(const SWeaponDraw &Draw);
 	void RenderRangedWeapon(const SWeaponDraw &Draw, int Weapon, vec2 SwitchOffset, float WeaponAngle, ColorRGBA Tint);
 	void RenderHammer(const SWeaponDraw &Draw, vec2 SwitchOffset, float SwitchAngle, ColorRGBA Tint);
 	void RenderNinjaSlash(const SWeaponDraw &Draw, ColorRGBA Tint);
 	// 游戏内持刀分支与设置页预览共用同一套贴图、挂点与旋转。
-	void RenderNinjaWeapon(const CAnimState &State, vec2 Position, vec2 Direction, float Alpha, float Scale, bool AllowEffects, bool IsSit, vec2 SwitchOffset, float SwitchAngle = 0.0f, bool Preview = false, bool Local = false);
+	void RenderNinjaWeapon(const CAnimState &State, vec2 Position, vec2 Direction, float Alpha, float Scale, bool AllowEffects, bool IsSit, vec2 SwitchOffset, float SwitchAngle = 0.0f, bool Preview = false, int GlintOwner = -1);
 	SPlayerMotion SampleMotion(int ClientId, const CNetObj_Character &Prev, const CNetObj_Character &Player, float Intra);
 	void RenderPlayer(const SPlayerDraw &Draw, EQmPlayerView View, vec2 Position, float Alpha);
 	// 跑图和查看模式有独立的播放头，使用同一个角色绘制入口，时间和枪口帧由槽位提供。

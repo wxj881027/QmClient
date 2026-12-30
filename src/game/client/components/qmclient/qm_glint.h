@@ -3,6 +3,7 @@
 
 #include <engine/gfx/material.h>
 #include <engine/image.h>
+#include <engine/shared/protocol.h>
 
 #include <array>
 #include <cstdint>
@@ -46,6 +47,38 @@ namespace qm_glint
 		bool Blur() const { return m_Blur != 0; }
 		bool Active() const { return m_Strength > 0 && (m_Enabled || Adaptive() || Blur()); }
 	};
+
+	enum EScope
+	{
+		SCOPE_MAIN,
+		SCOPE_DUMMY,
+		SCOPE_OTHERS,
+		SCOPE_ALL,
+		NUM_SCOPES,
+	};
+
+	inline bool ScopeAllows(EScope Scope, bool IsMain, bool IsDummy)
+	{
+		switch(Scope)
+		{
+		case SCOPE_MAIN: return IsMain && !IsDummy;
+		case SCOPE_DUMMY: return IsDummy && !IsMain;
+		case SCOPE_OTHERS: return !IsMain && !IsDummy;
+		case SCOPE_ALL: return true;
+		default: return false;
+		}
+	}
+
+	// 正常地面移动速度：15.625 格/秒 × 32 单位/格 = 500 单位/秒。
+	inline constexpr float REFERENCE_MOVE_SPEED = 15.625f * 32.0f;
+
+	// 相同移动速度与曝光下，按原图与预览的显示长度比换算拖影位移。
+	inline float ReferenceTrailDistance(float DisplayLength, float WorldLength, int ExposureMs)
+	{
+		if(DisplayLength <= 0.0f || WorldLength <= 0.0f || ExposureMs <= 0)
+			return 0.0f;
+		return DisplayLength * (REFERENCE_MOVE_SPEED * ExposureMs * 0.001f / WorldLength);
+	}
 
 	SStyle Style(CConfig &Config, ETarget Target);
 
@@ -159,7 +192,7 @@ namespace qm_glint
 		struct SPointer
 		{
 			SMotion m_Motion;
-			ColorRGBA m_Background = ColorRGBA(0, 0, 0, 1);
+			ColorRGBA m_Background{};
 			std::array<uint64_t, 4> m_aPixelTickets{};
 			SContrast m_Contrast;
 		};
@@ -172,7 +205,8 @@ namespace qm_glint
 		static constexpr unsigned MAX_WARMUP_JOBS = 2;
 		uint32_t m_Requested = 0;
 		uint32_t m_Building = 0;
-		std::array<STrackedPose, NUM_TARGETS> m_aTracks;
+		// 按协议支持的全部客户端编号隔离轨迹，切换描边范围时不能共用上一名角色的速度。
+		std::array<std::array<STrackedPose, NUM_TARGETS>, MAX_CLIENTS> m_aTracks{};
 		unsigned m_Frame = 0;
 		int m_Owner = -1;
 		std::array<SPointer, 2> m_aPointers;
@@ -193,11 +227,12 @@ namespace qm_glint
 		void Reset(IGraphics *pGraphics);
 		void ResetMotion();
 		void BeginFrame(int Owner);
-		STrail Track(ETarget Target, const SPose &Pose, double Time);
+		STrail Track(ETarget Target, const SPose &Pose, double Time, int Owner = 0);
 		material::STrailPass PrepareTrail(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture);
 		material::SFillPass PrepareShell(IGraphics &Graphics, ETarget Target, int Variant, double Time, bool Preview = false);
 		void Blur(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, STrail Trail, ColorRGBA Tint);
-		bool DrawMoving(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, bool Preview = false);
+		bool DrawMoving(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, int Owner = 0);
+		bool DrawPreview(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, const STrail &Trail);
 		// 只在外壳成功画出且选择镂空时请求调用方跳过原图。
 		bool Draw(IGraphics &Graphics, ETarget Target, int Variant, const SPose &Pose, double Time, bool Preview = false);
 		void Pointer(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, bool Preview = false);

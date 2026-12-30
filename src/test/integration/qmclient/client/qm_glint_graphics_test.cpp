@@ -520,3 +520,27 @@ TEST_F(QmGlintGraphics, InterruptedResetDoesNotReattachReleasedVariantsToReusedS
 	m_System.Reset(&m_Graphics);
 	EXPECT_EQ(m_Graphics.m_Unloads, 2);
 }
+
+TEST_F(QmGlintGraphics, MotionTracksAreIsolatedPerOwner)
+{
+	g_Config.m_QmGlintGunEnabled = 0;
+	g_Config.m_QmGlintGunBlur = 1;
+	g_Config.m_QmGlintGunExposure = 20;
+	g_Config.m_QmGlintGunStrength = 100;
+	const auto Texture = m_Graphics.CreateTextureHandle(99);
+	auto Draw = [&](int Owner, vec2 Center, double Time) {
+		m_System.DrawMoving(m_Graphics, qm_glint::GUN, 0, Texture, {Center, m_Pose.m_Size, 0, 1}, Time, ColorRGBA(1, 1, 1, 1), Owner);
+	};
+	m_System.BeginFrame(1);
+	Draw(63, vec2(100, 80), 1.0);
+	Draw(MAX_CLIENTS - 1, vec2(300, 80), 1.0);
+	m_Graphics.m_vQuads.clear();
+
+	m_System.BeginFrame(1);
+	Draw(63, vec2(140, 80), 1.01);
+	EXPECT_FALSE(m_Graphics.m_vQuads.empty());
+	m_Graphics.m_vQuads.clear();
+
+	Draw(MAX_CLIENTS - 1, vec2(340, 80), 1.01);
+	EXPECT_FALSE(m_Graphics.m_vQuads.empty());
+}

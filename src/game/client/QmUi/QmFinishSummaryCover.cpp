@@ -83,24 +83,34 @@ namespace qm_finish_summary
 		Surface.m_AlignToPixel = false;
 		if(DrawRoundedImage(&Graphics, Rect, Image, ui_token::color::COLOR_TRANSPARENT, Surface))
 			return;
-		const auto aRows = CoverRows(Rect.w, Rect.h, Radius, g_Config.m_QmUiCornerCurve,
-			QmEffectiveCornerSmoothing(), QmEffectiveCapsuleSeam());
 		const float Opacity = std::clamp(Alpha, 0.0f, 1.0f);
-		const float Feather = std::min(Rect.w * 0.005f, Pixel);
+		const float Feather = std::min(Rect.w * 0.005f, Pixel * ROUNDED_SURFACE_EDGE_FEATHER);
+		const float Half = Feather * 0.5f;
+		// 回退条带也按居中边缘羽化：轮廓外扩半像素，alpha 在边界处 50%，与 SDF 外形重合。
+		const auto aRows = CoverRows(Rect.w + Feather, Rect.h + Feather, Radius + Half, g_Config.m_QmUiCornerCurve,
+			QmEffectiveCornerSmoothing(), QmEffectiveCapsuleSeam());
 		Graphics.WrapClamp();
 		Graphics.TextureSet(Texture);
 		Graphics.QuadsBegin();
+		const auto VerticalAlpha = [&](float Y) {
+			const float Top = std::clamp(Y / Feather, 0.0f, 1.0f);
+			const float Bottom = std::clamp((Rect.h + Feather - Y) / Feather, 0.0f, 1.0f);
+			return std::min(Top, Bottom);
+		};
 		const auto DrawStrip = [&](float LeftTop, float RightTop, float LeftBottom, float RightBottom, float Top, float Bottom, float LeftAlpha, float RightAlpha) {
 			const std::array<vec2, 4> aPoints = {vec2(LeftTop, Top), vec2(RightTop, Top), vec2(LeftBottom, Bottom), vec2(RightBottom, Bottom)};
 			std::array<vec2, 4> aUV;
 			for(size_t i = 0; i < aUV.size(); ++i)
-				aUV[i] = CoverUV(aPoints[i], Rect.w, Rect.h);
+				aUV[i] = CoverUV(aPoints[i] - vec2(Half, Half), Rect.w, Rect.h);
 			Graphics.QuadsSetSubsetFree(aUV[0].x, aUV[0].y, aUV[1].x, aUV[1].y, aUV[2].x, aUV[2].y, aUV[3].x, aUV[3].y);
+			const float TopAlpha = VerticalAlpha(Top);
+			const float BottomAlpha = VerticalAlpha(Bottom);
 			const IGraphics::CColorVertex aColors[] = {
-				{0, 1, 1, 1, LeftAlpha}, {1, 1, 1, 1, RightAlpha},
-				{2, 1, 1, 1, LeftAlpha}, {3, 1, 1, 1, RightAlpha}};
+				{0, 1, 1, 1, LeftAlpha * TopAlpha}, {1, 1, 1, 1, RightAlpha * TopAlpha},
+				{2, 1, 1, 1, LeftAlpha * BottomAlpha}, {3, 1, 1, 1, RightAlpha * BottomAlpha}};
 			Graphics.SetColorVertex(aColors, std::size(aColors));
-			const IGraphics::CFreeformItem Quad(Rect.TopLeft() + aPoints[0], Rect.TopLeft() + aPoints[1], Rect.TopLeft() + aPoints[2], Rect.TopLeft() + aPoints[3]);
+			const IGraphics::CFreeformItem Quad(Rect.TopLeft() + aPoints[0] - vec2(Half, Half), Rect.TopLeft() + aPoints[1] - vec2(Half, Half),
+				Rect.TopLeft() + aPoints[2] - vec2(Half, Half), Rect.TopLeft() + aPoints[3] - vec2(Half, Half));
 			Graphics.QuadsDrawFreeform(&Quad, 1);
 		};
 		for(int i = 0; i < COVER_SEGMENTS; ++i)

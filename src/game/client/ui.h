@@ -537,6 +537,7 @@ struct SMenuButtonProperties
 	float m_FontFactor = 0.0f;
 	float m_FontSize = -1.0f;
 	std::optional<ColorRGBA> m_Color;
+	std::optional<ColorRGBA> m_BorderOverride;
 	unsigned m_Flags = BUTTONFLAG_LEFT;
 };
 
@@ -965,6 +966,7 @@ private:
 
 	int m_ActiveButtonLogicButton = -1;
 	int m_ActiveDraggableButtonLogicButton = -1;
+	std::vector<const void *> m_vIconHoverSuppressed;
 	CUiDoubleClickState m_DoubleClickState;
 	const void *m_pLastEditingItem = nullptr;
 	const void *m_pLastActiveScrollbar = nullptr;
@@ -1317,6 +1319,26 @@ public:
 	bool VisualMouseHovered(const CUIRect *pRect) const
 	{
 		return VisualSurfaceHovered(pRect) && !UnderlyingPointerInputBlocked();
+	}
+	// 图标切换按钮从开启点回关闭后，鼠标仍停在按钮上时不立刻画悬浮描边；
+	// 先显示关闭态，等指针离开再重新悬浮才恢复 hover 反馈。避免「刚关掉」和
+	// 「还开着」在视觉上几乎一样。
+	bool IconHoverSuppressedAfterClick(const void *pId, const CUIRect &Rect)
+	{
+		const auto It = std::find(m_vIconHoverSuppressed.begin(), m_vIconHoverSuppressed.end(), pId);
+		if(It == m_vIconHoverSuppressed.end())
+			return false;
+		if(!MouseInside(&Rect))
+		{
+			m_vIconHoverSuppressed.erase(It);
+			return false;
+		}
+		return true;
+	}
+	void SuppressIconHoverAfterClick(const void *pId)
+	{
+		if(std::find(m_vIconHoverSuppressed.begin(), m_vIconHoverSuppressed.end(), pId) == m_vIconHoverSuppressed.end())
+			m_vIconHoverSuppressed.push_back(pId);
 	}
 	// 热控件判定与 VisualMouseHovered 同一可见性语义：测量趟与纯背景趟不可见，
 	// 内容 DRAW 回放有效（热控件由同一帧先行的 INPUT 回放趟设置）。

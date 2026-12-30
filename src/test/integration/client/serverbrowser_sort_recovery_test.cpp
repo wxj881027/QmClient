@@ -32,6 +32,43 @@ TEST(ServerBrowserFilter, HighlightPreservesTokenPriorityQuotedCaseAndUtf8ByteRa
 	EXPECT_FALSE(Filter.Matches("anything"));
 }
 
+TEST(ServerBrowserFilter, RefreshingExternalMatchesUpdatesBothFiltersWithoutRetokenizing)
+{
+	CServerBrowserFilterCache Cache;
+	CServerInfo Info{};
+	int Searches = 0;
+	int Exclusions = 0;
+	bool IsSolo = true;
+	const auto Search = [&](const CServerInfo *pInfo, const char *pToken, bool Exact) {
+		EXPECT_EQ(pInfo, &Info);
+		EXPECT_TRUE(Exact);
+		EXPECT_STREQ(pToken, "solo");
+		++Searches;
+		return IsSolo ? IServerBrowser::QUICK_DIFFICULTY : 0;
+	};
+	const auto Exclude = [&](const CServerInfo *, const char *pToken, bool Exact) {
+		EXPECT_FALSE(Exact);
+		EXPECT_STREQ(pToken, "hard");
+		return ++Exclusions > 1;
+	};
+	Cache.Prepare(1, "", "", false);
+	EXPECT_FALSE(Cache.InvalidateQuickMatches());
+	Cache.Prepare(1, "\"solo\"", "hard", false);
+	EXPECT_TRUE(Cache.Matches(0, Info, Search, Exclude));
+	EXPECT_TRUE(Cache.Matches(0, Info, Search, Exclude));
+	EXPECT_EQ(Searches, 1);
+	EXPECT_EQ(Exclusions, 1);
+	EXPECT_TRUE(Cache.InvalidateQuickMatches());
+	EXPECT_FALSE(Cache.Matches(0, Info, Search, Exclude));
+	EXPECT_EQ(Searches, 2);
+	EXPECT_EQ(Exclusions, 2);
+	IsSolo = false;
+	EXPECT_TRUE(Cache.InvalidateQuickMatches());
+	EXPECT_FALSE(Cache.Matches(0, Info, Search, Exclude));
+	EXPECT_EQ(Info.m_QuickSearchHit, 0);
+	EXPECT_EQ(Exclusions, 2);
+}
+
 TEST_F(ServerBrowserSortRecovery, ResortedSearchRefreshesAllHitKindsAndReplacedRows)
 {
 	auto First = Server("Alpha", 8301);

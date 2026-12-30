@@ -81,6 +81,17 @@ public:
 			m_Members.insert(Id);
 		}
 
+		void Remove(int Id)
+		{
+			if(!Contains(Id))
+				return;
+			auto End = m_aIds.begin() + m_Count;
+			auto It = std::lower_bound(m_aIds.begin(), End, Id);
+			std::move(It + 1, End, It);
+			--m_Count;
+			m_Members.erase(Id);
+		}
+
 		void Clear()
 		{
 			m_Count = 0;
@@ -112,6 +123,7 @@ public:
 		m_Frozen.Clear();
 		m_aParticipants = {-1, -1};
 		m_Spectators.Clear();
+		m_NumPracticeOverrides = 0;
 		m_Interpolated.Clear();
 		BeginFrame();
 	}
@@ -502,6 +514,42 @@ public:
 		m_Hooks.Clear();
 	}
 
+	// 练习只覆盖主号、分身本帧的轮廓。切回服务器或同拍解除旁观时还原原快照。
+	template<typename TClients>
+	void RestorePracticeSpectators(TClients &aClients)
+	{
+		while(m_NumPracticeOverrides > 0)
+		{
+			const auto &Saved = m_aPracticeOverrides[--m_NumPracticeOverrides];
+			auto &Player = aClients[Saved.m_Id];
+			Player.m_SpecCharPresent = Saved.m_Present;
+			Player.m_SpecChar = Saved.m_Position;
+			if(Saved.m_Present)
+				m_Spectators.Insert(Saved.m_Id);
+			else
+				m_Spectators.Remove(Saved.m_Id);
+		}
+	}
+
+	template<typename TClient>
+	void PublishPracticeSpectator(int Id, TClient &Player, bool Hidden, vec2 Position)
+	{
+		if(!Hidden && !Player.m_SpecCharPresent)
+			return;
+		if(m_NumPracticeOverrides >= m_aPracticeOverrides.size())
+			return;
+		m_aPracticeOverrides[m_NumPracticeOverrides++] = {Id, Player.m_SpecCharPresent, Player.m_SpecChar};
+		Player.m_SpecCharPresent = Hidden;
+		if(Hidden)
+		{
+			Player.m_SpecChar = Position;
+			m_aFrames[Id].m_PredictedDead = true;
+			m_Spectators.Insert(Id);
+		}
+		else
+			m_Spectators.Remove(Id);
+	}
+
 	void PublishPosition(int Id, vec2 Position, bool Practice)
 	{
 		m_aPositions[Id] = Position;
@@ -510,7 +558,7 @@ public:
 		const bool Live = m_Interpolated.Contains(Id) && !Frame.m_PredictedDead;
 		if(Live)
 			m_Live.Add(Id);
-		if(Live || Practice)
+		if(Live || (Practice && !Frame.m_PredictedDead))
 		{
 			m_Bodies.Add(Id);
 			if(Frame.m_Cur.m_HookState > 0)
@@ -633,6 +681,14 @@ private:
 	CIds m_Characters;
 	CIds m_Frozen;
 	CIds m_Spectators;
+	struct SPracticeOverride
+	{
+		int m_Id;
+		bool m_Present;
+		vec2 m_Position;
+	};
+	std::array<SPracticeOverride, 2> m_aPracticeOverrides{};
+	size_t m_NumPracticeOverrides = 0;
 	CIds m_Interpolated;
 	CIds m_Live;
 	CIds m_Bodies;

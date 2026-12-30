@@ -10,6 +10,7 @@
 #include <engine/shared/jobs.h>
 
 #include <game/map/qm_entity_overlay_tint.h>
+#include <game/map/qm_moving_tiles.h>
 #include <game/mapitems.h>
 
 #include <algorithm>
@@ -39,9 +40,9 @@ static void ApplyEntityOverlayTintToTile(CImageInfo &Image, size_t OffsetX, size
 	}
 }
 
-static bool IsValidTile(int LayerType, bool EntitiesAreMasked, EMapImageModType EntitiesModType, int TileIndex)
+bool CEntityAtlasQueue::ValidTile(int LayerType, bool EntitiesAreMasked, EMapImageModType EntitiesModType, int TileIndex)
 {
-	if(TileIndex == TILE_AIR)
+	if(LayerType < 0 || LayerType >= MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT || TileIndex < 0 || TileIndex >= 256 || TileIndex == TILE_AIR)
 		return false;
 	if(!EntitiesAreMasked)
 		return true;
@@ -105,7 +106,7 @@ static bool BuildEntityLayer(const CImageInfo &Source, CImageInfo &Atlas, int La
 	bool aTint[256]{};
 	for(int Tile = 0; Tile < 256; ++Tile)
 	{
-		if(!IsValidTile(Layer, Masked, Mod, Tile))
+		if(!CEntityAtlasQueue::ValidTile(Layer, Masked, Mod, Tile))
 			continue;
 		const int Index = Layer == MAP_IMAGE_ENTITY_LAYER_TYPE_SWITCH && Tile == TILE_SWITCHTIMEDOPEN ? 8 : Tile;
 		aCopy[Index] = true;
@@ -212,11 +213,40 @@ static bool BuildTuneColors(const CImageInfo &Source, CImageInfo &Atlas, const I
 	return true;
 }
 
-std::shared_ptr<CMapImageDecodeJob> CEntityAtlasQueue::CreateDecodeJob(IStorage *pStorage, const char *pPath, bool Blank)
+bool CEntityAtlasQueue::BuildTile(const CImageInfo &Source, COwnedImage &TileImage, int Layer, int Tile, const SStyle &Style)
+{
+	if(!Source.m_pData || !ValidTile(Layer, Style.m_Masked, Style.m_Mod, Tile))
+		return false;
+	const size_t Width = Source.m_Width / 16;
+	const size_t Height = Source.m_Height / 16;
+	if(!Width || !Height || !TileImage.Allocate(Width, Height, Source.m_Format))
+		return false;
+	const int Index = Layer == MAP_IMAGE_ENTITY_LAYER_TYPE_SWITCH && Tile == TILE_SWITCHTIMEDOPEN ? 8 : Tile;
+	auto &Image = TileImage.Image();
+	Image.CopyRectFrom(Source, (Index % 16) * Width, (Index / 16) * Height, Width, Height, 0, 0);
+	if(QmIsFreezeEntityOverlayTile(Tile))
+		ApplyEntityOverlayTintToTile(Image, 0, 0, Width, Height, Style.m_FreezeTint);
+	return true;
+}
+
+void CEntityAtlasQueue::SMovingTiles::Prepare(const CImageInfo &Source, const IJob *pJob)
+{
+	for(int Type = 0; Type < static_cast<int>(EQmMovingTileType::NUM); ++Type)
+	{
+		if(pJob && pJob->State() == IJob::STATE_ABORTED)
+			return;
+		const int Tile = QmMovingTileEntityTile(static_cast<EQmMovingTileType>(Type));
+		if(Tile >= 0 && Tile < 256 && !m_aTiles[Tile].Image().m_pData)
+			BuildTile(Source, m_aTiles[Tile], MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH, Tile, m_Style);
+	}
+}
+
+std::shared_ptr<CMapImageDecodeJob> CEntityAtlasQueue::CreateDecodeJob(IStorage *pStorage, const char *pPath, bool Blank, std::shared_ptr<SMovingTiles> pMoving)
 {
 	class CDecodeJob final : public CMapImageDecodeJob
 	{
 		const bool m_Blank;
+		std::shared_ptr<SMovingTiles> m_pMoving;
 
 		void Run() override
 		{
@@ -225,16 +255,18 @@ std::shared_ptr<CMapImageDecodeJob> CEntityAtlasQueue::CreateDecodeJob(IStorage 
 				return;
 			if(m_Blank)
 				ClearImageToTransparent(m_Image);
-			else
+			if(m_pMoving)
+				m_pMoving->Prepare(m_Image, this);
+			if(!m_Blank && State() != STATE_ABORTED)
 				CEntityAtlasQueue::PrepareSource(m_Image);
 		}
 
 	public:
-		CDecodeJob(IStorage *pJobStorage, const char *pJobPath, bool IsBlank) :
-			CMapImageDecodeJob(pJobStorage, pJobPath, false, EPriority::BACKGROUND), m_Blank(IsBlank) {}
+		CDecodeJob(IStorage *pJobStorage, const char *pJobPath, bool IsBlank, std::shared_ptr<SMovingTiles> pTiles) :
+			CMapImageDecodeJob(pJobStorage, pJobPath, false, EPriority::BACKGROUND), m_Blank(IsBlank), m_pMoving(std::move(pTiles)) {}
 	};
 
-	return std::make_shared<CDecodeJob>(pStorage, pPath, Blank);
+	return std::make_shared<CDecodeJob>(pStorage, pPath, Blank, std::move(pMoving));
 }
 
 void CEntityAtlasQueue::PrepareSource(CImageInfo &Source)

@@ -11,23 +11,16 @@
 
 #include <windows.h>
 
-// dcomp.h 依赖 d2d1_1.h 里的 D2D 类型，且自身不受 WIN32_LEAN_AND_MEAN 保护，
-// 必须先于 dcomp.h 引入；顺序写错会得到一堆「IDCompositionDevice 未声明」。
-// 注意：这些头文件要求编译目标 >= Win8，但**运行时不要求**——d3d11.dll 和
-// dcomp.dll 一律动态加载，Win7 上加载失败就退回 D2D1 HwndRenderTarget。
+// 渲染后端与安装器共用同一套 D3D11/DComp + D2D1 软件回退实现。
+#include "../ui/self_drawn_window.h"
+
 #include <commctrl.h>
-#include <d2d1.h>
-#include <d2d1_1.h>
-#include <d3d11.h>
-#include <dcomp.h>
 #include <dwmapi.h>
 #include <dwrite.h>
-#include <dxgi1_2.h>
 #include <shellapi.h>
 #include <wincodec.h>
 #include <windowsx.h>
 #include <winver.h>
-#include <wrl/client.h>
 
 #include <algorithm>
 #include <atomic>
@@ -96,38 +89,9 @@ namespace
 		bool m_ThemeFromDark = false;
 		double m_ThemeAnimStart = 0.0;
 		double m_StartTick = 0.0;
-		ComPtr<ID2D1Factory> m_pFactory;
-		ComPtr<ID2D1Factory1> m_pFactory1;
 		ComPtr<IDWriteFactory> m_pWrite;
-		// 渲染后端二选一：
-		//   HARDWARE = D3D11 + DXGI 交换链 + DirectComposition（Win8+，跑满刷新率）
-		//   SOFTWARE = D2D1 HwndRenderTarget + WM_PAINT（Win7 兜底，同样能跑）
-		// Win7 上 d3d11/dcomp 可以加载，但 CreateSwapChainForComposition 会失败，
-		// 所以两套都保留，运行时探测决定走哪条。
-		enum class EBackend
-		{
-			NONE,
-			HARDWARE,
-			SOFTWARE,
-		};
-		EBackend m_Backend = EBackend::NONE;
-		// 调试开关：跳过硬件探测，直接走软件路径。
-		bool m_ForceSoftware = false;
-		// 两条后端都建不起来时置位：此时不能再按帧泵反复尝试，否则空转烧 CPU。
-		bool m_BackendFailed = false;
-		ComPtr<ID3D11Device> m_pDevice;
-		ComPtr<IDXGISwapChain1> m_pSwapChain;
-		// DXGI 的帧延迟等待句柄：有它就能在 Present 前先等一个空槽，
-		// 窗口被遮挡时 DWM 不消费帧，这里直接跳过而不会把消息循环卡死。
-		// 句柄归交换链所有，不能 CloseHandle；Win8 上没有，退回 Present(1,0)。
-		HANDLE m_pFrameLatency = nullptr;
-		ComPtr<IDCompositionDevice> m_pCompDevice;
-		ComPtr<IDCompositionTarget> m_pCompTarget;
-		ComPtr<IDCompositionVisual> m_pCompVisual;
-		ComPtr<ID2D1DeviceContext> m_pContext;
-		ComPtr<ID2D1Bitmap1> m_pBackBuffer;
-		// 软件后端的目标（Win7）。
-		ComPtr<ID2D1HwndRenderTarget> m_pSoftTarget;
+		// 主窗口呈现由 QmSelfDrawn::CWindowBackend 统一负责，这里只保留页面资源。
+		unsigned long long m_RenderGeneration = 0;
 		ComPtr<ID2D1Bitmap> m_pArtwork;
 		// 扩散遮罩：只烘焙「静态底图」，进度条/文字等动态内容每帧照常重画，
 		// 否则动画期间进度条会被冻住（旧实现就是把它一起烘焙进位图了）。
@@ -173,6 +137,7 @@ namespace
 	};
 
 	SState g_State;
+	QmSelfDrawn::CWindowBackend g_Backend;
 
 	// 状态文字由解压线程写入，界面线程落笔。用自绘而不是 STATIC 子控件：
 	// 子窗口画不进扩散动画的裁剪层，切主题时会整块闪一下。
@@ -255,35 +220,17 @@ namespace
 		g_State.m_Layouts.clear();
 	}
 
-	// 只清硬件后端资源，供「硬件创建失败 → 退软件」这条路径复用。
-	void ResetHardwareResources()
+	// 目标/DPI/尺寸变化或设备丢失后，丢弃所有绑定旧目标的页面资源。
+	void ResetUserGraphicsResources()
 	{
-		if(g_State.m_pContext)
-			g_State.m_pContext->SetTarget(nullptr);
-		g_State.m_pBackBuffer.Reset();
-		g_State.m_pContext.Reset();
-		g_State.m_pCompVisual.Reset();
-		g_State.m_pCompTarget.Reset();
-		g_State.m_pCompDevice.Reset();
-		g_State.m_pSwapChain.Reset();
-		g_State.m_pFrameLatency = nullptr;
-		g_State.m_pDevice.Reset();
-		g_State.m_apMask[0].Reset();
-		g_State.m_apMask[1].Reset();
-		g_State.m_MaskReady[0] = false;
-		g_State.m_MaskReady[1] = false;
-	}
-
-	// 设备丢失/交换链失效时整体丢弃，下一帧 EnsureTarget 会重建。
-	void DiscardDeviceResources()
-	{
-		ResetHardwareResources();
-		g_State.m_pSoftTarget.Reset();
-		g_State.m_Backend = SState::EBackend::NONE;
 		ResetBrushes();
 		g_State.m_pArtwork.Reset();
 		g_State.m_apHero[0].Reset();
 		g_State.m_apHero[1].Reset();
+		g_State.m_apMask[0].Reset();
+		g_State.m_apMask[1].Reset();
+		g_State.m_MaskReady[0] = false;
+		g_State.m_MaskReady[1] = false;
 	}
 
 	void Fill(ID2D1RenderTarget *pTarget, D2D1_RECT_F Rect, UINT32 Rgb, float Radius = 0)
@@ -459,176 +406,6 @@ namespace
 		RedrawWindow(g_State.m_Window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
 	}
 
-	// 建 D3D11 设备 + DXGI 交换链 + DirectComposition 可视化树，再把 D2D1.1
-	// 设备上下文挂到交换链后缓冲上。
-	bool CreateBackBufferBitmap();
-
-	// Win8+ 才有的入口全部动态解析。Win7 上 d3d11.dll/dcomp.dll 里这些导出
-	// 要么不存在要么调用即失败，静态导入会让整个 exe 起不来，所以一律 GetProcAddress。
-	struct SHardwareApi
-	{
-		decltype(&::D3D11CreateDevice) m_pD3D11CreateDevice = nullptr;
-		decltype(&::DCompositionCreateDevice) m_pDCompositionCreateDevice = nullptr;
-		decltype(&::CreateDXGIFactory1) m_pCreateDXGIFactory1 = nullptr;
-		bool m_Available = false;
-
-		bool Load()
-		{
-			if(m_Available)
-				return true;
-			const HMODULE D3d11 = LoadLibraryW(L"d3d11.dll");
-			const HMODULE Dcomp = LoadLibraryW(L"dcomp.dll");
-			const HMODULE Dxgi = LoadLibraryW(L"dxgi.dll");
-			if(D3d11 == nullptr || Dcomp == nullptr || Dxgi == nullptr)
-				return false;
-			m_pD3D11CreateDevice = reinterpret_cast<decltype(m_pD3D11CreateDevice)>(GetProcAddress(D3d11, "D3D11CreateDevice"));
-			m_pDCompositionCreateDevice = reinterpret_cast<decltype(m_pDCompositionCreateDevice)>(GetProcAddress(Dcomp, "DCompositionCreateDevice"));
-			m_pCreateDXGIFactory1 = reinterpret_cast<decltype(m_pCreateDXGIFactory1)>(GetProcAddress(Dxgi, "CreateDXGIFactory1"));
-			m_Available = m_pD3D11CreateDevice != nullptr && m_pDCompositionCreateDevice != nullptr && m_pCreateDXGIFactory1 != nullptr;
-			return m_Available;
-		}
-	};
-
-	SHardwareApi g_HardwareApi;
-
-	// 建 D3D11 设备 + DXGI 交换链 + DirectComposition 可视化树，再把 D2D1.1
-	// 设备上下文挂到交换链后缓冲上。失败返回 false，调用方退回软件渲染。
-	bool CreateSwapChainBackend()
-	{
-		if(!g_HardwareApi.Load() || !g_State.m_pFactory1)
-			return false;
-		RECT Rect{};
-		GetClientRect(g_State.m_Window, &Rect);
-		const UINT Width = static_cast<UINT>(std::max<LONG>(Rect.right - Rect.left, 1));
-		const UINT Height = static_cast<UINT>(std::max<LONG>(Rect.bottom - Rect.top, 1));
-
-		const D3D_FEATURE_LEVEL aLevels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
-		UINT Flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-		D3D_FEATURE_LEVEL Level = D3D_FEATURE_LEVEL_10_0;
-		HRESULT Result = g_HardwareApi.m_pD3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, Flags, aLevels, static_cast<UINT>(std::size(aLevels)), D3D11_SDK_VERSION, &g_State.m_pDevice, &Level, nullptr);
-		if(FAILED(Result))
-		{
-			// 没独显/远程桌面等场景退回 WARP，保证界面还在。
-			Result = g_HardwareApi.m_pD3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, Flags, aLevels, static_cast<UINT>(std::size(aLevels)), D3D11_SDK_VERSION, &g_State.m_pDevice, &Level, nullptr);
-			if(FAILED(Result))
-				return false;
-		}
-
-		ComPtr<IDXGIDevice> pDxgiDevice;
-		if(FAILED(g_State.m_pDevice.As(&pDxgiDevice)))
-			return false;
-		ComPtr<IDXGIAdapter> pAdapter;
-		if(FAILED(pDxgiDevice->GetAdapter(&pAdapter)))
-			return false;
-		ComPtr<IDXGIFactory2> pFactory;
-		if(FAILED(pAdapter->GetParent(IID_PPV_ARGS(&pFactory))))
-			return false;
-
-		DXGI_SWAP_CHAIN_DESC1 Desc{};
-		Desc.Width = Width;
-		Desc.Height = Height;
-		Desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-		Desc.SampleDesc.Count = 1;
-		Desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-		Desc.BufferCount = 2;
-		Desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
-		Desc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
-		// Win8.1+ 支持帧延迟等待对象：拿到它就能做到「等一个空槽再画」，
-		// 窗口被遮挡/息屏时不会阻塞在 Present 里把整个界面卡死。
-		Desc.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
-		if(FAILED(pFactory->CreateSwapChainForComposition(g_State.m_pDevice.Get(), &Desc, nullptr, &g_State.m_pSwapChain)))
-		{
-			// Win8 等老系统不认这个标志，退回普通交换链（Present(1,0) 跟垂直同步）。
-			Desc.Flags = 0;
-			if(FAILED(pFactory->CreateSwapChainForComposition(g_State.m_pDevice.Get(), &Desc, nullptr, &g_State.m_pSwapChain)))
-				return false;
-		}
-		else
-		{
-			ComPtr<IDXGISwapChain2> pSwapChain2;
-			if(SUCCEEDED(g_State.m_pSwapChain.As(&pSwapChain2)) && SUCCEEDED(pSwapChain2->SetMaximumFrameLatency(1)))
-				g_State.m_pFrameLatency = pSwapChain2->GetFrameLatencyWaitableObject();
-		}
-
-		if(FAILED(g_HardwareApi.m_pDCompositionCreateDevice(pDxgiDevice.Get(), IID_PPV_ARGS(&g_State.m_pCompDevice))))
-			return false;
-		if(FAILED(g_State.m_pCompDevice->CreateTargetForHwnd(g_State.m_Window, TRUE, &g_State.m_pCompTarget)))
-			return false;
-		if(FAILED(g_State.m_pCompDevice->CreateVisual(&g_State.m_pCompVisual)))
-			return false;
-		if(FAILED(g_State.m_pCompVisual->SetContent(g_State.m_pSwapChain.Get())))
-			return false;
-		if(FAILED(g_State.m_pCompTarget->SetRoot(g_State.m_pCompVisual.Get())))
-			return false;
-		if(FAILED(g_State.m_pCompDevice->Commit()))
-			return false;
-
-		ComPtr<ID2D1Device> pD2dDevice;
-		if(FAILED(g_State.m_pFactory1->CreateDevice(pDxgiDevice.Get(), &pD2dDevice)))
-			return false;
-		if(FAILED(pD2dDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &g_State.m_pContext)))
-			return false;
-		g_State.m_pContext->SetDpi(static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
-
-		if(!CreateBackBufferBitmap())
-			return false;
-		return true;
-	}
-
-	// 把后缓冲包成 D2D 位图并设为上下文目标。窗口尺寸变化后要重建。
-	bool CreateBackBufferBitmap()
-	{
-		if(!g_State.m_pSwapChain || !g_State.m_pContext)
-			return false;
-		ComPtr<IDXGISurface> pSurface;
-		if(FAILED(g_State.m_pSwapChain->GetBuffer(0, IID_PPV_ARGS(&pSurface))))
-			return false;
-		const D2D1_BITMAP_PROPERTIES1 Props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-			D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
-		g_State.m_pBackBuffer.Reset();
-		if(FAILED(g_State.m_pContext->CreateBitmapFromDxgiSurface(pSurface.Get(), &Props, &g_State.m_pBackBuffer)))
-			return false;
-		g_State.m_pContext->SetTarget(g_State.m_pBackBuffer.Get());
-		return true;
-	}
-
-	// 尺寸变化后重建后端目标。硬件路径 ResizeBuffers，软件路径 Resize。
-	void ResizeBackend()
-	{
-		// 遮罩位图尺寸跟着窗口走，一律作废。
-		g_State.m_apMask[0].Reset();
-		g_State.m_apMask[1].Reset();
-		g_State.m_MaskReady[0] = false;
-		g_State.m_MaskReady[1] = false;
-
-		if(g_State.m_Backend == SState::EBackend::SOFTWARE)
-		{
-			if(g_State.m_pSoftTarget)
-			{
-				RECT Rect{};
-				GetClientRect(g_State.m_Window, &Rect);
-				g_State.m_pSoftTarget->Resize(D2D1::SizeU(static_cast<UINT32>(std::max<LONG>(Rect.right, 1)), static_cast<UINT32>(std::max<LONG>(Rect.bottom, 1))));
-			}
-			return;
-		}
-
-		if(!g_State.m_pSwapChain || !g_State.m_pContext)
-			return;
-		RECT Rect{};
-		GetClientRect(g_State.m_Window, &Rect);
-		const UINT Width = static_cast<UINT>(std::max<LONG>(Rect.right - Rect.left, 1));
-		const UINT Height = static_cast<UINT>(std::max<LONG>(Rect.bottom - Rect.top, 1));
-		g_State.m_pContext->SetTarget(nullptr);
-		g_State.m_pBackBuffer.Reset();
-		const UINT ResizeFlags = g_State.m_pFrameLatency != nullptr ? DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT : 0;
-		if(FAILED(g_State.m_pSwapChain->ResizeBuffers(2, Width, Height, DXGI_FORMAT_B8G8R8A8_UNORM, ResizeFlags)))
-		{
-			DiscardDeviceResources();
-			return;
-		}
-		CreateBackBufferBitmap();
-	}
-
 	// 左侧品牌图跟安装器共用同一张资源（RCDATA 102）。
 	void LoadArtwork(ID2D1RenderTarget *pTarget)
 	{
@@ -652,49 +429,6 @@ namespace
 			SUCCEEDED(pWic->CreateFormatConverter(&pConverter)) &&
 			SUCCEEDED(pConverter->Initialize(pFrame.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
 			pTarget->CreateBitmapFromWicBitmap(pConverter.Get(), nullptr, &g_State.m_pArtwork);
-	}
-
-	// Win7 兜底：只依赖基础 D2D1 工厂的 HwndRenderTarget。
-	// DXGI 交换链 + DirectComposition 不可用，所以直接走这条老路。
-	bool CreateSoftwareBackend()
-	{
-		RECT Rect{};
-		GetClientRect(g_State.m_Window, &Rect);
-		if(FAILED(g_State.m_pFactory->CreateHwndRenderTarget(D2D1::RenderTargetProperties(),
-			   D2D1::HwndRenderTargetProperties(g_State.m_Window, D2D1::SizeU(std::max<LONG>(Rect.right, 1), std::max<LONG>(Rect.bottom, 1))),
-			   &g_State.m_pSoftTarget)))
-			return false;
-		g_State.m_pSoftTarget->SetDpi(static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
-		g_State.m_Backend = SState::EBackend::SOFTWARE;
-		LoadArtwork(g_State.m_pSoftTarget.Get());
-		return true;
-	}
-
-	bool EnsureTarget()
-	{
-		if(g_State.m_Backend == SState::EBackend::HARDWARE && g_State.m_pContext)
-			return true;
-		if(g_State.m_Backend == SState::EBackend::SOFTWARE && g_State.m_pSoftTarget)
-			return true;
-		if(!g_State.m_pFactory)
-			return false;
-		// 先试硬件路径（Win8+），失败再退软件路径（Win7）。两套都失败才放弃。
-		if(!g_State.m_ForceSoftware && CreateSwapChainBackend())
-		{
-			g_State.m_Backend = SState::EBackend::HARDWARE;
-			g_State.m_BackendFailed = false;
-			LoadArtwork(g_State.m_pContext.Get());
-			return true;
-		}
-		ResetHardwareResources();
-		if(CreateSoftwareBackend())
-		{
-			g_State.m_BackendFailed = false;
-			return true;
-		}
-		// 硬件与软件两条路都失败：记下来，帧泵不再空转重试（等消息驱动）。
-		g_State.m_BackendFailed = true;
-		return false;
 	}
 
 	void PaintWindowButton(ID2D1RenderTarget *pTarget, D2D1_RECT_F Rect, int Index, const STheme &Theme)
@@ -774,7 +508,7 @@ namespace
 		const HWND Window = g_State.m_Window;
 		if(Window == nullptr || !IsWindowVisible(Window) || IsIconic(Window))
 			return false;
-		if(g_State.m_BackendFailed)
+		if(g_Backend.Failed())
 			return false;
 		if(g_State.m_ThemeAnimating)
 			return true;
@@ -900,7 +634,8 @@ namespace
 	// 每帧照常重画，所以切换主题时进度条不会冻住。
 	bool RenderMaskToBitmap(int Slot, bool Dark)
 	{
-		if(!g_State.m_pContext)
+		ID2D1DeviceContext *pContext = g_Backend.DeviceContext();
+		if(!pContext)
 			return false;
 		if(!g_State.m_apMask[Slot])
 		{
@@ -909,14 +644,13 @@ namespace
 			const D2D1_SIZE_U Size = D2D1::SizeU(static_cast<UINT32>(std::max<LONG>(Rect.right, 1)), static_cast<UINT32>(std::max<LONG>(Rect.bottom, 1)));
 			const D2D1_BITMAP_PROPERTIES1 Props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET,
 				D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
-			if(FAILED(g_State.m_pContext->CreateBitmap(Size, nullptr, 0, &Props, &g_State.m_apMask[Slot])))
+			if(FAILED(pContext->CreateBitmap(Size, nullptr, 0, &Props, &g_State.m_apMask[Slot])))
 				return false;
 		}
-		g_State.m_pContext->SetTarget(g_State.m_apMask[Slot].Get());
-		g_State.m_pContext->BeginDraw();
-		PaintStatic(g_State.m_pContext.Get(), Dark);
-		const HRESULT Result = g_State.m_pContext->EndDraw();
-		g_State.m_pContext->SetTarget(g_State.m_pBackBuffer.Get());
+		pContext->SetTarget(g_State.m_apMask[Slot].Get());
+		pContext->BeginDraw();
+		PaintStatic(pContext, Dark);
+		const HRESULT Result = pContext->EndDraw();
 		if(FAILED(Result))
 			return false;
 		g_State.m_MaskReady[Slot] = true;
@@ -947,7 +681,7 @@ namespace
 		// 圆形裁剪贴新主题静态层。软件后端没有 D2D1.1 的 layer 优化，
 		// 但 ID2D1RenderTarget::PushLayer 两边都支持，代码可以共用。
 		ComPtr<ID2D1EllipseGeometry> pReveal;
-		if(SUCCEEDED(g_State.m_pFactory->CreateEllipseGeometry(D2D1::Ellipse({CenterX, CenterY}, Radius, Radius), &pReveal)))
+		if(SUCCEEDED(g_Backend.Factory()->CreateEllipseGeometry(D2D1::Ellipse({CenterX, CenterY}, Radius, Radius), &pReveal)))
 		{
 			if(!g_State.m_pLayer)
 				pTarget->CreateLayer(nullptr, &g_State.m_pLayer);
@@ -987,81 +721,36 @@ namespace
 		}
 	}
 
-	// 硬件后端出帧。返回 false 表示本拍被跳过（没有空槽）或设备已重建。
-	bool RenderFrameHardware()
+	void PaintFrame(void *, ID2D1RenderTarget *pTarget, bool Hardware)
 	{
-		ID2D1DeviceContext *pTarget = g_State.m_pContext.Get();
+		(void)Hardware;
 		if(g_State.m_ThemeAnimating)
+			PaintRevealFrame(pTarget, Hardware);
+		else
+			PaintScene(pTarget, g_State.m_Dark);
+	}
+
+	void RenderFrame()
+	{
+		if(!g_Backend.EnsureTarget())
+			return;
+		const unsigned long long Generation = g_Backend.Generation();
+		if(Generation != g_State.m_RenderGeneration)
+		{
+			ResetUserGraphicsResources();
+			g_State.m_RenderGeneration = Generation;
+		}
+		LoadArtwork(g_Backend.Target());
+		if(g_State.m_ThemeAnimating && g_Backend.Hardware())
 		{
 			if(!g_State.m_MaskReady[g_State.m_ThemeFromDark ? 1 : 0])
 				RenderMaskToBitmap(g_State.m_ThemeFromDark ? 1 : 0, g_State.m_ThemeFromDark);
 			if(!g_State.m_MaskReady[g_State.m_Dark ? 1 : 0])
 				RenderMaskToBitmap(g_State.m_Dark ? 1 : 0, g_State.m_Dark);
 		}
-
-		// 先等一个空槽：窗口被遮挡、息屏或远程会话降频时，DWM 不再消费帧，
-		// 没有这一步 Present 会一直阻塞，整个消息循环跟着冻住。
-		// 超时只跳过本拍，界面依然能响应关闭/拖动。
-		if(g_State.m_pFrameLatency != nullptr && WaitForSingleObject(g_State.m_pFrameLatency, 30) != WAIT_OBJECT_0)
-			return false;
-
-		pTarget->SetTarget(g_State.m_pBackBuffer.Get());
-		pTarget->BeginDraw();
-		if(g_State.m_ThemeAnimating)
-			PaintRevealFrame(pTarget, true);
-		else
-			PaintScene(pTarget, g_State.m_Dark);
-		if(FAILED(pTarget->EndDraw()))
-		{
-			DiscardDeviceResources();
-			return false;
-		}
-		// Present(1, 0) 会阻塞到垂直同步。调用方必须保证此时没有别的帧在等，
-		// 否则队列会越积越多，动画看起来像卡住。
-		// 始终按垂直同步提交：帧率锁定刷新率，不会空转烧 GPU。
-		// 上面已经等过空槽，所以这里最多只等一拍的垂直同步。
-		if(FAILED(g_State.m_pSwapChain->Present(1, 0)))
-		{
-			DiscardDeviceResources();
-			return false;
-		}
-		return true;
-	}
-
-	// 软件后端出帧（Win7）：画到 HwndRenderTarget。
-	// 这里没有交换链可以靠垂直同步自节拍，改用 DwmFlush 等下一次桌面合成，
-	// 否则帧泵会以 CPU 极限速度空转。
-	void RenderFrameSoftware()
-	{
-		ID2D1HwndRenderTarget *pTarget = g_State.m_pSoftTarget.Get();
-		pTarget->BeginDraw();
-		if(g_State.m_ThemeAnimating)
-			PaintRevealFrame(pTarget, false);
-		else
-			PaintScene(pTarget, g_State.m_Dark);
-		if(pTarget->EndDraw() == D2DERR_RECREATE_TARGET)
-		{
-			DiscardDeviceResources();
-			return;
-		}
-		DwmFlush();
-	}
-
-	void RenderFrame()
-	{
-		if(!EnsureTarget())
-			return;
-		if(g_State.m_Backend == SState::EBackend::HARDWARE)
-		{
-			// 没有空槽被跳过的那一拍不算帧，否则遮挡时帧率会虚高。
-			if(RenderFrameHardware())
-				TickFps();
-		}
-		else
-		{
-			RenderFrameSoftware();
+		// 没有空槽被跳过的那一拍不算帧，否则遮挡时帧率会虚高。
+		if(g_Backend.Render(PaintFrame, nullptr))
 			TickFps();
-		}
 	}
 
 	int HitTestButton(int X, int Y)
@@ -1161,24 +850,16 @@ namespace
 			g_State.m_Dpi = HIWORD(wParam);
 			const auto *pRect = reinterpret_cast<RECT *>(lParam);
 			SetWindowPos(hWnd, nullptr, pRect->left, pRect->top, pRect->right - pRect->left, pRect->bottom - pRect->top, SWP_NOZORDER | SWP_NOACTIVATE);
-			// DPI 变了，遮罩位图与文字排版全部失效，必须整体重建。
-			ResetBrushes();
-			g_State.m_apMask[0].Reset();
-			g_State.m_apMask[1].Reset();
-			g_State.m_MaskReady[0] = false;
-			g_State.m_MaskReady[1] = false;
-			if(g_State.m_pContext)
-				g_State.m_pContext->SetDpi(static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
-			if(g_State.m_pSoftTarget)
-				g_State.m_pSoftTarget->SetDpi(static_cast<float>(g_State.m_Dpi), static_cast<float>(g_State.m_Dpi));
-			ResizeBackend();
+			// DPI 变了，遮罩位图与文字排版全部失效：Generation 递增后 RenderFrame 统一重建。
+			g_Backend.SetDpi(g_State.m_Dpi);
+			g_Backend.Resize();
 			RenderFrame();
 			return 0;
 		}
 		case WM_SIZE:
 			if(wParam != SIZE_MINIMIZED)
 			{
-				ResizeBackend();
+				g_Backend.Resize();
 				RenderFrame();
 			}
 			return 0;
@@ -1195,7 +876,7 @@ namespace
 			DestroyWindow(hWnd);
 			return 0;
 		case WM_QUERYENDSESSION:
-			return FALSE;
+			return g_State.m_Writing ? FALSE : TRUE;
 		case WM_DESTROY:
 			g_State.m_Window = nullptr;
 			PostQuitMessage(0);
@@ -1221,31 +902,26 @@ namespace
 
 	bool CreateInfrastructure(void *pInstance)
 	{
-		const auto Instance = static_cast<HINSTANCE>(pInstance);
+		(void)pInstance;
 		const HRESULT ComResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 		if(FAILED(ComResult) && ComResult != RPC_E_CHANGED_MODE)
 			return false;
 		INITCOMMONCONTROLSEX Controls{sizeof(Controls), ICC_STANDARD_CLASSES};
 		InitCommonControlsEx(&Controls);
-		// 硬件后端需要 D2D1.1 工厂；未安装 Win7 平台更新时只创建基础工厂，
-		// 仍可运行 HwndRenderTarget 软件后端，不能因为 D2D1.1 缺失而整窗失败。
-		D2D1_FACTORY_OPTIONS Options{};
-		if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &Options, reinterpret_cast<void **>(g_State.m_pFactory1.GetAddressOf()))))
-		{
-			if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), &Options, reinterpret_cast<void **>(g_State.m_pFactory.GetAddressOf()))))
-				return false;
-		}
-		else
-		{
-			g_State.m_pFactory1.As(&g_State.m_pFactory);
-		}
 		if(FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown **>(g_State.m_pWrite.GetAddressOf()))))
+			return false;
+		return true;
+	}
+
+	bool CreateDrawingResources()
+	{
+		ID2D1Factory *pFactory = g_Backend.Factory();
+		if(pFactory == nullptr)
 			return false;
 		D2D1_STROKE_STYLE_PROPERTIES StrokeProperties = D2D1::StrokeStyleProperties();
 		StrokeProperties.startCap = D2D1_CAP_STYLE_ROUND;
 		StrokeProperties.endCap = D2D1_CAP_STYLE_ROUND;
-		g_State.m_pFactory->CreateStrokeStyle(StrokeProperties, nullptr, 0, &g_State.m_pRound);
-		(void)Instance;
+		pFactory->CreateStrokeStyle(StrokeProperties, nullptr, 0, &g_State.m_pRound);
 		return true;
 	}
 }
@@ -1303,6 +979,13 @@ namespace QmUpdateUi
 			if(!Window)
 				return nullptr;
 			g_State.m_Window = Window;
+			g_State.m_RenderGeneration = 0;
+			if(!g_Backend.Init(Window, g_State.m_Dpi) || !CreateDrawingResources())
+			{
+				DestroyWindow(Window);
+				g_State.m_Window = nullptr;
+				return nullptr;
+			}
 			ReadTheme();
 
 			if(pStatus != nullptr)
@@ -1450,7 +1133,7 @@ namespace QmUpdateUi
 
 	void ForceSoftwareBackend(bool Force)
 	{
-		g_State.m_ForceSoftware = Force;
+		g_Backend.ForceSoftware(Force);
 	}
 
 	void RunDemo(void *pInstance, const wchar_t *pVersion, bool English)

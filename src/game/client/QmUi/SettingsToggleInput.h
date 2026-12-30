@@ -18,13 +18,13 @@ inline const char *SettingsToggleDescription(const SSettingsToggleEntry &Entry, 
 	return Entry.m_pTooltip;
 }
 
-// 复选框先用配置地址绑定命令，再覆盖同一控件的说明。独立控件 ID 也保留绑定。
-template<typename TUi, typename TCheckbox>
+// 开关行先用配置地址绑定命令，再覆盖同一控件的说明。独立控件 ID 也保留绑定。
+template<typename TUi, typename TToggle>
 bool DoSettingsToggleRow(TUi &Ui, const SSettingsToggleEntry &Entry, const CUIRect &Row, const char *pOverride,
-	bool ProcessInput, bool Collecting, TCheckbox Checkbox)
+	bool ProcessInput, bool Collecting, TToggle Toggle)
 {
 	const void *pId = Entry.m_pId != nullptr ? Entry.m_pId : Entry.m_pValue;
-	const bool Clicked = Checkbox(pId, Entry.m_pValue, SettingsToggleEntryValue(Entry), pOverride == nullptr);
+	const bool Clicked = Toggle(pId, Entry.m_pValue, SettingsToggleEntryValue(Entry), pOverride == nullptr);
 	if(!Collecting && !Ui.RenderOnly() && (pOverride || Entry.m_pTooltip) && Ui.MouseHovered(&Row))
 	{
 		if(const char *pDescription = SettingsToggleDescription(Entry, pOverride))

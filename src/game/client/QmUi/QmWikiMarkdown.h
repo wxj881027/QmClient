@@ -67,7 +67,7 @@ struct SWikiBlock
 class CWikiMarkdown
 {
 public:
-	// 解析整篇文档；失败时清空结果并返回 false（当前只在空文档时发生）。
+	// 失败时清空结果并返回 false（当前只在空文档时发生）。
 	bool Parse(const char *pMarkdown);
 	const std::vector<SWikiBlock> &Blocks() const { return m_vBlocks; }
 	// 文档第一个一级标题，没有则为空。

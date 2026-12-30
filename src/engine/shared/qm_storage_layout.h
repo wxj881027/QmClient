@@ -70,6 +70,9 @@ namespace qm_storage
 	inline constexpr const char *BROADCAST_CACHE_FILE = "qmclient/cache/remote/broadcast.json";
 	inline constexpr const char *NEWS_CACHE_FILE = "qmclient/cache/remote/news.json";
 	inline constexpr const char *SPONSORS_CACHE_FILE = "qmclient/cache/remote/sponsors.json";
+	// Rank 1 回放索引（watchable.jsonl）：正文与校验元数据（远端 Last-Modified + sha256）。
+	inline constexpr const char *WATCHABLE_MANIFEST_CACHE_FILE = "qmclient/cache/remote/watchable.jsonl";
+	inline constexpr const char *WATCHABLE_MANIFEST_META_FILE = "qmclient/cache/remote/watchable.meta";
 	inline constexpr const char *WORD_FILTER_CACHE_FILE = "qmclient/cache/remote/public_word_filter.txt";
 	inline constexpr const char *WORKSHOP_AUTHOR_CACHE_FILE = "qmclient/state/workshop/local_asset_authors.json";
 	inline constexpr const char *FRIEND_LAST_SEEN_CACHE_FILE = "qmclient/cache/social/friend_last_seen.json";

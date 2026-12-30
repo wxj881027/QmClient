@@ -13,6 +13,7 @@ static SLocalActorFrame MakeFrame(int Tick)
 	Frame.m_VelY = -256;
 	Frame.m_Angle = 42;
 	Frame.m_Direction = -1;
+	Frame.m_Jumped = 3; // 跳跃键 + 二段跳判定
 	Frame.m_Weapon = 1; // 手枪
 	Frame.m_AttackTick = Tick - 10;
 	return Frame;
@@ -30,6 +31,7 @@ TEST(QmLocalWorldFrame, CarriesTheRecordedStateIntoTheGhostFormat)
 	EXPECT_EQ(Obj.m_VelY, -256);
 	EXPECT_EQ(Obj.m_Angle, 42);
 	EXPECT_EQ(Obj.m_Direction, -1);
+	EXPECT_EQ(Obj.m_Jumped, 3);
 	EXPECT_EQ(Obj.m_Weapon, 1);
 	EXPECT_EQ(Obj.m_AttackTick, 1224);
 }

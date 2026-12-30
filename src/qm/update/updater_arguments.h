@@ -183,10 +183,16 @@ namespace QmUpdate
 		bool Matched = false;
 		if(Arguments.m_Setup)
 		{
-			Matched = Package.filename() == L"QmClient-Setup-" + Session + L".exe" &&
-				  PackageSignature.filename() == L"QmClient-Setup.exe.sig." + Session + L".tmp" &&
-				  Manifest.filename() == L"QmClient-windows-setup-update.json." + Session + L".tmp" &&
-				  ManifestSignature.filename() == L"QmClient-windows-setup-update.json.sig." + Session + L".tmp";
+			if(Package.filename() == L"QmClient-Setup-" + Session + L".exe")
+			{
+				const bool X64 = PackageSignature.filename() == L"QmClient-Setup.exe.sig." + Session + L".tmp" &&
+						 Manifest.filename() == L"QmClient-windows-setup-update.json." + Session + L".tmp" &&
+						 ManifestSignature.filename() == L"QmClient-windows-setup-update.json.sig." + Session + L".tmp";
+				const bool Arm64 = PackageSignature.filename() == L"QmClient-Setup-arm64.exe.sig." + Session + L".tmp" &&
+						   Manifest.filename() == L"QmClient-windows-setup-arm64-update.json." + Session + L".tmp" &&
+						   ManifestSignature.filename() == L"QmClient-windows-setup-arm64-update.json.sig." + Session + L".tmp";
+				Matched = X64 || Arm64;
+			}
 		}
 		else
 			for(const auto &Names : {std::pair{L"QmClient-windows.zip", L"QmClient-windows-update.json"},

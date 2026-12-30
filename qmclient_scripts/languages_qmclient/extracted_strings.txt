@@ -225,6 +225,7 @@ Add function
 Add Item
 Add keyframe
 Add latency for antiping (0 to disable)
+Add marker
 Add one
 Add options below
 Add or update a bind wheel
@@ -244,11 +245,11 @@ Additional headers for register endpoint, comma-separated "header:value" pairs
 Address
 Address to bind the external console. Anything other than "localhost" is dangerous.
 Adds a specific war entry
-Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 Adds default chat binds
 Adds dummy key, hammer, control and copy status to the HUD, plus your own bind status list.
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 Adjust DDNet gameplay indicators and assists
 Adjust DDRace-specific HUD indicators
@@ -316,7 +317,6 @@ Allow other clients to identify QmClient
 Allow voting to kick players
 Allow voting to move players to spectators
 Allow voting to pause players (instead of moving to spectators)
-Allows maps to render with more detail
 Alpha
 Already first (none is the fixed fallback group)
 Already last
@@ -371,6 +371,7 @@ Append saved word list chunk
 Append to log file instead of overwriting
 Apple
 Apple capsule
+Application scope
 Applied to %d same-family part(s).
 Applies an animated rainbow color to selected elements such as nameplates or the hook.
 Applies the current season's theme in its daytime version
@@ -608,7 +609,6 @@ Ban time after being voted kicked (in minutes, 0 = kick only, no ban)
 Bar
 Bar: a thin vertical line between characters
 Base path for HTTPS map download URLs to clients
-Base prediction margin
 Basic
 Batch render (%d)
 Be nice.
@@ -887,7 +887,6 @@ Choose a position, then adjust width and size; the preview card shows the result
 Choose a preset, or Custom to enter width and height. Follow window uses the current render size.
 Choose a profile
 Choose a screen position and font size, then check the preview card for wrapping.
-Choose a target and turn on the effects you want. Each target keeps its own settings.
 Choose a target, then set its color; entity lasers can follow team colors.
 Choose an asset
 Choose clan
@@ -895,7 +894,6 @@ Choose colors for weapons and entity lasers
 Choose country flag
 Choose default eyes when joining a server
 Choose export name first.
-Choose flag
 Choose folder
 Choose Follow Tee, Dynamic Island, or both for the switch countdown.
 Choose how much to reduce prediction while frozen and whether to predict other players during the freeze.
@@ -1008,6 +1006,7 @@ Collapse all clans
 Collapse console
 Collapse settings sidebar to an icon-only rail
 Collapse sidebar
+Collapse the server browser communities filter card
 Collect CP %d before teleporting
 Collects the remaining DDNet client preferences that do not belong to other cards.
 Collision hitbox
@@ -1254,6 +1253,7 @@ Could not read the lyrics file. Retrying…
 Could not read the map file.
 Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
+Could not save preset. Filter text is invalid or preset storage is full.
 Could not save title credential
 Could not save touch controls to file. See local console for details.
 Could not slice or save the replay.
@@ -1336,6 +1336,7 @@ Customize laser shape and effects
 Customize QmClient visuals and effects
 Customize the position jump hint
 Customize vote display and interaction
+Customizes the practice menu HUD and its trigger key. Normal practice shows the common entries; fast practice adds its own entries.
 Custom…
 Cut points can only land on keyframes. Smaller values add more cut points and larger files; 0 uses the encoder default.
 Cycle custom Tee hue
@@ -1408,11 +1409,12 @@ Deep freeze
 Deep freeze opacity
 Deep freeze tile outline color
 Deep freeze tile outline width
+Deep freeze/Unfreeze
 Deep unfreeze
 Deep unfreeze opacity
 Deep unfreeze tile outline color
 Deep unfreeze tile outline width
-Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom)
+Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom, 4=PF)
 DeepL API
 DeepL API Key (free keys end with :fx)
 DeepL API quota depends on your subscription. Get an API key at deepl.com.
@@ -1454,7 +1456,6 @@ Delete demo
 Delete entry
 Delete folder
 Delete group
-Delete identity
 Delete screenshot
 Delete selected
 Delete selected items
@@ -1520,6 +1521,7 @@ Disable blending for fully opaque untextured quad layers; 0 = always blend
 Disable client-initiated self-kill (K key / kill command)
 Disable clipping
 Disable fast practice mode
+Disable invincibility
 Disabled
 Disabling system messages also hides server warnings.
 Disagree
@@ -1587,6 +1589,7 @@ Double-click to rename
 Double-tap the bound key within 400 ms to send the current lyric to public chat
 Download
 Download "%s"?
+Download available client updates automatically
 Download community skins
 Download DDStats skins (including unapproved skins)
 Download failed
@@ -1596,6 +1599,8 @@ Download skins
 Download skins immediately from cl_skin_download_url
 Download the rank 1 demo for this map
 Download update
+Download updates automatically
+Download updates automatically is on · turn it off in Settings
 Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.
 Downloaded
 Downloaded "%s"
@@ -1766,7 +1771,6 @@ Edit
 Edit audio pack
 Edit camera
 Edit color
-Edit Entry
 Edit exceeds the 64 KiB limit by %zu bytes.
 Edit HUD
 Edit individual Tee 7 skin parts
@@ -1802,6 +1806,7 @@ Emoticons
 Empty command
 Empty lyrics received. Retrying…
 Empty slots still take space, so clear the ones you no longer use.
+Empty uses system proxy; e.g. http://127.0.0.1:7890
 enable
 Enable "Map progress bar" and choose its location: Standalone, Player stats or Dynamic Island. Enable "Show player stats HUD" for the Player stats location.
 Enable "Show unpredicted ghosts of other players", then tune the predicted and unpredicted ghost opacity.
@@ -1849,6 +1854,7 @@ Enable Dynamic Island
 Enable Dynamic Island HUD style
 Enable each element, then set its position and size; the HUD draws on top of the game world.
 Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
+Enable endless hook
 Enable enhanced laser effect (glow + pulse animation)
 Enable event triggers (server eye-emotes on holidays, client Christmas skin)
 Enable fast input for other players in Gores mode
@@ -1872,6 +1878,8 @@ Enable HUD notification bar
 Enable HUD rainbow colors
 Enable IME border
 Enable in-game touch controls
+Enable infinite jump
+Enable invincibility
 Enable Jelly Tee
 Enable keyboard shortcuts in replay player
 Enable LLM thinking mode (may increase response time)
@@ -1949,6 +1957,7 @@ Enable word filter list
 Enable Zen Mode
 Enable Zen mode
 Enable/disable infinite hook.
+Enable/Disable invincibility
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
@@ -1959,11 +1968,11 @@ Encoder used for export. Hardware encoders appear only when available.
 Encoding format
 End bounce
 End marker of replay slice
-Endless hook
 Endless hook has been activated
 Endless hook has been deactivated
 Endless hook indicator
 Endless hook indicator style (0=infinity symbol, 1=rainbow ring)
+Endless hook/Remove endless hook
 Endpoint
 Endpoint (optional)
 English font:
@@ -1986,6 +1995,8 @@ Enter solo split mode
 Enter the sponsor code, press Redeem, then write the title and press Save. Tick "Only show with this nickname" to bind it to one nickname.
 Enter Username
 Enter your sponsor code
+Enter/Exit fast practice
+Enter/Exit solo mode
 Entities
 Entities background color
 Entity assets
@@ -2031,6 +2042,7 @@ Example: /map adr3 to call vote for Adrenaline 3. This means that the map name m
 Example: A|B|C,D|E (C: main, D: dummy)
 Exchange (ProRes 422 HQ / MOV)
 Exclude
+Excluded from practice menu
 Execs itself
 Execute before connecting
 Execute files on key press/release
@@ -2174,6 +2186,7 @@ Filter out servers that require login
 Filter out servers with player country mismatch (ISO 3166-1 numeric)
 Filter out servers without friends
 Filter out spectators from player count
+Filter presets
 Filter sensitive words
 Filter the list by name, select the values to change back, then confirm before resetting.
 Filtered word console color
@@ -2257,7 +2270,6 @@ Font store
 Font store:
 Font weight:
 Fonts without CJK glyphs show fallback squares for Chinese text.
-For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
 for Gores
 For more info: /cmdlist
 Force a vote to yes/no
@@ -2271,8 +2283,9 @@ Forms
 Four IP addresses are already online
 FPM
 FPS
+FPS curve
 FPS only
-FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time, 4 FPS curve
 Fraction of players needed to pass a vote
 Frags
 Frame rate
@@ -2368,6 +2381,7 @@ Generated skin outline opacity
 Generated skin outline width
 Gently follow the camera
 Get all weapons
+Get/Remove all weapons
 Getting game info
 Getting server list from master server
 Ghost
@@ -2394,6 +2408,8 @@ Gives weapon with id i to you (all = -1, hammer = 0, gun = 1, shotgun = 2, grena
 Gives you as many jumps as you specify
 Gives you endless hook
 Gives you infinite jump
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
 Glitch
 Global card
 Global card ordering (format: stableId|tab|col|order; semicolon-separated)
@@ -2462,6 +2478,7 @@ Grenade
 Grenade explosion
 Grenade launch
 Grenade pickup
+Grenade/Remove grenade
 Ground jump
 Group color
 Group name
@@ -2593,6 +2610,7 @@ Hold left click for free camera
 Hold Shift to be more precise.
 Hold still
 Hold the wheel key to see the selection move; release it to run the highlighted slot.
+Hold to open the practice menu. Fast practice is a superset of the common practice entries.
 Hold to Zoom
 Hold to zoom out, release to restore.
 Hook
@@ -2719,6 +2737,7 @@ Include seconds in local time display
 Include Team 0
 Include Team 0 in the Gores team drown board
 Include the in-game HUD in the recording.
+Included in practice menu
 Incoming auto-translation mode (0=Only translate when not in target language, 1=Always translate)
 Incoming language
 Increase the scale if the pointer is hard to see; decrease it for a cleaner look.
@@ -2738,6 +2757,7 @@ Indicator size
 Indicator transparency
 Infinite extension
 Infinite hook for super players on/off.
+Infinite jump/Remove infinite jump
 Infinity symbol
 Info Messages
 Ingame controller mode
@@ -2765,6 +2785,7 @@ Input switch
 Insane
 Install a downloaded update when the client exits
 Install and apply
+Install and restart automatically when an update is ready
 Install downloaded updates when quitting
 Installed
 Installed - the cfg file is in your config folder
@@ -2835,6 +2856,7 @@ Jelly duration
 Jelly others
 Jelly strength
 Jetpack
+Jetpack/Remove jetpack
 Join
 Join a team before inviting another player
 Join a team to enable practice mode, which means you can use /r, but can't earn a rank.
@@ -2900,7 +2922,7 @@ Keys for moving, jumping, firing and hooking, plus camera zoom and visibility sh
 Keys for QmClient mode toggles and shortcuts such as solo split, zen mode, Gores, self-kill protection, ghost visibility, and screen drawing.
 Keys for your second tee: switching to it, making it jump, fire or hook, and copying your moves.
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
-Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
+Keys that open each built-in bind menu preset: identity, chat, assets, custom, and the practice menu.
 Keys that select each weapon and step to the next or previous one.
 Keyword
 Kick player
@@ -2942,6 +2964,7 @@ Laser settings
 Laser size
 Laser Size/Thickness (percentage, 100=default)
 Laser style
+Laser/Remove laser
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 Lasers can't hit you if you shot them, and they pull others towards the shooter
 Last corrected field
@@ -2981,6 +3004,7 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 Leave the pose session
 Left
+Left click to include, right click to exclude
 Left jump
 Left side
 Left/right channel width
@@ -3041,6 +3065,8 @@ Lists TClient developers, contributors and project links.
 Lists the display modes the graphics backend reports for the selected monitor.
 Literal
 Live director
+Live freeze
+Live freeze/Unfreeze
 Live speedup label colors
 LLM API
 LLM provider
@@ -3155,9 +3181,14 @@ Manual scope
 Manual source file
 Manual Steam path is invalid; using automatic detection
 Manual target
+Manual update proxy
+Manual update proxy address; empty follows the system proxy
 Map
 Map and environment
-Map browser difficulty category filter bitmask (bits 0-14, see map_vote_difficulty.h)
+Map browser boolean filter exclude bitmask (see browser_filter.h)
+Map browser difficulty category exclude bitmask (bits 0-17, right-click filter chips)
+Map browser difficulty category filter bitmask (bits 0-17, see map_vote_difficulty.h)
+Map browser difficulty star exclude bitmask (bits 1-5, right-click filter chips)
 Map browser difficulty star filter bitmask (bits 1-5)
 Map browser: show empty servers only
 Map browser: show favorite maps only
@@ -3321,6 +3352,7 @@ Minimum time between map votes (in seconds)
 Mint green gradient
 Minutes on server before a player can call a map change vote (0 = disabled)
 Minutes to save replay on ESC menu
+Mirror
 Misc
 Miscellaneous
 Missing argument '%s'
@@ -3365,6 +3397,7 @@ Move up (increase match color priority)
 Moved %d files and removed %d duplicates
 Moved %d files to the new directory
 Movement
+Movement & abilities
 Moves to the point with x/y-coordinates ii
 Moves to the tile with x/y-number ii
 Moving block and freeze prediction (experimental)
@@ -3515,6 +3548,7 @@ Ninja attack
 Ninja hit
 Ninja pickup
 Ninja slash
+Ninja/Remove ninja
 No
 No .map files in this folder
 No ammunition
@@ -3524,7 +3558,6 @@ No assets
 No assets available for composition.
 No audio issues detected
 No buttons match your filter criteria
-No cached replays. Search and download from Map replays.
 No callable peer found
 No camera keyframes
 No candidate file selected.
@@ -3589,6 +3622,7 @@ No players match these filters
 No presets yet
 No preview
 No rank 1 replay was found for this map
+No Rank 1 replays cached yet. Search and download from the Rank 1 page.
 No reason given
 No recently used skins
 No record
@@ -3665,6 +3699,7 @@ Off
 Off: disables every interface animation
 Official
 Official community links
+Official GitHub
 Official site: DDNet.org
 Offline
 Offline players
@@ -3682,7 +3717,6 @@ One key can hold several commands, so remove single entries under "Bound functio
 One-key toggle
 Online
 Online friends
-Online Players
 Only .wv files are supported right now.
 Only affects custom Tee colors.
 Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist.
@@ -3891,8 +3925,10 @@ Pet size relative to normal player
 Pet skin
 Pet Skin:
 Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
+PF
 Phrase
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
 Pick a color preset or a custom color, then choose regular or bold weight.
 Pick a family; if it offers several weights, choose one that stays readable at small sizes.
 Pick a font family and weight here; use the cursor scale to make the pointer easier to see on large screens.
@@ -4069,6 +4105,9 @@ Position X
 Position Y
 Position:
 Practice
+Practice HUD
+Practice menu
+Practice menu hidden entries bitmask
 Practice mode can't be enabled in team 0 mode.
 Practice mode can't be enabled while team save or load is in progress
 Practice mode enabled for your team, happy practicing!
@@ -4117,7 +4156,6 @@ Press Ctrl+Z to undo and Ctrl+Y to redo
 Press ESC to close. Watch the scale-in spring on open.
 Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
-Press window
 Press your kill key %d times quickly to confirm
 Pressed hammer icon color
 Pressed hook collision line color when hitting a tee
@@ -4337,7 +4375,9 @@ Random skin on map join
 Random Tee
 Random unfinished map
 Randomize player color (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag) example: 0011 = randomize skin and flag [number is position]
+Rank 1 demo already cached under 'Rank 1 replays': %s
 Rank 1 demo downloaded to '%s'
+Rank 1 replays
 Rank ghost loaded: %s, %s s. It follows your current run.
 Rank ghost loaded: %s, %s s. It plays when you cross the start line.
 Rank ghost unloaded
@@ -4362,7 +4402,6 @@ Rank ghost: some tees were not loaded (not enough ghost slots)
 Rank ghost: specify a map name when not in a game
 Rank ghost: the downloaded replay is not a valid demo
 Rank ghost: the replay has an invalid run range
-Rank ghost: the replay list is empty or malformed
 Rank ghost: this replay has no playable tee
 Rank ghost: timed out waiting for the map to load
 Ratio
@@ -4396,6 +4435,7 @@ Record chat replays.
 Record demo
 Record to a file
 Recorder FPS
+Recording
 Red
 Red team
 Red team wins!
@@ -4460,14 +4500,21 @@ remove a voting option
 Remove all weapons
 Remove chat
 Remove clan name from list
+Remove endless hook
 Remove friend
 Remove from favorites
 Remove from history
 Remove from queue
+Remove grenade
+Remove infinite jump
 Remove Item
+Remove jetpack
+Remove laser
 Remove Logo
+Remove ninja
 Remove right to vote from player with client ID
 Remove right to vote from player with IP address
+Remove shotgun
 Removed %s from friends
 Removes all bindwheel binds
 Removes all chat binds
@@ -4514,7 +4561,6 @@ Renderer performing the analysis
 Rendering reads back 8-bit frames, so 10-bit formats add nothing by themselves; the gain comes from chroma density. If the encoder cannot do 4:4:4, the export fails with an error instead of reducing quality silently.
 Renders a live preview of the current chat appearance.
 Renders the demo that is currently playing into a video file. It runs as fast as the encoder allows instead of in real time, so a five-minute demo usually finishes in tens of seconds.
-Renders your frame rate in the top right
 Repeat message
 Repeat the latest chat message
 Repeat the replacement character per UTF-8 byte in custom word lists or per character in the public list. When off, use it once per match.
@@ -4603,6 +4649,8 @@ Respawn default weapon (when owned)
 Restart
 Restart in x seconds (0 = abort)
 Restart the client
+Restart to update automatically
+Restart to update automatically is on · turn it off in Settings
 Restarting. Please wait…
 Restore a recently used Tee skin
 Restore a two-player save? /qm Yes uses the newest; /qm Yes number selects another. /qm No dismisses.
@@ -4622,6 +4670,7 @@ Retry
 Retry details
 Retry remote stats
 Retrying…
+Return to last teleport
 Return to respawn point
 Return to server
 Reverse chat gradient colors
@@ -4636,7 +4685,6 @@ Review existing files
 Reviews configuration values that differ from their defaults and resets them.
 Rewind / Fast forward
 Rewind practice world
-Rifle
 Rifle Laser Inner Color
 Rifle laser inner color
 Rifle Laser Outline Color
@@ -4711,6 +4759,7 @@ Save loaded; local record removed.
 Save loaded; the local record could not be removed.
 Save player names in replay
 Save PNG copy
+Save practice ghost
 Save replay of best time per game
 Save restore dismissed.
 Save restore not confirmed
@@ -4722,6 +4771,7 @@ Save team with code r.
 Save the best demo of each race
 Save the current team
 Save the file first
+Save the line you just ran as a practice ghost group.
 Save the team as %s
 Save unsent chat draft
 Save-function is disabled on this server
@@ -4845,8 +4895,6 @@ Self
 Self and dummy
 Self and friends
 Self only
-Self-kill off
-Self-kill on
 Self-kill protection disabled
 Self-kill protection enabled
 Self-kill protection enabled automatically
@@ -4884,6 +4932,7 @@ Server alert
 Server best:
 Server browser content column order (comma separated ids: community,name,map,difficulty,gametype,friends,players,qm,ping; empty = default)
 Server browser exclude string
+Server browser filter presets (JSON)
 Server browser filter string
 Server browser guide
 Server browser sort column
@@ -4933,6 +4982,7 @@ Set practice respawn point
 Set server to singleplayer mode (no player interaction, must be set before loading map)
 Set team for a player (spectators = -1, game = 0)
 Set the missing clip points before exporting.
+Set the trigger key and drag or click entries between the two pools to include or hide them. Paired commands such as solo enter/exit share one switchable entry whose label follows the current state.
 Set timeout protection code s
 Set up Kugou lyrics
 Set voice input device
@@ -4985,6 +5035,7 @@ Shotgun Laser Inner Color
 Shotgun laser inner color
 Shotgun Laser Outline Color
 Shotgun laser outline color
+Shotgun/Remove shotgun
 Show %s group
 Show a distance link between main tee and dummy
 Show a fixed HUD reference with fractional coordinates for takeoff and double jumps near tile edges.
@@ -5052,7 +5103,6 @@ Show deep freeze tile outlines
 Show deep unfreeze tile outlines
 Show default flag in scoreboard
 Show default mod rules.
-Show direction key indicators above rank ghost members in view mode
 Show dotted map route debug
 Show draggable virtual back button
 Show dummy actions
@@ -5100,7 +5150,6 @@ Show frozen tee particles
 Show generated skin outline for local tees
 Show generated skin outline for other tees
 Show ghost
-Show ghost direction
 Show Gores ahead/behind Tee panel
 Show Gores drown board
 Show graphics library warnings and errors if GPU supports (0 = none, 1 = minimal, 2 = impacting performance, 3 = verbose, 4 = all).
@@ -5846,6 +5895,7 @@ Teleport opacity
 Teleport tile outline color
 Teleport tile outline width
 Teleport to cursor
+Teleport to finish
 Teleport yourself out of freeze if auto rescue mode is enabled, otherwise it will set position for rescuing if grounded and teleport you out of freeze if not (use sv_rescue 1 to enable this feature)
 Teleport yourself to player or to where you are spectating/or looking if no player name is given
 Teleport yourself to the last auto rescue position before you died (use sv_rescue 1 to enable this feature)
@@ -5909,6 +5959,7 @@ The follow-skin style uses loaded entity textures; procedural styles preview the
 The force pause timer is now over, you can exit with /spec
 The format of texture %s is not RGBA which will cause visual bugs.
 The FPS at which the recorder should record replay.
+The hidden list is stored in qm_practice_menu_hidden and applies to both practice and fast practice.
 The identity menu is full.
 The list only affects your client and is not shared with other players.
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
@@ -6050,7 +6101,6 @@ Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon
 Title bob angular speed in 1/100 rad/s
 Title bob wavelength in pixels
 Title color
-Title display
 Title light sweep speed in 1/100 row per second (0 = off)
 Title motion: 0 = vertical wave, 1 = pop wave
 Title opacity
@@ -6093,6 +6143,7 @@ Toggle main-world ghost
 Toggle map preview
 Toggle microphone mute
 Toggle or set the switch on or off for the specified time (or indefinitely by default)
+Toggle practice timer
 Toggle receiving whispers
 Toggle remote console
 Toggle scoreboard cursor
@@ -6127,7 +6178,6 @@ Too many nested commands
 Too many translation tasks
 Toolbox page
 Tools
-Tooltip preview
 Tooltips
 Top left
 Top right
@@ -6140,7 +6190,7 @@ Total play time
 Total playtime from DDStats. The last result stays visible while refreshing.
 Total points
 Total: %d save(s)
-Trace movement and cursor input to the first affected present
+Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 Trail alpha
 Trail color
@@ -6199,7 +6249,7 @@ Tune variable to value or show current value
 Tune zone (map / override)
 Tuning parameter
 Turn it off to play normally; the switch applies immediately without restarting the client.
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the practice menu key and the commands from the practice menu.
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 Turn on "Automatically record demos" or a screenshot option, set "Max demos" or "Max Screenshots", and fill "Demo directory" or "Screenshot directory" to move the files.
 Turn on "Enable camera drift" or "Enable dynamic FOV", then tune "Drift intensity" and "Dynamic FOV intensity"; use "Aspect ratio preset" to force a view shape.
@@ -6294,6 +6344,7 @@ Underscore
 Underscore: a line under the character that follows
 Undo
 Undo deep freeze
+Undo live freeze
 Unexpected map upload response.
 Unfinished
 Unfinished map
@@ -6361,12 +6412,14 @@ Update a rcon key
 Update a rcon key with prehashed data
 Update channel
 Update channel: -1 follow the installed build, 0 stable, 1 preview
+Update download source: 0 automatic, 1 official GitHub, 2 mirror
 Update failed
 Update failed. Please try again
 Update keyframe
 Update notice
 Update or add a specific war group
 Update ready to install
+Update source
 Update sources are temporarily unavailable
 Updated %d s ago
 Updates
@@ -6391,6 +6444,7 @@ Use /qm Yes [number] to restore a save, or /qm No to dismiss.
 Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.
 Use 12 hour clock
 Use 12-hour clock for local time
+Use a proxy for update downloads
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 Use alternative world tick calculation making hooks behave as if all players have Strong.
 Use animated title style (overrides qm_title_color_mode)
@@ -6398,7 +6452,6 @@ Use compact list view for config variables
 Use configured outline colors and widths for procedural entities
 Use current map as background
 Use current name
-Use current skin and colors
 Use custom chat bubble colors
 Use custom colors
 Use custom skins instead of the ninja tee
@@ -6425,6 +6478,7 @@ Use one custom outline color for all procedural entity types
 Use one outline color
 Use pre-input to predict other players for more accurate input prediction
 Use procedural ring pipeline
+Use proxy for updates
 Use public word filter
 Use qm_perf <0|1>
 Use server defaults
@@ -6695,6 +6749,7 @@ Word list file exceeds 2 MiB.
 Word list file path (.txt/.log/.csv/.md)
 Word list must be UTF-8 text without NUL characters.
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
+World & teleport
 World lyrics
 World lyrics anchor
 World lyrics atmosphere
@@ -7960,12 +8015,9 @@ Zoom to current mouse target
 [Predefined touch button behaviors]	Swap Action
 [Predefined touch button behaviors]	Use Action
 [Self-kill protection]	Block
-[Self-kill protection]	Only client-initiated K / kill is affected; server commands and map deaths are not.
-[Self-kill protection]	Press kill 3 times within the window to confirm; the count resets when the window expires.
 [Self-kill protection]	Self-kill protection: off
 [Self-kill protection]	Self-kill protection: on
 [Self-kill protection]	Toggle: Self-kill protection
-[Self-kill protection]	Triple press
 [Settings tab]	Gameplay
 [Settings tab]	Profiles
 [Settings tab]	Social

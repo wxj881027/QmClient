@@ -334,7 +334,6 @@ def run(
 
     os.chdir(REPO_ROOT)
 
-    # 判断是否需要 /analyze
     run_analyze = False
     analyze_source_files: list[str] = []
     if cm_cmd == "cmd.exe":

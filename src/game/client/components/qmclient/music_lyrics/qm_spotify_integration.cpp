@@ -377,7 +377,6 @@ void CSpotifyIntegration::PollSongPipeline()
 	if(!m_pImpl->m_HasIdentity || m_pImpl->m_HasLyrics)
 		return;
 
-	// 搜索(未开始或请求完成)。
 	if(m_pImpl->m_pSearchRequest == nullptr)
 	{
 		// 曲目已匹配时由歌词流程接手，直到歌曲身份变化才重新搜索。

@@ -199,7 +199,6 @@ def _run_sanitizer_build(results: ResultCollector, dry_run: bool) -> None:
         results.add("FAIL", title, f"配置失败，退出码 {returncode}\n{tail}")
         return
 
-    # 构建
     returncode, output = _run_command(
         "ASan/UBSan 构建",
         [cmake, "--build", ".", "--config", "Debug", "--target", "everything"],
@@ -249,7 +248,6 @@ def _run_sanitizer_build(results: ResultCollector, dry_run: bool) -> None:
         results.add("FAIL", "ASan/UBSan 单元测试", f"失败，退出码 {test_rc}\n{tail}")
         failed = True
 
-    # 检查 SAN.* 文件
     san_files = sorted(build_dir.glob("SAN.*"))
     if san_files:
         details: list[str] = []

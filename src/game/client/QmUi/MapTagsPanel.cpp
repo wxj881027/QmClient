@@ -57,6 +57,14 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 	const float Scale = QmServerInfoGeometry::FitScale(View, 280.0f, 160.0f);
 	if(Scale <= 0.0f)
 		return;
+	const float FontSizeTitle = ui_token::server_info::TITLE_SIZE * Scale;
+	const float FontSizeBody = ui_token::server_info::BODY_SIZE * Scale;
+	const float FieldRowHeight = FontSizeBody * ui_token::server_info::ROW_HEIGHT_RATIO;
+	const float RowGap = ui_token::settings::RowGap(FontSizeBody * (ui_token::settings::ROW_GAP / ui_token::font::BODY));
+	// 标签胶囊与字段正文同字号：标签面板不再单独停在 SMALL 档。
+	const float TagScale = Scale * (ui_token::server_info::BODY_SIZE / ui_token::font::SMALL);
+	const float TagHeight = ui_tag::HEIGHT * TagScale;
+	const float RowHeight = std::max(FieldRowHeight, TagHeight);
 	m_LocalTags.Load(pGameClient->Storage());
 	const std::vector<std::string> MyTags = m_LocalTags.Get(pCommunity, pMapName);
 	// 队列化提交：一次点上传会把还没上过服务器的本地标签逐个提交（写入通道同一时刻
@@ -77,7 +85,7 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 	SLabelProperties LabelProps;
 	LabelProps.m_MinimumFontSize = 0.1f;
 	// 此面板的控件随可用空间缩放，按钮文字与命中区域使用相同的尺寸。
-	auto DoButton = [&](CButtonContainer *pButton, const char *pText, CUIRect Rect, bool Disabled, bool Primary = false, float FontSize = ui_token::font::BODY) {
+	auto DoButton = [&](CButtonContainer *pButton, const char *pText, CUIRect Rect, bool Disabled, bool Primary, float FontSize) {
 		ui_widget::SButtonSurfaceOptions Options;
 		Options.m_Role = Primary ? EUiButtonRole::PRIMARY : EUiButtonRole::SECONDARY;
 		// 外观**不按 Disabled 淡化**：小按钮（「添加」）在输入为空时只是暂时点不动，
@@ -103,26 +111,25 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 	// pColorKey 是取色用的词：云端标签显示的文本带「×N +1」后缀，颜色必须按**词本身**
 	// 派生，否则赞同数一变整颗胶囊就换色（同一个词在本地/云端也不一致）。
 	auto DoTagChip = [&](CButtonContainer *pButton, const CUIRect &Slot, const char *pText, float Alpha, bool Enabled, const char *pColorKey = nullptr) {
-		const float Width = ui_tag::MeasureWidth(pGameClient->TextRender(), pText, Scale);
-		const CUIRect Chip = ui_tag::FitRect(Slot, Width, Scale);
+		const float Width = ui_tag::MeasureWidth(pGameClient->TextRender(), pText, TagScale);
+		const CUIRect Chip = ui_tag::FitRect(Slot, Width, TagScale);
 		const bool Clicked = Enabled && !pUi->RenderOnly() && pUi->DoButtonLogic(pButton, 0, &Chip, BUTTONFLAG_LEFT) != 0;
-		ui_tag::DrawInRect(pUi, Chip, pText, ui_tag::EColorMode::RANDOM_FIXED, ColorRGBA(), pColorKey != nullptr ? pColorKey : pText, Alpha, Scale);
+		ui_tag::DrawInRect(pUi, Chip, pText, ui_tag::EColorMode::RANDOM_FIXED, ColorRGBA(), pColorKey != nullptr ? pColorKey : pText, Alpha, TagScale);
 		if(Enabled && pUi->MouseHovered(&Chip))
 			DrawRoundedSurface(pUi, Chip, ColorRGBA(1.0f, 1.0f, 1.0f, 0.10f * Alpha), ColorRGBA(), Chip.h * 0.5f);
 		return Clicked;
 	};
 
-	const float RowHeight = ui_token::server_info::TAGS_PRESET_ROW_HEIGHT * Scale;
-	const float Gap = ui_token::server_info::TAGS_LIST_GAP * Scale;
+	const float Gap = RowGap;
 	// 三行的标签列共用一个宽度：令牌基线之外再按当前语言的实际文字放宽。
 	// 「本地标签 / 云端标签 / 标签示例」都按实测宽度对齐，换语言也不会挤到胶囊上。
 	const char *pPresetLabel = Localize("Tag examples:");
 	const char *pLocalLabel = Localize("Local tags:");
 	const char *pCloudLabel = Localize("Cloud tags:");
 	const float LabelWidth = std::max({ui_token::server_info::TAGS_PRESET_LABEL_WIDTH * Scale,
-		pGameClient->TextRender()->TextWidth(ui_token::font::SMALL * Scale, pPresetLabel) + Gap,
-		pGameClient->TextRender()->TextWidth(ui_token::font::SMALL * Scale, pLocalLabel) + Gap,
-		pGameClient->TextRender()->TextWidth(ui_token::font::SMALL * Scale, pCloudLabel) + Gap});
+		pGameClient->TextRender()->TextWidth(FontSizeBody, pPresetLabel) + Gap,
+		pGameClient->TextRender()->TextWidth(FontSizeBody, pLocalLabel) + Gap,
+		pGameClient->TextRender()->TextWidth(FontSizeBody, pCloudLabel) + Gap});
 
 	// 状态文本只保留「确实需要玩家知道」的几条：资格判定失败、没通关。
 	// 「加载中」由列表空态负责，不在这里重复一遍；「新标签需要审核」属于上传动作的
@@ -137,10 +144,10 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 			pStatus = Localize("Finish this map before submitting tags.");
 	}
 	const bool ShowStatus = pStatus[0] != '\0';
-	const float StatusHeight = ShowStatus ? ui_token::font::SMALL * 1.4f * Scale : 0.0f;
+	const float StatusHeight = ShowStatus ? FieldRowHeight : 0.0f;
 
 	CUIRect Header, UploadSlot, Upload, RefreshSlot, Refresh;
-	View.HSplitTop(ui_token::server_info::TAGS_HEADER_HEIGHT * Scale, &Header, &View);
+	View.HSplitTop(FontSizeTitle, &Header, &View);
 	// 右上角两个图标按钮：上传（把我的标签提交审核）+ 刷新已审核列表。
 	Header.VSplitRight(Header.h, &Header, &RefreshSlot);
 	Header.VSplitRight(Gap, &Header, nullptr);
@@ -150,7 +157,7 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 	Refresh.h = IconSize;
 	UploadSlot.VMargin((UploadSlot.h - IconSize) * 0.5f, &Upload);
 	Upload.h = IconSize;
-	pUi->DoLabel(&Header, Localize("Map tags"), ui_token::font::TITLE, TEXTALIGN_ML, LabelProps);
+	pUi->DoLabel(&Header, Localize("Map tags"), FontSizeTitle, TEXTALIGN_ML, LabelProps);
 
 	auto IsListed = [&](const char *pTag) {
 		for(const auto &Tag : Snapshot.m_vTags)
@@ -208,7 +215,7 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 		Tags.Refresh();
 	pGameClient->m_Tooltips.DoToolTipForRect(&m_RefreshButton, &Refresh, Localize("Refresh"));
 
-	View.HSplitTop(ui_token::server_info::TAGS_HEADER_GAP * Scale, nullptr, &View);
+	View.HSplitTop(Gap, nullptr, &View);
 
 	// 版式：**本地标签是第一行**（紧跟标题，不再被底部大块留白挤到下面），
 	// 「标签示例：」钉在面板底边，中间整块留给云端标签（可换行，标签多了往下长）。
@@ -231,16 +238,16 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 	CloudArea.VSplitLeft(LabelWidth, &CloudLabelArea, &CloudChips);
 	CUIRect CloudLabel = CloudLabelArea;
 	CloudLabel.h = std::min(CloudLabel.h, RowHeight);
-	pUi->DoLabel(&CloudLabel, pCloudLabel, ui_token::font::SMALL, TEXTALIGN_ML, LabelProps);
+	pUi->DoLabel(&CloudLabel, pCloudLabel, FontSizeBody, TEXTALIGN_ML, LabelProps);
 	if(Snapshot.m_vTags.empty())
 	{
 		CUIRect EmptyText = CloudChips;
 		EmptyText.h = std::min(EmptyText.h, RowHeight);
-		pUi->DoLabel(&EmptyText, Tags.Ready() ? Localize("None right now.") : Localize("Loading map tags…"), ui_token::font::SMALL, TEXTALIGN_ML, LabelProps);
+		pUi->DoLabel(&EmptyText, Tags.Ready() ? Localize("None right now.") : Localize("Loading map tags…"), FontSizeBody, TEXTALIGN_ML, LabelProps);
 	}
 	else
 	{
-		const float ChipHeight = ui_tag::HEIGHT * Scale;
+		const float ChipHeight = TagHeight;
 		const float RowStep = ChipHeight + Gap;
 		const float Right = CloudChips.x + CloudChips.w;
 		float X = CloudChips.x;
@@ -248,7 +255,7 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 		for(const auto &Tag : Snapshot.m_vTags)
 		{
 			str_format(aLabel, sizeof(aLabel), "%s ×%d%s", Tag.m_Text.c_str(), Tag.m_Count, Tag.m_Voted ? "" : "  +1");
-			const float Width = ui_tag::MeasureWidth(pGameClient->TextRender(), aLabel, Scale);
+			const float Width = ui_tag::MeasureWidth(pGameClient->TextRender(), aLabel, TagScale);
 			// 单个标签比整行还宽就直接跳过：胶囊不缩、不截字，宁可这条看不见。
 			if(Width > CloudChips.w)
 				continue;
@@ -272,12 +279,12 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 	// 这一行钉在面板底边，上面留出的空间都归云端标签。
 	CUIRect PresetLabel, Presets;
 	PresetRow.VSplitLeft(LabelWidth, &PresetLabel, &Presets);
-	pUi->DoLabel(&PresetLabel, pPresetLabel, ui_token::font::SMALL, TEXTALIGN_ML, LabelProps);
+	pUi->DoLabel(&PresetLabel, pPresetLabel, FontSizeBody, TEXTALIGN_ML, LabelProps);
 	static constexpr const char *PRESETS[] = {"hj", "fly", "Gores", "Hook"};
 	bool PresetClicked = false;
 	for(size_t PresetIndex = 0; PresetIndex < std::size(PRESETS); ++PresetIndex)
 	{
-		const float Width = ui_tag::MeasureWidth(pGameClient->TextRender(), PRESETS[PresetIndex], Scale);
+		const float Width = ui_tag::MeasureWidth(pGameClient->TextRender(), PRESETS[PresetIndex], TagScale);
 		if(Presets.w < Width)
 			break;
 		CUIRect Slot;
@@ -302,13 +309,13 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 	const CUIRect CurrentRowFrame = CurrentRow;
 	CUIRect CurrentLabel, CurrentChips;
 	CurrentRow.VSplitLeft(LabelWidth, &CurrentLabel, &CurrentChips);
-	pUi->DoLabel(&CurrentLabel, pLocalLabel, ui_token::font::SMALL, TEXTALIGN_ML, LabelProps);
-	// 行内所有零件同高：胶囊、× 与 + 都吃这一档（ui_tag::HEIGHT），输入框同样。
-	const float ItemHeight = ui_tag::HEIGHT * Scale;
-	const float ActionSize = std::min(ui_token::server_info::TAGS_ACTION_SIZE * Scale, ItemHeight);
-	const float ItemGap = 3.0f * Scale;
+	pUi->DoLabel(&CurrentLabel, pLocalLabel, FontSizeBody, TEXTALIGN_ML, LabelProps);
+	// 行内所有零件同高：胶囊、× 与 + 都吃这一档，输入框同样。
+	const float ItemHeight = TagHeight;
+	const float ActionSize = ItemHeight;
+	const float ItemGap = Gap * 0.5f;
 	// 输入框约 5 字宽（标签上限 10 字，超出由输入框自己横向滚动），右侧跟「添加」。
-	const float ComposerInputWidth = 5.0f * ui_token::font::SMALL * Scale + 22.0f * Scale;
+	const float ComposerInputWidth = 5.0f * FontSizeBody + 22.0f * Scale;
 	const float ComposerAddWidth = ui_token::server_info::TAGS_SUBMIT_WIDTH * Scale;
 	const float ComposerWidth = m_bComposing ? std::min(CurrentChips.w, ComposerInputWidth + ItemGap * 2.0f + ComposerAddWidth) : 0.0f;
 
@@ -340,7 +347,7 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 	for(int TagIndex = 0; TagIndex < (int)MyTags.size() && ChipCount < MaxLocalChips; ++TagIndex)
 	{
 		const bool Expanding = m_VisibleTag == MyTags[TagIndex];
-		const float Width = ui_tag::MeasureWidth(pGameClient->TextRender(), MyTags[TagIndex].c_str(), Scale);
+		const float Width = ui_tag::MeasureWidth(pGameClient->TextRender(), MyTags[TagIndex].c_str(), TagScale);
 		const float Trail = Expanding ? RemoveWidth + ItemGap : 0.0f;
 		// 行末恒占一个动作位：输入框（展开时）或 +（收起时），标签再多也不占掉它。
 		const float Reserve = m_bComposing ? ComposerWidth + ItemGap : ActionSize + ItemGap;
@@ -372,7 +379,7 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 		// 但返回值在拖动中一律忽略——否则松手会被算成一次「点击展开」。
 		auto &ChipButton = m_LocalTagChipButtons[Tag];
 		const int ChipClicked = pUi->DoButtonLogic(&ChipButton, 0, &aChipRects[Slot], BUTTONFLAG_LEFT);
-		ui_tag::DrawInRect(pUi, aChipRects[Slot], Tag.c_str(), ui_tag::EColorMode::RANDOM_FIXED, ColorRGBA(), Tag.c_str(), DraggingThis ? 0.85f : 1.0f, Scale);
+		ui_tag::DrawInRect(pUi, aChipRects[Slot], Tag.c_str(), ui_tag::EColorMode::RANDOM_FIXED, ColorRGBA(), Tag.c_str(), DraggingThis ? 0.85f : 1.0f, TagScale);
 		if(DraggingThis)
 			DrawRoundedSurface(pUi, aChipRects[Slot], ui_token::color::COLOR_TRANSPARENT, ui_token::feedback::ACTIVE_BORDER, aChipRects[Slot].h * 0.5f, ui_token::feedback::ICON_BORDER_WIDTH);
 		else if(pUi->MouseHovered(&aChipRects[Slot]))
@@ -545,8 +552,8 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 		CUIRect GhostShadow = Ghost;
 		GhostShadow.x += ui_token::elevation::SHADOW_X_LOW;
 		GhostShadow.y += ui_token::elevation::SHADOW_Y_MED;
-		DrawRoundedSurface(pUi, GhostShadow, ui_token::color::SURFACE_SHADOW, ui_token::color::COLOR_TRANSPARENT, ui_tag::RADIUS * Scale);
-		ui_tag::DrawInRect(pUi, Ghost, MyTags[m_LocalTagDrag.m_Index].c_str(), ui_tag::EColorMode::RANDOM_FIXED, ColorRGBA(), MyTags[m_LocalTagDrag.m_Index].c_str(), 0.95f, Scale);
+		DrawRoundedSurface(pUi, GhostShadow, ui_token::color::SURFACE_SHADOW, ui_token::color::COLOR_TRANSPARENT, ui_tag::RADIUS * TagScale);
+		ui_tag::DrawInRect(pUi, Ghost, MyTags[m_LocalTagDrag.m_Index].c_str(), ui_tag::EColorMode::RANDOM_FIXED, ColorRGBA(), MyTags[m_LocalTagDrag.m_Index].c_str(), 0.95f, TagScale);
 	}
 
 	bool bCommitTag = false;
@@ -562,10 +569,10 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 		AddButtonRect.HMargin((AddButtonRect.h - ItemHeight) * 0.5f, &AddButtonRect);
 		ui_widget::SInputFieldOptions InputOptions;
 		InputOptions.m_pPlaceholder = Localize("New tag");
-		InputOptions.m_FontSize = ui_tag::FONT_SIZE * Scale;
+		InputOptions.m_FontSize = FontSizeBody;
 		const ui_widget::SInputFieldResult InputResult = ui_widget::InputField(Ctx, &m_Input, InputRect, InputOptions);
 		bCommitTag = InputResult.m_Submitted;
-		if(DoButton(&m_ComposerAddButton, Localize("Add"), AddButtonRect, !QmMapTags::ValidTag(m_Input.GetString()), true, ui_tag::FONT_SIZE * Scale))
+		if(DoButton(&m_ComposerAddButton, Localize("Add"), AddButtonRect, !QmMapTags::ValidTag(m_Input.GetString()), true, FontSizeBody))
 			bCommitTag = true;
 		if(!bCommitTag && !PresetClicked)
 		{
@@ -592,6 +599,6 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 	}
 
 	if(ShowStatus)
-		pUi->DoLabel(&StatusRow, pStatus, ui_token::font::SMALL, TEXTALIGN_TL, LabelProps);
+		pUi->DoLabel(&StatusRow, pStatus, FontSizeBody, TEXTALIGN_TL, LabelProps);
 	pUi->ClipDisable();
 }

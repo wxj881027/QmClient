@@ -133,6 +133,7 @@ public:
 	void SetNinjaCurrentMoveTime(int CurrentMoveTime) { m_Core.m_Ninja.m_CurrentMoveTime = CurrentMoveTime; }
 	bool IsPredictedDead() const { return m_PredictedDead; }
 	void SetPredictedDead(bool Dead);
+	void PauseForPractice();
 	int GetCid() { return m_Id; }
 	void SetInput(const CNetObj_PlayerInput *pNewInput)
 	{
@@ -190,6 +191,7 @@ public:
 
 private:
 	// 保留镜头和回滚读取的角色对象，死亡后仅从物理核心登记表移除。
+	void SetPhysicsInactive(bool Inactive, bool PracticePause);
 	bool m_PredictedDead = false;
 	CCharacterCore *PhysicsCore() { return m_PredictedDead ? nullptr : &m_Core; }
 	void DropPhysicsHooks()

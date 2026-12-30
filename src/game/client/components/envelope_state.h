@@ -47,7 +47,7 @@ namespace EnvelopeStateTime
 	inline double GhostQuadSeconds(int RoundStartTick, int Tick, double IntraTick)
 	{
 		// 影子的播放头指向本帧起点，预测 tick 则指向终点。
-		return (static_cast<double>(Tick) - RoundStartTick + IntraTick) / SERVER_TICK_SPEED;
+		return (static_cast<double>(Tick) - RoundStartTick + IntraTick) / static_cast<double>(SERVER_TICK_SPEED);
 	}
 } // namespace EnvelopeStateTime
 

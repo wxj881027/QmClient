@@ -21,8 +21,8 @@ class IGraphics;
 // 输入光标（caret）公共组件：设置页输入框、控制台输入、聊天输入共用同一套样式与几何。
 //
 // 本组件只关心「这个时刻该不该画、画在哪、多大、多圆」：布局计算与绘制分离，
-// 相位只由调用点传入的绝对时间推导，组件自身不持有跨帧状态，所以并排的两个输入框
-// 永远同相位闪烁，不会各闪各的。纯几何函数可直接单元测试，也可挂 Google Benchmark。
+// 相位由调用点传入的相位时间推导（输入框传距激活/变化锚点的经过时间），
+// 组件自身不持有跨帧状态。纯几何函数可直接单元测试，也可挂 Google Benchmark。
 //
 // 唯一绘制入口是 Render()；调用点不允许自己画光标（包括自绘竖线与方块）。
 namespace qm_text_caret
@@ -65,7 +65,9 @@ namespace qm_text_caret
 		SCaretCell m_Cell;
 		// 一个物理像素对应的世界单位：令牌按物理像素给尺寸，换分辨率时粗细不变。
 		float m_WorldPerPixel = 1.0f;
-		// 闪烁相位的时间基准（秒）。调用点传绝对时间，组件不保存「本框闪烁起点」。
+		// 闪烁相位的时间基准（秒）。输入框传「当前时间 - 激活/最后变化锚点」，
+		// 相位 0 落在亮相段，所以新激活或移动光标后总是先亮相再熄灭；
+		// 日志定位光标没有激活生命周期，传绝对时间 NowSeconds() 即可。
 		double m_TimeSec = 0.0;
 		// false 表示恒亮：选区/输入法组合期间，以及动效等级关闭时都走这一档。
 		bool m_Blink = true;
@@ -90,9 +92,10 @@ namespace qm_text_caret
 		float m_PixelSize = 1.0f;
 	};
 
-	// 全站唯一的光标时间基准（秒）：聊天输入、设置页输入、控制台命令输入与日志定位光标
-	// 都取同一个进程单调时钟（time_get_nanoseconds），所以并排的输入框永远同相位闪烁。
-	// 调用点每帧重新取一次，不要缓存成「本框闪烁起点」。
+	// 全站唯一的光标时间来源（秒）：聊天输入、设置页输入、控制台命令输入与日志定位光标
+	// 都取同一个进程单调时钟（time_get_nanoseconds）。
+	// 输入框的闪烁相位以各自的激活/变化时刻为锚点（NowSeconds() - 锚点）传给 BlinkVisible，
+	// 保证点击激活或移动光标后总从亮相段开始；锚点只存时刻，不存逐帧相位。
 	inline double NowSeconds()
 	{
 		return std::chrono::duration<double>(time_get_nanoseconds()).count();
@@ -114,7 +117,7 @@ namespace qm_text_caret
 	//    动效等级关闭时所有过渡都直接落到终点，光标取「亮相」这个终点，恒亮而不是灭相；
 	//    否则关掉动效会得到一个半周期才亮一次、几乎看不见的光标。该判断由调用点做，
 	//    组件自身不读配置，保持纯几何与纯相位。
-	// 其余情况调用点必须传 Blink=true，并把 NowSeconds() 放进 SCaretParams::m_TimeSec。
+	// 其余情况调用点必须传 Blink=true，并把距激活/变化锚点的经过时间放进 SCaretParams::m_TimeSec。
 	inline bool BlinkVisible(double TimeSec, bool Blink)
 	{
 		if(!Blink)

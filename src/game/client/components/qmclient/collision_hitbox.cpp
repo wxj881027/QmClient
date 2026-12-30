@@ -296,7 +296,6 @@ void CCollisionHitbox::RenderTileHitboxes(const CQmHitboxView &View)
 				continue; // 跳过其他类型
 			}
 
-			// 设置颜色
 			Graphics()->SetColor(RgbaColor);
 
 			// 计算tile边界

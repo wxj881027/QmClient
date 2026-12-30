@@ -58,7 +58,7 @@ TEST(QmNewUiMenuGameplaySocialContract, CommunitiesFilterCollapsesFromTitleButto
 	const std::string RenderBrowser = FunctionBody(Source, "void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)");
 
 	EXPECT_NE(RenderCommunities.find("RenderSettingsCardCollapseButton(CollapseCtx"), std::string::npos);
-	EXPECT_NE(RenderCommunities.find("m_CommunitiesFilterCollapsed = !m_CommunitiesFilterCollapsed;"), std::string::npos);
+	EXPECT_NE(RenderCommunities.find("g_Config.m_QmBrowserCommunitiesCollapsed = CollapsedTarget ? 0 : 1;"), std::string::npos);
 	EXPECT_NE(RenderCommunities.find("if(!BodyVisible)\n\t\treturn;"), std::string::npos);
 	EXPECT_NE(RenderCommunities.find("Ui()->ClipEnable(&VisibleBody);"), std::string::npos);
 	EXPECT_NE(RenderBrowser.find("ServerBrowserCommunitiesFilterHeight(CommunitiesExpandT)"), std::string::npos);
@@ -102,12 +102,6 @@ TEST(QmNewUiMenuGameplaySocialContract, FriendCategoryPopupHasRoomForInputAndAct
 TEST(QmNewUiMenuGameplaySocialContract, AxiomMigrationRemovesTClientLoginApi)
 {
 	// 迁移终态约束：运行时行为无法证明旧模块的公开 API 已被删除。
-	const std::string TClientHeader = ReadTextFile("src/game/client/components/tclient/tclient.h");
-	const std::string TClientSource = ReadTextFile("src/game/client/components/tclient/tclient.cpp");
-	EXPECT_EQ(TClientHeader.find("IsAxiomCommunity() const"), std::string::npos);
-	EXPECT_EQ(TClientHeader.find("ResetAxiomAutoLoginState"), std::string::npos);
-	EXPECT_EQ(TClientHeader.find("UpdateAxiomAutoLogin"), std::string::npos);
-	EXPECT_EQ(TClientHeader.find("HandleAxiomAutoLoginMessage"), std::string::npos);
-	EXPECT_EQ(TClientSource.find("TrySendAxiomLogin"), std::string::npos);
-	EXPECT_EQ(TClientSource.find("HandleAxiomAutoLoginMessage"), std::string::npos);
+	EXPECT_FALSE(fs_is_file(TestSourcePath("src/game/client/components/tclient/tclient.h").c_str()));
+	EXPECT_FALSE(fs_is_file(TestSourcePath("src/game/client/components/tclient/tclient.cpp").c_str()));
 }

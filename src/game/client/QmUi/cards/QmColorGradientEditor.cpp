@@ -63,16 +63,16 @@ bool CMenus::DoColorGradientPaletteRowInLayout(const SQmGradientPaletteRowLayout
 
 bool CMenus::DoColorGradientPalette(CUIRect *pView, unsigned *pBaseColor, char *pGradient, int GradientSize,
 	CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, unsigned *pColorValues,
-	const SSettingsContentMetrics &Metrics, bool CheckBoxSpacing, bool BaseHasAlpha, CUIRect *pPreview)
+	const SSettingsContentMetrics &Metrics, bool ToggleSpacing, bool BaseHasAlpha, CUIRect *pPreview)
 {
 	CSettingsContentLayoutFlow Flow(*pView);
 	const float ColorLineHeight = std::max(Metrics.m_LineHeight, Metrics.m_ButtonHeight);
 	const std::string Id = "gradient-palette-" + std::to_string(reinterpret_cast<std::uintptr_t>(pGradient));
 	CUIRect ColorLine;
 	// 调色板行自带行距：声明阶段记到上一行末尾，行后不再补 Space。
-	if(!Flow.Control(Id.c_str(), ColorLineHeight, ColorLine, Metrics.m_LineSpacing))
+	if(!Flow.Control(Id.c_str(), ColorLineHeight, ColorLine))
 		return false;
-	if(CheckBoxSpacing)
+	if(ToggleSpacing)
 		ColorLine.VSplitLeft(std::clamp(ColorLine.h + 5.0f, 0.0f, ColorLine.w), nullptr, &ColorLine);
 
 	const SQmGradientPaletteBinding Binding{pBaseColor, pGradient, GradientSize, BaseHasAlpha};
@@ -98,7 +98,7 @@ bool CMenus::DoColorGradientGeometry(CUIRect &Content, const SQmGradientGeometry
 	const auto NextRow = [&](const char *pId, const char *pText) {
 		const std::string Id = Prefix + pId;
 		// 行距同样由行自己声明，行后不再补 Space。
-		const bool HasRow = Flow.Control(Id.c_str(), RowHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing));
+		const bool HasRow = Flow.Control(Id.c_str(), RowHeight, Row);
 		if(!HasRow)
 			return false;
 		SplitSettingsControlRow(Row, Metrics, &Label, &Control);
@@ -135,12 +135,17 @@ bool CMenus::DoColorGradientGeometry(CUIRect &Content, const SQmGradientGeometry
 	Slider("center-x", Localize("Gradient horizontal position"), Binding.m_pCenterX, 0, 100, "%");
 	Slider("center-y", Localize("Gradient vertical position"), Binding.m_pCenterY, 0, 100, "%");
 	Slider("range", Localize("Gradient range"), Binding.m_pRange, 10, 200, "%");
-	if(NextRow("reverse", ""))
+	const std::string ReverseId = Prefix + "reverse";
+	if(Flow.Control(ReverseId.c_str(), RowHeight, Row))
 	{
-		if(DoButton_CheckBox_Common_WithLabelElement(Binding.m_pReverse, Localize("Reverse gradient colors"),
-			   *Binding.m_pReverse ? "X" : "", &Row, BUTTONFLAG_LEFT, nullptr, !ReadOnly, Metrics.m_BodySize) &&
-			Flow.Input() && !ReadOnly)
-			*Binding.m_pReverse ^= 1;
+		SSettingsFlowToggleSpec ReverseSpec;
+		ReverseSpec.m_Checked = *Binding.m_pReverse != 0;
+		ReverseSpec.m_pFlipValue = Binding.m_pReverse;
+		ReverseSpec.m_pConfigValue = Binding.m_pReverse;
+		ReverseSpec.m_pOverrideValue = Binding.m_pReverse;
+		ReverseSpec.m_ProcessInput = Flow.Input() && !ReadOnly;
+		ReverseSpec.m_FontSize = Metrics.m_BodySize;
+		DoSettingsFlowToggleRect(Row, SETTINGS_QMCLIENT, -1, -1, Binding.m_pReverse, "gradient-geometry-reverse", Localize("Reverse gradient colors"), ReverseSpec);
 	}
 	return Before != Binding.Values();
 }

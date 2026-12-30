@@ -4,6 +4,7 @@
 #include <base/str.h>
 #include <base/system.h>
 
+#include <engine/shared/qm_rank_ghost.h>
 #include <engine/storage.h>
 
 #include <string>
@@ -60,24 +61,33 @@ inline bool QmWriteGhostTeamMetadata(IStorage *pStorage, const char *pPath, cons
 	if(pStorage == nullptr || pPath == nullptr || pPath[0] == '\0')
 		return false;
 
+	std::vector<QmRankTeamEntryView> vViews;
+	try
+	{
+		vViews.reserve(vEntries.size());
+		for(const SGhostTeamEntry &Entry : vEntries)
+			vViews.push_back({reinterpret_cast<const uint8_t *>(Entry.m_Filename.data()), Entry.m_Filename.size(), Entry.m_Team});
+	}
+	catch(const std::bad_alloc &)
+	{
+		return false;
+	}
+	uint8_t *pData = nullptr;
+	size_t DataSize = 0;
+	if(!qm_rank_team_metadata_write(vViews.empty() ? nullptr : vViews.data(), vViews.size(), &pData, &DataSize) || pData == nullptr)
+		return false;
+
 	char aTmpPath[IO_MAX_PATH_LENGTH];
 	str_format(aTmpPath, sizeof(aTmpPath), "%s.tmp_%d", pPath, pid());
 	pStorage->RemoveFile(aTmpPath, IStorage::TYPE_SAVE);
 	IOHANDLE File = pStorage->OpenFile(aTmpPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
-	if(File == nullptr)
-		return false;
-
-	const char aHeader[] = "QMGTEAM 1\n";
-	bool Ok = io_write(File, aHeader, sizeof(aHeader) - 1) == sizeof(aHeader) - 1;
-	for(const SGhostTeamEntry &Entry : vEntries)
+	bool Ok = File != nullptr;
+	if(File != nullptr)
 	{
-		if(!Ok || Entry.m_Filename.empty() || Entry.m_Team < 0)
-			continue;
-		char aLine[IO_MAX_PATH_LENGTH + 32];
-		str_format(aLine, sizeof(aLine), "%s\t%d\n", Entry.m_Filename.c_str(), Entry.m_Team);
-		Ok = io_write(File, aLine, str_length(aLine)) == (unsigned)str_length(aLine);
+		Ok = io_write(File, pData, static_cast<unsigned>(DataSize)) == DataSize && io_flush(File) == 0 && io_error(File) == 0;
+		Ok = io_close(File) == 0 && Ok;
 	}
-	Ok = io_close(File) == 0 && Ok;
+	qm_rank_team_metadata_free_bytes(pData, DataSize);
 	if(!Ok || !pStorage->RenameFile(aTmpPath, pPath, IStorage::TYPE_SAVE))
 	{
 		pStorage->RemoveFile(aTmpPath, IStorage::TYPE_SAVE);
@@ -107,35 +117,31 @@ inline bool QmReadGhostTeamMetadata(IStorage *pStorage, const char *pPath, std::
 	if(!ReadOk)
 		return false;
 
-	const char aPrefix[] = "QMGTEAM 1";
-	bool HeaderSeen = false;
-	size_t Offset = 0;
-	while(Offset < Content.size())
+	char aError[256];
+	void *pHandle = qm_rank_team_metadata_parse(reinterpret_cast<const uint8_t *>(Content.data()), Content.size(), aError, sizeof(aError));
+	if(pHandle == nullptr)
+		return false;
+	const size_t Count = qm_rank_team_metadata_count(pHandle);
+	try
 	{
-		const size_t End = Content.find('\n', Offset);
-		std::string Line = Content.substr(Offset, End == std::string::npos ? std::string::npos : End - Offset);
-		Offset = End == std::string::npos ? Content.size() : End + 1;
-		if(!Line.empty() && Line.back() == '\r')
-			Line.pop_back();
-		if(!HeaderSeen)
+		vEntries.reserve(Count);
+		for(size_t i = 0; i < Count; i++)
 		{
-			HeaderSeen = str_comp(Line.c_str(), aPrefix) == 0;
-			if(HeaderSeen)
-				continue;
-			return false;
+			QmRankSpan Filename{};
+			int32_t Team = -1;
+			if(!qm_rank_team_metadata_entry(pHandle, i, &Filename, &Team))
+				break;
+			vEntries.push_back({std::string(reinterpret_cast<const char *>(Filename.m_pData), Filename.m_Length), Team});
 		}
-		if(Line.empty())
-			continue;
-		const size_t Tab = Line.find('\t');
-		if(Tab == std::string::npos || Tab == 0)
-			continue;
-		const std::string Filename = Line.substr(0, Tab);
-		const int Team = str_toint(Line.c_str() + Tab + 1);
-		if(Team < 0)
-			continue;
-		vEntries.push_back({Filename, Team});
 	}
-	return HeaderSeen;
+	catch(const std::bad_alloc &)
+	{
+		vEntries.clear();
+		qm_rank_team_metadata_free(pHandle);
+		return false;
+	}
+	qm_rank_team_metadata_free(pHandle);
+	return true;
 }
 
 #endif

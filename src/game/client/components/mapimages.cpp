@@ -213,6 +213,7 @@ void CMapImages::OnShutdown()
 {
 	HookPreviewInvalidate();
 	CancelEntitiesPrewarm();
+	ClearEntityTiles(true);
 	Unload();
 }
 
@@ -575,8 +576,11 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 
 		if(ImgInfo.m_pData != nullptr)
 		{
-			CEntityAtlasQueue::PrepareSource(ImgInfo);
 			const CEntityAtlasQueue::SStyle Style{EntitiesModType, EntitiesAreMasked, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOverlayFreezeColor))};
+			CEntityAtlasQueue::SMovingTiles Moving(Style);
+			Moving.Prepare(ImgInfo);
+			PublishMovingTiles(EntityTextureSlot, Moving, aPath);
+			CEntityAtlasQueue::PrepareSource(ImgInfo);
 
 			for(int LayerType = 0; LayerType < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT; ++LayerType)
 			{
@@ -609,11 +613,90 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 	return m_aaEntitiesTextures[EntityTextureSlot][EntityLayerType];
 }
 
+void CMapImages::ClearEntityTiles(bool Unload)
+{
+	for(auto &aaSlots : m_aaEntities2DTextures)
+		for(auto &aLayer : aaSlots)
+			for(auto &Texture : aLayer)
+			{
+				if(Unload && Graphics()->IsTextureHandleAllocated(Texture))
+					Graphics()->UnloadTexture(&Texture);
+				Texture.Invalidate();
+			}
+	for(auto &aaSlots : m_aaEntities2DTileInfo)
+		for(auto &aLayer : aaSlots)
+			for(auto &Info : aLayer)
+				Info = {};
+}
+
+void CMapImages::UploadEntityTile(int Slot, int Layer, int Tile, CImageInfo &Image, const char *pPath)
+{
+	const float UVInset = 0.5f / static_cast<float>(Image.m_Width);
+	auto Texture = Graphics()->LoadTextureRawMove(Image, 0, pPath);
+	if(!Texture.IsValid() || Texture.IsNullTexture())
+		return;
+	auto &Current = m_aaEntities2DTextures[Slot][Layer][Tile];
+	if(Graphics()->IsTextureHandleAllocated(Current))
+		Graphics()->UnloadTexture(&Current);
+	Current = Texture;
+	m_aaEntities2DTileInfo[Slot][Layer][Tile].m_UVInset = UVInset;
+}
+
+void CMapImages::PublishMovingTiles(int Slot, CEntityAtlasQueue::SMovingTiles &Tiles, const char *pPath)
+{
+	for(int Tile = 0; Tile < 256; ++Tile)
+	{
+		auto &Image = Tiles.m_aTiles[Tile].Image();
+		if(Image.m_pData)
+			UploadEntityTile(Slot, MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH, Tile, Image, pPath);
+	}
+}
+
+IGraphics::CTextureHandle CMapImages::GetEntities2DTile(EMapImageEntityLayerType EntityLayerType, int TileIndex)
+{
+	const bool Masked = !GameClient()->m_GameInfo.m_DontMaskEntities;
+	const auto Mod = GetEntitiesModType(GameClient()->m_GameInfo);
+	if(!CEntityAtlasQueue::ValidTile(EntityLayerType, Masked, Mod, TileIndex))
+		return {};
+	const int Slot = Mod * 2 + static_cast<int>(Masked);
+	auto &Texture = m_aaEntities2DTextures[Slot][EntityLayerType][TileIndex];
+	if(Graphics()->IsTextureHandleAllocated(Texture))
+		return Texture;
+	Texture.Invalidate();
+	// 正在解码同一份源图时不在绘制线程重复读取整张 PNG。
+	if((m_QmEntityPrewarmState == EQmEntityPrewarmState::DECODING || m_QmEntityPrewarmState == EQmEntityPrewarmState::BUILDING) &&
+		m_QmEntityPrewarmModType == Mod && m_QmEntityPrewarmMasked == Masked)
+		return {};
+
+	COwnedImage Source, Tile;
+	char aPath[IO_MAX_PATH_LENGTH];
+	if(!ResolveEntitiesImagePath(Storage(), m_aEntitiesPath, Mod, aPath, sizeof(aPath)) ||
+		!Graphics()->LoadPng(Source.Image(), aPath, IStorage::TYPE_ALL))
+		return {};
+	if(m_EntitiesIsBlank)
+		ClearImageToTransparent(Source.Image());
+	const CEntityAtlasQueue::SStyle Style{Mod, Masked, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOverlayFreezeColor))};
+	if(CEntityAtlasQueue::BuildTile(Source.Image(), Tile, EntityLayerType, TileIndex, Style))
+		UploadEntityTile(Slot, EntityLayerType, TileIndex, Tile.Image(), aPath);
+	return Texture;
+}
+
+CMapImages::SQmEntityTile2DInfo CMapImages::GetEntities2DTileInfo(EMapImageEntityLayerType EntityLayerType, int TileIndex)
+{
+	if(EntityLayerType < 0 || EntityLayerType >= MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT || TileIndex < 0 || TileIndex >= 256)
+		return {};
+	const bool EntitiesAreMasked = !GameClient()->m_GameInfo.m_DontMaskEntities;
+	const EMapImageModType EntitiesModType = GetEntitiesModType(GameClient()->m_GameInfo);
+	const int Slot = (EntitiesModType * 2) + (int)EntitiesAreMasked;
+	return m_aaEntities2DTileInfo[Slot][EntityLayerType][TileIndex];
+}
+
 void CMapImages::OnEntityGraphicsReset()
 {
 	// 旧设备的纹理槽可能已复用，直接作废，不能向新设备提交旧句柄的卸载。
 	const bool Rebuild = !EntitiesPrewarmFinished() || std::any_of(std::begin(m_aEntitiesIsLoaded), std::end(m_aEntitiesIsLoaded), [](bool Loaded) { return Loaded; });
 	CancelEntitiesPrewarm(false);
+	ClearEntityTiles(false);
 	for(auto &Texture : m_aEntitiesPrewarmTextures)
 		Texture.Invalidate();
 	m_EntitiesPrewarmTuneTexture.Invalidate();
@@ -703,7 +786,10 @@ void CMapImages::PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool Repl
 	try
 	{
 		const int64_t StartNs = time_get_nanoseconds().count();
-		auto pJob = CEntityAtlasQueue::CreateDecodeJob(Storage(), aPath, m_EntitiesIsBlank);
+		const auto FreezeColor = g_Config.m_QmEntityOverlayFreezeColor;
+		const CEntityAtlasQueue::SStyle Style{static_cast<EMapImageModType>(ModType), Masked, color_cast<ColorRGBA>(ColorHSLA(FreezeColor))};
+		auto pMoving = std::make_shared<CEntityAtlasQueue::SMovingTiles>(Style);
+		auto pJob = CEntityAtlasQueue::CreateDecodeJob(Storage(), aPath, m_EntitiesIsBlank, pMoving);
 		if(!Engine()->TryAddJob(pJob))
 		{
 			m_QmEntityPrewarmState = EQmEntityPrewarmState::FAILED;
@@ -712,12 +798,13 @@ void CMapImages::PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool Repl
 			return;
 		}
 		m_pQmEntityPrewarmDecode = std::move(pJob);
+		m_pMovingTiles = std::move(pMoving);
 		m_EntityAtlasQueue.Reset();
 		m_QmEntityPrewarmReusable = false;
 		str_copy(m_aQmEntityPrewarmPath, aPath, sizeof(m_aQmEntityPrewarmPath));
 		m_QmEntityPrewarmModType = ModType;
 		m_QmEntityPrewarmMasked = Masked;
-		m_QmEntityPrewarmFreezeColor = g_Config.m_QmEntityOverlayFreezeColor;
+		m_QmEntityPrewarmFreezeColor = FreezeColor;
 		m_EntitiesPrewarmReplaceLoaded = ReplaceLoaded;
 		m_QmEntityPrewarmStartNs = StartNs;
 		m_QmEntityPrewarmDecodeDoneNs = 0;
@@ -743,6 +830,7 @@ void CMapImages::CancelEntitiesPrewarm(bool UnloadPartialTextures)
 		m_pQmEntityPrewarmDecode.reset();
 	}
 	m_EntityAtlasQueue.Reset();
+	m_pMovingTiles.reset();
 	m_QmEntityPrewarmReusable = false;
 	if(UnloadPartialTextures)
 	{
@@ -884,6 +972,12 @@ bool CMapImages::AdvanceEntitiesPrewarmStep(bool Required)
 			m_TuneColorsIsLoaded = true;
 		}
 
+		// 所有后台任务成功后一起发布，取消或换皮肤不会留下旧式样的移动砖。
+		if(m_pMovingTiles)
+		{
+			PublishMovingTiles(Slot, *m_pMovingTiles, m_aQmEntityPrewarmPath);
+			m_pMovingTiles.reset();
+		}
 		m_aEntitiesIsLoaded[Slot] = true;
 		if(m_StaleEntitySlot == Slot)
 			m_StaleEntitySlot = -1;
@@ -1010,6 +1104,7 @@ void CMapImages::ConchainClTextEntitiesSize(IConsole::IResult *pResult, void *pU
 void CMapImages::ReloadEntitiesTextures()
 {
 	CancelEntitiesPrewarm();
+	ClearEntityTiles(true);
 	const CGameInfo &GameInfo = GameClient()->m_GameInfo;
 	const int ActiveSlot = GetEntitiesModType(GameInfo) * 2 + (int)!GameInfo.m_DontMaskEntities;
 	m_StaleEntitySlot = m_aEntitiesIsLoaded[ActiveSlot] ? ActiveSlot : -1;

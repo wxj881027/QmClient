@@ -187,6 +187,7 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_dummy[] = {
 		{Localizable("Toggle dummy"), "toggle cl_dummy 0 1", "切换分身"},
+		{Localizable("Connect dummy"), "dummy_connect", "连接分身"},
 		{Localizable("Dummy jump"), "+toggle_restore cl_dummy_jump 1", "分身跳"},
 		{Localizable("Dummy fire"), "+toggle_restore cl_dummy_fire 1", "分身开火"},
 		{Localizable("Dummy hook"), "+toggle_restore cl_dummy_hook 1", "分身钩"},
@@ -215,12 +216,9 @@ namespace
 		{Localizable("Scoreboard"), "+scoreboard", "计分板"},
 		{Localizable("Scoreboard cursor"), "toggle_scoreboard_cursor", "计分板光标"},
 		{Localizable("Statboard"), "+statboard", "统计板"},
-		{Localizable("Pie menu"), "+pie_menu", "饼菜单"},
 		{Localizable("Lock team"), "say /lock", "锁定队伍"},
 		{Localizable("Show entities"), "toggle cl_overlay_entities 0 100", "实体层显示开关"},
 		{Localizable("Show HUD"), "toggle cl_showhud 0 1", "HUD 开关"},
-		{Localizable("Vote yes"), "vote yes", "赞成"},
-		{Localizable("Vote no"), "vote no", "反对"},
 		{Localizable("Launch emote key"), "toggle_emote_launcher", "发射表情 表情弹射"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-miscellaneous", deck_controls_miscellaneous);
@@ -228,7 +226,17 @@ namespace
 
 namespace
 {
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_voting[] = {
+		{Localizable("Vote yes"), "vote yes", "赞成 投票"},
+		{Localizable("Vote no"), "vote no", "反对 投票"},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:controls-voting", deck_controls_voting);
+}
+
+namespace
+{
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_bind_menu[] = {
+		{Localizable("Practice HUD"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), "练习 快速练习 练习菜单 触发键 绑定菜单"},
 		{Localizable("Identity"), "+bindmenu identity", "身份 绑定菜单"},
 		{Localizable("Chat"), "+bindmenu chat", "聊天 绑定菜单"},
 		{Localizable("Assets"), "+bindmenu assets", "资源 绑定菜单"},
@@ -250,6 +258,7 @@ namespace
 		{Localizable("Protection off key"), "qm_self_kill_off", "关闭保护 防自杀"},
 		{Localizable("Toggle ghost key"), "toggle qm_show_others_ghosts 0 1", "切换影子 影子键"},
 		{Localizable("Draw where mouse is"), "+bg_draw", "绘制鼠标所在位置 鼠标绘制"},
+		{Localizable("Pie menu"), "+pie_menu", "饼菜单"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-qm-modes", deck_controls_qm_modes);
 }
@@ -262,14 +271,13 @@ namespace
 		{Localizable("Toggle: Self-kill protection", "Self-kill protection"), nullptr, "切换：自杀保护 保护开关 整体切换 快捷键 qm_self_kill_toggle"},
 		{Localizable("Protection mode"), nullptr, "保护模式 模式 拦截模式 连按模式"},
 		{Localizable("Block", "Self-kill protection"), nullptr, "拦截 按下允许键 才解除"},
-		{Localizable("Triple press", "Self-kill protection"), nullptr, "连按三次 三连 kill 确认"},
-		{Localizable("Press window"), nullptr, "连按窗口 有效时间 秒"},
-		{Localizable("Press kill 3 times within the window to confirm; the count resets when the window expires.", "Self-kill protection"), nullptr, "连按三次 时间窗 过期重置"},
-		{Localizable("Self-kill off"), nullptr, "关闭自杀 禁止自杀 防误触"},
-		{Localizable("Self-kill on"), nullptr, "开启自杀 允许自杀 解除"},
+		{Localizable("Confirm with repeated presses"), nullptr, "连按三次 三连 kill 确认"},
+		{Localizable("Presses to confirm"), nullptr, "连按窗口 有效时间 秒 连按次数"},
+		{Localizable("Protection off key"), nullptr, "关闭保护 防自杀 禁用键"},
+		{Localizable("Protection on key"), nullptr, "开启保护 防自杀 启用键"},
 		{Localizable("Auto-enable after joining"), nullptr, "进服后自动开启 开局后 自动拦截 延迟 分钟"},
 		{Localizable("0 = never"), nullptr, "0 分钟 永不自动开启"},
-		{Localizable("Only client-initiated K / kill is affected; server commands and map deaths are not.", "Self-kill protection"), nullptr, "跑图 防误触 服务端命令 地图死亡"},
+		{Localizable("Protection only applies after crossing the start line. Fast practice still resets normally."), nullptr, "跑图 防误触 起点 快速练习 重置"},
 		{nullptr, "qm_self_kill_auto_delay", nullptr},
 		{nullptr, "qm_self_kill_enabled", nullptr},
 		{nullptr, "qm_self_kill_off", nullptr},
@@ -372,8 +380,6 @@ namespace
 		{Localizable("Redeem your sponsor code to unlock a custom title, shown in chat and on your nameplate."), nullptr, "使用赞助兑换码解锁自定义称号，称号会显示在聊天与名牌上。"},
 		{Localizable("Saved with your title and shared with other QmClient players."), nullptr, "随头衔一起保存，并同步给其他 QmClient 玩家。"},
 		{Localizable("See you at the next checkpoint."), nullptr, "下个检查点见。"},
-		{Localizable("Show dummy title locally"), nullptr, "本机显示分身头衔"},
-		{Localizable("Show main tee title locally"), nullptr, "本机显示本体头衔"},
 		{Localizable("Show my titles locally"), nullptr, "在本机显示自己的头衔"},
 		{Localizable("Show per-character title waves locally"), "qm_title_text_wave", "逐字波动 文字波浪 本地头衔动画"},
 		{Localizable("Show sponsor badges in chat"), "qm_chat_sponsor_badges", "显示聊天赞助徽章 赞助图标 头衔 动态 底图"},
@@ -388,7 +394,6 @@ namespace
 		{Localizable("Text 4"), nullptr, "文字4 文字 4"},
 		{Localizable("Text 5"), nullptr, "文字5 文字 5"},
 		{Localizable("Title color"), nullptr, "头衔颜色"},
-		{Localizable("Title display"), nullptr, "头衔显示 头衔样式"},
 		{Localizable("Title opacity"), nullptr, "头衔不透明度"},
 		{Localizable("Title preview"), nullptr, "头衔成品预览"},
 		{Localizable("Title style"), nullptr, "头衔风格"},

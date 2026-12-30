@@ -6,6 +6,8 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsPreview.h>
+#include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowInput.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/hud_media_island_logic.h>
@@ -127,23 +129,20 @@ namespace qm_card_catalog
 void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsContentMetrics &Metrics, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
-	const auto DeclaredCheckbox = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		// 行距由这一行自己声明（A 型），不再行后补 Space：与 HudContent 里的同名 helper 同一套写法。
-		const bool Changed = Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudCheckbox(Row, Height, 0.0f, pId, pTextId, pText, pValue);
-		return Changed;
+	const auto DeclaredToggle = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
+		return DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, pValue, Height, {}, true, -1.0f, nullptr, Spacing);
 	};
 	const float LineHeight = Metrics.m_LineHeight;
 	const float BodySize = Metrics.m_BodySize;
 	const float LineSpacing = Metrics.m_LineSpacing;
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlay, "Show inputs", Localize("Show inputs"), &g_Config.m_QmInputOverlay);
-	const auto InputOverlayRows = SettingsDependentRows::Reveal("input-overlay", this, Flow, g_Config.m_QmInputOverlay);
+	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlay, "Show inputs", Localize("Show inputs"), &g_Config.m_QmInputOverlay);
+	const auto InputOverlayRows = qm_settings_row::RevealGroup("input-overlay", this, Flow, g_Config.m_QmInputOverlay);
 	if(!InputOverlayRows)
 		return;
 
 	// 与歌词卡片一致的预览区：暗色圆角底板 + 裁剪，实时复用当前布局/配色/透明度。
 	CUIRect Preview;
-	if(Flow.Control("qm-client-input-overlay-preview", LineHeight * 6.0f, Preview, ui_token::settings::RowGap(LineSpacing)) &&
+	if(Flow.Control("qm-client-input-overlay-preview", LineHeight * 6.0f, Preview) &&
 		Flow.Drawing() && !PrewarmOnly && g_Config.m_QmInputOverlay)
 	{
 		ui_widget::RenderSettingsPreviewBox(Ui(), Preview, 0.0f, [&](CUi *, const CUIRect &ContentRect) {
@@ -151,24 +150,29 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 		});
 	}
 
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayBongo, "Bongo Tee", Localize("Bongo Tee"), &g_Config.m_QmInputOverlayBongo);
-	if(const auto BongoOptions = SettingsDependentRows::Reveal("input-overlay-bongo-skin", this, Flow, g_Config.m_QmInputOverlayBongo))
+	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayBongo, "Bongo Tee", Localize("Bongo Tee"), &g_Config.m_QmInputOverlayBongo);
+	if(const auto BongoOptions = qm_settings_row::RevealGroup("input-overlay-bongo-skin", this, Flow, g_Config.m_QmInputOverlayBongo))
 	{
-		DeclaredCheckbox(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmInputOverlayBongoHideSpec, "Hide while spectating", Localize("Hide while spectating"), &g_Config.m_QmInputOverlayBongoHideSpec);
-		DeclaredCheckbox(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmInputOverlayBongoAutoKeys, "Follow key bindings", Localize("Follow key bindings"), &g_Config.m_QmInputOverlayBongoAutoKeys);
-		CUIRect SkinRow, Label, Field;
-		if(Flow.Control("qmclient-input-overlay-bongo-skin", LineHeight, SkinRow, ui_token::settings::SubRowGap(LineSpacing)))
-		{
-			SplitSettingsControlRow(SkinRow, Metrics, &Label, &Field);
-			RenderQmHudLabel("qmclient-input-overlay-bongo-skin", &Label, Localize("Skin"), BodySize);
-			static CLineInput s_BongoSkin(g_Config.m_QmInputOverlayBongoSkin, sizeof(g_Config.m_QmInputOverlayBongoSkin));
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_BongoSkin, &SkinRow, g_Config.m_QmInputOverlayBongoSkin, &Label);
-			ui_widget::InputField(SettingsUiContext("settings_input_overlay_bongo_skin", Metrics.m_UiScale), &s_BongoSkin, Field, Localize("Follow Tee"), BodySize, nullptr, true);
-		}
+		DeclaredToggle(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmInputOverlayBongoHideSpec, "Hide while spectating", Localize("Hide while spectating"), &g_Config.m_QmInputOverlayBongoHideSpec);
+		DeclaredToggle(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmInputOverlayBongoAutoKeys, "Follow key bindings", Localize("Follow key bindings"), &g_Config.m_QmInputOverlayBongoAutoKeys);
+		static CLineInput s_BongoSkin(g_Config.m_QmInputOverlayBongoSkin, sizeof(g_Config.m_QmInputOverlayBongoSkin));
+		qm_settings_row::SSettingsInputRowOptions SkinOptions;
+		SkinOptions.m_Height = LineHeight;
+		SkinOptions.m_Page = SETTINGS_QMCLIENT;
+		SkinOptions.m_Tab = QMCLIENT_SETTINGS_TAB_HUD;
+		SkinOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_HUD;
+		SkinOptions.m_pLabel = Localize("Skin");
+		SkinOptions.m_LabelFontSize = BodySize;
+		SkinOptions.m_Input.m_pPlaceholder = Localize("Follow Tee");
+		SkinOptions.m_Input.m_FontSize = BodySize;
+		SkinOptions.m_Input.m_Clearable = true;
+		const auto SkinRow = qm_settings_row::SettingsInputRow(this, SettingsUiContext("settings_input_overlay_bongo_skin", Metrics.m_UiScale), Flow, "qmclient-input-overlay-bongo-skin", &s_BongoSkin, Metrics, SkinOptions);
+		if(SkinRow)
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_BongoSkin, &SkinRow.m_Row, g_Config.m_QmInputOverlayBongoSkin, &SkinRow.m_LabelRect);
 	}
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayKeyCounts, "Show key press counts", Localize("Show key press counts"), &g_Config.m_QmInputOverlayKeyCounts);
+	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayKeyCounts, "Show key press counts", Localize("Show key press counts"), &g_Config.m_QmInputOverlayKeyCounts);
 	CUIRect ResetRow;
-	if(Flow.Control("hud-input-overlay-reset-counts", LineHeight, ResetRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("hud-input-overlay-reset-counts", LineHeight, ResetRow))
 	{
 		static CButtonContainer s_ResetKeyCounts;
 		if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, &s_ResetKeyCounts, "hud-input-overlay-reset-counts", Localize("Reset key press counts"), 0, &ResetRow, Metrics) && !PrewarmOnly)
@@ -182,7 +186,7 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 
 	CUIRect Row, LabelColumn, ControlColumn;
 	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue) {
-		if(Flow.Control(pTextId, Metrics.m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control(pTextId, Metrics.m_LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			RenderQmHudLabel(pTextId, &LabelColumn, Localize(pText), BodySize);
@@ -192,12 +196,12 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	static int s_QmInputOverlayScaleInputId;
 	static int s_QmInputOverlayMouseScaleInputId;
 	static int s_QmInputOverlayOpacityInputId;
-	if(const auto BongoRows = SettingsDependentRows::Reveal("input-overlay-bongo", this, Flow, g_Config.m_QmInputOverlayBongo))
+	if(const auto BongoRows = qm_settings_row::RevealGroup("input-overlay-bongo", this, Flow, g_Config.m_QmInputOverlayBongo))
 	{
 		static int s_BongoScaleInputId;
 		RenderValue("qmclient-input-overlay-bongo-size", Localizable("Size"), &s_BongoScaleInputId, &g_Config.m_QmInputOverlayBongoScale, 1, 200);
 	}
-	if(const auto LayoutRows = SettingsDependentRows::Reveal("input-overlay-layout", this, Flow, !g_Config.m_QmInputOverlayBongo))
+	if(const auto LayoutRows = qm_settings_row::RevealGroup("input-overlay-layout", this, Flow, !g_Config.m_QmInputOverlayBongo))
 	{
 		RenderValue("qmclient-input-overlay-keyboard-size", Localizable("Keyboard size"), &s_QmInputOverlayScaleInputId, &g_Config.m_QmInputOverlayScale, 1, 200);
 		RenderValue("qmclient-input-overlay-mouse-size", Localizable("Mouse size"), &s_QmInputOverlayMouseScaleInputId, &g_Config.m_QmInputOverlayMouseScale, 1, 200);
@@ -209,18 +213,26 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	static CButtonContainer s_CountColor;
 	{
 		CUIRect ColorRow;
-		if(Flow.Control("hud-QmInputOverlayCountColor", Metrics.m_ButtonHeight, ColorRow, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("hud-QmInputOverlayCountColor", Metrics.m_ButtonHeight, ColorRow))
 		{
 			DoLine_ColorPicker(&s_CountColor, Metrics, &ColorRow, Localize("Key press count color"), &g_Config.m_QmInputOverlayCountColor,
 				color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmInputOverlayCountColor, true)), false, nullptr, true, false);
 		}
 	}
-	if(Flow.Control("qmclient-input-overlay-count-label", CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing)))
 	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		RenderQmHudLabel("qmclient-input-overlay-count-label", &LabelColumn, Localize("Key press count label"), BodySize);
+		const auto &CountLabelMetrics = CurrentSettingsContentMetrics();
 		static CLineInput s_CountLabel(g_Config.m_QmInputOverlayCountLabel, sizeof(g_Config.m_QmInputOverlayCountLabel));
-		ui_widget::InputField(SettingsUiContext("settings_input_overlay_count_label", Metrics.m_UiScale), &s_CountLabel, ControlColumn, "", BodySize, nullptr, true);
+		qm_settings_row::SSettingsInputRowOptions CountLabelOptions;
+		CountLabelOptions.m_Height = CountLabelMetrics.m_LineHeight;
+		CountLabelOptions.m_Page = SETTINGS_QMCLIENT;
+		CountLabelOptions.m_Tab = QMCLIENT_SETTINGS_TAB_HUD;
+		CountLabelOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_HUD;
+		CountLabelOptions.m_pLabel = Localize("Key press count label");
+		CountLabelOptions.m_LabelFontSize = BodySize;
+		CountLabelOptions.m_Input.m_pPlaceholder = "";
+		CountLabelOptions.m_Input.m_FontSize = BodySize;
+		CountLabelOptions.m_Input.m_Clearable = true;
+		qm_settings_row::SettingsInputRow(this, SettingsUiContext("settings_input_overlay_count_label", Metrics.m_UiScale), Flow, "qmclient-input-overlay-count-label", &s_CountLabel, CountLabelMetrics, CountLabelOptions);
 	}
 	if(Flow.Control("hud-input-overlay-reset-appearance", Metrics.m_LineHeight, Row, ui_token::settings::ActionGap(LineSpacing)))
 	{
@@ -237,16 +249,13 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
-	const auto DeclaredCheckbox = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		// 行距由这一行自己声明（A 型），不再行后补 Space：与 HudContent 里的同名 helper 同一套写法。
-		const bool Changed = Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudCheckbox(Row, Height, 0.0f, pId, pTextId, pText, pValue);
-		return Changed;
+	const auto DeclaredToggle = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
+		return DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, pValue, Height, {}, true, -1.0f, nullptr, Spacing);
 	};
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsHud, "Show player stats HUD", Localize("Show player stats HUD"), &g_Config.m_QmPlayerStatsHud);
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgress, "Map progress bar", Localize("Map progress bar"), &g_Config.m_QmPlayerStatsMapProgress);
+	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsHud, "Show player stats HUD", Localize("Show player stats HUD"), &g_Config.m_QmPlayerStatsHud);
+	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgress, "Map progress bar", Localize("Map progress bar"), &g_Config.m_QmPlayerStatsMapProgress);
 	// 地图进度条的从属设置紧跟其父开关，不能排在「Reset stats」等无关开关之后。
-	if(const auto PlayerStatsMapProgressRevealScope = SettingsDependentRows::Reveal("player-stats-map-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgress))
+	if(const auto PlayerStatsMapProgressRevealScope = qm_settings_row::RevealGroup("player-stats-map-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgress))
 	{
 		CUIRect LocationRow, LocationLabel, LocationControl;
 		if(Flow.Control("qmclient-map-progress-location", LineHeight, LocationRow))
@@ -262,10 +271,8 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 			if(!PrewarmOnly && !Ui()->RenderOnly())
 				g_Config.m_QmPlayerStatsMapProgressStyle = Selection;
 		}
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
-
 		// 独立进度条的尺寸参数紧跟「Progress bar location」父行，颜色行在从属块之后。
-		if(const auto StandaloneProgressRows = SettingsDependentRows::Reveal("standalone-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgressStyle == 0))
+		if(const auto StandaloneProgressRows = qm_settings_row::RevealGroup("standalone-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgressStyle == 0))
 		{
 			CUIRect Row, LabelColumn, ControlColumn;
 			auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
@@ -275,7 +282,6 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 					RenderQmHudLabel(pTextId, &LabelColumn, Localize(pText), BodySize);
 					RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly);
 				}
-				Flow.Space(ui_token::settings::RowGap(LineSpacing));
 			};
 			static int s_QmPlayerStatsMapProgressWidthInputId;
 			static int s_QmPlayerStatsMapProgressHeightInputId;
@@ -294,10 +300,9 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 				{
 					DoLine_ColorPicker(&s_MapProgressColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Progress bar color"), &g_Config.m_QmPlayerStatsMapProgressColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmPlayerStatsMapProgressColor, true)), false, nullptr, true);
 				}
-				Flow.Space(ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing));
 			}
 		}
-		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgressDbgRoute, "Show dotted map route debug", Localize("Show dotted map route debug"), &g_Config.m_QmPlayerStatsMapProgressDbgRoute);
+		DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgressDbgRoute, "Show dotted map route debug", Localize("Show dotted map route debug"), &g_Config.m_QmPlayerStatsMapProgressDbgRoute);
 	}
-	DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsResetOnJoin, "Reset stats when joining a server", Localize("Reset stats when joining a server"), &g_Config.m_QmPlayerStatsResetOnJoin);
+	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsResetOnJoin, "Reset stats when joining a server", Localize("Reset stats when joining a server"), &g_Config.m_QmPlayerStatsResetOnJoin);
 }

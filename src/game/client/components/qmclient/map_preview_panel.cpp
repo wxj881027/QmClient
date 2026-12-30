@@ -28,8 +28,12 @@
 #include <game/client/ui.h>
 #include <game/layers.h>
 #include <game/localization.h>
+#include <game/map/map_render_items.h>
+#include <game/map/qm_entity_overlay_build_plan.h>
+#include <game/map/qm_moving_tiles.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <new>
@@ -59,6 +63,173 @@ namespace
 		void SetEntityOnly(bool EntityOnly)
 		{
 			m_EntityOverlayValOverride = EntityOnly ? 100 : 0;
+		}
+
+		// 实体层预览只画实体砖；移动水/移动方块仍需按游戏内 cmovingtiles 的方式叠加，
+		// 否则预览图里整块移动水域会直接消失。这里按同一套 Q 图层规则与实体贴图回退绘制。
+		void RenderMovingTiles(const vec2 &Center, float Zoom)
+		{
+			IMap *pMap = m_pLayers ? m_pLayers->Map() : nullptr;
+			if(pMap == nullptr || m_pImages == nullptr)
+				return;
+
+			int GroupsStart = 0, GroupsNum = 0;
+			int LayersStart = 0, LayersNum = 0;
+			pMap->GetType(MAPITEMTYPE_GROUP, &GroupsStart, &GroupsNum);
+			pMap->GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersNum);
+
+			float SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1;
+			Graphics()->GetScreen(&SavedScreenX0, &SavedScreenY0, &SavedScreenX1, &SavedScreenY1);
+			CEnvelopeState &Env = EnvEvaluator();
+
+			for(int GroupIndex = 0; GroupIndex < GroupsNum; GroupIndex++)
+			{
+				const CMapItemGroup *pGroup = m_pLayers->GetGroup(GroupIndex);
+				if(pGroup == nullptr)
+					continue;
+
+				for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
+				{
+					const int ItemIndex = LayersStart + pGroup->m_StartLayer + LayerIndex;
+					const int LayerIndexAbs = pGroup->m_StartLayer + LayerIndex;
+					if(LayerIndexAbs < 0 || LayerIndexAbs >= LayersNum)
+						continue;
+					const CMapItemLayer *pLayerItem = m_pLayers->GetLayer(LayerIndexAbs);
+					if(pLayerItem == nullptr || pLayerItem->m_Type != LAYERTYPE_QUADS)
+						continue;
+					const CMapItemLayerQuads *pLayer = MapRenderItems::QuadLayer(*pMap, ItemIndex);
+					if(pLayer == nullptr)
+						continue;
+
+					char aLayerName[30]{};
+					if(pMap->GetItemSize(ItemIndex) >= static_cast<int>(sizeof(CMapItemLayerQuads)))
+						QmMovingTileLayerName(pLayer->m_aName, std::size(pLayer->m_aName), aLayerName, sizeof(aLayerName));
+
+					EQmMovingTileType Type = QmMovingTileTypeFromLayerName(aLayerName);
+					if(Type == EQmMovingTileType::NONE && QmIsMovingWaterImageName(aLayerName))
+						Type = EQmMovingTileType::FREEZE;
+					if(Type == EQmMovingTileType::NONE && pLayer->m_Image >= 0)
+					{
+						int ImagesStart = 0, ImagesNum = 0;
+						pMap->GetType(MAPITEMTYPE_IMAGE, &ImagesStart, &ImagesNum);
+						if(pLayer->m_Image < ImagesNum)
+						{
+							const auto ImageItem = MapRenderItems::ReadImage(*pMap, ImagesStart + pLayer->m_Image);
+							if(ImageItem)
+							{
+								const char *pImageName = pMap->GetDataString(ImageItem->m_ImageName);
+								if(QmIsMovingWaterImageName(pImageName))
+									Type = EQmMovingTileType::FREEZE;
+								pMap->UnloadData(ImageItem->m_ImageName);
+							}
+						}
+					}
+					if(Type == EQmMovingTileType::NONE)
+						continue;
+
+					const auto Quads = MapRenderItems::QuadData(*pMap, *pLayer);
+					if(Quads.empty())
+						continue;
+
+					Graphics()->ClipDisable();
+					if(!g_Config.m_GfxNoclip && pGroup->m_Version >= 2 && pGroup->m_UseClipping)
+					{
+						Graphics()->MapScreenToGameInterface(Center.x, Center.y, Zoom);
+						float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
+						Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
+						const float ScreenWidth = ScreenX1 - ScreenX0;
+						const float ScreenHeight = ScreenY1 - ScreenY0;
+						const float Left = pGroup->m_ClipX - ScreenX0;
+						const float Top = pGroup->m_ClipY - ScreenY0;
+						const float Right = pGroup->m_ClipX + pGroup->m_ClipW - ScreenX0;
+						const float Bottom = pGroup->m_ClipY + pGroup->m_ClipH - ScreenY0;
+						if(Right < 0.0f || Left > ScreenWidth || Bottom < 0.0f || Top > ScreenHeight)
+							continue;
+						const int ClipX = (int)std::round(Left * Graphics()->ScreenWidth() / ScreenWidth);
+						const int ClipY = (int)std::round(Top * Graphics()->ScreenHeight() / ScreenHeight);
+						Graphics()->ClipEnable(
+							ClipX,
+							ClipY,
+							(int)std::round(Right * Graphics()->ScreenWidth() / ScreenWidth) - ClipX,
+							(int)std::round(Bottom * Graphics()->ScreenHeight() / ScreenHeight) - ClipY);
+					}
+
+					const int ParallaxZoom = std::clamp(std::max(pGroup->m_ParallaxX, pGroup->m_ParallaxY), 0, 100);
+					float aScreen[4];
+					Graphics()->MapScreenToWorld(
+						Center.x, Center.y,
+						pGroup->m_ParallaxX, pGroup->m_ParallaxY, (float)ParallaxZoom,
+						pGroup->m_OffsetX, pGroup->m_OffsetY,
+						Graphics()->GameScreenAspect(), Zoom, aScreen);
+					Graphics()->MapScreen(aScreen[0], aScreen[1], aScreen[2], aScreen[3]);
+
+					IGraphics::CTextureHandle LayerTexture;
+					if(pLayer->m_Image >= 0 && pLayer->m_Image < m_pImages->Num())
+						LayerTexture = m_pImages->Get(pLayer->m_Image);
+					int EntityFallbackTile = -1;
+					CMapImages::SQmEntityTile2DInfo EntityFallbackInfo;
+					if(!LayerTexture.IsValid() && g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_SKIN)
+					{
+						const int CandidateTile = QmMovingTileEntityTile(Type);
+						if(CandidateTile >= 0)
+						{
+							const IGraphics::CTextureHandle EntityTexture = m_pImages->GetEntities2DTile(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH, CandidateTile);
+							if(EntityTexture.IsValid())
+							{
+								EntityFallbackTile = CandidateTile;
+								EntityFallbackInfo = m_pImages->GetEntities2DTileInfo(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH, CandidateTile);
+								LayerTexture = EntityTexture;
+							}
+						}
+					}
+					if(LayerTexture.IsValid())
+						Graphics()->TextureSet(LayerTexture);
+					else
+						Graphics()->TextureClear();
+
+					std::vector<std::array<vec2, 4>> RenderQuads;
+					RenderQuads.reserve(Quads.size());
+					Graphics()->TrianglesBegin();
+					for(const CQuad &Quad : Quads)
+					{
+						ColorRGBA Color(1.0f, 1.0f, 1.0f, 1.0f);
+						Env.EnvelopeEval(Quad.m_ColorEnvOffset, Quad.m_ColorEnv, Color, 4);
+						if(Color.a <= 0.0f)
+							continue;
+
+						ColorRGBA PositionEval(0.0f, 0.0f, 0.0f, 0.0f);
+						Env.EnvelopeEval(Quad.m_PosEnvOffset, Quad.m_PosEnv, PositionEval, 3);
+						const vec2 aSource[5] = {
+							vec2(fx2f(Quad.m_aPoints[0].x), fx2f(Quad.m_aPoints[0].y)),
+							vec2(fx2f(Quad.m_aPoints[1].x), fx2f(Quad.m_aPoints[1].y)),
+							vec2(fx2f(Quad.m_aPoints[2].x), fx2f(Quad.m_aPoints[2].y)),
+							vec2(fx2f(Quad.m_aPoints[3].x), fx2f(Quad.m_aPoints[3].y)),
+							vec2(fx2f(Quad.m_aPoints[4].x), fx2f(Quad.m_aPoints[4].y))};
+						vec2 aPoints[4];
+						QmBuildMovingTileQuad(aSource, 0.0f, PositionEval, aPoints);
+						RenderQuads.push_back({aPoints[0], aPoints[1], aPoints[2], aPoints[3]});
+
+						if(EntityFallbackTile >= 0)
+						{
+							const float EntityAlpha = Color.a * QmMovingTileEntityAlpha(Type, 100);
+							QmDrawMovingTileEntityQuad(Graphics(), aPoints, ColorRGBA(1.0f, 1.0f, 1.0f, EntityAlpha), EntityFallbackInfo.m_UVInset);
+							continue;
+						}
+						QmDrawMovingTileQuad(Graphics(), &Quad, aPoints, Color);
+					}
+					Graphics()->TrianglesEnd();
+
+					if(QmMovingTileOutlineStyle(Type, 1.0f).m_Enabled && !RenderQuads.empty())
+					{
+						Graphics()->TextureClear();
+						Graphics()->QuadsBegin();
+						QmDrawMovingTileOutlines(Graphics(), RenderQuads.data(), RenderQuads.size(), Type, 1.0f);
+						Graphics()->QuadsEnd();
+					}
+					Graphics()->ClipDisable();
+				}
+			}
+			Graphics()->MapScreen(SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1);
 		}
 	};
 
@@ -690,6 +861,8 @@ namespace
 						pGameClient->m_Background.RenderPreview(Camera.Center(), Camera.Zoom(), *pEntry->m_pRenderer);
 					// FULL_DESIGN 明确跳过实体；实体模式使用包含完整实体层的前景策略。
 					pEntry->m_pRenderer->RenderCustomWithCamera(Camera.Center(), Camera.Zoom(), EntityOnly ? ERenderType::RENDERTYPE_FOREGROUND : ERenderType::RENDERTYPE_FULL_DESIGN);
+					if(EntityOnly && g_Config.m_QmMovingTilesEntities)
+						pEntry->m_pRenderer->RenderMovingTiles(Camera.Center(), Camera.Zoom());
 					DrawScope.EndRenderTarget();
 					pEntry->m_RenderedCenter = Camera.Center();
 					pEntry->m_RenderedZoom = Camera.Zoom();

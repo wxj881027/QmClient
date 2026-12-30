@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <string>
 
 // NOLINTNEXTLINE(misc-use-internal-linkage)
 enum EDeepflyMode
@@ -19,6 +20,7 @@ enum EDeepflyMode
 	DEEPFLY_MODE_DF = 1,
 	DEEPFLY_MODE_HDF = 2,
 	DEEPFLY_MODE_CUSTOM = 3,
+	DEEPFLY_MODE_PF = 4,
 };
 
 static void NormalizeBindCommand(const char *pCommand, char *pNormalized, size_t NormalizedSize, const char *pEnd = nullptr)
@@ -93,6 +95,19 @@ bool IsDeepflyFireCommand(const char *pCommand);
 bool IsDeepflyDummyHammerToggleCommand(const char *pCommand);
 bool IsIndirectDeepflyScriptCommand(const char *pCommand);
 bool IsDeepflyAuxiliaryCommand(const char *pCommand);
-int DetectDeepflyModeFromBindCommand(const char *pCommand);
+
+// 读取 `exec` 目标脚本内容；成功返回 true 并写入完整文件文本。
+// 传入 nullptr 时不再解析 exec，脚本命令按间接命令处理（旧行为）。
+using FDeepflyExecResolver = bool (*)(void *pUserData, const char *pFilename, std::string &OutContent);
+
+struct SDeepflyBinding
+{
+	int m_Key;
+	const char *m_pCommand;
+};
+
+int DetectDeepflyModeFromBindCommand(const char *pCommand, FDeepflyExecResolver pResolveExec = nullptr, void *pUserData = nullptr);
+// 主开火键（鼠标左右键）优先决定当前飞行模式；这些键上没有深飞绑定时才回退扫描全部键位。
+int DetectDeepflyModeFromBindings(const SDeepflyBinding *pBindings, size_t NumBindings, FDeepflyExecResolver pResolveExec = nullptr, void *pUserData = nullptr);
 
 #endif

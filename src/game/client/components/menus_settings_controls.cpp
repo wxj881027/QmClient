@@ -26,6 +26,7 @@
 #include <game/client/components/key_binder.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/perf_logging.h>
+#include <game/client/components/tclient/bindwheel.h>
 #include <game/client/gameclient.h>
 #include <game/client/qm_icon.h>
 #include <game/client/ui.h>
@@ -34,6 +35,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -61,9 +63,18 @@ std::vector<CBindSlotUiElement>::iterator CBindOption::GetBindSlotElement(const 
 	});
 }
 
+const char *CBindOption::LabelText() const
+{
+	if(!m_LabelOverride.empty())
+		return Localize(m_LabelOverride.c_str(), m_pLabelContext ? m_pLabelContext : "");
+	if(m_Group == EBindOptionGroup::CUSTOM)
+		return m_Command.c_str();
+	return m_pLabel != nullptr ? Localize(m_pLabel, m_pLabelContext ? m_pLabelContext : "") : "";
+}
+
 bool CBindOption::MatchesSearch(const char *pSearch) const
 {
-	return (m_Group != EBindOptionGroup::CUSTOM && str_utf8_find_nocase(Localize(m_pLabel, m_pLabelContext ? m_pLabelContext : ""), pSearch) != nullptr) ||
+	return str_utf8_find_nocase(LabelText(), pSearch) != nullptr ||
 	       str_utf8_find_nocase(m_Command.c_str(), pSearch) != nullptr;
 }
 
@@ -75,6 +86,8 @@ void CMenusSettingsControls::OnInterfacesInit(CGameClient *pClient)
 	for(const SKnownBindAction &Action : s_aKnownBindActions)
 		m_vBindOptions.push_back({Action.m_Group, Action.m_pLabel, Action.m_pCommand, Action.m_pDescription, Action.m_pLabelContext});
 	m_NumPredefinedBindOptions = m_vBindOptions.size();
+	// 绑定菜单卡片的行来自预设栏轮盘，再追加练习 HUD 触发键；两者都在动态段里。
+	RebuildDynamicBindOptions();
 
 	// 此时配置文件尚未加载；持久状态在 Render 中同步，避免提前完成旧配置迁移。
 	std::fill(std::begin(m_aBindGroupExpanded), std::end(m_aBindGroupExpanded), true);
@@ -287,12 +300,61 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 	LogControlsPerfStage(GameClient()->Client(), "controls_bind_list", BindListTimer.ElapsedMs(), false, "page=controls section=bind_list");
 }
 
+void CMenusSettingsControls::RebuildDynamicBindOptions()
+{
+	const size_t StaticCount = std::size(s_aKnownBindActions);
+	const CBindWheel &BindWheel = GameClient()->m_BindWheel;
+	const size_t OldEnd = std::min(std::max(m_NumPredefinedBindOptions, StaticCount), m_vBindOptions.size());
+	for(size_t Index = StaticCount; Index < OldEnd; ++Index)
+	{
+		for(CBindSlotUiElement &Slot : m_vBindOptions[Index].m_vCurrentBinds)
+		{
+			if(GameClient()->m_KeyBinder.PendingFor(&Slot.m_KeyReaderButton))
+				GameClient()->m_KeyBinder.AbortPendingKey();
+		}
+	}
+	m_vBindOptions.erase(m_vBindOptions.begin() + StaticCount, m_vBindOptions.begin() + OldEnd);
+
+	std::vector<CBindOption> vDynamic;
+	vDynamic.reserve(BindWheel.m_vWheels.size() + 1);
+	for(const CBindWheel::CWheel &Wheel : BindWheel.m_vWheels)
+	{
+		CBindOption Option;
+		Option.m_Group = EBindOptionGroup::BIND_MENU;
+		Option.m_pLabel = nullptr;
+		Option.m_LabelOverride = Wheel.m_aName;
+		char aCommand[BINDWHEEL_MAX_ID + 16];
+		str_format(aCommand, sizeof(aCommand), "+bindmenu %s", Wheel.m_aId);
+		Option.m_Command = aCommand;
+		vDynamic.push_back(std::move(Option));
+	}
+	// 练习 HUD 触发键也应在「绑定菜单」卡片中可编辑；复用同一命令的真实绑定行，
+	// 独立于 Fast practice 分组里的同名动作，保持两处视图都可操作。
+	m_PracticeHudBindOptionIndex = StaticCount + vDynamic.size();
+	vDynamic.push_back({EBindOptionGroup::BIND_MENU, Localizable("Practice HUD"),
+		qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE),
+		Localizable("Hold to open the practice menu. Fast practice is a superset of the common practice entries."), nullptr});
+	m_vBindOptions.insert(m_vBindOptions.begin() + StaticCount, std::make_move_iterator(vDynamic.begin()), std::make_move_iterator(vDynamic.end()));
+	m_NumPredefinedBindOptions = StaticCount + vDynamic.size();
+	m_BindWheelRevision = BindWheel.WheelsRevision();
+}
+
 void CMenusSettingsControls::UpdateBindOptions()
 {
-	// 重置或撤销可能一次移除多条自定义命令，按命令保留当前匹配项。
+	if(m_BindWheelRevision != GameClient()->m_BindWheel.WheelsRevision())
+		RebuildDynamicBindOptions();
+	// 重置或撤销可能一次移除多条自定义命令，按分组和命令保留当前匹配项；
+	// 同一命令可同时出现在不同分组（如 Practice HUD 与练习菜单），不能只按命令回选。
+	bool HasSelectedOption = false;
+	EBindOptionGroup SelectedGroup = EBindOptionGroup::CUSTOM;
 	std::string SelectedCommand;
 	if(m_CurrentSearchMatch >= 0 && m_CurrentSearchMatch < (int)m_vSearchMatches.size())
-		SelectedCommand = m_vBindOptions[m_vSearchMatches[m_CurrentSearchMatch]].m_Command;
+	{
+		const CBindOption &SelectedOption = m_vBindOptions[m_vSearchMatches[m_CurrentSearchMatch]];
+		HasSelectedOption = true;
+		SelectedGroup = SelectedOption.m_Group;
+		SelectedCommand = SelectedOption.m_Command;
+	}
 
 	for(CBindOption &Option : m_vBindOptions)
 	{
@@ -305,6 +367,21 @@ void CMenusSettingsControls::UpdateBindOptions()
 		}
 	}
 
+	const auto AddBindToOption = [](CBindOption &Option, const CBindSlot &BindSlot) {
+		auto ExistingBindSlot = Option.GetBindSlotElement(BindSlot);
+		if(ExistingBindSlot == Option.m_vCurrentBinds.end())
+		{
+			CBindSlotUiElement BindSlotUiElement = {BindSlot};
+			Option.m_vCurrentBinds.insert(
+				std::upper_bound(Option.m_vCurrentBinds.begin(), Option.m_vCurrentBinds.end(), BindSlotUiElement),
+				BindSlotUiElement);
+		}
+		else
+		{
+			ExistingBindSlot->m_ToBeDeleted = false;
+		}
+	};
+	const char *pPracticeHudCommand = qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE);
 	for(int Mod = KeyModifier::NONE; Mod < KeyModifier::COMBINATION_COUNT; Mod++)
 	{
 		for(int KeyId = KEY_FIRST; KeyId < KEY_LAST; KeyId++)
@@ -319,7 +396,7 @@ void CMenusSettingsControls::UpdateBindOptions()
 			const auto *pAction = qm_bind_overview::FindKnownAction(pBind);
 			auto ExistingOption = pAction ?
 						      m_vBindOptions.begin() + (pAction - s_aKnownBindActions.data()) :
-						      std::find_if(m_vBindOptions.begin() + m_NumPredefinedBindOptions, m_vBindOptions.end(), [pBind](const CBindOption &Option) {
+						      std::find_if(m_vBindOptions.begin() + std::size(s_aKnownBindActions), m_vBindOptions.end(), [pBind](const CBindOption &Option) {
 							      return str_comp(pBind, Option.m_Command.c_str()) == 0;
 						      });
 			if(ExistingOption == m_vBindOptions.end())
@@ -332,18 +409,9 @@ void CMenusSettingsControls::UpdateBindOptions()
 					}),
 					std::move(NewOption));
 			}
-			auto ExistingBindSlot = ExistingOption->GetBindSlotElement(BindSlot);
-			if(ExistingBindSlot == ExistingOption->m_vCurrentBinds.end())
-			{
-				CBindSlotUiElement BindSlotUiElement = {BindSlot};
-				ExistingOption->m_vCurrentBinds.insert(
-					std::upper_bound(ExistingOption->m_vCurrentBinds.begin(), ExistingOption->m_vCurrentBinds.end(), BindSlotUiElement),
-					BindSlotUiElement);
-			}
-			else
-			{
-				ExistingBindSlot->m_ToBeDeleted = false;
-			}
+			AddBindToOption(*ExistingOption, BindSlot);
+			if(m_PracticeHudBindOptionIndex < m_vBindOptions.size() && str_comp(pBind, pPracticeHudCommand) == 0)
+				AddBindToOption(m_vBindOptions[m_PracticeHudBindOptionIndex], BindSlot);
 		}
 	}
 
@@ -355,11 +423,15 @@ void CMenusSettingsControls::UpdateBindOptions()
 	if(!m_FilterInput.IsEmpty() || !m_vSearchMatches.empty())
 	{
 		UpdateSearchMatches(false);
-		const auto Match = std::find_if(m_vSearchMatches.begin(), m_vSearchMatches.end(), [&](int Index) {
-			return m_vBindOptions[Index].m_Command == SelectedCommand;
-		});
-		if(Match != m_vSearchMatches.end())
-			m_CurrentSearchMatch = (int)(Match - m_vSearchMatches.begin());
+		if(HasSelectedOption)
+		{
+			const auto Match = std::find_if(m_vSearchMatches.begin(), m_vSearchMatches.end(), [&](int Index) {
+				const CBindOption &Option = m_vBindOptions[Index];
+				return Option.m_Group == SelectedGroup && Option.m_Command == SelectedCommand;
+			});
+			if(Match != m_vSearchMatches.end())
+				m_CurrentSearchMatch = (int)(Match - m_vSearchMatches.begin());
+		}
 	}
 	++m_BindLayoutRevision;
 }

@@ -101,9 +101,9 @@ def _check_dummy_entries(server, client) -> None:
 		client.command("cl_dummy 1")
 		tag = f"qm_dummy_join_{round_id}"
 		client.command(f"say {tag}")
-		server.wait_for(lambda line: "chat:" in line and "qm_dummy" in line and tag in line,
+		server.wait_for(lambda line: line == f"chat: 1:-2:qm_dummy: {tag}",
 		                f"dummy message in round {round_id}", 15)
-		client.wait_for(lambda line: "chat/all:" in line and tag in line,
+		client.wait_for(lambda line: line == f"chat/all: qm_dummy: {tag}",
 		                f"dummy round trip {round_id}", 15)
 		if (entered(0), entered(1)) != (round_id, round_id):
 			raise AssertionError(f"第 {round_id} 轮进服次数不符，主号 {entered(0)}，分身 {entered(1)}")
@@ -121,7 +121,7 @@ def scenario_dummy_enters_once_per_load(env: ProcessEnvironment) -> None:
 	port = env.start_server(loopback=True)
 	env.server.command("sv_spamprotection 0")
 	client = env.start_client(
-		["name qm_main", "dummy_name qm_dummy", "cl_auto_demo_record 1", "cl_auto_demo_on_connect 1"],
+		["player_name qm_main", "dummy_name qm_dummy", "cl_auto_demo_record 1", "cl_auto_demo_on_connect 1"],
 		connect_address=f"127.0.0.1:{port}",
 	)
 	_check_dummy_entries(env.server, client)

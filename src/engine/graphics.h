@@ -975,6 +975,8 @@ public:
 		float m_TopPinch = 0.0f;
 		// 绘制表面边界的覆盖率过渡宽度，使用当前映射坐标。
 		float m_EdgeFeather = 0.0f;
+		// 置位时羽化带以矩形边界为中心（外扩/内缩各半）；否则只向矩形内侧羽化。
+		bool m_EdgeFeatherCentered = false;
 		// 整张离屏表面使用后端原生纹理方向；若调用方先给出自定义 UV，
 		// 只翻转 V 轴以适配后端原点，不重置裁切范围。
 		bool m_NativeTextureCoordinates = false;

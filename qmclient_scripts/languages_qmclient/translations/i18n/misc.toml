@@ -3353,102 +3353,6 @@ turkish = "Yapılandırma paketi kaydedilemedi."
 polish = "Nie udało się zapisać pakietu konfiguracji."
 
 [[message]]
-key = "Could not create the downloadedmaps folder. Check write permissions."
-[message.translations]
-simplified_chinese = "无法创建 downloadedmaps 文件夹，请检查写入权限。"
-traditional_chinese = "無法建立 downloadedmaps 資料夾，請檢查寫入權限。"
-japanese = "downloadedmaps フォルダーを作成できません。書き込み権限を確認してください。"
-korean = "downloadedmaps 폴더를 만들 수 없습니다. 쓰기 권한을 확인하세요."
-russian = "Не удалось создать папку downloadedmaps. Проверьте права на запись."
-german = "Der Ordner downloadedmaps konnte nicht erstellt werden. Prüfe die Schreibrechte."
-spanish = "No se pudo crear la carpeta downloadedmaps. Comprueba los permisos de escritura."
-french = "Impossible de créer le dossier downloadedmaps. Vérifiez les droits d’écriture."
-brazilian_portuguese = "Não foi possível criar a pasta downloadedmaps. Verifique as permissões de gravação."
-portuguese = "Não foi possível criar a pasta downloadedmaps. Verifica as permissões de escrita."
-turkish = "downloadedmaps klasörü oluşturulamadı. Yazma izinlerini kontrol edin."
-polish = "Nie udało się utworzyć folderu downloadedmaps. Sprawdź uprawnienia do zapisu."
-
-[[message]]
-key = "Could not create a temporary map file in downloadedmaps. Check write permissions."
-[message.translations]
-simplified_chinese = "无法在 downloadedmaps 中创建地图临时文件，请检查写入权限。"
-traditional_chinese = "無法在 downloadedmaps 中建立地圖暫存檔，請檢查寫入權限。"
-japanese = "downloadedmaps にマップの一時ファイルを作成できません。書き込み権限を確認してください。"
-korean = "downloadedmaps 폴더에 임시 맵 파일을 만들 수 없습니다. 쓰기 권한을 확인하세요."
-russian = "Не удалось создать временный файл карты в папке downloadedmaps. Проверьте права на запись."
-german = "Die temporäre Kartendatei konnte in downloadedmaps nicht erstellt werden. Prüfe die Schreibrechte."
-spanish = "No se pudo crear un archivo temporal del mapa en downloadedmaps. Comprueba los permisos de escritura."
-french = "Impossible de créer un fichier temporaire pour la carte dans downloadedmaps. Vérifiez les droits d’écriture."
-brazilian_portuguese = "Não foi possível criar um arquivo temporário do mapa em downloadedmaps. Verifique as permissões de gravação."
-portuguese = "Não foi possível criar um ficheiro temporário do mapa em downloadedmaps. Verifica as permissões de escrita."
-turkish = "downloadedmaps klasöründe geçici harita dosyası oluşturulamadı. Yazma izinlerini kontrol edin."
-polish = "Nie udało się utworzyć tymczasowego pliku mapy w folderze downloadedmaps. Sprawdź uprawnienia do zapisu."
-
-[[message]]
-key = "Could not write the downloaded map. Check free disk space."
-[message.translations]
-simplified_chinese = "无法写入下载的地图，请检查磁盘剩余空间。"
-traditional_chinese = "無法寫入下載的地圖，請檢查磁碟剩餘空間。"
-japanese = "ダウンロードしたマップを書き込めません。ディスクの空き容量を確認してください。"
-korean = "다운로드한 맵을 기록할 수 없습니다. 디스크 여유 공간을 확인하세요."
-russian = "Не удалось записать загруженную карту. Проверьте свободное место на диске."
-german = "Die heruntergeladene Karte konnte nicht geschrieben werden. Prüfe den freien Speicherplatz."
-spanish = "No se pudo escribir el mapa descargado. Comprueba el espacio libre en el disco."
-french = "Impossible d’écrire la carte téléchargée. Vérifiez l’espace disque disponible."
-brazilian_portuguese = "Não foi possível gravar o mapa baixado. Verifique o espaço livre em disco."
-portuguese = "Não foi possível gravar o mapa descarregado. Verifica o espaço livre no disco."
-turkish = "İndirilen harita diske yazılamadı. Diskteki boş alanı kontrol edin."
-polish = "Nie udało się zapisać pobranej mapy. Sprawdź wolne miejsce na dysku."
-
-[[message]]
-key = "Could not close the map file after writing. Check free disk space."
-[message.translations]
-simplified_chinese = "写入后无法关闭地图文件，请检查磁盘剩余空间。"
-traditional_chinese = "寫入後無法關閉地圖檔案，請檢查磁碟剩餘空間。"
-japanese = "書き込み後にマップファイルを閉じられません。ディスクの空き容量を確認してください。"
-korean = "쓰기 후 맵 파일을 닫을 수 없습니다. 디스크 여유 공간을 확인하세요."
-russian = "Не удалось закрыть файл карты после записи. Проверьте свободное место на диске."
-german = "Die Kartendatei konnte nach dem Schreiben nicht geschlossen werden. Prüfe den freien Speicherplatz."
-spanish = "No se pudo cerrar el archivo del mapa después de escribirlo. Comprueba el espacio libre en el disco."
-french = "Impossible de fermer le fichier de la carte après l’écriture. Vérifiez l’espace disque disponible."
-brazilian_portuguese = "Não foi possível fechar o arquivo do mapa após a gravação. Verifique o espaço livre em disco."
-portuguese = "Não foi possível fechar o ficheiro do mapa após a gravação. Verifica o espaço livre no disco."
-turkish = "Yazma işleminden sonra harita dosyası kapatılamadı. Diskteki boş alanı kontrol edin."
-polish = "Nie udało się zamknąć pliku mapy po zapisie. Sprawdź wolne miejsce na dysku."
-
-[[message]]
-key = "Could not move the downloaded map into place. Check if the destination is in use."
-[message.translations]
-simplified_chinese = "无法将下载的地图移到目标位置，请检查目标路径是否被占用。"
-traditional_chinese = "無法將下載的地圖移至目標位置，請檢查目標路徑是否被占用。"
-japanese = "ダウンロードしたマップを保存先に移動できません。保存先が使用中かどうか確認してください。"
-korean = "다운로드한 맵을 저장 위치로 옮길 수 없습니다. 대상 경로가 사용 중인지 확인하세요."
-russian = "Не удалось переместить загруженную карту. Проверьте, не занят ли путь назначения."
-german = "Die heruntergeladene Karte konnte nicht verschoben werden. Prüfe, ob der Zielpfad belegt ist."
-spanish = "No se pudo mover el mapa descargado a su destino. Comprueba si la ruta de destino está en uso."
-french = "Impossible de déplacer la carte téléchargée vers sa destination. Vérifiez si la destination est utilisée."
-brazilian_portuguese = "Não foi possível mover o mapa baixado para o destino. Verifique se o destino está em uso."
-portuguese = "Não foi possível mover o mapa descarregado para o destino. Verifica se o destino está a ser utilizado."
-turkish = "İndirilen harita hedefine taşınamadı. Hedef yolun kullanımda olup olmadığını kontrol edin."
-polish = "Nie udało się przenieść pobranej mapy do miejsca docelowego. Sprawdź, czy ścieżka docelowa nie jest zajęta."
-
-[[message]]
-key = "The background task could not save the map. Try reconnecting."
-[message.translations]
-simplified_chinese = "后台任务无法保存地图，请尝试重新连接。"
-traditional_chinese = "背景工作無法儲存地圖，請嘗試重新連線。"
-japanese = "バックグラウンド処理でマップを保存できませんでした。再接続してください。"
-korean = "백그라운드 작업에서 맵을 저장할 수 없습니다. 다시 연결해 보세요."
-russian = "Фоновой задаче не удалось сохранить карту. Попробуйте подключиться заново."
-german = "Der Hintergrundprozess konnte die Karte nicht speichern. Versuche, dich erneut zu verbinden."
-spanish = "La tarea en segundo plano no pudo guardar el mapa. Intenta volver a conectarte."
-french = "La tâche en arrière-plan n’a pas pu enregistrer la carte. Essayez de vous reconnecter."
-brazilian_portuguese = "A tarefa em segundo plano não conseguiu salvar o mapa. Tente se reconectar."
-portuguese = "A tarefa em segundo plano não conseguiu guardar o mapa. Tenta voltar a ligar-te."
-turkish = "Arka plan görevi haritayı kaydedemedi. Yeniden bağlanmayı deneyin."
-polish = "Zadanie w tle nie mogło zapisać mapy. Spróbuj połączyć się ponownie."
-
-[[message]]
 key = "Could not stage configuration restore."
 [message.translations]
 simplified_chinese = "无法准备配置恢复文件。"
@@ -3880,9 +3784,10 @@ polish = "Trudność"
 
 [[message]]
 key = "Disabled"
+context = "Auto camera"
 [message.translations]
 simplified_chinese = "已禁用"
-traditional_chinese = "已停用"
+traditional_chinese = "已禁用"
 japanese = "無効"
 korean = "비활성화됨"
 russian = "Отключено"
@@ -3891,7 +3796,7 @@ spanish = "Deshabilitado"
 french = "Désactivé"
 brazilian_portuguese = "Desativado"
 portuguese = "Desativado"
-turkish = "Devre dışı"
+turkish = "Devre Dışı"
 polish = "Wyłączone"
 
 [[message]]
@@ -4360,9 +4265,10 @@ polish = "Włącz wskaźnik ukończenia i poczekaj na dane gracza"
 
 [[message]]
 key = "Enabled"
+context = "Auto camera"
 [message.translations]
-simplified_chinese = "启用"
-traditional_chinese = "啟用"
+simplified_chinese = "已启用"
+traditional_chinese = "已啟用"
 japanese = "有効"
 korean = "활성화됨"
 russian = "Включено"
@@ -4712,6 +4618,7 @@ polish = "Dodatkowy odstęp między wierszami dziennika konsoli (procent)"
 
 [[message]]
 key = "Eyes"
+context = "skins"
 [message.translations]
 simplified_chinese = "眼睛"
 traditional_chinese = "眼睛"
@@ -17458,40 +17365,6 @@ turkish = "Aktif"
 polish = "Aktywny"
 
 [[message]]
-key = "Disabled"
-context = "Auto camera"
-[message.translations]
-simplified_chinese = "已禁用"
-traditional_chinese = "已禁用"
-japanese = "無効"
-korean = "비활성화됨"
-russian = "Отключено"
-german = "Deaktiviert"
-spanish = "Deshabilitado"
-french = "Désactivé"
-brazilian_portuguese = "Desativado"
-portuguese = "Desativado"
-turkish = "Devre Dışı"
-polish = "Wyłączone"
-
-[[message]]
-key = "Enabled"
-context = "Auto camera"
-[message.translations]
-simplified_chinese = "已启用"
-traditional_chinese = "已啟用"
-japanese = "有効"
-korean = "활성화됨"
-russian = "Включено"
-german = "Aktiviert"
-spanish = "Habilitado"
-french = "Activé"
-brazilian_portuguese = "Ativado"
-portuguese = "Ativado"
-turkish = "Etkin"
-polish = "Włączone"
-
-[[message]]
 key = "Inactive"
 context = "Auto camera"
 [message.translations]
@@ -17850,7 +17723,6 @@ polish = "Naciśnij Esc lub Tab, aby odrzucić…"
 
 [[message]]
 key = "Direction"
-context = "Rank 1 replay"
 [message.translations]
 simplified_chinese = "方向"
 traditional_chinese = "方向"
@@ -17859,7 +17731,7 @@ korean = "방향"
 russian = "Направление"
 german = "Richtung"
 spanish = "Dirección"
-french = "Sens"
+french = "Direction"
 brazilian_portuguese = "Direção"
 portuguese = "Direção"
 turkish = "Yön"
@@ -17898,23 +17770,6 @@ brazilian_portuguese = "Decoração"
 portuguese = "Decoração"
 turkish = "Dekorasyon"
 polish = "Dekoracja"
-
-[[message]]
-key = "Eyes"
-context = "skins"
-[message.translations]
-simplified_chinese = "眼睛"
-traditional_chinese = "眼睛"
-japanese = "目"
-korean = "눈"
-russian = "Глаза"
-german = "Augen"
-spanish = "Ojos"
-french = "Yeux"
-brazilian_portuguese = "Olhos"
-portuguese = "Olhos"
-turkish = "Gözler"
-polish = "Oczy"
 
 [[message]]
 key = "Feet"
@@ -21409,6 +21264,342 @@ turkish = "Şarkı söyleme tuşu"
 polish = "Klawisz śpiewania"
 
 [[message]]
+key = "PF"
+[message.translations]
+simplified_chinese = "PF"
+traditional_chinese = "PF"
+japanese = "PF"
+korean = "PF"
+russian = "PF"
+german = "PF"
+spanish = "PF"
+french = "PF"
+brazilian_portuguese = "PF"
+portuguese = "PF"
+turkish = "PF"
+polish = "PF"
+
+[[message]]
+key = "Download updates automatically"
+[message.translations]
+simplified_chinese = "自动下载更新"
+traditional_chinese = "自動下載更新"
+japanese = "更新を自動的にダウンロード"
+korean = "업데이트 자동 다운로드"
+russian = "Автоматически скачивать обновления"
+german = "Updates automatisch herunterladen"
+spanish = "Descargar actualizaciones automáticamente"
+french = "Télécharger les mises à jour automatiquement"
+brazilian_portuguese = "Baixar atualizações automaticamente"
+portuguese = "Transferir atualizações automaticamente"
+turkish = "Güncellemeleri otomatik indir"
+polish = "Automatycznie pobieraj aktualizacje"
+
+[[message]]
+key = "Empty uses system proxy; e.g. http://127.0.0.1:7890"
+[message.translations]
+simplified_chinese = "留空则使用系统代理；例如 http://127.0.0.1:7890"
+traditional_chinese = "留空則使用系統代理；例如 http://127.0.0.1:7890"
+japanese = "空欄ならシステムプロキシを使用；例: http://127.0.0.1:7890"
+korean = "비워 두면 시스템 프록시를 사용합니다. 예: http://127.0.0.1:7890"
+russian = "Пусто — используется системный прокси; например, http://127.0.0.1:7890"
+german = "Leer verwendet den Systemproxy; z. B. http://127.0.0.1:7890"
+spanish = "Vacío usa el proxy del sistema; p. ej. http://127.0.0.1:7890"
+french = "Vide utilise le proxy système ; ex. http://127.0.0.1:7890"
+brazilian_portuguese = "Vazio usa o proxy do sistema; ex.: http://127.0.0.1:7890"
+portuguese = "Vazio usa o proxy do sistema; ex.: http://127.0.0.1:7890"
+turkish = "Boş bırakılırsa sistem proxy'si kullanılır; örn. http://127.0.0.1:7890"
+polish = "Puste używa proxy systemowego; np. http://127.0.0.1:7890"
+
+[[message]]
+key = "Manual update proxy"
+[message.translations]
+simplified_chinese = "手动更新代理"
+traditional_chinese = "手動更新代理"
+japanese = "手動更新プロキシ"
+korean = "수동 업데이트 프록시"
+russian = "Ручной прокси для обновлений"
+german = "Manueller Update-Proxy"
+spanish = "Proxy manual para actualizaciones"
+french = "Proxy manuel pour les mises à jour"
+brazilian_portuguese = "Proxy manual para atualizações"
+portuguese = "Proxy manual para atualizações"
+turkish = "Manuel güncelleme proxy'si"
+polish = "Ręczne proxy aktualizacji"
+
+[[message]]
+key = "Mirror"
+[message.translations]
+simplified_chinese = "镜像"
+traditional_chinese = "鏡像"
+japanese = "ミラー"
+korean = "미러"
+russian = "Зеркало"
+german = "Spiegelserver"
+spanish = "Espejo"
+french = "Miroir"
+brazilian_portuguese = "Espelho"
+portuguese = "Espelho"
+turkish = "Yansı"
+polish = "Lustro"
+
+[[message]]
+key = "Official GitHub"
+[message.translations]
+simplified_chinese = "官方 GitHub"
+traditional_chinese = "官方 GitHub"
+japanese = "公式 GitHub"
+korean = "공식 GitHub"
+russian = "Официальный GitHub"
+german = "Offizielles GitHub"
+spanish = "GitHub oficial"
+french = "GitHub officiel"
+brazilian_portuguese = "GitHub oficial"
+portuguese = "GitHub oficial"
+turkish = "Resmî GitHub"
+polish = "Oficjalny GitHub"
+
+[[message]]
+key = "Restart to update automatically"
+[message.translations]
+simplified_chinese = "自动重启更新"
+traditional_chinese = "自動重新啟動更新"
+japanese = "更新のため自動的に再起動"
+korean = "업데이트를 위해 자동으로 다시 시작"
+russian = "Автоматически перезапускать для обновления"
+german = "Zum Aktualisieren automatisch neu starten"
+spanish = "Reiniciar automáticamente para actualizar"
+french = "Redémarrer automatiquement pour mettre à jour"
+brazilian_portuguese = "Reiniciar automaticamente para atualizar"
+portuguese = "Reiniciar automaticamente para atualizar"
+turkish = "Güncellemek için otomatik yeniden başlat"
+polish = "Automatycznie uruchom ponownie, aby zaktualizować"
+
+[[message]]
+key = "Update source"
+[message.translations]
+simplified_chinese = "更新源"
+traditional_chinese = "更新來源"
+japanese = "更新元"
+korean = "업데이트 소스"
+russian = "Источник обновлений"
+german = "Update-Quelle"
+spanish = "Origen de actualizaciones"
+french = "Source des mises à jour"
+brazilian_portuguese = "Origem das atualizações"
+portuguese = "Origem das atualizações"
+turkish = "Güncelleme kaynağı"
+polish = "Źródło aktualizacji"
+
+[[message]]
+key = "Use proxy for updates"
+[message.translations]
+simplified_chinese = "更新使用代理"
+traditional_chinese = "更新使用代理"
+japanese = "更新にプロキシを使用"
+korean = "업데이트에 프록시 사용"
+russian = "Использовать прокси для обновлений"
+german = "Proxy für Updates verwenden"
+spanish = "Usar proxy para actualizaciones"
+french = "Utiliser un proxy pour les mises à jour"
+brazilian_portuguese = "Usar proxy para atualizações"
+portuguese = "Usar proxy para atualizações"
+turkish = "Güncellemeler için proxy kullan"
+polish = "Użyj proxy dla aktualizacji"
+
+[[message]]
+key = "In practice menu"
+[message.translations]
+simplified_chinese = "包含在练习菜单中"
+traditional_chinese = "包含在練習選單中"
+japanese = "練習メニューに含む"
+korean = "연습 메뉴에 포함"
+russian = "В меню практики"
+german = "Im Übungsmenü"
+spanish = "En el menú de práctica"
+french = "Dans le menu d'entraînement"
+brazilian_portuguese = "No menu de prática"
+portuguese = "No menu de prática"
+turkish = "Pratik menüsünde"
+polish = "W menu ćwiczeń"
+
+[[message]]
+key = "Not in practice menu"
+[message.translations]
+simplified_chinese = "不包含在练习菜单中"
+traditional_chinese = "不包含在練習選單中"
+japanese = "練習メニューに含まない"
+korean = "연습 메뉴에 포함 안 함"
+russian = "Вне меню практики"
+german = "Nicht im Übungsmenü"
+spanish = "Fuera del menú de práctica"
+french = "Hors du menu d'entraînement"
+brazilian_portuguese = "Fora do menu de prática"
+portuguese = "Fora do menu de prática"
+turkish = "Pratik menüsünde değil"
+polish = "Poza menu ćwiczeń"
+
+[[message]]
+key = "Practice HUD"
+[message.translations]
+simplified_chinese = "练习 HUD"
+traditional_chinese = "練習 HUD"
+japanese = "練習 HUD"
+korean = "연습 HUD"
+russian = "HUD практики"
+german = "Übungs-HUD"
+spanish = "HUD de práctica"
+french = "HUD d'entraînement"
+brazilian_portuguese = "HUD de prática"
+portuguese = "HUD de prática"
+turkish = "Pratik HUD"
+polish = "HUD ćwiczeń"
+
+[[message]]
+key = "Excluded from practice menu"
+[message.translations]
+simplified_chinese = "练习菜单排除"
+traditional_chinese = "練習選單排除"
+japanese = "練習メニューから除外"
+korean = "연습 메뉴 제외"
+russian = "Исключено из меню практики"
+german = "Aus dem Übungsmenü ausgeschlossen"
+spanish = "Excluido del menú de práctica"
+french = "Exclu du menu d'entraînement"
+brazilian_portuguese = "Excluído do menu de prática"
+portuguese = "Excluído do menu de prática"
+turkish = "Pratik menüsünden hariç"
+polish = "Wykluczone z menu ćwiczeń"
+
+[[message]]
+key = "Included in practice menu"
+[message.translations]
+simplified_chinese = "练习菜单包含"
+traditional_chinese = "練習選單包含"
+japanese = "練習メニューに含む"
+korean = "연습 메뉴 포함"
+russian = "Включено в меню практики"
+german = "Im Übungsmenü enthalten"
+spanish = "Incluido en el menú de práctica"
+french = "Inclus dans le menu d'entraînement"
+brazilian_portuguese = "Incluído no menu de prática"
+portuguese = "Incluído no menu de prática"
+turkish = "Pratik menüsüne dahil"
+polish = "Zawarte w menu ćwiczeń"
+
+[[message]]
+key = "Could not save preset. Filter text is invalid or preset storage is full."
+[message.translations]
+simplified_chinese = "无法保存预设：筛选文本无效或预设存储已满。"
+traditional_chinese = "無法儲存預設：篩選文字無效或預設儲存已滿。"
+japanese = "プリセットを保存できません。フィルターテキストが無効か、プリセットの保存領域が満杯です。"
+korean = "프리셋을 저장할 수 없습니다. 필터 텍스트가 잘못되었거나 프리셋 저장 공간이 가득 찼습니다."
+russian = "Не удалось сохранить пресет. Текст фильтра недействителен или хранилище пресетов переполнено."
+german = "Voreinstellung konnte nicht gespeichert werden. Filtertext ist ungültig oder der Voreinstellungsspeicher ist voll."
+spanish = "No se pudo guardar el preajuste. El texto del filtro no es válido o el almacenamiento de preajustes está lleno."
+french = "Impossible d’enregistrer le préréglage. Le texte du filtre est invalide ou le stockage des préréglages est plein."
+brazilian_portuguese = "Não foi possível salvar a predefinição. O texto do filtro é inválido ou o armazenamento de predefinições está cheio."
+portuguese = "Não foi possível guardar a predefinição. O texto do filtro é inválido ou o armazenamento de predefinições está cheio."
+turkish = "Ön ayar kaydedilemedi. Filtre metni geçersiz veya ön ayar depolama alanı dolu."
+polish = "Nie można zapisać presetu. Tekst filtra jest nieprawidłowy lub magazyn presetów jest pełny."
+
+[[message]]
+key = "Could not create the downloadedmaps folder. Check write permissions."
+[message.translations]
+simplified_chinese = "无法创建 downloadedmaps 文件夹，请检查写入权限。"
+traditional_chinese = "無法建立 downloadedmaps 資料夾，請檢查寫入權限。"
+japanese = "downloadedmaps フォルダーを作成できません。書き込み権限を確認してください。"
+korean = "downloadedmaps 폴더를 만들 수 없습니다. 쓰기 권한을 확인하세요."
+russian = "Не удалось создать папку downloadedmaps. Проверьте права на запись."
+german = "Der Ordner downloadedmaps konnte nicht erstellt werden. Prüfe die Schreibrechte."
+spanish = "No se pudo crear la carpeta downloadedmaps. Comprueba los permisos de escritura."
+french = "Impossible de créer le dossier downloadedmaps. Vérifiez les droits d’écriture."
+brazilian_portuguese = "Não foi possível criar a pasta downloadedmaps. Verifique as permissões de gravação."
+portuguese = "Não foi possível criar a pasta downloadedmaps. Verifica as permissões de escrita."
+turkish = "downloadedmaps klasörü oluşturulamadı. Yazma izinlerini kontrol edin."
+polish = "Nie udało się utworzyć folderu downloadedmaps. Sprawdź uprawnienia do zapisu."
+
+[[message]]
+key = "Could not create a temporary map file in downloadedmaps. Check write permissions."
+[message.translations]
+simplified_chinese = "无法在 downloadedmaps 中创建地图临时文件，请检查写入权限。"
+traditional_chinese = "無法在 downloadedmaps 中建立地圖暫存檔，請檢查寫入權限。"
+japanese = "downloadedmaps にマップの一時ファイルを作成できません。書き込み権限を確認してください。"
+korean = "downloadedmaps 폴더에 임시 맵 파일을 만들 수 없습니다. 쓰기 권한을 확인하세요."
+russian = "Не удалось создать временный файл карты в папке downloadedmaps. Проверьте права на запись."
+german = "Die temporäre Kartendatei konnte in downloadedmaps nicht erstellt werden. Prüfe die Schreibrechte."
+spanish = "No se pudo crear un archivo temporal del mapa en downloadedmaps. Comprueba los permisos de escritura."
+french = "Impossible de créer un fichier temporaire pour la carte dans downloadedmaps. Vérifiez les droits d’écriture."
+brazilian_portuguese = "Não foi possível criar um arquivo temporário do mapa em downloadedmaps. Verifique as permissões de gravação."
+portuguese = "Não foi possível criar um ficheiro temporário do mapa em downloadedmaps. Verifica as permissões de escrita."
+turkish = "downloadedmaps klasöründe geçici harita dosyası oluşturulamadı. Yazma izinlerini kontrol edin."
+polish = "Nie udało się utworzyć tymczasowego pliku mapy w folderze downloadedmaps. Sprawdź uprawnienia do zapisu."
+
+[[message]]
+key = "Could not write the downloaded map. Check free disk space."
+[message.translations]
+simplified_chinese = "无法写入下载的地图，请检查磁盘剩余空间。"
+traditional_chinese = "無法寫入下載的地圖，請檢查磁碟剩餘空間。"
+japanese = "ダウンロードしたマップを書き込めません。ディスクの空き容量を確認してください。"
+korean = "다운로드한 맵을 기록할 수 없습니다. 디스크 여유 공간을 확인하세요."
+russian = "Не удалось записать загруженную карту. Проверьте свободное место на диске."
+german = "Die heruntergeladene Karte konnte nicht geschrieben werden. Prüfe den freien Speicherplatz."
+spanish = "No se pudo escribir el mapa descargado. Comprueba el espacio libre en el disco."
+french = "Impossible d’écrire la carte téléchargée. Vérifiez l’espace disque disponible."
+brazilian_portuguese = "Não foi possível gravar o mapa baixado. Verifique o espaço livre em disco."
+portuguese = "Não foi possível gravar o mapa descarregado. Verifica o espaço livre no disco."
+turkish = "İndirilen harita diske yazılamadı. Diskteki boş alanı kontrol edin."
+polish = "Nie udało się zapisać pobranej mapy. Sprawdź wolne miejsce na dysku."
+
+[[message]]
+key = "Could not close the map file after writing. Check free disk space."
+[message.translations]
+simplified_chinese = "写入后无法关闭地图文件，请检查磁盘剩余空间。"
+traditional_chinese = "寫入後無法關閉地圖檔案，請檢查磁碟剩餘空間。"
+japanese = "書き込み後にマップファイルを閉じられません。ディスクの空き容量を確認してください。"
+korean = "쓰기 후 맵 파일을 닫을 수 없습니다. 디스크 여유 공간을 확인하세요."
+russian = "Не удалось закрыть файл карты после записи. Проверьте свободное место на диске."
+german = "Die Kartendatei konnte nach dem Schreiben nicht geschlossen werden. Prüfe den freien Speicherplatz."
+spanish = "No se pudo cerrar el archivo del mapa después de escribirlo. Comprueba el espacio libre en el disco."
+french = "Impossible de fermer le fichier de la carte après l’écriture. Vérifiez l’espace disque disponible."
+brazilian_portuguese = "Não foi possível fechar o arquivo do mapa após a gravação. Verifique o espaço livre em disco."
+portuguese = "Não foi possível fechar o ficheiro do mapa após a gravação. Verifica o espaço livre no disco."
+turkish = "Yazma işleminden sonra harita dosyası kapatılamadı. Diskteki boş alanı kontrol edin."
+polish = "Nie udało się zamknąć pliku mapy po zapisie. Sprawdź wolne miejsce na dysku."
+
+[[message]]
+key = "Could not move the downloaded map into place. Check if the destination is in use."
+[message.translations]
+simplified_chinese = "无法将下载的地图移到目标位置，请检查目标路径是否被占用。"
+traditional_chinese = "無法將下載的地圖移至目標位置，請檢查目標路徑是否被占用。"
+japanese = "ダウンロードしたマップを保存先に移動できません。保存先が使用中かどうか確認してください。"
+korean = "다운로드한 맵을 저장 위치로 옮길 수 없습니다. 대상 경로가 사용 중인지 확인하세요."
+russian = "Не удалось переместить загруженную карту. Проверьте, не занят ли путь назначения."
+german = "Die heruntergeladene Karte konnte nicht verschoben werden. Prüfe, ob der Zielpfad belegt ist."
+spanish = "No se pudo mover el mapa descargado a su destino. Comprueba si la ruta de destino está en uso."
+french = "Impossible de déplacer la carte téléchargée vers sa destination. Vérifiez si la destination est utilisée."
+brazilian_portuguese = "Não foi possível mover o mapa baixado para o destino. Verifique se o destino está em uso."
+portuguese = "Não foi possível mover o mapa descarregado para o destino. Verifica se o destino está a ser utilizado."
+turkish = "İndirilen harita hedefine taşınamadı. Hedef yolun kullanımda olup olmadığını kontrol edin."
+polish = "Nie udało się przenieść pobranej mapy do miejsca docelowego. Sprawdź, czy ścieżka docelowa nie jest zajęta."
+
+[[message]]
+key = "The background task could not save the map. Try reconnecting."
+[message.translations]
+simplified_chinese = "后台任务无法保存地图，请尝试重新连接。"
+traditional_chinese = "背景工作無法儲存地圖，請嘗試重新連線。"
+japanese = "バックグラウンド処理でマップを保存できませんでした。再接続してください。"
+korean = "백그라운드 작업에서 맵을 저장할 수 없습니다. 다시 연결해 보세요."
+russian = "Фоновой задаче не удалось сохранить карту. Попробуйте подключиться заново."
+german = "Der Hintergrundprozess konnte die Karte nicht speichern. Versuche, dich erneut zu verbinden."
+spanish = "La tarea en segundo plano no pudo guardar el mapa. Intenta volver a conectarte."
+french = "La tâche en arrière-plan n’a pas pu enregistrer la carte. Essayez de vous reconnecter."
+brazilian_portuguese = "A tarefa em segundo plano não conseguiu salvar o mapa. Tente se reconectar."
+portuguese = "A tarefa em segundo plano não conseguiu guardar o mapa. Tenta voltar a ligar-te."
+turkish = "Arka plan görevi haritayı kaydedemedi. Yeniden bağlanmayı deneyin."
+polish = "Zadanie w tle nie mogło zapisać mapy. Spróbuj połączyć się ponownie."
+
+[[message]]
 key = "Gores rescue and emoticons"
 [message.translations]
 simplified_chinese = "Gores 求救与表情"
@@ -21695,22 +21886,6 @@ brazilian_portuguese = "Mira"
 portuguese = "Mira"
 turkish = "Nişangâh"
 polish = "Celownik"
-
-[[message]]
-key = "Direction"
-[message.translations]
-simplified_chinese = "方向"
-traditional_chinese = "方向"
-japanese = "方向"
-korean = "방향"
-russian = "Направление"
-german = "Richtung"
-spanish = "Dirección"
-french = "Direction"
-brazilian_portuguese = "Direção"
-portuguese = "Direção"
-turkish = "Yön"
-polish = "Kierunek"
 
 [[message]]
 key = "Flow"
@@ -22047,3 +22222,35 @@ brazilian_portuguese = "Gradiente de duas cores"
 portuguese = "Gradiente de duas cores"
 turkish = "İki renkli geçiş"
 polish = "Dwukolorowy gradient"
+
+[[message]]
+key = "Disabled"
+[message.translations]
+simplified_chinese = "已禁用"
+traditional_chinese = "已禁用"
+japanese = "無効"
+korean = "비활성화됨"
+russian = "Отключено"
+german = "Deaktiviert"
+spanish = "Deshabilitado"
+french = "Désactivé"
+brazilian_portuguese = "Desativado"
+portuguese = "Desativado"
+turkish = "Devre Dışı"
+polish = "Wyłączone"
+
+[[message]]
+key = "Application scope"
+[message.translations]
+simplified_chinese = "应用范围"
+traditional_chinese = "應用範圍"
+japanese = "適用範囲"
+korean = "적용 범위"
+russian = "Область применения"
+german = "Anwendungsbereich"
+spanish = "Ámbito de aplicación"
+french = "Portée d'application"
+brazilian_portuguese = "Escopo de aplicação"
+portuguese = "Âmbito de aplicação"
+turkish = "Uygulama kapsamı"
+polish = "Zakres zastosowania"

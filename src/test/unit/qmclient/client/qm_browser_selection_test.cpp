@@ -439,6 +439,73 @@ namespace
 	};
 }
 
+TEST(BrowserSelection, ExclusionsRecheckCurrentPlayersWithoutReclassifyingMaps)
+{
+	SBrowserOrder Browser;
+	Browser.m_vServers.resize(3);
+	Browser.m_vOrder = {0, 1, 2};
+	for(int Index : Browser.m_vOrder)
+	{
+		auto &Server = Browser.m_vServers[Index];
+		Server.m_ServerIndex = Index;
+		Server.m_BrowserRevision = Index + 1;
+		Server.m_NumFilteredPlayers = Index + 1;
+	}
+	CQmBrowserServerRows Rows;
+	CQmBrowserServerRows::SFilter Filter{1, 1, 0, 3, 0, 0, false, false, false};
+	Filter.m_StarExcludeMask = 1 << 2;
+	int Reads = 0;
+	const auto Classify = [&](const CServerInfo &Server) {
+		++Reads;
+		return CQmBrowserServerRows::SMatch{Server.m_ServerIndex != 1, false, false};
+	};
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	ASSERT_EQ(Rows.size(), 2U);
+	EXPECT_EQ(Rows.VisiblePlayers(6), 4);
+
+	Filter.m_BoolExcludes = 1;
+	const auto Visible = [](const CServerInfo &Server) { return Server.m_NumFilteredPlayers < 3; };
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify, Visible));
+	ASSERT_EQ(Rows.size(), 1U);
+	EXPECT_EQ(Rows[0], 0);
+	EXPECT_EQ(Rows.VisiblePlayers(6), 1);
+	EXPECT_FALSE(Rows.UpdateServers(Filter, Browser, Classify, Visible));
+	Browser.m_vServers[2].m_NumFilteredPlayers = 2;
+	++Filter.m_SortedRevision;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify, Visible));
+	ASSERT_EQ(Rows.size(), 2U);
+	EXPECT_EQ(Rows[1], 2);
+	EXPECT_EQ(Rows.VisiblePlayers(5), 3);
+	EXPECT_EQ(Reads, 3);
+
+	Filter.m_StarExcludeMask = 0;
+	Filter.m_BoolExcludes = 0;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.size(), 3U);
+	EXPECT_EQ(Rows.VisiblePlayers(5), 5);
+	EXPECT_EQ(Reads, 3);
+}
+
+TEST(BrowserSelection, EmptyDifficultySearchRetriesOnlyOnRevisionOrDeadline)
+{
+	CQmBrowserServerRows Rows;
+	CQmBrowserServerRows::SFilter Filter{1, 1, 0, 0, 0, 0, false, false, false};
+	const auto Classify = [](int) { return CQmBrowserServerRows::SMatch{true, true, false}; };
+	ASSERT_TRUE(Rows.Update(Filter, Classify));
+	EXPECT_FALSE(Rows.ColdScanDue(10, 100, 3));
+	Filter.m_SearchDifficulty = true;
+	ASSERT_TRUE(Rows.Update(Filter, Classify));
+	EXPECT_TRUE(Rows.ColdScanDue(10, 100, 3));
+	EXPECT_FALSE(Rows.Update(Filter, Classify));
+	EXPECT_FALSE(Rows.ColdScanDue(109, 100, 3));
+	EXPECT_TRUE(Rows.ColdScanDue(110, 100, 3));
+	EXPECT_TRUE(Rows.ColdScanDue(111, 100, 4));
+	EXPECT_FALSE(Rows.ColdScanDue(112, 100, 4));
+	Filter.m_Count = 1;
+	ASSERT_TRUE(Rows.Update(Filter, Classify));
+	EXPECT_FALSE(Rows.ColdScanDue(400, 100, 4));
+}
+
 TEST(BrowserSelection, ReorderingReusesMapResultsButMovesHiddenRequestsAndSelection)
 {
 	SBrowserOrder Browser;

@@ -218,7 +218,7 @@ TEST(QmDemoDisplay, DefaultsMatchTheDocumentedValues)
 	EXPECT_EQ(DefaultConfig::QmDemoShowDirection, 1);
 	EXPECT_EQ(DefaultConfig::QmDemoShowStrongWeak, 0);
 	EXPECT_EQ(DefaultConfig::QmDemoStrongWeakScope, 4);
-	EXPECT_EQ(DefaultConfig::QmDemoShowHud, 0);
+	EXPECT_EQ(DefaultConfig::QmDemoShowHud, 1);
 	EXPECT_EQ(DefaultConfig::QmDemoShowChat, 1);
 }
 

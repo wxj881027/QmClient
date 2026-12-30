@@ -79,6 +79,15 @@ static int LocalDummyIndexForClient(const CGameClient *pGameClient, int ClientId
 	return -1;
 }
 
+static bool GlintScopeAllowsClient(const CGameClient *pGameClient, int ClientId)
+{
+	if(ClientId < 0)
+		return false;
+	const int Scope = std::clamp(g_Config.m_QmGlintScope, 0, (int)qm_glint::NUM_SCOPES - 1);
+	return qm_glint::ScopeAllows((qm_glint::EScope)Scope,
+		ClientId == pGameClient->m_aLocalIds[0], ClientId == pGameClient->m_aLocalIds[1]);
+}
+
 constexpr int QM_WEAPON_SWITCH_ANIM_SCOPE_OWN = 0;
 constexpr int QM_WEAPON_SWITCH_ANIM_SCOPE_LOCAL = 1;
 constexpr int QM_WEAPON_SWITCH_ANIM_SCOPE_ALL = 2;
@@ -235,7 +244,7 @@ static void RenderTeeGlow(CRenderTools *pRenderTools, const CAnimState *pAnim, c
 		JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
 }
 
-void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha)
+void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha, bool Local)
 {
 	const vec2 HandPos = CalculateHandPosition(CenterPos, Dir, PostRotOffset);
 	const float HandAngle = CalculateHandAngle(Dir, AngleOffset);
@@ -247,11 +256,11 @@ void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir,
 	{
 		const CSkin::CSkinTextures &SkinTextures = pInfo->m_CustomColoredSkin ? pInfo->m_ColorableRenderSkin : pInfo->m_OriginalRenderSkin;
 		if(CTeeRenderInfo::IsLiveDrawableTexture(Graphics(), SkinTextures.m_HandsOutline) && CTeeRenderInfo::IsLiveDrawableTexture(Graphics(), SkinTextures.m_Hands))
-			RenderHand6(pInfo, HandPos, HandAngle, Alpha);
+			RenderHand6(pInfo, HandPos, HandAngle, Alpha, Local);
 	}
 }
 
-void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, const vec2 Direction, const float Alpha, const float Scale, const bool AllowEffects, const bool IsSit, const vec2 SwitchOffset, const float SwitchAngle, const bool Preview, const bool Local)
+void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, const vec2 Direction, const float Alpha, const float Scale, const bool AllowEffects, const bool IsSit, const vec2 SwitchOffset, const float SwitchAngle, const bool Preview, const int GlintOwner)
 {
 	if(Scale <= 0.0f)
 		return;
@@ -277,13 +286,14 @@ void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, c
 			GameClient()->m_Effects.PowerupShine(WeaponPosition - vec2(32.0f, 0.0f) * Scale, vec2(32.0f, 12.0f) * Scale, Alpha, Scale, Preview);
 	}
 
-	if(Local && AllowEffects && qm_glint::Style(g_Config, qm_glint::NINJA).Active())
+	if(GlintOwner >= 0 && AllowEffects && qm_glint::Style(g_Config, qm_glint::NINJA).Active())
 	{
 		vec2 Size;
 		Graphics()->GetSpriteScale(Weapon.m_pSpriteBody, Size.x, Size.y);
-		const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
+		const bool DontOthers = !g_Config.m_QmRainbowOthers && GameClient()->m_Snap.m_LocalClientId != GlintOwner;
+		const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon && !DontOthers ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
 		const bool Hollow = GameClient()->m_Glint.DrawMoving(*Graphics(), qm_glint::NINJA, 0, GameClient()->m_GameSkin.m_aSpriteWeapons[WEAPON_NINJA],
-			{WeaponPosition, Size * (Weapon.m_VisualSize * Scale), Rotation, Alpha, Direction.x < 0}, Client()->GlobalTime(), Tint.WithAlpha(1));
+			{WeaponPosition, Size * (Weapon.m_VisualSize * Scale), Rotation, Alpha, Direction.x < 0}, Client()->GlobalTime(), Tint.WithAlpha(1), GlintOwner);
 		Graphics()->SetColor(Tint);
 		if(Hollow)
 			return;
@@ -294,7 +304,7 @@ void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, c
 	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y, Scale, Scale);
 }
 
-bool CPlayers::DrawWeaponGlint(int Weapon, vec2 Center, float Rotation, bool Flipped, ColorRGBA Tint)
+bool CPlayers::DrawWeaponGlint(int Weapon, vec2 Center, float Rotation, bool Flipped, ColorRGBA Tint, int Owner)
 {
 	const auto Target = static_cast<qm_glint::ETarget>(Weapon);
 	if(!qm_glint::Style(g_Config, Target).Active())
@@ -303,7 +313,7 @@ bool CPlayers::DrawWeaponGlint(int Weapon, vec2 Center, float Rotation, bool Fli
 	vec2 Size;
 	Graphics()->GetSpriteScale(Spec.m_pSpriteBody, Size.x, Size.y);
 	const bool Hollow = GameClient()->m_Glint.DrawMoving(*Graphics(), Target, 0, GameClient()->m_GameSkin.m_aSpriteWeapons[Weapon],
-		{Center, Size * Spec.m_VisualSize, Rotation, Tint.a, Flipped}, Client()->GlobalTime(), Tint.WithAlpha(1.f));
+		{Center, Size * Spec.m_VisualSize, Rotation, Tint.a, Flipped}, Client()->GlobalTime(), Tint.WithAlpha(1.f), Owner);
 	Graphics()->SetColor(Tint);
 	return Hollow;
 }
@@ -356,7 +366,7 @@ void CPlayers::RenderPlayerWeapon(const SWeaponDraw &Draw)
 		break;
 	case WEAPON_NINJA:
 		Graphics()->SetColor(Tint);
-		RenderNinjaWeapon(Draw.m_State, Draw.m_Position, Draw.m_Direction, Draw.m_Alpha, 1.0f, Draw.m_Effects.m_Emit, Draw.m_Sitting, Offset, Phase.m_Angle, false, Draw.m_Effects.m_LocalWeapon);
+		RenderNinjaWeapon(Draw.m_State, Draw.m_Position, Draw.m_Direction, Draw.m_Alpha, 1.0f, Draw.m_Effects.m_Emit, Draw.m_Sitting, Offset, Phase.m_Angle, false, Draw.m_Effects.m_LocalWeapon ? Draw.m_ClientId : -1);
 		if(Draw.m_Effects.m_Muzzle && Draw.m_Attack.m_Time <= 1.0f / 6.0f)
 			RenderNinjaSlash(Draw, Tint);
 		break;
@@ -410,7 +420,7 @@ void CPlayers::RenderHammer(const SWeaponDraw &Draw, vec2 SwitchOffset, float Sw
 		Center.y += 3.f;
 	Center += SwitchOffset;
 	Rotation += SwitchAngle;
-	if(!Draw.m_Effects.m_LocalWeapon || !DrawWeaponGlint(WEAPON_HAMMER, Center, Rotation, Flipped, Tint))
+	if(!Draw.m_Effects.m_LocalWeapon || !DrawWeaponGlint(WEAPON_HAMMER, Center, Rotation, Flipped, Tint, Draw.m_ClientId))
 	{
 		Graphics()->SetColor(Tint);
 		Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeapons[WEAPON_HAMMER]);
@@ -421,7 +431,7 @@ void CPlayers::RenderHammer(const SWeaponDraw &Draw, vec2 SwitchOffset, float Sw
 	{
 		const auto &Gun = g_pData->m_Weapons.m_aId[WEAPON_GUN];
 		RenderHand(Draw.m_pInfo, Position + SwitchOffset + Direction * Gun.m_Offsetx - Direction * Recoil * 10.f + vec2(0.f, Gun.m_Offsety),
-			Direction, -3 * pi / 4, vec2(-15, 4), Draw.m_Alpha);
+			Direction, -3 * pi / 4, vec2(-15, 4), Draw.m_Alpha, Draw.m_Local);
 	}
 }
 
@@ -448,7 +458,7 @@ void CPlayers::RenderNinjaSlash(const SWeaponDraw &Draw, ColorRGBA Tint)
 	{
 		vec2 Size;
 		Graphics()->GetSpriteScale(Ninja.m_aSpriteMuzzles[Frame], Size.x, Size.y);
-		if(GameClient()->m_Glint.DrawMoving(*Graphics(), qm_glint::SLASH, Frame, Texture, {Position, Size * 160.0f, Rotation, Draw.m_Alpha}, Client()->GlobalTime(), Tint.WithAlpha(1)))
+		if(GameClient()->m_Glint.DrawMoving(*Graphics(), qm_glint::SLASH, Frame, Texture, {Position, Size * 160.0f, Rotation, Draw.m_Alpha}, Client()->GlobalTime(), Tint.WithAlpha(1), Draw.m_ClientId))
 			return;
 	}
 	Graphics()->QuadsSetRotation(Rotation);
@@ -477,7 +487,7 @@ void CPlayers::RenderRangedWeapon(const SWeaponDraw &Draw, int Weapon, vec2 Swit
 	const bool Flipped = Direction.x < 0.f;
 	const int QuadOffset = Weapon * 2 + (Flipped ? 1 : 0);
 	// 模糊、描边在武器前绘制。镂空仅隐藏武器本体，枪口火焰仍按原时机选帧并绘制。
-	const bool Hollow = Draw.m_Effects.m_LocalWeapon && DrawWeaponGlint(Weapon, Center, WeaponAngle, Flipped, Tint);
+	const bool Hollow = Draw.m_Effects.m_LocalWeapon && DrawWeaponGlint(Weapon, Center, WeaponAngle, Flipped, Tint, Draw.m_ClientId);
 	if(Draw.m_Effects.m_Muzzle && (Weapon == WEAPON_GUN || Weapon == WEAPON_SHOTGUN) && Spec.m_NumSpriteMuzzles &&
 		AttackTicksPassed < Spec.m_Muzzleduration + 3.f)
 	{
@@ -537,11 +547,11 @@ void CPlayers::RenderHand7(const CTeeRenderInfo *pInfo, vec2 HandPos, float Hand
 	Graphics()->RenderSpriteRects(aLayers);
 }
 
-void CPlayers::RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha)
+void CPlayers::RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha, bool Local)
 {
 	const CSkin::CSkinTextures *pSkinTextures = pInfo->m_CustomColoredSkin ? &pInfo->m_ColorableRenderSkin : &pInfo->m_OriginalRenderSkin;
 
-	if(!g_Config.m_QmRainbowEnabled || !g_Config.m_QmRainbowTees) // TClient
+	if(!GameClient()->m_Rainbow.m_TeeScope.AppliesTo(Local))
 		Graphics()->SetColor(pInfo->m_ColorBody.WithAlpha(Alpha));
 	Graphics()->QuadsSetRotation(HandAngle);
 	// 两层共用同一个网格，彩虹手沿用调用方的颜色。
@@ -639,7 +649,7 @@ void CPlayers::RenderHookCollLine(
 		return;
 
 	const bool ManualHookCollVisible = GameClient()->m_Controls.m_aShowHookColl[g_Config.m_ClDummy] != 0;
-	if(GameClient()->m_TClient.ShouldHideGoresGuides(ManualHookCollVisible))
+	if(GameClient()->m_QmGores.ShouldHideGoresGuides(ManualHookCollVisible))
 		return;
 
 	// TClient
@@ -1037,12 +1047,12 @@ void CPlayers::RenderHook(
 		GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) : ColorRGBA(1, 1, 1, 1);
 
 	const auto &Skin = GameClient()->m_GameSkin;
-	if(Local && ClientId >= 0 && !GameClient()->IsRenderingDummyMiniMap() && qm_glint::Style(g_Config, qm_glint::HOOK).Active())
+	if(ClientId >= 0 && !GameClient()->IsRenderingDummyMiniMap() && GlintScopeAllowsClient(GameClient(), ClientId) && qm_glint::Style(g_Config, qm_glint::HOOK).Active())
 	{
 		auto &Glint = GameClient()->m_Glint;
 		const double Time = Client()->GlobalTime();
 		const qm_glint::SPose Head{HookPos, vec2(24, 16), HookAngle, Alpha};
-		const auto Trail = Glint.Track(qm_glint::HOOK, Head, Time);
+		const auto Trail = Glint.Track(qm_glint::HOOK, Head, Time, ClientId);
 		// 拖影与外壳共用可见链节，仍按各自的完整图层顺序递交。
 		const auto DrawEffect = [&](const auto &Draw) {
 			material::CBatch Batch(*Graphics());
@@ -1091,7 +1101,7 @@ void CPlayers::RenderHook(
 	// 钩子可能从屏幕外伸入。只有需要画手时才准备这个人的外观。
 	if(!pRenderInfo)
 		pRenderInfo = PreparePlayer(ClientId).m_Appearance.Get();
-	RenderHand(pRenderInfo, Position, DrawChain.m_HandDirection, -pi / 2, vec2(20, 0), Alpha);
+	RenderHand(pRenderInfo, Position, DrawChain.m_HandDirection, -pi / 2, vec2(20, 0), Alpha, Local);
 }
 
 float CPlayers::PlayerRenderAlpha(int ClientId) const
@@ -1157,7 +1167,8 @@ void CPlayers::RenderPlayer(const SPlayerDraw &Draw, EQmPlayerView View, vec2 Po
 	const bool Afk = Motion.m_Afk;
 	const bool Local = ClientId >= 0 && GameClient()->m_Snap.m_LocalClientId == ClientId;
 	const bool Ghost = View == EQmPlayerView::GHOST;
-	const auto Effects = SQmPlayerEffects::ForView(View, Local, !Ghost && GetQmFocusModeDecisions().m_HideMuzzleEffects);
+	const bool GlintAllowed = View == EQmPlayerView::MAIN && GlintScopeAllowsClient(GameClient(), ClientId);
+	const auto Effects = SQmPlayerEffects::ForView(View, GlintAllowed, !Ghost && GetQmFocusModeDecisions().m_HideMuzzleEffects);
 	const bool AllowEffects = Effects.m_Emit;
 
 	if(!Ghost && ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsVolleyBall)
@@ -1177,7 +1188,7 @@ void CPlayers::RenderPlayer(const SPlayerDraw &Draw, EQmPlayerView View, vec2 Po
 		return;
 	}
 	if(!Ghost && g_Config.m_QmFakeCtfFlags > 0)
-		GameClient()->m_TClient.RenderCtfFlag(Position, Alpha);
+		GameClient()->m_QmRenderHelpers.RenderCtfFlag(Position, Alpha);
 
 	auto &Ground = ClientId >= 0 ? m_aPlayers[ClientId].m_Ground : m_ReplayGround;
 	const bool InAir = !Ghost && g_Config.m_QmAntiPingImproved && !Local ?
@@ -1418,7 +1429,7 @@ SQmWeaponPhase CPlayers::ResolveWeaponAnimation(SQmWeaponAnimationState &State, 
 				     Animation.Seconds();
 	const bool EnabledForPlayer = ShouldRenderWeaponAnimation(ClientId);
 	const bool AnimateSwitch = EnabledForPlayer && g_Config.m_QmWeaponSwitchAnim &&
-				   !GameClient()->m_TClient.ShouldSkipGoresHammerSwitchAnimation(ClientId, State.m_LastWeapon, Player.m_Weapon);
+				   !GameClient()->m_QmGores.ShouldSkipGoresHammerSwitchAnimation(ClientId, State.m_LastWeapon, Player.m_Weapon);
 	if(State.Observe({Player.m_Weapon, Draw.m_Prev.m_AttackTick, Player.m_AttackTick, Clock, Paused, Draw.m_Attack.m_Predicted, AnimateSwitch}))
 	{
 		const int Probability = g_Config.m_QmWeaponReloadAnimProbability;
@@ -1499,7 +1510,7 @@ CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 
 	bool WeaponFrozen = Effects.m_FreezeEnd != 0;
 	bool Frozen = WeaponFrozen || Effects.m_LiveFrozen;
-	if(Local && !Character.m_UsesQpi && g_Config.m_QmFastInput && GameClient()->Predict())
+	if(Local && !Character.m_UsesQpi && GameClient()->m_QmGores.IsFastInputActive() && GameClient()->Predict())
 	{
 		const auto &RegularPredicted = ClientData.m_RegularPredicted;
 		WeaponFrozen = RegularPredicted.m_FreezeEnd != 0;

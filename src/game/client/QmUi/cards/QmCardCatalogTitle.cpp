@@ -13,6 +13,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsPreview.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
@@ -335,10 +336,9 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			return Clicked;
 		};
 		const auto RowAction = [&](const char *pId, const auto &Action) {
-			CUIRect Row;
-			if(Flow.Control(pId, LineHeight, Row))
-				Action(Row);
-			Flow.Space(ui_token::settings::RowGap(LineSpacing));
+			qm_settings_row::CSettingsRow Row(Flow, pId, LineHeight);
+			if(Row)
+				Action(Row.Get());
 		};
 		const auto Hint = [pMenus, ReadOnly, TipSize](const void *pId, const CUIRect &Rect, const char *pText) {
 			if(ReadOnly || pMenus->Ui()->RenderOnly() || pMenus->Ui()->IsPopupOpen())
@@ -349,7 +349,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			else
 				pMenus->GameClient()->m_Tooltips.DoToolTipForRect(pId, &Rect, pText, Width);
 		};
-		Flow.Text("title-auth-status", Localize(Auth.TitleStatus()), 0.0f, TipSize, ui_token::settings::RowGap(LineSpacing), [pMenus](const char *pText, float Width, float FontSize) { return pMenus->TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [&](const CUIRect &Row, const char *pText) {
+		qm_settings_row::NoteRow(Flow, "title-auth-status", Localize(Auth.TitleStatus()), 0.0f, TipSize, [pMenus](const char *pText, float Width, float FontSize) { return pMenus->TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [&](const CUIRect &Row, const char *pText) {
 				{
 					const ColorRGBA PreviousTextColor = pMenus->TextRender()->GetTextColor();
 					pMenus->TextRender()->TextColor(ui_token::color::TEXT_TIP);
@@ -357,7 +357,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 					pMenus->Ui()->DoLabel(&Row, pText, TipSize, TEXTALIGN_ML, {.m_MaxWidth = Row.w, .m_EnableWidthCheck = false});
 					pMenus->TextRender()->TextColor(PreviousTextColor);
 				}
-			Hint(&Draft.m_Revision, Row, Localize("Permanent access; up to 4 online IP addresses")); }, LineHeight);
+				Hint(&Draft.m_Revision, Row, Localize("Permanent access; up to 4 online IP addresses")); }, LineHeight);
 
 		const auto Redeem = [&](CUIRect Row) {
 			static CButtonContainer s_RedeemButton;
@@ -418,11 +418,7 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 		SingleLineProps.m_StopAtEnd = true;
 		SingleLineProps.m_MinimumFontSize = 6.0f;
 		const auto Toggle = [&](int *pValue, const char *pTextId, const char *pLabel) {
-			CUIRect ToggleRow;
-			const bool HasRow = Flow.Control(pTextId, LineHeight, ToggleRow);
-			Flow.Space(ui_token::settings::RowGap(LineSpacing));
-			if(HasRow && pMenus->DoSettingsButton_CheckBox(Page, Tab, -1, pValue, pTextId, pLabel, *pValue, &ToggleRow, SingleLineProps) && Flow.Input() && !ReadOnly)
-				*pValue ^= 1;
+			pMenus->DoSettingsFlowToggleRow(Flow, Page, Tab, -1, pValue, pTextId, pLabel, pValue, LineHeight, SingleLineProps, Flow.Input() && !ReadOnly);
 		};
 		Toggle(&g_Config.m_QmShowNameplateTitle, "qm-title-show-nameplate", Localize("Show titles on nameplates"));
 		Toggle(&g_Config.m_QmChatSponsorBadges, "qm-title-show-chat-badges", Localize("Show sponsor badges in chat"));
@@ -463,8 +459,13 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			Toggle(&g_Config.m_QmTitleTextWave, "qm-title-text-wave", Localize("Show per-character title waves locally"));
 
 			RowAction("title-local-chat-effects", [&](CUIRect Row) {
-				if(pMenus->DoSettingsButton_CheckBox(Page, Tab, -1, &g_Config.m_QmSponsorChatEffects, "qm-sponsor-chat-effects", Localize("Show sponsor chat effects locally"), g_Config.m_QmSponsorChatEffects, &Row) && !ReadOnly)
-					g_Config.m_QmSponsorChatEffects ^= 1;
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_QmSponsorChatEffects != 0;
+				Spec.m_pFlipValue = &g_Config.m_QmSponsorChatEffects;
+				Spec.m_pConfigValue = &g_Config.m_QmSponsorChatEffects;
+				Spec.m_pOverrideValue = &g_Config.m_QmSponsorChatEffects;
+				Spec.m_ProcessInput = !ReadOnly;
+				pMenus->DoSettingsFlowToggleRect(Row, Page, Tab, -1, &g_Config.m_QmSponsorChatEffects, "qm-sponsor-chat-effects", Localize("Show sponsor chat effects locally"), Spec);
 				Hint(&g_Config.m_QmSponsorChatEffects, Row, Localize("Turning this off only changes your display."));
 			});
 			RowAction("title-nameplate-scale", [&](CUIRect Row) {
@@ -564,8 +565,10 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			Toggle(&g_Config.m_QmTitleTextShimmer, "qm-title-text-shimmer", Localize("Subtle title text shimmer"));
 		}
 
-		CUIRect Preview, PreviewLabel, TitlePreviewArea;
-		const bool HasPreview = Flow.Control("title-finished-preview", PreviewHeight, Preview);
+		const qm_settings_row::CSettingsRow PreviewRow(Flow, "title-finished-preview", PreviewHeight);
+		const bool HasPreview = PreviewRow.Visible();
+		CUIRect Preview = PreviewRow.Get();
+		CUIRect PreviewLabel, TitlePreviewArea;
 		if(HasPreview && Flow.Drawing() && !pMenus->Ui()->DrawingSuppressed())
 		{
 			Preview.HSplitTop(TipSize, &PreviewLabel, &TitlePreviewArea);
@@ -578,26 +581,25 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			}
 			TitlePreviewArea.HSplitTop(LineSpacing * 0.6f, nullptr, &TitlePreviewArea);
 			ui_widget::RenderSettingsPreviewBox(pMenus->Ui(), TitlePreviewArea, TipSize * 0.45f, [&](CUi *, const CUIRect &ContentRect) {
-				const int LocalId = pMenus->GameClient()->m_Snap.m_LocalClientId;
-				const bool ShowNameplateTitle = g_Config.m_QmShowNameplateTitle &&
-								(LocalId >= 0 ? Auth.ShouldShowPlayerTitle(LocalId) : g_Config.m_QmShowMainTitle != 0);
 				const auto Policy = QmDeveloperTitlePolicy(g_Config.m_QmDeveloperTitle, Auth.HasDeveloperCredential());
 				const char *pPreviewTitle = Policy.m_PreferDeveloperBadge ? "" : Draft.m_Title.GetString();
-				if(ShowNameplateTitle && QmUseDeveloperBadgeFallback(pPreviewTitle, Policy.m_ShowDeveloperBadge, Auth.DeveloperBadge().Available()))
+				// 成品预览是草稿外观预览，不跟随“在名牌显示头衔/本机显示头衔”开关，否则关闭显示后这里会变成空白框。
+				if(QmUseDeveloperBadgeFallback(pPreviewTitle, Policy.m_ShowDeveloperBadge, Auth.DeveloperBadge().Available()))
 				{
 					const float Height = QmNameplateTitleHeight(BodySize * 1.4f, g_Config.m_QmNameplateTitleScale);
 					Auth.DeveloperBadge().Render(pMenus->Graphics(), QmDeveloperNameplateBadge(ContentRect.Center(), Height), 1.0f, Auth.TitleAnimationTime());
 				}
-				else if(ShowNameplateTitle && !Policy.m_PreferDeveloperBadge)
+				else if(!Policy.m_PreferDeveloperBadge)
 					RenderQmTitlePreview(pMenus->Graphics(), pMenus->TextRender(), Auth.TitleBadge(), s_TitleFinishedPreview, ContentRect,
 						pPreviewTitle[0] ? pPreviewTitle : Localize("Sponsor title"),
 						QmNameplateTitleHeight(BodySize * 1.4f, g_Config.m_QmNameplateTitleScale), Auth.TitleAnimationTime(), true);
 			});
 		}
 
-		CUIRect ChatPreview, ChatPreviewLabel, ChatPreviewArea;
-		const bool HasChatPreview = Flow.Control("title-chat-preview", ChatPreviewHeight, ChatPreview);
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
+		const qm_settings_row::CSettingsRow ChatPreviewRow(Flow, "title-chat-preview", ChatPreviewHeight);
+		const bool HasChatPreview = ChatPreviewRow.Visible();
+		CUIRect ChatPreview = ChatPreviewRow.Get();
+		CUIRect ChatPreviewLabel, ChatPreviewArea;
 		if(HasChatPreview)
 		{
 			// 标题行按按钮高度开，保存/刷新两个图标就摆在这一行的右端。

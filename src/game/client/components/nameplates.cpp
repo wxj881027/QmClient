@@ -47,6 +47,11 @@
 #include <optional>
 #include <string>
 
+static float NamePlateFontSize(int SizePercent)
+{
+	return 18.0f + 20.0f * SizePercent / 100.0f;
+}
+
 // 录制画面跟随用户真实设置：禅模式等临时接管只改写运行时值，录制时读回接管前的真实值
 //（未接管时两者相同）。名字板一族没有专门的 video 配置，用真实值代替被接管的运行时值，
 // 保证"开禅模式录视频"不会把名字板、坐标一起录没。
@@ -377,6 +382,7 @@ class CNamePlateData
 public:
 	bool m_Dummy = false; // 本机分身：分离偏移时使用 qm_nameplate_dummy_* 一组
 	bool m_InGame;
+	bool m_Virtual = false; // 影子查看模式等虚拟名牌：不读取真实客户端/好友/战队数据
 	bool m_HideIdentity = false;
 	bool m_HideSkin = false;
 	float m_BakeDensity = 0.0f;
@@ -1001,7 +1007,7 @@ protected:
 		m_HiddenForPrivacy = CLAN && Data.m_HideIdentity;
 		m_Color = Data.m_Color;
 		m_UseTextEffects = Data.m_UseTextEffects;
-		if(CLAN || g_Config.m_QmWarList)
+		if(!Data.m_Virtual && (CLAN || g_Config.m_QmWarList))
 		{
 			const auto &War = This.m_WarList.GetWarData(Data.m_ClientId);
 			if(!CLAN && War.m_WarName)
@@ -1467,9 +1473,19 @@ private:
 	static CQmNameplateSelection SelectParts(CGameClient &This, const CNamePlateData &Data)
 	{
 		using EPart = ENameplatePart;
+		CQmNameplateSelection Parts;
+		// 回放中的虚拟名牌没有客户端编号，只创建由查看器明确提供的部件。
+		if(Data.m_Virtual)
+		{
+			Parts.Set(EPart::NAME, Data.m_ShowName);
+			Parts.Set(EPart::HOOK_SPACE, Data.m_HookStrongWeakRowHeight > 0.0f);
+			Parts.Set(EPart::HOOK, Data.m_ShowHookStrongWeak);
+			Parts.Set(EPart::HOOK_ID, Data.m_ShowHookStrongWeakId);
+			Parts.SetDirection(Data.m_ShowDirection);
+			return Parts;
+		}
 		const int Id = Data.m_ClientId;
 		const CNetObj_PlayerInfo *pInfo = Data.m_InGame ? This.m_Snap.m_apPlayerInfos[Id] : nullptr;
-		CQmNameplateSelection Parts;
 		// 隐私遮挡只影响绘制。此处仅排除不占位且无需绘制的部件。
 		Parts.Set(EPart::COUNTRY, g_Config.m_QmNameplateCountry && (!Data.m_InGame || !This.IsLocalClientId(Id)));
 		Parts.Set(EPart::PING, g_Config.m_QmNameplatePingCircle > 0 || (pInfo && !pInfo->m_Local && This.m_Scoreboard.IsActive()));
@@ -1711,6 +1727,9 @@ public:
 	CNamePlate m_aPreviewFrameReferences[2];
 	CNamePlate m_aPreviewNamePlates[2];
 	CNamePlate m_aPreviewLabelPlates[3];
+	std::array<std::unique_ptr<CNamePlate>, QM_NAMEPLATE_VIEW_SLOT_COUNT> m_apViewNamePlates;
+	SNameplateMetrics m_ViewMetrics;
+	float m_ViewHookRowHeight = 0.0f;
 	float m_PreviewContentSpan = 0.0f;
 	CQmChatBubbleInbox m_Inbox;
 	CClientIdSet m_PendingReset;
@@ -1984,8 +2003,9 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 		Alpha *= std::clamp(1.0f - std::pow(distance(*View.m_CursorWorld, Position) / 200.0f, 16.0f), 0.0f, 1.0f);
 	if(OtherTeam)
 		Alpha *= (float)g_Config.m_ClShowOthersAlpha / 100.0f;
-	// 名牌跟着服务器侧 Tee 走：影子整组隐藏时名牌也一起消失。
-	Alpha = GameClient()->m_FastPractice.ServerTeeAlpha(pPlayerInfo->m_ClientId, Alpha);
+	// 名牌跟着服务器侧 Tee 走：影子整组隐藏时名牌也一起消失；但影子透明度只作用在
+	// Tee 本体上，否则名字与强弱钩会淡到几乎不可见。
+	Alpha = GameClient()->m_FastPractice.ServerTeeNameplateAlpha(pPlayerInfo->m_ClientId, Alpha);
 	Data.m_CoordXAlignColor.a *= Alpha;
 
 	Data.m_Color = NameplateTextColor(*GameClient(), ClientId);
@@ -2089,12 +2109,12 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 
 static void BuildNamePlatePreviewData(CGameClient &This, int DummyIdx, SNameplatePreviewData &Data, bool ForceNameplateScopeAll = false)
 {
-	const float FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
-	const float FontSizeClan = 18.0f + 20.0f * g_Config.m_ClNamePlatesClanSize / 100.0f;
-	const float FontSizeCoords = 18.0f + 20.0f * g_Config.m_ClNamePlatesCoordsSize / 100.0f;
+	const float FontSize = NamePlateFontSize(g_Config.m_ClNamePlatesSize);
+	const float FontSizeClan = NamePlateFontSize(g_Config.m_ClNamePlatesClanSize);
+	const float FontSizeCoords = NamePlateFontSize(g_Config.m_ClNamePlatesCoordsSize);
 
-	const float FontSizeDirection = 18.0f + 20.0f * g_Config.m_ClDirectionSize / 100.0f;
-	const float FontSizeHookStrongWeak = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f;
+	const float FontSizeDirection = NamePlateFontSize(g_Config.m_ClDirectionSize);
+	const float FontSizeHookStrongWeak = NamePlateFontSize(g_Config.m_ClNamePlatesStrongSize);
 
 	Data.m_InGame = false;
 	const int LocalClientId = This.m_aLocalIds[DummyIdx];
@@ -2136,7 +2156,7 @@ static void BuildNamePlatePreviewData(CGameClient &This, int DummyIdx, SNameplat
 	Data.m_ShowClientId = Data.m_ShowName && (g_Config.m_Debug || g_Config.m_ClNamePlatesIds);
 	Data.m_ClientId = DummyIdx;
 	Data.m_ClientIdSeparateLine = g_Config.m_ClNamePlatesIdsSeparateLine;
-	Data.m_FontSizeClientId = Data.m_ClientIdSeparateLine ? (18.0f + 20.0f * g_Config.m_ClNamePlatesIdsSize / 100.0f) : Data.m_FontSize;
+	Data.m_FontSizeClientId = Data.m_ClientIdSeparateLine ? (NamePlateFontSize(g_Config.m_ClNamePlatesIdsSize)) : Data.m_FontSize;
 
 	Data.m_ShowClan = Data.m_ShowName && g_Config.m_ClNamePlatesClan;
 	const char *pClan = DummyIdx == 0 ? g_Config.m_PlayerClan : g_Config.m_ClDummyClan;
@@ -2579,7 +2599,7 @@ void CNamePlates::RenderNamePlateTextPreview(const vec2 PositionBottomMiddle, co
 	Data.m_ShowName = true;
 	Data.m_UseTextEffects = g_Config.m_QmNameplateTextEffectsEnabled != 0 && g_Config.m_QmNameplateTextEffects != 0;
 	str_copy(Data.m_aName, pText);
-	Data.m_FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
+	Data.m_FontSize = NamePlateFontSize(g_Config.m_ClNamePlatesSize);
 	Data.m_ShowFriendMark = false;
 	Data.m_ShowClientId = false;
 	Data.m_ShowClan = false;
@@ -2594,6 +2614,88 @@ void CNamePlates::RenderNamePlateTextPreview(const vec2 PositionBottomMiddle, co
 	NamePlate.Render(*GameClient(), PositionBottomMiddle);
 }
 
+static void PrepareNameplateMetrics(CGameClient &Client, SNameplateMetrics &Metrics, float Top, float Bottom)
+{
+	Metrics.m_Layout = Client.TextRender()->GetTextContainerLayout();
+#if defined(CONF_PLATFORM_MACOS)
+	Metrics.m_PhysicalAlignment = QmNameplateUsesPhysicalPixelAlignment(Client.Graphics()->ScreenHiDPIScale(), true);
+#endif
+	Metrics.m_FontSize = NamePlateFontSize(g_Config.m_ClNamePlatesSize);
+	Metrics.m_FontSizeClientId = g_Config.m_ClNamePlatesIdsSeparateLine ? (NamePlateFontSize(g_Config.m_ClNamePlatesIdsSize)) : Metrics.m_FontSize;
+	Metrics.m_FontSizeClan = NamePlateFontSize(g_Config.m_ClNamePlatesClanSize);
+	Metrics.m_FontSizeCoords = NamePlateFontSize(g_Config.m_ClNamePlatesCoordsSize);
+	Metrics.m_FontSizeHookStrongWeak = NamePlateFontSize(g_Config.m_ClNamePlatesStrongSize);
+	Metrics.m_FontSizeDirection = NamePlateFontSize(g_Config.m_ClDirectionSize);
+	Metrics.m_aaOffsets[0] = NameplateCoreRowOffsets(false);
+	Metrics.m_aaOffsets[1] = NameplateDummyOffsetsActive(true) ? NameplateCoreRowOffsets(true) : Metrics.m_aaOffsets[0];
+	float RefWidth;
+	Client.Graphics()->CalcScreenParams(Client.Graphics()->GameScreenAspect(), 1.0f, &RefWidth, &Metrics.m_ReferenceHeight);
+	if(Bottom > Top && Metrics.m_ReferenceHeight > 0.0f)
+	{
+		const float WorldHeight = Bottom - Top;
+		Metrics.m_ScreenHeight = Client.Graphics()->ScreenHeight();
+		Metrics.m_PixelsPerUnit = Metrics.m_ScreenHeight / WorldHeight;
+		const float SamplingScale = QmNameplateSmallTextSamplingScale(Metrics.m_FontSize, Metrics.m_PixelsPerUnit);
+		Metrics.m_Sampling.emplace(SamplingScale * Metrics.m_ReferenceHeight / WorldHeight, Metrics.m_ScreenHeight / Metrics.m_ReferenceHeight,
+			QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID, Client.m_Camera.m_Zooming, Metrics.m_ReferenceHeight / WorldHeight, Client.m_Snap.m_SpecInfo.m_Active && Client.m_MultiView.IsActivated());
+	}
+}
+
+void CNamePlates::BeginNamePlateViewFrame()
+{
+	// 影子查看模式不经过普通世界的 OnRender，单独结算文本密度与重建预算。
+	auto &Metrics = m_pData->m_ViewMetrics;
+	Metrics = {};
+	const auto Screen = Graphics()->GetScreen();
+	PrepareNameplateMetrics(*GameClient(), Metrics, Screen.m_TopLeft.y, Screen.m_BottomRight.y);
+	if(!Graphics()->HudCapture())
+		Metrics.m_Viewport = SQmNameplateViewport::From(Screen.m_TopLeft, Screen.m_BottomRight, Graphics()->ScreenSize());
+	m_pData->m_ViewHookRowHeight = qm_demo_display::Resolve(g_Config, true, false).m_StrongWeakRowHeight;
+}
+
+void CNamePlates::RenderNamePlateView(const SQmNamePlateView &View)
+{
+	if(View.m_Slot < 0 || View.m_Slot >= QM_NAMEPLATE_VIEW_SLOT_COUNT)
+		return;
+	if(!View.m_ShowName && !View.m_ShowDirection && !View.m_ShowHookStrongWeak && !View.m_ShowHookStrongWeakId)
+		return;
+	CNamePlateData Data{};
+	Data.m_InGame = true;
+	Data.m_Virtual = true;
+	Data.m_Dummy = View.m_Dummy;
+	const auto &Metrics = m_pData->m_ViewMetrics;
+	Data.m_ClientId = -1;
+	Data.m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+	Data.m_ShowName = View.m_ShowName && View.m_pName != nullptr && View.m_pName[0] != '\0';
+	Data.m_UseTextEffects = false;
+	if(Data.m_ShowName)
+		Data.m_pName = View.m_pName;
+	Data.m_FontSize = Metrics.m_FontSize;
+	Data.m_ShowFriendMark = false;
+	Data.m_ShowClientId = false;
+	Data.m_ShowClan = false;
+	Data.m_ShowCoords = false;
+	Data.m_ShowSpeedupReverseGo = false;
+	Data.m_ShowDirection = View.m_ShowDirection;
+	Data.m_DirLeft = View.m_DirLeft;
+	Data.m_DirJump = View.m_DirJump;
+	Data.m_DirRight = View.m_DirRight;
+	Data.m_FontSizeDirection = Metrics.m_FontSizeDirection;
+	Data.m_HookStrongWeakRowHeight = m_pData->m_ViewHookRowHeight;
+	Data.m_ShowHookStrongWeak = View.m_ShowHookStrongWeak;
+	Data.m_HookStrongWeakState = View.m_HookStrongWeakRelation > 0 ? EHookStrongWeakState::STRONG :
+				     View.m_HookStrongWeakRelation < 0 ? EHookStrongWeakState::WEAK :
+									 EHookStrongWeakState::NEUTRAL;
+	Data.m_ShowHookStrongWeakId = View.m_ShowHookStrongWeakId;
+	Data.m_HookStrongWeakId = View.m_HookStrongWeakId;
+	Data.m_FontSizeHookStrongWeak = Metrics.m_FontSizeHookStrongWeak;
+	auto &pNamePlate = m_pData->m_apViewNamePlates[View.m_Slot];
+	if(!pNamePlate)
+		pNamePlate = std::make_unique<CNamePlate>();
+	if(pNamePlate->Update(*GameClient(), Data, &Metrics))
+		pNamePlate->Render(*GameClient(), View.m_PositionBottomMiddle, nullptr, &Metrics);
+}
+
 void CNamePlates::ResetNamePlates()
 {
 	for(CNamePlate &NamePlate : m_pData->m_aNamePlates)
@@ -2606,6 +2708,12 @@ void CNamePlates::ResetNamePlates()
 		NamePlate.Reset(*GameClient());
 	for(CNamePlate &NamePlate : m_pData->m_aPreviewLabelPlates)
 		NamePlate.Reset(*GameClient());
+	for(auto &pNamePlate : m_pData->m_apViewNamePlates)
+	{
+		if(pNamePlate)
+			pNamePlate->Reset(*GameClient());
+		pNamePlate.reset();
+	}
 	m_pData->StopTracking();
 }
 
@@ -2990,31 +3098,9 @@ void CNamePlates::OnRender()
 			View.m_CursorWorld = GameClient()->m_Controls.DisplayCursorWorldPos();
 		Graphics()->GetScreen(&View.m_X0, &View.m_Y0, &View.m_X1, &View.m_Y1);
 		auto &Metrics = View.m_Metrics;
-		Metrics.m_Layout = TextRender()->GetTextContainerLayout();
-#if defined(CONF_PLATFORM_MACOS)
-		Metrics.m_PhysicalAlignment = QmNameplateUsesPhysicalPixelAlignment(Graphics()->ScreenHiDPIScale(), true);
-#endif
-		Metrics.m_FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
-		Metrics.m_FontSizeClientId = g_Config.m_ClNamePlatesIdsSeparateLine ? (18.0f + 20.0f * g_Config.m_ClNamePlatesIdsSize / 100.0f) : Metrics.m_FontSize;
-		Metrics.m_FontSizeClan = 18.0f + 20.0f * g_Config.m_ClNamePlatesClanSize / 100.0f;
-		Metrics.m_FontSizeCoords = 18.0f + 20.0f * g_Config.m_ClNamePlatesCoordsSize / 100.0f;
-		Metrics.m_FontSizeHookStrongWeak = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f;
-		Metrics.m_FontSizeDirection = 18.0f + 20.0f * g_Config.m_ClDirectionSize / 100.0f;
-		Metrics.m_aaOffsets[0] = NameplateCoreRowOffsets(false);
-		Metrics.m_aaOffsets[1] = NameplateDummyOffsetsActive(true) ? NameplateCoreRowOffsets(true) : Metrics.m_aaOffsets[0];
+		PrepareNameplateMetrics(*GameClient(), Metrics, View.m_Y0, View.m_Y1);
 		Metrics.m_AlignColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateCoordXAlignHintColor));
 		Metrics.m_Labels = scoreboard_score::SLabelScope::Current(*GameClient(), g_Config.m_QmStreamerFilterWords != 0);
-		float RefWidth;
-		Graphics()->CalcScreenParams(Graphics()->GameScreenAspect(), 1.0f, &RefWidth, &Metrics.m_ReferenceHeight);
-		if(View.m_Y1 > View.m_Y0 && Metrics.m_ReferenceHeight > 0.0f)
-		{
-			const float WorldHeight = View.m_Y1 - View.m_Y0;
-			Metrics.m_ScreenHeight = Graphics()->ScreenHeight();
-			Metrics.m_PixelsPerUnit = Metrics.m_ScreenHeight / WorldHeight;
-			const float SamplingScale = QmNameplateSmallTextSamplingScale(Metrics.m_FontSize, Metrics.m_PixelsPerUnit);
-			Metrics.m_Sampling.emplace(SamplingScale * Metrics.m_ReferenceHeight / WorldHeight, Metrics.m_ScreenHeight / Metrics.m_ReferenceHeight,
-				QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID, GameClient()->m_Camera.m_Zooming, Metrics.m_ReferenceHeight / WorldHeight, Spec.m_Active && GameClient()->m_MultiView.IsActivated());
-		}
 		if(RenderNameplates)
 		{
 			if(!Graphics()->HudCapture())

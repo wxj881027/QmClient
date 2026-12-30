@@ -895,22 +895,6 @@ turkish = "Otomatik selamlama, arkadaş girdikten birkaç saniye sonra genel soh
 polish = "Automatyczne powitanie pisze na publicznym czacie kilka sekund po wejściu; na surowych serwerach zostaw tekst powitania pusty."
 
 [[message]]
-key = "Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave \"Greeting text\" empty to send only personal greetings."
-[message.translations]
-simplified_chinese = "好友进图 1 秒后，聊天可用时会在公聊打招呼。选择好友可设置专属问候语。「打招呼文本」留空时，只向设置了专属问候语的好友打招呼。"
-traditional_chinese = "好友進入地圖 1 秒後，聊天可用時會在公開頻道打招呼。選擇好友可設定專屬問候語。「打招呼文本」留空時，只向設定了專屬問候語的好友打招呼。"
-japanese = "フレンドの参加から 1 秒後、送信可能になり次第、全体チャットで挨拶します。フレンドを選ぶと個別に設定できます。「挨拶テキスト」を空欄にすると、個別の挨拶だけを送ります。"
-korean = "친구가 입장하고 1초가 지나면 채팅이 가능할 때 전체 채팅으로 인사합니다. 친구를 선택하면 인사말을 따로 설정할 수 있습니다. ‘인사말 텍스트’를 비워 두면 개별 인사말만 보냅니다."
-russian = "Через 1 секунду после входа друга приветствие отправляется в общий чат, как только он доступен. Выберите друга, чтобы задать ему особое приветствие. Если поле «Текст приветствия» пустое, отправляются только особые приветствия."
-german = "1 Sekunde nach dem Beitritt eines Freundes wird die Begrüßung im öffentlichen Chat gesendet, sobald er verfügbar ist. Wähle einen Freund für eine eigene Begrüßung. Bleibt „Begrüßungstext“ leer, werden nur eigene Begrüßungen gesendet."
-spanish = "El saludo se envía al chat público 1 segundo después de que entre un amigo, en cuanto se pueda escribir. Selecciona un amigo para personalizar el saludo. Si dejas «Texto de saludo» vacío, solo se enviarán los saludos personalizados."
-french = "La salutation est envoyée dans le chat public 1 seconde après l’arrivée d’un ami, dès que le chat est disponible. Sélectionnez un ami pour personnaliser la salutation. Laissez « Texte de salutation » vide pour envoyer uniquement les salutations personnalisées."
-brazilian_portuguese = "A saudação é enviada no chat público 1 segundo após a entrada do amigo, assim que o chat estiver disponível. Selecione um amigo para personalizar a saudação. Deixe “Texto de saudação” em branco para enviar só as saudações personalizadas."
-portuguese = "A saudação é enviada no chat público 1 segundo após a entrada do amigo, assim que o chat estiver disponível. Seleciona um amigo para personalizar a saudação. Deixa «Texto de saudação» em branco para enviar apenas as saudações personalizadas."
-turkish = "Arkadaşın katıldıktan 1 saniye sonra, sohbet kullanılabilir olduğunda genel sohbete selam gönderilir. Özel selam ayarlamak için bir arkadaş seç. Yalnızca özel selamlar göndermek için “Selamlama metni” alanını boş bırak."
-polish = "Po upływie 1 sekundy od dołączenia znajomego powitanie trafi na czat publiczny, gdy tylko będzie dostępny. Wybierz znajomego, aby ustawić własne powitanie. Pozostaw pole „Tekst powitania” puste, aby wysyłać tylko własne powitania."
-
-[[message]]
 key = "Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint."
 [message.translations]
 simplified_chinese = "自动处理锤子唤醒被冻结的 Tee 之后的动作：取消旁观、切换 Tee、关闭聊天和提示。"
@@ -8483,6 +8467,134 @@ turkish = "Özel bölümünde ayrı ayrı aramana gerek kalmaması için +bindme
 polish = "Skróty +bindmenu są zebrane w jednym miejscu, więc nie trzeba ich szukać w sekcji „Niestandardowy”."
 
 [[message]]
+key = "Customizes the practice menu HUD and its trigger key. Normal practice shows the common entries; fast practice adds its own entries."
+[message.translations]
+simplified_chinese = "自定义练习菜单 HUD 及其触发键。普通练习显示通用条目，快速练习额外显示自己的条目。"
+traditional_chinese = "自訂練習選單 HUD 及其觸發鍵。普通練習顯示通用項目，快速練習額外顯示自己的項目。"
+japanese = "練習メニュー HUD とそのトリガーキーをカスタマイズします。通常練習では共通項目を表示し、高速練習では専用項目が追加されます。"
+korean = "연습 메뉴 HUD와 트리거 키를 사용자 지정합니다. 일반 연습에는 공통 항목이 표시되고, 빠른 연습에는 전용 항목이 추가됩니다."
+russian = "Настраивает HUD меню практики и клавишу его вызова. Обычная практика показывает общие пункты, быстрая практика добавляет собственные."
+german = "Passt das Übungsmenü-HUD und dessen Auslösetaste an. Normale Übung zeigt die gemeinsamen Einträge; schnelle Übung fügt eigene hinzu."
+spanish = "Personaliza el HUD del menú de práctica y su tecla de activación. La práctica normal muestra las entradas comunes; la práctica rápida añade las suyas."
+french = "Personnalise le HUD du menu d'entraînement et sa touche d'activation. L'entraînement normal affiche les entrées communes ; l'entraînement rapide ajoute les siennes."
+brazilian_portuguese = "Personaliza o HUD do menu de prática e sua tecla de acionamento. A prática normal mostra as entradas comuns; a prática rápida adiciona as suas."
+portuguese = "Personaliza o HUD do menu de prática e a sua tecla de ativação. A prática normal mostra as entradas comuns; a prática rápida acrescenta as suas."
+turkish = "Pratik menüsü HUD'unu ve tetikleme tuşunu özelleştirir. Normal pratik ortak girişleri gösterir; hızlı pratik kendi girişlerini ekler."
+polish = "Dostosowuje HUD menu ćwiczeń i jego klawisz przywołania. Zwykłe ćwiczenie pokazuje wspólne pozycje, a szybkie ćwiczenie dodaje własne."
+
+[[message]]
+key = "Keys that open each built-in bind menu preset: identity, chat, assets, custom, and the practice menu."
+[message.translations]
+simplified_chinese = "打开各内置绑定菜单预设的按键：身份、聊天、资源、自定义和练习菜单。"
+traditional_chinese = "開啟各內建綁定選單預設的按鍵：身分、聊天、資源、自訂和練習選單。"
+japanese = "各組み込みバインドメニュープリセットを開くキー：アイデンティティ、チャット、アセット、カスタム、練習メニュー。"
+korean = "내장 바인드 메뉴 프리셋을 여는 키: 아이덴티티, 채팅, 에셋, 사용자 지정, 연습 메뉴."
+russian = "Клавиши для открытия встроенных пресетов меню привязок: личность, чат, ресурсы, пользовательский и меню практики."
+german = "Tasten zum Öffnen der integrierten Bind-Menü-Presets: Identität, Chat, Assets, Benutzerdefiniert und Übungsmenü."
+spanish = "Teclas que abren cada preajuste de menú de vínculos integrado: identidad, chat, recursos, personalizado y menú de práctica."
+french = "Touches ouvrant chaque préréglage de menu de liaison intégré : identité, chat, ressources, personnalisé et menu d'entraînement."
+brazilian_portuguese = "Teclas que abrem cada predefinição de menu de vínculo integrada: identidade, chat, recursos, personalizado e menu de prática."
+portuguese = "Teclas que abrem cada predefinição de menu de vinculação integrada: identidade, chat, recursos, personalizado e menu de prática."
+turkish = "Yerleşik bağlama menüsü ön ayarlarını açan tuşlar: kimlik, sohbet, varlıklar, özel ve pratik menüsü."
+polish = "Klawisze otwierające wbudowane presety menu przypisań: tożsamość, czat, zasoby, własne i menu ćwiczeń."
+
+[[message]]
+key = "Set the trigger key, pick a wheel or compact panel layout, and drag or click entries between the two pools to include or hide them. Paired commands such as solo enter/exit share one switchable entry whose label follows the current state."
+[message.translations]
+simplified_chinese = "设置触发键，选择轮盘或紧凑面板布局，并在两个选项池之间拖动或点击条目以包含或隐藏。进入/退出单人模式等成对命令共用一个开关条目，其名称随当前状态变化。"
+traditional_chinese = "設定觸發鍵，選擇輪盤或緊湊面板佈局，並在兩個選項池之間拖曳或點擊項目以包含或隱藏。進入/退出單人模式等成對命令共用一個開關項目，其名稱隨目前狀態變化。"
+japanese = "トリガーキーを設定し、ホイールまたはコンパクトパネルのレイアウトを選び、二つのプール間で項目をドラッグまたはクリックして表示/非表示を切り替えます。ソロモードの入退場など対になるコマンドは一つの切り替え項目を共有し、ラベルは現在の状態に追従します。"
+korean = "트리거 키를 설정하고 휠 또는 컴팩트 패널 레이아웃을 고른 뒤, 두 풀 사이에서 항목을 드래그하거나 클릭해 포함/숨김을 전환합니다. 솔로 모드 진입/종료처럼 짝을 이루는 명령은 전환 항목 하나를 공유하며, 이름은 현재 상태에 따라 바뀝니다."
+russian = "Задайте клавишу вызова, выберите макет колеса или компактной панели и перетаскивайте или нажимайте пункты между двумя списками, чтобы включить или скрыть их. Парные команды вроде входа/выхода из режима соло используют один переключаемый пункт, название которого следует текущему состоянию."
+german = "Auslösetaste festlegen, Rad- oder kompaktes Panel-Layout wählen und Einträge zwischen den beiden Pools ziehen oder anklicken, um sie ein- oder auszublenden. Gepaarte Befehle wie Solomodus betreten/verlassen teilen sich einen umschaltbaren Eintrag, dessen Bezeichnung dem aktuellen Zustand folgt."
+spanish = "Define la tecla de activación, elige un diseño de rueda o panel compacto y arrastra o haz clic en las entradas entre los dos grupos para incluirlas u ocultarlas. Los comandos emparejados, como entrar/salir del modo solo, comparten una entrada conmutable cuyo nombre sigue el estado actual."
+french = "Définis la touche d'activation, choisis une disposition en roue ou en panneau compact, puis fais glisser ou clique les entrées entre les deux groupes pour les inclure ou les masquer. Les commandes associées comme entrer/quitter le mode solo partagent une entrée à bascule dont le libellé suit l'état actuel."
+brazilian_portuguese = "Defina a tecla de acionamento, escolha o layout de roda ou painel compacto e arraste ou clique nas entradas entre os dois grupos para incluí-las ou ocultá-las. Comandos em par, como entrar/sair do modo solo, compartilham uma entrada alternável cujo nome segue o estado atual."
+portuguese = "Define a tecla de ativação, escolhe o esquema de roda ou painel compacto e arrasta ou clica nas entradas entre os dois grupos para as incluir ou ocultar. Comandos em par, como entrar/sair do modo solo, partilham uma entrada alternável cujo nome segue o estado atual."
+turkish = "Tetikleme tuşunu ayarla, tekerlek veya kompakt panel düzenini seç ve girişleri iki havuz arasında sürükleyip tıklayarak dahil et veya gizle. Solo moduna girme/çıkma gibi eşleşen komutlar, etiketi mevcut duruma göre değişen tek bir açma/kapama girişini paylaşır."
+polish = "Ustaw klawisz przywołania, wybierz układ koła lub kompaktowego panelu i przeciągaj lub klikaj pozycje między dwiema pulami, aby je włączyć lub ukryć. Sparowane komendy, jak wejście/wyjście z trybu solo, dzielą jedną pozycję przełącznika, której nazwa podąża za bieżącym stanem."
+
+[[message]]
+key = "The hidden list is stored in qm_practice_menu_hidden and applies to both practice and fast practice; qm_practice_menu_layout selects the wheel or panel layout."
+[message.translations]
+simplified_chinese = "隐藏列表保存在 qm_practice_menu_hidden 中，同时作用于普通练习和快速练习；qm_practice_menu_layout 用于选择轮盘或面板布局。"
+traditional_chinese = "隱藏列表儲存在 qm_practice_menu_hidden 中，同時作用於普通練習和快速練習；qm_practice_menu_layout 用於選擇輪盤或面板佈局。"
+japanese = "非表示リストは qm_practice_menu_hidden に保存され、通常練習と高速練習の両方に適用されます。qm_practice_menu_layout でホイールまたはパネルのレイアウトを選びます。"
+korean = "숨김 목록은 qm_practice_menu_hidden에 저장되며 일반 연습과 빠른 연습 모두에 적용됩니다. qm_practice_menu_layout으로 휠 또는 패널 레이아웃을 선택합니다."
+russian = "Список скрытых пунктов хранится в qm_practice_menu_hidden и действует для обычной и быстрой практики; qm_practice_menu_layout выбирает макет колеса или панели."
+german = "Die ausgeblendete Liste wird in qm_practice_menu_hidden gespeichert und gilt für normale und schnelle Übung; qm_practice_menu_layout wählt das Rad- oder Panel-Layout."
+spanish = "La lista de ocultas se guarda en qm_practice_menu_hidden y se aplica tanto a la práctica normal como a la rápida; qm_practice_menu_layout selecciona el diseño de rueda o panel."
+french = "La liste des entrées masquées est stockée dans qm_practice_menu_hidden et s'applique à l'entraînement normal comme rapide ; qm_practice_menu_layout choisit la disposition en roue ou en panneau."
+brazilian_portuguese = "A lista de ocultos fica em qm_practice_menu_hidden e vale para prática normal e rápida; qm_practice_menu_layout escolhe o layout de roda ou painel."
+portuguese = "A lista de ocultos fica em qm_practice_menu_hidden e aplica-se à prática normal e rápida; qm_practice_menu_layout escolhe o esquema de roda ou painel."
+turkish = "Gizli liste qm_practice_menu_hidden içinde saklanır ve hem normal hem hızlı pratik için geçerlidir; qm_practice_menu_layout tekerlek veya panel düzenini seçer."
+polish = "Ukryta lista jest przechowywana w qm_practice_menu_hidden i dotyczy zarówno zwykłego, jak i szybkiego ćwiczenia; qm_practice_menu_layout wybiera układ koła lub panelu."
+
+[[message]]
+key = "Turn off \"Show main-world ghost\" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the practice menu key and the commands from the practice menu."
+[message.translations]
+simplified_chinese = "关闭“显示主世界影子”可隐藏服务器中的所有 Tee（包括其他玩家）；开启时由不透明度滑块控制其可见程度。在“控制”中打开“快速练习”可绑定练习菜单键及练习菜单中的命令。"
+traditional_chinese = "關閉「顯示主世界影子」可隱藏伺服器中的所有 Tee（包括其他玩家）；開啟時由不透明度滑桿控制其可見程度。在「控制」中開啟「快速練習」可綁定練習選單鍵及練習選單中的命令。"
+japanese = "「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー上のすべての Tee が非表示になります。オンにすると、不透明度スライダーで表示の濃さを調整できます。「操作設定」で「高速練習」を開き、練習メニューキーと練習メニューのコマンドをバインドできます。"
+korean = "\"메인 월드 고스트 표시\"를 끄면 다른 플레이어를 포함해 서버의 모든 Tee가 숨겨집니다. 켜면 불투명도 슬라이더로 가시성을 조정합니다. 컨트롤에서 \"빠른 연습\"을 열어 연습 메뉴 키와 연습 메뉴 명령을 바인딩할 수 있습니다."
+russian = "Отключите «Показывать призрак основного мира», чтобы скрыть всех Tee с сервера, включая других игроков; при включении ползунок непрозрачности задаёт их видимость. В разделе «Управление» откройте «Быстрая практика», чтобы назначить клавишу меню практики и команды из меню практики."
+german = "„Geist der Hauptwelt anzeigen“ deaktivieren blendet alle Tees vom Server aus, auch andere Spieler; bei aktivierter Option bestimmt der Deckkraftregler die Sichtbarkeit. In den Steuerungseinstellungen unter „Schnelle Übung“ lassen sich die Übungsmenü-Taste und die Befehle aus dem Übungsmenü binden."
+spanish = "Desactivar «Mostrar fantasma del mundo principal» oculta todos los Tee del servidor, incluidos otros jugadores; mientras está activo, el deslizador de opacidad ajusta su visibilidad. En Controles, abre «Práctica rápida» para vincular la tecla del menú de práctica y los comandos del menú de práctica."
+french = "Désactiver « Afficher le fantôme du monde principal » masque tous les Tee du serveur, autres joueurs compris ; tant qu'il est activé, le curseur d'opacité règle leur visibilité. Dans Contrôles, ouvre « Entraînement rapide » pour lier la touche du menu d'entraînement et les commandes du menu d'entraînement."
+brazilian_portuguese = "Desative \"Mostrar fantasma do mundo principal\" para ocultar todos os Tee do servidor, incluindo outros jogadores; enquanto ativo, o controle de opacidade define a visibilidade. Em Controles, abra \"Prática rápida\" para vincular a tecla do menu de prática e os comandos do menu de prática."
+portuguese = "Desative «Mostrar fantasma do mundo principal» para ocultar todos os Tee do servidor, incluindo outros jogadores; quando ativo, o controlo de opacidade define a visibilidade. Em Controlos, abra «Prática rápida» para associar a tecla do menu de prática e os comandos do menu de prática."
+turkish = "\"Ana dünya hayaletini göster\" seçeneğini kapatmak, diğer oyuncular dahil sunucudaki tüm Tee'leri gizler; açıkken görünürlüklerini opaklık kaydırıcısı belirler. Kontroller bölümünde \"Hızlı pratik\"i açarak pratik menüsü tuşunu ve pratik menüsü komutlarını bağlayabilirsin."
+polish = "Wyłączenie „Pokaż ducha głównego świata” ukrywa wszystkie Tee z serwera, w tym innych graczy; gdy jest włączone, suwak nieprzezroczystości określa ich widoczność. W sekcji Sterowanie otwórz „Szybka praktyka”, aby przypisać klawisz menu ćwiczeń i komendy z menu ćwiczeń."
+
+[[message]]
+key = "Set the trigger key and drag or click entries between the two pools to include or hide them. Paired commands such as solo enter/exit share one switchable entry whose label follows the current state."
+[message.translations]
+simplified_chinese = "设置触发键，并在两个选项池之间拖动或点击条目以包含或隐藏。进入/退出单人模式等成对命令共用一个开关条目，其名称随当前状态变化。"
+traditional_chinese = "設定觸發鍵，並在兩個選項池之間拖曳或點擊項目以包含或隱藏。進入/退出單人模式等成對命令共用一個開關項目，其名稱隨目前狀態變化。"
+japanese = "トリガーキーを設定し、二つのプール間で項目をドラッグまたはクリックして表示/非表示を切り替えます。ソロモードの入退場など対になるコマンドは一つの切り替え項目を共有し、ラベルは現在の状態に追従します。"
+korean = "트리거 키를 설정하고 두 풀 사이에서 항목을 드래그하거나 클릭하여 포함 또는 숨김을 전환합니다. 솔로 모드 진입/탈퇴처럼 짝을 이루는 명령은 하나의 전환 항목을 공유하며 이름은 현재 상태를 따릅니다."
+russian = "Задайте клавишу вызова и перетаскивайте или нажимайте пункты между двумя списками, чтобы включить или скрыть их. Парные команды вроде входа/выхода из режима соло используют один переключаемый пункт, название которого следует текущему состоянию."
+german = "Auslösetaste festlegen und Einträge zwischen den beiden Pools ziehen oder anklicken, um sie ein- oder auszublenden. Gepaarte Befehle wie Solomodus betreten/verlassen teilen sich einen umschaltbaren Eintrag, dessen Bezeichnung dem aktuellen Zustand folgt."
+spanish = "Define la tecla de activación y arrastra o haz clic en las entradas entre los dos grupos para incluirlas u ocultarlas. Los comandos emparejados, como entrar/salir del modo solo, comparten una entrada conmutable cuyo nombre sigue el estado actual."
+french = "Définis la touche d'activation puis fais glisser ou clique les entrées entre les deux groupes pour les inclure ou les masquer. Les commandes associées comme entrer/quitter le mode solo partagent une entrée à bascule dont le libellé suit l'état actuel."
+brazilian_portuguese = "Defina a tecla de acionamento e arraste ou clique nas entradas entre os dois grupos para incluí-las ou ocultá-las. Comandos em par, como entrar/sair do modo solo, compartilham uma entrada alternável cujo nome segue o estado atual."
+portuguese = "Define a tecla de ativação e arrasta ou clica nas entradas entre os dois grupos para as incluir ou ocultar. Comandos em par, como entrar/sair do modo solo, partilham uma entrada alternável cujo nome segue o estado atual."
+turkish = "Tetik tuşunu ayarlayın ve iki havuz arasındaki girişleri dahil etmek ya da gizlemek için sürükleyin veya tıklayın. Solo moda girme/çıkma gibi eşleştirilmiş komutlar, adı geçerli durumu izleyen tek bir değiştirilebilir girişi paylaşır."
+polish = "Ustaw klawisz przywołania i przeciągaj lub klikaj pozycje między dwiema pulami, aby je włączyć lub ukryć. Sparowane komendy, jak wejście/wyjście z trybu solo, dzielą jedną pozycję przełącznika, której nazwa podąża za bieżącym stanem."
+
+[[message]]
+key = "The hidden list is stored in qm_practice_menu_hidden and applies to both practice and fast practice."
+[message.translations]
+simplified_chinese = "隐藏列表保存在 qm_practice_menu_hidden 中，同时作用于普通练习和快速练习。"
+traditional_chinese = "隱藏列表儲存在 qm_practice_menu_hidden 中，同時作用於普通練習和快速練習。"
+japanese = "非表示リストは qm_practice_menu_hidden に保存され、通常練習と高速練習の両方に適用されます。"
+korean = "숨김 목록은 qm_practice_menu_hidden에 저장되며 일반 연습과 빠른 연습 모두에 적용됩니다."
+russian = "Список скрытых пунктов хранится в qm_practice_menu_hidden и действует для обычной и быстрой практики."
+german = "Die ausgeblendete Liste wird in qm_practice_menu_hidden gespeichert und gilt für normale und schnelle Übung."
+spanish = "La lista de ocultas se guarda en qm_practice_menu_hidden y se aplica tanto a la práctica normal como a la rápida."
+french = "La liste des entrées masquées est stockée dans qm_practice_menu_hidden et s'applique à l'entraînement normal comme rapide."
+brazilian_portuguese = "A lista de ocultos fica em qm_practice_menu_hidden e vale para prática normal e rápida."
+portuguese = "A lista de ocultos fica em qm_practice_menu_hidden e aplica-se à prática normal e rápida."
+turkish = "Gizli liste qm_practice_menu_hidden içinde saklanır ve hem normal hem de hızlı pratik için geçerlidir."
+polish = "Ukryta lista jest przechowywana w qm_practice_menu_hidden i dotyczy zarówno zwykłego, jak i szybkiego ćwiczenia."
+
+[[message]]
+key = "Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave \"Greeting text\" empty to send only personal greetings."
+[message.translations]
+simplified_chinese = "好友进图 1 秒后，聊天可用时会在公聊打招呼。选择好友可设置专属问候语。「打招呼文本」留空时，只向设置了专属问候语的好友打招呼。"
+traditional_chinese = "好友進入地圖 1 秒後，聊天可用時會在公開頻道打招呼。選擇好友可設定專屬問候語。「打招呼文本」留空時，只向設定了專屬問候語的好友打招呼。"
+japanese = "フレンドの参加から 1 秒後、送信可能になり次第、全体チャットで挨拶します。フレンドを選ぶと個別に設定できます。「挨拶テキスト」を空欄にすると、個別の挨拶だけを送ります。"
+korean = "친구가 입장하고 1초가 지나면 채팅이 가능할 때 전체 채팅으로 인사합니다. 친구를 선택하면 인사말을 따로 설정할 수 있습니다. ‘인사말 텍스트’를 비워 두면 개별 인사말만 보냅니다."
+russian = "Через 1 секунду после входа друга приветствие отправляется в общий чат, как только он доступен. Выберите друга, чтобы задать ему особое приветствие. Если поле «Текст приветствия» пустое, отправляются только особые приветствия."
+german = "1 Sekunde nach dem Beitritt eines Freundes wird die Begrüßung im öffentlichen Chat gesendet, sobald er verfügbar ist. Wähle einen Freund für eine eigene Begrüßung. Bleibt „Begrüßungstext“ leer, werden nur eigene Begrüßungen gesendet."
+spanish = "El saludo se envía al chat público 1 segundo después de que entre un amigo, en cuanto se pueda escribir. Selecciona un amigo para personalizar el saludo. Si dejas «Texto de saludo» vacío, solo se enviarán los saludos personalizados."
+french = "La salutation est envoyée dans le chat public 1 seconde après l’arrivée d’un ami, dès que le chat est disponible. Sélectionnez un ami pour personnaliser la salutation. Laissez « Texte de salutation » vide pour envoyer uniquement les salutations personnalisées."
+brazilian_portuguese = "A saudação é enviada no chat público 1 segundo após a entrada do amigo, assim que o chat estiver disponível. Selecione um amigo para personalizar a saudação. Deixe “Texto de saudação” em branco para enviar só as saudações personalizadas."
+portuguese = "A saudação é enviada no chat público 1 segundo após a entrada do amigo, assim que o chat estiver disponível. Seleciona um amigo para personalizar a saudação. Deixa «Texto de saudação» em branco para enviar apenas as saudações personalizadas."
+turkish = "Arkadaşın katıldıktan 1 saniye sonra, sohbet kullanılabilir olduğunda genel sohbete selam gönderilir. Özel selam ayarlamak için bir arkadaş seç. Yalnızca özel selamlar göndermek için “Selamlama metni” alanını boş bırak."
+polish = "Po upływie 1 sekundy od dołączenia znajomego powitanie trafi na czat publiczny, gdy tylko będzie dostępny. Wybierz znajomego, aby ustawić własne powitanie. Pozostaw pole „Tekst powitania” puste, aby wysyłać tylko własne powitania."
+
+[[message]]
 key = "Choose how much to reduce prediction while frozen and whether to predict other players during the freeze."
 [message.translations]
 simplified_chinese = "设置冻结时的预测降低量，并选择是否继续预测其他玩家的移动。"
@@ -8577,3 +8689,99 @@ brazilian_portuguese = "Escreva a resposta privada para quem fez o convite. Se o
 portuguese = "Define a resposta privada para quem te convidou. Se escolheres o dummy e este estiver desligado, a conta principal responde."
 turkish = "Daveti gönderen oyuncuya verilecek özel yanıtı yaz. Seçtiğin dummy bağlı değilse ana hesabın yanıt verir."
 polish = "Wpisz prywatną odpowiedź dla osoby zapraszającej. Jeśli wybrana kukła nie jest połączona, odpowie główne konto."
+
+[[message]]
+key = "Draws outlines and glow around local weapons, particles and pointers."
+[message.translations]
+simplified_chinese = "为本机武器、粒子和指针绘制描边与外发光。"
+traditional_chinese = "為本機武器、粒子和指標繪製描邊與外發光。"
+japanese = "ローカルの武器、パーティクル、ポインターに輪郭とグローを描画します。"
+korean = "로컬 무기, 파티클, 포인터에 외곽선과 광채를 그립니다."
+russian = "Рисует контуры и свечение вокруг локального оружия, частиц и указателей."
+german = "Zeichnet Umrisse und Leuchten um lokale Waffen, Partikel und Zeiger."
+spanish = "Dibuja contornos y brillo alrededor de armas, partículas y punteros locales."
+french = "Dessine des contours et une lueur autour des armes, particules et pointeurs locaux."
+brazilian_portuguese = "Desenha contornos e brilho ao redor de armas, partículas e ponteiros locais."
+portuguese = "Desenha contornos e brilho à volta de armas, partículas e ponteiros locais."
+turkish = "Yerel silahlar, parçacıklar ve işaretçiler etrafına kontur ve parıltı çizer."
+polish = "Rysuje obrysy i poświatę wokół lokalnej broni, cząsteczek i wskaźników."
+
+[[message]]
+key = "Choose a target, turn on \"Outline and glow\", then adjust color, outline and flow."
+[message.translations]
+simplified_chinese = "先选择目标，开启“描边与外发光”，再调整颜色、描边与流光。"
+traditional_chinese = "先選擇目標，開啟「描邊與外發光」，再調整顏色、描邊與流光。"
+japanese = "対象を選んで「輪郭とグロー」を有効にし、色・輪郭・フローを調整します。"
+korean = "대상을 선택하고 '외곽선과 광채'를 켠 뒤 색상, 외곽선, 흐름을 조정합니다."
+russian = "Выберите цель, включите «Контур и свечение», затем настройте цвет, контур и поток."
+german = "Wähle ein Ziel, aktiviere „Umriss und Leuchten“ und passe dann Farbe, Umriss und Fluss an."
+spanish = "Elige un objetivo, activa «Contorno y brillo» y ajusta color, contorno y flujo."
+french = "Choisissez une cible, activez « Contour et lueur », puis réglez la couleur, le contour et le flux."
+brazilian_portuguese = "Escolha um alvo, ative \"Contorno e brilho\" e ajuste a cor, o contorno e o fluxo."
+portuguese = "Escolha um alvo, ative «Contorno e brilho» e ajuste a cor, o contorno e o fluxo."
+turkish = "Bir hedef seçin, \"Kontur ve parıltı\" seçeneğini açın, ardından renk, kontur ve akışı ayarlayın."
+polish = "Wybierz cel, włącz „Obrys i poświata”, a następnie dostosuj kolor, obrys i przepływ."
+
+[[message]]
+key = "Only your own view is affected; adaptive highlight and motion blur cost extra GPU time."
+[message.translations]
+simplified_chinese = "只影响你自己的画面；自适应高光与动态模糊会增加 GPU 开销。"
+traditional_chinese = "只影響你自己的畫面；自適應高光與動態模糊會增加 GPU 開銷。"
+japanese = "自分の表示にのみ影響します。適応ハイライトとモーションブラーは追加の GPU 負荷がかかります。"
+korean = "자신의 화면에만 영향을 줍니다. 적응형 하이라이트와 모션 블러는 추가 GPU 시간이 듭니다."
+russian = "Затрагивает только ваше изображение; адаптивная подсветка и размытие движения требуют дополнительного времени GPU."
+german = "Betrifft nur deine eigene Ansicht; adaptive Hervorhebung und Bewegungsunschärfe kosten zusätzliche GPU-Zeit."
+spanish = "Solo afecta a tu propia vista; el resaltado adaptable y el desenfoque de movimiento consumen más GPU."
+french = "N’affecte que votre propre vue ; le surlignage adaptatif et le flou de mouvement coûtent du temps GPU supplémentaire."
+brazilian_portuguese = "Afeta apenas a sua visão; o destaque adaptativo e o desfoque de movimento gastam mais tempo de GPU."
+portuguese = "Afeta apenas a tua vista; o realce adaptativo e o desfoque de movimento gastam mais tempo de GPU."
+turkish = "Yalnızca kendi görünümünüzü etkiler; uyarlanabilir vurgulama ve hareket bulanıklığı ek GPU süresi harcar."
+polish = "Wpływa tylko na twój widok; adaptacyjne podświetlenie i rozmycie ruchu zużywają dodatkowy czas GPU."
+
+[[message]]
+key = "Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain."
+[message.translations]
+simplified_chinese = "为武器、粒子、指针和钩子链添加描边、外发光、动态模糊与流光色彩。"
+traditional_chinese = "為武器、粒子、指標和鉤索鏈加入描邊、外發光、動態模糊與流光色彩。"
+japanese = "武器、パーティクル、ポインター、フックチェーンに輪郭、外側の発光、モーションブラー、流れる色を追加します。"
+korean = "무기, 파티클, 포인터, 훅 체인에 윤곽선, 외부 발광, 모션 블러, 흐르는 색상을 추가합니다."
+russian = "Добавляет контур, свечение, размытие движения и переливающиеся цвета оружию, частицам, указателям и цепочке крюка."
+german = "Fügt Waffen, Partikeln, Zeigern und der Hakenspitzenkette Umrisse, Leuchten, Bewegungsunschärfe und fließende Farben hinzu."
+spanish = "Añade contornos, resplandor, desenfoque de movimiento y colores fluidos a armas, partículas, punteros y la cadena del gancho."
+french = "Ajoute des contours, une lueur, un flou de mouvement et des couleurs fluides aux armes, particules, pointeurs et à la chaîne du crochet."
+brazilian_portuguese = "Adiciona contornos, brilho, desfoque de movimento e cores fluidas a armas, partículas, ponteiros e à corrente do gancho."
+portuguese = "Adiciona contornos, brilho, desfoque de movimento e cores fluidas a armas, partículas, ponteiros e à corrente do gancho."
+turkish = "Silahlara, parçacıklara, işaretçilere ve kanca zincirine dış çizgi, parlama, hareket bulanıklığı ve akan renkler ekler."
+polish = "Dodaje obrysy, poświatę, rozmycie ruchu i płynące kolory broniom, cząsteczkom, wskaźnikom i łańcuchowi haka."
+
+[[message]]
+key = "Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged."
+[message.translations]
+simplified_chinese = "描边流光只在你本地绘制，其他玩家看不到，也不改变服务器玩法。"
+traditional_chinese = "描邊流光只在你本地繪製，其他玩家看不到，也不改變伺服器玩法。"
+japanese = "グリントはあなたのクライアントでのみ描画されるため、他のプレイヤーには見えず、サーバーのゲームプレイも変わりません。"
+korean = "글린트는 내 클라이언트에서만 렌더링되므로 다른 플레이어에게는 보이지 않으며 서버 게임플레이도 바뀌지 않습니다."
+russian = "Обводка отображается только на вашем клиенте: другие игроки её не видят, а игровой процесс на сервере не меняется."
+german = "Leuchten wird nur auf deinem Client dargestellt, andere Spieler sehen es nicht und das Server-Gameplay bleibt unverändert."
+spanish = "El brillo solo se renderiza en tu cliente, por lo que los demás jugadores no lo ven y la partida en el servidor no cambia."
+french = "La lueur n'est affichée que sur votre client ; les autres joueurs ne la voient pas et le jeu sur le serveur reste inchangé."
+brazilian_portuguese = "O brilho é renderizado apenas no seu cliente, então os outros jogadores não o veem e a jogabilidade no servidor não muda."
+portuguese = "O brilho é renderizado apenas no seu cliente, pelo que os outros jogadores não o veem e a jogabilidade no servidor não é alterada."
+turkish = "Parlama yalnızca istemcinizde oluşturulur; diğer oyuncular bunu görmez ve sunucu oynanışı değişmez."
+polish = "Poświata jest rysowana tylko na Twoim kliencie, więc inni gracze jej nie widzą, a rozgrywka na serwerze się nie zmienia."
+
+[[message]]
+key = "Pick a \"Target\", choose an \"Application scope\" for weapons, slashes and hooks, turn on \"Outline and glow\", then use \"Render preset\" or \"Personal adjustments\" to tune \"Color\", \"Outline\" and \"Flow\"."
+[message.translations]
+simplified_chinese = "选择「特效对象」，为武器、刀光和钩子选择「应用范围」，开启「描边与外发光」，再用「渲染预设」或「个性调整」调节「颜色」「描边」和「流光」。"
+traditional_chinese = "選擇「特效對象」，為武器、刀光與鉤索選擇「應用範圍」，開啟「描邊與外發光」，再用「渲染預設」或「個性調整」調整「顏色」「描邊」與「流光」。"
+japanese = "「対象」を選び、武器・斬撃・フックの「適用範囲」を選択し、「輪郭と発光」をオンにしたうえで、「レンダリングプリセット」または「カスタマイズ」から「色」「輪郭」「流れ」を調整します。"
+korean = "\"대상\"을 선택하고 무기, 참격, 훅의 \"적용 범위\"를 고른 뒤 \"윤곽선 및 발광\"을 켜고, \"렌더링 프리셋\" 또는 \"개인 설정\"에서 \"색상\", \"윤곽선\", \"빛 흐름\"을 조정하세요."
+russian = "Выберите «Объект», укажите «Область применения» для оружия, взмахов и крюков, включите «Контур и свечение», затем с помощью «Пресета рендеринга» или «Индивидуальных настроек» настройте «Цвет», «Контур» и «Перелив»."
+german = "Wähle unter „Ziel“ den „Anwendungsbereich“ für Waffen, Schnitte und Haken, aktiviere „Umriss und Leuchten“ und passe dann mit „Render-Preset“ oder „Individuelle Anpassungen“ „Farbe“, „Umriss“ und „Lichtfluss“ an."
+spanish = "Elige un «Objetivo», selecciona un «Ámbito de aplicación» para armas, cortes y ganchos, activa «Contorno y resplandor» y luego usa «Preajuste de renderizado» o «Ajustes personalizados» para ajustar «Color», «Contorno» y «Flujo de luz»."
+french = "Choisissez une « Cible », sélectionnez une « Portée d'application » pour les armes, les taillades et les crochets, activez « Contour et lueur », puis utilisez « Préréglage de rendu » ou « Réglages personnalisés » pour régler « Couleur », « Contour » et « Flux lumineux »."
+brazilian_portuguese = "Escolha um \"Alvo\", selecione um \"Escopo de aplicação\" para armas, golpes e ganchos, ative \"Contorno e brilho\" e use \"Predefinição de renderização\" ou \"Ajustes personalizados\" para ajustar \"Cor\", \"Contorno\" e \"Fluxo de luz\"."
+portuguese = "Escolha um «Alvo», selecione um «Âmbito de aplicação» para armas, golpes e ganchos, ative «Contorno e brilho» e use «Predefinição de renderização» ou «Ajustes personalizados» para ajustar «Cor», «Contorno» e «Fluxo de luz»."
+turkish = "Bir \"Hedef\" seçin, silahlar, kesikler ve kancalar için bir \"Uygulama kapsamı\" belirleyin, \"Kontur ve parlama\" seçeneğini açın, ardından \"Renk\", \"Kontur\" ve \"Işık akışı\" değerlerini ayarlamak için \"Render ön ayarı\" veya \"Kişisel ayarlar\" kullanın."
+polish = "Wybierz „Obiekt”, ustaw „Zakres zastosowania” dla broni, cięć i haków, włącz „Obrys i poświatę”, a następnie za pomocą „Presetu renderowania” lub „Ustawień osobistych” dostosuj „Kolor”, „Obrys” i „Przepływ światła”."

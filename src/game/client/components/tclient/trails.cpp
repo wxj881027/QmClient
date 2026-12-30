@@ -43,7 +43,7 @@ void CTrails::UpdateHistories(int Style, double Time, bool DummyChanged)
 	const float ServerIntra = std::clamp(Client()->IntraGameTick(g_Config.m_ClDummy), 0.0f, 1.0f);
 	const bool UnpredictedInFreeze = g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen;
 	const int SourceFlags = (g_Config.m_QmRemoveAnti << 1) | (int(UnpredictedInFreeze) << 2) |
-				(int(Ghosts.m_Swap) << 3) | (int(g_Config.m_QmFastInput != 0) << 4);
+				(int(Ghosts.m_Swap) << 3) | (int(GameClient()->m_QmGores.IsFastInputActive()) << 4);
 	for(int ClientId : m_Histories.Tracked())
 	{
 		auto &State = m_Histories.State(ClientId);

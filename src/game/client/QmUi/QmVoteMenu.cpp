@@ -241,9 +241,9 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		State.m_Dirty = true;
 	}
 	const auto &vMaps = Axiom ? State.m_AxiomMenu.m_vMaps : State.m_vMaps;
-	if(State.m_Favorites != GameClient()->m_TClient.GetFavoriteMaps())
+	if(State.m_Favorites != GameClient()->m_QmMapLibrary.GetFavoriteMaps())
 	{
-		State.m_Favorites = GameClient()->m_TClient.GetFavoriteMaps();
+		State.m_Favorites = GameClient()->m_QmMapLibrary.GetFavoriteMaps();
 		State.m_Dirty = true;
 	}
 	const int FinishedCount = pCommunity != nullptr && g_Config.m_BrIndicateFinished && pCommunity->HasRanks() ? pCommunity->NumFinishedMaps() : -1;
@@ -515,7 +515,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 	{
 		const bool Prepared = QmTryRebuildVoteMapRows(vMaps, State.m_Filter, State.m_Sort, Axiom, AvailableStars, State.m_vVisible,
 			[&](const QmVoteMaps::SMap &Map, const QmVoteMaps::SFilter &Filter) {
-				return QmVoteMaps::Matches(Map, Filter, GameClient()->m_TClient.IsFavoriteMap(Map.m_Name.c_str()), CompletionFor(pCommunity, Map.m_Name.c_str()));
+				return QmVoteMaps::Matches(Map, Filter, GameClient()->m_QmMapLibrary.IsFavoriteMap(Map.m_Name.c_str()), CompletionFor(pCommunity, Map.m_Name.c_str()));
 			});
 		if(!Prepared)
 			return;
@@ -628,7 +628,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		CUIRect MapLabel = aRow[0];
 		CUIRect Marker;
 		MapLabel.VSplitLeft(20.0f, &Marker, &MapLabel);
-		const bool Favorite = GameClient()->m_TClient.IsFavoriteMap(Map.m_Name.c_str());
+		const bool Favorite = GameClient()->m_QmMapLibrary.IsFavoriteMap(Map.m_Name.c_str());
 		const auto MapCompletion = CompletionFor(pCommunity, Map.m_Name.c_str());
 		const ColorRGBA PreviousText = TextRender()->GetTextColor();
 		const CQmIconSemanticColorScope SemanticColor;
@@ -638,9 +638,9 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		if(FavoriteClicked)
 		{
 			if(Favorite)
-				GameClient()->m_TClient.RemoveFavoriteMap(Map.m_Name.c_str());
+				GameClient()->m_QmMapLibrary.RemoveFavoriteMap(Map.m_Name.c_str());
 			else
-				GameClient()->m_TClient.AddFavoriteMap(Map.m_Name.c_str());
+				GameClient()->m_QmMapLibrary.AddFavoriteMap(Map.m_Name.c_str());
 			State.m_Dirty = true;
 		}
 		GameClient()->m_Tooltips.DoToolTip(&Map.m_Points, &Marker, Localize("Favorite map"));
@@ -720,7 +720,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		}
 		Label(Name, pSelected != nullptr ? pSelected->m_Name.c_str() : Localize("Select a map"), 15.0f);
 		static CButtonContainer s_Favorite;
-		const bool IsFavorite = pSelected != nullptr && GameClient()->m_TClient.IsFavoriteMap(pSelected->m_Name.c_str());
+		const bool IsFavorite = pSelected != nullptr && GameClient()->m_QmMapLibrary.IsFavoriteMap(pSelected->m_Name.c_str());
 		// 收藏开关靠字形区分状态：未收藏空心中性星标，已收藏实心收藏色星标。
 		// 这一层的字形由下方 CQmFavoriteStarFillScope 决定，全局「实心收藏图标」只影响
 		// 徽标外观，不能让开关两态画成同形。
@@ -750,9 +750,9 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		if(FavoriteClicked)
 		{
 			if(IsFavorite)
-				GameClient()->m_TClient.RemoveFavoriteMap(pSelected->m_Name.c_str());
+				GameClient()->m_QmMapLibrary.RemoveFavoriteMap(pSelected->m_Name.c_str());
 			else
-				GameClient()->m_TClient.AddFavoriteMap(pSelected->m_Name.c_str());
+				GameClient()->m_QmMapLibrary.AddFavoriteMap(pSelected->m_Name.c_str());
 			State.m_Dirty = true;
 		}
 		GameClient()->m_Tooltips.DoToolTip(&s_Favorite, &Favorite, Localize("Favorite map"));

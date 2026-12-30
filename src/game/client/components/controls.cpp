@@ -177,7 +177,7 @@ void CControls::ApplySpawnWeapon(CNetObj_PlayerInput &Output)
 		return;
 	}
 	if(!GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_pLocalCharacter && (Output.m_PlayerFlags & PLAYERFLAG_PLAYING))
-		SpawnWeapon.Apply(Output, g_Config.m_QmSpawnWeapon, Client()->GameTick(Slot), GameClient()->m_TClient.ShouldAppendGoresPrevWeapon());
+		SpawnWeapon.Apply(Output, g_Config.m_QmSpawnWeapon, Client()->GameTick(Slot), GameClient()->m_QmGores.ShouldAppendGoresPrevWeapon());
 }
 
 // NOLINTNEXTLINE(misc-use-internal-linkage)
@@ -932,7 +932,8 @@ void CControls::UpdateFrame()
 	}
 
 	// update target pos
-	if(GameClient()->m_Snap.m_pGameInfoObj && !GameClient()->m_Snap.m_SpecInfo.m_Active)
+	const bool LocalPracticeSpec = GameClient()->m_FastPractice.IsLocalPracticeSpectating();
+	if(GameClient()->m_Snap.m_pGameInfoObj && !GameClient()->m_Snap.m_SpecInfo.m_Active && !LocalPracticeSpec)
 	{
 		m_aTargetPos[g_Config.m_ClDummy] = GameClient()->m_Camera.LocalView().Cursor(m_aMousePos[g_Config.m_ClDummy]);
 	}

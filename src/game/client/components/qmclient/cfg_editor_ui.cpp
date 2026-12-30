@@ -1199,7 +1199,7 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					continue;
 				char aKey[64];
 				Binds.GetKeyBindName(Key, Modifier, aKey, sizeof(aKey));
-				AddReference(aKey);
+				AddReference(qm_bind_editor::FormatStandardBindKeyName(Key, Modifier, aKey));
 			}
 		}
 		for(const std::string &Source : State.m_vFiles)
@@ -2339,7 +2339,8 @@ CUi::EPopupMenuFunctionResult CMenus::PopupBindCfgToKey(void *pContext, CUIRect 
 	// 键位：左键名（点一下开始读键）、右清除（垃圾桶），与工坊同一套分段控件。
 	CUIRect KeySlot = KeyRow;
 	const CKeyBinder::CKeyReaderResult KeyResult = pMenus->GameClient()->m_KeyBinder.DoKeyReader(
-		&pPopup->m_ReaderButton, &pPopup->m_ReaderClearButton, &KeySlot, pPopup->m_Slot, false, Metrics.m_BodySize);
+		&pPopup->m_ReaderButton, &pPopup->m_ReaderClearButton, &KeySlot, pPopup->m_Slot, false, Metrics.m_BodySize,
+		pPopup->m_Command.GetString());
 	if(Interactive && !pPopup->m_PendingOpen && KeyResult.m_Bind != pPopup->m_Slot)
 	{
 		// 读键结果直接落到本地槽位；确认时才写回绑定表。

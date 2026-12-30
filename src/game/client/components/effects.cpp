@@ -14,10 +14,10 @@
 #include <game/client/components/sounds.h>
 #include <game/client/gameclient.h>
 
-void CEffects::AirJump(vec2 Pos, float Alpha, float Volume)
+void CEffects::AirJump(vec2 Pos, float Alpha, float Volume, bool PlaySound)
 {
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
-	const bool PlaySound = Focus.m_AirJump.m_PlaySound;
+	PlaySound = PlaySound && Focus.m_AirJump.m_PlaySound;
 	if(!Focus.m_AirJump.m_SpawnParticles)
 	{
 		if(PlaySound)
@@ -195,10 +195,10 @@ bool CEffects::BulletTrail(vec2 Pos, float Alpha, float TimePassed)
 	return GameClient()->m_Particles.Add(CParticles::GROUP_PROJECTILE_TRAIL, &p, TimePassed);
 }
 
-int CEffects::PlayerSpawn(vec2 Pos, float Alpha, float Volume)
+int CEffects::PlayerSpawn(vec2 Pos, float Alpha, float Volume, bool PlaySound)
 {
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
-	const bool PlaySound = Focus.m_PlayDeathOrSpawnSound;
+	PlaySound = PlaySound && Focus.m_PlayDeathOrSpawnSound;
 	if(Focus.m_HideKillEffects)
 	{
 		++GameClient()->m_SpawnEffectsFiltered;

@@ -224,15 +224,14 @@ bool CMenus::DoSettingsToggleGroup(int Page, int Tab, int Subtab, CUIRect &Conte
 		return false;
 	// 组内每一项都按设置页的常规开关排：一行一个标签 + 右侧开关。
 	// 原来把短开关挤成一排胶囊，扫读困难，也和本页其它开关不是同一套外观。
-	CSettingsContentLayoutFlow Flow(Content);
+	CSettingsContentLayoutFlow Flow(Content, Metrics.m_LineSpacing);
 	bool Changed = false;
 	for(const auto &Entry : Entries)
 	{
 		CUIRect Row;
 		const char *pRowId = Entry.m_pTextId != nullptr ? Entry.m_pTextId : Entry.m_pLabel;
-		// 组和普通行用同一条行距规则：每个可见行都在自己这一处声明行距。
-		// 声明阶段的行距会记到上一行末尾，组首行落在卡首时自然归零，所以首项不需要再特判。
-		const bool HasRow = Flow.Control(pRowId, Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing));
+		// 组和普通行用同一条行距规则：行前距由布局流自动声明，组首行落在卡首时自然归零。
+		const bool HasRow = Flow.Control(pRowId, Metrics.m_LineHeight, Row);
 		if(HasRow && Pass == ESettingsToggleGroupPass::RENDER && Entry.m_pValue != nullptr)
 		{
 			const char *pOverride = TemporaryOverrideTooltip(Entry.m_pValue);
@@ -240,7 +239,7 @@ bool CMenus::DoSettingsToggleGroup(int Page, int Tab, int Subtab, CUIRect &Conte
 				SLabelProperties Props;
 				if(!Enabled)
 					Props.SetColor(ui_token::color::TEXT_DISABLED);
-				return DoSettingsButton_CheckBox(Page, Tab, Subtab, pId, pRowId, Entry.m_pLabel, Checked, &Row, Props, Enabled, -1.0f, true, pConfigValue) != 0;
+				return DoSettingsButton_Toggle(Page, Tab, Subtab, pId, pRowId, Entry.m_pLabel, Checked, &Row, Props, Enabled, -1.0f, true, pConfigValue) != 0;
 			});
 			Changed |= RowChanged;
 		}
@@ -283,7 +282,7 @@ bool CMenus::DoSettingsToggleButtonGroup(int Page, int Tab, int Subtab, CUIRect 
 	}
 	Grid.SetItemHeights(m_vSettingsToggleGroupSizes);
 	CUIRect Area;
-	CSettingsContentLayoutFlow Flow(Content);
+	CSettingsContentLayoutFlow Flow(Content, Metrics.m_LineSpacing);
 	// 整组作为一个稳定布局块发布：输入和绘制消费同一份坐标，按钮和命中区域不会错位。
 	// 组和逐行开关、普通行用同一条行距规则：整块只在自己开头声明行距，组尾不再补 Space。
 	const char *pGroupId = Entries.begin()->m_pTextId;
@@ -292,7 +291,7 @@ bool CMenus::DoSettingsToggleButtonGroup(int Page, int Tab, int Subtab, CUIRect 
 	// 而 Control 在内容顶部会跳过行前距，所以这一档在这里补，面板节奏与组总高保持不变。
 	if(!Declarative)
 		Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
-	const bool HasArea = Flow.Control(pGroupId, Grid.Height(), Area, Declarative ? Metrics.m_LineSpacing : 0.0f);
+	const bool HasArea = Flow.Control(pGroupId, Grid.Height(), Area);
 	if(!HasArea)
 		return false;
 	ProcessInput = ProcessInput && Flow.Input();

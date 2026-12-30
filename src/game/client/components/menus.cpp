@@ -865,7 +865,7 @@ namespace
 		case CMenus::PAGE_SERVER_INFO: return "server_info";
 		case CMenus::PAGE_NETWORK: return "browser";
 		case CMenus::PAGE_GHOST: return "ghost";
-		case CMenus::PAGE_RANK_DEMO: return "rank_demo";
+		case CMenus::PAGE_MAP_REPLAYS: return "map_replays";
 		case CMenus::PAGE_CALLVOTE: return "call_vote";
 		case CMenus::PAGE_SETTINGS: return "settings";
 		case CMenus::PAGE_DEMOS: return "demos";
@@ -2162,39 +2162,24 @@ int CMenus::DoButton_CheckBox_Common_WithLabelElement(const void *pId, const cha
 	return Clicked;
 }
 
-int CMenus::DoSettingsButton_CheckBox(int Page, int Tab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect)
-{
-	return DoSettingsButton_CheckBox(Page, Tab, -1, pId, pTextId, pText, Checked, pRect);
-}
-
-int CMenus::DoSettingsButton_CheckBox(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect)
-{
-	SLabelProperties Props;
-	return DoSettingsButton_CheckBox(Page, Tab, Subtab, pId, pTextId, pText, Checked, pRect, Props);
-}
-
-int CMenus::DoSettingsButton_CheckBox(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps)
-{
-	return DoSettingsButton_CheckBox(Page, Tab, Subtab, pId, pTextId, pText, Checked, pRect, LabelProps, true);
-}
-
-int CMenus::DoSettingsButton_CheckBox(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps, const bool ProcessInput, const float RequestedFontSize, const bool AllowHintSplit, const void *pConfigValue)
+int CMenus::DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps, const bool ProcessInput, const float RequestedFontSize, const bool AllowHintSplit, const void *pConfigValue, const bool LabelHints)
 {
 	pConfigValue = pConfigValue != nullptr ? pConfigValue : pId;
 	const float BodySize = RequestedFontSize > 0.0f ? RequestedFontSize : CurrentSettingsContentMetrics().m_BodySize;
+	// 空稳定 ID 会与其他未命名控件共用空键；设置行必须提供稳定文本 ID。
+	dbg_assert(pTextId != nullptr, "settings toggle requires a stable text id");
 	if(pTextId == nullptr)
-	{
-		const qm_settings_highlight::CScopedLabelColor LabelColor(TextRender(), !m_MenuTextPlanCollecting && qm_settings_reveal::OnRow(nullptr, pText, *pRect));
-		return DoButton_CheckBox_Common_WithLabelElement(pId, pText, Checked ? "X" : "", pRect, BUTTONFLAG_LEFT, nullptr, ProcessInput, BodySize, false, pConfigValue);
-	}
+		pTextId = "";
 	const auto Layout = ui_widget::ResolveBooleanControlLayout(*pRect, pText != nullptr && pText[0] != '\0', BodySize);
 	const CUIRect &Label = Layout.m_LabelRect;
 	const CUIRect &ToggleRect = Layout.m_ControlRect;
 	SLabelProperties Props = LabelProps;
 	Props.m_MaxWidth = Label.w;
+	// 标签的提示拆分/元数据展示与输入能力分离：DRAW/只读趟仍需按完整标签生成短标签与 tooltip。
+	const bool LabelInteractive = ProcessInput || LabelHints;
 	// 这里的 true 是「允许命中高亮」：合并后高亮由 CScopedLabelColor 染色承担，
-	// 不再有底色块可关；传 false 会让搜索命中的复选框行整行都不高亮。
-	const char *pLabel = DoSettingsMenuLabel(Page, Tab, Subtab, pTextId, &Label, pText, BodySize, TEXTALIGN_ML, Props, -1, true, AllowHintSplit && ProcessInput, ProcessInput);
+	// 不再有底色块可关；传 false 会让搜索命中的开关行整行都不高亮。
+	const char *pLabel = DoSettingsMenuLabel(Page, Tab, Subtab, pTextId, &Label, pText, BodySize, TEXTALIGN_ML, Props, -1, true, AllowHintSplit && LabelInteractive, LabelInteractive);
 	if(!m_MenuTextPlanCollecting)
 	{
 		if(IsSettingsPageActive())
@@ -2210,37 +2195,6 @@ int CMenus::DoSettingsButton_CheckBox(int Page, int Tab, int Subtab, const void 
 	const bool Changed = ui_widget::ToggleInput(Context, pId, &ToggleValue, ToggleRect, *pRect, ProcessInput).m_Changed;
 	ui_widget::DrawToggle(Context, pId, ToggleValue, ToggleRect, true, true, pRect);
 	return Changed ? 1 : 0;
-}
-
-int CMenus::DoSettingsButton_CheckBoxAutoVMarginAndSet(int Page, int Tab, const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float RowHeight, float RowSpacing, float BodySize)
-{
-	CUIRect CheckBoxRect;
-	pRect->HSplitTop(RowHeight, &CheckBoxRect, pRect);
-	if(RowSpacing > 0.0f)
-		pRect->HSplitTop(RowSpacing, nullptr, pRect);
-
-	SLabelProperties LabelProps;
-	LabelProps.m_DisallowNewline = true;
-	LabelProps.m_StopAtEnd = true;
-	LabelProps.m_MinimumFontSize = 6.0f;
-	// 被禅模式/Gores 临时接管的配置项：灰化、拒绝点击并提示接管来源。
-	const char *pOverrideTooltip = TemporaryOverrideTooltip(pValue);
-	if(pOverrideTooltip != nullptr)
-	{
-		LabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-		// 灰化行用 ProcessInput=false 绘制，自己不会占 hover，而 CTooltips 只在
-		// Ui()->HotItem() 等于登记 id 时才激活提示；这里补一次只读的按钮逻辑占住 hover
-		// （返回值丢弃，不写任何值），提示才会跟着鼠标出现。
-		if(!m_MenuTextPlanCollecting)
-		{
-			Ui()->DoButtonLogic(pId, 0, &CheckBoxRect, BUTTONFLAG_NONE);
-			GameClient()->m_Tooltips.DoToolTip(pId, &CheckBoxRect, pOverrideTooltip);
-		}
-	}
-	const int Logic = DoSettingsButton_CheckBox(Page, Tab, -1, pId, pTextId, pText, *pValue, &CheckBoxRect, LabelProps, pOverrideTooltip == nullptr, BodySize, true, pValue);
-	if(Logic)
-		*pValue ^= 1;
-	return Logic;
 }
 
 void CMenus::DoSettingsLabel(int Page, int Tab, const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, bool Render, const bool DrawSearchBackground, const bool ShowMetadataTip)
@@ -2599,21 +2553,21 @@ bool CMenus::DoSettingsLine_RadioMenu(int Page, int Tab, int Subtab, CUIRect &Vi
 	return Locked ? false : Pressed;
 }
 
-ColorHSLA CMenus::DoLine_ColorPicker(CButtonContainer *pResetId, const SSettingsContentMetrics &Metrics, CUIRect *pMainRect, const char *pText, unsigned int *pColorValue, const ColorRGBA DefaultColor, bool CheckBoxSpacing, int *pCheckBoxValue, bool Alpha, bool TrailingSpacing, bool AlphaPercent)
+ColorHSLA CMenus::DoLine_ColorPicker(CButtonContainer *pResetId, const SSettingsContentMetrics &Metrics, CUIRect *pMainRect, const char *pText, unsigned int *pColorValue, const ColorRGBA DefaultColor, bool ToggleSpacing, int *pToggleValue, bool Alpha, bool TrailingSpacing, bool AlphaPercent)
 {
 	CUIRect HintRect = *pMainRect;
-	const SSettingsColorRowLayout Layout = ResolveSettingsColorRowLayout(*pMainRect, Metrics, CheckBoxSpacing && pCheckBoxValue == nullptr, TrailingSpacing);
+	const SSettingsColorRowLayout Layout = ResolveSettingsColorRowLayout(*pMainRect, Metrics, ToggleSpacing && pToggleValue == nullptr, TrailingSpacing);
 	HintRect.h = Layout.m_ConsumedHeight;
 	pMainRect->y += Layout.m_ConsumedHeight;
 	pMainRect->h = std::max(0.0f, pMainRect->h - Layout.m_ConsumedHeight);
 	CUIRect Label = Layout.m_LabelRect;
 
-	if(pCheckBoxValue != nullptr)
+	if(pToggleValue != nullptr)
 	{
-		if(DoButton_CheckBox(pCheckBoxValue, pText, *pCheckBoxValue, &Label, Metrics.m_BodySize))
-			*pCheckBoxValue ^= 1;
+		if(DoButton_CheckBox(pToggleValue, pText, *pToggleValue, &Label, Metrics.m_BodySize))
+			*pToggleValue ^= 1;
 	}
-	if(pCheckBoxValue == nullptr)
+	if(pToggleValue == nullptr)
 	{
 		SLabelProperties Props;
 		Props.m_MaxWidth = Label.w;
@@ -2658,7 +2612,7 @@ bool CMenus::DoLine_AlphaColorPicker(CButtonContainer *pResetId, const SSettings
 	return State.ApplyToConfig(*pColorValue, *pOpacity);
 }
 
-ColorHSLA CMenus::DoLine_ColorPicker(CButtonContainer *pResetId, const float LineSize, const float LabelSize, const float BottomMargin, CUIRect *pMainRect, const char *pText, unsigned int *pColorValue, const ColorRGBA DefaultColor, bool CheckBoxSpacing, int *pCheckBoxValue, bool Alpha, bool AlphaPercent)
+ColorHSLA CMenus::DoLine_ColorPicker(CButtonContainer *pResetId, const float LineSize, const float LabelSize, const float BottomMargin, CUIRect *pMainRect, const char *pText, unsigned int *pColorValue, const ColorRGBA DefaultColor, bool ToggleSpacing, int *pToggleValue, bool Alpha, bool AlphaPercent)
 {
 	SSettingsContentMetrics Metrics;
 	Metrics.m_UiScale = std::clamp(LineSize / ui_token::settings::ROW_HEIGHT, 0.5f, 1.5f);
@@ -2666,7 +2620,7 @@ ColorHSLA CMenus::DoLine_ColorPicker(CButtonContainer *pResetId, const float Lin
 	Metrics.m_ButtonHeight = std::max(0.0f, LineSize);
 	Metrics.m_BodySize = std::max(0.0f, LabelSize);
 	Metrics.m_LineSpacing = std::max(0.0f, BottomMargin);
-	return DoLine_ColorPicker(pResetId, Metrics, pMainRect, pText, pColorValue, DefaultColor, CheckBoxSpacing, pCheckBoxValue, Alpha, true, AlphaPercent);
+	return DoLine_ColorPicker(pResetId, Metrics, pMainRect, pText, pColorValue, DefaultColor, ToggleSpacing, pToggleValue, Alpha, true, AlphaPercent);
 }
 
 ColorHSLA CMenus::DoButton_ColorPicker(const CUIRect *pRect, unsigned int *pHslaColor, bool Alpha, bool AlphaPercent)
@@ -2704,22 +2658,10 @@ ColorHSLA CMenus::DoButton_ColorPickerLogic(const CUIRect *pRect, unsigned int *
 	return HslaColor;
 }
 
-int CMenus::DoButton_CheckBoxAutoVMarginAndSet(const void *pId, const char *pText, int *pValue, CUIRect *pRect, float VMargin)
-{
-	CUIRect CheckBoxRect;
-	pRect->HSplitTop(VMargin, &CheckBoxRect, pRect);
-
-	int Logic;
-	Logic = DoButton_CheckBox_Common(pId, pText, *pValue ? "X" : "", &CheckBoxRect, BUTTONFLAG_LEFT);
-
-	if(Logic)
-		*pValue ^= 1;
-
-	return Logic;
-}
-
 int CMenus::DoButton_CheckBox(const void *pId, const char *pText, int Checked, const CUIRect *pRect, const float BodySize)
 {
+	// 兼容旧调用名：X/空文本路径在 Common_WithLabelElement 中统一绘制 toggle，
+	// 不再绘制方框勾选；只有显式 MarkedControl/自定义字形才保留方框样式。
 	return DoButton_CheckBox_Common_WithLabelElement(pId, pText, Checked ? "X" : "", pRect, BUTTONFLAG_LEFT, nullptr, true, BodySize);
 }
 
@@ -3101,7 +3043,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		const float ServerInfoButtonWidth = (CompactOnlineMenuTabs ? 94.0f : 104.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
 		const float BrowserButtonWidth = (CompactOnlineMenuTabs ? 56.0f : 64.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
 		const float GhostButtonWidth = (CompactOnlineMenuTabs ? 56.0f : 64.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
-		const float RankDemoButtonWidth = (CompactOnlineMenuTabs ? 56.0f : 64.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
+		const float MapReplaysButtonWidth = (CompactOnlineMenuTabs ? 56.0f : 64.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
 		const float CallVoteButtonWidth = (CompactOnlineMenuTabs ? 80.0f : 88.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
 		const float OnlineTabGap = 4.0f;
 
@@ -3123,7 +3065,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 			{PAGE_SERVER_INFO, "ingame-tab-server-info", Localize("Server info"), ServerInfoButtonWidth, true},
 			{PAGE_NETWORK, "ingame-tab-browser", Localize("Browser"), BrowserButtonWidth, true},
 			{PAGE_GHOST, "ingame-tab-ghost", Localize("Ghost"), GhostButtonWidth, ShowGhostTab},
-			{PAGE_RANK_DEMO, "ingame-tab-rank-demo", IngameRankTabLabel(), RankDemoButtonWidth, ShowGhostTab},
+			{PAGE_MAP_REPLAYS, "ingame-tab-map-replays", Localize("Map replays"), MapReplaysButtonWidth, ShowGhostTab},
 			{PAGE_CALLVOTE, "ingame-tab-call-vote", Localize("Call vote"), CallVoteButtonWidth, true},
 		};
 		static_assert(std::size(aOnlineTabs) == std::size(s_aOnlineTabButtons));
@@ -3228,7 +3170,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	}
 	else if(PressedRight == SlotQuit)
 	{
-		if(GameClient()->Editor()->HasUnsavedData() || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0) || m_MenusIngameTouchControls.UnsavedChanges() || GameClient()->m_TouchControls.HasEditingChanges())
+		if(GameClient()->Editor()->HasUnsavedData() || GameClient()->m_QmUpdateClient.QmClientUpdateInstallsOnExit() || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0) || m_MenusIngameTouchControls.UnsavedChanges() || GameClient()->m_TouchControls.HasEditingChanges())
 			ShowQuitPopup();
 		else
 			Client()->Quit();
@@ -4942,7 +4884,7 @@ void CMenus::Render()
 					if(m_Popup == RequestedPopup)
 						m_Popup = POPUP_NONE;
 					if(RequestedPopup == POPUP_QM_UPDATE)
-						GameClient()->m_TClient.m_UpdatePopupRequested = false;
+						GameClient()->m_QmUpdateClient.ClearUpdatePopupRequested();
 				};
 				const float Scale = std::clamp(QmUiScaleFactor(g_Config.m_QmUiScale), 0.5f, 2.0f);
 				const auto Kind = RequestedPopup == POPUP_QM_NEW_FEATURES ? ESettingsSecondaryPanelKind::NEWS : ESettingsSecondaryPanelKind::UPDATE;
@@ -5298,10 +5240,10 @@ void CMenus::Render()
 					RenderGhost(MainView);
 					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
 				}
-				else if(m_GamePage == PAGE_RANK_DEMO)
+				else if(m_GamePage == PAGE_MAP_REPLAYS)
 				{
 					CPerfTimer StageTimer;
-					RenderRankDemo(MainView);
+					RenderMapReplays(MainView);
 					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
 				}
 				else if(m_GamePage == PAGE_UNFINISHED_MAPS)
@@ -5490,7 +5432,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		// 更新已就绪时，退出会顺手安装：先把这件事讲清楚，别让用户以为是普通退出。
 		// 显式「退出并安装」同样走这里，所以文案对两种情况都成立。
 		const bool InstallsUpdate = m_QuitInstallsUpdate ||
-					    (GameClient()->m_TClient.QmClientUpdateStatus() == EQmClientUpdateStatus::READY && g_Config.m_QmUpdateInstallOnExit);
+					    GameClient()->m_QmUpdateClient.QmClientUpdateInstallsOnExit();
 		if(InstallsUpdate)
 			pExtraText = Localize("An update is ready. Quitting now installs it; the client will restart when the installer finishes.");
 		else
@@ -5657,7 +5599,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 				m_QuitInstallsUpdate = false;
 				m_Popup = POPUP_NONE;
 				if(InstallUpdate)
-					GameClient()->m_TClient.RequestQmClientUpdateInstallOnExit();
+					GameClient()->m_QmUpdateClient.RequestQmClientUpdateInstallOnExit();
 				Client()->Quit();
 			}
 		}
@@ -6602,7 +6544,7 @@ void CMenus::SetActive(bool Active)
 	if(Active != m_MenuActive)
 	{
 		if(!Active)
-			QmFinishFavoriteMapNoteFrame(*Ui(), GameClient()->m_TClient);
+			QmFinishFavoriteMapNoteFrame(*Ui(), GameClient()->m_QmMapLibrary);
 		Ui()->CancelTouchInput();
 		if(Active)
 		{
@@ -7352,8 +7294,20 @@ void CMenus::OnShutdown()
 	// 服务器列表扩展的释放：图形接口此刻仍存活（CKernel 尚未销毁），
 	// 预览缓存的 GPU 资源必须在此窗口期释放，不能等到组件析构。
 	if(auto *pServerBrowserImpl = dynamic_cast<CServerBrowser *>(ServerBrowser()))
+	{
 		pServerBrowserImpl->m_MapDifficultySortKeyFunction = nullptr;
+		pServerBrowserImpl->m_QuickSearchMatchFunction = nullptr;
+		pServerBrowserImpl->m_QuickExcludeMatchFunction = nullptr;
+		pServerBrowserImpl->InvalidateQuickMatches();
+	}
 	m_BrowserDifficultyHookInstalled = false;
+	m_BrowserQuickCatalogRevision = 0;
+	m_BrowserQuickLanguageRevision = 0;
+	m_BrowserQuickFilter.clear();
+	m_BrowserQuickExclude.clear();
+	m_BrowserQuickNeedsDifficulty = false;
+	m_BrowserVisibleServerCount = 0;
+	m_BrowserVisiblePlayerCount = 0;
 	m_BrowserServerRows = {};
 	m_BrowserServerSelection.Invalidate();
 	m_BrowserMapCategoryScan = {};
@@ -10018,11 +9972,6 @@ void CMenus::OnWindowResize()
 	InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::WINDOW_OR_SCALE_CHANGED);
 }
 
-const char *CMenus::IngameRankTabLabel()
-{
-	return Localize("Map replays");
-}
-
 const char *CMenus::IngamePracticeLabel(bool Enabled)
 {
 	return Enabled ? Localize("Stop practice") : Localize("Fast practice");
@@ -10070,7 +10019,7 @@ void CMenus::PrewarmIngameMenuGlyphs()
 	const char *pPractice = IngamePracticeLabel(false);
 	const char *pStopPractice = IngamePracticeLabel(true);
 	const std::pair<const char *, float> aLabels[] = {
-		{IngameRankTabLabel(), ui_token::settings::MENU_NAV_FONT_SIZE},
+		{Localize("Map replays"), ui_token::settings::MENU_NAV_FONT_SIZE},
 		{pPractice, ButtonMeasureSize},
 		{pPractice, ButtonDrawSize},
 		{pStopPractice, ButtonMeasureSize},
@@ -10188,9 +10137,9 @@ void CMenus::OnRender()
 		}
 	}
 	m_TranslateProbe.AdvanceFrame();
-	if(GameClient()->m_TClient.m_UpdatePopupRequested && m_MenuActive && m_Popup == POPUP_NONE)
+	if(GameClient()->m_QmUpdateClient.UpdatePopupRequested() && m_MenuActive && m_Popup == POPUP_NONE)
 	{
-		GameClient()->m_TClient.m_UpdatePopupRequested = false;
+		GameClient()->m_QmUpdateClient.ClearUpdatePopupRequested();
 		ShowQmUpdatePopup();
 	}
 	CPerfTimer FrameTimer;
@@ -10286,7 +10235,7 @@ void CMenus::OnRender()
 	{
 		CPerfTimer StageTimer;
 		Render();
-		QmFinishFavoriteMapNoteFrame(*Ui(), GameClient()->m_TClient);
+		QmFinishFavoriteMapNoteFrame(*Ui(), GameClient()->m_QmMapLibrary);
 		LogPerfStage(Client(), "render_body", StageTimer.ElapsedMs());
 	}
 
@@ -10815,7 +10764,7 @@ void CMenus::ShowQuitPopup(bool InstallUpdate)
 {
 	// 显式「退出并安装」和普通退出共用同一个确认框（未保存地图、触控编辑都要照常拦），
 	// 但确认后要绕过 qm_update_install_on_exit 直接安装，所以意图跟着弹窗走。
-	m_QuitInstallsUpdate = InstallUpdate && GameClient()->m_TClient.QmClientUpdateStatus() == EQmClientUpdateStatus::READY;
+	m_QuitInstallsUpdate = InstallUpdate && GameClient()->m_QmUpdateClient.QmClientUpdateStatus() == EQmClientUpdateStatus::READY;
 	m_Popup = POPUP_QUIT;
 }
 
@@ -10824,8 +10773,8 @@ void CMenus::ShowQmUpdatePopup()
 	MarkMenuInteraction();
 	m_QmUpdateScrollReset = true;
 	m_QmUpdatePopupState = -1;
-	auto &Update = GameClient()->m_TClient;
-	if(ShouldStartQmClientUpdateCheckOnOpen(Update.m_QmClientUpdateCheckAttempted, Update.IsUpdateChecking() || Update.IsUpdateDownloading(), Update.m_UpdateReady, Update.m_UpdateInstallerStarted))
+	auto &Update = GameClient()->m_QmUpdateClient;
+	if(ShouldStartQmClientUpdateCheckOnOpen(Update.QmClientUpdateCheckAttempted(), Update.IsUpdateChecking() || Update.IsUpdateDownloading(), Update.UpdateReady(), Update.UpdateInstallerStarted()))
 		Update.RequestQmClientUpdateCheck();
 	m_Popup = POPUP_QM_UPDATE;
 }

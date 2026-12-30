@@ -4,6 +4,7 @@
 #include <base/system.h>
 
 #include <engine/shared/protocol.h>
+#include <engine/shared/qm_rank_ghost.h>
 
 #include <generated/protocol.h>
 
@@ -19,11 +20,6 @@
 
 namespace qmclient::rank_ghost
 {
-	// 3：开关状态记录录制时队伍，不再套用查看者当前队伍。
-	inline constexpr char VIEW_TIMELINE_MAGIC[8] = {'Q', 'M', 'G', 'H', 'E', 'V', 'T', '3'};
-	// 2：没有 m_Team 字段。练习组没有源 demo 可重建，必须继续可读；
-	// 缺失队伍按 -1 处理，回放时回落到查看者当前队伍（旧行为）。
-	inline constexpr char LEGACY_VIEW_TIMELINE_MAGIC[8] = {'Q', 'M', 'G', 'H', 'E', 'V', 'T', '2'};
 	inline constexpr int64_t MAX_TIMELINE_BYTES = 128 * 1024 * 1024;
 
 	// 只保存源录像里发生过的回合变化，不改已有时间线缓存的磁盘布局。
@@ -108,28 +104,12 @@ namespace qmclient::rank_ghost
 		return std::clamp(FallbackTeam, (int)TEAM_FLOCK, (int)NUM_DDRACE_TEAMS - 1);
 	}
 
-	inline bool ValidViewEvent(const SViewEvent &Event)
-	{
-		switch(Event.m_Type)
-		{
-		case NETEVENTTYPE_HAMMERHIT:
-		case NETEVENTTYPE_EXPLOSION:
-		case NETEVENTTYPE_BIRTHDAY:
-		case NETEVENTTYPE_FINISH:
-		case NETEVENTTYPE_SPAWN:
-		case NETEVENTTYPE_DAMAGEIND:
-			return true;
-		case NETEVENTTYPE_DEATH:
-			return Event.m_aData[2] >= 0 && Event.m_aData[2] < MAX_CLIENTS;
-		case NETEVENTTYPE_SOUNDWORLD:
-		case NETEVENTTYPE_MAPSOUNDWORLD:
-			return Event.m_aData[2] >= 0;
-		default:
-			return false;
-		}
-	}
+	static_assert(sizeof(SViewEvent) == sizeof(QmRankViewEvent));
+	static_assert(sizeof(SViewSwitchState) == sizeof(QmRankViewSwitchState));
+	static_assert(sizeof(SViewMessage) == sizeof(QmRankViewMessage));
+	static_assert(sizeof(EViewMessageType) == sizeof(int32_t));
 
-	// 借用句柄，保持现有分段落盘布局；所有数量校验必须先于 reserve。
+	// 读取 .qmevt：文件字节交给 Rust 校验/解码，这里只负责文件句柄与向现有容器拷贝。
 	inline bool ReadViewTimeline(IOHANDLE File, SViewTimeline &Output)
 	{
 		Output = {};
@@ -138,127 +118,97 @@ namespace qmclient::rank_ghost
 		int64_t Remaining = io_length(File) - io_tell(File);
 		if(Remaining < 0 || Remaining > MAX_TIMELINE_BYTES)
 			return false;
-		const auto Read = [&](void *pData, size_t Size) {
-			if(Size > (uint64_t)Remaining || io_read(File, pData, (unsigned)Size) != Size)
-				return false;
-			Remaining -= Size;
-			return true;
-		};
-		char aMagic[8];
-		if(!Read(aMagic, sizeof(aMagic)))
-			return false;
-		const bool LegacyV2 = mem_comp(aMagic, LEGACY_VIEW_TIMELINE_MAGIC, sizeof(aMagic)) == 0;
-		if(!LegacyV2 && mem_comp(aMagic, VIEW_TIMELINE_MAGIC, sizeof(aMagic)) != 0)
-			return false;
-		const size_t SwitchRecordBytes = LegacyV2 ? 2 * sizeof(int) + 8 * sizeof(unsigned) : 3 * sizeof(int) + 8 * sizeof(unsigned);
-		SViewTimeline Candidate;
-		size_t MemoryRemaining = MAX_TIMELINE_BYTES;
-		const auto ReadSection = [&](auto &vRecords, size_t RecordBytes, auto ReadRecord) {
-			uint32_t Count = 0;
-			using TRecord = typename std::decay_t<decltype(vRecords)>::value_type;
-			if(!Read(&Count, sizeof(Count)) || Count > (uint64_t)Remaining / RecordBytes || Count > MemoryRemaining / sizeof(TRecord))
-				return false;
-			MemoryRemaining -= (size_t)Count * sizeof(TRecord);
-			vRecords.reserve(Count);
-			int PreviousTick = -1;
-			for(uint32_t Index = 0; Index < Count; ++Index)
-			{
-				TRecord Record{};
-				if(!ReadRecord(Record) || Record.m_RelTick < 0 || Record.m_RelTick < PreviousTick)
-					return false;
-				PreviousTick = Record.m_RelTick;
-				vRecords.push_back(Record);
-			}
-			return true;
-		};
+		std::vector<unsigned char> Data;
 		try
 		{
-			if(!ReadSection(Candidate.m_vEvents, 5 * sizeof(int), [&](SViewEvent &Event) {
-				   return Read(&Event.m_RelTick, sizeof(Event.m_RelTick)) && Read(&Event.m_Type, sizeof(Event.m_Type)) &&
-					  Read(Event.m_aData, sizeof(Event.m_aData)) && ValidViewEvent(Event);
-			   }) || !ReadSection(Candidate.m_vSwitchStates, SwitchRecordBytes, [&](SViewSwitchState &State) {
-				   return Read(&State.m_RelTick, sizeof(State.m_RelTick)) && Read(&State.m_HighestSwitchNumber, sizeof(State.m_HighestSwitchNumber)) &&
-					  (LegacyV2 || Read(&State.m_Team, sizeof(State.m_Team))) && Read(State.m_aStatus, sizeof(State.m_aStatus)) &&
-					  State.m_HighestSwitchNumber >= 0 && State.m_HighestSwitchNumber < 256 &&
-					  State.m_Team >= -1 && State.m_Team < NUM_DDRACE_TEAMS;
-			   }) || !ReadSection(Candidate.m_vMessages, 7 * sizeof(int), [&](SViewMessage &Message) {
-				   int Type = 0;
-				   if(!Read(&Message.m_RelTick, sizeof(Message.m_RelTick)) || !Read(&Type, sizeof(Type)) ||
-					   !Read(Message.m_aData, sizeof(Message.m_aData)) || Type < 0 || Type > (int)EViewMessageType::MAP_SOUND_GLOBAL)
-					   return false;
-				   Message.m_Type = (EViewMessageType)Type;
-				   if(Message.m_Type == EViewMessageType::RACE_FINISH)
-					   return Message.m_aData[0] >= 0 && Message.m_aData[0] < MAX_CLIENTS;
-				   return Message.m_Type == EViewMessageType::RACE_TIME || Message.m_aData[0] >= 0;
-			   }))
-				return false;
+			Data.resize(static_cast<size_t>(Remaining));
 		}
 		catch(const std::bad_alloc &)
 		{
 			return false;
 		}
-		if(Remaining != 0)
+		if(Remaining > 0 && io_read(File, Data.data(), static_cast<unsigned>(Remaining)) != static_cast<unsigned>(Remaining))
 			return false;
-		Output = std::move(Candidate);
-		return true;
+		void *pHandle = qm_rank_view_timeline_parse(Data.data(), Data.size());
+		if(pHandle == nullptr)
+			return false;
+		struct SHandleGuard
+		{
+			void *m_pHandle;
+			~SHandleGuard() { qm_rank_view_timeline_free(m_pHandle); }
+		} Guard{pHandle};
+		try
+		{
+			SViewTimeline Candidate;
+			const size_t NumEvents = qm_rank_view_timeline_event_count(pHandle);
+			Candidate.m_vEvents.reserve(NumEvents);
+			for(size_t Index = 0; Index < NumEvents; ++Index)
+			{
+				QmRankViewEvent View{};
+				if(!qm_rank_view_timeline_event(pHandle, Index, &View))
+					return false;
+				SViewEvent Event{};
+				Event.m_RelTick = View.m_RelTick;
+				Event.m_Type = View.m_Type;
+				std::copy_n(View.m_aData, 3, Event.m_aData);
+				Candidate.m_vEvents.push_back(Event);
+			}
+			const size_t NumSwitchStates = qm_rank_view_timeline_switch_count(pHandle);
+			Candidate.m_vSwitchStates.reserve(NumSwitchStates);
+			for(size_t Index = 0; Index < NumSwitchStates; ++Index)
+			{
+				QmRankViewSwitchState View{};
+				if(!qm_rank_view_timeline_switch(pHandle, Index, &View))
+					return false;
+				SViewSwitchState State{};
+				State.m_RelTick = View.m_RelTick;
+				State.m_HighestSwitchNumber = View.m_HighestSwitchNumber;
+				State.m_Team = View.m_Team;
+				std::copy_n(View.m_aStatus, 8, State.m_aStatus);
+				Candidate.m_vSwitchStates.push_back(State);
+			}
+			const size_t NumMessages = qm_rank_view_timeline_message_count(pHandle);
+			Candidate.m_vMessages.reserve(NumMessages);
+			for(size_t Index = 0; Index < NumMessages; ++Index)
+			{
+				QmRankViewMessage View{};
+				if(!qm_rank_view_timeline_message(pHandle, Index, &View))
+					return false;
+				SViewMessage Message{};
+				Message.m_RelTick = View.m_RelTick;
+				Message.m_Type = static_cast<EViewMessageType>(View.m_Type);
+				std::copy_n(View.m_aData, 5, Message.m_aData);
+				Candidate.m_vMessages.push_back(Message);
+			}
+			Output = std::move(Candidate);
+			return true;
+		}
+		catch(const std::bad_alloc &)
+		{
+			return false;
+		}
 	}
 
-	// 写出 .qmevt：事件 / 开关状态 / 消息三段，布局与 ReadViewTimeline 严格对应。
-	// Rank 1 解析与练习 /pg 共用这一份写出逻辑，避免两边各自维护字节顺序。
+	// 写出 .qmevt：在 Rust 侧完成校验和编码，确认完整成功后再一次性落盘。
 	inline bool WriteViewTimeline(IOHANDLE File, const std::vector<SViewEvent> &vEvents, const std::vector<SViewSwitchState> &vSwitchStates, const std::vector<SViewMessage> &vMessages)
 	{
 		if(File == nullptr)
 			return false;
-		size_t Remaining = MAX_TIMELINE_BYTES - sizeof(VIEW_TIMELINE_MAGIC) - 3 * sizeof(uint32_t);
-		const auto CountFits = [&](size_t Count, size_t RecordSize) {
-			if(Count > Remaining / RecordSize)
-				return false;
-			Remaining -= Count * RecordSize;
-			return true;
-		};
-		if(!CountFits(vEvents.size(), 5 * sizeof(int)) ||
-			!CountFits(vSwitchStates.size(), 3 * sizeof(int) + 8 * sizeof(unsigned)) ||
-			!CountFits(vMessages.size(), 7 * sizeof(int)))
+		uint8_t *pData = nullptr;
+		size_t DataSize = 0;
+		if(!qm_rank_view_timeline_write(
+			   reinterpret_cast<const QmRankViewEvent *>(vEvents.data()), vEvents.size(),
+			   reinterpret_cast<const QmRankViewSwitchState *>(vSwitchStates.data()), vSwitchStates.size(),
+			   reinterpret_cast<const QmRankViewMessage *>(vMessages.data()), vMessages.size(),
+			   &pData, &DataSize))
 			return false;
-		const auto Write = [File](const void *pData, size_t Size) {
-			return io_write(File, pData, (unsigned)Size) == Size;
-		};
-		if(!Write(VIEW_TIMELINE_MAGIC, sizeof(VIEW_TIMELINE_MAGIC)))
-			return false;
-		uint32_t Count = (uint32_t)vEvents.size();
-		if(!Write(&Count, sizeof(Count)))
-			return false;
-		for(const SViewEvent &Event : vEvents)
+		struct SBufferGuard
 		{
-			if(!Write(&Event.m_RelTick, sizeof(Event.m_RelTick)) ||
-				!Write(&Event.m_Type, sizeof(Event.m_Type)) ||
-				!Write(Event.m_aData, sizeof(Event.m_aData)))
-				return false;
-		}
-		Count = (uint32_t)vSwitchStates.size();
-		if(!Write(&Count, sizeof(Count)))
-			return false;
-		for(const SViewSwitchState &State : vSwitchStates)
-		{
-			if(!Write(&State.m_RelTick, sizeof(State.m_RelTick)) ||
-				!Write(&State.m_HighestSwitchNumber, sizeof(State.m_HighestSwitchNumber)) ||
-				!Write(&State.m_Team, sizeof(State.m_Team)) ||
-				!Write(State.m_aStatus, sizeof(State.m_aStatus)))
-				return false;
-		}
-		Count = (uint32_t)vMessages.size();
-		if(!Write(&Count, sizeof(Count)))
-			return false;
-		for(const SViewMessage &Message : vMessages)
-		{
-			// 枚举按 int 落盘：底层宽度由实现决定，按字节写会破坏跨版本读取。
-			const int Type = (int)Message.m_Type;
-			if(!Write(&Message.m_RelTick, sizeof(Message.m_RelTick)) ||
-				!Write(&Type, sizeof(Type)) ||
-				!Write(Message.m_aData, sizeof(Message.m_aData)))
-				return false;
-		}
-		return true;
+			uint8_t *m_pData;
+			size_t m_Size;
+			~SBufferGuard() { qm_rank_view_timeline_free_bytes(m_pData, m_Size); }
+		} Guard{pData, DataSize};
+		return io_write(File, pData, static_cast<unsigned>(DataSize)) == DataSize;
 	}
 
 	inline bool WriteViewTimeline(IOHANDLE File, const SViewTimeline &Timeline)

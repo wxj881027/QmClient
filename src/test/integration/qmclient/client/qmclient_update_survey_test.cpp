@@ -99,15 +99,16 @@ TEST_F(QmUpdateSurvey, HtmlPackageIsRejectedEvenWhenSignatureEndpointWorks)
 		EXPECT_FALSE(Candidate.m_Prefix.empty());
 }
 
-TEST_F(QmUpdateSurvey, SampleTimeoutKeepsAValidSlowPrefixAsLastResort)
+TEST_F(QmUpdateSurvey, SampleTimeoutRejectsIncompletePrefix)
 {
 	Begin();
 	m_vSamples[0]->Interrupted(PackageBytes(16 * 1024));
 	m_vSamples[1]->Reply(200, PackageBytes());
 	m_vSamples[2]->Reply(200, PackageBytes());
 	ASSERT_TRUE(m_Survey.Poll(m_Sources, 9));
-	ASSERT_EQ(m_Survey.Candidates().size(), 3U);
-	EXPECT_TRUE(m_Survey.Candidates().back().m_Prefix.empty());
+	ASSERT_EQ(m_Survey.Candidates().size(), 2U);
+	for(const auto &Candidate : m_Survey.Candidates())
+		EXPECT_FALSE(Candidate.m_Prefix.empty());
 }
 
 TEST_F(QmUpdateSurvey, RateLimitedSampleDoesNotBecomeADownloadCandidate)
@@ -131,4 +132,26 @@ TEST_F(QmUpdateSurvey, CancelStopsPackageSamplesAndClearsCandidates)
 		EXPECT_TRUE(Request->IsAbortRequested());
 	EXPECT_TRUE(m_Survey.Candidates().empty());
 	EXPECT_TRUE(m_Survey.Poll(m_Sources, 100));
+}
+
+TEST_F(QmUpdateSurvey, LargeCatalogProbesInBoundedBatchesAndSamplesOnlyFastFew)
+{
+	std::vector<qm_update::CSource> vSources;
+	for(int Index = 0; Index < 9; ++Index)
+		vSources.push_back({"https://mirror-" + std::to_string(Index) + ".test/", "mirror-" + std::to_string(Index), Index, qm_update::RELEASE});
+	qm_update::CSourceRegistry Sources(std::move(vSources));
+	qm_update::CSourceSurvey Survey;
+	std::vector<std::shared_ptr<CSampleResponse>> vSignatures;
+	std::vector<std::shared_ptr<CSampleResponse>> vSamples;
+	Survey.Begin(Sources.Candidates("https://github.com/wxj881027/QmClient/releases/download/v3.4/QmClient-windows.zip", qm_update::RELEASE, 0), "https://github.com/wxj881027/QmClient/releases/download/v3.4/QmClient-windows.zip.sig", 0, [&](const std::string &Url) { auto Request = std::make_shared<CSampleResponse>(Url); vSignatures.push_back(Request); return Request; }, {}, "https://github.com/wxj881027/QmClient/releases/download/v3.4/QmClient-windows.zip", [&](const std::string &Url, bool) { auto Request = std::make_shared<CSampleResponse>(Url); Request->ResponseSample(qm_update::CSourceSurvey::SAMPLE_BYTES); vSamples.push_back(Request); return Request; });
+	ASSERT_EQ(vSignatures.size(), qm_update::CSourceSurvey::MAX_ACTIVE_PROBES);
+	for(auto &Request : vSignatures)
+		Request->Reply(200, std::string(64, 's'));
+	EXPECT_FALSE(Survey.Poll(Sources, 1));
+	EXPECT_EQ(vSignatures.size(), qm_update::CSourceSurvey::MAX_ACTIVE_PROBES);
+	EXPECT_EQ(vSamples.size(), qm_update::CSourceSurvey::MAX_SAMPLE_PROBES);
+	for(auto &Request : vSamples)
+		Request->Reply(200, PackageBytes());
+	EXPECT_TRUE(Survey.Poll(Sources, 2));
+	EXPECT_EQ(Survey.Candidates().size(), qm_update::CSourceSurvey::MAX_SAMPLE_PROBES);
 }

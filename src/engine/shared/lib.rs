@@ -18,6 +18,7 @@ extern crate ddnet_test;
 use libz_rs_sys as _;
 
 mod config;
+mod qm_rank_ghost;
 #[cfg(windows)]
 mod qm_update;
 mod qm_websocket;

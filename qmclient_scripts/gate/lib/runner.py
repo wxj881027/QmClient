@@ -251,7 +251,6 @@ def run(
         stdin=stdin,
     )
     output = (proc.stdout or "") + (proc.stderr or "")
-    # 过滤 showincludes 行
     lines = [
         line for line in output.splitlines() if not line.startswith("注意: 包含文件:")
     ]

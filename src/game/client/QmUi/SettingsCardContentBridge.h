@@ -2,11 +2,13 @@
 #define GAME_CLIENT_QMUI_SETTINGSCARDCONTENTBRIDGE_H
 
 #include "SettingsCardDeck.h"
+#include "UiTokens.h"
 
 #include <engine/textrender.h>
 
 #include <game/client/ui.h>
 
+#include <algorithm>
 #include <optional>
 
 namespace qm_settings_content
@@ -43,15 +45,23 @@ namespace qm_settings_content
 		}
 	};
 
-	// 普通卡片与模块卡片共用显式声明桥，弹层结果的 pending 信号由来源保留。
-	inline void UseDeclaredContent(SSettingsCardDefinition &Out, CUi *pUi, ITextRender *pText)
+	inline float ResolveSettingsCardRowSpacing(float DefaultRowSpacing)
 	{
+		return DefaultRowSpacing >= 0.0f ? DefaultRowSpacing : ui_token::settings::ROW_GAP;
+	}
+
+	// 普通卡片与模块卡片共用显式声明桥，弹层结果的 pending 信号由来源保留。
+	// 未传页面默认行距时使用设置页基础档，不能让新卡片漏参后退化成 0 间距。
+	inline void UseDeclaredContent(SSettingsCardDefinition &Out, CUi *pUi, ITextRender *pText, float DefaultRowSpacing = -1.0f)
+	{
+		const float ResolvedRowSpacing = ResolveSettingsCardRowSpacing(DefaultRowSpacing);
 		const auto Content = Out.m_RenderMeasured;
-		Out.m_ResolveContentLayout = [Content, pText, pUi](CSettingsContentLayoutCache &Cache, float Width) {
+		Out.m_ResolveContentLayout = [Content, pText, pUi, ResolvedRowSpacing](CSettingsContentLayoutCache &Cache, float Width) {
 			// 复用缓存持有的声明缓冲，避免每帧每卡新建 vector。
 			{
 				CContentDeclarationUiGuard Guard(pUi);
 				CSettingsContentLayoutScope Scope(Cache);
+				Scope.m_DefaultRowSpacing = std::max(0.0f, ResolvedRowSpacing);
 				CUIRect Rect{0, 0, Width, 0};
 				Content(Rect);
 			}
@@ -81,13 +91,14 @@ namespace qm_settings_content
 
 	// 预览、网格与二维编辑器发布专用布局的真实块高度，保留其内部坐标与原尺寸。
 	// Measure 必须只计算几何，不能通过执行控件回调探测高度。
-	inline void UseDeclaredBlockContent(SSettingsCardDefinition &Out, CUi *pUi, ITextRender *pText, FSettingsCardMeasure Measure)
+	inline void UseDeclaredBlockContent(SSettingsCardDefinition &Out, CUi *pUi, ITextRender *pText, FSettingsCardMeasure Measure, float DefaultRowSpacing = -1.0f)
 	{
+		const float ResolvedRowSpacing = ResolveSettingsCardRowSpacing(DefaultRowSpacing);
 		const auto Render = Out.m_Render;
 		const auto Input = Out.m_PreLayoutInput;
 		const std::string Id = Out.m_Spec.m_pStableId;
-		Out.m_RenderMeasured = [Render, Input, MeasureBlock = std::move(Measure), Id](CUIRect &Content) {
-			CSettingsContentLayoutFlow Flow(Content);
+		Out.m_RenderMeasured = [Render, Input, MeasureBlock = std::move(Measure), Id, ResolvedRowSpacing](CUIRect &Content) {
+			CSettingsContentLayoutFlow Flow(Content, ResolvedRowSpacing);
 			CUIRect Block;
 			if(!Flow.Control(Id.c_str(), MeasureBlock(Content.w), Block))
 				return;
@@ -98,7 +109,7 @@ namespace qm_settings_content
 			if(Render)
 				Render(Block);
 		};
-		UseDeclaredContent(Out, pUi, pText);
+		UseDeclaredContent(Out, pUi, pText, ResolvedRowSpacing);
 	}
 
 	// Deck 的离屏延续入口：弹层提交即使没有鼠标输入也必须先消费，再发布最终布局。

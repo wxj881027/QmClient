@@ -1014,7 +1014,7 @@ struct SSettingsColorRowLayout
 	float m_ConsumedHeight = 0.0f;
 };
 
-inline SSettingsColorRowLayout ResolveSettingsColorRowLayout(const CUIRect &View, const SSettingsContentMetrics &Metrics, const bool ReserveCheckboxIndent, const bool TrailingSpacing = true)
+inline SSettingsColorRowLayout ResolveSettingsColorRowLayout(const CUIRect &View, const SSettingsContentMetrics &Metrics, const bool ReserveToggleIndent, const bool TrailingSpacing = true)
 {
 	SSettingsColorRowLayout Layout;
 	const float RowHeight = std::max(0.0f, Metrics.m_ButtonHeight);
@@ -1032,7 +1032,7 @@ inline SSettingsColorRowLayout ResolveSettingsColorRowLayout(const CUIRect &View
 	Remaining.VSplitRight(Gap, &Remaining, nullptr);
 	Remaining.VSplitRight(ButtonSide, &Remaining, &Layout.m_ColorButtonRect);
 	Remaining.VSplitRight(Gap, &Layout.m_LabelRect, nullptr);
-	if(ReserveCheckboxIndent)
+	if(ReserveToggleIndent)
 	{
 		const float Indent = std::min(Layout.m_LabelRect.w, RowHeight + Gap);
 		Layout.m_LabelRect.VSplitLeft(Indent, nullptr, &Layout.m_LabelRect);

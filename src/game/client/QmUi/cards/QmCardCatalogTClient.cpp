@@ -32,6 +32,8 @@ namespace qm_tclient_cards
 				{
 					qm_settings_content::CContentDeclarationUiGuard Guard(pRegions->m_pUi);
 					CSettingsContentLayoutScope Scope(Region.m_Cache);
+					// 子区域沿用卡片默认行距，否则内部的自动行距会退化为 0。
+					Scope.m_DefaultRowSpacing = pScope->m_DefaultRowSpacing;
 					Render(Content);
 				}
 				auto *pText = pRegions->m_pText;

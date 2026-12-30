@@ -34,10 +34,19 @@
 
 namespace
 {
-	void DrawSolidFriendHeart(const CUi *pUi, float X, float Y, float Size, const ColorRGBA &Color)
+	// 与设置卡片展开/折叠共用从属层淡出：正文和描边一起随父层透明度退场，
+	// 避免只有正文变淡、描边留成黑色轮廓。
+	template<typename FDraw>
+	void FadeSpectatorText(CUi &Ui, ITextRender *pTextRender, const ColorRGBA &Color, float Fade, FDraw &&Draw)
+	{
+		pTextRender->TextColor(Color);
+		const CUiScopedControlAlphaScale Alpha(&Ui, Fade);
+		Draw();
+	}
+
+	void DrawSolidFriendHeart(const CUi *pUi, float X, float Y, float Size)
 	{
 		ITextRender *pTextRender = pUi->TextRender();
-		const ColorRGBA PreviousColor = pTextRender->GetTextColor();
 		const unsigned PreviousFlags = pTextRender->GetRenderFlags();
 		const EFontPreset PreviousPreset = pTextRender->GetFontPreset();
 
@@ -47,7 +56,6 @@ namespace
 		Rect.w = Size;
 		Rect.h = Size;
 
-		pTextRender->TextColor(Color);
 		pTextRender->SetFontPreset(EFontPreset::DEFAULT_FONT);
 		pTextRender->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH |
 					    ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING |
@@ -56,7 +64,6 @@ namespace
 
 		pTextRender->SetRenderFlags(PreviousFlags);
 		pTextRender->SetFontPreset(PreviousPreset);
-		pTextRender->TextColor(PreviousColor);
 	}
 
 	uint64_t SpectatorPresentationNodeKey(const char *pScope)
@@ -356,9 +363,22 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 		return true;
 
 	// QmClient：查看模式下鼠标归 UI 光标时吞掉鼠标键，点击控制条不再误触发射击/钩爪。
-	// 鼠标事件交给共用播放 HUD，滚轮保持普通 demo 的倍速语义。
+	// 滚轮若绑定成回放缩放（zoom+/zoom-），交给绑定层；否则仍由 UI/播放 HUD 处理。
 	if(PlaybackControlsActive() || (GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_Menus.OnlineReplayPopupActive()))
 	{
+		const bool Wheel = Event.m_Key == KEY_MOUSE_WHEEL_UP || Event.m_Key == KEY_MOUSE_WHEEL_DOWN;
+		if(Wheel)
+		{
+			const int KeyModifierMask = CBinds::GetModifierMaskOfKey(Event.m_Key);
+			const int Mask = CBinds::GetModifierMask(Input()) & ~KeyModifierMask;
+			const char *pBind = GameClient()->m_Binds.Get(Event.m_Key, Mask);
+			if(pBind[0] == '\0' && CBinds::AllowsUnmodifiedFallback(Event.m_Key, Mask))
+				pBind = GameClient()->m_Binds.Get(Event.m_Key, KeyModifier::NONE);
+			bool ZoomBind = false;
+			ForEachTopLevelBindCommand(pBind, [&](const char *pCommand) { ZoomBind |= IsReplayZoomCommand(pCommand); });
+			if(ZoomBind)
+				return false;
+		}
 		const bool Consumed = Ui()->OnInput(Event);
 		if(Consumed || (Event.m_Key >= KEY_MOUSE_1 && Event.m_Key <= KEY_MOUSE_WHEEL_DOWN))
 			return true;
@@ -374,6 +394,12 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 		!GameClient()->m_PieMenu.IsActive() && !GameClient()->m_HudEditor.IsActive() &&
 		!Ui()->IsPopupOpen() && !GameClient()->m_Menus.OnlineReplayPopupActive() && !PlaybackControlsActive() && !m_Active)
 	{
+		// 与普通 demo/旁观一致：跟随视角下左键切回自由视角，自由视角下左键跟随最近成员。
+		if(GameClient()->m_RankGhost.ViewCameraMode() == CRankGhost::EViewCameraMode::MEMBER)
+		{
+			GameClient()->m_RankGhost.ViewSetCameraMode(CRankGhost::EViewCameraMode::FREE);
+			return true;
+		}
 		vec2 Center;
 		if(GameClient()->m_RankGhost.ViewFreeCameraCenter(&Center) || GameClient()->m_RankGhost.ViewFocus(&Center))
 		{
@@ -613,6 +639,15 @@ void CSpectator::OnRender()
 	if(!ViewModeActive && !m_TeleGrid)
 		m_TeleGrid.emplace().Load(Collision()->TeleLayer(), Collision()->GetWidth(), Collision()->GetHeight());
 	const int TeleCount = ViewModeActive ? 0 : m_TeleGrid->Count();
+	// 影子成员独占新列，可能需要把面板横向撑宽到 3 列甚至更多；只按人数算 Density
+	// 会让新增的列超出背景与鼠标可移动区域。
+	const int NormalColumns = NormalPlayerCount > 0 ? (NormalPlayerCount + PerLine - 1) / PerLine : 0;
+	const int GhostColumns = GhostCount > 0 ? (GhostCount + PerLine - 1) / PerLine : 0;
+	const int ColumnCount = std::max(1, NormalColumns + GhostColumns);
+	// 额外留 10 单位（双侧共 20）让最后一列右边缘落在面板 20 的鼠标内边距内，
+	// 否则影子列表最右 20px 看得到却点不到。
+	const float RequiredHalfWidth = 0.5f * (RowWidth + 25.0f * LayoutScale + (ColumnCount - 1) * ColumnStep) + 10.0f * LayoutScale;
+	ObjWidth = std::max(ObjWidth, RequiredHalfWidth);
 	const auto SelectorLayout = qm_spectator_layout::Build(ScreenCenter, ObjWidth, TeleCount, PlayersBottom, LayoutScale);
 	const CUIRect &SpectatorRect = SelectorLayout.m_Panel;
 	const CUIRect &SpectatorMouseRect = SelectorLayout.m_Mouse;
@@ -709,8 +744,13 @@ void CSpectator::OnRender()
 			CloseTouchSelection = TouchTap;
 		}
 	}
-	TextRender()->TextColor(1.0f, 1.0f, 1.0f, (FreeViewSelected ? 1.0f : 0.5f) * ContentAlpha);
-	Ui()->DoLabel(&FreeViewRect, Localize("Free-View"), BigFontSize, TEXTALIGN_MC);
+	const auto DrawText = [&](const ColorRGBA &Color, auto &&Draw) {
+		FadeSpectatorText(*Ui(), TextRender(), Color, ContentAlpha, Draw);
+	};
+
+	DrawText(ColorRGBA(1.0f, 1.0f, 1.0f, FreeViewSelected ? 1.0f : 0.5f), [&] {
+		Ui()->DoLabel(&FreeViewRect, Localize("Free-View"), BigFontSize, TEXTALIGN_MC);
+	});
 
 	if(WantActive && MultiViewRect.Inside(Mouse))
 	{
@@ -724,8 +764,9 @@ void CSpectator::OnRender()
 				GameClient()->m_MultiView.SetActivated(true);
 		}
 	}
-	TextRender()->TextColor(1.0f, 1.0f, 1.0f, (MultiViewSelected ? 1.0f : 0.5f) * ContentAlpha);
-	Ui()->DoLabel(&MultiViewRect, Localize("Multi-View"), BigFontSize, TEXTALIGN_MC);
+	DrawText(ColorRGBA(1.0f, 1.0f, 1.0f, MultiViewSelected ? 1.0f : 0.5f), [&] {
+		Ui()->DoLabel(&MultiViewRect, Localize("Multi-View"), BigFontSize, TEXTALIGN_MC);
+	});
 
 	if((ViewModeActive || (Client()->State() == IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId >= 0)))
 	{
@@ -742,16 +783,18 @@ void CSpectator::OnRender()
 				CloseTouchSelection = TouchTap;
 			}
 		}
-		TextRender()->TextColor(1.0f, 1.0f, 1.0f, (FollowSelected ? 1.0f : 0.5f) * ContentAlpha);
-		Ui()->DoLabel(&FollowRect, Localize("Follow"), BigFontSize, TEXTALIGN_MC);
+		DrawText(ColorRGBA(1.0f, 1.0f, 1.0f, FollowSelected ? 1.0f : 0.5f), [&] {
+			Ui()->DoLabel(&FollowRect, Localize("Follow"), BigFontSize, TEXTALIGN_MC);
+		});
 	}
 
 	float x = -(ObjWidth - 35.0f * LayoutScale), y = StartY;
 
 	const auto DrawGroupTitle = [&](const char *pTitle, const ColorRGBA &TitleColor) {
 		const auto TitleLayout = qm_spectator_layout::GroupTitle(vec2(CenterX + x - RowHitInset + BoxOffset, ContentY + y + BoxMove), RowWidth - BoxOffset, TitleHeight, LayoutScale);
-		TextRender()->TextColor(TitleColor.WithMultipliedAlpha(ContentAlpha));
-		Ui()->DoLabel(&TitleLayout.m_Label, pTitle, TitleFontSize, TEXTALIGN_ML);
+		DrawText(TitleColor, [&] {
+			Ui()->DoLabel(&TitleLayout.m_Label, pTitle, TitleFontSize, TEXTALIGN_ML);
+		});
 		Graphics()->DrawRect(TitleLayout.m_Divider.x, TitleLayout.m_Divider.y, TitleLayout.m_Divider.w, TitleLayout.m_Divider.h,
 			ColorRGBA(1.0f, 1.0f, 1.0f, 0.25f * ContentAlpha), IGraphics::CORNER_NONE, 0.0f);
 		TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -891,7 +934,6 @@ void CSpectator::OnRender()
 			NameAlpha = PlayerSelected ? 1.0f : 0.5f;
 			TeeAlpha = 1.0f;
 		}
-		NameAlpha *= ContentAlpha;
 		TeeAlpha *= ContentAlpha;
 		CTextCursor NameCursor;
 		NameCursor.SetPosition(vec2(CenterX + x + NameOffsetX, RowRect.y + (LineHeight - FontSize) / 2.f));
@@ -905,8 +947,9 @@ void CSpectator::OnRender()
 			const float LabelWidth = TextRender()->TextWidth(LabelSize, pTeam);
 			const float Right = CenterX + x + NameOffsetX + NameCursor.m_LineWidth;
 			NameCursor.m_LineWidth = std::max(1.0f, NameCursor.m_LineWidth - LabelWidth - ui_token::spacing::XS * LayoutScale);
-			TextRender()->TextColor(1.0f, 1.0f, 1.0f, ContentAlpha);
-			TextRender()->Text(Right - LabelWidth, RowRect.y + (LineHeight - LabelSize) * 0.5f, LabelSize, pTeam);
+			DrawText(ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), [&] {
+				TextRender()->Text(Right - LabelWidth, RowRect.y + (LineHeight - LabelSize) * 0.5f, LabelSize, pTeam);
+			});
 		}
 		const int ClientId = pInfo->m_Id;
 		const bool IsFriend = pInfo->m_Friend;
@@ -955,11 +998,11 @@ void CSpectator::OnRender()
 			NameColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 		}
 		NameColor.a *= NameAlpha;
-		TextRender()->TextColor(NameColor);
-
-		if(pClientId)
-			TextRender()->TextEx(&NameCursor, pClientId);
-		TextRender()->TextEx(&NameCursor, pName);
+		DrawText(NameColor, [&] {
+			if(pClientId)
+				TextRender()->TextEx(&NameCursor, pClientId);
+			TextRender()->TextEx(&NameCursor, pName);
+		});
 		if(IsGhost && pInfo->m_HasTeam)
 		{
 			const float TeamFontSize = std::max(7.0f, FontSize * 0.55f);
@@ -968,34 +1011,39 @@ void CSpectator::OnRender()
 			{
 				ColorRGBA TeamColor = DDTeam == TEAM_FLOCK ? ColorRGBA(0.85f, 0.85f, 0.85f, 1.0f) : GameClient()->GetDDTeamColor(DDTeam, 0.8f);
 				TeamColor.a *= NameAlpha;
-				TextRender()->TextColor(TeamColor);
-				TextRender()->Text(CenterX + x + NameOffsetX, RowRect.y + LineHeight - TeamFontSize - 2.0f * LayoutScale, TeamFontSize, TeamLabel(DDTeam), -1.0f);
+				DrawText(TeamColor, [&] {
+					TextRender()->Text(CenterX + x + NameOffsetX, RowRect.y + LineHeight - TeamFontSize - 2.0f * LayoutScale, TeamFontSize, TeamLabel(DDTeam), -1.0f);
+				});
 			}
 		}
 		if(IsGhost && ViewModeActive)
 		{
 			if(GameClient()->m_RankGhost.ViewMultiMemberSelected(pInfo->m_Id))
 			{
-				TextRender()->TextColor(0.1f, 1.0f, 0.1f, (PlayerSelected ? 1.0f : 0.5f) * ContentAlpha);
-				TextRender()->Text(CenterX + x + NameOffsetX + 180.0f * LayoutScale, RowRect.y + (LineHeight - FontSize) / 2.f, FontSize - 3, "⬤", 220.0f);
+				DrawText(ColorRGBA(0.1f, 1.0f, 0.1f, PlayerSelected ? 1.0f : 0.5f), [&] {
+					TextRender()->Text(CenterX + x + NameOffsetX + 180.0f * LayoutScale, RowRect.y + (LineHeight - FontSize) / 2.f, FontSize - 3, "⬤", 220.0f);
+				});
 			}
 			else
 			{
-				TextRender()->TextColor(1.0f, 0.1f, 0.1f, (PlayerSelected ? 1.0f : 0.5f) * ContentAlpha);
-				TextRender()->Text(CenterX + x + NameOffsetX + 180.0f * LayoutScale, RowRect.y + (LineHeight - FontSize) / 2.f, FontSize - 3, "◯", 220.0f);
+				DrawText(ColorRGBA(1.0f, 0.1f, 0.1f, PlayerSelected ? 1.0f : 0.5f), [&] {
+					TextRender()->Text(CenterX + x + NameOffsetX + 180.0f * LayoutScale, RowRect.y + (LineHeight - FontSize) / 2.f, FontSize - 3, "◯", 220.0f);
+				});
 			}
 		}
 		else if(!IsGhost && !ViewModeActive && MultiViewActive())
 		{
 			if(GameClient()->m_MultiView.IsViewed(pInfo->m_Id))
 			{
-				TextRender()->TextColor(0.1f, 1.0f, 0.1f, (PlayerSelected ? 1.0f : 0.5f) * ContentAlpha);
-				TextRender()->Text(CenterX + x + NameOffsetX + 180.0f * LayoutScale, RowRect.y + (LineHeight - FontSize) / 2.f, FontSize - 3, "⬤", 220.0f);
+				DrawText(ColorRGBA(0.1f, 1.0f, 0.1f, PlayerSelected ? 1.0f : 0.5f), [&] {
+					TextRender()->Text(CenterX + x + NameOffsetX + 180.0f * LayoutScale, RowRect.y + (LineHeight - FontSize) / 2.f, FontSize - 3, "⬤", 220.0f);
+				});
 			}
 			else if(GameClient()->m_MultiView.Team() == DDTeam)
 			{
-				TextRender()->TextColor(1.0f, 0.1f, 0.1f, (PlayerSelected ? 1.0f : 0.5f) * ContentAlpha);
-				TextRender()->Text(CenterX + x + NameOffsetX + 180.0f * LayoutScale, RowRect.y + (LineHeight - FontSize) / 2.f, FontSize - 3, "◯", 220.0f);
+				DrawText(ColorRGBA(1.0f, 0.1f, 0.1f, PlayerSelected ? 1.0f : 0.5f), [&] {
+					TextRender()->Text(CenterX + x + NameOffsetX + 180.0f * LayoutScale, RowRect.y + (LineHeight - FontSize) / 2.f, FontSize - 3, "◯", 220.0f);
+				});
 			}
 		}
 
@@ -1036,14 +1084,16 @@ void CSpectator::OnRender()
 		{
 			ColorRGBA FriendIconColor = FriendHeartColor;
 			FriendIconColor.a *= NameAlpha;
-			DrawSolidFriendHeart(Ui(), IconX, IconY, IconSize, FriendIconColor);
+			DrawText(FriendIconColor, [&] {
+				DrawSolidFriendHeart(Ui(), IconX, IconY, IconSize);
+			});
 			IconX += IconSize - 2.0f;
 		}
 
 		if(IsSameClan)
 		{
 			ColorRGBA TeamIconColor = ClanColor;
-			TeamIconColor.a *= NameAlpha;
+			TeamIconColor.a *= NameAlpha * ContentAlpha;
 			Ui()->DrawQmIconAt(IconX, IconY, IconSize, EQmIcon::USERS, FontIcons::FONT_ICON_USERS, TeamIconColor);
 		}
 		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);

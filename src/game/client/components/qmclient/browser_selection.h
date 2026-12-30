@@ -105,8 +105,13 @@ public:
 		bool m_EmptyOnly;
 		bool m_FavoriteOnly;
 		bool m_SortDifficulty;
-		bool NeedsDifficulty() const { return m_StarMask || m_CategoryMask || m_SortDifficulty; }
-		bool Filtered() const { return m_StarMask || m_CategoryMask || m_EmptyOnly || m_FavoriteOnly; }
+		int m_StarExcludeMask = 0;
+		int m_CategoryExcludeMask = 0;
+		int m_BoolIncludes = 0;
+		int m_BoolExcludes = 0;
+		bool m_SearchDifficulty = false;
+		bool NeedsDifficulty() const { return m_StarMask || m_CategoryMask || m_StarExcludeMask || m_CategoryExcludeMask || m_SortDifficulty || m_SearchDifficulty; }
+		bool Filtered() const { return m_StarMask || m_CategoryMask || m_StarExcludeMask || m_CategoryExcludeMask || m_EmptyOnly || m_FavoriteOnly || m_BoolIncludes || m_BoolExcludes; }
 		bool operator==(const SFilter &) const = default;
 	};
 	struct SMatch
@@ -140,6 +145,7 @@ private:
 	bool m_Checked = false;
 	int64_t m_LastCheck = 0;
 	uint64_t m_RequestRevision = 0;
+	int m_VisiblePlayers = 0;
 
 	static SFilter RelevantFilter(SFilter Filter)
 	{
@@ -155,6 +161,12 @@ public:
 	template<typename TBrowser, typename F>
 	bool UpdateServers(SFilter Filter, const TBrowser &Browser, F &&Classify)
 	{
+		return UpdateServers(Filter, Browser, Classify, [](const auto &) { return true; });
+	}
+
+	template<typename TBrowser, typename F, typename TVisible>
+	bool UpdateServers(SFilter Filter, const TBrowser &Browser, F &&Classify, TVisible &&Visible)
+	{
 		Filter = RelevantFilter(Filter);
 		if(m_Ready && m_Filter == Filter)
 			return false;
@@ -164,6 +176,9 @@ public:
 			SFilter Key = Filter;
 			Key.m_SortedRevision = 0;
 			Key.m_Count = 0;
+			// 好友、人数等三态条件只在重建可见顺序时求值，不改变地图的静态分类。
+			Key.m_BoolIncludes = 0;
+			Key.m_BoolExcludes = 0;
 			if(Key != m_ClassificationFilter)
 			{
 				m_ClassificationFilter = Key;
@@ -186,26 +201,40 @@ public:
 			std::vector<SClassification>().swap(m_vClassifications);
 		}
 
-		return Update(Filter, [&](int SortedIndex) -> SMatch {
+		int Players = 0;
+		const bool Rebuilt = Update(Filter, [&](int SortedIndex) -> SMatch {
 			const auto *pServer = Browser.SortedGet(SortedIndex);
 			if(!pServer)
 				return {};
 			const int Id = pServer->m_ServerIndex;
+			SMatch Match;
 			if(!Cache || !pServer->m_BrowserRevision || Id < 0 || static_cast<size_t>(Id) >= m_vClassifications.size())
-				return Classify(*pServer);
-
-			// 地址更换或原位更新会发布新版本。重新排序只读版本号，不为整张表复制五个文本字段。
-			auto &Row = m_vClassifications[Id];
-			const bool Populated = Filter.m_EmptyOnly && pServer->m_NumFilteredPlayers != 0;
-			if(Row.m_Generation != m_Generation || Row.m_Populated != Populated || Row.m_SourceRevision != pServer->m_BrowserRevision)
+				Match = Classify(*pServer);
+			else
 			{
-				Row.m_Match = Classify(*pServer);
-				Row.m_SourceRevision = pServer->m_BrowserRevision;
-				Row.m_Populated = Populated;
-				Row.m_Generation = m_Generation;
+				// 地址更换或原位更新会发布新版本。重新排序不为整张表复制地图和社区文本。
+				auto &Row = m_vClassifications[Id];
+				const bool Populated = Filter.m_EmptyOnly && pServer->m_NumFilteredPlayers != 0;
+				if(Row.m_Generation != m_Generation || Row.m_Populated != Populated || Row.m_SourceRevision != pServer->m_BrowserRevision)
+				{
+					Row.m_Match = Classify(*pServer);
+					Row.m_SourceRevision = pServer->m_BrowserRevision;
+					Row.m_Populated = Populated;
+					Row.m_Generation = m_Generation;
+				}
+				Match = Row.m_Match;
 			}
-			return Row.m_Match;
+			if(Match.m_Visible && Filter.Filtered())
+			{
+				Match.m_Visible = Visible(*pServer);
+				if(Match.m_Visible)
+					Players += pServer->m_NumFilteredPlayers;
+			}
+			return Match;
 		});
+		if(Rebuilt)
+			m_VisiblePlayers = Players;
+		return Rebuilt;
 	}
 
 	template<typename F>
@@ -253,6 +282,19 @@ public:
 		m_Checked = true;
 	}
 
+	// 难度文本可能在目录就绪前筛掉全部服务器。只在列表变化或重试到期后扫描原始名单。
+	bool ColdScanDue(int64_t Now, int64_t Frequency, uint64_t Revision)
+	{
+		if(!m_Ready || m_Filter.m_Count || !m_Filter.NeedsDifficulty() ||
+			(m_Checked && m_RequestRevision == Revision && Now - m_LastCheck < Frequency))
+			return false;
+		m_LastCheck = Now;
+		m_RequestRevision = Revision;
+		m_Checked = true;
+		return true;
+	}
+
+	int VisiblePlayers(int SortedPlayers) const { return m_Filter.Filtered() ? m_VisiblePlayers : SortedPlayers; }
 	size_t size() const { return m_Filter.Filtered() ? m_vIndices.size() : static_cast<size_t>(m_Filter.m_Count); }
 	int operator[](size_t Index) const { return m_Filter.Filtered() ? m_vIndices[Index] : static_cast<int>(Index); }
 };

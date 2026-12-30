@@ -1,4 +1,5 @@
 #include <game/client/client_scene.h>
+#include <game/gamecore.h>
 
 #include <gtest/gtest.h>
 
@@ -45,6 +46,42 @@ namespace
 				Frame.m_Cur = m_Snapshot.m_Cur; }, pAhead, Pose);
 		}
 	};
+}
+
+TEST_F(CCharacterPublication, PracticeSpectatorReplacesBodyAndHookOnlyForThisFrame)
+{
+	struct SClient
+	{
+		bool m_SpecCharPresent = false;
+		vec2 m_SpecChar{};
+	};
+	std::array<SClient, MAX_CLIENTS> aClients{};
+	m_Scene.BeginFrame();
+	for(const int Id : {2, 64})
+	{
+		Publish(Id, ESource::PREDICTED_LOCAL, true).m_Cur.m_HookState = HOOK_FLYING;
+		const vec2 Pos(Id, 42);
+		m_Scene.PublishPracticeSpectator(Id, aClients[Id], true, Pos);
+		m_Scene.PublishPosition(Id, Pos, true);
+		EXPECT_TRUE(m_Scene.SpectatorCharacters().Contains(Id));
+		EXPECT_FALSE(m_Scene.Bodies().Contains(Id));
+		EXPECT_FALSE(m_Scene.Hooks().Contains(Id));
+		EXPECT_TRUE(aClients[Id].m_SpecCharPresent);
+		EXPECT_EQ(aClients[Id].m_SpecChar, Pos);
+	}
+
+	m_Scene.RestorePracticeSpectators(aClients);
+	m_Scene.BeginFrame();
+	for(const int Id : {2, 64})
+	{
+		Publish(Id, ESource::PREDICTED_LOCAL, true).m_Cur.m_HookState = HOOK_FLYING;
+		m_Scene.PublishPracticeSpectator(Id, aClients[Id], false, vec2(9, 9));
+		m_Scene.PublishPosition(Id, vec2(9, 9), true);
+		EXPECT_FALSE(m_Scene.SpectatorCharacters().Contains(Id));
+		EXPECT_TRUE(m_Scene.Bodies().Contains(Id));
+		EXPECT_TRUE(m_Scene.Hooks().Contains(Id));
+		EXPECT_FALSE(aClients[Id].m_SpecCharPresent);
+	}
 }
 
 TEST_F(CCharacterPublication, HookAndBodyUseThePublishedGhostOnlyForThisViewAndFrame)

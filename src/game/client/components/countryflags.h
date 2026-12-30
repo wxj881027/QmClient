@@ -90,6 +90,28 @@ inline void ComputeCountryFlagEntryRect(float x, float y, float w, float h, floa
 	OutY = y + (h - OutH) * 0.5f;
 }
 
+struct SCountryFlagCellEntryState
+{
+	int64_t m_StartTimestamp = 0;
+	int64_t m_LastVisibleTimestamp = 0;
+};
+
+// 列表单元格自己的入场生命周期：按单元格是否可见决定重播，不共享国旗纹理的
+// "最近渲染" 状态。否则同国旗帜或默认旗帜在其他行持续渲染时，新滚动进视口的
+// 行会被判定为连续可见而跳过入场动画。测量趟只读，不推进可见时间。
+inline int64_t ResolveCountryFlagCellEntryStart(SCountryFlagCellEntryState &State, bool Visible, bool MeasurementOnly, int64_t Now, int64_t Frequency)
+{
+	if(MeasurementOnly || !Visible)
+		return State.m_StartTimestamp;
+
+	Frequency = std::max<int64_t>(1, Frequency);
+	const int64_t InactiveGap = static_cast<int64_t>(COUNTRY_FLAG_ANIM_REAPPEAR_GAP * Frequency);
+	if(State.m_StartTimestamp <= 0 || Now - State.m_LastVisibleTimestamp >= InactiveGap)
+		State.m_StartTimestamp = Now;
+	State.m_LastVisibleTimestamp = Now;
+	return State.m_StartTimestamp;
+}
+
 enum class EQmCountryFlagRenderPass
 {
 	INTERACTIVE,

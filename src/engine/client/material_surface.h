@@ -18,7 +18,8 @@ namespace material
 		struct SKey
 		{
 			vec2 m_Position, m_Size, m_TexTL, m_TexBR;
-			float m_Inset, m_CornerAmount, m_Edge;
+			float m_Inset, m_CornerAmount, m_Edge, m_Seam;
+			bool m_Centered;
 			int m_Curve, m_Corners;
 			ESurfacePattern m_Pattern;
 			bool operator==(const SKey &) const = default;
@@ -26,6 +27,7 @@ namespace material
 		struct SEntry
 		{
 			SKey m_Key{};
+			ESurfacePattern m_Pattern = ESurfacePattern::QUADS;
 			std::unique_ptr<GL_SVertex[]> m_pVertices;
 			size_t m_Count = 0;
 			size_t m_Capacity = 0;

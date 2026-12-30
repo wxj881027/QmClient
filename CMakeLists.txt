@@ -1463,6 +1463,7 @@ set_glob(RUST_ENGINE_SHARED GLOB_RECURSE "rs;toml" src/engine/shared
   build.rs
   config.rs
   lib.rs
+  qm_rank_ghost.rs
   qm_update.rs
   qm_websocket.rs
   rust_version.rs
@@ -1471,6 +1472,18 @@ set_glob(RUST_ENGINE_SHARED GLOB_RECURSE "rs;toml" src/engine/shared
 set_glob(RUST_QM_UPDATE GLOB_RECURSE "rs;toml" src/qm/update
   Cargo.toml
   lib.rs
+)
+
+set_glob(RUST_QM_RANK_GHOST GLOB_RECURSE "rs;toml" src/qm/rank_ghost
+  Cargo.toml
+  demo.rs
+  fs_util.rs
+  ghost.rs
+  lib.rs
+  manifest.rs
+  team_metadata.rs
+  tests/pipeline.rs
+  view_timeline.rs
 )
 
 set_src(RUST_BRIDGE_SHARED GLOB_RECURSE src/rust-bridge
@@ -1715,6 +1728,7 @@ set(RUST_SRC
       ${RUST_BASE}
       ${RUST_ENGINE_INTERFACE}
       ${RUST_ENGINE_SHARED}
+      ${RUST_QM_RANK_GHOST}
       ${RUST_QM_UPDATE}
       Cargo.toml
       Cargo.lock
@@ -4650,6 +4664,44 @@ if(CLIENT)
     components/qmclient/update_proxy.h
     components/qmclient/update_proxy.cpp
     components/qmclient/update_client.cpp
+    components/qmclient/solo_split_component.cpp
+    components/qmclient/solo_split_component.h
+    components/qmclient/player_stats_component.cpp
+    components/qmclient/player_stats_component.h
+    components/qmclient/swap_countdown_component.cpp
+    components/qmclient/swap_countdown_component.h
+    components/qmclient/friend_notify_component.cpp
+    components/qmclient/friend_notify_component.h
+    components/qmclient/map_library_component.cpp
+    components/qmclient/map_library_component.h
+    components/qmclient/local_saves_component.cpp
+    components/qmclient/local_saves_component.h
+    components/qmclient/freeze_wakeup_component.cpp
+    components/qmclient/freeze_wakeup_component.h
+    components/qmclient/finish_rename_component.cpp
+    components/qmclient/finish_rename_component.h
+    components/qmclient/chat_automation_component.cpp
+    components/qmclient/chat_automation_component.h
+    components/qmclient/client_commands_component.cpp
+    components/qmclient/client_commands_component.h
+    components/qmclient/aspect_component.cpp
+    components/qmclient/aspect_component.h
+    components/qmclient/waterfall_component.cpp
+    components/qmclient/waterfall_component.h
+    components/qmclient/practice_rescue_component.cpp
+    components/qmclient/practice_rescue_component.h
+    components/qmclient/focus_mode_component.cpp
+    components/qmclient/focus_mode_component.h
+    components/qmclient/render_helpers_component.cpp
+    components/qmclient/render_helpers_component.h
+    components/qmclient/gores_component.cpp
+    components/qmclient/gores_component.h
+    components/qmclient/vote_automation_component.cpp
+    components/qmclient/vote_automation_component.h
+    components/qmclient/client_runtime_component.cpp
+    components/qmclient/client_runtime_component.h
+    components/qmclient/volleyball_component.cpp
+    components/qmclient/volleyball_component.h
     components/qmclient/voice/voice_capture_pipeline.cpp
     components/qmclient/voice/voice_capture_pipeline.h
     components/qmclient/voice/voice_component.cpp
@@ -4744,8 +4796,6 @@ if(CLIENT)
     components/tclient/statusbar.h
     components/tclient/swap_countdown_message.cpp
     components/tclient/swap_countdown_message.h
-    components/tclient/tclient.cpp
-    components/tclient/tclient.h
     components/tclient/qm_tee_trail.cpp
     components/tclient/qm_tee_trail.h
     components/tclient/trails.cpp
@@ -5328,7 +5378,7 @@ if(CLIENT)
     set(QM_UPDATER_VERSION ${QMCLIENT_PACKAGE_VERSION})
     configure_file(src/qm/update/updater.rc.in "${CMAKE_CURRENT_BINARY_DIR}/updater.rc" @ONLY)
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/updater.rc" PROPERTIES OBJECT_DEPENDS "${QM_UPDATER_ICON};${QM_UPDATER_ARTWORK};${QM_UPDATER_MANIFEST}")
-    add_executable(qm-client-updater WIN32 src/qm/update/updater_main.cpp src/qm/update/update_window.cpp "${CMAKE_CURRENT_BINARY_DIR}/updater.rc")
+    add_executable(qm-client-updater WIN32 src/qm/update/updater_main.cpp src/qm/update/update_window.cpp src/qm/ui/self_drawn_window.cpp "${CMAKE_CURRENT_BINARY_DIR}/updater.rc")
     set_property(TARGET qm-client-updater PROPERTY OUTPUT_NAME QmClient-Updater)
     target_link_libraries(qm-client-updater rust_qm_update ${PLATFORM_LIBS} comctl32.lib d2d1 dwrite dwmapi windowscodecs ole32 shell32 uxtheme d3d11 dxgi dcomp)
     # 更新器走 D3D11 + DXGI 交换链 + DirectComposition，这套 API 是 Win8 才有的。
@@ -5349,7 +5399,7 @@ if(CLIENT)
     set(QM_UNINSTALLER_VERSION ${QMCLIENT_PACKAGE_VERSION})
     configure_file(src/qm/uninstall/uninstall.rc.in "${CMAKE_CURRENT_BINARY_DIR}/uninstaller.rc" @ONLY)
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/uninstaller.rc" PROPERTIES OBJECT_DEPENDS "${QM_UPDATER_ICON};${QM_UPDATER_ARTWORK};${QM_UNINSTALLER_MANIFEST}")
-    add_executable(qm-client-uninstaller WIN32 src/qm/uninstall/uninstall_main.cpp src/qm/update/update_window.cpp "${CMAKE_CURRENT_BINARY_DIR}/uninstaller.rc")
+    add_executable(qm-client-uninstaller WIN32 src/qm/uninstall/uninstall_main.cpp src/qm/update/update_window.cpp src/qm/ui/self_drawn_window.cpp "${CMAKE_CURRENT_BINARY_DIR}/uninstaller.rc")
     set_property(TARGET qm-client-uninstaller PROPERTY OUTPUT_NAME QmClient-Uninstaller)
     target_link_libraries(qm-client-uninstaller PRIVATE ${PLATFORM_LIBS} comctl32.lib d2d1 dwrite dwmapi windowscodecs ole32 shell32 uxtheme d3d11 dxgi dcomp uuid)
     target_compile_definitions(qm-client-uninstaller PRIVATE
@@ -6823,6 +6873,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/contract/qmclient/monitoring/qmclient_monitoring_text_runtime_contract_test.cpp
     src/test/contract/qmclient/monitoring/qmclient_monitoring_motd_contract_test.cpp
     src/test/unit/qmclient/monitoring/qmclient_monitoring_runtime_test.cpp
+    src/test/unit/qmclient/monitoring/qm_fps_curve_test.cpp
     src/test/contract/qmclient/monitoring/qmclient_monitoring_font_store_contract_test.cpp
     src/test/unit/client/race_demo_filename_test.cpp
     src/test/unit/client/race_test.cpp
@@ -7775,6 +7826,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/ui/qm_background_controls_test.cpp
       src/test/integration/qmclient/ui/qm_vote_map_preview_test.cpp
       src/test/integration/qmclient/ui/qm_input_focus_glow_test.cpp
+      src/test/integration/qmclient/ui/qm_password_field_test.cpp
       src/test/integration/qmclient/ui/qm_navigation_selection_test.cpp
       src/test/integration/qmclient/ui/qm_listbox_row_spacing_test.cpp
       src/test/integration/qmclient/ui/qm_editor_text_input_test.cpp
@@ -7983,6 +8035,44 @@ src/game/client/components/settings_runtime_cache.cpp
     list(APPEND TARGETS_LINK qm-script-allocation-tests)
     add_test(NAME qm-script-allocation-tests COMMAND $<TARGET_FILE:qm-script-allocation-tests>)
     set_tests_properties(qm-script-allocation-tests PROPERTIES LABELS cxx)
+  endif()
+
+  if(CLIENT)
+    # Rank 1 回放状态机：只链接网络/清单/解析状态机与必要的边界桩，不启动完整客户端。
+    add_executable(qm-rank-ghost-tests EXCLUDE_FROM_ALL
+      src/test/integration/qmclient/client/rank_ghost_state_test.cpp
+      src/test/support/rank_ghost_state_boundaries.cpp
+      src/test/test_info.cpp
+      src/game/client/components/qmclient/rank_ghost.cpp
+      src/game/client/components/qmclient/rank_ghost_fetch.cpp
+      src/game/client/components/qmclient/rank_ghost_parse.cpp
+      src/game/client/component.cpp
+      src/game/client/laser_data.cpp
+      src/game/client/projectile_data.cpp
+      src/game/client/pickup_data.cpp
+      $<TARGET_OBJECTS:engine-gfx>
+      $<TARGET_OBJECTS:engine-shared>
+      $<TARGET_OBJECTS:game-shared>
+      $<TARGET_OBJECTS:rust-bridge-shared>
+      ${DEPS}
+    )
+    add_dependencies(qm-rank-ghost-tests generate_protocol)
+    target_include_directories(qm-rank-ghost-tests SYSTEM PRIVATE ${GTEST_INCLUDE_DIRS} ${SDL3_INCLUDE_DIRS})
+    target_compile_definitions(qm-rank-ghost-tests PRIVATE BACKEND_NO_SDL DDNET_TEST_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    if(MSVC)
+      target_compile_options(qm-rank-ghost-tests PRIVATE /bigobj /utf-8)
+    endif()
+    target_link_libraries(qm-rank-ghost-tests ${PNG_LIBRARIES} ${WebP_LIBRARIES} ${QM_GTEST_LIBRARIES} ${QM_GTEST_MAIN_TARGET} ${LIBS} ${SDL3_LIBRARIES})
+    if(TARGET_OS STREQUAL "windows")
+      target_link_libraries(qm-rank-ghost-tests bcrypt winhttp ws2_32)
+    endif()
+    if(TARGET_OS STREQUAL "mac" OR TARGET_OS STREQUAL "ios")
+      target_link_libraries(qm-rank-ghost-tests "-framework Foundation" "-framework CoreFoundation")
+    endif()
+    list(APPEND TARGETS_OWN qm-rank-ghost-tests)
+    list(APPEND TARGETS_LINK qm-rank-ghost-tests)
+    add_test(NAME qm-rank-ghost-tests COMMAND $<TARGET_FILE:qm-rank-ghost-tests>)
+    set_tests_properties(qm-rank-ghost-tests PROPERTIES LABELS cxx)
   endif()
 
   if(CLIENT)
@@ -8251,6 +8341,10 @@ src/game/client/components/settings_runtime_cache.cpp
     list(APPEND QM_CXX_TEST_BINARIES $<TARGET_FILE:qm-ui-popup-tests>)
     list(APPEND CXX_TEST_DEPENDS qm-ui-popup-tests)
   endif()
+  if(TARGET qm-rank-ghost-tests)
+    list(APPEND QM_CXX_TEST_BINARIES $<TARGET_FILE:qm-rank-ghost-tests>)
+    list(APPEND CXX_TEST_DEPENDS qm-rank-ghost-tests)
+  endif()
   if(TARGET qm-prediction-tests)
     list(APPEND QM_CXX_TEST_BINARIES $<TARGET_FILE:qm-prediction-tests>)
     list(APPEND CXX_TEST_DEPENDS qm-prediction-tests)
@@ -8354,6 +8448,7 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
   # 对象库集合与 testrunner 一致，基准可覆盖 base/engine/game 各层代码
   add_executable(qm-benchmarks EXCLUDE_FROM_ALL
     src/test/benchmark/qm_ghost_benchmark.cpp
+    src/test/benchmark/qm_rank_ghost_benchmark.cpp
     src/test/benchmark/qm_local_world_benchmark.cpp
     src/test/benchmark/qm_practice_predict_benchmark.cpp
     src/game/client/components/qmclient/local_world.cpp

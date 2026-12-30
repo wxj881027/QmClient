@@ -143,7 +143,6 @@ namespace ui_widget
 		Surface.m_BorderWidth = Style.m_Border.a > 0.0f ? Options.m_BorderWidth : 0.0f;
 		Surface.m_Corners = ShapeCorners;
 		Surface.m_AlignToPixel = Options.m_AlignToPixel;
-		Surface.m_PixelSize = pUi->PixelSize();
 		Surface.m_CornerRadiusScale = Options.m_CornerRadiusScale;
 		DrawRoundedSurface(Ctx, DrawRect, Fill, Border, Surface);
 		return Fill;
@@ -189,7 +188,10 @@ namespace ui_widget
 		SButtonSurfaceOptions SurfaceOptions;
 		SurfaceOptions.m_Role = EUiButtonRole::SECONDARY;
 		SurfaceOptions.m_Enabled = Options.m_Enabled;
-		SurfaceOptions.m_Selected = Options.m_Open;
+		// 展开态不加深底色，避免和关闭/hover 态亮度跳变；保留选中态语义描边。
+		SurfaceOptions.m_Selected = false;
+		if(Options.m_Open && Options.m_Enabled)
+			SurfaceOptions.m_BorderOverride = ActiveBorderColor;
 		// 触发器与弹层条目同一条胶囊派生：展开前后圆角不跳档。
 		SurfaceOptions.m_Radius = Layout.m_Radius;
 		if(Options.m_Color.has_value())
@@ -245,7 +247,10 @@ namespace ui_widget
 		Options.m_BorderOverride = BorderOverride;
 		if(Radius >= 0.0f)
 			Options.m_Radius = Radius;
-		Options.m_HoveredOverride = HoveredOverride;
+		std::optional<bool> EffectiveHover = HoveredOverride;
+		if(!EffectiveHover.has_value() && pUi->IconHoverSuppressedAfterClick(pId, ButtonRect))
+			EffectiveHover = false;
+		Options.m_HoveredOverride = EffectiveHover;
 		const ColorRGBA SemanticColor = pUi->TextRender()->GetTextColor();
 		const ColorRGBA Fill = DrawButtonSurface(Ctx, pId, ButtonRect, Options);
 		CUiScopedSurfaceText SurfaceText(pUi->TextRender(), Fill);
@@ -268,7 +273,10 @@ namespace ui_widget
 			pIconDraw->m_pfnDraw(Ctx, Label, Foreground, pIconDraw->m_pUser);
 		else
 			pUi->DrawQmIcon(Label, Icon, pFallbackIcon, Foreground);
-		return Options.m_Enabled && !pUi->RenderOnly() ? pUi->DoButtonLogic(pId, Checked, &HitRect, Flags) : 0;
+		const int Clicked = Options.m_Enabled && !pUi->RenderOnly() ? pUi->DoButtonLogic(pId, Checked, &HitRect, Flags) : 0;
+		if(Clicked != 0 && Checked > 0)
+			pUi->SuppressIconHoverAfterClick(pId);
+		return Clicked;
 	}
 
 	bool DoListRowAction(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, float BodySize, bool Enabled, const ColorRGBA *pSurfaceColor)
@@ -284,12 +292,11 @@ namespace ui_widget
 		const ColorRGBA PreferredIconColor = pUi->TextRender()->GetTextColor();
 		const ColorRGBA IconColor = ResolveUiSurfaceIconColor(RowSurface, PreferredIconColor);
 		const bool Hovered = Enabled && pUi->VisualSurfaceHovered(&ButtonRect);
-		const std::optional<ColorRGBA> BorderColor = Hovered ?
-								     std::optional<ColorRGBA>(ResolveUiSurfaceForeground(RowSurface).WithAlpha(ui_token::feedback::ICON_BORDER_ALPHA)) :
-								     std::nullopt;
+		// 描边走公共活动态白色 HOVER_BORDER，不按行底色自动取黑白：选中行是浅灰底，
+		// 自动前景会描成黑色，与同页所有按钮的白色悬浮描边割裂。
 		return DoIconButton(Ctx, pId, Icon, pFallbackIcon, 0, ButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled,
 			       std::nullopt, true, nullptr, nullptr, ButtonRect.h * 0.5f, Hovered,
-			       ui_token::list::TrailingActionIconSize(BodySize), IconColor, BorderColor) != 0;
+			       ui_token::list::TrailingActionIconSize(BodySize), IconColor, std::nullopt) != 0;
 	}
 
 	namespace

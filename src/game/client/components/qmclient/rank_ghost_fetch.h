@@ -7,8 +7,12 @@
 #include <cstddef>
 #include <memory>
 
+class IStorage;
+
 namespace rank_ghost_fetch
 {
+	bool ValidateOrUnpackDemo(IStorage *pStorage, const char *pStoragePath);
+
 	// 固定缓冲区保证内存占用与回放长度无关。只接受完整的单个 gzip 流。
 	template<typename TRead, typename TWrite, typename TCancelled>
 	bool UnpackDemo(TRead Read, TWrite Write, TCancelled Cancelled, size_t Limit)

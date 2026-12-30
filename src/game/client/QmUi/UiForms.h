@@ -159,6 +159,14 @@ namespace ui_widget
 	// 多选筛选胶囊：选中态由调用方传入，返回是否被点击。标签按控件宽度省略，不换行。
 	// FontSize 缺省取胶囊档，但调用点应传正文档：按钮文字与正文同号才是同一条排版逻辑。
 	bool FilterChip(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, bool Selected, bool Enabled = true, float FontSize = ui_token::server_filter::CHIP_FONT_SIZE);
+	// 三态筛选胶囊：左键切换包含/未选，右键切换排除/未选。返回本次点击的键位，由调用点写回状态。
+	enum class ETriStateChipAction
+	{
+		NONE = 0,
+		PRIMARY = 1,
+		SECONDARY = 2,
+	};
+	ETriStateChipAction TriStateFilterChip(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, bool Included, bool Excluded, bool Enabled = true, float FontSize = ui_token::server_filter::CHIP_FONT_SIZE);
 	void DrawScrollbarHandle(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, bool Enabled = true, const ColorRGBA *pColorInner = nullptr, const ColorRGBA *pHandleColorOverride = nullptr);
 
 	// 覆盖式滚动条几何（列表、聊天历史、控制台日志共用同一条算法）：
@@ -510,6 +518,11 @@ namespace ui_widget
 		// 文本切换过渡：只作用于输入文字与光标；外壳、图标和动作按钮保持原样。
 		float m_TextAlpha = 1.0f;
 		float m_TextOffsetY = 0.0f;
+		// 默认在空/非空切换（占位符 ↔ 输入文本）时淡入淡出；调用方自行管理换字过渡时关闭。
+		bool m_DefaultTextTransition = true;
+		// 非空文本的显示变体：内容不变而显示形态切换（如密码显隐）时改该值，
+		// 复用 qm_text_swap 让旧形态退场、新形态入场；0 表示默认非空状态。
+		uint64_t m_TextSwapVariant = 0;
 		// <0 保持单行输入框的默认胶囊半径；大号搜索条可显式传 PILL。
 		float m_ShellRadius = -1.0f;
 	};
@@ -530,7 +543,7 @@ namespace ui_widget
 	void ReadOnlyTextField(const IUiContext &Ctx, CLineInput *pInput, const CUIRect &Rect, const char *pPlaceholder = nullptr, float FontSize = ui_token::font::BODY);
 
 	// 密码输入框：统一封装「内容隐藏 + 尾部眼睛按钮 + 显隐状态」。
-	// 所有密码类输入框都走这里，显隐图标的外观与动画只在 UiForms 一处定义。
+	// 所有密码类输入框都走这里，显隐图标外观与显隐时的正文换字过渡只在 UiForms 一处定义。
 	struct SPasswordFieldOptions
 	{
 		const char *m_pPlaceholder = nullptr;

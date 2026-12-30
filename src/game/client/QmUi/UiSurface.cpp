@@ -11,6 +11,7 @@
 #include <game/client/ui.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -45,35 +46,73 @@ namespace
 		const int Curve = g_Config.m_QmUiCornerCurve;
 		const float Smoothing = QmEffectiveCornerSmoothing();
 		const float Seam = QmEffectiveCapsuleSeam();
-		const auto aBorder = ResolveRoundedSurfaceBorderMesh(Plan, Corners, Curve, Smoothing, Seam);
-		const vec2 Center(Plan.m_Rect.x + Plan.m_Rect.w * 0.5f, Plan.m_Rect.y + Plan.m_Rect.h * 0.5f);
-		std::array<IGraphics::CFreeformItem, ROUNDED_SURFACE_OUTLINE_POINTS> aFill;
-		for(size_t i = 0; i < aFill.size(); ++i)
-			aFill[i] = IGraphics::CFreeformItem(Center, vec2(aBorder[i].m_X2, aBorder[i].m_Y2), Center, vec2(aBorder[i].m_X3, aBorder[i].m_Y3));
+		const float Feather = Plan.m_PixelSize * ROUNDED_SURFACE_EDGE_FEATHER;
+		const float Half = Feather * 0.5f;
+		const float OriginalBorder = Plan.m_BorderWidth;
+		// 填充只铺到内缩半像素处，外缘由居中过渡带接管：边界覆盖率 50%，与 SDF 抗锯齿同口径。
+		// 旧版向外单独铺 1px 羽化会让有效轮廓比 SDF/模糊掩码大半个像素。
+		SRoundedSurfacePlan FillPlan = Plan;
+		if(OriginalBorder <= 0.0f)
+		{
+			FillPlan.m_Rect.x += Half;
+			FillPlan.m_Rect.y += Half;
+			FillPlan.m_Rect.w = std::max(0.0f, FillPlan.m_Rect.w - Feather);
+			FillPlan.m_Rect.h = std::max(0.0f, FillPlan.m_Rect.h - Feather);
+			if(FillPlan.m_Radius > 0.0f)
+				FillPlan.m_CornerRadiusOffset -= Half;
+		}
+		const auto aFill = ResolveRoundedSurfaceBorderMesh(FillPlan, Corners, Curve, Smoothing, Seam);
+		const vec2 Center(FillPlan.m_Rect.x + FillPlan.m_Rect.w * 0.5f, FillPlan.m_Rect.y + FillPlan.m_Rect.h * 0.5f);
+		std::array<IGraphics::CFreeformItem, ROUNDED_SURFACE_OUTLINE_POINTS> aFillItems;
+		for(size_t i = 0; i < aFillItems.size(); ++i)
+			aFillItems[i] = IGraphics::CFreeformItem(Center, vec2(aFill[i].m_X2, aFill[i].m_Y2), Center, vec2(aFill[i].m_X3, aFill[i].m_Y3));
 		pGraphics->TextureClear();
 		pGraphics->QuadsBegin();
 		pGraphics->SetColor(Fill);
-		pGraphics->QuadsDrawFreeform(aFill.data(), aFill.size());
-		if(Plan.m_BorderWidth > 0.0f)
+		pGraphics->QuadsDrawFreeform(aFillItems.data(), aFillItems.size());
+		if(OriginalBorder > 0.0f)
 		{
+			SRoundedSurfacePlan BorderPlan = Plan;
+			BorderPlan.m_Rect.x += Half;
+			BorderPlan.m_Rect.y += Half;
+			BorderPlan.m_Rect.w = std::max(0.0f, BorderPlan.m_Rect.w - Feather);
+			BorderPlan.m_Rect.h = std::max(0.0f, BorderPlan.m_Rect.h - Feather);
+			if(BorderPlan.m_Radius > 0.0f)
+				BorderPlan.m_CornerRadiusOffset -= Half;
+			BorderPlan.m_BorderWidth = std::max(0.0f, OriginalBorder - Half);
+			const auto aBorderBody = ResolveRoundedSurfaceBorderMesh(BorderPlan, Corners, Curve, Smoothing, Seam);
 			pGraphics->SetColor(Border);
-			pGraphics->QuadsDrawFreeform(aBorder.data(), aBorder.size());
+			pGraphics->QuadsDrawFreeform(aBorderBody.data(), aBorderBody.size());
 		}
 
-		// 外缘一物理像素羽化；填充和边框各占自己的区域，不叠加半透明底色。
-		const ColorRGBA Edge = Plan.m_BorderWidth > 0.0f ? Border : Fill;
-		Plan.m_Rect.x -= Plan.m_PixelSize;
-		Plan.m_Rect.y -= Plan.m_PixelSize;
-		Plan.m_Rect.w += 2.0f * Plan.m_PixelSize;
-		Plan.m_Rect.h += 2.0f * Plan.m_PixelSize;
-		Plan.m_CornerRadiusOffset += Plan.m_PixelSize;
-		Plan.m_BorderWidth = Plan.m_PixelSize;
+		// 居中边缘过渡带：外轮廓透明、内轮廓满色，恰好补齐到内缩半像素的填充/描边边界。
+		Plan.m_Rect.x -= Half;
+		Plan.m_Rect.y -= Half;
+		Plan.m_Rect.w += 2.0f * Half;
+		Plan.m_Rect.h += 2.0f * Half;
+		if(Plan.m_Radius > 0.0f)
+			Plan.m_CornerRadiusOffset += Half;
+		Plan.m_BorderWidth = Feather;
 		const auto aFringe = ResolveRoundedSurfaceBorderMesh(Plan, Corners, Curve, Smoothing, Seam);
+		const ColorRGBA Edge = OriginalBorder > 0.0f ? Border : Fill;
 		const IGraphics::CColorVertex aColors[] = {
 			{0, Edge.WithAlpha(0.0f)}, {1, Edge.WithAlpha(0.0f)}, {2, Edge}, {3, Edge}};
 		pGraphics->SetColorVertex(aColors, std::size(aColors));
 		pGraphics->QuadsDrawFreeform(aFringe.data(), aFringe.size());
 		pGraphics->QuadsEnd();
+	}
+
+	float CurrentSurfacePixelSize(IGraphics *pGraphics)
+	{
+		if(pGraphics == nullptr)
+			return 0.0001f;
+		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
+		pGraphics->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
+		const int ScreenWidth = pGraphics->ScreenWidth();
+		const int ScreenHeight = pGraphics->ScreenHeight();
+		const float PixelX = ScreenWidth > 0 ? std::abs(ScreenX1 - ScreenX0) / static_cast<float>(ScreenWidth) : 0.0f;
+		const float PixelY = ScreenHeight > 0 ? std::abs(ScreenY1 - ScreenY0) / static_cast<float>(ScreenHeight) : 0.0f;
+		return std::max(std::max(PixelX, PixelY), 0.0001f);
 	}
 
 }
@@ -83,7 +122,10 @@ bool DrawRoundedSurface(IGraphics *pGraphics, const CUIRect &Rect, const ColorRG
 	if(pGraphics == nullptr || Rect.w <= 0.0f || Rect.h <= 0.0f)
 		return false;
 
-	SRoundedSurfacePlan Plan = ResolveRoundedSurfacePlan(Rect, Params, pGraphics->HasRoundedRectSdf());
+	SRoundedSurfaceParams Resolved = Params;
+	if(Resolved.m_PixelSize <= 0.0f)
+		Resolved.m_PixelSize = CurrentSurfacePixelSize(pGraphics);
+	SRoundedSurfacePlan Plan = ResolveRoundedSurfacePlan(Rect, Resolved, pGraphics->HasRoundedRectSdf());
 	if(!Plan.m_UseSdf)
 	{
 		// 几何回退只能画圆：外扩按「半径加外扩量」近似，和 SDF 分支保持同一外缘。
@@ -126,7 +168,10 @@ bool DrawRoundedImage(IGraphics *pGraphics, const CUIRect &Rect, const SRoundedI
 	// 纹理圆角是设备能力：不支持时由调用方回退到预烘焙圆角的贴图。
 	if(!pGraphics->HasRoundedRectSdf() || !pGraphics->HasRoundedRectSdfTexture() || !Image.m_Texture.IsValid())
 		return false;
-	const SRoundedSurfacePlan Plan = ResolveRoundedSurfacePlan(Rect, Params, true);
+	SRoundedSurfaceParams Resolved = Params;
+	if(Resolved.m_PixelSize <= 0.0f)
+		Resolved.m_PixelSize = CurrentSurfacePixelSize(pGraphics);
+	const SRoundedSurfacePlan Plan = ResolveRoundedSurfacePlan(Rect, Resolved, true);
 	if(!Plan.m_UseSdf)
 		return false;
 
@@ -162,7 +207,7 @@ bool DrawRoundedImage(CUi *pUi, const CUIRect &Rect, const SRoundedImageParams &
 	SRoundedSurfaceParams Params;
 	Params.m_Radius = Radius;
 	Params.m_BorderWidth = BorderWidth;
-	Params.m_PixelSize = pUi->PixelSize();
+	Params.m_PixelSize = CurrentSurfacePixelSize(pUi->Graphics());
 	Params.m_Corners = IGraphics::CORNER_ALL;
 	return DrawRoundedImage(pUi->Graphics(), Rect, Image, Border, Params);
 }
@@ -174,7 +219,7 @@ bool DrawRoundedSurface(CUi *pUi, const CUIRect &Rect, const ColorRGBA &Fill, co
 	SRoundedSurfaceParams Params;
 	Params.m_Radius = Radius;
 	Params.m_BorderWidth = BorderWidth;
-	Params.m_PixelSize = pUi->PixelSize();
+	Params.m_PixelSize = CurrentSurfacePixelSize(pUi->Graphics());
 	Params.m_Corners = Corners;
 	Params.m_AlignToPixel = AlignToPixel;
 	return DrawRoundedSurface(pUi->Graphics(), Rect, Fill, Border, Params);
@@ -191,7 +236,7 @@ bool DrawRoundedSurface(CUi *pUi, const CUIRect &Rect, const ColorRGBA &Fill, co
 		return false;
 	SRoundedSurfaceParams Resolved = Params;
 	if(Resolved.m_PixelSize <= 0.0f)
-		Resolved.m_PixelSize = pUi->PixelSize();
+		Resolved.m_PixelSize = CurrentSurfacePixelSize(pUi->Graphics());
 	return DrawRoundedSurface(pUi->Graphics(), Rect, Fill, Border, Resolved);
 }
 
@@ -216,7 +261,7 @@ bool DrawRoundedSurfaceGlow(IGraphics *pGraphics, const CUIRect &Rect, const Col
 		SurfaceParams.m_BorderOnly = true;
 		SurfaceParams.m_BorderFalloff = std::max(Params.m_Falloff, 0.05f);
 		SurfaceParams.m_Corners = Params.m_Corners;
-		SurfaceParams.m_PixelSize = Params.m_PixelSize > 0.0f ? Params.m_PixelSize : 1.0f;
+		SurfaceParams.m_PixelSize = Params.m_PixelSize > 0.0f ? Params.m_PixelSize : CurrentSurfacePixelSize(pGraphics);
 		return DrawRoundedSurface(pGraphics, Rect, ui_token::color::COLOR_TRANSPARENT, Color, SurfaceParams);
 	}
 
@@ -225,7 +270,7 @@ bool DrawRoundedSurfaceGlow(IGraphics *pGraphics, const CUIRect &Rect, const Col
 	// 越靠内越亮，和 SDF 分支边缘最强、向外渐弱的方向一致。
 	bool Any = false;
 	constexpr int GLOW_FALLBACK_LAYERS = 3;
-	const float PixelSize = std::max(Params.m_PixelSize > 0.0f ? Params.m_PixelSize : 1.0f, 0.0001f);
+	const float PixelSize = std::max(Params.m_PixelSize > 0.0f ? Params.m_PixelSize : CurrentSurfacePixelSize(pGraphics), 0.0001f);
 	for(int i = GLOW_FALLBACK_LAYERS; i >= 1; --i)
 	{
 		const float Offset = Params.m_Spread * static_cast<float>(i) / static_cast<float>(GLOW_FALLBACK_LAYERS);
@@ -249,7 +294,7 @@ bool DrawRoundedSurfaceGlow(CUi *pUi, const CUIRect &Rect, const ColorRGBA &Colo
 		return false;
 	SRoundedGlowParams Resolved = Params;
 	if(Resolved.m_PixelSize <= 0.0f)
-		Resolved.m_PixelSize = pUi->PixelSize();
+		Resolved.m_PixelSize = CurrentSurfacePixelSize(pUi->Graphics());
 	return DrawRoundedSurfaceGlow(pUi->Graphics(), Rect, Color, Resolved);
 }
 
@@ -270,7 +315,10 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 		Fill.a *= Alpha;
 		return DrawRoundedSurface(pGraphics, Rect, Fill, Border, Params);
 	}
-	SRoundedSurfacePlan Plan = ResolveRoundedSurfacePlan(Rect, Params, pGraphics->HasRoundedRectSdf());
+	SRoundedSurfaceParams ResolvedParams = Params;
+	if(ResolvedParams.m_PixelSize <= 0.0f)
+		ResolvedParams.m_PixelSize = CurrentSurfacePixelSize(pGraphics);
+	SRoundedSurfacePlan Plan = ResolveRoundedSurfacePlan(Rect, ResolvedParams, pGraphics->HasRoundedRectSdf());
 	if(!Plan.m_UseSdf)
 		Plan.m_CornerRadiusOffset += Plan.m_Expand;
 	// 渐变填充在 SDF 片元里按同一套语义采样，避免 32x16 网格在圆角处露出多边形边缘。
@@ -302,36 +350,52 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 		pGraphics->RenderRoundedRectSdf(SdfParams);
 		return true;
 	}
-	CUIRect Inner = Plan.m_Rect;
-	if(Plan.m_BorderWidth > 0.0f)
-		Inner.Margin(Plan.m_BorderWidth, &Inner);
 	const int Corners = ResolveRoundedSurfaceCorners(Params.m_Radius, Params.m_Corners);
 	const int Curve = g_Config.m_QmUiCornerCurve;
 	const float Smoothing = QmEffectiveCornerSmoothing();
 	const float Seam = QmEffectiveCapsuleSeam();
-	SRoundedSurfacePlan FillPlan = Plan;
-	if(Plan.m_BorderWidth > 0.0f)
+	const float Feather = Plan.m_PixelSize * ROUNDED_SURFACE_EDGE_FEATHER;
+	const float Half = Feather * 0.5f;
+	// 与实色无 SDF 路径同口径：填充/描边主体缩到边缘内半像素，外缘由居中过渡带补齐，
+	// 避免渐变回退路径继续沿用向外一像素羽化而在半透明表面留下亮边。
+	SRoundedSurfacePlan InnerPlan = Plan;
+	InnerPlan.m_Rect.x += Half;
+	InnerPlan.m_Rect.y += Half;
+	InnerPlan.m_Rect.w = std::max(0.0f, InnerPlan.m_Rect.w - Feather);
+	InnerPlan.m_Rect.h = std::max(0.0f, InnerPlan.m_Rect.h - Feather);
+	if(InnerPlan.m_Radius > 0.0f)
+		InnerPlan.m_CornerRadiusOffset -= Half;
+	const float OriginalBorder = Plan.m_BorderWidth;
+	InnerPlan.m_BorderWidth = OriginalBorder > 0.0f ? std::max(0.0f, OriginalBorder - Half) : 0.0f;
+	SRoundedSurfacePlan FillPlan = InnerPlan;
+	if(InnerPlan.m_BorderWidth > 0.0f)
 	{
-		FillPlan.m_Rect = Inner;
-		FillPlan.m_CornerRadiusOffset -= Plan.m_BorderWidth;
+		FillPlan.m_Rect.x += InnerPlan.m_BorderWidth;
+		FillPlan.m_Rect.y += InnerPlan.m_BorderWidth;
+		FillPlan.m_Rect.w = std::max(0.0f, FillPlan.m_Rect.w - 2.0f * InnerPlan.m_BorderWidth);
+		FillPlan.m_Rect.h = std::max(0.0f, FillPlan.m_Rect.h - 2.0f * InnerPlan.m_BorderWidth);
+		FillPlan.m_CornerRadiusOffset -= InnerPlan.m_BorderWidth;
+		FillPlan.m_BorderWidth = 0.0f;
 	}
+	const auto aPlanning = ResolveRoundedSurfaceOutline(Plan, Corners, Curve, Smoothing, Seam);
 	const auto aFill = ResolveRoundedSurfaceOutline(FillPlan, Corners, Curve, Smoothing, Seam);
-	const auto aOuter = ResolveRoundedSurfaceOutline(Plan, Corners, Curve, Smoothing, Seam);
+	const auto aOuter = ResolveRoundedSurfaceOutline(InnerPlan, Corners, Curve, Smoothing, Seam);
 	const auto aInner = ResolveRoundedSurfaceOutline(FillPlan, Corners, Curve, Smoothing, Seam);
-	SRoundedSurfacePlan FringePlan = Plan;
-	FringePlan.m_Rect.x -= Plan.m_PixelSize;
-	FringePlan.m_Rect.y -= Plan.m_PixelSize;
-	FringePlan.m_Rect.w += 2.0f * Plan.m_PixelSize;
-	FringePlan.m_Rect.h += 2.0f * Plan.m_PixelSize;
-	FringePlan.m_CornerRadiusOffset += Plan.m_PixelSize;
+	SRoundedSurfacePlan FringePlan = InnerPlan;
+	FringePlan.m_Rect.x -= Feather;
+	FringePlan.m_Rect.y -= Feather;
+	FringePlan.m_Rect.w += 2.0f * Feather;
+	FringePlan.m_Rect.h += 2.0f * Feather;
+	FringePlan.m_CornerRadiusOffset += Feather;
 	const auto aFringe = ResolveRoundedSurfaceOutline(FringePlan, Corners, Curve, Smoothing, Seam);
 	const vec2 Center = FillPlan.m_Rect.Center();
+	const CUIRect GradientRect = OriginalBorder > 0.0f ? FillPlan.m_Rect : Plan.m_Rect;
 	const auto DrawQuad = [&](vec2 TopLeft, vec2 TopRight, vec2 BottomLeft, vec2 BottomRight, bool FadeTop = false, bool FadeBottom = false) {
 		const std::array<vec2, 4> aPoints = {TopLeft, TopRight, BottomLeft, BottomRight};
 		std::array<IGraphics::CColorVertex, 4> aColors;
 		for(int i = 0; i < 4; ++i)
 		{
-			ColorRGBA Color = Gradient.Sample((aPoints[i] - FillPlan.m_Rect.TopLeft()) / FillPlan.m_Rect.Size());
+			ColorRGBA Color = Gradient.Sample((aPoints[i] - GradientRect.TopLeft()) / GradientRect.Size());
 			Color.a *= Alpha;
 			if((FadeTop && i < 2) || (FadeBottom && i >= 2))
 				Color.a = 0.0f;
@@ -348,7 +412,7 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 		const size_t Next = (i + 1) % aFill.size();
 		DrawQuad(Center, Center, aFill[i], aFill[Next]);
 	}
-	if(Plan.m_BorderWidth > 0.0f)
+	if(InnerPlan.m_BorderWidth > 0.0f)
 	{
 		pGraphics->SetColor(Border);
 		std::array<IGraphics::CFreeformItem, ROUNDED_SURFACE_OUTLINE_POINTS> aBorder{};
@@ -363,15 +427,15 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 	const auto SampleEdge = [&](vec2 Point) {
 		if(Plan.m_BorderWidth > 0.0f)
 			return Border;
-		if(!(Plan.m_Rect.w > 0.0f && Plan.m_Rect.h > 0.0f))
+		if(!(GradientRect.w > 0.0f && GradientRect.h > 0.0f))
 			return ui_token::color::COLOR_TRANSPARENT;
-		return Gradient.Sample((Point - Plan.m_Rect.TopLeft()) / Plan.m_Rect.Size()).WithMultipliedAlpha(Alpha);
+		return Gradient.Sample((Point - GradientRect.TopLeft()) / GradientRect.Size()).WithMultipliedAlpha(Alpha);
 	};
-	ColorRGBA Edge = SampleEdge(aOuter.front());
+	ColorRGBA Edge = SampleEdge(aPlanning.front());
 	for(size_t i = 0; i < aOuter.size(); ++i)
 	{
 		const size_t Next = (i + 1) % aOuter.size();
-		const ColorRGBA NextEdge = SampleEdge(aOuter[Next]);
+		const ColorRGBA NextEdge = SampleEdge(aPlanning[Next]);
 		const IGraphics::CColorVertex aColors[] = {
 			{0, Edge.WithAlpha(0.0f)}, {1, NextEdge.WithAlpha(0.0f)}, {2, Edge}, {3, NextEdge}};
 		pGraphics->SetColorVertex(aColors, std::size(aColors));

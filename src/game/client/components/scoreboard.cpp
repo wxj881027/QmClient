@@ -1284,7 +1284,7 @@ void CScoreboard::RenderSoundMuteBar(CUIRect ScoreboardRect)
 void CScoreboard::UpdateTeamModeCache()
 {
 	const uint64_t TeamRevision = GameClient()->Scene().TeamRevision();
-	const uint64_t LockRevision = GameClient()->TClientComponent().SoloSplitLockRevision();
+	const uint64_t LockRevision = GameClient()->m_QmSoloSplit.SoloSplitLockRevision();
 	if(m_TeamRevision == TeamRevision && m_LockRevision == LockRevision)
 		return;
 	m_TeamRevision = TeamRevision;
@@ -1304,7 +1304,7 @@ void CScoreboard::UpdateTeamModeCache()
 		AccumulateQmScoreboardTeamModeState(aTeamModes[DDTeam], Character.m_HasExtendedDisplayInfo, Character.m_ExtendedData.m_Flags);
 	}
 	for(int Team = TEAM_FLOCK; Team < NUM_DDRACE_TEAMS; ++Team)
-		ApplyQmScoreboardTeamLockHint(aTeamModes[Team], GameClient()->TClientComponent().IsSoloSplitTeamLocked(Team));
+		ApplyQmScoreboardTeamLockHint(aTeamModes[Team], GameClient()->m_QmSoloSplit.IsSoloSplitTeamLocked(Team));
 	CacheAndRestoreQmScoreboardTeamModes(aTeamModes, aTeamHasPlayer, m_aCachedTeamModes);
 }
 
@@ -1350,7 +1350,7 @@ void CScoreboard::BuildPlayerRowPlans(bool TeamPlay)
 		const auto &Character = Snap.m_aCharacters[Id];
 		m_aRowPlans[Column].Add(Id, GameClient()->m_Teams.Team(Id), Dead, Character.m_HasExtendedDisplayInfo, Character.m_ExtendedData.m_Flags);
 	}
-	const auto Locked = [this](int Team) { return GameClient()->TClientComponent().IsSoloSplitTeamLocked(Team); };
+	const auto Locked = [this](int Team) { return GameClient()->m_QmSoloSplit.IsSoloSplitTeamLocked(Team); };
 	int Carry = 0;
 	for(int Column = 0; Column < Columns; ++Column)
 		Carry = m_aRowPlans[Column].Finish(m_aCachedTeamModes, Locked, Carry);

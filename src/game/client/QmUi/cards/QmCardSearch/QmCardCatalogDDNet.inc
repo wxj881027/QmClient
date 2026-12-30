@@ -24,7 +24,6 @@ namespace
 		{Localizable("Default length"), nullptr, "默认时长"},
 		{Localizable("ESC replay minutes"), nullptr, "ESC 保存回放分钟数"},
 		{Localizable("Enable ghost"), nullptr, "启用影子"},
-		{Localizable("Show ghost direction"), nullptr, "显示影子朝向"},
 		{Localizable("Enable replays"), nullptr, "启用短时回放"},
 		{Localizable("Only save improvements"), nullptr, "只保存更佳记录"},
 		{Localizable("Opacity"), nullptr, "不透明度"},
@@ -33,7 +32,6 @@ namespace
 		{Localizable("Show a ghost of your best time after crossing the start line"), nullptr, "越过起跑线后显示最佳成绩的影子 Tee"},
 		{nullptr, "cl_esc_replay_length_minutes", nullptr},
 		{nullptr, "cl_race_ghost", nullptr},
-		{nullptr, "qm_rank_ghost_show_direction", nullptr},
 		{nullptr, "cl_race_ghost_alpha", nullptr},
 		{nullptr, "cl_race_ghost_save_best", nullptr},
 		{nullptr, "cl_race_save_ghost", nullptr},
@@ -165,7 +163,6 @@ namespace
 		{Localizable("Predict other tees and projectiles locally to show movement sooner. Their positions may shift when server updates arrive."), nullptr, "尝试预测其他实体来降低高延迟带来的卡顿感"},
 		{Localizable("Upstream redundancy (experimental)"), nullptr, "上行冗余发送（实验性）"},
 		{Localizable("Maximum packet copies"), nullptr, "最大包份数"},
-		{Localizable("Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems."), nullptr, "按主连接探测回复统计为后续 UDP 包添加副本，上传流量可能翻三倍"},
 		{Localizable("Prioritize game traffic (QoS, Windows only)"), nullptr, "优先游戏流量（QoS，仅 Windows）"},
 		{Localizable("Best-effort DSCP marking of the game connection; may be ignored by routers"), nullptr, "尽力而为的 DSCP 标记；路由器可能不识别"},
 		{nullptr, "cl_antiping", nullptr},
@@ -177,7 +174,6 @@ namespace
 		{nullptr, "qm_prediction_margin_smooth", nullptr},
 		{nullptr, "qm_upstream_redundancy", nullptr},
 		{nullptr, "qm_upstream_redundancy_max_copies", nullptr},
-		{Localizable("Base prediction margin"), nullptr, "基础预测量"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:ddnet-prediction", deck_ddnet_prediction);
 }
@@ -191,8 +187,6 @@ namespace
 		{Localizable("Delay"), "qm_execute_on_join_delay", "延迟"},
 		{Localizable("Execute before connecting"), "qm_execute_on_connect", "连接前执行"},
 		{Localizable("Execute on connect"), "qm_execute_on_join", "连接时执行"},
-		{Localizable("New random timeout code"), nullptr, "生成随机超时码"},
-		{Localizable("Unregister protocol and file extensions"), nullptr, "取消注册协议与文件扩展名"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:ddnet-miscellaneous", deck_ddnet_miscellaneous);
 }

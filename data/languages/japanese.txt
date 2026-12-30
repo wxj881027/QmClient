@@ -668,6 +668,9 @@ Add keyframe
 Add latency for antiping (0 to disable)
 == アンチピンのためのレイテンシを追加（0 で無効）
 
+Add marker
+== マーカーを追加
+
 Add one
 == 追加
 
@@ -725,9 +728,6 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == 特定の敵対エントリーを追加
 
-Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
-== 武器やフック、パーティクル、カーソルに縁取りや光彩、モーションブラーを加えます。
-
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == ネームプレートの文字に枠線、グラデーション、レインボー、発光の効果を加えます。プレイ、観戦、デモで範囲を分けられます。
 
@@ -739,6 +739,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == 生存時間、救助と凍結の回数、フックの左右比率の HUD 行に加え、マップ進行バーを追加します。
+
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== 武器、パーティクル、ポインター、フックチェーンに輪郭、外側の発光、モーションブラー、流れる色を追加します。
 
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == スコアボードにポイント確認、死亡後の表示、人数が多いサーバー向けのスクロール、名前フィルターを追加します。
@@ -938,9 +941,6 @@ Allow voting to move players to spectators
 Allow voting to pause players (instead of moving to spectators)
 == プレイヤーを一時停止する投票を許可（観戦者に移動する代わりに）
 
-Allows maps to render with more detail
-== マップをより詳細にレンダリングできるようにする
-
 Alpha
 == アルファ
 
@@ -1099,6 +1099,9 @@ Apple
 
 Apple capsule
 == Apple カプセル
+
+Application scope
+== 適用範囲
 
 Applied to %d same-family part(s).
 == 同じファミリーの %d 個のパーツに適用しました。
@@ -1795,9 +1798,6 @@ Bar: a thin vertical line between characters
 
 Base path for HTTPS map download URLs to clients
 == クライアント向け HTTPS マップダウンロード URL のベースパス
-
-Base prediction margin
-== 基本予測マージン
 
 Basic
 == 基本
@@ -2597,9 +2597,6 @@ Choose a profile
 Choose a screen position and font size, then check the preview card for wrapping.
 == 画面上の位置と文字サイズを選び、プレビューカードで折り返しを確認します。
 
-Choose a target and turn on the effects you want. Each target keeps its own settings.
-== 対象を選び、使いたい効果をオンにします。設定は対象ごとに保存されます。
-
 Choose a target, then set its color; entity lasers can follow team colors.
 == 対象を選んで色を設定します。エンティティのレーザーはチームカラーに合わせられます。
 
@@ -2620,9 +2617,6 @@ Choose default eyes when joining a server
 
 Choose export name first.
 == 最初にエクスポート名を入力してください。
-
-Choose flag
-== 国旗を選択
 
 Choose folder
 == フォルダーを選択
@@ -2950,6 +2944,9 @@ Collapse settings sidebar to an icon-only rail
 
 Collapse sidebar
 == サイドバーを折りたたむ
+
+Collapse the server browser communities filter card
+== サーバーブラウザーの「コミュニティ」フィルターカードを折りたたむ
 
 Collect CP %d before teleporting
 == テレポートする前に CP %d に触れてください
@@ -3677,6 +3674,9 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == 設定パッケージを保存できませんでした。
 
+Could not save preset. Filter text is invalid or preset storage is full.
+== プリセットを保存できません。フィルターテキストが無効か、プリセットの保存領域が満杯です。
+
 Could not save title credential
 == 称号の認証情報を保存できません
 
@@ -3920,6 +3920,9 @@ Customize the position jump hint
 Customize vote display and interaction
 == Customize vote display and interaction
 
+Customizes the practice menu HUD and its trigger key. Normal practice shows the common entries; fast practice adds its own entries.
+== 練習メニュー HUD とそのトリガーキーをカスタマイズします。通常練習では共通項目を表示し、高速練習では専用項目が追加されます。
+
 Custom…
 == カスタム…
 
@@ -4130,6 +4133,9 @@ Deep freeze tile outline color
 Deep freeze tile outline width
 == ディープフリーズタイルの輪郭幅
 
+Deep freeze/Unfreeze
+== ディープフリーズ/解除
+
 Deep unfreeze
 == ディープ解凍
 
@@ -4142,8 +4148,8 @@ Deep unfreeze tile outline color
 Deep unfreeze tile outline width
 == ディープ解凍タイルの輪郭幅
 
-Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom)
-== Deepfly モード（0=通常、1=DF、2=HDF、3=カスタム）
+Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom, 4=PF)
+== Deepfly モード（0=通常、1=DF、2=HDF、3=カスタム、4=PF）
 
 DeepL API
 == DeepL API
@@ -4261,9 +4267,6 @@ Delete folder
 
 Delete group
 == グループを削除
-
-Delete identity
-== IDを削除
 
 Delete screenshot
 == スクリーンショットを削除
@@ -4456,6 +4459,9 @@ Disable clipping
 
 Disable fast practice mode
 == 高速練習モードを無効にする
+
+Disable invincibility
+== 無敵を無効化
 
 Disabled
 == 無効
@@ -4655,6 +4661,9 @@ Download
 Download "%s"?
 == 「%s」をダウンロードしますか？
 
+Download available client updates automatically
+== 利用可能なクライアント更新を自動的にダウンロード
+
 Download community skins
 == コミュニティスキンをダウンロード
 
@@ -4681,6 +4690,12 @@ Download the rank 1 demo for this map
 
 Download update
 == 更新をダウンロード
+
+Download updates automatically
+== 更新を自動的にダウンロード
+
+Download updates automatically is on · turn it off in Settings
+== 更新の自動ダウンロードがオン · 設定でオフにできます
 
 Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.
 == ダウンロードの検証が完了しました。「終了してインストール」で現在のバージョンを置き換えます。設定は保持されます。「後で」を選ぶと、クライアント終了時にインストールします。
@@ -5180,9 +5195,6 @@ Edit camera
 Edit color
 == 配色を編集
 
-Edit Entry
-== エントリを編集
-
 Edit exceeds the 64 KiB limit by %zu bytes.
 == 編集結果が 64 KiB の上限を %zu バイト超えています。
 
@@ -5284,6 +5296,9 @@ Empty lyrics received. Retrying…
 
 Empty slots still take space, so clear the ones you no longer use.
 == 空のスロットも場所を取るので、使わないものは消してください。
+
+Empty uses system proxy; e.g. http://127.0.0.1:7890
+== 空欄ならシステムプロキシを使用；例: http://127.0.0.1:7890
 
 enable
 == 有効
@@ -5426,6 +5441,9 @@ Enable each element, then set its position and size; the HUD draws on top of the
 Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 == エモートアイを有効にする？1=有効、0=無効、-1=無効。
 
+Enable endless hook
+== 無限フックを有効化
+
 Enable enhanced laser effect (glow + pulse animation)
 == 強化レーザーエフェクトを有効化（グロー＋パルスアニメーション）
 
@@ -5494,6 +5512,12 @@ Enable IME border
 
 Enable in-game touch controls
 == ゲーム内タッチコントロールを有効にする
+
+Enable infinite jump
+== 無限ジャンプを有効化
+
+Enable invincibility
+== 無敵を有効化
 
 Enable Jelly Tee
 == ジェリー Tee を有効化
@@ -5726,6 +5750,9 @@ Enable Zen mode
 Enable/disable infinite hook.
 == 無限フックの有効/無効
 
+Enable/Disable invincibility
+== 無敵の有効化/無効化
+
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 == クワッド整列の有効/無効を切り替える。有効にすると、移動するクワッド/ポイントが他のクワッド/ポイントにどのように整列してスナップするかを赤い線で表示する
 
@@ -5756,9 +5783,6 @@ End bounce
 End marker of replay slice
 == リプレイスライスの終了マーカー
 
-Endless hook
-== 無限フック
-
 Endless hook has been activated
 == 無限フックが有効になりました
 
@@ -5770,6 +5794,9 @@ Endless hook indicator
 
 Endless hook indicator style (0=infinity symbol, 1=rainbow ring)
 == 無限フックのインジケータースタイル（0=無限記号、1=レインボーリング）
+
+Endless hook/Remove endless hook
+== 無限フック/無限フックを解除
 
 Endpoint
 == エンドポイント
@@ -5836,6 +5863,12 @@ Enter Username
 
 Enter your sponsor code
 == 配布された認証コードを入力
+
+Enter/Exit fast practice
+== 高速練習に入る/終了
+
+Enter/Exit solo mode
+== ソロモードに入る/出る
 
 Entities
 == エンティティ
@@ -5968,6 +6001,9 @@ Exchange (ProRes 422 HQ / MOV)
 
 Exclude
 == 除外
+
+Excluded from practice menu
+== 練習メニューから除外
 
 Execs itself
 == 自身を exec
@@ -6383,6 +6419,9 @@ Filter out servers without friends
 Filter out spectators from player count
 == プレイヤー数から観戦者を除外
 
+Filter presets
+== フィルタープリセット
+
 Filter sensitive words
 == 内蔵リストで要注意語をフィルタリング
 
@@ -6617,9 +6656,6 @@ Font weight:
 Fonts without CJK glyphs show fallback squares for Chinese text.
 == CJK 字形を持たないフォントでは、中国語のテキストが代替の四角で表示されます。
 
-For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
-== フックの先端が見えにくいときは、ブラーの露光時間を短くするか、光彩を弱めてください。
-
 for Gores
 == for Gores
 
@@ -6659,11 +6695,14 @@ FPM
 FPS
 == FPS
 
+FPS curve
+== FPS 曲線
+
 FPS only
 == FPS のみ
 
-FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS パネルの内容：0 FPS のみ、1 フレーム時間、2 ネットワークとフレーム時間、3 メインスレッド時間
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time, 4 FPS curve
+== FPS パネルの内容：0 FPS のみ、1 フレーム時間、2 ネットワークとフレーム時間、3 メインスレッド時間、4 FPS 曲線
 
 Fraction of players needed to pass a vote
 == 投票成立に必要なプレイヤーの割合
@@ -6947,6 +6986,9 @@ Gently follow the camera
 Get all weapons
 == 全武器を入手
 
+Get/Remove all weapons
+== 全武器を入手/外す
+
 Getting game info
 == ゲーム情報を取得中
 
@@ -7024,6 +7066,12 @@ Gives you endless hook
 
 Gives you infinite jump
 == 無限ジャンプをあなたに与える
+
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== グリントはあなたのクライアントでのみ描画されるため、他のプレイヤーには見えず、サーバーのゲームプレイも変わりません。
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== グリントの対象範囲: 0=本体, 1=ダミー, 2=他人, 3=すべて
 
 Glitch
 == グリッチ
@@ -7228,6 +7276,9 @@ Grenade launch
 
 Grenade pickup
 == グレネード取得
+
+Grenade/Remove grenade
+== グレネード/グレネードを外す
 
 Ground jump
 == 地上ジャンプ
@@ -7610,6 +7661,9 @@ Hold still
 Hold the wheel key to see the selection move; release it to run the highlighted slot.
 == ホイールキーを押し続けると選択が動き、離すと強調表示されたスロットが実行されます。
 
+Hold to open the practice menu. Fast practice is a superset of the common practice entries.
+== 長押しで練習メニューを開きます。高速練習は通常練習の共通項目をすべて含みます。
+
 Hook
 == フック
 
@@ -7979,6 +8033,9 @@ Include Team 0 in the Gores team drown board
 Include the in-game HUD in the recording.
 == 録画にゲーム内 HUD を含めます。
 
+Included in practice menu
+== 練習メニューに含む
+
 Incoming auto-translation mode (0=Only translate when not in target language, 1=Always translate)
 == 受信メッセージの自動翻訳方式（0=対象言語でない場合のみ翻訳、1=常に翻訳）
 
@@ -8035,6 +8092,9 @@ Infinite extension
 
 Infinite hook for super players on/off.
 == スーパープレイヤーの無限フックのオン/オフ。
+
+Infinite jump/Remove infinite jump
+== 無限ジャンプ/無限ジャンプを解除
 
 Infinity symbol
 == 無限記号
@@ -8113,6 +8173,9 @@ Insane
 
 Install a downloaded update when the client exits
 == クライアント終了時にダウンロード済みの更新をインストールする
+
+Install and restart automatically when an update is ready
+== 更新の準備ができたら自動的にインストールして再起動
 
 Install downloaded updates when quitting
 == 終了時にダウンロード済みの更新をインストールする
@@ -8318,6 +8381,9 @@ Jelly strength
 Jetpack
 == ジェットパック
 
+Jetpack/Remove jetpack
+== ジェットパック/ジェットパックを外す
+
 Join
 == 参加
 
@@ -8507,8 +8573,8 @@ Keys for your second tee: switching to it, making it jump, fire or hook, and cop
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == チャット、チームチャット、チャットコマンドを開くキーに加え、ボイスチャットと直前の発言の繰り返し。
 
-Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
-== 内蔵のバインドメニュー「アイデンティティ」「チャット」「アセット」「カスタム」を開くキーを個別に設定します。
+Keys that open each built-in bind menu preset: identity, chat, assets, custom, and the practice menu.
+== 各組み込みバインドメニュープリセットを開くキー：アイデンティティ、チャット、アセット、カスタム、練習メニュー。
 
 Keys that select each weapon and step to the next or previous one.
 == 各武器を選ぶキーと、次・前の武器に切り替えるキー。
@@ -8633,6 +8699,9 @@ Laser Size/Thickness (percentage, 100=default)
 Laser style
 == レーザースタイル
 
+Laser/Remove laser
+== レーザー/レーザーを外す
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == 自分で撃ったレーザーも自分に当たり、跳ね返った起点へ引き寄せられます（DDRace Beta と同様）
 
@@ -8743,6 +8812,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 
 Leave the pose session
 == ポーズセッションを離れる
+
+Left click to include, right click to exclude
+== 左クリックで含める、右クリックで除外
 
 Left jump
 == 左ジャンプ
@@ -8920,6 +8992,12 @@ Literal
 
 Live director
 == ライブディレクター
+
+Live freeze
+== ライブフリーズ
+
+Live freeze/Unfreeze
+== ライブフリーズ/解除
 
 Live speedup label colors
 == 加速床ラベルの色をリアルタイムで変更
@@ -9242,14 +9320,29 @@ Manual Steam path is invalid; using automatic detection
 Manual target
 == 手動ターゲット
 
+Manual update proxy
+== 手動更新プロキシ
+
+Manual update proxy address; empty follows the system proxy
+== 手動更新プロキシのアドレス。空欄ならシステムプロキシに従います
+
 Map
 == マップ
 
 Map and environment
 == マップと環境
 
-Map browser difficulty category filter bitmask (bits 0-14, see map_vote_difficulty.h)
-== マップブラウザの難易度カテゴリフィルタのビットマスク（ビット 0-14、map_vote_difficulty.h 参照）
+Map browser boolean filter exclude bitmask (see browser_filter.h)
+== マップブラウザーのブールフィルター除外ビットマスク（browser_filter.h 参照）
+
+Map browser difficulty category exclude bitmask (bits 0-17, right-click filter chips)
+== マップブラウザーの難易度カテゴリ除外ビットマスク（ビット 0-17、フィルターチップを右クリック）
+
+Map browser difficulty category filter bitmask (bits 0-17, see map_vote_difficulty.h)
+== マップブラウザの難易度カテゴリフィルタのビットマスク（ビット 0-17、map_vote_difficulty.h 参照）
+
+Map browser difficulty star exclude bitmask (bits 1-5, right-click filter chips)
+== マップブラウザーの難易度星除外ビットマスク（ビット 1-5、フィルターチップを右クリック）
 
 Map browser difficulty star filter bitmask (bits 1-5)
 == マップブラウザーの難易度星フィルターのビットマスク（ビット 1-5）
@@ -9737,6 +9830,9 @@ Minutes on server before a player can call a map change vote (0 = disabled)
 Minutes to save replay on ESC menu
 == ESC メニューでリプレイを保存する分数
 
+Mirror
+== ミラー
+
 Misc
 == その他
 
@@ -9865,6 +9961,9 @@ Moved %d files to the new directory
 
 Movement
 == 移動
+
+Movement & abilities
+== 移動と能力
 
 Moves to the point with x/y-coordinates ii
 == x/y 座標 ii のポイントに移動
@@ -10301,6 +10400,9 @@ Ninja pickup
 Ninja slash
 == 忍者の斬撃
 
+Ninja/Remove ninja
+== 忍者/忍者を外す
+
 No
 == いいえ
 
@@ -10327,9 +10429,6 @@ No audio issues detected
 
 No buttons match your filter criteria
 == フィルター条件に一致するボタンがありません
-
-No cached replays. Search and download from Map replays.
-== キャッシュされたリプレイはありません。「マップのリプレイ」で検索してダウンロードできます。
 
 No callable peer found
 == 通話可能なピアが見つかりません
@@ -10513,6 +10612,9 @@ No preview
 
 No rank 1 replay was found for this map
 == このマップのランク1リプレイが見つかりません
+
+No Rank 1 replays cached yet. Search and download from the Rank 1 page.
+== キャッシュされた Rank 1 リプレイはまだありません。Rank 1 ページで検索してダウンロードできます。
 
 No reason given
 == 理由が指定されていません
@@ -10721,6 +10823,9 @@ Official
 Official community links
 == 公式コミュニティリンク
 
+Official GitHub
+== 公式 GitHub
+
 Official site: DDNet.org
 == 公式サイト: DDNet.org
 
@@ -10771,9 +10876,6 @@ Online
 
 Online friends
 == オンラインのフレンド
-
-Online Players
-== オンラインプレイヤー
 
 Only .wv files are supported right now.
 == 現在 .wv ファイルのみサポートされています。
@@ -11384,11 +11486,17 @@ Pet Skin:
 Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 == ペットは見た目だけの要素です。描画の負荷で動作が重い場合は無効にしてください。
 
+PF
+== PF
+
 Phrase
 == フレーズ
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == 「Stable」または「Preview」を選択し、「自動的に更新を確認」を有効または無効にしてから、「更新を確認」で更新パネルを開きます。
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== 「対象」を選び、武器・斬撃・フックの「適用範囲」を選択し、「輪郭と発光」をオンにしたうえで、「レンダリングプリセット」または「カスタマイズ」から「色」「輪郭」「流れ」を調整します。
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == プリセット色かカスタム色を選び、次にウェイトを標準か太字から選びます。
@@ -11912,6 +12020,15 @@ Position Y
 Position:
 == 位置：
 
+Practice HUD
+== 練習 HUD
+
+Practice menu
+== 練習メニュー
+
+Practice menu hidden entries bitmask
+== 練習メニュー非表示項目のビットマスク
+
 Practice mode can't be enabled in team 0 mode.
 == チーム 0 モードでは練習モードを有効にできません
 
@@ -12052,9 +12169,6 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == F2 を押してログイン後、change_map map_name を実行します
-
-Press window
-== 連打ウィンドウ
 
 Press your kill key %d times quickly to confirm
 == 自殺キーをすばやく %d 回押して確定
@@ -12710,8 +12824,14 @@ Random unfinished map
 Randomize player color (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag) example: 0011 = randomize skin and flag [number is position]
 == プレイヤーカラーをランダム化（0 = すべて、1 = ボディ、2 = 足、3 = スキン、4 = フラッグ）例：0011 = スキンとフラッグをランダム化 [数字は位置]
 
+Rank 1 demo already cached under 'Rank 1 replays': %s
+== Rank 1 リプレイは「Rank 1 replays」にキャッシュ済み：%s
+
 Rank 1 demo downloaded to '%s'
 == ランク1デモを '%s' にダウンロードしました
+
+Rank 1 replays
+== Rank 1 リプレイ
 
 Rank ghost loaded: %s, %s s. It follows your current run.
 == Rankゴーストを読み込みました：%s、%s 秒。現在の走行に追従します。
@@ -12784,9 +12904,6 @@ Rank ghost: the downloaded replay is not a valid demo
 
 Rank ghost: the replay has an invalid run range
 == Rankゴースト：リプレイの走行範囲が無効です
-
-Rank ghost: the replay list is empty or malformed
-== Rankゴースト：リプレイ一覧が空か壊れています
 
 Rank ghost: this replay has no playable tee
 == Rank 1 ゴースト: このリプレイには再生可能な Tee がありません
@@ -12886,6 +13003,9 @@ Record to a file
 
 Recorder FPS
 == 録画フレームレート
+
+Recording
+== 録画
 
 Red
 == 赤
@@ -13076,6 +13196,9 @@ Remove chat
 Remove clan name from list
 == リストからクラン名を削除
 
+Remove endless hook
+== 無限フックを解除
+
 Remove friend
 == フレンドを削除
 
@@ -13088,17 +13211,35 @@ Remove from history
 Remove from queue
 == キューから削除
 
+Remove grenade
+== グレネードを外す
+
+Remove infinite jump
+== 無限ジャンプを解除
+
 Remove Item
 == アイテムを削除
 
+Remove jetpack
+== ジェットパックを外す
+
+Remove laser
+== レーザーを外す
+
 Remove Logo
 == ロゴを削除
+
+Remove ninja
+== 忍者を外す
 
 Remove right to vote from player with client ID
 == クライアント ID を持つプレイヤーから投票権を削除
 
 Remove right to vote from player with IP address
 == IP アドレスを持つプレイヤーから投票権を削除
+
+Remove shotgun
+== ショットガンを外す
 
 Removed %s from friends
 == %s をフレンドから削除しました
@@ -13237,9 +13378,6 @@ Renders a live preview of the current chat appearance.
 
 Renders the demo that is currently playing into a video file. It runs as fast as the encoder allows instead of in real time, so a five-minute demo usually finishes in tens of seconds.
 == 再生中のデモを動画ファイルに書き出します。リアルタイムではなくエンコーダーの上限まで回すため、5分のデモは通常数十秒で終わります。
-
-Renders your frame rate in the top right
-== 右上にフレームレートを表示
 
 Repeat message
 == メッセージを繰り返す
@@ -13493,6 +13631,12 @@ Restart in x seconds (0 = abort)
 Restart the client
 == クライアントを再起動
 
+Restart to update automatically
+== 更新のため自動的に再起動
+
+Restart to update automatically is on · turn it off in Settings
+== 更新の自動再起動がオン · 設定でオフにできます
+
 Restarting. Please wait…
 == 再起動しています。お待ちください…
 
@@ -13547,6 +13691,9 @@ Retry remote stats
 Retrying…
 == 再試行中…
 
+Return to last teleport
+== 最後のテレポートに戻る
+
 Return to respawn point
 == リスポーン地点に戻る
 
@@ -13588,9 +13735,6 @@ Rewind / Fast forward
 
 Rewind practice world
 == 練習ワールドを巻き戻す
-
-Rifle
-== ライフル
 
 Rifle Laser Inner Color
 == ライフルレーザー内部色
@@ -13808,6 +13952,9 @@ Save player names in replay
 Save PNG copy
 == PNG コピーを保存
 
+Save practice ghost
+== 練習ゴーストを保存
+
 Save replay of best time per game
 == ゲームごとのベストタイムのリプレイを保存
 
@@ -13840,6 +13987,9 @@ Save the current team
 
 Save the file first
 == 先にファイルを保存してください
+
+Save the line you just ran as a practice ghost group.
+== 今走ったラインを練習ゴーストグループとして保存します。
 
 Save the team as %s
 == チームを %s として保存
@@ -14201,12 +14351,6 @@ Self and friends
 Self only
 == 自分のみ
 
-Self-kill off
-== 自殺を無効化
-
-Self-kill on
-== 自殺を有効化
-
 Self-kill protection disabled
 == 自殺保護を無効にしました
 
@@ -14311,6 +14455,9 @@ Server browser content column order (comma separated ids: community,name,map,dif
 
 Server browser exclude string
 == サーバーブラウザ除外文字列
+
+Server browser filter presets (JSON)
+== サーバーブラウザーのフィルタープリセット（JSON）
 
 Server browser filter string
 == サーバーブラウザフィルター文字列
@@ -14458,6 +14605,9 @@ Set team for a player (spectators = -1, game = 0)
 
 Set the missing clip points before exporting.
 == 出力前に未設定の編集点を指定してください。
+
+Set the trigger key and drag or click entries between the two pools to include or hide them. Paired commands such as solo enter/exit share one switchable entry whose label follows the current state.
+== トリガーキーを設定し、二つのプール間で項目をドラッグまたはクリックして表示/非表示を切り替えます。ソロモードの入退場など対になるコマンドは一つの切り替え項目を共有し、ラベルは現在の状態に追従します。
 
 Set timeout protection code s
 == タイムアウト保護コード s を設定
@@ -14614,6 +14764,9 @@ Shotgun Laser Outline Color
 
 Shotgun laser outline color
 == ショットガンレーザー輪郭色
+
+Shotgun/Remove shotgun
+== ショットガン/ショットガンを外す
 
 Show %s group
 == %s グループを表示
@@ -14813,9 +14966,6 @@ Show default flag in scoreboard
 Show default mod rules.
 == デフォルトの MOD ルールを表示
 
-Show direction key indicators above rank ghost members in view mode
-== 閲覧モードでランクゴーストのメンバー上方に方向キー表示を出す
-
 Show dotted map route debug
 == マップの点線ルートデバッグを表示
 
@@ -14956,9 +15106,6 @@ Show generated skin outline for other tees
 
 Show ghost
 == ゴーストを表示
-
-Show ghost direction
-== ゴーストの向きを表示
 
 Show Gores ahead/behind Tee panel
 == Gores の前後 Tee パネルを表示
@@ -17147,6 +17294,9 @@ Teleport tile outline width
 Teleport to cursor
 == カーソル位置にテレポート
 
+Teleport to finish
+== ゴールへテレポート
+
 Teleport yourself out of freeze if auto rescue mode is enabled, otherwise it will set position for rescuing if grounded and teleport you out of freeze if not (use sv_rescue 1 to enable this feature)
 == 自動レスキューモードが有効な場合はフリーズからテレポートアウト。無効な場合は接地時にレスキュー位置を設定し、非接地時はフリーズからテレポートアウト（sv_rescue 1 でこの機能を有効化）
 
@@ -17335,6 +17485,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 
 The FPS at which the recorder should record replay.
 == レコーダーがリプレイを録画する FPS
+
+The hidden list is stored in qm_practice_menu_hidden and applies to both practice and fast practice.
+== 非表示リストは qm_practice_menu_hidden に保存され、通常練習と高速練習の両方に適用されます。
 
 The identity menu is full.
 == IDメニューがいっぱいです。
@@ -17753,9 +17906,6 @@ Title bob wavelength in pixels
 Title color
 == タイトル色
 
-Title display
-== 称号表示
-
 Title light sweep speed in 1/100 row per second (0 = off)
 == タイトルの光の走査速度（毎秒 1/100 行、0 = 無効）
 
@@ -17876,6 +18026,9 @@ Toggle microphone mute
 Toggle or set the switch on or off for the specified time (or indefinitely by default)
 == 指定した時間（デフォルトでは無期限）スイッチをオン/オフに切り替えまたは設定
 
+Toggle practice timer
+== 練習タイマーを切り替え
+
 Toggle receiving whispers
 == ウィスパーの受信を切り替え
 
@@ -17975,9 +18128,6 @@ Toolbox page
 Tools
 == ツール
 
-Tooltip preview
-== ツールチップのプレビュー
-
 Tooltips
 == ツールチップ
 
@@ -18014,8 +18164,8 @@ Total points
 Total: %d save(s)
 == 合計: %d 個のセーブ
 
-Trace movement and cursor input to the first affected present
-== 移動とカーソルの入力を、最初に反映されるフレームの表示まで追跡
+Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)
+== 入力から画面表示までを追跡（1）。起動時に 2 に設定すると Vulkan の GPU タイムスタンプも記録
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 測定: trace の整合性を保つためコマンド記録を単一スレッドに強制
@@ -18191,8 +18341,8 @@ Tuning parameter
 Turn it off to play normally; the switch applies immediately without restarting the client.
 == 無効にすると通常どおりプレイできます。クライアントの再起動は不要で、すぐに反映されます。
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== 「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー上のすべての Tee が非表示になります。オンのときは不透明度スライダーで見え方を調整できます。「コントロール」の「高速プラクティス」で練習メニューのコマンドにキーを割り当てられます。
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the practice menu key and the commands from the practice menu.
+== 「メインワールドのゴーストを表示」をオフにすると、他のプレイヤーを含むサーバー上のすべての Tee が非表示になります。オンにすると、不透明度スライダーで表示の濃さを調整できます。「操作設定」で「高速練習」を開き、練習メニューキーと練習メニューのコマンドをバインドできます。
 
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == 受信メッセージの自動翻訳をオンにし、翻訳サービスを選び、受信メッセージの翻訳先を設定してからテスト翻訳を押します。
@@ -18473,6 +18623,9 @@ Underscore: a line under the character that follows
 Undo deep freeze
 == ディープフリーズを解除
 
+Undo live freeze
+== ライブフリーズを解除
+
 Unexpected map upload response.
 == マップのアップロードに対する応答が不正です。
 
@@ -18662,6 +18815,9 @@ Update channel
 Update channel: -1 follow the installed build, 0 stable, 1 preview
 == 更新チャンネル: -1 はインストール済みビルドに従う、0 は安定版、1 はプレビュー版
 
+Update download source: 0 automatic, 1 official GitHub, 2 mirror
+== 更新のダウンロード元: 0 自動、1 公式 GitHub、2 ミラー
+
 Update failed
 == 更新に失敗しました
 
@@ -18679,6 +18835,9 @@ Update or add a specific war group
 
 Update ready to install
 == 更新をインストールできます
+
+Update source
+== 更新元
 
 Update sources are temporarily unavailable
 == 更新元は一時的に利用できません
@@ -18749,6 +18908,9 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == ローカル時刻に 12 時間制を使用
 
+Use a proxy for update downloads
+== 更新のダウンロードにプロキシを使用
+
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 代替アンチピングスムージングを使用、cl_antiping_smooth とは互換性なし
 
@@ -18769,9 +18931,6 @@ Use current map as background
 
 Use current name
 == 現在の名前を使用
-
-Use current skin and colors
-== 現在のスキンと色を使用
 
 Use custom chat bubble colors
 == チャット吹き出しにカスタムカラーを使用
@@ -18850,6 +19009,9 @@ Use pre-input to predict other players for more accurate input prediction
 
 Use procedural ring pipeline
 == 手続き的リングパイプラインを使用
+
+Use proxy for updates
+== 更新にプロキシを使用
 
 Use public word filter
 == 共有NGワードを使用
@@ -19630,6 +19792,9 @@ Word list must be UTF-8 text without NUL characters.
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == キャプチャしたフレームをエンコーダーのピクセル形式へ変換するワーカースレッド数。多くの CPU では 2〜4 で十分で、エンコーダーが速い場合のみ増やす意味があります。
+
+World & teleport
+== ワールドとテレポート
 
 World lyrics
 == ワールド内の歌詞
@@ -20456,14 +20621,6 @@ Block
 == ブロック
 
 [Self-kill protection]
-Only client-initiated K / kill is affected; server commands and map deaths are not.
-== クライアント側の K / kill のみが対象で、サーバーコマンドやマップ内の死亡には影響しません。
-
-[Self-kill protection]
-Press kill 3 times within the window to confirm; the count resets when the window expires.
-== ウィンドウ内で kill を3回押すと確定します。時間切れでカウントはリセットされます。
-
-[Self-kill protection]
 Self-kill protection: off
 == 自殺保護：オフ
 
@@ -20474,10 +20631,6 @@ Self-kill protection: on
 [Self-kill protection]
 Toggle: Self-kill protection
 == 切り替え：自殺保護
-
-[Self-kill protection]
-Triple press
-== 3回押し
 
 [Settings tab]
 Gameplay

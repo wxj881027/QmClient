@@ -668,6 +668,9 @@ Add keyframe
 Add latency for antiping (0 to disable)
 == 안티핑 지연 추가 (0은 비활성화)
 
+Add marker
+== 마커 추가
+
 Add one
 == 하나 추가
 
@@ -725,9 +728,6 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == 특정 전쟁 항목 추가
 
-Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
-== 무기, 훅, 파티클, 커서에 외곽선, 발광 또는 모션 블러 효과를 더합니다.
-
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == 이름표 글자에 테두리, 그라데이션, 무지개, 발광 효과를 넣고 플레이, 관전, demo에 각각 범위를 정합니다.
 
@@ -739,6 +739,9 @@ Adds dummy key, hammer, control and copy status to the HUD, plus your own bind s
 
 Adds HUD lines for alive time, rescue and freeze counts and hook left/right ratio, plus a map progress bar.
 == 생존 시간, 구조 및 동결 횟수, 훅 좌우 비율의 HUD 줄과 맵 진행 막대를 추가합니다.
+
+Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain.
+== 무기, 파티클, 포인터, 훅 체인에 윤곽선, 외부 발광, 모션 블러, 흐르는 색상을 추가합니다.
 
 Adds point lookup, an after-death scoreboard, scrolling for crowded servers and a name filter to the scoreboard.
 == 스코어보드에 점수 확인, 사망 후 표시, 사람이 많은 서버를 위한 스크롤, 이름 필터를 추가합니다.
@@ -938,9 +941,6 @@ Allow voting to move players to spectators
 Allow voting to pause players (instead of moving to spectators)
 == 플레이어 일시 정지 투표 허용 (관전자 이동 대신)
 
-Allows maps to render with more detail
-== 맵을 더 자세하게 렌더링할 수 있도록 합니다.
-
 Alpha
 == 알파
 
@@ -1099,6 +1099,9 @@ Apple
 
 Apple capsule
 == Apple 캡슐
+
+Application scope
+== 적용 범위
 
 Applied to %d same-family part(s).
 == 동일 계열 부품 %d개에 적용되었습니다.
@@ -1795,9 +1798,6 @@ Bar: a thin vertical line between characters
 
 Base path for HTTPS map download URLs to clients
 == 클라이언트에 HTTPS 맵 다운로드 URL을 제공하기 위한 기본 경로
-
-Base prediction margin
-== 기본 예측 여유
 
 Basic
 == 기본
@@ -2597,9 +2597,6 @@ Choose a profile
 Choose a screen position and font size, then check the preview card for wrapping.
 == 화면 위치와 글꼴 크기를 고른 뒤 미리 보기 카드에서 줄바꿈을 확인하세요.
 
-Choose a target and turn on the effects you want. Each target keeps its own settings.
-== 대상을 선택하고 원하는 효과를 켜세요. 설정은 대상별로 저장됩니다.
-
 Choose a target, then set its color; entity lasers can follow team colors.
 == 대상을 고르고 색상을 지정하세요. 엔티티 레이저는 팀 색상을 따르게 할 수 있습니다.
 
@@ -2620,9 +2617,6 @@ Choose default eyes when joining a server
 
 Choose export name first.
 == 내보내기 이름을 먼저 입력하세요.
-
-Choose flag
-== 국기 선택
 
 Choose folder
 == 폴더 선택
@@ -2950,6 +2944,9 @@ Collapse settings sidebar to an icon-only rail
 
 Collapse sidebar
 == 사이드바 접기
+
+Collapse the server browser communities filter card
+== 서버 브라우저 커뮤니티 필터 카드 접기
 
 Collect CP %d before teleporting
 == 텔레포트 전에 CP %d에 닿으세요
@@ -3677,6 +3674,9 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == 설정 패키지를 저장할 수 없습니다.
 
+Could not save preset. Filter text is invalid or preset storage is full.
+== 프리셋을 저장할 수 없습니다. 필터 텍스트가 잘못되었거나 프리셋 저장 공간이 가득 찼습니다.
+
 Could not save title credential
 == 칭호 인증 정보를 저장할 수 없습니다
 
@@ -3920,6 +3920,9 @@ Customize the position jump hint
 Customize vote display and interaction
 == Customize vote display and interaction
 
+Customizes the practice menu HUD and its trigger key. Normal practice shows the common entries; fast practice adds its own entries.
+== 연습 메뉴 HUD와 트리거 키를 사용자 지정합니다. 일반 연습에는 공통 항목이 표시되고, 빠른 연습에는 전용 항목이 추가됩니다.
+
 Custom…
 == 사용자 지정…
 
@@ -4130,6 +4133,9 @@ Deep freeze tile outline color
 Deep freeze tile outline width
 == 깊은 동결 타일 외곽선 두께
 
+Deep freeze/Unfreeze
+== 깊은 프리즈/해제
+
 Deep unfreeze
 == 깊은 해동
 
@@ -4142,8 +4148,8 @@ Deep unfreeze tile outline color
 Deep unfreeze tile outline width
 == 깊은 해동 타일 외곽선 두께
 
-Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom)
-== 딥플라이 모드 (0=일반, 1=DF, 2=HDF, 3=사용자 정의)
+Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom, 4=PF)
+== 딥플라이 모드 (0=일반, 1=DF, 2=HDF, 3=사용자 정의, 4=PF)
 
 DeepL API
 == DeepL API
@@ -4261,9 +4267,6 @@ Delete folder
 
 Delete group
 == 그룹 삭제
-
-Delete identity
-== ID 삭제
 
 Delete screenshot
 == 스크린샷 삭제
@@ -4456,6 +4459,9 @@ Disable clipping
 
 Disable fast practice mode
 == 빠른 연습 모드 끄기
+
+Disable invincibility
+== 무적 비활성화
 
 Disabled
 == 비활성화됨
@@ -4655,6 +4661,9 @@ Download
 Download "%s"?
 == "%s"을(를) 다운로드할까요?
 
+Download available client updates automatically
+== 사용 가능한 클라이언트 업데이트 자동 다운로드
+
 Download community skins
 == 커뮤니티 스킨 다운로드
 
@@ -4681,6 +4690,12 @@ Download the rank 1 demo for this map
 
 Download update
 == 업데이트 다운로드
+
+Download updates automatically
+== 업데이트 자동 다운로드
+
+Download updates automatically is on · turn it off in Settings
+== 자동 업데이트 다운로드 켜짐 · 설정에서 끌 수 있습니다
 
 Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.
 == 다운로드 검증이 완료되었습니다. '종료 후 설치'를 누르면 현재 버전을 교체하며 설정은 유지됩니다. '나중에'를 선택하면 클라이언트를 종료할 때 설치됩니다.
@@ -5180,9 +5195,6 @@ Edit camera
 Edit color
 == 색상 편집
 
-Edit Entry
-== 항목 편집
-
 Edit exceeds the 64 KiB limit by %zu bytes.
 == 편집 결과가 64 KiB 제한을 %zu바이트 초과합니다.
 
@@ -5284,6 +5296,9 @@ Empty lyrics received. Retrying…
 
 Empty slots still take space, so clear the ones you no longer use.
 == 빈 슬롯도 자리를 차지하니, 더 쓰지 않는 슬롯은 비워 두세요.
+
+Empty uses system proxy; e.g. http://127.0.0.1:7890
+== 비워 두면 시스템 프록시를 사용합니다. 예: http://127.0.0.1:7890
 
 enable
 == 활성화
@@ -5426,6 +5441,9 @@ Enable each element, then set its position and size; the HUD draws on top of the
 Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 == 이모트 눈 활성화? 1=활성화, 0=비활성화, -1=비활성화
 
+Enable endless hook
+== 무한 훅 활성화
+
 Enable enhanced laser effect (glow + pulse animation)
 == 강화 레이저 효과 활성화 (광선 + 펄스 애니메이션)
 
@@ -5494,6 +5512,12 @@ Enable IME border
 
 Enable in-game touch controls
 == 게임 내 터치 컨트롤 활성화
+
+Enable infinite jump
+== 무한 점프 활성화
+
+Enable invincibility
+== 무적 활성화
 
 Enable Jelly Tee
 == 젤리 티 활성화
@@ -5726,6 +5750,9 @@ Enable Zen mode
 Enable/disable infinite hook.
 == 무한 갈고리 활성화/비활성화
 
+Enable/Disable invincibility
+== 무적 활성화/비활성화
+
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 == 쿼드 정렬 활성화/비활성화. 활성화 시 빨간 선이 이동하는 쿼드/포인트가 다른 것에 정렬 및 스냅되는 방식을 표시
 
@@ -5756,9 +5783,6 @@ End bounce
 End marker of replay slice
 == 리플레이 슬라이스의 끝 마커
 
-Endless hook
-== 무한 갈고리
-
 Endless hook has been activated
 == 무한 갈고리가 활성화되었습니다
 
@@ -5770,6 +5794,9 @@ Endless hook indicator
 
 Endless hook indicator style (0=infinity symbol, 1=rainbow ring)
 == 무한 훅 표시 스타일 (0=무한 기호, 1=무지개 링)
+
+Endless hook/Remove endless hook
+== 무한 훅/무한 훅 제거
 
 Endpoint
 == 엔드포인트
@@ -5836,6 +5863,12 @@ Enter Username
 
 Enter your sponsor code
 == 배포받은 인증 코드를 입력하세요
+
+Enter/Exit fast practice
+== 빠른 연습 시작/종료
+
+Enter/Exit solo mode
+== 솔로 모드 들어가기/나가기
 
 Entities
 == 엔티티
@@ -5968,6 +6001,9 @@ Exchange (ProRes 422 HQ / MOV)
 
 Exclude
 == 제외
+
+Excluded from practice menu
+== 연습 메뉴 제외
 
 Execs itself
 == 자신을 exec
@@ -6383,6 +6419,9 @@ Filter out servers without friends
 Filter out spectators from player count
 == 플레이어 수에서 관전자 제외
 
+Filter presets
+== 필터 프리셋
+
 Filter sensitive words
 == 내장 목록으로 민감한 단어 필터링
 
@@ -6617,9 +6656,6 @@ Font weight:
 Fonts without CJK glyphs show fallback squares for Chinese text.
 == CJK 글리프가 없는 글꼴은 중국어 텍스트가 대체 사각형으로 표시됩니다.
 
-For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
-== 훅 끝이 잘 보이지 않으면 블러 노출 시간을 줄이거나 발광 강도를 낮추세요.
-
 for Gores
 == for Gores
 
@@ -6659,11 +6695,14 @@ FPM
 FPS
 == FPS
 
+FPS curve
+== FPS 곡선
+
 FPS only
 == FPS만
 
-FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== FPS 패널 내용: 0 FPS만, 1 프레임 시간, 2 네트워크 및 프레임 시간, 3 메인 스레드 시간
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time, 4 FPS curve
+== FPS 패널 내용: 0 FPS만, 1 프레임 시간, 2 네트워크 및 프레임 시간, 3 메인 스레드 시간, 4 FPS 곡선
 
 Fraction of players needed to pass a vote
 == 투표 통과에 필요한 플레이어 비율
@@ -6947,6 +6986,9 @@ Gently follow the camera
 Get all weapons
 == 모든 무기 얻기
 
+Get/Remove all weapons
+== 모든 무기 얻기/제거
+
 Getting game info
 == 게임 정보를 가져오는 중
 
@@ -7024,6 +7066,12 @@ Gives you endless hook
 
 Gives you infinite jump
 == 무한 점프를 줍니다
+
+Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged.
+== 글린트는 내 클라이언트에서만 렌더링되므로 다른 플레이어에게는 보이지 않으며 서버 게임플레이도 바뀌지 않습니다.
+
+Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All
+== 글린트 대상 범위: 0=본체, 1=더미, 2=다른 사람, 3=전체
 
 Glitch
 == 글리치
@@ -7228,6 +7276,9 @@ Grenade launch
 
 Grenade pickup
 == 유탄발사기 획득
+
+Grenade/Remove grenade
+== 유탄/유탄 제거
 
 Ground jump
 == 지상 점프
@@ -7610,6 +7661,9 @@ Hold still
 Hold the wheel key to see the selection move; release it to run the highlighted slot.
 == 휠 키를 누르고 있으면 선택이 움직이고, 놓으면 강조된 슬롯이 실행됩니다.
 
+Hold to open the practice menu. Fast practice is a superset of the common practice entries.
+== 길게 눌러 연습 메뉴를 엽니다. 빠른 연습은 일반 연습의 공통 항목을 모두 포함합니다.
+
 Hook
 == 갈고리
 
@@ -7979,6 +8033,9 @@ Include Team 0 in the Gores team drown board
 Include the in-game HUD in the recording.
 == 녹화에 게임 내 HUD를 포함합니다.
 
+Included in practice menu
+== 연습 메뉴 포함
+
 Incoming auto-translation mode (0=Only translate when not in target language, 1=Always translate)
 == 수신 메시지 자동 번역 모드 (0=대상 언어가 아닐 때만 번역, 1=항상 번역)
 
@@ -8035,6 +8092,9 @@ Infinite extension
 
 Infinite hook for super players on/off.
 == 슈퍼 플레이어용 무한 갈고리 켜기/끄기
+
+Infinite jump/Remove infinite jump
+== 무한 점프/무한 점프 제거
 
 Infinity symbol
 == 무한 기호
@@ -8113,6 +8173,9 @@ Insane
 
 Install a downloaded update when the client exits
 == 클라이언트 종료 시 다운로드한 업데이트 설치
+
+Install and restart automatically when an update is ready
+== 업데이트가 준비되면 자동으로 설치하고 다시 시작
 
 Install downloaded updates when quitting
 == 종료할 때 다운로드한 업데이트 설치
@@ -8318,6 +8381,9 @@ Jelly strength
 Jetpack
 == 제트팩
 
+Jetpack/Remove jetpack
+== 제트팩/제트팩 제거
+
 Join
 == 참가
 
@@ -8507,8 +8573,8 @@ Keys for your second tee: switching to it, making it jump, fire or hook, and cop
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == 채팅, 팀 채팅, 채팅 명령어를 여는 키와 음성 채팅, 마지막 문장 반복 키입니다.
 
-Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
-== 내장 바인드 메뉴인 아이덴티티, 채팅, 에셋, 사용자 정의를 여는 키를 각각 설정합니다.
+Keys that open each built-in bind menu preset: identity, chat, assets, custom, and the practice menu.
+== 내장 바인드 메뉴 프리셋을 여는 키: 아이덴티티, 채팅, 에셋, 사용자 지정, 연습 메뉴.
 
 Keys that select each weapon and step to the next or previous one.
 == 각 무기를 고르는 키와 다음 또는 이전 무기로 넘어가는 키입니다.
@@ -8633,6 +8699,9 @@ Laser Size/Thickness (percentage, 100=default)
 Laser style
 == 레이저 스타일
 
+Laser/Remove laser
+== 레이저/레이저 제거
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == 자신이 쏜 레이저도 자신에게 명중하며 반사 지점 쪽으로 끌어당깁니다 (DDRace Beta 와 유사)
 
@@ -8743,6 +8812,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 
 Leave the pose session
 == 포즈 세션 나가기
+
+Left click to include, right click to exclude
+== 왼쪽 클릭으로 포함, 오른쪽 클릭으로 제외
 
 Left jump
 == 왼쪽 점프
@@ -8920,6 +8992,12 @@ Literal
 
 Live director
 == 라이브 디렉터
+
+Live freeze
+== 라이브 프리즈
+
+Live freeze/Unfreeze
+== 라이브 프리즈/해제
 
 Live speedup label colors
 == 가속 타일 라벨 색상 실시간 변경
@@ -9242,14 +9320,29 @@ Manual Steam path is invalid; using automatic detection
 Manual target
 == 수동 대상
 
+Manual update proxy
+== 수동 업데이트 프록시
+
+Manual update proxy address; empty follows the system proxy
+== 수동 업데이트 프록시 주소입니다. 비워 두면 시스템 프록시를 따릅니다
+
 Map
 == 맵
 
 Map and environment
 == 맵 및 환경
 
-Map browser difficulty category filter bitmask (bits 0-14, see map_vote_difficulty.h)
-== 맵 브라우저 난이도 카테고리 필터 비트마스크 (비트 0-14, map_vote_difficulty.h 참고)
+Map browser boolean filter exclude bitmask (see browser_filter.h)
+== 맵 브라우저 불리언 필터 제외 비트마스크 (browser_filter.h 참고)
+
+Map browser difficulty category exclude bitmask (bits 0-17, right-click filter chips)
+== 맵 브라우저 난이도 카테고리 제외 비트마스크 (비트 0-17, 필터 칩 우클릭)
+
+Map browser difficulty category filter bitmask (bits 0-17, see map_vote_difficulty.h)
+== 맵 브라우저 난이도 카테고리 필터 비트마스크 (비트 0-17, map_vote_difficulty.h 참고)
+
+Map browser difficulty star exclude bitmask (bits 1-5, right-click filter chips)
+== 맵 브라우저 난이도 별 제외 비트마스크 (비트 1-5, 필터 칩 우클릭)
 
 Map browser difficulty star filter bitmask (bits 1-5)
 == 맵 브라우저 난이도 별 필터 비트마스크 (비트 1-5)
@@ -9737,6 +9830,9 @@ Minutes on server before a player can call a map change vote (0 = disabled)
 Minutes to save replay on ESC menu
 == ESC 메뉴에서 리플레이를 저장하는 시간 (분)
 
+Mirror
+== 미러
+
 Misc
 == 기타
 
@@ -9865,6 +9961,9 @@ Moved %d files to the new directory
 
 Movement
 == 이동
+
+Movement & abilities
+== 이동 및 능력
 
 Moves to the point with x/y-coordinates ii
 == x/y 좌표 ii 의 지점으로 이동
@@ -10301,6 +10400,9 @@ Ninja pickup
 Ninja slash
 == 닌자 베기
 
+Ninja/Remove ninja
+== 닌자/닌자 제거
+
 No
 == 아니요
 
@@ -10327,9 +10429,6 @@ No audio issues detected
 
 No buttons match your filter criteria
 == 필터 조건에 맞는 버튼이 없습니다
-
-No cached replays. Search and download from Map replays.
-== 캐시된 리플레이가 없습니다. 맵 리플레이에서 검색하고 다운로드하세요.
 
 No callable peer found
 == 통화 가능한 상대 없음
@@ -10513,6 +10612,9 @@ No preview
 
 No rank 1 replay was found for this map
 == 이 맵의 랭크 1 리플레이를 찾을 수 없습니다
+
+No Rank 1 replays cached yet. Search and download from the Rank 1 page.
+== 캐시된 Rank 1 리플레이가 아직 없습니다. Rank 1 페이지에서 검색하여 다운로드할 수 있습니다.
 
 No reason given
 == 사유가 지정되지 않았습니다
@@ -10721,6 +10823,9 @@ Official
 Official community links
 == 공식 커뮤니티 링크
 
+Official GitHub
+== 공식 GitHub
+
 Official site: DDNet.org
 == 공식 사이트: DDNet.org
 
@@ -10771,9 +10876,6 @@ Online
 
 Online friends
 == 온라인 친구
-
-Online Players
-== 온라인 플레이어
 
 Only .wv files are supported right now.
 == 현재 .wv 파일만 지원됩니다.
@@ -11384,11 +11486,17 @@ Pet Skin:
 Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 == 펫은 순전히 꾸미기용입니다. 추가 렌더링으로 성능이 떨어지면 끄세요.
 
+PF
+== PF
+
 Phrase
 == 문구
 
 Pick "Stable" or "Preview", enable or disable "Check for updates automatically", then use "Check for updates" to open the update panel.
 == "Stable" 또는 "Preview"를 선택하고 "자동으로 업데이트 확인"을 켜거나 끈 다음 "업데이트 확인"으로 업데이트 패널을 여세요.
+
+Pick a "Target", choose an "Application scope" for weapons, slashes and hooks, turn on "Outline and glow", then use "Render preset" or "Personal adjustments" to tune "Color", "Outline" and "Flow".
+== "대상"을 선택하고 무기, 참격, 훅의 "적용 범위"를 고른 뒤 "윤곽선 및 발광"을 켜고, "렌더링 프리셋" 또는 "개인 설정"에서 "색상", "윤곽선", "빛 흐름"을 조정하세요.
 
 Pick a color preset or a custom color, then choose regular or bold weight.
 == 프리셋 색상이나 사용자 지정 색상을 고른 다음 보통 또는 굵게를 선택하세요.
@@ -11912,6 +12020,15 @@ Position Y
 Position:
 == 위치:
 
+Practice HUD
+== 연습 HUD
+
+Practice menu
+== 연습 메뉴
+
+Practice menu hidden entries bitmask
+== 연습 메뉴 숨김 항목 비트마스크
+
 Practice mode can't be enabled in team 0 mode.
 == 팀 0 모드에서는 연습 모드를 활성화할 수 없습니다
 
@@ -12052,9 +12169,6 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == F2를 눌러 로그인한 후 change_map map_name을 입력하세요
-
-Press window
-== 연속 입력 시간
 
 Press your kill key %d times quickly to confirm
 == 자살 키를 빠르게 %d번 눌러 확인하세요
@@ -12710,8 +12824,14 @@ Random unfinished map
 Randomize player color (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag) example: 0011 = randomize skin and flag [number is position]
 == 플레이어 색상 무작위화 (0 = 전체, 1 = 몸, 2 = 발, 3 = 스킨, 4 = 깃발) 예: 0011 = 스킨과 깃발 무작위화 [숫자는 위치]
 
+Rank 1 demo already cached under 'Rank 1 replays': %s
+== Rank 1 리플레이가 'Rank 1 replays'에 이미 캐시됨: %s
+
 Rank 1 demo downloaded to '%s'
 == 랭크 1 데모가 '%s'에 다운로드되었습니다
+
+Rank 1 replays
+== Rank 1 리플레이
 
 Rank ghost loaded: %s, %s s. It follows your current run.
 == Rank 고스트를 불러왔습니다: %s, %s초. 현재 주행을 따라갑니다.
@@ -12784,9 +12904,6 @@ Rank ghost: the downloaded replay is not a valid demo
 
 Rank ghost: the replay has an invalid run range
 == Rank 고스트: 리플레이의 주행 구간이 유효하지 않습니다
-
-Rank ghost: the replay list is empty or malformed
-== Rank 고스트: 리플레이 목록이 비어 있거나 손상되었습니다
 
 Rank ghost: this replay has no playable tee
 == Rank 1 고스트: 이 리플레이에는 재생 가능한 Tee가 없습니다
@@ -12886,6 +13003,9 @@ Record to a file
 
 Recorder FPS
 == 녹화 FPS
+
+Recording
+== 녹화
 
 Red
 == 빨간색
@@ -13076,6 +13196,9 @@ Remove chat
 Remove clan name from list
 == 목록에서 클랜 이름 제거
 
+Remove endless hook
+== 무한 훅 제거
+
 Remove friend
 == 친구 삭제
 
@@ -13088,17 +13211,35 @@ Remove from history
 Remove from queue
 == 대기열에서 제거
 
+Remove grenade
+== 유탄 제거
+
+Remove infinite jump
+== 무한 점프 제거
+
 Remove Item
 == 항목 제거
 
+Remove jetpack
+== 제트팩 제거
+
+Remove laser
+== 레이저 제거
+
 Remove Logo
 == 로고 제거
+
+Remove ninja
+== 닌자 제거
 
 Remove right to vote from player with client ID
 == 클라이언트 ID를 가진 플레이어의 투표권 제거
 
 Remove right to vote from player with IP address
 == IP 주소를 가진 플레이어의 투표권 제거
+
+Remove shotgun
+== 산탄총 제거
 
 Removed %s from friends
 == %s 님을 친구에서 제거했습니다
@@ -13237,9 +13378,6 @@ Renders a live preview of the current chat appearance.
 
 Renders the demo that is currently playing into a video file. It runs as fast as the encoder allows instead of in real time, so a five-minute demo usually finishes in tens of seconds.
 == 재생 중인 데모를 동영상 파일로 렌더링합니다. 실시간이 아니라 인코더가 허용하는 만큼 빠르게 돌아가므로 5분짜리 데모도 보통 수십 초면 끝납니다.
-
-Renders your frame rate in the top right
-== 오른쪽 상단에 프레임 속도를 표시합니다
 
 Repeat message
 == 메시지 반복
@@ -13493,6 +13631,12 @@ Restart in x seconds (0 = abort)
 Restart the client
 == 클라이언트 재시작
 
+Restart to update automatically
+== 업데이트를 위해 자동으로 다시 시작
+
+Restart to update automatically is on · turn it off in Settings
+== 자동 업데이트 재시작 켜짐 · 설정에서 끌 수 있습니다
+
 Restarting. Please wait…
 == 재시작 중입니다. 잠시 기다려 주세요…
 
@@ -13547,6 +13691,9 @@ Retry remote stats
 Retrying…
 == 재시도 중…
 
+Return to last teleport
+== 마지막 텔레포트로 돌아가기
+
 Return to respawn point
 == 리스폰 지점으로 돌아가기
 
@@ -13588,9 +13735,6 @@ Rewind / Fast forward
 
 Rewind practice world
 == 연습 세계 되돌리기
-
-Rifle
-== 라이플
 
 Rifle Laser Inner Color
 == 라이플 레이저 내부 색상
@@ -13808,6 +13952,9 @@ Save player names in replay
 Save PNG copy
 == PNG 사본 저장
 
+Save practice ghost
+== 연습 고스트 저장
+
 Save replay of best time per game
 == 게임당 최고 기록의 리플레이 저장
 
@@ -13840,6 +13987,9 @@ Save the current team
 
 Save the file first
 == 먼저 파일을 저장하세요
+
+Save the line you just ran as a practice ghost group.
+== 방금 달린 경로를 연습 고스트 그룹으로 저장합니다.
 
 Save the team as %s
 == 팀을 %s(으)로 저장
@@ -14201,12 +14351,6 @@ Self and friends
 Self only
 == 자신만
 
-Self-kill off
-== 자살 끄기
-
-Self-kill on
-== 자살 켜기
-
 Self-kill protection disabled
 == 자살 보호가 꺼졌습니다
 
@@ -14311,6 +14455,9 @@ Server browser content column order (comma separated ids: community,name,map,dif
 
 Server browser exclude string
 == 서버 브라우저 제외 문자열
+
+Server browser filter presets (JSON)
+== 서버 브라우저 필터 프리셋 (JSON)
 
 Server browser filter string
 == 서버 브라우저 필터 문자열
@@ -14458,6 +14605,9 @@ Set team for a player (spectators = -1, game = 0)
 
 Set the missing clip points before exporting.
 == 내보내기 전에 누락된 클립 지점을 설정하세요.
+
+Set the trigger key and drag or click entries between the two pools to include or hide them. Paired commands such as solo enter/exit share one switchable entry whose label follows the current state.
+== 트리거 키를 설정하고 두 풀 사이에서 항목을 드래그하거나 클릭하여 포함 또는 숨김을 전환합니다. 솔로 모드 진입/탈퇴처럼 짝을 이루는 명령은 하나의 전환 항목을 공유하며 이름은 현재 상태를 따릅니다.
 
 Set timeout protection code s
 == 타임아웃 보호 코드 s 설정
@@ -14614,6 +14764,9 @@ Shotgun Laser Outline Color
 
 Shotgun laser outline color
 == 산탄총 레이저 외곽선 색상
+
+Shotgun/Remove shotgun
+== 산탄총/산탄총 제거
 
 Show %s group
 == %s 그룹 표시
@@ -14813,9 +14966,6 @@ Show default flag in scoreboard
 Show default mod rules.
 == 기본 모드 규칙 표시
 
-Show direction key indicators above rank ghost members in view mode
-== 보기 모드에서 랭크 고스트 멤버 위에 방향 키 표시를 표시
-
 Show dotted map route debug
 == 맵 점선 경로 디버그 표시
 
@@ -14956,9 +15106,6 @@ Show generated skin outline for other tees
 
 Show ghost
 == 고스트 표시
-
-Show ghost direction
-== 고스트 방향 표시
 
 Show Gores ahead/behind Tee panel
 == Gores 앞뒤 Tee 패널 표시
@@ -17147,6 +17294,9 @@ Teleport tile outline width
 Teleport to cursor
 == 커서 위치로 순간이동
 
+Teleport to finish
+== 결승 지점으로 텔레포트
+
 Teleport yourself out of freeze if auto rescue mode is enabled, otherwise it will set position for rescuing if grounded and teleport you out of freeze if not (use sv_rescue 1 to enable this feature)
 == 자동 구조 모드가 활성화된 경우 동결 상태에서 순간이동합니다. 그렇지 않은 경우, 땅에 닿았을 때 구조 위치를 설정하고 닿지 않았을 때 동결에서 순간이동합니다 (sv_rescue 1 로 이 기능을 활성화하세요)
 
@@ -17335,6 +17485,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 
 The FPS at which the recorder should record replay.
 == 레코더가 리플레이를 녹화해야 하는 FPS입니다.
+
+The hidden list is stored in qm_practice_menu_hidden and applies to both practice and fast practice.
+== 숨김 목록은 qm_practice_menu_hidden에 저장되며 일반 연습과 빠른 연습 모두에 적용됩니다.
 
 The identity menu is full.
 == ID 메뉴가 가득 찼습니다.
@@ -17753,9 +17906,6 @@ Title bob wavelength in pixels
 Title color
 == 칭호 색상
 
-Title display
-== 칭호 표시
-
 Title light sweep speed in 1/100 row per second (0 = off)
 == 칭호 빛 이동 속도 (초당 1/100줄, 0 = 끔)
 
@@ -17876,6 +18026,9 @@ Toggle microphone mute
 Toggle or set the switch on or off for the specified time (or indefinitely by default)
 == 지정된 시간 동안 (또는 기본적으로 무기한) 스위치를 켜거나 끄도록 전환 또는 설정합니다.
 
+Toggle practice timer
+== 연습 타이머 전환
+
 Toggle receiving whispers
 == 귓속말 수신 전환
 
@@ -17975,9 +18128,6 @@ Toolbox page
 Tools
 == 도구
 
-Tooltip preview
-== 도움말 풍선 미리 보기
-
 Tooltips
 == 도움말 풍선
 
@@ -18014,8 +18164,8 @@ Total points
 Total: %d save(s)
 == 총계：%d 개 저장됨
 
-Trace movement and cursor input to the first affected present
-== 이동 및 커서 입력을 처음 반영한 프레임이 표시될 때까지 추적
+Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)
+== 입력부터 화면 표시까지 추적합니다(1). 시작 시 2로 설정하면 Vulkan GPU 타임스탬프도 기록합니다
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 측정: trace 무결성을 위해 단일 스레드 명령 기록 강제
@@ -18191,8 +18341,8 @@ Tuning parameter
 Turn it off to play normally; the switch applies immediately without restarting the client.
 == 끄면 정상적으로 플레이할 수 있습니다. 클라이언트를 다시 시작하지 않아도 즉시 적용됩니다.
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== “메인 월드 고스트 표시”를 끄면 다른 플레이어를 포함해 서버의 모든 Tee가 숨겨집니다. 켜면 불투명도 슬라이더로 얼마나 잘 보일지 조절할 수 있습니다. “조작”에서 “빠른 연습”을 열어 연습 메뉴 명령에 키를 지정하세요.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the practice menu key and the commands from the practice menu.
+== "메인 월드 고스트 표시"를 끄면 다른 플레이어를 포함해 서버의 모든 Tee가 숨겨집니다. 켜면 불투명도 슬라이더로 가시성을 조정합니다. 컨트롤에서 "빠른 연습"을 열어 연습 메뉴 키와 연습 메뉴 명령을 바인딩할 수 있습니다.
 
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == 받은 메시지 자동 번역을 켜고 번역 서비스를 고른 뒤, 받은 메시지를 번역할 언어를 지정하고 테스트 번역을 누릅니다.
@@ -18473,6 +18623,9 @@ Underscore: a line under the character that follows
 Undo deep freeze
 == 깊은 프리즈 해제
 
+Undo live freeze
+== 라이브 프리즈 해제
+
 Unexpected map upload response.
 == 맵 업로드 응답이 예상과 다릅니다.
 
@@ -18662,6 +18815,9 @@ Update channel
 Update channel: -1 follow the installed build, 0 stable, 1 preview
 == 업데이트 채널: -1은 설치된 빌드를 따름, 0은 정식판, 1은 미리보기판
 
+Update download source: 0 automatic, 1 official GitHub, 2 mirror
+== 업데이트 다운로드 소스: 0 자동, 1 공식 GitHub, 2 미러
+
 Update failed
 == 업데이트 실패
 
@@ -18679,6 +18835,9 @@ Update or add a specific war group
 
 Update ready to install
 == 업데이트 설치 준비 완료
+
+Update source
+== 업데이트 소스
 
 Update sources are temporarily unavailable
 == 업데이트 서버를 일시적으로 사용할 수 없습니다
@@ -18749,6 +18908,9 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == 현지 시간에 12시간제 사용
 
+Use a proxy for update downloads
+== 업데이트 다운로드에 프록시 사용
+
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == 대체 안티핑 평활화 사용, cl_antiping_smooth와 호환되지 않음
 
@@ -18769,9 +18931,6 @@ Use current map as background
 
 Use current name
 == 현재 이름 사용
-
-Use current skin and colors
-== 현재 스킨과 색상 사용
 
 Use custom chat bubble colors
 == 사용자 지정 채팅 말풍선 색상 사용
@@ -18850,6 +19009,9 @@ Use pre-input to predict other players for more accurate input prediction
 
 Use procedural ring pipeline
 == 절차적 링 파이프라인 사용
+
+Use proxy for updates
+== 업데이트에 프록시 사용
 
 Use public word filter
 == 공용 금칙어 필터 사용
@@ -19630,6 +19792,9 @@ Word list must be UTF-8 text without NUL characters.
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == 캡처한 프레임을 인코더 픽셀 형식으로 변환하는 작업 스레드 수입니다. 대부분의 CPU에서는 2~4개면 충분하며, 인코더가 빠를 때만 늘리는 것이 좋습니다.
+
+World & teleport
+== 월드 및 텔레포트
 
 World lyrics
 == 월드 가사
@@ -20456,14 +20621,6 @@ Block
 == 차단
 
 [Self-kill protection]
-Only client-initiated K / kill is affected; server commands and map deaths are not.
-== 클라이언트가 보낸 K / kill에만 적용되며 서버 명령과 맵 사망에는 영향이 없습니다.
-
-[Self-kill protection]
-Press kill 3 times within the window to confirm; the count resets when the window expires.
-== 시간 내에 kill을 3번 눌러 확인하세요. 시간이 지나면 횟수가 초기화됩니다.
-
-[Self-kill protection]
 Self-kill protection: off
 == 자살 보호: 꺼짐
 
@@ -20474,10 +20631,6 @@ Self-kill protection: on
 [Self-kill protection]
 Toggle: Self-kill protection
 == 전환: 자살 보호
-
-[Self-kill protection]
-Triple press
-== 3회 누르기
 
 [Settings tab]
 Gameplay

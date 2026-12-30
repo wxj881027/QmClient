@@ -1,7 +1,7 @@
 #include <game/client/components/hud_editor.h>
+#include <game/client/components/qmclient/gores_component.h>
 #include <game/client/components/qmclient/gores_relative_progress.h>
 #include <game/client/components/qmclient/map_progress.h>
-#include <game/client/components/tclient/tclient.h>
 
 #include <gtest/gtest.h>
 #include <test/test.h>
@@ -595,7 +595,7 @@ TEST(QmMapTerrain, EffortAndLengthSaturateBeforeOverflow)
 TEST(QmGoresRelativeProgress, DistanceViewRejectsUnreachableAndOutOfBoundsTiles)
 {
 	const int aDistances[]{0, QmMapProgress::INF, 37};
-	CTClient::SGoresDistanceView View;
+	CQmGores::SGoresDistanceView View;
 	EXPECT_FALSE(View);
 	EXPECT_EQ(View.DistanceAt(0), -1);
 	View.m_Distances = aDistances;

@@ -31,11 +31,15 @@ namespace
 {
 	const char *const s_apNoopEmptyCommands[] = {
 		"+fire",
+		"+hook",
 		"+jump",
 		"+left",
+		"+nextweapon",
 		"+right",
+		"+showhookcoll",
 		"+weapon1",
 		"dummy_reset",
+		"kill",
 	};
 
 	const char *const s_apNoopValueCommands[] = {
@@ -69,6 +73,11 @@ namespace
 			static_cast<CWorkshopCfgSession *>(pUser)->m_Sentinel++;
 		}
 
+		static void ConSay(IConsole::IResult *pResult, void *pUser)
+		{
+			static_cast<CWorkshopCfgSession *>(pUser)->m_SayText = pResult->GetString(0);
+		}
+
 		static bool OnUnknown(const char *pCommand, void *pUser)
 		{
 			static_cast<CWorkshopCfgSession *>(pUser)->m_vUnknown.emplace_back(pCommand);
@@ -79,6 +88,7 @@ namespace
 		std::vector<std::pair<std::string, std::string>> m_vBinds;
 		std::map<std::string, std::string> m_BindMap;
 		std::vector<std::string> m_vUnknown;
+		std::string m_SayText;
 		int m_Sentinel = 0;
 
 		CWorkshopCfgSession(IStorage *pStorage, int Flags) :
@@ -94,7 +104,9 @@ namespace
 			// 客户端由 CChat 注册 echo；引擎内置 echo 只开放给服务器控制台。
 			m_pConsole->Register("echo", "r[text]", CFGFLAG_CLIENT, Noop, this, "");
 			m_pConsole->Register("sentinel", "", CFGFLAG_CLIENT, ConSentinel, this, "");
+			m_pConsole->Register("say", "r[text]", CFGFLAG_CLIENT, ConSay, this, "");
 			m_pConsole->Register("+toggle", "s[a] s[b] s[c]", CFGFLAG_CLIENT, Noop, this, "");
+			m_pConsole->Register("toggle", "s[config] s[value1] s[value2]", CFGFLAG_CLIENT, Noop, this, "");
 			m_pConsole->Register("+toggle_restore", "s[a] s[b]", CFGFLAG_CLIENT, Noop, this, "");
 			for(const char *pCommand : s_apNoopEmptyCommands)
 				m_pConsole->Register(pCommand, "", CFGFLAG_CLIENT, Noop, this, "");
@@ -109,6 +121,7 @@ namespace
 			m_vBinds.clear();
 			m_BindMap.clear();
 			m_vUnknown.clear();
+			m_SayText.clear();
 			m_Sentinel = 0;
 		}
 	};
@@ -303,6 +316,86 @@ TEST_F(CBindWorkshopCfgFileTest, AutoHammerCfgPointsToItsCompanionFile)
 	const size_t OffVariant = FindVariant(*pPreset, "Off");
 	ASSERT_LT(OffVariant, pPreset->m_vVariants.size());
 	EXPECT_EQ(OffFile->second, qm_bind_workshop::CfgExecCommand(*pPreset, OffVariant));
+}
+
+TEST_F(CBindWorkshopCfgFileTest, DirectBindPresetsKeepNestedBindArgumentsIntact)
+{
+	struct SCase
+	{
+		const char *m_pPresetId;
+		const char *m_pVariantLabel;
+		const char *m_pKey;
+		const char *m_pCommand;
+	};
+	// 工坊写入的是内存里的 bind 命令原文，不是 cfg 行；嵌套 bind 的参数只该有一层引号，
+	// 多一层转义会让控制台把 \" 当成转义引号吞掉后续分号。
+	const SCase aCases[] = {
+		{"pf_mode", "Mode", "mouse1", "+fire"},
+		{"pf_mode", "Mode", "mouse2", "+hook; +toggle cl_dummy_hammer 1 0"},
+		{"df_mode", "Mode", "mouse1", "+fire; +toggle cl_dummy_hammer 1 0"},
+		{"df_mode", "Mode", "mouse2", "+hook"},
+		{"hdf_mode", "Mode", "mouse1", "+toggle cl_dummy_hammer 1 0"},
+		{"hdf_mode", "Mode", "mouse2", "+hook"},
+		{"three_fly", "Mode", "mouse2", "+hook; cl_dummy_hammer 0"},
+		{"three_fly", "Mode", "mouse1", "+toggle cl_dummy_hammer 1 0"},
+		{"three_fly", "Reset variant", "mouse1", "dummy_reset; cl_dummy_hammer 1; cl_dummy_copy_moves 0"},
+		{"three_fly", "Reset variant", "mouse2", "dummy_reset; +hook; cl_dummy_hammer 0; cl_dummy_copy_moves 1"},
+		{"number_key_hdf_df", "Hammer", "3", "toggle cl_dummy 0 1"},
+		{"number_key_hdf_df", "Hammer", "mouse1", "+toggle cl_dummy_hammer 1 0"},
+		{"number_key_hdf_df", "Sync", "3", "toggle cl_dummy 0 1"},
+		{"number_key_hdf_df", "Sync", "2", "toggle cl_dummy_copy_moves 0 1"},
+		{"number_key_hdf_df", "Sync", "mouse1", "+toggle cl_dummy_hammer 1 0"},
+		{"hdf_df_no_stuck", "DF", "mouse1", "+fire; +toggle cl_dummy_hammer 1 0"},
+		{"kill_protect", "F5 disable", "mouse3", "echo 自救; say /rescue"},
+		{"kill_protect", "F6 enable", "mouse3", "echo Kill; kill"},
+	};
+	for(const SCase &Case : aCases)
+	{
+		SCOPED_TRACE(Case.m_pPresetId);
+		const auto *pPreset = FindPreset(Case.m_pPresetId);
+		ASSERT_NE(pPreset, nullptr);
+		const size_t Variant = FindVariant(*pPreset, Case.m_pVariantLabel);
+		ASSERT_LT(Variant, pPreset->m_vVariants.size());
+		m_pSession->Reset();
+		m_pSession->Console()->ExecuteLine(qm_bind_workshop::ResolveVariantCommand(*pPreset, Variant).c_str());
+		const auto It = m_pSession->m_BindMap.find(Case.m_pKey);
+		ASSERT_NE(It, m_pSession->m_BindMap.end());
+		EXPECT_EQ(It->second, Case.m_pCommand);
+		EXPECT_TRUE(m_pSession->m_vUnknown.empty());
+	}
+}
+
+TEST_F(CBindWorkshopCfgFileTest, ThreeTilesJumpChatKeepsQuotesIntact)
+{
+	const auto *pPreset = FindPreset("three_tiles_jump");
+	ASSERT_NE(pPreset, nullptr);
+	const size_t Variant = FindVariant(*pPreset, "Chat");
+	ASSERT_LT(Variant, pPreset->m_vVariants.size());
+
+	m_pSession->Reset();
+	m_pSession->Console()->ExecuteLine(qm_bind_workshop::ResolveVariantCommand(*pPreset, Variant).c_str());
+	EXPECT_TRUE(m_pSession->m_vUnknown.empty());
+	EXPECT_EQ(m_pSession->m_SayText, "三格水? 太简单了吧!!! , 向右:.62 .63 .66 .81, 向左:.16 .31 .34");
+}
+
+TEST_F(CBindWorkshopCfgFileTest, HdfNoStuckNestedBindKeepsItsOwnQuotes)
+{
+	const auto *pPreset = FindPreset("hdf_df_no_stuck");
+	ASSERT_NE(pPreset, nullptr);
+	const size_t Variant = FindVariant(*pPreset, "HDF");
+	ASSERT_LT(Variant, pPreset->m_vVariants.size());
+
+	m_pSession->Console()->ExecuteLine(qm_bind_workshop::ResolveVariantCommand(*pPreset, Variant).c_str());
+	EXPECT_TRUE(m_pSession->m_vUnknown.empty());
+	const auto Outer = m_pSession->m_BindMap.find("mouse1");
+	ASSERT_NE(Outer, m_pSession->m_BindMap.end());
+	EXPECT_EQ(Outer->second, "+weapon1; +toggle cl_dummy_hammer 1 0; bind mouse1 \"+toggle cl_dummy_hammer 1 0\"");
+
+	// 第二层再按一次：内层绑定的命令必须还原成不含引号的名字，不能残留反斜杠。
+	m_pSession->Console()->ExecuteLine(Outer->second.c_str());
+	const auto Inner = m_pSession->m_BindMap.find("mouse1");
+	ASSERT_NE(Inner, m_pSession->m_BindMap.end());
+	EXPECT_EQ(Inner->second, "+toggle cl_dummy_hammer 1 0");
 }
 
 TEST_F(CBindWorkshopCfgFileTest, WeaponMasterKeepsNestedBindQuoted)

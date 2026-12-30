@@ -70,11 +70,22 @@ TEST(QmSetupOptions, FinalLiteralDirectoryRemainsEditableAfterEarlierExpansion)
 	EXPECT_EQ(Options.m_Directory, L"D:\\游戏 客户端");
 }
 
-TEST(QmSetupOptions, AutomaticUpdatesPreserveAllOriginalParameters)
+TEST(QmSetupOptions, SilentUnattendedUpdatesPreserveAllOriginalParameters)
 {
 	const std::vector<std::wstring> vArguments{L"/SILENT", L"/SUPPRESSMSGBOXES", L"/NORESTART", L"/CLOSEAPPLICATIONS", L"/NORESTARTAPPLICATIONS", L"/DIR=D:\\已有 客户端"};
 	const auto Options = QmSetup::ParseOptions(vArguments);
 	EXPECT_FALSE(Options.m_UseNativeUi);
+	EXPECT_FALSE(Options.m_AutoUpdate);
+	EXPECT_EQ(Options.m_vArguments, vArguments);
+}
+
+TEST(QmSetupOptions, AutomaticUpdateUsesSelfDrawnUiAndStartsImmediately)
+{
+	const std::vector<std::wstring> vArguments{L"/NORESTART", L"/CLOSEAPPLICATIONS", L"/NORESTARTAPPLICATIONS", L"/QMAUTOUPDATE=1", L"/DIR=D:\\已有 客户端"};
+	const auto Options = QmSetup::ParseOptions(vArguments);
+	EXPECT_TRUE(Options.m_UseNativeUi);
+	EXPECT_TRUE(Options.m_AutoUpdate);
+	EXPECT_EQ(Options.m_Directory, L"D:\\已有 客户端");
 	EXPECT_EQ(Options.m_vArguments, vArguments);
 }
 

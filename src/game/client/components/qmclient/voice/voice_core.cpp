@@ -1097,7 +1097,7 @@ void CRClientVoice::UpdateClientSnapshot(bool Force) NO_THREAD_SAFETY_ANALYSIS
 void CRClientVoice::ResetTransmitState(bool ClearQueuedCapture) NO_THREAD_SAFETY_ANALYSIS
 {
 	UpdateMicLevel(0.0f);
-	// Reset transmit-side DSP state. Mirrored in Shutdown() for full cleanup.
+	// Mirrored in Shutdown() for full cleanup.
 	m_AgcGain = 1.0f;
 	m_Vad.Reset();
 	m_PttReleaseDeadline.store(0);
