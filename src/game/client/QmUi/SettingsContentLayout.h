@@ -4,6 +4,8 @@
 #include "QmStableIdIndex.h"
 #include "SettingsRowSpring.h"
 
+#include <engine/textrender.h>
+
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
@@ -83,6 +85,16 @@ struct SSettingsRevealGeometry
 class CSettingsContentLayout
 {
 	friend class CSettingsContentLayoutCache;
+	struct SMeasurementKey
+	{
+		float m_Width;
+		uint64_t m_FontRevision;
+		std::optional<STextContainerLayout> m_TextLayout;
+		bool m_HasMeasureText;
+		bool m_HasMeasureControlText;
+
+		bool operator==(const SMeasurementKey &) const = default;
+	};
 	struct SGeometry
 	{
 		std::vector<SSettingsContentLayoutRow> m_vRows;
@@ -91,16 +103,18 @@ class CSettingsContentLayout
 		std::vector<SSettingsContentRowDeclaration> m_vGroupedDeclarations;
 		CQmStableIdIndex<> m_RowIndex;
 		CQmStableIdIndex<> m_RevealIndex;
-		float m_Width = 0.0f;
+		SMeasurementKey m_MeasurementKey{};
 		float m_Height = 0.0f;
-		uint64_t m_FontRevision = 0;
+		bool m_TextMeasurementValid = true;
 
 		std::string_view RowId(size_t Index) const { return m_vRows[Index].m_Declaration.m_Id; }
 		std::string_view RevealId(size_t Index) const { return m_vReveals[Index].m_Id; }
-		bool Matches(const std::vector<SSettingsContentRowDeclaration> &vRows, float Width, uint64_t FontRevision) const
+		bool MatchesMetrics(const SMeasurementKey &Key) const
 		{
-			if(m_Width != Width || m_FontRevision != FontRevision)
-				return false;
+			return m_TextMeasurementValid && m_MeasurementKey == Key;
+		}
+		bool MatchesRows(const std::vector<SSettingsContentRowDeclaration> &vRows) const
+		{
 			if(!m_vReveals.empty())
 				return m_vGroupedDeclarations == vRows;
 			return m_vRows.size() == vRows.size() && std::equal(vRows.begin(), vRows.end(), m_vRows.begin(), [](const auto &Declaration, const auto &Row) {
@@ -119,7 +133,7 @@ public:
 	{
 		return m_pGeometry->m_RevealIndex.Find(pId, m_pGeometry->m_vReveals, [this](size_t Index) { return m_pGeometry->RevealId(Index); });
 	}
-	float Width() const { return m_pGeometry->m_Width; }
+	float Width() const { return m_pGeometry->m_MeasurementKey.m_Width; }
 	float Height() const { return m_pGeometry->m_Height; }
 	const std::vector<SSettingsContentLayoutRow> &Rows() const { return m_pGeometry->m_vRows; }
 	const SSettingsContentLayoutRow *Find(const char *pId) const
@@ -175,12 +189,15 @@ public:
 		m_vScratchDeclarations.clear();
 		return m_vScratchDeclarations;
 	}
-	std::shared_ptr<const CSettingsContentLayout> Resolve(const std::vector<SSettingsContentRowDeclaration> &vRows, float Width, uint64_t FontRevision, const FMeasureText &MeasureText, const FMeasureControlText &MeasureControlText = {})
+	// 标准排版提供投影与字体状态，允许跨布局复用单行测量。自定义回调仍只复用完整布局。
+	std::shared_ptr<const CSettingsContentLayout> Resolve(const std::vector<SSettingsContentRowDeclaration> &vRows, float Width, uint64_t FontRevision, const FMeasureText &MeasureText, const FMeasureControlText &MeasureControlText = {}, const std::optional<STextContainerLayout> &TextLayout = {})
 	{
 		Width = std::isfinite(Width) ? std::max(0.0f, Width) : 0.0f;
-		if(m_pLayout && m_pLayout->m_pGeometry->Matches(vRows, Width, FontRevision))
+		const CSettingsContentLayout::SMeasurementKey Key{Width, FontRevision, TextLayout, TextLayout && MeasureText, TextLayout && MeasureControlText};
+		const bool SameMetrics = m_pLayout && m_pLayout->m_pGeometry->MatchesMetrics(Key);
+		if(SameMetrics && m_pLayout->m_pGeometry->MatchesRows(vRows))
 			return m_pLayout;
-		if(m_pReusableGeometry && m_pReusableGeometry->Matches(vRows, Width, FontRevision))
+		if(m_pReusableGeometry && m_pReusableGeometry->MatchesMetrics(Key) && m_pReusableGeometry->MatchesRows(vRows))
 		{
 			m_pLayout = std::make_shared<CSettingsContentLayout>(m_pReusableGeometry, m_pAnimations);
 			m_pReusableGeometry.reset();
@@ -189,8 +206,8 @@ public:
 		// 声明键、索引与几何共用同一候选快照，准备失败不修改已发布缓存。
 		std::vector<SSettingsContentRowDeclaration> Declarations(vRows);
 		auto pGeometry = std::make_shared<CSettingsContentLayout::SGeometry>();
-		pGeometry->m_Width = Width;
-		pGeometry->m_FontRevision = FontRevision;
+		pGeometry->m_MeasurementKey = Key;
+		const auto pPrevious = SameMetrics && TextLayout ? m_pLayout : nullptr;
 		pGeometry->m_vRows.reserve(Declarations.size());
 		const bool Grouped = std::any_of(Declarations.begin(), Declarations.end(), [](const auto &Row) { return Row.m_RevealEnd != 0; });
 		const auto ResolveRange = [&](const auto &Self, size_t Begin, size_t End, float BlockIndent) -> void {
@@ -215,8 +232,13 @@ public:
 				}
 				const float Indent = std::clamp(BlockIndent + Declaration.m_Indent, 0.0f, Width);
 				const float RowWidth = std::max(0.0f, Width - Indent);
+				const float Left = Declaration.m_ControlText ? BlockIndent : Indent;
 				float Height = std::max(0.0f, Declaration.m_MinimumHeight);
-				if(Declaration.m_TextColumns && MeasureText)
+				// 展开进度只改变纵向布局。多行控件的矩形包含标签，核对父级缩进后才能复用行高。
+				const auto *pOldRow = pPrevious && (Declaration.m_TextColumns || Declaration.m_WrappedText) ? pPrevious->Find(Declaration.m_Id.c_str()) : nullptr;
+				if(pOldRow && pOldRow->m_Rect.x == Left && pOldRow->m_Declaration == Declaration)
+					Height = pOldRow->m_Rect.h;
+				else if(Declaration.m_TextColumns && MeasureText)
 				{
 					const auto Columns = ResolveSettingsTextColumns({0, 0, RowWidth, Height}, Declaration.m_PrimaryFraction, Declaration.m_ColumnGap);
 					const char *apText[] = {Declaration.m_Text.c_str(), Declaration.m_SecondaryText.c_str()};
@@ -227,6 +249,8 @@ public:
 						const float TextHeight = MeasureText(apText[Index], Columns[Index].w, Declaration.m_FontSize);
 						if(std::isfinite(TextHeight))
 							Height = std::max(Height, TextHeight);
+						else
+							pGeometry->m_TextMeasurementValid = false;
 					}
 				}
 				else if(Declaration.m_WrappedText && RowWidth > 0.0f && (MeasureText || (Declaration.m_ControlText && MeasureControlText)))
@@ -234,8 +258,10 @@ public:
 					const float TextHeight = Declaration.m_ControlText && MeasureControlText ? MeasureControlText(Declaration, RowWidth) : MeasureText(Declaration.m_Text.c_str(), RowWidth, Declaration.m_FontSize);
 					if(std::isfinite(TextHeight))
 						Height = std::max(Height, TextHeight);
+					else
+						pGeometry->m_TextMeasurementValid = false;
 				}
-				const CUIRect Rect{Declaration.m_ControlText ? BlockIndent : Indent, pGeometry->m_Height, Declaration.m_ControlText ? Width - BlockIndent : RowWidth, Height};
+				const CUIRect Rect{Left, pGeometry->m_Height, Declaration.m_ControlText ? Width - BlockIndent : RowWidth, Height};
 				pGeometry->m_Height += Height + std::max(0.0f, Declaration.m_Spacing);
 				pGeometry->m_vRows.push_back({Grouped ? Declaration : std::move(Declaration), Rect});
 			}
@@ -284,6 +310,8 @@ public:
 	const CSettingsContentLayout *m_pLayout = nullptr;
 	CUIRect m_Origin{};
 	bool m_HasOrigin = false;
+	// 纯控件卡片无需读取文字投影，也不因投影变化重算布局。
+	bool m_HasTextRows = false;
 	// 已由声明方自行预留行距的行：后续对该行的间距只按较大者合并，避免重复叠加成双倍空隙。
 	size_t m_MinimumSpacingRow = SIZE_MAX;
 	size_t m_LastGroup = SIZE_MAX;
@@ -673,6 +701,7 @@ public:
 					EnsureSpacing(Spacing);
 			}
 			FinishGroupSpacing();
+			m_pScope->m_HasTextRows = true;
 			auto &Declaration = m_pScope->AppendRow(pId, pText);
 			Declaration.m_MinimumHeight = MinimumHeight;
 			Declaration.m_FontSize = FontSize;
@@ -706,6 +735,7 @@ public:
 					EnsureSpacing(Spacing);
 			}
 			FinishGroupSpacing();
+			m_pScope->m_HasTextRows = true;
 			auto &Declaration = m_pScope->AppendRow(pId, pText);
 			Declaration.m_MinimumHeight = std::max(FontSize, MinimumHeight);
 			Declaration.m_FontSize = FontSize;
@@ -764,6 +794,7 @@ public:
 					EnsureSpacing(Spacing);
 			}
 			FinishGroupSpacing();
+			m_pScope->m_HasTextRows = true;
 			SetColumns(m_pScope->AppendRow(pId, pPrimary, pSecondary));
 			return;
 		}

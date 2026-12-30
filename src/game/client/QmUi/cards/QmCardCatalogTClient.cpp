@@ -29,17 +29,25 @@ namespace qm_tclient_cards
 			if(pRect == nullptr)
 			{
 				CUIRect Content{0, 0, Width, 0};
+				bool HasTextRows;
 				{
 					qm_settings_content::CContentDeclarationUiGuard Guard(pRegions->m_pUi);
 					CSettingsContentLayoutScope Scope(Region.m_Cache);
 					// 子区域沿用卡片默认行距，否则内部的自动行距会退化为 0。
 					Scope.m_DefaultRowSpacing = pScope->m_DefaultRowSpacing;
 					Render(Content);
+					HasTextRows = Scope.m_HasTextRows;
 				}
 				auto *pText = pRegions->m_pText;
-				Region.m_pLayout = Region.m_Cache.Resolve(Region.m_Cache.Declarations(), Width, pText ? pText->GlyphAtlasRevision() : 0, [pText](const char *pValue, float TextWidth, float LabelSize) { return pText ? pText->TextBoundingBox(LabelSize, pValue, -1, std::max(1.0f, TextWidth)).m_H + LabelSize * ui_token::tclient::page::TEXT_BASELINE_DESCENT_RATIO : LabelSize; }, [pText](const SSettingsContentRowDeclaration &Row, float TextWidth) {
-						const char *pValue = Row.m_Text.empty() ? " " : Row.m_Text.c_str();
-						return pText ? pText->TextBoundingBox(Row.m_FontSize, pValue, -1, std::max(1.0f, TextWidth - ui_token::tclient::DOUBLE * Row.m_TextPadding), Row.m_TextLineSpacing).m_H + ui_token::tclient::DOUBLE * Row.m_TextPadding : Row.m_MinimumHeight; });
+				const auto MeasureText = [pText](const char *pValue, float TextWidth, float LabelSize) {
+					return pText ? pText->TextBoundingBox(LabelSize, pValue, -1, std::max(1.0f, TextWidth)).m_H + LabelSize * ui_token::tclient::page::TEXT_BASELINE_DESCENT_RATIO : LabelSize;
+				};
+				const auto MeasureControlText = [pText](const SSettingsContentRowDeclaration &Row, float TextWidth) {
+					const char *pValue = Row.m_Text.empty() ? " " : Row.m_Text.c_str();
+					return pText ? pText->TextBoundingBox(Row.m_FontSize, pValue, -1, std::max(1.0f, TextWidth - ui_token::tclient::DOUBLE * Row.m_TextPadding), Row.m_TextLineSpacing).m_H + ui_token::tclient::DOUBLE * Row.m_TextPadding : Row.m_MinimumHeight;
+				};
+				const auto TextLayout = HasTextRows && pText ? std::optional{pText->GetTextContainerLayout()} : std::nullopt;
+				Region.m_pLayout = Region.m_Cache.Resolve(Region.m_Cache.Declarations(), Width, pText ? pText->GlyphAtlasRevision() : 0, MeasureText, MeasureControlText, TextLayout);
 			}
 		}
 		else if(pRect && Region.m_pLayout)

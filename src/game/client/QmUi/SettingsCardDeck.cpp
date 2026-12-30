@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <new>
 #include <stdexcept>
 #include <type_traits>
@@ -916,6 +917,8 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 			});
 		}
 	}
+	const FSettingsCardRender NoRender;
+	const FSettingsCardRenderMeasured NoMeasuredRender;
 	for(const SPreparedCard &Card : m_vPreparedCards)
 	{
 		SRuntimeState &Runtime = m_vRuntimeStates[Card.m_StateIndex];
@@ -1031,18 +1034,20 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 				}
 			};
 			float ObservedHeight = -1.0f;
-			FSettingsCardRenderMeasured ContentRender = Card.m_pDefinition->m_RenderMeasured;
-			if(Card.m_pContentLayout && Card.m_pDefinition->m_ContentLayoutDraw)
-			{
-				const bool RevealInteractive = Ctx.m_pUi != nullptr && !Ctx.m_pUi->RenderOnly() && !Ctx.m_pUi->MeasurementOnly();
-				ContentRender = [pLayout = Card.m_pContentLayout, Draw = Card.m_pDefinition->m_ContentLayoutDraw, pUi = Ctx.m_pUi, pScrollRegion, RevealInteractive, pRevealStableId = Card.m_pDefinition->m_Spec.m_pStableId](CUIRect &Content) {
-					const qm_settings_reveal::CCardScope RevealScope(pRevealStableId, pScrollRegion, RevealInteractive);
-					qm_settings_content::RenderLayoutContent(*pLayout, Content, pUi, Draw);
-				};
-			}
+			// 卡片壳只在本次调用内执行回调。借用定义与布局，避免每帧复制绘制闭包及其捕获的文案。
+			const bool RenderContent = SettingsCardDeckRendersContent(Collapsed);
+			const bool RevealInteractive = Ctx.m_pUi != nullptr && !Ctx.m_pUi->RenderOnly() && !Ctx.m_pUi->MeasurementOnly();
+			const auto DrawLayoutContent = [&](CUIRect &Content) {
+				const qm_settings_reveal::CCardScope RevealScope(pStableId, pScrollRegion, RevealInteractive);
+				qm_settings_content::RenderLayoutContent(*Card.m_pContentLayout, Content, Ctx.m_pUi, Card.m_pDefinition->m_ContentLayoutDraw);
+			};
+			FSettingsCardRenderMeasured LayoutRender;
+			if(RenderContent && Card.m_pContentLayout && Card.m_pDefinition->m_ContentLayoutDraw)
+				LayoutRender = std::cref(DrawLayoutContent);
+			const auto &ContentRender = LayoutRender ? LayoutRender : Card.m_pDefinition->m_RenderMeasured;
 			SettingsCard(InputCtx, Frame, Card.m_pDefinition->m_Spec, State, VisualOptions,
-				SettingsCardDeckRendersContent(Collapsed) ? Card.m_pDefinition->m_Render : FSettingsCardRender{}, HeaderAction,
-				SettingsCardDeckRendersContent(Collapsed) ? ContentRender : FSettingsCardRenderMeasured{}, &PointerInsideDrawFrame, &ObservedHeight);
+				RenderContent ? Card.m_pDefinition->m_Render : NoRender, std::cref(HeaderAction),
+				RenderContent ? ContentRender : NoMeasuredRender, &PointerInsideDrawFrame, &ObservedHeight);
 			// 内容输入或异步结果改变布局时，下一帧自动失效并重排。
 			// 只在高度变化时再测量，空闲帧继续复用缓存。
 			if(!Card.m_pContentLayout && !Collapsed && ObservedHeight >= 0.0f && std::abs(ObservedHeight - Card.m_TargetContentHeight) > 0.5f && (Ctx.m_pUi == nullptr || !Ctx.m_pUi->RenderOnly()))
