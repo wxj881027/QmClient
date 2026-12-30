@@ -310,8 +310,32 @@ protected:
 		bool m_IsTextured;
 	};
 
+	// 索引只在当前图层加载期间存在。每个 16 格宽的块行使用一个掩码，空类别不分配。
+	struct SSelectionLayout
+	{
+		size_t m_BlocksX = 0;
+		size_t m_Rows = 0;
+		// 游戏和前景的所有变体共用。首轮分类后保持地址稳定，直到所有上传子任务结束。
+		std::vector<uint16_t> m_vJoinedRows;
+	};
+	SSelectionLayout SelectionLayout();
+
+	class CTileSelection
+	{
+		size_t m_Count = 0; // 预合并后的连续段和独立格数量
+		std::vector<uint16_t> m_vRows;
+		std::span<const uint16_t> m_JoinedRows;
+
+	public:
+		void Add(const SSelectionLayout &Layout, unsigned X, unsigned Y);
+		size_t Count() const { return m_Count; }
+		std::span<const uint16_t> Rows() const { return m_vRows; }
+		std::span<const uint16_t> JoinedRows() const { return m_JoinedRows; }
+	};
+
+	// 给出索引时，掩码就是最终筛选结果。此时 Filter 仅在没有可用掩码时执行。
 	using FTileFilter = std::function<bool(unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay)>;
-	CMapLoadTask UploadTileData(std::optional<CTileLayerVisuals> &VisualsOptional, int CurOverlay, bool AddAsSpeedup, bool IsGameLayer = false, FTileFilter Filter = {}, bool ForceUntextured = false, std::optional<size_t> TileCount = std::nullopt);
+	CMapLoadTask UploadTileData(std::optional<CTileLayerVisuals> &VisualsOptional, int CurOverlay, bool AddAsSpeedup, bool IsGameLayer = false, FTileFilter Filter = {}, bool ForceUntextured = false, const CTileSelection *pSelection = nullptr);
 
 	virtual void RenderTileLayerWithTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params);
 	virtual void RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params);
@@ -423,28 +447,23 @@ protected:
 	// 实体层在运行期仍要读取 tile 数据，不能在上传 GPU 后释放。
 	bool IsDesignLayer() const override { return false; }
 	CMapLoadTask BuildProceduralGrid();
-	CMapLoadTask PrepareProceduralMarkers();
+	using TEntityVisuals = std::array<std::optional<CTileLayerVisuals>, CQmEntityOverlayBuildPlan::NUM_CATEGORIES>;
+	using TSurfaceSelections = std::array<CTileSelection, CQmEntityOverlayBuildPlan::NUM_CATEGORIES + 2>;
+	CMapLoadTask PrepareEntityTiles(TEntityVisuals &aVisuals, bool IsGameLayer);
+	void UnloadEntityTiles(TEntityVisuals &aVisuals);
 	unsigned ProceduralSurfaceVisibility() const;
 	CMapLoadTask UpdateProceduralSurfaceTopology(bool NeedGradientRegions = false);
 	void EnsureProceduralSurfaceTopology(bool NeedGradientRegions = false);
 	void UnloadProceduralSurfaces();
 	void UnloadDistantSurfaces();
-	void RenderSpecialEntityTileLayers(const CRenderLayerParams &Params,
-		const ColorRGBA &BaseColor,
-		std::optional<CTileLayerVisuals> &Death,
-		std::optional<CTileLayerVisuals> &Freeze,
-		std::optional<CTileLayerVisuals> &Unfreeze,
-		std::optional<CTileLayerVisuals> &DeepFreeze,
-		std::optional<CTileLayerVisuals> &DeepUnfreeze,
-		std::optional<CTileLayerVisuals> &Start,
-		std::optional<CTileLayerVisuals> &Finish);
+	void RenderSpecialEntityTileLayers(const CRenderLayerParams &Params, const ColorRGBA &BaseColor, TEntityVisuals &aVisuals);
 	void RenderSpecialEntityTilemap(const CRenderLayerParams &Params, int TileRenderFlags, const ColorRGBA &BaseColor);
 	void RenderProceduralEntities(const CRenderLayerParams &Params);
 	void RenderProceduralEntitiesGpu(const CRenderLayerParams &Params);
 	bool ShouldRenderProceduralWallFill(const CRenderLayerParams &Params);
 	void RenderProceduralWallFills(const CRenderLayerParams &Params);
 	bool UseDistantProceduralSurfaces(bool Walls);
-	CMapLoadTask PrepareDistantProceduralSurfaces(const CQmEntityOverlayBuildPlan &Plan, const std::array<size_t, 2> &aWallCounts);
+	CMapLoadTask PrepareDistantProceduralSurfaces(const CQmEntityOverlayBuildPlan &Plan, const TSurfaceSelections &aSurfaces);
 	bool RenderBufferedProceduralSurfaces(const CRenderLayerParams &Params, bool Walls);
 	bool UseProceduralWallSurface() const;
 	void RenderProceduralMarkers(const CRenderLayerParams &Params);
@@ -528,13 +547,7 @@ protected:
 private:
 	void RenderProceduralKillBorder(const CRenderLayerParams &Params);
 	ColorRGBA GetDeathBorderColor() const;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeath;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesUnfreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepFreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepUnfreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesStart;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFinish;
+	TEntityVisuals m_aEntityVisuals;
 };
 
 class CRenderLayerEntityFront final : public CRenderLayerEntityBase
@@ -552,13 +565,7 @@ protected:
 	void RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params) override;
 
 private:
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeath;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesUnfreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepFreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepUnfreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesStart;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFinish;
+	TEntityVisuals m_aEntityVisuals;
 };
 
 class CRenderLayerEntityTele final : public CRenderLayerEntityBase

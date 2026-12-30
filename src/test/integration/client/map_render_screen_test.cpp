@@ -353,3 +353,201 @@ TEST(MapRenderScreenIntegration, RepeatedTextureLayerSubmitsOnlyVisibleRangesTog
 	EXPECT_EQ(Graphics.m_vOffsets, (std::vector<offset_ptr>{24, 72, 120}));
 	EXPECT_EQ(Graphics.m_vCounts, (std::vector<unsigned>{6, 6, 6}));
 }
+
+namespace
+{
+	class CEntityUploadProbe final : public CRenderLayerEntityBase
+	{
+		TEntityVisuals m_aVisuals;
+		IGraphics::CTextureHandle m_Atlas;
+		IGraphics::CTextureHandle GetTexture() const override { return m_Atlas; }
+		void GetTileData(unsigned char *pIndex, unsigned char *pFlags, int *pAngle, unsigned X, unsigned Y, int Overlay) const override
+		{
+			++m_Visited;
+			CRenderLayerTile::GetTileData(pIndex, pFlags, pAngle, X, Y, Overlay);
+		}
+
+	public:
+		mutable size_t m_Visited = 0;
+
+		CEntityUploadProbe(CTileUploadGraphics &Graphics, CMapItemLayerTilemap &Item, const CTile *pTiles) :
+			CRenderLayerEntityBase(0, 0, 0, &Item), m_Atlas(Graphics.Atlas())
+		{
+			CRenderComponent::OnInit(&Graphics, nullptr, nullptr);
+			m_pTiles = pTiles;
+			m_LayerClip.emplace(0, 0, Item.m_Width * 32.0f, Item.m_Height * 32.0f);
+		}
+
+		~CEntityUploadProbe() override { Unload(); }
+		void Unload() override { UnloadEntityTiles(m_aVisuals); }
+		CMapLoadTask Init() override { return PrepareEntityTiles(m_aVisuals, true); }
+		const auto &Freeze() const { return m_aVisuals[CQmEntityOverlayBuildPlan::FREEZE]; }
+		const auto &Base() const { return m_VisualTiles; }
+		const auto &Markers() const { return m_vProceduralMarkers; }
+
+		// 强制使用没有行索引的上传入口，用同一份原始地图对照完整的顶点和边界结果。
+		void UploadDenseFreeze(bool Untextured = false)
+		{
+			UploadTileData(m_VisualTiles, 0, false, false, [](unsigned char Index, unsigned char, int, unsigned, unsigned, int) { return Index == TILE_FREEZE || Index == TILE_LFREEZE; }, Untextured).Finish();
+		}
+	};
+
+	void ExpectSameUploadedTiles(const CTileUploadGraphics &Indexed, const CTileUploadGraphics &Dense)
+	{
+		ASSERT_FALSE(Dense.m_vVertices.empty());
+		ASSERT_EQ(Indexed.m_vVertices.size(), Dense.m_vVertices.size());
+		const size_t Bytes = Dense.m_vVertices.size() * sizeof(CTileUploadGraphics::SVertex);
+		EXPECT_EQ(std::memcmp(Indexed.m_vVertices.data(), Dense.m_vVertices.data(), Bytes), 0);
+	}
+}
+
+TEST(MapRenderScreenIntegration, SparseEntityUploadPreservesAtlasRunsBlocksAndAllBorderOffsets)
+{
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = 71;
+	Item.m_Height = 37;
+	std::vector<CTile> vTiles(Item.m_Width * Item.m_Height);
+	const auto Tile = [&](int X, int Y) -> CTile & { return vTiles[Y * Item.m_Width + X]; };
+	for(int X : {1, 2, 4, 5, 6, 7, 15, 16, 17, 47, 64, 69})
+		Tile(X, 3).m_Index = TILE_FREEZE;
+	Tile(3, 3).m_Index = TILE_SOLID;
+	Tile(5, 3).m_Flags = TILEFLAG_XFLIP;
+	Tile(17, 3).m_Flags = TILEFLAG_ROTATE;
+	Tile(70, 3).m_Index = TILE_LFREEZE;
+	Tile(39, 16).m_Index = TILE_FREEZE;
+	Tile(0, 0).m_Index = TILE_FREEZE;
+	Tile(0, 11).m_Index = TILE_FREEZE;
+	Tile(30, 0).m_Index = TILE_FREEZE;
+	Tile(53, 36).m_Index = TILE_FREEZE;
+	Tile(70, 36).m_Index = TILE_FREEZE;
+	Tile(70, 0).m_Index = TILE_NOHOOK;
+	Tile(1, 7).m_Index = ENTITY_OFFSET + ENTITY_SPAWN;
+	Tile(2, 7).m_Index = ENTITY_OFFSET + ENTITY_SPAWN;
+	Tile(67, 6).m_Index = ENTITY_OFFSET + ENTITY_SPAWN_BLUE;
+	CTileUploadGraphics IndexedGraphics, DenseGraphics;
+	CEntityUploadProbe Indexed(IndexedGraphics, Item, vTiles.data()), Dense(DenseGraphics, Item, vTiles.data());
+	Indexed.Init().Finish();
+	Dense.UploadDenseFreeze();
+
+	// 该图仅有一个特殊类别，它是最后一次上传。包括基础层、墙体和出生点变体的总读取应少于一次全图上传。
+	EXPECT_LT(Indexed.m_Visited, Dense.m_Visited);
+	EXPECT_EQ(Indexed.Markers(), (std::vector<ivec2>{{67, 6}, {1, 7}, {2, 7}}));
+	ASSERT_TRUE(Indexed.Base());
+	EXPECT_TRUE(Indexed.Base()->m_BorderKillTile.DoDraw());
+	ASSERT_TRUE(Indexed.Freeze());
+	ASSERT_TRUE(Dense.Base());
+	const auto &A = *Indexed.Freeze();
+	const auto &B = *Dense.Base();
+	EXPECT_EQ(A.m_vBlockOffsets, B.m_vBlockOffsets);
+	EXPECT_TRUE(A.m_HasRepeatedTiles);
+	const auto CheckBorder = [](const auto &First, const auto &Second) {
+		EXPECT_EQ(First.DoDraw(), Second.DoDraw());
+		EXPECT_EQ(First.IndexBufferByteOffset(), Second.IndexBufferByteOffset());
+	};
+	const auto CheckSide = [&](const auto &vFirst, const auto &vSecond) {
+		ASSERT_EQ(vFirst.size(), vSecond.size());
+		for(size_t i = 0; i < vFirst.size(); ++i)
+			CheckBorder(vFirst[i], vSecond[i]);
+	};
+	CheckSide(A.m_vBorderLeft, B.m_vBorderLeft);
+	CheckSide(A.m_vBorderRight, B.m_vBorderRight);
+	CheckSide(A.m_vBorderTop, B.m_vBorderTop);
+	CheckSide(A.m_vBorderBottom, B.m_vBorderBottom);
+	CheckBorder(A.m_BorderTopLeft, B.m_BorderTopLeft);
+	CheckBorder(A.m_BorderTopRight, B.m_BorderTopRight);
+	CheckBorder(A.m_BorderBottomLeft, B.m_BorderBottomLeft);
+	CheckBorder(A.m_BorderBottomRight, B.m_BorderBottomRight);
+	ExpectSameUploadedTiles(IndexedGraphics, DenseGraphics);
+}
+
+TEST(MapRenderScreenIntegration, FullFreezeRowsAndNarrowMapsKeepGameKillTileSeparate)
+{
+	for(const auto Size : {ivec2(1, 1), ivec2(17, 1), ivec2(1, 17), ivec2(33, 17), ivec2(48, 3)})
+	{
+		SCOPED_TRACE(::testing::Message() << Size.x << " x " << Size.y);
+		CMapItemLayerTilemap Item{};
+		Item.m_Width = Size.x;
+		Item.m_Height = Size.y;
+		std::vector<CTile> vTiles(Size.x * Size.y);
+		for(int X = 0; X < Size.x; ++X)
+			vTiles[(Size.y / 2) * Size.x + X].m_Index = TILE_FREEZE;
+		CTileUploadGraphics IndexedGraphics, DenseGraphics;
+		CEntityUploadProbe Indexed(IndexedGraphics, Item, vTiles.data()), Dense(DenseGraphics, Item, vTiles.data());
+		Indexed.Init().Finish();
+		Dense.UploadDenseFreeze();
+		ASSERT_TRUE(Indexed.Base());
+		EXPECT_TRUE(Indexed.Base()->m_BorderKillTile.DoDraw());
+		EXPECT_EQ(Indexed.Base()->m_BorderKillTile.IndexBufferByteOffset(), 0u);
+		ASSERT_TRUE(Indexed.Freeze());
+		ASSERT_TRUE(Dense.Base());
+		EXPECT_EQ(Indexed.Freeze()->m_vBlockOffsets, Dense.Base()->m_vBlockOffsets);
+		if(Size.x > 2 && Size.y > 2)
+			EXPECT_LT(Indexed.m_Visited, (size_t)Size.x / 2);
+		ExpectSameUploadedTiles(IndexedGraphics, DenseGraphics);
+	}
+}
+
+TEST(MapRenderScreenIntegration, CancelledEntityUploadDropsSelectionBeforeReloadingDifferentCells)
+{
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = 48;
+	Item.m_Height = 32;
+	std::vector<CTile> vTiles(Item.m_Width * Item.m_Height);
+	vTiles[Item.m_Width + 4].m_Index = TILE_FREEZE;
+	vTiles[Item.m_Width + 8].m_Index = TILE_SOLID;
+	CTileUploadGraphics Graphics;
+	CEntityUploadProbe Layer(Graphics, Item, vTiles.data());
+	{
+		auto Loading = Layer.Init();
+		for(int Step = 0; Step < 8 && Layer.m_Visited == 0; ++Step)
+			ASSERT_FALSE(Loading.Resume());
+		ASSERT_GT(Layer.m_Visited, 0u);
+	}
+	Layer.Unload();
+	EXPECT_TRUE(Graphics.m_vVertices.empty());
+
+	vTiles[Item.m_Width + 4].m_Index = TILE_AIR;
+	vTiles[18 * Item.m_Width + 35].m_Index = TILE_FREEZE;
+	Layer.Init().Finish();
+	ASSERT_TRUE(Layer.Freeze());
+	ASSERT_EQ(Graphics.m_vVertices.size(), 4u);
+	EXPECT_EQ(Graphics.m_vVertices.front().m_Pos, vec2(35 * 32, 18 * 32));
+}
+
+TEST(MapRenderScreenIntegration, DistantRunsMatchUntexturedDenseUploadAcrossGapsAndRightEdge)
+{
+	class CDistantGraphics final : public CTileUploadGraphics
+	{
+	public:
+		std::vector<unsigned char> m_vBytes;
+		bool HasProceduralEntityBatch() override { return true; }
+		int CreateBufferObject(size_t Size, void *pData, int Flags, bool Moved) override
+		{
+			const auto *pBytes = static_cast<const unsigned char *>(pData);
+			m_vBytes.assign(pBytes, pBytes + Size);
+			return CScreenGraphics::CreateBufferObject(Size, pData, Flags, Moved);
+		}
+	};
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = 67;
+	Item.m_Height = 19;
+	std::vector<CTile> vTiles(Item.m_Width * Item.m_Height);
+	for(int Y = 0; Y < Item.m_Height; ++Y)
+	{
+		auto *pRow = vTiles.data() + Y * Item.m_Width;
+		for(int X = 0; X < Item.m_Width; ++X)
+			pRow[X].m_Index = TILE_FREEZE;
+		pRow[10].m_Index = TILE_SOLID;
+		pRow[11].m_Index = TILE_SOLID;
+		pRow[24].m_Flags = TILEFLAG_ROTATE;
+		pRow[25].m_Flags = TILEFLAG_YFLIP;
+		pRow[55].m_Index = TILE_AIR;
+		pRow[62].m_Index = TILE_LFREEZE;
+	}
+	CDistantGraphics IndexedGraphics, DenseGraphics;
+	CEntityUploadProbe Indexed(IndexedGraphics, Item, vTiles.data()), Dense(DenseGraphics, Item, vTiles.data());
+	Indexed.Init().Finish();
+	Dense.UploadDenseFreeze(true);
+	ASSERT_FALSE(DenseGraphics.m_vBytes.empty());
+	EXPECT_EQ(IndexedGraphics.m_vBytes, DenseGraphics.m_vBytes);
+}

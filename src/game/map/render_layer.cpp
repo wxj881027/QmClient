@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -71,6 +72,12 @@ namespace
 	 ************************/
 	// 同块的几何连续存放。视口只需读取块首尾的索引，边界块由 GPU 裁剪。
 	constexpr int TILE_BLOCK_SIZE = 16;
+	static_assert(TILE_BLOCK_SIZE == std::numeric_limits<uint16_t>::digits);
+
+	constexpr bool CanRepeatTile(unsigned char Flags)
+	{
+		return (Flags & (TILEFLAG_XFLIP | TILEFLAG_YFLIP | TILEFLAG_ROTATE)) == 0;
+	}
 
 	constexpr int TileBlockCount(int Size)
 	{
@@ -742,7 +749,42 @@ CMapLoadTask CRenderLayerTile::Init()
 	}
 }
 
-CMapLoadTask CRenderLayerTile::UploadTileData(std::optional<CTileLayerVisuals> &VisualsOptional, int CurOverlay, bool AddAsSpeedup, bool IsGameLayer, FTileFilter Filter, bool ForceUntextured, std::optional<size_t> TileCount)
+CRenderLayerTile::SSelectionLayout CRenderLayerTile::SelectionLayout()
+{
+	const int Width = m_pLayerTilemap->m_Width;
+	const int Height = m_pLayerTilemap->m_Height;
+	if(!m_TileAndQuadBuffering || !Graphics()->IsTileBufferingEnabled() || Width <= 2 || Height <= 2)
+		return {};
+
+	// 每个类别最多占 512 KiB。超大图或不可用的索引保留精确计数，上传时走原来的全量过滤。
+	constexpr size_t MaxRows = 512 * 1024 / sizeof(uint16_t);
+	const size_t BlocksX = TileBlockCount(Width);
+	if(BlocksX > MaxRows / (size_t)Height)
+		return {};
+	return {BlocksX, BlocksX * Height, {}};
+}
+
+void CRenderLayerTile::CTileSelection::Add(const SSelectionLayout &Layout, unsigned X, unsigned Y)
+{
+	++m_Count;
+	if(m_Count == 1 && Layout.m_Rows != 0)
+	{
+		try
+		{
+			m_vRows.resize(Layout.m_Rows);
+			m_JoinedRows = Layout.m_vJoinedRows;
+		}
+		catch(const std::bad_alloc &)
+		{
+			// 本次构建只尝试分配一次，不能发布不完整的掩码。
+			return;
+		}
+	}
+	if(!m_vRows.empty())
+		m_vRows[Y * Layout.m_BlocksX + X / TILE_BLOCK_SIZE] |= static_cast<uint16_t>(1u << (X % TILE_BLOCK_SIZE));
+}
+
+CMapLoadTask CRenderLayerTile::UploadTileData(std::optional<CTileLayerVisuals> &VisualsOptional, int CurOverlay, bool AddAsSpeedup, bool IsGameLayer, FTileFilter Filter, bool ForceUntextured, const CTileSelection *pSelection)
 {
 	if(!Graphics()->IsTileBufferingEnabled() || !m_TileAndQuadBuffering)
 		co_return;
@@ -766,9 +808,12 @@ CMapLoadTask CRenderLayerTile::UploadTileData(std::optional<CTileLayerVisuals> &
 	// 数字覆盖层绘制时绑定独立图集，底层贴图失败也需要保留纹理坐标。
 	const bool DoTextureCoords = !ForceUntextured && (CurOverlay != 0 || GetTexture().IsValid());
 
+	const auto SelectedRows = pSelection ? pSelection->Rows() : std::span<const uint16_t>{};
+	const auto JoinedRows = pSelection ? pSelection->JoinedRows() : std::span<const uint16_t>{};
+	const bool Indexed = !SelectedRows.empty() || (pSelection && pSelection->Count() == 0);
 	auto &Visuals = VisualsOptional.emplace();
 	Visuals.OnInit(this);
-	if(TileCount == 0 && !IsGameLayer)
+	if(pSelection && pSelection->Count() == 0 && !IsGameLayer)
 	{
 		// 空基础层仍保留有效的空 Visuals 供渲染和卸载；游戏层另有地图外死亡边框。
 		if(CurOverlay == 0)
@@ -785,8 +830,8 @@ CMapLoadTask CRenderLayerTile::UploadTileData(std::optional<CTileLayerVisuals> &
 	Visuals.m_IsTextured = DoTextureCoords;
 
 	// 首次遍历已统计的稀疏覆盖层按实际格数预留，避免为少量数字或墙体申请整张地图的空间。
-	const size_t Reserve = TileCount.value_or((size_t)m_pLayerTilemap->m_Width * m_pLayerTilemap->m_Height);
-	if(!DoTextureCoords || TileCount)
+	const size_t Reserve = pSelection ? pSelection->Count() + IsGameLayer : (size_t)m_pLayerTilemap->m_Width * m_pLayerTilemap->m_Height;
+	if(!DoTextureCoords || pSelection)
 		vTmpTiles.reserve(Reserve);
 	if(!DoTextureCoords)
 	{
@@ -823,12 +868,39 @@ CMapLoadTask CRenderLayerTile::UploadTileData(std::optional<CTileLayerVisuals> &
 		const int Right = Left + std::min(TILE_BLOCK_SIZE, Width - Left);
 		const int Bottom = Top + std::min(TILE_BLOCK_SIZE, Height - Top);
 		Visuals.m_vBlockOffsets.push_back((offset_ptr32)vTmpTiles.size());
+		// 连续空块不会触发逐格预算检查，仍应定期让出主线程。
+		if(Indexed && Block != 0 && Block % 64 == 0 && SliceBudget.Expired())
+			co_await std::suspend_always{};
 
 		for(int y = Top; y < Bottom; ++y)
 		{
+			// 边界上的空格也要记录前缀偏移，供视口跨出地图时截取边框。
+			constexpr unsigned FullRow = std::numeric_limits<uint16_t>::max();
+			const size_t RowIndex = (size_t)y * BlocksX + Left / TILE_BLOCK_SIZE;
+			const unsigned Selected = SelectedRows.empty() ? 0u : SelectedRows[RowIndex];
+			const unsigned Joined = JoinedRows.empty() ? 0u : JoinedRows[RowIndex];
+			unsigned Remaining = FullRow;
+			if(Indexed && y > 0 && y + 1 < Height)
+			{
+				Remaining = Selected;
+				if(Left == 0)
+					Remaining |= 1u;
+				if(Right == Width)
+					Remaining |= 1u << (Right - Left - 1);
+			}
 			unsigned char PreviousIndex = 0;
 			for(int x = Left; x < Right; ++x)
 			{
+				if(Remaining != FullRow)
+				{
+					if(Remaining == 0)
+						break;
+					const int Next = Left + std::countr_zero(Remaining);
+					Remaining &= Remaining - 1;
+					if(x != Next)
+						PreviousIndex = 0; // 跳过的空格会切断连续纹理。
+					x = Next;
+				}
 				// 纹理层每块 tile 的坐标/顶点计算可达数微秒，4096 块会超过 2ms 预算；
 				// 改为每 256 块检查一次时间预算，超出即让出。
 				if(++TilesSinceYield >= 256)
@@ -840,33 +912,42 @@ CMapLoadTask CRenderLayerTile::UploadTileData(std::optional<CTileLayerVisuals> &
 				unsigned char Index = 0;
 				unsigned char Flags = 0;
 				int AngleRotate = -1;
-				GetTileData(&Index, &Flags, &AngleRotate, x, y, CurOverlay);
-				if(Filter && !Filter(Index, Flags, AngleRotate, x, y, CurOverlay))
-					Index = 0;
+				if(!Indexed)
+				{
+					GetTileData(&Index, &Flags, &AngleRotate, x, y, CurOverlay);
+					if(Filter && !Filter(Index, Flags, AngleRotate, x, y, CurOverlay))
+						Index = 0;
+				}
+				else if(Selected & (1u << (x - Left)))
+					GetTileData(&Index, &Flags, &AngleRotate, x, y, CurOverlay);
 
 				// 仅合并同一行连续、方向相同的普通格。变换格和加速格保留各自的 UV。
-				const bool Repeatable = !AddAsSpeedup && (Flags & (TILEFLAG_XFLIP | TILEFLAG_YFLIP | TILEFLAG_ROTATE)) == 0;
+				const bool Repeatable = !AddAsSpeedup && CanRepeatTile(Flags);
+				int Tail = 0;
 				if(Index != 0)
 				{
-					if(Repeatable && Index == PreviousIndex)
+					if(Joined != 0)
+						Tail = std::countr_one(Joined >> (x - Left + 1));
+					const bool Extend = Repeatable && Index == PreviousIndex;
+					if(!Extend)
+						AddTile(vTmpTiles, vTmpTileTexCoords, Index, Flags, x, y, DoTextureCoords, AddAsSpeedup, AngleRotate);
+					const int Extra = Tail + Extend;
+					if(Extra != 0)
 					{
 						auto &Tile = vTmpTiles.back();
-						Tile.m_TopRight.x += 32.0f;
-						Tile.m_BottomRight.x += 32.0f;
+						Tile.m_TopRight.x += Extra * 32.0f;
+						Tile.m_BottomRight.x += Extra * 32.0f;
 						if(DoTextureCoords)
 						{
 							auto &Tex = vTmpTileTexCoords.back();
-							++Tex.m_TexCoordTopRight.x;
-							++Tex.m_TexCoordBottomRight.x;
+							Tex.m_TexCoordTopRight.x += Extra;
+							Tex.m_TexCoordBottomRight.x += Extra;
 							Visuals.m_HasRepeatedTiles = true;
 						}
 					}
-					else
-						AddTile(vTmpTiles, vTmpTileTexCoords, Index, Flags, x, y, DoTextureCoords, AddAsSpeedup, AngleRotate);
 
-					// calculate clip region boundaries based on draws
 					DrawLeft = std::min(DrawLeft, x);
-					DrawRight = std::max(DrawRight, x);
+					DrawRight = std::max(DrawRight, x + Tail);
 					DrawTop = std::min(DrawTop, y);
 					DrawBottom = std::max(DrawBottom, y);
 				}
@@ -922,6 +1003,7 @@ CMapLoadTask CRenderLayerTile::UploadTileData(std::optional<CTileLayerVisuals> &
 					if(AddTile(vTmpBorderBottomTiles, vTmpBorderBottomTilesTexCoords, Index, Flags, x, 0, DoTextureCoords, AddAsSpeedup, AngleRotate, ivec2{0, 0}))
 						Visuals.m_vBorderBottom[x].Draw(true);
 				}
+				x += Tail;
 			}
 		}
 	}
@@ -3406,22 +3488,111 @@ bool CRenderLayerEntityBase::UseProceduralWallSurface() const
 	return QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle);
 }
 
-CMapLoadTask CRenderLayerEntityBase::PrepareProceduralMarkers()
+CMapLoadTask CRenderLayerEntityBase::PrepareEntityTiles(TEntityVisuals &aVisuals, bool IsGameLayer)
 {
+	constexpr int NumCategories = CQmEntityOverlayBuildPlan::NUM_CATEGORIES;
+	auto Layout = SelectionLayout();
+	try
+	{
+		Layout.m_vJoinedRows.resize(Layout.m_Rows);
+	}
+	catch(const std::bad_alloc &)
+	{
+		// 没有连续段索引时，上传仍能逐格合并。
+	}
+	const bool Buffered = m_TileAndQuadBuffering && Graphics()->IsTileBufferingEnabled();
+	CQmEntityOverlayBuildPlan Plan;
+	TSurfaceSelections aSurfaces;
+	CTileSelection Base, WithoutMarkers, WithoutWalls;
 	m_vProceduralMarkers.clear();
 	CMapLoadSliceBudget SliceBudget;
 	const int Width = m_pLayerTilemap->m_Width;
 	const int Height = m_pLayerTilemap->m_Height;
+	// 出生点绘制依赖行序。沿用这次顺序遍历，给近景、远景和不同墙体模式建立共用索引。
 	for(int Row = 0; Row < Height; ++Row)
 	{
+		unsigned char PreviousIndex = 0;
 		for(int Column = 0; Column < Width; ++Column)
 		{
 			if(Column % 256 == 0 && SliceBudget.Expired())
 				co_await std::suspend_always{};
-			if(QmEntityIsProceduralMarker(m_pTiles[(size_t)Row * Width + Column].m_Index))
+			const auto &Tile = m_pTiles[(size_t)Row * Width + Column];
+			const unsigned char Index = Tile.m_Index;
+			if(Index == TILE_AIR)
+			{
+				PreviousIndex = 0;
+				continue;
+			}
+			if(QmEntityIsProceduralMarker(Index))
 				m_vProceduralMarkers.emplace_back(Column, Row);
+			if(!Buffered)
+				continue;
+
+			// 同编号的格子在所有实体变体中归属相同。只给首格分类，其余长度由共享掩码恢复。
+			// 顶行、底行和最右列仍逐格处理，以便生成独立边框。第一列可作为连续段的首格。
+			if(!Layout.m_vJoinedRows.empty() && Row != 0 && Row + 1 < Height)
+			{
+				const bool Repeatable = CanRepeatTile(Tile.m_Flags);
+				if(Repeatable && Index == PreviousIndex && Column % TILE_BLOCK_SIZE != 0 && Column + 1 < Width)
+				{
+					Layout.m_vJoinedRows[(size_t)Row * Layout.m_BlocksX + Column / TILE_BLOCK_SIZE] |= static_cast<uint16_t>(1u << (Column % TILE_BLOCK_SIZE));
+					continue;
+				}
+				PreviousIndex = Repeatable ? Index : 0;
+			}
+
+			const auto Category = CQmEntityOverlayBuildPlan::Classify(Index);
+			if(Category != NumCategories)
+			{
+				Plan.Record(Index);
+				aSurfaces[Category].Add(Layout, Column, Row);
+				continue;
+			}
+			Base.Add(Layout, Column, Row);
+			if(FilterBaseEntityAlphaTileNoMarkers(Index, nullptr))
+				WithoutMarkers.Add(Layout, Column, Row);
+			if(FilterBaseEntityAlphaTileNoWalls(Index, nullptr))
+				WithoutWalls.Add(Layout, Column, Row);
+			if(QmEntityIsWallTile(Index))
+				aSurfaces[NumCategories + (Index == TILE_NOHOOK)].Add(Layout, Column, Row);
 		}
 	}
+	if(!Buffered)
+		co_return;
+
+	const std::optional<CClipRegion> LayerClip = m_LayerClip;
+	co_await UploadTileData(m_VisualTiles, 0, false, IsGameLayer, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) { return FilterBaseEntityAlphaTile(Index, nullptr); }, false, &Base);
+	m_LayerClip = LayerClip;
+	if(!m_vProceduralMarkers.empty())
+	{
+		co_await UploadTileData(m_VisualTilesWithoutMarkers, 0, false, false, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) { return FilterBaseEntityAlphaTileNoMarkers(Index, nullptr); }, false, &WithoutMarkers);
+		m_LayerClip = LayerClip;
+	}
+	if(aSurfaces[NumCategories].Count() || aSurfaces[NumCategories + 1].Count())
+	{
+		co_await UploadTileData(m_VisualTilesWithoutWalls, 0, false, false, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) { return FilterBaseEntityAlphaTileNoWalls(Index, nullptr); }, false, &WithoutWalls);
+		m_LayerClip = LayerClip;
+	}
+	for(auto Category = Plan.NextPresent(); Category != NumCategories; Category = Plan.NextPresent(Category + 1))
+	{
+		co_await UploadTileData(aVisuals[Category], 0, false, false, [Category](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) { return CQmEntityOverlayBuildPlan::Classify(Index) == Category; }, false, &aSurfaces[Category]);
+		m_LayerClip = LayerClip;
+	}
+	co_await PrepareDistantProceduralSurfaces(Plan, aSurfaces);
+}
+
+void CRenderLayerEntityBase::UnloadEntityTiles(TEntityVisuals &aVisuals)
+{
+	CRenderLayerTile::Unload();
+	for(auto &Visuals : aVisuals)
+	{
+		if(Visuals)
+		{
+			Visuals->Unload();
+			Visuals.reset();
+		}
+	}
+	UnloadProceduralSurfaces();
 }
 
 void CRenderLayerEntityBase::RenderProceduralMarkers(const CRenderLayerParams &Params)
@@ -3696,7 +3867,7 @@ void CRenderLayerEntityBase::RenderSurfaceOutlines(const CRenderLayerParams &Par
 	Graphics()->QuadsEnd();
 }
 
-CMapLoadTask CRenderLayerEntityBase::PrepareDistantProceduralSurfaces(const CQmEntityOverlayBuildPlan &Plan, const std::array<size_t, 2> &aWallCounts)
+CMapLoadTask CRenderLayerEntityBase::PrepareDistantProceduralSurfaces(const CQmEntityOverlayBuildPlan &Plan, const TSurfaceSelections &aSurfaces)
 {
 	if(!Graphics()->HasProceduralEntityBatch() || !Graphics()->IsTileBufferingEnabled() || !m_TileAndQuadBuffering)
 		co_return;
@@ -3708,24 +3879,16 @@ CMapLoadTask CRenderLayerEntityBase::PrepareDistantProceduralSurfaces(const CQmE
 	constexpr int NumCategories = CQmEntityOverlayBuildPlan::NUM_CATEGORIES;
 	const std::optional<CClipRegion> LayerClip = m_LayerClip;
 	bool UploadFailed = false;
-	auto Upload = [&](int Slot, FTileFilter Filter, std::optional<size_t> TileCount = std::nullopt) -> CMapLoadTask {
-		if(UploadFailed)
+	auto Upload = [&](int Slot, FTileFilter Filter) -> CMapLoadTask {
+		if(UploadFailed || aSurfaces[Slot].Count() == 0)
 			co_return;
-		bool HasTiles = false;
-		const auto TrackSelection = [&](unsigned char Index, unsigned char Flags, int Angle, unsigned int X, unsigned int Y, int Overlay) {
-			const bool Selected = Filter(Index, Flags, Angle, X, Y, Overlay);
-			HasTiles |= Selected;
-			return Selected;
-		};
-		co_await UploadTileData(m_aDistantSurfaces[Slot], 0, false, false, TrackSelection, true, TileCount);
+		co_await UploadTileData(m_aDistantSurfaces[Slot], 0, false, false, std::move(Filter), true, &aSurfaces[Slot]);
 		m_LayerClip = LayerClip;
 		const auto &Visuals = m_aDistantSurfaces[Slot];
-		UploadFailed |= HasTiles && (!Visuals || Visuals->m_BufferContainerIndex < 0);
+		UploadFailed |= !Visuals || Visuals->m_BufferContainerIndex < 0;
 	};
-	if(aWallCounts[0])
-		co_await Upload(NumCategories, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) { return Index == TILE_SOLID; }, aWallCounts[0]);
-	if(aWallCounts[1])
-		co_await Upload(NumCategories + 1, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) { return Index == TILE_NOHOOK; }, aWallCounts[1]);
+	co_await Upload(NumCategories, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) { return Index == TILE_SOLID; });
+	co_await Upload(NumCategories + 1, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) { return Index == TILE_NOHOOK; });
 	for(auto Category = Plan.NextPresent(); Category != CQmEntityOverlayBuildPlan::NUM_CATEGORIES; Category = Plan.NextPresent(Category + 1))
 	{
 		co_await Upload(Category, [Category](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) {
@@ -3797,15 +3960,7 @@ bool CRenderLayerEntityBase::RenderBufferedProceduralSurfaces(const CRenderLayer
 	return true;
 }
 
-void CRenderLayerEntityBase::RenderSpecialEntityTileLayers(const CRenderLayerParams &Params,
-	const ColorRGBA &BaseColor,
-	std::optional<CTileLayerVisuals> &Death,
-	std::optional<CTileLayerVisuals> &Freeze,
-	std::optional<CTileLayerVisuals> &Unfreeze,
-	std::optional<CTileLayerVisuals> &DeepFreeze,
-	std::optional<CTileLayerVisuals> &DeepUnfreeze,
-	std::optional<CTileLayerVisuals> &Start,
-	std::optional<CTileLayerVisuals> &Finish)
+void CRenderLayerEntityBase::RenderSpecialEntityTileLayers(const CRenderLayerParams &Params, const ColorRGBA &BaseColor, TEntityVisuals &aVisuals)
 {
 	if(QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle))
 	{
@@ -3828,13 +3983,13 @@ void CRenderLayerEntityBase::RenderSpecialEntityTileLayers(const CRenderLayerPar
 		RenderTileLayer(BaseColor, Params, &QmCheckedOptional(Visuals));
 	};
 
-	RenderFiltered(Death, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeathAlpha));
-	RenderFiltered(Freeze, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayFreezeAlpha));
-	RenderFiltered(Unfreeze, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayUnfreezeAlpha));
-	RenderFiltered(DeepFreeze, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeepFreezeAlpha));
-	RenderFiltered(DeepUnfreeze, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeepUnfreezeAlpha));
-	RenderBaseColor(Start);
-	RenderBaseColor(Finish);
+	RenderFiltered(aVisuals[CQmEntityOverlayBuildPlan::DEATH], QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeathAlpha));
+	RenderFiltered(aVisuals[CQmEntityOverlayBuildPlan::FREEZE], QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayFreezeAlpha));
+	RenderFiltered(aVisuals[CQmEntityOverlayBuildPlan::UNFREEZE], QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayUnfreezeAlpha));
+	RenderFiltered(aVisuals[CQmEntityOverlayBuildPlan::DEEP_FREEZE], QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeepFreezeAlpha));
+	RenderFiltered(aVisuals[CQmEntityOverlayBuildPlan::DEEP_UNFREEZE], QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeepUnfreezeAlpha));
+	RenderBaseColor(aVisuals[CQmEntityOverlayBuildPlan::START_LINE]);
+	RenderBaseColor(aVisuals[CQmEntityOverlayBuildPlan::FINISH]);
 	UseTexture(GetTexture());
 }
 
@@ -3897,103 +4052,13 @@ void CRenderLayerEntityGame::SetProceduralSurfacePeer(const CMapItemLayerTilemap
 
 CMapLoadTask CRenderLayerEntityGame::Init()
 {
-	co_await PrepareProceduralMarkers();
-	const std::optional<CClipRegion> LayerClip = m_LayerClip;
-	CQmEntityOverlayBuildPlan Plan;
-	std::array<size_t, 2> aWallCounts{};
-	co_await UploadTileData(m_VisualTiles, 0, false, true, [&](unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay) {
-		(void)Flags;
-		(void)AngleRotate;
-		(void)CurOverlay;
-		(void)x;
-		(void)y;
-		Plan.Record(Index);
-		if(QmEntityIsWallTile(Index))
-			++aWallCounts[Index == TILE_NOHOOK];
-		return !IsSpecialEntityAlphaTile(Index);
-	});
-	m_LayerClip = LayerClip;
-	if(!m_vProceduralMarkers.empty())
-	{
-		co_await UploadTileData(m_VisualTilesWithoutMarkers, 0, false, false, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) {
-			return FilterBaseEntityAlphaTileNoMarkers(Index, nullptr);
-		});
-		m_LayerClip = LayerClip;
-	}
-	if(aWallCounts[0] || aWallCounts[1])
-	{
-		co_await UploadTileData(m_VisualTilesWithoutWalls, 0, false, false, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) {
-			return FilterBaseEntityAlphaTileNoWalls(Index, nullptr);
-		});
-		m_LayerClip = LayerClip;
-	}
-	for(auto Category = Plan.NextPresent(); Category != CQmEntityOverlayBuildPlan::NUM_CATEGORIES; Category = Plan.NextPresent(Category + 1))
-	{
-		std::optional<CTileLayerVisuals> *pVisuals = nullptr;
-		switch(Category)
-		{
-		case CQmEntityOverlayBuildPlan::DEATH: pVisuals = &m_VisualTilesDeath; break;
-		case CQmEntityOverlayBuildPlan::FREEZE: pVisuals = &m_VisualTilesFreeze; break;
-		case CQmEntityOverlayBuildPlan::UNFREEZE: pVisuals = &m_VisualTilesUnfreeze; break;
-		case CQmEntityOverlayBuildPlan::DEEP_FREEZE: pVisuals = &m_VisualTilesDeepFreeze; break;
-		case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE: pVisuals = &m_VisualTilesDeepUnfreeze; break;
-		case CQmEntityOverlayBuildPlan::START_LINE: pVisuals = &m_VisualTilesStart; break;
-		case CQmEntityOverlayBuildPlan::FINISH: pVisuals = &m_VisualTilesFinish; break;
-		case CQmEntityOverlayBuildPlan::NUM_CATEGORIES: continue;
-		}
-		co_await UploadTileData(*pVisuals, 0, false, false, [Category](unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay) {
-			(void)Flags;
-			(void)AngleRotate;
-			(void)x;
-			(void)y;
-			(void)CurOverlay;
-			return CQmEntityOverlayBuildPlan::Classify(Index) == Category;
-		});
-		m_LayerClip = LayerClip;
-	}
-	co_await PrepareDistantProceduralSurfaces(Plan, aWallCounts);
+	co_await PrepareEntityTiles(m_aEntityVisuals, true);
 	co_await BuildProceduralGrid();
 }
 
 void CRenderLayerEntityGame::Unload()
 {
-	CRenderLayerTile::Unload();
-	if(m_VisualTilesDeath.has_value())
-	{
-		m_VisualTilesDeath->Unload();
-		m_VisualTilesDeath = std::nullopt;
-	}
-	if(m_VisualTilesFreeze.has_value())
-	{
-		m_VisualTilesFreeze->Unload();
-		m_VisualTilesFreeze = std::nullopt;
-	}
-	if(m_VisualTilesUnfreeze.has_value())
-	{
-		m_VisualTilesUnfreeze->Unload();
-		m_VisualTilesUnfreeze = std::nullopt;
-	}
-	if(m_VisualTilesDeepFreeze.has_value())
-	{
-		m_VisualTilesDeepFreeze->Unload();
-		m_VisualTilesDeepFreeze = std::nullopt;
-	}
-	if(m_VisualTilesDeepUnfreeze.has_value())
-	{
-		m_VisualTilesDeepUnfreeze->Unload();
-		m_VisualTilesDeepUnfreeze = std::nullopt;
-	}
-	if(m_VisualTilesStart.has_value())
-	{
-		m_VisualTilesStart->Unload();
-		m_VisualTilesStart = std::nullopt;
-	}
-	if(m_VisualTilesFinish.has_value())
-	{
-		m_VisualTilesFinish->Unload();
-		m_VisualTilesFinish = std::nullopt;
-	}
-	UnloadProceduralSurfaces();
+	UnloadEntityTiles(m_aEntityVisuals);
 }
 
 void CRenderLayerEntityGame::RenderTileLayerWithTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params)
@@ -4014,7 +4079,7 @@ void CRenderLayerEntityGame::RenderTileLayerWithTileBuffer(const ColorRGBA &Colo
 	if(WallFill)
 		RenderProceduralWallFills(Params);
 	RenderProceduralMarkers(Params);
-	RenderSpecialEntityTileLayers(Params, Color, m_VisualTilesDeath, m_VisualTilesFreeze, m_VisualTilesUnfreeze, m_VisualTilesDeepFreeze, m_VisualTilesDeepUnfreeze, m_VisualTilesStart, m_VisualTilesFinish);
+	RenderSpecialEntityTileLayers(Params, Color, m_aEntityVisuals);
 }
 
 void CRenderLayerEntityGame::RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params)
@@ -4121,103 +4186,13 @@ int CRenderLayerEntityFront::GetDataIndex() const
 
 CMapLoadTask CRenderLayerEntityFront::Init()
 {
-	co_await PrepareProceduralMarkers();
-	const std::optional<CClipRegion> LayerClip = m_LayerClip;
-	CQmEntityOverlayBuildPlan Plan;
-	std::array<size_t, 2> aWallCounts{};
-	co_await UploadTileData(m_VisualTiles, 0, false, false, [&](unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay) {
-		(void)Flags;
-		(void)AngleRotate;
-		(void)CurOverlay;
-		(void)x;
-		(void)y;
-		Plan.Record(Index);
-		if(QmEntityIsWallTile(Index))
-			++aWallCounts[Index == TILE_NOHOOK];
-		return !IsSpecialEntityAlphaTile(Index);
-	});
-	m_LayerClip = LayerClip;
-	if(!m_vProceduralMarkers.empty())
-	{
-		co_await UploadTileData(m_VisualTilesWithoutMarkers, 0, false, false, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) {
-			return FilterBaseEntityAlphaTileNoMarkers(Index, nullptr);
-		});
-		m_LayerClip = LayerClip;
-	}
-	if(aWallCounts[0] || aWallCounts[1])
-	{
-		co_await UploadTileData(m_VisualTilesWithoutWalls, 0, false, false, [](unsigned char Index, unsigned char, int, unsigned int, unsigned int, int) {
-			return FilterBaseEntityAlphaTileNoWalls(Index, nullptr);
-		});
-		m_LayerClip = LayerClip;
-	}
-	for(auto Category = Plan.NextPresent(); Category != CQmEntityOverlayBuildPlan::NUM_CATEGORIES; Category = Plan.NextPresent(Category + 1))
-	{
-		std::optional<CTileLayerVisuals> *pVisuals = nullptr;
-		switch(Category)
-		{
-		case CQmEntityOverlayBuildPlan::DEATH: pVisuals = &m_VisualTilesDeath; break;
-		case CQmEntityOverlayBuildPlan::FREEZE: pVisuals = &m_VisualTilesFreeze; break;
-		case CQmEntityOverlayBuildPlan::UNFREEZE: pVisuals = &m_VisualTilesUnfreeze; break;
-		case CQmEntityOverlayBuildPlan::DEEP_FREEZE: pVisuals = &m_VisualTilesDeepFreeze; break;
-		case CQmEntityOverlayBuildPlan::DEEP_UNFREEZE: pVisuals = &m_VisualTilesDeepUnfreeze; break;
-		case CQmEntityOverlayBuildPlan::START_LINE: pVisuals = &m_VisualTilesStart; break;
-		case CQmEntityOverlayBuildPlan::FINISH: pVisuals = &m_VisualTilesFinish; break;
-		case CQmEntityOverlayBuildPlan::NUM_CATEGORIES: continue;
-		}
-		co_await UploadTileData(*pVisuals, 0, false, false, [Category](unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay) {
-			(void)Flags;
-			(void)AngleRotate;
-			(void)x;
-			(void)y;
-			(void)CurOverlay;
-			return CQmEntityOverlayBuildPlan::Classify(Index) == Category;
-		});
-		m_LayerClip = LayerClip;
-	}
-	co_await PrepareDistantProceduralSurfaces(Plan, aWallCounts);
+	co_await PrepareEntityTiles(m_aEntityVisuals, false);
 	co_await BuildProceduralGrid();
 }
 
 void CRenderLayerEntityFront::Unload()
 {
-	CRenderLayerTile::Unload();
-	if(m_VisualTilesDeath.has_value())
-	{
-		m_VisualTilesDeath->Unload();
-		m_VisualTilesDeath = std::nullopt;
-	}
-	if(m_VisualTilesFreeze.has_value())
-	{
-		m_VisualTilesFreeze->Unload();
-		m_VisualTilesFreeze = std::nullopt;
-	}
-	if(m_VisualTilesUnfreeze.has_value())
-	{
-		m_VisualTilesUnfreeze->Unload();
-		m_VisualTilesUnfreeze = std::nullopt;
-	}
-	if(m_VisualTilesDeepFreeze.has_value())
-	{
-		m_VisualTilesDeepFreeze->Unload();
-		m_VisualTilesDeepFreeze = std::nullopt;
-	}
-	if(m_VisualTilesDeepUnfreeze.has_value())
-	{
-		m_VisualTilesDeepUnfreeze->Unload();
-		m_VisualTilesDeepUnfreeze = std::nullopt;
-	}
-	if(m_VisualTilesStart.has_value())
-	{
-		m_VisualTilesStart->Unload();
-		m_VisualTilesStart = std::nullopt;
-	}
-	if(m_VisualTilesFinish.has_value())
-	{
-		m_VisualTilesFinish->Unload();
-		m_VisualTilesFinish = std::nullopt;
-	}
-	UnloadProceduralSurfaces();
+	UnloadEntityTiles(m_aEntityVisuals);
 }
 
 void CRenderLayerEntityFront::Render(const CRenderLayerParams &Params)
@@ -4235,7 +4210,7 @@ void CRenderLayerEntityFront::RenderTileLayerWithTileBuffer(const ColorRGBA &Col
 	if(WallFill)
 		RenderProceduralWallFills(Params);
 	RenderProceduralMarkers(Params);
-	RenderSpecialEntityTileLayers(Params, Color, m_VisualTilesDeath, m_VisualTilesFreeze, m_VisualTilesUnfreeze, m_VisualTilesDeepFreeze, m_VisualTilesDeepUnfreeze, m_VisualTilesStart, m_VisualTilesFinish);
+	RenderSpecialEntityTileLayers(Params, Color, m_aEntityVisuals);
 }
 
 void CRenderLayerEntityFront::RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params)
@@ -4278,10 +4253,8 @@ CMapLoadTask CRenderLayerEntityTele::Init()
 	m_HasCheckpointTiles = false;
 	const int Width = m_pLayerTilemap->m_Width;
 	const int Height = m_pLayerTilemap->m_Height;
-	size_t BaseCount = 0;
-	size_t CheckpointCount = 0;
-	size_t NumberCount = 0;
-	size_t CheckpointNumberCount = 0;
+	const auto Layout = SelectionLayout();
+	CTileSelection BaseTiles, CheckpointTiles, Numbers, CheckpointNumbers;
 	bool HasLabels = false;
 	bool IndexCells = true;
 	for(int Y = 0; Y < Height; ++Y)
@@ -4295,14 +4268,16 @@ CMapLoadTask CRenderLayerEntityTele::Init()
 			const bool HasNumber = Tile.m_Number != 0 && IsTeleTileNumberUsedAny(Tile.m_Type);
 			if(IsTeleCheckpointAlphaTile(Tile.m_Type))
 			{
-				++CheckpointCount;
-				CheckpointNumberCount += HasNumber;
+				CheckpointTiles.Add(Layout, X, Y);
+				if(HasNumber)
+					CheckpointNumbers.Add(Layout, X, Y);
 				continue;
 			}
-			NumberCount += HasNumber;
+			if(HasNumber)
+				Numbers.Add(Layout, X, Y);
 			if(Tile.m_Type == TILE_AIR)
 				continue;
-			++BaseCount;
+			BaseTiles.Add(Layout, X, Y);
 			HasLabels |= HasNumber;
 			if(!IndexCells)
 				continue;
@@ -4332,7 +4307,7 @@ CMapLoadTask CRenderLayerEntityTele::Init()
 	if(IndexCells)
 		m_ProceduralTeleCells.Finish();
 
-	m_HasCheckpointTiles = CheckpointCount != 0;
+	m_HasCheckpointTiles = CheckpointTiles.Count() != 0;
 	const std::optional<CClipRegion> LayerClip = m_LayerClip;
 	const auto IsCheckpointTile = [&](unsigned int x, unsigned int y) {
 		return IsTeleCheckpointAlphaTile(m_pTeleTiles[y * m_pLayerTilemap->m_Width + x].m_Type);
@@ -4343,17 +4318,17 @@ CMapLoadTask CRenderLayerEntityTele::Init()
 	const auto Checkpoint = [&](unsigned char, unsigned char, int, unsigned int x, unsigned int y, int) {
 		return IsCheckpointTile(x, y);
 	};
-	co_await UploadTileData(m_VisualTiles, 0, false, false, Base, false, BaseCount);
+	co_await UploadTileData(m_VisualTiles, 0, false, false, Base, false, &BaseTiles);
 	m_LayerClip = LayerClip;
-	if(CheckpointCount)
+	if(CheckpointTiles.Count())
 	{
-		co_await UploadTileData(m_VisualCheckpointTiles, 0, false, false, Checkpoint, false, CheckpointCount);
+		co_await UploadTileData(m_VisualCheckpointTiles, 0, false, false, Checkpoint, false, &CheckpointTiles);
 		m_LayerClip = LayerClip;
 	}
-	if(NumberCount)
-		co_await UploadTileData(m_VisualTeleNumbers, 1, false, false, Base, false, NumberCount);
-	if(CheckpointNumberCount)
-		co_await UploadTileData(m_VisualCheckpointNumbers, 1, false, false, Checkpoint, false, CheckpointNumberCount);
+	if(Numbers.Count())
+		co_await UploadTileData(m_VisualTeleNumbers, 1, false, false, Base, false, &Numbers);
+	if(CheckpointNumbers.Count())
+		co_await UploadTileData(m_VisualCheckpointNumbers, 1, false, false, Checkpoint, false, &CheckpointNumbers);
 	if(HasLabels && TextRender() && Graphics()->HasRoundedRectSdf() && Graphics()->HasRoundedRectSdfTexture())
 	{
 		co_await std::suspend_always{};
@@ -4928,8 +4903,8 @@ int CRenderLayerEntitySpeedup::GetDataIndex() const
 CMapLoadTask CRenderLayerEntitySpeedup::Init()
 {
 	m_vProceduralArrows.clear();
-	size_t ForceCount = 0;
-	size_t MaxSpeedCount = 0;
+	const auto Layout = SelectionLayout();
+	CTileSelection Arrows, Forces, MaxSpeeds;
 	CMapLoadSliceBudget SliceBudget;
 	for(int Row = 0; Row < m_pLayerTilemap->m_Height; ++Row)
 	{
@@ -4944,15 +4919,18 @@ CMapLoadTask CRenderLayerEntitySpeedup::Init()
 				continue;
 			m_vProceduralArrows.push_back({ivec2(Column, Row), direction(Angle * (pi / 180.0f))});
 			const auto &Tile = m_pSpeedupTiles[(size_t)Row * m_pLayerTilemap->m_Width + Column];
-			ForceCount += Tile.m_Force != 0;
-			MaxSpeedCount += Tile.m_MaxSpeed != 0;
+			Arrows.Add(Layout, Column, Row);
+			if(Tile.m_Force != 0)
+				Forces.Add(Layout, Column, Row);
+			if(Tile.m_MaxSpeed != 0)
+				MaxSpeeds.Add(Layout, Column, Row);
 		}
 	}
-	co_await UploadTileData(m_VisualTiles, 0, true, false, {}, false, m_vProceduralArrows.size());
-	if(ForceCount)
-		co_await UploadTileData(m_VisualForce, 1, false, false, {}, false, ForceCount);
-	if(MaxSpeedCount)
-		co_await UploadTileData(m_VisualMaxSpeed, 2, false, false, {}, false, MaxSpeedCount);
+	co_await UploadTileData(m_VisualTiles, 0, true, false, {}, false, &Arrows);
+	if(Forces.Count())
+		co_await UploadTileData(m_VisualForce, 1, false, false, {}, false, &Forces);
+	if(MaxSpeeds.Count())
+		co_await UploadTileData(m_VisualMaxSpeed, 2, false, false, {}, false, &MaxSpeeds);
 }
 
 bool CRenderLayerEntitySpeedup::InitTileData()
@@ -5119,45 +5097,39 @@ CMapLoadTask CRenderLayerEntitySwitch::Init()
 {
 	const std::optional<CClipRegion> LayerClip = m_LayerClip;
 	CQmEntityOverlayBuildPlan Plan;
-	size_t NumberCount = 0;
-	size_t DelayCount = 0;
-	auto BaseFilter = [this, &Plan, &NumberCount, &DelayCount](unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay) {
-		(void)Index;
-		(void)Flags;
-		(void)AngleRotate;
-		(void)CurOverlay;
+	const auto Layout = SelectionLayout();
+	CTileSelection Numbers, Delays;
+	std::array<CTileSelection, CQmEntityOverlayBuildPlan::NUM_CATEGORIES> aSelections;
+	auto BaseFilter = [&](unsigned char, unsigned char, int, unsigned int x, unsigned int y, int) {
+		// 定时开关的绘制编号经过重映射。分类和数字仍须看原始类型。
 		const auto &Tile = m_pSwitchTiles[y * m_pLayerTilemap->m_Width + x];
 		const unsigned char Type = Tile.m_Type;
-		NumberCount += Tile.m_Number != 0 && IsSwitchTileNumberUsed(Type);
-		DelayCount += Tile.m_Delay != 0 && IsSwitchTileDelayUsed(Type);
-		Plan.Record(Type, false);
+		if(Tile.m_Number != 0 && IsSwitchTileNumberUsed(Type))
+			Numbers.Add(Layout, x, y);
+		if(Tile.m_Delay != 0 && IsSwitchTileDelayUsed(Type))
+			Delays.Add(Layout, x, y);
+		const auto Category = CQmEntityOverlayBuildPlan::Classify(Type);
+		if(Category != CQmEntityOverlayBuildPlan::NUM_CATEGORIES && Category != CQmEntityOverlayBuildPlan::DEATH)
+		{
+			Plan.Record(Type, false);
+			aSelections[Category].Add(Layout, x, y);
+		}
 		return !IsSpecialSwitchAlphaTile(Type);
 	};
 
-	auto NumberFilter = [this](unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay) {
-		(void)Index;
-		(void)Flags;
-		(void)AngleRotate;
-		(void)CurOverlay;
-		const unsigned char Type = m_pSwitchTiles[y * m_pLayerTilemap->m_Width + x].m_Type;
-		return IsSwitchTileNumberUsed(Type);
+	auto NumberFilter = [this](unsigned char, unsigned char, int, unsigned int x, unsigned int y, int) {
+		return IsSwitchTileNumberUsed(m_pSwitchTiles[y * m_pLayerTilemap->m_Width + x].m_Type);
 	};
-
-	auto DelayFilter = [this](unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay) {
-		(void)Index;
-		(void)Flags;
-		(void)AngleRotate;
-		(void)CurOverlay;
-		const unsigned char Type = m_pSwitchTiles[y * m_pLayerTilemap->m_Width + x].m_Type;
-		return IsSwitchTileDelayUsed(Type);
+	auto DelayFilter = [this](unsigned char, unsigned char, int, unsigned int x, unsigned int y, int) {
+		return IsSwitchTileDelayUsed(m_pSwitchTiles[y * m_pLayerTilemap->m_Width + x].m_Type);
 	};
 
 	co_await UploadTileData(m_VisualTiles, 0, false, false, BaseFilter);
 	m_LayerClip = LayerClip;
-	if(NumberCount)
-		co_await UploadTileData(m_VisualSwitchNumberTop, 1, false, false, NumberFilter, false, NumberCount);
-	if(DelayCount)
-		co_await UploadTileData(m_VisualSwitchNumberBottom, 2, false, false, DelayFilter, false, DelayCount);
+	if(Numbers.Count())
+		co_await UploadTileData(m_VisualSwitchNumberTop, 1, false, false, NumberFilter, false, &Numbers);
+	if(Delays.Count())
+		co_await UploadTileData(m_VisualSwitchNumberBottom, 2, false, false, DelayFilter, false, &Delays);
 	for(auto Category = Plan.NextPresent(); Category != CQmEntityOverlayBuildPlan::NUM_CATEGORIES; Category = Plan.NextPresent(Category + 1))
 	{
 		std::optional<CTileLayerVisuals> *pVisuals = nullptr;
@@ -5178,8 +5150,7 @@ CMapLoadTask CRenderLayerEntitySwitch::Init()
 			(void)AngleRotate;
 			(void)CurOverlay;
 			const unsigned char Type = m_pSwitchTiles[y * m_pLayerTilemap->m_Width + x].m_Type;
-			return CQmEntityOverlayBuildPlan::Classify(Type) == Category;
-		});
+			return CQmEntityOverlayBuildPlan::Classify(Type) == Category; }, false, &aSelections[Category]);
 		m_LayerClip = LayerClip;
 	}
 }
