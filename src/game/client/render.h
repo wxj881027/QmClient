@@ -175,19 +175,18 @@ public:
 		}
 	}
 
+	static ColorRGBA ClassicTint(bool CustomColoredSkin, int PackedColor)
+	{
+		return CustomColoredSkin ?
+			       color_cast<ColorRGBA>(ColorHSLA(PackedColor).UnclampLighting(ColorHSLA::DARKEST_LGT)) :
+			       ColorRGBA(1.f, 1.f, 1.f, 1.f);
+	}
+
 	void ApplyColors(bool CustomColoredSkin, int ColorBody, int ColorFeet)
 	{
 		m_CustomColoredSkin = CustomColoredSkin;
-		if(CustomColoredSkin)
-		{
-			m_ColorBody = color_cast<ColorRGBA>(ColorHSLA(ColorBody).UnclampLighting(ColorHSLA::DARKEST_LGT));
-			m_ColorFeet = color_cast<ColorRGBA>(ColorHSLA(ColorFeet).UnclampLighting(ColorHSLA::DARKEST_LGT));
-		}
-		else
-		{
-			m_ColorBody = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-			m_ColorFeet = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-		}
+		m_ColorBody = ClassicTint(CustomColoredSkin, ColorBody);
+		m_ColorFeet = ClassicTint(CustomColoredSkin, ColorFeet);
 	}
 
 	bool Valid() const
@@ -304,30 +303,19 @@ public:
 	}
 };
 
-// 一次绘制只借用皮肤资源。姿态、预览图层与额外描边属于当前绘制，
-// 主画面、小窗、残影和换肤前后的角色可以共用同一套纹理及轮廓对象。
-struct STeeDrawInfo
+// 单次绘制的尺寸、姿态和特效。浏览器头像没有协议皮肤，也能使用同一套绘制参数。
+struct STeeDrawParams
 {
-	const CTeeRenderInfo &m_Skin;
-	ColorRGBA m_QmSkinOutlineColor;
-	int m_QmSkinOutlineWidth;
-	int m_TeeRenderFlags;
-	float m_Size;
-	bool m_GotAirJump;
-	bool m_FeetFlipped;
-	bool m_Local;
+	ColorRGBA m_QmSkinOutlineColor{1.f, 1.f, 1.f, 1.f};
+	int m_QmSkinOutlineWidth = 0;
+	int m_TeeRenderFlags = 0;
+	float m_Size = 1.f;
+	bool m_GotAirJump = true;
+	bool m_FeetFlipped = false;
+	bool m_Local = false;
 	float m_ClassicBrightness = 1.0f;
 
-	explicit STeeDrawInfo(const CTeeRenderInfo &Skin, bool Local = false) :
-		m_Skin(Skin),
-		m_QmSkinOutlineColor(Skin.m_QmSkinOutlineColor),
-		m_QmSkinOutlineWidth(Skin.m_QmSkinOutlineWidth),
-		m_TeeRenderFlags(Skin.m_TeeRenderFlags),
-		m_Size(Skin.m_Size),
-		m_GotAirJump(Skin.m_GotAirJump),
-		m_FeetFlipped(Skin.m_FeetFlipped),
-		m_Local(Local) {}
-	STeeDrawInfo(const CTeeRenderInfo &&, bool = false) = delete;
+	float AnimScale() const { return m_Size * 1.f / 64.f; }
 
 	struct SClassicScale
 	{
@@ -352,6 +340,18 @@ struct STeeDrawInfo
 		Color.b *= m_ClassicBrightness;
 		return Color;
 	}
+};
+
+// 主画面、小窗、残影和换肤前后的角色可以共用纹理及轮廓对象。
+struct STeeDrawInfo : public STeeDrawParams
+{
+	const CTeeRenderInfo &m_Skin;
+
+	explicit STeeDrawInfo(const CTeeRenderInfo &Skin, bool Local = false) :
+		STeeDrawParams{Skin.m_QmSkinOutlineColor, Skin.m_QmSkinOutlineWidth, Skin.m_TeeRenderFlags,
+			Skin.m_Size, Skin.m_GotAirJump, Skin.m_FeetFlipped, Local},
+		m_Skin(Skin) {}
+	STeeDrawInfo(const CTeeRenderInfo &&, bool = false) = delete;
 
 	static STeeDrawInfo Player(const CTeeRenderInfo &Skin, bool GotAirJump, bool FeetFlipped, bool Local = false)
 	{
@@ -376,8 +376,6 @@ struct STeeDrawInfo
 		return Draw;
 	}
 	STeeDrawInfo Previous(const CTeeRenderInfo &&) const = delete;
-
-	float AnimScale() const { return m_Size * 1.f / 64.f; }
 };
 
 constexpr int DEFAULT_SKIN_CHANGE_TRANSITION_DURATION_MS = 500;
@@ -767,10 +765,8 @@ class CRenderTools
 	int m_TeeQuadContainerIndex;
 
 	static void GetRenderTeeFeetScale(float BaseSize, float &FeetScaleWidth, float &FeetScaleHeight);
-	static void GetRenderTeeBodyBounds(const CAnimState *pAnim, const STeeDrawInfo &Draw, float AnimScale, float &MinX, float &MinY, float &MaxX, float &MaxY);
-	static void ExpandRenderTeeFeetBounds(const CAnimState *pAnim, const STeeDrawInfo &Draw, float AssumedScale, float AnimScale, float &MinX, float &MaxX, float &MaxY);
-
-	void RenderTee6(const CAnimState *pAnim, const STeeDrawInfo &Draw, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
+	struct SClassicMaterial;
+	void RenderTee6(const CAnimState *pAnim, const STeeDrawParams &Draw, const SClassicMaterial &Material, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
 	void RenderTee7(const CAnimState *pAnim, const STeeDrawInfo &Draw, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
 
 public:
@@ -802,6 +798,7 @@ public:
 	static void GetRenderTeeBodyScale(float BaseSize, float &BodyScale);
 
 	// returns the offset to use, to render the tee with @see RenderTee exactly in the mid
+	static float ClassicTeeCenterOffset(const CAnimState *pAnim, const CSkin::CSkinMetrics &Metrics, float Size);
 	static void GetRenderTeeOffsetToRenderedTee(const CAnimState *pAnim, const STeeDrawInfo &Draw, vec2 &TeeOffsetToMid);
 	static void GetRenderTeeOffsetToRenderedTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, vec2 &TeeOffsetToMid)
 	{
@@ -811,6 +808,7 @@ public:
 	void RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f) const;
 	// 使用待机姿态绘制 Tee，并以 Draw Center 的画面中心作为视觉中心。
 	static ColorRGBA GetPingTextColor(int Latency);
+	void RenderIdleClassicTeeAtCenter(const CSkin &Skin, float Size, bool CustomColors, int BodyColor, int FeetColor, vec2 Center, int Emote = EMOTE_NORMAL) const;
 	void RenderIdleTeeAtCenter(const STeeDrawInfo &Draw, vec2 Center, int Emote = EMOTE_NORMAL, vec2 Dir = vec2(1.0f, 0.0f), float Alpha = 1.0f) const;
 	void RenderIdleTeeAtCenter(const CTeeRenderInfo *pInfo, vec2 Center, int Emote = EMOTE_NORMAL, vec2 Dir = vec2(1.0f, 0.0f), float Alpha = 1.0f) const
 	{

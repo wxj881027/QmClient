@@ -201,6 +201,8 @@ TEST_F(DatafileReaderLimits, CanceledInflateRetainsTheProcessorForACompleteRetry
 TEST_F(DatafileReaderLimits, OneHighlyCompressedInputCanStopBetweenOutputSlices)
 {
 	m_vLarge.assign(2 * 1024 * 1024, 0);
+	// 此用例验证已分配输出的分段中止，保留其他用例的默认分配上限。
+	m_Operations.m_MaxAllocation = m_vLarge.size();
 	m_vLarge.back() = 173;
 	CDataFileWriter Writer;
 	ASSERT_TRUE(Writer.Open(m_pStorage.get(), "small.map"));
@@ -214,6 +216,8 @@ TEST_F(DatafileReaderLimits, OneHighlyCompressedInputCanStopBetweenOutputSlices)
 		return m_Operations.m_Reads > Reads && ++ChecksWithData >= 2;
 	}));
 	EXPECT_EQ(m_Operations.m_Reads, Reads + 1);
+	EXPECT_EQ(m_Operations.m_RejectedAllocations, 0);
+	EXPECT_EQ(ChecksWithData, 2);
 	EXPECT_FALSE(m_Reader.IsDataFailed(0));
 	ASSERT_TRUE(m_Reader.PrepareData(0, [] { return false; }));
 	ASSERT_NE(m_Reader.GetData(0), nullptr);

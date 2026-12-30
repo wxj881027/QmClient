@@ -61,6 +61,80 @@ namespace qm_smoothness
 		const T &At(size_t Index) const { return m_pRows[(m_Written - Size() + Index) % Capacity]; }
 	};
 
+	// 只有主线程读写。每次循环重新开始，未经过的阶段不沿用上次数字。
+	struct SLoop
+	{
+		enum EStep
+		{
+			INPUT,
+			NETWORK_START,
+			NETWORK_END,
+			GAME_UPDATE,
+			PREDICTION_END,
+			UPDATE_END,
+			COUNT
+		};
+		int64_t m_Start = 0;
+		std::array<int64_t, COUNT> m_aElapsed{};
+
+		void Start(int64_t Now)
+		{
+			m_Start = Now;
+			m_aElapsed.fill(-1);
+		}
+
+		void Mark(EStep Step, int64_t Now)
+		{
+			if(Now >= m_Start)
+				m_aElapsed[Step] = Now - m_Start;
+		}
+	};
+
+	// 每个物理连接独立配对。网络回报只说明服务器给过这一拍的到达余量，
+	// 不能把未匹配回报当成丢包，也不能把回报当成物理已执行的证明。
+	struct SDelivery
+	{
+		int m_Slot;
+		int m_Tick;
+		int64_t m_Sent;
+		int m_Direction;
+		int m_Hook;
+		int m_Jump;
+		int64_t m_Received = -1;
+		int m_MarginMs = 0;
+		int m_LeftMs = 0;
+	};
+
+	template<size_t Capacity>
+	class CDeliveries : public CRing<SDelivery, Capacity>
+	{
+		// 回报只能引用尚在输入历史里的拍。标签冲突或已被覆盖时直接丢弃。
+		std::array<std::array<uint64_t, 256>, 2> m_aaLatest{};
+
+	public:
+		void Sent(int Slot, int Tick, int64_t At, int Direction, int Hook, int Jump)
+		{
+			if(static_cast<size_t>(Slot) >= m_aaLatest.size() || At < 0 || Tick < 0)
+				return;
+			this->Append() = {Slot, Tick, At, Direction, Hook, Jump};
+			auto &aLatest = m_aaLatest[Slot];
+			aLatest[Tick % aLatest.size()] = this->Written();
+		}
+
+		void Feedback(int Slot, int Tick, int64_t Sent, int64_t Received, int MarginMs, int LeftMs)
+		{
+			if(static_cast<size_t>(Slot) >= m_aaLatest.size() || Tick < 0 || Received < Sent)
+				return;
+			const auto &aLatest = m_aaLatest[Slot];
+			auto *pDelivery = this->Find(aLatest[Tick % aLatest.size()]);
+			if(!pDelivery || pDelivery->m_Tick != Tick || pDelivery->m_Sent != Sent || pDelivery->m_Received >= 0)
+				return;
+			pDelivery->m_Received = Received;
+			pDelivery->m_MarginMs = MarginMs;
+			pDelivery->m_LeftMs = LeftMs;
+		}
+	};
+
 	// 先按 SDL 队列顺序配对，只有绑定实际改变移动方向才进入等待绘制状态。
 	class CInputSamples
 	{

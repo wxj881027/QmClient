@@ -23,6 +23,46 @@ TEST(QmSmoothness, ReusedSlotClearsOldPresentAndInput)
 	EXPECT_EQ(Ring.Size(), 1u);
 }
 
+TEST(QmSmoothness, MainLoopUsesRealElapsedTimeAndDropsInactiveStages)
+{
+	qm_smoothness::SLoop Loop;
+	Loop.Start(200);
+	Loop.Mark(Loop.INPUT, 210);
+	Loop.Mark(Loop.NETWORK_END, 300);
+	EXPECT_EQ(Loop.m_aElapsed[Loop.INPUT], 10);
+	EXPECT_EQ(Loop.m_aElapsed[Loop.NETWORK_START], -1);
+	EXPECT_EQ(Loop.m_aElapsed[Loop.NETWORK_END], 100);
+	Loop.Start(450);
+	Loop.Mark(Loop.INPUT, 449);
+	for(const auto Elapsed : Loop.m_aElapsed)
+		EXPECT_EQ(Elapsed, -1);
+}
+
+TEST(QmSmoothness, ServerTimingOnlyPairsOnceWithTheActualConnectionAndSubmission)
+{
+	qm_smoothness::CDeliveries<3> Packets;
+	Packets.Sent(0, 100, 650, -1, 0, 1);
+	Packets.Sent(1, 100, 651, 0, 1, 0);
+	Packets.Feedback(1, 100, 651, 668, 19, -3);
+	Packets.Feedback(1, 100, 651, 669, 21, 2);
+	Packets.Feedback(0, 100, 651, 668, 19, 3);
+	Packets.Feedback(0, 100, 650, 649, 19, 3);
+	Packets.Sent(0, 100, 680, 1, 0, 0);
+	Packets.Feedback(0, 100, 650, 700, 19, 3);
+	ASSERT_EQ(Packets.Size(), 3u);
+	EXPECT_EQ(Packets.At(0).m_Received, -1);
+	EXPECT_EQ(Packets.At(1).m_Received, 668);
+	EXPECT_EQ(Packets.At(1).m_LeftMs, -3);
+	EXPECT_EQ(Packets.At(1).m_MarginMs, 19);
+	EXPECT_EQ(Packets.At(2).m_Received, -1);
+	Packets.Sent(0, 356, 760, 0, 0, 0);
+	Packets.Feedback(0, 100, 680, 700, 19, 3);
+	EXPECT_EQ(Packets.At(2).m_Tick, 356);
+	EXPECT_EQ(Packets.At(2).m_Received, -1);
+	Packets.Feedback(0, 356, 760, 770, 20, 5);
+	EXPECT_EQ(Packets.At(2).m_Received, 770);
+}
+
 TEST(QmSmoothness, FirstRenderUsingTheChangedDirectionConsumesTheEventOnce)
 {
 	qm_smoothness::CInputSamples Samples;

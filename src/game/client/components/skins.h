@@ -1165,9 +1165,9 @@ private:
 	void FinishSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &Data);
 	void DiscardSkinPreviewUpload(CSkinContainer *pSkinContainer);
 	void LoadSkinDirect(const char *pName);
-	const CSkinContainer *FindPrefixedContainer(const std::string &Name, bool RequestLoad);
+	const CSkinContainer *FindPrefixedContainer(const char *pName, bool RequestLoad);
 	const CSkinContainer *FindContainerImpl(const char *pName, bool RequestLoad = true);
-	const CSkinContainer *FindValidatedContainer(const char *pName, const std::string &Key, bool RequestLoad);
+	const CSkinContainer *FindValidatedContainer(const char *pName, std::string_view Key, bool RequestLoad);
 
 	void UpdateUnloadSkins(CSkinLoadingStats &Stats);
 	void UpdateDeviceMemoryBudget(bool TeeSettingsActive);
@@ -1267,7 +1267,7 @@ private:
 	CSkinSourceRegistry m_SkinSources;
 	std::shared_ptr<CSkinSourceLoadJob> m_pSkinSourcesLoadJob;
 	std::unordered_map<std::string, std::pair<std::string, time_t>, SSkinNameHash, SSkinNameEqual> m_VerifiedSkinCacheUrls;
-	std::unordered_set<std::string> m_SkinNotFoundKeys;
+	std::unordered_set<std::string, CSkinNameIndex::SKeyHash, std::equal_to<>> m_SkinNotFoundKeys;
 	bool m_HasInitialSkinDirectoryScan = false;
 	uint32_t m_GraphicsVersion = 0;
 	std::optional<std::chrono::nanoseconds> m_ContainerUpdateTime;

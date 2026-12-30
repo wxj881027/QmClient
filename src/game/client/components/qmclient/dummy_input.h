@@ -451,6 +451,7 @@ class CQmDummyInputOwner
 	int m_Slot = 0;
 	CQmDummyButtons m_aButtons[NUM_DUMMIES]{};
 	CNetObj_PlayerInput m_aSampled[NUM_DUMMIES]{};
+	int m_aMotionTick[NUM_DUMMIES]{};
 	bool m_HammerActive = false;
 	unsigned m_HammerStep = 0;
 	int m_Resends = 0;
@@ -475,10 +476,28 @@ public:
 			CancelHammer();
 		m_aButtons[Slot] = {};
 		m_aSampled[Slot] = Sample;
+		CancelMotion(Slot);
 	}
 	CQmDummyButtons &Buttons(int Slot) { return m_aButtons[Slot]; }
 	const CNetObj_PlayerInput &Sampled(int Slot) const { return m_aSampled[Slot]; }
-	void Record(int Slot, const CNetObj_PlayerInput &Output) { m_aSampled[Slot] = Output; }
+	void CancelMotion(int Slot) { m_aMotionTick[Slot] = 0; }
+
+	// 方向、钩、跳变化的首包可能丢失。下一拍用刚采到的状态缩短恢复时间，
+	// 绝不重放旧按键或重复同拍。按住开火时仍由原有节拍驱动服务端的直接开火。
+	bool NeedMotionSample(int Slot, int PrecisionTick, const CNetObj_PlayerInput &Output) const
+	{
+		const int Changed = m_aMotionTick[Slot];
+		return Changed > 0 && PrecisionTick > Changed && !(Output.m_Fire & 1);
+	}
+
+	void Record(int Slot, const CNetObj_PlayerInput &Output, int PrecisionTick = 0)
+	{
+		const auto &Sent = m_aSampled[Slot];
+		const bool Changed = Sent.m_Direction != Output.m_Direction || Sent.m_Jump != Output.m_Jump || Sent.m_Hook != Output.m_Hook;
+		if(Changed || PrecisionTick != m_aMotionTick[Slot])
+			m_aMotionTick[Slot] = Changed ? PrecisionTick : 0;
+		m_aSampled[Slot] = Output;
+	}
 
 	const CNetObj_PlayerInput *Hammer(int Slot) const
 	{
@@ -489,6 +508,7 @@ public:
 	template<typename TAim>
 	const CNetObj_PlayerInput *SampleHammer(CNetObj_PlayerInput &Physical, bool RestoreWeapon, TAim Aim)
 	{
+		CancelMotion(!m_Slot);
 		const auto Snap = QmResolveDummyHammerSnap(m_HammerStep, m_Resends);
 		m_HammerStep = Snap.m_DummyFire % QM_DUMMY_HAMMER_INTERVAL;
 		m_Resends = Snap.m_DummyHammerResends;
@@ -543,14 +563,16 @@ public:
 	}
 
 	// 分身静止时也必须送出最后一次松开。只移动准星依然沿用原来的保活节拍。
-	bool CommitDummy(const CNetObj_PlayerInput &Output, bool Force)
+	bool CommitDummy(const CNetObj_PlayerInput &Output, bool Force, int PrecisionTick = 0)
 	{
 		const int Other = !m_Slot;
 		const bool Requested = m_aButtons[Other].TakeSend();
+		if(!PrecisionTick)
+			CancelMotion(Other);
 		if(!Force && !Requested && !Output.m_Direction && !Output.m_Jump && !Output.m_Hook &&
-			!QmInputActionsChanged(Output, m_aSampled[Other]))
+			!QmInputActionsChanged(Output, m_aSampled[Other]) && !NeedMotionSample(Other, PrecisionTick, Output))
 			return false;
-		Record(Other, Output);
+		Record(Other, Output, PrecisionTick);
 		return true;
 	}
 

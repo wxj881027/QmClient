@@ -35,7 +35,11 @@ namespace qm_smoothness
 	inline SPresent *g_pPresent = nullptr;
 	inline CInputSamples g_Input;
 
+	inline SLoop g_Loop;
 	void Begin(IClient &Client, IEngineGraphics &Graphics, int Dummy, bool Motion, int InputMode);
+	void InputSent(int Slot, int Tick, int64_t At, const CNetObj_PlayerInput &Input);
+	void InputFeedback(int Slot, int Tick, int64_t Sent, int64_t Received, int MarginMs, int LeftMs);
+	void HookDrawn();
 	void Camera(vec2 Center);
 	void Prediction(int Slot, int Id, int SnapshotTick, int Tick, float Lead, const CCharacter &Regular, const CCharacter *pAhead,
 		uint64_t Revision, const CNetObj_PlayerInput &Input);

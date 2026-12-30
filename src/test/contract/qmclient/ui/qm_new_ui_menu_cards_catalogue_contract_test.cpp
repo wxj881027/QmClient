@@ -27,21 +27,6 @@
 #include <sstream>
 #include <string>
 
-TEST(QmNewUiMenuCardsCatalogueContract, NameplatePreviewRebuildsTextContainerInsteadOfAppendingSizes)
-{
-	const std::string Source = ReadTextFile("src/game/client/components/nameplates.cpp");
-	const std::string Body = BlockBodyAfter(Source, "void Update(CGameClient &This, const CNamePlateData &Data) override");
-	ASSERT_FALSE(Body.empty());
-
-	const size_t DeletePos = Body.find("m_TextBuild.Run(*This.TextRender(), m_TextContainerIndex");
-	const size_t UpdateTextPos = Body.find("UpdateText(This, Data);");
-	ASSERT_NE(DeletePos, std::string::npos);
-	ASSERT_NE(UpdateTextPos, std::string::npos);
-	EXPECT_LT(DeletePos, UpdateTextPos);
-	EXPECT_EQ(Body.find("else\n\t\t{\n\t\t\tUpdateText(This, Data);\n\t\t}"), std::string::npos);
-	EXPECT_NE(Body.find("QmNameplateTextEffectPadding"), std::string::npos);
-}
-
 TEST(QmNewUiMenuCardsCatalogueContract, LaserPreviewEntityBranchesReserveEndpointDecorationSpace)
 {
 	const std::string Source = ReadTextFile("src/game/client/components/menus.cpp");

@@ -725,6 +725,9 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == 특정 전쟁 항목 추가
 
+Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
+== 무기, 훅, 파티클, 커서에 외곽선, 발광 또는 모션 블러 효과를 더합니다.
+
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == 이름표 글자에 테두리, 그라데이션, 무지개, 발광 효과를 넣고 플레이, 관전, demo에 각각 범위를 정합니다.
 
@@ -2593,6 +2596,9 @@ Choose a profile
 
 Choose a screen position and font size, then check the preview card for wrapping.
 == 화면 위치와 글꼴 크기를 고른 뒤 미리 보기 카드에서 줄바꿈을 확인하세요.
+
+Choose a target and turn on the effects you want. Each target keeps its own settings.
+== 대상을 선택하고 원하는 효과를 켜세요. 설정은 대상별로 저장됩니다.
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == 대상을 고르고 색상을 지정하세요. 엔티티 레이저는 팀 색상을 따르게 할 수 있습니다.
@@ -6610,6 +6616,9 @@ Font weight:
 
 Fonts without CJK glyphs show fallback squares for Chinese text.
 == CJK 글리프가 없는 글꼴은 중국어 텍스트가 대체 사각형으로 표시됩니다.
+
+For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
+== 훅 끝이 잘 보이지 않으면 블러 노출 시간을 줄이거나 발광 강도를 낮추세요.
 
 for Gores
 == for Gores

@@ -34,7 +34,7 @@ TEST(NetProtocolContract, VanillaAntispoofBoundsPreconnectionChunk)
 	ASSERT_NE(End, std::string::npos);
 	const std::string Handler = Source.substr(Start, End - Start);
 
-	EXPECT_NE(Handler.find("if(Packet.m_DataSize < 2)"), std::string::npos);
+	EXPECT_NE(Handler.find("if(Packet.m_DataSize < 2 || (Packet.m_DataSize < 3 && ((Packet.m_aChunkData[0] >> 6) & NET_CHUNKFLAG_VITAL)))"), std::string::npos);
 	EXPECT_NE(Handler.find("const int Remaining"), std::string::npos);
 	EXPECT_NE(Handler.find("std::min(Header.m_Size, Remaining)"), std::string::npos);
 }

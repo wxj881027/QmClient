@@ -15,7 +15,7 @@ const CAnimState *CAnimState::GetIdle()
 	return nullptr;
 }
 
-void CRenderTools::GetRenderTeeOffsetToRenderedTee(const CAnimState *, const CTeeRenderInfo *, vec2 &)
+void CRenderTools::GetRenderTeeOffsetToRenderedTee(const CAnimState *, const STeeDrawInfo &, vec2 &)
 {
 	ADD_FAILURE() << "Unexpected tee offset";
 }

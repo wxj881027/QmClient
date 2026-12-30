@@ -25,10 +25,21 @@
 #include <cmath>
 #include <optional>
 
-static ColorRGBA TeeOutlineRenderColor(const STeeDrawInfo &Draw, ColorRGBA DefaultColor, float Alpha)
+// 材质仅在本次同步提交期间借用贴图、轮廓和颜色，命令流只保存纹理句柄和最终参数。
+struct CRenderTools::SClassicMaterial
+{
+	const CSkin::CSkinTextures &m_Original;
+	const CSkin::CSkinTextures &m_Colorable;
+	const ColorRGBA &m_Body;
+	const ColorRGBA &m_Feet;
+	const ColorRGBA &m_Outline;
+	bool m_CustomColors;
+};
+
+static ColorRGBA TeeOutlineRenderColor(const STeeDrawParams &Draw, const ColorRGBA &Outline, ColorRGBA DefaultColor, float Alpha)
 {
 	if(Draw.m_TeeRenderFlags & TEE_CUSTOM_OUTLINE_COLOR)
-		return Draw.m_Skin.m_OutlineColor.WithAlpha(Alpha);
+		return Outline.WithAlpha(Alpha);
 	return DefaultColor.WithAlpha(Alpha);
 }
 
@@ -209,6 +220,20 @@ void CRenderTools::RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInf
 	RenderTee(pAnim, pInfo, Emote, Dir, Pos, Alpha, vec2(1.0f, 1.0f), vec2(1.0f, 1.0f), 0.0f, 0.0f);
 }
 
+void CRenderTools::RenderIdleClassicTeeAtCenter(const CSkin &Skin, float Size, bool CustomColors, int BodyColor, int FeetColor, vec2 Center, int Emote) const
+{
+	const CAnimState *pIdle = CAnimState::GetIdle();
+	Center.y += ClassicTeeCenterOffset(pIdle, Skin.m_Metrics, Size);
+	const ColorRGBA Body = CTeeRenderInfo::ClassicTint(CustomColors, BodyColor);
+	const ColorRGBA Feet = CTeeRenderInfo::ClassicTint(CustomColors, FeetColor);
+	const ColorRGBA Outline(1.f, 1.f, 1.f, 1.f);
+	STeeDrawParams Draw;
+	Draw.m_Size = Size;
+	RenderTee6(pIdle, Draw, {Skin.m_OriginalSkin, Skin.m_ColorableSkin, Body, Feet, Outline, CustomColors}, Emote, vec2(1.f, 0.f), Center);
+	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
+	Graphics()->QuadsSetRotation(0);
+}
+
 void CRenderTools::RenderIdleTeeAtCenter(const STeeDrawInfo &Draw, vec2 Center, int Emote, vec2 Dir, float Alpha) const
 {
 	const CAnimState *pIdleState = CAnimState::GetIdle();
@@ -321,14 +346,12 @@ void CRenderTools::RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInf
 
 void CRenderTools::RenderTee(const CAnimState *pAnim, const STeeDrawInfo &Draw, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const
 {
-	const auto *pInfo = &Draw.m_Skin;
-	// 句柄失效时必须当成不可绘制：否则会把 Tee 画成没有贴图的实心块。
-	const bool SixupBodyValid = IsDrawableTextureAlive(Graphics(), pInfo->m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY));
-	const bool SixBodyValid = !SixupBodyValid && IsDrawableTextureAlive(Graphics(), pInfo->m_CustomColoredSkin ? pInfo->m_ColorableRenderSkin.m_Body : pInfo->m_OriginalRenderSkin.m_Body);
-	if(SixupBodyValid)
+	const auto &Skin = Draw.m_Skin;
+	if(IsDrawableTextureAlive(Graphics(), Skin.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY)))
 		RenderTee7(pAnim, Draw, Emote, Dir, Pos, Alpha, BodyScale, FeetScale, BodyAngle, FeetAngle);
-	else if(SixBodyValid)
-		RenderTee6(pAnim, Draw, Emote, Dir, Pos, Alpha, BodyScale, FeetScale, BodyAngle, FeetAngle);
+	else
+		RenderTee6(pAnim, Draw, {Skin.m_OriginalRenderSkin, Skin.m_ColorableRenderSkin, Skin.m_ColorBody, Skin.m_ColorFeet, Skin.m_OutlineColor, Skin.m_CustomColoredSkin},
+			Emote, Dir, Pos, Alpha, BodyScale, FeetScale, BodyAngle, FeetAngle);
 
 	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
 	Graphics()->QuadsSetRotation(0);
@@ -463,7 +486,7 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const STeeDrawInfo &Draw,
 	const bool HasFeet = IsDrawableTextureAlive(Graphics(), Feet);
 	const bool HasDecoration = IsDrawableTextureAlive(Graphics(), Decoration);
 	const ColorRGBA White(1.f, 1.f, 1.f, Alpha);
-	const auto OutlineTint = TeeOutlineRenderColor(Draw, ColorRGBA(1.f, 1.f, 1.f), Alpha);
+	const auto OutlineTint = TeeOutlineRenderColor(Draw, Draw.m_Skin.m_OutlineColor, ColorRGBA(1.f, 1.f, 1.f), Alpha);
 	const auto Visible = [&](int Layer) { return HasTeePreviewLayer(Draw.m_TeeRenderFlags, Layer); };
 
 	// 图集布局是生成期常量。每个角色只写本次可见的图层，保持后脚、身体、前脚的混合顺序。
@@ -508,7 +531,7 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const STeeDrawInfo &Draw,
 		{
 			if(HasDecoration)
 				Add(Decoration, client_data7::SPRITE_TEE_DECORATION_OUTLINE, BodyPos, BodySize,
-					TeeOutlineRenderColor(Draw, Skin.m_aColors[protocol7::SKINPART_DECORATION], Alpha), Rotation);
+					TeeOutlineRenderColor(Draw, Draw.m_Skin.m_OutlineColor, Skin.m_aColors[protocol7::SKINPART_DECORATION], Alpha), Rotation);
 			Add(Body, client_data7::SPRITE_TEE_BODY_OUTLINE, BodyPos, BodySize, OutlineTint, Rotation);
 		}
 		Foot(true, true);
@@ -564,15 +587,17 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const STeeDrawInfo &Draw,
 	Graphics()->RenderSpriteRects({aLayers, Count});
 }
 
-void CRenderTools::RenderTee6(const CAnimState *pAnim, const STeeDrawInfo &Draw, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const
+void CRenderTools::RenderTee6(const CAnimState *pAnim, const STeeDrawParams &Draw, const SClassicMaterial &Material, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const
 {
-	const auto *pInfo = &Draw.m_Skin;
 	const auto Classic = Draw.ClassicScale(g_Config.m_QmTinyTees, g_Config.m_QmTinyTeesOthers, g_Config.m_QmTinyTeeSize);
-	const CSkin::CSkinTextures *pSkinTextures = pInfo->m_CustomColoredSkin ? &pInfo->m_ColorableRenderSkin : &pInfo->m_OriginalRenderSkin;
+	const CSkin::CSkinTextures *pSkinTextures = Material.m_CustomColors ? &Material.m_Colorable : &Material.m_Original;
+	// 角色和头像共用纹理存活检查，避免窗口重建后把无效贴图画成色块。
+	if(!IsDrawableTextureAlive(Graphics(), pSkinTextures->m_Body))
+		return;
 	// 白脚映射：只要当前皮肤存在可着色的脚部贴图，就允许用白色乘色显示。
 	// 不要求整套皮肤已经切到自定义颜色，否则未开自定义色的预览里开关完全看不出变化。
-	const bool WhiteFeet = g_Config.m_QmWhiteFeet && (pInfo->m_CustomColoredSkin ||
-								 IsDrawableTextureAlive(Graphics(), pInfo->m_ColorableRenderSkin.m_Feet));
+	const bool WhiteFeet = g_Config.m_QmWhiteFeet && (Material.m_CustomColors ||
+								 IsDrawableTextureAlive(Graphics(), Material.m_Colorable.m_Feet));
 	// 描边在贴图之前画：整皮肤描边只有身体与脚两处，与经典皮肤的 Pass/Filling 无关。
 	if(Draw.m_QmSkinOutlineWidth > 0 && Alpha > 0.0f)
 	{
@@ -580,10 +605,10 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const STeeDrawInfo &Draw,
 		const float BodySize = Draw.m_Size * Classic.m_Body;
 		float BodyRenderScale;
 		GetRenderTeeBodyScale(BodySize, BodyRenderScale);
-		if(pInfo->m_OriginalRenderSkin.m_QmBodyOutline && HasTeePreviewLayer(Draw.m_TeeRenderFlags, TEE_PREVIEW_LAYER_BODY_OUTLINE))
-			pInfo->m_OriginalRenderSkin.m_QmBodyOutline->Render(Graphics(), Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * (BodySize / 64.0f),
+		if(Material.m_Original.m_QmBodyOutline && HasTeePreviewLayer(Draw.m_TeeRenderFlags, TEE_PREVIEW_LAYER_BODY_OUTLINE))
+			Material.m_Original.m_QmBodyOutline->Render(Graphics(), Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * (BodySize / 64.0f),
 				BodyScale * (64.0f * BodyRenderScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Color, Draw.m_QmSkinOutlineWidth);
-		const auto &pFeetOutline = pInfo->m_OriginalRenderSkin.m_QmFeetOutline;
+		const auto &pFeetOutline = Material.m_Original.m_QmFeetOutline;
 		if(pFeetOutline)
 		{
 			const float FeetSize = Draw.m_Size * Classic.m_Feet;
@@ -628,8 +653,8 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const STeeDrawInfo &Draw,
 	const vec2 FrontPos = FootPosition(pAnim->GetFrontFoot());
 	const float BackRotation = pAnim->GetBackFoot()->m_Angle * pi * 2 + FeetAngle;
 	const float FrontRotation = pAnim->GetFrontFoot()->m_Angle * pi * 2 + FeetAngle;
-	const ColorRGBA FeetTint = WhiteFeet ? ColorRGBA(1.f, 1.f, 1.f, 1.f) : Draw.ClassicColor(pInfo->m_ColorFeet);
-	const ColorRGBA BodyTint = Draw.ClassicColor(pInfo->m_ColorBody);
+	const ColorRGBA FeetTint = WhiteFeet ? ColorRGBA(1.f, 1.f, 1.f, 1.f) : Draw.ClassicColor(Material.m_Feet);
+	const ColorRGBA BodyTint = Draw.ClassicColor(Material.m_Body);
 
 	// 背脚、身体、前脚各两层，另有两只眼睛。所有预览掩码都从同一有序序列筛选。
 	IGraphics::SSpriteLayer aLayers[8];
@@ -646,15 +671,15 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const STeeDrawInfo &Draw,
 		if(Outline && !(Mask & TEE_PREVIEW_LAYER_OUTLINE))
 			continue;
 		auto Feet = Outline ? pSkinTextures->m_FeetOutline : pSkinTextures->m_Feet;
-		if(WhiteFeet && !pInfo->m_CustomColoredSkin)
+		if(WhiteFeet && !Material.m_CustomColors)
 		{
-			const auto White = Outline ? pInfo->m_ColorableRenderSkin.m_FeetOutline : pInfo->m_ColorableRenderSkin.m_Feet;
+			const auto White = Outline ? Material.m_Colorable.m_FeetOutline : Material.m_Colorable.m_Feet;
 			if(IsDrawableTextureAlive(Graphics(), White))
 				Feet = White;
 		}
 		const bool FeetValid = IsDrawableTextureAlive(Graphics(), Feet);
 		const float Tint = !Draw.m_GotAirJump && g_Config.m_ClAirjumpindicator ? 0.5f : 1.f;
-		const ColorRGBA FootColor = Outline ? TeeOutlineRenderColor(Draw, FeetTint, Alpha) :
+		const ColorRGBA FootColor = Outline ? TeeOutlineRenderColor(Draw, Material.m_Outline, FeetTint, Alpha) :
 						      ColorRGBA(FeetTint.r * Tint, FeetTint.g * Tint, FeetTint.b * Tint, Alpha);
 		const auto AddFoot = [&](bool Front) {
 			const int Bit = Outline ? (Front ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE) :
@@ -675,7 +700,7 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const STeeDrawInfo &Draw,
 			if(IsDrawableTextureAlive(Graphics(), Texture))
 			{
 				InheritStyle = false;
-				Color = Outline ? TeeOutlineRenderColor(Draw, BodyTint, Alpha) : BodyTint.WithAlpha(Alpha);
+				Color = Outline ? TeeOutlineRenderColor(Draw, Material.m_Outline, BodyTint, Alpha) : BodyTint.WithAlpha(Alpha);
 				Rotation = BodyRotation;
 				Add(Texture, Outline ? 1 : 0, BodyPos, BodyDimensions);
 			}

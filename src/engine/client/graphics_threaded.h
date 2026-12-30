@@ -2230,7 +2230,7 @@ class CFrameCommandStream
 	unsigned m_Current = 0;
 
 public:
-	bool Initialize(bool Split);
+	bool Initialize(const IGraphicsBackend &Backend);
 	void Release();
 	bool BeginOverlay(IGraphicsBackend &Backend);
 	void Submit(IGraphicsBackend &Backend, bool FrameEnd);

@@ -318,6 +318,34 @@ TEST(TeeRenderGeometry, LowerFootExtentMovesClassicVerticalCenter)
 	EXPECT_EQ(Offset, vec2(0, 8));
 }
 
+TEST(TeeRenderGeometry, ClassicAvatarCenterUsesOnlyTheCurrentSkinsVerticalExtents)
+{
+	const CScopedGeometryConfig Config;
+	const CAnimState Animation{};
+	auto Info = MakeInfo();
+	const auto Offset = [&] { return CRenderTools::ClassicTeeCenterOffset(&Animation, Info.m_SkinMetrics, 32.f); };
+	EXPECT_FLOAT_EQ(Offset(), 6.f);
+	Info.m_SkinMetrics.m_Body.m_Width = 128;
+	Info.m_SkinMetrics.m_Feet.m_OffsetX = 11;
+	EXPECT_FLOAT_EQ(Offset(), 6.f);
+	g_Config.m_ClFatSkins = 1;
+	EXPECT_NEAR(Offset(), 8.1f, 0.0001f);
+	Info.m_SkinMetrics.m_Feet.m_Height = 32;
+	EXPECT_NEAR(Offset(), 4.1f, 0.0001f);
+}
+
+TEST(TeeDrawInfo, ClassicPreviewKeepsUncoloredSkinsWhiteAndUsesTheProtocolLightingFloor)
+{
+	EXPECT_EQ(CTeeRenderInfo::ClassicTint(false, 0x00ff00), ColorRGBA(1.f, 1.f, 1.f, 1.f));
+	EXPECT_EQ(CTeeRenderInfo::ClassicTint(true, 0), ColorRGBA(ColorHSLA::DARKEST_LGT, ColorHSLA::DARKEST_LGT, ColorHSLA::DARKEST_LGT, 1.f));
+	EXPECT_EQ(CTeeRenderInfo::ClassicTint(true, 0x0000ff), ColorRGBA(1.f, 1.f, 1.f, 1.f));
+	STeeDrawParams Preview;
+	EXPECT_TRUE(Preview.m_GotAirJump);
+	EXPECT_FALSE(Preview.m_Local);
+	EXPECT_EQ(Preview.m_TeeRenderFlags, 0);
+	EXPECT_EQ(Preview.m_QmSkinOutlineWidth, 0);
+}
+
 TEST(TeeRenderGeometry, SixupBodyOffsetUsesSelectedConnection)
 {
 	const CScopedGeometryConfig Config;

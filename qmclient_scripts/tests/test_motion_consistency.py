@@ -41,6 +41,55 @@ class PredictionCheckTest(unittest.TestCase):
 		self.assertEqual([item["frame"] for item in stats["hook"]["events"]], [7])
 		self.assertEqual(motion.posted_responses(rows[:2] + rows[3:], posts, 0, 100, 1000)["direction"]["to_present_ms"]["n"], 1)
 
+	def test_visible_hook_can_lag_behind_the_predicted_head(self):
+		rows = [frame(i, i) for i in range(8)]
+		for i, row in enumerate(rows):
+			row.update(direction=0, qpi_lead_ticks=.4, hook_state=int(2 <= i < 5), hook_drawn=int(3 <= i < 6))
+		posts = [{"label": label, "post_qpc": at, "posted_qpc": at + 1}
+		         for label, at in (("K down", 16), ("K up", 44))]
+		result = motion.posted_responses(rows, posts, 0, 80, 1000)
+		self.assertEqual([e["frame"] for e in result["hook"]["events"]], [2, 5])
+		self.assertEqual([e["frame"] for e in result["hook_drawn"]["events"]], [3, 6])
+		self.assertEqual(result["hook_drawn"]["events"][0]["hold_ms"], 28)
+		self.assertNotIn("hold_ms", result["hook_drawn"]["events"][1])
+		for row in rows:
+			del row["hook_drawn"]
+		self.assertNotIn("hook_drawn", motion.posted_responses(rows, posts, 0, 80, 1000))
+
+	def test_loop_reports_only_complete_iterations_and_isolates_first_stall(self):
+		row = frame(5, 0)
+		row.update(input_end_ns=50_000, pump_start_ns=100_000, pump_end_ns=300_000,
+		           game_update_end_ns=350_000, prediction_end_ns=500_000, update_end_ns=900_000,
+		           render_real_ns=51_000_000)
+		slow = dict(row, frame=7, render_real_ns=61_000_000, update_end_ns=10_900_000)
+		report = motion.loop_times([row, slow, dict(row, input_end_ns=-1), dict(row, pump_end_ns=1)])
+		self.assertEqual(report["total_ms"]["n"], 2)
+		self.assertEqual(report["incomplete"], 2)
+		self.assertEqual(report["slowest"]["frame"], 7)
+		self.assertAlmostEqual(report["slowest"]["parts_ms"]["after_prediction"], 10.4)
+		self.assertAlmostEqual(report["parts_ms"]["network"]["p50"], .2)
+
+	def test_delivery_only_counts_actual_feedback_and_separates_connections(self):
+		rows = [frame(1, 0), frame(3, 1)]
+		with tempfile.TemporaryDirectory() as folder:
+			path = Path(folder) / "deliveries.csv"
+			path.write_text(
+				"slot,tick,sent_ns,direction,hook,jump,received_ns,margin_ms,left_ms\n"
+				"0,6,5000000,-1,0,0,10000000,30,4\n"
+				"0,7,10000000,0,0,0,-1,0,0\n"
+				"1,7,11000000,1,0,0,16000000,25,14\n"
+				"0,8,30000000,0,0,0,45000000,20,-2\n"
+				"0,10,50000000,1,0,0,-1,0,0\n", encoding="utf-8")
+			result = motion.delivery_stats(path, rows, 10, 50, 1000)
+			self.assertEqual(result["0"]["sent"], 2)
+			self.assertEqual(result["0"]["timing_replies"], 1)
+			self.assertEqual(result["0"]["without_reply"], 1)
+			self.assertEqual(result["0"]["late_replies"], 1)
+			self.assertEqual(result["0"]["after_motion_change_ticks"], {1: 1})
+			self.assertEqual(result["0"]["round_trip_ms"]["p50"], 15)
+			self.assertEqual(result["1"]["left_ms"]["p50"], 14)
+			self.assertEqual(result["1"]["after_motion_change_ticks"], {})
+
 	def test_sparse_authority_and_unknown_freeze_are_not_zero_errors(self):
 		rows = [frame(i, i) for i in range(8)]
 		for row in rows:

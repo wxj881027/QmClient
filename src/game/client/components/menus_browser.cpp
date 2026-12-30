@@ -3346,15 +3346,17 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 		// render tee if available
 		if(CurrentClient.m_aSkin[0] != '\0')
 		{
-			const CTeeRenderInfo TeeInfo = GetTeeRenderInfo(vec2(Skin.w, Skin.h), CurrentClient.m_aSkin, CurrentClient.m_CustomSkinColors, CurrentClient.m_CustomSkinColorBody, CurrentClient.m_CustomSkinColorFeet);
-			RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(Skin.x + TeeInfo.m_Size / 2.0f, Skin.y + Skin.h / 2.0f), CurrentClient.m_Afk ? EMOTE_BLINK : EMOTE_NORMAL);
+			const float TeeSize = std::min(Skin.w, Skin.h);
+			RenderTools()->RenderIdleClassicTeeAtCenter(*GameClient()->m_Skins.Find(CurrentClient.m_aSkin), TeeSize, CurrentClient.m_CustomSkinColors, CurrentClient.m_CustomSkinColorBody, CurrentClient.m_CustomSkinColorFeet,
+				vec2(Skin.x + TeeSize / 2.0f, Skin.y + Skin.h / 2.0f), CurrentClient.m_Afk ? EMOTE_BLINK : EMOTE_NORMAL);
 			Ui()->DoButtonLogic(&CurrentClient.m_aSkin, 0, &Skin, BUTTONFLAG_NONE);
 			GameClient()->m_Tooltips.DoToolTip(&CurrentClient.m_aSkin, &Skin, CurrentClient.m_aSkin);
 		}
 		else if(CurrentClient.m_aaSkin7[protocol7::SKINPART_BODY][0] != '\0')
 		{
-			const CTeeRenderInfo TeeInfo = GetTeeRenderInfo(vec2(Skin.w, Skin.h), "default", false, 0, 0);
-			RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(Skin.x + TeeInfo.m_Size / 2.0f, Skin.y + Skin.h / 2.0f), CurrentClient.m_Afk ? EMOTE_BLINK : EMOTE_NORMAL);
+			const float TeeSize = std::min(Skin.w, Skin.h);
+			RenderTools()->RenderIdleClassicTeeAtCenter(*GameClient()->m_Skins.Find("default"), TeeSize, false, 0, 0,
+				vec2(Skin.x + TeeSize / 2.0f, Skin.y + Skin.h / 2.0f), CurrentClient.m_Afk ? EMOTE_BLINK : EMOTE_NORMAL);
 		}
 
 		// name
@@ -3737,8 +3739,9 @@ float CMenus::RenderServerbrowserFriendsSearch(CUIRect View)
 			BodyColor = pProfile->m_SkinColorBody;
 			FeetColor = pProfile->m_SkinColorFeet;
 		}
-		const CTeeRenderInfo TeeInfo = GetTeeRenderInfo(vec2(Badge.w, Badge.h), pSkin, CustomColors, BodyColor, FeetColor);
-		RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, Badge.Center(), OnlineNow && Online.m_pClient->m_Afk ? EMOTE_BLINK : EMOTE_NORMAL);
+		const float TeeSize = std::min(Badge.w, Badge.h);
+		RenderTools()->RenderIdleClassicTeeAtCenter(*GameClient()->m_Skins.Find(pSkin), TeeSize, CustomColors, BodyColor, FeetColor,
+			Badge.Center(), OnlineNow && Online.m_pClient->m_Afk ? EMOTE_BLINK : EMOTE_NORMAL);
 
 		char aPoints[160];
 		if(Player.m_Points.has_value())
@@ -4190,8 +4193,9 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 			}
 			if(pFriendSkin[0] != '\0')
 			{
-				const CTeeRenderInfo TeeInfo = GetTeeRenderInfo(vec2(Skin.w, Skin.h), pFriendSkin, FriendCustomSkinColors, FriendSkinColorBody, FriendSkinColorFeet);
-				RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(Skin.x + Skin.w / 2.0f, Skin.y + Skin.h * 0.55f), Friend.IsAfk() ? EMOTE_BLINK : EMOTE_NORMAL);
+				const float TeeSize = std::min(Skin.w, Skin.h);
+				RenderTools()->RenderIdleClassicTeeAtCenter(*GameClient()->m_Skins.Find(pFriendSkin), TeeSize, FriendCustomSkinColors, FriendSkinColorBody, FriendSkinColorFeet,
+					vec2(Skin.x + Skin.w / 2.0f, Skin.y + Skin.h * 0.55f), Friend.IsAfk() ? EMOTE_BLINK : EMOTE_NORMAL);
 				Ui()->DoButtonLogic(pSkinTooltipId, 0, &Skin, BUTTONFLAG_NONE);
 				GameClient()->m_Tooltips.DoToolTip(pSkinTooltipId, &Skin, pFriendSkin);
 			}
@@ -6285,15 +6289,6 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 
 	CUiScopedSurfaceText SurfaceText(TextRender(), BrowserPanelElevatedColor());
 	RenderServerbrowserStatusBox(StatusBox, WasListboxItemActivated, TextInputWasActive || CLineInput::GetActiveInput() != nullptr);
-}
-
-CTeeRenderInfo CMenus::GetTeeRenderInfo(vec2 Size, const char *pSkinName, bool CustomSkinColors, int CustomSkinColorBody, int CustomSkinColorFeet) const
-{
-	CTeeRenderInfo TeeInfo;
-	TeeInfo.Apply(GameClient()->m_Skins.Find(pSkinName));
-	TeeInfo.ApplyColors(CustomSkinColors, CustomSkinColorBody, CustomSkinColorFeet);
-	TeeInfo.m_Size = std::min(Size.x, Size.y);
-	return TeeInfo;
 }
 
 void CMenus::ConchainFriendlistUpdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)

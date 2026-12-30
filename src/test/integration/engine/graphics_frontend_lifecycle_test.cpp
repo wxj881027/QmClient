@@ -2345,7 +2345,8 @@ TEST_F(CGraphicsFrontendTest, MaterialGridSplitsAtUniformAndInstanceLimitsWithou
 	IGraphics::SMaterialGrid Grid{{0, 0}, {16, 0}, {0, 16}, 1, {16, aColors}};
 	Graphics.QuadsBegin();
 	// 16 × 16 格的色表占 289 个向量，加头、投影和 110 个实例共占 511 个向量。
-	for(unsigned i = 0; i < 110; ++i)
+	// 第 111 个仍用这张色表，确保触发容量拆批，之后再用纯色触发实例数拆批。
+	for(unsigned i = 0; i < 111; ++i)
 	{
 		Grid.m_Origin.x = static_cast<float>(i);
 		Graphics.QuadsDrawMaterial(Grid);
@@ -2353,7 +2354,7 @@ TEST_F(CGraphicsFrontendTest, MaterialGridSplitsAtUniformAndInstanceLimitsWithou
 	Grid.m_Samples = {1, std::span(aColors).first(1), IGraphics::SMaterialSamples::ELayout::SOLID};
 	for(unsigned i = 0; i <= TDraw::MAX_LAYERS; ++i)
 	{
-		Grid.m_Origin.x = static_cast<float>(110 + i);
+		Grid.m_Origin.x = static_cast<float>(111 + i);
 		Graphics.QuadsDrawMaterial(Grid);
 	}
 	Graphics.QuadsEnd();

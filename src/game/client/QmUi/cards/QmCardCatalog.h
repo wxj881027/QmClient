@@ -69,6 +69,31 @@ namespace qm_card_catalog
 		PROFILES,
 		CONFIGS,
 	};
+	// 页面、搜索和构建共用注册表的索引。构建器与页面归属相互独立。
+	enum class ECardBuilder
+	{
+		NONE,
+		TCLIENT,
+		CONTROLS,
+		GENERAL,
+		BIND_EDITOR,
+		BIND_OVERVIEW,
+		SELF_KILL,
+		TITLE,
+		NAMEPLATE,
+		TEE,
+		STANDARD,
+		VISUAL,
+		FUNCTION,
+		HUD,
+	};
+	struct SCardSource
+	{
+		ECardBuilder m_Builder = ECardBuilder::NONE;
+		int m_StandardFamily = -1;
+		ETClientCardFamily m_TClientFamily = ETClientCardFamily::NONE;
+	};
+	SCardSource CardSource(const char *pStableId);
 	ETClientCardFamily TClientCardFamily(const char *pStableId);
 	bool IsTClientCard(const char *pStableId);
 

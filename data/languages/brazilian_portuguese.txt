@@ -725,6 +725,9 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == Adiciona uma entrada de guerra específica
 
+Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
+== Adiciona contorno, brilho ou desfoque de movimento às armas, aos ganchos, às partículas e aos cursores.
+
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == Adiciona borda, degradê, arco-íris e brilho ao texto das placas, com escopos separados para jogar, assistir e demos.
 
@@ -2593,6 +2596,9 @@ Choose a profile
 
 Choose a screen position and font size, then check the preview card for wrapping.
 == Escolha a posição na tela e o tamanho da fonte, depois confira no cartão de pré-visualização se o texto quebra linha.
+
+Choose a target and turn on the effects you want. Each target keeps its own settings.
+== Escolha um alvo e ative os efeitos desejados. Cada alvo mantém suas próprias configurações.
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == Escolha um alvo e defina a cor; os lasers de entidades podem seguir as cores da equipe.
@@ -6610,6 +6616,9 @@ Font weight:
 
 Fonts without CJK glyphs show fallback squares for Chinese text.
 == Fontes sem glifos CJK mostram quadrados de reserva no texto em chinês.
+
+For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
+== Para ver melhor a ponta do gancho, encurte a exposição do desfoque ou reduza a intensidade do brilho.
 
 for Gores
 == for Gores

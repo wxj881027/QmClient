@@ -41,11 +41,11 @@ namespace
 			}
 			CRealUiFixture::TearDown();
 		}
-		bool Build(bool KeepPrevious, const char *pText, bool Caret = false, bool ThrowAfterBuild = false)
+		bool Build(bool KeepPrevious, const char *pText, bool Caret = false, bool ThrowAfterBuild = false, float Size = 14.f)
 		{
 			CTextCursor Cursor;
 			Cursor.SetPosition(vec2(10, 20));
-			Cursor.m_FontSize = 14;
+			Cursor.m_FontSize = Size;
 			Cursor.m_LineWidth = 200;
 			if(Caret)
 			{
@@ -252,6 +252,24 @@ TEST_F(QmNameplateOutlineIntegration, CaretKeepsPerLayerRenderSideEffects)
 	EXPECT_TRUE(m_Device.m_vBodies.empty());
 	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), QM_NAMEPLATE_EFFECT_GLOW_DRAWS_PER_PASS + 1u);
 	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_TextColor, Style.m_TextColor);
+	ExpectContextRestored();
+}
+
+TEST_F(QmNameplateTextBuildIntegration, PreviewReturningToOriginalFontSizeDoesNotAppendGlyphs)
+{
+	ASSERT_TRUE(Build(false, "Tee"));
+	const vec2 Initial = Text().GetBoundingBoxTextContainer(m_Index).Size();
+	ASSERT_GT(Initial.x, 0.f);
+	const size_t Containers = Graphics().m_Containers.size();
+	m_Reuse = true;
+	for(const float Size : {22.f, 12.f, 18.f})
+	{
+		ASSERT_TRUE(Build(false, "Tee", false, false, Size));
+		EXPECT_NE(Text().GetBoundingBoxTextContainer(m_Index).Size(), Initial);
+		ASSERT_TRUE(Build(false, "Tee"));
+		EXPECT_EQ(Text().GetBoundingBoxTextContainer(m_Index).Size(), Initial);
+		EXPECT_EQ(Graphics().m_Containers.size(), Containers);
+	}
 	ExpectContextRestored();
 }
 

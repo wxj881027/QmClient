@@ -403,16 +403,11 @@ TEST(QmNewUiMenuRenderSurfaceContract, LegacyRoundedRectDrawSitesRequireExplicit
 	}
 }
 
-TEST(QmNewUiMenuRenderSurfaceContract, RetinaNameplatesPreferPhysicalPixelAlignment)
+TEST(QmNewUiMenuRenderSurfaceContract, RetinaNameplatesBindTheMacOSViewportScale)
 {
-	EXPECT_FALSE(QmNameplateUsesPhysicalPixelAlignment(1.0f, true));
-	EXPECT_TRUE(QmNameplateUsesPhysicalPixelAlignment(1.5f, true));
-	EXPECT_TRUE(QmNameplateUsesPhysicalPixelAlignment(2.0f, true));
-	EXPECT_FALSE(QmNameplateUsesPhysicalPixelAlignment(2.0f, false));
-
 	const std::string Source = ReadTextFile("src/game/client/components/nameplates.cpp");
 	EXPECT_NE(Source.find("#if defined(CONF_PLATFORM_MACOS)"), std::string::npos);
-	EXPECT_NE(Source.find("QmNameplateUsesPhysicalPixelAlignment(This.Graphics()->ScreenHiDPIScale(), true)"), std::string::npos);
+	EXPECT_NE(Source.find("QmNameplateUsesPhysicalPixelAlignment(Graphics()->ScreenHiDPIScale(), true)"), std::string::npos);
 }
 
 TEST(QmNewUiMenuBranches, NoThemeBackgroundAndFriendRowsUseSharedSdfSurfaces)

@@ -409,6 +409,12 @@ namespace
 			Localizable("The list only affects your client and is not shared with other players."),
 		},
 		{
+			"deck:tee-glint",
+			Localizable("Adds an outline, glow or motion blur to weapons, hooks, particles and cursors."),
+			Localizable("Choose a target and turn on the effects you want. Each target keeps its own settings."),
+			Localizable("For a clearer hook tip, shorten the blur exposure or reduce the glow strength."),
+		},
+		{
 			"deck:tee-glow",
 			Localizable("Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart."),
 			Localizable("Turn on \"Team tee glow\", then set \"Team tee glow intensity\" and \"Team tee glow halo size\"; \"Team 0 glow\" handles players without a team."),

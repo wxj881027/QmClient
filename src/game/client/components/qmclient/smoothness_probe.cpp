@@ -58,6 +58,8 @@ namespace qm_smoothness
 			int64_t m_MouseNs;
 			float m_Lead = -1.0f;
 			int m_HookState = -1;
+			bool m_HookDrawn = false;
+			std::array<int64_t, SLoop::COUNT> m_aSteps{};
 			CQpiSamples::SError m_aChecks[3];
 			int8_t m_ActionChanged = -1;
 		};
@@ -66,6 +68,7 @@ namespace qm_smoothness
 		struct CFrames : CRing<SFrame, FRAME_CAPACITY>
 		{
 			CQpiSamples m_Prediction;
+			std::unique_ptr<CDeliveries<16384>> m_pDeliveries;
 			std::unique_ptr<SGpuCompletion[]> m_pGpu;
 		};
 		std::unique_ptr<CFrames> s_pFrames;
@@ -91,7 +94,13 @@ namespace qm_smoothness
 				s_pFrames->m_pGpu = std::make_unique<SGpuCompletion[]>(FRAME_CAPACITY);
 			Row.m_Present.m_Gpu = {&s_pFrames->m_pGpu[(Row.m_Frame - 1) % FRAME_CAPACITY], Row.m_Frame};
 		}
+		if(Motion && !s_pFrames->m_pDeliveries)
+			s_pFrames->m_pDeliveries = std::make_unique<CDeliveries<16384>>();
 		Row.m_RenderNs = time_get();
+		if(Motion && g_Loop.m_Start == Row.m_RenderNs)
+			Row.m_aSteps = g_Loop.m_aElapsed;
+		else
+			Row.m_aSteps.fill(-1);
 		Row.m_RenderRealNs = time_get_impl();
 		Row.m_RenderCounter = SDL_GetPerformanceCounter();
 		Row.m_State = Client.State();
@@ -107,6 +116,24 @@ namespace qm_smoothness
 		Row.m_FrameTime = Client.RenderFrameTime();
 		if(!Input || !Row.m_Focused || Row.m_State != IClient::STATE_ONLINE)
 			g_Input.Reset();
+	}
+
+	void InputSent(int Slot, int Tick, int64_t At, const CNetObj_PlayerInput &Input)
+	{
+		if(s_pFrames && s_pFrames->m_pDeliveries)
+			s_pFrames->m_pDeliveries->Sent(Slot, Tick, At, Input.m_Direction, Input.m_Hook, Input.m_Jump);
+	}
+
+	void InputFeedback(int Slot, int Tick, int64_t Sent, int64_t Received, int MarginMs, int LeftMs)
+	{
+		if(s_pFrames && s_pFrames->m_pDeliveries)
+			s_pFrames->m_pDeliveries->Feedback(Slot, Tick, Sent, Received, MarginMs, LeftMs);
+	}
+
+	void HookDrawn()
+	{
+		if(s_pFrame && s_pFrame->m_Motion)
+			s_pFrame->m_HookDrawn = true;
 	}
 
 	void ResetPrediction()
@@ -213,6 +240,24 @@ namespace qm_smoothness
 			log_error("qm/probe", "Cannot create tmp/");
 			return;
 		}
+		if(pFrames->m_pDeliveries && pFrames->m_pDeliveries->Size())
+		{
+			const auto &Packets = *pFrames->m_pDeliveries;
+			char aPacketPath[128];
+			str_format(aPacketPath, sizeof(aPacketPath), "tmp/qm_deliveries_%llu.csv", (unsigned long long)pFrames->At(0).m_RenderCounter);
+			std::ofstream Network(aPacketPath);
+			Network.imbue(std::locale::classic());
+			Network << "slot,tick,sent_ns,direction,hook,jump,received_ns,margin_ms,left_ms\n";
+			for(size_t i = 0; i < Packets.Size(); ++i)
+			{
+				const auto &D = Packets.At(i);
+				Network << D.m_Slot << ',' << D.m_Tick << ',' << D.m_Sent << ',' << D.m_Direction << ',' << D.m_Hook << ','
+					<< D.m_Jump << ',' << D.m_Received << ',' << D.m_MarginMs << ',' << D.m_LeftMs << '\n';
+			}
+			Network.close();
+			if(!Network)
+				log_error("qm/probe", "Failed writing %s", aPacketPath);
+		}
 		std::ofstream File(aPath);
 		File.imbue(std::locale::classic());
 		File << std::setprecision(9)
@@ -222,7 +267,8 @@ namespace qm_smoothness
 			"direction,key_ns,mouse_read_ns,qpi_lead_ticks,hook_state,"
 			"regular_distance,regular_hook_error,regular_freeze_error,ahead_distance,ahead_hook_error,ahead_freeze_error,"
 			"last_ahead_distance,last_ahead_hook_error,last_ahead_freeze_error,preview_action_changed,"
-			"gpu_requested,gpu_submit_qpc,gpu_start_qpc,gpu_end_qpc,gpu_duration_ns,gpu_calibration_deviation_ns\n";
+			"gpu_requested,gpu_submit_qpc,gpu_start_qpc,gpu_end_qpc,gpu_duration_ns,gpu_calibration_deviation_ns,"
+			"hook_drawn,input_end_ns,pump_start_ns,pump_end_ns,game_update_end_ns,prediction_end_ns,update_end_ns\n";
 		for(size_t i = 0; i < pFrames->Size(); ++i)
 		{
 			const auto &R = pFrames->At(i);
@@ -240,7 +286,10 @@ namespace qm_smoothness
 			const auto *pGpu = P.m_Gpu.m_pSlot;
 			const SGpuCompletion Gpu = pGpu && pGpu->m_Sequence == R.m_Frame ? *pGpu : SGpuCompletion{};
 			File << ',' << static_cast<int>(R.m_ActionChanged) << ',' << (pGpu != nullptr) << ',' << Gpu.m_Submit << ',' << Gpu.m_Start << ','
-			     << Gpu.m_End << ',' << Gpu.m_DurationNs << ',' << Gpu.m_DeviationNs << '\n';
+			     << Gpu.m_End << ',' << Gpu.m_DurationNs << ',' << Gpu.m_DeviationNs << ',' << R.m_HookDrawn;
+			for(const int64_t Elapsed : R.m_aSteps)
+				File << ',' << Elapsed;
+			File << '\n';
 		}
 		File.close();
 		if(!File)

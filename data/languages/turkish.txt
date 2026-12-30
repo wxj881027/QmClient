@@ -725,6 +725,9 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == Belirli bir savaş girişi ekler
 
+Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
+== Silahlara, kancalara, parçacıklara ve imleçlere dış çizgi, parlama veya hareket bulanıklığı ekler.
+
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == İsim plakası yazısına kenarlık, renk geçişi, gökkuşağı ve parlama efektleri ekler; oynarken, izlerken ve demolarda ayrı kapsamlar sunar.
 
@@ -2593,6 +2596,9 @@ Choose a profile
 
 Choose a screen position and font size, then check the preview card for wrapping.
 == Ekran konumunu ve yazı boyutunu seç, ardından önizleme kartında satır kayması olup olmadığına bak.
+
+Choose a target and turn on the effects you want. Each target keeps its own settings.
+== Bir hedef seç ve istediğin efektleri aç. Her hedefin ayarları ayrı kaydedilir.
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == Bir hedef seçin, ardından rengini ayarlayın; varlık lazerleri takım renklerini izleyebilir.
@@ -6610,6 +6616,9 @@ Font weight:
 
 Fonts without CJK glyphs show fallback squares for Chinese text.
 == CJK glifleri olmayan yazı tipleri, Çince metinde yedek kareler gösterir.
+
+For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
+== Kancanın ucunu daha net görmek için bulanıklığın pozlama süresini kısalt veya parlama gücünü azalt.
 
 for Gores
 == for Gores

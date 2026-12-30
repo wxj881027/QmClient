@@ -676,6 +676,11 @@ def main() -> int:
 			if analysis["steady"]["unfocused"]:
 				raise RuntimeError("客户端未在全部移动采样帧中持有 SDL 焦点")
 			analysis["steady"]["posted"] = motion_consistency.posted_responses(frames, phases, start, end, hz)
+		if probe:
+			deliveries = probe[0].with_name(probe[0].name.replace("qm_smoothness_", "qm_deliveries_"))
+			if deliveries.is_file():
+				analysis["steady"]["deliveries"] = motion_consistency.delivery_stats(deliveries, frames, start, end, hz)
+				report["deliveries_csv"] = str(deliveries.relative_to(out_dir))
 		analysis["swapchains"] = chains
 		if capture:
 			analysis["presentmon_warnings"] = presentmon.warnings(capture.log)

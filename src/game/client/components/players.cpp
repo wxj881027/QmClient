@@ -1076,6 +1076,8 @@ void CPlayers::RenderHook(
 	Graphics()->QuadsSetRotation(HookAngle);
 	Graphics()->SetColor(Tint.WithAlpha(Alpha));
 	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, m_HookQuadOffset, HookPos.x, HookPos.y);
+	if(g_Config.m_QmMotionProbe && Local && ClientId >= 0 && Alpha > 0.0f && !GameClient()->IsRenderingDummyMiniMap())
+		qm_smoothness::HookDrawn();
 
 	Graphics()->TextureSet(Skin.m_SpriteHookChain);
 	Graphics()->RenderQuadContainerAsSpriteMultiple(m_WeaponEmoteQuadContainerIndex, m_HookQuadOffset, static_cast<int>(DrawChain.m_Links.size()), DrawChain.m_Links.data());

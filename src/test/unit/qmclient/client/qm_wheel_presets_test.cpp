@@ -267,8 +267,12 @@ TEST(QmWheelPresets, ExecPathOnlyAcceptsOneScriptCommand)
 {
 	EXPECT_EQ(ExecPath("exec Binds/主号.cfg"), std::optional<std::string>("Binds/主号.cfg"));
 	EXPECT_EQ(ExecPath("exec \"Binds/name with spaces.cfg\""), std::optional<std::string>("Binds/name with spaces.cfg"));
-	EXPECT_EQ(ExecPath(R"(exec Binds\改名字\改名字_轮盘版\狼ヤミ.cfg)"), std::optional<std::string>(R"(Binds\改名字\改名字_轮盘版\狼ヤミ.cfg)"));
-	EXPECT_EQ(ExecPath(R"(exec "Binds\改名字\改名字_轮盘版\狼ヤミ.cfg")"), std::optional<std::string>(R"(Binds\改名字\改名字_轮盘版\狼ヤミ.cfg)"));
+	// 把反斜杠路径放在断言宏外，避免 MSVC 在生成失败提示时再次解释中文前的转义。
+	const std::optional<std::string> Expected = R"(Binds\改名字\改名字_轮盘版\狼ヤミ.cfg)";
+	const char *pPlain = R"(exec Binds\改名字\改名字_轮盘版\狼ヤミ.cfg)";
+	const char *pQuoted = R"(exec "Binds\改名字\改名字_轮盘版\狼ヤミ.cfg")";
+	EXPECT_EQ(ExecPath(pPlain), Expected);
+	EXPECT_EQ(ExecPath(pQuoted), Expected);
 	EXPECT_FALSE(ExecPath("exec one.cfg; exec two.cfg"));
 	EXPECT_FALSE(ExecPath("exec \"one.cfg\" trailing"));
 	EXPECT_FALSE(ExecPath("exec one.cfg\nsay injected"));

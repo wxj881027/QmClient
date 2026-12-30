@@ -133,6 +133,73 @@ TEST(QmFireState, ReleasedStateIsEvenAndOnlyChangesWhileHeld)
 	}
 }
 
+TEST(QpiMotionSample, OnlyTheNextNewTickCarriesTheCurrentState)
+{
+	CQmDummyInputOwner Owner;
+	CNetObj_PlayerInput Packet{};
+	Packet.m_Direction = -1;
+	Owner.Record(0, Packet, 400);
+	EXPECT_FALSE(Owner.NeedMotionSample(0, 400, Packet));
+	Owner.Record(0, Packet, 400);
+	Packet.m_TargetX = 75;
+	EXPECT_TRUE(Owner.NeedMotionSample(0, 401, Packet));
+	Owner.Record(0, Packet, 401);
+	EXPECT_EQ(Owner.Sampled(0).m_TargetX, 75);
+	EXPECT_FALSE(Owner.NeedMotionSample(0, 402, Packet));
+	Packet.m_Direction = 0;
+	Owner.Record(0, Packet, 403);
+	Packet.m_Direction = 1;
+	Owner.Record(0, Packet, 404);
+	EXPECT_EQ(Owner.Sampled(0).m_Direction, 1);
+	EXPECT_TRUE(Owner.NeedMotionSample(0, 405, Packet));
+	Owner.Record(0, Packet, 405);
+	EXPECT_FALSE(Owner.NeedMotionSample(0, 406, Packet));
+}
+
+TEST(QpiMotionSample, ReleasingEachButtonSurvivesTheFirstLostDummyPacketWithoutHoldingItLonger)
+{
+	for(auto Button : {&CNetObj_PlayerInput::m_Direction, &CNetObj_PlayerInput::m_Hook, &CNetObj_PlayerInput::m_Jump})
+	{
+		CQmDummyInputOwner Owner;
+		CNetObj_PlayerInput Packet{};
+		Packet.*Button = 1;
+		ASSERT_TRUE(Owner.CommitDummy(Packet, false, 409));
+		Packet.*Button = 0;
+		ASSERT_TRUE(Owner.CommitDummy(Packet, false, 410));
+		EXPECT_FALSE(Owner.CommitDummy(Packet, false, 410));
+		EXPECT_FALSE(Owner.NeedMotionSample(0, 411, Packet));
+		Packet.m_TargetY = 123;
+		ASSERT_TRUE(Owner.CommitDummy(Packet, false, 411));
+		EXPECT_EQ(Owner.Sampled(1).*Button, 0);
+		EXPECT_EQ(Owner.Sampled(1).m_TargetY, 123);
+		EXPECT_FALSE(Owner.CommitDummy(Packet, false, 412));
+	}
+}
+
+TEST(QpiMotionSample, NoExtraFireOrSampleAcrossResetDisabledModeAndClockRewind)
+{
+	CQmDummyInputOwner Owner;
+	CNetObj_PlayerInput Packet{};
+	Packet.m_Jump = 1;
+	Owner.Record(0, Packet, 220);
+	EXPECT_FALSE(Owner.NeedMotionSample(0, 0, Packet));
+	EXPECT_FALSE(Owner.NeedMotionSample(0, 110, Packet));
+	Packet.m_Fire = 1;
+	EXPECT_FALSE(Owner.NeedMotionSample(0, 221, Packet));
+	Owner.Record(0, Packet, 221);
+	Packet.m_Fire = 2;
+	EXPECT_FALSE(Owner.NeedMotionSample(0, 222, Packet));
+	Packet.m_Hook = 1;
+	Owner.Record(0, Packet, 222);
+	Owner.CancelMotion(0);
+	EXPECT_FALSE(Owner.NeedMotionSample(0, 223, Packet));
+	Owner.Record(0, {}, 225);
+	Owner.Rebase(0, {});
+	EXPECT_FALSE(Owner.NeedMotionSample(0, 226, Packet));
+	Owner.Record(1, Packet);
+	EXPECT_FALSE(Owner.NeedMotionSample(1, 229, Packet));
+}
+
 TEST(QmDummySwap, ResetSlotFollowsTheConfiguredMode)
 {
 	EXPECT_EQ(QmDummyResetSlot(0, 0), -1);

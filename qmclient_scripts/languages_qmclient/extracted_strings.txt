@@ -244,6 +244,7 @@ Additional headers for register endpoint, comma-separated "header:value" pairs
 Address
 Address to bind the external console. Anything other than "localhost" is dangerous.
 Adds a specific war entry
+Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 Adds default chat binds
 Adds dummy key, hammer, control and copy status to the HUD, plus your own bind status list.
@@ -886,6 +887,7 @@ Choose a position, then adjust width and size; the preview card shows the result
 Choose a preset, or Custom to enter width and height. Follow window uses the current render size.
 Choose a profile
 Choose a screen position and font size, then check the preview card for wrapping.
+Choose a target and turn on the effects you want. Each target keeps its own settings.
 Choose a target, then set its color; entity lasers can follow team colors.
 Choose an asset
 Choose clan
@@ -2255,6 +2257,7 @@ Font store
 Font store:
 Font weight:
 Fonts without CJK glyphs show fallback squares for Chinese text.
+For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
 for Gores
 For more info: /cmdlist
 Force a vote to yes/no

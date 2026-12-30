@@ -1,3 +1,4 @@
+#include <base/math.h>
 #include <base/mem.h>
 
 #include <engine/engine.h>
@@ -10,6 +11,7 @@
 #include <game/client/components/qmclient/background_map_load_job.h>
 #include <game/client/components/qmclient/map_image_decode_job.h>
 #include <game/client/components/qmclient/map_preview_tiles.h>
+#include <game/gamecore.h>
 
 #include <gtest/gtest.h>
 #include <test/support/datafile_reader_operations.h>
@@ -19,6 +21,7 @@
 
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <memory>
 #include <new>
@@ -243,6 +246,33 @@ TEST(EntityAtlasQueue, DecodePreparesNativePngAndTransparentSelectionBeforePubli
 	EXPECT_EQ(mem_comp(pBlank->m_Image.m_pData, pExpected->m_pData, Size), 0);
 }
 
+TEST(EntityAtlasQueue, TuneColorsUseOriginalPerPixelHueAndKeepTransparentEdges)
+{
+	// 对照整格逐像素着色，检查非方形格、重复灰阶以及不同透明度。
+	auto pSource = AtlasSource();
+	ASSERT_NE(pSource->m_pData, nullptr);
+	CAtlasImage Tune;
+	ASSERT_TRUE(CEntityAtlasQueue::Build(*pSource, Tune, CEntityAtlasQueue::TUNE_COLORS, {}));
+	ASSERT_EQ(Tune.m_Width, pSource->m_Width);
+	ASSERT_EQ(Tune.m_Height, pSource->m_Height);
+	const size_t W = pSource->m_Width / 16;
+	const size_t H = pSource->m_Height / 16;
+	auto pReference = AtlasSource();
+	for(int Tile : {1, 2, 16, 101, 255})
+	{
+		SCOPED_TRACE(Tile);
+		const size_t X = (Tile % 16) * W;
+		const size_t Y = (Tile / 16) * H;
+		pReference->CopyRectFrom(*pSource, TILE_TUNE % 16 * W, TILE_TUNE / 16 * H, W, H, X, Y);
+		ColorizeWithHueRect(*pReference, std::fmod((Tile - 1) * normalized_golden_angle, 1.f), 0.75f, X, Y, W, H);
+		for(size_t Row = 0; Row < H; ++Row)
+		{
+			const size_t Start = ((Y + Row) * Tune.m_Width + X) * 4;
+			EXPECT_EQ(mem_comp(Tune.m_pData + Start, pReference->m_pData + Start, W * 4), 0);
+		}
+	}
+}
+
 TEST(EntityAtlasQueue, ImmediateRequestKeepsLaterCompletedLayerAndUsesPreparedPixelsInOrder)
 {
 	using EResult = CEntityAtlasQueue::EResult;
@@ -388,10 +418,12 @@ TEST(MapImageRequests, EntityBackgroundSkipsOnlyForegroundResourcesAndMenuKeepsF
 	Tiles.m_Image = Tiles.m_ColorEnv = -1;
 	Tiles.m_Color = CColor(255, 255, 255, 255);
 	Tiles.m_Flags = TILESLAYERFLAG_GAME;
+	StrToInts(Tiles.m_aName, std::size(Tiles.m_aName), "Game");
 	Tiles.m_Data = Writer.AddData(sizeof(aTiles), aTiles.data());
 	Tiles.m_Tele = Tiles.m_Speedup = Tiles.m_Front = Tiles.m_Switch = Tiles.m_Tune = -1;
 	Writer.AddItem(MAPITEMTYPE_LAYER, 1, sizeof(Tiles), &Tiles);
 	Tiles.m_Flags = 0;
+	StrToInts(Tiles.m_aName, std::size(Tiles.m_aName), "Foreground");
 	Tiles.m_Image = 0;
 	Tiles.m_Data = Writer.AddData(sizeof(aTiles), aTiles.data());
 	Writer.AddItem(MAPITEMTYPE_LAYER, 2, sizeof(Tiles), &Tiles);

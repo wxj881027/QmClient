@@ -151,9 +151,9 @@ namespace
 		{
 			m_Graphics.m_FailObjectDelete = false;
 			m_Graphics.m_FailContainerDeleteAt = 0;
-			if(m_pCurrent)
+			if(m_pCurrent && m_pCurrent->m_pImages)
 				m_pCurrent->m_pImages->m_FailUnload = false;
-			if(m_pPrevious)
+			if(m_pPrevious && m_pPrevious->m_pImages)
 				m_pPrevious->m_pImages->m_FailUnload = false;
 			bool CurrentRetiring = false;
 			EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pCurrent, CurrentRetiring, m_Graphics));
@@ -410,4 +410,10 @@ TEST_F(MenuBackgroundRecoveryIntegration, DeviceResetInvalidatesPreviousTextureB
 	m_pPrevious->TakeTexture(Current);
 	m_Graphics.m_TextureAllocated = false;
 	EXPECT_FALSE(CanRenderMenuBackgroundPrevious(m_pPrevious, m_PreviousRetiring, m_Graphics));
+	ASSERT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
+	EXPECT_EQ(m_pPrevious, nullptr);
+	EXPECT_FALSE(m_PreviousRetiring);
+	EXPECT_EQ(m_Graphics.m_TextureDeletes, 1);
+	EXPECT_TRUE(ReleaseMenuBackgroundResources(m_pPrevious, m_PreviousRetiring, m_Graphics));
+	EXPECT_EQ(m_Graphics.m_TextureDeletes, 1);
 }

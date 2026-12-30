@@ -99,6 +99,14 @@ TEST(QmStatisticsDocumentRead, NullOutputDoesNotInvokeReader)
 
 TEST(QmStatisticsDocumentRead, EveryValidationAllocationFailureCanRetryWithoutPublishingRoot)
 {
+	// 普通文档的验证栈完全在本地。合法扩展字段保留多层未完成的分支以覆盖扩容失败。
+	constexpr int Depth = 64;
+	std::string Nested = R"({"local":{"modes":[]},"remote":{},"extra":)";
+	Nested.append(Depth, '[');
+	Nested += "0";
+	for(int i = 0; i < Depth; ++i)
+		Nested += ",0]";
+	Nested += "}";
 	int Failures = 0;
 	bool Completed = false;
 	for(size_t Budget = 0; Budget < 64; ++Budget)
@@ -109,7 +117,7 @@ TEST(QmStatisticsDocumentRead, EveryValidationAllocationFailureCanRetryWithoutPu
 		bool Triggered;
 		{
 			CPredictionAllocationFailure Fault(Budget);
-			Result = QmLoadStatisticsFile(&pRoot, Reader(DOCUMENT));
+			Result = QmLoadStatisticsFile(&pRoot, Reader(Nested));
 			Triggered = Fault.Triggered();
 		}
 		CRoot Root(pRoot, json_value_free);
@@ -123,7 +131,7 @@ TEST(QmStatisticsDocumentRead, EveryValidationAllocationFailureCanRetryWithoutPu
 		++Failures;
 		EXPECT_EQ(Result, EQmStatisticsFileLoadResult::INVALID);
 		EXPECT_EQ(Root, nullptr);
-		ASSERT_EQ(QmLoadStatisticsFile(&pRoot, Reader(DOCUMENT)), EQmStatisticsFileLoadResult::VALID);
+		ASSERT_EQ(QmLoadStatisticsFile(&pRoot, Reader(Nested)), EQmStatisticsFileLoadResult::VALID);
 		Root.reset(pRoot);
 	}
 	EXPECT_GT(Failures, 0);

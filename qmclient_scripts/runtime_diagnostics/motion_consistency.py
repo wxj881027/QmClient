@@ -205,7 +205,10 @@ def posted_responses(frames, phases, start, end, hz):
 	rows = [r for r in frames if start <= r["render_qpc"] < end]
 	times = [r["render_qpc"] for r in rows]
 	result = {}
-	for name, keys in (("direction", "AD"), ("hook", "K")):
+	channels = [("direction", "AD"), ("hook", "K")]
+	if rows and "hook_drawn" in rows[0]:
+		channels.append(("hook_drawn", "K"))
+	for name, keys in channels:
 		posts = [p for p in phases if "post_qpc" in p and p["label"][0] in keys and start <= p["post_qpc"] < end]
 		if not posts:
 			continue
@@ -224,6 +227,8 @@ def posted_responses(frames, phases, start, end, hz):
 					return None
 				if name == "direction":
 					return row["direction"]
+				if name == "hook_drawn":
+					return row["hook_drawn"] if row.get("motion") else None
 				if row.get("qpi_lead_ticks", -1) < 0:
 					return None
 				return int(row["hook_state"] > 0)
@@ -244,6 +249,8 @@ def posted_responses(frames, phases, start, end, hz):
 				        "post_cost_ms": (post["posted_qpc"] - t) * 1000 / hz,
 				        "to_render_ms": (row["render_qpc"] - t) * 1000 / hz,
 				        "to_present_ms": (row["present_end_qpc"] - t) * 1000 / hz}
+				if action == "down" and i + 1 < len(posts) and posts[i + 1]["label"] == key + " up":
+					item["hold_ms"] = (stop - t) * 1000 / hz
 				if correlated_gpu(row, hz):
 					item["to_gpu_end_ms"] = (row["gpu_end_qpc"] - t) * 1000 / hz
 				if "display_qpc" in row:
@@ -253,6 +260,68 @@ def posted_responses(frames, phases, start, end, hz):
 		result[name] = {"posted": len(posts), "transitions": observed, "events": events,
 		                **{metric: pm.distribution([r[metric] for r in events if metric in r])
 		                   for metric in ("post_cost_ms", "to_render_ms", "to_present_ms", "to_gpu_end_ms", "to_display_ms")}}
+	return result
+
+
+def loop_times(rows):
+	"""只比较本次循环内的单调时钟。跳过中途打开探针和未走完全部阶段的帧。"""
+	names = ("input", "before_pump", "network", "game_update", "snapshot_prediction", "after_prediction", "before_render")
+	fields = ("input_end_ns", "pump_start_ns", "pump_end_ns", "game_update_end_ns", "prediction_end_ns", "update_end_ns")
+	values = {name: [] for name in names}
+	total = []
+	slowest = None
+	for row in rows:
+		steps = [0, *(row.get(field, -1) for field in fields), row["render_real_ns"] - row["render_ns"]]
+		if not row["motion"] or any(a > b for a, b in zip(steps, steps[1:])):
+			continue
+		total.append(steps[-1] / 1e6)
+		for name, a, b in zip(names, steps, steps[1:]):
+			values[name].append((b - a) / 1e6)
+		if slowest is None or total[-1] > slowest["total_ms"]:
+			slowest = {"frame": int(row["frame"]), "total_ms": total[-1],
+			           "parts_ms": {k: v[-1] for k, v in values.items()}}
+	return {"total_ms": pm.distribution(total), "incomplete": len(rows) - len(total), "slowest": slowest,
+	        "parts_ms": {k: pm.distribution(v) for k, v in values.items()}}
+
+
+def delivery_stats(path, frames, start, end, hz):
+	"""按实际发包时刻筛选。回报缺失可能来自乱序、丢包或采集截止，不能推定服务器未执行。"""
+	if not frames or hz <= 0 or end <= start:
+		raise ValueError("输入采集缺少有效时间范围")
+	anchor = min(frames, key=lambda r: abs(r["render_qpc"] - start))
+	lower = anchor["render_real_ns"] + (start - anchor["render_qpc"]) * 1e9 / hz
+	upper = lower + (end - start) * 1e9 / hz
+	slots = {0: [], 1: []}
+	with Path(path).open(encoding="utf-8-sig", newline="") as stream:
+		for raw in csv.DictReader(stream):
+			row = {k: int(v) for k, v in raw.items()}
+			slot = row["slot"]
+			if slot not in slots or row["sent_ns"] < 0 or row["tick"] < 0:
+				raise ValueError("输入采集包含无效连接或时间")
+			if row["received_ns"] != -1 and row["received_ns"] < row["sent_ns"]:
+				raise ValueError("服务器回报早于输入提交")
+			slots[slot].append(row)
+	result = {}
+	for slot, packets in slots.items():
+		active = [r for r in packets if lower <= r["sent_ns"] < upper]
+		if not active:
+			continue
+		confirmed = [r for r in active if r["received_ns"] >= 0]
+		edges = []
+		for prev, row, after in zip(packets, packets[1:], packets[2:]):
+			if not (lower <= row["sent_ns"] < upper and prev["tick"] < row["tick"] < after["tick"]):
+				continue
+			if any(row[k] != prev[k] for k in ("direction", "hook", "jump")):
+				edges.append(after["tick"] - row["tick"])
+		result[str(slot)] = {
+			"sent": len(active), "timing_replies": len(confirmed),
+			"without_reply": len(active) - len(confirmed),
+			"late_replies": sum(r["left_ms"] < 0 for r in confirmed),
+			"left_ms": pm.distribution([r["left_ms"] for r in confirmed]),
+			"margin_ms": pm.distribution([r["margin_ms"] for r in confirmed]),
+			"round_trip_ms": pm.distribution([(r["received_ns"] - r["sent_ns"]) / 1e6 for r in confirmed]),
+			"after_motion_change_ticks": dict(Counter(edges)),
+		}
 	return result
 
 
@@ -326,6 +395,8 @@ def analyze(frames, events, start, end, hz, refresh, threshold=.2, target_speed=
 		if not rows:
 			continue
 		phase["frames"] = len(rows)
+		if "update_end_ns" in rows[0] and any(r["motion"] for r in rows):
+			phase["loop"] = loop_times(rows)
 		if any(r.get("gpu_requested") for r in rows):
 			phase["gpu"] = gpu_timings(rows, hz)
 		phase["states"] = dict(Counter(int(row["state"]) for row in rows))

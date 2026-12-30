@@ -19,6 +19,14 @@
 
 namespace
 {
+	// 只开放标记的观察点，构造、反射和移除仍由生产激光和预测世界完成。
+	class CObservedLaser final : public CLaser
+	{
+	public:
+		using CEntity::IsMarkedForDestroy;
+		using CLaser::CLaser;
+	};
+
 	CProjectileData ProjectileData(int StartTick, int Type = WEAPON_GUN)
 	{
 		CProjectileData Data{};
@@ -209,7 +217,7 @@ TEST(PredictionEntityNumeric, LocalLaserComputedOutOfRangeEndpointIsRemovedBefor
 	CPredictionTestWorld World;
 	World.Init(&Collision, World.TuningList(), nullptr);
 	const vec2 Start(std::nextafter(2147483648.0f, 0.0f), 0);
-	auto *pLaser = new CLaser(&World, Start, vec2(1, 0), 128.0f, -1, WEAPON_LASER);
+	auto *pLaser = new CObservedLaser(&World, Start, vec2(1, 0), 128.0f, -1, WEAPON_LASER);
 	EXPECT_EQ(pLaser->GetPos(), Start);
 	EXPECT_EQ(pLaser->GetFrom(), Start);
 	EXPECT_TRUE(pLaser->IsMarkedForDestroy());
@@ -235,12 +243,12 @@ TEST(PredictionEntityNumeric, LaserHitsAndReflectsFromQuadWithoutAllocatingForEi
 	constexpr float Reach = 128.0f;
 	World.TuningList()->m_LaserBounceNum = 1;
 	World.TuningList()->m_LaserBounceCost = 0.0f;
-	const CLaser *pLaser;
+	const CObservedLaser *pLaser;
 	size_t Allocations;
 	{
 		// 只允许激光实体本身的分配。碰撞索引在加载时构造，射线与反射都不得再申请内存。
 		CPredictionAllocationFailure Failure(1);
-		pLaser = new CLaser(&World, Start, Direction, Reach, -1, WEAPON_LASER);
+		pLaser = new CObservedLaser(&World, Start, Direction, Reach, -1, WEAPON_LASER);
 		Allocations = Failure.Attempts();
 	}
 	ASSERT_EQ(Allocations, 1u);

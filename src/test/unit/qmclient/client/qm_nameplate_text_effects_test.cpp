@@ -1,7 +1,16 @@
 #include <game/client/components/nameplate_text_effects.h>
+#include <game/client/components/nameplates.h>
 #include <game/client/components/qmclient/qm_text_effect_render.h>
 
 #include <gtest/gtest.h>
+
+TEST(QmNameplateTextEffects, PhysicalAlignmentRequiresBothHighDensityAndMacOS)
+{
+	EXPECT_FALSE(QmNameplateUsesPhysicalPixelAlignment(1.0f, true));
+	EXPECT_TRUE(QmNameplateUsesPhysicalPixelAlignment(1.5f, true));
+	EXPECT_TRUE(QmNameplateUsesPhysicalPixelAlignment(2.0f, true));
+	EXPECT_FALSE(QmNameplateUsesPhysicalPixelAlignment(2.0f, false));
+}
 
 TEST(QmNameplateTextEffects, DisabledEffectsReserveNoPadding)
 {

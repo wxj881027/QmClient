@@ -4,6 +4,8 @@
 #include <test/support/map_http_recorder.h>
 #include <test/support/prediction_allocation_failure.h>
 
+#include <string>
+
 TEST(QmMapTagsWriteCompletionAllocation, FailedReceiptParsingReleasesWriteAndKeepsSnapshot)
 {
 	MapHttpTest::CHttpRecorder Http;
@@ -17,7 +19,15 @@ TEST(QmMapTagsWriteCompletionAllocation, FailedReceiptParsingReleasesWriteAndKee
 	ASSERT_TRUE(Client.Ready());
 	ASSERT_TRUE(Client.Submit(&Http, "Hook"));
 	ASSERT_EQ(Http.m_vRequests.size(), 2u);
-	Http.m_vRequests.back()->Finish(R"({"ok":true,"pending":true})");
+	// 每层都有未验证的兄弟元素，确保验证器确实需要扩展栈。
+	constexpr int Depth = 64;
+	std::string Receipt = R"({"ok":true,"pending":true,"extra":)";
+	Receipt.append(Depth, '[');
+	Receipt += "0";
+	for(int i = 0; i < Depth; ++i)
+		Receipt += ",0]";
+	Receipt += "}";
+	Http.m_vRequests.back()->Finish(Receipt.c_str());
 
 	bool Triggered;
 	{
@@ -35,7 +45,7 @@ TEST(QmMapTagsWriteCompletionAllocation, FailedReceiptParsingReleasesWriteAndKee
 
 	ASSERT_TRUE(Client.Submit(&Http, "Fly"));
 	ASSERT_EQ(Http.m_vRequests.size(), 3u);
-	Http.m_vRequests.back()->Finish(R"({"ok":true,"pending":true})");
+	Http.m_vRequests.back()->Finish(Receipt.c_str());
 	Client.Poll();
 	EXPECT_FALSE(Client.Busy());
 	EXPECT_STREQ(Client.Status(), "Tag submitted for review.");

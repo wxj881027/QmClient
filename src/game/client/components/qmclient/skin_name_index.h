@@ -167,9 +167,17 @@ private:
 	std::array<SEntry, 256> m_aEntries;
 };
 
+// 查找时借用原名和本次已折叠的键。哈希复用键，冲突时仍按原名比较完整 UTF-8。
+struct SSkinNameLookup
+{
+	const char *m_pName;
+	std::string_view m_Key;
+};
+
 struct SSkinNameHash
 {
 	using is_transparent = void;
+	std::size_t operator()(SSkinNameLookup Name) const { return CSkinNameIndex::SKeyHash{}(Name.m_Key); }
 	std::size_t operator()(const char *pName) const { return CSkinNameIndex::Hash(pName); }
 	std::size_t operator()(const std::string &Name) const
 	{
@@ -180,6 +188,8 @@ struct SSkinNameHash
 struct SSkinNameEqual
 {
 	using is_transparent = void;
+	bool operator()(SSkinNameLookup Left, const std::string &Right) const { return (*this)(Left.m_pName, Right); }
+	bool operator()(const std::string &Left, SSkinNameLookup Right) const { return (*this)(Right.m_pName, Left); }
 	bool operator()(const char *pLeft, const std::string &Right) const
 	{
 		return Right == pLeft || str_utf8_comp_nocase(pLeft, Right.c_str()) == 0;

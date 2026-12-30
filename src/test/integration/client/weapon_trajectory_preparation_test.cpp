@@ -160,7 +160,9 @@ TEST_F(WeaponTrajectoryPreparation, HookDirectionAndLegacyTeleporterSelectionSta
 	Initialize();
 	vec2 Hit, Before;
 	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(16, 0), vec2(16, 127), &Hit, &Before), TILE_NOHOOK);
-	EXPECT_EQ(Hit, vec2(16, 31.5f));
+	// 127 个单位取 128 段。第 32 个采样点首次四舍五入进入下一格。
+	EXPECT_EQ(Hit, vec2(16, 31.75f));
+	EXPECT_EQ(Before, vec2(16, 30.7578125f));
 	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(16, 127), vec2(16, 0), &Hit, &Before), 0);
 	EXPECT_EQ(Hit, vec2(16, 0));
 	EXPECT_EQ(Before, Hit);
@@ -339,7 +341,7 @@ TEST_F(WeaponTrajectoryPreparation, NinjaKeepsTheFirstTeleporterExitPolicy)
 	EXPECT_EQ(Out, vec2(208, 208));
 }
 
-TEST_F(WeaponTrajectoryPreparation, MissingExitAllocationFailureDoesNotPublishTheMovedPosition)
+TEST_F(WeaponTrajectoryPreparation, MissingExitLeavesTheMovedPositionWithoutAllocating)
 {
 	m_Map.SetTeleTile(4, 4, TILE_TELEIN);
 	Initialize();
@@ -350,9 +352,11 @@ TEST_F(WeaponTrajectoryPreparation, MissingExitAllocationFailureDoesNotPublishTh
 		Prepared = QmTryPredictNinjaEndPosition(m_Collision, vec2(94, 144), vec2(1, 0), 1, 50, vec2(0, 0), Out);
 		Triggered = Failure.Triggered();
 	}
-	EXPECT_TRUE(Triggered);
-	EXPECT_FALSE(Prepared);
-	EXPECT_EQ(Out, vec2(9, 9));
+	EXPECT_FALSE(Triggered);
+	ASSERT_TRUE(Prepared);
+	EXPECT_NEAR(Out.x, 144, 0.01f);
+	EXPECT_NEAR(Out.y, 144, 0.01f);
+	Out = vec2(9, 9);
 	ASSERT_TRUE(QmTryPredictNinjaEndPosition(m_Collision, vec2(94, 144), vec2(1, 0), 1, 50, vec2(0, 0), Out));
 	EXPECT_NEAR(Out.x, 144, 0.01f);
 	EXPECT_NEAR(Out.y, 144, 0.01f);

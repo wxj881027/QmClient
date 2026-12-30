@@ -45,7 +45,9 @@ TEST(QmHookChain, EachViewSelectsItsOwnPartOfTheSameWorldSpaceChain)
 
 	const auto Moved = Chain.Sample(Player, vec2(8.f, 0.f), Main, false, Scratch);
 	ASSERT_FALSE(Moved.m_Links.empty());
-	EXPECT_EQ(Moved.m_Links.front().m_Pos, vec2(32.f, 0.f));
+	// 376 的倒数乘回长度可能比 1 小一个浮点间隔。按实际手部朝向核对链节和钩头的关系。
+	EXPECT_EQ(Moved.m_HandDirection, normalize(vec2(8.f, 0.f) - Player));
+	EXPECT_EQ(Moved.m_Links.front().m_Pos, vec2(8.f, 0.f) - Moved.m_HandDirection * 24.f);
 	const auto Reversed = Chain.Sample(vec2(-32.f, 0.f), vec2(8.f, 0.f), Main, false, Scratch);
 	ASSERT_EQ(Reversed.m_Links.size(), 1u);
 	EXPECT_EQ(Reversed.m_Links.front().m_Pos, vec2(-16.f, 0.f));

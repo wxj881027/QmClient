@@ -673,7 +673,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	CardBuild.m_LabelWidth = 142.0f * Metrics.m_UiScale;
 	CardBuild.m_UiContext = CardCtx;
 	const auto BuildDefinitions = [CardBuild](std::vector<SSettingsCardDefinition> &vCards) {
-		qm_card_catalog::BuildCards(CardBuild, qm_card_catalog::TeeCardStableIds(), vCards);
+		qm_card_catalog::BuildCards(CardBuild, qm_card_catalog::CatalogPageStableIds("tee"), vCards);
 	};
 	const uint64_t ContentRevision = (static_cast<uint64_t>(MainView.h * 100.0f) << 1) | static_cast<uint64_t>(RenderOnly);
 	const uint64_t DefinitionsRevision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, ContentRevision);

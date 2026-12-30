@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <map>
+#include <string_view>
 #include <vector>
 
 namespace qm_card_catalog
@@ -116,13 +117,6 @@ namespace qm_card_catalog
 			"deck:tclient-info-files",
 		};
 
-		bool ContainsStableId(const std::vector<const char *> &vStableIds, const char *pStableId)
-		{
-			if(pStableId == nullptr)
-				return false;
-			return std::any_of(vStableIds.begin(), vStableIds.end(), [pStableId](const char *pCandidate) { return str_comp(pCandidate, pStableId) == 0; });
-		}
-
 		uint64_t FoldRevision(uint64_t Hash, const uint64_t Revision)
 		{
 			return Hash * 1099511628211ULL ^ Revision;
@@ -172,7 +166,7 @@ namespace qm_card_catalog
 
 	bool HasCardModule(const char *pStableId)
 	{
-		return IsTClientCard(pStableId) || IsStandardCard(pStableId) || (pStableId != nullptr && (str_comp(pStableId, "qm:chat_bubble") == 0 || str_comp(pStableId, "qm:entity_overlay") == 0)) || ContainsStableId(s_vVisualCards, pStableId) || ContainsStableId(s_vFunctionCards, pStableId) || ContainsStableId(s_vHudCards, pStableId) || ContainsStableId(s_vBindCards, pStableId) || ContainsStableId(s_vNameplateCards, pStableId) || ContainsStableId(s_vTeeCards, pStableId) || ContainsStableId(s_vTitleCards, pStableId) || ContainsStableId(s_vGeneralCards, pStableId) || ContainsStableId(s_vControlsCards, pStableId);
+		return CardSource(pStableId).m_Builder != ECardBuilder::NONE;
 	}
 
 	const std::vector<const char *> &ControlsCardStableIds()
@@ -229,47 +223,108 @@ namespace qm_card_catalog
 			// 图像页「视觉效果」子页签：卡片效果 / 界面主题，实现仍在图像卡片构建器里。
 			"graphics-visual"};
 		static_assert(std::size(s_apStandardTabs) == STANDARD_FAMILY_COUNT);
+		int ResolveStandardFamily(const char *pStableId, const char *pTab)
+		{
+			if(!str_startswith(pStableId, "deck:"))
+				return -1;
+			for(size_t Index = 0; Index < std::size(s_apStandardTabs); ++Index)
+				if(str_comp(pTab, s_apStandardTabs[Index]) == 0)
+					return (int)Index;
+			return -1;
+		}
 
+		ETClientCardFamily ResolveTClientFamily(const char *pStableId, const char *pTab)
+		{
+			if(str_startswith(pStableId, "qm:"))
+				return ETClientCardFamily::NONE;
+			if(str_comp(pTab, "tclient-bind-wheel") == 0)
+				return ETClientCardFamily::BIND_WHEEL;
+			if(str_comp(pTab, "tclient-warlist") == 0)
+				return ETClientCardFamily::WARLIST;
+			if(str_comp(pTab, "tclient-status-bar") == 0)
+				return ETClientCardFamily::STATUS_BAR;
+			if(str_comp(pTab, "tclient-profiles") == 0)
+				return ETClientCardFamily::PROFILES;
+			if(str_comp(pTab, "controls-configs") == 0)
+				return ETClientCardFamily::CONFIGS;
+			if(str_startswith(pStableId, "tclient:") != nullptr)
+				return ETClientCardFamily::MAIN;
+			return ETClientCardFamily::NONE;
+		}
+
+		// 默认表只构建一次。先按页签确定通用构建器，再登记专有卡片，之后不再逐类查找。
+		std::vector<SCardSource> BuildSources()
+		{
+			const auto &vDefaults = qm_card_registry::Defaults();
+			std::vector<SCardSource> vSources(vDefaults.size());
+			for(size_t Index = 0; Index < vDefaults.size(); ++Index)
+			{
+				const auto &Entry = vDefaults[Index];
+				if(!Entry.m_pDefaultTab || Entry.m_pNavigationStableId || !Entry.m_pStableId)
+					continue;
+				auto &Source = vSources[Index];
+				Source.m_StandardFamily = ResolveStandardFamily(Entry.m_pStableId, Entry.m_pDefaultTab);
+				if(Source.m_StandardFamily >= 0)
+					Source.m_Builder = ECardBuilder::STANDARD;
+				else
+				{
+					Source.m_TClientFamily = ResolveTClientFamily(Entry.m_pStableId, Entry.m_pDefaultTab);
+					if(Source.m_TClientFamily != ETClientCardFamily::NONE)
+						Source.m_Builder = ECardBuilder::TCLIENT;
+				}
+			}
+			const auto Assign = [&](const char *pId, ECardBuilder Builder) {
+				if(const auto *pEntry = qm_card_registry::FindByStableId(pId))
+				{
+					auto &Source = vSources[pEntry - vDefaults.data()];
+					if(Source.m_TClientFamily == ETClientCardFamily::NONE)
+						Source.m_Builder = Builder;
+				}
+			};
+			const auto AssignList = [&](const auto &vIds, ECardBuilder Builder) {
+				for(const char *pId : vIds)
+					Assign(pId, Builder);
+			};
+			AssignList(s_vHudCards, ECardBuilder::HUD);
+			AssignList(s_vFunctionCards, ECardBuilder::FUNCTION);
+			AssignList(s_vVisualCards, ECardBuilder::VISUAL);
+			Assign("qm:chat_bubble", ECardBuilder::VISUAL);
+			Assign("qm:entity_overlay", ECardBuilder::VISUAL);
+			Assign("qm:voice", ECardBuilder::FUNCTION);
+			AssignList(s_vTeeCards, ECardBuilder::TEE);
+			AssignList(s_vNameplateCards, ECardBuilder::NAMEPLATE);
+			AssignList(s_vTitleCards, ECardBuilder::TITLE);
+			Assign("qm:self_kill_protection", ECardBuilder::SELF_KILL);
+			Assign("qm:bind_editor", ECardBuilder::BIND_EDITOR);
+			Assign("qm:bind_overview", ECardBuilder::BIND_OVERVIEW);
+			AssignList(s_vGeneralCards, ECardBuilder::GENERAL);
+			AssignList(s_vControlsCards, ECardBuilder::CONTROLS);
+			return vSources;
+		}
+	}
+
+	SCardSource CardSource(const char *pStableId)
+	{
+		const auto *pEntry = qm_card_registry::FindByStableId(pStableId);
+		if(!pEntry)
+			return {};
+		static const auto s_vSources = BuildSources();
+		return s_vSources[pEntry - qm_card_registry::Defaults().data()];
 	}
 
 	int StandardCardFamily(const char *pStableId)
 	{
-		if(pStableId == nullptr || str_startswith(pStableId, "deck:") == nullptr)
-			return -1;
-		const auto *pDefault = qm_card_registry::FindByStableId(pStableId);
-		if(pDefault == nullptr || pDefault->m_pDefaultTab == nullptr || pDefault->m_pNavigationStableId != nullptr)
-			return -1;
-		for(size_t Index = 0; Index < std::size(s_apStandardTabs); ++Index)
-			if(str_comp(pDefault->m_pDefaultTab, s_apStandardTabs[Index]) == 0)
-				return (int)Index;
-		return -1;
+		return CardSource(pStableId).m_StandardFamily;
 	}
 
 	bool IsStandardCard(const char *pStableId)
 	{
 		return StandardCardFamily(pStableId) >= 0;
 	}
+
 	ETClientCardFamily TClientCardFamily(const char *pStableId)
 	{
-		if(pStableId == nullptr || str_startswith(pStableId, "qm:") != nullptr || IsStandardCard(pStableId))
-			return ETClientCardFamily::NONE;
-		const auto *pDefault = qm_card_registry::FindByStableId(pStableId);
-		if(pDefault == nullptr || pDefault->m_pDefaultTab == nullptr || pDefault->m_pNavigationStableId != nullptr)
-			return ETClientCardFamily::NONE;
-		const char *pTab = pDefault->m_pDefaultTab;
-		if(str_comp(pTab, "tclient-bind-wheel") == 0)
-			return ETClientCardFamily::BIND_WHEEL;
-		if(str_comp(pTab, "tclient-warlist") == 0)
-			return ETClientCardFamily::WARLIST;
-		if(str_comp(pTab, "tclient-status-bar") == 0)
-			return ETClientCardFamily::STATUS_BAR;
-		if(str_comp(pTab, "tclient-profiles") == 0)
-			return ETClientCardFamily::PROFILES;
-		if(str_comp(pTab, "controls-configs") == 0)
-			return ETClientCardFamily::CONFIGS;
-		if(str_startswith(pStableId, "tclient:") != nullptr)
-			return ETClientCardFamily::MAIN;
-		return ETClientCardFamily::NONE;
+		return CardSource(pStableId).m_TClientFamily;
 	}
 
 	bool IsTClientCard(const char *pStableId)
@@ -280,7 +335,7 @@ namespace qm_card_catalog
 	const std::vector<const char *> &CatalogPageStableIds(const char *pTab)
 	{
 		static const auto s_Cards = [] {
-			std::map<std::string, std::vector<const char *>> Cards;
+			std::map<std::string_view, std::vector<const char *>> Cards;
 			for(const auto &Default : qm_card_registry::Defaults())
 			{
 				if(Default.m_pDefaultTab == nullptr || Default.m_pNavigationTab != nullptr || Default.m_pNavigationStableId != nullptr || !HasCardModule(Default.m_pStableId))

@@ -1188,6 +1188,12 @@ std::optional<int64_t> CClient::SendInputPacket(int Conn, int AckTick, int Input
 	int64_t SentAt = -1;
 	if(SendPacked(Conn, Pack, MSGFLAG_FLUSH, &SentAt, ENetSubmission::PLAYER_INPUT) != 0 || SentAt < 0)
 		return std::nullopt;
+	if(g_Config.m_QmMotionProbe && Payload.size_bytes() == sizeof(CNetObj_PlayerInput))
+	{
+		CNetObj_PlayerInput Input;
+		mem_copy(&Input, Payload.data(), sizeof(Input));
+		qm_smoothness::InputSent(Conn, InputTick, SentAt, Input);
+	}
 	return SentAt;
 }
 
@@ -3560,6 +3566,8 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			const uint64_t Generation = m_aSnapshotStreams[Conn].Generation();
 			m_InputTiming.SetPrecision(Precision);
 			const int SentMarginMs = (int)(Sent.m_PredictionMargin / (time_freq() / 1000));
+			if(g_Config.m_QmMotionProbe)
+				qm_smoothness::InputFeedback(Conn, InputPredTick, Sent.m_Time, ReceivedAt, SentMarginMs, TimeLeft);
 			const bool Adaptive = m_ServerCapabilities.m_SyncWeaponInput && g_Config.m_QmAutoMargin && !g_Config.m_QmSmoothPredictionMargin;
 			// 余量控制器与游戏时钟按帧取样。当前帧内刚出队的回包不能带入未来时间，
 			// 跨帧才处理的旧分块也不能伪装成本帧刚收到的样本。
@@ -4871,6 +4879,8 @@ void CClient::Update()
 		str_format(aPayload, sizeof(aPayload), "event=slow_update_phase stage=%s duration_ms=%.3f state=%d editor=%d", pStage, DurationMs, State(), m_EditorActive ? 1 : 0);
 		QmPerfLogPayload("perf/main_thread", aPayload, this);
 	};
+	if(g_Config.m_QmMotionProbe)
+		qm_smoothness::g_Loop.Mark(qm_smoothness::SLoop::NETWORK_START, time_get_impl());
 	bool MainDrained;
 	const auto PumpStart = GraphicsTrace ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 	const int64_t PumpGapNs = GraphicsTrace && m_QmGraphicsLastPumpNetworkNs != 0 ? PumpStart.count() - m_QmGraphicsLastPumpNetworkNs : 0;
@@ -4900,6 +4910,8 @@ void CClient::Update()
 	}
 	else
 		MainDrained = PumpNetwork();
+	if(g_Config.m_QmMotionProbe)
+		qm_smoothness::g_Loop.Mark(qm_smoothness::SLoop::NETWORK_END, time_get_impl());
 	PollMapDownloadWriter();
 	if(UpdateStagePerf)
 	{
@@ -4977,6 +4989,8 @@ void CClient::Update()
 		else
 			GameClient()->OnUpdate();
 	}
+	if(g_Config.m_QmMotionProbe)
+		qm_smoothness::g_Loop.Mark(qm_smoothness::SLoop::GAME_UPDATE, time_get_impl());
 	// 上游快照/预测子阶段计时：声明位置保持在上游流程中的同一语义点，
 	// 共享上下文尾部的 update_snapshot_predict 记录会消费它。
 	const bool PerfEnabled = PerfRuntime;
@@ -5250,6 +5264,8 @@ void CClient::Update()
 
 	}
 
+	if(g_Config.m_QmMotionProbe)
+		qm_smoothness::g_Loop.Mark(qm_smoothness::SLoop::PREDICTION_END, time_get_impl());
 	if(PerfEnabled)
 	{
 		m_QmPerfLastSnapshotPredictMs = SnapshotPredictTimer->ElapsedMs();
@@ -5808,6 +5824,8 @@ void CClient::Run()
 		set_new_tick();
 		// 输入、预测、镜头和所有视图使用本轮的同一份时间。实际耗时与网络截止时间仍用单调时钟。
 		const int64_t FrameStart = time_get();
+		if(g_Config.m_QmMotionProbe)
+			qm_smoothness::g_Loop.Start(FrameStart);
 		m_LocalTime = static_cast<double>(FrameStart - m_LocalStartTime) / time_freq();
 		m_GlobalTime = static_cast<double>(FrameStart - m_GlobalStartTime) / time_freq();
 		UpdateHangHeartbeat();
@@ -5900,6 +5918,8 @@ void CClient::Run()
 			}
 		}
 
+		if(g_Config.m_QmMotionProbe)
+			qm_smoothness::g_Loop.Mark(qm_smoothness::SLoop::INPUT, time_get_impl());
 		char aFile[IO_MAX_PATH_LENGTH];
 		if(Input()->GetDropFile(aFile, sizeof(aFile)))
 		{
@@ -5988,6 +6008,8 @@ void CClient::Run()
 			}
 			else
 				Update();
+			if(g_Config.m_QmMotionProbe)
+				qm_smoothness::g_Loop.Mark(qm_smoothness::SLoop::UPDATE_END, time_get_impl());
 			if(PerfEnabled && ClientUpdateMs >= 8.0)
 			{
 				const double AccountedMs = m_QmPerfUpdatePumpMs + m_QmPerfUpdatePollMapLoadMs + m_QmPerfUpdateRedundancyMs +

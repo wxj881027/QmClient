@@ -30,8 +30,7 @@ TEST(SkinsContract, PrewarmPlayerPreviewReadyNoLongerBuildsPreviewCacheKeys)
 
 	const size_t PrewarmPos = Source.find("bool CSkins::PrewarmPlayerPreviewReady(int Dummy, int MaxEntries, bool ProgressiveListReady)");
 	ASSERT_NE(PrewarmPos, std::string::npos);
-	// 队列计划任务不再带 Dummy 参数（皮肤列表改由请求状态驱动），边界函数签名跟着改。
-	const size_t PrewarmEnd = Source.find("void CSkins::QueueSkinListPlanJob()", PrewarmPos);
+	const size_t PrewarmEnd = Source.find("\n}", PrewarmPos);
 	ASSERT_NE(PrewarmEnd, std::string::npos);
 	const std::string PrewarmBody = Source.substr(PrewarmPos, PrewarmEnd - PrewarmPos);
 

@@ -80,6 +80,7 @@ void CControls::ReleaseDummyButtons(int Slot)
 
 void CControls::CancelQpi(int Slot)
 {
+	m_InputOwner.CancelMotion(Slot);
 	m_DummyActions.Cancel();
 	m_DummyLink = {};
 	m_QpiDummySlot = -1;
@@ -695,10 +696,14 @@ int CControls::SnapDummyInput(int *pData, bool Force)
 		return SnapSpectatorInput(pData, Other, Force);
 	auto &Physical = m_aInputData[Other];
 	CQpiDummyActions::SSample Copy{};
+	int PrecisionTick = 0;
 	if(!g_Config.m_ClDummyHammer && GameClient()->QpiActive())
 	{
 		const int Tick = Client()->PredGameTick(Slot);
-		if(m_DummyActions.Prepared(Tick, Slot) || CanPreviewInput())
+		const bool CanPreview = CanPreviewInput();
+		if(CanPreview)
+			PrecisionTick = Tick;
+		if(m_DummyActions.Prepared(Tick, Slot) || CanPreview)
 		{
 			const auto &Spec = GameClient()->m_Snap.m_SpecInfo;
 			const auto Route = DummyRoute(!Spec.m_Active || Spec.m_SpectatorId < 0);
@@ -720,7 +725,7 @@ int CControls::SnapDummyInput(int *pData, bool Force)
 	auto Output = Physical;
 	const auto *pMain = Copy.m_Link.m_Copy ? &Copy.m_Source : nullptr;
 	const bool Restore = m_aQpi[Other].CommitDummy(pMain, m_DummyLink.m_OwnButtons, Output);
-	const bool Send = m_InputOwner.CommitDummy(Output, Force || Restore || Actions.m_Send);
+	const bool Send = m_InputOwner.CommitDummy(Output, Force || Restore || Actions.m_Send, PrecisionTick);
 	// 短按只写入发包副本，切人和菜单重置沿用实体键。
 	if(Send)
 		m_aLastData[Other] = Physical;
@@ -788,6 +793,7 @@ int CControls::SnapInput(int *pData, bool Force)
 	bool Send = Force || Actions.m_Send || m_aLastData[g_Config.m_ClDummy].m_PlayerFlags != m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
 
 	Send |= m_InputOwner.Buttons(Slot).TakeSend();
+	int PrecisionTick = 0;
 
 	m_aLastData[g_Config.m_ClDummy].m_PlayerFlags = m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
 
@@ -822,14 +828,20 @@ int CControls::SnapInput(int *pData, bool Force)
 
 		// 网络、复制移动和本地预测共用同一个采样器。短按不会写回实体键，松开时无需伪造按键事件。
 		Output = m_aInputData[Slot];
-		Send |= m_aQpi[Slot].Commit(Client()->PredGameTick(Slot), Precision, UseHookAim, Output);
+		const int Tick = Client()->PredGameTick(Slot);
+		Send |= m_aQpi[Slot].Commit(Tick, Precision, UseHookAim, Output);
+		if(Precision && CanPreviewInput())
+		{
+			PrecisionTick = Tick;
+			Send |= m_InputOwner.NeedMotionSample(Slot, Tick, Output);
+		}
 
 		const auto &Spec = GameClient()->m_Snap.m_SpecInfo;
 		const auto Route = DummyRoute(!Spec.m_Active || Spec.m_SpectatorId < 0);
 		const bool WithDummy = Client()->DummyConnected() && !g_Config.m_ClDummyHammer &&
 				       (!Precision || GameClient()->m_aLocalIds[!Slot] >= 0);
 		if(Precision && WithDummy)
-			m_DummyActions.Prepare(Client()->PredGameTick(Slot), Route, {Slot, m_aInputData[Slot], Output, m_aLastData[Slot]});
+			m_DummyActions.Prepare(Tick, Route, {Slot, m_aInputData[Slot], Output, m_aLastData[Slot]});
 		else
 		{
 			m_DummyActions.Cancel();
@@ -877,11 +889,13 @@ int CControls::SnapInput(int *pData, bool Force)
 	if(m_aInputData[Slot].m_PlayerFlags & PLAYERFLAG_PLAYING)
 		Actions.RestoreHeld(m_aInputData[Slot]);
 
+	if(!PrecisionTick)
+		m_InputOwner.CancelMotion(Slot);
 	if(!Send)
 		return 0;
 
 	m_LastSendTime = time_get();
-	m_InputOwner.Record(Slot, Output);
+	m_InputOwner.Record(Slot, Output, PrecisionTick);
 	mem_copy(pData, &Output, sizeof(Output));
 	return sizeof(m_aInputData[0]);
 }

@@ -371,6 +371,7 @@ TEST_F(QmBrowserMapPreviewLoader, DesignTilesExpandOnWorkerOnlyForTheRequestedPr
 		Tilemap.m_Version = 4;
 		Tilemap.m_Width = Tilemap.m_Height = 2;
 		Tilemap.m_Flags = i == 1 ? TILESLAYERFLAG_GAME : 0;
+		StrToInts(Tilemap.m_aName, std::size(Tilemap.m_aName), i == 1 ? "Game" : (i == 0 ? "Back" : "Front"));
 		Tilemap.m_Color = CColor(255, 255, 255, 255);
 		Tilemap.m_ColorEnv = -1;
 		Tilemap.m_Image = -1;

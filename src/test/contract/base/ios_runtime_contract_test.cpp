@@ -64,7 +64,7 @@ TEST(IosRuntime, ResumeRecreatesSocketsBeforeRestoringMainAndDummyConnections)
 	ASSERT_FALSE(RestoreBody.empty());
 	EXPECT_NE(NetworkHeader.find("bool SocketIsBroken() const"), std::string::npos);
 	EXPECT_NE(ClientHeader.find("bool m_DummyReconnectOnResume = false;"), std::string::npos);
-	EXPECT_NE(ClientHeader.find("bool ResetSocket();"), std::string::npos);
+	EXPECT_NE(ClientHeader.find("bool ResetSocket(int OnlyConn = -1);"), std::string::npos);
 	EXPECT_NE(ClientHeader.find("void RecreateBrokenSockets();"), std::string::npos);
 	EXPECT_NE(RecreateBody.find("NetClient.SocketIsBroken()"), std::string::npos);
 	// 恢复顺序集中在公共模板里：先断开，再关 socket、重建，最后才恢复主/分身连接。

@@ -725,6 +725,9 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == 特定の敵対エントリーを追加
 
+Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
+== 武器やフック、パーティクル、カーソルに縁取りや光彩、モーションブラーを加えます。
+
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == ネームプレートの文字に枠線、グラデーション、レインボー、発光の効果を加えます。プレイ、観戦、デモで範囲を分けられます。
 
@@ -2593,6 +2596,9 @@ Choose a profile
 
 Choose a screen position and font size, then check the preview card for wrapping.
 == 画面上の位置と文字サイズを選び、プレビューカードで折り返しを確認します。
+
+Choose a target and turn on the effects you want. Each target keeps its own settings.
+== 対象を選び、使いたい効果をオンにします。設定は対象ごとに保存されます。
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == 対象を選んで色を設定します。エンティティのレーザーはチームカラーに合わせられます。
@@ -6610,6 +6616,9 @@ Font weight:
 
 Fonts without CJK glyphs show fallback squares for Chinese text.
 == CJK 字形を持たないフォントでは、中国語のテキストが代替の四角で表示されます。
+
+For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
+== フックの先端が見えにくいときは、ブラーの露光時間を短くするか、光彩を弱めてください。
 
 for Gores
 == for Gores

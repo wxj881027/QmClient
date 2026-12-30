@@ -725,6 +725,9 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == Добавляет конкретную запись войны
 
+Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
+== Добавляет контур, свечение или размытие в движении для оружия, крюка, частиц и курсоров.
+
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == Добавляет тексту табличек рамку, градиент, радугу и свечение, с отдельными областями для игры, наблюдения и demo.
 
@@ -2593,6 +2596,9 @@ Choose a profile
 
 Choose a screen position and font size, then check the preview card for wrapping.
 == Выберите положение на экране и размер шрифта, затем проверьте переносы в карточке предпросмотра.
+
+Choose a target and turn on the effects you want. Each target keeps its own settings.
+== Выберите объект и включите нужные эффекты. Настройки сохраняются отдельно для каждого объекта.
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == Выберите цель и задайте её цвет; лазеры объектов могут следовать цветам команды.
@@ -6610,6 +6616,9 @@ Font weight:
 
 Fonts without CJK glyphs show fallback squares for Chinese text.
 == Шрифты без глифов CJK показывают для китайского текста запасные квадраты.
+
+For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
+== Чтобы лучше видеть кончик крюка, сократите время экспозиции размытия или уменьшите яркость свечения.
 
 for Gores
 == for Gores

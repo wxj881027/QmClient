@@ -1990,7 +1990,7 @@ bool CGraphics_Threaded::IsImageFormatRgba(const char *pContextName, const CImag
 	return true;
 }
 
-bool CFrameCommandStream::Initialize(bool Split)
+bool CFrameCommandStream::Initialize(const IGraphicsBackend &Backend)
 {
 	Release();
 	try
@@ -2004,16 +2004,15 @@ bool CFrameCommandStream::Initialize(bool Split)
 		log_error("graphics", "Failed to allocate frame command buffers.");
 		return false;
 	}
-	if(Split)
+	// 先建好普通交换所需的槽。后端查询和可选的帧尾缓冲都不应使普通模式初始化失败。
+	try
 	{
-		try
-		{
+		if(Backend.SupportsSplitFrame())
 			m_pEnd = std::make_unique<CCommandBuffer>(CMD_BUFFER_CMD_BUFFER_SIZE, CMD_BUFFER_DATA_BUFFER_SIZE);
-		}
-		catch(const std::bad_alloc &)
-		{
-			log_warn("graphics", "Could not allocate optional frame command buffer.");
-		}
+	}
+	catch(const std::bad_alloc &)
+	{
+		log_warn("graphics", "Could not allocate optional frame command buffer.");
 	}
 	m_pWriter = m_apSlots[m_Current].get();
 	return true;
@@ -5599,7 +5598,7 @@ int CGraphics_Threaded::Init()
 		FakeMode.m_RefreshRate = g_Config.m_GfxScreenRefreshRate;
 	}
 
-	if(!m_FrameCommands.Initialize(m_pBackend->SupportsSplitFrame()))
+	if(!m_FrameCommands.Initialize(*m_pBackend))
 	{
 		Shutdown();
 		return -1;

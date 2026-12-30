@@ -771,7 +771,6 @@ void CSkins::CSkinContainer::RequestLoad(ESettingsResourcePriority Priority)
 	// 不能让一次设置页预热把整个远端目录全部抓下来。
 	if(Priority == ESettingsResourcePriority::BACKGROUND && m_CatalogOnly)
 		return;
-	const bool TeeSettingsActive = ActiveSettingsTeePage(m_pSkins->GameClient());
 
 	if(Priority == ESettingsResourcePriority::BACKGROUND)
 	{
@@ -792,7 +791,7 @@ void CSkins::CSkinContainer::RequestLoad(ESettingsResourcePriority Priority)
 		// 等待中的可见需求不能被稍后到达的预取请求降级。
 		if(m_State == EState::BACKGROUND_REQUESTED && !SettingsResourcePriorityCanUpgrade(Priority, m_LoadPriority))
 			Priority = m_LoadPriority;
-		if(TeeSettingsActive)
+		if(ActiveSettingsTeePage(m_pSkins->GameClient()))
 		{
 			SetState(EState::BACKGROUND_REQUESTED, Priority);
 			TouchUsage();
@@ -1457,7 +1456,7 @@ void CSkins::OnUpdate()
 	const char *pPrefix = SkinPrefix();
 	GameClient()->CollectManagedTeeRenderInfos([&](const char *pSkinName) {
 		const auto &Names = m_ManagedSkinNames.Prepare(pSkinName, pPrefix);
-		if(!Names.m_PrefixedName.empty() && FindPrefixedContainer(Names.m_PrefixedName, true))
+		if(!Names.m_PrefixedName.empty() && FindPrefixedContainer(Names.m_PrefixedName.c_str(), true))
 			return;
 		const auto *pContainer = FindValidatedContainer(pSkinName, Names.m_Key, true);
 		dbg_assert(pContainer != nullptr, "No skin container found for managed tee render info: %s", pSkinName);
@@ -3907,16 +3906,18 @@ const CSkins::CSkinContainer *CSkins::FindContainerOrNullptrUnprefixed(const cha
 	return FindContainerImpl(pName, RequestLoad);
 }
 
-const CSkins::CSkinContainer *CSkins::FindPrefixedContainer(const std::string &Name, bool RequestLoad)
+const CSkins::CSkinContainer *CSkins::FindPrefixedContainer(const char *pName, bool RequestLoad)
 {
-	const auto It = m_Skins.find(Name);
+	char aLower[256];
+	const auto Key = CSkinNameIndex::WriteKey(pName, aLower);
+	const auto It = m_Skins.find(SSkinNameLookup{pName, Key});
 	if(It == m_Skins.end())
 		return nullptr;
 	// 只请求已有来源的前缀皮肤，纹理就绪前继续使用原皮肤。
 	CSkinContainer *pContainer = It->second.get();
 	const bool AvailableLocally = pContainer->Skin() != nullptr || pContainer->LastModified() != 0;
 	if(RequestLoad && CSkinContainer::CanLoadForPrefix(pContainer->Type(), AvailableLocally, pContainer->m_CatalogRequestSources) &&
-		(m_SkinNotFoundKeys.empty() || !m_SkinNotFoundKeys.contains(CSkinNameIndex::Key(Name.c_str()))))
+		(m_SkinNotFoundKeys.empty() || !m_SkinNotFoundKeys.contains(Key)))
 		pContainer->RequestLoad(true);
 	return pContainer->Skin() != nullptr ? pContainer : nullptr;
 }
@@ -3938,16 +3939,18 @@ const CSkins::CSkinContainer *CSkins::FindContainerImpl(const char *pName, bool 
 {
 	if(!CSkin::IsValidName(pName))
 		return nullptr;
-	return FindValidatedContainer(pName, CSkinNameIndex::Key(pName), RequestLoad);
+	char aLower[256];
+	return FindValidatedContainer(pName, CSkinNameIndex::WriteKey(pName, aLower), RequestLoad);
 }
 
-const CSkins::CSkinContainer *CSkins::FindValidatedContainer(const char *pName, const std::string &Key, bool RequestLoad)
+const CSkins::CSkinContainer *CSkins::FindValidatedContainer(const char *pName, std::string_view Key, bool RequestLoad)
 {
-	const char *pCanonical = m_SkinNameIndex.FindByKey(Key);
-	const char *pCanonicalName = pCanonical != nullptr ? pCanonical : pName;
-	auto ExistingSkin = m_Skins.find(pCanonicalName);
+	// 容器本身已经按不区分大小写的名字索引。只在首次建容器时查询目录文件名。
+	auto ExistingSkin = m_Skins.find(SSkinNameLookup{pName, Key});
 	if(ExistingSkin == m_Skins.end())
 	{
+		const char *pCanonical = m_SkinNameIndex.FindByKey(Key);
+		const char *pCanonicalName = pCanonical ? pCanonical : pName;
 		const CSkinContainer::EType Type = PreferredContainerType(pCanonicalName);
 		auto pSkinContainer = std::make_unique<CSkinContainer>(this, pCanonicalName, Type, ContainerStorageTypeFor(Type));
 		ApplyCatalogSources(pSkinContainer.get());
@@ -3958,9 +3961,11 @@ const CSkins::CSkinContainer *CSkins::FindValidatedContainer(const char *pName, 
 	{
 		ApplyCatalogSources(ExistingSkin->second.get());
 	}
+	// 同步加载可能插入其他皮肤并触发表重排，不能跨回调保留迭代器。
+	CSkinContainer *pContainer = ExistingSkin->second.get();
 	if(RequestLoad && (m_SkinNotFoundKeys.empty() || !m_SkinNotFoundKeys.contains(Key)))
-		ExistingSkin->second->RequestLoad(true);
-	return ExistingSkin->second.get();
+		pContainer->RequestLoad(true);
+	return pContainer;
 }
 
 const CSkin *CSkins::FindOrNullptr(const char *pName)

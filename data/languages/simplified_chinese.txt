@@ -740,6 +740,9 @@ Address to bind the external console. Anything other than "localhost" is dangero
 Adds a specific war entry
 == 添加指定敌对条目
 
+Adds an outline, glow or motion blur to weapons, hooks, particles and cursors.
+== 给武器、钩子、粒子和光标加上描边、外发光或动态模糊。
+
 Adds border, gradient, rainbow and glow effects to nameplate text, with separate scopes for play, spectating and demos.
 == 给昵称文字加上边框、渐变、彩虹和发光效果，并分别作用于游戏、观战和 demo。
 
@@ -2665,6 +2668,9 @@ Choose a profile
 
 Choose a screen position and font size, then check the preview card for wrapping.
 == 「状态栏」选择显示方案，「高度」「文字颜色」「文字透明度」「背景色」「背景透明度」控制排版和可读性；「标签」决定显示哪些字段，「12 小时制」「本地时间秒数」只改时间格式。
+
+Choose a target and turn on the effects you want. Each target keeps its own settings.
+== 先选目标，再开启需要的效果。每个目标各自保存设置。
 
 Choose a target, then set its color; entity lasers can follow team colors.
 == 每一类激光都有内芯色和外框色：步枪、霰弹、冻结、门和拖拽器分别独立。「内芯」填充光束主体，「外框」描边；实体激光（门、冻结、拖拽器）可按队伍色取色，武器激光保持自定义。颜色只改绘制，不改变激光判定。
@@ -6772,6 +6778,9 @@ Font weight:
 
 Fonts without CJK glyphs show fallback squares for Chinese text.
 == 中文字体选覆盖完整、在小字号下清晰的一款；图标字体不要随意换，否则图标可能变成方块。改字体后检查设置页是否有截断。
+
+For a clearer hook tip, shorten the blur exposure or reduce the glow strength.
+== 如果看不清钩头，可以缩短模糊曝光时间，或调低发光强度。
 
 for Gores
 == 用于 Gores
