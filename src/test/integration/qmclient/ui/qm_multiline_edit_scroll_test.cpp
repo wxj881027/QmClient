@@ -105,6 +105,14 @@ TEST_F(QmMultilineEditScroll, ShortTextNeverScrolls)
 
 	EXPECT_LE(m_Field.GetScrollOffsetY(), 0.001f);
 }
+// 顶端对齐的多行输入必须真的留出上下内边距：正文与光标不能贴着输入框上沿。
+TEST_F(QmMultilineEditScroll, TopAlignedTextStartsWithVerticalSpacing)
+{
+	m_Field.Set("one line only");
+	Focus();
+	DrawFrames(2);
+	EXPECT_NEAR(m_Field.GetCaretPosition().y, m_Rect.y + ui_token::cfg_editor::EDITBOX_V_SPACING, 0.5f);
+}
 
 TEST_F(QmMultilineEditScroll, ClickAfterNewlineInsertsOnTheEmptySecondLine)
 {
@@ -116,7 +124,10 @@ TEST_F(QmMultilineEditScroll, ClickAfterNewlineInsertsOnTheEmptySecondLine)
 	auto &Selection = *m_Field.GetMouseSelection();
 	Selection.m_Selecting = true;
 	Selection.m_PressMouse = Selection.m_ReleaseMouse = SecondLine + vec2(8.0f, 3.0f);
-	m_Field.Render(&m_Rect, 12.0f, TEXTALIGN_TL, true, m_Rect.w, 3.0f);
+	// 直接走 CLineInput::Render 时须与 DoEditBoxMultiLine 同源：先切掉纵向内边距。
+	CUIRect TextRect = m_Rect;
+	TextRect.HMargin(ui_token::cfg_editor::EDITBOX_V_SPACING, &TextRect);
+	m_Field.Render(&TextRect, 12.0f, TEXTALIGN_TL, true, TextRect.w, 3.0f);
 	EXPECT_EQ(m_Field.GetCursorOffset(), 6u);
 	EXPECT_NEAR(m_Field.GetCaretPosition().y, SecondLine.y, 0.01f);
 	TypeText("x");
