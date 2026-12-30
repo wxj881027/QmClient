@@ -1146,6 +1146,7 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 				// 每张卡片一个独立动画组：共用组号会让滑块从上一张卡片的方向滑过来。
 				const uint64_t CapsuleGroup = BuildUiAnimNodeKey(MakeUiScopeHash("settings_bind_workshop_variant_capsule"), (uint64_t)PresetIndex);
 				ui_widget::CapsuleTabBarChrome(Ctx, CapsuleGroup, aSegmentRects.data(), (int)VariantCount, ActiveSegment, Style);
+				const ui_widget::SCapsuleTabBarIndicator Indicator = ui_widget::CapsuleTabBarIndicatorFor(CapsuleGroup);
 
 				for(size_t Segment = 0; Segment < VariantCount; ++Segment)
 				{
@@ -1167,7 +1168,7 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 					if(ApproxTextWidth(pSegmentLabel, SegmentFont) + 4.0f * Scale > SegmentWidth)
 						continue;
 					DrawLabel(aSegmentRects[Segment], pSegmentLabel, SegmentFont, TEXTALIGN_MC,
-						Segment == (size_t)ActiveSegment ? Style.m_ActiveLabelColor : Style.m_InactiveLabelColor);
+						ui_widget::CapsuleTabBarLabelColor(Ctx, Indicator, &aSegmentRects[Segment], aSegmentRects[Segment], Segment == (size_t)ActiveSegment, Style.m_ActiveLabelColor, Style.m_InactiveLabelColor));
 				}
 
 				// 命中由组件判定（含 RenderOnly、裁剪与弹窗遮挡），不再自己按鼠标位置换算。

@@ -1843,7 +1843,7 @@ int CMenus::DoButton_MenuTabInternal(CButtonContainer *pButtonContainer, const c
 
 	const ColorRGBA PreviousLabelColor = TextRender()->GetTextColor();
 	if(CapsuleTab)
-		TextRender()->TextColor(Ui()->ScaleControlAlpha(Checked ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor()));
+		TextRender()->TextColor(Ui()->ScaleControlAlpha(ui_widget::CapsuleTabBarLabelColor(TabBarUiContext(), pButtonContainer, *pRect, Checked, MenuCapsuleTabActiveLabelColor(), MenuCapsuleTabInactiveLabelColor())));
 
 	if(pCommunityIcon)
 	{
@@ -2734,7 +2734,7 @@ int CMenus::DoMenuTabV2Internal(CButtonContainer *pButtonContainer, const char *
 
 	const ColorRGBA PreviousLabelColor = TextRender()->GetTextColor();
 	if(CapsuleTab)
-		TextRender()->TextColor(Ui()->ScaleControlAlpha(Active ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor()));
+		TextRender()->TextColor(Ui()->ScaleControlAlpha(ui_widget::CapsuleTabBarLabelColor(TabBarUiContext(), pButtonContainer, *pRect, Active, MenuCapsuleTabActiveLabelColor(), MenuCapsuleTabInactiveLabelColor())));
 
 	if(pCommunityIcon != nullptr)
 	{

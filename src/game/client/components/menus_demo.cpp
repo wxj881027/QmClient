@@ -341,7 +341,9 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 
 		const auto Style = CapsuleTabBarStyleFor(ResolveConfiguredControlSurface());
 		const uint64_t Group = MakeUiScopeHash("demo_display_segments") ^ reinterpret_cast<uint64_t>(pButtons);
-		ui_widget::CapsuleTabBarChrome(TabBarUiContext(), Group, Slots, Count, Available ? *pValue : -1, Style);
+		const IUiContext TabCtx = TabBarUiContext();
+		ui_widget::CapsuleTabBarChrome(TabCtx, Group, Slots, Count, Available ? *pValue : -1, Style);
+		const ui_widget::SCapsuleTabBarIndicator Indicator = ui_widget::CapsuleTabBarIndicatorFor(Group);
 
 		const bool InputEnabled = Enabled && !Ui()->IsPopupOpen() && Available;
 		for(int i = 0; i < Count; ++i)
@@ -354,7 +356,7 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 			else
 			{
 				const ColorRGBA PreviousColor = TextRender()->GetTextColor();
-				TextRender()->TextColor(!Available ? ui_token::color::TEXT_DISABLED : (*pValue == i ? Style.m_ActiveLabelColor : Style.m_InactiveLabelColor));
+				TextRender()->TextColor(!Available ? ui_token::color::TEXT_DISABLED : ui_widget::CapsuleTabBarLabelColor(TabCtx, Indicator, &Slots[i], Slots[i], *pValue == i, Style.m_ActiveLabelColor, Style.m_InactiveLabelColor));
 				Ui()->DoLabel(&Slots[i], ppLabels[i], SegmentFontSize, TEXTALIGN_MC, {.m_MaxWidth = Slots[i].w - 4.0f});
 				TextRender()->TextColor(PreviousColor);
 			}

@@ -21,8 +21,79 @@
 #include <unordered_map>
 #include <vector>
 
+namespace
+{
+	// 每组胶囊只保留最近一次滑块几何，容量上限防止调用点用了不稳定 GroupId 时无限增长。
+	constexpr size_t MAX_CAPSULE_TAB_INDICATOR_GROUPS = 64;
+
+	std::vector<ui_widget::SCapsuleTabBarIndicator> &CapsuleTabBarIndicatorStore()
+	{
+		static std::vector<ui_widget::SCapsuleTabBarIndicator> s_Store;
+		return s_Store;
+	}
+
+	void StoreCapsuleTabBarIndicator(const uint64_t GroupId, const CUIRect *pRect, const float Alpha)
+	{
+		ui_widget::SCapsuleTabBarIndicator Entry;
+		Entry.m_GroupId = GroupId;
+		if(pRect != nullptr && pRect->w > 0.0f && pRect->h > 0.0f && Alpha > 0.004f)
+		{
+			Entry.m_Rect = *pRect;
+			Entry.m_Alpha = std::clamp(Alpha, 0.0f, 1.0f);
+			Entry.m_Valid = true;
+		}
+		auto &Store = CapsuleTabBarIndicatorStore();
+		Store.erase(std::remove_if(Store.begin(), Store.end(), [GroupId](const auto &Existing) { return Existing.m_GroupId == GroupId; }), Store.end());
+		if(Store.size() >= MAX_CAPSULE_TAB_INDICATOR_GROUPS)
+			Store.erase(Store.begin());
+		Store.push_back(Entry);
+	}
+}
+
 namespace ui_widget
 {
+
+	SCapsuleTabBarIndicator CapsuleTabBarLastIndicator()
+	{
+		const auto &Store = CapsuleTabBarIndicatorStore();
+		return Store.empty() ? SCapsuleTabBarIndicator() : Store.back();
+	}
+
+	SCapsuleTabBarIndicator CapsuleTabBarIndicatorFor(const uint64_t GroupId)
+	{
+		const auto &Store = CapsuleTabBarIndicatorStore();
+		for(auto It = Store.rbegin(); It != Store.rend(); ++It)
+		{
+			if(It->m_GroupId == GroupId)
+				return *It;
+		}
+		return SCapsuleTabBarIndicator();
+	}
+
+	ColorRGBA CapsuleTabBarLabelColor(const IUiContext &Ctx, const SCapsuleTabBarIndicator &Indicator, const void *pLabelId, const CUIRect &SlotRect, const bool Selected, const ColorRGBA &ActiveColor, const ColorRGBA &InactiveColor, const float IndicatorInset)
+	{
+		// 拿不到滑块几何时回退到选中态；正常路径只看滑块实际接触权重。
+		float Mix = Indicator.m_Valid ? CapsuleTabBarLabelCoverage(Indicator, SlotRect, IndicatorInset) : (Selected ? 1.0f : 0.0f);
+		if(Ctx.m_pAnim != nullptr && pLabelId != nullptr && Indicator.m_GroupId != 0 && !(Ctx.m_pUi != nullptr && (Ctx.m_pUi->AnimationsBlocked() || Ctx.m_pUi->MeasurementOnly())))
+		{
+			const uint64_t NodeKey = BuildUiAnimNodeKey(Indicator.m_GroupId, reinterpret_cast<uint64_t>(pLabelId));
+			if(Ctx.m_pUi != nullptr && Ctx.m_pUi->RenderOnly())
+				Mix = Ctx.m_pAnim->GetValue(NodeKey, EUiAnimProperty::COLOR_MIX, Mix);
+			else
+				Mix = ResolveUiAnimValue(*Ctx.m_pAnim, NodeKey, EUiAnimProperty::COLOR_MIX, Mix, ui_token::motion::HOVER_FADE.m_DurationSec, ui_token::motion::HOVER_FADE.m_Easing);
+		}
+		return ResolveUiAnimInterpolatedColor(InactiveColor, ActiveColor, std::clamp(Mix, 0.0f, 1.0f));
+	}
+
+	ColorRGBA CapsuleTabBarLabelColor(const IUiContext &Ctx, const uint64_t GroupId, const void *pLabelId, const CUIRect &SlotRect, const bool Selected, const ColorRGBA &ActiveColor, const ColorRGBA &InactiveColor, const float IndicatorInset)
+	{
+		return CapsuleTabBarLabelColor(Ctx, CapsuleTabBarIndicatorFor(GroupId), pLabelId, SlotRect, Selected, ActiveColor, InactiveColor, IndicatorInset);
+	}
+
+	ColorRGBA CapsuleTabBarLabelColor(const IUiContext &Ctx, const void *pLabelId, const CUIRect &SlotRect, const bool Selected, const ColorRGBA &ActiveColor, const ColorRGBA &InactiveColor, const float IndicatorInset)
+	{
+		return CapsuleTabBarLabelColor(Ctx, CapsuleTabBarLastIndicator(), pLabelId, SlotRect, Selected, ActiveColor, InactiveColor, IndicatorInset);
+	}
 
 	int CapsuleTabBarPressedIndex(const IUiContext &Ctx, const CUIRect *pSlots, int Count, float HitSlop)
 	{
@@ -52,8 +123,13 @@ namespace ui_widget
 
 	void CapsuleTabBarChrome(const IUiContext &Ctx, const uint64_t GroupId, const CUIRect &RowRect, const CUIRect *pActiveSlot, const SCapsuleTabBarStyle &Style, const SCapsuleTabBarTints &Tints)
 	{
-		if(Ctx.m_pUi == nullptr || RowRect.w <= 0.0f || RowRect.h <= 0.0f)
+		if(Ctx.m_pUi == nullptr)
 			return;
+		if(RowRect.w <= 0.0f || RowRect.h <= 0.0f)
+		{
+			StoreCapsuleTabBarIndicator(GroupId, nullptr, 0.0f);
+			return;
+		}
 		// 预热 / 文字计划收集帧只跑逻辑不落绘制，也不推进滑块弹簧，否则预热帧会把滑块
 		// 直接推到目标位置，下一帧切换就看不到滑动。
 		if(Ctx.m_pUi->MeasurementOnly())
@@ -138,14 +214,20 @@ namespace ui_widget
 		if(!HasIndicator)
 		{
 			if(Alpha <= 0.004f || !Animating)
+			{
+				StoreCapsuleTabBarIndicator(GroupId, nullptr, 0.0f);
 				return;
+			}
 			// 淡出阶段沿用最后一次记录的几何继续画。
 			const float X = Ctx.m_pAnim->GetValue(NodeKey, EUiAnimProperty::POS_X, std::numeric_limits<float>::quiet_NaN());
 			const float Y = Ctx.m_pAnim->GetValue(NodeKey, EUiAnimProperty::POS_Y, std::numeric_limits<float>::quiet_NaN());
 			const float W = Ctx.m_pAnim->GetValue(NodeKey, EUiAnimProperty::WIDTH, std::numeric_limits<float>::quiet_NaN());
 			const float H = Ctx.m_pAnim->GetValue(NodeKey, EUiAnimProperty::HEIGHT, std::numeric_limits<float>::quiet_NaN());
 			if(std::isnan(X) || std::isnan(Y) || std::isnan(W) || std::isnan(H) || W <= 0.0f || H <= 0.0f)
+			{
+				StoreCapsuleTabBarIndicator(GroupId, nullptr, 0.0f);
 				return;
+			}
 			Indicator = {X, Y, W, H};
 		}
 
@@ -159,6 +241,9 @@ namespace ui_widget
 			Indicator.x = CenterX - Indicator.w * 0.5f;
 			Indicator.y = CenterY - Indicator.h * 0.5f;
 		}
+
+		// 文字着色以滑块真实绘制几何为准，必须在当前帧画完滑块后立刻更新。
+		StoreCapsuleTabBarIndicator(GroupId, &Indicator, Alpha);
 
 		ColorRGBA IndicatorColor = Style.m_IndicatorColor;
 		IndicatorColor.a *= Alpha;
