@@ -213,34 +213,53 @@ inline bool QmUpdateAxiomAutoLoginState(SQmAxiomAutoLoginState &State, int64_t N
 	return State.m_Attempts == 0 || (State.m_NextTryTick > 0 && Now >= State.m_NextTryTick);
 }
 
-// Axiom 未登录时在快照中返回占位名，登录成功后改为账号名。
-// 观察挂在连接生命周期上，而不是自动登录开关上：
-// 玩家中途打开开关，或社区识别/“/timeout”自动登录先完成时，仍能命中已记录的名字变化。
+// Axiom 未登录时在快照中固定下发占位名，登录成功后才改为账号名。
+// 用占位名到账号名的转换过滤本地改名等非登录变化；观察挂在连接生命周期上，
+// 玩家中途打开开关或“/timeout”自动登录先完成时仍能命中。
+inline constexpr const char *QMCLIENT_AXIOM_UNAUTHENTICATED_NAME = "(未登录)";
+
 struct SQmAxiomLocalNameObservation
 {
 	char m_aBaseline[64] = "";
-	bool m_Changed = false;
+	char m_aCurrent[64] = "";
+	bool m_LoginReported = false;
 
-	bool Observe(const char *pLocalName)
+	static bool IsUnauthenticatedName(const char *pName)
+	{
+		return pName && str_comp(pName, QMCLIENT_AXIOM_UNAUTHENTICATED_NAME) == 0;
+	}
+
+	bool ConfirmsLogin() const
+	{
+		return m_aBaseline[0] != '\0' && m_aCurrent[0] != '\0' && IsUnauthenticatedName(m_aBaseline) && !IsUnauthenticatedName(m_aCurrent);
+	}
+
+	void Observe(const char *pLocalName)
 	{
 		if(!pLocalName || pLocalName[0] == '\0')
-			return false;
+			return;
 		if(m_aBaseline[0] == '\0')
-		{
 			str_copy(m_aBaseline, pLocalName, sizeof(m_aBaseline));
-			return false;
-		}
-		if(str_comp(m_aBaseline, pLocalName) != 0)
-			m_Changed = true;
-		return m_Changed;
+		str_copy(m_aCurrent, pLocalName, sizeof(m_aCurrent));
+		if(str_comp(m_aCurrent, m_aBaseline) == 0)
+			m_LoginReported = false;
+	}
+
+	void MarkLoginReported()
+	{
+		m_LoginReported = true;
 	}
 };
 
-inline bool QmApplyAxiomObservedNameLogin(SQmAxiomAutoLoginState &State, const SQmAxiomLocalNameObservation &Observation, int64_t Now, int64_t TimeFreq)
+inline bool QmApplyAxiomObservedNameLogin(SQmAxiomAutoLoginState &State, SQmAxiomLocalNameObservation &Observation, int64_t Now, int64_t TimeFreq)
 {
-	if(!Observation.m_Changed || State.m_Succeeded || State.m_HardFailed)
+	if(!Observation.ConfirmsLogin() || State.m_Succeeded || State.m_HardFailed)
 		return false;
-	return QmApplyAxiomLoginReply(State, EQmAxiomLoginReply::SUCCESS, Now, TimeFreq) == EQmAxiomLoginReply::SUCCESS;
+	const bool FirstReport = !Observation.m_LoginReported;
+	if(QmApplyAxiomLoginReply(State, EQmAxiomLoginReply::SUCCESS, Now, TimeFreq) != EQmAxiomLoginReply::SUCCESS)
+		return false;
+	Observation.MarkLoginReported();
+	return FirstReport;
 }
 
 enum class EQmAxiomDummyLoginAction

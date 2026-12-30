@@ -146,6 +146,8 @@ void CQmAxiomAutoLogin::OnMessage(int MsgType, void *pRawMsg)
 	const char *pText = pMsg->m_pMessage;
 	if(m_AutoLoginState.m_Succeeded || m_AutoLoginState.m_HardFailed || !IsAxiomCommunity() || !pText || pText[0] == '\0')
 		return;
+	if(g_Config.m_QmAxiomAutoLogin == 0 || g_Config.m_QmAxiomLoginPassword[0] == '\0')
+		return;
 
 	const EQmAxiomLoginReply Reply = QmClassifyAxiomLoginReply(pText);
 	const EQmAxiomLoginReply AppliedReply = QmApplyAxiomLoginReply(m_AutoLoginState, Reply, time_get(), time_freq(), pText);
@@ -160,6 +162,7 @@ void CQmAxiomAutoLogin::OnMessage(int MsgType, void *pRawMsg)
 
 	if(AppliedReply == EQmAxiomLoginReply::SUCCESS)
 	{
+		m_LocalNameObservation.MarkLoginReported();
 		GameClient()->Echo(Localize("Axiom auto login succeeded"));
 	}
 	else if(AppliedReply == EQmAxiomLoginReply::RETRYABLE_FAILURE)
@@ -246,7 +249,7 @@ void CQmAxiomAutoLogin::OnUpdate()
 		if(QmApplyAxiomObservedNameLogin(m_AutoLoginState, m_LocalNameObservation, time_get(), time_freq()))
 			GameClient()->Echo(Localize("Axiom auto login succeeded"));
 		// 未观察到基线时先等待快照下发未登录名，避免基线捕获晚于登录成功而漏判变化。
-		else if(m_LocalNameObservation.m_aBaseline[0] != '\0' && QmUpdateAxiomAutoLoginState(m_AutoLoginState, time_get(), time_freq()))
+		else if(!m_LocalNameObservation.ConfirmsLogin() && m_LocalNameObservation.m_aBaseline[0] != '\0' && QmUpdateAxiomAutoLoginState(m_AutoLoginState, time_get(), time_freq()))
 			TrySendLogin();
 	}
 
