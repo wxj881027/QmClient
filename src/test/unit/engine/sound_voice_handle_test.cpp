@@ -122,6 +122,22 @@ public:
 		return Sound.MixBlock(aOutput.data(), Sound.CaptureBlock(4, Sound.m_ListenerPosition.load(std::memory_order_relaxed)));
 	}
 
+	// 两段直接混到最终输出时，临时整数缓冲应保留此前的内容。
+	static bool MixLeavesScratchUntouched(CSound &Sound, std::array<short, 8> &aOutput)
+	{
+		constexpr int Marker = std::numeric_limits<int>::max() / 2;
+		{
+			const CLockScope MixScope(Sound.m_MixLock);
+			if(!Sound.m_pMixBuffer || Sound.m_MaxFrames < aOutput.size() / 2)
+				return false;
+			std::fill_n(Sound.m_pMixBuffer.get(), aOutput.size(), Marker);
+		}
+		Sound.Mix(aOutput.data(), 4);
+		const CLockScope MixScope(Sound.m_MixLock);
+		const int *pScratch = Sound.m_pMixBuffer.get();
+		return std::all_of(pScratch, pScratch + aOutput.size(), [](int Sample) { return Sample == Marker; });
+	}
+
 	static bool HoldControls(CSound &Sound, std::promise<void> &Entered, std::future<void> &Resume)
 	{
 		const CLockScope LockScope(Sound.m_SoundLock);
@@ -310,9 +326,78 @@ TEST_F(SoundMixing, MonoAndStereoAccumulateBeforeClippingWithIndependentChannels
 	const int Mono = m_Sound.LoadRawPcmFromMem(aMono, 2, 48000, 1, true, "mono");
 	ASSERT_GE(Stereo, 0);
 	ASSERT_GE(Mono, 0);
+	for(const bool MonoFirst : {false, true})
+	{
+		ASSERT_TRUE(m_Sound.Play(0, MonoFirst ? Mono : Stereo, 0, 1.0f).IsValid());
+		ASSERT_TRUE(m_Sound.Play(0, MonoFirst ? Stereo : Mono, 0, 1.0f).IsValid());
+		std::array<short, 8> aOutput;
+		aOutput.fill(-1);
+		EXPECT_TRUE(CSoundVoiceTestAccess::MixLeavesScratchUntouched(m_Sound, aOutput));
+		EXPECT_EQ(aOutput, (std::array<short, 8>{32767, -12750, 25500, 0, 0, 0, 0, 0}));
+	}
+	m_Sound.UnloadSample(Stereo);
+	m_Sound.UnloadSample(Mono);
+}
+
+TEST_F(SoundMixing, MixedChannelPairWritesPannedGainsDirectlyInEitherOrder)
+{
+	const short aStereo[] = {12928, -12928, 0, 25856, -25856, 12928, 0, -12928};
+	const short aMono[] = {12928, -12928, 0, 25856};
+	const int Stereo = m_Sound.LoadRawPcmFromMem(aStereo, 4, 48000, 2, true, "stereo");
+	const int Mono = m_Sound.LoadRawPcmFromMem(aMono, 4, 48000, 1, true, "mono");
+	ASSERT_GE(Stereo, 0);
+	ASSERT_GE(Mono, 0);
+	m_Sound.SetChannel(1, 1.0f, 1.0f);
+	ISound::SVoiceStart Start{};
+	Start.m_Circle.m_Radius = 100.0f;
+	Start.m_Falloff = 1.0f;
+	for(const bool MonoFirst : {false, true})
+	{
+		if(!MonoFirst)
+			ASSERT_TRUE(m_Sound.Play(0, Stereo, 0, 1.0f).IsValid());
+		ASSERT_TRUE(m_Sound.PlayAt(1, Mono, 0, 1.0f, vec2(50, 0), &Start).IsValid());
+		if(MonoFirst)
+			ASSERT_TRUE(m_Sound.Play(0, Stereo, 0, 1.0f).IsValid());
+		std::array<short, 8> aOutput{};
+		EXPECT_TRUE(CSoundVoiceTestAccess::MixLeavesScratchUntouched(m_Sound, aOutput));
+		EXPECT_EQ(aOutput, (std::array<short, 8>{19100, 0, -6350, 12750, -25500, 12750, 12700, 12750}));
+	}
+	m_Sound.UnloadSample(Stereo);
+	m_Sound.UnloadSample(Mono);
+}
+
+TEST_F(SoundMixing, ShortMixedPairCancelsPeaksAndPreservesTheLongerVoiceTail)
+{
+	const short aLong[] = {25856, -25856, -12928, 12928, 0, -12928, 12928, 0};
+	const short aMono[] = {12928, 25856};
+	const short aStereo[] = {-12928, 12928, 0, -12928};
+	const int aSamples[] = {
+		m_Sound.LoadRawPcmFromMem(aLong, 4, 48000, 2, true, "long"),
+		m_Sound.LoadRawPcmFromMem(aMono, 2, 48000, 1, true, "mono"),
+		m_Sound.LoadRawPcmFromMem(aStereo, 2, 48000, 2, true, "stereo")};
+	for(int Id : aSamples)
+	{
+		ASSERT_GE(Id, 0);
+		ASSERT_TRUE(m_Sound.Play(0, Id, 0, 1.0f).IsValid());
+	}
+	EXPECT_EQ(Mix(), (std::array<short, 8>{25500, 0, 12750, 25500, 0, -12750, 12750, 0}));
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
+	m_Sound.UnloadSamples(aSamples);
+}
+
+TEST_F(SoundMixing, MatchingFirstSegmentsKeepTheSecondVoicesLoopTail)
+{
+	const short aStereo[] = {12928, -12928, 0, 25856};
+	const short aMono[] = {-12928, 12928};
+	const int Stereo = m_Sound.LoadRawPcmFromMem(aStereo, 2, 48000, 2, true, "one shot");
+	const int Mono = m_Sound.LoadRawPcmFromMem(aMono, 2, 48000, 1, true, "loop");
+	ASSERT_GE(Stereo, 0);
+	ASSERT_GE(Mono, 0);
 	ASSERT_TRUE(m_Sound.Play(0, Stereo, 0, 1.0f).IsValid());
-	ASSERT_TRUE(m_Sound.Play(0, Mono, 0, 1.0f).IsValid());
-	EXPECT_EQ(Mix(), (std::array<short, 8>{32767, -12750, 25500, 0, 0, 0, 0, 0}));
+	ASSERT_TRUE(m_Sound.Play(0, Mono, ISound::FLAG_LOOP, 1.0f).IsValid());
+	EXPECT_EQ(Mix(), (std::array<short, 8>{0, -25500, 12750, 32767, -12750, -12750, 12750, 12750}));
+	EXPECT_FALSE(m_Sound.IsPlaying(Stereo));
+	EXPECT_TRUE(m_Sound.IsPlaying(Mono));
 	m_Sound.UnloadSample(Stereo);
 	m_Sound.UnloadSample(Mono);
 }

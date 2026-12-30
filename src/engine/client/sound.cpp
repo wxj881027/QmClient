@@ -330,21 +330,24 @@ namespace
 		int m_Right;
 	};
 
-	// 通道数和并行读取段数在编译时固定。顺序相邻的两个声部共用一次输出读写，
-	// 左右声道各自按原声部顺序累加，不在两个声部之间限幅或缩放。
-	template<bool Add, unsigned Channels, size_t Count, typename TWrite>
+	// 每段的通道数在编译时固定。单声道同时供给左右两侧，双声道读取各自的交错采样。
+	// 相邻声部共用一次输出读写，逐声部累加后才限幅或缩放。
+	template<bool Add, unsigned FirstChannels, unsigned SecondChannels = FirstChannels, size_t Count, typename TWrite>
 	void MixPcm(const int *pMix, unsigned Begin, unsigned Frames, const std::array<SPcmRead, Count> &aReads, const TWrite &Write)
 	{
+		static_assert(Count == 1 || Count == 2);
 		for(unsigned i = 0; i < Frames; ++i)
 		{
 			const unsigned Frame = Begin + i;
 			int Left = Add ? pMix[2 * Frame] : 0;
 			int Right = Add ? pMix[2 * Frame + 1] : 0;
-			for(const auto &Read : aReads)
-			{
+			const auto Accumulate = [&](const SPcmRead &Read, unsigned Channels) {
 				Left += Read.m_pData[Channels * i] * Read.m_Left;
 				Right += Read.m_pData[Channels * i + Channels - 1] * Read.m_Right;
-			}
+			};
+			Accumulate(aReads[0], FirstChannels);
+			if constexpr(Count == 2)
+				Accumulate(aReads[1], SecondChannels);
 			Write(Frame, Left, Right);
 		}
 	}
@@ -365,8 +368,14 @@ void CSound::MixVoice(const int *pMix, const SMixBlock &Block, const SMixRun &Ru
 	const SPcmRead First{Source.m_pData, Run.m_Left, Run.m_Right};
 	if(pNext)
 	{
-		const SPcmRead Second{Block.m_Voices[pNext->m_Source].m_pData, pNext->m_Left, pNext->m_Right};
-		Mix(Block.m_Frames, std::array{First, Second});
+		const auto &Other = Block.m_Voices[pNext->m_Source];
+		const std::array aReads{First, SPcmRead{Other.m_pData, pNext->m_Left, pNext->m_Right}};
+		if(Source.m_Channels == Other.m_Channels)
+			Mix(Source.m_Frames, aReads);
+		else if(Source.m_Channels == 1)
+			MixPcm<Add, 1, 2>(pMix, 0, Source.m_Frames, aReads, Write);
+		else
+			MixPcm<Add, 2, 1>(pMix, 0, Source.m_Frames, aReads, Write);
 		return;
 	}
 	Mix(Source.m_Frames, std::array{First});
@@ -424,12 +433,12 @@ size_t CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
 		const auto &Run = Runs[i];
 		const auto &Source = Block.m_Voices[Run.m_Source];
 		const unsigned End = Source.m_LoopFrames ? Frames : Source.m_Frames;
-		// 只合并整块连续读取。循环边界和提前结束的声部保留各自的分段。
+		// 相同长度的连续段可以一起读到末尾。跨循环边界的声部仍单独分段。
 		const SMixRun *pNext = nullptr;
-		if(Source.m_Frames == Frames && i + 1 < Runs.size())
+		if(!Source.m_LoopFrames && i + 1 < Runs.size())
 		{
 			const auto &Other = Block.m_Voices[Runs[i + 1].m_Source];
-			if(Other.m_Frames == Frames && Other.m_Channels == Source.m_Channels)
+			if(!Other.m_LoopFrames && Other.m_Frames == Source.m_Frames)
 				pNext = &Runs[++i];
 		}
 		// 第一段直接覆盖，后续声部只有超出已写范围时才补零。
