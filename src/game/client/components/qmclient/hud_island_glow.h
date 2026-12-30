@@ -3,6 +3,8 @@
 
 #include <base/math.h>
 
+#include <engine/shared/config.h>
+
 #include <game/client/QmUi/UiTokens.h>
 
 #include <algorithm>
@@ -11,10 +13,26 @@
 #include <cstdint>
 #include <iterator>
 
+// 临时开发旋钮：qm_hud_island_glow_rim 按百分比缩放流光描边宽度，100 即设计基准。
+// 纯单测里配置管理器未初始化时该值为 0，按基准处理。
+inline float QmHudIslandGlowRimPixels()
+{
+	const int Percent = g_Config.m_QmHudIslandGlowRim;
+	return ui_token::island_glow::RIM_PIXELS * (Percent > 0 ? Percent * 0.01f : 1.0f);
+}
+
+// 描边不透明度独立于流光颜色与脉冲强度。
+inline float QmHudIslandGlowRimOpacity()
+{
+	return std::clamp(g_Config.m_QmHudIslandGlowOpacity, 0, 100) * 0.01f;
+}
+
 struct SHudIslandGlow
 {
 	float m_Phase = 0.0f;
 	float m_Alpha = 0.0f;
+	float m_RimPixels = ui_token::island_glow::RIM_PIXELS;
+	float m_RimOpacity = 1.0f;
 	std::array<ColorRGBA, 4> m_aColors{};
 };
 
@@ -91,6 +109,15 @@ public:
 		const float PulseAlpha = Pulse(Input.m_Now);
 		SHudIslandGlow Result;
 		Result.m_Alpha = Always ? std::max(IDLE_ALPHA, PulseAlpha) : PulseAlpha;
+		Result.m_RimPixels = QmHudIslandGlowRimPixels();
+		Result.m_RimOpacity = QmHudIslandGlowRimOpacity();
+		// 事件模式只用脉冲淡入淡出包络衰减描边，不跟随事件峰值透明度；常亮模式保持配置值。
+		if(!Always)
+		{
+			const double Age = Input.m_Now - m_Start;
+			const float Envelope = Age >= 0.0 && Age < m_Duration ? Fade(Age / FADE_IN_SECONDS) * Fade((m_Duration - Age) / FADE_OUT_SECONDS) : 0.0f;
+			Result.m_RimOpacity *= Envelope;
+		}
 		if(Result.m_Alpha <= 0.0f)
 			return Result;
 

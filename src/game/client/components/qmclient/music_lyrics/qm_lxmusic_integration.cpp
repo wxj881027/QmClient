@@ -29,7 +29,25 @@ namespace
 	constexpr int64_t CONFIG_REFRESH_INTERVAL_MS = 3000;
 	constexpr size_t MAX_RESPONSE_SIZE = 1 << 20;
 
-	constexpr const char *STATUS_FILTER = "status,name,singer,albumName,picUrl,progress,duration,playbackRate";
+	constexpr const char *STATUS_FILTER = "status,name,singer,albumName,picUrl,progress,duration,playbackRate,volume,mute";
+
+	std::string TrimMediaText(std::string_view Text)
+	{
+		size_t Begin = 0;
+		size_t End = Text.size();
+		while(Begin < End && (Text[Begin] == ' ' || Text[Begin] == '\t' || Text[Begin] == '\r' || Text[Begin] == '\n'))
+			++Begin;
+		while(End > Begin && (Text[End - 1] == ' ' || Text[End - 1] == '\t' || Text[End - 1] == '\r' || Text[End - 1] == '\n'))
+			--End;
+		return std::string(Text.substr(Begin, End - Begin));
+	}
+
+	bool SameMediaText(std::string_view Left, std::string_view Right)
+	{
+		const std::string A = TrimMediaText(Left);
+		const std::string B = TrimMediaText(Right);
+		return !A.empty() && !B.empty() && str_comp_nocase(A.c_str(), B.c_str()) == 0;
+	}
 
 	int64_t MonotonicTickMs()
 	{
@@ -80,6 +98,10 @@ struct CLxMusicIntegration::SImpl
 	// 连接与请求。
 	std::shared_ptr<IHttpRequest> m_pStatusRequest;
 	std::shared_ptr<IHttpRequest> m_pLyricRequest;
+	// 控制动作单槽排队:拖动音量/进度时只保留最新值,静音解除动作优先发送。
+	std::shared_ptr<IHttpRequest> m_pControlRequest;
+	std::string m_PendingControlAction;
+	std::string m_PendingMuteAction;
 	int64_t m_NextStatusTick = 0;
 	std::string m_Error;
 	bool m_OpenApiRejected = false;
@@ -88,6 +110,11 @@ struct CLxMusicIntegration::SImpl
 	QmLxMusic::SStatus m_Status;
 	bool m_HasStatus = false;
 	int64_t m_StatusBaseTick = 0;
+
+	bool HasFreshStatus() const
+	{
+		return m_HasStatus && m_Status.m_Valid && MonotonicTickMs() - m_StatusBaseTick <= STATUS_FRESH_MS;
+	}
 
 	// 歌曲身份。
 	bool m_HasIdentity = false;
@@ -123,6 +150,11 @@ struct CLxMusicIntegration::SImpl
 			m_pLyricRequest->Abort();
 			m_pLyricRequest.reset();
 		}
+		if(m_pControlRequest != nullptr)
+		{
+			m_pControlRequest->Abort();
+			m_pControlRequest.reset();
+		}
 	}
 
 	void ResetSongData()
@@ -149,6 +181,8 @@ struct CLxMusicIntegration::SImpl
 	void ResetConnection()
 	{
 		AbortRequests();
+		m_PendingControlAction.clear();
+		m_PendingMuteAction.clear();
 		m_HasStatus = false;
 		m_Status = {};
 		m_StatusBaseTick = 0;
@@ -230,6 +264,7 @@ void CLxMusicIntegration::OnUpdate()
 		return;
 	}
 
+	PollControlPipeline();
 	PollStatusPipeline();
 	PollLyricPipeline();
 
@@ -289,9 +324,29 @@ int CLxMusicIntegration::ResolvePort() const
 	return QmLxMusic::DEFAULT_OPEN_API_PORT;
 }
 
+void CLxMusicIntegration::PollControlPipeline()
+{
+	if(m_pImpl->m_pControlRequest != nullptr)
+	{
+		if(!m_pImpl->m_pControlRequest->Done())
+			return;
+		m_pImpl->m_pControlRequest.reset();
 		// 控制完成后立刻拉一次状态，暂停态 2s 的轮询间隔不会让进度/音量预览回弹。
 		m_pImpl->m_NextStatusTick = 0;
+	}
+	std::string Action;
+	if(!m_pImpl->m_PendingMuteAction.empty())
+		Action = std::exchange(m_pImpl->m_PendingMuteAction, {});
+	else if(!m_pImpl->m_PendingControlAction.empty())
+		Action = std::exchange(m_pImpl->m_PendingControlAction, {});
+	else
+		return;
+	char aUrl[256];
+	str_format(aUrl, sizeof(aUrl), "http://127.0.0.1:%d/%s", m_pImpl->m_ResolvedPort, Action.c_str());
+	m_pImpl->m_pControlRequest = StartRequest(Http(), aUrl);
 	m_pImpl->m_NextStatusTick = 0;
+}
+
 void CLxMusicIntegration::PollStatusPipeline()
 {
 	const int64_t NowMs = MonotonicTickMs();
@@ -444,6 +499,72 @@ void CLxMusicIntegration::ApplyStatus(const QmLxMusic::SStatus &Status)
 	m_pImpl->m_Status = Status;
 	m_pImpl->m_HasStatus = true;
 	m_pImpl->m_StatusBaseTick = MonotonicTickMs();
+}
+
+bool CLxMusicIntegration::GetPlaybackSnapshot(QmLxMusic::SStatus &Status) const
+{
+	if(m_pImpl == nullptr || !m_pImpl->HasFreshStatus())
+		return false;
+	Status = m_pImpl->m_Status;
+	if(m_pImpl->m_PositionMs >= 0 && Status.m_DurationMs > 0)
+		Status.m_PositionMs = std::min(m_pImpl->m_PositionMs, Status.m_DurationMs);
+	return true;
+}
+
+bool CLxMusicIntegration::MatchesMedia(const char *pTitle, const char *pArtist) const
+{
+	if(pTitle == nullptr || m_pImpl == nullptr || !m_pImpl->HasFreshStatus())
+		return false;
+	if(!SameMediaText(m_pImpl->m_Status.m_Title, pTitle))
+		return false;
+	if(pArtist != nullptr && pArtist[0] != '\0' && !m_pImpl->m_Status.m_Artist.empty())
+		return SameMediaText(m_pImpl->m_Status.m_Artist, pArtist);
+	return true;
+}
+
+void CLxMusicIntegration::SetVolume(float Volume)
+{
+	if(m_pImpl == nullptr || !m_pImpl->m_LastEnabled || m_pImpl->m_ResolvedPort <= 0 || !m_pImpl->HasFreshStatus())
+		return;
+	const int Percent = std::clamp(round_to_int(Volume * 100.0f), 0, 100);
+	if(m_pImpl->m_Status.m_Mute && Percent > 0)
+		m_pImpl->m_PendingMuteAction = "mute?mute=false";
+	char aAction[64];
+	str_format(aAction, sizeof(aAction), "volume?volume=%d", Percent);
+	m_pImpl->m_PendingControlAction = aAction;
+}
+
+void CLxMusicIntegration::Seek(int64_t PositionMs)
+{
+	if(m_pImpl == nullptr || !m_pImpl->m_LastEnabled || m_pImpl->m_ResolvedPort <= 0 || !m_pImpl->HasFreshStatus())
+		return;
+	if(m_pImpl->m_Status.m_DurationMs <= 0)
+		return;
+	const int64_t Clamped = std::clamp<int64_t>(PositionMs, 0, m_pImpl->m_Status.m_DurationMs);
+	char aAction[64];
+	str_format(aAction, sizeof(aAction), "seek?offset=%.3f", static_cast<double>(Clamped) / 1000.0);
+	m_pImpl->m_PendingControlAction = aAction;
+}
+
+void CLxMusicIntegration::PlayPause()
+{
+	if(m_pImpl == nullptr || !m_pImpl->m_LastEnabled || m_pImpl->m_ResolvedPort <= 0 || !m_pImpl->HasFreshStatus())
+		return;
+	m_pImpl->m_PendingControlAction = m_pImpl->m_Status.IsPlaying() ? "pause" : "play";
+}
+
+void CLxMusicIntegration::Previous()
+{
+	if(m_pImpl == nullptr || !m_pImpl->m_LastEnabled || m_pImpl->m_ResolvedPort <= 0 || !m_pImpl->HasFreshStatus())
+		return;
+	m_pImpl->m_PendingControlAction = "skip-prev";
+}
+
+void CLxMusicIntegration::Next()
+{
+	if(m_pImpl == nullptr || !m_pImpl->m_LastEnabled || m_pImpl->m_ResolvedPort <= 0 || !m_pImpl->HasFreshStatus())
+		return;
+	m_pImpl->m_PendingControlAction = "skip-next";
 }
 
 bool CLxMusicIntegration::GetCurrentLyric(char *pBuffer, size_t BufferSize) const

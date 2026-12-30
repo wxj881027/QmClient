@@ -182,7 +182,7 @@ namespace qm_island
 			return;
 
 		const float Limit = std::min(Rect.w, Rect.h) * 0.45f;
-		const float Rim = std::min(ui_token::island_glow::RIM_PIXELS * PixelSize, Limit);
+		const float Rim = std::min(Glow.m_RimPixels * PixelSize, Limit);
 		const float Halo = ui_token::island_glow::HALO_PIXELS * PixelSize;
 		const float Inner = Inset ? -Rim : -Rim * 0.5f;
 		const float Outer = Inset ? 0.0f : Rim * 0.5f;

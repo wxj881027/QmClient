@@ -49,6 +49,11 @@ namespace QmLxMusic
 			}
 		}
 
+		bool BoolValue(const json_value *pValue)
+		{
+			return pValue != nullptr && pValue->type == json_boolean && pValue->u.boolean != 0;
+		}
+
 		json_value *ParseJson(std::string_view Json)
 		{
 			if(Json.empty())
@@ -90,6 +95,9 @@ namespace QmLxMusic
 		Status.m_DurationMs = SecondsToMs(DoubleValue(Field(pRoot, "duration")));
 		const double Rate = DoubleValue(Field(pRoot, "playbackRate"));
 		Status.m_PlaybackRate = Rate > 0.0 && std::isfinite(Rate) ? std::min(Rate, 8.0) : 1.0;
+		const double Volume = DoubleValue(Field(pRoot, "volume"));
+		Status.m_VolumePercent = std::clamp((int)std::lround(std::isfinite(Volume) ? Volume : 0.0), 0, 100);
+		Status.m_Mute = BoolValue(Field(pRoot, "mute"));
 		json_value_free(pRoot);
 
 		*pOut = std::move(Status);

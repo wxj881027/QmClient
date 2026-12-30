@@ -879,6 +879,9 @@ MACRO_CONFIG_INT(QmHudIslandQq, qm_hud_island_qq, 0, 0, 1, CFGFLAG_CLIENT | CFGF
 MACRO_CONFIG_INT(QmHudIslandLogo, qm_hud_island_logo, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the QmClient logo when the left side of the Dynamic Island is empty")
 MACRO_CONFIG_INT(QmHudIslandGlow, qm_hud_island_glow, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always")
 MACRO_CONFIG_INT(QmHudIslandGlowAlbum, qm_hud_island_glow_album, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tint the Dynamic Island glow with the album cover color during playback")
+// 临时开发配置，不落盘，避免污染用户配置；100 = 设计稿 1.35 px 基准，默认 500 ≈ 6.75 px。
+MACRO_CONFIG_INT(QmHudIslandGlowRim, qm_hud_island_glow_rim, 500, 1, 1500, CFGFLAG_CLIENT, "Dynamic Island edge glow rim thickness in percent of 1.35 px (temporary dev knob)")
+MACRO_CONFIG_INT(QmHudIslandGlowOpacity, qm_hud_island_glow_opacity, 80, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island edge glow rim opacity")
 // 灵动岛默认底 #050b1380：HSL(0x98, 0x95, 0x0C) = RGB(5, 11, 19)，配 50% 透明。
 MACRO_CONFIG_COL(QmHudIslandBgColor, qm_hud_island_bg_color, 0x98950C, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background color")
 MACRO_CONFIG_INT(QmHudIslandBgOpacity, qm_hud_island_bg_opacity, 50, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background alpha")
