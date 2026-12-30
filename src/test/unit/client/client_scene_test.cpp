@@ -244,6 +244,40 @@ TEST_F(CCharacterPublication, HookAndBodyUseThePublishedGhostOnlyForThisViewAndF
 	EXPECT_EQ(m_Scene.HookTargetPosition(7, true), vec2(110, 50));
 }
 
+TEST_F(CCharacterPublication, FirstFlyingHookContactTracksTheMovingPartnerUntilCommit)
+{
+	m_Scene.BeginFrame();
+	CNetObj_CharacterCore Ahead{};
+	Ahead.m_HookState = HOOK_GRABBED;
+	Ahead.m_HookedPlayer = 7;
+	auto &Owner = Publish(1, ESource::PREDICTED_LOCAL, false, &Ahead);
+	Owner.m_Prev.m_HookState = HOOK_FLYING;
+	Owner.m_Prev.m_HookedPlayer = -1;
+	Owner.m_Prev.m_HookX = 100;
+	Owner.m_Prev.m_HookY = 60;
+	auto &Partner = Publish(7, ESource::PREDICTED_LOCAL, false, &Ahead);
+	Partner.m_Prev.m_X = 160;
+	Partner.m_Prev.m_Y = 60;
+	m_Scene.PublishQpi(1, true, nullptr);
+	m_Scene.PublishQpi(7, true, nullptr);
+	m_Scene.PublishPosition(1, vec2(20, 60), true);
+	const auto Draw = [&](float Intra, float Lead, vec2 PartnerPosition) {
+		m_Scene.PublishTime({50, 0.0f, 54, Intra, 54, 50, true, false, true}, Lead);
+		m_Scene.PublishPosition(7, PartnerPosition, true);
+		return m_Scene.HookTargetPosition(7, true, 1);
+	};
+	EXPECT_EQ(Draw(0.25f, 0.75f, vec2(160, 60)), vec2(100, 60));
+	EXPECT_EQ(Draw(0.625f, 0.75f, vec2(164, 62)), vec2(134, 62));
+	EXPECT_EQ(Draw(1.0f, 0.75f, vec2(168, 64)), vec2(168, 64));
+	Owner.m_Prev.m_HookState = HOOK_GRABBED;
+	EXPECT_EQ(Draw(0.5f, 1.0f, vec2(170, 64)), vec2(170, 64));
+	Owner.m_Prev.m_HookState = HOOK_IDLE;
+	EXPECT_EQ(Draw(0.5f, 1.0f, vec2(170, 64)), vec2(170, 64));
+	Owner.m_Prev.m_HookState = HOOK_FLYING;
+	m_Scene.PublishQpi(7, false, nullptr);
+	EXPECT_EQ(Draw(0.5f, 1.0f, vec2(170, 64)), vec2(170, 64));
+}
+
 TEST_F(CCharacterPublication, InvisibleOrUnswappedImagesKeepTheHookAtTheVisibleBody)
 {
 	m_Scene.BeginFrame();

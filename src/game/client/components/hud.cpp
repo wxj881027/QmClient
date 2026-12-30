@@ -2764,7 +2764,7 @@ void CHud::UpdateHookCountdownTracker()
 	{
 		Input.m_HookedPlayer = HookedPlayer;
 		Input.m_SourcePosition = Local.RenderPos();
-		Input.m_TargetPosition = GameClient()->Scene().HookTargetPosition(HookedPlayer, GameClient()->m_Snap.m_LocalClientId == ClientId);
+		Input.m_TargetPosition = GameClient()->Scene().HookTargetPosition(HookedPlayer, GameClient()->m_Snap.m_LocalClientId == ClientId, ClientId);
 		// 计时沿用钩头所在的同一对端点，提前预览和冻结回退时不能混入另一个区间的进度。
 		const float Intra = Frame.m_IsPredicted ? GameClient()->Scene().MotionIntra(ClientId) : Client()->IntraGameTick(Connection);
 		const bool SameGrab = Previous.m_HookState == HOOK_GRABBED && Previous.m_HookedPlayer == HookedPlayer;

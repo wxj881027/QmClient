@@ -10,6 +10,7 @@
 #include <generated/protocol.h>
 
 #include <game/client_id_set.h>
+#include <game/gamecore.h>
 #include <game/teamscore.h>
 
 #include <algorithm>
@@ -338,12 +339,32 @@ public:
 		return m_ImagesReady[Id] && m_aImages[Id].m_Ghost.m_Alpha > 0.0f ? &m_aImages[Id].m_Ghost : nullptr;
 	}
 
-	vec2 HookTargetPosition(int Id, bool LocalHook) const
+	vec2 HookTargetPosition(int Id, bool LocalHook, int Owner = -1) const
 	{
-		if(!LocalHook || !m_ImagesReady[Id])
-			return Position(Id);
-		const auto &Images = m_aImages[Id];
-		return Images.m_Ghost.m_Swapped && Images.m_Ghost.m_Alpha > 0.0f ? Images.m_Ghost.m_Position : Images.m_Body;
+		if(LocalHook && m_ImagesReady[Id])
+		{
+			const auto &Images = m_aImages[Id];
+			return Images.m_Ghost.m_Swapped && Images.m_Ghost.m_Alpha > 0.0f ? Images.m_Ghost.m_Position : Images.m_Body;
+		}
+		const vec2 Target = Position(Id);
+		if(!m_Bodies.Contains(Owner) || !m_Bodies.Contains(Id))
+			return Target;
+		const auto &Source = Character(Owner);
+		const auto &Other = Character(Id);
+		if(!Source.m_UsesQpi || !Other.m_UsesQpi || !Source.m_Ahead || !Other.m_Ahead ||
+			!Source.m_IsPredictedLocal || !Other.m_IsPredictedLocal ||
+			Source.m_Prev.m_HookState != HOOK_FLYING || Source.m_Prev.m_HookedPlayer >= 0 ||
+			Source.m_Cur.m_HookState != HOOK_GRABBED || Source.m_Cur.m_HookedPlayer != Id)
+			return Target;
+
+		// 只补齐飞行钩进入挂人预览的最后一段。以移动中的目标为参照，
+		// 提交边界前抵达目标。直接挂人、持续牵引和已提交的挂钩都立即贴合。
+		const float Remaining = std::max(0.0f, 1.0f - m_Time.Phase(false).m_Intra);
+		const float Duration = Remaining + MotionIntra(Owner);
+		if(Duration <= 0.0f)
+			return Target;
+		const vec2 Relative = vec2(Source.m_Prev.m_HookX, Source.m_Prev.m_HookY) - vec2(Other.m_Prev.m_X, Other.m_Prev.m_Y);
+		return Target + Relative * (Remaining / Duration);
 	}
 
 	// 服务器的落点与预测、旁观和练习世界无关。所有查看同一时刻的镜头共享结果。

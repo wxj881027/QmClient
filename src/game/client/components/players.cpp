@@ -992,7 +992,7 @@ std::optional<vec2> CPlayers::GetHookRenderPosition(const CNetObj_Character &Pre
 		if(!GameClient()->m_Snap.m_aCharacters[HookedPlayer].m_Active &&
 			GameClient()->m_FastPractice.ResolvePracticeCharacter(HookedPlayer) == nullptr)
 			return std::nullopt;
-		return GameClient()->Scene().HookTargetPosition(HookedPlayer, GameClient()->m_Snap.m_LocalClientId == ClientId);
+		return GameClient()->Scene().HookTargetPosition(HookedPlayer, GameClient()->m_Snap.m_LocalClientId == ClientId, ClientId);
 	});
 }
 
