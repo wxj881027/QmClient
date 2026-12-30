@@ -901,8 +901,8 @@ void CGameConsole::CInstance::PrintLine(const char *pLine, int Len, ColorRGBA Pr
 	str_copy(pEntry->m_aText, pLine, Len + 1);
 }
 
-	int CGameConsole::CInstance::LogFilterCategoryForButton(int ButtonIndex)
-	{
+int CGameConsole::CInstance::LogFilterCategoryForButton(int ButtonIndex)
+{
 	switch(ButtonIndex)
 	{
 	case 0: return QM_CONSOLE_LOG_CATEGORY_ALL;
