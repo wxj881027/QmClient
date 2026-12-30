@@ -58,6 +58,21 @@ class ServerInputTest(unittest.TestCase):
 		self.assertEqual(result["1"]["steady_sends"]["character"], 1)
 		self.assertFalse(result["1"]["connection"]["conflicts"])
 
+	def test_character_edges_use_actual_timing_without_repeating_a_held_button(self):
+		self.analyze([
+			"queue,0,875,1,874,876,0,1,0",
+			"dispatch,0,876,1,-1,-1,0,1,0",
+			"character,0,876,-1,-1,-1,0,1,0",
+			"dispatch,0,877,-1,-1,-1,0,0,0",
+			"character,0,877,-1,-1,-1,0,1,0",
+			"dispatch,0,878,-1,-1,-1,0,0,0",
+			"character,0,878,-1,-1,-1,0,0,0",
+		], ["0,874,3000000,0,1,0,-1,0,0"])
+		self.assertEqual(server_inputs.character_edges(self.server, 0), [(876, 0, 1, 0), (878, 0, 0, 0)])
+		self.assertEqual(server_inputs.character_edges(self.server, 1), [(876, 0, 0, 1)])
+		with self.assertRaises(ValueError):
+			server_inputs.character_edges(self.server, -1)
+
 	def test_same_motion_conflict_and_negative_reply_do_not_imply_retargeting(self):
 		main = self.analyze([
 			"queue,0,875,10,876,876,1,0,0",

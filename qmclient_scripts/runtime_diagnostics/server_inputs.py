@@ -38,6 +38,8 @@ class _Connection:
 		self.dispatched = None
 		self.last_tick = -1
 		self.character_tick = -1
+		self.motion = (0, 0, 0)
+		self.motion_edges = []
 		self.reused = 0
 		self.conflicts = []
 
@@ -78,6 +80,10 @@ class _Connection:
 		if tick != self.last_tick or tick <= self.character_tick:
 			raise ValueError(f"第 {line} 行角色输入缺少同拍分发或重复")
 		self.character_tick = tick
+		# 入队后还可能延期或被同拍另一份输入取代。只记录角色最终执行的变化。
+		if motion != self.motion:
+			self.motion = motion
+			self.motion_edges.append((tick, *motion))
 		if self.dispatched is None:
 			# 本拍没有从环形队列取到输入，游戏层仍可能沿用上一份实际输入。
 			self.reused += 1
@@ -134,6 +140,13 @@ def _read(path):
 			else:
 				raise ValueError(f"第 {line} 行事件类型无效")
 	raise ValueError("服务端输入记录缺少结束行，可能未正常退出")
+
+
+def character_edges(path, slot: int) -> list[tuple[int, int, int, int]]:
+	"""返回角色实际执行输入变化的游戏拍、方向、钩子和跳跃状态。"""
+	if slot not in (0, 1):
+		raise ValueError("无效的回环连接编号")
+	return _read(path)[slot].motion_edges
 
 
 def analyze(path, deliveries, frames, start, end, hz):
