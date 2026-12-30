@@ -126,4 +126,6 @@ TEST(QmScoreboardFooter, EnlargedUiClampsPanelToLeaveFooterSpace)
 	EXPECT_FLOAT_EQ(QmScoreboardPanelHeight(400.0f, 75.0f), 215.0f);
 	EXPECT_FLOAT_EQ(QmScoreboardPanelHeight(1200.0f, 75.0f), 415.0f);
 	EXPECT_FLOAT_EQ(QmScoreboardPanelHeight(100.0f, 75.0f), 0.0f);
+	// Goals 行与间距也计入底部预算，底栏整体仍落在屏幕底边 5px 留白之上。
+	EXPECT_FLOAT_EQ(QmScoreboardPanelHeight(600.0f, 75.0f, true), 377.0f);
 }

@@ -196,7 +196,7 @@ static ColorRGBA BrowserTextOutlineColor()
 {
 	if(BrowserPanelUsesLightInk())
 		return ui_token::color::NEUTRAL_BLACK.WithAlpha(0.0f);
-	return ResolveUiTextOutlineColor(BrowserTextColor(), 0.3f);
+	return ResolveUiTextOutlineColor(BrowserTextColor());
 }
 
 // 集合内容签名（FNV-1a）：重放列表整列淡入前先确认「内容真的变了」，

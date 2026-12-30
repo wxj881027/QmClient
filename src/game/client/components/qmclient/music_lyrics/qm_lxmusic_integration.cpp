@@ -289,6 +289,9 @@ int CLxMusicIntegration::ResolvePort() const
 	return QmLxMusic::DEFAULT_OPEN_API_PORT;
 }
 
+		// 控制完成后立刻拉一次状态，暂停态 2s 的轮询间隔不会让进度/音量预览回弹。
+		m_pImpl->m_NextStatusTick = 0;
+	m_pImpl->m_NextStatusTick = 0;
 void CLxMusicIntegration::PollStatusPipeline()
 {
 	const int64_t NowMs = MonotonicTickMs();
@@ -312,7 +315,10 @@ void CLxMusicIntegration::PollStatusPipeline()
 				ApplyStatus(Status);
 				m_pImpl->m_OpenApiRejected = false;
 				m_pImpl->m_Error.clear();
-				m_pImpl->m_NextStatusTick = NowMs + (Status.IsPlaying() ? STATUS_INTERVAL_MS : STATUS_IDLE_INTERVAL_MS);
+				const bool ControlPending = m_pImpl->m_pControlRequest != nullptr ||
+							    !m_pImpl->m_PendingControlAction.empty() ||
+							    !m_pImpl->m_PendingMuteAction.empty();
+				m_pImpl->m_NextStatusTick = NowMs + (Status.IsPlaying() || ControlPending ? STATUS_INTERVAL_MS : STATUS_IDLE_INTERVAL_MS);
 				return;
 			}
 			m_pImpl->m_Error = "LX Music 返回了无法解析的状态";

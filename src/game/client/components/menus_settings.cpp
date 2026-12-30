@@ -1586,7 +1586,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 				{
 					const ColorRGBA DarkFg = ui_token::color::TEXT_FORCED_DARK;
 					TextRender()->TextColor(DarkFg);
-					TextRender()->TextOutlineColor(ResolveUiTextOutlineColor(DarkFg, PreviousOutlineColor.a));
+					TextRender()->TextOutlineColor(ResolveUiTextOutlineColor(DarkFg, QmUiTextOutlineFadeAlpha(PreviousOutlineColor)));
 				}
 				else if(!Selected)
 				{

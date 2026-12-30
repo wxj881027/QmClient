@@ -853,7 +853,7 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 				TextRender()->TextEx(&ListCursor, ", ");
 			}
 
-			if(ListCursor.m_LineCount == ListCursor.m_MaxLines && Remaining >= 2)
+			if(CommaNeeded && ListCursor.m_LineCount == ListCursor.m_MaxLines && Remaining >= 2)
 			{
 				// This is less expensive than checking with a separate invisible
 				// text cursor though we waste some space at the end of the line.
@@ -2372,6 +2372,7 @@ void CScoreboard::OnRender()
 	const float ContentOffset = 0.0f;
 
 	const CNetObj_GameInfo *pGameInfoObj = GameClient()->m_Snap.m_pGameInfoObj;
+	const bool HasFooterGoals = pGameInfoObj && (pGameInfoObj->m_ScoreLimit || pGameInfoObj->m_TimeLimit || (pGameInfoObj->m_RoundNum && pGameInfoObj->m_RoundCurrent));
 	const bool Teams = GameClient()->IsTeamPlay();
 	CScoreboardPlayerRowPlan RedPlayerRows;
 	CScoreboardPlayerRowPlan BluePlayerRows;
@@ -2415,7 +2416,7 @@ void CScoreboard::OnRender()
 
 	// 手机：面板顶到更高、整体加高，列表能看到更多行（桌面维持原高度）。
 	const float ScoreboardTop = QmUiMobilePlatform() ? 40.0f : 75.0f;
-	const float ScoreboardHeight = QmUiMobilePlatform() ? QmScoreboardScrollPanelHeight(Screen.h, ScoreboardTop) : QmScoreboardPanelHeight(Screen.h, ScoreboardTop);
+	const float ScoreboardHeight = QmUiMobilePlatform() ? QmScoreboardScrollPanelHeight(Screen.h, ScoreboardTop) : QmScoreboardPanelHeight(Screen.h, ScoreboardTop, HasFooterGoals);
 	CUIRect Scoreboard = {(Screen.w - ScoreboardWidth) / 2.0f, ScoreboardTop, ScoreboardWidth, ScoreboardHeight};
 	if(ExtraAnimations)
 	{
@@ -2779,20 +2780,21 @@ void CScoreboard::OnRender()
 			ScoreboardUiInteractive && m_MouseUnlocked && !GameClient()->m_HudEditor.IsActive(), m_AnimContentAlpha, ScoreboardUiColorSurface(m_AnimContentAlpha));
 
 		CUIRect Spectators = {Scoreboard.x, Scoreboard.y + Scoreboard.h + 5.0f, Scoreboard.w, 100.0f};
-		if(pGameInfoObj && (pGameInfoObj->m_ScoreLimit || pGameInfoObj->m_TimeLimit || (pGameInfoObj->m_RoundNum && pGameInfoObj->m_RoundCurrent)))
+		if(HasFooterGoals)
 		{
+			Spectators.h += QmScoreboardFooterGoalsHeight + QmScoreboardFooterGoalsGap;
 			CUIRect Goals;
 			CUIRect SpectatorRest;
 			CUiV2LayoutEngine LayoutEngine;
 			SUiStyle ColumnStyle;
 			ColumnStyle.m_Axis = EUiAxis::COLUMN;
-			ColumnStyle.m_Gap = 5.0f;
+			ColumnStyle.m_Gap = QmScoreboardFooterGoalsGap;
 			ColumnStyle.m_AlignItems = EUiAlign::STRETCH;
 			ColumnStyle.m_JustifyContent = EUiAlign::START;
 			static thread_local std::vector<SUiLayoutChild> s_vChildren;
 			std::vector<SUiLayoutChild> &vChildren = s_vChildren;
 			vChildren.assign(2, SUiLayoutChild{});
-			vChildren[0].m_Style.m_Height = SUiLength::Px(25.0f);
+			vChildren[0].m_Style.m_Height = SUiLength::Px(QmScoreboardFooterGoalsHeight);
 			vChildren[1].m_Style.m_Height = SUiLength::Flex(1.0f);
 			LayoutEngine.ComputeChildren(ColumnStyle, CUiV2LegacyAdapter::FromCUIRect(Spectators), vChildren);
 			Goals = CUiV2LegacyAdapter::ToCUIRect(vChildren[0].m_Box);

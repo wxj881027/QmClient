@@ -1473,6 +1473,9 @@ inline bool QmHudMediaIslandBuildGpuSdfParams(const SHudMediaIslandSdfRenderStat
 	{
 		using TParams = IGraphics::SMediaIslandSdfParams;
 		const float Pixel = std::max(State.m_ScreenPixelSize, 0.0001f);
+		// 与几何回退路径同口径：描边半宽不超过主体短边的 45%，避免小岛/附卡被整块清底。
+		const float MaxRim = std::min(State.m_MainRect.w, State.m_MainRect.h) * 0.45f;
+		const float Rim = std::min(State.m_Glow.m_RimPixels * Pixel, MaxRim);
 		Params.m_aData[TParams::DATA_GLOW] = vec4(State.m_Glow.m_Phase, State.m_Glow.m_Alpha,
 			ui_token::island_glow::RIM_PIXELS * Pixel, ui_token::island_glow::HALO_PIXELS * Pixel);
 		for(size_t i = 0; i < State.m_Glow.m_aColors.size(); ++i)

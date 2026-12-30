@@ -4802,6 +4802,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		mix(EntrancePose.m_BackgroundColor.a, 1.0f, BlackMix));
 	CurrentSdfState.m_Glow = UpdateIslandGlow(Now, TrackUpdate == EHudMediaIslandTrackUpdate::TRACK_CHANGED, FinishOpening ? FinishId : 0);
 	CurrentSdfState.m_Glow.m_Alpha *= BaseEntranceContentAlpha;
+	CurrentSdfState.m_Glow.m_RimOpacity *= EntranceContentAlpha;
 	CurrentSdfState.m_ScreenPixelSize = ScreenPixelSize;
 	CurrentSdfState.m_Rect = QmHudMediaIslandSdfOuterRect(CurrentSdfState);
 	const IGraphics::CRenderTargetHandle Backdrop = MediaIslandBlurBackdrop();
@@ -8177,6 +8178,7 @@ void CHud::RenderAttachedIslands(const QmIslandMessages::SMessage &Message)
 		{
 			auto Glow = UpdateIslandGlow(time_get(), false, 0);
 			Glow.m_Alpha *= Capsule.m_ContentAlpha;
+			Glow.m_RimOpacity *= Capsule.m_ContentAlpha;
 			const float Pixel = QmHudMediaIslandScreenPixelSize(0.0f, 0.0f, m_Width, m_Height, Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
 			qm_island::DrawGlowGeometry(*Graphics(), Capsule.m_Rect, Capsule.m_Radius, Pixel, Glow, false);
 		}

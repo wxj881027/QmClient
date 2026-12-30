@@ -81,6 +81,7 @@ void CQmScoreboardMediaControls::Render(CUi &Ui, ITextRender &TextRender, CToolt
 		const ColorRGBA Foreground = ResolveUiSurfaceForeground(SurfaceText.Surface());
 		TextRender.TextColor(Foreground.WithAlpha(Alpha * (Options.m_Enabled ? 1.0f : 0.65f)));
 		TextRender.TextOutlineColor(ResolveUiSurfaceForeground(Foreground).WithAlpha(Alpha));
+		TextRender.TextOutlineColor(ResolveUiTextOutlineColor(ButtonForeground, Alpha));
 		if(Index == 1)
 		{
 			const ui_widget::SIconSwapBinding PlayPauseIcon = ui_widget::ResolvePlayPauseIconSwapBinding(

@@ -3382,7 +3382,7 @@ bool CUi::DrawQmIcon(const CUIRect &Rect, const EQmIcon Icon, const char *pFallb
 	// 否则会出现一圈亮边压着图标；浅色文字仍保留原来的深色弱描边。
 	const ColorRGBA IconColor = QmSignalIconFamily(Icon) ? Color : ConfiguredQmUiIconColor(Color, Icon);
 	pTextRender->TextColor(IconColor);
-	pTextRender->TextOutlineColor(ResolveUiTextOutlineColor(IconColor, pTextRender->GetTextOutlineColor().a));
+	pTextRender->TextOutlineColor(ResolveUiTextOutlineColor(IconColor, QmUiTextOutlineFadeAlpha(pTextRender->GetTextOutlineColor())));
 	const CQmIconSemanticColorScope SemanticColorScope(QmUiIconHasSemanticColor(Icon));
 	// 实心态切换 Fill 字面渲染同一码位；字形文本与度量不变，缓存按预设自然隔离。
 	pTextRender->SetFontPreset(ForceOutlineStyle ? EFontPreset::ICON_FONT : QmUiIconFilledStyle(Icon) ? EFontPreset::ICON_FONT_FILL :
