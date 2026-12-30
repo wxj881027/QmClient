@@ -798,16 +798,12 @@ namespace qm_cfg_editor
 		return static_cast<float>(std::max(1, round_truncate(FontSize * Scale))) / Scale;
 	}
 
-	float RowContentInsetFor(const float RowStep, const float LineHeight, const float VisualTop, const float VisualBottom)
+	float RowContentInsetFor(const float RowStep, const float LineHeight)
 	{
+		// 字框居中而不是按某个代表性字形的墨迹居中：降部字形会把整行文字顶高。
 		const float Step = std::max(0.0f, RowStep);
 		const float Height = std::max(0.0f, LineHeight);
-		const float Fallback = std::max(0.0f, (Step - Height) * 0.5f);
-		if(!std::isfinite(VisualTop) || !std::isfinite(VisualBottom) || VisualBottom <= VisualTop)
-			return Fallback;
-		// 字框起点 + 墨迹中心 = 行中心，行号和正文才会围绕同一条视觉中线。
-		const float Inset = Step * 0.5f - (VisualTop + VisualBottom) * 0.5f;
-		return std::clamp(Inset, 0.0f, std::max(0.0f, Step - Height));
+		return std::max(0.0f, (Step - Height) * 0.5f);
 	}
 
 	float RowTopFor(const float FirstRowTopY, const float ScrollOffsetY, const int RowIndex, const float RowStep)

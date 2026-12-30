@@ -95,6 +95,39 @@ namespace ui_widget
 
 	void CapsuleTabBarChrome(const IUiContext &Ctx, uint64_t GroupId, const CUIRect &RowRect, const CUIRect *pActiveSlot, const SCapsuleTabBarStyle &Style, const SCapsuleTabBarTints &Tints = {});
 
+	// 最近一帧滑块的最终绘制几何：文字着色按它和槽位的真实接触程度过渡，
+	// 不能按选中下标提前变色。m_GroupId 用于给每个页签挑独立的平滑轨道。
+	struct SCapsuleTabBarIndicator
+	{
+		CUIRect m_Rect = {0.0f, 0.0f, 0.0f, 0.0f};
+		float m_Alpha = 0.0f;
+		uint64_t m_GroupId = 0;
+		bool m_Valid = false;
+	};
+
+	// 纯几何接触权重：[0, 1]，0 表示滑块还没挨到槽位，1 表示完整覆盖槽位内沿。
+	inline float CapsuleTabBarLabelCoverage(const SCapsuleTabBarIndicator &Indicator, const CUIRect &SlotRect, const float IndicatorInset = CAPSULE_TAB_INDICATOR_INSET)
+	{
+		if(!Indicator.m_Valid || Indicator.m_Alpha <= 0.0f || Indicator.m_Rect.w <= 0.0f || SlotRect.w <= 0.0f)
+			return 0.0f;
+		const float Left = std::max(Indicator.m_Rect.x, SlotRect.x);
+		const float Right = std::min(Indicator.m_Rect.x + Indicator.m_Rect.w, SlotRect.x + SlotRect.w);
+		const float Overlap = std::max(0.0f, Right - Left);
+		const float TargetWidth = std::max(1.0f, SlotRect.w - 2.0f * std::max(0.0f, IndicatorInset));
+		return std::clamp(Overlap / TargetWidth, 0.0f, 1.0f) * std::clamp(Indicator.m_Alpha, 0.0f, 1.0f);
+	}
+
+	// CapsuleTabBarChrome 写入的最近一次滑块几何；紧跟在 Chrome 之后绘制同一排文字时使用。
+	SCapsuleTabBarIndicator CapsuleTabBarLastIndicator();
+	SCapsuleTabBarIndicator CapsuleTabBarIndicatorFor(uint64_t GroupId);
+
+	// 按滑块与槽位的实际接触权重混合选中/未选中文字色，并经运行时平滑过渡。
+	// Selected 只在拿不到滑块几何（例如尚未绘制 Chrome）时作为回退目标，
+	// 正常路径下文字颜色只跟滑块接触走，不看选中下标。
+	ColorRGBA CapsuleTabBarLabelColor(const IUiContext &Ctx, const SCapsuleTabBarIndicator &Indicator, const void *pLabelId, const CUIRect &SlotRect, bool Selected, const ColorRGBA &ActiveColor, const ColorRGBA &InactiveColor, float IndicatorInset = CAPSULE_TAB_INDICATOR_INSET);
+	ColorRGBA CapsuleTabBarLabelColor(const IUiContext &Ctx, uint64_t GroupId, const void *pLabelId, const CUIRect &SlotRect, bool Selected, const ColorRGBA &ActiveColor, const ColorRGBA &InactiveColor, float IndicatorInset = CAPSULE_TAB_INDICATOR_INSET);
+	ColorRGBA CapsuleTabBarLabelColor(const IUiContext &Ctx, const void *pLabelId, const CUIRect &SlotRect, bool Selected, const ColorRGBA &ActiveColor, const ColorRGBA &InactiveColor, float IndicatorInset = CAPSULE_TAB_INDICATOR_INSET);
+
 	// 直接给槽位表的重载：容器取槽位并集，激活项取 ActiveIndex（越界则只画容器）。
 	// pSlotTints 为与槽位表等长的颜色数组（可为 nullptr），alpha 为 0 表示该槽位无自定义底色。
 	inline void CapsuleTabBarChrome(const IUiContext &Ctx, uint64_t GroupId, const CUIRect *pSlots, int Count, int ActiveIndex, const SCapsuleTabBarStyle &Style, const ColorRGBA *pSlotTints = nullptr)

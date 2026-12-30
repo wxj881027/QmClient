@@ -1843,7 +1843,7 @@ int CMenus::DoButton_MenuTabInternal(CButtonContainer *pButtonContainer, const c
 
 	const ColorRGBA PreviousLabelColor = TextRender()->GetTextColor();
 	if(CapsuleTab)
-		TextRender()->TextColor(Ui()->ScaleControlAlpha(Checked ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor()));
+		TextRender()->TextColor(Ui()->ScaleControlAlpha(ui_widget::CapsuleTabBarLabelColor(TabBarUiContext(), pButtonContainer, *pRect, Checked, MenuCapsuleTabActiveLabelColor(), MenuCapsuleTabInactiveLabelColor())));
 
 	if(pCommunityIcon)
 	{
@@ -2734,7 +2734,7 @@ int CMenus::DoMenuTabV2Internal(CButtonContainer *pButtonContainer, const char *
 
 	const ColorRGBA PreviousLabelColor = TextRender()->GetTextColor();
 	if(CapsuleTab)
-		TextRender()->TextColor(Ui()->ScaleControlAlpha(Active ? MenuCapsuleTabActiveLabelColor() : MenuCapsuleTabInactiveLabelColor()));
+		TextRender()->TextColor(Ui()->ScaleControlAlpha(ui_widget::CapsuleTabBarLabelColor(TabBarUiContext(), pButtonContainer, *pRect, Active, MenuCapsuleTabActiveLabelColor(), MenuCapsuleTabInactiveLabelColor())));
 
 	if(pCommunityIcon != nullptr)
 	{
@@ -4509,6 +4509,11 @@ void CMenus::OnInit()
 	{
 		m_Popup = POPUP_LANGUAGE;
 		m_CreateDefaultFavoriteCommunities = true;
+		// 只有首次启动的新用户默认排入新手引导；升级前已有用户保持 -1，不自动弹出。
+		if(g_Config.m_QmOnboardingDone < 0)
+			g_Config.m_QmOnboardingDone = 0;
+		if(g_Config.m_QmSettingsOnboardingDone < 0)
+			g_Config.m_QmSettingsOnboardingDone = 0;
 	}
 
 	if(g_Config.m_UiPage >= PAGE_FAVORITE_COMMUNITY_1 && g_Config.m_UiPage <= PAGE_FAVORITE_COMMUNITY_5 &&
@@ -4873,8 +4878,9 @@ void CMenus::Render()
 		Screen.Margin(ui_token::panel::MARGIN, &Screen);
 	}
 
-	if(ClientState == IClient::STATE_OFFLINE && QmNewsShouldAnnounce(true, m_ShowStart, m_Popup != POPUP_NONE,
-							    str_comp(g_Config.m_QmNewsReadRelease, CLIENT_RELEASE_VERSION) != 0, GameClient()->m_QmClient.HasUnreadQmNews()))
+	UpdateQmOnboarding(ClientState);
+
+	if(ClientState == IClient::STATE_OFFLINE && !m_QmOnboardingActive && QmNewsShouldAnnounce(true, m_ShowStart, m_Popup != POPUP_NONE, str_comp(g_Config.m_QmNewsReadRelease, CLIENT_RELEASE_VERSION) != 0, GameClient()->m_QmClient.HasUnreadQmNews()))
 		ShowQmNewFeaturesPopup();
 	// 业务只请求面板，输入、父子关闭、动画与焦点由公共弹层栈管理。
 	static SPopupMenuId s_QmNewsPanel, s_QmUpdatePanel;
@@ -5348,6 +5354,8 @@ void CMenus::Render()
 		CPerfTimer StageTimer;
 		if(!GameClient()->m_GameConsole.IsActive())
 		{
+			if(ClientState == IClient::STATE_OFFLINE && m_QmOnboardingActive)
+				SubmitQmOnboardingOverlay();
 			Ui()->RenderPopupMenus();
 		}
 		LogPerfStage(Client(), "popup_menus", StageTimer.ElapsedMs());
@@ -5363,7 +5371,7 @@ void CMenus::Render()
 	}
 
 	// Handle this escape hotkey after popup menus
-	if(!m_ShowStart && ClientState == IClient::STATE_OFFLINE && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+	if(!m_ShowStart && ClientState == IClient::STATE_OFFLINE && !m_QmOnboardingActive && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
 	{
 		m_ShowStart = true;
 	}
@@ -10792,7 +10800,6 @@ void CMenus::ShowQmUpdatePopup()
 void CMenus::ShowQmNewFeaturesPopup()
 {
 	MarkMenuInteraction();
-	m_ShowBrowserGuide = false;
 	m_QmNewFeaturesScrollReset = true;
 	m_Popup = POPUP_QM_NEW_FEATURES;
 }

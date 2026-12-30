@@ -25,6 +25,41 @@ TEST(QmNewUiMenuBranches, CapsuleTabBarRowRectSpansSlotsAndGaps)
 	EXPECT_FLOAT_EQ(ui_widget::CapsuleTabBarRowRect(aSlots, 0).h, 0.0f);
 }
 
+TEST(QmNewUiMenuBranches, CapsuleTabLabelCoverageFollowsIndicatorContact)
+{
+	// 意图：页签文字激活权重只跟滑块实际几何接触走，滑块还没挨到时必须为 0。
+	const CUIRect Slot{100.0f, 10.0f, 80.0f, 24.0f};
+	ui_widget::SCapsuleTabBarIndicator Indicator;
+	Indicator.m_GroupId = 1234;
+	Indicator.m_Alpha = 1.0f;
+	Indicator.m_Valid = true;
+
+	// 还没接触：滑块右缘停在槽位左缘。
+	Indicator.m_Rect = {20.0f, 10.0f, 80.0f, 24.0f};
+	EXPECT_FLOAT_EQ(ui_widget::CapsuleTabBarLabelCoverage(Indicator, Slot), 0.0f);
+
+	// 刚接触 1px：按槽位内沿目标宽（80 - 2*2 = 76）归一化。
+	Indicator.m_Rect = {21.0f, 10.0f, 80.0f, 24.0f};
+	EXPECT_NEAR(ui_widget::CapsuleTabBarLabelCoverage(Indicator, Slot), 1.0f / 76.0f, 1e-5f);
+
+	// 完全覆盖槽位内沿即为满权重。
+	Indicator.m_Rect = {102.0f, 10.0f, 76.0f, 24.0f};
+	EXPECT_FLOAT_EQ(ui_widget::CapsuleTabBarLabelCoverage(Indicator, Slot), 1.0f);
+
+	// 半途接触是连续的中间权重，且受滑块淡入淡出透明度影响。
+	Indicator.m_Rect = {62.0f, 10.0f, 80.0f, 24.0f};
+	EXPECT_NEAR(ui_widget::CapsuleTabBarLabelCoverage(Indicator, Slot), 42.0f / 76.0f, 1e-5f);
+	Indicator.m_Alpha = 0.5f;
+	EXPECT_NEAR(ui_widget::CapsuleTabBarLabelCoverage(Indicator, Slot), 21.0f / 76.0f, 1e-5f);
+
+	// 无效滑块（尚未绘制或已淡出）不贡献激活权重。
+	Indicator.m_Valid = false;
+	EXPECT_FLOAT_EQ(ui_widget::CapsuleTabBarLabelCoverage(Indicator, Slot), 0.0f);
+	Indicator.m_Valid = true;
+	Indicator.m_Alpha = 0.0f;
+	EXPECT_FLOAT_EQ(ui_widget::CapsuleTabBarLabelCoverage(Indicator, Slot), 0.0f);
+}
+
 TEST(QmNewUiMenuBranches, CapsuleTabSlotHitTestKeepsSlotsSeparateAndToleratesVerticalSlip)
 {
 	// 意图：胶囊 Tab 的命中判定按槽位横向半开区间（相邻页签不互相抢点击），

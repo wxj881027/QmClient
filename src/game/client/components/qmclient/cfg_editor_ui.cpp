@@ -1841,18 +1841,12 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 	const float LineHeight = qm_cfg_editor::LineHeightFor(CodeSize, PixelScale);
 	State.m_CachedRowStep = RowStep;
 	State.m_PageRows = static_cast<size_t>(std::max(1.0f, std::floor(EditRect.h / RowStep)));
-	// TextRender 的字形墨迹在字框里并不对称，只按字框中心排会显得正文偏高。
-	// 让引擎直接测量代表性字形（升部 + 降部）的可见边界，再反求字框起点。
-	float VisualTop = 0.0f;
-	float VisualBottom = LineHeight;
-	STextSizeProperties InkMetrics;
-	InkMetrics.m_pVisualTop = &VisualTop;
-	InkMetrics.m_pVisualBottom = &VisualBottom;
-	TextRender()->TextWidth(CodeSize, "Ag", -1, -1.0f, 0, InkMetrics);
-
-	// 视觉行框的顶部仍从 VMargin 后开始，行号、当前行高亮和滚动都按它推进。
+	// 行原点含多行输入框的纵向内边距，与 DoEditBoxMultiLine 的 HMargin 同源；
+	// 行号、当前行高亮和滚动都按它推进。
 	const float RowOriginY = EditRect.y + ui_token::cfg_editor::EDITBOX_V_SPACING;
-	const float RowContentInsetY = qm_cfg_editor::RowContentInsetFor(RowStep, LineHeight, VisualTop, VisualBottom);
+	// 字框在行步进内居中：用「Ag」墨迹中心会把带降部的拉丁字当作整行代表，
+	// 导致数字与中文整体偏上，只有字母墨迹恰好居中。
+	const float RowContentInsetY = qm_cfg_editor::RowContentInsetFor(RowStep, LineHeight);
 	State.m_Editor.SetCaretBarCenterOffsetY(RowStep * 0.5f - RowContentInsetY);
 	// 正文排版矩形从完整行中心对应的文字顶端开始；点击命中仍使用 EditRect，
 	// 所以缩进只影响文字与光标，不会缩小整块编辑区的交互范围。
@@ -2065,7 +2059,9 @@ void CMenus::RenderSettingsBindCfgEditor(CUIRect MainView, const CBindSlot &Bind
 					continue;
 				const std::string Text = State.m_AnalyzedText.substr(Line.m_Start, Line.m_Length);
 				CTextCursor Layout;
-				Layout.SetPosition({EditRect.x, Top});
+				// 选择框按「字框 + 行距」铺满整行；先上退一个行距，下划线才会贴在
+				// 字框底部（基线）而不是掉到行高亮下沿之外。折行仍按完整行步进推进。
+				Layout.SetPosition({EditRect.x, Top - LineSpacing});
 				Layout.m_FontSize = CodeSize;
 				Layout.m_LineWidth = EditRect.w;
 				Layout.m_LineSpacing = LineSpacing;

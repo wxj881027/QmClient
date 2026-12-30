@@ -1922,6 +1922,30 @@ namespace ui_token::first_launch
 	inline constexpr float LINE_SPACING_RATIO = 0.45f;
 } // namespace ui_token::first_launch
 
+// 新手引导遮罩：聚光目标周围压暗，说明卡片按目标空间自动避让；尺寸按未缩放 UI 单位声明。
+namespace ui_token::onboarding
+{
+	inline constexpr float CARD_MAX_WIDTH = 400.0f;
+	inline constexpr float BASE_VIEWPORT_HEIGHT = 560.0f;
+	inline constexpr float MIN_UI_SCALE = 0.35f;
+	inline constexpr float VIEWPORT_MARGIN = spacing::MD;
+	inline constexpr float CARD_PADDING = spacing::LG;
+	inline constexpr float TITLE_FONT_SIZE = 20.0f;
+	inline constexpr float BODY_FONT_SIZE = 14.0f;
+	inline constexpr float SMALL_FONT_SIZE = 12.0f;
+	inline constexpr float BUTTON_HEIGHT = 32.0f;
+	inline constexpr float BUTTON_GAP = spacing::SM;
+	inline constexpr float HEADER_GAP = spacing::XS;
+	inline constexpr float TITLE_GAP = spacing::SM;
+	inline constexpr float BODY_GAP = spacing::MD;
+	inline constexpr float CARD_GAP = spacing::MD;
+	inline constexpr float TARGET_PADDING = spacing::SM;
+	inline constexpr float HIGHLIGHT_BORDER_WIDTH = 2.0f;
+	inline constexpr float CLOSE_BUTTON_SIZE = 24.0f;
+	inline constexpr float LINE_HEIGHT_RATIO = 1.3f;
+	inline constexpr float LINE_SPACING_RATIO = 0.45f;
+} // namespace ui_token::onboarding
+
 // 服务器信息页的键值行：三行信息（版本 / 游戏模式 / 延迟）与收藏 / 暴露 IP
 // 开关行共用同一套行高与行距，步长只在这里定义，调用点不再各写 15 / 18 / 2。
 // 右侧服务器筛选面板：行高、组间距与胶囊网格的度量集中在这里，

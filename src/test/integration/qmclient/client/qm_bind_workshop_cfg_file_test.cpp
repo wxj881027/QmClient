@@ -38,6 +38,7 @@ namespace
 		"+right",
 		"+showhookcoll",
 		"+weapon1",
+		"+weapon2",
 		"dummy_reset",
 		"kill",
 	};
@@ -343,8 +344,9 @@ TEST_F(CBindWorkshopCfgFileTest, DirectBindPresetsKeepNestedBindArgumentsIntact)
 		{"number_key_hdf_df", "Hammer", "3", "toggle cl_dummy 0 1"},
 		{"number_key_hdf_df", "Hammer", "mouse1", "+toggle cl_dummy_hammer 1 0"},
 		{"number_key_hdf_df", "Sync", "3", "toggle cl_dummy 0 1"},
-		{"number_key_hdf_df", "Sync", "2", "toggle cl_dummy_copy_moves 0 1"},
+		{"number_key_hdf_df", "Sync", "4", "toggle cl_dummy_copy_moves 0 1"},
 		{"number_key_hdf_df", "Sync", "mouse1", "+toggle cl_dummy_hammer 1 0"},
+		{"number_key_hdf_df", "Pistol", "mouse1", "dummy_reset;+fire;+toggle cl_dummy_hammer 1 0"},
 		{"hdf_df_no_stuck", "DF", "mouse1", "+fire; +toggle cl_dummy_hammer 1 0"},
 		{"kill_protect", "F5 disable", "mouse3", "echo 自救; say /rescue"},
 		{"kill_protect", "F6 enable", "mouse3", "echo Kill; kill"},

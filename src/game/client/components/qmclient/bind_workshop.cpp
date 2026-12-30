@@ -24,6 +24,14 @@
 
 namespace
 {
+	struct SBindCardText
+	{
+		const char *m_pId;
+		const char *m_pTitle;
+		const char *m_pDescription;
+	};
+#include "bind_workshop_site_text.inc"
+
 	std::string Lower(std::string_view Text)
 	{
 		std::string Result(Text);
@@ -105,9 +113,9 @@ namespace
 			{{"Hold", "+toggle cl_dummy_hammer 1 0", {}}});
 		Add("dummy_connect", "连接分身", "一键连接分身。", ECategory::DUMMY, CBindSlot(KEY_END, KeyModifier::NONE), false,
 			{{"Connect", "dummy_connect", {}}});
-		Add("dummy_switch", "切换分身", "本体与分身互换，可选同时切锤。", ECategory::DUMMY, CBindSlot(KEY_X, KeyModifier::NONE), false,
-			{{"Plain", "toggle cl_dummy 0 1", {}},
-				{"Switch hammer", "toggle cl_dummy 0 1; +weapon1", {}}});
+		Add("dummy_switch", "切换分身切锤", "切换本体/分身，可选同时切锤。", ECategory::DUMMY, CBindSlot(KEY_X, KeyModifier::NONE), false,
+			{{"Switch hammer", "toggle cl_dummy 0 1; +weapon1", {}},
+				{"Plain", "toggle cl_dummy 0 1", {}}});
 		Add("dummy_sync", "分身同步", "切锤并同步分身移动。", ECategory::DUMMY, CBindSlot(KEY_C, KeyModifier::NONE), false,
 			{{"Sync", "+weapon1; toggle cl_dummy_copy_moves 0 1", {}}});
 		Add("dummy_hook", "分身钩", "按住出分身钩，松开恢复。", ECategory::DUMMY, CBindSlot(KEY_H, KeyModifier::NONE), false,
@@ -130,7 +138,9 @@ namespace
 				{"Reset control", "echo 卡键全关！; +toggle cl_dummy_control 1 0; toggle cl_dummy 0 1; toggle cl_dummy 0 1", {}}});
 		Add("auto_hammer", "自动换锤", "cfg 包：分身后自动切回锤子。", ECategory::DUMMY, CBindSlot(KEY_1, KeyModifier::NONE), true,
 			{{"On", "exec 开启自动换锤.cfg", {}},
-				{"Off", "exec 关闭自动换锤.cfg", {}}});
+				{"Off", "exec 关闭自动换锤.cfg", {}}},
+			{}, EBindGrouping::ACTION_SET,
+			{CBindSlot(KEY_1, KeyModifier::NONE), CBindSlot(KEY_5, KeyModifier::NONE)});
 		Add("dummy_control", "分身控制", "cfg 包：一键开关分身控制。", ECategory::DUMMY, CBindSlot(KEY_GRAVE, KeyModifier::NONE), true,
 			{{"Toggle", "exec 开启分身控制.cfg", {}}});
 		Add("df_mode", "DF 模式", "左键双锤、右键出钩。", ECategory::FLYING, CBindSlot(KEY_E, KeyModifier::NONE), false,
@@ -143,14 +153,18 @@ namespace
 			{{"Mode", "echo 正常模式; bind mouse1 +fire; bind mouse2 +hook; cl_dummy_hammer 0", {}}});
 		Add("three_fly", "三飞模式", "左键分身锤、右键出钩。", ECategory::FLYING, CBindSlot(KEY_Y, KeyModifier::NONE), false,
 			{{"Mode", "echo 3Fly 模式; bind mouse2 \"+hook; cl_dummy_hammer 0\"; bind mouse1 \"+toggle cl_dummy_hammer 1 0\"", {}},
-				{"Reset variant", "echo 3Fly 模式; bind mouse1 \"dummy_reset; cl_dummy_hammer 1; cl_dummy_copy_moves 0\"; bind mouse2 \"dummy_reset; +hook; cl_dummy_hammer 0; cl_dummy_copy_moves 1\"", {}}});
+				{"Reset variant", "echo 3Fly 模式; bind mouse1 \"dummy_reset; cl_dummy_hammer 1; cl_dummy_copy_moves 0\"; bind mouse2 \"dummy_reset; +hook; cl_dummy_hammer 0; cl_dummy_copy_moves 1\"", {}},
+				{"Sync", "echo 3Fly 模式; bind mouse2 \"+hook; cl_dummy_control 1; +toggle cl_dummy_hook 1 0; +toggle cl_dummy_copy_moves 1 0\"; bind mouse1 \"cl_dummy_control 0; +toggle cl_dummy_hammer 1 0\"", {}},
+				{"Classic", "echo 3Fly 模式-df; bind mouse2 \"+hook; cl_dummy_control 1; +toggle cl_dummy_hook 1 0; +toggle cl_dummy_copy_moves 1 0\"; bind mouse1 \"cl_dummy_control 0; cl_dummy_copy_moves 0; +fire; +toggle cl_dummy_hammer 1 0\"; bind 切枪键 \"+prevweapon; +toggle cl_dummy_hammer 1 0\"", {}},
+				{"Sticky", "echo 3Fly 模式-df-手动开同步; bind mouse2 \"+hook\"; bind mouse1 \"+fire; +toggle cl_dummy_hammer 1 0\"; bind 切枪键 \"+prevweapon; +toggle cl_dummy_hammer 1 0\"", {}}});
 		Add("three_fly_hammer", "三飞分身锤", "侧键直接出分身锤。", ECategory::FLYING, CBindSlot(KEY_MOUSE_5, KeyModifier::NONE), false,
 			{{"Dummy hammer", "+toggle cl_dummy_control 1 0; +toggle cl_dummy_fire 1 0", {}},
 				{"With main fire", "+toggle cl_dummy_control 1 0; +toggle cl_dummy_fire 1 0; +fire", {}},
 				{"Deep fly", "dummy_reset; cl_dummy_copy_moves 0; +weapon1; +fire; +toggle cl_dummy_hammer 1 0", {}}});
-		Add("number_key_hdf_df", "数字键切飞", "数字键切锤并改写左键。", ECategory::FLYING, CBindSlot(KEY_1, KeyModifier::NONE), false,
+		Add("number_key_hdf_df", "数字键切换 hdf/df 模式", "数字键切锤并改写左键。", ECategory::FLYING, CBindSlot(KEY_1, KeyModifier::NONE), false,
 			{{"Hammer", "+weapon1;+showhookcoll; bind 3 \"toggle cl_dummy 0 1\";bind mouse1 \"+toggle cl_dummy_hammer 1 0\"", {}},
-				{"Sync", "+weapon1;cl_dummy_restore_weapon 1;toggle cl_dummy_copy_moves 0 1;bind 3 \"toggle cl_dummy 0 1\";bind mouse1 \"+toggle cl_dummy_hammer 1 0\";bind 2 \"toggle cl_dummy_copy_moves 0 1\"", {}}});
+				{"Pistol", "cl_dummy_restore_weapon 0;cl_dummy_copy_moves 0;+weapon2;bind mouse1 \"dummy_reset;+fire;+toggle cl_dummy_hammer 1 0\";bind 3 \"+weapon1;toggle cl_dummy 0 1;+weapon1;bind 3 \\\"toggle cl_dummy 0 1\\\";bind mouse1 \\\"+fire;+toggle cl_dummy_hammer 1 0\\\"\"", {}},
+				{"Sync", "+weapon1;cl_dummy_restore_weapon 1;toggle cl_dummy_copy_moves 0 1;bind 3 \"toggle cl_dummy 0 1\";bind mouse1 \"+toggle cl_dummy_hammer 1 0\";bind 4 \"toggle cl_dummy_copy_moves 0 1\"", {}}});
 		// HDF 切 DF 是「一组动作」：描述就写着两键互换，HDF 与 DF 各占一个键。
 		Add("hdf_df_no_stuck", "HDF 切 DF 不卡锤", "两键互换 HDF/DF，不卡锤。", ECategory::FLYING, CBindSlot(KEY_R, KeyModifier::NONE), false,
 			{{"HDF", "dummy_reset; cl_dummy_copy_moves 0; +nextweapon; +fire; bind mouse1 \"+weapon1; +toggle cl_dummy_hammer 1 0; bind mouse1 \\\"+toggle cl_dummy_hammer 1 0\\\"\"", {}},
@@ -159,7 +173,8 @@ namespace
 			{CBindSlot(KEY_R, KeyModifier::NONE), CBindSlot(KEY_E, KeyModifier::NONE)});
 		Add("df_hdf_switch", "切飞不卡锤", "cfg 包：长按开火也不卡锤。", ECategory::FLYING, CBindSlot(KEY_E, KeyModifier::NONE), true,
 			{{"No stuck", "exec 不卡锤_DF.cfg", {}},
-				{"Classic", "exec DF.cfg", {}}});
+				{"Classic", "exec DF.cfg", {}},
+				{"Mode", "dummy_reset; cl_dummy_copy_moves 0; +weapon1; +fire; +toggle cl_dummy_hammer 1 0; bind mouse1 \"+toggle cl_dummy_hammer 1 0\"; bind mouse2 +hook", {}}});
 		Add("shitfly", "Shitfly 模式", "cfg 包：替代 PF 与 Hookfly。", ECategory::FLYING, CBindSlot(KEY_J, KeyModifier::NONE), true,
 			{{"On", "exec Shitfly_模式_开.cfg", {}}});
 		Add("hookfly", "Hookfly 模式", "cfg 包：卡键切分身后 HF。", ECategory::FLYING, CBindSlot(KEY_C, KeyModifier::NONE), true,
@@ -200,14 +215,18 @@ namespace
 			{{"dist", "Mouse distance", 350, 1, 1000, 10}, {"sens", "Sensitivity", 66, 1, 20000, 1}});
 		Add("super_low_sens", "超级低灵敏度", "cfg 包：精度可到 0.01 度。", ECategory::AIM, CBindSlot(KEY_S, 1 << KeyModifier::ALT), true,
 			{{"On", "exec 开启超级低灵敏度.cfg", {}}});
-		Add("join_team", "加入队伍", "喊话并加入 101 队。", ECategory::SERVER, CBindSlot(KEY_0, KeyModifier::NONE), false,
-			{{"Team 101", "echo Join team; say /team 101", {}}});
+		Add("join_team", "加入队伍", "喊话并加入队伍。", ECategory::SERVER, CBindSlot(KEY_0, KeyModifier::NONE), false,
+			{{"Join Team", "echo 加入 team; say /team 999", {}},
+				{"Both", "echo 加入 team; say /team 999; toggle cl_dummy 0 1; say /team 999; toggle cl_dummy 0 1", {}}});
 		Add("practice_mode", "练习模式", "进入服务器练习模式。", ECategory::SERVER, CBindSlot(KEY_9, KeyModifier::NONE), false,
-			{{"Practice", "echo 练习模式; say /practice", {}}});
+			{{"Practice", "echo 练习模式; say /practice", {}},
+				{"Both", "echo 练习模式; say /practice; toggle cl_dummy 0 1; say /practice; toggle cl_dummy 0 1", {}}});
 		Add("rescue", "自救", "回到上次离开墙体的位置。", ECategory::SERVER, CBindSlot(KEY_Z, 1 << KeyModifier::CTRL), false,
-			{{"Rescue", "echo 自救; say /rescue", {}}});
+			{{"Rescue", "echo 自救; say /rescue", {}},
+				{"Both", "echo 自救; say /rescue; toggle cl_dummy 0 1; say /rescue; toggle cl_dummy 0 1", {}}});
 		Add("lasttp", "回溯", "回到上一次传送的位置。", ECategory::SERVER, CBindSlot(KEY_P, KeyModifier::NONE), false,
-			{{"Last teleport", "echo 回溯; say /lasttp", {}}});
+			{{"Last teleport", "echo 回溯; say /lasttp", {}},
+				{"Both", "echo 回溯; say /lasttp; toggle cl_dummy 0 1; say /lasttp; toggle cl_dummy 0 1", {}}});
 		Add("teleport", "传送", "传送到视角中心。", ECategory::SERVER, CBindSlot(KEY_8, KeyModifier::NONE), false,
 			{{"Teleport", "echo 传送; say /tp", {}}});
 		Add("teleport_cursor", "传送到光标", "传送到鼠标光标处，Kog 常用。", ECategory::SERVER, CBindSlot(KEY_8, KeyModifier::NONE), false,
@@ -218,8 +237,16 @@ namespace
 			{{"Invincible", "say /invincible", {}}});
 		Add("team0_mode", "Team 0 模式", "队员自杀不再全队阵亡。", ECategory::SERVER, CBindSlot(KEY_I, KeyModifier::NONE), false,
 			{{"Team 0", "say /team0mode", {}}});
+		Add("dummy_spec", "分身spec", "本体控制分身旁观。", ECategory::SERVER, CBindSlot(KEY_UNKNOWN, KeyModifier::NONE), false,
+			{{"Spec", "toggle cl_dummy 0 1;say /spec;toggle cl_dummy 0 1", {}}});
 		Add("unsolo", "出单人模式", "快速离开 solo 区域。", ECategory::SERVER, CBindSlot(KEY_I, KeyModifier::NONE), false,
-			{{"Unsolo", "say /unsolo", {}}});
+			{{"Unsolo", "say /unsolo", {}},
+				{"Both", "say /unsolo; toggle cl_dummy 0 1; say /unsolo; toggle cl_dummy 0 1", {}}});
+		Add("solo_mode", "solo模式", "一键进出 solo 模式。", ECategory::SERVER, CBindSlot(KEY_F8, KeyModifier::NONE), false,
+			{{"On", "toggle cl_dummy 0 1;say /team 999;say /lock;toggle cl_dummy 0 1;say /team 888;say /lock", {}},
+				{"Off", "say /team 0;toggle cl_dummy 0 1;say /team 0;toggle cl_dummy 0 1", {}}},
+			{}, EBindGrouping::ACTION_SET,
+			{CBindSlot(KEY_F8, KeyModifier::NONE), CBindSlot(KEY_F9, KeyModifier::NONE)});
 		// Q 是原生 +bindwheel / say /spec，V 在 DDRace 下是 say /info：都用 ALT 组合避开。
 		Add("pause_spec", "旁观模式", "暂停或消失后旁观他人。", ECategory::SERVER, CBindSlot(KEY_Q, 1 << KeyModifier::ALT), false,
 			{{"Pause", "say /pause", {}},
@@ -231,9 +258,10 @@ namespace
 			{{"Ninja", "say /ninjajetpack", {}}});
 		Add("default_zoom", "恢复默认视野", "把视野改回 11。", ECategory::CAMERA, CBindSlot(KEY_MINUS, KeyModifier::NONE), false,
 			{{"Zoom 11", "zoom 11", {}}});
+		Add("fast_zoom", "快速视野", "按键切换视野大小。", ECategory::CAMERA, CBindSlot(KEY_EQUALS, KeyModifier::NONE), false,
+			{{"Default zoom toggle", "toggle cl_default_zoom 5 10; zoom", {}}});
 		Add("zoom_hold", "按住缩放", "按住拉远，松开还原。", ECategory::CAMERA, CBindSlot(KEY_UNKNOWN, KeyModifier::NONE), false,
-			{{"Hold", "+toggle zoom 1 0", {}},
-				{"Default zoom toggle", "toggle cl_default_zoom 5 10; zoom", {}}});
+			{{"Hold", "+toggle zoom 1 0", {}}});
 		Add("mouse_fast_zoom", "滚轮快速缩放", "滚轮上恢复、下缩小。", ECategory::CAMERA, CBindSlot(KEY_MOUSE_WHEEL_UP, KeyModifier::NONE), false,
 			{{"Wheel up", "zoom 11", {}},
 				{"Wheel down", "zoom 5", {}}},
@@ -264,6 +292,19 @@ namespace
 			{{"Hide AFK", "cl_afk_emote 0", {}}});
 		Add("team_ready", "队伍就绪", "在队伍频道发送 ready。", ECategory::UTILITY, CBindSlot(KEY_UNKNOWN, KeyModifier::NONE), false,
 			{{"Ready", "say_team /ready", {}}});
+		// 站点同步的标题与说明集中在生成表里，避免改 API 文案时反复动预设逻辑。
+		for(SPreset &Preset : vPresets)
+		{
+			for(const SBindCardText &Text : s_aBindCardText)
+			{
+				if(Preset.m_Id == Text.m_pId)
+				{
+					Preset.m_pTitle = Text.m_pTitle;
+					Preset.m_pDescription = Text.m_pDescription;
+					break;
+				}
+			}
+		}
 		return vPresets;
 	}
 
@@ -591,6 +632,120 @@ namespace qm_bind_workshop
 			Command.replace(Pos, 2, std::to_string(aValues[Index]));
 		}
 		return Command;
+	}
+
+	namespace
+	{
+		std::string_view TrimView(std::string_view Text)
+		{
+			while(!Text.empty() && (Text.front() == ' ' || Text.front() == '\t' || Text.front() == '\r'))
+				Text.remove_prefix(1);
+			while(!Text.empty() && (Text.back() == ' ' || Text.back() == '\t' || Text.back() == '\r'))
+				Text.remove_suffix(1);
+			return Text;
+		}
+
+		bool ParseVariantMarker(std::string &rLine, int &rVariant)
+		{
+			constexpr std::string_view s_Open = "【";
+			constexpr std::string_view s_Scheme = "方案";
+			constexpr std::string_view s_Close = "】";
+			const size_t Pos = rLine.find(s_Open);
+			if(Pos == std::string::npos)
+				return false;
+			size_t Cursor = Pos + s_Open.size();
+			auto SkipSpaces = [&rLine, &Cursor]() {
+				while(Cursor < rLine.size() && (rLine[Cursor] == ' ' || rLine[Cursor] == '\t'))
+					++Cursor;
+			};
+			SkipSpaces();
+			if(rLine.compare(Cursor, s_Scheme.size(), s_Scheme) != 0)
+				return false;
+			Cursor += s_Scheme.size();
+			SkipSpaces();
+			int Value = 0;
+			bool HasDigit = false;
+			while(Cursor < rLine.size() && rLine[Cursor] >= '0' && rLine[Cursor] <= '9')
+			{
+				Value = Value * 10 + (rLine[Cursor] - '0');
+				HasDigit = true;
+				++Cursor;
+			}
+			if(!HasDigit)
+				return false;
+			SkipSpaces();
+			if(rLine.compare(Cursor, s_Close.size(), s_Close) != 0)
+				return false;
+			Cursor += s_Close.size();
+			while(Cursor < rLine.size() && (rLine[Cursor] == ' ' || rLine[Cursor] == '\t'))
+				++Cursor;
+			rLine.erase(Pos, Cursor - Pos);
+			rVariant = Value;
+			return true;
+		}
+
+		std::string CleanDescriptionLine(std::string_view Line)
+		{
+			std::string Clean;
+			Clean.reserve(Line.size());
+			for(size_t Index = 0; Index < Line.size();)
+			{
+				if(Line.substr(Index, 2) == "**")
+				{
+					Index += 2;
+					continue;
+				}
+				if(Line[Index] == '`')
+				{
+					++Index;
+					continue;
+				}
+				Clean.push_back(Line[Index]);
+				++Index;
+			}
+			return Clean;
+		}
+	} // namespace
+
+	std::string FormatPresetDescription(std::string_view Description, size_t VariantIndex)
+	{
+		if(Description.empty())
+			return {};
+		const int WantedVariant = static_cast<int>(VariantIndex) + 1;
+		std::string Result;
+		size_t Start = 0;
+		while(Start <= Description.size())
+		{
+			const size_t End = Description.find('\n', Start);
+			std::string_view Line = Description.substr(Start, End == std::string_view::npos ? std::string_view::npos : End - Start);
+			Line = TrimView(Line);
+			if(!Line.empty())
+			{
+				std::string LineBuffer(Line);
+				int Marker = 0;
+				const bool HasMarker = ParseVariantMarker(LineBuffer, Marker);
+				if(HasMarker && Marker != WantedVariant)
+				{
+					if(End == std::string_view::npos)
+						break;
+					Start = End + 1;
+					continue;
+				}
+				const std::string_view Cleaned = TrimView(LineBuffer);
+				if(!Cleaned.empty())
+				{
+					if(!Result.empty())
+						Result.push_back('\n');
+					Result += CleanDescriptionLine(Cleaned);
+				}
+			}
+			if(End == std::string_view::npos)
+				break;
+			Start = End + 1;
+		}
+		if(Result.empty())
+			return CleanDescriptionLine(TrimView(Description));
+		return Result;
 	}
 
 	bool VariantRequiresCfg(const SVariant &Variant)

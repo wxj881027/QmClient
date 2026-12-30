@@ -1109,8 +1109,7 @@ TEST_F(CServerBrowserStateTest, FollowedClansAreSortedByOnlineCountAndKeepEmptyC
 	m_Friends.AddFriend("", "Beta");
 	m_Friends.AddFriend("", "alpha");
 	m_Friends.AddFriend("", "Crowded");
-	AddServer("127.0.0.1:8303", "First", 4, 4, {
-		Client("FirstMember", "Crowded"), Client("Lowercase", "crowded"), Client("AlphaTee", "alpha"), Client("BetaTee", "Beta")});
+	AddServer("127.0.0.1:8303", "First", 4, 4, {Client("FirstMember", "Crowded"), Client("Lowercase", "crowded"), Client("AlphaTee", "alpha"), Client("BetaTee", "Beta")});
 	AddServer("127.0.0.1:8304", "Second", 1, 1, {Client("SecondMember", "Crowded")});
 	CQmBrowserFriendList List;
 	ASSERT_TRUE(List.Update(m_Friends, m_Browser, false));

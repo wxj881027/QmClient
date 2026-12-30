@@ -268,8 +268,9 @@ void CQmMapTagsPanel::Render(CGameClient *pGameClient, CUIRect View)
 				break;
 			const CUIRect Cell{X, Y, Width, ChipHeight};
 			auto &Button = m_TagButtons[Tag.m_Id];
-			const bool Enabled = Snapshot.m_Eligible && !Tag.m_Voted && !Tags.Busy();
-			if(DoTagChip(&Button, Cell, aLabel, Enabled ? 1.0f : 0.6f, Enabled, Tag.m_Text.c_str()))
+			// 写入中的忙碌态只挡点击，不跟着改透明度：否则一颗标签提交时整排云端标签会一起暗一下。
+			const bool Eligible = Snapshot.m_Eligible && !Tag.m_Voted;
+			if(DoTagChip(&Button, Cell, aLabel, Eligible ? 1.0f : 0.6f, Eligible, Tag.m_Text.c_str()) && !Tags.Busy())
 				Tags.Submit(pGameClient->Http(), Tag.m_Text.c_str());
 			X += Width + Gap;
 		}

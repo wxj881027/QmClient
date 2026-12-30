@@ -68,6 +68,7 @@
 #include <game/client/components/qmclient/map_vote_difficulty.h>
 #include <game/client/components/qmclient/media_paths.h>
 #include <game/client/components/qmclient/menu_hit_regions.h>
+#include <game/client/components/qmclient/onboarding_ui.h>
 #include <game/client/components/qmclient/online_replay_player.h>
 #include <game/client/components/qmclient/pose_map.h>
 #include <game/client/components/qmclient/qm_map_upload.h>
@@ -2989,7 +2990,13 @@ public:
 	// 启动赞助提醒（灵动岛）的两段式状态（掉落/展开进度 + 停留倒计时）。
 	qm_island::SNoticeState m_QmSponsorNudgeNotice;
 	bool m_QmNewFeaturesScrollReset = true;
-	bool m_ShowBrowserGuide = false;
+	qm_onboarding::SAnchors m_QmOnboardingAnchors;
+	bool m_QmOnboardingActive = false;
+	int m_QmOnboardingTour = 0;
+	int m_QmOnboardingStep = 0;
+	qm_onboarding::SAnimState m_QmOnboardingAnim;
+	void QmOnboardingResetAnchors() { m_QmOnboardingAnchors.Reset(); }
+	void QmOnboardingSetAnchor(int Target, const CUIRect &Rect) { m_QmOnboardingAnchors.Set(Target, Rect); }
 	bool m_QmUpdateScrollReset = true;
 	int m_QmUpdatePopupState = -1;
 	int m_TClientSettingsTab = 0;
@@ -3098,6 +3105,10 @@ public:
 	void RenderQmNewFeaturesPopup(CUIRect Screen);
 	void RenderQmUpdatePopup(CUIRect Screen);
 	void RenderQmFirstLaunchPopup(CUIRect Screen);
+	void StartQmOnboarding(int Tour = qm_onboarding::TOUR_MAIN);
+	void UpdateQmOnboarding(int ClientState);
+	void SubmitQmOnboardingOverlay();
+	void RenderQmOnboardingOverlay(CUIRect View, bool Active);
 	void ShowQmUpdatePopup();
 	void LoadSettingsRuntimeCacheMetadata();
 	void SaveSettingsRuntimeCacheMetadata();

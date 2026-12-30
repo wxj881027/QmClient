@@ -738,6 +738,9 @@ void CMenus::OpenMapPreviewPopup(const CServerInfo *pItem)
 	m_MapPreviewPanel.Open(ui_widget::ControlContext(Ui()), &m_MapPreviewPopupContext, Target);
 }
 
+// 可见行索引按排序位记录，列表与状态卡共用。
+static std::vector<int> s_vVisibleServerIndices;
+
 void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated)
 {
 	static CListBox s_ListBox;
@@ -1455,7 +1458,6 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			m_MapDifficultyCatalog.RequestAxiomDifficulty(Server, *Http(), GameClient()->m_QmAxiomScores.OpenApiBudget(), g_Config.m_QmAxiomApiKey, Now);
 		}
 	};
-	static std::vector<int> s_vVisibleServerIndices;
 	static uint64_t s_VisibleSortedRevision = ~0ull;
 	static uint64_t s_VisibleCatalogRevision = ~0ull;
 	static std::set<std::string> s_VisibleFavoriteMaps;
@@ -2378,6 +2380,7 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 
 	const CUIRect QuickSearch = Layout.m_SearchInput;
 	const CUIRect QuickExclude = Layout.m_ExcludeInput;
+	QmOnboardingSetAnchor(qm_onboarding::TARGET_BROWSER_SEARCH, QuickSearch);
 
 	// render quick search
 	{
@@ -2391,7 +2394,7 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 		static char s_aTooltipText[64];
 		str_format(s_aTooltipText, sizeof(s_aTooltipText), "%s: \"solo; nameless tee; kobra 2\"", Localize("Example of usage"));
 		GameClient()->m_Tooltips.DoToolTip(&FilterInput, &QuickSearch, s_aTooltipText);
-		if(!Ui()->IsPopupOpen() && Input()->KeyPress(KEY_F) && Input()->ModifierIsPressed())
+		if(!Ui()->IsPopupOpen() && !m_QmOnboardingActive && Input()->KeyPress(KEY_F) && Input()->ModifierIsPressed())
 		{
 			Ui()->SetActiveItem(&FilterInput);
 			FilterInput.SelectAll();
@@ -2421,7 +2424,7 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 		static char s_aTooltipText[64];
 		str_format(s_aTooltipText, sizeof(s_aTooltipText), "%s: \"CHN; [A]\"", Localize("Example of usage"));
 		GameClient()->m_Tooltips.DoToolTip(&ExcludeInput, &QuickExclude, s_aTooltipText);
-		if(!Ui()->IsPopupOpen() && Input()->KeyPress(KEY_X) && Input()->ShiftIsPressed() && Input()->ModifierIsPressed())
+		if(!Ui()->IsPopupOpen() && !m_QmOnboardingActive && Input()->KeyPress(KEY_X) && Input()->ShiftIsPressed() && Input()->ModifierIsPressed())
 		{
 			Ui()->SetActiveItem(&ExcludeInput);
 			ExcludeInput.SelectAll();
@@ -2455,10 +2458,23 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 			str_format(aBuf, sizeof(aBuf), Localize("%d of %d server"), m_BrowserVisibleServerCount, ServerBrowser()->NumServers());
 		Ui()->DoLabel(&ServersOnline, aBuf, 12.0f, TEXTALIGN_MR, Props);
 
+		// 「梦」人数由分布推送更新，不触发可见索引重建，按当前可见索引实时求和。
+		int VisibleQmClients = 0;
+		for(const int SortedIndex : s_vVisibleServerIndices)
+		{
+			const CServerInfo *pServer = ServerBrowser()->SortedGet(SortedIndex);
+			if(pServer != nullptr)
+				VisibleQmClients += pServer->m_QmClientCount;
+		}
+		char aQmClientsLabel[48];
+		const int QmClientsLabelBytes = str_format(aQmClientsLabel, sizeof(aQmClientsLabel), "%d 梦", VisibleQmClients);
+		char aPlayersLabel[64];
 		if(m_BrowserVisiblePlayerCount != 1)
-			str_format(aBuf, sizeof(aBuf), Localize("%d players"), m_BrowserVisiblePlayerCount);
+			str_format(aPlayersLabel, sizeof(aPlayersLabel), Localize("%d players"), m_BrowserVisiblePlayerCount);
 		else
-			str_format(aBuf, sizeof(aBuf), Localize("%d player"), m_BrowserVisiblePlayerCount);
+			str_format(aPlayersLabel, sizeof(aPlayersLabel), Localize("%d player"), m_BrowserVisiblePlayerCount);
+		str_format(aBuf, sizeof(aBuf), "%s · %s", aQmClientsLabel, aPlayersLabel);
+		Props.m_vColorSplits.emplace_back(0, QmClientsLabelBytes, gs_QmClientCountColor);
 		Ui()->DoLabel(&PlayersOnline, aBuf, 12.0f, TEXTALIGN_MR, Props);
 	}
 
@@ -2521,7 +2537,7 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 			Props.m_Color = ui_token::color::SUCCESS.WithAlpha(0.5f);
 
 			static CButtonContainer s_ConnectButton;
-			if(Ui()->DoButton_Menu(m_ConnectButton, &s_ConnectButton, ConnectLabelFunc, &ButtonConnect, Props) || WasListboxItemActivated || (ServerBrowserShouldConnectOnEnter(Ui()->IsPopupOpen(), TextInputWasActive) && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
+			if(Ui()->DoButton_Menu(m_ConnectButton, &s_ConnectButton, ConnectLabelFunc, &ButtonConnect, Props) || WasListboxItemActivated || (!m_QmOnboardingActive && ServerBrowserShouldConnectOnEnter(Ui()->IsPopupOpen(), TextInputWasActive) && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
 			{
 				Connect(g_Config.m_UiServerAddress);
 			}
@@ -6312,7 +6328,7 @@ void CMenus::RenderServerbrowserTabBar(CUIRect TabBar)
 	FriendsTabButton.VSplitLeft(3.0f, nullptr, &FriendsTabButton);
 	FriendsTabButton.VSplitRight(3.0f, &FriendsTabButton, nullptr);
 
-	if(!Ui()->IsPopupOpen() && Ui()->ConsumeHotkey(CUi::HOTKEY_TAB))
+	if(!Ui()->IsPopupOpen() && !m_QmOnboardingActive && Ui()->ConsumeHotkey(CUi::HOTKEY_TAB))
 	{
 		const int Direction = Input()->ShiftIsPressed() ? -1 : 1;
 		g_Config.m_UiToolboxPage = (g_Config.m_UiToolboxPage + NUM_UI_TOOLBOX_PAGES + Direction) % NUM_UI_TOOLBOX_PAGES;
@@ -6372,6 +6388,7 @@ void CMenus::RenderServerbrowserToolBox(CUIRect ToolBox)
 void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 {
 	m_SelectedServerIndex = -1;
+	QmOnboardingResetAnchors();
 	// 关注区先处理提交并消费 Enter。输入框失焦后仍用本帧开始时的焦点阻止连接。
 	const bool TextInputWasActive = CLineInput::GetActiveInput() != nullptr;
 	// 社区卡片与好友分类共用同一条 0.15s 本地缓动：只有交互趟推进状态，
@@ -6486,6 +6503,8 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 	const CUIRect ServerListBase = PanelLayout.m_ListContent;
 	const CUIRect StatusBox = PanelLayout.m_StatusViewport;
 	const CUIRect ToolBoxBase = PanelLayout.m_ToolboxContent;
+	QmOnboardingSetAnchor(qm_onboarding::TARGET_BROWSER_LIST, ServerListBase);
+	QmOnboardingSetAnchor(qm_onboarding::TARGET_BROWSER_FILTERS, ToolBoxBase);
 	// 内容按方向偏移归位，列表自身再叠整列淡入。
 	const float TransitionStrength = PageTransitionStrength;
 	const bool TransitionActive = PageTransitionActive;

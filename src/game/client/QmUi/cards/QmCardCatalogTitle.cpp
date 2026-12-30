@@ -405,10 +405,10 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			s_apChatStyleNames = {Localize("Normal"), Localize("Platinum highlight"), Localize("Fluid")};
 			s_ChatStyleState.m_SelectionPopupContext.m_pScrollRegion = &s_ChatStyleScroll;
 			CUi::SDropDownProperties ChatStyleProperties;
-			ChatStyleProperties.m_Enabled = !Auth.TitleBusy() && !pMenus->GameClient()->m_GameConsole.IsActive();
+			ChatStyleProperties.m_Enabled = !pMenus->GameClient()->m_GameConsole.IsActive();
 			ChatStyleProperties.m_FontSize = BodySize;
 			const int ChatStyle = pMenus->DoSettingsDropDown(&ChatStyleControl, g_Config.m_QmSponsorChatStyle, s_apChatStyleNames.data(), s_apChatStyleNames.size(), s_ChatStyleState, ChatStyleProperties, &g_Config.m_QmSponsorChatStyle, nullptr, &Row);
-			if(!ReadOnly && ChatStyleProperties.m_Enabled)
+			if(!ReadOnly && !Auth.TitleBusy() && ChatStyleProperties.m_Enabled)
 				g_Config.m_QmSponsorChatStyle = ChatStyle;
 			Hint(&g_Config.m_QmSponsorChatStyle, Row, Localize("Saved with your title and shared with other QmClient players."));
 		});
@@ -479,9 +479,10 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 				State.m_SelectionPopupContext.m_pScrollRegion = &Scroll;
 				CUi::SDropDownProperties Properties;
 				Properties.m_FontSize = BodySize;
-				Properties.m_Enabled = !Auth.TitleBusy() && !pMenus->GameClient()->m_GameConsole.IsActive();
+				// 请求进行中不禁用控件：禁用会闪一下，保存结果改用 Toast 反馈。
+				Properties.m_Enabled = !pMenus->GameClient()->m_GameConsole.IsActive();
 				const int Selected = pMenus->DoSettingsDropDown(&Control, Value, Names.data(), Names.size(), State, Properties, pConfig, nullptr, &Row);
-				return Flow.Input() && !ReadOnly && Selected >= 0 ? Selected : Value;
+				return Flow.Input() && !ReadOnly && !Auth.TitleBusy() && Selected >= 0 ? Selected : Value;
 			};
 			RowAction("title-badge-style", [&](CUIRect Row) {
 				static CUi::SDropDownState s_State;
@@ -610,10 +611,10 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			ChatPreviewLabel.VSplitRight(Metrics.m_ButtonHeight, &ChatPreviewLabel, &PreviewSaveRect);
 			ChatPreviewLabel.VSplitRight(LineSpacing, &ChatPreviewLabel, nullptr);
 			static CButtonContainer s_SaveButton, s_RefreshButton;
-			const bool CanSave = !Auth.TitleBusy();
-			if(PreviewButton(s_SaveButton, EQmIcon::CHECK, "\xEE\x86\x82", PreviewSaveRect, CanSave, Localize("Save")))
+			// 保存/刷新期间不切换禁用外观，避免整排控件闪一下；重复点击由请求层忽略。
+			if(PreviewButton(s_SaveButton, EQmIcon::CHECK, "\xEE\x86\x82", PreviewSaveRect, true, Localize("Save")))
 				Auth.SaveTitleProfile(Draft.m_Title.GetString(), Draft.m_Name.GetString(), Auth.TitleProfileStyle(), static_cast<EQmSponsorChatStyle>(g_Config.m_QmSponsorChatStyle), QmTitleDraftAppearance());
-			if(PreviewButton(s_RefreshButton, EQmIcon::ARROW_ROTATE_RIGHT, "\xEE\x80\xB6", PreviewRefreshRect, Auth.CanRefreshTitleProfile(), Localize("Refresh")))
+			if(PreviewButton(s_RefreshButton, EQmIcon::ARROW_ROTATE_RIGHT, "\xEE\x80\xB6", PreviewRefreshRect, true, Localize("Refresh")))
 				Auth.RefreshTitleProfile();
 		}
 		if(HasChatPreview && Flow.Drawing() && !pMenus->Ui()->DrawingSuppressed())

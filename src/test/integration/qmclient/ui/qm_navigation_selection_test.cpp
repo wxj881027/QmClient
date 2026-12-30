@@ -58,12 +58,24 @@ namespace
 			return *static_cast<qm_ui_test::CRealUiTestGraphics *>(m_Ui.Graphics());
 		}
 
-		int Draw()
+		IUiContext Context()
 		{
-			Graphics().m_vRoundedSubmissions.clear();
 			IUiContext Ctx;
 			Ctx.m_pUi = &m_Ui;
 			Ctx.m_pAnim = &m_Animation;
+			return Ctx;
+		}
+
+		ColorRGBA LabelColor(int Slot, bool Selected, const ColorRGBA &ActiveColor, const ColorRGBA &InactiveColor)
+		{
+			const IUiContext Ctx = Context();
+			return ui_widget::CapsuleTabBarLabelColor(Ctx, ui_widget::CapsuleTabBarIndicatorFor(1234), &m_aSlots[Slot], m_aSlots[Slot], Selected, ActiveColor, InactiveColor);
+		}
+
+		int Draw()
+		{
+			Graphics().m_vRoundedSubmissions.clear();
+			const IUiContext Ctx = Context();
 			m_Selected = ui_widget::CapsuleTabBar(Ctx, 1234, m_aSlots.data(), static_cast<int>(m_aSlots.size()), m_Selected, m_Style);
 			return m_Selected;
 		}
@@ -98,6 +110,43 @@ TEST_F(QmNavigationSelection, PressReturnsNewSelectionAndStartsIndicatorOnTheSam
 	const float MovingX = Graphics().m_vRoundedSubmissions.back().m_Rect.x;
 	EXPECT_GT(MovingX, InitialX);
 	EXPECT_LT(MovingX, m_aSlots[1].x + m_Style.m_IndicatorInset);
+}
+
+TEST_F(QmNavigationSelection, LabelColorWaitsForIndicatorContactInsteadOfSelectionImmediately)
+{
+	const ColorRGBA ActiveColor(0.0f, 0.0f, 0.0f, 1.0f);
+	const ColorRGBA InactiveColor(1.0f, 1.0f, 1.0f, 1.0f);
+	ASSERT_EQ(Draw(), 0);
+	// 初始滑块就压在槽 0：只有它按接触满激活。
+	EXPECT_LT(LabelColor(0, true, ActiveColor, InactiveColor).r, 0.02f);
+	EXPECT_GT(LabelColor(1, false, ActiveColor, InactiveColor).r, 0.98f);
+
+	Frame(SlotCenter(1), true);
+	ASSERT_EQ(Draw(), 1);
+	// 按下当帧选中下标已切到 1，但滑块还停在槽 0：新页签文字不能提前变黑。
+	const ColorRGBA NewLabelOnPress = LabelColor(1, true, ActiveColor, InactiveColor);
+	EXPECT_GT(NewLabelOnPress.r, 0.98f);
+	EXPECT_LT(LabelColor(0, false, ActiveColor, InactiveColor).r, 0.02f);
+
+	// 滑块滑向新页签：中途经过中间色，抵达后才完全激活。
+	bool SawTransition = false;
+	float LastNewRed = NewLabelOnPress.r;
+	for(int FrameIndex = 0; FrameIndex < 120; ++FrameIndex)
+	{
+		Frame(SlotCenter(1), false);
+		Draw();
+		const float NewRed = LabelColor(1, true, ActiveColor, InactiveColor).r;
+		// 真实绘制中两个页签每帧都会取色，旧页签才能同步淡回未选中色。
+		LabelColor(0, false, ActiveColor, InactiveColor);
+		if(NewRed < 0.9f && NewRed > 0.1f)
+			SawTransition = true;
+		EXPECT_LE(NewRed, LastNewRed + 0.01f);
+		LastNewRed = NewRed;
+	}
+	EXPECT_TRUE(SawTransition);
+	EXPECT_LT(LastNewRed, 0.05f);
+	// 滑块离开后旧页签文字回到未选中色。
+	EXPECT_GT(LabelColor(0, false, ActiveColor, InactiveColor).r, 0.95f);
 }
 
 TEST_F(QmNavigationSelection, HoldingMouseWhileDraggingAcrossTabsKeepsPressedSelection)
