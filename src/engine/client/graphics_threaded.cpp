@@ -35,6 +35,7 @@
 #endif
 
 #include <cinttypes>
+#include <cmath>
 #include <limits>
 #include <new>
 #include <stdexcept>
@@ -2637,13 +2638,21 @@ void CGraphics_Threaded::QuadsDrawTrail(const SMaterialTrail &Trail)
 		if(Clip.Excludes(Projection, Trail.m_Center - Trail.m_Delta * 0.5f, Half))
 			return;
 	}
+	// 只在主屏普通透明混合下剔除。保留 HUD 捕获、离屏目标和覆盖写入的全部几何。
+	const bool DiscardTransparent = !m_pHudCapture && !m_In3DPass && !m_ActiveRenderTarget.IsValid() && m_State.m_BlendMode == EBlendMode::ALPHA &&
+					Trail.m_Alpha >= 0.f && Trail.m_Alpha <= 1.f && Trail.m_Weight >= 0.f && Trail.m_Weight <= 1.f &&
+					Trail.m_Tint.a >= 0.f && Trail.m_Tint.a <= 1.f &&
+					std::isfinite(Trail.m_Tint.r) && std::isfinite(Trail.m_Tint.g) && std::isfinite(Trail.m_Tint.b);
 	const auto [pData, Selector] = Trail.m_Steps <= 16 ? BeginMaterialInstance({1, {}}, Trail.m_Steps, Projection) : SMaterialInstance{};
 	if(!pData)
-		return IGraphics::QuadsDrawTrail(Trail);
+	{
+		// 超长拖影也可能逐个样本交回 GPU。仅当设备不用材质网格时才能按 CPU 量化结果剔除。
+		return DrawTrailSamples(Trail, DiscardTransparent && !m_MaterialGridVectors);
+	}
 	pData[0] = vec4(Trail.m_Center.x, Trail.m_Center.y, Trail.m_Size.x, Trail.m_Size.y);
 	pData[1] = vec4(Trail.m_Delta.x, Trail.m_Delta.y, Trail.m_Angle, Trail.m_Rotation);
 	pData[2] = vec4(Trail.m_Tint.r, Trail.m_Tint.g, Trail.m_Tint.b, Trail.m_Tint.a);
-	pData[3] = vec4(Trail.m_Alpha, Trail.m_Weight, 0, Selector);
+	pData[3] = vec4(Trail.m_Alpha, Trail.m_Weight, DiscardTransparent ? 1.f : 0.f, Selector);
 }
 
 CGraphics_Threaded::SMaterialInstance CGraphics_Threaded::BeginMaterialInstance(const SMaterialSamples &Samples, unsigned TrailSteps, const vec4 &Projection)

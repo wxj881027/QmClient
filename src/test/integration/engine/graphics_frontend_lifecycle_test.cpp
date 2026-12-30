@@ -2473,10 +2473,29 @@ TEST_F(CGraphicsFrontendTest, MaterialTrailsUploadOneMotionPerSpriteAndPreserveS
 	const std::array<ColorRGBA, 4> aColors{};
 	Graphics.QuadsDrawMaterial({{0, 0}, {1, 0}, {0, 1}, 1, {1, aColors}});
 	Graphics.QuadsEnd();
+	// 同一条低透明度拖影在覆盖、叠加和深度目标上都必须保留原样本。
+	Trail.m_Steps = 13;
+	Trail.m_Weight = 0.001f;
+	const auto Draw = [&] {
+		Graphics.QuadsBegin();
+		Graphics.QuadsDrawTrail(Trail);
+		Graphics.QuadsEnd();
+	};
+	Graphics.BlendNone();
+	Draw();
+	Graphics.BlendAdditive();
+	Draw();
+	Graphics.BlendNormal();
+	auto Target = Graphics.CreateRenderTargetWithDepth(128, 64);
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA(0, 0, 0, 0)));
+	Draw();
+	Graphics.EndRenderTarget();
+	Draw();
+	Graphics.DestroyRenderTarget(&Target);
 	m_pGraphics->Swap();
 
 	const auto vDraws = Submitted<TDraw>();
-	ASSERT_EQ(vDraws.size(), 4u);
+	ASSERT_EQ(vDraws.size(), 8u);
 	for(const auto *pDraw : vDraws)
 		ASSERT_NE(pDraw->m_pBatch, nullptr);
 	const auto &First = *vDraws[0]->m_pBatch;
@@ -2488,12 +2507,19 @@ TEST_F(CGraphicsFrontendTest, MaterialTrailsUploadOneMotionPerSpriteAndPreserveS
 	EXPECT_EQ(First.m_pGridData[2], vec4(7, 9, 8, -2));
 	EXPECT_EQ(First.m_pGridData[3], vec4(-2, 6, 0.5f, 1.5f));
 	EXPECT_EQ(First.m_pGridData[4], vec4(1, 0, 0, 0.9f));
-	EXPECT_EQ(First.m_pGridData[5], vec4(0.4f, 0.25f, 0, 0));
+	EXPECT_EQ(First.m_pGridData[5], vec4(0.4f, 0.25f, 1, 0));
 	EXPECT_EQ(First.m_pGridData[6], vec4(12, 9, 8, -2));
 	EXPECT_EQ(First.m_pGridData[8], vec4(0, 0, 1, 0.3f));
 	EXPECT_EQ(vDraws[1]->m_pBatch->GridInstanceCount(), 3u);
 	EXPECT_EQ(vDraws[2]->m_pBatch->GridInstanceCount(), 4u);
 	EXPECT_EQ(vDraws[3]->m_pBatch->m_TrailSteps, 0u);
+	for(size_t i = 4; i < vDraws.size(); ++i)
+	{
+		const auto &Batch = *vDraws[i]->m_pBatch;
+		ASSERT_TRUE(Batch.ValidGrid(11));
+		EXPECT_EQ(Batch.GridInstanceCount(), 13u);
+		EXPECT_EQ(Batch.m_pGridData[5], vec4(0.4f, 0.001f, i == 7 ? 1.f : 0.f, 0));
+	}
 }
 
 TEST_F(CGraphicsFrontendTest, MixedUnitSpritesShareProjectionKeepPackedColorsAndSplitWithoutReordering)
@@ -2574,14 +2600,32 @@ TEST_F(CGraphicsFrontendTest, MaterialTrailFallbackBlendsFromFarthestToNearestWi
 	COwnedImage Atlas(MakePixel());
 	const auto Texture = Graphics.LoadTextureRaw(Atlas.Image(), 0);
 	ASSERT_TRUE(Texture.IsValid());
+	Graphics.MapScreen(0, 0, 128, 64);
 	Graphics.TextureSet(Texture);
 	Graphics.QuadsBegin();
 	Graphics.QuadsDrawTrail({{20, 10}, {8, -2}, {8, 4}, 0, 0, 0.5f, 1, {1, 0, 0.5f, 1}, 3});
 	Graphics.QuadsEnd();
+	// 原始三个样本的透明度分别为 0.25、0.5、0.75 个量化单位，半个单位仍然向上取整。
+	const IGraphics::SMaterialTrail Trail{{20, 10}, {8, -2}, {8, 4}, 0, 0, 1, 1.f / 255.f, {1, 0, 0.5f, 1}, 3};
+	const auto Draw = [&] {
+		Graphics.QuadsBegin();
+		Graphics.QuadsDrawTrail(Trail);
+		Graphics.QuadsEnd();
+	};
+	Graphics.BlendNone();
+	Draw();
+	Graphics.BlendNormal();
+	Draw();
+	SGraphicsHudCapture Capture;
+	Capture.m_Measure = true;
+	Capture.m_Scale = 2.f;
+	Graphics.SetHudCapture(&Capture);
+	Draw();
+	Graphics.SetHudCapture(nullptr);
 	m_pGraphics->Swap();
 
 	const auto vFallback = Submitted<CCommandBuffer::SCommand_Render>();
-	ASSERT_EQ(vFallback.size(), 1u);
+	ASSERT_EQ(vFallback.size(), 4u);
 	const auto *pRender = vFallback[0];
 	ASSERT_EQ(pRender->m_PrimCount, 6u);
 	const auto *pVertices = pRender->m_pVertices;
@@ -2592,6 +2636,22 @@ TEST_F(CGraphicsFrontendTest, MaterialTrailFallbackBlendsFromFarthestToNearestWi
 	EXPECT_EQ(pVertices[0].m_Color, GL_SColor(255, 0, 128, 32));
 	EXPECT_EQ(pVertices[6].m_Color, GL_SColor(255, 0, 128, 64));
 	EXPECT_EQ(pVertices[12].m_Color, GL_SColor(255, 0, 128, 96));
+	ASSERT_EQ(vFallback[1]->m_PrimCount, 6u);
+	ASSERT_EQ(vFallback[2]->m_PrimCount, 4u);
+	ASSERT_EQ(vFallback[3]->m_PrimCount, 6u);
+	EXPECT_TRUE(Capture.Visible());
+	const auto *pFull = vFallback[1]->m_pVertices;
+	const auto *pVisible = vFallback[2]->m_pVertices;
+	ASSERT_NE(pFull, nullptr);
+	ASSERT_NE(pVisible, nullptr);
+	EXPECT_EQ(pFull[0].m_Color.a, 0);
+	for(int i = 0; i < 12; ++i)
+	{
+		EXPECT_EQ(pVisible[i].m_Color.a, 1);
+		EXPECT_EQ(pVisible[i].m_Pos, pFull[i + 6].m_Pos);
+		EXPECT_EQ(pVisible[i].m_Tex, pFull[i + 6].m_Tex);
+		EXPECT_EQ(pVisible[i].m_Color, pFull[i + 6].m_Color);
+	}
 }
 
 TEST_F(CGraphicsFrontendTest, MaterialGridOverDeviceCapacityFallsBackBetweenAdjacentInstances)

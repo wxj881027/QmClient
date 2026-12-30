@@ -1509,6 +1509,7 @@ vertex SMetalLayerOut qmclient_grid_vertex(device const float4 *Data [[buffer(1)
 	const float4 Header = Data[0];
 	const uint N = uint(Header.x);
 	const uint Steps = uint(Header.y);
+	bool DiscardTransparentTrail = false;
 	const int Units = int(Header.z);
 	const uint2 Point = uint2(Vertex % (N + 1), Vertex / (N + 1));
 	const float2 Uv = float2(Point) / float(N);
@@ -1543,6 +1544,7 @@ vertex SMetalLayerOut qmclient_grid_vertex(device const float4 *Data [[buffer(1)
 			const float4 Pose = Data[Base];
 			const float4 Motion = Data[Base + 1];
 			const float4 Params = Data[Base + 3];
+			DiscardTransparentTrail = Params.z == 1.0f;
 			const float Angle = Motion.z - Motion.w * T;
 			const float2 Axis = float2(cos(Angle), sin(Angle));
 			const float2 X = Axis * Pose.z;
@@ -1574,6 +1576,9 @@ vertex SMetalLayerOut qmclient_grid_vertex(device const float4 *Data [[buffer(1)
 	Out.m_Position = float4(Clip.x, -Clip.y, 0, 1);
 	Out.m_TexCoord = Uv;
 	Out.m_Color = Color / 255.0f;
+	// 同一拖影样本四角透明度一致。只在最终量化为零时整体移出裁剪范围。
+	if(DiscardTransparentTrail && Color.a == 0.0f)
+		Out.m_Position = float4(2.0f, 0.0f, 0.0f, 1.0f);
 	return Out;
 }
 

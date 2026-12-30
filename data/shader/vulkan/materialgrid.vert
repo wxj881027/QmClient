@@ -17,6 +17,7 @@ void main()
 	ivec2 point = ivec2(gl_VertexIndex % side, gl_VertexIndex / side);
 	texCoord = vec2(point) / float(n);
 	int steps = int(batch.data[0].y);
+	bool discardTransparentTrail = false;
 	vec4 projection;
 	vec4 color;
 	precise vec2 world;
@@ -49,6 +50,7 @@ void main()
 		vec4 motion = batch.data[base + 1];
 		color = batch.data[base + 2];
 		vec4 params = batch.data[base + 3];
+		discardTransparentTrail = params.z == 1.0;
 		vec2 strength = params.xy;
 		int selector = int(params.w);
 		projection = batch.data[start - 1 - ((selector >> 3) & 7)];
@@ -84,4 +86,7 @@ void main()
 	// 与即时顶点流一致，先应用实例透明度，再量化并插值。
 	precise vec4 quantized = units > 0 ? color : floor(clamp(color, 0.0, 1.0) * 255.0 + 0.5);
 	tint = quantized / 255.0;
+	// 同一拖影样本四角透明度一致。只在最终量化为零时整体移出裁剪范围。
+	if(discardTransparentTrail && quantized.a == 0.0)
+		gl_Position = vec4(2.0, 0.0, 0.0, 1.0);
 }

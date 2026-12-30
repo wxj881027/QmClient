@@ -1584,6 +1584,12 @@ public:
 	// 一个运动实例按远到近的顺序混合全部样本。负高度表示沿精灵局部纵轴翻转。
 	virtual void QuadsDrawTrail(const SMaterialTrail &Trail)
 	{
+		DrawTrailSamples(Trail, false);
+	}
+
+protected:
+	void DrawTrailSamples(const SMaterialTrail &Trail, bool DiscardTransparent)
+	{
 		if(!Trail.m_Steps)
 			return;
 		const auto Color = Trail.m_Tint.WithAlpha(1.f);
@@ -1591,15 +1597,19 @@ public:
 		for(unsigned i = Trail.m_Steps; i > 0; --i)
 		{
 			const float T = static_cast<float>(i) / (static_cast<float>(Trail.m_Steps) + 1.f);
+			const float Alpha = Trail.m_Tint.a * ((1.f - T) * Trail.m_Weight) * Trail.m_Alpha;
+			// 采用即时顶点的量化结果。跳过零覆盖样本时保留原分母、位移和衰减。
+			if(DiscardTransparent && NormalizeColor(Color.WithAlpha(Alpha)).a == 0)
+				continue;
 			const vec2 Center = Trail.m_Center - Trail.m_Delta * T;
 			const vec2 Axis = direction(Trail.m_Angle - Trail.m_Rotation * T);
 			const vec2 X = Axis * Trail.m_Size.x;
 			const vec2 Y = vec2(-Axis.y, Axis.x) * Trail.m_Size.y;
-			const float Alpha = Trail.m_Tint.a * ((1.f - T) * Trail.m_Weight) * Trail.m_Alpha;
 			QuadsDrawMaterial({Center - (X + Y) * 0.5f, X, Y, Alpha, Tint});
 		}
 	}
 
+public:
 	virtual void QuadsText(float x, float y, float Size, const char *pText) = 0;
 
 	// sprites
