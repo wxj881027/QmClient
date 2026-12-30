@@ -56,7 +56,14 @@ struct SQmClientDdnetPlayerStats
 
 class CQmClient : public CComponent
 {
+	enum class ETitleOperation
+	{
+		NONE,
+		REDEEM,
+		SAVE,
+	};
 	std::shared_ptr<IHttpRequest> m_pTitleOperation;
+	ETitleOperation m_TitleOperation = ETitleOperation::NONE;
 	int64_t m_TitleProfileRefreshStarted = -1;
 	char m_aTitleToken[65] = "";
 	char m_aTitleText[QM_TITLE_TEXT_SIZE] = "";
