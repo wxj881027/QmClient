@@ -220,6 +220,13 @@ namespace qm_card_catalog
 					if(pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_GENERAL, -1, -1, &s_OnboardingButton, "general-onboarding", Localize("Replay onboarding guide"), 0, &OnboardingRow, GeneralMetrics))
 						pMenus->StartQmOnboarding();
 				}
+				CUIRect SettingsOnboardingRow;
+				if(Flow.Control("general-settings-onboarding", GeneralMetrics.m_ButtonHeight, SettingsOnboardingRow))
+				{
+					static CButtonContainer s_SettingsOnboardingButton;
+					if(pMenus->DoSettingsButton_Menu(CMenus::SETTINGS_GENERAL, -1, -1, &s_SettingsOnboardingButton, "general-settings-onboarding", Localize("Replay settings guide"), 0, &SettingsOnboardingRow, GeneralMetrics))
+						pMenus->StartQmOnboarding(qm_onboarding::TOUR_SETTINGS);
+				}
 				CUIRect ThemeList;
 				if(Flow.Control("general-theme-list", GeneralThemeListHeight, ThemeList, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
 					pMenus->RenderThemeSelection(ThemeList, &GeneralMetrics);

@@ -4512,6 +4512,8 @@ void CMenus::OnInit()
 		// 只有首次启动的新用户默认排入新手引导；升级前已有用户保持 -1，不自动弹出。
 		if(g_Config.m_QmOnboardingDone < 0)
 			g_Config.m_QmOnboardingDone = 0;
+		if(g_Config.m_QmSettingsOnboardingDone < 0)
+			g_Config.m_QmSettingsOnboardingDone = 0;
 	}
 
 	if(g_Config.m_UiPage >= PAGE_FAVORITE_COMMUNITY_1 && g_Config.m_UiPage <= PAGE_FAVORITE_COMMUNITY_5 &&

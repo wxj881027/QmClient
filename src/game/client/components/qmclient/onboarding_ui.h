@@ -25,6 +25,9 @@ namespace qm_onboarding
 		TARGET_BROWSER_SEARCH,
 		TARGET_BROWSER_FILTERS,
 		TARGET_BROWSER_LIST,
+		TARGET_SETTINGS_SIDEBAR,
+		TARGET_SETTINGS_SEARCH,
+		TARGET_SETTINGS_CONTENT,
 		TARGET_COUNT,
 	};
 
@@ -32,6 +35,14 @@ namespace qm_onboarding
 	{
 		PAGE_START = 0,
 		PAGE_INTERNET,
+		PAGE_SETTINGS,
+	};
+
+	enum ETour
+	{
+		TOUR_MAIN = 0,
+		TOUR_SETTINGS,
+		TOUR_COUNT,
 	};
 
 	struct SStepDef
@@ -41,7 +52,7 @@ namespace qm_onboarding
 		bool m_EnsureFilterTab;
 	};
 
-	inline constexpr SStepDef STEPS[] = {
+	inline constexpr SStepDef MAIN_STEPS[] = {
 		{TARGET_NONE, PAGE_START, false},
 		{TARGET_START_PLAY, PAGE_START, false},
 		{TARGET_START_TUTORIAL, PAGE_START, false},
@@ -50,7 +61,37 @@ namespace qm_onboarding
 		{TARGET_BROWSER_LIST, PAGE_INTERNET, false},
 		{TARGET_NONE, PAGE_INTERNET, false},
 	};
-	inline constexpr int STEP_COUNT = (int)(sizeof(STEPS) / sizeof(STEPS[0]));
+
+	inline constexpr SStepDef SETTINGS_STEPS[] = {
+		{TARGET_NONE, PAGE_SETTINGS, false},
+		{TARGET_SETTINGS_SIDEBAR, PAGE_SETTINGS, false},
+		{TARGET_SETTINGS_SEARCH, PAGE_SETTINGS, false},
+		{TARGET_SETTINGS_CONTENT, PAGE_SETTINGS, false},
+		{TARGET_NONE, PAGE_SETTINGS, false},
+	};
+
+	struct STourDef
+	{
+		const SStepDef *m_pSteps;
+		int m_StepCount;
+	};
+
+	inline constexpr STourDef TOURS[TOUR_COUNT] = {
+		{MAIN_STEPS, (int)(sizeof(MAIN_STEPS) / sizeof(MAIN_STEPS[0]))},
+		{SETTINGS_STEPS, (int)(sizeof(SETTINGS_STEPS) / sizeof(SETTINGS_STEPS[0]))},
+	};
+
+	inline constexpr int MAX_STEP_COUNT = 7;
+
+	inline constexpr int StepCount(int Tour)
+	{
+		return Tour >= 0 && Tour < TOUR_COUNT ? TOURS[Tour].m_StepCount : 0;
+	}
+
+	inline constexpr const SStepDef *TourSteps(int Tour)
+	{
+		return Tour >= 0 && Tour < TOUR_COUNT ? TOURS[Tour].m_pSteps : nullptr;
+	}
 
 	enum EStepAction
 	{
@@ -66,11 +107,12 @@ namespace qm_onboarding
 		bool m_Close = false;
 	};
 
-	inline SStepTransition ApplyStepAction(int CurrentStep, EStepAction Action)
+	inline SStepTransition ApplyStepAction(int CurrentStep, EStepAction Action, int StepCount)
 	{
-		const int Step = std::clamp(CurrentStep, 0, STEP_COUNT - 1);
+		const int SafeCount = std::max(1, StepCount);
+		const int Step = std::clamp(CurrentStep, 0, SafeCount - 1);
 		if(Action == ACTION_NEXT)
-			return Step >= STEP_COUNT - 1 ? SStepTransition{Step, true} : SStepTransition{Step + 1, false};
+			return Step >= SafeCount - 1 ? SStepTransition{Step, true} : SStepTransition{Step + 1, false};
 		if(Action == ACTION_BACK)
 			return Step == 0 ? SStepTransition{Step, true} : SStepTransition{Step - 1, false};
 		if(Action == ACTION_CLOSE)
@@ -105,6 +147,26 @@ namespace qm_onboarding
 			if(Target <= 0 || Target >= TARGET_COUNT || !m_aValid[Target])
 				return nullptr;
 			return &m_aRects[Target];
+		}
+	};
+
+	struct SAnimState
+	{
+		CUIRect m_FromCard{};
+		CUIRect m_LastCard{};
+		CUIRect m_FromHighlight{};
+		CUIRect m_LastHighlight{};
+		bool m_HasFromCard = false;
+		bool m_HasLastCard = false;
+		bool m_FromHasTarget = false;
+		bool m_LastHasTarget = false;
+		int m_Tour = -1;
+		int m_Step = -1;
+		int m_Serial = 0;
+
+		void Reset()
+		{
+			*this = SAnimState{};
 		}
 	};
 
@@ -195,6 +257,26 @@ namespace qm_onboarding
 	inline CUIRect ExpandRect(const CUIRect &Rect, float Pad)
 	{
 		return {Rect.x - Pad, Rect.y - Pad, Rect.w + 2.0f * Pad, Rect.h + 2.0f * Pad};
+	}
+
+	inline CUIRect InterpolateRect(const CUIRect &From, const CUIRect &To, float Amount)
+	{
+		const float T = std::clamp(Amount, 0.0f, 1.0f);
+		return {
+			From.x + (To.x - From.x) * T,
+			From.y + (To.y - From.y) * T,
+			From.w + (To.w - From.w) * T,
+			From.h + (To.h - From.h) * T};
+	}
+
+	inline void BuildDimRects(const CUIRect &Viewport, const CUIRect &Highlight, CUIRect aDim[4])
+	{
+		const float ScreenRight = Viewport.x + Extent(Viewport.w);
+		const float ScreenBottom = Viewport.y + Extent(Viewport.h);
+		aDim[0] = {Viewport.x, Viewport.y, Extent(Viewport.w), Extent(Highlight.y - Viewport.y)};
+		aDim[1] = {Viewport.x, Highlight.y + Highlight.h, Extent(Viewport.w), Extent(ScreenBottom - (Highlight.y + Highlight.h))};
+		aDim[2] = {Viewport.x, Highlight.y, Extent(Highlight.x - Viewport.x), Highlight.h};
+		aDim[3] = {Highlight.x + Highlight.w, Highlight.y, Extent(ScreenRight - (Highlight.x + Highlight.w)), Highlight.h};
 	}
 
 	inline float OverlapArea(const CUIRect &A, const CUIRect &B)
@@ -295,13 +377,7 @@ namespace qm_onboarding
 		L.m_Primary = {InnerX + ButtonWidth + M.m_ButtonGap, FooterY, std::max(0.0f, InWidth - ButtonWidth - M.m_ButtonGap), M.m_ButtonHeight};
 
 		if(L.m_HasTarget)
-		{
-			const CUIRect &H = L.m_Highlight;
-			L.m_aDim[0] = {Viewport.x, Viewport.y, ScreenW, Extent(H.y - Viewport.y)};
-			L.m_aDim[1] = {Viewport.x, H.y + H.h, ScreenW, Extent(ScreenBottom - (H.y + H.h))};
-			L.m_aDim[2] = {Viewport.x, H.y, Extent(H.x - Viewport.x), H.h};
-			L.m_aDim[3] = {H.x + H.w, H.y, Extent(ScreenRight - (H.x + H.w)), H.h};
-		}
+			BuildDimRects(Viewport, L.m_Highlight, L.m_aDim);
 		return L;
 	}
 } // namespace qm_onboarding

@@ -2303,6 +2303,9 @@ Card shape is shared with the rest of the interface and lives in "Interface them
 Cascade
 == Cascada
 
+Categories and search
+== Categorías y búsqueda
+
 Category
 == Categoría
 
@@ -2386,6 +2389,9 @@ Change zoom
 
 Change...
 == Cambiar…
+
+Changes apply instantly
+== Los cambios se aplican al instante
 
 Changes how the vote menu looks and how you interact with running votes.
 == Cambia el aspecto del menú de votaciones y cómo interactúas con las votaciones en curso.
@@ -6455,6 +6461,9 @@ Find CP
 Find QmClient communities and project links
 == Find QmClient communities and project links
 
+Find settings faster
+== Encuentra ajustes más rápido
+
 Fine-tune improved anti-ping prediction
 == Fine-tune improved anti-ping prediction
 
@@ -6502,6 +6511,9 @@ First page in console
 
 First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
 == Estado de la guía de inicio en el primer arranque: -1=no programada, 0=pendiente, 1=completada
+
+First-run settings tour state: -1=not scheduled, 0=pending, 1=completed
+== Estado del primer tour de configuración: -1=no programado, 0=pendiente, 1=completado
 
 Fit view
 == Ajustar vista
@@ -13487,6 +13499,9 @@ Replay onboarding guide
 Replay saved, camera path failed
 == Repetición guardada, falló la trayectoria de cámara
 
+Replay settings guide
+== Volver a ver el tour de configuración
+
 Replays directory
 == Directorio de repeticiones
 
@@ -14699,6 +14714,12 @@ Sets your tee's eye emote
 Settings
 == Ajustes
 
+Settings are grouped by category. Take a quick tour of the layout.
+== Los ajustes están agrupados por categoría. Haz un recorrido rápido por la distribución.
+
+Settings at a glance
+== Configuración de un vistazo
+
 Settings card background
 == Fondo de la tarjeta de ajustes
 
@@ -14740,6 +14761,9 @@ Settings sidebar side: 0=right, 1=left
 
 Settings tabs position
 == Posición de las pestañas de ajustes
+
+Settings tour complete
+== Tour de configuración completado
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Se incluyen ajustes, binds, perfiles de skin, binds de chat y la lista de guerra. Selecciona abajo otros archivos cfg.
@@ -16967,6 +16991,9 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == Cambia entre la versión diurna y nocturna del tema estacional según la hora
 
+Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
+== Los interruptores, deslizadores y menús desplegables de las tarjetas se aplican al instante y se guardan automáticamente.
+
 Switching
 == Cambiando
 
@@ -18503,6 +18530,9 @@ Type
 Type a folder path
 == Escribe una ruta de carpeta
 
+Type a keyword to find matching settings cards across every category.
+== Escribe una palabra clave para encontrar tarjetas de ajustes coincidentes en todas las categorías.
+
 Type a map name or choose one from the list.
 == Escribe el nombre de un mapa o elige uno de la lista.
 
@@ -19108,6 +19138,9 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == Usa el modo cursor del marcador para desplazar la lista
+
+Use the sidebar to switch categories, or click the search entry to find a setting by name.
+== Usa la barra lateral para cambiar de categoría o pulsa en la búsqueda para encontrar un ajuste por nombre.
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == Usa esto después de `add_favorite` para agrupar favoritos. Empieza con `begin_favorite_group`
@@ -20002,6 +20035,9 @@ You can only move your team member to spectators
 
 You can only vote after logging in.
 == Solo puedes votar después de iniciar sesión.
+
+You can replay this settings tour from Settings, General, Replay settings guide.
+== Puedes repetir este recorrido en «Configuración → General → Volver a ver el tour de configuración».
 
 You can see other players. To disable this use DDNet client and type /showothers
 == Puedes ver a otros jugadores. Para deshabilitar esto, usa el cliente DDNet y escribe /showothers

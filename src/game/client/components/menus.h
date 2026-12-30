@@ -2992,7 +2992,9 @@ public:
 	bool m_QmNewFeaturesScrollReset = true;
 	qm_onboarding::SAnchors m_QmOnboardingAnchors;
 	bool m_QmOnboardingActive = false;
+	int m_QmOnboardingTour = 0;
 	int m_QmOnboardingStep = 0;
+	qm_onboarding::SAnimState m_QmOnboardingAnim;
 	void QmOnboardingResetAnchors() { m_QmOnboardingAnchors.Reset(); }
 	void QmOnboardingSetAnchor(int Target, const CUIRect &Rect) { m_QmOnboardingAnchors.Set(Target, Rect); }
 	bool m_QmUpdateScrollReset = true;
@@ -3103,7 +3105,7 @@ public:
 	void RenderQmNewFeaturesPopup(CUIRect Screen);
 	void RenderQmUpdatePopup(CUIRect Screen);
 	void RenderQmFirstLaunchPopup(CUIRect Screen);
-	void StartQmOnboarding();
+	void StartQmOnboarding(int Tour = qm_onboarding::TOUR_MAIN);
 	void UpdateQmOnboarding(int ClientState);
 	void SubmitQmOnboardingOverlay();
 	void RenderQmOnboardingOverlay(CUIRect View, bool Active);

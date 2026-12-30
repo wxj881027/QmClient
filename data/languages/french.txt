@@ -2303,6 +2303,9 @@ Card shape is shared with the rest of the interface and lives in "Interface them
 Cascade
 == Cascade lente
 
+Categories and search
+== Catégories et recherche
+
 Category
 == Catégorie
 
@@ -2386,6 +2389,9 @@ Change zoom
 
 Change...
 == Modifier…
+
+Changes apply instantly
+== Les modifications s'appliquent immédiatement
 
 Changes how the vote menu looks and how you interact with running votes.
 == Modifie l'apparence du menu de vote et la façon d'interagir avec les votes en cours.
@@ -6455,6 +6461,9 @@ Find CP
 Find QmClient communities and project links
 == Find QmClient communities and project links
 
+Find settings faster
+== Trouver les paramètres plus vite
+
 Fine-tune improved anti-ping prediction
 == Fine-tune improved anti-ping prediction
 
@@ -6502,6 +6511,9 @@ First page in console
 
 First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
 == État du guide de démarrage au premier lancement : -1=non planifié, 0=en attente, 1=terminé
+
+First-run settings tour state: -1=not scheduled, 0=pending, 1=completed
+== État de la première visite des paramètres : -1=non programmée, 0=en attente, 1=terminée
 
 Fit view
 == Ajuster la vue
@@ -13487,6 +13499,9 @@ Replay onboarding guide
 Replay saved, camera path failed
 == Replay enregistré, échec de la trajectoire de caméra
 
+Replay settings guide
+== Revoir la visite des paramètres
+
 Replays directory
 == Dossier des rediffusions
 
@@ -14699,6 +14714,12 @@ Sets your tee's eye emote
 Settings
 == Paramètres
 
+Settings are grouped by category. Take a quick tour of the layout.
+== Les paramètres sont regroupés par catégorie. Faites un tour rapide de la disposition.
+
+Settings at a glance
+== Aperçu des paramètres
+
 Settings card background
 == Arrière-plan de la carte des paramètres
 
@@ -14740,6 +14761,9 @@ Settings sidebar side: 0=right, 1=left
 
 Settings tabs position
 == Position des onglets des paramètres
+
+Settings tour complete
+== Visite des paramètres terminée
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Les paramètres, touches assignées, profils de skin, touches de discussion et liste de guerre sont inclus. Sélectionnez les fichiers cfg supplémentaires ci-dessous.
@@ -16967,6 +16991,9 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == Bascule entre les versions diurne et nocturne du thème saisonnier selon l'heure
 
+Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
+== Les interrupteurs, curseurs et listes déroulantes des cartes prennent effet immédiatement et sont enregistrés automatiquement.
+
 Switching
 == Commutation en cours
 
@@ -18503,6 +18530,9 @@ Type
 Type a folder path
 == Saisissez un chemin de dossier
 
+Type a keyword to find matching settings cards across every category.
+== Saisissez un mot-clé pour trouver les cartes de paramètres correspondantes dans toutes les catégories.
+
 Type a map name or choose one from the list.
 == Saisissez un nom de carte ou choisissez-en une dans la liste.
 
@@ -19108,6 +19138,9 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == Utilisez le mode curseur du tableau pour faire défiler la liste
+
+Use the sidebar to switch categories, or click the search entry to find a setting by name.
+== Utilisez la barre latérale pour changer de catégorie ou cliquez sur la recherche pour trouver un paramètre par nom.
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == Utilisez ceci après `add_favorite` pour grouper les favoris. Commencez par `begin_favorite_group`
@@ -20002,6 +20035,9 @@ You can only move your team member to spectators
 
 You can only vote after logging in.
 == Vous ne pouvez voter qu'après vous être connecté.
+
+You can replay this settings tour from Settings, General, Replay settings guide.
+== Vous pouvez rejouer cette visite dans « Paramètres → Général → Revoir la visite des paramètres ».
 
 You can see other players. To disable this use DDNet client and type /showothers
 == Vous pouvez voir les autres joueurs. Pour désactiver cela, utilisez le client DDNet et tapez /showothers

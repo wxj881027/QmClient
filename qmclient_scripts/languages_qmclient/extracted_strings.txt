@@ -788,6 +788,7 @@ Card guide
 Card opacity
 Card shape is shared with the rest of the interface and lives in "Interface theme".
 Cascade
+Categories and search
 Category
 Category name
 Celestial theme
@@ -817,6 +818,7 @@ Change values in the chat cards and watch this preview update.
 Change values in the settings card and watch this preview update.
 Change zoom
 Change...
+Changes apply instantly
 Changes how the vote menu looks and how you interact with running votes.
 Changes the font used by the menus and how large the in-game cursor is drawn.
 Changes: %d
@@ -2198,6 +2200,7 @@ Filtered word console color
 Find all ban records for the specified IP address
 Find CP
 Find QmClient communities and project links
+Find settings faster
 Fine-tune improved anti-ping prediction
 Fine-tunes the improved anti-ping prediction that smooths other players' movement.
 Finish
@@ -2216,6 +2219,7 @@ Fire and dummy hammer alternate while the key is held.
 First finish
 First page in console
 First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
+First-run settings tour state: -1=not scheduled, 0=pending, 1=completed
 Fit view
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 Flag
@@ -4597,6 +4601,7 @@ Replay list: loading ...
 Replay list: not loaded yet
 Replay onboarding guide
 Replay saved, camera path failed
+Replay settings guide
 Replays directory
 Reply
 Reply to messages from muted players
@@ -5013,6 +5018,8 @@ Sets the size of the finished video; "Follow window" uses the current render res
 Sets UI icon color and weight for the icon font shared by menus and cards.
 Sets your tee's eye emote
 Settings
+Settings are grouped by category. Take a quick tour of the layout.
+Settings at a glance
 Settings card background
 Settings card background color
 Settings card background transparency
@@ -5027,6 +5034,7 @@ Settings page right panel opacity
 Settings prewarm default migration done
 Settings sidebar side: 0=right, 1=left
 Settings tabs position
+Settings tour complete
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 Severe
 Shape
@@ -5779,6 +5787,7 @@ Switch weapon on pickup
 Switch weapon when out of ammo
 Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
+Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
 Switching
 Switching back to default input
 Switching back to default output
@@ -6303,6 +6312,7 @@ Twinkle strength
 Two-color gradient
 Type
 Type a folder path
+Type a keyword to find matching settings cards across every category.
 Type a map name or choose one from the list.
 Type a map name or pick one below
 Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.
@@ -6511,6 +6521,7 @@ Use Tee icons instead of circles
 Use the filters on the right to narrow the list by difficulty, type, country or community. Novice is a good start for new players.
 Use the mouse wheel on a hovered module to scale it by 5%
 Use the scoreboard cursor mode to scroll the list
+Use the sidebar to switch categories, or click the search entry to find a setting by name.
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 Use this before `add_favorite` to group favorites. End with `end_favorite_group`
 Use this folder
@@ -6819,6 +6830,7 @@ You can now jump %s times
 You can now use the preset eye emotes.
 You can only move your team member to spectators
 You can only vote after logging in.
+You can replay this settings tour from Settings, General, Replay settings guide.
 You can see other players. To disable this use DDNet client and type /showothers
 You can select buttons directly in the list below, or long press on a touch button on the screen to select it. You can also move and resize buttons by touch.
 You can shoot others with grenade

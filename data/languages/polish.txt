@@ -2303,6 +2303,9 @@ Card shape is shared with the rest of the interface and lives in "Interface them
 Cascade
 == Kaskada
 
+Categories and search
+== Kategorie i wyszukiwanie
+
 Category
 == Kategoria
 
@@ -2386,6 +2389,9 @@ Change zoom
 
 Change...
 == Zmień…
+
+Changes apply instantly
+== Zmiany działają od razu
 
 Changes how the vote menu looks and how you interact with running votes.
 == Zmienia wygląd menu głosowania i sposób obsługi trwających głosowań.
@@ -6455,6 +6461,9 @@ Find CP
 Find QmClient communities and project links
 == Find QmClient communities and project links
 
+Find settings faster
+== Szybsze wyszukiwanie ustawień
+
 Fine-tune improved anti-ping prediction
 == Fine-tune improved anti-ping prediction
 
@@ -6502,6 +6511,9 @@ First page in console
 
 First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
 == Stan przewodnika dla początkujących przy pierwszym uruchomieniu: -1=niezaplanowany, 0=oczekuje, 1=ukończony
+
+First-run settings tour state: -1=not scheduled, 0=pending, 1=completed
+== Stan pierwszego przewodnika po ustawieniach: -1=niezaplanowany, 0=oczekuje, 1=ukończony
 
 Fit view
 == Dopasuj widok
@@ -13487,6 +13499,9 @@ Replay onboarding guide
 Replay saved, camera path failed
 == Powtórka zapisana, eksport ścieżki kamery nie powiódł się
 
+Replay settings guide
+== Powtórz przewodnik po ustawieniach
+
 Replays directory
 == Katalog nagrań
 
@@ -14699,6 +14714,12 @@ Sets your tee's eye emote
 Settings
 == Ustawienia
 
+Settings are grouped by category. Take a quick tour of the layout.
+== Ustawienia są pogrupowane według kategorii. W kilku krokach poznaj układ strony.
+
+Settings at a glance
+== Ustawienia w skrócie
+
 Settings card background
 == Tło karty ustawień
 
@@ -14740,6 +14761,9 @@ Settings sidebar side: 0=right, 1=left
 
 Settings tabs position
 == Położenie zakładek ustawień
+
+Settings tour complete
+== Przewodnik po ustawieniach zakończony
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Pakiet zawiera ustawienia, przypisania klawiszy, profile skórek, wiązania czatu i listę wojenną. Poniżej wybierz dodatkowe pliki cfg.
@@ -16967,6 +16991,9 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == Przełącza między dzienną a nocną wersją motywu sezonowego zależnie od godziny
 
+Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
+== Przełączniki, suwaki i listy rozwijane w kartach działają natychmiast i są zapisywane automatycznie.
+
 Switching
 == Przełączanie
 
@@ -18503,6 +18530,9 @@ Type
 Type a folder path
 == Wpisz ścieżkę folderu
 
+Type a keyword to find matching settings cards across every category.
+== Wpisz słowo kluczowe, aby znaleźć pasujące karty ustawień we wszystkich kategoriach.
+
 Type a map name or choose one from the list.
 == Wpisz nazwę mapy lub wybierz ją z listy.
 
@@ -19108,6 +19138,9 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == Użyj trybu kursora tabeli wyników, aby przewijać listę
+
+Use the sidebar to switch categories, or click the search entry to find a setting by name.
+== Użyj paska bocznego, aby zmieniać kategorie, lub kliknij wyszukiwanie, aby znaleźć ustawienie po nazwie.
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == Użyj tego po `add_favorite`, aby grupować ulubione. Zacznij od `begin_favorite_group`
@@ -20002,6 +20035,9 @@ You can only move your team member to spectators
 
 You can only vote after logging in.
 == Możesz głosować dopiero po zalogowaniu.
+
+You can replay this settings tour from Settings, General, Replay settings guide.
+== Możesz ponownie uruchomić ten przewodnik w „Ustawienia → Ogólne → Powtórz przewodnik po ustawieniach”.
 
 You can see other players. To disable this use DDNet client and type /showothers
 == Możesz widzieć innych graczy. Aby to wyłączyć, użyj klienta DDNet i wpisz /showothers

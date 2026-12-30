@@ -2303,6 +2303,9 @@ Card shape is shared with the rest of the interface and lives in "Interface them
 Cascade
 == 慢速波浪
 
+Categories and search
+== 分類與搜尋
+
 Category
 == 分類
 
@@ -2386,6 +2389,9 @@ Change zoom
 
 Change...
 == 變更…
+
+Changes apply instantly
+== 修改即時生效
 
 Changes how the vote menu looks and how you interact with running votes.
 == 變更投票選單的外觀，以及你與進行中投票的互動方式。
@@ -6455,6 +6461,9 @@ Find CP
 Find QmClient communities and project links
 == Find QmClient communities and project links
 
+Find settings faster
+== 更快找到設定
+
 Fine-tune improved anti-ping prediction
 == Fine-tune improved anti-ping prediction
 
@@ -6502,6 +6511,9 @@ First page in console
 
 First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed
 == 首次啟動新手引導狀態：-1=未安排，0=待顯示，1=已完成
+
+First-run settings tour state: -1=not scheduled, 0=pending, 1=completed
+== 首次進入設定的引導狀態：-1=未安排，0=待顯示，1=已完成
 
 Fit view
 == 適配取景
@@ -13487,6 +13499,9 @@ Replay onboarding guide
 Replay saved, camera path failed
 == 重播已儲存，鏡頭路徑匯出失敗
 
+Replay settings guide
+== 重看設定導覽
+
 Replays directory
 == 回放目錄
 
@@ -14699,6 +14714,12 @@ Sets your tee's eye emote
 Settings
 == 設置
 
+Settings are grouped by category. Take a quick tour of the layout.
+== 設定依分類分組。跟著幾步快速熟悉頁面佈局。
+
+Settings at a glance
+== 設定一覽
+
 Settings card background
 == 設定卡片背景
 
@@ -14740,6 +14761,9 @@ Settings sidebar side: 0=right, 1=left
 
 Settings tabs position
 == 設定頁籤位置
+
+Settings tour complete
+== 設定導覽完成
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 包含設定、按鍵綁定、外觀配置、聊天綁定和敵對列表。請在下方選擇額外的 cfg 檔案。
@@ -16967,6 +16991,9 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == 根據早晚自動切換季節主題的白天/夜晚版本
 
+Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
+== 卡片內的開關、滑條和下拉選單都會立即生效並自動儲存。
+
 Switching
 == 正在切換
 
@@ -18503,6 +18530,9 @@ Type
 Type a folder path
 == 輸入資料夾路徑
 
+Type a keyword to find matching settings cards across every category.
+== 輸入關鍵字即可在所有分類中定位符合的設定卡片。
+
 Type a map name or choose one from the list.
 == 請先填寫地圖名或從列表中選擇。
 
@@ -19108,6 +19138,9 @@ Use the mouse wheel on a hovered module to scale it by 5%
 
 Use the scoreboard cursor mode to scroll the list
 == 使用計分板游標模式滾動查看清單
+
+Use the sidebar to switch categories, or click the search entry to find a setting by name.
+== 使用側邊欄切換分類，或點擊搜尋入口依名稱尋找設定項目。
 
 Use this after `add_favorite` to group favorites. Start with `begin_favorite_group`
 == 在 `add_favorite` 之後使用它來對收藏夾進行分組。從 `begin_favorite_group` 開始
@@ -20002,6 +20035,9 @@ You can only move your team member to spectators
 
 You can only vote after logging in.
 == 登錄後才可以發起投票
+
+You can replay this settings tour from Settings, General, Replay settings guide.
+== 你可以在「設定 → 一般 → 重看設定導覽」中再次查看這份引導。
 
 You can see other players. To disable this use DDNet client and type /showothers
 == 你當前可以看到其他玩家。要關閉此功能，請使用 DDNet 客戶端並輸入 /showothers

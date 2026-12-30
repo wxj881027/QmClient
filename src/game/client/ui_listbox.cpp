@@ -344,7 +344,7 @@ void CListBox::DoStart(float RowHeight, int NumItems, int ItemsPerRow, int RowsP
 	m_InitialScrollPending = QmListBoxInitialScrollRemainsPending(m_InitialScrollPending, SelectedIndex);
 
 	// handle input
-	if(m_Active && !Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && !Input()->AltIsPressed())
+	if(m_Active && !Ui()->PointerInputBlocked() && !Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && !Input()->AltIsPressed())
 	{
 		if(Ui()->ConsumeHotkey(CUi::HOTKEY_DOWN))
 			m_ListBoxNewSelOffset += m_ListBoxItemsPerRow;
@@ -560,7 +560,7 @@ CListboxItem CListBox::DoNextItem(const void *pId, bool Selected, float CornerRa
 			// 输入框排在列表之后渲染，若这里先吃掉回车，输入框就永远收不到
 			// 提交事件（表现为按 Enter 无反应、光标继续闪）。
 			const bool TextInputActive = CLineInput::GetActiveInput() != nullptr;
-			if((!TextInputActive && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)) || (ItemClicked == 1 && Ui()->DoDoubleClickLogic(pId)))
+			if((!TextInputActive && !Ui()->PointerInputBlocked() && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)) || (ItemClicked == 1 && Ui()->DoDoubleClickLogic(pId)))
 			{
 				m_ListBoxItemActivated = true;
 				Ui()->SetActiveItem(nullptr);
