@@ -2390,9 +2390,6 @@ Change zoom
 Change...
 == 변경…
 
-Changes apply instantly
-== 변경 사항 즉시 적용
-
 Changes how the vote menu looks and how you interact with running votes.
 == 투표 메뉴의 모양과 진행 중인 투표를 다루는 방식을 변경합니다.
 
@@ -6461,9 +6458,6 @@ Find CP
 Find QmClient communities and project links
 == Find QmClient communities and project links
 
-Find settings faster
-== 설정 빠르게 찾기
-
 Fine-tune improved anti-ping prediction
 == Fine-tune improved anti-ping prediction
 
@@ -8492,6 +8486,9 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == 점프 힌트 세로 위치 (화면 높이 백분율)
 
+Jump to a result
+== 검색 결과로 이동
+
 Jungle theme
 == 정글
 
@@ -9556,6 +9553,9 @@ Matched with callable peer
 
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == 전체 채팅의 초대만 인식합니다. 귓속말을 보낸 뒤 이름에 여유가 있으면 보낸 계정의 이름 끝에 ‘恰’를 한 번만 붙입니다. 본계정과 더미는 600초의 재사용 대기시간을 공유합니다.
+
+Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
+== 일치하는 설정 카드는 아래에 모듈별로 표시됩니다. 카드의 "위치로 이동"을 클릭하면 해당 설정이 속한 카테고리로 돌아가 항목이 강조됩니다.
 
 Max attempts for remote console authentication
 == 원격 콘솔 인증 최대 시도 횟수
@@ -14261,6 +14261,9 @@ Search results
 Search servers
 == 서버 검색
 
+Search settings
+== 설정 검색
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -16991,9 +16994,6 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == 시간대에 따라 계절 테마의 낮/밤 버전을 전환합니다
 
-Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
-== 카드 안의 스위치, 슬라이더, 드롭다운은 즉시 적용되고 자동 저장됩니다.
-
 Switching
 == 전환 중
 
@@ -17608,6 +17608,9 @@ The replay list is empty or malformed
 
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == 이 척도의 이름은 인코더마다 다르지만(CRF, CQ, QP, ICQ) 방향은 같습니다. ProRes는 프로파일로 화질이 고정되어 이 항목을 편집할 수 없습니다.
+
+The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
+== 검색 항목을 클릭하면 전용 검색 페이지가 열립니다. 키워드를 입력해 모든 카테고리의 설정을 필터링하고 Tab 키로 추천 단어를 입력하세요.
 
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == 선택한 버튼이 보이지 않습니다. 선택을 해제하거나 가시성을 편집하시겠습니까?
@@ -18529,9 +18532,6 @@ Type
 
 Type a folder path
 == 폴더 경로 입력
-
-Type a keyword to find matching settings cards across every category.
-== 키워드를 입력하면 모든 카테고리에서 일치하는 설정 카드를 찾을 수 있습니다.
 
 Type a map name or choose one from the list.
 == 맵 이름을 입력하거나 목록에서 선택하세요.

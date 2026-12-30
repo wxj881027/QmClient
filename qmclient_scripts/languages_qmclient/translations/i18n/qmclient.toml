@@ -50810,37 +50810,7 @@ portuguese = "Categorias e pesquisa"
 turkish = "Kategoriler ve arama"
 polish = "Kategorie i wyszukiwanie"
 
-[[message]]
-key = "Changes apply instantly"
-[message.translations]
-simplified_chinese = "修改即时生效"
-traditional_chinese = "修改即時生效"
-japanese = "変更は即時反映"
-korean = "변경 사항 즉시 적용"
-russian = "Изменения применяются сразу"
-german = "Änderungen wirken sofort"
-spanish = "Los cambios se aplican al instante"
-french = "Les modifications s'appliquent immédiatement"
-brazilian_portuguese = "As alterações aplicam-se na hora"
-portuguese = "As alterações aplicam-se de imediato"
-turkish = "Değişiklikler anında uygulanır"
-polish = "Zmiany działają od razu"
 
-[[message]]
-key = "Find settings faster"
-[message.translations]
-simplified_chinese = "更快找到设置"
-traditional_chinese = "更快找到設定"
-japanese = "設定をすばやく見つける"
-korean = "설정 빠르게 찾기"
-russian = "Быстрый поиск настроек"
-german = "Einstellungen schneller finden"
-spanish = "Encuentra ajustes más rápido"
-french = "Trouver les paramètres plus vite"
-brazilian_portuguese = "Encontre configurações mais rápido"
-portuguese = "Encontre definições mais rápido"
-turkish = "Ayarları daha hızlı bulun"
-polish = "Szybsze wyszukiwanie ustawień"
 
 [[message]]
 key = "First-run settings tour state: -1=not scheduled, 0=pending, 1=completed"
@@ -50906,37 +50876,7 @@ portuguese = "Visita às definições concluída"
 turkish = "Ayarlar turu tamamlandı"
 polish = "Przewodnik po ustawieniach zakończony"
 
-[[message]]
-key = "Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically."
-[message.translations]
-simplified_chinese = "卡片内的开关、滑条和下拉框都会立即生效并自动保存。"
-traditional_chinese = "卡片內的開關、滑條和下拉選單都會立即生效並自動儲存。"
-japanese = "カード内のスイッチ、スライダー、ドロップダウンはすぐに反映され、自動で保存されます。"
-korean = "카드 안의 스위치, 슬라이더, 드롭다운은 즉시 적용되고 자동 저장됩니다."
-russian = "Переключатели, ползунки и выпадающие списки в карточках сразу применяются и автоматически сохраняются."
-german = "Schalter, Schieberegler und Dropdowns in den Karten wirken sofort und werden automatisch gespeichert."
-spanish = "Los interruptores, deslizadores y menús desplegables de las tarjetas se aplican al instante y se guardan automáticamente."
-french = "Les interrupteurs, curseurs et listes déroulantes des cartes prennent effet immédiatement et sont enregistrés automatiquement."
-brazilian_portuguese = "Interruptores, controles deslizantes e menus suspensos nos cartões entram em vigor imediatamente e são salvos automaticamente."
-portuguese = "Interruptores, controlos deslizantes e listas pendentes nos cartões aplicam-se de imediato e são guardados automaticamente."
-turkish = "Kartlardaki anahtarlar, kaydırıcılar ve açılır menüler anında uygulanır ve otomatik kaydedilir."
-polish = "Przełączniki, suwaki i listy rozwijane w kartach działają natychmiast i są zapisywane automatycznie."
 
-[[message]]
-key = "Type a keyword to find matching settings cards across every category."
-[message.translations]
-simplified_chinese = "输入关键词即可在所有分类中定位匹配的设置卡片。"
-traditional_chinese = "輸入關鍵字即可在所有分類中定位符合的設定卡片。"
-japanese = "キーワードを入力すると、すべてのカテゴリから一致する設定カードを探せます。"
-korean = "키워드를 입력하면 모든 카테고리에서 일치하는 설정 카드를 찾을 수 있습니다."
-russian = "Введите ключевое слово, чтобы найти подходящие карточки настроек во всех категориях."
-german = "Gib ein Stichwort ein, um passende Einstellungskarten in allen Kategorien zu finden."
-spanish = "Escribe una palabra clave para encontrar tarjetas de ajustes coincidentes en todas las categorías."
-french = "Saisissez un mot-clé pour trouver les cartes de paramètres correspondantes dans toutes les catégories."
-brazilian_portuguese = "Digite uma palavra-chave para encontrar cartões de configuração correspondentes em todas as categorias."
-portuguese = "Escreva uma palavra-chave para encontrar cartões de definições correspondentes em todas as categorias."
-turkish = "Tüm kategorilerde eşleşen ayar kartlarını bulmak için bir anahtar kelime yazın."
-polish = "Wpisz słowo kluczowe, aby znaleźć pasujące karty ustawień we wszystkich kategoriach."
 
 [[message]]
 key = "Use the sidebar to switch categories, or click the search entry to find a setting by name."
@@ -50969,3 +50909,67 @@ brazilian_portuguese = "Você pode repetir este tour em \"Configurações → Ge
 portuguese = "Pode repetir esta visita em \"Definições → Geral → Repetir visita às definições\"."
 turkish = "Bu turu \"Ayarlar → Genel → Ayarlar turunu tekrar oynat\" bölümünden tekrar izleyebilirsiniz."
 polish = "Możesz ponownie uruchomić ten przewodnik w „Ustawienia → Ogólne → Powtórz przewodnik po ustawieniach”."
+
+[[message]]
+key = "Jump to a result"
+[message.translations]
+simplified_chinese = "跳转到搜索结果"
+traditional_chinese = "跳至搜尋結果"
+japanese = "検索結果へ移動"
+korean = "검색 결과로 이동"
+russian = "Переход к результату"
+german = "Zum Ergebnis springen"
+spanish = "Ir a un resultado"
+french = "Aller à un résultat"
+brazilian_portuguese = "Ir para um resultado"
+portuguese = "Ir para um resultado"
+turkish = "Sonuca git"
+polish = "Przejdź do wyniku"
+
+[[message]]
+key = "Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted."
+[message.translations]
+simplified_chinese = "匹配的设置卡片会按模块列在下方。点击卡片上的「定位」即可跳回对应分类，并高亮该设置项。"
+traditional_chinese = "符合的設定卡片會依模組列在下方。點擊卡片上的「定位」即可跳回對應分類，並高亮該設定項目。"
+japanese = "一致する設定カードは下にモジュール別で表示されます。カードの「移動」を押すと、その項目が属するカテゴリへ戻り、該当設定がハイライトされます。"
+korean = "일치하는 설정 카드는 아래에 모듈별로 표시됩니다. 카드의 \"위치로 이동\"을 클릭하면 해당 설정이 속한 카테고리로 돌아가 항목이 강조됩니다."
+russian = "Подходящие карточки настроек сгруппированы по модулям ниже. Нажмите «Перейти» на карточке, чтобы вернуться в её категорию и подсветить нужную настройку."
+german = "Passende Einstellungskarten sind unten nach Modulen gruppiert. Klicke auf einer Karte auf „Springen“, um zu deren Kategorie zurückzukehren und die Einstellung hervorzuheben."
+spanish = "Las tarjetas de ajustes coincidentes se agrupan por módulo abajo. Pulsa «Ir» en una tarjeta para volver a su categoría con ese ajuste resaltado."
+french = "Les cartes de paramètres correspondantes sont regroupées par module ci-dessous. Cliquez sur « Aller » sur une carte pour revenir à sa catégorie et mettre ce paramètre en évidence."
+brazilian_portuguese = "Os cartões de configuração correspondentes ficam agrupados por módulo abaixo. Clique em \"Ir\" em um cartão para voltar à sua categoria com essa configuração destacada."
+portuguese = "Os cartões de definições correspondentes ficam agrupados por módulo abaixo. Clique em \"Ir\" num cartão para voltar à sua categoria com essa definição realçada."
+turkish = "Eşleşen ayar kartları aşağıda modüllere göre gruplanır. Karttaki \"Git\" düğmesine tıklayarak o ayarın vurgulandığı kategorisine dönebilirsiniz."
+polish = "Pasujące karty ustawień są pogrupowane według modułów poniżej. Kliknij „Przejdź” na karcie, aby wrócić do jej kategorii i podświetlić to ustawienie."
+
+[[message]]
+key = "Search settings"
+[message.translations]
+simplified_chinese = "搜索设置"
+traditional_chinese = "搜尋設定"
+japanese = "設定を検索"
+korean = "설정 검색"
+russian = "Поиск настроек"
+german = "Einstellungen suchen"
+spanish = "Buscar ajustes"
+french = "Rechercher un paramètre"
+brazilian_portuguese = "Pesquisar configurações"
+portuguese = "Procurar definições"
+turkish = "Ayarlarda ara"
+polish = "Szukaj ustawień"
+
+[[message]]
+key = "The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word."
+[message.translations]
+simplified_chinese = "搜索入口会打开这个专用搜索页。输入关键词即可在所有分类中筛选设置；按 Tab 可以接受推荐词。"
+traditional_chinese = "搜尋入口會開啟這個專用搜尋頁。輸入關鍵字即可在所有分類中篩選設定；按 Tab 可以接受推薦詞。"
+japanese = "検索をクリックすると専用の検索ページが開きます。キーワードを入力すると全カテゴリの設定を絞り込め、Tab キーで候補語を入力できます。"
+korean = "검색 항목을 클릭하면 전용 검색 페이지가 열립니다. 키워드를 입력해 모든 카테고리의 설정을 필터링하고 Tab 키로 추천 단어를 입력하세요."
+russian = "Поиск открывает отдельную страницу поиска. Введите ключевое слово, чтобы отфильтровать настройки во всех категориях; нажмите Tab, чтобы принять подсказку."
+german = "Die Suche öffnet diese eigene Suchseite. Gib ein Stichwort ein, um Einstellungen aller Kategorien zu filtern; mit Tab übernimmst du einen Vorschlag."
+spanish = "La búsqueda abre esta página dedicada. Escribe una palabra clave para filtrar ajustes de todas las categorías; pulsa Tab para aceptar una sugerencia."
+french = "La recherche ouvre cette page dédiée. Saisissez un mot-clé pour filtrer les paramètres de toutes les catégories ; appuyez sur Tab pour accepter une suggestion."
+brazilian_portuguese = "A pesquisa abre esta página dedicada. Digite uma palavra-chave para filtrar configurações de todas as categorias; pressione Tab para aceitar uma sugestão."
+portuguese = "A pesquisa abre esta página dedicada. Escreva uma palavra-chave para filtrar definições de todas as categorias; prima Tab para aceitar uma sugestão."
+turkish = "Arama girişi bu özel arama sayfasını açar. Tüm kategorilerdeki ayarları filtrelemek için bir anahtar kelime yazın; önerilen sözcüğü kabul etmek için Tab'a basın."
+polish = "Wyszukiwanie otwiera tę dedykowaną stronę. Wpisz słowo kluczowe, aby filtrować ustawienia we wszystkich kategoriach; naciśnij Tab, aby przyjąć podpowiedź."

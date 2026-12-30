@@ -2390,9 +2390,6 @@ Change zoom
 Change...
 == Изменить…
 
-Changes apply instantly
-== Изменения применяются сразу
-
 Changes how the vote menu looks and how you interact with running votes.
 == Меняет внешний вид меню голосований и способ взаимодействия с идущими голосованиями.
 
@@ -6461,9 +6458,6 @@ Find CP
 Find QmClient communities and project links
 == Find QmClient communities and project links
 
-Find settings faster
-== Быстрый поиск настроек
-
 Fine-tune improved anti-ping prediction
 == Fine-tune improved anti-ping prediction
 
@@ -8492,6 +8486,9 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == Вертикальное положение подсказки о прыжке (в процентах от высоты экрана)
 
+Jump to a result
+== Переход к результату
+
 Jungle theme
 == Джунгли
 
@@ -9556,6 +9553,9 @@ Matched with callable peer
 
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == Распознаются только приглашения в общем чате. После отправки личного сообщения в конец имени отправителя один раз добавляется «恰», если хватает места. Общая задержка для обоих аккаунтов составляет 600 секунд.
+
+Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
+== Подходящие карточки настроек сгруппированы по модулям ниже. Нажмите «Перейти» на карточке, чтобы вернуться в её категорию и подсветить нужную настройку.
 
 Max attempts for remote console authentication
 == Максимальное количество попыток аутентификации удаленной консоли
@@ -14261,6 +14261,9 @@ Search results
 Search servers
 == Поиск серверов
 
+Search settings
+== Поиск настроек
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -16991,9 +16994,6 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == Переключает дневную и ночную версии сезонной темы по времени суток
 
-Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
-== Переключатели, ползунки и выпадающие списки в карточках сразу применяются и автоматически сохраняются.
-
 Switching
 == Переключение
 
@@ -17608,6 +17608,9 @@ The replay list is empty or malformed
 
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == Название шкалы зависит от кодировщика (CRF, CQ, QP, ICQ), но направление одно. В ProRes качество задаётся профилем, поэтому поле недоступно.
+
+The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
+== Поиск открывает отдельную страницу поиска. Введите ключевое слово, чтобы отфильтровать настройки во всех категориях; нажмите Tab, чтобы принять подсказку.
 
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == Выбранная кнопка не видна. Хотите отменить выбор или изменить её видимость?
@@ -18529,9 +18532,6 @@ Type
 
 Type a folder path
 == Введите путь к папке
-
-Type a keyword to find matching settings cards across every category.
-== Введите ключевое слово, чтобы найти подходящие карточки настроек во всех категориях.
 
 Type a map name or choose one from the list.
 == Введите имя карты или выберите её из списка.

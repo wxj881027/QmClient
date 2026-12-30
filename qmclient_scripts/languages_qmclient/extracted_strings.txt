@@ -818,7 +818,6 @@ Change values in the chat cards and watch this preview update.
 Change values in the settings card and watch this preview update.
 Change zoom
 Change...
-Changes apply instantly
 Changes how the vote menu looks and how you interact with running votes.
 Changes the font used by the menus and how large the in-game cursor is drawn.
 Changes: %d
@@ -2200,7 +2199,6 @@ Filtered word console color
 Find all ban records for the specified IP address
 Find CP
 Find QmClient communities and project links
-Find settings faster
 Fine-tune improved anti-ping prediction
 Fine-tunes the improved anti-ping prediction that smooths other players' movement.
 Finish
@@ -2894,6 +2892,7 @@ Jump hint horizontal position (% of screen width)
 Jump hint text
 Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
+Jump to a result
 Jungle theme
 k = Resend loss
 Kaomoji
@@ -3261,6 +3260,7 @@ Match lyrics island width to the main Dynamic Island, excluding satellites
 Matched personal best
 Matched with callable peer
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
+Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
 Max attempts for remote console authentication
 Max automatic screenshots
 Max CSVs
@@ -4864,6 +4864,7 @@ Search players or clans
 Search presets
 Search results
 Search servers
+Search settings
 Search settings by title, feature, or keyword
 Search skins
 Search, filter, and manage skins
@@ -5787,7 +5788,6 @@ Switch weapon on pickup
 Switch weapon when out of ammo
 Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
-Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
 Switching
 Switching back to default input
 Switching back to default output
@@ -6000,6 +6000,7 @@ The range decides whether only you, local Tees, or every visible player plays th
 The rank 1 demo is already downloaded
 The replay list is empty or malformed
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
+The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 The selected button is overlapping with other buttons.
 The server is running a non-standard tuning on a pure game type.
@@ -6312,7 +6313,6 @@ Twinkle strength
 Two-color gradient
 Type
 Type a folder path
-Type a keyword to find matching settings cards across every category.
 Type a map name or choose one from the list.
 Type a map name or pick one below
 Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.

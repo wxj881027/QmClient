@@ -355,6 +355,11 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 	const auto SearchLayout = qm_search_header::ResolveGlobalSearchLayout(
 		Page.m_ContentViewport, BodySize, UiScale, HasSearchQuery, HeaderLayout.m_InputOffsetY);
 	CUIRect AnimatedBarRect = SearchLayout.m_Field;
+	if(!ReadOnly && !PrewarmOnly && !Ui()->MeasurementOnly())
+	{
+		QmOnboardingSetAnchor(qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT, AnimatedBarRect);
+		QmOnboardingSetAnchor(qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS, SearchLayout.m_ResultsViewport);
+	}
 	CUiV2AnimationRuntime *pSearchAnimRuntime = ReadOnly ? nullptr : &GameClient()->UiRuntimeV2()->AnimRuntime();
 	if(pSearchAnimRuntime != nullptr)
 	{

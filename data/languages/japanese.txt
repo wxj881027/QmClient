@@ -2390,9 +2390,6 @@ Change zoom
 Change...
 == 変更…
 
-Changes apply instantly
-== 変更は即時反映
-
 Changes how the vote menu looks and how you interact with running votes.
 == 投票メニューの見た目と、進行中の投票への操作方法を変更します。
 
@@ -6461,9 +6458,6 @@ Find CP
 Find QmClient communities and project links
 == Find QmClient communities and project links
 
-Find settings faster
-== 設定をすばやく見つける
-
 Fine-tune improved anti-ping prediction
 == Fine-tune improved anti-ping prediction
 
@@ -8492,6 +8486,9 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == ジャンプヒントの垂直位置（画面高さに対するパーセント）
 
+Jump to a result
+== 検索結果へ移動
+
 Jungle theme
 == ジャングル
 
@@ -9556,6 +9553,9 @@ Matched with callable peer
 
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == 公開チャットの招待だけを認識します。ウィスパーを送信後、名前に空きがあれば送信したアカウントの名前の末尾に「恰」を一度だけ付けます。メインとダミーで 600 秒のクールダウンを共有します。
+
+Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
+== 一致する設定カードは下にモジュール別で表示されます。カードの「移動」を押すと、その項目が属するカテゴリへ戻り、該当設定がハイライトされます。
 
 Max attempts for remote console authentication
 == リモートコンソール認証の最大試行回数
@@ -14261,6 +14261,9 @@ Search results
 Search servers
 == サーバーを検索
 
+Search settings
+== 設定を検索
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -16991,9 +16994,6 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == 時間帯に応じて季節テーマの昼/夜バージョンを切り替えます
 
-Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
-== カード内のスイッチ、スライダー、ドロップダウンはすぐに反映され、自動で保存されます。
-
 Switching
 == 切り替え中
 
@@ -17608,6 +17608,9 @@ The replay list is empty or malformed
 
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == 尺度の名前はエンコーダーごとに違いますが（CRF、CQ、QP、ICQ）、向きは同じです。ProRes は profile で画質が固定されるため、この項目は編集できません。
+
+The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
+== 検索をクリックすると専用の検索ページが開きます。キーワードを入力すると全カテゴリの設定を絞り込め、Tab キーで候補語を入力できます。
 
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == 選択したボタンは表示されていません。選択を解除するか、表示状態を編集しますか？
@@ -18529,9 +18532,6 @@ Type
 
 Type a folder path
 == フォルダーのパスを入力
-
-Type a keyword to find matching settings cards across every category.
-== キーワードを入力すると、すべてのカテゴリから一致する設定カードを探せます。
 
 Type a map name or choose one from the list.
 == マップ名を入力するか、リストから選んでください。

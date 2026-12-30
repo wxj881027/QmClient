@@ -2390,9 +2390,6 @@ Change zoom
 Change...
 == 變更…
 
-Changes apply instantly
-== 修改即時生效
-
 Changes how the vote menu looks and how you interact with running votes.
 == 變更投票選單的外觀，以及你與進行中投票的互動方式。
 
@@ -6461,9 +6458,6 @@ Find CP
 Find QmClient communities and project links
 == Find QmClient communities and project links
 
-Find settings faster
-== 更快找到設定
-
 Fine-tune improved anti-ping prediction
 == Fine-tune improved anti-ping prediction
 
@@ -8492,6 +8486,9 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == 跳躍提示垂直位置（佔屏幕高度百分比）
 
+Jump to a result
+== 跳至搜尋結果
+
 Jungle theme
 == 叢林
 
@@ -9556,6 +9553,9 @@ Matched with callable peer
 
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == 只辨識公開頻道的邀請。送出私訊後，若名稱還有空間，發送帳號會在名稱末尾加上「恰」，已有此後綴就不再附加。主帳號與分身共用 600 秒冷卻時間。
+
+Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
+== 符合的設定卡片會依模組列在下方。點擊卡片上的「定位」即可跳回對應分類，並高亮該設定項目。
 
 Max attempts for remote console authentication
 == 遠程控制台身份驗證的最大嘗試次數
@@ -14261,6 +14261,9 @@ Search results
 Search servers
 == 搜尋伺服器
 
+Search settings
+== 搜尋設定
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -16991,9 +16994,6 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == 根據早晚自動切換季節主題的白天/夜晚版本
 
-Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
-== 卡片內的開關、滑條和下拉選單都會立即生效並自動儲存。
-
 Switching
 == 正在切換
 
@@ -17608,6 +17608,9 @@ The replay list is empty or malformed
 
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == 這套刻度在不同編碼器下叫法不同（CRF、CQ、QP、ICQ），但方向一致。ProRes 的畫質由 profile 固定，所以這一項不可編輯。
+
+The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
+== 搜尋入口會開啟這個專用搜尋頁。輸入關鍵字即可在所有分類中篩選設定；按 Tab 可以接受推薦詞。
 
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == 選中的按鍵在當前可見度下不可見。你想取消選擇該按鍵還是更改它的可見度？
@@ -18529,9 +18532,6 @@ Type
 
 Type a folder path
 == 輸入資料夾路徑
-
-Type a keyword to find matching settings cards across every category.
-== 輸入關鍵字即可在所有分類中定位符合的設定卡片。
 
 Type a map name or choose one from the list.
 == 請先填寫地圖名或從列表中選擇。
