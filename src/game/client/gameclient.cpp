@@ -508,8 +508,7 @@ namespace
 
 		vec2 Base(int Id) const
 		{
-			const auto &Player = m_Game.m_aClients[Id];
-			return mix(Player.m_PrevPredicted.m_Pos, Player.m_Predicted.m_Pos, m_Intra);
+			return m_Game.m_Predictions.Interpolate(Id, m_Intra);
 		}
 
 		void PrepareFreeze()
@@ -2137,7 +2136,7 @@ int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
 vec2 CGameClient::DummyHammerDirection()
 {
 	const int DummyId = m_aLocalIds[!g_Config.m_ClDummy];
-	vec2 Dir = m_LocalInputPos - m_aClients[DummyId].m_Predicted.m_Pos;
+	vec2 Dir = m_LocalInputPos - m_Predictions.Current(DummyId).m_Pos;
 	// 直接开火发生在输入拍推进之前。QPI 的显示提前量、冻结延迟和上一帧插值都不能改变锤子的方向。
 	if(m_Snap.m_LocalClientId >= 0 && Predict() && PredictDummy())
 	{
@@ -2341,7 +2340,7 @@ static void DiscardPredictionView(CGameClient &Game, CClientScene &Scene, CPlaye
 	Game.m_ExtraPredictedWorld.DiscardPrediction();
 	Game.m_PredSmoothingWorld.DiscardPrediction();
 	Game.m_PredictedChar.Reset();
-	Game.m_PredictedPrevChar.Reset();
+	Game.m_PredictedPrevChar = {};
 	for(int i = 0; i < MAX_CLIENTS; ++i)
 	{
 		const auto &Character = Game.m_Snap.m_aCharacters[i];
@@ -2414,7 +2413,7 @@ void CGameClient::OnReset()
 	m_DemoSpecId = SPEC_FOLLOW;
 	m_LocalInputPos = m_LocalCharacterPos = vec2(0.0f, 0.0f);
 
-	m_PredictedPrevChar.Reset();
+	m_PredictedPrevChar = {};
 	m_PredictedChar.Reset();
 
 	// m_Snap was cleared in InvalidateSnapshot
@@ -2433,6 +2432,7 @@ void CGameClient::OnReset()
 		m_NamePlates.ClearChatBubble(Id);
 		m_PlayerDirectory.InvalidateProfile(Id);
 		m_aClients[Id].Reset();
+		m_Predictions.Reset(Id);
 		m_PlayerMotion.Reset(Id);
 	}
 	m_PreInputs.Reset();
@@ -4708,7 +4708,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 					pClient->m_HasTelegunGun = pCharacterData->m_Flags & CHARACTERFLAG_TELEGUN_GUN;
 					pClient->m_HasTelegunLaser = pCharacterData->m_Flags & CHARACTERFLAG_TELEGUN_LASER;
 
-					pClient->m_Predicted.ReadDDNet(pCharacterData);
+					m_Predictions.Current(Item.m_Id).ReadDDNet(pCharacterData);
 
 					m_Teams.SetSolo(Item.m_Id, pClient->m_Solo);
 				}
@@ -4958,6 +4958,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			m_NamePlates.ClearChatBubble(i);
 			m_PlayerDirectory.InvalidateProfile(i);
 			m_aClients[i].Reset();
+			m_Predictions.Reset(i);
 			m_PlayerMotion.Reset(i);
 			m_QpiFrame.Forget(i);
 			m_QpiClock.Forget(i);
@@ -5725,22 +5726,18 @@ bool CGameClient::PrepareSnapshotPrediction(int Tick, bool TrackShots)
 	if(!m_PredictedWorld.CaptureRenderFrame(m_PreviousPrediction, false, TrackShots))
 		return false;
 	m_PreviousPrediction.UseSnapshotBase();
+	using EHistory = CPlayerPredictions::EHistory;
+	const auto History = Shift ? EHistory::SHIFT : KeepPrevious ? EHistory::KEEP :
+								      EHistory::RESET;
 	m_PredictedWorld.VisitCharacters([&](int Id, const CCharacter &Actor) {
-		auto &Player = m_aClients[Id];
 		const auto &Snap = m_Snap.m_aCharacters[Id];
 		// 连续同拍保留 T-1。换视角、重生或跳过多个 tick 时不能借用旧角色的起点。
 		const bool Continuous = Snap.m_Active && m_PlayerMotion.Active().contains(Id);
-		if(Shift && Continuous)
-			Player.m_PrevPredicted = Player.m_Predicted;
-		Player.m_Predicted = Actor.GetCore();
-		if(!Continuous || (!KeepPrevious && !Shift))
-			Player.m_PrevPredicted = Player.m_Predicted;
-		Player.m_RegularPredicted = SRegularPrediction::Capture(*Actor.Core());
+		m_Predictions.PublishSnapshot(Id, *Actor.Core(), Continuous ? History : EHistory::RESET);
 		m_PlayerMotion.RecordCore(Id, Tick, *Actor.Core());
 	});
-	const auto &Local = m_aClients[m_Snap.m_LocalClientId];
-	m_PredictedPrevChar = Local.m_PrevPredicted;
-	m_PredictedChar = Local.m_Predicted;
+	m_PredictedPrevChar = m_Predictions.Previous(m_Snap.m_LocalClientId);
+	m_PredictedChar = m_Predictions.Current(m_Snap.m_LocalClientId);
 	return true;
 }
 
@@ -5782,10 +5779,7 @@ void CGameClient::OnPredict()
 			m_PredictedChar.m_ActiveWeapon = m_Snap.m_pLocalCharacter->m_Weapon;
 		}
 		if(m_Snap.m_pLocalPrevCharacter)
-		{
-			m_PredictedPrevChar.Read(m_Snap.m_pLocalPrevCharacter);
-			m_PredictedPrevChar.m_ActiveWeapon = m_Snap.m_pLocalPrevCharacter->m_Weapon;
-		}
+			m_PredictedPrevChar.ReadPaused(*m_Snap.m_pLocalPrevCharacter);
 		return;
 	}
 
@@ -5994,16 +5988,16 @@ void CGameClient::OnPredict()
 			PrevCopyMs = PhaseTimer.ElapsedMs();
 		}
 		if(PublishOthers)
-			World.VisitCharacters([&](int i, const CCharacter &Actor) { m_aClients[i].m_PrevPredicted = Actor.GetCore(); });
+			World.VisitCharacters([&](int i, const CCharacter &Actor) { m_Predictions.Previous(i) = SPreviousPrediction::Capture(*Actor.Core()); });
 		if(PublishLocal)
 		{
-			auto &Prev = m_aClients[m_Snap.m_LocalClientId].m_PrevPredicted;
+			auto &Prev = m_Predictions.Previous(m_Snap.m_LocalClientId);
 			if(!PublishOthers)
-				Prev = pLocalChar->GetCore();
+				Prev = SPreviousPrediction::Capture(*pLocalChar->Core());
 			m_PredictedPrevChar = Prev;
 		}
 		if(PublishDummy && !PublishOthers)
-			m_aClients[m_aLocalIds[!g_Config.m_ClDummy]].m_PrevPredicted = pDummyChar->GetCore();
+			m_Predictions.Previous(m_aLocalIds[!g_Config.m_ClDummy]) = SPreviousPrediction::Capture(*pDummyChar->Core());
 
 		// optionally allow some movement in freeze by not predicting freeze the last one to two ticks
 		if(g_Config.m_ClPredictFreeze == 2 && FreezeBoundary <= Tick)
@@ -6097,12 +6091,12 @@ void CGameClient::OnPredict()
 		// 核心、历史坐标和本次互动的校正样本读取同一模拟结果，共享一次遍历。
 		const auto PublishCharacter = [&](int i, const CCharacter &Actor) {
 			if(PublishOthers)
-				m_aClients[i].m_Predicted = Actor.GetCore();
+				m_Predictions.Current(i) = Actor.GetCore();
 			const auto &Core = *Actor.Core();
 			if(CaptureQpi)
 			{
 				const auto *pRegular = m_PredictedWorld.GetCharacterById(i);
-				m_QpiFrame.Track(i, m_aClients[i].m_PrevPredicted.HookedPlayer(), m_aClients[i].m_Predicted.HookedPlayer(),
+				m_QpiFrame.Track(i, m_Predictions.Previous(i).HookedPlayer(), m_Predictions.Current(i).HookedPlayer(),
 					Core.HookedPlayer(), pRegular ? pRegular->Rescuer() : -1, Actor.Rescuer());
 			}
 			else if(FirstOutcome && pLocalChar != &Actor &&
@@ -6112,7 +6106,7 @@ void CGameClient::OnPredict()
 			if(pHookPeers && pLocalChar != &Actor)
 				pHookPeers->Observe(i, Actor, World.m_Teams);
 			if(!ForkFastInput && Tick == FinalTickRegular)
-				m_aClients[i].m_RegularPredicted = SRegularPrediction::Capture(Core);
+				m_Predictions.Regular(i) = SRegularPrediction::Capture(Core);
 			m_PlayerMotion.RecordCore(i, Tick, Core);
 		};
 		if(CompareQpi && CaptureQpi)
@@ -6121,13 +6115,13 @@ void CGameClient::OnPredict()
 			World.VisitCharacters(PublishCharacter);
 		if(PublishLocal)
 		{
-			auto &Current = m_aClients[m_Snap.m_LocalClientId].m_Predicted;
+			auto &Current = m_Predictions.Current(m_Snap.m_LocalClientId);
 			if(!PublishOthers)
 				Current = pLocalChar->GetCore();
 			m_PredictedChar = Current;
 		}
 		if(PublishDummy && !PublishOthers)
-			m_aClients[m_aLocalIds[!g_Config.m_ClDummy]].m_Predicted = pDummyChar->GetCore();
+			m_Predictions.Current(m_aLocalIds[!g_Config.m_ClDummy]) = pDummyChar->GetCore();
 
 		// check if we want to trigger effects
 		if(Tick > m_aLastNewPredictedTick[Dummy] && (Tick <= FinalTickRegular))
@@ -6192,7 +6186,7 @@ void CGameClient::OnPredict()
 		{
 			ForkMs = PhaseTimer.ElapsedMs();
 			// 分叉可能因分配失败中断，成功后才替换上一份常规状态。
-			World.VisitCharacters([&](int i, const CCharacter &Actor) { m_aClients[i].m_RegularPredicted = SRegularPrediction::Capture(*Actor.Core()); });
+			World.VisitCharacters([&](int i, const CCharacter &Actor) { m_Predictions.Regular(i) = SRegularPrediction::Capture(*Actor.Core()); });
 		}
 	}
 
@@ -6220,11 +6214,10 @@ void CGameClient::OnPredict()
 		for(const auto &Sample : Samples)
 		{
 			const int Id = Sample.m_ClientId;
-			const auto &Player = m_aClients[Id];
 			const auto &Character = m_Snap.m_aCharacters[Id];
-			const vec2 Predicted = mix(Player.m_PrevPredicted.m_Pos, Player.m_Predicted.m_Pos, PredIntra);
+			const vec2 Predicted = m_Predictions.Interpolate(Id, PredIntra);
 			const vec2 Snapshot = mix(vec2(Character.m_Prev.m_X, Character.m_Prev.m_Y), vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y), Intra);
-			m_PlayerMotion.Correct(Id, Correction, Player.m_Predicted.m_Pos, Player.m_PrevPredicted.m_Pos, Predicted, Sample.m_BeforeRender, Snapshot);
+			m_PlayerMotion.Correct(Id, Correction, m_Predictions.Current(Id).m_Pos, m_Predictions.Previous(Id).m_Pos, Predicted, Sample.m_BeforeRender, Snapshot);
 		}
 	}
 
@@ -6276,7 +6269,7 @@ void CGameClient::OnPredict()
 				g_Config.m_QmAntiPingNegativeBuffer != 0, g_Config.m_QmAntiPingStableDirection != 0);
 			Peers.VisitSnapshot([&](int Id) {
 				if(const auto *pChar = Baseline.GetCharacterById(Id))
-					m_PlayerMotion.Compare(Id, Comparison, m_aClients[Id].m_RegularPredicted.m_Pos, pChar->Core()->m_Pos);
+					m_PlayerMotion.Compare(Id, Comparison, m_Predictions.Regular(Id).m_Pos, pChar->Core()->m_Pos);
 			});
 		}
 	}
@@ -6288,7 +6281,7 @@ void CGameClient::OnPredict()
 	else if(!SmoothPeers && m_PredSmoothingWorld.GameTick() != 0)
 		m_PredSmoothingWorld.DiscardPrediction();
 
-	m_PlayerMotion.Publish(m_Scene.Characters(), Advanced, [&](int Id) { return m_aClients[Id].m_Predicted.m_Pos; });
+	m_PlayerMotion.Publish(m_Scene.Characters(), Advanced, [&](int Id) { return m_Predictions.Current(Id).m_Pos; });
 
 	if(CheckPrediction && FastInputTicks == 0 && m_PredictedTick == Client()->PredGameTick(g_Config.m_ClDummy))
 	{
@@ -6711,11 +6704,6 @@ void CGameClient::CClientData::Reset()
 	m_LiveFrozen = false;
 	m_IsInFreeze = false;
 	m_HudFrozenTeeState = {};
-
-	m_Predicted.Reset();
-	m_PrevPredicted.Reset();
-
-	m_RegularPredicted = {};
 
 	if(m_pSkinInfo != nullptr)
 	{
@@ -7272,7 +7260,7 @@ const CTuningParams &CGameClient::HookCollTuning(int ClientId) const
 	const int Active = g_Config.m_ClDummy;
 	const bool IsPredicted = ClientId >= 0 && ClientId < MAX_CLIENTS && m_Scene.Character(ClientId).m_IsPredicted;
 	const auto Source = QmHookCollTuningClient(IsPredicted, ClientId, m_aLocalIds[Active]);
-	return Source ? m_aClients[*Source].m_Predicted.m_Tuning : m_aTuning[Active];
+	return Source ? m_Predictions.Current(*Source).m_Tuning : m_aTuning[Active];
 }
 
 vec2 CGameClient::HookCollTargetPosition(int ClientId, float Intra) const
@@ -7711,7 +7699,7 @@ void CGameClient::UpdateRenderedCharacters()
 		}
 		const auto Source = !UsePrediction ? ESource::SNAPSHOT : (Local ? ESource::PREDICTED_LOCAL : ESource::PREDICTED_REMOTE);
 		// 旁观样本对由 BeginFrame 跟踪，练习角色仍按分支世界的状态逐帧覆盖。
-		auto &Frame = m_Scene.PrepareCharacter(i, Source, IsPracticeParticipant || !Snap.m_Active, Snap, Player, [&](auto &Out) {
+		auto &Frame = m_Scene.PrepareCharacter(i, Source, IsPracticeParticipant || !Snap.m_Active, Snap, m_Predictions.Previous(i), m_Predictions.Current(i), [&](auto &Out) {
 			if(Spectator)
 				m_SpectatorInterpolation.ReadCharacter(i, Out.m_Prev, Out.m_Cur);
 			else if(Snap.m_Active)
@@ -7737,7 +7725,7 @@ void CGameClient::UpdateRenderedCharacters()
 			if(!Local && pQpi && pLinked && pQpi->Rescued(Frame.m_Ahead) && Snap.m_HasExtendedData &&
 				m_PredictedWorld.m_WorldConfig.m_PredictFreeze)
 			{
-				const auto Effects = Frame.Effects(Player.m_Predicted);
+				const auto Effects = Frame.Effects(m_Predictions.Current(i));
 				Frame.PublishRescue(Snap.m_ExtendedData.m_FreezeEnd, Effects.m_FreezeEnd, pAhead ? pAhead->m_Weapon : pChar->GetActiveWeapon());
 			}
 
@@ -7776,7 +7764,7 @@ void CGameClient::UpdateRenderedCharacters()
 				else if(!pQpi && Sampler.m_Fast)
 					Pos = Sampler.Fast(i);
 
-				const int Weapon = pAhead ? pAhead->m_Weapon : Player.m_Predicted.m_ActiveWeapon;
+				const int Weapon = pAhead ? pAhead->m_Weapon : m_Predictions.Current(i).m_ActiveWeapon;
 				const bool Frozen = pAhead ? pAhead->m_Frozen : pChar->m_FreezeTime != 0;
 				if(Gunfire && ((pChar->m_NinjaJetpack && !Frozen) || Snap.m_Cur.m_Weapon != WEAPON_NINJA || Snap.m_Cur.m_Weapon == Weapon))
 				{
@@ -7804,32 +7792,21 @@ void CGameClient::UpdateRenderedCharacters()
 		}
 		// 练习中旁观时常规预测停摆，但分支世界仍是权威：参与者的渲染核心
 		// 切回分支世界，镜头跟随与画面才落在练习位置而不是服务器位置。
-		if(IsPracticeParticipant && !Predicting)
+		if(pPracticeChar && !Predicting)
 		{
-			const CCharacterCore *pPracticeCore = nullptr;
-			int PracticeTick = 0;
-			if(m_FastPractice.ResolvePracticeCharacterCore(i, &pPracticeCore, PracticeTick) && pPracticeCore)
-			{
-				Player.m_Predicted = pPracticeCore->DetachedCopy();
-				const CCharacterCore *pPrevPracticeCore = m_FastPractice.ResolvePracticePreviousCore(i);
-				Player.m_PrevPredicted = pPrevPracticeCore ? pPrevPracticeCore->DetachedCopy() : Player.m_Predicted;
-				pPracticeCore->Write(&Frame.m_Cur);
-				if(pPrevPracticeCore)
-					pPrevPracticeCore->Write(&Frame.m_Prev);
-				else
-					pPracticeCore->Write(&Frame.m_Prev);
-				Frame.m_IsPredicted = true;
-				Frame.m_IsPredictedLocal = true;
-				Pos = pPrevPracticeCore ? QmPracticeInterpolatedPosition(*pPrevPracticeCore, *pPracticeCore, m_FastPractice.PracticeIntraTick()) : pPracticeCore->m_Pos;
-				// 武器与挥锤相位不在核心字段里：旁观时反向预测（AntiPingGunfire）
-				// 不再接管，RenderCur 会保留服务器快照里的武器，分身会从锤子跳成手枪。
-				if(pPracticeChar)
-				{
-					Frame.m_Cur.m_Weapon = pPracticeChar->GetActiveWeapon();
-					Frame.m_Prev.m_Weapon = pPracticeChar->GetActiveWeapon();
-					Frame.m_Cur.m_AttackTick = pPracticeChar->GetAttackTick();
-				}
-			}
+			const CCharacterCore *pPracticeCore = pPracticeChar->Core();
+			const auto *pPrevPracticeCore = m_FastPractice.ResolvePracticePreviousCore(i);
+			auto &Previous = m_Predictions.Previous(i);
+			Previous = pPrevPracticeCore ? *pPrevPracticeCore : SPreviousPrediction::Capture(*pPracticeCore);
+			pPracticeCore->Write(&Frame.m_Cur);
+			Previous.Write(&Frame.m_Prev);
+			Frame.m_IsPredicted = true;
+			Frame.m_IsPredictedLocal = true;
+			Pos = pPrevPracticeCore ? QmPracticeInterpolatedPosition(Previous.m_Pos, pPracticeCore->m_Pos, m_FastPractice.PracticeIntraTick()) : pPracticeCore->m_Pos;
+			// 旁观时 AntiPingGunfire 不再接管武器和挥锤相位，不能保留服务器的手枪。
+			Frame.m_Cur.m_Weapon = pPracticeChar->GetActiveWeapon();
+			Frame.m_Prev.m_Weapon = Frame.m_Cur.m_Weapon;
+			Frame.m_Cur.m_AttackTick = pPracticeChar->GetAttackTick();
 		}
 		if(IsPracticeParticipant)
 		{
@@ -7841,10 +7818,10 @@ void CGameClient::UpdateRenderedCharacters()
 			Frame.m_Cur.m_Emote = Emote;
 			Frame.m_Prev.m_Emote = Emote;
 			// 冻结状态也只有分支世界知道：快照里的 FreezeEnd 属于服务器时间线。
-			// 本地/分身 Tee 的冻结皮肤与武器隐藏读 m_Predicted，HUD 读 ClientData；
+			// 本地/分身 Tee 的冻结皮肤与武器隐藏读当前预测，HUD 读 ClientData；
 			// 快照的 ReadDDNet 会把主世界的值写进这两处，因此渲染前统一覆盖为分支状态。
 			if(pPracticeChar)
-				QmApplyPracticeRenderState(Player, pPracticeChar->GetCore());
+				QmApplyPracticeRenderState(Player, m_Predictions.Current(i), *pPracticeChar->Core());
 			// /spec 落地静止后服务器把角色移出世界，只在原位置保留 x_spec 轮廓；
 			// 分支角色留在世界供 /tc 与恢复使用，这里隐藏正身并发出轮廓位置。
 			m_Scene.PublishPracticeSpectator(i, Player, m_FastPractice.IsPracticeCharacterHidden(i), Pos);

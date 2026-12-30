@@ -384,11 +384,11 @@ inline bool QmPracticeTickAllowsPredictedEvents(int Tick, int BarrierTick)
 }
 
 // 快速练习参与者的渲染状态。服务器快照的 ReadDDNet 会把主世界时间线的 Solo、
-// 冻结与能力标志写进 ClientData 与 m_Predicted；本地/分身 Tee 的皮肤、武器隐藏
+// 冻结与能力标志写进 ClientData 与当前预测；本地/分身 Tee 的皮肤、武器隐藏
 // 和左上角 HUD 都直接读这两份，所以渲染前必须把分支核心的完整状态统一写回。
 // 只覆盖单个字段会让 HUD 图标在快照节拍上反复闪烁。
 template<typename TClientData>
-void QmApplyPracticeRenderState(TClientData &Client, const CCharacterCore &BranchCore)
+void QmApplyPracticeRenderState(TClientData &Client, CCharacterCore &Predicted, const CCharacterCore &BranchCore)
 {
 	Client.m_Solo = BranchCore.m_Solo;
 	Client.m_Jetpack = BranchCore.m_Jetpack;
@@ -410,18 +410,18 @@ void QmApplyPracticeRenderState(TClientData &Client, const CCharacterCore &Branc
 	Client.m_LiveFrozen = BranchCore.m_LiveFrozen;
 	Client.m_IsInFreeze = BranchCore.m_IsInFreeze;
 
-	// 猜测核心同样以分支为准，避免快照覆盖武器、跳跃和 solo 等展示字段。
-	Client.m_Predicted = BranchCore;
+	// 预测核心同样以分支为准，避免快照覆盖武器、跳跃和 solo 等展示字段。
+	Predicted = BranchCore.DetachedCopy();
 }
 
 // 旁观（Q）时预测循环停摆，分支世界仍按 tick 推进；镜头和 Tee 渲染必须在
 // 上一 tick 与当前 tick 之间插值，否则高刷新率下会看到 60Hz 台阶式移动。
 // 位置突变（传送、/r、死亡回退）超过阈值时直接落到当前 tick，避免拉出长线。
-inline vec2 QmPracticeInterpolatedPosition(const CCharacterCore &Prev, const CCharacterCore &Cur, float Intra, float MaxInterpolationDistance = 200.0f)
+inline vec2 QmPracticeInterpolatedPosition(vec2 Prev, vec2 Cur, float Intra, float MaxInterpolationDistance = 200.0f)
 {
-	if(distance(Prev.m_Pos, Cur.m_Pos) > MaxInterpolationDistance)
-		return Cur.m_Pos;
-	return mix(Prev.m_Pos, Cur.m_Pos, std::clamp(Intra, 0.0f, 1.0f));
+	if(distance(Prev, Cur) > MaxInterpolationDistance)
+		return Cur;
+	return mix(Prev, Cur, std::clamp(Intra, 0.0f, 1.0f));
 }
 
 

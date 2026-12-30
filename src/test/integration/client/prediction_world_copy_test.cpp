@@ -769,23 +769,23 @@ TEST(PredictionWorldCharacters, OnlineInterpolationOmitsSimulationStateAndPracti
 	Source.m_PredictedEvents.Append({NETEVENTTYPE_SOUNDWORLD, vec2(4, 8), 0, Source.GameTick(), SOUND_GUN_FIRE});
 	ASSERT_TRUE(ExistingChild.CopyWorld(&Source));
 	ASSERT_TRUE(Source.CaptureRenderFrame(Previous));
-	EXPECT_EQ(Previous.FindCharacterCore(4), nullptr);
+	EXPECT_EQ(Previous.FindPreviousCharacter(4), nullptr);
 	EXPECT_TRUE(Previous.Pickups().empty());
 	EXPECT_EQ(Source.m_pChild, &ExistingChild);
 
 	ASSERT_TRUE(Source.PublishPracticeFrame(Previous, &Current));
 	EXPECT_EQ(Source.m_pChild, &ExistingChild);
-	ASSERT_NE(Previous.FindCharacterCore(4), nullptr);
-	EXPECT_NE(Previous.FindCharacterCore(4), Source.GetCharacterById(4)->Core());
-	EXPECT_EQ(Previous.FindCharacterCore(4)->m_Pos, vec2(60, 0));
+	ASSERT_NE(Previous.FindPreviousCharacter(4), nullptr);
+	EXPECT_NE(&Previous.FindPreviousCharacter(4)->m_Pos, &Source.GetCharacterById(4)->Core()->m_Pos);
+	EXPECT_EQ(Previous.FindPreviousCharacter(4)->m_Pos, vec2(60, 0));
 	EditCharacterCore(Source.GetCharacterById(4), [](CCharacterCore &Core) { Core.m_Pos.x = 90; });
-	EXPECT_EQ(Previous.FindCharacterCore(4)->m_Pos, vec2(60, 0));
+	EXPECT_EQ(Previous.FindPreviousCharacter(4)->m_Pos, vec2(60, 0));
 	EXPECT_NE(Current.GetCharacterById(4), nullptr);
 	EXPECT_NE(Current.GetEntity(3, CGameWorld::ENTTYPE_PICKUP), nullptr);
 	EXPECT_EQ(Current.m_PredictedEvents.Entries().size(), 1u);
 	EXPECT_EQ(Current.Switchers().size(), 3u);
 	ASSERT_TRUE(Source.CaptureRenderFrame(Previous));
-	EXPECT_EQ(Previous.FindCharacterCore(4), nullptr);
+	EXPECT_EQ(Previous.FindPreviousCharacter(4), nullptr);
 }
 
 TEST(PredictionRenderFrame, MissingPredictionAfterDummySwapDiscardsPreviousViewOnlyOnce)
@@ -830,7 +830,7 @@ TEST(PredictionRenderFrame, SameTickSwapRequiresCompletedPredictionAndLeavesPrac
 	ASSERT_TRUE(World.PublishPracticeFrame(Frame, nullptr));
 	EXPECT_FALSE(Frame.DiscardUnpublishedView(true));
 	EXPECT_FALSE(Frame.DiscardUnpublishedView(false));
-	EXPECT_NE(Frame.FindCharacterCore(4), nullptr);
+	EXPECT_NE(Frame.FindPreviousCharacter(4), nullptr);
 }
 
 TEST(PredictionRenderFrame, PracticeUsesFirstLinkedCharacterAndKeepsTheSimulationIndex)
@@ -845,13 +845,13 @@ TEST(PredictionRenderFrame, PracticeUsesFirstLinkedCharacterAndKeepsTheSimulatio
 	World.InsertEntity(pRegistered, true);
 	ASSERT_EQ(World.GetCharacterById(4), pRegistered);
 	ASSERT_TRUE(World.PublishPracticeFrame(Frame, &World));
-	ASSERT_NE(Frame.FindCharacterCore(4), nullptr);
-	EXPECT_EQ(Frame.FindCharacterCore(4)->m_Pos, vec2(56, 0));
-	EXPECT_EQ(Frame.FindCharacterCore(-1), nullptr);
-	EXPECT_EQ(Frame.FindCharacterCore(MAX_CLIENTS), nullptr);
+	ASSERT_NE(Frame.FindPreviousCharacter(4), nullptr);
+	EXPECT_EQ(Frame.FindPreviousCharacter(4)->m_Pos, vec2(56, 0));
+	EXPECT_EQ(Frame.FindPreviousCharacter(-1), nullptr);
+	EXPECT_EQ(Frame.FindPreviousCharacter(MAX_CLIENTS), nullptr);
 	EXPECT_EQ(World.GetCharacterById(4), pRegistered);
 	World.Clear();
-	EXPECT_EQ(Frame.FindCharacterCore(4)->m_Pos, vec2(56, 0));
+	EXPECT_EQ(Frame.FindPreviousCharacter(4)->m_Pos, vec2(56, 0));
 }
 
 TEST(PredictionWorldCharacters, CopyRegistersFirstDuplicateAndSnapshotRegistersLast)

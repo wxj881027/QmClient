@@ -94,7 +94,7 @@ public:
 //
 // 主循环把分支世界从 BaseTick 推进到本地时钟，视觉循环从本地末帧外推
 // FastInputTicks 帧，给快速输入提供预览。两条循环维护同一组预测状态
-// （m_PreviousPrediction、m_PredictedChar、m_aClients[].m_Predicted、
+// （m_PreviousPrediction、m_PredictedChar、m_Predictions、
 // 分支位置记录），过去各自写一份 tick 判断，出过「末帧核心写错 tick」
 // 和「新预测 tick 反馈重复播放」的问题。这里只放不依赖 CGameClient 的
 // 纯判定，循环本身按判定结果发布，行为测试直接覆盖这些判定。

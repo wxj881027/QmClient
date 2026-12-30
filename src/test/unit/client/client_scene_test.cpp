@@ -1,4 +1,5 @@
 #include <game/client/client_scene.h>
+#include <game/client/prediction/render_frame.h>
 #include <game/gamecore.h>
 
 #include <gtest/gtest.h>
@@ -40,12 +41,131 @@ namespace
 
 		CClientScene::SCharacter &Publish(int Id, ESource Source, bool Transient = false, const CNetObj_CharacterCore *pAhead = nullptr, const CPoseHistory::SPair &Pose = {})
 		{
-			return m_Scene.PrepareCharacter(Id, Source, Transient, m_Snapshot, m_Player, [&](auto &Frame) {
+			return m_Scene.PrepareCharacter(Id, Source, Transient, m_Snapshot, m_Player.m_PrevPredicted, m_Player.m_Predicted, [&](auto &Frame) {
 				++m_Initializations;
 				Frame.m_Prev = m_Snapshot.m_Prev;
 				Frame.m_Cur = m_Snapshot.m_Cur; }, pAhead, Pose);
 		}
 	};
+}
+
+TEST(PlayerPredictions, PreviousKeepsFractionalMotionAndOnlyRoundsWhenWritingTheFrame)
+{
+	CCharacterCore Core{};
+	Core.Reset();
+	Core.m_Pos = vec2(64.25f, -13.75f);
+	Core.m_Vel = vec2(0.125f, -1.125f);
+	Core.m_HookPos = vec2(-12.75f, 8.125f);
+	Core.m_HookDir = vec2(0.75f, -0.125f);
+	Core.m_HookTick = 19;
+	Core.m_HookState = HOOK_GRABBED;
+	Core.SetHookedPlayer(MAX_CLIENTS - 1);
+	Core.m_Jumped = 2;
+	Core.m_Direction = -1;
+	Core.m_Angle = 379;
+	auto Previous = SPreviousPrediction::Capture(Core);
+	Core.Reset();
+
+	EXPECT_EQ(Previous.m_Pos, vec2(64.25f, -13.75f));
+	EXPECT_EQ(Previous.m_HookPos, vec2(-12.75f, 8.125f));
+	CNetObj_Character Frame{};
+	Frame.m_Tick = 837;
+	Frame.m_Weapon = WEAPON_GUN;
+	Previous.Write(&Frame);
+	EXPECT_EQ(Frame.m_Tick, 837);
+	EXPECT_EQ(Frame.m_Weapon, WEAPON_GUN);
+	EXPECT_EQ(Frame.m_X, 64);
+	EXPECT_EQ(Frame.m_Y, -14);
+	EXPECT_EQ(Frame.m_VelX, 32);
+	EXPECT_EQ(Frame.m_VelY, -288);
+	EXPECT_EQ(Frame.m_HookX, -13);
+	EXPECT_EQ(Frame.m_HookY, 8);
+	EXPECT_EQ(Frame.m_HookDx, 192);
+	EXPECT_EQ(Frame.m_HookDy, -32);
+	EXPECT_EQ(Frame.m_HookTick, 19);
+	EXPECT_EQ(Frame.m_HookState, HOOK_GRABBED);
+	EXPECT_EQ(Frame.m_HookedPlayer, MAX_CLIENTS - 1);
+	EXPECT_EQ(Frame.m_Jumped, 2);
+	EXPECT_EQ(Frame.m_Direction, -1);
+	EXPECT_EQ(Frame.m_Angle, 379);
+}
+
+TEST(PlayerPredictions, PausedMotionPreservesTheWeaponSetAndRejectsAnInvalidHookTarget)
+{
+	CCharacterCore Core{};
+	Core.m_aWeapons[WEAPON_GRENADE].m_Got = true;
+	Core.SetHookedPlayer(8);
+	auto Previous = SPreviousPrediction::Capture(Core);
+	Core.m_aWeapons[WEAPON_GRENADE].m_Got = false;
+
+	CNetObj_Character Frame{};
+	Frame.m_X = -30;
+	Frame.m_VelY = 96;
+	Frame.m_HookedPlayer = MAX_CLIENTS;
+	Frame.m_Weapon = WEAPON_LASER;
+	Previous.ReadPaused(Frame);
+	EXPECT_EQ(Previous.m_Pos, vec2(-30, 0));
+	EXPECT_EQ(Previous.m_Vel, vec2(0, 0.375f));
+	EXPECT_EQ(Previous.HookedPlayer(), -1);
+	EXPECT_TRUE(Previous.m_aHasWeapon[WEAPON_GRENADE]);
+	EXPECT_FALSE(Previous.m_aHasWeapon[WEAPON_LASER]);
+}
+
+TEST(PlayerPredictions, SameTickReplacesTheEndOnlyAndDiscontinuitiesDiscardTheOldStart)
+{
+	using EHistory = CPlayerPredictions::EHistory;
+	CPlayerPredictions Predictions;
+	CCharacterCore Core{};
+	Core.m_Pos = vec2(4.25f, 0);
+	Core.m_aWeapons[WEAPON_LASER].m_Got = true;
+	Predictions.PublishSnapshot(5, Core, EHistory::RESET);
+	Core.m_Pos.x = 12.25f;
+	Core.m_aWeapons[WEAPON_LASER].m_Got = false;
+	Predictions.PublishSnapshot(5, Core, EHistory::SHIFT);
+	EXPECT_EQ(Predictions.Interpolate(5, 0.5f), vec2(8.25f, 0));
+	Core.m_Pos.x = 20.25f;
+	Core.m_FreezeEnd = 127;
+	Predictions.PublishSnapshot(5, Core, EHistory::KEEP);
+	EXPECT_EQ(Predictions.Interpolate(5, 0.5f), vec2(12.25f, 0));
+	EXPECT_TRUE(Predictions.Previous(5).m_aHasWeapon[WEAPON_LASER]);
+	EXPECT_EQ(Predictions.Regular(5).m_FreezeEnd, 127);
+	Predictions.Current(5).m_Pos = vec2(38, 40);
+	EXPECT_EQ(Predictions.Regular(5).m_Pos, vec2(20.25f, 0));
+
+	Core.m_Pos = vec2(1024, 444);
+	Predictions.PublishSnapshot(5, Core, EHistory::RESET);
+	EXPECT_EQ(Predictions.Interpolate(5, 0.0f), Core.m_Pos);
+	EXPECT_FALSE(Predictions.Previous(5).m_aHasWeapon[WEAPON_LASER]);
+}
+
+TEST(PlayerPredictions, ResetForReuseOnlyClearsTheDepartingSlotAndNeverModifiesTheSimulatedWorld)
+{
+	CWorldCore World{};
+	CCharacterCore Core{};
+	CCharacterCore Target{};
+	constexpr int Id = MAX_CLIENTS - 1;
+	Core.Init(&World, nullptr);
+	Core.m_Id = Id;
+	World.m_apCharacters[2] = &Target;
+	Core.SetHookedPlayer(2);
+	Core.m_aWeapons[WEAPON_SHOTGUN].m_Got = true;
+	Core.m_FreezeEnd = 105;
+	Core.m_Pos = vec2(40, 90);
+
+	CPlayerPredictions Predictions;
+	Predictions.PublishSnapshot(Id, Core, CPlayerPredictions::EHistory::RESET);
+	Predictions.PublishSnapshot(2, Core, CPlayerPredictions::EHistory::RESET);
+	Predictions.Current(Id).SetHookedPlayer(-1);
+	ASSERT_TRUE(Target.m_AttachedPlayers.contains(Id));
+	Predictions.Reset(Id);
+	EXPECT_EQ(Predictions.Previous(Id).HookedPlayer(), -1);
+	EXPECT_FALSE(Predictions.Previous(Id).m_aHasWeapon[WEAPON_SHOTGUN]);
+	EXPECT_FALSE(Predictions.Current(Id).m_aWeapons[WEAPON_SHOTGUN].m_Got);
+	EXPECT_EQ(Predictions.Regular(Id).m_FreezeEnd, 0);
+	EXPECT_EQ(Predictions.Interpolate(Id, 0.5f), vec2(0, 0));
+	EXPECT_EQ(Predictions.Previous(2).HookedPlayer(), 2);
+	EXPECT_TRUE(Predictions.Current(2).m_aWeapons[WEAPON_SHOTGUN].m_Got);
+	EXPECT_EQ(Predictions.Regular(2).m_FreezeEnd, 105);
 }
 
 TEST_F(CCharacterPublication, PracticeSpectatorReplacesBodyAndHookOnlyForThisFrame)

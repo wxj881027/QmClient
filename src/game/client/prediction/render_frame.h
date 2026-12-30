@@ -10,7 +10,31 @@
 #include <game/client/projectile_data.h>
 #include <game/gamecore.h>
 
+#include <array>
 #include <vector>
+
+// 只发布上一拍的连续运动和持有武器。切换主控或从同拍快照接续后，
+// Gores 仍按上一拍的持有状态判断武器循环，不读取新角色的弹药或计时器。
+struct SPreviousPrediction : public CCharacterCore::SMotion
+{
+	std::array<bool, NUM_WEAPONS> m_aHasWeapon{};
+
+	static SPreviousPrediction Capture(const CCharacterCore &Core)
+	{
+		SPreviousPrediction Result{Core.Motion()};
+		for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
+			Result.m_aHasWeapon[Weapon] = Core.m_aWeapons[Weapon].m_Got;
+		return Result;
+	}
+
+	void ReadPaused(const CNetObj_CharacterCore &Snapshot)
+	{
+		// 暂停快照没有背包。只更新运动字段，恢复时继续使用同一份武器信息。
+		CCharacterCore Core{};
+		Core.Read(&Snapshot);
+		static_cast<CCharacterCore::SMotion &>(*this) = Core.Motion();
+	}
+};
 
 // 常规预测末 tick 只有平滑校正读取坐标，快速输入下的武器与皮肤读取冻结状态。
 // 之后的视觉外推可以覆盖渲染核心，不能同时覆盖这三个常规结果。
@@ -25,6 +49,55 @@ struct SRegularPrediction
 		const auto Effects = SSceneCharacterEffects::Capture(Core);
 		return {Core.m_Pos, Effects.m_FreezeEnd, Effects.m_LiveFrozen};
 	}
+};
+
+// 角色核心、上一拍的插值起点、常规预测终点分别连续存储。公布后不再依赖模拟世界，
+// 批量读写其中一列时也不经过客户端的皮肤、文字和账号信息。
+class CPlayerPredictions
+{
+public:
+	enum class EHistory
+	{
+		RESET, // 重生、换视角或跳拍
+		KEEP, // 同一拍重新收到快照
+		SHIFT, // 推进一拍
+	};
+
+	CCharacterCore &Current(int Id) { return m_aCurrent[Id]; }
+	const CCharacterCore &Current(int Id) const { return m_aCurrent[Id]; }
+	SPreviousPrediction &Previous(int Id) { return m_aPrevious[Id]; }
+	const SPreviousPrediction &Previous(int Id) const { return m_aPrevious[Id]; }
+	SRegularPrediction &Regular(int Id) { return m_aRegular[Id]; }
+	const SRegularPrediction &Regular(int Id) const { return m_aRegular[Id]; }
+
+	vec2 Interpolate(int Id, float Intra) const
+	{
+		return mix(Previous(Id).m_Pos, Current(Id).m_Pos, Intra);
+	}
+
+	void PublishSnapshot(int Id, const CCharacterCore &Core, EHistory History)
+	{
+		if(History == EHistory::SHIFT)
+			Previous(Id) = SPreviousPrediction::Capture(Current(Id));
+		Current(Id) = Core.DetachedCopy();
+		if(History == EHistory::RESET)
+			Previous(Id) = SPreviousPrediction::Capture(Core);
+		Regular(Id) = SRegularPrediction::Capture(Core);
+	}
+
+	void Reset(int Id)
+	{
+		// 槽位可能被另一名玩家复用，核心的 Reset 不清空背包和调参。
+		Current(Id) = {};
+		Current(Id).Reset();
+		Previous(Id) = {};
+		Regular(Id) = {};
+	}
+
+private:
+	std::array<CCharacterCore, MAX_CLIENTS> m_aCurrent{};
+	std::array<SPreviousPrediction, MAX_CLIENTS> m_aPrevious;
+	std::array<SRegularPrediction, MAX_CLIENTS> m_aRegular;
 };
 
 // 上一 tick 只发布插值和爆炸归属所需的值。快照实体销毁、复用或更换世界后仍能独立读取。
@@ -102,12 +175,12 @@ public:
 		return true;
 	}
 
-	const CCharacterCore *FindCharacterCore(int ClientId) const
+	const SPreviousPrediction *FindPreviousCharacter(int ClientId) const
 	{
 		if(ClientId >= 0 && ClientId < MAX_CLIENTS)
 			for(const auto &Character : m_vCharacters)
 				if(Character.m_Id == ClientId)
-					return &Character.m_Core;
+					return &Character.m_Previous;
 		return nullptr;
 	}
 
@@ -126,7 +199,7 @@ private:
 	struct SCharacter
 	{
 		int m_Id;
-		CCharacterCore m_Core;
+		SPreviousPrediction m_Previous;
 	};
 
 	enum class EShots
@@ -158,7 +231,7 @@ private:
 	std::vector<SProjectile> m_vProjectiles;
 	std::vector<CLaserData> m_vLasers;
 	std::vector<SPickup> m_vPickups;
-	// 仅快速练习保存角色核心。按主链顺序读取，与旧副本倒序登记时首个同 ID 获胜一致。
+	// 仅快速练习保存角色插值起点。按主链顺序读取，与旧副本倒序登记时首个同 ID 获胜一致。
 	std::vector<SCharacter> m_vCharacters;
 };
 

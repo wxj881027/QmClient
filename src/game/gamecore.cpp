@@ -697,23 +697,34 @@ void CCharacterCore::Move(const CClientIdSet &Players, const CPlayerAreaIndex *p
 	m_Pos = NewPos;
 }
 
+// 实体直接序列化，显示端从紧凑副本序列化。二者使用相同的舍入方式，均保留目标时间戳。
+static void WriteCharacterMotion(const auto &Motion, CNetObj_CharacterCore *pObjCore)
+{
+	pObjCore->m_X = round_to_int(Motion.m_Pos.x);
+	pObjCore->m_Y = round_to_int(Motion.m_Pos.y);
+
+	pObjCore->m_VelX = round_to_int(Motion.m_Vel.x * 256.0f);
+	pObjCore->m_VelY = round_to_int(Motion.m_Vel.y * 256.0f);
+	pObjCore->m_HookState = Motion.m_HookState;
+	pObjCore->m_HookTick = Motion.m_HookTick;
+	pObjCore->m_HookX = round_to_int(Motion.m_HookPos.x);
+	pObjCore->m_HookY = round_to_int(Motion.m_HookPos.y);
+	pObjCore->m_HookDx = round_to_int(Motion.m_HookDir.x * 256.0f);
+	pObjCore->m_HookDy = round_to_int(Motion.m_HookDir.y * 256.0f);
+	pObjCore->m_HookedPlayer = Motion.HookedPlayer();
+	pObjCore->m_Jumped = Motion.m_Jumped;
+	pObjCore->m_Direction = Motion.m_Direction;
+	pObjCore->m_Angle = Motion.m_Angle;
+}
+
 void CCharacterCore::Write(CNetObj_CharacterCore *pObjCore) const
 {
-	pObjCore->m_X = round_to_int(m_Pos.x);
-	pObjCore->m_Y = round_to_int(m_Pos.y);
+	WriteCharacterMotion(*this, pObjCore);
+}
 
-	pObjCore->m_VelX = round_to_int(m_Vel.x * 256.0f);
-	pObjCore->m_VelY = round_to_int(m_Vel.y * 256.0f);
-	pObjCore->m_HookState = m_HookState;
-	pObjCore->m_HookTick = m_HookTick;
-	pObjCore->m_HookX = round_to_int(m_HookPos.x);
-	pObjCore->m_HookY = round_to_int(m_HookPos.y);
-	pObjCore->m_HookDx = round_to_int(m_HookDir.x * 256.0f);
-	pObjCore->m_HookDy = round_to_int(m_HookDir.y * 256.0f);
-	pObjCore->m_HookedPlayer = m_HookedPlayer;
-	pObjCore->m_Jumped = m_Jumped;
-	pObjCore->m_Direction = m_Direction;
-	pObjCore->m_Angle = m_Angle;
+void CCharacterCore::SMotion::Write(CNetObj_CharacterCore *pObjCore) const
+{
+	WriteCharacterMotion(*this, pObjCore);
 }
 
 void CCharacterCore::Read(const CNetObj_CharacterCore *pObjCore)

@@ -430,8 +430,8 @@ public:
 		}
 	}
 
-	template<typename TSnap, typename TClient, typename F>
-	SCharacter &PrepareCharacter(int Id, ESource Source, bool Transient, const TSnap &Snap, const TClient &Client, F &&Initialize, const CNetObj_CharacterCore *pAhead = nullptr, const CPoseHistory::SPair &Pose = {})
+	template<typename TSnap, typename TPrev, typename TCurrent, typename F>
+	SCharacter &PrepareCharacter(int Id, ESource Source, bool Transient, const TSnap &Snap, const TPrev &Previous, const TCurrent &Current, F &&Initialize, const CNetObj_CharacterCore *pAhead = nullptr, const CPoseHistory::SPair &Pose = {})
 	{
 		auto &Frame = m_aFrames[Id];
 		const bool Predicted = Source != ESource::SNAPSHOT;
@@ -458,13 +458,13 @@ public:
 				}
 				else if(Ahead)
 				{
-					Client.m_Predicted.Write(&Frame.m_Prev);
+					Current.Write(&Frame.m_Prev);
 					static_cast<CNetObj_CharacterCore &>(Frame.m_Cur) = *pAhead;
 				}
 				else
 				{
-					Client.m_Predicted.Write(&Frame.m_Cur);
-					Client.m_PrevPredicted.Write(&Frame.m_Prev);
+					Current.Write(&Frame.m_Cur);
+					Previous.Write(&Frame.m_Prev);
 				}
 				if(!Local)
 				{

@@ -946,9 +946,9 @@ TEST(PredictionWorldCopyFailure, PendingBatchIsUntouchedWhenLaterAllocationOrFra
 	ASSERT_FALSE(Success);
 	EXPECT_EQ(Current.GetCharacterById(2), pRetained);
 	EXPECT_EQ(pRetained->m_pParent, Source.GetCharacterById(2));
-	EXPECT_EQ(Frame.FindCharacterCore(2), nullptr);
+	EXPECT_EQ(Frame.FindPreviousCharacter(2), nullptr);
 	ASSERT_TRUE(Source.PublishPracticeFrame(Frame, &Current));
-	ASSERT_NE(Frame.FindCharacterCore(2), nullptr);
+	ASSERT_NE(Frame.FindPreviousCharacter(2), nullptr);
 	EXPECT_EQ(Current.GetCharacterById(2)->m_pParent, nullptr);
 }
 

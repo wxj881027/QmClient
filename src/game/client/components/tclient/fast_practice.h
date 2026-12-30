@@ -20,6 +20,7 @@
 #include <game/client/components/qmclient/practice_recorder.h>
 #include <game/client/components/qmclient/practice_rescue.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/client/prediction/render_frame.h>
 #include <game/gamecore.h>
 
 #include <array>
@@ -200,8 +201,8 @@ private:
 	SAnchorData m_MainAnchor;
 	SAnchorData m_DummyAnchor;
 	// 旁观时预测循环停摆，镜头/渲染仍要按预测 tick 插值。这里存的是分支世界
-	// 每 tick 推进前的核心，槽位 0 本体、1 分身；每次推进前覆盖。
-	CCharacterCore m_aPracticePrevCore[NUM_DUMMIES];
+	// 每 tick 推进前的插值起点，槽位 0 本体、1 分身；每次推进前覆盖。
+	SPreviousPrediction m_aPracticePrevCore[NUM_DUMMIES];
 	int m_aPracticePrevCoreTick[NUM_DUMMIES] = {};
 	bool m_aPracticePrevCoreValid[NUM_DUMMIES] = {};
 	std::array<int, MAX_CLIENTS> m_aLastAttackTick{};
@@ -315,9 +316,9 @@ public:
 	// 分支世界里重建的静态激光。网络裁剪外的服务器快照没有它们，
 	// 渲染层必须自己遍历这棵树，才能让画面与分支碰撞一致。
 	CGameWorld *PracticeLightWorld();
-	// 旁观时分支角色上一 tick 的核心；预测循环停摆后供镜头与 Tee 渲染插值。
+	// 旁观时分支角色上一 tick 的运动与武器；预测循环停摆后供镜头与 Tee 渲染插值。
 	// 返回 nullptr 表示该 client 不是参与者或上一 tick 快照不可用。
-	const CCharacterCore *ResolvePracticePreviousCore(int ClientId) const;
+	const SPreviousPrediction *ResolvePracticePreviousCore(int ClientId) const;
 
 private:
 	// 服务器重进会换 client id，重新 fork 前必须把参与者 id 换成本次连接的实际 id。

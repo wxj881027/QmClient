@@ -1684,7 +1684,7 @@ namespace
 
 		if(IsDummyMiniViewPredictedLocalTarget(GameClient, MiniViewClientId))
 		{
-			OutPos = mix(MiniClient.m_PrevPredicted.m_Pos, MiniClient.m_Predicted.m_Pos, Client.PredIntraGameTick(g_Config.m_ClDummy));
+			OutPos = GameClient.m_Predictions.Interpolate(MiniViewClientId, Client.PredIntraGameTick(g_Config.m_ClDummy));
 			return true;
 		}
 
@@ -2228,7 +2228,7 @@ void CHud::UpdateSwitchCountdownTracker()
 			return;
 
 		const vec2 Pos = UsePredictedPos ?
-					 GameClient()->m_aClients[ClientId].m_Predicted.m_Pos :
+					 GameClient()->m_Predictions.Current(ClientId).m_Pos :
 					 vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y);
 
 		const int Team = GameClient()->m_Teams.Team(ClientId);
@@ -2768,7 +2768,7 @@ void CHud::UpdateHookCountdownTracker()
 		const bool SameGrab = Previous.m_HookState == HOOK_GRABBED && Previous.m_HookedPlayer == HookedPlayer;
 		Input.m_HookTick = QmHookCountdownInterpolatedTick(Previous.m_HookTick, Character.m_HookTick, Intra, SameGrab);
 		Input.m_HookDurationSeconds = GameClient()->m_aTuning[Connection].m_HookDuration;
-		Input.m_EndlessHook = Frame.m_IsPredictedLocal ? Local.m_Predicted.m_EndlessHook : Local.m_EndlessHook;
+		Input.m_EndlessHook = Frame.m_IsPredictedLocal ? GameClient()->m_Predictions.Current(ClientId).m_EndlessHook : Local.m_EndlessHook;
 	}
 	m_HookCountdownRing.Update(Input, GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt);
 }
@@ -2856,7 +2856,7 @@ void CHud::RenderCursor()
 	if(Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_pLocalCharacter)
 	{
 		// Render local cursor
-		CurWeapon = std::max(0, GameClient()->m_aClients[GameClient()->m_Snap.m_LocalClientId].m_Predicted.m_ActiveWeapon);
+		CurWeapon = std::max(0, GameClient()->m_Predictions.Current(GameClient()->m_Snap.m_LocalClientId).m_ActiveWeapon);
 		TargetPos = GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy];
 	}
 	else
@@ -4540,8 +4540,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	{
 		if(GameClient()->Scene().Character(FinishClientId).m_IsPredictedLocal)
 		{
-			const auto &Player = GameClient()->m_aClients[FinishClientId];
-			FinishVelocity = Player.m_Predicted.m_Pos - Player.m_PrevPredicted.m_Pos;
+			FinishVelocity = GameClient()->m_Predictions.Current(FinishClientId).m_Pos - GameClient()->m_Predictions.Previous(FinishClientId).m_Pos;
 		}
 		else
 		{
@@ -5166,9 +5165,8 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 void CHud::RenderPlayerState(const int ClientId)
 {
 	const auto &CharacterData = GameClient()->m_Snap.m_aCharacters[ClientId];
-	const auto &ClientData = GameClient()->m_aClients[ClientId];
 	RenderPlayerStateCore(
-		ClientData.m_Predicted, GameClient()->Scene().Character(ClientId).m_Cur, ClientId,
+		GameClient()->m_Predictions.Current(ClientId), GameClient()->Scene().Character(ClientId).m_Cur, ClientId,
 		GameClient()->m_FastPractice.IsPracticeParticipant(ClientId),
 		CharacterData.m_HasExtendedDisplayInfo,
 		CharacterData.m_HasExtendedDisplayInfo ? CharacterData.m_ExtendedData.m_Flags : 0,
@@ -6564,7 +6562,7 @@ bool CHud::GetLegacyMediaInfoAnchor(float &AnchorX, float &CenterY) const
 	const auto View = PlayerView(false);
 	if(!View.HasCharacter())
 		return false;
-	const auto &Character = GameClient()->m_aClients[View.m_Id].m_Predicted;
+	const auto &Character = GameClient()->m_Predictions.Current(View.m_Id);
 	AnchorX = qm_hud_weapon_bar::SLayout::Build(Character.m_aWeapons).m_Right + 4.0f;
 	CenterY = BarLayout().WeaponsY();
 	return true;

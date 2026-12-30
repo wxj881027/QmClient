@@ -260,6 +260,28 @@ public:
 	void Move(const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
 
 	void Read(const CNetObj_CharacterCore *pObjCore);
+	// 插值只需要这些原始值，不保留世界、碰撞、调参和回调。写入快照时再统一取整。
+	struct SMotion
+	{
+		vec2 m_Pos{0, 0};
+		vec2 m_Vel{0, 0};
+		vec2 m_HookPos{0, 0};
+		vec2 m_HookDir{0, 0};
+		int m_HookTick = 0;
+		int m_HookState = HOOK_IDLE;
+		int m_HookedPlayer = -1;
+		int m_Jumped = 0;
+		int m_Direction = 0;
+		int m_Angle = 0;
+
+		int HookedPlayer() const { return m_HookedPlayer; }
+		void Write(CNetObj_CharacterCore *pObjCore) const;
+	};
+
+	SMotion Motion() const
+	{
+		return {m_Pos, m_Vel, m_HookPos, m_HookDir, m_HookTick, m_HookState, m_HookedPlayer, m_Jumped, m_Direction, m_Angle};
+	}
 	void Write(CNetObj_CharacterCore *pObjCore) const;
 	void Quantize();
 

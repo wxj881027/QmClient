@@ -424,7 +424,7 @@ void CCamera::UpdateOffsets(SFollowMode Mode)
 	const bool CanApplyLocalCameraEffects = !GameClient()->m_Snap.m_SpecInfo.m_Active && HasLocalPrediction;
 	vec2 PlayerVel(0, 0);
 	if(CanApplyLocalCameraEffects && (g_Config.m_QmCameraDrift || g_Config.m_QmDynamicFov))
-		PlayerVel = GameClient()->Scene().CameraVelocity(LocalClientId, GameClient()->m_aClients[LocalClientId].m_Predicted.m_Vel);
+		PlayerVel = GameClient()->Scene().CameraVelocity(LocalClientId, GameClient()->m_Predictions.Current(LocalClientId).m_Vel);
 
 	vec2 DriftTarget(0, 0);
 	if(CanApplyLocalCameraEffects && g_Config.m_QmCameraDrift)

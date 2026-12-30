@@ -1499,7 +1499,7 @@ CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 	if(Rescued && Result.m_Current.m_Weapon == WEAPON_NINJA)
 		Result.m_Current.m_Weapon = Character.m_RescueWeapon;
 
-	const auto Effects = Local ? Character.Effects(ClientData.m_Predicted) :
+	const auto Effects = Local ? Character.Effects(GameClient()->m_Predictions.Current(i)) :
 				     SSceneCharacterEffects{0, Rescued ? 0 : ClientData.m_FreezeEnd, ClientData.m_LiveFrozen, false, ClientData.m_Invincible};
 	if(Effects.m_FreezeEnd != 0)
 		Flags |= TEE_EFFECT_FROZEN | TEE_NO_WEAPON;
@@ -1512,7 +1512,7 @@ CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 	bool Frozen = WeaponFrozen || Effects.m_LiveFrozen;
 	if(Local && !Character.m_UsesQpi && GameClient()->m_QmGores.IsFastInputActive() && GameClient()->Predict())
 	{
-		const auto &RegularPredicted = ClientData.m_RegularPredicted;
+		const auto &RegularPredicted = GameClient()->m_Predictions.Regular(i);
 		WeaponFrozen = RegularPredicted.m_FreezeEnd != 0;
 		Frozen = WeaponFrozen || RegularPredicted.m_LiveFrozen;
 	}

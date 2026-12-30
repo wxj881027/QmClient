@@ -1759,7 +1759,7 @@ try
 	}
 	if(IncludeCharacters)
 		for(CEntity *pEnt = m_aEntities[ENTTYPE_CHARACTER].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
-			Frame.m_vCharacters.push_back({pEnt->GetId(), static_cast<CCharacter *>(pEnt)->GetCore()});
+			Frame.m_vCharacters.push_back({pEnt->GetId(), SPreviousPrediction::Capture(*static_cast<CCharacter *>(pEnt)->Core())});
 	Frame.m_GameTick = GameTick();
 	return true;
 }

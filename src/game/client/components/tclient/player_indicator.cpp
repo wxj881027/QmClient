@@ -65,7 +65,7 @@ void CPlayerIndicator::OnRender()
 			if(i == LocalClientId)
 				continue;
 			const CGameClient::CClientData &OtherTee = GameClient()->m_aClients[i];
-			const CCharacterCore &OtherCharacter = OtherTee.m_Predicted;
+			const CCharacterCore &OtherCharacter = GameClient()->m_Predictions.Current(i);
 			if(
 				OtherTee.m_Team == LocalClient.m_Team &&
 				!OtherTee.m_Spec &&

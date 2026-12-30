@@ -21,9 +21,9 @@
 //   CGameWorld &PredictedWorld();
 //   CPredictionRenderFrame &PreviousPrediction();
 //   CCharacterCore &PredictedChar();
-//   CCharacterCore &PredictedPrevChar();
+//   SPreviousPrediction &PredictedPrevChar();
 //   CCharacterCore &ClientPredicted(int ClientId);
-//   CCharacterCore &ClientPrevPredicted(int ClientId);
+//   SPreviousPrediction &ClientPrevPredicted(int ClientId);
 // 预测 tick 由参数单独传入：CGameClient 的这个字段是私有的，只有友元
 // CFastPractice 能写，避免模板反过来要求扩大客户端公开面。
 
@@ -42,9 +42,9 @@ bool QmPublishPracticeWorldSnapshot(TSink &Sink, CGameWorld &World, int LocalCli
 	{
 		const CCharacterCore Core = pLocalChar->GetCore();
 		Sink.PredictedChar() = Core;
-		Sink.PredictedPrevChar() = Core;
+		Sink.PredictedPrevChar() = SPreviousPrediction::Capture(Core);
 		Sink.ClientPredicted(LocalClientId) = Core;
-		Sink.ClientPrevPredicted(LocalClientId) = Core;
+		Sink.ClientPrevPredicted(LocalClientId) = Sink.PredictedPrevChar();
 	}
 	if(DummyClientId >= 0)
 	{
@@ -52,7 +52,7 @@ bool QmPublishPracticeWorldSnapshot(TSink &Sink, CGameWorld &World, int LocalCli
 		{
 			const CCharacterCore Core = pDummyChar->GetCore();
 			Sink.ClientPredicted(DummyClientId) = Core;
-			Sink.ClientPrevPredicted(DummyClientId) = Core;
+			Sink.ClientPrevPredicted(DummyClientId) = SPreviousPrediction::Capture(Core);
 		}
 	}
 	PredictedTick = World.GameTick();
@@ -69,7 +69,7 @@ bool QmPublishPracticePredictionBeforeStep(TSink &Sink, CGameWorld &World, const
 	{
 		if(CCharacter *pLocalChar = World.GetCharacterById(LocalClientId))
 		{
-			Sink.PredictedPrevChar() = pLocalChar->GetCore();
+			Sink.PredictedPrevChar() = SPreviousPrediction::Capture(*pLocalChar->Core());
 			Sink.ClientPrevPredicted(LocalClientId) = Sink.PredictedPrevChar();
 		}
 	}
@@ -77,7 +77,7 @@ bool QmPublishPracticePredictionBeforeStep(TSink &Sink, CGameWorld &World, const
 	{
 		World.VisitCharacters([&](int Id, const CCharacter &Character) {
 			if(Id != LocalClientId || !Actions.m_PublishPrevRole)
-				Sink.ClientPrevPredicted(Id) = Character.GetCore();
+				Sink.ClientPrevPredicted(Id) = SPreviousPrediction::Capture(*Character.Core());
 		});
 	}
 	return true;

@@ -30,7 +30,7 @@ void CFreezeBars::RenderFreezeBar(const int ClientId)
 
 	const auto &Scene = GameClient()->Scene();
 	const auto &Frame = Scene.Character(ClientId);
-	const auto Effects = InPractice ? SSceneCharacterEffects::Capture(*pPracticeCharacter) : Frame.Effects(GameClient()->m_aClients[ClientId].m_Predicted);
+	const auto Effects = InPractice ? SSceneCharacterEffects::Capture(*pPracticeCharacter) : Frame.Effects(GameClient()->m_Predictions.Current(ClientId));
 	if(!FreezeOverlay(Effects.m_FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars).m_Bar || Effects.m_FreezeStart == 0 || Effects.m_FreezeEnd <= Effects.m_FreezeStart)
 	{
 		return;

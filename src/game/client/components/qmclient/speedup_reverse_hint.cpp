@@ -240,7 +240,7 @@ std::optional<CQmSpeedupReverseHint::SMotion> CQmSpeedupReverseHint::CharacterMo
 	const auto &ClientData = GameClient()->m_aClients[ClientId];
 	if(Client()->State() == IClient::STATE_ONLINE && !GameClient()->m_Snap.m_SpecInfo.m_Active && ClientData.RenderFrame().m_IsPredictedLocal)
 	{
-		const auto &Core = ClientData.m_Predicted;
+		const auto &Core = GameClient()->m_Predictions.Current(ClientId);
 		const auto &Scene = GameClient()->Scene();
 		if(Scene.UsesQpi(ClientId))
 		{

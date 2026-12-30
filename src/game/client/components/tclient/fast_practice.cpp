@@ -58,9 +58,9 @@ namespace
 		CGameWorld &PredictedWorld() { return m_pGameClient->m_PredictedWorld; }
 		CPredictionRenderFrame &PreviousPrediction() { return m_pGameClient->m_PreviousPrediction; }
 		CCharacterCore &PredictedChar() { return m_pGameClient->m_PredictedChar; }
-		CCharacterCore &PredictedPrevChar() { return m_pGameClient->m_PredictedPrevChar; }
-		CCharacterCore &ClientPredicted(int ClientId) { return m_pGameClient->m_aClients[ClientId].m_Predicted; }
-		CCharacterCore &ClientPrevPredicted(int ClientId) { return m_pGameClient->m_aClients[ClientId].m_PrevPredicted; }
+		SPreviousPrediction &PredictedPrevChar() { return m_pGameClient->m_PredictedPrevChar; }
+		CCharacterCore &ClientPredicted(int ClientId) { return m_pGameClient->m_Predictions.Current(ClientId); }
+		SPreviousPrediction &ClientPrevPredicted(int ClientId) { return m_pGameClient->m_Predictions.Previous(ClientId); }
 
 	private:
 		CGameClient *m_pGameClient;
@@ -686,7 +686,7 @@ try
 		}
 		else
 		{
-			Carry.m_Core = GameClient()->m_aClients[ClientId].m_Predicted;
+			Carry.m_Core = GameClient()->m_Predictions.Current(ClientId);
 			Carry.m_LastWeapon = Carry.m_Core.m_ActiveWeapon;
 			Carry.m_QueuedWeapon = -1;
 			Carry.m_SourceTick = GameClient()->m_GameWorld.GameTick();
@@ -911,9 +911,9 @@ bool CFastPractice::ResolvePracticeSpectatorPosition(vec2 &Position)
 	if(!pChar)
 		return false;
 
-	const CCharacterCore *pPrevCore = ResolvePracticePreviousCore(SpecInfo.m_SpectatorId);
+	const auto *pPrevCore = ResolvePracticePreviousCore(SpecInfo.m_SpectatorId);
 	if(pPrevCore != nullptr)
-		Position = QmPracticeInterpolatedPosition(*pPrevCore, *pChar->Core(), PracticeIntraTick());
+		Position = QmPracticeInterpolatedPosition(pPrevCore->m_Pos, pChar->Core()->m_Pos, PracticeIntraTick());
 	else
 		Position = pChar->Core()->m_Pos;
 	return true;
@@ -1013,14 +1013,14 @@ void CFastPractice::CapturePracticePrevCores()
 			continue;
 		if(CCharacter *pChar = m_PracticeBaseWorld.GetCharacterById(ClientId))
 		{
-			m_aPracticePrevCore[Slot] = pChar->GetCore();
+			m_aPracticePrevCore[Slot] = SPreviousPrediction::Capture(*pChar->Core());
 			m_aPracticePrevCoreTick[Slot] = m_PracticeBaseWorld.GameTick();
 			m_aPracticePrevCoreValid[Slot] = true;
 		}
 	}
 }
 
-const CCharacterCore *CFastPractice::ResolvePracticePreviousCore(int ClientId) const
+const SPreviousPrediction *CFastPractice::ResolvePracticePreviousCore(int ClientId) const
 {
 	if(!m_PracticeWorldInitialized || !IsPracticeParticipant(ClientId))
 		return nullptr;
@@ -1029,7 +1029,7 @@ const CCharacterCore *CFastPractice::ResolvePracticePreviousCore(int ClientId) c
 	const int CurrentTick = m_PracticeBaseWorld.GameTick();
 	if(ForcePredictPractice() && GameClient()->m_PreviousPrediction.GameTick() == CurrentTick - 1)
 	{
-		if(const CCharacterCore *pPrev = GameClient()->m_PreviousPrediction.FindCharacterCore(ClientId))
+		if(const auto *pPrev = GameClient()->m_PreviousPrediction.FindPreviousCharacter(ClientId))
 			return pPrev;
 	}
 	if(ClientId == m_EnableLocalClientId && m_aPracticePrevCoreValid[0] && m_aPracticePrevCoreTick[0] == CurrentTick - 1)
@@ -2067,9 +2067,9 @@ bool CFastPractice::UpdateLocalPrediction()
 		if(!pLocalChar || (m_RequireDummy && !pDummyChar))
 			return SuspendPracticeForTransientFailure("catch-up guard lost character");
 		GameClient()->m_PredictedChar = pLocalChar->GetCore();
-		GameClient()->m_aClients[LocalClientId].m_Predicted = GameClient()->m_PredictedChar;
+		GameClient()->m_Predictions.Current(LocalClientId) = GameClient()->m_PredictedChar;
 		if(pDummyChar)
-			GameClient()->m_aClients[DummyClientId].m_Predicted = pDummyChar->GetCore();
+			GameClient()->m_Predictions.Current(DummyClientId) = pDummyChar->GetCore();
 		m_PracticeBaseWorld.ResetDoorCollision(Client()->GameTickSpeed());
 		GameClient()->m_PredictedTick = m_PracticeBaseWorld.GameTick();
 		return true;

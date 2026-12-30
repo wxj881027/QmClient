@@ -314,11 +314,8 @@ bool CQmGores::HasExtraGoresWeapon() const
 {
 	if(Client()->State() != IClient::STATE_ONLINE || !GameClient()->m_Snap.m_pLocalCharacter)
 		return false;
-	const CCharacterCore &Core = GameClient()->m_PredictedPrevChar;
-	return Core.m_aWeapons[WEAPON_SHOTGUN].m_Got ||
-	       Core.m_aWeapons[WEAPON_GRENADE].m_Got ||
-	       Core.m_aWeapons[WEAPON_LASER].m_Got ||
-	       Core.m_aWeapons[WEAPON_NINJA].m_Got;
+	const auto &aGot = GameClient()->m_PredictedPrevChar.m_aHasWeapon;
+	return aGot[WEAPON_SHOTGUN] || aGot[WEAPON_GRENADE] || aGot[WEAPON_LASER] || aGot[WEAPON_NINJA];
 }
 
 EQmGoresWeaponCycle CQmGores::GoresWeaponCycle() const

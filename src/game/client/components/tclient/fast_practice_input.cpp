@@ -186,7 +186,7 @@ void CFastPractice::CaptureServerLockedInputs()
 		const int ClientId = GameClient()->m_aLocalIds[Slot];
 		if(ClientId >= 0 && ClientId < MAX_CLIENTS)
 		{
-			const CCharacterCore &Predicted = GameClient()->m_aClients[ClientId].m_Predicted;
+			const CCharacterCore &Predicted = GameClient()->m_Predictions.Current(ClientId);
 			if(Predicted.m_ActiveWeapon >= 0 && Predicted.m_ActiveWeapon < NUM_WEAPONS &&
 				Predicted.m_aWeapons[Predicted.m_ActiveWeapon].m_Got)
 				WantedWeapon = Predicted.m_ActiveWeapon + 1;

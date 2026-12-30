@@ -741,7 +741,7 @@ public:
 	 * Our prediction for the local character at tick
 	 * `IClient::PredGameTick() - 1`.
 	 */
-	CCharacterCore m_PredictedPrevChar;
+	SPreviousPrediction m_PredictedPrevChar;
 	/**
 	 * Our prediction for the local character at tick
 	 * `IClient::PredGameTick()`.
@@ -912,11 +912,6 @@ public:
 		bool m_IsInFreeze;
 		SHudFrozenTeeState m_HudFrozenTeeState;
 
-		CCharacterCore m_Predicted;
-		CCharacterCore m_PrevPredicted;
-
-		SRegularPrediction m_RegularPredicted;
-
 		bool m_IsVolleyBall = false;
 
 		std::shared_ptr<CManagedTeeRenderInfo> m_pSkinInfo = nullptr; // this is what the server reports
@@ -965,6 +960,7 @@ public:
 		CSixup m_aSixup[NUM_DUMMIES];
 	};
 
+	CPlayerPredictions m_Predictions;
 	CClientData m_aClients[MAX_CLIENTS];
 	CQmPreInputHistory m_PreInputs;
 

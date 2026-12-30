@@ -21,17 +21,17 @@ namespace
 		CGameWorld m_PredictedWorld;
 		CPredictionRenderFrame m_PreviousPrediction;
 		CCharacterCore m_PredictedChar;
-		CCharacterCore m_PredictedPrevChar;
+		SPreviousPrediction m_PredictedPrevChar;
 		CCharacterCore m_aPredicted[MAX_CLIENTS];
-		CCharacterCore m_aPrevPredicted[MAX_CLIENTS];
+		SPreviousPrediction m_aPrevPredicted[MAX_CLIENTS];
 		int m_PredictedTick = 0;
 
 		CGameWorld &PredictedWorld() { return m_PredictedWorld; }
 		CPredictionRenderFrame &PreviousPrediction() { return m_PreviousPrediction; }
 		CCharacterCore &PredictedChar() { return m_PredictedChar; }
-		CCharacterCore &PredictedPrevChar() { return m_PredictedPrevChar; }
+		SPreviousPrediction &PredictedPrevChar() { return m_PredictedPrevChar; }
 		CCharacterCore &ClientPredicted(int ClientId) { return m_aPredicted[ClientId]; }
-		CCharacterCore &ClientPrevPredicted(int ClientId) { return m_aPrevPredicted[ClientId]; }
+		SPreviousPrediction &ClientPrevPredicted(int ClientId) { return m_aPrevPredicted[ClientId]; }
 	};
 
 	// 只提供空碰撞与默认 tuning，足以构造快照角色；本测试不推进世界物理。
@@ -143,15 +143,15 @@ TEST_F(CPracticePredictPublishRuntime, CatchUpPublishesPreviousOnlyAtTheFinalTic
 	// 中间 tick 不写上一帧。
 	QmPublishPracticePredictionBeforeStep(Sink, m_Source, Plan, 101, false, 4);
 	EXPECT_EQ(Sink.m_PreviousPrediction.GameTick(), 0);
-	EXPECT_EQ(Sink.m_PreviousPrediction.FindCharacterCore(4), nullptr);
+	EXPECT_EQ(Sink.m_PreviousPrediction.FindPreviousCharacter(4), nullptr);
 
 	// 在末帧步进前保存本体和分身的上一帧核心。
 	QmPublishPracticePredictionBeforeStep(Sink, m_Source, Plan, 104, false, 4);
 	EXPECT_EQ(Sink.m_PreviousPrediction.GameTick(), 104);
-	ASSERT_NE(Sink.m_PreviousPrediction.FindCharacterCore(4), nullptr);
-	ASSERT_NE(Sink.m_PreviousPrediction.FindCharacterCore(7), nullptr);
-	EXPECT_EQ(Sink.m_PreviousPrediction.FindCharacterCore(4)->m_Pos, vec2(320, 160));
-	EXPECT_EQ(Sink.m_PreviousPrediction.FindCharacterCore(7)->m_Pos, vec2(640, 320));
+	ASSERT_NE(Sink.m_PreviousPrediction.FindPreviousCharacter(4), nullptr);
+	ASSERT_NE(Sink.m_PreviousPrediction.FindPreviousCharacter(7), nullptr);
+	EXPECT_EQ(Sink.m_PreviousPrediction.FindPreviousCharacter(4)->m_Pos, vec2(320, 160));
+	EXPECT_EQ(Sink.m_PreviousPrediction.FindPreviousCharacter(7)->m_Pos, vec2(640, 320));
 	EXPECT_FLOAT_EQ(Sink.m_PredictedPrevChar.m_Pos.x, 320.0f);
 	EXPECT_FLOAT_EQ(Sink.m_aPrevPredicted[4].m_Pos.x, 320.0f);
 	EXPECT_FLOAT_EQ(Sink.m_aPrevPredicted[7].m_Pos.x, 640.0f);
@@ -174,6 +174,40 @@ TEST_F(CPracticePredictPublishRuntime, StepPublishesPreviousAndCurrentCoresSepar
 	EXPECT_FLOAT_EQ(Sink.m_PredictedChar.m_Pos.x, 400.0f);
 	EXPECT_FLOAT_EQ(Sink.m_aPredicted[4].m_Pos.x, 400.0f);
 	EXPECT_FLOAT_EQ(Sink.m_aPredicted[7].m_Pos.x, 700.0f);
+}
+
+TEST_F(CPracticePredictPublishRuntime, CameraAndPreviousRoleRetainThePreStepHookWeaponAndPosition)
+{
+	CTestPracticePredictSink Sink;
+	const auto Plan = QmBuildPracticePredictTickPlan(103, 104, 0, true);
+	auto Core = m_pLocalChar->GetCore();
+	Core.m_Pos.x = 320.25f;
+	Core.SetHookedPlayer(7);
+	Core.m_HookState = HOOK_GRABBED;
+	Core.m_aWeapons[WEAPON_GRENADE].m_Got = true;
+	m_pLocalChar->SetCore(Core);
+	ASSERT_TRUE(QmPublishPracticePredictionBeforeStep(Sink, m_Source, Plan, 104, false, 4));
+
+	Core.m_Pos.x = 325.75f;
+	Core.SetHookedPlayer(-1);
+	Core.m_HookState = HOOK_IDLE;
+	Core.m_aWeapons[WEAPON_GRENADE].m_Got = false;
+	m_pLocalChar->SetCore(Core);
+	QmPublishPracticePredictionAfterStep(Sink, m_Source, Plan, 104, 4);
+
+	const auto *pPrevious = Sink.m_PreviousPrediction.FindPreviousCharacter(4);
+	ASSERT_NE(pPrevious, nullptr);
+	const SPreviousPrediction *apSamples[] = {pPrevious, &Sink.m_PredictedPrevChar, &Sink.m_aPrevPredicted[4]};
+	for(const auto *pSample : apSamples)
+	{
+		EXPECT_FLOAT_EQ(pSample->m_Pos.x, 320.25f);
+		EXPECT_EQ(pSample->HookedPlayer(), 7);
+		EXPECT_EQ(pSample->m_HookState, HOOK_GRABBED);
+		EXPECT_TRUE(pSample->m_aHasWeapon[WEAPON_GRENADE]);
+	}
+	EXPECT_FLOAT_EQ(Sink.m_PredictedChar.m_Pos.x, 325.75f);
+	EXPECT_EQ(Sink.m_aPredicted[4].HookedPlayer(), -1);
+	EXPECT_FALSE(Sink.m_aPredicted[4].m_aWeapons[WEAPON_GRENADE].m_Got);
 }
 
 TEST_F(CPracticePredictPublishRuntime, EachPhaseReadsItsOwnRegisteredCharacters)
