@@ -218,6 +218,18 @@ namespace
 		CTmpQuadVertexTextured m_aVertices[4];
 	};
 
+	bool IsOpaqueQuad(const CQuad &Quad)
+	{
+		if(Quad.m_ColorEnv >= 0)
+			return false;
+		for(const auto &Color : Quad.m_aColors)
+		{
+			if(Color.a != 255)
+				return false;
+		}
+		return true;
+	}
+
 	int ImmediateTileRenderFlags(const CRenderLayerParams &Params, bool TileAndQuadBuffering)
 	{
 		int Flags = Params.m_RenderTileBorder ? TILERENDERFLAG_EXTEND : 0;
@@ -1418,7 +1430,7 @@ CMapLoadTask CRenderLayerQuads::Init()
 {
 	m_LayerClip.reset();
 	m_vQuadClusters.clear();
-	m_OpaqueChecked = m_AllQuadsOpaque = false;
+	m_AllQuadsOpaqueNoTexture.reset();
 	if(m_pLayerQuads->m_Image >= 0 && m_pLayerQuads->m_Image < m_pMapImages->Num())
 		m_TextureHandle = m_pMapImages->Get(m_pLayerQuads->m_Image);
 	else
@@ -1582,8 +1594,6 @@ CMapLoadTask CRenderLayerQuads::Init()
 	}
 	if(!AllClustersBounded)
 		m_LayerClip.reset();
-	m_OpaqueChecked = true;
-	m_AllQuadsOpaque = Opaque;
 
 	co_await std::suspend_always{};
 
@@ -1625,10 +1635,12 @@ CMapLoadTask CRenderLayerQuads::Init()
 		co_return;
 	// and finally inform the backend how many indices are required
 	Graphics()->IndicesNumRequiredNotify(m_pLayerQuads->m_NumQuads * 6);
+	m_AllQuadsOpaqueNoTexture = Opaque;
 }
 
 void CRenderLayerQuads::Unload()
 {
+	m_AllQuadsOpaqueNoTexture.reset();
 	m_vQuadClusters.clear();
 	if(m_VisualQuad.has_value())
 	{
@@ -1794,23 +1806,25 @@ void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 
 	bool Force = Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE || Params.m_RenderType == ERenderType::RENDERTYPE_FULL_DESIGN;
 	float Alpha = Force ? 1.f : (100 - Params.m_EntityOverlayVal) / 100.0f;
-	// 第二刀阶段 B：无纹理且顶点全不透明、无颜色包络的 Quad 层在 Alpha==1 时可关混合
-	//（混合结果恒等替换，画质零损）；仅限常规背景/前景通道，预览与强制通道保持原样。
-	const bool DisableBlend = g_Config.m_QmQuadBlendOff != 0 && Alpha == 1.0f && !Force && !Params.m_PreviewOnly && AllQuadsOpaqueNoTexture();
+	const bool AllowBlendOff = g_Config.m_QmQuadBlendOff != 0 && Alpha == 1.0f && !Force && !Params.m_PreviewOnly;
+	const bool Buffered = Graphics()->IsQuadBufferingEnabled() && m_TileAndQuadBuffering;
+	std::span<const CQuad> Quads;
+	if(!Buffered)
+	{
+		// 无缓冲绘制始终重新借用地图数据，首次判定可以共用本次借用。
+		Quads = MapRenderItems::QuadData(*m_pMap, *m_pLayerQuads);
+		if(AllowBlendOff && !m_AllQuadsOpaqueNoTexture.has_value())
+			m_AllQuadsOpaqueNoTexture = m_pLayerQuads->m_Image < 0 && !Quads.empty() && std::all_of(Quads.begin(), Quads.end(), IsOpaqueQuad);
+	}
+	const bool DisableBlend = AllowBlendOff && m_AllQuadsOpaqueNoTexture.value_or(false);
 	if(DisableBlend)
 		Graphics()->BlendNone();
-	if(!Graphics()->IsQuadBufferingEnabled() || !m_TileAndQuadBuffering)
-	{
-		const auto Quads = MapRenderItems::QuadData(*m_pMap, *m_pLayerQuads);
-		if(!Quads.empty())
-		{
-			const CImmediateQuadEnvelopes Envelopes(*m_pEnvelopeManager, Params.m_EnvelopeTime);
-			RenderMap()->ForceRenderQuads(Quads.data(), m_pLayerQuads->m_NumQuads, &Envelopes, Alpha);
-		}
-	}
-	else
-	{
+	if(Buffered)
 		RenderQuadLayer(Alpha, Params);
+	else if(!Quads.empty())
+	{
+		const CImmediateQuadEnvelopes Envelopes(*m_pEnvelopeManager, Params.m_EnvelopeTime);
+		RenderMap()->ForceRenderQuads(Quads.data(), m_pLayerQuads->m_NumQuads, &Envelopes, Alpha);
 	}
 	if(DisableBlend)
 		Graphics()->BlendNormal();
@@ -1823,32 +1837,6 @@ void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 		RenderMap()->RenderDebugClip(LayerClip.m_X, LayerClip.m_Y, LayerClip.m_Width, LayerClip.m_Height, ColorRGBA(1.0f, 0.0f, 0.5f, 1.0f), Params.m_Zoom, aDebugText);
 	}
 	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgQuad" : "GpuZoneBgQuad", false);
-}
-
-bool CRenderLayerQuads::AllQuadsOpaqueNoTexture()
-{
-	if(m_OpaqueChecked)
-		return m_AllQuadsOpaque;
-	m_OpaqueChecked = true;
-	m_AllQuadsOpaque = false;
-	// 有纹理的层不参与：纹理 Alpha 未经逐像素核验，关混合可能改变透明纹素结果。
-	if(m_pLayerQuads->m_Image >= 0)
-		return false;
-	const auto Quads = MapRenderItems::QuadData(*m_pMap, *m_pLayerQuads);
-	if(Quads.empty())
-		return false;
-	for(const CQuad &Quad : Quads)
-	{
-		if(Quad.m_ColorEnv >= 0)
-			return false;
-		for(const auto &Color : Quad.m_aColors)
-		{
-			if(Color.a != 255)
-				return false;
-		}
-	}
-	m_AllQuadsOpaque = true;
-	return true;
 }
 
 bool CRenderLayerQuads::DoRender(const CRenderLayerParams &Params)
@@ -3526,7 +3514,10 @@ CMapLoadTask CRenderLayerEntityBase::PrepareEntityTiles(TEntityVisuals &aVisuals
 			if(QmEntityIsProceduralMarker(Index))
 				m_vProceduralMarkers.emplace_back(Column, Row);
 			if(!Buffered)
+			{
+				Plan.Record(Index);
 				continue;
+			}
 
 			// 同编号的格子在所有实体变体中归属相同。只给首格分类，其余长度由共享掩码恢复。
 			// 顶行、底行和最右列仍逐格处理，以便生成独立边框。第一列可作为连续段的首格。
@@ -3557,6 +3548,7 @@ CMapLoadTask CRenderLayerEntityBase::PrepareEntityTiles(TEntityVisuals &aVisuals
 				aSurfaces[NumCategories + (Index == TILE_NOHOOK)].Add(Layout, Column, Row);
 		}
 	}
+	m_EntityCategories = Plan;
 	if(!Buffered)
 		co_return;
 
@@ -3993,6 +3985,21 @@ void CRenderLayerEntityBase::RenderSpecialEntityTileLayers(const CRenderLayerPar
 	UseTexture(GetTexture());
 }
 
+void CRenderLayerEntityBase::RenderFilteredTilemap(ColorRGBA Color, int TileRenderFlags, CRenderMap::FTileRenderFilter Filter)
+{
+	if(Color.a <= 0.0f)
+		return;
+	UseTexture(GetTexture());
+	// 与普通 CTile 的透明度阈值一致。实体分类过滤器没有副作用，半透明时跳过空的不透明通道。
+	if(Color.a > 254.0f / 255.0f)
+	{
+		Graphics()->BlendNone();
+		RenderMap()->RenderTilemap(m_pTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, Color, TileRenderFlags | LAYERRENDERFLAG_OPAQUE, Filter);
+	}
+	Graphics()->BlendNormal();
+	RenderMap()->RenderTilemap(m_pTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, Color, TileRenderFlags | LAYERRENDERFLAG_TRANSPARENT, Filter);
+}
+
 void CRenderLayerEntityBase::RenderSpecialEntityTilemap(const CRenderLayerParams &Params, int TileRenderFlags, const ColorRGBA &BaseColor)
 {
 	if(QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle))
@@ -4001,33 +4008,27 @@ void CRenderLayerEntityBase::RenderSpecialEntityTilemap(const CRenderLayerParams
 		return;
 	}
 
-	auto RenderFiltered = [&](ColorRGBA GroupColor, CRenderMap::FTileRenderFilter Filter) {
-		if(GroupColor.a <= 0.0f)
-			return;
-		UseTexture(GetTexture());
-		Graphics()->BlendNone();
-		RenderMap()->RenderTilemap(m_pTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, GroupColor, TileRenderFlags | LAYERRENDERFLAG_OPAQUE, Filter);
-		Graphics()->BlendNormal();
-		RenderMap()->RenderTilemap(m_pTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, GroupColor, TileRenderFlags | LAYERRENDERFLAG_TRANSPARENT, Filter);
-	};
-
 	const int Alpha = g_Config.m_QmEntityOverlayDeathAlpha;
 	const ColorRGBA SpecialColor(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, Alpha));
 	// 七类图块占用互不重叠的格子；颜色相同时共用一对不透明和透明 pass。
 	if(SpecialColor == BaseColor && Alpha == g_Config.m_QmEntityOverlayFreezeAlpha && Alpha == g_Config.m_QmEntityOverlayUnfreezeAlpha &&
 		Alpha == g_Config.m_QmEntityOverlayDeepFreezeAlpha && Alpha == g_Config.m_QmEntityOverlayDeepUnfreezeAlpha)
 	{
-		RenderFiltered(BaseColor, [](unsigned char Index, void *) { return IsSpecialEntityAlphaTile(Index); });
+		RenderFilteredTilemap(BaseColor, TileRenderFlags, [](unsigned char Index, void *) { return IsSpecialEntityAlphaTile(Index); });
 	}
 	else
 	{
-		RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeathAlpha)), FilterDeathAlphaTile);
-		RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayFreezeAlpha)), FilterFreezeAlphaTile);
-		RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayUnfreezeAlpha)), FilterUnfreezeAlphaTile);
-		RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeepFreezeAlpha)), FilterDeepFreezeAlphaTile);
-		RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeepUnfreezeAlpha)), FilterDeepUnfreezeAlphaTile);
-		RenderFiltered(BaseColor, FilterStartAlphaTile);
-		RenderFiltered(BaseColor, FilterFinishAlphaTile);
+		// 沿用原绘制顺序，只跳过本层完全没有的分类。实时调节透明度无需重建地图。
+		using CPlan = CQmEntityOverlayBuildPlan;
+		static constexpr CRenderMap::FTileRenderFilter s_aFilters[CPlan::NUM_CATEGORIES] = {
+			FilterDeathAlphaTile, FilterFreezeAlphaTile, FilterUnfreezeAlphaTile, FilterDeepFreezeAlphaTile,
+			FilterDeepUnfreezeAlphaTile, FilterStartAlphaTile, FilterFinishAlphaTile};
+		for(auto Category = m_EntityCategories.NextPresent(); Category < CPlan::NUM_CATEGORIES; Category = m_EntityCategories.NextPresent(Category + 1))
+		{
+			const ColorRGBA Color = Category >= CPlan::START_LINE ? BaseColor :
+										ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, QmEntityProceduralFillAlpha(Category)));
+			RenderFilteredTilemap(Color, TileRenderFlags, s_aFilters[Category]);
+		}
 	}
 	UseTexture(GetTexture());
 }
@@ -4086,19 +4087,9 @@ void CRenderLayerEntityGame::RenderTileLayerNoTileBuffer(const ColorRGBA &Color,
 {
 	const int TileRenderFlags = ImmediateTileRenderFlags(Params, m_TileAndQuadBuffering);
 
-	auto RenderFiltered = [&](ColorRGBA GroupColor, CRenderMap::FTileRenderFilter Filter) {
-		if(GroupColor.a <= 0.0f)
-			return;
-		UseTexture(GetTexture());
-		Graphics()->BlendNone();
-		RenderMap()->RenderTilemap(m_pTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, GroupColor, TileRenderFlags | LAYERRENDERFLAG_OPAQUE, Filter);
-		Graphics()->BlendNormal();
-		RenderMap()->RenderTilemap(m_pTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, GroupColor, TileRenderFlags | LAYERRENDERFLAG_TRANSPARENT, Filter);
-	};
-
 	const bool WallFill = ShouldRenderProceduralWallFill(Params);
 	const bool Markers = QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle) && !m_vProceduralMarkers.empty();
-	RenderFiltered(Color, WallFill ? FilterBaseEntityAlphaTileNoWalls : (Markers ? FilterBaseEntityAlphaTileNoMarkers : FilterBaseEntityAlphaTile));
+	RenderFilteredTilemap(Color, TileRenderFlags, WallFill ? FilterBaseEntityAlphaTileNoWalls : (Markers ? FilterBaseEntityAlphaTileNoMarkers : FilterBaseEntityAlphaTile));
 	if(WallFill)
 		RenderProceduralWallFills(Params);
 	RenderProceduralMarkers(Params);
@@ -4217,19 +4208,9 @@ void CRenderLayerEntityFront::RenderTileLayerNoTileBuffer(const ColorRGBA &Color
 {
 	const int TileRenderFlags = ImmediateTileRenderFlags(Params, m_TileAndQuadBuffering);
 
-	auto RenderFiltered = [&](ColorRGBA GroupColor, CRenderMap::FTileRenderFilter Filter) {
-		if(GroupColor.a <= 0.0f)
-			return;
-		UseTexture(GetTexture());
-		Graphics()->BlendNone();
-		RenderMap()->RenderTilemap(m_pTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, GroupColor, TileRenderFlags | LAYERRENDERFLAG_OPAQUE, Filter);
-		Graphics()->BlendNormal();
-		RenderMap()->RenderTilemap(m_pTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, GroupColor, TileRenderFlags | LAYERRENDERFLAG_TRANSPARENT, Filter);
-	};
-
 	const bool WallFill = ShouldRenderProceduralWallFill(Params);
 	const bool Markers = QmEntityRenderStyleUsesProceduralFill(g_Config.m_QmEntityRenderStyle) && !m_vProceduralMarkers.empty();
-	RenderFiltered(Color, WallFill ? FilterBaseEntityAlphaTileNoWalls : (Markers ? FilterBaseEntityAlphaTileNoMarkers : FilterBaseEntityAlphaTile));
+	RenderFilteredTilemap(Color, TileRenderFlags, WallFill ? FilterBaseEntityAlphaTileNoWalls : (Markers ? FilterBaseEntityAlphaTileNoMarkers : FilterBaseEntityAlphaTile));
 	if(WallFill)
 		RenderProceduralWallFills(Params);
 	RenderProceduralMarkers(Params);

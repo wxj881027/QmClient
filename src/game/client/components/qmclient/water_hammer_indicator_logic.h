@@ -121,10 +121,15 @@ inline SQmWaterDirectionState QmWaterSnapshotDirection(int Direction, int Jumped
 	return {Direction == -1, (Jumped & 1) != 0, Direction == 1};
 }
 
+inline bool QmWaterInputFrozen(int FreezeEnd, bool LiveFrozen)
+{
+	return FreezeEnd != 0 || LiveFrozen;
+}
+
 // 冻结会清零角色快照中的移动输入，仅此时用收到的原始按键补全箭头。
 inline SQmWaterDirectionState QmResolveWaterDirection(const int FreezeEnd, const bool LiveFrozen, const int SnapshotDirection, const int SnapshotJumped, const SQmWaterHammerInputState &PreInput)
 {
-	if((FreezeEnd != 0 || LiveFrozen) && PreInput.m_Received)
+	if(QmWaterInputFrozen(FreezeEnd, LiveFrozen) && PreInput.m_Received)
 		return {PreInput.m_Direction == -1, PreInput.m_Jump != 0, PreInput.m_Direction == 1};
 	return QmWaterSnapshotDirection(SnapshotDirection, SnapshotJumped);
 }
@@ -158,8 +163,7 @@ inline bool QmIsWaterHammerPenaltyArea(const TCollision &Collision, vec2 Positio
 // 按角色实际冻结状态判断，避免仅接触水域边缘时提前高亮。
 inline bool QmShouldMarkWaterHammer(const int FreezeEnd, const bool LiveFrozen, const bool HammerRequested, const bool FireHeld)
 {
-	const bool Frozen = FreezeEnd != 0 || LiveFrozen;
-	return Frozen && HammerRequested && FireHeld;
+	return QmWaterInputFrozen(FreezeEnd, LiveFrozen) && HammerRequested && FireHeld;
 }
 
 inline bool QmShouldMarkWaterHammer(const int FreezeEnd, const bool LiveFrozen, const int CurrentWeapon, const SQmWaterHammerInputState &PreInput, const CNetObj_PlayerInput *pLocalInput)
@@ -181,7 +185,7 @@ inline bool QmShouldMarkWaterHook(const int FreezeEnd, const bool LiveFrozen, co
 		return false;
 
 	const int Hook = pLocalInput ? pLocalInput->m_Hook : PreInput.m_Hook;
-	return (FreezeEnd != 0 || LiveFrozen) && Hook != 0;
+	return QmWaterInputFrozen(FreezeEnd, LiveFrozen) && Hook != 0;
 }
 
 // 预输入的最新按键与预测使用的逐 tick 历史用途不同。释放消息也要保留 tick，防止迟到的按下覆盖释放。
@@ -284,7 +288,7 @@ public:
 			return Result;
 
 		const auto &Player = Game.m_aClients[Id];
-		if(Player.m_FreezeEnd == 0 && !Player.m_LiveFrozen)
+		if(!QmWaterInputFrozen(Player.m_FreezeEnd, Player.m_LiveFrozen))
 			return Result;
 
 		const bool Own = Id == Local || (OtherSlot && Client.DummyConnected());

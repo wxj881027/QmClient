@@ -375,13 +375,11 @@ protected:
 		int m_BufferObjectIndex = -1;
 	};
 	void RenderQuadLayer(float Alpha, const CRenderLayerParams &Params);
-	bool AllQuadsOpaqueNoTexture();
 
 	std::optional<CRenderLayerQuads::CQuadLayerVisuals> m_VisualQuad;
 	const CMapItemLayerQuads *m_pLayerQuads;
 	// 缓冲路径随顶点上传统计不透明性，立即模式首次需要时再扫描。
-	bool m_OpaqueChecked = false;
-	bool m_AllQuadsOpaque = false;
+	std::optional<bool> m_AllQuadsOpaqueNoTexture;
 
 	class CQuadCluster
 	{
@@ -457,6 +455,8 @@ protected:
 	void UnloadProceduralSurfaces();
 	void UnloadDistantSurfaces();
 	void RenderSpecialEntityTileLayers(const CRenderLayerParams &Params, const ColorRGBA &BaseColor, TEntityVisuals &aVisuals);
+	CQmEntityOverlayBuildPlan m_EntityCategories;
+	void RenderFilteredTilemap(ColorRGBA Color, int TileRenderFlags, CRenderMap::FTileRenderFilter Filter);
 	void RenderSpecialEntityTilemap(const CRenderLayerParams &Params, int TileRenderFlags, const ColorRGBA &BaseColor);
 	void RenderProceduralEntities(const CRenderLayerParams &Params);
 	void RenderProceduralEntitiesGpu(const CRenderLayerParams &Params);

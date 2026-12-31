@@ -25,7 +25,7 @@ namespace
 
 		void RecordDraw(int Container)
 		{
-			m_vDraws.push_back({m_BoundTexture.Id(), m_AttributeCounts.at(Container)});
+			m_vDraws.push_back({m_BoundTexture.Id(), m_AttributeCounts.at(Container), m_BlendDisabled});
 		}
 
 	public:
@@ -33,6 +33,7 @@ namespace
 		{
 			int m_Texture;
 			size_t m_Attributes;
+			bool m_BlendDisabled;
 		};
 		struct SQuadBatch
 		{
@@ -45,6 +46,9 @@ namespace
 		std::vector<SDraw> m_vDraws;
 		ColorRGBA m_LastTileColor{};
 		bool m_QuadBuffering = true;
+		bool m_RejectContainer = false;
+		bool m_BlendDisabled = false;
+		int m_BlendNoneCalls = 0;
 		bool m_ProceduralBatches = false;
 		vec4 m_Screen = vec4(0, 0, 64, 64);
 		std::vector<SProceduralEntityInstance> m_vEntityInstances;
@@ -60,7 +64,12 @@ namespace
 		bool IsQuadBufferingEnabled() override { return m_QuadBuffering; }
 		void WrapClamp() override {}
 		void WrapNormal() override {}
-		void BlendNormal() override {}
+		void BlendNone() override
+		{
+			m_BlendDisabled = true;
+			++m_BlendNoneCalls;
+		}
+		void BlendNormal() override { m_BlendDisabled = false; }
 		void TextureSet(CTextureHandle Texture) override { m_BoundTexture = Texture; }
 		void GetScreen(float *pX0, float *pY0, float *pX1, float *pY1) const override
 		{
@@ -85,6 +94,8 @@ namespace
 
 		int CreateBufferContainer(SBufferContainerInfo *pInfo) override
 		{
+			if(m_RejectContainer)
+				return -1;
 			const int Container = CIconBenchmarkGraphics::CreateBufferContainer(pInfo);
 			m_AttributeCounts.emplace(Container, pInfo->m_vAttributes.size());
 			return Container;
@@ -178,6 +189,7 @@ namespace
 
 	public:
 		int m_DataReads = 0;
+		int m_UnreadableIndex = -1;
 		void RetireQuadData(int Index)
 		{
 			auto *pPrevious = static_cast<CQuad *>(CMap::GetDataSwapped(Index));
@@ -194,6 +206,8 @@ namespace
 		void *GetDataSwapped(int Index) override
 		{
 			++m_DataReads;
+			if(Index == m_UnreadableIndex)
+				return nullptr;
 			return Index == m_ReplacedIndex ? m_aReplacement.data() : CMap::GetDataSwapped(Index);
 		}
 	};
@@ -223,10 +237,12 @@ namespace
 		const int m_PreviousDeathAlpha = g_Config.m_QmEntityOverlayDeathAlpha;
 		const int m_PreviousWallAlpha = g_Config.m_QmEntityWallAlpha;
 		const int m_PreviousRounded = g_Config.m_QmEntityRoundedCorners;
+		const int m_PreviousBlendOff = g_Config.m_QmQuadBlendOff;
 		std::unique_ptr<CRenderLayer> m_pLayer;
 
 		void SetUp() override
 		{
+			g_Config.m_QmQuadBlendOff = 1;
 			m_pStorage = m_Info.CreateTestStorage();
 			ASSERT_NE(m_pStorage, nullptr);
 			CDataFileWriter Writer;
@@ -359,6 +375,7 @@ namespace
 			g_Config.m_QmEntityOverlayDeathAlpha = m_PreviousDeathAlpha;
 			g_Config.m_QmEntityWallAlpha = m_PreviousWallAlpha;
 			g_Config.m_QmEntityRoundedCorners = m_PreviousRounded;
+			g_Config.m_QmQuadBlendOff = m_PreviousBlendOff;
 			if(m_pLayer)
 				m_pLayer->Unload();
 		}
@@ -406,11 +423,12 @@ TEST_F(MapLayerRenderResourcesIntegration, MissingQuadImageUsesTheUntexturedVert
 {
 	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_QuadItem);
 	ASSERT_NO_FATAL_FAILURE(Prepare());
-	ASSERT_NO_FATAL_FAILURE(Draw());
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
 
 	const auto &vDraws = m_Graphics.m_vDraws;
 	ASSERT_EQ(vDraws.size(), 1u);
 	EXPECT_EQ(vDraws[0].m_Texture, -1);
+	EXPECT_FALSE(vDraws[0].m_BlendDisabled);
 	EXPECT_EQ(vDraws[0].m_Attributes, 2u);
 	EXPECT_EQ(m_Graphics.m_BufferBytes, 4u * (4 * sizeof(float) + 4 * sizeof(uint8_t)));
 }
@@ -420,13 +438,113 @@ TEST_F(MapLayerRenderResourcesIntegration, LoadedQuadImageKeepsItsTextureCoordin
 	m_Images.m_Image = m_Graphics.MakeTexture();
 	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_QuadItem);
 	ASSERT_NO_FATAL_FAILURE(Prepare());
-	ASSERT_NO_FATAL_FAILURE(Draw());
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
 
 	const auto &vDraws = m_Graphics.m_vDraws;
 	ASSERT_EQ(vDraws.size(), 1u);
 	EXPECT_EQ(vDraws[0].m_Texture, m_Images.m_Image.Id());
+	EXPECT_FALSE(vDraws[0].m_BlendDisabled);
 	EXPECT_EQ(vDraws[0].m_Attributes, 3u);
 	EXPECT_EQ(m_Graphics.m_BufferBytes, 4u * (6 * sizeof(float) + 4 * sizeof(uint8_t)));
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, OpaqueBufferedLayerDoesNotReopenMapDataWhenBlendingIsFirstDisabled)
+{
+	m_QuadItem.m_Image = -1;
+	g_Config.m_QmQuadBlendOff = 0;
+	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_QuadItem);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	m_Map.UnloadData(m_QuadItem.m_Data);
+	const int Reads = m_Map.m_DataReads;
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	EXPECT_FALSE(m_Graphics.m_vDraws.front().m_BlendDisabled);
+
+	g_Config.m_QmQuadBlendOff = 1;
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	EXPECT_TRUE(m_Graphics.m_vDraws.front().m_BlendDisabled);
+	EXPECT_FALSE(m_Graphics.m_BlendDisabled);
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 50));
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	EXPECT_FALSE(m_Graphics.m_vDraws.front().m_BlendDisabled);
+	EXPECT_EQ(m_Map.m_DataReads, Reads);
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, ReloadRechecksAlphaOnTheLastQuadVertex)
+{
+	auto *pQuads = static_cast<CQuad *>(m_Map.GetDataSwapped(m_AnimatedQuadItem.m_Data));
+	ASSERT_NE(pQuads, nullptr);
+	pQuads[1].m_ColorEnv = -1;
+	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_AnimatedQuadItem);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	EXPECT_TRUE(m_Graphics.m_vDraws.front().m_BlendDisabled);
+	m_pLayer->Unload();
+
+	pQuads = static_cast<CQuad *>(m_Map.GetDataSwapped(m_AnimatedQuadItem.m_Data));
+	ASSERT_NE(pQuads, nullptr);
+	pQuads[1].m_aColors[3].a = 254;
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	EXPECT_FALSE(m_Graphics.m_vDraws.front().m_BlendDisabled);
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, MixedColorEnvelopeKeepsBlendingWithoutReopeningUploadedQuadData)
+{
+	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_AnimatedQuadItem);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	const int Reads = m_Map.m_DataReads;
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	EXPECT_FALSE(m_Graphics.m_vDraws.front().m_BlendDisabled);
+	EXPECT_EQ(m_Map.m_DataReads, Reads);
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, RejectedQuadUploadSkipsBlendingAndMapReads)
+{
+	m_QuadItem.m_Image = -1;
+	m_Graphics.m_RejectContainer = true;
+	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_QuadItem);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	const int Reads = m_Map.m_DataReads;
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
+	EXPECT_TRUE(m_Graphics.m_vDraws.empty());
+	EXPECT_EQ(m_Graphics.m_BlendNoneCalls, 0);
+	EXPECT_EQ(m_Map.m_DataReads, Reads);
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, ImmediateOpaqueLayerSharesOneMapReadWithItsFirstDraw)
+{
+	m_QuadItem.m_Image = -1;
+	m_Graphics.m_QuadBuffering = false;
+	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_QuadItem);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	const int Reads = m_Map.m_DataReads;
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
+	EXPECT_EQ(m_Graphics.m_ImmediateQuads, 1);
+	EXPECT_EQ(m_Graphics.m_BlendNoneCalls, 1);
+	EXPECT_FALSE(m_Graphics.m_BlendDisabled);
+	EXPECT_EQ(m_Map.m_DataReads, Reads + 1);
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, EmptyImmediateQuadDataDoesNotQualifyAsOpaque)
+{
+	m_QuadItem.m_Image = -1;
+	m_Graphics.m_QuadBuffering = false;
+	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_QuadItem);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	m_Map.m_UnreadableIndex = m_QuadItem.m_Data;
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
+	EXPECT_EQ(m_Graphics.m_ImmediateQuads, 0);
+	EXPECT_EQ(m_Graphics.m_BlendNoneCalls, 0);
+
+	m_Map.m_UnreadableIndex = -1;
+	ASSERT_NO_FATAL_FAILURE(Draw(std::nullopt, 0));
+	EXPECT_EQ(m_Graphics.m_ImmediateQuads, 1);
+	EXPECT_FALSE(m_Graphics.m_BlendDisabled);
 }
 
 TEST_F(MapLayerRenderResourcesIntegration, BufferedQuadsKeepUploadedAnimationAfterMapBufferRetirement)

@@ -404,8 +404,8 @@ void CItems::RenderLaser(CSpriteBatch &Sprites, const CLaserData *pCurrent, bool
 
 void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA InnerColor, float TicksBody, float TicksHead, int Type, float GlowIntensity) const
 {
-	const float Len = distance(Pos, From);
-	if(!std::isfinite(Len) || !std::isfinite(TicksBody) || !std::isfinite(TicksHead))
+	const qm_laser::SBeam Beam{From, Pos, OuterColor, InnerColor, TicksHead, Type};
+	if(!std::isfinite(Beam.m_Length) || !std::isfinite(TicksBody) || !std::isfinite(TicksHead))
 		return;
 
 	const bool Weapon = Type == LASERTYPE_RIFLE || Type == LASERTYPE_SHOTGUN;
@@ -418,15 +418,15 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	std::optional<qm_laser::SLaser> Optics;
 	if(UseEnhancedLaser)
 	{
-		Optics = qm_laser::PrepareLaser(From, Pos, OuterColor, InnerColor, TicksBody, TicksHead, TickSpeed, Ia, Type, {
-																      static_cast<qm_laser::EStyle>(g_Config.m_QmLaserStyle),
-																      GlowIntensity / 100.0f,
-																      g_Config.m_QmLaserSize / 100.0f,
-																      g_Config.m_QmLaserAlpha / 100.0f,
-																      g_Config.m_QmLaserPulseSpeed / 100.0f,
-																      g_Config.m_QmLaserPulseAmplitude / 100.0f,
-																      g_Config.m_QmLaserRoundCaps != 0,
-															      });
+		Optics = qm_laser::PrepareLaser(Beam, TicksBody, TickSpeed, Ia, {
+											static_cast<qm_laser::EStyle>(g_Config.m_QmLaserStyle),
+											GlowIntensity / 100.0f,
+											g_Config.m_QmLaserSize / 100.0f,
+											g_Config.m_QmLaserAlpha / 100.0f,
+											g_Config.m_QmLaserPulseSpeed / 100.0f,
+											g_Config.m_QmLaserPulseAmplitude / 100.0f,
+											g_Config.m_QmLaserRoundCaps != 0,
+										});
 		if(!Optics)
 			return;
 	}
@@ -434,9 +434,9 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	Graphics()->BlendNormal();
 	if(Optics)
 		qm_laser::DrawLaserPass(*Graphics(), *Optics, qm_laser::EPass::NORMAL);
-	else if(Len > 0.0f)
+	else if(Beam.m_Length > 0.0f)
 	{
-		const vec2 Dir = normalize_pre_length(Pos - From, Len);
+		const vec2 Dir = normalize_pre_length(Pos - From, Beam.m_Length);
 
 		Graphics()->TextureClear();
 		Graphics()->QuadsBegin();
@@ -465,14 +465,8 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 		// 未开启增强时，圆角端点仍可独立使用。
 		if(g_Config.m_QmLaserRoundCaps)
 		{
-			const float OutlineWidth = 7.0f * Ia;
-			const float InnerWidth = 5.0f * Ia;
-			Graphics()->SetColor(OuterColor);
-			Graphics()->DrawCircle(From.x, From.y, OutlineWidth, 16);
-			Graphics()->DrawCircle(Pos.x, Pos.y, OutlineWidth, 16);
-			Graphics()->SetColor(InnerColor);
-			Graphics()->DrawCircle(From.x, From.y, InnerWidth, 16);
-			Graphics()->DrawCircle(Pos.x, Pos.y, InnerWidth, 16);
+			qm_laser::DrawRoundCaps(*Graphics(), From, Pos, 7.0f * Ia, OuterColor);
+			qm_laser::DrawRoundCaps(*Graphics(), From, Pos, 5.0f * Ia, InnerColor);
 		}
 
 		Graphics()->QuadsEnd();
@@ -497,9 +491,9 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 		// 外层先全部铺完，再按相同顺序覆盖内层。两层共用轨道位置和转角。
 		constexpr size_t OrbCount = 3;
 		IGraphics::SSpriteLayer aLayers[2 * (OrbCount + 1)];
-		const size_t LayerSize = OrbCount + (Len > 0.f ? 1 : 0);
+		const size_t LayerSize = OrbCount + (Beam.m_Length > 0.f ? 1 : 0);
 		size_t Index = 0;
-		if(Len > 0.f)
+		if(Beam.m_Length > 0.f)
 		{
 			aLayers[Index] = HeadLayer(Texture, m_PulleyHeadOffset, From.x, From.y, 1.f, OuterColor, 0.f);
 			aLayers[Index + LayerSize] = HeadLayer(Texture, m_PulleyHeadOffset, From.x, From.y, 4.f / 5.f, InnerColor, 0.f);
@@ -530,7 +524,7 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	}
 	else if(Type == LASERTYPE_FREEZE)
 	{
-		const float Pulsation = qm_laser::FreezePulsation(TicksHead);
+		const float Pulsation = Optics ? Optics->m_FreezePulsation : qm_laser::FreezePulsation(TicksHead);
 		const float Angle = angle(Pos - From);
 		const IGraphics::SSpriteLayer aLayers[] = {
 			HeadLayer(GameClient()->m_ExtrasSkin.m_SpriteHectagon, m_FreezeHeadOffset, Pos.x, Pos.y, 6.f / 5.f * Pulsation, OuterColor, Angle),
@@ -940,10 +934,9 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 				if(UsePredicted)
 				{
 					// 预测匹配沿用原始激光种类，机关扩展仅影响绘制和世界更新。
-					const auto *pRaw = Item.m_Type == NETOBJTYPE_DDNETLASER ? static_cast<const CNetObj_DDNetLaser *>(Item.m_pData) : nullptr;
-					const int RawType = pRaw ? pRaw->m_Type : -1;
-					auto *pLaser = RawType == LASERTYPE_RIFLE || RawType == LASERTYPE_SHOTGUN ?
-						static_cast<CLaser *>(World.GetEntity(Item.m_Id, CGameWorld::ENTTYPE_LASER)) : nullptr;
+					auto *pLaser = qm_laser::CanMatchPredictedWeapon(Item.m_Type, Item.m_pData) ?
+							       static_cast<CLaser *>(World.GetEntity(Item.m_Id, CGameWorld::ENTTYPE_LASER)) :
+							       nullptr;
 					if(pLaser && !pLaser->Match(Data))
 						pLaser = nullptr;
 					if(pLaser && pLaser->GetOwner() >= 0 && GameClient()->Scene().Character(pLaser->GetOwner()).m_IsPredictedLocal)
