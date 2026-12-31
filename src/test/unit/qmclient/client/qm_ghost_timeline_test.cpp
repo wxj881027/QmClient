@@ -1,3 +1,4 @@
+#include <game/client/components/qmclient/ghost_manual.h>
 #include <game/client/components/qmclient/ghost_timeline.h>
 
 #include <gtest/gtest.h>
@@ -145,6 +146,63 @@ TEST_F(QmGhostTimeline, ExplicitOriginKeepsRepresentablePreroll)
 	ASSERT_TRUE(qm_ghost_timeline::Prepare(m_Path, true, Start));
 	EXPECT_EQ(Start, 0);
 	ExpectTicks({-5, 0, 5});
+}
+
+TEST_F(QmGhostTimeline, SeekingAndAdvancingKeepTheirDistinctDuplicateSamples)
+{
+	ASSERT_NO_FATAL_FAILURE(Fill({{0, 0}, {3, 0}, {5, 0}, {7, 0}, {10, 1}, {10, 2}, {12, 0}}));
+	EXPECT_EQ(qm_ghost_timeline::AdvancePosition(m_Path, 0, 10, true), 4);
+	const int Pos = qm_ghost_manual::SeekIndex(m_Path, 10, true);
+	EXPECT_EQ(Pos, 5);
+	EXPECT_EQ(qm_ghost_timeline::AdvancePosition(m_Path, Pos, 10, true), 5);
+}
+
+TEST_F(QmGhostTimeline, SeekIntoGapKeepsThePreviousSampleUntilRender)
+{
+	ASSERT_NO_FATAL_FAILURE(Fill({{-20, 0}, {0, 0}, {30, 0}}));
+	const int Pos = qm_ghost_manual::SeekIndex(m_Path, 12, true);
+	EXPECT_EQ(Pos, 1);
+	EXPECT_EQ(qm_ghost_timeline::AdvancePosition(m_Path, Pos, 12, true), 2);
+	EXPECT_EQ(qm_ghost_manual::SeekIndex(m_Path, -30, true), 0);
+}
+
+TEST_F(QmGhostTimeline, SeekingPastTheEndHoldsTheLastSampleButRunningPastItStops)
+{
+	ASSERT_NO_FATAL_FAILURE(Fill({{4, 0}, {8, 0}, {9, 0}}));
+	const int64_t BeyondEnd = std::numeric_limits<int64_t>::max();
+	EXPECT_EQ(qm_ghost_manual::SeekIndex(m_Path, BeyondEnd, true), 2);
+	EXPECT_EQ(qm_ghost_timeline::AdvancePosition(m_Path, 0, BeyondEnd, true), -1);
+	EXPECT_EQ(qm_ghost_timeline::AdvancePosition(m_Path, -1, 4, true), -1);
+}
+
+TEST_F(QmGhostTimeline, UnvalidatedPersonalBestStopsAtTheFirstLaterSample)
+{
+	ASSERT_NO_FATAL_FAILURE(Fill({{10, 0}, {15, 0}, {30, 0}, {20, 0}, {21, 0}, {40, 0}}));
+	EXPECT_EQ(qm_ghost_manual::SeekIndex(m_Path, 25, false), 1);
+	EXPECT_EQ(qm_ghost_timeline::AdvancePosition(m_Path, 0, 25, false), 2);
+}
+
+TEST_F(QmGhostTimeline, LongJumpsStayWithinALogarithmicSampleReadBudget)
+{
+	ASSERT_TRUE(m_Path.SetSize(65536));
+	for(int Tick = 0; Tick < m_Path.Size(); ++Tick)
+		m_Path.Get(Tick)->m_Tick = Tick;
+	struct CCountingPath
+	{
+		const qm_ghost_path::CChunkedPath<SFrame> &m_Path;
+		mutable int m_Reads = 0;
+		int Size() const { return m_Path.Size(); }
+		const SFrame *Get(int Index) const
+		{
+			++m_Reads;
+			return m_Path.Get(Index);
+		}
+	} Path{m_Path};
+	EXPECT_EQ(qm_ghost_manual::SeekIndex(Path, 60000, true), 60000);
+	EXPECT_LE(Path.m_Reads, 20);
+	Path.m_Reads = 0;
+	EXPECT_EQ(qm_ghost_timeline::AdvancePosition(Path, 0, 60000, true), 60000);
+	EXPECT_LE(Path.m_Reads, 20);
 }
 
 TEST_F(QmGhostTimeline, DescendingSamplesDoNotPublishAnOrigin)

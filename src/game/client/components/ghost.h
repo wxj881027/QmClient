@@ -9,6 +9,7 @@
 
 #include <game/client/component.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/players.h>
 #include <game/client/components/qmclient/ghost_extra_data.h>
 #include <game/client/components/qmclient/ghost_freeze_bar.h>
 #include <game/client/components/qmclient/ghost_manual.h>
@@ -88,6 +89,7 @@ public:
 		// 只判断“槽位非空”会把别的影子误标为已激活。
 		char m_aFilename[IO_MAX_PATH_LENGTH];
 		int m_PlaybackPos;
+		bool m_TimelineValidated;
 
 		CGhostItem() { Reset(); }
 
@@ -99,6 +101,7 @@ public:
 			m_Muzzle = {};
 			m_StartTick = -1;
 			m_PlaybackPos = -1;
+			m_TimelineValidated = false;
 			m_aFilename[0] = '\0';
 		}
 	};
@@ -118,17 +121,18 @@ private:
 
 	// QmClient: 查看模式要把所有虚影的 hook 先画完再画所有 Tee（对齐 demo 播放的玩家
 	// 渲染顺序），所以先把本帧各虚影的插值数据算出来缓存，再统一绘制。
-	// m_pSharedRenderInfo 指向影子自己的共享渲染信息；冻结/忍者换肤时用帧内副本。
+	// m_Tee 借用影子的皮肤，只有冻结换肤时需要本帧副本。
 	struct SGhostDrawData
 	{
+		explicit SGhostDrawData(const CTeeRenderInfo *pInfo) noexcept :
+			m_Tee(pInfo) {}
+
 		CNetObj_Character m_Player;
 		CNetObj_Character m_Prev;
 		float m_IntraTick = 0.0f;
 		int m_Slot = -1;
 		vec2 m_Pos = vec2(0.0f, 0.0f);
-		bool m_UseOwnRenderInfo = false;
-		CTeeRenderInfo m_OwnRenderInfo;
-		const CTeeRenderInfo *m_pSharedRenderInfo = nullptr;
+		CQmTeeRenderOverride m_Tee;
 		// 查看模式：挥锤/开枪相位（秒），由回放播放头换算；跑图模式不用。
 		std::optional<float> m_AttackTimeOverride;
 		// 新转换的影子把 DDNetCharacter 的 StrongWeakId 打包在方向字段高位。
