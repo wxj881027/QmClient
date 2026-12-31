@@ -89,6 +89,22 @@ public:
 		return m_Buttons || std::any_of(m_aDummy.begin(), m_aDummy.end(), [](EToggle State) { return State != EToggle::NONE; });
 	}
 
+	bool HoldsButtons(int Slot) const { return m_Slot == Slot && m_Buttons != 0; }
+
+	// 切枪计数和临时配置必须在菜单收到松键时结清，不能跟随卡锤、卡钩一起保留。
+	CGameplayBindRelease TakeHeldButtons(int Slot)
+	{
+		CGameplayBindRelease Held;
+		if(HoldsButtons(Slot))
+		{
+			Held.m_Slot = Slot;
+			for(const auto Action : {EButton::LEFT, EButton::RIGHT, EButton::JUMP, EButton::HOOK, EButton::FIRE})
+				Held.m_Buttons |= m_Buttons & (1u << static_cast<unsigned>(Action));
+			m_Buttons &= ~Held.m_Buttons;
+		}
+		return Held;
+	}
+
 	void ReleaseToConsole(int Slot, IConsole *pConsole)
 	{
 		Release(Slot, [&](const char *pCommand) {

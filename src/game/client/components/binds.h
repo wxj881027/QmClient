@@ -207,12 +207,50 @@ public:
 	using CId = uint64_t;
 	struct CActiveBind : CBindSlot
 	{
+		enum class EState
+		{
+			ACTIVE,
+			RELEASE_ONLY,
+			MENU_HELD,
+		};
+
 		const CId m_Id;
 		CGameplayBindRelease m_Gameplay;
-		bool m_ReleaseOnly = false;
+		EState m_State = EState::ACTIVE;
 		CQmShortcutHeldBind m_ShortcutState;
 		CActiveBind(int Key, int ModifierMask, CId Id) noexcept :
 			CBindSlot(Key, ModifierMask), m_Id(Id) {}
+
+		bool CanRepeat() const { return m_State == EState::ACTIVE; }
+		bool MenuHeld() const { return m_State == EState::MENU_HELD; }
+		void RetainRelease()
+		{
+			if(CanRepeat())
+				m_State = EState::RELEASE_ONLY;
+		}
+
+		CGameplayBindRelease TakeMenuReleases(int ReleasedKey, int Slot)
+		{
+			if(MenuHeld())
+				return {};
+			auto Releases = std::exchange(m_Gameplay, CGameplayBindRelease{});
+			if(CanRepeat() && ReleasedKey == m_Key && m_Key >= KEY_MOUSE_1 && m_Key <= KEY_MOUSE_9)
+			{
+				m_Gameplay = Releases.TakeHeldButtons(Slot);
+				if(m_Gameplay.Pending())
+					m_State = EState::MENU_HELD;
+			}
+			return Releases;
+		}
+
+		// 回到游戏后重新按下只接管松键，重放按下会让开火计数多走一次。
+		bool ResumeMenuHold(int Slot)
+		{
+			if(!MenuHeld() || !m_Gameplay.HoldsButtons(Slot))
+				return false;
+			m_State = EState::RELEASE_ONLY;
+			return true;
+		}
 	};
 
 private:
@@ -248,20 +286,19 @@ public:
 		};
 		for(const auto &pBind : m_vBinds)
 			if(Matches(*pBind) && !pBind->m_ShortcutState.Restricted() && pBind->m_Gameplay.Pending())
-				pBind->m_ReleaseOnly = true;
+				pBind->RetainRelease();
 		for(auto *pPress = m_pPressing; pPress; pPress = pPress->m_pPrevious)
 			if(Matches(pPress->m_Bind))
-				pPress->m_Bind.m_ReleaseOnly = true;
+				pPress->m_Bind.RetainRelease();
 	}
 
-	// 浮层关闭时仍按住的游戏键只等一次真实松开。重复键不能再次执行绑定，
-	// 没有游戏动作的按键仍随浮层一起清空。
+	// 浮层关闭后保留松键责任。菜单卡住的鼠标键还要等游戏内再次按下，不能被菜单点击松开。
 	void RetainReleases()
 	{
 		std::erase_if(m_vBinds, [](const auto &pBind) {
 			if(pBind->m_ShortcutState.Restricted() || !pBind->m_Gameplay.Pending())
 				return true;
-			pBind->m_ReleaseOnly = true;
+			pBind->RetainRelease();
 			return false;
 		});
 	}
@@ -274,7 +311,7 @@ public:
 			if(!Active.m_Gameplay.Pending() || Active.m_ShortcutState.Restricted())
 				return;
 			Update(Active.m_Id, [&](CActiveBind &Bind) {
-				const bool KeepPanel = !Bind.m_ReleaseOnly && Bind.m_ShortcutState.ReleaseWhileUnfocused(Get(Bind), [](const char *) {});
+				const bool KeepPanel = Bind.CanRepeat() && Bind.m_ShortcutState.ReleaseWhileUnfocused(Get(Bind), [](const char *) {});
 				Release(Bind);
 				return KeepPanel;
 			});
@@ -283,7 +320,7 @@ public:
 
 	bool CanRepeat(int Key) const
 	{
-		return Find([&](const CActiveBind &Bind) { return Bind.m_Key == Key && !Bind.m_ReleaseOnly; }) != 0;
+		return Find([&](const CActiveBind &Bind) { return Bind.m_Key == Key && Bind.CanRepeat(); }) != 0;
 	}
 
 	void Clear() noexcept
@@ -355,8 +392,8 @@ public:
 		}
 		m_pPressing = Pending.m_pPrevious;
 		--m_PendingAdmissions;
-		if(pBind->m_ReleaseOnly && !pBind->m_Gameplay.Pending())
-			pBind->m_ReleaseOnly = false;
+		if(!pBind->CanRepeat() && !pBind->m_Gameplay.Pending())
+			pBind->m_State = CActiveBind::EState::ACTIVE;
 		m_vBinds.push_back(std::move(pBind));
 		return true;
 	}

@@ -223,7 +223,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			while(true)
 			{
 				const auto Id = m_ActiveBinds.Find([&](const CActiveBind &Bind) {
-					return !Bind.m_ReleaseOnly && !Bind.m_ShortcutState.Restricted() && ShouldRestrictUnmodifiedShiftBindOnModifierPress(Bind, KeyModifierMask);
+					return Bind.CanRepeat() && !Bind.m_ShortcutState.Restricted() && ShouldRestrictUnmodifiedShiftBindOnModifierPress(Bind, KeyModifierMask);
 				});
 				if(Id == 0)
 					break;
@@ -243,10 +243,12 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 		if(ActiveId && !(Event.m_Flags & IInput::FLAG_REPEAT) && !m_ActiveBinds.CanRepeat(Event.m_Key))
 		{
 			m_ActiveBinds.Update(ActiveId, [&](CActiveBind &Bind) {
+				if(Bind.ResumeMenuHold(g_Config.m_ClDummy))
+					return true;
+				ActiveId = 0;
 				ReleaseGameplay(Bind);
 				return false;
 			});
-			ActiveId = 0;
 		}
 		if(ActiveId == 0)
 		{
@@ -274,7 +276,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			// Repeat active bind while key is held down
 			// Have to check for nullptr again because the previous execute can unbind itself
 			m_ActiveBinds.Update(ActiveId, [&](CActiveBind &Bind) {
-				if(!Bind.m_ReleaseOnly && m_Storage.m_aapKeyBindings[Bind.m_ModifierMask][Bind.m_Key])
+				if(Bind.CanRepeat() && m_Storage.m_aapKeyBindings[Bind.m_ModifierMask][Bind.m_Key])
 					ExecuteBindCommand(Console(), Bind.m_ShortcutState.Command(Get(Bind)), GameClient(), true, IConsole::CLIENT_ID_UNSPECIFIED);
 				return true;
 			});
@@ -287,7 +289,10 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 		IEngineGraphics *pEngineGraphics = Kernel()->RequestInterface<IEngineGraphics>();
 		const bool WindowActive = pEngineGraphics == nullptr || pEngineGraphics->WindowActive() != 0;
 		const auto &&OnKeyRelease = [&](CActiveBind &Bind) {
-			if(Bind.m_ReleaseOnly)
+			// 菜单内点击也会转发松键，只有游戏收到下一次按下后才允许它结束卡键。
+			if(Bind.MenuHeld() && WindowActive)
+				return true;
+			if(!Bind.CanRepeat())
 			{
 				ReleaseGameplay(Bind);
 				return false;
@@ -300,12 +305,20 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 				return false;
 			// 浮层接管时只结清这次按下的游戏动作，不能执行新绑定或连带触发界面命令。
 			// 菜单收起期间输入已经交回游戏，后续的新绑定仍走正常释放。
-			if(GameClient()->m_Chat.IsActive() ||
-				(GameClient()->m_GameConsole.IsActive() && !GameClient()->m_GameConsole.IsClosing()) ||
-				(GameClient()->m_Menus.IsActive() && !GameClient()->m_Menus.IsClosing()))
+			const bool TextInput = GameClient()->m_Chat.IsActive() ||
+					       (GameClient()->m_GameConsole.IsActive() && !GameClient()->m_GameConsole.IsClosing());
+			if(TextInput || (GameClient()->m_Menus.IsActive() && !GameClient()->m_Menus.IsClosing()))
 			{
-				if(!Bind.m_ShortcutState.Restricted())
-					ReleaseGameplay(Bind);
+				if(Bind.m_ShortcutState.Restricted())
+					return false;
+				// 只有沿用 DDRace 菜单输入的对局会保留按住的动作，普通对局仍由控制器重置。
+				if(!TextInput && Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameInfo.m_BugDDRaceInput && !ViewMode)
+				{
+					auto Releases = Bind.TakeMenuReleases(Event.m_Key, g_Config.m_ClDummy);
+					Releases.ReleaseToConsole(g_Config.m_ClDummy, Console());
+					return Bind.MenuHeld();
+				}
+				ReleaseGameplay(Bind);
 				return false;
 			}
 			if(const char *pBind = Bind.m_ShortcutState.Command(m_Storage.m_aapKeyBindings[Bind.m_ModifierMask][Bind.m_Key]))
@@ -331,7 +344,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			while(true)
 			{
 				const auto Id = m_ActiveBinds.Find([&](const CActiveBind &Bind) {
-					return !Bind.m_ShortcutState.WaitingForFocusReturn() && (Bind.m_ModifierMask & KeyModifierMask) != 0;
+					return !Bind.MenuHeld() && !Bind.m_ShortcutState.WaitingForFocusReturn() && (Bind.m_ModifierMask & KeyModifierMask) != 0;
 				});
 				if(Id == 0)
 					break;
@@ -382,7 +395,7 @@ void CBinds::OnRender()
 void CBinds::RefreshActiveBinds()
 {
 	m_ActiveBinds.Visit([&](const CActiveBind &Bind) {
-		if(Bind.m_ReleaseOnly || Bind.m_ShortcutState.WaitingForFocusReturn())
+		if(!Bind.CanRepeat() || Bind.m_ShortcutState.WaitingForFocusReturn())
 			return;
 		const char *pBind = Bind.m_ShortcutState.Command(Get(Bind));
 		if(GameClient()->ReplaySessionStatus().ViewMode() || Client()->State() == IClient::STATE_DEMOPLAYBACK)
