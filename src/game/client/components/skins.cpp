@@ -1704,8 +1704,7 @@ void CSkins::ReleaseSettingsSkinLoadRequests()
 
 void CSkins::SetSettingsVisibleSkinLoads(std::vector<std::string> Names, bool MeasurementOnly)
 {
-	// 发布成功后 Publish 通过交换把旧视窗归还给调用方，稳定帧和测量不复制名称列表。
-	if(!m_SettingsLoadViewport.Publish(std::move(Names), MeasurementOnly))
+	if(!m_SettingsLoadViewport.Publish(Names, MeasurementOnly))
 		return;
 	CActiveSkins Active(GameClient());
 	for(const std::string &SkinName : Names)
@@ -2277,17 +2276,13 @@ void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)
 		return true;
 	};
 
-	SettingsVisitSkinLoadRequests(QmSkinUsageSnapshot(m_SkinsUsageList, m_vpSkinUsageSnapshot),
-		[](const CSkinContainer *pContainer) { return pContainer->m_LoadPriority; },
-		[this, TeeSettingsActive](const CSkinContainer *pContainer) { return TeeSettingsActive && m_SettingsLoadViewport.Contains(pContainer->Name()); },
-		[&](CSkinContainer *pContainer) {
+	SettingsVisitSkinLoadRequests(QmSkinUsageSnapshot(m_SkinsUsageList, m_vpSkinUsageSnapshot), [](const CSkinContainer *pContainer) { return pContainer->m_LoadPriority; }, [this, TeeSettingsActive](const CSkinContainer *pContainer) { return TeeSettingsActive && m_SettingsLoadViewport.Contains(pContainer->Name()); }, [&](CSkinContainer *pContainer) {
 			if(CSkinContainer::ShouldDiscardUsageEntryBeforeUnload(true, pContainer->m_State, pContainer->m_AlwaysLoaded))
 			{
 				pContainer->ClearUsage();
 				return;
 			}
-			StartLoadJob(pContainer, pContainer->m_LoadPriority);
-		});
+			StartLoadJob(pContainer, pContainer->m_LoadPriority); });
 
 	for(auto *pSkinContainer : QmSkinUsageSnapshot(m_SkinsBackgroundList, m_vpSkinUsageSnapshot))
 	{
@@ -4520,9 +4515,7 @@ std::unique_ptr<CQmSkinDownloadSession> CSkins::TryCreateTrackedSkinDownloadSess
 		auto Decode = [pStorage = Storage(), Name](std::shared_ptr<IHttpRequest> pResponse, IJob::EPriority Current) -> std::shared_ptr<IQmSkinDataJob> {
 			return std::make_shared<CQmSkinDownloadJob>(pStorage, Name.c_str(), PrepareSkinData, std::move(pResponse), Current);
 		};
-		return std::make_unique<CQmSkinDownloadSession>(*Http(), m_SkinCacheWrites, std::move(vSources), std::move(pCache),
-			std::move(Request), std::move(Decode), [this](std::shared_ptr<IJob> pJob) { return Engine()->TryAddJob(std::move(pJob)); },
-			std::move(CacheUrl), VerifiedTime, Storage(), Priority);
+		return std::make_unique<CQmSkinDownloadSession>(*Http(), m_SkinCacheWrites, std::move(vSources), std::move(pCache), std::move(Request), std::move(Decode), [this](std::shared_ptr<IJob> pJob) { return Engine()->TryAddJob(std::move(pJob)); }, std::move(CacheUrl), VerifiedTime, Storage(), Priority);
 	});
 }
 

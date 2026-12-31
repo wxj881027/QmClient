@@ -18,6 +18,7 @@
 #include <memory>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace qm_update
@@ -40,7 +41,7 @@ namespace qm_update
 		if(Base.size() <= HostStart)
 			return false;
 		const size_t HostEnd = Base.find('/', HostStart);
-		if(HostEnd != std::string::npos && HostEnd == HostStart)
+		if(HostEnd == HostStart)
 			return false;
 		if(HostEnd == std::string::npos && Base.find(':', HostStart) != std::string::npos)
 			return false;
@@ -118,8 +119,11 @@ namespace qm_update
 			}
 			if(Key.size() > 64 || Key.find_first_of(" \t\r\n/\\@?#") != std::string::npos)
 				continue;
-			const std::string DedupKey = Base + "|" + SourcePathPrefix;
-			if(!Seen.insert(DedupKey).second)
+			std::string DedupKey;
+			DedupKey.reserve(Base.size() + 1 + SourcePathPrefix.size());
+			DedupKey.append(Base).push_back('|');
+			DedupKey.append(SourcePathPrefix);
+			if(!Seen.insert(std::move(DedupKey)).second)
 				continue;
 			CSource Source;
 			Source.m_Prefix = Base;

@@ -135,11 +135,16 @@ public:
 		struct CAdvanceScope
 		{
 			bool &m_Active;
-			~CAdvanceScope() { m_Active = false; }
+			TSource m_pSource;
+			~CAdvanceScope()
+			{
+				m_pSource.reset();
+				m_Active = false;
+			}
 		};
 		m_Advancing = true;
-		const CAdvanceScope Scope{m_Advancing};
-		const auto pSource = pRequested;
+		const CAdvanceScope Scope{m_Advancing, pRequested};
+		const auto &pSource = Scope.m_pSource;
 		const auto Interrupted = [&] {
 			if(!SameOwner(pSource))
 				return true;

@@ -105,7 +105,8 @@ class CSettingsSkinLoadViewport
 
 public:
 	void BeginFrame() { ++m_Frame; }
-	bool Publish(std::vector<std::string> &&Names, bool MeasurementOnly = false)
+	// 成功切换时把旧列表交还给调用方，可直接清理已离开视窗的请求。
+	bool Publish(std::vector<std::string> &Names, bool MeasurementOnly = false)
 	{
 		if(MeasurementOnly)
 			return false;
@@ -134,6 +135,10 @@ public:
 		}
 		m_PublishedFrame = m_Frame;
 		return Changed;
+	}
+	bool Publish(std::vector<std::string> &&Names, bool MeasurementOnly = false)
+	{
+		return Publish(Names, MeasurementOnly);
 	}
 	const std::vector<std::string> &PublishedNames() const { return m_vNames; }
 	bool Contains(const std::string &Name) const { return m_PublishedFrame == m_Frame && m_Names.contains(Name); }

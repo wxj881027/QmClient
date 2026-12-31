@@ -19,6 +19,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -103,7 +104,8 @@ namespace qm_tclient_map_data
 			return false;
 		Candidate.m_Owned = true;
 		CJsonFileWriter Writer(pFile.get());
-		pFile.release();
+		// Writer 构造成功后才接管关闭责任，构造失败时仍由 pFile 关闭。
+		std::ignore = pFile.release();
 		Writer.BeginObject();
 		Writer.WriteAttribute("version");
 		Writer.WriteIntValue(1);

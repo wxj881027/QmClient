@@ -19,15 +19,17 @@ TEST(SettingsSkinLoadViewportFailure, FailedReplacementPreservesTheCurrentFrameA
 	bool Triggered;
 	{
 		CPredictionAllocationFailure Fault;
-		Viewport.Publish(std::move(vNewNames));
+		Viewport.Publish(vNewNames);
 		Triggered = Fault.Triggered();
 	}
 	EXPECT_TRUE(Triggered);
+	EXPECT_EQ(vNewNames, (std::vector<std::string>{"dog", "default"}));
 	EXPECT_TRUE(Viewport.Contains("cat"));
 	EXPECT_TRUE(Viewport.Contains("default"));
 	EXPECT_FALSE(Viewport.Contains("dog"));
 
-	Viewport.Publish(std::move(vNewNames));
+	ASSERT_TRUE(Viewport.Publish(vNewNames));
+	EXPECT_EQ(vNewNames, (std::vector<std::string>{"cat", "default"}));
 	EXPECT_FALSE(Viewport.Contains("cat"));
 	EXPECT_TRUE(Viewport.Contains("default"));
 	EXPECT_TRUE(Viewport.Contains("dog"));
