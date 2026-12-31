@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cmath>
+#include <optional>
 
 namespace qm_bind_studio
 {
@@ -220,6 +221,12 @@ namespace qm_bind_studio
 		}
 
 		bool InInspector(vec2 Mouse) const { return PointInRect(m_Inspector, Mouse.x, Mouse.y); }
+		bool CanPick(vec2 Mouse, const CUIRect &TemporaryKey = {}) const
+		{
+			// 临时键帽不在配列的拾取表里，不能把点在它上面的操作当成点击空白。
+			return m_Layout.m_Pitch > 0.0f && PointInRect(m_Canvas, Mouse.x, Mouse.y) &&
+			       !InInspector(Mouse) && !PointInRect(TemporaryKey, Mouse.x, Mouse.y);
+		}
 
 		template<typename F>
 		void ForEachKey(F &&Visit) const
@@ -317,29 +324,23 @@ namespace qm_bind_studio
 			bool m_Clicked = false;
 		};
 
-		enum class EFocus
-		{
-			FOLLOW,
-			LOCKED,
-			RETURN_FROM_INSPECTOR,
-		};
-
-		int m_Pressed = KEY_UNKNOWN;
+		// 空白处按下也要等到松开才能解锁。KEY_UNKNOWN 表示空白，空值表示没有待完成的点击。
+		std::optional<int> m_Pressed;
 		int m_CameraKey = KEY_UNKNOWN;
 		int m_PendingModifier = KEY_UNKNOWN;
-		EFocus m_Focus = EFocus::FOLLOW;
+		bool m_Locked = false;
 		// 用键距保存光轴，锁定时改变窗口大小仍然对准同一键面位置。
 		vec2 m_TargetPivotGrid{};
 		vec2 m_LastMouseGrid{};
 		bool m_CloseUp = false;
 		CKeyboard2DMotion m_Motion;
 
-		bool Locked() const { return m_Focus != EFocus::FOLLOW; }
+		bool Locked() const { return m_Locked; }
 
 		// 修饰键单独敲击时选中它，参与组合键时只选主键。快捷键和编辑器输入会取消待选键。
 		bool AcceptKey(const IInput::CEvent &Event, bool IsModifier, bool Blocked)
 		{
-			if(Blocked)
+			if(Blocked || Locked())
 			{
 				m_PendingModifier = KEY_UNKNOWN;
 				return false;
@@ -360,11 +361,12 @@ namespace qm_bind_studio
 		}
 
 		// 实体键可能落在当前特写外。点击键帽时则保留鼠标下的投影位置。
-		void LockKey(int Key)
+		void LockKey(int CameraKey = KEY_UNKNOWN)
 		{
-			m_Pressed = KEY_UNKNOWN;
-			m_CameraKey = Key;
-			m_Focus = EFocus::LOCKED;
+			m_Pressed.reset();
+			m_PendingModifier = KEY_UNKNOWN;
+			m_CameraKey = CameraKey;
+			m_Locked = true;
 		}
 
 		SKeyboard2DCamera Camera(const SKeyboardLayout2D &Layout) const
@@ -378,10 +380,8 @@ namespace qm_bind_studio
 			const auto OverPlate = [&](vec2 Point) {
 				return PointInRect(Layout.m_Board, Point.x, Point.y) || PointInRect(Layout.m_Mouse, Point.x, Point.y);
 			};
-			const bool InCanvas = PointInRect(Keyboard.m_Canvas, Mouse.x, Mouse.y) && Layout.m_Pitch > 0.0f;
 			const bool Pressed = Phase == EPhase::PRESS || Phase == EPhase::DRAG || Phase == EPhase::RELEASE;
-			const bool InInspector = Keyboard.InInspector(Mouse);
-			const bool Blocked = Phase == EPhase::BLOCKED || !InCanvas || InInspector;
+			const bool Blocked = Phase == EPhase::BLOCKED || !Keyboard.CanPick(Mouse);
 			if(m_CameraKey != KEY_UNKNOWN || Blocked)
 			{
 				if(m_CameraKey != KEY_UNKNOWN)
@@ -393,7 +393,7 @@ namespace qm_bind_studio
 				}
 				else
 				{
-					if(!Locked() && (InInspector || !OverPlate(Mouse)))
+					if(!Locked() && (Keyboard.InInspector(Mouse) || !OverPlate(Mouse)))
 						m_CloseUp = false;
 					m_TargetPivotGrid = m_Motion.PivotGrid();
 				}
@@ -408,7 +408,7 @@ namespace qm_bind_studio
 			const vec2 Grid = (Mouse - Layout.m_Board.TopLeft()) / Layout.m_Pitch;
 			const float Travel = length(Grid - m_LastMouseGrid);
 			m_LastMouseGrid = Grid;
-			const bool CanFollow = !Locked() && m_Pressed == KEY_UNKNOWN && (Phase == EPhase::HOVER || Phase == EPhase::PRESS);
+			const bool CanFollow = !Locked() && !m_Pressed && (Phase == EPhase::HOVER || Phase == EPhase::PRESS);
 			if(CanFollow && !m_CloseUp && Keyboard.KeyAt(Mouse.x, Mouse.y) != KEY_UNKNOWN)
 			{
 				m_TargetPivotGrid = Grid;
@@ -426,7 +426,7 @@ namespace qm_bind_studio
 					m_TargetPivotGrid += Delta * (std::min(Distance - Radius, Travel) / Distance);
 			}
 
-			// 先确定本帧镜头再反投影。右栏立即跟随指针下的键，不等待景深过渡。
+			// 拾取和绘制要用同一帧的镜头，避免平移过程中点到相邻键。
 			m_Motion.UpdateCamera(Anim, m_TargetPivotGrid, m_CloseUp, Pressed);
 			const vec2 Point = Camera(Layout).Unproject(Mouse);
 			const int Hit = Keyboard.KeyAt(Point.x, Point.y);
@@ -435,41 +435,38 @@ namespace qm_bind_studio
 			return Hit;
 		}
 
-		// 进入右栏后仍显示锁，回到键帽上再恢复跟随。只在原键上松手才算点击。
-		SResult Update(int Hovered, bool InInspector, EPhase Phase)
+		SResult Update(int Hovered, bool Blocked, EPhase Phase)
 		{
-			if(Phase == EPhase::BLOCKED)
+			if(Phase == EPhase::BLOCKED || Blocked)
 			{
-				m_Pressed = KEY_UNKNOWN;
-				return {};
-			}
-			if(InInspector)
-			{
-				if(Locked())
-					m_Focus = EFocus::RETURN_FROM_INSPECTOR;
-				m_Pressed = KEY_UNKNOWN;
+				m_Pressed.reset();
 				return {};
 			}
 			if(Phase == EPhase::HOVER)
-				m_Pressed = KEY_UNKNOWN;
+				m_Pressed.reset();
 			else if(Phase == EPhase::PRESS)
 				m_Pressed = Hovered;
 			if(Phase == EPhase::RELEASE)
 			{
-				const bool Clicked = Hovered != KEY_UNKNOWN && Hovered == m_Pressed;
-				m_Pressed = KEY_UNKNOWN;
-				if(Clicked)
+				const bool Clicked = m_Pressed == Hovered;
+				m_Pressed.reset();
+				if(!Clicked)
+					return {};
+				if(Hovered != KEY_UNKNOWN)
 				{
-					m_CameraKey = KEY_UNKNOWN;
-					m_Focus = EFocus::LOCKED;
+					LockKey();
 					return {Hovered, true};
+				}
+				if(Locked())
+				{
+					m_Locked = false;
+					m_CameraKey = KEY_UNKNOWN;
+					m_CloseUp = false;
 				}
 				return {};
 			}
-			if(m_Focus == EFocus::LOCKED || Phase == EPhase::DRAG || Hovered == KEY_UNKNOWN)
+			if(Locked() || Phase == EPhase::DRAG)
 				return {};
-			m_Focus = EFocus::FOLLOW;
-			m_CameraKey = KEY_UNKNOWN;
 			return {Hovered, false};
 		}
 	};
