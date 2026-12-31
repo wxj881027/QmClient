@@ -183,6 +183,79 @@ TEST(SkinUsageTracking, LateDecodeAfterCancellationCannotPublishAReplacementAndU
 	EXPECT_FALSE(Queue.Pending());
 }
 
+TEST(SkinUsageTracking, CancellingAndReusingAContainerInvalidatesOnlyItsPendingUpload)
+{
+	SUpload Older{1}, Replaced{2}, Front{3}, Last{4};
+	CQmSkinUploads<SUpload> Queue;
+	for(auto *pItem : {&Older, &Replaced, &Front, &Last})
+		Queue.Add(pItem);
+	Queue.Touch(&Older, false);
+	Queue.Touch(&Replaced, false);
+	Queue.Touch(&Front, true);
+	std::vector<int> Visits;
+	const auto Ready = [](SUpload *pItem) { return pItem->m_Ready; };
+	const auto First = [](SUpload *) { return false; };
+	const auto Publish = [&](SUpload *pItem, bool) {
+		Visits.push_back(pItem->m_Id);
+		if(pItem == &Front)
+		{
+			Queue.Remove(&Replaced);
+			Replaced.m_Id = 5;
+			Queue.Touch(&Replaced, true);
+			Queue.Add(&Replaced);
+			Queue.Signal().Post();
+		}
+		Queue.Remove(pItem);
+		return true;
+	};
+	Queue.Signal().Post();
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_TRUE(Queue.Visit(Ready, First, Publish, [] { return false; }));
+	EXPECT_EQ(Visits, (std::vector<int>{3, 1, 4}));
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_TRUE(Queue.Visit(Ready, First, Publish, [] { return false; }));
+	EXPECT_EQ(Visits, (std::vector<int>{3, 1, 4, 5}));
+	EXPECT_FALSE(Queue.Pending());
+}
+
+TEST(SkinUsageTracking, DeferredBackgroundAndPromotedEntriesResumeBeforeUntrackedUploads)
+{
+	SUpload First{1}, Background{2}, Promoted{3}, Untracked{4}, Waiting{5};
+	Waiting.m_Ready = false;
+	CQmSkinUploads<SUpload> Queue;
+	for(auto *pItem : {&First, &Background, &Promoted, &Untracked, &Waiting})
+		Queue.Add(pItem);
+	Queue.Touch(&First, true);
+	Queue.Touch(&Background, false);
+	Queue.Touch(&Promoted, false);
+	Queue.Touch(&Waiting, true);
+	std::vector<int> Visits;
+	const auto Ready = [](SUpload *pItem) { return pItem->m_Ready; };
+	const auto Visible = [](SUpload *) { return true; };
+	const auto Publish = [&](SUpload *pItem, bool) {
+		Visits.push_back(pItem->m_Id);
+		if(pItem == &First)
+			Queue.Touch(&Promoted, true);
+		Queue.Remove(pItem);
+		return true;
+	};
+	EXPECT_FALSE(Queue.Pending());
+	Queue.Signal().Post();
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_FALSE(Queue.Visit(Ready, Visible, Publish, [] { return true; }));
+	EXPECT_EQ(Visits, (std::vector<int>{1}));
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_TRUE(Queue.Visit(Ready, Visible, Publish, [] { return false; }));
+	EXPECT_EQ(Visits, (std::vector<int>{1, 3, 2, 4}));
+	EXPECT_FALSE(Queue.Pending());
+	Waiting.m_Ready = true;
+	Queue.Signal().Post();
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_TRUE(Queue.Visit(Ready, Visible, Publish, [] { return false; }));
+	EXPECT_EQ(Visits.back(), 5);
+	EXPECT_FALSE(Queue.Pending());
+}
+
 TEST(SkinUsageTracking, ActiveNamesMatchTheSamePlayersBeforeAndAfterBatchIndexing)
 {
 	struct SPlayer

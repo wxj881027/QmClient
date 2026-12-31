@@ -2601,20 +2601,12 @@ void CSkins::UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseco
 {
 	if(!m_Uploads.Pending())
 		return;
-	const auto RefreshPending = [](const CSkinContainer *pContainer) {
-		return pContainer->m_State == CSkinContainer::EState::LOADED && pContainer->m_pLoadJob != nullptr;
-	};
-	const bool RefreshUploadPending = std::any_of(m_vpSkinDownloads.begin(), m_vpSkinDownloads.end(), RefreshPending);
-	if(!Stats.ShouldFinishLoading(RefreshUploadPending))
-		return;
 	int SkinsProcessedThisFrame = 0;
 	const int MaxSkinsPerFrame = SettingsSkinMaxPerFrame(GameClient());
 	LogSettingsSkinFrameCapEvent(GameClient());
 	bool ProcessedHighPrioritySkin = false;
 
 	const auto Finalize = [&](CSkinContainer *pSkinContainer, bool Priority) {
-		if(Stats.m_NumLoading == 0 && !RefreshUploadPending)
-			return false;
 		if(SkinsProcessedThisFrame >= MaxSkinsPerFrame)
 		{
 			LogSettingsSkinSourceWaitEvent(pSkinContainer->Name(), "max_per_frame",
@@ -2640,8 +2632,10 @@ void CSkins::UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseco
 		return SettingsSkinFinalizeShouldDeferBackgroundSweep(ProcessedHighPrioritySkin, SkinsProcessedThisFrame, MaxSkinsPerFrame);
 	};
 	const bool TeeActive = ActiveSettingsTeePage(GameClient());
-	const auto Ready = [](const CSkinContainer *pContainer) {
-		return pContainer->m_pLoadJob && pContainer->m_pLoadJob->Done();
+	// 只有交回解码任务的皮肤才进入上传链。直接从当前项识别替换上传，避免再遍历等待网络的会话。
+	const auto Ready = [&Stats](const CSkinContainer *pContainer) {
+		return pContainer->m_pLoadJob && pContainer->m_pLoadJob->Done() &&
+		       Stats.ShouldFinishLoading(pContainer->m_State == CSkinContainer::EState::LOADED);
 	};
 	const auto First = [&](const CSkinContainer *pContainer) {
 		return TeeActive ? m_SettingsLoadViewport.Contains(pContainer->Name()) : pContainer->m_LoadPriority == ESettingsResourcePriority::VISIBLE;
@@ -3476,10 +3470,14 @@ void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, qm_skin_catalog::S
 				continue;
 			char aLower[256];
 			const auto Match = m_Catalog.Find({Name.c_str(), CSkinNameIndex::WriteKey(Name.c_str(), aLower)});
+			// 仍在其他来源中的皮肤无需检查收藏和使用队列。保留的容器直接复用本次目录查询。
+			const bool InAnyCatalog = Match.m_pDisplayName != nullptr;
 			if(ShouldRemoveStaleCatalogOnly(
 				   true, pContainer->m_pSkin != nullptr, pContainer->m_SkinSource,
-				   CatalogOnlySkinReferenced(pContainer.get()), Match.m_pDisplayName != nullptr))
+				   !InAnyCatalog && CatalogOnlySkinReferenced(pContainer.get()), InAnyCatalog))
 				vRemoveContainers.push_back(Name);
+			else
+				SetCatalogEntry(*pContainer, Match);
 		}
 		if(!vRemoveContainers.empty())
 		{

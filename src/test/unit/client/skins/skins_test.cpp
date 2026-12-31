@@ -527,6 +527,35 @@ TEST(SkinCatalog, VirtualAliasesKeepFirstDisplayNameAndResolveDownloadSpellingIn
 	EXPECT_EQ(Directory.Find({"absent", "absent"}).m_pDisplayName, nullptr);
 }
 
+TEST(SkinCatalog, RetiringOneSourceKeepsDisplayOnlyAndRequestOnlyMemberships)
+{
+	using namespace qm_skin_catalog;
+	auto pOfficial = std::make_shared<TEntryMap>();
+	auto pMirror = std::make_shared<TEntryMap>();
+	for(const char *pName : {"display", "request", "gone"})
+		MergeEntry(*pOfficial, {pName, ESkinSourceMask::OFFICIAL, ESkinSourceMask::OFFICIAL, 20260101, "Creator"});
+	MergeEntry(*pMirror, {"Display", ESkinSourceMask::CUSTOM, ESkinSourceMask::NONE, 0, ""});
+	MergeEntry(*pMirror, {"Request", ESkinSourceMask::NONE, ESkinSourceMask::COMMUNITY, 0, ""});
+
+	CDirectory Directory;
+	Directory.Publish({}, pOfficial);
+	Directory.Publish({}, pMirror);
+	const auto Combined = Directory.Find({"Request", "request"});
+	EXPECT_EQ(Combined.m_DisplaySources, ESkinSourceMask::OFFICIAL);
+	EXPECT_EQ(Combined.m_RequestSources, ESkinSourceMask::OFFICIAL | ESkinSourceMask::COMMUNITY);
+	Directory.Publish(pOfficial, std::make_shared<TEntryMap>());
+	const auto Display = Directory.Find({"display", "display"});
+	const auto Request = Directory.Find({"request", "request"});
+	EXPECT_STREQ(Display.m_pDisplayName, "Display");
+	EXPECT_EQ(Display.m_DisplaySources, ESkinSourceMask::CUSTOM);
+	EXPECT_EQ(Display.m_RequestSources, ESkinSourceMask::NONE);
+	EXPECT_STREQ(Request.m_pDisplayName, "Request");
+	EXPECT_EQ(Request.m_DisplaySources, ESkinSourceMask::NONE);
+	EXPECT_EQ(Request.m_RequestSources, ESkinSourceMask::COMMUNITY);
+	EXPECT_EQ(Request.m_pOfficialCreator, nullptr);
+	EXPECT_EQ(Directory.Find({"gone", "gone"}).m_pDisplayName, nullptr);
+}
+
 TEST(SkinCatalog, RefreshReplacesOneSourceWithoutInvalidatingAnInflightPlan)
 {
 	using namespace qm_skin_catalog;

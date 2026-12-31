@@ -675,7 +675,8 @@ private:
 	void SortAllRows(int SortColumn, int SortOrder);
 	void Sort(bool ReuseFilter = false);
 	bool TrySort();
-	void SortCommunities();
+	static std::vector<size_t> SortCommunities(CServerCommunityList &Communities);
+	static void ReorderCommunities(CServerCommunityList &Communities, std::vector<size_t> &vDestination) noexcept;
 	int SortHash() const;
 
 	void CleanUp();

@@ -35,6 +35,12 @@ namespace
 			return std::string(R"({"location":"eu","communities":[{"id":")") + pId +
 			       R"(","name":"Community","has_finishes":false,"icon":{"sha256":"0000000000000000000000000000000000000000000000000000000000000000","url":"https://community.test/icon"},"servers":[{"name":"Country","flagId":1,"servers":{"Race":["127.0.0.1:8301"]}}]}]})";
 		}
+		std::string NewsOnly()
+		{
+			auto Document = Info("old");
+			Document.insert(1, R"("news":"Updated news",)");
+			return Document;
+		}
 		void LoadInitial()
 		{
 			ASSERT_NO_FATAL_FAILURE(WriteInfoDownloadCache(m_pStorage.get(), DDNET_INFO_FILE, Info("old")));
@@ -329,4 +335,161 @@ TEST_F(ServerBrowserInfoDownload, EqualDownloadRechecksLocalReplacementOnWorkerB
 	EXPECT_EQ(m_Browser.Community("local"), nullptr);
 	EXPECT_EQ(m_Browser.Community("old"), nullptr);
 	EXPECT_EQ(Cached(), Info("latest"));
+}
+
+TEST_F(ServerBrowserInfoDownload, OnlyChangedRowsReceiveNewIdentitiesIncludingSecondaryAddresses)
+{
+	ASSERT_NO_FATAL_FAILURE(LoadInitial());
+	auto Dual = Server("Dual", 8311);
+	Dual.m_NumAddresses = 2;
+	Dual.m_aAddresses[1] = Server("Alternate", 8301).m_aAddresses[0];
+	Publish({Dual, Server("Unaffected", 8302)});
+	ASSERT_EQ(m_Browser.NumServers(), 2);
+	ASSERT_STREQ(m_Browser.Get(0)->m_aCommunityId, "old");
+	ASSERT_STREQ(m_Browser.Get(1)->m_aCommunityId, IServerBrowser::COMMUNITY_NONE);
+	const auto Changed = m_Browser.Get(0)->m_BrowserRevision;
+	const auto Unchanged = m_Browser.Get(1)->m_BrowserRevision;
+	const int Queries = m_pPings->m_Queries;
+	auto pRequest = Request();
+	ASSERT_NO_FATAL_FAILURE(pRequest->Finish(Info("new")));
+	ASSERT_NE(Accept(pRequest), nullptr);
+	Retry();
+	EXPECT_STREQ(m_Browser.Get(0)->m_aCommunityId, "new");
+	EXPECT_STREQ(m_Browser.Get(0)->m_aCommunityCountry, "Country");
+	EXPECT_STREQ(m_Browser.Get(0)->m_aCommunityType, "Race");
+	EXPECT_NE(m_Browser.Get(0)->m_BrowserRevision, Changed);
+	EXPECT_EQ(m_Browser.Get(1)->m_BrowserRevision, Unchanged);
+	EXPECT_EQ(m_pPings->m_Queries, Queries);
+}
+
+TEST_F(ServerBrowserInfoDownload, NewsOnlyUpdateKeepsSortedRowsAndPublishesCommunityCountsInOrder)
+{
+	ASSERT_NO_FATAL_FAILURE(LoadInitial());
+	Publish({Server("Member", 8301, 1), Server("Other", 8302, 3)});
+	ASSERT_EQ(m_Browser.NumSortedServers(), 2);
+	const auto Rows = m_Browser.SourceRowsRevision();
+	const auto Sorted = m_Browser.SortedRowsRevision();
+	const auto Friends = m_Browser.FriendListRevision();
+	const int Queries = m_pPings->m_Queries;
+	auto pRequest = Request();
+	ASSERT_NO_FATAL_FAILURE(pRequest->Finish(NewsOnly()));
+	ASSERT_NE(Accept(pRequest), nullptr);
+	EXPECT_EQ(Cached(), NewsOnly());
+	ASSERT_EQ(m_Browser.Communities().size(), 2U);
+	EXPECT_STREQ(m_Browser.Communities()[0].Id(), IServerBrowser::COMMUNITY_NONE);
+	EXPECT_EQ(m_Browser.Communities()[0].NumPlayers(), 3);
+	EXPECT_STREQ(m_Browser.Communities()[1].Id(), "old");
+	EXPECT_EQ(m_Browser.Communities()[1].NumPlayers(), 1);
+	const auto &Selected = m_Browser.CommunityCache().SelectedCommunities();
+	ASSERT_EQ(Selected.size(), 2U);
+	EXPECT_EQ(Selected[0], &m_Browser.Communities()[0]);
+	EXPECT_EQ(Selected[1], &m_Browser.Communities()[1]);
+	EXPECT_FALSE(CServerBrowserTestAccess::NeedsResort(m_Browser));
+	Retry();
+	EXPECT_EQ(m_Browser.SourceRowsRevision(), Rows);
+	EXPECT_EQ(m_Browser.SortedRowsRevision(), Sorted);
+	EXPECT_EQ(m_Browser.FriendListRevision(), Friends);
+	EXPECT_EQ(m_pPings->m_Queries, Queries);
+}
+
+TEST_F(ServerBrowserInfoDownload, ChangedFinishesAloneRefreshUnfinishedFilter)
+{
+	ASSERT_NO_FATAL_FAILURE(LoadInitial());
+	g_Config.m_BrFilterUnfinishedMap = 1;
+	Publish({Server("Member", 8301)});
+	ASSERT_EQ(m_Browser.NumSortedServers(), 1);
+	auto Document = Info("old");
+	const std::string Before = R"("has_finishes":false)";
+	const auto Pos = Document.find(Before);
+	ASSERT_NE(Pos, std::string::npos);
+	Document.replace(Pos, Before.size(), R"("has_finishes":true,"finishes":["Map"])");
+	auto pRequest = Request();
+	ASSERT_NO_FATAL_FAILURE(pRequest->Finish(Document));
+	ASSERT_NE(Accept(pRequest), nullptr);
+	Retry();
+	EXPECT_EQ(m_Browser.Get(0)->m_HasRank, CServerInfo::RANK_RANKED);
+	EXPECT_EQ(m_Browser.NumSortedServers(), 0);
+}
+
+TEST_F(ServerBrowserInfoDownload, SameSizedReplacementDropsPendingChangesDuringParseAndFilePublication)
+{
+	for(bool DuringParse : {true, false})
+	{
+		SCOPED_TRACE(DuringParse);
+		ASSERT_NO_FATAL_FAILURE(LoadInitial());
+		Publish({Server("Old", 8301)});
+		ASSERT_STREQ(m_Browser.Get(0)->m_aCommunityId, "old");
+		auto pRequest = Request();
+		ASSERT_NO_FATAL_FAILURE(pRequest->Finish(Info("new")));
+		ASSERT_TRUE(m_Browser.BeginDDNetInfoUpdate(m_Engine, pRequest));
+		if(DuringParse)
+			Publish({Server("Replacement", 8302)});
+		ASSERT_NO_FATAL_FAILURE(m_Engine.Step());
+		EXPECT_FALSE(m_Browser.PollDDNetInfoUpdate(m_Engine));
+		if(!DuringParse)
+			Publish({Server("Replacement", 8302)});
+		ASSERT_EQ(m_Browser.NumServers(), 1);
+		const auto Replacement = m_Browser.Get(0)->m_BrowserRevision;
+		ASSERT_NO_FATAL_FAILURE(m_Engine.Step());
+		const auto Result = m_Browser.PollDDNetInfoUpdate(m_Engine);
+		ASSERT_TRUE(Result && Result->m_Changed && Result->m_pInfo);
+		EXPECT_NE(m_Browser.Community("new"), nullptr);
+		EXPECT_STREQ(m_Browser.Get(0)->m_aName, "Replacement");
+		EXPECT_STREQ(m_Browser.Get(0)->m_aCommunityId, IServerBrowser::COMMUNITY_NONE);
+		EXPECT_EQ(m_Browser.Get(0)->m_BrowserRevision, Replacement);
+	}
+}
+
+TEST_F(ServerBrowserInfoDownload, PlayerCountChangeDuringFilePublicationRestoresOriginalOrderForTies)
+{
+	ASSERT_NO_FATAL_FAILURE(LoadInitial());
+	Publish({Server("Member", 8301, 1), Server("Other", 8302, 3)});
+	auto pRequest = Request();
+	ASSERT_NO_FATAL_FAILURE(pRequest->Finish(NewsOnly()));
+	ASSERT_TRUE(m_Browser.BeginDDNetInfoUpdate(m_Engine, pRequest));
+	ASSERT_NO_FATAL_FAILURE(m_Engine.Step());
+	EXPECT_FALSE(m_Browser.PollDDNetInfoUpdate(m_Engine));
+	Publish({Server("Member", 8301, 1), Server("Other", 8302, 1)});
+	ASSERT_NO_FATAL_FAILURE(m_Engine.Step());
+	const auto Result = m_Browser.PollDDNetInfoUpdate(m_Engine);
+	ASSERT_TRUE(Result && Result->m_Changed && Result->m_pInfo);
+	ASSERT_EQ(m_Browser.Communities().size(), 2U);
+	EXPECT_STREQ(m_Browser.Communities()[0].Id(), "old");
+	EXPECT_STREQ(m_Browser.Communities()[1].Id(), IServerBrowser::COMMUNITY_NONE);
+	EXPECT_EQ(m_Browser.Communities()[0].NumPlayers(), 1);
+	EXPECT_EQ(m_Browser.Communities()[1].NumPlayers(), 1);
+}
+
+TEST_F(ServerBrowserInfoDownload, PingReceivedDuringPublicationSurvivesLocationChange)
+{
+	for(bool ChangeLocation : {false, true})
+	{
+		SCOPED_TRACE(ChangeLocation);
+		ASSERT_NO_FATAL_FAILURE(LoadInitial());
+		const auto Member = Server("Member", 8301);
+		const auto Address = Member.m_aAddresses[0];
+		m_pPings->CachePing(Address, 42);
+		Publish({Member});
+		ASSERT_EQ(m_Browser.MeasuredPing(Address), 42);
+		auto Document = Info("new");
+		if(ChangeLocation)
+		{
+			const auto Pos = Document.find(R"("eu")");
+			ASSERT_NE(Pos, std::string::npos);
+			Document.replace(Pos, 4, R"("na")");
+		}
+		auto pRequest = Request();
+		ASSERT_NO_FATAL_FAILURE(pRequest->Finish(Document));
+		ASSERT_TRUE(m_Browser.BeginDDNetInfoUpdate(m_Engine, pRequest));
+		ASSERT_NO_FATAL_FAILURE(m_Engine.Step());
+		EXPECT_FALSE(m_Browser.PollDDNetInfoUpdate(m_Engine));
+		CServerBrowserTestAccess::SetLatency(m_Browser, Address, 17);
+		ASSERT_EQ(m_Browser.MeasuredPing(Address), 17);
+		ASSERT_NO_FATAL_FAILURE(m_Engine.Step());
+		const auto Result = m_Browser.PollDDNetInfoUpdate(m_Engine);
+		ASSERT_TRUE(Result && Result->m_Changed && Result->m_pInfo);
+		EXPECT_EQ(m_Browser.GetCurrentClientLocation(), ChangeLocation ? CServerInfo::LOC_NORTH_AMERICA : CServerInfo::LOC_EUROPE);
+		EXPECT_STREQ(m_Browser.Get(0)->m_aCommunityId, "new");
+		EXPECT_EQ(m_Browser.MeasuredPing(Address), 17);
+	}
 }

@@ -100,6 +100,8 @@ public:
 	struct SEntry
 	{
 		T *m_pNext = nullptr;
+		T *m_pPrevious = nullptr;
+		size_t m_ReadyIndex = 0;
 		int64_t m_Order = 0;
 	};
 
@@ -134,17 +136,28 @@ public:
 	void ClearOrder(T *pItem) { pItem->m_Upload.m_Order = 0; }
 	void Add(T *pItem)
 	{
-		pItem->m_Upload.m_pNext = m_pHead;
+		auto &Entry = pItem->m_Upload;
+		dbg_assert(!Entry.m_pNext && !Entry.m_pPrevious && m_pHead != pItem, "Duplicate skin upload");
+		Entry.m_pNext = m_pHead;
+		if(m_pHead)
+			m_pHead->m_Upload.m_pPrevious = pItem;
 		m_pHead = pItem;
 	}
 	void Remove(T *pItem)
 	{
-		T **ppCurrent = &m_pHead;
-		while(*ppCurrent && *ppCurrent != pItem)
-			ppCurrent = &(*ppCurrent)->m_Upload.m_pNext;
-		dbg_assert(*ppCurrent, "Missing skin upload");
-		*ppCurrent = pItem->m_Upload.m_pNext;
-		pItem->m_Upload.m_pNext = nullptr;
+		// 上传顺序通常与解码入队顺序不同，完成每一项都应能直接摘除。
+		auto &Entry = pItem->m_Upload;
+		dbg_assert(Entry.m_pPrevious || m_pHead == pItem, "Missing skin upload");
+		if(Entry.m_pPrevious)
+			Entry.m_pPrevious->m_Upload.m_pNext = Entry.m_pNext;
+		else
+			m_pHead = Entry.m_pNext;
+		if(Entry.m_pNext)
+			Entry.m_pNext->m_Upload.m_pPrevious = Entry.m_pPrevious;
+		Entry.m_pPrevious = Entry.m_pNext = nullptr;
+		// 前项的发布回调可以撤销后项，连同本轮快照里的借用一并解除。
+		if(Entry.m_ReadyIndex < m_vReady.size() && m_vReady[Entry.m_ReadyIndex].m_pItem == pItem)
+			m_vReady[Entry.m_ReadyIndex].m_pItem = nullptr;
 		if(!m_pHead)
 			m_Continue = false;
 	}
@@ -181,10 +194,14 @@ public:
 		std::sort(m_vReady.begin(), m_vReady.end(), [](const SReady &A, const SReady &B) {
 			return A.m_Group != B.m_Group ? A.m_Group < B.m_Group : A.m_Order > B.m_Order;
 		});
+		for(size_t i = 0; i < m_vReady.size(); ++i)
+			m_vReady[i].m_pItem->m_Upload.m_ReadyIndex = i;
 		bool CheckBudget = true;
 		bool Promoted = false;
 		for(const auto &Item : m_vReady)
 		{
+			if(!Item.m_pItem)
+				continue;
 			const bool Priority = Item.m_Group <= EGroup::PRIORITY;
 			if(!Priority && CheckBudget)
 			{
