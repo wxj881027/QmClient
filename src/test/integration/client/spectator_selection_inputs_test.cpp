@@ -3,6 +3,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/components/multiview.h>
+#include <game/client/components/qmclient/collision_hitbox.h>
 #include <game/client/components/qmclient/mobile_spectator_controls.h>
 #include <game/client/components/qmclient/spectator_friend_priority.h>
 #include <game/client/components/qmclient/spectator_selection.h>
@@ -77,6 +78,9 @@ namespace
 			bool m_Spec = false;
 			int m_FreezeEnd = 0;
 			bool m_Friend = false;
+			int m_Team = TEAM_RED;
+			bool m_DeepFrozen = false;
+			bool m_Super = false;
 		};
 		struct SClients
 		{
@@ -105,6 +109,7 @@ namespace
 		{
 			m_aInfo[Id].m_ClientId = Id;
 			m_aInfo[Id].m_Team = Team;
+			m_Clients[Id].m_Team = Team;
 			m_Snap.m_apPlayerInfos[Id] = &m_aInfo[Id];
 			m_Snap.m_apInfoByDDTeamName[Index] = &m_aInfo[Id];
 		}
@@ -196,6 +201,200 @@ TEST_F(CSpectatorScene, PredictionFilterFollowsLocalDummyAndSpectatorTeamChanges
 	EXPECT_TRUE(Free.m_CheckCharacters.empty());
 	EXPECT_FALSE(Free.m_CheckProjectiles);
 	EXPECT_TRUE(m_Scene.PredictionFilter({}, false).m_CheckCharacters.empty());
+}
+
+TEST_F(CSpectatorScene, PlayerSidesReuseOneSelectionAndKeepSpectatingSeparateFromMissingInfo)
+{
+	for(const int Id : {3, 4, 5, 63, 64})
+	{
+		m_Clients[Id].m_Active = true;
+		m_Snap.m_aCharacters[Id].m_Active = true;
+	}
+	Player(0, 3);
+	Player(1, 4);
+	Player(2, 5, TEAM_SPECTATORS);
+	Player(3, 64, TEAM_BLUE);
+	Player(4, 8);
+	m_Clients[3].m_DeepFrozen = true;
+	m_Clients[4].m_Spec = true;
+	m_Clients[64].m_FreezeEnd = 42;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+
+	m_Clients.m_Reads = 0;
+	const auto &Playing = m_Scene.PlayingCharacters(m_Clients);
+	const int Reads = m_Clients.m_Reads;
+	EXPECT_TRUE(Playing.contains(4));
+	EXPECT_TRUE(Playing.contains(63));
+	EXPECT_FALSE(Playing.contains(5));
+	const auto Red = m_Scene.TeamCharacters(TEAM_RED, m_Clients);
+	EXPECT_TRUE(Red.m_Members.contains(3));
+	EXPECT_TRUE(Red.m_Frozen.contains(3));
+	EXPECT_FALSE(Red.m_Members.contains(4));
+	EXPECT_FALSE(Red.m_Members.contains(8));
+	EXPECT_FALSE(Red.m_Members.contains(63));
+	EXPECT_TRUE(m_Scene.TeamCharacters(TEAM_SPECTATORS, m_Clients).m_Members.contains(5));
+	m_Scene.BeginFrame();
+	EXPECT_TRUE(m_Scene.TeamCharacters(TEAM_BLUE, m_Clients).m_Frozen.contains(64));
+	EXPECT_EQ(m_Clients.m_Reads, Reads);
+
+	const auto Revision = m_Scene.TeamRevision();
+	m_Clients[64].m_Team = TEAM_SPECTATORS;
+	m_Scene.InvalidatePlayerSides();
+	EXPECT_NE(m_Scene.TeamRevision(), Revision);
+	EXPECT_TRUE(m_Scene.TeamCharacters(TEAM_BLUE, m_Clients).m_Members.empty());
+	EXPECT_FALSE(m_Scene.PlayingCharacters(m_Clients).contains(64));
+	m_Scene.Invalidate();
+	EXPECT_TRUE(m_Scene.TeamCharacters(TEAM_RED, m_Clients).m_Members.empty());
+	EXPECT_TRUE(m_Scene.PlayingCharacters(m_Clients).empty());
+}
+
+TEST_F(CSpectatorScene, VisibleCentersRespectExactViewEdgesAndCurrentPositionsAcrossSwitches)
+{
+	for(const int Id : {0, 5, 64})
+		m_Snap.m_aCharacters[Id].m_Active = true;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	const auto FirstView = [&] { return m_Scene.OnScreenCharacters(vec2(-10, -20), vec2(20, 40)); };
+	m_Scene.PublishPosition(0, vec2(-10, -20), false);
+	m_Scene.PublishPosition(5, vec2(20, 40), false);
+	m_Scene.PublishPosition(64, vec2(20.01f, 40), false);
+	const auto Visible = FirstView();
+	EXPECT_TRUE(Visible.contains(0));
+	EXPECT_TRUE(Visible.contains(5));
+	EXPECT_FALSE(Visible.contains(64));
+	const auto Other = m_Scene.OnScreenCharacters(vec2(20, 40), vec2(50, 50));
+	EXPECT_FALSE(Other.contains(0));
+	EXPECT_TRUE(Other.contains(5));
+	EXPECT_TRUE(Other.contains(64));
+	EXPECT_EQ(FirstView(), Visible);
+
+	m_Scene.BeginFrame();
+	m_Scene.PublishPosition(5, vec2(20, 40.01f), false);
+	EXPECT_FALSE(FirstView().contains(5));
+	m_Scene.PublishPosition(64, vec2(10, 0), false);
+	EXPECT_TRUE(FirstView().contains(64));
+	m_Scene.Invalidate();
+	EXPECT_TRUE(FirstView().empty());
+	m_Snap.m_aCharacters[0].m_Active = false;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	EXPECT_TRUE(FirstView().contains(64));
+	EXPECT_FALSE(FirstView().contains(0));
+}
+
+TEST_F(CSpectatorScene, ShotTargetsFollowOwnerHitRulesAndTeamMessagesWithoutCachingPositions)
+{
+	for(const int Id : {2, 4, 6, 8, 64})
+	{
+		m_Clients[Id].m_Active = true;
+		m_Snap.m_aCharacters[Id].m_Active = true;
+	}
+	m_Clients[6].m_Solo = true;
+	m_Clients[8].m_Super = true;
+	m_Teams.Team(4, 1);
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	const auto Targets = [&](int Owner, bool Others) {
+		const auto &Ids = m_Scene.WeaponTargets(Owner, m_Clients, m_Teams, Others);
+		return std::vector<int>(Ids.begin(), Ids.end());
+	};
+
+	EXPECT_EQ(Targets(2, true), (std::vector<int>{2, 8, 64}));
+	m_Clients.m_Reads = 0;
+	m_Scene.BeginFrame();
+	m_Scene.PublishPosition(2, vec2(50, 10), false);
+	EXPECT_EQ(Targets(2, true), (std::vector<int>{2, 8, 64}));
+	EXPECT_EQ(m_Clients.m_Reads, 0);
+	EXPECT_EQ(Targets(2, false), (std::vector<int>{2}));
+	EXPECT_EQ(Targets(4, true), (std::vector<int>{4, 8}));
+	EXPECT_EQ(Targets(6, true), (std::vector<int>{8}));
+	EXPECT_TRUE(Targets(6, false).empty());
+	EXPECT_EQ(Targets(8, true), (std::vector<int>{2, 4, 6, 8, 64}));
+	EXPECT_EQ(Targets(2, true), (std::vector<int>{2, 8, 64}));
+	m_Teams.Team(64, 1);
+	m_Scene.RefreshTeams(m_Snap, m_Clients, m_Teams);
+	EXPECT_EQ(Targets(2, true), (std::vector<int>{2, 8}));
+	m_Clients[8].m_Team = TEAM_SPECTATORS;
+	m_Scene.InvalidatePlayerSides();
+	EXPECT_EQ(Targets(2, true), (std::vector<int>{2}));
+	m_Scene.Invalidate();
+	EXPECT_TRUE(Targets(2, true).empty());
+}
+
+TEST_F(CSpectatorScene, SpatialTargetsKeepEqualDistanceOrderAndDropIneligiblePlayers)
+{
+	for(int Id = 0; Id < 32; ++Id)
+	{
+		m_Clients[Id].m_Active = true;
+		m_Snap.m_aCharacters[Id].m_Active = true;
+	}
+	m_Clients[2].m_Solo = true;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	const auto &Targets = m_Scene.WeaponTargets(0, m_Clients, m_Teams, true);
+	const auto InRange = [&] {
+		std::vector<int> vIds;
+		m_Scene.VisitNearbyTargets(Targets, vec2(-10, 0), vec2(10, 0), 28.f, [&](int Id) {
+			if(length(m_Scene.Position(Id)) <= 28.f)
+				vIds.push_back(Id);
+		});
+		return vIds;
+	};
+	for(int Id = 0; Id < 32; ++Id)
+		m_Scene.PublishPosition(Id, Id >= 1 && Id <= 3 ? vec2(0, 10) : vec2(1024, 512), false);
+	EXPECT_EQ(InRange(), (std::vector<int>{1, 3}));
+	m_Scene.PublishPosition(31, vec2(0, -10), false);
+	EXPECT_EQ(InRange(), (std::vector<int>{1, 3, 31}));
+	m_Scene.BeginFrame();
+	m_Scene.PublishPosition(1, vec2(900, 700), false);
+	EXPECT_EQ(InRange(), (std::vector<int>{3, 31}));
+}
+
+TEST_F(CSpectatorScene, HitboxScopesOnlyReadLocalPlayersAndRetainOffscreenHooksForTheFullView)
+{
+	for(const int Id : {1, 3, 5, 7})
+	{
+		m_Clients[Id].m_Active = true;
+		m_Snap.m_aCharacters[Id].m_Active = true;
+		m_Scene.PublishPosition(Id, vec2(10, 10), false);
+	}
+	m_Clients[1].m_Team = TEAM_SPECTATORS;
+	SQmCollisionHitboxVisibility Visibility{};
+	Visibility.m_TeeCircle = true;
+	const CScreenRect Screen(0.f, 0.f, 50.f, 50.f);
+	std::vector<int> vIds;
+	const auto Collect = [&](int Scope, int Owner, int Other) {
+		CQmHitboxView View(Screen, Visibility, 1.f, Scope, Owner, Other);
+		vIds.clear();
+		View.CollectPlayers(m_Scene, m_Snap, m_Clients, [&](int Id) {
+			vIds.push_back(Id);
+			return 1.f;
+		});
+		return View;
+	};
+	Collect(2, 7, 3);
+	EXPECT_EQ(vIds, (std::vector<int>{3, 5, 7}));
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	Collect(0, 7, 3);
+	EXPECT_EQ(vIds, (std::vector<int>{7}));
+	Collect(0, 3, 7);
+	EXPECT_EQ(vIds, (std::vector<int>{3}));
+	Collect(1, 7, 3);
+	EXPECT_EQ(vIds, (std::vector<int>{3, 7}));
+	Collect(1, 7, 7);
+	EXPECT_EQ(vIds, (std::vector<int>{7}));
+	Collect(1, -1, 3);
+	EXPECT_EQ(vIds, (std::vector<int>{3}));
+	m_Scene.PublishPosition(5, vec2(500, 10), false);
+	Collect(2, 7, 3);
+	EXPECT_EQ(vIds, (std::vector<int>{3, 7}));
+	Visibility.m_HammerAndHook = true;
+	CCharacterCore Core{};
+	m_Scene.PrepareCharacter(5, CClientScene::ESource::SNAPSHOT, false, CClientScene::SCharacter{}, Core, Core,
+		[](auto &Frame) { Frame.m_Cur.m_HookState = HOOK_FLYING; });
+	m_Clients.m_Reads = 0;
+	const auto Full = Collect(2, 7, 3);
+	EXPECT_EQ(m_Clients.m_Reads, 0);
+	EXPECT_EQ(vIds, (std::vector<int>{3, 5, 7}));
+	EXPECT_TRUE(Full.m_Hooks.contains(5));
+	EXPECT_FALSE(Full.m_Tees.contains(5));
+	EXPECT_FALSE(Full.m_Hammers.contains(5));
 }
 
 TEST_F(CSpectatorScene, UsesCurrentScenePositionsAndSpecFallbackWithoutActivePlayerInfo)

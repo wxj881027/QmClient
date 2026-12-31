@@ -114,6 +114,8 @@ public:
 		m_Ready.reset();
 		m_FromPrediction.reset();
 		m_HasRelations = false;
+		m_SidesReady = false;
+		m_WeaponOwner = -1;
 		m_OtherTeams.clear();
 		m_ServerMotionReady.reset();
 		m_RenderTravelReady.reset();
@@ -155,6 +157,9 @@ public:
 			}
 		}
 		m_HasRelations = true;
+		m_VisibleReady = false;
+		m_SidesReady = false;
+		m_WeaponOwner = -1;
 	}
 
 	template<typename TSnap>
@@ -181,6 +186,7 @@ public:
 		if(!m_HasRelations)
 			return;
 		++m_TeamRevision;
+		m_WeaponOwner = -1;
 		const int Reference = TeamReference(Snap);
 		m_OtherTeams.clear();
 		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
@@ -443,6 +449,7 @@ public:
 		m_aPositions[Id] = vec2(0, 0);
 		SetSpectator(Id, vec2(0, 0), false);
 		m_IndexReady = false;
+		m_VisibleReady = false;
 	}
 
 	// 同一个游戏 tick 也可能重算输入或发生校正。只丢弃用过预测核心的发布结果。
@@ -547,6 +554,7 @@ public:
 		m_ImagesReady.reset();
 		m_VelocityReady.reset();
 		m_IndexReady = false;
+		m_VisibleReady = false;
 		m_Live.Clear();
 		m_Bodies.Clear();
 		m_Hooks.Clear();
@@ -593,6 +601,8 @@ public:
 	void PublishPosition(int Id, vec2 Position, bool Practice)
 	{
 		m_aPositions[Id] = Position;
+		m_IndexReady = false;
+		m_VisibleReady = false;
 		m_ImagesReady.reset(Id);
 		const auto &Frame = m_aFrames[Id];
 		const bool Live = m_Interpolated.Contains(Id) && !Frame.m_PredictedDead;
@@ -606,11 +616,90 @@ public:
 		}
 	}
 
+	// 快照间的 0.7 换队消息会先更新红蓝阵营。玩法队伍与旁观目标的关系仍由 RefreshTeams 管理。
+	void InvalidatePlayerSides()
+	{
+		m_SidesReady = false;
+		m_WeaponOwner = -1;
+		++m_TeamRevision;
+	}
+
+	// 体积显示与弹道要求当前角色和客户端均有效，不要求上一拍有玩家信息。
+	template<typename TClients>
+	const CClientIdSet &PlayingCharacters(const TClients &aClients) const
+	{
+		PrepareSides(aClients);
+		return m_Playing;
+	}
+
+	// 方位指示按红蓝阵营和当前玩家信息筛选，/spec 标记与旁观队伍各自判断。
+	struct SSide
+	{
+		CClientIdSet m_Members;
+		CClientIdSet m_Frozen;
+	};
+
+	template<typename TClients>
+	SSide TeamCharacters(int Team, const TClients &aClients) const
+	{
+		if(Team < TEAM_SPECTATORS || Team > TEAM_BLUE)
+			return {};
+		PrepareSides(aClients);
+		return m_aSides[Team - TEAM_SPECTATORS];
+	}
+
+	// 命中资格只随场景、队伍或发射者变化。存编号而不存坐标，反弹从哪一段开始允许命中自己由轨迹决定。
+	template<typename TClients>
+	const CIds &WeaponTargets(int Owner, const TClients &aClients, const CTeamsCore &Teams, bool CanHitOthers) const
+	{
+		if(Owner == m_WeaponOwner && m_WeaponOwner >= 0 && m_WeaponOthers == CanHitOthers)
+			return m_WeaponTargets;
+		m_WeaponTargets.Clear();
+		if(Owner < 0 || Owner >= MAX_CLIENTS)
+		{
+			m_WeaponOwner = -1;
+			return m_WeaponTargets;
+		}
+		const auto &Shooter = aClients[Owner];
+		const auto &Playing = PlayingCharacters(aClients);
+		const auto Consider = [&](int Id) {
+			const auto &Target = aClients[Id];
+			if(Target.m_Super || Shooter.m_Super || (!Target.m_Solo && !Shooter.m_Solo && Teams.SameTeam(Id, Owner)))
+				m_WeaponTargets.Add(Id);
+		};
+		if(CanHitOthers)
+			Playing.VisitSnapshot(Consider);
+		else if(Playing.contains(Owner))
+			Consider(Owner);
+		m_WeaponOthers = CanHitOthers;
+		m_WeaponOwner = Owner;
+		return m_WeaponTargets;
+	}
+
+	// 只在有调用方需要时检查中心点。主视图和小窗各按原始边界判断，不对含边界的浮点比较做量化。
+	CClientIdSet OnScreenCharacters(vec2 TopLeft, vec2 BottomRight) const
+	{
+		if(!m_VisibleReady || m_ScreenTopLeft != TopLeft || m_ScreenBottomRight != BottomRight)
+		{
+			m_Visible.clear();
+			for(const int Id : m_Characters)
+			{
+				const vec2 Pos = Position(Id);
+				if(in_range(Pos.x, TopLeft.x, BottomRight.x) && in_range(Pos.y, TopLeft.y, BottomRight.y))
+					m_Visible.insert(Id);
+			}
+			m_ScreenTopLeft = TopLeft;
+			m_ScreenBottomRight = BottomRight;
+			m_VisibleReady = true;
+		}
+		return m_Visible;
+	}
+
 	// 只在有空间查询的视角按需建表。背景粒子推力和武器轨迹共享同一次构建。
 	template<typename F>
 	void VisitNearby(vec2 From, vec2 To, float Radius, F &&Accept) const
 	{
-		if(m_Active.Size() >= 16)
+		if(m_Active.Size() >= MIN_INDEX_PLAYERS)
 		{
 			if(!m_IndexReady)
 			{
@@ -624,6 +713,22 @@ public:
 		}
 		for(const int Id : m_Active)
 			Accept(Id);
+	}
+
+	// 单人或同队目标很少时无需为了弹道给全服玩家建索引。
+	template<typename F>
+	void VisitNearbyTargets(const CIds &Targets, vec2 From, vec2 To, float Radius, F &&Accept) const
+	{
+		if(Targets.Size() < MIN_INDEX_PLAYERS)
+		{
+			for(const int Id : Targets)
+				Accept(Id);
+			return;
+		}
+		VisitNearby(From, To, Radius, [&](int Id) {
+			if(Targets.Contains(Id))
+				Accept(Id);
+		});
 	}
 
 	// 一帧可以有多个镜头。只有角色位置重新发布才会使本帧的共享数据失效。
@@ -659,6 +764,31 @@ public:
 	}
 
 private:
+	template<typename TClients>
+	void PrepareSides(const TClients &aClients) const
+	{
+		if(m_SidesReady)
+			return;
+		m_Playing.clear();
+		m_aSides = {};
+		for(const int Id : m_Characters)
+		{
+			const auto &Player = aClients[Id];
+			const int Team = Player.m_Team;
+			if(m_Active.Contains(Id) && Team >= 0)
+				m_Playing.insert(Id);
+			if(m_Players.Contains(Id) && !Player.m_Spec && in_range(Team, int(TEAM_SPECTATORS), int(TEAM_BLUE)))
+			{
+				auto &Side = m_aSides[Team - TEAM_SPECTATORS];
+				Side.m_Members.insert(Id);
+				// 保留玩家指示的冻结语义，不等同于含练习覆盖的冻结角色列表。
+				if(Player.m_FreezeEnd > 0 || Player.m_DeepFrozen)
+					Side.m_Frozen.insert(Id);
+			}
+		}
+		m_SidesReady = true;
+	}
+
 	void IncludeParticipants(const std::array<int, 2> &Participants) const
 	{
 		if(m_aParticipants == Participants)
@@ -714,8 +844,19 @@ private:
 	uint64_t m_Frame = 0;
 	uint64_t m_Revision = 0;
 	uint64_t m_TeamRevision = 0;
+	static constexpr int MIN_INDEX_PLAYERS = 16;
 	mutable COrderedSpatialIndex<MAX_CLIENTS, 256> m_Index;
 	mutable bool m_IndexReady = false;
+	mutable bool m_SidesReady = false;
+	mutable CClientIdSet m_Playing;
+	mutable std::array<SSide, TEAM_BLUE - TEAM_SPECTATORS + 1> m_aSides;
+	mutable CIds m_WeaponTargets;
+	mutable int m_WeaponOwner = -1;
+	mutable bool m_WeaponOthers = false;
+	mutable bool m_VisibleReady = false;
+	mutable CClientIdSet m_Visible;
+	mutable vec2 m_ScreenTopLeft{};
+	mutable vec2 m_ScreenBottomRight{};
 	CIds m_Active;
 	CIds m_Players;
 	CIds m_Characters;

@@ -436,3 +436,23 @@ TEST(MovingTileGeometry, QuadRotationCombinesBaseAndEnvelopeAnglesWithOffset)
 		EXPECT_NEAR(aEnvelope[Index].y, aExpected[Index].y - 3.0f, 0.001f);
 	}
 }
+
+TEST(CollisionHitboxView, PlayerAndHammerTargetUseTheirOwnMarginsOnTheSameViewport)
+{
+	const CQmHitboxView Viewport(CScreenRect({-25, 10}, {40, 60}), {}, 1.f, 2, 3, 7);
+	EXPECT_TRUE(Viewport.IsOnScreen({-25, 60}, 0.f));
+	EXPECT_FALSE(Viewport.IsOnScreen({-26, 60}, 0.f));
+	EXPECT_TRUE(Viewport.IsOnScreen({-53, 88}, 28));
+	EXPECT_FALSE(Viewport.IsOnScreen({-53, 89}, 28));
+	EXPECT_FALSE(Viewport.IsOnScreen({41, 61}, 0.f));
+}
+
+TEST(CollisionHitboxView, OffscreenEndpointsKeepCrossingAndTangentWeaponVolumesVisible)
+{
+	const CQmHitboxView Viewport(CScreenRect({10, 20}, {40, 80}), {}, 1.f, 2, 3, 7);
+	EXPECT_TRUE(Viewport.IsLineOnScreen({70, 30}, {-15, 30}, 0));
+	EXPECT_TRUE(Viewport.IsLineOnScreen({20, 120}, {20, -15}, 0));
+	EXPECT_TRUE(Viewport.IsLineOnScreen({-5, 4}, {60, 4}, 16));
+	EXPECT_FALSE(Viewport.IsLineOnScreen({-5, 3}, {60, 3}, 16));
+	EXPECT_FALSE(Viewport.IsLineOnScreen({57, -5}, {57, 100}, 16));
+}

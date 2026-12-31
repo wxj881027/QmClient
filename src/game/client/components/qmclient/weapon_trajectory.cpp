@@ -19,7 +19,6 @@
 #include <game/mapitems.h>
 
 #include <algorithm>
-#include <bitset>
 #include <cmath>
 #include <vector>
 
@@ -163,31 +162,21 @@ void CQmWeaponTrajectory::Render(
 			return CanTeleportToWall(AirPos, PrevPos);
 		};
 
-		// 同一条轨迹的多段可能反复碰到相同候选。反弹后是否忽略自己仍逐段判断，
-		// 其余资格只在首次遇到该角色时检查，命中距离相同仍取原来的遍历顺序。
-		const bool HasOthers = CanHitOtherPlayers && Scene.Active().Size() > int(Scene.Active().Contains(ClientId));
-		std::bitset<MAX_CLIENTS> Checked, Eligible;
+		// 队伍与角色资格复用快照结果，每一段仍按当帧真实位置判断最近命中点。
+		const auto &Targets = Scene.WeaponTargets(ClientId, GameClient()->m_aClients, GameClient()->m_Teams, CanHitOtherPlayers);
+		const bool CanHitSelf = Targets.Contains(ClientId);
+		const bool HasOthers = Targets.Size() > int(CanHitSelf);
 		auto FindBlockingTee = [&](const vec2 &From, const vec2 &To, bool IgnoreShooter, vec2 &OutPos) -> bool {
-			if(IgnoreShooter && !HasOthers)
+			if(!HasOthers && (IgnoreShooter || !CanHitSelf))
 				return false;
 			float ClosestDistance = distance(From, To) + 1.0f;
 			bool Found = false;
-			GameClient()->VisitNearbyPlayers(From, To, CCharacterCore::PhysicalSize(), [&](int i) {
-				if(i == ClientId ? IgnoreShooter : !CanHitOtherPlayers)
-					return;
-				const CGameClient::CClientData &ClientData = GameClient()->m_aClients[i];
-				if(!Checked[i])
-				{
-					Checked[i] = true;
-					Eligible[i] = ClientData.m_Active && ClientData.m_Team != TEAM_SPECTATORS && GameClient()->m_Snap.m_aCharacters[i].m_Active &&
-						      (ClientData.m_Super || ShooterData.m_Super ||
-							      (!ClientData.m_Solo && !ShooterData.m_Solo && GameClient()->m_Teams.SameTeam(i, ClientId)));
-				}
-				if(!Eligible[i])
+			Scene.VisitNearbyTargets(Targets, From, To, CCharacterCore::PhysicalSize(), [&](int i) {
+				if(i == ClientId && IgnoreShooter)
 					return;
 
 				vec2 ClosestPoint;
-				const vec2 TeePos = ClientData.RenderPos();
+				const vec2 TeePos = Scene.Position(i);
 				if(closest_point_on_line(From, To, TeePos, ClosestPoint))
 				{
 					if(distance(TeePos, ClosestPoint) < CCharacterCore::PhysicalSize())

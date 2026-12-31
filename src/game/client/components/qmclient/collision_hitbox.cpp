@@ -624,16 +624,8 @@ void CCollisionHitbox::OnRender()
 		GameClient()->m_aLocalIds[g_Config.m_ClDummy], GameClient()->m_aLocalIds[!g_Config.m_ClDummy]);
 	if(Visibility.m_TeeCircle || Visibility.m_TeeCheckPoints || Visibility.m_HammerAndHook)
 	{
-		const auto &Scene = GameClient()->Scene();
-		// 只要求当前快照角色有效，不要求有上一帧玩家信息。发布前沿用原始快照筛选。
-		for(const int Id : Scene.HasRelations() ? Scene.Characters() : CClientScene::CIds::All())
-		{
-			const auto &Player = GameClient()->m_aClients[Id];
-			if(!GameClient()->m_Snap.m_aCharacters[Id].m_Active || !Player.m_Active || Player.m_Team < 0)
-				continue;
-			View.AddPlayer(Id, Scene.Position(Id), Visibility.m_HammerAndHook && Scene.Character(Id).m_Cur.m_HookState > 0,
-				[this](int ClientId) { return GameClient()->OtherTeamAlpha(ClientId); });
-		}
+		View.CollectPlayers(GameClient()->Scene(), GameClient()->m_Snap, GameClient()->m_aClients,
+			[this](int Id) { return GameClient()->OtherTeamAlpha(Id); });
 	}
 
 	if(Visibility.m_ShieldPickups || Visibility.m_ProjectilesAndLasers || Visibility.m_FreezeProjectilesAndLasers)

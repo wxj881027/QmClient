@@ -83,12 +83,49 @@ public:
 		       std::max(From.y, To.y) >= m_Screen.m_TopLeft.y - Margin && std::min(From.y, To.y) <= m_Screen.m_BottomRight.y + Margin;
 	}
 
+	template<typename TScene, typename TSnap, typename TClients, typename F>
+	void CollectPlayers(const TScene &Scene, const TSnap &Snap, const TClients &aClients, F &&TeamAlpha)
+	{
+		const auto Add = [&](int Id, const CClientIdSet *pVisible) {
+			AddPlayer(Id, Scene.Position(Id), m_Visibility.m_HammerAndHook && Scene.Character(Id).m_Cur.m_HookState > 0, TeamAlpha, pVisible);
+		};
+		if(m_Scope == 2 && Scene.HasRelations())
+		{
+			auto Playing = Scene.PlayingCharacters(aClients);
+			CClientIdSet Visible;
+			if(m_Visibility.m_TeeCircle || m_Visibility.m_TeeCheckPoints)
+			{
+				Visible = Scene.OnScreenCharacters(m_Screen.m_TopLeft, m_Screen.m_BottomRight);
+				// 锤子的范围大于角色，钩线能从屏幕外穿入，只有单独画角色时才能提前裁掉屏外玩家。
+				if(!m_Visibility.m_HammerAndHook)
+					Playing &= Visible;
+			}
+			Playing.VisitSnapshot([&](int Id) { Add(Id, &Visible); });
+			return;
+		}
+
+		// 只看本体或分身时按编号直接取一至两个角色。场景未发布时也能读取当前快照。
+		CClientIdSet Candidates;
+		if(m_Scope == 2)
+			Candidates = CClientIdSet::All();
+		else
+		{
+			Candidates.insert(m_LocalId);
+			if(m_Scope == 1)
+				Candidates.insert(m_CounterpartId);
+		}
+		Candidates.VisitSnapshot([&](int Id) {
+			if(Snap.m_aCharacters[Id].m_Active && aClients[Id].m_Active && aClients[Id].m_Team >= 0)
+				Add(Id, nullptr);
+		});
+	}
+
 	template<typename F>
-	void AddPlayer(int Id, vec2 Position, bool HookActive, F &&TeamAlpha)
+	void AddPlayer(int Id, vec2 Position, bool HookActive, F &&TeamAlpha, const CClientIdSet *pVisible = nullptr)
 	{
 		if(!ShouldRenderClient(Id))
 			return;
-		const bool Tee = (m_Visibility.m_TeeCircle || m_Visibility.m_TeeCheckPoints) && m_Screen.Inside(Position);
+		const bool Tee = (m_Visibility.m_TeeCircle || m_Visibility.m_TeeCheckPoints) && (pVisible ? pVisible->contains(Id) : m_Screen.Inside(Position));
 		const bool Hammer = m_Visibility.m_HammerAndHook && IsOnScreen(Position, 128.0f);
 		// 钩线可能从屏幕外穿入，拿到练习或观战视角的实际终点后再裁剪。
 		const bool Hook = m_Visibility.m_HammerAndHook && HookActive;

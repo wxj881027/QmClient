@@ -91,20 +91,16 @@ void CMod::OnRender()
 			Graphics()->LinesEnd();
 		};
 
-		for(int ClientId : GameClient()->Scene().Characters())
+		const auto &Scene = GameClient()->Scene();
+		auto Visible = Scene.OnScreenCharacters({ScreenX0, ScreenY0}, {ScreenX1, ScreenY1});
+		Visible &= Scene.PlayingCharacters(GameClient()->m_aClients);
+		for(const int ClientId : Visible)
 		{
-			const auto &Player = GameClient()->m_aClients[ClientId];
-			if(!Player.m_Active || Player.m_Team < 0)
-				continue;
-
-			if(!(in_range(Player.RenderPos().x, ScreenX0, ScreenX1) && in_range(Player.RenderPos().y, ScreenY0, ScreenY1)))
-				continue;
-
 			float Alpha = 1.0f;
 			if(GameClient()->IsOtherTeam(ClientId))
 				Alpha *= (float)g_Config.m_ClShowOthersAlpha / 100.0f;
 
-			RenderHitbox(Player.RenderPos(), Alpha);
+			RenderHitbox(Scene.Position(ClientId), Alpha);
 
 			if(g_Config.m_QmShowPlayerHitBoxes > 1)
 			{
