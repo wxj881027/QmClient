@@ -940,7 +940,7 @@ public:
 			bool m_UnitSprites = false;
 			// 完整贴图的四角可由翻转位重建。任意裁切保留四个原始浮点坐标。
 			bool m_ExplicitUv = false;
-			// 只有原先没有用户裁剪的批次可以临时收紧。追加图层时恢复原裁剪。
+			// 只收紧无用户裁剪的批次。追加时必须包含新图层，无法确认覆盖时恢复原裁剪。
 			bool m_TextureScissor = false;
 			unsigned LayerStride() const { return m_ExplicitUv ? 4 : 3; }
 			size_t LayerBytes() const { return m_Count * LayerStride() * sizeof(vec4); }
@@ -1046,11 +1046,11 @@ public:
 		};
 		SBatch *m_pBatch = nullptr;
 
-		void RestoreSpriteClip(const SState &Source)
+		void UpdateSpriteClip(const SState &Source)
 		{
 			if(m_pBatch && m_pBatch->m_TextureScissor)
 			{
-				m_pBatch->m_TextureScissor = false;
+				m_pBatch->m_TextureScissor = Source.m_ClipEnable;
 				m_State.m_ClipEnable = Source.m_ClipEnable;
 				m_State.m_ClipX = Source.m_ClipX;
 				m_State.m_ClipY = Source.m_ClipY;
@@ -2318,7 +2318,14 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		TSpriteCommand::SLayer m_Layer;
 	};
 	std::array<SPreparedLayer, TSpriteCommand::MAX_LAYERS> m_aPreparedLayers;
-	bool TightenSpriteScissor(std::span<const SPreparedLayer> Layers, CCommandBuffer::SState &State) const;
+	enum class ESpriteCoverage
+	{
+		ORIGINAL,
+		CLIPPED,
+		HIDDEN,
+	};
+	ESpriteCoverage MeasureSpriteCoverage(std::span<const SPreparedLayer> Layers, const TSpriteCommand::SBatch &Layout,
+		const CCommandBuffer::SState *pPrevious, CCommandBuffer::SState &State) const;
 	void SubmitSpriteLayers(std::span<SPreparedLayer> Layers, const CCommandBuffer::SState &State);
 	unsigned m_MaterialGridVectors = 0;
 	unsigned m_MaterialTextureSlots = 1;

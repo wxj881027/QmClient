@@ -4295,7 +4295,7 @@ CCommandBuffer::SCommand_RenderQuadContainerEx *CCommandBuffer::PreviousSprite(c
 		(!pLast->m_pBatch && pLast->m_BufferContainerIndex != Command.m_BufferContainerIndex) ||
 		A.m_Texture < 0 || A.m_BlendMode != B.m_BlendMode || A.m_WrapMode != B.m_WrapMode)
 		return nullptr;
-	// 按调用方的原始状态判断能否追加。仅在追加成功后撤销引擎生成的临时裁剪。
+	// 按调用方的原始状态判断能否追加。追加成功后才允许改写引擎生成的临时裁剪。
 	if(pLast->m_pBatch && pLast->m_pBatch->m_TextureScissor)
 		return B.m_ClipEnable ? nullptr : pLast;
 	if(A.m_ClipEnable != B.m_ClipEnable || A.m_ClipX != B.m_ClipX || A.m_ClipY != B.m_ClipY ||
@@ -4360,17 +4360,23 @@ void CGraphics_Threaded::RecordSpriteLayers(std::span<const TSprite> Layers, CCo
 
 // 沿用原顶点、纹理坐标和梯度，只收紧硬件裁剪。缩小采样、高级别 mip、旋转、
 // 用户已有裁剪以及尺寸不同的离屏目标不根据零级纹素猜测覆盖范围。
-bool CGraphics_Threaded::TightenSpriteScissor(std::span<const SPreparedLayer> Layers, CCommandBuffer::SState &State) const
+CGraphics_Threaded::ESpriteCoverage CGraphics_Threaded::MeasureSpriteCoverage(std::span<const SPreparedLayer> Layers,
+	const TSpriteCommand::SBatch &Layout, const CCommandBuffer::SState *pPrevious, CCommandBuffer::SState &State) const
 {
-	if(State.m_BlendMode != EBlendMode::ALPHA || State.m_ClipEnable || m_ActiveRenderTarget.IsValid() ||
-		!m_TextureSlots.Coverage(Layers.front().m_Texture).m_Width)
-		return false;
+	if(State.m_BlendMode != EBlendMode::ALPHA || State.m_ClipEnable || m_ActiveRenderTarget.IsValid())
+		return ESpriteCoverage::ORIGINAL;
+	// 按槽位检查一次，普通贴图不再逐层做屏幕空间测量。已有裁剪时还要判断新层是否完全落在其中。
+	if(!pPrevious && std::none_of(Layout.m_aTextures, Layout.m_aTextures + Layout.m_NumTextures, [this](int Texture) {
+		   return m_TextureSlots.Coverage(Texture).m_Width != 0;
+	   }))
+		return ESpriteCoverage::ORIGINAL;
 	const int Width = ScreenWidth(), Height = ScreenHeight();
 	if(Width <= 0 || Height <= 0 || Width > 16384 || Height > 16384 ||
 		Width != m_DrawableWidth || Height != m_DrawableHeight || ViewportX() != 0)
-		return false;
+		return ESpriteCoverage::ORIGINAL;
 	const vec2 Size(Width, Height);
 	vec2 Min = Size, Max(0.f, 0.f), FullMin = Size, FullMax(0.f, 0.f);
+	bool Visible = false;
 	const auto Include = [Size](vec2 &Lo, vec2 &Hi, vec2 A, vec2 B) {
 		Lo.x = std::max(0.f, std::min(Lo.x, std::min(A.x, B.x)));
 		Lo.y = std::max(0.f, std::min(Lo.y, std::min(A.y, B.y)));
@@ -4383,20 +4389,27 @@ bool CGraphics_Threaded::TightenSpriteScissor(std::span<const SPreparedLayer> La
 		const auto &Coverage = m_TextureSlots.Coverage(Entry.m_Texture);
 		const auto &P = Layer.m_Projection;
 		const auto &G = Layer.m_Geometry;
-		if(!Coverage.m_Width || G.z != 0.f || !TSpriteCommand::SBatch::FullTexture(Layer.m_Uv))
-			return false;
+		if(G.z != 0.f)
+			return ESpriteCoverage::ORIGINAL;
 		const vec2 Center(P.z, P.w);
 		const vec2 Half(G.x * P.x, G.y * P.y);
 		const vec2 A = P.x == 0.f ? Center : Center - Half;
 		const vec2 B = P.x == 0.f ? vec2(G.x, G.y) : Center + Half;
 		// 超远端点可能有明显的浮点消减。两个方向都充分放大才使用零级覆盖记录。
 		if(!(std::abs(A.x) <= 8.f && std::abs(A.y) <= 8.f && std::abs(B.x) <= 8.f && std::abs(B.y) <= 8.f))
-			return false;
+			return ESpriteCoverage::ORIGINAL;
 		const vec2 Start = (A + vec2(1.f, 1.f)) * Size * 0.5f;
 		const vec2 End = (B + vec2(1.f, 1.f)) * Size * 0.5f;
 		const vec2 Span = End - Start;
-		if(std::abs(Span.x) < Coverage.m_Width * 4.f || std::abs(Span.y) < Coverage.m_Height * 4.f)
-			return false;
+		Include(FullMin, FullMax, Start, End);
+		// 同批的实心小图标、图集和缩小采样仍保留完整几何范围。
+		if(!Coverage.m_Width || !TSpriteCommand::SBatch::FullTexture(Layer.m_Uv) ||
+			std::abs(Span.x) < Coverage.m_Width * 4.f || std::abs(Span.y) < Coverage.m_Height * 4.f)
+		{
+			Visible = true;
+			Include(Min, Max, Start, End);
+			continue;
+		}
 
 		vec2 Front(Coverage.m_Left, Coverage.m_Top);
 		vec2 Back(Coverage.m_Right, Coverage.m_Bottom);
@@ -4413,25 +4426,47 @@ bool CGraphics_Threaded::TightenSpriteScissor(std::span<const SPreparedLayer> La
 		if(Layer.m_Uv.y > Layer.m_Uv.w)
 			std::swap(Front.y, Back.y);
 		const vec2 Step = Span / vec2(Coverage.m_Width, Coverage.m_Height);
-		Include(FullMin, FullMax, Start, End);
-		Include(Min, Max, Start + Step * Front, End - Step * Back);
+		const vec2 First = Start + Step * Front;
+		const vec2 Last = End - Step * Back;
+		if(std::max(First.x, Last.x) < -2.f || std::max(First.y, Last.y) < -2.f ||
+			std::min(First.x, Last.x) > Size.x + 2.f || std::min(First.y, Last.y) > Size.y + 2.f)
+			continue;
+		Visible = true;
+		Include(Min, Max, First, Last);
 	}
+	if(!Visible)
+		return ESpriteCoverage::HIDDEN;
 
 	// 向外再留两屏幕像素。小块节省不足以抵消额外的裁剪状态切换。
-	const int Left = std::max(0, static_cast<int>(Min.x) - 2);
-	const int Top = std::max(0, static_cast<int>(Min.y) - 2);
-	const int Right = std::min(Width, static_cast<int>(Max.x) + 3);
-	const int Bottom = std::min(Height, static_cast<int>(Max.y) + 3);
+	int Left = std::max(0, static_cast<int>(Min.x) - 2);
+	int Top = std::max(0, static_cast<int>(Min.y) - 2);
+	int Right = std::min(Width, static_cast<int>(Max.x) + 3);
+	int Bottom = std::min(Height, static_cast<int>(Max.y) + 3);
 	const float Area = static_cast<float>((Right - Left) * (Bottom - Top));
 	const float Original = (FullMax.x - FullMin.x) * (FullMax.y - FullMin.y);
-	if(Original - Area < 4096.f || Area > Original * 0.75f)
-		return false;
+	// 新层已完全包含在原裁剪内时无需扩大范围。否则只合并两次都能节省像素的区域。
+	const bool WorthClipping = Original - Area >= 4096.f && Area <= Original * 0.75f;
+	if(pPrevious)
+	{
+		const int X0 = pPrevious->m_ClipX;
+		const int X1 = X0 + pPrevious->m_ClipW;
+		const int Y1 = Height - pPrevious->m_ClipY;
+		const int Y0 = Y1 - pPrevious->m_ClipH;
+		if(!WorthClipping && (Left < X0 || Right > X1 || Top < Y0 || Bottom > Y1))
+			return ESpriteCoverage::ORIGINAL;
+		Left = std::min(Left, X0);
+		Top = std::min(Top, Y0);
+		Right = std::max(Right, X1);
+		Bottom = std::max(Bottom, Y1);
+	}
+	else if(!WorthClipping)
+		return ESpriteCoverage::ORIGINAL;
 	State.m_ClipEnable = true;
 	State.m_ClipX = Left;
 	State.m_ClipY = Height - Bottom;
 	State.m_ClipW = Right - Left;
 	State.m_ClipH = Bottom - Top;
-	return true;
+	return ESpriteCoverage::CLIPPED;
 }
 
 // 不按贴图重排。只延长状态兼容且仍在帧内存尾部的批次，空槽用尽即原地切段。
@@ -4469,16 +4504,28 @@ void CGraphics_Threaded::SubmitSpriteLayers(std::span<SPreparedLayer> Layers, co
 		}
 
 		CanExtend = false;
+		if(!Count)
+			continue;
+		auto Coverage = ESpriteCoverage::ORIGINAL;
+		if(!pBatch || pBatch->m_TextureScissor)
+			Coverage = MeasureSpriteCoverage(Layers.first(Count), Layout, pBatch ? &pLast->m_State : nullptr, Cmd.m_State);
+		if(Coverage == ESpriteCoverage::HIDDEN)
+		{
+			// 本次提交只有透明边界入镜，不改变上个批次的实例、纹理槽和裁剪。
+			Layers = Layers.subspan(Count);
+			CanExtend = true;
+			continue;
+		}
+		Layout.m_TextureScissor = Coverage == ESpriteCoverage::CLIPPED;
 		if(pBatch)
 		{
-			if(!Count || !pBuffer->ExtendSpriteBatch(*pBatch, Count, Layout.m_ExplicitUv))
+			if(!pBuffer->ExtendSpriteBatch(*pBatch, Count, Layout.m_ExplicitUv))
 				continue;
+			pLast->UpdateSpriteClip(Cmd.m_State);
 			*pBatch = Layout;
-			pLast->RestoreSpriteClip(State);
 		}
 		else
 		{
-			Layout.m_TextureScissor = TightenSpriteScissor(Layers.first(Count), Cmd.m_State);
 			AddCmdWithData(Cmd, Cmd.m_pBatch, sizeof(Layout) + sizeof(vec4) * Layout.LayerStride() * Count);
 			pBatch = new(Cmd.m_pBatch) TCommand::SBatch(Layout);
 			pBatch->m_pLayers = reinterpret_cast<vec4 *>(pBatch + 1);
@@ -4606,7 +4653,7 @@ bool CCommandBuffer::AppendSprite(SCommand_RenderQuadContainerEx &Previous, cons
 	const unsigned Slot = pBatch->TextureSlot(Command.m_State.m_Texture);
 	if(Slot >= MaxTextures || (Existing && !ExtendSpriteBatch(*pBatch, 1, !Full(pCurrent))))
 		return false;
-	Previous.RestoreSpriteClip(Command.m_State);
+	Previous.UpdateSpriteClip(Command.m_State);
 	if(Slot == pBatch->m_NumTextures)
 		pBatch->m_aTextures[pBatch->m_NumTextures++] = Command.m_State.m_Texture;
 	pBatch->WriteLayer(pBatch->m_Count++, Pack(Command, pCurrent, Slot));
