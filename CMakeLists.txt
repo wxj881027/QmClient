@@ -7800,7 +7800,9 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/client/graph_rendering_test.cpp
       src/test/integration/qmclient/client/qm_map_upload_file_failure_test.cpp
       src/test/integration/qmclient/client/qm_sponsors_publication_allocation_test.cpp
+      src/test/integration/engine/graphics_draw_stream_test.cpp
       src/test/integration/engine/graphics_frontend_lifecycle_test.cpp
+      src/test/integration/engine/graphics_sprite_submission_test.cpp
       src/test/unit/engine/graphics/material_surface_test.cpp
       src/test/integration/qmclient/settings/qm_tclient_config_string_edit_test.cpp
       src/test/integration/qmclient/settings/settings_card_width_allocation_test.cpp
