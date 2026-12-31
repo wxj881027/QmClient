@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
 
+#include <cstdint>
+#include <memory>
 #include <new>
 #include <stdexcept>
 
@@ -23,6 +25,7 @@ namespace
 		ColorRGBA m_Outline{0.7f, 0.6f, 0.5f, 0.4f};
 		unsigned m_Flags = TEXT_RENDER_FLAG_NO_X_BEARING;
 		EFailure m_Failure = EFailure::NONE;
+		const STextContainerIndex *m_pCached = nullptr;
 		int m_Creates = 0, m_Draws = 0, m_Deletes = 0, m_Deferred = 0;
 		int m_DeferredIndex = -2;
 		bool m_BuiltWhiteWithoutSplits = false;
@@ -33,7 +36,7 @@ namespace
 		void TextColor(ColorRGBA Color) { m_Color = Color; }
 		void TextOutlineColor(ColorRGBA Color) { m_Outline = Color; }
 		void SetRenderFlags(unsigned Flags) { m_Flags = Flags; }
-		const STextContainerIndex *CachedDrawContainer(CTextCursor *, const char *, int) { return nullptr; }
+		const STextContainerIndex *CachedDrawContainer(CTextCursor *, const char *, int) { return m_pCached; }
 		void CreateTextContainer(STextContainerIndex &Index, CTextCursor *pCursor, const char *, int)
 		{
 			++m_Creates;
@@ -161,6 +164,34 @@ TEST(QmIconFontFailure, CreateExceptionRestoresOriginalSplitStorageAndTransfersO
 		EXPECT_EQ(Text.m_DeferredIndex, HasSlot ? 7 : -1);
 		ExpectRestored(Text, Input, pSplits);
 	}
+}
+
+TEST(QmIconFontFailure, CachedDrawFailureLeavesBorrowedContainerAvailableForRetry)
+{
+	STextContainerIndex Cached;
+	auto pRevision = std::make_shared<uint64_t>(1);
+	Cached.BindGlyphAtlas(pRevision);
+	Cached.m_Index = 3;
+	STextRender Text;
+	Text.m_pCached = &Cached;
+	auto Input = Cursor();
+	const auto *pSplits = Input.m_vColorSplits.data();
+
+	Text.m_Failure = EFailure::DRAW;
+	EXPECT_THROW(Draw(Text, Input), int);
+	ExpectRestored(Text, Input, pSplits);
+	ASSERT_TRUE(Cached.Valid());
+	Text.m_Failure = EFailure::NONE;
+	EXPECT_NO_THROW(Draw(Text, Input));
+	ExpectRestored(Text, Input, pSplits);
+	EXPECT_EQ(Text.m_Creates, 0);
+	EXPECT_EQ(Text.m_Draws, 2);
+	EXPECT_EQ(Text.m_Deletes, 0);
+	EXPECT_EQ(Text.m_Deferred, 0);
+	EXPECT_TRUE(Text.m_DrewWithCallerState);
+	EXPECT_TRUE(Cached.Valid());
+	++*pRevision;
+	EXPECT_FALSE(Cached.Valid());
 }
 
 TEST(QmIconFontFailure, DrawExceptionPropagatesAfterCallerStateRestorationAndTransfersOnce)

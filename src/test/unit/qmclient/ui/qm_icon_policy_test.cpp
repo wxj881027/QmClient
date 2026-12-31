@@ -600,8 +600,10 @@ namespace
 			EXPECT_NE(m_Flags & TEXT_RENDER_FLAG_ONE_TIME_USE, 0u);
 			pCursor->m_X += 7.0f;
 			if(m_CreateValid)
+			{
 				Container.BindGlyphAtlas(nullptr);
 				Container.m_Index = 0;
+			}
 		}
 		void RenderTextContainer(STextContainerIndex, ColorRGBA Color, ColorRGBA Protection)
 		{
