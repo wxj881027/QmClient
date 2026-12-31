@@ -70,6 +70,7 @@ namespace
 			SCAN_PARTIAL_FALSE,
 			SCAN_ALLOCATION,
 			SCAN_UNKNOWN,
+			OBSERVE_ALLOCATION,
 			DESTINATION_ALLOCATION,
 			RENAME_FALSE,
 			RENAME_ALLOCATION,
@@ -82,6 +83,7 @@ namespace
 		int m_Scans = 0;
 		int m_Renames = 0;
 		int m_Removes = 0;
+		int m_Observed = 0;
 		std::function<void()> m_AfterAvailable;
 		std::function<void()> m_BeforeRename;
 		std::function<void(const char *)> m_BeforeRemove;
@@ -131,7 +133,15 @@ namespace
 			return CStorageOperations::Rename(pSource, pDestination, Type);
 		}
 
-		bool Remove(const char *pPath, int Type)
+		std::optional<SOldRecord> ObserveRecord(std::string Path)
+		{
+			++m_Observed;
+			if(m_Failure == EFailure::OBSERVE_ALLOCATION)
+				throw std::bad_alloc();
+			return CStorageOperations::ObserveRecord(std::move(Path));
+		}
+
+		bool AllowRemove(const char *pPath)
 		{
 			++m_Removes;
 			if(m_BeforeRemove)
@@ -143,7 +153,17 @@ namespace
 				if(m_Failure == EFailure::REMOVE_UNKNOWN)
 					throw 7;
 			}
-			return CStorageOperations::Remove(pPath, Type);
+			return true;
+		}
+
+		bool Remove(const char *pPath, int Type)
+		{
+			return AllowRemove(pPath) && CStorageOperations::Remove(pPath, Type);
+		}
+
+		bool RemoveRecord(const SOldRecord &Record)
+		{
+			return AllowRemove(Record.m_Path.c_str()) && CStorageOperations::RemoveRecord(Record);
 		}
 	};
 
@@ -447,6 +467,40 @@ TEST_F(QmRaceDemoStorageIntegration, ExpiryStopsRecordingBeforeWorkerDeletesOnly
 	EXPECT_TRUE(m_Finalizer.CanStartCapture());
 	EXPECT_EQ(Read(OLD), "best");
 	EXPECT_TRUE(m_Notifications.empty());
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, TemporarySelectionPreservesFilesFromAnEarlierProcess)
+{
+	ASSERT_NO_FATAL_FAILURE(Write(SOURCE, "previous"));
+	ASSERT_NO_FATAL_FAILURE(Write("race/map_tmp_9_1.demo", "another"));
+	const auto Path = m_Finalizer.SelectTemporaryPath(*m_Operations, "race", "map", 9);
+	EXPECT_EQ(Path, "race/map_tmp_9_2.demo");
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	EXPECT_EQ(m_Recorder.CurrentFilename(), Path);
+	EXPECT_TRUE(m_Finalizer.SelectTemporaryPath(*m_Operations, "race", "map", 9).empty());
+	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_FALSE(Exists(Path.c_str()));
+	EXPECT_EQ(Read(SOURCE), "previous");
+	EXPECT_EQ(Read("race/map_tmp_9_1.demo"), "another");
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, TemporarySelectionResumesAfterABoundedBusyRange)
+{
+	ASSERT_NO_FATAL_FAILURE(Write(SOURCE, "first"));
+	for(int Index = 1; Index < 64; ++Index)
+	{
+		const auto Name = "race/map_tmp_9_" + std::to_string(Index) + ".demo";
+		ASSERT_NO_FATAL_FAILURE(Write(Name.c_str(), "busy"));
+	}
+	EXPECT_TRUE(m_Finalizer.SelectTemporaryPath(*m_Operations, "race", "map", 9).empty());
+	std::string Selected;
+	for(int Attempt = 0; Attempt < 64 && Selected.empty(); ++Attempt)
+		Selected = m_Finalizer.SelectTemporaryPath(*m_Operations, "race", "map", 9);
+	EXPECT_EQ(Selected, "race/map_tmp_9_64.demo");
+	EXPECT_EQ(Read(SOURCE), "first");
+	EXPECT_EQ(Read("race/map_tmp_9_63.demo"), "busy");
+	EXPECT_TRUE(m_Finalizer.SelectTemporaryPath(*m_Operations, "", "map", 9).empty());
+	EXPECT_EQ(m_Finalizer.TemporaryPath("race", "map", 9), Selected);
 }
 
 TEST_F(QmRaceDemoExpiryIntegration, FileAppearingBeforeOpenIsNeverOverwrittenOrDiscarded)
@@ -1211,6 +1265,84 @@ TEST_F(QmRaceDemoStorageIntegration, FailedDiscardRetainsTemporaryFileAndExistin
 	m_Operations->m_Failure = CObservedStorage::EFailure::NONE;
 	EXPECT_EQ(Attempt(1s), CFinalizer::EOutcome::DISCARDED);
 	EXPECT_FALSE(Exists(SOURCE));
+}
+
+TEST_F(QmRaceDemoStorageIntegration, OldRecordReplacedBetweenScanAndPublicationIsNotRemoved)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(10000, true));
+	ASSERT_NO_FATAL_FAILURE(Write(OLD, "original"));
+	m_Operations->m_AfterAvailable = [&] {
+		ASSERT_EQ(m_Operations->m_Observed, 1);
+		ASSERT_TRUE(m_pStorage->RenameFile(OLD, "race/moved.demo", IStorage::TYPE_SAVE, false));
+		ASSERT_NO_FATAL_FAILURE(Write(OLD, "replacement"));
+	};
+	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::SAVED_CLEANUP_FAILED);
+	EXPECT_TRUE(Exists(DESTINATION));
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_EQ(Read("race/moved.demo"), "original");
+	EXPECT_EQ(Read(OLD), "replacement");
+	EXPECT_EQ(m_Notifications, std::vector<bool>{true});
+	EXPECT_EQ(Attempt(1s), CFinalizer::EOutcome::IDLE);
+}
+
+TEST_F(QmRaceDemoStorageIntegration, CleanupRechecksEachOldRecordAndContinuesAfterReplacement)
+{
+	Prepare();
+	ASSERT_NO_FATAL_FAILURE(Write("race/map_30.000.demo", "old30"));
+	m_Operations->m_BeforeRemove = [&](const char *pPath) {
+		if(str_comp(pPath, OLD) != 0)
+			return;
+		EXPECT_EQ(Read(DESTINATION), "new10");
+		ASSERT_TRUE(m_pStorage->RenameFile(OLD, "race/moved.demo", IStorage::TYPE_SAVE, false));
+		ASSERT_NO_FATAL_FAILURE(Write(OLD, "replacement"));
+	};
+	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::SAVED_CLEANUP_FAILED);
+	EXPECT_EQ(Read(DESTINATION), "new10");
+	EXPECT_EQ(Read(OLD), "replacement");
+	EXPECT_EQ(Read("race/moved.demo"), "old20");
+	EXPECT_FALSE(Exists("race/map_30.000.demo"));
+	EXPECT_EQ(m_Operations->m_Renames, 1);
+	EXPECT_FALSE(m_Finalizer.Pending());
+}
+
+TEST_F(QmRaceDemoStorageIntegration, FailedOldRecordPreparationCannotBlockTheNewBest)
+{
+	Prepare();
+	m_Operations->m_Failure = CObservedStorage::EFailure::OBSERVE_ALLOCATION;
+	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::SAVED_CLEANUP_FAILED);
+	EXPECT_EQ(Read(DESTINATION), "new10");
+	EXPECT_EQ(Read(OLD), "old20");
+	EXPECT_EQ(m_Operations->m_Removes, 0);
+	EXPECT_EQ(m_Notifications, std::vector<bool>{true});
+	EXPECT_EQ(Attempt(1s), CFinalizer::EOutcome::IDLE);
+}
+
+TEST_F(QmRaceDemoStorageIntegration, LargeHistoryLimitsRetainedIdentitiesAndPublishesTheBest)
+{
+	constexpr int Records = 64;
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(10000, true));
+	const auto Path = [](int Index) { return "race/map_" + std::to_string(20 + Index) + ".000.demo"; };
+	for(int Index = 0; Index < Records; ++Index)
+		ASSERT_NO_FATAL_FAILURE(Write(Path(Index).c_str(), "old"));
+	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::SAVED_CLEANUP_FAILED);
+	EXPECT_TRUE(Exists(DESTINATION));
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_GT(m_Operations->m_Observed, 0);
+	EXPECT_LT(m_Operations->m_Observed, Records);
+	EXPECT_EQ(m_Operations->m_Removes, m_Operations->m_Observed);
+	int Remaining = 0;
+	for(int Index = 0; Index < Records; ++Index)
+	{
+		const auto Filename = Path(Index);
+		if(Exists(Filename.c_str()))
+		{
+			++Remaining;
+			EXPECT_EQ(Read(Filename.c_str()), "old");
+		}
+	}
+	EXPECT_EQ(Remaining, Records - m_Operations->m_Removes);
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
+	EXPECT_EQ(m_Notifications, std::vector<bool>{true});
 }
 
 TEST_F(QmRaceDemoStorageIntegration, CleanupFailureDoesNotReplaySaveAndStillRemovesOtherOldRecords)

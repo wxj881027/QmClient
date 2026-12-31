@@ -5,9 +5,11 @@
 
 #include <base/fs.h>
 #include <base/fs_path.h>
+#include <base/io.h>
 
 #include <engine/demo.h>
 #include <engine/engine.h>
+#include <engine/shared/demo_output.h>
 #include <engine/shared/jobs.h>
 
 #include <game/client/race.h>
@@ -16,6 +18,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -93,6 +96,17 @@ namespace qm_race_demo
 			return qmclient::media_paths::Join(aRoot[0] ? aRoot : ".", pPath);
 		}
 
+	public:
+		struct SOldRecord
+		{
+			std::string m_Path;
+			std::string m_Absolute;
+			std::unique_ptr<void, decltype(&io_close)> m_pIdentity;
+		};
+
+		explicit CStorageOperations(IStorage &Storage) :
+			m_Storage(Storage) {}
+
 		bool Exists(const char *pPath, int Type, bool &Present)
 		{
 			const std::string Physical = PhysicalPath(pPath, Type);
@@ -106,9 +120,33 @@ namespace qm_race_demo
 			return true;
 		}
 
-	public:
-		explicit CStorageOperations(IStorage &Storage) :
-			m_Storage(Storage) {}
+		// 目录扫描和实际清理之间可能有加载画面回调或另一个客户端写入同名录像。
+		std::optional<SOldRecord> ObserveRecord(std::string Path)
+		{
+			std::string Absolute;
+			if(Path.empty() || !demo_output::Resolve(m_Storage, Path.c_str(), Absolute))
+				return std::nullopt;
+			std::error_code Error;
+			if(!std::filesystem::is_regular_file(std::filesystem::symlink_status(fs_path_from_utf8(Absolute), Error)) || Error)
+				return std::nullopt;
+			std::unique_ptr<void, decltype(&io_close)> pIdentity(io_open_read_regular_checked(Absolute.c_str(), nullptr), &io_close);
+			if(!pIdentity)
+				return std::nullopt;
+			return SOldRecord{std::move(Path), std::move(Absolute), std::move(pIdentity)};
+		}
+
+		bool RemoveRecord(const SOldRecord &Record)
+		{
+			std::error_code Error;
+			if(!std::filesystem::is_regular_file(std::filesystem::symlink_status(fs_path_from_utf8(Record.m_Absolute), Error)) || Error)
+				return false;
+			demo_output::CCapturedSource Source;
+			if(!Source.Claim(Record.m_pIdentity.get(), Record.m_Absolute.c_str()) ||
+				!m_Storage.RemoveFile(Source.Filename(), IStorage::TYPE_ABSOLUTE))
+				return false;
+			Source.Removed();
+			return true;
+		}
 
 		template<typename TVisitor>
 		bool Enumerate(const char *pDirectory, int Type, const TVisitor &Visitor)
@@ -261,6 +299,24 @@ namespace qm_race_demo
 			else
 				str_format(aSuffix, sizeof(aSuffix), "_tmp_%d_%u.demo", ProcessId, m_TemporarySequence);
 			return qmclient::media_paths::Join(Directory, std::string(pMap) + aSuffix);
+		}
+
+		std::string SelectTemporaryPath(CStorageOperations &Operations, const std::string &Directory, const char *pMap, int ProcessId)
+		{
+			if(!CanStartCapture() || m_pCapture)
+				return {};
+			// 崩溃残留或 PID 复用时换名。一次起跑只检查有限个候选，下一次从上次停下的位置继续。
+			for(int Attempt = 0; Attempt < 16; ++Attempt)
+			{
+				const auto Path = TemporaryPath(Directory, pMap, ProcessId);
+				bool Present = false;
+				if(Path.empty() || !Operations.Exists(Path.c_str(), qmclient::media_paths::StorageType(Path.c_str()), Present))
+					return {};
+				if(!Present)
+					return Path;
+				++m_TemporarySequence;
+			}
+			return {};
 		}
 
 		// 首次停止时固定文件与命名上下文；复位或后续失败不能改写待处理录像。
@@ -461,7 +517,40 @@ namespace qm_race_demo
 				else
 					str_format(aName, sizeof(aName), "%s_%d.%03d.demo", Request.m_aMap, Request.m_Time / 1000, Request.m_Time % 1000);
 				const std::string Destination = qmclient::media_paths::Join(aDirectory, aName);
-				std::vector<std::string> vCleanup;
+				// 同一地图和玩家一般只有一份旧最佳。历史录像过多时只清理本次能安全持有的部分，
+				// 不跨尝试保留句柄，也不让清理所需的内存、权限或句柄影响新成绩发布。
+				constexpr size_t MAX_CLEANUP_FILES = 16;
+				std::vector<CStorageOperations::SOldRecord> vCleanup;
+				bool CleanupFailed = false;
+				const auto PrepareCleanup = [&](const char *pFilename) {
+					if(CleanupFailed)
+						return;
+					if(vCleanup.size() == MAX_CLEANUP_FILES)
+					{
+						CleanupFailed = true;
+						return;
+					}
+					try
+					{
+						auto Path = qmclient::media_paths::Join(aDirectory, pFilename);
+						// 某些文件系统会再次枚举在扫描期间重建的同名目录项，第一份身份仍然有效。
+						for(const auto &Previous : vCleanup)
+							if(Previous.m_Path == Path)
+								return;
+						auto Record = Operations.ObserveRecord(std::move(Path));
+						if(Record)
+						{
+							vCleanup.push_back(std::move(*Record));
+							return;
+						}
+					}
+					catch(...)
+					{
+					}
+					// 若句柄已经不足，优先让封口和发布可以再次打开待保存的文件。
+					vCleanup.clear();
+					CleanupFailed = true;
+				};
 				bool NewBest = true;
 				const auto Collect = [&](const char *pFilename, bool IsDirectory) {
 					if(IsDirectory)
@@ -474,12 +563,7 @@ namespace qm_race_demo
 						if(Request.m_Time >= Time)
 							NewBest = false;
 						else
-						{
-							std::string Path = qmclient::media_paths::Join(aDirectory, pFilename);
-							if(Path.empty())
-								return false;
-							vCleanup.push_back(std::move(Path));
-						}
+							PrepareCleanup(pFilename);
 					}
 					Progress();
 					return true;
@@ -505,12 +589,11 @@ namespace qm_race_demo
 
 				// 已保存或已有更好记录后才清理旧项，清理失败不重放已完成的保存。
 				m_Pending = false;
-				bool CleanupFailed = false;
-				for(const auto &Path : vCleanup)
+				for(const auto &Record : vCleanup)
 				{
 					try
 					{
-						CleanupFailed |= !Operations.Remove(Path.c_str(), Type);
+						CleanupFailed |= !Operations.RemoveRecord(Record);
 					}
 					catch(...)
 					{

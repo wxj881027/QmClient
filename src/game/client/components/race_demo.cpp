@@ -28,14 +28,6 @@ CRaceDemo::CRaceDemo() :
 	m_aTmpFilename[0] = '\0';
 }
 
-void CRaceDemo::GetPath(char *pBuf, int Size) const
-{
-	const char *pMap = Client()->GetCurrentMap();
-	const std::string Directory = qmclient::media_paths::Resolve(Storage(), g_Config, ms_pRaceDemoDir);
-	const std::string Path = m_Finalizer.TemporaryPath(Directory, pMap, pid());
-	str_copy(pBuf, Path.size() < static_cast<size_t>(Size) ? Path.c_str() : "", Size);
-}
-
 bool CRaceDemo::StartRecord() noexcept
 {
 	// 起点判定照常进行。只有真正要开始录制时，才需要确认上次预录已释放同名路径。
@@ -46,24 +38,22 @@ bool CRaceDemo::StartRecord() noexcept
 
 	try
 	{
-		char aFilename[IO_MAX_PATH_LENGTH];
-		GetPath(aFilename, sizeof(aFilename));
 		qm_race_demo::CStorageOperations Operations(*Storage());
-		if(aFilename[0] == '\0' ||
-			!Operations.DestinationAvailable(aFilename, qmclient::media_paths::StorageType(aFilename)) ||
-			!qmclient::media_paths::PrepareWrite(Storage(), aFilename))
+		const auto Directory = qmclient::media_paths::Resolve(Storage(), g_Config, ms_pRaceDemoDir);
+		const auto Filename = m_Finalizer.SelectTemporaryPath(Operations, Directory, Client()->GetCurrentMap(), pid());
+		if(Filename.empty() || !qmclient::media_paths::PrepareWrite(Storage(), Filename))
 		{
 			ReportSaveFailure(false);
 			return false;
 		}
 		auto *pRecorder = Client()->DemoRecorder(RECORDER_RACE);
-		if(!m_Finalizer.ReserveCapture(*pRecorder, aFilename))
+		if(!m_Finalizer.ReserveCapture(*pRecorder, Filename.c_str()))
 		{
 			ReportSaveFailure(false);
 			return false;
 		}
 		m_pRecorder = pRecorder;
-		str_copy(m_aTmpFilename, aFilename);
+		str_copy(m_aTmpFilename, Filename.c_str());
 		str_copy(m_aCaptureMap, Client()->GetCurrentMap());
 		Client()->RaceRecord_Start(m_aTmpFilename);
 		if(!m_pRecorder->IsRecording())
