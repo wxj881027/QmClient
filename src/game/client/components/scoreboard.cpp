@@ -1465,6 +1465,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		CScrollRegionParams ScrollParams = QmScrollRegionParamsFromPolicy(QmResolveScrollPolicy(ScrollRequest));
 		ScrollParams.m_ScrollbarAlwaysReserved = true;
 		ScrollParams.m_Interactive = m_MouseUnlocked && m_RenderInteractions;
+		QmScoreboardFitScrollThumb(ScrollParams, ScrollViewport.h);
 		QmScoreboardScrollAlpha(ScrollParams, ContentAlpha);
 		ScrollParams.m_pWheelOwnerId = &m_ScrollRegion;
 		ScrollParams.m_WheelOwnerPreRegistered = true;
@@ -2307,8 +2308,6 @@ void CScoreboard::OnRender()
 			Scoreboard.VMargin((Scoreboard.w - MaxScoreboardWidth) * 0.5f, &Scoreboard);
 		Scoreboard.y += PanelOffsetY;
 	}
-	if(Screen.w > 0.0f && Screen.h > 0.0f)
-		m_LastPanelNdc = {Scoreboard.x / Screen.w, Scoreboard.y / Screen.h, Scoreboard.w / Screen.w, Scoreboard.h / Screen.h};
 	// 手机：同一根手指拖动列表时，DoButtonLogic 仍会把它判成"点中某行"，
 	// 于是滚动过程中视角被切走。按下后位移超过阈值就按拖动处理，松手不触发跟随。
 	if(MobileRowTapActive())
@@ -2486,8 +2485,6 @@ void CScoreboard::OnRender()
 	}
 	else
 	{
-		Scoreboard.Draw(ScoreboardGlassSurface(BackgroundAlphaFinal), IGraphics::CORNER_ALL, ui_token::radius::CARD);
-
 		const char *pTitle;
 		if(pGameInfoObj && (pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER))
 		{
@@ -2501,29 +2498,47 @@ void CScoreboard::OnRender()
 		const bool ShowScrollButton = NumPlayers > 16;
 		const char *pScrollLabel = g_Config.m_QmScoreboardScroll ? Localize("Scroll mode: On") : Localize("Scroll mode: Off");
 		const float ScrollButtonWidth = ShowScrollButton ? QmScoreboardHeaderButtonWidth(TextRender()->TextWidth(SortButtonFontSize, pScrollLabel)) : 0.0f;
-		const float TitleWidth = TextRender()->TextWidth(QmScoreboardTitleFontSize, pTitle);
-		float ScoreWidth = TextRender()->TextWidth(QmScoreboardTitleFontSize, TIME_WIDTH_TEXT);
 		const auto Score = scoreboard_score::ResolveTitleScore(ScoreColumn, false, GameClient()->m_Snap.m_pGameDataObj, TEAM_GAME);
-		if(Score.m_Source == scoreboard_score::ETitleSource::MAP_BEST)
+		const bool MapBest = Score.m_Source == scoreboard_score::ETitleSource::MAP_BEST;
+		const bool ScrollBestTime = ScrollMode && MapBest;
+		const int Seconds = GameClient()->m_MapBestTimeSeconds;
+		const bool Milliseconds = GameClient()->m_ReceivedDDNetPlayerFinishTimesMillis;
+		float TitleWidth;
 		{
-			const int Seconds = GameClient()->m_MapBestTimeSeconds;
-			if(Seconds == FinishTime::UNSET || Seconds == FinishTime::NOT_FINISHED_MILLIS)
-				ScoreWidth = 0.0f;
-			else
+			const CUiScopedFloatFontSize FloatFontSize(TextRender(), ScrollBestTime && TitleSubpixel);
+			const CUiScopedSubpixelText SubpixelText(TextRender(), ScrollBestTime && TitleSubpixel);
+			TitleWidth = TextRender()->TextWidth(QmScoreboardTitleFontSize, pTitle);
+		}
+		float ScoreWidth = 0.0f;
+		float ScoreFontSize = QmScoreboardTitleFontSize;
+		if(ScrollBestTime)
+		{
+			const auto Time = QmScoreboardFitBestTime(Seconds, GameClient()->m_MapBestTimeMillis, Milliseconds,
+				ScoreboardContent.w - 2.0f * QmScoreboardRowInsetX,
+				[&](float Size, const char *pText) { return TextRender()->TextWidth(Size, pText); });
+			ScoreWidth = Time.m_Width;
+			ScoreFontSize = Time.m_FontSize;
+		}
+		else if(!MapBest || (Seconds != FinishTime::UNSET && Seconds != FinishTime::NOT_FINISHED_MILLIS))
+		{
+			ScoreWidth = TextRender()->TextWidth(QmScoreboardTitleFontSize, TIME_WIDTH_TEXT);
+			if(MapBest)
 			{
-				const bool Milliseconds = GameClient()->m_ReceivedDDNetPlayerFinishTimesMillis;
 				const float MinutesWidth = TextRender()->TextWidth(QmScoreboardTitleFontSize, "00:00");
 				const float FractionWidth = TextRender()->TextWidth(QmScoreboardTitleFontSize * 0.7f, Milliseconds ? ".000" : ".00");
 				ScoreWidth = QmScoreboardTimeColumnWidth(ScoreWidth, MinutesWidth, FractionWidth, Milliseconds);
 			}
 		}
-		const auto Header = QmScoreboardResolveHeader(ScoreboardContent, TitleHeight, TitleWidth, std::ceil(ScoreWidth),
-			ServerPlayersWidth, ScrollButtonWidth, StatisticsButtonWidth, SortButtonWidth);
+		auto Header = QmScoreboardResolveHeader(ScoreboardContent, TitleHeight, TitleWidth, ScrollBestTime ? ScoreWidth : std::ceil(ScoreWidth),
+			ServerPlayersWidth, ScrollButtonWidth, StatisticsButtonWidth, SortButtonWidth, ScrollBestTime);
+		if(ScrollBestTime)
+			QmScoreboardReserveScrollBody(Scoreboard, Header, SCOREBOARD_HEADLINE_FONT_SIZE * 2.0f);
+		Scoreboard.Draw(ScoreboardGlassSurface(BackgroundAlphaFinal), IGraphics::CORNER_ALL, ui_token::radius::CARD);
 		CUIRect ScoreboardContentBody = Header.m_Body;
 		if(Header.m_Title.w > 1.0f)
 			RenderTitle(Header.m_Title, TEAM_GAME, pTitle, QmScoreboardTitleFontSize, TitleSubpixel);
-		if(Header.m_Score.w >= ScoreWidth && ScoreWidth > 0.0f)
-			RenderTitleScore(Header.m_Score, TEAM_GAME, QmScoreboardTitleFontSize);
+		if(ScoreWidth > 0.0f && (ScrollBestTime || Header.m_Score.w >= ScoreWidth))
+			RenderTitleScore(Header.m_Score, TEAM_GAME, ScoreFontSize);
 		DoServerPlayers(Header.m_Players);
 		if(ShowScrollButton)
 		{
@@ -2571,6 +2586,9 @@ void CScoreboard::OnRender()
 				RenderScoreboard(aColumns[i], TEAM_GAME, i * PlayersPerColumn, (i + 1) * PlayersPerColumn, RedPlayerRows, RenderState);
 		}
 	}
+
+	if(Screen.w > 0.0f && Screen.h > 0.0f)
+		m_LastPanelNdc = {Scoreboard.x / Screen.w, Scoreboard.y / Screen.h, Scoreboard.w / Screen.w, Scoreboard.h / Screen.h};
 
 	// 尾部区块（媒体、观众、页脚、投票、录像提示、声音条）排在玩家行之后出场。
 	// 外挂与相邻面板均以计分板外面板矩形 Scoreboard 为锚点，不使用按圆角内缩的 ScoreboardContent。
