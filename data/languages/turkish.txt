@@ -2390,9 +2390,6 @@ Change zoom
 Change...
 == Değiştir…
 
-Changes apply instantly
-== Değişiklikler anında uygulanır
-
 Changes how the vote menu looks and how you interact with running votes.
 == Oylama menüsünün görünümünü ve süren oylamalarla etkileşiminizi değiştirir.
 
@@ -6464,9 +6461,6 @@ Find CP
 Find QmClient communities and project links
 == Find QmClient communities and project links
 
-Find settings faster
-== Ayarları daha hızlı bulun
-
 Fine-tune improved anti-ping prediction
 == Fine-tune improved anti-ping prediction
 
@@ -8495,6 +8489,9 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == Zıplama İpucu Dikey Konumu (Ekran Yüksekliğinin Yüzdesi)
 
+Jump to a result
+== Sonuca git
+
 Jungle theme
 == Orman
 
@@ -9559,6 +9556,9 @@ Matched with callable peer
 
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == Yalnızca genel sohbetteki davetler tanınır. Özel mesaj gönderildikten sonra yer varsa gönderen hesabın adının sonuna bir kez “恰” eklenir. İki hesap da aynı 600 saniyelik bekleme süresini kullanır.
+
+Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
+== Eşleşen ayar kartları aşağıda modüllere göre gruplanır. Karttaki "Git" düğmesine tıklayarak o ayarın vurgulandığı kategorisine dönebilirsiniz.
 
 Max attempts for remote console authentication
 == Uzaktan konsol kimlik doğrulaması için maksimum deneme sayısı
@@ -14273,6 +14273,9 @@ Search results
 Search servers
 == Sunucu ara
 
+Search settings
+== Ayarlarda ara
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -17003,9 +17006,6 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == Günün saatine göre mevsim temasının gündüz/gece sürümleri arasında geçiş yapar
 
-Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
-== Kartlardaki anahtarlar, kaydırıcılar ve açılır menüler anında uygulanır ve otomatik kaydedilir.
-
 Switching
 == Değiştiriliyor
 
@@ -17620,6 +17620,9 @@ The replay list is empty or malformed
 
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == Ölçeğin adı kodlayıcıya göre değişir (CRF, CQ, QP, ICQ) ama yön aynıdır. ProRes kaliteyi profile göre sabitlediği için bu alan düzenlenemez.
+
+The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
+== Arama girişi bu özel arama sayfasını açar. Tüm kategorilerdeki ayarları filtrelemek için bir anahtar kelime yazın; önerilen sözcüğü kabul etmek için Tab'a basın.
 
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == Seçili düğme görünmüyor. Seçimini kaldırmak mı yoksa görünürlüğünü düzenlemek mi istersiniz?
@@ -18541,9 +18544,6 @@ Type
 
 Type a folder path
 == Klasör yolu yazın
-
-Type a keyword to find matching settings cards across every category.
-== Tüm kategorilerde eşleşen ayar kartlarını bulmak için bir anahtar kelime yazın.
 
 Type a map name or choose one from the list.
 == Bir harita adı yazın veya listeden birini seçin.

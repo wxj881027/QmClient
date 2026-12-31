@@ -26,8 +26,8 @@ namespace qm_onboarding
 		TARGET_BROWSER_FILTERS,
 		TARGET_BROWSER_LIST,
 		TARGET_SETTINGS_SIDEBAR,
-		TARGET_SETTINGS_SEARCH,
-		TARGET_SETTINGS_CONTENT,
+		TARGET_SETTINGS_SEARCH_INPUT,
+		TARGET_SETTINGS_SEARCH_RESULTS,
 		TARGET_COUNT,
 	};
 
@@ -65,8 +65,8 @@ namespace qm_onboarding
 	inline constexpr SStepDef SETTINGS_STEPS[] = {
 		{TARGET_NONE, PAGE_SETTINGS, false},
 		{TARGET_SETTINGS_SIDEBAR, PAGE_SETTINGS, false},
-		{TARGET_SETTINGS_SEARCH, PAGE_SETTINGS, false},
-		{TARGET_SETTINGS_CONTENT, PAGE_SETTINGS, false},
+		{TARGET_SETTINGS_SEARCH_INPUT, PAGE_SETTINGS, false},
+		{TARGET_SETTINGS_SEARCH_RESULTS, PAGE_SETTINGS, false},
 		{TARGET_NONE, PAGE_SETTINGS, false},
 	};
 
@@ -166,7 +166,9 @@ namespace qm_onboarding
 
 		void Reset()
 		{
+			const int Serial = m_Serial;
 			*this = SAnimState{};
+			m_Serial = Serial;
 		}
 	};
 

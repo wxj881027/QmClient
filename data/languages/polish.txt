@@ -2390,9 +2390,6 @@ Change zoom
 Change...
 == Zmień…
 
-Changes apply instantly
-== Zmiany działają od razu
-
 Changes how the vote menu looks and how you interact with running votes.
 == Zmienia wygląd menu głosowania i sposób obsługi trwających głosowań.
 
@@ -6464,9 +6461,6 @@ Find CP
 Find QmClient communities and project links
 == Find QmClient communities and project links
 
-Find settings faster
-== Szybsze wyszukiwanie ustawień
-
 Fine-tune improved anti-ping prediction
 == Fine-tune improved anti-ping prediction
 
@@ -8495,6 +8489,9 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == Pionowa pozycja podpowiedzi skoku (procent wysokości ekranu)
 
+Jump to a result
+== Przejdź do wyniku
+
 Jungle theme
 == Dżungla
 
@@ -9559,6 +9556,9 @@ Matched with callable peer
 
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == Rozpoznawane są tylko zaproszenia na czacie publicznym. Po wysłaniu szeptu na końcu nicku nadawcy pojawia się pojedynczy znak „恰”, jeśli jest na niego miejsce. Oba konta mają wspólny czas oczekiwania wynoszący 600 sekund.
+
+Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
+== Pasujące karty ustawień są pogrupowane według modułów poniżej. Kliknij „Przejdź” na karcie, aby wrócić do jej kategorii i podświetlić to ustawienie.
 
 Max attempts for remote console authentication
 == Maksymalna liczba prób uwierzytelnienia konsoli zdalnej
@@ -14273,6 +14273,9 @@ Search results
 Search servers
 == Szukaj serwerów
 
+Search settings
+== Szukaj ustawień
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -17003,9 +17006,6 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == Przełącza między dzienną a nocną wersją motywu sezonowego zależnie od godziny
 
-Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
-== Przełączniki, suwaki i listy rozwijane w kartach działają natychmiast i są zapisywane automatycznie.
-
 Switching
 == Przełączanie
 
@@ -17620,6 +17620,9 @@ The replay list is empty or malformed
 
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == Nazwa skali zależy od kodera (CRF, CQ, QP, ICQ), ale kierunek jest ten sam. ProRes ustala jakość profilem, więc pole jest zablokowane.
+
+The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
+== Wyszukiwanie otwiera tę dedykowaną stronę. Wpisz słowo kluczowe, aby filtrować ustawienia we wszystkich kategoriach; naciśnij Tab, aby przyjąć podpowiedź.
 
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == Wybrany przycisk jest niewidoczny. Czy chcesz go odznaczyć, czy edytować jego widoczność?
@@ -18541,9 +18544,6 @@ Type
 
 Type a folder path
 == Wpisz ścieżkę folderu
-
-Type a keyword to find matching settings cards across every category.
-== Wpisz słowo kluczowe, aby znaleźć pasujące karty ustawień we wszystkich kategoriach.
 
 Type a map name or choose one from the list.
 == Wpisz nazwę mapy lub wybierz ją z listy.

@@ -187,12 +187,11 @@ TEST(QmOnboardingLayout, SettingsTourCoversSidebarSearchAndCardsWithAnchors)
 	const CUIRect Viewport{0.0f, 0.0f, 1280.0f, 720.0f};
 	qm_onboarding::SAnchors Anchors;
 	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SIDEBAR, {Viewport.x + 24.0f, Viewport.y + 60.0f, 220.0f, 600.0f});
-	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SEARCH, {Viewport.x + 36.0f, Viewport.y + 120.0f, 180.0f, 36.0f});
-	Anchors.Set(qm_onboarding::TARGET_SETTINGS_CONTENT, {Viewport.x + 270.0f, Viewport.y + 60.0f, Viewport.w - 300.0f, 600.0f});
+	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT, {Viewport.x + 300.0f, Viewport.y + 120.0f, 600.0f, 44.0f});
+	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS, {Viewport.x + 300.0f, Viewport.y + 200.0f, 700.0f, 420.0f});
 
 	bool SawSidebar = false;
 	bool SawSearch = false;
-	bool SawContent = false;
 	const int StepCount = qm_onboarding::StepCount(qm_onboarding::TOUR_SETTINGS);
 	ASSERT_EQ(StepCount, 5);
 	const qm_onboarding::SStepDef *pSteps = qm_onboarding::TourSteps(qm_onboarding::TOUR_SETTINGS);
@@ -201,8 +200,7 @@ TEST(QmOnboardingLayout, SettingsTourCoversSidebarSearchAndCardsWithAnchors)
 		const qm_onboarding::SStepDef &Def = pSteps[Step];
 		EXPECT_EQ(Def.m_Page, qm_onboarding::PAGE_SETTINGS);
 		SawSidebar = SawSidebar || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SIDEBAR;
-		SawSearch = SawSearch || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH;
-		SawContent = SawContent || Def.m_Target == qm_onboarding::TARGET_SETTINGS_CONTENT;
+		SawSearch = SawSearch || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS;
 		const CUIRect *pTarget = Anchors.Get(Def.m_Target);
 		if(Def.m_Target != qm_onboarding::TARGET_NONE)
 			ASSERT_NE(pTarget, nullptr);
@@ -217,7 +215,6 @@ TEST(QmOnboardingLayout, SettingsTourCoversSidebarSearchAndCardsWithAnchors)
 	}
 	EXPECT_TRUE(SawSidebar);
 	EXPECT_TRUE(SawSearch);
-	EXPECT_TRUE(SawContent);
 }
 
 TEST(QmOnboardingLayout, FlowWalksEveryStepWithAnchorsAndFitsViewport)
@@ -304,6 +301,15 @@ TEST(QmOnboardingLayout, InterpolatedRectsAndDimFollowTransitionAmount)
 		DimArea += Dim.w * Dim.h;
 	}
 	EXPECT_NEAR(DimArea + Middle.w * Middle.h, Viewport.w * Viewport.h, 1.0f);
+
+	qm_onboarding::SAnimState Anim;
+	Anim.m_Serial = 7;
+	Anim.m_Tour = 1;
+	Anim.m_HasLastCard = true;
+	Anim.Reset();
+	EXPECT_EQ(Anim.m_Serial, 7);
+	EXPECT_EQ(Anim.m_Tour, -1);
+	EXPECT_FALSE(Anim.m_HasLastCard);
 }
 
 TEST(QmOnboardingLayout, AnchorsRejectInvalidRectsAndResetCleanly)

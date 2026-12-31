@@ -42,12 +42,12 @@ namespace
 				*ppBody = Localize("Use the sidebar to switch categories, or click the search entry to find a setting by name.");
 				break;
 			case 2:
-				*ppTitle = Localize("Find settings faster");
-				*ppBody = Localize("Type a keyword to find matching settings cards across every category.");
+				*ppTitle = Localize("Search settings");
+				*ppBody = Localize("The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.");
 				break;
 			case 3:
-				*ppTitle = Localize("Changes apply instantly");
-				*ppBody = Localize("Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.");
+				*ppTitle = Localize("Jump to a result");
+				*ppBody = Localize("Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.");
 				break;
 			default:
 				*ppTitle = Localize("Settings tour complete");
@@ -105,12 +105,17 @@ namespace
 		pMenus->SetShowStart(false);
 		if(Def.m_Page == qm_onboarding::PAGE_SETTINGS)
 		{
-			if(g_Config.m_UiPage != CMenus::PAGE_SETTINGS)
-				pMenus->SetMenuPage(CMenus::PAGE_SETTINGS);
+			pMenus->SetShowStart(false);
+			pMenus->SetMenuPage(CMenus::PAGE_SETTINGS);
+			if(Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS)
+				g_Config.m_UiSettingsPage = CMenus::SETTINGS_SEARCH;
+			else if(Step == 0 || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SIDEBAR)
+				g_Config.m_UiSettingsPage = CMenus::SETTINGS_GENERAL;
 			return;
 		}
-		if(g_Config.m_UiPage != CMenus::PAGE_INTERNET)
-			pMenus->SetMenuPage(CMenus::PAGE_INTERNET);
+		pMenus->SetShowStart(false);
+		// 菜单页不一定与 ui_page 同步（例如从设置页重看引导），必须显式切换。
+		pMenus->SetMenuPage(CMenus::PAGE_INTERNET);
 		if(Def.m_Target == qm_onboarding::TARGET_BROWSER_SEARCH)
 			pMenus->RefreshBrowserTab(true);
 		// 0 = 筛选页签；进入筛选步骤时确保右栏停在筛选器而不是信息/好友。

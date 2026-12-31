@@ -2462,9 +2462,6 @@ Change zoom
 Change...
 == 更改…
 
-Changes apply instantly
-== 修改即时生效
-
 Changes how the vote menu looks and how you interact with running votes.
 == 更改投票菜单的外观，以及你参与进行中投票的方式。
 
@@ -6611,9 +6608,6 @@ Find CP
 Find QmClient communities and project links
 == 查找 QmClient 社区和项目链接
 
-Find settings faster
-== 更快找到设置
-
 Fine-tune improved anti-ping prediction
 == 微调改进的抗延迟预测
 
@@ -8693,6 +8687,9 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == 跳跃提示垂直位置（占屏幕高度百分比）
 
+Jump to a result
+== 跳转到搜索结果
+
 Jungle theme
 == 丛林
 
@@ -9793,6 +9790,9 @@ Matched with callable peer
 
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == 只识别公屏邀请。私信发送成功后，若名字还有空间，发送账号会在名字末尾加上「恰」，已有该后缀就不再追加。主号和分身共用 600 秒冷却。
+
+Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
+== 匹配的设置卡片会按模块列在下方。点击卡片上的「定位」即可跳回对应分类，并高亮该设置项。
 
 Max attempts for remote console authentication
 == 远程控制台身份验证的最大尝试次数
@@ -14612,6 +14612,9 @@ Search results
 Search servers
 == 搜索服务器
 
+Search settings
+== 搜索设置
+
 Search settings by title, feature, or keyword
 == 按标题、功能或关键字搜索设置
 
@@ -17381,9 +17384,6 @@ Switched to
 Switches between the daytime and nighttime versions of the seasonal theme
 == 根据早晚自动切换季节主题的白天/夜晚版本
 
-Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.
-== 卡片内的开关、滑条和下拉框都会立即生效并自动保存。
-
 Switching
 == 正在切换
 
@@ -18019,6 +18019,9 @@ The replay list is empty or malformed
 
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == 这套刻度在不同编码器下叫法不同（CRF、CQ、QP、ICQ），但方向一致。ProRes 的画质由 profile 固定，所以这一项不可编辑。
+
+The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
+== 搜索入口会打开这个专用搜索页。输入关键词即可在所有分类中筛选设置；按 Tab 可以接受推荐词。
 
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == 选中的按键在当前可见度下不可见。你想取消选择该按键还是更改它的可见度？
@@ -18955,9 +18958,6 @@ Type
 
 Type a folder path
 == 输入文件夹路径
-
-Type a keyword to find matching settings cards across every category.
-== 输入关键词即可在所有分类中定位匹配的设置卡片。
 
 Type a map name or choose one from the list.
 == 请先填写地图名或从列表中选择。

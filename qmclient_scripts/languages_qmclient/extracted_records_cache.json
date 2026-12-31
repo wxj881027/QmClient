@@ -4002,7 +4002,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2026
+      "line": 2023
     },
     {
       "key": "Alpha value of the envelope.",
@@ -6802,7 +6802,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 219
+      "line": 224
     },
     {
       "key": "Back",
@@ -10046,13 +10046,6 @@
       "line": 914
     },
     {
-      "key": "Changes apply instantly",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "context": "",
-      "line": 49
-    },
-    {
       "key": "Changes how the vote menu looks and how you interact with running votes.",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/QmCardWiki.cpp",
@@ -10232,7 +10225,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2126
+      "line": 2123
     },
     {
       "key": "Chat",
@@ -12521,7 +12514,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 1321
+      "line": 1320
     },
     {
       "key": "Collapse the server browser communities filter card",
@@ -17162,7 +17155,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 1937
+      "line": 1934
     },
     {
       "key": "DDNet contributors and staff credits",
@@ -20137,7 +20130,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 220
+      "line": 225
     },
     {
       "key": "Done",
@@ -25079,7 +25072,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2129
+      "line": 2126
     },
     {
       "key": "Entity layer",
@@ -26157,7 +26150,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 1321
+      "line": 1320
     },
     {
       "key": "Expanded personalization sections (format: stableId=1;stableId2=0;)",
@@ -28216,13 +28209,6 @@
       "source": "src/game/client/QmUi/QmCardRegistry.cpp",
       "context": "",
       "line": 216
-    },
-    {
-      "key": "Find settings faster",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "context": "",
-      "line": 45
     },
     {
       "key": "Fine-tune improved anti-ping prediction",
@@ -30707,7 +30693,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2179
+      "line": 2176
     },
     {
       "key": "General DDNet gameplay display: showing other players and their shadow opacity, plus the default zoom.",
@@ -33738,7 +33724,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2128
+      "line": 2125
     },
     {
       "key": "Hook collisions",
@@ -34326,7 +34312,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2125
+      "line": 2122
     },
     {
       "key": "HUD",
@@ -34424,7 +34410,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2026
+      "line": 2023
     },
     {
       "key": "Hue speed",
@@ -37073,6 +37059,13 @@
       "line": 1162
     },
     {
+      "key": "Jump to a result",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "context": "",
+      "line": 49
+    },
+    {
       "key": "Jump to beginning of animation.",
       "category": "localize_or_localizable",
       "source": "src/game/editor/editor.cpp",
@@ -37826,7 +37819,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2130
+      "line": 2127
     },
     {
       "key": "Laser",
@@ -38729,7 +38722,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2026
+      "line": 2023
     },
     {
       "key": "LibreTranslate API Key",
@@ -41553,6 +41546,13 @@
       "line": 63
     },
     {
+      "key": "Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "context": "",
+      "line": 50
+    },
+    {
       "key": "Max attempts for remote console authentication",
       "category": "indirect",
       "source": "src/engine/shared/config_variables.h",
@@ -43832,7 +43832,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2127
+      "line": 2124
     },
     {
       "key": "Name plate clan line X offset",
@@ -44406,7 +44406,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2180
+      "line": 2177
     },
     {
       "key": "Network object corrections",
@@ -44749,7 +44749,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 220
+      "line": 225
     },
     {
       "key": "Next page in console",
@@ -45582,7 +45582,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
       "context": "",
-      "line": 503
+      "line": 508
     },
     {
       "key": "No matching presets",
@@ -59036,7 +59036,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 1946
+      "line": 1943
     },
     {
       "key": "Restart in x seconds (0 = abort)",
@@ -60016,7 +60016,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 2026
+      "line": 2023
     },
     {
       "key": "Saturation",
@@ -61556,14 +61556,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
       "context": "",
-      "line": 650
+      "line": 655
     },
     {
       "key": "Search",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
       "context": "",
-      "line": 666
+      "line": 671
     },
     {
       "key": "Search and navigate settings",
@@ -61718,6 +61718,13 @@
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
       "line": 75
+    },
+    {
+      "key": "Search settings",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "context": "",
+      "line": 45
     },
     {
       "key": "Search settings by title, feature, or keyword",
@@ -63425,14 +63432,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 1467
+      "line": 1464
     },
     {
       "key": "Settings",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 1472
+      "line": 1469
     },
     {
       "key": "Settings",
@@ -69060,14 +69067,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 219
+      "line": 224
     },
     {
       "key": "Skip guide",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 348
+      "line": 353
     },
     {
       "key": "Skip render frames if waiting for previous frame during update cycle",
@@ -71678,7 +71685,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 218
+      "line": 223
     },
     {
       "key": "Sticky",
@@ -72603,13 +72610,6 @@
       "source": "src/game/client/components/menus.cpp",
       "context": "",
       "line": 6347
-    },
-    {
-      "key": "Switches, sliders and dropdowns inside the cards take effect immediately and are saved automatically.",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "context": "",
-      "line": 50
     },
     {
       "key": "Switching",
@@ -75578,6 +75578,13 @@
       "source": "src/game/client/QmUi/QmWikiDocs.cpp",
       "context": "",
       "line": 39
+    },
+    {
+      "key": "The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "context": "",
+      "line": 46
     },
     {
       "key": "The selected button is not visible. Do you want to deselect it or edit its visibility?",
@@ -79015,13 +79022,6 @@
       "source": "src/game/client/QmUi/cards/QmMediaDirectorySettings.cpp",
       "context": "",
       "line": 629
-    },
-    {
-      "key": "Type a keyword to find matching settings cards across every category.",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "context": "",
-      "line": 46
     },
     {
       "key": "Type a map name or choose one from the list.",
@@ -86021,7 +86021,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/menus_settings.cpp",
       "context": "",
-      "line": 1942
+      "line": 1939
     },
     {
       "key": "You must wait %s seconds before making another vote.",
