@@ -71,8 +71,15 @@ class CGlyphAtlas
 	using TMapAllocator = typename std::allocator_traits<TAllocator>::template rebind_alloc<std::pair<const TSectionKey, TSections>>;
 
 	size_t m_TextureDimension = 0;
+	size_t m_FreeArea = 0;
 	TSections m_vSections;
 	std::unordered_map<TSectionKey, TSections, SSectionKeyHash, SSectionKeyEquals, TMapAllocator> m_SectionsMap;
+
+	static size_t TextureArea(size_t Dimension)
+	{
+		dbg_assert(Dimension == 0 || Dimension <= std::numeric_limits<size_t>::max() / Dimension, "Glyph atlas area overflow");
+		return Dimension * Dimension;
+	}
 
 	void UseSection(TSections &vSource, size_t SourceIndex, size_t Width, size_t Height, int &PosX, int &PosY)
 	{
@@ -124,8 +131,13 @@ class CGlyphAtlas
 
 		// 此后只有平凡对象的移动和预留容量内的写入，不再分配。
 		vSource.erase(vSource.begin() + SourceIndex);
+		// 只计入实际保留的分区，过窄而被丢弃的边条不能用于后续预热。
+		m_FreeArea -= Section.m_W * Section.m_H;
 		for(size_t Index = 0; Index < CutCount; ++Index)
+		{
 			apDestinations[Index]->push_back(aCuts[Index]);
+			m_FreeArea += aCuts[Index].m_W * aCuts[Index].m_H;
+		}
 		PosX = static_cast<int>(Section.m_X);
 		PosY = static_cast<int>(Section.m_Y);
 	}
@@ -137,7 +149,10 @@ public:
 
 	void Clear(size_t TextureDimension)
 	{
+		const size_t Area = TextureArea(TextureDimension);
+		m_vSections.reserve(1);
 		m_TextureDimension = TextureDimension;
+		m_FreeArea = Area;
 		m_vSections.clear();
 		m_vSections.emplace_back(0, 0, m_TextureDimension, m_TextureDimension);
 		m_SectionsMap.clear();
@@ -146,6 +161,11 @@ public:
 	void IncreaseDimension(size_t NewTextureDimension)
 	{
 		dbg_assert(NewTextureDimension == m_TextureDimension * 2, "New atlas dimension must be twice the old one");
+		const size_t AddedArea = TextureArea(NewTextureDimension) - TextureArea(m_TextureDimension);
+		// 一次预留全部新分区，分配失败时保留原尺寸和空闲面积。
+		const size_t Needed = m_vSections.size() + 3;
+		if(Needed > m_vSections.capacity())
+			m_vSections.reserve(std::max(Needed, m_vSections.capacity() * 2));
 		// Create 3 square sections to cover the new area, add the sections
 		// to the beginning of the vector so they are considered last.
 		m_vSections.emplace_back(m_TextureDimension, m_TextureDimension, m_TextureDimension, m_TextureDimension);
@@ -153,6 +173,7 @@ public:
 		m_vSections.emplace_back(0, m_TextureDimension, m_TextureDimension, m_TextureDimension);
 		std::rotate(m_vSections.rbegin(), m_vSections.rbegin() + 3, m_vSections.rend());
 		m_TextureDimension = NewTextureDimension;
+		m_FreeArea += AddedArea;
 	}
 
 	bool Add(size_t Width, size_t Height, int &PosX, int &PosY)
@@ -237,20 +258,8 @@ public:
 		return true;
 	}
 
-	// 后台预热用：统计所有空闲分区面积，预留一部分给接下来必须同步构建的
-	// 可见文本。碎片区面积也计入，因此调用方仍需保留足够大的安全余量。
-	size_t FreeArea() const
-	{
-		size_t Area = 0;
-		for(const SSection &Section : m_vSections)
-			Area += Section.m_W * Section.m_H;
-		for(const auto &Entry : m_SectionsMap)
-		{
-			for(const SSection &Section : Entry.second)
-				Area += Section.m_W * Section.m_H;
-		}
-		return Area;
-	}
+	// 后台逐字形检查可见文本的预留空间，避免每次遍历全部分区和分桶。
+	size_t FreeArea() const { return m_FreeArea; }
 };
 
 #endif

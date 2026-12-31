@@ -3381,8 +3381,75 @@ class CTextRender : public IEngineTextRender
 		vec2 m_PixelOrigin{};
 		ColorRGBA m_Fill{};
 	};
-	// 每桶保留最近两项。列表滚动或播放进度不断改变时，旧文字占用的 GPU 容器有上限。
-	std::array<std::array<std::unique_ptr<SDrawEntry>, 2>, 256> m_aDrawCache{};
+	struct SDrawSlot
+	{
+		std::unique_ptr<SDrawEntry> m_pEntry;
+		uint32_t m_LastFrame = 0;
+		uint16_t m_Tag = 0;
+		bool m_Reused = false;
+		bool m_Building = false;
+	};
+	// 同一列表中重复的名字、分数和规则行距很容易争抢同一位置。先扫每个槽的短标签，
+	// 只有命中候选时才读取游标、文本和容器。总量仍限定在 512 个绘制容器内。
+	struct SDrawBucket
+	{
+		static constexpr unsigned SLOTS = 8;
+		SDrawSlot m_aSlots[SLOTS];
+
+		SDrawSlot *Find(uint16_t Tag, std::string_view Text, const CTextCursor &Input, const STextContainerLayout &Layout, vec2 Origin, ColorRGBA Fill)
+		{
+			for(auto &Slot : m_aSlots)
+			{
+				if(Slot.m_Tag != Tag)
+					continue;
+				const auto &pEntry = Slot.m_pEntry;
+				if(!Slot.m_Building && pEntry && pEntry->m_Container.Valid() && pEntry->m_Layout == Layout &&
+					pEntry->m_PixelOrigin == Origin && pEntry->m_Fill == Fill && pEntry->m_Text == Text && pEntry->m_Input == Input)
+					return &Slot;
+			}
+			return nullptr;
+		}
+	};
+	std::array<SDrawBucket, 64> m_aDrawCache{};
+	uint32_t m_DrawCacheFrame = 0;
+
+	SDrawSlot *ChooseDrawSlot(SDrawBucket &First, SDrawBucket &Second)
+	{
+		SDrawSlot *pFree = nullptr;
+		SDrawSlot *pOldest = nullptr;
+		SDrawSlot *pNew = nullptr;
+		unsigned MostFree = 0;
+		for(auto *pBucket : {&First, &Second})
+		{
+			unsigned Free = 0;
+			SDrawSlot *pAvailable = nullptr;
+			for(auto &Slot : pBucket->m_aSlots)
+			{
+				if(Slot.m_Building)
+					continue;
+				if(!Slot.m_pEntry || !Slot.m_pEntry->m_Container.Valid())
+				{
+					++Free;
+					if(!pAvailable)
+						pAvailable = &Slot;
+					continue;
+				}
+				if(!pOldest || m_DrawCacheFrame - Slot.m_LastFrame > m_DrawCacheFrame - pOldest->m_LastFrame)
+					pOldest = &Slot;
+				if(!Slot.m_Reused && (!pNew || m_DrawCacheFrame - Slot.m_LastFrame < m_DrawCacheFrame - pNew->m_LastFrame))
+					pNew = &Slot;
+			}
+			if(Free > MostFree)
+			{
+				MostFree = Free;
+				pFree = pAvailable;
+			}
+		}
+		// 列表超过容量时，新出现且未复用的项先互相竞争，保住上一帧刚画过的稳定行。
+		if(pFree || !pOldest)
+			return pFree;
+		return pNew && m_DrawCacheFrame - pOldest->m_LastFrame <= 1 ? pNew : pOldest;
+	}
 
 	// TextWidth、TextBoundingBox 和从头开始的非交互 TextEx 共享排版结果。
 	// 仅保留游标会写回的量和图集内的冷字形依赖，不缓存调用方的指针、颜色数组或选区。
@@ -3470,8 +3537,8 @@ class CTextRender : public IEngineTextRender
 		// 字重和字体角色切换不一定重建设备。及时归还旧图集对应的容器，
 		// 保留同一帧已生成的新字形。GPU 删除失败时仍走原来的帧末重试。
 		for(auto &Bucket : m_aDrawCache)
-			for(auto &pEntry : Bucket)
-				if(pEntry && !pEntry->m_Container.Valid())
+			for(auto &Slot : Bucket.m_aSlots)
+				if(auto &pEntry = Slot.m_pEntry; !Slot.m_Building && pEntry && !pEntry->m_Container.Valid())
 				{
 					ReleaseTemporaryTextContainer(pEntry->m_Container);
 					pEntry.reset();
@@ -3494,8 +3561,8 @@ class CTextRender : public IEngineTextRender
 			for(auto &Entry : Bucket.m_aEntries)
 				Entry.Clear();
 		for(auto &Bucket : m_aDrawCache)
-			for(auto &pEntry : Bucket)
-				if(pEntry)
+			for(auto &Slot : Bucket.m_aSlots)
+				if(auto &pEntry = Slot.m_pEntry; !Slot.m_Building && pEntry)
 				{
 					ReleaseTemporaryTextContainer(pEntry->m_Container);
 					pEntry.reset();
@@ -4001,6 +4068,7 @@ class CTextRender : public IEngineTextRender
 	// 用于定位"进服后前几下卡顿"这类单帧文本渲染尖峰。
 	void QmTextFrameEnd() override
 	{
+		++m_DrawCacheFrame;
 		if(m_pGlyphMap == nullptr)
 			return;
 		if(!m_QmGlyphWorkerStateLogged)
@@ -5752,7 +5820,7 @@ public:
 		Value ^= static_cast<uint32_t>(Cursor.m_MaxLines) * 31u + static_cast<uint32_t>(Cursor.m_CalculateVisualBoundingBox);
 		Value ^= Value >> 16;
 		Value *= 0x9e3779b9u;
-		return std::hash<std::string_view>{}(Text) ^ (Value >> 24);
+		return std::hash<std::string_view>{}(Text) ^ std::rotr(Value, 24);
 	}
 
 	void MeasureText(CTextCursor &Cursor, std::string_view Text)
@@ -5840,23 +5908,32 @@ public:
 		const unsigned Flags = Layout.m_RenderFlags;
 		// 此缓存直接绘制绝对坐标；即使投影尺度相同，原点变化也可能改变像素相位。
 		const vec2 Origin = (Flags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0 ? vec2{} : View.m_Origin;
-		const size_t Hash = LayoutHash(Text, *pCursor, Flags, m_FontPreset);
-		auto &Bucket = m_aDrawCache[Hash % m_aDrawCache.size()];
-		for(auto &pEntry : Bucket)
+		uint64_t Hash = LayoutHash(Text, *pCursor, Flags, m_FontPreset);
+		Hash ^= Hash >> 32;
+		Hash *= 0x9e3779b97f4a7c15ULL;
+		Hash ^= Hash >> 32;
+		const uint16_t Tag = static_cast<uint16_t>(Hash >> 16);
+		static_assert(std::has_single_bit(std::tuple_size_v<decltype(m_aDrawCache)>));
+		const size_t First = Hash % m_aDrawCache.size();
+		const size_t Second = First ^ (1u | ((Hash >> 6) % m_aDrawCache.size()));
+		for(const size_t Bucket : {First, Second})
 		{
-			if(pEntry && pEntry->m_Container.Valid() &&
-				pEntry->m_Layout == Layout && pEntry->m_PixelOrigin == Origin &&
-				pEntry->m_Fill == m_Color && pEntry->m_Text == Text && pEntry->m_Input == *pCursor)
+			if(auto *pSlot = m_aDrawCache[Bucket].Find(Tag, Text, *pCursor, Layout, Origin, m_Color))
 			{
-				pEntry->m_Output.Apply(*pCursor);
-				pEntry.swap(Bucket.front());
-				return &Bucket.front()->m_Container;
+				pSlot->m_pEntry->m_Output.Apply(*pCursor);
+				pSlot->m_LastFrame = m_DrawCacheFrame;
+				pSlot->m_Reused = true;
+				return &pSlot->m_pEntry->m_Container;
 			}
 		}
 
-		auto &pEntry = Bucket.back();
+		auto *pSlot = ChooseDrawSlot(m_aDrawCache[First], m_aDrawCache[Second]);
+		if(!pSlot)
+			return nullptr;
+		auto &pEntry = pSlot->m_pEntry;
 		if(!pEntry)
 			pEntry = std::make_unique<SDrawEntry>();
+		pSlot->m_Building = true;
 		const unsigned PreviousFlags = m_RenderFlags;
 		try
 		{
@@ -5874,10 +5951,14 @@ public:
 		{
 			m_RenderFlags = PreviousFlags;
 			ReleaseTemporaryTextContainer(pEntry->m_Container);
+			pSlot->m_Building = false;
 			throw;
 		}
-		pEntry.swap(Bucket.front());
-		return &Bucket.front()->m_Container;
+		pSlot->m_Building = false;
+		pSlot->m_LastFrame = m_DrawCacheFrame;
+		pSlot->m_Reused = false;
+		pSlot->m_Tag = Tag;
+		return &pEntry->m_Container;
 	}
 
 	void TextEx(CTextCursor *pCursor, const char *pText, int Length = -1) override
