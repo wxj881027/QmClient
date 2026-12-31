@@ -57,6 +57,23 @@ vec2 QmNinjaMuzzleMotion(const CNetObj_Character &RenderPrev, const CNetObj_Char
 	return vec2(pCur->m_X, pCur->m_Y) - vec2(pPrev->m_X, pPrev->m_Y);
 }
 
+// 钩子和弹道始终使用原始样本。只有眨眼或冻结切刀改变外观时，实体和残影才共用一份临时副本。
+struct SQmTeeRenderAppearance
+{
+	int m_Weapon;
+	int m_Emote;
+
+	const CNetObj_Character &Resolve(const CNetObj_Character &Current, CNetObj_Character &Scratch) const
+	{
+		if(Current.m_Weapon == m_Weapon && Current.m_Emote == m_Emote)
+			return Current;
+		Scratch = Current;
+		Scratch.m_Weapon = m_Weapon;
+		Scratch.m_Emote = m_Emote;
+		return Scratch;
+	}
+};
+
 // 每帧重新绑定借用的皮肤。冻结和换色首次需要修改时再复制，
 // 同一角色叠加多种效果时沿用这份副本，不回写玩家或换肤前的皮肤。
 class CQmTeeRenderOverride
@@ -119,7 +136,7 @@ class CPlayers : public CComponent
 	struct SPreparedPlayer
 	{
 		uint64_t m_Frame = 0;
-		CNetObj_Character m_Current;
+		SQmTeeRenderAppearance m_Current{};
 		CClientSceneTime::SAttack m_Attack{};
 		CQmTeeRenderOverride m_Appearance;
 		CQmVolleyBallRotation m_BallRotation;

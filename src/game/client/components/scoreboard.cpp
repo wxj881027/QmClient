@@ -1553,10 +1553,14 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	const float IconSpacing = ResolveScoreboardTeamLabelLayout(0.0f, 0.0f, LineHeight, Spacing, TeamFontSize, TeamModeIconSize, true).m_RowSpacing;
 	auto &Layout = m_aColumnLayouts[State.m_NextColumn++];
 	const bool LayoutChanged = Layout.Prepare(Plan, Team, FirstRow, EndRow, {Scoreboard.y, LineHeight, Spacing, LabelSpacing, IconSpacing, TeamBottomPadding});
+	if(!Layout.Bands().empty())
 	{
 		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
+		const float PixelSize = Scroll ? Ui()->PixelSize() : 0.0f;
 		for(const auto &Band : Layout.Bands())
 		{
+			if(Scroll && !QmScoreboardTeamBandVisible(RowsViewport, Band.m_Y, Band.m_Y + Band.m_Height, PixelSize))
+				continue;
 			const int DDTeam = Band.m_Team;
 			const auto Surface = QmScoreboardTeamBandSurface(Band.m_Previous, Band.m_Next, LineHeight);
 			const ColorRGBA Color = ScoreboardDecorationColor(GameClient()->GetDDTeamColor(DDTeam).WithAlpha(0.5f * ContentAlpha));

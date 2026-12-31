@@ -115,6 +115,47 @@ TEST(PlayerRenderPose, SittingAndInAirKeepSeparateSwingPhasesAndFeet)
 	ExpectPose(Pose.Sample(Player, 0.f, 1.f, false, false, false, 0.f), *CAnimState::GetIdle());
 }
 
+TEST(TeeRenderAppearance, UnchangedWeaponAndEmoteBorrowTheCurrentCharacter)
+{
+	CNetObj_Character Current{};
+	Current.m_Weapon = WEAPON_GUN;
+	Current.m_Emote = EMOTE_NORMAL;
+	CNetObj_Character Scratch{};
+	Scratch.m_X = 123;
+	const SQmTeeRenderAppearance Appearance{Current.m_Weapon, Current.m_Emote};
+	EXPECT_EQ(&Appearance.Resolve(Current, Scratch), &Current);
+	EXPECT_EQ(Scratch.m_X, 123);
+}
+
+TEST(TeeRenderAppearance, FrozenKatanaAndBlinkLeaveTheSourceAndOtherFieldsUntouched)
+{
+	CNetObj_Character Current{};
+	Current.m_Weapon = WEAPON_HAMMER;
+	Current.m_Emote = EMOTE_HAPPY;
+	Current.m_AttackTick = 72;
+	Current.m_Angle = 48;
+	Current.m_HookedPlayer = 5;
+	CNetObj_Character Scratch{};
+	constexpr SQmTeeRenderAppearance aAppearances[] = {
+		{WEAPON_HAMMER, EMOTE_BLINK},
+		{WEAPON_NINJA, EMOTE_HAPPY},
+		{WEAPON_NINJA, EMOTE_BLINK},
+	};
+	for(const auto &Appearance : aAppearances)
+	{
+		SCOPED_TRACE(::testing::Message() << "weapon=" << Appearance.m_Weapon << " emote=" << Appearance.m_Emote);
+		const auto &Tee = Appearance.Resolve(Current, Scratch);
+		EXPECT_EQ(&Tee, &Scratch);
+		EXPECT_EQ(Tee.m_Weapon, Appearance.m_Weapon);
+		EXPECT_EQ(Tee.m_Emote, Appearance.m_Emote);
+		EXPECT_EQ(Tee.m_AttackTick, 72);
+		EXPECT_EQ(Tee.m_Angle, 48);
+		EXPECT_EQ(Tee.m_HookedPlayer, 5);
+		EXPECT_EQ(Current.m_Weapon, WEAPON_HAMMER);
+		EXPECT_EQ(Current.m_Emote, EMOTE_HAPPY);
+	}
+}
+
 TEST(TeeRenderOverride, UnchangedAppearanceBorrowsOnlyTheCurrentPlayersSkin)
 {
 	CQmTeeRenderOverride Tee;

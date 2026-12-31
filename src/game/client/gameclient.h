@@ -145,6 +145,7 @@
 #include "components/qmclient/qm_hook_coll_candidates.h"
 #include "components/qmclient/qm_hook_coll_spatial_index.h"
 #include "components/qmclient/qmclient.h"
+#include "components/qmclient/qmclient_utils.h"
 #include "components/qmclient/rank_ghost.h"
 #include "components/qmclient/render_helpers_component.h"
 #include "components/qmclient/replay_session.h"
@@ -1559,17 +1560,14 @@ private:
 	CCharOrder m_CharOrder;
 	int m_aSwitchStateTeam[NUM_DUMMIES];
 	CQmAutoTeamLockState m_AutoTeamLock;
-	int64_t m_aQ1menGSyncMarkUntil[MAX_CLIENTS] = {0};
+	CQmClientBrandLookup m_ClientBrandLookup;
 	bool m_aQ1menGSyncFootParticlesEnabled[MAX_CLIENTS] = {false};
 	bool m_aQ1menGSyncRemoteParticlesEnabled[MAX_CLIENTS] = {false};
-	EClientBrand m_aQ1menGSyncClientBrands[MAX_CLIENTS] = {};
 	char m_aaQ1menGSyncQid[MAX_CLIENTS][33] = {{0}};
 	int64_t m_aQmVoiceSyncMarkUntil[MAX_CLIENTS] = {0};
 	int64_t m_aQmDeveloperMarkUntil[MAX_CLIENTS] = {0};
 	bool m_aQmDeveloperRainbow[MAX_CLIENTS] = {false};
 	char m_aaQmDeveloperMarkName[MAX_CLIENTS][MAX_NAME_LENGTH] = {{0}};
-	char m_aaClientBrandNames[MAX_CLIENTS][MAX_NAME_LENGTH] = {};
-	EClientBrand m_aClientBrands[MAX_CLIENTS] = {};
 
 	void LoadMapSettings();
 	CMapBugs m_MapBugs;

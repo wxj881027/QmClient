@@ -1223,8 +1223,8 @@ void CPlayers::RenderPlayer(const SPlayerDraw &Draw, EQmPlayerView View, vec2 Po
 		return STeeDrawInfo::Player(*Tee.Get(), (Player.m_Jumped & 2) == 0, Pose.Sitting(), Local);
 	};
 
-	if(!Ghost && GameClient()->m_QmWeaponTrajectory.IsVisible() &&
-		QmWeaponTrajectoryNinjaEnabled(Player.m_Weapon, g_Config.m_QmWeaponTrajectoryNinja != 0, Local))
+	if(!Ghost && QmWeaponTrajectoryNinjaEnabled(Player.m_Weapon, g_Config.m_QmWeaponTrajectoryNinja != 0, Local) &&
+		GameClient()->m_QmWeaponTrajectory.IsVisible())
 	{
 		vec2 NinjaEndPosition;
 		if(GameClient()->m_QmWeaponTrajectory.PredictNinjaEndPosition(Position, Direction, NinjaEndPosition))
@@ -1503,14 +1503,13 @@ CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 	Result.m_Appearance.SetSource(&ClientData.m_RenderInfo);
 	int Flags = 0;
 	const auto &Character = ClientData.RenderFrame();
-	Result.m_Current = Character.m_Cur;
+	Result.m_Current = {Character.m_Cur.m_Weapon, Character.m_Cur.m_Emote};
 	const auto PracticeTime = PracticeAttackTime(i);
 	Result.m_Attack = PracticeTime ? CClientSceneTime::SAttack{*PracticeTime, *PracticeTime, true} :
-					 GameClient()->Scene().Attack(i, Result.m_Current.m_AttackTick);
-	if(GameClient()->m_Emoticon.ShouldRenderLocalBlink(i))
-		Result.m_Current.m_Emote = EMOTE_BLINK;
-
+					 GameClient()->Scene().Attack(i, Character.m_Cur.m_AttackTick);
 	const bool Local = i == GameClient()->m_aLocalIds[0] || i == GameClient()->m_aLocalIds[1];
+	if(Local && GameClient()->m_Emoticon.ShouldRenderLocalBlink(i))
+		Result.m_Current.m_Emote = EMOTE_BLINK;
 	const bool Rescued = Character.m_RescueWeapon >= 0;
 	if(Rescued && Result.m_Current.m_Weapon == WEAPON_NINJA)
 		Result.m_Current.m_Weapon = Character.m_RescueWeapon;
@@ -1655,9 +1654,11 @@ void CPlayers::RenderView(const CScreenRect &ScreenRect)
 
 		// 只有需要身体或武器时才取样动作。快速练习的小窗可能使用另一插值时刻。
 		const float Intra = GameClient()->CharacterIntraTick(ClientId);
+		CNetObj_Character Scratch;
+		const auto &Current = Prepared.m_Current.Resolve(Frame.m_Cur, Scratch);
 		if(!Prepared.m_Motion || Prepared.m_Motion->m_Intra != Intra)
-			Prepared.m_Motion = SampleMotion(ClientId, Frame.m_Prev, Prepared.m_Current, Intra);
-		const SPlayerDraw Draw{ClientId, Frame.m_Prev, Prepared.m_Current, pInfo, Prepared.m_Attack, *Prepared.m_Motion, &m_aMuzzles[ClientId]};
+			Prepared.m_Motion = SampleMotion(ClientId, Frame.m_Prev, Current, Intra);
+		const SPlayerDraw Draw{ClientId, Frame.m_Prev, Current, pInfo, Prepared.m_Attack, *Prepared.m_Motion, &m_aMuzzles[ClientId]};
 		if(DrawGhost && !pGhost->m_Circle)
 			RenderPlayer(Draw, EQmPlayerView::GHOST, pGhost->m_Position, pGhost->m_Alpha);
 		if(DrawBody)
