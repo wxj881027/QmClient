@@ -243,6 +243,7 @@ endif()
 option(FUSE_LD "Linker to use" OFF)
 option(SECURITY_COMPILER_FLAGS "Whether to set security-relevant compiler flags like -D_FORTIFY_SOURCE=3 and -fstack-protector-strong" ON)
 option(QM_DISABLE_PARALLEL_COMPILE "Disable /MP for compiler warnings-sensitive gates" OFF)
+option(QM_SHARE_TEST_OBJECTS "Share selected client objects with desktop C++ tests" OFF)
 option(QM_MSVC_USE_EMBEDDED_DEBUG_INFO "Use embedded MSVC debug information instead of per-target PDB files" OFF)
 option(QM_MSVC_OPTIMIZE_GLOBAL_DATA "Enable MSVC global data optimization in optimized builds" ON)
 option(QM_MSVC_ANALYZE "Enable MSVC /analyze static analysis (Windows only)" OFF)
@@ -3443,6 +3444,33 @@ endif()
 # CLIENT
 ########################################################################
 
+# 只收录四个目标均使用、且不依赖测试专属宏的实现。BACKEND_NO_SDL、
+# DDNET_TEST_SOURCE_DIR 等会改变实现的源文件必须继续由各目标单独编译。
+set(QM_CLIENT_TEST_COMMON
+  src/engine/client/sqlite.cpp
+  src/game/client/QmUi/QmAnimationBackend.cpp
+  src/game/client/QmUi/QmCardOrderModel.cpp
+  src/game/client/QmUi/QmCardRegistry.cpp
+  src/game/client/QmUi/QmLineInputMotion.cpp
+  src/game/client/QmUi/QmModuleLayoutAdapter.cpp
+  src/game/client/QmUi/QmTree.cpp
+  src/game/client/QmUi/QmWikiDocs.cpp
+  src/game/client/QmUi/QmWikiMarkdown.cpp
+  src/game/client/QmUi/SettingsCardCollapseState.cpp
+  src/game/client/QmUi/SettingsCardSearch.cpp
+  src/game/client/QmUi/cards/QmCardCatalogIds.cpp
+  src/game/client/QmUi/cards/QmCardCatalogSearch.cpp
+  src/game/client/components/qmclient/axiom_scores_data.cpp
+  src/game/client/components/qmclient/bind_editor.cpp
+  src/game/client/components/qmclient/map_difficulty_catalog.cpp
+  src/game/client/components/qmclient/music_lyrics/music_lyrics_krc.cpp
+  src/game/client/components/qmclient/music_lyrics/music_lyrics_qrc.cpp
+  src/game/client/components/qmclient/music_lyrics/qm_soda_lyric_file.cpp
+  src/game/client/components/qmclient/netease/netease_lyric_parser.cpp
+  src/game/client/components/qmclient/search_answers.cpp
+  src/game/client/components/qmclient/warlist_model.cpp
+)
+
 if(CLIENT)
   # Sources
   set_src(STEAMAPI_SRC GLOB_RECURSE src/steam
@@ -5054,6 +5082,29 @@ if(CLIENT)
   else()
     set(CLIENT_ICON)
     set(CLIENT_MANIFEST)
+  endif()
+
+  if(QM_SHARE_TEST_OBJECTS AND SERVER AND QM_GTEST_LIBRARIES AND TARGET_OS MATCHES "^(windows|linux|mac)$")
+    # set_src 给客户端登记的是绝对路径，测试清单使用相对路径。
+    foreach(source IN LISTS QM_CLIENT_TEST_COMMON)
+      if(NOT "${PROJECT_SOURCE_DIR}/${source}" IN_LIST CLIENT_SRC)
+        message(FATAL_ERROR "Shared test source is missing from game-client: ${source}")
+      endif()
+      list(REMOVE_ITEM CLIENT_SRC "${PROJECT_SOURCE_DIR}/${source}")
+    endforeach()
+    add_library(qm-client-test-common OBJECT ${QM_CLIENT_TEST_COMMON}
+      src/generated/client_data.h
+      src/generated/client_data7.h
+    )
+    add_dependencies(qm-client-test-common generate_protocol generate_content_types)
+    # TARGETS_OWN 统一追加链接参数时使用无关键字形式，同一目标须保持一致。
+    target_link_libraries(qm-client-test-common game-client-common)
+    if(MSVC)
+      target_compile_options(qm-client-test-common PRIVATE /bigobj)
+    endif()
+    list(APPEND TARGETS_OWN qm-client-test-common)
+    set(QM_CLIENT_TEST_COMMON $<TARGET_OBJECTS:qm-client-test-common>)
+    list(APPEND CLIENT_SRC ${QM_CLIENT_TEST_COMMON})
   endif()
 
   # Target
@@ -7035,7 +7086,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/skin.cpp
     src/game/client/components/tclient/map_history.cpp
     src/game/client/components/tclient/bg_draw_file.cpp
-    src/game/client/components/qmclient/warlist_model.cpp
+    ${QM_CLIENT_TEST_COMMON}
     src/game/client/components/qmclient/pose_file.cpp
     src/game/client/components/qmclient/pose_scene.cpp
     src/game/client/components/tclient/swap_countdown_message.cpp
@@ -7058,7 +7109,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/scripting/impl.cpp
     src/game/client/components/qmclient/config_package.cpp
     src/game/client/components/qmclient/friend_code.cpp
-    src/game/client/components/qmclient/search_answers.cpp
     src/game/client/components/qmclient/settings_global_search_cache.cpp
     src/game/client/components/jump_hint_utils.cpp
     src/game/client/render_tee_geometry.cpp
@@ -7070,34 +7120,22 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/QmUi/UiSurface.cpp
     src/test/support/ui_rect_test_helpers.cpp
     src/game/client/QmUi/QmAnim.cpp
-    src/game/client/QmUi/QmAnimationBackend.cpp
     src/game/client/QmUi/QmAnimResolve.cpp
-    src/game/client/QmUi/QmLineInputMotion.cpp
     src/game/client/components/message_gradient.cpp
     src/game/client/QmUi/QmLayout.cpp
     src/game/client/QmUi/QmUiPerf.cpp
     src/game/client/QmUi/UiFormLogic.cpp
     src/game/client/QmUi/UiDiscreteSliderLogic.cpp
-    src/game/client/QmUi/QmCardOrderModel.cpp
     src/game/client/QmUi/QmDropdown.cpp
     src/game/client/QmUi/QmScroll.cpp
     src/game/client/QmUi/QmImageView.cpp
-    src/game/client/QmUi/QmTree.cpp
-    src/game/client/QmUi/QmCardRegistry.cpp
-    src/game/client/QmUi/SettingsCardSearch.cpp
     src/game/client/QmUi/QmCardWiki.cpp
-    src/game/client/QmUi/QmWikiDocs.cpp
     src/game/client/QmUi/QmWikiEditor.cpp
-    src/game/client/QmUi/QmWikiMarkdown.cpp
     src/game/client/QmUi/QmWikiStore.cpp
-    src/game/client/QmUi/cards/QmCardCatalogIds.cpp
-    src/game/client/QmUi/cards/QmCardCatalogSearch.cpp
     src/game/client/components/qmclient/media_drives.cpp
     src/game/client/components/qmclient/media_migration.cpp
     src/game/client/QmUi/SettingsCardDeckLogic.cpp
-    src/game/client/QmUi/SettingsCardCollapseState.cpp
     src/game/client/QmUi/SettingsCardWidthState.cpp
-    src/game/client/QmUi/QmModuleLayoutAdapter.cpp
     src/game/client/QmUi/SettingsCardGeometry.cpp
     src/game/client/components/assets_resource_registry.cpp
     src/game/client/components/binds_deepfly_mode.cpp
@@ -7108,14 +7146,12 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/QmUi/QmFinishSummaryCover.cpp
     src/game/client/components/qmclient/map_cover_art.cpp
     src/game/client/components/qmclient/map_covers.cpp
-    src/game/client/components/qmclient/map_difficulty_catalog.cpp
     src/game/client/components/qmclient/map_image_decode_job.cpp
     src/game/client/components/qmclient/vote_map_library.cpp
     src/game/client/components/qmclient/vote_map_loader.cpp
     src/game/client/components/qmclient/workshop_texture_catalog.cpp
     src/game/client/components/qmclient/hammer_hit_detection.cpp
     src/game/client/components/qmclient/axiom_scores.cpp
-    src/game/client/components/qmclient/axiom_scores_data.cpp
     src/game/client/components/qmclient/bestclient_detection.cpp
     src/game/client/components/qmclient/finish_summary_data.cpp
     src/game/client/components/qmclient/friend_last_seen_data.cpp
@@ -7133,9 +7169,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/support/datafile_wire_fixture.h
     src/game/client/components/qmclient/monitoring/monitoring_device_perf.cpp
     src/game/client/components/qmclient/stutter_capture.cpp
-    src/game/client/components/qmclient/music_lyrics/music_lyrics_krc.cpp
-    src/game/client/components/qmclient/music_lyrics/music_lyrics_qrc.cpp
-    src/game/client/components/qmclient/music_lyrics/qm_soda_lyric_file.cpp
     src/game/client/components/qmclient/music_lyrics/qm_lxmusic_parser.cpp
     src/game/client/components/qmclient/music_lyrics/qm_lxmusic_config.cpp
     src/qm/hooks/soda/qm_soda_protocol.cpp
@@ -7147,7 +7180,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/music_lyrics/qm_spotify_parser.cpp
     src/qm/music/qm_music_publication.cpp
     src/game/client/components/qmclient/netease_hook/qm_netease_lyrics_channel.cpp
-    src/game/client/components/qmclient/netease/netease_lyric_parser.cpp
     src/qm/hooks/netease/qm_netease_frontend_bridge.cpp
     src/test/support/qm_netease_bridge_operations.h
     src/game/client/components/qmclient/netease/netease_lyric_state.cpp
@@ -7158,7 +7190,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/qm/music/qm_kugou_protocol.h
     src/qm/music/qm_qqmusic_protocol.h
     src/game/client/components/qmclient/modes.cpp
-    src/game/client/components/qmclient/bind_editor.cpp
     src/game/client/components/qmclient/bind_keyboard_layouts.cpp
     src/game/client/components/qmclient/bind_mouse_diagram.cpp
     src/game/client/components/qmclient/bind_workshop.cpp
@@ -7215,7 +7246,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/engine/client/serverbrowser_http.h
     src/engine/client/serverbrowser_ping_cache.cpp
     src/engine/client/serverbrowser_ping_cache.h
-    src/engine/client/sqlite.cpp
   )
   # Windows 专用：bootstrap 无跨平台实现（winsock2/CreateFileW），仅 Windows 编入 testrunner
   if(TARGET_OS STREQUAL "windows")
@@ -7612,10 +7642,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
       src/test/integration/engine/recent_glyph_file_test.cpp
       src/test/integration/client/map_difficulty_catalog_file_test.cpp
       src/test/integration/client/map_difficulty_axiom_file_test.cpp
-      src/game/client/components/qmclient/map_difficulty_catalog.cpp
-      src/game/client/components/qmclient/axiom_scores_data.cpp
+      ${QM_CLIENT_TEST_COMMON}
 src/game/client/components/settings_runtime_cache.cpp
-      src/engine/client/sqlite.cpp
       src/test/integration/qmclient/client/qm_text_temporary_lifetime_test.cpp
       src/test/integration/qmclient/client/qm_text_unbuffered_passes_test.cpp
       src/test/integration/qmclient/client/qm_mod_weapon_text_test.cpp
@@ -7731,15 +7759,11 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/components/qmclient/map_cover_art.cpp
       src/game/client/components/qmclient/music_lyrics/music_lyrics_community.cpp
       src/game/client/components/qmclient/music_lyrics/music_lyrics_community_format.cpp
-      src/game/client/components/qmclient/music_lyrics/music_lyrics_krc.cpp
-      src/game/client/components/qmclient/music_lyrics/music_lyrics_qrc.cpp
       src/game/client/components/qmclient/music_lyrics/qm_soda_hook_provider.cpp
-      src/game/client/components/qmclient/music_lyrics/qm_soda_lyric_file.cpp
       src/qm/music/qm_music_publication.cpp
       src/qm/hooks/soda/qm_soda_protocol.cpp
       src/game/client/components/qmclient/music_lyrics/music_world_lyrics.cpp
       src/game/client/components/qmclient/netease_hook/qm_netease_hook_protocol.cpp
-      src/game/client/components/qmclient/netease/netease_lyric_parser.cpp
       src/game/client/components/qmclient/netease/netease_lyric_state.cpp
       src/game/client/components/qmclient/netease/netease_lyric_timeline.cpp
       src/game/client/components/qmclient/netease_hook/qm_netease_lyrics_channel.cpp
@@ -7765,19 +7789,14 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/ui_rect.cpp
       src/game/client/ui_listbox.cpp
       src/game/client/ui_scrollregion.cpp
-      src/game/client/components/qmclient/warlist_model.cpp
       src/game/client/components/qmclient/qm_map_upload.cpp
-      src/game/client/components/qmclient/bind_editor.cpp
       src/game/client/QmUi/UiTextCaret.cpp
       src/game/client/QmUi/SettingsCardGeometry.cpp
       src/game/client/QmUi/SettingsCard.cpp
       src/game/client/QmUi/SettingsCardDeck.cpp
       src/game/client/QmUi/SettingsCardDeckLogic.cpp
       src/game/client/QmUi/SettingsCardInfo.cpp
-      src/game/client/QmUi/SettingsCardCollapseState.cpp
       src/game/client/QmUi/SettingsCardWidthState.cpp
-      src/game/client/QmUi/QmModuleLayoutAdapter.cpp
-      src/game/client/QmUi/QmLineInputMotion.cpp
       src/test/unit/qmclient/ui/qm_entry_list_editor_test.cpp
       src/test/unit/qmclient/settings/qm_general_card_layout_test.cpp
       src/game/client/QmUi/QmTextSwap.cpp
@@ -7790,16 +7809,9 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/QmIconSwap.cpp
       src/game/client/QmUi/UiFormLogic.cpp
       src/game/client/QmUi/QmAnim.cpp
-      src/game/client/QmUi/QmAnimationBackend.cpp
       src/game/client/QmUi/QmAnimResolve.cpp
-      src/game/client/QmUi/QmCardOrderModel.cpp
-      src/game/client/QmUi/QmCardRegistry.cpp
-      src/game/client/QmUi/SettingsCardSearch.cpp
       src/game/client/QmUi/QmCardWiki.cpp
-      src/game/client/QmUi/cards/QmCardCatalogIds.cpp
-      src/game/client/QmUi/cards/QmCardCatalogSearch.cpp
       src/game/client/QmUi/cards/QmSearchAnswerCard.cpp
-      src/game/client/components/qmclient/search_answers.cpp
       src/game/client/QmUi/QmCardWikiPanel.cpp
       src/game/client/QmUi/QmFinishSummary.cpp
       src/game/client/QmUi/QmFinishSummarySurface.cpp
@@ -7813,15 +7825,12 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/QmUi/QmChatBubble.cpp
       src/game/client/QmUi/QmCloudBubble.cpp
       src/game/client/QmUi/QmPopconfirm.cpp
-      src/game/client/QmUi/QmWikiDocs.cpp
       src/game/client/QmUi/QmWikiEditor.cpp
-      src/game/client/QmUi/QmWikiMarkdown.cpp
       src/game/client/QmUi/QmWikiMarkdownRender.cpp
       src/game/client/QmUi/QmWikiMedia.cpp
       src/game/client/QmUi/QmWikiStore.cpp
       src/game/client/QmUi/QmDropdown.cpp
       src/game/client/QmUi/QmScroll.cpp
-      src/game/client/QmUi/QmTree.cpp
       src/game/client/QmUi/QmUiPerf.cpp
       $<TARGET_OBJECTS:engine-gfx>
       $<TARGET_OBJECTS:engine-shared>
@@ -7993,22 +8002,17 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/components/qmclient/music_lyrics/qm_spotify_token.cpp
       src/game/client/components/qmclient/music_lyrics/qm_spotify_crypto.cpp
       src/game/client/components/qmclient/music_lyrics/qm_spotify_parser.cpp
-      src/game/client/components/qmclient/netease/netease_lyric_parser.cpp
-      src/game/client/components/qmclient/music_lyrics/qm_soda_lyric_file.cpp
-      src/game/client/components/qmclient/music_lyrics/music_lyrics_krc.cpp
-      src/game/client/components/qmclient/music_lyrics/music_lyrics_qrc.cpp
+      ${QM_CLIENT_TEST_COMMON}
       src/test/integration/qmclient/client/qm_race_start_map_index_scan_test.cpp
       src/test/integration/qmclient/client/qm_gores_drown_observation_test.cpp
       src/test/integration/qmclient/client/qm_map_history_rows_allocation_test.cpp
       src/game/client/components/tclient/map_history.cpp
       src/test/unit/qmclient/client/qm_bg_draw_publication_test.cpp
-      src/game/client/QmUi/QmLineInputMotion.cpp
       src/test/integration/qmclient/client/qm_markdown_broadcast_payload_test.cpp
       src/game/client/components/qmclient/qm_realtime.cpp
       src/game/client/components/qmclient/qm_json_tracked_allocator.cpp
       src/game/client/components/qmclient/qm_markdown_broadcast.cpp
       src/game/client/components/qmclient/qm_markdown.cpp
-      src/game/client/components/qmclient/bind_editor.cpp
       src/test/unit/qmclient/client/qm_tee_trail_frame_test.cpp
       src/game/client/components/tclient/swap_countdown_message.cpp
       src/test/integration/client/prediction_door_rebuild_test.cpp
@@ -8044,17 +8048,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/settings/qm_search_answers_allocation_test.cpp
       src/test/unit/qmclient/ui/qm_card_order_model_swap_test.cpp
       src/test/unit/qmclient/ui/settings_card_definitions_cache_test.cpp
-      src/game/client/components/qmclient/search_answers.cpp
       src/game/client/components/qmclient/settings_global_search_cache.cpp
-      src/game/client/QmUi/QmWikiDocs.cpp
-      src/game/client/QmUi/QmWikiMarkdown.cpp
-      src/game/client/QmUi/SettingsCardCollapseState.cpp
-      src/game/client/QmUi/QmModuleLayoutAdapter.cpp
-      src/game/client/QmUi/QmCardOrderModel.cpp
-      src/game/client/QmUi/QmCardRegistry.cpp
-      src/game/client/QmUi/SettingsCardSearch.cpp
-      src/game/client/QmUi/cards/QmCardCatalogIds.cpp
-      src/game/client/QmUi/cards/QmCardCatalogSearch.cpp
       src/test/unit/qmclient/settings/settings_text_plan_scope_test.cpp
       src/test/unit/qmclient/settings/settings_text_plan_commit_test.cpp
       src/test/unit/qmclient/settings/settings_text_plan_progress_test.cpp
@@ -8066,24 +8060,18 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/client/qm_chat_emoji_load_state_test.cpp
       src/test/unit/qmclient/ui/ui_cache_quantization_test.cpp
       src/test/integration/qmclient/ui/qm_tree_allocation_failure_test.cpp
-      src/game/client/QmUi/QmTree.cpp
-      src/game/client/QmUi/QmAnimationBackend.cpp
       src/test/integration/qmclient/ui/vote_map_loader_failure_test.cpp
       src/game/client/components/qmclient/vote_map_loader.cpp
       src/game/client/components/qmclient/vote_map_library.cpp
       src/test/unit/client/map_difficulty_catalog_failure_test.cpp
       src/test/unit/client/map_difficulty_axiom_failure_test.cpp
-      src/game/client/components/qmclient/map_difficulty_catalog.cpp
       src/test/unit/qmclient/client/qm_axiom_response_failure_test.cpp
       src/test/unit/qmclient/client/qm_statistics_file_read_test.cpp
-      src/game/client/components/qmclient/axiom_scores_data.cpp
       src/game/client/components/qmclient/ddnet_player_search_data.cpp
-      src/engine/client/sqlite.cpp
       src/test/unit/engine/recent_glyph_cache_test.cpp
       src/test/integration/qmclient/client/qm_warlist_cache_prepare_test.cpp
       src/test/integration/qmclient/settings/qm_warlist_card_form_test.cpp
       src/test/unit/qmclient/settings/qm_warlist_card_layout_test.cpp
-      src/game/client/components/qmclient/warlist_model.cpp
       src/game/client/components/qmclient/practice_tick_shift.cpp
       src/test/integration/client/prediction_entity_copy_test.cpp
       src/test/integration/client/prediction_world_copy_test.cpp
