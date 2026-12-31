@@ -658,7 +658,7 @@ public:
 private:
 	void SubmitCommand(CQmMediaCommandQueue::ECommand Command) noexcept;
 	bool SyncNeteaseHookConfiguration() noexcept;
-	void UpdateNeteaseHook(int64_t Start);
+	void UpdateNeteaseHook(bool TrackPerf);
 	bool m_Initialized = false;
 	CQmMediaRetryClock m_HookRetry;
 

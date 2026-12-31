@@ -39,11 +39,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 constexpr auto SAVES_FILE = "ddnet-saves.txt";
@@ -128,6 +130,32 @@ public:
 	static void UpdateLinePresentation(SPresentationState &Presentation, int64_t LineTime, int64_t Now, float DeltaSeconds, bool ShowLargeArea, bool ForceVisible, int64_t LargeAreaOpenTick, float RecallDelaySeconds, bool ExtraAnimations = true, int ClientId = SERVER_MSG, float RecallDurationSeconds = CHAT_RECALL_DURATION);
 	static float SmoothPresentationY(float CurrentY, float TargetY, float DeltaSeconds);
 	static bool CanMergePlayerMessages(int PreviousClientId, int PreviousTeam, const char *pPreviousText, int64_t PreviousTime, int ClientId, int Team, const char *pText, int64_t Now, bool Highlighted = false);
+
+	// 聊天行和控制台共用昵称拼接。按字节追加，只有控制台需要逐个昵称统计颜色区间的字符数。
+	template<int Size, typename TAuthors, typename TSpan = std::nullptr_t>
+	static void FormatMergedAuthorNames(char (&aBuffer)[Size], const TAuthors &Authors, TSpan WriteSpan = nullptr)
+	{
+		aBuffer[0] = '\0';
+		int Bytes = 0;
+		int Chars = 0;
+		for(size_t i = 0; i < Authors.size(); ++i)
+		{
+			if(i > 0 && Bytes < Size - 1)
+			{
+				aBuffer[Bytes++] = ',';
+				++Chars;
+			}
+			const int NameBytes = str_copy(aBuffer + Bytes, Authors[i].m_aName, Size - Bytes);
+			if constexpr(!std::is_same_v<TSpan, std::nullptr_t>)
+			{
+				const int NameChars = static_cast<int>(str_utf8_offset_bytes_to_chars(aBuffer + Bytes, NameBytes));
+				WriteSpan(Chars, NameChars, Authors[i].m_NameColor);
+				Chars += NameChars;
+			}
+			Bytes += NameBytes;
+		}
+	}
+
 	// echo 合并的窗口判定：上一次同文本 echo 发生在 LastTime，当前时间为 Now，
 	// 窗口为 WindowMs 毫秒（0 表示关闭合并）。时间倒流或超出窗口都返回 false。
 	static bool EchoRepeatWithinWindow(int64_t Now, int64_t LastTime, int WindowMs);
@@ -782,7 +810,6 @@ public:
 	void InvalidateLineTranslation(CLine &Line);
 	ColorRGBA PlayerNameColor(int ClientId, int NameColor, bool TeamMessage) const;
 	void AddMergedAuthor(CLine &Line, int ClientId);
-	void RebuildMergedAuthorName(CLine &Line);
 	void PrintLineToConsole(const CLine &Line) const;
 	void FlushPendingConsoleLine(bool Force = false);
 	// echo 落地路径（两个 Echo 重载共用）：窗口开启时登记这一段重复文本。
@@ -986,8 +1013,6 @@ inline void CChat::UpdateLinePresentation(
 	const float EntryAge = ChatPresentationTicksToSeconds(Now - Presentation.m_PresentationBirthTick);
 	Presentation.m_EntryProgress = ChatPresentationClamp(EntryAge / CHAT_ENTRY_DURATION);
 
-	const float EntryEase = ChatPresentationEaseOut(Presentation.m_EntryProgress);
-	Presentation.m_RenderOffsetX = CHAT_ENTRY_OFFSET_X * (1.0f - EntryEase);
 	Presentation.m_RenderOffsetY = 0.0f;
 	Presentation.m_RenderScale = 1.0f;
 
@@ -1011,6 +1036,7 @@ inline void CChat::UpdateLinePresentation(
 	// 入场阶段优先级最高，避免刚出现的消息直接进入退场状态。
 	if(Presentation.m_EntryProgress < 1.0f)
 	{
+		const float EntryEase = ChatPresentationEaseOut(Presentation.m_EntryProgress);
 		Presentation.m_LayoutVisibility = 1.0f;
 		Presentation.m_RenderOffsetX = CHAT_ENTRY_OFFSET_X * (1.0f - EntryEase);
 		Presentation.m_RenderOffsetY = 0.0f;

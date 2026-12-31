@@ -2743,20 +2743,7 @@ void CChat::AddMergedAuthor(CLine &Line, int ClientId)
 	}
 	Author.m_NameColor = PlayerNameColor(ClientId, NameColor, false);
 	Line.m_vMergedAuthors.push_back(Author);
-	RebuildMergedAuthorName(Line);
-}
-
-void CChat::RebuildMergedAuthorName(CLine &Line)
-{
-	constexpr int Capacity = sizeof(Line.m_aName);
-	int Written = 0;
-	Line.m_aName[0] = '\0';
-	for(size_t i = 0; i < Line.m_vMergedAuthors.size() && Written < Capacity - 1; ++i)
-	{
-		if(i > 0)
-			Line.m_aName[Written++] = ',';
-		Written += str_copy(Line.m_aName + Written, Line.m_vMergedAuthors[i].m_aName, Capacity - Written);
-	}
+	FormatMergedAuthorNames(Line.m_aName, Line.m_vMergedAuthors);
 }
 
 void CChat::PrintLineToConsole(const CLine &Line) const
@@ -2801,17 +2788,9 @@ void CChat::PrintLineToConsole(const CLine &Line) const
 
 	std::vector<CGameConsole::SColorSpan> vColorSpans;
 	vColorSpans.reserve(Line.m_vMergedAuthors.size());
-	for(size_t i = 0; i < Line.m_vMergedAuthors.size(); ++i)
-	{
-		if(i > 0)
-			str_append(aBuf, ",", sizeof(aBuf));
-		const size_t StartByte = str_length(aBuf);
-		str_append(aBuf, Line.m_vMergedAuthors[i].m_aName, sizeof(aBuf));
-		const size_t EndByte = str_length(aBuf);
-		const int StartChar = (int)str_utf8_offset_bytes_to_chars(aBuf, StartByte);
-		const int EndChar = (int)str_utf8_offset_bytes_to_chars(aBuf, EndByte);
-		vColorSpans.push_back({StartChar, EndChar - StartChar, Line.m_vMergedAuthors[i].m_NameColor});
-	}
+	FormatMergedAuthorNames(aBuf, Line.m_vMergedAuthors, [&](int Start, int Length, ColorRGBA Color) {
+		vColorSpans.push_back({Start, Length, Color});
+	});
 	char aCount[16];
 	str_format(aCount, sizeof(aCount), " [%d]: ", Line.m_TimesRepeated + 1);
 	str_append(aBuf, aCount, sizeof(aBuf));
@@ -4017,7 +3996,7 @@ void CChat::OnRender()
 	float y = 300.0f - (20.0f * FontSize() / 6.0f + (g_Config.m_QmStatusBar ? g_Config.m_QmStatusBarHeight : 0.0f));
 	// float y = 300.0f - 20.0f * FontSize() / 6.0f;
 
-	float ScaledFontSize = FontSize() * (8.0f / 6.0f);
+	const float ScaledFontSize = FontSize() * (8.0f / 6.0f);
 	CUIRect InputBlockRect = {};
 	bool InputBlockRectValid = false;
 	// HUD 编辑器里也画输入行外壳（翻译按钮 + 「全体:」前缀），
@@ -4035,7 +4014,6 @@ void CChat::OnRender()
 		const float InputPrefixWidth = MobileChannelChips ? InputModeLabelWidth + InputChannelChipWidth + 8.0f : InputModeLabelWidth + TextRender()->TextWidth(ScaledFontSize, ": ");
 		// 翻译按钮在输入行最左侧，行宽先扣除按钮区，再扣除「全体」等前缀。
 		const bool ShowEmojiButton = g_Config.m_QmChatEmojiCompletion != 0;
-		const float CommandPreviewMaxWidth = QmChatInputMessageWidth(InputLineWidth, ScaledFontSize, InputPrefixWidth, ShowEmojiButton);
 		char aCommandPreview[MAX_LINE_LENGTH];
 		const char *pChatInput = m_Input.GetString();
 		// 用法提示从原始正文取参数，输入被遮挡时也要隐藏提示。
@@ -4043,6 +4021,7 @@ void CChat::OnRender()
 		if(HasCommandPreview)
 		{
 			// 提示显示在输入行下方，先把输入行整体上移，避免与底部历史消息重叠
+			const float CommandPreviewMaxWidth = QmChatInputMessageWidth(InputLineWidth, ScaledFontSize, InputPrefixWidth, ShowEmojiButton);
 			const STextBoundingBox PreviewBoundingBox = TextRender()->TextBoundingBox(CommandPreviewFontSize, aCommandPreview, -1, CommandPreviewMaxWidth);
 			y -= PreviewBoundingBox.m_H + 4.0f;
 		}

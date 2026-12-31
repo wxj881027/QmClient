@@ -121,7 +121,7 @@ namespace QmIslandMessages
 								const auto Id = App.AppUserModelId();
 								return IsQqApp(std::wstring_view(Id.c_str(), Id.size()));
 							};
-							if(ConsiderQqToast(m_Cursor, Created, Item.Id(), IsQq))
+							if(ConsiderQqToast(m_Cursor, Created, [&] { return Item.Id(); }, IsQq))
 								Latest = Item;
 						}
 						catch(const winrt::hresult_error &)

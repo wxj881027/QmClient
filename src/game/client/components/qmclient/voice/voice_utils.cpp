@@ -730,15 +730,20 @@ namespace VoiceUtils
 		if(m_Count <= 1)
 			return;
 		// 首行始终留给本机。仅在放不下时优先保留当前发言者。
-		const bool Overflow = m_Count > MaxRows;
-		std::sort(m_aEntries.begin() + 1, m_aEntries.begin() + m_Count, [Overflow](const auto &Left, const auto &Right) {
+		const int Visible = std::clamp(MaxRows, 1, m_Count);
+		const bool Overflow = m_Count > Visible;
+		const auto Before = [Overflow](const auto &Left, const auto &Right) {
 			if(Overflow && Left.m_Active != Right.m_Active)
 				return Left.m_Active;
 			if(Left.m_StartMs != Right.m_StartMs)
 				return Left.m_StartMs < Right.m_StartMs;
 			return Left.m_ClientId < Right.m_ClientId;
-		});
-		m_Count = std::clamp(MaxRows, 1, m_Count);
+		};
+		if(Visible > 1 && Overflow)
+			std::partial_sort(m_aEntries.begin() + 1, m_aEntries.begin() + Visible, m_aEntries.begin() + m_Count, Before);
+		else if(Visible > 1)
+			std::sort(m_aEntries.begin() + 1, m_aEntries.begin() + m_Count, Before);
+		m_Count = Visible;
 	}
 
 	static EVoiceDeviceState DeviceState(bool Muted, bool Ready, bool Unavailable)
@@ -792,16 +797,31 @@ namespace VoiceUtils
 	static constexpr int64_t VOICE_COLUMN_MS = 40;
 	static constexpr int64_t VOICE_RELEASE_MS = 160;
 
+	TVoiceWave SVoiceOverlayEntry::Wave() const
+	{
+		if(!m_Active)
+			return {};
+		// 锁内只复制当帧峰值和采样年龄，裁剪后再为可见行生成波形。
+		const float Envelope = std::min(1.0f, (float)(VOICE_RELEASE_MS - m_AgeMs) / (VOICE_RELEASE_MS - VOICE_COLUMN_MS));
+		TVoiceWave aWave;
+		for(int i = 0; i < VOICE_WAVE_BARS; ++i)
+			aWave[i] = std::sqrt(m_aPeaks[i]) * Envelope;
+		return aWave;
+	}
+
 	void CVoiceOverlayState::Forget(int ClientId)
 	{
-		if(ClientId >= 0 && ClientId < MAX_CLIENTS)
-			m_aChannels[ClientId] = {};
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+			return;
+		m_Observed.erase(ClientId);
+		m_aChannels[ClientId] = {};
 	}
 
 	void CVoiceOverlayState::Observe(int ClientId, int64_t NowMs, float Peak)
 	{
 		if(ClientId < 0 || ClientId >= MAX_CLIENTS || NowMs < 0 || !std::isfinite(Peak))
 			return;
+		m_Observed.insert(ClientId);
 		auto &Channel = m_aChannels[ClientId];
 		const int64_t Gap = Channel.m_LastMs >= 0 ? NowMs - Channel.m_LastMs : 0;
 		if(Channel.m_LastMs < 0 || Gap < 0 || Gap >= VOICE_ROW_VISIBLE_MS)
@@ -828,12 +848,11 @@ namespace VoiceUtils
 	int CVoiceOverlayState::RecentPeers(int64_t NowMs, const std::array<int, 2> &aLocalIds) const
 	{
 		int Count = 0;
-		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
-		{
+		m_Observed.VisitSnapshot([&](int Id) {
 			const int64_t Last = m_aChannels[Id].m_LastMs;
 			if(Id != aLocalIds[0] && Id != aLocalIds[1] && Last >= 0 && NowMs - Last <= 3000)
 				++Count;
-		}
+		});
 		return Count;
 	}
 
@@ -857,22 +876,18 @@ namespace VoiceUtils
 			const bool Ready = Local ? Transmitting && Out.m_Devices.Mic() == EVoiceDeviceState::READY : Out.m_Devices.Output() == EVoiceDeviceState::READY;
 			Row.m_Active = Ready && Age < VOICE_RELEASE_MS;
 			if(!Row.m_Active)
-			{
-				Row.m_aWave.fill(0.0f);
 				return;
-			}
 
 			Out.m_Playing |= !Local;
-			// 名字保留七秒，音量包络在断流后快速归零。按采样时间读取，不受绘制帧率影响。
-			const float Envelope = std::min(1.0f, (float)(VOICE_RELEASE_MS - Age) / (VOICE_RELEASE_MS - VOICE_COLUMN_MS));
-			for(int i = 0; i < VOICE_WAVE_BARS; ++i)
-				Row.m_aWave[i] = std::sqrt(Channel.m_aPeaks[i]) * Envelope;
+			Row.m_AgeMs = (int)Age;
+			Row.m_aPeaks = Channel.m_aPeaks;
 		};
 
 		AddRow(LocalId, true);
-		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+		m_Observed.VisitSnapshot([&](int Id) {
 			if(Id != LocalId && Id != aLocalIds[0] && Id != aLocalIds[1])
 				AddRow(Id, false);
+		});
 	}
 
 	const char *VoiceUiServerStatus(const SVoiceUiStatus &Status)
