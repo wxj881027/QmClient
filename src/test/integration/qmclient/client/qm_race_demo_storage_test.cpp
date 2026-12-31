@@ -1,3 +1,4 @@
+#include <base/bytes.h>
 #include <base/fs_path.h>
 
 #include <engine/shared/demo.h>
@@ -210,7 +211,7 @@ namespace
 			return std::string(reinterpret_cast<const char *>(Path.data()), Path.size());
 		}
 
-		CFinalizer::EOutcome Attempt(std::chrono::nanoseconds Now = 0ns, EAttempt Reason = EAttempt::NORMAL)
+		CFinalizer::EOutcome Attempt(std::chrono::nanoseconds Now = 0ns, EAttempt Reason = EAttempt::NORMAL, IDemoRecorder *pExpiringRecorder = nullptr)
 		{
 			return m_Finalizer.Try(Now, *m_Operations, [this]() -> CFinalizer::CStopResult {
 					++m_StopCalls;
@@ -228,16 +229,61 @@ namespace
 					if(m_NotifyThrows)
 						throw 7;
 					if(m_OnNotify)
-						m_OnNotify(AfterCommit); }, Reason, &m_Engine);
+						m_OnNotify(AfterCommit); }, Reason, &m_Engine, pExpiringRecorder);
 		}
 
+		void TearDown() override
+		{
+			// 断言提前退出时，避免录像器析构断言掩盖测试的原始失败。
+			if(HasFailure() && m_Recorder.IsRecording())
+				m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE);
+		}
+
+		void BeginBlockedExpiry()
+		{
+			ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1, true));
+			m_Recorder.RecordTickMarker(100, true);
+			m_Recorder.RecordTickMarker(150, true);
+			ASSERT_TRUE(m_Recorder.AddDemoMarker(150));
+			// 占满同目录的临时目录名，使接管失败但仍能核对原句柄，避免依赖系统锁的差异。
+			const std::string Prefix = std::string(SOURCE) + ".saving";
+			for(int i = 0; i < 64; ++i)
+			{
+				const auto Directory = i == 0 ? Prefix : Prefix + "." + std::to_string(i);
+				ASSERT_TRUE(m_pStorage->CreateFolder(Directory.c_str(), IStorage::TYPE_SAVE));
+			}
+			ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::DEFERRED);
+			ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+			ASSERT_TRUE(Exists(SOURCE));
+			ASSERT_FALSE(m_Recorder.IsRecording());
+		}
+
+		void UnblockExpiry()
+		{
+			ASSERT_TRUE(m_pStorage->RemoveFolder((std::string(SOURCE) + ".saving").c_str(), IStorage::TYPE_SAVE));
+		}
+
+		void BeginRealRecording(int Time = 10000, bool Reserve = false)
+		{
+			const auto Path = m_Finalizer.TemporaryPath("race", "map", 9);
+			ASSERT_FALSE(Path.empty());
+			ASSERT_TRUE(m_Operations->DestinationAvailable(Path.c_str(), IStorage::TYPE_SAVE));
+			ASSERT_TRUE(qmclient::media_paths::PrepareWrite(m_pStorage.get(), Path));
+			if(Reserve)
+				ASSERT_TRUE(m_Finalizer.ReserveCapture(m_Recorder, Path.c_str()));
+			unsigned char MapData = 0;
+			ASSERT_EQ(m_Recorder.Start(m_pStorage.get(), Path.c_str(), "test", "map", SHA256_DIGEST{}, 0, "client", 0, &MapData, nullptr, nullptr, nullptr), 0);
+			ASSERT_TRUE(m_Recorder.IsRecording());
+			ASSERT_TRUE(m_Finalizer.Queue(Path.c_str(), "map", "", false, Time));
+		}
+	};
+
+	class QmRaceDemoExpiryIntegration : public QmRaceDemoStorageIntegration
+	{
+	protected:
 		void BeginRealRecording(int Time = 10000)
 		{
-			ASSERT_TRUE(qmclient::media_paths::PrepareWrite(m_pStorage.get(), SOURCE));
-			unsigned char MapData = 0;
-			ASSERT_EQ(m_Recorder.Start(m_pStorage.get(), SOURCE, "test", "map", SHA256_DIGEST{}, 0, "client", 0, &MapData, nullptr, nullptr, nullptr), 0);
-			ASSERT_TRUE(m_Recorder.IsRecording());
-			ASSERT_TRUE(m_Finalizer.Queue(SOURCE, "map", "", false, Time));
+			QmRaceDemoStorageIntegration::BeginRealRecording(Time, true);
 		}
 	};
 }
@@ -382,6 +428,7 @@ TEST_F(QmRaceDemoStorageIntegration, ExpiryCannotDiscardATimedCapture)
 TEST_F(QmRaceDemoStorageIntegration, ExpiryStopsRecordingBeforeWorkerDeletesOnlyTheTemporaryFile)
 {
 	Write(OLD, "best");
+	// 兼容仅交接已关闭路径的调用方，真实竞速录制的句柄交接另测。
 	BeginRealRecording(-1);
 	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION), CFinalizer::EOutcome::DEFERRED);
 	ASSERT_FALSE(m_Recorder.IsRecording());
@@ -396,6 +443,418 @@ TEST_F(QmRaceDemoStorageIntegration, ExpiryStopsRecordingBeforeWorkerDeletesOnly
 	EXPECT_TRUE(m_Finalizer.CanStartCapture());
 	EXPECT_EQ(Read(OLD), "best");
 	EXPECT_TRUE(m_Notifications.empty());
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, FileAppearingBeforeOpenIsNeverOverwrittenOrDiscarded)
+{
+	ASSERT_TRUE(qmclient::media_paths::PrepareWrite(m_pStorage.get(), SOURCE));
+	ASSERT_TRUE(m_Finalizer.ReserveCapture(m_Recorder, SOURCE));
+	ASSERT_NO_FATAL_FAILURE(Write(SOURCE, "already exists"));
+	unsigned char MapData = 0;
+	EXPECT_EQ(m_Recorder.Start(m_pStorage.get(), SOURCE, "test", "map", SHA256_DIGEST{}, 0, "client", 0, &MapData, nullptr, nullptr, nullptr), -1);
+	ASSERT_FALSE(m_Recorder.IsRecording());
+	ASSERT_TRUE(m_Finalizer.Queue(SOURCE, "map", "", false, 0));
+	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_EQ(Read(SOURCE), "already exists");
+	EXPECT_EQ(m_StopCalls, 0);
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_EQ(Read(SOURCE), "already exists");
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, DisconnectClosesACaptureBeforeTheComponentDiscardsIt)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	m_Recorder.RecordTickMarker(100, true);
+	ASSERT_EQ(m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE), 0);
+	ASSERT_TRUE(Exists(SOURCE));
+	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_EQ(m_StopCalls, 0);
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_TRUE(m_Notifications.empty());
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, DisconnectCannotRemoveAReusedNameOrStopTheNextRecording)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	ASSERT_EQ(m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE), 0);
+	ASSERT_TRUE(m_pStorage->RenameFile(SOURCE, "race/moved.demo", IStorage::TYPE_SAVE, false));
+	unsigned char MapData = 0;
+	ASSERT_EQ(m_Recorder.Start(m_pStorage.get(), SOURCE, "test", "map", SHA256_DIGEST{}, 0, "client", 0, &MapData, nullptr, nullptr, nullptr), 0);
+	m_Recorder.RecordTickMarker(100, true);
+	EXPECT_EQ(Attempt(0ns, EAttempt::SHUTDOWN), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_EQ(m_StopCalls, 0);
+	EXPECT_TRUE(m_Recorder.IsRecording());
+	m_Recorder.RecordTickMarker(150, true);
+	EXPECT_EQ(m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE), 0);
+	EXPECT_TRUE(Exists(SOURCE));
+	EXPECT_TRUE(Exists("race/moved.demo"));
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, CancelAfterExternalMovePreservesBothFiles)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(0));
+	ASSERT_TRUE(m_pStorage->RenameFile(SOURCE, "race/moved.demo", IStorage::TYPE_SAVE, false));
+	ASSERT_NO_FATAL_FAILURE(Write(SOURCE, "replacement"));
+	EXPECT_EQ(Attempt(), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_FALSE(m_Recorder.IsRecording());
+	EXPECT_EQ(Read(SOURCE), "replacement");
+	EXPECT_TRUE(Exists("race/moved.demo"));
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, BestTimeRetryCannotPublishAReplacementOrRetireThePreviousBest)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording());
+	ASSERT_NO_FATAL_FAILURE(Write(OLD, "previous"));
+	m_Operations->m_Failure = CObservedStorage::EFailure::SCAN_FALSE;
+	ASSERT_EQ(Attempt(), CFinalizer::EOutcome::RETRY);
+	ASSERT_FALSE(m_Recorder.IsRecording());
+	ASSERT_TRUE(m_pStorage->RenameFile(SOURCE, "race/moved.demo", IStorage::TYPE_SAVE, false));
+	ASSERT_NO_FATAL_FAILURE(Write(SOURCE, "replacement"));
+	m_Operations->m_Failure = CObservedStorage::EFailure::NONE;
+	EXPECT_EQ(Attempt(1s), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_EQ(Read(SOURCE), "replacement");
+	EXPECT_EQ(Read(OLD), "previous");
+	EXPECT_FALSE(Exists(DESTINATION));
+	EXPECT_TRUE(Exists("race/moved.demo"));
+	EXPECT_EQ(m_StopCalls, 1);
+	EXPECT_EQ(m_Notifications, std::vector<bool>{false});
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, StaleRequestCannotStopANewRecordingOrRemoveTheOldPath)
+{
+	Write(SOURCE, "unrelated");
+	constexpr const char *pNewRecording = "race/other_tmp_9.demo";
+	unsigned char MapData = 0;
+	ASSERT_EQ(m_Recorder.Start(m_pStorage.get(), pNewRecording, "test", "other", SHA256_DIGEST{}, 0, "client", 0, &MapData, nullptr, nullptr, nullptr), 0);
+	ASSERT_TRUE(m_Finalizer.Queue(SOURCE, "map", "", false, -1));
+	EXPECT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_TRUE(m_Recorder.IsRecording());
+	EXPECT_EQ(m_StopCalls, 0);
+	EXPECT_EQ(m_Engine.m_pJob, nullptr);
+	EXPECT_EQ(Read(SOURCE), "unrelated");
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
+	EXPECT_NE(m_Finalizer.TemporaryPath("race", "map", 9), SOURCE);
+	EXPECT_EQ(m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE), 0);
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, SynchronousFallbackChecksFileIdentityWhenTheWorkerIsUnavailable)
+{
+	constexpr const char *pMoved = "race/moved.demo";
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	ASSERT_TRUE(m_pStorage->RenameFile(SOURCE, pMoved, IStorage::TYPE_SAVE, false));
+	ASSERT_NO_FATAL_FAILURE(Write(SOURCE, "replacement"));
+	const auto Stop = [] {
+		ADD_FAILURE() << "Expiry must not release the handle before verifying the source";
+		return CFinalizer::CStopResult{false, false};
+	};
+	const auto Result = m_Finalizer.Try(0ns, *m_Operations, Stop, [] {}, [](bool) {}, EAttempt::EXPIRED_PREPARATION, nullptr, &m_Recorder);
+	EXPECT_EQ(Result, CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_FALSE(m_Recorder.IsRecording());
+	EXPECT_EQ(Read(SOURCE), "replacement");
+	EXPECT_TRUE(Exists(pMoved));
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, TemporaryClaimFailureRetriesOnWorkerAtOneSecond)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginBlockedExpiry());
+	ASSERT_NO_FATAL_FAILURE(UnblockExpiry());
+	const auto pFirst = m_Engine.m_pJob;
+	EXPECT_EQ(Attempt(999ms), CFinalizer::EOutcome::DEFERRED);
+	EXPECT_EQ(m_Engine.m_pJob, pFirst);
+	ASSERT_EQ(Attempt(1s), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_NE(m_Engine.m_pJob, pFirst);
+	EXPECT_TRUE(Exists(SOURCE));
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_EQ(Attempt(1001ms), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_EQ(m_StopCalls, 0);
+	EXPECT_TRUE(m_Notifications.empty());
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	EXPECT_STREQ(m_Recorder.CurrentFilename(), SOURCE);
+	EXPECT_EQ(Attempt(2s), CFinalizer::EOutcome::DISCARDED);
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, RetryRefusesReplacementAndSealsOnlyTheOriginal)
+{
+	static constexpr const char *MOVED = "race/moved.demo";
+	ASSERT_NO_FATAL_FAILURE(BeginBlockedExpiry());
+	ASSERT_EQ(Attempt(1s), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_NO_FATAL_FAILURE(UnblockExpiry());
+	ASSERT_TRUE(m_pStorage->RenameFile(SOURCE, MOVED, IStorage::TYPE_SAVE, false));
+	Write(SOURCE, "replacement");
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Attempt(1001ms), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_EQ(Attempt(3s), CFinalizer::EOutcome::IDLE);
+	EXPECT_EQ(Read(SOURCE), "replacement");
+	EXPECT_EQ(m_Notifications, std::vector<bool>{true});
+	CDemoPlayer Player(nullptr, nullptr, false);
+	CDemoHeader Header{};
+	CTimelineMarkers Markers{};
+	CMapInfo MapInfo{};
+	ASSERT_TRUE(Player.GetDemoInfo(m_pStorage.get(), MOVED, IStorage::TYPE_SAVE, &Header, &Markers, &MapInfo));
+	EXPECT_EQ(bytes_be_to_uint(Header.m_aLength), 1U);
+	EXPECT_EQ(bytes_be_to_uint(Markers.m_aTimelineMarkers[0]), 150U);
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, PersistentClaimFailureSealsWhenTheNextCaptureNeedsThePath)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginBlockedExpiry());
+	ASSERT_EQ(Attempt(1s), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	const auto pSecond = m_Engine.m_pJob;
+	EXPECT_EQ(Attempt(1999ms), CFinalizer::EOutcome::DEFERRED);
+	EXPECT_EQ(m_Engine.m_pJob, pSecond);
+	ASSERT_EQ(Attempt(2s), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_NE(m_Engine.m_pJob, pSecond);
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Attempt(2001ms), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_EQ(Attempt(3s), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Attempt(3001ms), CFinalizer::EOutcome::DEFERRED);
+	EXPECT_EQ(Attempt(3002ms, EAttempt::BEFORE_CAPTURE), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	ASSERT_NO_FATAL_FAILURE(UnblockExpiry());
+	EXPECT_EQ(Attempt(3003ms), CFinalizer::EOutcome::IDLE);
+	EXPECT_EQ(Attempt(4s, EAttempt::SHUTDOWN), CFinalizer::EOutcome::IDLE);
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
+	EXPECT_EQ(m_Notifications, std::vector<bool>{true});
+	CDemoPlayer Player(nullptr, nullptr, false);
+	CDemoHeader Header{};
+	CTimelineMarkers Markers{};
+	CMapInfo MapInfo{};
+	ASSERT_TRUE(Player.GetDemoInfo(m_pStorage.get(), SOURCE, IStorage::TYPE_SAVE, &Header, &Markers, &MapInfo));
+	EXPECT_EQ(bytes_be_to_uint(Header.m_aLength), 1U);
+	EXPECT_EQ(bytes_be_to_uint(Markers.m_aTimelineMarkers[0]), 150U);
+
+	const std::string First = Read(SOURCE);
+	ASSERT_FALSE(First.empty());
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording());
+	const std::string Second = m_Recorder.CurrentFilename();
+	EXPECT_EQ(Second, "race/map_tmp_9_1.demo");
+	m_Recorder.RecordTickMarker(300, true);
+	m_Recorder.RecordTickMarker(450, true);
+	ASSERT_EQ(Attempt(5s), CFinalizer::EOutcome::SAVED);
+	EXPECT_FALSE(Exists(Second.c_str()));
+	EXPECT_EQ(Read(SOURCE), First);
+	ASSERT_TRUE(Player.GetDemoInfo(m_pStorage.get(), DESTINATION, IStorage::TYPE_SAVE, &Header, &Markers, &MapInfo));
+	EXPECT_EQ(bytes_be_to_uint(Header.m_aLength), 3U);
+	EXPECT_EQ(m_Finalizer.TemporaryPath("race", "other", 9), "race/other_tmp_9_1.demo");
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, BeforeCaptureCompletesClaimRetryWithoutWaitingForTheDeadline)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginBlockedExpiry());
+	ASSERT_NO_FATAL_FAILURE(UnblockExpiry());
+	const auto pFirst = m_Engine.m_pJob;
+	EXPECT_EQ(Attempt(20ms, EAttempt::BEFORE_CAPTURE), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_EQ(m_Engine.m_pJob, pFirst);
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_TRUE(m_Notifications.empty());
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, ShutdownTakesQueuedRetryBeforeLateWorkerCanTouchANewFile)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginBlockedExpiry());
+	ASSERT_EQ(Attempt(1s), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_NO_FATAL_FAILURE(UnblockExpiry());
+	ASSERT_EQ(Attempt(1001ms, EAttempt::SHUTDOWN), CFinalizer::EOutcome::DISCARDED);
+	ASSERT_FALSE(Exists(SOURCE));
+	Write(SOURCE, "new");
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Read(SOURCE), "new");
+	EXPECT_TRUE(m_Notifications.empty());
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, ThrowAfterRetryEnqueueDoesNotRepeatTheRemoval)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginBlockedExpiry());
+	ASSERT_NO_FATAL_FAILURE(UnblockExpiry());
+	m_Engine.m_ThrowAfterEnqueue = true;
+	ASSERT_EQ(Attempt(1s), CFinalizer::EOutcome::DISCARDED);
+	ASSERT_FALSE(Exists(SOURCE));
+	Write(SOURCE, "new");
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Read(SOURCE), "new");
+	EXPECT_TRUE(m_Notifications.empty());
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, ExpiredWorkerSealsTheMovedFileAndNeverRetriesAtTheReusedName)
+{
+	static constexpr const char *MOVED = "race/moved.demo";
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	m_Recorder.RecordTickMarker(100, true);
+	m_Recorder.RecordTickMarker(150, true);
+	ASSERT_TRUE(m_Recorder.AddDemoMarker(150));
+	EXPECT_FALSE(m_Recorder.DetachExpiredPreparation(OLD));
+	EXPECT_TRUE(m_Recorder.IsRecording());
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::DEFERRED);
+	EXPECT_FALSE(m_Recorder.IsRecording());
+	EXPECT_FALSE(m_Recorder.DetachExpiredPreparation(SOURCE));
+	m_Recorder.RecordTickMarker(200, true);
+	ASSERT_TRUE(m_pStorage->RenameFile(SOURCE, MOVED, IStorage::TYPE_SAVE, false));
+	Write(SOURCE, "replacement");
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+
+	EXPECT_EQ(Attempt(2s), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_FALSE(m_Finalizer.Pending());
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
+	EXPECT_EQ(Attempt(3s), CFinalizer::EOutcome::IDLE);
+	EXPECT_EQ(Attempt(4s, EAttempt::SHUTDOWN), CFinalizer::EOutcome::IDLE);
+	EXPECT_EQ(m_Notifications, std::vector<bool>{true});
+	EXPECT_FALSE(m_Operations->DestinationAvailable(SOURCE, IStorage::TYPE_SAVE));
+	EXPECT_EQ(Read(SOURCE), "replacement");
+	EXPECT_FALSE(m_Recorder.HasWriteError());
+	CDemoPlayer Player(nullptr, nullptr, false);
+	CDemoHeader Header{};
+	CTimelineMarkers Markers{};
+	CMapInfo MapInfo{};
+	ASSERT_TRUE(Player.GetDemoInfo(m_pStorage.get(), MOVED, IStorage::TYPE_SAVE, &Header, &Markers, &MapInfo));
+	EXPECT_EQ(bytes_be_to_uint(Header.m_aLength), 1U);
+	EXPECT_EQ(bytes_be_to_uint(Markers.m_aNumTimelineMarkers), 1U);
+	EXPECT_EQ(bytes_be_to_uint(Markers.m_aTimelineMarkers[0]), 150U);
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, BeforeCaptureWillNotRemoveAnUnrelatedFileAtTheTemporaryName)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_TRUE(m_pStorage->RenameFile(SOURCE, "race/moved.demo", IStorage::TYPE_SAVE, false));
+	Write(SOURCE, "replacement");
+	EXPECT_EQ(Attempt(2s, EAttempt::BEFORE_CAPTURE), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_FALSE(m_Operations->DestinationAvailable(SOURCE, IStorage::TYPE_SAVE));
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Attempt(3s), CFinalizer::EOutcome::IDLE);
+	EXPECT_EQ(Read(SOURCE), "replacement");
+	EXPECT_TRUE(Exists("race/moved.demo"));
+	EXPECT_EQ(m_Notifications, std::vector<bool>{true});
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, EachReplacedCaptureAdvancesOnlyItsOwnFinalizer)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	ASSERT_STREQ(m_Recorder.CurrentFilename(), SOURCE);
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_TRUE(m_pStorage->RenameFile(SOURCE, "race/first.demo", IStorage::TYPE_SAVE, false));
+	Write(SOURCE, "first replacement");
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	ASSERT_EQ(Attempt(1s), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	const std::string Second = m_Recorder.CurrentFilename();
+	ASSERT_EQ(Second, "race/map_tmp_9_1.demo");
+	ASSERT_EQ(Attempt(2s, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_TRUE(m_pStorage->RenameFile(Second.c_str(), "race/second.demo", IStorage::TYPE_SAVE, false));
+	Write(Second.c_str(), "second replacement");
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	ASSERT_EQ(Attempt(3s), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_EQ(m_Finalizer.TemporaryPath("race", "map", 9), "race/map_tmp_9_2.demo");
+	EXPECT_EQ(CFinalizer{}.TemporaryPath("race", "map", 9), SOURCE);
+	EXPECT_EQ(Read(SOURCE), "first replacement");
+	EXPECT_EQ(Read(Second.c_str()), "second replacement");
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, ExpiryLeavesHeaderUntouchedUntilTheJobRuns)
+{
+	Write(OLD, "best");
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	m_Recorder.RecordTickMarker(100, true);
+	m_Recorder.RecordTickMarker(150, true);
+	ASSERT_TRUE(m_Recorder.AddDemoMarker(150));
+	ASSERT_TRUE(m_Recorder.FlushForPlayback());
+	const std::string Before = Read(SOURCE);
+	ASSERT_FALSE(Before.empty());
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::DEFERRED);
+	EXPECT_FALSE(m_Recorder.IsRecording());
+	EXPECT_EQ(Attempt(2s), CFinalizer::EOutcome::DEFERRED);
+	EXPECT_EQ(Read(SOURCE), Before);
+	EXPECT_FALSE(m_Finalizer.CanStartCapture());
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_EQ(Attempt(2s), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_FALSE(m_Recorder.HasWriteError());
+	EXPECT_EQ(Read(OLD), "best");
+	EXPECT_TRUE(m_Notifications.empty());
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, BeforeCaptureFinishesDetachedFileOnceBeforeReusingThePath)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_EQ(Attempt(1ms, EAttempt::BEFORE_CAPTURE), CFinalizer::EOutcome::DISCARDED);
+	ASSERT_FALSE(Exists(SOURCE));
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	m_Recorder.RecordTickMarker(100, true);
+	ASSERT_TRUE(m_Recorder.FlushForPlayback());
+	const auto Before = Read(SOURCE);
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Read(SOURCE), Before);
+	EXPECT_TRUE(m_Recorder.IsRecording());
+	EXPECT_EQ(Attempt(2ms), CFinalizer::EOutcome::DISCARDED);
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, DetachedStopSurvivesQueueExceptionAndLateExecution)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	m_Engine.m_ThrowAfterEnqueue = true;
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::DISCARDED);
+	EXPECT_FALSE(m_Recorder.IsRecording());
+	ASSERT_FALSE(Exists(SOURCE));
+	Write(SOURCE, "new recording");
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	EXPECT_EQ(Read(SOURCE), "new recording");
+	EXPECT_TRUE(m_Notifications.empty());
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, ShutdownOfTheOldPreparationLeavesTheNewRecordingWritable)
+{
+	static constexpr const char *MOVED = "race/moved.demo";
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording(-1));
+	m_Recorder.RecordTickMarker(100, true);
+	m_Recorder.RecordTickMarker(150, true);
+	ASSERT_TRUE(m_Recorder.AddDemoMarker(150));
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::DEFERRED);
+	ASSERT_TRUE(m_pStorage->RenameFile(SOURCE, MOVED, IStorage::TYPE_SAVE, false));
+
+	// 直接复用引擎录像器，核对旧任务不会关停或改写已打开的新文件。
+	unsigned char MapData = 0;
+	ASSERT_EQ(m_Recorder.Start(m_pStorage.get(), SOURCE, "test", "map", SHA256_DIGEST{}, 0, "client", 0, &MapData, nullptr, nullptr, nullptr), 0);
+	m_Recorder.RecordTickMarker(400, true);
+	ASSERT_TRUE(m_Recorder.AddDemoMarker(400));
+	ASSERT_EQ(Attempt(1ms, EAttempt::SHUTDOWN), CFinalizer::EOutcome::DISCARDED_CLEANUP_FAILED);
+	EXPECT_FALSE(m_Finalizer.Pending());
+	ASSERT_NO_FATAL_FAILURE(m_Engine.RunQueued());
+	ASSERT_TRUE(m_Recorder.IsRecording());
+	m_Recorder.RecordTickMarker(500, true);
+	ASSERT_EQ(m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE), 0);
+	EXPECT_FALSE(m_Recorder.HasWriteError());
+	EXPECT_EQ(m_Notifications, std::vector<bool>{true});
+	CDemoPlayer Player(nullptr, nullptr, false);
+	CDemoHeader Header{};
+	CTimelineMarkers Markers{};
+	CMapInfo MapInfo{};
+	ASSERT_TRUE(Player.GetDemoInfo(m_pStorage.get(), SOURCE, IStorage::TYPE_SAVE, &Header, &Markers, &MapInfo));
+	EXPECT_EQ(bytes_be_to_uint(Header.m_aLength), 2U);
+	EXPECT_EQ(bytes_be_to_uint(Markers.m_aNumTimelineMarkers), 1U);
+	EXPECT_EQ(bytes_be_to_uint(Markers.m_aTimelineMarkers[0]), 400U);
+	ASSERT_TRUE(Player.GetDemoInfo(m_pStorage.get(), MOVED, IStorage::TYPE_SAVE, &Header, &Markers, &MapInfo));
+	EXPECT_EQ(bytes_be_to_uint(Header.m_aLength), 1U);
+	EXPECT_EQ(bytes_be_to_uint(Markers.m_aNumTimelineMarkers), 1U);
+	EXPECT_EQ(bytes_be_to_uint(Markers.m_aTimelineMarkers[0]), 150U);
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, TimedRecordingPublishesImmediatelyEvenWithAnExpiringRecorder)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording());
+	m_Recorder.RecordTickMarker(100, true);
+	m_Recorder.RecordTickMarker(150, true);
+	ASSERT_EQ(Attempt(0ns, EAttempt::EXPIRED_PREPARATION, &m_Recorder), CFinalizer::EOutcome::SAVED);
+	EXPECT_EQ(m_Engine.m_pJob, nullptr);
+	EXPECT_FALSE(m_Recorder.IsRecording());
+	EXPECT_TRUE(Exists(DESTINATION));
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_TRUE(m_Finalizer.CanStartCapture());
 }
 
 TEST_F(QmRaceDemoStorageIntegration, ReenteringSameMapBeforeWorkerStartsPreservesNewRecording)

@@ -11,6 +11,7 @@
 #include <engine/shared/uuid_manager.h>
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -120,6 +121,41 @@ public:
 		KEEP_FILE,
 		REMOVE_FILE,
 	};
+
+	// 竞速临时文件必须独占创建。断线时引擎可能先停录，组件稍后仍要按原文件身份完成清理或保存。
+	class IRaceCapture
+	{
+	public:
+		enum class EResult
+		{
+			COMMITTED,
+			RETRY,
+			REPLACED,
+		};
+		virtual ~IRaceCapture() = default;
+		virtual bool Recording() const noexcept = 0;
+		virtual bool Failed() const noexcept = 0;
+		virtual EResult Commit(class IStorage &Storage, const char *pTarget) noexcept = 0;
+	};
+	virtual std::shared_ptr<IRaceCapture> ReserveRaceCapture(const char *) { return nullptr; }
+
+	// 仅交接过期预录的封口工作。唯一持有者负责关闭，即使封口失败也不再写入。
+	class IDetachedStop
+	{
+	public:
+		virtual ~IDetachedStop() = default;
+		enum class EResult
+		{
+			REMOVED,
+			RETRY,
+			FAILED,
+		};
+		// 仅 RETRY 保留原句柄，下一次仍须核对文件身份。同步接手时直接封口。
+		virtual EResult FinishAndRemove(const char *pAbsolutePath, bool AllowRetry) noexcept = 0;
+	};
+
+	// 返回空时原录像器仍拥有文件，调用方继续按同步流程停止录制。
+	virtual std::unique_ptr<IDetachedStop> DetachExpiredPreparation(const char *) noexcept { return nullptr; }
 
 	virtual bool IsRecording() const = 0;
 	virtual bool HasWriteError() const = 0;

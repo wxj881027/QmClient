@@ -1,6 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include <base/bytes.h>
+#include <base/fs.h>
 #include <base/fs_path.h>
 #include <base/log.h>
 #include <base/math.h>
@@ -109,11 +110,41 @@ bool CDemoRecorder::SeekRaw(IOHANDLE File, int64_t Offset)
 	return !m_WriteError;
 }
 
+class CDemoRecorder::CRaceCapture final : public IDemoRecorder::IRaceCapture
+{
+	std::unique_ptr<void, decltype(&io_close)> m_pIdentity{nullptr, &io_close};
+	std::string m_Path;
+
+public:
+	const std::string m_Expected;
+	bool m_Recording = false;
+	bool m_Failed = false;
+
+	explicit CRaceCapture(const char *pExpected) :
+		m_Expected(pExpected) {}
+
+	bool Recording() const noexcept override { return m_Recording; }
+	bool Failed() const noexcept override { return m_Failed; }
+	void RetainIdentity(IStorage &Storage, IOHANDLE File) noexcept;
+	EResult Commit(IStorage &Storage, const char *pTarget) noexcept override;
+};
+
+std::shared_ptr<IDemoRecorder::IRaceCapture> CDemoRecorder::ReserveRaceCapture(const char *pExpectedFilename)
+{
+	if(m_File || !pExpectedFilename || !*pExpectedFilename || !m_pRaceCapture.expired())
+		return nullptr;
+	auto pCapture = std::make_shared<CRaceCapture>(pExpectedFilename);
+	m_pRaceCapture = pCapture;
+	return pCapture;
+}
+
 void CDemoRecorder::Reset(CSnapshotDelta *pSnapshotDelta, bool NoMapData)
 {
 	dbg_assert(!m_File, "Demo recorder must be stopped before resetting");
 	m_pStorage = nullptr;
+	m_pRaceCapture.reset();
 	m_WriteError = false;
+	m_pDetachedWriteError.reset();
 	m_aCurrentFilename[0] = '\0';
 	m_LastTickMarker = -1;
 	m_LastKeyFrame = -1;
@@ -136,9 +167,14 @@ try
 {
 	dbg_assert(m_File == 0, "Demo recorder already recording");
 	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::DEMO_START);
+	const auto pRace = m_pRaceCapture.lock();
+	m_pRaceCapture.reset();
+	if(pRace && pRace->m_Expected != pFilename)
+		return -1;
 
 	m_pStorage = pStorage;
 	m_WriteError = false;
+	m_pDetachedWriteError.reset();
 
 	if(!str_valid_filename(fs_filename(pFilename)))
 	{
@@ -151,7 +187,7 @@ try
 	// 新文件直接录制；已有同名录像要等地图和文件头准备好才替换。
 	std::optional<demo_output::CTransaction> Replacement;
 	IOHANDLE DemoFile = pStorage->OpenFile(pFilename, IOFLAG_WRITE | IOFLAG_EXCLUSIVE, IStorage::TYPE_SAVE_OR_ABSOLUTE);
-	if(!DemoFile && pStorage->FileExists(pFilename, IStorage::TYPE_SAVE_OR_ABSOLUTE))
+	if(!DemoFile && !pRace && pStorage->FileExists(pFilename, IStorage::TYPE_SAVE_OR_ABSOLUTE))
 	{
 		Replacement.emplace();
 		if(Replacement->Prepare(*pStorage, pFilename))
@@ -163,7 +199,10 @@ try
 		return -1;
 	}
 
-	const auto CloseOutput = [this](void *pFile) noexcept {
+	const auto CloseOutput = [this, &pRace](void *pFile) noexcept {
+		// 文件头准备失败时也只能清理本次确实创建的文件。
+		if(pRace)
+			pRace->RetainIdentity(*m_pStorage, pFile);
 		if(FileOperations().Close(pFile) != 0)
 			MarkWriteError();
 	};
@@ -299,6 +338,11 @@ try
 	m_pBuffers = std::move(pBuffers);
 	m_File = DemoGuard.release();
 	str_copy(m_aCurrentFilename, pFilename);
+	if(pRace)
+	{
+		pRace->m_Recording = true;
+		m_pRaceCapture = pRace;
+	}
 
 	return 0;
 }
@@ -500,11 +544,8 @@ void CDemoRecorder::RecordMessage(const void *pData, int Size)
 
 namespace
 {
-	bool IsCapturedFile(IOHANDLE Original, const char *pPath)
+	bool SameRecording(IOHANDLE Original, IOHANDLE Other)
 	{
-		std::unique_ptr<void, decltype(&io_close)> Other(io_open_read_regular_checked(pPath, nullptr), &io_close);
-		if(!Other)
-			return false;
 #if defined(CONF_FAMILY_WINDOWS)
 		BY_HANDLE_FILE_INFORMATION A{}, B{};
 		const auto Info = [](IOHANDLE File, BY_HANDLE_FILE_INFORMATION &Result) {
@@ -519,15 +560,66 @@ namespace
 			CloseHandle(Attributes);
 			return Read;
 		};
-		return Info(Original, A) && Info(Other.get(), B) && (A.nFileIndexHigh || A.nFileIndexLow) &&
+		return Info(Original, A) && Info(Other, B) && (A.nFileIndexHigh || A.nFileIndexLow) &&
 		       A.dwVolumeSerialNumber == B.dwVolumeSerialNumber && A.nFileIndexHigh == B.nFileIndexHigh && A.nFileIndexLow == B.nFileIndexLow;
 #else
 		struct stat A{}, B{};
-		return fstat(fileno(static_cast<FILE *>(Original)), &A) == 0 && fstat(fileno(static_cast<FILE *>(Other.get())), &B) == 0 &&
+		return fstat(fileno(static_cast<FILE *>(Original)), &A) == 0 && fstat(fileno(static_cast<FILE *>(Other)), &B) == 0 &&
 		       A.st_dev == B.st_dev && A.st_ino == B.st_ino;
 #endif
 	}
+	bool IsCapturedFile(IOHANDLE Original, const char *pPath)
+	{
+		std::unique_ptr<void, decltype(&io_close)> Other(io_open_read_regular_checked(pPath, nullptr), &io_close);
+		return Other && SameRecording(Original, Other.get());
+	}
 } // namespace
+
+void CDemoRecorder::CRaceCapture::RetainIdentity(IStorage &Storage, IOHANDLE File) noexcept
+{
+	try
+	{
+		if(!demo_output::Resolve(Storage, m_Expected.c_str(), m_Path))
+			return;
+		// 保留只读句柄直到组件完成处理，防止原文件删除后文件编号被复用。
+		m_pIdentity.reset(io_open_read_regular_checked(m_Path.c_str(), nullptr));
+		if(m_pIdentity && !SameRecording(File, m_pIdentity.get()))
+			m_pIdentity.reset();
+	}
+	catch(...)
+	{
+		m_pIdentity.reset();
+	}
+}
+
+IDemoRecorder::IRaceCapture::EResult CDemoRecorder::CRaceCapture::Commit(IStorage &Storage, const char *pTarget) noexcept
+{
+	if(m_Recording)
+		return EResult::RETRY;
+	if(!m_pIdentity)
+		return EResult::REPLACED;
+	try
+	{
+		std::string Destination;
+		if(pTarget && (m_Failed || !demo_output::Resolve(Storage, pTarget, Destination)))
+			return EResult::RETRY;
+		demo_output::CCapturedSource Source;
+		if(!Source.Claim(m_pIdentity.get(), m_Path.c_str()))
+			return IsCapturedFile(m_pIdentity.get(), m_Path.c_str()) ? EResult::RETRY : EResult::REPLACED;
+		const bool Done = pTarget ?
+					  Storage.RenameFile(Source.Filename(), Destination.c_str(), IStorage::TYPE_ABSOLUTE, false) :
+					  Storage.RemoveFile(Source.Filename(), IStorage::TYPE_ABSOLUTE);
+		if(!Done)
+			return EResult::RETRY;
+		Source.Removed();
+		m_pIdentity.reset();
+		return EResult::COMMITTED;
+	}
+	catch(...)
+	{
+		return EResult::RETRY;
+	}
+}
 
 bool demo_output::CCapturedSource::Claim(IOHANDLE Original, const char *pSource)
 {
@@ -590,6 +682,98 @@ demo_output::CCapturedSource::~CCapturedSource() noexcept
 	}
 }
 
+std::unique_ptr<IDemoRecorder::IDetachedStop> CDemoRecorder::DetachExpiredPreparation(const char *pExpectedFilename) noexcept
+{
+	// 外部文件操作对象只借用到当前录像器，不能交给后台任务。
+	if(!m_File || m_pFileOperations || !pExpectedFilename || str_comp(m_aCurrentFilename, pExpectedFilename) != 0)
+		return nullptr;
+
+	class CDetachedStop final : public IDetachedStop
+	{
+	public:
+		CDemoRecorder m_Recorder;
+		std::shared_ptr<std::atomic<bool>> m_pError = std::make_shared<std::atomic<bool>>(false);
+
+		~CDetachedStop() override { Close(); }
+
+		EResult FinishAndRemove(const char *pAbsolutePath, bool AllowRetry) noexcept override
+		{
+			if(!m_Recorder.IsRecording())
+				return EResult::FAILED;
+
+			// 接管前若只是暂时无法改名，仍可用原句柄复核。接管后不再按原名重试。
+			demo_output::CCapturedSource Source;
+			try
+			{
+				const bool ValidPath = pAbsolutePath && pAbsolutePath[0] && !fs_is_relative_path(pAbsolutePath);
+				const bool Claimed = ValidPath && Source.Claim(m_Recorder.m_File, pAbsolutePath);
+				if(!Claimed && ValidPath && AllowRetry && IsCapturedFile(m_Recorder.m_File, pAbsolutePath))
+				{
+					// 清理仍沿用每秒重试的节奏。保留原句柄用于核实身份，释放后续不会用到的编码缓存。
+					m_Recorder.m_pBuffers.reset();
+					return EResult::RETRY;
+				}
+				Close();
+				if(!Claimed || fs_remove(Source.Filename()) != 0)
+					return EResult::FAILED;
+				Source.Removed();
+				return EResult::REMOVED;
+			}
+			catch(...)
+			{
+				Close();
+				return EResult::FAILED;
+			}
+		}
+
+	private:
+		void Close() noexcept
+		{
+			if(!m_Recorder.IsRecording())
+				return;
+			try
+			{
+				// 空目标只回写原有文件头、时间线并关闭，不访问存储层或发布文件。
+				m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE);
+			}
+			catch(...)
+			{
+				if(m_Recorder.IsRecording())
+				{
+					io_close(std::exchange(m_Recorder.m_File, nullptr));
+					m_Recorder.MarkWriteError();
+				}
+			}
+			m_pError->store(m_Recorder.HasWriteError(), std::memory_order_release);
+		}
+	};
+
+	std::unique_ptr<CDetachedStop> pStop;
+	try
+	{
+		pStop = std::make_unique<CDetachedStop>();
+	}
+	catch(...)
+	{
+		return nullptr;
+	}
+	// 分配完成后只转移封口所需的录制状态，不转移客户端、地图或回调的借用指针。
+	auto &Recorder = pStop->m_Recorder;
+	Recorder.m_FirstTick = m_FirstTick;
+	Recorder.m_LastTickMarker = m_LastTickMarker;
+	Recorder.m_NumTimelineMarkers = m_NumTimelineMarkers;
+	std::copy_n(m_aTimelineMarkers, m_NumTimelineMarkers, Recorder.m_aTimelineMarkers);
+	str_copy(Recorder.m_aCurrentFilename, m_aCurrentFilename);
+	Recorder.m_WriteError = m_WriteError;
+	m_pDetachedWriteError = pStop->m_pError;
+	Recorder.m_pBuffers = std::move(m_pBuffers);
+	Recorder.m_File = std::exchange(m_File, nullptr);
+	if(const auto pRace = m_pRaceCapture.lock())
+		pRace->m_Recording = false;
+	m_pRaceCapture.reset();
+	return pStop;
+}
+
 int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilename)
 {
 	if(!m_File)
@@ -641,6 +825,10 @@ int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilena
 			Claimed = false;
 		}
 	}
+	const auto pRace = m_pRaceCapture.lock();
+	m_pRaceCapture.reset();
+	if(pRace && !Remove && !Rename)
+		pRace->RetainIdentity(*m_pStorage, m_File);
 	m_pBuffers.reset();
 	const IOHANDLE File = std::exchange(m_File, nullptr);
 	if(FileOperations().Flush(File) != 0)
@@ -649,6 +837,11 @@ int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilena
 		MarkWriteError();
 	if(FileOperations().Close(File) != 0)
 		MarkWriteError();
+	if(pRace)
+	{
+		pRace->m_Recording = false;
+		pRace->m_Failed = m_WriteError;
+	}
 
 	if((Remove || Rename) && !Claimed)
 		return -1;
