@@ -550,25 +550,29 @@ namespace qm_laser
 	void DrawRoundCaps(IGraphics &Graphics, vec2 From, vec2 Pos, float Radius, ColorRGBA Color)
 	{
 		constexpr int SEGMENTS = 16;
-		// 对齐 DrawCircle 的采样角和顶点顺序，末点也保留原始 2π 的浮点结果。
+		// 零度顶点只沿 X 轴偏移。方向表从第一段的末点开始，保留 DrawCircle 的 2π 采样。
 		static const auto s_aDirections = [] {
-			std::array<vec2, SEGMENTS + 1> aDirections;
+			std::array<vec2, SEGMENTS> aDirections;
 			constexpr float Step = 2 * pi / SEGMENTS;
-			for(int i = 0; i <= SEGMENTS; ++i)
-				aDirections[i] = direction(i * Step);
+			for(int i = 0; i < SEGMENTS; ++i)
+				aDirections[i] = direction((i + 1) * Step);
 			return aDirections;
 		}();
 
-		// 同色两端共用径向偏移，先起点后终点，每个自由四边形覆盖两个扇区。
+		// 两端共用径向偏移。每个四边形覆盖两个扇区，下一段直接沿用上一段的末点。
 		std::array<IGraphics::CFreeformItem, SEGMENTS> aCaps;
-		vec2 Previous = s_aDirections.front() * Radius;
+		vec2 FromEdge(From.x + Radius, From.y);
+		vec2 ToEdge(Pos.x + Radius, Pos.y);
 		for(int i = 0; i < SEGMENTS / 2; ++i)
 		{
-			const vec2 Middle = s_aDirections[2 * i + 1] * Radius;
-			const vec2 Next = s_aDirections[2 * i + 2] * Radius;
-			aCaps[i] = {From, From + Previous, From + Next, From + Middle};
-			aCaps[SEGMENTS / 2 + i] = {Pos, Pos + Previous, Pos + Next, Pos + Middle};
-			Previous = Next;
+			const vec2 Middle = s_aDirections[2 * i] * Radius;
+			const vec2 Next = s_aDirections[2 * i + 1] * Radius;
+			const vec2 FromNext = From + Next;
+			const vec2 ToNext = Pos + Next;
+			aCaps[i] = {From, FromEdge, FromNext, From + Middle};
+			aCaps[SEGMENTS / 2 + i] = {Pos, ToEdge, ToNext, Pos + Middle};
+			FromEdge = FromNext;
+			ToEdge = ToNext;
 		}
 		Graphics.SetColor(Color);
 		Graphics.QuadsDrawFreeform(aCaps.data(), SEGMENTS);
@@ -597,8 +601,8 @@ namespace qm_laser
 			Batch.Add(Graphics, {Vertex(0), Vertex(1), Vertex(3), Vertex(2)});
 		};
 		BuildLaserPass(Laser, Pass, {&Emit, [](void *pContext, const SQuad &Quad) {
-			(*static_cast<decltype(Emit) *>(pContext))(Quad);
-		}});
+						     (*static_cast<decltype(Emit) *>(pContext))(Quad);
+					     }});
 		if(Drawing)
 		{
 			Batch.Flush(Graphics);
