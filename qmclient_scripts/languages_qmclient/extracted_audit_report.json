@@ -118143,329 +118143,329 @@
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1149,
+      "line": 1155,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1149,
+      "line": 1155,
       "text": "No video stream found in '%s': full_path='%s' file_size=%lld streams=%u input_format=%s duration=%lld",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1169,
+      "line": 1170,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1169,
+      "line": 1170,
       "text": "No decoder found for '%s': stream=%d codec=%d width=%d height=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1188,
+      "line": 1189,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1188,
+      "line": 1189,
       "text": "Could not open decoder for '%s': stream=%d codec=%d codec_name=%s params=%s open=%s",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1203,
+      "line": 1204,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1203,
+      "line": 1204,
       "text": "Unsupported video background size %dx%d for '%s'",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1212,
+      "line": 1213,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1212,
+      "line": 1213,
       "text": "Could not allocate video frame buffers for '%s'",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1234,
+      "line": 1235,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1234,
+      "line": 1235,
       "text": "Could not decode first frame of '%s': decoded=%d uploaded=%d stream=%d codec=%d codec_name=%s width=%d height=%d pix_fmt=%d duration=%.3f frame_interval=%.6f",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1260,
+      "line": 1261,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1260,
+      "line": 1261,
       "text": "Could not allocate video background '%s'.",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1269,
+      "line": 1270,
       "text": "background/video-mf",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1269,
+      "line": 1270,
       "text": "Cannot decode video frame: reader=%d width=%d height=%d buffer=%zu",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1286,
+      "line": 1287,
       "text": "background/video-mf",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1286,
+      "line": 1287,
       "text": "Could not read video sample: error=0x%08x text='%s' attempts=%d flags=0x%08lx stream=%lu",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1322,
+      "line": 1323,
       "text": "background/video-mf",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1322,
+      "line": 1323,
       "text": "Could not get sample buffer: error=0x%08x text='%s' attempts=%d flags=0x%08lx timestamp=%lld",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1375,
+      "line": 1376,
       "text": "background/video-mf",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1375,
+      "line": 1376,
       "text": "Could not copy video sample: error=0x%08x text='%s' current_length=%lu max_length=%lu required=%zu size=%dx%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1389,
+      "line": 1390,
       "text": "background/video-mf",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1389,
+      "line": 1390,
       "text": "Could not read a video sample after retrying: width=%d height=%d",
       "category": "business_data",
       "reason": "log or telemetry key/value payload"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1406,
+      "line": 1407,
       "text": "background/video-mf",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1406,
+      "line": 1407,
       "text": "Could not restart video background: error=0x%08x text='%s'",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1421,
+      "line": 1422,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1421,
+      "line": 1422,
       "text": "Using synchronous background decoder.",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1461,
+      "line": 1462,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1461,
+      "line": 1462,
       "text": "Could not prepare background video frame: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1495,
+      "line": 1496,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1495,
+      "line": 1496,
       "text": "Could not send video packet: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1503,
+      "line": 1504,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1503,
+      "line": 1504,
       "text": "Could not receive video frame: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1531,
+      "line": 1532,
       "text": "background/video",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1531,
+      "line": 1532,
       "text": "Could not scale video frame: %d rows, expected %d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1675,
+      "line": 1676,
       "text": "background",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1675,
+      "line": 1676,
       "text": "Could not release entity background map resources.",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1689,
+      "line": 1690,
       "text": "background",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1689,
+      "line": 1690,
       "text": "Could not prepare entity background map resources.",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1717,
+      "line": 1718,
       "text": "background",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1717,
+      "line": 1718,
       "text": "Could not load entity background map '%s'.",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1762,
+      "line": 1763,
       "text": ".png",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1768,
+      "line": 1769,
       "text": ".mp4",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1784,
+      "line": 1785,
       "text": ".map",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1789,
+      "line": 1790,
       "text": "background",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/background.cpp",
-      "line": 1789,
+      "line": 1790,
       "text": "Could not schedule entity background map '%s'.",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
@@ -138996,21 +138996,21 @@
     },
     {
       "file": "src/game/client/components/players.cpp",
-      "line": 1607,
+      "line": 1610,
       "text": "x_spec",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/players.cpp",
-      "line": 1682,
+      "line": 1685,
       "text": "x_ninja",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/players.cpp",
-      "line": 1693,
+      "line": 1696,
       "text": "x_spec",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -176600,28 +176600,28 @@
     },
     {
       "file": "src/game/client/components/skins7.cpp",
-      "line": 604,
+      "line": 606,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/skins7.cpp",
-      "line": 714,
+      "line": 716,
       "text": "colorable",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/skins7.cpp",
-      "line": 714,
+      "line": 716,
       "text": "negative",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/skins7.cpp",
-      "line": 732,
+      "line": 734,
       "text": "Cannot save special skins",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"

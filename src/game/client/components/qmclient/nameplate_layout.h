@@ -208,13 +208,18 @@ class CQmNameplateParts
 	CQmNameplateLines m_Layout;
 	uint64_t m_AtlasRevision = 0;
 
+	const CQmNameplateParts &LayoutOwner() const
+	{
+		return m_pSource && m_SharedLayout ? *m_pSource : *this;
+	}
+
 public:
 	std::span<TPart *const> Active() const
 	{
-		const auto &Owner = m_SharedLayout ? *m_pSource : *this;
+		const auto &Owner = LayoutOwner();
 		return {Owner.m_apActive.data(), Owner.m_Count};
 	}
-	const CQmNameplateLines &Layout() const { return m_SharedLayout ? m_pSource->m_Layout : m_Layout; }
+	const CQmNameplateLines &Layout() const { return LayoutOwner().m_Layout; }
 	const CQmNameplateSelection &Selection() const { return m_Selected; }
 
 	template<typename TAction>

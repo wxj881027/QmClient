@@ -1135,16 +1135,22 @@ try
 		return false;
 	}
 
+	// 只保留第一个具备解码参数的视频流，后续直接使用已检查的流。
+	AVStream *pVideoStream = nullptr;
 	for(unsigned StreamIndex = 0; StreamIndex < m_pVideoFormatContext->nb_streams; ++StreamIndex)
 	{
-		const AVStream *pStream = m_pVideoFormatContext->streams[StreamIndex];
-		if(pStream != nullptr && pStream->codecpar != nullptr && pStream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
+		AVStream *pStream = m_pVideoFormatContext->streams[StreamIndex];
+		if(!pStream)
+			continue;
+		if(!pVideoStream && pStream->codecpar && pStream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
 		{
-			m_VideoStreamIndex = (int)StreamIndex;
-			break;
+			pVideoStream = pStream;
+			m_VideoStreamIndex = static_cast<int>(StreamIndex);
 		}
+		else
+			pStream->discard = AVDISCARD_ALL;
 	}
-	if(m_VideoStreamIndex < 0)
+	if(!pVideoStream)
 	{
 		log_warn("background/video", "No video stream found in '%s': full_path='%s' file_size=%lld streams=%u input_format=%s duration=%lld",
 			pPath,
@@ -1157,27 +1163,22 @@ try
 		return false;
 	}
 
-	for(unsigned i = 0; i < m_pVideoFormatContext->nb_streams; ++i)
-	{
-		if(static_cast<int>(i) != m_VideoStreamIndex && m_pVideoFormatContext->streams[i])
-			m_pVideoFormatContext->streams[i]->discard = AVDISCARD_ALL;
-	}
-	AVStream *pVideoStream = m_pVideoFormatContext->streams[m_VideoStreamIndex];
-	const AVCodec *pCodec = avcodec_find_decoder(pVideoStream->codecpar->codec_id);
+	const AVCodecParameters &Parameters = *pVideoStream->codecpar;
+	const AVCodec *pCodec = avcodec_find_decoder(Parameters.codec_id);
 	if(pCodec == nullptr)
 	{
 		log_warn("background/video", "No decoder found for '%s': stream=%d codec=%d width=%d height=%d",
 			pPath,
 			m_VideoStreamIndex,
-			pVideoStream->codecpar != nullptr ? (int)pVideoStream->codecpar->codec_id : -1,
-			pVideoStream->codecpar != nullptr ? pVideoStream->codecpar->width : 0,
-			pVideoStream->codecpar != nullptr ? pVideoStream->codecpar->height : 0);
+			static_cast<int>(Parameters.codec_id),
+			Parameters.width,
+			Parameters.height);
 		ClearVideoBackground();
 		return false;
 	}
 
 	m_pVideoCodecContext = avcodec_alloc_context3(pCodec);
-	const int ParamsResult = m_pVideoCodecContext != nullptr ? avcodec_parameters_to_context(m_pVideoCodecContext, pVideoStream->codecpar) : AVERROR(ENOMEM);
+	const int ParamsResult = m_pVideoCodecContext != nullptr ? avcodec_parameters_to_context(m_pVideoCodecContext, &Parameters) : AVERROR(ENOMEM);
 	if(ParamsResult >= 0)
 		m_pVideoCodecContext->pkt_timebase = pVideoStream->time_base;
 	const int CodecOpenResult = ParamsResult >= 0 ? avcodec_open2(m_pVideoCodecContext, pCodec, nullptr) : AVERROR(EINVAL);
@@ -1188,7 +1189,7 @@ try
 		log_warn("background/video", "Could not open decoder for '%s': stream=%d codec=%d codec_name=%s params=%s open=%s",
 			pPath,
 			m_VideoStreamIndex,
-			pVideoStream->codecpar != nullptr ? (int)pVideoStream->codecpar->codec_id : -1,
+			static_cast<int>(Parameters.codec_id),
 			pCodec->name != nullptr ? pCodec->name : "(none)",
 			FfmpegErrorText(ParamsResult, aParamsError, sizeof(aParamsError)),
 			FfmpegErrorText(CodecOpenResult, aCodecOpenError, sizeof(aCodecOpenError)));
@@ -1236,7 +1237,7 @@ try
 			DecodedFirstFrame,
 			UploadedFirstFrame,
 			m_VideoStreamIndex,
-			pVideoStream->codecpar != nullptr ? (int)pVideoStream->codecpar->codec_id : -1,
+			static_cast<int>(Parameters.codec_id),
 			pCodec->name != nullptr ? pCodec->name : "(none)",
 			m_VideoWidth,
 			m_VideoHeight,

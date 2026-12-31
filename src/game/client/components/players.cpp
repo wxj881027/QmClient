@@ -1019,6 +1019,9 @@ void CPlayers::RenderHook(
 	int ClientId,
 	float Intra)
 {
+	// 回放影子使用负编号并自带外观，不能从玩家数组取手部素材。
+	if(ClientId >= MAX_CLIENTS || (ClientId < 0 && !pRenderInfo))
+		return;
 	const auto HookPosition = GetHookRenderPosition(*pPrevChar, *pPlayerChar, ClientId, Intra);
 	if(!HookPosition)
 		return;
@@ -1035,7 +1038,7 @@ void CPlayers::RenderHook(
 	Alpha = GameClient()->m_FastPractice.ServerTeeAlpha(ClientId, Alpha);
 
 	vec2 Position;
-	if(in_range(ClientId, MAX_CLIENTS - 1))
+	if(ClientId >= 0)
 		Position = GameClient()->Scene().Position(ClientId);
 	else
 		Position = mix(vec2(pPrevChar->m_X, pPrevChar->m_Y), vec2(pPlayerChar->m_X, pPlayerChar->m_Y), Intra);
@@ -1053,7 +1056,7 @@ void CPlayers::RenderHook(
 		(Pos.y > ScreenRect.m_BottomRight.y && HookPos.y > ScreenRect.m_BottomRight.y))
 		return;
 
-	auto &Chain = in_range(ClientId, MAX_CLIENTS - 1) ? m_aHookChains[ClientId] : m_ReplayHookChain;
+	auto &Chain = ClientId >= 0 ? m_aHookChains[ClientId] : m_ReplayHookChain;
 	const auto DrawChain = Chain.Sample(Position, HookPos, ScreenRect, Graphics()->HudCapture() != nullptr, m_HookChainScratch);
 	const float HookAngle = DrawChain.m_Angle;
 	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
