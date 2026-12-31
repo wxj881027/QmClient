@@ -1,7 +1,7 @@
 {
   "summary": {
     "must_i18n": 12334,
-    "business_data": 15587,
+    "business_data": 15586,
     "test_only": 11159,
     "needs_review": 6206,
     "violation": 0
@@ -91851,7 +91851,7 @@
     },
     {
       "file": "src/game/client/QmUi/QmIconSwap.cpp",
-      "line": 217,
+      "line": 218,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -164420,21 +164420,14 @@
     },
     {
       "file": "src/game/client/components/qmclient/rank_list_controller.h",
-      "line": 88,
+      "line": 89,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_list_controller.h",
-      "line": 97,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_list_controller.h",
-      "line": 98,
+      "line": 91,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -251439,21 +251432,21 @@
     },
     {
       "file": "src/test/unit/qmclient/client/qm_glint_test.cpp",
-      "line": 357,
+      "line": 377,
       "text": ", quality ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_glint_test.cpp",
-      "line": 357,
+      "line": 377,
       "text": ", row ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/client/qm_glint_test.cpp",
-      "line": 357,
+      "line": 377,
       "text": "shape ",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -270262,14 +270255,14 @@
     },
     {
       "file": "src/test/unit/qmclient/ui/qm_icon_font_failure_test.cpp",
-      "line": 48,
+      "line": 51,
       "text": "icon upload",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/ui/qm_icon_font_failure_test.cpp",
-      "line": 61,
+      "line": 64,
       "text": "icon delete",
       "category": "test_only",
       "reason": "test fixture or assertion text"
