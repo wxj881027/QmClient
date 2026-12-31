@@ -158,7 +158,7 @@ public:
 	// getter for server variables
 	int GameTick() const { return m_GameTick; }
 	int GameTickSpeed() const { return SERVER_TICK_SPEED; }
-	static constexpr int MOVER_INTERVAL = static_cast<int>(SERVER_TICK_SPEED * 0.15f);
+	static constexpr int MOVER_INTERVAL = static_cast<int>(static_cast<float>(SERVER_TICK_SPEED) * 0.15f);
 	static_assert(MOVER_INTERVAL > 0);
 	bool IsMoverTick() const { return (static_cast<int64_t>(m_GameTick) - m_MoverPhase) % MOVER_INTERVAL == 0; }
 	void ShiftMoverPhase(int64_t Delta) noexcept
