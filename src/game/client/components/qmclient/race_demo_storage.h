@@ -151,8 +151,8 @@ namespace qm_race_demo
 		{
 			if(PhysicalPath(pSource, Type).empty() || PhysicalPath(pDestination, Type).empty())
 				return false;
-			// 禁止 Windows 在重命名失败后删除目标再重试。
-			return m_Storage.RenameFile(pSource, pDestination, Type, false);
+			// 占用目标的文件可能在前一次检查后才出现。
+			return m_Storage.MoveFileNoReplace(pSource, pDestination, Type);
 		}
 
 		std::shared_ptr<CExpiredRemovalJob> PrepareExpiredRemoval(const char *pPath, int Type)

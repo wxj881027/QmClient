@@ -82,6 +82,7 @@ namespace
 		int m_Scans = 0;
 		int m_Renames = 0;
 		int m_Removes = 0;
+		std::function<void()> m_AfterAvailable;
 		std::function<void()> m_BeforeRename;
 		std::function<void(const char *)> m_BeforeRemove;
 
@@ -112,7 +113,10 @@ namespace
 		{
 			if(m_Failure == EFailure::DESTINATION_ALLOCATION)
 				throw std::bad_alloc();
-			return CStorageOperations::DestinationAvailable(pPath, Type);
+			const bool Available = CStorageOperations::DestinationAvailable(pPath, Type);
+			if(Available && m_AfterAvailable)
+				m_AfterAvailable();
+			return Available;
 		}
 
 		bool Rename(const char *pSource, const char *pDestination, int Type)
@@ -500,6 +504,23 @@ TEST_F(QmRaceDemoExpiryIntegration, CancelAfterExternalMovePreservesBothFiles)
 	EXPECT_FALSE(m_Recorder.IsRecording());
 	EXPECT_EQ(Read(SOURCE), "replacement");
 	EXPECT_TRUE(Exists("race/moved.demo"));
+}
+
+TEST_F(QmRaceDemoExpiryIntegration, BestTimeDoesNotOverwriteAFileCreatedAfterTheAvailabilityCheck)
+{
+	ASSERT_NO_FATAL_FAILURE(BeginRealRecording());
+	ASSERT_NO_FATAL_FAILURE(Write(OLD, "previous"));
+	m_Operations->m_AfterAvailable = [&] { Write(DESTINATION, "concurrent"); };
+	ASSERT_EQ(Attempt(), CFinalizer::EOutcome::RETRY);
+	EXPECT_TRUE(Exists(SOURCE));
+	EXPECT_EQ(Read(DESTINATION), "concurrent");
+	EXPECT_EQ(Read(OLD), "previous");
+	m_Operations->m_AfterAvailable = nullptr;
+	ASSERT_TRUE(m_pStorage->RemoveFile(DESTINATION, IStorage::TYPE_SAVE));
+	EXPECT_EQ(Attempt(1s), CFinalizer::EOutcome::SAVED);
+	EXPECT_FALSE(Exists(SOURCE));
+	EXPECT_FALSE(Exists(OLD));
+	EXPECT_TRUE(Exists(DESTINATION));
 }
 
 TEST_F(QmRaceDemoExpiryIntegration, BestTimeRetryCannotPublishAReplacementOrRetireThePreviousBest)

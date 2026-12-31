@@ -606,10 +606,29 @@ IDemoRecorder::IRaceCapture::EResult CDemoRecorder::CRaceCapture::Commit(IStorag
 		demo_output::CCapturedSource Source;
 		if(!Source.Claim(m_pIdentity.get(), m_Path.c_str()))
 			return IsCapturedFile(m_pIdentity.get(), m_Path.c_str()) ? EResult::RETRY : EResult::REPLACED;
-		const bool Done = pTarget ?
-					  Storage.RenameFile(Source.Filename(), Destination.c_str(), IStorage::TYPE_ABSOLUTE, false) :
-					  Storage.RemoveFile(Source.Filename(), IStorage::TYPE_ABSOLUTE);
-		if(!Done)
+		// 检查目标可用后仍可能出现同名新录像。普通 RenameFile 允许直接替换目标。
+		if(pTarget && !Storage.MoveFileNoReplace(Source.Filename(), Destination.c_str(), IStorage::TYPE_ABSOLUTE))
+		{
+			// 部分平台没有独占移动，竞速源与目标同目录，可通过独占建立硬链接发布。
+			std::error_code Error;
+			const auto Private = fs_path_from_utf8(Source.Filename());
+			std::filesystem::create_hard_link(Private, fs_path_from_utf8(Destination), Error);
+			if(Error)
+				return EResult::RETRY;
+			// 建立链接时已经发布成功，后续清理不能把它变回待提交状态。
+			std::filesystem::remove(Private, Error);
+			if(Error)
+			{
+				try
+				{
+					log_warn("race_demo", "Saved recording, could not remove temporary link '%s'", Source.Filename());
+				}
+				catch(...)
+				{
+				}
+			}
+		}
+		else if(!pTarget && !Storage.RemoveFile(Source.Filename(), IStorage::TYPE_ABSOLUTE))
 			return EResult::RETRY;
 		Source.Removed();
 		m_pIdentity.reset();
