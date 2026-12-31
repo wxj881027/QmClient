@@ -35,9 +35,6 @@ public:
 	std::string m_DayFile;
 	std::string m_NightFile;
 	IGraphics::CTextureHandle m_IconTexture;
-	// 图标纹理首次绘制后的国旗式弹性缩放起点；由列表渲染按可见行推进。
-	mutable int64_t m_IconAnimStart = 0;
-	mutable int64_t m_IconLastRenderTimestamp = 0;
 	std::string m_IconPath;
 	bool m_IconLoadRequested = false;
 	bool m_IconLoadFailed = false;

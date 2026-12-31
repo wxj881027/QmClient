@@ -49,6 +49,7 @@
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsCard.h>
 #include <game/client/QmUi/SettingsCardCollapseState.h>
+#include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsGlyphPrewarm.h>
 #include <game/client/QmUi/SettingsLabelMetadata.h>
 #include <game/client/QmUi/SettingsMenuPrewarmScope.h>
@@ -6383,12 +6384,18 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 {
 	CPerfTimer RenderTimer;
 	static CListBox s_ListBox;
+	// 主题图标按行维护入场的可见周期，不使用共享 CTheme 状态；否则外层设置页
+	// 裁剪切掉的行、预热/输入回放趟都可能提前消耗动画，滚入视口时变成无动画。
+	static std::vector<SCountryFlagCellEntryState> s_vThemeIconEntryStates;
+	static std::vector<uint64_t> s_vThemeIconEntryKeys;
 	// 设置分类切换时显式重放入场动画（序号制，与服务器/语言列表同款）；
 	// 渲染间隙启发在设置页不可靠（后台趟持续渲染导致间隙永不打开）。
 	static int s_EntryRestartSeq = -1;
 	if(s_EntryRestartSeq != m_SettingsListEntryRestartSeq)
 	{
 		s_ListBox.RestartEntryAnimation();
+		s_vThemeIconEntryStates.clear();
+		s_vThemeIconEntryKeys.clear();
 		s_EntryRestartSeq = m_SettingsListEntryRestartSeq;
 	}
 	auto &MenuBackground = GameClient()->m_MenuBackground;
@@ -6475,6 +6482,15 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 		}
 	}
 	const int OldSelected = SelectedTheme;
+	if(s_vThemeIconEntryStates.size() != vThemes.size())
+	{
+		s_vThemeIconEntryStates.resize(vThemes.size());
+		s_vThemeIconEntryKeys.resize(vThemes.size());
+	}
+	const CSettingsContentLayoutScope *pLayoutScope = CSettingsContentLayoutScope::Current();
+	const bool ThemeDrawPass = !Ui()->AnimationsBlocked() && (pLayoutScope == nullptr || pLayoutScope->m_Pass == ESettingsContentPass::DRAW);
+	const int64_t ThemeIconNow = time_get();
+	const int64_t ThemeIconFrequency = std::max<int64_t>(1, time_freq());
 
 	s_ListBox.DoStart(Metrics.m_ListRowHeight, vThemes.size(), 1, 3, SelectedTheme);
 
@@ -6503,35 +6519,38 @@ void CMenus::RenderThemeSelection(CUIRect MainView, const SSettingsContentMetric
 			Icon.VMargin(6.0f, &Icon);
 			Icon.HMargin(3.0f, &Icon);
 			// 与语言列表国旗共用同一套入场语言：0.28s 回弹缩放 + 前 25% 淡入，
-			// 关闭动效时直接显示；离屏超过重现间隔后滚动回来会重播。
-			// 设置文本计划/预热的测量趟只读，不能提前推进或吞掉入场状态。
+			// 关闭动效时直接显示；真实可见周期中断后滚动回来会重播。
+			// 设置卡片 INPUT 回放、测量与纯背景趟都只读，避免提前消耗入场。
+			bool IconVisible = Item.m_Visible;
+			if(IconVisible && Ui()->IsClipped())
+			{
+				const CUIRect VisibleRect = Item.m_Rect.Intersection(*Ui()->ClipArea());
+				IconVisible = VisibleRect.w > 0.0f && VisibleRect.h > 0.0f;
+			}
+			uint64_t ThemeKey = static_cast<uint64_t>(str_quickhash(Theme.m_SelectionName.c_str()));
+			ThemeKey = ThemeKey * 1099511628211ULL + static_cast<uint64_t>(str_quickhash(Theme.m_Name.c_str()));
+			ThemeKey = ThemeKey * 1099511628211ULL + static_cast<uint64_t>(Theme.m_FileType);
+			if(s_vThemeIconEntryKeys[i] != ThemeKey)
+			{
+				s_vThemeIconEntryKeys[i] = ThemeKey;
+				s_vThemeIconEntryStates[i] = SCountryFlagCellEntryState{};
+			}
+			int64_t IconEntryStart = 0;
+			if(ThemeDrawPass && g_Config.m_QmUiMotionLevel <= 0)
+				s_vThemeIconEntryStates[i] = SCountryFlagCellEntryState{};
+			else
+				IconEntryStart = ResolveCountryFlagCellEntryStart(s_vThemeIconEntryStates[i], IconVisible, !ThemeDrawPass, ThemeIconNow, ThemeIconFrequency);
 			float IconScale = 1.0f;
 			float IconFade = 1.0f;
-			if(!Ui()->MeasurementOnly())
+			if(g_Config.m_QmUiMotionLevel > 0 && IconEntryStart > 0 && ThemeIconNow >= IconEntryStart)
 			{
-				const int64_t Now = time_get();
-				const int64_t Frequency = std::max<int64_t>(1, time_freq());
-				const bool Reappeared = Theme.m_IconLastRenderTimestamp <= 0 || Now - Theme.m_IconLastRenderTimestamp >= (int64_t)(COUNTRY_FLAG_ANIM_REAPPEAR_GAP * Frequency);
-				Theme.m_IconLastRenderTimestamp = Now;
-				if(g_Config.m_QmUiMotionLevel <= 0)
+				const auto EntryParams = ResolveCountryFlagEntryParams(g_Config.m_QmUiMotionLevel);
+				const float Elapsed = (ThemeIconNow - IconEntryStart) / (float)ThemeIconFrequency;
+				if(Elapsed < EntryParams.m_Duration)
 				{
-					Theme.m_IconAnimStart = 0;
-				}
-				else
-				{
-					if(Reappeared)
-						Theme.m_IconAnimStart = Now;
-					if(Theme.m_IconAnimStart > 0 && Now >= Theme.m_IconAnimStart)
-					{
-						const auto EntryParams = ResolveCountryFlagEntryParams(g_Config.m_QmUiMotionLevel);
-						const float Elapsed = (Now - Theme.m_IconAnimStart) / (float)Frequency;
-						if(Elapsed < EntryParams.m_Duration)
-						{
-							const float Progress = Elapsed / EntryParams.m_Duration;
-							IconScale = ComputeCountryFlagEntryScale(Progress, EntryParams.m_Overshoot);
-							IconFade = ComputeCountryFlagEntryAlpha(Progress);
-						}
-					}
+					const float Progress = Elapsed / EntryParams.m_Duration;
+					IconScale = ComputeCountryFlagEntryScale(Progress, EntryParams.m_Overshoot);
+					IconFade = ComputeCountryFlagEntryAlpha(Progress);
 				}
 			}
 			const float IconAlpha = Ui()->ControlAlphaScale() * IconFade;
