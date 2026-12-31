@@ -331,6 +331,54 @@ TEST_F(CGraphicsFrontendTest, MissingTextBufferUploadsOnFirstUseAndReplacesOnlyF
 	EXPECT_TRUE(Submitted<CCommandBuffer::SCommand_Render>().empty());
 }
 
+TEST_F(CGraphicsFrontendTest, ReusedQuadContainerUploadsItsVertexLayoutWithoutHeapAllocation)
+{
+	m_Probe.m_QuadContainers = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	Graphics.SetColor(1, 1, 1, 1);
+	Graphics.QuadsSetRotation(0);
+	Graphics.QuadsSetSubset(0, 0, 1, 1);
+	int Container = Graphics.CreateQuadContainer(false);
+	const IGraphics::CQuadItem Item(1, 2, 3, 4);
+	ASSERT_EQ(Graphics.QuadContainerAddQuads(Container, &Item, 1), 0);
+	Graphics.QuadContainerUpload(Container);
+	Graphics.QuadContainerReset(Container);
+	ASSERT_EQ(Graphics.QuadContainerAddQuads(Container, &Item, 1), 0);
+	m_pGraphics->Swap();
+
+	size_t Attempts;
+	{
+		CPredictionAllocationFailure Count(std::numeric_limits<size_t>::max());
+		Graphics.QuadContainerUpload(Container);
+		Attempts = Count.Attempts();
+	}
+	EXPECT_EQ(Attempts, 0u);
+	m_pGraphics->Swap();
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	const auto *pCmd = m_Probe.m_pSubmitted->Head();
+	ASSERT_NE(pCmd, nullptr);
+	ASSERT_EQ(pCmd->m_Cmd, CCommandBuffer::CMD_CREATE_BUFFER_OBJECT);
+	const auto *pObject = static_cast<const CCommandBuffer::SCommand_CreateBufferObject *>(pCmd);
+	ASSERT_NE(pCmd->m_pNext, nullptr);
+	ASSERT_EQ(pCmd->m_pNext->m_Cmd, CCommandBuffer::CMD_CREATE_BUFFER_CONTAINER);
+	const auto *pLayout = static_cast<const CCommandBuffer::SCommand_CreateBufferContainer *>(pCmd->m_pNext);
+	EXPECT_EQ(pLayout->m_VertBufferBindingIndex, pObject->m_BufferIndex);
+	EXPECT_EQ(pLayout->m_Stride, static_cast<int>(sizeof(GL_SVertex)));
+	ASSERT_EQ(pLayout->m_AttrCount, 3u);
+	ASSERT_NE(pLayout->m_pAttributes, nullptr);
+	for(int i = 0; i < 3; ++i)
+	{
+		const auto &Attr = pLayout->m_pAttributes[i];
+		EXPECT_EQ(Attr.m_DataTypeCount, i == 2 ? 4 : 2);
+		EXPECT_EQ(Attr.m_Type, i == 2 ? GRAPHICS_TYPE_UNSIGNED_BYTE : GRAPHICS_TYPE_FLOAT);
+		EXPECT_EQ(Attr.m_Normalized, i == 2);
+		EXPECT_EQ(Attr.m_FuncType, 0u);
+		EXPECT_EQ(reinterpret_cast<uintptr_t>(Attr.m_pOffset), i * 2 * sizeof(float));
+	}
+	Graphics.DeleteQuadContainer(Container);
+}
+
 TEST_F(CGraphicsFrontendTest, TextLayersUseOneCommandAndKeepIndependentProjections)
 {
 	m_Probe.m_QuadContainers = true;

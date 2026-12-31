@@ -1341,8 +1341,14 @@ public:
 
 		if constexpr(std::is_base_of_v<SCommand_Upload, T>)
 		{
-			pCmd->m_pNextUpload = m_pUploadHead;
-			m_pUploadHead = pCmd;
+			// 借用命令数据区的缓冲对象和网格随整块缓冲复用，无需逐条回收。
+			bool OwnsUpload = true;
+			if constexpr(std::is_same_v<T, SCommand_CreateBufferObject> || std::is_same_v<T, SCommand_RecreateBufferObject> ||
+				     std::is_same_v<T, SCommand_UpdateBufferObject> || std::is_same_v<T, SCommand_CreateMesh3D>)
+				OwnsUpload = pCmd->m_DeletePointer;
+			pCmd->m_pNextUpload = OwnsUpload ? m_pUploadHead : nullptr;
+			if(OwnsUpload)
+				m_pUploadHead = pCmd;
 		}
 
 		if constexpr(std::is_base_of_v<SCommand_RenderTarget_Readback, T>)
@@ -2867,6 +2873,7 @@ public:
 	int CreateBufferContainer(SBufferContainerInfo *pContainerInfo) override;
 	// destroying all buffer objects means, that all referenced VBOs are destroyed automatically, so the user does not need to save references to them
 	void DeleteBufferContainer(int &ContainerIndex, bool DestroyAllBO = true) override;
+	int CreateBufferContainerInternal(int BufferObjectIndex, int Stride, std::span<const SBufferContainerInfo::SAttribute> Attributes);
 	void UpdateBufferContainerInternal(int ContainerIndex, SBufferContainerInfo *pContainerInfo);
 	void IndicesNumRequiredNotify(unsigned int RequiredIndicesCount) override;
 

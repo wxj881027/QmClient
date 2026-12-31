@@ -1306,6 +1306,7 @@ private:
 	SPipelineContainer m_TileBorderPipeline;
 	SPipelineContainer m_PrimExPipeline;
 	SPipelineContainer m_PrimExRotationlessPipeline;
+	bool m_TexturedDynamicRotation = false;
 	SPipelineContainer m_SpriteMultiPipeline;
 	SPipelineContainer m_SpriteMultiPushPipeline;
 	SPipelineContainer m_SpriteMultiColoredPipeline;
@@ -5360,7 +5361,9 @@ public:
 			unsigned FileSize = 0;
 			const bool Loaded = m_pStorage->ReadFile(pFilename, IStorage::TYPE_ALL, &pBinary, &FileSize);
 			std::unique_ptr<void, decltype(&std::free)> pOwned(pBinary, std::free);
-			if(!Loaded || !pBinary || !FileSize || FileSize % sizeof(uint32_t))
+			// 新旧着色器资源混用时，先排除截断及文件类型错误，再尝试可选管线。
+			if(!Loaded || !pBinary || FileSize <= 5 * sizeof(uint32_t) || FileSize % sizeof(uint32_t) ||
+				*static_cast<const uint32_t *>(pBinary) != 0x07230203u)
 			{
 				m_LastPipelineCreateResult = VK_ERROR_INITIALIZATION_FAILED;
 				if(ReportError)
@@ -5805,7 +5808,7 @@ public:
 		return Ret;
 	}
 
-	[[nodiscard]] bool CreatePrimExGraphicsPipelineImpl(const char *pVertName, const char *pFragName, bool Rotationless, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode)
+	[[nodiscard]] bool CreatePrimExGraphicsPipelineImpl(const char *pVertName, const char *pFragName, bool Rotationless, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode, bool ReportError)
 	{
 		std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
 		aAttributeDescriptions[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
@@ -5824,24 +5827,24 @@ public:
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, VertPushConstantSize};
 		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformPrimExGPos) + sizeof(SUniformPrimExGVertColorAlign), FragPushConstantSize};
 
-		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode,
+			false, VK_NULL_HANDLE, VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, ReportError);
 	}
 
-	[[nodiscard]] bool CreatePrimExGraphicsPipeline(const char *pVertName, const char *pFragName, bool HasSampler, bool Rotationless)
+	[[nodiscard]] bool CreatePrimExGraphicsPipeline(const char *pVertName, const char *pFragName, bool HasSampler, bool Rotationless, bool ReportError = true)
 	{
-		bool Ret = true;
-
 		EVulkanBackendTextureModes TexMode = HasSampler ? VULKAN_BACKEND_TEXTURE_MODE_TEXTURED : VULKAN_BACKEND_TEXTURE_MODE_NOT_TEXTURED;
 
 		for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
 		{
 			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
 			{
-				Ret &= CreatePrimExGraphicsPipelineImpl(pVertName, pFragName, Rotationless, Rotationless ? m_PrimExRotationlessPipeline : m_PrimExPipeline, TexMode, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j));
+				if(!CreatePrimExGraphicsPipelineImpl(pVertName, pFragName, Rotationless, Rotationless ? m_PrimExRotationlessPipeline : m_PrimExPipeline, TexMode, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j), ReportError))
+					return false;
 			}
 		}
 
-		return Ret;
+		return true;
 	}
 
 	[[nodiscard]] bool CreateUniformDescriptorSetLayout(VkDescriptorSetLayout &SetLayout, VkShaderStageFlags StageFlags)
@@ -7028,16 +7031,21 @@ public:
 		if(!CreateTileGraphicsPipeline<true>("shader/vulkan/tile_border_textured.vert.spv", "shader/vulkan/tile_border_textured.frag.spv", true))
 			return -1;
 
-		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_rotationless.vert.spv", "shader/vulkan/primex_rotationless.frag.spv", false, true))
-			return -1;
-
-		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex_rotationless.vert.spv", "shader/vulkan/primex_tex_rotationless.frag.spv", true, true))
-			return -1;
-
-		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex.vert.spv", "shader/vulkan/primex.frag.spv", false, false))
-			return -1;
-
-		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex.vert.spv", "shader/vulkan/primex_tex.frag.spv", true, false))
+		// 有纹理的零角度和旋转图元优先共用管线。先尝试可选变体，失败时可安全销毁
+		// 它的全部部分结果，不影响稍后创建的无纹理图元或原有的两条回退管线。
+		m_TexturedDynamicRotation = CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex_dynamic_rotation.vert.spv", "shader/vulkan/primex_tex.frag.spv", true, false, false);
+		if(!m_TexturedDynamicRotation)
+		{
+			m_PrimExPipeline.Destroy(m_VKDevice);
+			if(m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+				return -1;
+			log_warn("gfx/vulkan", "Dynamic sprite rotation unavailable, using separate shaders.");
+			if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex_rotationless.vert.spv", "shader/vulkan/primex_tex_rotationless.frag.spv", true, true) ||
+				!CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex.vert.spv", "shader/vulkan/primex_tex.frag.spv", true, false))
+				return -1;
+		}
+		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_rotationless.vert.spv", "shader/vulkan/primex_rotationless.frag.spv", false, true) ||
+			!CreatePrimExGraphicsPipeline("shader/vulkan/primex.vert.spv", "shader/vulkan/primex.frag.spv", false, false))
 			return -1;
 
 		const bool LayersReady = m_SpriteTextureSlots == 7 ? CreateSpriteLayersPipeline<7>() :
@@ -9123,14 +9131,16 @@ public:
 		std::array<float, (size_t)4 * 2> m;
 		GetStateMatrix(pCommand->m_State, m);
 
-		bool IsRotationless = !(pCommand->m_Rotation != 0);
+		const bool IsRotationless = pCommand->m_Rotation == 0.f;
 		bool IsTextured;
 		size_t BlendModeIndex;
 		size_t DynamicIndex;
 		size_t AddressModeIndex;
 		GetStateIndices(ExecBuffer, pCommand->m_State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
-		auto &PipeLayout = GetPipeLayout(IsRotationless ? m_PrimExRotationlessPipeline : m_PrimExPipeline, IsTextured, BlendModeIndex, DynamicIndex);
-		auto &PipeLine = GetPipeline(IsRotationless ? m_PrimExRotationlessPipeline : m_PrimExPipeline, IsTextured, BlendModeIndex, DynamicIndex);
+		const bool ShortLayout = IsRotationless && !(IsTextured && m_TexturedDynamicRotation);
+		auto &Pipeline = ShortLayout ? m_PrimExRotationlessPipeline : m_PrimExPipeline;
+		auto &PipeLayout = GetPipeLayout(Pipeline, IsTextured, BlendModeIndex, DynamicIndex);
+		auto &PipeLine = GetPipeline(Pipeline, IsTextured, BlendModeIndex, DynamicIndex);
 
 		VkCommandBuffer *pCommandBuffer;
 		if(!GetGraphicCommandBuffer(pCommandBuffer, ExecBuffer.m_ThreadIndex))
@@ -9155,10 +9165,10 @@ public:
 		PushConstantColor = pCommand->m_VertexColor;
 		mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
 
-		if(!IsRotationless)
+		if(!ShortLayout)
 		{
 			PushConstantVertex.m_Rotation = pCommand->m_Rotation;
-			PushConstantVertex.m_Center = {pCommand->m_Center.x, pCommand->m_Center.y};
+			PushConstantVertex.m_Center = IsRotationless ? vec2(0.f, 0.f) : vec2(pCommand->m_Center.x, pCommand->m_Center.y);
 		}
 		else
 		{
