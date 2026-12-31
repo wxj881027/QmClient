@@ -2,6 +2,29 @@
 
 using QmAnimationResolverLifetime = CQmAnimationLifecycle;
 
+TEST_F(QmAnimationResolverLifetime, RepeatedResolvesReflectInterpolationAndImmediateChangesInTheSameFrame)
+{
+	m_Runtime.SetValue(NODE, PROPERTY, 0.0f);
+	auto Transition = Request(10.0f, 0).m_Transition;
+	Transition.m_Clock = EUiAnimClock::LOGIC;
+	const auto Resolve = [&](float Target) {
+		return m_Runtime.ResolveTargetValue(NODE, PROPERTY, Target, Transition);
+	};
+	EXPECT_FLOAT_EQ(Resolve(10.0f), 0.0f);
+	m_Runtime.Advance(0.5f, 0.5f, 0.25f);
+	EXPECT_FLOAT_EQ(Resolve(10.0f), 1.25f);
+	EXPECT_FLOAT_EQ(Resolve(10.0f), 1.25f);
+	m_Runtime.Advance(0.01f, 0.0f, 0.75f);
+	EXPECT_FLOAT_EQ(Resolve(10.0f), 3.75f);
+
+	Transition.m_DurationSec = 0.0f;
+	EXPECT_FLOAT_EQ(Resolve(25.0f), 25.0f);
+	EXPECT_FLOAT_EQ(Resolve(25.0f), 25.0f);
+	m_Runtime.SetValue(NODE, PROPERTY, 7.0f);
+	EXPECT_FLOAT_EQ(Resolve(25.0f), 25.0f);
+	EXPECT_FALSE(m_Runtime.HasActiveAnimation(NODE, PROPERTY));
+}
+
 TEST_F(QmAnimationResolverLifetime, SeparateRuntimesInitializeTheirOwnValueForTheSameNode)
 {
 	CUiV2AnimationRuntime Other;

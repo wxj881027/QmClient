@@ -6,7 +6,10 @@
 #include <engine/shared/config.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <memory>
+#include <span>
 #include <unordered_set>
 #include <utility>
 
@@ -655,6 +658,11 @@ void CQmAnimationBackend::Advance(float DtVisual, float DtLogic, float LogicFrac
 	m_TimeSec += DtVisual;
 	// 值缓存的使用时钟按帧推进，与 m_TimeSec 解耦（只在淘汰判据里当"最近第几帧"用）。
 	m_ValueUseCounter++;
+	if(m_ActiveTracks.empty())
+	{
+		PruneValueCache();
+		return;
+	}
 
 	constexpr float KSpringRestHoldSec = 0.033f;
 	const auto DisplayValue = [](const SActiveTrack &Track, float Fraction) {
@@ -706,7 +714,11 @@ void CQmAnimationBackend::Advance(float DtVisual, float DtLogic, float LogicFrac
 		float m_Remaining;
 		EUiAnimClock m_Clock;
 	};
-	std::deque<SCompletedTrack> vCompleted;
+	// 先推进全部轨道，再按原顺序结算。常见的小批次留在栈上，大批次按本轮轨道数一次扩容。
+	std::array<SCompletedTrack, 16> aLocal;
+	std::unique_ptr<SCompletedTrack[]> pBatch;
+	std::span<SCompletedTrack> CompletedTracks = aLocal;
+	size_t NumCompleted = 0;
 	for(auto &[Key, Track] : m_ActiveTracks)
 	{
 		const bool Logic = Track.m_Clock == EUiAnimClock::LOGIC;
@@ -723,11 +735,20 @@ void CQmAnimationBackend::Advance(float DtVisual, float DtLogic, float LogicFrac
 			continue;
 		}
 		float Remaining;
-		if(AdvanceTrack(Key, Track, Elapsed, Remaining, Logic ? LogicFraction : 1.0f))
-			vCompleted.push_back({Key, Remaining, Track.m_Clock});
+		if(!AdvanceTrack(Key, Track, Elapsed, Remaining, Logic ? LogicFraction : 1.0f))
+			continue;
+		if(NumCompleted == CompletedTracks.size())
+		{
+			const size_t Capacity = std::max(m_ActiveTracks.size(), NumCompleted * 2);
+			auto pExpanded = std::make_unique<SCompletedTrack[]>(Capacity);
+			std::copy(CompletedTracks.begin(), CompletedTracks.end(), pExpanded.get());
+			pBatch = std::move(pExpanded);
+			CompletedTracks = {pBatch.get(), Capacity};
+		}
+		CompletedTracks[NumCompleted++] = {Key, Remaining, Track.m_Clock};
 	}
 
-	for(const SCompletedTrack &Completed : vCompleted)
+	for(const SCompletedTrack &Completed : CompletedTracks.first(NumCompleted))
 	{
 		float Remaining = Completed.m_Remaining;
 		auto ItTrack = m_ActiveTracks.find(Completed.m_Key);
@@ -795,7 +816,7 @@ float CQmAnimationBackend::ResolveTargetValue(uint64_t NodeKey, EUiAnimProperty 
 			ItActive = m_ActiveTracks.find(Key);
 		}
 	}
-	const float CurrentValue = GetValue(NodeKey, Property, Target);
+	float CurrentValue = GetValue(NodeKey, Property, Target);
 	const uint64_t CurrentUseCounter = ++m_ResolveUseCounter;
 
 	PruneResolveTargetCache(CurrentUseCounter);
@@ -804,9 +825,7 @@ float CQmAnimationBackend::ResolveTargetValue(uint64_t NodeKey, EUiAnimProperty 
 	const bool HasLastTarget = !Inserted;
 	const bool TargetChanged = !HasLastTarget || std::abs(Target - ItLastTarget->second.m_Target) > Threshold;
 	const bool DriverChanged = !HasLastTarget || ItLastTarget->second.m_Driver != Transition.m_Driver;
-	const bool Active = HasActiveAnimation(NodeKey, Property);
-	const bool NeedsSync = !Active && std::abs(Target - CurrentValue) > Threshold;
-	if(TargetChanged || DriverChanged || NeedsSync)
+	if(TargetChanged || DriverChanged || (std::abs(Target - CurrentValue) > Threshold && !HasActiveAnimation(NodeKey, Property)))
 	{
 		SUiAnimRequest Request;
 		Request.m_NodeKey = NodeKey;
@@ -816,10 +835,12 @@ float CQmAnimationBackend::ResolveTargetValue(uint64_t NodeKey, EUiAnimProperty 
 		RequestAnimation(Request);
 		ItLastTarget->second.m_Target = Target;
 		ItLastTarget->second.m_Driver = Transition.m_Driver;
+		// 请求可能当场结算；没有请求时仍是本次入口读取的展示值。
+		CurrentValue = GetValue(NodeKey, Property, Target);
 	}
 	ItLastTarget->second.m_LastUseCounter = CurrentUseCounter;
 
-	return GetValue(NodeKey, Property, Target);
+	return CurrentValue;
 }
 
 void CQmAnimationBackend::PruneColorTargetCache(uint64_t CurrentUseCounter)
