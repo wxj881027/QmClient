@@ -3,6 +3,8 @@
 
 #include <generated/data_types.h>
 
+#include <game/client/components/qmclient/tee_trail_render.h>
+
 #include <test/support/graphics_frontend.h>
 
 #include <algorithm>
@@ -209,7 +211,7 @@ TEST_F(CGraphicsDrawStreamTest, TextRingsShareOnlyBitIdenticalColorsAndKeepEvery
 	CCommandBuffer::SVertex aVertices[4]{};
 	const int Buffer = Graphics.CreateBufferObject(sizeof(aVertices), aVertices, 0);
 	SBufferContainerInfo Info{sizeof(CCommandBuffer::SVertex), Buffer, {{2, GRAPHICS_TYPE_FLOAT, false, nullptr, 0}}};
-	const int Container = Graphics.CreateBufferContainer(&Info);
+	int Container = Graphics.CreateBufferContainer(&Info);
 	ASSERT_GE(Container, 0);
 	m_pGraphics->Swap();
 
