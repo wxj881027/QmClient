@@ -160,7 +160,7 @@ namespace qm_glint
 		const float Scale = std::min(1.0f, (float)MAX_SOURCE_SIZE / std::max(Width, Height));
 		const int W = Result.m_Width = std::max(1, round_to_int(Width * Scale));
 		const int H = Result.m_Height = std::max(1, round_to_int(Height * Scale));
-		Result.m_vAlpha.resize(W * H);
+		Result.m_vAlpha.resize(static_cast<size_t>(W) * H);
 		struct SBucket
 		{
 			vec3 m_Sum = vec3(0, 0, 0);
@@ -265,7 +265,8 @@ namespace qm_glint
 		const int Stride = Mask.m_Width * Samples;
 		const int Rows = Mask.m_Height * Samples;
 		const int Border = Pad * Samples;
-		std::vector<unsigned char> vCoverage(Stride * Rows, 0);
+		const size_t SampleCount = static_cast<size_t>(Stride) * Rows;
+		std::vector<unsigned char> vCoverage(SampleCount, 0);
 		int MaxCoverage = 0;
 		for(int y = 0; y < H * Samples; ++y)
 		{
@@ -287,7 +288,7 @@ namespace qm_glint
 
 		// 低覆盖率边缘按其透明度增加初始距离，避免把半透明尾迹当成另一条完整亮边。
 		const bool Round = Geometry.m_Shape == 0;
-		std::vector<float> vDistance(Stride * Rows, 1e20f);
+		std::vector<float> vDistance(SampleCount, 1e20f);
 		for(int y = Border; y < Rows - Border; ++y)
 		{
 			for(int x = Border; x < Stride - Border; ++x)
@@ -305,7 +306,7 @@ namespace qm_glint
 		else
 			SquareDistance(vDistance, Stride, Rows);
 
-		Mask.m_vRgba.resize(Mask.m_Width * Mask.m_Height * 4, 255);
+		Mask.m_vRgba.resize(static_cast<size_t>(Mask.m_Width) * Mask.m_Height * 4, 255);
 		const float Intensity = std::clamp(Geometry.m_Intensity, 0, 200) * 0.005f;
 		for(int y = 0; y < Mask.m_Height; ++y)
 		{
