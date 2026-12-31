@@ -12,7 +12,7 @@ PAGE_STABLE_IDS = {
 	"general": ("deck:general-game", "deck:general-language", "deck:general-client", "deck:general-update", "deck:general-recording", "deck:tclient-info-files"),
 	"player": ("deck:player-identity", "deck:player-country"),
 	"tee": ("deck:tee-identity", "deck:tee-skin-options", "deck:tee-skin-list", "deck:tee-skin-queue", "qm:skin_appearance", "qm:skin_transition", "deck:tee-glow"),
-	"tee-effects": ("tclient:rainbow", "tclient:tee-trails", "tclient:visual-effects", "tclient:pet", "qm:weapon_animation"),
+	"tee-effects": ("tclient:rainbow", "tclient:tee-trails", "tclient:visual-effects", "tclient:pet", "qm:weapon_animation", "deck:tee-glint"),
 	"tee7": ("deck:tee7-editor",),
 	# 图像页「显示选项」子页签：只留显示器/窗口与分辨率。
 	"graphics": ("deck:graphics-display", "deck:graphics-modes"),
@@ -209,7 +209,7 @@ _MENUS_HEADER = Path("src/game/client/components/menus.h")
 _CATALOGUE_SOURCE = Path("src/game/client/QmUi/cards/QmCardCatalogIds.cpp")
 PAGE_CATALOGUE_LIST = {"tee": "TeeCardStableIds"}
 _CATALOGUE_LIST_STATICS = {"TeeCardStableIds": "s_vTeeCards"}
-REGISTRY_LIST_PAGES = {"controls", "general"}
+REGISTRY_LIST_PAGES = {"controls", "general", "tee"}
 
 
 # registry 驱动的页面已迁入目录模块；这里只约束入口、归属和注册。
@@ -579,14 +579,12 @@ def audit_page(repo_root: Path, page: str) -> list[str]:
 		for stable_id in PAGE_STABLE_IDS[page]:
 			if len(entries.get(stable_id, [])) == 1 and entries[stable_id][0] not in tabs:
 				errors.append(f"{page}: {stable_id}: registry category mismatch")
-	else:
-		catalogue_list = PAGE_CATALOGUE_LIST.get(page)
-		if catalogue_list is not None:
-			if not list(_iter_cpp_call_arguments(page_source, f"qm_card_catalog::{catalogue_list}")):
-				errors.append(f"{page}: {catalogue_list}: page category delegation missing")
-			for stable_id in PAGE_STABLE_IDS[page]:
-				if not _catalogue_list_contains(repo_root, catalogue_list, stable_id):
-					errors.append(f"{page}: {stable_id}: catalogue category entry missing or duplicated")
+	# Tee 页按注册表页签取卡片。构造器清单还包含其他页签的卡片，单独检查，不能当成页面清单。
+	catalogue_list = PAGE_CATALOGUE_LIST.get(page)
+	if catalogue_list is not None:
+		for stable_id in PAGE_STABLE_IDS[page]:
+			if not _catalogue_list_contains(repo_root, catalogue_list, stable_id):
+				errors.append(f"{page}: {stable_id}: catalogue category entry missing or duplicated")
 	for stable_id in PAGE_STABLE_IDS[page]:
 		if len(entries.get(stable_id, [])) != 1:
 			errors.append(f"{page}: {stable_id}: registry entry missing or duplicated")

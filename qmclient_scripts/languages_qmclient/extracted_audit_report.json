@@ -152212,14 +152212,14 @@
     },
     {
       "file": "src/game/client/components/qmclient/hud_readout.h",
-      "line": 90,
+      "line": 91,
       "text": "Too many HUD status icons",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/hud_readout.h",
-      "line": 122,
+      "line": 123,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"

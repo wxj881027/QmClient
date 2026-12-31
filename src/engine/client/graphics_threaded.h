@@ -1570,11 +1570,10 @@ public:
 		const SVertex *pPrevious, const SVertex *pCurrent, unsigned MaxTextures);
 
 	template<typename T>
-	T::SInstance *AppendInstances(const T &Command)
+	auto AppendInstances(const T &Command) -> decltype(Command.m_pInstances)
 	{
 		static_assert(std::is_same_v<T, SCommand_RenderProceduralRing> || std::is_same_v<T, SCommand_RenderProceduralEntityBatch> ||
 			      std::is_same_v<T, SCommand_RenderRoundedRectSdf>);
-		using SInstance = T::SInstance;
 		if(m_RecordingBackdrop || Command.m_Cmd != T::COMMAND || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != T::COMMAND)
 			return nullptr;
 		auto &Previous = *static_cast<T *>(m_pCmdBufferTail);
@@ -1598,7 +1597,7 @@ public:
 		}
 		auto *pEnd = Previous.m_pInstances + Previous.m_Count;
 		if(reinterpret_cast<unsigned char *>(pEnd) != m_DataBuffer.DataPtr() + m_DataBuffer.DataUsed() ||
-			!m_DataBuffer.Alloc(Command.m_Count * sizeof(SInstance), alignof(SInstance)))
+			!m_DataBuffer.Alloc(Command.m_Count * sizeof(*pEnd), alignof(typename T::SInstance)))
 			return nullptr;
 		Previous.m_Count += Command.m_Count;
 		return pEnd;
@@ -2594,7 +2593,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop // N
 	}
 
 	template<typename T>
-	T::SInstance *RecordInstances(T &Cmd)
+	auto *RecordInstances(T &Cmd)
 	{
 		static_assert(T::MAX_INSTANCES * sizeof(typename T::SInstance) <= CMD_BUFFER_DATA_BUFFER_SIZE);
 		if(auto *pNext = m_FrameCommands.Current()->AppendInstances(Cmd))
