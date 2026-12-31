@@ -302,7 +302,7 @@ namespace QmHangDiagnostics
 				return EReportPrompt::SKIP;
 			if(Line == "Hang phase: main_loop" || Line == "Hang phase: shutdown")
 				Prompt = EReportPrompt::WATCH_FOR_RECOVERY;
-			if(End == Text.npos)
+			if(End == std::string_view::npos)
 				break;
 			Text.remove_prefix(End + 1);
 		}

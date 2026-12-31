@@ -95,7 +95,11 @@ void CSnapshotEvolution::Run(CCollision &Collision, int Tick, std::span<CNetObj_
 		}
 	}
 	if(Batch)
+	{
+		// 比较器只读取快照 tick，从不比较地址。同拍角色在隔离的物理世界中独立推进。
+		// NOLINTNEXTLINE(bugprone-nondeterministic-pointer-iteration-order)
 		std::sort(Characters.begin(), Characters.end(), [](const auto *pLeft, const auto *pRight) { return pLeft->m_Tick < pRight->m_Tick; });
+	}
 
 	CIsolatedPhysics Physics;
 	CQmAxiomQuadTimeScope Time(&Collision, Characters.front()->m_Tick + 1, SERVER_TICK_SPEED);

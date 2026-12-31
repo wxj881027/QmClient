@@ -155,6 +155,7 @@ public:
 		int m_Number = 0;
 		int m_Last = -1;
 
+		CDoorLine *ReleaseLinks() noexcept;
 		void Unlink() noexcept;
 
 	public:

@@ -54,7 +54,8 @@ void CRenderMap::ForceRenderQuads(const CQuad *pQuads, int NumQuads, const IEnve
 	bool Cull = false;
 	if(NumQuads > 1)
 	{
-		Graphics()->GetScreen(&aView[0], &aView[1], &aView[2], &aView[3]);
+		auto &[Left, Top, Right, Bottom] = aView;
+		Graphics()->GetScreen(&Left, &Top, &Right, &Bottom);
 		Cull = MapRenderScreen::IsValidScreen(aView);
 		if(Cull)
 		{

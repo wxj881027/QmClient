@@ -248,7 +248,7 @@ void CCollision::Unload()
 	InvalidatePrediction();
 	// 门实体可以比地图活得久。整层即将释放，无需逐门清格。
 	while(m_pDoorLines)
-		m_pDoorLines->Unlink();
+		m_pDoorLines = m_pDoorLines->ReleaseLinks();
 	m_DoorRevision = 0;
 	m_pQmAxiomQuads.reset();
 	m_QmAxiomQuadFailed = false;
@@ -1983,14 +1983,19 @@ void CCollision::SetDoorCollisionLine(vec2 Pos, vec2 Direction, int Length, int 
 		InvalidatePrediction();
 }
 
+CCollision::CDoorLine *CCollision::CDoorLine::ReleaseLinks() noexcept
+{
+	m_ppPrevious = nullptr;
+	m_pMap = nullptr;
+	return std::exchange(m_pNext, nullptr);
+}
+
 void CCollision::CDoorLine::Unlink() noexcept
 {
 	*m_ppPrevious = m_pNext;
 	if(m_pNext)
 		m_pNext->m_ppPrevious = m_ppPrevious;
-	m_pNext = nullptr;
-	m_ppPrevious = nullptr;
-	m_pMap = nullptr;
+	ReleaseLinks();
 }
 
 void CCollision::CDoorLine::Remove() noexcept

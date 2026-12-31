@@ -183,7 +183,11 @@ try
 	}
 
 	// 工作区的每一段都先写后读，启动回放录制时无需清零整块压缩空间。
+#if defined(__cpp_lib_smart_ptr_for_overwrite)
+	auto pBuffers = std::make_unique_for_overwrite<CRecordingBuffers>();
+#else
 	std::unique_ptr<CRecordingBuffers> pBuffers(new CRecordingBuffers);
+#endif
 	// 新文件直接录制；已有同名录像要等地图和文件头准备好才替换。
 	std::optional<demo_output::CTransaction> Replacement;
 	IOHANDLE DemoFile = pStorage->OpenFile(pFilename, IOFLAG_WRITE | IOFLAG_EXCLUSIVE, IStorage::TYPE_SAVE_OR_ABSOLUTE);

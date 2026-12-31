@@ -394,7 +394,7 @@ void CQmAxiomQuadCollision::Init(CLayers *pLayers)
 				Quad.m_Clipped = Clip;
 				Quad.m_ClipMin = Clip ? vec2(pGroup->m_ClipX, pGroup->m_ClipY) : vec2(0, 0);
 				Quad.m_ClipMax = Clip ? Quad.m_ClipMin + vec2(pGroup->m_ClipW, pGroup->m_ClipH) : vec2(0, 0);
-				m_vQuads.push_back(std::move(Quad));
+				m_vQuads.push_back(Quad);
 			}
 		}
 	}

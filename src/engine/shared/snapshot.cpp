@@ -261,7 +261,8 @@ int CSnapshotDelta::CreateDelta(const CSnapshot *pFrom, const CSnapshot *pTo, vo
 
 	CData *pDelta = (CData *)pDstData;
 	int *pData = (int *)pDelta->m_aData;
-	const int *pDataEnd = static_cast<const int *>(pDstData) + DstSize / sizeof(int32_t);
+	const size_t DstWords = DstSize / sizeof(int32_t);
+	const int *pDataEnd = static_cast<const int *>(pDstData) + DstWords;
 
 	pDelta->m_NumDeletedItems = 0;
 	pDelta->m_NumUpdateItems = 0;
@@ -495,7 +496,8 @@ int CSnapshotDelta::UnpackDelta(const CSnapshot *pFrom, CSnapshotBuffer *pTo, co
 	const int NumUpdated = pWords[1];
 	const int NumTemporary = pWords[2];
 	const int *pData = pWords + HEADER_WORDS;
-	const int *pEnd = pWords + DataSize / sizeof(int32_t);
+	const size_t DataWords = DataSize / sizeof(int32_t);
+	const int *pEnd = pWords + DataWords;
 	if(NumDeleted < 0)
 		return -201;
 	if(NumDeleted > pEnd - pData)
