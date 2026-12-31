@@ -8486,9 +8486,6 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == Posição vertical do aviso de salto (percentagem da altura do ecrã)
 
-Jump to a result
-== Ir para um resultado
-
 Jungle theme
 == Selva
 
@@ -9167,6 +9164,9 @@ Local-only
 Locate
 == Localizar
 
+Locate the setting
+== Ir para a definição
+
 Lock both teams immediately when entering solo split mode
 == Bloquear as duas equipas ao entrar no modo de divisão solo
 
@@ -9554,8 +9554,8 @@ Matched with callable peer
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == Só são reconhecidos convites no chat público. Após o envio da mensagem privada, acrescenta-se «恰» uma única vez ao fim do nome do remetente se houver espaço. As duas contas partilham um intervalo de 600 segundos.
 
-Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
-== Os cartões de definições correspondentes ficam agrupados por módulo abaixo. Clique em "Ir" num cartão para voltar à sua categoria com essa definição realçada.
+Matching settings are listed below. Click the highlighted Locate button to jump to its category with that setting highlighted.
+== As definições correspondentes aparecem abaixo. Clique no botão "Ir" realçado para abrir a categoria com essa definição realçada.
 
 Max attempts for remote console authentication
 == Máximo de tentativas para autenticação na consola remota
@@ -12203,6 +12203,9 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == Prima F2, inicie sessão e use: change_map map_name
 
+Press Tab or click Next to accept the suggested keyword and show matching results.
+== Prima Tab ou "Seguinte" para aceitar a palavra-chave sugerida e mostrar os resultados correspondentes.
+
 Press your kill key %d times quickly to confirm
 == Prime rapidamente a tecla de suicídio %d vezes para confirmar
 
@@ -14764,9 +14767,6 @@ Settings sidebar side: 0=right, 1=left
 
 Settings tabs position
 == Posição dos separadores de definições
-
-Settings tour complete
-== Visita às definições concluída
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Inclui configurações, binds, perfis de skin, binds de chat e lista de guerra. Selecione ficheiros cfg adicionais abaixo.
@@ -17609,9 +17609,6 @@ The replay list is empty or malformed
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == O nome da escala depende do codificador (CRF, CQ, QP, ICQ), mas o sentido é o mesmo. O ProRes fixa a qualidade pelo perfil, por isso o campo fica desativado.
 
-The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
-== A pesquisa abre esta página dedicada. Escreva uma palavra-chave para filtrar definições de todas as categorias; prima Tab para aceitar uma sugestão.
-
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == O botão selecionado não está visível. Deseja desselecioná-lo ou editar a sua visibilidade?
 
@@ -20035,9 +20032,6 @@ You can only move your team member to spectators
 
 You can only vote after logging in.
 == Só podes votar depois de fazer login.
-
-You can replay this settings tour from Settings, General, Replay settings guide.
-== Pode repetir esta visita em "Definições → Geral → Repetir visita às definições".
 
 You can see other players. To disable this use DDNet client and type /showothers
 == Podes ver outros jogadores. Para desativar isto, usa o cliente DDNet e escreve /showothers

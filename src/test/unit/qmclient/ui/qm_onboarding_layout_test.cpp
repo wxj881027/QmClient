@@ -189,18 +189,19 @@ TEST(QmOnboardingLayout, SettingsTourCoversSidebarSearchAndCardsWithAnchors)
 	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SIDEBAR, {Viewport.x + 24.0f, Viewport.y + 60.0f, 220.0f, 600.0f});
 	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT, {Viewport.x + 300.0f, Viewport.y + 120.0f, 600.0f, 44.0f});
 	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS, {Viewport.x + 300.0f, Viewport.y + 200.0f, 700.0f, 420.0f});
+	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SEARCH_LOCATE, {Viewport.x + 900.0f, Viewport.y + 220.0f, 90.0f, 28.0f});
 
 	bool SawSidebar = false;
 	bool SawSearch = false;
 	const int StepCount = qm_onboarding::StepCount(qm_onboarding::TOUR_SETTINGS);
-	ASSERT_EQ(StepCount, 5);
+	ASSERT_EQ(StepCount, 4);
 	const qm_onboarding::SStepDef *pSteps = qm_onboarding::TourSteps(qm_onboarding::TOUR_SETTINGS);
 	for(int Step = 0; Step < StepCount; ++Step)
 	{
 		const qm_onboarding::SStepDef &Def = pSteps[Step];
 		EXPECT_EQ(Def.m_Page, qm_onboarding::PAGE_SETTINGS);
 		SawSidebar = SawSidebar || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SIDEBAR;
-		SawSearch = SawSearch || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS;
+		SawSearch = SawSearch || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_LOCATE;
 		const CUIRect *pTarget = Anchors.Get(Def.m_Target);
 		if(Def.m_Target != qm_onboarding::TARGET_NONE)
 			ASSERT_NE(pTarget, nullptr);

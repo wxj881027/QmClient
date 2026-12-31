@@ -50860,21 +50860,6 @@ portuguese = "Configurações em resumo"
 turkish = "Ayarlara genel bakış"
 polish = "Ustawienia w skrócie"
 
-[[message]]
-key = "Settings tour complete"
-[message.translations]
-simplified_chinese = "设置导览完成"
-traditional_chinese = "設定導覽完成"
-japanese = "設定ツアー完了"
-korean = "설정 투어 완료"
-russian = "Тур по настройкам завершён"
-german = "Einstellungstour abgeschlossen"
-spanish = "Tour de configuración completado"
-french = "Visite des paramètres terminée"
-brazilian_portuguese = "Tour de configurações concluído"
-portuguese = "Visita às definições concluída"
-turkish = "Ayarlar turu tamamlandı"
-polish = "Przewodnik po ustawieniach zakończony"
 
 
 
@@ -50894,53 +50879,8 @@ portuguese = "Utilize a barra lateral para mudar de categoria ou clique em procu
 turkish = "Kategori değiştirmek için kenar çubuğunu kullanın veya bir ayarı adıyla bulmak için arama girişine tıklayın."
 polish = "Użyj paska bocznego, aby zmieniać kategorie, lub kliknij wyszukiwanie, aby znaleźć ustawienie po nazwie."
 
-[[message]]
-key = "You can replay this settings tour from Settings, General, Replay settings guide."
-[message.translations]
-simplified_chinese = "你可以在「设置 → 常规 → 重看设置导览」中再次查看这份引导。"
-traditional_chinese = "你可以在「設定 → 一般 → 重看設定導覽」中再次查看這份引導。"
-japanese = "このツアーは「設定 → 一般 → 設定ツアーを再視聴」から再表示できます。"
-korean = "\"설정 → 일반 → 설정 투어 다시 보기\"에서 이 투어를 다시 볼 수 있습니다."
-russian = "Повторно запустить тур можно в разделе «Настройки → Общие → Показать тур по настройкам ещё раз»."
-german = "Du kannst diese Tour unter „Einstellungen → Allgemein → Einstellungstour erneut ansehen“ wiederholen."
-spanish = "Puedes repetir este recorrido en «Configuración → General → Volver a ver el tour de configuración»."
-french = "Vous pouvez rejouer cette visite dans « Paramètres → Général → Revoir la visite des paramètres »."
-brazilian_portuguese = "Você pode repetir este tour em \"Configurações → Geral → Repetir tour de configurações\"."
-portuguese = "Pode repetir esta visita em \"Definições → Geral → Repetir visita às definições\"."
-turkish = "Bu turu \"Ayarlar → Genel → Ayarlar turunu tekrar oynat\" bölümünden tekrar izleyebilirsiniz."
-polish = "Możesz ponownie uruchomić ten przewodnik w „Ustawienia → Ogólne → Powtórz przewodnik po ustawieniach”."
 
-[[message]]
-key = "Jump to a result"
-[message.translations]
-simplified_chinese = "跳转到搜索结果"
-traditional_chinese = "跳至搜尋結果"
-japanese = "検索結果へ移動"
-korean = "검색 결과로 이동"
-russian = "Переход к результату"
-german = "Zum Ergebnis springen"
-spanish = "Ir a un resultado"
-french = "Aller à un résultat"
-brazilian_portuguese = "Ir para um resultado"
-portuguese = "Ir para um resultado"
-turkish = "Sonuca git"
-polish = "Przejdź do wyniku"
 
-[[message]]
-key = "Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted."
-[message.translations]
-simplified_chinese = "匹配的设置卡片会按模块列在下方。点击卡片上的「定位」即可跳回对应分类，并高亮该设置项。"
-traditional_chinese = "符合的設定卡片會依模組列在下方。點擊卡片上的「定位」即可跳回對應分類，並高亮該設定項目。"
-japanese = "一致する設定カードは下にモジュール別で表示されます。カードの「移動」を押すと、その項目が属するカテゴリへ戻り、該当設定がハイライトされます。"
-korean = "일치하는 설정 카드는 아래에 모듈별로 표시됩니다. 카드의 \"위치로 이동\"을 클릭하면 해당 설정이 속한 카테고리로 돌아가 항목이 강조됩니다."
-russian = "Подходящие карточки настроек сгруппированы по модулям ниже. Нажмите «Перейти» на карточке, чтобы вернуться в её категорию и подсветить нужную настройку."
-german = "Passende Einstellungskarten sind unten nach Modulen gruppiert. Klicke auf einer Karte auf „Springen“, um zu deren Kategorie zurückzukehren und die Einstellung hervorzuheben."
-spanish = "Las tarjetas de ajustes coincidentes se agrupan por módulo abajo. Pulsa «Ir» en una tarjeta para volver a su categoría con ese ajuste resaltado."
-french = "Les cartes de paramètres correspondantes sont regroupées par module ci-dessous. Cliquez sur « Aller » sur une carte pour revenir à sa catégorie et mettre ce paramètre en évidence."
-brazilian_portuguese = "Os cartões de configuração correspondentes ficam agrupados por módulo abaixo. Clique em \"Ir\" em um cartão para voltar à sua categoria com essa configuração destacada."
-portuguese = "Os cartões de definições correspondentes ficam agrupados por módulo abaixo. Clique em \"Ir\" num cartão para voltar à sua categoria com essa definição realçada."
-turkish = "Eşleşen ayar kartları aşağıda modüllere göre gruplanır. Karttaki \"Git\" düğmesine tıklayarak o ayarın vurgulandığı kategorisine dönebilirsiniz."
-polish = "Pasujące karty ustawień są pogrupowane według modułów poniżej. Kliknij „Przejdź” na karcie, aby wrócić do jej kategorii i podświetlić to ustawienie."
 
 [[message]]
 key = "Search settings"
@@ -50959,17 +50899,49 @@ turkish = "Ayarlarda ara"
 polish = "Szukaj ustawień"
 
 [[message]]
-key = "The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word."
+key = "Locate the setting"
 [message.translations]
-simplified_chinese = "搜索入口会打开这个专用搜索页。输入关键词即可在所有分类中筛选设置；按 Tab 可以接受推荐词。"
-traditional_chinese = "搜尋入口會開啟這個專用搜尋頁。輸入關鍵字即可在所有分類中篩選設定；按 Tab 可以接受推薦詞。"
-japanese = "検索をクリックすると専用の検索ページが開きます。キーワードを入力すると全カテゴリの設定を絞り込め、Tab キーで候補語を入力できます。"
-korean = "검색 항목을 클릭하면 전용 검색 페이지가 열립니다. 키워드를 입력해 모든 카테고리의 설정을 필터링하고 Tab 키로 추천 단어를 입력하세요."
-russian = "Поиск открывает отдельную страницу поиска. Введите ключевое слово, чтобы отфильтровать настройки во всех категориях; нажмите Tab, чтобы принять подсказку."
-german = "Die Suche öffnet diese eigene Suchseite. Gib ein Stichwort ein, um Einstellungen aller Kategorien zu filtern; mit Tab übernimmst du einen Vorschlag."
-spanish = "La búsqueda abre esta página dedicada. Escribe una palabra clave para filtrar ajustes de todas las categorías; pulsa Tab para aceptar una sugerencia."
-french = "La recherche ouvre cette page dédiée. Saisissez un mot-clé pour filtrer les paramètres de toutes les catégories ; appuyez sur Tab pour accepter une suggestion."
-brazilian_portuguese = "A pesquisa abre esta página dedicada. Digite uma palavra-chave para filtrar configurações de todas as categorias; pressione Tab para aceitar uma sugestão."
-portuguese = "A pesquisa abre esta página dedicada. Escreva uma palavra-chave para filtrar definições de todas as categorias; prima Tab para aceitar uma sugestão."
-turkish = "Arama girişi bu özel arama sayfasını açar. Tüm kategorilerdeki ayarları filtrelemek için bir anahtar kelime yazın; önerilen sözcüğü kabul etmek için Tab'a basın."
-polish = "Wyszukiwanie otwiera tę dedykowaną stronę. Wpisz słowo kluczowe, aby filtrować ustawienia we wszystkich kategoriach; naciśnij Tab, aby przyjąć podpowiedź."
+simplified_chinese = "定位设置项"
+traditional_chinese = "定位設定項目"
+japanese = "設定項目へ移動"
+korean = "설정 항목으로 이동"
+russian = "Перейти к настройке"
+german = "Zur Einstellung springen"
+spanish = "Ir al ajuste"
+french = "Aller au paramètre"
+brazilian_portuguese = "Ir para a configuração"
+portuguese = "Ir para a definição"
+turkish = "Ayarın yerine git"
+polish = "Przejdź do ustawienia"
+
+[[message]]
+key = "Matching settings are listed below. Click the highlighted Locate button to jump to its category with that setting highlighted."
+[message.translations]
+simplified_chinese = "匹配的设置列在下方。点击高亮的「定位」按钮，即可跳到对应分类并高亮该设置项。"
+traditional_chinese = "符合的設定列在下方。點擊高亮的「定位」按鈕，即可跳至對應分類並高亮該設定項目。"
+japanese = "一致する設定が下に表示されます。ハイライトされた「移動」ボタンを押すと、その設定が属するカテゴリへ移動して項目を強調表示します。"
+korean = "일치하는 설정이 아래에 표시됩니다. 강조된 \"위치로 이동\" 버튼을 클릭하면 해당 설정이 있는 카테고리로 이동해 항목을 강조합니다."
+russian = "Подходящие настройки перечислены ниже. Нажмите выделенную кнопку «Перейти», чтобы открыть нужную категорию и подсветить эту настройку."
+german = "Passende Einstellungen stehen unten. Klicke auf die hervorgehobene Schaltfläche „Springen“, um zur passenden Kategorie zu wechseln und die Einstellung hervorzuheben."
+spanish = "Los ajustes coincidentes aparecen abajo. Pulsa el botón resaltado «Ir» para ir a su categoría con ese ajuste resaltado."
+french = "Les paramètres correspondants sont listés ci-dessous. Cliquez sur le bouton « Aller » en surbrillance pour ouvrir sa catégorie avec ce paramètre mis en évidence."
+brazilian_portuguese = "As configurações correspondentes aparecem abaixo. Clique no botão \"Ir\" destacado para abrir a categoria com essa configuração em destaque."
+portuguese = "As definições correspondentes aparecem abaixo. Clique no botão \"Ir\" realçado para abrir a categoria com essa definição realçada."
+turkish = "Eşleşen ayarlar aşağıda listelenir. Vurgulanan \"Git\" düğmesine tıklayarak ilgili kategoriye gidin ve o ayarı vurgulayın."
+polish = "Pasujące ustawienia są wymienione poniżej. Kliknij podświetlony przycisk „Przejdź”, aby przejść do odpowiedniej kategorii i podświetlić to ustawienie."
+
+[[message]]
+key = "Press Tab or click Next to accept the suggested keyword and show matching results."
+[message.translations]
+simplified_chinese = "按 Tab 或点击「下一个」接受推荐关键词并显示匹配结果。"
+traditional_chinese = "按 Tab 或點擊「下一個」接受推薦關鍵詞並顯示符合的結果。"
+japanese = "Tab キーまたは「次へ」を押すと、おすすめのキーワードを採用して一致する結果を表示します。"
+korean = "Tab 키 또는 \"다음\"을 누르면 추천 키워드를 적용해 일치하는 결과를 표시합니다."
+russian = "Нажмите Tab или «Далее», чтобы принять предложенное ключевое слово и показать подходящие результаты."
+german = "Drücke Tab oder „Weiter“, um das vorgeschlagene Stichwort zu übernehmen und passende Ergebnisse anzuzeigen."
+spanish = "Pulsa Tab o «Siguiente» para aceptar la palabra clave sugerida y mostrar los resultados coincidentes."
+french = "Appuyez sur Tab ou sur « Suivant » pour accepter le mot-clé suggéré et afficher les résultats correspondants."
+brazilian_portuguese = "Pressione Tab ou \"Avançar\" para aceitar a palavra-chave sugerida e mostrar os resultados correspondentes."
+portuguese = "Prima Tab ou \"Seguinte\" para aceitar a palavra-chave sugerida e mostrar os resultados correspondentes."
+turkish = "Önerilen anahtar kelimeyi kabul etmek ve eşleşen sonuçları göstermek için Tab'a veya \"İleri\"ye basın."
+polish = "Naciśnij Tab lub „Dalej”, aby przyjąć sugerowane słowo kluczowe i wyświetlić pasujące wyniki."

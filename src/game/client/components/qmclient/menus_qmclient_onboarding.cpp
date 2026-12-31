@@ -15,6 +15,7 @@
 #include <game/client/QmUi/UiSurfaceText.h>
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/onboarding_search_bridge.h>
 #include <game/client/components/qmclient/onboarding_ui.h>
 #include <game/client/gameclient.h>
 #include <game/client/qm_icon.h>
@@ -43,15 +44,11 @@ namespace
 				break;
 			case 2:
 				*ppTitle = Localize("Search settings");
-				*ppBody = Localize("The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.");
-				break;
-			case 3:
-				*ppTitle = Localize("Jump to a result");
-				*ppBody = Localize("Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.");
+				*ppBody = Localize("Press Tab or click Next to accept the suggested keyword and show matching results.");
 				break;
 			default:
-				*ppTitle = Localize("Settings tour complete");
-				*ppBody = Localize("You can replay this settings tour from Settings, General, Replay settings guide.");
+				*ppTitle = Localize("Locate the setting");
+				*ppBody = Localize("Matching settings are listed below. Click the highlighted Locate button to jump to its category with that setting highlighted.");
 				break;
 			}
 			return;
@@ -107,8 +104,12 @@ namespace
 		{
 			pMenus->SetShowStart(false);
 			pMenus->SetMenuPage(CMenus::PAGE_SETTINGS);
-			if(Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS)
+			if(Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_LOCATE)
+			{
 				g_Config.m_UiSettingsPage = CMenus::SETTINGS_SEARCH;
+				if(Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT)
+					pMenus->m_GlobalCardSearchInput.Set("");
+			}
 			else if(Step == 0 || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SIDEBAR)
 				g_Config.m_UiSettingsPage = CMenus::SETTINGS_GENERAL;
 			return;
@@ -149,6 +150,7 @@ void CMenus::StartQmOnboarding(int Tour)
 	m_QmOnboardingTour = Tour;
 	m_QmOnboardingStep = 0;
 	m_QmOnboardingAnim.Reset();
+	qm_onboarding::SearchBridge() = {};
 	EnsureQmOnboardingStepPage(this, m_QmOnboardingTour, m_QmOnboardingStep);
 }
 
@@ -221,15 +223,21 @@ void CMenus::RenderQmOnboardingOverlay(CUIRect View, bool Active)
 
 	char aStepLabel[64];
 	str_format(aStepLabel, sizeof(aStepLabel), Localize("Step %d of %d"), Step + 1, StepCount);
+	const CUIRect *pTarget = m_QmOnboardingAnchors.Get(StepDef.m_Target);
+	const bool CanLocate = Tour == qm_onboarding::TOUR_SETTINGS && Step == 3 && m_QmOnboardingAnchors.Get(qm_onboarding::TARGET_SETTINGS_SEARCH_LOCATE) != nullptr;
+	if(Tour == qm_onboarding::TOUR_SETTINGS && Step == 3 && pTarget == nullptr)
+		pTarget = m_QmOnboardingAnchors.Get(qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS);
+
 	const char *pSecondaryLabel = Step == 0 ? Localize("Skip guide") : Localize("Back");
 	const char *pPrimaryLabel = Step == StepCount - 1 ? Localize("Done") : Localize("Next");
+	if(CanLocate)
+		pPrimaryLabel = Localize("Locate");
 
 	const float ContentWidth = qm_onboarding::ContentWidth(Screen, Metrics);
 	const float TitleLineSpacing = qm_onboarding::TextLineSpacing(Metrics.m_TitleSize);
 	const float BodyLineSpacing = qm_onboarding::TextLineSpacing(Metrics.m_BodySize);
 	const float TitleHeight = MeasureSettingsParagraph(pTextRender, pTitle, ContentWidth, Metrics.m_TitleSize, TitleLineSpacing);
 	const float BodyHeight = MeasureSettingsParagraph(pTextRender, pBody, ContentWidth, Metrics.m_BodySize, BodyLineSpacing);
-	const CUIRect *pTarget = m_QmOnboardingAnchors.Get(StepDef.m_Target);
 	const qm_onboarding::SLayout Layout = qm_onboarding::BuildLayout(Screen, pTarget, Metrics, TitleHeight, BodyHeight);
 
 	qm_onboarding::SAnimState &Anim = m_QmOnboardingAnim;
@@ -358,14 +366,30 @@ void CMenus::RenderQmOnboardingOverlay(CUIRect View, bool Active)
 	const bool BackPressed = pUi->ConsumeHotkey(CUi::HOTKEY_LEFT);
 	const bool EnterPressed = pUi->ConsumeHotkey(CUi::HOTKEY_ENTER);
 	const bool NextPressed = pUi->ConsumeHotkey(CUi::HOTKEY_RIGHT);
+	const bool TabPressed = Tour == qm_onboarding::TOUR_SETTINGS && Step == 2 && pUi->ConsumeHotkey(CUi::HOTKEY_TAB);
 
 	qm_onboarding::EStepAction Action = qm_onboarding::ACTION_NONE;
-	if(PrimaryClicked || EnterPressed || NextPressed)
+	if(PrimaryClicked || EnterPressed || NextPressed || TabPressed)
 		Action = qm_onboarding::ACTION_NEXT;
 	else if(SecondaryClicked || BackPressed)
 		Action = qm_onboarding::ACTION_BACK;
+	if(CanLocate && Action == qm_onboarding::ACTION_NONE && pUi->MouseButtonClicked(0))
+	{
+		const float MouseX = pUi->MouseX();
+		const float MouseY = pUi->MouseY();
+		if(MouseX >= Layout.m_Highlight.x && MouseX <= Layout.m_Highlight.x + Layout.m_Highlight.w &&
+			MouseY >= Layout.m_Highlight.y && MouseY <= Layout.m_Highlight.y + Layout.m_Highlight.h)
+			Action = qm_onboarding::ACTION_NEXT;
+	}
 	if(CloseClicked || EscapePressed)
 		Action = qm_onboarding::ACTION_CLOSE;
+	if(Action == qm_onboarding::ACTION_NEXT && Tour == qm_onboarding::TOUR_SETTINGS && Step == 2 && m_GlobalCardSearchInput.IsEmpty())
+	{
+		if(const char *pQuery = m_GlobalSearchHeaderSession.PlaceholderForAccept(m_GlobalCardSearchInput.GetString(), true))
+			m_GlobalCardSearchInput.Set(pQuery);
+	}
+	if(Action == qm_onboarding::ACTION_NEXT && Tour == qm_onboarding::TOUR_SETTINGS && Step == 3 && CanLocate)
+		qm_onboarding::SearchBridge().m_LocateRequested = true;
 	if(Action != qm_onboarding::ACTION_NONE)
 	{
 		const qm_onboarding::SStepTransition Transition = qm_onboarding::ApplyStepAction(Step, Action, StepCount);

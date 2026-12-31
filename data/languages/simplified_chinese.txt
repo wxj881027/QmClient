@@ -8684,9 +8684,6 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == 跳跃提示垂直位置（占屏幕高度百分比）
 
-Jump to a result
-== 跳转到搜索结果
-
 Jungle theme
 == 丛林
 
@@ -9383,6 +9380,9 @@ Local-only
 Locate
 == 定位
 
+Locate the setting
+== 定位设置项
+
 Lock
 == 锁定
 
@@ -9788,8 +9788,8 @@ Matched with callable peer
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == 只识别公屏邀请。私信发送成功后，若名字还有空间，发送账号会在名字末尾加上「恰」，已有该后缀就不再追加。主号和分身共用 600 秒冷却。
 
-Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
-== 匹配的设置卡片会按模块列在下方。点击卡片上的「定位」即可跳回对应分类，并高亮该设置项。
+Matching settings are listed below. Click the highlighted Locate button to jump to its category with that setting highlighted.
+== 匹配的设置列在下方。点击高亮的「定位」按钮，即可跳到对应分类并高亮该设置项。
 
 Max attempts for remote console authentication
 == 远程控制台身份验证的最大尝试次数
@@ -12509,6 +12509,9 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == 按 F2 登录管理后，输入：change_map 地图名
 
+Press Tab or click Next to accept the suggested keyword and show matching results.
+== 按 Tab 或点击「下一个」接受推荐关键词并显示匹配结果。
+
 Press your kill key %d times quickly to confirm
 == 快速连按自杀键 %d 次以确认
 
@@ -15112,9 +15115,6 @@ Settings sidebar side: 0=right, 1=left
 
 Settings tabs position
 == 设置页签位置
-
-Settings tour complete
-== 设置导览完成
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 包含设置、按键绑定、皮肤配置、聊天绑定和战争名单。请在下方选择额外的 cfg 文件。
@@ -18008,9 +18008,6 @@ The replay list is empty or malformed
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == 这套刻度在不同编码器下叫法不同（CRF、CQ、QP、ICQ），但方向一致。ProRes 的画质由 profile 固定，所以这一项不可编辑。
 
-The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
-== 搜索入口会打开这个专用搜索页。输入关键词即可在所有分类中筛选设置；按 Tab 可以接受推荐词。
-
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == 选中的按键在当前可见度下不可见。你想取消选择该按键还是更改它的可见度？
 
@@ -20497,9 +20494,6 @@ You can only move your team member to spectators
 
 You can only vote after logging in.
 == 登录后才可以发起投票
-
-You can replay this settings tour from Settings, General, Replay settings guide.
-== 你可以在「设置 → 常规 → 重看设置导览」中再次查看这份引导。
 
 You can see other players. To disable this use DDNet client and type /showothers
 == 你当前可以看到其他玩家。要关闭此功能，请使用 DDNet 客户端并输入 /showothers

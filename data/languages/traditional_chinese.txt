@@ -8486,9 +8486,6 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == 跳躍提示垂直位置（佔屏幕高度百分比）
 
-Jump to a result
-== 跳至搜尋結果
-
 Jungle theme
 == 叢林
 
@@ -9167,6 +9164,9 @@ Local-only
 Locate
 == 定位
 
+Locate the setting
+== 定位設定項目
+
 Lock both teams immediately when entering solo split mode
 == 進入單刷分隊模式後，本體和分身各自加入隊伍時自動鎖隊，避免其他玩家進入。
 
@@ -9554,8 +9554,8 @@ Matched with callable peer
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == 只辨識公開頻道的邀請。送出私訊後，若名稱還有空間，發送帳號會在名稱末尾加上「恰」，已有此後綴就不再附加。主帳號與分身共用 600 秒冷卻時間。
 
-Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
-== 符合的設定卡片會依模組列在下方。點擊卡片上的「定位」即可跳回對應分類，並高亮該設定項目。
+Matching settings are listed below. Click the highlighted Locate button to jump to its category with that setting highlighted.
+== 符合的設定列在下方。點擊高亮的「定位」按鈕，即可跳至對應分類並高亮該設定項目。
 
 Max attempts for remote console authentication
 == 遠程控制台身份驗證的最大嘗試次數
@@ -12203,6 +12203,9 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == 按 F2 登入管理後，輸入：change_map 地圖名
 
+Press Tab or click Next to accept the suggested keyword and show matching results.
+== 按 Tab 或點擊「下一個」接受推薦關鍵詞並顯示符合的結果。
+
 Press your kill key %d times quickly to confirm
 == 快速連按自殺鍵 %d 次以確認
 
@@ -14764,9 +14767,6 @@ Settings sidebar side: 0=right, 1=left
 
 Settings tabs position
 == 設定頁籤位置
-
-Settings tour complete
-== 設定導覽完成
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == 包含設定、按鍵綁定、外觀配置、聊天綁定和敵對列表。請在下方選擇額外的 cfg 檔案。
@@ -17609,9 +17609,6 @@ The replay list is empty or malformed
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == 這套刻度在不同編碼器下叫法不同（CRF、CQ、QP、ICQ），但方向一致。ProRes 的畫質由 profile 固定，所以這一項不可編輯。
 
-The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
-== 搜尋入口會開啟這個專用搜尋頁。輸入關鍵字即可在所有分類中篩選設定；按 Tab 可以接受推薦詞。
-
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == 選中的按鍵在當前可見度下不可見。你想取消選擇該按鍵還是更改它的可見度？
 
@@ -20035,9 +20032,6 @@ You can only move your team member to spectators
 
 You can only vote after logging in.
 == 登錄後才可以發起投票
-
-You can replay this settings tour from Settings, General, Replay settings guide.
-== 你可以在「設定 → 一般 → 重看設定導覽」中再次查看這份引導。
 
 You can see other players. To disable this use DDNet client and type /showothers
 == 你當前可以看到其他玩家。要關閉此功能，請使用 DDNet 客戶端並輸入 /showothers

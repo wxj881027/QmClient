@@ -31,6 +31,7 @@
 #include <game/client/QmUi/cards/QmCardMeasureRevision.h>
 #include <game/client/QmUi/cards/QmSearchAnswerCard.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/onboarding_search_bridge.h>
 #include <game/client/components/sounds.h>
 #include <game/client/gameclient.h>
 #include <game/client/qm_icon.h>
@@ -315,6 +316,12 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 				const CUIRect LocateButton = Frame.m_LeadingHeaderActionRect;
 				if(LocateButton.w <= 0.0f || LocateButton.h <= 0.0f)
 					return;
+				qm_onboarding::SSearchBridge &OnboardingLocateBridge = qm_onboarding::SearchBridge();
+				if(!OnboardingLocateBridge.m_LocateAnchorCaptured && m_QmOnboardingActive && m_QmOnboardingTour == qm_onboarding::TOUR_SETTINGS && m_QmOnboardingStep == 3)
+				{
+					QmOnboardingSetAnchor(qm_onboarding::TARGET_SETTINGS_SEARCH_LOCATE, LocateButton);
+					OnboardingLocateBridge.m_LocateAnchorCaptured = true;
+				}
 				if(Ui()->DoButtonLogic(pLocateButton, 0, &LocateButton, BUTTONFLAG_LEFT))
 				{
 					s_pGlobalSearchLocateId = pStableId;
@@ -588,7 +595,18 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		static CSettingsCardDeck s_GlobalSearchPrewarmDeck;
 		CSettingsCardDeck &CardDeck = Ui()->MeasurementOnly() ? s_GlobalSearchPrewarmDeck : m_SettingsCardDeck;
 		qm_card_order::CModel &DeckOrderModel = s_GlobalSearchCache.OrderModel(Ui()->MeasurementOnly());
+		qm_onboarding::SSearchBridge &OnboardingSearchBridge = qm_onboarding::SearchBridge();
+		OnboardingSearchBridge.m_LocateAnchorCaptured = false;
 		s_pGlobalSearchLocateId = nullptr;
+		if(std::exchange(OnboardingSearchBridge.m_LocateRequested, false) && HasSnapshot && pSearchResults != nullptr)
+		{
+			const auto &vCards = pSearchResults->m_vAllVisibleCards;
+			const auto LocateIt = std::find_if(vCards.begin(), vCards.end(), [](const SQmGlobalSearchCard &Card) {
+				return Card.m_Target.m_pStableId != nullptr && Card.m_Target.m_pStableId[0] != '\0';
+			});
+			if(LocateIt != vCards.end())
+				s_pGlobalSearchLocateId = LocateIt->m_pStableId;
+		}
 		const auto RenderResults = [&] {
 			CardDeck.RenderCached(SearchCtx, DeckPage, "global-search", *DefinitionsRevision, BuildDefinitions, DeckOrderModel, Ui()->MeasurementOnly() ? nullptr : &s_GlobalSearchScrollRegion, InputState, Motion, VisualOptions, MeasurementEnvironmentRevision);
 		};

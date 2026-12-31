@@ -751,7 +751,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.12e 媒体封面（唱片自转 / cover spin）
 
-- 定义：圆形专辑封面在**播放时**匀速自转、**暂停时定格在当前角度**（不回正、不跳变）；动效等级 0 不转。HUD 媒体岛与计分板媒体条是同一套外观，必须是同一套转速。
+- 定义：圆形专辑封面在**播放时**匀速自转、**暂停时定格在当前角度**（不回正、不跳变）；动效等级 0 不转。HUD 媒体岛与计分板媒体卡折叠态的圆形封面是同一套外观，必须是同一套转速；计分板媒体卡悬停展开成大圆角卡片后改用静态圆角方图，不再自转（见下方计分板媒体卡）。
 - 唯一实现：`SQmMediaCoverSpin` + `QM_MEDIA_COVER_SPIN_PERIOD_SECONDS`（`components/qmclient/media_cover_spin.h`）。时间以秒传入（调用方用 `time_get()/time_freq()` 折算成 double 再转 float），单帧增量上限 0.1s——界面隐藏后第一帧不会突然补上几十度。绘制用 `Graphics()->QuadsSetRotation(angle)` 绕 quad 中心旋转，画完立即归零。
 - 禁止的反面写法：用帧数递增角度（帧率一变转速就变）；暂停时把角度归零（复播会从 0 重新起步）；给无封面的占位音符也加旋转；HUD 与计分板各写一份速率（两处封面会明显不同步）。
 
@@ -761,11 +761,11 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`SystemMediaControls::PickMediaSession` / `MediaTimelineLooksStale` / `ESessionActivity`（`system_media_controls.h`）；Windows SMTC 后端在 `ThreadMain` 里枚举 `GetSessions()` 后调用，MPRIS 后端本来就是同一套优先级。
 - 禁止的反面写法：只信 `Manager.GetCurrentSession()`（浏览器的会话在视频停下后仍会占着「当前」，要等下一次媒体事件、典型是切歌，才让位）；按会话列表顺序取第一个（顺序不保证）；把「时间轴停住」直接当成暂停画出来（会误伤不上报时间轴的播放器）。
 
-#### 计分板音量刻度（Scoreboard volume scale）
+#### 计分板媒体卡（Scoreboard media card）
 
-- 定义：计分板右侧媒体栏在刻度上方显示百分比，已调音量从下向上点亮。当前音量对应一根带柔光的长刻度，附近短刻度在悬停和拖动时伸长。播放器不支持调节时显示 `--` 和暗刻度。
-- 唯一实现：`components/qmclient/scoreboard_media_controls.h` 的 `QmScoreboardVolumeLayout` 和 `QmScoreboardVolumeScale` 提供命中区与刻度几何，`CQmScoreboardMediaControls::Render` 处理点击、拖动和悬停滚轮微调。刻度使用 `ui_token::scoreboard_volume` 与面板自适应前景色。
-- 禁止的反面写法：按刻度数量限制可调音量档位，用动画位置计算音量，或在指针离开刻度区后继续接收滚轮事件。
+- 定义：计分板底栏的媒体卡默认是内容自适应的折叠胶囊（圆形封面、曲名/歌手/歌词、右侧波形条、底部细进度线）；只有计分板光标解锁且指针悬停在卡片上时才平滑展开为大圆角卡片（大封面、曲名/歌手/歌词、右上语言按钮、时间与进度条、播放控制与音量滑条）。指针离开且没有拖动交互时平滑折叠；动效关闭时瞬时切换；移动端没有悬浮光标，打开计分板时保持展开以保留完整控制。底栏高度按展开态预留，折叠时下方旁观者/提示块紧随卡片，展开时整体下移但不越出屏幕。
+- 唯一实现：`QmScoreboardMediaCardCollapsedLayout` / `QmScoreboardMediaCardExpandedLayout` / `QmScoreboardMediaCardLayout` / `QmScoreboardMediaCardWantsExpanded` / `QmScoreboardMediaCardCollapsedWidth` / `QmScoreboardMediaCardMixCard`（`components/qmclient/scoreboard_media_controls.h`）+ `CQmScoreboardMediaControls::UpdateCardState` / `RenderCard`（`components/qmclient/scoreboard_media_controls.cpp`）+ `QmScoreboardFooterHeight`（`components/qmclient/scoreboard_footer.h`）+ `ui_token::scoreboard_media::*` 与 `ui_token::motion::MEDIA_CARD_EXPAND`（`QmUi/UiTokens.h`）。折叠态的圆形封面自转继续复用 `SQmMediaCoverSpin`（见 §3.12e）；展开态的圆角封面走 `DrawRoundedImage`，不支持纹理圆角 SDF 时回退到圆形贴图；语言按钮复用 `ui_widget::DoIconButton`，播放/暂停复用 `QmIconSwap` 绑定。
+- 禁止的反面写法：始终显示完整双排控制卡而失去悬停展开层；在折叠态画控制按钮或让不可见展开区域也能触发悬停；用固定整屏宽度的矩形覆盖折叠胶囊；只用 `height * 0.5` 画展开后的圆角（会变成胶囊而不是圆角卡片）；把展开高度排除在 `QmScoreboardFooterHeight` 之外导致展开时推出屏幕；在组件里手写 `Lerp` 展开进度而绕过 `ui_token::motion::MEDIA_CARD_EXPAND` 与 `ResolveUiAnimValue`；下拉/拖动中途因指针短暂离开卡片就折叠。
 
 ### 3.12g 行列表行与文件树（list row / tree row）
 
@@ -972,7 +972,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.27 新手引导遮罩（Onboarding tour）
 
-- **定义**：首次启动新用户完成欢迎页后展示的分步新手导览，以及新用户首次进入设置页时的设置导览：全屏压暗并把当前目标控件留在矩形聚光孔内，说明卡片按目标空间自动避让（右侧/左侧/下方/上方优先，空间不足时停靠可视区），卡片含步骤序号、关闭（跳过）、上一步/下一步/完成与进度步骤表；切换步骤时卡片按缓动曲线从上一位置平滑移到新位置，聚光孔在相邻目标间插值平移，内容短暂淡入。主引导 7 步跨开始页与服务器浏览器，设置导览 5 步依次介绍分类侧栏、独立搜索页的搜索框与搜索结果定位；完成或跳过分别写回 `qm_onboarding_done` / `qm_settings_onboarding_done`，已有用户保持 `-1` 不自动弹出，可从设置通用卡重看对应导览。
+- **定义**：首次启动新用户完成欢迎页后展示的分步新手导览，以及新用户首次进入设置页时的设置导览：全屏压暗并把当前目标控件留在矩形聚光孔内，说明卡片按目标空间自动避让（右侧/左侧/下方/上方优先，空间不足时停靠可视区），卡片含步骤序号、关闭（跳过）、上一步/下一步/完成与进度步骤表；切换步骤时卡片按缓动曲线从上一位置平滑移到新位置，聚光孔在相邻目标间插值平移，内容短暂淡入。主引导 7 步跨开始页与服务器浏览器，设置导览 4 步依次介绍分类侧栏、独立搜索页的搜索框（按 Tab/下一步填入推荐关键词）与结果「定位」（点击后真实跳转到对应分类并高亮设置项）；完成或跳过分别写回 `qm_onboarding_done` / `qm_settings_onboarding_done`，已有用户保持 `-1` 不自动弹出，可从设置通用卡重看对应导览。
 - **唯一实现**：纯布局与锚点 `qm_onboarding::ResolveMetrics` / `ContentWidth` / `BuildLayout`（`src/game/client/components/qmclient/onboarding_ui.h`）；导览表 `qm_onboarding::TOURS[{TOUR_MAIN, TOUR_SETTINGS}]`、页面锚点 `SAnchors` 与过渡状态 `SAnimState` / `InterpolateRect` / `BuildDimRects` 同文件；尺寸集中在 `ui_token::onboarding`（`UiTokens.h`），切换平移复用 `ui_token::motion::PAGE_SLIDE`；状态机与渲染入口 `CMenus::StartQmOnboarding` / `UpdateQmOnboarding` / `SubmitQmOnboardingOverlay` / `RenderQmOnboardingOverlay`（`src/game/client/components/qmclient/menus_qmclient_onboarding.cpp`），走透明壳弹层 `m_TransparentShell` 阻断底层指针与滚动，卡片复用 `ui_widget::{IconButton, SecondaryButton, PrimaryButton}` 与 `DrawSettingsParagraph`，页面锚点由 `RenderStartMenuImpl` / `RenderServerbrowser` / `RenderServerbrowserStatusBox` / `RenderSettings` / `RenderSettingsGlobalSearchContent` 写入；设置页等底层列表在弹层阻断期间不消费键盘热键。
 - **禁止的反面写法**：把引导内容写成公告弹窗里的 Markdown 静态页面；在 `RenderPopupFullscreen` 里用一屏文本替代聚光与锚点；在引导激活时仍让底层页面消费 Esc/Enter/方向键或连接服务器；把目标矩形、卡片宽高、间距硬编码在渲染函数里而不进纯布局与 `ui_token::onboarding`；无法定位目标时把卡片画到屏幕外；把升级前已有用户默认设为会自动弹出（应保持 `qm_onboarding_done` / `qm_settings_onboarding_done = -1`）。
 

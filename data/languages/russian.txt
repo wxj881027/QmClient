@@ -8486,9 +8486,6 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == Вертикальное положение подсказки о прыжке (в процентах от высоты экрана)
 
-Jump to a result
-== Переход к результату
-
 Jungle theme
 == Джунгли
 
@@ -9167,6 +9164,9 @@ Local-only
 Locate
 == Найти
 
+Locate the setting
+== Перейти к настройке
+
 Lock both teams immediately when entering solo split mode
 == Сразу блокировать обе команды при входе в режим соло-разделения
 
@@ -9554,8 +9554,8 @@ Matched with callable peer
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == Распознаются только приглашения в общем чате. После отправки личного сообщения в конец имени отправителя один раз добавляется «恰», если хватает места. Общая задержка для обоих аккаунтов составляет 600 секунд.
 
-Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
-== Подходящие карточки настроек сгруппированы по модулям ниже. Нажмите «Перейти» на карточке, чтобы вернуться в её категорию и подсветить нужную настройку.
+Matching settings are listed below. Click the highlighted Locate button to jump to its category with that setting highlighted.
+== Подходящие настройки перечислены ниже. Нажмите выделенную кнопку «Перейти», чтобы открыть нужную категорию и подсветить эту настройку.
 
 Max attempts for remote console authentication
 == Максимальное количество попыток аутентификации удаленной консоли
@@ -12203,6 +12203,9 @@ Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 == Нажмите F2, войдите и выполните: change_map map_name
 
+Press Tab or click Next to accept the suggested keyword and show matching results.
+== Нажмите Tab или «Далее», чтобы принять предложенное ключевое слово и показать подходящие результаты.
+
 Press your kill key %d times quickly to confirm
 == Для подтверждения быстро нажмите клавишу самоубийства %d раз
 
@@ -14764,9 +14767,6 @@ Settings sidebar side: 0=right, 1=left
 
 Settings tabs position
 == Расположение вкладок настроек
-
-Settings tour complete
-== Тур по настройкам завершён
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Включены настройки, привязки клавиш, профили скинов, чат-привязки и список врагов. Ниже выберите дополнительные файлы cfg.
@@ -17609,9 +17609,6 @@ The replay list is empty or malformed
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == Название шкалы зависит от кодировщика (CRF, CQ, QP, ICQ), но направление одно. В ProRes качество задаётся профилем, поэтому поле недоступно.
 
-The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
-== Поиск открывает отдельную страницу поиска. Введите ключевое слово, чтобы отфильтровать настройки во всех категориях; нажмите Tab, чтобы принять подсказку.
-
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == Выбранная кнопка не видна. Хотите отменить выбор или изменить её видимость?
 
@@ -20035,9 +20032,6 @@ You can only move your team member to spectators
 
 You can only vote after logging in.
 == Голосовать можно только после входа в систему.
-
-You can replay this settings tour from Settings, General, Replay settings guide.
-== Повторно запустить тур можно в разделе «Настройки → Общие → Показать тур по настройкам ещё раз».
 
 You can see other players. To disable this use DDNet client and type /showothers
 == Вы можете видеть других игроков. Чтобы отключить это, используйте клиент DDNet и введите /showothers
