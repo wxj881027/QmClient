@@ -318,7 +318,6 @@ TEST(GraphicsUploadCommandBuffer, InlineBuffersAndMeshKeepThePreviousTextureOwne
 	CCommandBuffer::SCommand_UpdateBufferObject Update;
 	Update.m_BufferIndex = 0;
 	Update.m_DataSize = sizeof(GL_SVertex3D);
-	Update.m_pOffset = nullptr;
 	Update.m_pUploadData = pVertex;
 	ASSERT_TRUE(Buffer.AddCommandUnsafe(Update));
 	CCommandBuffer::SCommand_CreateMesh3D Mesh;
