@@ -2609,9 +2609,7 @@ void CNamePlates::RenderNamePlateTextPreview(const vec2 PositionBottomMiddle, co
 static void PrepareNameplateMetrics(CGameClient &Client, SNameplateMetrics &Metrics, float Top, float Bottom)
 {
 	Metrics.m_Layout = Client.TextRender()->GetTextContainerLayout();
-#if defined(CONF_PLATFORM_MACOS)
-	Metrics.m_PhysicalAlignment = QmNameplateUsesPhysicalPixelAlignment(Client.Graphics()->ScreenHiDPIScale(), true);
-#endif
+	Metrics.m_PhysicalAlignment = QmNameplateUsesPhysicalPixelAlignment(*Client.Graphics());
 	Metrics.m_FontSize = NamePlateFontSize(g_Config.m_ClNamePlatesSize);
 	Metrics.m_FontSizeClientId = g_Config.m_ClNamePlatesIdsSeparateLine ? (NamePlateFontSize(g_Config.m_ClNamePlatesIdsSize)) : Metrics.m_FontSize;
 	Metrics.m_FontSizeClan = NamePlateFontSize(g_Config.m_ClNamePlatesClanSize);
@@ -2740,10 +2738,10 @@ void CNamePlates::ResetChatBubbleAnimState(int ClientId, bool IsDestructing)
 	}
 	CQmChatBubbleFrame Frame;
 	if(Frame.Run([&] {
-		AnimState.ResetForReuse(*TextRender(), [&] {
-			ResetChatBubbleTracks(GameClient()->UiRuntimeV2()->AnimRuntime(), ChatBubbleAnimNodeKey(ClientId));
-		});
-	}))
+		   AnimState.ResetForReuse(*TextRender(), [&] {
+			   ResetChatBubbleTracks(GameClient()->UiRuntimeV2()->AnimRuntime(), ChatBubbleAnimNodeKey(ClientId));
+		   });
+	   }))
 		m_pData->m_PendingReset.erase(ClientId);
 	else
 		m_pData->m_PendingReset.insert(ClientId);
@@ -2760,7 +2758,8 @@ void CNamePlates::RenderChatBubble(const SView &View, vec2 Position, int ClientI
 		auto &AnimState = m_pData->m_aChatBubbleAnim[ClientId];
 		const int64_t Now = time();
 		const bool IsTyping = View.m_pInput && GameClient()->m_Snap.m_LocalClientId == ClientId;
-		const char *pBubbleText = IsTyping ? View.m_pInput : Message.Visible(Now) ? Message.m_aText : nullptr;
+		const char *pBubbleText = IsTyping ? View.m_pInput : Message.Visible(Now) ? Message.m_aText :
+											    nullptr;
 		const bool HasSourceText = pBubbleText && pBubbleText[0] != '\0';
 		CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
 		const uint64_t NodeKey = ChatBubbleAnimNodeKey(ClientId);

@@ -1,10 +1,27 @@
 #ifndef GAME_CLIENT_COMPONENTS_NAMEPLATE_TEXT_EFFECTS_H
 #define GAME_CLIENT_COMPONENTS_NAMEPLATE_TEXT_EFFECTS_H
 
+#include <engine/graphics.h>
+
 #include <game/client/components/qmclient/qm_title_appearance.h>
 #include <game/client/render.h>
 
 #include <algorithm>
+
+inline bool QmNameplateUsesPhysicalPixelAlignment(const float HiDpiScale, const bool IsMacos)
+{
+	return IsMacos && HiDpiScale > 1.0f;
+}
+
+inline bool QmNameplateUsesPhysicalPixelAlignment(const IGraphics &Graphics)
+{
+#if defined(CONF_PLATFORM_MACOS)
+	return QmNameplateUsesPhysicalPixelAlignment(Graphics.ScreenHiDPIScale(), true);
+#else
+	(void)Graphics;
+	return false;
+#endif
+}
 
 // 名牌文字特效预算按逻辑层数计，批量提交和逐层回退共用同一档位。
 // 辉光每一圈画 4 个方向，描边每一圈画 8 个方向，本体固定 1 次且永远保留。
