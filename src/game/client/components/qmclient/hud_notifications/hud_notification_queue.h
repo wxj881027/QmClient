@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <new>
 #include <stdexcept>
@@ -23,6 +24,15 @@ namespace QmHudNotifications
 		Echo,
 	};
 
+	struct SDisplayContext
+	{
+		uint64_t m_LanguageRevision;
+		uint64_t m_FilterRevision;
+		bool m_Private;
+		bool m_FilterEnabled;
+		bool operator==(const SDisplayContext &) const = default;
+	};
+
 	struct SNotification
 	{
 		ENotificationKind m_Kind = ENotificationKind::Echo;
@@ -37,6 +47,24 @@ namespace QmHudNotifications
 		// 禅模式按服务器消息分类过滤通知栏时需要区分基础信息与提示。
 		bool m_IsBasicInfo = false;
 		float m_VisualY = -1.0f;
+		SDisplayContext m_DisplayedWith{};
+		bool m_DisplayStable = false;
+
+		// 只修改展示副本。关闭隐私模式也不从折叠键中还原旧存档提示。
+		// 过滤可能产生新的词边界，直到一次稳定结果才跳过后续处理。
+		bool PrepareDisplay(const SDisplayContext &Context, const auto &Redaction, const auto &Filter)
+		{
+			if(m_DisplayStable && m_DisplayedWith == Context)
+				return false;
+			m_DisplayStable = false;
+			const char *pRedacted = Context.m_Private ? Redaction(m_aCollapseText, m_Kind == ENotificationKind::System) : nullptr;
+			if(pRedacted)
+				str_copy(m_aText, pRedacted);
+			const bool Changed = Context.m_FilterEnabled && Filter(m_aText);
+			m_DisplayedWith = Context;
+			m_DisplayStable = !Context.m_FilterEnabled || (Context.m_FilterRevision != 0 && (pRedacted || !Changed));
+			return true;
+		}
 	};
 
 	// 颜色解析、翻译和文本准备可能分配；失败由调用方继续原聊天回退。

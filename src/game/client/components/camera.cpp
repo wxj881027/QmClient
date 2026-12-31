@@ -94,14 +94,6 @@ CCamera::CCamera()
 
 	m_CameraSmoothing = false;
 
-	m_LastTargetPos = vec2(0, 0);
-	m_DyncamTargetCameraOffset = vec2(0, 0);
-	std::fill(std::begin(m_aDyncamCurrentCameraOffset), std::end(m_aDyncamCurrentCameraOffset), vec2(0.0f, 0.0f));
-	m_DyncamSmoothingSpeedBias = 0.5f;
-	m_DriftTargetOffset = vec2(0.0f, 0.0f);
-	m_DriftCurrentOffset = vec2(0.0f, 0.0f);
-	m_DynamicFovTarget = 1.0f;
-	m_DynamicFovCurrent = 1.0f;
 	m_DynamicFovZoom.Reset();
 	m_FreeviewCameraSmoothing.Reset();
 
@@ -113,7 +105,7 @@ CCamera::CCamera()
 	m_aAutoSpecCameraTooltip[0] = '\0';
 }
 
-float CCamera::CameraSmoothingProgress(float CurrentTime) const
+float CCamera::CameraSmoothingProgress(double CurrentTime) const
 {
 	if(!(m_CameraSmoothingEnd > m_CameraSmoothingStart))
 		return 1.0f;
@@ -121,7 +113,7 @@ float CCamera::CameraSmoothingProgress(float CurrentTime) const
 	return 1.0 - std::pow(2.0, -10.0 * Progress);
 }
 
-float CCamera::ZoomProgress(float CurrentTime) const
+float CCamera::ZoomProgress(double CurrentTime) const
 {
 	return QmCameraEffects::TransitionProgress(CurrentTime, m_ZoomSmoothingStart, m_ZoomSmoothingEnd);
 }
@@ -168,7 +160,7 @@ std::optional<float> CCamera::ChangeZoom(float Target, int Smoothness, bool IsUs
 		return std::nullopt;
 	RemoveDynamicFovZoom();
 
-	float Now = Client()->LocalTime();
+	const double Now = LocalTime();
 	float Current = m_Zoom;
 	float Derivative = 0.0f;
 	if(m_Zooming)
@@ -182,7 +174,7 @@ std::optional<float> CCamera::ChangeZoom(float Target, int Smoothness, bool IsUs
 	m_ZoomSmoothingTarget = Target;
 	m_ZoomSmoothing = QmCameraEffects::CZoomSmoothingCurve::With(Current, Derivative, m_ZoomSmoothingTarget);
 	m_ZoomSmoothingStart = Now;
-	m_ZoomSmoothingEnd = Now + (float)Smoothness / 1000;
+	m_ZoomSmoothingEnd = Now + Smoothness / 1000.0;
 	m_ZoomSmoothingIsReset = IsReset;
 
 	if(IsUser)
@@ -207,7 +199,7 @@ void CCamera::ResetAutoSpecCamera()
 	m_AutoSpecCamera = true;
 }
 
-void CCamera::UpdateCamera()
+bool CCamera::UseOverrideView()
 {
 	// 合影预览：取景由合影会话持有（预览 HUD 的缩放/平移直接改它）。
 	// 必须在常规跟随/动态视野之前覆写并返回，否则合成快照没有「玩家」可跟，
@@ -219,7 +211,7 @@ void CCamera::UpdateCamera()
 		{
 			// 抓帧那一帧不再改镜头：快门按下的画面就是成片画面。
 			if(Client()->PoseCaptureActive())
-				return;
+				return true;
 			// 自由旁观（与游戏内/demo 同一条语义：SpectatorId == SPEC_FREEVIEW 表示
 			// 相机脱离角色）。只有玩家在旁观 HUD 里选了自由视角，镜头才跟随光标；
 			// 其余情况保持会话取景，鼠标不会偷偷把镜头推走。
@@ -227,16 +219,44 @@ void CCamera::UpdateCamera()
 			if(FreeView)
 				PoseCenter = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
 			SetDemoView(PoseCenter, PoseZoom);
-			return;
+			return true;
 		}
 	}
 	if(const auto View = GameClient()->m_DemoCamera.PlaybackView())
 	{
 		SetDemoView(View->m_Center, View->m_Zoom);
-		return;
+		return true;
 	}
-	RemoveDynamicFovZoom();
+	return false;
+}
 
+void CCamera::UpdateCamera()
+{
+	if(UseOverrideView())
+		return;
+	RemoveDynamicFovZoom();
+	UpdateOffsets(UpdateZoom());
+	UpdateCenter();
+}
+
+void CCamera::RefreshConnectionZoom()
+{
+	// 换号的快照要用新连接的基础缩放通知服务器。偏移和漂移只随显示帧推进一次。
+	if(UseOverrideView())
+		return;
+	RemoveDynamicFovZoom();
+	UpdateZoom();
+	const float Factor = GameClient()->IsFngServer() ? 1.0f : m_aFollow[g_Config.m_ClDummy].DynamicFov();
+	m_Zoom = m_DynamicFovZoom.Apply(m_Zoom, Factor);
+}
+
+QmCameraEffects::SLocalView CCamera::LocalView() const
+{
+	return m_aFollow[g_Config.m_ClDummy].View(GameClient()->m_LocalCharacterPos, m_Zoom);
+}
+
+CCamera::SFollowMode CCamera::UpdateZoom()
+{
 	const bool LocalPracticeSpec = GameClient()->m_FastPractice.IsLocalPracticeSpectating();
 	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active || LocalPracticeSpec;
 
@@ -287,7 +307,7 @@ void CCamera::UpdateCamera()
 
 	if(m_Zooming)
 	{
-		float Time = Client()->LocalTime();
+		const double Time = LocalTime();
 		if(Time >= m_ZoomSmoothingEnd)
 		{
 			m_Zoom = m_ZoomSmoothingTarget;
@@ -321,9 +341,17 @@ void CCamera::UpdateCamera()
 		OnReset();
 	}
 
+	return {CanUseCameraInfo, UsingAutoSpecCamera};
+}
+
+void CCamera::UpdateOffsets(SFollowMode Mode)
+{
+	const auto [CanUseCameraInfo, UsingAutoSpecCamera] = Mode;
+	auto &Motion = m_aFollow[g_Config.m_ClDummy];
+	const bool LocalPracticeSpec = GameClient()->m_FastPractice.IsLocalPracticeSpectating();
 	if((GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_Snap.m_SpecInfo.m_UsePosition) || LocalPracticeSpec)
 	{
-		m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy] = vec2(0, 0);
+		Motion.m_Offset = {0, 0};
 		m_CanUseCameraInfo = CanUseCameraInfo;
 		m_UsingAutoSpecCamera = UsingAutoSpecCamera;
 		return;
@@ -334,26 +362,26 @@ void CCamera::UpdateCamera()
 	int Stabilizing = CanUseCameraInfo ? 50 : g_Config.m_ClDyncamStabilizing;
 	bool IsDyncam = CanUseCameraInfo ? true : g_Config.m_ClDyncam;
 
-	float DeltaTime = Client()->RenderFrameTime();
+	const float DeltaTime = GameClient()->Scene().Animation().PresentationDelta(Client()->RenderFrameTime());
 
 	if(Smoothness > 0)
 	{
 		float CameraSpeed = (1.0f - (Smoothness / 100.0f)) * 9.5f + 0.5f;
 		float CameraStabilizingFactor = 1 + Stabilizing / 100.0f;
 
-		m_DyncamSmoothingSpeedBias += CameraSpeed * DeltaTime;
+		Motion.m_SpeedBias += CameraSpeed * DeltaTime;
 		if(IsDyncam)
 		{
-			m_DyncamSmoothingSpeedBias -= length(TargetPos - m_LastTargetPos) * std::log10(CameraStabilizingFactor) * 0.02f;
-			m_DyncamSmoothingSpeedBias = std::clamp(m_DyncamSmoothingSpeedBias, 0.5f, CameraSpeed);
+			Motion.m_SpeedBias -= length(TargetPos - Motion.m_LastTarget) * std::log10(CameraStabilizingFactor) * 0.02f;
+			Motion.m_SpeedBias = std::clamp(Motion.m_SpeedBias, 0.5f, CameraSpeed);
 		}
 		else
 		{
-			m_DyncamSmoothingSpeedBias = std::max(5.0f, CameraSpeed); // make sure toggle back is fast
+			Motion.m_SpeedBias = std::max(5.0f, CameraSpeed); // make sure toggle back is fast
 		}
 	}
 
-	m_DyncamTargetCameraOffset = vec2(0, 0);
+	Motion.m_TargetOffset = vec2(0, 0);
 	float l = length(TargetPos);
 	if(l > 0.0001f) // make sure that this isn't 0
 	{
@@ -381,33 +409,24 @@ void CCamera::UpdateCamera()
 			OffsetAmount = std::min(OffsetAmount, 350.0f * m_Zoom);
 		}
 
-		m_DyncamTargetCameraOffset = normalize_pre_length(TargetPos, l) * OffsetAmount;
+		Motion.m_TargetOffset = normalize_pre_length(TargetPos, l) * OffsetAmount;
 	}
 
-	m_LastTargetPos = TargetPos;
-	vec2 CurrentCameraOffset = m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy];
-	float SpeedBias = m_CameraSmoothing ? 50.0f : m_DyncamSmoothingSpeedBias;
-	if(Smoothness > 0)
-		CurrentCameraOffset += (m_DyncamTargetCameraOffset - CurrentCameraOffset) * std::min(DeltaTime * SpeedBias, 1.0f);
-	else
-		CurrentCameraOffset = m_DyncamTargetCameraOffset;
-
-	// directly put the camera in place when switching in and out of freeview or spectate mode
-	if(m_CanUseCameraInfo != CanUseCameraInfo)
-	{
-		CurrentCameraOffset = m_DyncamTargetCameraOffset;
-	}
-
-	m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy] = CurrentCameraOffset;
+	Motion.m_LastTarget = TargetPos;
+	const float SpeedBias = m_CameraSmoothing ? 50.0f : Motion.m_SpeedBias;
+	const bool Snap = Smoothness <= 0 || m_CanUseCameraInfo != CanUseCameraInfo;
+	Motion.Approach(Motion.m_Offset, Motion.m_TargetOffset, Snap ? 1.0f : DeltaTime * SpeedBias);
 	m_CanUseCameraInfo = CanUseCameraInfo;
 	m_UsingAutoSpecCamera = UsingAutoSpecCamera;
 
 	const int LocalClientId = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
 	const bool HasLocalPrediction = LocalClientId >= 0 && LocalClientId < MAX_CLIENTS;
-	const vec2 PlayerVel = HasLocalPrediction ? GameClient()->m_aClients[LocalClientId].m_Predicted.m_Vel : vec2(0.0f, 0.0f);
 	const bool CanApplyLocalCameraEffects = !GameClient()->m_Snap.m_SpecInfo.m_Active && HasLocalPrediction;
+	vec2 PlayerVel(0, 0);
+	if(CanApplyLocalCameraEffects && (g_Config.m_QmCameraDrift || g_Config.m_QmDynamicFov))
+		PlayerVel = GameClient()->Scene().CameraVelocity(LocalClientId, GameClient()->m_Predictions.Current(LocalClientId).m_Vel);
 
-	m_DriftTargetOffset = vec2(0.0f, 0.0f);
+	vec2 DriftTarget(0, 0);
 	if(CanApplyLocalCameraEffects && g_Config.m_QmCameraDrift)
 	{
 		vec2 DriftVelocity = vec2(PlayerVel.x, 0.0f);
@@ -420,46 +439,36 @@ void CCamera::UpdateCamera()
 
 			const float DriftMultiplier = 1.0f + (VelocityFactor / 10.0f);
 			const float DriftAmount = VelocityFactor * (g_Config.m_QmCameraDriftAmount / 50.0f) * DriftMultiplier;
-			m_DriftTargetOffset = DriftDirection * DriftAmount;
+			DriftTarget = DriftDirection * DriftAmount;
 		}
 	}
 
 	if(g_Config.m_QmCameraDriftSmoothness > 0)
 	{
 		const float SmoothFactor = std::max(0.1f, (1.0f - (g_Config.m_QmCameraDriftSmoothness / 100.0f)) * 10.0f);
-		m_DriftCurrentOffset += (m_DriftTargetOffset - m_DriftCurrentOffset) * std::min(DeltaTime * SmoothFactor, 1.0f);
+		Motion.Approach(Motion.m_Drift, DriftTarget, DeltaTime * SmoothFactor);
 	}
 	else
 	{
-		m_DriftCurrentOffset = m_DriftTargetOffset;
+		Motion.m_Drift = {DriftTarget.x, DriftTarget.y};
 	}
 
 	const bool Fng = GameClient()->IsFngServer();
-	m_DynamicFovTarget = 1.0f;
+	float DynamicFovTarget = 1.0f;
 	if(!Fng && CanApplyLocalCameraEffects && g_Config.m_QmDynamicFov)
 	{
 		const float VelocityFactor = length(PlayerVel);
 		const float DynamicFovMultiplier = 1.0f + (VelocityFactor / 10.0f);
 		const float DynamicFovAmount = VelocityFactor * (g_Config.m_QmDynamicFovAmount / 50.0f) * DynamicFovMultiplier;
-		m_DynamicFovTarget = std::clamp(1.0f + DynamicFovAmount / 500.0f, 1.0f, 5.0f);
+		DynamicFovTarget = std::clamp(1.0f + DynamicFovAmount / 500.0f, 1.0f, 5.0f);
 	}
 
-	m_DynamicFovCurrent = QmCameraEffects::UpdateDynamicFovFactor(m_DynamicFovCurrent, m_DynamicFovTarget, DeltaTime, g_Config.m_QmDynamicFovSmoothness, Fng);
-	m_Zoom = m_DynamicFovZoom.Apply(m_Zoom, m_DynamicFovCurrent);
+	Motion.m_DynamicFov = QmCameraEffects::UpdateDynamicFovFactor(Motion.m_DynamicFov, DynamicFovTarget, DeltaTime, g_Config.m_QmDynamicFovSmoothness, Fng);
+	m_Zoom = m_DynamicFovZoom.Apply(m_Zoom, Motion.DynamicFov());
 }
 
-void CCamera::OnRender()
+void CCamera::UpdateCenter()
 {
-	// 合影预览是单帧画面：世界不推进，镜头只由 UpdateCamera 的会话取景/自由视角决定。
-	// 这里绝不能再用 demo 镜头轨迹或自由视角平滑插值覆写——那两套都在渲染前重新
-	// 计算 m_Center，预览就会一直停在同一个取景上，玩家看到的就是"画面根本不动"。
-	if(Client()->PoseSessionActive())
-		return;
-	if(const auto View = GameClient()->m_DemoCamera.PlaybackView())
-	{
-		SetDemoView(View->m_Center, View->m_Zoom);
-		return;
-	}
 	const bool LocalPracticeSpec = GameClient()->m_FastPractice.IsLocalPracticeSpectating();
 	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active || LocalPracticeSpec;
 	if(m_CameraSmoothing)
@@ -471,7 +480,7 @@ void CCamera::OnRender()
 		}
 		else
 		{
-			float Time = Client()->LocalTime();
+			const double Time = LocalTime();
 			if(Time >= m_CameraSmoothingEnd)
 			{
 				m_Center = m_CameraSmoothingTarget;
@@ -479,7 +488,8 @@ void CCamera::OnRender()
 			}
 			else
 			{
-				m_CameraSmoothingCenter = vec2(m_CameraSmoothingBezierX.Evaluate(CameraSmoothingProgress(Time)), m_CameraSmoothingBezierY.Evaluate(CameraSmoothingProgress(Time)));
+				const float Progress = CameraSmoothingProgress(Time);
+				m_CameraSmoothingCenter = vec2(m_CameraSmoothingBezierX.Evaluate(Progress), m_CameraSmoothingBezierY.Evaluate(Progress));
 				if(distance(m_CameraSmoothingCenter, m_CameraSmoothingTarget) <= 0.1f)
 				{
 					m_Center = m_CameraSmoothingTarget;
@@ -519,7 +529,7 @@ void CCamera::OnRender()
 		}
 		if(QmCameraEffects::UseFreeviewCameraSettings(Input))
 			m_CameraSmoothing = false;
-		m_Center = m_FreeviewCameraSmoothing.Update(Input, m_Center, TargetCenter, Client()->RenderFrameTime());
+		m_Center = m_FreeviewCameraSmoothing.Update(Input, m_Center, TargetCenter, GameClient()->Scene().Animation().PresentationDelta(Client()->RenderFrameTime()));
 	}
 	else
 	{
@@ -537,10 +547,10 @@ void CCamera::OnRender()
 			// 快速练习的跟随旁观必须落在分支世界坐标上，快照位置属于服务器世界线。
 			vec2 SpecPosition = GameClient()->m_Snap.m_SpecInfo.m_Position;
 			GameClient()->m_FastPractice.ResolvePracticeSpectatorPosition(SpecPosition);
-			m_Center = SpecPosition + m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy];
+			m_Center = SpecPosition + m_aFollow[g_Config.m_ClDummy].Offset();
 		}
 		else
-			m_Center = GameClient()->m_LocalCharacterPos + m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy] + m_DriftCurrentOffset;
+			m_Center = LocalView().Center();
 	}
 
 	if(m_ForceFreeview && m_CamType == CAMTYPE_SPEC)
@@ -568,7 +578,7 @@ void CCamera::OnRender()
 		m_CamType != CAMTYPE_SPEC &&
 		!GameClient()->m_MultiView.IsActivated())
 	{
-		float Now = Client()->LocalTime();
+		const double Now = LocalTime();
 		if(!m_CameraSmoothing)
 			m_CenterBeforeSmoothing = m_PrevCenter;
 
@@ -587,7 +597,7 @@ void CCamera::OnRender()
 		if(!m_CameraSmoothing)
 		{
 			m_CameraSmoothingStart = Now;
-			m_CameraSmoothingEnd = Now + (float)g_Config.m_ClSmoothSpectatingTime / 1000.0f;
+			m_CameraSmoothingEnd = Now + g_Config.m_ClSmoothSpectatingTime / 1000.0;
 		}
 
 		if(!m_CameraSmoothing)
@@ -654,6 +664,7 @@ void CCamera::OnStateChange(int NewState, int OldState)
 
 void CCamera::OnMapLoad()
 {
+	m_aFollow = {};
 	m_GotoTeleCycle.Reset();
 }
 
@@ -661,10 +672,8 @@ void CCamera::OnReset()
 {
 	m_CameraSmoothing = false;
 	m_FreeviewCameraSmoothing.Reset();
-	m_DriftTargetOffset = vec2(0.0f, 0.0f);
-	m_DriftCurrentOffset = vec2(0.0f, 0.0f);
-	m_DynamicFovTarget = 1.0f;
-	m_DynamicFovCurrent = 1.0f;
+	for(auto &Motion : m_aFollow)
+		Motion.ResetEffects();
 	m_DynamicFovZoom.Reset();
 
 	m_Zoom = CCamera::ZoomStepsToValue(g_Config.m_ClDefaultZoom - 10);
@@ -803,8 +812,8 @@ void CCamera::SetDemoView(vec2 Center, float Zoom)
 	m_ZoomSmoothingIsReset = false;
 	m_AutoSpecCameraZooming = false;
 	m_DynamicFovZoom.Reset();
-	m_DynamicFovCurrent = m_DynamicFovTarget = 1.0f;
-	m_DriftCurrentOffset = m_DriftTargetOffset = vec2(0.0f, 0.0f);
+	for(auto &Motion : m_aFollow)
+		Motion.ResetEffects();
 	m_CameraSmoothing = false;
 	m_FreeviewCameraSmoothing.Reset();
 	m_ForceFreeview = false;

@@ -287,11 +287,11 @@ void CInputOverlay::ResolveBongoPresentation(CTeeRenderInfo &Info, int &Emote, c
 		Info = Player.m_RenderInfo;
 		if(ppPreviousInfo != nullptr || pTransitionProgress != nullptr)
 		{
-			const std::chrono::nanoseconds Now = time_get_nanoseconds();
+			const auto Blend = Player.SkinBlend(GameClient()->Scene().PresentationTime());
 			if(ppPreviousInfo != nullptr)
-				*ppPreviousInfo = Player.SkinChangePreviousRenderInfo(Now);
+				*ppPreviousInfo = Blend.m_pPrevious;
 			if(pTransitionProgress != nullptr)
-				*pTransitionProgress = Player.SkinChangeTransitionProgress(Now);
+				*pTransitionProgress = Blend.m_Progress;
 		}
 	}
 	else
@@ -310,7 +310,7 @@ void CInputOverlay::ResolveBongoPresentation(CTeeRenderInfo &Info, int &Emote, c
 		const auto &Player = GameClient()->m_aClients[Id];
 		// 跟随当前角色的表情和本地眨眼。死亡或观战时不沿用上一帧的表情。
 		if(GameClient()->m_Snap.m_aCharacters[Id].m_Active || GameClient()->m_FastPractice.ResolvePracticeCharacter(Id) != nullptr)
-			Emote = GameClient()->m_Emoticon.ShouldRenderLocalBlink(Id) ? EMOTE_BLINK : Player.m_RenderCur.m_Emote;
+			Emote = GameClient()->m_Emoticon.ShouldRenderLocalBlink(Id) ? EMOTE_BLINK : Player.RenderFrame().m_Cur.m_Emote;
 	}
 }
 

@@ -5,6 +5,38 @@
 #include <new>
 #include <vector>
 
+TEST(RenderTargetWriteState, ResumeWithoutDroppedWritesPreservesCachedContent)
+{
+	CRenderTargetWriteState State;
+	const auto Before = State.Revision();
+	ASSERT_NE(Before, 0u);
+	State.Pause();
+	EXPECT_EQ(State.Revision(), 0u);
+	State.Resume();
+	EXPECT_EQ(State.Revision(), Before);
+}
+
+TEST(RenderTargetWriteState, SplitSubmissionsDuringOnePauseInvalidateOnlyOnce)
+{
+	CRenderTargetWriteState State;
+	const auto Before = State.Revision();
+	State.Pause();
+	State.SkipWrite();
+	State.Pause();
+	State.SkipWrite();
+	EXPECT_EQ(State.Revision(), 0u);
+	State.Resume();
+	const auto Resumed = State.Revision();
+	EXPECT_NE(Resumed, 0u);
+	EXPECT_NE(Resumed, Before);
+	State.Resume();
+	EXPECT_EQ(State.Revision(), Resumed);
+	State.Pause();
+	State.SkipWrite();
+	State.Resume();
+	EXPECT_NE(State.Revision(), Resumed);
+}
+
 TEST(RenderTargetPool, DeferredDestructionKeepsSlotReservedUntilPassEnds)
 {
 	CRenderTargetPool Pool;
@@ -21,6 +53,53 @@ TEST(RenderTargetPool, DeferredDestructionKeepsSlotReservedUntilPassEnds)
 	EXPECT_EQ(vDestroyed, (std::vector<int>{Target}));
 	EXPECT_EQ(Pool.Allocate(128, 64), Target);
 	EXPECT_EQ(Pool.Size(Replacement), ivec2(64, 32));
+}
+
+TEST(RenderTargetPool, OnlyBlurScratchSharesAndLastOwnerControlsDeferredLifetime)
+{
+	CRenderTargetPool Pool;
+	const int Regular = Pool.Allocate(80, 60);
+	ASSERT_GE(Regular, 0);
+	uint32_t Second = 0, Third = 0;
+	EXPECT_LT(Pool.ShareBlurIntermediate(ivec2(80, 60), Second), 0);
+	const int Id = Pool.Allocate(80, 60, 1, true);
+	ASSERT_GE(Id, 0);
+	const uint32_t First = Pool.Generation(Id);
+	EXPECT_LT(Pool.ShareBlurIntermediate(ivec2(81, 60), Second), 0);
+	ASSERT_EQ(Pool.ShareBlurIntermediate(ivec2(80, 60), Second), Id);
+	ASSERT_EQ(Pool.ShareBlurIntermediate(ivec2(80, 60), Third), Id);
+	EXPECT_NE(First, Second);
+	EXPECT_NE(Second, Third);
+	std::vector<int> vDestroyed;
+	const auto Destroy = [&](int Target) { vDestroyed.push_back(Target); };
+	Pool.Release(Id, Second, true, Destroy);
+	EXPECT_FALSE(Pool.IsLive(Id, Second));
+	Pool.Release(Id, First, false, Destroy);
+	Pool.Release(Id, First, false, Destroy);
+	EXPECT_FALSE(Pool.IsLive(Id, First));
+	EXPECT_TRUE(Pool.IsLive(Id, Third));
+	Pool.Release(Id, Third, true, Destroy);
+	EXPECT_FALSE(Pool.IsLive(Id, Third));
+	EXPECT_LT(Pool.ShareBlurIntermediate(ivec2(80, 60), Second), 0);
+	EXPECT_TRUE(vDestroyed.empty());
+	Pool.FlushDeferred(Destroy);
+	EXPECT_EQ(vDestroyed, (std::vector<int>{Id}));
+	EXPECT_TRUE(Pool.IsLive(Regular));
+	EXPECT_EQ(Pool.Allocate(80, 60), Id);
+	EXPECT_FALSE(Pool.IsLive(Id, Third));
+	EXPECT_LT(Pool.ShareBlurIntermediate(ivec2(80, 60), Second), 0);
+}
+
+TEST(RenderTargetPool, DeviceClearDoesNotReissueTheSameGeneration)
+{
+	CRenderTargetPool Pool;
+	const int Id = Pool.Allocate(128, 64);
+	const auto Old = Pool.Generation(Id);
+	Pool.Clear();
+	ASSERT_EQ(Pool.Allocate(128, 64), Id);
+	EXPECT_FALSE(Pool.IsLive(Id, Old));
+	Pool.Release(Id, Old, false, [](int) { ADD_FAILURE(); });
+	EXPECT_TRUE(Pool.IsLive(Id, Pool.Generation(Id)));
 }
 
 TEST(RenderTargetPool, SampleCountSurvivesAllocationAndResetsOnReuse)

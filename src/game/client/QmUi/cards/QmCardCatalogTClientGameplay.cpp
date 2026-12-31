@@ -115,6 +115,7 @@ float CMenus::LayoutTClientInputCard(const qm_card_catalog::SQmCardBuildContext 
 		Spec.m_pRowId = pRowId;
 		DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, m_TClientSettingsTab, -1, pValue, pTextId, pText, LineSize, Spec);
 	};
+	ToggleRow("qm-qpi", "qm-qpi", Localize("QPI (Qm Precision Input)"), &g_Config.m_QmQpi);
 	ToggleRow("fast-input", "tclient-fast-input", Localize("Fast input (reduce visual latency)"), &g_Config.m_QmFastInput);
 	ToggleRow("auto-margin", "qm-auto-margin", Localize("Auto margin"), &g_Config.m_QmAutoMargin);
 	if(Flow.Control("input-amount", LineSize, Button))

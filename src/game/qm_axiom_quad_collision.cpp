@@ -8,28 +8,25 @@
 #include <game/gamecore.h>
 #include <game/layers.h>
 #include <game/mapitems_ex.h>
+#include <game/penalty_sampling.h>
 
 #include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <limits>
-#include <new>
 #include <stdexcept>
 
 namespace
 {
 	constexpr float EPSILON = 0.00001f;
-	constexpr int GRID_SIZE = 256;
-	constexpr int MAX_GRID_CELLS = 4096;
+	constexpr int LEAF_SIZE = 4;
+	// 每次半平面裁剪最多留下 n 个点并额外产生 floor(n / 2) 个点。
+	// 对凹四边形也预留 4 -> 6 -> 9 -> 13 -> 19 个点，回退和重放不再扩容。
+	constexpr int MAX_CLIPPED_POINTS = 19;
 
 	bool FinitePoint(vec2 Point)
 	{
 		return std::isfinite(Point.x) && std::isfinite(Point.y);
-	}
-
-	uint64_t GridKey(int X, int Y)
-	{
-		return (uint64_t(uint32_t(X)) << 32) | uint32_t(Y);
 	}
 
 	float Cross(vec2 A, vec2 B)
@@ -88,31 +85,63 @@ namespace
 		return 0;
 	}
 
-	// 裁剪真实碰撞多边形，保留薄四边形与跨裁剪边界的盒体碰撞。
-	void ClipPolygon(std::vector<vec2> &vPolygon, std::vector<vec2> &vScratch, vec2 Min, vec2 Max)
+	std::array<vec2, 5> QuadPoints(const CQuad &Quad)
 	{
-		for(int Side = 0; Side < 4 && !vPolygon.empty(); ++Side)
+		std::array<vec2, 5> aPoints;
+		for(size_t i = 0; i < aPoints.size(); ++i)
+			aPoints[i] = vec2(fx2f(Quad.m_aPoints[i].x), fx2f(Quad.m_aPoints[i].y));
+		return aPoints;
+	}
+
+	std::array<vec2, 4> TransformCorners(const std::array<vec2, 5> &aPoints, vec2 Offset, float Angle)
+	{
+		std::array<vec2, 4> aCorners;
+		if(Angle == 0)
+		{
+			for(size_t i = 0; i < aCorners.size(); ++i)
+				aCorners[i] = aPoints[i] + Offset;
+			return aCorners;
+		}
+		const vec2 Pivot = aPoints[4];
+		const float C = std::cos(Angle), S = std::sin(Angle);
+		for(size_t i = 0; i < aCorners.size(); ++i)
+		{
+			const vec2 Local = aPoints[i] - Pivot;
+			aCorners[i] = Pivot + vec2(Local.x * C - Local.y * S, Local.x * S + Local.y * C) + Offset;
+		}
+		return aCorners;
+	}
+
+	// 偶数次裁剪后结果恰好回到原位置。暂存区只在处理裁剪层时占用栈空间。
+	size_t ClipPolygon(vec2 *pVertices, vec2 Min, vec2 Max)
+	{
+		std::array<vec2, MAX_CLIPPED_POINTS> aScratch;
+		vec2 *pOutput = aScratch.data();
+		size_t Count = 4;
+		for(int Side = 0; Side < 4 && Count; ++Side)
 		{
 			const bool Horizontal = Side < 2;
 			const bool Lower = Side % 2 == 0;
 			const float Limit = Horizontal ? (Lower ? Min.x : Max.x) : (Lower ? Min.y : Max.y);
 			const auto Coordinate = [Horizontal](vec2 Point) { return Horizontal ? Point.x : Point.y; };
 			const auto Inside = [&](vec2 Point) { return Lower ? Coordinate(Point) >= Limit : Coordinate(Point) <= Limit; };
-			vScratch.clear();
-			vec2 Prev = vPolygon.back();
-			for(vec2 Point : vPolygon)
+			vec2 Prev = pVertices[Count - 1];
+			size_t Written = 0;
+			for(vec2 Point : std::span<const vec2>(pVertices, Count))
 			{
 				if(Inside(Point) != Inside(Prev))
 				{
 					const float Fraction = (Limit - Coordinate(Prev)) / (Coordinate(Point) - Coordinate(Prev));
-					vScratch.push_back(mix(Prev, Point, Fraction));
+					pOutput[Written++] = mix(Prev, Point, Fraction);
 				}
 				if(Inside(Point))
-					vScratch.push_back(Point);
+					pOutput[Written++] = Point;
 				Prev = Point;
 			}
-			vPolygon.swap(vScratch);
+			Count = Written;
+			std::swap(pVertices, pOutput);
 		}
+		return Count;
 	}
 
 	float Cubic(float P0, float P1, float P2, float P3, float T)
@@ -291,15 +320,34 @@ void qm_axiom::CQuadAnimation::EvalEnvelope(int Index, double Seconds, float *pV
 	Copy(Env.Point(Env.Size() - 1));
 }
 
+int CQmAxiomQuadCollision::TileMask(int Tile)
+{
+	if(Solid(Tile))
+		return MASK_SOLID;
+	if(Tile == TILE_DEATH)
+		return MASK_DEATH;
+	if(QmCollision::IsPenaltyTile(Tile))
+		return MASK_FREEZE;
+	return Tile == TILE_TUNE ? MASK_TUNE : MASK_OTHER;
+}
+
 void CQmAxiomQuadCollision::Init(CLayers *pLayers)
 {
+	++m_Revision;
 	m_vQuads.clear();
+	m_vVertices.clear();
+	m_vAxes.clear();
 	m_Animation.Init(pLayers);
-	m_vAnimatedQuads.clear();
-	m_Grid.clear();
-	m_vLargeQuads.clear();
+	m_vBounds.clear();
+	m_vOrder.clear();
+	m_vNodes.clear();
+	m_MovingBegin = m_MovingNodeBegin = 0;
+	m_LayerMask = 0;
 	if(!pLayers || !pLayers->Map())
 		return;
+	// 相同包络与时间偏移共用采样，碰撞不保留纹理坐标和顶点颜色。
+	qm_axiom::CQuadAnimation::TSampleIndex Samples;
+	size_t NumVertices = 0, NumAxes = 0;
 	IMap *pMap = pLayers->Map();
 	int LayerStart, LayerNum;
 	pMap->GetType(MAPITEMTYPE_LAYER, &LayerStart, &LayerNum);
@@ -333,7 +381,15 @@ void CQmAxiomQuadCollision::Init(CLayers *pLayers)
 			for(int q = 0; q < pLayer->m_NumQuads; ++q)
 			{
 				CCollisionQuad Quad{};
-				Quad.m_Quad = pQuads[q];
+				Quad.m_aPoints = QuadPoints(pQuads[q]);
+				Quad.m_Tracks = m_Animation.Register(pQuads[q], Samples);
+				Quad.m_TuneZone = pQuads[q].m_ColorEnvOffset;
+				Quad.m_VertexOffset = NumVertices;
+				Quad.m_AxisOffset = NumAxes;
+				const size_t Capacity = Clip && !FreezeLayer(Tile) ? MAX_CLIPPED_POINTS : 4;
+				NumVertices += Capacity;
+				if(Solid(Tile))
+					NumAxes += Capacity + 2;
 				Quad.m_Tile = Tile;
 				Quad.m_Clipped = Clip;
 				Quad.m_ClipMin = Clip ? vec2(pGroup->m_ClipX, pGroup->m_ClipY) : vec2(0, 0);
@@ -342,20 +398,33 @@ void CQmAxiomQuadCollision::Init(CLayers *pLayers)
 			}
 		}
 	}
-	// 相同包络与时间偏移共用采样，避免逐四边形重复求值。
-	qm_axiom::CQuadAnimation::TSampleIndex Samples;
-	for(size_t Index = 0; Index < m_vQuads.size(); ++Index)
+	if(m_vQuads.size() > std::numeric_limits<int>::max() / 2)
+		throw std::length_error("too many Axiom collision quads");
+	const int Count = static_cast<int>(m_vQuads.size());
+	// 顶点和投影轴在读图时统一分配，位置或透明度变化只覆盖对应的片段。
+	m_vVertices.resize(NumVertices);
+	m_vAxes.resize(NumAxes);
+	m_vBounds.resize(Count);
+	m_vOrder.resize(Count);
+	for(int Index = 0; Index < Count; ++Index)
 	{
-		auto &Quad = m_vQuads[Index];
-		const bool ClipPolygonNeeded = Quad.m_Clipped && !FreezeLayer(Quad.m_Tile);
-		Quad.m_vPolygon.reserve(ClipPolygonNeeded ? 8 : 4);
-		if(ClipPolygonNeeded)
-			Quad.m_vClipScratch.reserve(8);
-		Quad.m_Tracks = m_Animation.Register(Quad.m_Quad, Samples);
-		if(m_Animation.Animated(Quad.m_Tracks))
-			m_vAnimatedQuads.push_back(Index);
+		m_vOrder[Index] = Index;
 		UpdateQuad(Index);
 	}
+
+	// 位置与包络会回退。静态树只建一次，动态树沿用拓扑，只更新包围盒。
+	const auto Moving = std::partition(m_vOrder.begin(), m_vOrder.end(), [this](int Index) {
+		return !m_Animation.Animated(m_vQuads[Index].m_Tracks);
+	});
+	m_MovingBegin = static_cast<int>(Moving - m_vOrder.begin());
+	if(Count > LEAF_SIZE)
+	{
+		m_vNodes.reserve(Count);
+		BuildTree(0, m_MovingBegin);
+		m_MovingNodeBegin = static_cast<int>(m_vNodes.size());
+		BuildTree(m_MovingBegin, Count);
+	}
+	RefreshLayerMask();
 }
 
 qm_axiom::CQuadAnimation::STracks qm_axiom::CQuadAnimation::Register(const CQuad &Quad, TSampleIndex &Samples)
@@ -409,214 +478,324 @@ bool qm_axiom::CQuadAnimation::SFrame::Visible() const
 
 std::array<vec2, 4> qm_axiom::CQuadAnimation::SFrame::Corners(const CQuad &Quad) const
 {
-	const vec2 Pivot(fx2f(Quad.m_aPoints[4].x), fx2f(Quad.m_aPoints[4].y));
-	const float C = std::cos(m_Angle), S = std::sin(m_Angle);
-	std::array<vec2, 4> aCorners;
-	for(size_t i = 0; i < aCorners.size(); ++i)
-	{
-		const vec2 Point(fx2f(Quad.m_aPoints[i].x), fx2f(Quad.m_aPoints[i].y));
-		const vec2 Local = Point - Pivot;
-		aCorners[i] = (m_Angle == 0 ? Point : Pivot + vec2(Local.x * C - Local.y * S, Local.x * S + Local.y * C)) + m_Offset;
-	}
-	return aCorners;
+	return TransformCorners(QuadPoints(Quad), m_Offset, m_Angle);
 }
 
 void CQmAxiomQuadCollision::SetTime(double Seconds)
 {
 	if(!m_Animation.SetTime(Seconds))
 		return;
-	for(int Index : m_vAnimatedQuads)
-		UpdateQuad(Index);
+	bool Changed = false;
+	for(int i = m_MovingBegin; i < (int)m_vOrder.size(); ++i)
+		Changed |= UpdateQuad(m_vOrder[i]);
+	if(Changed)
+	{
+		++m_Revision;
+		RefitMovingTree();
+		RefreshLayerMask();
+	}
 }
 
-void CQmAxiomQuadCollision::UpdateQuad(int Index)
+void CQmAxiomQuadCollision::RefreshLayerMask()
+{
+	// 两棵树的根已经汇总所有有效图层。极小地图没有树，直接合并至多四个包围盒。
+	// 动画透明度、裁剪和时间回退都可能改变当前有效的图层，不能只看加载时的类型。
+	m_LayerMask = 0;
+	if(m_vNodes.empty())
+	{
+		for(const auto &Bounds : m_vBounds)
+			m_LayerMask |= Bounds.m_Mask;
+		return;
+	}
+	for(int Root = 0; Root < (int)m_vNodes.size(); Root = m_vNodes[Root].m_Skip)
+		m_LayerMask |= m_vNodes[Root].m_Bounds.m_Mask;
+}
+
+bool CQmAxiomQuadCollision::UpdateQuad(int Index)
 {
 	auto &Quad = m_vQuads[Index];
 	const auto Frame = m_Animation.Frame(Quad.m_Tracks);
 	const vec2 Offset = Frame.m_Offset;
 	const float Angle = Frame.m_Angle;
 	const bool Visible = Frame.Visible();
-	if(Quad.m_GeometryInitialized && Offset == Quad.m_Position && Angle == Quad.m_Angle && Visible == Quad.m_Visible)
-		return;
+	if(Quad.m_GeometryInitialized && Visible == Quad.m_Visible && (!Visible || (Offset == Quad.m_Position && Angle == Quad.m_Angle)))
+		return false;
 	Quad.m_GeometryInitialized = true;
 	Quad.m_Position = Offset;
 	Quad.m_Angle = Angle;
 	Quad.m_Visible = Visible;
-	Quad.m_vPolygon.clear();
-	Quad.m_Active = Visible;
+	Quad.m_NumVertices = Quad.m_NumAxes = 0;
+	auto &Bounds = m_vBounds[Index];
+	bool Active = Visible;
 	if(Visible)
 	{
-		const auto aCorners = Frame.Corners(Quad.m_Quad);
+		const auto aCorners = TransformCorners(Quad.m_aPoints, Offset, Angle);
+		vec2 *pVertices = m_vVertices.data() + Quad.m_VertexOffset;
+		std::copy(aCorners.begin(), aCorners.end(), pVertices);
+		Quad.m_NumVertices = aCorners.size();
 		// 冻结检测保留三角带顺序，裁剪只限制查询点，不能改变三角形的边界归属。
 		if(FreezeLayer(Quad.m_Tile))
 		{
-			Quad.m_vPolygon.assign(aCorners.begin(), aCorners.end());
-			Quad.m_Active = std::fabs(Cross(aCorners[1] - aCorners[0], aCorners[2] - aCorners[0])) > EPSILON ||
-					std::fabs(Cross(aCorners[2] - aCorners[1], aCorners[3] - aCorners[1])) > EPSILON;
+			Active = std::fabs(Cross(aCorners[1] - aCorners[0], aCorners[2] - aCorners[0])) > EPSILON ||
+				 std::fabs(Cross(aCorners[2] - aCorners[1], aCorners[3] - aCorners[1])) > EPSILON;
 		}
 		else
 		{
-			for(int Corner : {0, 1, 3, 2})
-				Quad.m_vPolygon.push_back(aCorners[Corner]);
+			std::swap(pVertices[2], pVertices[3]);
 			if(Quad.m_Clipped)
-				ClipPolygon(Quad.m_vPolygon, Quad.m_vClipScratch, Quad.m_ClipMin, Quad.m_ClipMax);
+				Quad.m_NumVertices = ClipPolygon(pVertices, Quad.m_ClipMin, Quad.m_ClipMax);
 			float Area = 0;
 			// 以首顶点为原点，避免远离地图原点的小方块因大数相减被误判为退化。
-			for(size_t i = 1; i + 1 < Quad.m_vPolygon.size(); ++i)
-				Area += Cross(Quad.m_vPolygon[i] - Quad.m_vPolygon.front(), Quad.m_vPolygon[i + 1] - Quad.m_vPolygon.front());
-			Quad.m_Active = Quad.m_vPolygon.size() >= 3 && std::fabs(Area) > EPSILON;
+			for(size_t i = 1; i + 1 < Quad.m_NumVertices; ++i)
+				Area += Cross(pVertices[i] - pVertices[0], pVertices[i + 1] - pVertices[0]);
+			Active = Quad.m_NumVertices >= 3 && std::fabs(Area) > EPSILON;
 		}
-		if(Quad.m_Active)
+		if(Active)
 		{
-			Quad.m_Min = Quad.m_Max = Quad.m_vPolygon.front();
-			for(vec2 Point : Quad.m_vPolygon)
+			Bounds.m_Min = Bounds.m_Max = pVertices[0];
+			for(vec2 Point : Polygon(Quad))
 			{
-				Quad.m_Min.x = std::min(Quad.m_Min.x, Point.x);
-				Quad.m_Min.y = std::min(Quad.m_Min.y, Point.y);
-				Quad.m_Max.x = std::max(Quad.m_Max.x, Point.x);
-				Quad.m_Max.y = std::max(Quad.m_Max.y, Point.y);
+				Bounds.m_Min.x = std::min(Bounds.m_Min.x, Point.x);
+				Bounds.m_Min.y = std::min(Bounds.m_Min.y, Point.y);
+				Bounds.m_Max.x = std::max(Bounds.m_Max.x, Point.x);
+				Bounds.m_Max.y = std::max(Bounds.m_Max.y, Point.y);
 			}
 			if(Quad.m_Clipped && FreezeLayer(Quad.m_Tile))
 			{
-				Quad.m_Min.x = std::max(Quad.m_Min.x, Quad.m_ClipMin.x);
-				Quad.m_Min.y = std::max(Quad.m_Min.y, Quad.m_ClipMin.y);
-				Quad.m_Max.x = std::min(Quad.m_Max.x, Quad.m_ClipMax.x);
-				Quad.m_Max.y = std::min(Quad.m_Max.y, Quad.m_ClipMax.y);
-				Quad.m_Active = Quad.m_Min.x <= Quad.m_Max.x && Quad.m_Min.y <= Quad.m_Max.y;
+				Bounds.m_Min.x = std::max(Bounds.m_Min.x, Quad.m_ClipMin.x);
+				Bounds.m_Min.y = std::max(Bounds.m_Min.y, Quad.m_ClipMin.y);
+				Bounds.m_Max.x = std::min(Bounds.m_Max.x, Quad.m_ClipMax.x);
+				Bounds.m_Max.y = std::min(Bounds.m_Max.y, Quad.m_ClipMax.y);
+				Active = Bounds.m_Min.x <= Bounds.m_Max.x && Bounds.m_Min.y <= Bounds.m_Max.y;
 			}
 		}
 	}
-	UpdateQuadIndex(Index);
-}
-
-void CQmAxiomQuadCollision::UpdateQuadIndex(int Index)
-{
-	auto &Quad = m_vQuads[Index];
-	int MinX = 0, MinY = 0, MaxX = 0, MaxY = 0;
-	bool Large = false;
-	if(Quad.m_Active)
-	{
-		MinX = std::floor(Quad.m_Min.x / GRID_SIZE);
-		MinY = std::floor(Quad.m_Min.y / GRID_SIZE);
-		MaxX = std::floor(Quad.m_Max.x / GRID_SIZE);
-		MaxY = std::floor(Quad.m_Max.y / GRID_SIZE);
-		Large = (int64_t(MaxX) - MinX + 1) * (int64_t(MaxY) - MinY + 1) > MAX_GRID_CELLS;
-		// 四边形没有跨网格时复用原索引。
-		if(Quad.m_Indexed && Large == Quad.m_Large && (Large || (MinX == Quad.m_MinCellX && MinY == Quad.m_MinCellY && MaxX == Quad.m_MaxCellX && MaxY == Quad.m_MaxCellY)))
-			return;
-	}
-	if(Quad.m_Indexed)
-	{
-		if(Quad.m_Large)
-			m_vLargeQuads.erase(std::lower_bound(m_vLargeQuads.begin(), m_vLargeQuads.end(), Index));
-		else
-			for(int y = Quad.m_MinCellY; y <= Quad.m_MaxCellY; ++y)
-				for(int x = Quad.m_MinCellX; x <= Quad.m_MaxCellX; ++x)
-				{
-					auto Cell = m_Grid.find(GridKey(x, y));
-					auto &vIndices = Cell->second;
-					vIndices.erase(std::lower_bound(vIndices.begin(), vIndices.end(), Index));
-					if(vIndices.empty())
-						m_Grid.erase(Cell);
-				}
-	}
-	Quad.m_Indexed = Quad.m_Active;
-	if(!Quad.m_Active)
-		return;
-	Quad.m_Large = Large;
-	Quad.m_MinCellX = MinX;
-	Quad.m_MinCellY = MinY;
-	Quad.m_MaxCellX = MaxX;
-	Quad.m_MaxCellY = MaxY;
-	if(Large)
-		m_vLargeQuads.insert(std::lower_bound(m_vLargeQuads.begin(), m_vLargeQuads.end(), Index), Index);
-	else
-		for(int y = MinY; y <= MaxY; ++y)
-			for(int x = MinX; x <= MaxX; ++x)
-			{
-				auto &vIndices = m_Grid[GridKey(x, y)];
-				vIndices.insert(std::lower_bound(vIndices.begin(), vIndices.end(), Index), Index);
-			}
-}
-
-bool CQmAxiomQuadCollision::BoundsOverlap(const CCollisionQuad &Quad, vec2 Min, vec2 Max)
-{
-	return Quad.m_Active && Quad.m_Min.x <= Max.x && Quad.m_Max.x >= Min.x && Quad.m_Min.y <= Max.y && Quad.m_Max.y >= Min.y;
-}
-
-bool CQmAxiomQuadCollision::QueryBox(vec2 Min, vec2 Max, std::vector<int> &vIndices) const
-try
-{
-	vIndices.clear();
-	if(!FinitePoint(Min) || !FinitePoint(Max) || Min.x > Max.x || Min.y > Max.y)
-		return true;
-
-	// 先检查网格跨度再转为 int，范围过大则按图层顺序直接收集相交四边形。
-	const double Left = std::floor(Min.x / GRID_SIZE), Top = std::floor(Min.y / GRID_SIZE);
-	const double Right = std::floor(Max.x / GRID_SIZE), Bottom = std::floor(Max.y / GRID_SIZE);
-	if(Left < std::numeric_limits<int>::min() || Top < std::numeric_limits<int>::min() ||
-		Right >= std::numeric_limits<int>::max() || Bottom >= std::numeric_limits<int>::max() ||
-		(Right - Left + 1) * (Bottom - Top + 1) > MAX_GRID_CELLS)
-	{
-		for(size_t i = 0; i < m_vQuads.size(); ++i)
-			if(BoundsOverlap(m_vQuads[i], Min, Max))
-				vIndices.push_back(static_cast<int>(i));
-		return true;
-	}
-
-	for(int Index : m_vLargeQuads)
-		if(BoundsOverlap(m_vQuads[Index], Min, Max))
-			vIndices.push_back(Index);
-	for(int y = static_cast<int>(Top); y <= static_cast<int>(Bottom); ++y)
-		for(int x = static_cast<int>(Left); x <= static_cast<int>(Right); ++x)
-		{
-			const auto Cell = m_Grid.find(GridKey(x, y));
-			if(Cell != m_Grid.end())
-				for(int Index : Cell->second)
-					if(BoundsOverlap(m_vQuads[Index], Min, Max))
-						vIndices.push_back(Index);
-		}
-	std::sort(vIndices.begin(), vIndices.end());
-	vIndices.erase(std::unique(vIndices.begin(), vIndices.end()), vIndices.end());
+	Bounds.m_Mask = Active ? TileMask(Quad.m_Tile) : 0;
+	if(Bounds.m_Mask == MASK_SOLID)
+		UpdateAxes(Quad);
 	return true;
 }
-catch(const std::bad_alloc &)
-{
-	// 分配失败时丢弃本次不完整的命中；点查询沿用它降级，射线查询由调用方
-	// 决定是否放弃本次判定（见 IntersectLine 的 pIncomplete）。
-	vIndices.clear();
-	return false;
-}
-catch(const std::length_error &)
-{
-	vIndices.clear();
-	return false;
-}
 
-const std::vector<int> &CQmAxiomQuadCollision::QueryPoint(vec2 Pos, std::vector<int> &vFallback) const
+void CQmAxiomQuadCollision::CBounds::Include(const CBounds &Other)
 {
-	if(!m_vLargeQuads.empty())
+	if(!Other.m_Mask)
+		return;
+	if(!m_Mask)
 	{
-		QueryBox(Pos, Pos, vFallback);
-		return vFallback;
+		*this = Other;
+		return;
 	}
-	const double X = std::floor(Pos.x / GRID_SIZE), Y = std::floor(Pos.y / GRID_SIZE);
-	if(!(X >= std::numeric_limits<int>::min() && X <= std::numeric_limits<int>::max() &&
-		   Y >= std::numeric_limits<int>::min() && Y <= std::numeric_limits<int>::max()))
-		return vFallback;
-	const auto Cell = m_Grid.find(GridKey(static_cast<int>(X), static_cast<int>(Y)));
-	// 网格索引保持图层顺序，点查询直接借用索引。
-	return Cell != m_Grid.end() ? Cell->second : vFallback;
+	m_Min.x = std::min(m_Min.x, Other.m_Min.x);
+	m_Min.y = std::min(m_Min.y, Other.m_Min.y);
+	m_Max.x = std::max(m_Max.x, Other.m_Max.x);
+	m_Max.y = std::max(m_Max.y, Other.m_Max.y);
+	m_Mask |= Other.m_Mask;
 }
 
-bool CQmAxiomQuadCollision::PointInside(vec2 Pos, const std::vector<vec2> &vPolygon)
+bool CQmAxiomQuadCollision::CBounds::Overlaps(vec2 Min, vec2 Max, int Mask) const
+{
+	return (m_Mask & Mask) && m_Min.x <= Max.x && m_Max.x >= Min.x && m_Min.y <= Max.y && m_Max.y >= Min.y;
+}
+
+void CQmAxiomQuadCollision::BuildTree(int Begin, int End)
+{
+	if(Begin >= End)
+		return;
+	CBounds Bounds;
+	for(int i = Begin; i < End; ++i)
+		Bounds.Include(m_vBounds[m_vOrder[i]]);
+
+	const int Node = static_cast<int>(m_vNodes.size());
+	m_vNodes.push_back({Bounds, Begin, End, 0});
+	if(End - Begin > LEAF_SIZE)
+	{
+		const bool ByX = Bounds.m_Max.x - Bounds.m_Min.x >= Bounds.m_Max.y - Bounds.m_Min.y;
+		const auto Center = [&](int Index) {
+			const auto &Box = m_vBounds[Index];
+			// 初始透明的图层仍需进树，后续可重新出现。
+			if(Box.m_Mask)
+				return ByX ? Box.m_Min.x * 0.5f + Box.m_Max.x * 0.5f : Box.m_Min.y * 0.5f + Box.m_Max.y * 0.5f;
+			const vec2 Pivot = m_vQuads[Index].m_aPoints[4];
+			return ByX ? Pivot.x : Pivot.y;
+		};
+		const int Mid = Begin + (End - Begin) / 2;
+		std::nth_element(m_vOrder.begin() + Begin, m_vOrder.begin() + Mid, m_vOrder.begin() + End, [&](int A, int B) {
+			return Center(A) < Center(B);
+		});
+		BuildTree(Begin, Mid);
+		BuildTree(Mid, End);
+	}
+	m_vNodes[Node].m_Skip = static_cast<int>(m_vNodes.size());
+}
+
+void CQmAxiomQuadCollision::RefitMovingTree()
+{
+	// 静态树排在前面。从后往前更新时，两个孩子都已就绪，无需递归或重新分桶。
+	for(int i = static_cast<int>(m_vNodes.size()) - 1; i >= m_MovingNodeBegin; --i)
+	{
+		auto &Node = m_vNodes[i];
+		CBounds Bounds;
+		if(Node.m_Skip == i + 1)
+		{
+			for(int j = Node.m_Begin; j < Node.m_End; ++j)
+				Bounds.Include(m_vBounds[m_vOrder[j]]);
+		}
+		else
+		{
+			const auto &Left = m_vNodes[i + 1];
+			Bounds = Left.m_Bounds;
+			Bounds.Include(m_vNodes[Left.m_Skip].m_Bounds);
+		}
+		Node.m_Bounds = Bounds;
+	}
+}
+
+// 只排序可能命中的序号。密集重叠时直接按原图顺序扫描紧凑包围盒，
+// 不丢弃候选，也不让空间划分的顺序改变射线平局或冻结、解冻的先后。
+CQmAxiomQuadCollision::CQuery::CQuery(const CQmAxiomQuadCollision &Map, vec2 Min, vec2 Max, int Mask) :
+	m_Map(Map), m_Min(Min), m_Max(Max), m_Mask(Mask)
+{
+	if(!(Map.m_LayerMask & Mask))
+		return;
+	if(!FinitePoint(Min) || !FinitePoint(Max) || Min.x > Max.x || Min.y > Max.y)
+	{
+		m_Mask = 0;
+		return;
+	}
+	if(Map.m_vNodes.empty())
+	{
+		// 极小场景在建图时不构建树。
+		static_assert(LEAF_SIZE <= std::tuple_size_v<decltype(m_aIndices)>);
+		if(Map.m_vBounds.size() > m_aIndices.size())
+		{
+			m_Count = -1;
+			return;
+		}
+		for(int i = 0; i < (int)Map.m_vBounds.size(); ++i)
+			if(Map.m_vBounds[i].Overlaps(Min, Max, Mask))
+				m_aIndices[m_Count++] = i;
+		return;
+	}
+	for(int i = 0; i < (int)Map.m_vNodes.size();)
+	{
+		const auto &Node = Map.m_vNodes[i];
+		if(!Node.m_Bounds.Overlaps(Min, Max, Mask))
+		{
+			i = Node.m_Skip;
+			continue;
+		}
+		if(++i != Node.m_Skip)
+			continue;
+		for(int j = Node.m_Begin; j < Node.m_End; ++j)
+		{
+			const int Index = Map.m_vOrder[j];
+			if(!Map.m_vBounds[Index].Overlaps(Min, Max, Mask))
+				continue;
+			if(m_Count == (int)m_aIndices.size())
+			{
+				m_Count = -1;
+				return;
+			}
+			m_aIndices[m_Count++] = Index;
+		}
+	}
+	if(m_Count > 1)
+		std::sort(m_aIndices.begin(), m_aIndices.begin() + m_Count);
+}
+
+int CQmAxiomQuadCollision::CQuery::Next()
+{
+	if(m_Count >= 0)
+		return m_Next < m_Count ? m_aIndices[m_Next++] : -1;
+	while(m_Next < (int)m_Map.m_vBounds.size())
+	{
+		const int Index = m_Next++;
+		if(m_Map.m_vBounds[Index].Overlaps(m_Min, m_Max, m_Mask))
+			return Index;
+	}
+	return -1;
+}
+
+CQmAxiomSolidSweep::CQmAxiomSolidSweep(const CQmAxiomQuadCollision &Map, vec2 From, vec2 To) :
+	m_HalfSize(0, 0),
+	m_Revision(Map.m_Revision),
+	m_Solids(Map, vec2(std::min(From.x, To.x), std::min(From.y, To.y)),
+		vec2(std::max(From.x, To.x), std::max(From.y, To.y)), CQmAxiomQuadCollision::MASK_SOLID)
+{
+}
+
+bool CQmAxiomSolidSweep::CheckPoint(vec2 Pos) const
+{
+	return m_Solids.FirstTileWithin(Pos, CQmAxiomQuadCollision::MASK_SOLID, m_Revision) != 0;
+}
+
+CQmAxiomSolidSweep::CQmAxiomSolidSweep(const CQmAxiomQuadCollision &Map, vec2 Pos, vec2 Velocity, vec2 HalfSize) :
+	m_HalfSize(HalfSize),
+	m_Revision(Map.m_Revision),
+	m_Solids(Map, Pos - vec2(std::fabs(Velocity.x) + 1, std::fabs(Velocity.y) + 1) - HalfSize,
+		Pos + vec2(std::fabs(Velocity.x) + 1, std::fabs(Velocity.y) + 1) + HalfSize, CQmAxiomQuadCollision::MASK_SOLID)
+{
+}
+
+bool CQmAxiomQuadCollision::CQuery::CheckBoxWithin(vec2 Pos, vec2 HalfSize, uint64_t Revision, vec2 *pPush, vec2 *pNormal) const
+{
+	const vec2 Min = Pos - HalfSize, Max = Pos + HalfSize;
+	if(Revision != m_Map.m_Revision || m_Mask != MASK_SOLID || m_Count < 0 || !(Min.x >= m_Min.x && Min.y >= m_Min.y && Max.x <= m_Max.x && Max.y <= m_Max.y))
+		return pPush ? m_Map.Pushout(Pos, HalfSize, pPush, pNormal) : m_Map.TestBox(Pos, HalfSize);
+	if(m_Count == 0 || Min.x > Max.x || Min.y > Max.y)
+		return false;
+	int Cursor = 0;
+	return m_Map.ResolveBox(Pos, HalfSize, pPush, pNormal, [&] {
+		while(Cursor < m_Count)
+		{
+			const int Index = m_aIndices[Cursor++];
+			if(m_Map.m_vBounds[Index].Overlaps(Min, Max, MASK_SOLID))
+				return Index;
+		}
+		return -1;
+	});
+}
+
+bool CQmAxiomPenaltyArea::CheckPoint(vec2 Pos)
+{
+	// 静态层已命中或坐标无效时不会进入这里，也无需查动态树。
+	if(!m_Query || m_Revision != m_pMap->m_Revision)
+	{
+		m_Revision = m_pMap->m_Revision;
+		const vec2 Half(m_Radius, m_Radius);
+		m_Query.emplace(*m_pMap, m_Center - Half, m_Center + Half, CQmAxiomQuadCollision::MASK_PENALTY);
+	}
+	return m_Query->FirstTileWithin(Pos, CQmAxiomQuadCollision::MASK_PENALTY, m_Revision) != 0;
+}
+
+int CQmAxiomQuadCollision::CQuery::FirstTileWithin(vec2 Pos, int Mask, uint64_t Revision) const
+{
+	if(Revision != m_Map.m_Revision || m_Mask != Mask || m_Count < 0 ||
+		!(Pos.x >= m_Min.x && Pos.y >= m_Min.y && Pos.x <= m_Max.x && Pos.y <= m_Max.y))
+		return m_Map.FirstTile(Pos, Mask);
+	for(int i = 0; i < m_Count; ++i)
+	{
+		const int Index = m_aIndices[i];
+		if(m_Map.m_vBounds[Index].Overlaps(Pos, Pos, Mask) && m_Map.Contains(m_Map.m_vQuads[Index], Pos))
+			return m_Map.m_vQuads[Index].m_Tile;
+	}
+	return 0;
+}
+
+std::span<const vec2> CQmAxiomQuadCollision::Polygon(const CCollisionQuad &Quad) const
+{
+	return {m_vVertices.data() + Quad.m_VertexOffset, Quad.m_NumVertices};
+}
+
+bool CQmAxiomQuadCollision::PointInside(vec2 Pos, std::span<const vec2> Vertices)
 {
 	bool Inside = false;
-	for(size_t i = 0, j = vPolygon.size() - 1; i < vPolygon.size(); j = i++)
+	for(size_t i = 0, j = Vertices.size() - 1; i < Vertices.size(); j = i++)
 	{
-		const vec2 A = vPolygon[j], B = vPolygon[i];
+		const vec2 A = Vertices[j], B = Vertices[i];
 		const vec2 Edge = B - A;
-		if(length(Edge) > EPSILON && std::fabs(Cross(Edge, Pos - A)) <= EPSILON * length(Edge) && dot(Pos - A, Pos - B) <= EPSILON)
+		const float EdgeLength = length(Edge);
+		if(EdgeLength > EPSILON && std::fabs(Cross(Edge, Pos - A)) <= EPSILON * EdgeLength && dot(Pos - A, Pos - B) <= EPSILON)
 			return true;
 		if((A.y > Pos.y) != (B.y > Pos.y) && Pos.x < (B.x - A.x) * (Pos.y - A.y) / (B.y - A.y) + A.x)
 			Inside = !Inside;
@@ -624,86 +803,105 @@ bool CQmAxiomQuadCollision::PointInside(vec2 Pos, const std::vector<vec2> &vPoly
 	return Inside;
 }
 
-bool CQmAxiomQuadCollision::Contains(const CCollisionQuad &Quad, vec2 Pos)
+bool CQmAxiomQuadCollision::Contains(const CCollisionQuad &Quad, vec2 Pos) const
 {
-	if(!BoundsOverlap(Quad, Pos, Pos))
-		return false;
-	const auto &vCorners = Quad.m_vPolygon;
+	const auto Corners = Polygon(Quad);
 	if(!FreezeLayer(Quad.m_Tile))
-		return PointInside(Pos, vCorners);
-	return InsideTriangle(Pos, vCorners[0], vCorners[1], vCorners[2]) || InsideTriangle(Pos, vCorners[1], vCorners[2], vCorners[3]);
+		return PointInside(Pos, Corners);
+	return InsideTriangle(Pos, Corners[0], Corners[1], Corners[2]) || InsideTriangle(Pos, Corners[1], Corners[2], Corners[3]);
+}
+
+int CQmAxiomQuadCollision::FirstTile(vec2 Pos, int Mask) const
+{
+	CQuery Query(*this, Pos, Pos, Mask);
+	for(int Index = Query.Next(); Index >= 0; Index = Query.Next())
+		if(Contains(m_vQuads[Index], Pos))
+			return m_vQuads[Index].m_Tile;
+	return 0;
 }
 
 bool CQmAxiomQuadCollision::HasPenalty(vec2 Pos) const
 {
-	std::vector<int> vIndices;
-	for(int Index : QueryPoint(Pos, vIndices))
-	{
-		const auto &Quad = m_vQuads[Index];
-		const int Tile = Quad.m_Tile;
-		if((Tile == TILE_DEATH || Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE) && Contains(Quad, Pos))
-			return true;
-	}
-	return false;
+	return FirstTile(Pos, MASK_PENALTY) != 0;
 }
 
 int CQmAxiomQuadCollision::TileAt(vec2 Pos, bool SolidOnly) const
 {
-	std::vector<int> vIndices;
-	for(int Index : QueryPoint(Pos, vIndices))
+	return FirstTile(Pos, SolidOnly ? MASK_SOLID : MASK_ALL);
+}
+
+CQmAxiomQuadCollision::CQuery CQmAxiomQuadCollision::AllLayersAt(std::span<const vec2> Points) const
+{
+	vec2 Min = Points.front(), Max = Min;
+	for(vec2 Point : Points.subspan(1))
 	{
-		const auto &Quad = m_vQuads[Index];
-		if((!SolidOnly || Solid(Quad.m_Tile)) && Contains(Quad, Pos))
-			return Quad.m_Tile;
+		Min.x = std::min(Min.x, Point.x);
+		Min.y = std::min(Min.y, Point.y);
+		Max.x = std::max(Max.x, Point.x);
+		Max.y = std::max(Max.y, Point.y);
 	}
-	return 0;
+	// 与 GetCollisionAt 相同，所有图层中第一个命中的四边形决定结果。
+	// 不能只筛死亡区，否则重叠于上层的终点、冻结区或实体会失去遮挡作用。
+	return CQuery(*this, Min, Max, MASK_ALL);
+}
+
+bool CQmAxiomQuadCollision::HasDeathAtAny(std::span<const vec2> Points) const
+{
+	if(!HasDeathLayer() || Points.empty())
+		return false;
+	if(Points.size() == 1)
+		return TileAt(Points.front()) == TILE_DEATH;
+	const CQuery Query = AllLayersAt(Points);
+	for(vec2 Point : Points)
+		if(Query.FirstTileWithin(Point, MASK_ALL, m_Revision) == TILE_DEATH)
+			return true;
+	return false;
+}
+
+uint8_t CQmAxiomQuadCollision::DeathCornerMask(const std::array<vec2, 4> &aCorners, uint8_t VisibleMask) const
+{
+	if(!VisibleMask || !HasDeathLayer())
+		return 0;
+	const CQuery Query = AllLayersAt(aCorners);
+	uint8_t Mask = 0;
+	for(size_t i = 0; i < aCorners.size(); ++i)
+		if((VisibleMask & (1u << i)) && Query.FirstTileWithin(aCorners[i], MASK_ALL, m_Revision) == TILE_DEATH)
+			Mask |= 1u << i;
+	return Mask;
 }
 
 bool CQmAxiomQuadCollision::HasTile(vec2 Pos, int Tile) const
 {
-	std::vector<int> vIndices;
-	for(int Index : QueryPoint(Pos, vIndices))
+	CQuery Query(*this, Pos, Pos, TileMask(Tile));
+	for(int Index = Query.Next(); Index >= 0; Index = Query.Next())
 		if(m_vQuads[Index].m_Tile == Tile && Contains(m_vQuads[Index], Pos))
 			return true;
 	return false;
 }
 
-std::vector<int> CQmAxiomQuadCollision::TilesAt(vec2 Pos) const
-try
+void CQmAxiomQuadCollision::VisitTilesAt(vec2 Pos, void (*pVisit)(const void *, int), const void *pUser) const
 {
-	std::vector<int> vIndices, vTiles;
-	for(int Index : QueryPoint(Pos, vIndices))
+	CQuery Query(*this, Pos, Pos, MASK_ALL);
+	for(int Index = Query.Next(); Index >= 0; Index = Query.Next())
 		if(Contains(m_vQuads[Index], Pos))
-			vTiles.push_back(m_vQuads[Index].m_Tile);
-	return vTiles;
-}
-catch(const std::bad_alloc &)
-{
-	return {};
-}
-catch(const std::length_error &)
-{
-	return {};
+			pVisit(pUser, m_vQuads[Index].m_Tile);
 }
 
 int CQmAxiomQuadCollision::TuneZoneAt(vec2 Pos) const
 {
-	std::vector<int> vIndices;
-	for(int Index : QueryPoint(Pos, vIndices))
-	{
-		const auto &Quad = m_vQuads[Index];
-		if(Quad.m_Tile == TILE_TUNE && Contains(Quad, Pos))
-			return Quad.m_Quad.m_ColorEnvOffset;
-	}
+	CQuery Query(*this, Pos, Pos, MASK_TUNE);
+	for(int Index = Query.Next(); Index >= 0; Index = Query.Next())
+		if(Contains(m_vQuads[Index], Pos))
+			return m_vQuads[Index].m_TuneZone;
 	return 0;
 }
 
-bool CQmAxiomQuadCollision::BoxPushout(vec2 Pos, vec2 HalfSize, const std::vector<vec2> &vPolygon, vec2 *pPush, vec2 *pNormal)
+// 盒体的位置只影响自身投影。四边形的轴和投影区间按几何变化更新一次，
+// 所有角色及其移动子步复用，轴的先后仍决定等深时的推出方向。
+void CQmAxiomQuadCollision::UpdateAxes(CCollisionQuad &Quad)
 {
-	float Best = std::numeric_limits<float>::max();
-	vec2 Normal(0, 0);
-	// SAT 同时检查盒体坐标轴和所有多边形边法线。
-	for(size_t i = 0; i < vPolygon.size() + 2; ++i)
+	const auto Vertices = Polygon(Quad);
+	for(size_t i = 0; i < Vertices.size() + 2; ++i)
 	{
 		vec2 Axis;
 		if(i < 2)
@@ -711,20 +909,32 @@ bool CQmAxiomQuadCollision::BoxPushout(vec2 Pos, vec2 HalfSize, const std::vecto
 		else
 		{
 			const size_t EdgeIndex = i - 2;
-			const vec2 Edge = vPolygon[(EdgeIndex + 1) % vPolygon.size()] - vPolygon[EdgeIndex];
+			const vec2 Edge = Vertices[(EdgeIndex + 1) % Vertices.size()] - Vertices[EdgeIndex];
 			if(length(Edge) <= EPSILON)
 				continue;
 			Axis = normalize(vec2(-Edge.y, Edge.x));
 		}
-		float Min = dot(Axis, vPolygon.front()), Max = Min;
-		for(vec2 Point : vPolygon)
+		float Min = dot(Axis, Vertices.front()), Max = Min;
+		for(vec2 Point : Vertices)
 		{
-			Min = std::min(Min, dot(Axis, Point));
-			Max = std::max(Max, dot(Axis, Point));
+			const float Projected = dot(Axis, Point);
+			Min = std::min(Min, Projected);
+			Max = std::max(Max, Projected);
 		}
+		m_vAxes[Quad.m_AxisOffset + Quad.m_NumAxes++] = {Axis, Min, Max};
+	}
+}
+
+bool CQmAxiomQuadCollision::BoxPushout(const CCollisionQuad &Quad, vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *pNormal) const
+{
+	float Best = std::numeric_limits<float>::max();
+	vec2 Normal(0, 0);
+	for(const auto &Projection : std::span<const CAxis>(m_vAxes.data() + Quad.m_AxisOffset, Quad.m_NumAxes))
+	{
+		const vec2 Axis = Projection.m_Direction;
 		const float Center = dot(Axis, Pos);
 		const float Radius = std::fabs(Axis.x) * HalfSize.x + std::fabs(Axis.y) * HalfSize.y;
-		const float Neg = Center + Radius - Min, PosDepth = Max - (Center - Radius);
+		const float Neg = Center + Radius - Projection.m_Min, PosDepth = Projection.m_Max - (Center - Radius);
 		if(Neg <= EPSILON || PosDepth <= EPSILON)
 			return false;
 		// 计算完全分离距离，兼容盒体被四边形完全包含的情况。
@@ -742,31 +952,25 @@ bool CQmAxiomQuadCollision::BoxPushout(vec2 Pos, vec2 HalfSize, const std::vecto
 	return true;
 }
 
-bool CQmAxiomQuadCollision::TestBox(vec2 Pos, vec2 HalfSize) const
+bool CQmAxiomQuadCollision::ResolveBox(vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *pNormal, const auto &Next) const
 {
-	std::vector<int> vIndices;
-	QueryBox(Pos - HalfSize, Pos + HalfSize, vIndices);
-	for(int Index : vIndices)
-	{
-		const auto &Quad = m_vQuads[Index];
-		if(Solid(Quad.m_Tile) && Quad.m_Active && BoxPushout(Pos, HalfSize, Quad.m_vPolygon, nullptr, nullptr))
-			return true;
-	}
-	return false;
-}
-
-bool CQmAxiomQuadCollision::Pushout(vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *pNormal) const
-{
-	std::vector<int> vIndices;
-	QueryBox(Pos - HalfSize, Pos + HalfSize, vIndices);
+	// 探测只需第一个接触。挤出要选择最深的接触，深度相同仍以地图先后顺序为准。
 	float Deepest = 0;
-	for(int Index : vIndices)
+	for(int Index = Next(); Index >= 0; Index = Next())
 	{
-		const auto &Quad = m_vQuads[Index];
-		vec2 Push, Normal;
-		if(Solid(Quad.m_Tile) && Quad.m_Active && BoxPushout(Pos, HalfSize, Quad.m_vPolygon, &Push, &Normal) && length(Push) > Deepest)
+		if(!pPush)
 		{
-			Deepest = length(Push);
+			if(BoxPushout(m_vQuads[Index], Pos, HalfSize, nullptr, nullptr))
+				return true;
+			continue;
+		}
+		vec2 Push, Normal;
+		if(!BoxPushout(m_vQuads[Index], Pos, HalfSize, &Push, &Normal))
+			continue;
+		const float Depth = length(Push);
+		if(Depth > Deepest)
+		{
+			Deepest = Depth;
 			*pPush = Push;
 			*pNormal = Normal;
 		}
@@ -774,38 +978,40 @@ bool CQmAxiomQuadCollision::Pushout(vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *
 	return Deepest > 0;
 }
 
-int CQmAxiomQuadCollision::IntersectLine(vec2 From, vec2 To, float *pFraction, vec2 *pNormal, bool *pIncomplete) const
+bool CQmAxiomQuadCollision::TestBox(vec2 Pos, vec2 HalfSize) const
 {
-	if(pIncomplete)
-		*pIncomplete = false;
+	CQuery Query(*this, Pos - HalfSize, Pos + HalfSize, MASK_SOLID);
+	return ResolveBox(Pos, HalfSize, nullptr, nullptr, [&] { return Query.Next(); });
+}
+
+bool CQmAxiomQuadCollision::Pushout(vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *pNormal) const
+{
+	CQuery Query(*this, Pos - HalfSize, Pos + HalfSize, MASK_SOLID);
+	return ResolveBox(Pos, HalfSize, pPush, pNormal, [&] { return Query.Next(); });
+}
+
+int CQmAxiomQuadCollision::IntersectLine(vec2 From, vec2 To, float *pFraction, vec2 *pNormal) const
+{
 	if(!FinitePoint(From) || !FinitePoint(To))
 		return 0;
-	std::vector<int> vIndices;
-	if(!QueryBox(vec2(std::min(From.x, To.x), std::min(From.y, To.y)), vec2(std::max(From.x, To.x), std::max(From.y, To.y)), vIndices))
-	{
-		// 索引不完整时，返回值只反映常规瓦片碰撞；射线是物理判据，
-		// 静默当成「没有四边形」会让子弹穿墙，所以把事实报给调用方。
-		if(pIncomplete)
-			*pIncomplete = true;
-		return 0;
-	}
+	CQuery Query(*this, vec2(std::min(From.x, To.x), std::min(From.y, To.y)), vec2(std::max(From.x, To.x), std::max(From.y, To.y)), MASK_SOLID);
 	float Best = 2;
 	int Tile = 0;
 	vec2 BestNormal(0, 0), Delta = To - From;
-	for(int Index : vIndices)
+	for(int Index = Query.Next(); Index >= 0 && Best > 0; Index = Query.Next())
 	{
 		const auto &Quad = m_vQuads[Index];
-		if(!Solid(Quad.m_Tile) || !Quad.m_Active)
-			continue;
-		if(PointInside(From, Quad.m_vPolygon) && Best > 0)
+		const auto Vertices = Polygon(Quad);
+		if(PointInside(From, Vertices))
 		{
 			Best = 0;
 			Tile = Quad.m_Tile;
 			BestNormal = length(Delta) > EPSILON ? -normalize(Delta) : vec2(0, -1);
+			break;
 		}
-		for(size_t i = 0; i < Quad.m_vPolygon.size(); ++i)
+		for(size_t i = 0; i < Vertices.size(); ++i)
 		{
-			const vec2 A = Quad.m_vPolygon[i], B = Quad.m_vPolygon[(i + 1) % Quad.m_vPolygon.size()], Edge = B - A;
+			const vec2 A = Vertices[i], B = Vertices[(i + 1) % Vertices.size()], Edge = B - A;
 			const float Denom = Cross(Delta, Edge);
 			if(std::fabs(Denom) <= EPSILON)
 				continue;
@@ -833,20 +1039,20 @@ int CQmAxiomQuadCollision::IntersectLine(vec2 From, vec2 To, float *pFraction, v
 
 bool CQmAxiomQuadCollision::FindHookAnchor(vec2 Pos, int *pQuadIndex, vec2 *pLocalPos) const
 {
-	std::vector<int> vIndices;
-	QueryBox(Pos - vec2(1, 1), Pos + vec2(1, 1), vIndices);
-	for(int Index : vIndices)
+	CQuery Query(*this, Pos - vec2(1, 1), Pos + vec2(1, 1), MASK_SOLID);
+	for(int Index = Query.Next(); Index >= 0; Index = Query.Next())
 	{
 		const auto &Quad = m_vQuads[Index];
-		if(Quad.m_Tile != TILE_SOLID || !Quad.m_Active)
+		if(Quad.m_Tile != TILE_SOLID)
 			continue;
 		// 核心会将钩子坐标量化为整数，允许边缘量化误差。
-		bool Hit = PointInside(Pos, Quad.m_vPolygon);
+		const auto Vertices = Polygon(Quad);
+		bool Hit = PointInside(Pos, Vertices);
 		for(vec2 Offset : {vec2(-0.75f, 0), vec2(0.75f, 0), vec2(0, -0.75f), vec2(0, 0.75f)})
-			Hit |= PointInside(Pos + Offset, Quad.m_vPolygon);
+			Hit = Hit || PointInside(Pos + Offset, Vertices);
 		if(Hit)
 		{
-			const vec2 Pivot(fx2f(Quad.m_Quad.m_aPoints[4].x), fx2f(Quad.m_Quad.m_aPoints[4].y));
+			const vec2 Pivot = Quad.m_aPoints[4];
 			*pQuadIndex = Index;
 			*pLocalPos = Rotate(Pos - Pivot - Quad.m_Position, -Quad.m_Angle);
 			return true;
@@ -860,9 +1066,9 @@ bool CQmAxiomQuadCollision::HookAnchor(int QuadIndex, vec2 LocalPos, vec2 *pWorl
 	if(QuadIndex < 0 || QuadIndex >= (int)m_vQuads.size())
 		return false;
 	const auto &Quad = m_vQuads[QuadIndex];
-	if(!Quad.m_Active || Quad.m_Tile != TILE_SOLID)
+	if(!m_vBounds[QuadIndex].m_Mask || Quad.m_Tile != TILE_SOLID)
 		return false;
-	const vec2 Pivot(fx2f(Quad.m_Quad.m_aPoints[4].x), fx2f(Quad.m_Quad.m_aPoints[4].y));
+	const vec2 Pivot = Quad.m_aPoints[4];
 	const vec2 Pos = Pivot + Quad.m_Position + Rotate(LocalPos, Quad.m_Angle);
 	if(Quad.m_Clipped && (Pos.x < Quad.m_ClipMin.x || Pos.x > Quad.m_ClipMax.x || Pos.y < Quad.m_ClipMin.y || Pos.y > Quad.m_ClipMax.y))
 		return false;

@@ -22,11 +22,13 @@ namespace
 		const char *m_pCountryTypeFilterKey = IServerBrowser::COMMUNITY_DDNET;
 		bool m_FailKeyRead = false;
 		bool m_FailCountriesRead = false;
+		mutable int m_CountryReads = 0;
 
 		void Update(bool Force) override {}
 		const std::vector<const CCommunity *> &SelectedCommunities() const override { return m_vpSelectedCommunities; }
 		const std::vector<const CCommunityCountry *> &SelectableCountries() const override
 		{
+			++m_CountryReads;
 			if(m_FailCountriesRead)
 				throw std::bad_alloc();
 			return m_vpSelectableCountries;
@@ -62,6 +64,22 @@ namespace
 
 } // namespace
 
+TEST(ServerBrowserFavoriteCommunityFilter, ReaddingTheBorrowedFirstEntryMovesItToTheLastTab)
+{
+	CFavoriteCommunityFilterList Filter;
+	Filter.Add("a");
+	Filter.Add("b");
+	const auto Revision = Filter.Revision();
+	Filter.Add(Filter.Entries().front().Id());
+	ASSERT_EQ(Filter.Entries().size(), 2u);
+	EXPECT_STREQ(Filter.Entries()[0].Id(), "b");
+	EXPECT_STREQ(Filter.Entries()[1].Id(), "a");
+	EXPECT_NE(Filter.Revision(), Revision);
+	const auto Reordered = Filter.Revision();
+	Filter.Add("a");
+	EXPECT_EQ(Filter.Revision(), Reordered);
+}
+
 TEST(ServerBrowserCountryFilter, NoFilterLeavesListUntouched)
 {
 	CTestCountries Countries;
@@ -72,6 +90,37 @@ TEST(ServerBrowserCountryFilter, NoFilterLeavesListUntouched)
 	EXPECT_FALSE(Filter.AutoExcludeNewCountries());
 	EXPECT_FALSE(Filter.Filtered("CHN"));
 	EXPECT_FALSE(Filter.Filtered("GER"));
+}
+
+TEST(ServerBrowserCountryFilter, ReusesSuccessfulReconciliationUntilSelectionOrManualFilterChanges)
+{
+	CTestCountries Countries;
+	CTestCommunityCache Cache;
+	Cache.m_vpSelectableCountries = {Countries.Add("CHN"), Countries.Add("GER")};
+	uint64_t Revision = 0;
+	CExcludedCommunityCountryFilterList Filter(&Cache, &Revision);
+	Filter.Add("GER");
+	Filter.AddAllowed("CHN");
+	ASSERT_FALSE(Filter.AutoExcludeNewCountries());
+	const int Reads = Cache.m_CountryReads;
+	EXPECT_FALSE(Filter.AutoExcludeNewCountries());
+	EXPECT_EQ(Cache.m_CountryReads, Reads);
+
+	Cache.m_vpSelectableCountries.push_back(Countries.Add("TUR"));
+	++Revision;
+	Cache.m_FailCountriesRead = true;
+	EXPECT_FALSE(Filter.AutoExcludeNewCountries());
+	Cache.m_FailCountriesRead = false;
+	EXPECT_TRUE(Filter.AutoExcludeNewCountries());
+	EXPECT_TRUE(Filter.Filtered("TUR"));
+
+	Filter.Remove("TUR");
+	EXPECT_FALSE(Filter.AutoExcludeNewCountries());
+	EXPECT_FALSE(Filter.Filtered("TUR"));
+	Filter.RemoveAllowed("TUR");
+	EXPECT_TRUE(Filter.AutoExcludeNewCountries());
+	EXPECT_TRUE(Filter.Filtered("TUR"));
+	EXPECT_FALSE(Filter.Filtered("CHN"));
 }
 
 TEST(ServerBrowserCountryFilter, NewlyAppearingCountryIsExcluded)

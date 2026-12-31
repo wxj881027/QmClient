@@ -89,16 +89,21 @@ TEST_F(QmModWeaponTextLifetime, ReclaimingFailedModTextKeepsAnIndependentContain
 	STextContainerIndex Owned;
 	CTextCursor Cursor;
 	Cursor.m_FontSize = 15;
-	ASSERT_TRUE(Text().CreateTextContainer(Owned, &Cursor, "ordinary text"));
 	const size_t Buffers = Graphics().m_Buffers.size(), Containers = Graphics().m_Containers.size();
+	ASSERT_TRUE(Text().CreateTextContainer(Owned, &Cursor, "ordinary text"));
+	ASSERT_TRUE(Text().UploadTextContainer(Owned));
+	ASSERT_EQ(Graphics().m_Buffers.size(), Buffers + 1);
+	ASSERT_EQ(Graphics().m_Containers.size(), Containers + 1);
 	Graphics().m_FailBufferContainerCreate = true;
 	EXPECT_THROW(Draw(), std::bad_alloc);
 	EXPECT_NO_THROW(Text().QmTextFrameEnd());
 	ASSERT_TRUE(Owned.Valid());
-	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers);
-	EXPECT_EQ(Graphics().m_Containers.size(), Containers);
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers + 1);
+	EXPECT_EQ(Graphics().m_Containers.size(), Containers + 1);
 	EXPECT_NO_THROW(Text().RenderTextContainer(Owned, {1, 1, 1, 1}, {0, 0, 0, 1}));
 	Text().DeleteTextContainer(Owned);
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers);
+	EXPECT_EQ(Graphics().m_Containers.size(), Containers);
 }
 
 TEST_F(QmModWeaponTextLifetime, EmptyLabelHasNoHeightDrawOrRetainedResources)

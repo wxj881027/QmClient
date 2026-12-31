@@ -55,6 +55,9 @@ namespace
 
 void CQmSpeedupReverseHint::ClearMap()
 {
+	SetUpdateActive(false);
+	m_DirtyZones.reset();
+	m_vDirtyRuns.clear();
 	m_MapPreparation.Reset();
 	m_vRuns.clear();
 	m_vThresholds.clear();
@@ -147,29 +150,43 @@ CMapLoadTask CQmSpeedupReverseHint::PrepareMap()
 	RebuildLabels();
 }
 
+void CQmSpeedupReverseHint::OnTuningChanged(int Zone)
+{
+	if(m_avRunsByZone[Zone].empty() || m_DirtyZones[Zone])
+		return;
+	if(MotionTuning(*GameClient()->GetTuning(Zone)) == MotionTuning(m_aCachedTuning[Zone]))
+		return;
+	m_DirtyZones.set(Zone);
+	SetUpdateActive(true);
+}
+
 void CQmSpeedupReverseHint::OnUpdate()
 {
 	if(!g_Config.m_QmSpeedupReverseHint || m_vThresholds.size() != m_vRuns.size() || m_MapPreparation.Pending())
 		return;
-	std::vector<bool> vDirty;
+	// 多个区域可能影响同一条路线。先发布所有参数，再按原顺序求解受影响的路线。
+	m_vDirtyRuns.clear();
 	for(int Zone : m_vTuneZones)
 	{
-		const CTuningParams &Tuning = *GameClient()->GetTuning(Zone);
-		if(MotionTuning(Tuning) == MotionTuning(m_aCachedTuning[Zone]))
+		if(!m_DirtyZones[Zone])
 			continue;
-		m_aCachedTuning[Zone] = Tuning;
-		if(vDirty.empty())
-			vDirty.resize(m_vRuns.size());
-		for(size_t Index : m_avRunsByZone[Zone])
-			vDirty[Index] = true;
+		const auto &Tuning = *GameClient()->GetTuning(Zone);
+		if(MotionTuning(Tuning) != MotionTuning(m_aCachedTuning[Zone]))
+		{
+			const auto &vIndices = m_avRunsByZone[Zone];
+			m_vDirtyRuns.insert(m_vDirtyRuns.end(), vIndices.begin(), vIndices.end());
+		}
 	}
-	if(vDirty.empty())
-		return;
+	for(int Zone : m_vTuneZones)
+		if(m_DirtyZones[Zone])
+			m_aCachedTuning[Zone] = *GameClient()->GetTuning(Zone);
+	m_DirtyZones.reset();
+	SetUpdateActive(false);
+	std::sort(m_vDirtyRuns.begin(), m_vDirtyRuns.end());
+	m_vDirtyRuns.erase(std::unique(m_vDirtyRuns.begin(), m_vDirtyRuns.end()), m_vDirtyRuns.end());
 	bool ResultChanged = false;
-	for(size_t Index = 0; Index < vDirty.size(); ++Index)
+	for(const size_t Index : m_vDirtyRuns)
 	{
-		if(!vDirty[Index])
-			continue;
 		const auto Thresholds = hint::Solve(m_vRuns[Index], m_aCachedTuning);
 		ResultChanged |= Thresholds != m_vThresholds[Index];
 		m_vThresholds[Index] = Thresholds;
@@ -221,15 +238,22 @@ std::optional<CQmSpeedupReverseHint::SMotion> CQmSpeedupReverseHint::CharacterMo
 	if(!IsTrackedCharacter(ClientId))
 		return std::nullopt;
 	const auto &ClientData = GameClient()->m_aClients[ClientId];
-	if(Client()->State() == IClient::STATE_ONLINE && !GameClient()->m_Snap.m_SpecInfo.m_Active && ClientData.m_IsPredictedLocal)
+	if(Client()->State() == IClient::STATE_ONLINE && !GameClient()->m_Snap.m_SpecInfo.m_Active && ClientData.RenderFrame().m_IsPredictedLocal)
 	{
-		const auto &Core = ClientData.m_Predicted;
+		const auto &Core = GameClient()->m_Predictions.Current(ClientId);
+		const auto &Scene = GameClient()->Scene();
+		if(Scene.UsesQpi(ClientId))
+		{
+			const int Zone = Scene.Character(ClientId).m_AheadTuneZone;
+			const auto *pTuning = Zone >= 0 && Zone < TuneZone::NUM ? GameClient()->GetTuning(Zone) : &Core.m_Tuning;
+			return SMotion{Scene.Position(ClientId), Scene.RenderVelocity(ClientId, Scene.Phase(ClientId).m_Intra), pTuning};
+		}
 		return SMotion{Core.m_Pos, Core.m_Vel, &Core.m_Tuning};
 	}
 
 	const auto &Character = GameClient()->m_Snap.m_aCharacters[ClientId];
 	const float IntraTick = Client()->IntraGameTick(g_Config.m_ClDummy);
-	const vec2 Pos = mix(vec2(Character.m_Prev.m_X, Character.m_Prev.m_Y), vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y), IntraTick);
+	const vec2 Pos = GameClient()->ServerPosition(ClientId, IntraTick);
 	const vec2 Vel = mix(vec2(Character.m_Prev.m_VelX, Character.m_Prev.m_VelY), vec2(Character.m_Cur.m_VelX, Character.m_Cur.m_VelY), IntraTick) / 256.0f;
 	int Zone = Collision()->IsTune(Collision()->GetPureMapIndex(Pos));
 	if(Character.m_HasExtendedData && Character.m_ExtendedData.m_TuneZoneOverride != TuneZone::OVERRIDE_NONE)

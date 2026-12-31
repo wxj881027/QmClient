@@ -100,6 +100,7 @@ TEST(MapLoad, GameLayersKeepDataUntilReload)
 	auto *pTiles = static_cast<CTile *>(pMap->GetData(0));
 	ASSERT_NE(pTiles, nullptr);
 	pTiles[0].m_Index = TILE_SOLID;
+	EXPECT_EQ(pMap->TakeData(0), nullptr);
 	pMap->UnloadData(0);
 	ASSERT_EQ(pMap->GetData(0), pTiles);
 	EXPECT_EQ(pTiles[0].m_Index, TILE_SOLID);

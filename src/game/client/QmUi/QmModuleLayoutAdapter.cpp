@@ -1,5 +1,7 @@
 #include "QmModuleLayoutAdapter.h"
 
+#include "QmStableIdIndex.h"
+
 #include <base/system.h>
 
 #include <engine/shared/config.h>
@@ -150,19 +152,18 @@ namespace qm_module
 
 	bool QmModuleIdFromStableId(const char *pStableId, EQmModuleId *pOut)
 	{
-		if(pStableId == nullptr || pOut == nullptr)
+		if(pStableId == nullptr || !pStableId[0] || pOut == nullptr)
 			return false;
-		for(size_t i = 0; i < QmModuleCount; ++i)
-		{
-			EQmModuleId Id = static_cast<EQmModuleId>(i);
-			const char *pStable = QmModuleStableId(Id);
-			if(pStable != nullptr && str_comp(pStable, pStableId) == 0)
-			{
-				*pOut = Id;
-				return true;
-			}
-		}
-		return false;
+		constexpr auto Id = [](size_t Index) -> std::string_view {
+			const char *pId = QmModuleStableId(static_cast<EQmModuleId>(Index));
+			return pId ? pId : "";
+		};
+		static const CQmStableIdIndex<std::bit_ceil(QmModuleCount * 2)> s_Index(QmModuleCount, Id);
+		const size_t Index = s_Index.FindPosition(pStableId, QmModuleCount, Id);
+		if(Index == SIZE_MAX)
+			return false;
+		*pOut = static_cast<EQmModuleId>(Index);
+		return true;
 	}
 
 	void NormalizeQmLayoutColumns(std::vector<SQmModuleEntry> &vEntries)

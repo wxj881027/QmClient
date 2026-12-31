@@ -58,17 +58,32 @@ TEST(QmTeeCards, DefaultReadingOrderStartsWithSharedEditorAndLibrary)
 	EXPECT_TRUE(std::none_of(Visual.begin(), Visual.end(), [](const char *pId) { return std::string(pId) == "qm:skin_appearance"; }));
 }
 
+TEST(QmTeeCards, GlintReusesTheTeeBuilderOnlyOnTheEffectsPageAndInSearch)
+{
+	const auto Count = [](const char *pTab) {
+		const auto &vCards = qm_card_catalog::CatalogPageStableIds(pTab);
+		return std::count(vCards.begin(), vCards.end(), std::string("deck:tee-glint"));
+	};
+	EXPECT_EQ(Count("tee"), 0);
+	EXPECT_EQ(Count("tee-effects"), 1);
+	EXPECT_EQ(qm_card_catalog::CardSource("deck:tee-glint").m_Builder, qm_card_catalog::ECardBuilder::TEE);
+	EXPECT_EQ(qm_card_catalog::CardSource("deck:tee-glow").m_Builder, qm_card_catalog::ECardBuilder::TEE);
+	EXPECT_EQ(qm_card_catalog::CardSource(nullptr).m_Builder, qm_card_catalog::ECardBuilder::NONE);
+	EXPECT_FALSE(qm_card_catalog::HasCardModule("deck:unknown-effect"));
+}
+
 TEST(QmTeeCards, SearchReturnsTheCardThatOwnsTheEditedSetting)
 {
 	qm_card_order::CModel Model;
 	Model.SetEntries(qm_card_registry::BuildDefaultEntries());
-	for(const auto &[pQuery, pExpectedId] : {std::pair{"colors", "deck:tee-identity"}, std::pair{"eyes", "deck:tee-identity"}, std::pair{"recent", "deck:tee-skin-list"}, std::pair{"prefix", "qm:skin_appearance"}, std::pair{"fat", "qm:skin_appearance"}, std::pair{"outline", "qm:skin_appearance"}, std::pair{"qm_team_tee_glow_strength", "deck:tee-glow"}, std::pair{"qm_team_tee_glow_size", "deck:tee-glow"}, std::pair{"qm_jelly_tee", "tclient:visual-effects"}, std::pair{"qm_fake_ctf_flags", "tclient:visual-effects"}, std::pair{"qm_tiny_tees", "tclient:visual-effects"}})
+	for(const auto &[pQuery, pExpectedId] : {std::pair{"colors", "deck:tee-identity"}, std::pair{"eyes", "deck:tee-identity"}, std::pair{"recent", "deck:tee-skin-list"}, std::pair{"prefix", "qm:skin_appearance"}, std::pair{"fat", "qm:skin_appearance"}, std::pair{"outline", "qm:skin_appearance"}, std::pair{"qm_team_tee_glow_strength", "deck:tee-glow"}, std::pair{"qm_team_tee_glow_size", "deck:tee-glow"}, std::pair{"qm_glint_hook", "deck:tee-glint"}, std::pair{"qm_jelly_tee", "tclient:visual-effects"}, std::pair{"qm_fake_ctf_flags", "tclient:visual-effects"}, std::pair{"qm_tiny_tees", "tclient:visual-effects"}})
 	{
 		SCOPED_TRACE(pQuery);
 		const auto Results = qm_card_registry::SearchCards(pQuery, Model);
 		const auto It = std::find_if(Results.begin(), Results.end(), [&](const auto &Result) { return std::string(Result.m_pStableId) == pExpectedId; });
 		ASSERT_NE(It, Results.end());
-		EXPECT_STREQ(It->m_Target.m_pTab, std::string_view(pExpectedId) == "tclient:visual-effects" ? "tee-effects" : "tee");
+		const bool Effects = std::string_view(pExpectedId) == "tclient:visual-effects" || std::string_view(pExpectedId) == "deck:tee-glint";
+		EXPECT_STREQ(It->m_Target.m_pTab, Effects ? "tee-effects" : "tee");
 	}
 }
 

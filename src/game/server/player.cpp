@@ -11,6 +11,9 @@
 
 #include <engine/antibot.h>
 #include <engine/server.h>
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+#include <engine/server/qm_input_probe.h>
+#endif
 #include <engine/shared/config.h>
 #include <engine/shared/protocol.h>
 
@@ -656,7 +659,13 @@ void CPlayer::OnPredictedInput(const CNetObj_PlayerInput *pNewInput)
 	m_NumInputs++;
 
 	if(m_pCharacter && !m_Paused)
+	{
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+		if(auto *pProbe = qm_server_input::CProbe::Active())
+			pProbe->Character(m_ClientId, Server()->Tick(), *pNewInput);
+#endif
 		m_pCharacter->OnPredictedInput(pNewInput);
+	}
 
 	// Magic number when we can hope that client has successfully identified itself
 	if(m_NumInputs == 20 && g_Config.m_SvClientSuggestion[0] != '\0' && GetClientVersion() <= VERSION_DDNET_OLD)

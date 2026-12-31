@@ -6,33 +6,34 @@
 #include <game/client/components/envelope_state.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/gameclient.h>
+#include <game/client/prediction/entities/character.h>
 
-namespace
+bool CGameClient::QmMovingWaterServer()
 {
-	bool IsMovingWaterServer(const CGameClient &Game)
+	if(Client()->State() != IClient::STATE_ONLINE)
+		return false;
+
+	const CServerInfo &Info = Client()->ServerInfo();
+	const char *pType = Info.m_aGameType;
+	const char *pCommunityId = Info.m_aCommunityId;
+	IServerBrowser *pBrowser = ServerBrowser();
+	const auto NeedCommunity = [&] { return !pCommunityId[0] || str_comp(pCommunityId, IServerBrowser::COMMUNITY_NONE) == 0; };
+	const auto FillMissing = [&](const CServerInfo &Fallback) {
+		if(!pType[0])
+			pType = Fallback.m_aGameType;
+		if(NeedCommunity() && Fallback.m_aCommunityId[0])
+			pCommunityId = Fallback.m_aCommunityId;
+	};
+	if(!pType[0] || NeedCommunity())
 	{
-		const CServerInfo &Info = Game.Client()->ServerInfo();
-		const char *pType = Info.m_aGameType;
-		const char *pCommunityId = Info.m_aCommunityId;
-		IServerBrowser *pBrowser = Game.ServerBrowser();
-		const auto NeedCommunity = [&] { return !pCommunityId[0] || str_comp(pCommunityId, IServerBrowser::COMMUNITY_NONE) == 0; };
-		const auto FillMissing = [&](const CServerInfo &Fallback) {
-			if(!pType[0])
-				pType = Fallback.m_aGameType;
-			if(NeedCommunity() && Fallback.m_aCommunityId[0])
-				pCommunityId = Fallback.m_aCommunityId;
-		};
-		if(!pType[0] || NeedCommunity())
-		{
-			const NETADDR *pAddress = Game.Client()->ServerAddress();
-			if(const auto *pEntry = pBrowser && pAddress ? pBrowser->Find(*pAddress) : nullptr)
-				FillMissing(pEntry->m_Info);
-			if(Game.m_ConnectServerInfo)
-				FillMissing(*Game.m_ConnectServerInfo);
-		}
-		const CCommunity *pCommunity = pBrowser && !NeedCommunity() ? pBrowser->Community(pCommunityId) : nullptr;
-		return ShouldEnableQmMovingWaterTiles(Game.m_GameInfo.m_aGameType, pType, NeedCommunity() ? nullptr : pCommunityId, pCommunity ? pCommunity->Name() : nullptr);
+		const NETADDR *pAddress = Client()->ServerAddress();
+		if(const auto *pEntry = pBrowser && pAddress ? pBrowser->Find(*pAddress) : nullptr)
+			FillMissing(pEntry->m_Info);
+		if(m_ConnectServerInfo)
+			FillMissing(*m_ConnectServerInfo);
 	}
+	const CCommunity *pCommunity = pBrowser && !NeedCommunity() ? pBrowser->Community(pCommunityId) : nullptr;
+	return m_QmServerModes.MovingWaterTiles(m_GameInfo.m_aGameType, pType, NeedCommunity() ? nullptr : pCommunityId, pCommunity ? pCommunity->Name() : nullptr);
 }
 
 double CGameClient::QmMovingQuadTime(const CNetObj_GameInfo *pInfo)
@@ -44,18 +45,24 @@ double CGameClient::QmMovingQuadTime(const CNetObj_GameInfo *pInfo)
 	const bool Online = Client()->State() == IClient::STATE_ONLINE;
 	const bool Spectating = m_Snap.m_SpecInfo.m_Active;
 	if(Online && m_FastPractice.PracticeWorldClockActive())
-		return EnvelopeStateTime::MovingQuadSeconds(RoundStart, m_FastPractice.PracticeTick(), 0, m_FastPractice.PracticeIntraTick(), true, Spectating ? 0 : GetFastInputRenderAmountMs());
+		return EnvelopeStateTime::MovingQuadSeconds(RoundStart, m_FastPractice.PracticeTick(), 0, m_FastPractice.PracticeIntraTick(), true, Spectating ? 0 : SInputPreview::Configured(false).m_FastMillis);
 
 	const bool Predicted = Online && g_Config.m_ClPredict && !Spectating && m_PredictedTick >= 0 && m_Snap.m_pLocalCharacter &&
 			       !(pInfo->m_GameStateFlags & (GAMESTATEFLAG_GAMEOVER | GAMESTATEFLAG_PAUSED));
 	if(Predicted)
-		return EnvelopeStateTime::MovingQuadSeconds(RoundStart, Client()->PredGameTick(Conn), 0, Client()->PredIntraGameTick(Conn), true, GetFastInputRenderAmountMs());
+	{
+		const int Tick = Client()->PredGameTick(Conn);
+		const float Intra = Client()->PredIntraGameTick(Conn);
+		// 移动水面、冻结回退与角色使用同一连续时刻。跨过零点时不能单独跳回普通预测。
+		const float Lead = QpiPresentationOffset(Tick, Intra).value_or(0.0f);
+		return EnvelopeStateTime::MovingQuadSeconds(RoundStart, Tick, 0, static_cast<double>(Intra) + Lead, true, m_InputPreview.m_FastMillis);
+	}
 	return EnvelopeStateTime::MovingQuadSeconds(RoundStart, Client()->GameTick(Conn), Client()->PrevGameTick(Conn), Client()->IntraGameTick(Conn), false, 0);
 }
 
 void CGameClient::UpdateQmAxiomPrediction()
 {
-	const bool Enabled = Client()->State() == IClient::STATE_ONLINE && g_Config.m_QmAxiomQuadPrediction && IsMovingWaterServer(*this);
+	const bool Enabled = g_Config.m_QmAxiomQuadPrediction && QmMovingWaterServer();
 	m_Collision.SetQmAxiomQuadCollision(Enabled);
 	if(!m_Collision.QmAxiomQuadCollisionEnabled())
 		return;

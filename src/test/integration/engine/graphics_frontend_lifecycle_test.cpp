@@ -1,71 +1,28 @@
-#include <engine/client/backend/graphics_backend_contract.h>
-#include <engine/client/graphics_threaded.h>
+#include <engine/client/deferred_target_readback.h>
 #include <engine/client/screenshot_save.h>
-#include <engine/engine.h>
-#include <engine/shared/config.h>
-#include <engine/storage.h>
+#include <engine/client/text_geometry.h>
+#include <engine/gfx/material.h>
 
 #include <generated/data_types.h>
 
-#include <game/client/components/qmclient/tee_trail_render.h>
+#include <game/client/backdrop_graph.h>
 
-#include <gtest/gtest.h>
-#include <test/support/prediction_allocation_failure.h>
+#include <test/support/graphics_frontend.h>
 #include <test/support/threaded_graphics_backend.h>
-#include <test/test.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
-#include <cstdlib>
 #include <limits>
-#include <memory>
-#include <optional>
 #include <string>
-#include <utility>
-#include <vector>
+
+using graphics_frontend_test::CGraphicsFrontendTest;
+using graphics_frontend_test::gs_pFrameProbe;
+using graphics_frontend_test::MakePixel;
+using graphics_frontend_test::SFrameProbe;
 
 namespace
 {
-	CImageInfo MakePixel()
-	{
-		const uint8_t aPixel[] = {20, 40, 60, 255};
-		CImageInfo Image;
-		Image.m_pData = static_cast<uint8_t *>(std::malloc(sizeof(aPixel)));
-		if(Image.m_pData != nullptr)
-		{
-			mem_copy(Image.m_pData, aPixel, sizeof(aPixel));
-			Image.m_Width = 1;
-			Image.m_Height = 1;
-			Image.m_Format = CImageInfo::FORMAT_RGBA;
-		}
-		return Image;
-	}
-
-	class CCaptureQueueEngine final : public IEngine
-	{
-	public:
-		std::vector<std::shared_ptr<IJob>> m_vJobs;
-		void Init() override {}
-		void AddJob(std::shared_ptr<IJob> pJob) override { m_vJobs.push_back(std::move(pJob)); }
-		void ShutdownJobs() override { m_vJobs.clear(); }
-		void SetAdditionalLogger(std::shared_ptr<ILogger> &&pLogger) override {}
-	};
-
-	struct SFrameProbe
-	{
-		CCommandBuffer *m_pSubmitted = nullptr;
-		bool m_FailFrameAllocation = false;
-		bool m_SplitFrame = false;
-		bool m_FailFrameEndAllocation = false;
-		uint64_t m_FrameEndAttempts = 0;
-		std::optional<CPredictionAllocationFailure> m_AllocationFailure;
-		int m_Shutdowns = 0;
-		int m_RenderTargetCreates = 0;
-		bool m_HasRenderTargetDepth = true;
-		bool m_HasRender3D = true;
-	};
-
-	thread_local SFrameProbe *gs_pFrameProbe = nullptr;
-
 	class CFrameProbeBackend final : public CTestGraphicsBackend
 	{
 	public:
@@ -74,6 +31,7 @@ namespace
 
 		int Init(const char *, int *, int *pWidth, int *pHeight, int *pRefreshRate, int *, int, int *pDesktopWidth, int *pDesktopHeight, int *pCurrentWidth, int *pCurrentHeight, IStorage *) override
 		{
+			m_Probe.m_pWrites = &m_RenderTargetWrites;
 			*pWidth = *pDesktopWidth = *pCurrentWidth = 800;
 			*pHeight = *pDesktopHeight = *pCurrentHeight = 600;
 			*pRefreshRate = 60;
@@ -88,12 +46,26 @@ namespace
 		int Shutdown() override
 		{
 			WaitForIdle();
+			m_Probe.m_pWrites = nullptr;
 			++m_Probe.m_Shutdowns;
 			return 0;
 		}
 
 		EBackendType GetBackendType() const override { return BACKEND_TYPE_OPENGL; }
 		bool HasRenderTargets() override { return true; }
+		bool HasRenderTargetGaussianBlur() override { return true; }
+		unsigned SpriteTextureSlots() const override { return m_Probe.m_SpriteTextureSlots; }
+		unsigned MaterialGridVectors() const override { return m_Probe.m_MaterialGridVectors; }
+		unsigned MaterialTextureSlots() const override { return m_Probe.m_MaterialTextureSlots; }
+		bool HasMaskTextures() const override { return m_Probe.m_MaskTextures; }
+		bool ReadbackCompletionSignal() const override { return m_Probe.m_ReadbackSignal; }
+		bool HasSolidStream() const override { return m_Probe.m_SolidStream; }
+		bool HasTextBuffering() override { return m_Probe.m_TextBuffering; }
+		bool HasTextStream() const override { return m_Probe.m_TextStream; }
+		unsigned TextGridVectors() const override { return m_Probe.m_TextGridVectors; }
+		bool HasTextOutlines() const override { return m_Probe.m_TextOutlines; }
+		bool HasQuadContainerBuffering() override { return m_Probe.m_QuadContainers; }
+		bool Uses2DTextureArrays() override { return m_Probe.m_ArrayTextures; }
 		bool HasRenderTargetDepth() override { return m_Probe.m_HasRenderTargetDepth; }
 		bool HasRender3D() override { return m_Probe.m_HasRender3D; }
 		int WindowActive() override { return 1; }
@@ -121,6 +93,7 @@ namespace
 			// 像线程后端一样保留对前端缓冲的借用，直到下次等待或提交。
 			WaitForIdle();
 			m_Probe.m_pSubmitted = pBuffer;
+			++m_Probe.m_Submissions;
 		}
 
 		void WaitForIdle() override
@@ -136,6 +109,12 @@ namespace
 					*pScreenshot->m_pImage = MakePixel();
 					*pScreenshot->m_pSwapped = true;
 				}
+				else if(pCommand->m_Cmd == CCommandBuffer::CMD_MULTISAMPLING)
+				{
+					const auto *pSampling = static_cast<const CCommandBuffer::SCommand_MultiSampling *>(pCommand);
+					*pSampling->m_pRetMultiSamplingCount = pSampling->m_RequestedMultiSamplingCount;
+					*pSampling->m_pRetOk = true;
+				}
 				else if(pCommand->m_Cmd == CCommandBuffer::CMD_RENDER_TARGET_CREATE)
 				{
 					++m_Probe.m_RenderTargetCreates;
@@ -147,42 +126,6 @@ namespace
 		SFrameProbe &m_Probe;
 	};
 
-	class CGraphicsFrontendTest : public ::testing::Test
-	{
-	protected:
-		SFrameProbe m_Probe;
-		CTestInfo m_TestInfo;
-		std::unique_ptr<IStorage> m_pStorage;
-		CCaptureQueueEngine m_Engine;
-		std::unique_ptr<IKernel> m_pKernel;
-		std::unique_ptr<CGraphics_Threaded> m_pGraphics;
-		const std::unique_ptr<CConfig> m_pOriginalConfig = std::make_unique<CConfig>(g_Config);
-
-		void SetUp() override
-		{
-			m_pStorage = m_TestInfo.CreateTestStorage();
-			ASSERT_NE(m_pStorage, nullptr);
-			m_pKernel.reset(IKernel::Create());
-			m_pGraphics = std::make_unique<CGraphics_Threaded>();
-			m_pKernel->RegisterInterface(m_pStorage.get(), false);
-			m_pKernel->RegisterInterface<IEngine>(&m_Engine, false);
-			m_pKernel->RegisterInterface<IEngineGraphics>(m_pGraphics.get(), false);
-			g_Config.m_QmGraphicsMode = graphics_backend::GRAPHICS_MODE_COMPATIBILITY;
-			g_Config.m_QmGraphicsTrace = 0;
-			g_Config.m_QmScreenshotDirectory[0] = '\0';
-			gs_pFrameProbe = &m_Probe;
-		}
-
-		void TearDown() override
-		{
-			m_Probe.m_AllocationFailure.reset();
-			m_Engine.ShutdownJobs();
-			if(m_pGraphics)
-				m_pGraphics->Shutdown();
-			gs_pFrameProbe = nullptr;
-			g_Config = *m_pOriginalConfig;
-		}
-	};
 }
 
 IGraphicsBackend *CreateGraphicsBackend(TTranslateFunc &&Translate)
@@ -218,6 +161,7 @@ TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyO
 	m_pGraphics->SubmitWorldCommands();
 	EXPECT_EQ(m_Probe.m_pSubmitted, nullptr);
 
+	const auto InitialSwaps = m_pGraphics->BackdropSwapCount();
 	const IGraphics::CQuadItem World(80, 90, 17, 12), Hud(20, 40, 30, 10);
 	for(uint64_t Frame = 1; Frame <= 3; ++Frame)
 	{
@@ -233,6 +177,8 @@ TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyO
 		m_pGraphics->SubmitWorldCommands();
 		const auto *pWorld = m_Probe.m_pSubmitted;
 		ASSERT_NE(pWorld, nullptr);
+		EXPECT_TRUE(pWorld->m_ContinuesOnOverlay);
+		EXPECT_EQ(m_pGraphics->BackdropSwapCount(), InitialSwaps + Frame - 1);
 		m_pGraphics->QuadsBegin();
 		m_pGraphics->QuadsDrawTL(&Hud, 1);
 		m_pGraphics->QuadsEnd();
@@ -242,9 +188,12 @@ TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyO
 		ASSERT_EQ(pWorld->Head()->m_Cmd, CCommandBuffer::CMD_RENDER);
 		EXPECT_EQ(pWorld->Head()->m_pNext, nullptr);
 		EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_Render *>(pWorld->Head())->m_pVertices[0].m_Pos, vec2(80, 90));
+		EXPECT_EQ(m_pGraphics->BackdropSwapCount(), InitialSwaps + Frame - 1);
 		m_pGraphics->Swap(Frame);
+		EXPECT_EQ(m_pGraphics->BackdropSwapCount(), InitialSwaps + Frame);
 		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
 		ASSERT_NE(m_Probe.m_pSubmitted, pWorld);
+		EXPECT_FALSE(m_Probe.m_pSubmitted->m_ContinuesOnOverlay);
 		const auto *pFirst = m_Probe.m_pSubmitted->Head();
 		ASSERT_NE(pFirst, nullptr);
 		ASSERT_EQ(pFirst->m_Cmd, CCommandBuffer::CMD_RENDER);
@@ -256,6 +205,24 @@ TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyO
 		EXPECT_EQ(pLast->m_pNext, nullptr);
 		EXPECT_EQ(m_Probe.m_FrameEndAttempts, Frame);
 		m_pGraphics->WaitForIdle();
+	}
+}
+
+TEST_F(CGraphicsFrontendTest, OnlyUnpacedAsyncFramesAskForGpuQueueBackpressure)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	for(int Async : {0, 1})
+	{
+		for(int VSync : {0, 1})
+		{
+			g_Config.m_GfxAsyncRenderOld = Async;
+			g_Config.m_GfxVsync = VSync;
+			m_pGraphics->Swap();
+			const auto vCommands = Submitted<CCommandBuffer::SCommand_Swap>();
+			ASSERT_EQ(vCommands.size(), 1u);
+			EXPECT_EQ(vCommands.front()->m_LimitGpuQueue, Async && !VSync);
+			m_pGraphics->WaitForIdle();
+		}
 	}
 }
 
@@ -281,13 +248,54 @@ TEST_F(CGraphicsFrontendTest, SplitFrameWindowScreenshotWaitsForDrawingAndPresen
 		EXPECT_NE(Image.m_pData, nullptr);
 		++Captures;
 	});
+	const unsigned Before = m_Probe.m_Submissions;
 	m_pGraphics->Swap(12);
 	EXPECT_EQ(Captures, 1);
 	EXPECT_EQ(m_Probe.m_FrameEndAttempts, 0u);
-	// 同步截图已交换窗口，最后提交不能再带一条交换命令。
+	// 同步截图已交换窗口，后面不再补一次空提交。
+	EXPECT_EQ(m_Probe.m_Submissions, Before + 1);
+	EXPECT_EQ(m_Probe.m_pSubmitted, nullptr);
+}
+
+TEST_F(CGraphicsFrontendTest, ScreenshotPreviewCommandsStillSubmitWithoutASecondSwap)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	Graphics.TakeScreenshot("queued", [&](CImageInfo &&Image, const char *) {
+		ASSERT_NE(Image.m_pData, nullptr);
+		Graphics.Clear(0.25f, 0.5f, 0.75f);
+	});
+	const unsigned Before = m_Probe.m_Submissions;
+	m_pGraphics->Swap();
+	EXPECT_EQ(m_Probe.m_Submissions, Before + 2);
 	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-	for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
-		EXPECT_NE(pCmd->m_Cmd, CCommandBuffer::CMD_SWAP);
+	const auto *pCmd = m_Probe.m_pSubmitted->Head();
+	ASSERT_NE(pCmd, nullptr);
+	EXPECT_EQ(pCmd->m_Cmd, CCommandBuffer::CMD_CLEAR);
+	EXPECT_EQ(pCmd->m_pNext, nullptr);
+}
+
+TEST_F(CGraphicsFrontendTest, ScreenshotSuppliesBothPixelConsumersBeforePreview)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	ColorRGBA Editor(0, 0, 0, 0), Pointer;
+	const auto Ticket = Graphics.RequestPixelSample({0, 0});
+	ASSERT_NE(Ticket, 0u);
+	Graphics.ReadPixel({0, 0}, &Editor);
+	EXPECT_FALSE(Graphics.ReadPixelSample(Ticket, Pointer));
+	bool Captured = false;
+	Graphics.TakeScreenshot("pixel", [&](CImageInfo &&Image, const char *pPath) {
+		Captured = true;
+		ASSERT_TRUE(Graphics.ReadPixelSample(Ticket, Pointer));
+		EXPECT_EQ(Editor, Pointer);
+		EXPECT_FLOAT_EQ(Pointer.r, 20 / 255.f);
+		EXPECT_FLOAT_EQ(Pointer.g, 40 / 255.f);
+		EXPECT_FLOAT_EQ(Pointer.b, 60 / 255.f);
+		EXPECT_FLOAT_EQ(Pointer.a, 1.f);
+	});
+	m_pGraphics->Swap();
+	EXPECT_TRUE(Captured);
 }
 
 TEST_F(CGraphicsFrontendTest, OptionalFrameEndAllocationFailurePreservesNormalSwap)
@@ -336,224 +344,163 @@ TEST_F(CGraphicsFrontendTest, ReinitializationPreservesFirstSubmittedFrame)
 	EXPECT_TRUE(HasSwap);
 }
 
-TEST_F(CGraphicsFrontendTest, ZeroRadiusRectanglesSubmitOnlyTheirVisibleQuads)
+TEST_F(CGraphicsFrontendTest, TargetDrawBatchesKeepDitherClipAndDrawOrder)
 {
-	g_Config.m_GfxQuadAsTriangle = 0;
 	ASSERT_EQ(m_pGraphics->Init(), 0);
-	m_pGraphics->Swap();
-
 	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
-	const ColorRGBA Color(1.0f, 0.5f, 0.0f, 0.75f);
-	Graphics.DrawRect(10.0f, 20.0f, 80.0f, 40.0f, Color, IGraphics::CORNER_NONE, 0.0f);
-	Graphics.DrawRect(100.0f, 20.0f, 80.0f, 40.0f, Color, IGraphics::CORNER_ALL, 0.0f);
-	m_pGraphics->Swap();
-
-	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-	unsigned Quads = 0;
-	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand; pCommand = pCommand->m_pNext)
-	{
-		if(pCommand->m_Cmd != CCommandBuffer::CMD_RENDER)
-			continue;
-		const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCommand);
-		ASSERT_EQ(pRender->m_PrimType, EPrimitiveType::QUADS);
-		ASSERT_NE(pRender->m_pVertices, nullptr);
-		for(unsigned i = 0; i < pRender->m_PrimCount; ++i)
-		{
-			ASSERT_LT(Quads, 2u);
-			const auto *pQuad = pRender->m_pVertices + i * 4;
-			const float Left = Quads == 0 ? 10.0f : 100.0f;
-			EXPECT_EQ(pQuad[0].m_Pos, vec2(Left, 20.0f));
-			EXPECT_EQ(pQuad[1].m_Pos, vec2(Left + 80.0f, 20.0f));
-			EXPECT_EQ(pQuad[2].m_Pos, vec2(Left + 80.0f, 60.0f));
-			EXPECT_EQ(pQuad[3].m_Pos, vec2(Left, 60.0f));
-			for(int Vertex = 0; Vertex < 4; ++Vertex)
-				EXPECT_EQ(pQuad[Vertex].m_Color, CCommandBuffer::SColor(255, 128, 0, 191));
-			++Quads;
-		}
-	}
-	EXPECT_EQ(Quads, 2u);
-}
-
-TEST_F(CGraphicsFrontendTest, HudCaptureMeasuresTheClippedDrawAndOnlyTransformsItsSubmittedCommands)
-{
-	g_Config.m_GfxQuadAsTriangle = 0;
-	ASSERT_EQ(m_pGraphics->Init(), 0);
-	m_pGraphics->Swap();
-
-	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
-	ASSERT_EQ(Graphics.ScreenWidth(), 800);
-	ASSERT_EQ(Graphics.ScreenHeight(), 600);
-	Graphics.MapScreen(10, 20, 410, 320);
-	Graphics.TextureClear();
-	const IGraphics::CQuadItem Item(50, 50, 280, 240);
-	auto Draw = [&]() {
-		Graphics.QuadsBegin();
-		Graphics.QuadsDrawTL(&Item, 1);
-		Graphics.QuadsEnd();
-	};
-
-	SGraphicsHudCapture Capture;
-	Capture.m_Measure = true;
-	Capture.m_Scale = 1.5f;
-	Capture.m_Offset = vec2(-0.125f, 0.125f);
-	Graphics.SetHudCapture(&Capture);
-	Graphics.ClipEnable(200, 120, 320, 180);
-	Draw();
-	Graphics.SetHudCapture(nullptr);
+	auto A = Graphics.CreateRenderTarget(100, 80);
+	ASSERT_TRUE(A.IsValid());
+	Graphics.MapScreen(0, 0, 100, 80);
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_W = Panel.m_H = 10;
+	Graphics.DrawRenderTarget(A, Panel);
+	Panel.m_X = 18;
+	Graphics.DrawRenderTarget(A, Panel);
+	Panel.m_DitherBand = true;
+	Graphics.DrawRenderTarget(A, Panel);
+	Graphics.ClipEnable(1, 1, 8, 8);
+	Graphics.DrawRenderTarget(A, Panel);
 	Graphics.ClipDisable();
-	Draw();
+	Graphics.DrawRenderTarget(A, Panel);
 	m_pGraphics->Swap();
-
-	EXPECT_TRUE(Capture.Visible());
-	EXPECT_EQ(Capture.m_Min, vec2(0.25f, 0.2f));
-	EXPECT_EQ(Capture.m_Max, vec2(0.65f, 0.5f));
-	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-	int Renders = 0;
-	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand; pCommand = pCommand->m_pNext)
-	{
-		if(pCommand->m_Cmd != CCommandBuffer::CMD_RENDER)
-			continue;
-		const auto &State = static_cast<const CCommandBuffer::SCommand_Render *>(pCommand)->m_State;
-		if(Renders++ == 0)
-		{
-			EXPECT_NEAR(State.m_ScreenTL.x, 43.33333f, 0.0001f);
-			EXPECT_FLOAT_EQ(State.m_ScreenTL.y, -5.0f);
-			EXPECT_FLOAT_EQ(State.m_ScreenBR.x, 310.0f);
-			EXPECT_FLOAT_EQ(State.m_ScreenBR.y, 195.0f);
-			EXPECT_TRUE(State.m_ClipEnable);
-			EXPECT_EQ(State.m_ClipX, 200);
-			EXPECT_EQ(State.m_ClipY, 75);
-			EXPECT_EQ(State.m_ClipW, 480);
-			EXPECT_EQ(State.m_ClipH, 270);
-		}
-		else
-		{
-			EXPECT_EQ(State.m_ScreenTL, vec2(10, 20));
-			EXPECT_EQ(State.m_ScreenBR, vec2(410, 320));
-			EXPECT_FALSE(State.m_ClipEnable);
-		}
-	}
-	EXPECT_EQ(Renders, 2);
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderTarget_Draw>();
+	ASSERT_EQ(vDraws.size(), 4u);
+	ASSERT_EQ(vDraws[0]->m_PrimCount, 2u);
+	EXPECT_FLOAT_EQ(vDraws[0]->m_pVertices[0].m_Pos.x, 0.f);
+	EXPECT_FLOAT_EQ(vDraws[0]->m_pVertices[4].m_Pos.x, 18.f);
+	EXPECT_FALSE(vDraws[0]->m_DitherBand);
+	EXPECT_TRUE(vDraws[1]->m_DitherBand);
+	EXPECT_FALSE(vDraws[1]->m_State.m_ClipEnable);
+	EXPECT_TRUE(vDraws[2]->m_State.m_ClipEnable);
+	EXPECT_FALSE(vDraws[3]->m_State.m_ClipEnable);
+	Graphics.DestroyRenderTarget(&A);
 }
 
-TEST_F(CGraphicsFrontendTest, DisabledTracyKeepsMapAndHudVerticesInOneBatch)
-{
-	g_Config.m_QmTracy = 0;
-	g_Config.m_QmTracyGpuZones = 1;
-	g_Config.m_GfxQuadAsTriangle = 0;
-	ASSERT_EQ(m_pGraphics->Init(), 0);
-	m_pGraphics->Swap();
-
-	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
-	const IGraphics::CQuadItem Left(10.0f, 20.0f, 5.0f, 5.0f);
-	const IGraphics::CQuadItem Right(30.0f, 20.0f, 5.0f, 5.0f);
-	Graphics.TextureClear();
-	Graphics.QuadsBegin();
-	Graphics.TracyGpuMarker("GpuZoneFgQuad", true);
-	Graphics.QuadsDrawTL(&Left, 1);
-	Graphics.TracyGpuMarker("GpuZoneFgQuad", false);
-	Graphics.TracyGpuMarker("GpuZoneHud", true);
-	Graphics.QuadsDrawTL(&Right, 1);
-	Graphics.TracyGpuMarker("GpuZoneHud", false);
-	Graphics.QuadsEnd();
-	m_pGraphics->Swap();
-
-	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-	int RenderCommands = 0;
-	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand; pCommand = pCommand->m_pNext)
-	{
-		EXPECT_NE(pCommand->m_Cmd, CCommandBuffer::CMD_TRACY_GPU_MARKER);
-		if(pCommand->m_Cmd != CCommandBuffer::CMD_RENDER)
-			continue;
-		++RenderCommands;
-		const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCommand);
-		ASSERT_EQ(pRender->m_PrimType, EPrimitiveType::QUADS);
-		ASSERT_EQ(pRender->m_PrimCount, 2u);
-		ASSERT_NE(pRender->m_pVertices, nullptr);
-		EXPECT_FLOAT_EQ(pRender->m_pVertices[0].m_Pos.x, 10.0f);
-		EXPECT_FLOAT_EQ(pRender->m_pVertices[4].m_Pos.x, 30.0f);
-	}
-	EXPECT_EQ(RenderCommands, 1);
-}
-
-TEST_F(CGraphicsFrontendTest, RoundedPanelReusesOnlyGeometryAndKeepsEachDrawIndependent)
+TEST_F(CGraphicsFrontendTest, PrivateBackdropClipsInCapturePixelsAndMeasuresOnlyTheTransformedHudPanel)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);
 	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
-	auto Target = Graphics.CreateRenderTarget(320, 240);
-	auto Other = Graphics.CreateRenderTarget(320, 240);
-	ASSERT_TRUE(Target.IsValid());
-	ASSERT_TRUE(Other.IsValid());
-	m_pGraphics->Swap();
+	auto Layer = Graphics.CreateRenderTarget(800, 600);
+	ASSERT_TRUE(Layer.IsValid());
+	Graphics.MapScreen(0, 0, 800, 600);
+	SGraphicsHudCapture Hud;
+	Hud.m_Measure = true;
+	Hud.m_Scale = 0.5f;
+	Hud.m_Offset = vec2(0.25f, 0.125f);
+	Graphics.SetHudCapture(&Hud);
+
+	CBackdropGraph Graph;
+	const auto Params = CBackdropGraph::Parameters(0, 1, true);
+	const bool Ready = Graph.Execute(Graphics, Layer, {400, 300}, {200, 150}, {200, 150}, Params, m_pGraphics.get(), [&] {
+		EXPECT_EQ(Graphics.HudCapture(), &Hud);
+	});
+	EXPECT_TRUE(Ready);
+	EXPECT_EQ(Graphics.HudCapture(), &Hud);
+	EXPECT_FALSE(Hud.Visible());
 
 	IGraphics::SRenderTargetDrawParams Panel;
-	Panel.m_X = 8.0f;
-	Panel.m_Y = 16.0f;
-	Panel.m_W = 128.0f;
-	Panel.m_H = 64.0f;
-	Panel.m_Rounding = 16.0f;
-	Panel.m_Corners = IGraphics::CORNER_ALL;
-	Graphics.MapScreen(0, 0, 320, 240);
-	Graphics.DrawRenderTarget(Target, Panel);
-	Graphics.MapScreen(40, 20, 360, 260);
-	Panel.m_Opaque = true;
-	Graphics.DrawRenderTarget(Other, Panel);
-	Panel.m_Alpha = 0.5f;
-	Graphics.DrawRenderTarget(Other, Panel);
-	Panel.m_U0 = 0.5f;
-	Panel.m_V0 = 0.0f;
-	Panel.m_V1 = 1.0f;
-	Graphics.DrawRenderTarget(Other, Panel);
-	Panel.m_Rounding = 8.0f;
-	Graphics.DrawRenderTarget(Other, Panel);
-	Panel.m_TopShade = 1.0f;
-	Graphics.DrawRenderTarget(Other, Panel);
-	// 同一批次绘制更多面板，之前的指令仍须拥有各自的顶点数据。
-	Panel.m_TopShade = 0.0f;
-	for(int i = 0; i < 24; ++i)
-	{
-		Panel.m_X += 1.0f;
-		Graphics.DrawRenderTarget(Target, Panel);
-	}
-	m_pGraphics->Swap();
+	Panel.m_X = Panel.m_W = 200.f;
+	Panel.m_Y = Panel.m_H = 150.f;
+	const SBackdropRegion Region{0.375f, 0.625f, 0.5f, 0.75f};
+	Panel.SetTextureCoordinates(Region.m_U0, Region.m_V1, Region.m_U1, Region.m_V0);
+	m_pGraphics->UseBackdropRegion(Region);
+	Graphics.DrawRenderTarget(Graph.Output(Graphics), Panel);
+	Graphics.SetHudCapture(nullptr);
+	EXPECT_EQ(Hud.m_Min, vec2(0.25f, 0.25f));
+	EXPECT_EQ(Hud.m_Max, vec2(0.5f, 0.5f));
 
-	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-	std::vector<const CCommandBuffer::SCommand_RenderTarget_Draw *> vpDraws;
-	for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
-	{
-		if(pCmd->m_Cmd == CCommandBuffer::CMD_RENDER_TARGET_DRAW)
-		{
-			const auto *pDraw = static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw *>(pCmd);
-			ASSERT_NE(pDraw->m_pVertices, nullptr);
-			ASSERT_GT(pDraw->m_PrimCount, 1u);
-			vpDraws.push_back(pDraw);
-		}
-	}
-	ASSERT_EQ(vpDraws.size(), 30u);
-	EXPECT_EQ(vpDraws[0]->m_TargetId, Target.Id());
-	EXPECT_EQ(vpDraws[1]->m_TargetId, Other.Id());
-	EXPECT_NE(vpDraws[0]->m_State.m_BlendMode, vpDraws[1]->m_State.m_BlendMode);
-	EXPECT_EQ(vpDraws[0]->m_State.m_ScreenTL, vec2(0, 0));
-	EXPECT_EQ(vpDraws[1]->m_State.m_ScreenTL, vec2(40, 20));
-	ASSERT_EQ(vpDraws[0]->m_PrimCount, vpDraws[1]->m_PrimCount);
-	for(unsigned i = 0; i < vpDraws[0]->m_PrimCount * 4; ++i)
-	{
-		const auto &First = vpDraws[0]->m_pVertices[i];
-		const auto &Second = vpDraws[1]->m_pVertices[i];
-		ASSERT_EQ(First.m_Pos, Second.m_Pos);
-		ASSERT_EQ(First.m_Tex, Second.m_Tex);
-		ASSERT_EQ(First.m_Color, Second.m_Color);
-	}
-	EXPECT_EQ(vpDraws[0]->m_pVertices[0].m_Pos, vec2(24, 32));
-	EXPECT_EQ(vpDraws[0]->m_pVertices[0].m_Tex, vec2(0.125f, 0.75f));
-	EXPECT_EQ(vpDraws[0]->m_pVertices[0].m_Color.a, 255);
-	EXPECT_EQ(vpDraws[2]->m_pVertices[0].m_Color.a, 128);
-	EXPECT_EQ(vpDraws[3]->m_pVertices[0].m_Tex, vec2(0.5625f, 0.25f));
-	EXPECT_EQ(vpDraws[4]->m_pVertices[0].m_Pos, vec2(16, 24));
-	EXPECT_LT(vpDraws[5]->m_pVertices[0].m_Color.r, 255);
-	EXPECT_EQ(vpDraws.back()->m_pVertices[0].m_Pos, vec2(40, 24));
-	Graphics.DestroyRenderTarget(&Other);
-	Graphics.DestroyRenderTarget(&Target);
+	m_pGraphics->Swap();
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderTarget_Draw>();
+	ASSERT_EQ(vDraws.size(), 2u);
+	EXPECT_EQ(vDraws[0]->m_TargetId, Layer.Id());
+	const auto &Copy = vDraws[0]->m_State;
+	EXPECT_EQ(Copy.m_ScreenTL, vec2(0, 0));
+	EXPECT_EQ(Copy.m_ScreenBR, vec2(400, 300));
+	EXPECT_TRUE(Copy.m_ClipEnable);
+	const auto Sampled = Region.Scissor(400, 300);
+	EXPECT_LE(Copy.m_ClipX, Sampled.m_X0);
+	EXPECT_LE(Copy.m_ClipY, Sampled.m_Y0);
+	EXPECT_GE(Copy.m_ClipX + Copy.m_ClipW, Sampled.m_X1);
+	EXPECT_GE(Copy.m_ClipY + Copy.m_ClipH, Sampled.m_Y1);
+	EXPECT_LT(Copy.m_ClipW, 400);
+	EXPECT_LT(Copy.m_ClipH, 300);
+	EXPECT_EQ(vDraws[1]->m_TargetId, Graph.Output(Graphics).Id());
+	EXPECT_EQ(vDraws[1]->m_State.m_ScreenTL, vec2(-400, -150));
+	EXPECT_EQ(vDraws[1]->m_State.m_ScreenBR, vec2(1200, 1050));
+	EXPECT_FALSE(vDraws[1]->m_State.m_ClipEnable);
+	Graph.Release(Graphics);
+	Graphics.DestroyRenderTarget(&Layer);
+}
+
+TEST_F(CGraphicsFrontendTest, RejectedPrivateBackdropRestoresHudAndLeavesTheOuterPassActive)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Layer = Graphics.CreateRenderTarget(800, 600);
+	auto Outer = Graphics.CreateRenderTarget(400, 300);
+	ASSERT_TRUE(Layer.IsValid());
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Outer, ColorRGBA(0, 0, 0, 0)));
+	const auto Pass = m_pGraphics->BackdropTargetPass();
+	SGraphicsHudCapture Hud;
+	Hud.m_Measure = true;
+	Graphics.SetHudCapture(&Hud);
+	CBackdropGraph Graph;
+	bool Flushed = false;
+	const auto Params = CBackdropGraph::Parameters(0, 1, true);
+	EXPECT_FALSE(Graph.Execute(Graphics, Layer, {400, 300}, {200, 150}, {200, 150}, Params, m_pGraphics.get(), [&] { Flushed = true; }));
+	EXPECT_TRUE(Flushed);
+	EXPECT_EQ(Graphics.HudCapture(), &Hud);
+	Graphics.SetHudCapture(nullptr);
+	EXPECT_FALSE(Hud.Visible());
+	EXPECT_EQ(m_pGraphics->BackdropTargetPass(), Pass);
+	Graphics.EndRenderTarget();
+	Graph.Release(Graphics);
+	Graphics.DestroyRenderTarget(&Outer);
+	Graphics.DestroyRenderTarget(&Layer);
+}
+
+TEST_F(CGraphicsFrontendTest, NestedPassAndSamplingTheBoundAttachmentAreRejected)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto A = Graphics.CreateRenderTarget(100, 80);
+	auto B = Graphics.CreateRenderTarget(100, 80);
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_W = Panel.m_H = 10;
+	EXPECT_EQ(m_pGraphics->BackdropTargetPass(), 0u);
+	ASSERT_TRUE(Graphics.BeginRenderTarget(A, ColorRGBA(0, 0, 0, 0)));
+	const uint64_t FirstPass = m_pGraphics->BackdropTargetPass();
+	EXPECT_NE(FirstPass, 0u);
+	EXPECT_FALSE(Graphics.BeginRenderTarget(B, ColorRGBA(0, 0, 0, 0)));
+	EXPECT_EQ(m_pGraphics->BackdropTargetPass(), FirstPass);
+	Graphics.ClipEnable(200, 150, 400, 300);
+	Graphics.DrawRenderTarget(A, Panel);
+	Graphics.DrawRenderTarget(B, Panel);
+	Graphics.EndRenderTarget();
+	Graphics.EndRenderTarget();
+	EXPECT_EQ(m_pGraphics->BackdropTargetPass(), 0u);
+	ASSERT_TRUE(Graphics.BeginRenderTarget(B, ColorRGBA(0, 0, 0, 0)));
+	EXPECT_NE(m_pGraphics->BackdropTargetPass(), FirstPass);
+	EXPECT_NE(m_pGraphics->BackdropTargetPass(), 0u);
+	Graphics.DrawRenderTarget(A, Panel);
+	Graphics.EndRenderTarget();
+	m_pGraphics->Swap();
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_Begin>().size(), 2u);
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_End>().size(), 2u);
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderTarget_Draw>();
+	ASSERT_EQ(vDraws.size(), 2u);
+	EXPECT_EQ(vDraws[0]->m_TargetId, B.Id());
+	EXPECT_EQ(vDraws[1]->m_TargetId, A.Id());
+	const auto vBegins = Submitted<CCommandBuffer::SCommand_RenderTarget_Begin>();
+	ASSERT_EQ(vBegins.size(), 2u);
+	const auto Clip = vBegins[0]->m_ClipSpace.Map(vDraws[0]->m_State, 100, 80);
+	EXPECT_EQ(Clip.m_X, 25);
+	EXPECT_EQ(Clip.m_Y, 20);
+	EXPECT_EQ(Clip.m_W, 50);
+	EXPECT_EQ(Clip.m_H, 40);
+	EXPECT_FALSE(vDraws[1]->m_State.m_ClipEnable);
+	Graphics.DestroyRenderTarget(&B);
+	Graphics.DestroyRenderTarget(&A);
 }
 
 TEST_F(CGraphicsFrontendTest, RoundedPanelAllocationFailureStillDrawsAndNextFrameCanReuseTheMask)
@@ -604,8 +551,279 @@ TEST_F(CGraphicsFrontendTest, RoundedPanelAllocationFailureStillDrawsAndNextFram
 	Graphics.DestroyRenderTarget(&Target);
 }
 
+TEST_F(CGraphicsFrontendTest, SynchronousBackendCanSettleReadbacksFromAnUnreusedOverlayBuffer)
+{
+	using EState = IGraphics::ERenderTargetReadbackState;
+	m_Probe.m_SplitFrame = true;
+	g_Config.m_GfxAsyncRenderOld = 1;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Target = Graphics.CreateRenderTarget(16, 16);
+	m_pGraphics->Swap();
+	m_pGraphics->WaitForIdle();
+	const IGraphics::CQuadItem World(10, 10, 10, 10);
+	Graphics.QuadsBegin();
+	Graphics.QuadsDrawTL(&World, 1);
+	Graphics.QuadsEnd();
+	m_pGraphics->SubmitWorldCommands();
+	CDeferredTargetReadback Request;
+	ASSERT_TRUE(Request.Begin(Graphics, Target));
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 1u);
+	*vCommands[0]->m_pImage = MakePixel();
+	COwnedImage Output;
+	EXPECT_EQ(Request.Poll(Graphics, Output.Image()), EState::PENDING);
+	EXPECT_EQ(Request.Poll(Graphics, Output.Image()), EState::PENDING);
+	EXPECT_EQ(Request.Poll(Graphics, Output.Image()), EState::READY);
+	EXPECT_NE(Output.Image().m_pData, nullptr);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, DeferredReadbackSharesTheDrawSubmissionAndFlushesOnlyOnce)
+{
+	m_Probe.m_ReadbackSignal = true;
+	using EState = IGraphics::ERenderTargetReadbackState;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Target = Graphics.CreateRenderTarget(64, 64);
+	ASSERT_TRUE(Target.IsValid());
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA(0, 0, 0, 0)));
+	Graphics.EndRenderTarget();
+	const auto Before = m_Probe.m_Submissions;
+	CDeferredTargetReadback Request;
+	ASSERT_TRUE(Request.Begin(Graphics, Target, ivec2(27, 35)));
+	EXPECT_FALSE(Request.Begin(Graphics, Target));
+	EXPECT_EQ(m_Probe.m_Submissions, Before);
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 1u);
+	ASSERT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_End>().size(), 1u);
+	uint32_t Width, Height;
+	ASSERT_TRUE(vCommands[0]->ResolveExtent(64, 64, Width, Height));
+	EXPECT_EQ(Width, 27u);
+	EXPECT_EQ(Height, 35u);
+	EXPECT_FALSE(vCommands[0]->ResolveExtent(26, 64, Width, Height));
+	EXPECT_FALSE(vCommands[0]->ResolveExtent(64, 34, Width, Height));
+	CGraphicsReadbackCompletion Transfer(vCommands[0]->m_pImage, std::exchange(vCommands[0]->m_pCompletion, nullptr));
+	const auto WithDraw = m_Probe.m_Submissions;
+	COwnedImage Result;
+	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::PENDING);
+	EXPECT_EQ(m_Probe.m_Submissions, WithDraw);
+	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::PENDING);
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_ReadbackFlush>().size(), 1u);
+	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::PENDING);
+	EXPECT_EQ(m_Probe.m_Submissions, WithDraw + 1);
+	*Transfer.Image() = MakePixel();
+	Transfer.Complete();
+	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::READY);
+	ASSERT_NE(Result.Image().m_pData, nullptr);
+	EXPECT_EQ(Result.Image().m_pData[2], 60);
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::INVALID);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, SkippedPreviewDrawNeedsRepaintWithoutResetOrIdleWait)
+{
+	using EProgress = CDeferredTargetReadback::EProgress;
+	m_Probe.m_ReadbackSignal = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const auto Device = Graphics.GraphicsResourcesResetVersion();
+	const auto Before = Graphics.RenderTargetWriteRevision();
+	ASSERT_NE(Before, 0u);
+	auto Target = Graphics.CreateRenderTarget(16, 16);
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA()));
+	Graphics.EndRenderTarget();
+	CDeferredTargetReadback Request;
+	ASSERT_TRUE(Request.Begin(Graphics, Target));
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 1u);
+	CGraphicsReadbackCompletion Old(vCommands[0]->m_pImage, std::exchange(vCommands[0]->m_pCompletion, nullptr));
+
+	ASSERT_NE(m_Probe.m_pWrites, nullptr);
+	m_Probe.m_pWrites->Pause();
+	m_Probe.m_pWrites->SkipWrite();
+	COwnedImage Result;
+	const auto SubmittedCount = m_Probe.m_Submissions;
+	const auto *pInFlight = m_Probe.m_pSubmitted;
+	for(int Frame = 0; Frame < 90; ++Frame)
+		EXPECT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::PENDING);
+	m_Probe.m_pWrites->Resume();
+	const auto Now = Graphics.RenderTargetWriteRevision();
+	ASSERT_NE(Now, Before);
+	EXPECT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::REDRAW);
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::REDRAW);
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_EQ(m_Probe.m_Submissions, SubmittedCount);
+	EXPECT_EQ(m_Probe.m_pSubmitted, pInFlight);
+	EXPECT_EQ(Graphics.GraphicsResourcesResetVersion(), Device);
+	ASSERT_TRUE(Graphics.IsRenderTargetHandleAllocated(Target));
+
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA()));
+	Graphics.EndRenderTarget();
+	ASSERT_TRUE(Request.Begin(Graphics, Target));
+	m_pGraphics->Swap();
+	const auto vRetried = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vRetried.size(), 1u);
+	CGraphicsReadbackCompletion Retry(vRetried[0]->m_pImage, std::exchange(vRetried[0]->m_pCompletion, nullptr));
+	*Old.Image() = MakePixel();
+	Old.Complete();
+	EXPECT_EQ(Request.Advance(Graphics, Target, Now, Result.Image()), EProgress::PENDING);
+	EXPECT_EQ(Result.Image().m_pData, nullptr);
+	*Retry.Image() = MakePixel();
+	ASSERT_NE(Retry.Image()->m_pData, nullptr);
+	Retry.Image()->m_pData[2] = 71;
+	Retry.Complete();
+	ASSERT_EQ(Request.Advance(Graphics, Target, Now, Result.Image()), EProgress::READY);
+	ASSERT_NE(Result.Image().m_pData, nullptr);
+	EXPECT_EQ(Result.Image().m_pData[2], 71);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, PausingWithoutDroppedWritesKeepsCompletedPreviewReadback)
+{
+	using EProgress = CDeferredTargetReadback::EProgress;
+	m_Probe.m_ReadbackSignal = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const auto Before = Graphics.RenderTargetWriteRevision();
+	auto Target = Graphics.CreateRenderTarget(16, 16);
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA()));
+	Graphics.EndRenderTarget();
+	CDeferredTargetReadback Request;
+	COwnedImage Result;
+	EXPECT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::PENDING);
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 1u);
+	CGraphicsReadbackCompletion Transfer(vCommands[0]->m_pImage, std::exchange(vCommands[0]->m_pCompletion, nullptr));
+	*Transfer.Image() = MakePixel();
+	Transfer.Complete();
+	ASSERT_NE(m_Probe.m_pWrites, nullptr);
+	m_Probe.m_pWrites->Pause();
+	EXPECT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::PENDING);
+	m_Probe.m_pWrites->Resume();
+	ASSERT_EQ(Request.Advance(Graphics, Target, Before, Result.Image()), EProgress::READY);
+	ASSERT_NE(Result.Image().m_pData, nullptr);
+	EXPECT_EQ(Result.Image().m_pData[2], 60);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, CompletedSubregionFromASkippedDrawCannotPopulateTheGlyphAtlas)
+{
+	using EProgress = CDeferredTargetReadback::EProgress;
+	m_Probe.m_ReadbackSignal = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const auto Before = Graphics.RenderTargetWriteRevision();
+	auto Target = Graphics.CreateRenderTarget(64, 64);
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA()));
+	Graphics.EndRenderTarget();
+	CDeferredTargetReadback Request;
+	ASSERT_TRUE(Request.Begin(Graphics, Target, ivec2(28, 40)));
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 1u);
+	CGraphicsReadbackCompletion Transfer(vCommands[0]->m_pImage, std::exchange(vCommands[0]->m_pCompletion, nullptr));
+	ASSERT_NE(m_Probe.m_pWrites, nullptr);
+	m_Probe.m_pWrites->Pause();
+	m_Probe.m_pWrites->SkipWrite();
+	m_Probe.m_pWrites->Resume();
+
+	// 读回请求本身成功也不代表这批字形被画过。
+	*Transfer.Image() = MakePixel();
+	Transfer.Complete();
+	COwnedImage Output;
+	EXPECT_EQ(Request.Advance(Graphics, Target, Before, Output.Image()), EProgress::REDRAW);
+	EXPECT_EQ(Output.Image().m_pData, nullptr);
+	EXPECT_FALSE(Request.Pending());
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, CanceledReadbackCannotPublishIntoItsReplacement)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Target = Graphics.CreateRenderTarget(8, 8);
+	CDeferredTargetReadback Request;
+	ASSERT_TRUE(Request.Begin(Graphics, Target));
+	Request.Cancel(&Graphics);
+	ASSERT_TRUE(Request.Begin(Graphics, Target));
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 2u);
+	EXPECT_NE(vCommands[0]->m_pImage, vCommands[1]->m_pImage);
+	CGraphicsReadbackCompletion Old(vCommands[0]->m_pImage, std::exchange(vCommands[0]->m_pCompletion, nullptr));
+	CGraphicsReadbackCompletion Latest(vCommands[1]->m_pImage, std::exchange(vCommands[1]->m_pCompletion, nullptr));
+	*Old.Image() = MakePixel();
+	Old.Complete();
+	COwnedImage Output;
+	EXPECT_EQ(Request.Poll(Graphics, Output.Image()), IGraphics::ERenderTargetReadbackState::PENDING);
+	Latest.Abort();
+	EXPECT_EQ(Request.Poll(Graphics, Output.Image()), IGraphics::ERenderTargetReadbackState::FAILED);
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_EQ(Output.Image().m_pData, nullptr);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, OldTargetCopiesCannotReadWriteOrReleaseReusedSlots)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Target = Graphics.CreateRenderTarget(128, 96);
+	ASSERT_TRUE(Target.IsValid());
+	auto Stale = Target;
+	Graphics.DestroyRenderTarget(&Target);
+	auto Replacement = Graphics.CreateRenderTarget(128, 96);
+	ASSERT_EQ(Replacement.Id(), Stale.Id());
+	EXPECT_NE(Replacement, Stale);
+	EXPECT_FALSE(Graphics.IsRenderTargetHandleAllocated(Stale));
+	EXPECT_FALSE(Graphics.BeginRenderTarget(Stale, ColorRGBA(1, 1, 1, 1)));
+	EXPECT_FALSE(Graphics.BeginRenderTargetReadback(Stale).IsValid());
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_W = 128;
+	Panel.m_H = 96;
+	Graphics.DrawRenderTarget(Stale, Panel);
+	Graphics.DestroyRenderTarget(&Stale);
+	EXPECT_TRUE(Graphics.IsRenderTargetHandleAllocated(Replacement));
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Replacement, ColorRGBA(0, 0, 0, 0)));
+	Graphics.EndRenderTarget();
+	Graphics.DrawRenderTarget(Replacement, Panel);
+	Graphics.DestroyRenderTarget(&Replacement);
+	m_pGraphics->Swap();
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_Draw>().size(), 1u);
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_Destroy>().size(), 2u);
+}
+
+TEST_F(CGraphicsFrontendTest, BlurIntermediatesShareStorageButRetainSeparateLifetimes)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto First = Graphics.CreateBlurIntermediate(64, 48);
+	auto Second = Graphics.CreateBlurIntermediate(64, 48);
+	auto Output = Graphics.CreateRenderTarget(64, 48);
+	ASSERT_TRUE(First.IsValid() && Second.IsValid() && Output.IsValid());
+	EXPECT_EQ(First.Id(), Second.Id());
+	EXPECT_NE(First, Second);
+	EXPECT_NE(First.Id(), Output.Id());
+	auto Stale = First;
+	Graphics.DestroyRenderTarget(&First);
+	Graphics.DestroyRenderTarget(&Stale);
+	EXPECT_TRUE(Graphics.IsRenderTargetHandleAllocated(Second));
+	Graphics.DestroyRenderTarget(&Second);
+	Graphics.DestroyRenderTarget(&Output);
+	m_pGraphics->Swap();
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_Create>().size(), 2u);
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_Destroy>().size(), 2u);
+}
+
 TEST_F(CGraphicsFrontendTest, AppleCapsuleCenteredFeatherMaskReusesCache)
 {
+	m_Probe.m_MaterialGridVectors = 512;
 	ASSERT_EQ(m_pGraphics->Init(), 0);
 	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
 	auto Target = Graphics.CreateRenderTarget(320, 240);
@@ -652,7 +870,7 @@ TEST_F(CGraphicsFrontendTest, AppleCapsuleCenteredFeatherMaskReusesCache)
 			ASSERT_NE(pDraw->m_pVertices, nullptr);
 			EXPECT_GT(pDraw->m_PrimCount, 1u);
 			bool HasTransparent = false, HasOpaque = false;
-			for(unsigned i = 0; i < pDraw->m_PrimCount * 4; ++i)
+			for(unsigned i = 0; i < pDraw->VertexCount(); ++i)
 			{
 				const uint8_t Alpha = pDraw->m_pVertices[i].m_Color.a;
 				HasTransparent = HasTransparent || Alpha == 0;
@@ -694,11 +912,26 @@ TEST_F(CGraphicsFrontendTest, SwapClosesInterruptedVideoFrameBeforePresenting)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);
 	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Source = Graphics.CreateRenderTarget(64, 64);
+	ASSERT_TRUE(Source.IsValid());
 	ASSERT_TRUE(Graphics.BeginVideoFrame(1600, 1200, 1));
+	Graphics.ClipEnable(1000, 100, 200, 300);
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_W = Panel.m_H = 64;
+	Graphics.DrawRenderTarget(Source, Panel);
 
 	m_pGraphics->Swap();
 
 	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	const auto vBegins = Submitted<CCommandBuffer::SCommand_RenderTarget_Begin>();
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderTarget_Draw>();
+	ASSERT_EQ(vBegins.size(), 1u);
+	ASSERT_EQ(vDraws.size(), 1u);
+	const auto Clip = vBegins.front()->m_ClipSpace.Map(vDraws.front()->m_State, 1600, 1200);
+	EXPECT_EQ(Clip.m_X, 1000);
+	EXPECT_EQ(Clip.m_Y, 100);
+	EXPECT_EQ(Clip.m_W, 200);
+	EXPECT_EQ(Clip.m_H, 300);
 	std::vector<unsigned> vCommands;
 	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand != nullptr; pCommand = pCommand->m_pNext)
 	{
@@ -717,6 +950,7 @@ TEST_F(CGraphicsFrontendTest, SwapClosesInterruptedVideoFrameBeforePresenting)
 	EXPECT_EQ(m_pGraphics->ScreenHeight(), 600);
 	EXPECT_TRUE(Graphics.BeginVideoFrame(1600, 1200, 1));
 	Graphics.StopVideoFrame();
+	Graphics.DestroyRenderTarget(&Source);
 }
 
 TEST_F(CGraphicsFrontendTest, ShutdownClearsInterruptedOffscreenFrameBeforeReinitialization)
@@ -739,7 +973,7 @@ TEST_F(CGraphicsFrontendTest, UnloadingOneMissingSpriteKeepsTheOtherSpriteOnTheB
 	ASSERT_EQ(m_pGraphics->Init(), 0);
 	CDataSpriteset Set{nullptr, 1, 1};
 	const CDataSprite Sprite{"test", &Set, 1, 0, 1, 1};
-	screenshot_save::COwnedImage Atlas(MakePixel());
+	COwnedImage Atlas(MakePixel());
 	ASSERT_NE(Atlas.Image().m_pData, nullptr);
 	auto First = m_pGraphics->LoadSpriteTexture(Atlas.Image(), std::nullopt, &Sprite);
 	const auto Second = m_pGraphics->LoadSpriteTexture(Atlas.Image(), std::nullopt, &Sprite);
@@ -766,226 +1000,167 @@ TEST_F(CGraphicsFrontendTest, UnloadingOneMissingSpriteKeepsTheOtherSpriteOnTheB
 	EXPECT_EQ(pRender->m_State.m_Texture, Second.Id());
 }
 
-TEST_F(CGraphicsFrontendTest, PackedQuadsMatchFreeformCornersAndLeaveFollowingDrawStateIntact)
+TEST_F(CGraphicsFrontendTest, IndexCapacityRequestsUseTheFixedPrefixAndMergeOnlyBeforeSubmission)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	using SNotify = CCommandBuffer::SCommand_IndicesRequiredNumNotify;
+	constexpr unsigned Initial = CCommandBuffer::MAX_VERTICES / 4 * 6;
+	Graphics.IndicesNumRequiredNotify(0);
+	Graphics.IndicesNumRequiredNotify(Initial);
 	m_pGraphics->Swap();
-	const IGraphics::CFreeformItem Item({1, 2}, {12, 3}, {4, 13}, {15, 16});
-	const IGraphics::CColorVertex aColors[] = {
-		{0, 1.2f, -0.5f, 0.5f, 1.0f},
-		{1, 1.0f, 0.0f, 1.0f, 0.0f},
-		{2, 0.0f, 0.5f, 1.0f, 0.75f},
-		{3, 0.5f, 1.0f, 0.0f, 0.25f}};
-	const IGraphics::TQuadVertices Quad = {{
-		{{1, 2}, {0, 0}, {255, 0, 128, 255}},
-		{{12, 3}, {1, 0}, {255, 0, 255, 0}},
-		{{15, 16}, {0, 1}, {128, 255, 0, 64}},
-		{{4, 13}, {1, 1}, {0, 128, 255, 191}},
-	}};
-	for(const int Triangles : {0, 1})
-	{
-		g_Config.m_GfxQuadAsTriangle = Triangles;
-		m_pGraphics->QuadsBegin();
-		m_pGraphics->SetColorVertex(aColors, std::size(aColors));
-		m_pGraphics->QuadsDrawFreeform(&Item, 1);
-		m_pGraphics->SetColor(ColorRGBA(0.0f, 1.0f, 0.0f, 0.5f));
-		m_pGraphics->QuadsSetSubset(0.1f, 0.2f, 0.3f, 0.4f);
-		m_pGraphics->QuadsDrawVertices({});
-		m_pGraphics->QuadsDrawVertices({&Quad, 1});
-		m_pGraphics->QuadsDrawFreeform(&Item, 1);
-		m_pGraphics->QuadsEnd();
-		m_pGraphics->Swap();
+	EXPECT_TRUE(Submitted<SNotify>().empty());
 
-		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-		int Renders = 0;
-		for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
-		{
-			if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
-				continue;
-			++Renders;
-			const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
-			ASSERT_EQ(pRender->m_PrimType, Triangles ? EPrimitiveType::TRIANGLES : EPrimitiveType::QUADS);
-			ASSERT_EQ(pRender->m_PrimCount, Triangles ? 6u : 3u);
-			const int Count = Triangles ? 6 : 4;
-			const auto *pVertices = pRender->m_pVertices;
-			ASSERT_NE(pVertices, nullptr);
-			for(int i = 0; i < Count; ++i)
-			{
-				EXPECT_EQ(pVertices[i].m_Pos, pVertices[Count + i].m_Pos);
-				EXPECT_EQ(pVertices[i].m_Tex, pVertices[Count + i].m_Tex);
-				EXPECT_EQ(pVertices[i].m_Color, pVertices[Count + i].m_Color);
-				EXPECT_EQ(pVertices[2 * Count + i].m_Color, GL_SColor(0, 255, 0, 128));
-			}
-			EXPECT_EQ(pVertices[2 * Count].m_Tex, vec2(0.1f, 0.2f));
-		}
-		EXPECT_EQ(Renders, 1);
+	Graphics.IndicesNumRequiredNotify(Initial + 6);
+	Graphics.Clear(1, 0, 0);
+	Graphics.IndicesNumRequiredNotify(Initial + 600);
+	Graphics.IndicesNumRequiredNotify(Initial + 60);
+	m_pGraphics->Swap();
+	const auto vFirst = Submitted<SNotify>();
+	ASSERT_EQ(vFirst.size(), 1u);
+	EXPECT_EQ(vFirst.front()->m_RequiredIndicesNum, Initial + 600);
+	ASSERT_NE(vFirst.front()->m_pNext, nullptr);
+	EXPECT_EQ(vFirst.front()->m_pNext->m_Cmd, CCommandBuffer::CMD_CLEAR);
+
+	Graphics.IndicesNumRequiredNotify(Initial + 12);
+	m_pGraphics->Swap();
+	const auto vNext = Submitted<SNotify>();
+	ASSERT_EQ(vNext.size(), 1u);
+	EXPECT_EQ(vNext.front()->m_RequiredIndicesNum, Initial + 12);
+}
+
+TEST_F(CGraphicsFrontendTest, ImmediateVerticesSurviveSubmissionInsideBeginAndRecolorOnlyRetainedCopy)
+{
+	g_Config.m_GfxQuadAsTriangle = 0;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const IGraphics::CQuadItem First(7, 8, 10, 12), Second(30, 40, 5, 6);
+	Graphics.QuadsBegin();
+	Graphics.SetColor(ColorRGBA(1, 0, 0, 1));
+	Graphics.QuadsDrawTL(&First, 1);
+	// 插入足够多的无顶点命令，在第一组顶点发布之前触发一次真实提交。
+	const auto Before = m_Probe.m_Submissions;
+	for(size_t i = 0; m_Probe.m_Submissions == Before && i <= CMD_BUFFER_CMD_BUFFER_SIZE / sizeof(CCommandBuffer::SCommand_Clear); ++i)
+		Graphics.Clear(0, 0, 0);
+	EXPECT_EQ(m_Probe.m_Submissions, Before + 1);
+	EXPECT_TRUE(Submitted<CCommandBuffer::SCommand_Render>().empty());
+	Graphics.QuadsDrawTL(&Second, 1);
+	Graphics.QuadsEndKeepVertices();
+	Graphics.ChangeColorOfQuadVertices(1, 1, 2, 3, 4);
+	Graphics.QuadsDrawCurrentVertices(false);
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_Render>();
+	ASSERT_EQ(vDraws.size(), 1u);
+	ASSERT_EQ(vDraws[0]->m_PrimCount, 4u);
+	const auto *p = vDraws[0]->m_pVertices;
+	ASSERT_NE(p, nullptr);
+	EXPECT_EQ(p[0].m_Pos, vec2(7, 8));
+	EXPECT_EQ(p[4].m_Pos, vec2(30, 40));
+	for(int i = 0; i < 8; ++i)
+	{
+		EXPECT_EQ(p[i].m_Pos, p[8 + i].m_Pos);
+		EXPECT_EQ(p[i].m_Color, GL_SColor(255, 0, 0, 255));
+		EXPECT_EQ(p[8 + i].m_Color, i < 4 ? GL_SColor(255, 0, 0, 255) : GL_SColor(1, 2, 3, 4));
 	}
 }
 
-TEST(QmTeeTrailColors, MatchesGraphicsAtEveryByteRoundingBoundary)
-{
-	qm_tee_trail::SQuad Quad{};
-	for(int i = 0; i < 255; ++i)
-	{
-		const float Mid = (static_cast<float>(i) + 0.5f) / 255.0f;
-		const float Below = std::nextafter(Mid, 0.0f);
-		const float Above = std::nextafter(Mid, 1.0f);
-		Quad.m_aColor[0] = ColorRGBA(Below, Mid, Above, 1.0f);
-		Quad.m_aColor[1] = ColorRGBA(Mid, Above, -1.0f, Below);
-		Quad.m_aColor[2] = ColorRGBA(Above, 0.0f, Below, Mid);
-		Quad.m_aColor[3] = ColorRGBA(2.0f, Below, Mid, Above);
-		const auto aColors = qm_tee_trail::NormalizeQuadColors(Quad);
-		for(size_t j = 0; j < aColors.size(); ++j)
-			EXPECT_EQ(aColors[j], IGraphics::NormalizeColor(Quad.m_aColor[j])) << i << " / " << j;
-	}
-}
-
-TEST_F(CGraphicsFrontendTest, TeeTrailsPreserveCornersAndBlendOrderAcrossPackedBatches)
+TEST_F(CGraphicsFrontendTest, StorageOnlyCreationAndBorrowedReplacementKeepIndependentPayloads)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);
 	m_pGraphics->Swap();
-	std::vector<qm_tee_trail::SQuad> vFrame(103);
-	for(size_t i = 0; i < vFrame.size(); ++i)
-	{
-		const float X = static_cast<float>(i) * 10;
-		vFrame[i] = {
-			{{X, 1}, {X + 7, 2}, {X + 8, 6}, {X + 1, 5}},
-			{{1, 0, 0, 1}, {0, 1, 0, 0.5f}, {0, 0, 1, 0.25f}, {1, 1, 0, 0.75f}},
-			(i >= 49 && i < 101) || i == 102};
-	}
-	const GL_SColor aColors[] = {{255, 0, 0, 255}, {0, 255, 0, 128}, {255, 255, 0, 191}, {0, 0, 255, 64}};
-	const vec2 aTex[] = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
-	const int aTriangles[] = {0, 1, 2, 0, 2, 3};
-	for(const int Triangles : {0, 1})
-	{
-		g_Config.m_GfxQuadAsTriangle = Triangles;
-		qm_tee_trail::DrawFrame(*m_pGraphics, vFrame);
-		// 最后一层使用加法混合，后续普通绘制必须恢复默认状态。
-		m_pGraphics->QuadsBegin();
-		const IGraphics::CQuadItem Next(0, 0, 2, 2);
-		m_pGraphics->QuadsDrawTL(&Next, 1);
-		m_pGraphics->QuadsEnd();
-		m_pGraphics->Swap();
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const int Index = Graphics.CreateBufferObject(64, nullptr, 0);
+	unsigned char aBytes[] = {12, 25, 46, 88};
+	Graphics.RecreateBufferObject(Index, sizeof(aBytes), aBytes, 0);
+	aBytes[0] = 0;
+	Graphics.DeleteBufferObject(Index);
+	m_pGraphics->Swap();
 
-		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-		size_t QuadIndex = 0;
-		for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
-		{
-			if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
-				continue;
-			const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
-			ASSERT_EQ(pRender->m_PrimType, Triangles ? EPrimitiveType::TRIANGLES : EPrimitiveType::QUADS);
-			ASSERT_NE(pRender->m_pVertices, nullptr);
-			const auto *pVertex = pRender->m_pVertices;
-			const unsigned PrimPerQuad = Triangles ? 2 : 1;
-			ASSERT_EQ(pRender->m_PrimCount % PrimPerQuad, 0u);
-			for(unsigned i = 0; i < pRender->m_PrimCount; i += PrimPerQuad, ++QuadIndex)
-			{
-				ASSERT_LE(QuadIndex, vFrame.size());
-				if(QuadIndex == vFrame.size())
-				{
-					EXPECT_EQ(pRender->m_State.m_BlendMode, EBlendMode::ALPHA);
-					EXPECT_EQ(pVertex->m_Color, GL_SColor(255, 255, 255, 255));
-					continue;
-				}
-				const auto &Quad = vFrame[QuadIndex];
-				EXPECT_EQ(pRender->m_State.m_BlendMode, Quad.m_Additive ? EBlendMode::ADDITIVE : EBlendMode::ALPHA);
-				for(int j = 0; j < (Triangles ? 6 : 4); ++j, ++pVertex)
-				{
-					const int Corner = Triangles ? aTriangles[j] : j;
-					EXPECT_EQ(pVertex->m_Pos, Quad.m_aPos[Corner]);
-					EXPECT_EQ(pVertex->m_Tex, aTex[Corner]);
-					EXPECT_EQ(pVertex->m_Color, aColors[Corner]);
-				}
-			}
-		}
-		EXPECT_EQ(QuadIndex, vFrame.size() + 1);
+	const auto vCreate = Submitted<CCommandBuffer::SCommand_CreateBufferObject>();
+	const auto vReplace = Submitted<CCommandBuffer::SCommand_RecreateBufferObject>();
+	ASSERT_EQ(vCreate.size(), 1u);
+	ASSERT_EQ(vReplace.size(), 1u);
+	EXPECT_EQ(vCreate.front()->m_BufferIndex, Index);
+	EXPECT_EQ(vCreate.front()->m_DataSize, 64u);
+	EXPECT_EQ(vCreate.front()->m_pUploadData, nullptr);
+	EXPECT_EQ(vReplace.front()->m_BufferIndex, Index);
+	EXPECT_EQ(vReplace.front()->m_DataSize, sizeof(aBytes));
+	ASSERT_NE(vReplace.front()->m_pUploadData, nullptr);
+	EXPECT_EQ(static_cast<unsigned char *>(vReplace.front()->m_pUploadData)[0], 12);
+	EXPECT_FALSE(vReplace.front()->m_DeletePointer);
+}
+
+TEST_F(CGraphicsFrontendTest, ArrayTextureVerticesKeepLayerAndOrderAcrossUploadAndAdjacentDraws)
+{
+	m_Probe.m_ArrayTextures = true;
+	g_Config.m_GfxQuadAsTriangle = 0;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Tile = [&](int Layer) {
+		Graphics.QuadsSetSubsetFree(0, 0, 1, 0, 1, 1, 0, 1, Layer);
+		const IGraphics::CQuadItem Item(32.0f * Layer, 12, 32, 32);
+		Graphics.QuadsTex3DDrawTL(&Item, 1);
+	};
+	Graphics.QuadsTex3DBegin();
+	const IGraphics::CQuadItem DefaultTile(0, 12, 32, 32);
+	Graphics.QuadsTex3DDrawTL(&DefaultTile, 1);
+	Tile(1);
+	unsigned char aUpload[] = {55, 66, 77};
+	const int Buffer = Graphics.CreateBufferObject(sizeof(aUpload), aUpload, 0);
+	Tile(2);
+	Graphics.QuadsTex3DEnd();
+	Graphics.QuadsTex3DBegin();
+	Tile(3);
+	Graphics.QuadsTex3DEnd();
+	Graphics.DeleteBufferObject(Buffer);
+	m_pGraphics->Swap();
+
+	const auto vUploads = Submitted<CCommandBuffer::SCommand_CreateBufferObject>();
+	ASSERT_EQ(vUploads.size(), 1u);
+	ASSERT_NE(vUploads[0]->m_pUploadData, nullptr);
+	EXPECT_EQ(mem_comp(vUploads[0]->m_pUploadData, aUpload, sizeof(aUpload)), 0);
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderTex3D>();
+	ASSERT_EQ(vDraws.size(), 1u);
+	ASSERT_EQ(vDraws[0]->m_PrimCount, 4u);
+	for(int i = 0; i < 16; ++i)
+	{
+		const auto &Vertex = vDraws[0]->m_pVertices[i];
+		EXPECT_FLOAT_EQ(Vertex.m_Tex.w, float(i / 4));
+		EXPECT_FLOAT_EQ(Vertex.m_Pos.x, 32.0f * (i / 4 + (i % 4 == 1 || i % 4 == 2)));
 	}
 }
 
-TEST_F(CGraphicsFrontendTest, PackedQuadsSurviveVertexBufferRolloverAfterAnImmediateDraw)
+TEST_F(CGraphicsFrontendTest, BorrowedTextureUpdateKeepsThePixelAddressAndRejectsTruncatedFrames)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);
+	COwnedImage Source(MakePixel());
+	ASSERT_NE(Source.Image().m_pData, nullptr);
+	auto Texture = m_pGraphics->LoadTextureRawMove(Source.Image(), 0);
+	ASSERT_TRUE(Texture.IsValid());
+
+	static constexpr uint8_t s_aPixels[] = {1, 2, 3, 4};
+	SGraphicsUploadRelease Release{nullptr, [](void *) noexcept {}};
+	EXPECT_FALSE(m_pGraphics->TryUpdateTextureBorrowed(Texture, 0, 0, 2, 1, s_aPixels, Release));
+	ASSERT_NE(Release.m_pfnRelease, nullptr);
+	EXPECT_TRUE(m_pGraphics->TryUpdateTextureBorrowed(Texture, 0, 0, 1, 1, s_aPixels, Release));
+	EXPECT_EQ(Release.m_pfnRelease, nullptr);
+	EXPECT_FALSE(m_pGraphics->TryUpdateTextureBorrowed(Texture, 0, 0, 1, 1, s_aPixels, Release));
 	m_pGraphics->Swap();
-	for(const int Triangles : {0, 1})
-	{
-		g_Config.m_GfxQuadAsTriangle = Triangles;
-		const size_t VerticesPerQuad = Triangles ? 6 : 4;
-		std::vector<IGraphics::TQuadVertices> vQuads(CCommandBuffer::MAX_VERTICES / VerticesPerQuad + 11);
-		for(size_t i = 0; i < vQuads.size(); ++i)
-		{
-			for(auto &Vertex : vQuads[i])
-				Vertex.m_Pos.x = static_cast<float>(i);
-		}
-		const IGraphics::CQuadItem Prefix(-1, 2, 4, 3);
-		m_pGraphics->QuadsBegin();
-		m_pGraphics->QuadsDrawTL(&Prefix, 1);
-		m_pGraphics->QuadsDrawVertices(vQuads);
-		m_pGraphics->QuadsEnd();
-		m_pGraphics->Swap();
-
-		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-		size_t Seen = 0;
-		for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
-		{
-			if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
-				continue;
-			const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
-			ASSERT_EQ(pRender->m_PrimType, Triangles ? EPrimitiveType::TRIANGLES : EPrimitiveType::QUADS);
-			ASSERT_NE(pRender->m_pVertices, nullptr);
-			const size_t Count = pRender->m_PrimCount * (Triangles ? 3 : 4);
-			ASSERT_EQ(Count % VerticesPerQuad, 0u);
-			for(size_t i = 0; i < Count; ++i, ++Seen)
-			{
-				if(Seen == 0)
-					EXPECT_EQ(pRender->m_pVertices[i].m_Pos, vec2(-1, 2));
-				if(Seen >= VerticesPerQuad)
-					ASSERT_FLOAT_EQ(pRender->m_pVertices[i].m_Pos.x, static_cast<float>(Seen / VerticesPerQuad - 1));
-			}
-		}
-		EXPECT_EQ(Seen, (vQuads.size() + 1) * VerticesPerQuad);
-	}
-}
-
-TEST_F(CGraphicsFrontendTest, OversizedProceduralEntityBatchPreservesQuadOrderAcrossCommands)
-{
-	ASSERT_EQ(m_pGraphics->Init(), 0);
-	constexpr int MaxQuads = CCommandBuffer::MAX_VERTICES / 4;
-	constexpr int TotalQuads = MaxQuads + 17;
-	std::vector<GL_SVertex> vVertices(TotalQuads * 4);
-	for(size_t Index = 0; Index < vVertices.size(); ++Index)
-		vVertices[Index].m_Pos.x = static_cast<float>(Index);
-	IGraphics::SProceduralEntityBatchParams Params{};
-	Params.m_Params0.x = 42.0f;
-	m_pGraphics->RenderProceduralEntityBatch(Params, vVertices.data(), TotalQuads);
-	m_pGraphics->Swap();
-
-	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-	size_t SeenVertices = 0;
-	int SeenCommands = 0;
-	for(const auto *pCommand = m_Probe.m_pSubmitted->Head(); pCommand != nullptr; pCommand = pCommand->m_pNext)
-	{
-		if(pCommand->m_Cmd != CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH)
-			continue;
-		const auto *pBatch = static_cast<const CCommandBuffer::SCommand_RenderProceduralEntityBatch *>(pCommand);
-		ASSERT_GT(pBatch->m_PrimCount, 0u);
-		ASSERT_LE(pBatch->m_PrimCount, static_cast<unsigned>(MaxQuads));
-		const size_t VertexCount = static_cast<size_t>(pBatch->m_PrimCount) * 4;
-		ASSERT_LE(SeenVertices + VertexCount, vVertices.size());
-		EXPECT_FLOAT_EQ(pBatch->m_Params.m_Params0.x, Params.m_Params0.x);
-		for(size_t Index = 0; Index < VertexCount; ++Index)
-			ASSERT_FLOAT_EQ(pBatch->m_pVertices[Index].m_Pos.x, vVertices[SeenVertices + Index].m_Pos.x);
-		SeenVertices += VertexCount;
-		++SeenCommands;
-	}
-	EXPECT_EQ(SeenCommands, 2);
-	EXPECT_EQ(SeenVertices, vVertices.size());
+	const auto vUpdates = Submitted<CCommandBuffer::SCommand_Texture_Update>();
+	ASSERT_EQ(vUpdates.size(), 1u);
+	EXPECT_EQ(vUpdates[0]->m_pData, nullptr);
+	EXPECT_TRUE(vUpdates[0]->ConsumePixels([](const uint8_t *pPixels) { return pPixels == s_aPixels; }));
+	EXPECT_EQ(vUpdates[0]->m_pBorrowed, nullptr);
+	m_pGraphics->UnloadTexture(&Texture);
 }
 
 TEST_F(CGraphicsFrontendTest, MovedTextureWithUnrepresentableWidthIsRejected)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);
-	screenshot_save::COwnedImage Source(MakePixel());
+	COwnedImage Source(MakePixel());
 	ASSERT_NE(Source.Image().m_pData, nullptr);
 	Source.Image().m_Width = static_cast<size_t>(std::numeric_limits<int>::max()) + 1;
 
@@ -1004,7 +1179,7 @@ TEST_F(CGraphicsFrontendTest, OffscreenSaveKeepsPendingWindowScreenshotPath)
 		WindowPath = pPath;
 	});
 
-	screenshot_save::COwnedImage Pose(MakePixel());
+	COwnedImage Pose(MakePixel());
 	ASSERT_NE(Pose.Image().m_pData, nullptr);
 	ASSERT_TRUE(Graphics.TakeScreenshotFromImage(std::move(Pose.Image()), "pose", nullptr));
 

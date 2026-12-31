@@ -240,17 +240,16 @@ namespace qm_config_package
 	{
 		if(Json.size() > MAX_PACKAGE_BYTES)
 			return Fail(Error, "Configuration package is too large.");
-		json_settings Settings{};
-		Settings.max_memory = MAX_PACKAGE_BYTES * 4;
-		std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(JsonParseEx(&Settings, Json.data(), Json.size(), nullptr), json_value_free);
+		CJsonDocument Document;
+		const auto *pRoot = Document.Parse(Json.data(), Json.size(), MAX_PACKAGE_BYTES * 4);
 		if(!pRoot || pRoot->type != json_object)
 			return Fail(Error, "Invalid configuration package.");
-		const auto *pFormat = json_object_get(pRoot.get(), "format");
-		const auto *pSchema = json_object_get(pRoot.get(), "schema_version");
-		const auto *pVersion = json_object_get(pRoot.get(), "client_version");
-		const auto *pTime = json_object_get(pRoot.get(), "exported_at");
-		const auto *pBackup = json_object_get(pRoot.get(), "backup");
-		const auto *pFiles = json_object_get(pRoot.get(), "files");
+		const auto *pFormat = json_object_get(pRoot, "format");
+		const auto *pSchema = json_object_get(pRoot, "schema_version");
+		const auto *pVersion = json_object_get(pRoot, "client_version");
+		const auto *pTime = json_object_get(pRoot, "exported_at");
+		const auto *pBackup = json_object_get(pRoot, "backup");
+		const auto *pFiles = json_object_get(pRoot, "files");
 		if(pRoot->u.object.length != 6 || pFormat->type != json_string || std::string_view(json_string_get(pFormat), pFormat->u.string.length) != "qmconfig" || pSchema->type != json_integer || pSchema->u.integer != 1 || pVersion->type != json_string || pTime->type != json_string || pBackup->type != json_boolean || pFiles->type != json_array)
 			return Fail(Error, "Invalid configuration package metadata.");
 		if(pFiles->u.array.length > MAX_FILES)

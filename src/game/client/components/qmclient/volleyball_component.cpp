@@ -17,8 +17,10 @@ void CQmVolleyball::UpdateVolleyball()
 		else
 			IsVolleyBall = str_startswith_nocase(Client()->GetCurrentMap(), "volleyball");
 	}
-	for(auto &Client : GameClient()->m_aClients)
+	if(IsVolleyBall || m_VolleyBallEnabled)
 	{
-		Client.m_IsVolleyBall = IsVolleyBall && Client.m_DeepFrozen;
+		for(auto &Client : GameClient()->m_aClients)
+			Client.m_IsVolleyBall = IsVolleyBall && Client.m_DeepFrozen;
+		m_VolleyBallEnabled = IsVolleyBall;
 	}
 }

@@ -377,10 +377,8 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 		FillPlan.m_CornerRadiusOffset -= InnerPlan.m_BorderWidth;
 		FillPlan.m_BorderWidth = 0.0f;
 	}
-	const auto aPlanning = ResolveRoundedSurfaceOutline(Plan, Corners, Curve, Smoothing, Seam);
 	const auto aFill = ResolveRoundedSurfaceOutline(FillPlan, Corners, Curve, Smoothing, Seam);
-	const auto aOuter = ResolveRoundedSurfaceOutline(InnerPlan, Corners, Curve, Smoothing, Seam);
-	const auto aInner = ResolveRoundedSurfaceOutline(FillPlan, Corners, Curve, Smoothing, Seam);
+	const auto aOuter = InnerPlan.m_BorderWidth > 0.0f ? ResolveRoundedSurfaceOutline(InnerPlan, Corners, Curve, Smoothing, Seam) : aFill;
 	SRoundedSurfacePlan FringePlan = InnerPlan;
 	FringePlan.m_Rect.x -= Feather;
 	FringePlan.m_Rect.y -= Feather;
@@ -390,27 +388,26 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 	const auto aFringe = ResolveRoundedSurfaceOutline(FringePlan, Corners, Curve, Smoothing, Seam);
 	const vec2 Center = FillPlan.m_Rect.Center();
 	const CUIRect GradientRect = OriginalBorder > 0.0f ? FillPlan.m_Rect : Plan.m_Rect;
-	const auto DrawQuad = [&](vec2 TopLeft, vec2 TopRight, vec2 BottomLeft, vec2 BottomRight, bool FadeTop = false, bool FadeBottom = false) {
-		const std::array<vec2, 4> aPoints = {TopLeft, TopRight, BottomLeft, BottomRight};
-		std::array<IGraphics::CColorVertex, 4> aColors;
-		for(int i = 0; i < 4; ++i)
-		{
-			ColorRGBA Color = Gradient.Sample((aPoints[i] - GradientRect.TopLeft()) / GradientRect.Size());
-			Color.a *= Alpha;
-			if((FadeTop && i < 2) || (FadeBottom && i >= 2))
-				Color.a = 0.0f;
-			aColors[i] = IGraphics::CColorVertex(i, Color);
-		}
-		pGraphics->SetColorVertex(aColors.data(), aColors.size());
-		const IGraphics::CFreeformItem Quad(TopLeft, TopRight, BottomLeft, BottomRight);
-		pGraphics->QuadsDrawFreeform(&Quad, 1);
+	// 填充扇共用中心和相邻顶点。宽描边完全盖住填充时，避免在零尺寸矩形中取样。
+	const auto Sample = [&](vec2 Point) {
+		if(!(GradientRect.w > 0.0f && GradientRect.h > 0.0f))
+			return ui_token::color::COLOR_TRANSPARENT;
+		return Gradient.Sample((Point - GradientRect.TopLeft()) / GradientRect.Size()).WithMultipliedAlpha(Alpha);
 	};
+	const ColorRGBA CenterColor = Sample(Center);
+	std::array<ColorRGBA, ROUNDED_SURFACE_OUTLINE_POINTS> aColors;
+	for(size_t i = 0; i < aFill.size(); ++i)
+		aColors[i] = Sample(aFill[i]);
 	pGraphics->TextureClear();
 	pGraphics->QuadsBegin();
 	for(size_t i = 0; i < aFill.size(); ++i)
 	{
 		const size_t Next = (i + 1) % aFill.size();
-		DrawQuad(Center, Center, aFill[i], aFill[Next]);
+		const IGraphics::CColorVertex aVertices[] = {
+			{0, CenterColor}, {1, CenterColor}, {2, aColors[i]}, {3, aColors[Next]}};
+		pGraphics->SetColorVertex(aVertices, std::size(aVertices));
+		const IGraphics::CFreeformItem Quad(Center, Center, aFill[i], aFill[Next]);
+		pGraphics->QuadsDrawFreeform(&Quad, 1);
 	}
 	if(InnerPlan.m_BorderWidth > 0.0f)
 	{
@@ -419,29 +416,27 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 		for(size_t i = 0; i < aBorder.size(); ++i)
 		{
 			const size_t Next = (i + 1) % aBorder.size();
-			aBorder[i] = IGraphics::CFreeformItem(aOuter[i], aOuter[Next], aInner[i], aInner[Next]);
+			aBorder[i] = IGraphics::CFreeformItem(aOuter[i], aOuter[Next], aFill[i], aFill[Next]);
 		}
 		pGraphics->QuadsDrawFreeform(aBorder.data(), aBorder.size());
 	}
-	// 羽化沿用内缘的颜色和透明度，避免无描边的渐变在淡出时留下首色外框。
-	const auto SampleEdge = [&](vec2 Point) {
-		if(Plan.m_BorderWidth > 0.0f)
-			return Border;
-		if(!(GradientRect.w > 0.0f && GradientRect.h > 0.0f))
-			return ui_token::color::COLOR_TRANSPARENT;
-		return Gradient.Sample((Point - GradientRect.TopLeft()) / GradientRect.Size()).WithMultipliedAlpha(Alpha);
-	};
-	ColorRGBA Edge = SampleEdge(aPlanning.front());
+	// 羽化颜色按原边界取样。主体缩进半像素后与这条轮廓不再重合，不能复用填充色。
+	if(OriginalBorder > 0.0f)
+		aColors.fill(Border);
+	else
+	{
+		const auto aBoundary = ResolveRoundedSurfaceOutline(Plan, Corners, Curve, Smoothing, Seam);
+		for(size_t i = 0; i < aBoundary.size(); ++i)
+			aColors[i] = Sample(aBoundary[i]);
+	}
 	for(size_t i = 0; i < aOuter.size(); ++i)
 	{
 		const size_t Next = (i + 1) % aOuter.size();
-		const ColorRGBA NextEdge = SampleEdge(aPlanning[Next]);
-		const IGraphics::CColorVertex aColors[] = {
-			{0, Edge.WithAlpha(0.0f)}, {1, NextEdge.WithAlpha(0.0f)}, {2, Edge}, {3, NextEdge}};
-		pGraphics->SetColorVertex(aColors, std::size(aColors));
+		const IGraphics::CColorVertex aVertices[] = {
+			{0, aColors[i].WithAlpha(0.0f)}, {1, aColors[Next].WithAlpha(0.0f)}, {2, aColors[i]}, {3, aColors[Next]}};
+		pGraphics->SetColorVertex(aVertices, std::size(aVertices));
 		const IGraphics::CFreeformItem Quad(aFringe[i], aFringe[Next], aOuter[i], aOuter[Next]);
 		pGraphics->QuadsDrawFreeform(&Quad, 1);
-		Edge = NextEdge;
 	}
 	pGraphics->QuadsEnd();
 	pGraphics->SetColor(1.0f, 1.0f, 1.0f, 1.0f);

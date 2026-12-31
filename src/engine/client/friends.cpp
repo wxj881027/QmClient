@@ -83,6 +83,7 @@ bool CFriends::ReplaceAll(const CFriendList &List)
 		m_aFriends[Index].m_NameHash = str_quickhash(m_aFriends[Index].m_aName);
 		m_aFriends[Index].m_ClanHash = str_quickhash(m_aFriends[Index].m_aClan);
 	}
+	RebuildIndex();
 	++m_Revision;
 	return true;
 }
@@ -128,19 +129,56 @@ bool CFriends::IsProtectedCategory(const char *pCategory)
 	return pCategory != nullptr && (str_comp_nocase(pCategory, IFriends::DEFAULT_CATEGORY) == 0 || IsClanMembersCategory(pCategory) || IsOfflineCategory(pCategory));
 }
 
-int CFriends::FindFriend(const char *pName, const char *pClan) const
+void CFriends::IndexFriend(int Index)
 {
-	const unsigned NameHash = str_quickhash(pName);
-	const unsigned ClanHash = str_quickhash(pClan);
-	for(int i = 0; i < m_NumFriends; ++i)
+	const auto &Friend = m_aFriends[Index];
+	const bool Clan = Friend.m_aName[0] == '\0';
+	m_HasClans |= Clan;
+	// 同名记录从同一个槽开始按保存顺序插入。切换忽略战队时不用重建，也不会改到后面的备注。
+	size_t Slot = (Clan ? Friend.m_ClanHash : Friend.m_NameHash) % m_aIdentitySlots.size();
+	while(m_aIdentitySlots[Slot])
+		Slot = (Slot + 1) % m_aIdentitySlots.size();
+	m_aIdentitySlots[Slot] = static_cast<uint16_t>(Index + 1);
+}
+
+void CFriends::RebuildIndex()
+{
+	m_aIdentitySlots.fill(0);
+	m_HasClans = false;
+	for(int Index = 0; Index < m_NumFriends; ++Index)
+		IndexFriend(Index);
+}
+
+IFriends::SIdentity CFriends::MatchIdentity(const char *pName, const char *pClan, bool IgnoreClan) const
+{
+	const bool Clan = pName[0] == '\0';
+	if(m_NumFriends == 0 || (Clan && (!m_HasClans || !pClan[0])))
+		return {};
+
+	const unsigned Hash = str_quickhash(Clan ? pClan : pName);
+	SIdentity Result;
+	for(size_t Slot = Hash % m_aIdentitySlots.size(); m_aIdentitySlots[Slot]; Slot = (Slot + 1) % m_aIdentitySlots.size())
 	{
-		if((m_aFriends[i].m_NameHash == NameHash && !str_comp(m_aFriends[i].m_aName, pName)) &&
-			((g_Config.m_ClFriendsIgnoreClan && m_aFriends[i].m_aName[0]) || (m_aFriends[i].m_ClanHash == ClanHash && !str_comp(m_aFriends[i].m_aClan, pClan))))
+		const int Index = m_aIdentitySlots[Slot] - 1;
+		const auto &Friend = m_aFriends[Index];
+		if(Clan)
 		{
-			return i;
+			if(!Friend.m_aName[0] && Friend.m_ClanHash == Hash && str_comp(Friend.m_aClan, pClan) == 0)
+				return {Index, false};
+		}
+		else if(Friend.m_NameHash == Hash && str_comp(Friend.m_aName, pName) == 0)
+		{
+			if(IgnoreClan || str_comp(Friend.m_aClan, pClan) == 0)
+				return {Index, true};
+			Result.m_KnownName = true;
 		}
 	}
-	return -1;
+	return Result;
+}
+
+int CFriends::FindFriend(const char *pName, const char *pClan) const
+{
+	return MatchIdentity(pName, pClan, g_Config.m_ClFriendsIgnoreClan != 0).m_Index;
 }
 
 void CFriends::ConAddFriend(IConsole::IResult *pResult, void *pUserData)
@@ -251,38 +289,14 @@ const CFriendInfo *CFriends::GetFriend(int Index) const
 
 int CFriends::GetFriendState(const char *pName, const char *pClan) const
 {
-	int Result = FRIEND_NO;
-	const unsigned NameHash = str_quickhash(pName);
-	const unsigned ClanHash = str_quickhash(pClan);
-	for(int i = 0; i < m_NumFriends; ++i)
-	{
-		if((g_Config.m_ClFriendsIgnoreClan && m_aFriends[i].m_aName[0]) || (m_aFriends[i].m_ClanHash == ClanHash && !str_comp(m_aFriends[i].m_aClan, pClan)))
-		{
-			if(m_aFriends[i].m_aName[0] == 0)
-			{
-				Result = FRIEND_CLAN;
-			}
-			else if(m_aFriends[i].m_NameHash == NameHash && !str_comp(m_aFriends[i].m_aName, pName))
-			{
-				Result = FRIEND_PLAYER;
-				break;
-			}
-		}
-	}
-	return Result;
+	if(pName[0] && FindFriend(pName, pClan) >= 0)
+		return FRIEND_PLAYER;
+	return m_HasClans && FindFriend("", pClan) >= 0 ? FRIEND_CLAN : FRIEND_NO;
 }
 
 bool CFriends::IsFriend(const char *pName, const char *pClan, bool PlayersOnly) const
 {
-	const unsigned NameHash = str_quickhash(pName);
-	const unsigned ClanHash = str_quickhash(pClan);
-	for(int i = 0; i < m_NumFriends; ++i)
-	{
-		if(((g_Config.m_ClFriendsIgnoreClan && m_aFriends[i].m_aName[0]) || (m_aFriends[i].m_ClanHash == ClanHash && !str_comp(m_aFriends[i].m_aClan, pClan))) &&
-			((!PlayersOnly && m_aFriends[i].m_aName[0] == 0) || (m_aFriends[i].m_NameHash == NameHash && !str_comp(m_aFriends[i].m_aName, pName))))
-			return true;
-	}
-	return false;
+	return FindFriend(pName, pClan) >= 0 || (!PlayersOnly && m_HasClans && pName[0] && FindFriend("", pClan) >= 0);
 }
 
 bool CFriends::IsFriendPinned(const char *pName, const char *pClan) const
@@ -304,30 +318,14 @@ bool CFriends::SetFriendPinned(const char *pName, const char *pClan, bool Pinned
 
 const char *CFriends::GetFriendCategory(const char *pName, const char *pClan) const
 {
-	const unsigned NameHash = str_quickhash(pName);
-	const unsigned ClanHash = str_quickhash(pClan);
-	for(int i = 0; i < m_NumFriends; ++i)
+	const int Index = pName[0] ? FindFriend(pName, pClan) : -1;
+	if(Index >= 0)
 	{
-		if(m_aFriends[i].m_aName[0] == 0)
-			continue;
-		if(m_aFriends[i].m_NameHash != NameHash || str_comp(m_aFriends[i].m_aName, pName) != 0)
-			continue;
-		if(!g_Config.m_ClFriendsIgnoreClan && (m_aFriends[i].m_ClanHash != ClanHash || str_comp(m_aFriends[i].m_aClan, pClan) != 0))
-			continue;
-
-		const char *pCategory = m_aFriends[i].m_aCategory[0] != '\0' ? m_aFriends[i].m_aCategory : DefaultCategory();
-		const int CategoryIndex = FindCategory(pCategory);
+		const auto &Friend = m_aFriends[Index];
+		const int CategoryIndex = FindCategory(Friend.m_aCategory[0] ? Friend.m_aCategory : DefaultCategory());
 		return CategoryIndex >= 0 ? GetCategory(CategoryIndex) : DefaultCategory();
 	}
-
-	for(int i = 0; i < m_NumFriends; ++i)
-	{
-		if(m_aFriends[i].m_aName[0] != 0)
-			continue;
-		if(m_aFriends[i].m_ClanHash == ClanHash && !str_comp(m_aFriends[i].m_aClan, pClan))
-			return IFriends::CLAN_MEMBERS_CATEGORY;
-	}
-	return IFriends::OFFLINE_CATEGORY;
+	return m_HasClans && FindFriend("", pClan) >= 0 ? IFriends::CLAN_MEMBERS_CATEGORY : IFriends::OFFLINE_CATEGORY;
 }
 
 const char *CFriends::GetFriendNote(const char *pName, const char *pClan) const
@@ -567,6 +565,7 @@ void CFriends::AddFriend(const char *pName, const char *pClan, const char *pCate
 	m_aFriends[m_NumFriends].m_NameHash = NameHash;
 	m_aFriends[m_NumFriends].m_ClanHash = ClanHash;
 	m_aFriends[m_NumFriends].m_Pinned = false;
+	IndexFriend(m_NumFriends);
 	++m_NumFriends;
 	++m_Revision;
 }
@@ -583,6 +582,7 @@ void CFriends::RemoveFriend(int Index)
 	dbg_assert(Index >= 0 && Index < m_NumFriends, "Invalid Index: %d", Index);
 	mem_move(&m_aFriends[Index], &m_aFriends[Index + 1], sizeof(CFriendInfo) * (m_NumFriends - (Index + 1)));
 	--m_NumFriends;
+	RebuildIndex();
 	++m_Revision;
 }
 

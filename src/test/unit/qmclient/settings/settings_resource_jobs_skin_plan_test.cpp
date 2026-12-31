@@ -1,6 +1,7 @@
 // 设置资源任务测试：按资源任务生命周期独立组织。
 #include <game/client/components/assets_preview_scale.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/skin_usage_tracking.h>
 #include <game/client/components/settings_resource_jobs.h>
 #include <game/client/components/settings_warmup.h>
 
@@ -9,6 +10,7 @@
 
 #include <fstream>
 #include <limits>
+#include <list>
 #include <sstream>
 #include <vector>
 
@@ -65,6 +67,94 @@ TEST(SettingsResourceJobsSkinPlan, BlockedPrefetchDoesNotEndRequestBatch)
 		if(Admission.m_PromoteAllowed)
 			Started.push_back(Priority); });
 	EXPECT_EQ(Started, (std::vector<ESettingsResourcePriority>{ESettingsResourcePriority::VISIBLE}));
+}
+
+TEST(SettingsResourceJobsSkinPlan, ViewportOrderDoesNotPromotePrefetchAcrossItsLoadingLimit)
+{
+	using EPriority = ESettingsResourcePriority;
+	EPriority Prefetch = EPriority::PREFETCH;
+	EPriority Visible = EPriority::VISIBLE;
+	std::list<EPriority *> Usage{&Visible, &Prefetch};
+	std::vector<EPriority *> vSnapshot, vAttempted, vAccepted;
+	SettingsVisitSkinLoadRequests(QmSkinUsageSnapshot(Usage, vSnapshot),
+		[](const auto *pRequest) { return *pRequest; },
+		[&](const auto *pRequest) { return pRequest == &Prefetch; },
+		[&](auto *pRequest) {
+			vAttempted.push_back(pRequest);
+			Usage.remove(pRequest);
+			const auto Admission = SettingsSkinSourceAdmissionDecision({false, *pRequest, false, 2, 2, 4});
+			if(Admission.m_PromoteAllowed)
+				vAccepted.push_back(pRequest);
+		});
+	EXPECT_EQ(vAttempted, (std::vector<EPriority *>{&Prefetch, &Visible}));
+	EXPECT_EQ(vAccepted, (std::vector<EPriority *>{&Visible}));
+	EXPECT_TRUE(Usage.empty());
+}
+
+namespace
+{
+	struct SUploadItem
+	{
+		int m_Id;
+		CQmSkinUploads<SUploadItem>::SEntry m_Upload{};
+	};
+
+	bool ReadyForUpload(SUploadItem *) { return true; }
+	bool OutsideViewport(SUploadItem *) { return false; }
+}
+
+TEST(SettingsResourceJobsSkinPlan, FinishingPriorityWorkDefersBackgroundAndLeavesTheFallbackClosed)
+{
+	SUploadItem Visible{1}, Preload{2}, Builtin{3};
+	CQmSkinUploads<SUploadItem> Queue;
+	Queue.Add(&Visible);
+	Queue.Touch(&Visible, true);
+	Queue.Add(&Preload);
+	Queue.Touch(&Preload, false);
+	Queue.Add(&Builtin);
+	Queue.Signal().Post();
+	std::vector<int> vVisited;
+	const auto Visit = [&](SUploadItem *pItem, bool) {
+		vVisited.push_back(pItem->m_Id);
+		Queue.Remove(pItem);
+		return true;
+	};
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_FALSE(Queue.Visit(ReadyForUpload, OutsideViewport, Visit, [&] {
+		return SettingsSkinFinalizeShouldDeferBackgroundSweep(!vVisited.empty(), static_cast<int>(vVisited.size()), 2);
+	}));
+	EXPECT_EQ(vVisited, (std::vector<int>{1}));
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_TRUE(Queue.Visit(ReadyForUpload, OutsideViewport, Visit, [] { return false; }));
+	EXPECT_EQ(vVisited, (std::vector<int>{1, 2, 3}));
+	EXPECT_FALSE(Queue.Pending());
+}
+
+TEST(SettingsResourceJobsSkinPlan, PromotionDuringPublicationAvoidsDuplicateVisitAndRespectsBudgetStop)
+{
+	SUploadItem First{1}, Second{2}, Promoted{3}, Waiting{4};
+	CQmSkinUploads<SUploadItem> Queue;
+	for(auto *pItem : {&Second, &First, &Promoted, &Waiting})
+	{
+		Queue.Add(pItem);
+		Queue.Touch(pItem, pItem == &First || pItem == &Second);
+	}
+	std::vector<int> vVisited;
+	const auto Visit = [&](SUploadItem *pItem, bool Priority) {
+		vVisited.push_back(pItem->m_Id);
+		if(pItem == &First)
+			Queue.Touch(&Promoted, true);
+		if(Priority)
+			Queue.Remove(pItem);
+		return Priority;
+	};
+	Queue.Signal().Post();
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_FALSE(Queue.Visit(ReadyForUpload, OutsideViewport, Visit, [] { return false; }));
+	EXPECT_EQ(vVisited, (std::vector<int>{1, 2, 4}));
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_FALSE(Queue.Visit(ReadyForUpload, OutsideViewport, Visit, [] { return false; }));
+	EXPECT_EQ(vVisited, (std::vector<int>{1, 2, 4, 3, 4}));
 }
 
 TEST(SettingsResourceJobsSkinPlan, RequestBatchClassificationSurvivesVisitorChanges)

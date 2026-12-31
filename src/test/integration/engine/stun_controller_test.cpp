@@ -19,11 +19,16 @@ namespace
 			std::vector<unsigned char> m_vData;
 		};
 		int64_t m_Now = 100000;
+		unsigned m_ClockReads = 0;
 		unsigned m_RandomCalls = 0;
 		bool m_FailSend = false;
 		std::vector<CRequest> m_vRequests;
 
-		int64_t Now() override { return m_Now; }
+		int64_t Now() override
+		{
+			++m_ClockReads;
+			return m_Now;
+		}
 		int64_t Frequency() override { return 1000; }
 		void RandomFill(void *pData, unsigned Size) override
 		{
@@ -119,6 +124,8 @@ TEST_F(CStunControllerTest, UnconfiguredControllerDoesNotSendOrPublishAddress)
 	EXPECT_EQ(Status(), CONNECTIVITY::UNKNOWN);
 	EXPECT_EQ(Status(NETTYPE_IPV6), CONNECTIVITY::UNKNOWN);
 	EXPECT_TRUE(m_Operations.m_vRequests.empty());
+	EXPECT_EQ(m_Operations.m_ClockReads, 0u);
+	EXPECT_EQ(m_Operations.m_RandomCalls, 0u);
 }
 
 TEST_F(CStunControllerTest, RequestUsesProductionEncoderAndBorrowedSocket)
@@ -138,11 +145,70 @@ TEST_F(CStunControllerTest, SuccessPublishesAddressAndStopsAutomaticRetries)
 	Start();
 	auto Message = Response();
 	ASSERT_TRUE(Feed(m_Server4, Message));
+	const auto Reads = m_Operations.m_ClockReads;
 	ExpectAddress();
 	Advance(1000000);
 	EXPECT_EQ(m_Operations.m_vRequests.size(), 1U);
 	EXPECT_FALSE(Feed(m_Server4, Message));
 	ExpectAddress();
+	EXPECT_EQ(m_Operations.m_ClockReads, Reads);
+}
+
+TEST_F(CStunControllerTest, RefreshRejectsPreviousReplyBeforeTheNextSend)
+{
+	Start();
+	auto Previous = Response();
+	ASSERT_TRUE(Feed(m_Server4, Previous));
+	m_Stun.Refresh();
+	EXPECT_FALSE(Feed(m_Server4, Previous));
+	ExpectAddress();
+
+	m_Stun.Update();
+	ASSERT_EQ(m_Operations.m_vRequests.size(), 2u);
+	EXPECT_FALSE(Feed(m_Server4, Previous));
+	auto Current = Response(1);
+	ASSERT_TRUE(Feed(m_Server4, Current));
+	ExpectAddress();
+}
+
+TEST_F(CStunControllerTest, UnsentTransactionDoesNotConsumeTheNextAttempt)
+{
+	m_Operations.m_FailSend = true;
+	Start();
+	auto Unsent = Response();
+	EXPECT_FALSE(Feed(m_Server4, Unsent));
+	EXPECT_EQ(Status(), CONNECTIVITY::CHECKING);
+
+	m_Operations.m_FailSend = false;
+	Advance(1000);
+	ASSERT_EQ(m_Operations.m_vRequests.size(), 2u);
+	auto Current = Response(1);
+	ASSERT_TRUE(Feed(m_Server4, Current));
+	ExpectAddress();
+}
+
+TEST_F(CStunControllerTest, DualStackSharesOneClockSampleAndStopsWhenBothFamiliesComplete)
+{
+	m_Stun.FeedStunServer(m_Server4);
+	m_Stun.FeedStunServer(m_Server6);
+	const auto Reads = m_Operations.m_ClockReads;
+	m_Stun.Update();
+	EXPECT_EQ(m_Operations.m_ClockReads, Reads + 1);
+	ASSERT_EQ(m_Operations.m_vRequests.size(), 2u);
+	auto V6 = Response(0);
+	ASSERT_TRUE(Feed(m_Server6, V6));
+	Advance(999);
+	ASSERT_EQ(m_Operations.m_vRequests.size(), 2u);
+	Advance(1);
+	ASSERT_EQ(m_Operations.m_vRequests.size(), 3u);
+	EXPECT_EQ(m_Operations.m_vRequests.back().m_Address, m_Server4);
+	auto V4 = Response(2);
+	ASSERT_TRUE(Feed(m_Server4, V4));
+
+	const auto Complete = m_Operations.m_ClockReads;
+	Advance(1000000);
+	EXPECT_EQ(m_Operations.m_ClockReads, Complete);
+	EXPECT_EQ(m_Operations.m_vRequests.size(), 3u);
 }
 
 TEST_F(CStunControllerTest, DifferentSourceAddressOrPortCannotChangeState)

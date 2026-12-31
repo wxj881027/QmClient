@@ -2,10 +2,13 @@
 
 #include "qmclient/background_image_load_job.h"
 #include "qmclient/background_map_load_job.h"
+#include "qmclient/map_image_stream.h"
 
+#include <base/bytes.h>
 #include <base/log.h>
 #include <base/math.h>
 #include <base/system.h>
+#include <base/thread.h>
 #include <base/windows.h>
 
 #include <engine/engine.h>
@@ -25,13 +28,13 @@
 #include <game/localization.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <exception>
 #include <limits>
 #include <memory>
 #include <string>
+#include <type_traits>
 
 #if defined(CONF_FAMILY_WINDOWS)
 #if !defined(WINVER) || WINVER < 0x0601
@@ -79,18 +82,22 @@ extern "C" {
 
 namespace
 {
+#if defined(CONF_VIDEORECORDER)
 	constexpr int MAX_BACKGROUND_VIDEO_DIMENSION = 4096;
 	constexpr int64_t MAX_BACKGROUND_VIDEO_PIXELS = (int64_t)MAX_BACKGROUND_VIDEO_DIMENSION * (int64_t)MAX_BACKGROUND_VIDEO_DIMENSION;
 	constexpr double MAX_BACKGROUND_VIDEO_FPS = 60.0;
-#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
-	constexpr size_t MAX_BACKGROUND_VIDEO_QUEUED_FRAMES = 3;
-#endif
 
 	double EffectiveBackgroundVideoFrameInterval(double VideoFrameInterval)
 	{
 		const int BackgroundVideoFps = std::clamp(g_Config.m_ClBackgroundVideoFps, 1, static_cast<int>(MAX_BACKGROUND_VIDEO_FPS));
 		return std::max(VideoFrameInterval, 1.0 / static_cast<double>(BackgroundVideoFps));
 	}
+
+	double VideoTime()
+	{
+		return static_cast<double>(time_get()) / static_cast<double>(time_freq());
+	}
+#endif
 
 	bool IsPngFileData(const uint8_t *pData, unsigned FileSize)
 	{
@@ -313,20 +320,6 @@ namespace
 	}
 #endif
 
-	bool ResizeBackgroundImageIfNeeded(CImageInfo &Image)
-	{
-		if(Image.m_Width <= MAX_BACKGROUND_IMAGE_DIMENSION && Image.m_Height <= MAX_BACKGROUND_IMAGE_DIMENSION)
-			return false;
-
-		const double Scale = std::min(
-			(double)MAX_BACKGROUND_IMAGE_DIMENSION / (double)Image.m_Width,
-			(double)MAX_BACKGROUND_IMAGE_DIMENSION / (double)Image.m_Height);
-		const int NewWidth = std::max(1, (int)std::floor((double)Image.m_Width * Scale));
-		const int NewHeight = std::max(1, (int)std::floor((double)Image.m_Height * Scale));
-		ResizeImage(Image, NewWidth, NewHeight);
-		return true;
-	}
-
 #if defined(CONF_FAMILY_WINDOWS)
 	void ReleaseWicObject(IUnknown *pObject)
 	{
@@ -334,7 +327,7 @@ namespace
 			pObject->Release();
 	}
 
-	bool LoadBackgroundWicImageData(const void *pData, unsigned DataSize, const char *pContextName, CImageInfo &Image)
+	bool LoadBackgroundWicImageData(const void *pData, unsigned DataSize, const char *pContextName, CImageInfo &Image, const IJob *pJob, bool *pDefer)
 	{
 		if(pData == nullptr || DataSize == 0)
 			return false;
@@ -358,25 +351,58 @@ namespace
 			Result = pDecoder->GetFrame(0, &pFrame);
 		if(SUCCEEDED(Result))
 			Result = pFrame->GetSize(&Width, &Height);
+		if(SUCCEEDED(Result) && (Width == 0 || Height == 0 || Width > std::numeric_limits<int>::max() / 4 || Height > std::numeric_limits<int>::max()))
+			Result = E_INVALIDARG;
+		if(SUCCEEDED(Result) && pDefer && BackgroundImageShouldLoadAsync(DataSize, Width, Height))
+		{
+			// 压缩率高的 TIFF 和 JPEG 从文件长度看不出解码成本，此时还没有分配像素。
+			*pDefer = true;
+			Result = E_ABORT;
+		}
 		if(SUCCEEDED(Result))
 			Result = pFactory->CreateFormatConverter(&pConverter);
 		if(SUCCEEDED(Result))
 			Result = pConverter->Initialize(pFrame, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom);
-		if(SUCCEEDED(Result))
+		const auto Cancelled = [pJob] { return pJob && pJob->State() == IJob::STATE_ABORTED; };
+		if(SUCCEEDED(Result) && pJob)
 		{
-			const size_t PixelSize = CImageInfo::PixelSize(CImageInfo::FORMAT_RGBA);
-			if(Width == 0 || Height == 0 || (size_t)Width > std::numeric_limits<size_t>::max() / (size_t)Height / PixelSize)
+			CImageInfo Source;
+			Source.m_Width = Width;
+			Source.m_Height = Height;
+			int NewWidth, NewHeight;
+			if(MapImageStream::ResizeDimensions(Source, MAX_BACKGROUND_IMAGE_DIMENSION, NewWidth, NewHeight))
 			{
-				Result = E_INVALIDARG;
+				pImageData = ResizeBackgroundRgbaRows(static_cast<int>(Width), static_cast<int>(Height), NewWidth, NewHeight,
+					[&](int Y, int Rows, int Stride, uint8_t *pRows) {
+						if(Cancelled())
+							return false;
+						const WICRect Rect = {0, Y, static_cast<int>(Width), Rows};
+						Result = pConverter->CopyPixels(&Rect, Stride, Rows * Stride, pRows);
+						return SUCCEEDED(Result) && !Cancelled();
+					});
+				if(pImageData)
+				{
+					Width = NewWidth;
+					Height = NewHeight;
+				}
+				else if(FAILED(Result) && !Cancelled())
+				{
+					// 个别解码器不支持分区读，保留原来的整图回退。
+					Result = S_OK;
+				}
+				else
+					Result = E_OUTOFMEMORY;
 			}
+		}
+		if(SUCCEEDED(Result) && !pImageData && !Cancelled())
+		{
+			const uint64_t ImageSize = static_cast<uint64_t>(Width) * Height * 4;
+			if(ImageSize > std::numeric_limits<UINT>::max())
+				Result = E_INVALIDARG;
 			else
 			{
-				const size_t ImageSize = (size_t)Width * (size_t)Height * PixelSize;
-				pImageData = static_cast<uint8_t *>(malloc(ImageSize));
-				if(pImageData == nullptr)
-					Result = E_OUTOFMEMORY;
-				else
-					Result = pConverter->CopyPixels(nullptr, Width * (UINT)PixelSize, (UINT)ImageSize, pImageData);
+				pImageData = static_cast<uint8_t *>(malloc(static_cast<size_t>(ImageSize)));
+				Result = pImageData ? pConverter->CopyPixels(nullptr, Width * 4, static_cast<UINT>(ImageSize), pImageData) : E_OUTOFMEMORY;
 			}
 		}
 
@@ -386,6 +412,11 @@ namespace
 		ReleaseWicObject(pStream);
 		ReleaseWicObject(pFactory);
 
+		if(Cancelled() || (pDefer && *pDefer))
+		{
+			free(pImageData);
+			return false;
+		}
 		if(FAILED(Result))
 		{
 			log_warn("background/image", "Could not decode image with WIC '%s': error=0x%08x text='%s' data_size=%u width=%u height=%u",
@@ -406,7 +437,8 @@ namespace
 		return true;
 	}
 
-	bool CopyMediaFoundationRgb32ToRgba(const uint8_t *pSourceData, ptrdiff_t SourceStride, int Width, int Height, std::vector<uint8_t> &vDest)
+#if defined(CONF_VIDEORECORDER)
+	bool CopyMediaFoundationRgb32ToRgba(const uint8_t *pSourceData, ptrdiff_t SourceStride, int Width, int Height, std::vector<uint8_t> &vDest, const CBackgroundVideoPlayback &Playback)
 	{
 		if(pSourceData == nullptr || Width <= 0 || Height <= 0 || SourceStride == 0)
 			return false;
@@ -422,6 +454,8 @@ namespace
 
 		for(int y = 0; y < Height; ++y)
 		{
+			if((y % 32) == 0 && Playback.Stopped())
+				return false;
 			const uint8_t *pSrc = pSourceData + (ptrdiff_t)y * SourceStride;
 			uint32_t *pDst = reinterpret_cast<uint32_t *>(vDest.data() + (size_t)y * (size_t)Width * 4);
 			for(int x = 0; x < Width; ++x)
@@ -434,6 +468,7 @@ namespace
 		}
 		return true;
 	}
+#endif
 #endif
 
 #if defined(CONF_VIDEORECORDER)
@@ -571,7 +606,7 @@ namespace
 #endif
 }
 
-bool LoadBackgroundImageData(const void *pData, unsigned DataSize, const char *pContextName, CImageInfo &Image)
+static bool DecodeBackgroundImage(const void *pData, unsigned DataSize, const char *pContextName, CImageInfo &Image, [[maybe_unused]] const IJob *pJob, [[maybe_unused]] bool *pDefer)
 {
 	if(pData == nullptr || DataSize == 0)
 		return false;
@@ -583,7 +618,7 @@ bool LoadBackgroundImageData(const void *pData, unsigned DataSize, const char *p
 		return CImageLoader::LoadWebP(pData, DataSize, pContextName, Image);
 #if defined(CONF_FAMILY_WINDOWS)
 	if(IsJpegFileData(pImageData, DataSize) || IsBmpFileData(pImageData, DataSize) || IsTiffFileData(pImageData, DataSize) || IsGifFileData(pImageData, DataSize))
-		return LoadBackgroundWicImageData(pData, DataSize, pContextName, Image);
+		return LoadBackgroundWicImageData(pData, DataSize, pContextName, Image, pJob, pDefer);
 #endif
 #if defined(CONF_VIDEORECORDER)
 	AVCodecID CodecId = FfmpegImageCodecIdFromData(pImageData, DataSize);
@@ -598,19 +633,57 @@ bool LoadBackgroundImageData(const void *pData, unsigned DataSize, const char *p
 	return false;
 }
 
-bool LoadBackgroundImageFile(IStorage *pStorage, const char *pPath, CImageInfo &Image)
+bool LoadBackgroundImageData(const void *pData, unsigned DataSize, const char *pContextName, CImageInfo &Image)
 {
-	if(pStorage == nullptr || pPath == nullptr || pPath[0] == '\0')
+	// 主题图标有独立的缩放目标，必须保留原始尺寸供其直接采样。
+	return DecodeBackgroundImage(pData, DataSize, pContextName, Image, nullptr, nullptr);
+}
+
+bool LoadBackgroundImageFile(IStorage *pStorage, const char *pPath, CImageInfo &Image, const IJob *pJob, bool *pDefer)
+{
+	if(pDefer)
+		*pDefer = false;
+	if(!pStorage || !pPath || !pPath[0])
 		return false;
 
-	void *pFileData = nullptr;
-	unsigned FileSize = 0;
-	if(!pStorage->ReadFile(pPath, IStorage::TYPE_ALL, &pFileData, &FileSize))
-		return false;
+	const auto Cancelled = [pJob] { return pJob && pJob->State() == IJob::STATE_ABORTED; };
+	{
+		const std::unique_ptr<std::remove_pointer_t<IOHANDLE>, decltype(&io_close)> pFile(pStorage->OpenFile(pPath, IOFLAG_READ, IStorage::TYPE_ALL), io_close);
+		if(!pFile)
+			return false;
+		const int64_t Size = io_length(pFile.get());
+		if(Size <= 0 || Size > std::numeric_limits<unsigned>::max() || Cancelled())
+			return false;
+		const unsigned FileSize = static_cast<unsigned>(Size);
+		const std::unique_ptr<uint8_t, decltype(&free)> pBytes(static_cast<uint8_t *>(malloc(FileSize)), free);
+		if(!pBytes)
+			return false;
+		for(unsigned Offset = 0; Offset < FileSize;)
+		{
+			const unsigned Count = std::min(FileSize - Offset, 1024u * 1024u);
+			if(Cancelled() || io_read(pFile.get(), pBytes.get() + Offset, Count) != Count)
+				return false;
+			Offset += Count;
+		}
+		if(Cancelled() || !DecodeBackgroundImage(pBytes.get(), FileSize, pPath, Image, pJob, pDefer))
+			return false;
+	}
 
-	const bool Loaded = LoadBackgroundImageData(pFileData, FileSize, pPath, Image);
-	free(pFileData);
-	return Loaded;
+	// 先释放压缩文件。已经在解码过程中完成缩放的图像无需再次采样。
+	if(Cancelled() || !Image.m_pData || !Image.m_Width || !Image.m_Height ||
+		Image.m_Width > std::numeric_limits<int>::max() || Image.m_Height > std::numeric_limits<int>::max())
+		return false;
+	int Width, Height;
+	if(MapImageStream::ResizeDimensions(Image, MAX_BACKGROUND_IMAGE_DIMENSION, Width, Height))
+	{
+		if(pJob)
+			MapImageStream::Resize(*pJob, Image, Width, Height);
+		else
+			ResizeImage(Image, Width, Height);
+		if(Image.m_Width != static_cast<size_t>(Width) || Image.m_Height != static_cast<size_t>(Height))
+			return false;
+	}
+	return !Cancelled() && Image.m_pData;
 }
 
 CBackground::CBackground(ERenderType MapType, bool OnlineOnly) :
@@ -647,19 +720,23 @@ void CBackground::ClearImageBackground(bool UnloadTexture)
 		Graphics()->UnloadTexture(&m_BackgroundTexture);
 	m_BackgroundTexture.Invalidate();
 	m_ImageBackground = false;
+	CancelImageBackgroundLoad();
 }
 
 bool CBackground::BackgroundImageShouldLoadAsync(IStorage *pStorage, const char *pPath) const
 {
 	if(pStorage == nullptr || pPath == nullptr)
 		return false;
-	int64_t FileSize = 0;
-	if(IOHANDLE File = pStorage->OpenFile(pPath, IOFLAG_READ, IStorage::TYPE_ALL))
-	{
-		FileSize = io_length(File);
-		io_close(File);
-	}
-	return ::BackgroundImageShouldLoadAsync(FileSize);
+	IOHANDLE File = pStorage->OpenFile(pPath, IOFLAG_READ, IStorage::TYPE_ALL);
+	if(!File)
+		return false;
+	const int64_t Size = io_length(File);
+	uint8_t aHeader[24];
+	const unsigned Read = ::BackgroundImageShouldLoadAsync(Size) ? 0 : io_read(File, aHeader, sizeof(aHeader));
+	io_close(File);
+	if(Read == sizeof(aHeader) && IsPngFileData(aHeader, Read))
+		return ::BackgroundImageShouldLoadAsync(Size, bytes_be_to_uint(aHeader + 16), bytes_be_to_uint(aHeader + 20));
+	return ::BackgroundImageShouldLoadAsync(Size);
 }
 
 bool CBackground::LoadImageBackground(const char *pPath)
@@ -669,16 +746,20 @@ bool CBackground::LoadImageBackground(const char *pPath)
 	ClearVideoBackground();
 	ClearImageBackground();
 	CImageInfo Image;
-	if(!LoadBackgroundImageFile(Storage(), pPath, Image))
-		return false;
+	bool Defer;
+	if(!LoadBackgroundImageFile(Storage(), pPath, Image, nullptr, &Defer))
+	{
+		Image.Free();
+		return Defer && BeginImageBackgroundLoad(pPath);
+	}
 
-	ResizeBackgroundImageIfNeeded(Image);
 	m_BackgroundTexture = Graphics()->LoadTextureRawMove(Image, IGraphics::TEXLOAD_NO_MIPMAPS, pPath);
-	if(m_BackgroundTexture.IsNullTexture())
+	if(!m_BackgroundTexture.IsValid() || m_BackgroundTexture.IsNullTexture())
 	{
 		m_BackgroundTexture.Invalidate();
 		return false;
 	}
+	str_copy(m_aImagePath, pPath);
 	m_ImageBackground = true;
 	m_Loaded = true;
 	return true;
@@ -689,15 +770,14 @@ bool CBackground::BeginImageBackgroundLoad(const char *pPath)
 	// 大图走 worker 解码，主线程不冻结；实际纹理在 AdvanceImageBackgroundLoad 中上传。
 	try
 	{
-		CancelImageBackgroundLoad();
-		ClearVideoBackground();
-		ClearImageBackground();
 		auto pJob = std::make_shared<CBackgroundImageLoadJob>(Storage(), pPath);
-		std::string Path = pPath;
 		if(!Engine()->TryAddJob(pJob))
 			return false;
+		ClearVideoBackground();
+		ClearImageBackground();
+		m_Loaded = false;
 		m_pBackgroundImageLoadJob = std::move(pJob);
-		str_copy(m_aMapName, Path.c_str());
+		m_ImageUploadRetries = 0;
 		return true;
 	}
 	catch(const std::bad_alloc &)
@@ -726,21 +806,31 @@ bool CBackground::AdvanceImageBackgroundLoad()
 	const IJob::EJobState State = m_pBackgroundImageLoadJob->State();
 	if(State == IJob::STATE_QUEUED || State == IJob::STATE_RUNNING)
 		return false;
-	const auto pJob = std::move(m_pBackgroundImageLoadJob);
-	m_pBackgroundImageLoadJob.reset();
+	auto pJob = std::move(m_pBackgroundImageLoadJob);
 	if(State != IJob::STATE_DONE || !pJob->Succeeded())
 	{
-		log_error("background/image", "Could not load image background '%s'.", m_aMapName);
+		log_error("background/image", "Could not load image background '%s'.", pJob->Path().c_str());
 		return true;
 	}
-	CImageInfo Image = pJob->TakeImage();
-	m_BackgroundTexture = Graphics()->LoadTextureRawMove(Image, IGraphics::TEXLOAD_NO_MIPMAPS, pJob->Path().c_str());
-	if(m_BackgroundTexture.IsNullTexture())
+
+	SGraphicsUploadRelease Release{};
+	if(!Graphics()->TryLoadTextureRawMoveOwned(pJob->Image(), IGraphics::TEXLOAD_NO_MIPMAPS, pJob->Path().c_str(), Release, m_BackgroundTexture))
+	{
+		// 命令未接管时保留原图，持续拒绝或旧后端不支持时再走原有上传入口。
+		if(++m_ImageUploadRetries <= 2)
+		{
+			m_pBackgroundImageLoadJob = std::move(pJob);
+			return false;
+		}
+		m_BackgroundTexture = Graphics()->LoadTextureRawMove(pJob->Image(), IGraphics::TEXLOAD_NO_MIPMAPS, pJob->Path().c_str());
+	}
+	if(!m_BackgroundTexture.IsValid() || m_BackgroundTexture.IsNullTexture())
 	{
 		m_BackgroundTexture.Invalidate();
-		log_error("background/image", "Could not upload image background '%s'.", m_aMapName);
+		log_error("background/image", "Could not upload image background '%s'.", pJob->Path().c_str());
 		return true;
 	}
+	str_copy(m_aImagePath, pJob->Path().c_str());
 	m_ImageBackground = true;
 	m_Loaded = true;
 	return true;
@@ -748,46 +838,51 @@ bool CBackground::AdvanceImageBackgroundLoad()
 
 void CBackground::ClearVideoBackground(bool UnloadTexture)
 {
-#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
-	// 解码和循环播放仍会访问尺寸与时间字段，先唤醒并回收线程再重置。
-	StopMediaFoundationVideoThread();
-#endif
 #if defined(CONF_VIDEORECORDER)
+	// 先请求中断取包并唤醒等待空槽或暂停的线程，退出后才能释放解码器和像素。
+	m_VideoPlayback.Stop();
+	if(m_pVideoThread)
+	{
+		thread_wait(m_pVideoThread);
+		m_pVideoThread = nullptr;
+	}
+	m_VideoPlayback.ReleaseAfterJoin();
 	if(m_pVideoPacket != nullptr)
 		av_packet_free(&m_pVideoPacket);
 	if(m_pVideoFrame != nullptr)
 		av_frame_free(&m_pVideoFrame);
-	if(m_pVideoRgbaFrame != nullptr)
-		av_frame_free(&m_pVideoRgbaFrame);
 	if(m_pVideoSwsContext != nullptr)
+	{
 		sws_freeContext(m_pVideoSwsContext);
+		m_pVideoSwsContext = nullptr;
+	}
 	if(m_pVideoCodecContext != nullptr)
 		avcodec_free_context(&m_pVideoCodecContext);
 	if(m_pVideoFormatContext != nullptr)
 		avformat_close_input(&m_pVideoFormatContext);
 	if(m_pVideoIoContext != nullptr)
+	{
+		// 自定义 AVIO 的缓冲可能被 FFmpeg 替换，关闭输入后释放当前指针。
+		av_freep(&m_pVideoIoContext->buffer);
 		avio_context_free(&m_pVideoIoContext);
+	}
 	if(m_VideoFile != nullptr)
 		io_close(m_VideoFile);
 
 	m_VideoStreamIndex = -1;
 	m_VideoFile = nullptr;
-	m_VideoStartTime = 0;
+	m_VideoDraining = false;
+	m_VideoTimeline = {};
 	m_VideoDuration = 0.0;
-	m_VideoLastFrameTime = -1.0;
 	m_VideoFrameInterval = 1.0 / 30.0;
-	m_VideoLastUploadTime = 0;
 	m_VideoWidth = 0;
 	m_VideoHeight = 0;
-	m_vVideoFrameBuffer.clear();
+	m_VideoFrameBuffer = {};
 #endif
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
 	if(m_pMfSourceReader != nullptr)
 		m_pMfSourceReader->Release();
 	m_pMfSourceReader = nullptr;
-	m_vMfVideoQueuedFrames.clear();
-	m_vMfVideoFreeFrameBuffers.clear();
-	m_MfVideoLastUploadTime = 0;
 	m_MfVideoBackground = false;
 	if(m_MfStarted)
 	{
@@ -848,6 +943,16 @@ bool CBackground::LoadMediaFoundationVideoBackground(const char *pPath)
 		return false;
 	}
 
+	// 这里仅消费第一路视频。取消选择其余流，避免读取器为未消费的样本持续缓存。
+	Result = m_pMfSourceReader->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS, FALSE);
+	if(SUCCEEDED(Result))
+		Result = m_pMfSourceReader->SetStreamSelection(MF_SOURCE_READER_FIRST_VIDEO_STREAM, TRUE);
+	if(FAILED(Result))
+	{
+		log_warn("background/video-mf", "Could not select the video stream for '%s': error=0x%08x", pPath, (unsigned)Result);
+		return false;
+	}
+
 	IMFMediaType *pMediaType = nullptr;
 	Result = MFCreateMediaType(&pMediaType);
 	if(SUCCEEDED(Result))
@@ -900,7 +1005,7 @@ bool CBackground::LoadMediaFoundationVideoBackground(const char *pPath)
 
 	if(FrameRateNum > 0 && FrameRateDen > 0)
 		m_VideoFrameInterval = (double)FrameRateDen / (double)FrameRateNum;
-	m_VideoFrameInterval = std::clamp(m_VideoFrameInterval, 1.0 / MAX_BACKGROUND_VIDEO_FPS, 1.0);
+	m_VideoFrameInterval = std::clamp(m_VideoFrameInterval, 1.0 / 240.0, 1.0);
 
 	PROPVARIANT Duration;
 	PropVariantInit(&Duration);
@@ -908,12 +1013,11 @@ bool CBackground::LoadMediaFoundationVideoBackground(const char *pPath)
 		m_VideoDuration = (double)Duration.uhVal.QuadPart / 10000000.0;
 	PropVariantClear(&Duration);
 
-	m_vVideoFrameBuffer.resize((size_t)m_VideoWidth * (size_t)m_VideoHeight * 4);
-	m_VideoStartTime = time_get();
-	m_VideoLastFrameTime = -m_VideoFrameInterval;
-
-	const bool DecodedFirstFrame = DecodeNextMediaFoundationVideoFrame(0.0, m_vVideoFrameBuffer);
-	const bool UploadedFirstFrame = DecodedFirstFrame && UploadVideoFrame();
+	auto &vFirstFrame = m_VideoFrameBuffer.ForDecode();
+	vFirstFrame.resize((size_t)m_VideoWidth * (size_t)m_VideoHeight * 4);
+	m_VideoPlayback.Start(m_VideoFrameInterval);
+	const bool DecodedFirstFrame = DecodeNextMediaFoundationVideoFrame(m_VideoFrameInterval, vFirstFrame);
+	const bool UploadedFirstFrame = DecodedFirstFrame && UploadVideoFrame(m_VideoFrameBuffer);
 	if(!DecodedFirstFrame || !UploadedFirstFrame)
 	{
 		log_warn("background/video-mf", "Could not decode first frame of '%s': decoded=%d uploaded=%d width=%d height=%d duration=%.3f frame_interval=%.6f full_path='%s'",
@@ -928,28 +1032,8 @@ bool CBackground::LoadMediaFoundationVideoBackground(const char *pPath)
 		return false;
 	}
 
-	{
-		const std::lock_guard<std::mutex> Lock(m_MfVideoFrameMutex);
-		m_vMfVideoQueuedFrames.clear();
-		m_vMfVideoFreeFrameBuffers.clear();
-		m_MfVideoLastUploadTime = time_get();
-	}
-	m_MfVideoPlayback.Start(EffectiveBackgroundVideoFrameInterval(m_VideoFrameInterval));
-	m_MfVideoThreadRunning = true;
-	try
-	{
-		m_MfVideoThread = std::thread(&CBackground::MediaFoundationVideoThreadFunc, this);
-	}
-	catch(const std::exception &Error)
-	{
-		m_MfVideoThreadRunning = false;
-		log_warn("background/video-mf", "Could not start video background decoder: %s", Error.what());
-		return false;
-	}
-
 	m_MfVideoBackground = true;
-	m_VideoBackground = true;
-	m_Loaded = true;
+	StartVideoThread();
 	log_info("background/video-mf", "Loaded video background '%s': full_path='%s' size=%dx%d duration=%.3f frame_interval=%.6f file_size=%lld",
 		pPath,
 		aFullPath,
@@ -963,6 +1047,7 @@ bool CBackground::LoadMediaFoundationVideoBackground(const char *pPath)
 #endif
 
 bool CBackground::LoadVideoBackground(const char *pPath)
+try
 {
 	ClearImageBackground();
 	ClearVideoBackground();
@@ -1010,6 +1095,11 @@ bool CBackground::LoadVideoBackground(const char *pPath)
 	}
 	m_pVideoFormatContext->pb = m_pVideoIoContext;
 	m_pVideoFormatContext->flags |= AVFMT_FLAG_CUSTOM_IO;
+	m_VideoPlayback.Start(m_VideoFrameInterval);
+	m_pVideoFormatContext->interrupt_callback.callback = [](void *pOpaque) -> int {
+		return static_cast<CBackgroundVideoPlayback *>(pOpaque)->Stopped() ? 1 : 0;
+	};
+	m_pVideoFormatContext->interrupt_callback.opaque = &m_VideoPlayback;
 
 	const AVInputFormat *pInputFormat = FfmpegInputFormatFromName(pPath);
 	const int OpenResult = avformat_open_input(&m_pVideoFormatContext, nullptr, const_cast<AVInputFormat *>(pInputFormat), nullptr);
@@ -1067,6 +1157,11 @@ bool CBackground::LoadVideoBackground(const char *pPath)
 		return false;
 	}
 
+	for(unsigned i = 0; i < m_pVideoFormatContext->nb_streams; ++i)
+	{
+		if(static_cast<int>(i) != m_VideoStreamIndex && m_pVideoFormatContext->streams[i])
+			m_pVideoFormatContext->streams[i]->discard = AVDISCARD_ALL;
+	}
 	AVStream *pVideoStream = m_pVideoFormatContext->streams[m_VideoStreamIndex];
 	const AVCodec *pCodec = avcodec_find_decoder(pVideoStream->codecpar->codec_id);
 	if(pCodec == nullptr)
@@ -1083,6 +1178,8 @@ bool CBackground::LoadVideoBackground(const char *pPath)
 
 	m_pVideoCodecContext = avcodec_alloc_context3(pCodec);
 	const int ParamsResult = m_pVideoCodecContext != nullptr ? avcodec_parameters_to_context(m_pVideoCodecContext, pVideoStream->codecpar) : AVERROR(ENOMEM);
+	if(ParamsResult >= 0)
+		m_pVideoCodecContext->pkt_timebase = pVideoStream->time_base;
 	const int CodecOpenResult = ParamsResult >= 0 ? avcodec_open2(m_pVideoCodecContext, pCodec, nullptr) : AVERROR(EINVAL);
 	if(m_pVideoCodecContext == nullptr || ParamsResult < 0 || CodecOpenResult < 0)
 	{
@@ -1109,44 +1206,16 @@ bool CBackground::LoadVideoBackground(const char *pPath)
 	}
 
 	m_pVideoFrame = av_frame_alloc();
-	m_pVideoRgbaFrame = av_frame_alloc();
 	m_pVideoPacket = av_packet_alloc();
-	if(m_pVideoFrame == nullptr || m_pVideoRgbaFrame == nullptr || m_pVideoPacket == nullptr)
+	if(m_pVideoFrame == nullptr || m_pVideoPacket == nullptr)
 	{
 		log_warn("background/video", "Could not allocate video frame buffers for '%s'", pPath);
 		ClearVideoBackground();
 		return false;
 	}
 
-	m_vVideoFrameBuffer.resize((size_t)m_VideoWidth * (size_t)m_VideoHeight * 4);
-	const int FillResult = av_image_fill_arrays(m_pVideoRgbaFrame->data, m_pVideoRgbaFrame->linesize, m_vVideoFrameBuffer.data(), AV_PIX_FMT_RGBA, m_VideoWidth, m_VideoHeight, 1);
-	if(FillResult < 0)
-	{
-		char aFillError[AV_ERROR_MAX_STRING_SIZE];
-		log_warn("background/video", "Could not bind video frame buffer for '%s': fill=%s width=%d height=%d buffer_size=%zu",
-			pPath,
-			FfmpegErrorText(FillResult, aFillError, sizeof(aFillError)),
-			m_VideoWidth,
-			m_VideoHeight,
-			m_vVideoFrameBuffer.size());
-		ClearVideoBackground();
-		return false;
-	}
-
-	m_pVideoSwsContext = sws_getContext(
-		m_VideoWidth, m_VideoHeight, m_pVideoCodecContext->pix_fmt,
-		m_VideoWidth, m_VideoHeight, AV_PIX_FMT_RGBA,
-		SWS_BILINEAR, nullptr, nullptr, nullptr);
-	if(m_pVideoSwsContext == nullptr)
-	{
-		log_warn("background/video", "Could not create video scaler for '%s': width=%d height=%d pix_fmt=%d",
-			pPath,
-			m_VideoWidth,
-			m_VideoHeight,
-			m_pVideoCodecContext != nullptr ? m_pVideoCodecContext->pix_fmt : AV_PIX_FMT_NONE);
-		ClearVideoBackground();
-		return false;
-	}
+	auto &vFirstFrame = m_VideoFrameBuffer.ForDecode();
+	vFirstFrame.resize((size_t)m_VideoWidth * (size_t)m_VideoHeight * 4);
 
 	AVRational FrameRate = av_guess_frame_rate(m_pVideoFormatContext, pVideoStream, nullptr);
 	if(FrameRate.num > 0 && FrameRate.den > 0)
@@ -1157,13 +1226,9 @@ bool CBackground::LoadVideoBackground(const char *pPath)
 
 	if(m_pVideoFormatContext->duration > 0)
 		m_VideoDuration = (double)m_pVideoFormatContext->duration / (double)AV_TIME_BASE;
-	m_VideoStartTime = time_get();
-	m_VideoLastFrameTime = -m_VideoFrameInterval;
 
-	const bool DecodedFirstFrame = DecodeNextVideoFrame();
-	const bool UploadedFirstFrame = DecodedFirstFrame && UploadVideoFrame();
-	if(UploadedFirstFrame)
-		m_VideoLastUploadTime = time_get();
+	const bool DecodedFirstFrame = DecodeNextVideoFrame(m_VideoFrameInterval, vFirstFrame);
+	const bool UploadedFirstFrame = DecodedFirstFrame && UploadVideoFrame(m_VideoFrameBuffer);
 	if(!DecodedFirstFrame || !UploadedFirstFrame)
 	{
 		log_warn("background/video", "Could not decode first frame of '%s': decoded=%d uploaded=%d stream=%d codec=%d codec_name=%s width=%d height=%d pix_fmt=%d duration=%.3f frame_interval=%.6f",
@@ -1182,17 +1247,22 @@ bool CBackground::LoadVideoBackground(const char *pPath)
 		return false;
 	}
 
-	m_VideoBackground = true;
-	m_Loaded = true;
+	StartVideoThread();
 	return true;
 #else
 	(void)pPath;
 	return false;
 #endif
 }
+catch(const std::bad_alloc &)
+{
+	ClearVideoBackground();
+	log_warn("background/video", "Could not allocate video background '%s'.", pPath);
+	return false;
+}
 
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
-bool CBackground::DecodeNextMediaFoundationVideoFrame(double TargetFrameTime, std::vector<uint8_t> &vFrameBuffer)
+bool CBackground::DecodeNextMediaFoundationVideoFrame(double FrameInterval, std::vector<uint8_t> &vFrameBuffer)
 {
 	if(m_pMfSourceReader == nullptr || m_VideoWidth <= 0 || m_VideoHeight <= 0 || vFrameBuffer.empty())
 	{
@@ -1204,7 +1274,7 @@ bool CBackground::DecodeNextMediaFoundationVideoFrame(double TargetFrameTime, st
 		return false;
 	}
 
-	for(int Attempts = 0; Attempts < 16; ++Attempts)
+	for(int Attempts = 0; Attempts < 16 && !m_VideoPlayback.Stopped(); ++Attempts)
 	{
 		DWORD StreamIndex = 0;
 		DWORD StreamFlags = 0;
@@ -1230,10 +1300,15 @@ bool CBackground::DecodeNextMediaFoundationVideoFrame(double TargetFrameTime, st
 		if(pSample == nullptr)
 			continue;
 
-		const bool HasTimestamp = Timestamp >= 0;
-		const double SampleTime = HasTimestamp ? (double)Timestamp / 10000000.0 : TargetFrameTime;
-		if(HasTimestamp && SampleTime < TargetFrameTime && Attempts < 15)
+		if(m_VideoPlayback.Stopped())
 		{
+			ReleaseWicObject(pSample);
+			return false;
+		}
+		if(!m_VideoTimeline.Select(static_cast<double>(Timestamp) / 10000000.0, m_VideoFrameInterval, FrameInterval))
+		{
+			// 有效样本不消耗空读重试次数，低显示帧率下也按时间戳选帧。
+			Attempts = -1;
 			ReleaseWicObject(pSample);
 			continue;
 		}
@@ -1265,7 +1340,7 @@ bool CBackground::DecodeNextMediaFoundationVideoFrame(double TargetFrameTime, st
 			Result = pBuffer2D->Lock2D(&pSourceData, &SourceStride);
 			if(SUCCEEDED(Result))
 			{
-				if(!CopyMediaFoundationRgb32ToRgba(pSourceData, SourceStride, m_VideoWidth, m_VideoHeight, vFrameBuffer))
+				if(!CopyMediaFoundationRgb32ToRgba(pSourceData, SourceStride, m_VideoWidth, m_VideoHeight, vFrameBuffer, m_VideoPlayback))
 					Result = MF_E_BUFFERTOOSMALL;
 				pBuffer2D->Unlock2D();
 			}
@@ -1279,7 +1354,7 @@ bool CBackground::DecodeNextMediaFoundationVideoFrame(double TargetFrameTime, st
 				const size_t RequiredSize = (size_t)m_VideoWidth * (size_t)m_VideoHeight * 4;
 				if(CurrentLength >= RequiredSize)
 				{
-					if(!CopyMediaFoundationRgb32ToRgba(pSourceData, (ptrdiff_t)m_VideoWidth * 4, m_VideoWidth, m_VideoHeight, vFrameBuffer))
+					if(!CopyMediaFoundationRgb32ToRgba(pSourceData, (ptrdiff_t)m_VideoWidth * 4, m_VideoWidth, m_VideoHeight, vFrameBuffer, m_VideoPlayback))
 						Result = MF_E_BUFFERTOOSMALL;
 				}
 				else
@@ -1293,6 +1368,8 @@ bool CBackground::DecodeNextMediaFoundationVideoFrame(double TargetFrameTime, st
 		ReleaseWicObject(pBuffer2D);
 		ReleaseWicObject(pBuffer);
 		ReleaseWicObject(pSample);
+		if(m_VideoPlayback.Stopped())
+			return false;
 		if(FAILED(Result))
 		{
 			log_warn("background/video-mf", "Could not copy video sample: error=0x%08x text='%s' current_length=%lu max_length=%lu required=%zu size=%dx%d",
@@ -1305,11 +1382,11 @@ bool CBackground::DecodeNextMediaFoundationVideoFrame(double TargetFrameTime, st
 				m_VideoHeight);
 			return false;
 		}
-		m_VideoLastFrameTime = SampleTime;
 		return true;
 	}
 
-	log_warn("background/video-mf", "Could not read a video sample after retrying: width=%d height=%d", m_VideoWidth, m_VideoHeight);
+	if(!m_VideoPlayback.Stopped())
+		log_warn("background/video-mf", "Could not read a video sample after retrying: width=%d height=%d", m_VideoWidth, m_VideoHeight);
 	return false;
 }
 
@@ -1329,281 +1406,194 @@ bool CBackground::RestartMediaFoundationVideoBackground()
 		log_warn("background/video-mf", "Could not restart video background: error=0x%08x text='%s'", (unsigned)Result, windows_format_system_message(Result).c_str());
 		return false;
 	}
-	m_VideoStartTime = time_get();
-	m_VideoLastFrameTime = -m_VideoFrameInterval;
 	return true;
-}
-
-void CBackground::StopMediaFoundationVideoThread()
-{
-	m_MfVideoPlayback.Stop();
-	if(m_MfVideoThread.joinable())
-		m_MfVideoThread.join();
-	m_MfVideoThreadRunning = false;
-}
-
-void CBackground::MediaFoundationVideoThreadFunc()
-{
-	const size_t FrameBufferSize = (size_t)m_VideoWidth * (size_t)m_VideoHeight * 4;
-	double TargetFrameTime = 0.0;
-	int64_t LastProducedTime = 0;
-	double FrameInterval;
-	while(m_MfVideoPlayback.WaitForDecode(FrameInterval))
-	{
-		if(LastProducedTime != 0)
-		{
-			const double TimeSinceProduced = (double)(time_get() - LastProducedTime) / (double)time_freq();
-			if(TimeSinceProduced + FrameInterval * 0.25 < FrameInterval)
-			{
-				std::this_thread::sleep_for(std::chrono::milliseconds(1));
-				continue;
-			}
-		}
-
-		std::vector<uint8_t> vThreadFrameBuffer;
-		{
-			const std::lock_guard<std::mutex> Lock(m_MfVideoFrameMutex);
-			if(!m_vMfVideoFreeFrameBuffers.empty())
-			{
-				vThreadFrameBuffer = std::move(m_vMfVideoFreeFrameBuffers.back());
-				m_vMfVideoFreeFrameBuffers.pop_back();
-			}
-		}
-		if(vThreadFrameBuffer.size() != FrameBufferSize)
-			vThreadFrameBuffer.resize(FrameBufferSize);
-
-		if(!DecodeNextMediaFoundationVideoFrame(TargetFrameTime, vThreadFrameBuffer))
-		{
-			TargetFrameTime = 0.0;
-			if(!RestartMediaFoundationVideoBackground() || !DecodeNextMediaFoundationVideoFrame(TargetFrameTime, vThreadFrameBuffer))
-				break;
-		}
-		TargetFrameTime = m_VideoLastFrameTime + FrameInterval;
-		LastProducedTime = time_get();
-
-		{
-			const std::lock_guard<std::mutex> Lock(m_MfVideoFrameMutex);
-			while(m_vMfVideoQueuedFrames.size() >= MAX_BACKGROUND_VIDEO_QUEUED_FRAMES)
-			{
-				m_vMfVideoFreeFrameBuffers.push_back(std::move(m_vMfVideoQueuedFrames.front().m_vData));
-				m_vMfVideoQueuedFrames.pop_front();
-			}
-			m_vMfVideoQueuedFrames.push_back({std::move(vThreadFrameBuffer)});
-		}
-
-		std::this_thread::yield();
-	}
-	m_MfVideoThreadRunning = false;
 }
 #endif
 
 #if defined(CONF_VIDEORECORDER)
-bool CBackground::DecodeNextVideoFrame(bool StoreRgbaFrame)
+void CBackground::StartVideoThread()
 {
-	if(m_pVideoFormatContext == nullptr || m_pVideoCodecContext == nullptr || m_pVideoPacket == nullptr || m_pVideoFrame == nullptr || m_pVideoRgbaFrame == nullptr || m_pVideoSwsContext == nullptr)
+	m_VideoPlayback.Start(EffectiveBackgroundVideoFrameInterval(m_VideoFrameInterval), VideoTime());
+	m_VideoBackground = true;
+	m_Loaded = true;
+	m_pVideoThread = thread_try_init([](void *pUser) { static_cast<CBackground *>(pUser)->VideoThreadFunc(); }, this, "background-video");
+	if(!m_pVideoThread)
+		log_warn("background/video", "Using synchronous background decoder.");
+}
+
+void CBackground::VideoThreadFunc()
+{
+	double FrameInterval;
+	while(m_VideoPlayback.WaitForDecode(FrameInterval))
 	{
-		log_warn("background/video", "Cannot decode video frame: format=%d codec=%d packet=%d frame=%d rgba=%d sws=%d",
-			m_pVideoFormatContext != nullptr,
-			m_pVideoCodecContext != nullptr,
-			m_pVideoPacket != nullptr,
-			m_pVideoFrame != nullptr,
-			m_pVideoRgbaFrame != nullptr,
-			m_pVideoSwsContext != nullptr);
+		if(!PrepareVideoFrame(FrameInterval))
+			break;
+	}
+}
+
+bool CBackground::PrepareVideoFrame(double FrameInterval)
+{
+	try
+	{
+		return m_VideoPlayback.Prepare([&](std::vector<uint8_t> &vFrame, double &Delay) {
+			vFrame.resize(static_cast<size_t>(m_VideoWidth) * m_VideoHeight * 4);
+			auto Decode = [&] {
+#if defined(CONF_FAMILY_WINDOWS)
+				if(m_MfVideoBackground)
+					return DecodeNextMediaFoundationVideoFrame(FrameInterval, vFrame);
+#endif
+				return DecodeNextVideoFrame(FrameInterval, vFrame);
+			};
+			if(!Decode())
+			{
+				if(m_VideoPlayback.Stopped() || !RestartVideoBackground())
+					return false;
+				m_VideoTimeline.Restart(m_VideoDuration, m_VideoFrameInterval);
+				if(!Decode())
+					return false;
+			}
+			Delay = m_VideoTimeline.Delay();
+			return true;
+		});
+	}
+	catch(const std::exception &Error)
+	{
+		log_warn("background/video", "Could not prepare background video frame: %s", Error.what());
 		return false;
 	}
+}
 
-	int ReadAttempts = 0;
-	while(true)
+bool CBackground::DecodeNextVideoFrame(double FrameInterval, std::vector<uint8_t> &vFrameBuffer)
+{
+	while(!m_VideoPlayback.Stopped())
 	{
-		const int ReadResult = av_read_frame(m_pVideoFormatContext, m_pVideoPacket);
-		++ReadAttempts;
-		if(ReadResult < 0)
+		// 先收完上个包的输出，再喂下个包。文件结束只发送一次空包，收完延迟帧才循环。
+		const int Receive = avcodec_receive_frame(m_pVideoCodecContext, m_pVideoFrame);
+		if(Receive == AVERROR_EOF)
+			return false;
+		if(Receive == AVERROR(EAGAIN))
 		{
-			const int FlushResult = avcodec_send_packet(m_pVideoCodecContext, nullptr);
-			if(FlushResult < 0)
-			{
-				char aReadError[AV_ERROR_MAX_STRING_SIZE];
-				char aFlushError[AV_ERROR_MAX_STRING_SIZE];
-				log_warn("background/video", "Could not flush video decoder: read=%s flush=%s attempts=%d stream=%d",
-					FfmpegErrorText(ReadResult, aReadError, sizeof(aReadError)),
-					FfmpegErrorText(FlushResult, aFlushError, sizeof(aFlushError)),
-					ReadAttempts,
-					m_VideoStreamIndex);
+			if(m_VideoDraining)
 				return false;
-			}
-		}
-		else if(m_pVideoPacket->stream_index != m_VideoStreamIndex)
-		{
-			av_packet_unref(m_pVideoPacket);
-			continue;
-		}
-		else
-		{
-			const int SendResult = avcodec_send_packet(m_pVideoCodecContext, m_pVideoPacket);
-			if(SendResult < 0)
+			const int Read = av_read_frame(m_pVideoFormatContext, m_pVideoPacket);
+			if(Read < 0)
 			{
-				char aSendError[AV_ERROR_MAX_STRING_SIZE];
-				log_warn("background/video", "Could not send video packet: send=%s attempts=%d packet_stream=%d target_stream=%d packet_size=%d",
-					FfmpegErrorText(SendResult, aSendError, sizeof(aSendError)),
-					ReadAttempts,
-					m_pVideoPacket->stream_index,
-					m_VideoStreamIndex,
-					m_pVideoPacket->size);
+				if(Read != AVERROR_EOF || m_VideoPlayback.Stopped())
+					return false;
+				m_VideoDraining = true;
+			}
+			else if(m_pVideoPacket->stream_index != m_VideoStreamIndex)
+			{
 				av_packet_unref(m_pVideoPacket);
-				return false;
+				continue;
 			}
+			const int Send = avcodec_send_packet(m_pVideoCodecContext, m_VideoDraining ? nullptr : m_pVideoPacket);
 			av_packet_unref(m_pVideoPacket);
-		}
-
-		const int ReceiveResult = avcodec_receive_frame(m_pVideoCodecContext, m_pVideoFrame);
-		if(ReceiveResult == AVERROR(EAGAIN))
-		{
-			if(ReadResult < 0)
+			if(Send < 0)
 			{
-				char aReadError[AV_ERROR_MAX_STRING_SIZE];
-				log_warn("background/video", "Video decoder needs more input after EOF: read=%s attempts=%d stream=%d",
-					FfmpegErrorText(ReadResult, aReadError, sizeof(aReadError)),
-					ReadAttempts,
-					m_VideoStreamIndex);
+				char aError[AV_ERROR_MAX_STRING_SIZE];
+				log_warn("background/video", "Could not send video packet: %s", FfmpegErrorText(Send, aError, sizeof(aError)));
 				return false;
 			}
 			continue;
 		}
-		if(ReceiveResult < 0)
+		if(Receive < 0)
 		{
-			char aReceiveError[AV_ERROR_MAX_STRING_SIZE];
-			log_warn("background/video", "Could not receive video frame: receive=%s attempts=%d stream=%d width=%d height=%d pix_fmt=%d",
-				FfmpegErrorText(ReceiveResult, aReceiveError, sizeof(aReceiveError)),
-				ReadAttempts,
-				m_VideoStreamIndex,
-				m_VideoWidth,
-				m_VideoHeight,
-				m_pVideoCodecContext != nullptr ? m_pVideoCodecContext->pix_fmt : AV_PIX_FMT_NONE);
+			char aError[AV_ERROR_MAX_STRING_SIZE];
+			log_warn("background/video", "Could not receive video frame: %s", FfmpegErrorText(Receive, aError, sizeof(aError)));
 			return false;
 		}
 
-		if(!StoreRgbaFrame)
+		const int64_t Pts = m_pVideoFrame->best_effort_timestamp;
+		const double Timestamp = Pts == AV_NOPTS_VALUE ? -1.0 : static_cast<double>(Pts) * av_q2d(m_pVideoFormatContext->streams[m_VideoStreamIndex]->time_base);
+		if(!m_VideoTimeline.Select(Timestamp, m_VideoFrameInterval, FrameInterval))
 		{
 			av_frame_unref(m_pVideoFrame);
-			return true;
+			continue;
 		}
 
-		const int ScaleResult = sws_scale(m_pVideoSwsContext, m_pVideoFrame->data, m_pVideoFrame->linesize, 0, m_VideoHeight, m_pVideoRgbaFrame->data, m_pVideoRgbaFrame->linesize);
-		if(ScaleResult <= 0)
+		const int Width = m_pVideoFrame->width;
+		const int Height = m_pVideoFrame->height;
+		if(Width <= 0 || Height <= 0 || Width > MAX_BACKGROUND_VIDEO_DIMENSION || Height > MAX_BACKGROUND_VIDEO_DIMENSION ||
+			m_pVideoFrame->format == AV_PIX_FMT_NONE || m_VideoPlayback.Stopped())
 		{
-			log_warn("background/video", "Could not scale video frame: scale=%d attempts=%d frame=%dx%d frame_format=%d target=%dx%d",
-				ScaleResult,
-				ReadAttempts,
-				m_pVideoFrame->width,
-				m_pVideoFrame->height,
-				m_pVideoFrame->format,
-				m_VideoWidth,
-				m_VideoHeight);
 			av_frame_unref(m_pVideoFrame);
 			return false;
 		}
+		// 首帧才知道实际像素格式，后续格式变化时仍按原纹理尺寸输出。
+		m_pVideoSwsContext = sws_getCachedContext(m_pVideoSwsContext, Width, Height, static_cast<AVPixelFormat>(m_pVideoFrame->format),
+			m_VideoWidth, m_VideoHeight, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+		uint8_t *apPixels[4] = {vFrameBuffer.data()};
+		const int aStrides[4] = {m_VideoWidth * 4};
+		const int Rows = m_pVideoSwsContext ? sws_scale(m_pVideoSwsContext, m_pVideoFrame->data, m_pVideoFrame->linesize, 0, Height, apPixels, aStrides) : 0;
 		av_frame_unref(m_pVideoFrame);
-		return true;
+		if(Rows != m_VideoHeight)
+			log_warn("background/video", "Could not scale video frame: %d rows, expected %d", Rows, m_VideoHeight);
+		return Rows == m_VideoHeight;
 	}
+	return false;
 }
 
 bool CBackground::RestartVideoBackground()
 {
-	if(m_pVideoFormatContext == nullptr || m_pVideoCodecContext == nullptr)
-		return false;
+#if defined(CONF_FAMILY_WINDOWS)
+	if(m_MfVideoBackground)
+		return RestartMediaFoundationVideoBackground();
+#endif
 	if(av_seek_frame(m_pVideoFormatContext, m_VideoStreamIndex, 0, AVSEEK_FLAG_BACKWARD) < 0)
 		return false;
 	avcodec_flush_buffers(m_pVideoCodecContext);
-	m_VideoStartTime = time_get();
-	m_VideoLastFrameTime = -m_VideoFrameInterval;
-	m_VideoLastUploadTime = 0;
+	m_VideoDraining = false;
 	return true;
 }
 
-bool CBackground::UploadVideoFrame()
+bool CBackground::UploadVideoFrame(CBackgroundVideoFrame &Frame)
 {
-	if(m_VideoWidth <= 0 || m_VideoHeight <= 0 || m_vVideoFrameBuffer.empty())
+	if(m_VideoWidth <= 0 || m_VideoHeight <= 0 || Frame.Pixels().empty())
 		return false;
 
-	if(m_BackgroundTexture.IsValid())
-		return Graphics()->UpdateTexture(m_BackgroundTexture, 0, 0, (size_t)m_VideoWidth, (size_t)m_VideoHeight, m_vVideoFrameBuffer.data(), false);
+	const size_t Width = static_cast<size_t>(m_VideoWidth);
+	const size_t Height = static_cast<size_t>(m_VideoHeight);
+	if(Width > Frame.Pixels().size() / 4 / Height)
+		return false;
+	return Frame.Upload([&](std::span<uint8_t> Pixels, SGraphicsUploadRelease &Release) {
+		if(m_BackgroundTexture.IsValid() && Graphics()->IsTextureHandleAllocated(m_BackgroundTexture))
+		{
+			if(Graphics()->TryUpdateTextureBorrowed(m_BackgroundTexture, 0, 0, Width, Height, Pixels, Release))
+				return true;
+			return Graphics()->UpdateTexture(m_BackgroundTexture, 0, 0, Width, Height, Pixels.data(), false);
+		}
 
-	CImageInfo Image;
-	Image.m_Width = (size_t)m_VideoWidth;
-	Image.m_Height = (size_t)m_VideoHeight;
-	Image.m_Format = CImageInfo::FORMAT_RGBA;
-	Image.m_pData = m_vVideoFrameBuffer.data();
-	m_BackgroundTexture = Graphics()->LoadTextureRaw(Image, IGraphics::TEXLOAD_NO_MIPMAPS, "background-video");
-	return m_BackgroundTexture.IsValid();
+		// 首次创建或设备恢复时保留当前帧，暂停期间也能重建纹理。
+		CImageInfo Image;
+		Image.m_Width = Width;
+		Image.m_Height = Height;
+		Image.m_Format = CImageInfo::FORMAT_RGBA;
+		Image.m_pData = Pixels.data();
+		m_BackgroundTexture = Graphics()->LoadTextureRaw(Image, IGraphics::TEXLOAD_NO_MIPMAPS, "background-video");
+		if(!m_BackgroundTexture.IsValid() || m_BackgroundTexture.IsNullTexture())
+		{
+			m_BackgroundTexture.Invalidate();
+			return false;
+		}
+		return true;
+	});
 }
 #endif
 
 bool CBackground::UpdateVideoBackground()
 {
-	if(!m_VideoBackground)
-		return false;
-
-#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
-	if(m_MfVideoBackground)
-	{
-		const int64_t Now = time_get();
-		const double FrameInterval = EffectiveBackgroundVideoFrameInterval(m_VideoFrameInterval);
-		if(m_MfVideoLastUploadTime != 0)
-		{
-			const double TimeSinceUpload = (double)(Now - m_MfVideoLastUploadTime) / (double)time_freq();
-			if(TimeSinceUpload + FrameInterval * 0.25 < FrameInterval)
-				return true;
-		}
-
-		// 配置只由主线程读取，后台解码使用同步后的播放间隔。
-		m_MfVideoPlayback.SetFrameInterval(FrameInterval);
-		bool HasFrame = false;
-		{
-			const std::lock_guard<std::mutex> Lock(m_MfVideoFrameMutex);
-			while(m_vMfVideoQueuedFrames.size() > 1)
-			{
-				m_vMfVideoFreeFrameBuffers.push_back(std::move(m_vMfVideoQueuedFrames.front().m_vData));
-				m_vMfVideoQueuedFrames.pop_front();
-			}
-			if(!m_vMfVideoQueuedFrames.empty() && m_vMfVideoQueuedFrames.front().m_vData.size() == m_vVideoFrameBuffer.size())
-			{
-				m_vMfVideoFreeFrameBuffers.push_back(std::move(m_vVideoFrameBuffer));
-				m_vVideoFrameBuffer = std::move(m_vMfVideoQueuedFrames.front().m_vData);
-				m_vMfVideoQueuedFrames.pop_front();
-				HasFrame = true;
-			}
-		}
-		if(HasFrame)
-		{
-			UploadVideoFrame();
-			m_MfVideoLastUploadTime = Now;
-		}
-		return m_MfVideoThreadRunning || HasFrame;
-	}
-#endif
-
 #if defined(CONF_VIDEORECORDER)
-	if(m_VideoStartTime == 0)
-		m_VideoStartTime = time_get();
+	const double Interval = EffectiveBackgroundVideoFrameInterval(m_VideoFrameInterval);
+	m_VideoPlayback.SetFrameInterval(Interval);
+	if(!m_pVideoThread && m_VideoPlayback.CanDecode() && !PrepareVideoFrame(Interval))
+		m_VideoPlayback.Stop();
 
-	const int64_t Now = time_get();
-	const double FrameInterval = EffectiveBackgroundVideoFrameInterval(m_VideoFrameInterval);
-	const bool UploadDue = m_VideoLastUploadTime == 0 ||
-			       (double)(Now - m_VideoLastUploadTime) / (double)time_freq() >= FrameInterval * 0.75;
-
-	const double PlaybackTime = (double)(Now - m_VideoStartTime) / (double)time_freq();
-	const double TargetFrameTime = m_VideoDuration > 0.0 ? std::fmod(PlaybackTime, m_VideoDuration) : PlaybackTime;
-	if(m_VideoDuration > 0.0 && PlaybackTime >= m_VideoDuration && TargetFrameTime + m_VideoFrameInterval < m_VideoLastFrameTime)
-		return RestartVideoBackground();
-
-	// 每次绘制最多解一个源帧。上传限速与源帧推进分别控制。
-	if(TargetFrameTime + m_VideoFrameInterval * 0.5 < m_VideoLastFrameTime + m_VideoFrameInterval)
+	if(m_VideoPlayback.Present(VideoTime(), m_VideoFrameBuffer, [this](auto &Frame) { return UploadVideoFrame(Frame); }))
 		return true;
-	if(!DecodeNextVideoFrame(UploadDue))
-		return RestartVideoBackground();
-	m_VideoLastFrameTime += m_VideoFrameInterval;
-	if(UploadDue && UploadVideoFrame())
-		m_VideoLastUploadTime = Now;
+	// 设备重建时可用上一帧重建纹理，不要求视频处于播放状态。
+	if(!m_BackgroundTexture.IsValid() || !Graphics()->IsTextureHandleAllocated(m_BackgroundTexture))
+		return UploadVideoFrame(m_VideoFrameBuffer);
 	return true;
 #else
 	return false;
@@ -1618,22 +1608,32 @@ bool CBackground::RenderBackgroundTexture()
 		return false;
 	if(m_VideoBackground)
 		UpdateVideoBackground();
+	else if(!m_BackgroundTexture.IsValid() || !Graphics()->IsTextureHandleAllocated(m_BackgroundTexture))
+	{
+		// 设备重建时重新读取当前已解析的路径。任务未接纳时保留身份，下次绘制重试。
+		BeginImageBackgroundLoad(m_aImagePath);
+		return false;
+	}
 	if(!m_BackgroundTexture.IsValid())
 		return false;
+	DrawBackgroundTexture(m_BackgroundTexture);
+	return true;
+}
 
+void CBackground::DrawBackgroundTexture(IGraphics::CTextureHandle Texture)
+{
 	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 	const float ScreenHeight = 300.0f;
 	const float ScreenWidth = ScreenHeight * Graphics()->ScreenAspect();
 	Graphics()->MapScreen(0.0f, 0.0f, ScreenWidth, ScreenHeight);
-	Graphics()->TextureSet(m_BackgroundTexture);
+	Graphics()->TextureSet(Texture);
 	Graphics()->QuadsBegin();
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 	const IGraphics::CQuadItem QuadItem(0.0f, 0.0f, ScreenWidth, ScreenHeight);
 	Graphics()->QuadsDrawTL(&QuadItem, 1);
 	Graphics()->QuadsEnd();
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
-	return true;
 }
 
 void CBackground::RenderBackgroundColor()
@@ -1712,16 +1712,14 @@ bool CBackground::TryAdvanceMapBackground()
 				return false;
 
 			const auto pJob = std::move(m_pBackgroundMapLoadJob);
-			if(State != IJob::STATE_DONE || !static_cast<CBackgroundMapLoadJob *>(pJob.get())->Succeeded())
+			if(State != IJob::STATE_DONE || !pJob->Succeeded())
 			{
 				log_error("background", "Could not load entity background map '%s'.", m_aMapName);
 				return false;
 			}
 
-			auto *pMapJob = static_cast<CBackgroundMapLoadJob *>(pJob.get());
-			m_pBackgroundMap->Adopt(std::move(*pMapJob->Map()));
-			m_pLayers->Init(m_pMap, true, false);
-			m_pBackgroundImages->m_ImageLoad = m_pBackgroundImages->LoadMapImages(m_pLayers, m_pMap, true, pMapJob->Path());
+			pJob->AdoptInto(*m_pBackgroundMap, *m_pLayers);
+			m_pBackgroundImages->m_ImageLoad = m_pBackgroundImages->LoadMapImages(m_pLayers, m_pMap, CMapImages::EImageLoadMode::ASYNC, pJob->Path(), pJob->ImageUsage());
 			m_BackgroundImagesLoading = true;
 		}
 
@@ -1784,8 +1782,14 @@ void CBackground::LoadBackground()
 		else
 		{
 			ResolveBackgroundEntitiesStoragePath(Storage(), aBackgroundEntities, ".map", aBuf, sizeof(aBuf));
-			m_pBackgroundMapLoadJob = std::make_shared<CBackgroundMapLoadJob>(Storage(), aBuf);
-			Engine()->AddJob(m_pBackgroundMapLoadJob);
+			const bool BackgroundOnly = m_Type == ERenderType::RENDERTYPE_BACKGROUND || m_Type == ERenderType::RENDERTYPE_BACKGROUND_FORCE;
+			auto pJob = std::make_shared<CBackgroundMapLoadJob>(Storage(), aBuf, BackgroundOnly);
+			if(!Engine()->TryAddJob(pJob))
+			{
+				log_error("background", "Could not schedule entity background map '%s'.", aBuf);
+				return false;
+			}
+			m_pBackgroundMapLoadJob = std::move(pJob);
 			return false;
 		}
 
@@ -1814,15 +1818,19 @@ void CBackground::OnRender()
 
 	// 实体层纯色背景必须在此阶段显式绘制，不能依赖帧首清屏状态。
 	RenderBackgroundColor();
-	AdvanceImageBackgroundLoad();
+	if(!AdvanceImageBackgroundLoad())
+		return;
 	if(!m_Loaded)
 	{
 		TryAdvanceMapBackground();
 		return;
 	}
 
-	if(RenderBackgroundTexture())
+	if(m_ImageBackground || m_VideoBackground)
+	{
+		RenderBackgroundTexture();
 		return;
+	}
 
 	if(TryAdvanceMapBackground())
 		CMapLayers::OnRender();
@@ -1837,15 +1845,19 @@ bool CBackground::RenderCustom(const vec2 &Center, float Zoom)
 		return false;
 
 	RenderBackgroundColor();
-	AdvanceImageBackgroundLoad();
+	if(!AdvanceImageBackgroundLoad())
+		return true;
 	if(!m_Loaded)
 	{
 		TryAdvanceMapBackground();
 		return true;
 	}
 
-	if(RenderBackgroundTexture())
+	if(m_ImageBackground || m_VideoBackground)
+	{
+		RenderBackgroundTexture();
 		return true;
+	}
 
 	CMapLayers::RenderCustom(Center, Zoom);
 	return true;
@@ -1860,15 +1872,18 @@ void CBackground::RenderPreview(const vec2 &Center, float Zoom, CMapLayers &Prev
 		PreviewLayers.RenderCustomWithCamera(Center, Zoom, ERenderType::RENDERTYPE_BACKGROUND_FORCE);
 		return;
 	}
-	if(!m_Loaded || IsDefaultBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities))
+	if(IsDefaultBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities) || !AdvanceImageBackgroundLoad())
+		return;
+	if(!m_Loaded)
 	{
-		AdvanceImageBackgroundLoad();
-		if(!IsDefaultBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities))
-			TryAdvanceMapBackground();
+		TryAdvanceMapBackground();
 		return;
 	}
-	if(RenderBackgroundTexture())
+	if(m_ImageBackground || m_VideoBackground)
+	{
+		RenderBackgroundTexture();
 		return;
+	}
 	if(TryAdvanceMapBackground())
 		RenderWithCamera(Center, Zoom);
 }

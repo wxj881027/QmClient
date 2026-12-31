@@ -9,6 +9,7 @@
 #include <base/hash.h>
 #include <base/types.h>
 
+#include <functional>
 #include <memory>
 #include <set>
 #include <string>
@@ -94,7 +95,8 @@ public:
 	virtual char *ReadFileStr(const char *pFilename, int Type) = 0;
 	virtual bool RetrieveTimes(const char *pFilename, int Type, time_t *pCreated, time_t *pModified) = 0;
 	virtual bool CalculateHashes(const char *pFilename, int Type, SHA256_DIGEST *pSha256, unsigned *pCrc = nullptr) = 0;
-	virtual bool FindFile(const char *pFilename, const char *pPath, int Type, char *pBuffer, int BufferSize) = 0;
+	// 同步搜索。取消会退出整个目录树并清空输出，不会改查下一个存储位置。
+	virtual bool FindFile(const char *pFilename, const char *pPath, int Type, char *pBuffer, int BufferSize, const std::function<bool()> &Cancelled = {}) = 0;
 	virtual size_t FindFiles(const char *pFilename, const char *pPath, int Type, std::set<std::string> *pEntries) = 0;
 	virtual bool RemoveFile(const char *pFilename, int Type) = 0;
 	virtual bool RemoveFolder(const char *pFilename, int Type) = 0;

@@ -70,7 +70,7 @@ public:
 		{
 			if(Image.m_pData)
 			{
-				if(!Limiter.CanUpload())
+				if(!Limiter.AdmitPart(1))
 					return false;
 				Limiter.OnUploaded();
 				m_aUncommitted[0] = Graphics.LoadTextureRaw(Image, 0, pName);
@@ -104,19 +104,20 @@ public:
 		IGraphics &Graphics, CGpuUploadLimiter &Limiter) noexcept
 	{
 		static_assert(std::is_nothrow_copy_constructible_v<TPart>);
-		if(!TryRelease(Graphics) || !Limiter.CanUpload(2) || !Result.m_Success)
+		const int Uploads = Result.m_SharedTexture ? 1 : 2;
+		if(!TryRelease(Graphics) || !Result.m_Success || !Limiter.AdmitPart(Uploads))
 			return false;
 		try
 		{
 			if(Parts.size() == Parts.max_size())
 				return false;
-			// 先准备容器容量，上传失败仍保留任务中的两份 CPU 图像。
+			// 先准备容器容量，上传失败仍保留任务中的 CPU 图像。
 			if(Parts.size() == Parts.capacity())
 			{
 				const auto Growth = Parts.size() > (Parts.max_size() - 1) / 2 ? Parts.max_size() : Parts.size() * 2 + 1;
 				Parts.reserve(Growth);
 			}
-			for(int i = 0; i < 2; ++i)
+			for(int i = 0; i < Uploads; ++i)
 			{
 				// 失败尝试也计入本帧预算，避免异常输入反复提交。
 				Limiter.OnUploaded();
@@ -136,7 +137,7 @@ public:
 			Part.m_pChatAvatarOriginal = Result.m_pChatAvatarOriginal;
 			Part.m_pChatAvatarColorable = Result.m_pChatAvatarColorable;
 			Part.m_OriginalTexture = m_aUncommitted[0];
-			Part.m_ColorableTexture = m_aUncommitted[1];
+			Part.m_ColorableTexture = Result.m_SharedTexture ? Part.m_OriginalTexture : m_aUncommitted[1];
 			Parts.emplace_back(Part);
 			for(auto &Handle : m_aUncommitted)
 				Handle.Invalidate();

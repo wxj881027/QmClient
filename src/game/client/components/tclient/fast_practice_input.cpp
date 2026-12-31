@@ -14,47 +14,32 @@
 
 void CFastPractice::ReleaseBufferedInputState()
 {
-	// Hard invalidation path for reconnects/disconnects where stale movement
-	// buffers should not survive into a different server-side input stream.
-	for(int Conn = 0; Conn < NUM_DUMMIES; Conn++)
-	{
-		QmNeutralizePracticeInput(GameClient()->m_Controls.m_aInputData[Conn]);
-		QmNeutralizePracticeInput(GameClient()->m_Controls.m_aLastData[Conn]);
-		GameClient()->m_Controls.m_aInputData[Conn].m_Fire = QmPracticeReleasedFireState(GameClient()->m_Controls.m_aInputData[Conn].m_Fire);
-		GameClient()->m_Controls.m_aLastData[Conn].m_Fire = QmPracticeReleasedFireState(GameClient()->m_Controls.m_aLastData[Conn].m_Fire);
-	}
-	QmNeutralizePracticeInput(GameClient()->m_Controls.m_aFastInput[g_Config.m_ClDummy]);
-	GameClient()->m_Controls.m_aFastInput[g_Config.m_ClDummy].m_Fire = QmPracticeReleasedFireState(GameClient()->m_Controls.m_aFastInput[g_Config.m_ClDummy].m_Fire);
-
-	QmNeutralizePracticeInput(GameClient()->m_DummyInput);
-	GameClient()->m_DummyInput.m_Fire = QmPracticeReleasedFireState(GameClient()->m_DummyInput.m_Fire);
-	QmNeutralizePracticeInput(GameClient()->m_HammerInput);
-	GameClient()->m_HammerInput.m_Fire = QmPracticeReleasedFireState(GameClient()->m_HammerInput.m_Fire);
-	GameClient()->m_DummyFire = 0;
+	auto &Controls = GameClient()->m_Controls;
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
+		Controls.RebaseActions(Conn, SQmInputCounters::From(Controls.SampledInput(Conn)).Released(), true);
 }
 
 void CFastPractice::ReleaseBufferedActionInputState(EInputWorld World)
 {
-	for(int Conn = 0; Conn < NUM_DUMMIES; Conn++)
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
 	{
-		// 旁观返回时，控制输入必须接上各自的练习角色。只有退出或角色缺失时
-		// 才沿用该连接锁定的服务器计数，否则压制结束后仍会凭空多出一次按下。
-		int ReleasedFire = m_InputLock.ReleasedFireState(Conn);
+		// 练习和实战的开火与滚轮计数互不相通。重开、回锚和旁观返回以练习角色为准。
+		auto Released = m_InputLock.Released(Conn);
 		if(World == EInputWorld::PRACTICE && m_PracticeWorldInitialized)
 		{
-			if(CCharacter *pChar = m_PracticeBaseWorld.GetCharacterById(GameClient()->m_aLocalIds[Conn]))
-				ReleasedFire = QmPracticeReleasedFireState(pChar->LatestInput()->m_Fire);
+			const int Id = Conn == m_EnableLocalConn ? m_EnableLocalClientId : m_EnableDummyClientId;
+			if(CCharacter *pChar = m_PracticeBaseWorld.GetCharacterById(Id))
+				Released = SQmInputCounters::From(*pChar->LatestInput()).Released();
 		}
-		QmPracticeSuppressActionInput(GameClient()->m_Controls.m_aInputData[Conn], ReleasedFire);
-		QmPracticeSuppressActionInput(GameClient()->m_Controls.m_aLastData[Conn], ReleasedFire);
-		QmPracticeSuppressActionInput(GameClient()->m_Controls.m_aFastInput[Conn], ReleasedFire);
-		if(Conn != g_Config.m_ClDummy)
-		{
-			QmPracticeSuppressActionInput(GameClient()->m_DummyInput, ReleasedFire);
-			QmPracticeSuppressActionInput(GameClient()->m_HammerInput, ReleasedFire);
-		}
+		auto &Controls = GameClient()->m_Controls;
+		const bool Held = (Controls.m_aInputData[Conn].m_Fire & 1) != 0;
+		Controls.RebaseActions(Conn, Released, false);
+		// 计数已经换回实战，仍按住的实体键只用于等待松开，不能写回历史输入。
+		if(World == EInputWorld::SERVER && Held && m_InputLock.HasLockedInput(Conn))
+			Controls.m_aInputData[Conn].m_Fire |= 1;
+		if(World == EInputWorld::PRACTICE && m_InputLock.HasLockedInput(Conn))
+			m_InputLock.BeginPracticeSuppression(Conn, Released, 2);
 	}
-	GameClient()->m_DummyFire = 0;
 }
 
 void CFastPractice::CapturePracticeInputFilterStates(bool PreserveHeldHook)
@@ -103,12 +88,13 @@ void CFastPractice::PreserveCurrentPracticeInputFilterStates()
 	}
 }
 
-void CFastPractice::FilterPracticeInput(CNetObj_PlayerInput &Input, int InputConn, bool Commit)
+void CFastPractice::FilterPracticeInput(CNetObj_PlayerInput &Input, int Slot, bool Commit)
 {
-	const int Slot = InputConn ^ g_Config.m_ClDummy;
 	if(Slot < 0 || Slot >= NUM_DUMMIES)
 		return;
 
+	// 预览可能在一次预测中多次读取。消耗动作只发生在控制层真实采样时。
+	m_InputLock.Preview(Slot, Input);
 	SPracticeInputFilterState State = m_aPracticeInputFilterStates[Slot];
 	int LiveLeft = 0;
 	int LiveRight = 0;
@@ -159,17 +145,25 @@ void CFastPractice::FilterPracticeInput(CNetObj_PlayerInput &Input, int InputCon
 		m_aPracticeInputFilterStates[Slot] = State;
 }
 
+void CFastPractice::OnDummyDisconnect()
+{
+	// 另一条连接仍在发送，计数和持续按住的输入都属于它，不能跟着断开的分身归零。
+	m_InputLock.Forget(IClient::CONN_DUMMY);
+	m_aPracticeInputFilterStates[IClient::CONN_DUMMY] = {};
+}
+
 void CFastPractice::InvalidateBufferedInputState()
 {
 	ReleaseBufferedInputState();
-	m_SuppressFireOnNextPredictTick = true;
-	m_InputSuppressTicks = std::max(m_InputSuppressTicks, 2);
+	m_InputLock = {};
 }
 
 void CFastPractice::CaptureServerLockedInputs()
 {
 	for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)
 	{
+		if(Slot == IClient::CONN_DUMMY && !Client()->DummyConnected())
+			continue;
 		// 练习中接入分身时，主角色继续沿用进入练习前锁定的输入。
 		if(!QmPracticeShouldCaptureServerLockedInput(m_Enabled, m_InputLock.HasLockedInput(Slot), GameClient()->m_aLocalIds[Slot], m_EnableLocalClientId))
 			continue;
@@ -182,7 +176,7 @@ void CFastPractice::CaptureServerLockedInputs()
 		}
 		else
 		{
-			Input = g_Config.m_ClDummyHammer ? GameClient()->m_HammerInput : GameClient()->m_DummyInput;
+			Input = GameClient()->m_Controls.DummyInput(Slot, g_Config.m_ClDummyHammer);
 		}
 
 		// 进入练习时把当前可见武器作为一次直接选择发给服务器。练习期间本体
@@ -192,11 +186,14 @@ void CFastPractice::CaptureServerLockedInputs()
 		const int ClientId = GameClient()->m_aLocalIds[Slot];
 		if(ClientId >= 0 && ClientId < MAX_CLIENTS)
 		{
-			const CCharacterCore &Predicted = GameClient()->m_aClients[ClientId].m_Predicted;
+			const CCharacterCore &Predicted = GameClient()->m_Predictions.Current(ClientId);
 			if(Predicted.m_ActiveWeapon >= 0 && Predicted.m_ActiveWeapon < NUM_WEAPONS &&
 				Predicted.m_aWeapons[Predicted.m_ActiveWeapon].m_Got)
 				WantedWeapon = Predicted.m_ActiveWeapon + 1;
 		}
+		// 保留当前瞄准与挂钩，计数则从这条连接真正采样过的输入接续。
+		const auto Previous = m_Enabled ? m_InputLock.Released(Slot) : SQmInputCounters::From(GameClient()->m_Controls.SampledInput(Slot));
+		Previous.Store(Input);
 		m_InputLock.Capture(Slot, Input, WantedWeapon);
 		m_InputLock.RequestSend(Slot);
 	}
@@ -219,19 +216,21 @@ int CFastPractice::SnapServerInput(int *pData, bool Dummy, bool Force)
 	if(Dummy && GameClient()->m_aLocalIds[Slot] < 0)
 		return 0;
 	CNetObj_PlayerInput Input;
-	if(!m_InputLock.TakeServerInput(Slot, Force && !g_Config.m_ClDummyHammer, Input))
+	if(!m_InputLock.TakeServerInput(Slot, Force && (!Dummy || !g_Config.m_ClDummyHammer), Input))
 		return 0;
+	if(qm_mobile_spectator::PlatformSupported() && qm_mobile_spectator::Enabled())
+		qm_mobile_spectator::NeutralizeGameplayInput(Input, Input);
 	mem_copy(pData, &Input, sizeof(Input));
 	return sizeof(Input);
 }
 
-void CFastPractice::PrepareInputForSend(int *pData, int Size, bool Dummy)
+CPracticeInputLock::SActionSample CFastPractice::BeginActionSample(int Slot, CNetObj_PlayerInput &Physical, bool AutomaticHammer)
 {
-	// 练习期间 SnapServerInput 已把锁定值同时写入输入环和待发送数据。
-	// 退出后仍需在发包副本上压制缓冲动作，不改动正常预测读取的输入。
-	if(m_Enabled || !pData || Size < (int)sizeof(CNetObj_PlayerInput))
-		return;
-	auto *pInput = reinterpret_cast<CNetObj_PlayerInput *>(pData);
-	const int Slot = g_Config.m_ClDummy ^ (int)Dummy;
-	m_InputLock.PrepareForSend(*pInput, Slot, false);
+	if(!m_InputLock.HasWindow(Slot))
+		return {};
+	// 一次卡帧可能补多个练习步。实际按键只采一次，后续步不能再次消费被拦下的计数。
+	if(m_Enabled)
+		return m_InputLock.Consume(Slot, Physical, m_Clock.Tick(), false, static_cast<int64_t>(m_Clock.Tick()) - m_PracticeBaseWorld.GameTick());
+	// 自动锤是合成按下，没有对应的实体松键事件。等窗口结束再生成下一轮锤包。
+	return m_InputLock.Consume(Slot, Physical, Client()->PredGameTick(g_Config.m_ClDummy), !AutomaticHammer);
 }

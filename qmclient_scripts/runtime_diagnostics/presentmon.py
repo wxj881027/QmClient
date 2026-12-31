@@ -96,7 +96,7 @@ def intervals(samples):
 	values, changes, spikes = [], [], []
 	prev = None
 	for at, ms in samples:
-		if ms is None or ms <= 0:
+		if ms is None or not math.isfinite(ms) or ms <= 0:
 			prev = None
 			continue
 		values.append(ms)
@@ -105,7 +105,14 @@ def intervals(samples):
 		prev = ms
 		if ms > 8:
 			spikes.append({"at_s": round(at, 7), "ms": ms})
-	return {"ms": distribution(values), "abs_delta_ms": distribution(changes),
+	# Low 取最慢一组帧的平均间隔再换算，保留所有尖峰。不能对逐帧的 FPS 求平均。
+	fps = {}
+	if values:
+		values.sort(reverse=True)
+		for name, divisor in (("mean", 1), ("low_1pct", 100), ("low_0.1pct", 1000)):
+			count = (len(values) + divisor - 1) // divisor
+			fps[name] = 1000 / statistics.fmean(values[:count])
+	return {"ms": distribution(values), "fps": fps, "abs_delta_ms": distribution(changes),
 	        "over_ms": {str(t): sum(row["ms"] > t for row in spikes) for t in (8, 16, 33)}, "spikes": spikes}
 
 

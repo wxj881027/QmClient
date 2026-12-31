@@ -3,8 +3,10 @@
 
 #include "ghost_timeline.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -12,23 +14,18 @@
 
 namespace qm_ghost_manual
 {
-	// 轨迹已经过时间线校验。取最后一个不晚于目标的样本，保留同 tick 多帧的顺序。
+	// 跳转取最后一个不晚于目标的采样；内存中直接发布的个人最佳未经校验，沿用顺序查找。
 	template<typename TPath>
-	int SeekIndex(const TPath &Path, int64_t Tick)
+	int SeekIndex(const TPath &Path, int64_t Tick, bool Validated = true) noexcept
 	{
-		int First = 0;
-		int Last = Path.Size();
-		if(!Last)
-			return -1;
-		while(First < Last)
-		{
-			const int Middle = First + (Last - First) / 2;
-			if(Path.Get(Middle)->m_Tick <= Tick)
-				First = Middle + 1;
-			else
-				Last = Middle;
-		}
-		return First > 0 ? First - 1 : 0;
+		if(Path.Size() == 0 || Tick >= std::numeric_limits<int>::max())
+			return Path.Size() - 1;
+		if(Validated)
+			return std::max(0, qm_ghost_timeline::FirstAtOrAfter(Path, Tick + 1) - 1);
+		int Pos = 0;
+		while(Pos < Path.Size() && Path.Get(Pos)->m_Tick <= Tick)
+			++Pos;
+		return std::max(0, Pos - 1);
 	}
 
 	// 选择、时长和主轨采样先作为候选准备；分配失败不改动已发布的播放计划。

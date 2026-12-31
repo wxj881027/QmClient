@@ -1,5 +1,6 @@
 #include "QmCardRegistry.h"
 
+#include "QmStableIdIndex.h"
 #include "SettingsSearchQuery.h"
 
 #include <base/system.h>
@@ -316,12 +317,10 @@ namespace qm_card_registry
 	{
 		if(pStableId == nullptr)
 			return nullptr;
-		for(const SCardDefault &D : DefaultsTable())
-		{
-			if(str_comp(D.m_pStableId, pStableId) == 0)
-				return &D;
-		}
-		return nullptr;
+		const auto &vDefaults = DefaultsTable();
+		const auto Id = [&](size_t Index) -> std::string_view { return vDefaults[Index].m_pStableId; };
+		static const CQmStableIdIndex<512> s_Index(vDefaults.size(), Id);
+		return s_Index.Find(pStableId, vDefaults, Id);
 	}
 
 	const char *ResolveDescriptionKey(const SCardDefault &Default)
@@ -998,12 +997,10 @@ namespace qm_card_registry
 	{
 		if(pStableId == nullptr)
 			return nullptr;
-		for(const qm_card_order::SEntry &Entry : ComputedDefaultEntries())
-		{
-			if(Entry.m_pStableId != nullptr && str_comp(Entry.m_pStableId, pStableId) == 0)
-				return &Entry;
-		}
-		return nullptr;
+		const auto &vEntries = ComputedDefaultEntries();
+		const auto Id = [&](size_t Index) -> std::string_view { return vEntries[Index].m_pStableId; };
+		static const CQmStableIdIndex<512> s_Index(vEntries.size(), Id);
+		return s_Index.Find(pStableId, vEntries, Id);
 	}
 
 	std::vector<qm_card_order::SEntry> BuildDefaultEntries()

@@ -3,6 +3,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_HUD_H
 #define GAME_CLIENT_COMPONENTS_HUD_H
 #include <engine/client.h>
+#include <engine/gfx/material_filter.h>
 #include <engine/graphics.h>
 #include <engine/shared/protocol.h>
 #include <engine/textrender.h>
@@ -24,11 +25,14 @@
 #include <game/client/components/hud_frozen_tee_state.h>
 #include <game/client/components/hud_media_island_logic.h>
 #include <game/client/components/qmclient/gores_drown_tracker.h>
+#include <game/client/components/qmclient/gores_relative_progress.h>
 #include <game/client/components/qmclient/hook_countdown.h>
 #include <game/client/components/qmclient/hud_island_soft_body.h>
 #include <game/client/components/qmclient/hud_map_progress.h>
+#include <game/client/components/qmclient/hud_readout.h>
 #include <game/client/components/qmclient/hud_weapon_bar_anim.h>
 #include <game/client/components/qmclient/media_cover_spin.h>
+#include <game/client/components/qmclient/scoreboard_score_format.h>
 #include <game/client/components/system_media_controls.h>
 #include <game/client/ui_rect.h>
 #include <game/teamscore.h>
@@ -39,11 +43,6 @@
 #include <cstdint>
 #include <optional>
 #include <vector>
-
-constexpr bool QmHudHasClientTarget(int ClientId)
-{
-	return ClientId >= 0 && ClientId < MAX_CLIENTS;
-}
 
 // 自由视角用 SPEC_FREEVIEW，没有有效目标时不显示小调试信息。
 constexpr std::optional<int> QmHudMiniDebugTarget(bool Spectating, int LocalClientId, int SpectatorId)
@@ -84,12 +83,63 @@ constexpr float QmHudRaceEffectAlpha(int CurrentTick, int ReceivedTick, int Tick
 	return static_cast<float>(RemainingTicks) / (2LL * TickSpeed);
 }
 
-constexpr uint32_t QmHudSnapshotSpeed(int PreviousVelocity, int CurrentVelocity, float IntraTick)
+// 排名沿用快照的分数顺序。只记录编号和名次，不跨快照保存指针或人物外观。
+class CHudScoreRows
 {
-	// 沿用整数采样：两个快照之间用上一份速度，到达下一快照再切换。
-	const int64_t Velocity = IntraTick >= 1.0f ? CurrentVelocity : PreviousVelocity;
-	return static_cast<uint32_t>(Velocity < 0 ? -Velocity : Velocity);
-}
+	uint64_t m_Revision = 0;
+	int m_LocalId = -1;
+	bool m_LocalPlaying = false;
+	bool m_Valid = false;
+	int m_SecondRank = 2;
+
+public:
+	int m_aIds[2] = {-1, -1};
+	int m_LocalRow = -1;
+	char m_aaRank[2][16] = {"1.", "2."};
+
+	void Prepare(uint64_t Revision, const CNetObj_PlayerInfo *const (&apByScore)[MAX_CLIENTS], int LocalId, bool LocalPlaying)
+	{
+		if(m_Valid && Revision == m_Revision && LocalId == m_LocalId && LocalPlaying == m_LocalPlaying)
+			return;
+		m_Valid = true;
+		m_Revision = Revision;
+		m_LocalId = LocalId;
+		m_LocalPlaying = LocalPlaying;
+		m_LocalRow = -1;
+		m_aIds[0] = m_aIds[1] = -1;
+		int Next = 0;
+		for(int Row = 0; Row < 2 && Next < MAX_CLIENTS && apByScore[Next]; ++Next)
+		{
+			const auto &Info = *apByScore[Next];
+			if(Info.m_Team == TEAM_SPECTATORS)
+				continue;
+			if(Info.m_ClientId == LocalId)
+				m_LocalRow = Row;
+			m_aIds[Row++] = Info.m_ClientId;
+		}
+		int Rank = 2;
+		if(m_LocalRow == -1 && LocalPlaying)
+		{
+			for(; Next < MAX_CLIENTS && apByScore[Next]; ++Next)
+			{
+				const auto &Info = *apByScore[Next];
+				if(Info.m_Team != TEAM_SPECTATORS)
+					++Rank;
+				if(Info.m_ClientId == LocalId)
+				{
+					m_aIds[1] = LocalId;
+					m_LocalRow = 1;
+					break;
+				}
+			}
+		}
+		if(Rank != m_SecondRank)
+		{
+			m_SecondRank = Rank;
+			str_format(m_aaRank[1], sizeof(m_aaRank[1]), "%d.", Rank);
+		}
+	}
+};
 
 struct SScoreInfo
 {
@@ -128,29 +178,72 @@ struct SScoreInfo
 	bool m_Initialized;
 };
 
+struct SHudGameTimerInfo
+{
+	bool m_Visible = false;
+	bool m_IsCritical = false;
+	float m_Alpha = 1.0f;
+	float m_FontSize = 10.0f;
+	float m_X = 0.0f;
+	float m_Y = 2.0f;
+	float m_W = 0.0f;
+	char m_aText[32] = {};
+};
+
 class CHud : public CComponent
 {
-	static constexpr int SWITCH_COUNTDOWN_MAX_LINES = 3;
+	static constexpr int SWITCH_COUNTDOWN_MAX_LINES = SHudSwitchCountdownSelection::MAX_LINES;
 	float m_Width, m_Height;
 	CUIRect m_FrozenHudRect{};
+	mutable CHudTeamRoster m_HudTeamRoster;
+	mutable CHudFrozenSummary m_FrozenSummary;
 
 	int m_HudQuadContainerIndex;
 	SScoreInfo m_aScoreInfo[2];
+	CHudScoreRows m_ScoreRows;
+	scoreboard_score::CScoreText<16> m_aScoreLabels[2];
+	scoreboard_score::CPlayerLabel<false> m_aScoreNames[2];
 	STextContainerIndex m_DDRaceEffectsTextContainerIndex;
-	STextContainerIndex m_PlayerAngleTextContainerIndex;
-	float m_PlayerPrevAngle;
-	STextContainerIndex m_aPlayerSpeedTextContainers[2];
-	float m_aPlayerPrevSpeed[2];
-	uint32_t m_aPlayerSpeed[2];
-	enum class ESpeedChange
+	qm_hud::CSpeedFeedback m_SpeedFeedback;
+	struct SMovementLabels
 	{
-		NONE,
-		INCREASE,
-		DECREASE
+		std::array<qm_hud::SMovementValue, 2> m_aPosition;
+		std::array<qm_hud::SMovementValue, 2> m_aSpeed;
+		qm_hud::SMovementValue m_Angle;
+		std::optional<STextContainerLayout> m_Layout;
+		vec2 m_Origin{};
 	};
-	ESpeedChange m_aLastPlayerSpeedChange[2];
-	STextContainerIndex m_aPlayerPositionContainers[2];
-	float m_aPlayerPrevPosition[2];
+	SMovementLabels m_MovementLabels;
+	// 可见性、避让和实际绘制共用当帧读数，动画进度与透明度仍按显示时钟推进。
+	struct SFrameLabels
+	{
+		std::optional<SHudGameTimerInfo> m_Timer;
+		std::optional<std::array<char, 512>> m_Recording;
+		std::optional<std::array<char, 32>> m_Team;
+		std::optional<std::array<char, 16>> m_LocalTime;
+
+		void BeginFrame()
+		{
+			m_Timer.reset();
+			m_Recording.reset();
+			m_Team.reset();
+			m_LocalTime.reset();
+		}
+	};
+	mutable SFrameLabels m_FrameLabels;
+	struct STimerMetrics
+	{
+		STextContainerLayout m_Layout{};
+		uint64_t m_AtlasRevision = 0;
+		std::array<float, 5> m_aWidths{};
+	};
+	mutable std::optional<STimerMetrics> m_TimerMetrics;
+	mutable std::optional<int64_t> m_TimerCentiseconds;
+	mutable char m_aTimerText[32]{};
+	const SHudGameTimerInfo &GameTimerInfo() const;
+	const char *RecordingText() const;
+	const char *IslandTeamText() const;
+	const char *LocalTimeText() const;
 	uint64_t m_DiagnosticLossSignature = UINT64_MAX;
 	struct SHudLocalTimeV2AnimState
 	{
@@ -419,10 +512,7 @@ class CHud : public CComponent
 		}
 	};
 	mutable SHudMediaIslandFrameCache m_MediaIslandFrameCache;
-	IGraphics::CRenderTargetHandle m_DummyMiniViewRenderTarget;
-	int m_DummyMiniViewRenderTargetWidth = 0;
-	int m_DummyMiniViewRenderTargetHeight = 0;
-	unsigned m_DummyMiniViewGraphicsVersion = 0;
+	material::CFilterTarget m_DummyMiniViewRenderTarget;
 	struct SHudRecordingStatusAnimState
 	{
 		float m_TargetWidth = 0.0f;
@@ -446,35 +536,6 @@ class CHud : public CComponent
 		}
 	};
 	SHudRecordingStatusAnimState m_RecordingStatusAnimState;
-	struct SHudSwitchCountdownAnimState
-	{
-		float m_aTargetX[SWITCH_COUNTDOWN_MAX_LINES] = {0.0f, 0.0f, 0.0f};
-		float m_aTargetY[SWITCH_COUNTDOWN_MAX_LINES] = {0.0f, 0.0f, 0.0f};
-		float m_aTargetAlpha[SWITCH_COUNTDOWN_MAX_LINES] = {0.0f, 0.0f, 0.0f};
-		float m_aLastWidth[SWITCH_COUNTDOWN_MAX_LINES] = {0.0f, 0.0f, 0.0f};
-		int m_aLastSwitchNumber[SWITCH_COUNTDOWN_MAX_LINES] = {-1, -1, -1};
-		bool m_aPositionInitialized[SWITCH_COUNTDOWN_MAX_LINES] = {false, false, false};
-		bool m_aAlphaInitialized[SWITCH_COUNTDOWN_MAX_LINES] = {false, false, false};
-		bool m_aWasVisible[SWITCH_COUNTDOWN_MAX_LINES] = {false, false, false};
-		char m_aaLastText[SWITCH_COUNTDOWN_MAX_LINES][64] = {};
-
-		void Reset()
-		{
-			for(int i = 0; i < SWITCH_COUNTDOWN_MAX_LINES; ++i)
-			{
-				m_aTargetX[i] = 0.0f;
-				m_aTargetY[i] = 0.0f;
-				m_aTargetAlpha[i] = 0.0f;
-				m_aLastWidth[i] = 0.0f;
-				m_aLastSwitchNumber[i] = -1;
-				m_aPositionInitialized[i] = false;
-				m_aAlphaInitialized[i] = false;
-				m_aWasVisible[i] = false;
-				m_aaLastText[i][0] = '\0';
-			}
-		}
-	};
-	SHudSwitchCountdownAnimState m_SwitchCountdownAnimState;
 	struct SHudSwitchCountdownRingState
 	{
 		int m_Team = -1;
@@ -520,21 +581,19 @@ class CHud : public CComponent
 	void RenderTextInfo();
 	void RenderFrozenHud();
 	void RenderSwapCountdown();
-	void RenderSwitchCountdowns();
 	void UpdateSwitchCountdownTracker();
 	bool HasActiveSwitchCountdown() const;
-	bool BuildSwitchCountdownSummary(char *pBuf, size_t BufSize) const;
 	void ResetSwitchCountdownRings();
 	void RenderFollowSwitchCountdowns();
 	void ResetHookCountdownRing();
 	void UpdateHookCountdownTracker();
 	void RenderFollowHookCountdown();
 	void RenderDummyMiniMap();
-	void DestroyDummyMiniViewRenderTarget();
 	bool GetDummyMiniMapRect(float &X, float &Y, float &W, float &H) const;
 	void RenderConnectionWarning();
 	void RenderTeambalanceWarning();
 
+	qm_hud::SBarLayout BarLayout() const;
 	void PrepareAmmoHealthAndArmorQuads();
 	void RenderAmmoHealthAndArmor(const CNetObj_Character *pCharacter);
 
@@ -545,7 +604,7 @@ class CHud : public CComponent
 	bool HasVisibleMediaIsland() const;
 	bool HasIncomingSwapSlice() const;
 	float GetTopIslandAvoidanceRight() const;
-	IGraphics::CRenderTargetHandle MediaIslandBlurBackdrop();
+	bool PrepareMediaIslandBlur();
 	void RenderMediaIsland(bool HideLyrics);
 	void UpdateIslandIdle(bool Unobstructed, bool MediaChanged);
 	qm_finish_summary::CSurface m_FinishSummarySurface;
@@ -564,23 +623,23 @@ class CHud : public CComponent
 	int m_LastSpectatorCountTick;
 	void RenderSpectatorCount();
 	void RenderDummyActions();
-	void RenderKeyStatus();
 	void RenderMovementInformation();
 	void RenderJumpHint();
 	void RenderMapProgressBar();
 	QmHudMapProgress::ESurface MapProgressSurface() const;
 
-	void UpdateMovementInformationTextContainer(STextContainerIndex &TextContainer, float FontSize, float Value, float &PrevValue);
-	void RenderMovementInformationTextContainer(STextContainerIndex &TextContainer, const ColorRGBA &Color, float X, float Y);
+	void ResetMovementLabels();
+	void DrawMovementValue(qm_hud::SMovementValue &Label, float FontSize, float Value, const ColorRGBA &Color, float RightX, float Y);
 
 	class CMovementInformation
 	{
 	public:
-		vec2 m_Pos;
-		vec2 m_Speed;
+		vec2 m_Pos{};
+		vec2 m_Speed{};
 		float m_Angle = 0.0f;
 	};
-	class CMovementInformation GetMovementInformation(int ClientId, int Conn) const;
+	CMovementInformation GetMovementInformation(int ClientId, int Conn, qm_hud::SMovementFields Fields) const;
+	qm_hud::SView PlayerView(bool ReplayView) const;
 
 	void RenderGameTimer();
 	void RenderPauseNotification();
@@ -626,6 +685,9 @@ private:
 	void RenderRecord();
 	void RenderDDRaceEffects();
 	CQmGoresDrownTracker::CBoardRanking m_GoresBoardRanking;
+	std::array<scoreboard_score::CDecimalText, CQmGoresDrownTracker::CBoardRanking::MAX_ROWS> m_aDrownCounts;
+	QmGoresRelativeProgress::CPanelSummary m_GoresPanelSummary;
+	scoreboard_score::CDecimalText m_aProgressCounts[2];
 	void RenderGoresDrownBoard();
 	void RenderGoresRelativeProgress();
 	float m_TimeCpDiff;
@@ -637,18 +699,14 @@ private:
 	bool m_ShowFinishTime;
 
 	inline float GetMovementInformationBoxHeight();
-	inline int GetDigitsIndex(int Value, int Max);
 
 	// Quad Offsets
-	int m_aAmmoOffset[NUM_WEAPONS];
-	int m_HealthOffset;
-	int m_EmptyHealthOffset;
-	int m_ArmorOffset;
-	int m_EmptyArmorOffset;
+	int m_aHealthOffset[2];
+	int m_aArmorOffset[2];
+	int m_SixupGrenadeOffset;
 	int m_aCursorOffset[NUM_WEAPONS];
 	int m_FlagOffset;
 	int m_AirjumpOffset;
-	int m_AirjumpEmptyOffset;
 	int m_aWeaponOffset[NUM_WEAPONS];
 	vec2 m_aWeaponHudSize[NUM_WEAPONS];
 	qm_hud_weapon_bar::CAnimation m_WeaponBarAnim;

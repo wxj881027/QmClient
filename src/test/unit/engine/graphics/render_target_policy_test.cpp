@@ -149,3 +149,163 @@ TEST(GraphicsRenderTarget, NativeCoordinatesPreserveCustomRangeAndOnlyFlipV)
 	EXPECT_FLOAT_EQ(BottomLeft.m_V0, 0.1f);
 	EXPECT_FLOAT_EQ(BottomLeft.m_V1, 0.4f);
 }
+
+TEST(BackdropScissors, PaddedUnionCoversEachRequestedPixelExactlyOnce)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.0f, 0.0f, 0.24f, 0.17f}));
+	ASSERT_TRUE(Regions.Add({0.06f, 0.18f, 0.50f, 0.51f}));
+	ASSERT_TRUE(Regions.Add({0.51f, 0.25f, 0.73f, 0.73f}));
+	ASSERT_TRUE(Regions.Add({0.74f, 0.50f, 1.0f, 1.0f}));
+	ASSERT_EQ(Regions.m_Count, 4);
+	const ivec2 Size(101, 75);
+	const SBackdropScissors Result(Regions, Size);
+	for(int Y = 0; Y < Size.y; ++Y)
+		for(int X = 0; X < Size.x; ++X)
+		{
+			const auto Covers = [X, Y](const auto &Rect) { return X >= Rect.m_X0 && X < Rect.m_X1 && Y >= Rect.m_Y0 && Y < Rect.m_Y1; };
+			bool Needed = false;
+			for(int i = 0; i < Regions.m_Count; ++i)
+				Needed |= Covers(Regions.m_aRects[i].Scissor(Size.x, Size.y));
+			int Writes = 0;
+			for(int i = 0; i < Result.m_Count; ++i)
+				Writes += Covers(Result.m_aRects[i]);
+			ASSERT_EQ(Writes, static_cast<int>(Needed)) << X << ", " << Y;
+		}
+}
+
+TEST(BackdropScissors, CrossingStripsNeverFillTheEmptyCorners)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.f, 0.4375f, 1.f, 0.5625f}));
+	ASSERT_TRUE(Regions.Add({0.4375f, 0.f, 0.5625f, 1.f}));
+	ASSERT_EQ(Regions.m_Count, 2);
+	const SBackdropScissors Result(Regions, ivec2(128, 128));
+	ASSERT_EQ(Result.m_Count, 3);
+	int Pixels = 0;
+	for(int i = 0; i < Result.m_Count; ++i)
+	{
+		const auto &Rect = Result.m_aRects[i];
+		Pixels += (Rect.m_X1 - Rect.m_X0) * (Rect.m_Y1 - Rect.m_Y0);
+	}
+	// 两条各宽 16 的色带，两侧各保留一个纹素。交叉处 18x18 只处理一次。
+	EXPECT_EQ(Pixels, 2 * 18 * 128 - 18 * 18);
+}
+
+TEST(BackdropScissors, DenseCrossingsKeepEveryPixelDisjointBeyondSixteenPieces)
+{
+	constexpr int Side = 128;
+	SBackdropRegions Regions;
+	for(int i = 0; i < 4; ++i)
+	{
+		const float Start = (16.f + i * 32.f) / Side;
+		const float End = Start + 4.f / Side;
+		ASSERT_TRUE(Regions.Add({0.f, Start, 1.f, End}));
+		ASSERT_TRUE(Regions.Add({Start, 0.f, End, 1.f}));
+	}
+	ASSERT_EQ(Regions.m_Count, 8);
+	const SBackdropScissors Result(Regions, ivec2(Side, Side));
+	ASSERT_GT(Result.m_Count, 16);
+	ASSERT_LE(Result.m_Count, SBackdropScissors::MAX_RECTS);
+	std::array<unsigned char, Side * Side> aWrites{};
+	for(int i = 0; i < Result.m_Count; ++i)
+	{
+		const auto &Rect = Result.m_aRects[i];
+		ASSERT_GE(Rect.m_X0, 0);
+		ASSERT_GE(Rect.m_Y0, 0);
+		ASSERT_LE(Rect.m_X1, Side);
+		ASSERT_LE(Rect.m_Y1, Side);
+		for(int Y = Rect.m_Y0; Y < Rect.m_Y1; ++Y)
+			for(int X = Rect.m_X0; X < Rect.m_X1; ++X)
+				++aWrites[Y * Side + X];
+	}
+	const auto InStrip = [](int Pixel) { return Pixel % 32 >= 15 && Pixel % 32 < 21; };
+	for(int Y = 0; Y < Side; ++Y)
+		for(int X = 0; X < Side; ++X)
+			ASSERT_EQ(aWrites[Y * Side + X], static_cast<int>(InStrip(X) || InStrip(Y))) << X << ", " << Y;
+}
+
+TEST(BackdropScissors, AlmostCoincidentPanelsStillCollapseToOneDraw)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.125f, 0.125f, 0.75f, 0.75f}));
+	ASSERT_TRUE(Regions.Add({0.15625f, 0.15625f, 0.78125f, 0.78125f}));
+	ASSERT_EQ(Regions.m_Count, 1);
+	const SBackdropScissors Result(Regions, ivec2(128, 128));
+	ASSERT_EQ(Result.m_Count, 1);
+	EXPECT_EQ(Result.m_aRects[0].m_X0, 15);
+	EXPECT_EQ(Result.m_aRects[0].m_Y0, 15);
+	EXPECT_EQ(Result.m_aRects[0].m_X1, 101);
+	EXPECT_EQ(Result.m_aRects[0].m_Y1, 101);
+}
+
+TEST(BackdropCapture, FractionalRatioKeepsAlignedPixelCentersEvenWhenOnlyOneAxisCanBeClipped)
+{
+	SBackdropRegions Panel;
+	ASSERT_TRUE(Panel.Add({0.125f, 0.25f, 0.25f, 0.50f}));
+	const SBackdropCapture Plan(Panel, ivec2(1920, 1081), ivec2(1280, 541));
+	ASSERT_EQ(Plan.m_Target.m_Count, 1);
+	const auto &To = Plan.m_Target.m_aRects[0];
+	EXPECT_EQ(To.m_X0, 158);
+	EXPECT_EQ(To.m_X1, 322);
+	EXPECT_EQ(To.m_Y0, 0);
+	EXPECT_EQ(To.m_Y1, 541);
+	const auto From = Plan.SourceRect(0);
+	EXPECT_EQ(From.m_X0, 237);
+	EXPECT_EQ(From.m_X1, 483);
+	EXPECT_EQ(From.m_Y0, 0);
+	EXPECT_EQ(From.m_Y1, 1081);
+}
+
+TEST(BackdropCapture, InactiveSourceOrDestinationProducesNoCopy)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.125f, 0.25f, 0.25f, 0.50f}));
+	const ivec2 Size(640, 360);
+	EXPECT_EQ(SBackdropCapture(Regions, ivec2(0, 360), Size).m_Target.m_Count, 0);
+	EXPECT_EQ(SBackdropCapture(Regions, Size, ivec2(640, 0)).m_Target.m_Count, 0);
+}
+
+TEST(BackdropCapture, FullAndUpscaledSourcesNeverLoseBoundaryTexels)
+{
+	SBackdropRegions Regions;
+	const ivec2 Source(640, 360);
+	const ivec2 Target(1280, 720);
+	for(int Pass = 0; Pass < 2; ++Pass)
+	{
+		if(Pass)
+			ASSERT_TRUE(Regions.Add({0.125f, 0.25f, 0.25f, 0.50f}));
+		const SBackdropCapture Plan(Regions, Source, Target);
+		ASSERT_EQ(Plan.m_Target.m_Count, 1);
+		const auto From = Plan.SourceRect(0);
+		EXPECT_EQ(From.m_X0, 0);
+		EXPECT_EQ(From.m_Y0, 0);
+		EXPECT_EQ(From.m_X1, Source.x);
+		EXPECT_EQ(From.m_Y1, Source.y);
+		EXPECT_EQ(Plan.m_Target.m_aRects[0].m_X1, Target.x);
+		EXPECT_EQ(Plan.m_Target.m_aRects[0].m_Y1, Target.y);
+	}
+}
+
+TEST(GraphicsRenderTarget, OnlyAnImmediatelyAvailableAttachmentExtendsTheCurrentOffscreenChain)
+{
+	CCommandBuffer::SCommand_RenderTarget_End End;
+	CCommandBuffer::SCommand_RenderTarget_Begin Begin;
+	CCommandBuffer::SCommand_RenderTarget_Destroy Release;
+	const std::array<int, 2> aTargets{0, 7};
+	const auto Continues = [&] {
+		return CCommandBuffer::ContinuesOffscreen(End, aTargets, [](int Target) { return Target != 0; });
+	};
+	EXPECT_FALSE(Continues());
+	End.m_pNext = &Begin;
+	EXPECT_FALSE(Continues());
+	Begin.m_TargetId = 0;
+	EXPECT_FALSE(Continues());
+	Begin.m_TargetId = 2;
+	EXPECT_FALSE(Continues());
+	Begin.m_TargetId = 1;
+	EXPECT_TRUE(Continues());
+	End.m_pNext = &Release;
+	Release.m_pNext = &Begin;
+	EXPECT_FALSE(Continues());
+}

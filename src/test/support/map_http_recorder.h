@@ -24,7 +24,7 @@ namespace MapHttpTest
 			IHttpRequest(pUrl) {}
 		void Header(const char *pHeader) override { m_Header = pHeader; }
 		void Abort() override { m_Aborted = true; }
-		void Fail() { m_State = EHttpState::ERROR; }
+		void Fail() { PublishCompletion(EHttpState::ERROR); }
 		void Finish(const char *pJson, int Status = 200)
 		{
 			free(m_pBuffer);
@@ -34,7 +34,7 @@ namespace MapHttpTest
 			mem_copy(m_pBuffer, pJson, m_ResponseLength + 1);
 			m_BufferSize = m_ResponseLength + 1;
 			m_StatusCode = Status;
-			m_State = EHttpState::DONE;
+			PublishCompletion(EHttpState::DONE);
 		}
 	};
 

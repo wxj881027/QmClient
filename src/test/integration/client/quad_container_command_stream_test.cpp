@@ -66,6 +66,42 @@ TEST_F(CQuadContainerCommands, MoreThanOneQuadBatchRetainsTheCompleteCommandData
 	EXPECT_EQ(pSecond->m_pNext, nullptr);
 }
 
+TEST_F(CQuadContainerCommands, TransformedQuadsWriteIntoEachSubmittedBufferWithoutReusingItsAddress)
+{
+	using TVertex = CCommandBuffer::SVertex;
+	using TDraw = CCommandBuffer::SCommand_Render;
+	CCommandBuffer Tail(1024, 6 * sizeof(TVertex));
+	auto *pCurrent = &m_Commands;
+	TDraw Draw;
+	Draw.m_PrimType = EPrimitiveType::TRIANGLES;
+	const auto Prepare = [&](int Count) {
+		Draw.m_pVertices = static_cast<TVertex *>(pCurrent->m_DataBuffer.Alloc(Count * sizeof(TVertex), alignof(TVertex)));
+		return Draw.m_pVertices;
+	};
+	const auto Transform = [](TVertex *pVertices, int Count) {
+		EXPECT_EQ(Count, 6);
+		for(int i = 0; i < Count; ++i)
+			pVertices[i].m_Pos.y += pVertices[i].m_Pos.x;
+	};
+	const auto Submit = [&](int Count) {
+		Draw.m_PrimCount = Count / 3;
+		ASSERT_TRUE(pCurrent->TryPublishVertices(Draw));
+		pCurrent = &Tail;
+	};
+	const auto vQuads = MakeQuads(4);
+	ASSERT_TRUE(StreamGraphicsQuads<12>(vQuads, 1, -1, true, Prepare, Transform, Submit));
+	ASSERT_EQ(m_Commands.m_CommandCount, 1u);
+	ASSERT_EQ(Tail.m_CommandCount, 1u);
+	const auto *pFirst = static_cast<const TDraw *>(m_Commands.Head());
+	const auto *pLast = static_cast<const TDraw *>(Tail.Head());
+	ASSERT_EQ(pFirst->m_PrimCount, 4u);
+	ASSERT_EQ(pLast->m_PrimCount, 2u);
+	EXPECT_EQ(pFirst->m_pVertices[0].m_Pos, vec2(1.f, 8.f));
+	EXPECT_EQ(pFirst->m_pVertices[11].m_Pos, vec2(2.f, 9.f));
+	EXPECT_EQ(pLast->m_pVertices[5].m_Pos, vec2(3.f, 10.f));
+	EXPECT_EQ(vQuads[1].m_aVertices[0].m_Pos, vec2(1.f, 7.f));
+}
+
 TEST_F(CQuadContainerCommands, TriangleSubrangeSplitsOnCompleteQuadsAndKeepsTheTail)
 {
 	const auto vQuads = MakeQuads(6002);

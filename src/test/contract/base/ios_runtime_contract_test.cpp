@@ -40,7 +40,7 @@ TEST(IosRuntime, SocketBreakageIsOnlyDetectedFromIosEpipeFailures)
 {
 	const std::string SystemSource = ReadTestSourceFile("src/base/system.cpp");
 	const std::string SystemHeader = ReadTestSourceFile("src/base/system.h");
-	const std::string SendBody = ExtractFunctionBody(SystemSource, "int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size)");
+	const std::string SendBody = ExtractFunctionBody(SystemSource, "int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size, bool *pTransientFailure)");
 
 	ASSERT_FALSE(SendBody.empty());
 	EXPECT_NE(SystemHeader.find("bool net_udp_is_broken(NETSOCKET sock);"), std::string::npos);
@@ -64,7 +64,7 @@ TEST(IosRuntime, ResumeRecreatesSocketsBeforeRestoringMainAndDummyConnections)
 	ASSERT_FALSE(RestoreBody.empty());
 	EXPECT_NE(NetworkHeader.find("bool SocketIsBroken() const"), std::string::npos);
 	EXPECT_NE(ClientHeader.find("bool m_DummyReconnectOnResume = false;"), std::string::npos);
-	EXPECT_NE(ClientHeader.find("bool ResetSocket();"), std::string::npos);
+	EXPECT_NE(ClientHeader.find("bool ResetSocket(int OnlyConn = -1);"), std::string::npos);
 	EXPECT_NE(ClientHeader.find("void RecreateBrokenSockets();"), std::string::npos);
 	EXPECT_NE(RecreateBody.find("NetClient.SocketIsBroken()"), std::string::npos);
 	// 恢复顺序集中在公共模板里：先断开，再关 socket、重建，最后才恢复主/分身连接。

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <new>
 
 namespace
@@ -69,11 +70,56 @@ TEST(SdlInputConsumption, NewUpdateGenerationStopsTheOldConsumer)
 	int Calls = 0;
 	ConsumeSdlInputEvents(vEvents, Count, [&](const auto &Event) {
 		++Calls;
-		Count = 8;
-		vEvents = {MakeEvent(KEY_C, "new generation", 8)};
+		BeginSdlInputUpdate(vEvents, Count);
+		vEvents.push_back(MakeEvent(KEY_C, "new generation", Count));
+		vEvents.push_back(MakeEvent(KEY_D, "next", Count));
 		EXPECT_STREQ(Event.m_aText, "old");
 	});
 	EXPECT_EQ(Calls, 1);
+	EXPECT_EQ(Count, 8u);
+	std::vector<int> vKeys;
+	ConsumeSdlInputEvents(vEvents, Count, [&](const auto &Event) { vKeys.push_back(Event.m_Key); });
+	EXPECT_EQ(vKeys, (std::vector<int>{KEY_C, KEY_D}));
+}
+
+TEST(SdlInputConsumption, PollsBetweenDrawsRetireEdgesButPreserveHeldAndFrameKeys)
+{
+	uint32_t Count = 1;
+	std::vector<IInput::CEvent> vEvents;
+	vEvents.reserve(4);
+	const size_t InitialCapacity = vEvents.capacity();
+	bool aCurrent[KEY_LAST]{};
+	bool aFrame[KEY_LAST]{};
+	const SSdlKeyEvent Press{KEY_A, IInput::FLAG_PRESS};
+	AppendSdlKeyEvents(vEvents, &Press, 1, Count, aCurrent, aFrame);
+	for(int Update = 0; Update < 128; ++Update)
+	{
+		BeginSdlInputUpdate(vEvents, Count);
+		ASSERT_TRUE(vEvents.empty());
+		ASSERT_TRUE(aCurrent[KEY_A]);
+		ASSERT_TRUE(aFrame[KEY_A]);
+		AppendSdlTextEvents(vEvents, "text", Count);
+	}
+	BeginSdlInputUpdate(vEvents, Count);
+	const SSdlKeyEvent Release{KEY_A, IInput::FLAG_RELEASE};
+	AppendSdlKeyEvents(vEvents, &Release, 1, Count, aCurrent, aFrame);
+	ASSERT_EQ(vEvents.size(), 1u);
+	EXPECT_EQ(vEvents.front().m_Flags, IInput::FLAG_RELEASE);
+	EXPECT_EQ(vEvents.capacity(), InitialCapacity);
+	EXPECT_FALSE(aCurrent[KEY_A]);
+	EXPECT_TRUE(aFrame[KEY_A]);
+}
+
+TEST(SdlInputConsumption, CounterWrapCannotReviveOldEdgesFromTheReusedGeneration)
+{
+	uint32_t Count = std::numeric_limits<uint32_t>::max();
+	std::vector<IInput::CEvent> vEvents{MakeEvent(KEY_A, "wrapped", 1), MakeEvent(KEY_B, "previous", Count)};
+	BeginSdlInputUpdate(vEvents, Count);
+	EXPECT_EQ(Count, 1u);
+	vEvents.push_back(MakeEvent(KEY_C, "new", Count));
+	std::vector<int> vKeys;
+	ConsumeSdlInputEvents(vEvents, Count, [&](const auto &Event) { vKeys.push_back(Event.m_Key); });
+	EXPECT_EQ(vKeys, (std::vector<int>{KEY_C}));
 }
 
 TEST(SdlInputConsumption, ConsumerFailurePropagatesWithoutReplayingAnEvent)

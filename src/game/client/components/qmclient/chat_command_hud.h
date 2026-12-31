@@ -6,13 +6,15 @@
 
 #include <base/str.h>
 
-#include <game/client/QmUi/UiTokens.h>
 #include <engine/shared/localization.h>
+
+#include <game/client/QmUi/UiTokens.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <string>
 #include <utility>
 #include <vector>
@@ -40,7 +42,6 @@ public:
 		std::string m_Label;
 		bool m_HasParams = false;
 		std::string m_InsertText;
-		std::string m_DisplayMatch;
 		unsigned m_UsageCount = 0;
 		int m_SortTier = 2;
 		int m_SecondaryTier = 100;
@@ -64,6 +65,10 @@ public:
 
 private:
 	std::vector<SCandidate> m_vCandidates;
+	// 候选持有多段文本，排序只移动索引。键盘、鼠标和灰字共用同一顺序。
+	std::vector<int> m_vOrder;
+	mutable int m_GhostIndex = -1;
+	mutable std::string m_GhostText;
 	std::string m_Input;
 	size_t m_Cursor = 0;
 	size_t m_TokenEnd = 0;
@@ -75,7 +80,7 @@ private:
 	ESource m_Source = ESource::NONE;
 	QmChatCommandContext::EArgKind m_ArgKind = QmChatCommandContext::EArgKind::NONE;
 	std::string m_ArgCommandName;
-	std::string m_ArgPrefix;
+	std::string m_MatchPrefix;
 	bool m_ArgQuoted = false;
 	bool m_ArgHasRequiredNext = false;
 	bool m_ArgExcludesLocal = false;
@@ -90,6 +95,16 @@ private:
 	float m_InputOffsetX = 0.0f;
 	float m_InputOffsetY = 0.0f;
 	float m_InputScale = 1.0f;
+
+	template<typename TCompare>
+	void SortCandidates(TCompare Compare)
+	{
+		m_vOrder.resize(m_vCandidates.size());
+		std::iota(m_vOrder.begin(), m_vOrder.end(), 0);
+		std::stable_sort(m_vOrder.begin(), m_vOrder.end(), [&](int Left, int Right) {
+			return Compare(m_vCandidates[Left], m_vCandidates[Right]);
+		});
+	}
 
 	bool MatchesInput(const char *pInput, size_t Cursor) const
 	{
@@ -112,11 +127,13 @@ private:
 		m_Source = ESource::NONE;
 		m_ArgKind = QmChatCommandContext::EArgKind::NONE;
 		m_ArgCommandName.clear();
-		m_ArgPrefix.clear();
+		m_MatchPrefix.clear();
 		m_ArgQuoted = false;
 		m_ArgHasRequiredNext = false;
 		m_ArgExcludesLocal = false;
 		m_EmptyGhostText.clear();
+		m_GhostIndex = -1;
+		m_GhostText.clear();
 		m_Layout = {};
 		m_PressedRow = -1;
 		m_Selected = -1;
@@ -142,7 +159,7 @@ private:
 		Completion.clear();
 		if(!MatchesInput(pInput, Cursor) || Index < 0 || Index >= Count())
 			return false;
-		const SCandidate &Candidate = m_vCandidates[Index];
+		const SCandidate &Candidate = this->Candidate(Index);
 		const bool AppendSpace = ShouldAppendSpace(Candidate);
 		const std::string Replacement = CandidateReplacement(Candidate);
 		Completion.assign(m_Input, 0, m_ReplaceStart);
@@ -170,10 +187,21 @@ private:
 public:
 	void Hide()
 	{
+		if(!m_Valid && !m_HasSuppressedCompletion && m_Input.empty() && m_vCandidates.empty())
+			return;
 		ResetActiveState();
+		m_Input.clear();
+		m_vCandidates.clear();
+		m_vOrder.clear();
 		m_HasSuppressedCompletion = false;
 		m_SuppressedInput.clear();
 		m_SuppressedCursor = 0;
+	}
+
+	// 普通聊天正文只交给表情候选。空输入仍可能有待回复的私信。
+	static bool NeedsCommandSource(const char *pInput, bool CommandsEnabled)
+	{
+		return CommandsEnabled && pInput && (pInput[0] == '/' || pInput[0] == '\0');
 	}
 
 	bool BeginUpdate(const char *pInput, size_t Cursor, bool CommandsEnabled, uint64_t CommandRevision)
@@ -181,13 +209,14 @@ public:
 		if(MatchesInput(pInput, Cursor) && m_CommandsEnabled == CommandsEnabled && m_CommandRevision == CommandRevision)
 			return false;
 
-		const std::string NextInput = pInput != nullptr ? pInput : "";
+		const char *pNextInput = pInput != nullptr ? pInput : "";
 		const bool KeepSuppressed = m_HasSuppressedCompletion &&
 					    m_CommandsEnabled == CommandsEnabled &&
 					    m_CommandRevision == CommandRevision &&
-					    m_SuppressedInput == NextInput &&
+					    m_SuppressedInput == pNextInput &&
 					    m_SuppressedCursor == Cursor;
 
+		m_Input = pNextInput;
 		ResetActiveState();
 		if(!KeepSuppressed)
 		{
@@ -197,12 +226,12 @@ public:
 		}
 
 		m_Valid = true;
-		m_Input = NextInput;
 		m_Cursor = Cursor;
 		m_CommandsEnabled = CommandsEnabled;
 		m_CommandRevision = CommandRevision;
 		m_Offset = 0;
 		m_vCandidates.clear();
+		m_vOrder.clear();
 		m_TokenEnd = 0;
 		m_ReplaceStart = 0;
 		m_ReplaceEnd = 0;
@@ -217,6 +246,7 @@ public:
 			if(Cursor <= m_TokenEnd)
 			{
 				m_Source = ESource::SERVER;
+				m_MatchPrefix.assign(m_Input, 1, m_TokenEnd - 1);
 				m_ReplaceStart = 0;
 				m_ReplaceEnd = m_TokenEnd;
 			}
@@ -245,16 +275,13 @@ public:
 			pCommandName == nullptr || pCommandName[0] == '\0' ||
 			pFormattedCommand == nullptr || pFormattedCommand[0] == '\0')
 			return;
-		const std::string Prefix = m_Input.substr(1, m_TokenEnd - 1);
-		if(!Prefix.empty() && !str_startswith_nocase(pCommandName, Prefix.c_str()))
+		if(!m_MatchPrefix.empty() && !str_startswith_nocase(pCommandName, m_MatchPrefix.c_str()))
 			return;
 		SCandidate Candidate;
 		Candidate.m_Name = pFormattedCommand;
 		Candidate.m_Detail = pDetail != nullptr ? pDetail : "";
 		Candidate.m_Label = pFormattedCommand;
 		Candidate.m_HasParams = AppendSpace;
-		Candidate.m_InsertText = pFormattedCommand;
-		Candidate.m_DisplayMatch = pFormattedCommand;
 		Candidate.m_SortTier = 0;
 		Candidate.m_SecondaryTier = 0;
 		m_vCandidates.push_back(std::move(Candidate));
@@ -262,17 +289,25 @@ public:
 
 	void AddServerCommand(const char *pName, const char *pParams, const char *pHelp, SQmChatCommandUsage Usage = {})
 	{
+		AddServerCommandLazy(pName, pParams, [pHelp] { return pHelp; }, [Usage] { return Usage; });
+	}
+
+	// 完成 UTF-8 匹配后才查本地化和使用记录，未命中的服务器命令不构造候选。
+	template<typename THelp, typename TUsage>
+	void AddServerCommandLazy(const char *pName, const char *pParams, THelp GetHelp, TUsage GetUsage)
+	{
 		if(m_Source != ESource::SERVER || pName == nullptr || pName[0] == '\0')
 			return;
-		const std::string Prefix = m_Input.substr(1, m_TokenEnd - 1);
 		int MatchRank = 2;
-		if(!Prefix.empty())
+		if(!m_MatchPrefix.empty())
 		{
-			const int RawRank = QmChatCommandContext::MatchUtf8Rank(pName, Prefix.c_str());
+			const int RawRank = QmChatCommandContext::MatchUtf8Rank(pName, m_MatchPrefix.c_str());
 			if(RawRank >= 3)
 				return;
 			MatchRank = RawRank + 1; // 1=精确，2=前缀，3=子串
 		}
+		const char *pHelp = GetHelp();
+		const SQmChatCommandUsage Usage = GetUsage();
 		SCandidate Candidate;
 		Candidate.m_Name = std::string("/") + pName;
 		Candidate.m_Params = pParams != nullptr ? pParams : "";
@@ -284,8 +319,6 @@ public:
 			Candidate.m_Label += ' ';
 			Candidate.m_Label += Candidate.m_Params;
 		}
-		Candidate.m_InsertText = Candidate.m_Name;
-		Candidate.m_DisplayMatch = Candidate.m_Name;
 		Candidate.m_SortTier = MatchRank;
 		Candidate.m_UsageCount = Usage.m_UsageCount;
 		Candidate.m_RecencySeq = Usage.m_LastUsedSeq;
@@ -319,7 +352,7 @@ public:
 		m_ArgKind = Spec.m_Kind;
 		m_ReplaceStart = Token.m_ReplaceStart;
 		m_ReplaceEnd = Token.m_ReplaceEnd;
-		m_ArgPrefix = Token.m_Prefix;
+		m_MatchPrefix = Token.m_Prefix;
 		m_ArgQuoted = Token.m_Quoted;
 		m_ArgHasRequiredNext = QmChatCommandContext::HasRequiredNextArg(vSpecs, Token.m_ArgIndex);
 		m_ArgExcludesLocal = QmChatCommandContext::CommandExcludesLocalPlayer(m_ArgCommandName);
@@ -329,7 +362,7 @@ public:
 			const char *pDetail = pCommandHelp != nullptr ? pCommandHelp : "";
 			for(const auto &Value : Spec.m_vEnumValues)
 			{
-				const int Rank = QmChatCommandContext::MatchUtf8Rank(Value.c_str(), m_ArgPrefix.c_str());
+				const int Rank = QmChatCommandContext::MatchUtf8Rank(Value.c_str(), m_MatchPrefix.c_str());
 				if(Rank >= 3)
 					continue;
 				SCandidate Candidate;
@@ -337,60 +370,77 @@ public:
 				Candidate.m_Label = Value;
 				Candidate.m_Detail = pDetail;
 				Candidate.m_HasParams = m_ArgHasRequiredNext;
-				Candidate.m_InsertText = Value;
-				Candidate.m_DisplayMatch = Value;
-				Candidate.m_SortTier = m_ArgPrefix.empty() ? 1 : Rank;
+				Candidate.m_SortTier = m_MatchPrefix.empty() ? 1 : Rank;
 				m_vCandidates.push_back(std::move(Candidate));
 			}
 		}
 		return true;
 	}
 
+	struct SPlayerContext
+	{
+		const char *m_pDetail;
+		int m_Tier;
+		uint64_t m_RecencySeq;
+	};
+
 	void AddPlayerCandidate(const char *pPlayerName, const char *pDetail, int ContextTier, uint64_t RecencySeq = 0)
+	{
+		AddPlayerCandidateLazy(pPlayerName, [=] { return SPlayerContext{pDetail, ContextTier, RecencySeq}; });
+	}
+
+	template<typename TContext>
+	void AddPlayerCandidateLazy(const char *pPlayerName, TContext GetContext)
 	{
 		if(m_Source != ESource::ARGUMENT || m_ArgKind != QmChatCommandContext::EArgKind::PLAYER ||
 			pPlayerName == nullptr || pPlayerName[0] == '\0')
 			return;
-		const int Rank = QmChatCommandContext::MatchUtf8Rank(pPlayerName, m_ArgPrefix.c_str());
+		const int Rank = QmChatCommandContext::MatchUtf8Rank(pPlayerName, m_MatchPrefix.c_str());
 		if(Rank >= 3)
 			return;
+		const SPlayerContext Context = GetContext();
 		SCandidate Candidate;
 		Candidate.m_Name = pPlayerName;
 		Candidate.m_Label = pPlayerName;
-		Candidate.m_Detail = pDetail != nullptr ? pDetail : "";
+		Candidate.m_Detail = Context.m_pDetail != nullptr ? Context.m_pDetail : "";
 		Candidate.m_HasParams = m_ArgHasRequiredNext;
 		Candidate.m_InsertText = QmChatCommandContext::FormatArgumentToken(pPlayerName, m_ArgQuoted);
-		Candidate.m_DisplayMatch = pPlayerName;
-		Candidate.m_SortTier = m_ArgPrefix.empty() ? 1 : Rank;
-		Candidate.m_SecondaryTier = ContextTier;
-		Candidate.m_RecencySeq = RecencySeq;
+		Candidate.m_SortTier = m_MatchPrefix.empty() ? 1 : Rank;
+		Candidate.m_SecondaryTier = Context.m_Tier;
+		Candidate.m_RecencySeq = Context.m_RecencySeq;
 		m_vCandidates.push_back(std::move(Candidate));
 	}
 
 	void AddCommandArgumentCandidate(const char *pCommandName, const char *pHelp)
 	{
+		AddCommandArgumentLazy(pCommandName, [pHelp] { return pHelp; });
+	}
+
+	template<typename THelp>
+	void AddCommandArgumentLazy(const char *pCommandName, THelp GetHelp)
+	{
 		if(m_Source != ESource::ARGUMENT || m_ArgKind != QmChatCommandContext::EArgKind::COMMAND ||
 			pCommandName == nullptr || pCommandName[0] == '\0')
 			return;
-		const int Rank = QmChatCommandContext::MatchUtf8Rank(pCommandName, m_ArgPrefix.c_str());
+		const int Rank = QmChatCommandContext::MatchUtf8Rank(pCommandName, m_MatchPrefix.c_str());
 		if(Rank >= 3)
 			return;
+		const char *pHelp = GetHelp();
 		SCandidate Candidate;
 		Candidate.m_Name = pCommandName;
 		Candidate.m_Label = pCommandName;
 		Candidate.m_Detail = pHelp != nullptr ? pHelp : "";
 		Candidate.m_HasParams = m_ArgHasRequiredNext;
-		Candidate.m_InsertText = pCommandName;
-		Candidate.m_DisplayMatch = pCommandName;
-		Candidate.m_SortTier = m_ArgPrefix.empty() ? 1 : Rank;
+		Candidate.m_SortTier = m_MatchPrefix.empty() ? 1 : Rank;
 		m_vCandidates.push_back(std::move(Candidate));
 	}
 
 	void EndUpdate()
 	{
+		m_GhostIndex = -1;
 		if(m_Source == ESource::SERVER)
 		{
-			std::stable_sort(m_vCandidates.begin(), m_vCandidates.end(), [](const SCandidate &Left, const SCandidate &Right) {
+			SortCandidates([](const SCandidate &Left, const SCandidate &Right) {
 				if(Left.m_SortTier != Right.m_SortTier)
 					return Left.m_SortTier < Right.m_SortTier;
 				if(Left.m_UsageCount != Right.m_UsageCount)
@@ -411,7 +461,7 @@ public:
 			}
 			if(m_ArgKind == QmChatCommandContext::EArgKind::PLAYER)
 			{
-				std::stable_sort(m_vCandidates.begin(), m_vCandidates.end(), [](const SCandidate &Left, const SCandidate &Right) {
+				SortCandidates([](const SCandidate &Left, const SCandidate &Right) {
 					if(Left.m_SortTier != Right.m_SortTier)
 						return Left.m_SortTier < Right.m_SortTier;
 					if(Left.m_SecondaryTier != Right.m_SecondaryTier)
@@ -423,13 +473,13 @@ public:
 			}
 			else if(m_ArgKind == QmChatCommandContext::EArgKind::ENUM)
 			{
-				std::stable_sort(m_vCandidates.begin(), m_vCandidates.end(), [](const SCandidate &Left, const SCandidate &Right) {
+				SortCandidates([](const SCandidate &Left, const SCandidate &Right) {
 					return Left.m_SortTier < Right.m_SortTier;
 				});
 			}
 			else if(m_ArgKind == QmChatCommandContext::EArgKind::COMMAND)
 			{
-				std::stable_sort(m_vCandidates.begin(), m_vCandidates.end(), [](const SCandidate &Left, const SCandidate &Right) {
+				SortCandidates([](const SCandidate &Left, const SCandidate &Right) {
 					if(Left.m_SortTier != Right.m_SortTier)
 						return Left.m_SortTier < Right.m_SortTier;
 					return str_comp_nocase(Left.m_Name.c_str(), Right.m_Name.c_str()) < 0;
@@ -438,19 +488,9 @@ public:
 		}
 	}
 
-	std::string GhostText(const char *pInput, size_t Cursor, bool HistoryNavigationActive = false) const
+private:
+	std::string BuildGhost(const SCandidate &Candidate) const
 	{
-		if(HistoryNavigationActive || !MatchesInput(pInput, Cursor) || Cursor != m_Input.size())
-			return {};
-
-		if(m_Input.empty())
-			return m_EmptyGhostText;
-
-		if(m_vCandidates.empty())
-			return {};
-
-		const int ActiveIndex = m_Selected >= 0 ? m_Selected : 0;
-		const SCandidate &Candidate = m_vCandidates[ActiveIndex];
 		const std::string Replacement = CandidateReplacement(Candidate);
 
 		if(m_Source == ESource::SERVER)
@@ -464,17 +504,17 @@ public:
 
 		if(m_Source == ESource::ARGUMENT)
 		{
-			const std::string RawTyped = m_Input.substr(m_ReplaceStart, Cursor - m_ReplaceStart);
+			const char *pRawTyped = m_Input.c_str() + m_ReplaceStart;
 			const char *pEnd = nullptr;
-			const int EncodedRank = QmChatCommandContext::MatchUtf8Rank(Replacement.c_str(), RawTyped.c_str(), &pEnd);
+			const int EncodedRank = QmChatCommandContext::MatchUtf8Rank(Replacement.c_str(), pRawTyped, &pEnd);
 			if(EncodedRank <= 1 && pEnd != nullptr && *pEnd != '\0')
 				return std::string(pEnd);
 
 			// 未加引号输入带空格玩家名前缀时，行内预览续接裸名称，接受后自动补齐引号。
-			if(!m_ArgQuoted && !Candidate.m_DisplayMatch.empty())
+			if(!m_ArgQuoted && !Candidate.m_Name.empty())
 			{
 				const char *pDisplayEnd = nullptr;
-				const int DisplayRank = QmChatCommandContext::MatchUtf8Rank(Candidate.m_DisplayMatch.c_str(), m_ArgPrefix.c_str(), &pDisplayEnd);
+				const int DisplayRank = QmChatCommandContext::MatchUtf8Rank(Candidate.m_Name.c_str(), m_MatchPrefix.c_str(), &pDisplayEnd);
 				if(DisplayRank <= 1 && pDisplayEnd != nullptr)
 				{
 					std::string Tail(pDisplayEnd);
@@ -486,6 +526,26 @@ public:
 		}
 
 		return {};
+	}
+
+public:
+	// 按键选择变化时才重新计算后缀。每次借用前仍校验正文、光标和历史导航状态。
+	const std::string &GhostText(const char *pInput, size_t Cursor, bool HistoryNavigationActive = false) const
+	{
+		static const std::string s_Empty;
+		if(HistoryNavigationActive || !MatchesInput(pInput, Cursor) || Cursor != m_Input.size())
+			return s_Empty;
+		if(m_Input.empty())
+			return m_EmptyGhostText;
+		if(m_vCandidates.empty())
+			return s_Empty;
+		const int ActiveIndex = m_Selected >= 0 ? m_Selected : 0;
+		if(m_GhostIndex != ActiveIndex)
+		{
+			m_GhostText = BuildGhost(Candidate(ActiveIndex));
+			m_GhostIndex = ActiveIndex;
+		}
+		return m_GhostText;
 	}
 
 	// Tab 一键接受：有键盘选中项则接受选中项，否则接受置顶候选或空输入框私信灰字。
@@ -629,6 +689,7 @@ public:
 	}
 
 	bool IsPressed() const { return m_PressedRow >= 0; }
+	const std::string &MatchPrefix() const { return m_MatchPrefix; }
 	bool MatchesSource(uint64_t CommandRevision) const { return m_CommandRevision == CommandRevision; }
 	bool NeedsEmptyInputGhost() const { return m_Valid && m_CommandsEnabled && m_Input.empty() && m_Cursor == 0 && !m_HasSuppressedCompletion; }
 	bool HasCandidates() const { return m_Valid && !m_vCandidates.empty(); }
@@ -640,7 +701,7 @@ public:
 	int Offset() const { return m_Offset; }
 	int Selected() const { return m_Selected; }
 	int Count() const { return (int)m_vCandidates.size(); }
-	const SCandidate &Candidate(int Index) const { return m_vCandidates[Index]; }
+	const SCandidate &Candidate(int Index) const { return m_vCandidates[Index < (int)m_vOrder.size() ? m_vOrder[Index] : Index]; }
 };
 
 #endif

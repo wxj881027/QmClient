@@ -41,12 +41,13 @@ namespace
 		{
 			int m_Generation;
 			bool m_Delivered = false;
+			int m_TextDelivered = 0;
 		};
 
 		std::atomic<EStartFailure> m_StartFailure{EStartFailure::NONE};
 		std::atomic<int> m_Starts{0}, m_Connects{0}, m_Closes{0}, m_Live{0};
 		std::atomic<bool> m_ThrowConnect{false}, m_ThrowRead{false}, m_ThrowUnknownRead{false}, m_ThrowSend{false};
-		std::atomic<bool> m_RejectConnections{false}, m_EmitFirstMessage{false};
+		std::atomic<bool> m_RejectConnections{false}, m_EmitFirstMessage{false}, m_EmitTextBatch{false};
 		std::atomic<bool> m_WaitForCancellation{false}, m_HandshakeEntered{false}, m_SawCancellation{false};
 		std::atomic<bool> m_ClosedWhileConnected{false};
 		IQmWebSocketClient *m_pClient = nullptr;
@@ -92,6 +93,13 @@ namespace
 					if(Network.m_ThrowUnknownRead.exchange(false))
 						throw 7;
 					auto &Connection = *static_cast<SConnection *>(pHandle);
+					if(Network.m_EmitTextBatch && Connection.m_TextDelivered < 3)
+					{
+						static const unsigned char s_aBatch[] = {'a', 'b', 'c'};
+						*ppData = &s_aBatch[Connection.m_TextDelivered++];
+						*pSize = 1;
+						return 1;
+					}
 					if(Network.m_EmitFirstMessage && Connection.m_Generation == 1 && !Connection.m_Delivered)
 					{
 						static const unsigned char s_aMessage[] = {'v', 'o', 'i', 'c', 'e'};
@@ -205,6 +213,32 @@ TEST_F(QmWebSocketLifecycle, NormalConnectionSendsAndPublishesReceivedMessages)
 	m_pClient->Disconnect();
 	EXPECT_EQ(m_Network.m_Closes.load(), 1);
 	EXPECT_EQ(m_Network.m_vSent, std::vector<std::string>{"hello"});
+}
+
+TEST_F(QmWebSocketLifecycle, IdlePollingResumesInOrderAndClearsPendingCountOnDisconnect)
+{
+	ASSERT_TRUE(Connect());
+	ASSERT_TRUE(WaitConnected());
+	SQmWebSocketMessage Message;
+	Message.m_Data = "untouched";
+	EXPECT_FALSE(m_pClient->PollMessage(Message));
+	EXPECT_EQ(Message.m_Data, "untouched");
+	m_Network.m_EmitTextBatch = true;
+	ASSERT_TRUE(WaitUntil([&] { return m_pClient->PendingMessages() == 3; }));
+	for(size_t Index = 0; Index < 3; ++Index)
+	{
+		ASSERT_TRUE(m_pClient->PollMessage(Message));
+		EXPECT_EQ(Message.m_Type, EQmWebSocketMessageType::TEXT);
+		EXPECT_EQ(Message.m_Data, std::string(1, "abc"[Index]));
+		EXPECT_EQ(m_pClient->PendingMessages(), 2u - Index);
+	}
+	EXPECT_FALSE(m_pClient->PollMessage(Message));
+	m_Network.m_EmitFirstMessage = true;
+	ASSERT_TRUE(WaitUntil([&] { return m_pClient->PendingMessages() == 1; }));
+	m_pClient->Disconnect();
+	EXPECT_EQ(m_pClient->PendingMessages(), 0u);
+	EXPECT_FALSE(m_pClient->PollMessage(Message));
+	EXPECT_EQ(m_pClient->DroppedIncomingCount(), 1);
 }
 
 TEST_F(QmWebSocketLifecycle, ThreadCreationFailureClearsIntentAndAllowsAnotherConnect)

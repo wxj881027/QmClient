@@ -8,6 +8,7 @@
 
 #include <game/client/components/hud_editor.h>
 #include <game/client/components/hud_media_island_logic.h>
+#include <game/client/ui.h>
 
 #include <cmath>
 
@@ -70,7 +71,7 @@ void QmRenderLyricsRows(IGraphics &Graphics, ITextRender &TextRender, const CUIR
 
 void QmRenderLyricsIsland(IGraphics &Graphics, ITextRender &TextRender, CHudEditor &Editor,
 	const CUIRect &Anchor, float ScreenWidth, float ScreenHeight, const char *const *ppRows, int RowCount,
-	float Progress, IGraphics::CRenderTargetHandle Backdrop, float Presence)
+	float Progress, const CUi *pBlurSource, float Presence)
 {
 	const bool FollowWidth = g_Config.m_QmLyricsIslandFollowWidth != 0;
 	CUIRect Panel = QmLyricsIslandLayout(Anchor, ScreenWidth, ScreenHeight, RowCount, FollowWidth);
@@ -109,10 +110,12 @@ void QmRenderLyricsIsland(IGraphics &Graphics, ITextRender &TextRender, CHudEdit
 	State.m_OuterShadowOpacity = 0.0f;
 	State.m_Rect = QmHudMediaIslandSdfOuterRect(State);
 	const CUIRect Screen{X0, Y0, X1 - X0, Y1 - Y0};
+	// 淡入淡出时实际采样的是面板，稳定后则是包含边缘过渡的 SDF 外框。
+	const vec4 Uv = pBlurSource ? QmHudMediaIslandBackdropUv(Alpha < 1.0f ? Panel : State.m_Rect, Screen) : vec4();
+	auto Backdrop = pBlurSource ? pBlurSource->GaussianBlurTarget(&Uv) : IGraphics::CRenderTargetHandle();
 	if(Backdrop.IsValid() && Alpha < 1.0f)
 	{
 		// 合并 SDF 的模糊底图总是不透明。过渡期间分两层合成，让模糊与染色一起淡出。
-		const vec4 Uv = QmHudMediaIslandBackdropUv(Panel, Screen);
 		IGraphics::SRenderTargetDrawParams Blur;
 		Blur.m_X = Panel.x;
 		Blur.m_Y = Panel.y;
@@ -126,7 +129,7 @@ void QmRenderLyricsIsland(IGraphics &Graphics, ITextRender &TextRender, CHudEdit
 		Backdrop = {};
 	}
 	if(Backdrop.IsValid())
-		State.m_BackdropUv = QmHudMediaIslandBackdropUv(State.m_Rect, Screen);
+		State.m_BackdropUv = Uv;
 	IGraphics::SMediaIslandSdfParams Params;
 	if(Graphics.HasMediaIslandSdf() && QmHudMediaIslandBuildGpuSdfParams(State, Params))
 		Graphics.RenderMediaIslandSdf(Params, Backdrop);

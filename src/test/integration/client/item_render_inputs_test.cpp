@@ -4,13 +4,39 @@
 
 #include <game/client/components/particles.h>
 #include <game/client/components/qmclient/item_render_math.h>
+#include <game/client/components/qmclient/qm_laser_render.h>
 #include <game/client/laser_data.h>
 #include <game/client/projectile_data.h>
 #include <game/gamecore.h>
+#include <game/mapitems.h>
 
 #include <gtest/gtest.h>
 
 #include <limits>
+
+TEST(ItemRenderInputs, OnlyExtendedWeaponLasersNeedPredictedWeaponLookup)
+{
+	CNetObj_Laser Legacy{};
+	EXPECT_FALSE(qm_laser::CanMatchPredictedWeapon(NETOBJTYPE_LASER, &Legacy));
+	CNetObj_DDNetLaser Input{};
+	for(const int Type : {LASERTYPE_DOOR, LASERTYPE_DRAGGER, LASERTYPE_PLASMA, LASERTYPE_GUN, LASERTYPE_FREEZE})
+	{
+		SCOPED_TRACE(Type);
+		Input.m_Type = Type;
+		EXPECT_FALSE(qm_laser::CanMatchPredictedWeapon(NETOBJTYPE_DDNETLASER, &Input));
+	}
+	for(const int Type : {LASERTYPE_RIFLE, LASERTYPE_SHOTGUN})
+	{
+		SCOPED_TRACE(Type);
+		Input.m_Type = Type;
+		Input.m_SwitchNumber = -1;
+		CNetObj_EntityEx Extension{};
+		Extension.m_EntityClass = ENTITYCLASS_DOOR;
+		const auto RenderData = ExtractLaserInfo(NETOBJTYPE_DDNETLASER, &Input, nullptr, &Extension);
+		ASSERT_EQ(RenderData.m_Type, LASERTYPE_DOOR);
+		EXPECT_TRUE(qm_laser::CanMatchPredictedWeapon(NETOBJTYPE_DDNETLASER, &Input));
+	}
+}
 
 TEST(ItemRenderInputs, SecureLaserKeepsExtremeStartTickAndRenderingWidensDelta)
 {

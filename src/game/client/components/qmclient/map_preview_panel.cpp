@@ -5,6 +5,7 @@
 #include <engine/client/client.h>
 #include <engine/client/map_download_resolver.h>
 #include <engine/gfx/image_loader.h>
+#include <engine/gfx/material_filter.h>
 #include <engine/http.h>
 #include <engine/shared/config.h>
 #include <engine/storage.h>
@@ -19,7 +20,9 @@
 #include <game/client/components/qmclient/dummy_mini_view_layout.h>
 #include <game/client/components/qmclient/map_download_index.h>
 #include <game/client/components/qmclient/map_preview_panel.h>
+#include <game/client/components/qmclient/map_preview_upload.h>
 #include <game/client/components/qmclient/perf_logging.h>
+#include <game/client/components/qmclient/preview_map_images.h>
 #include <game/client/gameclient.h>
 #include <game/client/qm_icon.h>
 #include <game/client/ui.h>
@@ -38,52 +41,12 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <utility>
 
 namespace
 {
 	// 失败条目的重查间隔：投票页下载完成后，占位应自行换成预览。
 	constexpr float MAP_PREVIEW_FAILED_RETRY_DELAY = CQmMapPreviewLayerPreparation::RETRY_DELAY;
-
-	// 地图贴图属于缓存项；实体和数字图集复用客户端资源，避免预览重复加载、
-	// 丢失玩家实体包配置，或逐出地图后遗留实体纹理。
-	class CMapPreviewImages : public CMapImages
-	{
-		std::vector<IGraphics::CTextureHandle> m_vTextures;
-		CMapImages &m_Shared;
-
-	public:
-		explicit CMapPreviewImages(CMapImages &Shared) :
-			m_Shared(Shared) {}
-		IGraphics::CTextureHandle Get(int Index) const override { return m_vTextures[Index]; }
-		int Num() const override { return m_vTextures.size(); }
-		void Resize(int Count) { m_vTextures.resize(Count); }
-		bool Upload(int Index, const CImageInfo &Image, int Usage)
-		{
-			// 未使用或解码失败的图片沿原规则跳过；有像素的上传拒绝必须重试。
-			if(Image.m_pData == nullptr || Image.m_Width == 0 || Image.m_Height == 0)
-				return true;
-			const int ArrayFlag = Graphics()->TextureLoadFlags();
-			const int Flags = ((Usage & 1) ? ArrayFlag : 0) | ((Usage & 2) ? 0 : (Graphics()->HasTextureArraysSupport() ? IGraphics::TEXLOAD_NO_2D_TEXTURE : 0));
-			const auto Texture = Graphics()->LoadTextureRaw(Image, Flags, "map-preview");
-			if(!Texture.IsValid())
-				return false;
-			m_vTextures[Index] = Texture;
-			return true;
-		}
-		void UnloadPreview()
-		{
-			for(auto &Texture : m_vTextures)
-				Graphics()->UnloadTexture(&Texture);
-			m_vTextures.clear();
-		}
-		IGraphics::CTextureHandle GetEntities(EMapImageEntityLayerType Type) override { return m_Shared.GetEntities(Type); }
-		IGraphics::CTextureHandle GetSpeedupArrow() override { return m_Shared.GetSpeedupArrow(); }
-		IGraphics::CTextureHandle GetTuneColors() override { return m_Shared.GetTuneColors(); }
-		IGraphics::CTextureHandle GetOverlayBottom() override { return m_Shared.GetOverlayBottom(); }
-		IGraphics::CTextureHandle GetOverlayTop() override { return m_Shared.GetOverlayTop(); }
-		IGraphics::CTextureHandle GetOverlayCenter() override { return m_Shared.GetOverlayCenter(); }
-	};
 
 	// 离线渲染器（OnlineOnly=false）：菜单内直接 RenderCustomWithCamera。
 	// SetEntityOnly：100 = 只渲染实体层（关贴图），0 = 正常完整渲染。
@@ -277,14 +240,14 @@ namespace
 		bool m_Sixup = false;
 		std::unique_ptr<CMap> m_pMap;
 		std::unique_ptr<CLayers> m_pLayers;
-		std::unique_ptr<CMapPreviewImages> m_pImages;
+		std::unique_ptr<CQmPreviewImages> m_pImages;
 		std::shared_ptr<CQmBrowserMapPreviewLoadJob> m_pLoadJob;
 		std::weak_ptr<IHttpRequest> m_ValidationDownload;
-		int m_UploadIndex = 0;
+		CQmPreviewImageQueue m_ImageQueue;
 		std::unique_ptr<CMapPreviewLayers> m_pRenderer;
 		CQmMapPreviewLayerPreparation m_LayerPreparation;
 		IGraphics::CRenderTargetHandle m_RenderTarget;
-		bool m_NeedsRender = true;
+		CQmMapPreviewPixels m_Pixels;
 		vec2 m_RenderedCenter{};
 		float m_RenderedZoom = 0.0f;
 		bool m_RenderedEntities = false;
@@ -302,13 +265,12 @@ namespace
 		float m_RetryAfterTime = 0.0f;
 		// 每次完整重绘递增；左下提示的模糊缓存据此判断是否需要重算。
 		uint64_t m_RenderSerial = 0;
-		// 高帧率下相机移动时隔帧重绘，避免预览离屏渲染把整帧拖慢。
-		bool m_RenderPhase = false;
 
 		void CancelLoad() noexcept
 		{
-			if(m_pLoadJob != nullptr)
-				m_pLoadJob->m_Cancelled.store(true);
+			m_ImageQueue.Cancel();
+			if(m_pLoadJob && !m_pLoadJob->Finished())
+				m_pLoadJob->Abort();
 		}
 	};
 
@@ -385,73 +347,65 @@ namespace
 		IGraphics *pGraphics = pUi->Graphics();
 		if(g_Config.m_QmGaussianBlur && pGraphics->IsRenderTargetGaussianBlurSupported())
 		{
-			const uint32_t ResetVersion = pGraphics->GraphicsResourcesResetVersion();
-			const int BlurWidth = UiGaussianBlurTargetDimension(pGraphics->ScreenWidth());
-			const int BlurHeight = UiGaussianBlurTargetDimension(pGraphics->ScreenHeight());
-			if(BlurWidth <= 0 || BlurHeight <= 0)
+			const ivec2 Size(UiGaussianBlurTargetDimension(pGraphics->ScreenWidth()), UiGaussianBlurTargetDimension(pGraphics->ScreenHeight()));
+			if(Size.x <= 0 || Size.y <= 0)
 				return;
-			if(Renderer.m_HintBlurResetVersion != ResetVersion)
-			{
-				// 旧图形代的句柄已失效，只清身份，不向新设备发删除。
-				Renderer.m_HintBlurTarget.Invalidate();
-				Renderer.m_HintBlurResetVersion = ResetVersion;
-				Renderer.m_HintBlurWidth = 0;
-				Renderer.m_HintBlurHeight = 0;
-				Renderer.m_HintBlurSerial = 0;
-				Renderer.m_aHintBlurMap[0] = '\0';
-			}
-			const bool CacheSized = Renderer.m_HintBlurTarget.IsValid() && Renderer.m_HintBlurWidth == BlurWidth && Renderer.m_HintBlurHeight == BlurHeight;
-			const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, IGraphics::BLUR_MODE_COUNT - 1);
-			bool CacheUsable = CacheSized && Renderer.m_HintBlurMode == BlurMode && str_comp(Renderer.m_aHintBlurMap, Entry.m_aMapName) == 0;
+			const auto Blur = CBackdropGraph::Parameters(g_Config.m_QmBlurMode, g_Config.m_QmBlurLevels, true);
+			const int Levels = IGraphics::UsesDualKawasePyramid(Blur.m_Mode) ? Blur.m_Levels : 0;
+			auto Target = Renderer.m_HintBlurTarget.Get(*pGraphics);
+			const bool CacheSized = Target.IsValid() && Renderer.m_HintBlurTarget.Extent() == Size;
+			bool CacheUsable = CacheSized && Entry.m_Pixels.Current(Renderer.m_HintBlurRevision) &&
+					   Renderer.m_HintBlurMode == Blur.m_Mode && Renderer.m_HintBlurLevels == Levels &&
+					   str_comp(Renderer.m_aHintBlurMap, Entry.m_aMapName) == 0;
 			const bool CacheFresh = CacheUsable && Renderer.m_HintBlurSerial == Entry.m_RenderSerial;
 			if(!CacheFresh && (!CameraMoving || !CacheUsable))
 			{
-				if(pUi->PrepareGaussianBlurFromTarget(Entry.m_RenderTarget) && pUi->GaussianBlurTargetReady())
+				// 显式来源只在本段绘制中有效，申请缓存或提交绘制失败也不能留给后续 UI。
+				struct SResetSource
 				{
-					if(!CacheSized)
+					CUi &m_Ui;
+					~SResetSource() { m_Ui.ResetGaussianBlurFromTarget(); }
+				} ResetSource{*pUi};
+				try
+				{
+					if(pUi->PrepareGaussianBlurFromTarget(Entry.m_RenderTarget) && pUi->GaussianBlurTargetReady())
 					{
-						if(Renderer.m_HintBlurTarget.IsValid())
-							pGraphics->DestroyRenderTarget(&Renderer.m_HintBlurTarget);
-						Renderer.m_HintBlurTarget = pGraphics->CreateRenderTarget(BlurWidth, BlurHeight);
-						Renderer.m_HintBlurWidth = Renderer.m_HintBlurTarget.IsValid() ? BlurWidth : 0;
-						Renderer.m_HintBlurHeight = Renderer.m_HintBlurTarget.IsValid() ? BlurHeight : 0;
-					}
-					if(Renderer.m_HintBlurTarget.IsValid())
-					{
-						pUi->FlushQuadBatch();
-						bool Copied = false;
-						try
+						if(!CacheSized)
 						{
+							// 同编号的新目标尚无内容，Begin 失败后也必须重试。
+							Renderer.m_aHintBlurMap[0] = '\0';
+							Target = Renderer.m_HintBlurTarget.Ensure(*pGraphics, Size);
+						}
+						if(Target.IsValid())
+						{
+							pUi->FlushQuadBatch();
 							CQmMapPreviewDrawScope CopyScope(*pUi);
-							if(CopyScope.BeginRenderTarget(Renderer.m_HintBlurTarget, ui_token::color::COLOR_TRANSPARENT))
+							if(CopyScope.BeginRenderTarget(Target, ui_token::color::COLOR_TRANSPARENT))
 							{
 								CacheUsable = false;
 								Renderer.m_aHintBlurMap[0] = '\0';
-								pGraphics->MapScreen(0.0f, 0.0f, (float)BlurWidth, (float)BlurHeight);
-								IGraphics::SRenderTargetDrawParams CopyParams;
-								CopyParams.m_W = (float)BlurWidth;
-								CopyParams.m_H = (float)BlurHeight;
-								pGraphics->DrawRenderTarget(pUi->GaussianBlurTarget(), CopyParams);
+								pGraphics->MapScreen(0.0f, 0.0f, (float)Size.x, (float)Size.y);
+								IGraphics::SRenderTargetDrawParams Copy;
+								Copy.m_W = (float)Size.x;
+								Copy.m_H = (float)Size.y;
+								pGraphics->DrawRenderTarget(pUi->GaussianBlurTarget(), Copy);
 								CopyScope.EndRenderTarget();
-								Copied = true;
+								Renderer.m_HintBlurMode = Blur.m_Mode;
+								Renderer.m_HintBlurLevels = Levels;
+								Renderer.m_HintBlurRevision = Entry.m_Pixels.Revision();
+								Renderer.m_HintBlurSerial = Entry.m_RenderSerial;
+								str_copy(Renderer.m_aHintBlurMap, Entry.m_aMapName);
+								CacheUsable = true;
 							}
-						}
-						catch(const std::bad_alloc &)
-						{
-						}
-						catch(const std::length_error &)
-						{
-						}
-						if(Copied)
-						{
-							CacheUsable = true;
-							Renderer.m_HintBlurMode = BlurMode;
-							Renderer.m_HintBlurSerial = Entry.m_RenderSerial;
-							str_copy(Renderer.m_aHintBlurMap, Entry.m_aMapName);
 						}
 					}
 				}
-				pUi->ResetGaussianBlurFromTarget();
+				catch(const std::bad_alloc &)
+				{
+				}
+				catch(const std::length_error &)
+				{
+				}
 			}
 
 			if(CacheUsable)
@@ -475,7 +429,7 @@ namespace
 					Params.SetTextureCoordinates(U(Hint.x), 1.0f - V(Hint.y + Hint.h), U(Hint.x + Hint.w), 1.0f - V(Hint.y));
 				try
 				{
-					pGraphics->DrawRenderTarget(Renderer.m_HintBlurTarget, Params);
+					pGraphics->DrawRenderTarget(Target, Params);
 				}
 				catch(const std::bad_alloc &)
 				{
@@ -485,6 +439,8 @@ namespace
 				}
 			}
 		}
+		else if(Renderer.m_HintBlurTarget.Allocated())
+			Renderer.ReleaseHintBlur();
 
 		DrawRoundedSurface(pUi, Hint, ui_token::color::SURFACE_ELEVATED.WithAlpha(ui_token::map_preview::HINT_SURFACE_ALPHA), ColorRGBA(), Hint.h * 0.5f);
 		SLabelProperties HintProps;
@@ -527,8 +483,10 @@ public:
 	}
 
 	// 返回命中的缓存项；没有可回收槽位时返回空，由画布显示初始化占位。
-	SMapPreviewEntry *Acquire(const char *pMapName, float NowTime, CGameClient *pGameClient)
+	SMapPreviewEntry *Acquire(const char *pMapName, float NowTime, CGameClient *pGameClient, bool BeginSelection)
 	{
+		if(BeginSelection)
+			m_Entries.RetireSuperseded(pMapName);
 		const auto *pClient = pGameClient->Client();
 		const char *pCurrentMapPath = str_comp(pClient->GetCurrentMap(), pMapName) == 0 ? pClient->GetCurrentMapPath() : "";
 		const bool Sixup = pClient->IsSixup();
@@ -577,33 +535,45 @@ public:
 		auto &Job = *Entry.m_pLoadJob;
 		if(!Job.Finished())
 			return false;
-		const bool Loaded = Job.State() == IJob::STATE_DONE && Job.m_Success;
-		m_Download.LocalLoadResult(Entry.m_ValidationDownload, Loaded);
-		Entry.m_ValidationDownload.reset();
-		if(!Loaded)
+		using EResult = CQmPreviewImageQueue::EResult;
+		const CPerfTimer Timer(QmPerfEnabled());
+		if(Job.State() == IJob::STATE_DONE && Job.m_Success && !Entry.m_pImages)
 		{
+			auto pImages = std::make_unique<CQmPreviewImages>(*pGameClient->Graphics(), static_cast<int>(Job.m_vImages.size()), &pGameClient->m_MapImages);
+			pImages->OnInterfacesInit(pGameClient);
+			Entry.m_pImages = std::move(pImages);
+		}
+		bool Submitted = false;
+		const auto Result = Entry.m_ImageQueue.Advance(Entry.m_pLoadJob, IJob::EPriority::INTERACTIVE, [&](const auto &pBatch) { return pGameClient->Engine()->TryAddJob(pBatch); }, [&](int Index, CImageInfo &Image, int Usage) {
+				Submitted = true;
+				return Entry.m_pImages->Upload(Index, Image, Usage); }, [&](int Index, int Source) { return Entry.m_pImages->Reuse(Index, Source); }, pGameClient->GpuUploadLimiter());
+		if(Submitted)
+			QmPerfLogStage("perf/map_preview", "upload", Timer.ElapsedMs(), false, pGameClient->Client());
+		if(Result == EResult::PENDING)
+			return false;
+		if(Result == EResult::DISCARDED)
+		{
+			// 后端已消费像素但未创建纹理，下次 Acquire 先释放已上传的部分再重新加载。
+			Entry.m_Retiring = true;
+			Entry.CancelLoad();
+			return false;
+		}
+		// 队列关闭或资源不足没有验证文件内容，不能据此要求重新下载。
+		if(Result != EResult::UNAVAILABLE)
+			m_Download.LocalLoadResult(Entry.m_ValidationDownload, Result == EResult::COMPLETE);
+		Entry.m_ValidationDownload.reset();
+		if(Result == EResult::DECODE_FAILED || Result == EResult::UNAVAILABLE)
+		{
+			// 后续批次也可能失败。先收回已上传的前缀，再允许同名地图重试。
+			if(Entry.m_pImages)
+			{
+				Entry.m_pImages->UnloadPreview();
+				Entry.m_pImages.reset();
+			}
+			Entry.CancelLoad();
 			Entry.m_LoadFailed = true;
 			Entry.m_RetryAfterTime = Now + MAP_PREVIEW_FAILED_RETRY_DELAY;
 			Entry.m_pLoadJob.reset();
-			return false;
-		}
-		if(!Entry.m_pImages)
-		{
-			auto pImages = std::make_unique<CMapPreviewImages>(pGameClient->m_MapImages);
-			pImages->OnInterfacesInit(pGameClient);
-			pImages->Resize(Job.m_vImages.size());
-			Entry.m_pImages = std::move(pImages);
-		}
-		// 一帧最多上传一张贴图，不让高分辨率纹理集中复制并挤满图形命令缓冲。
-		if(Entry.m_UploadIndex < static_cast<int>(Job.m_vImages.size()))
-		{
-			const CPerfTimer Timer(QmPerfEnabled());
-			const int Index = Entry.m_UploadIndex;
-			if(!Entry.m_pImages->Upload(Index, Job.m_vImages[Index], Job.m_vUsage[Index]))
-				return false;
-			Job.m_vImages[Index].Free();
-			++Entry.m_UploadIndex;
-			QmPerfLogStage("perf/map_preview", "upload", Timer.ElapsedMs(), false, pGameClient->Client());
 			return false;
 		}
 		// OnMapLoad 在离线模式只 BeginLoad，尚未上传图层；失败候选可直接析构。
@@ -617,7 +587,7 @@ public:
 		// 整图范围以游戏层瓦片数为准；缺游戏层的地图退回 64x64 默认值。
 		if(Entry.m_pLayers->GameLayer() != nullptr)
 			Entry.m_WorldSize = vec2(Entry.m_pLayers->GameLayer()->m_Width * 32.0f, Entry.m_pLayers->GameLayer()->m_Height * 32.0f);
-		Entry.m_NeedsRender = true;
+		Entry.m_Pixels.Invalidate();
 		Entry.m_pLoadJob.reset();
 		return false;
 	}
@@ -632,7 +602,7 @@ public:
 	}
 
 private:
-	static std::unique_ptr<CMapPreviewLayers> CreateRenderer(CGameClient *pGameClient, CLayers *pLayers, CMapPreviewImages *pImages)
+	static std::unique_ptr<CMapPreviewLayers> CreateRenderer(CGameClient *pGameClient, CLayers *pLayers, CQmPreviewImages *pImages)
 	{
 		auto pRenderer = std::make_unique<CMapPreviewLayers>();
 		pRenderer->OnInterfacesInit(pGameClient);
@@ -649,12 +619,13 @@ private:
 		{
 			// 先记录下载终态，再提交 worker；不能给早已开始的旧任务补挂新下载身份。
 			const auto ValidationDownload = m_Download.ValidationRequest(Entry.m_aMapName);
-			auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(pGameClient->Storage(), Entry.m_aMapName, Entry.m_aCurrentMapPath, Entry.m_Sixup);
+			auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(pGameClient->Storage(), Entry.m_aMapName, Entry.m_aCurrentMapPath,
+				Entry.m_Sixup, false, -1, 0, IJob::EPriority::INTERACTIVE);
+			pJob->BatchImages();
 			if(pGameClient->Engine()->TryAddJob(pJob))
 			{
 				Entry.m_pLoadJob = std::move(pJob);
 				Entry.m_ValidationDownload = ValidationDownload;
-				Entry.m_UploadIndex = 0;
 				return;
 			}
 		}
@@ -679,22 +650,37 @@ namespace
 		IGraphics *m_pGraphics = nullptr;
 		// 左下提示模糊的独立副本：共享模糊目标每帧会被其它 UI 复用，
 		// 不能跨帧直接引用；只在一张地图静止且重绘后拷贝一次。
-		IGraphics::CRenderTargetHandle m_HintBlurTarget;
-		int m_HintBlurWidth = 0;
-		int m_HintBlurHeight = 0;
-		int m_HintBlurMode = -1;
+		material::CFilterTarget m_HintBlurTarget;
+		IGraphics::EBlurMode m_HintBlurMode = IGraphics::EBlurMode::GAUSSIAN;
+		int m_HintBlurLevels = 0;
 		uint64_t m_RenderSerial = 0;
+		uint64_t m_HintBlurRevision = 0;
 		uint64_t m_HintBlurSerial = 0;
-		uint32_t m_HintBlurResetVersion = 0;
 		char m_aHintBlurMap[MAX_MAP_LENGTH] = {};
 
-		// 终态析构不碰图形设备；图形存活期间的替换 / Shutdown 显式释放。
-		void ReleaseHintBlur()
+		// 终态析构不碰图形设备；图形存活期间的替换和关闭分别归还提示层与地图资源。
+		bool ReleaseHintBlur()
 		{
-			if(m_pGraphics != nullptr && m_HintBlurTarget.IsValid() && m_HintBlurResetVersion == m_pGraphics->GraphicsResourcesResetVersion())
-				m_pGraphics->DestroyRenderTarget(&m_HintBlurTarget);
-			else
-				m_HintBlurTarget.Invalidate();
+			try
+			{
+				m_HintBlurTarget.Release(m_pGraphics);
+				m_aHintBlurMap[0] = '\0';
+				return true;
+			}
+			catch(const std::bad_alloc &)
+			{
+				return false;
+			}
+			catch(const std::length_error &)
+			{
+				return false;
+			}
+		}
+
+		bool Clear()
+		{
+			const bool HintReleased = ReleaseHintBlur();
+			return m_pCache->Clear() && HintReleased;
 		}
 	};
 
@@ -737,7 +723,7 @@ namespace
 		const float Now = pGameClient->Client()->GlobalTime();
 		const float InputDt = pCtx->m_LastInputTime > 0.0f ? std::clamp(Now - pCtx->m_LastInputTime, 0.0f, 0.1f) : 0.0f;
 		pCtx->m_LastInputTime = Now;
-		SMapPreviewEntry *pEntry = pCache->Acquire(pCtx->m_Target.m_aMapName, Now, pGameClient);
+		SMapPreviewEntry *pEntry = pCache->Acquire(pCtx->m_Target.m_aMapName, Now, pGameClient, std::exchange(pCtx->m_BeginSelection, false));
 		if(CQmMapPreviewCacheEntries<SMapPreviewEntry>::IsInitializing(pEntry) || pEntry->m_LayerPreparation.HasFailed())
 		{
 			pUi->DoLabel(&Preview, Localize("Initializing map layers"), 10.0f, TEXTALIGN_MC);
@@ -808,6 +794,11 @@ namespace
 		const bool CameraMoving = Camera.Dragging() || Camera.ZoomAnimating();
 		const bool DeferForHighFps = CameraMoving && InputDt > 0.0f && InputDt < (1.0f / 180.0f);
 
+		// 在提交前取代次。图形线程即使在 End 前后恢复，也不能把旧写入归到新一代。
+		const uint64_t WriteRevision = pGameClient->Graphics()->RenderTargetWriteRevision();
+		if(!WriteRevision)
+			return;
+
 		// 使用画布对应的物理像素，避免高分屏把固定纹理再次放大。
 		const int TargetWidth = std::clamp((int)std::ceil(Preview.w * pGameClient->Graphics()->ScreenWidth() / pUi->Screen()->w), 128, 4096);
 		const int TargetHeight = std::max(32, (int)std::round(TargetWidth / Aspect));
@@ -839,7 +830,7 @@ namespace
 			pEntry->m_RenderTarget = Target;
 			pEntry->m_TargetHeight = TargetHeight;
 			pEntry->m_TargetWidth = TargetWidth;
-			pEntry->m_NeedsRender = true;
+			pEntry->m_Pixels.Invalidate();
 			pEntry->m_GraphicsResetVersion = ResetVersion;
 		}
 		if(!pEntry->m_RenderTarget.IsValid())
@@ -852,9 +843,7 @@ namespace
 		const bool DynamicBackground = EntityOnly && !IsDefaultBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities) && !IsBackgroundImageExtension(g_Config.m_ClBackgroundEntities);
 		const bool ViewChanged = Camera.Center() != pEntry->m_RenderedCenter || Camera.Zoom() != pEntry->m_RenderedZoom || EntityOnly != pEntry->m_RenderedEntities || PreviewBackdrop != pEntry->m_RenderedBackdrop ||
 					 (EntityOnly && (pEntry->m_RenderedBackgroundColor != g_Config.m_ClBackgroundEntitiesColor || str_comp(pEntry->m_aRenderedBackground, g_Config.m_ClBackgroundEntities) != 0)) || DynamicBackground;
-		const bool DeferRender = DeferForHighFps && !pEntry->m_NeedsRender && pEntry->m_RenderPhase;
-		pEntry->m_RenderPhase = DeferForHighFps ? !pEntry->m_RenderPhase : false;
-		if(pEntry->m_NeedsRender || (ViewChanged && !DeferRender))
+		if(pEntry->m_Pixels.NeedsRender(WriteRevision, ViewChanged, DeferForHighFps))
 		{
 			try
 			{
@@ -867,7 +856,7 @@ namespace
 				if(DrawScope.BeginRenderTarget(pEntry->m_RenderTarget, PreviewBackdrop))
 				{
 					// Begin 已清除旧像素；只有整次绘制与 End 成功才重新标记完整。
-					pEntry->m_NeedsRender = true;
+					pEntry->m_Pixels.Invalidate();
 					if(EntityOnly)
 						pGameClient->m_Background.RenderPreview(Camera.Center(), Camera.Zoom(), *pEntry->m_pRenderer);
 					// FULL_DESIGN 明确跳过实体；实体模式使用包含完整实体层的前景策略。
@@ -881,7 +870,7 @@ namespace
 					pEntry->m_RenderedBackgroundColor = g_Config.m_ClBackgroundEntitiesColor;
 					pEntry->m_RenderedBackdrop = PreviewBackdrop;
 					str_copy(pEntry->m_aRenderedBackground, g_Config.m_ClBackgroundEntities);
-					pEntry->m_NeedsRender = false;
+					pEntry->m_Pixels.Publish(WriteRevision);
 					pEntry->m_RenderSerial = ++pRenderer->m_RenderSerial;
 				}
 			}
@@ -892,7 +881,7 @@ namespace
 			{
 			}
 		}
-		if(pEntry->m_NeedsRender)
+		if(!pEntry->m_Pixels.Current(pGameClient->Graphics()->RenderTargetWriteRevision()))
 		{
 			pUi->DoLabel(&Preview, Localize("Initializing map layers"), 10.0f, TEXTALIGN_MC);
 			return;
@@ -955,13 +944,11 @@ void CQmMapPreviewPanel::Init(CGameClient *pGameClient)
 		pRenderer->m_pCache = std::make_unique<CQmMapPreviewCache>(pGameClient->Graphics());
 		// 候选全部备齐后才回收原包；删除失败的包仍占着 owner，不能被候选覆盖。
 		auto *pPrevious = static_cast<SRenderer *>(m_pRenderState);
-		if(pPrevious != nullptr && !pPrevious->m_pCache->Clear())
+		if(pPrevious != nullptr && !pPrevious->Clear())
 		{
 			m_pfnDrawCanvas = nullptr;
 			return;
 		}
-		if(pPrevious != nullptr)
-			pPrevious->ReleaseHintBlur();
 		if(m_pfnDestroyRenderState != nullptr)
 			m_pfnDestroyRenderState(m_pRenderState);
 		m_pGameClient = pGameClient;
@@ -986,10 +973,8 @@ void CQmMapPreviewPanel::Shutdown()
 	m_pInitRetryGameClient = nullptr;
 	m_pfnRetryInit = nullptr;
 	auto *pRenderer = static_cast<SRenderer *>(m_pRenderState);
-	if(pRenderer != nullptr && !pRenderer->m_pCache->Clear())
+	if(pRenderer != nullptr && !pRenderer->Clear())
 		return;
-	if(pRenderer != nullptr)
-		pRenderer->ReleaseHintBlur();
 	if(m_pfnDestroyRenderState != nullptr)
 		m_pfnDestroyRenderState(m_pRenderState);
 	m_pRenderState = nullptr;

@@ -73,6 +73,14 @@ TEST(QmCameraTransition, FloatTimestampCollapseIsAlreadyComplete)
 	EXPECT_FLOAT_EQ(QmCameraEffects::TransitionProgress(Start, Start, End), 1.0f);
 }
 
+TEST(QmCameraTransition, KeepsSubmillisecondSamplesDistinctAfterTwelveHours)
+{
+	constexpr double Start = 12 * 3600.0;
+	constexpr double End = Start + 0.001;
+	for(int Frame = 0; Frame <= 6; ++Frame)
+		EXPECT_NEAR(QmCameraEffects::TransitionProgress(Start + Frame / 6000.0, Start, End), Frame / 6.0f, 1e-6f);
+}
+
 TEST(QmCameraTransition, ReversedIntervalIsAlreadyComplete)
 {
 	EXPECT_FLOAT_EQ(QmCameraEffects::TransitionProgress(10.0f, 10.0f, 9.0f), 1.0f);

@@ -10,6 +10,7 @@
 #include <game/client/components/qmclient/world_event_gate.h>
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/client/prediction/tick_shift.h>
 
 #include <algorithm>
 #include <string_view>
@@ -35,30 +36,39 @@ inline void QmPracticeCopyWeaponSelection(const CNetObj_PlayerInput &From, CNetO
 	To.m_PrevWeapon = From.m_PrevWeapon;
 }
 
-// 旁观时仍会执行 OnDirectInput。计数器直接归零会让 CountInput 把回绕算成按下，
-// 因此只释放当前角色的开火键，其余输入（含换武器计数器）保持中性连续。
-inline CNetObj_PlayerInput QmBuildPracticeSpectatorInput(const CNetObj_PlayerInput &Latest)
+// 瞬移、双人救援会在同一条时间线中直接替换角色位置。保留三个当前计数，
+// 既不模拟额外松手，也不把仍然按住的键在下一步重新记成按下。
+inline CNetObj_PlayerInput QmBuildPracticeRelocationInput(const CNetObj_PlayerInput &Latest)
 {
-	CNetObj_PlayerInput Input = {};
+	CNetObj_PlayerInput Input{};
 	Input.m_TargetY = -1;
-	Input.m_Fire = QmPracticeReleasedFireState(Latest.m_Fire);
-	QmPracticeCopyWeaponSelection(Latest, Input);
+	SQmInputCounters::From(Latest).Store(Input);
+	Input.m_WantedWeapon = Latest.m_WantedWeapon;
 	return Input;
-}
-
-// 压制动作请求：只改开火位图与换武器请求，不动瞄准、移动或钩子。
-inline void QmPracticeSuppressActionInput(CNetObj_PlayerInput &Input, int FireState)
-{
-	Input.m_Fire = FireState & INPUT_STATE_MASK;
-	Input.m_WantedWeapon = 0;
-	Input.m_NextWeapon = 0;
-	Input.m_PrevWeapon = 0;
 }
 
 // 只压制开火，保留换武器计数器连续性（分支世界的过渡 tick 用）。
 inline void QmPracticeSuppressFireInput(CNetObj_PlayerInput &Input, int FireState)
 {
 	Input.m_Fire = FireState & INPUT_STATE_MASK;
+}
+
+// 旁观时仍会执行 OnDirectInput。计数器直接归零会让 CountInput 把回绕算成按下，
+// 因此只释放当前角色的开火键，其余输入（含换武器计数器）保持中性连续。
+inline CNetObj_PlayerInput QmBuildPracticeSpectatorInput(const CNetObj_PlayerInput &Latest)
+{
+	CNetObj_PlayerInput Input = {};
+	Input.m_TargetY = -1;
+	QmPracticeSuppressFireInput(Input, QmPracticeReleasedFireState(Latest.m_Fire));
+	QmPracticeCopyWeaponSelection(Latest, Input);
+	return Input;
+}
+
+// 压制动作请求：只改开火位图与换武器请求，不动瞄准、移动或钩子。
+inline void QmPracticeSuppressActionInput(CNetObj_PlayerInput &Input, const SQmInputCounters &Released)
+{
+	Released.Store(Input);
+	Input.m_WantedWeapon = 0;
 }
 
 // 练习期间发往真实服务器的输入：保留瞄准与钩子（挂墙本体不会松钩掉落），
@@ -72,7 +82,7 @@ inline CNetObj_PlayerInput QmBuildPracticeServerLockedInput(const CNetObj_Player
 		Input.m_TargetX = 1;
 	Input.m_Direction = 0;
 	Input.m_Jump = 0;
-	QmPracticeSuppressActionInput(Input, QmPracticeReleasedFireState(Input.m_Fire));
+	QmPracticeSuppressActionInput(Input, SQmInputCounters::From(Input).Released());
 	Input.m_WantedWeapon = WantedWeapon;
 	return Input;
 }
@@ -84,7 +94,7 @@ inline void QmNeutralizePracticeInput(CNetObj_PlayerInput &Input)
 	Input.m_Direction = 0;
 	Input.m_Jump = 0;
 	Input.m_Hook = 0;
-	QmPracticeSuppressActionInput(Input, QmPracticeReleasedFireState(Input.m_Fire));
+	QmPracticeSuppressActionInput(Input, SQmInputCounters::From(Input).Released());
 	if(Input.m_TargetX == 0 && Input.m_TargetY == 0)
 	{
 		Input.m_TargetX = 1;
@@ -121,7 +131,7 @@ inline void QmApplyPracticeServerSpecPause(CCharacter *pCharacter, CGameWorld &W
 	Core.m_TriggeredEvents = 0;
 	pCharacter->SetCore(Core);
 	World.ReleaseHooked(pCharacter->GetCid());
-	pCharacter->m_PredictedDead = true;
+	pCharacter->PauseForPractice();
 }
 
 // 练习录制的事件过滤：只保留 .qmevt 读取器认识、且播放侧当时确实会发声/画特效
@@ -151,6 +161,16 @@ inline bool QmShouldRecordPracticeEvent(int EventId, int ExtraInfo, bool SndGame
 inline bool QmPracticeShouldCaptureServerLockedInput(bool Enabled, bool AlreadyLocked, int SlotClientId, int EnableLocalClientId)
 {
 	return !Enabled || !AlreadyLocked || SlotClientId != EnableLocalClientId;
+}
+
+// 入口角色与连接绑定到整段练习，切换视角只改变当前操作的人。
+inline int QmPracticeInputSlot(int ClientId, int LocalConnection, int LocalClientId, int DummyClientId)
+{
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS || LocalConnection < 0 || LocalConnection >= NUM_DUMMIES)
+		return -1;
+	if(ClientId == LocalClientId)
+		return LocalConnection;
+	return ClientId == DummyClientId ? LocalConnection ^ 1 : -1;
 }
 
 inline bool QmIsPracticeParticipant(int ClientId, int EnableLocalClientId, int EnableDummyClientId)
@@ -319,33 +339,38 @@ inline EQmPracticeTransientFailureAction QmResolvePracticeTransientFailure(int C
 	return ConsecutiveFailures <= GraceTicks ? EQmPracticeTransientFailureAction::HOLD : EQmPracticeTransientFailureAction::DISABLE;
 }
 
-// 服务器暂停恢复时分支时钟整体平移。预测事件队列会随 CopyWorldClean 进入预测
-// 世界，tick 不一起平移的话，平移后的第一帧会把积压事件一次性播出来。
-inline void QmShiftPracticePredictedEventTicks(std::vector<CGameWorld::CPredictedEvent> &vEvents, int TickDelta)
-{
-	for(auto &Event : vEvents)
-		Event.m_Tick += TickDelta;
-}
-
 // 重新 fork 会把分支世界换回服务器世界的开关状态，练习里 /setswitch 的改动会因此
 // 丢失。把旧分支的开关状态搬进新分支：定时开关的结束/更新时间按 tick 差平移，
 // 剩余时长保持不变；无限期开关的 tick 是 0，不平移。开关数量对不上（换图）时整份放弃。
-inline void QmCarryPracticeSwitchers(std::vector<SSwitchers> &vTarget, const std::vector<SSwitchers> &vSource, int TickDelta)
+[[nodiscard]] inline bool QmCarryPracticeSwitchers(std::vector<SSwitchers> &vTarget, const std::vector<SSwitchers> &vSource, int64_t TickDelta)
 {
 	if(vSource.size() != vTarget.size())
-		return;
+		return false;
+	// 整份预检后再发布。任何正数时间戳平移越界时保留新世界状态，避免混合两条时间轴。
+	for(const auto &Row : vSource)
+	{
+		for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
+		{
+			const int End = Row.m_aEndTick[Team];
+			const int Last = Row.m_aLastUpdateTick[Team];
+			if((End > 0 && !QmTickShift::CanShift(End, TickDelta)) ||
+				(Last > 0 && !QmTickShift::CanShift(Last, TickDelta)))
+				return false;
+		}
+	}
 	for(size_t Index = 0; Index < vTarget.size(); Index++)
 	{
 		SSwitchers Carried = vSource[Index];
 		for(int Team = 0; Team < NUM_DDRACE_TEAMS; Team++)
 		{
 			if(Carried.m_aEndTick[Team] > 0)
-				Carried.m_aEndTick[Team] += TickDelta;
+				Carried.m_aEndTick[Team] = static_cast<int>(Carried.m_aEndTick[Team] + TickDelta);
 			if(Carried.m_aLastUpdateTick[Team] > 0)
-				Carried.m_aLastUpdateTick[Team] += TickDelta;
+				Carried.m_aLastUpdateTick[Team] = static_cast<int>(Carried.m_aLastUpdateTick[Team] + TickDelta);
 		}
 		vTarget[Index] = Carried;
 	}
+	return true;
 }
 
 // 事件屏障：<= BarrierTick 的分支 tick 已经创建并消费过预测事件。
@@ -359,11 +384,11 @@ inline bool QmPracticeTickAllowsPredictedEvents(int Tick, int BarrierTick)
 }
 
 // 快速练习参与者的渲染状态。服务器快照的 ReadDDNet 会把主世界时间线的 Solo、
-// 冻结与能力标志写进 ClientData 与 m_Predicted；本地/分身 Tee 的皮肤、武器隐藏
+// 冻结与能力标志写进 ClientData 与当前预测；本地/分身 Tee 的皮肤、武器隐藏
 // 和左上角 HUD 都直接读这两份，所以渲染前必须把分支核心的完整状态统一写回。
 // 只覆盖单个字段会让 HUD 图标在快照节拍上反复闪烁。
 template<typename TClientData>
-void QmApplyPracticeRenderState(TClientData &Client, const CCharacterCore &BranchCore)
+void QmApplyPracticeRenderState(TClientData &Client, CCharacterCore &Predicted, const CCharacterCore &BranchCore)
 {
 	Client.m_Solo = BranchCore.m_Solo;
 	Client.m_Jetpack = BranchCore.m_Jetpack;
@@ -385,32 +410,19 @@ void QmApplyPracticeRenderState(TClientData &Client, const CCharacterCore &Branc
 	Client.m_LiveFrozen = BranchCore.m_LiveFrozen;
 	Client.m_IsInFreeze = BranchCore.m_IsInFreeze;
 
-	// 猜测核心同样以分支为准，避免快照覆盖武器、跳跃和 solo 等展示字段。
-	Client.m_Predicted = BranchCore;
+	// 预测核心同样以分支为准，避免快照覆盖武器、跳跃和 solo 等展示字段。
+	Predicted = BranchCore.DetachedCopy();
 }
 
 // 旁观（Q）时预测循环停摆，分支世界仍按 tick 推进；镜头和 Tee 渲染必须在
 // 上一 tick 与当前 tick 之间插值，否则高刷新率下会看到 60Hz 台阶式移动。
 // 位置突变（传送、/r、死亡回退）超过阈值时直接落到当前 tick，避免拉出长线。
-inline vec2 QmPracticeInterpolatedPosition(const CCharacterCore &Prev, const CCharacterCore &Cur, float Intra, float MaxInterpolationDistance = 200.0f)
+inline vec2 QmPracticeInterpolatedPosition(vec2 Prev, vec2 Cur, float Intra, float MaxInterpolationDistance = 200.0f)
 {
-	if(distance(Prev.m_Pos, Cur.m_Pos) > MaxInterpolationDistance)
-		return Cur.m_Pos;
-	return mix(Prev.m_Pos, Cur.m_Pos, std::clamp(Intra, 0.0f, 1.0f));
+	if(distance(Prev, Cur) > MaxInterpolationDistance)
+		return Cur;
+	return mix(Prev, Cur, std::clamp(Intra, 0.0f, 1.0f));
 }
 
-// 重新 fork 出来的是新的分支时间线，旧队列整份作废：带进新世界的事件要么
-// 属于已经播过的时间线，要么带着对不上的 tick，统一丢掉最安全。
-inline void QmResetPracticePredictedEvents(std::vector<CGameWorld::CPredictedEvent> &vEvents)
-{
-	vEvents.clear();
-}
-
-// 重开练习世界会连同快照初刻的事件队列一起回来。那些事件对应的 tick 早已
-// 被屏障盖过，留着会在下一帧集中播放（连续开火声），必须按屏障摘掉。
-inline void QmDropPracticePredictedEventsUntil(std::vector<CGameWorld::CPredictedEvent> &vEvents, int BarrierTick)
-{
-	std::erase_if(vEvents, [BarrierTick](const CGameWorld::CPredictedEvent &Event) { return Event.m_Tick <= BarrierTick; });
-}
 
 #endif

@@ -15,8 +15,8 @@ namespace
 
 		void SetUp() override
 		{
-			m_World.Switchers().resize(3);
-			for(auto &Switcher : m_World.Switchers())
+			m_World.EditSwitchers().resize(3);
+			for(auto &Switcher : m_World.EditSwitchers())
 			{
 				Switcher.m_Initial = true;
 				for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
@@ -54,7 +54,7 @@ namespace
 
 TEST_F(PredictionSwitchState, PermanentOpenClearsOldDeadline)
 {
-	m_World.Switchers()[1].m_aStatus[2] = false;
+	m_World.EditSwitchers()[1].m_aStatus[2] = false;
 	ASSERT_TRUE(m_World.TrySetSwitchState(1, 2, TILE_SWITCHOPEN, 255));
 	const auto &Switcher = m_World.Switchers()[1];
 	EXPECT_TRUE(Switcher.m_aStatus[2]);
@@ -236,4 +236,62 @@ TEST_F(PredictionSwitchState, PreparedSwitchUpdateDoesNotAllocate)
 	EXPECT_TRUE(Updated);
 	EXPECT_FALSE(Allocated);
 	EXPECT_EQ(m_World.Switchers()[1].m_aEndTick[2], 201);
+}
+
+TEST_F(PredictionSwitchState, ReschedulingAndCancellationIgnoreOldWakeups)
+{
+	m_World.InitSwitchers(2);
+	m_World.ApplySwitchState(1, 3, false, 101);
+	m_World.ApplySwitchState(1, 3, false, 105);
+	m_World.ApplySwitchState(1, 4, false, 103);
+	m_World.ApplySwitchState(2, 3, true, 102);
+	m_World.ApplySwitchState(2, 3, true, 0);
+	m_World.m_GameTick = 103;
+	m_World.Tick();
+	EXPECT_FALSE(m_World.Switchers()[1].m_aStatus[3]);
+	EXPECT_TRUE(m_World.Switchers()[1].m_aStatus[4]);
+	EXPECT_TRUE(m_World.Switchers()[2].m_aStatus[3]);
+	m_World.m_GameTick = 106;
+	m_World.Tick();
+	EXPECT_TRUE(m_World.Switchers()[1].m_aStatus[3]);
+	EXPECT_EQ(m_World.Switchers()[1].m_aEndTick[3], 0);
+}
+
+TEST_F(PredictionSwitchState, ForksWithSameTickAndWriteCountCorrectlyRejoin)
+{
+	m_World.InitSwitchers(255);
+	m_World.ApplySwitchState(0, 1, true, 101);
+	CPredictionTestWorld Child;
+	ASSERT_TRUE(Child.CopyWorld(&m_World));
+	m_World.ApplySwitchState(255, TEAM_SUPER, false, 105);
+	Child.ApplySwitchState(255, TEAM_SUPER, true, 104);
+	ASSERT_TRUE(Child.CopyWorld(&m_World));
+	EXPECT_FALSE(Child.Switchers()[255].m_aStatus[TEAM_SUPER]);
+	Child.m_GameTick = 104;
+	Child.Tick();
+	EXPECT_FALSE(Child.Switchers()[0].m_aStatus[1]);
+	EXPECT_FALSE(Child.Switchers()[255].m_aStatus[TEAM_SUPER]);
+	EXPECT_TRUE(m_World.Switchers()[0].m_aStatus[1]);
+	ASSERT_TRUE(Child.CopyWorld(&m_World));
+	EXPECT_TRUE(Child.Switchers()[0].m_aStatus[1]);
+	Child.m_GameTick = 105;
+	Child.Tick();
+	EXPECT_TRUE(Child.Switchers()[255].m_aStatus[TEAM_SUPER]);
+	EXPECT_FALSE(m_World.Switchers()[255].m_aStatus[TEAM_SUPER]);
+}
+
+TEST_F(PredictionSwitchState, BulkReplacementAndMapResetRebuildDeadlines)
+{
+	m_World.InitSwitchers(2);
+	m_World.ApplySwitchState(2, 1, true, 150);
+	m_World.EditSwitchers()[2].m_aEndTick[1] = 100;
+	m_World.Tick();
+	EXPECT_FALSE(m_World.Switchers()[2].m_aStatus[1]);
+	m_World.InitSwitchers(2);
+	m_World.m_GameTick = 150;
+	m_World.Tick();
+	EXPECT_TRUE(m_World.Switchers()[2].m_aStatus[1]);
+	m_World.InitSwitchers(0);
+	m_World.Tick();
+	EXPECT_TRUE(m_World.Switchers().empty());
 }

@@ -8,6 +8,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/client_scene.h>
 #include <game/client/component.h>
 #include <game/client/components/qmclient/gores_drown_tracker.h>
 #include <game/client/components/qmclient/gores_rescue.h>
@@ -21,6 +22,7 @@
 #include <cstdint>
 #include <optional>
 #include <queue>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -35,8 +37,8 @@ public:
 	void OnRender() override;
 	void OnStateChange(int NewState, int OldState) override;
 
-	// Gores 落水求救
-	void CheckGoresRescue();
+	// 落水求救只采样一次已发布的服务器快照。
+	void OnNewSnapshot() override;
 
 	// Gores 自动切锤与武器循环
 	EQmGoresWeaponCycle GoresWeaponCycle() const;
@@ -55,8 +57,23 @@ public:
 	// 地图进度
 	bool IsGoresMapProgressEnabled() const;
 	bool IsGoresRelativeProgressEnabled() const;
-	bool HasGoresDistanceField() const;
-	int QueryGoresDistanceToFinish(vec2 Pos) const;
+	// 只在本次同步采样中借用。地图或距离场重建后须重新取得视图。
+	struct SGoresDistanceView
+	{
+		const CCollision *m_pCollision = nullptr;
+		std::span<const int> m_Distances;
+
+		explicit operator bool() const { return m_pCollision != nullptr; }
+		int DistanceAt(int Index) const
+		{
+			if(Index < 0 || static_cast<size_t>(Index) >= m_Distances.size())
+				return -1;
+			const int Length = m_Distances[Index];
+			return Length == QmMapProgress::INF ? -1 : Length;
+		}
+		int Query(vec2 Pos) const;
+	};
+	SGoresDistanceView GoresDistanceView() const;
 	bool ShouldHideGoresGuides(bool ManualGuideVisible = false) const;
 	int GetGoresMapProgressClientId(int Dummy = 0) const { return GoresMapProgressClientId(GoresMapProgressSlot(Dummy)); }
 	bool HasGoresMapProgress(int Dummy = 0) const;
@@ -85,6 +102,7 @@ private:
 
 	// Kog 组队落水榜：救起后重新出钩才允许计入下一次落水。
 	CQmGoresDrownTracker m_GoresDrownTracker;
+	CClientScene::CIds m_GoresDrownPlayers;
 	bool m_GoresDrownModeActive = false;
 	char m_aGoresDrownMap[128] = "";
 

@@ -20,11 +20,17 @@ void main()
 {
 	vec2 FinalPos = vec2(inVertex.xy);
 #ifndef TW_ROTATIONLESS
-	float X = FinalPos.x - gPosBO.gCenter.x;
-	float Y = FinalPos.y - gPosBO.gCenter.y;
-	
-	FinalPos.x = X * cos(gPosBO.gRotation) - Y * sin(gPosBO.gRotation) + gPosBO.gCenter.x;
-	FinalPos.y = X * sin(gPosBO.gRotation) + Y * cos(gPosBO.gRotation) + gPosBO.gCenter.y;
+#ifdef TW_PRIMEX_DYNAMIC_ROTATION
+	// 按位排除正负零，极小的非零角度仍走原旋转公式。
+	if((floatBitsToUint(gPosBO.gRotation) & 0x7fffffffu) != 0u)
+#endif
+	{
+		float X = FinalPos.x - gPosBO.gCenter.x;
+		float Y = FinalPos.y - gPosBO.gCenter.y;
+
+		FinalPos.x = X * cos(gPosBO.gRotation) - Y * sin(gPosBO.gRotation) + gPosBO.gCenter.x;
+		FinalPos.y = X * sin(gPosBO.gRotation) + Y * cos(gPosBO.gRotation) + gPosBO.gCenter.y;
+	}
 #endif
 
 	gl_Position = vec4(gPosBO.gPos * vec4(FinalPos, 0.0, 1.0), 0.0, 1.0);

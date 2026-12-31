@@ -13,9 +13,13 @@ class CProjectileData;
 class CProjectile : public CEntity
 {
 	friend class CGameWorld;
+	CProjectile &operator=(const CProjectile &) = default;
 	friend class CItems;
 
 public:
+	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_PROJECTILE;
+	CProjectile(const CProjectile &) = default;
+
 	CProjectile(
 		CGameWorld *pGameWorld,
 		int Type,
@@ -29,12 +33,11 @@ public:
 		int Layer = 0,
 		int Number = 0);
 
-	vec2 GetPos(float Time);
 	CProjectileData GetData() const;
 
 	void Tick() override;
 
-	bool Match(CProjectile *pProj);
+	bool Match(const CProjectileData &Data) const;
 	void SetBouncing(int Value);
 
 	const vec2 &GetDirection() const { return m_Direction; }
@@ -48,6 +51,7 @@ public:
 	CProjectile(CGameWorld *pGameWorld, int Id, const CProjectileData *pProj);
 
 private:
+	int64_t CalcLifeSpan();
 	vec2 m_Direction;
 	int64_t m_LifeSpan;
 	int m_Owner;
@@ -55,12 +59,15 @@ private:
 	int m_SoundImpact;
 	int m_StartTick;
 	bool m_Explosive;
+	// 旧协议只能依据弹道猜测发射者，不能用这个猜测决定死亡时销毁子弹。
+	bool m_InferredOwner = false;
 
 	// DDRace
 
 	int m_Bouncing;
 	bool m_Freeze;
 	int m_TuneZone;
+	int m_RenderSlot = -1;
 };
 
 #endif

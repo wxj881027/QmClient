@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
 TEST(TextLayoutString, ByteLengthClampsToLimitAndTerminator)
 {
 	// 上限小于剩余长度：只扫描到上限，不遍历尾部。
@@ -33,6 +35,85 @@ TEST(TextLayoutString, CjkBreaksBetweenCharactersAndKeepsPunctuationAttached)
 	// 拉丁词内的小数点、括号和撇号不产生断点。
 	EXPECT_EQ(Length("1.5"), 3);
 	EXPECT_EQ(Length("don't"), 5);
+}
+
+TEST(TextWordBuffer, SoftWrapReusesOnlyTheCurrentWordAndKeepsOriginalNewline)
+{
+	const char *pText = "汉。\n字";
+	const char *pEnd = pText + str_length(pText);
+	const int Glyph = 1;
+	CTextWordBuffer<int> Word;
+	const int Length = Word.Begin(pText, pEnd);
+	ASSERT_EQ(Length, 7);
+	const char *pCurrent = pText;
+	const auto First = Word.Next(0, pCurrent, pText + Length);
+	EXPECT_EQ(First.m_Character, 0x6c49);
+	EXPECT_EQ(First.m_Bytes, 3);
+	EXPECT_EQ(First.m_pGlyph, nullptr);
+	Word.RememberGlyph(0, &Glyph);
+	EXPECT_EQ(Word.Next(1, pCurrent, pText + Length).m_Character, 0x3002);
+	EXPECT_EQ(Word.Next(2, pCurrent, pText + Length).m_Character, '\n');
+	EXPECT_EQ(pCurrent, pText + Length);
+
+	ASSERT_EQ(Word.Begin(pText, pEnd), Length);
+	pCurrent = pText;
+	EXPECT_EQ(Word.Next(0, pCurrent, pText + Length).m_pGlyph, &Glyph);
+	EXPECT_EQ(Word.Next(1, pCurrent, pText + Length).m_pGlyph, nullptr);
+	EXPECT_EQ(Word.Next(2, pCurrent, pText + Length).m_Character, '\n');
+	ASSERT_EQ(Word.Begin(pCurrent, pEnd), 3);
+	const auto Next = Word.Next(0, pCurrent, pEnd);
+	EXPECT_EQ(Next.m_Character, 0x5b57);
+	EXPECT_EQ(Next.m_pGlyph, nullptr);
+	EXPECT_EQ(pCurrent, pEnd);
+}
+
+TEST(TextWordBuffer, LongWordsAndPartialUtf8KeepByteOffsetsAfterLineCut)
+{
+	const std::string Text = std::string(90, 'w') + "\xc3\xa9\xf0\x9f";
+	const char *pBegin = Text.data();
+	const char *pEnd = pBegin + Text.size();
+	CTextWordBuffer<int> Word;
+	for(int Offset : {0, 66})
+	{
+		const char *pStart = pBegin + Offset;
+		ASSERT_EQ(Word.Begin(pStart, pEnd), pEnd - pStart);
+		for(int Pass = 0; Pass < 2; ++Pass)
+		{
+			const char *pCurrent = pStart;
+			size_t Index = 0;
+			while(pCurrent < pBegin + 90)
+			{
+				const auto Token = Word.Next(Index++, pCurrent, pEnd);
+				ASSERT_EQ(Token.m_Character, 'w');
+				ASSERT_EQ(Token.m_Bytes, 1);
+			}
+			const auto Accented = Word.Next(Index++, pCurrent, pEnd);
+			EXPECT_EQ(Accented.m_Character, 0xe9);
+			EXPECT_EQ(Accented.m_Bytes, 2);
+			const auto Tail = Word.Next(Index, pCurrent, pEnd);
+			EXPECT_EQ(Tail.m_Character, -1);
+			EXPECT_EQ(Tail.m_Bytes, 2);
+			EXPECT_EQ(pCurrent, pEnd);
+		}
+	}
+}
+
+TEST(TextWordBuffer, TruncatingTheSameSourceInvalidatesDecodedCharactersAndGlyphs)
+{
+	const char *pText = "文";
+	const char *pCurrent = pText;
+	const int Glyph = 1;
+	CTextWordBuffer<int> Word;
+	ASSERT_EQ(Word.Begin(pText, pText + 3), 3);
+	EXPECT_EQ(Word.Next(0, pCurrent, pText + 3).m_Character, 0x6587);
+	Word.RememberGlyph(0, &Glyph);
+	pCurrent = pText;
+	ASSERT_EQ(Word.Begin(pText, pText + 2), 2);
+	const auto Partial = Word.Next(0, pCurrent, pText + 2);
+	EXPECT_EQ(Partial.m_Character, -1);
+	EXPECT_EQ(Partial.m_Bytes, 2);
+	EXPECT_EQ(Partial.m_pGlyph, nullptr);
+	EXPECT_EQ(pCurrent, pText + 2);
 }
 
 TEST(TextWordMeasureCursor, CopiesLayoutFieldsWithoutRenderState)
@@ -73,6 +154,71 @@ TEST(TextWordMeasureCursor, CopiesLayoutFieldsWithoutRenderState)
 	EXPECT_TRUE(Measured.m_vColorSplits.empty());
 	EXPECT_EQ(Source.m_vSelectionQuads.size(), 1U);
 	EXPECT_EQ(Source.m_vColorSplits.size(), 1U);
+}
+
+TEST(TextDrawCursorResult, RestoresSelectionLayoutAndConsumedColorSplitsWithoutReplacingOffsets)
+{
+	CTextCursor Input;
+	Input.SetPosition(vec2(1.0f, 2.0f));
+	Input.m_FontSize = 14.0f;
+	Input.m_LineWidth = 32.0f;
+	Input.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END;
+	Input.m_vColorSplits.emplace_back(0, 1, ColorRGBA(1.0f, 0.0f, 0.0f, 1.0f));
+	Input.m_vColorSplits.emplace_back(1, 4, ColorRGBA(0.0f, 1.0f, 0.0f, 1.0f));
+	Input.m_vColorSplits.emplace_back(5, -1, ColorRGBA(0.0f, 0.0f, 1.0f, 1.0f));
+	Input.m_vCharOffsets.emplace_back(0, 2.0f, 3.0f, 1.2f);
+	const auto *pOffsets = Input.m_vCharOffsets.data();
+
+	CTextCursor Output = Input;
+	Output.m_Flags = TEXTFLAG_RENDER | TEXTFLAG_STOP_AT_END;
+	Output.m_X = 15.0f;
+	Output.m_Y = 19.0f;
+	Output.m_AlignedFontSize = 13.5f;
+	Output.m_AlignedLineSpacing = 3.5f;
+	Output.m_LineCount = 2;
+	Output.m_LongestLineWidth = 21.5f;
+	Output.m_MaxCharacterHeight = 11.5f;
+	Output.m_Truncated = true;
+	Output.m_CharCount = 4;
+	Output.m_GlyphCount = 2;
+	Output.m_HasVisualBoundingBox = true;
+	Output.m_VisualLeft = -1.0f;
+	Output.m_VisualRight = 15.0f;
+	Output.m_VisualTop = 2.0f;
+	Output.m_VisualBottom = 26.0f;
+	Output.m_CursorCharacter = 1;
+	Output.m_CursorRenderedPosition = vec2(7.0f, 6.0f);
+	Output.m_HasCursorRenderedPosition = true;
+	Output.m_SelectionStart = 3;
+	Output.m_SelectionEnd = 1;
+	Output.m_vSelectionQuads.emplace_back(2.0f, 3.0f, 4.0f, 5.0f);
+	Output.m_vColorSplits[0] = Input.m_vColorSplits[1];
+	STextDrawCursorResult Result{};
+	Result.Store(Output, 1);
+	Result.Apply(Input);
+	EXPECT_EQ(Input, Output);
+	EXPECT_EQ(Input.m_vCharOffsets.data(), pOffsets);
+}
+
+TEST(TextDrawCursorResult, LastSplitDoesNotShiftPastTheEndAndLaterPlainTextClearsSelection)
+{
+	CTextCursor Input;
+	Input.m_vColorSplits.emplace_back(0, 1, ColorRGBA(1.0f, 0.0f, 0.0f, 1.0f));
+	Input.m_vColorSplits.emplace_back(1, 1, ColorRGBA(0.0f, 1.0f, 0.0f, 1.0f));
+	CTextCursor Output = Input;
+	Output.m_vColorSplits.front() = Output.m_vColorSplits.back();
+	Output.m_vSelectionQuads.emplace_back(3.0f, 4.0f, 5.0f, 6.0f);
+	STextDrawCursorResult Result{};
+	Result.Store(Output, 2);
+	Result.Apply(Input);
+	EXPECT_EQ(Input, Output);
+
+	CTextCursor Plain;
+	Plain.m_SelectionStart = Plain.m_SelectionEnd = -1;
+	Result.Store(Plain, 0);
+	Input.m_vColorSplits.clear();
+	Result.Apply(Input);
+	EXPECT_EQ(Input, Plain);
 }
 
 TEST(QmTextLayout, ExplicitByteLengthKeepsPrefixAndNullTerminationSemantics)

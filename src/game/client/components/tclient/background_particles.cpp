@@ -28,8 +28,6 @@ namespace
 	constexpr int SHAPE_FIRST = SHAPE_CUBE;
 	constexpr int SHAPE_LAST = SHAPE_CRESCENT;
 	constexpr int REAL_SHAPE_COUNT = 8;
-	constexpr int MAX_MESH_VERTICES = 128;
-	constexpr int MAX_RENDER_LINES = 512;
 	constexpr int HEART_POINTS = 24;
 	constexpr int STAR_POINTS = 10;
 	constexpr int CRESCENT_SEGMENTS = 28;
@@ -37,11 +35,6 @@ namespace
 	float ClampDelta(float Delta)
 	{
 		return std::clamp(Delta, 0.0f, 0.05f);
-	}
-
-	float ConfigAlpha()
-	{
-		return std::clamp(g_Config.m_Qm3DParticlesAlpha, 1, 100) / 100.0f;
 	}
 
 	float ClampedSizeMin()
@@ -333,23 +326,18 @@ void CBackgroundParticles::ApplyPlayerPush(SParticle &Particle, float Delta) con
 	if(Radius <= 0.0f || Strength <= 0.0f)
 		return;
 
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
-	{
-		const auto &ClientData = GameClient()->m_aClients[ClientId];
-		if(!ClientData.m_Active)
-			continue;
-
-		const vec2 Diff = Particle.m_Pos - ClientData.m_RenderPos;
+	GameClient()->VisitNearbyPlayers(Particle.m_Pos, Particle.m_Pos, Radius, [&](int ClientId) {
+		const vec2 Diff = Particle.m_Pos - GameClient()->Scene().Position(ClientId);
 		const float Dist = length(Diff);
 		if(Dist <= 0.001f || Dist >= Radius)
-			continue;
+			return;
 
 		const float Force = 1.0f - Dist / Radius;
 		Particle.m_PushVel += normalize(Diff) * Strength * Force * Delta * 10.0f;
-	}
+	});
 }
 
-void CBackgroundParticles::UpdateParticle(SParticle &Particle, float Delta, float Left, float Top, float Right, float Bottom)
+void CBackgroundParticles::UpdateParticle(SParticle &Particle, float Delta, float PushDecay, float Left, float Top, float Right, float Bottom)
 {
 	Particle.m_Age += Delta;
 	if(Particle.m_Age >= Particle.m_Life)
@@ -360,7 +348,7 @@ void CBackgroundParticles::UpdateParticle(SParticle &Particle, float Delta, floa
 
 	ApplyPlayerPush(Particle, Delta);
 	Particle.m_Pos += (Particle.m_DriftVel + Particle.m_PushVel) * Delta;
-	Particle.m_PushVel *= std::pow(0.12f, Delta);
+	Particle.m_PushVel *= PushDecay;
 	Particle.m_Rotation += Particle.m_RotationSpeed * Delta;
 	UpdateParticleTrail(Particle, Delta);
 
@@ -377,171 +365,124 @@ void CBackgroundParticles::ApplyParticleCollisions(float Delta)
 	if(!g_Config.m_Qm3DParticlesCollide)
 		return;
 
+	// 此阶段只改速度，整个碰撞循环的位置和大小不变。保持原有左右粒子配对次序。
+	COrderedSpatialIndex<MAX_BACKGROUND_PARTICLES, 64> Index;
+	const bool Indexed = m_vParticles.size() >= 32;
+	float Largest = 0.f;
+	if(Indexed)
+	{
+		Index.Reset();
+		for(size_t i = 0; i < m_vParticles.size(); ++i)
+		{
+			Index.Insert(static_cast<int>(i), m_vParticles[i].m_Pos);
+			Largest = std::max(Largest, m_vParticles[i].m_Size);
+		}
+	}
+
 	for(size_t LeftIndex = 0; LeftIndex < m_vParticles.size(); ++LeftIndex)
 	{
-		for(size_t RightIndex = LeftIndex + 1; RightIndex < m_vParticles.size(); ++RightIndex)
-		{
-			SParticle &Left = m_vParticles[LeftIndex];
+		SParticle &Left = m_vParticles[LeftIndex];
+		const auto Collide = [&](size_t RightIndex) {
 			SParticle &Right = m_vParticles[RightIndex];
 			const vec2 Diff = Right.m_Pos - Left.m_Pos;
 			const float MinDist = (Left.m_Size + Right.m_Size) * 0.45f;
 			if(absolute(Diff.x) >= MinDist || absolute(Diff.y) >= MinDist)
-				continue;
+				return;
 			const float Dist = length(Diff);
 			if(Dist <= 0.001f || Dist >= MinDist)
-				continue;
+				return;
 
 			const vec2 Dir = Diff / Dist;
 			const float Push = (MinDist - Dist) * Delta * 12.0f;
 			Left.m_PushVel -= Dir * Push;
 			Right.m_PushVel += Dir * Push;
+		};
+		if(Indexed && Index.Visit(Left.m_Pos, Left.m_Pos, (Left.m_Size + Largest) * 0.45f, static_cast<int>(LeftIndex + 1), Collide))
+			continue;
+		for(size_t RightIndex = LeftIndex + 1; RightIndex < m_vParticles.size(); ++RightIndex)
+			Collide(RightIndex);
+	}
+}
+
+// 同次绘制共用参数，缩放、脉冲、透明度和偏移仍在各自原来的坐标空间中运算。
+struct CBackgroundParticles::SRenderParams
+{
+	SBackgroundParticleProjection m_Projection;
+	float m_DepthRange = (float)std::clamp(g_Config.m_Qm3DParticlesDepth, 10, 1000);
+	float m_Alpha = std::clamp(g_Config.m_Qm3DParticlesAlpha, 1, 100) / 100.0f;
+	float m_FadeIn = std::max(0.001f, g_Config.m_Qm3DParticlesFadeInMs / 1000.0f);
+	float m_FadeOut = std::max(0.001f, g_Config.m_Qm3DParticlesFadeOutMs / 1000.0f);
+	float m_PulseStrength = g_Config.m_Qm3DParticlesPulse ? std::clamp(g_Config.m_Qm3DParticlesPulseStrength, 0, 50) / 100.0f : 0.0f;
+	float m_PulseSpeed = std::clamp(g_Config.m_Qm3DParticlesPulseSpeed, 10, 300) / 100.0f;
+	float m_TwinkleStrength = g_Config.m_Qm3DParticlesTwinkle ? std::clamp(g_Config.m_Qm3DParticlesTwinkleStrength, 0, 100) / 100.0f : 0.0f;
+	int m_TrailLength = g_Config.m_Qm3DParticlesTrail ? std::clamp(g_Config.m_Qm3DParticlesTrailLength, 2, MAX_TRAIL_POINTS) : 0;
+	float m_TrailAlpha = std::clamp(g_Config.m_Qm3DParticlesTrailAlpha, 1, 100) / 100.0f;
+	float m_GlowAlpha = g_Config.m_Qm3DParticlesGlow ? std::clamp(g_Config.m_Qm3DParticlesGlowAlpha, 1, 100) / 100.0f : 0.0f;
+	float m_GlowOffset = (float)std::clamp(g_Config.m_Qm3DParticlesGlowOffset, 1, 20);
+};
+
+namespace
+{
+	template<auto Mesh>
+	const CBackgroundParticleWireframe &WireframeFor()
+	{
+		static const CBackgroundParticleWireframe s_Wireframe(Mesh());
+		return s_Wireframe;
+	}
+
+	const CBackgroundParticleWireframe &ParticleWireframe(int Type)
+	{
+		switch(Type)
+		{
+		case SHAPE_HEART: return WireframeFor<HeartMesh>();
+		case SHAPE_SPHERE: return WireframeFor<BackgroundParticleSphereMesh>();
+		case SHAPE_PYRAMID: return WireframeFor<BackgroundParticlePyramidMesh>();
+		case SHAPE_DIAMOND: return WireframeFor<BackgroundParticleOctahedronMesh>();
+		case SHAPE_RING: return WireframeFor<BackgroundParticleTorusMesh>();
+		case SHAPE_STAR: return WireframeFor<StarMesh>();
+		case SHAPE_CRESCENT: return WireframeFor<CrescentMesh>();
+		default: return WireframeFor<BackgroundParticleCubeMesh>();
 		}
 	}
 }
 
-float CBackgroundParticles::ParticleAlpha(const SParticle &Particle) const
+void CBackgroundParticles::RenderParticle(const SParticle &Particle, const SRenderParams &Params) const
 {
-	const float FadeIn = std::max(0.001f, g_Config.m_Qm3DParticlesFadeInMs / 1000.0f);
-	const float FadeOut = std::max(0.001f, g_Config.m_Qm3DParticlesFadeOutMs / 1000.0f);
-	const float In = std::clamp(Particle.m_Age / FadeIn, 0.0f, 1.0f);
-	const float Out = std::clamp((Particle.m_Life - Particle.m_Age) / FadeOut, 0.0f, 1.0f);
-	return ConfigAlpha() * std::min(In, Out);
-}
+	const float DepthFactor = std::clamp(Particle.m_Depth / Params.m_DepthRange, 0.0f, 1.0f);
+	float Size = std::min(Particle.m_Size, MAX_EFFECTIVE_SIZE);
+	if(Params.m_PulseStrength > 0.0f)
+		Size *= std::max(0.2f, 1.0f + std::sin(Particle.m_Age * Params.m_PulseSpeed * 2.0f * pi + Particle.m_PulsePhase) * Params.m_PulseStrength);
 
-void CBackgroundParticles::RenderMesh(const SBackgroundParticleMesh &Mesh, vec2 WorldPos, float Depth, float Size, const vec3 &Rotation, ColorRGBA Color, const SBackgroundParticleProjection &Projection, vec2 ScreenOffset) const
-{
-	if(Mesh.m_vVertices.empty() || Mesh.m_vVertices.size() > MAX_MESH_VERTICES)
+	const float In = std::clamp(Particle.m_Age / Params.m_FadeIn, 0.0f, 1.0f);
+	const float Out = std::clamp((Particle.m_Life - Particle.m_Age) / Params.m_FadeOut, 0.0f, 1.0f);
+	float Alpha = Params.m_Alpha * std::min(In, Out) * (1.0f - DepthFactor * 0.35f);
+	if(Params.m_TwinkleStrength > 0.0f)
+	{
+		const float TwinkleWave = 0.5f + 0.5f * std::sin(Particle.m_Age * 3.2f + Particle.m_TwinklePhase);
+		const float TwinkleAlpha = 0.35f + 0.65f * TwinkleWave;
+		Alpha *= 1.0f + (TwinkleAlpha - 1.0f) * Params.m_TwinkleStrength;
+	}
+	const ColorRGBA Color = Particle.m_Color.WithMultipliedAlpha(Alpha);
+	if(Size <= 0.5f || round_to_int(Color.a * 255.0f) <= 0)
 		return;
 
-	const float DepthRange = (float)std::clamp(g_Config.m_Qm3DParticlesDepth, 10, 1000);
-	const SBackgroundParticleRotation PreparedRotation(Rotation);
-	std::array<vec2, MAX_MESH_VERTICES> aProjected;
-	for(size_t VertexIndex = 0; VertexIndex < Mesh.m_vVertices.size(); ++VertexIndex)
-	{
-		const vec3 RotatedVertex = PreparedRotation.Apply(Mesh.m_vVertices[VertexIndex] * Size);
-		aProjected[VertexIndex] = BackgroundParticleProjectVertex(Projection, WorldPos, RotatedVertex, Depth, DepthRange) + ScreenOffset;
-	}
-
-	Graphics()->SetColor(Color);
-	std::array<IGraphics::CLineItem, MAX_RENDER_LINES> aLines;
-	int LineCount = 0;
-	auto FlushLines = [&] {
-		if(LineCount == 0)
-			return;
-		Graphics()->LinesDraw(aLines.data(), LineCount);
-		LineCount = 0;
+	const auto &Wireframe = ParticleWireframe(Particle.m_Type);
+	const SBackgroundParticleRotation Rotation(Particle.m_Rotation);
+	const float DepthScale = BackgroundParticleDepthScale(Particle.m_Depth, Params.m_DepthRange);
+	const auto Submit = [pGraphics = Graphics()](ColorRGBA LayerColor, std::span<const vec2> Points, std::span<const std::array<int, 2>> Edges, float PointRadius) {
+		pGraphics->SetColor(LayerColor);
+		pGraphics->LinesDrawSolid(Points, Edges, PointRadius);
 	};
-	auto AddLine = [&](vec2 Start, vec2 End) {
-		if(LineCount == MAX_RENDER_LINES)
-			FlushLines();
-		aLines[LineCount++] = IGraphics::CLineItem(Start, End);
-	};
-
-	for(const auto &Edge : Mesh.m_vEdges)
-	{
-		if(Edge[0] < 0 || Edge[1] < 0 || Edge[0] >= (int)Mesh.m_vVertices.size() || Edge[1] >= (int)Mesh.m_vVertices.size())
-			continue;
-		AddLine(aProjected[Edge[0]], aProjected[Edge[1]]);
-	}
-
-	const float PointRadius = std::clamp(Size * 0.035f, 0.45f, 0.9f);
-	for(size_t VertexIndex = 0; VertexIndex < Mesh.m_vVertices.size(); ++VertexIndex)
-	{
-		const vec2 Point = aProjected[VertexIndex];
-		AddLine(Point - vec2(PointRadius, 0.0f), Point + vec2(PointRadius, 0.0f));
-		AddLine(Point - vec2(0.0f, PointRadius), Point + vec2(0.0f, PointRadius));
-	}
-	FlushLines();
-}
-
-void CBackgroundParticles::RenderShape(int Type, vec2 WorldPos, float Depth, float Size, const vec3 &Rotation, ColorRGBA Color, const SBackgroundParticleProjection &Projection, vec2 ScreenOffset) const
-{
-	// 与线段顶点的 8 位 Alpha 舍入一致，跳过完全透明的线框。
-	if(round_to_int(Color.a * 255.0f) <= 0)
-		return;
-
-	const SBackgroundParticleMesh *pMesh = &BackgroundParticleCubeMesh();
-	switch(Type)
-	{
-	case SHAPE_HEART:
-		pMesh = &HeartMesh();
-		break;
-	case SHAPE_SPHERE:
-		pMesh = &BackgroundParticleSphereMesh();
-		break;
-	case SHAPE_PYRAMID:
-		pMesh = &BackgroundParticlePyramidMesh();
-		break;
-	case SHAPE_DIAMOND:
-		pMesh = &BackgroundParticleOctahedronMesh();
-		break;
-	case SHAPE_RING:
-		pMesh = &BackgroundParticleTorusMesh();
-		break;
-	case SHAPE_STAR:
-		pMesh = &StarMesh();
-		break;
-	case SHAPE_CRESCENT:
-		pMesh = &CrescentMesh();
-		break;
-	default:
-		break;
-	}
-	RenderMesh(*pMesh, WorldPos, Depth, Size, Rotation, Color, Projection, ScreenOffset);
-}
-
-void CBackgroundParticles::RenderParticleTrail(const SParticle &Particle, float Size, ColorRGBA Color, const SBackgroundParticleProjection &Projection) const
-{
-	if(!g_Config.m_Qm3DParticlesTrail || Particle.m_TrailCount <= 1)
-		return;
-
-	const int TrailLength = std::clamp(g_Config.m_Qm3DParticlesTrailLength, 2, MAX_TRAIL_POINTS);
-	const int TrailCount = std::min(Particle.m_TrailCount, TrailLength);
-	const float TrailAlpha = std::clamp(g_Config.m_Qm3DParticlesTrailAlpha, 1, 100) / 100.0f;
-
+	const int TrailCount = std::min(Particle.m_TrailCount, Params.m_TrailLength);
 	for(int TrailIndex = TrailCount - 1; TrailIndex >= 1; --TrailIndex)
 	{
 		const float Fade = (float)(TrailCount - TrailIndex) / (float)TrailCount;
 		const float TrailSize = Size * (0.82f + 0.18f * Fade);
-		RenderShape(Particle.m_Type, Particle.m_aTrailPos[TrailIndex], Particle.m_Depth, TrailSize, Particle.m_Rotation, Color.WithMultipliedAlpha(TrailAlpha * Fade), Projection);
+		Wireframe.Draw(Params.m_Projection, Rotation, DepthScale, Particle.m_aTrailPos[TrailIndex], TrailSize,
+			Color.WithMultipliedAlpha(Params.m_TrailAlpha * Fade), 0.0f, vec2(0.0f, 0.0f), Submit);
 	}
-}
-
-void CBackgroundParticles::RenderParticle(const SParticle &Particle, const SBackgroundParticleProjection &Projection) const
-{
-	const float DepthRange = (float)std::clamp(g_Config.m_Qm3DParticlesDepth, 10, 1000);
-	const float DepthFactor = std::clamp(Particle.m_Depth / DepthRange, 0.0f, 1.0f);
-	float Size = std::min(Particle.m_Size, MAX_EFFECTIVE_SIZE);
-	if(g_Config.m_Qm3DParticlesPulse)
-	{
-		const float PulseStrength = std::clamp(g_Config.m_Qm3DParticlesPulseStrength, 0, 50) / 100.0f;
-		const float PulseSpeed = std::clamp(g_Config.m_Qm3DParticlesPulseSpeed, 10, 300) / 100.0f;
-		Size *= std::max(0.2f, 1.0f + std::sin(Particle.m_Age * PulseSpeed * 2.0f * pi + Particle.m_PulsePhase) * PulseStrength);
-	}
-
-	float Alpha = ParticleAlpha(Particle) * (1.0f - DepthFactor * 0.35f);
-	if(g_Config.m_Qm3DParticlesTwinkle)
-	{
-		const float TwinkleStrength = std::clamp(g_Config.m_Qm3DParticlesTwinkleStrength, 0, 100) / 100.0f;
-		const float TwinkleWave = 0.5f + 0.5f * std::sin(Particle.m_Age * 3.2f + Particle.m_TwinklePhase);
-		const float TwinkleAlpha = 0.35f + 0.65f * TwinkleWave;
-		Alpha *= 1.0f + (TwinkleAlpha - 1.0f) * TwinkleStrength;
-	}
-	if(Size <= 0.5f)
-		return;
-
-	const ColorRGBA Color = Particle.m_Color.WithMultipliedAlpha(Alpha);
-	RenderParticleTrail(Particle, Size, Color, Projection);
-
-	if(g_Config.m_Qm3DParticlesGlow)
-	{
-		const float GlowAlpha = std::clamp(g_Config.m_Qm3DParticlesGlowAlpha, 1, 100) / 100.0f;
-		const float GlowOffset = (float)std::clamp(g_Config.m_Qm3DParticlesGlowOffset, 1, 20);
-		const ColorRGBA GlowColor = Color.WithMultipliedAlpha(GlowAlpha);
-		RenderShape(Particle.m_Type, Particle.m_Pos, Particle.m_Depth, Size, Particle.m_Rotation, GlowColor, Projection, -vec2(GlowOffset, GlowOffset));
-	}
-
-	RenderShape(Particle.m_Type, Particle.m_Pos, Particle.m_Depth, Size, Particle.m_Rotation, Color, Projection);
+	Wireframe.Draw(Params.m_Projection, Rotation, DepthScale, Particle.m_Pos, Size, Color,
+		Params.m_GlowAlpha, -vec2(Params.m_GlowOffset, Params.m_GlowOffset), Submit);
 }
 
 void CBackgroundParticles::OnRender()
@@ -573,8 +514,9 @@ void CBackgroundParticles::OnRender()
 			SpawnParticle(Particle, true, Left, Top, Right, Bottom);
 	}
 
+	const float PushDecay = std::pow(0.12f, Delta);
 	for(SParticle &Particle : m_vParticles)
-		UpdateParticle(Particle, Delta, Left, Top, Right, Bottom);
+		UpdateParticle(Particle, Delta, PushDecay, Left, Top, Right, Bottom);
 	ApplyParticleCollisions(Delta);
 
 	if(m_RenderOrderDirty)
@@ -589,7 +531,8 @@ void CBackgroundParticles::OnRender()
 		m_RenderOrderDirty = false;
 	}
 
-	SBackgroundParticleProjection Projection;
+	SRenderParams Params;
+	auto &Projection = Params.m_Projection;
 	Projection.m_CameraCenter = GameClient()->m_Camera.m_Center;
 	Projection.m_WorldLeft = Left;
 	Projection.m_WorldTop = Top;
@@ -602,7 +545,7 @@ void CBackgroundParticles::OnRender()
 	Graphics()->TextureClear();
 	Graphics()->LinesBegin();
 	for(const int ParticleIndex : m_vRenderOrder)
-		RenderParticle(m_vParticles[ParticleIndex], Projection);
+		RenderParticle(m_vParticles[ParticleIndex], Params);
 	Graphics()->LinesEnd();
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 }

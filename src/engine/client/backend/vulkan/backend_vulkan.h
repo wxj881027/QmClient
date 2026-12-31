@@ -14,18 +14,35 @@ class CQmVulkanRenderScheduler
 	size_t m_WorkerCount = 0;
 	size_t m_DrawsPerWorker = 1;
 	size_t m_RecordedDraws = 0;
+	size_t m_EstimatedDraws = 0;
 	size_t m_ThreadIndex = 1;
+	size_t m_FirstWorker = 1;
 	bool m_MainThreadOnly = false;
 
 public:
+	// 编号 0 用于主提交段，最高编号只可能是未交接的尾段。两段均由调用线程录制。
+	static constexpr size_t BackgroundThreadCount(size_t RecordingLanes)
+	{
+		return RecordingLanes > 2 ? RecordingLanes - 2 : 0;
+	}
+
 	void StartCommands(size_t ThreadCount, size_t EstimatedDraws)
 	{
-		const size_t AvailableWorkers = ThreadCount > 1 ? ThreadCount - 1 : 0;
+		const size_t AvailableWorkers = ThreadCount > m_FirstWorker ? ThreadCount - m_FirstWorker : 0;
 		m_WorkerCount = std::min(AvailableWorkers, EstimatedDraws / MIN_DRAWS_PER_WORKER);
 		if(m_WorkerCount < 2)
 			m_WorkerCount = 0;
 		m_DrawsPerWorker = m_WorkerCount > 0 ? EstimatedDraws / m_WorkerCount + (EstimatedDraws % m_WorkerCount != 0) : 1;
 		m_RecordedDraws = 0;
+		m_EstimatedDraws = EstimatedDraws;
+	}
+
+	// 只有上一段的全部次级缓冲已按顺序嵌入主命令流，才可从第一条录制通道重新分配。
+	void ResumeSwapPass(size_t ThreadCount)
+	{
+		const size_t Remaining = m_EstimatedDraws - std::min(m_EstimatedDraws, m_RecordedDraws);
+		NewFrame();
+		StartCommands(ThreadCount, Remaining);
 	}
 
 	size_t CurrentThreadIndex() const { return m_MainThreadOnly ? 0 : m_ThreadIndex; }
@@ -38,7 +55,7 @@ public:
 			return 0;
 		// 工作段保持单调，避免跨命令缓冲回到已经提交的线程。
 		const size_t Worker = std::min(m_RecordedDraws / m_DrawsPerWorker, m_WorkerCount - 1);
-		m_ThreadIndex = std::max(m_ThreadIndex, Worker + 1);
+		m_ThreadIndex = std::max(m_ThreadIndex, m_FirstWorker + Worker);
 		return m_ThreadIndex;
 	}
 
@@ -49,9 +66,21 @@ public:
 
 	void UseMainThread() { m_MainThreadOnly = true; }
 
+	// 同一绘制段内，已完成的次级缓冲还在等待按线程顺序执行。
+	// 前段只用了部分线程时，后续命令可以继续交给编号更大的空闲线程。
+	void SealWorkers(size_t LastWorker)
+	{
+		if(LastWorker < m_FirstWorker)
+			return;
+		m_FirstWorker = LastWorker + 1;
+		m_ThreadIndex = m_FirstWorker;
+		m_WorkerCount = 0;
+	}
+
 	void NewFrame()
 	{
-		// 主线程尾段执行在所有工作线程之后，只能在帧边界恢复工作线程。
+		// 主线程尾段执行在所有工作线程之后，完整结束绘制段后才能恢复工作线程。
+		m_FirstWorker = 1;
 		m_ThreadIndex = 1;
 		m_MainThreadOnly = false;
 	}

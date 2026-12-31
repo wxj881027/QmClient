@@ -44,7 +44,7 @@ private:
 		bool m_Active = false;
 		int m_AnchorClientId = -1;
 		int m_TextType = 0;
-		float m_StartTime = 0.0f;
+		double m_StartTime = 0.0;
 		float m_HorizontalSign = 1.0f;
 		float m_ColorPhase = 0.0f;
 		bool m_UseRollingColor = false;

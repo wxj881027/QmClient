@@ -90,6 +90,15 @@ void CQmMusicAppWatcher::OnShutdown()
 
 void CQmMusicAppWatcher::OnUpdate()
 {
+	UpdateSource();
+	// 旧来源仍在本轮就绪表中，完成停用、取消任务和清理后才休眠。
+	const auto Source = ActiveSource();
+	if(Source != EQmMusicSource::NONE)
+		QmVisitMusicIntegration(Source, *GameClient(), [](auto &Integration) { Integration.RequestUpdate(); });
+}
+
+void CQmMusicAppWatcher::UpdateSource()
+{
 	if(!g_Config.m_QmLyricsEnable)
 	{
 		StopFollowing();
@@ -97,10 +106,9 @@ void CQmMusicAppWatcher::OnUpdate()
 	}
 
 	// 优先读取已发布的媒体会话。切播放器无需等到下一次进程采样。
-	CSystemMediaControls::SState Media;
-	const bool HasSession = GameClient()->m_SystemMediaControls.GetStateSnapshot(Media);
-	const bool SessionActive = Media.m_PlaybackState != CSystemMediaControls::EPlaybackState::Stopped;
-	if(m_Selection.UpdateSession(HasSession ? Media.m_aSourceAppId : nullptr, SessionActive))
+	const auto *pMedia = GameClient()->m_SystemMediaControls.Playback();
+	const bool SessionActive = pMedia && pMedia->m_PlaybackState != CSystemMediaControls::EPlaybackState::Stopped;
+	if(m_Selection.UpdateSession(pMedia ? pMedia->m_aSourceAppId : nullptr, SessionActive))
 	{
 		CancelScan();
 		return;

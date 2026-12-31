@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_MAP_TAGS_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_MAP_TAGS_H
 
+#include <engine/completion_signal.h>
+
 #include <memory>
 #include <string>
 #include <vector>
@@ -42,6 +44,7 @@ namespace QmMapTags
 		std::string m_Community;
 		std::string m_Map;
 		std::string m_Player;
+		CCompletionEvent m_Completed;
 		std::shared_ptr<IHttpRequest> m_pRead;
 		std::shared_ptr<IHttpRequest> m_pWrite;
 		SSnapshot m_Snapshot;

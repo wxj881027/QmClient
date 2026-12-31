@@ -1,5 +1,6 @@
 #include <game/client/components/qmclient/practice_branch_state.h>
-#include <game/client/components/qmclient/predicted_event_queue.h>
+#include <game/client/prediction/gameworld.h>
+#include <game/gamecore.h>
 
 #include <gtest/gtest.h>
 
@@ -38,8 +39,10 @@ TEST(QmFastPracticeServerInput, LockReleasesMovementJumpAndWeaponRequests)
 	EXPECT_EQ(Locked.m_Direction, 0);
 	EXPECT_EQ(Locked.m_Jump, 0);
 	EXPECT_EQ(Locked.m_WantedWeapon, 0);
-	EXPECT_EQ(Locked.m_NextWeapon, 0);
+	EXPECT_EQ(Locked.m_NextWeapon, 2);
+	EXPECT_EQ(CountInput(1, Locked.m_NextWeapon).m_Presses, 0);
 	EXPECT_EQ(Locked.m_PrevWeapon, 0);
+	EXPECT_EQ(CountInput(-1, Locked.m_PrevWeapon).m_Presses, 0);
 }
 
 TEST(QmFastPracticeServerInput, LockKeepsAimAndHookSoTheRealTeeStaysAttached)
@@ -152,7 +155,7 @@ TEST(QmFastPracticeRebind, DummyStillReconnectingStaysPending)
 TEST(QmFastPracticeRenderState, BranchStateOverridesServerSnapshotOnBothRenderSources)
 {
 	// 模拟分支世界已 solo 且深冻结，而服务器快照里的主世界 Tee 未冻结、未 solo。
-	CCharacterCore BranchCore;
+	CCharacterCore BranchCore{};
 	BranchCore.m_Solo = true;
 	BranchCore.m_FreezeEnd = -1;
 	BranchCore.m_DeepFrozen = true;
@@ -182,30 +185,30 @@ TEST(QmFastPracticeRenderState, BranchStateOverridesServerSnapshotOnBothRenderSo
 		bool m_DeepFrozen;
 		bool m_LiveFrozen;
 		bool m_IsInFreeze;
-		CCharacterCore m_Predicted;
 	};
 
 	STestClientData Client{};
-	Client.m_Predicted.m_FreezeEnd = 0;
-	Client.m_Predicted.m_LiveFrozen = false;
-	Client.m_Predicted.m_Invincible = true;
-	Client.m_Predicted.m_Solo = false;
+	CCharacterCore Predicted{};
+	Predicted.m_FreezeEnd = 0;
+	Predicted.m_LiveFrozen = false;
+	Predicted.m_Invincible = true;
+	Predicted.m_Solo = false;
 
-	QmApplyPracticeRenderState(Client, BranchCore);
+	QmApplyPracticeRenderState(Client, Predicted, BranchCore);
 
-	// 本地 Tee 的冻结皮肤/武器隐藏与 HUD 读 m_Predicted，ClientData 供其余渲染读；
+	// 本地 Tee 的冻结皮肤/武器隐藏与 HUD 读当前预测，ClientData 供其余渲染读；
 	// 两边都必须与分支一致，快照节拍上才不会闪烁。
 	EXPECT_TRUE(Client.m_Solo);
 	EXPECT_EQ(Client.m_FreezeEnd, -1);
 	EXPECT_TRUE(Client.m_DeepFrozen);
 	EXPECT_TRUE(Client.m_IsInFreeze);
 	EXPECT_FALSE(Client.m_Invincible);
-	EXPECT_TRUE(Client.m_Predicted.m_Solo);
-	EXPECT_EQ(Client.m_Predicted.m_FreezeEnd, -1);
-	EXPECT_TRUE(Client.m_Predicted.m_DeepFrozen);
-	EXPECT_TRUE(Client.m_Predicted.m_IsInFreeze);
-	EXPECT_FALSE(Client.m_Predicted.m_Invincible);
-	EXPECT_TRUE(Client.m_Predicted.m_aWeapons[WEAPON_SHOTGUN].m_Got);
+	EXPECT_TRUE(Predicted.m_Solo);
+	EXPECT_EQ(Predicted.m_FreezeEnd, -1);
+	EXPECT_TRUE(Predicted.m_DeepFrozen);
+	EXPECT_TRUE(Predicted.m_IsInFreeze);
+	EXPECT_FALSE(Predicted.m_Invincible);
+	EXPECT_TRUE(Predicted.m_aWeapons[WEAPON_SHOTGUN].m_Got);
 }
 
 TEST(QmFastPracticeRebind, RebindFollowsTheEnabledConnectionNotTheActiveTee)
@@ -290,11 +293,11 @@ TEST(QmFastPracticeTransientFailure, GraceIsTwoSecondsOfTicks)
 
 TEST(QmFastPracticePauseShift, ShiftedEventsDoNotBurstOnTheFirstResumedTick)
 {
-	std::vector<CGameWorld::CPredictedEvent> vEvents = {Event(1, 100), Event(2, 101)};
-	QmShiftPracticePredictedEventTicks(vEvents, 40);
-	ASSERT_EQ(vEvents.size(), 2u);
-	EXPECT_EQ(vEvents[0].m_Tick, 140);
-	EXPECT_EQ(vEvents[1].m_Tick, 141);
+	CPredictedEventQueue vEvents = {Event(1, 100), Event(2, 101)};
+	ASSERT_TRUE(vEvents.ShiftTicks(40, QmTickShift::EMode::COMMIT));
+	ASSERT_EQ(vEvents.Entries().size(), 2u);
+	EXPECT_EQ(vEvents.Entries()[0].m_Tick, 140);
+	EXPECT_EQ(vEvents.Entries()[1].m_Tick, 141);
 
 	std::vector<int> vPlayed;
 	const auto Play = [&vPlayed](const CGameWorld::CPredictedEvent &Predicted) {
@@ -302,9 +305,9 @@ TEST(QmFastPracticePauseShift, ShiftedEventsDoNotBurstOnTheFirstResumedTick)
 		return true;
 	};
 	// 平移后的世界已经走过旧 tick，恢复的第一帧不能把积压事件一次性补播。
-	QmProcessPredictedEvents(vEvents, 139, SERVER_TICK_SPEED, Play);
+	vEvents.Process(139, SERVER_TICK_SPEED, Play);
 	EXPECT_TRUE(vPlayed.empty());
-	QmProcessPredictedEvents(vEvents, 140, SERVER_TICK_SPEED, Play);
+	vEvents.Process(140, SERVER_TICK_SPEED, Play);
 	EXPECT_EQ(vPlayed, (std::vector<int>{1}));
 }
 
@@ -321,7 +324,7 @@ TEST(QmFastPracticeEventBarrier, ReplayedTicksNeverPlayTheSameShotTwice)
 	// 分支世界在 tick 100/101 各开一枪并播放，随后重新 fork 从 tick 100 重算。
 	// 重算区间已经播过，声学上必须是静默的，只有新 tick 才发一次。
 	int BarrierTick = -1;
-	std::vector<CGameWorld::CPredictedEvent> vQueue;
+	CPredictedEventQueue vQueue;
 	std::vector<int> vPlayed;
 	const auto Play = [&vPlayed](const CGameWorld::CPredictedEvent &Predicted) {
 		vPlayed.push_back(Predicted.m_Tick);
@@ -329,8 +332,8 @@ TEST(QmFastPracticeEventBarrier, ReplayedTicksNeverPlayTheSameShotTwice)
 	};
 	const auto StepTick = [&](int Tick) {
 		if(QmPracticeTickAllowsPredictedEvents(Tick, BarrierTick))
-			vQueue.push_back(Event(7, Tick));
-		QmProcessPredictedEvents(vQueue, Tick, SERVER_TICK_SPEED, Play);
+			vQueue.Append(Event(7, Tick));
+		vQueue.Process(Tick, SERVER_TICK_SPEED, Play);
 		BarrierTick = std::max(BarrierTick, Tick);
 	};
 
@@ -339,8 +342,8 @@ TEST(QmFastPracticeEventBarrier, ReplayedTicksNeverPlayTheSameShotTwice)
 	EXPECT_EQ(vPlayed, (std::vector<int>{100, 101}));
 
 	// 重新 fork：新世界带着服务器世界的旧队列，重复事件去重没有依据。
-	QmResetPracticePredictedEvents(vQueue);
-	EXPECT_TRUE(vQueue.empty());
+	vQueue.Clear();
+	EXPECT_TRUE(vQueue.Entries().empty());
 	BarrierTick = 101;
 	StepTick(100);
 	StepTick(101);
@@ -351,10 +354,10 @@ TEST(QmFastPracticeEventBarrier, ReplayedTicksNeverPlayTheSameShotTwice)
 TEST(QmFastPracticeEventBarrier, RestartDropsEventsOfTheDiscardedTimeline)
 {
 	// 重开练习世界带回快照初刻的队列，这些 tick 已经被屏障盖过。
-	std::vector<CGameWorld::CPredictedEvent> vEvents = {Event(1, 100), Event(2, 104), Event(3, 105), Event(4, 106)};
-	QmDropPracticePredictedEventsUntil(vEvents, 105);
-	ASSERT_EQ(vEvents.size(), 1u);
-	EXPECT_EQ(vEvents[0].m_Tick, 106);
+	CPredictedEventQueue vEvents = {Event(1, 100), Event(2, 104), Event(3, 105), Event(4, 106)};
+	vEvents.DropThrough(105);
+	ASSERT_EQ(vEvents.Entries().size(), 1u);
+	EXPECT_EQ(vEvents.Entries()[0].m_Tick, 106);
 }
 
 TEST(QmFastPracticeRecordFilter, AcceptsVisualAndSoundEventsThatPlaybackWouldShow)
@@ -510,12 +513,30 @@ TEST(QmFastPracticeInterpolation, MixesTickEndsAndSnapsOverTeleports)
 	Prev.m_Pos = vec2(0.0f, 0.0f);
 	Cur.m_Pos = vec2(10.0f, 0.0f);
 
-	const vec2 Half = QmPracticeInterpolatedPosition(Prev, Cur, 0.5f);
+	const vec2 Half = QmPracticeInterpolatedPosition(Prev.m_Pos, Cur.m_Pos, 0.5f);
 	EXPECT_FLOAT_EQ(Half.x, 5.0f);
 	EXPECT_FLOAT_EQ(Half.y, 0.0f);
 
 	Cur.m_Pos = vec2(1000.0f, 0.0f);
-	const vec2 Jump = QmPracticeInterpolatedPosition(Prev, Cur, 0.5f);
+	const vec2 Jump = QmPracticeInterpolatedPosition(Prev.m_Pos, Cur.m_Pos, 0.5f);
 	EXPECT_FLOAT_EQ(Jump.x, 1000.0f);
 	EXPECT_FLOAT_EQ(Jump.y, 0.0f);
+}
+
+TEST(QmFastPracticeInputs, PrimaryAndDummyStartFromEitherPhysicalConnection)
+{
+	for(int Origin : {CONN_MAIN, CONN_DUMMY})
+	{
+		const int aIds[2] = {11, 42};
+		for(int View : {CONN_MAIN, CONN_DUMMY})
+		{
+			const int Id = QmResolveControlledPracticeClientId(aIds, View != 0, aIds[Origin], aIds[!Origin]);
+			ASSERT_EQ(Id, aIds[View]);
+			EXPECT_EQ(QmPracticeInputSlot(Id, Origin, aIds[Origin], aIds[!Origin]), View);
+			EXPECT_EQ(QmPracticeInputSlot(aIds[!View], Origin, aIds[Origin], aIds[!Origin]), !View);
+		}
+	}
+	EXPECT_EQ(QmPracticeInputSlot(17, 0, 1, 3), -1);
+	EXPECT_EQ(QmPracticeInputSlot(-1, 0, 1, -1), -1);
+	EXPECT_EQ(QmPracticeInputSlot(1, -1, 1, -1), -1);
 }

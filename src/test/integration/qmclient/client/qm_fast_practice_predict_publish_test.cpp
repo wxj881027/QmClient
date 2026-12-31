@@ -19,19 +19,19 @@ namespace
 	{
 	public:
 		CGameWorld m_PredictedWorld;
-		CGameWorld m_PrevPredictedWorld;
+		CPredictionRenderFrame m_PreviousPrediction;
 		CCharacterCore m_PredictedChar;
-		CCharacterCore m_PredictedPrevChar;
+		SPreviousPrediction m_PredictedPrevChar;
 		CCharacterCore m_aPredicted[MAX_CLIENTS];
-		CCharacterCore m_aPrevPredicted[MAX_CLIENTS];
+		SPreviousPrediction m_aPrevPredicted[MAX_CLIENTS];
 		int m_PredictedTick = 0;
 
 		CGameWorld &PredictedWorld() { return m_PredictedWorld; }
-		CGameWorld &PrevPredictedWorld() { return m_PrevPredictedWorld; }
+		CPredictionRenderFrame &PreviousPrediction() { return m_PreviousPrediction; }
 		CCharacterCore &PredictedChar() { return m_PredictedChar; }
-		CCharacterCore &PredictedPrevChar() { return m_PredictedPrevChar; }
+		SPreviousPrediction &PredictedPrevChar() { return m_PredictedPrevChar; }
 		CCharacterCore &ClientPredicted(int ClientId) { return m_aPredicted[ClientId]; }
-		CCharacterCore &ClientPrevPredicted(int ClientId) { return m_aPrevPredicted[ClientId]; }
+		SPreviousPrediction &ClientPrevPredicted(int ClientId) { return m_aPrevPredicted[ClientId]; }
 	};
 
 	// 只提供空碰撞与默认 tuning，足以构造快照角色；本测试不推进世界物理。
@@ -79,7 +79,7 @@ TEST_F(CPracticePredictPublishRuntime, SnapshotPublishesWorldAndBothCores)
 
 	EXPECT_EQ(Sink.m_PredictedTick, 104);
 	EXPECT_EQ(Sink.m_PredictedWorld.GameTick(), 104);
-	EXPECT_EQ(Sink.m_PrevPredictedWorld.GameTick(), 104);
+	EXPECT_EQ(Sink.m_PreviousPrediction.GameTick(), 104);
 	ASSERT_NE(Sink.m_PredictedWorld.GetCharacterById(4), nullptr);
 	ASSERT_NE(Sink.m_PredictedWorld.GetCharacterById(7), nullptr);
 	EXPECT_FLOAT_EQ(Sink.m_PredictedChar.m_Pos.x, 320.0f);
@@ -88,7 +88,7 @@ TEST_F(CPracticePredictPublishRuntime, SnapshotPublishesWorldAndBothCores)
 	EXPECT_FLOAT_EQ(Sink.m_aPredicted[7].m_Pos.x, 640.0f);
 }
 
-TEST_F(CPracticePredictPublishRuntime, FailedSecondSnapshotCopyKeepsBothWorldsAndCore)
+TEST_F(CPracticePredictPublishRuntime, FailedFrameReservationKeepsOldWorldFrameAndCore)
 {
 	CGameWorld Candidate;
 	size_t Allocations = 0;
@@ -100,7 +100,9 @@ TEST_F(CPracticePredictPublishRuntime, FailedSecondSnapshotCopyKeepsBothWorldsAn
 	ASSERT_GT(Allocations, 0u);
 	CTestPracticePredictSink Sink;
 	Sink.m_PredictedWorld.m_GameTick = 80;
-	Sink.m_PrevPredictedWorld.m_GameTick = 79;
+	CGameWorld Previous;
+	Previous.m_GameTick = 79;
+	ASSERT_TRUE(Previous.CaptureRenderFrame(Sink.m_PreviousPrediction));
 	Sink.m_PredictedTick = 80;
 	Sink.m_PredictedChar.m_Pos = vec2(32, 16);
 	bool Published, Triggered;
@@ -113,7 +115,7 @@ TEST_F(CPracticePredictPublishRuntime, FailedSecondSnapshotCopyKeepsBothWorldsAn
 	EXPECT_FALSE(Published);
 	EXPECT_EQ(Sink.m_PredictedTick, 80);
 	EXPECT_EQ(Sink.m_PredictedWorld.GameTick(), 80);
-	EXPECT_EQ(Sink.m_PrevPredictedWorld.GameTick(), 79);
+	EXPECT_EQ(Sink.m_PreviousPrediction.GameTick(), 79);
 	EXPECT_EQ(Sink.m_PredictedChar.m_Pos, vec2(32, 16));
 	EXPECT_TRUE(QmPublishPracticeWorldSnapshot(Sink, m_Source, 4, 7, Sink.m_PredictedTick));
 	EXPECT_EQ(Sink.m_PredictedTick, 104);
@@ -138,15 +140,18 @@ TEST_F(CPracticePredictPublishRuntime, CatchUpPublishesPreviousOnlyAtTheFinalTic
 	CTestPracticePredictSink Sink;
 	const SPracticePredictTickPlan Plan = QmBuildPracticePredictTickPlan(100, 104, 0, true);
 
-	// 中间 tick 不写上一帧世界。
+	// 中间 tick 不写上一帧。
 	QmPublishPracticePredictionBeforeStep(Sink, m_Source, Plan, 101, false, 4);
-	EXPECT_EQ(Sink.m_PrevPredictedWorld.GameTick(), 0);
-	EXPECT_EQ(Sink.m_PrevPredictedWorld.GetCharacterById(4), nullptr);
+	EXPECT_EQ(Sink.m_PreviousPrediction.GameTick(), 0);
+	EXPECT_EQ(Sink.m_PreviousPrediction.FindPreviousCharacter(4), nullptr);
 
-	// 末帧写入步进前世界，本体与分身的上一帧核心同样收口。
+	// 在末帧步进前保存本体和分身的上一帧核心。
 	QmPublishPracticePredictionBeforeStep(Sink, m_Source, Plan, 104, false, 4);
-	EXPECT_EQ(Sink.m_PrevPredictedWorld.GameTick(), 104);
-	ASSERT_NE(Sink.m_PrevPredictedWorld.GetCharacterById(4), nullptr);
+	EXPECT_EQ(Sink.m_PreviousPrediction.GameTick(), 104);
+	ASSERT_NE(Sink.m_PreviousPrediction.FindPreviousCharacter(4), nullptr);
+	ASSERT_NE(Sink.m_PreviousPrediction.FindPreviousCharacter(7), nullptr);
+	EXPECT_EQ(Sink.m_PreviousPrediction.FindPreviousCharacter(4)->m_Pos, vec2(320, 160));
+	EXPECT_EQ(Sink.m_PreviousPrediction.FindPreviousCharacter(7)->m_Pos, vec2(640, 320));
 	EXPECT_FLOAT_EQ(Sink.m_PredictedPrevChar.m_Pos.x, 320.0f);
 	EXPECT_FLOAT_EQ(Sink.m_aPrevPredicted[4].m_Pos.x, 320.0f);
 	EXPECT_FLOAT_EQ(Sink.m_aPrevPredicted[7].m_Pos.x, 640.0f);
@@ -169,6 +174,59 @@ TEST_F(CPracticePredictPublishRuntime, StepPublishesPreviousAndCurrentCoresSepar
 	EXPECT_FLOAT_EQ(Sink.m_PredictedChar.m_Pos.x, 400.0f);
 	EXPECT_FLOAT_EQ(Sink.m_aPredicted[4].m_Pos.x, 400.0f);
 	EXPECT_FLOAT_EQ(Sink.m_aPredicted[7].m_Pos.x, 700.0f);
+}
+
+TEST_F(CPracticePredictPublishRuntime, CameraAndPreviousRoleRetainThePreStepHookWeaponAndPosition)
+{
+	CTestPracticePredictSink Sink;
+	const auto Plan = QmBuildPracticePredictTickPlan(103, 104, 0, true);
+	auto Core = m_pLocalChar->GetCore();
+	Core.m_Pos.x = 320.25f;
+	Core.SetHookedPlayer(7);
+	Core.m_HookState = HOOK_GRABBED;
+	Core.m_aWeapons[WEAPON_GRENADE].m_Got = true;
+	m_pLocalChar->SetCore(Core);
+	ASSERT_TRUE(QmPublishPracticePredictionBeforeStep(Sink, m_Source, Plan, 104, false, 4));
+
+	Core.m_Pos.x = 325.75f;
+	Core.SetHookedPlayer(-1);
+	Core.m_HookState = HOOK_IDLE;
+	Core.m_aWeapons[WEAPON_GRENADE].m_Got = false;
+	m_pLocalChar->SetCore(Core);
+	QmPublishPracticePredictionAfterStep(Sink, m_Source, Plan, 104, 4);
+
+	const auto *pPrevious = Sink.m_PreviousPrediction.FindPreviousCharacter(4);
+	ASSERT_NE(pPrevious, nullptr);
+	const SPreviousPrediction *apSamples[] = {pPrevious, &Sink.m_PredictedPrevChar, &Sink.m_aPrevPredicted[4]};
+	for(const auto *pSample : apSamples)
+	{
+		EXPECT_FLOAT_EQ(pSample->m_Pos.x, 320.25f);
+		EXPECT_EQ(pSample->HookedPlayer(), 7);
+		EXPECT_EQ(pSample->m_HookState, HOOK_GRABBED);
+		EXPECT_TRUE(pSample->m_aHasWeapon[WEAPON_GRENADE]);
+	}
+	EXPECT_FLOAT_EQ(Sink.m_PredictedChar.m_Pos.x, 325.75f);
+	EXPECT_EQ(Sink.m_aPredicted[4].HookedPlayer(), -1);
+	EXPECT_FALSE(Sink.m_aPredicted[4].m_aWeapons[WEAPON_GRENADE].m_Got);
+}
+
+TEST_F(CPracticePredictPublishRuntime, EachPhaseReadsItsOwnRegisteredCharacters)
+{
+	CTestPracticePredictSink Sink;
+	const auto Plan = QmBuildPracticePredictTickPlan(103, 104, 0, true);
+	const int Last = MAX_CLIENTS - 1;
+	auto *pLeaving = AddCharacter(Last, vec2(800, 400));
+	Sink.m_aPredicted[Last].m_Pos = vec2(1, 1);
+	Sink.m_aPrevPredicted[64].m_Pos = vec2(2, 2);
+	ASSERT_TRUE(QmPublishPracticePredictionBeforeStep(Sink, m_Source, Plan, 104, false, 4));
+	pLeaving->Destroy();
+	AddCharacter(64, vec2(480, 40));
+	QmPublishPracticePredictionAfterStep(Sink, m_Source, Plan, 104, 4);
+
+	EXPECT_EQ(Sink.m_aPrevPredicted[Last].m_Pos, vec2(800, 400));
+	EXPECT_EQ(Sink.m_aPredicted[Last].m_Pos, vec2(1, 1));
+	EXPECT_EQ(Sink.m_aPrevPredicted[64].m_Pos, vec2(2, 2));
+	EXPECT_EQ(Sink.m_aPredicted[64].m_Pos, vec2(480, 40));
 }
 
 TEST_F(CPracticePredictPublishRuntime, VisualExtrapolationStopsOtherCoresAtTheRealFinalTick)
@@ -210,7 +268,7 @@ TEST_F(CPracticePredictPublishRuntime, RepeatedPublishAtTheFinalTickKeepsTheSame
 	QmPublishPracticePredictionAfterStep(Sink, m_Source, Plan, 104, 4);
 	EXPECT_FLOAT_EQ(Sink.m_aPredicted[4].m_Pos.x, FirstPredicted.m_Pos.x);
 	EXPECT_EQ(Sink.m_PredictedTick, FirstTick);
-	EXPECT_EQ(Sink.m_PrevPredictedWorld.GameTick(), 104);
+	EXPECT_EQ(Sink.m_PreviousPrediction.GameTick(), 104);
 }
 
 TEST_F(CPracticePredictPublishRuntime, CopyToPredictedOnlyHappensAtTheFinalTick)
@@ -221,11 +279,11 @@ TEST_F(CPracticePredictPublishRuntime, CopyToPredictedOnlyHappensAtTheFinalTick)
 	// 中间 tick 即使请求复制当前世界也不执行，视觉循环只在末帧接管预测世界。
 	QmPublishPracticePredictionBeforeStep(Sink, m_Source, Plan, 101, true, 4);
 	EXPECT_EQ(Sink.m_PredictedWorld.GameTick(), 0);
-	EXPECT_EQ(Sink.m_PrevPredictedWorld.GameTick(), 0);
+	EXPECT_EQ(Sink.m_PreviousPrediction.GameTick(), 0);
 
 	QmPublishPracticePredictionBeforeStep(Sink, m_Source, Plan, 104, true, 4);
 	EXPECT_EQ(Sink.m_PredictedWorld.GameTick(), 104);
-	EXPECT_EQ(Sink.m_PrevPredictedWorld.GameTick(), 104);
+	EXPECT_EQ(Sink.m_PreviousPrediction.GameTick(), 104);
 }
 
 TEST_F(CPracticePredictPublishRuntime, SnapshotWithoutLocalCharacterStillPublishesWorld)

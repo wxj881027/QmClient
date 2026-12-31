@@ -9,19 +9,10 @@
 #include <generated/client_data.h>
 
 #include <game/client/components/damageind.h>
-#include <game/client/components/flow.h>
 #include <game/client/components/particles.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/sounds.h>
 #include <game/client/gameclient.h>
-
-CEffects::CEffects()
-{
-	m_Add5hz = false;
-	m_Add25hz = false;
-	m_Add50hz = false;
-	m_Add100hz = false;
-}
 
 void CEffects::AirJump(vec2 Pos, float Alpha, float Volume, bool PlaySound)
 {
@@ -46,7 +37,6 @@ void CEffects::AirJump(vec2 Pos, float Alpha, float Volume, bool PlaySound)
 	p.m_Rotspeed = pi * 2.0f;
 	p.m_Gravity = 500.0f;
 	p.m_Friction = 0.7f;
-	p.m_FlowAffected = 0.0f;
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
 	GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
@@ -65,7 +55,7 @@ void CEffects::DamageIndicator(vec2 Pos, vec2 Dir, float Alpha)
 
 void CEffects::PowerupShine(vec2 Pos, vec2 Size, float Alpha, float Scale, bool Preview)
 {
-	if(!(Preview ? m_AddPreview50hz : m_Add50hz))
+	if(!GameClient()->Scene().Animation().Pulses(Preview).m_Hz50)
 		return;
 
 	CParticle p;
@@ -80,7 +70,6 @@ void CEffects::PowerupShine(vec2 Pos, vec2 Size, float Alpha, float Scale, bool 
 	p.m_Rotspeed = pi * 2.0f;
 	p.m_Gravity = 500.0f * Scale;
 	p.m_Friction = 0.9f;
-	p.m_FlowAffected = 0.0f;
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
 	p.m_Collides = !Preview;
@@ -89,7 +78,7 @@ void CEffects::PowerupShine(vec2 Pos, vec2 Size, float Alpha, float Scale, bool 
 
 void CEffects::FreezingFlakes(vec2 Pos, vec2 Size, float Alpha, float Scale, bool Preview)
 {
-	if(!(Preview ? m_AddPreview5hz : m_Add5hz))
+	if(!GameClient()->Scene().Animation().Pulses(Preview).m_Hz5)
 		return;
 
 	// 预览不受对局专注模式影响，否则设置页永远看不到冻结雪花。
@@ -111,7 +100,6 @@ void CEffects::FreezingFlakes(vec2 Pos, vec2 Size, float Alpha, float Scale, boo
 	p.m_Rotspeed = pi;
 	p.m_Gravity = random_float(250.0f) * Scale;
 	p.m_Friction = 0.9f;
-	p.m_FlowAffected = 0.0f;
 	p.m_Collides = false;
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
@@ -120,7 +108,7 @@ void CEffects::FreezingFlakes(vec2 Pos, vec2 Size, float Alpha, float Scale, boo
 
 void CEffects::SparkleTrail(vec2 Pos, float Alpha)
 {
-	if(!m_Add50hz)
+	if(!GameClient()->Scene().Animation().Pulses().m_Hz50)
 		return;
 
 	CParticle p;
@@ -140,7 +128,7 @@ void CEffects::SparkleTrail(vec2 Pos, float Alpha)
 
 bool CEffects::SmokeTrail(vec2 Pos, vec2 Vel, float Alpha, float TimePassed)
 {
-	if(!m_Add50hz && TimePassed < 0.001f)
+	if(!GameClient()->Scene().Animation().Pulses().m_Hz50 && TimePassed < 0.001f)
 		return false;
 
 	CParticle p;
@@ -160,7 +148,7 @@ bool CEffects::SmokeTrail(vec2 Pos, vec2 Vel, float Alpha, float TimePassed)
 
 void CEffects::SkidTrail(vec2 Pos, vec2 Vel, int Direction, float Alpha, float Volume)
 {
-	if(m_Add100hz)
+	if(GameClient()->Scene().Animation().Pulses().m_Hz100)
 	{
 		CParticle p;
 		p.SetDefault();
@@ -178,8 +166,8 @@ void CEffects::SkidTrail(vec2 Pos, vec2 Vel, int Direction, float Alpha, float V
 	}
 	if(g_Config.m_SndGame)
 	{
-		int64_t Now = time();
-		if(Now - m_SkidSoundTimer > time_freq() / 10)
+		const int64_t Now = time();
+		if(Now < m_SkidSoundTimer || Now - m_SkidSoundTimer > time_freq() / 10)
 		{
 			m_SkidSoundTimer = Now;
 			GameClient()->m_Sounds.PlayAt(CSounds::CHN_WORLD, SOUND_PLAYER_SKID, Volume, Pos);
@@ -189,7 +177,7 @@ void CEffects::SkidTrail(vec2 Pos, vec2 Vel, int Direction, float Alpha, float V
 
 bool CEffects::BulletTrail(vec2 Pos, float Alpha, float TimePassed)
 {
-	if(!m_Add100hz && TimePassed < 0.001f)
+	if(!GameClient()->Scene().Animation().Pulses().m_Hz100 && TimePassed < 0.001f)
 		return false;
 
 	CParticle p;
@@ -219,13 +207,9 @@ int CEffects::PlayerSpawn(vec2 Pos, float Alpha, float Volume, bool PlaySound)
 		return 0;
 	}
 
-	int CreatedParticles = 0;
-	for(int i = 0; i < 32; i++)
-	{
-		CParticle p;
-		p.SetDefault();
+	constexpr int Count = 32;
+	const int CreatedParticles = GameClient()->m_Particles.AddGeneralBurst(Pos, Count, [&](CParticle &p) {
 		p.m_Spr = SPRITE_PART_SHELL;
-		p.m_Pos = Pos;
 		p.m_Vel = random_direction() * (std::pow(random_float(), 3) * 600.0f);
 		p.m_LifeSpan = random_float(0.3f, 0.6f);
 		p.m_StartSize = random_float(64.0f, 96.0f);
@@ -236,11 +220,8 @@ int CEffects::PlayerSpawn(vec2 Pos, float Alpha, float Volume, bool PlaySound)
 		p.m_Friction = 0.7f;
 		p.m_Color = ColorRGBA(0xb5 / 255.0f, 0x50 / 255.0f, 0xcb / 255.0f, Alpha);
 		p.m_StartAlpha = Alpha;
-		if(GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p))
-			++CreatedParticles;
-		else
-			++GameClient()->m_SpawnParticleAddFailures;
-	}
+	});
+	GameClient()->m_SpawnParticleAddFailures += Count - CreatedParticles;
 	if(PlaySound)
 		GameClient()->m_Sounds.PlayAt(CSounds::CHN_WORLD, SOUND_PLAYER_SPAWN, Volume, Pos);
 	return CreatedParticles;
@@ -285,12 +266,8 @@ void CEffects::PlayerDeath(vec2 Pos, int ClientId, float Alpha)
 		}
 	}
 
-	for(int i = 0; i < 64; i++)
-	{
-		CParticle p;
-		p.SetDefault();
+	GameClient()->m_Particles.AddGeneralBurst(Pos, 64, [&](CParticle &p) {
 		p.m_Spr = SPRITE_PART_SPLAT01 + (rand() % 3);
-		p.m_Pos = Pos;
 		p.m_Vel = random_direction() * (random_float(0.1f, 1.1f) * 900.0f);
 		p.m_LifeSpan = random_float(0.3f, 0.6f);
 		p.m_StartSize = random_float(24.0f, 40.0f);
@@ -301,8 +278,7 @@ void CEffects::PlayerDeath(vec2 Pos, int ClientId, float Alpha)
 		p.m_Friction = 0.8f;
 		p.m_Color = BloodColor.Multiply(random_float(0.75f, 1.0f)).WithAlpha(0.75f * Alpha);
 		p.m_StartAlpha = Alpha;
-		GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
-	}
+	});
 }
 
 void CEffects::Confetti(vec2 Pos, float Alpha)
@@ -316,13 +292,9 @@ void CEffects::Confetti(vec2 Pos, float Alpha)
 
 	ColorRGBA aConfettiColors[] = {Red, Green, Blue, Yellow, Cyan, Magenta};
 
-	// powerful confettis
-	for(int i = 0; i < 32; i++)
-	{
-		CParticle p;
-		p.SetDefault();
+	// 两组彩纸仍分别按窄角和宽角的原始顺序发射。
+	GameClient()->m_Particles.AddGeneralBurst(Pos, 32, [&](CParticle &p) {
 		p.m_Spr = SPRITE_PART_SPLAT01 + (rand() % 3);
-		p.m_Pos = Pos;
 		p.m_Vel = direction(-0.5f * pi + random_float(-0.2f, 0.2f)) * random_float(0.01f, 1.0f) * 2000.0f;
 		p.m_LifeSpan = random_float(1.0f, 1.2f);
 		p.m_StartSize = random_float(12.0f, 24.0f);
@@ -334,16 +306,10 @@ void CEffects::Confetti(vec2 Pos, float Alpha)
 		ColorRGBA c = aConfettiColors[(rand() % std::size(aConfettiColors))];
 		p.m_Color = c.WithMultipliedAlpha(0.75f * Alpha);
 		p.m_StartAlpha = Alpha;
-		GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
-	}
+	});
 
-	// broader confettis
-	for(int i = 0; i < 32; i++)
-	{
-		CParticle p;
-		p.SetDefault();
+	GameClient()->m_Particles.AddGeneralBurst(Pos, 32, [&](CParticle &p) {
 		p.m_Spr = SPRITE_PART_SPLAT01 + (rand() % 3);
-		p.m_Pos = Pos;
 		p.m_Vel = direction(-0.5f * pi + random_float(-0.8f, 0.8f)) * random_float(0.01f, 1.0f) * 1500.0f;
 		p.m_LifeSpan = random_float(0.8f, 1.0f);
 		p.m_StartSize = random_float(12.0f, 24.0f);
@@ -355,8 +321,7 @@ void CEffects::Confetti(vec2 Pos, float Alpha)
 		ColorRGBA c = aConfettiColors[(rand() % std::size(aConfettiColors))];
 		p.m_Color = c.WithMultipliedAlpha(0.75f * Alpha);
 		p.m_StartAlpha = Alpha;
-		GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
-	}
+	});
 }
 
 void CEffects::Explosion(vec2 Pos, float Alpha)
@@ -365,17 +330,6 @@ void CEffects::Explosion(vec2 Pos, float Alpha)
 		return;
 	if(!CParticle::CanCollideAt(Pos))
 		return;
-
-	// add to flow
-	for(int y = -8; y <= 8; y++)
-		for(int x = -8; x <= 8; x++)
-		{
-			if(x == 0 && y == 0)
-				continue;
-
-			float a = 1 - (length(vec2(x, y)) / length(vec2(8.0f, 8.0f)));
-			GameClient()->m_Flow.Add(Pos + vec2(x, y) * 16.0f, normalize(vec2(x, y)) * 5000.0f * a, 10.0f);
-		}
 
 	// add the explosion
 	CParticle p;
@@ -412,22 +366,17 @@ void CEffects::Explosion(vec2 Pos, float Alpha)
 		}
 	}
 
-	// add the smoke
-	for(int i = 0; i < 24; i++)
-	{
-		p.SetDefault();
-		p.m_Spr = SPRITE_PART_SMOKE;
-		p.m_Pos = Pos;
-		p.m_Vel = random_direction() * (random_float(1.0f, 1.2f) * 1000.0f);
-		p.m_LifeSpan = random_float(0.5f, 0.9f);
-		p.m_StartSize = random_float(32.0f, 40.0f);
-		p.m_EndSize = 0.0f;
-		p.m_Gravity = random_float(-800.0f);
-		p.m_Friction = 0.4f;
-		p.m_Color = ColorRGBA(1.0f, 1.0f, 1.0f).Multiply(random_float(0.5f, 0.75f)).WithAlpha(Alpha);
-		p.m_StartAlpha = p.m_Color.a;
-		GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
-	}
+	GameClient()->m_Particles.AddGeneralBurst(Pos, 24, [&](CParticle &Smoke) {
+		Smoke.m_Spr = SPRITE_PART_SMOKE;
+		Smoke.m_Vel = random_direction() * (random_float(1.0f, 1.2f) * 1000.0f);
+		Smoke.m_LifeSpan = random_float(0.5f, 0.9f);
+		Smoke.m_StartSize = random_float(32.0f, 40.0f);
+		Smoke.m_EndSize = 0.0f;
+		Smoke.m_Gravity = random_float(-800.0f);
+		Smoke.m_Friction = 0.4f;
+		Smoke.m_Color = ColorRGBA(1.0f, 1.0f, 1.0f).Multiply(random_float(0.5f, 0.75f)).WithAlpha(Alpha);
+		Smoke.m_StartAlpha = Smoke.m_Color.a;
+	});
 }
 
 void CEffects::HammerHit(vec2 Pos, float Alpha, float Volume)
@@ -452,24 +401,4 @@ void CEffects::HammerHit(vec2 Pos, float Alpha, float Volume)
 	}
 	if(g_Config.m_SndGame && !MuteSound && Volume > 0.0f)
 		GameClient()->m_Sounds.PlayAt(CSounds::CHN_WORLD, SOUND_HAMMER_HIT, Volume, Pos);
-}
-
-void CEffects::OnRender()
-{
-	const float Speed = GameClient()->GetAnimationPlaybackSpeed();
-	const int64_t Now = time();
-	auto UpdateClock = [&](bool &Add, int64_t &LastUpdate, int Frequency, float PlaybackSpeed) {
-		Add = (Now - LastUpdate) / (float)time_freq() * PlaybackSpeed > 1.0f / Frequency;
-		if(Add)
-			LastUpdate = Now;
-	};
-	UpdateClock(m_Add5hz, m_LastUpdate5hz, 5, Speed);
-	UpdateClock(m_Add25hz, m_LastUpdate25hz, 25, Speed);
-	UpdateClock(m_Add50hz, m_LastUpdate50hz, 50, Speed);
-	UpdateClock(m_Add100hz, m_LastUpdate100hz, 100, Speed);
-	UpdateClock(m_AddPreview5hz, m_LastPreview5hz, 5, 1.0f);
-	UpdateClock(m_AddPreview50hz, m_LastPreview50hz, 50, 1.0f);
-
-	if(m_Add50hz)
-		GameClient()->m_Flow.Update();
 }

@@ -48,6 +48,9 @@ void QmRenderImmediateFontIcon(TTextRender &TextRender, CTextCursor *pCursor, co
 		return;
 	}
 	STextContainerIndex Container;
+	// 只为未命中的临时图标准备独占状态。创建时会复用它并绑定真实图集，
+	// 准备失败则直接恢复调用者状态，无需进入设备创建和延迟回收流程。
+	Container.BindGlyphAtlas(nullptr);
 	try
 	{
 		TextRender.CreateTextContainer(Container, pCursor, pText, Length);

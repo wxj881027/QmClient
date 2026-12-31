@@ -187,6 +187,53 @@ TEST(QmTeeTrailBuild, EveryStyleBuildsBoundedFiniteGeometry)
 	}
 }
 
+TEST(QmTeeTrailBuild, AppendKeepsEachPlayersBudgetAndBlendOrderAcrossSegments)
+{
+	auto vTrail = MakeTrail(16);
+	for(size_t i = 0; i < 8; ++i)
+	{
+		vTrail[i].m_Segment = 1;
+		vTrail[i].m_Pos.x += 1000.f;
+	}
+	// 前面的玩家已经写满一条拖尾的预算，末尾是不能移到下一位玩家之后的发光层。
+	std::vector<qm_tee_trail::SQuad> vPrevious;
+	qm_tee_trail::BuildEffect(MakeTrail(), qm_tee_trail::STYLE_MAGIC, true, 40.0, 12.f, 7, vPrevious);
+	ASSERT_FALSE(vPrevious.empty());
+	ASSERT_TRUE(vPrevious.back().m_Additive);
+	std::vector<qm_tee_trail::SQuad> vFrame, vStandalone;
+	vFrame.reserve(qm_tee_trail::MAX_QUADS * 2);
+	const auto *pStorage = vFrame.data();
+	for(int Style = 0; Style < qm_tee_trail::STYLE_COUNT; ++Style)
+	{
+		SCOPED_TRACE(Style);
+		vFrame.assign(qm_tee_trail::MAX_QUADS, vPrevious.back());
+		qm_tee_trail::BuildEffect(vTrail, Style, true, 40.0, 12.f, 9, vStandalone);
+		ASSERT_FALSE(vStandalone.empty());
+		qm_tee_trail::AppendEffect(vTrail, Style, true, 40.0, 12.f, 9, vFrame);
+		ASSERT_EQ(vFrame.size(), qm_tee_trail::MAX_QUADS + vStandalone.size());
+		EXPECT_EQ(vFrame.data(), pStorage);
+		for(size_t i = 0; i < qm_tee_trail::MAX_QUADS; ++i)
+			ASSERT_TRUE(SameQuad(vFrame[i], vPrevious.back())) << i;
+		for(size_t i = 0; i < vStandalone.size(); ++i)
+			ASSERT_TRUE(SameQuad(vFrame[qm_tee_trail::MAX_QUADS + i], vStandalone[i])) << i;
+	}
+}
+
+TEST(QmTeeTrailBuild, InvalidAppendKeepsPreviousPlayersAndStandaloneClearsThem)
+{
+	std::vector<qm_tee_trail::SQuad> vFrame;
+	qm_tee_trail::BuildEffect(MakeTrail(), qm_tee_trail::STYLE_ORIGINAL, true, 40.0, 10.f, 9, vFrame);
+	ASSERT_FALSE(vFrame.empty());
+	const auto vPrevious = vFrame;
+	const auto vInvalid = MakeTrail(1);
+	qm_tee_trail::AppendEffect(vInvalid, qm_tee_trail::STYLE_MAGIC, true, 40.0, 10.f, 9, vFrame);
+	ASSERT_EQ(vFrame.size(), vPrevious.size());
+	for(size_t i = 0; i < vFrame.size(); ++i)
+		ASSERT_TRUE(SameQuad(vFrame[i], vPrevious[i])) << i;
+	qm_tee_trail::BuildEffect(vInvalid, qm_tee_trail::STYLE_MAGIC, true, 40.0, 10.f, 9, vFrame);
+	EXPECT_TRUE(vFrame.empty());
+}
+
 TEST(QmTeeTrailBuild, SameInputAndSeedProduceTheSameGeometry)
 {
 	const std::vector<CTrailPart> vTrail = MakeTrail();
@@ -345,6 +392,50 @@ TEST(QmTeeTrailBuild, SeparatedSegmentsKeepAllBodiesBeforeTheGlow)
 		EXPECT_TRUE(HasNormal) << Style;
 		EXPECT_TRUE(HasAdditive) << Style;
 	}
+}
+
+TEST(QmTeeTrailState, VisibleExportRetainsAnOffscreenHeadAndAVisibleTail)
+{
+	qm_tee_trail::CTrailState State;
+	std::vector<CTrailPart> vVisible, vAll;
+	State.Update(vec2(0, 16), 0, 24, 120);
+	EXPECT_FALSE(State.ExportVisible(vVisible, vec2(-8, 0), vec2(8, 16)));
+	EXPECT_TRUE(vVisible.empty());
+	State.Update(vec2(24, 16), 1, 24, 120);
+	State.Export(vAll);
+	ASSERT_GE(vAll.size(), 2u);
+	ASSERT_TRUE(State.ExportVisible(vVisible, vec2(-8, 0), vec2(0, 16)));
+	ASSERT_EQ(vVisible.size(), vAll.size());
+	for(size_t i = 0; i < vAll.size(); ++i)
+	{
+		EXPECT_EQ(vVisible[i].m_Pos, vAll[i].m_Pos);
+		EXPECT_EQ(vVisible[i].m_Time, vAll[i].m_Time);
+	}
+	EXPECT_FALSE(State.ExportVisible(vVisible, vec2(-8, 0), vec2(-1, 16)));
+	EXPECT_TRUE(vVisible.empty());
+	EXPECT_FALSE(State.ExportVisible(vVisible, vec2(-8, 17), vec2(60, 20)));
+	EXPECT_TRUE(vVisible.empty());
+}
+
+TEST(QmTeeTrailState, InvisibleExportDoesNotDiscardSamplingOrEarlierSegments)
+{
+	qm_tee_trail::CTrailState State;
+	const vec2 Min(-2.f, -2.f), Max(2.f, 2.f);
+	std::vector<CTrailPart> vTrail;
+	State.Update(vec2(-24, 0), 0, 24, 120);
+	State.Update(vec2(-12, 0), 1, 24, 120);
+	EXPECT_FALSE(State.ExportVisible(vTrail, Min, Max));
+	State.Update(vec2(12, 0), 2, 24, 120);
+	ASSERT_TRUE(State.ExportVisible(vTrail, Min, Max));
+	EXPECT_EQ(vTrail.back().m_Pos, vec2(-24, 0));
+	State.Update(vec2(2048, 0), 3, 24, 120, qm_tee_trail::EUpdateMode::KEEP_HISTORY);
+	ASSERT_TRUE(State.ExportVisible(vTrail, Min, Max));
+	EXPECT_EQ(vTrail.front().m_Pos, vec2(2048, 0));
+	EXPECT_EQ(vTrail.back().m_Pos, vec2(-24, 0));
+	EXPECT_NE(vTrail.front().m_Segment, vTrail.back().m_Segment);
+	State.Reset();
+	EXPECT_FALSE(State.ExportVisible(vTrail, Min, Max));
+	EXPECT_TRUE(vTrail.empty());
 }
 
 TEST(QmTeeTrailClock, SwitchingConnectionsKeepsBothPlayersHistories)
@@ -1087,6 +1178,23 @@ TEST(QmTeeTrailPixel, OverlongInputReducesResolutionWithoutTruncatingTheTail)
 	for(const auto &Quad : vQuads)
 		TailX = std::min(TailX, Quad.m_aPos[0].x);
 	EXPECT_LT(TailX, vTrail.front().m_Pos.x * 0.20f);
+}
+
+TEST(QmTeeTrailPixel, RetryingOverlongPixelsPreservesEarlierPlayers)
+{
+	const auto vTrail = MakePixelLine(qm_tee_trail::MAX_POINTS + 1, 120.f);
+	std::vector<qm_tee_trail::SQuad> vFrame, vStandalone;
+	qm_tee_trail::BuildEffect(MakeTrail(), qm_tee_trail::STYLE_MAGIC, true, 40.0, 12.f, 3, vFrame);
+	ASSERT_FALSE(vFrame.empty());
+	const auto vPrevious = vFrame;
+	qm_tee_trail::BuildEffect(vTrail, qm_tee_trail::STYLE_PIXEL, true, 200.0, 20.f, 9, vStandalone, 1.f, false);
+	ASSERT_FALSE(vStandalone.empty());
+	qm_tee_trail::AppendEffect(vTrail, qm_tee_trail::STYLE_PIXEL, true, 200.0, 20.f, 9, vFrame, 1.f, false);
+	ASSERT_EQ(vFrame.size(), vPrevious.size() + vStandalone.size());
+	for(size_t i = 0; i < vPrevious.size(); ++i)
+		ASSERT_TRUE(SameQuad(vFrame[i], vPrevious[i])) << i;
+	for(size_t i = 0; i < vStandalone.size(); ++i)
+		ASSERT_TRUE(SameQuad(vFrame[vPrevious.size() + i], vStandalone[i])) << i;
 }
 
 TEST(QmTeeTrailPixel, ZoomDoesNotReseedOrMovePixelCells)

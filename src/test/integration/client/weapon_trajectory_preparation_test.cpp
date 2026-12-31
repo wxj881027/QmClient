@@ -111,46 +111,82 @@ TEST_F(WeaponTrajectoryPreparation, ReverseTileLineChecksItsFinalSample)
 	EXPECT_EQ(Before, vec2(32, 16));
 }
 
-TEST_F(WeaponTrajectoryPreparation, HookGuideKeepsTheFirstHitAndPreviousSampleInBothDirections)
+TEST_F(WeaponTrajectoryPreparation, HookReturnsTheFirstAndPreviousRoundedSamplesInBothDirections)
 {
 	m_Map.SetGameTile(1, 0, TILE_NOHOOK);
-	m_Map.SetGameTile(3, 2, TILE_SOLID);
-	m_Map.SetGameTile(8, 4, TILE_THROUGH_ALL);
-	m_Map.SetGameTile(9, 5, TILE_THROUGH_DIR);
-	m_Map.SetGameTile(2, 5, TILE_THROUGH);
-	m_Map.SetGameTile(3, 5, TILE_SOLID);
+	Initialize();
+	vec2 Hit, Before;
+	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(-32, 16), vec2(95, 16), &Hit, &Before), TILE_NOHOOK);
+	EXPECT_EQ(Hit, vec2(31.5f, 16));
+	EXPECT_EQ(Before, vec2(30.5078125f, 16));
+
+	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(95, 16), vec2(-32, 16), &Hit, &Before), TILE_NOHOOK);
+	EXPECT_EQ(Hit, vec2(63.25f, 16));
+	EXPECT_EQ(Before, vec2(64.2421875f, 16));
+
+	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(48, 16), vec2(48, 16), &Hit, &Before), TILE_NOHOOK);
+	EXPECT_EQ(Hit, vec2(48, 16));
+	EXPECT_EQ(Before, Hit);
+}
+
+TEST_F(WeaponTrajectoryPreparation, DiagonalHookKeepsASingleSampleAcrossANarrowCorner)
+{
+	m_Map.SetGameTile(0, 1, TILE_NOHOOK);
+	Initialize();
+	vec2 Hit, Before;
+	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(0, 0.75f), vec2(89, 89.75f), &Hit, &Before), TILE_NOHOOK);
+	EXPECT_NEAR(Hit.x, 31.079365f, 0.0001f);
+	EXPECT_NEAR(Before.x, 30.373016f, 0.0001f);
+	EXPECT_GE(Hit.y, 31.5f);
+	EXPECT_LT(Before.y, 31.5f);
+}
+
+TEST_F(WeaponTrajectoryPreparation, HookChecksTheThroughOffsetEvenWhileClampedToTheSameSolidCell)
+{
+	m_Map.SetGameTile(14, 1, TILE_THROUGH);
+	m_Map.SetGameTile(15, 1, TILE_SOLID);
+	Initialize();
+	vec2 Hit, Before;
+	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(480, 48), vec2(543, 48), &Hit, &Before), TILE_SOLID);
+	EXPECT_EQ(Hit, vec2(511.5f, 48));
+	EXPECT_EQ(Before, vec2(510.515625f, 48));
+}
+
+TEST_F(WeaponTrajectoryPreparation, HookDirectionAndLegacyTeleporterSelectionStayIndependent)
+{
+	m_Map.SetGameTile(0, 1, TILE_THROUGH_DIR);
 	m_Map.SetTeleTile(3, 2, TILE_TELEINHOOK);
 	m_Map.SetTeleTile(3, 3, TILE_TELEIN);
 	Initialize();
+	vec2 Hit, Before;
+	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(16, 0), vec2(16, 127), &Hit, &Before), TILE_NOHOOK);
+	// 127 个单位取 128 段。第 32 个采样点首次四舍五入进入下一格。
+	EXPECT_EQ(Hit, vec2(16, 31.75f));
+	EXPECT_EQ(Before, vec2(16, 30.7578125f));
+	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(16, 127), vec2(16, 0), &Hit, &Before), 0);
+	EXPECT_EQ(Hit, vec2(16, 0));
+	EXPECT_EQ(Before, Hit);
 
-	// 覆盖地图外、恰好落在取整边界、斜穿多个格子、反向和零长度的线段。
-	const vec2 aPoints[] = {
-		{-64, 16}, {31.25f, 16}, {31.5f, 16}, {34.25f, 16}, {127.5f, 16},
-		{16, 80}, {144, 80}, {16, 112}, {144, 112}, {16, 176}, {176, 176},
-		{256, 127.5f}, {375, 162}, {310, 95}, {310, 211}, {550, 530}, {-1, 515}};
-	const int SavedOldTeleportHook = g_Config.m_SvOldTeleportHook;
-	for(int OldTele : {0, 1})
+	const int Saved = g_Config.m_SvOldTeleportHook;
+	for(int Old : {0, 1})
 	{
-		g_Config.m_SvOldTeleportHook = OldTele;
-		for(vec2 Start : aPoints)
+		g_Config.m_SvOldTeleportHook = Old;
+		for(int Row : {2, 3})
 		{
-			for(vec2 End : aPoints)
-			{
-				SCOPED_TRACE(::testing::Message() << OldTele << " (" << Start.x << ", " << Start.y << ") -> (" << End.x << ", " << End.y << ")");
-				vec2 Hit, Before, GuideHit, GuideBefore;
-				int Tele = -1, GuideTele = -2;
-				const int Tile = m_Collision.IntersectLineTeleHook(Start, End, &Hit, &Before, &Tele);
-				EXPECT_EQ(m_Collision.IntersectLineTeleHookForGuide(Start, End, &GuideHit, &GuideBefore, &GuideTele), Tile);
-				EXPECT_EQ(GuideHit, Hit);
-				EXPECT_EQ(GuideBefore, Before);
-				EXPECT_EQ(GuideTele, Tele);
-			}
+			int Tele = -1;
+			const vec2 Start(0, 32 * Row + 16);
+			const vec2 End(127, Start.y);
+			const bool Enabled = Row == 2 + Old;
+			EXPECT_EQ(m_Collision.IntersectLineTeleHook(Start, End, &Hit, &Before, &Tele), Enabled ? TILE_TELEINHOOK : 0);
+			EXPECT_EQ(Tele, Enabled ? 1 : 0);
+			EXPECT_EQ(Hit, Enabled ? vec2(96.2421875f, Start.y) : End);
+			EXPECT_EQ(Before, Enabled ? vec2(95.25f, Start.y) : End);
 		}
 	}
-	g_Config.m_SvOldTeleportHook = SavedOldTeleportHook;
+	g_Config.m_SvOldTeleportHook = Saved;
 }
 
-TEST_F(WeaponTrajectoryPreparation, HookGuideKeepsTeleporterPriorityAndPassesThroughSolid)
+TEST_F(WeaponTrajectoryPreparation, HookKeepsTeleporterPriorityAndPassesThroughSolid)
 {
 	m_Map.SetGameTile(1, 0, TILE_SOLID);
 	m_Map.SetTeleTile(1, 0, g_Config.m_SvOldTeleportHook ? TILE_TELEIN : TILE_TELEINHOOK);
@@ -161,12 +197,12 @@ TEST_F(WeaponTrajectoryPreparation, HookGuideKeepsTeleporterPriorityAndPassesThr
 
 	vec2 Hit, Before;
 	int Tele = 0;
-	EXPECT_EQ(m_Collision.IntersectLineTeleHookForGuide(vec2(-32, 16), vec2(95, 16), &Hit, &Before, &Tele), TILE_TELEINHOOK);
+	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(-32, 16), vec2(95, 16), &Hit, &Before, &Tele), TILE_TELEINHOOK);
 	EXPECT_EQ(Tele, 1);
 	EXPECT_EQ(Hit, vec2(31.5f, 16));
 	EXPECT_EQ(Before, vec2(30.5078125f, 16));
-	EXPECT_EQ(m_Collision.IntersectLineTeleHookForGuide(vec2(-32, 16), vec2(95, 16), &Hit, nullptr), TILE_SOLID);
-	EXPECT_EQ(m_Collision.IntersectLineTeleHookForGuide(vec2(0, 48), vec2(127, 48), &Hit, nullptr, &Tele), TILE_NOHOOK);
+	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(-32, 16), vec2(95, 16), &Hit, nullptr), TILE_SOLID);
+	EXPECT_EQ(m_Collision.IntersectLineTeleHook(vec2(0, 48), vec2(127, 48), &Hit, nullptr, &Tele), TILE_NOHOOK);
 	EXPECT_EQ(Tele, 0);
 	EXPECT_EQ(Hit, vec2(96.2421875f, 48));
 }
@@ -183,6 +219,49 @@ TEST_F(WeaponTrajectoryPreparation, WeaponLineChecksTeleporterBeforeWallInSameTi
 	EXPECT_EQ(TeleNr, 1);
 	EXPECT_EQ(Hit, vec2(31.5f, 16));
 	EXPECT_EQ(Before, vec2(30.5078125f, 16));
+}
+
+TEST_F(WeaponTrajectoryPreparation, WallBypassStillStopsAtTheFirstLaserBlocker)
+{
+	m_Map.SetGameTile(1, 0, TILE_SOLID);
+	m_Map.SetGameTile(2, 0, TILE_NOLASER);
+	Initialize();
+	vec2 Hit, Before;
+	const vec2 From(0, 16), To(128, 16);
+	EXPECT_EQ(m_Collision.IntersectNoLaser(From, To, &Hit, &Before), TILE_SOLID);
+	EXPECT_EQ(Hit, vec2(32, 16));
+	EXPECT_EQ(Before, vec2(31, 16));
+	EXPECT_EQ(m_Collision.IntersectNoLaserNoWalls(From, To, &Hit, &Before), TILE_NOLASER);
+	EXPECT_EQ(Hit, vec2(64, 16));
+	EXPECT_EQ(Before, vec2(63, 16));
+	EXPECT_EQ(m_Collision.IntersectNoLaser(To, From, &Hit, &Before), TILE_NOLASER);
+	EXPECT_EQ(Hit, vec2(95, 16));
+	EXPECT_EQ(Before, vec2(96, 16));
+}
+
+TEST_F(WeaponTrajectoryPreparation, LaserStepExcludesAnExactEndpointThatAWeaponCanHit)
+{
+	m_Map.SetGameTile(1, 0, TILE_SOLID);
+	Initialize();
+	vec2 Hit, Before;
+	const vec2 From(30.5f, 16), To(31.5f, 16);
+	EXPECT_EQ(m_Collision.IntersectNoLaser(From, To, &Hit, &Before), 0);
+	EXPECT_EQ(Hit, To);
+	EXPECT_EQ(Before, To);
+	EXPECT_EQ(m_Collision.IntersectLineTeleWeapon(From, To, &Hit, &Before), TILE_SOLID);
+	EXPECT_EQ(Hit, To);
+	EXPECT_EQ(Before, vec2(31, 16));
+	EXPECT_EQ(m_Collision.IntersectNoLaser(To, To, &Hit, &Before), 0);
+}
+
+TEST_F(WeaponTrajectoryPreparation, FirstAirSampleAfterADeathTileKeepsItsDistinctResult)
+{
+	m_Map.SetGameTile(0, 0, TILE_DEATH);
+	Initialize();
+	vec2 Hit, Before;
+	EXPECT_EQ(m_Collision.IntersectAir(vec2(0, 16), vec2(128, 16), &Hit, &Before), -1);
+	EXPECT_EQ(Hit, vec2(32, 16));
+	EXPECT_EQ(Before, vec2(31, 16));
 }
 
 TEST_F(WeaponTrajectoryPreparation, WeaponTrajectoryResolvesTheEntryAndWallOnTheExitSide)
@@ -262,7 +341,7 @@ TEST_F(WeaponTrajectoryPreparation, NinjaKeepsTheFirstTeleporterExitPolicy)
 	EXPECT_EQ(Out, vec2(208, 208));
 }
 
-TEST_F(WeaponTrajectoryPreparation, MissingExitAllocationFailureDoesNotPublishTheMovedPosition)
+TEST_F(WeaponTrajectoryPreparation, MissingExitLeavesTheMovedPositionWithoutAllocating)
 {
 	m_Map.SetTeleTile(4, 4, TILE_TELEIN);
 	Initialize();
@@ -273,9 +352,11 @@ TEST_F(WeaponTrajectoryPreparation, MissingExitAllocationFailureDoesNotPublishTh
 		Prepared = QmTryPredictNinjaEndPosition(m_Collision, vec2(94, 144), vec2(1, 0), 1, 50, vec2(0, 0), Out);
 		Triggered = Failure.Triggered();
 	}
-	EXPECT_TRUE(Triggered);
-	EXPECT_FALSE(Prepared);
-	EXPECT_EQ(Out, vec2(9, 9));
+	EXPECT_FALSE(Triggered);
+	ASSERT_TRUE(Prepared);
+	EXPECT_NEAR(Out.x, 144, 0.01f);
+	EXPECT_NEAR(Out.y, 144, 0.01f);
+	Out = vec2(9, 9);
 	ASSERT_TRUE(QmTryPredictNinjaEndPosition(m_Collision, vec2(94, 144), vec2(1, 0), 1, 50, vec2(0, 0), Out));
 	EXPECT_NEAR(Out.x, 144, 0.01f);
 	EXPECT_NEAR(Out.y, 144, 0.01f);
@@ -295,7 +376,7 @@ TEST_F(WeaponTrajectoryPreparation, GeometryAllocationFailuresClearPrefixesAndAl
 				return false;
 			Scratch.m_vPoints.push_back(End);
 			Scratch.m_vLineSegments.emplace_back(vec2(200, 200), End);
-			return Scratch.PrepareQuads(2);
+			return Scratch.PrepareQuads(2, ColorRGBA(1.f, 1.f, 1.f, 1.f));
 		};
 		bool Prepared, Triggered;
 		{

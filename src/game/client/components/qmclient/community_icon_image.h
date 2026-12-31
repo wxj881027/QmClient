@@ -124,6 +124,15 @@ namespace qm_community_icons
 		}
 	}
 
+	// 灰度转换有浮点截断，不能仅凭 RGB 各通道相等就认定结果相同。
+	inline bool DiscardDuplicateGrayscale(const CImageInfo &Original, CImageInfo &Grayscale)
+	{
+		if(!Original.m_pData || &Original == &Grayscale || !Original.DataEquals(Grayscale))
+			return false;
+		Grayscale.Free();
+		return true;
+	}
+
 	// 解码与摘要消费同一份文件快照。
 	template<typename TStorage>
 	ELoadResult LoadImage(TStorage &Storage, const char *pPath, int StorageType, CImageInfo &Original, CImageInfo &Grayscale, SHA256_DIGEST &Sha256, std::size_t MaxDecodedBytes = MAX_DECODED_RGBA_BYTES) noexcept

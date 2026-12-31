@@ -15,6 +15,7 @@
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/components/assets_editor_images.h>
 #include <game/client/components/assets_resource_registry.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/tooltips.h>
@@ -26,6 +27,7 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <limits>
 #include <vector>
@@ -50,14 +52,7 @@ namespace
 		int m_Type;
 	};
 
-	struct SAssetsEditorImageCacheEntry
-	{
-		int m_Type = CMenus::ASSETS_EDITOR_TYPE_GAME;
-		char m_aName[64] = {0};
-		CImageInfo m_Image;
-	};
-
-	static std::vector<SAssetsEditorImageCacheEntry> gs_vAssetsEditorImageCache;
+	static std::array<qmclient::assets_editor::CImageCache, CMenus::ASSETS_EDITOR_TYPE_COUNT> gs_aAssetsEditorImageCache;
 
 	static bool AssetsEditorIsSingleImageType(int Type)
 	{
@@ -332,30 +327,6 @@ namespace
 		return -1;
 	}
 
-	static void AssetsEditorClearImageCache()
-	{
-		for(auto &Entry : gs_vAssetsEditorImageCache)
-		{
-			Entry.m_Image.Free();
-		}
-		gs_vAssetsEditorImageCache.clear();
-	}
-
-	static void AssetsEditorClearImageCacheForType(int Type)
-	{
-		for(size_t Index = 0; Index < gs_vAssetsEditorImageCache.size();)
-		{
-			if(gs_vAssetsEditorImageCache[Index].m_Type != Type)
-			{
-				++Index;
-				continue;
-			}
-
-			gs_vAssetsEditorImageCache[Index].m_Image.Free();
-			gs_vAssetsEditorImageCache.erase(gs_vAssetsEditorImageCache.begin() + Index);
-		}
-	}
-
 	static bool AssetsEditorCalcFittedRect(const CUIRect &Rect, int SourceWidth, int SourceHeight, CUIRect &OutRect)
 	{
 		if(SourceWidth <= 0 || SourceHeight <= 0 || Rect.w <= 0.0f || Rect.h <= 0.0f)
@@ -445,35 +416,21 @@ namespace
 
 	static const CImageInfo *AssetsEditorGetCachedImage(int Type, const char *pAssetName, const std::vector<CMenus::SAssetsEditorAssetEntry> &vAssets, IGraphics *pGraphics)
 	{
-		for(const auto &Entry : gs_vAssetsEditorImageCache)
-		{
-			if(Entry.m_Type == Type && str_comp(Entry.m_aName, pAssetName) == 0)
-				return &Entry.m_Image;
-		}
+		auto &Cache = gs_aAssetsEditorImageCache[Type];
+		if(const auto *pImage = Cache.Find(pAssetName))
+			return pImage;
 
-		const CMenus::SAssetsEditorAssetEntry *pAsset = AssetsEditorFindAssetByName(vAssets, pAssetName);
-		if(pAsset == nullptr)
+		const auto *pAsset = AssetsEditorFindAssetByName(vAssets, pAssetName);
+		if(!pAsset)
 			return nullptr;
 
-		CImageInfo Loaded;
-		if(!pGraphics->LoadPng(Loaded, pAsset->m_aPath, IStorage::TYPE_ALL))
+		COwnedImage Loaded;
+		auto &Image = Loaded.Image();
+		if(!pGraphics->LoadPng(Image, pAsset->m_aPath, IStorage::TYPE_ALL) ||
+			!pGraphics->CheckImageDivisibility(pAsset->m_aPath, Image, AssetsEditorGridX(Type), AssetsEditorGridY(Type), true))
 			return nullptr;
-
-		if(!pGraphics->CheckImageDivisibility(pAsset->m_aPath, Loaded, AssetsEditorGridX(Type), AssetsEditorGridY(Type), true))
-		{
-			Loaded.Free();
-			return nullptr;
-		}
-
-		ConvertToRgba(Loaded);
-		if(Loaded.m_pData == nullptr || Loaded.m_Format != CImageInfo::FORMAT_RGBA)
-			return nullptr;
-
-		SAssetsEditorImageCacheEntry &NewEntry = gs_vAssetsEditorImageCache.emplace_back();
-		NewEntry.m_Type = Type;
-		str_copy(NewEntry.m_aName, pAssetName);
-		NewEntry.m_Image = std::move(Loaded);
-		return &NewEntry.m_Image;
+		ConvertToRgba(Image);
+		return Cache.Store(pAssetName, std::move(Loaded));
 	}
 
 	static int AssetsEditorTypeToCustomTab(int Type)
@@ -544,7 +501,8 @@ void CMenus::AssetsEditorClearAssets()
 	m_AssetsEditorState.m_vHoverCycleCandidates.clear();
 	m_AssetsEditorState.m_aStatusMessage[0] = '\0';
 	m_AssetsEditorState.m_StatusIsError = false;
-	AssetsEditorClearImageCache();
+	for(auto &Cache : gs_aAssetsEditorImageCache)
+		Cache.Clear();
 }
 
 void CMenus::AssetsEditorEnsureAssetsLoadedForType(int Type)
@@ -562,14 +520,13 @@ void CMenus::AssetsEditorEnsurePreviewLoaded(SAssetsEditorAssetEntry &Asset)
 		return;
 	Asset.m_PreviewLoaded = true;
 
-	Asset.m_PreviewTexture = Graphics()->LoadTexture(Asset.m_aPath, IStorage::TYPE_ALL);
-	CImageInfo PreviewInfo;
-	if(Graphics()->LoadPng(PreviewInfo, Asset.m_aPath, IStorage::TYPE_ALL))
-	{
-		Asset.m_PreviewWidth = PreviewInfo.m_Width;
-		Asset.m_PreviewHeight = PreviewInfo.m_Height;
-		PreviewInfo.Free();
-	}
+	const auto &State = m_AssetsEditorState;
+	const int Type = State.m_Type;
+	const auto &vAssets = State.m_avAssets[Type];
+	const int MainIndex = State.m_aMainAssetIndex[Type];
+	const bool ComposeMain = State.m_DirtyPreview && MainIndex >= 0 && MainIndex < (int)vAssets.size() && &vAssets[MainIndex] == &Asset;
+	Asset.m_PreviewTexture = qmclient::assets_editor::LoadDonorPreview(*Graphics(), Asset.m_aPath, Asset.m_aName,
+		Asset.m_PreviewWidth, Asset.m_PreviewHeight, ComposeMain ? &gs_aAssetsEditorImageCache[Type] : nullptr, AssetsEditorGridX(Type), AssetsEditorGridY(Type));
 }
 
 void CMenus::AssetsEditorReloadAssetType(int Type)
@@ -577,7 +534,7 @@ void CMenus::AssetsEditorReloadAssetType(int Type)
 	if(Type < 0 || Type >= ASSETS_EDITOR_TYPE_COUNT)
 		return;
 
-	AssetsEditorClearImageCacheForType(Type);
+	gs_aAssetsEditorImageCache[Type].Clear();
 
 	auto &vAssets = m_AssetsEditorState.m_avAssets[Type];
 	char aPrevMainName[64] = {};
@@ -1036,38 +993,7 @@ void CMenus::AssetsEditorBuildFamilyKey(int Type, const CDataSprite *pSprite, ch
 
 bool CMenus::AssetsEditorCopyRectScaledNearest(CImageInfo &Dst, const CImageInfo &Src, int DstX, int DstY, int DstW, int DstH, int SrcX, int SrcY, int SrcW, int SrcH)
 {
-	if(Dst.m_pData == nullptr || Src.m_pData == nullptr || Dst.m_Format != CImageInfo::FORMAT_RGBA || Src.m_Format != CImageInfo::FORMAT_RGBA)
-		return false;
-	if(DstW <= 0 || DstH <= 0 || SrcW <= 0 || SrcH <= 0)
-		return false;
-	if(DstX < 0 || DstY < 0 || SrcX < 0 || SrcY < 0)
-		return false;
-	const int DstWidth = (int)Dst.m_Width;
-	const int DstHeight = (int)Dst.m_Height;
-	const int SrcWidth = (int)Src.m_Width;
-	const int SrcHeight = (int)Src.m_Height;
-	if(DstX + DstW > DstWidth || DstY + DstH > DstHeight)
-		return false;
-	if(SrcX + SrcW > SrcWidth || SrcY + SrcH > SrcHeight)
-		return false;
-
-	uint8_t *pDstData = static_cast<uint8_t *>(Dst.m_pData);
-	const uint8_t *pSrcData = static_cast<const uint8_t *>(Src.m_pData);
-	for(int Y = 0; Y < DstH; ++Y)
-	{
-		const int SampleY = SrcY + ((int64_t)Y * SrcH) / DstH;
-		for(int X = 0; X < DstW; ++X)
-		{
-			const int SampleX = SrcX + ((int64_t)X * SrcW) / DstW;
-			const int DstOff = ((DstY + Y) * Dst.m_Width + (DstX + X)) * 4;
-			const int SrcOff = (SampleY * Src.m_Width + SampleX) * 4;
-			pDstData[DstOff + 0] = pSrcData[SrcOff + 0];
-			pDstData[DstOff + 1] = pSrcData[SrcOff + 1];
-			pDstData[DstOff + 2] = pSrcData[SrcOff + 2];
-			pDstData[DstOff + 3] = pSrcData[SrcOff + 3];
-		}
-	}
-	return true;
+	return qmclient::assets_editor::CopyRectScaledNearest(Dst, Src, DstX, DstY, DstW, DstH, SrcX, SrcY, SrcW, SrcH);
 }
 
 static bool AssetsEditorExtractSubImage(const CImageInfo &Src, CImageInfo &Dst, int X, int Y, int W, int H)
@@ -1118,11 +1044,10 @@ std::optional<int> CMenus::AssetsEditorComposeImage(CImageInfo &OutputImage)
 		return std::nullopt;
 	}
 
-	CImageInfo BaseImageStable = pBaseImage->DeepCopy();
-	OutputImage = BaseImageStable.DeepCopy();
-	if(BaseImageStable.m_pData == nullptr || OutputImage.m_pData == nullptr)
+	// 缓存中的主图与供图都只读。重叠槽始终从未染色的原图取样，只有输出需要独立像素。
+	OutputImage = pBaseImage->DeepCopy();
+	if(OutputImage.m_pData == nullptr)
 	{
-		BaseImageStable.Free();
 		OutputImage.Free();
 		str_copy(m_AssetsEditorState.m_aStatusMessage, Localize("Failed to copy main asset image."));
 		m_AssetsEditorState.m_StatusIsError = true;
@@ -1132,51 +1057,11 @@ std::optional<int> CMenus::AssetsEditorComposeImage(CImageInfo &OutputImage)
 		ConvertToRgba(OutputImage);
 	if(OutputImage.m_pData == nullptr || OutputImage.m_Format != CImageInfo::FORMAT_RGBA)
 	{
-		BaseImageStable.Free();
 		OutputImage.Free();
 		str_copy(m_AssetsEditorState.m_aStatusMessage, Localize("Failed to prepare main asset image."));
 		m_AssetsEditorState.m_StatusIsError = true;
 		return std::nullopt;
 	}
-
-	struct SPreparedDonor
-	{
-		char m_aName[64] = {0};
-		CImageInfo m_Image;
-	};
-	std::vector<SPreparedDonor> vPreparedDonors;
-
-	auto FindPreparedDonor = [&](const char *pName) -> const CImageInfo * {
-		for(const auto &Prepared : vPreparedDonors)
-		{
-			if(str_comp(Prepared.m_aName, pName) == 0)
-				return &Prepared.m_Image;
-		}
-		return nullptr;
-	};
-
-	auto GetPreparedDonor = [&](const char *pName) -> const CImageInfo * {
-		if(str_comp(pName, MainAsset.m_aName) == 0)
-			return &BaseImageStable;
-
-		if(const CImageInfo *pPrepared = FindPreparedDonor(pName))
-			return pPrepared;
-
-		const CImageInfo *pCachedDonor = AssetsEditorGetCachedImage(m_AssetsEditorState.m_Type, pName, vAssets, Graphics());
-		if(pCachedDonor == nullptr)
-			return nullptr;
-
-		SPreparedDonor &Prepared = vPreparedDonors.emplace_back();
-		str_copy(Prepared.m_aName, pName);
-		Prepared.m_Image = pCachedDonor->DeepCopy();
-		if(Prepared.m_Image.m_pData == nullptr)
-			return nullptr;
-		if(Prepared.m_Image.m_Format != CImageInfo::FORMAT_RGBA)
-			ConvertToRgba(Prepared.m_Image);
-		if(Prepared.m_Image.m_pData == nullptr || Prepared.m_Image.m_Format != CImageInfo::FORMAT_RGBA)
-			return nullptr;
-		return &Prepared.m_Image;
-	};
 
 	const int GridX = std::max(1, AssetsEditorGridX(m_AssetsEditorState.m_Type));
 	const int GridY = std::max(1, AssetsEditorGridY(m_AssetsEditorState.m_Type));
@@ -1188,10 +1073,8 @@ std::optional<int> CMenus::AssetsEditorComposeImage(CImageInfo &OutputImage)
 	{
 		const ColorRGBA SlotTint = AssetsEditorSlotTint(Slot);
 		const bool HasColorOverride = AssetsEditorHasColorOverride(SlotTint, Slot.m_ColorBlendMode);
-		const bool NeedsSourceCopy = str_comp(Slot.m_aSourceAsset, MainAsset.m_aName) != 0 ||
-					     Slot.m_SrcX != Slot.m_DstX || Slot.m_SrcY != Slot.m_DstY ||
-					     Slot.m_SrcW != Slot.m_DstW || Slot.m_SrcH != Slot.m_DstH;
-		if(!AssetsEditorSlotNeedsProcessing(Slot, MainAsset.m_aName))
+		const bool NeedsSourceCopy = !Slot.UsesAssetRect(MainAsset.m_aName);
+		if(!NeedsSourceCopy && !HasColorOverride)
 			continue;
 
 		if(DestGridW <= 0 || DestGridH <= 0 || Slot.m_DstW <= 0 || Slot.m_DstH <= 0)
@@ -1212,7 +1095,9 @@ std::optional<int> CMenus::AssetsEditorComposeImage(CImageInfo &OutputImage)
 
 		if(NeedsSourceCopy)
 		{
-			const CImageInfo *pDonorImage = GetPreparedDonor(Slot.m_aSourceAsset);
+			const CImageInfo *pDonorImage = str_comp(Slot.m_aSourceAsset, MainAsset.m_aName) == 0 ?
+							       pBaseImage :
+							       AssetsEditorGetCachedImage(m_AssetsEditorState.m_Type, Slot.m_aSourceAsset, vAssets, Graphics());
 			if(pDonorImage == nullptr)
 			{
 				++SkippedSlots;
@@ -1247,10 +1132,6 @@ std::optional<int> CMenus::AssetsEditorComposeImage(CImageInfo &OutputImage)
 		if(HasColorOverride)
 			AssetsEditorApplyColorOverrideToImageRect(OutputImage, DestX, DestY, DestW, DestH, SlotTint, Slot.m_ColorBlendMode);
 	}
-
-	for(auto &Prepared : vPreparedDonors)
-		Prepared.m_Image.Free();
-	BaseImageStable.Free();
 
 	return SkippedSlots;
 }

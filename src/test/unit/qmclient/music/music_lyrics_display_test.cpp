@@ -22,6 +22,82 @@ namespace
 	}
 }
 
+TEST(QmPlaybackLine, MatchesSourceTimingOnSeeksGapsAndEqualStarts)
+{
+	SLyricsData Data;
+	Data.m_Timeline.m_HasTiming = true;
+	Data.m_Timeline.m_vLines = {
+		{1000, 1500, "first", {}}, {2000, 2300, "earlier", {}},
+		{2000, 3000, "later", {}}, {4000, -1, "last", {}}};
+	Data.m_vTranslations = {"one", "two", "three"};
+	CPlaybackLine Line;
+	for(const bool HoldGaps : {false, true})
+	{
+		for(const int64_t Position : {-1, 0, 1000, 1111, 1500, 1999, 2000, 2001, 3000, 5000, 2000, 1700, 1499, 5})
+		{
+			SCOPED_TRACE(Position);
+			const auto Reference = HoldGaps ? NeteaseLyrics::SelectLatestStartedLine(Data.m_Timeline, Position) :
+							NeteaseLyrics::SelectCurrentLine(Data.m_Timeline, Position);
+			Line.Update(Data, Position, HoldGaps);
+			const auto Snapshot = Line.Snapshot({7, 4, 0, true, &Data, {}, {}, -1, -1, Position});
+			EXPECT_EQ(Snapshot.m_Original, Reference.m_pLine ? Reference.m_pLine->m_Text : "");
+			EXPECT_EQ(Snapshot.m_Original, Line.Text(Data));
+			EXPECT_EQ(Snapshot.m_Translation, TranslationAt(Data, Reference.m_Index));
+			EXPECT_EQ(Snapshot.m_LineStartMs, Reference.m_pLine ? Reference.m_pLine->m_StartMs : -1);
+			EXPECT_EQ(Snapshot.m_LineEndMs, Reference.m_pLine ? Reference.m_pLine->m_EndMs : -1);
+			EXPECT_EQ(Snapshot.m_PositionMs, Position);
+		}
+	}
+}
+
+TEST(QmPlaybackLine, ReloadAndMissingPositionDoNotExposePreviousText)
+{
+	SLyricsData Data;
+	Data.m_Timeline = MainTimeline({100, 200, 300});
+	Data.m_vTranslations = {"first", "second", "third"};
+	CPlaybackLine Line;
+	Line.Update(Data, 320);
+	const auto Hidden = Line.Snapshot({9, 1, 2, true, &Data}, false);
+	EXPECT_TRUE(Hidden.m_Original.empty());
+	EXPECT_TRUE(Hidden.m_Translation.empty());
+	EXPECT_EQ(Hidden.m_LineStartMs, 300);
+
+	Data.m_Timeline = MainTimeline({100, 400});
+	Data.m_Timeline.m_vLines[0].m_Text = "reloaded";
+	Line.Update(Data, 320);
+	EXPECT_EQ(Line.Text(Data), "reloaded");
+	Data.m_Timeline.m_vLines[0].m_Text = "replacement";
+	Data.m_Timeline.m_vLines[1].m_StartMs = 320;
+	Line.Update(Data, 320);
+	EXPECT_EQ(Line.Snapshot({9, 2, 2, true, &Data}).m_Translation, "second");
+	Data.m_Timeline.m_HasTiming = false;
+	Line.Update(Data, 320);
+	EXPECT_TRUE(Line.Text(Data).empty());
+}
+
+TEST(QmLyricsDisplayHold, SameWordsKeepChangingTimingLanguageAndTranslation)
+{
+	CLyricDisplayHold Hold;
+	SSourceSnapshot Source{7, 2, 3, true, nullptr, "first", "translation", 2000, 3000, 2500};
+	EXPECT_EQ(Hold.Resolve(1, Source, 0).m_Rows.m_aRows[0], "first");
+	Source.m_PositionMs = 2750;
+	const auto Bilingual = Hold.Resolve(1, Source, 2);
+	EXPECT_FLOAT_EQ(Bilingual.m_Progress, 0.75f);
+	EXPECT_EQ(Bilingual.m_Rows.m_Count, 2);
+	EXPECT_EQ(Bilingual.m_Rows.m_aRows[1], "translation");
+	Source.m_LineStartMs = 5000;
+	Source.m_LineEndMs = 6000;
+	Source.m_PositionMs = 5100;
+	const auto Repeated = Hold.Resolve(1, Source, 1);
+	EXPECT_FLOAT_EQ(Repeated.m_Progress, 0.1f);
+	EXPECT_EQ(Repeated.m_Rows.m_aRows[0], "translation");
+	Source.m_Translation = "other";
+	EXPECT_EQ(Hold.Resolve(1, Source, 1).m_Rows.m_aRows[0], "other");
+	Source.m_Active = false;
+	Source.m_PositionMs = 4499;
+	EXPECT_FALSE(Hold.Resolve(1, Source, 1).m_Active);
+}
+
 TEST(QmLyricsDisplay, OriginalModeKeepsOriginal)
 {
 	const auto Rows = DisplayRows("original", "译文", 0);

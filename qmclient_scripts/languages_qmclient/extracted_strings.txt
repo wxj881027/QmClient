@@ -1741,6 +1741,7 @@ Duplicate chat shortcut title
 Duration
 Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
 Dynamic Camera
 Dynamic camera follow cursor dead zone
 Dynamic camera follow cursor factor
@@ -4093,6 +4094,7 @@ Points
 Points lookup failed
 Points lookup failed · You can still follow
 Points unavailable
+Populate the isolated test client with colored smoke particles
 Popup animation
 Popup background color
 Popup background opacity percentage
@@ -4167,6 +4169,7 @@ Press Ctrl+Z to undo and Ctrl+Y to redo
 Press ESC to close. Watch the scale-in spring on open.
 Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
+Press or release hook in the loopback pair flight test
 Press your kill key %d times quickly to confirm
 Pressed hammer icon color
 Pressed hook collision line color when hitting a tee
@@ -4324,6 +4327,7 @@ QmClient sidebar module order
 QmClient Website
 QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
+QPI (Qm Precision Input)
 QQ group: 1076765929 (click to copy)
 QQ Music
 QQ Music hook heartbeat timeout (milliseconds)
@@ -6215,7 +6219,7 @@ Total play time
 Total playtime from DDStats. The last result stays visible while refreshing.
 Total points
 Total: %d save(s)
-Trace movement and cursor input to the first affected present
+Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 Trail alpha
 Trail color

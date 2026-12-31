@@ -9,6 +9,7 @@
 #include <memory>
 #include <new>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -23,8 +24,73 @@ namespace TextureSlotGeneration
 	}
 }
 
+// 记录上传到普通二维纹理的非零 alpha 区域。只读最外圈，找到边界就停止。
+// 全空对任意缩放和采样级别成立，非空边界只用于能保证放大采样的场景。
+struct STextureCoverage
+{
+	static constexpr size_t MAX_DIMENSION = 1024;
+	uint16_t m_Width = 0, m_Height = 0;
+	uint16_t m_Left = 0, m_Top = 0, m_Right = 0, m_Bottom = 0;
+	bool m_Empty = false;
+
+	static STextureCoverage Inspect(std::span<const uint8_t> Pixels, size_t Width, size_t Height, size_t Stride, bool AllowBounds)
+	{
+		if(!Width || !Height || Width > MAX_DIMENSION || Height > MAX_DIMENSION ||
+			(Stride != 1 && Stride != 2 && Stride != 4) || Pixels.size() != Width * Height * Stride)
+			return {};
+		// 原生遮罩 R/RA 和普通 RGBA 的透明度均位于每个像素的最后一个字节。
+		const auto *pAlpha = Pixels.data() + Stride - 1;
+		const auto BlankRow = [&](size_t Y) {
+			const auto *pRow = pAlpha + Y * Width * Stride;
+			for(size_t X = 0; X < Width; ++X)
+				if(pRow[X * Stride])
+					return false;
+			return true;
+		};
+		size_t Top = 0;
+		while(Top < Height && BlankRow(Top))
+			++Top;
+		STextureCoverage Result;
+		if(Top == Height)
+		{
+			Result.m_Empty = true;
+			return Result;
+		}
+		if(!AllowBounds)
+			return {};
+		size_t Bottom = Height;
+		while(Bottom > Top + 1 && BlankRow(Bottom - 1))
+			--Bottom;
+		const auto BlankColumn = [&](size_t X) {
+			for(size_t Y = Top; Y < Bottom; ++Y)
+				if(pAlpha[(Y * Width + X) * Stride])
+					return false;
+			return true;
+		};
+		size_t Left = 0;
+		while(Left < Width && BlankColumn(Left))
+			++Left;
+		size_t Right = Width;
+		while(Right > Left + 1 && BlankColumn(Right - 1))
+			--Right;
+		// 每侧留下两个完整源纹素，覆盖双线性邻域和坐标舍入带。
+		const auto Inset = [](size_t Border) { return static_cast<uint16_t>(Border > 2 ? Border - 2 : 0); };
+		Result.m_Left = Inset(Left);
+		Result.m_Right = Inset(Width - Right);
+		Result.m_Top = Inset(Top);
+		Result.m_Bottom = Inset(Height - Bottom);
+		if(Result.m_Left || Result.m_Right || Result.m_Top || Result.m_Bottom)
+		{
+			Result.m_Width = static_cast<uint16_t>(Width);
+			Result.m_Height = static_cast<uint16_t>(Height);
+		}
+		return Result;
+	}
+};
+
 struct STextureSlot
 {
+	STextureCoverage m_Coverage{};
 	int m_NextFree = 0;
 	uint32_t m_Generation = 0;
 };
@@ -82,11 +148,22 @@ public:
 		m_FirstFree = m_vSlots[Id].m_NextFree;
 		m_vSlots[Id].m_NextFree = -1;
 		m_vSlots[Id].m_Generation = *Generation;
+		m_vSlots[Id].m_Coverage = {};
 		return Id;
 	}
 
 	// Id 必须来自成功的 Allocate；完整代数在本池生命周期内不重用。
 	uint32_t Generation(int Id) const { return m_vSlots[Id].m_Generation; }
+
+	// 写端只接受正在签发或已经验证过的槽位。读端也允许未绑定纹理和已归还的旧槽位。
+	void SetCoverage(int Id, const STextureCoverage &Coverage) { m_vSlots[Id].m_Coverage = Coverage; }
+	const STextureCoverage &Coverage(int Id) const
+	{
+		static constexpr STextureCoverage Unknown{};
+		if(Id < 0 || static_cast<size_t>(Id) >= m_vSlots.size() || m_vSlots[Id].m_NextFree != -1)
+			return Unknown;
+		return m_vSlots[Id].m_Coverage;
+	}
 
 	// 只有归还槽位或重建设备会使已分配的句柄失效，扩容不影响旧句柄。
 	uint64_t InvalidationRevision() const { return m_InvalidationRevision; }

@@ -13,6 +13,69 @@
 #include <memory>
 #include <string>
 
+TEST(StatboardRows, ScoreOrderIsStableWithinTeamsAndCoversEveryCsvRow)
+{
+	CNetObj_PlayerInfo aPlayers[MAX_CLIENTS]{};
+	const CNetObj_PlayerInfo *apByScore[MAX_CLIENTS]{};
+	for(int i = 0; i < MAX_CLIENTS; ++i)
+	{
+		aPlayers[i].m_ClientId = MAX_CLIENTS - i - 1;
+		aPlayers[i].m_Team = i % 2 ? TEAM_RED : TEAM_BLUE;
+		apByScore[i] = &aPlayers[i];
+	}
+	int Reads = 0;
+	const auto Team = [&](int Id) {
+		++Reads;
+		return aPlayers[MAX_CLIENTS - Id - 1].m_Team;
+	};
+	CStatboardOrder Order;
+	EXPECT_TRUE(Order.Prepare(7, true, apByScore, Team));
+	ASSERT_EQ(Order.Indices().size(), static_cast<size_t>(MAX_CLIENTS));
+	EXPECT_EQ(Order.Indices().front(), 1);
+	EXPECT_EQ(Order.Indices()[1], 3);
+	EXPECT_EQ(Order.Indices()[MAX_CLIENTS / 2], 0);
+	EXPECT_EQ(Order.Indices().back(), MAX_CLIENTS - 2);
+	EXPECT_FALSE(Order.Prepare(7, true, apByScore, Team));
+	EXPECT_EQ(Reads, MAX_CLIENTS);
+
+	EXPECT_TRUE(Order.Prepare(7, false, apByScore, Team));
+	ASSERT_EQ(Order.Indices().size(), static_cast<size_t>(MAX_CLIENTS / 2));
+	EXPECT_EQ(Order.Indices().back(), MAX_CLIENTS - 1);
+	apByScore[1] = nullptr;
+	aPlayers[3].m_Team = TEAM_SPECTATORS;
+	EXPECT_TRUE(Order.Prepare(8, false, apByScore, Team));
+	ASSERT_FALSE(Order.Indices().empty());
+	EXPECT_EQ(Order.Indices().front(), 5);
+	Order.Invalidate();
+	EXPECT_TRUE(Order.Prepare(8, false, apByScore, [](int) { return TEAM_SPECTATORS; }));
+	EXPECT_TRUE(Order.Indices().empty());
+}
+
+TEST(StatboardRows, UpdatedRowKeepsZeroDeathMarkerNetSignAndIndependentWeaponCounts)
+{
+	CStatboardRowText Text;
+	Text.UpdateFrags(0, 0);
+	EXPECT_STREQ(Text.m_aRatio, "--");
+	EXPECT_STREQ(Text.m_aNet, "+0");
+	Text.UpdateFrags(1, 3);
+	EXPECT_STREQ(Text.m_aRatio, "0.33");
+	EXPECT_STREQ(Text.m_aNet, "-2");
+	Text.UpdateFrags(5, 3);
+	EXPECT_STREQ(Text.m_aRatio, "1.67");
+	EXPECT_STREQ(Text.m_aNet, "+2");
+	Text.UpdateFrags(5, 0);
+	EXPECT_STREQ(Text.m_aDeaths, "0");
+	EXPECT_STREQ(Text.m_aRatio, "--");
+	Text.UpdateFpm(6.84f);
+	EXPECT_STREQ(Text.m_aFpm, "6.8");
+	Text.UpdateFpm(0.f);
+	EXPECT_STREQ(Text.m_aFpm, "0.0");
+	const char *pFirst = Text.Weapon(0, 2, 3);
+	EXPECT_STREQ(Text.Weapon(1, 5, 2), "5/2");
+	EXPECT_STREQ(pFirst, "2/3");
+	EXPECT_STREQ(Text.Weapon(0, 2, 0), "2/0");
+}
+
 class StatboardCsv : public ::testing::Test
 {
 	CTestInfo m_Info;

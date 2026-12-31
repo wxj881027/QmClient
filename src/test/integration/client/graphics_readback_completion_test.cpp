@@ -39,7 +39,7 @@ namespace
 		~CReadbackFragment() override { AbortReadbacks(); }
 		void Fail() { m_Error.m_ErrorType = GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED; }
 		void Clear() { m_Error = {}; }
-		void StartCommands(size_t, size_t) override
+		void StartCommands(const CCommandBuffer &) override
 		{
 			if(m_ThrowStart)
 				throw std::bad_alloc();

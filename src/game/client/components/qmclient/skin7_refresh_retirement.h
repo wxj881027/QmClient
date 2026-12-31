@@ -66,6 +66,10 @@ public:
 				if(Processed >= MaxParts || !Continue())
 					return false;
 				auto &Part = Parts.back();
+				// 同一代句柄仅原色槽拥有。先移除别名，卸载失败后下一轮重试仍只有一个所有者。
+				if(Part.m_ColorableTexture.Id() == Part.m_OriginalTexture.Id() &&
+					Part.m_ColorableTexture.Generation() == Part.m_OriginalTexture.Generation())
+					Part.m_ColorableTexture.Invalidate();
 				if(!Unload(Graphics, Part.m_OriginalTexture) || !Unload(Graphics, Part.m_ColorableTexture))
 					return false;
 				if(Part.m_QmSkinOutline)

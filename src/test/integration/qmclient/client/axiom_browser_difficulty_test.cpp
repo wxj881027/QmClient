@@ -130,6 +130,7 @@ TEST_F(AxiomBrowserDifficulty, AnnouncementReplacesPersistedApiCategoryAndStarSc
 TEST_F(AxiomBrowserDifficulty, MotdFirstStillFetchesPoints)
 {
 	ASSERT_TRUE(m_Catalog.RecordAxiomMotd(m_Server, "Axiom 当前地图\n│ 地图：Two Words\n│ 难度：普通 ★★☆\n"));
+	EXPECT_TRUE(CQmMapDifficultyCatalog::NeedsServerRequest(m_Server, m_Catalog.FindForServer(m_Server)));
 	Request();
 	ASSERT_EQ(m_Http.m_vRequests.size(), 1u);
 	m_Http.m_vRequests.front()->Finish(R"({"code":200,"data":{"map":"Two Words","stars":2,"difficulty":"Easy","points":11}})");
@@ -141,6 +142,7 @@ TEST_F(AxiomBrowserDifficulty, MotdFirstStillFetchesPoints)
 	EXPECT_EQ(pEntry->m_Points, 11);
 	EXPECT_STREQ(pEntry->StarLabel(), "★★☆");
 	// 分数已补齐，后续不再重复请求。
+	EXPECT_FALSE(CQmMapDifficultyCatalog::NeedsServerRequest(m_Server, pEntry));
 	Request();
 	EXPECT_EQ(m_Http.m_vRequests.size(), 1u);
 }

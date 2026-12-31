@@ -130,6 +130,20 @@ public:
 	void RenderTunemap(const CTuneTile *pTune, int w, int h, float Scale, ColorRGBA Color, int RenderFlags, CTuneColorMapper *pTuneColorMapper);
 
 	void RenderDebugClip(float ClipX, float ClipY, float ClipW, float ClipH, ColorRGBA Color, float Zoom, const char *pLabel);
+
+private:
+	// 两种视口可交替复用图集采样边界，只保留缩放结果，不借用地图或贴图。
+	struct STileAtlas
+	{
+		float m_Scale = 0.0f;
+		std::array<vec2, 16> m_aBounds{};
+	};
+	std::array<STileAtlas, 2> m_aTileAtlases;
+	size_t m_NextAtlas = 0;
+	const STileAtlas *TileAtlas(float WorldWidth, float Scale, float TilePixelSize);
+	class CImmediateTileBatch;
+	template<typename TTile>
+	void RenderImmediateTiles(const TTile *pTiles, int Width, int Height, float Scale, ColorRGBA Color, int RenderFlags, FTileRenderFilter pFilter, void *pFilterUser, CTuneColorMapper *pTuneColorMapper);
 };
 
 #endif

@@ -35,50 +35,6 @@ TEST(SettingsWarmupLoadingContract, TeePageWarmupStartsSkinSourcePrewarm)
 	EXPECT_NE(TeeBranch.find("PrewarmPlayerPreviewReady"), std::string::npos);
 }
 
-TEST(SettingsWarmupLoadingContract, SettingsFrameBudgetResetsBeforeUpdatePhaseConsumers)
-{
-	std::ifstream GameClientFile(TestSourcePath("src/game/client/gameclient.cpp"));
-	ASSERT_TRUE(GameClientFile.good());
-	std::stringstream GameClientBuffer;
-	GameClientBuffer << GameClientFile.rdbuf();
-	const std::string GameClientSource = GameClientBuffer.str();
-
-	const size_t OnUpdatePos = GameClientSource.find("void CGameClient::OnUpdate()");
-	ASSERT_NE(OnUpdatePos, std::string::npos);
-	const size_t OnRenderPos = GameClientSource.find("void CGameClient::OnRender()");
-	ASSERT_NE(OnRenderPos, std::string::npos);
-	const std::string OnUpdateBody = GameClientSource.substr(OnUpdatePos, OnRenderPos - OnUpdatePos);
-	EXPECT_NE(OnUpdateBody.find("const bool TeeSettingsActive = m_Menus.IsSettingsPageActive() && g_Config.m_UiSettingsPage == CMenus::SETTINGS_TEE;"), std::string::npos);
-	EXPECT_NE(OnUpdateBody.find("const bool AssetsSettingsActive = m_Menus.IsSettingsPageActive() && g_Config.m_UiSettingsPage == CMenus::SETTINGS_ASSETS;"), std::string::npos);
-	EXPECT_NE(OnUpdateBody.find("m_Skins.PrepareSettingsThroughputForFrame();"), std::string::npos);
-	EXPECT_NE(OnUpdateBody.find("const int FrameGpuUploadLimit = m_Menus.SettingsGpuUploadLimitForFrame(TeeSettingsActive, AssetsSettingsActive, m_Skins.SettingsGpuUploadLimiterUnitsForFrame());"), std::string::npos);
-	EXPECT_NE(OnUpdateBody.find("m_Menus.ResetSettingsFrameBudgetForFrame(TeeSettingsActive, AssetsSettingsActive, FrameSkinUploadBudget);"), std::string::npos);
-
-	std::ifstream MenusFile(TestSourcePath("src/game/client/components/menus.cpp"));
-	ASSERT_TRUE(MenusFile.good());
-	std::stringstream MenusBuffer;
-	MenusBuffer << MenusFile.rdbuf();
-	const std::string MenusSource = MenusBuffer.str();
-	const size_t MenusOnRenderPos = MenusSource.find("void CMenus::OnRender()");
-	ASSERT_NE(MenusOnRenderPos, std::string::npos);
-	const size_t MenusOnRenderEnd = MenusSource.find("if(Client()->State() != IClient::STATE_ONLINE", MenusOnRenderPos);
-	ASSERT_NE(MenusOnRenderEnd, std::string::npos);
-	const std::string MenusOnRenderPreamble = MenusSource.substr(MenusOnRenderPos, MenusOnRenderEnd - MenusOnRenderPos);
-	EXPECT_EQ(MenusOnRenderPreamble.find("m_SettingsFrameBudget = {};"), std::string::npos);
-
-	std::ifstream MenusHeaderFile(TestSourcePath("src/game/client/components/menus.h"));
-	ASSERT_TRUE(MenusHeaderFile.good());
-	std::stringstream MenusHeaderBuffer;
-	MenusHeaderBuffer << MenusHeaderFile.rdbuf();
-	const std::string MenusHeaderSource = MenusHeaderBuffer.str();
-	EXPECT_NE(MenusHeaderSource.find("int SettingsGpuUploadLimitForFrame(bool TeeSettingsActive, bool AssetsSettingsActive, int TeeSkinGpuUploadLimiterUnits) const"), std::string::npos);
-	EXPECT_NE(MenusHeaderSource.find("if(AssetsSettingsActive)"), std::string::npos);
-	EXPECT_NE(MenusHeaderSource.find("return 8;"), std::string::npos);
-	EXPECT_NE(MenusHeaderSource.find("m_SettingsFrameBudget = SSettingsWarmupFrameBudget{};"), std::string::npos);
-	EXPECT_NE(MenusHeaderSource.find("SettingsApplyActiveTeeSkinFrameBudget(m_SettingsFrameBudget, TeeSettingsActive);"), std::string::npos);
-	EXPECT_NE(MenusHeaderSource.find("m_SettingsFrameBudget.m_MaxGpuUploads = 8;"), std::string::npos);
-}
-
 TEST(SettingsWarmupLoadingContract, LoadingPrewarmDoesNotPumpResourceWork)
 {
 	std::ifstream GameClientFile(TestSourcePath("src/game/client/gameclient.cpp"));

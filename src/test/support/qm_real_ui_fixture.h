@@ -178,6 +178,13 @@ namespace qm_ui_test
 			m_ScreenWidth = m_DrawableWidth = Width;
 			m_ScreenHeight = m_DrawableHeight = Height;
 		}
+		// 共享设备在每个用例开始时跟随该用例的新设备初值。测量过程中清计数不改投影。
+		void ResetScreen(const CRealUiTestGraphics &Defaults)
+		{
+			SetFramebufferSize(Defaults.m_ScreenWidth, Defaults.m_ScreenHeight);
+			m_RenderScreenSize = Defaults.m_RenderScreenSize;
+			m_MapRect = Defaults.m_MapRect;
+		}
 		// 设备边界记录真实投影状态，让缩放测试确实进入指定像素比例。
 		void MapScreen(float X0, float Y0, float X1, float Y1) override
 		{
@@ -356,7 +363,7 @@ namespace qm_ui_test
 	// 进程级共享的字体引擎：TextRender 的 Kernel() 接口在注册进 Kernel 的那一刻绑定、
 	// 一次绑定不可替换（见 kernel.cpp 的 RegisterInterfaceImpl），所以共享对象必须
 	// 连同它的 Console/Storage/Graphics 替身一起存活，测试间复用同一实例时只重置
-	// 提交记录与计数，绝不重建或 Shutdown（Shutdown 会销毁 FreeType 与全部字形缓存，
+	// 屏幕与提交状态，绝不重建或 Shutdown（Shutdown 会销毁 FreeType 与全部字形缓存，
 	// 那正是原来的每测 200–300ms 来源）。成员销毁顺序：TextRender 先于 Graphics——
 	// TextRender 析构可能经 Graphics 回收容器句柄，类中声明顺序即销毁逆序。
 	class CSharedRealUiText
@@ -500,7 +507,9 @@ namespace qm_ui_test
 			m_SharedText = m_pSharedText != nullptr;
 			if(m_SharedText)
 			{
-				const_cast<CSharedRealUiText *>(m_pSharedText)->ResetSubmissionState();
+				auto &Shared = *const_cast<CSharedRealUiText *>(m_pSharedText);
+				Shared.ResetSubmissionState();
+				Shared.m_Graphics.ResetScreen(m_Graphics);
 				m_TextInitialized = true;
 			}
 			m_Info.m_DeleteTestStorageFilesOnSuccess = false;

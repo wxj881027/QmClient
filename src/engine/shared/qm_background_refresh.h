@@ -71,4 +71,40 @@ void QmWaitForWindowsIdle(std::chrono::nanoseconds Delay, FTryWait TryWait, FSle
 		SleepFor(TimeoutMs);
 }
 
+// 窗口通知提前唤醒后若仍在后台，短帧直接等到截止点，长帧只暂时屏蔽重复通知。
+// 无消息时始终等待原截止点，避免为监听焦点切换而周期性唤醒主循环。
+class CQmWindowsIdle
+{
+	using TTime = std::chrono::nanoseconds;
+	TTime m_Interrupted = TTime::min();
+
+public:
+	enum class EWake
+	{
+		ELAPSED,
+		WINDOW,
+		FAILED,
+	};
+
+	template<typename TWait, typename TSleep>
+	void Wait(TTime Delay, TTime Deadline, bool Inactive, TWait TryWait, TSleep SleepFor)
+	{
+		if(!Inactive)
+			m_Interrupted = TTime::min();
+		const bool SuppressWindow = Inactive && Deadline == m_Interrupted;
+		constexpr TTime MaxSuppression = std::chrono::milliseconds(32);
+		if(SuppressWindow && Delay > MaxSuppression)
+		{
+			// 一次无关消息不能让后续激活或退出等完整个 1 Hz 后台帧。
+			Delay = MaxSuppression;
+			m_Interrupted = TTime::min();
+		}
+		QmWaitForWindowsIdle(Delay, [&](int64_t DueTime, uint32_t TimeoutMs) {
+			const auto Result = TryWait(DueTime, TimeoutMs, Inactive && !SuppressWindow);
+			if(Result == EWake::WINDOW)
+				m_Interrupted = Deadline;
+			return Result != EWake::FAILED; }, SleepFor);
+	}
+};
+
 #endif // ENGINE_SHARED_QM_BACKGROUND_REFRESH_H

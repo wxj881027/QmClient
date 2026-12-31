@@ -33,11 +33,11 @@ public:
 	EApplyResult Apply(const json_value *pData, const char *pExpectedServer);
 	// 发布器失败前不得修改外部状态；接收成功后才提交内部修订和名单。
 	template<typename TPublish>
-	EApplyResult ApplyAndPublish(const json_value *pData, const char *pExpectedServer, TPublish &&Publish)
+	EApplyResult ApplyAndPublish(const json_value *pData, const char *pExpectedServer, TPublish &&Publish, bool HasCurrentServers = false)
 	{
 		try
 		{
-			return ApplyCandidate(pData, pExpectedServer, FPublish(std::forward<TPublish>(Publish)));
+			return ApplyCandidate(pData, pExpectedServer, FPublish(std::forward<TPublish>(Publish)), HasCurrentServers);
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -59,13 +59,14 @@ public:
 
 private:
 	using FPublish = std::function<bool(SQmClientUsersParseResult, int)>;
-	EApplyResult ApplyCandidate(const json_value *pData, const char *pExpectedServer, const FPublish &Publish);
-	static SQmClientUsersParseResult BuildResult(const std::map<std::string, SQmClientServerDistribution> &Servers, const std::map<std::string, SQmClientRecognitionMark> &Players, bool Parsed);
+	EApplyResult ApplyCandidate(const json_value *pData, const char *pExpectedServer, const FPublish &Publish, bool HasCurrentServers);
 
 	std::map<std::string, SQmClientServerDistribution> m_Servers;
 	std::map<std::string, SQmClientRecognitionMark> m_Players;
 	std::string m_ServerAddress;
 	int64_t m_Revision = 0;
+	int m_OnlineUsers = 0;
+	int m_OnlineDummies = 0;
 	int m_LeaseSeconds = 0;
 	bool m_NeedsFull = false;
 	bool m_LeaseRefreshRequested = false;

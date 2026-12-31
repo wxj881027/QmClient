@@ -147,12 +147,10 @@ public:
 		TextOutlineTexture.Invalidate();
 		return true;
 	}
-	bool UpdateTextTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer) override
+	bool UpdateTextTexture(CTextureHandle, CTextTextureUpload Upload) override
 	{
 		++m_Uploads;
-		m_UploadBytes += Width * Height;
-		if(IsMovedPointer)
-			free(pData);
+		m_UploadBytes += Upload.View().m_Bytes;
 		return true;
 	}
 	bool UpdateTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer) override { throw std::logic_error("unexpected graphics boundary: UpdateTexture"); }
@@ -179,12 +177,11 @@ public:
 		++m_Draws;
 		++m_Quads;
 	}
-	void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override
+	void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances) override
 	{
 		(void)Params;
-		(void)pVertices;
-		m_Draws += (uint64_t)std::max(0, NumQuads);
-		m_Quads += (uint64_t)std::max(0, NumQuads);
+		m_Draws += Instances.size();
+		m_Quads += Instances.size();
 	}
 	int CreateBufferObject(size_t UploadDataSize, void *pUploadData, int CreateFlags, bool IsMovedPointer = false) override
 	{
@@ -283,6 +280,7 @@ public:
 	void RenderQuadContainerAsSprite(int ContainerIndex, int QuadOffset, float X, float Y, float ScaleX = 1.f, float ScaleY = 1.f) override { throw std::logic_error("unexpected graphics boundary: RenderQuadContainerAsSprite"); }
 	void RenderQuadContainerAsSpriteMultiple(int ContainerIndex, int QuadOffset, int DrawCount, SRenderSpriteInfo *pRenderInfo) override { throw std::logic_error("unexpected graphics boundary: RenderQuadContainerAsSpriteMultiple"); }
 	void QuadsDrawFreeform(const CFreeformItem *pArray, int Num) override { throw std::logic_error("unexpected graphics boundary: QuadsDrawFreeform"); }
+	void TrianglesDrawSolid(std::span<const SSolidTriangleList>) override { throw std::logic_error("unexpected graphics boundary: TrianglesDrawSolid"); }
 	void QuadsDrawVertices(std::span<const TQuadVertices>) override { throw std::logic_error("unexpected graphics boundary: QuadsDrawVertices"); }
 	void QuadsText(float x, float y, float Size, const char *pText) override { throw std::logic_error("unexpected graphics boundary: QuadsText"); }
 	void SelectSprite(int Id, int Flags = 0) override { throw std::logic_error("unexpected graphics boundary: SelectSprite"); }

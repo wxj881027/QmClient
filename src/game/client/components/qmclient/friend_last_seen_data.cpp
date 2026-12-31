@@ -41,15 +41,6 @@ namespace
 		return Day >= 1 && Day <= s_aDays[Month - 1] + (Month == 2 && LeapYear ? 1 : 0);
 	}
 
-	using TJson = std::unique_ptr<json_value, decltype(&json_value_free)>;
-
-	json_value *ParseJson(std::string_view Body)
-	{
-		json_settings Settings{};
-		Settings.max_memory = 32 * 1024 * 1024;
-		return JsonParseEx(&Settings, Body.data(), Body.size(), nullptr);
-	}
-
 	bool ReadSkinName(const json_value *pValue, std::string &Out)
 	{
 		Out.clear();
@@ -98,10 +89,11 @@ std::optional<SQmDdStatsPlayerProfile> QmParseDdStatsPlayerProfile(std::string_v
 {
 	if(!ValidName(pPlayerName) || Body.empty() || Body.size() > 8 * 1024 * 1024)
 		return std::nullopt;
-	const TJson pRoot(ParseJson(Body), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(Body.data(), Body.size(), 32 * 1024 * 1024);
 	if(!pRoot || pRoot->type != json_object)
 		return std::nullopt;
-	const json_value *pInfo = qm_json::Field(pRoot.get(), "recent_player_info");
+	const json_value *pInfo = qm_json::Field(pRoot, "recent_player_info");
 	if(pInfo->type != json_array)
 		return std::nullopt;
 	std::optional<SQmDdStatsPlayerProfile> Best;
@@ -365,13 +357,14 @@ try
 {
 	if(Body.empty() || Body.size() > 1024 * 1024)
 		return false;
-	const TJson pRoot(ParseJson(Body), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(Body.data(), Body.size(), 32 * 1024 * 1024);
 	if(!pRoot || pRoot->type != json_object)
 		return false;
-	const json_value *pVersion = qm_json::Field(pRoot.get(), "version");
+	const json_value *pVersion = qm_json::Field(pRoot, "version");
 	if(pVersion->type != json_integer || pVersion->u.integer != 1)
 		return false;
-	const json_value *pPlayers = qm_json::Field(pRoot.get(), "players");
+	const json_value *pPlayers = qm_json::Field(pRoot, "players");
 	if(pPlayers->type != json_array || pPlayers->u.array.length > IFriends::MAX_FRIENDS)
 		return false;
 	decltype(m_Entries) Entries;

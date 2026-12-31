@@ -53,10 +53,11 @@ TEST(ThemeScan, BundledCoverImagesAreNotSelectableThemes)
 
 TEST(ThemeScan, BundledCoverDoesNotProduceAThemeEntry)
 {
-	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "autumn.png", false, true);
-	AppendThemeFileEntry(Entries, "rand.png", false, true);
-	AppendThemeFileEntry(Entries, "autumn_day.map", false, true);
+	CThemeFileScanner EntriesScan;
+	const auto &Entries = EntriesScan.Entries();
+	EntriesScan.Add("autumn.png", false, true);
+	EntriesScan.Add("rand.png", false, true);
+	EntriesScan.Add("autumn_day.map", false, true);
 	ASSERT_EQ(Entries.size(), 1u);
 	EXPECT_EQ(Entries[0].m_Name, "autumn");
 	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::MAP);
@@ -67,8 +68,9 @@ TEST(ThemeScan, BundledCoverDoesNotProduceAThemeEntry)
 
 TEST(ThemeScan, UserDirectoryImagesRemainSelectableThemes)
 {
-	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "photo.png", false, false);
+	CThemeFileScanner EntriesScan;
+	const auto &Entries = EntriesScan.Entries();
+	EntriesScan.Add("photo.png", false, false);
 	ASSERT_EQ(Entries.size(), 1u);
 	EXPECT_EQ(Entries[0].m_Name, "photo");
 	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::PNG);
@@ -113,9 +115,10 @@ TEST(ThemeScan, IconPathMapping)
 
 TEST(ThemeScan, ReservedBuiltinNamesAreNotSelectableFiles)
 {
-	std::vector<SThemeFileEntry> Entries;
+	CThemeFileScanner EntriesScan;
+	const auto &Entries = EntriesScan.Entries();
 	for(const char *pName : {"none.png", "auto.png", "auto_day.png", "rand.png", "autumn.png"})
-		AppendThemeFileEntry(Entries, pName, false);
+		EntriesScan.Add(pName, false);
 	// 内置项名称保留给功能主题，同名 png 不能成为独立背景。
 	ASSERT_EQ(Entries.size(), 1u);
 	EXPECT_EQ(Entries[0].m_Name, "autumn");
@@ -125,9 +128,10 @@ TEST(ThemeScan, ReservedBuiltinNamesAreNotSelectableFiles)
 
 TEST(ThemeScan, DayNightMapVariantsMergeIntoOneEntry)
 {
-	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "autumn_night.map", false);
-	AppendThemeFileEntry(Entries, "autumn_day.map", false);
+	CThemeFileScanner EntriesScan;
+	const auto &Entries = EntriesScan.Entries();
+	EntriesScan.Add("autumn_night.map", false);
+	EntriesScan.Add("autumn_day.map", false);
 	ASSERT_EQ(Entries.size(), 1u);
 	const auto &Entry = Entries[0];
 	EXPECT_EQ(Entry.m_Name, "autumn");
@@ -143,9 +147,10 @@ TEST(ThemeScan, DayNightMapVariantsMergeIntoOneEntry)
 
 TEST(ThemeScan, MapAndImageWithSameBaseStaySeparate)
 {
-	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "autumn_day.map", false);
-	AppendThemeFileEntry(Entries, "autumn.png", false);
+	CThemeFileScanner EntriesScan;
+	const auto &Entries = EntriesScan.Entries();
+	EntriesScan.Add("autumn_day.map", false);
+	EntriesScan.Add("autumn.png", false);
 	ASSERT_EQ(Entries.size(), 2u);
 	EXPECT_EQ(Entries[0].m_Name, "autumn");
 	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::MAP);
@@ -155,8 +160,9 @@ TEST(ThemeScan, MapAndImageWithSameBaseStaySeparate)
 
 TEST(ThemeScan, NonDayNightFileServesBothTimes)
 {
-	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "autumn.map", false);
+	CThemeFileScanner EntriesScan;
+	const auto &Entries = EntriesScan.Entries();
+	EntriesScan.Add("autumn.map", false);
 	ASSERT_EQ(Entries.size(), 1u);
 	EXPECT_EQ(Entries[0].m_AnyFile, "autumn.map");
 	EXPECT_EQ(ResolveThemeEntryFile(Entries[0], true), "autumn.map");
@@ -165,19 +171,21 @@ TEST(ThemeScan, NonDayNightFileServesBothTimes)
 
 TEST(ThemeScan, SingleVariantFallsBackToOtherTime)
 {
-	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "winter_day.map", false);
+	CThemeFileScanner EntriesScan;
+	const auto &Entries = EntriesScan.Entries();
+	EntriesScan.Add("winter_day.map", false);
 	ASSERT_EQ(Entries.size(), 1u);
 	EXPECT_EQ(ResolveThemeEntryFile(Entries[0], false), "winter_day.map");
 }
 
 TEST(ThemeScan, DuplicateFilesAcrossStoragePathsProduceOneEntry)
 {
-	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "autumn_day.map", false);
-	AppendThemeFileEntry(Entries, "autumn_day.map", false);
-	AppendThemeFileEntry(Entries, "autumn.png", false);
-	AppendThemeFileEntry(Entries, "autumn.png", false);
+	CThemeFileScanner EntriesScan;
+	const auto &Entries = EntriesScan.Entries();
+	EntriesScan.Add("autumn_day.map", false);
+	EntriesScan.Add("autumn_day.map", false);
+	EntriesScan.Add("autumn.png", false);
+	EntriesScan.Add("autumn.png", false);
 	ASSERT_EQ(Entries.size(), 2u);
 	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::MAP);
 	EXPECT_EQ(Entries[1].m_FileType, EThemeFileType::PNG);
@@ -185,20 +193,22 @@ TEST(ThemeScan, DuplicateFilesAcrossStoragePathsProduceOneEntry)
 
 TEST(ThemeScan, UnsupportedThemeFormatsAndDirectoriesAreIgnored)
 {
-	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "autumn.webp", false);
-	AppendThemeFileEntry(Entries, "autumn.webm", false);
-	AppendThemeFileEntry(Entries, "notes.txt", false);
-	AppendThemeFileEntry(Entries, "folder.map", true);
-	AppendThemeFileEntry(Entries, nullptr, false);
+	CThemeFileScanner EntriesScan;
+	const auto &Entries = EntriesScan.Entries();
+	EntriesScan.Add("autumn.webp", false);
+	EntriesScan.Add("autumn.webm", false);
+	EntriesScan.Add("notes.txt", false);
+	EntriesScan.Add("folder.map", true);
+	EntriesScan.Add(nullptr, false);
 	EXPECT_TRUE(Entries.empty());
 }
 
 TEST(ThemeScan, DiscoveryPreservesCaseAndImagePreviewPath)
 {
-	std::vector<SThemeFileEntry> Entries;
-	AppendThemeFileEntry(Entries, "Desert_DAY.MAP", false);
-	AppendThemeFileEntry(Entries, "Photo.PNG", false);
+	CThemeFileScanner EntriesScan;
+	const auto &Entries = EntriesScan.Entries();
+	EntriesScan.Add("Desert_DAY.MAP", false);
+	EntriesScan.Add("Photo.PNG", false);
 	ASSERT_EQ(Entries.size(), 2u);
 	EXPECT_EQ(Entries[0].m_Name, "Desert");
 	EXPECT_EQ(Entries[0].m_FileType, EThemeFileType::MAP);
@@ -209,11 +219,13 @@ TEST(ThemeScan, DiscoveryPreservesCaseAndImagePreviewPath)
 
 TEST(ThemeScan, FreshScanOnlyContainsRemainingFiles)
 {
-	std::vector<SThemeFileEntry> Before;
-	AppendThemeFileEntry(Before, "autumn_day.map", false);
-	AppendThemeFileEntry(Before, "autumn.png", false);
-	std::vector<SThemeFileEntry> Refreshed;
-	AppendThemeFileEntry(Refreshed, "autumn.png", false);
+	CThemeFileScanner BeforeScan;
+	const auto &Before = BeforeScan.Entries();
+	BeforeScan.Add("autumn_day.map", false);
+	BeforeScan.Add("autumn.png", false);
+	CThemeFileScanner RefreshedScan;
+	const auto &Refreshed = RefreshedScan.Entries();
+	RefreshedScan.Add("autumn.png", false);
 	ASSERT_EQ(Refreshed.size(), 1u);
 	EXPECT_EQ(Refreshed[0].m_Name, "autumn");
 	EXPECT_EQ(Refreshed[0].m_FileType, EThemeFileType::PNG);

@@ -6,7 +6,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <vector>
 
 // Ink / Paper Bloom（水墨：宣纸漾墨）
 // 由下至上一共四层普通混合，模拟湿墨落在宣纸上的洇染：
@@ -99,11 +98,11 @@ namespace
 	}
 
 	// 以 Axis/Across 为轴的小四边形（墨点、印章面），顶点颜色一致。
-	void InkDot(std::vector<SQuad> &vOut, vec2 Center, vec2 Axis, vec2 Across, float Radius, ColorRGBA Color, bool Additive)
+	void InkDot(const CQuadOutput &Output, vec2 Center, vec2 Axis, vec2 Across, float Radius, ColorRGBA Color, bool Additive)
 	{
 		if(!(Radius > 0.0001f))
 			return;
-		Quad(vOut, Center - (Axis + Across) * Radius, Center + (Axis - Across) * Radius,
+		Quad(Output, Center - (Axis + Across) * Radius, Center + (Axis - Across) * Radius,
 			Center + (Axis + Across) * Radius, Center + (Across - Axis) * Radius, Color, Color, Color, Color, Additive);
 	}
 
@@ -133,7 +132,7 @@ namespace
 	}
 }
 
-void qm_tee_trail::style_detail::BuildInk(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut)
+void qm_tee_trail::style_detail::BuildInk(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output)
 {
 	if(pSamples == nullptr || Count < 2)
 		return;
@@ -227,7 +226,7 @@ void qm_tee_trail::style_detail::BuildInk(const SStyleSample *pSamples, size_t C
 			Append(Count - 1);
 		if(Points < 2)
 			continue;
-		Band(vOut, aBand.data(), Points, Config.m_Softness, PixelSize, false);
+		Band(Output, aBand.data(), Points, Config.m_Softness, PixelSize, false);
 	}
 
 	// ------------------------------------------------------------------
@@ -254,7 +253,7 @@ void qm_tee_trail::style_detail::BuildInk(const SStyleSample *pSamples, size_t C
 			const vec2 End = Start + Along * Length + Normal * (Body * 0.22f * (Random(H + 1u) - 0.5f));
 			const float StrokeWidth = std::max(PixelSize * 0.40f, Body * 0.030f);
 			const float Alpha = std::clamp(S.m_Alpha, 0.0f, 1.0f) * Lift * (0.18f + 0.32f * Dry) * (0.45f + 0.55f * Random(H + 2u));
-			Stroke(vOut, Start, End, StrokeWidth, StrokeWidth * 0.55f, Color.WithAlpha(Alpha), PixelSize, false);
+			Stroke(Output, Start, End, StrokeWidth, StrokeWidth * 0.55f, Color.WithAlpha(Alpha), PixelSize, false);
 		}
 	});
 
@@ -281,7 +280,7 @@ void qm_tee_trail::style_detail::BuildInk(const SStyleSample *pSamples, size_t C
 					 Along * (Body * (Random(H + 3u) - 0.5f) * 1.1f);
 			const float StrokeWidth = std::max(PixelSize * 0.32f, Body * 0.022f);
 			const float Alpha = std::clamp(S.m_Alpha, 0.0f, 1.0f) * Lift * (0.30f + 0.30f * Random(H + 4u));
-			Stroke(vOut, Root, Tip, StrokeWidth, StrokeWidth * 0.35f, Ink.WithAlpha(Alpha), PixelSize, false);
+			Stroke(Output, Root, Tip, StrokeWidth, StrokeWidth * 0.35f, Ink.WithAlpha(Alpha), PixelSize, false);
 		}
 	});
 
@@ -317,9 +316,9 @@ void qm_tee_trail::style_detail::BuildInk(const SStyleSample *pSamples, size_t C
 			// 高能段沿切向拉长的墨滴，像甩出的墨点；两片错相叠加，远看浑圆。
 			const vec2 StretchAxis = Along * (1.0f + 0.65f * Energy);
 			const vec2 StretchAcross = Normal * 0.85f;
-			InkDot(vOut, Center, HaloAxis, HaloAcross, Radius * 1.30f, PaperBase.WithAlpha(Alpha * 0.09f), false);
-			InkDot(vOut, Center, StretchAxis, StretchAcross, Radius, InkBase.WithAlpha(Alpha * 0.78f), false);
-			InkDot(vOut, Center, direction(Angle + pi * 0.25f), direction(Angle + pi * 0.75f), Radius * 0.66f, InkBase.WithAlpha(Alpha * 0.46f), false);
+			InkDot(Output, Center, HaloAxis, HaloAcross, Radius * 1.30f, PaperBase.WithAlpha(Alpha * 0.09f), false);
+			InkDot(Output, Center, StretchAxis, StretchAcross, Radius, InkBase.WithAlpha(Alpha * 0.78f), false);
+			InkDot(Output, Center, direction(Angle + pi * 0.25f), direction(Angle + pi * 0.75f), Radius * 0.66f, InkBase.WithAlpha(Alpha * 0.46f), false);
 		}
 	});
 
@@ -345,24 +344,24 @@ void qm_tee_trail::style_detail::BuildInk(const SStyleSample *pSamples, size_t C
 		const ColorRGBA Seal = SealColor(HeadSample, Preset);
 		const ColorRGBA PaperBase = PaperColor(HeadSample, Preset);
 		// 印面（朱红填色方印）与印心留白（篆刻字口）。
-		InkDot(vOut, Center, Axis, Across, Radius, Seal.WithAlpha(HeadAlpha * 0.80f), false);
-		InkDot(vOut, Center, Axis, Across, Radius * 0.44f, PaperBase.WithAlpha(HeadAlpha * 0.66f), false);
+		InkDot(Output, Center, Axis, Across, Radius, Seal.WithAlpha(HeadAlpha * 0.80f), false);
+		InkDot(Output, Center, Axis, Across, Radius * 0.44f, PaperBase.WithAlpha(HeadAlpha * 0.66f), false);
 		// 边框：与印面同四个角点，描出方印轮廓（角点 = Center ±(Axis±Across)·R）。
 		const float Rim = std::max(Radius * 0.10f, PixelSize * 0.28f);
 		const ColorRGBA RimColor = Tint(Seal, ColorRGBA(0x000000u), 0.30f).WithAlpha(HeadAlpha * 0.90f);
 		const vec2 aCorner[4] = {Center - (Axis + Across) * Radius, Center + (Axis - Across) * Radius,
 			Center + (Axis + Across) * Radius, Center + (Across - Axis) * Radius};
 		for(int Edge = 0; Edge < 4; ++Edge)
-			Stroke(vOut, aCorner[Edge], aCorner[(Edge + 1) & 3], Rim, Rim, RimColor, PixelSize, false);
+			Stroke(Output, aCorner[Edge], aCorner[(Edge + 1) & 3], Rim, Rim, RimColor, PixelSize, false);
 		// 印泥加法柔光：两圈旋转 45° 的菱形叠成八边形，模拟径向衰减的微光，
 		// 是唯一的加法混合内容，排在所有普通层之后。
 		const vec2 GlowA = Axis * 1.30f, GlowB = Across * 1.30f;
 		const vec2 GlowC = direction(Angle + pi * 0.25f) * 1.30f, GlowD = direction(Angle + pi * 0.75f) * 1.30f;
 		const vec2 GlowE = Axis * 1.75f, GlowF = Across * 1.75f;
 		const vec2 GlowG = direction(Angle + pi * 0.25f) * 1.75f, GlowH = direction(Angle + pi * 0.75f) * 1.75f;
-		InkDot(vOut, Center, GlowA, GlowB, Radius, Seal.WithAlpha(HeadAlpha * 0.020f), true);
-		InkDot(vOut, Center, GlowC, GlowD, Radius, Seal.WithAlpha(HeadAlpha * 0.020f), true);
-		InkDot(vOut, Center, GlowE, GlowF, Radius, Seal.WithAlpha(HeadAlpha * 0.012f), true);
-		InkDot(vOut, Center, GlowG, GlowH, Radius, Seal.WithAlpha(HeadAlpha * 0.012f), true);
+		InkDot(Output, Center, GlowA, GlowB, Radius, Seal.WithAlpha(HeadAlpha * 0.020f), true);
+		InkDot(Output, Center, GlowC, GlowD, Radius, Seal.WithAlpha(HeadAlpha * 0.020f), true);
+		InkDot(Output, Center, GlowE, GlowF, Radius, Seal.WithAlpha(HeadAlpha * 0.012f), true);
+		InkDot(Output, Center, GlowG, GlowH, Radius, Seal.WithAlpha(HeadAlpha * 0.012f), true);
 	}
 }

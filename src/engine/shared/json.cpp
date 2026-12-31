@@ -2,9 +2,97 @@
 
 #include <engine/shared/json.h>
 
+#include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <vector>
+
+// 解析器有两趟，失败时可能仍持有未挂到树上的节点。所有页由文档直接管理，
+// 解析失败与正常释放走同一条路径，释放成本只与页数有关。
+struct alignas(std::max_align_t) CJsonDocument::SPage
+{
+	SPage *m_pNext;
+};
+
+CJsonDocument::~CJsonDocument()
+{
+	Release();
+}
+
+void CJsonDocument::Release() noexcept
+{
+	while(m_pPages)
+	{
+		SPage *pPage = m_pPages;
+		m_pPages = pPage->m_pNext;
+		std::free(pPage);
+	}
+	m_pNext = nullptr;
+	m_Remaining = 0;
+	m_PageSize = 1024;
+}
+
+void *CJsonDocument::Reserve(size_t Size) noexcept
+{
+	constexpr size_t Alignment = alignof(json_value);
+	static_assert(Alignment >= alignof(json_object_entry) && Alignment >= alignof(json_value *));
+	constexpr size_t MaxSize = std::numeric_limits<size_t>::max();
+	if(Size > MaxSize - sizeof(SPage) - (Alignment - 1))
+		return nullptr;
+	const size_t Aligned = (std::max<size_t>(Size, 1) + Alignment - 1) & ~(Alignment - 1);
+	if(Aligned > m_Remaining)
+	{
+		const size_t Capacity = std::max(m_PageSize, Aligned);
+		const size_t Bytes = sizeof(SPage) + Capacity;
+		auto *pPage = static_cast<SPage *>(m_pAllocate ? m_pAllocate(Bytes, m_pUser) : std::malloc(Bytes));
+		if(!pPage)
+			return nullptr;
+		pPage->m_pNext = m_pPages;
+		m_pPages = pPage;
+		auto *pData = reinterpret_cast<std::byte *>(pPage + 1);
+		// 大数组单独占页，不扔掉当前小页的剩余空间。
+		if(Aligned > m_PageSize)
+			return pData;
+		m_PageSize = std::min<size_t>(m_PageSize * 2, 64 * 1024);
+		m_pNext = pData;
+		m_Remaining = Capacity;
+	}
+	void *pResult = m_pNext;
+	m_pNext += Aligned;
+	m_Remaining -= Aligned;
+	return pResult;
+}
+
+void *CJsonDocument::Allocate(size_t Size, int Zero, void *pUser) noexcept
+{
+	auto &Document = *static_cast<CJsonDocument *>(pUser);
+	void *pMemory = Document.Reserve(Size);
+	if(!pMemory)
+		Document.m_AllocationFailed = true;
+	else if(Zero)
+		std::memset(pMemory, 0, Size);
+	return pMemory;
+}
+
+const json_value *CJsonDocument::Parse(const char *pJson, size_t Length, unsigned long MaxMemory, char *pError, EValidation Validation) &
+{
+	Release();
+	m_AllocationFailed = false;
+	json_settings Settings{};
+	Settings.max_memory = MaxMemory;
+	Settings.user_data = this;
+	Settings.mem_alloc = Allocate;
+	Settings.mem_free = [](void *, void *) {};
+	const json_value *pRoot = Validation == EValidation::FULL ?
+					  JsonParseEx(&Settings, pJson, Length, pError) :
+					  (pJson ? json_parse_ex(&Settings, pJson, Length, pError) : nullptr);
+	if(!pRoot)
+		Release();
+	return pRoot;
+}
 
 static bool JsonStringHasValidUtf8(const char *pString, size_t Length)
 {
@@ -22,44 +110,54 @@ bool JsonValidateUtf8(const json_value *pRoot, const json_value *pIgnoredValue)
 {
 	if(pRoot == nullptr)
 		return false;
-	std::vector<const json_value *> vpValues;
-	vpValues.push_back(pRoot);
-	while(!vpValues.empty())
+	// 栈里只记录未读完的容器。宽数组不再为每个元素压入一个指针。
+	struct SParent
 	{
-		const json_value *pValue = vpValues.back();
-		vpValues.pop_back();
-		if(pValue == pIgnoredValue)
-			continue;
-		switch(pValue->type)
+		const json_value *m_pValue;
+		unsigned m_Index;
+	};
+	std::array<SParent, 16> aLocal;
+	std::vector<SParent> vOverflow;
+	size_t Depth = 0;
+	const json_value *pValue = pRoot;
+	for(;;)
+	{
+		if(pValue != pIgnoredValue)
 		{
-		case json_string:
-			if(!JsonStringHasValidUtf8(pValue->u.string.ptr, pValue->u.string.length))
-			{
+			if(pValue->type == json_string && !JsonStringHasValidUtf8(pValue->u.string.ptr, pValue->u.string.length))
 				return false;
-			}
-			break;
-		case json_array:
-			for(unsigned i = 0; i < pValue->u.array.length; i++)
+			if((pValue->type == json_array && pValue->u.array.length) ||
+				(pValue->type == json_object && pValue->u.object.length))
 			{
-				vpValues.push_back(pValue->u.array.values[i]);
+				if(Depth < aLocal.size())
+					aLocal[Depth] = {pValue, 0};
+				else
+					vOverflow.push_back({pValue, 0});
+				++Depth;
 			}
-			break;
-		case json_object:
-			for(unsigned i = 0; i < pValue->u.object.length; i++)
-			{
-				const auto &Entry = pValue->u.object.values[i];
-				if(!JsonStringHasValidUtf8(Entry.name, Entry.name_length))
-				{
-					return false;
-				}
-				vpValues.push_back(Entry.value);
-			}
-			break;
-		default:
-			break;
+		}
+		if(!Depth)
+			return true;
+		auto &Frame = Depth > aLocal.size() ? vOverflow.back() : aLocal[Depth - 1];
+		const json_value &Parent = *Frame.m_pValue;
+		const unsigned Index = Frame.m_Index++;
+		const bool Object = Parent.type == json_object;
+		if(Object)
+		{
+			const auto &Entry = Parent.u.object.values[Index];
+			if(!JsonStringHasValidUtf8(Entry.name, Entry.name_length))
+				return false;
+			pValue = Entry.value;
+		}
+		else
+			pValue = Parent.u.array.values[Index];
+		if(Frame.m_Index == (Object ? Parent.u.object.length : Parent.u.array.length))
+		{
+			if(Depth > aLocal.size())
+				vOverflow.pop_back();
+			--Depth;
 		}
 	}
-	return true;
 }
 
 json_value *JsonParse(const json_char *pJson, size_t Length)

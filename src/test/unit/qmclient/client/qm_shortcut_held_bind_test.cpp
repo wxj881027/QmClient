@@ -134,3 +134,46 @@ TEST(QmShortcutHeldBind, MultiplePanelsAreRetainedOnceAcrossRepeatedRestriction)
 	EXPECT_STREQ(State.Command(nullptr), "+scoreboard;+spectate;+statboard");
 	EXPECT_EQ(Releases, 1);
 }
+
+TEST(QpiBindRelease, SlotSwapCannotReleaseANewlyControlledPlayer)
+{
+	CGameplayBindRelease Held;
+	Held.Button(0, CGameplayBindRelease::EButton::HOOK, true);
+	Held.Button(0, CGameplayBindRelease::EButton::FIRE, true);
+	Held.Toggle("cl_dummy_jump", true, true, 0);
+	std::vector<std::string> vReleased;
+	Held.Release(1, [&](const char *pCommand) { vReleased.emplace_back(pCommand); });
+	EXPECT_EQ(vReleased, (std::vector<std::string>{"+toggle_restore cl_dummy_jump 0"}));
+	EXPECT_FALSE(Held.Pending());
+}
+
+TEST(QpiBindRelease, TemporaryControlsCannotReplaySwitchesOrUnrelatedToggles)
+{
+	CGameplayBindRelease Held;
+	Held.Toggle("cl_dummy", true, false, 1);
+	Held.Toggle("cl_dummy_control; disconnect", true, false, 0);
+	Held.Toggle("CL_DUMMY_JUMP", true, false, 0);
+	Held.Toggle("cl_dummy_copy_moves", true, false, 0);
+	Held.Toggle("cl_dummy_hook", true, true, 0);
+	Held.Toggle("cl_dummy_hook", false, true, 0);
+	EXPECT_FALSE(Held.Pending());
+	Held.Toggle("cl_dummy_control", true, false, 0);
+	Held.Toggle("cl_dummy_fire", true, false, 1);
+	Held.Toggle("cl_dummy_hammer", true, true, 1);
+	std::vector<std::string> vReleased;
+	Held.Release(0, [&](const char *pCommand) {
+		Held.Release(0, [](const char *) { ADD_FAILURE() << "reentrant duplicate release"; });
+		vReleased.emplace_back(pCommand);
+	});
+	const std::vector<std::string> vExpected{"+toggle cl_dummy_control 0 0", "+toggle cl_dummy_fire 0 1", "+toggle_restore cl_dummy_hammer 0"};
+	EXPECT_EQ(vReleased, vExpected);
+}
+
+TEST(QpiBindRelease, APressReleasedInsideTheSameCommandNeedsNoLaterRelease)
+{
+	CGameplayBindRelease Held;
+	Held.Button(0, CGameplayBindRelease::EButton::JUMP, true);
+	Held.Button(0, CGameplayBindRelease::EButton::JUMP, false);
+	Held.Release(0, [](const char *) { ADD_FAILURE() << "already released"; });
+	EXPECT_FALSE(Held.Pending());
+}

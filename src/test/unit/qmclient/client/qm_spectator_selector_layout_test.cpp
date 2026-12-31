@@ -1,7 +1,9 @@
 #include <game/client/components/qmclient/spectator_friend_priority.h>
 #include <game/client/components/qmclient/spectator_selector_layout.h>
+#include <game/client/components/spectator.h>
 
 #include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
 
 namespace
 {
@@ -258,26 +260,28 @@ TEST(QmSpectatorSelectorLayout, TallSkinsStayInsideEveryDensityRow)
 			SCOPED_TRACE(Count);
 			g_Config.m_ClFatSkins = Fat;
 			const auto Density = qm_spectator_layout::Density(Count);
-			CTeeRenderInfo Info;
-			Info.m_Size = 64.0f * Density.m_TeeSizeMod;
-			auto &Body = Info.m_SkinMetrics.m_Body;
+			CTeeRenderInfo Skin;
+			Skin.m_Size = 64.0f * Density.m_TeeSizeMod;
+			auto &Body = Skin.m_SkinMetrics.m_Body;
 			Body.m_Width = Body.m_Height = Body.m_MaxWidth = Body.m_MaxHeight = 128;
 			Body.m_OffsetX = Body.m_OffsetY = 0;
-			auto &Feet = Info.m_SkinMetrics.m_Feet;
+			auto &Feet = Skin.m_SkinMetrics.m_Feet;
 			Feet.m_Width = Feet.m_MaxWidth = 64;
 			Feet.m_Height = Feet.m_MaxHeight = 32;
 			Feet.m_OffsetX = Feet.m_OffsetY = 0;
+			STeeDrawInfo Info(Skin);
 			qm_spectator_layout::FitTeeToRow(Info, Density.m_RowHeight);
 			const auto *pIdle = CAnimState::GetIdle();
 			vec2 Offset, BodyOffset, FeetOffset;
 			float BodyWidth, BodyHeight, FeetWidth, FeetHeight;
-			CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdle, &Info, Offset);
-			CRenderTools::GetRenderTeeBodySize(pIdle, &Info, BodyOffset, BodyWidth, BodyHeight);
-			CRenderTools::GetRenderTeeFeetSize(pIdle, &Info, FeetOffset, FeetWidth, FeetHeight);
+			CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdle, Info, Offset);
+			CRenderTools::GetRenderTeeBodySize(pIdle, Info, BodyOffset, BodyWidth, BodyHeight);
+			CRenderTools::GetRenderTeeFeetSize(pIdle, Info, FeetOffset, FeetWidth, FeetHeight);
 			const float Scale = Info.m_Size / 64.0f;
-			float AnimScale, BaseSize, BodyScale;
-			CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&Info, AnimScale, BaseSize);
-			CRenderTools::GetRenderTeeBodyScale(BaseSize, BodyScale);
+			EXPECT_FLOAT_EQ(Skin.m_Size, 64.0f * Density.m_TeeSizeMod);
+			const float AnimScale = Info.AnimScale();
+			float BodyScale;
+			CRenderTools::GetRenderTeeBodyScale(Info.m_Size, BodyScale);
 			const float BodyTop = Offset.y + pIdle->GetBody()->m_Y * AnimScale - 32.0f * BodyScale + BodyOffset.y;
 			EXPECT_GT(BodyTop, -Density.m_RowHeight / 2.0f);
 			EXPECT_LT(BodyTop + BodyHeight, Density.m_RowHeight / 2.0f);
@@ -287,4 +291,73 @@ TEST(QmSpectatorSelectorLayout, TallSkinsStayInsideEveryDensityRow)
 				EXPECT_LT(Bottom, Density.m_RowHeight / 2.0f);
 			}
 		}
+}
+
+TEST(QmSpectatorSelectorLayout, RowFitMatchesFreshGeometryAfterSkinDensityAndDummyChanges)
+{
+	struct SRestoreConfig
+	{
+		int m_Fat = g_Config.m_ClFatSkins;
+		int m_Dummy = g_Config.m_ClDummy;
+		~SRestoreConfig()
+		{
+			g_Config.m_ClFatSkins = m_Fat;
+			g_Config.m_ClDummy = m_Dummy;
+		}
+	} RestoreConfig;
+	class CHandleFactory : public CIconBenchmarkGraphics
+	{
+	public:
+		using IGraphics::CreateTextureHandle;
+	} Graphics;
+	g_Config.m_ClFatSkins = 0;
+	g_Config.m_ClDummy = 0;
+	CTeeRenderInfo Source;
+	Source.m_Size = 64.0f;
+	auto &Body = Source.m_SkinMetrics.m_Body;
+	Body.m_Width = Body.m_MaxWidth = Body.m_MaxHeight = 128;
+	Body.m_Height = 100;
+	Body.m_OffsetX = Body.m_OffsetY = 0;
+	auto &Feet = Source.m_SkinMetrics.m_Feet;
+	Feet.m_Width = Feet.m_MaxWidth = 64;
+	Feet.m_MaxHeight = 32;
+	Feet.m_Height = 30;
+	Feet.m_OffsetX = Feet.m_OffsetY = 0;
+
+	qm_spectator_layout::CTeeRowFit Fit;
+	const auto Check = [&](float RowHeight) {
+		STeeDrawInfo Reference(Source);
+		qm_spectator_layout::FitTeeToRow(Reference, RowHeight);
+		vec2 Offset;
+		CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), Reference, Offset);
+		STeeDrawInfo Actual(Source);
+		const float Original = Source.m_Size;
+		EXPECT_EQ(Fit.Apply(Actual, RowHeight), Offset.y);
+		EXPECT_EQ(Actual.m_Size, Reference.m_Size);
+		EXPECT_EQ(&Actual.m_Skin, &Source);
+		EXPECT_EQ(Source.m_Size, Original);
+	};
+	Check(44.0f);
+	Check(44.0f);
+	Check(30.0f);
+	Body.m_OffsetY.m_Value = 10;
+	Check(30.0f);
+	Feet.m_Height.m_Value = 22;
+	Check(30.0f);
+	Feet.m_OffsetY.m_Value = 6;
+	Check(30.0f);
+	Feet.m_MaxHeight = 48;
+	Check(30.0f);
+	g_Config.m_ClFatSkins = 1;
+	Check(30.0f);
+	Check(120.0f);
+	Source.m_Size = 48.0f;
+	Check(120.0f);
+	auto &Sixup = Source.m_aSixup[1];
+	Sixup.m_aOriginalTextures[protocol7::SKINPART_BODY] = Graphics.CreateTextureHandle(1);
+	g_Config.m_ClDummy = 1;
+	Check(120.0f);
+	Check(36.0f);
+	Sixup.m_aUseCustomColors[protocol7::SKINPART_BODY] = true;
+	Check(36.0f);
 }

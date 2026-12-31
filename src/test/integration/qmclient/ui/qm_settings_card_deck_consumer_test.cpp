@@ -470,6 +470,58 @@ TEST_F(QmSettingsCardDeckConsumer, UnchangedKeyAndDisplayReentryReuseMeasurement
 	ExpectGeometry(CARD_A, 40);
 }
 
+TEST_F(QmSettingsCardDeckConsumer, VisibleCardsDrawWithoutCopyingTheirCapturedOwners)
+{
+	CSettingsCardDeck Deck;
+	const auto pFirst = std::make_shared<SCardOwner>(CARD_A, 40);
+	const auto pSecond = std::make_shared<SCardOwner>(CARD_B, 24);
+	const auto pRenderOwner = std::make_shared<int>(0);
+	const auto pMeasuredOwner = std::make_shared<int>(0);
+	const auto pLayoutOwner = std::make_shared<int>(0);
+	long RenderOwners = 0;
+	long MeasuredOwners = 0;
+	long LayoutOwners = 0;
+	const auto Build = [&](auto &vCards) {
+		AddCard(vCards, pFirst);
+		vCards.back().m_Render = [pRenderOwner, &RenderOwners](CUIRect) {
+			++*pRenderOwner;
+			RenderOwners = pRenderOwner.use_count();
+		};
+		AddCard(vCards, pSecond);
+		vCards.back().m_RenderMeasured = [pMeasuredOwner, &MeasuredOwners](CUIRect &Content) {
+			++*pMeasuredOwner;
+			MeasuredOwners = pMeasuredOwner.use_count();
+			Content.y += 24;
+		};
+		vCards.back().m_ResolveContentLayout = [](CSettingsContentLayoutCache &Cache, float Width) {
+			return Cache.Resolve({{"control", {}, 24}}, Width, 0, {});
+		};
+		vCards.back().m_ContentLayoutDraw = [pLayoutOwner, &LayoutOwners](const CSettingsContentLayout &, CUIRect) {
+			++*pLayoutOwner;
+			LayoutOwners = pLayoutOwner.use_count();
+		};
+	};
+	for(int FrameIndex = 1; FrameIndex <= 2; ++FrameIndex)
+	{
+		Frame();
+		Draw(Deck, 1, Build);
+		EXPECT_EQ(*pRenderOwner, FrameIndex);
+		EXPECT_EQ(RenderOwners, pRenderOwner.use_count());
+		EXPECT_EQ(*pLayoutOwner, FrameIndex);
+		EXPECT_EQ(LayoutOwners, pLayoutOwner.use_count());
+		EXPECT_EQ(*pMeasuredOwner, 0);
+	}
+	Frame();
+	Draw(Deck, 2, [&](auto &vCards) {
+		Build(vCards);
+		vCards.back().m_ResolveContentLayout = {};
+		vCards.back().m_ContentLayoutDraw = {};
+	});
+	EXPECT_EQ(*pMeasuredOwner, 1);
+	EXPECT_EQ(MeasuredOwners, pMeasuredOwner.use_count());
+	EXPECT_EQ(*pLayoutOwner, 2);
+}
+
 TEST_F(QmSettingsCardDeckConsumer, SameAddressModelReplacementCanDeferAndRebindTheNewIndices)
 {
 	CSettingsCardDeck Deck;

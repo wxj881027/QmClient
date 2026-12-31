@@ -96,7 +96,6 @@ bool CBinds::CBindsSpecial::OnInput(const IInput::CEvent &Event)
 CBinds::CBinds()
 {
 	m_SpecialBinds.m_pBinds = this;
-	m_HandlingNewBind = false;
 }
 
 CBinds::~CBinds()
@@ -122,12 +121,16 @@ bool CBinds::ApplyChanges(const std::vector<CBindStorage::SChange> &vChanges, bo
 {
 	if(!m_Storage.ApplyChanges(vChanges, Undo))
 		return false;
+	for(const auto &Change : vChanges)
+		if(Change.m_Before != Change.m_After)
+			m_ActiveBinds.BindingChanged(Change.m_Slot);
 	g_Config.m_QmDeepflyMode = DetectDeepflyModeFromAllBinds();
 	return true;
 }
 
-void CBinds::OnBindChanged(int KeyId, int ModifierCombination) const noexcept
+void CBinds::OnBindChanged(int KeyId, int ModifierCombination) noexcept
 {
+	m_ActiveBinds.BindingChanged({KeyId, ModifierCombination});
 	char aBindName[128];
 	GetKeyBindName(KeyId, ModifierCombination, aBindName, sizeof(aBindName));
 	const char *pStored = m_Storage.Get(KeyId, ModifierCombination);
@@ -188,6 +191,10 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 	if((Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_RELEASE)) == 0)
 		return false;
 
+	// 聊天框里开始的长按可能在回到游戏后继续产生系统重复事件，不能凭它新建操作。
+	if((Event.m_Flags & (IInput::FLAG_RELEASE | IInput::FLAG_REPEAT)) == IInput::FLAG_REPEAT && !m_ActiveBinds.CanRepeat(Event.m_Key))
+		return false;
+
 	// 回放控制优先于绑定，按键松开仍交由活动绑定清理。
 	const bool PlaybackDirectionClaim = QmPlaybackDirectionKey(Event.m_Key) && GameClient()->m_Menus.PlaybackDirectionShortcutsActive();
 	const bool ViewMode = GameClient()->ReplaySessionStatus().ViewMode();
@@ -203,9 +210,8 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 	const int ModifierMask = GetModifierMask(Input()) & ~KeyModifierMask;
 
 	// Ctrl/GUI+Shift+G 由 CClient::Run 在主循环里全局处理（菜单、编辑器、游戏内一致）。
-	// 这里吞掉同一组合，避免旧配置里残留的显式绑定再触发一次来回切换。
-	if(IsFixedPerfGraphShortcut(Event.m_Key, ModifierMask) &&
-		(Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_RELEASE)) != 0)
+	// 只拦截按下。先按住 G 再加修饰键时，原按键仍须正常松开。
+	if(IsFixedPerfGraphShortcut(Event.m_Key, ModifierMask) && (Event.m_Flags & IInput::FLAG_PRESS))
 		return true;
 
 	bool Handled = false;
@@ -217,7 +223,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			while(true)
 			{
 				const auto Id = m_ActiveBinds.Find([&](const CActiveBind &Bind) {
-					return !Bind.m_ShortcutState.Restricted() && ShouldRestrictUnmodifiedShiftBindOnModifierPress(Bind, KeyModifierMask);
+					return !Bind.m_ReleaseOnly && !Bind.m_ShortcutState.Restricted() && ShouldRestrictUnmodifiedShiftBindOnModifierPress(Bind, KeyModifierMask);
 				});
 				if(Id == 0)
 					break;
@@ -230,12 +236,20 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			}
 		}
 
-		const auto ActiveId = m_ActiveBinds.Find([&](const CActiveBind &Bind) {
+		auto ActiveId = m_ActiveBinds.Find([&](const CActiveBind &Bind) {
 			return Event.m_Key == Bind.m_Key;
 		});
+		// 上次按键的松开可能在窗口交接中丢失。新的真实按下先结束旧记录。
+		if(ActiveId && !(Event.m_Flags & IInput::FLAG_REPEAT) && !m_ActiveBinds.CanRepeat(Event.m_Key))
+		{
+			m_ActiveBinds.Update(ActiveId, [&](CActiveBind &Bind) {
+				ReleaseGameplay(Bind);
+				return false;
+			});
+			ActiveId = 0;
+		}
 		if(ActiveId == 0)
 		{
-			m_HandlingNewBind = true;
 			const auto &&OnKeyPress = [&](int Mask) {
 				m_ActiveBinds.Press(Event.m_Key, Mask, [&]() {
 					const char *pBind = m_Storage.m_aapKeyBindings[Mask][Event.m_Key];
@@ -254,14 +268,13 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 				OnKeyPress(KeyModifier::NONE);
 				Handled = true;
 			}
-			m_HandlingNewBind = false;
 		}
 		else
 		{
 			// Repeat active bind while key is held down
 			// Have to check for nullptr again because the previous execute can unbind itself
 			m_ActiveBinds.Update(ActiveId, [&](CActiveBind &Bind) {
-				if(m_Storage.m_aapKeyBindings[Bind.m_ModifierMask][Bind.m_Key])
+				if(!Bind.m_ReleaseOnly && m_Storage.m_aapKeyBindings[Bind.m_ModifierMask][Bind.m_Key])
 					ExecuteBindCommand(Console(), Bind.m_ShortcutState.Command(Get(Bind)), GameClient(), true, IConsole::CLIENT_ID_UNSPECIFIED);
 				return true;
 			});
@@ -274,30 +287,31 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 		IEngineGraphics *pEngineGraphics = Kernel()->RequestInterface<IEngineGraphics>();
 		const bool WindowActive = pEngineGraphics == nullptr || pEngineGraphics->WindowActive() != 0;
 		const auto &&OnKeyRelease = [&](CActiveBind &Bind) {
+			if(Bind.m_ReleaseOnly)
+			{
+				ReleaseGameplay(Bind);
+				return false;
+			}
 			if(!WindowActive && Bind.m_ShortcutState.ReleaseWhileUnfocused(Get(Bind), [&](const char *pCommand) {
 				   ExecuteBindCommand(Console(), pCommand, GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
 			   }))
 				return true;
 			if(!WindowActive)
 				return false;
-			// Have to check for nullptr again because the previous execute can unbind itself
-			const char *pBind = Bind.m_ShortcutState.Command(m_Storage.m_aapKeyBindings[Bind.m_ModifierMask][Bind.m_Key]);
-			if(!pBind)
-			{
-				return false;
-			}
-
-			// Prevent binds from being deactivated while chat, console and menus are open, as these components will
-			// still allow key release events to be forwarded to this component, so the active binds can be cleared.
-			// 菜单收起期间输入已经交回游戏，释放事件必须正常执行；只有仍在
-			// 接收输入的浮层才延迟到它们关闭时统一 OnRelease。
+			// 浮层接管时只结清这次按下的游戏动作，不能执行新绑定或连带触发界面命令。
+			// 菜单收起期间输入已经交回游戏，后续的新绑定仍走正常释放。
 			if(GameClient()->m_Chat.IsActive() ||
 				(GameClient()->m_GameConsole.IsActive() && !GameClient()->m_GameConsole.IsClosing()) ||
 				(GameClient()->m_Menus.IsActive() && !GameClient()->m_Menus.IsClosing()))
 			{
+				if(!Bind.m_ShortcutState.Restricted())
+					ReleaseGameplay(Bind);
 				return false;
 			}
-			ExecuteBindCommand(Console(), pBind, GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
+			if(const char *pBind = Bind.m_ShortcutState.Command(m_Storage.m_aapKeyBindings[Bind.m_ModifierMask][Bind.m_Key]))
+				ExecuteBindCommand(Console(), pBind, GameClient(), false, IConsole::CLIENT_ID_UNSPECIFIED);
+			else
+				ReleaseGameplay(Bind);
 			return false;
 		};
 
@@ -330,6 +344,22 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 	return Handled;
 }
 
+void CBinds::ReleaseGameplay(CActiveBind &Bind)
+{
+	Bind.m_Gameplay.ReleaseToConsole(g_Config.m_ClDummy, Console());
+}
+
+void CBinds::OnReset()
+{
+	m_ActiveBinds.EndSession([&](CGameplayBindRelease &Held) { Held.ReleaseToConsole(-1, Console()); });
+}
+
+void CBinds::OnFocusLost()
+{
+	m_ActiveBinds.FocusLost([&](const CActiveBind &Bind) { return Get(Bind); },
+		[&](CActiveBind &Bind) { ReleaseGameplay(Bind); });
+}
+
 void CBinds::OnRender()
 {
 	IEngineGraphics *pEngineGraphics = Kernel()->RequestInterface<IEngineGraphics>();
@@ -352,7 +382,7 @@ void CBinds::OnRender()
 void CBinds::RefreshActiveBinds()
 {
 	m_ActiveBinds.Visit([&](const CActiveBind &Bind) {
-		if(Bind.m_ShortcutState.WaitingForFocusReturn())
+		if(Bind.m_ReleaseOnly || Bind.m_ShortcutState.WaitingForFocusReturn())
 			return;
 		const char *pBind = Bind.m_ShortcutState.Command(Get(Bind));
 		if(GameClient()->ReplaySessionStatus().ViewMode() || Client()->State() == IClient::STATE_DEMOPLAYBACK)
@@ -370,6 +400,7 @@ void CBinds::RefreshActiveBinds()
 void CBinds::UnbindAll()
 {
 	m_Storage.UnbindAll();
+	m_ActiveBinds.BindingChanged();
 	g_Config.m_QmDeepflyMode = DetectDeepflyModeFromAllBinds();
 }
 
@@ -507,8 +538,19 @@ void CBinds::SetDefaults()
 	SetDDRaceBinds(false);
 }
 
+void CBinds::ConchainToggle(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
+{
+	auto *pSelf = static_cast<CBinds *>(pUserData);
+	// 仅记录实际进入回调的临时分身开关。普通 toggle、手动留钩和切号不属于按住操作。
+	if(auto *pPress = pSelf->Pressing())
+		pPress->Toggle(*pResult);
+	pfnCallback(pResult, pCallbackUserData);
+}
+
 void CBinds::OnConsoleInit()
 {
+	Console()->Chain("+toggle", ConchainToggle, this);
+	Console()->Chain("+toggle_restore", ConchainToggle, this);
 	ConfigManager()->RegisterCallback(ConfigSaveCallback, this);
 
 	Console()->Register("bind", "s[key] ?r[command]", CFGFLAG_CLIENT, ConBind, this, "Bind key to execute a command or view keybindings");

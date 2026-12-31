@@ -10,6 +10,7 @@
 #include <game/client/components/qmclient/skin_prepared_visuals.h>
 #include <game/client/skin.h>
 
+#include <chrono>
 #include <ctime>
 #include <memory>
 #include <optional>
@@ -29,7 +30,12 @@ struct SQmSkinSourceData
 	size_t m_SourceHeight = 0;
 	std::optional<time_t> m_LastModified;
 
+	// 异步请求在 STATE_DONE 后由主线程独占推进。目录中未加载的皮肤无需预留像素和进度。
+	size_t m_UploadSlot = 0;
+	std::chrono::nanoseconds m_UploadStart{};
+
 	void ReadLastModified(IStorage *pStorage, const char *pPath, int StorageType);
+	bool UploadNext(IGraphics &Graphics, CSkin &Skin, size_t *pPreparedBytes = nullptr, bool AllowDefer = false);
 
 	SQmSkinSourceData() = default;
 	SQmSkinSourceData(SQmSkinSourceData &&) = default;
@@ -56,7 +62,8 @@ struct SQmSkinSourceIdentity
 class CQmSkinSourceJob : public IQmSkinDataJob
 {
 public:
-	explicit CQmSkinSourceJob(const char *pName)
+	explicit CQmSkinSourceJob(const char *pName, EPriority Priority = EPriority::NORMAL) :
+		IQmSkinDataJob(Priority)
 	{
 		str_copy(m_aName, pName);
 		Abortable(true);
@@ -64,6 +71,7 @@ public:
 
 	SQmSkinSourceData m_Data;
 	bool HasData() const override { return m_Data.m_pPreparedTextures != nullptr; }
+	std::optional<time_t> CacheModified() const override { return m_Data.m_LastModified; }
 
 protected:
 	char m_aName[MAX_SKIN_LENGTH];
@@ -73,9 +81,10 @@ protected:
 class CQmSkinDownloadJob : public CQmSkinSourceJob
 {
 public:
-	using TPrepare = bool (*)(const char *, SQmSkinSourceData &);
+	using TPrepare = bool (*)(const char *, SQmSkinSourceData &, const IJob *);
 
-	CQmSkinDownloadJob(IStorage *pStorage, const char *pName, TPrepare Prepare, std::shared_ptr<IHttpRequest> pResponse = nullptr);
+	CQmSkinDownloadJob(IStorage *pStorage, const char *pName, TPrepare Prepare, std::shared_ptr<IHttpRequest> pResponse = nullptr, EPriority Priority = EPriority::NORMAL, bool CompareRemote = true);
+	std::optional<SHA256_DIGEST> CacheDigest() const override { return m_CacheDigest; }
 
 protected:
 	void Run() override;
@@ -87,6 +96,8 @@ private:
 	std::shared_ptr<IHttpRequest> m_pResponse;
 	const unsigned char *m_pResponseData = nullptr;
 	size_t m_ResponseSize = 0;
+	bool m_CompareRemote;
+	std::optional<SHA256_DIGEST> m_CacheDigest;
 };
 
 #endif

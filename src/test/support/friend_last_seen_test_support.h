@@ -38,6 +38,7 @@ public:
 	int NumFriends() const override { return m_Count; }
 	uint64_t Revision() const override { return m_Revision; }
 	const CFriendInfo *GetFriend(int Index) const override { return &m_aFriends[Index]; }
+	SIdentity MatchIdentity(const char *, const char *, bool) const override { return {}; }
 	int GetFriendState(const char *, const char *) const override { return FRIEND_NO; }
 	bool IsFriend(const char *, const char *, bool) const override { return false; }
 	bool IsFriendPinned(const char *, const char *) const override { return false; }
@@ -219,7 +220,7 @@ public:
 	char *ReadFileStr(const char *pName, int Type) override { return m_Storage.ReadFileStr(pName, Type); }
 	bool RetrieveTimes(const char *pName, int Type, time_t *pCreated, time_t *pModified) override { return m_Storage.RetrieveTimes(pName, Type, pCreated, pModified); }
 	bool CalculateHashes(const char *pName, int Type, SHA256_DIGEST *pSha, unsigned *pCrc) override { return m_Storage.CalculateHashes(pName, Type, pSha, pCrc); }
-	bool FindFile(const char *pName, const char *pPath, int Type, char *pBuffer, int Size) override { return m_Storage.FindFile(pName, pPath, Type, pBuffer, Size); }
+	bool FindFile(const char *pName, const char *pPath, int Type, char *pBuffer, int Size, const std::function<bool()> &Cancelled) override { return m_Storage.FindFile(pName, pPath, Type, pBuffer, Size, Cancelled); }
 	size_t FindFiles(const char *pName, const char *pPath, int Type, std::set<std::string> *pEntries) override { return m_Storage.FindFiles(pName, pPath, Type, pEntries); }
 	bool RemoveFile(const char *pName, int Type) override
 	{

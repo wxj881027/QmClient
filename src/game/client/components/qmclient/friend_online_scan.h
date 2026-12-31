@@ -25,7 +25,6 @@ namespace qm_friend_notify
 
 	private:
 		CSnapshot m_Candidate;
-		std::unordered_set<std::string> m_NamedFriends;
 		const IFriends *m_pFriends = nullptr;
 		const IServerBrowser *m_pBrowser = nullptr;
 		uint64_t m_HttpRevision = 0;
@@ -40,7 +39,6 @@ namespace qm_friend_notify
 		{
 			m_Candidate.m_vFriends.clear();
 			m_Candidate.m_AvailableServers.clear();
-			m_NamedFriends.clear();
 			m_pFriends = nullptr;
 			m_pBrowser = nullptr;
 			m_HttpRevision = 0;
@@ -57,8 +55,14 @@ namespace qm_friend_notify
 			{
 				const uint64_t HttpRevision = Browser.HttpListRevision();
 				const uint64_t FriendsRevision = Friends.Revision();
-				if(!m_Running || m_pFriends != &Friends || m_pBrowser != &Browser ||
-					m_HttpRevision != HttpRevision || m_FriendsRevision != FriendsRevision || m_IgnoreClan != IgnoreClan)
+				const int NumServers = Browser.NumHttpServers();
+				if(NumServers <= 0)
+				{
+					Reset();
+					return nullptr;
+				}
+				if(m_pFriends != &Friends || m_pBrowser != &Browser || m_HttpRevision != HttpRevision ||
+					m_FriendsRevision != FriendsRevision || m_IgnoreClan != IgnoreClan)
 				{
 					Reset();
 					m_pFriends = &Friends;
@@ -67,24 +71,16 @@ namespace qm_friend_notify
 					m_FriendsRevision = FriendsRevision;
 					m_IgnoreClan = IgnoreClan;
 					m_Running = true;
-					for(int Index = 0; Index < Friends.NumFriends(); ++Index)
-					{
-						const CFriendInfo *pFriend = Friends.GetFriend(Index);
-						if(pFriend->m_aName[0] != '\0')
-							m_NamedFriends.insert(pFriend->m_aName);
-					}
 				}
-				const int NumServers = Browser.NumHttpServers();
-				if(NumServers <= 0)
+				else if(!m_Running)
 				{
-					Reset();
-					return nullptr;
+					// 同一份列表仍按提醒时钟提交观察，保留离线确认和抑制窗口，不重复读取全部玩家。
+					return &m_Candidate;
 				}
 
 				constexpr int ServersPerStep = 32;
 				int Processed = 0;
 				std::string Key;
-				Key.reserve(MAX_NAME_LENGTH + MAX_CLAN_LENGTH + 1);
 				while(m_NextIndex < NumServers && Processed < ServersPerStep)
 				{
 					const CServerInfo *pEntry = Browser.HttpGet(m_NextIndex);
@@ -98,7 +94,10 @@ namespace qm_friend_notify
 						m_Candidate.m_AvailableServers.insert(aAddress);
 					for(const CServerInfo::CClient &Client : pEntry->m_vClients)
 					{
-						if(Client.m_aName[0] == '\0' || m_NamedFriends.find(Client.m_aName) == m_NamedFriends.end())
+						if(!Client.m_aName[0])
+							continue;
+						const auto Match = Friends.MatchIdentity(Client.m_aName, Client.m_aClan, IgnoreClan);
+						if(!Match.m_KnownName)
 							continue;
 						Key = Client.m_aName;
 						if(!IgnoreClan)
@@ -106,8 +105,7 @@ namespace qm_friend_notify
 							Key.push_back('\t');
 							Key.append(Client.m_aClan);
 						}
-						m_Candidate.m_vFriends.push_back({Key, Client.m_aName, pEntry->m_aMap, aAddress,
-							Friends.IsFriend(Client.m_aName, Client.m_aClan, true)});
+						m_Candidate.m_vFriends.push_back({Key, Client.m_aName, pEntry->m_aMap, aAddress, Match.m_Index >= 0});
 					}
 				}
 				if(m_NextIndex < NumServers)

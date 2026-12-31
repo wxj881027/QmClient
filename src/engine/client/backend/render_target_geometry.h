@@ -32,6 +32,22 @@ namespace render_target_geometry
 		const int TargetBottom = (int)((Bottom * TargetH + ScreenH - 1) / ScreenH);
 		return {TargetLeft, TargetTop, TargetRight - TargetLeft, TargetBottom - TargetTop};
 	}
+
+	// 同一张目标纹理可供不同视图使用。记录这次绘制的逻辑尺寸，避免按窗口大小二次缩放导出画面。
+	struct SClipSpace
+	{
+		int m_Width = 0;
+		int m_Height = 0;
+
+		template<typename TState>
+		SClipRect Map(const TState &State, int TargetW, int TargetH) const
+		{
+			if(!State.m_ClipEnable)
+				return {0, 0, TargetW, TargetH};
+			return MapScreenClip(State.m_ClipX, State.m_ClipY, State.m_ClipW, State.m_ClipH,
+				m_Width, m_Height, TargetW, TargetH);
+		}
+	};
 }
 
 #endif

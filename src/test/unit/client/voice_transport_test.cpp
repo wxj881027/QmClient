@@ -303,3 +303,32 @@ TEST(VoiceTransport, InvalidMessageFloodObservesCancellationBeforeDrainingTheQue
 	EXPECT_TRUE(Transport.PollPacket(Message, RemainingMessages, IsCanceled, &Canceled));
 	EXPECT_EQ(Message.m_Data.size(), VOICE_PACKET_HEADER_SIZE);
 }
+
+TEST(VoiceTransport, ReconnectDuringPollDiscardsAmbiguousPacketBeforeSessionReset)
+{
+	auto pClient = std::make_unique<CVoiceTransportTestClient>();
+	auto *pMock = pClient.get();
+	CVoiceWebSocketTransport Transport(std::move(pClient));
+	Transport.UpdateAt("wss://voice.example/ws", true, 10, 20, VOICE_VERSION, 0);
+	pMock->m_State = EQmWebSocketState::CONNECTED;
+	++pMock->m_ConnectedTick;
+	ASSERT_TRUE(Transport.UpdateAt("wss://voice.example/ws", true, 10, 20, VOICE_VERSION, 1));
+
+	pMock->m_Incoming.push_back({EQmWebSocketMessageType::BINARY, std::string(VOICE_PACKET_HEADER_SIZE, 'a')});
+	const std::string Next(VOICE_PACKET_HEADER_SIZE, 'b');
+	pMock->m_Incoming.push_back({EQmWebSocketMessageType::BINARY, Next});
+	pMock->m_OnPoll = [&] { ++pMock->m_ConnectedTick; };
+	SQmWebSocketMessage Message;
+	Message.m_Data = "untouched";
+	size_t Remaining = 3;
+	EXPECT_FALSE(Transport.PollPacket(Message, Remaining));
+	EXPECT_EQ(Message.m_Data, "untouched");
+	EXPECT_EQ(Remaining, 2u);
+	EXPECT_FALSE(Transport.PollPacket(Message, Remaining));
+	EXPECT_EQ(pMock->m_PollCalls, 1);
+	pMock->m_OnPoll = {};
+	ASSERT_TRUE(Transport.UpdateAt("wss://voice.example/ws", true, 10, 20, VOICE_VERSION, 2));
+	ASSERT_TRUE(Transport.PollPacket(Message, Remaining));
+	EXPECT_EQ(Message.m_Data, Next);
+	EXPECT_EQ(Remaining, 1u);
+}

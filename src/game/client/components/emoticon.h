@@ -127,7 +127,9 @@ class CEmoticon : public CComponent
 
 	CUi::CTouchState m_TouchState;
 	bool m_TouchPressedOutside;
-	std::array<CEmoticonProjectile, 64> m_aProjectiles;
+	static constexpr size_t MAX_PROJECTILES = 64;
+	std::array<CEmoticonProjectile, MAX_PROJECTILES> m_aProjectiles;
+	uint64_t m_ActiveProjectiles = 0;
 	std::array<QmEmoticon::CAlphaMask, NUM_EMOTICONS> m_aCollisionMasks;
 	bool m_LaunchModeActive = false;
 	QmEmoticon::SSelectorCharge m_SuperCharge;
@@ -158,13 +160,15 @@ class CEmoticon : public CComponent
 
 public:
 	CEmoticon();
-	class CRenderProjectiles : public CComponent
+	class CRenderProjectiles : public COnDemandComponent
 	{
 	public:
 		CEmoticon *m_pEmoticon = nullptr;
+		using COnDemandComponent::SetRenderActive;
 		int Sizeof() const override { return sizeof(*this); }
 		void OnRender() override { m_pEmoticon->RenderProjectiles(); }
 	} m_RenderProjectiles;
+	void WakeProjectiles() { m_RenderProjectiles.SetRenderActive(true); }
 	void SetCollisionMask(int Emoticon, const CImageInfo &Image, const CDataSprite &Sprite, const CImageInfo *pFallbackImage = nullptr);
 	int Sizeof() const override { return sizeof(*this); }
 

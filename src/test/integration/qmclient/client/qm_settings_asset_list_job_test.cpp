@@ -60,7 +60,7 @@ namespace
 		char *ReadFileStr(const char *, int) override { Unexpected(); }
 		bool RetrieveTimes(const char *, int, time_t *, time_t *) override { Unexpected(); }
 		bool CalculateHashes(const char *, int, SHA256_DIGEST *, unsigned *) override { Unexpected(); }
-		bool FindFile(const char *, const char *, int, char *, int) override { Unexpected(); }
+		bool FindFile(const char *, const char *, int, char *, int, const std::function<bool()> &) override { Unexpected(); }
 		size_t FindFiles(const char *, const char *, int, std::set<std::string> *) override { Unexpected(); }
 		bool RemoveFile(const char *, int) override { Unexpected(); }
 		bool RemoveFolder(const char *, int) override { Unexpected(); }

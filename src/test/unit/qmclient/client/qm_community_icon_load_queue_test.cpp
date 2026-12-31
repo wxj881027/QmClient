@@ -1,3 +1,5 @@
+#include <engine/shared/jobs.h>
+
 #include <game/client/components/qmclient/community_icon_scan.h>
 
 #include <gtest/gtest.h>
@@ -137,4 +139,59 @@ TEST(QmCommunityIconLoadQueue, FullCacheListContinuesBeyondFirstAdmissionBatch)
 	ASSERT_EQ(Submitted.size(), 13u);
 	for(int Id = 0; Id < 13; ++Id)
 		EXPECT_EQ(Submitted[Id], Id);
+}
+
+TEST(QmCommunityIconLoadQueue, CancellationOnlyWithdrawsSubmittedPrefixAndDropsAllObservers)
+{
+	CQueue Queue;
+	for(int Id = 0; Id < 5; ++Id)
+		ASSERT_TRUE(Enqueue(Queue, Id));
+	Queue.SubmitPending(3, [](const auto &) { return true; });
+	Queue.PopFront();
+	std::vector<int> Cancelled;
+	Queue.CancelSubmitted([&](const auto &pJob) { Cancelled.push_back(*pJob); });
+	EXPECT_EQ(Cancelled, (std::vector<int>{1, 2}));
+	EXPECT_TRUE(Queue.Empty());
+	EXPECT_EQ(Queue.Submitted(), 0u);
+	EXPECT_EQ(Queue.SubmittedFront(), nullptr);
+}
+
+TEST(QmCommunityIconLoadQueue, StoppedPoolRejectionCannotPublishAndRetriesWithFreshDecode)
+{
+	class CDecode final : public IJob
+	{
+		void Run() override {}
+
+	public:
+		int m_Id;
+		explicit CDecode(int Id) :
+			m_Id(Id)
+		{
+			Abortable(true);
+		}
+		std::shared_ptr<CDecode> Retry() const { return std::make_shared<CDecode>(m_Id); }
+	};
+
+	CJobPool Stopped;
+	qm_community_icons::CLoadQueue<CDecode> Queue;
+	auto pRejected = std::make_shared<CDecode>(41);
+	ASSERT_TRUE(Queue.Enqueue([&] { return pRejected; }));
+	ASSERT_TRUE(Queue.Enqueue([] { return std::make_shared<CDecode>(42); }));
+	Queue.SubmitDecodes([&](const auto &pJob) { return Stopped.TryAdd(pJob); });
+	ASSERT_TRUE(pRejected->Finished());
+	EXPECT_EQ(pRejected->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(Queue.SubmittedFront(), nullptr);
+	EXPECT_EQ(Queue.Size(), 2u);
+
+	std::vector<int> Attempts;
+	Queue.SubmitDecodes([&](const auto &pJob) {
+		EXPECT_NE(pJob, pRejected);
+		EXPECT_FALSE(pJob->Finished());
+		EXPECT_EQ(pJob->State(), IJob::STATE_QUEUED);
+		Attempts.push_back(pJob->m_Id);
+		return true;
+	});
+	EXPECT_EQ(Attempts, (std::vector<int>{41, 42}));
+	ASSERT_NE(Queue.SubmittedFront(), nullptr);
+	EXPECT_EQ(Queue.SubmittedFront()->m_Id, 41);
 }

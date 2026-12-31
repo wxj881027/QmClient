@@ -54,6 +54,44 @@ TEST(QmHammerHitDetection, KeepsAttackerUnknownWhenMultipleHammerCentersArePhysi
 	EXPECT_EQ(Match.m_TargetId, 3);
 }
 
+TEST(QmHammerHitDetection, DuplicateIdsUseTheFirstSampleThatPassesTheMovementTest)
+{
+	const vec2 Origin(0.f, 0.f), Pos(21.f, 0.f), Far(300.f, 0.f), Aim(1.f, 0.f);
+	const int High = MAX_CLIENTS - 1;
+	const SQmHammerAttackSample aAttacks[] = {
+		Attack(High, 90, Origin, Aim, 1),
+		Attack(High, 100, Origin, Aim, 2),
+		Attack(High, 100, Origin, Aim, 1),
+		Attack(4, 100, Origin, Aim, 1),
+	};
+	const SQmHammerTargetSample aTargets[] = {
+		Target(0, Far, Far, 1),
+		Target(0, Pos, Pos, 2),
+		Target(0, Pos, Pos, 1),
+		Target(High, Pos, Pos, 2),
+	};
+	const auto Match = QmMatchHammerHitEvent(Pos, 100, aAttacks, 4, aTargets, 4);
+	EXPECT_EQ(Match.m_AttackerId, High);
+	EXPECT_EQ(Match.m_TargetId, 0);
+}
+
+TEST(QmHammerHitDetection, AmbiguousAttackerStillChecksLaterSuperTargets)
+{
+	const vec2 Origin(0.f, 0.f), Pos(21.f, 0.f), Aim(1.f, 0.f);
+	const SQmHammerAttackSample aAttacks[] = {
+		Attack(7, 100, Origin, Aim), Attack(1, 100, Origin, Aim)};
+	SQmHammerTargetSample aTargets[] = {
+		Target(5, Pos, Pos), Target(2, Pos, Pos, 3), Target(4, Pos, Pos)};
+	aTargets[2].m_Solo = true;
+	const auto Solo = QmMatchHammerHitEvent(Pos, 100, aAttacks, 2, aTargets, 3);
+	EXPECT_EQ(Solo.m_AttackerId, -1);
+	EXPECT_EQ(Solo.m_TargetId, 5);
+	aTargets[2].m_Super = true;
+	const auto Super = QmMatchHammerHitEvent(Pos, 100, aAttacks, 2, aTargets, 3);
+	EXPECT_EQ(Super.m_AttackerId, -1);
+	EXPECT_EQ(Super.m_TargetId, -1);
+}
+
 TEST(QmHammerHitDetection, UsesCollisionCompatibilityToResolveTheOnlyPossiblePair)
 {
 	const SQmHammerAttackSample aAttacks[] = {

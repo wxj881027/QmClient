@@ -1,6 +1,7 @@
 // 请抬头享受阳光｜日子很好 我很我---------致咩子
 #include "system_media_controls.h"
 
+#include <base/perf_timer.h>
 #include <base/time.h>
 
 #include <engine/client/client.h>
@@ -12,7 +13,6 @@
 #include <game/client/gameclient.h>
 
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-#include <base/perf_timer.h>
 #include <base/str.h>
 #include <base/system.h>
 
@@ -140,8 +140,7 @@ struct CSystemMediaControls::SShared
 #endif
 {
 	std::mutex m_Mutex;
-	SPlainState m_State{};
-	bool m_HasMedia = false;
+	CPlaybackPublication m_Playback;
 	CQmMediaCommandQueue m_Commands;
 	QmMediaVolume::CPendingVolume m_PendingVolume;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
@@ -263,8 +262,7 @@ struct CSystemMediaControls::SRuntime : public CQmMediaWorker::CState
 		try
 		{
 			const std::scoped_lock Lock(m_pShared->m_Mutex);
-			m_pShared->m_State = {};
-			m_pShared->m_HasMedia = false;
+			m_pShared->m_Playback.Clear();
 			m_pShared->m_PendingVolume.Reset();
 			m_pShared->m_Commands.Clear();
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
@@ -385,8 +383,8 @@ QmSmtc::SRequests CSystemMediaControls::SShared::Collect()
 	{
 		const std::scoped_lock Lock(m_Mutex);
 		m_Commands.Take(Commands);
-		Requests.m_SessionGeneration = m_State.m_SessionGeneration;
-		if(const auto Volume = m_PendingVolume.Take(m_State.m_VolumeGeneration))
+		Requests.m_SessionGeneration = m_Playback.Current().m_SessionGeneration;
+		if(const auto Volume = m_PendingVolume.Take(m_Playback.Current().m_VolumeGeneration))
 			Requests.m_Volume = *Volume;
 		Requests.m_ReloadArt = std::exchange(m_AlbumArtRetryRequested, false);
 	}
@@ -401,8 +399,10 @@ QmSmtc::SRequests CSystemMediaControls::SShared::Collect()
 void CSystemMediaControls::SShared::Receive(const SPlainState &Playback, TAlbumArtUpdate &Art)
 {
 	const std::scoped_lock Lock(m_Mutex);
-	m_State = Playback;
-	m_HasMedia = Playback.m_SessionGeneration != 0;
+	if(Playback.m_SessionGeneration != 0)
+		m_Playback.Publish(Playback);
+	else
+		m_Playback.Clear();
 	PublishAlbumArtUpdate(Art);
 }
 
@@ -410,8 +410,7 @@ void CSystemMediaControls::SShared::Reset()
 {
 	TAlbumArtUpdate ClearAlbumArt(std::in_place);
 	const std::scoped_lock Lock(m_Mutex);
-	m_State = {};
-	m_HasMedia = false;
+	m_Playback.Clear();
 	m_PendingVolume.Reset();
 	m_Commands.Clear();
 	PublishAlbumArtUpdate(ClearAlbumArt);
@@ -631,7 +630,8 @@ static void ApplyAlbumArtUpdate(CSystemMediaControls::SShared &Shared, const TAl
 	const auto &pAlbumArt = *Update;
 	const int Width = pAlbumArt ? static_cast<int>(pAlbumArt->m_Original.m_Width) : 0;
 	const int Height = pAlbumArt ? static_cast<int>(pAlbumArt->m_Original.m_Height) : 0;
-	CPerfTimer ApplyTimer;
+	const bool TrackPerf = QmPerfEnabled();
+	const CPerfTimer ApplyTimer(TrackPerf);
 
 	auto &State = Winrt.m_State;
 	const bool HadAlbumArt = State.m_AlbumArt.IsValid() || State.m_AlbumArtCircular.IsValid();
@@ -663,9 +663,12 @@ static void ApplyAlbumArtUpdate(CSystemMediaControls::SShared &Shared, const TAl
 	if(HadAlbumArt || Uploaded)
 		State.m_AlbumArtGeneration = ++Generation;
 
-	char aExtra[128];
-	str_format(aExtra, sizeof(aExtra), "width=%d height=%d valid=%d circular_valid=%d", Width, Height, State.m_AlbumArt.IsValid() ? 1 : 0, State.m_AlbumArtCircular.IsValid() ? 1 : 0);
-	QmPerfLogStage("perf/system_media_controls", "album_art_apply", ApplyTimer.ElapsedMs(), true, pClient, nullptr, nullptr, aExtra);
+	if(TrackPerf)
+	{
+		char aExtra[128];
+		str_format(aExtra, sizeof(aExtra), "width=%d height=%d valid=%d circular_valid=%d", Width, Height, State.m_AlbumArt.IsValid() ? 1 : 0, State.m_AlbumArtCircular.IsValid() ? 1 : 0);
+		QmPerfLogStage("perf/system_media_controls", "album_art_apply", ApplyTimer.ElapsedMs(), true, pClient, nullptr, nullptr, aExtra);
+	}
 }
 
 #endif
@@ -1570,8 +1573,7 @@ static void MprisInvokeCommand(DBusConnection *pConnection, const char *pDestina
 static void ResetMprisSharedState(CSystemMediaControls::SShared *pShared)
 {
 	std::scoped_lock Lock(pShared->m_Mutex);
-	pShared->m_State = SPlainState{};
-	pShared->m_HasMedia = false;
+	pShared->m_Playback.Clear();
 	pShared->m_PendingVolume.Reset();
 	pShared->m_Commands.Clear();
 }
@@ -1813,15 +1815,10 @@ void CSystemMediaControls::ThreadMain(SRuntime &Runtime, const std::atomic_bool 
 			State.m_TimelineGeneration = Position.m_Generation;
 
 			HasMedia = true;
-			{
-				std::scoped_lock Lock(pShared->m_Mutex);
-				pShared->m_State = State;
-				pShared->m_HasMedia = true;
-			}
-
 			CQmMediaCommandQueue::TBatch Commands;
 			{
 				std::scoped_lock Lock(pShared->m_Mutex);
+				pShared->m_Playback.Publish(State);
 				pShared->m_Commands.Take(Commands);
 			}
 			for(const SMediaCommand &Command : Commands)
@@ -1917,18 +1914,18 @@ void CSystemMediaControls::OnShutdown()
 	m_NeteaseHookReadTimeInitialized = false;
 }
 
-void CSystemMediaControls::OnUpdate()
+static void LogSlowMediaStage(const char *pStage, const CPerfTimer &Timer)
 {
-	if(!m_Initialized)
-		return;
-#if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
-	const int64_t EntryStart = time_get_nanoseconds().count();
-#endif
-	const int64_t HookSyncStart = time_get_nanoseconds().count();
+	const double DurationMs = Timer.ElapsedMs();
+	if(DurationMs >= 20.0)
+		QmPerfLogStage("perf/system_media_controls", pStage, DurationMs, true);
+}
+
+void CSystemMediaControls::UpdateNeteaseHook(bool TrackPerf)
+{
+	const CPerfTimer HookTimer(TrackPerf);
 	const bool HookReady = SyncNeteaseHookConfiguration();
-	const double HookSyncMs = (double)(time_get_nanoseconds().count() - HookSyncStart) * 1000.0 / time_freq();
-	if(HookSyncMs >= 20.0)
-		QmPerfLogStage("perf/system_media_controls", "netease_sync", HookSyncMs, true);
+	LogSlowMediaStage("netease_sync", HookTimer);
 	// v5 是网易云私有补充数据。只在短帧窗口到期时读取，避免主线程每帧
 	// 重试共享内存、复制快照和计算校验和。
 	if(!HookReady || !m_LastNeteaseHookEnabled)
@@ -1953,11 +1950,9 @@ void CSystemMediaControls::OnUpdate()
 			m_LastNeteaseHookReadTime = Now;
 			m_NeteaseHookReadTimeInitialized = true;
 			QmNeteaseHook::SSnapshotV5 Snapshot{};
-			const int64_t ReadStart = time_get_nanoseconds().count();
+			const CPerfTimer ReadTimer(TrackPerf);
 			const bool ReadOk = m_pNeteaseHook->ReadV5(&Snapshot, g_Config.m_QmNeteaseHookTimeoutMs);
-			const double ReadMs = (double)(time_get_nanoseconds().count() - ReadStart) * 1000.0 / time_freq();
-			if(ReadMs >= 20.0)
-				QmPerfLogStage("perf/system_media_controls", "netease_read", ReadMs, true);
+			LogSlowMediaStage("netease_read", ReadTimer);
 			if(ReadOk)
 			{
 				if(!m_HasNeteaseSnapshot || Snapshot.m_Sequence != m_NeteaseSnapshot.m_Sequence)
@@ -1972,32 +1967,34 @@ void CSystemMediaControls::OnUpdate()
 			}
 		}
 	}
+	LogSlowMediaStage("netease_total", HookTimer);
+}
+
+void CSystemMediaControls::OnUpdate()
+{
+	if(!m_Initialized)
+		return;
+	const bool TrackPerf = QmPerfEnabled();
 #if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
-	{
-		const double NeteaseTotalMs = (double)(time_get_nanoseconds().count() - EntryStart) * 1000.0 / time_freq();
-		if(NeteaseTotalMs >= 20.0)
-			QmPerfLogStage("perf/system_media_controls", "netease_total", NeteaseTotalMs, true);
-	}
-	const bool BackendEnabled = g_Config.m_QmSmtcEnable != 0;
-#if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-	const bool BackendChanged = m_BackendEnabled.load(std::memory_order_relaxed) != BackendEnabled;
+	const CPerfTimer EntryTimer(TrackPerf);
 #endif
-	m_BackendEnabled.store(BackendEnabled, std::memory_order_relaxed);
+	if(!m_NeteaseHookConfigInitialized || m_LastNeteaseHookEnabled ||
+		(GameClient() && GameClient()->m_MusicAppWatcher.ActiveSource() == EQmMusicSource::NETEASE))
+		UpdateNeteaseHook(TrackPerf);
+#if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
+	const bool BackendEnabled = g_Config.m_QmSmtcEnable != 0;
+	const bool BackendChanged = m_BackendEnabled.load(std::memory_order_relaxed) != BackendEnabled;
+	if(BackendChanged)
+		m_BackendEnabled.store(BackendEnabled, std::memory_order_relaxed);
+	if(!m_Worker.Running())
 	{
-		const int64_t Start = time_get_nanoseconds().count();
+		const CPerfTimer BackendTimer(TrackPerf);
 		EnsureBackendStarted();
-		const double BackendStartMs = (double)(time_get_nanoseconds().count() - Start) * 1000.0 / time_freq();
-		if(BackendStartMs >= 20.0)
-			QmPerfLogStage("perf/system_media_controls", "backend_start", BackendStartMs, true);
+		LogSlowMediaStage("backend_start", BackendTimer);
 	}
 	auto *pRuntime = Runtime();
 	auto *pShared = pRuntime ? pRuntime->m_pShared.get() : nullptr;
 	SState *pMainState = MainState();
-	{
-		const double RuntimeTotalMs = (double)(time_get_nanoseconds().count() - EntryStart) * 1000.0 / time_freq();
-		if(RuntimeTotalMs >= 20.0)
-			QmPerfLogStage("perf/system_media_controls", "runtime_total", RuntimeTotalMs, true);
-	}
 	if(!pShared || !pMainState)
 		return;
 
@@ -2038,25 +2035,31 @@ void CSystemMediaControls::OnUpdate()
 		return;
 	}
 
-	SPlainState SharedState{};
-	bool HasMedia = false;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
+	const bool CanReadArt = pGraphics != nullptr;
 	TAlbumArtUpdate AlbumArtUpdate;
+#else
+	constexpr bool CanReadArt = false;
 #endif
+	// 重新开启时即使后台还没有发布下一条，也需恢复清理过的主线程快照。
+	if(!BackendChanged && !pShared->m_Playback.Pending(CanReadArt))
+		return;
+	bool HasMedia;
 	{
-		const int64_t LockStart = time_get_nanoseconds().count();
+		LogSlowMediaStage("runtime_total", EntryTimer);
+		const CPerfTimer LockTimer(TrackPerf);
 		{
 			std::scoped_lock Lock(pShared->m_Mutex);
-			SharedState = pShared->m_State;
-			HasMedia = pShared->m_HasMedia;
+			bool ArtDeferred = false;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
-			if(pGraphics)
+			if(CanReadArt)
 				AlbumArtUpdate.swap(pShared->m_AlbumArtUpdate);
+			else
+				ArtDeferred = pShared->m_AlbumArtUpdate.has_value();
 #endif
+			HasMedia = pShared->m_Playback.Read(*pMainState, ArtDeferred);
 		}
-		const double LockMs = (double)(time_get_nanoseconds().count() - LockStart) * 1000.0 / time_freq();
-		if(LockMs >= 20.0)
-			QmPerfLogStage("perf/system_media_controls", "shared_state_lock", LockMs, true);
+		LogSlowMediaStage("shared_state_lock", LockTimer);
 	}
 
 	if(!HasMedia)
@@ -2070,23 +2073,16 @@ void CSystemMediaControls::OnUpdate()
 	}
 	else
 	{
-		const int64_t ApplyStart = time_get_nanoseconds().count();
+		const CPerfTimer ApplyTimer(TrackPerf);
 		SetMainHasMedia(true);
-		static_cast<SPlainState &>(*pMainState) = SharedState;
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 		pMainState->m_AlbumArtGeneration = m_AlbumArtGeneration;
 		if(pGraphics)
 			ApplyAlbumArtUpdate(*pShared, AlbumArtUpdate, Winrt, pGraphics, Client(), m_AlbumArtGeneration);
 #endif
-		const double ApplyMs = (double)(time_get_nanoseconds().count() - ApplyStart) * 1000.0 / time_freq();
-		if(ApplyMs >= 20.0)
-			QmPerfLogStage("perf/system_media_controls", "apply_shared_state", ApplyMs, true);
+		LogSlowMediaStage("apply_shared_state", ApplyTimer);
 	}
-	{
-		const double OnUpdateTotalMs = (double)(time_get_nanoseconds().count() - EntryStart) * 1000.0 / time_freq();
-		if(OnUpdateTotalMs >= 20.0)
-			QmPerfLogStage("perf/system_media_controls", "onupdate_total", OnUpdateTotalMs, true);
-	}
+	LogSlowMediaStage("onupdate_total", EntryTimer);
 #endif
 }
 
@@ -2188,15 +2184,13 @@ int CSystemMediaControls::NeteaseSnapshotAgeSeconds() const
 	return m_LastNeteaseSnapshotMs < 0 ? -1 : (int)(std::max<int64_t>(0, MediaNowMs() - m_LastNeteaseSnapshotMs) / 1000);
 }
 
-bool CSystemMediaControls::GetNeteaseSnapshot(QmNeteaseHook::SSnapshotV5 &Snapshot) const
+const CSystemMediaControls::SPlayback *CSystemMediaControls::Playback() const
 {
-	if(!m_HasNeteaseSnapshot)
-	{
-		Snapshot = {};
-		return false;
-	}
-	Snapshot = m_NeteaseSnapshot;
-	return true;
+#if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
+	return ActiveState();
+#else
+	return nullptr;
+#endif
 }
 
 void CSystemMediaControls::SubmitCommand(CQmMediaCommandQueue::ECommand Command) noexcept
@@ -2257,7 +2251,7 @@ void CSystemMediaControls::SetVolume(uint64_t Generation, float Volume)
 	auto *pShared = pRuntime->m_pShared.get();
 	{
 		const std::scoped_lock Lock(pShared->m_Mutex);
-		if(!pShared->m_HasMedia || !pShared->m_State.m_CanSetVolume || pShared->m_State.m_VolumeGeneration != Generation)
+		if(!pShared->m_Playback.AcceptsVolume(Generation))
 			return;
 		pShared->m_PendingVolume.Set(Generation, Volume);
 	}

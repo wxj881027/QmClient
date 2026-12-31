@@ -45,6 +45,8 @@ void CQmIslandMessages::Post(QmIslandMessages::EKind Kind, int Number, const cha
 
 const QmIslandMessages::SMessage &CQmIslandMessages::Current()
 {
+	if(const auto *pIdle = m_Slot.IdleMessage())
+		return *pIdle;
 	return m_Slot.Current(Options(), time_get(), time_freq());
 }
 
@@ -61,15 +63,16 @@ void CQmIslandMessages::OnShutdown()
 
 void CQmIslandMessages::OnUpdate()
 {
-	const auto Settings = Options();
-	const int64_t Now = time_get();
-	m_Slot.Current(Settings, Now, time_freq());
 	if(!g_Config.m_QmHudIslandQq || !g_Config.m_QmHudIslandEnabled)
 	{
+		Current();
 		m_Qq.Stop();
 		return;
 	}
 
+	const auto Settings = Options();
+	const int64_t Now = time_get();
+	m_Slot.Current(Settings, Now, time_freq());
 	QmIslandMessages::SQqPreview Message;
 	if(m_Qq.Update(*Engine(), Settings.m_Qq, Settings.m_Streamer, Now, Message))
 		m_Slot.Post(Settings, QmIslandMessages::EKind::QQ, Now, 0, Message.m_aText);
@@ -77,35 +80,32 @@ void CQmIslandMessages::OnUpdate()
 
 void CQmIslandMessages::OnNewSnapshot()
 {
+	if(!g_Config.m_QmNotifyWhenLast && m_Slot.IdleMessage())
+		return;
 	const auto Settings = Options();
 	const auto &Snap = GameClient()->m_Snap;
 	const int Local = Snap.m_LocalClientId;
 	const bool Playing = Settings.m_Last &&
 			     Local >= 0 && Local < MAX_CLIENTS && Snap.m_pLocalCharacter && Snap.m_pGameInfoObj &&
-			     !(Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER) && !Snap.m_SpecInfo.m_Active &&
-			     Snap.m_apPlayerInfos[Local] && Snap.m_apPlayerInfos[Local]->m_Team != TEAM_SPECTATORS;
+			     !(Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER) && !Snap.m_SpecInfo.m_Active;
 
-	int TeamSize = 0;
-	int Frozen = 0;
-	bool LocalFrozen = false;
+	bool Last = false;
 	if(Playing)
 	{
 		const int Team = GameClient()->m_Teams.Team(Local);
-		for(int i = 0; i < MAX_CLIENTS; ++i)
-		{
-			if(!Snap.m_apPlayerInfos[i] || Snap.m_apPlayerInfos[i]->m_Team == TEAM_SPECTATORS ||
-				GameClient()->m_Teams.Team(i) != Team)
-				continue;
-			++TeamSize;
+		const auto InTeam = [&](int i) {
+			return Snap.m_apPlayerInfos[i] && Snap.m_apPlayerInfos[i]->m_Team != TEAM_SPECTATORS &&
+			       GameClient()->m_Teams.Team(i) == Team;
+		};
+		const auto IsFrozen = [&](int i) {
 			const auto &Player = GameClient()->m_aClients[i];
-			if(QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen))
-			{
-				++Frozen;
-				LocalFrozen |= i == Local;
-			}
-		}
+			return QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen);
+		};
+		const auto &Scene = GameClient()->Scene();
+		const auto &Players = Scene.HasRelations() ? Scene.Players() : CClientScene::CIds::All();
+		Last = QmIslandMessages::IsLastPlayer(Local, Players.Members(), InTeam, IsFrozen);
 	}
 	// 只在状态边沿提示。计时结束、被其他消息覆盖都不能让同一轮再次弹出。
-	if(m_Slot.ObserveLast(Settings, QmIslandMessages::IsLastPlayer(Playing, LocalFrozen, TeamSize, Frozen), time_get()))
+	if(m_Slot.ObserveLast(Settings, Last, time_get()))
 		m_Qq.SkipOlderNotifications();
 }

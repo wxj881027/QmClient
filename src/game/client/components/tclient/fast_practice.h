@@ -16,16 +16,18 @@
 #include <game/client/components/qmclient/practice_hook_input.h>
 #include <game/client/components/qmclient/practice_input_lock.h>
 #include <game/client/components/qmclient/practice_predict_plan.h>
+#include <game/client/components/qmclient/practice_projectile_impacts.h>
 #include <game/client/components/qmclient/practice_recorder.h>
 #include <game/client/components/qmclient/practice_rescue.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/client/prediction/render_frame.h>
 #include <game/gamecore.h>
 
 #include <array>
 #include <string>
 #include <vector>
 
-class CFastPractice : public CComponent
+class CFastPractice : public COnDemandComponent
 {
 public:
 	int Sizeof() const override { return sizeof(*this); }
@@ -49,7 +51,9 @@ public:
 	void PausePracticeRecording();
 	void StopPracticeRecording();
 
-	void PrepareInputForSend(int *pData, int Size, bool Dummy);
+	CPracticeInputLock::SActionSample BeginActionSample(int Slot, CNetObj_PlayerInput &Physical, bool AutomaticHammer);
+	bool SuppressingActions(int Slot) const { return m_InputLock.Suppressing(Slot); }
+	void PreviewActions(int Slot, CNetObj_PlayerInput &Input) const { m_InputLock.Preview(Slot, Input); }
 	int SnapServerInput(int *pData, bool Dummy, bool Force);
 	bool UpdateLocalPrediction();
 	int PracticeTick() const { return m_PracticeBaseWorld.GameTick(); }
@@ -61,7 +65,15 @@ public:
 	// 快速练习内部旁观态：只看客户端本地开关，不再从服务器 snapshot 反推。
 	bool IsLocalPracticeSpectating() const { return m_Enabled && m_LocalSpec; }
 	void InvalidateBufferedInputState();
+	void OnDummyDisconnect();
 	bool IsPracticeParticipant(int ClientId) const;
+	// 使用与 IsPracticeParticipant 相同的连接绑定，不从当前视角或上一份分支世界反推。
+	std::array<int, 2> ParticipantIds() const
+	{
+		if(!m_Enabled)
+			return {-1, -1};
+		return {m_EnableLocalClientId, m_EnableDummyClientId};
+	}
 	// /spec 落地静止后服务器把角色移出世界，只保留 x_spec 轮廓；分支世界同样
 	// 停止 tick 并隐藏正身，避免渲染成还站在地图里。
 	bool IsPracticeCharacterHidden(int ClientId) const;
@@ -82,20 +94,6 @@ public:
 	// 本次练习会话的累计用时（百分之一秒）：只累计分支世界真正推进的 tick，
 	// 进入练习起算，/r、传送、重开、死亡回退都不清零。
 	int64_t PracticeRunCentiseconds() const;
-	struct SPracticeTileFeedbackDecision
-	{
-		bool m_RecordDeath = false;
-		bool m_PlayDeathFeedback = false;
-	};
-	// 传送 tile 不产生任何命令记录：服务器只把斜杠传送写进 m_LastTeleTee，
-	// 地图传送对 /lasttp 与 /back 都是透明的。
-	static SPracticeTileFeedbackDecision EvaluatePracticeTileFeedback(bool WasInDeath, bool IsInDeath)
-	{
-		SPracticeTileFeedbackDecision Decision;
-		Decision.m_RecordDeath = IsInDeath && !WasInDeath;
-		Decision.m_PlayDeathFeedback = Decision.m_RecordDeath;
-		return Decision;
-	}
 	void OnReset() override;
 	void OnMapLoad() override;
 	void OnStateChange(int NewState, int OldState) override;
@@ -189,24 +187,12 @@ private:
 	// 练习分支的位置上，而不是被换回服务器世界里的 tee。
 	bool m_HasPendingLocalTee = false;
 	SQmPracticeSavedTee m_PendingLocalTee;
-	// client id 改变时旧分支的 solo 不能按新 id 找到；重绑时先把状态寄存，
-	// 等 InitPracticeWorld 建出新参与者后再写回。
-	bool m_HasPendingLocalSolo = false;
-	bool m_PendingLocalSolo = false;
-	bool m_HasPendingDummySolo = false;
-	bool m_PendingDummySolo = false;
 	CPracticeRecorder m_Recorder;
-	bool m_SuppressFireOnNextPredictTick = false;
-	int m_InputSuppressTicks = 0;
 	// 分支世界已经创建并消费过预测事件的最高 tick。重新 fork 会重算一段已播过的
 	// tick，屏障让这些 tick 不再创建开火声/特效，避免同一次射击播两遍。
 	int m_EventBarrierTick = -1;
 	// 角色/输入解析瞬态失败的连续 tick 数；服务器重进、分身重连期间不立刻退出。
 	int m_TransientFailureTicks = 0;
-	int m_LastResolvedLocalClientId = -1;
-	int m_LastResolvedDummyClientId = -1;
-	int m_LastResolvedLocalInputConn = -1;
-	int m_LastResolvedDummyInputConn = -1;
 	CPracticeInputLock m_InputLock;
 	std::array<SPracticeInputFilterState, NUM_DUMMIES> m_aPracticeInputFilterStates{};
 
@@ -215,43 +201,21 @@ private:
 	SAnchorData m_MainAnchor;
 	SAnchorData m_DummyAnchor;
 	// 旁观时预测循环停摆，镜头/渲染仍要按预测 tick 插值。这里存的是分支世界
-	// 每 tick 推进前的核心，槽位 0 本体、1 分身；每次推进前覆盖。
-	CCharacterCore m_aPracticePrevCore[NUM_DUMMIES];
+	// 每 tick 推进前的插值起点，槽位 0 本体、1 分身；每次推进前覆盖。
+	SPreviousPrediction m_aPracticePrevCore[NUM_DUMMIES];
 	int m_aPracticePrevCoreTick[NUM_DUMMIES] = {};
 	bool m_aPracticePrevCoreValid[NUM_DUMMIES] = {};
 	std::array<int, MAX_CLIENTS> m_aLastAttackTick{};
 	std::array<SPracticeCommandState, MAX_CLIENTS> m_aPracticeCommandState{};
 
+	CPracticeProjectileImpacts m_ProjectileImpacts;
 	CGameWorld m_PracticeBaseWorld;
 	// 启用练习那一刻的分支世界。主世界持续推进，之后无法再从 m_GameWorld 取回这一刻的
 	// 机关、移动方块与开关状态，所以“重开练习”只能回到这里的深拷贝。
 	CGameWorld m_PracticeStartWorld;
-	bool m_HasPracticeStartSnapshot = false;
-
-	// 分支世界里的机关炮（地图实体层的 ENTITY_PLASMA*）。服务器由 CGun 驱动，
-	// 客户端预测世界没有这套实体，练习世界必须自己复刻发射逻辑。
-	struct SPracticeGun
-	{
-		vec2 m_Pos = vec2(0.0f, 0.0f);
-		vec2 m_Core = vec2(0.0f, 0.0f);
-		bool m_Freeze = false;
-		bool m_Explosive = false;
-		int m_Layer = 0;
-		int m_Number = 0;
-		int m_EvalTick = 0;
-		int m_aLastFireTeam[MAX_CLIENTS] = {};
-		int m_aLastFireSolo[MAX_CLIENTS] = {};
-	};
-
-	std::vector<SPracticeGun> m_vPracticeGuns;
-	// 入口快照中的机关炮状态。世界树不含机关炮，/restart 必须单独恢复，
-	// 否则移动炮位会停在重开前的位置继续开火。
-	std::vector<SPracticeGun> m_PracticeStartGuns;
-	bool m_PracticeGunsLoaded = false;
-	int m_NextPracticePlasmaId = 100000;
-	void LoadPracticeGuns();
-	void TickPracticeGuns(CGameWorld &World, int Tick);
-	void FirePracticeGun(CGameWorld &World, SPracticeGun &Gun, int Tick);
+	// 分支与入口快照成对建立。重绑期间旧世界保留最后一次成功的连接槽，断开时摘掉相应槽。
+	bool m_PracticeBranchLive = false;
+	SPracticeGunParticipants m_BranchParticipants;
 
 	static void ConFastPracticeToggle(IConsole::IResult *pResult, void *pUserData);
 	// 控制页可绑定的"重开练习世界"按键：不设默认键，只提供命令。
@@ -269,11 +233,11 @@ private:
 
 	void ResetPracticeState();
 	void ResetCommandState();
-	void SyncPracticeWorldConfig();
+	void SyncPracticeWorldConfig(CGameWorld &World);
 	// 分支世界必须自洽：主世界只按客户端预测开关创建拾取物与激光类实体，
 	// 快照又只覆盖镜头附近。这里直接从地图图层重建整张地图的拾取物、门与
-	// 拖拉，机关炮由 m_vPracticeGuns 单独模拟。
-	void LoadPracticeMapMechanisms(CGameWorld &World);
+	// 拖拉和机关炮，统一由分支世界推进。
+	void LoadPracticeMapMechanisms(CGameWorld &World, int &NextEntityId);
 	// fork 前清掉从主世界复制过来的同类实体，避免与地图重建的机制重复生效。
 	void ResetPracticeMapEntities(CGameWorld &World);
 	int m_NextPracticeMapEntityId = 500000;
@@ -286,7 +250,6 @@ private:
 	bool IsBranchTeamSpectating() const;
 	void ToggleLocalPracticeSpectating();
 	bool ShiftPracticeWorldTicks(int64_t TickDelta);
-	static bool ShiftPracticeGunTicks(std::vector<SPracticeGun> &vGuns, int64_t TickDelta, QmTickShift::EMode Mode);
 	// 旁观时直接推进分支世界，不经过主世界预测。SPEC 模式不喂新输入，
 	// 角色按旁观前输入继续物理，落地静止后隐藏；TEAM 模式沿用中性输入。
 	void TickPracticeWorldDuringSpectate();
@@ -300,20 +263,10 @@ private:
 	void CaptureAnchorsFromSnapshot();
 	void CaptureAnchorFromSnapshot(int ClientId, SAnchorData &Anchor);
 	bool ApplyAnchorToCharacter(CGameWorld &World, const SAnchorData &Anchor) const;
-	bool InitPracticeWorld();
+	bool InitPracticeWorld(bool KeepShots = true);
 	void PrunePracticeWorld(CGameWorld &World) const;
 	// solo 区里客户端世界不收非碰撞角色，分支世界按快照补建缺失的本体/分身。
-	bool EnsurePracticeParticipants();
-	// 分支世界当前是否装着一条活着的练习时间线。旁观、分身断开、重绑都会把
-	// m_PracticeWorldInitialized 置 false 等待重建，但那时 base 世界里的开关状态
-	// 仍然是有效的；fork 失败后 base 被服务器世界覆盖，这里才置 false。
-	// 捕获开关状态看它，不能看 m_PracticeWorldInitialized。
-	bool m_PracticeBranchLive = false;
-	// 重新 fork 前暂存的开关状态与当时的分支 tick，fork 后由 QmCarryPracticeSwitchers
-	// 按 tick 差接回，/setswitch 的改动不因分身接入/断开、旁观返回而丢失。
-	bool m_HasCarriedSwitchers = false;
-	int m_CarriedSwitchersTick = 0;
-	std::vector<SSwitchers> m_CarriedSwitchers;
+	void EnsurePracticeParticipants(CGameWorld &World);
 	// 练习线路录制：Rank 1 是另一个平行时空，只能看；这里录的是我们自己这条
 	// 分叉时空里的 Tee（本体 + 分身多轨），连同世界里发生的交互事件一起存，
 	// 回放时走 Rank 1 同款 demo 式查看模式，而不是普通跟跑影子。
@@ -352,7 +305,7 @@ public:
 	// 分支世界的开关状态是这条时间线的权威。渲染、HUD、命中盒和录制都读这一份；
 	// 服务器快照只写服务器世界，不会覆盖练习里的 /setswitch 结果。
 	// 未启用或世界未建好时返回 nullptr，调用方回落到服务器世界。
-	std::vector<SSwitchers> *PracticeSwitchers();
+	const std::vector<SSwitchers> *PracticeSwitchers();
 	int PracticeSwitchTeam() const;
 	// 练习参与者（本体/分身）的冻结状态来自分支世界：解冻进度条与 HUD 读它，
 	// 服务器快照里的 FreezeEnd 属于另一条世界线。返回 false 表示该 client
@@ -363,9 +316,9 @@ public:
 	// 分支世界里重建的静态激光。网络裁剪外的服务器快照没有它们，
 	// 渲染层必须自己遍历这棵树，才能让画面与分支碰撞一致。
 	CGameWorld *PracticeLightWorld();
-	// 旁观时分支角色上一 tick 的核心；预测循环停摆后供镜头与 Tee 渲染插值。
+	// 旁观时分支角色上一 tick 的运动与武器；预测循环停摆后供镜头与 Tee 渲染插值。
 	// 返回 nullptr 表示该 client 不是参与者或上一 tick 快照不可用。
-	const CCharacterCore *ResolvePracticePreviousCore(int ClientId) const;
+	const SPreviousPrediction *ResolvePracticePreviousCore(int ClientId) const;
 
 private:
 	// 服务器重进会换 client id，重新 fork 前必须把参与者 id 换成本次连接的实际 id。
@@ -381,7 +334,7 @@ private:
 	void ReleaseBufferedActionInputState(EInputWorld World = EInputWorld::PRACTICE);
 	void CapturePracticeInputFilterStates(bool PreserveHeldHook = false);
 	void PreserveCurrentPracticeInputFilterStates();
-	void FilterPracticeInput(CNetObj_PlayerInput &Input, int InputConn, bool Commit);
+	void FilterPracticeInput(CNetObj_PlayerInput &Input, int Slot, bool Commit);
 
 	void EchoPractice(const char *pFormat, ...) const;
 	static bool ParseCommandArgs(const char *pLine, std::vector<std::string> &vArgs);
@@ -409,7 +362,7 @@ private:
 	bool PublishPracticeWorldSnapshot(CGameWorld &World, int LocalClientId, int DummyClientId);
 	void PublishPracticeWorldState();
 	// 两条预测循环共用的预测状态发布。主循环追赶真实 tick，视觉循环外推快速输入，
-	// 两者必须写出同一套 m_PrevPredictedWorld / m_PredictedChar / m_aClients 状态，
+	// 两者必须写出同一套 m_PreviousPrediction / m_PredictedChar / m_aClients 状态，
 	// 否则镜头插值、分身预测和位置回查会在两条循环之间跳变。
 	bool PublishPracticePredictionBeforeStep(CGameWorld &World, const SPracticePredictTickPlan &Plan, int Tick, bool CopyWorldToPredicted, int LocalClientId);
 	void PublishPracticePredictionAfterStep(CGameWorld &World, const SPracticePredictTickPlan &Plan, int Tick, int LocalClientId);

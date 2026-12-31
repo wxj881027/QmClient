@@ -1,9 +1,89 @@
 #include <engine/client/backend/metal/metal_types.h>
+#include <engine/gfx/frame_stream.h>
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <limits>
+#include <vector>
+
+TEST(MetalTypes, QuadPacketsKeepOnlyReferencedInstances)
+{
+	EXPECT_EQ(MetalQuadPacketBytes(0, false), 0u);
+	EXPECT_EQ(MetalQuadPacketBytes(0, true), 0u);
+	EXPECT_EQ(MetalQuadPacketBytes(1, false), 112u);
+	EXPECT_EQ(MetalQuadPacketBytes(257, true), 112u);
+	EXPECT_EQ(MetalQuadPacketBytes(257, false), 80u + 257u * 32u);
+	EXPECT_EQ(MetalQuadPacketBytes(std::numeric_limits<size_t>::max(), false), 0u);
+}
+
+TEST(MetalTypes, SpritePacketsGrowWithActualPoseAndColorCount)
+{
+	EXPECT_EQ(MetalSpritePacketBytes(0, true), 0u);
+	EXPECT_EQ(MetalSpritePacketBytes(1, false), 112u);
+	EXPECT_EQ(MetalSpritePacketBytes(1, true), 128u);
+	EXPECT_EQ(MetalSpritePacketBytes(257, false), 96u + 257u * 16u);
+	EXPECT_EQ(MetalSpritePacketBytes(257, true), 96u + 257u * 32u);
+	EXPECT_EQ(MetalSpritePacketBytes(std::numeric_limits<uint32_t>::max(), true), 0u);
+	EXPECT_EQ(MetalSpritePacketBytes(std::numeric_limits<size_t>::max(), false), 0u);
+}
+
+TEST(MetalTypes, FilterPlaneKeepsTheSameTexelRowsAcrossPasses)
+{
+	const auto &Plane = gs_MetalFilterPlane;
+	const auto &Mvp = Plane.m_Uniforms.m_MVP.m_v;
+	const float aExpectedUv[][2] = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+	for(size_t i = 0; i < Plane.m_aVertices.size(); ++i)
+	{
+		const auto &V = Plane.m_aVertices[i];
+		const float X = Mvp[0] * V.m_X + Mvp[4] * V.m_Y + Mvp[12];
+		const float Y = Mvp[1] * V.m_X + Mvp[5] * V.m_Y + Mvp[13];
+		EXPECT_EQ((X + 1.f) * 0.5f, V.m_U);
+		EXPECT_EQ((1.f - Y) * 0.5f, V.m_V);
+		EXPECT_EQ(V.m_U, aExpectedUv[i][0]);
+		EXPECT_EQ(V.m_V, aExpectedUv[i][1]);
+		EXPECT_EQ(V.m_Color, 0xffffffffu);
+		EXPECT_EQ(Plane.m_Uniforms.m_Color.m_v[i], 1.f);
+	}
+	EXPECT_EQ(Mvp[15], 1.f);
+	EXPECT_EQ(offsetof(SMetalFilterPlane, m_Uniforms) % 256, 0u);
+}
+
+TEST(MetalTypes, FilterPassPreservesTheLastTwoTapsAlongsideThePassNumber)
+{
+	const std::array<float, 11> Weights = {1.f, 0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f, 0.3f, 0.2f, 0.1f, 0.01f};
+	const auto Data = MetalFilterUniforms(0.f, 1.f / 1081.f, 10, 0, 1, Weights);
+	EXPECT_EQ(Data.m_TexelOffsetRadius.m_v[0], 0.f);
+	EXPECT_EQ(Data.m_TexelOffsetRadius.m_v[1], 1.f / 1081.f);
+	EXPECT_EQ(Data.m_TexelOffsetRadius.m_v[2], 10.f);
+	EXPECT_EQ(Data.m_TexelOffsetRadius.m_v[3], 0.f);
+	EXPECT_EQ(Data.m_Weights0.m_v[0], 1.f);
+	EXPECT_EQ(Data.m_Weights0.m_v[3], 0.7f);
+	EXPECT_EQ(Data.m_Weights1.m_v[0], 0.6f);
+	EXPECT_EQ(Data.m_Weights1.m_v[3], 0.3f);
+	EXPECT_EQ(Data.m_Weights2.m_v[0], 0.2f);
+	EXPECT_EQ(Data.m_Weights2.m_v[1], 0.1f);
+	EXPECT_EQ(Data.m_Weights2.m_v[2], 0.01f);
+	EXPECT_EQ(Data.m_Weights2.m_v[3], 1.f);
+}
+
+TEST(MetalTypes, StreamLayoutReservesOneContiguousDrawWithOptionalFragmentData)
+{
+	SMetalStreamLayout Layout{};
+	ASSERT_TRUE(MetalStreamLayout(80, 0, Layout));
+	EXPECT_EQ(Layout.m_Uniform, 256u);
+	EXPECT_EQ(Layout.m_Bytes, 256 + sizeof(SMetalUniforms));
+	ASSERT_TRUE(MetalStreamLayout(512, 33, Layout));
+	EXPECT_EQ(Layout.m_Uniform, 512u);
+	EXPECT_EQ(Layout.m_Params, 768u);
+	EXPECT_EQ(Layout.m_Bytes, 801u);
+	ASSERT_TRUE(MetalStreamLayout(4194305, 64, Layout));
+	EXPECT_EQ(Layout.m_Bytes, 4194304u + 512 + 64);
+	EXPECT_FALSE(MetalStreamLayout(std::numeric_limits<size_t>::max(), 1, Layout));
+	EXPECT_FALSE(MetalStreamLayout(4, std::numeric_limits<size_t>::max(), Layout));
+	EXPECT_FALSE(MetalStreamLayout(std::numeric_limits<size_t>::max() - 255, 16, Layout));
+}
 
 TEST(MetalTypes, UniformsMatchTheMSLBufferLayout)
 {
@@ -20,13 +100,17 @@ TEST(MetalTypes, UniformsMatchTheMSLBufferLayout)
 	EXPECT_EQ(offsetof(SMetalTextUniforms, m_Params), 96U);
 	EXPECT_EQ(sizeof(SMetalTileUniforms), 96U);
 	EXPECT_EQ(offsetof(SMetalTileUniforms, m_Transform), 80U);
-	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_QuadOffset), 64U + METAL_MAX_QUADS * 32U);
-	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_Dither), 64U + METAL_MAX_QUADS * 32U + 4U);
+	EXPECT_EQ(sizeof(SMetalQuadUniforms), 80U);
+	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_QuadOffset), 64U);
+	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_Dither), 68U);
+	EXPECT_EQ(sizeof(SMetalQuadInfo), 32U);
+	EXPECT_EQ(offsetof(SMetalQuadInfo, m_OffsetsRotation), 16U);
 	EXPECT_EQ(sizeof(SMetalQuadContainerUniforms), 96U);
 	EXPECT_EQ(offsetof(SMetalQuadContainerUniforms, m_CenterRotation), 64U);
 	EXPECT_EQ(offsetof(SMetalQuadContainerUniforms, m_VertexColor), 80U);
-	EXPECT_EQ(sizeof(SMetalSpriteMultipleUniforms), 64U + 16U + 16U + METAL_MAX_SPRITES * 16U);
-	EXPECT_EQ(offsetof(SMetalSpriteMultipleUniforms, m_aRenderInfo), 96U);
+	EXPECT_EQ(sizeof(SMetalSpriteMultipleUniforms), 96U);
+	EXPECT_EQ(offsetof(SMetalSpriteMultipleUniforms, m_Center), 64U);
+	EXPECT_EQ(offsetof(SMetalSpriteMultipleUniforms, m_VertexColor), 80U);
 }
 
 TEST(MetalTypes, ComputesRgbaAndTextLayouts)
@@ -82,6 +166,90 @@ TEST(MetalTypes, MipTotalOverflowClearsPartialLayout)
 	EXPECT_EQ(Layout.m_RowBytes, 0U);
 	EXPECT_EQ(Layout.m_DataBytes, 0U);
 	EXPECT_EQ(Layout.m_MipLevels, 0U);
+}
+
+TEST(MetalBufferUsers, OnlyTheLastMatchingFrameReturnsTheBuffer)
+{
+	struct SFrame
+	{
+		uint64_t m_FrameId;
+	};
+	const std::array<SFrame, 3> aFrames{{{17}, {21}, {12}}};
+	auto Users = SMetalBufferUsers::Capture(std::array<uint64_t, 3>{17, 14, 12}, aFrames);
+	ASSERT_TRUE(Users);
+	EXPECT_FALSE(Users.Retire(1));
+	EXPECT_FALSE(Users.Retire(2));
+	EXPECT_FALSE(Users.Retire(2));
+	EXPECT_TRUE(Users.Retire(0));
+	EXPECT_FALSE(Users);
+	EXPECT_FALSE(Users.Retire(0));
+	EXPECT_FALSE(SMetalBufferUsers::Capture(std::array<uint64_t, 3>{0, 14, 0}, aFrames));
+}
+
+TEST(MetalBufferUsers, PartialUpdatesPreserveBothNeighborsAndTheEntireOriginalVersion)
+{
+	const std::array<uint8_t, 7> aPrevious{1, 2, 3, 4, 5, 6, 7};
+	const uint8_t aPatch[] = {8, 9};
+	std::array<uint8_t, 7> aNext{};
+	MetalWriteSharedBuffer(aNext.data(), aPrevious.data(), aNext.size(), 3, aPatch, sizeof(aPatch));
+	EXPECT_EQ(aPrevious, (std::array<uint8_t, 7>{1, 2, 3, 4, 5, 6, 7}));
+	EXPECT_EQ(aNext, (std::array<uint8_t, 7>{1, 2, 3, 8, 9, 6, 7}));
+	MetalWriteSharedBuffer(aNext.data(), nullptr, aNext.size(), 1, nullptr, 2);
+	EXPECT_EQ(aNext, (std::array<uint8_t, 7>{1, 0, 0, 8, 9, 6, 7}));
+}
+
+TEST(MetalUpload, AtlasPixelsGoDirectlyToAlignedLayersWithoutOverwritingPadding)
+{
+	SMetalTextureUpload Upload;
+	ASSERT_TRUE(MetalTextureUpload(3, 2, EMetalTextureFormat::R8, true, Upload));
+	ASSERT_EQ(Upload.m_SourceBytes, 48u * 32u);
+	ASSERT_EQ(Upload.m_SourcePitch, 48u);
+	ASSERT_EQ(Upload.m_RowPitch, 256u);
+	ASSERT_EQ(Upload.m_LayerBytes, 512u);
+	ASSERT_EQ(Upload.m_Bytes, 512u * 256u);
+	EXPECT_FALSE(Upload.CanReadAtlas(48));
+	std::vector<uint8_t> vSource(Upload.m_SourceBytes), vPage(Upload.m_Bytes + 1, 0x7d);
+	for(size_t i = 0; i < vSource.size(); ++i)
+		vSource[i] = static_cast<uint8_t>(i % 251);
+	Upload.Write(vPage.data(), vSource.data());
+	for(size_t Layer = 0; Layer < 256; ++Layer)
+		for(size_t Row = 0; Row < 2; ++Row)
+		{
+			const size_t Source = (Layer / 16 * 2 + Row) * 48 + (Layer % 16) * 3;
+			const size_t Destination = Layer * 512 + Row * 256;
+			EXPECT_EQ(vPage[Destination], vSource[Source]);
+			EXPECT_EQ(vPage[Destination + 2], vSource[Source + 2]);
+			EXPECT_EQ(vPage[Destination + 3], 0x7d);
+		}
+	EXPECT_EQ(vPage.back(), 0x7d);
+}
+
+TEST(MetalUpload, AnAlignedAtlasCanServeBothTheImageAndItsLastArrayLayer)
+{
+	SMetalTextureUpload Image, Array;
+	ASSERT_TRUE(MetalTextureUpload(1024, 512, EMetalTextureFormat::RGBA8, false, Image));
+	ASSERT_TRUE(MetalTextureUpload(64, 32, EMetalTextureFormat::RGBA8, true, Array));
+	ASSERT_TRUE(Array.CanReadAtlas(Image.m_RowPitch));
+	EXPECT_FALSE(Image.CanReadAtlas(Image.m_RowPitch));
+	EXPECT_FALSE(Array.CanReadAtlas(Image.m_RowPitch + 256));
+	EXPECT_EQ(Array.SourceOffset(1), 256u);
+	EXPECT_EQ(Array.SourceOffset(16), 32u * 4096u);
+	EXPECT_EQ(Array.SourceOffset(255) + 31u * Image.m_RowPitch + Array.m_RowBytes, Image.m_Bytes);
+}
+
+TEST(MetalUpload, TightRowsAndInvalidDimensionsHaveNoHiddenStorage)
+{
+	SMetalTextureUpload Upload;
+	ASSERT_TRUE(MetalTextureUpload(64, 2, EMetalTextureFormat::RGBA8, false, Upload));
+	EXPECT_EQ(Upload.m_Bytes, 512u);
+	std::vector<uint8_t> vSource(512, 0x37), vPage(512, 0);
+	Upload.Write(vPage.data(), vSource.data());
+	EXPECT_EQ(vSource, vPage);
+	EXPECT_FALSE(MetalTextureUpload(0, 16, EMetalTextureFormat::RGBA8, true, Upload));
+	EXPECT_EQ(Upload.m_Bytes, 0u);
+	EXPECT_FALSE(MetalTextureUpload(std::numeric_limits<size_t>::max(), 1, EMetalTextureFormat::R8, false, Upload));
+	EXPECT_FALSE(MetalTextureUpload(1, std::numeric_limits<size_t>::max() / 256, EMetalTextureFormat::R8, true, Upload));
+	EXPECT_EQ(Upload.m_Bytes, 0u);
 }
 
 TEST(MetalTypes, ArrayTotalOverflowClearsDimensionsAndLayout)
@@ -167,12 +335,52 @@ TEST(MetalTypes, GaussianBlurUniformsUseFourAlignedFloat4s)
 	EXPECT_EQ(offsetof(SMetalGaussianBlurUniforms, m_Weights0), 16U);
 }
 
-TEST(MetalTypes, PrimitiveVertexCountsAreChecked)
+TEST(MetalTypes, BatchedRetirementIgnoresReusedFrameGenerations)
 {
-	size_t Count = 0;
-	EXPECT_TRUE(MetalPrimitiveVertexCount(EMetalPrimitiveType::QUADS, 3, Count));
-	EXPECT_EQ(Count, 12U);
-	EXPECT_TRUE(MetalPrimitiveVertexCount(EMetalPrimitiveType::LINES, 4, Count));
-	EXPECT_EQ(Count, 8U);
-	EXPECT_FALSE(MetalPrimitiveVertexCount(EMetalPrimitiveType::TRIANGLES, std::numeric_limits<size_t>::max(), Count));
+	struct SFrame
+	{
+		uint64_t m_FrameId;
+	};
+	const std::array<SFrame, 3> aFrames{{{8}, {9}, {10}}};
+	auto Users = SMetalBufferUsers::Capture(std::array<uint64_t, 3>{8, 9, 10}, aFrames);
+	const auto Partial = SMetalBufferUsers::Capture(std::array<uint64_t, 3>{8, 6, 10}, aFrames);
+	EXPECT_FALSE(Users.Retire(Partial));
+	EXPECT_FALSE(Users.Retire(Partial));
+	const auto Last = SMetalBufferUsers::Capture(std::array<uint64_t, 3>{0, 9, 0}, aFrames);
+	EXPECT_TRUE(Users.Retire(Last));
+	EXPECT_FALSE(Users.Retire(Last));
+}
+
+TEST(MetalTypes, ConsecutiveDrawsKeepUniformsAndFragmentDataAlignedInsideOnePage)
+{
+	using TStream = graphics_memory::CFrameStream<int>;
+	TStream Stream(1);
+	int Pages = 0;
+	size_t End = 0;
+	for(size_t Vertices : {80, 240, 256, 516})
+	{
+		for(size_t Params : {0, 64})
+		{
+			SMetalStreamLayout Layout;
+			ASSERT_TRUE(MetalStreamLayout(Vertices, Params, Layout));
+			size_t Start = 0;
+			const auto *pPage = Stream.Reserve(Layout.m_Bytes, 0, 256, Start, [&](int &Id, size_t) {
+				Id = ++Pages;
+				return true;
+			});
+			ASSERT_NE(pPage, nullptr);
+			EXPECT_EQ(*pPage, 1);
+			EXPECT_GE(Start, End);
+			EXPECT_EQ((Start + Layout.m_Uniform) % 256, 0u);
+			EXPECT_GE(Layout.m_Uniform, Vertices);
+			End = Start + Layout.m_Bytes;
+			EXPECT_LE(Start + Layout.m_Uniform + sizeof(SMetalUniforms), End);
+			if(Params)
+			{
+				EXPECT_EQ((Start + Layout.m_Params) % 256, 0u);
+				EXPECT_GE(Layout.m_Params, Layout.m_Uniform + sizeof(SMetalUniforms));
+				EXPECT_LE(Start + Layout.m_Params + Params, End);
+			}
+		}
+	}
 }

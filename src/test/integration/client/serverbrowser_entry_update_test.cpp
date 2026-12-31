@@ -48,6 +48,27 @@ TEST_F(ServerBrowserEntryUpdate, ReplyReplacesRemoteFieldsAndPreservesLocalIdent
 	EXPECT_STREQ(Fresh.m_aCommunityId, "remote");
 }
 
+TEST_F(ServerBrowserEntryUpdate, MultipleAddressesKeepLocalProtocolAndUseFirstEndpointForDistribution)
+{
+	auto Original = Server("Original", 8301);
+	Original.m_NumAddresses = 2;
+	ASSERT_EQ(net_addr_from_str(&Original.m_aAddresses[0], "[2001:db8::1]:8301"), 0);
+	Original.m_aAddresses[0].type |= NETTYPE_TW7;
+	ASSERT_EQ(net_addr_from_str(&Original.m_aAddresses[1], "127.0.0.1:8302"), 0);
+	ASSERT_TRUE(m_Browser.SetQmClientServerCounts({{"[2001:db8::1]:8301", 3}, {"127.0.0.1:8302", 5}}));
+	Publish({Original});
+	ASSERT_EQ(m_Browser.NumServers(), 1);
+	EXPECT_EQ(m_Browser.Get(0)->m_QmClientCount, 3);
+	auto Fresh = Server("Fresh", 9999);
+	str_copy(Fresh.m_aAddress, "127.0.0.1:9999");
+	CServerBrowserTestAccess::SetFirstInfo(m_Browser, Fresh);
+	EXPECT_STREQ(m_Browser.Get(0)->m_aAddress, "tw-0.7+udp://[2001:db8::1]:8301,127.0.0.1:8302");
+	ASSERT_TRUE(m_Browser.SetQmClientServerCounts({{"[2001:db8::1]:8301", 7}}));
+	EXPECT_EQ(m_Browser.Get(0)->m_QmClientCount, 7);
+	ASSERT_TRUE(m_Browser.SetQmClientServerCounts({{"127.0.0.1:8302", 8}}));
+	EXPECT_EQ(m_Browser.Get(0)->m_QmClientCount, 0);
+}
+
 TEST_F(ServerBrowserEntryUpdate, PointScoresKeepPlayersFirstAndBreakTiesByName)
 {
 	Publish({Server("Old", 8301)});

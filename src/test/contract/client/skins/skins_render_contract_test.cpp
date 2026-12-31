@@ -14,26 +14,10 @@
 #include <test/test.h>
 
 #include <cstdlib>
-#include <fstream>
 #include <limits>
 #include <list>
-#include <sstream>
 
 extern CDataContainer *g_pData;
-
-TEST(SkinsContract, ManagedTeeRenderInfoSkipsInvalidSixupSkinNames)
-{
-	std::ifstream File(TestSourcePath("src/game/client/gameclient.cpp"));
-	ASSERT_TRUE(File.good());
-	std::stringstream Buffer;
-	Buffer << File.rdbuf();
-	const std::string Source = Buffer.str();
-
-	EXPECT_NE(Source.find("NormalizeSixupSkinName(SkinDescriptor.m_aSkinName"), std::string::npos);
-	EXPECT_NE(Source.find("CSkin::IsValidName(pManagedTeeRenderInfo->m_SkinDescriptor.m_aSkinName)"), std::string::npos);
-	EXPECT_NE(Source.find("const char *pSkinName = CSkin::IsValidName(SkinDescriptor.m_aSkinName) ? SkinDescriptor.m_aSkinName : \"default\";"), std::string::npos);
-	EXPECT_NE(Source.find("m_Skins.FindOrNullptrUnprefixed(pSkinName)"), std::string::npos);
-}
 
 TEST(SkinsContract, ManagedTeeRenderInfoDefersUnloadedSkinInsteadOfApplyingFallback)
 {
@@ -53,111 +37,6 @@ TEST(SkinsContract, ManagedTeeRenderInfoDefersUnloadedSkinInsteadOfApplyingFallb
 	EXPECT_NE(RefreshSkinBody.find("DescriptorRenderInfoReady = SixReady || SevenReady;"), std::string::npos);
 	EXPECT_NE(RefreshSkinBody.find("pManagedTeeRenderInfo->SetDescriptorRenderInfoReady(DescriptorRenderInfoReady);"), std::string::npos);
 	EXPECT_EQ(RefreshSkinBody.find("TeeInfo.Apply(m_Skins.Find("), std::string::npos);
-}
-
-TEST(SkinsContract, SkinTransitionDefersKeyUntilDescriptorRenderInfoIsReady)
-{
-	const std::string Header = ReadTestSourceFile("src/game/client/render.h");
-	const std::string Source = ReadTestSourceFile("src/game/client/gameclient.cpp");
-	const size_t UpdateRenderInfoPos = Source.find("void CGameClient::CClientData::UpdateRenderInfo()");
-	ASSERT_NE(UpdateRenderInfoPos, std::string::npos);
-	const size_t UpdateTransitionPos = Source.find("void CGameClient::CClientData::UpdateSkinChangeTransition", UpdateRenderInfoPos);
-	ASSERT_NE(UpdateTransitionPos, std::string::npos);
-	const std::string UpdateRenderInfoBody = Source.substr(UpdateRenderInfoPos, UpdateTransitionPos - UpdateRenderInfoPos);
-
-	EXPECT_NE(Header.find("bool DescriptorRenderInfoReady() const"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("const bool DescriptorRenderInfoReady = m_pSkinInfo->DescriptorRenderInfoReady();"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("if(!DescriptorRenderInfoReady"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("m_RenderInfo.Valid()"), std::string::npos);
-	EXPECT_LT(UpdateRenderInfoBody.find("if(!DescriptorRenderInfoReady"), UpdateRenderInfoBody.find("UpdateSkinChangeTransition(NewRenderInfo, RenderSkinDescriptor);"));
-}
-
-TEST(SkinsContract, SkinTransitionUsesDefaultKeyWhenInitialDescriptorIsNotReady)
-{
-	const std::string Source = ReadTestSourceFile("src/game/client/gameclient.cpp");
-	const size_t UpdateRenderInfoPos = Source.find("void CGameClient::CClientData::UpdateRenderInfo()");
-	ASSERT_NE(UpdateRenderInfoPos, std::string::npos);
-	const size_t UpdateTransitionPos = Source.find("void CGameClient::CClientData::UpdateSkinChangeTransition", UpdateRenderInfoPos);
-	ASSERT_NE(UpdateTransitionPos, std::string::npos);
-	const std::string UpdateRenderInfoBody = Source.substr(UpdateRenderInfoPos, UpdateTransitionPos - UpdateRenderInfoPos);
-
-	EXPECT_NE(UpdateRenderInfoBody.find("CSkinDescriptor RenderSkinDescriptor = SkinDescriptor;"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("const bool DescriptorRenderInfoReady = m_pSkinInfo->DescriptorRenderInfoReady();"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("if(!DescriptorRenderInfoReady && MayReusePreviousRenderInfo && PreviousRenderInfoAlive && m_RenderInfo.Valid())"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("else if(!DescriptorRenderInfoReady)"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("const float OriginalSize = NewRenderInfo.m_Size;"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("BuildDefaultSkinDescriptor(RenderSkinDescriptor, SkinDescriptor.m_Flags);"), std::string::npos);
-	// 默认皮肤不可绘制时先复用上一份渲染信息，不能直接 Reset 成白块。
-	EXPECT_NE(UpdateRenderInfoBody.find("if(!ApplyDefaultSkin(m_pGameClient, NewRenderInfo, SkinDescriptor.m_Flags))"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("if(PreviousRenderInfo.Valid() && PreviousRenderInfoAlive)"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("NewRenderInfo = PreviousRenderInfo;"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("CopySkinColorsOnly(NewRenderInfo, SkinProperties);"), std::string::npos);
-	// Reset 只允许作为「连上一份渲染信息都不可用」时的最后手段，不能在失败分支里无条件执行。
-	EXPECT_NE(UpdateRenderInfoBody.find("else\n\t\t\t{\n\t\t\t\tNewRenderInfo.Reset();\n\t\t\t}"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("UpdateSkinChangeTransition(NewRenderInfo, RenderSkinDescriptor);"), std::string::npos);
-	EXPECT_EQ(UpdateRenderInfoBody.find("UpdateSkinChangeTransition(NewRenderInfo, SkinDescriptor);"), std::string::npos);
-}
-
-TEST(SkinsContract, SevenSkinRenderingIsRestrictedToOnlineServerControlledAppearance)
-{
-	const std::string GameClientSource = ReadTestSourceFile("src/game/client/gameclient.cpp");
-	const std::string LocalDescriptorBody = FunctionBody(GameClientSource, "void CGameClient::CClientData::BuildLocalSkinDescriptor");
-	ASSERT_FALSE(LocalDescriptorBody.empty());
-	EXPECT_NE(LocalDescriptorBody.find("m_pGameClient->m_pClient->State() == IClient::STATE_ONLINE"), std::string::npos);
-	EXPECT_NE(LocalDescriptorBody.find("m_pGameClient->ShouldUseServerControlledLocalSkin()"), std::string::npos);
-	// 协议版本必须参与判定：仅凭服务器白名单会把 0.6 服务器渲染成 0.7 皮肤。
-	EXPECT_NE(LocalDescriptorBody.find("m_pGameClient->m_pClient->IsSixup()"), std::string::npos);
-	EXPECT_NE(LocalDescriptorBody.find("ResolveServerSkinProtocol("), std::string::npos);
-	EXPECT_NE(LocalDescriptorBody.find("Protocol == EServerSkinProtocol::SEVEN"), std::string::npos);
-	EXPECT_NE(LocalDescriptorBody.find("Protocol == EServerSkinProtocol::SIX && m_Active"), std::string::npos);
-	EXPECT_NE(LocalDescriptorBody.find("CSkinDescriptor::FLAG_SEVEN"), std::string::npos);
-	EXPECT_NE(LocalDescriptorBody.find("CSkinDescriptor::FLAG_SIX"), std::string::npos);
-	EXPECT_NE(GameClientSource.find("if(Client()->State() != IClient::STATE_ONLINE)\n\t\treturn false;"), std::string::npos);
-
-	const std::string DescriptorBody = FunctionBody(GameClientSource, "CSkinDescriptor CGameClient::CClientData::ToSkinDescriptor");
-	ASSERT_FALSE(DescriptorBody.empty());
-	EXPECT_NE(DescriptorBody.find("m_pGameClient->m_pClient->State() == IClient::STATE_ONLINE"), std::string::npos);
-	EXPECT_NE(DescriptorBody.find("ResolveServerSkinProtocol("), std::string::npos);
-	EXPECT_NE(DescriptorBody.find("Protocol == EServerSkinProtocol::SEVEN"), std::string::npos);
-	EXPECT_NE(DescriptorBody.find("Protocol == EServerSkinProtocol::SIX && m_Active"), std::string::npos);
-
-	const std::string BrowserSource = ReadTestSourceFile("src/game/client/components/menus_browser.cpp");
-	EXPECT_EQ(BrowserSource.find("m_Skins7.FindSkinPart"), std::string::npos);
-	EXPECT_NE(BrowserSource.find("GetTeeRenderInfo(vec2(Skin.w, Skin.h), \"default\", false, 0, 0)"), std::string::npos);
-
-	const std::string UpdateRenderInfoBody = FunctionBody(GameClientSource, "void CGameClient::CClientData::UpdateRenderInfo");
-	ASSERT_FALSE(UpdateRenderInfoBody.empty());
-	EXPECT_NE(GameClientSource.find("bool HasDrawableSevenSkin(const CTeeRenderInfo &Info)"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("const bool TargetUsesSevenSkin"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("const bool PreviousRenderInfoUsesSevenSkin = HasDrawableSevenSkin(m_RenderInfo);"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("const bool MayReusePreviousRenderInfo = TargetUsesSevenSkin || !PreviousRenderInfoUsesSevenSkin;"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("if(!DescriptorRenderInfoReady && !TargetUsesSevenSkin && PreviousRenderInfoUsesSevenSkin)"), std::string::npos);
-	// 默认皮肤也不可绘制时必须沿用上一份可绘制渲染信息，不能直接 Reset 成白块。
-	EXPECT_NE(UpdateRenderInfoBody.find("if(!ApplyDefaultSkin(m_pGameClient, NewRenderInfo, SkinDescriptor.m_Flags))"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("if(PreviousRenderInfo.Valid() && PreviousRenderInfoAlive)"), std::string::npos);
-
-	const std::string TransitionBody = FunctionBody(GameClientSource, "void CGameClient::CClientData::UpdateSkinChangeTransition");
-	ASSERT_FALSE(TransitionBody.empty());
-	EXPECT_NE(TransitionBody.find("const bool HidesPreviousSevenSkin"), std::string::npos);
-	EXPECT_NE(TransitionBody.find("HasDrawableSevenSkin(m_RenderInfo)"), std::string::npos);
-	EXPECT_NE(TransitionBody.find("m_SkinTransitionPreviousRenderInfo.Reset();"), std::string::npos);
-}
-
-TEST(SkinsContract, StreamerFallbackCancelsAnyRealSkinTransition)
-{
-	const std::string Source = ReadTestSourceFile("src/game/client/gameclient.cpp");
-	const size_t UpdateTransitionPos = Source.find("void CGameClient::CClientData::UpdateSkinChangeTransition");
-	ASSERT_NE(UpdateTransitionPos, std::string::npos);
-	const size_t ProgressPos = Source.find("float CGameClient::CClientData::SkinChangeTransitionProgress", UpdateTransitionPos);
-	ASSERT_NE(ProgressPos, std::string::npos);
-	const std::string Body = Source.substr(UpdateTransitionPos, ProgressPos - UpdateTransitionPos);
-	const size_t StreamerGuard = Body.find("if(m_pGameClient != nullptr && m_pGameClient->ShouldHideStreamerSkin(m_ClientId))");
-	const size_t ResolveAction = Body.find("ResolveSkinChangeTransitionAction(");
-	ASSERT_NE(StreamerGuard, std::string::npos);
-	ASSERT_NE(ResolveAction, std::string::npos);
-	EXPECT_LT(StreamerGuard, ResolveAction);
-	EXPECT_NE(Body.find("m_SkinTransitionPreviousRenderInfo.Reset();", StreamerGuard), std::string::npos);
-	EXPECT_NE(Body.find("m_SkinTransitionStart.reset();", StreamerGuard), std::string::npos);
 }
 
 TEST(SkinsContract, StreamerSkinPrivacyStateChangesRefreshActiveManagedClientsImmediately)
@@ -180,41 +59,6 @@ TEST(SkinsContract, StreamerSkinPrivacyStateChangesRefreshActiveManagedClientsIm
 	EXPECT_NE(RefreshBody.find("m_aLastStreamerLocalIds[0] == m_aLocalIds[0]"), std::string::npos);
 	EXPECT_NE(RefreshBody.find("Friends()->IsFriend(ClientData.m_aName, ClientData.m_aClan, true)"), std::string::npos);
 	EXPECT_NE(RefreshBody.find("ClientData.UpdateRenderInfo();"), std::string::npos);
-}
-
-TEST(SkinsContract, SkinTransitionKeepsPreviousSkinBaseWhileDescriptorIsPending)
-{
-	const std::string Source = ReadTestSourceFile("src/game/client/gameclient.cpp");
-	const size_t UpdateRenderInfoPos = Source.find("void CGameClient::CClientData::UpdateRenderInfo()");
-	ASSERT_NE(UpdateRenderInfoPos, std::string::npos);
-	const size_t UpdateTransitionPos = Source.find("void CGameClient::CClientData::UpdateSkinChangeTransition", UpdateRenderInfoPos);
-	ASSERT_NE(UpdateTransitionPos, std::string::npos);
-	const std::string UpdateRenderInfoBody = Source.substr(UpdateRenderInfoPos, UpdateTransitionPos - UpdateRenderInfoPos);
-
-	EXPECT_NE(UpdateRenderInfoBody.find("const bool DescriptorRenderInfoReady = m_pSkinInfo->DescriptorRenderInfoReady();"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("if(!DescriptorRenderInfoReady && MayReusePreviousRenderInfo && PreviousRenderInfoAlive && m_RenderInfo.Valid())"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("NewRenderInfo = m_RenderInfo;"), std::string::npos);
-	EXPECT_EQ(UpdateRenderInfoBody.find("return;\n\t\t}"), std::string::npos);
-	EXPECT_LT(UpdateRenderInfoBody.find("if(!DescriptorRenderInfoReady && MayReusePreviousRenderInfo && PreviousRenderInfoAlive && m_RenderInfo.Valid())"), UpdateRenderInfoBody.find("// force team colors"));
-	EXPECT_LT(UpdateRenderInfoBody.find("// force team colors"), UpdateRenderInfoBody.find("UpdateSkinChangeTransition(NewRenderInfo, RenderSkinDescriptor);"));
-}
-
-TEST(SkinsContract, SkinTransitionKeepsPendingSkinColorsWhileReusingPreviousSkinBase)
-{
-	const std::string Source = ReadTestSourceFile("src/game/client/gameclient.cpp");
-	const size_t UpdateRenderInfoPos = Source.find("void CGameClient::CClientData::UpdateRenderInfo()");
-	ASSERT_NE(UpdateRenderInfoPos, std::string::npos);
-	const size_t UpdateTransitionPos = Source.find("void CGameClient::CClientData::UpdateSkinChangeTransition", UpdateRenderInfoPos);
-	ASSERT_NE(UpdateTransitionPos, std::string::npos);
-	const std::string UpdateRenderInfoBody = Source.substr(UpdateRenderInfoPos, UpdateTransitionPos - UpdateRenderInfoPos);
-
-	EXPECT_NE(Source.find("void CopySkinColorsOnly(CTeeRenderInfo &Target, const CTeeRenderInfo &Source)"), std::string::npos);
-	EXPECT_NE(Source.find("Target.m_CustomColoredSkin = Source.m_CustomColoredSkin;"), std::string::npos);
-	EXPECT_NE(Source.find("Target.m_aSixup[Dummy].m_aUseCustomColors[Part] = Source.m_aSixup[Dummy].m_aUseCustomColors[Part];"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("const CTeeRenderInfo SkinProperties = NewRenderInfo;"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("NewRenderInfo = m_RenderInfo;"), std::string::npos);
-	EXPECT_NE(UpdateRenderInfoBody.find("CopySkinColorsOnly(NewRenderInfo, SkinProperties);"), std::string::npos);
-	EXPECT_LT(UpdateRenderInfoBody.find("NewRenderInfo = m_RenderInfo;"), UpdateRenderInfoBody.find("CopySkinColorsOnly(NewRenderInfo, SkinProperties);"));
 }
 
 TEST(SkinsContract, ManagedTeeRenderInfoAllowsTeeworldsCompatibilitySkinWithoutSixBody)

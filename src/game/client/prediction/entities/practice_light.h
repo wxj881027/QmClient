@@ -11,13 +11,13 @@
 // 网络快照裁剪后客户端必须按同一套几何与开关规则继续模拟。
 class CPracticeLight : public CEntity
 {
+	friend class CGameWorld;
+	CPracticeLight &operator=(const CPracticeLight &) = default;
 	float m_Rotation;
 	vec2 m_To;
 	vec2 m_Core;
 	int m_EvalTick;
-	int m_Tick;
 
-	bool HitCharacter();
 	void Move();
 	void Step();
 
@@ -30,6 +30,8 @@ class CPracticeLight : public CEntity
 	bool m_PhaseOriginCaptured = false;
 
 public:
+	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_LIGHT;
+
 	int m_CurveLength = 0;
 	int m_LengthL = 0;
 	float m_AngularSpeed = 0.0f;

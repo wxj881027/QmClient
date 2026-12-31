@@ -5,12 +5,16 @@
 
 #include "game_ping.h"
 #include "graph.h"
+#include "input_ring.h"
+#include "input_timing.h"
 #include "link_probe.h"
 #include "map_download_file.h"
+#include "network_wait.h"
+#include "prediction_timeline.h"
 #include "qm_hang_diagnostics.h"
-#include "qm_input_margin.h"
+#include "qm_snapshot_lookup.h"
 #include "qm_timeout_disconnect.h"
-#include "smooth_time.h"
+#include "snapshot_assembly.h"
 
 #include <base/hash.h>
 #include <base/log.h>
@@ -58,6 +62,7 @@ class CQmPerfFileSwitchLogger;
 class CDemoEdit;
 class IDemoRecorder;
 class CMsgPacker;
+class CPacker;
 class CUnpacker;
 class IConfigManager;
 class IDiscord;
@@ -75,57 +80,6 @@ class ISteam;
 class INotifications;
 class IStorage;
 class IUpdater;
-
-// 输入快照已通过 CSnapshot::IsValid。只在录制改写期间隐藏容量不足的对象。
-class CDemoSnapshotWriteGuard
-{
-	struct SItemKey
-	{
-		int m_Index;
-		int m_Key;
-	};
-
-	CSnapshot &m_Snapshot;
-	SItemKey m_aHiddenItems[CSnapshot::MAX_ITEMS];
-	int m_NumHiddenItems = 0;
-
-public:
-	explicit CDemoSnapshotWriteGuard(CSnapshot &Snapshot) :
-		m_Snapshot(Snapshot)
-	{
-		// 旧服务器发送前四个字段，只有 SpectatorCount 是可选尾字段。
-		constexpr int CameraFieldsSize = offsetof(CNetObj_DDNetSpectatorInfo, m_SpectatorCount);
-		constexpr int ProjectileSize = sizeof(CNetObj_Projectile);
-		for(int Index = 0; Index < Snapshot.NumItems(); ++Index)
-		{
-			const int Size = Snapshot.GetItemSize(Index);
-			if(Size >= CameraFieldsSize && Size >= ProjectileSize)
-				continue;
-
-			const CSnapshotItem *pItem = Snapshot.GetItem(Index);
-			const int InternalType = pItem->InternalType();
-			const bool ShortProjectile = InternalType == NETOBJTYPE_PROJECTILE && Size < ProjectileSize;
-			const bool ShortSpectatorInfo = Size < CameraFieldsSize && InternalType >= CSnapshot::OFFSET_UUID_TYPE &&
-							Snapshot.GetItemType(Index) == NETOBJTYPE_DDNETSPECTATORINFO;
-			if(!ShortProjectile && !ShortSpectatorInfo)
-				continue;
-
-			m_aHiddenItems[m_NumHiddenItems++] = {Index, pItem->Key()};
-			Snapshot.InvalidateItem(Index);
-		}
-	}
-
-	CDemoSnapshotWriteGuard(const CDemoSnapshotWriteGuard &) = delete;
-
-	~CDemoSnapshotWriteGuard()
-	{
-		for(int i = 0; i < m_NumHiddenItems; ++i)
-		{
-			const SItemKey &Item = m_aHiddenItems[i];
-			const_cast<CSnapshotItem *>(m_Snapshot.GetItem(Item.m_Index))->m_TypeAndId = Item.m_Key;
-		}
-	}
-};
 
 #if defined(CONF_VIDEORECORDER)
 // 线程句柄由客户端主线程管理，后台只写入拼接结果。
@@ -220,6 +174,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	IEngineHttp *m_pHttp = nullptr;
 
 	CNetClient m_aNetClient[NUM_CONNS];
+	CNetClient::ETransition ConnectionTransition(int Conn) const;
 	CDemoPlayer m_DemoPlayer;
 	CDemoRecorder m_aDemoRecorders[RECORDER_MAX];
 	CDemoRecorder m_aDemoRecordersSixup[RECORDER_MAX];
@@ -239,7 +194,6 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool m_HaveGlobalTcpAddr = false;
 	NETADDR m_GlobalTcpAddr = NETADDR_ZEROED;
 
-	uint64_t m_aSnapshotParts[NUM_DUMMIES] = {0, 0};
 	int64_t m_LocalStartTime = 0;
 	int64_t m_GlobalStartTime = 0;
 
@@ -257,8 +211,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	QmHangDiagnostics::CWatchdog m_HangWatchdog{m_HangInfo};
 	char m_aHangDumpDir[IO_MAX_PATH_LENGTH] = "";
 	int m_NetworkPumpFirstConn = 0;
-	std::chrono::nanoseconds m_LoadingNetworkWindow{};
-	std::chrono::nanoseconds m_LoadingNetworkSpent{};
+	CNetworkWait m_NetworkWait;
 	CQmJoinWatchdog m_QmJoinWatchdog;
 
 	// 本进程内是否已经处理过图形致命错误：只处理一次，避免收口流程重入。
@@ -272,7 +225,6 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool m_WindowShown = false;
 	bool m_QuitRequestedWhileLoading = false;
 
-	int m_SnapCrcErrors = 0;
 	bool m_AutoScreenshotRecycle = false;
 	bool m_AutoStatScreenshotRecycle = false;
 	std::string m_AutoScreenshotCleanupPath;
@@ -280,8 +232,6 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool m_AutoCSVRecycle = false;
 	bool m_EditorActive = false;
 
-	int m_aAckGameTick[NUM_DUMMIES] = {-1, -1};
-	int m_aCurrentRecvTick[NUM_DUMMIES] = {0, 0};
 	int m_aRconAuthed[NUM_DUMMIES] = {0, 0};
 	char m_aRconUsername[64] = "";
 	char m_aRconPassword[sizeof(g_Config.m_SvRconPassword)] = "";
@@ -373,25 +323,20 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	std::shared_ptr<IHttpRequest> m_pDDNetInfoTask = nullptr;
 
 	// time
-	CSmoothTime m_aGameTime[NUM_DUMMIES];
-	CSmoothTime m_PredictedTime;
+	CPredictionTimeline m_Timeline;
 
-	// input
-	struct // TODO: handle input better
-	{
-		int m_aData[MAX_INPUT_SIZE]; // the input data
-		int m_Tick; // the tick that the input is for
-		int64_t m_PredictedTime; // prediction latency when we sent this input
-		int64_t m_PredictionMargin; // prediction margin when we sent this input
-		int64_t m_Time;
-	} m_aInputs[NUM_DUMMIES][200];
-
-	int m_aCurrentInput[NUM_DUMMIES] = {0, 0};
+	CInputRing<MAX_INPUT_SIZE> m_aInputs[NUM_DUMMIES];
 	bool m_LastDummy = false;
-	bool m_DummySendConnInfo = false;
+	enum class EDummyHandshake
+	{
+		IDLE,
+		SEND_INFO,
+		ENTER_SENT,
+	};
+	EDummyHandshake m_DummyHandshake = EDummyHandshake::IDLE;
 	bool m_DummyConnecting = false;
 	bool m_DummyConnected = false;
-	float m_LastDummyConnectTime = 0.0f;
+	double m_LastDummyConnectTime = 0.0;
 	bool m_DummyReconnectOnReload = false;
 	bool m_DummyDeactivateOnReconnect = false;
 #if defined(CONF_PLATFORM_IOS)
@@ -403,25 +348,24 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	CGraph m_aGametimeMarginGraphs[NUM_DUMMIES];
 	float m_aLastGameTimeMarginMs[NUM_DUMMIES] = {0.0f, 0.0f};
 
-	// the game snapshots are modifiable by the game
-	CSnapshotStorage m_aSnapshotStorage[NUM_DUMMIES];
-	CSnapshotStorage::CHolder *m_aapSnapshots[NUM_DUMMIES][NUM_SNAPSHOT_TYPES];
-
-	int m_aReceivedSnapshots[NUM_DUMMIES] = {0, 0};
-	SClientSnapshotStats m_aSnapshotStats[NUM_DUMMIES];
-	int64_t m_aLastSnapshotTime[NUM_DUMMIES] = {0, 0};
+	client_snapshot::CStream m_aSnapshotStreams[NUM_DUMMIES];
+	int m_PublishedSnapshotConn = -1;
+	uint64_t m_PublishedSnapshotGeneration = 0;
+	bool m_ReclaimSnapshots = false;
+	void ResetSnapshotStream(int Conn);
+	void ReclaimDetachedSnapshots();
+	void BeginDemoSnapshots();
 	CQmPerfSnapshotGap m_QmPerfSnapshotGap;
 	int m_QmPerfSnapshotGapConn = -1;
 	int64_t m_QmPerfFrameMaxPollGapNs = 0;
-	int m_aLastSnapshotTick[NUM_DUMMIES] = {-1, -1};
-	char m_aaSnapshotIncomingData[NUM_DUMMIES][CSnapshot::MAX_SIZE];
-	int m_aSnapshotIncomingDataSize[NUM_DUMMIES] = {0, 0};
 
 	CSnapshotStorage::CHolder m_aDemorecSnapshotHolders[NUM_SNAPSHOT_TYPES];
 	CSnapshotBuffer m_aaDemorecSnapshotData[NUM_SNAPSHOT_TYPES][2];
 
 	const CSnapshot *SnapshotForGame(int SnapId) const;
-	class CQmSnapshotLookup *m_pSnapshotLookup = nullptr;
+	const CQmSnapshotLookup &LookupForGame() const;
+	const CQmSnapshotLookup *m_pSnapshotLookup = nullptr;
+	CQmSnapshotLookup m_PoseLookup;
 	void PublishSourceSnapshot(bool DummySwapped);
 
 	CSnapshotDelta m_SnapshotDelta;
@@ -431,10 +375,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	std::deque<std::shared_ptr<CDemoEdit>> m_EditJobs;
 
 	std::chrono::nanoseconds m_PredictionMargin = std::chrono::milliseconds(10);
-	CQmInputMargin m_InputMargin;
-	int64_t m_AutoMarginLastSampleTime = 0;
-	float m_AutoMarginLatencyAverageMs = 0.0f;
-	float m_AutoMarginLatencyJitterMs = 0.0f;
+	CInputTiming m_InputTiming;
 
 	//
 	bool m_CanReceiveServerCapabilities = false;
@@ -519,8 +460,11 @@ private:
 	void StartMapDownload(const char *pMapUrl, int MapSize);
 	void PollMapLoad();
 	int MaxLatencyTicks() const;
+	int SendMsgImpl(int Conn, CMsgPacker *pMsg, int Flags, int64_t *pSentAt);
+	int SendPacked(int Conn, const CPacker &Pack, int Flags, int64_t *pSentAt, ENetSubmission Submission);
 	void ResetAutoPredictionMargin();
-	void UpdatePredictionMargin();
+	void PublishPredictionFrame(int64_t Now);
+	std::chrono::nanoseconds ChoosePredictionMargin(int Conn, int64_t Now, int64_t WithoutMargin, int64_t GameTime);
 	int PredictionMargin() const;
 	void StartHangWatchdog();
 	void StopHangWatchdog();
@@ -548,7 +492,6 @@ private:
 	double m_QmPerfUpdatePumpMs = 0.0;
 	double m_QmPerfUpdatePollMapLoadMs = 0.0;
 	double m_QmPerfUpdateRedundancyMs = 0.0;
-	double m_QmPerfUpdateResourcePrepareMs = 0.0;
 	double m_QmPerfUpdateGameClientMs = 0.0;
 	double m_QmPerfUpdateEditorMs = 0.0;
 	double m_QmPerfUpdateServerBrowserMs = 0.0;
@@ -562,7 +505,7 @@ private:
 
 	void UpdateNetStatsSnapshot() const;
 	void UpdateGamePing();
-	void UpdateUpstreamRedundancy();
+	void UpdateUpstreamRedundancy(bool MainDrained);
 
 	// Shared by RenderDebug and Qm monitoring.
 	mutable NETSTATS m_NetstatsPrev = {};
@@ -604,7 +547,7 @@ public:
 
 	void SendTClientInfo(int Conn);
 	void SendInfo(int Conn);
-	void SendEnterGame(int Conn);
+	bool SendEnterGame(int Conn);
 	void SendReady(int Conn);
 	void SendMapRequest();
 	void PollMapDownloadWriter();
@@ -624,10 +567,15 @@ public:
 
 	IGraphics::CTextureHandle GetDebugFont() const override { return m_DebugFont; }
 
-	void SendInput();
+	std::optional<int64_t> SendInputPacket(int Conn, int AckTick, int InputTick, std::span<const int> Payload);
+	void RequestSnapshot(int Conn);
+	void SendInput(const CPredictionTimeline::SFrame &Frame, bool RecoveryOnly = false);
 
 	// TODO: OPT: do this a lot smarter!
-	int *GetInput(int Tick, int IsDummy) const override;
+	const int *GetInput(int Tick, int IsDummy) const override;
+	uint64_t InputRevision(int IsDummy) const override;
+	SInputLink InputLinkAt(int Tick, int IsDummy) const override;
+	bool InputSubmitted(int Tick, int IsDummy) const override;
 	void GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const override;
 
 	const char *LatestVersion() const override;
@@ -662,7 +610,6 @@ public:
 	bool DummyAllowed() const override;
 
 	const CServerInfo &ServerInfo() const override;
-	void GetServerInfo(CServerInfo *pServerInfo) const override;
 	void ServerInfoRequest();
 	void SetCurrentServerInfo(const CServerInfo &ServerInfo);
 
@@ -670,9 +617,8 @@ public:
 
 	// ---
 
-	int GetPredictionTime() override;
+	SPredictionWindow PredictionWindow() const override;
 	CSnapItem SnapGetItem(int SnapId, int Index) const override;
-	int GetPredictionTick() override;
 	float PingMs() const override;
 	float PredictionLeadMs() const override;
 	float PredictionMarginMs() const override;
@@ -695,7 +641,7 @@ public:
 
 	void Restart() override;
 	void Quit() override;
-	bool ResetSocket();
+	bool ResetSocket(int OnlyConn = -1);
 #if defined(CONF_PLATFORM_IOS)
 	void RecreateBrokenSockets();
 #endif
@@ -710,11 +656,13 @@ public:
 	int TranslateSysMsg(int *pMsgId, bool System, CUnpacker *pUnpacker, CPacker *pPacker, CNetChunk *pPacket, bool *pIsExMsg);
 
 	bool PreprocessConnlessPacket7(CNetChunk *pPacket);
-	void ProcessConnlessPacket(CNetChunk *pPacket);
-	void ProcessServerInfo(int Type, NETADDR *pFrom, const void *pData, int DataSize);
+	void ProcessConnlessPacket(CNetChunk *pPacket, const SNetConnlessTiming &Timing);
+	void ProcessServerInfo(int Type, NETADDR *pFrom, const void *pData, int DataSize, const SNetConnlessTiming &Timing);
 	void ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy);
+	void ReceiveSnapshot(int Conn, bool Dummy, int Msg, CUnpacker &Unpacker, int64_t ReceivedAt);
+	void ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, unsigned Crc, bool CheckCrc, std::span<const unsigned char> Compressed, int64_t ReceivedAt);
 
-	int UnpackAndValidateSnapshot(CSnapshot *pFrom, CSnapshotBuffer *pTo);
+	int UnpackAndValidateSnapshot(const CSnapshot *pFrom, CSnapshotBuffer *pTo, CDemoSnapshotWriter *pDemo = nullptr);
 
 	void ResetMapDownload(bool ResetActive);
 	void FinishMapDownload(EMapLoadSource Source);
@@ -722,8 +670,9 @@ public:
 
 	EInfoState InfoState() const override { return m_InfoState; }
 	void RequestDDNetInfo() override;
-	void ResetDDNetInfoTask();
-	void LoadDDNetInfo(IHttpRequest *pResponse = nullptr);
+	void LoadDDNetInfo();
+	void ApplyDDNetInfo(const json_value *pDDNetInfo);
+	void PollDDNetInfo();
 
 	bool IsSixup() const override { return m_Sixup; }
 
@@ -737,7 +686,7 @@ public:
 		return map_download::ProgressTotalSize(m_pMapdownloadTask != nullptr, m_pMapDownloadWriter != nullptr, m_MapdownloadTotalsize, m_pMapdownloadTask ? (int)m_pMapdownloadTask->Size() : -1);
 	}
 
-	void PumpNetwork();
+	bool PumpNetwork();
 
 	void OnDemoPlayerSnapshot(void *pData, int Size) override;
 	void OnDemoPlayerMessage(void *pData, int Size) override;
@@ -858,6 +807,7 @@ public:
 	static void ConchainPassword(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainReplays(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainInputFifo(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
+	template<int Conn>
 	static void ConchainNetReset(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainLoglevel(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainStdoutOutputLevel(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
@@ -870,6 +820,7 @@ public:
 	void RegisterCommands();
 
 	const char *DemoPlayer_Play(const char *pFilename, int StorageType) override;
+	bool IsForegroundDemoPlayback() const override;
 	void DemoRecorder_Start(const char *pFilename, bool WithTimestamp, int Recorder) override;
 	void DemoRecorder_HandleAutoStart() override;
 	void DemoRecorder_UpdateReplayRecorder() override;
@@ -1017,9 +968,6 @@ public:
 	bool EditorHasUnsavedData() const override { return m_pEditor && m_pEditor->HasUnsavedData(); }
 
 	IFriends *Foes() override { return &m_Foes; }
-
-	void GetSmoothFreezeTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount) override;
-	void GetSmoothTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount) override;
 
 	void AddWarning(const SWarning &Warning) override;
 	std::optional<SWarning> CurrentWarning() override;

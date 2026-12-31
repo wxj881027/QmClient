@@ -6,6 +6,48 @@
 #include <cstdint>
 #include <limits>
 
+// 三种世界的取舍一次确定。练习接管拾取物和机关，预测开启时仍使用预测的弹道。
+enum class EItemWorld
+{
+	NONE,
+	PREDICTED,
+	PRACTICE,
+};
+
+struct SItemViewSources
+{
+	EItemWorld m_Shots;
+	EItemWorld m_Pickups;
+	bool m_Snapshot;
+	bool m_Shadow;
+	bool m_Recorded;
+
+	static constexpr SItemViewSources Resolve(bool Mini, bool Recorded, bool Practice, bool Predicted)
+	{
+		if(Mini)
+			return {EItemWorld::NONE, EItemWorld::NONE, true, false, false};
+		if(Recorded)
+			return {EItemWorld::NONE, EItemWorld::NONE, false, false, true};
+		const EItemWorld Shots = Predicted ? EItemWorld::PREDICTED : Practice ? EItemWorld::PRACTICE : EItemWorld::NONE;
+		return {Shots, Practice ? EItemWorld::PRACTICE : Shots, !Practice, true, false};
+	}
+};
+
+// 每个世界各用自己的时钟。开关闪烁每秒重新起算，机关炮的七 tick 相位跨秒延续。
+struct SQmItemPhase
+{
+	int m_GunStartTick;
+	bool m_BlinkingPickup;
+	bool m_BlinkingProj;
+	bool m_BlinkingLight;
+
+	static constexpr SQmItemPhase Resolve(int Tick, int TickSpeed)
+	{
+		const int Ticks = Tick % std::max(1, TickSpeed);
+		return {(Tick / 7) * 7, (Ticks % 22) < 4, (Ticks % 20) < 2, (Ticks % 6) < 2};
+	}
+};
+
 inline float QmItemTickDelta(int Tick, int StartTick, int Offset = 0) noexcept
 {
 	return static_cast<float>(static_cast<int64_t>(Tick) + Offset - static_cast<int64_t>(StartTick));

@@ -16,7 +16,7 @@
 // 标准媒体状态由 CSystemMediaControls 提供;本组件消费各来源私有快照
 // (歌曲身份/进度/歌词文件路径),读取歌词 JSON 文件后解析为统一时间轴,
 // 并向 HUD 提供当前句。关闭展示时后台采集仍可继续(由 helper 自行维护)。
-class CMusicLyricsIntegration : public CComponent
+class CMusicLyricsIntegration : public COnDemandUpdateComponent
 {
 public:
 	CMusicLyricsIntegration();

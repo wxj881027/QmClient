@@ -185,6 +185,54 @@ public:
 		NUM_SHAPES
 	};
 
+	// 一轮可见性判断期间没有按键回调。处理输入和实际绘制分别取值，按下切换菜单可立即生效。
+	class CVisibilityPass
+	{
+		std::array<std::optional<bool>, (int)EButtonVisibility::NUM_VISIBILITIES> m_aVisibility{};
+
+	public:
+		bool Get(EButtonVisibility Type, const std::function<bool()> &Read)
+		{
+			auto &Value = m_aVisibility[(int)Type];
+			if(!Value.has_value())
+				Value = Read();
+			return *Value;
+		}
+	};
+
+	// 任一按钮变动都可能改变相邻矩形的圆角。按按钮保存上次实际布局，不保存触摸命中结果。
+	class CGameLayout
+	{
+		size_t m_Count = 0;
+		vec2 m_ScreenSize = vec2(0.0f, 0.0f);
+		bool m_Changed = false;
+
+	public:
+		struct SButton
+		{
+			CUnitRect m_Rect{};
+			EButtonShape m_Shape = EButtonShape::NUM_SHAPES;
+			bool m_Visible = false;
+		};
+
+		void Begin(size_t Count, vec2 ScreenSize)
+		{
+			m_Changed = m_Count != Count || m_ScreenSize != ScreenSize;
+			m_Count = Count;
+			m_ScreenSize = ScreenSize;
+		}
+
+		void Observe(SButton &Previous, const CUnitRect &Rect, EButtonShape Shape, bool Visible)
+		{
+			if(Previous.m_Rect == Rect && Previous.m_Shape == Shape && Previous.m_Visible == Visible)
+				return;
+			Previous = {Rect, Shape, Visible};
+			m_Changed = true;
+		}
+
+		bool Changed() const { return m_Changed; }
+	};
+
 	class CButtonLabel
 	{
 	public:
@@ -269,7 +317,8 @@ public:
 		CUIRect m_ScreenRect;
 
 		EButtonShape m_Shape; // Rect = default
-		int m_BackgroundCorners; // only used with EButtonShape::RECT
+		int m_BackgroundCorners = 0; // only used with EButtonShape::RECT
+		CGameLayout::SButton m_PreviousGameLayout;
 
 		std::vector<CButtonVisibility> m_vVisibilities;
 		std::unique_ptr<CTouchButtonBehavior> m_pBehavior; // nullptr = default. In button editor the default is bind behavior with nothing.
@@ -283,7 +332,7 @@ public:
 
 		vec2 ClampTouchPosition(vec2 TouchPosition) const;
 		bool IsInside(vec2 TouchPosition) const;
-		void UpdateVisibilityGame();
+		void UpdateVisibilityGame(CVisibilityPass &Pass);
 		void UpdateVisibilityEditor();
 		bool IsVisible() const;
 		// Force using Selected for button colors, Rect for rendering rects.
@@ -619,6 +668,7 @@ private:
 	 * Saved to the touch controls configuration.
 	 */
 	std::vector<CTouchButton> m_vTouchButtons;
+	CGameLayout m_GameLayout;
 
 	/**
 	 * The activation states of the different extra menus which are toggle by the extra menu button behavior.
@@ -679,13 +729,13 @@ private:
 	void InitVisibilityFunctions();
 	int NextActiveAction(int Action) const;
 	int NextDirectTouchAction() const;
-	void UpdateButtonsGame(const std::vector<IInput::CTouchFingerState> &vTouchFingerStates);
+	void UpdateButtonsGame(std::vector<IInput::CTouchFingerState> &vRemainingTouchFingerStates);
 	// 聊天激活时触摸层整体停用，但原聊天按钮要能再按一次关闭聊天（等价 Esc）。
 	bool IsChatToggleButton(const CTouchButton &Button) const;
 	void CloseChatFromTouch(std::vector<IInput::CTouchFingerState> &vTouchFingerStates);
 	void RenderChatCloseButtons();
 	void ResetButtons();
-	void RenderButtonsGame();
+	void RenderButtonsGame(vec2 ScreenSize);
 	vec2 CalculateScreenSize() const;
 
 	bool ParseConfiguration(const void *pFileData, size_t FileLength);

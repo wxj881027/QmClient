@@ -2572,6 +2572,7 @@ set(EXPECTED_DATA
   race_flag.png
   shader/gaussian_blur.frag
   shader/gaussian_blur.vert
+  shader/materialgrid.vert
   shader/media_island_sdf.frag
   shader/media_island_sdf.vert
   shader/rounded_rect_sdf.frag
@@ -2590,6 +2591,8 @@ set(EXPECTED_DATA
   shader/primex.vert
   shader/quad.frag
   shader/quad.vert
+  shader/spritelayers.frag
+  shader/spritelayers.vert
   shader/spritemulti.frag
   shader/spritemulti.vert
   shader/text.frag
@@ -2600,6 +2603,7 @@ set(EXPECTED_DATA
   shader/tile_border.vert
   shader/vulkan/gaussian_blur.frag
   shader/vulkan/gaussian_blur.vert
+  shader/vulkan/materialgrid.vert
   shader/vulkan/media_island_sdf.frag
   shader/vulkan/media_island_sdf.vert
   shader/vulkan/rounded_rect_sdf.frag
@@ -2618,10 +2622,15 @@ set(EXPECTED_DATA
   shader/vulkan/primex.vert
   shader/vulkan/quad.frag
   shader/vulkan/quad.vert
+  shader/vulkan/spritelayers.frag
+  shader/vulkan/spritelayers.vert
   shader/vulkan/spritemulti.frag
   shader/vulkan/spritemulti.vert
   shader/vulkan/text.frag
   shader/vulkan/text.vert
+  shader/vulkan/text_outline.frag
+  shader/vulkan/text_outline.vert
+  shader/vulkan/text_stream.vert
   shader/vulkan/tile.frag
   shader/vulkan/tile.vert
   shader/vulkan/tile_border.frag
@@ -3159,10 +3168,12 @@ set_src(BASE GLOB_RECURSE src/base
   windows.h
   windows_io.h
   windows_logger.h
+  windows_udp_receive.h
 )
 set_src(ENGINE_INTERFACE GLOB src/engine
   antibot.h
   client.h
+  completion_signal.h
   config.h
   console.h
   demo.h
@@ -3179,6 +3190,7 @@ set_src(ENGINE_INTERFACE GLOB src/engine
   http_response_validation.h
   image.h
   input.h
+  job_policy.h
   kernel.h
   keys.h
   map.h
@@ -3331,10 +3343,17 @@ set_src(ENGINE_GFX GLOB src/engine/gfx
   image_loader.cpp
   image_loader.h
   image_manipulation.cpp
+  frame_stream.h
   image_manipulation.h
+  material.cpp
+  material.h
+  material_filter.h
+  material_projection.h
+  text_texture_upload.h
 )
 set_src(GAME_SHARED GLOB src/game
   alloc.h
+  client_id_set.h
   collision.cpp
   collision.h
   gamecore.cpp
@@ -3352,6 +3371,8 @@ set_src(GAME_SHARED GLOB src/game
   mapitems_ex.cpp
   mapitems_ex.h
   mapitems_ex_types.h
+  penalty_sampling.h
+  player_area_index.h
   prng.cpp
   prng.h
   qm_axiom_quad_collision.cpp
@@ -3502,10 +3523,14 @@ if(CLIENT)
     backend/backend_base.h
     backend/readback_image.h
     backend/screenshot_image.h
+    backend/target_readback.h
     backend/opengl/render_target_create.h
+    backend/opengl/render_target_state.h
     backend/graphics_backend_contract.cpp
     backend/graphics_backend_contract.h
+    backend/material_indices.h
     backend/graphics_command_execution.h
+    backend/graphics_stream_run.h
     backend/metal/metal_frame_state.cpp
     backend/metal/metal_frame_state.h
     backend/metal/metal_gpu_completion.h
@@ -3542,11 +3567,18 @@ if(CLIENT)
     backend/vulkan/backend_vulkan_qm_ext.h
     backend/vulkan/backend_vulkan_qm_pipelines_impl.h
     backend/vulkan/backend_vulkan_qm_render_targets_impl.h
+    backend/vulkan/vulkan_descriptors.h
     backend/vulkan/vulkan_diagnostics.h
+    backend/vulkan/vulkan_gpu_clock.h
+    backend/vulkan/vulkan_image_uploads.h
+    backend/vulkan/vulkan_multi_draw.h
+    backend/vulkan/vulkan_pipeline_cache.h
+    backend/vulkan/vulkan_pipeline_library.h
     backend/vulkan/vulkan_recording_batch.h
     backend/vulkan/vulkan_render_workers.h
     backend/vulkan/vulkan_rendering_lifecycle.h
     backend/vulkan/vulkan_result.h
+    backend/vulkan/vulkan_timestamp_probe.h
     backend_egl.cpp
     backend_egl.h
     backend_sdl.cpp
@@ -3581,11 +3613,17 @@ if(CLIENT)
     discord.cpp
     enums.h
     favorites.cpp
+    frame_pacer.h
     friends.cpp
     friends.h
     ghost.cpp
     ghost.h
     game_ping.h
+    input_packet.h
+    input_ring.h
+    input_timing.h
+    prediction_timeline.h
+    prediction_window.h
     link_probe.h
     gpu_upload_limiter.h
     graph.cpp
@@ -3593,6 +3631,9 @@ if(CLIENT)
     graphics_defines.h
     graphics_threaded.cpp
     graphics_threaded.h
+    material_surface.cpp
+    material_surface.h
+    material_surface_pattern.h
     buffer_container_pool.h
     buffer_object_pool.h
     graphics_buffer_pair.h
@@ -3603,6 +3644,7 @@ if(CLIENT)
     graphics_vertex_budget.h
     optional_backdrop.h
     graphics_threaded_sprites.cpp
+    deferred_target_readback.h
     render_target_readback_queue.h
     graphics_readback_completion.h
     video_frame_readbacks.h
@@ -3622,12 +3664,14 @@ if(CLIENT)
     sound_buffer.h
     keynames.cpp
     keynames.h
+    network_wait.h
     notifications.cpp
     notifications.h
     serverbrowser.cpp
     serverbrowser.h
     serverbrowser_addresses.h
     serverbrowser_entry.h
+    serverbrowser_filter.h
     qm_serverlist_cache.h
     serverbrowser_http.cpp
     serverbrowser_http.h
@@ -3636,8 +3680,11 @@ if(CLIENT)
     sixup_map_change.h
     map_download_request.h
     map_download_file.h
+    map_download_writer.h
     message_repack.h
+    qm_demo_snapshot.h
     qm_snapshot_lookup.h
+    snapshot_assembly.h
     snapshot_ticks.h
     sixup_connless.h
     sixup_server_info.h
@@ -3659,11 +3706,13 @@ if(CLIENT)
     glyph_atlas.h
     glyph_atlas_growth.h
     glyph_render_retry.h
+    text_geometry.h
     text_gradient.h
     qm_font_names.h
     qm_font_collection.h
     qm_font_face_registry.h
     qm_glyph_geometry.h
+    qm_glyph_mesh.h
     qm_glyph_rasterizer.h
     qm_video_memory.cpp
     qm_video_memory.h
@@ -3684,6 +3733,7 @@ if(CLIENT)
     updater_data.h
     video_frame_capture.h
     video_frame_index_queue.h
+    video_frame_time.h
     video_recorder_lifecycle.h
     warning.cpp
   )
@@ -3719,6 +3769,7 @@ if(CLIENT)
     QmUi/QmAnimationBackend.h
     QmUi/QmSeasonalSidebar.cpp
     QmUi/QmSeasonalSidebar.h
+    QmUi/QmStableIdIndex.h
     QmUi/QmBadgeGeometry.cpp
     QmUi/QmBadgeGeometry.h
     QmUi/QmChatBubble.cpp
@@ -3996,6 +4047,8 @@ if(CLIENT)
     assets.cpp
     component.cpp
     component.h
+    components/asset_sprite_atlas.h
+    components/assets_editor_images.h
     components/assets_preview_scale.h
     components/assets_resource_registry.cpp
     components/assets_resource_registry.h
@@ -4015,6 +4068,7 @@ if(CLIENT)
     components/qmclient/demo_clips.cpp
     components/qmclient/demo_clips.h
     components/qmclient/demo_export.cpp
+    components/qmclient/demo_input_record.h
     components/qmclient/demo_render_queue.cpp
     components/qmclient/demo_render_queue.h
     components/qmclient/ghost_path.h
@@ -4049,8 +4103,6 @@ if(CLIENT)
     components/emoticon.h
     components/envelope_state.cpp
     components/envelope_state.h
-    components/flow.cpp
-    components/flow.h
     components/freeze_overlay.h
     components/freezebars.cpp
     components/freezebars.h
@@ -4083,6 +4135,7 @@ if(CLIENT)
     components/maplayers.h
     components/mapsounds.cpp
     components/mapsounds.h
+    components/map_sound_decode_job.h
     components/map_sound_source_queue.h
     components/menu_background.cpp
     components/menu_background.h
@@ -4125,6 +4178,7 @@ if(CLIENT)
     components/qmclient/ddnet_activity.h
     components/qmclient/player_points_request.h
     components/qmclient/player_points_state.h
+    components/qmclient/player_pose.h
     components/qmclient/item_render_math.h
     components/qmclient/qm_glint.cpp
     components/qmclient/qm_glint.h
@@ -4183,20 +4237,21 @@ if(CLIENT)
     components/qmclient/bind_settings.cpp
     components/qmclient/bind_studio_layout.h
     components/qmclient/bind_switch_sound.h
-    components/qmclient/browser_score.h
     components/qmclient/bind_workshop.cpp
     components/qmclient/bind_workshop.h
     components/qmclient/bind_workshop_ui.cpp
     components/qmclient/bind_workshop_layout.cpp
-    components/qmclient/browser_friend_actions.h
     components/qmclient/cfg_editor_ui.cpp
     components/qmclient/cfg_editor_ui.h
     components/qmclient/cfg_text_editor.cpp
     components/qmclient/cfg_text_editor.h
-    components/qmclient/browser_status_layout.h
+    components/qmclient/browser_friend_actions.h
+    components/qmclient/browser_friend_list.h
     components/qmclient/browser_map_preview.h
     components/qmclient/browser_map_preview_loader.h
+    components/qmclient/browser_row_cache.h
     components/qmclient/browser_score.h
+    components/qmclient/browser_selection.h
     components/qmclient/browser_status_layout.h
     components/qmclient/chat_command_preview.h
     components/qmclient/chat_input_layout.h
@@ -4215,6 +4270,7 @@ if(CLIENT)
     components/qmclient/chat_translate_button.h
     components/qmclient/chat_emoji.h
     components/qmclient/chat_history.h
+    components/qmclient/chat_history_layout.h
     components/qmclient/chat_emoji_render.h
     components/qmclient/collision_hitbox.cpp
     components/qmclient/collision_hitbox.h
@@ -4248,8 +4304,11 @@ if(CLIENT)
     components/qmclient/dummy_distance_link.cpp
     components/qmclient/dummy_distance_link.h
     components/qmclient/dummy_distance_link_hook.h
+    components/qmclient/dummy_distance_link_render.h
     components/qmclient/hammer_hit_detection.cpp
     components/qmclient/hammer_hit_detection.h
+    components/qmclient/impact_sources.h
+    components/qmclient/qm_hook_chain.h
     components/qmclient/qm_hook_coll_geometry.h
     components/qmclient/qm_hook_coll_tuning.h
     components/qmclient/hook_countdown.h
@@ -4285,9 +4344,18 @@ if(CLIENT)
     components/qmclient/map_download_index.h
     components/qmclient/map_preview_panel.cpp
     components/qmclient/map_preview_panel.h
+    components/qmclient/map_preview_save.h
+    components/qmclient/map_preview_tiles.h
+    components/qmclient/map_preview_upload.h
+    components/qmclient/preview_image_upload.h
+    components/qmclient/preview_map_images.h
+    components/qmclient/entity_atlas.cpp
+    components/qmclient/entity_atlas.h
     components/qmclient/map_image_decode_job.cpp
     components/qmclient/background_image_load_job.cpp
     components/qmclient/map_image_decode_job.h
+    components/qmclient/map_image_requests.h
+    components/qmclient/map_image_stream.h
     components/qmclient/vote_map_library.cpp
     components/qmclient/vote_map_library.h
     components/qmclient/server_vote_list.h
@@ -4321,6 +4389,7 @@ if(CLIENT)
     components/qmclient/menus_qmclient_search.cpp
     components/qmclient/hud_map_progress.cpp
     components/qmclient/hud_map_progress.h
+    components/qmclient/hud_readout.h
     components/qmclient/hud_weapon_bar_anim.h
     components/qmclient/hud_island_glow.h
     components/qmclient/hud_island_soft_body.h
@@ -4394,7 +4463,7 @@ if(CLIENT)
     components/qmclient/pie_menu_points.h
     components/qmclient/pie_menu_settings.cpp
     components/qmclient/pending_hammer_hits.h
-    components/qmclient/predicted_event_queue.h
+    components/qmclient/prediction_smoothing_samples.h
     components/qmclient/practice_cursor.h
     components/qmclient/netease/netease_integration.cpp
     components/qmclient/netease/netease_integration.h
@@ -4424,8 +4493,8 @@ if(CLIENT)
     components/qmclient/qm_markdown_broadcast.h
     components/qmclient/qm_markdown_broadcast_payload.h
     components/qmclient/qm_realtime.cpp
-    components/qmclient/qm_json_tracked_allocator.cpp
     components/qmclient/qm_realtime.h
+    components/qmclient/qm_realtime_inbox.h
     components/qmclient/qm_realtime_service_data.h
     components/qmclient/qm_presence_prepare.h
     components/qmclient/qm_presence_send.h
@@ -4453,6 +4522,7 @@ if(CLIENT)
     components/qmclient/sponsor_chat_style.h
     components/qmclient/qmclient_utils.h
     components/qmclient/bounded_file_reader.h
+    components/qmclient/solid_quad_batch.h
     components/qmclient/solo_split_state.h
     components/qmclient/rank_view_timeline.h
     components/qmclient/rank_ghost.cpp
@@ -4494,6 +4564,7 @@ if(CLIENT)
     components/qmclient/screenshot_image_job.h
     components/qmclient/screenshot_preview_timing.h
     components/qmclient/background_image_load_job.h
+    components/qmclient/background_video_playback.h
     components/qmclient/theme_icon_load_job.h
     components/qmclient/theme_list_load_request.h
     components/qmclient/theme_catalog.h
@@ -4524,18 +4595,26 @@ if(CLIENT)
     QmUi/QmScreenshotEditor.h
     components/qmclient/scripting.cpp
     components/qmclient/scripting.h
+    components/qmclient/skin_catalog_job.cpp
+    components/qmclient/skin_catalog_job.h
     components/qmclient/skin_download_session.h
     components/qmclient/skin_name_index.h
+    components/qmclient/skin_part_plan.h
+    components/qmclient/skin_pixel_prepare.h
     components/qmclient/skin_prepared_textures.h
     components/qmclient/skin_prepared_visuals.h
+    components/qmclient/skin_queue_roster.h
+    components/qmclient/skin_queue_rotation.h
     components/qmclient/skin_source.h
     components/qmclient/skin_source_registry.cpp
     components/qmclient/skin_source_registry.h
     components/qmclient/sixup_damage_display.h
+    components/qmclient/snapshot_entities.cpp
     components/qmclient/snapshot_entities.h
     components/qmclient/snapshot_player_order.h
     components/qmclient/spawn_weapon.h
     components/qmclient/spectator_selector_layout.h
+    components/qmclient/spectator_cursor.h
     components/qmclient/spectator_interpolation.h
     components/qmclient/spectator_selection.h
     components/qmclient/community_icon_scan.h
@@ -4660,6 +4739,7 @@ if(CLIENT)
     components/qmclient/voice/voice_core.cpp
     components/qmclient/voice/voice_audio_retry.h
     components/qmclient/voice/voice_core.h
+    components/qmclient/voice/voice_stream.h
     components/qmclient/voice/voice_utils.cpp
     components/qmclient/voice/voice_utils.h
     components/qmclient/voice/voice_vad_state.h
@@ -4764,12 +4844,20 @@ if(CLIENT)
     components/voting.h
     frame_scheduler.cpp
     frame_scheduler.h
+    backdrop_graph.h
+    client_scene.h
+    client_scene_time.h
+    client_map_settings.h
+    component_dispatch.h
+    ordered_spatial_index.h
+    player_directory.h
     gameclient.cpp
     gameclient.h
     laser_data.cpp
     laser_data.h
     lineinput.cpp
     lineinput.h
+    managed_tee_registry.h
     pickup_data.cpp
     pickup_data.h
     prediction/entities/character.cpp
@@ -4791,8 +4879,33 @@ if(CLIENT)
     prediction/copy_links.h
     prediction/entity.cpp
     prediction/entity.h
+    prediction/event_queue.h
     prediction/gameworld.cpp
     prediction/gameworld.h
+    prediction/practice_gun_settings.h
+    prediction/practice_guns.cpp
+    prediction/practice_guns.h
+    prediction/input_preview.h
+    prediction/input_step.h
+    prediction/interactions.h
+    prediction/player_motion.cpp
+    prediction/player_motion.h
+    prediction/pose_history.h
+    prediction/position_track.h
+    prediction/pre_input_history.h
+    prediction/prediction_prefix.h
+    prediction/qpi_branch.h
+    prediction/qpi_clock.h
+    prediction/qpi_frame.h
+    prediction/qpi_input.h
+    prediction/qpi_motion.h
+    prediction/qpi_outcome.h
+    prediction/qpi_samples.h
+    prediction/render_frame.h
+    prediction/shot_interval.h
+    prediction/snapshot_evolution.cpp
+    prediction/snapshot_evolution.h
+    prediction/switch_timeline.h
     prediction/tick_shift.h
     projectile_data.cpp
     projectile_data.h
@@ -4818,6 +4931,12 @@ if(CLIENT)
     sixup_translate_snapshot.cpp
     skin.cpp
     skin.h
+    skin_binding.cpp
+    skin_binding.h
+    skin_descriptor.cpp
+    skin_presentation.cpp
+    skin_presentation.h
+    skin_transition.h
     ui.cpp
     ui.h
     ui_popups.cpp
@@ -4947,6 +5066,7 @@ if(CLIENT)
     map_load_task.h
     map_renderer.cpp
     map_renderer.h
+    prepared_map.h
     qm_entity_neighbors.h
     qm_entity_overlay_build_plan.h
     qm_entity_procedural.h
@@ -5374,6 +5494,7 @@ if(SERVER)
     main.cpp
     name_ban.cpp
     name_ban.h
+    qm_input_probe.h
     register.cpp
     register.h
     server.cpp
@@ -5489,6 +5610,10 @@ if(SERVER)
       PROPERTY OUTPUT_NAME ${SERVER_EXECUTABLE}
   )
   target_link_libraries(game-server-without-main game-server-common)
+  if(QMCLIENT_TEST_STORAGE)
+    # 只在隔离开发构建中编入回环服输入核对。正常服务端不保留探针分支。
+    target_compile_definitions(game-server-without-main PRIVATE CONF_QMCLIENT_TEST_SERVER_INPUT)
+  endif()
   list(APPEND TARGETS_OWN game-server-without-main)
   list(APPEND TARGETS_LINK game-server-without-main)
 
@@ -5640,6 +5765,7 @@ if(TOOLS)
       if(TOOL MATCHES "^map_render$")
         target_sources(map_render PRIVATE
           src/engine/client/graphics_threaded.cpp
+          src/engine/client/material_surface.cpp
           src/engine/client/backend_egl.cpp
           src/engine/client/backend/backend_base.cpp
           src/engine/client/backend_threaded.cpp
@@ -5754,7 +5880,14 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/android_asset_integrity_test.cpp
     src/test/unit/client/android_jni_calls_test.cpp
     src/test/unit/client/android_jni_string_test.cpp
+    src/test/unit/client/client_scene_test.cpp
+    src/test/unit/client/frame_scheduler_test.cpp
+    src/test/unit/client/player_profiles_test.cpp
     src/test/unit/client/controls_input_reset_test.cpp
+    src/test/unit/client/qpi_input_test.cpp
+    src/test/unit/client/qpi_prediction_test.cpp
+    src/test/unit/client/qpi_presentation_test.cpp
+    src/test/unit/client/shot_interval_test.cpp
     src/test/unit/client/local_server_launch_test.cpp
     src/test/unit/client/android_jni_server_string_test.cpp
     src/test/unit/client/android_jni_server_test.cpp
@@ -5767,9 +5900,16 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/engine/map_download_file_test.cpp
     src/test/integration/engine/message_repack_test.cpp
     src/test/integration/engine/client_snapshot_ticks_test.cpp
+    src/test/unit/engine/network_wait_test.cpp
+    src/test/unit/engine/snapshot_assembly_test.cpp
     src/test/unit/engine/map_download_progress_test.cpp
     src/test/unit/engine/qm_background_refresh_test.cpp
     src/test/unit/engine/qm_input_margin_test.cpp
+    src/test/unit/engine/frame_pacer_test.cpp
+    src/test/unit/engine/input_timing_test.cpp
+    src/test/unit/engine/prediction_timeline_test.cpp
+    src/test/unit/engine/graphics/vulkan_gpu_clock_test.cpp
+    src/test/unit/engine/prediction_window_test.cpp
     src/test/unit/engine/qm_join_watchdog_test.cpp
     src/test/unit/engine/unpacker_raw_test.cpp
     src/test/unit/engine/packer_boundary_test.cpp
@@ -5855,6 +5995,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/engine/friends_revision_test.cpp
     src/test/unit/engine/friends_identity_test.cpp
     src/test/unit/engine/friends_pin_test.cpp
+    src/test/unit/engine/input_packet_test.cpp
     src/test/unit/engine/input_ring_test.cpp
     src/test/integration/engine/friends_pin_persistence_test.cpp
     src/test/integration/engine/friends_note_persistence_test.cpp
@@ -5899,6 +6040,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/client/pickup_position_inputs_test.cpp
     src/test/integration/client/laser_position_inputs_test.cpp
     src/test/integration/client/camera_zoom_inputs_test.cpp
+    src/test/unit/qmclient/client/qm_spectator_cursor_test.cpp
     src/test/unit/qmclient/client/qm_spectator_interpolation_test.cpp
     src/test/unit/qmclient/client/qm_spectator_selection_test.cpp
     src/test/unit/qmclient/client/qm_emoticon_deadline_test.cpp
@@ -5909,6 +6051,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_community_icon_store_test.cpp
     src/test/integration/client/emoticon_collision_inputs_test.cpp
     src/test/integration/client/spectator_selection_inputs_test.cpp
+    src/test/integration/qmclient/client/qm_extension_players_test.cpp
+    src/test/integration/client/practice_gun_settings_test.cpp
     src/test/integration/client/vote_option_packet_test.cpp
     src/test/integration/client/translated_game_message_test.cpp
     src/test/integration/client/sound_pack_storage_test.cpp
@@ -6021,6 +6165,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/qm_assets_editor_export_composition_test.cpp
     src/test/unit/client/qm_assets_editor_filter_selection_test.cpp
     src/test/unit/client/audio_pack_editor_test.cpp
+    src/test/unit/client/sound_queue_test.cpp
     src/test/unit/base/bezier_test.cpp
     src/test/unit/client/binds_test.cpp
     src/test/unit/client/binds_rebind_test.cpp
@@ -6165,9 +6310,12 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/support/threaded_graphics_backend.h
     src/test/support/thread_creation_probe.h
     src/test/integration/client/graphics_error_report_test.cpp
+    src/test/unit/engine/graphics/graphics_backdrop_copy_test.cpp
     src/test/unit/engine/graphics/graphics_command_batch_test.cpp
     src/test/unit/engine/graphics/graphics_command_execution_test.cpp
+    src/test/unit/engine/graphics/graphics_stream_run_test.cpp
     src/test/unit/engine/graphics/graphics_command_buffer_allocation_test.cpp
+    src/test/unit/engine/graphics/frame_stream_test.cpp
     src/test/unit/engine/graphics/graphics_upload_data_test.cpp
     src/test/unit/engine/graphics/buffer_container_pool_test.cpp
     src/test/unit/engine/graphics/buffer_object_pool_test.cpp
@@ -6308,6 +6456,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/qmclient/client/qm_axiom_request_lifecycle_test.cpp
     src/test/unit/qmclient/client/qm_finish_summary_data_test.cpp
     src/test/unit/qmclient/client/qm_finish_summary_state_test.cpp
+    src/test/unit/engine/graphics/material_test.cpp
     src/test/unit/engine/render_target_projection_test.cpp
     src/test/unit/qmclient/ui/qm_finish_summary_cover_test.cpp
     src/test/unit/qmclient/ui/qm_finish_summary_layout_test.cpp
@@ -6324,6 +6473,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_chat_command_policy_test.cpp
     src/test/unit/qmclient/client/qm_axiom_login_reply_test.cpp
     src/test/unit/qmclient/client/qm_chat_command_hud_test.cpp
+    src/test/unit/qmclient/client/qm_chat_completion_test.cpp
+    src/test/unit/qmclient/client/qm_chat_history_layout_test.cpp
     src/test/unit/qmclient/client/qm_chat_emoji_hud_test.cpp
     src/test/unit/qmclient/client/qm_chat_presentation_test.cpp
     src/test/unit/qmclient/client/qm_chat_spacing_test.cpp
@@ -6380,11 +6531,13 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/contract/qmclient/client/qm_chat_message_merge_contract_test.cpp
     src/test/unit/qmclient/client/qm_gores_mode_test.cpp
     src/test/unit/qmclient/client/qm_hammer_hit_detection_test.cpp
+    src/test/unit/qmclient/client/qm_impact_sources_test.cpp
     src/test/unit/qmclient/client/qm_hammer_hit_boundaries_test.cpp
     src/test/unit/qmclient/client/qm_water_hammer_indicator_test.cpp
     src/test/unit/qmclient/client/qm_water_hammer_sampling_test.cpp
     src/test/integration/client/water_hammer_collision_sampling_test.cpp
     src/test/unit/qmclient/client/qm_demo_display_test.cpp
+    src/test/unit/qmclient/client/qm_demo_input_record_test.cpp
     src/test/unit/qmclient/client/qm_demo_ui_test.cpp
     src/test/unit/client/qm_demo_browser_metadata_order_test.cpp
     src/test/unit/qmclient/client/qm_pose_file_test.cpp
@@ -6429,6 +6582,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_fast_practice_branch_state_test.cpp
     src/test/unit/qmclient/client/qm_fast_practice_commands_test.cpp
     src/test/unit/qmclient/client/qm_practice_switch_carry_test.cpp
+    src/test/unit/qmclient/client/qm_dummy_input_owner_test.cpp
     src/test/unit/qmclient/client/qm_dummy_input_test.cpp
     src/test/unit/qmclient/client/qm_practice_input_lock_test.cpp
     src/test/unit/qmclient/client/qm_replay_session_test.cpp
@@ -6462,6 +6616,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_vulkan_enhanced_test.cpp
     src/test/unit/qmclient/client/qm_hud_notifications_catalog_test.cpp
     src/test/unit/qmclient/client/qm_hud_notifications_formatting_test.cpp
+    src/test/unit/client/component_dispatch_test.cpp
     src/test/unit/qmclient/client/qm_hud_notifications_state_test.cpp
     src/test/unit/qmclient/client/qm_hud_notification_queue_test.cpp
     src/test/unit/qmclient/client/qm_colored_parts_test.cpp
@@ -6585,7 +6740,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/contract/qmclient/ui/qm_new_ui_menu_render_surface_contract_test.cpp
     src/test/contract/qmclient/ui/qm_new_ui_menu_settings_colors_contract_test.cpp
     src/test/contract/qmclient/ui/qm_new_ui_menu_settings_features_contract_test.cpp
-    src/test/contract/qmclient/ui/qm_new_ui_menu_settings_textinput_contract_test.cpp
     src/test/contract/qmclient/ui/qm_new_ui_menu_shell_chrome_contract_test.cpp
     src/test/contract/qmclient/ui/qm_new_ui_menu_shell_browser_contract_test.cpp
     src/test/contract/qmclient/ui/qm_new_ui_menu_shell_settings_contract_test.cpp
@@ -6638,6 +6792,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/engine/console_script_storage_test.cpp
     src/test/contract/qmclient/client/qm_prediction_contract_test.cpp
     src/test/unit/qmclient/client/qm_predicted_event_queue_test.cpp
+    src/test/unit/qmclient/client/qm_prediction_smoothing_samples_test.cpp
     src/test/unit/client/prediction_copy_links_test.cpp
     src/test/unit/qmclient/client/qm_predicted_event_positions_test.cpp
     src/test/unit/qmclient/client/qm_predicted_event_matching_test.cpp
@@ -6835,6 +6990,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/settings/settings_card_width_test.cpp
     src/test/unit/qmclient/client/qm_weapon_trajectory_test.cpp
     src/test/unit/qmclient/client/qm_weapon_trajectory_geometry_test.cpp
+    src/test/unit/qmclient/client/qm_jelly_tee_test.cpp
     src/test/unit/qmclient/client/qm_weapon_animation_tune_zone_test.cpp
     src/test/unit/qmclient/client/qm_weapon_animation_test.cpp
     src/test/unit/qmclient/client/qm_snapshot_sample_position_test.cpp
@@ -6893,6 +7049,9 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/settings/settings_warmup_test.cpp
     src/test/contract/qmclient/settings/settings_warmup_loading_contract_test.cpp
     src/test/contract/qmclient/settings/settings_warmup_cleanup_contract_test.cpp
+    src/test/unit/client/skins/managed_tee_registry_test.cpp
+    src/test/unit/client/skins/skin_binding_test.cpp
+    src/test/unit/client/skins/skin_presentation_test.cpp
     src/test/unit/client/skins/skin_transition_test.cpp
     src/test/unit/client/skins/skin_download_registration_test.cpp
     src/test/unit/client/skins/skin_usage_tracking_test.cpp
@@ -6970,6 +7129,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/engine/graphics/texture_slot_pool_test.cpp
     src/test/integration/client/texture_handle_lifetime_test.cpp
     src/test/unit/engine/graphics/text_sweep_test.cpp
+    src/test/unit/engine/graphics/text_geometry_test.cpp
     src/test/unit/engine/graphics/text_gradient_geometry_test.cpp
     src/test/unit/qmclient/client/qm_nameplate_effect_lod_test.cpp
     src/test/unit/qmclient/client/qm_scoreboard_footer_test.cpp
@@ -6978,6 +7138,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_team_tee_glow_test.cpp
     src/test/unit/engine/graphics/glyph_lookup_cache_test.cpp
     src/test/unit/engine/graphics/font_size_cache_test.cpp
+    src/test/unit/qmclient/client/qm_hook_chain_test.cpp
     src/test/unit/qmclient/client/qm_hook_coll_intersection_test.cpp
     src/test/unit/qmclient/client/qm_hook_coll_tuning_test.cpp
     src/test/unit/qmclient/client/qm_chat_avatar_test.cpp
@@ -7047,11 +7208,14 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/voice_qmclient_test.cpp
     src/test/unit/client/voice_packet_utils_test.cpp
     src/test/unit/client/voice_state_utils_test.cpp
+    src/test/unit/client/voice_stream_test.cpp
     src/test/unit/client/voice_processing_utils_test.cpp
     src/test/unit/client/voice_audio_utils_test.cpp
     src/test/unit/client/voice_spatial_utils_test.cpp
   )
   set(TESTS_EXTRA
+    src/game/client/prediction/player_motion.cpp
+    src/game/client/components/qmclient/jelly_tee.cpp
     src/game/client/components/qmclient/local_world.cpp
     src/game/client/laser_data.cpp
     src/game/client/projectile_data.cpp
@@ -7104,6 +7268,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/screenshot_image_job.cpp
     src/game/client/components/important_alert.cpp
     src/game/client/components/qmclient/watermark_compositor.cpp
+    src/game/client/components/qmclient/skin_catalog_job.cpp
     src/game/client/components/qmclient/skin_source_job.cpp
     src/game/client/components/qmclient/skin_source_registry.cpp
     src/game/client/components/qmclient/scripting/impl.cpp
@@ -7112,6 +7277,9 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/settings_global_search_cache.cpp
     src/game/client/components/jump_hint_utils.cpp
     src/game/client/render_tee_geometry.cpp
+    src/game/client/skin_binding.cpp
+    src/game/client/skin_descriptor.cpp
+    src/game/client/skin_presentation.cpp
     src/game/client/components/section_loader.cpp
     src/game/client/components/settings_runtime_cache.cpp
     src/game/client/components/settings_resource_jobs.cpp
@@ -7146,6 +7314,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/QmUi/QmFinishSummaryCover.cpp
     src/game/client/components/qmclient/map_cover_art.cpp
     src/game/client/components/qmclient/map_covers.cpp
+    src/game/client/components/qmclient/entity_atlas.cpp
     src/game/client/components/qmclient/map_image_decode_job.cpp
     src/game/client/components/qmclient/vote_map_library.cpp
     src/game/client/components/qmclient/vote_map_loader.cpp
@@ -7206,7 +7375,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/qm_markdown.cpp
     src/game/client/components/qmclient/qm_markdown_broadcast.cpp
     src/game/client/components/qmclient/qm_realtime.cpp
-    src/game/client/components/qmclient/qm_json_tracked_allocator.cpp
     src/game/client/components/qmclient/qm_realtime_users.cpp
     src/game/client/components/qmclient/update_version.cpp
     src/game/client/components/qmclient/update_manifest.cpp
@@ -7230,6 +7398,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/engine/client/blocklist_driver.cpp
     src/engine/client/blocklist_driver.h
     src/engine/client/graph.cpp
+    src/engine/client/smooth_time.cpp
     src/engine/client/qm_hang_diagnostics.cpp
     src/engine/client/qm_festive_report_text.cpp
     src/test/unit/client/qm_festive_report_text_test.cpp
@@ -7295,6 +7464,9 @@ if(QM_GTEST_LIBRARIES AND SERVER)
   endif()
 
   if(CLIENT AND VULKAN)
+    list(APPEND TESTS src/test/unit/engine/graphics/vulkan_descriptors_test.cpp)
+    list(APPEND TESTS src/test/unit/engine/graphics/vulkan_multi_draw_test.cpp)
+    list(APPEND TESTS src/test/unit/engine/graphics/vulkan_pipeline_cache_test.cpp)
     list(APPEND TESTS src/test/unit/engine/graphics/vulkan_rendering_lifecycle_test.cpp)
     list(APPEND TESTS src/test/unit/engine/graphics/vulkan_result_test.cpp)
   endif()
@@ -7656,7 +7828,10 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/client/graph_rendering_test.cpp
       src/test/integration/qmclient/client/qm_map_upload_file_failure_test.cpp
       src/test/integration/qmclient/client/qm_sponsors_publication_allocation_test.cpp
+      src/test/integration/engine/graphics_draw_stream_test.cpp
       src/test/integration/engine/graphics_frontend_lifecycle_test.cpp
+      src/test/integration/engine/graphics_sprite_submission_test.cpp
+      src/test/unit/engine/graphics/material_surface_test.cpp
       src/test/integration/qmclient/settings/qm_tclient_config_string_edit_test.cpp
       src/test/integration/qmclient/settings/settings_card_width_allocation_test.cpp
       src/test/integration/qmclient/settings/qm_warlist_card_removal_test.cpp
@@ -7712,6 +7887,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/ui/qm_favorite_map_note_input_test.cpp
       src/game/client/components/qmclient/favorite_map_note_input.cpp
       src/test/integration/qmclient/ui/qm_map_preview_draw_scope_test.cpp
+      src/game/client/components/qmclient/map_image_decode_job.cpp
       src/test/integration/client/map_preview_download_state_test.cpp
       src/test/unit/client/map_preview_allocation_test.cpp
       src/test/integration/qmclient/ui/qm_settings_action_group_test.cpp
@@ -7778,6 +7954,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/engine/client/qm_video_memory.cpp
       src/engine/client/backend_threaded.cpp
       src/engine/client/graphics_threaded.cpp
+      src/engine/client/material_surface.cpp
       src/engine/client/graphics_threaded_sprites.cpp
       src/engine/client/warning.cpp
       src/generated/client_data.cpp
@@ -7940,11 +8117,17 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/client/qm_auto_reply_allocation_test.cpp
       src/test/unit/qmclient/client/qm_chat_avatar_allocation_test.cpp
       src/test/support/prediction_collision_map.h
+      src/test/support/prediction_quad_map.h
       src/test/integration/client/prediction_world_copy_failure_test.cpp
       src/test/integration/client/prediction_entity_numeric_test.cpp
+      src/test/integration/client/prediction_moving_map_test.cpp
+      src/test/integration/client/prediction_snapshot_evolution_test.cpp
       src/test/integration/client/prediction_projectile_snapshot_test.cpp
       src/test/integration/client/practice_tick_shift_test.cpp
+      src/test/integration/client/practice_guns_test.cpp
+      src/test/integration/client/practice_gun_rebind_test.cpp
       src/test/integration/client/prediction_owner_inference_test.cpp
+      src/test/integration/client/collision_sampling_test.cpp
       src/test/integration/client/prediction_character_timing_test.cpp
       src/test/integration/client/prediction_switch_state_test.cpp
       src/test/integration/client/prediction_dragger_geometry_test.cpp
@@ -8010,7 +8193,6 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/client/qm_bg_draw_publication_test.cpp
       src/test/integration/qmclient/client/qm_markdown_broadcast_payload_test.cpp
       src/game/client/components/qmclient/qm_realtime.cpp
-      src/game/client/components/qmclient/qm_json_tracked_allocator.cpp
       src/game/client/components/qmclient/qm_markdown_broadcast.cpp
       src/game/client/components/qmclient/qm_markdown.cpp
       src/test/unit/qmclient/client/qm_tee_trail_frame_test.cpp
@@ -8070,13 +8252,20 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/components/qmclient/ddnet_player_search_data.cpp
       src/test/unit/engine/recent_glyph_cache_test.cpp
       src/test/integration/qmclient/client/qm_warlist_cache_prepare_test.cpp
+      src/test/integration/qmclient/client/qm_warlist_players_test.cpp
       src/test/integration/qmclient/settings/qm_warlist_card_form_test.cpp
       src/test/unit/qmclient/settings/qm_warlist_card_layout_test.cpp
       src/game/client/components/qmclient/practice_tick_shift.cpp
+      src/game/client/components/qmclient/snapshot_entities.cpp
       src/test/integration/client/prediction_entity_copy_test.cpp
+      src/test/integration/client/prediction_player_area_test.cpp
+      src/test/integration/client/prediction_input_step_test.cpp
+      src/test/integration/client/prediction_shots_test.cpp
       src/test/integration/client/prediction_world_copy_test.cpp
       src/game/client/prediction/entity.cpp
       src/game/client/prediction/gameworld.cpp
+      src/game/client/prediction/practice_guns.cpp
+      src/game/client/prediction/snapshot_evolution.cpp
       src/game/client/prediction/entities/character.cpp
       src/game/client/prediction/entities/door.cpp
       src/game/client/prediction/entities/dragger.cpp
@@ -8278,6 +8467,9 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
     src/test/benchmark/qm_chat_layout_benchmark.cpp
     src/test/benchmark/qm_browser_map_preview_benchmark.cpp
     src/test/benchmark/qm_physics_benchmark.cpp
+    src/test/benchmark/qm_image_resize_benchmark.cpp
+    src/test/benchmark/qm_snapshot_entities_benchmark.cpp
+    src/game/client/components/qmclient/map_image_decode_job.cpp
     src/test/benchmark/qm_scoreboard_layout_benchmark.cpp
     src/test/benchmark/qm_translate_benchmark.cpp
     src/game/client/components/qmclient/translate/translate_jobs.cpp

@@ -15,6 +15,9 @@
 struct SSettingsGlobalSearchResults
 {
 	std::vector<qm_card_registry::SCardSearchResult> m_vAllVisibleCards;
+	// ID 来自静态注册表，跟本次筛选结果一起发布，渲染帧不再重建指针列表。
+	std::vector<const char *> m_vVisibleIds;
+	bool m_HasControls = false;
 	qm_search_answers::SResult m_Answers;
 	std::vector<qm_wiki_docs::SDdnetWikiMatch> m_vWikiMatches;
 

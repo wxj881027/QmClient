@@ -88,9 +88,14 @@ private:
 
 	bool m_InputGrabbed;
 	CSdlMouseMotionQueue m_MouseMotionQueue;
+	CSdlActionMotion m_ActionMotion;
+	bool m_RelativeMode = false;
+	bool m_OrderedMouse = false;
+	void UpdateMotionMode();
 	bool m_JoystickInitialized = false;
 	SDL_Window *Window() const;
 
+	bool m_FocusLostThisUpdate = false;
 	bool m_MouseFocus;
 
 	// IME support
@@ -111,11 +116,7 @@ private:
 	// quick access to input
 	bool m_aCurrentKeyStates[KEY_LAST];
 	bool m_aFrameKeyStates[KEY_LAST];
-	bool m_aGlobalKeyStates[KEY_LAST];
 	uint32_t m_InputCounter;
-	vec2 m_GlobalMousePos;
-	vec2 m_GlobalMouseDelta;
-	bool m_HasGlobalMousePos;
 	std::vector<CTouchFingerState> m_vTouchFingerStates;
 
 	void HandleJoystickAxisMotionEvent(const SDL_JoyAxisEvent &Event);
@@ -129,7 +130,6 @@ private:
 	void HandleTouchUpEvent(const SDL_TouchFingerEvent &Event);
 	void HandleTouchMotionEvent(const SDL_TouchFingerEvent &Event);
 	void HandleTextEditingEvent(const char *pText, int Start, int Length);
-	void UpdateGlobalInputState();
 
 	char m_aDropFile[IO_MAX_PATH_LENGTH];
 
@@ -157,6 +157,7 @@ public:
 	int Update() override;
 	void Shutdown() override;
 
+	bool FocusLostThisUpdate() const override { return m_FocusLostThisUpdate; }
 	void ConsumeEvents(std::function<void(const CEvent &Event)> Consumer) const override;
 	void Clear() override;
 	float GetUpdateTime() const override;
@@ -165,7 +166,7 @@ public:
 	bool ShiftIsPressed() const override { return KeyIsPressed(KEY_LSHIFT) || KeyIsPressed(KEY_RSHIFT); }
 	bool AltIsPressed() const override { return KeyIsPressed(KEY_LALT) || KeyIsPressed(KEY_RALT); }
 	bool KeyIsPressed(int Key) const override;
-	bool GlobalKeyIsPressed(int Key) const override;
+	SKeyStateView KeyStates() const override { return {m_aCurrentKeyStates, m_aFrameKeyStates}; }
 	bool KeyPress(int Key) const override;
 	const char *KeyName(int Key) const override;
 	int FindKeyByName(const char *pKeyName) const override;
@@ -183,10 +184,6 @@ public:
 	void MouseModeRelative() override;
 	vec2 NativeMousePos() const override;
 	bool NativeMousePressed(int Index) const override;
-	vec2 GlobalMousePos() const override;
-	bool GlobalMousePressed(int Index) const override;
-	vec2 GlobalMouseDelta() const override;
-	bool HasGlobalInput() const override { return true; }
 
 	const std::vector<CTouchFingerState> &TouchFingerStates() const override;
 	void ClearTouchDeltas() override;

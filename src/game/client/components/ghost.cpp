@@ -559,6 +559,16 @@ void CGhost::OnRender()
 	m_GhostDraws.Clear();
 	if(m_ManualMode)
 		std::fill(std::begin(m_aManualRenderPosValid), std::end(m_aManualRenderPosValid), false);
+	// 查看模式暂停时仍有本地预测更新，全体幽灵只取本帧回放时钟的插值相位。
+	const auto &Practice = GameClient()->m_FastPractice;
+	float IntraPhase = Client()->PredIntraGameTick(g_Config.m_ClDummy);
+	if(m_ManualMode)
+		IntraPhase = ManualRenderIntra();
+	else if(Practice.PracticeWorldClockActive())
+		IntraPhase = Practice.PracticeIntraTick();
+	const int PrevGameTick = Client()->PrevGameTick(g_Config.m_ClDummy);
+	const int GameTick = Client()->GameTick(g_Config.m_ClDummy);
+	int PrimaryStrongWeakId = -1;
 	for(int Slot = 0; Slot < MAX_ACTIVE_GHOSTS; ++Slot)
 	{
 		CGhostItem &Ghost = m_aActiveGhosts[Slot];
@@ -570,68 +580,54 @@ void CGhost::OnRender()
 		// 而不是让只前进的快照游标越界置 -1 后整只虚影消失（跑图模式保持原语义）
 		if(m_ManualMode)
 			GhostTick = std::clamp<int64_t>(GhostTick, Ghost.m_Path.Get(0)->m_Tick, Ghost.m_Path.Get(Ghost.m_Path.Size() - 1)->m_Tick);
-		while(Ghost.m_PlaybackPos >= 0 && Ghost.m_Path.Get(Ghost.m_PlaybackPos)->m_Tick < GhostTick)
-		{
-			if(Ghost.m_PlaybackPos < Ghost.m_Path.Size() - 1)
-				Ghost.m_PlaybackPos++;
-			else
-				Ghost.m_PlaybackPos = -1;
-		}
-
+		Ghost.m_PlaybackPos = qm_ghost_timeline::AdvancePosition(Ghost.m_Path, Ghost.m_PlaybackPos, GhostTick, Ghost.m_TimelineValidated);
 		if(Ghost.m_PlaybackPos < 0)
 			continue;
 
-		int CurPos = Ghost.m_PlaybackPos;
-		int PrevPos = std::max(0, CurPos - 1);
-		if(Ghost.m_Path.Get(PrevPos)->m_Tick > GhostTick)
+		const int CurPos = Ghost.m_PlaybackPos;
+		const CGhostCharacter *pCurFrame = Ghost.m_Path.Get(CurPos);
+		const CGhostCharacter *pPrevFrame = Ghost.m_Path.Get(std::max(0, CurPos - 1));
+		if(pPrevFrame->m_Tick > GhostTick)
 			continue;
 
-		SGhostDrawData Draw;
-		Draw.m_Slot = Slot;
-		GetNetObjCharacter(&Draw.m_Player, Ghost.m_Path.Get(CurPos));
-		GetNetObjCharacter(&Draw.m_Prev, Ghost.m_Path.Get(PrevPos));
-		Draw.m_StrongWeakId = QmDecodeGhostStrongWeak(Ghost.m_Path.Get(CurPos)->m_Direction);
-		Draw.m_HasStrongWeak = Draw.m_StrongWeakId >= 0;
+		const int64_t TickDiff = static_cast<int64_t>(pCurFrame->m_Tick) - pPrevFrame->m_Tick;
+		const float IntraTick = TickDiff > 0 ? (GhostTick - pPrevFrame->m_Tick - 1 + IntraPhase) / TickDiff : 0.0f;
+		int AttackTick = PrevGameTick;
+		if(!m_ManualMode && !qm_ghost_timeline::MapAttack(pCurFrame->m_AttackTick, GhostTick, GameTick, PrevGameTick, AttackTick))
+			continue;
+		vec2 RenderPos;
+		if(!qm_ghost_render::Position(*pPrevFrame, *pCurFrame, IntraTick, RenderPos))
+			continue;
 
-		const int64_t TickDiff = static_cast<int64_t>(Draw.m_Player.m_Tick) - Draw.m_Prev.m_Tick;
-		if(TickDiff > 0)
-		{
-			// QmClient：查看模式使用手动时间线的插值相位；本地预测相位会持续波动，
-			// 暂停/播完时直接沿用会让虚影在末段两点间抖动
-			const auto &Practice = GameClient()->m_FastPractice;
-			float IntraPhase = Client()->PredIntraGameTick(g_Config.m_ClDummy);
-			if(m_ManualMode)
-				IntraPhase = ManualRenderIntra();
-			else if(Practice.PracticeWorldClockActive())
-				IntraPhase = Practice.PracticeIntraTick();
-			Draw.m_IntraTick = (GhostTick - Draw.m_Prev.m_Tick - 1 + IntraPhase) / TickDiff;
-		}
+		const CTeeRenderInfo &OwnInfo = Ghost.m_pManagedTeeRenderInfo->TeeRenderInfo();
+		SGhostDrawData *pDraw = m_GhostDraws.Emplace(&OwnInfo);
+		if(!pDraw)
+			break;
+		SGhostDrawData &Draw = *pDraw;
+		Draw.m_Slot = Slot;
+		Draw.m_Pos = RenderPos;
+		Draw.m_IntraTick = IntraTick;
+		GetNetObjCharacter(&Draw.m_Player, pCurFrame);
+		GetNetObjCharacter(&Draw.m_Prev, pPrevFrame);
+		Draw.m_Player.m_AttackTick = AttackTick;
 
 		if(m_ManualMode)
 		{
+			Draw.m_StrongWeakId = QmDecodeGhostStrongWeak(pCurFrame->m_Direction);
+			Draw.m_HasStrongWeak = Draw.m_StrongWeakId >= 0;
+			if(Slot == m_ManualPlan.m_PrimarySlot)
+				PrimaryStrongWeakId = Draw.m_StrongWeakId;
 			// 查看模式：挥锤/开枪相位只跟回放播放头走。实时游戏 tick 在暂停时仍在推进，
 			// 沿用它会让暂停画面里的锤子一直上下摆动。
-			const double PlaybackPhase = static_cast<double>(GhostTick - Draw.m_Prev.m_AttackTick) + ManualRenderIntra();
+			const double PlaybackPhase = static_cast<double>(GhostTick - Draw.m_Prev.m_AttackTick) + IntraPhase;
 			Draw.m_AttackTimeOverride = static_cast<float>(std::max(0.0, (PlaybackPhase - 1.0) / std::max(1, Client()->GameTickSpeed())));
-			Draw.m_Player.m_AttackTick = Client()->PrevGameTick(g_Config.m_ClDummy);
 		}
-		else
-		{
-			int AttackTick;
-			if(!qm_ghost_timeline::MapAttack(Draw.m_Player.m_AttackTick, GhostTick,
-				   Client()->GameTick(g_Config.m_ClDummy), Client()->PrevGameTick(g_Config.m_ClDummy), AttackTick))
-				continue;
-			Draw.m_Player.m_AttackTick = AttackTick;
-		}
-		if(!qm_ghost_render::Position(Draw.m_Prev, Draw.m_Player, Draw.m_IntraTick, Draw.m_Pos))
-			continue;
 
 		// QmClient：新格式在 m_VelY 写显式冻结标记；旧格式没有标记位时才回退到
 		// WEAPON_NINJA 判定（兼容旧幽灵文件，代价是旧文件里的真实忍者帧仍会被
 		// 当作冻结）。冻结表现完全复刻 demo 播放的玩家渲染（players.cpp）：
 		// 冰冻着色 + 隐藏武器、旧版卡塔纳手随 TClient 的 qm_frozen_katana、
 		// 忍者皮肤随 cl_show_ninja
-		const CGhostCharacter *pCurFrame = Ghost.m_Path.Get(CurPos);
 		const bool GhostFrozen = QmGhostFrameFrozen(pCurFrame->m_VelY, pCurFrame->m_Weapon == WEAPON_NINJA);
 		unsigned FrozenFlags = 0;
 		int RenderWeapon = Draw.m_Player.m_Weapon;
@@ -650,31 +646,28 @@ void CGhost::OnRender()
 		Draw.m_Player.m_Weapon = RenderWeapon;
 		Draw.m_Prev.m_Weapon = RenderWeapon;
 
-		Draw.m_pSharedRenderInfo = &Ghost.m_pManagedTeeRenderInfo->TeeRenderInfo();
 		if(GhostFrozen)
 		{
-			Draw.m_UseOwnRenderInfo = true;
-			Draw.m_OwnRenderInfo = *Draw.m_pSharedRenderInfo;
-			Draw.m_OwnRenderInfo.m_TeeRenderFlags |= FrozenFlags;
+			auto &FrozenInfo = Draw.m_Tee.Edit();
+			FrozenInfo.m_TeeRenderFlags |= FrozenFlags;
 			if(g_Config.m_ClShowNinja)
 			{
 				// change the skin for the ghost to the ninja
-				Draw.m_OwnRenderInfo.ApplySkin(GameClient()->m_Players.NinjaTeeRenderInfo()->TeeRenderInfo());
-				Draw.m_OwnRenderInfo.m_CustomColoredSkin = GameClient()->IsTeamPlay();
-				if(!Draw.m_OwnRenderInfo.m_CustomColoredSkin)
+				FrozenInfo.ApplySkin(GameClient()->m_Players.NinjaTeeRenderInfo()->TeeRenderInfo());
+				FrozenInfo.m_CustomColoredSkin = GameClient()->IsTeamPlay();
+				if(!FrozenInfo.m_CustomColoredSkin)
 				{
-					Draw.m_OwnRenderInfo.m_ColorBody = ColorRGBA(1, 1, 1);
-					Draw.m_OwnRenderInfo.m_ColorFeet = ColorRGBA(1, 1, 1);
+					FrozenInfo.m_ColorBody = ColorRGBA(1, 1, 1);
+					FrozenInfo.m_ColorFeet = ColorRGBA(1, 1, 1);
 
 					// 与玩家侧 TClient 的彩色冻结皮肤一致（qm_color_freeze）
 					if(g_Config.m_QmColorFreeze)
 					{
-						const CTeeRenderInfo &OwnInfo = *Draw.m_pSharedRenderInfo;
-						Draw.m_OwnRenderInfo.m_CustomColoredSkin = OwnInfo.m_CustomColoredSkin;
-						Draw.m_OwnRenderInfo.m_ColorFeet = g_Config.m_QmColorFreezeFeet ? OwnInfo.m_ColorFeet : ColorRGBA(1, 1, 1);
+						FrozenInfo.m_CustomColoredSkin = OwnInfo.m_CustomColoredSkin;
+						FrozenInfo.m_ColorFeet = g_Config.m_QmColorFreezeFeet ? OwnInfo.m_ColorFeet : ColorRGBA(1, 1, 1);
 						const float Darken = (g_Config.m_QmColorFreezeDarken / 100.0f) * 0.5f + 0.5f;
 						const ColorRGBA Body = OwnInfo.m_CustomColoredSkin ? OwnInfo.m_ColorBody : ColorRGBA(1, 1, 1);
-						Draw.m_OwnRenderInfo.m_ColorBody = ColorRGBA(Body.r * Darken, Body.g * Darken, Body.b * Darken, 1.0f);
+						FrozenInfo.m_ColorBody = ColorRGBA(Body.r * Darken, Body.g * Darken, Body.b * Darken, 1.0f);
 					}
 				}
 			}
@@ -709,15 +702,7 @@ void CGhost::OnRender()
 			}
 			EffectPos = CurPos;
 		}
-
-		if(!m_GhostDraws.Add(std::move(Draw)))
-			break;
 	}
-
-	// 每帧解析该虚影实际使用的渲染信息（冻结换肤时用本帧副本，否则用共享信息）
-	auto ResolveRenderInfo = [](const SGhostDrawData &Draw) {
-		return Draw.m_UseOwnRenderInfo ? &Draw.m_OwnRenderInfo : Draw.m_pSharedRenderInfo;
-	};
 
 	if(!m_ManualMode)
 	{
@@ -725,9 +710,10 @@ void CGhost::OnRender()
 		for(size_t i = 0; i < m_GhostDraws.Size(); ++i)
 		{
 			const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
-			CQmTeeRenderOverride Tee(ResolveRenderInfo(Draw));
-			GameClient()->m_Players.RenderHook(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee.Get(), -2, Draw.m_IntraTick);
-			GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee, -2, Draw.m_IntraTick);
+			const auto *pInfo = Draw.m_Tee.Get();
+			GameClient()->m_Players.RenderHook(ScreenRect, &Draw.m_Prev, &Draw.m_Player, pInfo, -2, Draw.m_IntraTick);
+			GameClient()->m_Players.RenderPlaybackPlayer(ScreenRect, Draw.m_Prev, Draw.m_Player, pInfo, Draw.m_IntraTick,
+				GameClient()->Scene().Attack(-2, Draw.m_Player.m_AttackTick), m_aActiveGhosts[Draw.m_Slot].m_Muzzle);
 		}
 		return;
 	}
@@ -736,23 +722,16 @@ void CGhost::OnRender()
 	for(size_t i = 0; i < m_GhostDraws.Size(); ++i)
 	{
 		const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
-		GameClient()->m_Players.RenderHook(ScreenRect, &Draw.m_Prev, &Draw.m_Player, ResolveRenderInfo(Draw), -2, Draw.m_IntraTick);
+		GameClient()->m_Players.RenderHook(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Draw.m_Tee.Get(), -2, Draw.m_IntraTick);
 	}
 	for(size_t i = 0; i < m_GhostDraws.Size(); ++i)
 	{
 		const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
-		CQmTeeRenderOverride Tee(ResolveRenderInfo(Draw));
-		GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee, -2, Draw.m_IntraTick, Draw.m_AttackTimeOverride);
-	}
-	int PrimaryStrongWeakId = -1;
-	for(size_t i = 0; i < m_GhostDraws.Size(); ++i)
-	{
-		const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
-		if(Draw.m_Slot == m_ManualPlan.m_PrimarySlot && Draw.m_HasStrongWeak)
-		{
-			PrimaryStrongWeakId = Draw.m_StrongWeakId;
-			break;
-		}
+		const auto Attack = Draw.m_AttackTimeOverride ?
+					    CClientSceneTime::SAttack{*Draw.m_AttackTimeOverride, *Draw.m_AttackTimeOverride, false} :
+					    GameClient()->Scene().Attack(-2, Draw.m_Player.m_AttackTick);
+		GameClient()->m_Players.RenderPlaybackPlayer(ScreenRect, Draw.m_Prev, Draw.m_Player, Draw.m_Tee.Get(), Draw.m_IntraTick,
+			Attack, m_aActiveGhosts[Draw.m_Slot].m_Muzzle, !ManualPlaying());
 	}
 
 	// QmClient: 查看模式复用客户端真实名牌排版与偏移配置；显示项沿用回放显示面板
@@ -937,10 +916,7 @@ try
 		// 连续冻结帧 = 一个冻结段。新文件用 m_VelY 显式标记，旧文件回退到
 		// NINJA 判定（见 ghost_freeze_bar.h）；断档只出现在解除冻结或轨迹分段，
 		// 按帧序号还原起止即可。
-		std::vector<int> vRelativeTicks;
-		std::vector<unsigned char> vFrozen;
-		vRelativeTicks.reserve(Ghost.m_Path.Size());
-		vFrozen.reserve(Ghost.m_Path.Size());
+		CGhostFreezeSpanBuilder Builder(aFreezeSpans[Slot]);
 		int Checkpoint = -1;
 		const auto &Collision = *GameClient()->Collision();
 		for(int Index = 0; Index < Ghost.m_Path.Size(); ++Index)
@@ -951,12 +927,9 @@ try
 			const int64_t RelativeTick = static_cast<int64_t>(pFrame->m_Tick) - Ghost.m_StartTick;
 			if(!qm_ghost_timeline::FitsInt(RelativeTick))
 				return false;
-			vRelativeTicks.push_back(static_cast<int>(RelativeTick));
-			vFrozen.push_back(QmGhostFrameFrozen(pFrame->m_VelY, pFrame->m_Weapon == WEAPON_NINJA) ?
-						  (QmGhostFrameDeepFrozen(pFrame->m_VelY) ? 2 : 1) :
-						  0);
+			Builder.AddFrame(static_cast<int>(RelativeTick), QmGhostFrameFrozen(pFrame->m_VelY, pFrame->m_Weapon == WEAPON_NINJA),
+				QmGhostFrameDeepFrozen(pFrame->m_VelY));
 		}
-		QmCollectGhostFreezeSpans(vRelativeTicks, vFrozen, aFreezeSpans[Slot]);
 	}
 	return true;
 }
@@ -990,7 +963,7 @@ void CGhost::RenderManualFreezeBars()
 	{
 		if(!m_ManualPlan.m_aSlots[Slot] || !m_aManualRenderPosValid[Slot])
 			continue;
-		const float FreezeProgress = QmGhostFreezeProgress(m_aManualFreezeSpans[Slot], PlaybackTick);
+		const float FreezeProgress = QmGhostFreezeProgress(m_aManualFreezeSpans[Slot], PlaybackTick, m_aActiveGhosts[Slot].m_TimelineValidated);
 		if(FreezeProgress <= 0.0f)
 			continue;
 		GameClient()->m_FreezeBars.RenderBarAt(m_aManualRenderPos[Slot], FreezeProgress);
@@ -1046,16 +1019,7 @@ bool CGhost::GetManualRenderPosAtTick(int Slot, int Tick, vec2 *pOut) const
 		return false;
 
 	const int64_t TargetTick = qm_ghost_timeline::OffsetTick(Ghost.m_StartTick, std::clamp(Tick, 0, ManualEndTick()), 0);
-	int Lo = 0;
-	int Hi = Size - 1;
-	while(Lo < Hi)
-	{
-		const int Mid = (Lo + Hi) / 2;
-		if(Ghost.m_Path.Get(Mid)->m_Tick < TargetTick)
-			Lo = Mid + 1;
-		else
-			Hi = Mid;
-	}
+	const int Lo = std::min(Size - 1, qm_ghost_timeline::FirstAtOrAfter(Ghost.m_Path, TargetTick));
 	const CGhostCharacter *pCur = Ghost.m_Path.Get(Lo);
 	const CGhostCharacter *pPrev = Ghost.m_Path.Get(std::max(0, Lo - 1));
 	if(Lo == 0 || pCur->m_Tick <= pPrev->m_Tick)
@@ -1118,7 +1082,7 @@ void CGhost::ManualSeek(int RelativeTick)
 		if(!m_ManualPlan.m_aSlots[Slot] || Ghost.Empty())
 			continue;
 		const int64_t TargetTick = qm_ghost_timeline::OffsetTick(Ghost.m_StartTick, PlaybackTick, 0);
-		Ghost.m_PlaybackPos = qm_ghost_manual::SeekIndex(Ghost.m_Path, TargetTick);
+		Ghost.m_PlaybackPos = qm_ghost_manual::SeekIndex(Ghost.m_Path, TargetTick, Ghost.m_TimelineValidated);
 		// seek 是跳转，不是正常播放推进：把特效游标同步到落点，避免补播跨过的旧粒子。
 		m_aManualEffectPos[Slot] = Ghost.m_PlaybackPos;
 	}
@@ -1156,6 +1120,7 @@ int CGhost::LoadPrepared(const char *pFilename, const char *pOwner, const CGhost
 		return -1;
 	CGhostItem Candidate;
 	Candidate.m_Path = std::move(Path);
+	Candidate.m_TimelineValidated = true;
 	Candidate.m_StartTick = StartTick;
 	Candidate.m_Skin = Skin;
 	str_copy(Candidate.m_aPlayer, pOwner);
@@ -1263,6 +1228,7 @@ bool CGhost::ReadTrack(IGhostLoader &Loader, const char *pFilename, const char *
 		return false;
 	}
 
+	Candidate.m_TimelineValidated = true;
 	if(!FoundSkin)
 	{
 		SetGhostSkinData(&Candidate.m_Skin, "default", 0, 0, 0);

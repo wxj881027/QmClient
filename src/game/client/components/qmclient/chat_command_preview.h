@@ -118,8 +118,9 @@ namespace QmChatCommandPreview
 		return Localize(pText);
 	}
 
-	// 生成 /xxx 的用法提示；pCommand 为命中的服务端指令说明，未命中传 nullptr
-	inline bool Build(const char *pInput, const SCommandInfo *pCommand, char *pBuf, size_t BufSize)
+	// 内置提示优先。只有需要服务端说明时才拿已解析的命令名查表。
+	template<typename TLookup>
+	bool BuildWithLookup(const char *pInput, TLookup Lookup, char *pBuf, size_t BufSize)
 	{
 		if(BufSize == 0)
 			return false;
@@ -281,6 +282,7 @@ namespace QmChatCommandPreview
 			return true;
 		}
 
+		const SCommandInfo *pCommand = Lookup(aCommand);
 		if(pCommand == nullptr)
 			return false;
 
@@ -301,6 +303,11 @@ namespace QmChatCommandPreview
 		}
 
 		return false;
+	}
+
+	inline bool Build(const char *pInput, const SCommandInfo *pCommand, char *pBuf, size_t BufSize)
+	{
+		return BuildWithLookup(pInput, [pCommand](const char *) { return pCommand; }, pBuf, BufSize);
 	}
 }
 

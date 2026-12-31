@@ -9,7 +9,11 @@ layout(push_constant) uniform SPosBO {
 	layout(offset = 0) uniform mat4x2 gPos;
 	layout(offset = 32) uniform vec2 gCenter;
 #ifdef TW_PUSH_CONST
+#ifdef TW_SPRITE_COLORS
+	layout(offset = 48) uniform vec4 gRSP[4];
+#else
 	layout(offset = 48) uniform vec4 gRSP[1];
+#endif
 #endif
 } gPosBO;
 
@@ -17,10 +21,17 @@ layout(push_constant) uniform SPosBO {
 layout (std140, set = 1, binding = 1) uniform SRSPBO {
 	vec4 gRSP[512];
 } gRSPBO;
-#define RSPIndex gl_InstanceIndex
 #else
 #define gRSPBO gPosBO
+#endif
+
+#ifdef TW_SPRITE_COLORS
+#define RSPIndex (gl_InstanceIndex * 2)
+layout (location = 2) flat out vec4 spriteColor;
+#elif defined(TW_PUSH_CONST)
 #define RSPIndex 0
+#else
+#define RSPIndex gl_InstanceIndex
 #endif
 
 layout (location = 0) noperspective out vec2 texCoord;
@@ -47,4 +58,7 @@ void main()
 	gl_Position = vec4(gPosBO.gPos * vec4(FinalPos, 0.0, 1.0), 0.0, 1.0);
 	texCoord = inVertexTexCoord;
 	vertColor = inVertexColor;
+#ifdef TW_SPRITE_COLORS
+	spriteColor = gRSPBO.gRSP[RSPIndex + 1];
+#endif
 }

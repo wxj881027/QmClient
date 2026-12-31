@@ -14,7 +14,7 @@
 // sp_dc → TOTP token → 搜索当前曲目 → 官方内置 color-lyrics 歌词(主源),
 // LRCLIB(ISRC/文本)兜底。标准媒体状态由 CSystemMediaControls 提供,
 // 仅当 SMTC 来源为 Spotify 时激活,并向 HUD 歌词岛提供当前句。
-class CSpotifyIntegration : public CComponent
+class CSpotifyIntegration : public COnDemandUpdateComponent
 {
 public:
 	CSpotifyIntegration();

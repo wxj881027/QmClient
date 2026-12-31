@@ -11,7 +11,10 @@
 
 #include <game/collision.h>
 #include <game/mapitems.h>
+#include <game/player_area_index.h>
 #include <game/qm_axiom_quad_collision.h>
+
+#include <array>
 
 // Character, "physical" player's part
 
@@ -89,6 +92,9 @@ void CCharacter::HandleJetpack()
 		if(m_Core.m_Jetpack)
 		{
 			float Strength = GetTuning(GetOverriddenTuneZone())->m_JetpackStrength;
+			// 喷气推力在装填检查前生效，不能只靠本拍是否生成弹体判断。
+			if(Strength != 0.0f)
+				GameWorld()->ObserveWeaponAim(GetCid(), m_LatestInput);
 			TakeDamage(Direction * -1.0f * (Strength / 100.0f / 6.11f), 0, GetCid(), m_Core.m_ActiveWeapon);
 		}
 	}
@@ -139,17 +145,14 @@ void CCharacter::HandleNinja()
 
 		// check if we Hit anything along the way
 		{
-			CEntity *apEnts[MAX_CLIENTS];
-			float Radius = m_ProximityRadius * 2.0f;
-			int Num = GameWorld()->FindEntities(OldPos, Radius, apEnts, MAX_CLIENTS, CGameWorld::ENTTYPE_CHARACTER);
-
-			// check that we're not in solo part
 			if(TeamsCore()->GetSolo(GetCid()))
 				return;
-
-			for(int i = 0; i < Num; ++i)
+			// MoveBox 推进核心位置，实体位置仍是本次移动前的 OldPos。
+			const float Radius = m_ProximityRadius * 2.0f;
+			CGameWorld::SCharacterHit aHits[MAX_CLIENTS];
+			for(const auto &Hit : GameWorld()->FindCharacters(OldPos, Radius, aHits))
 			{
-				auto *pChr = static_cast<CCharacter *>(apEnts[i]);
+				auto *pChr = Hit.m_pCharacter;
 				if(pChr == this)
 					continue;
 
@@ -168,7 +171,7 @@ void CCharacter::HandleNinja()
 					continue;
 
 				// check so we are sufficiently close
-				if(distance(pChr->m_Pos, m_Pos) > Radius)
+				if(Hit.m_Distance > Radius)
 					continue;
 
 				// Hit a player, give them damage and stuffs...
@@ -248,7 +251,7 @@ void CCharacter::HandleWeaponSwitch()
 
 void CCharacter::FireWeapon()
 {
-	if(m_NumInputs < 2)
+	if(m_PredictedDead || m_NumInputs < 2)
 		return;
 
 	if(!GameWorld()->m_WorldConfig.m_PredictWeapons)
@@ -299,6 +302,8 @@ void CCharacter::FireWeapon()
 		return;
 	}
 
+	// 只登记真正读取方向的路径。锤子这次即使挥空了，重瞄后也可能击中另一侧的角色。
+	const auto ObserveAim = [this] { GameWorld()->ObserveWeaponAim(GetCid(), m_LatestInput); };
 	vec2 ProjStartPos = m_Pos + Direction * m_ProximityRadius * 0.75f;
 
 	switch(m_Core.m_ActiveWeapon)
@@ -313,29 +318,23 @@ void CCharacter::FireWeapon()
 		const int HammerFire = FirePressed ? (((Fire - 1) & INPUT_STATE_MASK) | 1) : -1;
 		GameWorld()->CreatePredictedSound(m_Pos, SOUND_HAMMER_FIRE, GetCid(), HammerFire);
 
-		CEntity *apEnts[MAX_CLIENTS];
+		ObserveAim();
+		CGameWorld::SCharacterHit aHits[MAX_CLIENTS];
 		int Hits = 0;
-		int Num = GameWorld()->FindEntities(ProjStartPos, m_ProximityRadius * 0.5f, apEnts,
-			MAX_CLIENTS, CGameWorld::ENTTYPE_CHARACTER);
-
-		for(int i = 0; i < Num; ++i)
+		for(const auto &Hit : GameWorld()->FindCharacters(ProjStartPos, m_ProximityRadius * 0.5f, aHits))
 		{
-			auto *pTarget = static_cast<CCharacter *>(apEnts[i]);
-
-			if((pTarget == this || !CanCollide(pTarget->GetCid())))
+			auto *pTarget = Hit.m_pCharacter;
+			if(pTarget == this || !CanCollide(pTarget->GetCid()))
 				continue;
 
-			// set their velocity to fast upward (for now)
-			if(length(pTarget->m_Pos - ProjStartPos) > 0.0f)
-				GameWorld()->CreatePredictedHammerHitEvent(pTarget->m_Pos - normalize(pTarget->m_Pos - ProjStartPos) * GetProximityRadius() * 0.5f, GetCid(), pTarget->GetCid(), HammerFire);
-			else
-				GameWorld()->CreatePredictedHammerHitEvent(ProjStartPos, GetCid(), pTarget->GetCid(), HammerFire);
+			const vec2 Contact = Hit.m_Distance > 0.0f ?
+				pTarget->m_Pos - Hit.NormalizeOffset(pTarget->m_Pos - ProjStartPos) * GetProximityRadius() * 0.5f :
+				ProjStartPos;
+			GameWorld()->CreatePredictedHammerHitEvent(Contact, GetCid(), pTarget->GetCid(), HammerFire);
 
-			vec2 Dir;
-			if(length(pTarget->m_Pos - m_Pos) > 0.0f)
-				Dir = normalize(pTarget->m_Pos - m_Pos);
-			else
-				Dir = vec2(0.f, -1.f);
+			const vec2 Delta = pTarget->m_Pos - m_Pos;
+			const float Distance = length(Delta);
+			const vec2 Dir = Distance > 0.0f ? Delta * (1.0f / Distance) : vec2(0.f, -1.f);
 
 			float Strength = GetTuning(GetOverriddenTuneZone())->m_HammerStrength;
 
@@ -365,7 +364,7 @@ void CCharacter::FireWeapon()
 
 			pTarget->TakeDamage(Force, g_pData->m_Weapons.m_Hammer.m_pBase->m_Damage,
 				GetCid(), m_Core.m_ActiveWeapon);
-			pTarget->Unfreeze();
+			pTarget->Unfreeze(GetCid());
 
 			Hits++;
 
@@ -385,10 +384,10 @@ void CCharacter::FireWeapon()
 	{
 		if(!m_Core.m_Jetpack || !m_NinjaJetpack || m_Core.m_HasTelegunGun)
 		{
+			ObserveAim();
 			int Lifetime = (int)(GameWorld()->GameTickSpeed() * GetTuning(GetOverriddenTuneZone())->m_GunLifetime);
 
-			new CProjectile(
-				GameWorld(),
+			GameWorld()->NewEntity<CProjectile>(
 				WEAPON_GUN, //Type
 				GetCid(), //Owner
 				ProjStartPos, //Pos
@@ -409,6 +408,7 @@ void CCharacter::FireWeapon()
 	{
 		if(GameWorld()->m_WorldConfig.m_IsVanilla)
 		{
+			ObserveAim();
 			int ShotSpread = 2;
 			for(int i = -ShotSpread; i <= ShotSpread; ++i)
 			{
@@ -417,8 +417,7 @@ void CCharacter::FireWeapon()
 				a += aSpreading[i + 2];
 				float v = 1 - (absolute(i) / (float)ShotSpread);
 				float Speed = mix((float)GlobalTuning()->m_ShotgunSpeeddiff, 1.0f, v);
-				new CProjectile(
-					GameWorld(),
+				GameWorld()->NewEntity<CProjectile>(
 					WEAPON_SHOTGUN, //Type
 					GetCid(), //Owner
 					ProjStartPos, //Pos
@@ -432,9 +431,10 @@ void CCharacter::FireWeapon()
 		}
 		else if(GameWorld()->m_WorldConfig.m_IsDDRace)
 		{
+			ObserveAim();
 			float LaserReach = GetTuning(GetOverriddenTuneZone())->m_LaserReach;
 
-			new CLaser(GameWorld(), m_Pos, Direction, LaserReach, GetCid(), WEAPON_SHOTGUN);
+			GameWorld()->NewEntity<CLaser>(m_Pos, Direction, LaserReach, GetCid(), WEAPON_SHOTGUN);
 		}
 
 		GameWorld()->CreatePredictedSound(m_Pos, SOUND_SHOTGUN_FIRE, GetCid());
@@ -443,10 +443,10 @@ void CCharacter::FireWeapon()
 
 	case WEAPON_GRENADE:
 	{
+		ObserveAim();
 		int Lifetime = (int)(GameWorld()->GameTickSpeed() * GetTuning(GetOverriddenTuneZone())->m_GrenadeLifetime);
 
-		new CProjectile(
-			GameWorld(),
+		GameWorld()->NewEntity<CProjectile>(
 			WEAPON_GRENADE, //Type
 			GetCid(), //Owner
 			ProjStartPos, //Pos
@@ -463,9 +463,10 @@ void CCharacter::FireWeapon()
 
 	case WEAPON_LASER:
 	{
+		ObserveAim();
 		float LaserReach = GetTuning(GetOverriddenTuneZone())->m_LaserReach;
 
-		new CLaser(GameWorld(), m_Pos, Direction, LaserReach, GetCid(), WEAPON_LASER);
+		GameWorld()->NewEntity<CLaser>(m_Pos, Direction, LaserReach, GetCid(), WEAPON_LASER);
 		GameWorld()->CreatePredictedSound(m_Pos, SOUND_LASER_FIRE, GetCid());
 	}
 	break;
@@ -475,6 +476,7 @@ void CCharacter::FireWeapon()
 		// reset Hit objects
 		m_NinjaHitClients.reset();
 
+		ObserveAim();
 		m_Core.m_Ninja.m_ActivationDir = Direction;
 		m_Core.m_Ninja.m_CurrentMoveTime = g_pData->m_Weapons.m_Ninja.m_Movetime * GameWorld()->GameTickSpeed() / 1000;
 
@@ -583,7 +585,8 @@ void CCharacter::OnDirectInput(const CNetObj_PlayerInput *pNewInput)
 	if(m_LatestInput.m_TargetX == 0 && m_LatestInput.m_TargetY == 0)
 		m_LatestInput.m_TargetY = -1;
 
-	if(m_NumInputs > 1 && Team() != TEAM_SPECTATORS)
+	// 死亡期间仍消费输入计数，防止恢复时补发已松开的按键。
+	if(!m_PredictedDead && m_NumInputs > 1 && Team() != TEAM_SPECTATORS)
 	{
 		HandleWeaponSwitch();
 		FireWeapon();
@@ -617,36 +620,65 @@ void CCharacter::ResetInput()
 	m_LatestPrevInput = m_LatestInput = m_Input;
 }
 
+CCharacter::SPreTickContact CCharacter::TickCore()
+{
+	UpdateQmAxiomHook();
+	SPreTickContact Pre = DDRaceTick();
+	const bool SameCenter = m_Core.m_Pos == m_Pos && m_Core.m_Id == GetCid() && m_Core.m_Id >= 0 && m_Core.Collision() == Collision();
+	m_Core.m_Input = m_Input;
+	const auto Result = m_Core.Tick(true, !m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce, GameWorld()->CharacterIds(), GameWorld()->m_pCoreArea);
+	// 冻结期间可以一直按钩，真正读取准星的是解冻后首次出钩的这一拍。
+	if(Result.m_HookUsedAim)
+		GameWorld()->ObserveHookAim(GetCid(), m_Input);
+	// 核心按编号依次尝试更近的目标。只把本拍最终抓住的玩家加入预测交互组。
+	if((m_Core.m_TriggeredEvents & COREEVENT_HOOK_ATTACH_PLAYER) && m_Core.HookedPlayer() >= 0)
+		GameWorld()->ObserveInteraction(GetCid(), m_Core.HookedPlayer());
+	if(SameCenter)
+		Pre.m_MoveRestrictions = m_Core.MoveRestrictions();
+	UpdateQmAxiomHook();
+	return Pre;
+}
+
 void CCharacter::PreTick()
 {
-	if(m_PredictedDead)
-		return;
-	UpdateQmAxiomHook();
-	DDRaceTick();
-
-	m_Core.m_Input = m_Input;
-	m_Core.Tick(true, !m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce);
-	UpdateQmAxiomHook();
+	if(!m_PredictedDead)
+		TickCore();
 }
 
 void CCharacter::Tick()
 {
 	if(m_PredictedDead)
+	{
+		m_Core.m_TriggeredEvents = 0;
 		return;
+	}
+	const vec2 Before = m_Core.m_Pos;
+	SPreTickContact Pre;
 	if(m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce)
-	{
-		m_Core.TickDeferred();
-	}
+		m_Core.TickDeferred(GameWorld()->CharacterIds(), GameWorld()->m_pCoreArea);
 	else
-	{
-		PreTick();
-	}
+		Pre = TickCore();
 
 	// handle Weapons
 	HandleWeapons();
 	HandleQmAxiomQuads();
 
-	DDRacePostCoreTick();
+	DDRacePostCoreTick(Pre);
+	// 跨过深冻与解深冻格时，普通冻结的倒计时仍独立推进。只补齐显示标记，不改变输入限制。
+	if(m_Core.m_DeepFrozen)
+	{
+		if(m_Core.m_FreezeEnd == 0 && GameWorld()->m_WorldConfig.m_PredictFreeze)
+			m_Core.m_FreezeEnd = -1;
+	}
+	else if(m_Core.m_FreezeEnd == -1 && GameWorld()->m_WorldConfig.m_PredictFreeze)
+	{
+		if(m_FreezeTime <= 0)
+			m_Core.m_FreezeEnd = 0;
+		else if(QmTickShift::CanShift(GameWorld()->GameTick(), m_FreezeTime))
+			m_Core.m_FreezeEnd = static_cast<int>(GameWorld()->GameTick() + m_FreezeTime);
+	}
+	// 同一拍锤醒后还可能进入深冻、活冻或死亡区域，这些判定不一定调用 Freeze。
+	ClearBlockedRescue();
 
 	// antiping
 	if(IsInterfering())
@@ -663,19 +695,32 @@ void CCharacter::Tick()
 
 	m_PrevPrevPos = m_PrevPos;
 	m_PrevPos = m_Core.m_Pos;
+	UpdateCoreArea(Before);
+}
+
+void CCharacter::UpdateCoreArea(vec2 Before)
+{
+	// 同拍后面的人必须能命中已跨格的角色，包括传送和忍者冲刺。
+	auto &pArea = GameWorld()->m_pCoreArea;
+	if(pArea && Before != m_Core.m_Pos && !m_PredictedDead && !pArea->Include(GetCid(), m_Core.m_Pos))
+		pArea = nullptr;
 }
 
 void CCharacter::TickDeferred()
 {
 	if(m_PredictedDead)
 		return;
-	m_Core.Move();
+	const vec2 Before = m_Core.m_Pos;
+	m_Core.Move(GameWorld()->CharacterIds(), GameWorld()->m_pCoreArea);
 	m_Core.Quantize();
 	m_Pos = m_Core.m_Pos;
+	UpdateCoreArea(Before);
 }
 
 bool CCharacter::TakeDamage(vec2 Force, int Dmg, int From, int Weapon)
 {
+	if(m_PredictedDead)
+		return false;
 	m_LastDamageTick = GameWorld()->GameTick();
 	m_LastDamageFrom = From;
 	m_LastDamageWeapon = Weapon;
@@ -702,401 +747,409 @@ int CCharacter::Team()
 	return TeamsCore()->Team(GetCid());
 }
 
-void CCharacter::PredictDeath()
+void CCharacter::SetPredictedDead(bool Dead)
+{
+	SetPhysicsInactive(Dead, false);
+}
+
+void CCharacter::PauseForPractice()
+{
+	SetPhysicsInactive(true, true);
+}
+
+void CCharacter::SetPhysicsInactive(bool Dead, bool PracticePause)
+{
+	if(m_PredictedDead == Dead)
+		return;
+	m_PredictedDead = Dead;
+
+	CGameWorld *pWorld = GameWorld();
+	const bool Registered = pWorld && pWorld->GetCharacterById(m_Id) == this;
+	if(Registered)
+	{
+		pWorld->InvalidateChildPrediction();
+		pWorld->m_Core.m_apCharacters[m_Id] = PhysicsCore();
+	}
+
+	if(!Dead)
+	{
+		if(Registered)
+		{
+			// 恢复可能发生在索引建立后，当前位置未必在旧候选里。
+			pWorld->m_pCharacterGrid = nullptr;
+			pWorld->m_pCoreArea = nullptr;
+			if(!pWorld->m_ReadingSnapshot && !pWorld->m_PendingHookLinks.empty())
+				pWorld->ResolvePendingHooks();
+		}
+		return;
+	}
+
+	// 本地 /spec 已解开玩家之间的钩子，只暂时摘除物理槽。
+	// 保留地形挂钩、动态墙面锚点和单人状态，恢复后继续使用。
+	if(PracticePause)
+	{
+		if(Registered)
+			pWorld->m_PendingHookLinks |= m_Core.m_AttachedPlayers;
+		m_Core.m_AttachedPlayers.clear();
+		return;
+	}
+
+	m_Rescuer = -1;
+	m_QmAxiomHookQuad = -1;
+	if(Registered)
+	{
+		// 其他人的钩子在各自下一次核心 Tick 读到空槽才回收，不能提前替他们松钩。
+		// 期间若快照纠正了死亡，仅给仍持钩的角色补回反向挂接。
+		pWorld->m_PendingHookLinks |= m_Core.m_AttachedPlayers;
+		pWorld->m_PendingHookLinks.erase(m_Id);
+		SetSolo(false);
+	}
+	else
+	{
+		// 未登记副本和已被同号新角色替代的旧对象都不拥有世界里的挂接与队伍。
+		m_Core = m_Core.DetachedCopy();
+		m_Core.m_Solo = false;
+	}
+	DropPhysicsHooks();
+	if(!Registered && pWorld)
+		SetCoreWorld(pWorld);
+}
+
+void CCharacter::PredictDeath(const SPreTickContact &Pre)
 {
 	if(!GameWorld()->m_WorldConfig.m_PredictDeath || !GameWorld()->m_WorldConfig.m_PredictTiles || Team() != TEAM_FLOCK)
 		return;
-	m_PredictedDead = GameLayerClipped(m_Pos);
-	if(m_PredictedDead || m_Core.m_Super || m_Core.m_Invincible)
+	if(GameLayerClipped(m_Pos))
+	{
+		SetPredictedDead(true);
+		return;
+	}
+	if(m_Core.m_Super || m_Core.m_Invincible)
 		return;
 	const float Offset = GetProximityRadius() / 3.0f;
-	for(float X : {-Offset, Offset})
-	{
-		for(float Y : {-Offset, Offset})
-		{
-			const vec2 Point = m_Pos + vec2(X, Y);
-			if(Collision()->GetCollisionAt(Point.x, Point.y) != TILE_DEATH && Collision()->GetFrontCollisionAt(Point.x, Point.y) != TILE_DEATH)
-				continue;
-			if(m_PracticeMode)
-				Freeze();
-			else
-				m_PredictedDead = true;
-			return;
-		}
-	}
+	if(!(Pre.m_CornersRead ? Pre.m_CornerDeath : Collision()->HasDeathAtCorners(m_Pos, vec2(-Offset, -Offset))))
+		return;
+	if(m_PracticeMode)
+		Freeze();
+	else
+		SetPredictedDead(true);
 }
 
 void CCharacter::HandleSkippableTiles(int Index)
 {
-	if(Index < 0)
+	vec2 Direction;
+	int Force, Type, MaxSpeed;
+	if(Index < 0 || !Collision()->GetActiveSpeedup(Index, &Direction, &Force, &MaxSpeed, &Type))
 		return;
-
-	// handle speedup tiles
-	if(Collision()->IsSpeedup(Index))
+	vec2 TempVel = m_Core.m_Vel;
+	if(Type == TILE_SPEED_BOOST_OLD)
 	{
-		vec2 Direction, TempVel = m_Core.m_Vel;
-		int Force, Type, MaxSpeed = 0;
-		Collision()->GetSpeedup(Index, &Direction, &Force, &MaxSpeed, &Type);
-
-		if(Type == TILE_SPEED_BOOST_OLD)
+		float TeeAngle, SpeederAngle, DiffAngle, SpeedLeft, TeeSpeed;
+		if(Force == 255 && MaxSpeed)
 		{
-			float TeeAngle, SpeederAngle, DiffAngle, SpeedLeft, TeeSpeed;
-			if(Force == 255 && MaxSpeed)
-			{
-				m_Core.m_Vel = Direction * (MaxSpeed / 5);
-			}
-			else
-			{
-				if(MaxSpeed > 0 && MaxSpeed < 5)
-					MaxSpeed = 5;
-				if(MaxSpeed > 0)
-				{
-					if(Direction.x > 0.0000001f)
-						SpeederAngle = -std::atan(Direction.y / Direction.x);
-					else if(Direction.x < 0.0000001f)
-						SpeederAngle = std::atan(Direction.y / Direction.x) + 2.0f * std::asin(1.0f);
-					else if(Direction.y > 0.0000001f)
-						SpeederAngle = std::asin(1.0f);
-					else
-						SpeederAngle = std::asin(-1.0f);
-
-					if(SpeederAngle < 0)
-						SpeederAngle = 4.0f * std::asin(1.0f) + SpeederAngle;
-
-					if(TempVel.x > 0.0000001f)
-						TeeAngle = -std::atan(TempVel.y / TempVel.x);
-					else if(TempVel.x < 0.0000001f)
-						TeeAngle = std::atan(TempVel.y / TempVel.x) + 2.0f * std::asin(1.0f);
-					else if(TempVel.y > 0.0000001f)
-						TeeAngle = std::asin(1.0f);
-					else
-						TeeAngle = std::asin(-1.0f);
-
-					if(TeeAngle < 0)
-						TeeAngle = 4.0f * std::asin(1.0f) + TeeAngle;
-
-					TeeSpeed = std::sqrt(std::pow(TempVel.x, 2) + std::pow(TempVel.y, 2));
-
-					DiffAngle = SpeederAngle - TeeAngle;
-					SpeedLeft = MaxSpeed / 5.0f - std::cos(DiffAngle) * TeeSpeed;
-					if(absolute((int)SpeedLeft) > Force && SpeedLeft > 0.0000001f)
-						TempVel += Direction * Force;
-					else if(absolute((int)SpeedLeft) > Force)
-						TempVel += Direction * -Force;
-					else
-						TempVel += Direction * SpeedLeft;
-				}
-				else
-				{
-					TempVel += Direction * Force;
-				}
-
-				m_Core.m_Vel = ClampVel(m_MoveRestrictions, TempVel);
-			}
+			m_Core.m_Vel = Direction * (MaxSpeed / 5);
 		}
-		else if(Type == TILE_SPEED_BOOST)
+		else
 		{
-			constexpr float MaxSpeedScale = 5.0f;
-			if(MaxSpeed == 0)
+			if(MaxSpeed > 0 && MaxSpeed < 5)
+				MaxSpeed = 5;
+			if(MaxSpeed > 0)
 			{
-				float MaxRampSpeed = GetTuning(GetOverriddenTuneZone())->m_VelrampRange / (50 * log(std::max((float)GetTuning(GetOverriddenTuneZone())->m_VelrampCurvature, 1.01f)));
-				MaxSpeed = std::max(MaxRampSpeed, GetTuning(GetOverriddenTuneZone())->m_VelrampStart / 50) * MaxSpeedScale;
+				if(Direction.x > 0.0000001f)
+					SpeederAngle = -std::atan(Direction.y / Direction.x);
+				else if(Direction.x < 0.0000001f)
+					SpeederAngle = std::atan(Direction.y / Direction.x) + 2.0f * std::asin(1.0f);
+				else if(Direction.y > 0.0000001f)
+					SpeederAngle = std::asin(1.0f);
+				else
+					SpeederAngle = std::asin(-1.0f);
+
+				if(SpeederAngle < 0)
+					SpeederAngle = 4.0f * std::asin(1.0f) + SpeederAngle;
+
+				if(TempVel.x > 0.0000001f)
+					TeeAngle = -std::atan(TempVel.y / TempVel.x);
+				else if(TempVel.x < 0.0000001f)
+					TeeAngle = std::atan(TempVel.y / TempVel.x) + 2.0f * std::asin(1.0f);
+				else if(TempVel.y > 0.0000001f)
+					TeeAngle = std::asin(1.0f);
+				else
+					TeeAngle = std::asin(-1.0f);
+
+				if(TeeAngle < 0)
+					TeeAngle = 4.0f * std::asin(1.0f) + TeeAngle;
+
+				TeeSpeed = std::sqrt(std::pow(TempVel.x, 2) + std::pow(TempVel.y, 2));
+
+				DiffAngle = SpeederAngle - TeeAngle;
+				SpeedLeft = MaxSpeed / 5.0f - std::cos(DiffAngle) * TeeSpeed;
+				if(absolute((int)SpeedLeft) > Force && SpeedLeft > 0.0000001f)
+					TempVel += Direction * Force;
+				else if(absolute((int)SpeedLeft) > Force)
+					TempVel += Direction * -Force;
+				else
+					TempVel += Direction * SpeedLeft;
+			}
+			else
+			{
+				TempVel += Direction * Force;
 			}
 
-			// (signed) length of projection
-			float CurrentDirectionalSpeed = dot(Direction, m_Core.m_Vel);
-			float TempMaxSpeed = MaxSpeed / MaxSpeedScale;
-			if(CurrentDirectionalSpeed + Force > TempMaxSpeed)
-				TempVel += Direction * (TempMaxSpeed - CurrentDirectionalSpeed);
-			else
-				TempVel += Direction * Force;
 			m_Core.m_Vel = ClampVel(m_MoveRestrictions, TempVel);
 		}
+	}
+	else if(Type == TILE_SPEED_BOOST)
+	{
+		constexpr float MaxSpeedScale = 5.0f;
+		if(MaxSpeed == 0)
+		{
+			const auto *pTuning = GetTuning(GetOverriddenTuneZone());
+			float MaxRampSpeed = pTuning->m_VelrampRange / (50 * log(std::max((float)pTuning->m_VelrampCurvature, 1.01f)));
+			MaxSpeed = std::max(MaxRampSpeed, pTuning->m_VelrampStart / 50) * MaxSpeedScale;
+		}
+
+		// (signed) length of projection
+		float CurrentDirectionalSpeed = dot(Direction, m_Core.m_Vel);
+		float TempMaxSpeed = MaxSpeed / MaxSpeedScale;
+		if(CurrentDirectionalSpeed + Force > TempMaxSpeed)
+			TempVel += Direction * (TempMaxSpeed - CurrentDirectionalSpeed);
+		else
+			TempVel += Direction * Force;
+		m_Core.m_Vel = ClampVel(m_MoveRestrictions, TempVel);
 	}
 }
 
 bool CCharacter::IsSwitchActiveCb(unsigned char Number, void *pUser)
 {
-	CCharacter *pThis = (CCharacter *)pUser;
+	auto *pThis = static_cast<CCharacter *>(pUser);
 	const auto &vSwitchers = pThis->Switchers();
-	return Number < vSwitchers.size() && pThis->Team() != pThis->TeamsCore()->TeamSuper() && vSwitchers[Number].m_aStatus[pThis->Team()];
+	const int Team = pThis->Team();
+	return Number < vSwitchers.size() && Team != pThis->TeamsCore()->TeamSuper() &&
+	       Team >= 0 && Team < NUM_DDRACE_TEAMS && vSwitchers[Number].m_aStatus[Team];
 }
 
-void CCharacter::HandleTiles(int Index)
+namespace
 {
-	int MapIndex = Index;
-	m_TileIndex = Collision()->GetTileIndex(MapIndex);
-	m_TileFIndex = Collision()->GetFrontTileIndex(MapIndex);
-	m_MoveRestrictions = Collision()->GetMoveRestrictions(IsSwitchActiveCb, this, m_Pos, 18.0f, MapIndex);
-
-	if(!GameWorld()->m_WorldConfig.m_PredictTiles)
-		return;
-
-	if(Index < 0)
+	// 先后顺序沿用原本的游戏层与前景层联合判定，每格最多涉及两类效果。
+	enum class ETileEffect : unsigned char
 	{
+		FREEZE,
+		DEEP_FREEZE,
+		LIVE_FREEZE,
+		ENDLESS_HOOK,
+		HIT_DISABLED,
+		COLLISION_DISABLED,
+		HOOK_HIT_DISABLED,
+		ENDLESS_JUMP,
+		WALL_JUMP,
+		JETPACK,
+		SOLO,
+		REFILL_JUMPS,
+		TELE_GUN,
+		TELE_GRENADE,
+		TELE_LASER,
+		NONE,
+	};
+
+	struct STileEffect
+	{
+		ETileEffect m_Type = ETileEffect::NONE;
+		bool m_Set = false;
+		bool m_Clear = false;
+
+		// 同一格两层同时要求开和关时，保留原来根据进入前状态选择分支的行为。
+		bool Next(bool Value) const { return Value ? !m_Clear : m_Set; }
+	};
+
+	constexpr auto s_aTileEffects = [] {
+		std::array<STileEffect, 256> aEffects{};
+		const auto Pair = [&](ETileEffect Type, int Set, int Clear) {
+			aEffects[Set] = {Type, true, false};
+			aEffects[Clear] = {Type, false, true};
+		};
+		Pair(ETileEffect::FREEZE, TILE_FREEZE, TILE_UNFREEZE);
+		Pair(ETileEffect::DEEP_FREEZE, TILE_DFREEZE, TILE_DUNFREEZE);
+		Pair(ETileEffect::LIVE_FREEZE, TILE_LFREEZE, TILE_LUNFREEZE);
+		Pair(ETileEffect::ENDLESS_HOOK, TILE_EHOOK_ENABLE, TILE_EHOOK_DISABLE);
+		Pair(ETileEffect::HIT_DISABLED, TILE_HIT_DISABLE, TILE_HIT_ENABLE);
+		Pair(ETileEffect::COLLISION_DISABLED, TILE_NPC_DISABLE, TILE_NPC_ENABLE);
+		Pair(ETileEffect::HOOK_HIT_DISABLED, TILE_NPH_DISABLE, TILE_NPH_ENABLE);
+		Pair(ETileEffect::ENDLESS_JUMP, TILE_UNLIMITED_JUMPS_ENABLE, TILE_UNLIMITED_JUMPS_DISABLE);
+		aEffects[TILE_WALLJUMP] = {ETileEffect::WALL_JUMP, true, false};
+		Pair(ETileEffect::JETPACK, TILE_JETPACK_ENABLE, TILE_JETPACK_DISABLE);
+		Pair(ETileEffect::SOLO, TILE_SOLO_ENABLE, TILE_SOLO_DISABLE);
+		aEffects[TILE_REFILL_JUMPS] = {ETileEffect::REFILL_JUMPS, true, false};
+		Pair(ETileEffect::TELE_GUN, TILE_TELE_GUN_ENABLE, TILE_TELE_GUN_DISABLE);
+		Pair(ETileEffect::TELE_GRENADE, TILE_TELE_GRENADE_ENABLE, TILE_TELE_GRENADE_DISABLE);
+		Pair(ETileEffect::TELE_LASER, TILE_TELE_LASER_ENABLE, TILE_TELE_LASER_DISABLE);
+		return aEffects;
+	}();
+}
+
+void CCharacter::HandleStateTiles(unsigned char Game, unsigned char Front)
+{
+	auto First = s_aTileEffects[Game];
+	auto Second = s_aTileEffects[Front];
+	if(First.m_Type > Second.m_Type)
+		std::swap(First, Second);
+	else if(First.m_Type == Second.m_Type)
+	{
+		First.m_Set |= Second.m_Set;
+		First.m_Clear |= Second.m_Clear;
+		Second = {};
+	}
+	if(First.m_Type != ETileEffect::REFILL_JUMPS && Second.m_Type != ETileEffect::REFILL_JUMPS)
 		m_LastRefillJumps = false;
-		return;
-	}
 
-	int TeleCheckpoint = Collision()->IsTeleCheckpoint(MapIndex);
-	if(TeleCheckpoint)
-		m_TeleCheckpoint = TeleCheckpoint;
-
-	// freeze
-	if(((m_TileIndex == TILE_FREEZE) || (m_TileFIndex == TILE_FREEZE)) && !m_Core.m_Super && !m_Core.m_Invincible && !m_Core.m_DeepFrozen)
+	const bool Protected = m_Core.m_Super || m_Core.m_Invincible;
+	for(const STileEffect Effect : {First, Second})
 	{
-		Freeze();
-	}
-	else if(((m_TileIndex == TILE_UNFREEZE) || (m_TileFIndex == TILE_UNFREEZE)) && !m_Core.m_DeepFrozen)
-	{
-		Unfreeze();
-	}
-
-	// deep freeze
-	if(((m_TileIndex == TILE_DFREEZE) || (m_TileFIndex == TILE_DFREEZE)) && !m_Core.m_Super && !m_Core.m_Invincible && !m_Core.m_DeepFrozen)
-	{
-		m_Core.m_DeepFrozen = true;
-	}
-	else if(((m_TileIndex == TILE_DUNFREEZE) || (m_TileFIndex == TILE_DUNFREEZE)) && !m_Core.m_Super && !m_Core.m_Invincible && m_Core.m_DeepFrozen)
-	{
-		m_Core.m_DeepFrozen = false;
-	}
-
-	// live freeze
-	if(((m_TileIndex == TILE_LFREEZE) || (m_TileFIndex == TILE_LFREEZE)) && !m_Core.m_Super && !m_Core.m_Invincible)
-	{
-		m_Core.m_LiveFrozen = true;
-	}
-	else if(((m_TileIndex == TILE_LUNFREEZE) || (m_TileFIndex == TILE_LUNFREEZE)) && !m_Core.m_Super && !m_Core.m_Invincible)
-	{
-		m_Core.m_LiveFrozen = false;
-	}
-
-	// endless hook
-	if(((m_TileIndex == TILE_EHOOK_ENABLE) || (m_TileFIndex == TILE_EHOOK_ENABLE)) && !m_Core.m_EndlessHook)
-	{
-		m_Core.m_EndlessHook = true;
-	}
-	else if(((m_TileIndex == TILE_EHOOK_DISABLE) || (m_TileFIndex == TILE_EHOOK_DISABLE)) && m_Core.m_EndlessHook)
-	{
-		m_Core.m_EndlessHook = false;
-	}
-
-	// hit others
-	if(((m_TileIndex == TILE_HIT_DISABLE) || (m_TileFIndex == TILE_HIT_DISABLE)) && (!m_Core.m_HammerHitDisabled || !m_Core.m_ShotgunHitDisabled || !m_Core.m_GrenadeHitDisabled || !m_Core.m_LaserHitDisabled))
-	{
-		m_Core.m_HammerHitDisabled = true;
-		m_Core.m_ShotgunHitDisabled = true;
-		m_Core.m_GrenadeHitDisabled = true;
-		m_Core.m_LaserHitDisabled = true;
-	}
-	else if(((m_TileIndex == TILE_HIT_ENABLE) || (m_TileFIndex == TILE_HIT_ENABLE)) && (m_Core.m_HammerHitDisabled || m_Core.m_ShotgunHitDisabled || m_Core.m_GrenadeHitDisabled || m_Core.m_LaserHitDisabled))
-	{
-		m_Core.m_ShotgunHitDisabled = false;
-		m_Core.m_GrenadeHitDisabled = false;
-		m_Core.m_HammerHitDisabled = false;
-		m_Core.m_LaserHitDisabled = false;
-	}
-
-	// collide with others
-	if(((m_TileIndex == TILE_NPC_DISABLE) || (m_TileFIndex == TILE_NPC_DISABLE)) && !m_Core.m_CollisionDisabled)
-	{
-		m_Core.m_CollisionDisabled = true;
-	}
-	else if(((m_TileIndex == TILE_NPC_ENABLE) || (m_TileFIndex == TILE_NPC_ENABLE)) && m_Core.m_CollisionDisabled)
-	{
-		m_Core.m_CollisionDisabled = false;
-	}
-
-	// hook others
-	if(((m_TileIndex == TILE_NPH_DISABLE) || (m_TileFIndex == TILE_NPH_DISABLE)) && !m_Core.m_HookHitDisabled)
-	{
-		m_Core.m_HookHitDisabled = true;
-	}
-	else if(((m_TileIndex == TILE_NPH_ENABLE) || (m_TileFIndex == TILE_NPH_ENABLE)) && m_Core.m_HookHitDisabled)
-	{
-		m_Core.m_HookHitDisabled = false;
-	}
-
-	// unlimited air jumps
-	if(((m_TileIndex == TILE_UNLIMITED_JUMPS_ENABLE) || (m_TileFIndex == TILE_UNLIMITED_JUMPS_ENABLE)) && !m_Core.m_EndlessJump)
-	{
-		m_Core.m_EndlessJump = true;
-	}
-	else if(((m_TileIndex == TILE_UNLIMITED_JUMPS_DISABLE) || (m_TileFIndex == TILE_UNLIMITED_JUMPS_DISABLE)) && m_Core.m_EndlessJump)
-	{
-		m_Core.m_EndlessJump = false;
-	}
-
-	// walljump
-	if((m_TileIndex == TILE_WALLJUMP) || (m_TileFIndex == TILE_WALLJUMP))
-	{
-		if(m_Core.m_Vel.y > 0 && m_Core.m_Colliding && m_Core.m_LeftWall)
+		switch(Effect.m_Type)
 		{
-			m_Core.m_LeftWall = false;
-			m_Core.m_JumpedTotal = m_Core.m_Jumps >= 2 ? m_Core.m_Jumps - 2 : 0;
-			m_Core.m_Jumped = 1;
+		case ETileEffect::NONE: return;
+		case ETileEffect::FREEZE:
+			if(!m_Core.m_DeepFrozen)
+			{
+				if(Effect.m_Set && !Protected)
+					Freeze();
+				else if(Effect.m_Clear)
+					Unfreeze();
+			}
+			break;
+		case ETileEffect::DEEP_FREEZE:
+			if(!Protected)
+				m_Core.m_DeepFrozen = Effect.Next(m_Core.m_DeepFrozen);
+			break;
+		case ETileEffect::LIVE_FREEZE:
+			if(!Protected)
+				m_Core.m_LiveFrozen = Effect.m_Set;
+			break;
+		case ETileEffect::ENDLESS_HOOK:
+			m_Core.m_EndlessHook = Effect.Next(m_Core.m_EndlessHook);
+			break;
+		case ETileEffect::HIT_DISABLED:
+		{
+			const bool Disabled = m_Core.m_HammerHitDisabled && m_Core.m_ShotgunHitDisabled && m_Core.m_GrenadeHitDisabled && m_Core.m_LaserHitDisabled;
+			const bool Next = Effect.Next(Disabled);
+			m_Core.m_HammerHitDisabled = m_Core.m_ShotgunHitDisabled = m_Core.m_GrenadeHitDisabled = m_Core.m_LaserHitDisabled = Next;
+			break;
+		}
+		case ETileEffect::COLLISION_DISABLED:
+			m_Core.m_CollisionDisabled = Effect.Next(m_Core.m_CollisionDisabled);
+			break;
+		case ETileEffect::HOOK_HIT_DISABLED:
+			m_Core.m_HookHitDisabled = Effect.Next(m_Core.m_HookHitDisabled);
+			break;
+		case ETileEffect::ENDLESS_JUMP:
+			m_Core.m_EndlessJump = Effect.Next(m_Core.m_EndlessJump);
+			break;
+		case ETileEffect::WALL_JUMP:
+			if(m_Core.m_Vel.y > 0 && m_Core.m_Colliding && m_Core.m_LeftWall)
+			{
+				m_Core.m_LeftWall = false;
+				m_Core.m_JumpedTotal = m_Core.m_Jumps >= 2 ? m_Core.m_Jumps - 2 : 0;
+				m_Core.m_Jumped = 1;
+			}
+			break;
+		case ETileEffect::JETPACK:
+			m_Core.m_Jetpack = Effect.Next(m_Core.m_Jetpack);
+			break;
+		case ETileEffect::SOLO:
+		{
+			const bool Solo = TeamsCore()->GetSolo(GetCid());
+			if(Effect.Next(Solo) != Solo)
+				SetSolo(!Solo);
+			break;
+		}
+		case ETileEffect::REFILL_JUMPS:
+			if(!m_LastRefillJumps)
+				m_Core.m_JumpedTotal = m_Core.m_Jumped = 0;
+			m_LastRefillJumps = true;
+			break;
+		case ETileEffect::TELE_GUN:
+			m_Core.m_HasTelegunGun = Effect.Next(m_Core.m_HasTelegunGun);
+			break;
+		case ETileEffect::TELE_GRENADE:
+			m_Core.m_HasTelegunGrenade = Effect.Next(m_Core.m_HasTelegunGrenade);
+			break;
+		case ETileEffect::TELE_LASER:
+			m_Core.m_HasTelegunLaser = Effect.Next(m_Core.m_HasTelegunLaser);
+			break;
 		}
 	}
+}
 
-	// jetpack gun
-	if(((m_TileIndex == TILE_JETPACK_ENABLE) || (m_TileFIndex == TILE_JETPACK_ENABLE)) && !m_Core.m_Jetpack)
+void CCharacter::HandleSwitchTile(const SCharacterTileContact &Contact)
+{
+	const int Type = Contact.m_SwitchType;
+	const int Number = Contact.m_SwitchNumber;
+	const int Delay = Contact.m_SwitchDelay;
+	switch(Type)
 	{
-		m_Core.m_Jetpack = true;
+	case TILE_SWITCHOPEN:
+	case TILE_SWITCHCLOSE:
+	case TILE_SWITCHTIMEDOPEN:
+	case TILE_SWITCHTIMEDCLOSE:
+		if(Number > 0 && Team() != TeamsCore()->TeamSuper())
+			(void)GameWorld()->TrySetSwitchState(Number, Team(), Type, Delay);
+		break;
+	case TILE_FREEZE:
+	case TILE_DFREEZE:
+	case TILE_DUNFREEZE:
+	case TILE_LFREEZE:
+	case TILE_LUNFREEZE:
+		// 零号冻结格无条件生效，普通门的零号开关仍要读取队伍状态。
+		if(m_Core.m_Invincible || (Number == 0 ? Team() == TeamsCore()->TeamSuper() : !IsSwitchActiveCb(Contact.m_SwitchNumber, this)))
+			break;
+		if(Type == TILE_FREEZE)
+			Freeze(Delay);
+		else if(Type == TILE_DFREEZE || Type == TILE_DUNFREEZE)
+			m_Core.m_DeepFrozen = Type == TILE_DFREEZE;
+		else
+			m_Core.m_LiveFrozen = Type == TILE_LFREEZE;
+		break;
+	case TILE_HIT_ENABLE:
+	case TILE_HIT_DISABLE:
+		switch(Delay)
+		{
+		case WEAPON_HAMMER: m_Core.m_HammerHitDisabled = Type == TILE_HIT_DISABLE; break;
+		case WEAPON_SHOTGUN: m_Core.m_ShotgunHitDisabled = Type == TILE_HIT_DISABLE; break;
+		case WEAPON_GRENADE: m_Core.m_GrenadeHitDisabled = Type == TILE_HIT_DISABLE; break;
+		case WEAPON_LASER: m_Core.m_LaserHitDisabled = Type == TILE_HIT_DISABLE; break;
+		}
+		break;
+	case TILE_JUMP:
+		m_Core.m_Jumps = Delay == 255 ? -1 : Delay;
+		break;
 	}
-	else if(((m_TileIndex == TILE_JETPACK_DISABLE) || (m_TileFIndex == TILE_JETPACK_DISABLE)) && m_Core.m_Jetpack)
-	{
-		m_Core.m_Jetpack = false;
-	}
+}
 
-	// solo part
-	if(((m_TileIndex == TILE_SOLO_ENABLE) || (m_TileFIndex == TILE_SOLO_ENABLE)) && !TeamsCore()->GetSolo(GetCid()))
-	{
-		SetSolo(true);
-	}
-	else if(((m_TileIndex == TILE_SOLO_DISABLE) || (m_TileFIndex == TILE_SOLO_DISABLE)) && TeamsCore()->GetSolo(GetCid()))
-	{
-		SetSolo(false);
-	}
-
-	// refill jumps
-	if(((m_TileIndex == TILE_REFILL_JUMPS) || (m_TileFIndex == TILE_REFILL_JUMPS)) && !m_LastRefillJumps)
-	{
-		m_Core.m_JumpedTotal = 0;
-		m_Core.m_Jumped = 0;
-		m_LastRefillJumps = true;
-	}
-	if((m_TileIndex != TILE_REFILL_JUMPS) && (m_TileFIndex != TILE_REFILL_JUMPS))
+void CCharacter::HandleTiles(const SCharacterTileContact &Contact)
+{
+	m_TileIndex = Contact.m_Game;
+	m_TileFIndex = Contact.m_Front;
+	m_MoveRestrictions = Contact.m_MoveRestrictions;
+	if(!GameWorld()->m_WorldConfig.m_PredictTiles)
+		return;
+	if(Contact.m_Index < 0)
 	{
 		m_LastRefillJumps = false;
+		return;
 	}
 
-	// Teleport gun
-	if(((m_TileIndex == TILE_TELE_GUN_ENABLE) || (m_TileFIndex == TILE_TELE_GUN_ENABLE)) && !m_Core.m_HasTelegunGun)
-	{
-		m_Core.m_HasTelegunGun = true;
-	}
-	else if(((m_TileIndex == TILE_TELE_GUN_DISABLE) || (m_TileFIndex == TILE_TELE_GUN_DISABLE)) && m_Core.m_HasTelegunGun)
-	{
-		m_Core.m_HasTelegunGun = false;
-	}
-
-	if(((m_TileIndex == TILE_TELE_GRENADE_ENABLE) || (m_TileFIndex == TILE_TELE_GRENADE_ENABLE)) && !m_Core.m_HasTelegunGrenade)
-	{
-		m_Core.m_HasTelegunGrenade = true;
-	}
-	else if(((m_TileIndex == TILE_TELE_GRENADE_DISABLE) || (m_TileFIndex == TILE_TELE_GRENADE_DISABLE)) && m_Core.m_HasTelegunGrenade)
-	{
-		m_Core.m_HasTelegunGrenade = false;
-	}
-
-	if(((m_TileIndex == TILE_TELE_LASER_ENABLE) || (m_TileFIndex == TILE_TELE_LASER_ENABLE)) && !m_Core.m_HasTelegunLaser)
-	{
-		m_Core.m_HasTelegunLaser = true;
-	}
-	else if(((m_TileIndex == TILE_TELE_LASER_DISABLE) || (m_TileFIndex == TILE_TELE_LASER_DISABLE)) && m_Core.m_HasTelegunLaser)
-	{
-		m_Core.m_HasTelegunLaser = false;
-	}
-
-	// stopper
+	if(Contact.m_TeleType == TILE_TELECHECK && Contact.m_TeleNumber)
+		m_TeleCheckpoint = Contact.m_TeleNumber;
+	HandleStateTiles(Contact.m_Game, Contact.m_Front);
 	if(m_Core.m_Vel.y > 0 && (m_MoveRestrictions & CANTMOVE_DOWN))
 	{
 		m_Core.m_Jumped = 0;
 		m_Core.m_JumpedTotal = 0;
 	}
 	m_Core.m_Vel = ClampVel(m_MoveRestrictions, m_Core.m_Vel);
-
-	// handle switch tiles
-	const int SwitchType = Collision()->GetSwitchType(MapIndex);
-	const int SwitchNumber = Collision()->GetSwitchNumber(MapIndex);
-	const int SwitchDelay = Collision()->GetSwitchDelay(MapIndex);
-	const auto IsFreezeSwitchActive = [this, SwitchNumber] {
-		return SwitchNumber == 0 || IsSwitchActiveCb(static_cast<unsigned char>(SwitchNumber), this);
-	};
-	if((SwitchType == TILE_SWITCHOPEN || SwitchType == TILE_SWITCHCLOSE || SwitchType == TILE_SWITCHTIMEDOPEN || SwitchType == TILE_SWITCHTIMEDCLOSE) &&
-		Team() != TeamsCore()->TeamSuper() && SwitchNumber > 0)
-	{
-		// 无效更新保留旧开关，后续其它 tile 处理继续。
-		(void)GameWorld()->TrySetSwitchState(SwitchNumber, Team(), SwitchType, SwitchDelay);
-	}
-	else if(SwitchType == TILE_FREEZE && Team() != TeamsCore()->TeamSuper() && !m_Core.m_Invincible)
-	{
-		if(IsFreezeSwitchActive())
-		{
-			Freeze(SwitchDelay);
-		}
-	}
-	else if(SwitchType == TILE_DFREEZE && Team() != TeamsCore()->TeamSuper() && !m_Core.m_Invincible)
-	{
-		if(IsFreezeSwitchActive())
-			m_Core.m_DeepFrozen = true;
-	}
-	else if(SwitchType == TILE_DUNFREEZE && Team() != TeamsCore()->TeamSuper() && !m_Core.m_Invincible)
-	{
-		if(IsFreezeSwitchActive())
-			m_Core.m_DeepFrozen = false;
-	}
-	else if(SwitchType == TILE_LFREEZE && Team() != TeamsCore()->TeamSuper() && !m_Core.m_Invincible)
-	{
-		if(IsFreezeSwitchActive())
-		{
-			m_Core.m_LiveFrozen = true;
-		}
-	}
-	else if(SwitchType == TILE_LUNFREEZE && Team() != TeamsCore()->TeamSuper() && !m_Core.m_Invincible)
-	{
-		if(IsFreezeSwitchActive())
-		{
-			m_Core.m_LiveFrozen = false;
-		}
-	}
-	else if(SwitchType == TILE_HIT_ENABLE && m_Core.m_HammerHitDisabled && SwitchDelay == WEAPON_HAMMER)
-	{
-		m_Core.m_HammerHitDisabled = false;
-	}
-	else if(SwitchType == TILE_HIT_DISABLE && !m_Core.m_HammerHitDisabled && SwitchDelay == WEAPON_HAMMER)
-	{
-		m_Core.m_HammerHitDisabled = true;
-	}
-	else if(SwitchType == TILE_HIT_ENABLE && m_Core.m_ShotgunHitDisabled && SwitchDelay == WEAPON_SHOTGUN)
-	{
-		m_Core.m_ShotgunHitDisabled = false;
-	}
-	else if(SwitchType == TILE_HIT_DISABLE && !m_Core.m_ShotgunHitDisabled && SwitchDelay == WEAPON_SHOTGUN)
-	{
-		m_Core.m_ShotgunHitDisabled = true;
-	}
-	else if(SwitchType == TILE_HIT_ENABLE && m_Core.m_GrenadeHitDisabled && SwitchDelay == WEAPON_GRENADE)
-	{
-		m_Core.m_GrenadeHitDisabled = false;
-	}
-	else if(SwitchType == TILE_HIT_DISABLE && !m_Core.m_GrenadeHitDisabled && SwitchDelay == WEAPON_GRENADE)
-	{
-		m_Core.m_GrenadeHitDisabled = true;
-	}
-	else if(SwitchType == TILE_HIT_ENABLE && m_Core.m_LaserHitDisabled && SwitchDelay == WEAPON_LASER)
-	{
-		m_Core.m_LaserHitDisabled = false;
-	}
-	else if(SwitchType == TILE_HIT_DISABLE && !m_Core.m_LaserHitDisabled && SwitchDelay == WEAPON_LASER)
-	{
-		m_Core.m_LaserHitDisabled = true;
-	}
-	else if(SwitchType == TILE_JUMP)
-	{
-		int NewJumps = SwitchDelay;
-		if(NewJumps == 255)
-		{
-			NewJumps = -1;
-		}
-
-		if(NewJumps != m_Core.m_Jumps)
-			m_Core.m_Jumps = NewJumps;
-	}
-
-	if(TryPredictTeleport(MapIndex))
-		return;
+	if(Contact.m_SwitchType)
+		HandleSwitchTile(Contact);
+	if(Contact.m_TeleType && GameWorld()->m_WorldConfig.m_PredictTeleport)
+		HandleTeleport(Contact.m_TeleType, Contact.m_TeleNumber);
 }
 
 void CCharacter::ApplyTeleport(vec2 Pos, bool ResetVelocity, bool ReleaseHookedPlayers, bool LoseWeapons)
@@ -1114,86 +1167,52 @@ void CCharacter::ApplyTeleport(vec2 Pos, bool ResetVelocity, bool ReleaseHookedP
 		ResetPickups();
 }
 
-bool CCharacter::TryPredictCheckpointTeleport(bool ResetVelocity, bool ReleaseHookedPlayers)
+void CCharacter::TeleportToCheckpoint(bool ResetVelocity, bool ReleaseHookedPlayers)
 {
-	for(int Checkpoint = m_TeleCheckpoint - 1; Checkpoint >= 0; Checkpoint--)
-	{
-		const std::vector<vec2> &vTeleCheckOuts = Collision()->TeleCheckOuts(Checkpoint);
-		if(vTeleCheckOuts.empty())
-			continue;
-
-		const int TeleOut = GameWorld()->m_Core.RandomOr0((int)vTeleCheckOuts.size());
-		ApplyTeleport(vTeleCheckOuts[TeleOut], ResetVelocity, ReleaseHookedPlayers, false);
-		return true;
-	}
-
-	return false;
+	const auto *pvOuts = Collision()->FindTeleCheckpointOuts(m_TeleCheckpoint);
+	if(!pvOuts)
+		return;
+	const int TeleOut = GameWorld()->m_Core.RandomOr0((int)pvOuts->size());
+	ApplyTeleport((*pvOuts)[TeleOut], ResetVelocity, ReleaseHookedPlayers, false);
 }
 
-bool CCharacter::TryPredictTeleport(int MapIndex)
+void CCharacter::HandleTeleport(int Type, int Number)
 {
-	if(!GameWorld()->m_WorldConfig.m_PredictTeleport)
-		return false;
-
-	const int Teleport = Collision()->IsTeleport(MapIndex);
-	if(!g_Config.m_SvOldTeleportHook && !g_Config.m_SvOldTeleportWeapons && Teleport > 0)
+	if(m_Core.m_Super || m_Core.m_Invincible)
+		return;
+	if(Type == TILE_TELECHECKINEVIL || Type == TILE_TELECHECKIN)
 	{
-		const std::vector<vec2> &vTeleOuts = Collision()->TeleOuts(Teleport - 1);
-		if(!vTeleOuts.empty())
-		{
-			if(m_Core.m_Super || m_Core.m_Invincible)
-				return true;
-
-			const int TeleOut = GameWorld()->m_Core.RandomOr0((int)vTeleOuts.size());
-			ApplyTeleport(vTeleOuts[TeleOut], false, false, g_Config.m_SvTeleportLoseWeapons);
-			return true;
-		}
+		const bool Evil = Type == TILE_TELECHECKINEVIL;
+		TeleportToCheckpoint(Evil, Evil);
+		return;
 	}
-
-	const int EvilTeleport = Collision()->IsEvilTeleport(MapIndex);
-	if(EvilTeleport > 0)
-	{
-		const std::vector<vec2> &vTeleOuts = Collision()->TeleOuts(EvilTeleport - 1);
-		if(!vTeleOuts.empty())
-		{
-			if(m_Core.m_Super || m_Core.m_Invincible)
-				return true;
-
-			const int TeleOut = GameWorld()->m_Core.RandomOr0((int)vTeleOuts.size());
-			const bool ResetState = !g_Config.m_SvOldTeleportHook && !g_Config.m_SvOldTeleportWeapons;
-			ApplyTeleport(vTeleOuts[TeleOut], ResetState, ResetState, ResetState && g_Config.m_SvTeleportLoseWeapons);
-			return true;
-		}
-	}
-
-	if(Collision()->IsCheckEvilTeleport(MapIndex))
-	{
-		if(m_Core.m_Super || m_Core.m_Invincible)
-			return true;
-		return TryPredictCheckpointTeleport(true, true);
-	}
-
-	if(Collision()->IsCheckTeleport(MapIndex))
-	{
-		if(m_Core.m_Super || m_Core.m_Invincible)
-			return true;
-		return TryPredictCheckpointTeleport(false, false);
-	}
-
-	return false;
+	if(Number <= 0 || (Type != TILE_TELEIN && Type != TILE_TELEINEVIL))
+		return;
+	const bool OldTeleport = g_Config.m_SvOldTeleportHook || g_Config.m_SvOldTeleportWeapons;
+	if(OldTeleport && Type == TILE_TELEIN)
+		return;
+	const auto &vOuts = Collision()->TeleOuts(Number - 1);
+	if(vOuts.empty())
+		return;
+	const int TeleOut = GameWorld()->m_Core.RandomOr0((int)vOuts.size());
+	const bool ResetState = Type == TILE_TELEINEVIL && !OldTeleport;
+	ApplyTeleport(vOuts[TeleOut], ResetState, ResetState, !OldTeleport && g_Config.m_SvTeleportLoseWeapons);
 }
 
 void CCharacter::HandleTuneLayer()
 {
-	int CurrentIndex = Collision()->GetMapIndex(m_Pos);
-	int Zone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(CurrentIndex) : 0;
-	if(Zone == 0 && GameWorld()->m_WorldConfig.m_UseTuneZones)
-		Zone = Collision()->GetQmAxiomQuadTuneZone(m_Pos);
+	int Zone = 0;
+	if(GameWorld()->m_WorldConfig.m_UseTuneZones)
+	{
+		Zone = Collision()->TuneZoneAt(m_Pos);
+		if(Zone == 0)
+			Zone = Collision()->GetQmAxiomQuadTuneZone(m_Pos);
+	}
 	SetTuneZone(Zone);
 	m_Core.m_Tuning = *GetTuning(GetOverriddenTuneZone());
 }
 
-void CCharacter::DDRaceTick()
+CCharacter::SPreTickContact CCharacter::DDRaceTick()
 {
 	mem_copy(&m_Input, &m_SavedInput, sizeof(m_Input));
 	if(m_Core.m_LiveFrozen && !m_CanMoveInFreeze && !m_Core.m_Super && !m_Core.m_Invincible)
@@ -1213,6 +1232,11 @@ void CCharacter::DDRaceTick()
 		}
 		if(m_FreezeTime == 1)
 			Unfreeze();
+		else if(m_FreezeTime == 0)
+		{
+			// 已过期的快照仍限输入一拍，扣到零后不能继续显示旧倒计时或多触发一次解冻。
+			m_Core.m_FreezeEnd = m_Core.m_DeepFrozen ? -1 : 0;
+		}
 
 		m_AliveAccumulation = std::min(m_AliveAccumulation - 1, 0);
 		m_AliveAccumulation = std::max(m_AliveAccumulation, -g_Config.m_QmUnfreezeLagDelayTicks);
@@ -1225,22 +1249,10 @@ void CCharacter::DDRaceTick()
 
 	HandleTuneLayer();
 
-	// check if the tee is in any type of freeze
-	int Index = Collision()->GetPureMapIndex(m_Pos);
-	const int aTiles[] = {
-		Collision()->GetTileIndex(Index),
-		Collision()->GetFrontTileIndex(Index),
-		Collision()->GetSwitchType(Index)};
-	m_Core.m_IsInFreeze = false;
-	for(const int Tile : aTiles)
-	{
-		if(Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE || Tile == TILE_DEATH)
-		{
-			m_Core.m_IsInFreeze = true;
-			break;
-		}
-	}
-	m_Core.m_IsInFreeze |= Collision()->HasQmAxiomQuadPenalty(m_Pos);
+	// 中心判定包含开关和动态区域，四角仍只检查原有的死亡格。
+	SPreTickContact Pre;
+	Pre.m_Center = Collision()->GetPureMapIndex(m_Pos);
+	m_Core.m_IsInFreeze = Collision()->HasPenaltyAt(Pre.m_Center, m_Pos);
 	if(m_Core.m_IsInFreeze && IsGrounded())
 	{
 		m_FreezeAccumulation = std::min(m_FreezeAccumulation + 1, g_Config.m_QmUnfreezeLagDelayTicks);
@@ -1249,17 +1261,17 @@ void CCharacter::DDRaceTick()
 	{
 		m_FreezeAccumulation = static_cast<int>(std::min<int64_t>(m_FreezeAccumulation, m_FreezeTime));
 	}
-	m_Core.m_IsInFreeze |= (Collision()->GetCollisionAt(m_Pos.x + GetProximityRadius() / 3.f, m_Pos.y - GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetCollisionAt(m_Pos.x + GetProximityRadius() / 3.f, m_Pos.y + GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetCollisionAt(m_Pos.x - GetProximityRadius() / 3.f, m_Pos.y - GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetCollisionAt(m_Pos.x - GetProximityRadius() / 3.f, m_Pos.y + GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetFrontCollisionAt(m_Pos.x + GetProximityRadius() / 3.f, m_Pos.y - GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetFrontCollisionAt(m_Pos.x + GetProximityRadius() / 3.f, m_Pos.y + GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetFrontCollisionAt(m_Pos.x - GetProximityRadius() / 3.f, m_Pos.y - GetProximityRadius() / 3.f) == TILE_DEATH ||
-				Collision()->GetFrontCollisionAt(m_Pos.x - GetProximityRadius() / 3.f, m_Pos.y + GetProximityRadius() / 3.f) == TILE_DEATH);
+	if(!m_Core.m_IsInFreeze)
+	{
+		const float Offset = GetProximityRadius() / 3.0f;
+		Pre.m_CornersRead = true;
+		Pre.m_CornerDeath = Collision()->HasDeathAtCorners(m_Pos, vec2(Offset, -Offset));
+		m_Core.m_IsInFreeze = Pre.m_CornerDeath;
+	}
+	return Pre;
 }
 
-void CCharacter::DDRacePostCoreTick()
+void CCharacter::DDRacePostCoreTick(const SPreTickContact &Pre)
 {
 	if(!GameWorld()->m_WorldConfig.m_PredictDDRace)
 		return;
@@ -1300,37 +1312,57 @@ void CCharacter::DDRacePostCoreTick()
 		m_Core.m_Jumped = 1;
 	}
 
-	int CurrentIndex = Collision()->GetMapIndex(m_Pos);
-	PredictDeath();
+	CCollision::CMapIndexScan Scan(*Collision(), m_PrevPos, m_Pos);
+	const int CurrentIndex = Scan.DestinationIndex();
+	PredictDeath(Pre);
 	if(m_PredictedDead)
 		return;
 	HandleSkippableTiles(CurrentIndex);
 
-	// handle Anti-Skip tiles
-	std::vector<int> vIndices = Collision()->GetMapIndices(m_PrevPos, m_Pos);
-	if(!vIndices.empty())
+	int Index;
+	if(!Scan.NextAcceptedIndex(Index))
+		Index = CurrentIndex;
+	const bool PredictTiles = GameWorld()->m_WorldConfig.m_PredictTiles;
+	if(!PredictTiles)
 	{
-		for(int Index : vIndices)
-			HandleTiles(Index);
+		// 关闭图块预测时只发布最后一格及移动限制，不执行中间格的效果。
+		int Next;
+		while(Scan.NextAcceptedIndex(Next))
+			Index = Next;
 	}
-	else
+
+	// 同步步进中，首格处理前还没有任何开关写入。单向门必须与物理核心的舍入中心相同。
+	// 传送或忍者位移后重新取样，拆开的 PreTick 阶段也不传递这份状态。
+	if(Pre.m_MoveRestrictions >= 0 && m_Core.m_Pos == m_Pos && (Index < 0 || Index == Pre.m_Center))
 	{
-		HandleTiles(CurrentIndex);
+		HandleTiles(Collision()->CharacterTile(Index, Pre.m_MoveRestrictions, PredictTiles));
+		if(!PredictTiles || !Scan.NextAcceptedIndex(Index))
+			return;
 	}
+
+	// 越格时只取一次四周几何，沿途开关即时生效，传送也不改变尚未处理的路径。
+	const CCollision::CCharacterTileProbe Probe(*Collision(), m_Pos);
+	do
+	{
+		HandleTiles(Probe.Sample(Index, IsSwitchActiveCb, this, PredictTiles));
+	} while(PredictTiles && Scan.NextAcceptedIndex(Index));
 }
 
 bool CCharacter::Freeze(int Seconds)
 {
-	if(!GameWorld()->m_WorldConfig.m_PredictFreeze)
+	if(m_PredictedDead || !GameWorld()->m_WorldConfig.m_PredictFreeze)
 		return false;
 	const int64_t FreezeTicks = static_cast<int64_t>(Seconds) * GameWorld()->GameTickSpeed();
 	if(Seconds <= 0 || m_Core.m_Super || m_Core.m_Invincible || m_FreezeTime > FreezeTicks)
 		return false;
-	if(m_Core.m_FreezeStart >= static_cast<int64_t>(GameWorld()->GameTick()) - GameWorld()->GameTickSpeed())
+	// DDRace 的一秒冷却只限制续冻。新开局、锤醒后同一拍再入冻都按服务端的首冻处理。
+	const bool FirstFreeze = GameWorld()->m_WorldConfig.m_PredictDDRace && GameWorld()->GameTick() >= MIN_TICK && m_FreezeTime == 0;
+	if(!FirstFreeze && m_Core.m_FreezeStart >= static_cast<int64_t>(GameWorld()->GameTick()) - GameWorld()->GameTickSpeed())
 		return false;
 	// 核心结束 tick 保持原 int 字段，无法表示时不发布半份冻结状态。
 	if(!m_Core.m_DeepFrozen && !QmTickShift::CanShift(GameWorld()->GameTick(), FreezeTicks))
 		return false;
+	m_Rescuer = -1;
 	m_FreezeTime = FreezeTicks;
 	m_Core.m_FreezeStart = GameWorld()->GameTick();
 	m_Core.m_FreezeEnd = m_Core.m_DeepFrozen ? -1 : static_cast<int>(static_cast<int64_t>(GameWorld()->GameTick()) + FreezeTicks);
@@ -1342,15 +1374,17 @@ bool CCharacter::Freeze()
 	return Freeze(g_Config.m_SvFreezeDelay);
 }
 
-bool CCharacter::Unfreeze()
+bool CCharacter::Unfreeze(int Rescuer)
 {
-	if(m_FreezeTime > 0)
+	if(!m_PredictedDead && m_FreezeTime > 0)
 	{
 		if(m_Core.m_ActiveWeapon < 0 || m_Core.m_ActiveWeapon >= NUM_WEAPONS || !m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_Got)
 			m_Core.m_ActiveWeapon = WEAPON_GUN;
 		m_FreezeTime = 0;
 		m_Core.m_FreezeStart = 0;
 		m_Core.m_FreezeEnd = m_Core.m_DeepFrozen ? -1 : 0;
+		m_Rescuer = Rescuer != GetCid() && Rescuer >= 0 && Rescuer < MAX_CLIENTS ? Rescuer : -1;
+		ClearBlockedRescue();
 		if(GameWorld()->m_WorldConfig.m_PredictDDRace)
 			m_FrozenLastTick = true;
 		return true;
@@ -1438,7 +1472,7 @@ CTeamsCore *CCharacter::TeamsCore()
 }
 
 CCharacter::CCharacter(CGameWorld *pGameWorld, int Id, CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtended) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_CHARACTER, vec2(0, 0), CCharacterCore::PhysicalSize())
+	CEntity(pGameWorld, ENTITY_TYPE, vec2(0, 0), CCharacterCore::PhysicalSize())
 {
 	m_Id = Id;
 	m_IsLocal = false;
@@ -1451,7 +1485,7 @@ CCharacter::CCharacter(CGameWorld *pGameWorld, int Id, CNetObj_Character *pChar,
 	m_Core.Reset();
 	m_Core.Init(&GameWorld()->m_Core, GameWorld()->Collision(), GameWorld()->Teams());
 	m_Core.m_Id = Id;
-	BindAntiPingInterferenceCallback();
+	m_Core.BindAntiPingInterference<&CCharacter::OnCoreInterference>(*this);
 	m_Core.m_ActiveWeapon = -1; // set by the first Read below
 	mem_zero(&m_Core.m_Ninja, sizeof(m_Core.m_Ninja));
 	m_Core.m_LeftWall = true;
@@ -1461,7 +1495,6 @@ CCharacter::CCharacter(CGameWorld *pGameWorld, int Id, CNetObj_Character *pChar,
 	m_LastDamageWeapon = -1;
 	m_NinjaHitClients.reset();
 	m_LastRefillJumps = false;
-	m_CanMoveInFreeze = false;
 	m_TeleCheckpoint = 0;
 	m_StrongWeakId = 0;
 	m_TuneZone = 0;
@@ -1478,16 +1511,26 @@ CCharacter::CCharacter(CGameWorld *pGameWorld, int Id, CNetObj_Character *pChar,
 	Read(pChar, pExtended, false);
 }
 
-void CCharacter::AntiPingInterference(int ClientId, bool DisallowReset, bool HasToBeUnfrozen)
+void CCharacter::AntiPingInterference(int ClientId)
 {
-	// 非冻结时为我们钩住或撞到的玩家启用 antiping；被救援时非冻结检查有帮助
-	// 若干扰的玩家本身弹开或钩住别人，则级联预测：被干扰者也可为他人启用 antiping
-	if(HasToBeUnfrozen && m_FreezeTime)
-		return;
+	// 武器命中已经完成判定，锤醒时也要登记。
+	GameWorld()->ObserveInteraction(GetCid(), ClientId);
+	UpdateAntiPingInterference(ClientId, false);
+}
 
-	// QmClient: 目标角色可能不在预测世界中（尚未预测或已被移除），
-	// GetCharacterById 会返回 nullptr，直接解引用会崩溃（写 m_Interfering 空指针）。
-	CCharacter *pInterferingChar = GameWorld()->GetCharacterById(ClientId);
+void CCharacter::OnCoreInterference(int ClientId, bool DisallowReset)
+{
+	// 推挤已经施加了冲量，逐次登记。飞钩的中间候选只保留原有的 AntiPing 通知顺序。
+	if(DisallowReset)
+		GameWorld()->ObserveInteraction(GetCid(), ClientId);
+	if(!m_FreezeTime)
+		UpdateAntiPingInterference(ClientId, DisallowReset);
+}
+
+void CCharacter::UpdateAntiPingInterference(int ClientId, bool DisallowReset)
+{
+	// 尚未出现、已移除或只为回滚保留的角色都不参与干扰传播。
+	CCharacter *pInterferingChar = GameWorld()->GetAliveCharacterById(ClientId);
 	if(pInterferingChar == nullptr)
 		return;
 
@@ -1524,8 +1567,14 @@ void CCharacter::ResetPrediction()
 	m_Core.m_HookHitDisabled = false;
 	m_Core.m_CollisionDisabled = false;
 	m_NumInputs = 0;
+	m_Rescuer = -1;
 	m_FreezeTime = 0;
+	// 死亡消息可以早于下一份角色快照，旧的冻结倒计时和反卡累计不能进入下一条命。
+	m_FreezeAccumulation = 0;
+	m_AliveAccumulation = 0;
+	m_CanMoveInFreeze = false;
 	m_Core.m_FreezeStart = 0;
+	m_Core.m_FreezeEnd = 0;
 	m_Core.m_IsInFreeze = false;
 	m_Core.m_DeepFrozen = false;
 	m_Core.m_LiveFrozen = false;
@@ -1556,7 +1605,9 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 	CQmAxiomQuadTimeScope QuadTime(Collision(), GameWorld()->GameTick(), GameWorld()->GameTickSpeed());
 	// 服务端快照替换钩子位置；世界复制则保留各自的局部锚点。
 	m_QmAxiomHookQuad = -1;
-	m_PredictedDead = false;
+	m_Rescuer = -1;
+	if(m_PredictedDead)
+		SetPredictedDead(false);
 	m_PracticeMode = pExtended && (pExtended->m_Flags & CHARACTERFLAG_PRACTICE_MODE);
 	m_Core.Read((const CNetObj_CharacterCore *)pChar);
 	CCollision *const pCollision = Collision();
@@ -1707,7 +1758,7 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 	m_AttackTick = pChar->m_AttackTick;
 	m_LastSnapWeapon = pChar->m_Weapon;
 
-	SetTuneZone(GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0);
+	SetTuneZone(GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->TuneZoneAt(m_Pos) : 0);
 
 	// set the current weapon
 	if(pChar->m_Weapon != WEAPON_NINJA)
@@ -1759,20 +1810,12 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 void CCharacter::SetCoreWorld(CGameWorld *pGameWorld)
 {
 	m_Core.SetCoreWorld(&pGameWorld->m_Core, pGameWorld->Collision(), pGameWorld->Teams());
-	BindAntiPingInterferenceCallback();
+	m_Core.BindAntiPingInterference<&CCharacter::OnCoreInterference>(*this);
 }
 
-void CCharacter::BindAntiPingInterferenceCallback()
+bool CCharacter::Match(const CNetObj_Character &Data) const
 {
-	// 预测世界复制角色时，不能继续捕获父世界角色的 this 指针。
-	m_Core.SetAntiPingInterfereCallback([this](int ClientId, bool DisallowReset) {
-		AntiPingInterference(ClientId, DisallowReset, true);
-	});
-}
-
-bool CCharacter::Match(CCharacter *pChar) const
-{
-	return distance(pChar->m_Core.m_Pos, m_Core.m_Pos) <= 32.f;
+	return distance(m_Core.m_Pos, vec2(Data.m_X, Data.m_Y)) <= 32.f;
 }
 
 void CCharacter::SetActiveWeapon(int ActiveWeapon)
@@ -1800,7 +1843,7 @@ int CCharacter::CurrentTuneZone()
 {
 	if(m_TuneZoneOverride != TuneZone::OVERRIDE_NONE)
 		return m_TuneZoneOverride;
-	return GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
+	return GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->TuneZoneAt(m_Pos) : 0;
 }
 
 int CCharacter::GetOverriddenTuneZone() const
@@ -1845,8 +1888,7 @@ void CCharacter::HandleQmAxiomQuads()
 	}
 	bool Refill = false;
 	// 按组、图层和四边形顺序处理全部命中，后续解冻层可以覆盖冻结。
-	for(int Tile : Collision()->GetQmAxiomQuadTiles(m_Pos))
-	{
+	Collision()->VisitQmAxiomQuadTiles(m_Pos, [this, &Refill](int Tile) {
 		if(Tile == TILE_FREEZE && !m_Core.m_Super && !m_Core.m_Invincible && !m_Core.m_DeepFrozen)
 			Freeze();
 		else if(Tile == TILE_UNFREEZE && !m_Core.m_DeepFrozen)
@@ -1867,21 +1909,9 @@ void CCharacter::HandleQmAxiomQuads()
 		}
 		else if(Tile == TILE_TELECHECKINEVIL && !m_Core.m_Super && !m_Core.m_Invincible)
 		{
-			const auto *pvOuts = qm_axiom::FindTeleCheckpointOuts(m_TeleCheckpoint, [this](int Index) -> const std::vector<vec2> & {
-				return Collision()->TeleCheckOuts(Index);
-			});
-			if(pvOuts)
-			{
-				m_Core.m_Pos = (*pvOuts)[GameWorld()->m_Core.RandomOr0(pvOuts->size())];
-				m_Core.m_Vel = vec2(0, 0);
-				if(!g_Config.m_SvTeleportHoldHook)
-				{
-					ResetHook();
-					GameWorld()->ReleaseHooked(GetCid());
-				}
-			}
+			TeleportToCheckpoint(true, true);
 		}
 		// QKill 与 QFinish 可供碰撞查询，死亡和过关仍由服务端确认。
-	}
+	});
 	m_LastQmAxiomRefillJumps = Refill;
 }

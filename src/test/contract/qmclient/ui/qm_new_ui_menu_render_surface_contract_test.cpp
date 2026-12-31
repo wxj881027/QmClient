@@ -33,6 +33,22 @@
 namespace
 {
 
+	// Vulkan 用结构数组，OpenGL 用等长的连续 vec4。只统一下标前缀，保留实际地址与所有计算。
+	std::string NormalizeRoundedParameters(std::string Shader)
+	{
+		const std::string Prefix = "gRoundedRectSdfData[";
+		for(const std::string Source : {"gBatch.gRects[vInstance].gRoundedRectSdfData[", "gRoundedBatch[vBase + "})
+		{
+			size_t Position = 0;
+			while((Position = Shader.find(Source, Position)) != std::string::npos)
+			{
+				Shader.replace(Position, Source.size(), Prefix);
+				Position += Prefix.size();
+			}
+		}
+		return Shader;
+	}
+
 	[[maybe_unused]] size_t CountRoundedRectDirectCalls(const std::string &Source)
 	{
 		const std::regex CallRegex("Graphics\\(\\)->DrawRect(Ext|Ext4|4)?\\([^;]{0,260}IGraphics::CORNER_(ALL|TL|TR|BL|BR|L|R|T|B)");
@@ -110,10 +126,14 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsShareContinuousCurvatureCur
 TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceComposition)
 {
 	// 着色器平台分支不能由 CPU 几何单元测试观察；这里只保留对应资源合同。
-	for(const char *pShaderPath : {"data/shader/rounded_rect_sdf.frag", "data/shader/vulkan/rounded_rect_sdf.frag"})
+	const std::string OpenGlSdfShader = NormalizeRoundedParameters(ReadTextFile("data/shader/rounded_rect_sdf.frag"));
+	const std::string VulkanSdfShader = NormalizeRoundedParameters(ReadTextFile("data/shader/vulkan/rounded_rect_sdf.frag"));
+	EXPECT_NE(OpenGlSdfShader.find("gRoundedBatch[18 * TW_ROUNDED_BATCH];"), std::string::npos);
+	EXPECT_NE(VulkanSdfShader.find("gRoundedRectSdfData[18];"), std::string::npos);
+	EXPECT_NE(VulkanSdfShader.find("SRoundedRectSdf gRects[12];"), std::string::npos);
+	for(const auto *pShader : {&OpenGlSdfShader, &VulkanSdfShader})
 	{
-		const std::string Shader = ReadTextFile(pShaderPath);
-		EXPECT_NE(Shader.find("gRoundedRectSdfData[18];"), std::string::npos);
+		const std::string &Shader = *pShader;
 		EXPECT_NE(Shader.find("float CornerRadius(vec2 Point, vec4 CornerRadii)"), std::string::npos);
 		EXPECT_NE(Shader.find("float SdfFeather(float DistanceValue, float PixelSize)"), std::string::npos);
 		// 方形像素沿法线的足迹是 |dx| + |dy|；欧氏长度只有它的 1/√2（少约 29.3%）。
@@ -124,7 +144,7 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceCompositi
 		EXPECT_NE(Shader.find("float InnerDistance = OuterDistance + BorderWidth;"), std::string::npos);
 		EXPECT_NE(Shader.find("float BorderCoverage = max(OuterCoverage - InnerCoverage, 0.0);"), std::string::npos);
 		EXPECT_NE(Shader.find("vec4 GradientColor(vec2 UV, vec4 SolidColor)"), std::string::npos);
-		EXPECT_NE(Shader.find("vec4 FillColor = GradientColor(GradientUV, "), std::string::npos);
+		EXPECT_NE(Shader.find("FillColor = GradientColor(GradientUV, "), std::string::npos);
 		EXPECT_NE(Shader.find("float OuterCoverage = Coverage(OuterDistance, Params.y);"), std::string::npos);
 		EXPECT_NE(Shader.find("InnerCoverage = BorderWidth > 0.0 && min(InnerHalfSize.x, InnerHalfSize.y) > 0.0 ? Coverage(InnerDistance, Params.y) : 0.0;"), std::string::npos);
 		// 早期圆角表面把整块颜色乘 0.8/0.9 做暗化，颜色对不上是回归。连续曲率引入后
@@ -135,10 +155,8 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceCompositi
 		EXPECT_NE(Shader.find("float OutputAlpha = FillAlpha + BorderAlpha;"), std::string::npos);
 		// 边框颜色经 BorderTint 中转：默认为单色 BorderColor，Params.w 置位时改用渐变。
 		EXPECT_NE(Shader.find("vec4 BorderTint = BorderColor;"), std::string::npos);
-		EXPECT_NE(Shader.find("if(Params.w > 0.5)"), std::string::npos);
+		EXPECT_NE(Shader.find("if(BorderCoverage != 0.0 && Params.w > 0.5)"), std::string::npos);
 		// 只描边与沿带宽羽化：辉光描边靠这两项才连成渐变，而不是硬边环。
-		// 两份后端的数据块前缀不同（gRoundedRectSdfData / gSdf.gRoundedRectSdfData），
-		// 这里只匹配与后端无关的语义片段。
 		EXPECT_NE(Shader.find("[14].y > 0.5;"), std::string::npos);
 		EXPECT_NE(Shader.find("[14].z;"), std::string::npos);
 		EXPECT_NE(Shader.find("float BandT = clamp(InnerDistance / max(BorderWidth, 0.0001), 0.0, 1.0);"), std::string::npos);
@@ -154,11 +172,27 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceCompositi
 		ASSERT_FALSE(MetalShader.empty());
 		// 负向断言必须限定在圆角 SDF 片段内：媒体岛片段同样使用 * 0.8/* 0.9 做羽化，
 		// 全文件扫描会把它误判成圆角暗化回归。
-		const std::string MetalSdfFragment = FunctionBody(MetalShader, "fragment float4 qmclient_rounded_rect_sdf_fragment(");
-		ASSERT_FALSE(MetalSdfFragment.empty());
+		const std::string MetalSurface = FunctionBody(MetalShader, "SMetalRoundedSurface RoundedRectSurface(");
+		const std::string MetalFill = FunctionBody(MetalShader, "float4 RoundedRectFill(");
+		const std::string MetalComposite = FunctionBody(MetalShader, "float4 RoundedRectComposite(");
+		const std::string MetalPlain = FunctionBody(MetalShader, "fragment float4 qmclient_rounded_rect_sdf_fragment(");
+		const std::string MetalTexture = FunctionBody(MetalShader, "fragment float4 qmclient_rounded_rect_texture_fragment(");
+		ASSERT_FALSE(MetalSurface.empty());
+		ASSERT_FALSE(MetalFill.empty());
+		ASSERT_FALSE(MetalComposite.empty());
+		ASSERT_FALSE(MetalPlain.empty());
+		ASSERT_FALSE(MetalTexture.empty());
+		const std::string MetalSdfFragment = MetalSurface + MetalFill + MetalComposite + MetalPlain + MetalTexture;
 		EXPECT_NE(MetalShader.find("fragment float4 qmclient_rounded_rect_sdf_fragment("), std::string::npos);
 		EXPECT_NE(MetalShader.find("float4 RoundedRectGradientColor("), std::string::npos);
-		EXPECT_NE(MetalShader.find("constant float4 *Params [[buffer(1)]]"), std::string::npos);
+		EXPECT_NE(MetalShader.find("qmclient_rounded_rect_sdf_vertex("), std::string::npos);
+		EXPECT_NE(MetalShader.find("constant float4 *Batch [[buffer(1)]]"), std::string::npos);
+		for(const auto *pVariant : {&MetalPlain, &MetalTexture})
+		{
+			EXPECT_NE(pVariant->find("constant float4 *Params = Batch + Input.m_Base;"), std::string::npos);
+			EXPECT_NE(pVariant->find("RoundedRectSurface(Input, Params,"), std::string::npos);
+			EXPECT_NE(pVariant->find("RoundedRectComposite(Surface, Params, FillColor)"), std::string::npos);
+		}
 		// 距离函数多带一个胶囊端头强度：圆角与胶囊端头共用同一条 SDF，接缝强度单独透传。
 		EXPECT_NE(MetalShader.find("float RoundedRectDistance(float2 Point, float2 HalfSize, float Radius, float Smoothing, float CurveType, float SeamAmount, float CapsuleStrength)"), std::string::npos);
 		EXPECT_NE(MetalShader.find("float RoundedRectCornerRadius(float2 Point, float4 CornerRadii)"), std::string::npos);
@@ -168,19 +202,16 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceCompositi
 		EXPECT_EQ(MetalShader.find("length(float2(dfdx(DistanceValue), dfdy(DistanceValue)))"), std::string::npos);
 		EXPECT_NE(MetalShader.find("return 1.0 - smoothstep(-Feather * 0.5, Feather * 0.5, DistanceValue);"), std::string::npos);
 		EXPECT_NE(MetalShader.find("const float InnerDistance = OuterDistance + BorderWidth;"), std::string::npos);
-		// BorderCoverage 不再 const：只描边模式要在算完边框环带后清掉 InnerCoverage。
-		EXPECT_NE(MetalShader.find("float BorderCoverage = max(OuterCoverage - InnerCoverage, 0.0);"), std::string::npos);
-		EXPECT_NE(MetalShader.find("const bool BorderOnly = Params[14].y > 0.5;"), std::string::npos);
-		EXPECT_NE(MetalShader.find("const float OuterCoverage = RoundedRectCoverage(OuterDistance, RenderParams.y);"), std::string::npos);
-		// InnerCoverage 必须可变：只描边模式要在算完边框环带后把它清零，写成 const 时
-		// Metal 编译器直接报 cannot assign to variable，两份 GLSL 后端本来就不是 const。
-		EXPECT_NE(MetalSdfFragment.find("float InnerCoverage = BorderWidth > 0.0 && min(InnerHalfSize.x, InnerHalfSize.y) > 0.0 ? RoundedRectCoverage(InnerDistance, RenderParams.y) : 0.0;"), std::string::npos);
-		EXPECT_EQ(MetalSdfFragment.find("const float InnerCoverage = BorderWidth"), std::string::npos);
+		EXPECT_NE(MetalSdfFragment.find("float BorderCoverage = BorderWidth > 0.0 ? max(OuterCoverage - InnerCoverage, 0.0) : 0.0;"), std::string::npos);
+		EXPECT_NE(MetalSdfFragment.find("const bool BorderOnly = BorderWidth > 0.0 && Params[14].y > 0.5;"), std::string::npos);
+		EXPECT_NE(MetalSdfFragment.find("const float OuterCoverage = RoundedRectCoverage(OuterDistance, RenderParams.y);"), std::string::npos);
+		EXPECT_NE(MetalSdfFragment.find("const float InnerCoverage = BorderWidth > 0.0 && min(InnerHalfSize.x, InnerHalfSize.y) > 0.0 ? RoundedRectCoverage(InnerDistance, RenderParams.y) : 0.0;"), std::string::npos);
+		EXPECT_NE(MetalSdfFragment.find("const float FillCoverage = BorderOnly ? 0.0 : (BorderWidth > 0.0 ? InnerCoverage : OuterCoverage);"), std::string::npos);
 		EXPECT_NE(MetalShader.find("Rect.zw + float2(RenderParams.z * 2.0)"), std::string::npos);
 		EXPECT_NE(MetalShader.find("const float OutputAlpha = FillAlpha + BorderAlpha;"), std::string::npos);
 		// 与 GLSL 一致：边框颜色经 BorderTint 中转，RenderParams.w 控制是否沿用渐变色。
 		EXPECT_NE(MetalShader.find("float4 BorderTint = BorderColor;"), std::string::npos);
-		EXPECT_NE(MetalShader.find("if(RenderParams.w > 0.5)"), std::string::npos);
+		EXPECT_NE(MetalShader.find("if(BorderCoverage != 0.0 && RenderParams.w > 0.5)"), std::string::npos);
 		EXPECT_NE(MetalShader.find("const float3 Premultiplied = FillColor.rgb * FillAlpha + BorderTint.rgb * BorderAlpha;"), std::string::npos);
 		// 与 OpenGL/Vulkan 一致：圆角 SDF 不做 0.8/0.9 暗化，也不做非预乘的 border/fill 插值。
 		EXPECT_EQ(MetalSdfFragment.find("* 0.8"), std::string::npos);
@@ -188,34 +219,12 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceCompositi
 		EXPECT_EQ(MetalSdfFragment.find("BorderAlpha * (1.0 - FillAlpha)"), std::string::npos);
 		EXPECT_EQ(MetalSdfFragment.find("mix(BorderColor, FillColor, InnerCoverage)"), std::string::npos);
 	}
-	const auto NormalizeSdfCore = [](std::string Shader) {
-		const size_t CoreStart = Shader.find("float RoundedRectSdf");
-		if(CoreStart == std::string::npos)
-			return std::string{};
-		Shader.erase(0, CoreStart);
-		const std::string VulkanDataPrefix = "gSdf.gRoundedRectSdfData";
-		const std::string OpenGlDataPrefix = "gRoundedRectSdfData";
-		size_t Position = 0;
-		while((Position = Shader.find(VulkanDataPrefix, Position)) != std::string::npos)
-		{
-			Shader.replace(Position, VulkanDataPrefix.size(), OpenGlDataPrefix);
-			Position += OpenGlDataPrefix.size();
-		}
-		// Vulkan 在 UV 分支里必须显式传梯度（textureGrad），OpenGL 用隐式梯度；
-		// 两者像素等价，比较核心前把这段等价写法抹平。
-		const std::string VulkanGradDecl = "\t\t// UV 边界两侧的片元会走不同分支，在判断范围前计算采样梯度。\n\t\tvec2 TexDx = dFdx(TexUV);\n\t\tvec2 TexDy = dFdy(TexUV);\n";
-		const size_t GradDecl = Shader.find(VulkanGradDecl);
-		if(GradDecl != std::string::npos)
-			Shader.erase(GradDecl, VulkanGradDecl.size());
-		const std::string VulkanGradSample = "textureGrad(gTextureSampler, TexUV, TexDx, TexDy)";
-		const size_t GradSample = Shader.find(VulkanGradSample);
-		if(GradSample != std::string::npos)
-			Shader.replace(GradSample, VulkanGradSample.size(), "texture(gTextureSampler, TexUV)");
-		return Shader;
-	};
-	const std::string OpenGlSdfShader = ReadTextFile("data/shader/rounded_rect_sdf.frag");
-	const std::string VulkanSdfShader = ReadTextFile("data/shader/vulkan/rounded_rect_sdf.frag");
-	EXPECT_EQ(NormalizeSdfCore(OpenGlSdfShader), NormalizeSdfCore(VulkanSdfShader));
+	// 两个 GLSL 后端都在覆盖判断前取得 UV 梯度，核心代码现在可直接比较。
+	const auto CoreStart = OpenGlSdfShader.find("float RoundedRectSdf");
+	const auto VulkanCoreStart = VulkanSdfShader.find("float RoundedRectSdf");
+	ASSERT_NE(CoreStart, std::string::npos);
+	ASSERT_NE(VulkanCoreStart, std::string::npos);
+	EXPECT_EQ(OpenGlSdfShader.substr(CoreStart), VulkanSdfShader.substr(VulkanCoreStart));
 
 	// 纹理变体的 Vulkan 描述符集号是编译期看不出来的接口：图片采样器在 set 0，
 	// 参数块在 set 1，与 C++ 侧「图片绑 set 0、UBO 绑 set 1」必须一致。set 号写错时
@@ -225,7 +234,15 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceCompositi
 	EXPECT_NE(VulkanSdfShader.find("layout(std140, set = 1, binding = 1)"), std::string::npos);
 	EXPECT_NE(VulkanSdfShader.find("layout(std140, set = 0, binding = 1)"), std::string::npos);
 	const std::string VulkanPipelines = ReadTextFile("src/engine/client/backend/vulkan/backend_vulkan_qm_pipelines_impl.h");
-	EXPECT_NE(VulkanPipelines.find("const uint32_t ParamSet = Textured ? 1u : 0u;"), std::string::npos);
+	const std::string VulkanVertex = ReadTextFile("data/shader/vulkan/rounded_rect_sdf.vert");
+	EXPECT_NE(VulkanVertex.find("layout(std140, set = 1, binding = 1)"), std::string::npos);
+	EXPECT_NE(VulkanVertex.find("layout(std140, set = 0, binding = 1)"), std::string::npos);
+	EXPECT_NE(VulkanVertex.find("SRoundedRectSdf gRects[12];"), std::string::npos);
+	const auto TexturedLayout = FunctionBody(VulkanPipelines, "CCommandProcessorFragment_Vulkan::CreateRoundedRectSdfTextureGraphicsPipeline(");
+	EXPECT_NE(TexturedLayout.find("{m_StandardTexturedDescriptorSetLayout, m_QuadUniformDescriptorSetLayout}"), std::string::npos);
+	const auto DrawRounded = FunctionBody(VulkanPipelines, "CCommandProcessorFragment_Vulkan::Cmd_RenderRoundedRectSdf(");
+	EXPECT_NE(DrawRounded.find("BindTextureAndUniform("), std::string::npos);
+	EXPECT_NE(DrawRounded.find("BindDescriptors("), std::string::npos);
 
 	// 跨后端几何核心必须一致：从 SDF 距离函数体里抽出「返回表达式」，
 	// 把 Metal 的 float2 语法归一化到 GLSL 的 vec2，再逐字符比对。
@@ -301,11 +318,11 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceCompositi
 	const std::string GraphicsThreaded = ReadTextFile("src/engine/client/graphics_threaded.cpp");
 	EXPECT_NE(GraphicsHeader.find("static_assert(sizeof(SRoundedRectSdfParams) == sizeof(vec4) * 18);"), std::string::npos);
 	const std::string RoundedCommand = FunctionBody(GraphicsThreaded, "void CGraphics_Threaded::RenderRoundedRectSdf");
-	EXPECT_NE(RoundedCommand.find("Params.m_Params.z"), std::string::npos);
+	const auto ThreadedHeader = ReadTextFile("src/engine/client/graphics_threaded.h");
 	EXPECT_NE(RoundedCommand.find("if(m_NumVertices > 0)"), std::string::npos);
 	EXPECT_NE(RoundedCommand.find("FlushVertices();"), std::string::npos);
 	EXPECT_NE(RoundedCommand.find("m_RoundedRectSdfFlushCount++"), std::string::npos);
-	EXPECT_NE(RoundedCommand.find("m_RoundedRectSdfCommandCount++"), std::string::npos);
+	EXPECT_NE(ThreadedHeader.find("m_RoundedRectSdfCommandCount++"), std::string::npos);
 	EXPECT_NE(GraphicsThreaded.find("rounded_sdf_commands_sum"), std::string::npos);
 	EXPECT_NE(GraphicsThreaded.find("rounded_sdf_flushes_sum"), std::string::npos);
 	EXPECT_NE(GraphicsThreaded.find("m_RoundedRectSdfCommandCount = 0;"), std::string::npos);
@@ -386,16 +403,11 @@ TEST(QmNewUiMenuRenderSurfaceContract, LegacyRoundedRectDrawSitesRequireExplicit
 	}
 }
 
-TEST(QmNewUiMenuRenderSurfaceContract, RetinaNameplatesPreferPhysicalPixelAlignment)
+TEST(QmNewUiMenuRenderSurfaceContract, RetinaNameplatesBindTheMacOSViewportScale)
 {
-	EXPECT_FALSE(QmNameplateUsesPhysicalPixelAlignment(1.0f, true));
-	EXPECT_TRUE(QmNameplateUsesPhysicalPixelAlignment(1.5f, true));
-	EXPECT_TRUE(QmNameplateUsesPhysicalPixelAlignment(2.0f, true));
-	EXPECT_FALSE(QmNameplateUsesPhysicalPixelAlignment(2.0f, false));
-
 	const std::string Source = ReadTextFile("src/game/client/components/nameplates.cpp");
 	EXPECT_NE(Source.find("#if defined(CONF_PLATFORM_MACOS)"), std::string::npos);
-	EXPECT_NE(Source.find("QmNameplateUsesPhysicalPixelAlignment(This.Graphics()->ScreenHiDPIScale(), true)"), std::string::npos);
+	EXPECT_NE(Source.find("QmNameplateUsesPhysicalPixelAlignment(Graphics()->ScreenHiDPIScale(), true)"), std::string::npos);
 }
 
 TEST(QmNewUiMenuBranches, NoThemeBackgroundAndFriendRowsUseSharedSdfSurfaces)

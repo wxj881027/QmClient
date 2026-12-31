@@ -12,6 +12,12 @@ struct SQmPlayerGhostSettings
 	bool m_ShowOthers;
 	bool m_Swap;
 
+	// 保留用户的交换偏好，但只有实际绘制预测残影时，钩头才跟随它。
+	bool DrawOthers(bool HideFrozen, bool UnpredictedInFreeze, bool Spectator, bool Demo) const
+	{
+		return m_ShowOthers && (m_Swap || !HideFrozen) && !UnpredictedInFreeze && !Spectator && !Demo;
+	}
+
 	static SQmPlayerGhostSettings Resolve(bool Fng, bool ShowOthers, bool Swap)
 	{
 		// 实体位置、透明度、钩链和拖尾共用同一份残影开关。
@@ -200,7 +206,33 @@ float ResolveQmPausedSpectatorAlpha(bool FadeEnabled, int AlphaPercent, bool Spe
 
 bool ShouldHideGoresGuide(bool GoresEnabled, bool HideGuidesEnabled, bool ManualGuideVisible);
 bool ShouldRenderGoresDebugRoute(bool Online, bool DebugRouteEnabled, bool GoresMapProgressEnabled);
-bool ShouldEnableQmMovingWaterTiles(const char *pGameInfoGameType, const char *pServerInfoGameType, const char *pCommunityId, const char *pCommunityName);
+// 每个来源独立按内容识别。社区可被原位更新，连接和服务器列表的回退规则由读端决定。
+class CQmServerModes
+{
+	struct SMatch
+	{
+		bool m_Contains = false;
+		bool m_Word = false;
+		bool m_DirectAxiom = false;
+	};
+	struct SSource
+	{
+		char m_aText[64] = "";
+		SMatch m_Match;
+	};
+	SSource m_GameType;
+	SSource m_ServerType;
+	SSource m_CommunityId;
+	SSource m_CommunityName;
+	static SMatch Classify(SSource &Source, const char *pText, bool GameType);
+
+public:
+	bool IsGoresGameMode(const char *pGameType) { return Classify(m_GameType, pGameType, true).m_Contains; }
+	bool IsAxiomId(const char *pId) { return Classify(m_CommunityId, pId, false).m_Contains; }
+	bool IsAxiomName(const char *pName) { return Classify(m_CommunityName, pName, false).m_Contains; }
+	bool MovingWaterTiles(const char *pGameInfoGameType, const char *pServerInfoGameType, const char *pCommunityId, const char *pCommunityName);
+};
+
 bool ShouldUseServerControlledLocalSkin(const char *pGameInfoGameType, const char *pServerInfoGameType, const char *pCommunityId, const char *pCommunityName);
 bool ServerPrefersTeeMenuSkin(const char *pGameInfoGameType, const char *pServerInfoGameType, const char *pCommunityId, const char *pCommunityName);
 

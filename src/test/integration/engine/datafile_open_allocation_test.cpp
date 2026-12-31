@@ -178,3 +178,31 @@ TEST_F(DatafileOpenAllocation, CustomAndDefaultValidationProduceTheSameFileIdent
 	EXPECT_EQ(Default.Sha256(), Custom.Sha256());
 	ExpectContents(Custom);
 }
+
+TEST_F(DatafileOpenAllocation, DenseAndSparseIdsReuseValidationMemoryAcrossTypes)
+{
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(m_pStorage.get(), "many-ids.map"));
+	for(int Type : {11, 22})
+	{
+		for(int Id = 0; Id < 256; ++Id)
+			ASSERT_GE(Writer.AddItem(Type, Id, sizeof(Id), &Id), 0);
+		ASSERT_GE(Writer.AddItem(Type, 0xffff, sizeof(Type), &Type), 0);
+	}
+	// 历史文件的扩展类型声明允许重复 ID。
+	ASSERT_GE(Writer.AddItem(ITEMTYPE_EX, 0x8001, 0, nullptr), 0);
+	ASSERT_GE(Writer.AddItem(ITEMTYPE_EX, 0x8001, 0, nullptr), 0);
+	ASSERT_TRUE(Writer.Finish());
+
+	CTrackedAllocationResource Memory;
+	CDataFileReader Reader;
+	ASSERT_TRUE(Reader.Open(m_pStorage.get(), "many-ids.map", IStorage::TYPE_SAVE, &Memory));
+	EXPECT_EQ(Memory.m_Live, 0);
+	EXPECT_EQ(Reader.NumItems(), 516);
+	for(int Type : {11, 22})
+	{
+		const auto *pValue = static_cast<const int *>(Reader.FindItem(Type, 0xffff));
+		ASSERT_NE(pValue, nullptr);
+		EXPECT_EQ(*pValue, Type);
+	}
+}

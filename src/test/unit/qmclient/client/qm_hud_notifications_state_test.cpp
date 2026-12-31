@@ -1,23 +1,10 @@
+#include <game/client/component_dispatch.h>
 #include <game/client/components/qmclient/hud_notifications/hud_notifications.h>
 
 #include <gtest/gtest.h>
 
 void CComponentInterfaces::OnInterfacesInit(CGameClient *pClient)
 {
-}
-
-void CQmHudNotifications::OnReset()
-{
-	m_vNotifications.clear();
-	m_HasLastSolo = false;
-	m_LastSolo = false;
-	m_PendingCompatPrompt = QmHudNotifications::ESoloPrompt::None;
-	m_PendingCompatUntil = 0;
-}
-
-void CQmHudNotifications::OnRelease()
-{
-	OnReset();
 }
 
 void CQmHudNotifications::OnNewSnapshot()
@@ -35,17 +22,124 @@ namespace
 		CConfig m_Saved = g_Config;
 
 	public:
+		CScopedNotificationConfig()
+		{
+			g_Config.m_QmFocusMode = 0;
+			g_Config.m_QmStreamerFilterWords = 0;
+			g_Config.m_QmHudNotificationsEnabled = 1;
+			g_Config.m_QmHudNotificationsSystem = 1;
+			g_Config.m_QmHudNotificationsShowPrompts = 1;
+			g_Config.m_QmHudNotificationsShowUnknown = 1;
+			g_Config.m_QmHudNotificationsShowBasicInfo = 0;
+			g_Config.m_QmHudNotificationsShowHelpInfo = 0;
+			g_Config.m_QmHudNotificationsMaxVisible = 4;
+			g_Config.m_QmHudNotificationsHoldMs = 500;
+		}
+
 		~CScopedNotificationConfig() { g_Config = m_Saved; }
 	};
 
 	class CTestHudNotifications final : public CQmHudNotifications
 	{
 	public:
+		using CQmHudNotifications::PrepareNotifications;
+	};
+
+	class QmHudNotificationActivity : public testing::Test
+	{
+	protected:
+		CScopedNotificationConfig m_Config;
+		CComponentDispatch m_Dispatch;
+		CTestHudNotifications m_Notifications;
+
+		void SetUp() override
+		{
+			m_Dispatch.Register(&m_Notifications, "hud_notifications");
+		}
+
+		bool Scheduled() const
+		{
+			bool Found = false;
+			m_Dispatch.VisitRenderSteps([&](const auto &Step) {
+				if(Step.m_pComponent == &m_Notifications)
+					Found = true;
+			});
+			return Found;
+		}
 	};
 } // namespace
 
+TEST_F(QmHudNotificationActivity, SuccessfulDeliveryWakesRenderingUntilExpiry)
+{
+	EXPECT_FALSE(Scheduled());
+	ASSERT_EQ(m_Dispatch.Snapshots().size(), 1u);
+	EXPECT_FALSE(m_Notifications.HandleServerChat("Team save already in progress", false));
+	EXPECT_FALSE(Scheduled());
+	ASSERT_TRUE(m_Notifications.HandleServerChat("Team save already in progress", true));
+	ASSERT_TRUE(m_Notifications.HandleServerChat("Team save already in progress", true));
+	EXPECT_TRUE(Scheduled());
+	EXPECT_TRUE(m_Notifications.PrepareNotifications(0));
+	EXPECT_TRUE(Scheduled());
+	EXPECT_FALSE(m_Notifications.PrepareNotifications(time_get() + 2 * time_freq()));
+	EXPECT_EQ(m_Notifications.NotificationCountForTests(), 0);
+	EXPECT_FALSE(Scheduled());
+	ASSERT_TRUE(m_Notifications.HandleServerChat("Team save already in progress", true));
+	EXPECT_TRUE(Scheduled());
+	m_Notifications.OnReset();
+	EXPECT_FALSE(Scheduled());
+}
+
+TEST_F(QmHudNotificationActivity, ReleaseKeepsTheEmptyEditorPreviewEvenWhenDisabled)
+{
+	g_Config.m_QmHudNotificationsEnabled = 0;
+	m_Notifications.SetHudEditorPreview(true);
+	EXPECT_TRUE(Scheduled());
+	m_Notifications.OnRelease();
+	EXPECT_TRUE(m_Notifications.PrepareNotifications(time_get()));
+	EXPECT_TRUE(Scheduled());
+	m_Notifications.SetHudEditorPreview(false);
+	EXPECT_FALSE(Scheduled());
+}
+
+TEST_F(QmHudNotificationActivity, LastNotificationExpiresWithoutDroppingTheEditorPreview)
+{
+	ASSERT_TRUE(m_Notifications.HandleServerChat("Team save already in progress", true));
+	m_Notifications.SetHudEditorPreview(true);
+	EXPECT_TRUE(m_Notifications.PrepareNotifications(time_get() + 2 * time_freq()));
+	EXPECT_EQ(m_Notifications.NotificationCountForTests(), 0);
+	EXPECT_TRUE(Scheduled());
+	m_Notifications.SetHudEditorPreview(false);
+	EXPECT_FALSE(Scheduled());
+}
+
+TEST_F(QmHudNotificationActivity, DisablingInsideTheEditorClearsMessagesButKeepsThePlaceholder)
+{
+	m_Notifications.SetHudEditorPreview(true);
+	ASSERT_TRUE(m_Notifications.HandleServerChat("Team save already in progress", true));
+	ASSERT_EQ(m_Notifications.NotificationCountForTests(), 1);
+	g_Config.m_QmHudNotificationsEnabled = 0;
+	EXPECT_TRUE(m_Notifications.PrepareNotifications(time_get()));
+	EXPECT_EQ(m_Notifications.NotificationCountForTests(), 0);
+	EXPECT_TRUE(Scheduled());
+	m_Notifications.SetHudEditorPreview(false);
+	EXPECT_FALSE(Scheduled());
+}
+
+TEST_F(QmHudNotificationActivity, LeavingEditorRetainsQueuedMessagesUntilDisabled)
+{
+	m_Notifications.SetHudEditorPreview(true);
+	ASSERT_TRUE(m_Notifications.HandleServerChat("Team save already in progress", true));
+	m_Notifications.SetHudEditorPreview(false);
+	EXPECT_TRUE(Scheduled());
+	g_Config.m_QmHudNotificationsEnabled = 0;
+	EXPECT_FALSE(m_Notifications.PrepareNotifications(0));
+	EXPECT_EQ(m_Notifications.NotificationCountForTests(), 0);
+	EXPECT_FALSE(Scheduled());
+}
+
 TEST(QmHudNotifications, HandleServerChatUsesFallbackNotificationForUnknownMessage)
 {
+	const CScopedNotificationConfig ConfigScope;
 	CTestHudNotifications Notifications;
 	QmHudNotifications::SServerMessageAnalysis Analysis;
 	EXPECT_TRUE(Notifications.HandleServerChat("regular server message", true, &Analysis));
@@ -57,6 +151,7 @@ TEST(QmHudNotifications, HandleServerChatUsesFallbackNotificationForUnknownMessa
 
 TEST(QmHudNotifications, ConsecutiveIdenticalSystemNotificationsCollapseIntoRepeatCount)
 {
+	const CScopedNotificationConfig ConfigScope;
 	CTestHudNotifications Notifications;
 	QmHudNotifications::SServerMessageAnalysis Analysis;
 
@@ -72,6 +167,7 @@ TEST(QmHudNotifications, ConsecutiveIdenticalSystemNotificationsCollapseIntoRepe
 
 TEST(QmHudNotifications, HandleServerChatRespectsDisabledSystemRoute)
 {
+	const CScopedNotificationConfig ConfigScope;
 	CTestHudNotifications Notifications;
 	QmHudNotifications::SServerMessageAnalysis Analysis;
 	EXPECT_FALSE(Notifications.HandleServerChat("Team save already in progress", false, &Analysis));
@@ -175,7 +271,6 @@ TEST(QmHudNotifications, RepeatingTheNewestServerMessageAtCapacityStillCollapses
 TEST(QmHudNotifications, HiddenServerCategoryReturnsNotHandledWithoutAddingANotification)
 {
 	const CScopedNotificationConfig ConfigScope;
-	g_Config.m_QmStreamerFilterWords = 0;
 	CTestHudNotifications Notifications;
 	QmHudNotifications::SServerMessageRouteConfig Route;
 	Route.m_RouteSystemMessages = true;
@@ -199,7 +294,6 @@ TEST(QmHudNotifications, NonQueuedAnalysisStillExpiresThePendingCompatibilityPro
 TEST(QmHudNotifications, EmptyMessageDoesNotReuseThePreviousAnalysis)
 {
 	const CScopedNotificationConfig ConfigScope;
-	g_Config.m_QmStreamerFilterWords = 0;
 	CTestHudNotifications Notifications;
 	QmHudNotifications::SServerMessageAnalysis Analysis;
 	ASSERT_TRUE(Notifications.HandleServerChat("ordinary server message", true, &Analysis));

@@ -112,6 +112,22 @@ TEST(QmScoreboardPresentation, AdjacentTeamsOnlyRoundOuterEnds)
 	EXPECT_EQ(Last.m_CornerRadii, vec4(0.0f, 0.0f, 8.0f, 8.0f));
 }
 
+TEST(QmScoreboardPresentation, ScrolledTeamBandsKeepPartialRowsAndAntialiasedEdges)
+{
+	const CUIRect Viewport{50.0f, 120.0f, 400.0f, 320.0f};
+	for(float PixelSize : {0.5f, 1.0f, 2.0f})
+	{
+		SCOPED_TRACE(PixelSize);
+		EXPECT_FALSE(QmScoreboardTeamBandVisible(Viewport, 20.0f, 100.0f, PixelSize));
+		EXPECT_FALSE(QmScoreboardTeamBandVisible(Viewport, 460.0f, 500.0f, PixelSize));
+		EXPECT_TRUE(QmScoreboardTeamBandVisible(Viewport, 20.0f, 120.0f - PixelSize, PixelSize));
+		EXPECT_TRUE(QmScoreboardTeamBandVisible(Viewport, 440.0f + PixelSize, 500.0f, PixelSize));
+		EXPECT_TRUE(QmScoreboardTeamBandVisible(Viewport, 20.0f, 130.0f, PixelSize));
+		EXPECT_TRUE(QmScoreboardTeamBandVisible(Viewport, 430.0f, 500.0f, PixelSize));
+		EXPECT_TRUE(QmScoreboardTeamBandVisible(Viewport, 20.0f, 500.0f, PixelSize));
+	}
+}
+
 TEST(QmScoreboardPresentation, BottomPaddingIsReservedOnlyWhenColumnEndsWithATeam)
 {
 	const float Padding = QmScoreboardTeamBottomPadding(100);
@@ -314,4 +330,108 @@ TEST(QmScoreboardPresentation, SoundMuteBarHonorsNonZeroScreenOrigin)
 	EXPECT_FLOAT_EQ(Roomy.m_ClipRect.w, 100.0f);
 	EXPECT_FLOAT_EQ(Roomy.m_ColumnX, RoomyPanel.x - QmScoreboardSoundMuteButtonSize - QmScoreboardSoundMutePanelGap);
 	EXPECT_FLOAT_EQ(Roomy.m_ActivationLeft, RoomyPanel.x - QmScoreboardSoundMuteActivationWidth);
+}
+
+TEST(QmScoreboardPresentation, FractionalColumnsStayInsideEachViewportAndKeepTheTeamGap)
+{
+	const CUIRect Panel{21.125f, 48.25f, 845.5f, 360.5f};
+	const auto [Red, Blue] = QmScoreboardColumns<2>(Panel, 7.5f);
+	EXPECT_FLOAT_EQ(Red.x, Panel.x);
+	EXPECT_FLOAT_EQ(Red.w, 419.0f);
+	EXPECT_FLOAT_EQ(Blue.w, Red.w);
+	EXPECT_FLOAT_EQ(Blue.x, Red.x + Red.w + 7.5f);
+	EXPECT_FLOAT_EQ(Blue.x + Blue.w, Panel.x + Panel.w);
+
+	const auto aColumns = QmScoreboardColumns<3>(Panel);
+	EXPECT_FLOAT_EQ(aColumns[0].w, aColumns[2].w);
+	EXPECT_FLOAT_EQ(aColumns[1].x, aColumns[0].x + aColumns[0].w);
+	EXPECT_FLOAT_EQ(aColumns[2].x, aColumns[1].x + aColumns[1].w);
+	EXPECT_FLOAT_EQ(aColumns[2].x + aColumns[2].w, Panel.x + Panel.w);
+	EXPECT_FLOAT_EQ(aColumns[2].h, Panel.h);
+	const auto aSmall = QmScoreboardColumns<2>({10, 20, 6, 0}, 7.5f);
+	EXPECT_FLOAT_EQ(aSmall[1].w, 0.0f);
+	EXPECT_FLOAT_EQ(aSmall[1].x, 17.5f);
+}
+
+TEST(QmScoreboardPresentation, TeamControlsPreserveTranslatedButtonWidthsWhenTitleRunsOutOfSpace)
+{
+	const CUIRect Header{120.5f, 41.5f, 190.0f, 30.0f};
+	const auto Online = QmScoreboardTeamControls(Header, 80.0f, 130.0f);
+	EXPECT_FLOAT_EQ(Online.m_Title.w, 0.0f);
+	EXPECT_FLOAT_EQ(Online.m_Players.x, Header.x);
+	EXPECT_FLOAT_EQ(Online.m_Players.w, 80.0f);
+	EXPECT_FLOAT_EQ(Online.m_Sort.x, Header.x + 80.0f);
+	EXPECT_FLOAT_EQ(Online.m_Sort.w, 130.0f);
+	const auto Demo = QmScoreboardTeamControls(Header, 0.0f, 130.0f);
+	EXPECT_FLOAT_EQ(Demo.m_Title.w, 60.0f);
+	EXPECT_FLOAT_EQ(Demo.m_Sort.x, Header.x + 60.0f);
+	const auto Blue = QmScoreboardTeamTitle(Demo.m_Title, 84.0f, true);
+	EXPECT_FLOAT_EQ(Blue.m_Title.w, 0.0f);
+	EXPECT_FLOAT_EQ(Blue.m_Score.x, Header.x);
+	EXPECT_FLOAT_EQ(Blue.m_Title.x, Header.x + 89.0f);
+	const auto Red = QmScoreboardTeamTitle(Header, 84.0f, false);
+	EXPECT_FLOAT_EQ(Red.m_Title.w, 101.0f);
+	EXPECT_FLOAT_EQ(Red.m_Score.x + Red.m_Score.w, Header.x + Header.w);
+}
+
+TEST(QmScoreboardPresentation, ScrollAndColumnEdgesShareRowExtentsWithContiguousTeamBands)
+{
+	CScoreboardPlayerRowPlan Plan;
+	Plan.Begin();
+	Plan.Add(1, TEAM_FLOCK, false, false, 0);
+	Plan.Add(2, 4, false, false, 0);
+	Plan.Add(3, 4, false, true, CHARACTERFLAG_PRACTICE_MODE);
+	Plan.Add(4, 5, false, true, 0);
+	Plan.Finish({}, [](int) { return false; });
+
+	CScoreboardColumnLayout Layout;
+	CScoreboardColumnLayout::SSettings Settings{12.5f, 20.0f, 0.0f, 8.0f, 12.0f, 5.0f};
+	ASSERT_TRUE(Layout.Prepare(Plan, TEAM_GAME, 0, 4, Settings));
+	ASSERT_EQ(Layout.Bands().size(), 2u);
+	EXPECT_FLOAT_EQ(Layout.Row(1).m_Y, 32.5f);
+	EXPECT_FLOAT_EQ(Layout.Row(2).m_Height, 32.0f);
+	EXPECT_FLOAT_EQ(Layout.Row(3).m_Y, 84.5f);
+	EXPECT_FLOAT_EQ(Layout.Row(3).m_Height, 33.0f);
+	EXPECT_FLOAT_EQ(Layout.Bands()[0].m_Y, Layout.Row(1).m_Y);
+	EXPECT_FLOAT_EQ(Layout.Bands()[0].m_Height, 52.0f);
+	EXPECT_EQ(Layout.Bands()[0].m_Next, 5);
+	EXPECT_EQ(Layout.Bands()[1].m_Previous, 4);
+	EXPECT_FLOAT_EQ(Layout.Bands()[1].m_Height, Layout.Row(3).m_Height);
+	EXPECT_FALSE(Layout.Prepare(Plan, TEAM_GAME, 0, 4, Settings));
+
+	Settings.m_Y = -25.25f;
+	ASSERT_TRUE(Layout.Prepare(Plan, TEAM_GAME, 0, 4, Settings));
+	EXPECT_FLOAT_EQ(Layout.Bands()[0].m_Y, -5.25f);
+	EXPECT_FLOAT_EQ(Layout.Row(2).m_Y, 14.75f);
+	ASSERT_TRUE(Layout.Prepare(Plan, TEAM_GAME, 2, 3, Settings));
+	ASSERT_EQ(Layout.Bands().size(), 1u);
+	EXPECT_FLOAT_EQ(Layout.Row(2).m_Y, -25.25f);
+	EXPECT_FLOAT_EQ(Layout.Bands()[0].m_Height, 37.0f);
+	EXPECT_EQ(Layout.Bands()[0].m_Previous, TEAM_FLOCK);
+	EXPECT_EQ(Layout.Bands()[0].m_Next, TEAM_FLOCK);
+}
+
+TEST(QmScoreboardPresentation, DifferentTeamPlansWithSameRevisionNeverShareBands)
+{
+	CScoreboardPlayerRowPlan Red, Blue;
+	Red.Begin();
+	Red.Add(1, 3, false, false, 0);
+	Red.Finish({}, [](int) { return false; });
+	Blue.Begin();
+	Blue.Add(2, 8, false, false, 0);
+	Blue.Finish({}, [](int) { return false; });
+	ASSERT_EQ(Red.LayoutRevision(), Blue.LayoutRevision());
+	CScoreboardColumnLayout Layout;
+	CScoreboardColumnLayout::SSettings Settings{50.0f, 20.0f, 0.0f, 8.0f, 12.0f, 0.0f};
+	Layout.Prepare(Red, TEAM_RED, 0, 1, Settings);
+	ASSERT_EQ(Layout.Bands().size(), 1u);
+	EXPECT_EQ(Layout.Bands()[0].m_Team, 3);
+	ASSERT_TRUE(Layout.Prepare(Blue, TEAM_BLUE, 0, 1, Settings));
+	ASSERT_EQ(Layout.Bands().size(), 1u);
+	EXPECT_EQ(Layout.Bands()[0].m_Team, 8);
+	Settings.m_LineHeight = 16.0f;
+	ASSERT_TRUE(Layout.Prepare(Blue, TEAM_BLUE, 0, 1, Settings));
+	EXPECT_FLOAT_EQ(Layout.Row(0).m_Height, 24.0f);
+	ASSERT_TRUE(Layout.Prepare(Blue, TEAM_BLUE, 0, 0, Settings));
+	EXPECT_TRUE(Layout.Bands().empty());
 }

@@ -12,6 +12,7 @@
 #include <test/test.h>
 
 #include <cstdlib>
+#include <new>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -54,9 +55,12 @@ namespace
 	{
 	public:
 		std::vector<std::shared_ptr<CResponse>> m_vRequests;
+		bool m_ThrowAfterSubmit = false;
 		void Run(std::shared_ptr<IHttpRequest> pRequest) override
 		{
 			m_vRequests.push_back(std::static_pointer_cast<CResponse>(pRequest));
+			if(std::exchange(m_ThrowAfterSubmit, false))
+				throw std::bad_alloc();
 		}
 		bool HasIpresolveBug() const override { return false; }
 	};
@@ -166,7 +170,77 @@ TEST_F(MapCovers, PendingCoverCompletesWithoutFurtherVisibleRequests)
 	EXPECT_EQ(m_Http.m_vRequests.size(), 1u);
 }
 
-TEST_F(MapCovers, OversizedDiskCacheWaitsForReplacementWithoutSubmittingCompose)
+TEST_F(MapCovers, ResponseOwnerSurvivesUntilUploadCanNoLongerNeedARecompose)
+{
+	CQmMapCovers::SImage Image;
+	EXPECT_FALSE(Get(Image));
+	Update();
+	ASSERT_EQ(m_Http.m_vRequests.size(), 1u);
+	std::weak_ptr<CResponse> pResponse = m_Http.m_vRequests.front();
+	ASSERT_NO_FATAL_FAILURE(m_Http.m_vRequests.front()->Finish(m_Png));
+	Update();
+	m_Http.m_vRequests.clear();
+	EXPECT_FALSE(pResponse.expired());
+	m_Engine.CompleteJobs();
+	EXPECT_FALSE(pResponse.expired());
+	Update();
+	ASSERT_TRUE(Get(Image));
+	EXPECT_TRUE(pResponse.expired());
+}
+
+TEST_F(MapCovers, MissingFileBetweenAdmissionAndWorkerReadStartsOneReplacement)
+{
+	ASSERT_NO_FATAL_FAILURE(DownloadCover());
+	m_Covers.Shutdown(&m_Graphics);
+	CQmMapCovers::SImage Image;
+	EXPECT_FALSE(Get(Image));
+	Update();
+	ASSERT_EQ(m_Engine.m_vJobs.size(), 1u);
+	char aPath[IO_MAX_PATH_LENGTH];
+	ASSERT_TRUE(QmMapCover::ThumbnailCacheFileName(COVER_URL, aPath, sizeof(aPath)));
+	ASSERT_TRUE(m_pStorage->RemoveFile(aPath, IStorage::TYPE_SAVE));
+	m_Engine.CompleteJobs();
+	Update();
+	Update();
+	ASSERT_EQ(m_Http.m_vRequests.size(), 2u);
+	EXPECT_EQ(m_Graphics.m_Uploads, 1u);
+	ASSERT_NO_FATAL_FAILURE(m_Http.m_vRequests.back()->Finish(m_Png));
+	Update();
+	m_Engine.CompleteJobs();
+	Update();
+	EXPECT_TRUE(Get(Image));
+	EXPECT_EQ(m_Graphics.m_Uploads, 2u);
+}
+
+TEST_F(MapCovers, FailedSubmissionAfterTakingAMissingCacheRequestCannotBypassCooldown)
+{
+	ASSERT_NO_FATAL_FAILURE(DownloadCover());
+	m_Covers.Shutdown(&m_Graphics);
+	CQmMapCovers::SImage Image;
+	EXPECT_FALSE(Get(Image));
+	Update();
+	ASSERT_EQ(m_Engine.m_vJobs.size(), 1u);
+	char aPath[IO_MAX_PATH_LENGTH];
+	ASSERT_TRUE(QmMapCover::ThumbnailCacheFileName(COVER_URL, aPath, sizeof(aPath)));
+	ASSERT_TRUE(m_pStorage->RemoveFile(aPath, IStorage::TYPE_SAVE));
+	m_Engine.CompleteJobs();
+	m_Http.m_ThrowAfterSubmit = true;
+	Update();
+	ASSERT_EQ(m_Http.m_vRequests.size(), 2u);
+	EXPECT_TRUE(m_Http.m_vRequests.back()->m_Aborted);
+	m_Http.m_vRequests.back()->Fail();
+	Update();
+	Update();
+	EXPECT_FALSE(m_Covers.Loading());
+	EXPECT_FALSE(Get(Image));
+	EXPECT_EQ(m_Http.m_vRequests.size(), 2u);
+	Update(122.0f);
+	EXPECT_FALSE(Get(Image));
+	Update(122.0f);
+	EXPECT_EQ(m_Http.m_vRequests.size(), 3u);
+}
+
+TEST_F(MapCovers, OversizedDiskCacheWaitsForReplacementWithoutUploadingTheRefusedImage)
 {
 	char aPath[IO_MAX_PATH_LENGTH];
 	ASSERT_TRUE(QmMapCover::ThumbnailCacheFileName(COVER_URL, aPath, sizeof(aPath)));
@@ -187,6 +261,11 @@ TEST_F(MapCovers, OversizedDiskCacheWaitsForReplacementWithoutSubmittingCompose)
 	CQmMapCovers::SImage Image;
 	EXPECT_FALSE(Get(Image));
 	Update();
+	ASSERT_EQ(m_Engine.m_vJobs.size(), 1u);
+	EXPECT_TRUE(m_Http.m_vRequests.empty());
+	m_Engine.CompleteJobs();
+	Update();
+	EXPECT_EQ(m_Graphics.m_Uploads, 0u);
 	EXPECT_TRUE(m_Engine.m_vJobs.empty());
 	EXPECT_TRUE(m_pStorage->FileExists(aPath, IStorage::TYPE_SAVE));
 	ASSERT_EQ(m_Http.m_vRequests.size(), 1u);

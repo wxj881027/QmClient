@@ -119,6 +119,14 @@ namespace
 		size_t m_Count = 0;
 		int m_Accepted = 0;
 		int m_Attempts = 0;
+		int m_Promotions = 0;
+		bool PromoteJob(IJob &Job, EJobPriority Priority) override
+		{
+			EXPECT_EQ(Priority, EJobPriority::INTERACTIVE);
+			EXPECT_EQ(&Job, m_apJobs[0].get());
+			++m_Promotions;
+			return true;
+		}
 		bool m_Reject = false;
 		void Init() override {}
 		void AddJob(std::shared_ptr<IJob> pJob) override { (void)TryAddJob(std::move(pJob)); }
@@ -158,7 +166,7 @@ namespace
 			for(auto &pJob : m_apJobs)
 				pJob.reset();
 			m_pLastRejected.reset();
-			m_Count = m_Accepted = m_Attempts = 0;
+			m_Count = m_Accepted = m_Attempts = m_Promotions = 0;
 			m_Reject = false;
 		}
 	};
@@ -178,6 +186,8 @@ namespace
 		EMode m_Mode = EMode::ACCEPT;
 		EMode m_UnloadMode = EMode::ACCEPT;
 		int m_Attempts = 0;
+		uint32_t m_Generation = 0;
+		uint32_t GraphicsResourcesResetVersion() const override { return m_Generation; }
 		int m_LegacyUploads = 0;
 		int m_Unloads = 0;
 		bool m_RefuseUnload = false;
@@ -733,6 +743,196 @@ TEST_F(MapCoversPipeline, FailedComposeKeepsTheCacheUntilCooldownPreparationSucc
 	EXPECT_FALSE(Covers.Loading());
 	EXPECT_FALSE(Get(Covers, Candidate, Image));
 	EXPECT_FALSE(Covers.Loading());
+	EXPECT_EQ(m_Http.m_Count, 0u);
+	Reset(Covers);
+}
+
+TEST_F(MapCoversPipeline, ReconnectingPreservesOnlyTheRemainingCooldown)
+{
+	CQmMapCovers Covers(CreateResponse);
+	const auto Candidate = Url("clock", 0);
+	CQmMapCovers::SImage Image;
+	EXPECT_FALSE(Get(Covers, Candidate, Image));
+	Update(Covers, 900.0f);
+	ASSERT_EQ(m_Http.m_Count, 1u);
+	ASSERT_NO_FATAL_FAILURE(m_Http.m_apRequests[0]->Finish(m_Png, false));
+	Update(Covers, 900.0f);
+	Update(Covers, 990.0f);
+	Update(Covers, 0.0f);
+	Update(Covers, 29.0f);
+	EXPECT_FALSE(Get(Covers, Candidate, Image));
+	EXPECT_FALSE(Covers.Loading());
+	Update(Covers, 30.0f);
+	EXPECT_FALSE(Get(Covers, Candidate, Image));
+	EXPECT_TRUE(Covers.Loading());
+	Update(Covers, 30.0f);
+	EXPECT_EQ(m_Http.m_Count, 2u);
+	Reset(Covers);
+}
+
+TEST_F(MapCoversPipeline, CachedRowsCanLoadPastAnEntireWindowOfBlockedDownloads)
+{
+	CQmMapCovers Covers(CreateResponse);
+	CQmMapCovers::SImage Image;
+	for(size_t i = 0; i < 10; ++i)
+		EXPECT_FALSE(Get(Covers, Url("network", i), Image));
+	const auto Cached = Url("local", 0);
+	ASSERT_NO_FATAL_FAILURE(WriteCache(Cached));
+	EXPECT_FALSE(Get(Covers, Cached, Image));
+	Update(Covers);
+	EXPECT_EQ(m_Http.m_Count, 2u);
+	EXPECT_EQ(m_Engine.m_Count, 0u);
+	Update(Covers);
+	ASSERT_EQ(m_Engine.m_Count, 1u);
+	m_Engine.CompleteJobs();
+	Update(Covers);
+	EXPECT_TRUE(Get(Covers, Cached, Image));
+	EXPECT_EQ(m_Http.m_Count, 2u);
+	EXPECT_EQ(m_Graphics.m_Uploads, 1u);
+	Reset(Covers);
+}
+
+TEST_F(MapCoversPipeline, ReselectedAndDetailedCoversPrecedeOffscreenDownloads)
+{
+	CQmMapCovers Covers(CreateResponse);
+	CQmMapCovers::SImage Image;
+	for(size_t i = 0; i < 6; ++i)
+		EXPECT_FALSE(Get(Covers, Url("scroll", i), Image));
+	Update(Covers);
+	ASSERT_EQ(m_Http.m_Count, 2u);
+	const auto Selected = Url("scroll", 5);
+	const auto Detail = Url("details", 0);
+	EXPECT_FALSE(Get(Covers, Selected, Image));
+	EXPECT_FALSE(Covers.Get(Detail.c_str(), CQmMapCovers::ERole::DETAILS, &Image));
+	for(size_t i = 0; i < 2; ++i)
+		ASSERT_NO_FATAL_FAILURE(m_Http.m_apRequests[i]->Finish(m_Png));
+	Update(Covers);
+	ASSERT_EQ(m_Http.m_Count, 4u);
+	EXPECT_STREQ(m_Http.m_apRequests[2]->Url(), Detail.c_str());
+	EXPECT_STREQ(m_Http.m_apRequests[3]->Url(), Selected.c_str());
+	Reset(Covers);
+}
+
+TEST_F(MapCoversPipeline, DetailPromotesQueuedRowAndReusesItsValidatedPngAfterCacheRemoval)
+{
+	CQmMapCovers Covers(CreateResponse);
+	const auto Map = Url("shared", 0);
+	ASSERT_NO_FATAL_FAILURE(WriteCache(Map));
+	CQmMapCovers::SImage Row, Detail;
+	EXPECT_FALSE(Get(Covers, Map, Row));
+	Update(Covers);
+	ASSERT_EQ(m_Engine.m_Count, 1u);
+	for(int i = 0; i < 3; ++i)
+		EXPECT_FALSE(Covers.Get(Map.c_str(), CQmMapCovers::ERole::DETAILS, &Detail));
+	EXPECT_EQ(m_Engine.m_Promotions, 1);
+	m_Engine.CompleteJobs();
+	ASSERT_TRUE(m_pStorage->RemoveFile(CachePath(Map).c_str(), IStorage::TYPE_SAVE));
+	Update(Covers);
+	EXPECT_TRUE(Get(Covers, Map, Row));
+	ASSERT_EQ(m_Engine.m_Count, 1u);
+	m_Engine.CompleteJobs();
+	Update(Covers);
+	EXPECT_TRUE(Covers.Get(Map.c_str(), CQmMapCovers::ERole::DETAILS, &Detail));
+	EXPECT_NE(Row.m_Texture.Id(), Detail.m_Texture.Id());
+	EXPECT_EQ(m_Engine.m_Accepted, 2);
+	EXPECT_EQ(m_Http.m_Count, 0u);
+	EXPECT_FALSE(Covers.Loading());
+	Reset(Covers);
+}
+
+TEST_F(MapCoversPipeline, ReselectedRowGetsAnUploadSlotBeforeOlderCompletedRows)
+{
+	CQmMapCovers Covers(CreateResponse);
+	CQmMapCovers::SImage Image;
+	for(size_t i = 0; i < 6; ++i)
+	{
+		const auto Map = Url("focus", i);
+		ASSERT_NO_FATAL_FAILURE(WriteCache(Map));
+		EXPECT_FALSE(Get(Covers, Map, Image));
+	}
+	Update(Covers);
+	m_Engine.CompleteJobs();
+	EXPECT_FALSE(Get(Covers, Url("focus", 5), Image));
+	Update(Covers);
+	EXPECT_EQ(m_Graphics.m_Uploads, 4u);
+	EXPECT_TRUE(Get(Covers, Url("focus", 5), Image));
+	EXPECT_FALSE(Get(Covers, Url("focus", 3), Image));
+	Update(Covers);
+	EXPECT_TRUE(Get(Covers, Url("focus", 3), Image));
+	EXPECT_EQ(m_Graphics.m_Uploads, 6u);
+	EXPECT_FALSE(Covers.Loading());
+	Reset(Covers);
+}
+
+TEST_F(MapCoversPipeline, DeviceResetDropsOldIdsWithoutDeletingNewOwnersAndKeepsReadyPixels)
+{
+	CQmMapCovers Covers(CreateResponse);
+	const auto Old = Url("reset", 0);
+	const auto Next = Url("reset", 1);
+	ASSERT_NO_FATAL_FAILURE(MakeReady(Covers, Old));
+	ASSERT_NO_FATAL_FAILURE(ReadyJob(Covers, Next));
+	++m_Graphics.m_Generation;
+	m_Graphics.m_NextId = 1;
+	Update(Covers);
+	CQmMapCovers::SImage Image;
+	ASSERT_TRUE(Get(Covers, Next, Image));
+	EXPECT_EQ(Image.m_Texture.Id(), 1);
+	EXPECT_FALSE(Get(Covers, Old, Image));
+	EXPECT_EQ(m_Graphics.m_Unloads, 0);
+	Update(Covers);
+	m_Engine.CompleteJobs();
+	Update(Covers);
+	EXPECT_TRUE(Get(Covers, Old, Image));
+	EXPECT_NE(Image.m_Texture.Id(), 1);
+	EXPECT_EQ(m_Http.m_Count, 2u);
+	Covers.Shutdown(&m_Graphics);
+	EXPECT_EQ(m_Graphics.m_Unloads, 2);
+}
+
+TEST_F(MapCoversPipeline, CancelledWorkersDoNotCoolDownTheUrl)
+{
+	CQmMapCovers Covers(CreateResponse);
+	const auto Candidate = Url("cancel", 0);
+	ASSERT_NO_FATAL_FAILURE(WriteCache(Candidate));
+	CQmMapCovers::SImage Image;
+	EXPECT_FALSE(Get(Covers, Candidate, Image));
+	Update(Covers);
+	ASSERT_EQ(m_Engine.m_Count, 1u);
+	CJobPool Closed;
+	EXPECT_FALSE(Closed.TryAdd(m_Engine.m_apJobs[0]));
+	ASSERT_TRUE(m_Engine.m_apJobs[0]->Finished());
+	m_Engine.Reset();
+	Update(Covers);
+	EXPECT_TRUE(CacheExists(Candidate));
+	EXPECT_FALSE(Get(Covers, Candidate, Image));
+	Update(Covers);
+	ASSERT_EQ(m_Engine.m_Count, 1u);
+	m_Engine.CompleteJobs();
+	Update(Covers);
+	EXPECT_TRUE(Get(Covers, Candidate, Image));
+	EXPECT_EQ(m_Http.m_Count, 0u);
+	Reset(Covers);
+}
+
+TEST_F(MapCoversPipeline, CacheHitsDoNotAllocate)
+{
+	CQmMapCovers Covers(CreateResponse);
+	const auto Candidate = Url("hit", 0);
+	ASSERT_NO_FATAL_FAILURE(WriteCache(Candidate));
+	CQmMapCovers::SImage Image;
+	EXPECT_FALSE(Get(Covers, Candidate, Image));
+	Update(Covers);
+	m_Engine.CompleteJobs();
+	Update(Covers);
+	bool Ready;
+	size_t Allocations;
+	{
+		CPredictionAllocationFailure Fault(0);
+		Ready = Get(Covers, Candidate, Image);
+		Allocations = Fault.Attempts();
+	}
+	EXPECT_TRUE(Ready);
+	EXPECT_EQ(Allocations, 0u);
 	EXPECT_EQ(m_Http.m_Count, 0u);
 	Reset(Covers);
 }

@@ -3,7 +3,6 @@
 
 #include "collision_hitbox_projectile_logic.h"
 #include "collision_position.h"
-#include "item_render_math.h"
 
 #include <base/log.h>
 #include <base/math.h>
@@ -28,25 +27,6 @@
 
 static constexpr size_t MAX_HITBOX_MAP_TILES = 4096 * 4096;
 static constexpr float STROKE_FEATHER_PIXELS = 1.25f;
-
-template<int MaxEdges, typename TEmitEdges>
-static void DrawHitboxStroke(IGraphics &Graphics, ColorRGBA Color, float Feather, const TEmitEdges &EmitEdges)
-{
-	IGraphics::CFreeformItem aQuads[MaxEdges * 2];
-	int NumQuads = 0;
-	EmitEdges([&](vec2 From, vec2 To, vec2 FromNormal, vec2 ToNormal) {
-		const vec2 FromOffset = FromNormal * Feather;
-		const vec2 ToOffset = ToNormal * Feather;
-		// 判定轮廓是线条中心，向两侧逐渐淡出。
-		aQuads[NumQuads++] = IGraphics::CFreeformItem(From, To, From + FromOffset, To + ToOffset);
-		aQuads[NumQuads++] = IGraphics::CFreeformItem(To, From, To - ToOffset, From - FromOffset);
-	});
-	if(NumQuads == 0)
-		return;
-	const ColorRGBA Transparent = Color.WithAlpha(0.0f);
-	Graphics.SetColor4(Color, Color, Transparent, Transparent);
-	Graphics.QuadsDrawFreeform(aQuads, NumQuads);
-}
 
 static ECollisionHitboxType HitboxTileType(int Tile)
 {
@@ -76,44 +56,6 @@ float CCollisionHitbox::HitboxAlpha() const
 bool CCollisionHitbox::HitboxModeEnabled() const
 {
 	return g_Config.m_QmHitboxMode != 0;
-}
-
-bool CCollisionHitbox::ShouldRenderClient(int ClientId) const
-{
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-		return false;
-	if(!HitboxModeEnabled())
-		return true;
-
-	const int Scope = std::clamp(g_Config.m_QmHitboxPlayerScope, 0, 2);
-	if(Scope == 2)
-		return true;
-
-	const int ActiveLocalId = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
-	if(Scope == 0)
-		return ClientId == ActiveLocalId;
-
-	return ClientId == GameClient()->m_aLocalIds[0] || ClientId == GameClient()->m_aLocalIds[1];
-}
-
-bool CCollisionHitbox::IsOnScreen(vec2 Position, float Margin) const
-{
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-	return Position.x >= ScreenX0 - Margin && Position.x <= ScreenX1 + Margin &&
-	       Position.y >= ScreenY0 - Margin && Position.y <= ScreenY1 + Margin;
-}
-
-bool CCollisionHitbox::IsLineOnScreen(vec2 From, vec2 To, float Margin) const
-{
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-	const float MinX = std::min(From.x, To.x);
-	const float MaxX = std::max(From.x, To.x);
-	const float MinY = std::min(From.y, To.y);
-	const float MaxY = std::max(From.y, To.y);
-	return MaxX >= ScreenX0 - Margin && MinX <= ScreenX1 + Margin &&
-	       MaxY >= ScreenY0 - Margin && MinY <= ScreenY1 + Margin;
 }
 
 ColorRGBA CCollisionHitbox::FreezeColor(float Alpha) const
@@ -153,7 +95,7 @@ void CCollisionHitbox::DrawLine(vec2 From, vec2 To, ColorRGBA Color)
 	if(Length <= 0.0f || !std::isfinite(Length))
 		return;
 	const vec2 Normal = vec2(-Delta.y, Delta.x) / Length;
-	DrawHitboxStroke<1>(*Graphics(), Color, m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, [&](const auto &EmitEdge) {
+	m_Strokes.Add(*Graphics(), Color, m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, [&](const auto &EmitEdge) {
 		EmitEdge(From, To, Normal, Normal);
 	});
 }
@@ -166,7 +108,7 @@ void CCollisionHitbox::DrawCross(vec2 Position, float Size, ColorRGBA Color)
 	const vec2 Horizontal(Size, 0.0f);
 	const vec2 Vertical(0.0f, Size);
 	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Size * 0.5f);
-	DrawHitboxStroke<2>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+	m_Strokes.Add(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
 		EmitEdge(Position - Horizontal, Position + Horizontal, vec2(0.0f, 1.0f), vec2(0.0f, 1.0f));
 		EmitEdge(Position - Vertical, Position + Vertical, vec2(-1.0f, 0.0f), vec2(-1.0f, 0.0f));
 	});
@@ -180,7 +122,7 @@ void CCollisionHitbox::DrawCircleOutline(vec2 Center, float Radius, ColorRGBA Co
 	const int Segments = QmHitboxCircleSegments(Radius / m_WorldUnitsPerPixel);
 	const vec2 *pDirections = m_CircleDirections.Get(Segments);
 	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Radius * 0.5f);
-	DrawHitboxStroke<CQmHitboxCircleDirections::MAX_SEGMENTS>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+	m_Strokes.Add(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
 		vec2 From = Center + pDirections[0] * Radius;
 		for(int Segment = 0; Segment < Segments; ++Segment)
 		{
@@ -199,7 +141,7 @@ void CCollisionHitbox::DrawBoxOutline(vec2 Center, float Radius, ColorRGBA Color
 
 	const vec2 aCorners[] = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}};
 	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Radius * 0.5f);
-	DrawHitboxStroke<4>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+	m_Strokes.Add(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
 		for(int Index = 0; Index < 4; ++Index)
 		{
 			const vec2 From = aCorners[Index];
@@ -216,12 +158,12 @@ void CCollisionHitbox::DrawCapsuleOutline(vec2 From, vec2 To, float Radius, Colo
 
 	const int ArcSegments = (QmHitboxCircleSegments(Radius / m_WorldUnitsPerPixel) + 1) / 2;
 	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Radius * 0.5f);
-	DrawHitboxStroke<COLLISION_HITBOX_CAPSULE_MAX_LINES>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+	m_Strokes.Add(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
 		BuildHitboxCapsuleEdges(From, To, Radius, ArcSegments, EmitEdge);
 	});
 }
 
-bool CCollisionHitbox::GetProjectileRenderPosition(const CProjectileData &Projectile, vec2 &Position, vec2 &PreviousPosition) const
+bool CCollisionHitbox::GetProjectileRenderPosition(const CProjectileData &Projectile, bool IsOtherTeam, vec2 &Position, vec2 &PreviousPosition) const
 {
 	if(!Projectile.HasValidStart())
 		return false;
@@ -250,31 +192,9 @@ bool CCollisionHitbox::GetProjectileRenderPosition(const CProjectileData &Projec
 		return false;
 	}
 
-	bool LocalPlayerInGame = false;
-	if(GameClient()->m_Snap.m_pLocalInfo)
-		LocalPlayerInGame = GameClient()->m_aClients[GameClient()->m_Snap.m_pLocalInfo->m_ClientId].m_Team != TEAM_SPECTATORS;
-
-	static float s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
-	if(GameClient()->m_Snap.m_pGameInfoObj && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED))
-		s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
-
-	const bool IsOtherTeam = Projectile.m_ExtraInfo && Projectile.m_Owner >= 0 && GameClient()->IsOtherTeam(Projectile.m_Owner);
-	const int PredictionTick = Client()->GetPredictionTick();
-
-	float CurrentTime;
-	if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
-		CurrentTime = (QmItemTickDelta(PredictionTick, Projectile.m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
-	else
-		CurrentTime = QmItemTickDelta(Client()->PrevGameTick(g_Config.m_ClDummy), Projectile.m_StartTick) / (float)Client()->GameTickSpeed() + s_LastGameTickTime;
-
+	const float CurrentTime = GameClient()->Scene().ProjectileTime(Projectile, IsOtherTeam);
 	if(CurrentTime < 0.0f)
-	{
-		if(CurrentTime > -s_LastGameTickTime / 2.0f)
-			CurrentTime = 0.0f;
-		else
-			return false;
-	}
-
+		return false;
 	return Projectile.TryCalcPositions(Curvature, Speed, CurrentTime, CurrentTime - 0.001f, Position, PreviousPosition);
 }
 
@@ -327,20 +247,15 @@ CMapLoadTask CCollisionHitbox::PrepareMap()
 	}
 }
 
-void CCollisionHitbox::RenderTileHitboxes()
+void CCollisionHitbox::RenderTileHitboxes(const CQmHitboxView &View)
 {
 	if(m_vMapData.empty())
 		return;
 
 	const float Scale = 32.0f;
-	const float Alpha = HitboxAlpha();
-	if(Alpha <= 0.0f)
-		return;
-
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-
-	const auto Range = QmCalcHitboxTileRange(vec2(ScreenX0, ScreenY0), vec2(ScreenX1, ScreenY1), ivec2(Graphics()->ScreenWidth(), Graphics()->ScreenHeight()), m_MapDataSize);
+	const float Alpha = View.m_Alpha;
+	const ColorRGBA Freeze = FreezeColor(Alpha);
+	const auto Range = QmCalcHitboxTileRange(View.m_Screen.m_TopLeft, View.m_Screen.m_BottomRight, ivec2(Graphics()->ScreenWidth(), Graphics()->ScreenHeight()), m_MapDataSize);
 	if(!Range)
 		return;
 	const int StartY = Range->m_Begin.y;
@@ -370,7 +285,7 @@ void CCollisionHitbox::RenderTileHitboxes()
 
 			if(Type == HITBOX_FREEZE || Type == HITBOX_DFREEZE)
 			{
-				RgbaColor = FreezeColor(Alpha);
+				RgbaColor = Freeze;
 			}
 			else if(Type == HITBOX_DEATH)
 			{
@@ -420,215 +335,133 @@ void CCollisionHitbox::RenderTileHitboxes()
 	Graphics()->LinesEnd();
 }
 
-void CCollisionHitbox::RenderTeeHitboxes(const SQmCollisionHitboxVisibility &Visibility)
+void CCollisionHitbox::RenderTeeHitboxes(const CQmHitboxView &View)
 {
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-
-	const float Alpha = HitboxAlpha();
-	if(Alpha <= 0.0f)
-		return;
-
 	Graphics()->TextureClear();
 	Graphics()->QuadsBegin();
 
 	const float PointSize = 3.0f;
 	const float SampleOffset = CCharacterCore::PhysicalSize() / 3.0f;
 
-	auto IsFreezeTile = [](int Tile) {
-		return Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE;
-	};
-
-	for(const auto &Player : GameClient()->m_aClients)
+	const auto &Scene = GameClient()->Scene();
+	for(const int ClientId : View.m_Tees)
 	{
-		const int ClientId = Player.ClientId();
-		const auto &Char = GameClient()->m_Snap.m_aCharacters[ClientId];
-		if(!Char.m_Active || !Player.m_Active)
-			continue;
-		if(Player.m_Team < 0)
-			continue;
-		if(!ShouldRenderClient(ClientId))
-			continue;
-
-		if(!(Player.m_RenderPos.x >= ScreenX0 && Player.m_RenderPos.x <= ScreenX1 &&
-			   Player.m_RenderPos.y >= ScreenY0 && Player.m_RenderPos.y <= ScreenY1))
-			continue;
-
-		float PlayerAlpha = Alpha;
-		if(GameClient()->IsOtherTeam(ClientId))
-			PlayerAlpha *= (float)g_Config.m_ClShowOthersAlpha / 100.0f;
-
-		if(PlayerAlpha <= 0.0f)
-			continue;
-
-		vec2 Position = Player.m_RenderPos;
+		const float PlayerAlpha = View.m_aPlayerAlpha[ClientId];
+		const vec2 Position = Scene.Position(ClientId);
 		if(!QmCollision::CanRoundPosition(Position))
 			continue;
-		if(Visibility.m_TeeCircle)
+		if(View.m_Visibility.m_TeeCircle)
 			DrawCircleOutline(Position, CCharacterCore::PhysicalSize(), TeeColor(ClientId, PlayerAlpha));
 
-		if(Visibility.m_TeeCheckPoints)
+		if(View.m_Visibility.m_TeeCheckPoints)
 		{
-			// 冻结判定取角色中心所在的地图格。
-			const int Index = Collision()->GetPureMapIndex(Position);
-			const int Tile = Collision()->GetTileIndex(Index);
-			const int FrontTile = Collision()->GetFrontTileIndex(Index);
-			const int SwitchTile = Collision()->GetSwitchType(Index);
-			const bool FreezeHit = IsFreezeTile(Tile) || IsFreezeTile(FrontTile) || IsFreezeTile(SwitchTile);
-			const float FreezeAlpha = FreezeHit ? PlayerAlpha : PlayerAlpha * 0.35f;
+			const auto Samples = Collision()->CharacterCheckPoints(Position, SampleOffset);
+			const float FreezeAlpha = Samples.m_Freeze ? PlayerAlpha : PlayerAlpha * 0.35f;
 			DrawCross(Position, PointSize, FreezeColor(FreezeAlpha));
-
-			// 死亡判定取角色周围的四个采样点。
-			const vec2 DeathOffsets[4] = {
-				{SampleOffset, SampleOffset},
-				{SampleOffset, -SampleOffset},
-				{-SampleOffset, SampleOffset},
-				{-SampleOffset, -SampleOffset}};
-			for(const vec2 &Offset : DeathOffsets)
+			for(size_t i = 0; i < Samples.m_aCorners.size(); ++i)
 			{
-				const vec2 SamplePos = Position + Offset;
-				const bool DeathHit = Collision()->GetCollisionAt(SamplePos.x, SamplePos.y) == TILE_DEATH ||
-						      Collision()->GetFrontCollisionAt(SamplePos.x, SamplePos.y) == TILE_DEATH;
+				const bool DeathHit = (Samples.m_DeathMask & (1u << i)) != 0;
 				const float DeathAlpha = DeathHit ? PlayerAlpha : PlayerAlpha * 0.35f;
-				DrawCross(SamplePos, PointSize, ColorRGBA(0.0f, 0.0f, 0.0f, DeathAlpha));
+				DrawCross(Samples.m_aCorners[i], PointSize, ColorRGBA(0.0f, 0.0f, 0.0f, DeathAlpha));
 			}
 		}
 	}
 
+	m_Strokes.Flush(*Graphics());
 	Graphics()->QuadsEnd();
 }
 
-void CCollisionHitbox::RenderPickupHitboxes()
+void CCollisionHitbox::RenderPickupHitboxes(const CQmHitboxView &View)
 {
-	const float Alpha = HitboxAlpha();
-	if(Alpha <= 0.0f)
-		return;
-
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-
 	const float PickupRadius = 14.0f + 6.0f; // pickup phys size + extra collision size
-	const ColorRGBA ShieldColor(1.0f, 1.0f, 0.0f, Alpha);
+	const ColorRGBA ShieldColor(1.0f, 1.0f, 0.0f, View.m_Alpha);
 
-	const bool IsSuper = GameClient()->IsLocalCharSuper();
-	const int PlayableSwitcherTeam = GameClient()->SwitchStateTeam();
-	auto &aSwitchers = GameClient()->PlayableSwitchers();
 	const int Ticks = Client()->GameTick(g_Config.m_ClDummy) % Client()->GameTickSpeed();
 	const bool BlinkingPickup = (Ticks % 22) < 4;
 
 	Graphics()->TextureClear();
 	Graphics()->QuadsBegin();
 
-	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
+	for(const auto &Data : GameClient()->SnapshotObjects().Pickups())
 	{
-		const IClient::CSnapItem Item = Ent.m_Item;
-		if(Item.m_Type != NETOBJTYPE_PICKUP && Item.m_Type != NETOBJTYPE_DDNETPICKUP)
-			continue;
-
-		const CPickupData Data = ExtractPickupInfo(Item.m_Type, Item.m_pData, Ent.m_pDataEx);
 		if(!Data.HasValidPosition())
 			continue;
 		if(Data.m_Type != POWERUP_ARMOR)
 			continue;
 
-		const bool Inactive = !IsSuper && Data.m_SwitchNumber > 0 && Data.m_SwitchNumber < (int)aSwitchers.size() &&
-				      !aSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
-		if(Inactive && BlinkingPickup)
+		if(BlinkingPickup && !View.IsSwitchActive(Data.m_SwitchNumber))
 			continue;
 
-		if(Data.m_Pos.x + PickupRadius < ScreenX0 || Data.m_Pos.x - PickupRadius > ScreenX1 ||
-			Data.m_Pos.y + PickupRadius < ScreenY0 || Data.m_Pos.y - PickupRadius > ScreenY1)
+		if(Data.m_Pos.x + PickupRadius < View.m_Screen.m_TopLeft.x || Data.m_Pos.x - PickupRadius > View.m_Screen.m_BottomRight.x ||
+			Data.m_Pos.y + PickupRadius < View.m_Screen.m_TopLeft.y || Data.m_Pos.y - PickupRadius > View.m_Screen.m_BottomRight.y)
 			continue;
 
 		DrawBoxOutline(Data.m_Pos, PickupRadius, ShieldColor);
 	}
 
+	m_Strokes.Flush(*Graphics());
 	Graphics()->QuadsEnd();
 }
 
-void CCollisionHitbox::RenderHammerHitboxes()
+void CCollisionHitbox::RenderHammerHitboxes(const CQmHitboxView &View)
 {
-	const float Alpha = HitboxAlpha();
-	for(const auto &Player : GameClient()->m_aClients)
+	const auto &Scene = GameClient()->Scene();
+	for(const int ClientId : View.m_Hammers)
 	{
-		const int ClientId = Player.ClientId();
-		const auto &Char = GameClient()->m_Snap.m_aCharacters[ClientId];
-		if(!Char.m_Active || !Player.m_Active || Player.m_Team < 0)
-			continue;
-		if(!ShouldRenderClient(ClientId))
-			continue;
-
 		CCharacter *pChar = GameClient()->m_PredictedWorld.GetCharacterById(ClientId);
-		if(!pChar || !IsOnScreen(Player.m_RenderPos, 128.0f))
+		if(!pChar)
 			continue;
 
-		const vec2 RenderDelta = Player.m_RenderPos - pChar->GetPos();
 		vec2 HitPosition;
 		float HitRadius = 0.0f;
 		if(!GameClient()->GetPotentialHammerHitArea(pChar, HitPosition, HitRadius))
 			continue;
-		const vec2 RenderHitPosition = HitPosition + RenderDelta;
-
-		float PlayerAlpha = Alpha;
-		if(GameClient()->IsOtherTeam(ClientId))
-			PlayerAlpha *= g_Config.m_ClShowOthersAlpha / 100.0f;
-		if(PlayerAlpha <= 0.0f)
-			continue;
-
+		const vec2 Position = Scene.Position(ClientId);
+		const vec2 RenderHitPosition = HitPosition + (Position - pChar->GetPos());
+		const float PlayerAlpha = View.m_aPlayerAlpha[ClientId];
 		const ColorRGBA HammerColor = WeaponColor(PlayerAlpha);
-		DrawLine(Player.m_RenderPos, RenderHitPosition, HammerColor.WithMultipliedAlpha(0.6f));
+		DrawLine(Position, RenderHitPosition, HammerColor.WithMultipliedAlpha(0.6f));
 		DrawCircleOutline(RenderHitPosition, HitRadius, HammerColor);
 		DrawCross(RenderHitPosition, 4.0f, HammerColor);
 
+		// 命中仍在攻击者的预测世界查询。用渲染位置筛选物理候选会漏掉练习和插值中的目标。
 		int aTargetIds[MAX_CLIENTS];
 		const int NumTargets = GameClient()->FindPotentialHammerHitTargets(pChar, HitPosition, HitRadius, aTargetIds, MAX_CLIENTS);
 		for(int TargetIndex = 0; TargetIndex < NumTargets; ++TargetIndex)
 		{
 			const int TargetId = aTargetIds[TargetIndex];
 			CCharacter *pTarget = GameClient()->m_PredictedWorld.GetCharacterById(TargetId);
-			if(!pTarget || !IsOnScreen(GameClient()->m_aClients[TargetId].m_RenderPos, CCharacterCore::PhysicalSize()))
+			if(!pTarget || !View.IsOnScreen(Scene.Position(TargetId), CCharacterCore::PhysicalSize()))
 				continue;
-			DrawCircleOutline(GameClient()->m_aClients[TargetId].m_RenderPos, CCharacterCore::PhysicalSize(), ColorRGBA(1.0f, 0.25f, 0.25f, PlayerAlpha));
+			DrawCircleOutline(Scene.Position(TargetId), CCharacterCore::PhysicalSize(), ColorRGBA(1.0f, 0.25f, 0.25f, PlayerAlpha));
 		}
 	}
 }
 
-void CCollisionHitbox::RenderProjectileHitboxes(const SQmCollisionHitboxVisibility &Visibility)
+void CCollisionHitbox::RenderProjectileHitboxes(const CQmHitboxView &View)
 {
-	const float Alpha = HitboxAlpha();
+	const float Alpha = View.m_Alpha;
 	static constexpr float ExplosionRadius = 135.0f;
 	static constexpr float ExplosionInnerRadius = 48.0f;
-	const auto &aSwitchers = GameClient()->PlayableSwitchers();
-	const int PlayableSwitcherTeam = std::clamp(GameClient()->SwitchStateTeam(), 0, NUM_DDRACE_TEAMS - 1);
-	const bool IsSuper = GameClient()->IsLocalCharSuper();
 
-	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
+	for(const auto &Data : GameClient()->SnapshotObjects().Projectiles())
 	{
-		const IClient::CSnapItem Item = Ent.m_Item;
-		if(Item.m_Type != NETOBJTYPE_PROJECTILE && Item.m_Type != NETOBJTYPE_DDRACEPROJECTILE && Item.m_Type != NETOBJTYPE_DDNETPROJECTILE)
-			continue;
-
-		const CProjectileData Data = ExtractProjectileInfo(Item.m_Type, Item.m_pData, &GameClient()->m_GameWorld, Ent.m_pDataEx);
-		const bool FreezeActive = IsSuper || Data.m_SwitchNumber <= 0 || Data.m_SwitchNumber >= (int)aSwitchers.size() || aSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
-		const SQmProjectileHitboxDisplay Display = ResolveQmProjectileHitboxDisplay(Data, Visibility.m_ProjectilesAndLasers, Visibility.m_FreezeProjectilesAndLasers, FreezeActive);
+		const bool FreezeActive = View.IsSwitchActive(Data.m_SwitchNumber);
+		const SQmProjectileHitboxDisplay Display = ResolveQmProjectileHitboxDisplay(Data, View.m_Visibility.m_ProjectilesAndLasers, View.m_Visibility.m_FreezeProjectilesAndLasers, FreezeActive);
 		if(!Display.m_ShowTrail && Display.m_FreezeRadius <= 0.0f)
 			continue;
-		if(Data.m_ExtraInfo && Data.m_Owner >= 0 && !ShouldRenderClient(Data.m_Owner))
+		if(Data.m_ExtraInfo && Data.m_Owner >= 0 && !View.ShouldRenderClient(Data.m_Owner))
 			continue;
 
+		const bool IsOtherTeam = Data.m_ExtraInfo && Data.m_Owner >= 0 && GameClient()->IsOtherTeam(Data.m_Owner);
 		vec2 Position;
 		vec2 PreviousPosition;
-		if(!GetProjectileRenderPosition(Data, Position, PreviousPosition))
+		if(!GetProjectileRenderPosition(Data, IsOtherTeam, Position, PreviousPosition))
 			continue;
-		if(!IsLineOnScreen(PreviousPosition, Position, ExplosionRadius))
+		if(!View.IsLineOnScreen(PreviousPosition, Position, ExplosionRadius))
 			continue;
 
-		float ProjectileAlpha = Alpha;
-		if(Data.m_ExtraInfo && Data.m_Owner >= 0)
-		{
-			if(GameClient()->IsOtherTeam(Data.m_Owner))
-				ProjectileAlpha *= g_Config.m_ClShowOthersAlpha / 100.0f;
-		}
+		const float ProjectileAlpha = IsOtherTeam ? Alpha * (g_Config.m_ClShowOthersAlpha / 100.0f) : Alpha;
 		if(ProjectileAlpha <= 0.0f)
 			continue;
 
@@ -649,41 +482,31 @@ void CCollisionHitbox::RenderProjectileHitboxes(const SQmCollisionHitboxVisibili
 	}
 }
 
-void CCollisionHitbox::RenderLaserHitboxes(const SQmCollisionHitboxVisibility &Visibility)
+void CCollisionHitbox::RenderLaserHitboxes(const CQmHitboxView &View)
 {
-	const float Alpha = HitboxAlpha();
-	if(Alpha <= 0.0f)
-		return;
+	const float Alpha = View.m_Alpha;
 
-	const auto &aSwitchers = GameClient()->PlayableSwitchers();
-	const int PlayableSwitcherTeam = std::clamp(GameClient()->SwitchStateTeam(), 0, NUM_DDRACE_TEAMS - 1);
-	const bool IsSuper = GameClient()->IsLocalCharSuper();
 	const auto IsFreezeLaser = [](const CLaserData &Data) {
 		return Data.m_Type == LASERTYPE_FREEZE ||
 		       ((Data.m_Type == LASERTYPE_GUN || Data.m_Type == LASERTYPE_PLASMA) &&
 			       (Data.m_Subtype == LASERGUNTYPE_FREEZE || Data.m_Subtype == LASERGUNTYPE_EXPFREEZE));
 	};
 
-	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
+	for(const auto &Data : GameClient()->SnapshotObjects().Lasers())
 	{
-		const IClient::CSnapItem Item = Ent.m_Item;
-		if(Item.m_Type != NETOBJTYPE_LASER && Item.m_Type != NETOBJTYPE_DDNETLASER)
-			continue;
-
-		const CLaserData Data = ExtractLaserInfo(Item.m_Type, Item.m_pData, &GameClient()->m_GameWorld, Ent.m_pDataEx);
 		if(!Data.HasValidPositions())
 			continue;
-		if(Data.m_ExtraInfo && Data.m_Owner >= 0 && !ShouldRenderClient(Data.m_Owner))
+		if(Data.m_ExtraInfo && Data.m_Owner >= 0 && !View.ShouldRenderClient(Data.m_Owner))
 			continue;
 
 		const bool FreezeLaser = IsFreezeLaser(Data);
-		if(!Visibility.ShowLaser(FreezeLaser))
+		if(!View.m_Visibility.ShowLaser(FreezeLaser))
 			continue;
-		if(Data.m_SwitchNumber > 0 && Data.m_SwitchNumber < (int)aSwitchers.size() && !IsSuper && !aSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam])
+		if(!View.IsSwitchActive(Data.m_SwitchNumber))
 			continue;
 
 		const float ScreenMargin = FreezeLaser ? CCharacterCore::PhysicalSize() : 16.0f;
-		if(!IsLineOnScreen(Data.m_From, Data.m_To, ScreenMargin))
+		if(!View.IsLineOnScreen(Data.m_From, Data.m_To, ScreenMargin))
 			continue;
 
 		float LaserAlpha = Alpha;
@@ -707,55 +530,41 @@ void CCollisionHitbox::RenderLaserHitboxes(const SQmCollisionHitboxVisibility &V
 	}
 }
 
-void CCollisionHitbox::RenderHookHitboxes()
+void CCollisionHitbox::RenderHookHitboxes(const CQmHitboxView &View)
 {
-	const float Alpha = HitboxAlpha();
-	for(const auto &Player : GameClient()->m_aClients)
+	const auto &Scene = GameClient()->Scene();
+	for(const int ClientId : View.m_Hooks)
 	{
-		const int ClientId = Player.ClientId();
-		const auto &Char = GameClient()->m_Snap.m_aCharacters[ClientId];
-		if(!Char.m_Active || !Player.m_Active || Player.m_Team < 0)
-			continue;
-		if(!ShouldRenderClient(ClientId))
-			continue;
-
-		const auto HookPosition = GameClient()->m_Players.GetHookRenderPosition(Player.m_RenderPrev, Player.m_RenderCur, ClientId);
-		const vec2 StartPosition = Player.m_RenderPos;
-		if(!HookPosition || !IsLineOnScreen(StartPosition, *HookPosition, CCharacterCore::PhysicalSize()))
+		const auto &Frame = Scene.Character(ClientId);
+		const auto HookPosition = GameClient()->m_Players.GetHookRenderPosition(Frame.m_Prev, Frame.m_Cur, ClientId);
+		const vec2 StartPosition = Scene.Position(ClientId);
+		if(!HookPosition || !View.IsLineOnScreen(StartPosition, *HookPosition, CCharacterCore::PhysicalSize()))
 			continue;
 
-		float HookAlpha = Alpha;
-		if(GameClient()->IsOtherTeam(ClientId))
-			HookAlpha *= g_Config.m_ClShowOthersAlpha / 100.0f;
-		if(HookAlpha <= 0.0f)
-			continue;
-
+		const float HookAlpha = View.m_aPlayerAlpha[ClientId];
 		const ColorRGBA HookColor = WeaponColor(HookAlpha * 0.8f);
 		DrawLine(StartPosition, *HookPosition, HookColor);
 		DrawCircleOutline(*HookPosition, 6.0f, HookColor);
 
-		if(Player.m_RenderCur.m_HookedPlayer != -1 && IsOnScreen(*HookPosition, CCharacterCore::PhysicalSize()))
+		if(Frame.m_Cur.m_HookedPlayer != -1 && View.IsOnScreen(*HookPosition, CCharacterCore::PhysicalSize()))
 			DrawCircleOutline(*HookPosition, CCharacterCore::PhysicalSize(), ColorRGBA(1.0f, 0.55f, 0.1f, HookAlpha));
 	}
 }
 
-void CCollisionHitbox::RenderWeaponHitboxes(const SQmCollisionHitboxVisibility &Visibility)
+void CCollisionHitbox::RenderWeaponHitboxes(const CQmHitboxView &View)
 {
-	const float Alpha = HitboxAlpha();
-	if(Alpha <= 0.0f)
-		return;
-
 	Graphics()->TextureClear();
 	Graphics()->QuadsBegin();
-	if(Visibility.m_HammerAndHook)
-		RenderHammerHitboxes();
-	if(Visibility.m_ProjectilesAndLasers || Visibility.m_FreezeProjectilesAndLasers)
+	if(!View.m_Hammers.empty())
+		RenderHammerHitboxes(View);
+	if(View.m_Visibility.m_ProjectilesAndLasers || View.m_Visibility.m_FreezeProjectilesAndLasers)
 	{
-		RenderProjectileHitboxes(Visibility);
-		RenderLaserHitboxes(Visibility);
+		RenderProjectileHitboxes(View);
+		RenderLaserHitboxes(View);
 	}
-	if(Visibility.m_HammerAndHook)
-		RenderHookHitboxes();
+	if(!View.m_Hooks.empty())
+		RenderHookHitboxes(View);
+	m_Strokes.Flush(*Graphics());
 	Graphics()->QuadsEnd();
 }
 
@@ -789,6 +598,9 @@ void CCollisionHitbox::OnRender()
 		return;
 	const bool MapBordersReady = Visibility.m_MapBorders &&
 				     m_MapPreparation.Advance(Graphics()->ScreenRefreshRate(), [this] { return PrepareMap(); });
+	const float Alpha = HitboxAlpha();
+	if(Alpha <= 0.0f)
+		return;
 	float SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1;
 	Graphics()->GetScreen(&SavedScreenX0, &SavedScreenY0, &SavedScreenX1, &SavedScreenY1);
 	float aPoints[4];
@@ -808,17 +620,28 @@ void CCollisionHitbox::OnRender()
 
 	Graphics()->MapScreen(aPoints[0], aPoints[1], aPoints[2], aPoints[3]);
 
-	if(MapBordersReady)
-		RenderTileHitboxes();
+	CQmHitboxView View(Graphics()->GetScreen(), Visibility, Alpha, HitboxModeEnabled() ? g_Config.m_QmHitboxPlayerScope : 2,
+		GameClient()->m_aLocalIds[g_Config.m_ClDummy], GameClient()->m_aLocalIds[!g_Config.m_ClDummy]);
+	if(Visibility.m_TeeCircle || Visibility.m_TeeCheckPoints || Visibility.m_HammerAndHook)
+	{
+		View.CollectPlayers(GameClient()->Scene(), GameClient()->m_Snap, GameClient()->m_aClients,
+			[this](int Id) { return GameClient()->OtherTeamAlpha(Id); });
+	}
 
-	if(Visibility.m_TeeCircle || Visibility.m_TeeCheckPoints)
-		RenderTeeHitboxes(Visibility);
+	if(Visibility.m_ShieldPickups || Visibility.m_ProjectilesAndLasers || Visibility.m_FreezeProjectilesAndLasers)
+		View.SetSwitchers(GameClient()->PlayableSwitchers(), GameClient()->SwitchStateTeam(), GameClient()->IsLocalCharSuper());
+
+	if(MapBordersReady)
+		RenderTileHitboxes(View);
+
+	if(!View.m_Tees.empty())
+		RenderTeeHitboxes(View);
 
 	if(Visibility.m_ShieldPickups)
-		RenderPickupHitboxes();
+		RenderPickupHitboxes(View);
 
-	if(Visibility.m_HammerAndHook || Visibility.m_ProjectilesAndLasers || Visibility.m_FreezeProjectilesAndLasers)
-		RenderWeaponHitboxes(Visibility);
+	if(!View.m_Hammers.empty() || !View.m_Hooks.empty() || Visibility.m_ProjectilesAndLasers || Visibility.m_FreezeProjectilesAndLasers)
+		RenderWeaponHitboxes(View);
 
 	Graphics()->MapScreen(SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1);
 }

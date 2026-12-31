@@ -72,7 +72,7 @@ inline int64_t ExtractPlayerDdStatsHours(const char *pData, size_t Size, const c
 	return Seconds / 3600;
 }
 
-class CPlayerPoints : public CComponent
+class CPlayerPoints : public COnDemandComponent
 {
 private:
 	CQmPlayerPointsCache m_Cache;
@@ -88,6 +88,13 @@ private:
 	using TRequests = std::map<std::string, SRequestSlot, std::less<>>;
 	TRequests m_ActiveRequests;
 	TRequests m_PlaytimeRequests;
+
+	uint64_t m_RosterRevision = 0;
+	int64_t m_LastRosterPass = 0;
+	int64_t m_NextRosterPass = 0;
+	bool m_RosterPoints = false;
+	bool m_RosterPlaytime = false;
+	bool m_RosterDirty = true;
 
 	// Constants
 	static constexpr int MAX_CONCURRENT_REQUESTS = 2;
@@ -123,6 +130,7 @@ public:
 	void OnRender() override;
 
 	// Public interface
+	bool BeginRosterPass(uint64_t Revision, bool Points, bool Playtime);
 	bool HasFreeRequestSlot() const { return m_ActiveRequests.size() + m_PlaytimeRequests.size() < MAX_CONCURRENT_REQUESTS; }
 	void EnsureQueried(const char *pPlayerName);
 	void EnsurePlaytimeQueried(const char *pPlayerName);

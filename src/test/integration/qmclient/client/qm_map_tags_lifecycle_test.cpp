@@ -19,7 +19,7 @@ namespace
 			IHttpRequest(pUrl) {}
 		void Header(const char *) override {}
 		void Abort() override { m_Aborted = true; }
-		void Fail() { m_State = EHttpState::ERROR; }
+		void Fail() { PublishCompletion(EHttpState::ERROR); }
 		void Finish(const char *pJson)
 		{
 			free(m_pBuffer);
@@ -28,7 +28,7 @@ namespace
 			mem_copy(m_pBuffer, pJson, m_ResponseLength + 1);
 			m_BufferSize = m_ResponseLength + 1;
 			m_StatusCode = 200;
-			m_State = EHttpState::DONE;
+			PublishCompletion(EHttpState::DONE);
 		}
 	};
 	std::unique_ptr<IHttpRequest> Read(const char *pUrl) { return std::make_unique<CResponse>(pUrl); }

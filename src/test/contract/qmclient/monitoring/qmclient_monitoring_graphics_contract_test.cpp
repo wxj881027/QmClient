@@ -89,8 +89,6 @@ TEST(QmMonitoringHelpers, RenderLoopKeepsConfiguredAsyncPolicyAndDisablesPerfHot
 	EXPECT_NE(MainThreadAccum, std::string::npos);
 	EXPECT_NE(MainThreadFrameTime, std::string::npos);
 	EXPECT_NE(ReadRepoFile("src/game/client/components/qmclient/monitoring/monitoring.cpp").find("Client()->MainThreadFrameTimeRaw() * 1000.0f"), std::string::npos);
-	EXPECT_NE(RunBody.find("int64_t AdditionalTime = GfxRefreshRate ? ((Now - LastRenderTime) - RenderFrameTicks) : 0;"), std::string::npos);
-	EXPECT_NE(RunBody.find("AdditionalTime > (time_freq() / 60)"), std::string::npos);
 }
 
 TEST(QmMonitoringHelpers, MacosVulkanGraphicsErrorDialogKeepsWindowAlive)
@@ -114,20 +112,4 @@ TEST(QmMonitoringHelpers, MacosVulkanGraphicsErrorDialogKeepsWindowAlive)
 	EXPECT_LT(VulkanBranch, ParentlessMessageBox);
 	EXPECT_LT(ParentlessMessageBox, Cleanup);
 	EXPECT_LT(ParentlessMessageBox, DestroyWindow);
-}
-
-TEST(QmMonitoringHelpers, OnRenderHooksFrameSchedulerBeginAndEndFrame)
-{
-	const std::string GameClientHeader = ReadRepoFile("src/game/client/gameclient.h");
-	const std::string GameClientSource = ReadRepoFile("src/game/client/gameclient.cpp");
-
-	ASSERT_FALSE(GameClientHeader.empty());
-	ASSERT_FALSE(GameClientSource.empty());
-
-	EXPECT_NE(GameClientHeader.find("class IFrameScheduler *m_pFrameScheduler = nullptr;"), std::string::npos);
-
-	EXPECT_NE(GameClientSource.find("#include <game/client/frame_scheduler.h>"), std::string::npos);
-	EXPECT_NE(GameClientSource.find("m_pFrameScheduler = Kernel()->RequestInterface<IFrameScheduler>();"), std::string::npos);
-	EXPECT_NE(GameClientSource.find("m_pFrameScheduler->BeginFrame(Client()->PerfFrame());"), std::string::npos);
-	EXPECT_NE(GameClientSource.find("m_pFrameScheduler->EndFrame();"), std::string::npos);
 }

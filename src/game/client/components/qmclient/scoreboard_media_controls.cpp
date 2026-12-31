@@ -102,6 +102,7 @@ void CQmScoreboardMediaControls::Cancel(CUi &Ui)
 bool CQmScoreboardMediaControls::FetchModel(CSystemMediaControls &Media, CLxMusicIntegration &LxMusic, bool SmtcEnabled, SQmScoreboardMediaCardModel &Model) const
 {
 	Model = {};
+	// 页脚的封面和控件共用一次快照，图形设备重置后不复用旧纹理。
 	CSystemMediaControls::SState MediaState;
 	const bool HasMedia = SmtcEnabled && Media.GetStateSnapshot(MediaState) &&
 			      (MediaState.m_aTitle[0] != '\0' || MediaState.m_aArtist[0] != '\0');
@@ -178,8 +179,14 @@ void CQmScoreboardMediaControls::RenderCard(CUi &Ui, ITextRender &TextRender, CT
 	const SQmScoreboardMediaCardModel &Model, const CUIRect &Card, bool Interactive, float Alpha, ColorRGBA Background, float CoverSpin)
 {
 	if(!Model.m_Valid || Card.w <= 0.0f || Card.h <= 0.0f)
+	{
+		Cancel(Ui);
 		return;
+	}
 	Interactive = Interactive && !Ui.IsPopupOpen();
+	if(!Interactive || Model.m_VolumeGeneration != m_VolumeGeneration)
+		Cancel(Ui);
+	m_VolumeGeneration = Model.m_VolumeGeneration;
 	const SQmScoreboardMediaCardLayout Layout = QmScoreboardMediaCardLayout(Card);
 	const IUiContext Ctx = ui_widget::ControlContext(&Ui);
 	const ColorRGBA Foreground = ResolveUiSurfaceForeground(Background);
@@ -414,13 +421,6 @@ void CQmScoreboardMediaControls::RenderCard(CUi &Ui, ITextRender &TextRender, CT
 
 	if(Layout.m_ShowVolume)
 	{
-		if(Model.m_VolumeGeneration != m_VolumeGeneration)
-		{
-			if(Ui.ActiveItem() == &m_VolumeId)
-				Ui.SetActiveItem(nullptr);
-			m_VolumeGeneration = Model.m_VolumeGeneration;
-			m_LastVolumeRequest = 0;
-		}
 		if(!Model.m_CanSetVolume)
 		{
 			if(Ui.IsActiveItem(&m_VolumeId))

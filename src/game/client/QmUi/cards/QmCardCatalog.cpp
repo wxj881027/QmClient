@@ -69,12 +69,6 @@ namespace qm_card_catalog
 			return true;
 		}
 
-		bool ContainsStableId(const std::vector<const char *> &vStableIds, const char *pStableId)
-		{
-			if(pStableId == nullptr)
-				return false;
-			return std::any_of(vStableIds.begin(), vStableIds.end(), [pStableId](const char *pCandidate) { return str_comp(pCandidate, pStableId) == 0; });
-		}
 	} // namespace
 
 	bool QmCardRenderHook::Personalization(CMenus *pMenus, CUIRect &Content, const char *pStableId, const SSettingsContentMetrics &Metrics, bool ReadOnly, bool DrawDivider, const char *pLabel)
@@ -195,37 +189,51 @@ namespace qm_card_catalog
 
 	bool BuildCard(const SQmCardBuildContext &Ctx, const char *pStableId, SSettingsCardDefinition &Out)
 	{
-		if(IsTClientCard(pStableId))
+		return CCardBuildBatch(Ctx).Build(pStableId, Out);
+	}
+
+	bool CCardBuildBatch::Build(const char *pStableId, SSettingsCardDefinition &Out)
+	{
+		const auto &Ctx = m_Ctx;
+		const auto Source = CardSource(pStableId);
+		switch(Source.m_Builder)
+		{
+		case ECardBuilder::TCLIENT:
 			return QmCardRenderHook::BuildTClientCard(Ctx, pStableId, Out);
-		if(ContainsStableId(ControlsCardStableIds(), pStableId))
+		case ECardBuilder::CONTROLS:
 			return QmCardRenderHook::BuildControlsCard(Ctx, pStableId, Out);
-		if(ContainsStableId(GeneralCardStableIds(), pStableId))
+		case ECardBuilder::GENERAL:
 			return QmCardRenderHook::BuildGeneralCard(Ctx, pStableId, Out);
-		if(str_comp(pStableId, "qm:bind_editor") == 0)
+		case ECardBuilder::BIND_EDITOR:
 			return BuildBindCard(Ctx, Out);
-		if(str_comp(pStableId, "qm:bind_overview") == 0)
+		case ECardBuilder::BIND_OVERVIEW:
 			return BuildBindOverviewCard(Ctx, Out);
-		if(str_comp(pStableId, "qm:self_kill_protection") == 0)
+		case ECardBuilder::SELF_KILL:
 			return BuildSelfKillProtectionCard(Ctx, Out);
-		if(ContainsStableId(TitleCardStableIds(), pStableId))
+		case ECardBuilder::TITLE:
 			return QmCardRenderHook::BuildTitleCard(Ctx, pStableId, Out);
-		if(ContainsStableId(NameplateCardStableIds(), pStableId))
+		case ECardBuilder::NAMEPLATE:
 			return QmCardRenderHook::BuildNameplateCard(Ctx, pStableId, Out);
-		if(ContainsStableId(TeeCardStableIds(), pStableId))
+		case ECardBuilder::TEE:
 			return QmCardRenderHook::BuildTeeCard(Ctx, pStableId, Out);
-		if(IsStandardCard(pStableId))
-			return QmCardRenderHook::BuildStandardCard(Ctx, pStableId, Out);
-		qm_module::EQmModuleId Id = qm_module::EQmModuleId::Info;
-		if(!qm_module::QmModuleIdFromStableId(pStableId, &Id))
-			return false;
-		if(Id == qm_module::EQmModuleId::Voice)
-			return BuildFunctionCard(Ctx, Id, Out);
-		if(Id == qm_module::EQmModuleId::ChatBubble || Id == qm_module::EQmModuleId::EntityOverlay || ContainsStableId(VisualCardStableIds(), pStableId))
-			return BuildVisualCard(Ctx, Id, Out);
-		if(ContainsStableId(FunctionCardStableIds(), pStableId))
-			return BuildFunctionCard(Ctx, Id, Out);
-		if(ContainsStableId(HudCardStableIds(), pStableId))
+		case ECardBuilder::STANDARD:
+			return BuildStandardCard(Source.m_StandardFamily, pStableId, Out);
+		case ECardBuilder::VISUAL:
+		case ECardBuilder::FUNCTION:
+		case ECardBuilder::HUD:
+		{
+			qm_module::EQmModuleId Id;
+			if(!qm_module::QmModuleIdFromStableId(pStableId, &Id))
+				return false;
+			if(Source.m_Builder == ECardBuilder::VISUAL)
+				return BuildVisualCard(Ctx, Id, Out);
+			if(Source.m_Builder == ECardBuilder::FUNCTION)
+				return BuildFunctionCard(Ctx, Id, Out);
 			return BuildHudCard(Ctx, Id, Out);
+		}
+		case ECardBuilder::NONE:
+			return false;
+		}
 		return false;
 	}
 
@@ -271,11 +279,12 @@ namespace qm_card_catalog
 	void BuildCards(const SQmCardBuildContext &Ctx, const std::vector<const char *> &vStableIds, std::vector<SSettingsCardDefinition> &vOut)
 	{
 		vOut.reserve(vOut.size() + vStableIds.size());
+		CCardBuildBatch Batch(Ctx);
 		for(const char *pStableId : vStableIds)
 		{
 			const int64_t CardStartNs = time_get_nanoseconds().count();
 			SSettingsCardDefinition Definition;
-			const bool Built = BuildCard(Ctx, pStableId, Definition);
+			const bool Built = Batch.Build(pStableId, Definition);
 			const double CardMs = (time_get_nanoseconds().count() - CardStartNs) / 1000000.0;
 			s_CardBuildTiming.m_TotalMs += CardMs;
 			s_CardBuildTiming.m_BuildCount++;

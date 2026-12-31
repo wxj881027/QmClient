@@ -4,6 +4,7 @@
 #include <engine/gfx/image_manipulation.h>
 #include <engine/image.h>
 
+#include <game/client/components/asset_sprite_atlas.h>
 #include <game/client/components/assets_resource_registry.h>
 #include <generated/client_data.h>
 
@@ -427,4 +428,116 @@ TEST(QmBlankAssetFallback, BuiltInBlankGameAtlasKeepsFreezePickupInvisible)
 		EXPECT_TRUE(IsImageRectFullyTransparent(Pickup, 0, 0, Pickup.m_Width, Pickup.m_Height));
 	Pickup.Free();
 	BlankAtlas.Free();
+}
+
+namespace
+{
+	// 只替换文件和 GPU 边界，网格、透明判定与回退图所有权均走生产路径。
+	struct SAtlasGraphics
+	{
+		int m_Reads = 0;
+		bool m_Fail = false;
+
+		bool LoadPng(CImageInfo &Image, const char *pPath, int StorageType)
+		{
+			++m_Reads;
+			EXPECT_STREQ(pPath, "atlas.png");
+			EXPECT_EQ(StorageType, IStorage::TYPE_ALL);
+			if(m_Fail)
+				return false;
+			Image = MakeRgbaImage(QM_TEST_ATLAS_SIZE, QM_TEST_ATLAS_SIZE);
+			SetPixel(Image, 16, 0, 23, 41, 67, 255);
+			return true;
+		}
+
+		const CImageInfo *LoadSpriteTexture(const CImageInfo &, const std::optional<CImageInfo> &Fallback, const CDataSprite *)
+		{
+			return Fallback ? &*Fallback : nullptr;
+		}
+	};
+}
+
+TEST(QmBlankAssetFallback, VisibleSpritesSkipDefaultDecodeAndMissingSpritesShareOneAtlas)
+{
+	SAtlasGraphics Graphics;
+	COwnedImage Custom(MakeRgbaImage(QM_TEST_ATLAS_SIZE, QM_TEST_ATLAS_SIZE));
+	SetPixel(Custom.Image(), 15, 15, 1, 2, 3, 1);
+	CDataSpriteset Set = MakeAtlasSet();
+	CAssetSpriteAtlas Atlas(Graphics, Custom.Image(), "atlas.png", true);
+	const CDataSprite Visible = MakeSprite(&Set, 0, 0, 1, 1);
+	const CDataSprite Missing = MakeSprite(&Set, 1, 0, 1, 1);
+	EXPECT_EQ(Atlas.Load(Visible), nullptr);
+	bool StaysBlank = true;
+	EXPECT_FALSE(Atlas.FallbackFor(Visible, &StaysBlank));
+	EXPECT_FALSE(StaysBlank);
+	EXPECT_FALSE(Atlas.Fallback());
+	EXPECT_EQ(Graphics.m_Reads, 0);
+
+	const CImageInfo *pDefault = Atlas.Load(Missing);
+	ASSERT_NE(pDefault, nullptr);
+	EXPECT_TRUE(PixelEquals(*pDefault, 16, 0, 23, 41, 67, 255));
+	EXPECT_EQ(Atlas.Load(MakeSprite(&Set, 0, 1, 1, 1)), pDefault);
+	ASSERT_TRUE(Atlas.FallbackFor(Missing, &StaysBlank));
+	EXPECT_FALSE(StaysBlank);
+	EXPECT_FALSE(Atlas.FallbackFor(Visible, &StaysBlank));
+	EXPECT_FALSE(StaysBlank);
+	ASSERT_TRUE(Atlas.Fallback());
+	EXPECT_EQ(&*Atlas.Fallback(), pDefault);
+	EXPECT_EQ(Graphics.m_Reads, 1);
+	Atlas.ReleaseDefault();
+	EXPECT_FALSE(Atlas.Fallback());
+}
+
+TEST(QmBlankAssetFallback, InvalidSpriteDoesNotReadDefaultButOutsideSpriteRequestsIt)
+{
+	SAtlasGraphics Graphics;
+	COwnedImage Custom(MakeRgbaImage(QM_TEST_ATLAS_SIZE, QM_TEST_ATLAS_SIZE));
+	CDataSpriteset Set = MakeAtlasSet();
+	CAssetSpriteAtlas Atlas(Graphics, Custom.Image(), "atlas.png", true);
+	EXPECT_EQ(Atlas.Load(MakeSprite(nullptr, 0, 0, 1, 1)), nullptr);
+	EXPECT_EQ(Atlas.Load(MakeSprite(&Set, 0, 0, 0, 1)), nullptr);
+	EXPECT_EQ(Graphics.m_Reads, 0);
+	EXPECT_NE(Atlas.Load(MakeSprite(&Set, 1, 0, 2, 1)), nullptr);
+	EXPECT_EQ(Graphics.m_Reads, 1);
+}
+
+TEST(QmBlankAssetFallback, FailedDefaultReadIsRetriedOnlyOnAssetReload)
+{
+	SAtlasGraphics Graphics;
+	Graphics.m_Fail = true;
+	COwnedImage Custom(MakeRgbaImage(QM_TEST_ATLAS_SIZE, QM_TEST_ATLAS_SIZE));
+	CDataSpriteset Set = MakeAtlasSet();
+	const CDataSprite Missing = MakeSprite(&Set, 1, 0, 1, 1);
+	{
+		CAssetSpriteAtlas Atlas(Graphics, Custom.Image(), "atlas.png", true);
+		bool StaysBlank = false;
+		EXPECT_FALSE(Atlas.FallbackFor(Missing, &StaysBlank));
+		EXPECT_TRUE(StaysBlank);
+		Graphics.m_Fail = false;
+		EXPECT_FALSE(Atlas.FallbackFor(Missing, &StaysBlank));
+		EXPECT_TRUE(StaysBlank);
+		EXPECT_EQ(Atlas.Load(Missing), nullptr);
+		EXPECT_EQ(Graphics.m_Reads, 1);
+	}
+	CAssetSpriteAtlas Reloaded(Graphics, Custom.Image(), "atlas.png", true);
+	EXPECT_NE(Reloaded.Load(Missing), nullptr);
+	EXPECT_EQ(Graphics.m_Reads, 2);
+}
+
+TEST(QmBlankAssetFallback, MandatoryFreezeSourceCannotEnableOtherBlankSlots)
+{
+	SAtlasGraphics Graphics;
+	COwnedImage Custom(MakeRgbaImage(QM_TEST_ATLAS_SIZE, QM_TEST_ATLAS_SIZE));
+	CDataSpriteset Set = MakeAtlasSet();
+	const CDataSprite Missing = MakeSprite(&Set, 1, 0, 1, 1);
+	CAssetSpriteAtlas Atlas(Graphics, Custom.Image(), "atlas.png", false);
+	EXPECT_EQ(Atlas.Load(Missing), nullptr);
+	EXPECT_EQ(Graphics.m_Reads, 0);
+	ASSERT_TRUE(Atlas.Default());
+	bool StaysBlank = false;
+	EXPECT_FALSE(Atlas.FallbackFor(Missing, &StaysBlank));
+	EXPECT_TRUE(StaysBlank);
+	EXPECT_FALSE(Atlas.Fallback());
+	EXPECT_EQ(Atlas.Load(Missing), nullptr);
+	EXPECT_EQ(Graphics.m_Reads, 1);
 }

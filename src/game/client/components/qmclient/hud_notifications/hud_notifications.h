@@ -182,14 +182,29 @@ namespace QmHudNotifications
 	}
 } // namespace QmHudNotifications
 
-class CQmHudNotifications : public CComponent
+class CQmHudNotifications : public COnDemandComponent
 {
 public:
 	int Sizeof() const override { return sizeof(*this); }
-	void OnReset() override;
-	void OnRelease() override;
+	void OnReset() override
+	{
+		m_vNotifications.clear();
+		SetRenderActive(m_HudEditorPreview);
+		m_HasLastSolo = false;
+		m_LastSolo = false;
+		m_PendingCompatPrompt = QmHudNotifications::ESoloPrompt::None;
+		m_PendingCompatUntil = 0;
+	}
+	void OnRelease() override { OnReset(); }
 	void OnNewSnapshot() override;
 	void OnRender() override;
+
+	// 释放输入时编辑器仍可能打开，只有编辑器本身能结束空队列预览。
+	void SetHudEditorPreview(bool Active)
+	{
+		m_HudEditorPreview = Active;
+		SetRenderActive(Active || !m_vNotifications.empty());
+	}
 
 	static bool HandleServerChatCoreForTests(QmHudNotifications::ESoloPrompt &PendingCompatPrompt, int64_t &PendingCompatUntil, const char *pMessage, const QmHudNotifications::SServerMessageRouteConfig &RouteConfig, QmHudNotifications::SServerMessageAnalysis *pAnalysisResult = nullptr, QmHudNotifications::SServerMessageEntryDecision *pDecisionResult = nullptr)
 	{
@@ -299,20 +314,30 @@ public:
 	}
 	bool ShouldSuppressServerChat(const char *pMessage);
 
+protected:
+	bool PrepareNotifications(int64_t Now)
+	{
+		if(!g_Config.m_QmHudNotificationsEnabled)
+			m_vNotifications.clear();
+
+		const int HoldMs = QmHudNotifications::ClampHoldMs(g_Config.m_QmHudNotificationsHoldMs);
+		const int64_t Lifetime = (int64_t)(HoldMs + 2 * QmHudNotifications::ANIMATION_MS) * time_freq() / 1000;
+		while(!m_vNotifications.empty() && Now > m_vNotifications.front().m_StartTime && Now - m_vNotifications.front().m_StartTime > Lifetime)
+			m_vNotifications.pop_front();
+		if(m_HudEditorPreview || !m_vNotifications.empty())
+			return true;
+		SetRenderActive(false);
+		return false;
+	}
+
 private:
 	using EKind = QmHudNotifications::ENotificationKind;
 	using SNotification = QmHudNotifications::SNotification;
 
-	struct SEditorPreviewMetrics
-	{
-		float m_BoxWidth = 0.0f;
-		float m_BoxHeight = 0.0f;
-		float m_Gap = 0.0f;
-		int m_VisibleCount = 0;
-		bool m_Valid = false;
-	};
+	struct SFrame;
 
 	QmHudNotifications::CNotificationQueue m_vNotifications;
+	bool m_HudEditorPreview = false;
 	bool m_HasLastSolo = false;
 	bool m_LastSolo = false;
 	QmHudNotifications::ESoloPrompt m_PendingCompatPrompt = QmHudNotifications::ESoloPrompt::None;
@@ -329,15 +354,14 @@ private:
 		return Config;
 	}
 
-	int BuildVisibleNotificationList(bool EditorPreview, const SNotification *(&apVisible)[8], SNotification &PreviewNotification, const SQmFocusModeDecisions &Focus);
-	CUIRect MeasureVisibleRect(const CUIRect &BaseRect, bool EditorPreview, QmHudNotifications::EHorizontalFlow Flow, bool StableEditorGeometry, const SQmFocusModeDecisions &Focus);
-	SEditorPreviewMetrics MeasureEditorPreviewMetrics(const CUIRect &BaseRect);
-	CUIRect MeasureEditorPreviewRect(const CUIRect &BaseRect, QmHudNotifications::EHorizontalFlow Flow);
-	CUIRect MeasureEditorPreviewDragRect(const CUIRect &BaseRect);
+	CUIRect MeasureVisibleRect(const CUIRect &BaseRect, SFrame &Frame, QmHudNotifications::EHorizontalFlow Flow);
 
 	bool Queue(EKind Kind, const char *pText, unsigned EchoColor = 0, bool HasEchoColor = false, bool IsBasicInfo = false)
 	{
-		return m_vNotifications.Queue(Kind, pText, EchoColor, HasEchoColor, g_Config.m_QmHudNotificationsMaxVisible, time_get(), [](char *pCandidate) { QmStreamerWordFilter::Filter(pCandidate, g_Config.m_QmStreamerFilterWords != 0); }, IsBasicInfo);
+		const bool Queued = m_vNotifications.Queue(Kind, pText, EchoColor, HasEchoColor, g_Config.m_QmHudNotificationsMaxVisible, time_get(), [](char *pCandidate) { QmStreamerWordFilter::Filter(pCandidate, g_Config.m_QmStreamerFilterWords != 0); }, IsBasicInfo);
+		if(Queued)
+			SetRenderActive(true);
+		return Queued;
 	}
 
 	bool QueueSolo(QmHudNotifications::ESoloPrompt Prompt)
@@ -350,7 +374,7 @@ private:
 	}
 
 	bool LocalSoloState(bool &Solo) const;
-	void RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, bool Preview, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow, const SQmFocusModeDecisions &Focus);
+	void RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, SFrame &Frame, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow);
 };
 
 #endif

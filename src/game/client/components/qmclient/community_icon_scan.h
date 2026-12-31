@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_COMMUNITY_ICON_SCAN_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_COMMUNITY_ICON_SCAN_H
 
+#include "community_icon_limits.h"
+
 #include <base/borrowed_allocator.h>
 #include <base/hash.h>
 #include <base/system.h>
@@ -23,12 +25,15 @@ namespace qm_community_icons
 		char m_aId[CServerInfo::MAX_COMMUNITY_ID_LENGTH] = {};
 		char m_aUrl[128] = {};
 		SHA256_DIGEST m_Sha256 = {};
-		bool m_Handled = false;
 
 		bool Matches(const char *pId, const char *pUrl, const SHA256_DIGEST &Sha256) const
 		{
 			return str_comp(m_aId, pId) == 0 && str_comp(m_aUrl, pUrl) == 0 && m_Sha256 == Sha256;
 		}
+
+	private:
+		friend class CScan;
+		std::size_t m_Next = 0;
 	};
 
 	enum class EActive
@@ -75,12 +80,7 @@ namespace qm_community_icons
 	template<typename TJob>
 	class CLoadQueue
 	{
-		struct SEntry
-		{
-			std::shared_ptr<TJob> m_pJob;
-			bool m_Submitted = false;
-		};
-		std::deque<SEntry> m_Entries;
+		std::deque<std::shared_ptr<TJob>> m_Entries;
 		std::size_t m_Submitted = 0;
 
 	public:
@@ -96,7 +96,7 @@ namespace qm_community_icons
 				auto pJob = Create();
 				if(!pJob)
 					return false;
-				m_Entries.push_back({std::move(pJob), false});
+				m_Entries.push_back(std::move(pJob));
 				return true;
 			}
 			catch(...)
@@ -109,36 +109,53 @@ namespace qm_community_icons
 		template<typename TSubmit>
 		void SubmitPending(std::size_t Limit, TSubmit &&Submit) noexcept
 		{
-			for(auto &Entry : m_Entries)
+			// 只有按序提交和队首消费，已提交的条目始终构成前缀。
+			while(m_Submitted < Limit && m_Submitted < m_Entries.size())
 			{
-				if(m_Submitted >= Limit)
-					break;
-				if(Entry.m_Submitted)
-					continue;
 				try
 				{
-					if(!Submit(Entry.m_pJob))
+					if(!Submit(m_Entries[m_Submitted]))
 						break;
 				}
 				catch(...)
 				{
 					break;
 				}
-				Entry.m_Submitted = true;
 				++m_Submitted;
 			}
+		}
+
+		template<typename TSubmit>
+		void SubmitDecodes(TSubmit &&Submit) noexcept
+		{
+			SubmitPending(MAX_PREPARED_LOADS, [&](auto &pJob) {
+				// 停止中的任务池可能拒收并终结对象，重试时只沿用请求数据。
+				if(pJob->Finished())
+					pJob = pJob->Retry();
+				return Submit(pJob);
+			});
 		}
 
 		bool Empty() const { return m_Entries.empty(); }
 		std::size_t Size() const { return m_Entries.size(); }
 		std::size_t Submitted() const { return m_Submitted; }
-		std::shared_ptr<TJob> Front() const { return m_Entries.front().m_pJob; }
+		std::shared_ptr<TJob> Front() const { return m_Entries.front(); }
+		std::shared_ptr<TJob> SubmittedFront() const { return m_Submitted ? Front() : nullptr; }
 		void PopFront() noexcept
 		{
-			if(m_Entries.front().m_Submitted)
+			if(m_Submitted)
 				--m_Submitted;
 			m_Entries.pop_front();
 		}
+
+		template<typename TCancel>
+		void CancelSubmitted(TCancel &&Cancel)
+		{
+			for(std::size_t Index = 0; Index < m_Submitted; ++Index)
+				Cancel(m_Entries[Index]);
+			Clear();
+		}
+
 		void Clear() noexcept
 		{
 			m_Entries.clear();
@@ -149,8 +166,28 @@ namespace qm_community_icons
 	class CScan
 	{
 		std::optional<SHA256_DIGEST> m_InfoSha256;
-		std::vector<SRequest, CBorrowedAllocator<SRequest>> m_vRequests;
+		using TRequests = std::vector<SRequest, CBorrowedAllocator<SRequest>>;
+		TRequests m_vRequests;
+		std::size_t m_First = 0;
 		std::size_t m_Pending = 0;
+
+		void DiscardRequests() noexcept
+		{
+			m_First = 0;
+			m_Pending = 0;
+			if(!m_vRequests.capacity())
+				return;
+			try
+			{
+				TRequests Empty(m_vRequests.get_allocator());
+				m_vRequests.swap(Empty);
+			}
+			catch(...)
+			{
+				// 部分调试版标准库构造空容器也可能分配失败。
+				m_vRequests.clear();
+			}
+		}
 
 	public:
 		// 内存源借用到计划存储释放；只在主线程使用，回调不得重入或重建本计划。
@@ -161,8 +198,7 @@ namespace qm_community_icons
 		void Reset() noexcept
 		{
 			m_InfoSha256.reset();
-			m_vRequests.clear();
-			m_Pending = 0;
+			DiscardRequests();
 		}
 
 		bool Prepare(const SHA256_DIGEST &InfoSha256, std::span<const CCommunity> Communities) noexcept
@@ -171,7 +207,7 @@ namespace qm_community_icons
 				return true;
 			try
 			{
-				std::vector<SRequest, CBorrowedAllocator<SRequest>> vRequests(m_vRequests.get_allocator().Resource());
+				TRequests vRequests(m_vRequests.get_allocator());
 				const auto Count = std::count_if(Communities.begin(), Communities.end(), [](const CCommunity &Community) { return Community.IconSha256().has_value(); });
 				vRequests.reserve(static_cast<std::size_t>(Count));
 				for(const auto &Community : Communities)
@@ -182,10 +218,12 @@ namespace qm_community_icons
 					str_copy(Request.m_aId, Community.Id());
 					str_copy(Request.m_aUrl, Community.IconUrl());
 					Request.m_Sha256 = Community.IconSha256().value();
+					Request.m_Next = vRequests.size() + 1;
 					vRequests.push_back(Request);
 				}
 				m_vRequests.swap(vRequests);
 				m_InfoSha256 = InfoSha256;
+				m_First = 0;
 				m_Pending = m_vRequests.size();
 				return true;
 			}
@@ -203,16 +241,20 @@ namespace qm_community_icons
 				return;
 			try
 			{
-				for(auto &Request : m_vRequests)
+				// 只遍历未处理项。旧版本仍在下载的目标留在原位，不阻塞后续社区。
+				auto *pNext = &m_First;
+				while(*pNext < m_vRequests.size())
 				{
-					if(Request.m_Handled)
-						continue;
+					auto &Request = m_vRequests[*pNext];
 					bool Handled = HasCurrent(Request);
 					if(!Handled)
 					{
 						const EActive Existing = FindActive(Request);
 						if(Existing == EActive::OTHER)
+						{
+							pNext = &Request.m_Next;
 							continue;
+						}
 						Handled = Existing == EActive::SAME;
 						if(!Handled)
 						{
@@ -221,9 +263,11 @@ namespace qm_community_icons
 							++Active;
 						}
 					}
-					Request.m_Handled = true;
+					*pNext = Request.m_Next;
 					--m_Pending;
 				}
+				if(!m_Pending)
+					DiscardRequests();
 			}
 			catch(...)
 			{

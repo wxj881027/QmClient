@@ -1,11 +1,20 @@
 #ifndef GAME_CLIENT_COMPONENTS_MAP_SOUND_SOURCE_QUEUE_H
 #define GAME_CLIENT_COMPONENTS_MAP_SOUND_SOURCE_QUEUE_H
 
+#include <base/color.h>
+#include <base/math.h>
+
 #include <engine/sound.h>
 
 #include <game/layers.h>
 #include <game/map/map_render_items.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -13,13 +22,114 @@ struct SMapSoundSource
 {
 	int m_Sound = -1;
 	bool m_HighDetail = false;
+	bool m_Finished = false;
 	ISound::CVoiceHandle m_Voice;
 	const CMapItemGroup *m_pGroup = nullptr;
-	CSoundSource m_Source{};
+	const CSoundSource *m_pSource = nullptr;
+};
+
+// 全部来源都已结束、尚未开始或被画质设置过滤时，队列只在越过某个开始时间时改变。
+// 回放倒退到已播放来源的开始时间之前也要重新扫描，才能在下一次经过时重新触发。
+class CMapSoundActivity
+{
+	float m_LastFinishedStart = 0.0f;
+	float m_NextStart = 0.0f;
+	bool m_HighDetail = false;
+	bool m_Idle = false;
+
+public:
+	bool BeginFrame(float Time, bool HighDetail)
+	{
+		if(m_Idle && HighDetail == m_HighDetail && Time >= m_LastFinishedStart && Time < m_NextStart)
+			return false;
+		m_HighDetail = HighDetail;
+		m_LastFinishedStart = -std::numeric_limits<float>::infinity();
+		m_NextStart = std::numeric_limits<float>::infinity();
+		m_Idle = std::isfinite(Time);
+		return true;
+	}
+
+	void WaitUntil(int Delay) { m_NextStart = std::min(m_NextStart, static_cast<float>(Delay)); }
+	void Finished(int Delay) { m_LastFinishedStart = std::max(m_LastFinishedStart, static_cast<float>(Delay)); }
+	void Wake() { m_Idle = false; }
+};
+
+// 图层参数在当前地图中固定。只在开始播放时复制数值，混音器不借用地图指针。
+inline ISound::SVoiceProjection MapSoundProjection(const CMapItemGroup &Group)
+{
+	return {vec2(1.0f - Group.m_ParallaxX / 100.0f, 1.0f - Group.m_ParallaxY / 100.0f),
+		vec2(static_cast<float>(Group.m_OffsetX), static_cast<float>(Group.m_OffsetY))};
+}
+
+// 一帧内只求局部位置和音量。镜头移动不再改变提交值，不同图层也能复用同一份包络结果。
+template<typename TEvaluator>
+class CMapSoundFrame
+{
+	const TEvaluator &m_Evaluator;
+	std::optional<bool> m_ShareTime;
+	std::optional<std::array<int, 4>> m_Previous;
+	vec2 m_PreviousPosition;
+
+	struct SCurve
+	{
+		int m_Index;
+		int m_Offset;
+		vec2 m_Value;
+	};
+	// 位置和音量各占 32 格。位图标识本帧已填写的格子，冲突只导致重新求值。
+	std::array<SCurve, 64> m_aCurves;
+	uint64_t m_Used = 0;
+
+	bool ShareTime()
+	{
+		// 离线包络按实际调用时刻采样，不能借用上一次求值。
+		if(!m_ShareTime.has_value())
+			m_ShareTime = m_Evaluator.OnlineSampleTime().has_value();
+		return *m_ShareTime;
+	}
+
+	template<int Channels>
+	vec2 Curve(int Index, int Offset)
+	{
+		static_assert(Channels == 1 || Channels == 2);
+		const uint32_t Key = static_cast<uint32_t>(Index) * 0x9e3779b9u + static_cast<uint32_t>(Offset) * 0x85ebca6bu;
+		const unsigned Slot = (Key >> 27) + (Channels - 1) * 32;
+		const uint64_t Bit = uint64_t{1} << Slot;
+		auto &Entry = m_aCurves[Slot];
+		if((m_Used & Bit) && Entry.m_Index == Index && Entry.m_Offset == Offset && ShareTime())
+			return Entry.m_Value;
+		// 缺失或无效包络不改写默认量。位置默认原点，音量默认全量。
+		ColorRGBA Result(Channels == 1 ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+		m_Evaluator.EnvelopeEval(Offset, Index, Result, Channels);
+		Entry = {Index, Offset, vec2(Result.r, Result.g)};
+		m_Used |= Bit;
+		return Entry.m_Value;
+	}
+
+public:
+	explicit CMapSoundFrame(const TEvaluator &Evaluator) :
+		m_Evaluator(Evaluator) {}
+
+	vec2 LocalPosition(const CSoundSource &Source)
+	{
+		const std::array Key{Source.m_Position.x, Source.m_Position.y, Source.m_PosEnv, Source.m_PosEnvOffset};
+		if(m_Previous && *m_Previous == Key && (Source.m_PosEnv < 0 || ShareTime()))
+			return m_PreviousPosition;
+
+		const vec2 Offset = Source.m_PosEnv >= 0 ? Curve<2>(Source.m_PosEnv, Source.m_PosEnvOffset) : vec2(0, 0);
+		m_Previous = Key;
+		m_PreviousPosition = vec2(fx2f(Source.m_Position.x) + Offset.x, fx2f(Source.m_Position.y) + Offset.y);
+		return m_PreviousPosition;
+	}
+
+	float Volume(const CSoundSource &Source)
+	{
+		return Source.m_SoundEnv >= 0 ? Curve<1>(Source.m_SoundEnv, Source.m_SoundEnvOffset).x : 1.0f;
+	}
 };
 
 // 调用前须终结旧来源的播放，复用队列容量并在完整准备后发布。
-// 声源值可独立于原数据块使用，组元数据的借用在整张地图卸载时失效。
+// CLayers::Init 已固定声音层数据。声源与组元数据均只读借用至整张地图卸载，播放句柄仍逐项独立。
 template<typename TAllocator>
 bool PrepareMapSoundSourceQueue(const CLayers &Layers, std::span<const int> aSounds,
 	std::vector<SMapSoundSource, TAllocator> &vOutput) noexcept
@@ -32,6 +142,11 @@ bool PrepareMapSoundSourceQueue(const CLayers &Layers, std::span<const int> aSou
 		IMap *pMap = Layers.Map();
 		if(!pMap)
 			return false;
+		if(std::none_of(aSounds.begin(), aSounds.end(), [](int Id) { return Id >= 0; }))
+		{
+			vOutput.swap(vCandidate);
+			return true;
+		}
 		int LayersStart, LayersNum;
 		pMap->GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersNum);
 		for(int GroupIndex = 0; GroupIndex < Layers.NumGroups(); ++GroupIndex)
@@ -51,10 +166,19 @@ bool PrepareMapSoundSourceQueue(const CLayers &Layers, std::span<const int> aSou
 					continue;
 				const auto Sources = MapRenderItems::ReadDataItems<CSoundSource>(*pMap, SoundLayer->m_Data,
 					SoundLayer->m_NumSources, MapRenderItems::EDataCountPolicy::ALLOW_PARTIAL);
+				if(Sources.size() > vCandidate.max_size() - vCandidate.size())
+					return false;
+				const size_t Required = vCandidate.size() + Sources.size();
+				if(Required > vCandidate.capacity())
+				{
+					const size_t Existing = vCandidate.capacity();
+					const size_t Growth = std::min(Existing, vCandidate.max_size() - Existing);
+					vCandidate.reserve(std::max(Required, Existing + Growth));
+				}
 				for(const auto &Source : Sources)
 				{
 					vCandidate.push_back({SoundLayer->m_Sound, (pLayer->m_Flags & LAYERFLAG_DETAIL) != 0,
-						{}, pGroup, Source});
+						false, {}, pGroup, &Source});
 				}
 			}
 		}

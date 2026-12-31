@@ -5,13 +5,17 @@
 
 #include "ui_scrollregion.h"
 
+#include <base/dbg.h>
+
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmListEntryAnimation.h>
 #include <game/client/QmUi/UiTokens.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 constexpr float QmListBoxScrollbarMetric(float PolicyValue, float CurrentValue, bool Overridden)
 {
@@ -33,6 +37,56 @@ constexpr bool QmListBoxShouldScrollToSelectionAfterRenderGap(bool AutoScrollOnR
 	return AutoScrollOnReentry && WasDrawnBefore && SelectedIndex >= 0 &&
 	       RenderGap > std::max<int64_t>(1, Frequency) / 4;
 }
+
+// 排序、插入或滚动时，留在视口的条目保留原槽位。只有整数索引按列表大小分配，
+// 文字和几何最多保留相邻两趟可见条目数之和的峰值。槽位只管资源复用，不作交互 ID。
+class CListBoxRowSlots
+{
+	struct SSlot
+	{
+		int m_Item;
+		uint64_t m_LastPass;
+	};
+	std::vector<int> m_vSlotByItem;
+	std::vector<SSlot> m_vSlots;
+	uint64_t m_Pass = 0;
+	size_t m_Next = 0;
+
+public:
+	void BeginPass(int NumItems)
+	{
+		if(NumItems > static_cast<int>(m_vSlotByItem.size()))
+			m_vSlotByItem.resize(NumItems, -1);
+		++m_Pass;
+		m_Next = 0;
+	}
+
+	size_t Acquire(int Item)
+	{
+		dbg_assert(Item >= 0 && Item < static_cast<int>(m_vSlotByItem.size()), "Invalid list item index");
+		int &Index = m_vSlotByItem[Item];
+		if(Index >= 0)
+		{
+			m_vSlots[Index].m_LastPass = m_Pass;
+			return Index;
+		}
+
+		// 新行可能在旧行之前出现，上一趟访问过的槽位要等整趟结束才可回收。
+		// 每趟只向前找空位，即使整页换掉也只扫描一次。
+		while(m_Next < m_vSlots.size() && m_Pass - m_vSlots[m_Next].m_LastPass <= 1)
+			++m_Next;
+		if(m_Next == m_vSlots.size())
+			m_vSlots.push_back({Item, m_Pass});
+		else
+		{
+			auto &Slot = m_vSlots[m_Next];
+			m_vSlotByItem[Slot.m_Item] = -1;
+			Slot = {Item, m_Pass};
+		}
+		Index = static_cast<int>(m_Next);
+		return m_Next++;
+	}
+};
 
 // 列表行的选中/悬停反馈复用一条轨道：旧行淡出、新行淡入，不逐行建节点。
 // 滚动期间直接 snap，避免滚动中的行索引与上一帧反馈错位。

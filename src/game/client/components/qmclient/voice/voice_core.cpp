@@ -30,11 +30,10 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
-#include <thread>
+#include <span>
 #include <vector>
 
 static constexpr int VOICE_CLIENT_SNAPSHOT_INTERVAL_MS = 10;
-static constexpr int VOICE_MAX_CAPTURE_FRAMES_PER_UPDATE = 3;
 static constexpr size_t VOICE_MAX_RECEIVE_MESSAGES_PER_UPDATE = 64;
 static constexpr int VOICE_CONFIG_SNAPSHOT_INTERVAL_MS = 50;
 
@@ -93,7 +92,6 @@ void RequestMobileRecordPermission()
 #endif
 
 static constexpr int VOICE_CHANNELS = 1;
-static constexpr int VOICE_FRAME_BYTES = VOICE_FRAME_SAMPLES * sizeof(int16_t);
 
 static uint8_t VoiceProtocolVersion(const SRClientVoiceConfigSnapshot &Config)
 {
@@ -101,38 +99,27 @@ static uint8_t VoiceProtocolVersion(const SRClientVoiceConfigSnapshot &Config)
 	return (uint8_t)std::clamp(ProtocolVersion, 1, 255);
 }
 
-bool CRClientVoice::FindMinLiveQueuedSeq(const SVoicePeer &Peer, uint16_t &OutSeq) const
+namespace
 {
-	std::array<uint8_t, SVoicePeer::MAX_JITTER_PACKETS> aValid = {};
-	std::array<uint16_t, SVoicePeer::MAX_JITTER_PACKETS> aSeq = {};
-	for(size_t i = 0; i < Peer.MAX_JITTER_PACKETS; i++)
+	struct SVoiceCaptureSource
 	{
-		aValid[i] = Peer.m_aPackets[i].m_Valid ? 1 : 0;
-		aSeq[i] = Peer.m_aPackets[i].m_Seq;
-	}
-	return VoiceUtils::FindMinLiveVoiceSeq(aValid.data(), aSeq.data(), aValid.size(), OutSeq);
+		SDL_AudioStream *m_pStream;
+
+		int Available() const { return SDL_GetAudioStreamAvailable(m_pStream); }
+		bool Read(int16_t *pPcm) const
+		{
+			constexpr int Bytes = VoiceUtils::CVoiceCaptureBuffer::FRAME_BYTES;
+			return SDL_GetAudioStreamData(m_pStream, pPcm, Bytes) == Bytes;
+		}
+		void Clear() const { SDL_ClearAudioStream(m_pStream); }
+	};
 }
 
-bool CRClientVoice::SeedPeerNextSeq(SVoicePeer &Peer)
+void SDLCALL CRClientVoice::SDLCaptureCallback(void *pUserData, SDL_AudioStream *pStream, int AdditionalBytes, int TotalBytes)
 {
-	std::array<uint8_t, SVoicePeer::MAX_JITTER_PACKETS> aValid = {};
-	std::array<uint16_t, SVoicePeer::MAX_JITTER_PACKETS> aSeq = {};
-	for(size_t i = 0; i < Peer.MAX_JITTER_PACKETS; i++)
-	{
-		aValid[i] = Peer.m_aPackets[i].m_Valid ? 1 : 0;
-		aSeq[i] = Peer.m_aPackets[i].m_Seq;
-	}
-
-	bool HasNextSeq = Peer.m_HasNextSeq;
-	uint16_t NextSeq = Peer.m_NextSeq;
-	if(!VoiceUtils::SeedVoiceJitterStartSeq(Peer.m_QueuedPackets, Peer.m_TargetFrames, HasNextSeq, NextSeq, aValid.data(), aSeq.data(), aValid.size(), HasNextSeq, NextSeq))
-		return false;
-
-	Peer.m_HasNextSeq = HasNextSeq;
-	Peer.m_NextSeq = NextSeq;
-	Peer.m_MinQueuedSeq = NextSeq;
-	Peer.m_HasMinQueuedSeq = true;
-	return true;
+	// SDL 已持有录音流锁。可用字节以转换后的完整流为准，不能累加回调的估计值。
+	SVoiceCaptureSource Source{pStream};
+	static_cast<VoiceUtils::CVoiceCaptureBuffer *>(pUserData)->OnInput(Source);
 }
 
 void SDLCALL CRClientVoice::SDLAudioCallback(void *pUserData, SDL_AudioStream *pStream, int AdditionalBytes, int TotalBytes)
@@ -141,8 +128,7 @@ void SDLCALL CRClientVoice::SDLAudioCallback(void *pUserData, SDL_AudioStream *p
 	if(pThis == nullptr || AdditionalBytes <= 0)
 		return;
 	const int Channels = pThis->m_OutputChannels.load();
-	std::array<int16_t, VOICE_FRAME_SAMPLES * 2> aBuffer;
-	FillSdlAudioStream(pStream, AdditionalBytes, Channels, aBuffer.data(), VOICE_FRAME_SAMPLES,
+	FillSdlAudioStream(pStream, AdditionalBytes, Channels, pThis->m_pStreamBuffers->m_aOutput.data(), VOICE_FRAME_SAMPLES,
 		[pThis, Channels](int16_t *pBuffer, int Frames) { pThis->MixAudio(pBuffer, Frames, Channels); });
 }
 
@@ -192,24 +178,24 @@ void CRClientVoice::OnFrame()
 
 void CRClientVoice::SetPttActive(bool Active)
 {
-	const bool WasActive = m_PttActive.exchange(Active);
+	if(m_PttActive.load() == Active)
+		return;
 	if(Active)
 	{
+		m_PttActive.store(true);
 		m_PttReleaseDeadline.store(0);
-		return;
 	}
-
-	if(WasActive)
+	else
 	{
 		UpdateConfigSnapshot(true);
 		SRClientVoiceConfigSnapshot Config;
 		GetConfigSnapshot(Config);
 		const int DelayMs = std::clamp(Config.m_QmVoicePttReleaseDelayMs, 0, 1000);
-		if(DelayMs > 0)
-			m_PttReleaseDeadline.store(time_get() + (int64_t)time_freq() * DelayMs / 1000);
-		else
-			m_PttReleaseDeadline.store(0);
+		// 松键前先发布延迟截止时间，避免工作线程在两次写入之间将发言切断。
+		m_PttReleaseDeadline.store(DelayMs > 0 ? time_get() + time_freq() * DelayMs / 1000 : 0);
+		m_PttActive.store(false);
 	}
+	m_Worker.Wake();
 }
 
 void CRClientVoice::BuildRequestedAudioDeviceConfig(VoiceUtils::SVoiceAudioDeviceConfig &Out) const
@@ -262,7 +248,7 @@ void CRClientVoice::CopyDiagnosticLogMessage(const char *pField, char *pBuf, siz
 	str_copy(pBuf, pField, BufSize);
 }
 
-void CRClientVoice::UpdateVoiceTransport() NO_THREAD_SAFETY_ANALYSIS
+void CRClientVoice::UpdateVoiceTransport(const SRClientVoiceConfigSnapshot &Config, uint32_t ContextHash) NO_THREAD_SAFETY_ANALYSIS
 {
 	if(!m_pVoiceTransport)
 		m_pVoiceTransport = std::make_unique<VoiceUtils::CVoiceWebSocketTransport>();
@@ -271,15 +257,13 @@ void CRClientVoice::UpdateVoiceTransport() NO_THREAD_SAFETY_ANALYSIS
 		const CLockScope Guard(m_ServerAddrMutex);
 		str_copy(aServerUrl, m_aServerAddrStr, sizeof(aServerUrl));
 	}
-	SRClientVoiceConfigSnapshot Config;
-	GetConfigSnapshot(Config);
 	bool Online = false;
 	{
 		const CLockScope Guard(m_SnapshotMutex);
 		Online = m_OnlineSnap;
 	}
 	const bool NeedNetwork = Online && std::clamp(Config.m_QmVoiceTestMode, 0, 2) != 1;
-	const bool Reset = m_pVoiceTransport->UpdateAt(aServerUrl, NeedNetwork, m_ContextHash.load(), Config.m_QmVoiceTokenHash, VoiceProtocolVersion(Config), time_get_impl());
+	const bool Reset = m_pVoiceTransport->UpdateAt(aServerUrl, NeedNetwork, ContextHash, Config.m_QmVoiceTokenHash, VoiceProtocolVersion(Config), time_get_impl());
 	m_ServerAddrValid.store(m_pVoiceTransport->UrlValid());
 	m_TransportReady.store(m_pVoiceTransport->Connected());
 	m_TransportConnecting.store(m_pVoiceTransport->Connecting());
@@ -297,9 +281,9 @@ void CRClientVoice::UpdateVoiceTransport() NO_THREAD_SAFETY_ANALYSIS
 		ClearDiagnosticLogMessage(m_aSocketErrorLog);
 }
 
-bool CRClientVoice::SendVoicePacket(const uint8_t *pData, size_t Size) NO_THREAD_SAFETY_ANALYSIS
+bool CRClientVoice::SendVoicePacket(const uint8_t *pData, size_t Size, uint32_t ContextHash) NO_THREAD_SAFETY_ANALYSIS
 {
-	return !m_Worker.StopRequested() && m_pVoiceTransport && m_pVoiceTransport->SendPacket(pData, Size);
+	return !m_Worker.StopRequested() && m_ContextHash.load() == ContextHash && m_pVoiceTransport && m_pVoiceTransport->SendPacket(pData, Size);
 }
 
 bool CRClientVoice::EnsureAudioSubsystem()
@@ -335,12 +319,13 @@ bool CRClientVoice::EnsureAudioSubsystem()
 bool SDLCALL CRClientVoice::AudioDeviceEvent(void *pUser, SDL_Event *pEvent)
 {
 	auto *pThis = static_cast<CRClientVoice *>(pUser);
-	if(pEvent->type == SDL_EVENT_AUDIO_DEVICE_REMOVED)
+	if(pEvent->type == SDL_EVENT_AUDIO_DEVICE_REMOVED && pEvent->adevice.which != 0)
 	{
-		if(pEvent->adevice.which == pThis->m_CaptureLogicalDevice.load())
-			pThis->m_CaptureRemoved.store(true);
-		if(pEvent->adevice.which == pThis->m_OutputLogicalDevice.load())
-			pThis->m_OutputRemoved.store(true);
+		// 只使本次移除的逻辑设备失效。延迟送达的旧事件不能关闭刚换上的设备。
+		SDL_AudioDeviceID Device = pEvent->adevice.which;
+		pThis->m_CaptureLogicalDevice.compare_exchange_strong(Device, 0);
+		Device = pEvent->adevice.which;
+		pThis->m_OutputLogicalDevice.compare_exchange_strong(Device, 0);
 	}
 	if(pEvent->type == SDL_EVENT_AUDIO_DEVICE_REMOVED || pEvent->type == SDL_EVENT_AUDIO_DEVICE_ADDED)
 		pThis->m_AudioRefreshRequested.store(true);
@@ -354,7 +339,9 @@ void CRClientVoice::CloseCaptureStream()
 	m_CaptureLogicalDevice.store(0);
 	SDL_DestroyAudioStream(m_pCaptureStream);
 	m_pCaptureStream = nullptr;
+	m_pStreamBuffers->m_Capture.Reset();
 	m_CaptureReady.store(false);
+	ResetTransmitState(false);
 	const CLockScope DeviceRouteGuard(m_DeviceRouteMutex);
 	m_aResolvedInputDeviceName[0] = '\0';
 }
@@ -365,6 +352,9 @@ void CRClientVoice::CloseOutputStream()
 	SDL_DestroyAudioStream(m_pOutputStream);
 	m_pOutputStream = nullptr;
 	m_OutputReady.store(false);
+	m_OutputChannels.store(0);
+	const CLockScope DeviceRouteGuard(m_DeviceRouteMutex);
+	m_aResolvedOutputDeviceName[0] = '\0';
 }
 
 bool CRClientVoice::EnsureAudio()
@@ -421,9 +411,9 @@ bool CRClientVoice::EnsureAudio()
 	const char *pRequestedBackend = RequestedAudioConfig.m_aBackend[0] ? RequestedAudioConfig.m_aBackend : nullptr;
 	if(!m_AudioSubsystem.IsInitialized())
 		return false;
-	if(m_CaptureRemoved.exchange(false))
+	if(m_pCaptureStream && m_CaptureLogicalDevice.load() == 0)
 		CloseCaptureStream();
-	if(m_OutputRemoved.exchange(false))
+	if(m_pOutputStream && m_OutputLogicalDevice.load() == 0)
 		CloseOutputStream();
 
 	if(pRequestedBackend && pRequestedBackend[0] != '\0')
@@ -447,11 +437,15 @@ bool CRClientVoice::EnsureAudio()
 		}
 	}
 
-	if(!RequestedAudioConfig.m_CaptureRequested)
+	bool WantCaptureDevice = RequestedAudioConfig.m_CaptureRequested;
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
+	WantCaptureDevice = WantCaptureDevice && m_MobileRecordPermissionGranted.load();
+#endif
+	if(!WantCaptureDevice)
 	{
 		if(m_pCaptureStream)
 			CloseCaptureStream();
-		m_CaptureUnavailable = false;
+		m_CaptureUnavailable = RequestedAudioConfig.m_CaptureRequested;
 	}
 
 	if(str_comp(m_aInputDeviceName, RequestedAudioConfig.m_aInputDevice) != 0)
@@ -502,14 +496,14 @@ bool CRClientVoice::EnsureAudio()
 		m_OutputUnavailable = false;
 	}
 
-	if((!RequestedAudioConfig.m_CaptureRequested || m_pCaptureStream) && m_pOutputStream && m_pEncoder)
+	if((!RequestedAudioConfig.m_CaptureRequested || (WantCaptureDevice && m_pCaptureStream)) && m_pOutputStream && m_pEncoder)
 	{
 		if(!m_OutputUnavailable.load())
 			ClearDiagnosticLogMessage(m_aAudioErrorLog);
 		return true;
 	}
 
-	const auto vInputs = RequestedAudioConfig.m_CaptureRequested ? SdlAudioDevices(true) : std::vector<SSdlAudioDevice>{};
+	const auto vInputs = WantCaptureDevice ? SdlAudioDevices(true) : std::vector<SSdlAudioDevice>{};
 	const auto vOutputs = SdlAudioDevices(false);
 	const auto ResolveDevice = [](const auto &vDevices, const char *pName) -> const SSdlAudioDevice * {
 		if(pName[0] == '\0')
@@ -579,13 +573,15 @@ bool CRClientVoice::EnsureAudio()
 		{
 			if(!m_OutputUnavailable.load())
 				log_info("voice", "attempting to open output device '%s'", pOutputName ? pOutputName : "<default>");
+			// 流恢复后回调可立即执行，必须先丢弃旧设备上未播完的半帧和抖动队列。
+			ClearPeerFrames();
 			m_OutputSpec = WantOutput;
 			m_OutputChannels.store(DesiredOutputChannels);
 			m_pOutputStream = SDL_OpenAudioDeviceStream(pOutput != nullptr ? pOutput->m_Id : SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &WantOutput, SDLAudioCallback, this);
 			if(m_pOutputStream != nullptr)
 			{
 				m_OutputLogicalDevice.store(SDL_GetAudioStreamDevice(m_pOutputStream));
-				if(!SDL_ResumeAudioStreamDevice(m_pOutputStream))
+				if(m_OutputLogicalDevice.load() == 0 || !SDL_ResumeAudioStreamDevice(m_pOutputStream))
 					CloseOutputStream();
 			}
 			if(!m_pOutputStream)
@@ -614,7 +610,6 @@ bool CRClientVoice::EnsureAudio()
 						m_aResolvedOutputDeviceName[0] = '\0';
 				}
 				m_OutputChannels.store(Channels);
-				ClearPeerFrames();
 				m_OutputReady.store(true);
 				m_OutputUnavailable = false;
 			}
@@ -629,7 +624,7 @@ bool CRClientVoice::EnsureAudio()
 	if(RequestedAudioConfig.m_CaptureRequested && !m_pCaptureStream)
 	{
 #if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
-		if(!m_MobileRecordPermissionGranted.load())
+		if(!WantCaptureDevice)
 		{
 			m_CaptureReady.store(false);
 			m_CaptureUnavailable = true;
@@ -663,11 +658,11 @@ bool CRClientVoice::EnsureAudio()
 				if(!m_CaptureUnavailable.load())
 					log_info("voice", "attempting to open capture device '%s'", pInputName ? pInputName : "<default>");
 				m_CaptureSpec = WantCapture;
-				m_pCaptureStream = SDL_OpenAudioDeviceStream(pInput != nullptr ? pInput->m_Id : SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &WantCapture, nullptr, nullptr);
+				m_pCaptureStream = SDL_OpenAudioDeviceStream(pInput != nullptr ? pInput->m_Id : SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &WantCapture, SDLCaptureCallback, &m_pStreamBuffers->m_Capture);
 				if(m_pCaptureStream != nullptr)
 				{
 					m_CaptureLogicalDevice.store(SDL_GetAudioStreamDevice(m_pCaptureStream));
-					if(!SDL_ResumeAudioStreamDevice(m_pCaptureStream))
+					if(m_CaptureLogicalDevice.load() == 0 || !SDL_ResumeAudioStreamDevice(m_pCaptureStream))
 						CloseCaptureStream();
 				}
 				if(!m_pCaptureStream)
@@ -726,163 +721,72 @@ bool CRClientVoice::EnsureAudio()
 	return true;
 }
 
-void CRClientVoice::PushPeerFrame(int PeerId, const int16_t *pPcm, int Samples, float LeftGain, float RightGain)
+void CRClientVoice::QueueLocalFrame(int PeerId, const int16_t *pPcm, float Gain)
 {
-	if(PeerId < 0 || PeerId >= MAX_CLIENTS)
-		return;
-	if(Samples <= 0)
-		return;
-
-	SVoicePeer &Peer = (*m_pPeers)[PeerId];
-	if(Peer.m_FrameCount >= SVoicePeer::MAX_FRAMES)
+	auto &Playback = (*m_pPeers)[PeerId].m_Playback;
+	// 本地试音沿用满队列时丢弃最旧帧的规则。只有需要移动读游标时才同步回调。
+	if(Playback.Queued() == Playback.CAPACITY)
 	{
-		Peer.m_FrameHead = (Peer.m_FrameHead + 1) % SVoicePeer::MAX_FRAMES;
-		Peer.m_FrameCount--;
-		Peer.m_FrameReadPos = 0;
+		if(!SDL_LockAudioStream(m_pOutputStream))
+			return;
+		Playback.DropOldestIfFullExclusive();
+		SDL_UnlockAudioStream(m_pOutputStream);
 	}
-
-	SVoicePeer::SVoiceFrame &Frame = Peer.m_aFrames[Peer.m_FrameTail];
-	const int CopySamples = std::min(Samples, VOICE_FRAME_SAMPLES);
-	mem_copy(Frame.m_aPcm, pPcm, CopySamples * sizeof(int16_t));
-	Frame.m_Samples = CopySamples;
-	Frame.m_LeftGain = LeftGain;
-	Frame.m_RightGain = RightGain;
-	Peer.m_FrameTail = (Peer.m_FrameTail + 1) % SVoicePeer::MAX_FRAMES;
-	Peer.m_FrameCount++;
+	Playback.TryWrite(Gain, Gain, [pPcm](int16_t *pOut) {
+		std::copy_n(pPcm, VOICE_FRAME_SAMPLES, pOut);
+		return VOICE_FRAME_SAMPLES;
+	});
 }
 
 void CRClientVoice::MixAudio(int16_t *pOut, int Samples, int OutputChannels)
 {
-	if(Samples <= 0 || OutputChannels <= 0)
-		return;
-
-	const int Needed = Samples * OutputChannels;
-	if(m_MixBuffer.size() < (size_t)Needed)
-		m_MixBuffer.resize(Needed);
-	std::fill(m_MixBuffer.begin(), m_MixBuffer.begin() + Needed, 0);
-
+	// FillSdlAudioStream 已限制声道和块大小。声卡线程只访问定长 PCM 队列及预分配缓冲。
+	auto Mix = std::span(m_pStreamBuffers->m_aMix).first(Samples * OutputChannels);
+	std::fill(Mix.begin(), Mix.end(), 0);
 	for(auto &Peer : *m_pPeers)
-	{
-		int FrameIdx = Peer.m_FrameHead;
-		int FrameCount = Peer.m_FrameCount;
-		int ReadPos = Peer.m_FrameReadPos;
-		if(FrameCount <= 0)
-			continue;
-
-		for(int i = 0; i < Samples; i++)
-		{
-			if(FrameCount <= 0)
-				break;
-
-			SVoicePeer::SVoiceFrame &Frame = Peer.m_aFrames[FrameIdx];
-			const int16_t Pcm = Frame.m_aPcm[ReadPos];
-			const float LeftGain = Frame.m_LeftGain;
-			const float RightGain = Frame.m_RightGain;
-
-			const int Base = i * OutputChannels;
-			if(OutputChannels == 1)
-			{
-				const float MonoGain = 0.5f * (LeftGain + RightGain);
-				m_MixBuffer[Base] += (int32_t)(Pcm * MonoGain);
-			}
-			else
-			{
-				m_MixBuffer[Base] += (int32_t)(Pcm * LeftGain);
-				m_MixBuffer[Base + 1] += (int32_t)(Pcm * RightGain);
-				if(OutputChannels > 2)
-				{
-					const int32_t Center = (int32_t)(Pcm * 0.5f * (LeftGain + RightGain));
-					for(int Channel = 2; Channel < OutputChannels; Channel++)
-						m_MixBuffer[Base + Channel] += Center;
-				}
-			}
-
-			ReadPos++;
-			if(ReadPos >= Frame.m_Samples)
-			{
-				ReadPos = 0;
-				FrameIdx = (FrameIdx + 1) % SVoicePeer::MAX_FRAMES;
-				FrameCount--;
-			}
-		}
-
-		Peer.m_FrameHead = FrameIdx;
-		Peer.m_FrameCount = FrameCount;
-		Peer.m_FrameReadPos = ReadPos;
-	}
-
-	for(int i = 0; i < Needed; i++)
-	{
-		pOut[i] = (int16_t)std::clamp(m_MixBuffer[i], -32768, 32767);
-	}
+		Peer.m_Playback.MixInto(Mix, OutputChannels);
+	for(size_t i = 0; i < Mix.size(); ++i)
+		pOut[i] = static_cast<int16_t>(std::clamp(Mix[i], -32768, 32767));
 }
 
 void CRClientVoice::ClearPeerFrames()
 {
 	if(!m_pPeers)
 		return;
-	if(m_pOutputStream)
-		SDL_LockAudioStream(m_pOutputStream);
-	for(auto &Peer : *m_pPeers)
+	// 退出房间或切换设备时，同时清除 SDL 尚未消费的旧流采样。
+	if(m_pOutputStream && !SDL_LockAudioStream(m_pOutputStream))
 	{
-		for(auto &Pkt : Peer.m_aPackets)
-		{
-			Pkt.m_Valid = false;
-			Pkt.m_Size = 0;
-			Pkt.m_Seq = 0;
-			Pkt.m_LeftGain = 1.0f;
-			Pkt.m_RightGain = 1.0f;
-		}
-		Peer.m_QueuedPackets = 0;
-		Peer.m_LastSeq = 0;
-		Peer.m_HasSeq = false;
-		Peer.m_HasNextSeq = false;
-		Peer.m_NextSeq = 0;
-		Peer.m_HasMinQueuedSeq = false;
-		Peer.m_MinQueuedSeq = 0;
-		Peer.m_HasLastRecvSeq = false;
-		Peer.m_LastRecvSeq = 0;
-		Peer.m_LastRecvTime = 0;
-		Peer.m_JitterMs = 0.0f;
-		Peer.m_TargetFrames = 3;
-		Peer.m_LastGainLeft = 1.0f;
-		Peer.m_LastGainRight = 1.0f;
-		Peer.m_LossEwma = 0.0f;
-		Peer.m_DecoderRetry.Reset();
-		if(Peer.m_pDecoder)
-			opus_decoder_ctl(Peer.m_pDecoder, OPUS_RESET_STATE);
-		Peer.m_FrameHead = 0;
-		Peer.m_FrameTail = 0;
-		Peer.m_FrameCount = 0;
-		Peer.m_FrameReadPos = 0;
+		CloseOutputStream();
+		m_AudioRefreshRequested.store(true);
 	}
+	for(auto &Peer : *m_pPeers)
+		Peer.m_Playback.ClearExclusive();
 	if(m_pOutputStream)
+	{
+		SDL_ClearAudioStream(m_pOutputStream);
 		SDL_UnlockAudioStream(m_pOutputStream);
+	}
+	for(auto &Peer : *m_pPeers)
+		ResetDecoder(Peer);
 }
 
 void CRClientVoice::ResetPeer(SVoicePeer &Peer)
 {
-	if(m_pOutputStream)
-		SDL_LockAudioStream(m_pOutputStream);
-	Peer.m_FrameHead = 0;
-	Peer.m_FrameTail = 0;
-	Peer.m_FrameCount = 0;
-	Peer.m_FrameReadPos = 0;
-	for(auto &Pkt : Peer.m_aPackets)
+	if(m_pOutputStream && !SDL_LockAudioStream(m_pOutputStream))
 	{
-		Pkt.m_Valid = false;
-		Pkt.m_Size = 0;
-		Pkt.m_Seq = 0;
-		Pkt.m_LeftGain = 1.0f;
-		Pkt.m_RightGain = 1.0f;
+		CloseOutputStream();
+		m_AudioRefreshRequested.store(true);
 	}
-	Peer.m_QueuedPackets = 0;
-	Peer.m_LastSeq = 0;
+	Peer.m_Playback.ClearExclusive();
+	if(m_pOutputStream)
+		SDL_UnlockAudioStream(m_pOutputStream);
+	ResetDecoder(Peer);
+}
+
+void CRClientVoice::ResetDecoder(SVoicePeer &Peer)
+{
+	Peer.m_Jitter.Clear();
 	Peer.m_HasSeq = false;
-	Peer.m_HasNextSeq = false;
-	Peer.m_NextSeq = 0;
-	Peer.m_HasMinQueuedSeq = false;
-	Peer.m_MinQueuedSeq = 0;
 	Peer.m_HasLastRecvSeq = false;
 	Peer.m_LastRecvSeq = 0;
 	Peer.m_LastRecvTime = 0;
@@ -894,8 +798,6 @@ void CRClientVoice::ResetPeer(SVoicePeer &Peer)
 	Peer.m_DecoderRetry.Reset();
 	if(Peer.m_pDecoder)
 		opus_decoder_ctl(Peer.m_pDecoder, OPUS_RESET_STATE);
-	if(m_pOutputStream)
-		SDL_UnlockAudioStream(m_pOutputStream);
 }
 
 void CRClientVoice::ListDevices()
@@ -1069,6 +971,7 @@ void CRClientVoice::Shutdown()
 		}
 		m_pPeers.reset();
 	}
+	m_pStreamBuffers.reset();
 	if(m_pVoiceTransport)
 	{
 		m_pVoiceTransport->Disconnect();
@@ -1175,9 +1078,9 @@ void CRClientVoice::UpdateClientSnapshot(bool Force) NO_THREAD_SAFETY_ANALYSIS
 		m_LastClientSnapshotUpdate = 0;
 		return;
 	}
+	m_aClientPosSnap = m_pGameClient->Scene().Positions();
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
-		m_aClientPosSnap[i] = m_pGameClient->m_aClients[i].m_RenderPos;
 		const char *pName = m_pGameClient->m_aClients[i].m_aName;
 		if(str_comp(m_aClientNameSnap[i].data(), pName) != 0)
 		{
@@ -1200,7 +1103,17 @@ void CRClientVoice::ResetTransmitState(bool ClearQueuedCapture) NO_THREAD_SAFETY
 	m_PttReleaseDeadline.store(0);
 	m_TxWasActive = false;
 	if(ClearQueuedCapture && m_pCaptureStream)
+	{
+		if(!SDL_LockAudioStream(m_pCaptureStream))
+		{
+			CloseCaptureStream();
+			m_AudioRefreshRequested.store(true);
+			return;
+		}
+		m_pStreamBuffers->m_Capture.Reset();
 		SDL_ClearAudioStream(m_pCaptureStream);
+		SDL_UnlockAudioStream(m_pCaptureStream);
+	}
 }
 
 bool CRClientVoice::HasConnectionRuntimeState() const
@@ -1254,15 +1167,12 @@ void CRClientVoice::ResetRuntimeState(uint32_t Flags, uint32_t RoomTokenHash) NO
 	}
 }
 
-void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
+void CRClientVoice::ProcessCapture(const SRClientVoiceConfigSnapshot &Config, uint32_t ContextHash) NO_THREAD_SAFETY_ANALYSIS
 {
-	SRClientVoiceConfigSnapshot Config;
-	GetConfigSnapshot(Config);
-	const bool HaveCaptureDevice = m_pCaptureStream != 0;
+	const bool HaveCaptureDevice = m_pCaptureStream && m_CaptureLogicalDevice.load() != 0;
 	const int TestMode = std::clamp(Config.m_QmVoiceTestMode, 0, 2);
 	const bool TestLocal = TestMode == 1;
 	const bool NeedNetwork = !TestLocal;
-	const bool ShowMicLevel = true;
 	const bool MicMuted = Config.m_QmVoiceMicMute != 0;
 	const float TestGain = std::clamp(Config.m_QmVoiceVolume / 100.0f, 0.0f, 4.0f);
 
@@ -1325,10 +1235,9 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 	bool PttHeld = false;
 	if(!UseVad)
 	{
+		PttHeld = TestLocal || m_PttActive.load();
 		ReleaseDeadline = m_PttReleaseDeadline.load();
-		PttHeld = m_PttActive.load() || (ReleaseDeadline != 0 && Now < ReleaseDeadline);
-		if(TestLocal)
-			PttHeld = true;
+		PttHeld = PttHeld || (ReleaseDeadline != 0 && Now < ReleaseDeadline);
 	}
 	const bool TokenChanged = Config.m_QmVoiceTokenHash != m_LastTokenHashSent;
 	const bool NeedKeepalive = VoiceUtils::VoiceKeepaliveDue(Now, m_LastTxPacketTime.load(), time_freq());
@@ -1340,18 +1249,18 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 
 	if(NeedNetwork && (TokenChanged || NeedKeepalive))
 	{
-		uint8_t aPacket[VOICE_MAX_PACKET];
+		uint8_t aPacket[VOICE_PACKET_HEADER_SIZE];
 		const uint16_t PingSequence = m_Sequence++;
 		VoiceUtils::SVoicePacketHeader Header;
 		Header.m_Version = ProtocolVersion;
 		Header.m_Type = VOICE_TYPE_PING;
-		Header.m_ContextHash = m_ContextHash.load();
+		Header.m_ContextHash = ContextHash;
 		Header.m_TokenHash = Config.m_QmVoiceTokenHash;
 		Header.m_Flags = TxFlags;
 		Header.m_SenderId = (uint16_t)LocalClientId;
 		Header.m_Sequence = PingSequence;
 		if(VoiceUtils::WriteVoicePacketHeader(aPacket, sizeof(aPacket), Header) &&
-			SendVoicePacket(aPacket, VOICE_PACKET_HEADER_SIZE))
+			SendVoicePacket(aPacket, sizeof(aPacket), ContextHash))
 		{
 			m_LastTxPacketTime.store(Now);
 			MarkLocalRoomMemberSeen(Now);
@@ -1373,47 +1282,10 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 		return;
 	}
 
-	if(!UseVad && !PttHeld)
+	const bool MeterOnly = !UseVad && !PttHeld;
+	if(!MeterOnly && !m_pEncoder)
 	{
-		if(ShowMicLevel)
-		{
-			bool UpdatedMicLevel = false;
-			int FramesProcessed = 0;
-			while(SDL_GetAudioStreamAvailable(m_pCaptureStream) >= VOICE_FRAME_BYTES && FramesProcessed < VOICE_MAX_CAPTURE_FRAMES_PER_UPDATE)
-			{
-				int16_t aPcm[VOICE_FRAME_SAMPLES];
-				if(SDL_GetAudioStreamData(m_pCaptureStream, aPcm, VOICE_FRAME_BYTES) != VOICE_FRAME_BYTES)
-				{
-					SDL_ClearAudioStream(m_pCaptureStream);
-					break;
-				}
-				FramesProcessed++;
-				VoiceUtils::ProcessVoiceCaptureFrame(Config, aPcm, VOICE_FRAME_SAMPLES, m_AgcGain, m_NsNoiseFloor, m_NsGain, m_HpfPrevIn, m_HpfPrevOut, m_CompEnv);
-				const float Peak = VoiceUtils::VoiceFramePeak(aPcm, VOICE_FRAME_SAMPLES);
-				UpdateMicLevel(Peak);
-				UpdatedMicLevel = true;
-			}
-			if(SDL_GetAudioStreamAvailable(m_pCaptureStream) >= VOICE_FRAME_BYTES)
-				SDL_ClearAudioStream(m_pCaptureStream);
-			if(!UpdatedMicLevel)
-				UpdateMicLevel(-1.0f);
-		}
-		else
-		{
-			UpdateMicLevel(0.0f);
-		}
-		if(ReleaseDeadline != 0 && Now >= ReleaseDeadline)
-			m_PttReleaseDeadline.store(0);
-		m_TxWasActive = false;
-		SDL_ClearAudioStream(m_pCaptureStream);
-		return;
-	}
-
-	const int ClientId = LocalClientId;
-	const vec2 Pos = LocalPos;
-	if(!m_pEncoder)
-	{
-		ResetTransmitState(false);
+		ResetTransmitState(true);
 		return;
 	}
 	const float VadThreshold = std::clamp(Config.m_QmVoiceVadThreshold / 100.0f, 0.0f, 1.0f);
@@ -1422,28 +1294,41 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 	if(!TxActiveSnapshot)
 		m_TxWasActive = false;
 
-	uint8_t aPacket[VOICE_MAX_PACKET];
-	uint8_t aPayload[VOICE_MAX_PAYLOAD];
-
-	bool UpdatedMicLevel = false;
-	int FramesProcessed = 0;
-	while(SDL_GetAudioStreamAvailable(m_pCaptureStream) >= VOICE_FRAME_BYTES && FramesProcessed < VOICE_MAX_CAPTURE_FRAMES_PER_UPDATE)
+	auto &Capture = m_pStreamBuffers->m_Capture;
+	if(MeterOnly && ReleaseDeadline != 0 && Now >= ReleaseDeadline)
+		m_PttReleaseDeadline.compare_exchange_strong(ReleaseDeadline, 0);
+	if(!MeterOnly && !Capture.Ready())
 	{
-		int16_t aPcm[VOICE_FRAME_SAMPLES];
-		if(SDL_GetAudioStreamData(m_pCaptureStream, aPcm, VOICE_FRAME_BYTES) != VOICE_FRAME_BYTES)
-		{
-			SDL_ClearAudioStream(m_pCaptureStream);
-			break;
-		}
-		FramesProcessed++;
-		VoiceUtils::ProcessVoiceCaptureFrame(Config, aPcm, VOICE_FRAME_SAMPLES, m_AgcGain, m_NsNoiseFloor, m_NsGain, m_HpfPrevIn, m_HpfPrevOut, m_CompEnv);
+		UpdateMicLevel(-1.0f);
+		return;
+	}
+	if(!SDL_LockAudioStream(m_pCaptureStream))
+	{
+		CloseCaptureStream();
+		m_AudioRefreshRequested.store(true);
+		return;
+	}
+	SVoiceCaptureSource Source{m_pCaptureStream};
+	const auto Frames = Capture.Take(Source, MeterOnly);
+	SDL_UnlockAudioStream(m_pCaptureStream);
+	if(Frames.empty())
+	{
+		UpdateMicLevel(-1.0f);
+		return;
+	}
 
-		const float Peak = VoiceUtils::VoiceFramePeak(aPcm, VOICE_FRAME_SAMPLES);
-		if(ShowMicLevel)
-		{
-			UpdateMicLevel(Peak);
-			UpdatedMicLevel = true;
-		}
+	uint8_t aPacket[VOICE_MAX_PACKET];
+	for(auto &Frame : Frames)
+	{
+		if(m_Worker.StopRequested() || m_ContextHash.load() != ContextHash || m_CaptureLogicalDevice.load() == 0)
+			break;
+		int16_t *pPcm = Frame.data();
+		VoiceUtils::ProcessVoiceCaptureFrame(Config, pPcm, VOICE_FRAME_SAMPLES, m_AgcGain, m_NsNoiseFloor, m_NsGain, m_HpfPrevIn, m_HpfPrevOut, m_CompEnv);
+
+		const float Peak = VoiceUtils::VoiceFramePeak(pPcm, VOICE_FRAME_SAMPLES);
+		UpdateMicLevel(Peak);
+		if(MeterOnly)
+			continue;
 
 		if(UseVad)
 		{
@@ -1460,8 +1345,7 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 		}
 		if(!m_TxWasActive)
 		{
-			if(m_pEncoder)
-				opus_encoder_ctl(m_pEncoder, OPUS_RESET_STATE);
+			opus_encoder_ctl(m_pEncoder, OPUS_RESET_STATE);
 			m_HpfPrevIn = 0.0f;
 			m_HpfPrevOut = 0.0f;
 			m_CompEnv = 0.0f;
@@ -1471,40 +1355,31 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 		if(TestLocal)
 		{
 			if(m_pOutputStream && TestGain > 0.0f)
-			{
-				SDL_LockAudioStream(m_pOutputStream);
-				PushPeerFrame(LocalClientId, aPcm, VOICE_FRAME_SAMPLES, TestGain, TestGain);
-				SDL_UnlockAudioStream(m_pOutputStream);
-			}
+				QueueLocalFrame(LocalClientId, pPcm, TestGain);
 			MarkLocalVoiceActive(Now, Peak);
 			continue;
 		}
 
-		const int EncSize = opus_encode(m_pEncoder, aPcm, VOICE_FRAME_SAMPLES, aPayload, (int)sizeof(aPayload));
-		if(EncSize <= 0)
-			continue;
-		if(EncSize > VOICE_MAX_PAYLOAD)
+		// 预留协议头，Opus 直接写入最终包的载荷区。
+		const int EncSize = opus_encode(m_pEncoder, pPcm, VOICE_FRAME_SAMPLES, aPacket + VOICE_PACKET_HEADER_SIZE, VOICE_MAX_PAYLOAD);
+		if(EncSize <= 0 || EncSize > VOICE_MAX_PAYLOAD)
 			continue;
 
 		VoiceUtils::SVoicePacketHeader Header;
 		Header.m_Version = ProtocolVersion;
 		Header.m_Type = VOICE_TYPE_AUDIO;
 		Header.m_PayloadSize = (uint16_t)EncSize;
-		Header.m_ContextHash = m_ContextHash.load();
+		Header.m_ContextHash = ContextHash;
 		Header.m_TokenHash = Config.m_QmVoiceTokenHash;
 		Header.m_Flags = TxFlags;
-		Header.m_SenderId = (uint16_t)ClientId;
+		Header.m_SenderId = (uint16_t)LocalClientId;
 		Header.m_Sequence = m_Sequence++;
-		Header.m_PosX = Pos.x;
-		Header.m_PosY = Pos.y;
+		Header.m_PosX = LocalPos.x;
+		Header.m_PosY = LocalPos.y;
 		if(!VoiceUtils::WriteVoicePacketHeader(aPacket, sizeof(aPacket), Header))
 			continue;
 
-		size_t Offset = VOICE_PACKET_HEADER_SIZE;
-		mem_copy(aPacket + Offset, aPayload, EncSize);
-		Offset += EncSize;
-
-		if(!SendVoicePacket(aPacket, Offset))
+		if(m_CaptureLogicalDevice.load() == 0 || !SendVoicePacket(aPacket, VOICE_PACKET_HEADER_SIZE + EncSize, ContextHash))
 		{
 			ResetTransmitState(true);
 			break;
@@ -1516,33 +1391,19 @@ void CRClientVoice::ProcessCapture() NO_THREAD_SAFETY_ANALYSIS
 			m_TxPackets++;
 			if(Now - m_TxLastLog > time_freq())
 			{
-				log_info("voice", "tx packets=%d ctx=0x%08x", m_TxPackets, m_ContextHash.load());
+				log_info("voice", "tx packets=%d ctx=0x%08x", m_TxPackets, ContextHash);
 				m_TxLastLog = Now;
 				m_TxPackets = 0;
 			}
 		}
 	}
-	if(SDL_GetAudioStreamAvailable(m_pCaptureStream) >= VOICE_FRAME_BYTES)
-		SDL_ClearAudioStream(m_pCaptureStream);
-
-	if(ShowMicLevel)
-	{
-		if(!UpdatedMicLevel)
-			UpdateMicLevel(-1.0f);
-	}
-	else
-	{
-		UpdateMicLevel(0.0f);
-	}
 }
 
-void CRClientVoice::ProcessIncoming() NO_THREAD_SAFETY_ANALYSIS
+void CRClientVoice::ProcessIncoming(const SRClientVoiceConfigSnapshot &Config, uint32_t ContextHash) NO_THREAD_SAFETY_ANALYSIS
 {
 	if(!m_pVoiceTransport || !m_pVoiceTransport->Connected())
 		return;
 
-	SRClientVoiceConfigSnapshot Config;
-	GetConfigSnapshot(Config);
 	const int TestMode = std::clamp(Config.m_QmVoiceTestMode, 0, 2);
 	const bool TestServer = TestMode == 2;
 	const uint8_t ProtocolVersion = VoiceProtocolVersion(Config);
@@ -1553,7 +1414,7 @@ void CRClientVoice::ProcessIncoming() NO_THREAD_SAFETY_ANALYSIS
 
 	// 持续来包时也检查停止请求，并为同一轮的解码和采集留出执行机会。
 	size_t RemainingMessages = VOICE_MAX_RECEIVE_MESSAGES_PER_UPDATE;
-	while(!m_Worker.StopRequested())
+	while(!m_Worker.StopRequested() && m_ContextHash.load() == ContextHash)
 	{
 		SQmWebSocketMessage WebSocketMessage;
 		if(!m_pVoiceTransport->PollPacket(WebSocketMessage, RemainingMessages, [](const void *pWorker) { return static_cast<const CVoiceWorker *>(pWorker)->StopRequested(); }, &m_Worker))
@@ -1596,7 +1457,7 @@ void CRClientVoice::ProcessIncoming() NO_THREAD_SAFETY_ANALYSIS
 
 		VoiceUtils::SVoiceIncomingPacketContext PacketContext;
 		PacketContext.m_ProtocolVersion = ProtocolVersion;
-		PacketContext.m_LocalContextHash = m_ContextHash.load();
+		PacketContext.m_LocalContextHash = ContextHash;
 		PacketContext.m_LocalTokenHash = Config.m_QmVoiceTokenHash;
 		PacketContext.m_MaxClients = MAX_CLIENTS;
 		const auto PacketDecision = VoiceUtils::ClassifyVoiceIncomingPacket(Header, (size_t)Bytes, PacketContext);
@@ -1761,14 +1622,13 @@ void CRClientVoice::ProcessIncoming() NO_THREAD_SAFETY_ANALYSIS
 			else if(Peer.m_HasLastRecvSeq)
 			{
 				const int Delta = VoiceUtils::VoiceSeqDelta(Sequence, Peer.m_LastRecvSeq);
-				if(Delta > SVoicePeer::MAX_JITTER_PACKETS * 8)
+				if(Delta > VoiceUtils::CVoiceJitterBuffer::CAPACITY * 8)
 					ResetStream = true;
 			}
 		}
 		if(ResetStream)
 			ResetPeer(Peer);
-		// 播放游标已越过的包不会被消费，不能再进入抖动队列。
-		if(Peer.m_HasNextSeq && VoiceUtils::VoiceSeqLess(Sequence, Peer.m_NextSeq))
+		if(!Peer.m_Jitter.Push(Sequence, {pData + VOICE_PACKET_HEADER_SIZE, PayloadSize}, LeftGain, RightGain))
 			continue;
 
 		if(Peer.m_LastRecvTime != 0)
@@ -1803,23 +1663,6 @@ void CRClientVoice::ProcessIncoming() NO_THREAD_SAFETY_ANALYSIS
 		Peer.m_LastGainLeft = LeftGain;
 		Peer.m_LastGainRight = RightGain;
 
-		const int Slot = Sequence % SVoicePeer::MAX_JITTER_PACKETS;
-		SVoicePeer::SJitterPacket &Pkt = Peer.m_aPackets[Slot];
-		if(Pkt.m_Valid && Pkt.m_Seq != Sequence)
-			Peer.m_QueuedPackets = std::max(0, Peer.m_QueuedPackets - 1);
-		if(!Pkt.m_Valid || Pkt.m_Seq != Sequence)
-			Peer.m_QueuedPackets = std::min(Peer.m_QueuedPackets + 1, SVoicePeer::MAX_JITTER_PACKETS);
-		Pkt.m_Valid = true;
-		Pkt.m_Seq = Sequence;
-		Pkt.m_Size = PayloadSize;
-		Pkt.m_LeftGain = LeftGain;
-		Pkt.m_RightGain = RightGain;
-		mem_copy(Pkt.m_aData, pData + VOICE_PACKET_HEADER_SIZE, PayloadSize);
-		if(!Peer.m_HasMinQueuedSeq || VoiceUtils::VoiceSeqLess(Sequence, Peer.m_MinQueuedSeq))
-		{
-			Peer.m_MinQueuedSeq = Sequence;
-			Peer.m_HasMinQueuedSeq = true;
-		}
 		m_LastRxPacketTime.store(PacketNow);
 		m_LastMediaRxPacketTime.store(PacketNow);
 
@@ -1890,6 +1733,7 @@ void CRClientVoice::UpdateConfigSnapshot(bool Force) NO_THREAD_SAFETY_ANALYSIS
 	str_copy(m_ConfigSnapshot.m_aQmVoiceMute, g_Config.m_QmVoiceMute, sizeof(m_ConfigSnapshot.m_aQmVoiceMute));
 	str_copy(m_ConfigSnapshot.m_aQmVoiceVadAllow, g_Config.m_QmVoiceVadAllow, sizeof(m_ConfigSnapshot.m_aQmVoiceVadAllow));
 	str_copy(m_ConfigSnapshot.m_aQmVoiceNameVolumes, g_Config.m_QmVoiceNameVolumes, sizeof(m_ConfigSnapshot.m_aQmVoiceNameVolumes));
+	m_ConfigUpdated.store(true);
 }
 
 void CRClientVoice::GetConfigSnapshot(SRClientVoiceConfigSnapshot &Out) const NO_THREAD_SAFETY_ANALYSIS
@@ -1898,7 +1742,7 @@ void CRClientVoice::GetConfigSnapshot(SRClientVoiceConfigSnapshot &Out) const NO
 	Out = m_ConfigSnapshot;
 }
 
-void CRClientVoice::UpdateEncoderParams()
+void CRClientVoice::UpdateEncoderParams(const SRClientVoiceConfigSnapshot &Config)
 {
 	if(!m_pEncoder)
 		return;
@@ -1906,9 +1750,6 @@ void CRClientVoice::UpdateEncoderParams()
 	const int64_t Now = time_get_impl();
 	if(m_LastEncUpdate != 0 && Now - m_LastEncUpdate < time_freq())
 		return;
-
-	SRClientVoiceConfigSnapshot Config;
-	GetConfigSnapshot(Config);
 
 	float LossAvg = 0.0f;
 	float JitterMax = 0.0f;
@@ -1973,15 +1814,15 @@ void CRClientVoice::DecodeJitter()
 	if(!m_pOutputStream)
 		return;
 
-	for(int PeerId = 0; PeerId < MAX_CLIENTS; PeerId++)
+	for(int PeerId = 0; PeerId < MAX_CLIENTS && !m_Worker.StopRequested(); PeerId++)
 	{
 		SVoicePeer &Peer = (*m_pPeers)[PeerId];
-		if(Peer.m_QueuedPackets <= 0)
+		if(Peer.m_Jitter.Queued() == 0 || Peer.m_Playback.Queued() == Peer.m_Playback.CAPACITY)
 			continue;
 
 		if(!Peer.m_pDecoder)
 		{
-			if(Peer.m_QueuedPackets < Peer.m_TargetFrames)
+			if(Peer.m_Jitter.Queued() < Peer.m_TargetFrames)
 				continue;
 			const bool DecoderCreated = Peer.m_DecoderRetry.TryCreate(time_get_impl(), time_freq(), [this, &Peer] {
 				int Error = OPUS_OK;
@@ -2005,65 +1846,36 @@ void CRClientVoice::DecodeJitter()
 		}
 
 		// 解码器就绪后再从当前缓冲选起点，避免从等待重试期间已被覆盖的序号开始。
-		if(!Peer.m_HasNextSeq && !SeedPeerNextSeq(Peer))
+		if(!Peer.m_Jitter.Ready(Peer.m_TargetFrames))
 			continue;
 
-		int FrameCount = 0;
-		SDL_LockAudioStream(m_pOutputStream);
-		FrameCount = Peer.m_FrameCount;
-		SDL_UnlockAudioStream(m_pOutputStream);
-		if(FrameCount >= SVoicePeer::MAX_FRAMES)
-			continue;
-
-		const int Slot = Peer.m_NextSeq % SVoicePeer::MAX_JITTER_PACKETS;
-		SVoicePeer::SJitterPacket *pPkt = nullptr;
-		if(Peer.m_aPackets[Slot].m_Valid && Peer.m_aPackets[Slot].m_Seq == Peer.m_NextSeq)
-			pPkt = &Peer.m_aPackets[Slot];
-		const int NextSlot = (uint16_t)(Peer.m_NextSeq + 1) % SVoicePeer::MAX_JITTER_PACKETS;
-		SVoicePeer::SJitterPacket *pNextPkt = nullptr;
-		if(Peer.m_aPackets[NextSlot].m_Valid && Peer.m_aPackets[NextSlot].m_Seq == (uint16_t)(Peer.m_NextSeq + 1))
-			pNextPkt = &Peer.m_aPackets[NextSlot];
-
-		int16_t aPcm[VOICE_FRAME_SAMPLES];
-		int Samples = 0;
-		float LeftGain = Peer.m_LastGainLeft;
-		float RightGain = Peer.m_LastGainRight;
-		if(pPkt)
-		{
-			Samples = opus_decode(Peer.m_pDecoder, pPkt->m_aData, pPkt->m_Size, aPcm, VOICE_FRAME_SAMPLES, 0);
+		const auto *pPkt = Peer.m_Jitter.Current();
+		const auto *pNextPkt = Peer.m_Jitter.Following();
+		const float LeftGain = pPkt ? pPkt->m_LeftGain : Peer.m_LastGainLeft;
+		const float RightGain = pPkt ? pPkt->m_RightGain : Peer.m_LastGainRight;
+		float Peak = 0.0f;
+		// Opus 直接写入尚未发布的槽。失败时只推进压缩包游标，不发布无效 PCM。
+		const bool Published = Peer.m_Playback.TryWrite(LeftGain, RightGain, [&](int16_t *pPcm) {
+			int Samples = 0;
+			if(pPkt)
+				Samples = opus_decode(Peer.m_pDecoder, pPkt->m_aData.data(), pPkt->m_Size, pPcm, VOICE_FRAME_SAMPLES, 0);
+			else if(pNextPkt && Peer.m_LossEwma > 0.02f)
+				Samples = opus_decode(Peer.m_pDecoder, pNextPkt->m_aData.data(), pNextPkt->m_Size, pPcm, VOICE_FRAME_SAMPLES, 1);
+			else if(Peer.m_HasSeq)
+				Samples = opus_decode(Peer.m_pDecoder, nullptr, 0, pPcm, VOICE_FRAME_SAMPLES, 1);
+			Peer.m_HasSeq = true;
+			Peer.m_Jitter.Advance();
 			if(Samples > 0)
-			{
-				LeftGain = pPkt->m_LeftGain;
-				RightGain = pPkt->m_RightGain;
-			}
-			pPkt->m_Valid = false;
-			Peer.m_QueuedPackets = std::max(0, Peer.m_QueuedPackets - 1);
-		}
-		else if(pNextPkt && Peer.m_LossEwma > 0.02f)
+				Peak = std::clamp(VoiceUtils::VoiceFramePeak(pPcm, Samples) * std::max(LeftGain, RightGain), 0.0f, 1.0f);
+			return Samples;
+		});
+		if(Published)
 		{
-			Samples = opus_decode(Peer.m_pDecoder, pNextPkt->m_aData, pNextPkt->m_Size, aPcm, VOICE_FRAME_SAMPLES, 1);
-		}
-		else if(Peer.m_HasSeq)
-		{
-			Samples = opus_decode(Peer.m_pDecoder, nullptr, 0, aPcm, VOICE_FRAME_SAMPLES, 1);
-		}
-
-		if(Samples > 0)
-		{
-			const float Peak = std::clamp(VoiceUtils::VoiceFramePeak(aPcm, Samples) * std::max(LeftGain, RightGain), 0.0f, 1.0f);
-			SDL_LockAudioStream(m_pOutputStream);
-			PushPeerFrame(PeerId, aPcm, Samples, LeftGain, RightGain);
-			SDL_UnlockAudioStream(m_pOutputStream);
-
 			// 只显示已通过距离、名单和音量过滤，且解码成功的帧；回环不覆盖本地发送电平。
 			const CLockScope Guard(m_SnapshotMutex);
 			if(PeerId != m_aLocalClientIdsSnap[0] && PeerId != m_aLocalClientIdsSnap[1])
 				m_Overlay.Observe(PeerId, time_get_impl() / (time_freq() / 1000), Peak);
 		}
-
-		Peer.m_LastSeq = Peer.m_NextSeq;
-		Peer.m_HasSeq = true;
-		Peer.m_NextSeq = (uint16_t)(Peer.m_NextSeq + 1);
 	}
 }
 
@@ -2094,12 +1906,15 @@ void CRClientVoice::WorkerLoop() NO_THREAD_SAFETY_ANALYSIS
 		return;
 
 	// 在受保护的线程入口准备资源，分配失败不会离开客户端初始化入口。
-	// 首次打开输出流前完成混音缓冲分配；正常暂停后重开保留已有资源。
+	// 打开音频流前完成采集和混音缓冲分配，正常暂停后重开保留已有资源。
 	if(!m_pPeers)
 		m_pPeers = std::make_unique<std::array<SVoicePeer, MAX_CLIENTS>>();
-	if(m_MixBuffer.size() < VOICE_FRAME_SAMPLES * 2)
-		m_MixBuffer.resize(VOICE_FRAME_SAMPLES * 2);
+	if(!m_pStreamBuffers)
+		m_pStreamBuffers = std::make_unique<SStreamBuffers>();
 
+	// 传输、收包、编码和采集复用工作线程的快照，主线程更新后再拷贝名单等大字段。
+	SRClientVoiceConfigSnapshot Config;
+	m_ConfigUpdated.store(true);
 	using namespace std::chrono_literals;
 	while(!m_Worker.StopRequested())
 	{
@@ -2113,19 +1928,31 @@ void CRClientVoice::WorkerLoop() NO_THREAD_SAFETY_ANALYSIS
 		if(m_Worker.StopRequested())
 			break;
 
-		UpdateVoiceTransport();
-		ProcessIncoming();
+		if(m_ConfigUpdated.exchange(false))
+			GetConfigSnapshot(Config);
+		const uint32_t ContextHash = m_ContextHash.load();
+		UpdateVoiceTransport(Config, ContextHash);
+		ProcessIncoming(Config, ContextHash);
 		if(m_Worker.StopRequested())
 			break;
+		// 取包时跨过断线或重连边界，在继续解码旧队列前先处理会话重置。
+		if(m_TransportReady.load() && !m_pVoiceTransport->Connected())
+			UpdateVoiceTransport(Config, ContextHash);
 
 		DecodeJitter();
-		UpdateEncoderParams();
+		UpdateEncoderParams(Config);
 		if(m_Worker.StopRequested())
 			break;
-		ProcessCapture();
+		// 处理大量来包期间若切换房间、静音或试音，先让传输层同步新配置。
+		if(m_ContextHash.load() != ContextHash)
+			continue;
+		if(m_ConfigUpdated.exchange(false))
+		{
+			GetConfigSnapshot(Config);
+			UpdateVoiceTransport(Config, ContextHash);
+		}
+		ProcessCapture(Config, ContextHash);
 
-		SRClientVoiceConfigSnapshot Config;
-		GetConfigSnapshot(Config);
 		if(Config.m_QmVoiceDebug)
 		{
 			const int64_t Now = time_get_impl();
@@ -2142,23 +1969,17 @@ void CRClientVoice::WorkerLoop() NO_THREAD_SAFETY_ANALYSIS
 				int QueuedFrames = 0;
 				if(m_pPeers)
 				{
-					// 播放回调也会更新帧计数，诊断读取沿用同一音频流锁。
-					if(m_pOutputStream)
-						SDL_LockAudioStream(m_pOutputStream);
 					for(const auto &Peer : *m_pPeers)
 					{
-						if(Peer.m_QueuedPackets > 0 || Peer.m_FrameCount > 0)
+						const int Frames = static_cast<int>(Peer.m_Playback.Queued());
+						if(Peer.m_Jitter.Queued() > 0 || Frames > 0)
 							ActivePeers++;
-						QueuedPackets += Peer.m_QueuedPackets;
-						QueuedFrames += Peer.m_FrameCount;
+						QueuedPackets += Peer.m_Jitter.Queued();
+						QueuedFrames += Frames;
 					}
-					if(m_pOutputStream)
-						SDL_UnlockAudioStream(m_pOutputStream);
 				}
 
-				SRClientVoiceConfigSnapshot StateConfig;
-				GetConfigSnapshot(StateConfig);
-				const bool NeedNetwork = std::clamp(StateConfig.m_QmVoiceTestMode, 0, 2) != 1;
+				const bool NeedNetwork = std::clamp(Config.m_QmVoiceTestMode, 0, 2) != 1;
 				VoiceUtils::SVoiceTransmitPreconditions Preconditions;
 				Preconditions.m_NeedNetwork = NeedNetwork;
 				Preconditions.m_ServerAddrValid = m_ServerAddrValid.load();
@@ -2166,7 +1987,7 @@ void CRClientVoice::WorkerLoop() NO_THREAD_SAFETY_ANALYSIS
 				Preconditions.m_Online = OnlineSnap;
 				Preconditions.m_HaveCaptureDevice = m_pCaptureStream != 0;
 				Preconditions.m_HaveEncoder = m_pEncoder != nullptr;
-				Preconditions.m_MicMuted = StateConfig.m_QmVoiceMicMute != 0;
+				Preconditions.m_MicMuted = Config.m_QmVoiceMicMute != 0;
 				const uint32_t TxBlockers = VoiceUtils::VoiceTransmitBlockers(Preconditions);
 				char aTxBlockers[128];
 				VoiceUtils::FormatVoiceTransmitBlockers(TxBlockers, aTxBlockers, (int)sizeof(aTxBlockers));
@@ -2184,7 +2005,7 @@ void CRClientVoice::WorkerLoop() NO_THREAD_SAFETY_ANALYSIS
 					m_pOutputStream != 0 ? 1 : 0,
 					m_pCaptureStream != 0 ? 1 : 0,
 					m_pEncoder != nullptr ? 1 : 0,
-					StateConfig.m_QmVoiceMicMute != 0 ? 1 : 0,
+					Config.m_QmVoiceMicMute != 0 ? 1 : 0,
 					(unsigned)TxBlockers,
 					aTxBlockers,
 					m_TxWasActive.load() ? 1 : 0,
@@ -2206,7 +2027,7 @@ void CRClientVoice::WorkerLoop() NO_THREAD_SAFETY_ANALYSIS
 			}
 		}
 
-		std::this_thread::sleep_for(5ms);
+		m_Worker.WaitForWork(5ms);
 	}
 }
 
@@ -2233,27 +2054,25 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 
 	if(g_Config.m_QmVoiceOffNonActive && m_pGraphics && !m_pGraphics->WindowActive())
 	{
+		if(m_AudioPausedForInactive)
+			return;
 		StopWorker();
 		if(m_pVoiceTransport)
 			m_pVoiceTransport->Disconnect();
 		m_TransportReady.store(false);
 		m_TransportConnecting.store(false);
+		if(m_pCaptureStream)
+			CloseCaptureStream();
+		if(m_pOutputStream && !SDL_PauseAudioStreamDevice(m_pOutputStream))
+			CloseOutputStream();
 		ResetRuntimeState(VoiceUtils::VOICE_RUNTIME_RESET_CONNECTION | VoiceUtils::VOICE_RUNTIME_RESET_PEERS, m_RoomMemberTokenHash.load());
-		if(!m_AudioPausedForInactive)
-		{
-			if(m_pCaptureStream)
-				CloseCaptureStream();
-			if(m_pOutputStream)
-				SDL_PauseAudioStreamDevice(m_pOutputStream);
-			m_AudioPausedForInactive = true;
-		}
-		ClearPeerFrames();
+		m_AudioPausedForInactive = true;
 		return;
 	}
 	if(m_AudioPausedForInactive)
 	{
-		if(m_pOutputStream)
-			SDL_ResumeAudioStreamDevice(m_pOutputStream);
+		if(m_pOutputStream && (m_OutputLogicalDevice.load() == 0 || !SDL_ResumeAudioStreamDevice(m_pOutputStream)))
+			CloseOutputStream();
 		m_AudioPausedForInactive = false;
 	}
 
@@ -2276,7 +2095,8 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 		ContextChanged,
 		OnlineForReset,
 		m_RoomMemberTokenHash.load(),
-		RuntimeConfig.m_QmVoiceTokenHash);
+		RuntimeConfig.m_QmVoiceTokenHash,
+		RuntimeConfig.m_QmVoiceTestMode);
 
 #if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_HARMONYOS)
 	if(!m_MobileRecordPermissionRequested)
@@ -2289,7 +2109,10 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 	const bool WasGranted = m_MobileRecordPermissionGranted.exchange(Granted);
 	m_MobileRecordPermissionKnown.store(Granted || Permission == EMobileRecordPermissionState::DENIED);
 	if(Granted != WasGranted)
+	{
 		m_AudioRefreshRequested.store(true);
+		m_Worker.Wake();
+	}
 	if(Permission == EMobileRecordPermissionState::DENIED)
 	{
 		LogDiagnosticErrorOnce(m_aAudioErrorLog, sizeof(m_aAudioErrorLog), "Microphone permission denied");
@@ -2314,9 +2137,6 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 		RefreshState.m_OutputDeviceChanged = str_comp(AppliedRequestedAudioConfig.m_aOutputDevice, RequestedAudioConfig.m_aOutputDevice) != 0;
 		RefreshState.m_StereoChanged = AppliedRequestedAudioConfig.m_OutputStereo != RequestedAudioConfig.m_OutputStereo;
 		SetRequestedAudioDeviceConfig(RequestedAudioConfig);
-		// 仅录音需求变化时由工作线程切换输入，语音播放和网络连接继续运行。
-		if(AppliedRequestedAudioConfig.m_CaptureRequested != RequestedAudioConfig.m_CaptureRequested)
-			m_AudioRefreshRequested.store(true);
 	}
 	RefreshState.m_EncoderReady = m_EncoderReady.load();
 	RefreshState.m_OutputReady = m_OutputReady.load();
@@ -2329,8 +2149,8 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 	if(m_MobileRecordPermissionKnown.load() && !m_MobileRecordPermissionGranted.load())
 		RefreshState.m_CaptureUnavailable = true;
 #endif
-	const bool NeedReinit = VoiceUtils::VoiceNeedsAudioRefresh(RefreshState);
-	bool WorkerStopped = false;
+	const bool NeedReinit = VoiceUtils::VoiceNeedsAudioRefresh(RefreshState) ||
+				AppliedRequestedAudioConfig.m_CaptureRequested != RequestedAudioConfig.m_CaptureRequested;
 	bool NeedRuntimeReset = false;
 	if((RuntimeResetFlags & VoiceUtils::VOICE_RUNTIME_RESET_CONNECTION) != 0)
 		NeedRuntimeReset = NeedRuntimeReset || HasConnectionRuntimeState();
@@ -2339,18 +2159,17 @@ void CRClientVoice::OnRender() NO_THREAD_SAFETY_ANALYSIS
 	if(NeedRuntimeReset)
 	{
 		StopWorker();
-		WorkerStopped = true;
 		ResetRuntimeState(RuntimeResetFlags, RuntimeConfig.m_QmVoiceTokenHash);
 	}
 
-	if(NeedReinit)
+	// 设备路由已锁存，打开、销毁及重新绑定都由同一工作线程执行。只切换设备时
+	// 不等待正在进行的解码或网络处理，也不重建线程与连接。
+	if(NeedReinit || !m_Worker.HasThread())
 	{
-		if(!WorkerStopped)
-			StopWorker();
 		m_AudioRefreshRequested.store(true);
+		if(m_Worker.HasThread())
+			m_Worker.Wake();
 	}
-	if(!m_Worker.HasThread())
-		m_AudioRefreshRequested.store(true);
 
 	StartWorker();
 }

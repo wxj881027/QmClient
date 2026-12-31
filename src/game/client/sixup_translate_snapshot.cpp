@@ -1,6 +1,7 @@
 #include <base/dbg.h>
 #include <base/mem.h>
 
+#include <engine/client/qm_demo_snapshot.h>
 #include <engine/shared/protocolglue.h>
 #include <engine/shared/snapshot.h>
 #include <engine/shared/translation_context.h>
@@ -34,7 +35,7 @@ static_assert(!SixupTickDifference(std::numeric_limits<int>::min(), 1));
 
 static_assert(std::is_trivially_copyable_v<CTranslationContext>);
 
-int CGameClient::TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrcSeven, int Conn, bool Dummy, SSixupSnapshotTranslation *pTranslation)
+int CGameClient::TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrcSeven, int Conn, SSixupSnapshotTranslation *pTranslation, CDemoSnapshotWriter *pDemo)
 {
 	CSnapshotBuilder Builder;
 	Builder.Init();
@@ -50,11 +51,14 @@ int CGameClient::TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrc
 
 	int SpectatorId = -3;
 
-	for(int i = 0; i < pSnapSrcSeven->NumItems(); i++)
+	CNetObjHandler &ExHandler = *GetNetObjHandler();
+	protocol7::CNetObjHandler &Handler7 = *GetNetObjHandler7();
+	CQmValidatedSevenItems ValidItems(pTranslation ? nullptr : pSnapSrcSeven);
+	CQmSnapshotReader Reader(*pSnapSrcSeven, pDemo);
+	for(int i = 0; Reader.HasNext(); ++i)
 	{
-		const CSnapshotItem *pItem7 = (CSnapshotItem *)pSnapSrcSeven->GetItem(i);
-		const int Size = pSnapSrcSeven->GetItemSize(i);
-		const int ItemType = pSnapSrcSeven->GetItemType(i);
+		const auto Item = Reader.Next();
+		const auto &[pItem7, ItemType, Size] = Item;
 
 		if(ItemType <= 0)
 		{
@@ -71,32 +75,21 @@ int CGameClient::TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrc
 			CUnpacker Unpacker;
 			Unpacker.Reset(pItem7->Data(), Size);
 
-			void *pRawObj = GetNetObjHandler()->SecureUnpackObj(ItemType, &Unpacker);
+			void *pRawObj = ExHandler.SecureUnpackObj(ItemType, &Unpacker);
 			if(!pRawObj)
 			{
 				if(ItemType != UUID_UNKNOWN)
-					dbg_msg("sixup", "dropped weird ddnet ex object '%s' (%d), failed on '%s'", GetNetObjHandler()->GetObjName(ItemType), ItemType, GetNetObjHandler()->FailedObjOn());
+					dbg_msg("sixup", "dropped weird ddnet ex object '%s' (%d), failed on '%s'", ExHandler.GetObjName(ItemType), ItemType, ExHandler.FailedObjOn());
 				continue;
 			}
-			const int ItemSize = GetNetObjHandler()->GetUnpackedObjSize(ItemType);
+			const int ItemSize = ExHandler.GetUnpackedObjSize(ItemType);
 
 			Builder.NewItem(ItemType, pItem7->Id(), pRawObj, ItemSize);
 			continue;
 		}
 
-		if(GetNetObjHandler7()->ValidateObj(ItemType, pItem7->Data(), Size) != 0)
-		{
-			dbg_msg(
-				"sixup",
-				"invalidated index=%d type=%d (%s) size=%d id=%d",
-				i,
-				ItemType,
-				GetNetObjHandler7()->GetObjName(ItemType),
-				Size,
-				pItem7->Id());
-			pSnapSrcSeven->InvalidateItem(i);
+		if(!ValidItems.Validate(Handler7, i, Item))
 			continue;
-		}
 
 		if(ItemType == protocol7::NETOBJTYPE_PLAYERINFORACE)
 		{
@@ -184,18 +177,17 @@ int CGameClient::TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrc
 
 	bool NewGameData = false;
 
-	for(int i = 0; i < pSnapSrcSeven->NumItems(); i++)
+	for(const int Index : ValidItems.Indices())
 	{
-		const CSnapshotItem *pItem7 = pSnapSrcSeven->GetItem(i);
-		const int ItemType = pSnapSrcSeven->GetItemType(i);
-		const int Size = pSnapSrcSeven->GetItemSize(i);
+		const CSnapshotItem *pItem7 = pSnapSrcSeven->GetItem(Index);
+		const int ItemType = pItem7->InternalType();
 		// the first few items are a full match
 		// no translation needed
 		if(ItemType == protocol7::NETOBJTYPE_PROJECTILE ||
 			ItemType == protocol7::NETOBJTYPE_LASER ||
 			ItemType == protocol7::NETOBJTYPE_FLAG)
 		{
-			Builder.NewItem(ItemType, pItem7->Id(), pItem7->Data(), Size);
+			Builder.NewItem(ItemType, pItem7->Id(), pItem7->Data(), pSnapSrcSeven->GetItemSize(Index));
 		}
 		else if(ItemType == protocol7::NETOBJTYPE_PICKUP)
 		{
@@ -313,7 +305,7 @@ int CGameClient::TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrc
 			if(pItem7->Id() >= 0 && pItem7->Id() < MAX_CLIENTS)
 			{
 				Info6.m_Team = TranslationContext.m_aClients[pItem7->Id()].m_Team;
-				TranslationContext.m_aClients[pItem7->Id()].m_PlayerFlags7 = pInfo7->m_PlayerFlags;
+				TranslationContext.SetPlayerFlags7(pItem7->Id(), pInfo7->m_PlayerFlags);
 			}
 			Info6.m_Score = pInfo7->m_Score;
 			Info6.m_Latency = pInfo7->m_Latency;

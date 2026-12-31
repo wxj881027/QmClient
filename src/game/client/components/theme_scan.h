@@ -6,7 +6,9 @@
 
 #include <game/client/components/background.h>
 
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 // 完整文件名判定：加载器仍支持图片与视频，用于识别旧配置里保存的具体文件名。
@@ -201,70 +203,53 @@ inline size_t SelectRandomThemeIndex(size_t ThemeCount, size_t FirstSelectable, 
 
 // 同名的地图、图片和视频各占一行。
 // 同一种类的 _day/_night 变体归并到一条，选中后按当前时段挑文件。
-inline void AppendThemeFileEntry(std::vector<SThemeFileEntry> &vEntries, const char *pName, bool IsDirectory, bool IsBundled = false)
+class CThemeFileScanner
 {
-	if(!IsSelectableThemeFile(pName, IsDirectory, IsBundled))
-		return;
-	const std::string Name = ThemeBaseName(pName);
-	if(Name.empty())
-		return;
-	// 内置项占用这些名字，同名文件会被内置项吞掉，直接跳过。
-	if(str_comp_nocase(Name.c_str(), "none") == 0 || str_comp_nocase(Name.c_str(), "auto") == 0 ||
-		str_comp_nocase(Name.c_str(), "auto_day") == 0 || str_comp_nocase(Name.c_str(), "rand") == 0)
-		return;
-	const EThemeFileType Type = IsBackgroundVideoExtension(pName) ? EThemeFileType::MP4 :
-				    IsBackgroundImageExtension(pName) ? EThemeFileType::PNG : EThemeFileType::MAP;
-	const std::string Stem(pName, str_length(pName) - str_length(FindBackgroundFileExtension(pName)));
-	const bool DayOnly = str_endswith_nocase(Stem.c_str(), "_day") != nullptr;
-	const bool NightOnly = str_endswith_nocase(Stem.c_str(), "_night") != nullptr;
-	for(auto &Entry : vEntries)
+	std::map<std::pair<std::string, EThemeFileType>, size_t> m_Index;
+	std::vector<SThemeFileEntry> m_vEntries;
+
+public:
+	const std::vector<SThemeFileEntry> &Entries() const { return m_vEntries; }
+	std::vector<SThemeFileEntry> TakeEntries()
 	{
-		if(Entry.m_Name != Name || Entry.m_FileType != Type)
-			continue;
-		if(DayOnly)
+		m_Index.clear();
+		return std::exchange(m_vEntries, {});
+	}
+
+	void Add(const char *pName, bool IsDirectory, bool IsBundled = false)
+	{
+		if(!IsSelectableThemeFile(pName, IsDirectory, IsBundled))
+			return;
+		const std::string Name = ThemeBaseName(pName);
+		if(Name.empty())
+			return;
+		// 内置项占用这些名字，同名文件会被内置项吞掉，直接跳过。
+		if(str_comp_nocase(Name.c_str(), "none") == 0 || str_comp_nocase(Name.c_str(), "auto") == 0 ||
+			str_comp_nocase(Name.c_str(), "auto_day") == 0 || str_comp_nocase(Name.c_str(), "rand") == 0)
+			return;
+		const EThemeFileType Type = IsBackgroundVideoExtension(pName) ? EThemeFileType::MP4 :
+					    IsBackgroundImageExtension(pName) ? EThemeFileType::PNG : EThemeFileType::MAP;
+		const std::string Stem(pName, str_length(pName) - str_length(FindBackgroundFileExtension(pName)));
+		const bool DayOnly = str_endswith_nocase(Stem.c_str(), "_day") != nullptr;
+		const bool NightOnly = str_endswith_nocase(Stem.c_str(), "_night") != nullptr;
+		// 索引只记录下标，向量扩容不影响首个发现的文件、目录优先级或同名变体。
+		const auto [It, Inserted] = m_Index.try_emplace(std::pair{Name, Type}, m_vEntries.size());
+		if(Inserted)
 		{
-			Entry.m_HasDay = true;
-			if(Entry.m_DayFile.empty())
-				Entry.m_DayFile = pName;
+			auto &Entry = m_vEntries.emplace_back();
+			Entry.m_Name = Name;
+			Entry.m_FileType = Type;
+			Entry.m_IsBundled = IsBundled;
+			Entry.m_IconPath = ThemeIconPathFromName(pName);
 		}
-		else if(NightOnly)
-		{
-			Entry.m_HasNight = true;
-			if(Entry.m_NightFile.empty())
-				Entry.m_NightFile = pName;
-		}
-		else
-		{
-			Entry.m_HasDay = true;
-			Entry.m_HasNight = true;
-			if(Entry.m_AnyFile.empty())
-				Entry.m_AnyFile = pName;
-		}
-		return;
+		auto &Entry = m_vEntries[It->second];
+		Entry.m_HasDay |= !NightOnly;
+		Entry.m_HasNight |= !DayOnly;
+		auto &File = DayOnly ? Entry.m_DayFile : NightOnly ? Entry.m_NightFile : Entry.m_AnyFile;
+		if(File.empty())
+			File = pName;
 	}
-	SThemeFileEntry Entry;
-	Entry.m_Name = Name;
-	Entry.m_FileType = Type;
-	Entry.m_IsBundled = IsBundled;
-	if(DayOnly)
-	{
-		Entry.m_HasDay = true;
-		Entry.m_DayFile = pName;
-	}
-	else if(NightOnly)
-	{
-		Entry.m_HasNight = true;
-		Entry.m_NightFile = pName;
-	}
-	else
-	{
-		Entry.m_HasDay = true;
-		Entry.m_HasNight = true;
-		Entry.m_AnyFile = pName;
-	}
-	Entry.m_IconPath = ThemeIconPathFromName(pName);
-	vEntries.push_back(std::move(Entry));
-}
+};
 
 // 选中条目后挑实际文件：不分昼夜优先，其次当前时段，最后回退另一时段。
 // 返回副本：调用方可能传入临时拼接出来的文件名，引用返回会悬垂。

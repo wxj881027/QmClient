@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <span>
 #include <vector>
 
 struct SBackgroundParticleMesh
@@ -37,7 +39,7 @@ inline float BackgroundParticleDepthScale(float Depth, float DepthRange)
 	return 1.0f - DepthFactor * 0.72f;
 }
 
-// 同一次网格绘制复用三轴三角函数，保持原来的 Z、X、Y 运算顺序。
+// 同一粒子的拖尾、辉光与本体共用三轴三角函数，保持原来的 Z、X、Y 运算顺序。
 struct SBackgroundParticleRotation
 {
 	float m_CosZ, m_SinZ, m_CosX, m_SinX, m_CosY, m_SinY;
@@ -68,12 +70,73 @@ inline vec2 BackgroundParticleWorldToScreen(const SBackgroundParticleProjection 
 		(WorldPosition.y - Projection.m_WorldTop) / WorldHeight * Projection.m_ViewportHeight);
 }
 
+inline vec2 BackgroundParticleScreenAnchor(const SBackgroundParticleProjection &Projection, vec2 WorldAnchor, float DepthScale)
+{
+	const vec2 DepthAnchor = Projection.m_CameraCenter + (WorldAnchor - Projection.m_CameraCenter) * DepthScale;
+	return BackgroundParticleWorldToScreen(Projection, DepthAnchor);
+}
+
 inline vec2 BackgroundParticleProjectVertex(const SBackgroundParticleProjection &Projection, const vec2 &WorldAnchor, const vec3 &RotatedLocalVertex, float Depth, float DepthRange)
 {
 	const float DepthScale = BackgroundParticleDepthScale(Depth, DepthRange);
-	const vec2 DepthAnchor = Projection.m_CameraCenter + (WorldAnchor - Projection.m_CameraCenter) * DepthScale;
-	return BackgroundParticleWorldToScreen(Projection, DepthAnchor) + vec2(RotatedLocalVertex.x, RotatedLocalVertex.y) * DepthScale;
+	return BackgroundParticleScreenAnchor(Projection, WorldAnchor, DepthScale) + vec2(RotatedLocalVertex.x, RotatedLocalVertex.y) * DepthScale;
 }
+
+// 只借用静态形状。辉光与本体的网格相同，屏幕偏移必须放在旋转和投影之后。
+class CBackgroundParticleWireframe
+{
+	static constexpr size_t MAX_VERTICES = 128;
+	const SBackgroundParticleMesh &m_Mesh;
+	float m_Radius = 0.0f;
+
+public:
+	explicit CBackgroundParticleWireframe(const SBackgroundParticleMesh &Mesh) :
+		m_Mesh(Mesh)
+	{
+		for(const vec3 &Vertex : Mesh.m_vVertices)
+			m_Radius = std::max(m_Radius, length(Vertex));
+	}
+	CBackgroundParticleWireframe(SBackgroundParticleMesh &&) = delete;
+
+	template<typename F>
+	void Draw(const SBackgroundParticleProjection &Projection, const SBackgroundParticleRotation &Rotation, float DepthScale,
+		vec2 WorldPos, float Size, ColorRGBA Color, float GlowAlpha, vec2 GlowOffset, F &&Submit) const
+	{
+		const size_t Count = m_Mesh.m_vVertices.size();
+		if(!Count || Count > MAX_VERTICES || round_to_int(Color.a * 255.0f) <= 0)
+			return;
+
+		const vec2 Anchor = BackgroundParticleScreenAnchor(Projection, WorldPos, DepthScale);
+		const float PointRadius = std::clamp(Size * 0.035f, 0.45f, 0.9f);
+		// 三轴旋转保长。包围球加上顶点十字及线宽、浮点舍入余量，边缘相交时保留整层。
+		const float Radius = m_Radius * Size * DepthScale + PointRadius + 2.0f;
+		const auto Visible = [&](vec2 Center) {
+			return !(Center.x < -Radius || Center.y < -Radius ||
+				 Center.x > Projection.m_ViewportWidth + Radius || Center.y > Projection.m_ViewportHeight + Radius);
+		};
+		const ColorRGBA Glow = Color.WithMultipliedAlpha(GlowAlpha);
+		const bool DrawGlow = round_to_int(Glow.a * 255.0f) > 0 && Visible(Anchor + GlowOffset);
+		const bool DrawBody = Visible(Anchor);
+		if(!DrawBody && !DrawGlow)
+			return;
+
+		std::array<vec2, MAX_VERTICES> aPoints;
+		for(size_t i = 0; i < Count; ++i)
+		{
+			const vec3 Rotated = Rotation.Apply(m_Mesh.m_vVertices[i] * Size);
+			aPoints[i] = Anchor + vec2(Rotated.x, Rotated.y) * DepthScale;
+		}
+		if(DrawGlow)
+		{
+			std::array<vec2, MAX_VERTICES> aShifted;
+			for(size_t i = 0; i < Count; ++i)
+				aShifted[i] = aPoints[i] + GlowOffset;
+			Submit(Glow, std::span<const vec2>(aShifted.data(), Count), m_Mesh.m_vEdges, PointRadius);
+		}
+		if(DrawBody)
+			Submit(Color, std::span<const vec2>(aPoints.data(), Count), m_Mesh.m_vEdges, PointRadius);
+	}
+};
 
 inline SBackgroundParticleMesh CreateBackgroundParticleBoxMesh(const vec3 &HalfExtent)
 {
@@ -344,18 +407,15 @@ class CBackgroundParticles : public CComponent
 	void ResetParticles();
 	void EnsureParticleCount(float Left, float Top, float Right, float Bottom);
 	void SpawnParticle(SParticle &Particle, bool Initial, float Left, float Top, float Right, float Bottom);
-	void UpdateParticle(SParticle &Particle, float Delta, float Left, float Top, float Right, float Bottom);
+	void UpdateParticle(SParticle &Particle, float Delta, float PushDecay, float Left, float Top, float Right, float Bottom);
 	void ResetParticleTrail(SParticle &Particle) const;
 	void UpdateParticleTrail(SParticle &Particle, float Delta) const;
 	void ApplyPlayerPush(SParticle &Particle, float Delta) const;
 	void ApplyParticleCollisions(float Delta);
 	ColorRGBA ParticleColor() const;
 	int ParticleType() const;
-	float ParticleAlpha(const SParticle &Particle) const;
-	void RenderParticle(const SParticle &Particle, const SBackgroundParticleProjection &Projection) const;
-	void RenderParticleTrail(const SParticle &Particle, float Size, ColorRGBA Color, const SBackgroundParticleProjection &Projection) const;
-	void RenderShape(int Type, vec2 WorldPos, float Depth, float Size, const vec3 &Rotation, ColorRGBA Color, const SBackgroundParticleProjection &Projection, vec2 ScreenOffset = vec2(0.0f, 0.0f)) const;
-	void RenderMesh(const SBackgroundParticleMesh &Mesh, vec2 WorldPos, float Depth, float Size, const vec3 &Rotation, ColorRGBA Color, const SBackgroundParticleProjection &Projection, vec2 ScreenOffset) const;
+	struct SRenderParams;
+	void RenderParticle(const SParticle &Particle, const SRenderParams &Params) const;
 	void CurrentWorldView(float &Left, float &Top, float &Right, float &Bottom) const;
 
 public:

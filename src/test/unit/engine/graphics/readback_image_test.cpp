@@ -49,7 +49,7 @@ TEST(ReadbackImage, PackedRgbaPreservesPixelsAndAlpha)
 {
 	const std::array<uint8_t, 8> aSource{1, 2, 3, 4, 5, 6, 7, 8};
 	std::vector<uint8_t> vOutput;
-	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 2, 1, 8, aSource.size(), false, false));
+	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 2, 1, 8, aSource.size(), readback_image::EChannels::RGBA));
 	EXPECT_EQ(vOutput, (std::vector<uint8_t>{1, 2, 3, 4, 5, 6, 7, 8}));
 }
 
@@ -57,7 +57,7 @@ TEST(ReadbackImage, PaddedRowsCopyOnlyPixelBytesIncludingTheUnpaddedLastRow)
 {
 	const std::array<uint8_t, 20> aSource{1, 2, 3, 4, 5, 6, 7, 8, 99, 99, 99, 99, 9, 10, 11, 12, 13, 14, 15, 16};
 	std::vector<uint8_t> vOutput;
-	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 2, 2, 12, aSource.size(), false, false));
+	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 2, 2, 12, aSource.size(), readback_image::EChannels::RGBA));
 	EXPECT_EQ(vOutput, (std::vector<uint8_t>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}));
 }
 
@@ -65,7 +65,7 @@ TEST(ReadbackImage, OneRowDoesNotRequireTrailingPitchPadding)
 {
 	const std::array<uint8_t, 4> aSource{1, 2, 3, 4};
 	std::vector<uint8_t> vOutput;
-	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 1, 1, 1024, aSource.size(), false, false));
+	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 1, 1, 1024, aSource.size(), readback_image::EChannels::RGBA));
 	EXPECT_EQ(vOutput, (std::vector<uint8_t>{1, 2, 3, 4}));
 }
 
@@ -73,7 +73,7 @@ TEST(ReadbackImage, BgraFallbackSwizzlesChannelsAndKeepsItsOpaqueAlphaPolicy)
 {
 	const std::array<uint8_t, 8> aSource{3, 2, 1, 0, 7, 6, 5, 127};
 	std::vector<uint8_t> vOutput;
-	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 2, 1, 8, aSource.size(), true, false));
+	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 2, 1, 8, aSource.size(), readback_image::EChannels::BGRA_OPAQUE));
 	EXPECT_EQ(vOutput, (std::vector<uint8_t>{1, 2, 3, 255, 5, 6, 7, 255}));
 }
 
@@ -81,7 +81,7 @@ TEST(ReadbackImage, ResetAlphaDoesNotSwapRgbaChannels)
 {
 	const std::array<uint8_t, 8> aSource{1, 2, 3, 0, 5, 6, 7, 127};
 	std::vector<uint8_t> vOutput;
-	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 1, 2, 4, aSource.size(), false, true));
+	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 1, 2, 4, aSource.size(), readback_image::EChannels::RGBA_OPAQUE));
 	EXPECT_EQ(vOutput, (std::vector<uint8_t>{1, 2, 3, 255, 5, 6, 7, 255}));
 }
 
@@ -90,8 +90,8 @@ TEST(ReadbackImage, EmptyDimensionsRejectBeforeAllocating)
 	const std::array<uint8_t, 4> aSource{1, 2, 3, 4};
 	SAllocationState State;
 	TBuffer vOutput{CFailingAllocator<uint8_t>(&State)};
-	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 0, 1, 4, aSource.size(), false, false));
-	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 1, 0, 4, aSource.size(), false, false));
+	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 0, 1, 4, aSource.size(), readback_image::EChannels::RGBA));
+	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 1, 0, 4, aSource.size(), readback_image::EChannels::RGBA));
 	EXPECT_EQ(State.m_Calls, 0);
 	EXPECT_TRUE(vOutput.empty());
 }
@@ -101,7 +101,7 @@ TEST(ReadbackImage, ShortPitchRejectsBeforeAllocating)
 	const std::array<uint8_t, 8> aSource{};
 	SAllocationState State;
 	TBuffer vOutput{CFailingAllocator<uint8_t>(&State)};
-	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 2, 1, 7, aSource.size(), false, false));
+	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 2, 1, 7, aSource.size(), readback_image::EChannels::RGBA));
 	EXPECT_EQ(State.m_Calls, 0);
 }
 
@@ -109,14 +109,14 @@ TEST(ReadbackImage, TruncatedLastPixelLeavesExistingOutputUnchanged)
 {
 	const std::array<uint8_t, 11> aSource{};
 	std::vector<uint8_t> vOutput{42};
-	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 1, 2, 8, aSource.size(), false, false));
+	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 1, 2, 8, aSource.size(), readback_image::EChannels::RGBA));
 	EXPECT_EQ(vOutput, (std::vector<uint8_t>{42}));
 }
 
 TEST(ReadbackImage, NullMappingLeavesExistingOutputUnchanged)
 {
 	std::vector<uint8_t> vOutput{42};
-	EXPECT_FALSE(readback_image::PackRgba(vOutput, nullptr, 1, 1, 4, 4, false, false));
+	EXPECT_FALSE(readback_image::PackRgba(vOutput, nullptr, 1, 1, 4, 4, readback_image::EChannels::RGBA));
 	EXPECT_EQ(vOutput, (std::vector<uint8_t>{42}));
 }
 
@@ -168,7 +168,7 @@ TEST(ReadbackImage, AllocationFailurePreservesExistingStorageAndPixels)
 	TBuffer vOutput({42}, CFailingAllocator<uint8_t>(&State));
 	const uint8_t *pPrevious = vOutput.data();
 	State.m_Fail = true;
-	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 2, 1, 8, aSource.size(), false, false));
+	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 2, 1, 8, aSource.size(), readback_image::EChannels::RGBA));
 	ASSERT_EQ(vOutput.size(), 1U);
 	EXPECT_EQ(vOutput.data(), pPrevious);
 	EXPECT_EQ(vOutput[0], 42);
@@ -180,9 +180,9 @@ TEST(ReadbackImage, ReadbackCanRetryAfterAllocationFailure)
 	SAllocationState State;
 	TBuffer vOutput{CFailingAllocator<uint8_t>(&State)};
 	State.m_Fail = true;
-	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 1, 1, 4, aSource.size(), false, false));
+	EXPECT_FALSE(readback_image::PackRgba(vOutput, aSource.data(), 1, 1, 4, aSource.size(), readback_image::EChannels::RGBA));
 	State.m_Fail = false;
-	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 1, 1, 4, aSource.size(), false, false));
+	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 1, 1, 4, aSource.size(), readback_image::EChannels::RGBA));
 	EXPECT_EQ((std::vector<uint8_t>(vOutput.begin(), vOutput.end())), (std::vector<uint8_t>{1, 2, 3, 4}));
 }
 
@@ -193,7 +193,23 @@ TEST(ReadbackImage, ExistingLargeBufferNeedsNoFurtherAllocation)
 	TBuffer vOutput(8, 42, CFailingAllocator<uint8_t>(&State));
 	const int Calls = State.m_Calls;
 	State.m_Fail = true;
-	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 1, 1, 4, aSource.size(), false, false));
+	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 1, 1, 4, aSource.size(), readback_image::EChannels::RGBA));
 	EXPECT_EQ(State.m_Calls, Calls);
 	EXPECT_EQ((std::vector<uint8_t>(vOutput.begin(), vOutput.end())), (std::vector<uint8_t>{1, 2, 3, 4, 42, 42, 42, 42}));
+}
+
+TEST(ReadbackImage, NativeBgraDropsRowPaddingWithoutChangingTransparentVideoPixels)
+{
+	const std::array<uint8_t, 12> aSource{3, 2, 1, 4, 0, 0, 0, 0, 7, 6, 5, 0};
+	std::vector<uint8_t> vOutput;
+	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 1, 2, 8, aSource.size(), readback_image::EChannels::BGRA));
+	EXPECT_EQ(vOutput, (std::vector<uint8_t>{1, 2, 3, 4, 5, 6, 7, 0}));
+}
+
+TEST(ReadbackImage, MappedBottomUpRowsFlipOnlyTheValidPixelsIncludingTheMiddleRow)
+{
+	const std::array<uint8_t, 20> aSource{1, 2, 3, 4, 99, 98, 97, 96, 5, 6, 7, 8, 95, 94, 93, 92, 9, 10, 11, 0};
+	std::vector<uint8_t> vOutput(16, 33);
+	ASSERT_TRUE(readback_image::PackRgba(vOutput, aSource.data(), 1, 3, 8, aSource.size(), readback_image::EChannels::RGBA, screenshot_image::ERowOrder::BOTTOM_UP));
+	EXPECT_EQ(vOutput, (std::vector<uint8_t>{9, 10, 11, 0, 5, 6, 7, 8, 1, 2, 3, 4, 33, 33, 33, 33}));
 }

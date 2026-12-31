@@ -205,3 +205,19 @@ TEST(QmItemTrailSamples, RejectionEndsAnExtremeRangeImmediately)
 	});
 	EXPECT_EQ(Calls, 1);
 }
+
+TEST(QmItemPhase, GunAnimationContinuesAcrossSecondWhileSwitchBlinkRestarts)
+{
+	EXPECT_TRUE(SQmItemPhase::Resolve(25, 50).m_BlinkingPickup);
+	EXPECT_FALSE(SQmItemPhase::Resolve(26, 50).m_BlinkingPickup);
+	const auto Before = SQmItemPhase::Resolve(49, 50);
+	const auto After = SQmItemPhase::Resolve(50, 50);
+	EXPECT_FALSE(Before.m_BlinkingPickup);
+	EXPECT_TRUE(After.m_BlinkingPickup);
+	EXPECT_TRUE(After.m_BlinkingProj);
+	EXPECT_TRUE(After.m_BlinkingLight);
+	EXPECT_EQ(Before.m_GunStartTick, 49);
+	EXPECT_EQ(After.m_GunStartTick, 49);
+	EXPECT_EQ(SQmItemPhase::Resolve(55, 50).m_GunStartTick, 49);
+	EXPECT_EQ(SQmItemPhase::Resolve(56, 50).m_GunStartTick, 56);
+}

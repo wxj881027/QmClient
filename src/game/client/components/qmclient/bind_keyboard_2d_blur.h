@@ -3,12 +3,9 @@
 
 #include "bind_keyboard_2d.h"
 
-#include <engine/graphics.h>
-
-#include <game/client/QmUi/UiTokens.h>
+#include <engine/gfx/material_filter.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 namespace qm_bind_studio
@@ -16,61 +13,14 @@ namespace qm_bind_studio
 	// 键盘和鼠标先在画布上合成景深。浮窗随后单独采样，避免文字和连线被模糊。
 	class CKeyboard2DBlur
 	{
-		struct SRenderTargetScope
-		{
-			IGraphics &m_Graphics;
-			const CScreenRect &m_Screen;
-
-			~SRenderTargetScope()
-			{
-				m_Graphics.EndRenderTarget();
-				m_Graphics.MapScreen(m_Screen);
-			}
-		};
-
-		IGraphics::CRenderTargetHandle m_Supersampled;
-		IGraphics::CRenderTargetHandle m_Sharp;
-		IGraphics::CRenderTargetHandle m_Blurred;
-		std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS> m_aScratch{};
-		int m_Width = 0;
-		int m_Height = 0;
-		uint32_t m_Version = 0;
-
-		bool Prepare(IGraphics &Graphics, int Width, int Height)
-		{
-			if(!Graphics.IsRenderTargetGaussianBlurSupported() || Width <= 0 || Height <= 0)
-				return false;
-			const uint32_t Version = Graphics.GraphicsResourcesResetVersion();
-			if(m_Width != Width || m_Height != Height || m_Version != Version)
-			{
-				Release(&Graphics);
-				m_Version = Version;
-				m_Width = Width;
-				m_Height = Height;
-				m_Sharp = Graphics.CreateRenderTarget(Width, Height);
-				m_aScratch[0] = Graphics.CreateRenderTarget(Width, Height);
-				m_Blurred = Graphics.CreateRenderTarget(Width, Height);
-				// 最后申请高分辨率目标，资源不足时仍可沿用单倍清晰层与景深。
-				if(m_Sharp.IsValid() && m_aScratch[0].IsValid() && m_Blurred.IsValid())
-					m_Supersampled = Graphics.CreateRenderTarget(Width * 2, Height * 2);
-			}
-			return m_Sharp.IsValid() && m_aScratch[0].IsValid() && m_Blurred.IsValid();
-		}
+		material::CFilterTarget m_Supersampled;
+		material::CBlurFilter m_Filter;
 
 	public:
 		void Release(IGraphics *pGraphics)
 		{
-			if(pGraphics && m_Version == pGraphics->GraphicsResourcesResetVersion())
-			{
-				for(auto *pTarget : {&m_Supersampled, &m_Sharp, &m_Blurred, m_aScratch.data()})
-					if(pTarget->IsValid())
-						pGraphics->DestroyRenderTarget(pTarget);
-			}
-			m_Supersampled.Invalidate();
-			m_Sharp.Invalidate();
-			m_Blurred.Invalidate();
-			m_aScratch[0].Invalidate();
-			m_Width = m_Height = 0;
+			m_Supersampled.Release(pGraphics);
+			m_Filter.Release(pGraphics);
 		}
 
 		template<typename F>
@@ -85,41 +35,43 @@ namespace qm_bind_studio
 			const float Scale = std::min({DisplayScale, 1920.0f / Canvas.w, 1280.0f / Canvas.h});
 			const int Width = static_cast<int>(std::round(Canvas.w * Scale));
 			const int Height = static_cast<int>(std::round(Canvas.h * Scale));
-			if(!Prepare(Graphics, Width, Height))
+			if(!Graphics.IsRenderTargetGaussianBlurSupported() || Width <= 0 || Height <= 0)
 				return false;
-			const auto RenderInto = [&](IGraphics::CRenderTargetHandle Target, auto &&Draw) {
-				if(!Graphics.BeginRenderTarget(Target, ui_token::color::COLOR_TRANSPARENT))
-					return false;
-				SRenderTargetScope Restore{Graphics, Screen};
-				Graphics.MapScreen(Canvas.x, Canvas.y, Canvas.x + Canvas.w, Canvas.y + Canvas.h);
-				Draw();
-				return true;
-			};
+			const ivec2 Size(Width, Height);
+			const CScreenRect Projection(Canvas.x, Canvas.y, Canvas.w, Canvas.h);
+			if(m_Supersampled.Allocated() && m_Supersampled.Extent() != Size * 2)
+				m_Supersampled.Release(&Graphics);
 			IGraphics::SRenderTargetDrawParams Draw;
 			Draw.m_NativeTextureCoordinates = true;
 			Draw.m_X = Canvas.x;
 			Draw.m_Y = Canvas.y;
 			Draw.m_W = Canvas.w;
 			Draw.m_H = Canvas.h;
-			const bool HighRes = m_Supersampled.IsValid() && RenderInto(m_Supersampled, DrawKeyboard);
-			if(HighRes)
-			{
-				// 直接复制 RGBA，透明区域不能在缩小这一步重复混合。
-				auto Copy = Draw;
-				Copy.m_Opaque = true;
-				if(!RenderInto(m_Sharp, [&] { Graphics.DrawRenderTarget(m_Supersampled, Copy); }))
-					return false;
-			}
-			else if(!RenderInto(m_Sharp, DrawKeyboard))
-				return false;
-
 			IGraphics::SGaussianBlurParams Params;
 			Params.m_Sigma = std::clamp(Sigma * Scale, 0.35f, 4.5f);
 			Params.m_Radius = std::min(IGraphics::GAUSSIAN_BLUR_MAX_RADIUS, static_cast<int>(std::ceil(Params.m_Sigma * 3.0f)));
-			if(!Graphics.GaussianBlurRenderTarget(m_Sharp, m_aScratch, m_Blurred, Params))
+			IGraphics::CRenderTargetHandle FocusImage;
+			// 先备齐景深必需的附件，再申请可选的双倍分辨率层。失败时仍绘制单倍清晰层。
+			const bool Ready = m_Filter.Execute(Graphics, Size, Size, material::CBlurFilter::ESource::PRESERVE, Params, [&](IGraphics::CRenderTargetHandle Sharp) {
+				FocusImage = Sharp;
+				const auto Large = m_Supersampled.Ensure(Graphics, Size * 2);
+				if(!Large.IsValid() || !material::DrawToTarget(Graphics, Large, Screen, Projection, DrawKeyboard))
+				{
+					// 绘制中途重建设备时，单倍清晰层也已失效，不能向新设备提交旧编号。
+					if(Large.IsValid() && !m_Supersampled.Get(Graphics).IsValid())
+						return false;
+					return material::DrawToTarget(Graphics, Sharp, Screen, Projection, DrawKeyboard);
+				}
+				if(DisplayScale > Scale)
+					FocusImage = Large;
+				// 直接复制 RGBA，透明区域不能在缩小这一步重复混合。
+				auto Copy = Draw;
+				Copy.m_Opaque = true;
+				return material::DrawToTarget(Graphics, Sharp, Screen, Projection, [&] { Graphics.DrawRenderTarget(Large, Copy); });
+			});
+			if(!Ready)
 				return false;
-
-			Graphics.DrawRenderTarget(m_Blurred, Draw);
+			Graphics.DrawRenderTarget(m_Filter.Output(Graphics), Draw);
 
 			// 羽化从清晰区的外边界开始。靠近画布边缘时保留完整轮廓，由画布的裁剪区
 			// 切掉超出的部分，不能把取样范围压回画布，否则两张图的键帽会错位。
@@ -134,7 +86,7 @@ namespace qm_bind_studio
 			Draw.SetTextureCoordinates((Outer.x - Canvas.x) / Canvas.w, (Outer.y - Canvas.y) / Canvas.h,
 				(Outer.x + Outer.w - Canvas.x) / Canvas.w, (Outer.y + Outer.h - Canvas.y) / Canvas.h);
 			// 高分屏的焦点区域直接取高分辨率层，不再把模糊层的尺寸上限放大回屏幕。
-			Graphics.DrawRenderTarget(HighRes && DisplayScale > Scale ? m_Supersampled : m_Sharp, Draw);
+			Graphics.DrawRenderTarget(FocusImage, Draw);
 			return true;
 		}
 	};

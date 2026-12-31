@@ -85,6 +85,8 @@ struct SGfxWarningContainer
 
 class CCommandProcessorFragment_GLBase
 {
+	bool m_FramePresented = false;
+
 protected:
 	SGfxErrorContainer m_Error;
 	SGfxWarningContainer m_Warning;
@@ -100,7 +102,12 @@ public:
 	virtual ~CCommandProcessorFragment_GLBase() = default;
 	virtual ERunCommandReturnTypes RunCommand(const CCommandBuffer::SCommand *pBaseCommand) = 0;
 
-	virtual void StartCommands(size_t CommandCount, size_t EstimatedRenderCallCount) {}
+	// 按执行批次收集真正提交呈现的窗口帧。截图也可能完成呈现，暂停时的交换命令则可能只上传资源。
+	void ResetFramePresentation() noexcept { m_FramePresented = false; }
+	void MarkFramePresented() noexcept { m_FramePresented = true; }
+	bool FramePresented() const noexcept { return m_FramePresented; }
+
+	virtual void StartCommands(const CCommandBuffer &Buffer) {}
 	virtual void EndCommands() {}
 	// CPU 消费者结束后取消跨缓冲保留的读回；不能继续等待已跳过的命令。
 	virtual void AbortReadbacks() noexcept {}
@@ -163,6 +170,7 @@ public:
 		uint32_t m_Height;
 
 		class IStorage *m_pStorage;
+		CRenderTargetWriteState *m_pRenderTargetWrites = nullptr;
 		std::atomic<uint64_t> *m_pTextureMemoryUsage;
 		std::atomic<uint64_t> *m_pBufferMemoryUsage;
 		std::atomic<uint64_t> *m_pStreamMemoryUsage;

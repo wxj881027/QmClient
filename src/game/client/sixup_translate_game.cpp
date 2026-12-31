@@ -108,6 +108,8 @@ void CGameClient::ApplySkin7InfoFromGameMsg(const T *pMsg, int ClientId, int Con
 		SixupData.m_aSkinPartColors[Part] = pMsg->m_aSkinPartColors[Part];
 	}
 	m_Skins7.ValidateSkinParts(apSkinPartsPtr, SixupData.m_aUseCustomColors, SixupData.m_aSkinPartColors, GameFlags);
+	m_aClients[ClientId].m_SkinBinding.Invalidate();
+	m_PlayerDirectory.InvalidateProfile(ClientId);
 }
 
 void CGameClient::ApplySkin7InfoFromSnapObj(const protocol7::CNetObj_De_ClientInfo *pObj, int ClientId, int GameFlags)
@@ -240,7 +242,11 @@ void *CGameClient::TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn)
 
 		if(Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		{
-			m_aClients[pMsg7->m_ClientId].m_Team = pMsg7->m_Team;
+			if(m_aClients[pMsg7->m_ClientId].m_Team != pMsg7->m_Team)
+			{
+				m_aClients[pMsg7->m_ClientId].m_Team = pMsg7->m_Team;
+				m_Scene.InvalidatePlayerSides();
+			}
 			m_pClient->m_TranslationContext.m_aClients[pMsg7->m_ClientId].m_Team = pMsg7->m_Team;
 			if(m_aClients[pMsg7->m_ClientId].m_Active)
 				m_aClients[pMsg7->m_ClientId].UpdateRenderInfo();
@@ -519,7 +525,7 @@ void *CGameClient::TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn)
 		}
 		CTranslationContext::CClientData &Client = m_pClient->m_TranslationContext.m_aClients[pMsg7->m_ClientId];
 		const std::string DepartedName = Client.m_aName;
-		Client.Reset();
+		m_pClient->m_TranslationContext.DropClient(pMsg7->m_ClientId);
 
 		if(Conn != g_Config.m_ClDummy)
 			return nullptr;

@@ -11,14 +11,21 @@
 #include <base/system.h>
 #include <base/vmath.h>
 
+#include <engine/gfx/material_projection.h>
+#include <engine/gfx/text_texture_upload.h>
+
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <new>
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 // 命令区只复制这两个字段；接收方在像素释放后归还自有上下文。
@@ -83,8 +90,8 @@ struct SQuadRenderInfo
 	ColorRGBA m_Color;
 	vec2 m_Offsets;
 	float m_Rotation;
-	// allows easier upload for uniform buffers because of the alignment requirements
-	float m_Padding;
+	// 三个后端均直接上传两个四分量向量，未使用的末分量也有确定值。
+	float m_Padding = 0.f;
 };
 
 class CGraphicTile
@@ -143,12 +150,62 @@ typedef ColorRGBA GL_SColorf;
 //use normalized color values
 typedef vector4_base<unsigned char> GL_SColor;
 
+struct STextCharQuadVertex
+{
+	STextCharQuadVertex()
+	{
+		m_Color.r = m_Color.g = m_Color.b = m_Color.a = 255;
+	}
+	float m_X, m_Y;
+	// 图集可以扩容，坐标保留原始像素值。
+	float m_U, m_V;
+	GL_SColor m_Color;
+};
+
+struct STextCharQuad
+{
+	STextCharQuadVertex m_aVertices[4];
+};
+
+// 动态文字渐变的一批字形共用细分数。首向量是列数、行数、每字占用的字数和字形数。
+// 每字先放 X/U 与 Y/V 两轴的浮点位模式，再按行放每个网格点的 RGBA8，末尾对齐至四字。
+struct STextGridView
+{
+	static constexpr unsigned MAX_DIVISIONS = 8;
+	static constexpr unsigned MAX_VECTORS = 384;
+	static constexpr unsigned GlyphWords(unsigned Columns, unsigned Rows)
+	{
+		return (2 * (Columns + Rows + 2) + (Columns + 1) * (Rows + 1) + 3) & ~3u;
+	}
+
+	std::span<const uint32_t> m_Words;
+	unsigned Columns() const { return m_Words[0]; }
+	unsigned Rows() const { return m_Words[1]; }
+	unsigned Count() const { return m_Words[3]; }
+	unsigned IndexCount() const { return Columns() * Rows() * 6; }
+	bool Valid(unsigned Capacity) const
+	{
+		return m_Words.size() >= 4 && m_Words.size() <= 4 * std::min(Capacity, MAX_VECTORS) &&
+		       Columns() > 0 && Columns() <= MAX_DIVISIONS && Rows() > 0 && Rows() <= MAX_DIVISIONS &&
+		       m_Words[2] == GlyphWords(Columns(), Rows()) && Count() > 0 && Count() <= MAX_VECTORS &&
+		       m_Words.size() == 4 + m_Words[2] * Count();
+	}
+};
+
 struct GL_SVertex
 {
 	GL_SPoint m_Pos;
 	GL_STexCoord m_Tex;
 	GL_SColor m_Color;
 };
+
+// 无贴图图元保持原始坐标精度和 RGBA8 四角颜色，不传输未采样的 UV。
+struct GL_SSolidVertex
+{
+	GL_SPoint m_Pos;
+	GL_SColor m_Color;
+};
+static_assert(sizeof(GL_SSolidVertex) == 12);
 
 struct GL_SVertexTex3D
 {
@@ -584,6 +641,8 @@ public:
 		TEXLOAD_TO_2D_ARRAY_TEXTURE = 1 << 1,
 		TEXLOAD_NO_2D_TEXTURE = 1 << 2,
 		TEXLOAD_NO_MIPMAPS = 1 << 3,
+		// 只读二维材质遮罩。R 表示白色与透明度，RA 表示灰度与透明度，禁止用 RGBA 局部更新。
+		TEXLOAD_MASK = 1 << 4,
 	};
 
 	class CTextureHandle
@@ -622,9 +681,56 @@ public:
 		float m_RingEndAngle = 0.0f;
 	};
 
-	// 实体层的批量程序化填充。顶点沿用 GL_SVertex：
-	// m_Tex.xy 是格内 0..1 坐标，m_Tex.z 是打包后的类别/圆角/方向位，
-	// m_Color 是该格最终填充色。整层只提交一条命令，避免逐格 draw call。
+	// 轴对齐的实体矩形只传两条对角坐标。类型、圆角、方向和边界掩码按字节原样交给着色器。
+	struct SProceduralEntityInstance
+	{
+		vec2 m_Min;
+		vec2 m_Max;
+		GL_SColor m_Material;
+	};
+	static_assert(sizeof(SProceduralEntityInstance) == 20);
+
+	// 主视图和小窗可共用同一份只读几何。每次发布获得独立编号，内存地址复用时不会误中旧数据。
+	class CProceduralEntitySurface
+	{
+		friend class CCommandBuffer;
+		std::shared_ptr<std::vector<SProceduralEntityInstance>> m_pInstances;
+		uint64_t m_Key = 0;
+
+	public:
+		void Publish(std::vector<SProceduralEntityInstance> &vInstances)
+		{
+			if(m_pInstances || vInstances.empty())
+				return;
+			try
+			{
+				m_pInstances = std::make_shared<std::vector<SProceduralEntityInstance>>(std::move(vInstances));
+			}
+			catch(const std::bad_alloc &)
+			{
+				// 容量不足时保留原数组，调用方仍可逐批提交。
+				return;
+			}
+			static std::atomic<uint64_t> s_Next{1};
+			m_Key = s_Next.fetch_add(1, std::memory_order_relaxed);
+		}
+
+		void Recycle(std::vector<SProceduralEntityInstance> &vInstances)
+		{
+			// 只有命令缓冲已经放手时才能复用容量，未归还的几何由最后一条命令释放。
+			if(m_pInstances.use_count() == 1)
+				vInstances.swap(*m_pInstances);
+			m_pInstances.reset();
+			m_Key = 0;
+		}
+
+		std::span<const SProceduralEntityInstance> Instances() const
+		{
+			return m_pInstances ? std::span<const SProceduralEntityInstance>(*m_pInstances) : std::span<const SProceduralEntityInstance>();
+		}
+		uint64_t Key() const { return m_pInstances ? m_Key : 0; }
+	};
+
 	struct SProceduralEntityBatchParams
 	{
 		// x = 游戏时间（秒），y = 屏幕缩放，z = 动效等级，w = 噪点强度
@@ -643,16 +749,16 @@ public:
 	{
 		friend class IGraphics;
 		int m_Id;
+		uint32_t m_Generation;
 
 	public:
 		CRenderTargetHandle() :
-			m_Id(-1)
-		{
-		}
-
+			m_Id(-1), m_Generation(0) {}
 		bool IsValid() const { return Id() >= 0; }
 		int Id() const { return m_Id; }
-		void Invalidate() { m_Id = -1; }
+		uint32_t Generation() const { return m_Generation; }
+		void Invalidate() { *this = {}; }
+		bool operator==(const CRenderTargetHandle &) const = default;
 	};
 
 	enum class ERenderTargetReadbackState
@@ -822,6 +928,9 @@ public:
 	virtual void TextureSet(CTextureHandle Texture) = 0;
 	void TextureClear() { TextureSet(CTextureHandle()); }
 
+	// 只用于需要跨帧保留的离屏内容。录制写入前取值，复用前比较，0 表示暂停。
+	// 写入被跳过后代次改变，但设备、目标句柄与已上传资源仍然有效。
+	virtual uint64_t RenderTargetWriteRevision() const { return 1; }
 	virtual bool IsRenderTargetSupported() const = 0;
 	virtual bool IsRenderTargetGaussianBlurSupported() const = 0;
 	virtual bool IsBackbufferCaptureSupported() const = 0;
@@ -833,6 +942,9 @@ public:
 	virtual int MultiSamplingCount() const { return 0; }
 	virtual const char *RenderTargetSupportReason() const = 0;
 	virtual CRenderTargetHandle CreateRenderTarget(int Width, int Height) = 0;
+	virtual bool IsRenderTargetHandleAllocated(CRenderTargetHandle Target) const { return Target.IsValid(); }
+	// 只用作 GaussianBlurRenderTarget 的临时层。调用前后都不能依赖其像素内容。
+	virtual CRenderTargetHandle CreateBlurIntermediate(int Width, int Height) { return CreateRenderTarget(Width, Height); }
 	// 默认退回单采样，旧后端与测试 fake 不需要感知多采样目标。
 	virtual CRenderTargetHandle CreateRenderTarget(int Width, int Height, int SampleCount)
 	{
@@ -897,26 +1009,12 @@ public:
 			return 1.0f - std::clamp(m_TopShade, 0.0f, 1.0f) * (1.0f - std::clamp(LocalY, 0.0f, 1.0f));
 		}
 
-		vec2 ProjectPoint(vec2 Point) const
+		material::CProjection Projection() const
 		{
-			if(m_TopPinch > 0.0f && m_H > 0.0f)
-			{
-				const float FromBottom = std::clamp(1.0f - (Point.y - m_Y) / m_H, 0.0f, 1.0f);
-				Point.x = mix(Point.x, m_X + m_W * 0.5f, FromBottom * FromBottom * std::clamp(m_TopPinch, 0.0f, 0.85f));
-			}
-			if((m_TiltX == 0.0f && m_TiltY == 0.0f) || m_W <= 0.0f || m_H <= 0.0f)
-				return Point;
-			const float TiltX = std::clamp(m_TiltX, -0.25f, 0.25f);
-			const float TiltY = std::clamp(m_TiltY, -0.25f, 0.25f);
-			const vec2 Center(m_X + m_W * 0.5f, m_Y + m_H * 0.5f);
-			const vec2 Local = Point - Center;
-			const float Z = Local.y * std::sin(TiltX);
-			const float RotatedX = Local.x * std::cos(TiltY) + Z * std::sin(TiltY);
-			const float RotatedY = Local.y * std::cos(TiltX);
-			const float Depth = -Local.x * std::sin(TiltY) + Z * std::cos(TiltY);
-			const float Distance = std::max(m_W, m_H) * 2.5f;
-			return Center + vec2(RotatedX, RotatedY) * (Distance / (Distance + Depth));
+			return {{m_X, m_Y}, {m_W, m_H}, m_TopPinch, m_TiltX, m_TiltY};
 		}
+
+		vec2 ProjectPoint(vec2 Point) const { return Projection().Apply(Point); }
 
 		// 自定义 UV 范围必须走这个入口登记，原生方向才能只翻 V 而不覆盖裁切。
 		void SetTextureCoordinates(float U0, float V0, float U1, float V1)
@@ -964,6 +1062,9 @@ public:
 	// 三个中间目标必须使用相同的较小尺寸。操作依次执行降采样、模糊和升采样。
 	virtual bool DualBlurRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Downsample, CRenderTargetHandle DownsampleTemporary, CRenderTargetHandle DownsampleBlurred, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) = 0;
 	virtual CRenderTargetReadbackHandle BeginRenderTargetReadback(CRenderTargetHandle Target) = 0;
+	// 分帧消费者可与本帧后续绘制一同提交，无需立刻唤醒图形线程。
+	// Extent 从左上角计量，零向量表示全图。只支持整图的后端可返回包含所需区域的整图。
+	virtual CRenderTargetReadbackHandle QueueRenderTargetReadback(CRenderTargetHandle Target, ivec2 Extent = ivec2(0, 0)) { return BeginRenderTargetReadback(Target); }
 	virtual ERenderTargetReadbackState PollRenderTargetReadback(CRenderTargetReadbackHandle Handle) = 0;
 	// 后端若把读回延迟到后续命令（例如 OpenGL PBO），主线程在轮询若干帧仍
 	// PENDING 后调用此入口结算；返回 false 表示 Flush 命令未能入队，调用方
@@ -978,8 +1079,11 @@ public:
 	virtual bool LoadTextTextures(size_t Width, size_t Height, CTextureHandle &TextTexture, CTextureHandle &TextOutlineTexture, uint8_t *pTextData, uint8_t *pTextOutlineData) = 0;
 	virtual bool UnloadTextTextures(CTextureHandle &TextTexture, CTextureHandle &TextOutlineTexture) = 0;
 	// moved 模式始终接管 malloc 缓冲，包含拒绝和异常；成功仅表示前端命令已接收。
-	virtual bool UpdateTextTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer) = 0;
+	virtual bool UpdateTextTexture(CTextureHandle TextureId, CTextTextureUpload Upload) = 0;
 	virtual bool UpdateTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer) = 0;
+	// 借用只读 RGBA 像素。接管成功时清空归还凭据，在复制完成或取消后归还一次。
+	// 返回 false 保留凭据和像素，允许调用方回退到普通更新。
+	virtual bool TryUpdateTextureBorrowed(CTextureHandle, int, int, size_t, size_t, std::span<const uint8_t>, SGraphicsUploadRelease &) { return false; }
 
 	virtual CTextureHandle LoadSpriteTexture(const CImageInfo &FromImageInfo, const std::optional<CImageInfo> &FallbackImageInfo, const struct CDataSprite *pSprite) = 0;
 
@@ -992,8 +1096,34 @@ public:
 	// specific render functions
 	virtual void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset) = 0;
 	virtual void RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum) = 0;
+	// 可见区中的连续地砖需要边框着色器的重复采样和梯度，世界坐标保持不变。
+	// 支持范围表的后端直接消费整层。其他实现仍可沿用单区间绘制。
+	virtual void RenderRepeatedTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char *const *ppOffsets, const unsigned *pCounts, size_t Count)
+	{
+		for(size_t i = 0; i < Count; ++i)
+			RenderBorderTiles(BufferContainerIndex, Color, ppOffsets[i], vec2(0.0f, 0.0f), vec2(1.0f, 1.0f), pCounts[i] / 6);
+	}
 	virtual void RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped = false) = 0;
 	// 保留完整纹理句柄，前端校验代数后才生成后端编号命令。
+	struct STextOutlineLayer
+	{
+		vec2 m_Offset;
+		ColorRGBA m_Color;
+	};
+	struct STextBody
+	{
+		vec2 m_Offset;
+		ColorRGBA m_TextColor;
+		ColorRGBA m_OutlineColor;
+	};
+	static constexpr unsigned MAX_TEXT_OUTLINES = 64;
+	virtual bool SupportsTextStream() const { return false; }
+	virtual bool RenderTextStream(std::span<const STextCharQuad> Quads, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &TextColor, const ColorRGBA &OutlineColor) { return false; }
+	virtual unsigned TextGridVectors() const { return 0; }
+	virtual void RenderTextGrid(STextGridView Grid, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &Tint) {}
+	virtual bool SupportsTextOutlines() const { return false; }
+	virtual bool RenderTextLayers(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, std::span<const STextOutlineLayer> Layers, const STextBody &Body) { return false; }
+
 	virtual void RenderText(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) = 0;
 	// Render a media-island SDF quad in a supported programmable backend.
 	// Callers use a geometry approximation when HasMediaIslandSdf() is false.
@@ -1005,7 +1135,11 @@ public:
 	// 绘制不依赖图集的解析环形扇区。
 	virtual void RenderProceduralRing(const SProceduralRingParams &Params) = 0;
 	// 批量提交实体层程序化填充；四个顶点描述一格，m_Tex.z 携带打包位。
-	virtual void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) = 0;
+	virtual void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances) = 0;
+	virtual void RenderProceduralEntitySurface(const SProceduralEntityBatchParams &Params, const CProceduralEntitySurface &Surface)
+	{
+		RenderProceduralEntityBatch(Params, Surface.Instances());
+	}
 	// 诊断专用：命令流内 GPU 区标记（仅 Vulkan+Tracy 构建有后端实现，其余后端空转）。
 	virtual void TracyGpuMarker(const char *pName, bool Begin) {}
 
@@ -1162,6 +1296,31 @@ public:
 	virtual void LinesBegin() = 0;
 	virtual void LinesEnd() = 0;
 	virtual void LinesDraw(const CLineItem *pArray, size_t Num) = 0;
+	// 无贴图线框。先按给定顺序画边，再按顶点顺序画横、竖标记。
+	virtual void LinesDrawSolid(std::span<const vec2> Points, std::span<const std::array<int, 2>> Edges, float PointRadius)
+	{
+		std::array<CLineItem, 128> aLines;
+		size_t Count = 0;
+		const auto Add = [&](vec2 A, vec2 B) {
+			aLines[Count++] = CLineItem(A, B);
+			if(Count == aLines.size())
+			{
+				LinesDraw(aLines.data(), Count);
+				Count = 0;
+			}
+		};
+		for(const auto &Edge : Edges)
+			if(static_cast<size_t>(Edge[0]) < Points.size() && static_cast<size_t>(Edge[1]) < Points.size())
+				Add(Points[Edge[0]], Points[Edge[1]]);
+		if(PointRadius > 0)
+			for(const auto &Point : Points)
+			{
+				Add(Point - vec2(PointRadius, 0), Point + vec2(PointRadius, 0));
+				Add(Point - vec2(0, PointRadius), Point + vec2(0, PointRadius));
+			}
+		if(Count)
+			LinesDraw(aLines.data(), Count);
+	}
 
 	class CLineItemBatch
 	{
@@ -1229,12 +1388,228 @@ public:
 		float m_Rotation;
 	};
 
+	// 连续相同的纹理和颜色只记一次。接收方按原顺序消费完整的段，返回已经提交的段数。
+	struct SUnitSpriteRun
+	{
+		CTextureHandle m_Texture;
+		GL_SColor m_Color;
+		unsigned m_Count;
+	};
+	virtual size_t TryRenderUnitSprites(std::span<const SRenderSpriteInfo> Sprites, std::span<const SUnitSpriteRun> Runs) { return 0; }
+
+	// 旋转、平移、缩放与独立颜色组成一个有序的实例，直接匹配 GPU 的两个 vec4。
+	struct SColoredSprite
+	{
+		SRenderSpriteInfo m_Sprite;
+		ColorRGBA m_Color;
+	};
+	static constexpr int MAX_COLORED_SPRITES = 256;
+	virtual bool IsColoredSpriteBufferingEnabled() const { return false; }
+	virtual void RenderQuadContainerAsColoredSprites(int ContainerIndex, int QuadOffset, int DrawCount, const SColoredSprite *pSprites) {}
+	// 复用同一容器的几何，按给定顺序绘制不同贴图，不能按颜色或贴图重排。
+	struct SSpriteLayer
+	{
+		CTextureHandle m_Texture;
+		int m_QuadOffset;
+		vec2 m_Position;
+		vec2 m_Scale;
+		ColorRGBA m_Color;
+		float m_Rotation;
+		bool m_InheritStyle = false;
+	};
+	// 图集矩形先确定尺寸再旋转，和容器中先旋转再做非等比缩放的精灵不同。
+	struct SSpriteRect
+	{
+		CTextureHandle m_Texture;
+		vec2 m_Position;
+		vec2 m_Size;
+		ColorRGBA m_Color;
+		float m_Rotation;
+		vec4 m_Uv = vec4(0.f, 0.f, 1.f, 1.f);
+		bool m_TopLeft = false;
+	};
+
+	virtual void RenderSpriteRects(std::span<const SSpriteRect> Rects)
+	{
+		for(const auto &Rect : Rects)
+		{
+			TextureSet(Rect.m_Texture);
+			QuadsBegin();
+			QuadsSetRotation(Rect.m_Rotation);
+			SetColor(Rect.m_Color);
+			QuadsSetSubset(Rect.m_Uv.x, Rect.m_Uv.y, Rect.m_Uv.z, Rect.m_Uv.w);
+			CQuadItem Item(Rect.m_Position, Rect.m_Size);
+			if(Rect.m_TopLeft)
+				QuadsDrawTL(&Item, 1);
+			else
+				QuadsDraw(&Item, 1);
+			QuadsEnd();
+		}
+	}
+
+	virtual void RenderSpriteLayers(int ContainerIndex, std::span<const SSpriteLayer> Layers)
+	{
+		for(const auto &Layer : Layers)
+		{
+			if(!Layer.m_InheritStyle)
+			{
+				QuadsSetRotation(Layer.m_Rotation);
+				SetColor(Layer.m_Color);
+			}
+			TextureSet(Layer.m_Texture);
+			RenderQuadContainerAsSprite(ContainerIndex, Layer.m_QuadOffset, Layer.m_Position.x, Layer.m_Position.y, Layer.m_Scale.x, Layer.m_Scale.y);
+		}
+	}
 	virtual void RenderQuadContainerAsSpriteMultiple(int ContainerIndex, int QuadOffset, int DrawCount, SRenderSpriteInfo *pRenderInfo) = 0;
 
 	virtual void QuadsDrawFreeform(const CFreeformItem *pArray, int Num) = 0;
 	// 每组沿轮廓依次给出四个完整顶点。颜色和纹理坐标随顶点提交，保留当前绘制状态。
 	using TQuadVertices = std::array<GL_SVertex, 4>;
 	virtual void QuadsDrawVertices(std::span<const TQuadVertices> Quads) = 0;
+
+	// 无贴图三角形在局部坐标中准备，提交时只做平移；批次内保留顶点与图层顺序。
+	using TSolidTriangle = std::array<GL_SSolidVertex, 3>;
+	struct SSolidTriangleList
+	{
+		std::span<const TSolidTriangle> m_Triangles;
+		vec2 m_Origin;
+	};
+	virtual void TrianglesDrawSolid(std::span<const SSolidTriangleList> Lists) = 0;
+
+	using TSolidQuad = std::array<GL_SSolidVertex, 4>;
+	// 在无贴图的 QuadsBegin/End 内即时提交。旧设备和 HUD 测量沿用完整顶点。
+	virtual void QuadsDrawSolid(std::span<const TSolidQuad> Quads)
+	{
+		std::array<TQuadVertices, 48> aExpanded;
+		const vec2 aTex[] = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
+		while(!Quads.empty())
+		{
+			const size_t Count = std::min(Quads.size(), aExpanded.size());
+			for(size_t i = 0; i < Count; ++i)
+				for(size_t j = 0; j < 4; ++j)
+					aExpanded[i][j] = {Quads[i][j].m_Pos, aTex[j], Quads[i][j].m_Color};
+			QuadsDrawVertices({aExpanded.data(), Count});
+			Quads = Quads.subspan(Count);
+		}
+	}
+	// 颜色按行给出，局部两条轴可独立缩放、旋转、翻转和错切。纹理及混合状态继承当前四边形批次。
+	// 采样表只描述顶点取色。共享同一行或同一列时仍保留原网格、纹理坐标和三角形顺序。
+	struct SMaterialSamples
+	{
+		enum class ELayout : unsigned char
+		{
+			GRID,
+			COLUMNS,
+			ROWS,
+			SOLID,
+		};
+		unsigned m_Divisions = 0;
+		std::span<const ColorRGBA> m_Colors;
+		ELayout m_Layout = ELayout::GRID;
+
+		static constexpr unsigned Count(unsigned N, ELayout Layout)
+		{
+			switch(Layout)
+			{
+			case ELayout::GRID: return (N + 1) * (N + 1);
+			case ELayout::COLUMNS:
+			case ELayout::ROWS: return N + 1;
+			case ELayout::SOLID: return 1;
+			}
+			return 0;
+		}
+
+		const ColorRGBA &At(unsigned X, unsigned Y) const
+		{
+			switch(m_Layout)
+			{
+			case ELayout::GRID: return m_Colors[Y * (m_Divisions + 1) + X];
+			case ELayout::COLUMNS: return m_Colors[X];
+			case ELayout::ROWS: return m_Colors[Y];
+			case ELayout::SOLID: return m_Colors[0];
+			}
+			return m_Colors[0];
+		}
+	};
+
+	struct SMaterialGrid
+	{
+		static constexpr unsigned MAX_DIVISIONS = 16;
+		vec2 m_Origin, m_X, m_Y;
+		float m_Alpha;
+		SMaterialSamples m_Samples;
+
+		bool Valid() const
+		{
+			const unsigned N = m_Samples.m_Divisions;
+			return N && N <= MAX_DIVISIONS && !m_Samples.m_Colors.empty() &&
+			       m_Samples.m_Colors.size() == SMaterialSamples::Count(N, m_Samples.m_Layout);
+		}
+	};
+
+	virtual void QuadsDrawMaterial(const SMaterialGrid &Grid)
+	{
+		if(!Grid.Valid())
+			return;
+		// 兼容后端保留同样的三角形对角线、逐顶点量化和透明顺序。相邻行共享顶点。
+		const unsigned N = Grid.m_Samples.m_Divisions;
+		std::array<TQuadVertices, SMaterialGrid::MAX_DIVISIONS> aRow;
+		std::array<GL_SVertex, SMaterialGrid::MAX_DIVISIONS + 1> aaPoints[2];
+		for(unsigned y = 0; y <= N; ++y)
+		{
+			auto &aCurrent = aaPoints[y % 2];
+			for(unsigned x = 0; x <= N; ++x)
+			{
+				const vec2 Uv(static_cast<float>(x) / N, static_cast<float>(y) / N);
+				const auto Color = Grid.m_Samples.At(x, y).WithMultipliedAlpha(Grid.m_Alpha);
+				aCurrent[x] = {Grid.m_Origin + Grid.m_X * Uv.x + Grid.m_Y * Uv.y, {Uv.x, Uv.y}, NormalizeColor(Color)};
+			}
+			if(y)
+			{
+				const auto &aPrevious = aaPoints[(y - 1) % 2];
+				for(unsigned x = 0; x < N; ++x)
+					aRow[x] = {aPrevious[x], aPrevious[x + 1], aCurrent[x + 1], aCurrent[x]};
+				QuadsDrawVertices({aRow.data(), N});
+			}
+		}
+	}
+	struct SMaterialTrail
+	{
+		vec2 m_Center, m_Size, m_Delta;
+		float m_Angle, m_Rotation, m_Alpha, m_Weight;
+		ColorRGBA m_Tint;
+		unsigned m_Steps;
+	};
+
+	// 一个运动实例按远到近的顺序混合全部样本。负高度表示沿精灵局部纵轴翻转。
+	virtual void QuadsDrawTrail(const SMaterialTrail &Trail)
+	{
+		DrawTrailSamples(Trail, false);
+	}
+
+protected:
+	void DrawTrailSamples(const SMaterialTrail &Trail, bool DiscardTransparent)
+	{
+		if(!Trail.m_Steps)
+			return;
+		const auto Color = Trail.m_Tint.WithAlpha(1.f);
+		const SMaterialSamples Tint{1, {&Color, 1}, SMaterialSamples::ELayout::SOLID};
+		for(unsigned i = Trail.m_Steps; i > 0; --i)
+		{
+			const float T = static_cast<float>(i) / (static_cast<float>(Trail.m_Steps) + 1.f);
+			const float Alpha = Trail.m_Tint.a * ((1.f - T) * Trail.m_Weight) * Trail.m_Alpha;
+			// 采用即时顶点的量化结果。跳过零覆盖样本时保留原分母、位移和衰减。
+			if(DiscardTransparent && NormalizeColor(Color.WithAlpha(Alpha)).a == 0)
+				continue;
+			const vec2 Center = Trail.m_Center - Trail.m_Delta * T;
+			const vec2 Axis = direction(Trail.m_Angle - Trail.m_Rotation * T);
+			const vec2 X = Axis * Trail.m_Size.x;
+			const vec2 Y = vec2(-Axis.y, Axis.x) * Trail.m_Size.y;
+			QuadsDrawMaterial({Center - (X + Y) * 0.5f, X, Y, Alpha, Tint});
+		}
+	}
+
+public:
 	virtual void QuadsText(float x, float y, float Size, const char *pText) = 0;
 
 	// sprites
@@ -1243,6 +1618,23 @@ public:
 		SPRITE_FLAG_FLIP_Y = 1,
 		SPRITE_FLAG_FLIP_X = 2,
 	};
+	// 与即时绘制共用半像素收边和翻转规则。模板仅用于避免图形接口依赖生成的数据头。
+	template<typename TSprite>
+	static vec4 SpriteUv(const TSprite &Sprite, int Flags = 0)
+	{
+		const int GridX = Sprite.m_pSet->m_Gridx;
+		const int GridY = Sprite.m_pSet->m_Gridy;
+		const float Dx = 0.5f / (GridX * 32);
+		const float Dy = 0.5f / (GridY * 32);
+		vec4 Uv(Sprite.m_X / static_cast<float>(GridX) + Dx, Sprite.m_Y / static_cast<float>(GridY) + Dy,
+			(Sprite.m_X + Sprite.m_W) / static_cast<float>(GridX) - Dx, (Sprite.m_Y + Sprite.m_H) / static_cast<float>(GridY) - Dy);
+		if(Flags & SPRITE_FLAG_FLIP_X)
+			std::swap(Uv.x, Uv.z);
+		if(Flags & SPRITE_FLAG_FLIP_Y)
+			std::swap(Uv.y, Uv.w);
+		return Uv;
+	}
+
 	virtual void SelectSprite(int Id, int Flags = 0) = 0;
 	virtual void SelectSprite7(int Id, int Flags = 0) = 0;
 
@@ -1322,6 +1714,9 @@ public:
 	 * The pointer must be valid until the next swap operation.
 	 */
 	virtual void ReadPixel(ivec2 Position, ColorRGBA *pColor) = 0;
+	// 延迟取色只用于允许保留上次颜色的显示效果。返回零时使用原有的同步接口。
+	virtual uint64_t RequestPixelSample(ivec2 Position) { return 0; }
+	virtual bool ReadPixelSample(uint64_t Ticket, ColorRGBA &Color) const { return false; }
 	// 回调同时给出落盘路径：界面用它显示「查看截图」，不靠猜文件名。
 	using FScreenshotCallback = std::function<void(CImageInfo &&, const char *pPath)>;
 	// 保存任务持有处理器的值快照；处理失败时不保存未按用户选择处理的图片。
@@ -1539,10 +1934,11 @@ protected:
 		return Tex;
 	}
 
-	CRenderTargetHandle CreateRenderTargetHandle(int Index)
+	CRenderTargetHandle CreateRenderTargetHandle(int Index, uint32_t Generation = 0)
 	{
 		CRenderTargetHandle Target;
 		Target.m_Id = Index;
+		Target.m_Generation = Generation;
 		return Target;
 	}
 

@@ -12,21 +12,20 @@
 
 namespace client_message
 {
-	// 源消息与输出缓冲独立；失败的输出不得进入录像或网络发送。
-	inline bool Repack(const CMsgPacker &Msg, CPacker &Packer, bool Sixup, const CUuidManager &Uuids, int Flags)
+	// 普通消息和直接组包的高频输入共用编号转换与头部编码。
+	inline bool PackHeader(CPacker &Packer, int Original, bool System, bool NoTranslate, bool Sixup, const CUuidManager &Uuids)
 	{
-		Packer.Reset();
-		if(Msg.Error() || Msg.m_MsgId < 0)
+		if(Original < 0)
 			return false;
-		int MsgId = Msg.m_MsgId;
-		if(Sixup && !Msg.m_NoTranslate)
+		int MsgId = Original;
+		if(Sixup && !NoTranslate)
 		{
-			if(Msg.m_System)
+			if(System)
 			{
 				MsgId = sixup_translation::OutgoingSystemMessageId(MsgId);
 				if(MsgId < 0)
 				{
-					log_error("net", "0.7 DROP send sys %d", Msg.m_MsgId);
+					log_error("net", "0.7 DROP send sys %d", Original);
 					return false;
 				}
 			}
@@ -39,22 +38,36 @@ namespace client_message
 			}
 		}
 
-		if(Msg.m_MsgId < OFFSET_UUID)
+		if(Original < OFFSET_UUID)
 		{
 			if(MsgId >= OFFSET_UUID)
 				return false;
-			Packer.AddInt((MsgId << 1) | (Msg.m_System ? 1 : 0));
+			Packer.AddInt((MsgId << 1) | (System ? 1 : 0));
 		}
 		else
 		{
-			if(!Uuids.IsValidId(Msg.m_MsgId))
+			if(!Uuids.IsValidId(Original))
 				return false;
-			Packer.AddInt(Msg.m_System ? 1 : 0);
-			if(!Uuids.PackUuid(Msg.m_MsgId, &Packer))
+			Packer.AddInt(System ? 1 : 0);
+			if(!Uuids.PackUuid(Original, &Packer))
 				return false;
 		}
-		Packer.AddRaw(Msg.Data(), Msg.Size());
+		return !Packer.Error();
+	}
+
+	inline bool ValidOutput(const CPacker &Packer, int Flags)
+	{
 		return !Packer.Error() && ((Flags & MSGFLAG_NOSEND) != 0 || Packer.Size() <= NET_MAX_CHUNK_SIZE);
+	}
+
+	// 源消息与输出缓冲独立，失败的输出不得进入录像或网络发送。
+	inline bool Repack(const CMsgPacker &Msg, CPacker &Packer, bool Sixup, const CUuidManager &Uuids, int Flags)
+	{
+		Packer.Reset();
+		if(Msg.Error() || !PackHeader(Packer, Msg.m_MsgId, Msg.m_System, Msg.m_NoTranslate, Sixup, Uuids))
+			return false;
+		Packer.AddRaw(Msg.Data(), Msg.Size());
+		return ValidOutput(Packer, Flags);
 	}
 }
 

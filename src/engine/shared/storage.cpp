@@ -4,6 +4,7 @@
 #include <base/log.h>
 #include <base/math.h>
 #include <base/system.h>
+#include <base/windows.h>
 
 #include <engine/client/updater.h>
 #include <engine/shared/linereader.h>
@@ -78,31 +79,46 @@ namespace
 			else
 				str_copy(m_aExecutablePath, pExecutablePath);
 
-			if(InitializationType != EInitializationType::CLIENT_PORTABLE)
+			const bool IsClient = InitializationType == EInitializationType::CLIENT ||
+					      InitializationType == EInitializationType::CLIENT_PORTABLE || InitializationType == EInitializationType::CLIENT_TEST;
+			// 客户端只在 AddPath 实际选择 $USERDIR 时才解析用户目录。
+			if(!IsClient)
 				FindUserDirectory();
 			FindDataDirectory(pExecutablePath, InitializationType == EInitializationType::CLIENT_PORTABLE);
 			FindCurrentDirectory();
 			FindBinaryDirectory(pExecutablePath);
 
-			const bool IsClient = InitializationType == EInitializationType::CLIENT ||
-					      InitializationType == EInitializationType::CLIENT_PORTABLE || InitializationType == EInitializationType::CLIENT_TEST;
 #if defined(CONF_FAMILY_WINDOWS)
 			if(IsClient)
 			{
-				// 显式存储配置优先；普通版和便携版只在未配置时使用各自默认目录。
-				const char *pTestRoot = std::getenv("QMCLIENT_TEST_STORAGE_ROOT");
+				const auto TestRoot = windows_getenv_utf8(L"QMCLIENT_TEST_STORAGE_ROOT");
+				if(!TestRoot)
+				{
+					log_error("storage", "Failed to read QMCLIENT_TEST_STORAGE_ROOT as UTF-8");
+					return false;
+				}
 				if(InitializationType == EInitializationType::CLIENT_TEST)
 				{
-					if(!pTestRoot || !AddPath(pTestRoot))
+					if(TestRoot->empty())
+					{
+						log_error("storage", "This isolated test client requires QMCLIENT_TEST_STORAGE_ROOT. Start it from the test runner or use a normal or portable client to play.");
 						return false;
+					}
+					// 隔离根是现存目录，不解释 storage.cfg 的占位符或相对路径。
+					if(!windows_is_absolute_path(*TestRoot) || !AddPath(TestRoot->c_str()))
+					{
+						log_error("storage", "QMCLIENT_TEST_STORAGE_ROOT must be an existing absolute directory");
+						return false;
+					}
 					AddPath("$DATADIR");
 				}
 				else
 				{
 					// 防止回归 runner 误用生产构建而污染真实用户存档。
-					if(InitializationType == EInitializationType::CLIENT && pTestRoot)
+					if(!TestRoot->empty())
 					{
-						log_error("storage", "isolated process tests require a QMCLIENT_TEST_STORAGE build");
+						log_error("storage", "isolated process tests require a QMCLIENT_TEST_STORAGE build (got %s)",
+							InitializationType == EInitializationType::CLIENT_PORTABLE ? "portable" : "normal");
 						return false;
 					}
 					if(!LoadPathsFromFile(pExecutablePath))
@@ -982,21 +998,34 @@ namespace
 			char *m_pBuffer;
 			int m_BufferSize;
 			std::set<std::string> *m_pEntries;
+			const std::function<bool()> *m_pCancelled = nullptr;
+			bool m_Stopped = false;
+
+			bool Stop()
+			{
+				if(!m_Stopped && m_pCancelled)
+					m_Stopped = (*m_pCancelled)();
+				return m_Stopped;
+			}
 		};
 
 		bool FindFileAt(int Type, SFindFileCallbackData &Data) const
 		{
+			if(Data.Stop())
+				return true;
 			char aPath[IO_MAX_PATH_LENGTH];
 			// Windows 枚举会追加 /*，必须在进入原生枚举前预留空间。
 			if(!GetPathChecked(Type, Data.m_pPath, aPath, sizeof(aPath) - 2))
 				return false;
 			fs_listdir(aPath, FindFileCallback, Type, &Data);
-			return Data.m_pBuffer != nullptr && Data.m_pBuffer[0] != '\0';
+			return Data.m_Stopped || (Data.m_pBuffer != nullptr && Data.m_pBuffer[0] != '\0');
 		}
 
 		static int FindFileCallback(const char *pName, int IsDir, int Type, void *pUser)
 		{
-			SFindFileCallbackData Data = *static_cast<SFindFileCallbackData *>(pUser);
+			auto &Data = *static_cast<SFindFileCallbackData *>(pUser);
+			if(Data.Stop())
+				return 1;
 			if(IsDir ? pName[0] == '.' : str_comp(pName, Data.m_pFilename) != 0)
 				return 0;
 
@@ -1007,8 +1036,12 @@ namespace
 			str_format(aPath, sizeof(aPath), "%s/%s", Data.m_pPath, pName);
 			if(IsDir)
 			{
+				// 递归期间共用取消状态。退回父目录后继续按原枚举顺序搜索。
+				const char *pParent = Data.m_pPath;
 				Data.m_pPath = aPath;
-				return Data.m_pStorage->FindFileAt(Type, Data);
+				const bool Stop = Data.m_pStorage->FindFileAt(Type, Data);
+				Data.m_pPath = pParent;
+				return Stop;
 			}
 
 			if(Data.m_pEntries != nullptr)
@@ -1040,11 +1073,11 @@ namespace
 			}
 		}
 
-		bool FindFile(const char *pFilename, const char *pPath, int Type, char *pBuffer, int BufferSize) override
+		bool FindFile(const char *pFilename, const char *pPath, int Type, char *pBuffer, int BufferSize, const std::function<bool()> &Cancelled) override
 		{
 			dbg_assert(BufferSize >= 1, "BufferSize invalid");
 			pBuffer[0] = '\0';
-			SFindFileCallbackData Data{this, pFilename, pPath, pBuffer, BufferSize, nullptr};
+			SFindFileCallbackData Data{this, pFilename, pPath, pBuffer, BufferSize, nullptr, Cancelled ? &Cancelled : nullptr};
 			FindFilesInternal(Type, Data);
 			return pBuffer[0] != '\0';
 		}

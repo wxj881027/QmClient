@@ -15,13 +15,16 @@
 
 #include <engine/client/backend/backend_base.h>
 #include <engine/client/backend/opengl/buffer_data.h>
-#include <engine/client/backend/opengl/render_target_create.h>
+#include <engine/client/backend/opengl/render_target_state.h>
+#include <engine/client/backend/render_target_geometry.h>
+#include <engine/client/backend/target_readback.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_defines.h>
 #include <engine/client/graphics_readback_completion.h>
 #include <engine/client/graphics_upload_data.h>
 #include <engine/graphics.h>
 
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -61,6 +64,16 @@ protected:
 		float m_ResizeHeight;
 	};
 	std::vector<CTexture> m_vTextures;
+
+	// 记录 GL 对象名，避免纹理表扩容时保留失效的元素地址。目标为 0 表示需要重新绑定。
+	struct SSampledTexture
+	{
+		TWGLuint m_Target = 0;
+		TWGLuint m_Texture = 0;
+		TWGLuint m_Sampler = 0;
+	};
+	std::array<SSampledTexture, CCommandBuffer::SCommand_RenderQuadContainerEx::MAX_TEXTURES> m_aSampledTextures{};
+	unsigned m_ActiveTextureUnit = 0;
 	std::atomic<uint64_t> *m_pTextureMemoryUsage = nullptr;
 	// OpenGL viewport 原点在 drawable 左下角，记录转换后的实际原点。
 	int m_ViewportX = 0;
@@ -68,22 +81,86 @@ protected:
 
 	using SOpenGLRenderTarget = opengl_render_target::STarget;
 	std::vector<SOpenGLRenderTarget> m_vRenderTargets;
-	TWGLint m_aRenderTargetPreviousViewport[4] = {0, 0, 0, 0};
-	TWGLint m_RenderTargetPreviousFramebuffer = 0;
-	float m_aRenderTargetPreviousClearColor[4] = {};
+	opengl_render_target::COffscreenState m_OffscreenState;
+	opengl_render_target::CResolveBudget m_ResolveBudget;
+	SOpenGLRenderTarget m_BackbufferResolve;
+	uint64_t m_ResourceFrame = 0;
+	void DestroyBackbufferCaptureResolveTarget();
+	opengl_render_target::SWindowState ReadWindowState();
+	static void RestoreFramebuffers(const opengl_render_target::SWindowState &Window);
 	bool m_RenderTargetActive = false;
+	render_target_geometry::SClipSpace m_TargetClipSpace;
+	// 旧版 GL 不创建滤镜程序，离屏入口也必须据此保留清空。
+	bool m_GaussianBlurProgramValid = false;
 	int m_ActiveRenderTargetId = -1;
 
-	// 渲染目标读回的 PBO 双缓冲：读回命令只把 glReadPixels 排进 PBO（DMA 异步），
-	// 像素在下一次读回或 Flush 命令时才 map 拷出并点亮完成信号——DMA 与下一帧
-	// 渲染重叠，消除每帧的同步读回点。同一时刻至多一笔在途读回（读回由主线程串行协调）。
-	TWGLuint m_aReadbackPbos[2] = {0, 0};
-	size_t m_aReadbackPboSizes[2] = {0, 0};
-	int m_ReadbackPboFlip = 0;
-	size_t m_ReadbackPboPendingSize = 0;
-	CGraphicsReadbackCompletion m_PendingReadback;
-	void FinishPendingReadbackPbo();
+	// 所有读回统一保存像素打包状态。外部 GL 状态里的行长或跳过量不能写出目标范围。
+	enum class EPixelSource
+	{
+		ATTACHMENT,
+		BACKBUFFER,
+		PRESENTED,
+	};
+
+	class CPixelPackScope
+	{
+		TWGLint m_OriginalBuffer = 0;
+		TWGLuint m_BoundBuffer = 0;
+		TWGLint m_Alignment = 0;
+#if !defined(BACKEND_AS_OPENGL_ES) || defined(CONF_BACKEND_OPENGL_ES3)
+		TWGLint m_RowLength = 0;
+		TWGLint m_SkipRows = 0;
+		TWGLint m_SkipPixels = 0;
+#endif
+#ifndef BACKEND_AS_OPENGL_ES
+		TWGLint m_ReadBuffer = 0;
+#endif
+
+	public:
+		CPixelPackScope(const CCommandProcessorFragment_OpenGL &Backend, EPixelSource Source, bool MultipleRows);
+		CPixelPackScope(const CPixelPackScope &) = delete;
+		CPixelPackScope &operator=(const CPixelPackScope &) = delete;
+		~CPixelPackScope();
+		void Bind(TWGLuint Buffer);
+	};
+
+	struct SReadbackPbo
+	{
+		TWGLuint m_Pbo = 0;
+		size_t m_Capacity = 0;
+		void *m_pFence = nullptr;
+	};
+	using TTargetReadbacks = CGraphicsTargetReadbacks<SReadbackPbo>;
+	TTargetReadbacks m_TargetReadbacks;
+	SReadbackPbo m_WindowPbo;
+	uint64_t m_LastWindowReadback = 0;
+	ivec2 m_WindowReadbackSize{};
+	bool m_PboMapSupported = false;
+	std::atomic<uint64_t> *m_pReadbackMemoryUsage = nullptr;
+	bool ReserveReadbackPbo(SReadbackPbo &Buffer, size_t Bytes, CPixelPackScope &Pack);
+	void ReleaseReadbackPbo(SReadbackPbo &Buffer);
+	static bool CopyReadbackPbo(const SReadbackPbo &Buffer, uint8_t *pDestination, const readback_image::SRgbaLayout &Layout);
+	void FinishReadbackPbo(TTargetReadbacks::SSlot &Slot, bool Wait);
+	void ReleaseReadbacks();
+	void AdvanceReadbacks();
 	void AbortReadbacks() noexcept override;
+
+	// 独立于截图和视频导出的读回，按提交顺序在每次换帧前检查。
+	struct SPixelSample
+	{
+		TWGLuint m_Pbo = 0;
+		void *m_pFence = nullptr;
+		CFramePixelRequest m_Request{};
+	};
+	std::array<SPixelSample, CFramePixelSamples::SLOT_COUNT> m_aPixelSamples{};
+	size_t m_FirstPixelSample = 0;
+	size_t m_NumPixelSamples = 0;
+	bool m_PixelPackBuffers = false;
+	bool m_AsyncPixelSamples = false;
+	bool m_PixelWindowActive = true;
+	void ReleasePixelSamples();
+	void PollPixelSamples();
+	void SampleFramePixel(const CFramePixelRequest &Request);
 
 	uint32_t m_CanvasWidth = 0;
 	uint32_t m_CanvasHeight = 0;
@@ -101,6 +178,7 @@ protected:
 	bool m_HasShaders;
 	EBlendMode m_LastBlendMode; // avoid all possible opengl state changes
 	bool m_LastClipEnable;
+	std::array<int, 4> m_aLastScissor{};
 
 	int m_OpenGLTextureLodBIAS;
 
@@ -114,6 +192,7 @@ protected:
 
 	void SetState(const CCommandBuffer::SState &State, bool Use2DArrayTexture = false);
 	void SetClipRect(const CCommandBuffer::SState &State);
+	void SetScissor(int X, int Y, int Width, int Height);
 	virtual bool IsNewApi() { return false; }
 	void DestroyTexture(int Slot);
 
@@ -142,7 +221,7 @@ protected:
 		return true;
 	}
 
-	void TextureUpdate(int Slot, int X, int Y, int Width, int Height, int GLFormat, CGraphicsUploadData<uint8_t> pTexData);
+	void UpdateBoundTexture(int Slot, int X, int Y, int Width, int Height, int GLFormat, const uint8_t *pPixels);
 	void TextureCreate(int Slot, int Width, int Height, int GLFormat, int GLStoreFormat, int Flags, CGraphicsUploadData<uint8_t> pTexData);
 
 	virtual bool Cmd_Init(const SCommand_Init *pCommand);
@@ -182,7 +261,6 @@ protected:
 	virtual void Cmd_CreateBufferObject(const CCommandBuffer::SCommand_CreateBufferObject *pCommand) { dbg_assert_failed("Call of unsupported Cmd_CreateBufferObject"); }
 	virtual void Cmd_RecreateBufferObject(const CCommandBuffer::SCommand_RecreateBufferObject *pCommand) { dbg_assert_failed("Call of unsupported Cmd_RecreateBufferObject"); }
 	virtual void Cmd_UpdateBufferObject(const CCommandBuffer::SCommand_UpdateBufferObject *pCommand) { dbg_assert_failed("Call of unsupported Cmd_UpdateBufferObject"); }
-	virtual void Cmd_CopyBufferObject(const CCommandBuffer::SCommand_CopyBufferObject *pCommand) { dbg_assert_failed("Call of unsupported Cmd_CopyBufferObject"); }
 	virtual void Cmd_DeleteBufferObject(const CCommandBuffer::SCommand_DeleteBufferObject *pCommand) { dbg_assert_failed("Call of unsupported Cmd_DeleteBufferObject"); }
 
 	virtual void Cmd_CreateBufferContainer(const CCommandBuffer::SCommand_CreateBufferContainer *pCommand) { dbg_assert_failed("Call of unsupported Cmd_CreateBufferContainer"); }
@@ -191,7 +269,6 @@ protected:
 	virtual void Cmd_IndicesRequiredNumNotify(const CCommandBuffer::SCommand_IndicesRequiredNumNotify *pCommand) { dbg_assert_failed("Call of unsupported Cmd_IndicesRequiredNumNotify"); }
 
 	virtual void Cmd_RenderTileLayer(const CCommandBuffer::SCommand_RenderTileLayer *pCommand) { dbg_assert_failed("Call of unsupported Cmd_RenderTileLayer"); }
-	virtual void Cmd_RenderBorderTile(const CCommandBuffer::SCommand_RenderBorderTile *pCommand) { dbg_assert_failed("Call of unsupported Cmd_RenderBorderTile"); }
 	virtual void Cmd_RenderQuadLayer(const CCommandBuffer::SCommand_RenderQuadLayer *pCommand, bool Grouped) { dbg_assert_failed("Call of unsupported Cmd_RenderQuadLayer"); }
 	virtual void Cmd_RenderText(const CCommandBuffer::SCommand_RenderText *pCommand) { dbg_assert_failed("Call of unsupported Cmd_RenderText"); }
 	virtual void Cmd_RenderQuadContainer(const CCommandBuffer::SCommand_RenderQuadContainer *pCommand) { dbg_assert_failed("Call of unsupported Cmd_RenderQuadContainer"); }
@@ -276,6 +353,10 @@ protected:
 	}
 #endif
 
+	void SetBlendAndClip(const CCommandBuffer::SState &State);
+	void SelectTextureUnit(unsigned Unit);
+	void BindSampledTexture(unsigned Unit, TWGLuint Target, TWGLuint Texture, TWGLuint Sampler);
+	void BindTexture2D(CTexture &Texture, EWrapMode WrapMode, unsigned Unit);
 	void SetState(const CCommandBuffer::SState &State, CGLSLTWProgram *pProgram, bool Use2DArrayTextures = false);
 	bool InitTileProgram(CGLSLTileProgram *pProgram, CGLSLCompiler &Compiler, IStorage *pStorage, bool Textured, bool Border);
 
@@ -288,7 +369,6 @@ protected:
 	void Cmd_CreateBufferObject(const CCommandBuffer::SCommand_CreateBufferObject *pCommand) override;
 	void Cmd_RecreateBufferObject(const CCommandBuffer::SCommand_RecreateBufferObject *pCommand) override;
 	void Cmd_UpdateBufferObject(const CCommandBuffer::SCommand_UpdateBufferObject *pCommand) override;
-	void Cmd_CopyBufferObject(const CCommandBuffer::SCommand_CopyBufferObject *pCommand) override;
 	void Cmd_DeleteBufferObject(const CCommandBuffer::SCommand_DeleteBufferObject *pCommand) override;
 
 	void Cmd_CreateBufferContainer(const CCommandBuffer::SCommand_CreateBufferContainer *pCommand) override;
@@ -297,7 +377,6 @@ protected:
 	void Cmd_IndicesRequiredNumNotify(const CCommandBuffer::SCommand_IndicesRequiredNumNotify *pCommand) override;
 
 	void Cmd_RenderTileLayer(const CCommandBuffer::SCommand_RenderTileLayer *pCommand) override;
-	void Cmd_RenderBorderTile(const CCommandBuffer::SCommand_RenderBorderTile *pCommand) override;
 #endif
 
 	CGLSLTileProgram *m_pTileProgram = nullptr;

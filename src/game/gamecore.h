@@ -3,6 +3,7 @@
 #ifndef GAME_GAMECORE_H
 #define GAME_GAMECORE_H
 
+#include "client_id_set.h"
 #include "prng.h"
 
 #include <base/vmath.h>
@@ -13,12 +14,15 @@
 
 #include <game/teamscore.h>
 
+#include <cmath>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <set>
 #include <vector>
 
 class CCollision;
+class CPlayerAreaIndex;
 class CTeamsCore;
 
 class CTuneParam
@@ -82,6 +86,19 @@ inline vec2 CalcPos(vec2 Pos, vec2 Velocity, float Curvature, float Speed, float
 	n.x = Pos.x + Velocity.x * Time;
 	n.y = Pos.y + Velocity.y * Time + Curvature / 10000 * (Time * Time);
 	return n;
+}
+
+namespace QmPhysics
+{
+	inline float DistanceInsideRadius(vec2 Pos, vec2 Center, float Radius)
+	{
+		// 仅用平方距离排除超出范围的目标，边界仍以原开方结果严格判断。
+		const float Squared = distance_squared(Pos, Center);
+		if(!(Squared <= Radius * Radius))
+			return -1.0f;
+		const float Distance = std::sqrt(Squared);
+		return Distance < Radius ? Distance : -1.0f;
+	}
 }
 
 template<typename T>
@@ -177,12 +194,10 @@ public:
 	std::vector<SSwitchers> m_vSwitchers;
 };
 
-typedef std::function<void(int ClientId, bool DisallowReset)> FAntiPingInterfereCallback;
-
 class CCharacterCore
 {
 	CWorldCore *m_pWorld = nullptr;
-	CCollision *m_pCollision;
+	CCollision *m_pCollision = nullptr;
 
 public:
 	static constexpr float PhysicalSize() { return 28.0f; }
@@ -195,8 +210,9 @@ public:
 	vec2 m_HookTeleBase;
 	int m_HookTick;
 	int m_HookState;
-	std::set<int> m_AttachedPlayers;
+	CClientIdSet m_AttachedPlayers;
 	int HookedPlayer() const { return m_HookedPlayer; }
+	int MoveRestrictions() const { return m_MoveRestrictions; }
 	void SetHookedPlayer(int HookedPlayer);
 
 	int m_ActiveWeapon;
@@ -234,11 +250,38 @@ public:
 	void Init(CWorldCore *pWorld, CCollision *pCollision, CTeamsCore *pTeams = nullptr);
 	void SetCoreWorld(CWorldCore *pWorld, CCollision *pCollision, CTeamsCore *pTeams);
 	void Reset();
-	void TickDeferred();
-	void Tick(bool UseInput, bool DoDeferredTick = true);
-	void Move();
+	void TickDeferred(const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
+	// 只返回本次实际读取的钩子瞄准依赖。传送钩会清掉音效事件，不能由事件掩码推断。
+	struct STickResult
+	{
+		bool m_HookUsedAim;
+	};
+	STickResult Tick(bool UseInput, bool DoDeferredTick = true, const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
+	void Move(const CClientIdSet &Players = CClientIdSet::All(), const CPlayerAreaIndex *pArea = nullptr);
 
 	void Read(const CNetObj_CharacterCore *pObjCore);
+	// 插值只需要这些原始值，不保留世界、碰撞、调参和回调。写入快照时再统一取整。
+	struct SMotion
+	{
+		vec2 m_Pos{0, 0};
+		vec2 m_Vel{0, 0};
+		vec2 m_HookPos{0, 0};
+		vec2 m_HookDir{0, 0};
+		int m_HookTick = 0;
+		int m_HookState = HOOK_IDLE;
+		int m_HookedPlayer = -1;
+		int m_Jumped = 0;
+		int m_Direction = 0;
+		int m_Angle = 0;
+
+		int HookedPlayer() const { return m_HookedPlayer; }
+		void Write(CNetObj_CharacterCore *pObjCore) const;
+	};
+
+	SMotion Motion() const
+	{
+		return {m_Pos, m_Vel, m_HookPos, m_HookDir, m_HookTick, m_HookState, m_HookedPlayer, m_Jumped, m_Direction, m_Angle};
+	}
 	void Write(CNetObj_CharacterCore *pObjCore) const;
 	void Quantize();
 
@@ -275,16 +318,41 @@ public:
 	bool m_LiveFrozen;
 	CTuningParams m_Tuning;
 
-	// 客户端专用：antiping
-	void SetAntiPingInterfereCallback(FAntiPingInterfereCallback Callback);
+	// 借用核心所属的对象，禁止绑定临时对象。模拟副本发布时由新角色重新绑定。
+	template<auto Method, typename T>
+	void BindAntiPingInterference(T &Owner) noexcept
+	{
+		m_pInterferenceOwner = &Owner;
+		m_pInterferenceCallback = [](void *pOwner, int ClientId, bool DisallowReset) {
+			std::invoke(Method, *static_cast<T *>(pOwner), ClientId, DisallowReset);
+		};
+	}
+
+	// 渲染、插值和暂存核心可能比模拟世界活得更久，不得反向修改已复用的角色。
+	CCharacterCore DetachedCopy() const
+	{
+		CCharacterCore Copy = *this;
+		Copy.m_pWorld = nullptr;
+		Copy.m_pCollision = nullptr;
+		Copy.m_pTeams = nullptr;
+		Copy.m_pInterferenceOwner = nullptr;
+		Copy.m_pInterferenceCallback = nullptr;
+		return Copy;
+	}
 
 private:
-	CTeamsCore *m_pTeams;
-	int m_MoveRestrictions;
+	CTeamsCore *m_pTeams = nullptr;
+	int m_MoveRestrictions = 0;
 	int m_HookedPlayer = -1;
 	static bool IsSwitchActiveCb(unsigned char Number, void *pUser);
 
-	FAntiPingInterfereCallback m_AntiPingInterfereCallback = [](int ClientId, bool DisallowReset) {};
+	void *m_pInterferenceOwner = nullptr;
+	void (*m_pInterferenceCallback)(void *, int, bool) = nullptr;
+	void NotifyAntiPingInterference(int ClientId, bool DisallowReset)
+	{
+		if(m_pInterferenceCallback)
+			m_pInterferenceCallback(m_pInterferenceOwner, ClientId, DisallowReset);
+	}
 };
 
 // input count

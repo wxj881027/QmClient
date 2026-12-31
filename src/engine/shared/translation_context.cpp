@@ -5,6 +5,8 @@
 void CTranslationContext::Reset()
 {
 	m_ServerSettings.Reset();
+	m_Watching = 0;
+	++m_DeadRevision;
 
 	for(CClientData &Client : m_aClients)
 		Client.Reset();

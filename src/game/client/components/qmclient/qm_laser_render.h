@@ -37,11 +37,21 @@ namespace qm_laser
 		bool m_OuterIsDark;
 	};
 
+	// 普通光束、增强光束和端点共用同一次长度计算。
+	struct SBeam
+	{
+		vec2 m_From, m_Pos;
+		ColorRGBA m_Outer, m_Inner;
+		float m_TicksHead;
+		int m_Type;
+		float m_Length = distance(m_Pos, m_From);
+	};
+
 	struct SLaser
 	{
 		vec2 m_From, m_Pos, m_Direction, m_Normal;
 		float m_Length, m_VisibleFraction;
-		float m_TicksBody, m_TicksHead;
+		float m_TicksBody, m_FreezePulsation;
 		double m_Time;
 		float m_OuterRadius, m_InnerRadius, m_SpineRadius;
 		float m_Brightness, m_FreshKick, m_ImpactScale;
@@ -76,12 +86,14 @@ namespace qm_laser
 		std::array<vec2, 17> m_aPoints;
 	};
 
+	bool CanMatchPredictedWeapon(int NetObjType, const void *pData);
 	SOpticalPalette DeriveOpticalPalette(ColorRGBA Outer, ColorRGBA Inner);
-	std::optional<SLaser> PrepareLaser(vec2 From, vec2 Pos, ColorRGBA Outer, ColorRGBA Inner, float TicksBody, float TicksHead, int TickSpeed, float VisibleFraction, int Type, SSettings Settings);
+	std::optional<SLaser> PrepareLaser(const SBeam &Beam, float TicksBody, int TickSpeed, float VisibleFraction, SSettings Settings);
 	SPlasmaArc BuildPlasmaArc(const SLaser &Laser, int Strand);
 	float FreezePulsation(float TicksHead);
 
 	void BuildLaserPass(const SLaser &Laser, EPass Pass, const SQuadSink &Sink);
+	void DrawRoundCaps(IGraphics &Graphics, vec2 From, vec2 Pos, float Radius, ColorRGBA Color);
 	void DrawLaserPass(IGraphics &Graphics, const SLaser &Laser, EPass Pass);
 }
 

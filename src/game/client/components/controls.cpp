@@ -14,21 +14,24 @@
 
 #include <game/client/components/camera.h>
 #include <game/client/components/chat.h>
+#include <game/client/components/console.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/demo_display.h>
 #include <game/client/components/qmclient/input_state.h>
+#include <game/client/components/qmclient/practice_cursor.h>
+#include <game/client/components/qmclient/spectator_cursor.h>
 #include <game/client/components/scoreboard.h>
 #include <game/client/gameclient.h>
 #include <game/collision.h>
 #include <game/localization.h>
 
 #include <algorithm>
+#include <limits>
 
 CControls::CControls()
 {
 	mem_zero(&m_aLastData, sizeof(m_aLastData));
-	std::fill(std::begin(m_aMouseOnAction), std::end(m_aMouseOnAction), false);
 	std::fill(std::begin(m_aMousePos), std::end(m_aMousePos), vec2(0.0f, 0.0f));
-	std::fill(std::begin(m_aMousePosOnAction), std::end(m_aMousePosOnAction), vec2(0.0f, 0.0f));
 	std::fill(std::begin(m_aTargetPos), std::end(m_aTargetPos), vec2(0.0f, 0.0f));
 	std::fill(std::begin(m_aMouseInputType), std::end(m_aMouseInputType), EMouseInputType::ABSOLUTE);
 	std::fill(std::begin(m_aShowWeaponTrajectory), std::end(m_aShowWeaponTrajectory), 0);
@@ -36,6 +39,9 @@ CControls::CControls()
 
 void CControls::OnReset()
 {
+	m_CursorFrame.Cancel();
+	m_PressSlot = -1;
+	m_InputOwner.Reset(g_Config.m_ClDummy);
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
 	{
 		m_aSpawnWeapon[Dummy] = {};
@@ -43,8 +49,6 @@ void CControls::OnReset()
 		ResetInput(Dummy, EHookReset::RELEASE_HELD, true);
 		m_aFastInput[Dummy] = m_aInputData[Dummy];
 	}
-	m_FastInputHookAction = false;
-	m_FastInputFireAction = false;
 
 	std::fill(std::begin(m_aAmmoCount), std::end(m_aAmmoCount), 0);
 
@@ -53,21 +57,79 @@ void CControls::OnReset()
 
 void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 {
+	CancelQpi(Dummy);
+	if(RebaseCounters)
+	{
+		m_aBoundHook[Dummy] = false;
+		m_aQpi[Dummy] = {};
+		m_InputOwner.Rebase(Dummy, {});
+	}
+	else if(Dummy != g_Config.m_ClDummy)
+		ReleaseDummyButtons(Dummy);
+	m_aFastInputHookAction[Dummy] = false;
+	m_aFastInputFireAction[Dummy] = false;
 	ResetHeldInput(m_aLastData[Dummy], m_aInputData[Dummy], HookReset, RebaseCounters);
 
 	m_aInputDirectionLeft[Dummy] = 0;
 	m_aInputDirectionRight[Dummy] = 0;
 }
 
+void CControls::ReleaseDummyButtons(int Slot)
+{
+	m_InputOwner.ReleaseButtons(Slot, m_aInputData[Slot], m_aLastData[Slot]);
+}
+
+void CControls::CancelQpi(int Slot)
+{
+	m_InputOwner.CancelMotion(Slot);
+	m_DummyActions.Cancel();
+	m_DummyLink = {};
+	m_QpiDummySlot = -1;
+	m_aActionAim[Slot].Reset();
+	if(!m_aQpi[Slot].Sampling())
+		return;
+	m_aQpi[Slot].Cancel();
+}
+
+void CControls::OnRelease()
+{
+	m_CursorFrame.Cancel();
+	m_PressSlot = -1;
+	ReleaseDummyButtons(!m_InputOwner.Slot());
+	for(int Slot = 0; Slot < NUM_DUMMIES; ++Slot)
+		CancelQpi(Slot);
+}
+
 void CControls::OnPlayerDeath()
 {
+	CancelQpi(g_Config.m_ClDummy);
 	std::fill(std::begin(m_aAmmoCount), std::end(m_aAmmoCount), 0);
+}
+
+void CControls::PrepareInputOwner()
+{
+	if(m_InputOwner.Slot() != g_Config.m_ClDummy && Client()->DummyConnected())
+		OnDummySwap();
+	// 必须先结清自动锤，再接收这次独立开火。即使只补发分身也走同一条路径。
+	if(!g_Config.m_ClDummyHammer)
+		m_InputOwner.LeaveHammer(m_aInputData, m_aLastData);
 }
 
 void CControls::OnDummySwap()
 {
-	for(auto &SpawnWeapon : m_aSpawnWeapon)
-		SpawnWeapon.Cancel();
+	const int Slot = g_Config.m_ClDummy;
+	m_InputOwner.Handoff(Slot, g_Config.m_ClDummyResetOnSwitch, m_aInputData, m_aLastData, [&](int ResetSlot) {
+		m_aBoundHook[!Slot] = false;
+		CancelQpi(!Slot);
+		for(auto &SpawnWeapon : m_aSpawnWeapon)
+			SpawnWeapon.Cancel();
+		if(ResetSlot >= 0)
+		{
+			ResetInput(ResetSlot);
+			m_aInputData[ResetSlot].m_Hook = 0;
+		}
+	});
+	GameClient()->m_FastPractice.PreviewActions(Slot, m_aLastData[Slot]);
 }
 
 bool CControls::CanSelectSpawnWeapon() const
@@ -127,6 +189,140 @@ struct CInputState
 	bool m_IsMouseAction;
 };
 
+bool CControls::AcceptQpiInput() const
+{
+	return GameClient()->QpiActive() && CanPreviewInput();
+}
+
+bool CControls::CanPreviewInput() const
+{
+	return !GameClient()->m_Chat.IsActive() &&
+	       (!GameClient()->m_GameConsole.IsActive() || GameClient()->m_GameConsole.IsClosing()) &&
+	       (!GameClient()->m_Menus.IsActive() || GameClient()->m_Menus.IsClosing());
+}
+
+void CControls::BeginInputFrame(int MouseSlot, vec2 Before, EMouseInputType Type, vec2 Total)
+{
+	if(MouseSlot >= 0)
+	{
+		m_CursorFrame.Begin(MouseSlot, Before, Total, CursorSensitivity(IInput::CURSOR_MOUSE));
+		m_SegmentType = Type;
+	}
+	else
+		m_CursorFrame.Cancel();
+	PrepareInputOwner();
+	const int Slot = g_Config.m_ClDummy;
+	if((m_aQpi[Slot].Sampling() || m_DummyActions.Pending()) && !AcceptQpiInput())
+		CancelQpi(Slot);
+}
+
+void CControls::FinishInputFrame()
+{
+	m_CursorFrame.Cancel();
+	m_PressSlot = -1;
+	PrepareInputOwner();
+	const bool LostFocus = Input()->FocusLostThisUpdate();
+	if(LostFocus)
+		GameClient()->m_Binds.OnFocusLost();
+	// 消费事件期间也可能打开浮层或丢失焦点。取消旧短按和瞄准点，但保留
+	// 实际按住的键以及已经发出的短按下一拍必须补发的松开。
+	if(g_Config.m_QmQpi && (LostFocus || !CanPreviewInput()))
+		CancelQpi(g_Config.m_ClDummy);
+	if(g_Config.m_ClSubTickAiming)
+		for(int Slot = 0; Slot < NUM_DUMMIES; ++Slot)
+			m_aActionAim[Slot].Finish(m_aMousePos[Slot]);
+}
+
+void CControls::BeginInputEvent(int Slot, const IInput::CEvent &Event)
+{
+	if(!Event.m_HasMouseSample || !m_CursorFrame.Owns(Slot))
+		return;
+	m_PressSlot = Slot;
+	m_PressPos = m_CursorFrame.Position(Event.m_MouseAtEvent, [this](vec2 &Pos) { ClampMousePosition(Pos); });
+}
+
+void CControls::EndInputEvent(int Slot, const IInput::CEvent &Event)
+{
+	const int Next = g_Config.m_ClDummy;
+	if(Slot != Next)
+	{
+		// 切换之前整帧已施加给旧角色。把它还原到切换时刻，剩余位移留给新角色。
+		if(m_PressSlot == Slot && m_CursorFrame.Owns(Slot) && Client()->DummyConnected() && AcceptQpiInput() && !Client()->PoseSessionActive())
+		{
+			m_aMousePos[Slot] = m_PressPos;
+			m_aMouseInputType[Slot] = m_CursorFrame.Moved(Event.m_MouseAtEvent) ? EMouseInputType::RELATIVE : m_SegmentType;
+			m_SegmentType = m_aMouseInputType[Next];
+			m_aMousePos[Next] = m_CursorFrame.Transfer(Next, m_aMousePos[Next], Event.m_MouseAtEvent, [this](vec2 &Pos) { ClampMousePosition(Pos); });
+			if(m_CursorFrame.Remaining())
+				m_aMouseInputType[Next] = EMouseInputType::RELATIVE;
+		}
+		else
+			m_CursorFrame.Cancel();
+	}
+	m_PressSlot = -1;
+}
+
+void CControls::StoreActionAim(int Slot, CActionAim::EAction Action)
+{
+	// 同一条绑定可以先切分身再出手。此时新主控的起点就是切换时的准星。
+	m_aActionAim[Slot].Press(Action, m_PressSlot == Slot ? m_PressPos : m_aMousePos[Slot], m_PressSlot < 0);
+}
+
+// 预览和实际组包共用一次选择。只有组包成功走到输入采样时才消费按下的位置。
+bool CControls::SampleAim(int Slot, bool Precision, CNetObj_PlayerInput &Input) const
+{
+	const bool SubTick = g_Config.m_ClSubTickAiming != 0;
+	const int LastFire = m_aLastData[Slot].m_Fire;
+	const vec2 Mouse = m_aMousePos[Slot];
+	SetInputTarget(Input, SubTick ? m_aActionAim[Slot].Sample(Mouse, Precision, LastFire, Input.m_Fire) : Mouse);
+	return CQpiInput::CanUseHookAim(SubTick, LastFire, Input.m_Fire);
+}
+
+void CControls::RecordInputEdge(const int *pVariable, bool Pressed)
+{
+	const int Slot = g_Config.m_ClDummy;
+	// 已执行的按下需要在菜单、解绑或失焦时配对松开。普通操作和练习也走同一条登记路径。
+	using EButton = CGameplayBindRelease::EButton;
+	const bool Hook = pVariable == &m_aInputData[Slot].m_Hook;
+	const bool Jump = pVariable == &m_aInputData[Slot].m_Jump;
+	const bool Left = pVariable == &m_aInputDirectionLeft[Slot];
+	if(!Hook && !Jump && !Left && pVariable != &m_aInputDirectionRight[Slot])
+		return;
+	auto *pPress = GameClient()->m_Binds.Pressing();
+	if(pPress)
+	{
+		const auto Move = Left ? EButton::LEFT : EButton::RIGHT;
+		pPress->Button(Slot, Hook ? EButton::HOOK : Jump ? EButton::JUMP :
+								   Move,
+			Pressed);
+		if(Hook)
+			m_aBoundHook[Slot] |= Pressed;
+	}
+
+	if(!g_Config.m_QmQpi)
+		return;
+	if(!AcceptQpiInput())
+	{
+		CancelQpi(Slot);
+		return;
+	}
+	auto &Queue = m_aQpi[Slot];
+	if(Hook)
+	{
+		CNetObj_PlayerInput Aim{};
+		if(Pressed && g_Config.m_ClSubTickAiming && pPress)
+			SetInputTarget(Aim, m_PressSlot == Slot ? m_PressPos : m_aMousePos[Slot]);
+		Queue.Hook(Pressed, Aim.m_TargetX, Aim.m_TargetY);
+	}
+	else if(Jump)
+		Queue.Jump(Pressed);
+	else
+	{
+		const bool OtherHeld = (Left ? m_aInputDirectionRight[Slot] : m_aInputDirectionLeft[Slot]) != 0;
+		Queue.Direction(Left ? CQpiInput::EMoveKey::LEFT : CQpiInput::EMoveKey::RIGHT, Pressed, OtherHeld);
+	}
+}
+
 void CControls::ConKeyInputState(IConsole::IResult *pResult, void *pUserData)
 {
 	auto *pState = static_cast<CInputState *>(pUserData);
@@ -135,10 +331,15 @@ void CControls::ConKeyInputState(IConsole::IResult *pResult, void *pUserData)
 		return;
 
 	const int Stroke = pResult->GetInteger(0);
-	*pState->m_apVariables[g_Config.m_ClDummy] = Stroke;
+	pState->m_pControls->PrepareInputOwner();
+	int *pVariable = pState->m_apVariables[g_Config.m_ClDummy];
+	const int Before = *pVariable;
+	*pVariable = Stroke;
+	if(Before != Stroke)
+		pState->m_pControls->RecordInputEdge(pVariable, Stroke != 0);
 
-	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.m_HandlingNewBind)
-		pState->m_pControls->m_aMouseOnAction[g_Config.m_ClDummy] = true;
+	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.Pressing())
+		pState->m_pControls->StoreActionAim(g_Config.m_ClDummy, CActionAim::EAction::HOOK);
 }
 
 void CControls::ConKeyInputCounter(IConsole::IResult *pResult, void *pUserData)
@@ -148,14 +349,28 @@ void CControls::ConKeyInputCounter(IConsole::IResult *pResult, void *pUserData)
 	if((pState->m_pControls->GameClient()->m_GameInfo.m_BugDDRaceInput && pState->m_pControls->GameClient()->m_Snap.m_SpecInfo.m_Active) || pState->m_pControls->GameClient()->m_Spectator.IsActive())
 		return;
 
+	pState->m_pControls->PrepareInputOwner();
 	int *pVariable = pState->m_apVariables[g_Config.m_ClDummy];
 	const int Stroke = pResult->GetInteger(0);
 	// 开火、上一件和下一件武器共用计数器，滚轮切枪时 WantedWeapon 仍为零。
 	if(Stroke)
 		pState->m_pControls->m_aSpawnWeapon[g_Config.m_ClDummy].Cancel();
+	if((*pVariable & 1) != Stroke)
+	{
+		auto *pControls = pState->m_pControls;
+		if(auto *pPress = pControls->GameClient()->m_Binds.Pressing())
+		{
+			using EButton = CGameplayBindRelease::EButton;
+			const int Slot = g_Config.m_ClDummy;
+			const bool Next = pVariable == &pControls->m_aInputData[Slot].m_NextWeapon;
+			const auto Weapon = Next ? EButton::NEXT : EButton::PREV;
+			pPress->Button(Slot, pState->m_IsMouseAction ? EButton::FIRE : Weapon, Stroke != 0);
+		}
+	}
 	*pVariable = QmInputCounterAfterEvent(*pVariable, Stroke);
-	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.m_HandlingNewBind)
-		pState->m_pControls->m_aMouseOnAction[g_Config.m_ClDummy] = true;
+	if(Stroke != 0 && pState->m_IsMouseAction && g_Config.m_ClSubTickAiming && pState->m_pControls->GameClient()->m_Binds.Pressing() &&
+		!pState->m_pControls->GameClient()->m_FastPractice.SuppressingActions(g_Config.m_ClDummy))
+		pState->m_pControls->StoreActionAim(g_Config.m_ClDummy, CActionAim::EAction::FIRE);
 }
 
 // NOLINTNEXTLINE(misc-use-internal-linkage)
@@ -171,6 +386,7 @@ void CControls::ConKeyInputSet(IConsole::IResult *pResult, void *pUserData)
 	auto *pSet = static_cast<CInputSet *>(pUserData);
 	if(pResult->GetInteger(0))
 	{
+		pSet->m_State.m_pControls->PrepareInputOwner();
 		pSet->m_State.m_pControls->m_aSpawnWeapon[g_Config.m_ClDummy].Cancel();
 		*pSet->m_State.m_apVariables[g_Config.m_ClDummy] = pSet->m_Value;
 	}
@@ -281,6 +497,48 @@ vec2 CControls::CursorWorldPos() const
 	return Center + (TargetPos - Center) * GameClient()->m_Camera.m_Zoom;
 }
 
+std::optional<vec2> CControls::SpectatorCursorTarget() const
+{
+	const auto &Snap = GameClient()->m_Snap;
+	const auto &Spec = Snap.m_SpecInfo;
+	const auto &Cursor = GameClient()->m_CursorInfo;
+	const SQmSpectatorCursorView View{Client()->State() == IClient::STATE_DEMOPLAYBACK, Snap.m_pLocalCharacter != nullptr,
+		Spec.m_Active && Spec.m_SpectatorId != SPEC_FREEVIEW, g_Config.m_ClSpecCursor != 0};
+	return View.Select(Cursor.IsAvailable() ? std::optional{Cursor.WorldTarget()} : std::nullopt);
+}
+
+vec2 CControls::DisplayCursorWorldPos() const
+{
+	const auto &Snap = GameClient()->m_Snap;
+	const auto &Spec = Snap.m_SpecInfo;
+	const bool Playback = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	if(!Playback && Snap.m_pLocalCharacter)
+		return CursorWorldPos();
+
+	// 只在远端准星实际显示时跟随它。屏幕边缘裁剪由 HUD 处理，世界坐标无需二次投影。
+	if(const auto Target = SpectatorCursorTarget(); Target && Snap.m_pGameInfoObj && !Client()->PoseCaptureActive() &&
+							!GameClient()->m_HudEditor.IsActive() && g_Config.m_QmCursorScale > 0)
+	{
+#if defined(CONF_VIDEORECORDER)
+		const bool RenderOnly = IVideo::Current() && (Playback || GameClient()->ReplaySessionStatus().ViewMode()) &&
+					qm_demo_display::Resolve(g_Config, true, true).m_RenderDemoOnly;
+		if(!RenderOnly)
+#endif
+			return *Target;
+	}
+
+	// 无远端准星时沿用本地鼠标。跟随模式以观察对象为基准，自由视角取平滑后的镜头中心。
+	if(!Spec.m_Active)
+		return CursorWorldPos();
+	const auto &Camera = GameClient()->m_Camera;
+	if(!Spec.m_UsePosition)
+		return Camera.m_Center;
+	vec2 SpecPosition = Spec.m_Position;
+	GameClient()->m_FastPractice.ResolvePracticeSpectatorPosition(SpecPosition);
+	return QmPracticeCursorWorldPosition(m_aTargetPos[g_Config.m_ClDummy], Camera.m_Center, SpecPosition,
+		Camera.m_Zoom, EQmPracticeCursorSpace::FOLLOW);
+}
+
 void CControls::SendPracticeTeleportToCursor(int Conn)
 {
 	const vec2 CursorPos = CursorWorldPos();
@@ -317,8 +575,181 @@ void CControls::OnMessage(int Msg, void *pRawMsg)
 	}
 }
 
-int CControls::SnapInput(int *pData)
+void CControls::SetInputTarget(CNetObj_PlayerInput &Input, vec2 Pos) const
 {
+	if(g_Config.m_QmScaleMouseDistance && !GameClient()->m_Snap.m_SpecInfo.m_Active)
+	{
+		const int MaxDistance = g_Config.m_ClDyncam ? g_Config.m_ClDyncamMaxDistance : g_Config.m_ClMouseMaxDistance;
+		if(MaxDistance > 5 && MaxDistance < 1000)
+			Pos *= 1000.0f / (float)MaxDistance;
+	}
+	Input.m_TargetX = (int)Pos.x;
+	Input.m_TargetY = (int)Pos.y;
+	if(!Input.m_TargetX && !Input.m_TargetY)
+		Input.m_TargetX = 1;
+}
+
+SDummyInputRoute CControls::DummyRoute(bool AllowCopy)
+{
+	return {AllowCopy && g_Config.m_ClDummyCopyMoves, g_Config.m_ClDummyControl != 0, g_Config.m_ClDummyJump, g_Config.m_ClDummyFire, g_Config.m_ClDummyHook};
+}
+
+void CControls::RecordDummyActions(int Slot, const SDummyInputRoute &Before)
+{
+	if(Slot != g_Config.m_ClDummy || !Client()->DummyConnected() || GameClient()->m_aLocalIds[!Slot] < 0 || g_Config.m_ClDummyHammer || !AcceptQpiInput())
+	{
+		m_DummyActions.Cancel();
+		return;
+	}
+	auto After = DummyRoute(true);
+	if(!Before.m_Control && !After.m_Control && !m_DummyActions.Pending())
+		return;
+	CNetObj_PlayerInput Aim{};
+	if(After.m_Copy && g_Config.m_ClSubTickAiming)
+		SetInputTarget(Aim, m_PressSlot == Slot ? m_PressPos : m_aMousePos[Slot]);
+	auto Previous = Before;
+	if(GameClient()->m_FastPractice.SuppressingActions(!Slot))
+		Previous.m_Fire = After.m_Fire = 0;
+	m_DummyActions.Record(Previous, After, Aim.m_TargetX, Aim.m_TargetY);
+}
+
+void CControls::ResetDummyInput()
+{
+	PrepareInputOwner();
+	const int Other = !m_InputOwner.Slot();
+	ReleaseDummyButtons(Other);
+	const auto Counters = SQmInputCounters::From(m_aInputData[Other]).Released();
+	ResetInput(Other, EHookReset::RELEASE_HELD);
+	Counters.Store(m_aInputData[Other]);
+	Counters.Store(m_aLastData[Other]);
+	m_InputOwner.Buttons(Other).RequestSend();
+}
+
+void CControls::OnDummyDisconnect()
+{
+	// 通知到达时配置已指回主号。先结清主号在分身视角下的操作，再丢弃已断开的槽。
+	OnDummySwap();
+	constexpr int Slot = IClient::CONN_DUMMY;
+	m_aLastData[Slot] = {};
+	ResetInput(Slot, EHookReset::RELEASE_HELD, true);
+	m_aFastInput[Slot] = {};
+	m_aSpawnWeapon[Slot] = {};
+	m_aLastSpawnWeapon[Slot] = 0;
+}
+
+void CControls::RebaseActions(int Slot, const SQmInputCounters &Counters, bool ResetMovement)
+{
+	CancelQpi(Slot);
+	m_aQpi[Slot] = {};
+	if(ResetMovement)
+		m_aBoundHook[Slot] = false;
+	m_aFastInputHookAction[Slot] = false;
+	m_aFastInputFireAction[Slot] = false;
+	for(auto *pInput : {&m_aInputData[Slot], &m_aLastData[Slot], &m_aFastInput[Slot]})
+	{
+		Counters.Store(*pInput);
+		pInput->m_WantedWeapon = 0;
+		if(ResetMovement)
+		{
+			pInput->m_Direction = 0;
+			pInput->m_Jump = 0;
+			pInput->m_Hook = 0;
+		}
+	}
+	if(ResetMovement)
+	{
+		m_aInputDirectionLeft[Slot] = 0;
+		m_aInputDirectionRight[Slot] = 0;
+	}
+	m_InputOwner.Rebase(Slot, m_aInputData[Slot]);
+}
+
+int CControls::SnapSpectatorInput(int *pData, int Slot, bool Force)
+{
+	const bool Local = Slot == g_Config.m_ClDummy;
+	if(!Local)
+		m_InputOwner.LeaveHammer(m_aInputData, m_aLastData);
+	const auto &Previous = m_InputOwner.Sampled(Slot);
+	auto &Physical = m_aInputData[Slot];
+	if(Local)
+		SetInputTarget(Physical, m_aMousePos[Slot]);
+	qm_mobile_spectator::NeutralizeGameplayInput(Physical, Previous);
+	const bool Changed = QmInputActionsChanged(Physical, Previous) || Physical.m_PlayerFlags != Previous.m_PlayerFlags;
+	const int64_t Now = time_get();
+	const auto Interval = (Physical.m_PlayerFlags & PLAYERFLAG_PLAYING) ? time_freq() / 25 : time_freq();
+	const bool Send = Force || Changed || (Local && Now > m_LastSendTime + Interval);
+	// 关闭观战模式后第一拍仍从已发送的按键状态开始，不能补发观战时滚过的武器。
+	RebaseActions(Slot, SQmInputCounters::From(Physical), true);
+	m_aLastData[Slot] = m_aFastInput[Slot] = Physical;
+	if(!Send)
+		return 0;
+	if(Local)
+		m_LastSendTime = Now;
+	mem_copy(pData, &Physical, sizeof(Physical));
+	return sizeof(Physical);
+}
+
+int CControls::SnapDummyInput(int *pData, bool Force)
+{
+	const int Slot = m_InputOwner.Slot();
+	const int Other = !Slot;
+	if(GameClient()->SpectatorInputOnly())
+		return SnapSpectatorInput(pData, Other, Force);
+	auto &Physical = m_aInputData[Other];
+	CQpiDummyActions::SSample Copy{};
+	int PrecisionTick = 0;
+	if(!g_Config.m_ClDummyHammer && GameClient()->QpiActive())
+	{
+		const int Tick = Client()->PredGameTick(Slot);
+		const bool CanPreview = CanPreviewInput();
+		if(CanPreview)
+			PrecisionTick = Tick;
+		if(m_DummyActions.Prepared(Tick, Slot) || CanPreview)
+		{
+			const auto &Spec = GameClient()->m_Snap.m_SpecInfo;
+			const auto Route = DummyRoute(!Spec.m_Active || Spec.m_SpectatorId < 0);
+			Copy = m_DummyActions.Sample(Tick, Slot, Route, m_InputOwner.Sampled(Slot), m_aLastData[Slot], Physical, m_InputOwner.Buttons(Other));
+		}
+		else
+			m_DummyActions.Cancel();
+		m_DummyLink = Copy.m_Link;
+	}
+	const auto Actions = GameClient()->m_FastPractice.BeginActionSample(Other, Physical, g_Config.m_ClDummyHammer);
+	if(g_Config.m_ClDummyHammer && !Actions.m_Blocked)
+	{
+		const auto *pHammer = m_InputOwner.SampleHammer(Physical, g_Config.m_ClDummyRestoreWeapon, [&] { return GameClient()->DummyHammerDirection(); });
+		if(!pHammer)
+			return 0;
+		mem_copy(pData, pHammer, sizeof(*pHammer));
+		return sizeof(*pHammer);
+	}
+	auto Output = Physical;
+	const auto *pMain = Copy.m_Link.m_Copy ? &Copy.m_Source : nullptr;
+	const bool Restore = m_aQpi[Other].CommitDummy(pMain, m_DummyLink.m_OwnButtons, Output);
+	const bool Send = m_InputOwner.CommitDummy(Output, Force || Restore || Actions.m_Send, PrecisionTick);
+	// 短按只写入发包副本，切人和菜单重置沿用实体键。
+	if(Send)
+		m_aLastData[Other] = Physical;
+	Actions.RestoreHeld(Physical);
+	if(!Send)
+		return 0;
+	mem_copy(pData, &Output, sizeof(Output));
+	return sizeof(Output);
+}
+
+bool CControls::NeedsPeriodicInput(const CNetObj_PlayerInput &Input) const
+{
+	// 至少每秒发送 25 次。忍者使用方向、跳跃或钩子时每拍都采样。
+	return time_get() > m_LastSendTime + time_freq() / 25 ||
+	       (GameClient()->m_Snap.m_pLocalCharacter && GameClient()->m_Snap.m_pLocalCharacter->m_Weapon == WEAPON_NINJA &&
+		       (Input.m_Direction || Input.m_Jump || Input.m_Hook));
+}
+
+int CControls::SnapInput(int *pData, bool Force)
+{
+	const int Slot = g_Config.m_ClDummy;
+	m_DummyLink = {};
+	CNetObj_PlayerInput Output;
 	// update player state
 	if(GameClient()->m_Chat.IsActive())
 		m_aInputData[g_Config.m_ClDummy].m_PlayerFlags = PLAYERFLAG_CHATTING;
@@ -360,103 +791,77 @@ int CControls::SnapInput(int *pData)
 		for(auto &InputData : m_aInputData)
 			InputData.m_PlayerFlags |= PLAYERFLAG_SCOREBOARD;
 
-	bool Send = m_aLastData[g_Config.m_ClDummy].m_PlayerFlags != m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
+	if(GameClient()->SpectatorInputOnly())
+		return SnapSpectatorInput(pData, Slot, Force);
+
+	// 在处理瞄准、短按和复制前结清动作，保证输入环、网络与预测使用同一组计数。
+	const auto Actions = GameClient()->m_FastPractice.BeginActionSample(Slot, m_aInputData[Slot], false);
+	if(Actions.m_Blocked)
+		SQmInputCounters::From(m_aInputData[Slot]).Store(m_aLastData[Slot]);
+	// 即使角色没有操作变化，缺基准时也要把重新同步请求带给服务器。
+	bool Send = Force || Actions.m_Send || m_aLastData[g_Config.m_ClDummy].m_PlayerFlags != m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
+
+	Send |= m_InputOwner.Buttons(Slot).TakeSend();
+	int PrecisionTick = 0;
 
 	m_aLastData[g_Config.m_ClDummy].m_PlayerFlags = m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
 
 	// we freeze the input if chat or menu is activated
 	if(!(m_aInputData[g_Config.m_ClDummy].m_PlayerFlags & PLAYERFLAG_PLAYING))
 	{
+		m_DummyActions.Cancel();
+		ReleaseDummyButtons(!Slot);
+		// 临时重置仍保留已经挂住的钩子，但不能用上一包覆盖菜单期间收到的松开。
+		const bool KeepPhysical = m_aBoundHook[Slot];
+		Send |= KeepPhysical && m_aLastData[Slot].m_Hook && !m_aInputData[Slot].m_Hook;
 		if(!GameClient()->m_GameInfo.m_BugDDRaceInput)
-			ResetInput(g_Config.m_ClDummy);
-
-		mem_copy(pData, &m_aInputData[g_Config.m_ClDummy], sizeof(m_aInputData[0]));
+			ResetInput(Slot, KeepPhysical ? EHookReset::KEEP_IF_STILL_HELD : EHookReset::KEEP_HELD);
 
 		// set the target anyway though so that we can keep seeing our surroundings,
 		// even if chat or menu are activated
-		vec2 Pos = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
-		if(g_Config.m_QmScaleMouseDistance && !GameClient()->m_Snap.m_SpecInfo.m_Active)
-		{
-			const int MaxDistance = g_Config.m_ClDyncam ? g_Config.m_ClDyncamMaxDistance : g_Config.m_ClMouseMaxDistance;
-			if(MaxDistance > 5 && MaxDistance < 1000) // Don't scale if angle bind or reduces precision
-				Pos *= 1000.0f / (float)MaxDistance;
-		}
-		m_aInputData[g_Config.m_ClDummy].m_TargetX = (int)Pos.x;
-		m_aInputData[g_Config.m_ClDummy].m_TargetY = (int)Pos.y;
-
-		if(!m_aInputData[g_Config.m_ClDummy].m_TargetX && !m_aInputData[g_Config.m_ClDummy].m_TargetY)
-			m_aInputData[g_Config.m_ClDummy].m_TargetX = 1;
+		SetInputTarget(m_aInputData[Slot], m_aMousePos[Slot]);
+		Output = m_aInputData[Slot];
+		Send |= m_aQpi[Slot].Commit(Client()->PredGameTick(Slot), false, false, Output);
 
 		// send once a second just to be sure
 		Send = Send || time_get() > m_LastSendTime + time_freq();
 	}
 	else
 	{
-		vec2 Pos;
-		if(g_Config.m_ClSubTickAiming && m_aMousePosOnAction[g_Config.m_ClDummy] != vec2(0.0f, 0.0f))
+		m_aFastInputHookAction[Slot] = false;
+		m_aFastInputFireAction[Slot] = false;
+		const bool Precision = GameClient()->QpiActive();
+		const bool UseHookAim = SampleAim(Slot, Precision, m_aInputData[Slot]);
+		m_aActionAim[Slot].Reset();
+		m_aInputData[Slot].m_Direction = m_aInputDirectionRight[Slot] - m_aInputDirectionLeft[Slot];
+
+		// 网络、复制移动和本地预测共用同一个采样器。短按不会写回实体键，松开时无需伪造按键事件。
+		Output = m_aInputData[Slot];
+		const int Tick = Client()->PredGameTick(Slot);
+		Send |= m_aQpi[Slot].Commit(Tick, Precision, UseHookAim, Output);
+		if(Precision && CanPreviewInput())
 		{
-			Pos = GameClient()->m_Controls.m_aMousePosOnAction[g_Config.m_ClDummy];
-			m_aMousePosOnAction[g_Config.m_ClDummy] = vec2(0.0f, 0.0f);
+			PrecisionTick = Tick;
+			Send = Send || m_InputOwner.NeedMotionSample(Slot, Tick, Output) ||
+			       GameClient()->m_QpiFrame.NeedsHookAim(Tick, GameClient()->m_Snap.m_LocalClientId, m_InputOwner.Sampled(Slot), Output);
 		}
+
+		const auto &Spec = GameClient()->m_Snap.m_SpecInfo;
+		const auto Route = DummyRoute(!Spec.m_Active || Spec.m_SpectatorId < 0);
+		const bool WithDummy = Client()->DummyConnected() && !g_Config.m_ClDummyHammer &&
+				       (!Precision || GameClient()->m_aLocalIds[!Slot] >= 0);
+		if(Precision && WithDummy)
+			m_DummyActions.Prepare(Tick, Route, {Slot, m_aInputData[Slot], Output, m_aLastData[Slot]});
 		else
 		{
-			Pos = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
-		}
-
-		m_FastInputHookAction = false;
-		m_FastInputFireAction = false;
-
-		if(g_Config.m_QmScaleMouseDistance && !GameClient()->m_Snap.m_SpecInfo.m_Active)
-		{
-			const int MaxDistance = g_Config.m_ClDyncam ? g_Config.m_ClDyncamMaxDistance : g_Config.m_ClMouseMaxDistance;
-			if(MaxDistance > 5 && MaxDistance < 1000) // Don't scale if angle bind or reduces precision
-				Pos *= 1000.0f / (float)MaxDistance;
-		}
-		m_aInputData[g_Config.m_ClDummy].m_TargetX = (int)Pos.x;
-		m_aInputData[g_Config.m_ClDummy].m_TargetY = (int)Pos.y;
-
-		if(!m_aInputData[g_Config.m_ClDummy].m_TargetX && !m_aInputData[g_Config.m_ClDummy].m_TargetY)
-			m_aInputData[g_Config.m_ClDummy].m_TargetX = 1;
-
-		m_aInputData[g_Config.m_ClDummy].m_Direction = m_aInputDirectionRight[g_Config.m_ClDummy] - m_aInputDirectionLeft[g_Config.m_ClDummy];
-
-		CNetObj_PlayerInput *pDummyInput = &GameClient()->m_DummyInput;
-
-		// dummy copy moves
-		if(g_Config.m_ClDummyCopyMoves)
-		{
-			// Don't copy any input to dummy when spectating others
-			if(!GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->m_Snap.m_SpecInfo.m_SpectatorId < 0)
+			m_DummyActions.Cancel();
+			if(WithDummy)
 			{
-				pDummyInput->m_Direction = m_aInputData[g_Config.m_ClDummy].m_Direction;
-				pDummyInput->m_Hook = m_aInputData[g_Config.m_ClDummy].m_Hook;
-				pDummyInput->m_Jump = m_aInputData[g_Config.m_ClDummy].m_Jump;
-				pDummyInput->m_PlayerFlags = m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
-				pDummyInput->m_TargetX = m_aInputData[g_Config.m_ClDummy].m_TargetX;
-				pDummyInput->m_TargetY = m_aInputData[g_Config.m_ClDummy].m_TargetY;
-				pDummyInput->m_WantedWeapon = m_aInputData[g_Config.m_ClDummy].m_WantedWeapon;
-
-				if(!g_Config.m_ClDummyControl)
-					pDummyInput->m_Fire += m_aInputData[g_Config.m_ClDummy].m_Fire - m_aLastData[g_Config.m_ClDummy].m_Fire;
-
-				pDummyInput->m_NextWeapon += m_aInputData[g_Config.m_ClDummy].m_NextWeapon - m_aLastData[g_Config.m_ClDummy].m_NextWeapon;
-				pDummyInput->m_PrevWeapon += m_aInputData[g_Config.m_ClDummy].m_PrevWeapon - m_aLastData[g_Config.m_ClDummy].m_PrevWeapon;
+				auto &Buttons = m_InputOwner.Buttons(!Slot);
+				m_DummyLink = Route.Link(Buttons);
+				if(Route.Active() || Buttons.Held())
+					(void)Route.Apply(m_aInputData[!Slot], m_aInputData[Slot], Output, m_aLastData[Slot], &Buttons);
 			}
-
-			m_aInputData[!g_Config.m_ClDummy] = *pDummyInput;
-		}
-
-		if(g_Config.m_ClDummyControl)
-		{
-			pDummyInput->m_Jump = g_Config.m_ClDummyJump;
-
-			if(g_Config.m_ClDummyFire)
-				pDummyInput->m_Fire = g_Config.m_ClDummyFire;
-			else if((pDummyInput->m_Fire & 1) != 0)
-				pDummyInput->m_Fire++;
-
-			pDummyInput->m_Hook = g_Config.m_ClDummyHook;
-			m_aInputData[!g_Config.m_ClDummy] = *pDummyInput;
 		}
 
 		// stress testing
@@ -475,35 +880,36 @@ int CControls::SnapInput(int *pData)
 		}
 
 		// check if we need to send input
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_Direction != m_aLastData[g_Config.m_ClDummy].m_Direction;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_Jump != m_aLastData[g_Config.m_ClDummy].m_Jump;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_Fire != m_aLastData[g_Config.m_ClDummy].m_Fire;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_Hook != m_aLastData[g_Config.m_ClDummy].m_Hook;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_WantedWeapon != m_aLastData[g_Config.m_ClDummy].m_WantedWeapon;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_NextWeapon != m_aLastData[g_Config.m_ClDummy].m_NextWeapon;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_PrevWeapon != m_aLastData[g_Config.m_ClDummy].m_PrevWeapon;
-		Send = Send || time_get() > m_LastSendTime + time_freq() / 25; // send at least 25 Hz
-		Send = Send || (GameClient()->m_Snap.m_pLocalCharacter && GameClient()->m_Snap.m_pLocalCharacter->m_Weapon == WEAPON_NINJA && (m_aInputData[g_Config.m_ClDummy].m_Direction || m_aInputData[g_Config.m_ClDummy].m_Jump || m_aInputData[g_Config.m_ClDummy].m_Hook));
+		Send = Send || QmInputActionsChanged(m_aInputData[Slot], m_aLastData[Slot]);
+		Send = Send || NeedsPeriodicInput(m_aInputData[Slot]);
 	}
 
 	// 原始输入留给按键重置和分身同步。单独比较自动请求，开始和结束时都要发送变化。
-	const int Slot = g_Config.m_ClDummy;
+	if(!m_aInputData[Slot].m_Hook)
+		m_aBoundHook[Slot] = false;
 	m_aLastData[Slot] = m_aInputData[Slot];
-	CNetObj_PlayerInput Output = m_aInputData[Slot];
-	ApplySpawnWeapon(Output);
+	if(g_Config.m_DbgStress)
+		Output = m_aInputData[Slot];
+	if(!Actions.m_Blocked)
+		ApplySpawnWeapon(Output);
 	const int SpawnWeapon = Output.m_WantedWeapon != m_aInputData[Slot].m_WantedWeapon ? Output.m_WantedWeapon : 0;
 	Send = Send || SpawnWeapon != m_aLastSpawnWeapon[Slot];
 	m_aLastSpawnWeapon[Slot] = SpawnWeapon;
+	if(m_aInputData[Slot].m_PlayerFlags & PLAYERFLAG_PLAYING)
+		Actions.RestoreHeld(m_aInputData[Slot]);
 
+	if(!PrecisionTick)
+		m_InputOwner.CancelMotion(Slot);
 	if(!Send)
 		return 0;
 
 	m_LastSendTime = time_get();
+	m_InputOwner.Record(Slot, Output, PrecisionTick);
 	mem_copy(pData, &Output, sizeof(Output));
 	return sizeof(m_aInputData[0]);
 }
 
-void CControls::OnRender()
+void CControls::UpdateFrame()
 {
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
@@ -538,10 +944,7 @@ void CControls::OnRender()
 	const bool LocalPracticeSpec = GameClient()->m_FastPractice.IsLocalPracticeSpectating();
 	if(GameClient()->m_Snap.m_pGameInfoObj && !GameClient()->m_Snap.m_SpecInfo.m_Active && !LocalPracticeSpec)
 	{
-		// make sure to compensate for smooth dyncam to ensure the cursor stays still in world space if zoomed
-		vec2 DyncamOffsetDelta = GameClient()->m_Camera.m_DyncamTargetCameraOffset - GameClient()->m_Camera.m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy];
-		float Zoom = GameClient()->m_Camera.m_Zoom;
-		m_aTargetPos[g_Config.m_ClDummy] = GameClient()->m_LocalCharacterPos + m_aMousePos[g_Config.m_ClDummy] - DyncamOffsetDelta + DyncamOffsetDelta / Zoom;
+		m_aTargetPos[g_Config.m_ClDummy] = GameClient()->m_Camera.LocalView().Cursor(m_aMousePos[g_Config.m_ClDummy]);
 	}
 	else if(GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_UsePosition)
 	{
@@ -555,6 +958,14 @@ void CControls::OnRender()
 	{
 		m_aTargetPos[g_Config.m_ClDummy] = m_aMousePos[g_Config.m_ClDummy];
 	}
+}
+
+float CControls::CursorSensitivity(IInput::ECursorType Type)
+{
+	if(g_Config.m_ClDyncam && g_Config.m_ClDyncamMousesens)
+		return g_Config.m_ClDyncamMousesens / 100.0f;
+	dbg_assert(Type == IInput::CURSOR_MOUSE || Type == IInput::CURSOR_JOYSTICK, "Unexpected cursor type %d", (int)Type);
+	return (Type == IInput::CURSOR_JOYSTICK ? g_Config.m_InpControllerSens : g_Config.m_InpMousesens) / 100.0f;
 }
 
 bool CControls::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
@@ -575,25 +986,7 @@ bool CControls::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 		return true;
 	}
 
-	float Factor = 1.0f;
-	if(g_Config.m_ClDyncam && g_Config.m_ClDyncamMousesens)
-	{
-		Factor = g_Config.m_ClDyncamMousesens / 100.0f;
-	}
-	else
-	{
-		switch(CursorType)
-		{
-		case IInput::CURSOR_MOUSE:
-			Factor = g_Config.m_InpMousesens / 100.0f;
-			break;
-		case IInput::CURSOR_JOYSTICK:
-			Factor = g_Config.m_InpControllerSens / 100.0f;
-			break;
-		default:
-			dbg_assert_failed("CControls::OnCursorMove CursorType %d", (int)CursorType);
-		}
-	}
+	float Factor = CursorSensitivity(CursorType);
 
 	if(Client()->PoseSessionActive())
 	{
@@ -623,31 +1016,36 @@ bool CControls::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 
 void CControls::ClampMousePos()
 {
+	ClampMousePosition(m_aMousePos[g_Config.m_ClDummy]);
+}
+
+void CControls::ClampMousePosition(vec2 &Position) const
+{
 	// 合影预览的相机中心也取自 m_aMousePos（世界坐标），必须按自由视角的方式
 	// 夹到地图范围。走下面的玩家分支会把它当成「相对玩家的偏移」重新缩放，
 	// 相机被拽到地图外、出图全黑。
 	if((GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId < 0) || Client()->PoseSessionActive())
 	{
-		m_aMousePos[g_Config.m_ClDummy].x = std::clamp(m_aMousePos[g_Config.m_ClDummy].x, -201.0f * 32, (Collision()->GetWidth() + 201.0f) * 32.0f);
-		m_aMousePos[g_Config.m_ClDummy].y = std::clamp(m_aMousePos[g_Config.m_ClDummy].y, -201.0f * 32, (Collision()->GetHeight() + 201.0f) * 32.0f);
+		Position.x = std::clamp(Position.x, -201.0f * 32, (Collision()->GetWidth() + 201.0f) * 32.0f);
+		Position.y = std::clamp(Position.y, -201.0f * 32, (Collision()->GetHeight() + 201.0f) * 32.0f);
 	}
 	else
 	{
 		const float MouseMin = GetMinMouseDistance();
 		const float MouseMax = GetMaxMouseDistance();
 
-		float MouseDistance = length(m_aMousePos[g_Config.m_ClDummy]);
+		float MouseDistance = length(Position);
 		if(MouseDistance < 0.001f)
 		{
-			m_aMousePos[g_Config.m_ClDummy].x = 0.001f;
-			m_aMousePos[g_Config.m_ClDummy].y = 0;
+			Position.x = 0.001f;
+			Position.y = 0;
 			MouseDistance = 0.001f;
 		}
 		if(MouseDistance < MouseMin)
-			m_aMousePos[g_Config.m_ClDummy] = normalize_pre_length(m_aMousePos[g_Config.m_ClDummy], MouseDistance) * MouseMin;
-		MouseDistance = length(m_aMousePos[g_Config.m_ClDummy]);
+			Position = normalize_pre_length(Position, MouseDistance) * MouseMin;
+		MouseDistance = length(Position);
 		if(MouseDistance > MouseMax)
-			m_aMousePos[g_Config.m_ClDummy] = normalize_pre_length(m_aMousePos[g_Config.m_ClDummy], MouseDistance) * MouseMax;
+			Position = normalize_pre_length(Position, MouseDistance) * MouseMax;
 
 		if(g_Config.m_QmLimitMouseToScreen)
 		{
@@ -657,8 +1055,8 @@ void CControls::ClampMousePos()
 			Width /= 2.0f;
 			if(g_Config.m_QmLimitMouseToScreen == 2)
 				Width = Height;
-			m_aMousePos[g_Config.m_ClDummy].y = std::clamp(m_aMousePos[g_Config.m_ClDummy].y, -Height, Height);
-			m_aMousePos[g_Config.m_ClDummy].x = std::clamp(m_aMousePos[g_Config.m_ClDummy].x, -Width, Width);
+			Position.y = std::clamp(Position.y, -Height, Height);
+			Position.x = std::clamp(Position.x, -Width, Width);
 		}
 	}
 }
@@ -677,68 +1075,101 @@ float CControls::GetMaxMouseDistance() const
 	return std::min((FollowFactor != 0 ? CameraMaxDistance / FollowFactor + DeadZone : MaxDistance), MaxDistance);
 }
 
-bool CControls::CheckNewInput()
+bool CControls::UpdateFastInput(int Slot, bool Local)
 {
-	bool aNewInput[NUM_DUMMIES] = {};
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
+	auto Input = m_aInputData[Slot];
+	auto &Previous = m_aFastInput[Slot];
+	GameClient()->m_FastPractice.PreviewActions(Slot, Input);
+	bool SetMousePos = false;
+	if(Local)
 	{
-		CNetObj_PlayerInput TestInput = m_aInputData[Dummy];
-		if(Dummy == g_Config.m_ClDummy)
+		if(!GameClient()->m_FastPractice.SuppressingActions(Slot))
+			ApplySpawnWeapon(Input);
+		Input.m_Direction = (m_aInputDirectionRight[Slot] != 0) - (m_aInputDirectionLeft[Slot] != 0);
+		if(!Previous.m_Hook && Input.m_Hook == 1)
 		{
-			ApplySpawnWeapon(TestInput);
-			TestInput.m_Direction = 0;
-			if(m_aInputDirectionLeft[Dummy] && !m_aInputDirectionRight[Dummy])
-				TestInput.m_Direction = -1;
-			if(!m_aInputDirectionLeft[Dummy] && m_aInputDirectionRight[Dummy])
-				TestInput.m_Direction = 1;
+			m_aFastInputHookAction[Slot] = true;
+			SetMousePos = true;
 		}
-
-		if(m_aFastInput[Dummy].m_Direction != TestInput.m_Direction)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_Hook != TestInput.m_Hook)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_Fire != TestInput.m_Fire)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_Jump != TestInput.m_Jump)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_NextWeapon != TestInput.m_NextWeapon)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_PrevWeapon != TestInput.m_PrevWeapon)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_WantedWeapon != TestInput.m_WantedWeapon)
-			aNewInput[Dummy] = true;
-
-		bool SetMousePos = false;
-		// Keep fast input target stable until hook/fire actions are consumed.
-		if(Dummy == g_Config.m_ClDummy)
+		if(Previous.m_Fire != Input.m_Fire && Input.m_Fire % 2 == 1)
 		{
-			if(m_aFastInput[Dummy].m_Hook == 0 && TestInput.m_Hook == 1)
-			{
-				m_FastInputHookAction = true;
-				SetMousePos = true;
-			}
-			if(m_aFastInput[Dummy].m_Fire != TestInput.m_Fire && TestInput.m_Fire % 2 == 1)
-			{
-				m_FastInputFireAction = true;
-				SetMousePos = true;
-			}
-			if(!m_FastInputHookAction && !m_FastInputFireAction)
-				SetMousePos = true;
+			m_aFastInputFireAction[Slot] = true;
+			SetMousePos = true;
 		}
+		if(!m_aFastInputHookAction[Slot] && !m_aFastInputFireAction[Slot])
+			SetMousePos = true;
+	}
+	Input.m_TargetX = SetMousePos ? (int)m_aMousePos[Slot].x : Previous.m_TargetX;
+	Input.m_TargetY = SetMousePos ? (int)m_aMousePos[Slot].y : Previous.m_TargetY;
+	const bool Changed = QmInputActionsChanged(Input, Previous);
+	Previous = Input;
+	return Changed;
+}
 
-		if(SetMousePos)
-		{
-			TestInput.m_TargetX = (int)m_aMousePos[Dummy].x;
-			TestInput.m_TargetY = (int)m_aMousePos[Dummy].y;
-		}
-		else
-		{
-			TestInput.m_TargetX = m_aFastInput[Dummy].m_TargetX;
-			TestInput.m_TargetY = m_aFastInput[Dummy].m_TargetY;
-		}
-
-		m_aFastInput[Dummy] = TestInput;
+bool CControls::CheckNewInput(bool Precision)
+{
+	PrepareInputOwner();
+	const int Slot = g_Config.m_ClDummy;
+	const int Other = Slot ^ 1;
+	const int OldDummy = m_QpiDummySlot;
+	m_QpiDummySlot = -1;
+	if(!Precision || !CanPreviewInput())
+	{
+		// 切换主控和快速练习时实际使用的槽位由角色决定，两份输入都要保留。
+		const bool MainChanged = UpdateFastInput(Slot, true);
+		const bool OtherChanged = UpdateFastInput(Other, false);
+		return MainChanged || OtherChanged || OldDummy >= 0;
 	}
 
-	return aNewInput[0] || aNewInput[1];
+	auto Input = m_aInputData[Slot];
+	Input.m_Direction = m_aInputDirectionRight[Slot] - m_aInputDirectionLeft[Slot];
+	GameClient()->m_FastPractice.PreviewActions(Slot, Input);
+	const bool UseHookAim = SampleAim(Slot, true, Input);
+	Input = m_aQpi[Slot].Preview(Input, UseHookAim);
+
+	// 只检查这一拍已发布的实际预览。主控和分身共用主控时间，不用分身上次切换前的旧时钟。
+	const auto HeldAim = [&](int Id, const CNetObj_PlayerInput &Sample) {
+		return GameClient()->m_QpiFrame.UsedHeldAim(Client()->PredGameTick(Slot), GameClient()->m_Snap.m_LocalClientId, Id, Sample);
+	};
+	bool Changed = false;
+	// 单人操作和上锤模式都没有需要采样的分身键。分身和主控使用同一次鼠标取样，
+	// 独立控制的钩、跳、开火则使用分身自己的实时按键。
+	const auto &Buttons = m_InputOwner.Buttons(Other);
+	if((g_Config.m_ClDummyCopyMoves || g_Config.m_ClDummyControl || Buttons.NeedsPreview() || m_DummyActions.Pending()) && !g_Config.m_ClDummyHammer && GameClient()->PredictDummy())
+	{
+		m_QpiDummySlot = Other;
+		const auto &Dummy = m_aInputData[Other];
+		const int Tick = Client()->PredGameTick(Slot);
+		const auto *pSubmitted = Tick < std::numeric_limits<int>::max() && Client()->InputSubmitted(Tick + 1, 0) ? &m_InputOwner.Sampled(Slot) : nullptr;
+		auto [Route, Preview] = m_DummyActions.PreviewCopy(Tick, DummyRoute(true), {Slot, m_aInputData[Slot], Input, m_aLastData[Slot]}, Dummy, Buttons, pSubmitted);
+		GameClient()->m_FastPractice.PreviewActions(Other, Preview);
+		const auto Link = Route.Link(Buttons);
+		Changed = Link != m_QpiDummyPreviewLink ||
+			  Route.NeedsReplay(Preview, m_QpiDummyPreview, Dummy, HeldAim(GameClient()->m_aLocalIds[Other], Preview));
+		m_QpiDummyPreviewLink = Link;
+		m_QpiDummyPreview = Preview;
+	}
+
+	// 出生切枪只覆盖主号。锁定瞄准后的单纯鼠标移动无需重演。
+	if(!GameClient()->m_FastPractice.SuppressingActions(Slot))
+		ApplySpawnWeapon(Input);
+	// 分身仍由自己的发送条件决定是否采用本次采样。这里只约束主控的物理预览。
+	m_aQpi[Slot].AlignHeldAim(Input, m_InputOwner.Sampled(Slot), [&](int Tick) {
+		return Tick == Client()->PredGameTick(Slot) && !NeedsPeriodicInput(Input) && Client()->InputSubmitted(Tick, 0);
+	});
+	auto &Previous = m_aFastInput[Slot];
+	Changed |= QmInputActionsChanged(Input, Previous) ||
+		   m_aQpi[Slot].ShouldReaim(Input, Previous, m_aLastData[Slot], HeldAim(GameClient()->m_Snap.m_LocalClientId, Input));
+	Previous = Input;
+	return Changed || OldDummy != m_QpiDummySlot;
+}
+
+bool CControls::PreviewDummyInput(CNetObj_PlayerInput &Output, const CNetObj_PlayerInput *pSent, int LocalTee, int DummyTee) const
+{
+	const auto Route = DummyRoute(true);
+	if(DummyTee != m_QpiDummySlot && !Route.Active())
+		return false;
+	Output = DummyTee == m_QpiDummySlot ? m_QpiDummyPreview : Route.FastPreview(m_aFastInput[LocalTee], m_aFastInput[DummyTee], pSent);
+	GameClient()->m_FastPractice.PreviewActions(DummyTee, Output);
+	return true;
 }

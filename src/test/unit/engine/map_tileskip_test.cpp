@@ -15,6 +15,25 @@ namespace
 	using TTileBuffer = std::unique_ptr<CTile, decltype(&free)>;
 }
 
+TEST(MapTileskip, CancellationDiscardsExpandedTilesAndAllowsAnotherDecode)
+{
+	const CTile Source{7, TILEFLAG_XFLIP, 255, 0};
+	bool Allocated = false;
+	const auto Allocate = [&](size_t Size) {
+		Allocated = true;
+		return malloc(Size);
+	};
+	constexpr size_t Budget = 256 * sizeof(CTile);
+	TTileBuffer pCanceled(CMap::DecodeTileskip(256, &Source, 1, Allocate, Budget, [&] { return Allocated; }), &free);
+	EXPECT_TRUE(Allocated);
+	EXPECT_EQ(pCanceled, nullptr);
+	TTileBuffer pComplete(CMap::DecodeTileskip(256, &Source, 1, Allocate, Budget), &free);
+	ASSERT_NE(pComplete, nullptr);
+	EXPECT_EQ(pComplete.get()[255].m_Index, 7);
+	EXPECT_EQ(pComplete.get()[255].m_Flags, TILEFLAG_XFLIP);
+	EXPECT_EQ(pComplete.get()[255].m_Skip, 0);
+}
+
 TEST(MapTileskip, ExpandsRunsAndResetsCompressionFields)
 {
 	const std::array<CTile, 2> aSource{{{7, TILEFLAG_XFLIP, 1, 0}, {9, TILEFLAG_YFLIP, 1, 0}}};

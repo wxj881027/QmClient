@@ -21,6 +21,7 @@
 #include <game/gamecore.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <iterator>
 
@@ -198,6 +199,8 @@ void CEmoticon::OnReset()
 	m_TouchState = {};
 	m_TouchPressedOutside = false;
 	m_SuperLaunchPending = false;
+	m_ActiveProjectiles = 0;
+	m_RenderProjectiles.SetRenderActive(false);
 	for(auto &Projectile : m_aProjectiles)
 		Projectile.m_Active = false;
 }
@@ -513,7 +516,7 @@ void CEmoticon::OnRender()
 		Graphics()->DrawCircle(ScreenCenter.x, ScreenCenter.y, s_InnerCircleRadius * PresentationScale, 64);
 		Graphics()->QuadsEnd();
 
-		CTeeRenderInfo TeeInfo = GameClient()->m_aClients[GameClient()->m_aLocalIds[g_Config.m_ClDummy]].m_RenderInfo;
+		STeeDrawInfo TeeInfo(GameClient()->m_aClients[GameClient()->m_aLocalIds[g_Config.m_ClDummy]].m_RenderInfo, true);
 
 		for(int Emote = 0; Emote < NUM_EMOTES; Emote++)
 		{
@@ -527,7 +530,7 @@ void CEmoticon::OnRender()
 			const vec2 Nudge = direction(Angle) * s_InnerItemRadius * ItemScale;
 			const float HoverPhase = Emote == m_SelectedEyeEmote ? 1.0f : 0.0f;
 			TeeInfo.m_Size = (48.0f + HoverPhase * 18.0f) * ItemScale;
-			RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, Emote, vec2(-1.0f, 0.0f), ScreenCenter + Nudge, ItemAlpha);
+			RenderTools()->RenderTee(CAnimState::GetIdle(), TeeInfo, Emote, vec2(-1.0f, 0.0f), ScreenCenter + Nudge, ItemAlpha);
 		}
 
 		Graphics()->TextureClear();
@@ -580,8 +583,8 @@ void CEmoticon::RenderProjectiles()
 					m_aRemoteSuperHeadExpireTicks[PlayerId] = QmEmoticon::SuperHeadExpireTick(Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
 					continue;
 				}
-				const vec2 Position = GameClient()->m_aClients[PlayerId].m_RenderPos - vec2(0.0f, 20.0f);
-				const vec2 Direction = direction(GameClient()->m_aClients[PlayerId].m_RenderCur.m_Angle / 256.0f);
+				const vec2 Position = GameClient()->Scene().Position(PlayerId) - vec2(0.0f, 20.0f);
+				const vec2 Direction = direction(GameClient()->Scene().Character(PlayerId).m_Cur.m_Angle / 256.0f);
 				SpawnProjectile(Position, Direction, Message.m_Emoticon, Effect == QmEmoticon::EEffect::SUPER_PROJECTILE, PlayerId);
 				continue;
 			}
@@ -593,8 +596,11 @@ void CEmoticon::RenderProjectiles()
 		}
 	}
 
-	if(std::none_of(m_aProjectiles.begin(), m_aProjectiles.end(), [](const CEmoticonProjectile &Projectile) { return Projectile.m_Active; }))
+	if(!m_ActiveProjectiles)
+	{
+		m_RenderProjectiles.SetRenderActive(false);
 		return;
+	}
 
 	float OldX0, OldY0, OldX1, OldY1;
 	Graphics()->GetScreen(&OldX0, &OldY0, &OldX1, &OldY1);
@@ -608,25 +614,28 @@ void CEmoticon::RenderProjectiles()
 	const auto Solid = [this](int X, int Y) { return Collision()->CheckPoint(X * 32.0f + 16.0f, Y * 32.0f + 16.0f); };
 	QmEmoticon::SPlayerBox aPlayerBoxes[MAX_CLIENTS];
 	int NumPlayerBoxes = 0;
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
-		if(GameClient()->m_aClients[ClientId].m_Active)
-		{
-			aPlayerBoxes[NumPlayerBoxes].m_ClientId = ClientId;
-			aPlayerBoxes[NumPlayerBoxes].m_Pos = GameClient()->m_aClients[ClientId].m_RenderPos;
-			aPlayerBoxes[NumPlayerBoxes].m_Half = CCharacterCore::PhysicalSize() * 0.5f;
-			++NumPlayerBoxes;
-		}
+	for(const int ClientId : GameClient()->Scene().Active())
+	{
+		auto &Box = aPlayerBoxes[NumPlayerBoxes++];
+		Box.m_ClientId = ClientId;
+		Box.m_Pos = GameClient()->Scene().Position(ClientId);
+		Box.m_Half = CCharacterCore::PhysicalSize() * 0.5f;
+	}
 
 	const float FrameTime = GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt;
-	int BatchEmoticon = -1;
-	for(auto &Projectile : m_aProjectiles)
+	IGraphics::SSpriteRect aSprites[MAX_PROJECTILES];
+	size_t Count = 0;
+	for(uint64_t Active = m_ActiveProjectiles; Active; Active &= Active - 1)
 	{
-		if(!Projectile.m_Active || Projectile.m_Emoticon < 0 || Projectile.m_Emoticon >= NUM_EMOTICONS)
-			continue;
+		const int Index = std::countr_zero(Active);
+		auto &Projectile = m_aProjectiles[Index];
 		const QmEmoticon::CAlphaMask &Mask = m_aCollisionMasks[Projectile.m_Emoticon];
 		Projectile.Update(FrameTime, Mask, Solid, aPlayerBoxes, NumPlayerBoxes, &GameClient()->m_Teams);
 		if(!Projectile.m_Active)
+		{
+			m_ActiveProjectiles &= ~(uint64_t{1} << Index);
 			continue;
+		}
 		const float TeeAlpha = ProjectileOwnerAlpha(Projectile.m_OwnerClientId);
 		if(TeeAlpha <= 0.0f)
 			continue;
@@ -647,21 +656,13 @@ void CEmoticon::RenderProjectiles()
 			Position = Projectile.m_Pos;
 			Angle = Projectile.m_Angle;
 		}
-		if(BatchEmoticon != Projectile.m_Emoticon)
-		{
-			if(BatchEmoticon >= 0)
-				Graphics()->QuadsEnd();
-			Graphics()->TextureSet(GameClient()->m_EmoticonsSkin.m_aSpriteEmoticons[Projectile.m_Emoticon]);
-			Graphics()->QuadsBegin();
-			BatchEmoticon = Projectile.m_Emoticon;
-		}
-		Graphics()->QuadsSetRotation(Angle);
-		Graphics()->SetColor(1.0f, 1.0f, 1.0f, Projectile.FadeAlpha() * TeeAlpha);
-		IGraphics::CQuadItem Quad(Position.x, Position.y, Size, Size);
-		Graphics()->QuadsDraw(&Quad, 1);
+		aSprites[Count++] = {GameClient()->m_EmoticonsSkin.m_aSpriteEmoticons[Projectile.m_Emoticon], Position, vec2(Size, Size),
+			ColorRGBA(1.f, 1.f, 1.f, Projectile.FadeAlpha() * TeeAlpha), Angle};
 	}
-	if(BatchEmoticon >= 0)
-		Graphics()->QuadsEnd();
+	if(Count)
+		Graphics()->RenderSpriteRects({aSprites, Count});
+	if(!m_ActiveProjectiles)
+		m_RenderProjectiles.SetRenderActive(false);
 	Graphics()->QuadsSetRotation(0.0f);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 	Graphics()->MapScreen(OldX0, OldY0, OldX1, OldY1);
@@ -673,7 +674,7 @@ float CEmoticon::ProjectileOwnerAlpha(int OwnerClientId) const
 		return 0.0f;
 	return QmEmoticon::ProjectileOwnerAlpha(
 		GameClient()->m_aClients[OwnerClientId].m_Active,
-		GameClient()->m_Players.IsPlayerInfoAvailable(OwnerClientId),
+		GameClient()->Scene().LivePlayers().Contains(OwnerClientId),
 		GameClient()->m_Players.PlayerRenderAlpha(OwnerClientId));
 }
 
@@ -683,19 +684,25 @@ void CEmoticon::SpawnProjectile(vec2 Position, vec2 Direction, int Emoticon, boo
 	if(Emoticon < 0 || Emoticon >= NUM_EMOTICONS || OwnerAlpha <= 0.0f)
 		return;
 	Direction = length(Direction) > 0.0001f ? normalize(Direction) : vec2(1.0f, 0.0f);
-	CEmoticonProjectile *pProjectile = &m_aProjectiles[0];
-	for(auto &Projectile : m_aProjectiles)
+	// 仍选最小空槽；满池时使用原有的最短剩余寿命和同值顺序。
+	size_t Index = std::countr_one(m_ActiveProjectiles);
+	if(Index == MAX_PROJECTILES)
 	{
-		if(!Projectile.m_Active)
-		{
-			pProjectile = &Projectile;
-			break;
-		}
-		if(Projectile.m_LifeTime < pProjectile->m_LifeTime)
-			pProjectile = &Projectile;
+		Index = 0;
+		for(size_t i = 1; i < MAX_PROJECTILES; ++i)
+			if(m_aProjectiles[i].m_LifeTime < m_aProjectiles[Index].m_LifeTime)
+				Index = i;
 	}
+	auto *pProjectile = &m_aProjectiles[Index];
 	pProjectile->Init(Position, Direction * 1200.0f + vec2(0.0f, -400.0f), Emoticon, Super ? 2.35f : 1.0f, OwnerClientId, g_Config.m_QmEmoticonProjectileDuration);
 	pProjectile->m_Active = pProjectile->PlaceOutside(m_aCollisionMasks[Emoticon], [this](int X, int Y) { return Collision()->CheckPoint(X * 32.0f + 16.0f, Y * 32.0f + 16.0f); }, Position + vec2(0.0f, 20.0f), [this](vec2 From, vec2 To) { return Collision()->IntersectLine(From, To, nullptr, nullptr) == 0; });
+	if(pProjectile->m_Active)
+	{
+		m_ActiveProjectiles |= uint64_t{1} << Index;
+		WakeProjectiles();
+	}
+	else
+		m_ActiveProjectiles &= ~(uint64_t{1} << Index);
 	if(Super)
 		GameClient()->m_Effects.Explosion(Position, 0.9f * OwnerAlpha);
 	else

@@ -5,8 +5,13 @@
 #include <base/math.h>
 #include <base/system.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
+#include <memory>
+#include <new>
 #include <utility>
 
 static bool CalculateImageBufferSize(size_t Width, size_t Height, size_t PixelSize, size_t &Size)
@@ -132,10 +137,7 @@ bool ConvertToRgba(CImageInfo &Image)
 
 static inline void ConvertToGrayscalePixel(const CImageInfo &Image, size_t PixelIndex, size_t Step)
 {
-	const uint8_t R = Image.m_pData[PixelIndex * Step];
-	const uint8_t G = Image.m_pData[PixelIndex * Step + 1];
-	const uint8_t B = Image.m_pData[PixelIndex * Step + 2];
-	const uint8_t Luma = (uint8_t)(0.2126f * R + 0.7152f * G + 0.0722f * B);
+	const uint8_t Luma = ImageGrayscaleValue(Image.m_pData + PixelIndex * Step);
 
 	Image.m_pData[PixelIndex * Step] = Luma;
 	Image.m_pData[PixelIndex * Step + 1] = Luma;
@@ -338,74 +340,203 @@ static float CubicHermite(float A, float B, float C, float D, float t)
 	return (a * t * t * t) + (b * t * t) + (c * t) + d;
 }
 
-static void GetPixelClamped(const uint8_t *pSourceImage, int x, int y, uint32_t W, uint32_t H, size_t BPP, uint8_t aSample[4])
+namespace
 {
-	x = std::clamp<int>(x, 0, (int)W - 1);
-	y = std::clamp<int>(y, 0, (int)H - 1);
-
-	mem_copy(aSample, &pSourceImage[x * BPP + (W * BPP * y)], BPP);
-}
-
-static void SampleBicubic(const uint8_t *pSourceImage, float u, float v, uint32_t W, uint32_t H, size_t BPP, uint8_t aSample[4])
-{
-	float X = (u * W) - 0.5f;
-	const int RoundedX = (int)X;
-	const float FractionX = X - std::floor(X);
-
-	float Y = (v * H) - 0.5f;
-	const int RoundedY = (int)Y;
-	const float FractionY = Y - std::floor(Y);
-
-	uint8_t aaaSamples[4][4][4];
-	for(int y = 0; y < 4; ++y)
+	struct SSamplePosition
 	{
-		for(int x = 0; x < 4; ++x)
-		{
-			GetPixelClamped(pSourceImage, RoundedX + x - 1, RoundedY + y - 1, W, H, BPP, aaaSamples[x][y]);
-		}
+		int m_aIndex[4];
+		float m_Fraction;
+	};
+
+	SSamplePosition SamplePosition(int Index, int SourceSize, int DestinationSize)
+	{
+		// 保留旧版在首像素处向零截断下标、用 floor 求小数部分的不同取整方式。
+		const float Unit = DestinationSize > 1 ? (float)Index / (float)(DestinationSize - 1) : 0.0f;
+		const float Position = Unit * SourceSize - 0.5f;
+		const int64_t Center = (int64_t)Position;
+		SSamplePosition Sample;
+		for(int i = 0; i < 4; ++i)
+			Sample.m_aIndex[i] = (int)std::clamp<int64_t>(Center + i - 1, 0, SourceSize - 1);
+		Sample.m_Fraction = Position - std::floor(Position);
+		return Sample;
 	}
 
-	for(size_t i = 0; i < BPP; i++)
+	// 源行从前往后只访问一次。四个连续的源行对应不同槽位，保留水平插值的
+	// float 结果，直到所有引用该行的输出像素都完成垂直插值后才覆盖。
+	class CBicubicResizer
 	{
-		float aRows[4];
-		for(int y = 0; y < 4; ++y)
-		{
-			aRows[y] = CubicHermite(aaaSamples[0][y][i], aaaSamples[1][y][i], aaaSamples[2][y][i], aaaSamples[3][y][i], FractionX);
-		}
-		aSample[i] = (uint8_t)std::clamp<float>(CubicHermite(aRows[0], aRows[1], aRows[2], aRows[3], FractionY), 0.0f, 255.0f);
-	}
-}
+		int m_Width;
+		int m_Height;
+		int m_NewWidth;
+		int m_NewHeight;
+		int m_Bpp;
+		int m_Columns;
+		uint8_t *m_pOutput = nullptr;
+		std::unique_ptr<SSamplePosition[]> m_pX;
+		std::unique_ptr<float[]> m_pRows;
+		int m_SourceY = 0;
+		int m_OutputY = 0;
+		int m_OutputX = 0;
+		size_t m_Consumed = 0;
+		bool m_Failed = false;
+		uint8_t m_aBoundary[6 * 4] = {};
 
-static void ResizeImage(const uint8_t *pSourceImage, uint32_t SW, uint32_t SH, uint8_t *pDestinationImage, uint32_t W, uint32_t H, size_t BPP)
-{
-	for(int y = 0; y < (int)H; ++y)
-	{
-		const float V = H > 1 ? (float)y / (float)(H - 1) : 0.0f;
-		for(int x = 0; x < (int)W; ++x)
+		float *Row(int SourceY) const
 		{
-			const float U = W > 1 ? (float)x / (float)(W - 1) : 0.0f;
-			uint8_t aSample[4];
-			SampleBicubic(pSourceImage, U, V, SW, SH, BPP, aSample);
-			mem_copy(&pDestinationImage[x * BPP + ((W * BPP) * y)], aSample, BPP);
+			return m_pRows.get() + (SourceY % 4) * static_cast<size_t>(m_Columns) * m_Bpp;
 		}
+
+		template<int Channels>
+		bool SampleRow(const uint8_t *pPixels, size_t End)
+		{
+			const size_t Begin = static_cast<size_t>(m_SourceY) * m_Width;
+			float *pRow = Row(m_SourceY);
+			for(; m_OutputX < m_Columns; ++m_OutputX)
+			{
+				const auto &X = m_pX[m_OutputX];
+				if(Begin + X.m_aIndex[3] >= End)
+					return false;
+				const size_t First = Begin + X.m_aIndex[0];
+				// 分块可能切开四像素窗口。首尾各三个像素足以拼回跨界样本。
+				const uint8_t *p = First < m_Consumed ?
+							   m_aBoundary + (3 - (m_Consumed - First)) * Channels :
+							   pPixels + (First - m_Consumed) * Channels;
+				const int B = (X.m_aIndex[1] - X.m_aIndex[0]) * Channels;
+				const int C = (X.m_aIndex[2] - X.m_aIndex[0]) * Channels;
+				const int D = (X.m_aIndex[3] - X.m_aIndex[0]) * Channels;
+				for(int i = 0; i < Channels; ++i)
+					pRow[static_cast<size_t>(m_OutputX) * Channels + i] = CubicHermite(p[i], p[B + i], p[C + i], p[D + i], X.m_Fraction);
+			}
+			m_OutputX = 0;
+			return true;
+		}
+
+		template<int Channels>
+		void Process(const uint8_t *pPixels, size_t End)
+		{
+			while(m_OutputY < m_NewHeight)
+			{
+				const auto Y = SamplePosition(m_OutputY, m_Height, m_NewHeight);
+				m_SourceY = std::max(m_SourceY, Y.m_aIndex[0]);
+				while(m_SourceY <= Y.m_aIndex[3])
+				{
+					if(!SampleRow<Channels>(pPixels, End))
+						return;
+					++m_SourceY;
+				}
+
+				const float *pA = Row(Y.m_aIndex[0]);
+				const float *pB = Row(Y.m_aIndex[1]);
+				const float *pC = Row(Y.m_aIndex[2]);
+				const float *pD = Row(Y.m_aIndex[3]);
+				uint8_t *pDest = m_pOutput + static_cast<size_t>(m_OutputY) * m_NewWidth * Channels;
+				for(size_t i = 0; i < static_cast<size_t>(m_Columns) * Channels; ++i)
+					pDest[i] = (uint8_t)std::clamp(CubicHermite(pA[i], pB[i], pC[i], pD[i], Y.m_Fraction), 0.0f, 255.0f);
+				++m_OutputY;
+			}
+		}
+
+	public:
+		CBicubicResizer(int Width, int Height, int NewWidth, int NewHeight, int Bpp, int Columns) :
+			m_Width(Width), m_Height(Height), m_NewWidth(NewWidth), m_NewHeight(NewHeight), m_Bpp(Bpp), m_Columns(Columns)
+		{
+		}
+
+		bool Allocate()
+		{
+			const size_t Count = m_Columns;
+			if(Count > std::numeric_limits<size_t>::max() / sizeof(SSamplePosition) ||
+				Count > std::numeric_limits<size_t>::max() / (4 * m_Bpp * sizeof(float)))
+				return false;
+			m_pX.reset(new(std::nothrow) SSamplePosition[Count]);
+			m_pRows.reset(new(std::nothrow) float[Count * m_Bpp * 4]);
+			return m_pX && m_pRows;
+		}
+
+		void Start(uint8_t *pOutput, int FirstColumn)
+		{
+			m_Columns = std::min(m_Columns, m_NewWidth - FirstColumn);
+			m_pOutput = pOutput + static_cast<size_t>(FirstColumn) * m_Bpp;
+			for(int x = 0; x < m_Columns; ++x)
+				m_pX[x] = SamplePosition(FirstColumn + x, m_Width, m_NewWidth);
+			m_SourceY = m_OutputY = m_OutputX = 0;
+			m_Consumed = 0;
+			m_Failed = false;
+		}
+
+		bool Append(const uint8_t *pPixels, size_t Count)
+		{
+			if(m_Failed || !pPixels || Count > static_cast<size_t>(m_Width) * m_Height - m_Consumed)
+			{
+				m_Failed = true;
+				return false;
+			}
+			const size_t End = m_Consumed + Count;
+			if(m_Consumed > 0)
+				std::memcpy(m_aBoundary + 3 * m_Bpp, pPixels, std::min<size_t>(Count, 3) * m_Bpp);
+			switch(m_Bpp)
+			{
+			case 1: Process<1>(pPixels, End); break;
+			case 2: Process<2>(pPixels, End); break;
+			case 3: Process<3>(pPixels, End); break;
+			case 4: Process<4>(pPixels, End); break;
+			}
+			if(End < static_cast<size_t>(m_Width) * m_Height)
+			{
+				const size_t Keep = std::min<size_t>(Count, 3);
+				if(Keep < 3)
+					std::memmove(m_aBoundary, m_aBoundary + Keep * m_Bpp, (3 - Keep) * m_Bpp);
+				std::memcpy(m_aBoundary + (3 - Keep) * m_Bpp, pPixels + (Count - Keep) * m_Bpp, Keep * m_Bpp);
+			}
+			m_Consumed = End;
+			return true;
+		}
+
+		bool Complete() const
+		{
+			return !m_Failed && m_Consumed == static_cast<size_t>(m_Width) * m_Height && m_OutputY == m_NewHeight;
+		}
+	};
+
+	uint8_t *AllocateResizeOutput(int Width, int Height, int NewWidth, int NewHeight, int BPP)
+	{
+		size_t Size;
+		if(Width <= 0 || Height <= 0 || NewWidth <= 0 || NewHeight <= 0 || BPP < 1 || BPP > 4 ||
+			!CalculateImageBufferSize(Width, Height, BPP, Size) || !CalculateImageBufferSize(NewWidth, NewHeight, BPP, Size))
+			return nullptr;
+		return static_cast<uint8_t *>(malloc(Size));
 	}
+} // namespace
+
+uint8_t *ResizeImageStream(int Width, int Height, int NewWidth, int NewHeight, int BPP, const std::function<bool(const FImagePixelSink &)> &ReadPixels)
+{
+	std::unique_ptr<uint8_t, decltype(&free)> pOutput(AllocateResizeOutput(Width, Height, NewWidth, NewHeight, BPP), free);
+	CBicubicResizer Resizer(Width, Height, NewWidth, NewHeight, BPP, NewWidth);
+	if(!pOutput || !ReadPixels || !Resizer.Allocate())
+		return nullptr;
+	Resizer.Start(pOutput.get(), 0);
+	if(!ReadPixels([&](const uint8_t *pPixels, size_t Count) { return Resizer.Append(pPixels, Count); }) || !Resizer.Complete())
+		return nullptr;
+	return pOutput.release();
 }
 
 uint8_t *ResizeImage(const uint8_t *pImageData, int Width, int Height, int NewWidth, int NewHeight, int BPP)
 {
-	if(pImageData == nullptr || Width <= 0 || Height <= 0 || NewWidth <= 0 || NewHeight <= 0 || BPP <= 0)
+	if(!pImageData)
 		return nullptr;
-
-	size_t DataSize = 0;
-	if(!CalculateImageBufferSize(NewWidth, NewHeight, BPP, DataSize))
+	std::unique_ptr<uint8_t, decltype(&free)> pOutput(AllocateResizeOutput(Width, Height, NewWidth, NewHeight, BPP), free);
+	// 源数据已在内存时按列分带，限制超宽输出的插值暂存空间。
+	const int Columns = std::min(NewWidth, 1024);
+	CBicubicResizer Resizer(Width, Height, NewWidth, NewHeight, BPP, Columns);
+	if(!pOutput || !Resizer.Allocate())
 		return nullptr;
-
-	uint8_t *pTmpData = (uint8_t *)malloc(DataSize);
-	if(pTmpData == nullptr)
-		return nullptr;
-
-	ResizeImage(pImageData, Width, Height, pTmpData, NewWidth, NewHeight, BPP);
-	return pTmpData;
+	for(int x = 0; x < NewWidth; x += std::min(Columns, NewWidth - x))
+	{
+		Resizer.Start(pOutput.get(), x);
+		if(!Resizer.Append(pImageData, static_cast<size_t>(Width) * Height) || !Resizer.Complete())
+			return nullptr;
+	}
+	return pOutput.release();
 }
 
 void ResizeImage(CImageInfo &Image, int NewWidth, int NewHeight)

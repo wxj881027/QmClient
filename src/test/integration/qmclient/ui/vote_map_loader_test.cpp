@@ -6,13 +6,13 @@
 #include <engine/shared/jobs.h>
 
 #include <game/client/QmUi/QmVoteMenu.h>
+#include <game/client/components/qmclient/axiom_scores_data.h>
 #include <game/client/components/qmclient/vote_map_loader.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
 #include <test/support/map_http_recorder.h>
 
-#include <chrono>
-#include <thread>
 #include <utility>
 
 namespace
@@ -25,18 +25,16 @@ namespace
 		void AddJob(std::shared_ptr<IJob> pJob) override { m_vJobs.push_back(std::move(pJob)); }
 		void ShutdownJobs() override {}
 		void SetAdditionalLogger(std::shared_ptr<ILogger> &&) override {}
-		void CompleteJobs()
+		void CompleteJobs(IJob::EJobState Expected = IJob::STATE_DONE)
 		{
 			CJobPool Pool;
 			Pool.Init(1);
 			for(const auto &pJob : m_vJobs)
 				Pool.Add(pJob);
-			const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 			for(const auto &pJob : m_vJobs)
 			{
-				while(pJob->State() != IJob::STATE_DONE && std::chrono::steady_clock::now() < Deadline)
-					std::this_thread::yield();
-				EXPECT_EQ(pJob->State(), IJob::STATE_DONE);
+				EXPECT_TRUE(WaitForJobFinished(*pJob));
+				EXPECT_EQ(pJob->State(), Expected);
 			}
 			Pool.Shutdown();
 			m_vJobs.clear();
@@ -82,11 +80,12 @@ TEST_F(VoteMapLoader, LivePointsRefreshUnselectedMapsAndFiltersAcrossCategories)
 		"Solo":{"maps":{"Zero":{"points":0}}},
 		"Unknown":{"maps":{"Other":{"points":9}}}
 	}})");
-	EXPECT_FALSE(Catalog.PollDdnetRatings(m_Engine));
+	CQmAxiomRequestBudget Budget;
+	EXPECT_FALSE(Catalog.PollCompleted(m_Engine, Budget, Now));
 	EXPECT_EQ(Catalog.RatingsRevision(), 0u);
 	EXPECT_TRUE(Catalog.DdnetRatingsPending());
 	m_Engine.CompleteJobs();
-	EXPECT_TRUE(Catalog.PollDdnetRatings(m_Engine));
+	EXPECT_TRUE(Catalog.PollCompleted(m_Engine, Budget, Now));
 	EXPECT_FALSE(Catalog.DdnetRatingsPending());
 	EXPECT_FALSE(Catalog.Empty());
 	EXPECT_EQ(Catalog.Size(), 4);
@@ -152,8 +151,10 @@ TEST_F(VoteMapLoader, LiveRatingsShareRequestsAndKeepTheLastGoodSnapshotOnFailur
 	Catalog.RequestDdnetRatings(m_Http, Now + 90 * time_freq(), true);
 	m_Http.m_vRequests.back()->Finish(R"({"types":{"Brutal":{"maps":{"Reef":{"points":30}}}}})");
 	EXPECT_FALSE(Catalog.PollDdnetRatings(m_Engine));
+	ASSERT_EQ(m_Engine.m_vJobs.size(), 1u);
 	Catalog.CancelDdnetRequests();
-	m_Engine.CompleteJobs();
+	EXPECT_EQ(m_Engine.m_vJobs.front()->State(), IJob::STATE_ABORTED);
+	m_Engine.CompleteJobs(IJob::STATE_ABORTED);
 	EXPECT_FALSE(Catalog.PollDdnetRatings(m_Engine));
 	ASSERT_NE(Catalog.Find("Reef"), nullptr);
 	EXPECT_EQ(Catalog.Find("Reef")->m_Stars, 4);

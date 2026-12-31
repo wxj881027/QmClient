@@ -5,6 +5,7 @@
 
 #include <test/support/qm_real_ui_fixture.h>
 
+#include <algorithm>
 #include <array>
 #include <string>
 
@@ -360,6 +361,22 @@ TEST_F(QmTooltipTextLayout, CachedTextKeepsFinalGlyphsInsideClipWhileBubbleMoves
 	const auto Expected = QmTooltipCreateText(TextRender(), Layout, pText, vec2(0, 0), Reference.m_Index);
 	ASSERT_EQ(Expected.m_CharCount, str_length(pText));
 	const vec2 Offset = Target.TopLeft() + vec2(Layout.m_Padding + Layout.m_TextOffsetX, Layout.m_Padding + Layout.m_TextOffsetY);
+
+	// 用无缓冲后端的单层描边作参照。空格参与排版，但持久缓冲只需提交有面积的字形。
+	ASSERT_TRUE(Reference.m_Index.Valid());
+	pGraphics->m_TextBuffering = false;
+	pGraphics->m_RecordLegacyText = true;
+	TextRender().RenderTextContainer(Reference.m_Index, ColorRGBA(0, 0, 0, 0), ColorRGBA(1, 1, 1, 1), Offset.x, Offset.y);
+	pGraphics->m_RecordLegacyText = false;
+	pGraphics->m_TextBuffering = true;
+	const auto &vReference = pGraphics->m_vLegacyDraws;
+	ASSERT_EQ(vReference.size(), static_cast<size_t>(Expected.m_GlyphCount));
+	const auto Visible = std::count_if(vReference.begin(), vReference.end(), [](const auto &Draw) {
+		return Draw.m_Item.m_Width != 0.0f && Draw.m_Item.m_Height != 0.0f;
+	});
+	ASSERT_GT(Visible, 0);
+	ASSERT_LT(Visible, Expected.m_GlyphCount);
+
 	// 宽气泡变高与窄气泡变宽分别让高度、宽度成为统一比例的限制项。
 	for(const CUIRect Initial : std::array<CUIRect, 2>{{{120, 70, 220, 16}, {180, 120, 24, 160}}})
 	{
@@ -371,6 +388,8 @@ TEST_F(QmTooltipTextLayout, CachedTextKeepsFinalGlyphsInsideClipWhileBubbleMoves
 		Motion.Update(Target, 1, true);
 		int FirstIndex = -1;
 		uint64_t FirstUploads = 0;
+		const uint64_t PreviousBytes = pGraphics->m_BufferBytes;
+		uint64_t FirstBytes = 0;
 		for(double Now : std::array<double, 5>{1.0, 1.04, 1.08, 1.16, 1.3})
 		{
 			SCOPED_TRACE(Now);
@@ -385,17 +404,23 @@ TEST_F(QmTooltipTextLayout, CachedTextKeepsFinalGlyphsInsideClipWhileBubbleMoves
 			const CTextCursor &Cached = Cache.LayoutCursor();
 			ASSERT_TRUE(Cached.m_HasVisualBoundingBox);
 			EXPECT_EQ(Cached.m_CharCount, str_length(pText));
+			EXPECT_EQ(Cached.m_GlyphCount, Expected.m_GlyphCount);
 			EXPECT_EQ(Cached.m_LineCount, Expected.m_LineCount);
 			EXPECT_FLOAT_EQ(Cached.Height(), Expected.Height());
 			const bool FirstFrame = FirstIndex < 0;
 			if(FirstFrame)
+			{
 				FirstIndex = Cache.Index().m_Index;
+				FirstBytes = pGraphics->m_BufferBytes;
+				EXPECT_GT(FirstBytes, PreviousBytes);
+			}
 			EXPECT_EQ(Cache.Index().m_Index, FirstIndex);
 			m_Ui.ClipEnable(&Bubble);
 			pGraphics->MapScreen(Projection.x, Projection.y, Projection.x + Projection.w, Projection.y + Projection.h);
 			const uint64_t Before = pGraphics->m_Quads;
 			TextRender().RenderTextContainer(Cache.Index(), ColorRGBA(1, 1, 1, 1), ColorRGBA(0, 0, 0, 1), Offset.x, Offset.y);
-			EXPECT_EQ(pGraphics->m_Quads - Before, static_cast<uint64_t>(Expected.m_GlyphCount));
+			EXPECT_EQ(pGraphics->m_Quads - Before, static_cast<uint64_t>(Visible));
+			EXPECT_EQ(pGraphics->m_BufferBytes, FirstBytes);
 			// 首次绘制允许刷新待上传字形；后续投影变化不能重新上传正文。
 			if(FirstFrame)
 				FirstUploads = pGraphics->m_Uploads;

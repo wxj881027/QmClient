@@ -58,7 +58,7 @@ namespace
 		{
 			auto pLifetime = std::make_shared<int>(1);
 			std::weak_ptr<int> Lifetime = pLifetime;
-			Reader.AddDataProcessor(0, [pLifetime](void *pData, size_t Size) {
+			Reader.AddDataProcessor(0, [pLifetime](void *pData, size_t Size, const std::function<bool()> &) {
 				(void)pLifetime;
 				return std::make_pair(pData, Size);
 			});

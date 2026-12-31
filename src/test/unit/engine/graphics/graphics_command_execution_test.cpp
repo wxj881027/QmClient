@@ -42,11 +42,11 @@ namespace
 		{
 			m_Error = {GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, {{false, "first device failure"}}};
 		}
-		void StartCommands(size_t CommandCount, size_t RenderCalls) override
+		void StartCommands(const CCommandBuffer &Buffer) override
 		{
 			++m_Starts;
-			m_CommandCount = CommandCount;
-			m_RenderCalls = RenderCalls;
+			m_CommandCount = Buffer.m_CommandCount;
+			m_RenderCalls = Buffer.m_RenderCallCount;
 			if(m_ThrowStart)
 				throw std::bad_alloc();
 		}
@@ -94,6 +94,31 @@ namespace
 			return RunGraphicsCommandBuffer(m_Fragment, m_Buffer, [](const auto *) { return true; });
 		}
 	};
+}
+
+TEST_F(CGraphicsCommandExecutionTest, PresentationIsReportedByTheBackendAndDoesNotSurviveReplay)
+{
+	m_Fragment.m_PlatformCommand = SECOND;
+	ASSERT_EQ(RunGraphicsCommandBuffer(m_Fragment, m_Buffer, [&](const auto *) {
+		m_Fragment.MarkFramePresented();
+		return true;
+	}), RUN_COMMAND_COMMAND_HANDLED);
+	EXPECT_TRUE(m_Buffer.m_FramePresented);
+
+	// 重新执行同一批命令，窗口暂停时交换命令本身仍然能被处理。
+	ASSERT_EQ(Run(), RUN_COMMAND_COMMAND_HANDLED);
+	EXPECT_FALSE(m_Buffer.m_FramePresented);
+}
+
+TEST_F(CGraphicsCommandExecutionTest, FinalRecordingFailureSuppressesWindowFrame)
+{
+	m_Fragment.m_PlatformCommand = SECOND;
+	m_Fragment.m_ErrorAtEnd = true;
+	EXPECT_EQ(RunGraphicsCommandBuffer(m_Fragment, m_Buffer, [&](const auto *) {
+		m_Fragment.MarkFramePresented();
+		return true;
+	}), RUN_COMMAND_COMMAND_ERROR);
+	EXPECT_FALSE(m_Buffer.m_FramePresented);
 }
 
 TEST_F(CGraphicsCommandExecutionTest, SuccessfulCommandsKeepOrderAndFinishOnce)

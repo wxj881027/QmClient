@@ -1,7 +1,9 @@
 #include <game/client/components/skins7.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
 #include <test/support/skin7_test_graphics.h>
+#include <test/test.h>
 
 #include <array>
 
@@ -70,6 +72,58 @@ namespace
 			EXPECT_EQ(m_Graphics.LiveCount(), 0);
 		}
 	};
+}
+
+TEST_F(CQmSkin7RefreshRetirementTest, IdenticalColorablePartUsesOneUploadAndOneRetryableOwner)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	std::array<uint8_t, 8> aPixels{0, 0, 0, 255, 0, 0, 0, 13};
+	CImageInfo Image;
+	Image.m_Width = 2;
+	Image.m_Height = 1;
+	Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Image.m_pData = aPixels.data();
+	IOHANDLE File = pStorage->OpenFile("gray.png", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	ASSERT_NE(File, nullptr);
+	ASSERT_TRUE(CImageLoader::SavePng(File, "gray", Image));
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	auto pJob = std::make_shared<CQmSkin7PartLoadJob>("gray.png", "gray", pStorage.get(), IStorage::TYPE_SAVE, 0, 0, [](auto &) {});
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	ASSERT_TRUE(WaitForJobDone(*pJob));
+	auto Result = pJob->GetResult();
+	ASSERT_TRUE(Result.m_Success);
+	ASSERT_TRUE(Result.m_SharedTexture);
+	EXPECT_EQ(Result.m_GrayscaleImage.m_pData, nullptr);
+	ASSERT_TRUE(Image.DataEquals(Result.m_OriginalImage));
+
+	CQmSkin7PartPublisher Publisher;
+	CGpuUploadLimiter Limiter;
+	Limiter.OnFrameStart(1);
+	m_Graphics.m_FailAt = 1;
+	EXPECT_FALSE(Publisher.TryPublish(Result, m_aActive[0], m_Graphics, Limiter));
+	EXPECT_EQ(Limiter.UploadsThisFrame(), 1);
+	EXPECT_TRUE(m_aActive[0].empty());
+	ASSERT_TRUE(Image.DataEquals(Result.m_OriginalImage));
+	Limiter.OnFrameStart(1);
+	ASSERT_TRUE(Publisher.TryPublish(Result, m_aActive[0], m_Graphics, Limiter));
+	EXPECT_EQ(Limiter.UploadsThisFrame(), 1);
+	ASSERT_EQ(m_aActive[0].size(), 1u);
+	const auto Owner = m_aActive[0][0].m_OriginalTexture;
+	ASSERT_TRUE(m_Graphics.IsTextureHandleAllocated(Owner));
+	EXPECT_EQ(m_aActive[0][0].m_ColorableTexture.Id(), Owner.Id());
+	EXPECT_EQ(m_aActive[0][0].m_ColorableTexture.Generation(), Owner.Generation());
+	EXPECT_EQ(m_Graphics.LiveCount(), 1);
+
+	Adopt();
+	m_Graphics.m_FailUnloadId = Owner.Id();
+	EXPECT_FALSE(m_Retirement.Drain(m_Graphics, 1));
+	m_Graphics.m_FailUnloadId = -1;
+	EXPECT_TRUE(m_Retirement.Drain(m_Graphics, 1));
+	EXPECT_EQ(m_Graphics.m_aUnloads.at(Owner.Id()), 2);
+	EXPECT_EQ(m_Graphics.LiveCount(), 0);
 }
 
 TEST_F(CQmSkin7RefreshRetirementTest, AdoptMovesOldOwnershipAndPublishesPreparedVectorWithoutUnloading)

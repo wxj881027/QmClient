@@ -16,7 +16,6 @@
 #include <vector>
 
 class CQmEntityBgMapRenderJob;
-class CQmThemeIconLoadJob;
 
 class CMenuMap : public CBackgroundEngineMap
 {
@@ -75,13 +74,7 @@ public:
 	};
 
 private:
-	struct SPreviousBackground
-	{
-		std::unique_ptr<CMenuMap> m_pMap;
-		std::unique_ptr<CLayers> m_pLayers;
-		std::unique_ptr<CMapImages> m_pImages;
-		std::unique_ptr<CMapLayers> m_pRenderer;
-	};
+	using SPreviousBackground = SMenuBackgroundPrepared<CMenuMap, CLayers, CMapImages, CMapLayers>;
 
 	CCamera m_Camera;
 
@@ -100,9 +93,7 @@ private:
 	bool m_IsInit;
 	bool m_Loading;
 	std::shared_ptr<CBackgroundMapLoadJob> m_pMapLoadJob;
-	bool m_MapLoadPending = false;
 	bool m_MapImagesLoading = false;
-	bool m_ImageLoadPending = false;
 	std::unique_ptr<CMenuMap> m_pOwnedBackgroundMap;
 	std::unique_ptr<SPreviousBackground> m_pPreviousBackground;
 	CMenuBackgroundMapPreparation m_MapPreparation;
@@ -113,12 +104,8 @@ private:
 	bool EnsureThemeEntries();
 	void EnsureThemeListJob();
 	void ProcessThemeListJob();
-	void QueueNextThemeIconLoad();
-	void QueueThemeIconLoad(CTheme &Theme);
-	bool TryQueueThemeMapPreview(CTheme &Theme);
 	void ProcessThemeMapPreviewJob();
-	void InvalidateThemeMapPreviewCache(const CTheme &Theme);
-	void ProcessThemeIconJobs();
+	void CancelThemeRequests();
 	void UpdateThemeLoading();
 	void InvalidateCurrentPosition();
 	bool PreserveCurrentBackground();
@@ -126,16 +113,18 @@ private:
 	bool ReleaseCurrentMapResources();
 	void InitializeLoadedMap();
 	bool TryLoadMenuMap(const char *pPath);
+	bool HasPendingBackground() const { return m_pMapLoadJob || m_MapImagesLoading || HasPendingImageBackgroundLoad(); }
 	void CancelMapLoad();
-	void BeginLoadedMapAsync(const std::string &MapPath);
+	void BeginLoadedMapAsync(const CBackgroundMapLoadJob &Job);
 	void ParseLoadedMapPositions();
 
 	std::vector<CTheme> m_vThemes;
 	CQmThemeListLoadRequest m_ThemeListRequest;
-	std::vector<std::shared_ptr<CQmThemeIconLoadJob>> m_vThemeIconLoadJobs;
+	CQmThemeIconQueue m_ThemeIcons;
 	std::unique_ptr<CQmEntityBgMapRenderJob> m_pThemeMapPreviewJob;
-	std::string m_ThemeMapPreviewName;
-	std::string m_ThemeMapPreviewCachePath;
+	std::array<std::shared_ptr<CQmThemeMapPreviewSaveJob>, 2> m_apThemePreviewSaves;
+	size_t m_ThemeMapPreviewIndex = SIZE_MAX;
+	bool m_ThemePreviewCacheQueued = false;
 	bool m_ThemeListLoaded = false;
 	bool m_ThemeRescanActive = false;
 	bool m_ThemeRefreshPending = false;
@@ -155,8 +144,8 @@ public:
 	void LoadMenuBackground(bool HasDayHint = true, bool HasNightHint = true);
 
 	bool Render();
-	bool IsLoading() const { return m_Loading; }
-	bool CanRenderPrevious() const { return CanRenderMenuBackgroundPrevious(m_pPreviousBackground, m_PreviousRetiring); }
+	bool IsLoading() const { return m_Loading || HasPendingImageBackgroundLoad(); }
+	bool CanRenderPrevious() const { return CanRenderMenuBackgroundPrevious(m_pPreviousBackground, m_PreviousRetiring, *Graphics()); }
 	// 推进分帧的图层初始化。加载完成时自行清除 m_Loading。
 	// 调用方在 IsLoading() 期间跳过呈现前必须先调用它，否则加载永远走不完。
 	void AdvanceLoading();

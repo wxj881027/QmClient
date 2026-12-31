@@ -6,7 +6,9 @@
 #include <chrono>
 #include <cstdint>
 #include <limits>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 
 namespace
@@ -39,6 +41,98 @@ namespace
 				});
 		}
 	};
+}
+
+TEST(QmMediaPublication, NewPlaybackSupersedesOldStateWhileArtCanWaitForGraphics)
+{
+	CSystemMediaControls::CPlaybackPublication Published;
+	CHandleFactory Graphics;
+	CSystemMediaControls::SPlayback Worker;
+	CSystemMediaControls::SState Main;
+	Main.m_AlbumArtGeneration = 17;
+	Main.m_AlbumArt = Graphics.CreateTextureHandle(3, 1);
+	EXPECT_FALSE(Published.Pending(true));
+	Worker.m_CanSetVolume = true;
+	Worker.m_VolumeGeneration = 21;
+	Published.Publish(Worker);
+	EXPECT_TRUE(Published.AcceptsVolume(21));
+	Worker.m_VolumeGeneration = 22;
+	Worker.m_PositionMs = 650;
+	Published.Publish(Worker);
+	EXPECT_FALSE(Published.AcceptsVolume(21));
+	EXPECT_TRUE(Published.Pending(false));
+	ASSERT_TRUE(Published.Read(Main, true));
+	EXPECT_EQ(Main.m_PositionMs, 650);
+	EXPECT_EQ(Main.m_VolumeGeneration, 22u);
+	EXPECT_FALSE(Published.Pending(false));
+	EXPECT_TRUE(Published.Pending(true));
+	ASSERT_TRUE(Published.Read(Main, false));
+	EXPECT_EQ(Main.m_AlbumArtGeneration, 17u);
+	EXPECT_EQ(Main.m_AlbumArt.Id(), 3);
+	EXPECT_EQ(Main.m_AlbumArt.Generation(), 1u);
+	EXPECT_FALSE(Published.Pending(true));
+}
+
+TEST(QmMediaPublication, DisableCanClearLocalPlaybackAndAWorkerResetDiscardsStaleVolume)
+{
+	CSystemMediaControls::CPlaybackPublication Published;
+	CSystemMediaControls::SPlayback Worker, Main;
+	Worker.m_CanSetVolume = true;
+	Worker.m_VolumeGeneration = 7;
+	Published.Publish(Worker);
+	ASSERT_TRUE(Published.Read(Main, false));
+	EXPECT_FALSE(Published.Pending(false));
+	Main = {};
+	ASSERT_TRUE(Published.Read(Main, false));
+	EXPECT_EQ(Main.m_VolumeGeneration, 7u);
+	Published.Clear();
+	EXPECT_TRUE(Published.Pending(false));
+	EXPECT_FALSE(Published.AcceptsVolume(7));
+	EXPECT_FALSE(Published.Read(Main, false));
+	EXPECT_FALSE(Published.Pending(true));
+}
+
+TEST(QmMediaPublication, WorkerPublicationNotifiesTheReaderBeforeItAcquiresTheSharedLock)
+{
+	CSystemMediaControls::CPlaybackPublication Published;
+	std::mutex Mutex;
+	std::thread Worker([&] {
+		CSystemMediaControls::SPlayback Playback;
+		Playback.m_SessionGeneration = 6;
+		Playback.m_PositionMs = 100;
+		const std::scoped_lock Lock(Mutex);
+		Published.Publish(Playback);
+	});
+	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while(!Published.Pending(false) && std::chrono::steady_clock::now() < Deadline)
+		std::this_thread::yield();
+	const bool Notified = Published.Pending(false);
+	CSystemMediaControls::SPlayback Main;
+	bool HasMedia;
+	{
+		const std::scoped_lock Lock(Mutex);
+		HasMedia = Published.Read(Main, false);
+	}
+	Worker.join();
+	EXPECT_TRUE(Notified);
+	ASSERT_TRUE(HasMedia);
+	EXPECT_EQ(Main.m_SessionGeneration, 6u);
+	EXPECT_EQ(Main.m_PositionMs, 100);
+	EXPECT_FALSE(Published.Pending(false));
+}
+
+TEST(QmMediaPublication, ClearSupersedesUnreadPlaybackAndAllowsRecovery)
+{
+	CSystemMediaControls::CPlaybackPublication Published;
+	CSystemMediaControls::SPlayback Main;
+	Published.Publish({});
+	Published.Clear();
+	ASSERT_TRUE(Published.Pending(false));
+	EXPECT_FALSE(Published.Read(Main, false));
+	EXPECT_FALSE(Published.Pending(true));
+	Published.Publish({});
+	ASSERT_TRUE(Published.Pending(false));
+	EXPECT_TRUE(Published.Read(Main, false));
 }
 
 TEST(QmMediaSmtcRecovery, PendingRequestReturnsWhenTheBudgetExpires)

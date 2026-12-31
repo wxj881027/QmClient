@@ -3,10 +3,8 @@
 #include <gtest/gtest.h>
 #include <test/test.h>
 
-#include <chrono>
 #include <cstring>
 #include <string>
-#include <thread>
 
 namespace
 {
@@ -75,28 +73,9 @@ TEST(QmCustomCommunityInfo, PendingFailedAndAbortedResponsesDoNotAccessResults)
 	}
 }
 
-TEST(QmCustomCommunityInfo, StartupCacheIsReadAndParsedByWorkerBeforePublication)
+TEST(QmCustomCommunityInfo, AbortedCompletedResponseCannotBeParsedAsFreshMetadata)
 {
-	CTestInfo Info;
-	auto pStorage = Info.CreateTestStorage();
-	ASSERT_NE(pStorage, nullptr);
-	ASSERT_TRUE(qm_storage::EnsureFolder(pStorage.get(), qm_storage::CACHE_NETWORK_DIR));
-	const std::string Body = R"({"communities":[{"id":"cached"}]})";
-	IOHANDLE File = pStorage->OpenFile(QMCLIENT_CUSTOM_COMMUNITIES_INFO_FILE, IOFLAG_WRITE, IStorage::TYPE_SAVE);
-	ASSERT_NE(File, nullptr);
-	io_write(File, Body.data(), Body.size());
-	io_close(File);
-	// 构造和排队不读取文件；只有真实 worker 完成后主线程才取得独占结果。
-	auto pJob = std::make_shared<CQmCustomCommunityCacheJob>(pStorage.get());
-	CJobPool Pool;
-	Pool.Init(1);
-	Pool.Add(pJob);
-	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-	while(pJob->State() != IJob::STATE_DONE && std::chrono::steady_clock::now() < Deadline)
-		std::this_thread::yield();
-	ASSERT_EQ(pJob->State(), IJob::STATE_DONE);
-	auto pResult = pJob->TakeInfo();
-	ASSERT_NE(pResult, nullptr);
-	EXPECT_STREQ((*pResult)["communities"][0]["id"], "cached");
-	EXPECT_EQ(pJob->TakeInfo(), nullptr);
+	CCommunityResponse Response(R"({"communities":[]})");
+	Response.Abort();
+	EXPECT_EQ(QmLoadCustomCommunityInfo(nullptr, &Response), nullptr);
 }

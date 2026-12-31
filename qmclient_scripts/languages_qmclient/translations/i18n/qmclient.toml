@@ -26640,6 +26640,70 @@ turkish = "QQ Music Hook yardımcı yolu (boş = QmClient'ın yanında)"
 polish = "Ścieżka pomocnika QQ Music Hook (pusta = obok QmClient)"
 
 [[message]]
+key = "Capture motion and presentation timestamps in memory until exit"
+[message.translations]
+simplified_chinese = "在内存中记录移动和画面呈现的时间戳，直到退出客户端"
+traditional_chinese = "在記憶體中記錄移動和畫面呈現的時間戳，直到退出用戶端"
+japanese = "終了まで移動とフレーム表示の時刻をメモリに記録"
+korean = "종료할 때까지 이동 및 화면 표시 시각을 메모리에 기록"
+russian = "Хранить в памяти метки времени движения и вывода кадров до выхода"
+german = "Zeitstempel für Bewegungen und Bildausgabe bis zum Beenden im Speicher aufzeichnen"
+spanish = "Guardar en memoria los tiempos de movimiento y presentación de fotogramas hasta salir"
+french = "Conserver en mémoire les horodatages des mouvements et de l’affichage des images jusqu’à la fermeture"
+brazilian_portuguese = "Guardar na memória os horários de movimento e exibição dos quadros até sair"
+portuguese = "Guardar na memória os instantes de movimento e apresentação dos fotogramas até sair"
+turkish = "Çıkana kadar hareket ve kare sunumu zaman damgalarını bellekte tut"
+polish = "Zapisuj w pamięci czas ruchu i wyświetlania klatek aż do wyjścia"
+
+[[message]]
+key = "Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)"
+[message.translations]
+simplified_chinese = "跟踪从输入到画面呈现的时间（1），启动时设为 2 还会采集 Vulkan GPU 时间戳"
+traditional_chinese = "追蹤從輸入到畫面呈現的時間（1），啟動時設為 2 還會擷取 Vulkan GPU 時間戳記"
+japanese = "入力から画面表示までを追跡（1）。起動時に 2 に設定すると Vulkan の GPU タイムスタンプも記録"
+korean = "입력부터 화면 표시까지 추적합니다(1). 시작 시 2로 설정하면 Vulkan GPU 타임스탬프도 기록합니다"
+russian = "Отслеживать время от ввода до вывода кадра (1). Если при запуске задано 2, также записывать метки времени GPU в Vulkan"
+german = "Zeit von der Eingabe bis zur Bildausgabe erfassen (1). Bei Start mit Wert 2 auch GPU-Zeitstempel von Vulkan erfassen"
+spanish = "Medir el tiempo desde la entrada hasta la presentación del fotograma (1). Con el valor 2 al iniciar, registrar también las marcas de tiempo de la GPU en Vulkan"
+french = "Mesurer le délai entre la saisie et l’affichage de l’image (1). Avec la valeur 2 au démarrage, enregistrer aussi les horodatages du GPU sous Vulkan"
+brazilian_portuguese = "Medir o tempo entre a entrada e a exibição do quadro (1). Com o valor 2 na inicialização, registrar também os carimbos de tempo da GPU no Vulkan"
+portuguese = "Medir o tempo entre a entrada e a apresentação do fotograma (1). Com o valor 2 no arranque, registar também as marcas temporais da GPU no Vulkan"
+turkish = "Girişten karenin gösterimine kadar geçen süreyi izle (1). Başlangıçta 2 olarak ayarlanırsa Vulkan GPU zaman damgalarını da kaydet"
+polish = "Śledź czas od wprowadzenia danych do wyświetlenia klatki (1). Wartość 2 przy uruchomieniu włącza też rejestrowanie znaczników czasu GPU w Vulkanie"
+
+[[message]]
+key = "Populate the isolated test client with colored smoke particles"
+[message.translations]
+simplified_chinese = "在隔离测试客户端中添加彩色烟雾粒子"
+traditional_chinese = "在隔離測試用戶端中新增彩色煙霧粒子"
+japanese = "隔離されたテストクライアントに色付きの煙の粒子を追加"
+korean = "격리된 테스트 클라이언트에 색상 연기 입자 추가"
+russian = "Добавить цветные частицы дыма в изолированный тестовый клиент"
+german = "Farbige Rauchpartikel im isolierten Testclient erzeugen"
+spanish = "Añadir partículas de humo de colores al cliente de prueba aislado"
+french = "Ajouter des particules de fumée colorée au client de test isolé"
+brazilian_portuguese = "Adicionar partículas de fumaça colorida ao cliente de teste isolado"
+portuguese = "Adicionar partículas de fumo colorido ao cliente de teste isolado"
+turkish = "Yalıtılmış test istemcisine renkli duman parçacıkları ekle"
+polish = "Dodaj kolorowe cząsteczki dymu do odizolowanego klienta testowego"
+
+[[message]]
+key = "Press or release hook in the loopback pair flight test"
+[message.translations]
+simplified_chinese = "在本机双人锤飞测试中按下或松开钩子"
+traditional_chinese = "在本機雙人錘飛測試中按下或放開鉤子"
+japanese = "ローカルの2人ハンマーフライテストでフックを押すか離す"
+korean = "로컬 2인 해머 비행 테스트에서 훅을 누르거나 놓기"
+russian = "Нажать или отпустить крюк в локальном тесте парного полёта с молотком"
+german = "Im lokalen Hammerflugtest für zwei Spieler die Hakentaste drücken oder loslassen"
+spanish = "Pulsar o soltar el gancho en la prueba local de vuelo en pareja con martillo"
+french = "Appuyer sur la touche du grappin ou la relâcher lors du test local de vol à deux au marteau"
+brazilian_portuguese = "Pressionar ou soltar o gancho no teste local de voo em dupla com martelo"
+portuguese = "Premir ou soltar o gancho no teste local de voo a dois com martelo"
+turkish = "Yerel iki kişilik çekiçle uçuş testinde kanca tuşuna bas veya tuşu bırak"
+polish = "Naciśnij lub zwolnij przycisk haka w lokalnym teście lotu w parze z młotkiem"
+
+[[message]]
 key = "Query isolated serverlist consumer state"
 [message.translations]
 simplified_chinese = "查询隔离服务器列表消费者状态"
@@ -50361,54 +50425,6 @@ brazilian_portuguese = "Intensidade do efeito"
 portuguese = "Intensidade do efeito"
 turkish = "Efekt gücü"
 polish = "Siła efektu"
-
-[[message]]
-key = "Capture motion and presentation timestamps in memory until exit"
-[message.translations]
-simplified_chinese = "在内存中记录运动与呈现时间戳直到退出"
-traditional_chinese = "在記憶體中記錄運動與呈現時間戳直到結束"
-japanese = "終了までモーションとプレゼンテーションのタイムスタンプをメモリに記録します"
-korean = "종료할 때까지 모션 및 프레젠테이션 타임스탬프를 메모리에 기록합니다"
-russian = "Записывать временные метки движения и представления в память до выхода"
-german = "Bewegungs- und Präsentationszeitstempel bis zum Beenden im Speicher erfassen"
-spanish = "Registrar las marcas de tiempo de movimiento y presentación en memoria hasta salir"
-french = "Enregistrer les horodatages de mouvement et de présentation en mémoire jusqu’à la sortie"
-brazilian_portuguese = "Registrar carimbos de movimento e apresentação na memória até sair"
-portuguese = "Registar marcas de movimento e apresentação na memória até sair"
-turkish = "Çıkışa kadar hareket ve sunum zaman damgalarını bellekte kaydet"
-polish = "Zapisywać znaczniki czasu ruchu i prezentacji w pamięci do zakończenia"
-
-[[message]]
-key = "Populate the isolated test client with colored smoke particles"
-[message.translations]
-simplified_chinese = "向隔离测试客户端填充彩色烟雾粒子"
-traditional_chinese = "向隔離測試用戶端填充彩色煙霧粒子"
-japanese = "隔離されたテストクライアントに色付きの煙パーティクルを生成する"
-korean = "격리된 테스트 클라이언트에 색상 연기 입자 채우기"
-russian = "Заполнить изолированный тестовый клиент цветными дымовыми частицами"
-german = "Isolierten Test-Client mit farbigen Rauchpartikeln füllen"
-spanish = "Rellenar el cliente de prueba aislado con partículas de humo de colores"
-french = "Remplir le client de test isolé de particules de fumée colorées"
-brazilian_portuguese = "Preencher o cliente de teste isolado com partículas de fumaça coloridas"
-portuguese = "Preencher o cliente de teste isolado com partículas de fumo coloridas"
-turkish = "İzole test istemcisini renkli duman parçacıklarıyla doldur"
-polish = "Wypełnić izolowanego klienta testowego kolorowymi cząsteczkami dymu"
-
-[[message]]
-key = "Trace movement and cursor input to the first affected present"
-[message.translations]
-simplified_chinese = "追踪移动与光标输入到首个受影响的呈现"
-traditional_chinese = "追蹤移動與游標輸入至首個受影響的呈現"
-japanese = "最初に影響を受ける表示までの移動とカーソル入力を追跡する"
-korean = "처음 영향을 받는 표시까지 이동 및 커서 입력 추적"
-russian = "Отслеживать перемещение и ввод курсора до первого затронутого представления"
-german = "Bewegung und Cursoreingabe bis zur ersten betroffenen Darstellung verfolgen"
-spanish = "Rastrear el movimiento y la entrada del cursor hasta la primera presentación afectada"
-french = "Suivre le mouvement et l’entrée du curseur jusqu’à la première présentation affectée"
-brazilian_portuguese = "Rastrear o movimento e a entrada do cursor até à primeira apresentação afetada"
-portuguese = "Rastrear o movimento e a entrada do cursor até à primeira apresentação afetada"
-turkish = "İlk etkilenen sunuma kadar hareketi ve imleç girişini izle"
-polish = "Śledzić ruch i wprowadzanie kursora do pierwszego dotkniętego wyświetlenia"
 
 [[message]]
 key = "Glint player scope: 0=Main tee, 1=Dummy, 2=Others, 3=All"

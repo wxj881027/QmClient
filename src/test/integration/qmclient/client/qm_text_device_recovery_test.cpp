@@ -51,8 +51,20 @@ namespace
 		CTextureHandle m_Fill, m_Outline;
 		size_t m_Dimension = 0;
 		std::vector<SUpdate> m_vUpdates;
+		bool m_RejectContainer = false;
 		bool m_RejectUpload = false;
 		bool m_ThrowUpload = false;
+		struct SOverlay
+		{
+			int m_Offset, m_Count;
+			ColorRGBA m_Color;
+			bool m_Textured;
+			uint64_t m_TextDraws;
+		};
+		std::vector<SOverlay> m_vOverlays;
+		CTextureHandle m_CurrentTexture;
+		ColorRGBA m_Color{};
+		float m_ViewRight = 1920.0f;
 		bool m_TextBuffering = true;
 		int m_UploadAttempts = 0;
 		int m_TextureUpdates = 0;
@@ -112,19 +124,20 @@ namespace
 			}
 			return true;
 		}
-		bool UpdateTextTexture(CTextureHandle Handle, int X, int Y, size_t Width, size_t Height, uint8_t *pData, bool Moved) override
+		bool UpdateTextTexture(CTextureHandle Handle, CTextTextureUpload Upload) override
 		{
-			std::unique_ptr<uint8_t, decltype(&free)> pOwner(Moved ? pData : nullptr, free);
 			RequireCurrent(Handle);
 			++m_TextureUpdates;
 			if(m_CaptureUpdates)
-				m_vUpdates.push_back({Handle, X, Y, Width, Height, std::vector<uint8_t>(pData, pData + Width * Height)});
+				Upload.View().Visit([&](const auto &Region, const uint8_t *pData) {
+					m_vUpdates.push_back({Handle, Region.m_X, Region.m_Y, static_cast<size_t>(Region.m_Width), static_cast<size_t>(Region.m_Height), std::vector<uint8_t>(pData, pData + Region.Size())});
+					return true;
+				});
 			if(m_ThrowUpdates)
 				throw std::bad_alloc();
 			if(m_RejectUpdates || Handle.Id() == m_RejectUpdateId)
 				return false;
-			pOwner.release();
-			return CIconBenchmarkGraphics::UpdateTextTexture(Handle, X, Y, Width, Height, pData, Moved);
+			return CIconBenchmarkGraphics::UpdateTextTexture(Handle, std::move(Upload));
 		}
 		void RenderText(int Container, int Quads, int Size, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &Color, const ColorRGBA &OutlineColor) override
 		{
@@ -133,6 +146,10 @@ namespace
 			CIconBenchmarkGraphics::RenderText(Container, Quads, Size, Fill, Outline, Color, OutlineColor);
 			if(m_CaptureDrawBufferSizes)
 				m_vDrawBufferSizes.push_back(m_Buffers.at(m_Containers.at(Container)));
+		}
+		int CreateBufferContainer(SBufferContainerInfo *pInfo) override
+		{
+			return m_RejectContainer ? -1 : CIconBenchmarkGraphics::CreateBufferContainer(pInfo);
 		}
 		void DeleteBufferContainer(int &Container, bool DestroyAll = true) override
 		{
@@ -181,6 +198,24 @@ namespace
 		{
 			if(Handle.IsValid())
 				RequireCurrent(Handle);
+			m_CurrentTexture = Handle;
+		}
+		void GetScreen(float *pLeft, float *pTop, float *pRight, float *pBottom) const override
+		{
+			CIconBenchmarkGraphics::GetScreen(pLeft, pTop, pRight, pBottom);
+			*pRight = m_ViewRight;
+		}
+		void SetColor(float R, float G, float B, float A) override { m_Color = ColorRGBA(R, G, B, A); }
+		void SetColor(ColorRGBA Color) override { m_Color = Color; }
+		void RenderQuadContainerEx(int Container, int Offset, int Count, float, float, float, float) override
+		{
+			const int Available = m_QuadCounts.at(Container) - Offset;
+			if(Count < 0)
+				Count = Available;
+			ASSERT_GE(Offset, 0);
+			ASSERT_GE(Count, 0);
+			ASSERT_LE(Count, Available);
+			m_vOverlays.push_back({Offset, Count, m_Color, m_CurrentTexture.IsValid(), m_Draws});
 		}
 	};
 
@@ -255,6 +290,18 @@ namespace
 			const auto Sample = [](vec2, const void *) { return ColorRGBA(0.2f, 0.6f, 1.0f, 0.5f); };
 			m_pText->RenderTextContainerFill(m_Text, Sample, nullptr, 4, 4, ColorRGBA(1, 1, 1, 0.5f), X, Y);
 		}
+		static CTextCursor SelectedCursor()
+		{
+			CTextCursor Cursor;
+			Cursor.m_FontSize = 16;
+			Cursor.m_CursorMode = TEXT_CURSOR_CURSOR_MODE_SET;
+			Cursor.m_CursorCharacter = 1;
+			Cursor.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_SET;
+			Cursor.m_SelectionStart = 0;
+			Cursor.m_SelectionEnd = 2;
+			Cursor.m_ForceCursorRendering = true;
+			return Cursor;
+		}
 		void DrawSweep()
 		{
 			STextSweepParams Params;
@@ -268,6 +315,7 @@ namespace
 TEST_F(QmTextDeviceRecovery, ResetInvalidatesAliasesWithoutDeletingReusedDeviceBuffers)
 {
 	ASSERT_TRUE(Create());
+	m_pText->UploadTextContainer(m_Text);
 	STextContainerIndex Alias = m_Text;
 	const auto OldBuffers = m_Graphics.m_Buffers;
 	const auto OldContainers = m_Graphics.m_Containers;
@@ -287,6 +335,140 @@ TEST_F(QmTextDeviceRecovery, ResetInvalidatesAliasesWithoutDeletingReusedDeviceB
 	EXPECT_EQ(m_Graphics.m_ContainerDeletes, 0);
 	EXPECT_EQ(m_Graphics.m_Containers, OldContainers);
 	EXPECT_EQ(m_Graphics.m_Buffers, OldBuffers);
+}
+
+TEST_F(QmTextDeviceRecovery, OffscreenTextAndGradientWaitForAVisibleView)
+{
+	m_Graphics.ResetCounters();
+	ASSERT_TRUE(Create("AB"));
+	m_pText->RenderTextContainer(m_Text, ColorRGBA(1, 1, 1, 1), ColorRGBA(0, 0, 0, 1), 5000, 0);
+	EXPECT_FLOAT_EQ(m_pText->GetBoundingBoxTextContainer(m_Text).m_X, 5000.0f);
+	DrawFill(5000, 0);
+	EXPECT_EQ(m_Graphics.m_Draws, 0u);
+	EXPECT_EQ(m_Graphics.m_BufferBytes, 0u);
+	EXPECT_EQ(m_Graphics.m_QuadBegins, 0);
+
+	Draw();
+	EXPECT_EQ(m_Graphics.m_Draws, 1u);
+	EXPECT_EQ(m_Graphics.m_Quads, 2u);
+	EXPECT_EQ(m_Graphics.m_BufferBytes, 2 * sizeof(STextCharQuad));
+	const auto Buffers = m_Graphics.m_Buffers;
+	Draw();
+	EXPECT_EQ(m_Graphics.m_Draws, 2u);
+	EXPECT_EQ(m_Graphics.m_Buffers, Buffers);
+	EXPECT_EQ(m_Graphics.m_BufferBytes, 2 * sizeof(STextCharQuad));
+	EXPECT_EQ(m_Graphics.m_QuadBegins, 0);
+
+	m_Graphics.ResetCounters();
+	DrawFill();
+	EXPECT_EQ(m_Graphics.m_Quads, 2u * 16u);
+}
+
+TEST_F(QmTextDeviceRecovery, RejectedBufferKeepsOneOwnerUntilVisibleRetryOrRollback)
+{
+	ASSERT_TRUE(Create("A"));
+	m_Graphics.m_RejectContainer = true;
+	m_Graphics.ResetCounters();
+	EXPECT_FALSE(m_pText->UploadTextContainer(m_Text));
+	ASSERT_EQ(m_Graphics.m_Buffers.size(), 1u);
+	const int Buffer = m_Graphics.m_Buffers.begin()->first;
+	EXPECT_THROW(m_pText->PublishTextContainer(m_Text), std::bad_alloc);
+	Draw();
+	EXPECT_EQ(m_Graphics.m_Draws, 0u);
+	EXPECT_TRUE(m_Graphics.m_Containers.empty());
+	EXPECT_EQ(m_Graphics.m_Buffers.size(), 1u);
+	m_Graphics.m_RejectContainer = false;
+	Draw();
+	EXPECT_EQ(m_Graphics.m_Draws, 1u);
+	ASSERT_EQ(m_Graphics.m_Containers.size(), 1u);
+	EXPECT_EQ(m_Graphics.m_Containers.begin()->second, Buffer);
+	m_pText->DeleteTextContainer(m_Text);
+	EXPECT_TRUE(m_Graphics.m_Buffers.empty());
+	EXPECT_TRUE(m_Graphics.m_Containers.empty());
+}
+
+TEST_F(QmTextDeviceRecovery, SoftRebuildPublishesOnlyTheFinalTextAndReusesTheBuffer)
+{
+	ASSERT_TRUE(Create("A"));
+	m_pText->UploadTextContainer(m_Text);
+	const auto Containers = m_Graphics.m_Containers;
+	ASSERT_FALSE(Containers.empty());
+	m_Graphics.ResetCounters();
+	for(const char *pString : {"ABCD", "AB"})
+	{
+		CTextCursor Cursor;
+		Cursor.m_FontSize = 16;
+		m_pText->RecreateTextContainerSoft(m_Text, &Cursor, pString);
+	}
+	EXPECT_EQ(m_Graphics.m_BufferBytes, 0u);
+	Draw();
+	EXPECT_EQ(m_Graphics.m_Quads, 2u);
+	EXPECT_EQ(m_Graphics.m_BufferBytes, 2 * sizeof(STextCharQuad));
+	EXPECT_EQ(m_Graphics.m_Containers, Containers);
+	EXPECT_EQ(m_Graphics.m_ContainerDeletes, 0);
+}
+
+TEST_F(QmTextDeviceRecovery, InternalSelectionAndCursorDrawAfterTextAndClearTheirState)
+{
+	auto Cursor = SelectedCursor();
+	ASSERT_TRUE(m_pText->CreateTextContainer(m_Text, &Cursor, "AB"));
+	ASSERT_TRUE(Cursor.m_HasCursorRenderedPosition);
+	m_Graphics.ResetCounters();
+	m_Graphics.TextureSet(m_Graphics.m_Fill);
+	m_Graphics.SetColor(ColorRGBA(1, 0, 0, 1));
+	const ColorRGBA Text(0.3f, 0.5f, 0.7f, 1.0f);
+	const ColorRGBA Outline(0, 0, 0, 0.6f);
+	m_pText->RenderTextContainer(m_Text, Text, Outline);
+	const auto &vOverlays = m_Graphics.m_vOverlays;
+	ASSERT_EQ(vOverlays.size(), 3u);
+	for(const auto &Overlay : vOverlays)
+	{
+		EXPECT_EQ(Overlay.m_TextDraws, 1u);
+		EXPECT_FALSE(Overlay.m_Textured);
+	}
+	EXPECT_EQ(vOverlays[0].m_Offset, 2);
+	EXPECT_GT(vOverlays[0].m_Count, 0);
+	EXPECT_EQ(vOverlays[0].m_Color, m_pText->GetTextSelectionColor());
+	EXPECT_EQ(vOverlays[1].m_Offset, 0);
+	EXPECT_EQ(vOverlays[1].m_Count, 1);
+	EXPECT_EQ(vOverlays[1].m_Color, Outline);
+	EXPECT_EQ(vOverlays[2].m_Offset, 1);
+	EXPECT_EQ(vOverlays[2].m_Count, 1);
+	EXPECT_EQ(vOverlays[2].m_Color, Text);
+	EXPECT_EQ(m_Graphics.m_Color, ColorRGBA(1, 1, 1, 1));
+	EXPECT_FALSE(m_Graphics.m_CurrentTexture.IsValid());
+
+	CTextCursor Plain;
+	Plain.m_FontSize = 16;
+	m_pText->RecreateTextContainerSoft(m_Text, &Plain, "C");
+	Draw();
+	EXPECT_EQ(m_Graphics.m_Draws, 2u);
+	EXPECT_EQ(vOverlays.size(), 3u);
+	EXPECT_TRUE(m_Graphics.m_QuadCounts.empty());
+}
+
+TEST_F(QmTextDeviceRecovery, ExternalCaretLayoutResolvesSelectionWithoutAnInternalOverlay)
+{
+	m_Graphics.ResetCounters();
+	auto Cursor = SelectedCursor();
+	Cursor.m_RenderCursor = Cursor.m_RenderSelection = false;
+	auto Measure = Cursor;
+	Measure.m_Flags &= ~TEXTFLAG_RENDER;
+	m_pText->TextEx(&Measure, "AB");
+	ASSERT_TRUE(Measure.m_HasCursorRenderedPosition);
+	EXPECT_FALSE(Measure.m_vSelectionQuads.empty());
+	EXPECT_EQ(m_Graphics.m_Draws, 0u);
+	EXPECT_EQ(m_Graphics.m_BufferBytes, 0u);
+	EXPECT_TRUE(m_Graphics.m_QuadCounts.empty());
+
+	ASSERT_TRUE(m_pText->CreateTextContainer(m_Text, &Cursor, "AB"));
+	Draw();
+	EXPECT_TRUE(Cursor.m_HasCursorRenderedPosition);
+	EXPECT_EQ(Measure.m_CursorRenderedPosition, Cursor.m_CursorRenderedPosition);
+	EXPECT_EQ(Measure.m_vSelectionQuads.size(), Cursor.m_vSelectionQuads.size());
+	EXPECT_EQ(m_Graphics.m_Draws, 1u);
+	EXPECT_TRUE(m_Graphics.m_vOverlays.empty());
+	EXPECT_TRUE(m_Graphics.m_QuadCounts.empty());
 }
 
 TEST_F(QmTextDeviceRecovery, RecreatedTextUsesCurrentTexturesAndPreservesLayout)
@@ -370,6 +552,8 @@ TEST_F(QmTextDeviceRecovery, RetryRestoresTextBuiltWhileTexturesWereUnavailable)
 	m_Graphics.m_RejectUpload = true;
 	ASSERT_FALSE(m_pText->OnGraphicsResourcesReset());
 	ASSERT_TRUE(Create());
+	EXPECT_NO_THROW(m_pText->PublishTextContainer(m_Text));
+	EXPECT_TRUE(m_Graphics.m_Buffers.empty());
 	Draw();
 	EXPECT_EQ(m_Graphics.m_Draws, 0u);
 	m_Graphics.m_RejectUpload = false;
@@ -685,6 +869,8 @@ TEST_F(QmTextDeviceRecovery, BufferedFillDrawsTheCompleteMeshInUploadSizedBatche
 	constexpr size_t MaxUploadBytes = GRAPHICS_VERTEX_CAPACITY * std::max(sizeof(GL_SVertexTex3DStream), sizeof(GL_SVertexTex3D));
 	const std::string Text(1024, 'A');
 	ASSERT_TRUE(Create(Text.c_str()));
+	// 排版后扩大观察范围，确保整行仍按原字号绘制。
+	m_Graphics.m_ViewRight = 65536.0f;
 	m_Graphics.ResetCounters();
 	m_Graphics.m_CaptureDrawBufferSizes = true;
 

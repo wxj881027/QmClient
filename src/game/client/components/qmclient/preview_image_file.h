@@ -2,12 +2,33 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_PREVIEW_IMAGE_FILE_H
 
 #include <base/io.h>
+#include <base/mem.h>
 #include <base/system.h>
 #include <base/time.h>
 
 #include <engine/gfx/image_loader.h>
 #include <engine/image.h>
 #include <engine/storage.h>
+
+// 地图下载失败时（例如 HTTP 404 页面被写进 maps/）文件仍然存在，但
+// CMap::Load 一定失败。预览调度先用文件头快速排除这些伪地图，避免每轮
+// 可见预算都被坏条目吃掉，也避免把坏文件写进缓存身份。
+inline bool QmPreviewMapFileHasDataHeader(IStorage *pStorage, const char *pPath, int64_t MaxBytes = -1)
+{
+	if(pStorage == nullptr || pPath == nullptr || pPath[0] == '\0')
+		return false;
+	IOHANDLE File = pStorage->OpenFile(pPath, IOFLAG_READ, IStorage::TYPE_ALL_OR_ABSOLUTE);
+	if(File == nullptr)
+		return false;
+	const int64_t Length = io_length(File);
+	char aMagic[4] = {};
+	const int Read = io_read(File, aMagic, sizeof(aMagic));
+	io_close(File);
+	// CDataFileReader 同时接受小端和大端字节序的 magic。
+	return (MaxBytes < 0 || (Length > 0 && Length <= MaxBytes)) &&
+	       Read == (int)sizeof(aMagic) &&
+	       (mem_comp(aMagic, "DATA", sizeof(aMagic)) == 0 || mem_comp(aMagic, "ATAD", sizeof(aMagic)) == 0);
+}
 
 // 预览图落盘：先写同目录临时文件再安全替换，避免中断留下半张图。
 // 目标目录由调用方保证存在。

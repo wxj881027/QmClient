@@ -42,6 +42,20 @@ TEST_F(WaterHammerCollisionSampling, AllFourPenaltyTypesAreReadThroughRealCollis
 	}
 }
 
+TEST_F(WaterHammerCollisionSampling, CenterAndAreaUseTheSameSwitchLayerAndIndexZero)
+{
+	auto *pSwitch = static_cast<CSwitchTile *>(m_Map.GetData(1));
+	ASSERT_NE(pSwitch, nullptr);
+	pSwitch[0].m_Type = TILE_FREEZE;
+	Initialize();
+	const vec2 Center(16, 16);
+	ASSERT_EQ(m_Collision.GetPureMapIndex(Center), 0);
+	EXPECT_TRUE(m_Collision.HasPenaltyAt(Center));
+	EXPECT_TRUE(m_Collision.HasPenaltyAt(0, Center));
+	EXPECT_TRUE(QmIsWaterHammerPenaltyArea(m_Collision, Center));
+	EXPECT_FALSE(m_Collision.HasPenaltyAt(vec2(48, 16)));
+}
+
 TEST_F(WaterHammerCollisionSampling, ACornerSampleCanReachTheNeighboringPenaltyTile)
 {
 	m_Map.SetGameTile(1, 1, TILE_FREEZE);

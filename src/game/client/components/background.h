@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_BACKGROUND_H
 #define GAME_CLIENT_COMPONENTS_BACKGROUND_H
 
+#include "qmclient/background_video_playback.h"
+
 #include <base/system.h>
 
 #include <engine/graphics.h>
@@ -11,15 +13,10 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
-#include <condition_variable>
 #include <cstdint>
-#include <deque>
 #include <memory>
-#include <mutex>
 #include <new>
 #include <stdexcept>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -241,9 +238,11 @@ inline bool BuildBackgroundEntitiesCommitValueFromInput(const char *pInputValue,
 // 图片背景超过阈值时改走 worker 解码（同步路径见 LoadImageBackground），
 // 避免数百 MB 压缩数据与全尺寸像素在主线程整段解码冻结界面。
 inline constexpr int64_t BACKGROUND_IMAGE_ASYNC_MIN_BYTES = 32LL * 1024 * 1024;
-inline bool BackgroundImageShouldLoadAsync(int64_t FileSize)
+inline bool BackgroundImageShouldLoadAsync(int64_t FileSize, unsigned Width = 0, unsigned Height = 0)
 {
-	return FileSize > BACKGROUND_IMAGE_ASYNC_MIN_BYTES;
+	// 纯色等高压缩率大图的文件可能很小，解码和缩放开销取决于像素数。
+	return FileSize > BACKGROUND_IMAGE_ASYNC_MIN_BYTES || Width > MAX_BACKGROUND_IMAGE_DIMENSION || Height > MAX_BACKGROUND_IMAGE_DIMENSION ||
+	       static_cast<uint64_t>(Width) * Height > BACKGROUND_IMAGE_ASYNC_MIN_BYTES / 4;
 }
 
 inline bool ShouldCommitBackgroundEntitiesInputOnBlur(bool WasActiveBeforeEditBox, bool IsActiveAfterEditBox, const char *pInputValue, const char *pCurrentConfigValue)
@@ -257,9 +256,11 @@ inline bool ShouldCommitBackgroundEntitiesInputOnBlur(bool WasActiveBeforeEditBo
 
 class IStorage;
 class CBackgroundImageLoadJob;
+class CBackgroundMapLoadJob;
 
 bool LoadBackgroundImageData(const void *pData, unsigned DataSize, const char *pContextName, CImageInfo &Image);
-bool LoadBackgroundImageFile(IStorage *pStorage, const char *pPath, CImageInfo &Image);
+// 允许同步读取方在拿到真实尺寸后改交工作线程。图标直接使用上面的原始解码接口。
+bool LoadBackgroundImageFile(IStorage *pStorage, const char *pPath, CImageInfo &Image, const IJob *pJob = nullptr, bool *pDefer = nullptr);
 
 class CBackgroundEngineMap : public CMap
 {
@@ -309,59 +310,6 @@ namespace EntityBackgroundMap
 	}
 } // namespace EntityBackgroundMap
 
-// 菜单是否可见与解码线程的生存期独立。在游戏内更换主题时，新线程也应等待菜单再次显示。
-class CBackgroundVideoPlayback
-{
-	std::mutex m_Mutex;
-	std::condition_variable m_Wakeup;
-	bool m_Paused = false;
-	bool m_Stopped = true;
-	double m_FrameInterval = 0.0;
-
-public:
-	// 只在上一个线程已退出、下一个线程还未启动时调用。
-	void Start(double FrameInterval)
-	{
-		m_FrameInterval = FrameInterval;
-		m_Stopped = false;
-	}
-
-	void SetPaused(bool Paused)
-	{
-		{
-			const std::lock_guard<std::mutex> Lock(m_Mutex);
-			m_Paused = Paused;
-		}
-		if(!Paused)
-			m_Wakeup.notify_one();
-	}
-
-	void SetFrameInterval(double FrameInterval)
-	{
-		const std::lock_guard<std::mutex> Lock(m_Mutex);
-		m_FrameInterval = FrameInterval;
-	}
-
-	void Stop()
-	{
-		{
-			const std::lock_guard<std::mutex> Lock(m_Mutex);
-			m_Stopped = true;
-		}
-		m_Wakeup.notify_one();
-	}
-
-	bool WaitForDecode(double &FrameInterval)
-	{
-		std::unique_lock<std::mutex> Lock(m_Mutex);
-		m_Wakeup.wait(Lock, [this] { return m_Stopped || !m_Paused; });
-		if(m_Stopped)
-			return false;
-		FrameInterval = m_FrameInterval;
-		return true;
-	}
-};
-
 class CBackground : public CMapLayers
 {
 	bool ResetMapBackground();
@@ -374,7 +322,7 @@ protected:
 	bool m_Loaded;
 	bool m_ImageBackground;
 	bool m_VideoBackground = false;
-	char m_aMapName[MAX_MAP_LENGTH];
+	char m_aMapName[IO_MAX_PATH_LENGTH];
 	IGraphics::CTextureHandle m_BackgroundTexture;
 #if defined(CONF_VIDEORECORDER)
 	AVFormatContext *m_pVideoFormatContext = nullptr;
@@ -383,32 +331,20 @@ protected:
 	IOHANDLE m_VideoFile = nullptr;
 	SwsContext *m_pVideoSwsContext = nullptr;
 	AVFrame *m_pVideoFrame = nullptr;
-	AVFrame *m_pVideoRgbaFrame = nullptr;
 	AVPacket *m_pVideoPacket = nullptr;
 	int m_VideoStreamIndex = -1;
-	int64_t m_VideoStartTime = 0;
+	bool m_VideoDraining = false;
+	CBackgroundVideoTimeline m_VideoTimeline;
+	CBackgroundVideoPlayback m_VideoPlayback;
+	void *m_pVideoThread = nullptr;
 	double m_VideoDuration = 0.0;
-	double m_VideoLastFrameTime = -1.0;
 	double m_VideoFrameInterval = 1.0 / 30.0;
-	int64_t m_VideoLastUploadTime = 0;
 	int m_VideoWidth = 0;
 	int m_VideoHeight = 0;
-	std::vector<uint8_t> m_vVideoFrameBuffer;
+	CBackgroundVideoFrame m_VideoFrameBuffer;
 #endif
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
-	struct SMfVideoFrame
-	{
-		std::vector<uint8_t> m_vData;
-	};
-
 	IMFSourceReader *m_pMfSourceReader = nullptr;
-	std::thread m_MfVideoThread;
-	std::mutex m_MfVideoFrameMutex;
-	std::deque<SMfVideoFrame> m_vMfVideoQueuedFrames;
-	std::vector<std::vector<uint8_t>> m_vMfVideoFreeFrameBuffers;
-	std::atomic<bool> m_MfVideoThreadRunning{false};
-	CBackgroundVideoPlayback m_MfVideoPlayback;
-	int64_t m_MfVideoLastUploadTime = 0;
 	bool m_MfVideoBackground = false;
 	bool m_MfStarted = false;
 #endif
@@ -417,9 +353,11 @@ protected:
 	CBackgroundEngineMap *m_pBackgroundMap = nullptr;
 	CLayers *m_pBackgroundLayers;
 	CMapImages *m_pBackgroundImages;
-	std::shared_ptr<IJob> m_pBackgroundMapLoadJob;
+	std::shared_ptr<CBackgroundMapLoadJob> m_pBackgroundMapLoadJob;
 	bool m_BackgroundImagesLoading = false;
 	std::shared_ptr<CBackgroundImageLoadJob> m_pBackgroundImageLoadJob;
+	char m_aImagePath[IO_MAX_PATH_LENGTH] = {};
+	int m_ImageUploadRetries = 0;
 
 	virtual CBackgroundEngineMap *CreateBGMap();
 	void ClearImageBackground(bool UnloadTexture = true);
@@ -434,18 +372,20 @@ protected:
 	bool UpdateVideoBackground();
 	void RenderBackgroundColor();
 	bool RenderBackgroundTexture();
+	void DrawBackgroundTexture(IGraphics::CTextureHandle Texture);
 	IGraphics::CTextureHandle ActiveBackgroundTexture() const { return m_BackgroundTexture; }
 #if defined(CONF_VIDEORECORDER)
-	bool DecodeNextVideoFrame(bool StoreRgbaFrame = true);
+	bool DecodeNextVideoFrame(double FrameInterval, std::vector<uint8_t> &vFrameBuffer);
 	bool RestartVideoBackground();
-	bool UploadVideoFrame();
+	void StartVideoThread();
+	void VideoThreadFunc();
+	bool PrepareVideoFrame(double FrameInterval);
+	bool UploadVideoFrame(CBackgroundVideoFrame &Frame);
 #endif
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
 	bool LoadMediaFoundationVideoBackground(const char *pPath);
-	bool DecodeNextMediaFoundationVideoFrame(double TargetFrameTime, std::vector<uint8_t> &vFrameBuffer);
+	bool DecodeNextMediaFoundationVideoFrame(double FrameInterval, std::vector<uint8_t> &vFrameBuffer);
 	bool RestartMediaFoundationVideoBackground();
-	void StopMediaFoundationVideoThread();
-	void MediaFoundationVideoThreadFunc();
 #endif
 
 public:

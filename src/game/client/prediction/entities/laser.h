@@ -11,8 +11,12 @@ class CLaserData;
 class CLaser : public CEntity
 {
 	friend class CGameWorld;
+	CLaser &operator=(const CLaser &) = default;
 
 public:
+	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_LASER;
+	CLaser(const CLaser &) = default;
+
 	CLaser(CGameWorld *pGameWorld, vec2 Pos, vec2 Direction, float StartEnergy, int Owner, int Type);
 
 	void Tick() override;
@@ -25,7 +29,7 @@ public:
 		return QmTickShift::TryShiftFields(TickDelta, Mode, {&m_EvalTick});
 	}
 	CLaser(CGameWorld *pGameWorld, int Id, const CLaserData *pLaser);
-	bool Match(CLaser *pLaser);
+	bool Match(const CLaserData &Data) const;
 	CLaserData GetData() const;
 
 protected:
@@ -47,6 +51,7 @@ private:
 	vec2 m_PrevPos;
 	int m_Type;
 	int m_TuneZone;
+	int m_RenderSlot = -1;
 };
 
 #endif

@@ -81,18 +81,9 @@ void CQmFinishRename::DoFinishCheck()
 			const float h = s_aFinishArcHeights[i];
 			const vec2 Pos1 = vec2(Pos.x + (float)(i - FinishTileRadius) * 32.0f, Pos.y - h);
 			const vec2 Pos2 = vec2(Pos.x + (float)(i - FinishTileRadius) * 32.0f, Pos.y + h);
-			std::vector<int> vIndices = pCollision->GetMapIndices(Pos1, Pos2);
-			if(vIndices.empty())
-				vIndices.push_back(pCollision->GetPureMapIndex(Pos1));
-			for(const int Index : vIndices)
-			{
-				if(Index < 0)
-					continue;
-				if(pCollision->GetTileIndex(Index) == Tile)
-					return true;
-				if(pCollision->GetFrontTileIndex(Index) == Tile)
-					return true;
-			}
+			CCollision::CMapIndexScan Scan(*pCollision, Pos1, Pos2);
+			if(Scan.ContainsTile(Tile, Pos1))
+				return true;
 		}
 		return false;
 	};
@@ -144,7 +135,7 @@ void CQmFinishRename::DoFinishCheck()
 		m_aFinishRenameAttempts[Dummy] = 0;
 		return;
 	}
-	if(!NearFinishTile(Player.m_RenderPos, TILE_FINISH))
+	if(!NearFinishTile(Player.RenderPos(), TILE_FINISH))
 	{
 		m_aFinishRenamePending[Dummy] = false;
 		m_aFinishRenameAttempts[Dummy] = 0;

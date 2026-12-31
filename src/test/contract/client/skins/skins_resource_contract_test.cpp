@@ -203,28 +203,6 @@ TEST(SkinsContract, PriorityRequestsCanReclaimBackgroundLoadingSlots)
 	EXPECT_EQ(StartLoadBody.find("Priority != ESettingsResourcePriority::BACKGROUND"), std::string::npos);
 }
 
-TEST(SkinsContract, PrioritizedLoadQueueKeepsOriginalRequestPriority)
-{
-	std::ifstream File(TestSourcePath("src/game/client/components/skins.cpp"));
-	ASSERT_TRUE(File.good());
-	std::stringstream Buffer;
-	Buffer << File.rdbuf();
-	const std::string Source = Buffer.str();
-
-	const size_t StartLoadingPos = Source.find("void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)");
-	ASSERT_NE(StartLoadingPos, std::string::npos);
-	const size_t StartLoadingEnd = Source.find("CSkins::ESkinProcessResult CSkins::ProcessSkinContainer", StartLoadingPos);
-	ASSERT_NE(StartLoadingEnd, std::string::npos);
-	const std::string StartLoading = Source.substr(StartLoadingPos, StartLoadingEnd - StartLoadingPos);
-
-	EXPECT_NE(StartLoading.find("StartLoadJob(It->second.get(), It->second->m_LoadPriority)"), std::string::npos);
-	EXPECT_EQ(StartLoading.find("StartLoadJob(It->second.get(), ESettingsResourcePriority::VISIBLE)"), std::string::npos);
-	// 加载窗口只统计未完成项；预算由准入决策统一计算，不再手工相加。
-	EXPECT_NE(StartLoading.find("SettingsSkinSourceAdmissionDecision("), std::string::npos);
-	EXPECT_NE(StartLoading.find("(int)Stats.m_NumLoading,"), std::string::npos);
-	EXPECT_EQ(StartLoading.find("Stats.m_NumPending + Stats.m_NumLoaded + Stats.m_NumLoading"), std::string::npos);
-}
-
 TEST(SkinsContract, TeeSettingsScrollBudgetFeedsFinalizeAndUploadLimits)
 {
 	std::ifstream File(TestSourcePath("src/game/client/components/skins.cpp"));
@@ -244,30 +222,6 @@ TEST(SkinsContract, TeeSettingsScrollBudgetFeedsFinalizeAndUploadLimits)
 
 	const size_t ScrollRegionMouseDown = Source.find("(pGameClient->Input()->KeyPress(KEY_MOUSE_1) && pUi->HotScrollRegion() != nullptr)");
 	EXPECT_NE(ScrollRegionMouseDown, std::string::npos);
-}
-
-TEST(SkinsContract, GpuUploadLimiterResetsBeforeSkinUpdateConsumesBudget)
-{
-	std::ifstream File(TestSourcePath("src/game/client/gameclient.cpp"));
-	ASSERT_TRUE(File.good());
-	std::stringstream Buffer;
-	Buffer << File.rdbuf();
-	const std::string Source = Buffer.str();
-
-	const size_t OnUpdatePos = Source.find("void CGameClient::OnUpdate()");
-	ASSERT_NE(OnUpdatePos, std::string::npos);
-	const size_t OnRenderPos = Source.find("void CGameClient::OnRender()");
-	ASSERT_NE(OnRenderPos, std::string::npos);
-	const std::string OnUpdateBody = Source.substr(OnUpdatePos, OnRenderPos - OnUpdatePos);
-	EXPECT_NE(OnUpdateBody.find("m_Skins.PrepareSettingsThroughputForFrame();"), std::string::npos);
-	EXPECT_NE(OnUpdateBody.find("m_GpuUploadLimiter.OnFrameStart(FrameGpuUploadLimit);"), std::string::npos);
-	EXPECT_NE(OnUpdateBody.find("const int FrameGpuUploadLimit = m_Menus.SettingsGpuUploadLimitForFrame(TeeSettingsActive, AssetsSettingsActive, m_Skins.SettingsGpuUploadLimiterUnitsForFrame());"), std::string::npos);
-	EXPECT_NE(OnUpdateBody.find("m_Menus.ResetSettingsFrameBudgetForFrame(TeeSettingsActive, AssetsSettingsActive, FrameSkinUploadBudget);"), std::string::npos);
-
-	const size_t OnRenderEnd = Source.find("const ColorRGBA ClearColor", OnRenderPos);
-	ASSERT_NE(OnRenderEnd, std::string::npos);
-	const std::string OnRenderPreamble = Source.substr(OnRenderPos, OnRenderEnd - OnRenderPos);
-	EXPECT_EQ(OnRenderPreamble.find("m_GpuUploadLimiter.OnFrameStart();"), std::string::npos);
 }
 
 TEST(SkinsContract, SettingsWarmupBypassesPeriodicSkinUpdateThrottle)

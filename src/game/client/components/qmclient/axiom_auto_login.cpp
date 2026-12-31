@@ -47,7 +47,7 @@ bool CQmAxiomAutoLogin::IsAxiomCommunity() const
 	if(!pCommunityId)
 		return false;
 
-	if(str_find_nocase(pCommunityId, "axiom"))
+	if(GameClient()->m_QmServerModes.IsAxiomId(pCommunityId))
 		return true;
 
 	IServerBrowser *pServerBrowser = ServerBrowser();
@@ -55,7 +55,7 @@ bool CQmAxiomAutoLogin::IsAxiomCommunity() const
 		return false;
 
 	const CCommunity *pCommunity = pServerBrowser->Community(pCommunityId);
-	return pCommunity && pCommunity->Name() && str_find_nocase(pCommunity->Name(), "axiom");
+	return pCommunity && GameClient()->m_QmServerModes.IsAxiomName(pCommunity->Name());
 }
 
 void CQmAxiomAutoLogin::EnableDummyReconnectForServer()
@@ -99,12 +99,9 @@ void CQmAxiomAutoLogin::TrySendLogin()
 	if(m_AutoLoginState.m_Succeeded || m_AutoLoginState.m_HardFailed)
 		return;
 
-	char aServerAddress[NETADDR_MAXSTRSIZE] = "";
-	const NETADDR *pServerAddr = Client()->ServerAddress();
-	if(pServerAddr)
-		net_addr_str(pServerAddr, aServerAddress, sizeof(aServerAddress), true);
-	if(aServerAddress[0] != '\0')
-		str_copy(m_aAutoLoginServer, aServerAddress, sizeof(m_aAutoLoginServer));
+	const char *pServerAddress = m_ServerAddress.Resolve(Client()->ServerAddress());
+	if(pServerAddress[0] != '\0')
+		str_copy(m_aAutoLoginServer, pServerAddress, sizeof(m_aAutoLoginServer));
 
 	char aLoginCommand[192];
 	str_format(aLoginCommand, sizeof(aLoginCommand), "/login %s", g_Config.m_QmAxiomLoginPassword);
@@ -126,12 +123,9 @@ void CQmAxiomAutoLogin::TrySendDummyLogin()
 	if(Client()->State() != IClient::STATE_ONLINE || !Client()->DummyConnected() || !IsAxiomCommunity())
 		return;
 
-	char aServerAddress[NETADDR_MAXSTRSIZE] = "";
-	const NETADDR *pServerAddr = Client()->ServerAddress();
-	if(pServerAddr)
-		net_addr_str(pServerAddr, aServerAddress, sizeof(aServerAddress), true);
-	if(aServerAddress[0] != '\0')
-		str_copy(m_aDummyAutoLoginServer, aServerAddress, sizeof(m_aDummyAutoLoginServer));
+	const char *pServerAddress = m_ServerAddress.Resolve(Client()->ServerAddress());
+	if(pServerAddress[0] != '\0')
+		str_copy(m_aDummyAutoLoginServer, pServerAddress, sizeof(m_aDummyAutoLoginServer));
 
 	char aLoginCommand[192];
 	str_format(aLoginCommand, sizeof(aLoginCommand), "/login %s", g_Config.m_QmAxiomDummyLoginPassword);
@@ -205,17 +199,14 @@ void CQmAxiomAutoLogin::OnUpdate()
 		return;
 	}
 
-	char aServerAddress[NETADDR_MAXSTRSIZE] = "";
-	const NETADDR *pServerAddr = Client()->ServerAddress();
-	if(pServerAddr)
-		net_addr_str(pServerAddr, aServerAddress, sizeof(aServerAddress), true);
-	if(m_aObservedServerAddress[0] != '\0' && aServerAddress[0] != '\0' && str_comp(m_aObservedServerAddress, aServerAddress) != 0)
+	const char *pServerAddress = m_ServerAddress.Resolve(Client()->ServerAddress());
+	if(m_aObservedServerAddress[0] != '\0' && pServerAddress[0] != '\0' && str_comp(m_aObservedServerAddress, pServerAddress) != 0)
 	{
 		ResetState();
 		ResetConnectionObservation();
 	}
-	if(aServerAddress[0] != '\0')
-		str_copy(m_aObservedServerAddress, aServerAddress, sizeof(m_aObservedServerAddress));
+	if(m_aObservedServerAddress[0] == '\0' && pServerAddress[0] != '\0')
+		str_copy(m_aObservedServerAddress, pServerAddress, sizeof(m_aObservedServerAddress));
 	if(m_MainFirstOnlineTick < 0)
 		m_MainFirstOnlineTick = Client()->GameTick(IClient::CONN_MAIN);
 	if(m_ServerAutoLoginPending && time_get() >= m_ServerAutoLoginDeadline)
@@ -248,11 +239,11 @@ void CQmAxiomAutoLogin::OnUpdate()
 		return;
 	}
 
-	if(m_aAutoLoginServer[0] != '\0' && aServerAddress[0] != '\0' && str_comp(m_aAutoLoginServer, aServerAddress) != 0)
+	if(m_aAutoLoginServer[0] != '\0' && pServerAddress[0] != '\0' && str_comp(m_aAutoLoginServer, pServerAddress) != 0)
 		ResetState();
 
 	const bool DummyConnected = Client()->DummyConnected();
-	if(m_aDummyAutoLoginServer[0] != '\0' && aServerAddress[0] != '\0' && str_comp(m_aDummyAutoLoginServer, aServerAddress) != 0)
+	if(m_aDummyAutoLoginServer[0] != '\0' && pServerAddress[0] != '\0' && str_comp(m_aDummyAutoLoginServer, pServerAddress) != 0)
 	{
 		m_DummyLoginState = {};
 		m_aDummyAutoLoginServer[0] = '\0';

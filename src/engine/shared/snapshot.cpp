@@ -15,10 +15,14 @@
 #include <generated/protocol7.h>
 #include <generated/protocolglue.h>
 
+#include <algorithm>
+#include <bit>
+#include <bitset>
 #include <cstdlib>
 #include <limits>
 #include <memory>
-#include <vector>
+#include <new>
+#include <type_traits>
 
 // CSnapshot
 
@@ -42,14 +46,18 @@ int CSnapshot::GetItemType(int Index) const
 	return GetExternalItemType(InternalType);
 }
 
-int CSnapshot::GetExternalItemType(int InternalType) const
+int CSnapshot::GetExternalItemType(int InternalType, int *pDescription, const CSnapshotItemIndex *pIndex) const
 {
+	if(pDescription)
+		*pDescription = -1;
 	if(InternalType < OFFSET_UUID_TYPE)
 	{
 		return InternalType;
 	}
 
-	int TypeItemIndex = GetItemIndex(InternalType); // NETOBJTYPE_EX
+	const int TypeItemIndex = pIndex ? pIndex->Find(*this, InternalType) : GetItemIndex(InternalType);
+	if(pDescription)
+		*pDescription = TypeItemIndex;
 	if(TypeItemIndex == -1 || GetItemSize(TypeItemIndex) < (int)sizeof(CUuid))
 	{
 		return -1;
@@ -62,7 +70,7 @@ int CSnapshot::GetExternalItemType(int InternalType) const
 
 int CSnapshot::GetItemIndex(int Key) const
 {
-	// TODO: OPT: this should not be a linear search. very bad
+	// 小快照或单次查询不用构建索引。
 	for(int i = 0; i < m_NumItems; i++)
 	{
 		if(GetItem(i)->Key() == Key)
@@ -76,54 +84,54 @@ void CSnapshot::InvalidateItem(int Index)
 	((CSnapshotItem *)(DataStart() + Offsets()[Index]))->Invalidate();
 }
 
-const void *CSnapshot::FindItem(int Type, int Id) const
+int CSnapshot::GetInternalItemType(int Type, int *pDescription) const
 {
-	if(Type < 0 || Id < 0 || Id > MAX_ID)
-		return nullptr;
-	int InternalType = Type;
-	if(Type >= OFFSET_UUID)
+	if(pDescription)
+		*pDescription = -1;
+	if(Type < OFFSET_UUID)
+		return Type;
+	if(!g_UuidManager.IsValidId(Type))
+		return -1;
+	int aTypeUuidItem[UUID_INT_SIZE];
+	UuidToInts(g_UuidManager.GetUuid(Type), aTypeUuidItem);
+	for(int i = 0; i < m_NumItems; i++)
 	{
-		if(!g_UuidManager.IsValidId(Type))
-			return nullptr;
-		CUuid TypeUuid = g_UuidManager.GetUuid(Type);
-		int aTypeUuidItem[UUID_INT_SIZE];
-		UuidToInts(TypeUuid, aTypeUuidItem);
-
-		bool Found = false;
-		for(int i = 0; i < m_NumItems; i++)
+		const CSnapshotItem *pItem = GetItem(i);
+		if(pItem->InternalType() == 0 && pItem->Id() >= OFFSET_UUID_TYPE && GetItemSize(i) >= (int)sizeof(CUuid) &&
+			mem_comp(pItem->Data(), aTypeUuidItem, sizeof(CUuid)) == 0)
 		{
-			const CSnapshotItem *pItem = GetItem(i);
-			if(pItem->InternalType() == 0 && pItem->Id() >= OFFSET_UUID_TYPE && GetItemSize(i) >= (int)sizeof(CUuid)) // NETOBJTYPE_EX
-			{
-				if(mem_comp(pItem->Data(), aTypeUuidItem, sizeof(CUuid)) == 0)
-				{
-					InternalType = pItem->Id();
-					Found = true;
-					break;
-				}
-			}
-		}
-		if(!Found)
-		{
-			return nullptr;
+			if(pDescription)
+				*pDescription = i;
+			return pItem->Id();
 		}
 	}
+	return -1;
+}
+
+const void *CSnapshot::FindItem(int Type, int Id) const
+{
+	if(Id < 0 || Id > MAX_ID)
+		return nullptr;
+	const int InternalType = GetInternalItemType(Type);
+	if(InternalType < 0)
+		return nullptr;
 	int Index = GetItemIndex(static_cast<int>((static_cast<unsigned>(InternalType) << 16) | static_cast<unsigned>(Id)));
 	return Index < 0 ? nullptr : GetItem(Index)->Data();
 }
 
+static unsigned SnapshotItemCrc(const CSnapshotItem &Item, int Size)
+{
+	unsigned Crc = 0;
+	for(int i = 0; i < Size / static_cast<int>(sizeof(int32_t)); ++i)
+		Crc += Item.Data()[i];
+	return Crc;
+}
+
 unsigned CSnapshot::Crc() const
 {
-	unsigned int Crc = 0;
-
-	for(int i = 0; i < m_NumItems; i++)
-	{
-		const CSnapshotItem *pItem = GetItem(i);
-		int Size = GetItemSize(i);
-
-		for(size_t b = 0; b < Size / sizeof(int32_t); b++)
-			Crc += pItem->Data()[b];
-	}
+	unsigned Crc = 0;
+	for(int i = 0; i < m_NumItems; ++i)
+		Crc += SnapshotItemCrc(*GetItem(i), GetItemSize(i));
 	return Crc;
 }
 
@@ -140,7 +148,7 @@ void CSnapshot::DebugDump() const
 	}
 }
 
-bool CSnapshot::IsValid(size_t ActualSize) const
+bool CSnapshot::IsValid(size_t ActualSize, unsigned *pCrc) const
 {
 	// validate total size
 	if(ActualSize < sizeof(CSnapshot) ||
@@ -153,73 +161,27 @@ bool CSnapshot::IsValid(size_t ActualSize) const
 		return false;
 	}
 
-	// validate item offsets
+	// 逐项先检查起止边界，再访问该段数据。保留允许第一项前存在空隙的旧录像格式。
 	const int *pOffsets = Offsets();
-	for(int Index = 0; Index < m_NumItems; Index++)
-		if(pOffsets[Index] < 0 || pOffsets[Index] > m_DataSize || pOffsets[Index] % sizeof(int32_t) != 0)
+	int Start = m_NumItems ? pOffsets[0] : 0;
+	if(Start < 0 || Start > m_DataSize || Start % sizeof(int32_t) != 0)
+		return false;
+	unsigned Crc = 0;
+	for(int i = 0; i < m_NumItems; ++i)
+	{
+		const int End = i + 1 < m_NumItems ? pOffsets[i + 1] : m_DataSize;
+		if(End < Start + static_cast<int>(sizeof(CSnapshotItem)) || End > m_DataSize || End % sizeof(int32_t) != 0)
 			return false;
-
-	// validate item sizes
-	for(int Index = 0; Index < m_NumItems; Index++)
-		if(GetItemSize(Index) < 0 || GetItemSize(Index) % sizeof(int32_t) != 0) // the offsets must be validated before using this
-			return false;
-
+		if(pCrc)
+			Crc += SnapshotItemCrc(*GetItem(i), End - Start - static_cast<int>(sizeof(CSnapshotItem)));
+		Start = End;
+	}
+	if(pCrc)
+		*pCrc = Crc;
 	return true;
 }
 
 // CSnapshotDelta
-
-enum
-{
-	HASHLIST_SIZE = 256,
-	HASHLIST_BUCKET_SIZE = 64,
-};
-
-struct CItemList
-{
-	int m_Num;
-	int m_aKeys[HASHLIST_BUCKET_SIZE];
-	int m_aIndex[HASHLIST_BUCKET_SIZE];
-};
-
-static inline size_t CalcHashId(int Key)
-{
-	// djb2 (http://www.cse.yorku.ca/~oz/hash.html)
-	unsigned Hash = 5381;
-	for(unsigned Shift = 0; Shift < sizeof(int); Shift++)
-		Hash = ((Hash << 5) + Hash) + ((Key >> (Shift * 8)) & 0xFF);
-	return Hash % HASHLIST_SIZE;
-}
-
-static void GenerateHash(CItemList *pHashlist, const CSnapshot *pSnapshot)
-{
-	for(int i = 0; i < HASHLIST_SIZE; i++)
-		pHashlist[i].m_Num = 0;
-
-	for(int i = 0; i < pSnapshot->NumItems(); i++)
-	{
-		int Key = pSnapshot->GetItem(i)->Key();
-		size_t HashId = CalcHashId(Key);
-		if(pHashlist[HashId].m_Num < HASHLIST_BUCKET_SIZE)
-		{
-			pHashlist[HashId].m_aIndex[pHashlist[HashId].m_Num] = i;
-			pHashlist[HashId].m_aKeys[pHashlist[HashId].m_Num] = Key;
-			pHashlist[HashId].m_Num++;
-		}
-	}
-}
-
-static int GetItemIndexHashed(int Key, const CItemList *pHashlist)
-{
-	size_t HashId = CalcHashId(Key);
-	for(int i = 0; i < pHashlist[HashId].m_Num; i++)
-	{
-		if(pHashlist[HashId].m_aKeys[i] == Key)
-			return pHashlist[HashId].m_aIndex[i];
-	}
-
-	return -1;
-}
 
 int CSnapshotDelta::DiffItem(const int *pPast, const int *pCurrent, int *pOut, int Size)
 {
@@ -238,41 +200,43 @@ int CSnapshotDelta::DiffItem(const int *pPast, const int *pCurrent, int *pOut, i
 	return Needed;
 }
 
-void CSnapshotDelta::UndiffItem(const int *pPast, const int *pDiff, int *pOut, int Size, uint64_t *pDataRate)
+// 统计沿用零差值记 1 bit 的规则。非零差值首字节容纳 6 位，后续每字节容纳 7 位。
+static uint64_t SnapshotDiffBits(const int *pDiff, int Count)
 {
-	while(Size)
+	static_assert(CVariableInt::MAX_BYTES_PACKED == 5);
+	uint64_t Bits = 0;
+	for(int i = 0; i < Count; ++i)
 	{
-		// addition with wrapping by casting to unsigned
-		*pOut = (unsigned)*pPast + (unsigned)*pDiff;
-
-		if(*pDiff == 0)
-			*pDataRate += 1;
-		else
-		{
-			unsigned char aBuf[CVariableInt::MAX_BYTES_PACKED];
-			unsigned char *pEnd = CVariableInt::Pack(aBuf, *pDiff, sizeof(aBuf));
-			*pDataRate += (uint64_t)(pEnd - (unsigned char *)aBuf) * 8;
-		}
-
-		pOut++;
-		pPast++;
-		pDiff++;
-		Size--;
+		const unsigned Value = pDiff[i] < 0 ? ~pDiff[i] : pDiff[i];
+		Bits += pDiff[i] == 0 ? 1 : 8 * (1 + std::bit_width(Value) / 7);
 	}
+	return Bits;
 }
 
-CSnapshotDelta::CSnapshotDelta()
+CSnapshotDelta::SDataStats CSnapshotDelta::DataStats(int Type) const
 {
-	std::fill(std::begin(m_aItemSizes), std::end(m_aItemSizes), 0);
-	mem_zero(&m_Empty, sizeof(m_Empty));
+	if(Type < 0 || Type > CSnapshot::MAX_TYPE)
+		return {};
+	const uint16_t Page = m_aStatsPages[Type / STATS_PAGE_SIZE];
+	return Page ? m_vStats[Page - 1][Type % STATS_PAGE_SIZE] : SDataStats{};
 }
 
-CSnapshotDelta::CSnapshotDelta(const CSnapshotDelta &Old)
+CSnapshotDelta::SDataStats *CSnapshotDelta::EnsureDataStats(int Type)
 {
-	mem_copy(m_aItemSizes, Old.m_aItemSizes, sizeof(m_aItemSizes));
-	m_aSnapshotDataRate = Old.m_aSnapshotDataRate;
-	m_aSnapshotDataUpdates = Old.m_aSnapshotDataUpdates;
-	mem_zero(&m_Empty, sizeof(m_Empty));
+	uint16_t &Page = m_aStatsPages[Type / STATS_PAGE_SIZE];
+	if(!Page)
+	{
+		try
+		{
+			m_vStats.emplace_back();
+		}
+		catch(const std::bad_alloc &)
+		{
+			return nullptr;
+		}
+		Page = static_cast<uint16_t>(m_vStats.size());
+	}
+	return &m_vStats[Page - 1][Type % STATS_PAGE_SIZE];
 }
 
 void CSnapshotDelta::SetStaticsize(int ItemType, size_t Size)
@@ -287,33 +251,35 @@ const CSnapshotDelta::CData *CSnapshotDelta::EmptyDelta() const
 	return &m_Empty;
 }
 
-// TODO: OPT: this should be made much faster
 int CSnapshotDelta::CreateDelta(const CSnapshot *pFrom, const CSnapshot *pTo, void *pDstData, int DstSize)
 {
 	// 头部固定三个 int，容量连头部都放不下时必须在写入前失败。
-	if(DstSize < (int)(3 * sizeof(int32_t)))
+	if(DstSize < (int)(3 * sizeof(int32_t)) || !pDstData || !pFrom || !pTo ||
+		static_cast<unsigned>(pFrom->NumItems()) > CSnapshot::MAX_ITEMS ||
+		static_cast<unsigned>(pTo->NumItems()) > CSnapshot::MAX_ITEMS)
 		return -1;
 
 	CData *pDelta = (CData *)pDstData;
 	int *pData = (int *)pDelta->m_aData;
-	const int *pDataEnd = (const int *)((const char *)pDstData + DstSize);
+	const int *pDataEnd = static_cast<const int *>(pDstData) + DstSize / sizeof(int32_t);
 
 	pDelta->m_NumDeletedItems = 0;
 	pDelta->m_NumUpdateItems = 0;
 	pDelta->m_NumTempItems = 0;
 
-	std::vector<CItemList> HashList(HASHLIST_SIZE);
-	GenerateHash(HashList.data(), pTo);
+	CSnapshotItemIndex Index;
+	if(pFrom->NumItems())
+		Index.AddSnapshot(*pTo);
 
 	// pack deleted stuff
 	for(int i = 0; i < pFrom->NumItems(); i++)
 	{
 		const CSnapshotItem *pFromItem = pFrom->GetItem(i);
-		if(GetItemIndexHashed(pFromItem->Key(), HashList.data()) == -1)
+		if(Index.Find(*pTo, pFromItem->Key()) == -1)
 		{
 			// deleted
 			pDelta->m_NumDeletedItems++;
-			if(pData + 1 > pDataEnd)
+			if(pData == pDataEnd)
 			{
 				return -1;
 			}
@@ -322,36 +288,31 @@ int CSnapshotDelta::CreateDelta(const CSnapshot *pFrom, const CSnapshot *pTo, vo
 		}
 	}
 
-	GenerateHash(HashList.data(), pFrom);
-
-	// fetch previous indices
-	// we do this as a separate pass because it helps the cache
-	int aPastIndices[CSnapshot::MAX_ITEMS];
 	const int NumItems = pTo->NumItems();
-	for(int i = 0; i < NumItems; i++)
+	if(pFrom->NumItems())
 	{
-		const CSnapshotItem *pCurItem = pTo->GetItem(i); // O(1) .. O(n)
-		aPastIndices[i] = GetItemIndexHashed(pCurItem->Key(), HashList.data()); // O(n) .. O(n^n)
+		Index.Clear();
+		Index.AddSnapshot(*pFrom);
 	}
 
 	for(int i = 0; i < NumItems; i++)
 	{
 		// do delta
-		const int ItemSize = pTo->GetItemSize(i); // O(1) .. O(n)
-		const CSnapshotItem *pCurItem = pTo->GetItem(i); // O(1) .. O(n)
-		const int PastIndex = aPastIndices[i];
+		const int ItemSize = pTo->GetItemSize(i);
+		const CSnapshotItem *pCurItem = pTo->GetItem(i);
+		const int PastIndex = pFrom->NumItems() ? Index.Find(*pFrom, pCurItem->Key()) : -1;
 		const bool IncludeSize = pCurItem->InternalType() >= MAX_NETOBJSIZES || !m_aItemSizes[pCurItem->InternalType()];
 		const int NumDataInts = ItemSize / sizeof(int32_t);
 		const int HeaderInts = IncludeSize ? 3 : 2;
 
-		if(pData + HeaderInts + NumDataInts > pDataEnd)
+		if(pDataEnd - pData < HeaderInts + NumDataInts)
 		{
 			return -1;
 		}
 
 		if(PastIndex != -1)
 		{
-			int *pItemDataDst = pData + 3;
+			int *pItemDataDst = pData + HeaderInts;
 
 			// 解包端要求同键对象的尺寸一致，尺寸变化时不能按新尺寸读取旧对象。
 			if(pFrom->GetItemSize(PastIndex) != ItemSize)
@@ -359,9 +320,6 @@ int CSnapshotDelta::CreateDelta(const CSnapshot *pFrom, const CSnapshot *pTo, vo
 				return -1;
 			}
 			const CSnapshotItem *pPastItem = pFrom->GetItem(PastIndex);
-
-			if(!IncludeSize)
-				pItemDataDst = pData + 2;
 
 			if(DiffItem(pPastItem->Data(), pCurItem->Data(), pItemDataDst, ItemSize / sizeof(int32_t)))
 			{
@@ -526,68 +484,86 @@ int CSnapshotDelta::DebugDumpDelta(const void *pSrcData, int DataSize)
 
 int CSnapshotDelta::UnpackDelta(const CSnapshot *pFrom, CSnapshotBuffer *pTo, const void *pSrcData, int DataSize)
 {
-	// 头部固定是「删除数、更新数、临时数」三个 int，先确认够长再读字段，
-	// 否则截断的 delta 会让后面的指针运算读到缓冲区外。
-	if(DataSize < (int)(3 * sizeof(int32_t)))
+	constexpr int HEADER_WORDS = 3;
+	if(DataSize < HEADER_WORDS * static_cast<int>(sizeof(int32_t)) || !pSrcData || !pFrom || !pTo)
 		return -100;
+	if(static_cast<unsigned>(pFrom->NumItems()) > CSnapshot::MAX_ITEMS)
+		return -301;
 
-	CData *pDelta = (CData *)pSrcData;
-	int *pData = (int *)pDelta->m_aData;
-	int *pEnd = (int *)(((char *)pSrcData + DataSize));
-
-	auto pBuilder = std::make_unique<CSnapshotBuilder>();
-	pBuilder->Init();
-	CSnapshotBuilder &Builder = *pBuilder;
-
-	// unpack deleted stuff
-	int *pDeleted = pData;
-	if(pDelta->m_NumDeletedItems < 0)
+	const auto *pWords = static_cast<const int *>(pSrcData);
+	const int NumDeleted = pWords[0];
+	const int NumUpdated = pWords[1];
+	const int NumTemporary = pWords[2];
+	const int *pData = pWords + HEADER_WORDS;
+	const int *pEnd = pWords + DataSize / sizeof(int32_t);
+	if(NumDeleted < 0)
 		return -201;
-	// 删除项数量超过剩余空间时直接失败，先算大小再移动指针，避免加法溢出。
-	if(pDelta->m_NumDeletedItems > (DataSize - (int)(3 * sizeof(int32_t))) / (int)sizeof(int32_t))
+	if(NumDeleted > pEnd - pData)
 		return -101;
-	pData += pDelta->m_NumDeletedItems;
-	if(pData > pEnd)
-		return -101;
+	if(NumUpdated < 0 || NumTemporary < 0)
+		return -208;
 
-	// copy all non deleted stuff
-	for(int i = 0; i < pFrom->NumItems(); i++)
+	// 服务器的空增量沿用原包。对于带前置空隙的旧录像仍按条目重新紧排。
+	if(!NumDeleted && !NumUpdated && (pFrom->NumItems() ? pFrom->Offsets()[0] == 0 : pFrom->DataSize() == 0))
 	{
-		const CSnapshotItem *pFromItem = pFrom->GetItem(i);
-		const int ItemSize = pFrom->GetItemSize(i);
-		bool Keep = true;
-		for(int d = 0; d < pDelta->m_NumDeletedItems; d++)
-		{
-			if(pDeleted[d] == pFromItem->Key())
-			{
-				Keep = false;
-				break;
-			}
-		}
-
-		if(Keep)
-		{
-			// keep it
-			if(!Builder.NewItem(pFromItem->InternalType(), pFromItem->Id(), pFromItem->Data(), ItemSize))
-			{
-				return -301;
-			}
-		}
+		const size_t Size = pFrom->TotalSize();
+		if(Size > CSnapshot::MAX_SIZE)
+			return -301;
+		if(pFrom != pTo->AsSnapshot())
+			mem_move(pTo->m_aData, pFrom, Size);
+		return static_cast<int>(Size);
 	}
 
-	// 负计数不会被 for 循环执行，若不提前拒绝会被当成零次更新而静默成功。
-	if(pDelta->m_NumUpdateItems < 0 || pDelta->m_NumTempItems < 0)
-		return -208;
-	// unpack updated stuff
-	for(int i = 0; i < pDelta->m_NumUpdateItems; i++)
+	// 先解析对象顺序和尺寸，再直接写最终缓冲区。原包和增量保持只读，失败不改写输出。
+	struct SItem
 	{
-		if(pData + 2 > pEnd)
-			return -102;
+		int m_Key;
+		int m_UpdateOffset;
+		int16_t m_FromIndex;
+		uint16_t m_Size;
+	};
+	static_assert(CSnapshot::MAX_SIZE - sizeof(CSnapshot) <= std::numeric_limits<uint16_t>::max());
+	SItem aItems[CSnapshot::MAX_ITEMS];
+	int NumItems = 0;
+	size_t TotalSize = sizeof(CSnapshot);
+	auto Append = [&](int Key, int Size, int FromIndex) {
+		const size_t Extra = sizeof(int) + sizeof(CSnapshotItem) + static_cast<size_t>(Size);
+		if(NumItems == CSnapshot::MAX_ITEMS || Extra > CSnapshot::MAX_SIZE - TotalSize)
+			return false;
+		aItems[NumItems++] = {Key, -1, static_cast<int16_t>(FromIndex), static_cast<uint16_t>(Size)};
+		TotalSize += Extra;
+		return true;
+	};
 
+	CSnapshotItemIndex FromIndex;
+	std::bitset<CSnapshot::MAX_ITEMS> Deleted;
+	if(NumDeleted)
+	{
+		FromIndex.AddSnapshot(*pFrom);
+		for(int i = 0; i < NumDeleted; ++i)
+			FromIndex.ForEach(*pFrom, *pData++, [&](int Match) { Deleted.set(Match); });
+	}
+
+	for(int i = 0; i < pFrom->NumItems(); ++i)
+	{
+		if(!Deleted[i] && !Append(pFrom->GetItem(i)->Key(), pFrom->GetItemSize(i), i))
+			return -301;
+	}
+
+	CSnapshotItemIndex ToIndex;
+	if(NumUpdated)
+	{
+		for(int i = NumItems - 1; i >= 0; --i)
+			ToIndex.Add(aItems[i].m_Key, i);
+	}
+
+	for(int i = 0; i < NumUpdated; ++i)
+	{
+		if(pEnd - pData < 2)
+			return -102;
 		const int Type = *pData++;
 		if(Type < 0 || Type > CSnapshot::MAX_TYPE)
 			return -202;
-
 		const int Id = *pData++;
 		if(Id < 0 || Id > CSnapshot::MAX_ID)
 			return -203;
@@ -597,72 +573,101 @@ int CSnapshotDelta::UnpackDelta(const CSnapshot *pFrom, CSnapshotBuffer *pTo, co
 			ItemSize = m_aItemSizes[Type];
 		else
 		{
-			if(pData + 1 > pEnd)
+			if(pData == pEnd)
 				return -103;
 			if(*pData < 0 || (size_t)*pData > std::numeric_limits<int32_t>::max() / sizeof(int32_t))
 				return -204;
 			ItemSize = (*pData++) * sizeof(int32_t);
 		}
 
-		if(ItemSize < 0 || (const char *)pEnd - (const char *)pData < ItemSize)
+		const int Words = ItemSize / static_cast<int>(sizeof(int32_t));
+		if(ItemSize < 0 || ItemSize % sizeof(int32_t) != 0 || pEnd - pData < Words)
 			return -205;
-
-		if(m_aSnapshotDataUpdates.empty())
-		{
-			m_aSnapshotDataRate.resize(CSnapshot::MAX_TYPE + 1);
-			m_aSnapshotDataUpdates.resize(CSnapshot::MAX_TYPE + 1);
-		}
 		const int Key = static_cast<int>((static_cast<unsigned>(Type) << 16) | static_cast<unsigned>(Id));
-
-		// create the item if needed
-		std::optional<int> ExistingIndex = Builder.FindItemIndexByKey(Key);
-		int *pNewData;
-		if(ExistingIndex)
+		int Index = ToIndex.Find(Key, [&](int Item) { return aItems[Item].m_Key; });
+		if(Index >= 0)
 		{
-			if(ItemSize != Builder.GetItemSize(ExistingIndex.value()))
-			{
+			if(ItemSize != aItems[Index].m_Size)
 				return -206;
-			}
-			pNewData = Builder.GetItemData(ExistingIndex.value());
 		}
 		else
 		{
-			pNewData = (int *)Builder.NewItemRaw(Type, Id, ItemSize);
-		}
-
-		if(!pNewData)
-			return -302;
-
-		const int FromIndex = pFrom->GetItemIndex(Key);
-		if(FromIndex != -1)
-		{
-			if(pFrom->GetItemSize(FromIndex) != ItemSize)
-			{
+			// 先删除后重加的键仍以原始对象为增量基准，位置按首次重加的顺序追加。
+			Index = NumItems;
+			const int Previous = NumDeleted ? FromIndex.Find(*pFrom, Key) : -1;
+			if(!Append(Key, ItemSize, Previous))
+				return -302;
+			if(Previous >= 0 && pFrom->GetItemSize(Previous) != ItemSize)
 				return -207;
-			}
-			// we got an update so we need to apply the diff
-			UndiffItem(pFrom->GetItem(FromIndex)->Data(), pData, pNewData, ItemSize / sizeof(int32_t), &m_aSnapshotDataRate[Type]);
+			ToIndex.Add(Key, Index);
 		}
-		else // no previous, just copy the pData
-		{
-			mem_copy(pNewData, pData, ItemSize);
-			m_aSnapshotDataRate[Type] += ItemSize * 8;
-		}
-		m_aSnapshotDataUpdates[Type]++;
 
-		pData += ItemSize / sizeof(int32_t); // NOLINT(bugprone-sizeof-expression)
+		// 同一对象重复更新时，每次都统计流量，只将最后一份差值应用到原始值。
+		auto *pStats = EnsureDataStats(Type);
+		if(!pStats)
+			return -302;
+		pStats->m_Bits += aItems[Index].m_FromIndex < 0 ? ItemSize * 8 : SnapshotDiffBits(pData, Words);
+		++pStats->m_Updates;
+		aItems[Index].m_UpdateOffset = static_cast<int>(pData - pWords);
+		pData += Words;
 	}
 
-	// finish up
-	return Builder.Finish(pTo);
+	// 允许调用方原地解包。正常收包和回放使用独立输出，不分配临时快照。
+	std::unique_ptr<CSnapshotBuffer> pScratch;
+	const auto OverlapsOutput = [&](const void *pDataStart, size_t Length) {
+		const auto Output = reinterpret_cast<uintptr_t>(pTo);
+		const auto Source = reinterpret_cast<uintptr_t>(pDataStart);
+		return Source <= Output ? Output - Source < Length : Source - Output < TotalSize;
+	};
+	if(OverlapsOutput(pFrom, pFrom->TotalSize()) || OverlapsOutput(pSrcData, DataSize))
+	{
+		pScratch.reset(new(std::nothrow) CSnapshotBuffer);
+		if(!pScratch)
+			return -302;
+	}
+
+	CSnapshot *pResult = (pScratch ? pScratch.get() : pTo)->AsSnapshot();
+	pResult->m_NumItems = NumItems;
+	pResult->m_DataSize = static_cast<int>(TotalSize - sizeof(CSnapshot) - pResult->OffsetSize());
+	int Offset = 0;
+	for(int i = 0; i < NumItems; ++i)
+	{
+		const SItem &Item = aItems[i];
+		pResult->Offsets()[i] = Offset;
+		auto *pDest = reinterpret_cast<CSnapshotItem *>(pResult->DataStart() + Offset);
+		Offset += sizeof(CSnapshotItem) + Item.m_Size;
+		if(Item.m_UpdateOffset < 0)
+		{
+			mem_copy(pDest, pFrom->GetItem(Item.m_FromIndex), sizeof(CSnapshotItem) + Item.m_Size);
+			continue;
+		}
+		pDest->m_TypeAndId = Item.m_Key;
+		const int *pDiff = pWords + Item.m_UpdateOffset;
+		if(Item.m_FromIndex < 0)
+			mem_copy(pDest->Data(), pDiff, Item.m_Size);
+		else
+		{
+			const int *pPast = pFrom->GetItem(Item.m_FromIndex)->Data();
+			for(size_t Word = 0; Word < Item.m_Size / sizeof(int32_t); ++Word)
+				pDest->Data()[Word] = static_cast<unsigned>(pPast[Word]) + static_cast<unsigned>(pDiff[Word]);
+		}
+	}
+	if(pScratch)
+		mem_copy(pTo->m_aData, pScratch->m_aData, TotalSize);
+	return static_cast<int>(TotalSize);
 }
 
 // CSnapshotStorage
 
+// 录制回放可以单独借用 CHolder。只有存储链表中的节点才拥有紧跟其后的原包和展示副本。
+struct CSnapshotStorage::CBlock : CHolder
+{
+	size_t m_Capacity;
+};
+
 void CSnapshotStorage::Init()
 {
-	m_pFirst = nullptr;
-	m_pLast = nullptr;
+	PurgeAll();
 }
 
 void CSnapshotStorage::PurgeAll()
@@ -670,111 +675,124 @@ void CSnapshotStorage::PurgeAll()
 	while(m_pFirst)
 	{
 		CHolder *pNext = m_pFirst->m_pNext;
-		free(m_pFirst->m_pSnap);
-		free(m_pFirst->m_pAltSnap);
-		free(m_pFirst);
+		std::free(static_cast<CBlock *>(m_pFirst));
 		m_pFirst = pNext;
 	}
 	m_pLast = nullptr;
+	std::free(m_pSpare);
+	m_pSpare = nullptr;
+	m_apRecent.fill(nullptr);
 }
 
-void CSnapshotStorage::PurgeUntil(int Tick)
+void CSnapshotStorage::PurgeUntilExcept(int Tick, std::span<const int> Keep)
 {
-	CHolder *pHolder = m_pFirst;
-
-	while(pHolder)
+	CHolder *pEntry = m_pFirst;
+	while(pEntry && pEntry->m_Tick < Tick)
 	{
-		CHolder *pNext = pHolder->m_pNext;
-		if(pHolder->m_Tick >= Tick)
-			return; // no more to remove
-		free(pHolder->m_pSnap);
-		free(pHolder->m_pAltSnap);
-		free(pHolder);
+		CHolder *pNext = pEntry->m_pNext;
+		if(!Keep.empty() && std::find(Keep.begin(), Keep.end(), pEntry->m_Tick) != Keep.end())
+		{
+			pEntry = pNext;
+			continue;
+		}
 
-		// did we come to the end of the list?
-		if(!pNext)
-			break;
+		CHolder *pPrev = pEntry->m_pPrev;
+		if(pPrev)
+			pPrev->m_pNext = pNext;
+		else
+			m_pFirst = pNext;
+		if(pNext)
+			pNext->m_pPrev = pPrev;
+		else
+			m_pLast = pPrev;
 
-		m_pFirst = pNext;
-		pNext->m_pPrev = nullptr;
-		pHolder = pNext;
+		const size_t Index = Slot(pEntry->m_Tick);
+		if(m_apRecent[Index] == pEntry)
+		{
+			// 前方最多剩下显式保留的几份基准。若近期条目与基准同槽，恢复较早的索引。
+			while(pPrev && Slot(pPrev->m_Tick) != Index)
+				pPrev = pPrev->m_pPrev;
+			m_apRecent[Index] = pPrev;
+		}
+		// 每条连接只留最近淘汰的一块。仍被插值、录像或增量解包引用的节点地址不变。
+		std::free(m_pSpare);
+		m_pSpare = static_cast<CBlock *>(pEntry);
+		pEntry = pNext;
 	}
-
-	// no more snapshots in storage
-	m_pFirst = nullptr;
-	m_pLast = nullptr;
 }
 
 void CSnapshotStorage::Add(int Tick, int64_t Tagtime, size_t DataSize, const void *pData, size_t AltDataSize, const void *pAltData)
 {
 	dbg_assert(DataSize <= (size_t)CSnapshot::MAX_SIZE, "Snapshot data size invalid");
 	dbg_assert(AltDataSize <= (size_t)CSnapshot::MAX_SIZE, "Alt snapshot data size invalid");
-
-	// 所有分配和复制完成后才更新链表，失败时保留已有快照。
-	std::unique_ptr<CHolder, decltype(&std::free)> pHolder(static_cast<CHolder *>(std::malloc(sizeof(CHolder))), &std::free);
-	if(!pHolder)
+	dbg_assert(!m_pLast || m_pLast->m_Tick < Tick, "Snapshots must be inserted in increasing tick order");
+	if((DataSize && !pData) || (AltDataSize && !pAltData) || DataSize > CSnapshot::MAX_SIZE ||
+		AltDataSize > CSnapshot::MAX_SIZE || (m_pLast && m_pLast->m_Tick >= Tick))
 		return;
 
-	std::unique_ptr<CSnapshot, decltype(&std::free)> pSnap(static_cast<CSnapshot *>(std::malloc(DataSize)), &std::free);
-	if(!pSnap)
-		return;
-
-	std::unique_ptr<CSnapshot, decltype(&std::free)> pAltSnap(nullptr, &std::free);
-	if(AltDataSize)
+	static_assert(std::is_trivially_destructible_v<CBlock>);
+	static_assert(alignof(CBlock) >= alignof(CSnapshot));
+	constexpr size_t ALIGNMENT = alignof(CSnapshot);
+	const size_t AltOffset = (DataSize + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT;
+	const size_t Required = AltOffset + AltDataSize;
+	CBlock *pBlock = m_pSpare;
+	if(pBlock && pBlock->m_Capacity >= Required && pBlock->m_Capacity <= 2 * Required + 512)
 	{
-		pAltSnap.reset(static_cast<CSnapshot *>(std::malloc(AltDataSize)));
-		if(!pAltSnap)
-			return;
-		mem_copy(pAltSnap.get(), pAltData, AltDataSize);
-	}
-	mem_copy(pSnap.get(), pData, DataSize);
-
-	pHolder->m_Tick = Tick;
-	pHolder->m_Tagtime = Tagtime;
-	pHolder->m_pSnap = pSnap.release();
-	pHolder->m_SnapSize = DataSize;
-	pHolder->m_pAltSnap = pAltSnap.release();
-	pHolder->m_AltSnapSize = AltDataSize;
-
-	pHolder->m_pNext = nullptr;
-	pHolder->m_pPrev = m_pLast;
-	if(m_pLast)
-	{
-		dbg_assert(m_pLast->m_Tick < Tick, "snapshots inserted into CSnapshotStorage with non-increasing tick %d >= %d", m_pLast->m_Tick, Tick);
-		m_pLast->m_pNext = pHolder.get();
+		m_pSpare = nullptr;
 	}
 	else
 	{
-		m_pFirst = pHolder.get();
+		// 给相邻快照的尺寸波动留少量空间，大场景退出后不让峰值容量跟随整个队列循环。
+		const size_t Capacity = (Required + 255) / 256 * 256;
+		void *pAllocation = std::malloc(sizeof(CBlock) + Capacity);
+		if(!pAllocation)
+			return;
+		pBlock = new(pAllocation) CBlock;
+		pBlock->m_Capacity = Capacity;
 	}
-	m_pLast = pHolder.release();
+
+	// 两份数据准备好以后才发布节点，分配失败时旧链表和索引均保持原样。
+	unsigned char *pBytes = reinterpret_cast<unsigned char *>(pBlock + 1);
+	if(DataSize)
+		mem_copy(pBytes, pData, DataSize);
+	if(AltDataSize)
+		mem_copy(pBytes + AltOffset, pAltData, AltDataSize);
+	pBlock->m_Tick = Tick;
+	pBlock->m_Tagtime = Tagtime;
+	pBlock->m_pSnap = reinterpret_cast<CSnapshot *>(pBytes);
+	pBlock->m_SnapSize = DataSize;
+	pBlock->m_pAltSnap = AltDataSize ? reinterpret_cast<CSnapshot *>(pBytes + AltOffset) : nullptr;
+	pBlock->m_AltSnapSize = AltDataSize;
+	pBlock->m_pNext = nullptr;
+	pBlock->m_pPrev = m_pLast;
+	if(m_pLast)
+		m_pLast->m_pNext = pBlock;
+	else
+		m_pFirst = pBlock;
+	m_pLast = pBlock;
+	m_apRecent[Slot(Tick)] = pBlock;
 }
 
 int CSnapshotStorage::Get(int Tick, int64_t *pTagtime, const CSnapshot **ppData, const CSnapshot **ppAltData) const
 {
-	// the list is sorted by tick and the queried tick is usually one of the
-	// most recently added ones, so search backwards starting at the newest
-	CHolder *pHolder = m_pLast;
-
-	while(pHolder)
+	const CHolder *pHolder = m_apRecent[Slot(Tick)];
+	if(!pHolder || Tick < m_pFirst->m_Tick)
+		return -1;
+	while(pHolder->m_Tick > Tick)
 	{
-		if(pHolder->m_Tick == Tick)
-		{
-			if(pTagtime)
-				*pTagtime = pHolder->m_Tagtime;
-			if(ppData)
-				*ppData = pHolder->m_pSnap;
-			if(ppAltData)
-				*ppAltData = pHolder->m_pAltSnap;
-			return pHolder->m_SnapSize;
-		}
-		if(pHolder->m_Tick < Tick)
-			return -1; // all remaining snapshots are even older
-
 		pHolder = pHolder->m_pPrev;
+		if(!pHolder)
+			return -1;
 	}
-
-	return -1;
+	if(pHolder->m_Tick != Tick)
+		return -1;
+	if(pTagtime)
+		*pTagtime = pHolder->m_Tagtime;
+	if(ppData)
+		*ppData = pHolder->m_pSnap;
+	if(ppAltData)
+		*ppAltData = pHolder->m_pAltSnap;
+	return pHolder->m_SnapSize;
 }
 
 // CSnapshotBuilder
@@ -792,38 +810,6 @@ void CSnapshotBuilder::Init(bool Sixup)
 	{
 		AddExtendedItemType(i);
 	}
-}
-
-CSnapshotItem *CSnapshotBuilder::GetItem(int Index)
-{
-	dbg_assert(0 <= Index && Index < m_NumItems, "invalid item index");
-	return (CSnapshotItem *)&(m_aData[m_aOffsets[Index]]);
-}
-
-int CSnapshotBuilder::GetItemSize(int Index) const
-{
-	dbg_assert(0 <= Index && Index < m_NumItems, "invalid item index");
-	int Start = m_aOffsets[Index];
-	int End = Index + 1 < m_NumItems ? m_aOffsets[Index + 1] : m_DataSize;
-	return (End - Start) - sizeof(CSnapshotItem);
-}
-
-int *CSnapshotBuilder::GetItemData(int Index)
-{
-	return GetItem(Index)->Data();
-}
-
-std::optional<int> CSnapshotBuilder::FindItemIndexByKey(int Key)
-{
-	for(int i = 0; i < m_NumItems; i++)
-	{
-		CSnapshotItem *pItem = GetItem(i);
-		if(pItem->Key() == Key)
-		{
-			return i;
-		}
-	}
-	return std::nullopt;
 }
 
 int CSnapshotBuilder::FinishIfNoDroppedItems(CSnapshotBuffer *pSnapData)

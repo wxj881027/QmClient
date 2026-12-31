@@ -43,12 +43,14 @@ namespace QmIslandMessages
 		bool Update(IEngine &Engine, bool InGame, bool Streamer, int64_t Now, SQqPreview &Out);
 	};
 
-	// 先淘汰已读记录，再跨进程查询应用。非 QQ 通知或已撤回的项目不能推进游标。
-	template<typename TIsQq>
-	bool ConsiderQqToast(SToastCursor &Cursor, int64_t Created, uint32_t Id, TIsQq &&IsQq)
+	// 时间已过期时连通知 ID 也无需跨进程查询。只有确认来自 QQ 才能推进游标。
+	template<typename TReadId, typename TIsQq>
+	bool ConsiderQqToast(SToastCursor &Cursor, int64_t Created, TReadId &&ReadId, TIsQq &&IsQq)
 	{
+		if(Created < Cursor.m_Created || (Created == Cursor.m_Created && Cursor.m_Id == UINT32_MAX))
+			return false;
 		auto Candidate = Cursor;
-		if(!Candidate.Consider(Created, Id) || !IsQq())
+		if(!Candidate.Consider(Created, ReadId()) || !IsQq())
 			return false;
 		Cursor = Candidate;
 		return true;
@@ -63,7 +65,12 @@ namespace QmIslandMessages
 	public:
 		bool TryBegin(int64_t Now, int64_t Frequency, bool HasEvents, std::atomic_bool &Dirty)
 		{
-			if(Now < m_MinReadTime || (!Dirty.exchange(false) && Now < m_NextRead))
+			if(Now < m_MinReadTime)
+				return false;
+			// 只有主线程消费事件。空轮询只读，避免每帧写回同一个 false。
+			if(Dirty.load())
+				Dirty.exchange(false);
+			else if(Now < m_NextRead)
 				return false;
 			m_LastStart = Now;
 			m_MinReadTime = Now + Frequency / 4;

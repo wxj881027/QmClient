@@ -1695,6 +1695,54 @@ turkish = "Diğer kartlara ait olmayan kalan DDNet istemci tercihlerini toplar."
 polish = "Zbiera pozostałe ustawienia klienta DDNet, które nie należą do innych kart."
 
 [[message]]
+key = "Adds an outline, glow or motion blur to weapons, hooks, particles and cursors."
+[message.translations]
+simplified_chinese = "给武器、钩子、粒子和光标加上描边、外发光或动态模糊。"
+traditional_chinese = "為武器、鉤子、粒子和游標加上描邊、外發光或動態模糊。"
+japanese = "武器やフック、パーティクル、カーソルに縁取りや光彩、モーションブラーを加えます。"
+korean = "무기, 훅, 파티클, 커서에 외곽선, 발광 또는 모션 블러 효과를 더합니다."
+russian = "Добавляет контур, свечение или размытие в движении для оружия, крюка, частиц и курсоров."
+german = "Versieht Waffen, Haken, Partikel und Mauszeiger mit Umrissen, Leuchten oder Bewegungsunschärfe."
+spanish = "Añade contornos, brillo o desenfoque de movimiento a las armas, los ganchos, las partículas y los cursores."
+french = "Ajoute un contour, une lueur ou un flou de mouvement aux armes, aux grappins, aux particules et aux curseurs."
+brazilian_portuguese = "Adiciona contorno, brilho ou desfoque de movimento às armas, aos ganchos, às partículas e aos cursores."
+portuguese = "Adiciona contornos, brilho ou desfocagem de movimento às armas, aos ganchos, às partículas e aos cursores."
+turkish = "Silahlara, kancalara, parçacıklara ve imleçlere dış çizgi, parlama veya hareket bulanıklığı ekler."
+polish = "Dodaje obrys, poświatę lub rozmycie ruchu do broni, haków, cząsteczek i kursorów."
+
+[[message]]
+key = "Choose a target and turn on the effects you want. Each target keeps its own settings."
+[message.translations]
+simplified_chinese = "先选目标，再开启需要的效果。每个目标各自保存设置。"
+traditional_chinese = "先選目標，再開啟需要的效果。每個目標各自儲存設定。"
+japanese = "対象を選び、使いたい効果をオンにします。設定は対象ごとに保存されます。"
+korean = "대상을 선택하고 원하는 효과를 켜세요. 설정은 대상별로 저장됩니다."
+russian = "Выберите объект и включите нужные эффекты. Настройки сохраняются отдельно для каждого объекта."
+german = "Wähle ein Objekt und aktiviere die gewünschten Effekte. Die Einstellungen werden für jedes Objekt getrennt gespeichert."
+spanish = "Elige un objeto y activa los efectos que quieras. Cada objeto conserva sus propios ajustes."
+french = "Choisissez une cible et activez les effets souhaités. Les réglages sont enregistrés séparément pour chaque cible."
+brazilian_portuguese = "Escolha um alvo e ative os efeitos desejados. Cada alvo mantém suas próprias configurações."
+portuguese = "Escolhe um alvo e ativa os efeitos que quiseres. As definições são guardadas separadamente para cada alvo."
+turkish = "Bir hedef seç ve istediğin efektleri aç. Her hedefin ayarları ayrı kaydedilir."
+polish = "Wybierz cel i włącz potrzebne efekty. Każdy cel zachowuje własne ustawienia."
+
+[[message]]
+key = "For a clearer hook tip, shorten the blur exposure or reduce the glow strength."
+[message.translations]
+simplified_chinese = "如果看不清钩头，可以缩短模糊曝光时间，或调低发光强度。"
+traditional_chinese = "若看不清鉤頭，可以縮短模糊曝光時間，或調低發光強度。"
+japanese = "フックの先端が見えにくいときは、ブラーの露光時間を短くするか、光彩を弱めてください。"
+korean = "훅 끝이 잘 보이지 않으면 블러 노출 시간을 줄이거나 발광 강도를 낮추세요."
+russian = "Чтобы лучше видеть кончик крюка, сократите время экспозиции размытия или уменьшите яркость свечения."
+german = "Verkürze die Belichtungszeit oder verringere das Leuchten, um die Hakenspitze besser zu sehen."
+spanish = "Para ver mejor la punta del gancho, acorta el tiempo de exposición del desenfoque o reduce el brillo."
+french = "Pour mieux voir la pointe du grappin, raccourcissez le temps d’exposition du flou ou réduisez l’intensité de la lueur."
+brazilian_portuguese = "Para ver melhor a ponta do gancho, encurte a exposição do desfoque ou reduza a intensidade do brilho."
+portuguese = "Para veres melhor a ponta do gancho, reduz o tempo de exposição da desfocagem ou a intensidade do brilho."
+turkish = "Kancanın ucunu daha net görmek için bulanıklığın pozlama süresini kısalt veya parlama gücünü azalt."
+polish = "Aby lepiej widzieć końcówkę haka, skróć czas ekspozycji rozmycia lub zmniejsz siłę poświaty."
+
+[[message]]
 key = "Colors a halo around each tee by its race team, so teammates and opponents are easy to tell apart."
 [message.translations]
 simplified_chinese = "按竞速队伍给每个 Tee 画一圈彩色光晕，方便分清队友和对手。"

@@ -6,10 +6,14 @@
 #include <engine/client.h>
 #include <engine/graphics.h>
 
+#include <game/client/prediction/entities/character.h>
+#include <game/client/prediction/qpi_samples.h>
+
 #include <SDL3/SDL_timer.h>
 
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <locale>
 
 namespace qm_smoothness
@@ -52,16 +56,29 @@ namespace qm_smoothness
 			int m_Direction;
 			int64_t m_KeyNs;
 			int64_t m_MouseNs;
+			float m_Lead = -1.0f;
+			int m_HookState = -1;
+			bool m_HookDrawn = false;
+			std::array<int64_t, SLoop::COUNT> m_aSteps{};
+			CQpiSamples::SError m_aChecks[3];
+			int8_t m_ActionChanged = -1;
 		};
 
-		using CFrames = CRing<SFrame, 131072>;
+		constexpr size_t FRAME_CAPACITY = 131072;
+		struct CFrames : CRing<SFrame, FRAME_CAPACITY>
+		{
+			CQpiSamples m_Prediction;
+			std::unique_ptr<CDeliveries<16384>> m_pDeliveries;
+			std::unique_ptr<SGpuCompletion[]> m_pGpu;
+		};
 		std::unique_ptr<CFrames> s_pFrames;
 		SFrame *s_pFrame = nullptr;
 		uint64_t s_Frequency = 0;
 	}
 
-	void Begin(IClient &Client, IEngineGraphics &Graphics, int Dummy, bool Motion, bool Input)
+	void Begin(IClient &Client, IEngineGraphics &Graphics, int Dummy, bool Motion, int InputMode)
 	{
+		const bool Input = InputMode != 0;
 		if(!s_pFrames)
 		{
 			s_pFrames = std::make_unique<CFrames>();
@@ -71,7 +88,19 @@ namespace qm_smoothness
 		SFrame &Row = s_pFrames->Append();
 		s_pFrame = &Row;
 		Row.m_Frame = s_pFrames->Written();
+		if(InputMode >= 2)
+		{
+			if(!s_pFrames->m_pGpu)
+				s_pFrames->m_pGpu = std::make_unique<SGpuCompletion[]>(FRAME_CAPACITY);
+			Row.m_Present.m_Gpu = {&s_pFrames->m_pGpu[(Row.m_Frame - 1) % FRAME_CAPACITY], Row.m_Frame};
+		}
+		if(Motion && !s_pFrames->m_pDeliveries)
+			s_pFrames->m_pDeliveries = std::make_unique<CDeliveries<16384>>();
 		Row.m_RenderNs = time_get();
+		if(Motion && g_Loop.m_Start == Row.m_RenderNs)
+			Row.m_aSteps = g_Loop.m_aElapsed;
+		else
+			Row.m_aSteps.fill(-1);
 		Row.m_RenderRealNs = time_get_impl();
 		Row.m_RenderCounter = SDL_GetPerformanceCounter();
 		Row.m_State = Client.State();
@@ -87,6 +116,67 @@ namespace qm_smoothness
 		Row.m_FrameTime = Client.RenderFrameTime();
 		if(!Input || !Row.m_Focused || Row.m_State != IClient::STATE_ONLINE)
 			g_Input.Reset();
+	}
+
+	void InputSent(int Slot, int Tick, int64_t At, const CNetObj_PlayerInput &Input)
+	{
+		if(s_pFrames && s_pFrames->m_pDeliveries)
+			s_pFrames->m_pDeliveries->Sent(Slot, Tick, At, Input.m_Direction, Input.m_Hook, Input.m_Jump, Input.m_Fire);
+	}
+
+	void InputFeedback(int Slot, int Tick, int64_t Sent, int64_t Received, int MarginMs, int LeftMs)
+	{
+		if(s_pFrames && s_pFrames->m_pDeliveries)
+			s_pFrames->m_pDeliveries->Feedback(Slot, Tick, Sent, Received, MarginMs, LeftMs);
+	}
+
+	void HookDrawn()
+	{
+		if(s_pFrame && s_pFrame->m_Motion)
+			s_pFrame->m_HookDrawn = true;
+	}
+
+	void ResetPrediction()
+	{
+		if(s_pFrames)
+			s_pFrames->m_Prediction.Reset();
+	}
+
+	void Prediction(int Slot, int Id, int SnapshotTick, int Tick, float Lead, const CCharacter &Regular, const CCharacter *pAhead,
+		uint64_t Revision, const CNetObj_PlayerInput &Input)
+	{
+		if(!s_pFrame || !s_pFrame->m_Motion || s_pFrame->m_Lead >= 0.0f)
+			return;
+		auto &Frame = *s_pFrame;
+		auto &Trace = s_pFrames->m_Prediction;
+		Trace.Bind(Slot, Id, SnapshotTick);
+		Frame.m_Lead = Lead;
+		Frame.m_HookState = (pAhead ? pAhead : &Regular)->Core()->m_HookState;
+		if(Trace.Record(Tick, false, Frame.m_Frame, [&] { return SQpiOutcome::Predicted(Regular); }))
+			Frame.m_aChecks[0].m_Distance = CQpiSamples::SResult::WAITING;
+		if(pAhead && Tick < std::numeric_limits<int>::max() &&
+			Trace.RecordPreview(Tick + 1, Frame.m_Frame, Revision, Input, [&] { return SQpiOutcome::Predicted(*pAhead); }))
+		{
+			Frame.m_aChecks[1].m_Distance = CQpiSamples::SResult::WAITING;
+			Frame.m_aChecks[2].m_Distance = CQpiSamples::SResult::WAITING;
+		}
+	}
+
+	void ConfirmPrediction(int Slot, int Id, int Tick, const SQpiOutcome &Actual)
+	{
+		if(!s_pFrames)
+			return;
+		s_pFrames->m_Prediction.Confirm(Slot, Id, Tick, Actual, [&](uint64_t Sequence, bool Ahead, CQpiSamples::SResult Result) {
+			if(auto *pRow = s_pFrames->Find(Sequence))
+			{
+				pRow->m_aChecks[Ahead] = Result;
+				if(Ahead)
+				{
+					pRow->m_aChecks[2] = Result.m_LastPreview;
+					pRow->m_ActionChanged = Result.m_ActionChanged;
+				}
+			}
+		});
 	}
 
 	void Camera(vec2 Center)
@@ -150,13 +240,29 @@ namespace qm_smoothness
 			log_error("qm/probe", "Cannot create tmp/");
 			return;
 		}
+		if(pFrames->m_pDeliveries && pFrames->m_pDeliveries->Size())
+		{
+			const auto &Packets = *pFrames->m_pDeliveries;
+			char aPacketPath[128];
+			str_format(aPacketPath, sizeof(aPacketPath), "tmp/qm_deliveries_%llu.csv", (unsigned long long)pFrames->At(0).m_RenderCounter);
+			std::ofstream Network(aPacketPath);
+			Network.imbue(std::locale::classic());
+			Packets.WriteCsv(Network);
+			Network.close();
+			if(!Network)
+				log_error("qm/probe", "Failed writing %s", aPacketPath);
+		}
 		std::ofstream File(aPath);
 		File.imbue(std::locale::classic());
 		File << std::setprecision(9)
 		     << "frame,render_ns,render_real_ns,render_qpc,swap_ns,present_begin_qpc,present_end_qpc,present_ns,present_ok,counter_hz,state,focused,motion,input,dummy,"
 			"game_tick,pred_tick,intra,pred_intra,intra_since_prev,render_frame_s,camera_x,camera_y,origin_x,origin_y,scale_x,scale_y,"
 			"local_id,local_path,local_x,local_y,local_vx,local_vy,local_ground,other_id,other_path,other_x,other_y,other_vx,other_vy,other_ground,"
-			"direction,key_ns,mouse_read_ns\n";
+			"direction,key_ns,mouse_read_ns,qpi_lead_ticks,hook_state,"
+			"regular_distance,regular_hook_error,regular_freeze_error,ahead_distance,ahead_hook_error,ahead_freeze_error,"
+			"last_ahead_distance,last_ahead_hook_error,last_ahead_freeze_error,preview_action_changed,"
+			"gpu_requested,gpu_submit_qpc,gpu_start_qpc,gpu_end_qpc,gpu_duration_ns,gpu_calibration_deviation_ns,"
+			"hook_drawn,input_end_ns,pump_start_ns,pump_end_ns,game_update_end_ns,prediction_end_ns,update_end_ns\n";
 		for(size_t i = 0; i < pFrames->Size(); ++i)
 		{
 			const auto &R = pFrames->At(i);
@@ -168,7 +274,16 @@ namespace qm_smoothness
 			     << R.m_Center.x << ',' << R.m_Center.y << ',' << R.m_Origin.x << ',' << R.m_Origin.y << ',' << R.m_Scale.x << ',' << R.m_Scale.y;
 			for(const STee *pTee : {&R.m_Local, &R.m_Other})
 				File << ',' << pTee->m_Id << ',' << pTee->m_Path << ',' << pTee->m_Pos.x << ',' << pTee->m_Pos.y << ',' << pTee->m_Vel.x << ',' << pTee->m_Vel.y << ',' << pTee->m_Ground;
-			File << ',' << R.m_Direction << ',' << R.m_KeyNs << ',' << R.m_MouseNs << '\n';
+			File << ',' << R.m_Direction << ',' << R.m_KeyNs << ',' << R.m_MouseNs << ',' << R.m_Lead << ',' << R.m_HookState;
+			for(const auto &Check : R.m_aChecks)
+				File << ',' << Check.m_Distance << ',' << static_cast<int>(Check.m_HookError) << ',' << static_cast<int>(Check.m_FreezeError);
+			const auto *pGpu = P.m_Gpu.m_pSlot;
+			const SGpuCompletion Gpu = pGpu && pGpu->m_Sequence == R.m_Frame ? *pGpu : SGpuCompletion{};
+			File << ',' << static_cast<int>(R.m_ActionChanged) << ',' << (pGpu != nullptr) << ',' << Gpu.m_Submit << ',' << Gpu.m_Start << ','
+			     << Gpu.m_End << ',' << Gpu.m_DurationNs << ',' << Gpu.m_DeviationNs << ',' << R.m_HookDrawn;
+			for(const int64_t Elapsed : R.m_aSteps)
+				File << ',' << Elapsed;
+			File << '\n';
 		}
 		File.close();
 		if(!File)

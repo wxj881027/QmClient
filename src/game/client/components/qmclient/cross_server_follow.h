@@ -9,7 +9,7 @@
 
 class CServerInfo;
 
-class CCrossServerFollow final : public CComponent
+class CCrossServerFollow final : public COnDemandUpdateComponent
 {
 	CCrossServerFollowEngine m_Engine;
 	std::string m_AutomaticConnectAddress;

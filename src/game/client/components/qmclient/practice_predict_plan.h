@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 // 进入练习时只借用一次联机 tick 作为起点。整数余量保留不足一个 tick 的时间，
 // 让多次短帧与一次长帧产生相同的步数和插值相位。
@@ -25,16 +26,25 @@ public:
 		if(Now <= m_LastTime || TickSpeed <= 0)
 			return false;
 
-		const int64_t Elapsed = Now - m_LastTime;
-		m_LastTime = Now;
+		const uint64_t Elapsed = static_cast<uint64_t>(Now) - static_cast<uint64_t>(m_LastTime);
+		const int64_t Frequency = time_freq();
 		// 客户端本身挂起超过两秒时保留原相位，恢复后不一次性补算整段。
-		if(Elapsed > 2 * time_freq())
+		if(Elapsed > 2 * static_cast<uint64_t>(Frequency))
+		{
+			m_LastTime = Now;
 			return false;
+		}
 
-		m_Remainder += Elapsed * TickSpeed;
-		const int Steps = static_cast<int>(m_Remainder / time_freq());
-		m_Remainder %= time_freq();
-		m_Tick += Steps;
+		// 先确认整拍和余量都可发布。达到时钟上限时保留最后一次有效采样。
+		if(Elapsed > static_cast<uint64_t>((std::numeric_limits<int64_t>::max() - m_Remainder) / TickSpeed))
+			return false;
+		const int64_t Total = m_Remainder + static_cast<int64_t>(Elapsed) * TickSpeed;
+		const int64_t Steps = Total / Frequency;
+		if(Steps > static_cast<int64_t>(std::numeric_limits<int>::max()) - m_Tick)
+			return false;
+		m_LastTime = Now;
+		m_Remainder = Total % Frequency;
+		m_Tick = static_cast<int>(m_Tick + Steps);
 		return Steps > 0;
 	}
 
@@ -84,7 +94,7 @@ public:
 //
 // 主循环把分支世界从 BaseTick 推进到本地时钟，视觉循环从本地末帧外推
 // FastInputTicks 帧，给快速输入提供预览。两条循环维护同一组预测状态
-// （m_PrevPredictedWorld、m_PredictedChar、m_aClients[].m_Predicted、
+// （m_PreviousPrediction、m_PredictedChar、m_Predictions、
 // 分支位置记录），过去各自写一份 tick 判断，出过「末帧核心写错 tick」
 // 和「新预测 tick 反馈重复播放」的问题。这里只放不依赖 CGameClient 的
 // 纯判定，循环本身按判定结果发布，行为测试直接覆盖这些判定。
@@ -92,7 +102,8 @@ public:
 struct SPracticePredictTickPlan
 {
 	// 循环覆盖 [m_FirstTick, m_FinalTickSelf]，两端都执行。
-	int m_FirstTick = 0;
+	// 当世界已到 int 上界，下一拍仍要能表示为空区间的起点。
+	int64_t m_FirstTick = 0;
 	int m_FinalTickSelf = 0;
 	// 其他玩家核心最终发布的 tick。主循环等于 m_FinalTickSelf；
 	// 视觉循环在关闭「快速输入作用于他人」时停在真实末帧。
@@ -100,7 +111,7 @@ struct SPracticePredictTickPlan
 
 	bool Empty() const { return m_FirstTick > m_FinalTickSelf; }
 	bool Covers(int Tick) const { return Tick >= m_FirstTick && Tick <= m_FinalTickSelf; }
-	int StepCount() const { return Empty() ? 0 : m_FinalTickSelf - m_FirstTick + 1; }
+	int64_t StepCount() const { return Empty() ? 0 : m_FinalTickSelf - m_FirstTick + 1; }
 	bool PublishesSelfFinal(int Tick) const { return Tick == m_FinalTickSelf; }
 	bool PublishesOthersFinal(int Tick) const { return Tick == m_FinalTickOthers; }
 };
@@ -113,8 +124,12 @@ struct SPracticePredictTickPlan
 inline SPracticePredictTickPlan QmBuildPracticePredictTickPlan(int BaseTick, int FinalTickRegular, int FastInputTicks, bool PredictOthers)
 {
 	SPracticePredictTickPlan Plan;
-	Plan.m_FirstTick = BaseTick + 1;
-	Plan.m_FinalTickSelf = FinalTickRegular + FastInputTicks;
+	Plan.m_FirstTick = static_cast<int64_t>(BaseTick) + 1;
+	const int64_t Preview = static_cast<int64_t>(FinalTickRegular) + FastInputTicks;
+	// 视觉外推越界时仍可发布真实末拍，不能让预测循环回绕到负时钟。
+	Plan.m_FinalTickSelf = Preview >= std::numeric_limits<int>::min() && Preview <= std::numeric_limits<int>::max() ?
+				       static_cast<int>(Preview) :
+				       FinalTickRegular;
 	Plan.m_FinalTickOthers = PredictOthers ? Plan.m_FinalTickSelf : FinalTickRegular;
 	return Plan;
 }
@@ -137,9 +152,9 @@ inline int QmPracticeClockTarget(int PredTick, int BranchTick)
 }
 
 // 分支状态恢复后积压超过两秒，平移时间相关实体，避免集中补算阻塞主线程。
-inline bool QmPracticeCatchUpNeedsShift(int StepCount, int GameTickSpeed)
+inline bool QmPracticeCatchUpNeedsShift(int64_t StepCount, int GameTickSpeed)
 {
-	return StepCount > GameTickSpeed * 2;
+	return StepCount > static_cast<int64_t>(GameTickSpeed) * 2;
 }
 
 // 单 tick 的预测状态发布动作。步进前写「上一帧」，步进后写「当前帧」；
@@ -147,7 +162,7 @@ inline bool QmPracticeCatchUpNeedsShift(int StepCount, int GameTickSpeed)
 // 两条循环都按这份判定发布，避免某一处漏写或写错 tick。
 struct SPracticePublishActions
 {
-	bool m_CopyPrevWorld = false;
+	bool m_CapturePreviousFrame = false;
 	bool m_PublishPrevRole = false;
 	bool m_PublishPrevOthers = false;
 	bool m_PublishPredRole = false;
@@ -160,7 +175,7 @@ inline SPracticePublishActions QmResolvePracticePublishActions(const SPracticePr
 	// 步进前的世界就是上一帧：镜头插值与预测差分都从这里取。
 	if(Plan.PublishesSelfFinal(Tick))
 	{
-		Actions.m_CopyPrevWorld = true;
+		Actions.m_CapturePreviousFrame = true;
 		Actions.m_PublishPrevRole = true;
 		Actions.m_PublishPredRole = true;
 	}

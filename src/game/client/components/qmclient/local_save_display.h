@@ -5,10 +5,12 @@
 
 #include <engine/shared/jobs.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +25,35 @@ namespace qm_local_saves
 		std::string m_Code;
 		std::string m_RawLine;
 	};
+
+	// 索引只保存行号，存档面板仍按文件顺序展示。作业内准备失败时仍发布成功读取的原始记录。
+	inline void BuildMapIndex(const std::vector<SLocalSaveDisplayEntry> &vEntries, std::vector<size_t> &vIndex) noexcept
+	{
+		try
+		{
+			vIndex.resize(vEntries.size());
+			std::iota(vIndex.begin(), vIndex.end(), size_t{0});
+			std::sort(vIndex.begin(), vIndex.end(), [&](size_t Left, size_t Right) {
+				return str_comp(vEntries[Left].m_Map.c_str(), vEntries[Right].m_Map.c_str()) < 0;
+			});
+		}
+		catch(...)
+		{
+			vIndex.clear();
+		}
+	}
+
+	inline bool HasMap(const std::vector<SLocalSaveDisplayEntry> &vEntries, const std::vector<size_t> &vIndex, const char *pName)
+	{
+		if(!pName || !pName[0])
+			return false;
+		if(vIndex.size() != vEntries.size())
+			return std::any_of(vEntries.begin(), vEntries.end(), [&](const auto &Entry) { return str_comp(Entry.m_Map.c_str(), pName) == 0; });
+		const auto Found = std::lower_bound(vIndex.begin(), vIndex.end(), pName, [&](size_t Index, const char *pMap) {
+			return str_comp(vEntries[Index].m_Map.c_str(), pMap) < 0;
+		});
+		return Found != vIndex.end() && str_comp(vEntries[*Found].m_Map.c_str(), pName) == 0;
+	}
 
 	inline void TrimDisplayField(std::string &Field)
 	{
@@ -163,12 +194,15 @@ public:
 		{
 			qm_local_saves::CDisplayFileOperations Operations;
 			m_Succeeded = qm_local_saves::ReadDisplayEntries(Operations, m_Path.c_str(), m_vEntries, m_FileExists);
+			if(m_Succeeded)
+				qm_local_saves::BuildMapIndex(m_vEntries, m_vMapIndex);
 		}
 
 	public:
 		bool m_Succeeded = false;
 		bool m_FileExists = false;
 		std::vector<qm_local_saves::SLocalSaveDisplayEntry> m_vEntries;
+		std::vector<size_t> m_vMapIndex;
 		explicit CLoadJob(const char *pPath) :
 			m_Path(pPath) {}
 	};
@@ -176,6 +210,8 @@ public:
 private:
 	std::shared_ptr<CLoadJob> m_pJob;
 	std::vector<qm_local_saves::SLocalSaveDisplayEntry> m_vEntries;
+	std::vector<size_t> m_vMapIndex;
+	uint64_t m_Revision = 0;
 	int64_t m_LastRequest = 0;
 	bool m_Requested = false;
 	bool m_Ready = false;
@@ -195,8 +231,10 @@ public:
 			if(State == IJob::STATE_DONE && m_pJob->m_Succeeded)
 			{
 				m_vEntries.swap(m_pJob->m_vEntries);
+				m_vMapIndex.swap(m_pJob->m_vMapIndex);
 				m_FileExists = m_pJob->m_FileExists;
 				m_Ready = true;
+				++m_Revision;
 			}
 			m_pJob.reset();
 		}
@@ -231,11 +269,15 @@ public:
 
 	bool Ready() const { return m_Ready; }
 	bool FileExists() const { return m_FileExists; }
+	uint64_t Revision() const { return m_Revision; }
+	bool HasMap(const char *pMapName) const { return m_FileExists && qm_local_saves::HasMap(m_vEntries, m_vMapIndex, pMapName); }
 	const std::vector<qm_local_saves::SLocalSaveDisplayEntry> &Entries() const { return m_vEntries; }
 	void Reset()
 	{
 		m_pJob.reset();
 		m_vEntries.clear();
+		m_vMapIndex.clear();
+		++m_Revision;
 		m_LastRequest = 0;
 		m_Requested = false;
 		m_Ready = false;

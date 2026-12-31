@@ -7,11 +7,13 @@
 #include <gtest/gtest.h>
 #include <test/test.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <limits>
 #include <memory>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 TEST(Image, MoveAndReleaseHaveNoThrowContracts)
 {
@@ -200,6 +202,99 @@ TEST(Image, ResizeRejectsInvalidDimensions)
 
 	uint8_t *pResized = ResizeImage(aRgba, 1, 1, 0, 1, 4);
 	EXPECT_EQ(pResized, nullptr);
+}
+
+TEST(ImageResize, PreservesLegacyEdgeCoordinatesAndInterpolation)
+{
+	// 首行和首列采样 -0.5，最后一行和最后一列保留双三次外插。
+	const uint8_t aSource[] = {0, 64, 128, 192};
+	const uint8_t aExpected[] = {
+		96, 64, 96, 128, 132,
+		32, 0, 32, 64, 68,
+		96, 64, 96, 128, 132,
+		160, 128, 160, 192, 196,
+		168, 136, 168, 200, 204};
+	std::unique_ptr<uint8_t, decltype(&std::free)> pPixels(ResizeImage(aSource, 2, 2, 5, 5, 1), &std::free);
+	ASSERT_NE(pPixels, nullptr);
+	EXPECT_EQ(mem_comp(pPixels.get(), aExpected, sizeof(aExpected)), 0);
+}
+
+TEST(ImageResize, TruncatesOnlyAfterTheLastInterpolationAndClampsOvershoot)
+{
+	const uint8_t aSource[] = {0, 240, 20, 255};
+	const uint8_t aExpected[] = {133, 130, 255};
+	std::unique_ptr<uint8_t, decltype(&std::free)> pPixels(ResizeImage(aSource, 4, 1, 3, 1, 1), &std::free);
+	ASSERT_NE(pPixels, nullptr);
+	EXPECT_EQ(mem_comp(pPixels.get(), aExpected, sizeof(aExpected)), 0);
+}
+
+TEST(ImageResize, PixelChunksMatchContiguousResizeAcrossRowsAndColumnBands)
+{
+	struct SSize
+	{
+		int m_Width;
+		int m_Height;
+		int m_NewWidth;
+		int m_NewHeight;
+	};
+	const SSize aSizes[] = {
+		{1, 1, 1, 1}, {1, 79, 1, 7}, {81, 1, 19, 1}, {11, 7, 23, 41},
+		{49, 103, 5, 11}, {11, 101, 89, 7}, {91, 31, 1, 1}, {2161, 5, 2061, 8}};
+	for(const auto &[Width, Height, NewWidth, NewHeight] : aSizes)
+	{
+		for(int Channels = 1; Channels <= 4; ++Channels)
+		{
+			const size_t Pixels = static_cast<size_t>(Width) * Height;
+			std::vector<uint8_t> vSource(Pixels * Channels);
+			for(size_t i = 0; i < vSource.size(); ++i)
+				vSource[i] = static_cast<uint8_t>((i * 139) ^ (i / 17));
+			std::unique_ptr<uint8_t, decltype(&std::free)> pContiguous(ResizeImage(vSource.data(), Width, Height, NewWidth, NewHeight, Channels), &std::free);
+			ASSERT_NE(pContiguous, nullptr);
+			for(const size_t Chunk : {1u, 2u, 3u, 19u, 255u})
+			{
+				SCOPED_TRACE(::testing::Message() << Width << "x" << Height << " -> " << NewWidth << "x" << NewHeight << ", channels=" << Channels << ", chunk=" << Chunk);
+				const auto Read = [&](const FImagePixelSink &Sink) {
+					for(size_t i = 0; i < Pixels; i += Chunk)
+					{
+						if(!Sink(vSource.data() + i * Channels, std::min(Chunk, Pixels - i)))
+							return false;
+					}
+					return true;
+				};
+				std::unique_ptr<uint8_t, decltype(&std::free)> pStream(ResizeImageStream(Width, Height, NewWidth, NewHeight, Channels, Read), &std::free);
+				ASSERT_NE(pStream, nullptr);
+				EXPECT_EQ(mem_comp(pContiguous.get(), pStream.get(), static_cast<size_t>(NewWidth) * NewHeight * Channels), 0);
+			}
+		}
+	}
+}
+
+TEST(ImageResize, RejectsIncompleteSourceEvenWhenTheTargetAlreadyHasEnoughRows)
+{
+	const uint8_t aSource[9] = {};
+	const auto Read = [&](const FImagePixelSink &Sink) { return Sink(aSource, 9); };
+	EXPECT_EQ(ResizeImageStream(1, 10, 1, 1, 1, Read), nullptr);
+}
+
+TEST(ImageResize, IgnoredExcessPixelsInvalidateTheWholeStream)
+{
+	const uint8_t aSource[4] = {};
+	const auto Read = [&](const FImagePixelSink &Sink) {
+		EXPECT_TRUE(Sink(aSource, 1));
+		EXPECT_FALSE(Sink(aSource, 1));
+		return true;
+	};
+	EXPECT_EQ(ResizeImageStream(1, 1, 1, 1, 4, Read), nullptr);
+}
+
+TEST(ImageResize, FailedSourceDoesNotPublishCompletedPixels)
+{
+	const uint8_t aSource[4] = {};
+	const auto Read = [&](const FImagePixelSink &Sink) {
+		EXPECT_TRUE(Sink(aSource, 1));
+		return false;
+	};
+	EXPECT_EQ(ResizeImageStream(1, 1, 1, 1, 4, Read), nullptr);
 }
 
 TEST(Image, ConvertToGrayscaleRectOnlyChangesSelectedPixels)

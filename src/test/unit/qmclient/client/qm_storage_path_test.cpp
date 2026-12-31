@@ -1,3 +1,5 @@
+#include <base/windows.h>
+
 #include <engine/client/qm_storage_mode.h>
 #include <engine/storage.h>
 
@@ -9,6 +11,16 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+
+#if defined(CONF_FAMILY_WINDOWS)
+TEST(QmStoragePath, IsolatedPathsRequireDriveRootsOrNetworkShares)
+{
+	for(const char *pPath : {"", ".", "profile", "$USERDIR", "$DATADIR", "$CURRENTDIR", "$EXEDIR/profile", "C:profile", "\\profile", "/profile", "\\\\server", "1:/profile", R"(\\?\C:profile)", R"(\\.\device)", R"(\\?\UNC\server)", "//server//profile"})
+		EXPECT_FALSE(windows_is_absolute_path(pPath)) << pPath;
+	for(const char *pPath : {"C:/", "z:\\隔离\\🌙", "\\\\server\\share\\profile", "//server/share", R"(\\?\UNC\server\share\dir)", "\\\\?\\C:\\fixture"})
+		EXPECT_TRUE(windows_is_absolute_path(pPath)) << pPath;
+}
+#endif
 
 TEST(QmStoragePath, BuildsCandidatesRelativeToExecutable)
 {

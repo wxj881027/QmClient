@@ -22,30 +22,6 @@
 
 namespace screenshot_save
 {
-	class COwnedImage
-	{
-		CImageInfo m_Image;
-
-	public:
-		explicit COwnedImage(CImageInfo &&Image) :
-			m_Image(std::move(Image)) {}
-		~COwnedImage() { m_Image.Free(); }
-		COwnedImage(const COwnedImage &) = delete;
-		COwnedImage &operator=(const COwnedImage &) = delete;
-		COwnedImage(COwnedImage &&Other) noexcept :
-			m_Image(std::move(Other.m_Image)) {}
-		COwnedImage &operator=(COwnedImage &&Other) noexcept
-		{
-			if(this != &Other)
-			{
-				m_Image.Free();
-				m_Image = std::move(Other.m_Image);
-			}
-			return *this;
-		}
-		CImageInfo &Image() { return m_Image; }
-	};
-
 	// 所有文件边界只同步借用；任务显式持有共享实例时才可跨线程使用。
 	class CFileOperations : public CImageFileOperations
 	{

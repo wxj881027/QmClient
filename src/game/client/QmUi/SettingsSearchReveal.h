@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_QMUI_SETTINGSSEARCHREVEAL_H
 #define GAME_CLIENT_QMUI_SETTINGSSEARCHREVEAL_H
 
+#include "QmStableIdIndex.h"
+
 #include <base/str.h>
 
 #include <game/client/ui_rect.h>
@@ -30,6 +32,7 @@ namespace qm_settings_reveal
 		std::string m_TargetCard;
 		std::vector<std::string> m_vKeys;
 		std::vector<SPreview> m_vPreviews;
+		CQmStableIdIndex<> m_PreviewIndex;
 		std::string m_ActiveCard;
 		const std::vector<std::string> *m_pActiveKeys = nullptr;
 		CScrollRegion *m_pScrollRegion = nullptr;
@@ -126,24 +129,33 @@ namespace qm_settings_reveal
 
 	// 搜索结果页每帧刷新：每张可见结果卡各自持有命中键，多卡可同时高亮。
 	// 预览不滚动、不抢“定位”请求，1 秒内没有刷新就自然失效。
-	inline bool SetPreviews(const std::vector<SPreview> &vPreviews)
+	template<typename TEnumerate>
+	inline bool RefreshPreviews(TEnumerate Enumerate)
 	{
 		try
 		{
 			SState &S = State();
-			bool Unchanged = S.m_vPreviews.size() == vPreviews.size();
-			for(size_t Index = 0; Unchanged && Index < vPreviews.size(); ++Index)
-				Unchanged = S.m_vPreviews[Index].m_Card == vPreviews[Index].m_Card && S.m_vPreviews[Index].m_vKeys == vPreviews[Index].m_vKeys;
-			if(Unchanged)
+			size_t Count = 0;
+			bool Unchanged = true;
+			Enumerate([&](const auto &Card, const auto &vKeys) {
+				Unchanged = Unchanged && Count < S.m_vPreviews.size() &&
+					S.m_vPreviews[Count].m_Card == Card && S.m_vPreviews[Count].m_vKeys == vKeys;
+				++Count;
+			});
+			if(Unchanged && Count == S.m_vPreviews.size())
 			{
-				// 每帧相同预览只续期，继续借用原存储，不重新复制命中键。
-				S.m_PreviewExpireSeconds = vPreviews.empty() ? 0.0 : NowSeconds() + 1.0;
+				// 每帧直接核对已发布结果并续期，不为比较复制命中键。
+				S.m_PreviewExpireSeconds = Count == 0 ? 0.0 : NowSeconds() + 1.0;
 				return true;
 			}
-			std::vector<SPreview> Candidate(vPreviews);
-			const double ExpireSeconds = vPreviews.empty() ? 0.0 : NowSeconds() + 1.0;
+			std::vector<SPreview> Candidate;
+			Candidate.reserve(Count);
+			Enumerate([&](const auto &Card, const auto &vKeys) { Candidate.push_back({Card, vKeys}); });
+			CQmStableIdIndex<> Index(Count, [&](size_t i) -> std::string_view { return Candidate[i].m_Card; });
+			const double ExpireSeconds = Count == 0 ? 0.0 : NowSeconds() + 1.0;
 			EndCard();
 			S.m_vPreviews.swap(Candidate);
+			S.m_PreviewIndex = std::move(Index);
 			S.m_PreviewExpireSeconds = ExpireSeconds;
 			return true;
 		}
@@ -155,6 +167,24 @@ namespace qm_settings_reveal
 		{
 			return false;
 		}
+	}
+
+	inline bool SetPreviews(const std::vector<SPreview> &vPreviews)
+	{
+		return RefreshPreviews([&](const auto &Visit) {
+			for(const auto &Preview : vPreviews)
+				Visit(Preview.m_Card, Preview.m_vKeys);
+		});
+	}
+
+	template<typename TCard>
+	inline bool SetCardPreviews(const std::vector<TCard> &vCards)
+	{
+		return RefreshPreviews([&](const auto &Visit) {
+			for(const auto &Card : vCards)
+				if(!Card.m_vMatchKeys.empty())
+					Visit(Card.m_pStableId, Card.m_vMatchKeys);
+		});
 	}
 
 	inline bool Pending()
@@ -191,10 +221,13 @@ namespace qm_settings_reveal
 		}
 		else
 		{
-			if(Now >= S.m_PreviewExpireSeconds)
+			if(S.m_vPreviews.empty() || Now >= S.m_PreviewExpireSeconds)
 				return;
-			for(const SPreview &Preview : S.m_vPreviews)
+			const size_t First = S.m_PreviewIndex.FindPosition(pCardStableId, S.m_vPreviews.size(), [&](size_t i) -> std::string_view { return S.m_vPreviews[i].m_Card; });
+			// 空命中键的条目不遮挡同名后续预览。
+			for(size_t i = First; i < S.m_vPreviews.size(); ++i)
 			{
+				const SPreview &Preview = S.m_vPreviews[i];
 				if(Preview.m_Card == pCardStableId && !Preview.m_vKeys.empty())
 				{
 					pActiveKeys = &Preview.m_vKeys;

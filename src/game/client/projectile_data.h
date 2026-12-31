@@ -27,6 +27,8 @@ public:
 	// TuneZone is introduced locally
 	int m_TuneZone;
 
+	bool operator==(const CProjectileData &) const = default;
+
 	// 起点须可安全取整，速度分量须有限；不限制正常速度或地图外位置。
 	bool HasValidStart() const;
 	// 两个轨迹点均准备并校验成功后才写入输出。

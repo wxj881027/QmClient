@@ -404,3 +404,24 @@ TEST(QmGoresDrownTracker, RankingRefreshesWhenScoresOrTeammatesChange)
 	aEntries[1].m_ClientId = 3;
 	CheckLeader(3);
 }
+
+TEST(QmGoresDrownTracker, FullRosterKeepsLateLeadersWhenChangingRowsAndReturningToPreview)
+{
+	CQmGoresDrownTracker::CBoardRanking Ranking;
+	CQmGoresDrownTracker::SEntry aEntries[MAX_CLIENTS];
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+		aEntries[Id] = {Id, Id == MAX_CLIENTS - 1 ? 4 : 2};
+	const auto Short = Ranking.Visible(aEntries, 3);
+	ASSERT_EQ(Short.size(), 3u);
+	EXPECT_EQ(Short[0].m_ClientId, MAX_CLIENTS - 1);
+	EXPECT_EQ(Short[1].m_ClientId, 0);
+	EXPECT_EQ(Short[2].m_ClientId, 1);
+	const auto Long = Ranking.Visible(aEntries, 16);
+	ASSERT_EQ(Long.size(), 16u);
+	EXPECT_EQ(Long.back().m_ClientId, 14);
+	EXPECT_EQ(aEntries[0].m_ClientId, 0);
+	const CQmGoresDrownTracker::SEntry aDemo[] = {{-1, 0}};
+	const auto Preview = Ranking.Visible(aDemo, 8);
+	ASSERT_EQ(Preview.size(), 1u);
+	EXPECT_EQ(Preview.front().m_ClientId, -1);
+}

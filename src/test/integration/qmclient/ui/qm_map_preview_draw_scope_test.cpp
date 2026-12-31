@@ -1,3 +1,5 @@
+#include <engine/client/render_target_pool.h>
+
 #include <game/client/components/qmclient/map_preview_panel.h>
 
 #include <test/support/prediction_allocation_failure.h>
@@ -11,6 +13,8 @@ namespace
 	class CPreviewGraphics : public qm_ui_test::CRealUiTestGraphics
 	{
 	public:
+		CRenderTargetWriteState m_Writes;
+		uint64_t RenderTargetWriteRevision() const override { return m_Writes.Revision(); }
 		bool m_AcceptTarget = true;
 		bool m_TargetActive = false;
 		bool m_FailDraw = false;
@@ -79,6 +83,51 @@ namespace
 			EXPECT_FALSE(m_Ui.IsClipped());
 		}
 	};
+}
+
+TEST_F(QmMapPreviewDrawScope, SkippedPreviewCannotPublishOldPixelsAfterResume)
+{
+	CQmMapPreviewPixels Pixels;
+	const auto Before = m_PreviewGraphics.RenderTargetWriteRevision();
+	ASSERT_TRUE(Pixels.NeedsRender(Before, false, false));
+	{
+		CQmMapPreviewDrawScope Scope(m_Ui);
+		ASSERT_TRUE(Scope.BeginRenderTarget({}, ColorRGBA()));
+		auto &Writes = m_PreviewGraphics.m_Writes;
+		Writes.Pause();
+		Writes.SkipWrite();
+		EXPECT_FALSE(Pixels.NeedsRender(m_PreviewGraphics.RenderTargetWriteRevision(), true, false));
+		Writes.Resume();
+		Scope.EndRenderTarget();
+		Pixels.Publish(Before);
+	}
+	const auto Now = m_PreviewGraphics.RenderTargetWriteRevision();
+	EXPECT_FALSE(Pixels.Current(Now));
+	EXPECT_TRUE(Pixels.NeedsRender(Now, false, false));
+	Pixels.Publish(Now);
+	EXPECT_TRUE(Pixels.Current(Now));
+	EXPECT_FALSE(Pixels.NeedsRender(Now, false, false));
+}
+
+TEST_F(QmMapPreviewDrawScope, ResumingDuringCameraMotionRejectsStaleHintAndOverridesDeferredFrame)
+{
+	CQmMapPreviewPixels Pixels;
+	const auto Before = m_PreviewGraphics.RenderTargetWriteRevision();
+	ASSERT_TRUE(Pixels.NeedsRender(Before, true, true));
+	Pixels.Publish(Before);
+	const auto Hint = Pixels.Revision();
+	auto &Writes = m_PreviewGraphics.m_Writes;
+	Writes.Pause();
+	Writes.SkipWrite();
+	Writes.Resume();
+	const auto Now = m_PreviewGraphics.RenderTargetWriteRevision();
+	ASSERT_TRUE(Pixels.NeedsRender(Now, true, true));
+	Pixels.Invalidate();
+	EXPECT_FALSE(Pixels.Current(Hint));
+	Pixels.Publish(Now);
+	EXPECT_FALSE(Pixels.Current(Hint));
+	EXPECT_TRUE(Pixels.NeedsRender(Now, true, true));
+	EXPECT_FALSE(Pixels.NeedsRender(Now, true, true));
 }
 
 TEST_F(QmMapPreviewDrawScope, SuccessfulFrameEndsItsTargetOnceAndRestoresTheCaller)

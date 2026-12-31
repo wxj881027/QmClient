@@ -2,7 +2,6 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_DEMO_CAMERA_FILE_H
 
 #include "demo_camera_path.h"
-#include "qm_json_tracked_allocator.h"
 
 #include <base/system.h>
 
@@ -44,33 +43,11 @@ namespace qm_demo_camera
 			Json.assign(Length, '\0');
 			return io_read(File, Json.data(), static_cast<unsigned>(Length)) == Length && io_error(File) == 0;
 		}
-		// JSON解析器及引擎校验器以free释放，覆盖实现须返回malloc兼容内存，并遵循Zero清零请求。
+		// 文档按页申请存储，覆盖实现须返回与 malloc 兼容的内存并遵循 Zero 请求。
 		virtual void *AllocateJson(size_t Size, int Zero) noexcept { return Zero ? std::calloc(1, Size) : std::malloc(Size); }
 		virtual int Close(IOHANDLE File) noexcept { return io_close(File); }
 	};
 
-	// 把 CFileOperations::AllocateJson 接到记账分配器：注入失败后解析器丢下的
-	// 半成品树由它回收，同时保留「这次失败是注入造成的」这一判断依据。
-	class CFileJsonAllocator : public qm_json::CTrackedJsonAllocator
-	{
-	public:
-		explicit CFileJsonAllocator(CFileOperations &Operations) :
-			m_Operations(Operations) {}
-
-		bool Injected() const { return m_Injected; }
-
-	protected:
-		void *Allocate(size_t Size, int Zero) noexcept override
-		{
-			void *pMemory = m_Operations.AllocateJson(Size, Zero);
-			m_Injected |= pMemory == nullptr;
-			return pMemory;
-		}
-
-	private:
-		CFileOperations &m_Operations;
-		bool m_Injected = false;
-	};
 	inline std::string Encode(const SProject &Project)
 	{
 		std::ostringstream Stream;
@@ -120,26 +97,23 @@ namespace qm_demo_camera
 				return ELoadResult::FAILED;
 			CFileOperations Default;
 			auto &Operations = pOperations ? *pOperations : Default;
-			// 解析失败（预算或注入）时库只回收得掉能追溯的块，半成品树交给记账分配器处理。
-			auto pAllocator = std::make_shared<CFileJsonAllocator>(Operations);
-			json_settings Settings{};
-			Settings.max_memory = 4 * 1024 * 1024;
-			pAllocator->Bind(&Settings);
-			std::unique_ptr<json_value, qm_json::STrackedJsonDeleter> pRoot(
-				JsonParseEx(&Settings, Json.data(), Json.size(), nullptr),
-				qm_json::STrackedJsonDeleter{pAllocator, Settings});
+			CJsonDocument Document([](size_t Size, void *pUser) noexcept {
+				return static_cast<CFileOperations *>(pUser)->AllocateJson(Size, 0);
+			},
+				&Operations);
+			const auto *pRoot = Document.Parse(Json.data(), Json.size(), 4 * 1024 * 1024);
 			if(!pRoot)
-				return pAllocator->Injected() ? ELoadResult::UNAVAILABLE : ELoadResult::FAILED;
+				return Document.AllocationFailed() ? ELoadResult::UNAVAILABLE : ELoadResult::FAILED;
 			if(pRoot->type != json_object)
 				return ELoadResult::FAILED;
-			const auto *pVersion = json_object_get(pRoot.get(), "version");
-			const auto *pEnabled = json_object_get(pRoot.get(), "enabled");
-			const auto *pFrames = json_object_get(pRoot.get(), "keyframes");
+			const auto *pVersion = json_object_get(pRoot, "version");
+			const auto *pEnabled = json_object_get(pRoot, "enabled");
+			const auto *pFrames = json_object_get(pRoot, "keyframes");
 			float Aspect;
 			if(pVersion == nullptr || pVersion->type != json_integer || pVersion->u.integer != 1 ||
 				pEnabled == nullptr || pEnabled->type != json_boolean ||
 				pFrames == nullptr || pFrames->type != json_array || pFrames->u.array.length > CTrack::MAX_KEYFRAMES ||
-				!ReadFloat(pRoot.get(), "aspect", Aspect))
+				!ReadFloat(pRoot, "aspect", Aspect))
 				return ELoadResult::FAILED;
 			SProject Parsed;
 			if(!Parsed.m_Track.SetAspect(Aspect))

@@ -47,7 +47,8 @@ TEST(QmHudMediaIslandSource, MovesClockAndFrozenCountIntoStackAndReplacesClockSl
 	EXPECT_NE(RenderBody.find("QmHudMediaIslandWaveBarSettleProgress"), std::string::npos);
 	EXPECT_NE(RenderBody.find("constexpr float WaveMaxHeight = QmHudMediaIslandScaled(7.2f);"), std::string::npos);
 	EXPECT_NE(RenderBody.find("QmHudMediaIslandTimerRows"), std::string::npos);
-	EXPECT_NE(VisibleBody.find("BuildHudFrozenSummaryText"), std::string::npos);
+	EXPECT_NE(VisibleBody.find("m_FrozenSummary.Get("), std::string::npos);
+	EXPECT_NE(RenderBody.find("m_FrozenSummary.Get("), std::string::npos);
 	EXPECT_EQ(RenderBody.find("ShowFrozenSummaryInBottomRow"), std::string::npos);
 	EXPECT_EQ(RenderBody.find("%s CP%d"), std::string::npos);
 }

@@ -85,7 +85,7 @@ void CFastPractice::RecordPracticeEvents(CGameWorld &World, int Tick)
 	// 且 HandlePredictedEvents 当时确实会播的类型；音效走与播放侧完全相同的门控，
 	// 否则回看会冒出练习时根本没听见的声音。
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
-	for(const CGameWorld::CPredictedEvent &Event : World.m_PredictedEvents)
+	for(const CGameWorld::CPredictedEvent &Event : World.m_PredictedEvents.Entries())
 	{
 		// m_Handled / m_ServerConfirmed 是主世界快照确认事件：属于另一条时间线，
 		// 练习画面里不播，也绝不能录进这条分支的回放。

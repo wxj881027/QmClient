@@ -46,6 +46,66 @@ TEST_F(QmHudNotificationQueue, PublishedEntryRetainsColorTimeAndFreshAnimationSt
 	EXPECT_EQ(Entry.m_VisualY, -1.0f);
 }
 
+TEST_F(QmHudNotificationQueue, DisplayKeepsRawCollapseKeyPrivateAcrossModeAndLanguageChanges)
+{
+	ASSERT_TRUE(Add("/load code"));
+	auto &Row = m_Queue.front();
+	QmHudNotifications::SDisplayContext Context{1, 0, false, false};
+	const auto Redact = [&](const char *pText, bool Server) {
+		EXPECT_TRUE(Server);
+		EXPECT_STREQ(pText, "/load code");
+		return Context.m_LanguageRevision == 1 ? "Hidden" : "已隐藏";
+	};
+	const auto Filter = [](char *) { return false; };
+	EXPECT_TRUE(Row.PrepareDisplay(Context, Redact, Filter));
+	EXPECT_STREQ(Row.m_aText, "/load code");
+	Context.m_Private = true;
+	EXPECT_TRUE(Row.PrepareDisplay(Context, Redact, Filter));
+	EXPECT_FALSE(Row.PrepareDisplay(Context, Redact, Filter));
+	EXPECT_STREQ(Row.m_aText, "Hidden");
+	++Context.m_LanguageRevision;
+	EXPECT_TRUE(Row.PrepareDisplay(Context, Redact, Filter));
+	EXPECT_STREQ(Row.m_aText, "已隐藏");
+	Context.m_Private = false;
+	EXPECT_TRUE(Row.PrepareDisplay(Context, Redact, Filter));
+	EXPECT_STREQ(Row.m_aText, "已隐藏");
+	ASSERT_TRUE(Add("/load code"));
+	EXPECT_EQ(m_Queue.size(), 1u);
+	EXPECT_EQ(Row.m_RepeatCount, 2);
+	EXPECT_STREQ(Row.m_aText, "已隐藏");
+}
+
+TEST_F(QmHudNotificationQueue, DisplayOnlyReusesStableFilterResultsAndRetriesUnknownRevisions)
+{
+	ASSERT_TRUE(Add("message"));
+	auto &Row = m_Queue.front();
+	QmHudNotifications::SDisplayContext Context{1, 0, false, true};
+	int Calls = 0;
+	const auto Redact = [](const char *, bool) -> const char * { return nullptr; };
+	const auto Filter = [&](char *pText) {
+		++Calls;
+		if(Context.m_FilterRevision == 0 || *pText == '*')
+			return false;
+		*pText = '*';
+		return true;
+	};
+	EXPECT_TRUE(Row.PrepareDisplay(Context, Redact, Filter));
+	EXPECT_TRUE(Row.PrepareDisplay(Context, Redact, Filter));
+	Context.m_FilterRevision = 1;
+	EXPECT_TRUE(Row.PrepareDisplay(Context, Redact, Filter));
+	EXPECT_TRUE(Row.PrepareDisplay(Context, Redact, Filter));
+	EXPECT_FALSE(Row.PrepareDisplay(Context, Redact, Filter));
+	EXPECT_EQ(Calls, 4);
+	EXPECT_STREQ(Row.m_aText, "*essage");
+	++Context.m_FilterRevision;
+	EXPECT_TRUE(Row.PrepareDisplay(Context, Redact, Filter));
+	EXPECT_EQ(Calls, 5);
+	m_Queue.clear();
+	ASSERT_TRUE(Add("replacement"));
+	EXPECT_TRUE(m_Queue.front().PrepareDisplay(Context, Redact, Filter));
+	EXPECT_STREQ(m_Queue.front().m_aText, "*eplacement");
+}
+
 TEST_F(QmHudNotificationQueue, NewEntriesStayInArrivalOrder)
 {
 	ASSERT_TRUE(Add("first"));

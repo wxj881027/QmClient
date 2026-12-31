@@ -35,7 +35,7 @@ public:
 	/* pts of the next frame that will be generated */
 	int64_t m_SamplesCount = 0;
 	int64_t m_SamplesFrameCount = 0;
-	// 音频时间轴的分数余数分子，取值 [0, FPS)，由 AdvanceVideoAudioTimeline 维护
+	// 音频时间轴的分数余数分子，取值 [0, FPS)，由 AdvanceVideoTimeline 维护
 	uint64_t m_SamplesFrameRemainder = 0;
 
 	std::vector<AVFrame *> m_vpFrames;
@@ -65,6 +65,7 @@ public:
 	void NextVideoFrameThread() override;
 
 	void SetOffscreenCapture(bool Offscreen) override;
+	bool NeedsPresentedImage() const override { return !m_OffscreenCapture.load(std::memory_order_acquire) && IsRecording(); }
 	void SubmitOffscreenFrame(CImageInfo &&Image) override;
 	void FailCapture() override;
 
@@ -72,7 +73,7 @@ public:
 	void NextAudioFrameTimeline(ISoundMixFunc Mix) override;
 
 	int64_t Time() const override { return m_Time; }
-	float LocalTime() const override { return m_LocalTime; }
+	double LocalTime() const override;
 	void SetLocalStartTime(int64_t LocalStartTime) override { m_LocalStartTime = LocalStartTime; }
 
 	static void Init();
@@ -130,16 +131,15 @@ private:
 	std::atomic<bool> m_EncodeError{false};
 
 	int m_FPS;
-	int64_t m_TickTime;
+	uint64_t m_TimeRemainder = 0;
 	int64_t m_LocalStartTime;
-	float m_LocalTime;
 	int64_t m_Time;
 
 	bool m_Started;
 	bool m_Stopped;
 	std::atomic<bool> m_Recording;
 	// 离屏导出模式：主线程提交整帧像素，NextVideoFrameThread 不再读窗口帧缓冲。
-	bool m_OffscreenCapture = false;
+	std::atomic<bool> m_OffscreenCapture{false};
 
 	CLock m_WriteLock;
 	// 视频 PTS 权威计数器：已提交编码的视频帧数，在 m_WriteLock 下递增，

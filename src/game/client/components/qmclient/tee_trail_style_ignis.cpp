@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <vector>
 
 // 焰灵：余烬之灵。视觉参考是 4 层加色火焰光带 + 头部火球 + 上升余烬 + 热浪丝。
 // 实现用两层普通混合（深红剪影 + 橙红压底）把火焰压在地图上（浅色地图也看得清），
@@ -68,14 +67,14 @@ namespace
 	}
 
 	// 菱形光斑：四顶点沿两个正交轴展开，作为火星与光刺的最小单元。
-	inline void IgnisDiamond(std::vector<SQuad> &vOut, vec2 Center, vec2 AxisA, vec2 AxisB, ColorRGBA Color, bool Additive)
+	inline void IgnisDiamond(const CQuadOutput &Output, vec2 Center, vec2 AxisA, vec2 AxisB, ColorRGBA Color, bool Additive)
 	{
-		Quad(vOut, Center + AxisA, Center + AxisB, Center - AxisA, Center - AxisB, Color, Color, Color, Color, Additive);
+		Quad(Output, Center + AxisA, Center + AxisB, Center - AxisA, Center - AxisB, Color, Color, Color, Color, Additive);
 	}
 
 	// 径向光：同心环四边形拼出平滑衰减的光斑，最外环透明度收到零，
 	// 环的多边形边界因此完全看不见，头部不会再出现方块/多边形的硬轮廓。
-	void IgnisBuildRadialGlow(std::vector<SQuad> &vOut, vec2 Center, vec2 AxisA, vec2 AxisB, float Radius,
+	void IgnisBuildRadialGlow(const CQuadOutput &Output, vec2 Center, vec2 AxisA, vec2 AxisB, float Radius,
 		const ColorRGBA *pColors, const float *pRadii, int RingCount, int Segments)
 	{
 		for(int Ring = 0; Ring < RingCount; ++Ring)
@@ -90,7 +89,7 @@ namespace
 				const float Angle1 = 2.0f * pi * float(Segment + 1) / float(Segments);
 				const vec2 Dir0 = AxisA * std::cos(Angle0) + AxisB * std::sin(Angle0);
 				const vec2 Dir1 = AxisA * std::cos(Angle1) + AxisB * std::sin(Angle1);
-				Quad(vOut, Center + Dir0 * Inner, Center + Dir1 * Inner, Center + Dir1 * Outer, Center + Dir0 * Outer,
+				Quad(Output, Center + Dir0 * Inner, Center + Dir1 * Inner, Center + Dir1 * Outer, Center + Dir0 * Outer,
 					InnerColor, InnerColor, OuterColor, OuterColor, true);
 			}
 		}
@@ -193,7 +192,7 @@ namespace
 	}
 
 	// 火焰截面：低频湍流把带宽与中心线一起推弯，左右不对称形成被风舔动的火舌。
-	void IgnisBuildBand(std::vector<SQuad> &vOut, const SFlameField &Field, const SFlameLayer &Layer, bool Preset, float PixelSize, float HeadPulse, unsigned Seed)
+	void IgnisBuildBand(const CQuadOutput &Output, const SFlameField &Field, const SFlameLayer &Layer, bool Preset, float PixelSize, float HeadPulse, unsigned Seed)
 	{
 		if(Field.m_Count < 2)
 			return;
@@ -237,12 +236,12 @@ namespace
 			const float Alpha = S.m_Alpha * Layer.m_AlphaScale * Lick * Grow * HeadPulse * HeadFade;
 			aBand[i] = {Center, Left, Right, Base.WithAlpha(Alpha)};
 		}
-		Band(vOut, aBand.data(), Field.m_Count, Layer.m_Softness, PixelSize, Layer.m_Additive);
+		Band(Output, aBand.data(), Field.m_Count, Layer.m_Softness, PixelSize, Layer.m_Additive);
 	}
 
 	// 头部火球：HTML 的三层径向光在这里用同心环四边形铺成真正的径向衰减光斑，
 	// 外环透明度收到零，因此没有方块/多边形的硬轮廓；只留一点沿运动方向的柔光尾。
-	void IgnisBuildHeadFireball(std::vector<SQuad> &vOut, const SStyleSample &Head, bool Preset, float HeadPulse, unsigned Seed)
+	void IgnisBuildHeadFireball(const CQuadOutput &Output, const SStyleSample &Head, bool Preset, float HeadPulse, unsigned Seed)
 	{
 		const float Alpha = Head.m_Alpha;
 		const float Width = std::max(Head.m_Width, 0.0f);
@@ -273,12 +272,12 @@ namespace
 			Colors.m_Deep.WithAlpha(0.0f),
 		};
 		const float aRadii[] = {0.00f, 0.30f, 0.66f, 1.10f, 1.65f, 2.25f};
-		IgnisBuildRadialGlow(vOut, Center, GlowA, GlowB, 1.0f, aColors, aRadii, 5, 16);
+		IgnisBuildRadialGlow(Output, Center, GlowA, GlowB, 1.0f, aColors, aRadii, 5, 16);
 	}
 
 	// 余烬：轨迹锚点上按哈希撒 0~2 颗火星，位置沿法向散开、随年龄上飘，
 	// 闪烁相位与锚点 Id 绑定。偏移量与 m_Width 成正比，不会漂到轨迹之外。
-	void IgnisBuildEmbers(std::vector<SQuad> &vOut, const SStyleSample *pSamples, size_t Count, bool Preset, unsigned Seed)
+	void IgnisBuildEmbers(const CQuadOutput &Output, const SStyleSample *pSamples, size_t Count, bool Preset, unsigned Seed)
 	{
 		const float Spacing = 20.0f + Random(Seed + 0x51u) * 9.0f;
 		const float Offset = Random(Seed + 0x57u) * Spacing;
@@ -317,14 +316,14 @@ namespace
 				const ColorRGBA Core = Tint(Colors.m_Flame, Colors.m_White, 0.40f + 0.45f * R2).WithAlpha(Alpha);
 				const ColorRGBA Halo = Tint(Colors.m_Ember, Colors.m_Flame, 0.55f).WithAlpha(Alpha * 0.50f);
 				// 外圈沿上升方向拉长，像被上升气流带出的小火苗；内芯是亮黄白点。
-				IgnisDiamond(vOut, Center, IgnisUp() * (Size * 2.1f), T * (Size * 1.3f), Halo, true);
-				IgnisDiamond(vOut, Center, N * (Size * 0.85f), T * (Size * 0.85f), Core, true);
+				IgnisDiamond(Output, Center, IgnisUp() * (Size * 2.1f), T * (Size * 1.3f), Halo, true);
+				IgnisDiamond(Output, Center, N * (Size * 0.85f), T * (Size * 0.85f), Core, true);
 			}
 		});
 	}
 
 	// 热浪丝：从火焰边缘升起、朝尾向飘散的折线，长度随速度能量增加。
-	void IgnisBuildWisps(std::vector<SQuad> &vOut, const SStyleSample *pSamples, size_t Count, bool Preset, float PixelSize, unsigned Seed)
+	void IgnisBuildWisps(const CQuadOutput &Output, const SStyleSample *pSamples, size_t Count, bool Preset, float PixelSize, unsigned Seed)
 	{
 		const float Spacing = 58.0f + Random(Seed + 0x6du) * 26.0f;
 		const float Offset = Random(Seed + 0x71u) * Spacing;
@@ -350,13 +349,13 @@ namespace
 			const vec2 Tip = Elbow + Dir2 * (Length * 0.52f) + IgnisUp() * (Length * 0.30f);
 			const float Alpha = S.m_Alpha * 0.34f * Remaining * (0.60f + 0.40f * Random(Id + Seed + 0x8fu));
 			const ColorRGBA Color = Tint(Colors.m_Flame, Colors.m_Ember, 0.30f).WithAlpha(Alpha);
-			Stroke(vOut, Start, Elbow, Thin, Thin * 0.72f, Color, PixelSize, true);
-			Stroke(vOut, Elbow, Tip, Thin * 0.72f, 0.0f, Color.WithAlpha(Alpha * 0.8f), PixelSize, true);
+			Stroke(Output, Start, Elbow, Thin, Thin * 0.72f, Color, PixelSize, true);
+			Stroke(Output, Elbow, Tip, Thin * 0.72f, 0.0f, Color.WithAlpha(Alpha * 0.8f), PixelSize, true);
 		});
 	}
 
 	// 沿轨迹的热扰动短线：跨过火芯的细短线随热浪上下波动，模拟 HTML 末尾的扰动线。
-	void IgnisBuildHeatStreaks(std::vector<SQuad> &vOut, const SStyleSample *pSamples, size_t Count, bool Preset, float PixelSize, unsigned Seed)
+	void IgnisBuildHeatStreaks(const CQuadOutput &Output, const SStyleSample *pSamples, size_t Count, bool Preset, float PixelSize, unsigned Seed)
 	{
 		const float Spacing = 38.0f + Random(Seed + 0x97u) * 22.0f;
 		const float Offset = Random(Seed + 0x9bu) * Spacing;
@@ -373,12 +372,12 @@ namespace
 			const float Along = Width * (0.24f + 0.42f * std::clamp(S.m_Energy, 0.0f, 1.0f)) * (0.45f + 0.55f * Remaining);
 			const float Thin = std::max(0.28f, PixelSize * 0.55f);
 			const float Alpha = S.m_Alpha * 0.22f * Remaining * (0.35f + 0.65f * Random(Id + Seed + 0xa5u));
-			Stroke(vOut, Center - Dir * Along, Center + Dir * Along, Thin * 0.7f, Thin * 0.7f, Tint(Colors.m_Flame, Colors.m_White, 0.2f).WithAlpha(Alpha), PixelSize, true);
+			Stroke(Output, Center - Dir * Along, Center + Dir * Along, Thin * 0.7f, Thin * 0.7f, Tint(Colors.m_Flame, Colors.m_White, 0.2f).WithAlpha(Alpha), PixelSize, true);
 		});
 	}
 }
 
-void qm_tee_trail::style_detail::BuildIgnis(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut)
+void qm_tee_trail::style_detail::BuildIgnis(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output)
 {
 	if(pSamples == nullptr || Count < 2 || Count > MAX_RENDER_POINTS)
 		return;
@@ -399,14 +398,14 @@ void qm_tee_trail::style_detail::BuildIgnis(const SStyleSample *pSamples, size_t
 
 	// 1. 普通混合压底：必须全部先于加法发光层入队。
 	for(int Layer = 0; Layer < IGNIS_NORMAL_LAYERS; ++Layer)
-		IgnisBuildBand(vOut, Field, s_aIgnisLayers[Layer], Preset, PixelSize, HeadPulse, Seed);
+		IgnisBuildBand(Output, Field, s_aIgnisLayers[Layer], Preset, PixelSize, HeadPulse, Seed);
 	// 2. 加法混合：四层火焰光带。
 	for(int Layer = IGNIS_NORMAL_LAYERS; Layer < IGNIS_LAYER_COUNT; ++Layer)
-		IgnisBuildBand(vOut, Field, s_aIgnisLayers[Layer], Preset, PixelSize, HeadPulse, Seed);
+		IgnisBuildBand(Output, Field, s_aIgnisLayers[Layer], Preset, PixelSize, HeadPulse, Seed);
 	// 3. 头球、余烬、热浪丝与热扰动短线，全部为加法混合。
-	IgnisBuildHeadFireball(vOut, pSamples[0], Preset, HeadPulse, Seed);
-	IgnisBuildEmbers(vOut, pSamples, Count, Preset, Seed);
-	IgnisBuildWisps(vOut, pSamples, Count, Preset, PixelSize, Seed);
-	IgnisBuildHeatStreaks(vOut, pSamples, Count, Preset, PixelSize, Seed);
+	IgnisBuildHeadFireball(Output, pSamples[0], Preset, HeadPulse, Seed);
+	IgnisBuildEmbers(Output, pSamples, Count, Preset, Seed);
+	IgnisBuildWisps(Output, pSamples, Count, Preset, PixelSize, Seed);
+	IgnisBuildHeatStreaks(Output, pSamples, Count, Preset, PixelSize, Seed);
 	(void)Width;
 }

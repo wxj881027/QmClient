@@ -1,4 +1,5 @@
 #include <game/client/components/tclient/qm_tee_trail.h>
+#include <game/client/components/tclient/trails.h>
 
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
@@ -189,4 +190,40 @@ TEST(QmTeeTrailFrame, PreparationFailureDoesNotRollBackExternalSamplingProgress)
 	EXPECT_FALSE(Complete);
 	EXPECT_EQ(SampledPlayers, 1);
 	EXPECT_TRUE(vFrame.empty());
+}
+
+TEST(QmTeeTrailFrame, RosterFailureKeepsAllPreviousHistoriesUntilTheWholeGroupIsReady)
+{
+	CTrailHistories Histories;
+	CClientScene::CIds Previous;
+	Previous.Add(1);
+	Previous.Add(3);
+	ASSERT_TRUE(Histories.Select(Previous));
+	auto *pRetained = &Histories.State(1);
+	auto *pLeaving = &Histories.State(3);
+	CClientScene::CIds Next;
+	Next.Add(1);
+	Next.Add(4);
+	Next.Add(5);
+	bool Selected, Failed;
+	{
+		CPredictionAllocationFailure Fault(1);
+		Selected = Histories.Select(Next);
+		Failed = Fault.Triggered();
+	}
+	ASSERT_TRUE(Failed);
+	EXPECT_FALSE(Selected);
+	ASSERT_EQ(Histories.Tracked().Members(), Previous.Members());
+	EXPECT_EQ(&Histories.State(1), pRetained);
+	EXPECT_EQ(&Histories.State(3), pLeaving);
+	ASSERT_TRUE(Histories.Select(Next));
+	EXPECT_EQ(Histories.Tracked().Members(), Next.Members());
+	EXPECT_EQ(&Histories.State(1), pRetained);
+	{
+		CPredictionAllocationFailure Fault;
+		Selected = Histories.Select(Next);
+		Failed = Fault.Triggered();
+	}
+	EXPECT_TRUE(Selected);
+	EXPECT_FALSE(Failed);
 }

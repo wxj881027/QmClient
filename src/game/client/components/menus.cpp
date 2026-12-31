@@ -1961,7 +1961,7 @@ void CMenus::PrepareSettingsTabLabelCache(float MainViewWidth, float TabBarWidth
 		if(RectEl.m_UITextContainer.Valid() && !ColorChanged && !TextChanged && !SizeChanged)
 			continue;
 
-		if(!SettingsWarmupConsumeBudget(m_SettingsFrameBudget, ESettingsWarmupCost::TEXT_CONTAINER))
+		if(!SettingsWarmupConsumeBudget(*SettingsFrameBudget(), ESettingsWarmupCost::TEXT_CONTAINER))
 			return;
 		TextRender()->DeleteTextContainer(RectEl.m_UITextContainer);
 		RectEl.m_X = Label.x;
@@ -3264,7 +3264,7 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 			dbg_msg("ui/loading", "frame fallback: menu background unavailable, drawing procedural background");
 		RenderBackground();
 	}
-	Ui()->BeginBackgroundFrame();
+	Ui()->BeginLoadingBackgroundFrame();
 	LoadingRenderTimer.m_BackgroundDone = time_get_nanoseconds().count();
 
 	m_LoadingState.m_LastRender = Now;
@@ -3619,7 +3619,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 
 	// 客户端打开时长只代表本次客户端进程的实际运行时间，不使用远程
 	// QmClient open_seconds 或服务器时间校正。
-	const int64_t ClientOpenSeconds = static_cast<int64_t>(std::max(0.0f, Client()->LocalTime()));
+	const int64_t ClientOpenSeconds = static_cast<int64_t>(std::max(0.0, Client()->LocalTime()));
 
 	// 顶部「游玩时间」只汇总主要 ID 的远程统计；本地其它模式时长
 	// 仅用于模式分布，不混入远程账号总时长。
@@ -3656,27 +3656,8 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	else
 		str_copy(aFavoriteFriendText, pDdnetStatsUnavailableText, sizeof(aFavoriteFriendText));
 
-	std::unordered_map<std::string, int> aOnlineFriendCounts;
-	for(int ServerIndex = 0; ServerIndex < ServerBrowser()->NumSortedServers(); ++ServerIndex)
-	{
-		const CServerInfo *pServerInfo = ServerBrowser()->SortedGet(ServerIndex);
-		if(pServerInfo == nullptr)
-			continue;
-
-		for(const CServerInfo::CClient &ClientInfo : pServerInfo->m_vClients)
-		{
-			if(ClientInfo.m_FriendState != IFriends::FRIEND_PLAYER)
-				continue;
-
-			std::string Key(ClientInfo.m_aName);
-			Key.push_back('\x1f');
-			Key.append(ClientInfo.m_aClan);
-			++aOnlineFriendCounts[Key];
-		}
-	}
-
 	const int TotalFriends = GameClient()->Friends()->NumFriends();
-	const int OnlineFriends = static_cast<int>(aOnlineFriendCounts.size());
+	const int OnlineFriends = m_BrowserOnlineFriends.Count(*ServerBrowser());
 
 	char aPointsText[32];
 	if(GameClient()->m_QmClient.QmDdnetPoints() >= 0)
@@ -7329,7 +7310,27 @@ void CMenus::OnShutdown()
 		pServerBrowserImpl->m_MapDifficultySortKeyFunction = nullptr;
 		pServerBrowserImpl->m_QuickSearchMatchFunction = nullptr;
 		pServerBrowserImpl->m_QuickExcludeMatchFunction = nullptr;
+		pServerBrowserImpl->InvalidateQuickMatches();
 	}
+	m_BrowserDifficultyHookInstalled = false;
+	m_BrowserQuickCatalogRevision = 0;
+	m_BrowserQuickLanguageRevision = 0;
+	m_BrowserQuickFilter.clear();
+	m_BrowserQuickExclude.clear();
+	m_BrowserQuickNeedsDifficulty = false;
+	m_BrowserVisibleServerCount = 0;
+	m_BrowserVisiblePlayerCount = 0;
+	m_BrowserServerRows = {};
+	m_BrowserServerSelection.Invalidate();
+	m_BrowserMapCategoryScan = {};
+	m_BrowserOnlineFriends = {};
+	m_BrowserFriendList = {};
+	m_BrowserFollowSearch = {};
+	m_FriendsCategoryNamesRevision = UINT64_MAX;
+	m_aBrowserPageRows = {};
+	m_FriendIconEntries = {};
+	m_qBrowserRows.clear();
+	m_vBrowserPlayers.clear();
 	m_MapPreviewPanel.Shutdown();
 
 	// QmClient: 保存“最近缺失字形”集合，供下次启动后立即预热（详见 text.cpp）。
@@ -7863,8 +7864,7 @@ void CMenus::DrainMenuTextContainerBuildRequests()
 	while(!m_vMenuTextContainerBuildRequests.empty())
 	{
 		auto ReadyRequest = std::find_if(m_vMenuTextContainerBuildRequests.begin(), m_vMenuTextContainerBuildRequests.end(), [this](const SMenuTextContainerBuildRequest &Candidate) {
-			const SSettingsAdaptiveBudgetOutput &Budget = Candidate.m_IngameScope ? m_IngameTextFrameBudget : m_CurrentSettingsUiFrameBudget;
-			return Budget.m_TextContainerTokens > 0;
+			return GameClient()->FrameScheduler()->Text(Candidate.m_IngameScope).CanBuild();
 		});
 		if(ReadyRequest == m_vMenuTextContainerBuildRequests.end())
 			break;
@@ -7874,10 +7874,8 @@ void CMenus::DrainMenuTextContainerBuildRequests()
 		if(Request.m_pElement == nullptr || !Request.m_ElementLifetime.IsAlive())
 			continue;
 		bool TextContainerRecreated = false;
-		SSettingsAdaptiveBudgetOutput &FrameBudget = Request.m_IngameScope ? m_IngameTextFrameBudget : m_CurrentSettingsUiFrameBudget;
-		if(FrameBudget.m_TextContainerTokens <= 0)
+		if(!GameClient()->FrameScheduler()->Text(Request.m_IngameScope).TakeContainer())
 			continue;
-		--FrameBudget.m_TextContainerTokens;
 		DrainMenuTextContainerBuild(*Request.m_pElement, &Request.m_Rect, Request.m_Text.c_str(), Request.m_Size, Request.m_Align, Request.m_LabelProps, Request.m_StrLen, nullptr, false, &TextContainerRecreated);
 		(void)TextContainerRecreated;
 	}
@@ -8041,7 +8039,7 @@ void CMenus::DoMenuLabelStreamed(EMenuTextScope Scope, CUIElement &Element, cons
 			{
 				Ui()->RenderLabelTextContainerAligned(*pElementRect, pRect, Align);
 			}
-			else if((Scope == MENU_TEXT_SCOPE_INGAME ? m_IngameTextFrameBudget.m_TextContainerTokens : m_CurrentSettingsUiFrameBudget.m_TextContainerTokens) <= 0)
+			else if(!GameClient()->FrameScheduler()->Text(Scope == MENU_TEXT_SCOPE_INGAME).CanBuild())
 			{
 				// 可见的服务器信息文本是可延迟内容：没有旧容器时保持空白，
 				// 不为占位文本额外触发一次光栅化。
@@ -9157,7 +9155,7 @@ void CMenus::PrebuildIngameEscTextPoolBeforeOpen(int Budget)
 	Input.m_TargetFrameMs = MenuTextTargetFrameMs(Graphics());
 	Input.m_BackgroundBacklog = std::max(Budget, 0) + CountMissingSettingsMenuTextPlanItems();
 	Input.m_WindowActive = true;
-	const SSettingsAdaptiveBudgetOutput AdaptiveBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsText, "stable_text_ingame_esc", Input);
+	const SSettingsAdaptiveBudgetOutput AdaptiveBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::IngameText, "stable_text_ingame_esc", Input);
 	PrebuildSettingsMenuTextPool(std::min(Budget, std::max(1, AdaptiveBudget.m_TextPrebuildTokens)), "target_settings", "ingame_esc_open");
 }
 
@@ -9545,12 +9543,19 @@ void CMenus::PrepareSettingsAdaptiveBudgetInput(SSettingsAdaptiveBudgetInput &In
 	Input.m_GlyphIdleHardCap = 8;
 }
 
+SSettingsWarmupFrameBudget *CMenus::SettingsFrameBudget()
+{
+	return &GameClient()->FrameScheduler()->Settings();
+}
+
 SSettingsAdaptiveBudgetOutput CMenus::BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer Consumer, const char *pSource, SSettingsAdaptiveBudgetInput Input)
 {
 	PrepareSettingsAdaptiveBudgetInput(Input);
-	m_CurrentSettingsUiFrameBudget = GameClient()->FrameScheduler()->ComputeBudget(Consumer, Input);
-	LogSettingsAdaptiveBudget(pSource, Input, m_CurrentSettingsUiFrameBudget);
-	return m_CurrentSettingsUiFrameBudget;
+	auto *pScheduler = GameClient()->FrameScheduler();
+	const auto Output = pScheduler->ComputeBudget(Consumer, Input);
+	pScheduler->Text(false).Apply(Output, false);
+	LogSettingsAdaptiveBudget(pSource, Input, Output);
+	return Output;
 }
 
 void CMenus::LogSettingsUiBudget(const char *pPage, const SSettingsUiBudgetFrame &Frame) const
@@ -10066,24 +10071,14 @@ void CMenus::OnUpdate()
 	const IClient::EClientState ClientState = Client()->State();
 	if(ClientState == IClient::STATE_LOADING || ClientState == IClient::STATE_ONLINE)
 		PrewarmIngameMenuGlyphs();
-	bool DifficultyChanged = m_MapDifficultyCatalog.PollDdnetRequests(Now);
-	if(m_MapDifficultyCatalog.DdnetRatingsPending())
-		DifficultyChanged |= m_MapDifficultyCatalog.PollDdnetRatings(*Engine());
-	DifficultyChanged |= m_MapDifficultyCatalog.PollAxiomRequests(GameClient()->m_QmAxiomScores.OpenApiBudget(), Now);
+	const bool DifficultyChanged = m_MapDifficultyCatalog.PollCompleted(*Engine(), GameClient()->m_QmAxiomScores.OpenApiBudget(), Now);
 	if(DifficultyChanged && ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY)
 	{
 		if(auto *pBrowser = dynamic_cast<CServerBrowser *>(ServerBrowser()))
 			pBrowser->RequestResort();
 	}
-	if((m_MapDifficultyCatalog.DdnetCacheDirty() || m_MapDifficultyCatalog.AxiomCacheDirty()) && Now >= m_NextDifficultySave)
-	{
-		// 多个房间连续返回时合并落盘，写入失败则保留内存数据等待重试。
-		m_NextDifficultySave = Now + 10 * time_freq();
-		if(m_MapDifficultyCatalog.DdnetCacheDirty() && !m_MapDifficultyCatalog.SaveDdnetCache(Storage()))
-			log_warn("map_difficulty", "could not save DDNet map difficulty cache");
-		if(m_MapDifficultyCatalog.AxiomCacheDirty() && !m_MapDifficultyCatalog.SaveAxiomCache(Storage()))
-			log_warn("map_difficulty", "could not save Axiom map difficulty cache");
-	}
+	if(m_MapDifficultyCatalog.DdnetCacheDirty() || m_MapDifficultyCatalog.AxiomCacheDirty())
+		m_MapDifficultyCatalog.PollCacheWrites(*Storage(), *Engine(), Now);
 
 	// QmClient: 游戏中菜单关闭时的空闲帧，提前完成 ESC 文本 plan 收集与预建
 	// （operation 固定为 ingame_esc_open 以命中打开时的缓存），避免打开时同步

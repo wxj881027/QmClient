@@ -49,7 +49,7 @@ namespace
 
 TEST_F(DatafileStringProcessor, ShorterLogicalDataCannotUseTheOldTerminator)
 {
-	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t) {
+	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		return std::pair<void *, size_t>{pData, sizeof("word") - 1};
 	});
 	EXPECT_EQ(m_Reader.GetDataString(m_DataIndex), nullptr);
@@ -57,7 +57,7 @@ TEST_F(DatafileStringProcessor, ShorterLogicalDataCannotUseTheOldTerminator)
 
 TEST_F(DatafileStringProcessor, SmallerReplacementUsesItsOwnTerminator)
 {
-	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t) {
+	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		const char aText[] = "x";
 		return ReplaceData(pData, aText, sizeof(aText));
 	});
@@ -67,7 +67,7 @@ TEST_F(DatafileStringProcessor, SmallerReplacementUsesItsOwnTerminator)
 
 TEST_F(DatafileStringProcessor, LargerReplacementUsesItsFullCurrentLength)
 {
-	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t) {
+	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		const char aText[] = "expanded";
 		return ReplaceData(pData, aText, sizeof(aText));
 	});
@@ -76,7 +76,7 @@ TEST_F(DatafileStringProcessor, LargerReplacementUsesItsFullCurrentLength)
 
 TEST_F(DatafileStringProcessor, EmptyProcessedBlockIsNotAString)
 {
-	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t) {
+	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		return std::pair<void *, size_t>{pData, 0};
 	});
 	EXPECT_EQ(m_Reader.GetDataString(m_DataIndex), nullptr);
@@ -84,7 +84,7 @@ TEST_F(DatafileStringProcessor, EmptyProcessedBlockIsNotAString)
 
 TEST_F(DatafileStringProcessor, NullProcessedResultIsRejected)
 {
-	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t) {
+	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		std::free(pData);
 		return std::pair<void *, size_t>{nullptr, 0};
 	});
@@ -93,7 +93,7 @@ TEST_F(DatafileStringProcessor, NullProcessedResultIsRejected)
 
 TEST_F(DatafileStringProcessor, SingleTerminatorRemainsAValidEmptyString)
 {
-	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t) {
+	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		const char aText[] = "";
 		return ReplaceData(pData, aText, sizeof(aText));
 	});
@@ -102,7 +102,7 @@ TEST_F(DatafileStringProcessor, SingleTerminatorRemainsAValidEmptyString)
 
 TEST_F(DatafileStringProcessor, MultipleProcessedStringsAreStillRejected)
 {
-	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t) {
+	m_Reader.AddDataProcessor(m_DataIndex, [](void *pData, size_t, const std::function<bool()> &) {
 		const char aText[] = "one\0two";
 		return ReplaceData(pData, aText, sizeof(aText));
 	});
@@ -112,7 +112,7 @@ TEST_F(DatafileStringProcessor, MultipleProcessedStringsAreStillRejected)
 TEST_F(DatafileStringProcessor, UnloadAndRereadValidateTheNewProcessedLengthAgain)
 {
 	int Reads = 0;
-	m_Reader.AddDataProcessor(m_DataIndex, [&](void *pData, size_t) {
+	m_Reader.AddDataProcessor(m_DataIndex, [&](void *pData, size_t, const std::function<bool()> &) {
 		++Reads;
 		const char aText[] = "expanded";
 		return ReplaceData(pData, aText, sizeof(aText));

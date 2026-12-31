@@ -41,6 +41,7 @@ namespace
 				throw std::bad_alloc();
 			if(m_Failure == EFailure::EMPTY)
 				return false;
+			Index.BindGlyphAtlas(nullptr);
 			Index.m_Index = 17;
 			if(m_Failure == EFailure::AFTER_SLOT)
 				throw std::length_error("partial mod text creation");

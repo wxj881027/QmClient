@@ -35,11 +35,13 @@ public:
 	const SQmFriendLastSeenEntry *Find(const char *pName) const { return m_Cache.Find(pName); }
 	bool Load(IStorage &Storage, int64_t Now);
 	bool Save(IStorage &Storage) const;
-	void Update(const IFriends &Friends, IEngine &Engine, IHttp &Http, bool Enabled, int64_t Now);
+	void Update(const IFriends &Friends, IEngine &Engine, IHttp &Http, bool Enabled, int64_t Now, const CCompletionSignal &Signal = {});
+	bool NeedsUpdate(bool HasSignal) const;
+	bool HasRevision(const IFriends &Friends) const;
 	void CancelRequests() noexcept;
 };
 
-class CQmFriendLastSeen : public CComponent
+class CQmFriendLastSeen : public COnDemandUpdateComponent
 {
 	CQmFriendLastSeenService m_Service;
 

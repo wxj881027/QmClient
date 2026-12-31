@@ -1,3 +1,4 @@
+#include <game/client/client_scene.h>
 #include <game/client/components/qmclient/qm_hook_coll_candidates.h>
 #include <game/client/components/qmclient/qm_hook_coll_geometry.h>
 #include <game/client/components/qmclient/qm_hook_coll_spatial_index.h>
@@ -30,7 +31,10 @@ namespace
 
 		const std::vector<int> &Allowed(int Own = 0)
 		{
-			return m_Candidates.Get(Own, [&](int Id) { return m_aEligible[Id]; });
+			return m_Candidates.Get(Own, CClientScene::CIds::All(), [&](uint64_t) {
+				m_Index.Reset();
+				return uint64_t{0};
+			}, [&](int Id) { return m_aEligible[Id]; });
 		}
 
 		bool Prepare(int Own = 0)
@@ -89,6 +93,39 @@ namespace
 		EXPECT_FALSE(Scenario.m_Geometry.m_TipLine);
 		EXPECT_FALSE(Scenario.m_Geometry.m_TipQuad);
 	}
+}
+
+TEST(HookCollPrepareIntegration, TraceStorageFailureKeepsTheCurrentDrawAndRetriesTheSecondView)
+{
+	CQmHookCollTraces Traces;
+	SQmHookCollLineScratch Scratch;
+	Scratch.m_vLineSegments.reserve(2);
+	CQmHookCollTraces::EHit Hit;
+	const CQmHookCollTraces::SInput Input{1, vec2(1, 2), vec2(1, 0), 380.f, 80.f, 250, false};
+	int Calls = 0;
+	const auto Prepare = [&] {
+		return Scratch.TryPrepare([&] {
+			return Traces.Resolve(3, 1, Input, Scratch, Hit, [&] {
+				++Calls;
+				Scratch.m_vLineSegments.emplace_back(1, 2, 45, 2);
+				Hit = CQmHookCollTraces::EHit::PLAYER;
+				return true;
+			});
+		});
+	};
+	bool Ready, Failed;
+	{
+		CPredictionAllocationFailure Failure;
+		Ready = Prepare();
+		Failed = Failure.Triggered();
+	}
+	ASSERT_TRUE(Failed);
+	ASSERT_TRUE(Ready);
+	ASSERT_EQ(Scratch.m_vLineSegments.size(), 1u);
+	EXPECT_EQ(Hit, CQmHookCollTraces::EHit::PLAYER);
+	ASSERT_TRUE(Prepare());
+	ASSERT_TRUE(Prepare());
+	EXPECT_EQ(Calls, 2);
 }
 
 TEST(HookCollPrepareIntegration, EveryPreparationAllocationFailureDropsPrefixAndCanRetry)
@@ -173,7 +210,6 @@ TEST(HookCollPrepareIntegration, NextFrameResetAfterFailureUsesNewPositionsAndEl
 	Scenario.m_aEligible[1] = false;
 	Scenario.m_aPositions[2] = vec2(110, 0);
 	Scenario.m_Candidates.Reset();
-	Scenario.m_Index.Reset();
 	ASSERT_TRUE(Scenario.Prepare());
 	ASSERT_EQ(Scenario.m_Geometry.m_vLineQuadSegments.size(), 1u);
 	EXPECT_FLOAT_EQ(Scenario.m_Geometry.m_vLineQuadSegments.front().m_X0, 110);

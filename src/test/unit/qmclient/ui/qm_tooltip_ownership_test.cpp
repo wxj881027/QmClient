@@ -760,6 +760,12 @@ namespace
 		int m_Updated = 0;
 		int m_Deleted = 0;
 		int m_Deferred = 0;
+		int m_Uploads = 0;
+		void PublishTextContainer(const STextContainerIndex &Index)
+		{
+			ASSERT_TRUE(Index.Valid());
+			++m_Uploads;
+		}
 		bool m_FailRecreate = false;
 		std::string m_Text;
 		STextContainerLayout GetTextContainerLayout() const { return {}; }
@@ -771,7 +777,10 @@ namespace
 		void RecreateTextContainerSoft(STextContainerIndex &Index, CTextCursor *pCursor, const char *pText)
 		{
 			if(!Index.Valid())
+			{
+				Index.BindGlyphAtlas(nullptr);
 				Index.m_Index = ++m_Created;
+			}
 			++m_Updated;
 			m_Text = pText;
 			if(m_FailRecreate)
@@ -807,6 +816,7 @@ TEST(QmTooltipTextCache, MovingAndChangingContentKeepTheSameContainer)
 	EXPECT_EQ(Render.m_Text, "next");
 	EXPECT_EQ(Render.m_Created, 1);
 	EXPECT_EQ(Render.m_Updated, 2);
+	EXPECT_EQ(Render.m_Uploads, 2);
 	EXPECT_EQ(Render.m_Deleted, 0);
 	Cache.Clear(Render);
 	EXPECT_EQ(Render.m_Deleted, 1);

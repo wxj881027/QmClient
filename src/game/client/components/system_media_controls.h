@@ -565,6 +565,56 @@ public:
 		double m_PlaybackRate = 1.0;
 	};
 
+	// 后台合并连续的系统媒体快照。只有 Pending 能在共享锁之外调用。
+	// 封面单独移交；没有图形设备时保留像素，但不反复复制曲目信息。
+	class CPlaybackPublication
+	{
+		enum class EPending : uint8_t
+		{
+			NONE,
+			PLAYBACK,
+			ART,
+		};
+		std::atomic<EPending> m_Pending{EPending::NONE};
+		SPlayback m_Current{};
+		bool m_HasMedia = false;
+
+	public:
+		bool Pending(bool CanReadArt) const
+		{
+			const auto Pending = m_Pending.load(std::memory_order_acquire);
+			return Pending == EPending::PLAYBACK || (Pending == EPending::ART && CanReadArt);
+		}
+
+		void Publish(const SPlayback &State)
+		{
+			m_Current = State;
+			m_HasMedia = true;
+			m_Pending.store(EPending::PLAYBACK, std::memory_order_release);
+		}
+
+		void Clear()
+		{
+			m_Current = {};
+			m_HasMedia = false;
+			m_Pending.store(EPending::PLAYBACK, std::memory_order_release);
+		}
+
+		const SPlayback &Current() const { return m_Current; }
+		bool AcceptsVolume(uint64_t Generation) const
+		{
+			return m_HasMedia && m_Current.m_CanSetVolume && m_Current.m_VolumeGeneration == Generation;
+		}
+
+		bool Read(SPlayback &Out, bool ArtDeferred)
+		{
+			if(m_HasMedia)
+				Out = m_Current;
+			m_Pending.store(ArtDeferred ? EPending::ART : EPending::NONE, std::memory_order_release);
+			return m_HasMedia;
+		}
+	};
+
 	struct SState : SPlayback
 	{
 		uint64_t m_AlbumArtGeneration = 0;
@@ -596,8 +646,9 @@ public:
 	void OnUpdate() override;
 
 	bool GetStateSnapshot(SState &State) const;
-	// 读取网易云私有 v5 快照；不会把其字段合并到标准 SMTC 状态。
-	bool GetNeteaseSnapshot(QmNeteaseHook::SSnapshotV5 &Snapshot) const;
+	// 仅限主线程当前回调内借用，不跨 OnUpdate 或关停。封面句柄仍通过 GetStateSnapshot 校验。
+	const SPlayback *Playback() const;
+	const QmNeteaseHook::SSnapshotV5 *NeteaseSnapshot() const { return m_HasNeteaseSnapshot ? &m_NeteaseSnapshot : nullptr; }
 	int NeteaseSnapshotAgeSeconds() const;
 	void Previous() noexcept;
 	void PlayPause() noexcept;
@@ -607,6 +658,7 @@ public:
 private:
 	void SubmitCommand(CQmMediaCommandQueue::ECommand Command) noexcept;
 	bool SyncNeteaseHookConfiguration() noexcept;
+	void UpdateNeteaseHook(bool TrackPerf);
 	bool m_Initialized = false;
 	CQmMediaRetryClock m_HookRetry;
 

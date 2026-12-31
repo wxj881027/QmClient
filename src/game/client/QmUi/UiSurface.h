@@ -151,6 +151,9 @@ inline std::array<vec2, ROUNDED_SURFACE_OUTLINE_POINTS> ResolveRoundedSurfaceOut
 	std::array<vec2, ROUNDED_SURFACE_OUTLINE_POINTS> aOutline{};
 	const float aScales[] = {Plan.m_CornerRadiusScale.x, Plan.m_CornerRadiusScale.y, Plan.m_CornerRadiusScale.z, Plan.m_CornerRadiusScale.w};
 	const int aCornerFlags[] = {IGraphics::CORNER_TL, IGraphics::CORNER_TR, IGraphics::CORNER_BR, IGraphics::CORNER_BL};
+	// 同一条轮廓的曲线和段数固定，只有生效强度变化时才需要重新采样方向。
+	std::array<vec2, ROUNDED_SURFACE_CORNER_SEGMENTS + 1> aDirections;
+	float SampledAmount = -1.0f;
 	for(int Corner = 0; Corner < 4; ++Corner)
 	{
 		const bool Right = Corner == 1 || Corner == 2;
@@ -162,13 +165,23 @@ inline std::array<vec2, ROUNDED_SURFACE_OUTLINE_POINTS> ResolveRoundedSurfaceOut
 		const float Radius = Corners & aCornerFlags[Corner] ? Shape.m_Radius : 0.0f;
 		const vec2 Center(Plan.m_Rect.x + (Right ? Plan.m_Rect.w - Radius : Radius),
 			Plan.m_Rect.y + (Bottom ? Plan.m_Rect.h - Radius : Radius));
+		if(Radius == 0.0f)
+		{
+			std::fill_n(aOutline.begin() + Corner * (ROUNDED_SURFACE_CORNER_SEGMENTS + 1), aDirections.size(), Center);
+			continue;
+		}
+		if(Shape.m_Amount != SampledAmount)
+		{
+			for(int i = 0; i <= ROUNDED_SURFACE_CORNER_SEGMENTS; ++i)
+				RoundedCornerCurveDirection(Curve, Shape.m_Amount, i, ROUNDED_SURFACE_CORNER_SEGMENTS, aDirections[i].x, aDirections[i].y);
+			SampledAmount = Shape.m_Amount;
+		}
 		for(int i = 0; i <= ROUNDED_SURFACE_CORNER_SEGMENTS; ++i)
 		{
-			float X = 0.0f;
-			float Y = 0.0f;
 			// 采样器按「上边切点 → 侧边切点」参数化；两侧角在顺时针轮廓里要反向取点。
 			const int Sample = Corner == 0 || Corner == 2 ? ROUNDED_SURFACE_CORNER_SEGMENTS - i : i;
-			RoundedCornerCurveDirection(Curve, Shape.m_Amount, Sample, ROUNDED_SURFACE_CORNER_SEGMENTS, X, Y);
+			const float X = aDirections[Sample].x;
+			const float Y = aDirections[Sample].y;
 			const vec2 Direction = Corner == 0 ? vec2(-Y, -X) : Corner == 1 ? vec2(Y, -X) :
 								    Corner == 2         ? vec2(Y, X) :
 											  vec2(-Y, X);
@@ -190,7 +203,7 @@ inline std::array<IGraphics::CFreeformItem, ROUNDED_SURFACE_OUTLINE_POINTS> Reso
 	InnerPlan.m_Rect.w = std::max(0.0f, Plan.m_Rect.w - 2.0f * Plan.m_BorderWidth);
 	InnerPlan.m_Rect.h = std::max(0.0f, Plan.m_Rect.h - 2.0f * Plan.m_BorderWidth);
 	InnerPlan.m_CornerRadiusOffset -= Plan.m_BorderWidth;
-	const auto aInner = ResolveRoundedSurfaceOutline(InnerPlan, Corners, Curve, Smoothing, Seam);
+	const auto aInner = Plan.m_BorderWidth == 0.0f ? aOuter : ResolveRoundedSurfaceOutline(InnerPlan, Corners, Curve, Smoothing, Seam);
 	std::array<IGraphics::CFreeformItem, ROUNDED_SURFACE_OUTLINE_POINTS> aMesh;
 	for(size_t i = 0; i < aMesh.size(); ++i)
 	{

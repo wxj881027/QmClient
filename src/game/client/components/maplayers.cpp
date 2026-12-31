@@ -28,16 +28,9 @@ namespace
 
 }
 
-CMapLayers::CMapLayers(ERenderType Type, bool OnlineOnly)
+CMapLayers::CMapLayers(ERenderType Type, bool OnlineOnly) :
+	m_Type(Type), m_OnlineOnly(OnlineOnly)
 {
-	m_Type = Type;
-	m_OnlineOnly = OnlineOnly;
-
-	// static parameters for ingame rendering
-	m_Params.m_RenderType = m_Type;
-	m_Params.m_RenderInvalidTiles = false;
-	m_Params.m_RenderTileBorder = true;
-	m_Params.m_PreviewOnly = false;
 }
 
 void CMapLayers::OnInit()
@@ -45,6 +38,7 @@ void CMapLayers::OnInit()
 	m_pLayers = Layers();
 	m_pImages = &GameClient()->m_MapImages;
 	m_MapRenderer.Clear();
+	m_EnvEvaluator = {};
 	m_MapLoaded = false;
 	m_MapLoadInProgress = false;
 }
@@ -108,6 +102,26 @@ void CMapLayers::OnStateChange(int NewState, int OldState)
 	}
 }
 
+CRenderLayerParams CMapLayers::ViewParams(const vec2 &Center, float Zoom, ERenderType RenderType, int Overlay) const
+{
+	CRenderLayerParams Params{};
+	Params.m_RenderType = RenderType;
+	Params.m_RenderTileBorder = true;
+	Params.m_EntityOverlayVal = m_PreviewOnly ? 0 : Overlay;
+	Params.m_EntityTime = m_PreviewOnly ? 0.0f : QmEntityRenderTimeSeconds(Client());
+	Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : Center;
+	Params.m_Center = Center;
+	Params.m_Zoom = Zoom;
+	Params.m_RenderText = !m_PreviewOnly && g_Config.m_ClTextEntities;
+	Params.m_DebugRenderGroupClips = !m_PreviewOnly && g_Config.m_DbgRenderGroupClips;
+	Params.m_DebugRenderQuadClips = !m_PreviewOnly && g_Config.m_DbgRenderQuadClips;
+	Params.m_DebugRenderClusterClips = !m_PreviewOnly && g_Config.m_DbgRenderClusterClips;
+	Params.m_DebugRenderTileClips = !m_PreviewOnly && g_Config.m_DbgRenderTileClips;
+	Params.m_PreviewOnly = m_PreviewOnly;
+	Params.m_EnvelopeTime = m_EnvEvaluator.OnlineSampleTime();
+	return Params;
+}
+
 void CMapLayers::OnRender()
 {
 	if(m_OnlineOnly && Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
@@ -115,28 +129,17 @@ void CMapLayers::OnRender()
 	if(!AdvanceMapLoad())
 		return;
 
-	// dynamic parameters for ingame rendering
-	m_Params.m_EntityOverlayVal = m_PreviewOnly ? 0 : (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
-	m_Params.m_EntityTime = m_PreviewOnly ? 0.0f : QmEntityRenderTimeSeconds(Client());
-	m_Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : GetCurCamera()->m_Center;
-	m_Params.m_Center = GetCurCamera()->m_Center;
-	m_Params.m_Zoom = GetCurCamera()->m_Zoom;
-	m_Params.m_RenderText = m_PreviewOnly ? false : g_Config.m_ClTextEntities;
-	m_Params.m_DebugRenderGroupClips = !m_PreviewOnly && g_Config.m_DbgRenderGroupClips;
-	m_Params.m_DebugRenderQuadClips = !m_PreviewOnly && g_Config.m_DbgRenderQuadClips;
-	m_Params.m_DebugRenderClusterClips = !m_PreviewOnly && g_Config.m_DbgRenderClusterClips;
-	m_Params.m_DebugRenderTileClips = !m_PreviewOnly && g_Config.m_DbgRenderTileClips;
-	m_Params.m_PreviewOnly = m_PreviewOnly;
-
+	const auto *pCamera = GetCurCamera();
+	const auto Params = ViewParams(pCamera->m_Center, pCamera->m_Zoom, m_Type, m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
 	if(this == &GameClient()->m_MapLayersBackground)
 	{
 		if(const auto Link = GameClient()->m_QmDummyDistanceLink.CurrentLink(*GameClient()))
 		{
-			m_MapRenderer.Render(m_Params, [&] { qm_dummy_link::Draw(*Graphics(), *Link); });
+			m_MapRenderer.Render(Params, [&] { qm_dummy_link::Draw(*Graphics(), *Link); });
 			return;
 		}
 	}
-	m_MapRenderer.Render(m_Params);
+	m_MapRenderer.Render(Params);
 }
 
 bool CMapLayers::AdvanceMapLoad(int MaxLayers, CMapLoadTask::TClock::time_point Deadline)
@@ -186,6 +189,7 @@ bool CMapLayers::AdvanceMapLoad(int MaxLayers, CMapLoadTask::TClock::time_point 
 void CMapLayers::UnloadMap()
 {
 	m_MapRenderer.Clear();
+	m_EnvEvaluator = {};
 	m_MapLoaded = false;
 	m_MapLoadInProgress = false;
 }
@@ -211,23 +215,8 @@ void CMapLayers::RenderWithCamera(const vec2 &Center, float Zoom, std::optional<
 	if(!m_MapLoaded)
 		return;
 
-	const int PreviousType = m_Params.m_RenderType;
-	m_Params.m_RenderType = RenderType.value_or(m_Type);
-	const int OverlayVal = m_EntityOverlayValOverride >= 0 ? m_EntityOverlayValOverride : (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
-	m_Params.m_EntityOverlayVal = m_PreviewOnly ? 0 : OverlayVal;
-	m_Params.m_EntityTime = m_PreviewOnly ? 0.0f : QmEntityRenderTimeSeconds(Client());
-	m_Params.m_EntityLocalPos = GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_LocalCharacterPos : Center;
-	m_Params.m_Center = Center;
-	m_Params.m_Zoom = Zoom;
-	m_Params.m_RenderText = m_PreviewOnly ? false : g_Config.m_ClTextEntities;
-	m_Params.m_DebugRenderGroupClips = !m_PreviewOnly && g_Config.m_DbgRenderGroupClips;
-	m_Params.m_DebugRenderQuadClips = !m_PreviewOnly && g_Config.m_DbgRenderQuadClips;
-	m_Params.m_DebugRenderClusterClips = !m_PreviewOnly && g_Config.m_DbgRenderClusterClips;
-	m_Params.m_DebugRenderTileClips = !m_PreviewOnly && g_Config.m_DbgRenderTileClips;
-	m_Params.m_PreviewOnly = m_PreviewOnly;
-
-	m_MapRenderer.Render(m_Params);
-	m_Params.m_RenderType = PreviousType;
+	const int Overlay = m_EntityOverlayValOverride >= 0 ? m_EntityOverlayValOverride : (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
+	m_MapRenderer.Render(ViewParams(Center, Zoom, RenderType.value_or(m_Type), Overlay));
 }
 
 void CMapLayers::SwapState(CMapLayers &Other)
@@ -238,7 +227,6 @@ void CMapLayers::SwapState(CMapLayers &Other)
 	swap(m_Type, Other.m_Type);
 	swap(m_OnlineOnly, Other.m_OnlineOnly);
 	swap(m_PreviewOnly, Other.m_PreviewOnly);
-	swap(m_Params, Other.m_Params);
 	swap(m_MapRenderer, Other.m_MapRenderer);
 	swap(m_EnvEvaluator, Other.m_EnvEvaluator);
 	// 求值器按值交换后地址不变，共享管理器必须指向接收该地图状态的组件。

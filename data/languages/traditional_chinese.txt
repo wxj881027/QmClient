@@ -2274,7 +2274,7 @@ Capture current as identity
 == 從目前 Tee 擷取身份
 
 Capture motion and presentation timestamps in memory until exit
-== 在記憶體中記錄運動與呈現時間戳直到結束
+== 在記憶體中記錄移動和畫面呈現的時間戳，直到退出用戶端
 
 Capture queue
 == 擷取佇列
@@ -5107,6 +5107,9 @@ Duration in seconds to mute a player for spam triggering. 0 = off
 
 Duration of smooth zoom animation in game (ms) (0 = off)
 == 遊戲中平滑縮放動畫的時間（毫秒）（0 表示關閉）
+
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
+== 連線並開啟預測時，保留短按操作，讓鉤子和相關玩家的動作同步。QPI 會自動調整畫面提前量，忽略快速輸入的預測量設定。
 
 Dynamic Camera
 == 動態視野
@@ -11987,6 +11990,9 @@ Points lookup failed · You can still follow
 Points unavailable
 == 積分暫不可用
 
+Populate the isolated test client with colored smoke particles
+== 在隔離測試用戶端中新增彩色煙霧粒子
+
 Popup animation
 == 彈出動畫
 
@@ -12202,6 +12208,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == 按 F2 登入管理後，輸入：change_map 地圖名
+
+Press or release hook in the loopback pair flight test
+== 在本機雙人錘飛測試中按下或放開鉤子
 
 Press your kill key %d times quickly to confirm
 == 快速連按自殺鍵 %d 次以確認
@@ -12673,6 +12682,9 @@ QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 == QmUi 顏色動畫插值：0=sRGB 線性 1=OKLAB 感知均勻
+
+QPI (Qm Precision Input)
+== QPI 精準輸入
 
 QQ group: 1076765929 (click to copy)
 == QQ 群：1076765929（點擊複製）
@@ -18239,8 +18251,8 @@ Total points
 Total: %d save(s)
 == 總計：%d 個存檔
 
-Trace movement and cursor input to the first affected present
-== 追蹤移動與游標輸入至首個受影響的呈現
+Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)
+== 追蹤從輸入到畫面呈現的時間（1），啟動時設為 2 還會擷取 Vulkan GPU 時間戳記
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 測量：強制單執行緒錄製命令以確保 trace 完整性

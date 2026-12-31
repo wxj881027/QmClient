@@ -52,11 +52,40 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 using namespace FontIcons;
 
 namespace
 {
+	// 析构和异常回滚不能再次抛出。设备删除指令无法提交时把完整所有权交给帧末重试。
+	void ReleaseUiTextContainer(ITextRender &TextRender, STextContainerIndex &Index) noexcept
+	{
+		try
+		{
+			TextRender.DeleteTextContainer(Index);
+		}
+		catch(...)
+		{
+			TextRender.ReleaseTemporaryTextContainer(Index);
+		}
+	}
+
+	// 持久控件在发布标签前完成上传，异常时整项作废，避免下帧命中半成品。
+	void CreateUiTextContainer(ITextRender &TextRender, STextContainerIndex &Index, CTextCursor &Cursor, const char *pText, int Length = -1)
+	{
+		try
+		{
+			if(TextRender.CreateTextContainer(Index, &Cursor, pText, Length) && (Cursor.m_Flags & TEXTFLAG_RENDER) != 0)
+				TextRender.PublishTextContainer(Index);
+		}
+		catch(...)
+		{
+			ReleaseUiTextContainer(TextRender, Index);
+			throw;
+		}
+	}
+
 	void MeasureEditBoxText(ITextRender *pTextRender, CLineInput *pLineInput, float FontSize, float LineWidth = -1.0f, float LineSpacing = 0.0f)
 	{
 		// 纯测量只收集字形和尺寸，不运行真实输入框的选区、光标及 IME 生命周期。
@@ -254,6 +283,11 @@ void CUIElement::SUIElementRect::Reset()
 	m_FontSize = -1.0f;
 	m_TextAlign = -1;
 	m_LabelMaxWidth = -2.0f;
+	m_MinimumFontSize = -1.0f;
+	m_FontSizeStep = -1.0f;
+	m_EnableWidthCheck = false;
+	m_LabelLength = -1;
+	m_pReadCursor.reset();
 	m_LabelFlags = -1;
 	m_LineCount = 0;
 	m_BiggestCharacterHeight = 0.0f;
@@ -340,6 +374,7 @@ void CUi::Init(IKernel *pKernel)
 	m_pClient = pKernel->RequestInterface<IClient>();
 	m_pGraphics = pKernel->RequestInterface<IGraphics>();
 	m_pOptionalBackdrop = dynamic_cast<IOptionalBackdrop *>(m_pGraphics);
+	m_BackdropFrame = {};
 	m_pInput = pKernel->RequestInterface<IInput>();
 	m_pTextRender = pKernel->RequestInterface<ITextRender>();
 	m_LatchedMouseButtons = 0;
@@ -411,6 +446,12 @@ void CUi::OnShutdown()
 {
 	if(m_TooltipsInitialized)
 		m_Tooltips.OnShutdown();
+	if(m_BackgroundLayerActive && m_pGraphics && m_BackgroundLayer.Get(*m_pGraphics).IsValid())
+		m_pGraphics->EndRenderTarget();
+	m_BackgroundLayerActive = false;
+	DestroyGaussianBlurTargets();
+	DestroyBackgroundLayerTarget();
+	m_BackdropFrame = {};
 	if(m_pGraphics == nullptr || m_pTextRender == nullptr)
 		return;
 	OnElementsReset();
@@ -450,15 +491,17 @@ void CUi::ResetUIElement(CUIElement &UIElement) const
 	for(CUIElement::SUIElementRect &Rect : UIElement.m_vUIRects)
 	{
 		Graphics()->DeleteQuadContainer(Rect.m_UIRectQuadContainer);
-		TextRender()->DeleteTextContainer(Rect.m_UITextContainer);
+		ReleaseUiTextContainer(*TextRender(), Rect.m_UITextContainer);
 		Rect.Reset();
 	}
 }
 
 void CUi::OnElementsReset()
 {
-	for(auto &Label : m_vQmCachedIconLabels)
-		TextRender()->DeleteTextContainer(Label.m_Container);
+	for(auto &Bucket : m_vQmCachedIconLabels)
+		for(auto &pLabel : Bucket)
+			if(pLabel)
+				ReleaseUiTextContainer(*TextRender(), pLabel->m_Container);
 	m_vQmCachedIconLabels.clear();
 	for(CUIElement *pEl : m_vpUIElements)
 	{
@@ -482,24 +525,17 @@ void CUi::OnWindowResize()
 	CancelTouchInput();
 	DestroyGaussianBlurTargets();
 	DestroyBackgroundLayerTarget();
+	m_BackdropFrame = {};
 	OnElementsReset();
 }
 
 void CUi::DestroyBackgroundLayerTarget()
 {
-	if(m_BackgroundLayerActive)
+	if(m_BackgroundLayerActive && m_pGraphics && m_BackgroundLayer.Get(*m_pGraphics).IsValid())
 		return;
-	if(m_pGraphics == nullptr)
-	{
-		m_BackgroundLayerTarget.Invalidate();
-	}
-	else if(m_BackgroundLayerTarget.IsValid())
-	{
-		Graphics()->DestroyRenderTarget(&m_BackgroundLayerTarget);
-	}
-	m_BackgroundLayerWidth = 0;
-	m_BackgroundLayerHeight = 0;
-	m_BackgroundLayerSamples = 0;
+	m_BackgroundLayerActive = false;
+	m_BackdropFrame.m_LayerReady = false;
+	m_BackgroundLayer.Release(m_pGraphics);
 }
 
 bool CUi::BeginBackgroundLayer(ColorRGBA ClearColor)
@@ -507,13 +543,19 @@ bool CUi::BeginBackgroundLayer(ColorRGBA ClearColor)
 	if(m_BackgroundLayerActive)
 	{
 		// 上一帧异常路径未结束离屏层：先收口，避免第二帧嵌套 Begin 被后端忽略。
-		Graphics()->EndRenderTarget();
+		if(m_BackgroundLayer.Get(*Graphics()).IsValid())
+			Graphics()->EndRenderTarget();
 		m_BackgroundLayerActive = false;
 	}
+	if(!CanRecordBackdrop())
+		return false;
+	m_BackdropFrame.m_LayerReady = false;
 	if(Graphics()->IsBackbufferCaptureSupported())
 	{
 		// 交换链捕获会在背景边界处冻结完整背景；离屏层在部分多采样驱动上
 		// resolve 后内容不完整，先优先走捕获路径，离屏层仅作不支持捕获时的回退。
+		if(m_BackgroundLayer.Allocated())
+			DestroyBackgroundLayerTarget();
 		return false;
 	}
 	if(!g_Config.m_QmGaussianBlur || !Graphics()->IsRenderTargetSupported() || !Graphics()->IsRenderTargetGaussianBlurSupported() || !Graphics()->IsMultisampleRenderTargetSupported())
@@ -531,22 +573,13 @@ bool CUi::BeginBackgroundLayer(ColorRGBA ClearColor)
 		return false;
 	}
 
-	if(Width != m_BackgroundLayerWidth || Height != m_BackgroundLayerHeight || Samples != m_BackgroundLayerSamples || !m_BackgroundLayerTarget.IsValid())
-	{
-		DestroyBackgroundLayerTarget();
-		m_BackgroundLayerTarget = Graphics()->CreateRenderTarget(Width, Height, Samples);
-		if(!m_BackgroundLayerTarget.IsValid())
-			return false;
-		m_BackgroundLayerWidth = Width;
-		m_BackgroundLayerHeight = Height;
-		m_BackgroundLayerSamples = Samples;
-	}
-
-	if(!Graphics()->BeginRenderTarget(m_BackgroundLayerTarget, ColorRGBA(ClearColor.r, ClearColor.g, ClearColor.b, 1.0f)))
+	const auto Layer = m_BackgroundLayer.Ensure(*Graphics(), ivec2(Width, Height), Samples);
+	if(!Layer.IsValid() || !Graphics()->BeginRenderTarget(Layer, ColorRGBA(ClearColor.r, ClearColor.g, ClearColor.b, 1.0f)))
 	{
 		DestroyBackgroundLayerTarget();
 		return false;
 	}
+	ResetBackdropFrame();
 	m_BackgroundLayerActive = true;
 	return true;
 }
@@ -555,10 +588,12 @@ void CUi::EndBackgroundLayer()
 {
 	if(!m_BackgroundLayerActive)
 		return;
-	Graphics()->EndRenderTarget();
 	m_BackgroundLayerActive = false;
-	if(!m_BackgroundLayerTarget.IsValid())
+	const auto Layer = m_BackgroundLayer.Get(*Graphics());
+	if(!Layer.IsValid())
 		return;
+	Graphics()->EndRenderTarget();
+	m_BackdropFrame.m_LayerReady = BackdropFrameCurrent();
 
 	// EndRenderTarget 会恢复进入背景层前的裁剪状态；上一帧 UI 可能留下窄裁剪区，
 	// 若不清除，全屏背景合成只会画在该区域，表现为背景图只剩左侧一条。
@@ -574,52 +609,77 @@ void CUi::EndBackgroundLayer()
 	Params.m_W = (float)Width;
 	Params.m_H = (float)Height;
 	Params.m_Opaque = true;
-	Graphics()->DrawRenderTarget(m_BackgroundLayerTarget, Params);
+	Graphics()->DrawRenderTarget(Layer, Params);
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 }
 
-void CUi::BeginBackgroundFrame(bool AllowUnusedBackdrop)
+bool CUi::BackdropFrameCurrent() const
 {
-	const uint64_t Frame = Client()->PerfFrame();
-	if(m_BackgroundFrame == Frame)
+	return m_pClient && m_BackdropFrame.m_ClientFrame == m_pClient->PerfFrame() &&
+	       (!m_pOptionalBackdrop || m_BackdropFrame.m_SwapCount == m_pOptionalBackdrop->BackdropSwapCount());
+}
+
+void CUi::ResetBackdropFrame()
+{
+	m_BackdropFrame = {};
+	m_BackdropFrame.m_ClientFrame = m_pClient->PerfFrame();
+	if(m_pOptionalBackdrop)
+		m_BackdropFrame.m_SwapCount = m_pOptionalBackdrop->BackdropSwapCount();
+}
+
+bool CUi::CanRecordBackdrop() const
+{
+	return m_pClient && m_pGraphics && !m_BackgroundLayerActive && (!m_pOptionalBackdrop || m_pOptionalBackdrop->BackdropTargetPass() == 0);
+}
+
+void CUi::BeginLoadingBackgroundFrame()
+{
+	// 加载背景已经画到交换链。重入时既不能复用上一层的边界，也不能把尚未结束的目标当作来源。
+	if(!CanRecordBackdrop())
 		return;
-	// 背景层仍处于活动状态时不能降采样（会嵌套 BeginRenderTarget）；
-	// 正常调用顺序保证先 EndBackgroundLayer。
-	if(m_BackgroundLayerActive)
+	m_BackdropFrame.m_Boundary = false;
+	m_BackdropFrame.m_LayerReady = false;
+	BeginBackgroundFrame();
+}
+
+void CUi::BeginBackgroundFrame()
+{
+	if(!m_pClient || !m_pGraphics || m_BackgroundLayerActive || BackgroundFrameBegun())
 		return;
-	m_BackgroundFrame = Frame;
-	m_BackgroundBlurFrame = 0;
-	m_GaussianBlurPrepared = false;
-	m_GaussianBlurPreparedFrame = 0;
-	m_GaussianBlurSourceTarget.Invalidate();
-	m_GaussianBlurFailedFrame = 0;
+	const auto Pass = m_pOptionalBackdrop ? m_pOptionalBackdrop->BackdropTargetPass() : 0;
+	if(Pass)
+	{
+		// 离屏场景已画过的菜单背景不能再画一次。只在当前通道记住分界，退出后仍可冻结真正的交换链。
+		if(!BackdropFrameCurrent())
+			ResetBackdropFrame();
+		m_BackdropFrame.m_NestedPass = Pass;
+		return;
+	}
+	const bool LayerReady = BackdropFrameCurrent() && m_BackdropFrame.m_LayerReady && m_BackgroundLayer.Get(*Graphics()).IsValid();
+	ResetBackdropFrame();
+	m_BackdropFrame.m_Boundary = true;
+	m_BackdropFrame.m_LayerReady = LayerReady;
 	if(!g_Config.m_QmGaussianBlur)
 	{
-		m_BackgroundBlurFrame = Frame;
+		m_BackdropFrame.m_BackgroundRequested = true;
 		DestroyBackgroundLayerTarget();
 		return;
 	}
-	// 离屏背景层已经冻结了本帧背景，模糊可延迟到第一个消费者出现时再做；
-	// 没有离屏层（FSAA 关闭/后端不支持）才必须在此刻、文字之前捕获交换链。
-	if(m_BackgroundLayerTarget.IsValid())
-		return;
-	if(AllowUnusedBackdrop && m_pOptionalBackdrop)
-		m_pOptionalBackdrop->BeginBackdropCommands();
-	PrepareGaussianBlur();
-	if(AllowUnusedBackdrop && m_pOptionalBackdrop)
-		m_pOptionalBackdrop->EndBackdropCommands();
+	// 交换链要在文字之前捕获。离屏层已冻结，只在实际采样时生成模糊。
+	if(!LayerReady)
+		PrepareGaussianBlur(false);
 }
 
 bool CUi::BackgroundFrameBegun() const
 {
-	return Client() != nullptr && m_BackgroundFrame == Client()->PerfFrame();
+	return BackdropFrameCurrent() && (m_BackdropFrame.m_Boundary ||
+						 (m_BackdropFrame.m_NestedPass && m_pOptionalBackdrop && m_BackdropFrame.m_NestedPass == m_pOptionalBackdrop->BackdropTargetPass()));
 }
 
 void CUi::BeginGaussianBlurScope(float Alpha)
 {
 	m_vGaussianBlurScopeAlphas.push_back(std::clamp(Alpha, 0.0f, 1.0f));
-	const bool HasTemporaryTarget = std::any_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.end(), [](const auto &Target) { return Target.IsValid(); });
-	if(!g_Config.m_QmGaussianBlur && (m_GaussianBlurCapture.IsValid() || m_GaussianBlurSource.IsValid() || HasTemporaryTarget || m_GaussianBlurTarget.IsValid()))
+	if(!g_Config.m_QmGaussianBlur && m_Backdrop.Allocated())
 		DestroyGaussianBlurTargets();
 	if(!g_Config.m_QmGaussianBlur)
 		DestroyBackgroundLayerTarget();
@@ -641,121 +701,51 @@ void CUi::EndGaussianBlurSuppression()
 
 void CUi::DestroyGaussianBlurTargets()
 {
-	m_GaussianBlurPrepared = false;
-	m_GaussianBlurSourceTarget.Invalidate();
-	if(m_pGraphics == nullptr)
-		return;
-	Graphics()->DestroyRenderTarget(&m_GaussianBlurCapture);
-	Graphics()->DestroyRenderTarget(&m_GaussianBlurSource);
-	for(auto &Target : m_aGaussianBlurTemporary)
-		Graphics()->DestroyRenderTarget(&Target);
-	Graphics()->DestroyRenderTarget(&m_GaussianBlurTarget);
-	m_GaussianBlurWidth = 0;
-	m_GaussianBlurHeight = 0;
-	m_GaussianBlurCaptureWidth = 0;
-	m_GaussianBlurCaptureHeight = 0;
-	m_GaussianBlurTargetWidth = 0;
-	m_GaussianBlurTargetHeight = 0;
-	m_GaussianBlurMode = -1;
-	m_GaussianBlurLevels = 0;
+	m_BackdropFrame.m_Prepared = false;
+	m_BackdropFrame.m_ExplicitSource.Invalidate();
+	if(m_pGraphics)
+		m_Backdrop.Release(*m_pGraphics);
 }
 
-// 四分之一分辨率下，高斯核半径 4 个纹素对应 16 个屏幕像素，标准差对应 8 个屏幕像素。
-static constexpr IGraphics::SGaussianBlurParams UiBackdropBlurParams(IGraphics::EBlurMode Mode, int Levels)
+bool CUi::ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSource)
 {
-	return {4, 2.0f, Mode, Levels};
+	const int Width = Graphics()->ScreenWidth();
+	const int Height = Graphics()->ScreenHeight();
+	const auto Params = CBackdropGraph::Parameters(g_Config.m_QmBlurMode, g_Config.m_QmBlurLevels, ExplicitSource);
+	const ivec2 Capture(UiGaussianBlurCaptureDimension(Width), UiGaussianBlurCaptureDimension(Height));
+	const ivec2 Source(UiGaussianBlurTargetDimension(Width), UiGaussianBlurTargetDimension(Height));
+	const ivec2 Destination = UiBlurDestinationSize(Width, Height, Params.m_Mode);
+
+	m_BackdropFrame.m_Prepared = false;
+	m_BackdropFrame.m_ExplicitSource.Invalidate();
+	if(!m_Backdrop.Execute(*Graphics(), Input, Capture, Source, Destination, Params, m_pOptionalBackdrop, [this] { FlushQuadBatch(); }))
+	{
+		m_BackdropFrame.m_Failed = true;
+		return false;
+	}
+	m_BackdropFrame.m_Prepared = true;
+	m_BackdropFrame.m_ScreenSize = ivec2(Width, Height);
+	if(ExplicitSource)
+		m_BackdropFrame.m_ExplicitSource = Input;
+	return true;
 }
 
 bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget)
 {
-	const uint64_t PerfFrame = Client()->PerfFrame();
 	if(!g_Config.m_QmGaussianBlur || m_GaussianBlurSuppressionDepth > 0 || !SourceTarget.IsValid())
 		return false;
-	if(m_pGraphics == nullptr || !Graphics()->IsRenderTargetGaussianBlurSupported())
+	if(!m_pGraphics || !Graphics()->IsRenderTargetGaussianBlurSupported())
 		return false;
-	if(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.Id() == SourceTarget.Id())
+	if(m_BackdropFrame.m_ExplicitSource == SourceTarget && Graphics()->IsRenderTargetHandleAllocated(SourceTarget) && GaussianBlurTargetReady())
 		return true;
-	if(m_GaussianBlurFailedFrame == PerfFrame)
+	if(!CanRecordBackdrop())
+		return false;
+	if(!BackdropFrameCurrent())
+		ResetBackdropFrame();
+	if(m_BackdropFrame.m_Failed)
 		return false;
 
-	const int BlurWidth = UiGaussianBlurTargetDimension(Graphics()->ScreenWidth());
-	const int BlurHeight = UiGaussianBlurTargetDimension(Graphics()->ScreenHeight());
-	const int CaptureWidth = UiGaussianBlurCaptureDimension(Graphics()->ScreenWidth());
-	const int CaptureHeight = UiGaussianBlurCaptureDimension(Graphics()->ScreenHeight());
-	const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, 2);
-	const int BlurLevels = std::clamp(g_Config.m_QmBlurLevels, IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
-	if(BlurWidth <= 0 || BlurHeight <= 0 || CaptureWidth <= 0 || CaptureHeight <= 0)
-		return false;
-	const bool DualKawase = BlurMode == static_cast<int>(IGraphics::EBlurMode::DUAL);
-	const int TemporaryCount = DualKawase ? BlurLevels : 1;
-	const bool TemporaryTargetsValid = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
-	if(BlurWidth != m_GaussianBlurWidth || BlurHeight != m_GaussianBlurHeight ||
-		CaptureWidth != m_GaussianBlurCaptureWidth || CaptureHeight != m_GaussianBlurCaptureHeight ||
-		BlurMode != m_GaussianBlurMode ||
-		BlurLevels != m_GaussianBlurLevels || !m_GaussianBlurCapture.IsValid() || !m_GaussianBlurSource.IsValid() || !TemporaryTargetsValid || !m_GaussianBlurTarget.IsValid())
-	{
-		DestroyGaussianBlurTargets();
-		m_GaussianBlurCapture = Graphics()->CreateRenderTarget(CaptureWidth, CaptureHeight);
-		m_GaussianBlurSource = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
-		for(int Level = 0; Level < TemporaryCount; ++Level)
-		{
-			const int TemporaryWidth = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurWidth, Level) : BlurWidth;
-			const int TemporaryHeight = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurHeight, Level) : BlurHeight;
-			m_aGaussianBlurTemporary[Level] = Graphics()->CreateRenderTarget(TemporaryWidth, TemporaryHeight);
-		}
-		m_GaussianBlurTarget = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
-		const bool CreatedTemporaryTargets = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
-		if(!m_GaussianBlurCapture.IsValid() || !m_GaussianBlurSource.IsValid() || !CreatedTemporaryTargets || !m_GaussianBlurTarget.IsValid())
-		{
-			DestroyGaussianBlurTargets();
-			m_GaussianBlurFailedFrame = PerfFrame;
-			return false;
-		}
-		m_GaussianBlurWidth = BlurWidth;
-		m_GaussianBlurHeight = BlurHeight;
-		m_GaussianBlurCaptureWidth = CaptureWidth;
-		m_GaussianBlurCaptureHeight = CaptureHeight;
-		m_GaussianBlurMode = BlurMode;
-		m_GaussianBlurLevels = BlurLevels;
-	}
-
-	FlushQuadBatch();
-	Graphics()->FlushVertices();
-	// 视口目标已经在离屏渲染完成，先以整像素两倍关系降到半分辨率捕获区，
-	// 再用 Karis 加权降到模糊源，避免四分之一采样漏掉细文字导致闪烁。
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-	if(!Graphics()->BeginRenderTarget(m_GaussianBlurCapture, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-	Graphics()->MapScreen(0.0f, 0.0f, (float)CaptureWidth, (float)CaptureHeight);
-	IGraphics::SRenderTargetDrawParams DownsampleParams;
-	DownsampleParams.m_W = (float)CaptureWidth;
-	DownsampleParams.m_H = (float)CaptureHeight;
-	Graphics()->DrawRenderTarget(SourceTarget, DownsampleParams);
-	Graphics()->EndRenderTarget();
-	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
-	if(!Graphics()->KarisDownsampleRenderTarget(m_GaussianBlurCapture, m_GaussianBlurSource))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-
-	const auto BlurParams = UiBackdropBlurParams(static_cast<IGraphics::EBlurMode>(BlurMode), BlurLevels);
-	if(!Graphics()->GaussianBlurRenderTarget(m_GaussianBlurSource, m_aGaussianBlurTemporary, m_GaussianBlurTarget, BlurParams))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-	m_GaussianBlurPreparedFrame = PerfFrame;
-	m_GaussianBlurPrepared = true;
-	m_GaussianBlurSourceTarget = SourceTarget;
-	return true;
+	return ExecuteBackdrop(SourceTarget, true);
 }
 
 bool CUi::PrepareGaussianBlur()
@@ -769,157 +759,119 @@ bool CUi::RefreshGaussianBlurFromCurrentBackbuffer()
 		m_GaussianBlurSuppressionDepth > 0 || !BackgroundFrameBegun() || m_BackgroundLayerActive)
 		return false;
 
-	const uint64_t PerfFrame = Client()->PerfFrame();
-	if(m_OverlayBlurFrame == PerfFrame || !Graphics()->IsBackbufferCaptureSupported() ||
-		(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.IsValid()))
+	if(m_BackdropFrame.m_OverlayRequested || !Graphics()->IsBackbufferCaptureSupported() ||
+		(m_BackdropFrame.m_ExplicitSource.IsValid() && GaussianBlurTargetReady()))
 		return PrepareGaussianBlur();
-	if(m_GaussianBlurFailedFrame == PerfFrame || !Graphics()->IsRenderTargetGaussianBlurSupported())
+	if(m_BackdropFrame.m_Failed || !Graphics()->IsRenderTargetGaussianBlurSupported() || !CanRecordBackdrop())
 		return false;
 
-	m_OverlayBlurFrame = PerfFrame;
+	m_BackdropFrame.m_OverlayRequested = true;
 	return PrepareGaussianBlur(true);
 }
 
 bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 {
-	const uint64_t PerfFrame = Client()->PerfFrame();
-	// 有显式离屏来源时，后续面板继续复用，避免背景层覆盖已经生成的模糊。
-	if(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.IsValid())
+	if(!BackdropFrameCurrent() || !m_pGraphics)
+		return false;
+	// 已冻结的底图可在其他离屏目标内回贴，但不能在其中开始新的捕获。
+	if(m_BackdropFrame.m_ExplicitSource.IsValid() && GaussianBlurTargetReady())
 		return true;
-	if(!RefreshFromBackbuffer && m_BackgroundBlurFrame == PerfFrame)
-		return g_Config.m_QmGaussianBlur != 0 && m_GaussianBlurPrepared;
+	if(!RefreshFromBackbuffer && m_BackdropFrame.m_BackgroundRequested)
+		return g_Config.m_QmGaussianBlur != 0 && GaussianBlurTargetReady();
 	if(!g_Config.m_QmGaussianBlur)
 	{
-		m_GaussianBlurPrepared = false;
+		m_BackdropFrame.m_Prepared = false;
 		return false;
 	}
-	if(m_BackgroundFrame != PerfFrame || (!m_BackgroundLayerTarget.IsValid() && !Graphics()->IsBackbufferCaptureSupported()))
+	if(!CanRecordBackdrop())
+		return false;
+	const auto Layer = m_BackdropFrame.m_LayerReady ? m_BackgroundLayer.Get(*Graphics()) : IGraphics::CRenderTargetHandle{};
+	if(!m_BackdropFrame.m_Boundary || (!Layer.IsValid() && !Graphics()->IsBackbufferCaptureSupported()))
 	{
-		// 没有背景层也没有帧边界时，宁可不模糊，也不能把已经画出的文字捕获进背板。
-		m_GaussianBlurPrepared = false;
-		const bool HasTemporaryTarget = std::any_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.end(), [](const auto &Target) { return Target.IsValid(); });
-		if(m_GaussianBlurCapture.IsValid() || m_GaussianBlurSource.IsValid() || HasTemporaryTarget || m_GaussianBlurTarget.IsValid())
+		// 没有背景层也没有帧边界时，不能把已经画出的文字捕获进背板。
+		if(m_Backdrop.Allocated())
 			DestroyGaussianBlurTargets();
 		return false;
 	}
+	m_BackdropFrame.m_BackgroundRequested = true;
 	if(!Graphics()->IsRenderTargetGaussianBlurSupported())
 	{
-		m_BackgroundBlurFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		const bool HasTemporaryTarget = std::any_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.end(), [](const auto &Target) { return Target.IsValid(); });
-		if(m_GaussianBlurCapture.IsValid() || m_GaussianBlurSource.IsValid() || HasTemporaryTarget || m_GaussianBlurTarget.IsValid())
+		if(m_Backdrop.Allocated())
 			DestroyGaussianBlurTargets();
 		return false;
 	}
-	m_BackgroundBlurFrame = PerfFrame;
-	// 捕获或模糊在本帧失败后直接回退到普通表面，避免重复提交。
-	if(m_GaussianBlurFailedFrame == PerfFrame)
+	// 同一张画面里只尝试一次，加载时下一次实际交换后允许重试。
+	if(m_BackdropFrame.m_Failed)
 		return false;
-
-	const int BlurWidth = UiGaussianBlurTargetDimension(Graphics()->ScreenWidth());
-	const int BlurHeight = UiGaussianBlurTargetDimension(Graphics()->ScreenHeight());
-	const int CaptureWidth = UiGaussianBlurCaptureDimension(Graphics()->ScreenWidth());
-	const int CaptureHeight = UiGaussianBlurCaptureDimension(Graphics()->ScreenHeight());
-	const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, IGraphics::BLUR_MODE_COUNT - 1);
-	const IGraphics::EBlurMode BlurModeEnum = static_cast<IGraphics::EBlurMode>(BlurMode);
-	const bool DualKawase = IGraphics::UsesDualKawasePyramid(BlurModeEnum);
-	const int BlurLevels = std::clamp(g_Config.m_QmBlurLevels, IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
-	const ivec2 DestinationSize = UiBlurDestinationSize(Graphics()->ScreenWidth(), Graphics()->ScreenHeight(), BlurModeEnum);
-	const int TemporaryCount = DualKawase ? BlurLevels : 1;
-	if(BlurWidth <= 0 || BlurHeight <= 0 || CaptureWidth <= 0 || CaptureHeight <= 0 || DestinationSize.x <= 0 || DestinationSize.y <= 0)
-	{
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-
-	const bool TemporaryTargetsValid = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
-	if(BlurWidth != m_GaussianBlurWidth || BlurHeight != m_GaussianBlurHeight ||
-		CaptureWidth != m_GaussianBlurCaptureWidth || CaptureHeight != m_GaussianBlurCaptureHeight ||
-		DestinationSize.x != m_GaussianBlurTargetWidth || DestinationSize.y != m_GaussianBlurTargetHeight ||
-		BlurMode != m_GaussianBlurMode || BlurLevels != m_GaussianBlurLevels || !m_GaussianBlurCapture.IsValid() || !m_GaussianBlurSource.IsValid() || !TemporaryTargetsValid || !m_GaussianBlurTarget.IsValid())
-	{
-		DestroyGaussianBlurTargets();
-		m_GaussianBlurCapture = Graphics()->CreateRenderTarget(CaptureWidth, CaptureHeight);
-		m_GaussianBlurSource = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
-		for(int Level = 0; Level < TemporaryCount; ++Level)
-		{
-			const int TemporaryWidth = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurWidth, Level) : BlurWidth;
-			const int TemporaryHeight = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurHeight, Level) : BlurHeight;
-			m_aGaussianBlurTemporary[Level] = Graphics()->CreateRenderTarget(TemporaryWidth, TemporaryHeight);
-		}
-		m_GaussianBlurTarget = Graphics()->CreateRenderTarget(DestinationSize.x, DestinationSize.y);
-		const bool CreatedTemporaryTargets = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
-		if(!m_GaussianBlurCapture.IsValid() || !m_GaussianBlurSource.IsValid() || !CreatedTemporaryTargets || !m_GaussianBlurTarget.IsValid())
-		{
-			DestroyGaussianBlurTargets();
-			m_GaussianBlurFailedFrame = PerfFrame;
-			return false;
-		}
-		m_GaussianBlurWidth = BlurWidth;
-		m_GaussianBlurHeight = BlurHeight;
-		m_GaussianBlurCaptureWidth = CaptureWidth;
-		m_GaussianBlurCaptureHeight = CaptureHeight;
-		m_GaussianBlurTargetWidth = DestinationSize.x;
-		m_GaussianBlurTargetHeight = DestinationSize.y;
-		m_GaussianBlurMode = BlurMode;
-		m_GaussianBlurLevels = BlurLevels;
-	}
-
-	if(!RefreshFromBackbuffer && m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame)
+	if(!RefreshFromBackbuffer && GaussianBlurTargetReady())
 		return true;
-
-	FlushQuadBatch();
-	Graphics()->FlushVertices();
-	if(!RefreshFromBackbuffer && m_BackgroundLayerTarget.IsValid())
-	{
-		// 背景层已经 resolve 成单采样纹理，先以整像素两倍关系降到半分辨率捕获区，
-		// 再做 Karis 降采样，避免直接跳到四分之一分辨率漏采样。
-		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-		if(!Graphics()->BeginRenderTarget(m_GaussianBlurCapture, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
-		{
-			m_GaussianBlurFailedFrame = PerfFrame;
-			m_GaussianBlurPrepared = false;
-			return false;
-		}
-		Graphics()->MapScreen(0.0f, 0.0f, (float)CaptureWidth, (float)CaptureHeight);
-		IGraphics::SRenderTargetDrawParams DownsampleParams;
-		DownsampleParams.m_W = (float)CaptureWidth;
-		DownsampleParams.m_H = (float)CaptureHeight;
-		Graphics()->DrawRenderTarget(m_BackgroundLayerTarget, DownsampleParams);
-		Graphics()->EndRenderTarget();
-		Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
-	}
-	else if(!Graphics()->CaptureBackbufferToRenderTarget(m_GaussianBlurCapture))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-	if(!Graphics()->KarisDownsampleRenderTarget(m_GaussianBlurCapture, m_GaussianBlurSource))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-
-	const auto BlurParams = UiBackdropBlurParams(BlurModeEnum, BlurLevels);
-	if(!Graphics()->GaussianBlurRenderTarget(m_GaussianBlurSource, m_aGaussianBlurTemporary, m_GaussianBlurTarget, BlurParams))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-	m_GaussianBlurPreparedFrame = PerfFrame;
-	m_GaussianBlurPrepared = true;
-	return true;
+	const auto Input = RefreshFromBackbuffer ? IGraphics::CRenderTargetHandle{} : Layer;
+	return ExecuteBackdrop(Input, false);
 }
 
-IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget() const
+bool CUi::GaussianBlurTargetReady() const
 {
-	if(m_pOptionalBackdrop)
+	return m_BackdropFrame.m_Prepared && BackdropFrameCurrent() && m_pGraphics && m_Backdrop.Output(*m_pGraphics).IsValid();
+}
+
+void CUi::UseBackdropRegion(SBackdropRegion Region, const SBackdropRegion *pHudClip) const
+{
+	const ivec2 Size = m_BackdropFrame.m_ScreenSize;
+	if(!CanRecordBackdrop() || Size != ivec2(m_pGraphics->ScreenWidth(), m_pGraphics->ScreenHeight()))
+	{
 		m_pOptionalBackdrop->UseBackdropCommands();
-	return m_GaussianBlurTarget;
+		return;
+	}
+	if(const auto *pHud = m_pGraphics->HudCapture(); pHud && pHud->Transformed())
+	{
+		// 只有普通面板保证几何和裁剪一起经过 ApplyHudProjection，且 UV 仍对应原屏幕。
+		// 直接读取纹理的材质可以自行改变坐标，不能套用面板的裁剪边界。
+		if(!pHudClip || Size.x <= 0 || Size.y <= 0 || !std::isfinite(pHud->m_Scale) || pHud->m_Scale <= 0.f ||
+			!std::isfinite(pHud->m_Offset.x) || !std::isfinite(pHud->m_Offset.y))
+		{
+			m_pOptionalBackdrop->UseBackdropCommands();
+			return;
+		}
+		// 平移在反投影时抵消。缩放后的裁剪端点按最近像素取整，反推时额外留
+		// 一个目标像素，覆盖端点舍入和多采样边缘。羽化带也受同一裁剪限制。
+		const float Pixel = 1.f / pHud->m_Scale;
+		const float U = Pixel / Size.x;
+		const float V = Pixel / Size.y;
+		Region = {std::max(0.f, pHudClip->m_U0 - U), std::max(0.f, pHudClip->m_V0 - V),
+			std::min(1.f, pHudClip->m_U1 + U), std::min(1.f, pHudClip->m_V1 + V)};
+	}
+	m_pOptionalBackdrop->UseBackdropRegion(Region);
+}
+
+IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget(const vec4 *pScreenUv) const
+{
+	if(!m_BackdropFrame.m_Prepared || !BackdropFrameCurrent() || !m_pGraphics)
+		return {};
+	const auto Target = m_Backdrop.Output(*m_pGraphics);
+	if(!Target.IsValid() || !m_pOptionalBackdrop)
+		return Target;
+
+	// 按传给着色器的实际 UV 登记，不能从未变换的 HUD 布局或当前窗口的逻辑 DPI 反推。
+	// 多采样边缘的片元中心可能落在几何范围外，多留一个物理像素，滤镜还会逐层外扩。
+	const ivec2 Size = m_BackdropFrame.m_ScreenSize;
+	if(pScreenUv && Size.x > 0 && Size.y > 0)
+	{
+		const vec4 Uv = *pScreenUv;
+		const float Right = Uv.x + Uv.z;
+		const float Bottom = Uv.y + Uv.w;
+		if(std::isfinite(Uv.x) && std::isfinite(Uv.y) && std::isfinite(Right) && std::isfinite(Bottom) && Right > Uv.x && Bottom < Uv.y)
+		{
+			const SBackdropRegion Area{std::max(0.f, Uv.x - 1.f / Size.x), std::max(0.f, Bottom - 1.f / Size.y),
+				std::min(1.f, Right + 1.f / Size.x), std::min(1.f, Uv.y + 1.f / Size.y)};
+			if(Area.m_U0 < Area.m_U1 && Area.m_V0 < Area.m_V1)
+			{
+				UseBackdropRegion(Area);
+				return Target;
+			}
+		}
+	}
+	m_pOptionalBackdrop->UseBackdropCommands();
+	return Target;
 }
 
 void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, float Rounding, bool AlignToPixel)
@@ -1087,15 +1039,19 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 		1.0f - (MaskRect.y + MaskRect.h - ScreenY0) / MappedHeight);
 	if(m_pOptionalBackdrop)
 	{
-		// 聊天气泡滑入时可能有一部分在屏外，只有屏内的纹理坐标会被采样。
-		m_pOptionalBackdrop->UseBackdropRegion({std::max(DrawParams.m_U0, 0.0f), std::max(DrawParams.m_V1, 0.0f),
-			std::min(DrawParams.m_U1, 1.0f), std::min(DrawParams.m_V0, 1.0f)});
+		// 只计算面板与实际像素裁剪区的交集。向外取整的边界也覆盖圆角掩码对齐后的最后一列。
+		const float Width = static_cast<float>(Graphics()->ScreenWidth());
+		const float Height = static_cast<float>(Graphics()->ScreenHeight());
+		const SBackdropRegion ClipUv{ClipX0 / Width, 1.f - ClipY1 / Height, ClipX1 / Width, 1.f - ClipY0 / Height};
+		const SBackdropRegion Panel{std::max(DrawParams.m_U0, ClipUv.m_U0), std::max(DrawParams.m_V1, ClipUv.m_V0),
+			std::min(DrawParams.m_U1, ClipUv.m_U1), std::min(DrawParams.m_V0, ClipUv.m_V1)};
+		UseBackdropRegion(Panel, &ClipUv);
 	}
 	// 模糊目标在四分之一分辨率下完成全部 Dual Kawase 中间 pass（中间 pass 不做抖动，否则升采样后
 	// 会出现 2x2 斑点）；只有这里把模糊结果全分辨率合成到 8-bit 帧缓冲时才加静态 IGN 抖动。
 	// Noised 模糊模式（3）自带颗粒，不再重复叠加。
 	DrawParams.m_DitherBand = qm_dither::BlurPassDitherEnabled(true, g_Config.m_QmDitherBanding != 0, g_Config.m_QmBlurMode);
-	Graphics()->DrawRenderTarget(m_GaussianBlurTarget, DrawParams);
+	Graphics()->DrawRenderTarget(m_Backdrop.Output(*Graphics()), DrawParams);
 	if(IsClipped())
 		UpdateClipping();
 	else
@@ -2396,62 +2352,50 @@ static SCursorAndBoundingBox CalcFontSizeCursorHeightAndBoundingBox(ITextRender 
 	const int FlagsWithoutStop = Flags & ~(TEXTFLAG_STOP_AT_END | TEXTFLAG_ELLIPSIS_AT_END);
 	const float MaxTextWidthWithoutStop = Flags == FlagsWithoutStop ? LabelProps.m_MaxWidth : -1.0f;
 
-	float TextBoundingHeight = 0.0f;
-	float TextHeight = 0.0f;
-	int LineCount = 0;
-	STextSizeProperties TextSizeProps{};
-	TextSizeProps.m_pHeight = &TextHeight;
-	TextSizeProps.m_pMaxCharacterHeightInLine = &TextBoundingHeight;
-	TextSizeProps.m_pLineCount = &LineCount;
-
 	const float Minimum = std::max(0.0f, LabelProps.m_MinimumFontSize);
-	Size = std::max(Size, Minimum);
-	const float StartSize = Size;
-
-	// 一次测量：宽度按候选字号算，同时把高度 / 行高 / 行数出参刷新到最新一档。
-	// 测量次数就是这个函数的全部成本，所以绝大多数标签只走下面第一次调用。
-	// 只有真正落在下限时才放开 STOP/ELLIPSIS（判据换成含省略号的真实宽度）；
-	// 二分中间档必须和起点用同一套 flags，否则宽度不再随字号单调。
-	auto Measure = [&](const float Candidate, const bool AtMinimum) {
-		Size = Candidate;
-		if((AtMinimum || !LabelProps.m_EnableWidthCheck) && Flags != FlagsWithoutStop)
-			return pTextRender->TextWidth(Candidate, pText, -1, LabelProps.m_MaxWidth, Flags, TextSizeProps);
-		return pTextRender->TextWidth(Candidate, pText, -1, MaxTextWidthWithoutStop, FlagsWithoutStop, TextSizeProps);
+	const float StartSize = std::max(Size, Minimum);
+	// 下限才按实际截断方式测量。其它候选使用相同的首尾留白和换行规则。
+	const auto Measure = [&](float Candidate, bool AtMinimum) {
+		SCursorAndBoundingBox Bounds{};
+		STextSizeProperties Props{};
+		Props.m_pHeight = &Bounds.m_TextSize.y;
+		Props.m_pMaxCharacterHeightInLine = &Bounds.m_BiggestCharacterHeight;
+		Props.m_pLineCount = &Bounds.m_LineCount;
+		const bool Stop = (AtMinimum || !LabelProps.m_EnableWidthCheck) && Flags != FlagsWithoutStop;
+		Bounds.m_TextSize.x = pTextRender->TextWidth(Candidate, pText, -1, Stop ? LabelProps.m_MaxWidth : MaxTextWidthWithoutStop, Stop ? Flags : FlagsWithoutStop, Props);
+		return Bounds;
 	};
 
-	float TextWidth = Measure(StartSize, StartSize <= Minimum + 0.0001f);
-	// 起始字号已经贴着下限（例如「不缩字号」的元数据行）时没有可行区间，
-	// 直接交给截断/省略号，省掉一次无意义的下限测量。
-	if(LabelProps.m_EnableWidthCheck && StartSize > Minimum + 0.0001f && TextWidth > MaxTextWidth + 0.001f)
+	Size = StartSize;
+	auto Best = Measure(StartSize, StartSize <= Minimum + 0.0001f);
+	if(LabelProps.m_EnableWidthCheck && StartSize > Minimum + 0.0001f && Best.m_TextSize.x > MaxTextWidth + 0.001f)
 	{
-		// 需要缩字号。先探下限：连最下一档也放不下时没有可行解，
-		// 再逐档递减只是白花测量，直接交给调用方的截断 / 省略号。
-		const float MinimumWidth = Measure(Minimum, true);
-		if(MinimumWidth > MaxTextWidth + 0.001f)
+		Size = Minimum;
+		Best = Measure(Minimum, true);
+		if(Best.m_TextSize.x <= MaxTextWidth + 0.001f)
 		{
-			TextWidth = MinimumWidth;
-		}
-		else
-		{
-			// 可行区间 [Minimum, StartSize] 上二分夹逼。档位只当精度用：
-			// 步进 0.5 时字号可以落在半档上，视觉上是连续缩放而不是一格一格跳；
-			// 步进 1 时最后量化回整数档，与历史行为逐值相同。
-			Size = ResolveFittedFontSize(StartSize, Minimum, MaxTextWidth, LabelProps.m_FontSizeStep, [&](const float Candidate) {
-				return Measure(Candidate, false);
+			// 二分中的可行下界只会向上移动。保留该档的所有度量，供末次复核和对齐直接使用。
+			float BestSize = Minimum;
+			Size = ResolveFittedFontSize(StartSize, Minimum, MaxTextWidth, LabelProps.m_FontSizeStep, [&](float Candidate) {
+				if(Candidate == BestSize)
+					return Best.m_TextSize.x;
+				const auto Bounds = Measure(Candidate, false);
+				if(Bounds.m_TextSize.x <= MaxTextWidth + 0.001f)
+				{
+					BestSize = Candidate;
+					Best = Bounds;
+				}
+				return Bounds.m_TextSize.x;
 			});
-			TextWidth = Measure(Size, Size <= Minimum + 0.0001f);
+			if(Size != BestSize)
+				Best = Measure(Size, Size <= Minimum + 0.0001f);
 		}
 	}
 
-	// 测量用的 TextWidth 不带行距，多行标签按调用方的行距补齐总高，
-	// 否则 MC/MR 对齐会按更矮的盒子居中。
-	if(LineCount > 1 && LabelProps.m_LineSpacing > 0.0f)
-		TextHeight += (LineCount - 1) * LabelProps.m_LineSpacing;
-	SCursorAndBoundingBox Res{};
-	Res.m_TextSize = vec2(TextWidth, TextHeight);
-	Res.m_BiggestCharacterHeight = TextBoundingHeight;
-	Res.m_LineCount = LineCount;
-	return Res;
+	// TextWidth 不带行距，多行标签按调用方的行距补齐总高。
+	if(Best.m_LineCount > 1 && LabelProps.m_LineSpacing > 0.0f)
+		Best.m_TextSize.y += (Best.m_LineCount - 1) * LabelProps.m_LineSpacing;
+	return Best;
 }
 
 static int GetFlagsForLabelProperties(const SLabelProperties &LabelProps, const CTextCursor *pReadCursor)
@@ -2502,68 +2446,39 @@ bool CUi::DrawCachedQmIconLabel(const CUIRect &Rect, const char *pText, float Si
 {
 	if(Count <= 0 || !std::isfinite(Size) || Size <= 0.0f)
 		return false;
-	float X0, Y0, X1, Y1;
-	Graphics()->GetScreen(&X0, &Y0, &X1, &Y1);
-	const float PixelScale = Y1 > Y0 ? Graphics()->ScreenHeight() / (Y1 - Y0) : 1.0f;
-	const float PixelScaleX = X1 > X0 ? Graphics()->ScreenWidth() / (X1 - X0) : 1.0f;
 	const int Weight = NormalizeQmIconWeight(g_Config.m_QmUiIconWeight);
-	const EFontPreset Preset = TextRender()->GetFontPreset();
-	const unsigned Flags = TextRender()->GetRenderFlags() & ~TEXT_RENDER_FLAG_ONE_TIME_USE;
-	SQmCachedIconLabel *pLabel = nullptr;
-	for(auto &Label : m_vQmCachedIconLabels)
+	const auto Layout = TextRender()->GetTextContainerLayout();
+	// 每个图标只查同桶的四项。连续字号动画仍限制在 256 项内，淘汰不搬移其它桶。
+	if(m_vQmCachedIconLabels.empty())
+		m_vQmCachedIconLabels.resize(64);
+	const size_t Hash = std::hash<std::string_view>{}(pText) ^ std::hash<float>{}(Size) ^ static_cast<size_t>(Layout.m_FontPreset);
+	auto &Bucket = m_vQmCachedIconLabels[Hash % m_vQmCachedIconLabels.size()];
+	auto It = std::find_if(Bucket.begin(), Bucket.end(), [&](const auto &pEntry) {
+		return pEntry && pEntry->m_FontSize == Size && pEntry->m_Weight == Weight && pEntry->m_Layout == Layout && pEntry->m_Text == pText;
+	});
+	if(It == Bucket.end())
 	{
-		if(Label.m_FontSize == Size && Label.m_PixelScale == PixelScale && Label.m_PixelScaleX == PixelScaleX && Label.m_Weight == Weight && Label.m_Preset == Preset && Label.m_Flags == Flags && Label.m_Text == pText)
-		{
-			pLabel = &Label;
-			break;
-		}
+		It = Bucket.end() - 1;
+		if(!*It)
+			*It = std::make_unique<SQmCachedIconLabel>();
+		else
+			TextRender()->DeleteTextContainer((*It)->m_Container);
+		(*It)->m_Text = pText;
+		(*It)->m_FontSize = Size;
+		(*It)->m_Layout = Layout;
+		(*It)->m_Weight = Weight;
 	}
-	if(pLabel == nullptr)
-	{
-		// 动画连续字号不能让容器无限增长；淘汰时先归还对应 GPU 资源。
-		if(m_vQmCachedIconLabels.size() >= 256)
-		{
-			TextRender()->DeleteTextContainer(m_vQmCachedIconLabels.front().m_Container);
-			m_vQmCachedIconLabels.erase(m_vQmCachedIconLabels.begin());
-		}
-		m_vQmCachedIconLabels.push_back({pText, Size, PixelScale, PixelScaleX, Weight, Preset, Flags, {}, {}, 0.0f});
-		pLabel = &m_vQmCachedIconLabels.back();
-	}
+	std::rotate(Bucket.begin(), It, It + 1);
+	auto *pLabel = Bucket.front().get();
 	if(!pLabel->m_Container.Valid())
 	{
 		CTextCursor Cursor;
 		Cursor.m_FontSize = Size;
-		const ColorRGBA PreviousColor = TextRender()->GetTextColor();
-		const ColorRGBA PreviousOutline = TextRender()->GetTextOutlineColor();
-		const unsigned PreviousFlags = TextRender()->GetRenderFlags();
+		const CUiScopedTextRenderState TextState(*TextRender());
 		TextRender()->TextColor(ColorRGBA(1, 1, 1, 1));
 		TextRender()->TextOutlineColor(ColorRGBA(1, 1, 1, 1));
-		TextRender()->SetRenderFlags(Flags);
-		try
-		{
-			TextRender()->CreateTextContainer(pLabel->m_Container, &Cursor, pText);
-		}
-		catch(...)
-		{
-			// CreateTextContainer 也可能在自动上传阶段失败；失败身份不能留在缓存里。
-			try
-			{
-				TextRender()->DeleteTextContainer(pLabel->m_Container);
-			}
-			catch(...)
-			{
-			}
-			pLabel->m_Container = {};
-			pLabel->m_Size = {};
-			pLabel->m_BiggestCharacterHeight = 0.0f;
-			TextRender()->SetRenderFlags(PreviousFlags);
-			TextRender()->TextColor(PreviousColor);
-			TextRender()->TextOutlineColor(PreviousOutline);
-			throw;
-		}
-		TextRender()->SetRenderFlags(PreviousFlags);
-		TextRender()->TextColor(PreviousColor);
-		TextRender()->TextOutlineColor(PreviousOutline);
+		TextRender()->SetRenderFlags(Layout.m_RenderFlags);
+		CreateUiTextContainer(*TextRender(), pLabel->m_Container, Cursor, pText);
 		pLabel->m_Size = vec2(Cursor.m_LongestLineWidth, Cursor.Height());
 		pLabel->m_BiggestCharacterHeight = Cursor.m_MaxCharacterHeight;
 	}
@@ -2583,15 +2498,7 @@ bool CUi::DrawCachedQmIconLabel(const CUIRect &Rect, const char *pText, float Si
 	}
 	catch(...)
 	{
-		// 绘制中途失败时清掉缓存身份，避免下一帧复用只有半套 GPU 资源的容器。
-		try
-		{
-			TextRender()->DeleteTextContainer(pLabel->m_Container);
-		}
-		catch(...)
-		{
-		}
-		pLabel->m_Container = {};
+		ReleaseUiTextContainer(*TextRender(), pLabel->m_Container);
 		throw;
 	}
 	CQmIconDrawDiagnostics::Record(Count);
@@ -2690,7 +2597,12 @@ void CUi::DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, cons
 
 	RectEl.m_TextAlign = Align;
 	RectEl.m_LabelMaxWidth = LabelProps.m_MaxWidth;
-	RectEl.m_LabelFlags = Flags;
+	RectEl.m_MinimumFontSize = LabelProps.m_MinimumFontSize;
+	RectEl.m_FontSizeStep = LabelProps.m_FontSizeStep;
+	RectEl.m_EnableWidthCheck = LabelProps.m_EnableWidthCheck;
+	RectEl.m_LabelLength = StrLen;
+	RectEl.m_ReadCursorGlyphCount = pReadCursor == nullptr ? -1 : pReadCursor->m_GlyphCount;
+	RectEl.m_pReadCursor = pReadCursor && !pReadCursor->m_pfnColorSampler ? std::make_shared<CTextCursor>(*pReadCursor) : nullptr;
 	RectEl.m_LineCount = TextBounds.m_LineCount;
 	RectEl.m_BiggestCharacterHeight = TextBounds.m_BiggestCharacterHeight;
 	RectEl.m_TextColor = TextRender()->GetTextColor();
@@ -2703,10 +2615,14 @@ void CUi::DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, cons
 	TextRender()->SetRenderFlags(RectEl.m_TextLayout.m_RenderFlags);
 	if(!RectEl.m_TextColorBaked)
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
-	TextRender()->CreateTextContainer(RectEl.m_UITextContainer, &Cursor, pText, StrLen);
+	CreateUiTextContainer(*TextRender(), RectEl.m_UITextContainer, Cursor, pText, StrLen);
+	RectEl.m_LabelFlags = Flags;
+	// 排版过程中会用下一段覆盖已消费的色段，缓存应比较调用者的原始请求。
+	if(LabelProps.m_vColorSplits.size() > 1)
+		Cursor.m_vColorSplits = LabelProps.m_vColorSplits;
 	// 底色只在烘色时参与重建判定（色段没覆盖全文才有字符用它）。
 	RectEl.m_TextColorBakedBase = RectEl.m_TextColorBaked ? RectEl.m_TextColor : ColorRGBA(-1, -1, -1, -1);
-	RectEl.m_Cursor = Cursor;
+	RectEl.m_Cursor = std::move(Cursor);
 }
 
 void CUi::RenderLabelTextContainerAligned(const CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, int Align) const
@@ -2744,24 +2660,29 @@ void CUi::RenderLabelTextContainerAligned(const CUIElement::SUIElementRect &Rect
 	CQmIconDrawDiagnostics::Record(RectEl.m_NumQmIcons);
 }
 
-bool CUi::LabelStreamedNeedsBuild(const CUIElement::SUIElementRect &RectEl, const CUIRect &Rect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor) const
+bool CUi::LabelStreamedNeedsBuild(const CUIElement::SUIElementRect &RectEl, const CUIRect &Rect, const char *pText, float Size, int /*Align*/, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor) const
 {
 	const int Flags = GetFlagsForLabelProperties(LabelProps, pReadCursor);
-	const int ReadCursorGlyphCount = pReadCursor == nullptr ? -1 : pReadCursor->m_GlyphCount;
+	// 容器在局部原点创建，高度和对齐只影响提交位置。仅自动缩字且没有显式行宽时，
+	// 外框宽度才参与字号选择。显式行宽始终参与换行和截断判定。
+	const bool FitToRect = LabelProps.m_EnableWidthCheck && LabelProps.m_MaxWidth == -1.0f;
+	const bool SameCursor = pReadCursor ?
+					!pReadCursor->m_pfnColorSampler && RectEl.m_pReadCursor && *RectEl.m_pReadCursor == *pReadCursor :
+					RectEl.m_ReadCursorGlyphCount == -1;
 	auto Layout = TextRender()->GetTextContainerLayout();
 	const auto Icons = pReadCursor == nullptr ? QmIconLabelGlyphs(Layout.m_FontPreset, pText, StrLen) : SQmIconLabelGlyphs{};
 	Layout.m_FontPreset = Icons.FontPreset(Layout.m_FontPreset);
 	if((!RectEl.m_UITextContainer.Valid() && pText[0] != '\0' && StrLen != 0) ||
-		RectEl.m_Width != Rect.w || RectEl.m_Height != Rect.h ||
-		RectEl.m_ReadCursorGlyphCount != ReadCursorGlyphCount || RectEl.m_TextLayout != Layout ||
-		RectEl.m_NumQmIcons != Icons.m_Count || RectEl.m_aQmIcons != Icons.m_aIcons ||
-		RectEl.m_FontSize != Size || RectEl.m_TextAlign != Align || RectEl.m_LabelMaxWidth != LabelProps.m_MaxWidth || RectEl.m_LabelFlags != Flags ||
+		(FitToRect && RectEl.m_Width != Rect.w) || RectEl.m_TextLayout != Layout ||
+		RectEl.m_EnableWidthCheck != LabelProps.m_EnableWidthCheck || RectEl.m_MinimumFontSize != LabelProps.m_MinimumFontSize ||
+		(LabelProps.m_EnableWidthCheck && RectEl.m_FontSizeStep != LabelProps.m_FontSizeStep) ||
+		RectEl.m_Cursor.m_LineSpacing != LabelProps.m_LineSpacing || RectEl.m_LabelLength != StrLen ||
+		!SameCursor || RectEl.m_NumQmIcons != Icons.m_Count || RectEl.m_aQmIcons != Icons.m_aIcons ||
+		RectEl.m_FontSize != Size || RectEl.m_LabelMaxWidth != LabelProps.m_MaxWidth || RectEl.m_LabelFlags != Flags ||
 		!RectEl.BakedColorMatches(LabelProps.m_vColorSplits, TextRender()->GetTextColor()))
 		return true;
 
-	if(StrLen < 0)
-		return str_comp(RectEl.m_Text.c_str(), pText) != 0;
-	return StrLen != (int)RectEl.m_Text.size() || str_comp_num(RectEl.m_Text.c_str(), pText, StrLen) != 0;
+	return RectEl.m_Text != pText;
 }
 
 void CUi::DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor, bool Render, bool *pTextContainerRecreated) const
@@ -2782,17 +2703,9 @@ void CUi::DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRe
 	{
 		TextRender()->DeleteTextContainer(RectEl.m_UITextContainer);
 
-		RectEl.m_Width = pRect->w;
-		RectEl.m_Height = pRect->h;
-
-		if(StrLen > 0)
-			RectEl.m_Text = std::string(pText, StrLen);
-		else if(StrLen < 0)
-			RectEl.m_Text = pText;
-		else
-			RectEl.m_Text.clear();
-
-		RectEl.m_ReadCursorGlyphCount = pReadCursor == nullptr ? -1 : pReadCursor->m_GlyphCount;
+		// 只在整次构建完成后发布有效标志，空分段即使没有网格也要保留正确游标。
+		RectEl.m_LabelFlags = -1;
+		RectEl.m_Text = pText;
 
 		CUIRect TmpRect;
 		TmpRect.x = 0;
@@ -2801,9 +2714,10 @@ void CUi::DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRe
 		TmpRect.h = pRect->h;
 
 		DoLabel(RectEl, &TmpRect, pText, Size, TEXTALIGN_TL, LabelProps, StrLen, pReadCursor);
-		// 容器按左上角创建，缓存记录调用者的实际对齐，避免每帧重复重建。
-		RectEl.m_TextAlign = Align;
 	}
+	RectEl.m_Width = pRect->w;
+	RectEl.m_Height = pRect->h;
+	RectEl.m_TextAlign = Align;
 
 	if(Render && RectEl.m_UITextContainer.Valid())
 	{
@@ -3953,7 +3867,7 @@ void CCachedText::Update(ITextRender *pTextRender, const char *pText, float Font
 	const CUiScopedTextRenderState TextState(*pTextRender);
 	pTextRender->SetRenderFlags(Layout.m_RenderFlags);
 	pTextRender->TextColor(pTextRender->DefaultTextColor());
-	pTextRender->CreateTextContainer(m_TextContainerIndex, &Cursor, m_Text.c_str());
+	CreateUiTextContainer(*pTextRender, m_TextContainerIndex, Cursor, m_Text.c_str());
 
 	// 空文本不会留下容器，此时不记录所有者，析构时也就无需归还。
 	if(m_TextContainerIndex.Valid())
@@ -3989,7 +3903,7 @@ CCachedText::~CCachedText()
 	// 由 Update/Reset 传入的渲染器归还容器；渲染器生命周期长于所有 CCachedText
 	// （客户端关闭时 CUi 会先清空缓存并停止使用文本渲染器）。
 	if(m_pTextContainerOwner != nullptr)
-		m_pTextContainerOwner->DeleteTextContainer(m_TextContainerIndex);
+		ReleaseUiTextContainer(*m_pTextContainerOwner, m_TextContainerIndex);
 }
 
 void CUi::RenderTime(CUIRect TimeRect, float FontSize, int Seconds, bool NotFinished, int Millis, bool TrueMilliseconds, CCachedText &SecondsText, CCachedText &MillisText, ColorRGBA Color) const

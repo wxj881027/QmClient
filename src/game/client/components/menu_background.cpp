@@ -1,6 +1,5 @@
 #include "menu_background.h"
 
-#include "qmclient/browser_map_preview_loader.h"
 #include "qmclient/entity_bg_map_preview.h"
 #include "qmclient/menu_background_prepare.h"
 #include "qmclient/theme_icon_load_job.h"
@@ -34,22 +33,6 @@ using namespace std::chrono_literals;
 // 菜单背景只需要覆盖窗口，超大嵌入图在 worker 内先降到该上限再上传，
 // 避免后端把 24000x16000 缩到 12000x8000 后仍以数百 MB 纹理参与每帧采样。
 constexpr int MENU_BACKGROUND_MAX_TEXTURE_DIMENSION = 4096;
-
-namespace
-{
-	// 地图主题预览与菜单加载同一套时段选择：有通用文件用通用文件，否则按当前本地时间取白天/夜晚。
-	std::string ResolveThemeMapPreviewSourcePath(const CTheme &Theme)
-	{
-		const int HourOfTheDay = time_houroftheday();
-		const bool IsDaytime = HourOfTheDay >= 6 && HourOfTheDay < 18;
-		std::string File = ResolveThemeEntryFile(Theme.m_AnyFile, Theme.m_DayFile, Theme.m_NightFile, IsDaytime);
-		if(File.empty())
-			return {};
-		if(str_startswith(File.c_str(), "themes/") || str_startswith(File.c_str(), "themes\\"))
-			return File;
-		return std::string("themes/") + File;
-	}
-}
 
 std::array<vec2, CMenuBackground::NUM_POS> GenerateMenuBackgroundPositions()
 {
@@ -102,7 +85,7 @@ CMenuBackground::CMenuBackground() :
 
 CMenuBackground::~CMenuBackground()
 {
-	m_pThemeMapPreviewJob.reset();
+	CancelThemeRequests();
 }
 
 void CMenuBackground::InitializeLoadedMap()
@@ -142,26 +125,23 @@ void CMenuBackground::ParseLoadedMapPositions()
 	}
 }
 
-void CMenuBackground::BeginLoadedMapAsync(const std::string &MapPath)
+void CMenuBackground::BeginLoadedMapAsync(const CBackgroundMapLoadJob &Job)
 {
-	m_pLayers->Init(m_pMap, true, false);
 	ParseLoadedMapPositions();
 	m_pImages->Unload();
 	m_pImages->SetMaxTextureDimension(MENU_BACKGROUND_MAX_TEXTURE_DIMENSION);
-	m_pImages->m_ImageLoad = m_pImages->LoadMapImages(m_pLayers, m_pMap, true, MapPath);
+	m_pImages->m_ImageLoad = m_pImages->LoadMapImages(m_pLayers, m_pMap, CMapImages::EImageLoadMode::ASYNC, Job.Path(), Job.ImageUsage());
 	m_MapImagesLoading = true;
 }
 
 void CMenuBackground::CancelMapLoad()
 {
 	CancelImageBackgroundLoad();
-	m_ImageLoadPending = false;
 	if(m_pMapLoadJob)
 	{
 		m_pMapLoadJob->Abort();
 		m_pMapLoadJob.reset();
 	}
-	m_MapLoadPending = false;
 	m_MapImagesLoading = false;
 	if(m_pImages != nullptr)
 		m_pImages->CancelImageLoad();
@@ -197,7 +177,6 @@ bool CMenuBackground::TryLoadMenuMap(const char *pPath)
 		if(!Engine()->TryAddJob(pJob))
 			return false;
 		m_pMapLoadJob = std::move(pJob);
-		m_MapLoadPending = true;
 		m_Loading = true;
 		return true;
 	}
@@ -244,7 +223,7 @@ void CMenuBackground::OnInit()
 	{
 		// 同步载入的小主题在同一帧完成；巨型地图的 worker 与图片解码
 		// 交给主循环继续推进，启动阶段不空转等待。
-		for(int Guard = 0; m_Loading && !m_MapLoadPending && !m_MapImagesLoading && Guard < 4096; Guard++)
+		for(int Guard = 0; m_Loading && !HasPendingBackground() && Guard < 4096; Guard++)
 			AdvanceLoading();
 	}
 
@@ -262,36 +241,21 @@ void CMenuBackground::OnShutdown()
 
 void CMenuBackground::AdvanceLoading()
 {
-	if(m_ImageLoadPending)
+	if(HasPendingImageBackgroundLoad())
 	{
-		if(!AdvanceImageBackgroundLoad())
-			return;
-		m_ImageLoadPending = false;
-		if(!m_Loaded)
-		{
-			m_Loading = false;
-			return;
-		}
-		m_Loading = false;
-		CMapLayers::OnMapLoad();
+		// 静态图和同步路径一样，只生成纹理，无需初始化地图图层。
+		m_Loading = !AdvanceImageBackgroundLoad();
 		return;
 	}
 	if(!m_Loading)
 		return;
-	if(m_MapLoadPending)
+	if(m_pMapLoadJob)
 	{
-		if(!m_pMapLoadJob)
-		{
-			m_MapLoadPending = false;
-			m_Loading = false;
-			return;
-		}
 		const IJob::EJobState State = m_pMapLoadJob->State();
 		if(State == IJob::STATE_QUEUED || State == IJob::STATE_RUNNING)
 			return;
 
 		auto pJob = std::move(m_pMapLoadJob);
-		m_MapLoadPending = false;
 		if(State != IJob::STATE_DONE || !pJob->Succeeded())
 		{
 			log_error("menuthemes", "failed to load menu theme '%s'", m_aMapName);
@@ -300,9 +264,9 @@ void CMenuBackground::AdvanceLoading()
 		}
 		try
 		{
-			m_pOwnedBackgroundMap->Adopt(std::move(*pJob->Map()));
+			pJob->AdoptInto(*m_pOwnedBackgroundMap, *m_pLayers);
 			m_pMap = m_pBackgroundMap;
-			BeginLoadedMapAsync(pJob->Path());
+			BeginLoadedMapAsync(*pJob);
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -349,15 +313,19 @@ void CMenuBackground::AdvanceLoading()
 
 bool CMenuBackground::PreserveCurrentBackground()
 {
-	if(!m_Loaded || m_ImageBackground || m_VideoBackground || !IsMapLoaded() || m_MapPreparation.HasFailed() || m_pBackgroundMap == nullptr || m_pBackgroundLayers == nullptr || m_pBackgroundImages == nullptr)
-		return true;
-
-	using SPrepared = SMenuBackgroundPrepared<CMenuMap, CLayers, CMapImages, CMapLayers>;
-	SPrepared Prepared;
+	SPreviousBackground Prepared;
 	std::unique_ptr<SPreviousBackground> pPrevious;
 	try
 	{
 		pPrevious = std::make_unique<SPreviousBackground>();
+		if(m_ImageBackground || m_VideoBackground)
+		{
+			if(!ReleaseCurrentMapResources())
+				return false;
+			pPrevious->TakeTexture(m_BackgroundTexture);
+			m_pPreviousBackground = std::move(pPrevious);
+			return true;
+		}
 		Prepared = PrepareMenuBackgroundResources(
 			[this] { return std::make_unique<CMenuMap>(Storage()); },
 			[] { return std::make_unique<CLayers>(); },
@@ -398,7 +366,7 @@ bool CMenuBackground::PreserveCurrentBackground()
 
 bool CMenuBackground::ReleasePreviousBackground()
 {
-	return ReleaseMenuBackgroundResources(m_pPreviousBackground, m_PreviousRetiring);
+	return ReleaseMenuBackgroundResources(m_pPreviousBackground, m_PreviousRetiring, *Graphics());
 }
 
 bool CMenuBackground::ReleaseCurrentMapResources()
@@ -441,6 +409,9 @@ void CMenuBackground::EnsureThemeListJob()
 
 void CMenuBackground::ProcessThemeListJob()
 {
+	if(m_ThemeListLoaded)
+		return;
+	const auto pActive = m_pThemeMapPreviewJob ? m_vThemes[m_ThemeMapPreviewIndex].m_pMapPreview : nullptr;
 	const auto Now = time_get_nanoseconds();
 	const bool Published = m_ThemeRescanActive ?
 				       m_ThemeListRequest.PollRefresh(m_vThemes, PREDEFINED_THEMES_COUNT, Now, InterfacesInitialized() ? Graphics() : nullptr) :
@@ -449,181 +420,93 @@ void CMenuBackground::ProcessThemeListJob()
 		return;
 	m_ThemeListLoaded = true;
 	m_ThemeRescanActive = false;
-	if(m_pThemeMapPreviewJob)
+	m_ThemeIcons.Rebind(m_vThemes);
+	if(pActive)
 	{
-		const auto It = std::find_if(m_vThemes.begin(), m_vThemes.end(), [&](const CTheme &Theme) {
-			return Theme.m_SelectionName == m_ThemeMapPreviewName;
-		});
+		// 仅保留来源未变的同一个渲染请求，不能让改名或重排把旧纹理写到新行。
+		const auto It = std::find_if(m_vThemes.begin(), m_vThemes.end(), [&](const CTheme &Theme) { return Theme.m_pMapPreview == pActive; });
 		if(It == m_vThemes.end())
 		{
 			m_pThemeMapPreviewJob.reset();
-			m_ThemeMapPreviewName.clear();
-			m_ThemeMapPreviewCachePath.clear();
+			m_ThemeMapPreviewIndex = SIZE_MAX;
 		}
-	}
-}
-
-void CMenuBackground::QueueNextThemeIconLoad()
-{
-	for(auto &Theme : m_vThemes)
-	{
-		if(Theme.m_IconTexture.IsValid() || Theme.m_IconLoadRequested || Theme.m_IconLoadFailed || Theme.m_MapPreviewRequested || Theme.m_MapPreviewFailed)
-			continue;
-
-		if(!Theme.m_IconPath.empty() && Storage()->FileExists(Theme.m_IconPath.c_str(), IStorage::TYPE_ALL))
-		{
-			QueueThemeIconLoad(Theme);
-			return;
-		}
-
-		// 没有随包封面 png 的地图主题改为离屏渲染缓存预览，避免列表里只剩一个空白图标位。
-		if(Theme.m_FileType == EThemeFileType::MAP)
-		{
-			if(TryQueueThemeMapPreview(Theme))
-				return;
-			continue;
-		}
-
-		if(!Theme.m_IconPath.empty())
-		{
-			QueueThemeIconLoad(Theme);
-			return;
-		}
-	}
-}
-
-void CMenuBackground::QueueThemeIconLoad(CTheme &Theme)
-{
-	TryQueueThemeIcon(Theme, m_vThemeIconLoadJobs, *Storage(), *Engine(), LoadBackgroundImageData);
-}
-
-bool CMenuBackground::TryQueueThemeMapPreview(CTheme &Theme)
-{
-	const std::string Source = ResolveThemeMapPreviewSourcePath(Theme);
-	if(Source.empty() || !QmPreviewMapFileHasDataHeader(Storage(), Source.c_str()))
-	{
-		Theme.m_MapPreviewFailed = true;
-		if(!Source.empty())
-			log_info("menuthemes", "skip map preview for '%s': unavailable or invalid datafile", Source.c_str());
-		return false;
-	}
-	char aCachePath[IO_MAX_PATH_LENGTH];
-	if(!QmBuildThemeMapPreviewCachePath(Storage(), Source.c_str(), aCachePath, sizeof(aCachePath)))
-	{
-		Theme.m_MapPreviewFailed = true;
-		return false;
-	}
-	if(Storage()->FileExists(aCachePath, IStorage::TYPE_SAVE))
-		return TryQueueThemeIcon(Theme, m_vThemeIconLoadJobs, *Storage(), *Engine(), LoadBackgroundImageData, aCachePath);
-
-	if(m_pThemeMapPreviewJob || Graphics() == nullptr || GameClient() == nullptr)
-		return false;
-	try
-	{
-		// 与菜单主题同样的 FULL_DESIGN 渲染与相机取景；尺寸匹配列表 2:1 图标槽位。
-		auto pJob = std::make_unique<CQmEntityBgMapRenderJob>(
-			Source, Theme.m_SelectionName, Storage(), Engine(), Graphics(), GameClient(), GameClient()->Ui(),
-			QM_THEME_MAP_PREVIEW_WIDTH, QM_THEME_MAP_PREVIEW_HEIGHT, ERenderType::RENDERTYPE_FULL_DESIGN);
-		m_ThemeMapPreviewName = Theme.m_SelectionName;
-		m_ThemeMapPreviewCachePath = aCachePath;
-		m_pThemeMapPreviewJob = std::move(pJob);
-		Theme.m_MapPreviewRequested = true;
-		return true;
-	}
-	catch(const std::bad_alloc &)
-	{
-		return false;
-	}
-	catch(const std::length_error &)
-	{
-		return false;
+		else
+			m_ThemeMapPreviewIndex = It - m_vThemes.begin();
 	}
 }
 
 void CMenuBackground::ProcessThemeMapPreviewJob()
 {
+	std::shared_ptr<CQmThemeMapPreviewSaveJob> *ppFree = nullptr;
+	for(auto &pSave : m_apThemePreviewSaves)
+	{
+		if(pSave && pSave->Finished())
+			pSave.reset();
+		if(!pSave)
+			ppFree = &pSave;
+	}
+	// 一个离屏任务独占一处空位。写入积压时不再开启新地图，封面图标仍能继续加载。
 	if(!m_pThemeMapPreviewJob)
-		return;
+	{
+		if(!ppFree)
+			return;
+		const size_t Index = m_ThemeIcons.NextPreview(m_vThemes);
+		if(Index == SIZE_MAX)
+			return;
+		const auto &Theme = m_vThemes[Index];
+		try
+		{
+			m_pThemeMapPreviewJob = std::make_unique<CQmEntityBgMapRenderJob>(
+				Theme.m_pMapPreview->m_Source, Theme.m_SelectionName, Storage(), Engine(), Graphics(), GameClient(), GameClient()->Ui(),
+				QM_THEME_MAP_PREVIEW_WIDTH, QM_THEME_MAP_PREVIEW_HEIGHT, ERenderType::RENDERTYPE_FULL_DESIGN);
+			m_ThemeMapPreviewIndex = Index;
+			m_ThemePreviewCacheQueued = false;
+		}
+		catch(const std::bad_alloc &)
+		{
+			return;
+		}
+		catch(const std::length_error &)
+		{
+			return;
+		}
+	}
 	if(!m_pThemeMapPreviewJob->Finished() && !m_pThemeMapPreviewJob->Advance())
 		return;
-
-	auto ThemeIt = std::find_if(m_vThemes.begin(), m_vThemes.end(), [&](const CTheme &Theme) {
-		return Theme.m_SelectionName == m_ThemeMapPreviewName;
-	});
-	if(ThemeIt != m_vThemes.end())
-		ThemeIt->m_MapPreviewRequested = false;
-	const bool Succeeded = !m_pThemeMapPreviewJob->RenderFailed() && m_pThemeMapPreviewJob->Image().m_pData != nullptr;
-	if(ThemeIt != m_vThemes.end())
+	auto &Theme = m_vThemes[m_ThemeMapPreviewIndex];
+	auto &Image = m_pThemeMapPreviewJob->Image();
+	if(!m_pThemeMapPreviewJob->RenderFailed() && Image.m_pData)
 	{
-		if(Succeeded)
+		// 编码可以与下一张预览并行，缓存失败不阻塞图标显示。
+		if(!m_ThemePreviewCacheQueued && ppFree)
 		{
-			// 缓存写入失败不影响本次预览，下次刷新会重新渲染。
-			QmSaveThemeMapPreviewImage(Storage(), m_ThemeMapPreviewCachePath.c_str(), m_pThemeMapPreviewJob->Image());
-			CImageInfo Image = std::move(m_pThemeMapPreviewJob->Image());
-			ThemeIt->m_IconTexture = Graphics()->LoadTextureRawMove(Image, 0, ThemeIt->m_SelectionName.c_str());
-			ThemeIt->m_IconAnimStart = 0;
-			ThemeIt->m_IconLastRenderTimestamp = 0;
-			if(!ThemeIt->m_IconTexture.IsValid())
-				ThemeIt->m_MapPreviewFailed = true;
+			try
+			{
+				auto pSave = std::make_shared<CQmThemeMapPreviewSaveJob>(*Storage(), Theme.m_pMapPreview->m_CachePath, Image);
+				if(pSave->HasImage() && Engine()->TryAddJob(pSave))
+				{
+					*ppFree = std::move(pSave);
+					m_ThemePreviewCacheQueued = true;
+				}
+			}
+			catch(const std::bad_alloc &)
+			{
+			}
 		}
-		else
-		{
-			ThemeIt->m_MapPreviewFailed = true;
-			ThemeIt->m_IconLoadFailed = true;
-		}
+		if(QmUploadMapPreviewImage(*Graphics(), Image, 2, Theme.m_SelectionName.c_str(), Theme.m_IconTexture) == EQmMapPreviewUpload::RETRY)
+			return;
+		Theme.m_IconAnimStart = 0;
+		Theme.m_IconLastRenderTimestamp = 0;
+		Theme.m_MapPreviewFailed = !Theme.m_IconTexture.IsValid();
 	}
+	else
+	{
+		Theme.m_MapPreviewFailed = true;
+		Theme.m_IconLoadFailed = true;
+	}
+	Theme.m_pMapPreview.reset();
 	m_pThemeMapPreviewJob.reset();
-	m_ThemeMapPreviewName.clear();
-	m_ThemeMapPreviewCachePath.clear();
-}
-
-void CMenuBackground::InvalidateThemeMapPreviewCache(const CTheme &Theme)
-{
-	const std::string Source = ResolveThemeMapPreviewSourcePath(Theme);
-	if(Source.empty())
-		return;
-	char aCachePath[IO_MAX_PATH_LENGTH];
-	if(QmBuildThemeMapPreviewCachePath(Storage(), Source.c_str(), aCachePath, sizeof(aCachePath)))
-		Storage()->RemoveFile(aCachePath, IStorage::TYPE_SAVE);
-}
-
-void CMenuBackground::ProcessThemeIconJobs()
-{
-	auto It = m_vThemeIconLoadJobs.begin();
-	while(It != m_vThemeIconLoadJobs.end())
-	{
-		auto &pJob = *It;
-		if(!pJob->IsCompleted())
-		{
-			++It;
-			continue;
-		}
-
-		CQmThemeIconLoadJob::SResult Result = pJob->TakeResult();
-		auto ThemeIt = std::find_if(m_vThemes.begin(), m_vThemes.end(), [&](const CTheme &Theme) {
-			return Theme.m_SelectionName == Result.m_ThemeName;
-		});
-		if(ThemeIt != m_vThemes.end())
-		{
-			ThemeIt->m_IconLoadRequested = false;
-			ThemeIt->m_IconLoadFailed = !Result.m_Success;
-			if(Result.m_Success)
-			{
-				ThemeIt->m_IconTexture = Graphics()->LoadTextureRawMove(Result.m_Image, 0, Result.m_ThemeName.c_str());
-				ThemeIt->m_IconAnimStart = 0;
-				ThemeIt->m_IconLastRenderTimestamp = 0;
-			}
-			else if(ThemeIt->m_FileType == EThemeFileType::MAP && !Storage()->FileExists(ThemeIt->m_IconPath.c_str(), IStorage::TYPE_ALL))
-			{
-				// 生成的缓存图损坏或解码失败：删除坏缓存，下一帧回退到重新渲染。
-				InvalidateThemeMapPreviewCache(*ThemeIt);
-				ThemeIt->m_IconLoadFailed = false;
-			}
-		}
-
-		It = m_vThemeIconLoadJobs.erase(It);
-		break;
-	}
+	m_ThemeMapPreviewIndex = SIZE_MAX;
 }
 
 static const char *SeasonThemeName(ETimeSeason Season)
@@ -654,7 +537,9 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 	if(!m_IsInit)
 		return;
 
-	const bool CurrentReady = m_Loaded && !m_ImageBackground && !m_VideoBackground && IsMapLoaded() && !m_MapPreparation.HasFailed();
+	const bool CurrentReady = m_Loaded && ((m_ImageBackground || m_VideoBackground) ?
+							      (m_BackgroundTexture.IsValid() && Graphics()->IsTextureHandleAllocated(m_BackgroundTexture)) :
+							      (IsMapLoaded() && !m_MapPreparation.HasFailed() && m_pBackgroundMap && m_pBackgroundLayers && m_pBackgroundImages));
 	if(!PrepareMenuBackgroundChange(CurrentReady, m_PreviousRetiring, [this] { return ReleasePreviousBackground(); }, [this] { return PreserveCurrentBackground(); }, [this] { return ReleaseCurrentMapResources(); }))
 		return;
 
@@ -802,17 +687,9 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 			{
 				CandidatePath = BuildThemeCandidatePath(pBasePath, pExtension);
 				if(Storage()->FileExists(CandidatePath.c_str(), IStorage::TYPE_SAVE) && LoadImageBackground(CandidatePath.c_str()))
-				{
-					m_ImageLoadPending = HasPendingImageBackgroundLoad();
-					m_Loading = m_ImageLoadPending;
 					return true;
-				}
 				if(FindThemeFile(pBasePath, pExtension, aFound, sizeof(aFound), IStorage::TYPE_SAVE) && LoadImageBackground(aFound))
-				{
-					m_ImageLoadPending = HasPendingImageBackgroundLoad();
-					m_Loading = m_ImageLoadPending;
 					return true;
-				}
 			}
 			for(const char *pExtension : BACKGROUND_VIDEO_EXTENSIONS)
 			{
@@ -843,28 +720,10 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 			}
 			else if(HasImageExtension)
 			{
-				bool ImageLoaded = false;
-				bool UserImageFound = Storage()->FileExists(aBuf, IStorage::TYPE_SAVE);
-				if(UserImageFound && LoadImageBackground(aBuf))
-				{
-					// LoadImageBackground updates m_Loaded/m_ImageBackground（大图异步时先等待完成）。
-					ImageLoaded = true;
-					m_ImageLoadPending = HasPendingImageBackgroundLoad();
-					m_Loading = m_ImageLoadPending;
-				}
-				else if(!UserImageFound)
-				{
-					char aFound[IO_MAX_PATH_LENGTH];
-					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_SAVE) && LoadImageBackground(aFound))
-					{
-						// LoadImageBackground updates m_Loaded/m_ImageBackground（大图异步时先等待完成）。
-						ImageLoaded = true;
-						UserImageFound = true;
-						m_ImageLoadPending = HasPendingImageBackgroundLoad();
-						m_Loading = m_ImageLoadPending;
-					}
-				}
-				if(!ImageLoaded && !UserImageFound)
+				char aFound[IO_MAX_PATH_LENGTH];
+				if(Storage()->FileExists(aBuf, IStorage::TYPE_SAVE))
+					LoadImageBackground(aBuf);
+				else if(!FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_SAVE) || !LoadImageBackground(aFound))
 				{
 					// 旧配置可能保存了随包 png 封面名；封面现在只对应同名 .map。
 					const std::string BaseName = ThemeBaseName(pMenuMap);
@@ -877,45 +736,32 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 			}
 			else if(HasVideoExtension)
 			{
-				if(Storage()->FileExists(aBuf, IStorage::TYPE_ALL) && LoadVideoBackground(aBuf))
-				{
-					// LoadVideoBackground updates m_Loaded/m_VideoBackground.
-				}
-				else
+				if(!Storage()->FileExists(aBuf, IStorage::TYPE_ALL) || !LoadVideoBackground(aBuf))
 				{
 					char aFound[IO_MAX_PATH_LENGTH];
-					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_ALL) && LoadVideoBackground(aFound))
-					{
-						// LoadVideoBackground updates m_Loaded/m_VideoBackground.
-					}
+					if(FindThemeFile(aBuf, "", aFound, sizeof(aFound), IStorage::TYPE_ALL))
+						LoadVideoBackground(aFound);
 				}
-			}
-			if(!m_Loaded && !m_MapLoadPending)
-			{
-				str_format(aBuf, sizeof(aBuf), "failed to load menu theme '%s'", pMenuMap);
-				Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "menuthemes", aBuf);
-				m_Loading = false;
-				return;
 			}
 		}
 		else
 		{
 			pMenuMap = pMenuMapBase;
 
-			if(!m_Loaded && !m_MapLoadPending && ((HasDayHint && IsDaytime) || (HasNightHint && !IsDaytime)))
+			if(!m_Loaded && !HasPendingBackground() && ((HasDayHint && IsDaytime) || (HasNightHint && !IsDaytime)))
 			{
 				FormatThemePath(aBuf, sizeof(aBuf), pMenuMap);
 				str_append(aBuf, IsDaytime ? "_day" : "_night", sizeof(aBuf));
 				TryLoadTheme(aBuf);
 			}
 
-			if(!m_Loaded && !m_MapLoadPending)
+			if(!m_Loaded && !HasPendingBackground())
 			{
 				FormatThemePath(aBuf, sizeof(aBuf), pMenuMap);
 				TryLoadTheme(aBuf);
 			}
 
-			if(!m_Loaded && !m_MapLoadPending && ((HasDayHint && !IsDaytime) || (HasNightHint && IsDaytime)))
+			if(!m_Loaded && !HasPendingBackground() && ((HasDayHint && !IsDaytime) || (HasNightHint && IsDaytime)))
 			{
 				FormatThemePath(aBuf, sizeof(aBuf), pMenuMap);
 				str_append(aBuf, IsDaytime ? "_night" : "_day", sizeof(aBuf));
@@ -938,7 +784,7 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 				m_MapPreparation.Cancel(static_cast<CMapLayers &>(*this));
 			}
 		}
-		if(!m_Loaded && !m_MapLoadPending)
+		if(!m_Loaded && !HasPendingBackground())
 		{
 			str_format(aBuf, sizeof(aBuf), "failed to load menu theme '%s'", pMenuMap);
 			Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "menuthemes", aBuf);
@@ -947,7 +793,7 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 		{
 			ReleasePreviousBackground();
 		}
-		m_Loading = m_MapLoadPending ||
+		m_Loading = HasPendingBackground() ||
 			    (m_Loaded && !m_ImageBackground && !m_VideoBackground && !IsMapLoaded() && !m_MapPreparation.HasFailed());
 	}
 	else
@@ -960,9 +806,9 @@ void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
 void CMenuBackground::OnStateChange(int NewState, int OldState)
 {
 	CMapLayers::OnStateChange(NewState, OldState);
-#if defined(CONF_FAMILY_WINDOWS) && defined(CONF_VIDEORECORDER)
-	// 在线时菜单沿用游戏画面，不消费主题视频。保留纹理和读取位置供返回菜单时续播。
-	m_MfVideoPlayback.SetPaused(NewState == IClient::STATE_ONLINE);
+#if defined(CONF_VIDEORECORDER)
+	// 在线期间不消费主题视频，恢复时扣除暂停时长。
+	m_VideoPlayback.SetPaused(NewState == IClient::STATE_ONLINE, static_cast<double>(time_get()) / static_cast<double>(time_freq()));
 #endif
 }
 
@@ -984,7 +830,7 @@ bool CMenuBackground::Render()
 	m_MapPreparation.RetryCleanup(static_cast<CMapLayers &>(*this));
 	if(m_PreviousRetiring)
 		ReleasePreviousBackground();
-	if(!m_Loaded && !CanRenderMenuBackgroundPrevious(m_pPreviousBackground, m_PreviousRetiring))
+	if(!m_Loaded && !CanRenderPrevious())
 		return false;
 
 	if(m_Loaded && !m_Loading && RenderBackgroundTexture())
@@ -994,7 +840,12 @@ bool CMenuBackground::Render()
 		return true;
 	}
 
-	const bool MapReady = m_Loaded && !m_Loading && !m_MapPreparation.HasFailed();
+	const bool MapReady = m_Loaded && !m_Loading && !m_ImageBackground && !m_VideoBackground && !m_MapPreparation.HasFailed();
+	if(!MapReady && CanRenderPrevious() && m_pPreviousBackground->m_Texture.IsValid())
+	{
+		DrawBackgroundTexture(m_pPreviousBackground->m_Texture);
+		return true;
+	}
 
 	// 位置未选定且相机处于退化态时，下面的位置插值会变成不动点：
 	// 启动首帧 m_RotationCenter 与 m_Camera.m_Center 都是构造函数里的 (0,0)，
@@ -1077,7 +928,7 @@ bool CMenuBackground::Render()
 
 	if(!MapReady)
 	{
-		if(CanRenderMenuBackgroundPrevious(m_pPreviousBackground, m_PreviousRetiring))
+		if(CanRenderPrevious() && m_pPreviousBackground->m_pRenderer)
 		{
 			m_pPreviousBackground->m_pRenderer->RenderCustomWithCamera(m_Camera.m_Center, m_Camera.m_Zoom);
 			return true;
@@ -1118,14 +969,24 @@ void CMenuBackground::InvalidateCurrentPosition()
 	m_MoveTime = 0.0f;
 }
 
+void CMenuBackground::CancelThemeRequests()
+{
+	m_ThemeListRequest.Reset();
+	m_ThemeIcons.Reset();
+	m_pThemeMapPreviewJob.reset();
+	m_ThemeMapPreviewIndex = SIZE_MAX;
+	for(auto &pSave : m_apThemePreviewSaves)
+	{
+		if(pSave && !pSave->Finished())
+			pSave->Abort();
+		pSave.reset();
+	}
+}
+
 void CMenuBackground::RefreshThemes()
 {
 	m_ThemeRefreshPending = true;
-	m_ThemeListRequest.Reset();
-	m_vThemeIconLoadJobs.clear();
-	m_pThemeMapPreviewJob.reset();
-	m_ThemeMapPreviewName.clear();
-	m_ThemeMapPreviewCachePath.clear();
+	CancelThemeRequests();
 	m_ThemeListLoaded = false;
 	m_ThemeRescanActive = false;
 	m_ThemeRefreshPending = !ClearThemeCatalog(m_vThemes, InterfacesInitialized() ? Graphics() : nullptr);
@@ -1159,10 +1020,13 @@ void CMenuBackground::UpdateThemeLoading()
 	}
 	if(!EnsureThemeEntries())
 		return;
+	if(m_ThemeListLoaded && !m_pThemeMapPreviewJob && m_ThemeIcons.Idle(m_vThemes) &&
+		std::none_of(m_apThemePreviewSaves.begin(), m_apThemePreviewSaves.end(), [](const auto &pSave) { return pSave != nullptr; }))
+		return;
 	ProcessThemeListJob();
 	ProcessThemeMapPreviewJob();
-	ProcessThemeIconJobs();
+	m_ThemeIcons.Poll(m_vThemes, *Graphics());
 	if(!m_ThemeListLoaded)
 		EnsureThemeListJob();
-	QueueNextThemeIconLoad();
+	m_ThemeIcons.QueueNext(m_vThemes, *Storage(), *Engine(), LoadBackgroundImageData);
 }

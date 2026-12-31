@@ -23,6 +23,8 @@
 #include <engine/client/backend_sdl.h>
 #endif
 
+#include <string>
+
 void CCommandProcessorFragment_OpenGL3_3::AllocateQmPrograms()
 {
 	m_pMediaIslandSdfProgram = new CGLSLMediaIslandSdfProgram;
@@ -65,50 +67,56 @@ void CCommandProcessorFragment_OpenGL3_3::LoadQmPrograms(const SCommand_Init *pC
 		}
 		pCommand->m_pCapabilities->m_MediaIslandSdf = m_MediaIslandSdfProgramValid;
 	}
-	{
+	GLint VertexVectors = 0;
+	GLint FragmentVectors = 0;
+#ifdef BACKEND_AS_OPENGL_ES
+	glGetIntegerv(GL_MAX_VERTEX_UNIFORM_VECTORS, &VertexVectors);
+	glGetIntegerv(GL_MAX_FRAGMENT_UNIFORM_VECTORS, &FragmentVectors);
+#else
+	glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &VertexVectors);
+	glGetIntegerv(GL_MAX_FRAGMENT_UNIFORM_COMPONENTS, &FragmentVectors);
+	VertexVectors /= 4;
+	FragmentVectors /= 4;
+#endif
+	const unsigned Capacity = RoundedBatchCapacity(VertexVectors, FragmentVectors);
+	const auto LoadRounded = [&](CGLSLRoundedRectSdfProgram &Program, bool Textured, unsigned Count) {
 		CGLSL VertexShader;
 		CGLSL FragmentShader;
 		ShaderCompiler.AddDefine("TW_MODERN_GL", "");
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.frag", GL_FRAGMENT_SHADER);
+		ShaderCompiler.AddDefine("TW_ROUNDED_BATCH", std::to_string(Count).c_str());
+		if(Textured)
+			ShaderCompiler.AddDefine("TW_ROUNDED_SDF_TEXTURED", "");
+		const bool Loaded = VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.vert", GL_VERTEX_SHADER) &&
+				    FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.frag", GL_FRAGMENT_SHADER);
 		ShaderCompiler.ClearDefines();
-
-		const bool Linked = AttachProgramStages(*m_pRoundedRectSdfProgram, VertexShader, FragmentShader) && m_pRoundedRectSdfProgram->LinkProgram();
-		if(Linked)
-		{
-			UseProgram(m_pRoundedRectSdfProgram);
-			m_pRoundedRectSdfProgram->m_LocPos = m_pRoundedRectSdfProgram->GetUniformLoc("gPos");
-			m_pRoundedRectSdfProgram->m_LocData = m_pRoundedRectSdfProgram->GetUniformLoc("gRoundedRectSdfData[0]");
-			m_RoundedRectSdfProgramValid = m_pRoundedRectSdfProgram->m_LocPos >= 0 && m_pRoundedRectSdfProgram->m_LocData >= 0;
-		}
-		pCommand->m_pCapabilities->m_RoundedRectSdf = m_RoundedRectSdfProgramValid;
-	}
-	{
-		// 圆角容器放图的纹理变体：同一份片元源码加 TW_ROUNDED_SDF_TEXTURED，
-		// 与无纹理变体共用圆角数学，只是填充改成采样图片。
-		CGLSL VertexShader;
-		CGLSL FragmentShader;
-		ShaderCompiler.AddDefine("TW_MODERN_GL", "");
-		ShaderCompiler.AddDefine("TW_ROUNDED_SDF_TEXTURED", "");
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/rounded_rect_sdf.frag", GL_FRAGMENT_SHADER);
-		ShaderCompiler.ClearDefines();
-
-		const bool Linked = AttachProgramStages(*m_pRoundedRectSdfTexturedProgram, VertexShader, FragmentShader) && m_pRoundedRectSdfTexturedProgram->LinkProgram();
-		if(Linked)
-		{
-			UseProgram(m_pRoundedRectSdfTexturedProgram);
-			m_pRoundedRectSdfTexturedProgram->m_LocPos = m_pRoundedRectSdfTexturedProgram->GetUniformLoc("gPos");
-			m_pRoundedRectSdfTexturedProgram->m_LocData = m_pRoundedRectSdfTexturedProgram->GetUniformLoc("gRoundedRectSdfData[0]");
-			m_pRoundedRectSdfTexturedProgram->m_LocTextureSampler = m_pRoundedRectSdfTexturedProgram->GetUniformLoc("gTextureSampler");
-			m_RoundedRectSdfTexturedProgramValid = m_pRoundedRectSdfTexturedProgram->m_LocPos >= 0 &&
-							       m_pRoundedRectSdfTexturedProgram->m_LocData >= 0 &&
-							       m_pRoundedRectSdfTexturedProgram->m_LocTextureSampler >= 0;
-			if(m_RoundedRectSdfTexturedProgramValid)
-				m_pRoundedRectSdfTexturedProgram->SetUniform(m_pRoundedRectSdfTexturedProgram->m_LocTextureSampler, 0);
-		}
-		pCommand->m_pCapabilities->m_RoundedRectSdfTexture = m_RoundedRectSdfTexturedProgramValid;
-	}
+		if(!Loaded || !AttachProgramStages(Program, VertexShader, FragmentShader) || !Program.LinkProgram())
+			return false;
+		Program.m_LocPos = Program.GetUniformLoc("gPos");
+		// 使用独立参数名，避免旧资源目录里的顶点流版本被当作实例版本启动。
+		Program.m_LocData = Program.GetUniformLoc("gRoundedBatch[0]");
+		if(Textured)
+			Program.m_LocTextureSampler = Program.GetUniformLoc("gTextureSampler");
+		if(Program.m_LocPos < 0 || Program.m_LocData < 0 || (Textured && Program.m_LocTextureSampler < 0))
+			return false;
+		Program.m_BatchCapacity = Count;
+		UseProgram(&Program);
+		if(Textured)
+			Program.SetUniform(Program.m_LocTextureSampler, 0);
+		return true;
+	};
+	const auto InitRounded = [&](CGLSLRoundedRectSdfProgram &Program, bool Textured) {
+		if(LoadRounded(Program, Textured, Capacity))
+			return true;
+		if(Capacity == 1)
+			return false;
+		// 部分驱动报告的容量高于着色器实际可用量，单矩形变体保持原来的采样和混合。
+		Program.DeleteProgram();
+		return LoadRounded(Program, Textured, 1);
+	};
+	m_RoundedRectSdfProgramValid = InitRounded(*m_pRoundedRectSdfProgram, false);
+	m_RoundedRectSdfTexturedProgramValid = m_RoundedRectSdfProgramValid && InitRounded(*m_pRoundedRectSdfTexturedProgram, true);
+	pCommand->m_pCapabilities->m_RoundedRectSdf = m_RoundedRectSdfProgramValid;
+	pCommand->m_pCapabilities->m_RoundedRectSdfTexture = m_RoundedRectSdfTexturedProgramValid;
 	{
 		CGLSL VertexShader;
 		CGLSL FragmentShader;
@@ -124,20 +132,25 @@ void CCommandProcessorFragment_OpenGL3_3::LoadQmPrograms(const SCommand_Init *pC
 		{
 			UseProgram(m_pProceduralRingProgram);
 			m_pProceduralRingProgram->m_LocPos = m_pProceduralRingProgram->GetUniformLoc("gPos");
-			m_pProceduralRingProgram->m_LocParams = m_pProceduralRingProgram->GetUniformLoc("gRingParams");
-			m_ProceduralRingProgramValid = m_pProceduralRingProgram->m_LocPos >= 0 && m_pProceduralRingProgram->m_LocParams >= 0;
+			// 旧资源目录中的单圆环着色器也有 gPos，必须验证完整实例接口再启用。
+			using T = CGLSLProceduralRingProgram;
+			const auto Program = m_pProceduralRingProgram->GetProgramId();
+			m_ProceduralRingProgramValid = m_pProceduralRingProgram->m_LocPos >= 0 &&
+				glGetAttribLocation(Program, "inUv") == T::ATTR_UV &&
+				glGetAttribLocation(Program, "inPos01") == T::ATTR_POS_01 &&
+				glGetAttribLocation(Program, "inPos23") == T::ATTR_POS_23 &&
+				glGetAttribLocation(Program, "inRing") == T::ATTR_RING &&
+				glGetAttribLocation(Program, "inColor") == T::ATTR_COLOR;
 		}
-		log_info("gfx/opengl", "Procedural ring program: vertex=%d fragment=%d linked=%d uniforms=%d/%d valid=%d context=%d.%d.%d",
+		log_info("gfx/opengl", "Procedural ring program: vertex=%d fragment=%d linked=%d position=%d instances=%d context=%d.%d.%d",
 			VertexShader.IsLoaded(),
 			FragmentShader.IsLoaded(),
 			Linked,
 			m_pProceduralRingProgram->m_LocPos,
-			m_pProceduralRingProgram->m_LocParams,
 			m_ProceduralRingProgramValid,
 			ShaderMajor,
 			ShaderMinor,
 			ShaderPatch);
-		pCommand->m_pCapabilities->m_ProceduralRing.store(m_ProceduralRingProgramValid, std::memory_order_release);
 	}
 	{
 		CGLSL VertexShader;
@@ -153,9 +166,13 @@ void CCommandProcessorFragment_OpenGL3_3::LoadQmPrograms(const SCommand_Init *pC
 			UseProgram(m_pProceduralEntityProgram);
 			m_pProceduralEntityProgram->m_LocPos = m_pProceduralEntityProgram->GetUniformLoc("gPos");
 			m_pProceduralEntityProgram->m_LocParams = m_pProceduralEntityProgram->GetUniformLoc("gEntityParams[0]");
-			m_ProceduralEntityProgramValid = m_pProceduralEntityProgram->m_LocPos >= 0 && m_pProceduralEntityProgram->m_LocParams >= 0;
+			using T = CGLSLProceduralEntityProgram;
+			const auto Program = m_pProceduralEntityProgram->GetProgramId();
+			m_ProceduralEntityProgramValid = m_pProceduralEntityProgram->m_LocPos >= 0 && m_pProceduralEntityProgram->m_LocParams >= 0 &&
+				glGetAttribLocation(Program, "inUv") == T::ATTR_UV &&
+				glGetAttribLocation(Program, "inBounds") == T::ATTR_BOUNDS &&
+				glGetAttribLocation(Program, "inMaterial") == T::ATTR_MATERIAL;
 		}
-		pCommand->m_pCapabilities->m_ProceduralEntityBatch.store(m_ProceduralEntityProgramValid, std::memory_order_release);
 	}
 	{
 		CGLSL VertexShader;
@@ -268,9 +285,7 @@ void CCommandProcessorFragment_OpenGL3_3::FreeQmPrograms()
 void CCommandProcessorFragment_OpenGL3_3::BindRenderTargetTexture(TWGLuint Texture)
 {
 	// 离屏纹理只有单层，必须清除上一笔绘制的 mipmap 采样器，并绑定到着色器使用的 0 号单元。
-	glActiveTexture(GL_TEXTURE0);
-	glBindSampler(0, 0);
-	glBindTexture(GL_TEXTURE_2D, Texture);
+	BindSampledTexture(0, GL_TEXTURE_2D, Texture, 0);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand)
@@ -295,43 +310,20 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderMediaIslandSdf(const CComman
 		m_pMediaIslandSdfProgram->SetUniformVec4(m_pMediaIslandSdfProgram->m_LocData, IGraphics::SMediaIslandSdfParams::DATA_COUNT, (const float *)pCommand->m_Params.m_aData.data());
 	}
 
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-
-	switch(pCommand->m_PrimType)
-	{
-	case EPrimitiveType::LINES:
-		glDrawArrays(GL_LINES, 0, pCommand->m_PrimCount * 2);
-		break;
-	case EPrimitiveType::TRIANGLES:
-		glDrawArrays(GL_TRIANGLES, 0, pCommand->m_PrimCount * 3);
-		break;
-	case EPrimitiveType::QUADS:
-		if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-		{
-			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-			m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-		}
-		glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-		break;
-	default:
-		dbg_assert_failed("Invalid media island SDF primitive type: %d", (int)pCommand->m_PrimType);
-		break;
-	}
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand)
 {
-	if(!m_RoundedRectSdfProgramValid || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0 || m_pRoundedRectSdfProgram == nullptr)
+	if(!m_RoundedRectSdfProgramValid || !pCommand->Valid() || m_pRoundedRectSdfProgram == nullptr)
 		return;
 
 	// 带纹理的命令走纹理变体：唯一差别是片元里多采样一张图片。
 	// SetState 按命令自己的 m_Texture 绑图并设置采样器槽位，因此纹理变体自己
 	// 就知道采样器在哪，不需要在这里另设 uniform。
-	const bool Textured = pCommand->m_Params.m_TextureParams0.x > 0.5f && m_RoundedRectSdfTexturedProgramValid &&
+	const bool Textured = pCommand->m_Textured && m_RoundedRectSdfTexturedProgramValid &&
 			      m_pRoundedRectSdfTexturedProgram != nullptr && IsTexturedState(pCommand->m_State);
-	if(pCommand->m_Params.m_TextureParams0.x > 0.5f && !Textured)
+	if(pCommand->m_Textured && !Textured)
 		// 纹理变体不可用（老驱动/贴图失效）时宁可不画，也不能画成纯色方块：
 		// 照片卡的四角问题正是"画了方角"造成的。
 		return;
@@ -339,54 +331,36 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderRoundedRectSdf(const CComman
 
 	UseProgram(pProgram);
 	SetState(pCommand->m_State, pProgram);
-	pProgram->SetUniformVec4(pProgram->m_LocData, (int)(sizeof(pCommand->m_Params) / sizeof(vec4)), (const float *)&pCommand->m_Params);
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
+	glBindVertexArray(m_QuadVertexArray);
+	for(unsigned First = 0; First < pCommand->m_Count;)
 	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
+		const unsigned Count = std::min(pCommand->m_Count - First, pProgram->m_BatchCapacity);
+		const auto *pData = reinterpret_cast<const float *>(pCommand->m_pInstances + First);
+		pProgram->SetUniformVec4(pProgram->m_LocData, static_cast<int>(Count * 18), pData);
+		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, static_cast<GLsizei>(Count));
+		First += Count;
 	}
-	glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand)
 {
-	if(!m_ProceduralRingProgramValid || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0 || m_pProceduralRingProgram == nullptr)
+	if(!m_ProceduralRingProgramValid || !m_pProceduralRingProgram)
 		return;
 
 	UseProgram(m_pProceduralRingProgram);
 	SetState(pCommand->m_State, m_pProceduralRingProgram);
-	m_pProceduralRingProgram->SetUniformVec4(m_pProceduralRingProgram->m_LocParams, 1, (const float *)&pCommand->m_RingParams);
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-	}
-	glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand)
 {
-	if(!m_ProceduralEntityProgramValid || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0 || m_pProceduralEntityProgram == nullptr)
+	if(!m_ProceduralEntityProgramValid || !m_pProceduralEntityProgram)
 		return;
 
 	UseProgram(m_pProceduralEntityProgram);
 	SetState(pCommand->m_State, m_pProceduralEntityProgram);
 	m_pProceduralEntityProgram->SetUniformVec4(m_pProceduralEntityProgram->m_LocParams, 15, (const float *)&pCommand->m_Params);
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-	}
-	glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_Draw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand)
@@ -394,7 +368,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_Draw(const CCommandBu
 	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size())
 		return;
 	const SOpenGLRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
-	if(Target.m_Texture == 0 || pCommand->m_W <= 0.0f || pCommand->m_H <= 0.0f || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0)
+	if(Target.m_Texture == 0 || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0)
 		return;
 
 	UseProgram(m_pPrimitiveProgramTextured);
@@ -404,15 +378,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_Draw(const CCommandBu
 		m_pPrimitiveProgramTextured->SetUniform(m_pPrimitiveProgramTextured->m_LocDither, pCommand->m_DitherBand ? 1.0f : 0.0f);
 	BindRenderTargetTexture(Target.m_Texture);
 
-	UploadStreamBufferData(EPrimitiveType::QUADS, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-	}
-	glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand)
@@ -508,7 +474,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Begin3D(const CCommandBuffer::SCom
 	if(pCommand->m_State.m_ClipEnable)
 	{
 		SetClipRect(pCommand->m_State);
-		glEnable(GL_SCISSOR_TEST);
+		if(!m_LastClipEnable)
+			glEnable(GL_SCISSOR_TEST);
 		m_LastClipEnable = true;
 	}
 	else if(m_LastClipEnable)
@@ -551,9 +518,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Begin3D(const CCommandBuffer::SCom
 		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocUseAtlas, 0);
 	if(HasAtlas)
 	{
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D, m_vTextures[View.m_AtlasTexture].m_Tex);
-		glBindSampler(0, m_vTextures[View.m_AtlasTexture].m_Sampler);
+		const auto &Atlas = m_vTextures[View.m_AtlasTexture];
+		BindSampledTexture(0, GL_TEXTURE_2D, Atlas.m_Tex, Atlas.m_Sampler);
 	}
 }
 
@@ -643,7 +609,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_End3D(const CCommandBuffer::SComma
 	if(pCommand->m_State.m_ClipEnable)
 	{
 		SetClipRect(pCommand->m_State);
-		glEnable(GL_SCISSOR_TEST);
+		if(!m_LastClipEnable)
+			glEnable(GL_SCISSOR_TEST);
 		m_LastClipEnable = true;
 	}
 	else if(m_LastClipEnable)
@@ -653,24 +620,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_End3D(const CCommandBuffer::SComma
 	}
 }
 
-void CCommandProcessorFragment_OpenGL3_3::DestroyBackbufferCaptureResolveTarget()
+bool CCommandProcessorFragment_OpenGL3_3::CreateBackbufferCaptureResolveTarget(int Width, int Height)
 {
-	if(m_BackbufferCaptureResolveFramebuffer != 0)
-		glDeleteFramebuffers(1, &m_BackbufferCaptureResolveFramebuffer);
-	if(m_BackbufferCaptureResolveTexture != 0)
-		glDeleteTextures(1, &m_BackbufferCaptureResolveTexture);
-	m_BackbufferCaptureResolveFramebuffer = 0;
-	m_BackbufferCaptureResolveTexture = 0;
-	m_BackbufferCaptureResolveWidth = 0;
-	m_BackbufferCaptureResolveHeight = 0;
-}
-
-bool CCommandProcessorFragment_OpenGL3_3::EnsureBackbufferCaptureResolveTarget(int Width, int Height)
-{
-	if(m_BackbufferCaptureResolveFramebuffer != 0 && m_BackbufferCaptureResolveTexture != 0 &&
-		m_BackbufferCaptureResolveWidth == Width && m_BackbufferCaptureResolveHeight == Height)
-		return true;
-
 	TWGLuint Texture = 0;
 	glGenTextures(1, &Texture);
 	if(Texture == 0)
@@ -689,9 +640,10 @@ bool CCommandProcessorFragment_OpenGL3_3::EnsureBackbufferCaptureResolveTarget(i
 		glDeleteTextures(1, &Texture);
 		return false;
 	}
-	glBindFramebuffer(GL_FRAMEBUFFER, Framebuffer);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, Texture, 0);
-	if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+	// 创建中间附件时只切换写入端，保留即将抓取的窗口读取端。
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Framebuffer);
+	glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, Texture, 0);
+	if(glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
 	{
 		dbg_msg("opengl", "backbuffer capture resolve framebuffer incomplete");
 		glDeleteFramebuffers(1, &Framebuffer);
@@ -700,10 +652,9 @@ bool CCommandProcessorFragment_OpenGL3_3::EnsureBackbufferCaptureResolveTarget(i
 	}
 
 	DestroyBackbufferCaptureResolveTarget();
-	m_BackbufferCaptureResolveFramebuffer = Framebuffer;
-	m_BackbufferCaptureResolveTexture = Texture;
-	m_BackbufferCaptureResolveWidth = Width;
-	m_BackbufferCaptureResolveHeight = Height;
+	m_BackbufferResolve = {Framebuffer, Texture, Width, Height};
+	if(m_pTextureMemoryUsage)
+		m_pTextureMemoryUsage->fetch_add(static_cast<uint64_t>(Width) * Height * 4, std::memory_order_relaxed);
 	return true;
 }
 
@@ -715,166 +666,142 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 	if(Target.m_SampleCount != 1 || Target.m_Framebuffer == 0 || Target.m_Width <= 0 || Target.m_Height <= 0)
 		return;
 
-	GLint PreviousReadFramebuffer = 0;
-	GLint PreviousDrawFramebuffer = 0;
-	GLint PreviousTexture = 0;
-	GLint PreviousReadBuffer = GL_BACK;
-	GLint aSourceViewport[4] = {0, 0, 0, 0};
-	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &PreviousReadFramebuffer);
-	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &PreviousDrawFramebuffer);
-	glGetIntegerv(GL_TEXTURE_BINDING_2D, &PreviousTexture);
-	glGetIntegerv(GL_READ_BUFFER, &PreviousReadBuffer);
-	glGetIntegerv(GL_VIEWPORT, aSourceViewport);
-	if(PreviousDrawFramebuffer == (GLint)Target.m_Framebuffer)
+	const auto Window = ReadWindowState();
+	if(Window.m_DrawFramebuffer == (GLint)Target.m_Framebuffer || Window.m_ReadFramebuffer == (GLint)Target.m_Framebuffer)
 		return;
-	const int SourceX = aSourceViewport[0];
-	const int SourceY = aSourceViewport[1];
-	const int SourceWidth = aSourceViewport[2];
-	const int SourceHeight = aSourceViewport[3];
-	if(SourceWidth <= 0 || SourceHeight <= 0)
+	const auto &Viewport = Window.m_aViewport;
+	const int SourceX = Viewport[0];
+	const int SourceY = Viewport[1];
+	const int SourceWidth = Viewport[2];
+	const int SourceHeight = Viewport[3];
+	using TTransfer = opengl_render_target::SCaptureTransfer;
+	const ivec2 Origin(SourceX, SourceY);
+	const ivec2 SourceSize(SourceWidth, SourceHeight);
+	if(!TTransfer::ValidViewport(Origin, SourceSize))
 		return;
 
-	const GLboolean ScissorEnabled = glIsEnabled(GL_SCISSOR_TEST);
-	if(ScissorEnabled)
-		glDisable(GL_SCISSOR_TEST);
-
-	auto RestoreState = [&] {
-		glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, PreviousDrawFramebuffer);
-		glReadBuffer(PreviousReadBuffer);
-		glBindTexture(GL_TEXTURE_2D, PreviousTexture);
-		if(ScissorEnabled)
-			glEnable(GL_SCISSOR_TEST);
-	};
-
-	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, PreviousDrawFramebuffer);
+	// GL_SAMPLES 查询写入端。读写目标不同时，仍按真正的读取源决定是否需要多采样解析。
+	const bool Split = Window.m_DrawFramebuffer != Window.m_ReadFramebuffer;
+	if(Split)
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Window.m_ReadFramebuffer);
 	GLint Samples = 0;
 	glGetIntegerv(GL_SAMPLES, &Samples);
+	if(Split)
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Window.m_DrawFramebuffer);
 	if(Samples > 0 && !m_BackbufferCaptureMultisampleResolveSupported)
-	{
-		RestoreState();
 		return;
-	}
-	const bool RequiresSeparateResolve = SourceWidth != Target.m_Width || SourceHeight != Target.m_Height;
-	const auto &Regions = pCommand->m_Regions;
-	if(RequiresSeparateResolve)
+
+	const ivec2 DestinationSize(Target.m_Width, Target.m_Height);
+	const SBackdropCapture Plan(pCommand->m_Regions, SourceSize, DestinationSize);
+	if(!Plan.m_Target.m_Count)
+		return;
+	const auto Mode = TTransfer::SelectMode(Window, Samples, Target, m_IsOpenGLES);
+	opengl_render_target::CResolveLayout Layout;
+	ivec2 Required(0, 0), Capacity(0, 0);
+	if(Mode != TTransfer::EResolve::DIRECT)
 	{
-		if(!EnsureBackbufferCaptureResolveTarget(SourceWidth, SourceHeight))
-		{
-			RestoreState();
+		const bool Absolute = Mode == TTransfer::EResolve::ABSOLUTE;
+		Required = Absolute ? Layout.PlaceAtSource(Plan, Origin) : Layout.Pack(Plan);
+		if(Required.x <= 0 || Required.y <= 0)
 			return;
-		}
-		// 整倍数缩小（半分辨率、四分之一等）都按区域映射源像素；其它尺寸退回整幅 blit，保持采样中心一致。
-		const int ScaleX = Target.m_Width > 0 ? SourceWidth / Target.m_Width : 0;
-		const int ScaleY = Target.m_Height > 0 ? SourceHeight / Target.m_Height : 0;
-		const bool RegionBlits = Regions.m_Count > 0 && ScaleX >= 2 && ScaleY >= 2 &&
-					 SourceWidth == ScaleX * Target.m_Width && SourceHeight == ScaleY * Target.m_Height;
-		const auto ForEachRegion = [&](auto &&Func) {
-			for(int i = 0; i < Regions.m_Count; ++i)
-			{
-				const auto Rect = Regions.m_aRects[i].Scissor(Target.m_Width, Target.m_Height);
-				if(Rect.m_X0 < Rect.m_X1 && Rect.m_Y0 < Rect.m_Y1)
-					Func(Rect.m_X0, Rect.m_Y0, Rect.m_X1, Rect.m_Y1);
-			}
-		};
-		if(Samples > 0)
-		{
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-			if(PreviousReadFramebuffer == 0)
-				glReadBuffer(GL_BACK);
-			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_BackbufferCaptureResolveFramebuffer);
-			if(!RegionBlits)
-				glBlitFramebuffer(SourceX, SourceY, SourceX + SourceWidth, SourceY + SourceHeight, 0, 0, SourceWidth, SourceHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-			else
-				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
-					glBlitFramebuffer(SourceX + ScaleX * X0, SourceY + ScaleY * Y0, SourceX + ScaleX * X1, SourceY + ScaleY * Y1,
-						ScaleX * X0, ScaleY * Y0, ScaleX * X1, ScaleY * Y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-				});
-		}
-		else
-		{
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-			if(PreviousReadFramebuffer == 0)
-				glReadBuffer(GL_BACK);
-			glBindTexture(GL_TEXTURE_2D, m_BackbufferCaptureResolveTexture);
-			if(!RegionBlits)
-				glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SourceX, SourceY, SourceWidth, SourceHeight);
-			else
-				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
-					glCopyTexSubImage2D(GL_TEXTURE_2D, 0, ScaleX * X0, ScaleY * Y0, SourceX + ScaleX * X0, SourceY + ScaleY * Y0,
-						ScaleX * (X1 - X0), ScaleY * (Y1 - Y0));
-				});
-		}
-		glBindFramebuffer(GL_READ_FRAMEBUFFER, m_BackbufferCaptureResolveFramebuffer);
-		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Target.m_Framebuffer);
-		if(!RegionBlits)
-			glBlitFramebuffer(0, 0, SourceWidth, SourceHeight, 0, 0, Target.m_Width, Target.m_Height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-		else
-			ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
-				glBlitFramebuffer(ScaleX * X0, ScaleY * Y0, ScaleX * X1, ScaleY * Y1, X0, Y0, X1, Y1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-			});
+		const ivec2 Limit = Absolute ? Origin + SourceSize : SourceSize;
+		Capacity = m_ResolveBudget.Select(m_ResourceFrame, m_BackbufferResolve, Required, Limit);
 	}
-	else
+	const TTransfer Transfer(Window, Samples, Mode, m_BackbufferResolve, Capacity);
+	GLint PreviousTexture = 0;
+	if(Transfer.ChangesTexture())
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &PreviousTexture);
+	bool CreatedResolve = false;
+	if(Transfer.m_CreateResolve)
 	{
-		const bool RegionBlits = Regions.m_Count > 0;
-		const auto ForEachRegion = [&](auto &&Func) {
-			for(int i = 0; i < Regions.m_Count; ++i)
-			{
-				const auto Rect = Regions.m_aRects[i].Scissor(Target.m_Width, Target.m_Height);
-				if(Rect.m_X0 < Rect.m_X1 && Rect.m_Y0 < Rect.m_Y1)
-					Func(Rect.m_X0, Rect.m_Y0, Rect.m_X1, Rect.m_Y1);
-			}
-		};
-		if(Samples == 0 && PreviousReadFramebuffer == 0)
+		using TBudget = opengl_render_target::CResolveBudget;
+		const auto Change = TBudget::Replace(m_BackbufferResolve, Required, Capacity, SourceSize, DestinationSize,
+			[this](ivec2 Size) { return CreateBackbufferCaptureResolveTarget(Size.x, Size.y); });
+		CreatedResolve = Change == TBudget::EChange::CREATED;
+		if(!CreatedResolve)
 		{
-			// Copy directly from the window back buffer. Some drivers expose a
-			// stale/empty read framebuffer after a swap, while CopyTexSubImage2D
-			// reliably addresses the presented back buffer.
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-			glReadBuffer(GL_BACK);
-			glBindTexture(GL_TEXTURE_2D, Target.m_Texture);
-			if(!RegionBlits)
-				glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SourceX, SourceY, SourceWidth, SourceHeight);
-			else
-				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
-					glCopyTexSubImage2D(GL_TEXTURE_2D, 0, X0, Y0, SourceX + X0, SourceY + Y0, X1 - X0, Y1 - Y0);
-				});
-		}
-		else
-		{
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-			if(PreviousReadFramebuffer == 0)
-				glReadBuffer(GL_BACK);
-			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Target.m_Framebuffer);
-			if(!RegionBlits)
-				glBlitFramebuffer(SourceX, SourceY, SourceX + SourceWidth, SourceY + SourceHeight, 0, 0, Target.m_Width, Target.m_Height, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
-			else
-				ForEachRegion([&](int X0, int Y0, int X1, int Y1) {
-					glBlitFramebuffer(SourceX + X0, SourceY + Y0, SourceX + X1, SourceY + Y1, X0, Y0, X1, Y1, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
-				});
+			glBindTexture(GL_TEXTURE_2D, PreviousTexture);
+			RestoreFramebuffers(Window);
+			if(Change == TBudget::EChange::UNAVAILABLE)
+				return;
 		}
 	}
 
-	RestoreState();
+	GLint PreviousReadBuffer = GL_BACK;
+	if(Window.m_ReadFramebuffer == 0)
+	{
+		glGetIntegerv(GL_READ_BUFFER, &PreviousReadBuffer);
+		if(PreviousReadBuffer != GL_BACK)
+			glReadBuffer(GL_BACK);
+	}
+	if(m_LastClipEnable)
+		glDisable(GL_SCISSOR_TEST);
+
+	// 新建解析目标时，纹理和写入端都已绑定在位。
+	if(!CreatedResolve)
+	{
+		if(Transfer.m_CopyTexture)
+			glBindTexture(GL_TEXTURE_2D, Transfer.m_Intermediate ? m_BackbufferResolve.m_Texture : Target.m_Texture);
+		else
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Transfer.m_Intermediate ? m_BackbufferResolve.m_Framebuffer : Target.m_Framebuffer);
+	}
+
+	// 两步共用同一组解析坐标。GLES 多采样的平移和缩放都留给第二步。
+	for(int i = 0; i < Plan.m_Target.m_Count; ++i)
+	{
+		const auto Rect = Plan.SourceRect(i);
+		const auto &To = Transfer.m_Intermediate ? Layout.Rect(i) : Rect;
+		if(Transfer.m_CopyTexture)
+			glCopyTexSubImage2D(GL_TEXTURE_2D, 0, To.m_X0, To.m_Y0, SourceX + Rect.m_X0, SourceY + Rect.m_Y0,
+				Rect.m_X1 - Rect.m_X0, Rect.m_Y1 - Rect.m_Y0);
+		else
+			glBlitFramebuffer(SourceX + Rect.m_X0, SourceY + Rect.m_Y0, SourceX + Rect.m_X1, SourceY + Rect.m_Y1,
+				To.m_X0, To.m_Y0, To.m_X1, To.m_Y1, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
+	}
+	// 读取通道属于各自的 framebuffer，必须在切换到解析附件之前恢复窗口的通道。
+	if(PreviousReadBuffer != GL_BACK)
+		glReadBuffer(PreviousReadBuffer);
+	if(Transfer.ChangesTexture())
+		glBindTexture(GL_TEXTURE_2D, PreviousTexture);
+	if(Transfer.m_Intermediate)
+	{
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, m_BackbufferResolve.m_Framebuffer);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Target.m_Framebuffer);
+		for(int i = 0; i < Plan.m_Target.m_Count; ++i)
+		{
+			Layout.Blit(i, Plan.m_Target.m_aRects[i], [](const auto &From, const auto &To, bool Linear) {
+				glBlitFramebuffer(From.m_X0, From.m_Y0, From.m_X1, From.m_Y1,
+					To.m_X0, To.m_Y0, To.m_X1, To.m_Y1, GL_COLOR_BUFFER_BIT, Linear ? GL_LINEAR : GL_NEAREST);
+			});
+		}
+	}
+
+	if(CCommandBuffer::ContinuesOffscreen(*pCommand, m_vRenderTargets, [](const SOpenGLRenderTarget &Next) { return Next.m_Framebuffer != 0; }))
+	{
+		// 下一条命令会直接绑定新的附件，最后一个 End 再恢复抓取前的窗口。
+		m_OffscreenState.Begin([&Window] { return Window; });
+		m_LastClipEnable = false;
+		return;
+	}
+	if(Transfer.ChangesFramebuffers())
+		RestoreFramebuffers(Window);
+	if(m_LastClipEnable)
+		glEnable(GL_SCISSOR_TEST);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_GaussianBlurPass(const CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *pCommand)
 {
-	if(!m_GaussianBlurProgramValid || !m_RenderTargetActive || m_ActiveRenderTargetId < 0 || pCommand->m_SourceTargetId < 0 ||
-		(size_t)m_ActiveRenderTargetId >= m_vRenderTargets.size() || (size_t)pCommand->m_SourceTargetId >= m_vRenderTargets.size() ||
-		pCommand->m_SourceTargetId == m_ActiveRenderTargetId || pCommand->m_Radius < 1 || pCommand->m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS)
+	if(!m_GaussianBlurProgramValid || !m_RenderTargetActive || !pCommand->CanDraw(m_ActiveRenderTargetId, m_vRenderTargets))
 		return;
 	const SOpenGLRenderTarget &Source = m_vRenderTargets[pCommand->m_SourceTargetId];
 	const SOpenGLRenderTarget &Destination = m_vRenderTargets[m_ActiveRenderTargetId];
-	const bool DualKawase = IGraphics::UsesDualKawasePyramid(pCommand->m_Mode);
-	if(Source.m_Texture == 0 || Destination.m_Texture == 0 || Source.m_Width <= 0 || Source.m_Height <= 0 || Destination.m_Width <= 0 || Destination.m_Height <= 0 ||
-		(!DualKawase && (Source.m_Width != Destination.m_Width || Source.m_Height != Destination.m_Height)) ||
-		(DualKawase && (pCommand->m_Upsample ? (Source.m_Width >= Destination.m_Width || Source.m_Height >= Destination.m_Height) : (Source.m_Width <= Destination.m_Width || Source.m_Height <= Destination.m_Height))))
-		return;
 
 	UseProgram(m_pGaussianBlurProgram);
-	glDisable(GL_BLEND);
-	m_LastBlendMode = EBlendMode::NONE;
+	if(m_LastBlendMode != EBlendMode::NONE)
+	{
+		glDisable(GL_BLEND);
+		m_LastBlendMode = EBlendMode::NONE;
+	}
 	BindRenderTargetTexture(Source.m_Texture);
 	const bool Gaussian = pCommand->m_Mode == IGraphics::EBlurMode::GAUSSIAN;
 	const float aTexelOffset[2] = {
@@ -882,55 +809,40 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_GaussianBlurPass(cons
 		Gaussian && pCommand->m_Horizontal ? 0.0f : 1.0f / Source.m_Height,
 	};
 	m_pGaussianBlurProgram->SetUniformVec2(m_pGaussianBlurProgram->m_LocTexelOffset, 1, aTexelOffset);
-	m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocRadius, pCommand->m_Radius);
 	m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocMode, static_cast<int>(pCommand->m_Mode));
-	m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocPass, pCommand->m_Pass);
-	m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocWeights, (int)pCommand->m_aWeights.size(), pCommand->m_aWeights.data());
-
-	CCommandBuffer::SVertex aVertices[4]{};
-	aVertices[0].m_Pos = vec2(-1.0f, -1.0f);
-	aVertices[0].m_Tex = vec2(0.0f, 0.0f);
-	aVertices[1].m_Pos = vec2(1.0f, -1.0f);
-	aVertices[1].m_Tex = vec2(1.0f, 0.0f);
-	aVertices[2].m_Pos = vec2(1.0f, 1.0f);
-	aVertices[2].m_Tex = vec2(1.0f, 1.0f);
-	aVertices[3].m_Pos = vec2(-1.0f, 1.0f);
-	aVertices[3].m_Tex = vec2(0.0f, 1.0f);
-	UploadStreamBufferData(EPrimitiveType::QUADS, aVertices, sizeof(CCommandBuffer::SVertex), 1);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
+	if(Gaussian)
 	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
+		m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocRadius, pCommand->m_Radius);
+		m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocWeights, pCommand->m_Radius + 1, pCommand->m_aWeights.data());
 	}
-	const auto &Regions = pCommand->m_Regions;
-	if(Regions.m_Count == 0)
+	else
+		m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocPass, pCommand->m_Pass);
+
+	// 扇形与原索引顺序一致，两个三角形仍是 (0, 1, 2) 和 (0, 2, 3)。
+	glBindVertexArray(m_QuadVertexArray);
+	if(pCommand->m_Regions.m_Count == 0)
 	{
-		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+		glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 	}
 	else
 	{
 		// 与 Vulkan 后端一致：模糊 Pass 只在目标纹理的采样区域上输出，
 		// 采样坐标仍是整幅目标；scissor 坐标与目标纹理行号同向。
-		const GLboolean ScissorWasEnabled = glIsEnabled(GL_SCISSOR_TEST);
-		GLint aPreviousScissor[4] = {0, 0, 0, 0};
-		if(ScissorWasEnabled)
-			glGetIntegerv(GL_SCISSOR_BOX, aPreviousScissor);
-		glEnable(GL_SCISSOR_TEST);
+		const bool ScissorWasEnabled = m_LastClipEnable;
+		if(!ScissorWasEnabled)
+			glEnable(GL_SCISSOR_TEST);
+		const SBackdropScissors Regions(pCommand->m_Regions, ivec2(Destination.m_Width, Destination.m_Height));
 		for(int i = 0; i < Regions.m_Count; ++i)
 		{
-			const auto Rect = Regions.m_aRects[i].Scissor(Destination.m_Width, Destination.m_Height);
-			if(Rect.m_X0 >= Rect.m_X1 || Rect.m_Y0 >= Rect.m_Y1)
-				continue;
+			const auto &Rect = Regions.m_aRects[i];
 			glScissor(Rect.m_X0, Rect.m_Y0, Rect.m_X1 - Rect.m_X0, Rect.m_Y1 - Rect.m_Y0);
-			glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+			glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 		}
 		if(ScissorWasEnabled)
-			glScissor(aPreviousScissor[0], aPreviousScissor[1], aPreviousScissor[2], aPreviousScissor[3]);
+			glScissor(m_aLastScissor[0], m_aLastScissor[1], m_aLastScissor[2], m_aLastScissor[3]);
 		else
 			glDisable(GL_SCISSOR_TEST);
 	}
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
 }
 
 #endif

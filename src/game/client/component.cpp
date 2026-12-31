@@ -123,7 +123,7 @@ int64_t CComponentInterfaces::time() const
 	return time_get();
 }
 
-float CComponentInterfaces::LocalTime() const
+double CComponentInterfaces::LocalTime() const
 {
 #if defined(CONF_VIDEORECORDER)
 	if(IVideo::Current())

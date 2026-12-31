@@ -218,6 +218,7 @@ try
 	const json_value *pPlayers = JsonField(pAxiom, "players");
 	if(pPlayers->type != json_array)
 		return;
+	m_QueryWindow = {};
 	for(unsigned PlayerIndex = 0; PlayerIndex < pPlayers->u.array.length; ++PlayerIndex)
 	{
 		const json_value *pPlayer = pPlayers->u.array.values[PlayerIndex];
@@ -482,11 +483,23 @@ bool CQmAxiomScores::IsFailureStatus(EQmAxiomScoreStatus Status)
 	       Status == EQmAxiomScoreStatus::INVALID_RESPONSE;
 }
 
-bool CQmAxiomScores::IsWithinWindow(int64_t Timestamp, int64_t Now, int64_t WindowMs)
+bool CQmAxiomScores::IsWithinWindow(int64_t Timestamp, int64_t Now, int64_t WindowMs, int64_t *pRemaining)
 {
-	if(Timestamp <= 0 || Now < Timestamp)
+	if(Timestamp <= 0)
 		return false;
-	return Now - Timestamp < WindowMs * time_freq() / 1000;
+	if(Now < Timestamp)
+	{
+		// 回拨后，这个窗口还可能重新生效，下一次查询重新判定。
+		if(pRemaining)
+			*pRemaining = 0;
+		return false;
+	}
+	const int64_t Remaining = WindowMs * time_freq() / 1000 - (Now - Timestamp);
+	if(Remaining <= 0)
+		return false;
+	if(pRemaining)
+		*pRemaining = std::min(*pRemaining, Remaining);
+	return true;
 }
 
 int64_t CQmAxiomScores::FailureRetryWindowMs(int ConsecutiveFailures)
@@ -535,6 +548,8 @@ void CQmAxiomScores::SubmitNativeRequest(const std::shared_ptr<IHttpRequest> &pR
 
 std::shared_ptr<IQmAxiomHttpRequest> CQmAxiomScores::StartRequest(const char *pUrl, int TimeoutMs, const char *pApiKey) noexcept
 {
+	// 提交失败也需再处理一次空闲收尾；请求只在主线程发布。
+	SetUpdateActive(true);
 	std::shared_ptr<IHttpRequest> pRequest;
 	try
 	{
@@ -555,6 +570,7 @@ std::shared_ptr<IQmAxiomHttpRequest> CQmAxiomScores::StartRequest(const char *pU
 			pRequest->Header((std::string("Authorization: Bearer ") + pApiKey).c_str());
 		// 提交前准备完整owner；提交后不再为返回包装分配内存。
 		auto pWrapped = std::make_shared<CNativeAxiomHttpRequest>(pRequest);
+		pRequest->NotifyOnCompletion(UpdateSignal());
 		SubmitNativeRequest(pRequest);
 		return pWrapped;
 	}
@@ -670,6 +686,7 @@ catch(...)
 
 void CQmAxiomScores::AbortActiveRequests(bool ResetFetchingStates) noexcept
 {
+	m_QueryWindow = {};
 	SCacheEntry *pEntry = nullptr;
 	const auto CacheIt = m_Cache.find(m_ActivePlayerName);
 	if(CacheIt != m_Cache.end())
@@ -1026,6 +1043,7 @@ void CQmAxiomScores::SetMode(EQmAxiomMode Mode)
 
 void CQmAxiomScores::AbortScoreboardRequests() noexcept
 {
+	m_apScoreboardEntries.fill(nullptr);
 	for(const auto &[Name, pRequest] : m_PointsRequests)
 	{
 		TryAbortRequest(pRequest);
@@ -1072,24 +1090,49 @@ CQmAxiomScores::TCache::iterator CQmAxiomScores::FindOrCreateCacheEntry(const ch
 	// 先取得新节点；分配失败不能先丢掉旧记录。map 插入不使其余节点失效。
 	const auto Added = m_Cache.try_emplace(pPlayerName).first;
 	if(Oldest != m_Cache.end())
+	{
+		// 多名同名玩家可能共用这一项。插入不会移动其他节点，保留其余编号的快速路径。
+		for(auto *&pBound : m_apScoreboardEntries)
+			if(pBound == &*Oldest)
+				pBound = nullptr;
+		if(m_QueryWindow.m_pEntry == &*Oldest)
+			m_QueryWindow = {};
 		m_Cache.erase(Oldest);
+	}
 	return Added;
 }
 
-void CQmAxiomScores::EnsureScoreboardQueried(const char *pPlayerName) noexcept
+CQmAxiomScores::TCache::value_type *CQmAxiomScores::BoundScoreboardEntry(int ClientId, const char *pPlayerName) const noexcept
+{
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+		return nullptr;
+	auto *pBound = m_apScoreboardEntries[ClientId];
+	return pBound && pBound->first == pPlayerName ? pBound : nullptr;
+}
+
+void CQmAxiomScores::EnsureScoreboardQueried(const char *pPlayerName, int ClientId) noexcept
 {
 	SPointsEntry *pPoints = nullptr;
 	auto Pending = m_PointsRequests.end();
 	const int64_t Now = CurrentTick();
 	try
 	{
-		if(!pPlayerName || pPlayerName[0] == '\0' || static_cast<size_t>(str_length(pPlayerName)) > AXIOM_MAX_QUERY_NAME_BYTES || !str_utf8_check(pPlayerName) || m_Mode == EQmAxiomMode::NONE)
+		if(!pPlayerName || pPlayerName[0] == '\0' || m_Mode == EQmAxiomMode::NONE)
 			return;
-		const auto CacheIt = FindOrCreateCacheEntry(pPlayerName);
-		if(CacheIt == m_Cache.end())
-			return;
-		const std::string &Name = CacheIt->first;
-		SCacheEntry &Entry = CacheIt->second;
+		auto *pBound = BoundScoreboardEntry(ClientId, pPlayerName);
+		if(!pBound)
+		{
+			if(static_cast<size_t>(str_length(pPlayerName)) > AXIOM_MAX_QUERY_NAME_BYTES || !str_utf8_check(pPlayerName))
+				return;
+			const auto CacheIt = FindOrCreateCacheEntry(pPlayerName);
+			if(CacheIt == m_Cache.end())
+				return;
+			pBound = &*CacheIt;
+			if(ClientId >= 0 && ClientId < MAX_CLIENTS)
+				m_apScoreboardEntries[ClientId] = pBound;
+		}
+		const std::string &Name = pBound->first;
+		SCacheEntry &Entry = pBound->second;
 		Entry.m_LastAccessTick = Now;
 		Entry.m_LastAccessOrder = ++m_AccessOrderClock;
 		pPoints = &Entry.m_aPoints[ModeIndex(m_Mode)];
@@ -1387,10 +1430,12 @@ EQmAxiomMode CQmAxiomScores::ModeFromIndex(int Index)
 	return Index == 1 ? EQmAxiomMode::AXRACE : EQmAxiomMode::GORES;
 }
 
-SQmAxiomLookupResult CQmAxiomScores::GetLookup(const char *pPlayerName) const
+SQmAxiomLookupResult CQmAxiomScores::GetLookup(const char *pPlayerName, int ClientId) const
 {
 	if(!pPlayerName || m_Mode == EQmAxiomMode::NONE)
 		return {};
+	if(const auto *pBound = BoundScoreboardEntry(ClientId, pPlayerName))
+		return pBound->second.m_aPoints[ModeIndex(m_Mode)].m_Lookup;
 	const auto It = m_Cache.find(pPlayerName);
 	if(It == m_Cache.end())
 		return {};
@@ -1415,6 +1460,7 @@ void CQmAxiomScores::ProcessDdStatsRequest()
 			try
 			{
 				pJob = std::make_shared<CQmAxiomDdStatsParseJob>(m_DdStatsRequest.m_pRequest, m_DdStatsRequest.m_PlayerName);
+				pJob->NotifyOnCompletion(UpdateSignal());
 				if(SubmitDdStatsParseJob(pJob))
 				{
 					m_pDdStatsParseJob = std::move(pJob);
@@ -1511,30 +1557,49 @@ void CQmAxiomScores::FinishActiveQueryIfIdle()
 void CQmAxiomScores::EnsureQueried(const char *pPlayerName) noexcept
 try
 {
-	if(!pPlayerName || pPlayerName[0] == '\0' || static_cast<size_t>(str_length(pPlayerName)) > AXIOM_MAX_QUERY_NAME_BYTES || !str_utf8_check(pPlayerName))
+	if(!pPlayerName || pPlayerName[0] == '\0')
 		return;
 	// 统计页的双模式和 DDStats 查询仍以单活动玩家运行。
 	if(m_SearchRequest.m_pRequest || m_aModeRequests[0].m_pRequest || m_aModeRequests[1].m_pRequest || m_DdStatsRequest.m_pRequest || m_pDdStatsParseJob)
 		return;
 
+	auto *pBound = m_QueryWindow.m_pEntry;
+	if(!pBound || pBound->first != pPlayerName)
+	{
+		if(static_cast<size_t>(str_length(pPlayerName)) > AXIOM_MAX_QUERY_NAME_BYTES || !str_utf8_check(pPlayerName))
+			return;
+		pBound = nullptr;
+	}
 	const int64_t Now = CurrentTick();
-	const auto CacheIt = FindOrCreateCacheEntry(pPlayerName);
-	if(CacheIt == m_Cache.end())
-		return;
-	// 新节点先拥有名字再淘汰旧节点；后续只借用本次命中的稳定键，不逐帧复制。
-	const std::string &Name = CacheIt->first;
-	SCacheEntry &Entry = CacheIt->second;
+	if(!pBound)
+	{
+		const auto CacheIt = FindOrCreateCacheEntry(pPlayerName);
+		if(CacheIt == m_Cache.end())
+			return;
+		pBound = &*CacheIt;
+	}
+	const std::string &Name = pBound->first;
+	SCacheEntry &Entry = pBound->second;
 	Entry.m_LastAccessTick = Now;
 	Entry.m_LastAccessOrder = ++m_AccessOrderClock;
-	const bool SearchFresh = Entry.m_Result.m_SearchStatus == EQmAxiomScoreStatus::READY && IsWithinWindow(Entry.m_LastSearchSuccessTick, Now, AXIOM_SEARCH_CACHE_TTL_MS);
+	if(pBound == m_QueryWindow.m_pEntry && Now >= m_QueryWindow.m_Start && Now - m_QueryWindow.m_Start < m_QueryWindow.m_Duration)
+		return;
+
+	// 搜索、两个模式和 DDStats 的成功期和退避期相互独立。仅在所有请求都可跳过时，
+	// 才沿用本次结果到最早边界，期间每次访问仍维护原有的淘汰顺序。
+	m_QueryWindow = {};
+	int64_t Remaining = std::numeric_limits<int64_t>::max();
+	const auto Within = [&](int64_t Timestamp, int64_t WindowMs) {
+		return IsWithinWindow(Timestamp, Now, WindowMs, &Remaining);
+	};
+	const bool SearchFresh = Entry.m_Result.m_SearchStatus == EQmAxiomScoreStatus::READY && Within(Entry.m_LastSearchSuccessTick, AXIOM_SEARCH_CACHE_TTL_MS);
 	if(!SearchFresh)
 	{
-		// 持久化缓存刷新期间仍保持 READY，以便 UI 继续显示旧数据；请求本身
-		// 仍然是唯一的 in-flight 标记，不能因为 READY 状态而每帧取消重发。
-		if(m_SearchRequest.m_pRequest && m_SearchRequest.m_PlayerName == Name)
+		if(Within(Entry.m_LastSearchFailureTick, FailureRetryWindowMs(Entry.m_SearchFailureCount)))
+		{
+			m_QueryWindow = {pBound, Now, Remaining};
 			return;
-		if(IsWithinWindow(Entry.m_LastSearchFailureTick, Now, FailureRetryWindowMs(Entry.m_SearchFailureCount)))
-			return;
+		}
 
 		BeginActiveQuery(Name.c_str());
 		StartSearchRequest(Name.c_str(), Entry);
@@ -1548,22 +1613,21 @@ try
 	for(int Index = 0; Index < (int)Entry.m_Result.m_aModes.size(); ++Index)
 	{
 		const EQmAxiomScoreStatus Status = Entry.m_Result.m_aModes[Index].m_Status;
-		if(Status == EQmAxiomScoreStatus::READY && IsWithinWindow(Entry.m_aLastModeSuccessTick[Index], Now, AXIOM_SCORE_CACHE_TTL_MS))
+		if(Status == EQmAxiomScoreStatus::READY && Within(Entry.m_aLastModeSuccessTick[Index], AXIOM_SCORE_CACHE_TTL_MS))
 			continue;
-		if(m_aModeRequests[Index].m_pRequest && m_aModeRequests[Index].m_PlayerName == Name)
-			continue;
-		if(IsWithinWindow(Entry.m_aLastModeFailureTick[Index], Now, FailureRetryWindowMs(Entry.m_aModeFailureCount[Index])))
+		if(Within(Entry.m_aLastModeFailureTick[Index], FailureRetryWindowMs(Entry.m_aModeFailureCount[Index])))
 			continue;
 		aNeedsRequest[Index] = true;
 		AnyRequestNeeded = true;
 	}
-	const bool DdStatsFresh = !m_DdStatsEnabled || IsWithinWindow(Entry.m_LastDdStatsSuccessTick, Now, AXIOM_SCORE_CACHE_TTL_MS);
-	const bool DdStatsFetching = (m_DdStatsRequest.m_pRequest || m_pDdStatsParseJob) && m_ActivePlayerName == Name;
-	const bool DdStatsRetryBlocked = IsWithinWindow(Entry.m_LastDdStatsFailureTick, Now, FailureRetryWindowMs(Entry.m_DdStatsFailureCount));
-	const bool NeedDdStats = m_DdStatsEnabled && !DdStatsFresh && !DdStatsFetching && !DdStatsRetryBlocked;
-	AnyRequestNeeded |= NeedDdStats;
-	if(!AnyRequestNeeded)
+	const bool NeedDdStats = m_DdStatsEnabled &&
+		!Within(Entry.m_LastDdStatsSuccessTick, AXIOM_SCORE_CACHE_TTL_MS) &&
+		!Within(Entry.m_LastDdStatsFailureTick, FailureRetryWindowMs(Entry.m_DdStatsFailureCount));
+	if(!AnyRequestNeeded && !NeedDdStats)
+	{
+		m_QueryWindow = {pBound, Now, Remaining};
 		return;
+	}
 
 	BeginActiveQuery(Name.c_str());
 	for(int Index = 0; Index < (int)aNeedsRequest.size(); ++Index)
@@ -1672,6 +1736,9 @@ void CQmAxiomScores::OnUpdate()
 	ProcessPlayerSearchRequest();
 	ProcessClanSummaryRequest();
 	FinishActiveQueryIfIdle();
+	// 原生请求与解析任务在终态通知。自定义来源仍可通过轮询发布结果。
+	SetUpdateActive((m_pHttpOverride || !UpdateSignal()) && (!m_ActivePlayerName.empty() || !m_PointsRequests.empty() ||
+									m_PlayerSearchRequest.m_pRequest || m_ClanSummaryRequest.m_pRequest));
 }
 
 void CQmAxiomScores::OnReset()

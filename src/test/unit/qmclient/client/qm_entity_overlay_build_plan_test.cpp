@@ -3,7 +3,10 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <limits>
+#include <optional>
+#include <span>
 #include <vector>
 
 namespace
@@ -89,6 +92,78 @@ TEST(QmEntityOverlayBuildPlan, SurfaceEdgeCacheClipsToViewAndKeepsOwnedFillets)
 	vVisible.clear();
 	Edges.ForEach(1, 1, 3, 2, Visit);
 	EXPECT_EQ(vVisible, (std::vector<ivec2>{{1, 1}, {2, 1}}));
+}
+
+TEST(QmEntityOverlayBuildPlan, SurfacePatchCandidatesRetainFilletsAndSeamsWithoutVisitingEveryOutline)
+{
+	CQmEntitySurfaceEdges Edges;
+	Edges.Add(1, 1, {QM_ENTITY_NEIGHBOR_RIGHT});
+	Edges.Add(31, 1, {QM_ENTITY_INTERIOR_NEIGHBORS | (QM_ENTITY_CORNER_BOTTOM_LEFT << 8)});
+	Edges.Add(32, 1, {QM_ENTITY_INTERIOR_NEIGHBORS | (1u << 12)});
+	Edges.Add(33, 1, {0});
+	Edges.Add(30, 2, {QM_ENTITY_CORNER_TOP_LEFT << 8});
+	Edges.Finish();
+	std::vector<ivec2> vVisible;
+	const auto Visit = [&](int X, int Y) { vVisible.emplace_back(X, Y); };
+	Edges.PatchCandidates().ForEach(0, 1, 34, 3, Visit);
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{31, 1}, {32, 1}, {30, 2}}));
+	vVisible.clear();
+	Edges.ForEach(0, 1, 34, 3, Visit);
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{1, 1}, {31, 1}, {32, 1}, {33, 1}, {30, 2}}));
+	vVisible.clear();
+	Edges.Clear();
+	Edges.Add(32, 1, {0});
+	Edges.Finish();
+	Edges.PatchCandidates().ForEach(0, 1, 34, 3, Visit);
+	EXPECT_TRUE(vVisible.empty());
+}
+
+TEST(QmEntityOverlayBuildPlan, DensePatchFallbackIncludesBothEndsAndRespectsViewBoundaries)
+{
+	CQmEntitySurfaceEdges Edges;
+	for(int Y = 0; Y < 256; ++Y)
+		for(int X = 0; X < 128; ++X)
+			Edges.Add(X, Y, {QM_ENTITY_INTERIOR_NEIGHBORS | (1u << 12)});
+	Edges.Finish();
+	std::vector<ivec2> vVisible;
+	const auto Visit = [&](int X, int Y) { vVisible.emplace_back(X, Y); };
+	Edges.PatchCandidates().ForEach(0, 0, 2, 1, Visit);
+	Edges.PatchCandidates().ForEach(126, 255, 128, 256, Visit);
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{0, 0}, {1, 0}, {126, 255}, {127, 255}}));
+}
+
+TEST(QmEntityOverlayBuildPlan, TeleTopologyFollowsClippedBlockOffsetsAndFallsBackWhenUnindexed)
+{
+	CQmEntityTeleCells Cells;
+	using TCell = std::array<int, 3>;
+	std::vector<TCell> vVisible;
+	const auto Visit = [&](int X, int Y, std::optional<SQmEntityCellTopology> Topology) {
+		vVisible.push_back({X, Y, Topology ? (int)Topology->Packed() : -1});
+	};
+	Cells.Add(2, 5, {0x123});
+	Cells.Add(9, 5, {0x234});
+	Cells.Add(31, 5, {0x345});
+	Cells.Add(32, 5, {0});
+	Cells.Add(33, 5, {0xFFF});
+	Cells.Add(63, 5, {0x456});
+	Cells.Add(192, 5, {0x567});
+	Cells.Add(3, 7, {0x678});
+	Cells.Add(32, 7, {0x789});
+	Cells.Finish();
+	Cells.ForEach(10, 4, 34, 8, Visit);
+	EXPECT_EQ(vVisible, (std::vector<TCell>{{31, 5, 0x345}, {32, 5, 0}, {33, 5, 0xFFF}, {32, 7, 0x789}}));
+	vVisible.clear();
+	Cells.ForEach(33, 5, 64, 6, Visit);
+	EXPECT_EQ(vVisible, (std::vector<TCell>{{33, 5, 0xFFF}, {63, 5, 0x456}}));
+	vVisible.clear();
+	Cells.Clear();
+	Cells.ForEach(31, 5, 33, 6, Visit);
+	EXPECT_EQ(vVisible, (std::vector<TCell>{{31, 5, -1}, {32, 5, -1}}));
+	vVisible.clear();
+	Cells.Add(32, 5, {0xABC});
+	Cells.Finish();
+	Cells.ForEach(31, 5, 33, 6, Visit);
+	EXPECT_EQ(vVisible, (std::vector<TCell>{{32, 5, 0xABC}}));
 }
 
 TEST(QmEntityOverlayBuildPlan, ProceduralFillReplacesEverySupportedCategory)
@@ -399,6 +474,40 @@ TEST(QmEntityProcedural, RectangularStripsKeepTheirPerimeterInFreeformSubmission
 	EXPECT_EQ(aFreeform[1], vec2(32, 0));
 	EXPECT_EQ(aFreeform[2], vec2(0, 3));
 	EXPECT_EQ(aFreeform[3], vec2(32, 3));
+}
+
+TEST(QmEntityProcedural, FanSubmissionKeepsTriangleOrderAndLeavesUnpairedTailDegenerate)
+{
+	const vec2 Center(0, 0);
+	const std::array<vec2, 7> aArc = {vec2(-1, -1), vec2(0, -2), vec2(1, -1), vec2(1, 1), vec2(0, 2), vec2(-1, 1), vec2(-1, -1)};
+	for(const bool PairTriangles : {false, true})
+	{
+		for(const size_t Length : {0u, 1u, 2u, 6u, 7u})
+		{
+			int Items = 0;
+			std::vector<vec2> vBoundary;
+			QmForEachEntityFanItem(Center, std::span(aArc).first(Length), PairTriangles, [&](vec2 P0, vec2 P1, vec2 P2, vec2 P3) {
+				++Items;
+				EXPECT_EQ(P0, Center);
+				if(vBoundary.empty())
+					vBoundary.push_back(P1);
+				EXPECT_EQ(P1, vBoundary.back());
+				vBoundary.push_back(P3);
+				if(P2 != P3)
+				{
+					EXPECT_TRUE(PairTriangles);
+					vBoundary.push_back(P2);
+				}
+			});
+			if(Length < 2)
+			{
+				EXPECT_EQ(Items, 0);
+				continue;
+			}
+			EXPECT_EQ(vBoundary, std::vector<vec2>(aArc.begin(), aArc.begin() + Length));
+			EXPECT_EQ(Items, (int)(PairTriangles ? Length / 2 : Length - 1));
+		}
+	}
 }
 
 TEST(QmEntityProcedural, BatchBoundaryExcludesSharedEdges)

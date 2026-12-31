@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 /**
  * Windows-specific functionality.
@@ -70,6 +71,12 @@ std::wstring windows_utf8_to_wide(const char *str);
  * @remark The strings are treated as null-terminated strings.
  */
 std::optional<std::string> windows_wide_to_utf8(const wchar_t *wide_str) noexcept;
+
+// 空值和未设置均返回空字符串。系统读取失败或 UTF-16 无效时返回 std::nullopt。
+std::optional<std::string> windows_getenv_utf8(const wchar_t *name) noexcept;
+
+// 必须带盘符和根分隔符，或指定 UNC 共享。单独的根分隔符仍依赖当前盘符。
+bool windows_is_absolute_path(std::string_view path) noexcept;
 
 // 转换有界 UTF-16 字符串，读取止于 wide_end；缺少终止符或转换失败时返回空值。
 std::optional<std::string> windows_wide_to_utf8_bounded(const wchar_t *wide_str, const wchar_t *wide_end) noexcept;

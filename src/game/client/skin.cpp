@@ -1,5 +1,6 @@
 #include "skin.h"
 
+#include <base/dbg.h>
 #include <base/math.h>
 #include <base/system.h>
 
@@ -25,23 +26,41 @@ void CSkin::CSkinTextures::Reset()
 	m_QmChatAvatar.reset();
 }
 
-void CSkin::CSkinTextures::Unload(IGraphics *pGraphics)
+IGraphics::CTextureHandle &CSkin::TextureSlot(size_t Slot)
 {
-	pGraphics->UnloadTexture(&m_Body);
-	pGraphics->UnloadTexture(&m_BodyOutline);
-	pGraphics->UnloadTexture(&m_Feet);
-	pGraphics->UnloadTexture(&m_FeetOutline);
-	pGraphics->UnloadTexture(&m_Hands);
-	pGraphics->UnloadTexture(&m_HandsOutline);
-	for(auto &Eye : m_aEyes)
+	dbg_assert(Slot < NUM_TEXTURE_SLOTS, "Invalid skin texture slot");
+	auto &Variant = Slot < SPRITES_PER_VARIANT ? m_OriginalSkin : m_ColorableSkin;
+	const size_t Index = Slot % SPRITES_PER_VARIANT;
+	switch(Index)
 	{
-		pGraphics->UnloadTexture(&Eye);
+	case 0: return Variant.m_Body;
+	case 1: return Variant.m_BodyOutline;
+	case 2: return Variant.m_Feet;
+	case 3: return Variant.m_FeetOutline;
+	case 4: return Variant.m_Hands;
+	case 5: return Variant.m_HandsOutline;
+	default: return Variant.m_aEyes[Index - 6];
 	}
-	if(m_QmBodyOutline)
-		m_QmBodyOutline->Unload(pGraphics);
-	if(m_QmFeetOutline)
-		m_QmFeetOutline->Unload(pGraphics);
-	m_QmChatAvatar.reset();
+}
+
+void CSkin::UnloadTextures(IGraphics *pGraphics)
+{
+	for(size_t Slot = 0; Slot < NUM_TEXTURE_SLOTS; ++Slot)
+	{
+		auto &Texture = TextureSlot(Slot);
+		if(Texture.IsValid() && (m_TextureAliases & (1u << Slot)) == 0)
+			pGraphics->UnloadTexture(&Texture);
+		Texture.Invalidate();
+	}
+	m_TextureAliases = 0;
+	for(auto *pVariant : {&m_OriginalSkin, &m_ColorableSkin})
+	{
+		if(pVariant->m_QmBodyOutline)
+			pVariant->m_QmBodyOutline->Unload(pGraphics);
+		if(pVariant->m_QmFeetOutline)
+			pVariant->m_QmFeetOutline->Unload(pGraphics);
+		pVariant->m_QmChatAvatar.reset();
+	}
 }
 
 CSkin::CSkinMetricVariableInt::operator int() const

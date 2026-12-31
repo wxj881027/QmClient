@@ -14,6 +14,7 @@
 #include <functional>
 #include <future>
 #include <new>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -36,13 +37,15 @@ namespace
 	class CTestSkinDataJob : public IQmSkinDataJob
 	{
 		bool m_SourceValid;
+		std::optional<time_t> m_Modified;
 		bool m_Valid = false;
 		void Run() override { m_Valid = m_SourceValid; }
 
 	public:
-		explicit CTestSkinDataJob(bool Valid) :
-			m_SourceValid(Valid) { Abortable(true); }
+		explicit CTestSkinDataJob(bool Valid, std::optional<time_t> Modified = std::nullopt, EPriority Priority = EPriority::NORMAL) :
+			IQmSkinDataJob(Priority), m_SourceValid(Valid), m_Modified(Modified) { Abortable(true); }
 		bool HasData() const override { return m_Valid; }
+		std::optional<time_t> CacheModified() const override { return m_Modified; }
 	};
 
 	class CTestSkinRequest : public IHttpRequest
@@ -119,6 +122,8 @@ namespace
 		std::vector<std::shared_ptr<IJob>> m_vJobs;
 		bool m_DecodeValid = true;
 		bool m_DecodeThrows = false;
+		std::optional<time_t> m_CacheModified;
+		std::optional<time_t> m_VerifiedModified;
 		int m_RequestCalls = 0, m_RequestThrowAt = 0;
 		int m_SubmitCalls = 0, m_SubmitThrowAt = 0;
 		bool m_HoldSubmission = false;
@@ -157,20 +162,28 @@ namespace
 				vSources.push_back({SameUrl ? "https://official.test/test.png" : "https://community.test/test.png", ESkinSource::COMMUNITY});
 			if(DdStats)
 				vSources.push_back({"https://ddstats.test/test.png", ESkinSource::DDSTATS});
-			return std::make_unique<CQmSkinDownloadSession>(m_Http, m_CacheWrites, std::move(vSources), std::make_shared<CTestSkinDataJob>(CacheValid), [this](const char *pUrl, bool Unconditional) {
-					if(++m_RequestCalls == m_RequestThrowAt)
-						throw std::bad_alloc();
-					return std::make_shared<CTestSkinRequest>(pUrl, m_pStorage.get(), Unconditional); }, [this](std::shared_ptr<IHttpRequest>) {
-					if(m_DecodeThrows)
-						throw std::bad_alloc();
-					return std::make_shared<CTestSkinDataJob>(m_DecodeValid); }, [this](std::shared_ptr<IJob> pJob) {
-					m_pLastSubmitted = pJob;
-					if(++m_SubmitCalls == m_SubmitThrowAt)
-						throw std::bad_alloc();
-					if(m_HoldSubmission)
-						return;
-					m_vJobs.push_back(pJob);
-					m_Pool.Add(std::move(pJob)); }, std::move(CacheUrl));
+			auto Request = [this](const char *pUrl, bool Unconditional) {
+				if(++m_RequestCalls == m_RequestThrowAt)
+					throw std::bad_alloc();
+				return std::make_shared<CTestSkinRequest>(pUrl, m_pStorage.get(), Unconditional);
+			};
+			auto Decode = [this](std::shared_ptr<IHttpRequest>, IJob::EPriority Priority) {
+				if(m_DecodeThrows)
+					throw std::bad_alloc();
+				return std::make_shared<CTestSkinDataJob>(m_DecodeValid, std::nullopt, Priority);
+			};
+			auto Submit = [this](std::shared_ptr<IJob> pJob) {
+				m_pLastSubmitted = pJob;
+				if(++m_SubmitCalls == m_SubmitThrowAt)
+					throw std::bad_alloc();
+				if(m_HoldSubmission)
+					return true;
+				m_vJobs.push_back(pJob);
+				return m_Pool.TryAdd(std::move(pJob));
+			};
+			return std::make_unique<CQmSkinDownloadSession>(m_Http, m_CacheWrites, std::move(vSources),
+				std::make_shared<CTestSkinDataJob>(CacheValid, m_CacheModified),
+				std::move(Request), std::move(Decode), std::move(Submit), std::move(CacheUrl), m_VerifiedModified, m_pStorage.get());
 		}
 		void WriteCache(const char *pBody)
 		{
@@ -219,6 +232,40 @@ TEST_F(QmSkinDownloadSession, ValidCacheIsReadyBeforeNetworkCompletes)
 	EXPECT_EQ(pSession->TakeReadyJob(), nullptr);
 }
 
+TEST_F(QmSkinDownloadSession, ChangedFileTimeRejectsPreviouslyVerifiedUrlAndUnexpectedNotModified)
+{
+	m_CacheModified = 51;
+	m_VerifiedModified = 50;
+	auto pSession = Create(true);
+	WaitJobs();
+	ASSERT_EQ(pSession->Poll(), EResult::READY);
+	ASSERT_NE(pSession->TakeReadyJob(), nullptr);
+	ASSERT_EQ(m_Http.m_vRequests.size(), 1u);
+	EXPECT_TRUE(m_Http.m_vRequests.front()->Unconditional());
+	m_Http.m_vRequests.front()->Finish(304);
+	EXPECT_EQ(pSession->Poll(), EResult::WAITING);
+	ASSERT_EQ(m_Http.m_vRequests.size(), 2u);
+	EXPECT_TRUE(m_Http.m_vRequests.back()->Unconditional());
+	EXPECT_FALSE(pSession->DownloadedSource().has_value());
+}
+
+TEST_F(QmSkinDownloadSession, MatchingVerifiedFileTimeStillAllowsConditionalRequest)
+{
+	WriteCache("verified");
+	m_CacheModified = 50;
+	m_VerifiedModified = 50;
+	auto pSession = Create(true);
+	WaitJobs();
+	ASSERT_EQ(pSession->Poll(), EResult::READY);
+	ASSERT_NE(pSession->TakeReadyJob(), nullptr);
+	ASSERT_EQ(m_Http.m_vRequests.size(), 1u);
+	EXPECT_FALSE(m_Http.m_vRequests.front()->Unconditional());
+	m_Http.m_vRequests.front()->Finish(304);
+	EXPECT_EQ(pSession->Poll(), EResult::DONE);
+	EXPECT_EQ(pSession->DownloadedSource(), ESkinSource::OFFICIAL);
+	EXPECT_EQ(ReadCache(), "verified");
+}
+
 TEST_F(QmSkinDownloadSession, PendingNetworkDoesNotOccupySingleWorker)
 {
 	auto pSession = Create(false);
@@ -247,6 +294,9 @@ TEST_F(QmSkinDownloadSession, OfficialNotFoundFallsBackToEnabledCommunity)
 	EXPECT_EQ(pSession->Poll(), EResult::READY);
 	ASSERT_TRUE(pSession->DownloadedSource().has_value());
 	EXPECT_EQ(pSession->DownloadedSource().value(), ESkinSource::COMMUNITY);
+	time_t Created = 0, Modified = 0;
+	ASSERT_TRUE(m_pStorage->RetrieveTimes("downloadedskins/test.png", IStorage::TYPE_SAVE, &Created, &Modified));
+	EXPECT_EQ(pSession->DownloadedModified(), Modified);
 	EXPECT_NE(pSession->TakeReadyJob(), nullptr);
 	EXPECT_EQ(pSession->Poll(), EResult::DONE);
 	EXPECT_EQ(ReadCache(), "new-valid-image");
@@ -833,17 +883,77 @@ TEST_F(QmSkinDownloadSession, NewSessionCanRecoverAfterAllocationFailureAndOldCa
 	EXPECT_EQ(m_RequestCalls, 2);
 }
 
-TEST_F(QmSkinDownloadSession, ClosedRealJobPoolAbortsRejectedDecodeAndSessionDoesNotHang)
+TEST_F(QmSkinDownloadSession, ClosedPoolRejectsCacheReadWithoutStartingHttp)
 {
 	StopPool();
 	auto pSession = Create(false);
-	BeginWithoutCache(*pSession);
-	m_Http.m_vRequests[0]->Finish(200);
-	ASSERT_EQ(pSession->Poll(), EResult::WAITING);
 	ASSERT_NE(m_pLastSubmitted, nullptr);
 	EXPECT_EQ(m_pLastSubmitted->State(), IJob::STATE_ABORTED);
 	EXPECT_EQ(pSession->Poll(), EResult::ERROR);
+	EXPECT_TRUE(m_Http.m_vRequests.empty());
+	EXPECT_EQ(m_RequestCalls, 0);
+}
+
+TEST_F(QmSkinDownloadSession, CancelledAcceptedCacheJobDoesNotStartHttp)
+{
+	m_HoldSubmission = true;
+	auto pSession = Create(false);
+	ASSERT_NE(m_pLastSubmitted, nullptr);
+	ASSERT_TRUE(m_pLastSubmitted->Abort());
 	EXPECT_EQ(pSession->Poll(), EResult::ERROR);
+	EXPECT_EQ(pSession->PendingJob(), nullptr);
+	EXPECT_TRUE(m_Http.m_vRequests.empty());
+}
+
+TEST_F(QmSkinDownloadSession, ClosedRealJobPoolAbortsRejectedDecodeAndSessionDoesNotHang)
+{
+	auto pSession = Create(false);
+	BeginWithoutCache(*pSession);
+	StopPool();
+	m_Http.m_vRequests[0]->Finish(200);
+	EXPECT_EQ(pSession->Poll(), EResult::ERROR);
+	ASSERT_NE(m_pLastSubmitted, nullptr);
+	EXPECT_EQ(m_pLastSubmitted->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(pSession->Poll(), EResult::ERROR);
+	EXPECT_EQ(m_Http.m_vRequests[0]->State(), EHttpState::ERROR);
+	EXPECT_FALSE(fs_is_file(m_Http.m_vRequests[0]->TemporaryPath()));
+}
+
+TEST_F(QmSkinDownloadSession, PromotionDuringHttpIsInheritedByDecodeAndCommit)
+{
+	class CBlockWorker final : public IJob
+	{
+		void Run() override
+		{
+			m_Started.set_value();
+			(void)m_Release.get_future().wait_for(std::chrono::seconds(5));
+		}
+
+	public:
+		std::promise<void> m_Started;
+		std::promise<void> m_Release;
+	};
+
+	auto pSession = Create(false);
+	BeginWithoutCache(*pSession);
+	ASSERT_EQ(pSession->Poll(IJob::EPriority::INTERACTIVE), EResult::WAITING);
+	m_Http.m_vRequests[0]->Finish(200);
+	for(int Stage = 0; Stage < 2; ++Stage)
+	{
+		auto pBlocker = std::make_shared<CBlockWorker>();
+		ASSERT_TRUE(m_Pool.TryAdd(pBlocker));
+		ASSERT_EQ(pBlocker->m_Started.get_future().wait_for(std::chrono::seconds(5)), std::future_status::ready);
+		ASSERT_EQ(pSession->Poll(IJob::EPriority::BACKGROUND), EResult::WAITING);
+		auto *pQueued = pSession->PendingJob();
+		ASSERT_NE(pQueued, nullptr);
+		ASSERT_EQ(pQueued->State(), IJob::STATE_QUEUED);
+		EXPECT_FALSE(m_Pool.PromoteJob(*pQueued, IJob::EPriority::INTERACTIVE));
+		pBlocker->m_Release.set_value();
+		WaitJobs();
+	}
+	ASSERT_EQ(pSession->Poll(), EResult::READY);
+	EXPECT_NE(pSession->TakeReadyJob(), nullptr);
+	EXPECT_EQ(ReadCache(), "new-valid-image");
 }
 
 TEST_F(QmSkinDownloadSession, ExternalHttpSubmissionAllocationFailureAbortsPreparedRequest)

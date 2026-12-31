@@ -68,6 +68,37 @@ TEST_F(ServerBrowserCommunityLoad, TopLevelFieldsTakePriorityOverLegacyIconField
 	EXPECT_EQ(pCommunity->Countries()[0].Servers()[0].Address().port, 8301);
 }
 
+TEST_F(ServerBrowserCommunityLoad, ReplacingCommunitiesPreservesExactFirstMatchAndDropsPreviousIds)
+{
+	ASSERT_NO_FATAL_FAILURE(Load(false, R"(,"servers":[])"));
+	const auto Before = m_Browser.CurrentCommunitiesHash();
+	EXPECT_EQ(m_Browser.Community("CUSTOM"), nullptr);
+	const char *pJson = R"({"communities":[
+		{"id":"none","name":"Custom none","has_finishes":false,
+		"icon":{"sha256":"0000000000000000000000000000000000000000000000000000000000000000","url":"https://custom.test/icon"},
+		"servers":[]},
+		{"id":"NONE","name":"Uppercase","has_finishes":false,
+		"icon":{"sha256":"1111111111111111111111111111111111111111111111111111111111111111","url":"https://custom.test/upper"},
+		"servers":[]}
+	]})";
+	json_value *pInfo = JsonParse(pJson, str_length(pJson));
+	ASSERT_NE(pInfo, nullptr);
+	CServerBrowserTestAccess::LoadCommunities(m_Browser, pInfo);
+	const auto &vEntries = m_Browser.Communities();
+	ASSERT_EQ(vEntries.size(), 3u);
+	EXPECT_EQ(m_Browser.Community("none"), &vEntries[0]);
+	EXPECT_EQ(m_Browser.Community("NONE"), &vEntries[1]);
+	EXPECT_EQ(m_Browser.Community("None"), nullptr);
+	EXPECT_EQ(m_Browser.Community("custom"), nullptr);
+	EXPECT_NE(m_Browser.CurrentCommunitiesHash(), Before);
+
+	ASSERT_NO_FATAL_FAILURE(Load(false, R"(,"servers":[])"));
+	EXPECT_EQ(m_Browser.CurrentCommunitiesHash(), Before);
+	EXPECT_EQ(m_Browser.Community("NONE"), nullptr);
+	ASSERT_NE(m_Browser.Community("none"), nullptr);
+	EXPECT_STREQ(m_Browser.Community("none")->Name(), "None");
+}
+
 TEST_F(ServerBrowserCommunityLoad, DuplicateCommunityIdMergesServersAndTypes)
 {
 	const char *pOfficialJson = R"({"communities":[{

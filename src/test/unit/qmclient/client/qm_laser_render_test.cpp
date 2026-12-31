@@ -19,7 +19,7 @@ namespace
 
 	SLaser Prepare(SSettings Settings = DEFAULTS, vec2 From = vec2(0, 0), vec2 Pos = vec2(200, 0), int Type = LASERTYPE_FREEZE, float Head = 25.0f)
 	{
-		return PrepareLaser(From, Pos, DARK_RED, CYAN, 4.0f, Head, 50, 0.5f, Type, Settings).value();
+		return PrepareLaser({From, Pos, DARK_RED, CYAN, Head, Type}, 4.0f, 50, 0.5f, Settings).value();
 	}
 
 	std::vector<SQuad> Collect(const SLaser &Laser, EPass Pass)
@@ -259,6 +259,53 @@ TEST(QmLaserRender, PlasmaStrandsStayAnchoredAndFreezeAtTheSameViewTick)
 	EXPECT_NE(BuildPlasmaArc(Laser, 0).m_aPoints[1], BuildPlasmaArc(Laser, 1).m_aPoints[1]);
 }
 
+TEST(QmLaserRender, PlasmaKeepsBothWidthsCenteredOnEachBendAndDrawsHaloFirst)
+{
+	SSettings Settings = DEFAULTS;
+	Settings.m_Style = EStyle::PLASMA;
+	Settings.m_Glow = 0.0f;
+	Settings.m_RoundCaps = false;
+	Settings.m_Size = 2.0f;
+	for(const float Length : {14.0f, 400.0f})
+	{
+		SCOPED_TRACE(Length);
+		const auto Laser = Prepare(Settings, vec2(0, 0), vec2(Length, 0), LASERTYPE_DRAGGER);
+		const auto vBoth = Collect(Laser, EPass::ADDITIVE);
+		auto SingleLayer = Laser;
+		SingleLayer.m_Palette.m_HotCore.a = 0.0f;
+		const auto vHalo = Collect(SingleLayer, EPass::ADDITIVE);
+		SingleLayer = Laser;
+		SingleLayer.m_Palette.m_Halo.a = 0.0f;
+		const auto vCore = Collect(SingleLayer, EPass::ADDITIVE);
+		ASSERT_EQ(vBoth.size(), vHalo.size() + vCore.size());
+		ASSERT_GE(vCore.size(), vHalo.size());
+		// 关闭辉光和圆角后，牵引器只在电弧前多画一条使用亮芯色的直线。
+		const size_t Prefix = vCore.size() - vHalo.size();
+		const size_t Segments = vHalo.size() / 2;
+		for(size_t Strand = 0; Strand < 2; ++Strand)
+		{
+			const auto Arc = BuildPlasmaArc(Laser, static_cast<int>(Strand));
+			ASSERT_EQ(Arc.m_Count, static_cast<int>(Segments + 1));
+			bool WiderHalo = false;
+			for(size_t i = 0; i < Segments; ++i)
+			{
+				const size_t Index = Prefix + 2 * Strand * Segments + i;
+				const auto &Halo = vBoth[Index].m_aPositions;
+				const auto &Core = vBoth[Index + Segments].m_aPositions;
+				EXPECT_EQ(Halo, vHalo[Strand * Segments + i].m_aPositions);
+				EXPECT_EQ(Core, vCore[Prefix + Strand * Segments + i].m_aPositions);
+				EXPECT_LT(distance((Halo[0] + Halo[2]) * 0.5f, Arc.m_aPoints[i]), 0.0001f);
+				EXPECT_LT(distance((Core[0] + Core[2]) * 0.5f, Arc.m_aPoints[i]), 0.0001f);
+				const float HaloWidth = distance(Halo[0], Halo[2]);
+				const float CoreWidth = distance(Core[0], Core[2]);
+				EXPECT_GE(HaloWidth + 0.0001f, CoreWidth);
+				WiderHalo = WiderHalo || HaloWidth > CoreWidth + 0.01f;
+			}
+			EXPECT_TRUE(WiderHalo);
+		}
+	}
+}
+
 TEST(QmLaserRender, CoincidentEndpointsKeepAHeadWithoutBuildingABeam)
 {
 	const vec2 Pos(18.0f, -4.0f);
@@ -276,10 +323,10 @@ TEST(QmLaserRender, RejectsNonFiniteGeometryAndAnimationInputs)
 {
 	constexpr float NAN_VALUE = std::numeric_limits<float>::quiet_NaN();
 	constexpr float INFINITY_VALUE = std::numeric_limits<float>::infinity();
-	EXPECT_FALSE(PrepareLaser(vec2(NAN_VALUE, 0), vec2(50, 20), DARK_RED, CYAN, 0.0f, 0.0f, 50, 1.0f, LASERTYPE_RIFLE, DEFAULTS));
-	EXPECT_FALSE(PrepareLaser(vec2(0, 0), vec2(50, 20), DARK_RED, CYAN, 0.0f, INFINITY_VALUE, 50, 1.0f, LASERTYPE_RIFLE, DEFAULTS));
-	EXPECT_FALSE(PrepareLaser(vec2(0, 0), vec2(50, 20), DARK_RED, CYAN, 0.0f, 0.0f, 50, NAN_VALUE, LASERTYPE_RIFLE, DEFAULTS));
+	EXPECT_FALSE(PrepareLaser({vec2(NAN_VALUE, 0), vec2(50, 20), DARK_RED, CYAN, 0.0f, LASERTYPE_RIFLE}, 0.0f, 50, 1.0f, DEFAULTS));
+	EXPECT_FALSE(PrepareLaser({vec2(0, 0), vec2(50, 20), DARK_RED, CYAN, INFINITY_VALUE, LASERTYPE_RIFLE}, 0.0f, 50, 1.0f, DEFAULTS));
+	EXPECT_FALSE(PrepareLaser({vec2(0, 0), vec2(50, 20), DARK_RED, CYAN, 0.0f, LASERTYPE_RIFLE}, 0.0f, 50, NAN_VALUE, DEFAULTS));
 	SSettings Settings = DEFAULTS;
 	Settings.m_Glow = INFINITY_VALUE;
-	EXPECT_FALSE(PrepareLaser(vec2(0, 0), vec2(50, 20), DARK_RED, CYAN, 0.0f, 0.0f, 50, 1.0f, LASERTYPE_RIFLE, Settings));
+	EXPECT_FALSE(PrepareLaser({vec2(0, 0), vec2(50, 20), DARK_RED, CYAN, 0.0f, LASERTYPE_RIFLE}, 0.0f, 50, 1.0f, Settings));
 }

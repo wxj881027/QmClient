@@ -1,10 +1,42 @@
 #include <game/client/QmUi/QmAnimationBackend.h>
 #include <game/client/components/qmclient/chat_bubble_state.h>
 
+#include <test/support/icon_benchmark_graphics.h>
 #include <test/support/qm_real_ui_fixture.h>
+
+#include <array>
+#include <span>
+#include <vector>
 
 namespace
 {
+	class CBubbleGraphics : public CIconBenchmarkGraphics
+	{
+	public:
+		std::vector<std::vector<TQuadVertices>> m_vLayers;
+		std::array<ColorRGBA, 4> m_aLastColors{};
+		int m_Begins = 0;
+		int m_Ends = 0;
+		int m_Highlights = 0;
+
+		void QuadsBegin() override { ++m_Begins; }
+		void QuadsEnd() override { ++m_Ends; }
+		void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override
+		{
+			EXPECT_EQ(m_Begins, m_Ends + 1);
+			m_vLayers.emplace_back(Quads.begin(), Quads.end());
+		}
+		void SetColor4(ColorRGBA TopLeft, ColorRGBA TopRight, ColorRGBA BottomLeft, ColorRGBA BottomRight) override
+		{
+			m_aLastColors = {TopLeft, TopRight, BottomLeft, BottomRight};
+		}
+		void DrawRect(float, float, float, float, ColorRGBA, int, float) override
+		{
+			EXPECT_EQ(m_Begins, m_Ends);
+			++m_Highlights;
+		}
+	};
+
 	class QmChatBubbleGeometryIntegration : public qm_ui_test::CRealUiFixture
 	{
 	protected:
@@ -36,6 +68,93 @@ namespace
 			EXPECT_EQ(Y1, 202);
 		}
 	};
+}
+
+TEST(QmChatBubbleDraw, ComicPreservesLayerOrderTailAndFeatherColorsInOnePass)
+{
+	using namespace qm_chat_bubble;
+	CBubbleGraphics Graphics;
+	const vec2 Anchor(100, 200);
+	const auto Bubble = Layout(Anchor, vec2(80, 20), 20, 0.5f, EStyle::COMIC);
+	const auto Colors = Palette(EStyle::COMIC, false, {}, {}, 0.6f);
+	Render(&Graphics, Bubble, Colors);
+	EXPECT_EQ(Graphics.m_Begins, 1);
+	EXPECT_EQ(Graphics.m_Ends, 1);
+	EXPECT_EQ(Graphics.m_Highlights, 0);
+	ASSERT_EQ(Graphics.m_vLayers.size(), 5u);
+	const auto &Shadow = Graphics.m_vLayers[0];
+	ASSERT_FALSE(Shadow.empty());
+	EXPECT_EQ(Shadow.front()[0].m_Color, IGraphics::NormalizeColor(Colors.m_Shadow));
+	EXPECT_EQ(Shadow.front()[2].m_Color.a, 0);
+	EXPECT_EQ(Shadow.front()[2].m_Pos, Shadow.front()[1].m_Pos + vec2(1.25f, 1.5f));
+	const auto &Fill = Graphics.m_vLayers[1];
+	const auto &Inner = Graphics.m_vLayers[2];
+	const auto &Border = Graphics.m_vLayers[3];
+	const auto &Feather = Graphics.m_vLayers[4];
+	const auto Outer = Contour(Bubble);
+	ASSERT_EQ(Fill.size(), static_cast<size_t>(Outer.m_Count));
+	ASSERT_EQ(Inner.size(), Fill.size());
+	ASSERT_EQ(Border.size(), Fill.size());
+	ASSERT_EQ(Feather.size(), Fill.size());
+	const auto Outline = IGraphics::NormalizeColor(Colors.m_Outline);
+	bool ReachedAnchor = false;
+	for(size_t i = 0; i < Fill.size(); ++i)
+	{
+		SCOPED_TRACE(i);
+		EXPECT_EQ(Fill[i][0].m_Pos, Bubble.m_Position + Bubble.m_Size * 0.5f);
+		EXPECT_EQ(Fill[i][1].m_Color, IGraphics::NormalizeColor(Colors.m_Fill));
+		EXPECT_EQ(Fill[i][2].m_Pos, Fill[i][3].m_Pos);
+		EXPECT_EQ(Fill[i][1].m_Pos, Inner[i][3].m_Pos);
+		EXPECT_EQ(Fill[i][2].m_Pos, Inner[i][2].m_Pos);
+		EXPECT_EQ(Inner[i][0].m_Pos, Border[i][3].m_Pos);
+		EXPECT_EQ(Inner[i][1].m_Pos, Border[i][2].m_Pos);
+		EXPECT_EQ(Border[i][0].m_Pos, Outer.m_aPoints[i]);
+		EXPECT_EQ(Border[i][0].m_Pos, Feather[i][0].m_Pos);
+		EXPECT_EQ(Border[i][1].m_Pos, Feather[i][1].m_Pos);
+		EXPECT_EQ(Feather[i][1].m_Pos, Feather[(i + 1) % Feather.size()][0].m_Pos);
+		EXPECT_EQ(Feather[i][0].m_Color, Outline);
+		EXPECT_EQ(Feather[i][1].m_Color, Outline);
+		EXPECT_EQ(Feather[i][2].m_Color.a, 0);
+		EXPECT_EQ(Feather[i][3].m_Color.a, 0);
+		ReachedAnchor |= Feather[i][0].m_Pos == Anchor;
+	}
+	EXPECT_TRUE(ReachedAnchor);
+	EXPECT_EQ(Feather.front()[0].m_Tex, vec2(0, 0));
+	EXPECT_EQ(Feather.front()[1].m_Tex, vec2(1, 0));
+	EXPECT_EQ(Feather.front()[2].m_Tex, vec2(0, 1));
+	EXPECT_EQ(Feather.front()[3].m_Tex, vec2(1, 1));
+	EXPECT_EQ(Graphics.m_aLastColors[0], Colors.m_Outline);
+	EXPECT_EQ(Graphics.m_aLastColors[1], Colors.m_Outline);
+	EXPECT_EQ(Graphics.m_aLastColors[2], Colors.m_Outline.WithAlpha(0));
+	EXPECT_EQ(Graphics.m_aLastColors[3], Colors.m_Outline.WithAlpha(0));
+}
+
+TEST(QmChatBubbleDraw, CandyGradientMatchesItsInnerFeatherAcrossTheClosingEdge)
+{
+	using namespace qm_chat_bubble;
+	CBubbleGraphics Graphics;
+	const auto Bubble = Layout(vec2(100, 200), vec2(60, 24), 16, 1.0f, EStyle::CANDY);
+	const auto Colors = Palette(EStyle::CANDY, false, {}, {}, 0.75f);
+	Render(&Graphics, Bubble, Colors);
+	ASSERT_EQ(Graphics.m_vLayers.size(), 5u);
+	const auto &Fill = Graphics.m_vLayers[1];
+	const auto &Inner = Graphics.m_vLayers[2];
+	ASSERT_FALSE(Fill.empty());
+	ASSERT_EQ(Fill.size(), Inner.size());
+	bool ReachedBottomColor = false;
+	for(size_t i = 0; i < Fill.size(); ++i)
+	{
+		SCOPED_TRACE(i);
+		EXPECT_EQ(Fill[i][1].m_Color, Inner[i][3].m_Color);
+		EXPECT_EQ(Fill[i][2].m_Color, Inner[i][2].m_Color);
+		EXPECT_EQ(Fill[i][2].m_Color, Fill[(i + 1) % Fill.size()][1].m_Color);
+		EXPECT_EQ(Fill[i][1].m_Color.a, IGraphics::NormalizeColor(Colors.m_Fill).a);
+		EXPECT_EQ(Inner[i][0].m_Color, IGraphics::NormalizeColor(Colors.m_Outline));
+		ReachedBottomColor |= Fill[i][1].m_Color == IGraphics::NormalizeColor(Colors.m_FillBottom);
+	}
+	EXPECT_TRUE(ReachedBottomColor);
+	EXPECT_GT(Fill.front()[1].m_Color.g, Fill.front()[0].m_Color.g);
+	EXPECT_EQ(Graphics.m_Highlights, 1);
 }
 
 TEST_F(QmChatBubbleGeometryIntegration, NativeMetricsProduceFiniteAnimatedTextAndBackground)

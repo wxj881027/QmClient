@@ -62,7 +62,7 @@ namespace qm_ui_test
 		const char *MapDownloadName() const override { throw std::logic_error("unexpected UI client boundary call"); }
 		int MapDownloadAmount() const override { throw std::logic_error("unexpected UI client boundary call"); }
 		int MapDownloadTotalsize() const override { throw std::logic_error("unexpected UI client boundary call"); }
-		int *GetInput(int Tick, int IsDummy = 0) const override { throw std::logic_error("unexpected UI client boundary call"); }
+		const int *GetInput(int Tick, int IsDummy = 0) const override { throw std::logic_error("unexpected UI client boundary call"); }
 		void RconAuth(const char *pUsername, const char *pPassword, bool Dummy) override { throw std::logic_error("unexpected UI client boundary call"); }
 		bool RconAuthed() const override { throw std::logic_error("unexpected UI client boundary call"); }
 		bool UseTempRconCommands() const override { throw std::logic_error("unexpected UI client boundary call"); }
@@ -73,10 +73,8 @@ namespace qm_ui_test
 		float GotMaplistPercentage() const override { throw std::logic_error("unexpected UI client boundary call"); }
 		const std::vector<std::string> &MaplistEntries() const override { throw std::logic_error("unexpected UI client boundary call"); }
 		const class CServerInfo &ServerInfo() const override { throw std::logic_error("unexpected UI client boundary call"); }
-		void GetServerInfo(class CServerInfo *pServerInfo) const override { throw std::logic_error("unexpected UI client boundary call"); }
 		bool ServerCapAnyPlayerFlag() const override { throw std::logic_error("unexpected UI client boundary call"); }
-		int GetPredictionTime() override { throw std::logic_error("unexpected UI client boundary call"); }
-		int GetPredictionTick() override { throw std::logic_error("unexpected UI client boundary call"); }
+		SPredictionWindow PredictionWindow() const override { throw std::logic_error("unexpected UI client boundary call"); }
 		float PingMs() const override { throw std::logic_error("unexpected UI client boundary call"); }
 		float PredictionLeadMs() const override { throw std::logic_error("unexpected UI client boundary call"); }
 		float PredictionMarginMs() const override { throw std::logic_error("unexpected UI client boundary call"); }
@@ -119,8 +117,6 @@ namespace qm_ui_test
 		bool EditorHasUnsavedData() const override { throw std::logic_error("unexpected UI client boundary call"); }
 		void GenerateTimeoutSeed() override { throw std::logic_error("unexpected UI client boundary call"); }
 		IFriends *Foes() override { throw std::logic_error("unexpected UI client boundary call"); }
-		void GetSmoothTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount) override { throw std::logic_error("unexpected UI client boundary call"); }
-		void GetSmoothFreezeTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount) override { throw std::logic_error("unexpected UI client boundary call"); }
 		void AddWarning(const SWarning &Warning) override { throw std::logic_error("unexpected UI client boundary call"); }
 		std::optional<SWarning> CurrentWarning() override { throw std::logic_error("unexpected UI client boundary call"); }
 		CChecksumData *ChecksumData() override { throw std::logic_error("unexpected UI client boundary call"); }

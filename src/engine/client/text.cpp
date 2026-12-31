@@ -1,5 +1,6 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
+#include "deferred_target_readback.h"
 #include "font_size_cache.h"
 #include "glyph_atlas.h"
 #include "glyph_atlas_growth.h"
@@ -18,11 +19,13 @@
 #include "qm_font_restore.h"
 #include "qm_font_scan_job.h"
 #include "qm_glyph_geometry.h"
+#include "qm_glyph_mesh.h"
 #include "qm_glyph_rasterizer.h"
 #include "qm_recent_glyphs.h"
 #include "qm_system_fonts.h"
 #include "qm_video_memory.h"
 #include "text_container_pool.h"
+#include "text_geometry.h"
 #include "text_gradient.h"
 #include "text_layout_string.h"
 #include "text_sweep.h"
@@ -34,6 +37,7 @@
 #include <base/log.h>
 #include <base/math.h>
 #include <base/system.h>
+#include <base/windows.h>
 
 #include <engine/console.h>
 #include <engine/engine.h>
@@ -54,6 +58,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <bitset>
 #include <chrono>
 #include <condition_variable>
@@ -66,6 +71,9 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <new>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 #include <thread>
@@ -118,6 +126,7 @@ struct SGlyph
 
 	int m_FontSize;
 	bool m_Nameplate = false;
+	bool m_HasQueuedMetrics = false;
 	FT_Face m_Face;
 	int m_Chr;
 	FT_UInt m_GlyphIndex;
@@ -136,6 +145,70 @@ struct SGlyph
 	float m_LayoutBearingX;
 
 	float m_aUVs[4];
+
+	bool HasMetricsOnly() const
+	{
+		return m_State == EState::MEASURED || (m_State == EState::QUEUED && m_HasQueuedMetrics);
+	}
+};
+
+// 尚未光栅化的测量结果只依赖实际用到的冷字形。unordered_map 扩容不移动元素，
+// 只有图集清空会销毁字形，所以查验指针之前必须先核对图集代次。
+struct SGlyphMetricDependencies
+{
+	// 普通标签不分配。多语言说明可能有几十个尚未光栅化的不同字形，
+	// 超过内联空间时按需扩展；容量或分配不足则放弃缓存本次测量。
+	static constexpr size_t MAX_GLYPHS = 128;
+	std::array<const SGlyph *, 16> m_apGlyphs{};
+	std::unique_ptr<const SGlyph *[]> m_ppExtended;
+	size_t m_Count = 0;
+
+	void Observe(const SGlyph *pGlyph) noexcept
+	{
+		if(m_Count > MAX_GLYPHS)
+			return;
+		auto **ppGlyphs = m_ppExtended ? m_ppExtended.get() : m_apGlyphs.data();
+		for(size_t i = 0; i < m_Count; ++i)
+			if(ppGlyphs[i] == pGlyph)
+				return;
+		if(m_Count == m_apGlyphs.size())
+		{
+			m_ppExtended.reset(new(std::nothrow) const SGlyph *[MAX_GLYPHS]);
+			if(!m_ppExtended)
+			{
+				m_Count = MAX_GLYPHS + 1;
+				return;
+			}
+			std::copy(m_apGlyphs.begin(), m_apGlyphs.end(), m_ppExtended.get());
+			ppGlyphs = m_ppExtended.get();
+		}
+		if(m_Count < MAX_GLYPHS)
+			ppGlyphs[m_Count] = pGlyph;
+		++m_Count;
+	}
+
+	bool Current() const
+	{
+		if(m_Count > MAX_GLYPHS)
+			return false;
+		const auto *ppGlyphs = m_ppExtended ? m_ppExtended.get() : m_apGlyphs.data();
+		for(size_t i = 0; i < m_Count; ++i)
+			if(!ppGlyphs[i]->HasMetricsOnly())
+				return false;
+		return true;
+	}
+
+	void Merge(const SGlyphMetricDependencies &Other)
+	{
+		if(Other.m_Count > MAX_GLYPHS)
+		{
+			m_Count = MAX_GLYPHS + 1;
+			return;
+		}
+		const auto *ppGlyphs = Other.m_ppExtended ? Other.m_ppExtended.get() : Other.m_apGlyphs.data();
+		for(size_t i = 0; i < Other.m_Count; ++i)
+			Observe(ppGlyphs[i]);
+	}
 };
 
 struct SGlyphKeyHash
@@ -176,7 +249,7 @@ struct SQmGlyphWorkerResult
 	uint64_t m_Generation = 0;
 	EQmGlyphRenderResult m_Status = EQmGlyphRenderResult::RETRY;
 	SQmGlyphBitmap m_Bitmap;
-	SQmGlyphGeometry m_Geometry;
+	SQmGlyphMesh m_Geometry;
 	bool m_HasGeometry = false;
 	bool m_WasGpuGeometry = false;
 	double m_RasterizeMs = 0.0;
@@ -186,48 +259,43 @@ using FontDataMap = std::unordered_map<FT_Face, std::pair<const FT_Byte *, FT_Lo
 
 struct SQmGlyphWorkerState
 {
-	mutable std::mutex m_Mutex;
+	std::mutex m_Mutex;
 	std::condition_variable m_Idle;
 	std::vector<SQmGlyphWorkerResult> m_vResults;
-	int m_ActiveJobs = 0;
-	std::atomic<bool> m_Cancelled{false};
-	// worker 结果容器分配失败时置位；主线程据此丢弃代际内的 pending 任务，
-	// 否则丢失的结果会让同一个字形永久停留在 QUEUED。
+	std::atomic<int> m_ActiveJobs{0};
+	std::atomic<uint64_t> m_Generation{1};
+	std::atomic<bool> m_HasResults{false};
+	// 丢失任意结果都要撤销对应代际，否则字形可能永久停留在 QUEUED。
 	std::atomic<bool> m_ResultOverflow{false};
 
-	~SQmGlyphWorkerState()
-	{
-		WaitIdle();
-	}
-
-	bool Cancelled() const { return m_Cancelled.load(std::memory_order_relaxed); }
-
-	int ActiveJobs() const
-	{
-		const std::lock_guard<std::mutex> Lock(m_Mutex);
-		return m_ActiveJobs;
-	}
-
-	void JobStarted()
-	{
-		const std::lock_guard<std::mutex> Lock(m_Mutex);
-		++m_ActiveJobs;
-	}
+	bool Current(uint64_t Generation) const { return m_Generation.load(std::memory_order_relaxed) == Generation; }
+	int ActiveJobs() const { return m_ActiveJobs.load(std::memory_order_acquire); }
+	void JobStarted() { m_ActiveJobs.fetch_add(1, std::memory_order_relaxed); }
 
 	void JobFinished()
 	{
-		std::lock_guard<std::mutex> Lock(m_Mutex);
-		--m_ActiveJobs;
-		if(m_ActiveJobs == 0)
-			m_Idle.notify_all();
-	}
-
-	void PushResult(SQmGlyphWorkerResult &&Result) noexcept
-	{
-		try
+		if(m_ActiveJobs.fetch_sub(1, std::memory_order_acq_rel) == 1)
 		{
 			const std::lock_guard<std::mutex> Lock(m_Mutex);
-			m_vResults.push_back(std::move(Result));
+			m_Idle.notify_all();
+		}
+	}
+
+	void WaitIdle()
+	{
+		std::unique_lock<std::mutex> Lock(m_Mutex);
+		m_Idle.wait(Lock, [this] { return ActiveJobs() == 0; });
+	}
+
+	void PushResults(std::span<SQmGlyphWorkerResult> Results) noexcept
+	{
+		const std::lock_guard<std::mutex> Lock(m_Mutex);
+		if(!Current(Results.front().m_Generation))
+			return;
+		try
+		{
+			m_vResults.insert(m_vResults.end(), std::make_move_iterator(Results.begin()), std::make_move_iterator(Results.end()));
+			m_HasResults.store(true, std::memory_order_release);
 		}
 		catch(...)
 		{
@@ -237,78 +305,42 @@ struct SQmGlyphWorkerState
 
 	bool ConsumeResultOverflow() noexcept
 	{
-		return m_ResultOverflow.exchange(false, std::memory_order_acq_rel);
+		return m_ResultOverflow.load(std::memory_order_acquire) && m_ResultOverflow.exchange(false, std::memory_order_acq_rel);
 	}
 
-	void DiscardResults() noexcept
+	void Reset(uint64_t Generation)
 	{
 		const std::lock_guard<std::mutex> Lock(m_Mutex);
+		m_Generation.store(Generation, std::memory_order_relaxed);
 		m_vResults.clear();
+		m_HasResults.store(false, std::memory_order_relaxed);
+		m_ResultOverflow.store(false, std::memory_order_relaxed);
 	}
 
-	void TakeResults(std::vector<SQmGlyphWorkerResult> &vOutput, size_t MaxCount)
+	// 主线程保留未消费的尾部。交换两个可复用缓冲区，锁内不再搬移或回填积压结果。
+	bool TakeResults(std::vector<SQmGlyphWorkerResult> &vOutput)
 	{
+		if(!m_HasResults.load(std::memory_order_acquire))
+			return false;
 		const std::lock_guard<std::mutex> Lock(m_Mutex);
-		const size_t Count = std::min(MaxCount, m_vResults.size());
-		try
-		{
-			vOutput.insert(vOutput.end(), std::make_move_iterator(m_vResults.begin()), std::make_move_iterator(m_vResults.begin() + Count));
-		}
-		catch(...)
-		{
-			m_ResultOverflow.store(true, std::memory_order_release);
-			throw;
-		}
-		m_vResults.erase(m_vResults.begin(), m_vResults.begin() + Count);
-	}
-
-	void RequeueResults(std::vector<SQmGlyphWorkerResult> &vResults) noexcept
-	{
-		RequeueResults(vResults, 0);
-	}
-
-	void RequeueResults(std::vector<SQmGlyphWorkerResult> &vResults, size_t Start) noexcept
-	{
-		if(Start >= vResults.size())
-			return;
-		if(vResults.empty())
-			return;
-		try
-		{
-			const std::lock_guard<std::mutex> Lock(m_Mutex);
-			m_vResults.insert(m_vResults.end(), std::make_move_iterator(vResults.begin() + Start), std::make_move_iterator(vResults.end()));
-			vResults.clear();
-		}
-		catch(...)
-		{
-			// 结果保留在调用方；若下一次仍无法合入，主线程按溢出路径清理 pending。
-			m_ResultOverflow.store(true, std::memory_order_release);
-		}
-	}
-
-	void CancelAndClear()
-	{
-		m_Cancelled.store(true, std::memory_order_relaxed);
-		const std::lock_guard<std::mutex> Lock(m_Mutex);
-		m_vResults.clear();
-	}
-
-	void WaitIdle()
-	{
-		std::unique_lock<std::mutex> Lock(m_Mutex);
-		m_Idle.wait(Lock, [this] { return m_ActiveJobs == 0; });
+		m_vResults.swap(vOutput);
+		m_HasResults.store(false, std::memory_order_relaxed);
+		return !vOutput.empty();
 	}
 };
 
-class CQmGlyphRasterJob : public IJob
+class CQmGlyphRasterJob final : public IJob
 {
 	std::shared_ptr<SQmGlyphWorkerState> m_pState;
 	std::vector<SQmGlyphWorkerTask> m_vTasks;
 
 public:
-	CQmGlyphRasterJob(std::shared_ptr<SQmGlyphWorkerState> pState, std::vector<SQmGlyphWorkerTask> &&vTasks) :
-		m_pState(std::move(pState)), m_vTasks(std::move(vTasks))
+	CQmGlyphRasterJob(std::shared_ptr<SQmGlyphWorkerState> pState, std::span<SQmGlyphWorkerTask> Tasks) :
+		IJob(EPriority::BACKGROUND), m_pState(std::move(pState))
 	{
+		m_vTasks.reserve(Tasks.size());
+		for(auto &Task : Tasks)
+			m_vTasks.push_back(std::move(Task));
 		m_pState->JobStarted();
 	}
 
@@ -317,48 +349,64 @@ public:
 		m_pState->JobFinished();
 	}
 
+	std::span<const SQmGlyphWorkerTask> Tasks() const { return m_vTasks; }
+
 private:
 	void Run() override
 	{
+		const uint64_t Generation = m_vTasks.front().m_Generation;
+		if(!m_pState->Current(Generation))
+			return;
+		// 小批量发布，首批完成即可供帧末消费，不必等待整份任务。
+		std::array<SQmGlyphWorkerResult, 8> aResults;
+		size_t Buffered = 0;
+		const auto Publish = [&](SQmGlyphWorkerResult &&Result) {
+			aResults[Buffered++] = std::move(Result);
+			if(Buffered == aResults.size())
+			{
+				m_pState->PushResults(aResults);
+				Buffered = 0;
+			}
+		};
 		size_t Index = 0;
 		try
 		{
 			CQmGlyphRasterizer Rasterizer;
-			for(; Index < m_vTasks.size() && !m_pState->Cancelled(); ++Index)
+			for(; Index < m_vTasks.size() && m_pState->Current(Generation); ++Index)
 			{
 				const SQmGlyphWorkerTask &Task = m_vTasks[Index];
 				SQmGlyphWorkerResult Result;
 				Result.m_Key = Task.m_Key;
-				Result.m_Generation = Task.m_Generation;
+				Result.m_Generation = Generation;
 				Result.m_WasGpuGeometry = Task.m_GpuGeometry;
 				const auto Start = time_get_nanoseconds();
 				if(Task.m_GpuGeometry)
 				{
-					Result.m_Status = Rasterizer.RasterizeGeometry(Task, Result.m_Geometry);
+					SQmGlyphGeometry Geometry;
+					Result.m_Status = Rasterizer.RasterizeGeometry(Task, Geometry);
+					if(Result.m_Status == EQmGlyphRenderResult::SUCCESS && !Result.m_Geometry.Compile(Geometry))
+						Result.m_Status = EQmGlyphRenderResult::UNSUPPORTED;
 					Result.m_HasGeometry = Result.m_Status == EQmGlyphRenderResult::SUCCESS;
 				}
 				else
 					Result.m_Status = Rasterizer.Rasterize(Task, Result.m_Bitmap);
 				Result.m_RasterizeMs = std::chrono::duration<double, std::milli>(time_get_nanoseconds() - Start).count();
-				m_pState->PushResult(std::move(Result));
+				Publish(std::move(Result));
 			}
 		}
 		catch(...)
 		{
-			// Run 不能让异常逃逸到线程入口；尚未处理的 key 也要发布失败结果，
-			// 否则主线程的 pending 集合会永久阻塞同一字形再次入队。
-		}
-		if(Index < m_vTasks.size() && !m_pState->Cancelled())
-		{
-			for(; Index < m_vTasks.size(); ++Index)
+			// 分配失败也要为未处理的 key 发布 RETRY。
+			for(; Index < m_vTasks.size() && m_pState->Current(Generation); ++Index)
 			{
 				SQmGlyphWorkerResult Result;
 				Result.m_Key = m_vTasks[Index].m_Key;
-				Result.m_Generation = m_vTasks[Index].m_Generation;
-				Result.m_Status = EQmGlyphRenderResult::RETRY;
-				m_pState->PushResult(std::move(Result));
+				Result.m_Generation = Generation;
+				Publish(std::move(Result));
 			}
 		}
+		if(Buffered != 0)
+			m_pState->PushResults(std::span(aResults).first(Buffered));
 	}
 };
 
@@ -424,11 +472,30 @@ private:
 	// Keep the full texture data, because OpenGL doesn't provide texture copying
 	std::unique_ptr<uint8_t[]> m_apTextureData[NUM_FONT_TEXTURES];
 	CGlyphAtlas<> m_TextureAtlas;
+	CQmGlyphRasterScratch m_GlyphRasterScratch;
 	CQmGlyphRenderRetry m_GlyphRenderRetry;
 	std::unordered_map<std::tuple<FT_Face, int, int, bool>, SGlyph, SGlyphKeyHash, SGlyphKeyEquals> m_Glyphs;
 	// QmClient: 近期字形命中的直接索引。字形表在热路径上被按 (face, chr, size) 反复查询，
 	// 这里用固定容量、零分配的缓存挡掉大部分哈希查找；冲突只导致回落到原查找路径。
 	CQmGlyphLookupCache<SGlyph> m_GlyphLookupCache;
+	// 字号、名牌轮廓及排队状态不会改变正文的字符映射。预览和图标预设使用
+	// 不同的回退顺序，直接绕过这张表，切换预览时仍保留正文的命中。
+	struct SResolvedCharacter
+	{
+		int m_Character = 0;
+		FT_UInt m_Index = 0;
+		FT_Face m_Face = nullptr;
+	};
+	std::array<SResolvedCharacter, 1024> m_aDefaultCharacters{};
+	// 排版探测和实际绘制常连续请求同一对字形。字形表只在 Clear 时整体失效，
+	// unordered_map 扩容保留元素地址，地址比较同时区分字体、字号和名牌配置。
+	struct SKerningPair
+	{
+		const SGlyph *m_pLeft = nullptr;
+		const SGlyph *m_pRight = nullptr;
+		vec2 m_Offset{};
+	};
+	std::array<SKerningPair, 512> m_aKerningPairs{};
 	// QmClient: 记录最近一次成功的 FT_Set_Pixel_Sizes(Face, Size)，避免同一 face
 	// 在同一字号上每帧重复设置；绕过该入口的调用必须显式失效。
 	mutable CQmFontSizeCache m_FacePixelSizeCache;
@@ -477,6 +544,7 @@ private:
 	CQmFontFaceLookupCache m_QmFamilyLookupCache;
 	std::shared_ptr<uint64_t> m_pGlyphAtlasRevision = std::make_shared<uint64_t>(1);
 	uint64_t m_UnsettledMeasurements = 0;
+	SGlyphMetricDependencies *m_pMeasuredGlyphs = nullptr;
 	std::bitset<MAX_FONT_SIZE + 1> m_QmNameplateGlyphSizes;
 	size_t m_QmNameplateGlyphCount = 0;
 	int m_QmNameplateFrameGlyphNew = 0;
@@ -487,19 +555,19 @@ private:
 	std::unordered_map<int, int> m_QmPerfSyncRasterSizes;
 	std::unordered_map<int, std::string> m_QmPerfSyncRasterSamples;
 	double m_QmPerfGlyphUploadMs = 0.0;
-	// QmClient: 字形上传合批。UploadGlyph 只写 CPU 图集并记录脏区，不再逐字形
-	// 提交驱动上传；FlushPendingGlyphUploads 在渲染前把脏区按行带合并为少量
-	// 矩形一次性提交。首开界面/切换字重时单帧可产生上千次逐字形小上传，是
-	// 阻塞尖峰的主因之一。
+	// 填充和描边占据相同的图集区域，共享脏区表。每个区域按纹理独立确认。
+	static constexpr unsigned ALL_FONT_TEXTURES = (1u << NUM_FONT_TEXTURES) - 1;
 	struct SQmPendingGlyphUpload
 	{
-		int m_X;
-		int m_Y;
-		size_t m_Width;
-		size_t m_Height;
+		int m_Left, m_Top, m_Right, m_Bottom;
+		unsigned m_Textures;
+		uint32_t m_Pixels;
+
+		uint64_t Area() const { return static_cast<uint64_t>(m_Right - m_Left) * (m_Bottom - m_Top); }
 	};
-	std::vector<SQmPendingGlyphUpload> m_avQmPendingGlyphUploads[NUM_FONT_TEXTURES];
-	bool m_aQmFullGlyphUploadPending[NUM_FONT_TEXTURES] = {};
+	static_assert(static_cast<uint64_t>(MAXIMUM_ATLAS_DIMENSION) * MAXIMUM_ATLAS_DIMENSION <= std::numeric_limits<uint32_t>::max());
+	std::vector<SQmPendingGlyphUpload> m_vQmPendingGlyphUploads;
+	unsigned m_FullGlyphUploads = 0;
 	bool m_QmGlyphUploadFailed = false;
 	int m_QmPerfGlyphUploadBatches = 0;
 	double m_QmPerfGlyphUploadBatchMs = 0.0;
@@ -523,6 +591,9 @@ private:
 	std::shared_ptr<SQmGlyphWorkerState> m_pQmGlyphWorkerState = std::make_shared<SQmGlyphWorkerState>();
 	std::unordered_map<std::tuple<FT_Face, int, int, bool>, uint64_t, SGlyphKeyHash, SGlyphKeyEquals> m_QmPendingGlyphTasks;
 	std::vector<SQmGlyphWorkerTask> m_vQmPendingGlyphTasks;
+	size_t m_QmPendingGlyphHead = 0;
+	std::vector<SQmGlyphWorkerResult> m_vQmReadyGlyphs;
+	size_t m_QmReadyGlyphHead = 0;
 	uint64_t m_QmGlyphGeneration = 1;
 	int m_QmPerfGlyphWorkerQueued = 0;
 	int m_QmPerfGlyphWorkerCompleted = 0;
@@ -530,14 +601,12 @@ private:
 	int m_QmPerfGlyphWorkerOverflows = 0;
 	double m_QmPerfGlyphWorkerRasterizeMs = 0.0;
 	double m_QmPerfGlyphWorkerApplyMs = 0.0;
-	// GPU 实验路径：worker 只生成轮廓几何，主线程把多个字形装进一张白底
-	// 离屏目标，用黑/白简单多边形按 even-odd 嵌套深度绘制，最后异步读回。
-	// 可见文本永远不等待这里的读回，因此不会出现切页字形延迟。
+	// 工作线程生成局部三角网格。主线程排版后直接提交，读回和图集写入只保存度量。
 	struct SQmGpuPreparedGlyph
 	{
 		std::tuple<FT_Face, int, int, bool> m_Key;
 		uint64_t m_Generation = 0;
-		SQmGlyphGeometry m_Geometry;
+		SQmGlyphMesh m_Geometry;
 	};
 	struct SQmGpuPlacement
 	{
@@ -545,29 +614,63 @@ private:
 		uint64_t m_Generation = 0;
 		int m_X = 0;
 		int m_Y = 0;
-		SQmGlyphGeometry m_Geometry;
+		SQmGlyphMetrics m_Geometry;
 	};
+	class CGlyphMaskJob final : public IJob
+	{
+	public:
+		COwnedImage m_Pixels;
+		CQmGpuGlyphMasks m_Masks;
+		bool m_Ready = false;
+		CGlyphMaskJob() : IJob(EPriority::BACKGROUND) { Abortable(true); }
+
+	private:
+		void Run() override
+		{
+			const auto &Image = m_Pixels.Image();
+			if(Image.m_Format == CImageInfo::FORMAT_RGBA && Image.m_Width <= CQmGpuGlyphMasks::DIM * CQmGpuGlyphMasks::SCALE &&
+				Image.m_Height <= CQmGpuGlyphMasks::DIM * CQmGpuGlyphMasks::SCALE)
+			{
+				m_Ready = m_Masks.Prepare(Image.m_pData, static_cast<int>(Image.m_Width), static_cast<int>(Image.m_Height),
+					[this] { return State() == STATE_ABORTED; });
+			}
+			m_Pixels.Image().Free();
+		}
+	};
+
 	struct SQmGpuBatch
 	{
 		IGraphics::CRenderTargetHandle m_Target;
-		IGraphics::CRenderTargetReadbackHandle m_Readback;
+		uint64_t m_WriteRevision = 0;
+		CDeferredTargetReadback m_Readback;
 		std::vector<SQmGpuPlacement> m_vPlacements;
 		CImageInfo m_Image;
-		size_t m_ApplyIndex = 0;
-		bool m_Active = false;
-		bool m_PendingReadback = false;
-		bool m_ImageReady = false;
-		int m_ReadbackPolls = 0;
-		bool m_FlushRequested = false;
-		EQmGlyphFillRule m_FillRule = EQmGlyphFillRule::NON_ZERO;
-		bool m_FillRuleSet = false;
+		bool Active() const { return m_Readback.Pending() || m_Image.m_pData != nullptr; }
 	};
-	static constexpr int QM_GPU_TARGET_DIM = 512;
-	static constexpr int QM_GPU_SUPERSAMPLE = 2;
-	static constexpr size_t QM_GPU_MAX_BATCH_GLYPHS = 48;
-	static constexpr size_t QM_GPU_MAX_BATCH_TRIANGLES = 2048;
+	// 一批等待 GPU 交付，另一批准备或写入图集。只有图集线程能查询字体与代次。
+	struct SQmGlyphUpload
+	{
+		std::shared_ptr<CGlyphMaskJob> m_pJob;
+		std::vector<SQmGpuPlacement> m_vPlacements;
+		size_t m_ApplyIndex = 0;
+
+		void Reset()
+		{
+			if(m_pJob && !m_pJob->Finished())
+				m_pJob->Abort();
+			m_pJob.reset();
+			m_vPlacements.clear();
+			m_ApplyIndex = 0;
+		}
+	};
+	SQmGlyphUpload m_QmGlyphUpload;
+	static constexpr int QM_GPU_TARGET_DIM = CQmGpuGlyphMasks::DIM;
+	static constexpr int QM_GPU_SUPERSAMPLE = CQmGpuGlyphMasks::SCALE;
+	static constexpr size_t QM_GPU_MAX_BATCH_GLYPHS = CQmGpuGlyphMasks::MAX_CELLS;
+	static constexpr size_t QM_GPU_MAX_BATCH_TRIANGLES = SQmGlyphMesh::MAX_TRIANGLES;
 	static constexpr size_t QM_GPU_MAX_PREPARED_GLYPHS = QM_GLYPH_WORKER_PENDING_CAPACITY;
-	std::vector<SQmGpuPreparedGlyph> m_vQmGpuPreparedGlyphs;
+	using TReadyGlyphs = CQmGlyphReadyQueue<SQmGpuPreparedGlyph>;
+	TReadyGlyphs m_QmGpuPreparedGlyphs;
 	SQmGpuBatch m_QmGpuBatch;
 	bool m_QmGpuRasterUnsupportedLogged = false;
 	int m_QmPerfGpuBatches = 0;
@@ -698,7 +801,29 @@ private:
 		Graphics()->UnloadTextTextures(m_aTextures[FONT_TEXTURE_FILL], m_aTextures[FONT_TEXTURE_OUTLINE]);
 	}
 
+	void ResetFontLookup()
+	{
+		m_GlyphLookupCache.Reset();
+		m_aDefaultCharacters.fill({});
+	}
+
 	FT_UInt GetCharGlyph(int Chr, FT_Face *pFace, bool AllowReplacementCharacter)
+	{
+		if(Chr <= 0 || AllowReplacementCharacter || m_SelectedFace || m_PreviewFace)
+			return ResolveCharGlyph(Chr, pFace, AllowReplacementCharacter);
+		const auto Hash = static_cast<uint32_t>(Chr) * 0x9e3779b9u;
+		auto &Entry = m_aDefaultCharacters[(Hash ^ (Hash >> 16)) % m_aDefaultCharacters.size()];
+		if(Entry.m_Character != Chr)
+		{
+			FT_Face Face = nullptr;
+			const FT_UInt Index = ResolveCharGlyph(Chr, &Face, false);
+			Entry = {Chr, Index, Face};
+		}
+		*pFace = Entry.m_Face;
+		return Entry.m_Index;
+	}
+
+	FT_UInt ResolveCharGlyph(int Chr, FT_Face *pFace, bool AllowReplacementCharacter)
 	{
 		// QmClient: 分类字体只在正文字体预设下生效。图标字体渲染（ICON_FONT 预设）
 		// 时 m_SelectedFace 指向图标面，其私用区映射必须保持原样，不能被分类面截胡。
@@ -787,54 +912,125 @@ private:
 		return Success;
 	}
 
-	void UploadGlyph(int TextureIndex, int PosX, int PosY, size_t Width, size_t Height, const uint8_t *pData)
+	void UploadGlyph(int X, int Y, int Width, int Height, const uint8_t *pFill, const uint8_t *pOutline)
 	{
-		const auto UploadStart = QmPerfEnabled() ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
-		for(size_t y = 0; y < Height; ++y)
+		const auto UploadStart = QmPerfEnabled() ? time_get_nanoseconds() : 0ns;
+		for(int Row = 0; Row < Height; ++Row)
 		{
-			mem_copy(&m_apTextureData[TextureIndex][PosX + ((y + PosY) * m_TextureDimension)], &pData[y * Width], Width);
+			const size_t Offset = (Y + Row) * m_TextureDimension + X;
+			const size_t Source = static_cast<size_t>(Row) * Width;
+			mem_copy(&m_apTextureData[FONT_TEXTURE_FILL][Offset], pFill + Source, Width);
+			mem_copy(&m_apTextureData[FONT_TEXTURE_OUTLINE][Offset], pOutline + Source, Width);
 		}
-		// 临时像素由调用方持有；恢复期间完整图集上传会包含这些新字形。
-		if(TexturesReady() && !m_aQmFullGlyphUploadPending[TextureIndex])
+		// 全量恢复会读取最新 CPU 像素，只为其余纹理登记增量区域。
+		const unsigned Textures = ALL_FONT_TEXTURES & ~m_FullGlyphUploads;
+		if(TexturesReady() && Textures)
 		{
 			try
 			{
-				m_avQmPendingGlyphUploads[TextureIndex].push_back({PosX, PosY, Width, Height});
+				m_vQmPendingGlyphUploads.push_back({X, Y, X + Width, Y + Height, Textures, static_cast<uint32_t>(Width) * Height});
 			}
 			catch(const std::bad_alloc &)
 			{
-				// 记录区域失败时保留 CPU 像素，改为整张重传；此退路不再分配内存。
-				m_aQmFullGlyphUploadPending[TextureIndex] = true;
-				m_avQmPendingGlyphUploads[TextureIndex].clear();
+				m_FullGlyphUploads = ALL_FONT_TEXTURES;
+				m_vQmPendingGlyphUploads.clear();
 			}
 		}
 		if(!QmPerfEnabled())
 			return;
-		++m_QmPerfGlyphUploads;
+		m_QmPerfGlyphUploads += NUM_FONT_TEXTURES;
 		m_QmPerfGlyphUploadMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - UploadStart).count();
 	}
 
-	bool UploadGlyphRegion(size_t TextureIndex, int X, int Y, size_t Width, size_t Height)
+	void MergeGlyphRegions()
 	{
-		// 异步命令持有独立副本，避免后续字形覆写尚未消费的像素。
-		std::unique_ptr<uint8_t, decltype(&free)> pCopy(static_cast<uint8_t *>(malloc(Width * Height)), free);
-		if(pCopy == nullptr)
+		auto &vRegions = m_vQmPendingGlyphUploads;
+		if(vRegions.size() < 2)
+			return;
+		std::sort(vRegions.begin(), vRegions.end(), [](const auto &A, const auto &B) {
+			return std::tie(A.m_Textures, A.m_Top, A.m_Left) < std::tie(B.m_Textures, B.m_Top, B.m_Left);
+		});
+		size_t Output = 0;
+		for(size_t i = 1; i < vRegions.size(); ++i)
 		{
-			log_error("textrender", "Failed to allocate merged glyph upload buffer (%" PRIzu "x%" PRIzu ").", Width, Height);
+			const auto Next = vRegions[i];
+			auto &Band = vRegions[Output];
+			if(Band.m_Textures == Next.m_Textures && Next.m_Top < Band.m_Bottom)
+			{
+				const SQmPendingGlyphUpload Combined{std::min(Band.m_Left, Next.m_Left), Band.m_Top,
+					std::max(Band.m_Right, Next.m_Right), std::max(Band.m_Bottom, Next.m_Bottom), Band.m_Textures, Band.m_Pixels + Next.m_Pixels};
+				// 同一行的字形可能相隔数千像素。将合并后的空隙面积限制在
+				// 原始字形面积内，重试时不把之前的空隙重复计入预算。
+				if(Combined.Area() <= 2ull * Combined.m_Pixels)
+				{
+					Band = Combined;
+					continue;
+				}
+			}
+			vRegions[++Output] = Next;
+		}
+		vRegions.resize(Output + 1);
+	}
+
+	bool UploadGlyphRegions(size_t TextureIndex, std::span<const CTextTextureUpload::SRegion> Regions)
+	{
+		auto Upload = CTextTextureUpload::Pack(m_apTextureData[TextureIndex].get(), m_TextureDimension, Regions);
+		if(!Upload)
+		{
+			log_error("textrender", "Failed to pack %" PRIzu " glyph regions.", Regions.size());
 			return false;
 		}
-		for(size_t Row = 0; Row < Height; ++Row)
-			mem_copy(pCopy.get() + Row * Width, &m_apTextureData[TextureIndex][(Y + Row) * m_TextureDimension + X], Width);
 		try
 		{
-			// moved 模式在成功、失败和异常路径上都由图形接口接管。
-			return Graphics()->UpdateTextTexture(m_aTextures[TextureIndex], X, Y, Width, Height, pCopy.release(), true);
+			return Graphics()->UpdateTextTexture(m_aTextures[TextureIndex], std::move(Upload));
 		}
 		catch(const std::exception &Error)
 		{
 			log_error("textrender", "Failed to queue glyph update: %s", Error.what());
 			return false;
 		}
+	}
+
+	bool UploadPendingTexture(size_t TextureIndex)
+	{
+		const unsigned Bit = 1u << TextureIndex;
+		using SRegion = CTextTextureUpload::SRegion;
+		if(m_FullGlyphUploads & Bit)
+		{
+			const int Dimension = static_cast<int>(m_TextureDimension);
+			const SRegion Full{0, 0, Dimension, Dimension};
+			if(!UploadGlyphRegions(TextureIndex, {&Full, 1}))
+				return false;
+			m_FullGlyphUploads &= ~Bit;
+			return true;
+		}
+
+		SRegion aRegions[CTextTextureUpload::MAX_REGIONS];
+		SQmPendingGlyphUpload *apPending[CTextTextureUpload::MAX_REGIONS];
+		size_t Count = 0;
+		auto Flush = [&]() {
+			if(Count && !UploadGlyphRegions(TextureIndex, {aRegions, Count}))
+				return false;
+			for(size_t i = 0; i < Count; ++i)
+				apPending[i]->m_Textures &= ~Bit;
+			Count = 0;
+			return true;
+		};
+		for(auto &Region : m_vQmPendingGlyphUploads)
+		{
+			if(!(Region.m_Textures & Bit))
+				continue;
+			const SRegion Next{Region.m_Left, Region.m_Top, Region.m_Right - Region.m_Left, Region.m_Bottom - Region.m_Top};
+			// 重试或行带合并可能造成重叠。保留原顺序，在写入同一像素前结束本批。
+			if(Count == std::size(aRegions) || std::any_of(aRegions, aRegions + Count, [&](const SRegion &Prior) { return Prior.Intersects(Next); }))
+			{
+				if(!Flush())
+					return false;
+			}
+			aRegions[Count] = Next;
+			apPending[Count++] = &Region;
+		}
+		return Flush();
 	}
 
 public:
@@ -844,54 +1040,20 @@ public:
 	{
 		if(!TexturesReady() || (m_QmGlyphUploadFailed && !Retry))
 			return false;
-		bool HasPending = false;
-		for(size_t TextureIndex = 0; TextureIndex < NUM_FONT_TEXTURES; ++TextureIndex)
-			HasPending |= m_aQmFullGlyphUploadPending[TextureIndex] || !m_avQmPendingGlyphUploads[TextureIndex].empty();
-		if(!HasPending)
+		if(m_FullGlyphUploads == 0 && m_vQmPendingGlyphUploads.empty())
 			return true;
 		m_QmGlyphUploadFailed = false;
-		const auto FlushStart = QmPerfEnabled() ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
+		const auto FlushStart = QmPerfEnabled() ? time_get_nanoseconds() : 0ns;
+		MergeGlyphRegions();
 		for(size_t TextureIndex = 0; TextureIndex < NUM_FONT_TEXTURES; ++TextureIndex)
 		{
-			auto &vRegions = m_avQmPendingGlyphUploads[TextureIndex];
-			if(m_aQmFullGlyphUploadPending[TextureIndex])
-			{
-				if(UploadGlyphRegion(TextureIndex, 0, 0, m_TextureDimension, m_TextureDimension))
-				{
-					m_aQmFullGlyphUploadPending[TextureIndex] = false;
-					vRegions.clear();
-				}
-				else
-					m_QmGlyphUploadFailed = true;
-				continue;
-			}
-			std::sort(vRegions.begin(), vRegions.end(), [](const SQmPendingGlyphUpload &a, const SQmPendingGlyphUpload &b) {
-				return a.m_Y < b.m_Y || (a.m_Y == b.m_Y && a.m_X < b.m_X);
-			});
-			size_t Index = 0;
-			while(Index < vRegions.size())
-			{
-				int BandY0 = vRegions[Index].m_Y;
-				int BandY1 = BandY0 + static_cast<int>(vRegions[Index].m_Height);
-				int MinX = vRegions[Index].m_X;
-				int MaxX = MinX + static_cast<int>(vRegions[Index].m_Width);
-				size_t MergeIndex = Index + 1;
-				while(MergeIndex < vRegions.size() && vRegions[MergeIndex].m_Y < BandY1)
-				{
-					BandY1 = std::max(BandY1, vRegions[MergeIndex].m_Y + static_cast<int>(vRegions[MergeIndex].m_Height));
-					MinX = std::min(MinX, vRegions[MergeIndex].m_X);
-					MaxX = std::max(MaxX, vRegions[MergeIndex].m_X + static_cast<int>(vRegions[MergeIndex].m_Width));
-					++MergeIndex;
-				}
-				if(!UploadGlyphRegion(TextureIndex, MinX, BandY0, MaxX - MinX, BandY1 - BandY0))
-				{
-					m_QmGlyphUploadFailed = true;
-					break;
-				}
-				Index = MergeIndex;
-			}
-			vRegions.erase(vRegions.begin(), vRegions.begin() + Index);
+			if(!UploadPendingTexture(TextureIndex))
+				m_QmGlyphUploadFailed = true;
 		}
+		if(m_QmGlyphUploadFailed)
+			std::erase_if(m_vQmPendingGlyphUploads, [](const auto &Region) { return Region.m_Textures == 0; });
+		else
+			m_vQmPendingGlyphUploads.clear();
 		if(QmPerfEnabled())
 		{
 			++m_QmPerfGlyphUploadBatches;
@@ -903,11 +1065,8 @@ public:
 	// 全量重建或设备撤销后，由当前 CPU 图集重新建立同步状态。
 	void DiscardPendingGlyphUploads()
 	{
-		for(size_t TextureIndex = 0; TextureIndex < NUM_FONT_TEXTURES; ++TextureIndex)
-		{
-			m_avQmPendingGlyphUploads[TextureIndex].clear();
-			m_aQmFullGlyphUploadPending[TextureIndex] = false;
-		}
+		m_vQmPendingGlyphUploads.clear();
+		m_FullGlyphUploads = 0;
 		m_QmGlyphUploadFailed = false;
 	}
 
@@ -949,12 +1108,12 @@ private:
 					return EQmGlyphRenderResult::RETRY;
 				}
 			}
-			UploadGlyph(FONT_TEXTURE_FILL, X, Y, Width, Height, pFill);
-			UploadGlyph(FONT_TEXTURE_OUTLINE, X, Y, Width, Height, pOutline);
+			UploadGlyph(X, Y, Width, Height, pFill, pOutline);
 		}
 
 		Glyph.m_Height = Height;
 		Glyph.m_Width = Width;
+		Glyph.m_HasQueuedMetrics = false;
 		Glyph.m_CharHeight = CharHeight;
 		Glyph.m_CharWidth = CharWidth;
 		Glyph.m_OffsetX = OffsetX;
@@ -1063,23 +1222,22 @@ private:
 		if(Width > 0 && Height > 0)
 		{
 			// prepare glyph data
-			const size_t GlyphDataSize = (size_t)Width * Height * sizeof(uint8_t);
-			std::unique_ptr<uint8_t, decltype(&free)> pGlyphDataFill(static_cast<uint8_t *>(malloc(GlyphDataSize)), free);
-			std::unique_ptr<uint8_t, decltype(&free)> pGlyphDataOutline(static_cast<uint8_t *>(malloc(GlyphDataSize)), free);
-			if(pGlyphDataFill == nullptr || pGlyphDataOutline == nullptr)
+			const size_t GlyphDataSize = static_cast<size_t>(Width) * Height;
+			const CQmGlyphRasterScratch::CLease Raster(m_GlyphRasterScratch, GlyphDataSize);
+			if(!Raster)
 			{
 				log_debug("textrender", "Failed to allocate glyph data. Chr=%d GlyphIndex=%u", Glyph.m_Chr, Glyph.m_GlyphIndex);
 				return EQmGlyphRenderResult::RETRY;
 			}
-			mem_zero(pGlyphDataFill.get(), GlyphDataSize);
+			mem_zero(Raster.Fill(), GlyphDataSize);
 			for(unsigned py = 0; py < pBitmap->rows; ++py)
 			{
-				mem_copy(pGlyphDataFill.get() + (py + y) * Width + x, &pBitmap->buffer[py * pBitmap->width], pBitmap->width);
+				mem_copy(Raster.Fill() + (py + y) * Width + x, &pBitmap->buffer[py * pBitmap->width], pBitmap->width);
 			}
 			if(Glyph.m_Nameplate)
-				QmGrowGlyphOutlineContinuous(pGlyphDataFill.get(), pGlyphDataOutline.get(), Width, Height, OutlineRadius);
+				QmGrowGlyphOutlineContinuous(Raster.Fill(), Raster.Outline(), Width, Height, OutlineRadius);
 			else
-				QmGrowGlyphOutline(pGlyphDataFill.get(), pGlyphDataOutline.get(), Width, Height, OutlineThickness);
+				QmGrowGlyphOutline(Raster.Fill(), Raster.Outline(), Width, Height, OutlineThickness);
 
 			const int OffsetX = Glyph.m_Nameplate ? Glyph.m_Face->glyph->bitmap_left - x : (Glyph.m_Face->glyph->metrics.horiBearingX >> 6);
 			const int OffsetY = Glyph.m_Nameplate ? Glyph.m_Face->glyph->bitmap_top - static_cast<int>(RealHeight) - y : -((Glyph.m_Face->glyph->metrics.height >> 6) - (Glyph.m_Face->glyph->metrics.horiBearingY >> 6));
@@ -1087,7 +1245,7 @@ private:
 			const float LayoutWidth = Glyph.m_Face->glyph->metrics.width / 64.0f;
 			const float LayoutBearingX = Glyph.m_Face->glyph->metrics.horiBearingX / 64.0f;
 			const EQmGlyphRenderResult Result = CommitRasterizedGlyph(Glyph, Width, Height, RealWidth, RealHeight,
-				OffsetX, OffsetY, AdvanceX, LayoutWidth, LayoutBearingX, pGlyphDataFill.get(), pGlyphDataOutline.get());
+				OffsetX, OffsetY, AdvanceX, LayoutWidth, LayoutBearingX, Raster.Fill(), Raster.Outline());
 			if(Result == EQmGlyphRenderResult::SUCCESS && QmPerfEnabled())
 			{
 				m_QmPerfGlyphRasterizeMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - RasterizeStart).count();
@@ -1121,7 +1279,7 @@ private:
 			return EQmGlyphRenderResult::UNSUPPORTED;
 		// 度量已存在时直接复用。尤其是预建/后台刚渲染好的字形：测量若把
 		// RENDERED 降级成 MEASURED，紧接的绘制会再光栅化一次并泄漏旧图集块。
-		if(!QmMeasurementNeedsGlyphMetrics(Glyph.m_State))
+		if(Glyph.HasMetricsOnly() || !QmMeasurementNeedsGlyphMetrics(Glyph.m_State))
 			return Glyph.m_State == EQmGlyphState::ERROR ? EQmGlyphRenderResult::UNSUPPORTED : EQmGlyphRenderResult::SUCCESS;
 		const EQmGlyphState StateBefore = Glyph.m_State;
 
@@ -1159,6 +1317,7 @@ private:
 		Glyph.m_LayoutWidth = Metrics.width / 64.0f;
 		Glyph.m_LayoutBearingX = Metrics.horiBearingX / 64.0f;
 		Glyph.m_State = QmGlyphStateAfterMeasurement(StateBefore);
+		Glyph.m_HasQueuedMetrics = Glyph.m_State == SGlyph::EState::QUEUED;
 		return EQmGlyphRenderResult::SUCCESS;
 	}
 
@@ -1188,7 +1347,7 @@ public:
 	{
 		// 后台任务借用字体文件和本对象状态；关闭前先取消并等 worker 退出，
 		// 再释放纹理与字体 collection。
-		m_pQmGlyphWorkerState->CancelAndClear();
+		m_pQmGlyphWorkerState->Reset(0);
 		m_pQmGlyphWorkerState->WaitIdle();
 		DiscardQmGpuWork();
 		if(m_pGraphics != nullptr && m_QmGpuBatch.m_Target.IsValid())
@@ -1221,23 +1380,10 @@ public:
 	{
 		for(auto &Texture : m_aTextures)
 			Texture.Invalidate();
-		DiscardQmGpuWork();
 		m_QmGpuBatch.m_Target.Invalidate();
 		// GPU 结果依赖被销毁的 render target/readback。推进代际并释放 pending，
 		// 否则在途任务永远处于 QUEUED，之后既不能重排也不会进入同步兜底。
-		++m_QmGlyphGeneration;
-		for(const auto &[Key, Generation] : m_QmPendingGlyphTasks)
-		{
-			(void)Generation;
-			const auto It = m_Glyphs.find(Key);
-			if(It != m_Glyphs.end() &&
-				(It->second.m_State == SGlyph::EState::QUEUED || It->second.m_State == SGlyph::EState::MEASURED))
-				It->second.m_State = SGlyph::EState::RETRY;
-		}
-		m_QmPendingGlyphTasks.clear();
-		m_vQmPendingGlyphTasks.clear();
-		if(m_pQmGlyphWorkerState != nullptr)
-			m_pQmGlyphWorkerState->DiscardResults();
+		ResetQmGlyphTasks(true);
 		DiscardPendingGlyphUploads();
 	}
 
@@ -1293,7 +1439,7 @@ public:
 	bool SetDefaultFaceByName(const char *pFamilyName)
 	{
 		// 默认字体变化会改变 GetCharGlyph 的解析结果，近期索引必须失效。
-		m_GlyphLookupCache.Reset();
+		ResetFontLookup();
 		m_DefaultFace = GetFaceByName(pFamilyName);
 		if(!m_DefaultFace)
 		{
@@ -1316,7 +1462,7 @@ public:
 			return false;
 		if(m_DefaultFace != Face)
 		{
-			m_GlyphLookupCache.Reset();
+			ResetFontLookup();
 			m_DefaultFace = Face;
 			// 字重数值未变化时 SetCustomFontWeight 会直接返回；切换字体面后仍需
 			// 把当前字重轴重新写入新字体，并重建受影响的字形图集。
@@ -1400,7 +1546,7 @@ public:
 			return true;
 		}
 		// 回退链变化同样会改变 GetCharGlyph 的解析结果，近期索引必须失效。
-		m_GlyphLookupCache.Reset();
+		ResetFontLookup();
 		m_vFallbackFaces.push_back(Face);
 		return true;
 	}
@@ -1433,7 +1579,7 @@ public:
 		if(m_QmCjkFace != Face)
 		{
 			// 分类变化会改变 GetCharGlyph 的解析结果，近期索引必须失效。
-			m_GlyphLookupCache.Reset();
+			ResetFontLookup();
 			m_QmCjkFace = Face;
 			// 同一个数值可能对应新的字体角色，不能只依赖字重数值变化触发更新。
 			if(!ApplyCustomFontWeight())
@@ -1449,7 +1595,7 @@ public:
 			return false;
 		if(m_QmIconsFace != Face)
 		{
-			m_GlyphLookupCache.Reset();
+			ResetFontLookup();
 			m_QmIconsFace = Face;
 			++*m_pGlyphAtlasRevision;
 		}
@@ -1620,6 +1766,27 @@ public:
 
 	uint64_t GlyphAtlasRevision() const { return *m_pGlyphAtlasRevision; }
 	uint64_t UnsettledMeasurements() const { return m_UnsettledMeasurements; }
+	void IncludeMeasuredGlyphs(const SGlyphMetricDependencies &Dependencies)
+	{
+		if(m_pMeasuredGlyphs)
+			m_pMeasuredGlyphs->Merge(Dependencies);
+	}
+
+	// 省略号探测会嵌套调用 TextWidth；内层的冷字形也会影响外层是否截断。
+	class CMeasureScope
+	{
+		CGlyphMap &m_Map;
+		SGlyphMetricDependencies *m_pOuter;
+
+	public:
+		CMeasureScope(CGlyphMap &Map, SGlyphMetricDependencies &Dependencies) :
+			m_Map(Map), m_pOuter(std::exchange(Map.m_pMeasuredGlyphs, &Dependencies)) {}
+		~CMeasureScope()
+		{
+			const auto *pMeasured = std::exchange(m_Map.m_pMeasuredGlyphs, m_pOuter);
+			m_Map.IncludeMeasuredGlyphs(*pMeasured);
+		}
+	};
 	std::shared_ptr<const uint64_t> GlyphAtlasRevisionSource() const { return m_pGlyphAtlasRevision; }
 
 	void Clear(const char *pReason = "unknown")
@@ -1632,21 +1799,19 @@ public:
 		dbg_msg("textrender/qm", "%s", aClearPayload);
 		QmPerfLogPayload("perf/text", aClearPayload);
 		m_GlyphRenderRetry.Reset();
-		DiscardQmGpuWork();
 		// 已有容器的 UV 随图集清空失效，即使其索引和文字内容仍然有效。
 		++*m_pGlyphAtlasRevision;
 		DiscardPendingGlyphUploads();
 		for(size_t TextureIndex = 0; TextureIndex < NUM_FONT_TEXTURES; ++TextureIndex)
 		{
 			mem_zero(m_apTextureData[TextureIndex].get(), m_TextureDimension * m_TextureDimension * sizeof(uint8_t));
-			m_aQmFullGlyphUploadPending[TextureIndex] = TexturesReady();
 		}
+		m_FullGlyphUploads = TexturesReady() ? ALL_FONT_TEXTURES : 0;
 
 		m_TextureAtlas.Clear(m_TextureDimension);
 		m_QmTraceFirstCjkGlyph = true;
-		++m_QmGlyphGeneration;
-		m_QmPendingGlyphTasks.clear();
-		m_vQmPendingGlyphTasks.clear();
+		ResetQmGlyphTasks(false);
+		m_aKerningPairs = {};
 		m_Glyphs.clear();
 		// 字体/语言/图集代际变化后旧热力图不再代表当前字形集合。
 		m_QmGlyphMissHeat.clear();
@@ -1656,7 +1821,7 @@ public:
 		m_QmNameplateGlyphCount = 0;
 		m_QmNameplateFrameGlyphNew = 0;
 		m_QmNameplateFrameRasterizeMs = 0.0;
-		m_GlyphLookupCache.Reset();
+		ResetFontLookup();
 		InvalidateFacePixelSizeCache();
 		// 清空失败同样需要重试，避免新字形采样到旧图集像素。
 		FlushPendingGlyphUploads();
@@ -1764,8 +1929,8 @@ public:
 	bool QmGlyphWorkerEnabled() const { return m_pEngine != nullptr && g_Config.m_QmTextRasterMode != 0; }
 	void QmSetGlyphPrewarmBurst(bool Burst) { m_QmGlyphPrewarmBurst = Burst; }
 	size_t QmGlyphWorkerPendingCount() const { return m_QmPendingGlyphTasks.size(); }
-	size_t QmGpuPreparedCount() const { return m_vQmGpuPreparedGlyphs.size(); }
-	int QmGpuBatchActiveCount() const { return m_QmGpuBatch.m_Active ? 1 : 0; }
+	size_t QmGpuPreparedCount() const { return m_QmGpuPreparedGlyphs.size(); }
+	int QmGpuBatchActiveCount() const { return (m_QmGpuBatch.Active() ? 1 : 0) + (m_QmGlyphUpload.m_pJob ? 1 : 0); }
 	bool QmGlyphBenchmarkActive() const { return m_QmGlyphBenchmark.has_value(); }
 
 	void StartQmGlyphBenchmark(const FontDataMap &FontData, const IClient *pClient)
@@ -1883,8 +2048,7 @@ public:
 				break;
 			}
 		}
-		// 测量路径可能在 worker 尚未完成时把字形状态改成 MEASURED；这里按
-		// pending 集合去重，不能因为状态不是 QUEUED 就重复提交同一 key。
+		// 任务可能仍在后台运行，同一代次的同一字形只能登记一次。
 		if(m_QmPendingGlyphTasks.find(Key) != m_QmPendingGlyphTasks.end())
 			return EQmGlyphPrewarmResult::QUEUED;
 		if(m_QmPendingGlyphTasks.size() >= QM_MAX_PENDING_GLYPH_TASKS)
@@ -1896,6 +2060,7 @@ public:
 		try
 		{
 			SGlyph &Glyph = Existing != m_Glyphs.end() ? Existing->second : m_Glyphs[Key];
+			Glyph.m_HasQueuedMetrics = Glyph.HasMetricsOnly();
 			Glyph.m_State = SGlyph::EState::QUEUED;
 			Glyph.m_FontSize = FontSize;
 			Glyph.m_Nameplate = false;
@@ -2018,65 +2183,66 @@ public:
 	// 一次制造上千个 shared_ptr/job 对象，也避免挤占文件与网络任务。
 	void SubmitQmGlyphTasks()
 	{
-		const int MaxSubmitBatches = m_QmGlyphPrewarmBurst ? 8 : QM_MAX_GLYPH_SUBMIT_BATCHES_PER_FRAME;
-		const int MaxActiveJobs = m_QmGlyphPrewarmBurst ?
-						  std::clamp<int>(static_cast<int>(std::thread::hardware_concurrency()) - 1, QM_MAX_ACTIVE_GLYPH_JOBS, 8) :
-						  QM_MAX_ACTIVE_GLYPH_JOBS;
+		if(m_vQmPendingGlyphTasks.empty())
+			return;
+		static constexpr int MAX_BURST_JOBS = 8;
+		static const int BurstLimit = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 1, QM_MAX_ACTIVE_GLYPH_JOBS, MAX_BURST_JOBS);
+		const int ActiveLimit = m_QmGlyphPrewarmBurst ? BurstLimit : QM_MAX_ACTIVE_GLYPH_JOBS;
+		const int Available = std::min(m_QmGlyphPrewarmBurst ? MAX_BURST_JOBS : QM_MAX_GLYPH_SUBMIT_BATCHES_PER_FRAME,
+			ActiveLimit - m_pQmGlyphWorkerState->ActiveJobs());
+		if(Available <= 0)
+			return;
+
 		const size_t JobBatch = m_QmGlyphPrewarmBurst ? 64 : QM_GLYPH_JOB_BATCH;
-		int SubmittedBatches = 0;
-		while(!m_vQmPendingGlyphTasks.empty() && SubmittedBatches < MaxSubmitBatches)
+		std::array<std::shared_ptr<CQmGlyphRasterJob>, MAX_BURST_JOBS> apPrepared;
+		std::array<std::shared_ptr<IJob>, MAX_BURST_JOBS> apJobs;
+		size_t Count = 0;
+		while(m_QmPendingGlyphHead < m_vQmPendingGlyphTasks.size() && Count < static_cast<size_t>(Available))
 		{
-			if(m_pQmGlyphWorkerState->ActiveJobs() >= MaxActiveJobs)
-				break;
-			const size_t BatchCount = std::min(JobBatch, m_vQmPendingGlyphTasks.size());
-			std::vector<SQmGlyphWorkerTask> vBatch;
-			std::vector<std::tuple<FT_Face, int, int, bool>> vKeys;
+			const size_t BatchCount = std::min(JobBatch, m_vQmPendingGlyphTasks.size() - m_QmPendingGlyphHead);
 			try
 			{
-				vBatch.reserve(BatchCount);
-				vKeys.reserve(BatchCount);
+				apPrepared[Count] = std::make_shared<CQmGlyphRasterJob>(m_pQmGlyphWorkerState,
+					std::span(m_vQmPendingGlyphTasks).subspan(m_QmPendingGlyphHead, BatchCount));
 			}
 			catch(const std::bad_alloc &)
 			{
+				// job 在移动前先分配全部存储，失败时仍从同一位置重试。
 				break;
 			}
-			for(size_t Index = 0; Index < BatchCount; ++Index)
+			apJobs[Count] = apPrepared[Count];
+			++Count;
+			m_QmPendingGlyphHead += BatchCount;
+		}
+		if(Count == 0)
+			return;
+		// 消费掉至少一半才整理一次，避免每批都搬移队尾数百个任务。
+		if(m_QmPendingGlyphHead == m_vQmPendingGlyphTasks.size())
+		{
+			m_vQmPendingGlyphTasks.clear();
+			m_QmPendingGlyphHead = 0;
+		}
+		else if(m_QmPendingGlyphHead >= m_vQmPendingGlyphTasks.size() - m_QmPendingGlyphHead)
+		{
+			m_vQmPendingGlyphTasks.erase(m_vQmPendingGlyphTasks.begin(), m_vQmPendingGlyphTasks.begin() + m_QmPendingGlyphHead);
+			m_QmPendingGlyphHead = 0;
+		}
+
+		const size_t Accepted = m_pEngine == nullptr ? 0 : m_pEngine->TryAddJobs(std::span(apJobs).first(Count));
+		m_QmPerfGlyphWorkerJobs += static_cast<int>(Accepted);
+		if(m_QmGlyphBenchmark)
+			m_QmGlyphBenchmark->m_WorkerJobs += static_cast<int>(Accepted);
+		for(size_t Index = Accepted; Index < Count; ++Index)
+		{
+			for(const auto &Task : apPrepared[Index]->Tasks())
 			{
-				vKeys.push_back(m_vQmPendingGlyphTasks[Index].m_Key);
-				vBatch.push_back(std::move(m_vQmPendingGlyphTasks[Index]));
-			}
-			m_vQmPendingGlyphTasks.erase(m_vQmPendingGlyphTasks.begin(), m_vQmPendingGlyphTasks.begin() + BatchCount);
-			const auto FailBatch = [&]() {
-				for(const auto &Key : vKeys)
-				{
-					if(const auto Pending = m_QmPendingGlyphTasks.find(Key); Pending != m_QmPendingGlyphTasks.end() && Pending->second == m_QmGlyphGeneration)
-						m_QmPendingGlyphTasks.erase(Pending);
-					const auto It = m_Glyphs.find(Key);
-					if(It != m_Glyphs.end() && It->second.m_State == SGlyph::EState::QUEUED)
-						It->second.m_State = SGlyph::EState::RETRY;
-				}
-			};
-			if(m_pEngine == nullptr)
-			{
-				FailBatch();
-				continue;
-			}
-			try
-			{
-				auto pJob = std::make_shared<CQmGlyphRasterJob>(m_pQmGlyphWorkerState, std::move(vBatch));
-				if(!m_pEngine->TryAddJob(std::move(pJob)))
-					FailBatch();
-				else
-				{
-					++m_QmPerfGlyphWorkerJobs;
-					if(m_QmGlyphBenchmark)
-						++m_QmGlyphBenchmark->m_WorkerJobs;
-					++SubmittedBatches;
-				}
-			}
-			catch(const std::bad_alloc &)
-			{
-				FailBatch();
+				const auto Pending = m_QmPendingGlyphTasks.find(Task.m_Key);
+				if(Pending == m_QmPendingGlyphTasks.end() || Pending->second != Task.m_Generation)
+					continue;
+				m_QmPendingGlyphTasks.erase(Pending);
+				const auto It = m_Glyphs.find(Task.m_Key);
+				if(It != m_Glyphs.end() && It->second.m_State == SGlyph::EState::QUEUED)
+					It->second.m_State = SGlyph::EState::RETRY;
 			}
 		}
 	}
@@ -2136,7 +2302,8 @@ public:
 			}
 			try
 			{
-				m_vQmGpuPreparedGlyphs.push_back({Result.m_Key, Result.m_Generation, std::move(Result.m_Geometry)});
+				const int Height = Result.m_Geometry.m_Height;
+				m_QmGpuPreparedGlyphs.Push(Height, {Result.m_Key, Result.m_Generation, std::move(Result.m_Geometry)});
 			}
 			catch(const std::bad_alloc &)
 			{
@@ -2218,6 +2385,7 @@ public:
 			Task.m_GpuGeometry = false;
 			const SQmFaceWeightState &WeightState = QmEnsureFaceWeightState(Face);
 			Task.m_vVarCoords = WeightState.m_vAppliedCoords;
+			Glyph.m_HasQueuedMetrics = Glyph.HasMetricsOnly();
 			Glyph.m_State = SGlyph::EState::QUEUED;
 			m_vQmPendingGlyphTasks.push_back(std::move(Task));
 			++m_QmPerfGpuFallbacks;
@@ -2232,105 +2400,87 @@ public:
 
 	void FallbackQmGpuPreparedGlyphs(const FontDataMap *pFontData)
 	{
-		for(const SQmGpuPreparedGlyph &Prepared : m_vQmGpuPreparedGlyphs)
+		m_QmGpuPreparedGlyphs.Consume([&](const SQmGpuPreparedGlyph &Prepared) {
 			QueueQmGpuCpuFallback(Prepared.m_Key, Prepared.m_Generation, pFontData);
-		m_vQmGpuPreparedGlyphs.clear();
-	}
-
-	void FallbackQmGpuUnselectedPrepared(const FontDataMap *pFontData, const std::vector<bool> &vSelected)
-	{
-		for(size_t i = 0; i < m_vQmGpuPreparedGlyphs.size(); ++i)
-		{
-			if(i < vSelected.size() && vSelected[i])
-				continue;
-			const SQmGpuPreparedGlyph &Prepared = m_vQmGpuPreparedGlyphs[i];
-			QueueQmGpuCpuFallback(Prepared.m_Key, Prepared.m_Generation, pFontData);
-		}
-		m_vQmGpuPreparedGlyphs.clear();
+			return TReadyGlyphs::EAction::TAKE;
+		});
 	}
 
 	void FallbackQmGpuPlacements(const FontDataMap *pFontData)
 	{
-		const size_t Start = m_QmGpuBatch.m_ImageReady ? m_QmGpuBatch.m_ApplyIndex : 0;
-		for(size_t i = Start; i < m_QmGpuBatch.m_vPlacements.size(); ++i)
+		for(size_t i = 0; i < m_QmGpuBatch.m_vPlacements.size(); ++i)
 			QueueQmGpuCpuFallback(m_QmGpuBatch.m_vPlacements[i].m_Key, m_QmGpuBatch.m_vPlacements[i].m_Generation, pFontData);
 		m_QmGpuBatch.m_vPlacements.clear();
 		m_QmGpuBatch.m_Image.Free();
-		m_QmGpuBatch.m_ApplyIndex = 0;
-		m_QmGpuBatch.m_ImageReady = false;
-		if(m_QmGpuBatch.m_Readback.IsValid() && m_pGraphics != nullptr)
-			m_pGraphics->CancelRenderTargetReadback(&m_QmGpuBatch.m_Readback);
-		m_QmGpuBatch.m_Active = false;
-		m_QmGpuBatch.m_PendingReadback = false;
-		m_QmGpuBatch.m_ReadbackPolls = 0;
-		m_QmGpuBatch.m_FlushRequested = false;
-		m_QmGpuBatch.m_FillRuleSet = false;
+		m_QmGpuBatch.m_Readback.Cancel(m_pGraphics);
+	}
+
+	void FallbackQmGlyphUpload(const FontDataMap *pFontData)
+	{
+		for(size_t i = m_QmGlyphUpload.m_ApplyIndex; i < m_QmGlyphUpload.m_vPlacements.size(); ++i)
+		{
+			const auto &Placement = m_QmGlyphUpload.m_vPlacements[i];
+			QueueQmGpuCpuFallback(Placement.m_Key, Placement.m_Generation, pFontData);
+		}
+		m_QmGlyphUpload.Reset();
 	}
 
 	void DiscardQmGpuWork()
 	{
-		m_vQmGpuPreparedGlyphs.clear();
-		if(m_QmGpuBatch.m_Readback.IsValid() && m_pGraphics != nullptr)
-			m_pGraphics->CancelRenderTargetReadback(&m_QmGpuBatch.m_Readback);
+		m_QmGpuPreparedGlyphs.clear();
+		m_QmGlyphUpload.Reset();
+		m_QmGpuBatch.m_Readback.Cancel(m_pGraphics);
 		m_QmGpuBatch.m_vPlacements.clear();
 		m_QmGpuBatch.m_Image.Free();
-		m_QmGpuBatch.m_ApplyIndex = 0;
-		m_QmGpuBatch.m_ImageReady = false;
-		m_QmGpuBatch.m_Active = false;
-		m_QmGpuBatch.m_PendingReadback = false;
-		m_QmGpuBatch.m_ReadbackPolls = 0;
-		m_QmGpuBatch.m_FlushRequested = false;
-		m_QmGpuBatch.m_FillRuleSet = false;
 	}
 
-	void PollQmGpuBatch(const FontDataMap *pFontData)
+	bool StartQmGlyphUpload()
 	{
-		if(!m_QmGpuBatch.m_Active || m_pGraphics == nullptr)
-			return;
-		const auto PollStart = QmPerfEnabled() ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
-		if(m_QmGpuBatch.m_PendingReadback)
+		if(!m_pEngine)
+			return false;
+		try
 		{
-			const IGraphics::ERenderTargetReadbackState State = m_pGraphics->PollRenderTargetReadback(m_QmGpuBatch.m_Readback);
-			if(State == IGraphics::ERenderTargetReadbackState::PENDING)
+			auto pJob = std::make_shared<CGlyphMaskJob>();
+			for(const auto &Placement : m_QmGpuBatch.m_vPlacements)
 			{
-				// OpenGL 的 PBO 读回只启动 DMA，必须由后续 Readback/Flush 命令结算。
-				// 给 DMA 至少一个渲染帧的重叠时间，再让后端 Flush；否则轮询会永远
-				// 停在 PENDING，GPU 预热看似排队但一个字形也不会落进图集。
-				++m_QmGpuBatch.m_ReadbackPolls;
-				if(!m_QmGpuBatch.m_FlushRequested && m_QmGpuBatch.m_ReadbackPolls >= 2)
-				{
-					m_QmGpuBatch.m_FlushRequested = true;
-					if(!m_pGraphics->FlushRenderTargetReadback())
-						FallbackQmGpuPlacements(pFontData);
-				}
-				return;
+				const auto &Geometry = Placement.m_Geometry;
+				if(!pJob->m_Masks.Add(Placement.m_X, Placement.m_Y, Geometry.m_Width, Geometry.m_Height,
+					   std::get<2>(Placement.m_Key), Geometry.m_FillRule))
+					return false;
 			}
-			if(State != IGraphics::ERenderTargetReadbackState::READY ||
-				!m_pGraphics->ResolveRenderTargetReadback(&m_QmGpuBatch.m_Readback, m_QmGpuBatch.m_Image) ||
-				m_QmGpuBatch.m_Image.m_pData == nullptr)
-			{
-				FallbackQmGpuPlacements(pFontData);
-				return;
-			}
-			++m_QmPerfGpuReadbacks;
-			m_QmGpuBatch.m_PendingReadback = false;
-			m_QmGpuBatch.m_ImageReady = true;
-			m_QmGpuBatch.m_ApplyIndex = 0;
-			m_QmGpuBatch.m_ReadbackPolls = 0;
-			m_QmGpuBatch.m_FlushRequested = false;
+			pJob->m_Pixels.Image() = std::move(m_QmGpuBatch.m_Image);
+			if(!m_pEngine->TryAddJob(pJob))
+				return false;
+			m_QmGlyphUpload.m_pJob = std::move(pJob);
+			m_QmGlyphUpload.m_vPlacements.swap(m_QmGpuBatch.m_vPlacements);
+			return true;
 		}
-		if(!m_QmGpuBatch.m_ImageReady)
-			return;
-		// 读回后的图集分配、描边扩张和图集写入都留在主线程，但每帧最多
-		// 0.5ms；剩余字形留到下一帧，后台预热不能把当前帧拖到刷新率以下。
-		const auto Deadline = time_get_nanoseconds() + std::chrono::microseconds(500);
-		const size_t StartIndex = m_QmGpuBatch.m_ApplyIndex;
-		while(m_QmGpuBatch.m_ApplyIndex < m_QmGpuBatch.m_vPlacements.size())
+		catch(const std::bad_alloc &)
 		{
-			if(m_QmGpuBatch.m_ApplyIndex != StartIndex && time_get_nanoseconds() >= Deadline)
+			return false;
+		}
+	}
+
+	void ApplyQmGlyphUpload(const FontDataMap *pFontData)
+	{
+		auto &Upload = m_QmGlyphUpload;
+		const auto &pJob = Upload.m_pJob;
+		if(!pJob || !pJob->Finished())
+			return;
+		if(pJob->State() != IJob::STATE_DONE || !pJob->m_Ready)
+		{
+			FallbackQmGlyphUpload(pFontData);
+			return;
+		}
+		// 主线程保留图集写入预算。可见文字已抢先生成时跳过该项，不覆盖较新的字形。
+		const auto Deadline = time_get_nanoseconds() + std::chrono::microseconds(500);
+		const size_t StartIndex = Upload.m_ApplyIndex;
+		while(Upload.m_ApplyIndex < Upload.m_vPlacements.size())
+		{
+			if(Upload.m_ApplyIndex != StartIndex && time_get_nanoseconds() >= Deadline)
 				break;
-			SQmGpuPlacement &Placement = m_QmGpuBatch.m_vPlacements[m_QmGpuBatch.m_ApplyIndex];
-			++m_QmGpuBatch.m_ApplyIndex;
+			const size_t Index = Upload.m_ApplyIndex++;
+			const auto &Placement = Upload.m_vPlacements[Index];
 			const auto GlyphIt = m_Glyphs.find(Placement.m_Key);
 			if(GlyphIt == m_Glyphs.end() || Placement.m_Generation != m_QmGlyphGeneration ||
 				(GlyphIt->second.m_State != SGlyph::EState::QUEUED && GlyphIt->second.m_State != SGlyph::EState::MEASURED))
@@ -2341,43 +2491,11 @@ public:
 				continue;
 			}
 			SGlyph &Glyph = GlyphIt->second;
-			const SQmGlyphGeometry &Geometry = Placement.m_Geometry;
-			if(Geometry.m_Width <= 0 || Geometry.m_Height <= 0)
-			{
-				const EQmGlyphRenderResult Result = CommitRasterizedGlyph(Glyph, 0, 0, 0, 0,
-					Geometry.m_OffsetX, Geometry.m_OffsetY, Geometry.m_AdvanceX,
-					Geometry.m_LayoutWidth, Geometry.m_LayoutBearingX, nullptr, nullptr, false);
-				Glyph.m_State = Result == EQmGlyphRenderResult::SUCCESS ? SGlyph::EState::RENDERED : SGlyph::EState::RETRY;
-				if(const auto Pending = m_QmPendingGlyphTasks.find(Placement.m_Key);
-					Pending != m_QmPendingGlyphTasks.end() && Pending->second == Placement.m_Generation)
-					m_QmPendingGlyphTasks.erase(Pending);
-				continue;
-			}
-			std::vector<uint8_t> vFill;
-			std::vector<uint8_t> vOutline;
-			try
-			{
-				vFill.resize(static_cast<size_t>(Geometry.m_Width) * Geometry.m_Height);
-				vOutline.resize(vFill.size());
-			}
-			catch(const std::bad_alloc &)
-			{
-				QueueQmGpuCpuFallback(Placement.m_Key, Placement.m_Generation, pFontData);
-				continue;
-			}
-			if(!QmDownsampleGpuGlyphCoverage(m_QmGpuBatch.m_Image.m_pData, m_QmGpuBatch.m_Image.m_Width, m_QmGpuBatch.m_Image.m_Height,
-				   Placement.m_X, Placement.m_Y, Geometry.m_Width, Geometry.m_Height, QM_GPU_SUPERSAMPLE,
-				   Geometry.m_FillRule, vFill.data()))
-			{
-				QueueQmGpuCpuFallback(Placement.m_Key, Placement.m_Generation, pFontData);
-				continue;
-			}
-			const int OutlineThickness = static_cast<int>(std::ceil(static_cast<float>(QmAdjustOutlineThicknessToFontSize(1, Glyph.m_FontSize))));
-			QmGrowGlyphOutline(vFill.data(), vOutline.data(), Geometry.m_Width, Geometry.m_Height, OutlineThickness);
+			const auto &Geometry = Placement.m_Geometry;
 			const EQmGlyphRenderResult Result = CommitRasterizedGlyph(Glyph,
 				Geometry.m_Width, Geometry.m_Height, Geometry.m_CharWidth, Geometry.m_CharHeight,
 				Geometry.m_OffsetX, Geometry.m_OffsetY, Geometry.m_AdvanceX,
-				Geometry.m_LayoutWidth, Geometry.m_LayoutBearingX, vFill.data(), vOutline.data(), false);
+				Geometry.m_LayoutWidth, Geometry.m_LayoutBearingX, pJob->m_Masks.Fill(Index), pJob->m_Masks.Outline(Index), false);
 			Glyph.m_State = Result == EQmGlyphRenderResult::SUCCESS     ? SGlyph::EState::RENDERED :
 					Result == EQmGlyphRenderResult::UNSUPPORTED ? SGlyph::EState::ERROR :
 										      SGlyph::EState::RETRY;
@@ -2391,18 +2509,30 @@ public:
 					++m_QmGlyphBenchmark->m_GpuGlyphs;
 			}
 		}
-		if(m_QmGpuBatch.m_ApplyIndex >= m_QmGpuBatch.m_vPlacements.size())
+		if(Upload.m_ApplyIndex >= Upload.m_vPlacements.size())
+			Upload.Reset();
+	}
+
+	void PollQmGpuBatch(const FontDataMap *pFontData)
+	{
+		if((!m_QmGpuBatch.Active() && !m_QmGlyphUpload.m_pJob) || !m_pGraphics || !QmGpuRasterUsable())
+			return;
+		const auto PollStart = QmPerfEnabled() ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
+		ApplyQmGlyphUpload(pFontData);
+		if(m_QmGpuBatch.m_Readback.Pending())
 		{
-			m_QmGpuBatch.m_vPlacements.clear();
-			m_QmGpuBatch.m_Image.Free();
-			m_QmGpuBatch.m_ApplyIndex = 0;
-			m_QmGpuBatch.m_ImageReady = false;
-			m_QmGpuBatch.m_Active = false;
-			m_QmGpuBatch.m_PendingReadback = false;
-			m_QmGpuBatch.m_ReadbackPolls = 0;
-			m_QmGpuBatch.m_FlushRequested = false;
-			m_QmGpuBatch.m_FillRuleSet = false;
+			using EProgress = CDeferredTargetReadback::EProgress;
+			const auto Progress = m_QmGpuBatch.m_Readback.Advance(*m_pGraphics, m_QmGpuBatch.m_Target, m_QmGpuBatch.m_WriteRevision, m_QmGpuBatch.m_Image);
+			if(Progress == EProgress::READY)
+				++m_QmPerfGpuReadbacks;
+			else if(Progress != EProgress::PENDING)
+			{
+				// 三角形已随命令交给后端。丢写后按原字形重建，不能把旧画布的像素写进新字形。
+				FallbackQmGpuPlacements(pFontData);
+			}
 		}
+		if(!m_QmGlyphUpload.m_pJob && m_QmGpuBatch.m_Image.m_pData && !StartQmGlyphUpload())
+			FallbackQmGpuPlacements(pFontData);
 		if(QmPerfEnabled())
 			m_QmPerfGpuApplyMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - PollStart).count();
 	}
@@ -2413,19 +2543,26 @@ public:
 		{
 			// 运行时从 mode 2 切回 0/1 或设备能力消失时，把在途 GPU 工作
 			// 排回 CPU worker 或退回同步路径，不能让 pending 永久停在 QUEUED。
-			if(m_QmGpuBatch.m_Active)
+			if(m_QmGlyphUpload.m_pJob)
+				FallbackQmGlyphUpload(pFontData);
+			if(m_QmGpuBatch.Active())
 				FallbackQmGpuPlacements(pFontData);
-			if(!m_vQmGpuPreparedGlyphs.empty())
+			if(!m_QmGpuPreparedGlyphs.empty())
 				FallbackQmGpuPreparedGlyphs(pFontData);
 			return;
 		}
-		if(m_QmGpuBatch.m_Active || m_vQmGpuPreparedGlyphs.empty())
+		if(m_QmGpuBatch.Active() || m_QmGpuPreparedGlyphs.empty())
 			return;
-		if(m_vQmGpuPreparedGlyphs.size() > QM_GPU_MAX_PREPARED_GLYPHS)
+		if(m_QmGpuPreparedGlyphs.size() > QM_GPU_MAX_PREPARED_GLYPHS)
 		{
 			FallbackQmGpuPreparedGlyphs(pFontData);
 			return;
 		}
+
+		// 从取走网格到提交读回共用一个写入代次。暂停期间保留已准备的网格。
+		m_QmGpuBatch.m_WriteRevision = m_pGraphics->RenderTargetWriteRevision();
+		if(!m_QmGpuBatch.m_WriteRevision)
+			return;
 
 		const int TargetSize = QM_GPU_TARGET_DIM * QM_GPU_SUPERSAMPLE;
 		if(!m_QmGpuBatch.m_Target.IsValid())
@@ -2448,130 +2585,93 @@ public:
 		}
 
 		const auto PrepareStart = QmPerfEnabled() ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
-		std::vector<size_t> vCandidates;
+		constexpr int Gutter = 2;
+		constexpr int MaxDimension = (QM_GPU_TARGET_DIM * QM_GPU_SUPERSAMPLE - 2 * Gutter) / QM_GPU_SUPERSAMPLE;
+		int CursorX = Gutter;
+		int CursorY = Gutter;
+		ivec2 Extent(0, 0);
+		int RowHeight = 0;
+		size_t BatchTriangles = 0;
+		std::array<std::vector<IGraphics::TSolidTriangle>, QM_GPU_MAX_BATCH_GLYPHS> aMeshes;
+		std::array<IGraphics::SSolidTriangleList, QM_GPU_MAX_BATCH_GLYPHS> aLists;
+		auto &vPlacements = m_QmGpuBatch.m_vPlacements;
+		const auto PackDeadline = time_get_nanoseconds() + std::chrono::microseconds(500);
 		try
 		{
-			vCandidates.reserve(m_vQmGpuPreparedGlyphs.size());
-			for(size_t i = 0; i < m_vQmGpuPreparedGlyphs.size(); ++i)
-				vCandidates.push_back(i);
-			std::sort(vCandidates.begin(), vCandidates.end(), [&](size_t A, size_t B) {
-				return m_vQmGpuPreparedGlyphs[A].m_Geometry.m_Height > m_vQmGpuPreparedGlyphs[B].m_Geometry.m_Height;
+			vPlacements.reserve(std::min(QM_GPU_MAX_BATCH_GLYPHS, m_QmGpuPreparedGlyphs.size()));
+			size_t Visited = 0;
+			m_QmGpuPreparedGlyphs.Consume([&](SQmGpuPreparedGlyph &Prepared) {
+				using EAction = TReadyGlyphs::EAction;
+				if(vPlacements.size() == QM_GPU_MAX_BATCH_GLYPHS || BatchTriangles == QM_GPU_MAX_BATCH_TRIANGLES ||
+					(Visited++ != 0 && time_get_nanoseconds() >= PackDeadline))
+					return EAction::STOP;
+
+				// 急用字形可能已在本帧同步生成，不再占用画布或覆盖新一代任务。
+				const auto Pending = m_QmPendingGlyphTasks.find(Prepared.m_Key);
+				if(Pending == m_QmPendingGlyphTasks.end() || Pending->second != Prepared.m_Generation)
+					return EAction::TAKE;
+				const auto It = m_Glyphs.find(Prepared.m_Key);
+				if(It == m_Glyphs.end() || Prepared.m_Generation != m_QmGlyphGeneration ||
+					(It->second.m_State != SGlyph::EState::QUEUED && It->second.m_State != SGlyph::EState::MEASURED))
+				{
+					m_QmPendingGlyphTasks.erase(Pending);
+					return EAction::TAKE;
+				}
+				auto &Mesh = Prepared.m_Geometry;
+				if(Mesh.m_Width <= 0 || Mesh.m_Height <= 0)
+				{
+					const auto Result = CommitRasterizedGlyph(It->second, 0, 0, 0, 0, Mesh.m_OffsetX, Mesh.m_OffsetY,
+						Mesh.m_AdvanceX, Mesh.m_LayoutWidth, Mesh.m_LayoutBearingX, nullptr, nullptr, false);
+					It->second.m_State = Result == EQmGlyphRenderResult::SUCCESS ? SGlyph::EState::RENDERED : SGlyph::EState::RETRY;
+					m_QmPendingGlyphTasks.erase(Pending);
+					return EAction::TAKE;
+				}
+				if(Mesh.m_Width > MaxDimension || Mesh.m_Height > MaxDimension)
+				{
+					QueueQmGpuCpuFallback(Prepared.m_Key, Prepared.m_Generation, pFontData);
+					return EAction::TAKE;
+				}
+				if(BatchTriangles + Mesh.m_vTriangles.size() > QM_GPU_MAX_BATCH_TRIANGLES ||
+					(!vPlacements.empty() && Mesh.m_FillRule != vPlacements.front().m_Geometry.m_FillRule))
+					return EAction::SKIP;
+
+				const int Width = Mesh.m_Width * QM_GPU_SUPERSAMPLE;
+				const int Height = Mesh.m_Height * QM_GPU_SUPERSAMPLE;
+				const bool Wrap = CursorX + Width + Gutter > TargetSize;
+				const int X = Wrap ? Gutter : CursorX;
+				const int Y = Wrap ? CursorY + RowHeight + Gutter : CursorY;
+				if(Y + Height + Gutter > TargetSize)
+					return EAction::SKIP;
+				const size_t Index = vPlacements.size();
+				vPlacements.push_back({Prepared.m_Key, Prepared.m_Generation, X, Y, static_cast<const SQmGlyphMetrics &>(Mesh)});
+				BatchTriangles += Mesh.m_vTriangles.size();
+				aMeshes[Index] = std::move(Mesh.m_vTriangles);
+				aLists[Index] = {aMeshes[Index], vec2(X, Y)};
+				Extent.x = std::max(Extent.x, X + Width);
+				Extent.y = std::max(Extent.y, Y + Height);
+				CursorX = X + Width + Gutter;
+				CursorY = Y;
+				RowHeight = Wrap ? Height : std::max(RowHeight, Height);
+				return EAction::TAKE;
 			});
 		}
 		catch(const std::bad_alloc &)
 		{
-			FallbackQmGpuPreparedGlyphs(pFontData);
-			return;
-		}
-
-		constexpr int Gutter = 2;
-		int CursorX = Gutter;
-		int CursorY = Gutter;
-		int RowHeight = 0;
-		size_t BatchTriangles = 0;
-		const auto PackDeadline = time_get_nanoseconds() + std::chrono::microseconds(500);
-		std::vector<bool> vSelected;
-		try
-		{
-			vSelected.assign(m_vQmGpuPreparedGlyphs.size(), false);
-			m_QmGpuBatch.m_vPlacements.reserve(std::min(QM_GPU_MAX_BATCH_GLYPHS, m_vQmGpuPreparedGlyphs.size()));
-			for(size_t Index : vCandidates)
-			{
-				// 后台预热不能在同一帧把所有准备项装箱和提交；单帧只给主线程
-				// 0.5ms 的装箱预算，剩余项留到下一帧。
-				if(!m_QmGpuBatch.m_vPlacements.empty() && time_get_nanoseconds() >= PackDeadline)
-					break;
-				if(m_QmGpuBatch.m_vPlacements.size() >= QM_GPU_MAX_BATCH_GLYPHS)
-					break;
-				SQmGpuPreparedGlyph &Prepared = m_vQmGpuPreparedGlyphs[Index];
-				const int CellWidth = Prepared.m_Geometry.m_Width * QM_GPU_SUPERSAMPLE;
-				const int CellHeight = Prepared.m_Geometry.m_Height * QM_GPU_SUPERSAMPLE;
-				if(CellWidth <= 0 || CellHeight <= 0)
-				{
-					// 空白字形不需要离屏目标，直接在图集里登记零尺寸字形。
-					const auto GlyphIt = m_Glyphs.find(Prepared.m_Key);
-					if(GlyphIt != m_Glyphs.end() && Prepared.m_Generation == m_QmGlyphGeneration)
-					{
-						const EQmGlyphRenderResult Result = CommitRasterizedGlyph(GlyphIt->second, 0, 0, 0, 0,
-							Prepared.m_Geometry.m_OffsetX, Prepared.m_Geometry.m_OffsetY, Prepared.m_Geometry.m_AdvanceX,
-							Prepared.m_Geometry.m_LayoutWidth, Prepared.m_Geometry.m_LayoutBearingX, nullptr, nullptr, false);
-						GlyphIt->second.m_State = Result == EQmGlyphRenderResult::SUCCESS ? SGlyph::EState::RENDERED : SGlyph::EState::RETRY;
-					}
-					if(const auto Pending = m_QmPendingGlyphTasks.find(Prepared.m_Key);
-						Pending != m_QmPendingGlyphTasks.end() && Pending->second == Prepared.m_Generation)
-						m_QmPendingGlyphTasks.erase(Pending);
-					vSelected[Index] = true;
-					continue;
-				}
-				size_t GlyphTriangles = 0;
-				for(const SQmGlyphContour &Contour : Prepared.m_Geometry.m_vContours)
-					GlyphTriangles += Contour.m_vTriangles.size();
-				if(GlyphTriangles > QM_GPU_MAX_BATCH_TRIANGLES)
-				{
-					QueueQmGpuCpuFallback(Prepared.m_Key, Prepared.m_Generation, pFontData);
-					vSelected[Index] = true;
-					continue;
-				}
-				if(BatchTriangles + GlyphTriangles > QM_GPU_MAX_BATCH_TRIANGLES)
-					continue;
-				if(!m_QmGpuBatch.m_FillRuleSet)
-				{
-					m_QmGpuBatch.m_FillRule = Prepared.m_Geometry.m_FillRule;
-					m_QmGpuBatch.m_FillRuleSet = true;
-				}
-				else if(Prepared.m_Geometry.m_FillRule != m_QmGpuBatch.m_FillRule)
-					continue;
-				if(CellWidth + Gutter > TargetSize || CellHeight + Gutter > TargetSize)
-				{
-					QueueQmGpuCpuFallback(Prepared.m_Key, Prepared.m_Generation, pFontData);
-					vSelected[Index] = true;
-					continue;
-				}
-				if(CursorX + CellWidth + Gutter > TargetSize)
-				{
-					CursorX = Gutter;
-					CursorY += RowHeight + Gutter;
-					RowHeight = 0;
-				}
-				if(CursorY + CellHeight + Gutter > TargetSize)
-					continue;
-				SQmGpuPlacement Placement;
-				Placement.m_Key = Prepared.m_Key;
-				Placement.m_Generation = Prepared.m_Generation;
-				Placement.m_X = CursorX;
-				Placement.m_Y = CursorY;
-				Placement.m_Geometry = std::move(Prepared.m_Geometry);
-				m_QmGpuBatch.m_vPlacements.push_back(std::move(Placement));
-				vSelected[Index] = true;
-				BatchTriangles += GlyphTriangles;
-				CursorX += CellWidth + Gutter;
-				RowHeight = std::max(RowHeight, CellHeight);
-			}
-		}
-		catch(const std::bad_alloc &)
-		{
 			FallbackQmGpuPlacements(pFontData);
-			FallbackQmGpuUnselectedPrepared(pFontData, vSelected);
-			return;
-		}
-		size_t WriteIndex = 0;
-		for(size_t i = 0; i < m_vQmGpuPreparedGlyphs.size(); ++i)
-			if(!vSelected[i])
-				m_vQmGpuPreparedGlyphs[WriteIndex++] = std::move(m_vQmGpuPreparedGlyphs[i]);
-		m_vQmGpuPreparedGlyphs.erase(m_vQmGpuPreparedGlyphs.begin() + WriteIndex, m_vQmGpuPreparedGlyphs.end());
-		if(m_QmGpuBatch.m_vPlacements.empty())
-		{
 			FallbackQmGpuPreparedGlyphs(pFontData);
 			return;
 		}
+		if(vPlacements.empty())
+			return;
 
-		const bool NonZeroFill = m_QmGpuBatch.m_FillRule == EQmGlyphFillRule::NON_ZERO;
+		const bool NonZeroFill = vPlacements.front().m_Geometry.m_FillRule == EQmGlyphFillRule::NON_ZERO;
 		const ColorRGBA ClearColor = NonZeroFill ? ColorRGBA(0.0f, 0.0f, 0.0f, 1.0f) : ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 		if(!m_pGraphics->BeginRenderTarget(m_QmGpuBatch.m_Target, ClearColor))
 		{
 			FallbackQmGpuPlacements(pFontData);
 			return;
 		}
+		m_pGraphics->TextureClear();
 		m_pGraphics->MapScreen(0.0f, 0.0f, static_cast<float>(TargetSize), static_cast<float>(TargetSize));
 		if(NonZeroFill)
 			m_pGraphics->BlendAdditive();
@@ -2581,67 +2681,7 @@ public:
 		bool DrawFailed = false;
 		try
 		{
-			std::vector<IGraphics::CFreeformItem> vItems;
-			vItems.reserve(256);
-			for(const SQmGpuPlacement &Placement : m_QmGpuBatch.m_vPlacements)
-			{
-				const auto Point = [&](const SQmGlyphPoint &Source) {
-					return vec2(
-						static_cast<float>(Placement.m_X) + Source.m_X * QM_GPU_SUPERSAMPLE,
-						static_cast<float>(Placement.m_Y) + Source.m_Y * QM_GPU_SUPERSAMPLE);
-				};
-				const auto AppendTriangles = [&](const SQmGlyphContour &Contour, std::vector<IGraphics::CFreeformItem> &vOutput) {
-					for(const SQmGlyphTriangle &Triangle : Contour.m_vTriangles)
-					{
-						const vec2 A = Point(Triangle.m_aPoints[0]);
-						const vec2 B = Point(Triangle.m_aPoints[1]);
-						const vec2 C = Point(Triangle.m_aPoints[2]);
-						vOutput.emplace_back(A, B, C, C);
-					}
-				};
-				if(NonZeroFill)
-				{
-					vItems.clear();
-					for(const SQmGlyphContour &Contour : Placement.m_Geometry.m_vContours)
-						if(Contour.m_WindingSign > 0)
-							AppendTriangles(Contour, vItems);
-					if(!vItems.empty())
-					{
-						constexpr float WindingStep = 16.0f / 255.0f;
-						m_pGraphics->SetColor(WindingStep, 0.0f, 0.0f, 1.0f);
-						m_pGraphics->QuadsDrawFreeform(vItems.data(), static_cast<int>(vItems.size()));
-					}
-					vItems.clear();
-					for(const SQmGlyphContour &Contour : Placement.m_Geometry.m_vContours)
-						if(Contour.m_WindingSign < 0)
-							AppendTriangles(Contour, vItems);
-					if(!vItems.empty())
-					{
-						constexpr float WindingStep = 16.0f / 255.0f;
-						m_pGraphics->SetColor(0.0f, WindingStep, 0.0f, 1.0f);
-						m_pGraphics->QuadsDrawFreeform(vItems.data(), static_cast<int>(vItems.size()));
-					}
-					continue;
-				}
-				int MaxDepth = 0;
-				for(const SQmGlyphContour &Contour : Placement.m_Geometry.m_vContours)
-					MaxDepth = std::max(MaxDepth, Contour.m_Depth);
-				for(int Depth = 0; Depth <= MaxDepth; ++Depth)
-				{
-					vItems.clear();
-					for(const SQmGlyphContour &Contour : Placement.m_Geometry.m_vContours)
-					{
-						if(Contour.m_Depth != Depth)
-							continue;
-						AppendTriangles(Contour, vItems);
-					}
-					if(vItems.empty())
-						continue;
-					const float Value = Depth % 2 == 0 ? 0.0f : 1.0f;
-					m_pGraphics->SetColor(Value, Value, Value, 1.0f);
-					m_pGraphics->QuadsDrawFreeform(vItems.data(), static_cast<int>(vItems.size()));
-				}
-			}
+			m_pGraphics->TrianglesDrawSolid({aLists.data(), vPlacements.size()});
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -2655,77 +2695,65 @@ public:
 			FallbackQmGpuPlacements(pFontData);
 			return;
 		}
-		m_QmGpuBatch.m_Readback = m_pGraphics->BeginRenderTargetReadback(m_QmGpuBatch.m_Target);
-		if(!m_QmGpuBatch.m_Readback.IsValid())
+		if(!m_QmGpuBatch.m_Readback.Begin(*m_pGraphics, m_QmGpuBatch.m_Target, Extent))
 		{
 			FallbackQmGpuPlacements(pFontData);
 			return;
 		}
-		m_QmGpuBatch.m_Active = true;
-		m_QmGpuBatch.m_PendingReadback = true;
-		m_QmGpuBatch.m_ReadbackPolls = 0;
-		m_QmGpuBatch.m_FlushRequested = false;
 		++m_QmPerfGpuBatches;
 		if(QmPerfEnabled())
 			m_QmPerfGpuPrepareMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - PrepareStart).count();
 	}
 
-	void RecoverQmGlyphWorkerOverflow()
+	void ResetQmGlyphTasks(bool KeepGlyphs)
 	{
-		if(m_pQmGlyphWorkerState == nullptr || !m_pQmGlyphWorkerState->ConsumeResultOverflow())
-			return;
-
-		// 结果容器无法接收时不能留下“任务已不在 worker、pending 仍占位”的
-		// 永久死锁。推进代际让在途旧结果失效，把当前 pending 字形退回同步
-		// 兜底；已经 RENDERED 的字形和图集不动。
-		++m_QmGlyphGeneration;
-		for(const auto &[Key, Generation] : m_QmPendingGlyphTasks)
+		m_pQmGlyphWorkerState->Reset(++m_QmGlyphGeneration);
+		if(KeepGlyphs)
 		{
-			(void)Generation;
-			const auto It = m_Glyphs.find(Key);
-			if(It != m_Glyphs.end() &&
-				(It->second.m_State == SGlyph::EState::QUEUED || It->second.m_State == SGlyph::EState::MEASURED))
-				It->second.m_State = SGlyph::EState::RETRY;
+			for(const auto &[Key, Generation] : m_QmPendingGlyphTasks)
+			{
+				(void)Generation;
+				const auto It = m_Glyphs.find(Key);
+				if(It != m_Glyphs.end() &&
+					(It->second.m_State == SGlyph::EState::QUEUED || It->second.m_State == SGlyph::EState::MEASURED))
+					It->second.m_State = SGlyph::EState::RETRY;
+			}
 		}
 		m_QmPendingGlyphTasks.clear();
 		m_vQmPendingGlyphTasks.clear();
-		m_vQmGpuPreparedGlyphs.clear();
-		m_pQmGlyphWorkerState->DiscardResults();
-		++m_QmPerfGlyphWorkerOverflows;
+		m_QmPendingGlyphHead = 0;
+		m_vQmReadyGlyphs.clear();
+		m_QmReadyGlyphHead = 0;
+		DiscardQmGpuWork();
 	}
 
 	void PollQmGlyphWorkerResults(const FontDataMap *pFontData)
 	{
-		if(m_pQmGlyphWorkerState == nullptr)
-			return;
-		try
+		if(m_pQmGlyphWorkerState->ConsumeResultOverflow())
 		{
-			RecoverQmGlyphWorkerOverflow();
-		}
-		catch(...)
-		{
-			// 恢复本身不应申请内存；这里只防止未预期的容器异常穿过帧末钩子。
+			// 结果容器分配失败时撤销整代 pending，已提交的可见字形和图集保持有效。
+			ResetQmGlyphTasks(true);
+			++m_QmPerfGlyphWorkerOverflows;
 			return;
 		}
-		std::vector<SQmGlyphWorkerResult> vResults;
-		try
-		{
-			m_pQmGlyphWorkerState->TakeResults(vResults, 128);
-		}
-		catch(...)
-		{
-			RecoverQmGlyphWorkerOverflow();
+
+		if(m_vQmReadyGlyphs.empty() && !m_pQmGlyphWorkerState->TakeResults(m_vQmReadyGlyphs))
 			return;
+		const auto Start = time_get_nanoseconds();
+		const auto Deadline = Start + std::chrono::microseconds(500);
+		for(size_t Applied = 0; Applied < 128 && time_get_nanoseconds() < Deadline; ++Applied)
+		{
+			// 单独持有当前项，在发布后立即释放位图，避免将像素留到下一次缓冲区交换。
+			auto Result = std::move(m_vQmReadyGlyphs[m_QmReadyGlyphHead++]);
+			ApplyQmGlyphWorkerResult(Result, pFontData);
+			if(m_QmReadyGlyphHead == m_vQmReadyGlyphs.size())
+			{
+				m_vQmReadyGlyphs.clear();
+				m_QmReadyGlyphHead = 0;
+				if(Applied + 1 == 128 || !m_pQmGlyphWorkerState->TakeResults(m_vQmReadyGlyphs))
+					break;
+			}
 		}
-		if(vResults.empty())
-			return;
-		const auto Start = QmPerfEnabled() ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
-		const auto Deadline = time_get_nanoseconds() + std::chrono::microseconds(500);
-		size_t Applied = 0;
-		for(; Applied < vResults.size() && time_get_nanoseconds() < Deadline; ++Applied)
-			ApplyQmGlyphWorkerResult(vResults[Applied], pFontData);
-		if(Applied < vResults.size())
-			m_pQmGlyphWorkerState->RequeueResults(vResults, Applied);
 		if(QmPerfEnabled())
 			m_QmPerfGlyphWorkerApplyMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - Start).count();
 	}
@@ -2752,7 +2780,7 @@ public:
 		Glyphs = m_QmPerfGpuGlyphs;
 		Readbacks = m_QmPerfGpuReadbacks;
 		Fallbacks = m_QmPerfGpuFallbacks;
-		Prepared = m_vQmGpuPreparedGlyphs.size();
+		Prepared = m_QmGpuPreparedGlyphs.size();
 		PrepareMs = m_QmPerfGpuPrepareMs;
 		ApplyMs = m_QmPerfGpuApplyMs;
 		m_QmPerfGpuBatches = 0;
@@ -2807,7 +2835,7 @@ public:
 		if(m_GlyphRenderRetry.BeginRetry(time_get_nanoseconds()))
 		{
 			// 替代字符的度量可能不同。通知旧容器和布局缓存重建，但保留有效图集。
-			m_GlyphLookupCache.Reset();
+			ResetFontLookup();
 			++*m_pGlyphAtlasRevision;
 		}
 	}
@@ -2820,15 +2848,22 @@ public:
 		{
 			// 预热可能改变已测量字形的状态。绘制时只复用已有位图的字形。
 			if(pCached->m_State == SGlyph::EState::RENDERED)
-				return pCached;
-			if(!Render && pCached->m_State == SGlyph::EState::MEASURED)
 			{
-				++m_UnsettledMeasurements;
+				if(pCached->m_Chr != Chr)
+					++m_UnsettledMeasurements;
+				return pCached;
+			}
+			if(!Render && pCached->HasMetricsOnly())
+			{
+				if(m_pMeasuredGlyphs)
+					m_pMeasuredGlyphs->Observe(pCached);
 				return pCached;
 			}
 		}
 		const auto RememberGlyph = [&](const SGlyph *pGlyph) {
 			m_GlyphLookupCache.Store(LookupFace, Chr, FontSize, pGlyph, Nameplate);
+			if(!Render && pGlyph && pGlyph->HasMetricsOnly() && m_pMeasuredGlyphs)
+				m_pMeasuredGlyphs->Observe(pGlyph);
 			return pGlyph;
 		};
 		const auto Replacement = [&]() -> const SGlyph * {
@@ -2844,14 +2879,12 @@ public:
 				return Render ? RememberGlyph(Replacement()) : Replacement();
 
 			const auto Key = std::make_tuple(Face, Chr, FontSize, Nameplate);
-			const auto Existing = m_Glyphs.find(Key);
-			if(Render && Existing == m_Glyphs.end() && m_GlyphRenderRetry.Blocked())
+			const auto Existing = Render && m_GlyphRenderRetry.Blocked() ? m_Glyphs.find(Key) : m_Glyphs.try_emplace(Key).first;
+			if(Existing == m_Glyphs.end())
 				return Replacement();
-			SGlyph &Glyph = Existing != m_Glyphs.end() ? Existing->second : m_Glyphs[Key];
+			SGlyph &Glyph = Existing->second;
 			if(Glyph.m_State == SGlyph::EState::RENDERED)
 				return RememberGlyph(&Glyph);
-			if(!Render)
-				++m_UnsettledMeasurements;
 			Glyph.m_FontSize = FontSize;
 			Glyph.m_Nameplate = Nameplate;
 			Glyph.m_Face = Face;
@@ -2861,11 +2894,11 @@ public:
 			{
 				if(Glyph.m_State == SGlyph::EState::ERROR)
 					return Replacement();
-				if(Glyph.m_State == SGlyph::EState::MEASURED)
+				if(Glyph.HasMetricsOnly())
 					return RememberGlyph(&Glyph);
 				const EQmGlyphRenderResult Result = LoadGlyphMetrics(Glyph);
 				if(Result == EQmGlyphRenderResult::SUCCESS)
-					return Glyph.m_State == SGlyph::EState::MEASURED ? RememberGlyph(&Glyph) : &Glyph;
+					return RememberGlyph(&Glyph);
 				if(Result == EQmGlyphRenderResult::UNSUPPORTED)
 					Glyph.m_State = SGlyph::EState::ERROR;
 				return Replacement();
@@ -2885,15 +2918,27 @@ public:
 		}
 	}
 
-	vec2 Kerning(const SGlyph *pLeft, const SGlyph *pRight) const
+	vec2 Kerning(const SGlyph *pLeft, const SGlyph *pRight)
 	{
 		if(pLeft != nullptr && pRight != nullptr && pLeft->m_Face == pRight->m_Face && pLeft->m_FontSize == pRight->m_FontSize)
 		{
-			FT_Vector Kerning = {0, 0};
+			const size_t Hash = (static_cast<size_t>(pLeft->m_Chr) * 31 + pRight->m_Chr) * 31 + pLeft->m_FontSize;
+			auto &Entry = m_aKerningPairs[Hash % m_aKerningPairs.size()];
+			if(Entry.m_pLeft == pLeft && Entry.m_pRight == pRight)
+				return Entry.m_Offset;
 			if(!EnsureFacePixelSize(pLeft->m_Face, pLeft->m_FontSize))
+			{
+				++m_UnsettledMeasurements;
 				return vec2(0.0f, 0.0f);
-			FT_Get_Kerning(pLeft->m_Face, pLeft->m_Chr, pRight->m_Chr, FT_KERNING_DEFAULT, &Kerning);
-			return vec2(Kerning.x >> 6, Kerning.y >> 6);
+			}
+			FT_Vector Kerning = {0, 0};
+			const FT_Error Error = FT_Get_Kerning(pLeft->m_Face, pLeft->m_Chr, pRight->m_Chr, FT_KERNING_DEFAULT, &Kerning);
+			const vec2 Offset(Kerning.x >> 6, Kerning.y >> 6);
+			if(!Error)
+				Entry = {pLeft, pRight, Offset};
+			else
+				++m_UnsettledMeasurements;
+			return Offset;
 		}
 		return vec2(0.0f, 0.0f);
 	}
@@ -3073,38 +3118,133 @@ public:
 	}
 };
 
-typedef vector4_base<unsigned char> STextCharQuadVertexColor;
-
-struct STextCharQuadVertex
-{
-	STextCharQuadVertex()
-	{
-		m_Color.r = m_Color.g = m_Color.b = m_Color.a = 255;
-	}
-	float m_X, m_Y;
-	// do not use normalized floats as coordinates, since the texture might grow
-	float m_U, m_V;
-	STextCharQuadVertexColor m_Color;
-};
-
-struct STextCharQuad
-{
-	STextCharQuadVertex m_aVertices[4];
-};
-
-struct SStringInfo
-{
-	int m_QuadBufferObjectIndex;
-	int m_QuadBufferContainerIndex;
-	int m_SelectionQuadContainerIndex;
-
-	std::vector<STextCharQuad> m_vCharacterQuads;
-};
-
 struct STextContainerGlyph
 {
 	int m_Character;
 	int m_Line;
+};
+
+static GL_SColor TextVertexColor(const ColorRGBA &Color)
+{
+	return {static_cast<unsigned char>(Color.r * 255.f), static_cast<unsigned char>(Color.g * 255.f),
+		static_cast<unsigned char>(Color.b * 255.f), static_cast<unsigned char>(Color.a * 255.f)};
+}
+
+// 短单行头衔逐字提供渐变和可选平移。只为主动请求的容器保留未变换的两个对角，
+// 纹理坐标由原网格持有。每次从原坐标加偏移，往返动画不会累积浮点误差。
+struct SAnimatedTextLayout
+{
+	static constexpr size_t MAX_GLYPHS = 16;
+	struct SGlyphRect
+	{
+		vec2 m_First;
+		vec2 m_Opposite;
+		int m_Byte;
+		int m_Length;
+	};
+	struct SKey
+	{
+		STextContainerLayout m_Layout;
+		uint64_t m_AtlasRevision;
+		vec2 m_Origin;
+		int m_ActualSize;
+		float m_FontSize;
+
+		bool operator==(const SKey &) const = default;
+	};
+
+	SKey m_Key;
+	std::array<char, MAX_GLYPHS * 4> m_aText;
+	std::array<SGlyphRect, MAX_GLYPHS> m_aGlyphs;
+	size_t m_Length = 0;
+	size_t m_Count = 0;
+	uint64_t m_UnsettledBefore = 0;
+	STextDrawCursorResult m_Output{};
+
+	static bool Eligible(const CTextCursor &Cursor, std::string_view Text)
+	{
+		return !Text.empty() && Text.size() <= MAX_GLYPHS * 4 && Text.find('\n') == std::string_view::npos &&
+		       Cursor.m_Flags == TEXTFLAG_RENDER && Cursor.m_LineWidth < 0.f && Cursor.m_LineSpacing == 0.f &&
+		       Cursor.m_X == 0.f && Cursor.m_Y == 0.f && Cursor.m_StartX == 0.f && Cursor.m_StartY == 0.f &&
+		       Cursor.m_LineCount == 1 && !Cursor.m_GlyphCount && !Cursor.m_CharCount && !Cursor.m_Truncated &&
+		       Cursor.m_CalculateVisualBoundingBox && !Cursor.m_HasVisualBoundingBox &&
+		       Cursor.m_LongestLineWidth == 0.f && Cursor.m_MaxCharacterHeight == 0.f &&
+		       !Cursor.m_TrackLineRanges && !Cursor.m_TrackGlyphPositions && !Cursor.m_pfnColorSampler &&
+		       Cursor.m_CursorMode == TEXT_CURSOR_CURSOR_MODE_NONE && Cursor.m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_NONE &&
+		       Cursor.m_CursorCharacter == -1 && !Cursor.m_HasCursorRenderedPosition && Cursor.m_CursorRenderedPosition == vec2(-1.f, -1.f) &&
+		       !Cursor.m_vColorSplits.empty() && Cursor.m_vColorSplits.size() <= MAX_GLYPHS &&
+		       (Cursor.m_vCharOffsets.empty() || Cursor.m_vCharOffsets.size() == Cursor.m_vColorSplits.size());
+	}
+
+	void Begin(const SKey &Key, std::string_view Text, const CTextCursor &Cursor, uint64_t Unsettled)
+	{
+		m_Key = Key;
+		m_UnsettledBefore = Unsettled;
+		m_Count = 0;
+		m_Length = 0;
+		mem_copy(m_aText.data(), Text.data(), Text.size());
+		// 排版过程中游标会推进并改写色段，先记下原有 UTF-8 字节区间。
+		for(size_t i = 0; i < Cursor.m_vColorSplits.size(); ++i)
+		{
+			m_aGlyphs[i].m_Byte = Cursor.m_vColorSplits[i].m_CharIndex;
+			m_aGlyphs[i].m_Length = Cursor.m_vColorSplits[i].m_Length;
+		}
+	}
+
+	bool Record(const STextCharQuad &Quad, int Byte, int Length, size_t SplitCount)
+	{
+		if(m_Count >= SplitCount)
+			return false;
+		auto &Glyph = m_aGlyphs[m_Count++];
+		if(Glyph.m_Byte != Byte || Glyph.m_Length != Length)
+			return false;
+		Glyph.m_First = {Quad.m_aVertices[0].m_X, Quad.m_aVertices[0].m_Y};
+		Glyph.m_Opposite = {Quad.m_aVertices[2].m_X, Quad.m_aVertices[2].m_Y};
+		return true;
+	}
+
+	bool Apply(const SKey &Key, std::string_view Text, CTextCursor &Cursor, CTextGeometry &Mesh) const
+	{
+		if(m_Length != Text.size() || m_Key != Key || m_Count != Cursor.m_vColorSplits.size() ||
+			m_Count != Mesh.m_vCharacterQuads.size() || std::string_view(m_aText.data(), m_Length) != Text)
+			return false;
+		const bool Move = !Cursor.m_vCharOffsets.empty();
+		// 先验证整行，断段、透明字、缩放等情况仍交回原排版路径。
+		for(size_t i = 0; i < m_Count; ++i)
+		{
+			const auto &Split = Cursor.m_vColorSplits[i];
+			if(Split.m_CharIndex != m_aGlyphs[i].m_Byte || Split.m_Length != m_aGlyphs[i].m_Length || Split.m_Color.a == 0.f ||
+				(Move && (Cursor.m_vCharOffsets[i].m_CharIndex != Split.m_CharIndex || Cursor.m_vCharOffsets[i].m_Scale != 1.f)))
+				return false;
+		}
+		bool Changed = false;
+		for(size_t i = 0; i < m_Count; ++i)
+		{
+			const auto &Split = Cursor.m_vColorSplits[i];
+			const auto Left = TextVertexColor(Split.m_Color);
+			const auto Right = TextVertexColor(Split.m_ColorEnd);
+			const auto &Glyph = m_aGlyphs[i];
+			const vec2 Offset = Move ? vec2(Cursor.m_vCharOffsets[i].m_XOffset, Cursor.m_vCharOffsets[i].m_YOffset) : vec2(0.f, 0.f);
+			const vec2 First = Glyph.m_First + Offset;
+			const vec2 Opposite = Glyph.m_Opposite + Offset;
+			auto &aVertices = Mesh.m_vCharacterQuads[i].m_aVertices;
+			if(aVertices[0].m_X == First.x && aVertices[0].m_Y == First.y &&
+				aVertices[2].m_X == Opposite.x && aVertices[2].m_Y == Opposite.y &&
+				aVertices[0].m_Color == Left && aVertices[1].m_Color == Right)
+				continue;
+			aVertices[0].m_X = aVertices[3].m_X = First.x;
+			aVertices[0].m_Y = aVertices[1].m_Y = First.y;
+			aVertices[1].m_X = aVertices[2].m_X = Opposite.x;
+			aVertices[2].m_Y = aVertices[3].m_Y = Opposite.y;
+			aVertices[0].m_Color = aVertices[3].m_Color = Left;
+			aVertices[1].m_Color = aVertices[2].m_Color = Right;
+			Changed = true;
+		}
+		if(Changed)
+			Mesh.BeginAppend(true);
+		m_Output.Apply(Cursor);
+		return true;
+	}
 };
 
 struct STextContainer
@@ -3114,7 +3254,8 @@ struct STextContainer
 		Reset();
 	}
 
-	SStringInfo m_StringInfo;
+	CTextGeometry m_StringInfo;
+	std::unique_ptr<SAnimatedTextLayout> m_pAnimatedLayout;
 	CTextSweepLayout m_SweepLayout;
 	std::vector<STextContainerGlyph> m_vGlyphPositions;
 	int m_TrackedCharacters = 0;
@@ -3140,6 +3281,7 @@ struct STextContainer
 	bool m_HasSpatialGradient;
 
 	bool m_SingleTimeUse;
+	bool m_StreamFirstDraw;
 
 	STextBoundingBox m_BoundingBox;
 
@@ -3153,7 +3295,8 @@ struct STextContainer
 	void Reset()
 	{
 		m_StringInfo.m_QuadBufferObjectIndex = m_StringInfo.m_QuadBufferContainerIndex = m_StringInfo.m_SelectionQuadContainerIndex = -1;
-		m_StringInfo.m_vCharacterQuads.clear();
+		m_StringInfo.Clear();
+		m_pAnimatedLayout.reset();
 		m_SweepLayout.Clear();
 		m_vGlyphPositions.clear();
 		m_TrackedCharacters = 0;
@@ -3171,6 +3314,7 @@ struct STextContainer
 		m_HasSpatialGradient = false;
 
 		m_SingleTimeUse = false;
+		m_StreamFirstDraw = false;
 
 		m_BoundingBox = {0.0f, 0.0f, 0.0f, 0.0f};
 
@@ -3224,81 +3368,201 @@ class CTextRender : public IEngineTextRender
 	FT_Library m_FTLibrary;
 
 	CTextContainerPool<STextContainer> m_TextContainers;
+	std::optional<STextContainerIndex> m_TemporaryIndex;
 	int m_FirstPendingTextContainer = -1;
 
 	struct SDrawEntry
 	{
 		STextContainerIndex m_Container;
 		std::string m_Text;
-		CTextCursor m_Input, m_Output;
-		FT_Face m_PreviewFace = nullptr;
-		vec2 m_PixelScale{};
+		CTextCursor m_Input;
+		STextDrawCursorResult m_Output{};
+		STextContainerLayout m_Layout;
 		vec2 m_PixelOrigin{};
-		EFontPreset m_Preset{};
-		unsigned m_Flags = 0;
 		ColorRGBA m_Fill{};
 	};
-	// 每桶保留最近两项。列表滚动或播放进度不断改变时，旧文字占用的 GPU 容器有上限。
-	std::array<std::array<std::unique_ptr<SDrawEntry>, 2>, 256> m_aDrawCache{};
+	struct SDrawSlot
+	{
+		std::unique_ptr<SDrawEntry> m_pEntry;
+		uint32_t m_LastFrame = 0;
+		uint16_t m_Tag = 0;
+		bool m_Reused = false;
+		bool m_Building = false;
+	};
+	// 同一列表中重复的名字、分数和规则行距很容易争抢同一位置。先扫每个槽的短标签，
+	// 只有命中候选时才读取游标、文本和容器。总量仍限定在 512 个绘制容器内。
+	struct SDrawBucket
+	{
+		static constexpr unsigned SLOTS = 8;
+		SDrawSlot m_aSlots[SLOTS];
 
+		SDrawSlot *Find(uint16_t Tag, std::string_view Text, const CTextCursor &Input, const STextContainerLayout &Layout, vec2 Origin, ColorRGBA Fill)
+		{
+			for(auto &Slot : m_aSlots)
+			{
+				if(Slot.m_Tag != Tag)
+					continue;
+				const auto &pEntry = Slot.m_pEntry;
+				if(!Slot.m_Building && pEntry && pEntry->m_Container.Valid() && pEntry->m_Layout == Layout &&
+					pEntry->m_PixelOrigin == Origin && pEntry->m_Fill == Fill && pEntry->m_Text == Text && pEntry->m_Input == Input)
+					return &Slot;
+			}
+			return nullptr;
+		}
+	};
+	std::array<SDrawBucket, 64> m_aDrawCache{};
+	uint32_t m_DrawCacheFrame = 0;
+
+	SDrawSlot *ChooseDrawSlot(SDrawBucket &First, SDrawBucket &Second)
+	{
+		SDrawSlot *pFree = nullptr;
+		SDrawSlot *pOldest = nullptr;
+		SDrawSlot *pNew = nullptr;
+		unsigned MostFree = 0;
+		for(auto *pBucket : {&First, &Second})
+		{
+			unsigned Free = 0;
+			SDrawSlot *pAvailable = nullptr;
+			for(auto &Slot : pBucket->m_aSlots)
+			{
+				if(Slot.m_Building)
+					continue;
+				if(!Slot.m_pEntry || !Slot.m_pEntry->m_Container.Valid())
+				{
+					++Free;
+					if(!pAvailable)
+						pAvailable = &Slot;
+					continue;
+				}
+				if(!pOldest || m_DrawCacheFrame - Slot.m_LastFrame > m_DrawCacheFrame - pOldest->m_LastFrame)
+					pOldest = &Slot;
+				if(!Slot.m_Reused && (!pNew || m_DrawCacheFrame - Slot.m_LastFrame < m_DrawCacheFrame - pNew->m_LastFrame))
+					pNew = &Slot;
+			}
+			if(Free > MostFree)
+			{
+				MostFree = Free;
+				pFree = pAvailable;
+			}
+		}
+		// 列表超过容量时，新出现且未复用的项先互相竞争，保住上一帧刚画过的稳定行。
+		if(pFree || !pOldest)
+			return pFree;
+		return pNew && m_DrawCacheFrame - pOldest->m_LastFrame <= 1 ? pNew : pOldest;
+	}
+
+	// TextWidth、TextBoundingBox 和从头开始的非交互 TextEx 共享排版结果。
+	// 仅保留游标会写回的量和图集内的冷字形依赖，不缓存调用方的指针、颜色数组或选区。
 	struct SMeasureKey
 	{
 		STextContainerLayout m_Layout;
 		vec2 m_Origin;
-		FT_Face m_PreviewFace;
+		vec2 m_Start;
 		uint64_t m_AtlasRevision;
 		float m_FontSize;
 		float m_LineWidth;
+		float m_LineSpacing;
+		int m_MaxLines;
 		int m_Flags;
 		bool m_Visual;
 
 		bool operator==(const SMeasureKey &) const = default;
 	};
 
-	struct SMeasuredSize
+	struct SMeasuredText
 	{
-		float m_Width;
-		float m_Height;
-		float m_AlignedFontSize;
-		float m_MaxCharacterHeight;
-		float m_VisualTop;
-		float m_VisualBottom;
-		int m_LineCount;
+		static constexpr size_t MAX_BYTES = 1024;
+		SMeasureKey m_Key{};
+		std::array<char, 192> m_aText;
+		std::unique_ptr<char[]> m_pLongText;
+		size_t m_Length = 0;
+		STextLayoutCursorResult m_Layout{};
+		SGlyphMetricDependencies m_Dependencies;
 
-		float Write(const STextSizeProperties &Props) const
+		void Clear()
 		{
-			if(Props.m_pHeight)
-				*Props.m_pHeight = m_Height;
-			if(Props.m_pAlignedFontSize)
-				*Props.m_pAlignedFontSize = m_AlignedFontSize;
-			if(Props.m_pMaxCharacterHeightInLine)
-				*Props.m_pMaxCharacterHeightInLine = m_MaxCharacterHeight;
-			if(Props.m_pVisualTop)
-				*Props.m_pVisualTop = m_VisualTop;
-			if(Props.m_pVisualBottom)
-				*Props.m_pVisualBottom = m_VisualBottom;
-			if(Props.m_pLineCount)
-				*Props.m_pLineCount = m_LineCount;
-			return m_Width;
+			m_Length = 0;
+			m_pLongText.reset();
+			m_Dependencies = {};
+		}
+
+		bool Matches(const SMeasureKey &Key, std::string_view Text) const
+		{
+			return m_Length == Text.size() && m_Key == Key &&
+			       std::string_view(m_pLongText ? m_pLongText.get() : m_aText.data(), m_Length) == Text;
+		}
+
+		bool Store(const SMeasureKey &Key, std::string_view Text, const CTextCursor &Cursor, SGlyphMetricDependencies &&Dependencies)
+		{
+			// 不按最大正文长度扩大每个桶。分配失败保留原条目，并把刚算出的结果正常交还调用方。
+			if(Text.size() > m_aText.size())
+			{
+				if(!m_pLongText)
+					m_pLongText.reset(new(std::nothrow) char[MAX_BYTES]);
+				if(!m_pLongText)
+					return false;
+			}
+			else
+				m_pLongText.reset();
+			m_Length = Text.size();
+			mem_copy(m_pLongText ? m_pLongText.get() : m_aText.data(), Text.data(), m_Length);
+			m_Key = Key;
+			m_Layout.Store(Cursor);
+			m_Dependencies = std::move(Dependencies);
+			return true;
+		}
+
+		void Apply(CTextCursor &Cursor) const
+		{
+			m_Layout.Apply(Cursor);
+			Cursor.m_vSelectionQuads.clear();
+			Cursor.m_SelectionStart = Cursor.m_SelectionEnd = -1;
 		}
 	};
 
-	struct SMeasuredText
+	struct SMeasureBucket
 	{
-		SMeasureKey m_Key{};
-		std::string m_Text;
-		SMeasuredSize m_Size{};
+		std::array<SMeasuredText, 2> m_aEntries{};
+		unsigned m_Next = 0;
 	};
-	// 只保留近期短标签，文本内容也要完全相同。长消息不占用常驻缓存。
-	std::array<SMeasuredText, 512> m_aMeasuredText{};
+	std::array<SMeasureBucket, 256> m_aMeasuredText{};
+	uint64_t m_LastPrunedAtlas = 0;
+
+	void PruneOldAtlasEntries()
+	{
+		const uint64_t Current = GlyphAtlasRevision();
+		if(m_LastPrunedAtlas == Current)
+			return;
+		m_LastPrunedAtlas = Current;
+		// 字重和字体角色切换不一定重建设备。及时归还旧图集对应的容器，
+		// 保留同一帧已生成的新字形。GPU 删除失败时仍走原来的帧末重试。
+		for(auto &Bucket : m_aDrawCache)
+			for(auto &Slot : Bucket.m_aSlots)
+				if(auto &pEntry = Slot.m_pEntry; !Slot.m_Building && pEntry && !pEntry->m_Container.Valid())
+				{
+					ReleaseTemporaryTextContainer(pEntry->m_Container);
+					pEntry.reset();
+				}
+		for(auto &pRun : m_apGlyphRuns)
+			if(pRun && pRun->m_Key.m_AtlasRevision != Current)
+				pRun.reset();
+		for(auto &Bucket : m_aMeasuredText)
+			for(auto &Entry : Bucket.m_aEntries)
+				if(Entry.m_Key.m_AtlasRevision != Current)
+					Entry.Clear();
+	}
 
 	void ClearDrawCache()
 	{
-		for(auto &Entry : m_aMeasuredText)
-			Entry.m_Text.clear();
+		m_TemporaryIndex.reset();
+		for(auto &pRun : m_apGlyphRuns)
+			pRun.reset();
+		for(auto &Bucket : m_aMeasuredText)
+			for(auto &Entry : Bucket.m_aEntries)
+				Entry.Clear();
 		for(auto &Bucket : m_aDrawCache)
-			for(auto &pEntry : Bucket)
-				if(pEntry)
+			for(auto &Slot : Bucket.m_aSlots)
+				if(auto &pEntry = Slot.m_pEntry; !Slot.m_Building && pEntry)
 				{
 					ReleaseTemporaryTextContainer(pEntry->m_Container);
 					pEntry.reset();
@@ -3307,6 +3571,7 @@ class CTextRender : public IEngineTextRender
 
 	SBufferContainerInfo m_DefaultTextContainerInfo;
 	std::vector<STextCharQuad> m_vTextEffectQuads;
+	std::array<STextCharQuad, 256> m_aTextUploadScratch;
 	std::chrono::nanoseconds m_NextGraphicsRestoreAttempt{0};
 	int m_TextEffectBufferObject = -1;
 	int m_TextEffectBufferContainer = -1;
@@ -3314,7 +3579,7 @@ class CTextRender : public IEngineTextRender
 	void ClearTextEffectBuffers()
 	{
 		DeleteGraphicsBufferPair(Graphics(), m_TextEffectBufferContainer, m_TextEffectBufferObject);
-		m_vTextEffectQuads.clear();
+		std::vector<STextCharQuad>().swap(m_vTextEffectQuads);
 	}
 
 	// 缓冲文字直接提交到后端，不经过普通顶点批次。只在编辑器测量当前 HUD 时读取可见字形。
@@ -3329,47 +3594,81 @@ class CTextRender : public IEngineTextRender
 			Graphics()->IncludeHudBounds(Bounds.m_Min, Bounds.m_Max);
 	}
 
-	void DrawTextEffectQuads(const STextContainer &TextContainer, const ColorRGBA &Tint, float X, float Y, bool OutlineTexture = false)
+	struct STextEffectView
 	{
-		if(m_vTextEffectQuads.empty())
-			return;
+		CScreenRect m_Screen;
+		CScreenRect m_Local;
+		CTextViewport m_Viewport;
+	};
 
-		if(!m_pGlyphMap->FlushPendingGlyphUploads())
+	// 同一特效的所有批次使用同一次像素舍入。HUD 捕获可能另有投影，
+	// 无文字缓冲后端还会在绘制时写入立即模式状态，保留原行为。
+	STextEffectView TextEffectView(const STextContainer &Container, float X, float Y)
+	{
+		const auto Screen = Graphics()->GetScreen();
+		const auto Offset = AlignTextContainerOffset(Container, vec2(X, Y), Screen.m_TopLeft, Screen.Width(), Screen.Height());
+		const CScreenRect Local(Screen.m_TopLeft - Offset, Screen.m_BottomRight - Offset);
+		return {Screen, Local, Graphics()->IsTextBufferingEnabled() && !Graphics()->HudCapture() ? CTextViewport(Local) : CTextViewport()};
+	}
+
+	auto TextEffectSubmit(const STextEffectView &View, ColorRGBA Tint, bool OutlineTexture)
+	{
+		return [this, &View, Tint, OutlineTexture, Ready = std::optional<bool>()](std::span<STextCharQuad> Quads, STextGridView Grid = {}) mutable {
+			// 空光带和全透明填充不触发上传，上传失败时丢弃此次效果的所有批次。
+			if(!Ready.has_value())
+				Ready = m_pGlyphMap->FlushPendingGlyphUploads();
+			if(*Ready)
+				DrawTextEffectQuads(Quads, View, Tint, OutlineTexture, Grid);
+		};
+	}
+
+	auto BeginTextEffect(const STextEffectView &View, ColorRGBA Tint)
+	{
+		auto Batch = CTextEffectBatch(m_vTextEffectQuads, TextEffectSubmit(View, Tint, false));
+		constexpr size_t MaxUploadBytes = GRAPHICS_VERTEX_CAPACITY * std::max(sizeof(GL_SVertexTex3DStream), sizeof(GL_SVertexTex3D));
+		static_assert(decltype(Batch)::MAX_QUADS * sizeof(STextCharQuad) <= MaxUploadBytes);
+		return Batch;
+	}
+
+	void DrawTextEffectQuads(std::span<STextCharQuad> Quads, const STextEffectView &View, const ColorRGBA &Tint, bool OutlineTexture, STextGridView Grid)
+	{
+		const CScreenMappingScope ScreenMapping(*Graphics(), View.m_Screen);
+		Graphics()->MapScreen(View.m_Local);
+		if(!Grid.m_Words.empty())
+		{
+			Graphics()->TextureClear();
+			Graphics()->RenderTextGrid(Grid, m_pGlyphMap->TextureDimension(),
+				m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL),
+				m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), Tint);
 			return;
-		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), {ScreenX0, ScreenY0}, ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
-		const CScreenMappingScope ScreenMapping(*Graphics(), ScreenX0, ScreenY0, ScreenX1, ScreenY1);
-		Graphics()->MapScreen(ScreenX0 - Offset.x, ScreenY0 - Offset.y, ScreenX1 - Offset.x, ScreenY1 - Offset.y);
+		}
 		if(Graphics()->IsTextBufferingEnabled())
 		{
 			if(Graphics()->MeasuringHud() && Tint.a > 0.0f)
-				IncludeHudText(m_vTextEffectQuads);
-			constexpr size_t MaxUploadBytes = GRAPHICS_VERTEX_CAPACITY * std::max(sizeof(GL_SVertexTex3DStream), sizeof(GL_SVertexTex3D));
-			constexpr size_t MaxQuadsPerUpload = MaxUploadBytes / sizeof(STextCharQuad);
-			const int Flags = IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT;
-			// 每批遵守一次性缓冲的字节上限，提交绘制后再复用缓冲。
-			for(size_t BatchStart = 0; BatchStart < m_vTextEffectQuads.size();)
+				IncludeHudText(Quads);
+			if(Graphics()->SupportsTextStream())
 			{
-				const size_t BatchQuads = std::min(MaxQuadsPerUpload, m_vTextEffectQuads.size() - BatchStart);
-				const size_t DataSize = BatchQuads * sizeof(STextCharQuad);
-				STextCharQuad *pQuads = m_vTextEffectQuads.data() + BatchStart;
-				if(m_TextEffectBufferObject == -1)
-					m_TextEffectBufferObject = Graphics()->CreateBufferObject(DataSize, pQuads, Flags);
-				else
-					Graphics()->RecreateBufferObject(m_TextEffectBufferObject, DataSize, pQuads, Flags);
-				if(m_TextEffectBufferContainer == -1)
-				{
-					m_DefaultTextContainerInfo.m_VertBufferBindingIndex = m_TextEffectBufferObject;
-					m_TextEffectBufferContainer = Graphics()->CreateBufferContainer(&m_DefaultTextContainerInfo);
-				}
-				Graphics()->IndicesNumRequiredNotify(static_cast<unsigned int>(BatchQuads) * 6);
 				Graphics()->TextureClear();
-				Graphics()->RenderText(m_TextEffectBufferContainer, static_cast<int>(BatchQuads), m_pGlyphMap->TextureDimension(),
-					m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE),
-					Tint, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f));
-				BatchStart += BatchQuads;
+				if(Graphics()->RenderTextStream(Quads, m_pGlyphMap->TextureDimension(),
+					   m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL),
+					   m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), Tint, ColorRGBA(0.f, 0.f, 0.f, 0.f)))
+					return;
 			}
+			const int Flags = IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT;
+			if(m_TextEffectBufferObject == -1)
+				m_TextEffectBufferObject = Graphics()->CreateBufferObject(Quads.size_bytes(), Quads.data(), Flags);
+			else
+				Graphics()->RecreateBufferObject(m_TextEffectBufferObject, Quads.size_bytes(), Quads.data(), Flags);
+			if(m_TextEffectBufferContainer == -1)
+			{
+				m_DefaultTextContainerInfo.m_VertBufferBindingIndex = m_TextEffectBufferObject;
+				m_TextEffectBufferContainer = Graphics()->CreateBufferContainer(&m_DefaultTextContainerInfo);
+			}
+			Graphics()->IndicesNumRequiredNotify(static_cast<unsigned int>(Quads.size()) * 6);
+			Graphics()->TextureClear();
+			Graphics()->RenderText(m_TextEffectBufferContainer, static_cast<int>(Quads.size()), m_pGlyphMap->TextureDimension(),
+				m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE),
+				Tint, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f));
 		}
 		else
 		{
@@ -3377,7 +3676,7 @@ class CTextRender : public IEngineTextRender
 			Graphics()->FlushVertices();
 			Graphics()->TextureSet(m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL));
 			Graphics()->QuadsBegin();
-			for(const auto &Quad : m_vTextEffectQuads)
+			for(const auto &Quad : Quads)
 			{
 				const auto &aVertices = Quad.m_aVertices;
 				// Freeform 接口的后两个角与文字网格顺序相反。
@@ -3407,27 +3706,40 @@ class CTextRender : public IEngineTextRender
 		CScreenRect m_Screen;
 
 	public:
-		CScreenMappingScope(IGraphics &Graphics, float X0, float Y0, float X1, float Y1) :
-			m_Graphics(Graphics), m_Screen(vec2(X0, Y0), vec2(X1, Y1)) {}
+		CScreenMappingScope(IGraphics &Graphics, const CScreenRect &Screen) :
+			m_Graphics(Graphics), m_Screen(Screen) {}
 		~CScreenMappingScope() { m_Graphics.MapScreen(m_Screen); }
 		CScreenMappingScope(const CScreenMappingScope &) = delete;
 		CScreenMappingScope &operator=(const CScreenMappingScope &) = delete;
 	};
 
-	vec2 AlignTextContainerOffset(const STextContainer &TextContainer, vec2 Offset, vec2 Origin, float ScreenWidth, float ScreenHeight)
+	static vec2 TextPixelScale(vec2 Size, vec2 Pixels)
 	{
-		if((TextContainer.m_RenderFlags & (TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET)) != 0)
-			return Offset;
-		const float GraphicsWidth = Graphics()->ScreenWidth();
-		const float GraphicsHeight = Graphics()->ScreenHeight();
-		const float SafeGraphicsWidth = GraphicsWidth > 0.0f && std::isfinite(GraphicsWidth) ? GraphicsWidth : 1.0f;
-		const float SafeGraphicsHeight = GraphicsHeight > 0.0f && std::isfinite(GraphicsHeight) ? GraphicsHeight : 1.0f;
-		const vec2 FakeToScreen = vec2(
-			ScreenWidth >= 1.0f && std::isfinite(ScreenWidth) ? SafeGraphicsWidth / ScreenWidth : 1.0f,
-			ScreenHeight >= 1.0f && std::isfinite(ScreenHeight) ? SafeGraphicsHeight / ScreenHeight : 1.0f);
+		const auto Scale = [](float Extent, float Resolution) {
+			if(Extent < 1.0f || !std::isfinite(Extent))
+				return 1.0f;
+			return (Resolution > 0.0f && std::isfinite(Resolution) ? Resolution : 1.0f) / Extent;
+		};
+		return {Scale(Size.x, Pixels.x), Scale(Size.y, Pixels.y)};
+	}
+
+	static bool RequiresOffsetAlignment(const STextContainer &Container)
+	{
+		return (Container.m_RenderFlags & (TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET)) == 0;
+	}
+
+	static vec2 PixelAlignedOffset(const STextContainer &TextContainer, vec2 Offset, vec2 Origin, vec2 FakeToScreen)
+	{
 		return vec2(
 			SafePixelAlign(TextContainer.m_X + Offset.x, FakeToScreen.x, Origin.x) - TextContainer.m_AlignedStartX,
 			SafePixelAlign(TextContainer.m_Y + Offset.y, FakeToScreen.y, Origin.y) - TextContainer.m_AlignedStartY);
+	}
+
+	vec2 AlignTextContainerOffset(const STextContainer &TextContainer, vec2 Offset, vec2 Origin, float ScreenWidth, float ScreenHeight)
+	{
+		if(!RequiresOffsetAlignment(TextContainer))
+			return Offset;
+		return PixelAlignedOffset(TextContainer, Offset, Origin, TextPixelScale({ScreenWidth, ScreenHeight}, Graphics()->ScreenSize()));
 	}
 
 	std::chrono::nanoseconds m_CursorRenderTime;
@@ -3436,7 +3748,7 @@ class CTextRender : public IEngineTextRender
 	double m_QmPerfTextContainerCreateMs = 0.0;
 	double m_QmPerfTextContainerUploadMs = 0.0;
 	// #647 基线：文本整形/断行在容器构建里的占比。顶层布局与断行里的
-	// word-measure 递归分开统计，避免把嵌套 TextEx 算成两份顶层成本。
+	// 词宽探测是完整布局的一部分，单独统计其耗时。
 	int m_QmPerfLayoutCalls = 0;
 	int m_QmPerfLayoutWordMeasureCalls = 0;
 	double m_QmPerfLayoutMs = 0.0;
@@ -3445,17 +3757,6 @@ class CTextRender : public IEngineTextRender
 	int m_QmPerfLayoutQuads = 0;
 	int m_QmPerfLayoutMeasureCalls = 0;
 	double m_QmPerfLayoutMeasureMs = 0.0;
-	bool m_QmInWordMeasure = false;
-	struct SQmScopedWordMeasure
-	{
-		bool &m_Flag;
-		const bool m_Previous;
-		explicit SQmScopedWordMeasure(bool &Flag) :
-			m_Flag(Flag), m_Previous(Flag) { m_Flag = true; }
-		~SQmScopedWordMeasure() { m_Flag = m_Previous; }
-		SQmScopedWordMeasure(const SQmScopedWordMeasure &) = delete;
-		SQmScopedWordMeasure &operator=(const SQmScopedWordMeasure &) = delete;
-	};
 	SQmTextRuntimeBudgetSnapshot m_QmLastTextRuntimeBudgetSnapshot;
 	bool m_QmGlyphWorkerStateLogged = false;
 	// 诊断窗口：逐帧预算日志只在异常帧输出，其余按 5 秒汇总，避免日志本身
@@ -3551,7 +3852,6 @@ class CTextRender : public IEngineTextRender
 		m_QmPerfLayoutQuads = 0;
 		m_QmPerfLayoutMeasureCalls = 0;
 		m_QmPerfLayoutMeasureMs = 0.0;
-		m_QmInWordMeasure = false;
 	}
 
 	void ResetQmTextWindow(int64_t StartNs)
@@ -3768,6 +4068,7 @@ class CTextRender : public IEngineTextRender
 	// 用于定位"进服后前几下卡顿"这类单帧文本渲染尖峰。
 	void QmTextFrameEnd() override
 	{
+		++m_DrawCacheFrame;
 		if(m_pGlyphMap == nullptr)
 			return;
 		if(!m_QmGlyphWorkerStateLogged)
@@ -3781,6 +4082,7 @@ class CTextRender : public IEngineTextRender
 				m_pGlyphMap->QmGlyphWorkerEnabled() ? 1 : 0, EngineReady, g_Config.m_QmTextRasterMode, Pending, Active,
 				m_pGlyphMap->QmGpuPreparedCount(), m_pGlyphMap->QmGpuBatchActiveCount());
 		}
+		PruneOldAtlasEntries();
 		RetryPendingTextContainerDeletions();
 
 		// 失败时至多每秒重试一次，避免每个标签或高帧率循环反复复制整张图集。
@@ -3973,6 +4275,14 @@ class CTextRender : public IEngineTextRender
 		STextContainer &Container = m_TextContainers.Get(Index);
 		Container.m_pContainerUseCount->Invalidate();
 		DetachPendingTextContainer(Index);
+		// 持久容器保存长段文字或高细分渐变时，避免每个空闲槽位永久保留峰值。
+		// 连续绘制的临时文字继续复用容量，软重建也不会经过此分支。
+		if(!Container.m_SingleTimeUse && Container.m_StringInfo.m_vCharacterQuads.capacity() > 4096)
+		{
+			std::vector<STextCharQuad>().swap(Container.m_StringInfo.m_vCharacterQuads);
+			std::vector<STextContainerGlyph>().swap(Container.m_vGlyphPositions);
+			Container.m_SweepLayout = {};
+		}
 		Container.Reset();
 		m_TextContainers.Release(Index);
 	}
@@ -4503,28 +4813,43 @@ public:
 		return {g_Config.m_QmCustomFont, g_Config.m_QmCustomFontCjk, g_Config.m_QmCustomFontIcons};
 	}
 
+	// 恢复已选字体和列出候选必须使用同一来源。指定的测试字体不可读时，不能改查本机字体。
+	static std::vector<std::string> SystemFontFiles(const CQmFontScanJob::FCancelled &Cancelled, const std::vector<std::string> *pNames = nullptr)
+	{
+#if defined(CONF_QMCLIENT_TEST_STORAGE)
+		const auto TestFont = windows_getenv_utf8(L"QMCLIENT_TEST_SYSTEM_FONT_FILE");
+		if(!TestFont || (!TestFont->empty() && (!windows_is_absolute_path(*TestFont) || !QmIsFontFile(TestFont->c_str()) || !fs_is_file(TestFont->c_str()))))
+		{
+			log_error("test/font", "Invalid QMCLIENT_TEST_SYSTEM_FONT_FILE");
+			return {};
+		}
+		if(!TestFont->empty())
+		{
+			if(!pNames)
+				return {*TestFont};
+			const char *pDelay = std::getenv("QMCLIENT_TEST_FONT_LOOKUP_DELAY_MS");
+			const int DelayMs = pDelay != nullptr ? std::clamp(str_toint(pDelay), 0, 20000) : 0;
+			log_info("test/font", "lookup_begin delay_ms=%d", DelayMs);
+			const auto Deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(DelayMs);
+			while(!Cancelled() && std::chrono::steady_clock::now() < Deadline)
+				std::this_thread::sleep_until(std::min(Deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(10)));
+			auto vFiles = QmFindSelectedFontFiles({*TestFont}, *pNames, Cancelled);
+			log_info("test/font", "lookup_complete matches=%zu", vFiles.size());
+			return vFiles;
+		}
+#endif
+		auto vPaths = QmSystemFontPaths(Cancelled);
+		if(pNames)
+			return QmFindSelectedFontFiles(vPaths, *pNames, Cancelled);
+		return vPaths;
+	}
+
 	void RequestSystemFontRestore()
 	{
 		try
 		{
 			const auto FindFiles = [](const std::vector<std::string> &vNames, const CQmFontScanJob::FCancelled &Cancelled) {
-#if defined(CONF_QMCLIENT_TEST_STORAGE)
-				// 进程回归仅访问隔离 fixture，不枚举开发者安装的系统字体。
-				const char *pTestFont = std::getenv("QMCLIENT_TEST_SYSTEM_FONT_FILE");
-				if(pTestFont != nullptr && pTestFont[0] != '\0')
-				{
-					const char *pDelay = std::getenv("QMCLIENT_TEST_FONT_LOOKUP_DELAY_MS");
-					const int DelayMs = pDelay != nullptr ? std::clamp(str_toint(pDelay), 0, 20000) : 0;
-					log_info("test/font", "lookup_begin delay_ms=%d", DelayMs);
-					const auto Deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(DelayMs);
-					while(!Cancelled() && std::chrono::steady_clock::now() < Deadline)
-						std::this_thread::sleep_until(std::min(Deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(10)));
-					auto vFiles = QmFindSelectedFontFiles({pTestFont}, vNames, Cancelled);
-					log_info("test/font", "lookup_complete matches=%zu", vFiles.size());
-					return vFiles;
-				}
-#endif
-				return QmFindSelectedFontFiles(QmSystemFontPaths(Cancelled), vNames, Cancelled);
+				return SystemFontFiles(Cancelled, &vNames);
 			};
 			auto pJob = m_QmFontRestore.Request(FontRestoreSelection(), [this](const char *pName) { return m_pGlyphMap->QmHasFace(pName); }, FindFiles, CQmFontScanJob::ReadAbsolute);
 			if(pJob != nullptr)
@@ -4554,7 +4879,7 @@ public:
 				// 已恢复的文件不用为候选列表再次读取和计算摘要。
 				m_pQmSystemFontScan = std::make_shared<CQmFontScanJob>([LoadedSources = m_QmLoadedFontSources](const auto &Cancelled) {
 					std::vector<std::string> vPaths;
-					for(const std::string &Path : QmSystemFontPaths(Cancelled))
+					for(const std::string &Path : SystemFontFiles(Cancelled))
 						if(!LoadedSources.count("system:" + Path))
 							vPaths.push_back(Path);
 					return vPaths;
@@ -4940,6 +5265,8 @@ public:
 	{
 		try
 		{
+			// 重新注册默认面和回退链时，原先命中的字形可能不再是首选面。
+			ClearDrawCache();
 			const bool IconFontsLoaded = LoadBundledIconFonts();
 			// 索引属于随包资源；用户的旧索引不能覆盖当前正文字体与图标契约。
 			const char *pFilename = "fonts/index.json";
@@ -5110,15 +5437,18 @@ public:
 
 	void SetIconFontWeight(int Weight) override
 	{
-		ClearDrawCache();
+		const auto Previous = m_pGlyphMap->IconFace();
 		m_pGlyphMap->SetIconFontWeight(Weight);
-		if(m_FontPreset == EFontPreset::ICON_FONT)
-			m_pGlyphMap->SetFontPreset(EFontPreset::ICON_FONT);
+		if(Previous != m_pGlyphMap->IconFace())
+			ClearDrawCache();
+		// 实心图标缺少独立字面时也跟随当前图标字重。
+		if(m_FontPreset == EFontPreset::ICON_FONT || m_FontPreset == EFontPreset::ICON_FONT_FILL)
+			m_pGlyphMap->SetFontPreset(m_FontPreset);
 	}
 
 	void SetFontLanguageVariant(const char *pLanguageFile) override
 	{
-		ClearDrawCache();
+		// 真正换面时 SetVariantFaceByName 会更新图集代次，重复设置不必逐项释放。
 		for(const auto &Variant : m_vVariants)
 		{
 			if(str_comp(pLanguageFile, Variant.m_aLanguageFile) == 0)
@@ -5141,42 +5471,25 @@ public:
 
 	float TextWidth(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, int Flags = 0, const STextSizeProperties &TextSizeProps = {}) override
 	{
-		const bool Visual = TextSizeProps.m_pVisualTop || TextSizeProps.m_pVisualBottom;
-		SMeasuredText *pEntry = nullptr;
-		SMeasureKey Key{};
-		std::string_view Text;
-		uint64_t Before = 0;
-		if(m_CacheTextDraws && !(Flags & TEXTFLAG_RENDER) && StrLength != 0 && pText && pText[0])
-		{
-			Text = std::string_view(pText, QmTextLayoutByteLength(pText, StrLength));
-			if(Text.size() <= 192)
-			{
-				Key = {GetTextContainerLayout(), Graphics()->GetScreen().m_TopLeft, m_pGlyphMap->PreviewFace(), GlyphAtlasRevision(), FontSize, LineWidth, Flags, Visual};
-				const size_t Hash = (std::hash<std::string_view>{}(Text) * 31 + std::hash<float>{}(FontSize)) * 31 + std::hash<float>{}(LineWidth);
-				pEntry = &m_aMeasuredText[Hash % m_aMeasuredText.size()];
-				if(pEntry->m_Key == Key && pEntry->m_Text == Text)
-					return pEntry->m_Size.Write(TextSizeProps);
-				Before = m_pGlyphMap->UnsettledMeasurements();
-			}
-		}
-
 		CTextCursor Cursor;
 		Cursor.m_FontSize = FontSize;
 		Cursor.m_Flags = Flags;
 		Cursor.m_LineWidth = LineWidth;
-		Cursor.m_CalculateVisualBoundingBox = Visual;
+		Cursor.m_CalculateVisualBoundingBox = TextSizeProps.m_pVisualTop || TextSizeProps.m_pVisualBottom;
 		TextEx(&Cursor, pText, StrLength);
-		const SMeasuredSize Size{Cursor.m_LongestLineWidth, Cursor.Height(), Cursor.m_AlignedFontSize, Cursor.m_MaxCharacterHeight,
-			Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualTop - Cursor.m_StartY : 0.0f,
-			Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualBottom - Cursor.m_StartY : Cursor.Height(), Cursor.m_LineCount};
-		// 冷字形只有度量值，真正绘制后边界仍可能改变。替换字形和加载失败也需允许重试。
-		if(pEntry && m_pGlyphMap->UnsettledMeasurements() == Before && Key.m_AtlasRevision == GlyphAtlasRevision())
-		{
-			pEntry->m_Text = Text;
-			pEntry->m_Key = Key;
-			pEntry->m_Size = Size;
-		}
-		return Size.Write(TextSizeProps);
+		if(TextSizeProps.m_pHeight)
+			*TextSizeProps.m_pHeight = Cursor.Height();
+		if(TextSizeProps.m_pAlignedFontSize)
+			*TextSizeProps.m_pAlignedFontSize = Cursor.m_AlignedFontSize;
+		if(TextSizeProps.m_pMaxCharacterHeightInLine)
+			*TextSizeProps.m_pMaxCharacterHeightInLine = Cursor.m_MaxCharacterHeight;
+		if(TextSizeProps.m_pVisualTop)
+			*TextSizeProps.m_pVisualTop = Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualTop - Cursor.m_StartY : 0.f;
+		if(TextSizeProps.m_pVisualBottom)
+			*TextSizeProps.m_pVisualBottom = Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualBottom - Cursor.m_StartY : Cursor.Height();
+		if(TextSizeProps.m_pLineCount)
+			*TextSizeProps.m_pLineCount = Cursor.m_LineCount;
+		return Cursor.m_LongestLineWidth;
 	}
 
 	STextBoundingBox TextBoundingBox(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, float LineSpacing = 0.0f, int Flags = 0) override
@@ -5243,116 +5556,416 @@ public:
 		return m_SelectionColor;
 	}
 
-	STextContainerLayout GetTextContainerLayout() const override
+	STextContainerLayout TextLayout(vec2 Scale) const
 	{
-		return {m_pGraphics->ScreenPixelScale(), m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE, m_FontPreset};
+		return {Scale, m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE, m_FontPreset,
+			reinterpret_cast<uintptr_t>(m_pGlyphMap->PreviewFace()),
+			reinterpret_cast<uintptr_t>(m_pGlyphMap->IconFace())};
 	}
 
-	void InitTextContainer(STextContainer &TextContainer, CTextCursor *pCursor)
+	STextContainerLayout GetTextContainerLayout() const override
 	{
-		TextContainer.m_SingleTimeUse = (m_RenderFlags & TEXT_RENDER_FLAG_ONE_TIME_USE) != 0;
+		return TextLayout(m_pGraphics->ScreenPixelScale());
+	}
 
-		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-		const float ScreenWidth = ScreenX1 - ScreenX0;
-		const float ScreenHeight = ScreenY1 - ScreenY0;
-		const float GraphicsWidth = Graphics()->ScreenWidth();
-		const float GraphicsHeight = Graphics()->ScreenHeight();
-		const float SafeGraphicsWidth = GraphicsWidth > 0.0f && std::isfinite(GraphicsWidth) ? GraphicsWidth : 1.0f;
-		const float SafeGraphicsHeight = GraphicsHeight > 0.0f && std::isfinite(GraphicsHeight) ? GraphicsHeight : 1.0f;
-		const vec2 FakeToScreen = vec2(
-			ScreenWidth >= 1.0f && std::isfinite(ScreenWidth) ? SafeGraphicsWidth / ScreenWidth : 1.0f,
-			ScreenHeight >= 1.0f && std::isfinite(ScreenHeight) ? SafeGraphicsHeight / ScreenHeight : 1.0f);
-		TextContainer.m_AlignedStartX = SafePixelAlign(pCursor->m_X, FakeToScreen.x, ScreenX0);
-		TextContainer.m_AlignedStartY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y, ScreenY0);
-		TextContainer.m_X = pCursor->m_X;
-		TextContainer.m_Y = pCursor->m_Y;
-		TextContainer.m_Flags = pCursor->m_Flags;
+	enum class ELayoutMode
+	{
+		MEASURE,
+		CREATE,
+		APPEND,
+		REPLACE,
+	};
 
-		if(pCursor->m_LineWidth <= 0.0f)
-			TextContainer.m_RenderFlags = m_RenderFlags | ETextRenderFlags::TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE;
-		else
-			TextContainer.m_RenderFlags = m_RenderFlags;
+	struct SLayoutViewport
+	{
+		vec2 m_Origin;
+		vec2 m_PixelScale;
+		float m_CursorInnerWidth;
+	};
+
+	SLayoutViewport LayoutViewport() const
+	{
+		const auto Screen = m_pGraphics->GetScreen();
+		const vec2 Size = Screen.Size();
+		const vec2 Pixels = m_pGraphics->ScreenSize();
+		return {Screen.m_TopLeft, TextPixelScale(Size, Pixels), Pixels.x > 0.0f ? (Size.x / Pixels.x) * 2 : 0.0f};
+	}
+
+	unsigned LayoutRenderFlags(float LineWidth) const
+	{
+		if(LineWidth <= 0.0f)
+			return m_RenderFlags | TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING | TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE;
+		return m_RenderFlags;
+	}
+
+	static float AlignedFontSize(unsigned Flags, float FontSize, int ActualSize, float PixelScale)
+	{
+		// 浮点字号和名牌的光栅化尺寸仍取整数，显示尺寸保留原值。
+		return (Flags & (TEXT_RENDER_FLAG_QM_NAMEPLATE | TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE)) != 0 ? FontSize : ActualSize / PixelScale;
+	}
+
+	struct SGlyphPlacement
+	{
+		float m_Scale;
+		float m_Advance;
+		float m_Kerning;
+		float m_BearingX;
+		float m_BearingY;
+		float m_Width;
+		float m_Height;
+		float m_PenStep;
+		bool m_ApplyBearingX;
+	};
+
+	// 词宽、截断和最终顶点必须使用相同的字距、首尾留白规则和浮点加法顺序。
+	SGlyphPlacement PlaceGlyph(const SGlyph &Glyph, const SGlyph *pPrevious, unsigned Flags, float Size, bool First, bool LastInk) const
+	{
+		const bool Nameplate = (Flags & TEXT_RENDER_FLAG_QM_NAMEPLATE) != 0;
+		const float Scale = 1.0f / Glyph.m_FontSize;
+		const bool ApplyBearingX = (Flags & TEXT_RENDER_FLAG_NO_X_BEARING) == 0 && (!First || (Flags & TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING) == 0);
+		const float LayoutBearingX = Nameplate ? Glyph.m_LayoutBearingX : Glyph.m_OffsetX;
+		const float Advance = ((Flags & TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH) != 0 ? Glyph.m_Width : Glyph.m_AdvanceX + (ApplyBearingX ? 0.f : -LayoutBearingX)) * Scale * Size;
+		const float Kerning = (Flags & TEXT_RENDER_FLAG_KERNING) != 0 ? m_pGlyphMap->Kerning(pPrevious, &Glyph).x * Scale * Size : 0.f;
+		const float BearingX = (Nameplate ? Glyph.m_OffsetX - (ApplyBearingX ? 0.f : LayoutBearingX) : (ApplyBearingX ? Glyph.m_OffsetX : 0.f)) * Scale * Size;
+		float Width = Glyph.m_Width * Scale * Size;
+		float BearingY = (Flags & TEXT_RENDER_FLAG_NO_Y_BEARING) != 0 ? 0.f : Glyph.m_OffsetY * Scale * Size;
+		float Height = Glyph.m_Height * Scale * Size;
+		if((Flags & TEXT_RENDER_FLAG_NO_OVERSIZE) != 0 && Glyph.m_CharHeight * Scale * Size + BearingY > Size)
+		{
+			BearingY = 0.f;
+			const float ScaleChar = (Height + BearingY) / Size;
+			Height = Size;
+			Width /= ScaleChar;
+		}
+		float PenStep = Advance + Kerning;
+		if(LastInk && (Flags & TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE) != 0)
+			PenStep = Nameplate ? (Glyph.m_LayoutWidth + (ApplyBearingX ? LayoutBearingX : 0.f)) * Scale * Size + Kerning : BearingX + Kerning + Width;
+		return {Scale, Advance, Kerning, BearingX, BearingY, Width, Height, PenStep, ApplyBearingX};
+	}
+
+	// 单行的字距、边距和步进与位置、颜色、截断宽度无关。只保留原文已解析的连续前缀，
+	// 每趟仍按原顺序加坐标、判定截断和省略号。放宽列宽时从前缀末尾接着解析。
+	struct SGlyphRun
+	{
+		struct SKey
+		{
+			uint64_t m_AtlasRevision;
+			FT_Face m_PreviewFace;
+			EFontPreset m_Preset;
+			unsigned m_Flags;
+			int m_ActualSize;
+			float m_AlignedSize;
+
+			bool operator==(const SKey &) const = default;
+		};
+		struct SCell
+		{
+			const SGlyph *m_pGlyph;
+			SGlyphPlacement m_Placement;
+			int m_Character;
+			int m_End;
+		};
+		static constexpr size_t MAX_GLYPHS = 48;
+		SKey m_Key;
+		std::array<SCell, MAX_GLYPHS> m_aCells;
+		std::array<char, MAX_GLYPHS * 4> m_aText;
+		size_t m_Length = 0;
+		size_t m_Count = 0;
+	};
+	std::array<std::unique_ptr<SGlyphRun>, 256> m_apGlyphRuns{};
+
+	// 使用期间独占这一项，嵌套测量或异常退出都不会读到部分更新的内容。
+	struct SGlyphRunAccess
+	{
+		std::unique_ptr<SGlyphRun> *m_ppSlot = nullptr;
+		std::unique_ptr<SGlyphRun> m_pRun;
+		size_t m_Read = 0;
+		size_t m_Recorded = 0;
+		bool m_CanExtend = false;
+		uint64_t m_Before = 0;
+
+		void Begin(CTextRender &Render, const CTextCursor &Cursor, std::string_view Text, unsigned Flags, int ActualSize, bool IsRendered)
+		{
+			if(Text.empty() || Text.size() > SGlyphRun::MAX_GLYPHS * 4 ||
+				Cursor.m_GlyphCount || Cursor.m_CharCount || Cursor.m_pfnColorSampler ||
+				Cursor.m_CursorMode != TEXT_CURSOR_CURSOR_MODE_NONE || Cursor.m_CalculateSelectionMode != TEXT_CURSOR_SELECTION_MODE_NONE ||
+				Text.find('\n') != std::string_view::npos)
+				return;
+			const SGlyphRun::SKey Key{Render.GlyphAtlasRevision(), Render.m_pGlyphMap->PreviewFace(), Render.m_FontPreset,
+				Flags & ~(TEXT_RENDER_FLAG_ONE_TIME_USE | TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET),
+				ActualSize, Cursor.m_AlignedFontSize};
+			const size_t Hash = std::hash<std::string_view>{}(Text) + static_cast<size_t>(ActualSize) * 31 +
+				(Key.m_Flags ^ (Key.m_Flags >> 8)) + static_cast<size_t>(Key.m_Preset) * 131;
+			auto &pSlot = Render.m_apGlyphRuns[Hash % Render.m_apGlyphRuns.size()];
+			const bool Hit = pSlot && pSlot->m_Length == Text.size() && pSlot->m_Key == Key &&
+					 std::string_view(pSlot->m_aText.data(), Text.size()) == Text;
+			if(!Hit && !IsRendered)
+				return;
+
+			m_ppSlot = &pSlot;
+			m_pRun = std::move(pSlot);
+			if(!m_pRun)
+				m_pRun.reset(new(std::nothrow) SGlyphRun);
+			if(!m_pRun)
+				return;
+			if(!Hit)
+			{
+				m_pRun->m_Length = m_pRun->m_Count = 0;
+				m_pRun->m_Key = Key;
+			}
+			m_Recorded = m_pRun->m_Count;
+			m_CanExtend = IsRendered;
+			m_Before = Render.m_pGlyphMap->UnsettledMeasurements();
+		}
+
+		const SGlyphRun::SCell *Next()
+		{
+			// 只读进入本趟之前就已发布的部分，当前趟新增的项不能再消费一次。
+			return m_pRun && m_Read < m_pRun->m_Count ? &m_pRun->m_aCells[m_Read++] : nullptr;
+		}
+
+		void Record(const SGlyph *pGlyph, const SGlyphPlacement &Placement, int Character, int End)
+		{
+			if(!m_CanExtend || m_Recorded == SGlyphRun::MAX_GLYPHS)
+				return;
+			if(pGlyph->m_State != SGlyph::EState::RENDERED || pGlyph->m_Chr != Character)
+			{
+				m_CanExtend = false;
+				return;
+			}
+			m_pRun->m_aCells[m_Recorded++] = {pGlyph, Placement, Character, End};
+		}
+
+		void Finish(const CTextRender &Render, std::string_view Text)
+		{
+			if(!m_pRun || *m_ppSlot || m_pRun->m_Key.m_AtlasRevision != Render.GlyphAtlasRevision())
+				return;
+			if(m_Recorded > m_pRun->m_Count && m_Before == Render.m_pGlyphMap->UnsettledMeasurements())
+			{
+				if(!m_pRun->m_Length)
+				{
+					mem_copy(m_pRun->m_aText.data(), Text.data(), Text.size());
+					m_pRun->m_Length = Text.size();
+				}
+				m_pRun->m_Count = m_Recorded;
+			}
+			*m_ppSlot = std::move(m_pRun);
+		}
+	};
+
+	// 折行只读取最终横坐标、可用字形数和已读取的 UTF-8 字节数。整词探测禁用换行，
+	// 超宽时按原始行宽再走一次截断探测，保留第一个越界字符的字节数供调用方回退。
+	void MeasureWord(CTextCursor &Cursor, CTextWordBuffer<SGlyph> &Word, const char *pText, int Length, const SLayoutViewport &View, int ActualSize, bool ReuseGlyphs)
+	{
+		const bool MeasurePerf = QmPerfEnabled();
+		const auto Start = MeasurePerf ? time_get_nanoseconds() : 0ns;
+		const unsigned Flags = LayoutRenderFlags(Cursor.m_LineWidth);
+		const float Size = AlignedFontSize(Flags, Cursor.m_FontSize, ActualSize, View.m_PixelScale.y);
+		const bool Nameplate = (Flags & TEXT_RENDER_FLAG_QM_NAMEPLATE) != 0;
+		if((Flags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) == 0)
+			Cursor.m_X = SafePixelAlign(Cursor.m_X, View.m_PixelScale.x, View.m_Origin.x);
+		const SGlyph *pPrevious = nullptr;
+		const char *pCurrent = pText;
+		const char *pEnd = pText + Length;
+		for(size_t Index = 0; pCurrent < pEnd; ++Index)
+		{
+			const auto Token = Word.Next(Index, pCurrent, pEnd);
+			Cursor.m_CharCount += Token.m_Bytes;
+			const int Character = Token.m_Character == '\n' ? ' ' : Token.m_Character;
+			const SGlyph *pGlyph = Token.m_pGlyph ? Token.m_pGlyph : m_pGlyphMap->GetGlyph(Character, ActualSize, Nameplate, false);
+			if(!pGlyph)
+				continue;
+			// 冷字形仍需登记测量依赖和执行光栅化；替代字符不能绕过缺字重试。
+			if(ReuseGlyphs && !Token.m_pGlyph && pGlyph->m_State == SGlyph::EState::RENDERED && pGlyph->m_Chr == Character)
+				Word.RememberGlyph(Index, pGlyph);
+			const auto Placement = PlaceGlyph(*pGlyph, pPrevious, Flags, Size, Cursor.m_GlyphCount == 0, pCurrent == pEnd && Character != ' ');
+			if(Cursor.m_LineWidth > 0.0f && (Cursor.m_X + Placement.m_Kerning) + Placement.m_Advance - Cursor.m_StartX > Cursor.m_LineWidth)
+				break;
+			Cursor.m_X += Placement.m_PenStep;
+			++Cursor.m_GlyphCount;
+			pPrevious = pGlyph;
+		}
+		if(MeasurePerf)
+		{
+			++m_QmPerfLayoutWordMeasureCalls;
+			m_QmPerfLayoutWordMeasureMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - Start).count();
+		}
+	}
+
+	static std::string_view LayoutText(const char *pText, int Length)
+	{
+		if(!pText)
+			return "";
+		return {pText, static_cast<size_t>(QmTextLayoutByteLength(pText, Length))};
+	}
+
+	static bool CanCacheMeasurement(const CTextCursor &Cursor, std::string_view Text)
+	{
+		return !Text.empty() && Text.size() <= SMeasuredText::MAX_BYTES &&
+			Cursor.m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_NONE && Cursor.m_CursorMode == TEXT_CURSOR_CURSOR_MODE_NONE &&
+			Cursor.m_LineCount == 1 && Cursor.m_GlyphCount == 0 && Cursor.m_CharCount == 0 &&
+			Cursor.m_X == Cursor.m_StartX && Cursor.m_Y == Cursor.m_StartY &&
+			!Cursor.m_HasVisualBoundingBox && !Cursor.m_Truncated && Cursor.m_LongestLineWidth == 0.f && Cursor.m_MaxCharacterHeight == 0.f &&
+			Cursor.m_vColorSplits.empty() && Cursor.m_vCharOffsets.empty() && !Cursor.m_pfnColorSampler;
+	}
+
+	// 桶索引要区分同一标签的多个字号、测量模式和位置。命中仍逐字段比较完整键。
+	static size_t LayoutHash(std::string_view Text, const CTextCursor &Cursor, unsigned Flags, EFontPreset Preset)
+	{
+		const auto Bits = [](float F) { return F == 0.f ? 0u : std::bit_cast<uint32_t>(F); };
+		uint32_t Value = Bits(Cursor.m_FontSize) ^ std::rotl(Bits(Cursor.m_LineWidth), 5);
+		Value ^= std::rotl(Bits(Cursor.m_LineSpacing), 7);
+		Value ^= std::rotl(Bits(Cursor.m_X), 11) ^ std::rotl(Bits(Cursor.m_Y), 19);
+		Value ^= Flags ^ (static_cast<unsigned>(Preset) << 16) ^ (static_cast<unsigned>(Cursor.m_Flags) << 20);
+		Value ^= static_cast<uint32_t>(Cursor.m_MaxLines) * 31u + static_cast<uint32_t>(Cursor.m_CalculateVisualBoundingBox);
+		Value ^= Value >> 16;
+		Value *= 0x9e3779b9u;
+		return std::hash<std::string_view>{}(Text) ^ std::rotr(Value, 24);
+	}
+
+	void MeasureText(CTextCursor &Cursor, std::string_view Text)
+	{
+		const SLayoutViewport View = LayoutViewport();
+		SMeasureBucket *pBucket = nullptr;
+		SMeasureKey Key{};
+		uint64_t Before = 0;
+		if(CanCacheMeasurement(Cursor, Text))
+		{
+			const unsigned Flags = m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE;
+			const vec2 Origin = (Flags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0 ? vec2{} : View.m_Origin;
+			Key = {TextLayout(View.m_PixelScale), Origin,
+				{Cursor.m_StartX, Cursor.m_StartY}, GlyphAtlasRevision(),
+				Cursor.m_FontSize, Cursor.m_LineWidth, Cursor.m_LineSpacing, Cursor.m_MaxLines, Cursor.m_Flags, Cursor.m_CalculateVisualBoundingBox};
+			const size_t Hash = LayoutHash(Text, Cursor, Flags, m_FontPreset);
+			pBucket = &m_aMeasuredText[Hash % m_aMeasuredText.size()];
+			for(const unsigned Index : {pBucket->m_Next ^ 1u, pBucket->m_Next})
+			{
+				const auto &Entry = pBucket->m_aEntries[Index];
+				if(Entry.Matches(Key, Text))
+				{
+					if(!Entry.m_Dependencies.Current())
+					{
+						pBucket->m_Next = Index;
+						break;
+					}
+					pBucket->m_Next = Index ^ 1u;
+					m_pGlyphMap->IncludeMeasuredGlyphs(Entry.m_Dependencies);
+					Entry.Apply(Cursor);
+					return;
+				}
+			}
+			Before = m_pGlyphMap->UnsettledMeasurements();
+		}
+
+		SGlyphMetricDependencies Dependencies;
+		std::optional<CGlyphMap::CMeasureScope> Scope;
+		if(pBucket)
+			Scope.emplace(*m_pGlyphMap, Dependencies);
+		STextContainer LayoutContainer;
+		const bool MeasurePerf = QmPerfEnabled();
+		const auto MeasureStart = MeasurePerf ? time_get_nanoseconds() : 0ns;
+		AppendTextContainerImpl(LayoutContainer, &Cursor, Text, View, ELayoutMode::MEASURE);
+		if(MeasurePerf)
+		{
+			++m_QmPerfLayoutMeasureCalls;
+			m_QmPerfLayoutMeasureMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - MeasureStart).count();
+		}
+
+		// 先向外层传播省略号探测依赖，再把可选的扩展存储移动给缓存。
+		Scope.reset();
+		// 冷字形度量在光栅化后可能变化。替代字形、瞬时失败和图集换代都要保留重试机会。
+		if(pBucket && m_pGlyphMap->UnsettledMeasurements() == Before && Key.m_AtlasRevision == GlyphAtlasRevision() && Dependencies.Current())
+		{
+			auto &Entry = pBucket->m_aEntries[pBucket->m_Next];
+			if(Entry.Store(Key, Text, Cursor, std::move(Dependencies)))
+				pBucket->m_Next ^= 1u;
+		}
+	}
+
+	float MeasureUnconstrainedWidth(float FontSize, std::string_view Text)
+	{
+		// 省略号探测已经持有精确字节区间，复用测量入口而不再次从头扫描 NUL。
+		CTextCursor Cursor;
+		Cursor.m_Flags = 0;
+		Cursor.m_FontSize = FontSize;
+		MeasureText(Cursor, Text);
+		return Cursor.m_LongestLineWidth;
 	}
 
 	const STextContainerIndex *CachedDrawContainer(CTextCursor *pCursor, const char *pText, int Length = -1) override
 	{
-		if(!m_CacheTextDraws || (pCursor->m_Flags & TEXTFLAG_RENDER) == 0)
+		// 采样器可能每帧换色，必须每次运行。让调用方直接提交临时文字，
+		// 避免把不会命中的细分网格、编辑选区及大段正文留在常驻缓存里。
+		if(!m_CacheTextDraws || (pCursor->m_Flags & TEXTFLAG_RENDER) == 0 || pCursor->m_pfnColorSampler ||
+			pCursor->m_vSelectionQuads.size() > 256 || pCursor->m_vColorSplits.size() > 256 || pCursor->m_vCharOffsets.size() > 256)
 			return nullptr;
 
-		if(!pText)
-			pText = "";
-		const std::string_view Text(pText, QmTextLayoutByteLength(pText, Length));
-		const vec2 Scale = Graphics()->ScreenPixelScale();
-		const unsigned Flags = m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE;
+		const std::string_view Text = LayoutText(pText, Length);
+		if(Text.size() > 1024)
+			return nullptr;
+		const auto View = LayoutViewport();
+		const auto Layout = TextLayout(View.m_PixelScale);
+		const unsigned Flags = Layout.m_RenderFlags;
 		// 此缓存直接绘制绝对坐标；即使投影尺度相同，原点变化也可能改变像素相位。
-		const vec2 Origin = (Flags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0 ? vec2{} : Graphics()->GetScreen().m_TopLeft;
-		const size_t Hash = (std::hash<std::string_view>{}(Text) * 31 + std::hash<float>{}(pCursor->m_X)) * 31 + std::hash<float>{}(pCursor->m_Y);
-		auto &Bucket = m_aDrawCache[Hash % m_aDrawCache.size()];
-		for(auto &pEntry : Bucket)
+		const vec2 Origin = (Flags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0 ? vec2{} : View.m_Origin;
+		uint64_t Hash = LayoutHash(Text, *pCursor, Flags, m_FontPreset);
+		Hash ^= Hash >> 32;
+		Hash *= 0x9e3779b97f4a7c15ULL;
+		Hash ^= Hash >> 32;
+		const uint16_t Tag = static_cast<uint16_t>(Hash >> 16);
+		static_assert(std::has_single_bit(std::tuple_size_v<decltype(m_aDrawCache)>));
+		const size_t First = Hash % m_aDrawCache.size();
+		const size_t Second = First ^ (1u | ((Hash >> 6) % m_aDrawCache.size()));
+		for(const size_t Bucket : {First, Second})
 		{
-			// 回调可能读取每帧变化的颜色，地址相同也必须重新采样。
-			if(pCursor->m_pfnColorSampler == nullptr && pEntry && pEntry->m_Container.Valid() &&
-				pEntry->m_PixelScale == Scale && pEntry->m_PixelOrigin == Origin && pEntry->m_Flags == Flags && pEntry->m_Preset == m_FontPreset && pEntry->m_PreviewFace == m_pGlyphMap->PreviewFace() &&
-				pEntry->m_Fill == m_Color && pEntry->m_Text == Text && pEntry->m_Input == *pCursor)
+			if(auto *pSlot = m_aDrawCache[Bucket].Find(Tag, Text, *pCursor, Layout, Origin, m_Color))
 			{
-				*pCursor = pEntry->m_Output;
-				pEntry.swap(Bucket.front());
-				return &Bucket.front()->m_Container;
+				pSlot->m_pEntry->m_Output.Apply(*pCursor);
+				pSlot->m_LastFrame = m_DrawCacheFrame;
+				pSlot->m_Reused = true;
+				return &pSlot->m_pEntry->m_Container;
 			}
 		}
 
-		auto &pEntry = Bucket.back();
+		auto *pSlot = ChooseDrawSlot(m_aDrawCache[First], m_aDrawCache[Second]);
+		if(!pSlot)
+			return nullptr;
+		auto &pEntry = pSlot->m_pEntry;
 		if(!pEntry)
 			pEntry = std::make_unique<SDrawEntry>();
+		pSlot->m_Building = true;
 		const unsigned PreviousFlags = m_RenderFlags;
 		try
 		{
 			DeleteTextContainer(pEntry->m_Container);
 			pEntry->m_Text = Text;
-			pEntry->m_Flags = Flags;
-			pEntry->m_Preset = m_FontPreset;
-			pEntry->m_PreviewFace = m_pGlyphMap->PreviewFace();
+			pEntry->m_Layout = Layout;
 			pEntry->m_Fill = m_Color;
-			pEntry->m_PixelScale = Scale;
 			pEntry->m_PixelOrigin = Origin;
 			pEntry->m_Input = *pCursor;
 			m_RenderFlags = Flags;
-			CreateTextContainer(pEntry->m_Container, pCursor, pText, static_cast<int>(Text.size()));
+			CreateTextContainerImpl(pEntry->m_Container, pCursor, Text, View, &pEntry->m_Output);
 			m_RenderFlags = PreviousFlags;
-			pEntry->m_Output = *pCursor;
-			// 采样上下文只在本次建字形期间有效。
-			if(pCursor->m_pfnColorSampler)
-			{
-				pEntry->m_Input.m_pColorSamplerContext = nullptr;
-				pEntry->m_Output.m_pColorSamplerContext = nullptr;
-			}
 		}
 		catch(...)
 		{
 			m_RenderFlags = PreviousFlags;
 			ReleaseTemporaryTextContainer(pEntry->m_Container);
+			pSlot->m_Building = false;
 			throw;
 		}
-		pEntry.swap(Bucket.front());
-		return &Bucket.front()->m_Container;
+		pSlot->m_Building = false;
+		pSlot->m_LastFrame = m_DrawCacheFrame;
+		pSlot->m_Reused = false;
+		pSlot->m_Tag = Tag;
+		return &pEntry->m_Container;
 	}
 
 	void TextEx(CTextCursor *pCursor, const char *pText, int Length = -1) override
 	{
 		if((pCursor->m_Flags & TEXTFLAG_RENDER) == 0)
 		{
-			// 仅布局的文本不占用文本容器索引，但字形查找仍可能更新图集。
-			STextContainer LayoutContainer;
-			InitTextContainer(LayoutContainer, pCursor);
-			const bool MeasurePerf = QmPerfEnabled();
-			const auto MeasureStart = MeasurePerf ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
-			AppendTextContainerImpl(LayoutContainer, pCursor, pText, Length);
-			if(MeasurePerf)
-			{
-				++m_QmPerfLayoutMeasureCalls;
-				m_QmPerfLayoutMeasureMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - MeasureStart).count();
-			}
+			MeasureText(*pCursor, LayoutText(pText, Length));
 			return;
 		}
 
@@ -5362,7 +5975,10 @@ public:
 			return;
 		}
 
-		STextContainerIndex TextCont;
+		// 临时文字不对外借出索引。只复用已完整释放的句柄控制块，嵌套调用
+		// 领取独立句柄，异常分支继续由待删除链表接管。
+		STextContainerIndex TextCont = m_TemporaryIndex ? std::move(*m_TemporaryIndex) : STextContainerIndex{};
+		m_TemporaryIndex.reset();
 		try
 		{
 			{
@@ -5383,6 +5999,7 @@ public:
 					RenderTextContainer(TextCont, DefaultTextColor(), m_OutlineColor);
 			}
 			DeleteTextContainer(TextCont);
+			m_TemporaryIndex.emplace(std::move(TextCont));
 		}
 		catch(...)
 		{
@@ -5393,12 +6010,15 @@ public:
 
 	bool CreateTextContainer(STextContainerIndex &TextContainerIndex, CTextCursor *pCursor, const char *pText, int Length = -1) override
 	{
+		return CreateTextContainerImpl(TextContainerIndex, pCursor, LayoutText(pText, Length), LayoutViewport(), nullptr);
+	}
+
+	bool CreateTextContainerImpl(STextContainerIndex &TextContainerIndex, CTextCursor *pCursor, std::string_view Text, const SLayoutViewport &View, STextDrawCursorResult *pCacheOutput)
+	{
 		dbg_assert(!TextContainerIndex.Valid(), "Text container index was not cleared.");
 		// 调用方只检查 Valid() 时，也要归还图集失效留下的旧槽位。
 		DeleteTextContainer(TextContainerIndex);
-		if(!TextContainerIndex.m_UseCount || TextContainerIndex.m_UseCount.use_count() > 1)
-			TextContainerIndex.m_UseCount = std::make_shared<STextContainerUsages>();
-		TextContainerIndex.m_UseCount->BindGlyphAtlas(m_pGlyphMap->GlyphAtlasRevisionSource());
+		TextContainerIndex.BindGlyphAtlas(m_pGlyphMap->GlyphAtlasRevisionSource());
 
 		const bool PerfEnabled = QmPerfEnabled();
 		const auto CreateStart = PerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
@@ -5412,31 +6032,17 @@ public:
 			return false;
 
 		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
-		InitTextContainer(TextContainer, pCursor);
-
-		const bool InWordMeasure = m_QmInWordMeasure;
-		const auto LayoutStart = PerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
-		AppendTextContainer(TextContainerIndex, pCursor, pText, Length);
+		const auto LayoutStart = PerfEnabled ? time_get_nanoseconds() : 0ns;
+		AppendTextContainerImpl(TextContainer, pCursor, Text, View, ELayoutMode::CREATE, pCacheOutput);
 		if(PerfEnabled)
 		{
-			const double LayoutMs = std::chrono::duration<double, std::milli>(time_get_nanoseconds() - LayoutStart).count();
-			if(InWordMeasure)
-			{
-				++m_QmPerfLayoutWordMeasureCalls;
-				m_QmPerfLayoutWordMeasureMs += LayoutMs;
-			}
-			else
-			{
-				++m_QmPerfLayoutCalls;
-				m_QmPerfLayoutMs += LayoutMs;
-				m_QmPerfLayoutGlyphs += pCursor->m_GlyphCount;
-				m_QmPerfLayoutQuads += (int)TextContainer.m_StringInfo.m_vCharacterQuads.size();
-			}
+			++m_QmPerfLayoutCalls;
+			m_QmPerfLayoutMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - LayoutStart).count();
+			m_QmPerfLayoutGlyphs += pCursor->m_GlyphCount;
+			m_QmPerfLayoutQuads += (int)TextContainer.m_StringInfo.m_vCharacterQuads.size();
 		}
 
 		const bool IsRendered = (pCursor->m_Flags & TEXTFLAG_RENDER) != 0;
-		if(pCursor->m_TrackGlyphPositions)
-			m_vTextEffectQuads.reserve(20 * TextContainer.m_vGlyphPositions.size());
 
 		if(TextContainer.m_StringInfo.m_vCharacterQuads.empty() && TextContainer.m_StringInfo.m_SelectionQuadContainerIndex == -1 && IsRendered)
 		{
@@ -5451,10 +6057,9 @@ public:
 				m_QmPerfTextContainerCreateMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - CreateStart).count();
 			if(Graphics()->IsTextBufferingEnabled() && IsRendered && !TextContainer.m_StringInfo.m_vCharacterQuads.empty())
 			{
-				if((TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD) == 0)
-				{
-					UploadTextContainer(TextContainerIndex);
-				}
+				// 可见时才建立缓冲。滚动列表中只出现一帧的标签优先走帧内数据流，
+				// 多次追加在首次绘制时只上传最终结果，显式上传仍然立即生效。
+				TextContainer.m_StreamFirstDraw = pCacheOutput != nullptr && Graphics()->SupportsTextStream();
 			}
 
 			TextContainer.m_LineCount = pCursor->m_LineCount;
@@ -5470,14 +6075,13 @@ public:
 	{
 		if(!TextContainerIndex.Valid())
 			return;
-		AppendTextContainerImpl(GetTextContainer(TextContainerIndex), pCursor, pText, Length, true);
+		AppendTextContainerImpl(GetTextContainer(TextContainerIndex), pCursor, LayoutText(pText, Length), LayoutViewport(), ELayoutMode::APPEND);
 	}
 
-	void AppendTextContainerImpl(STextContainer &TextContainer, CTextCursor *pCursor, const char *pText, int Length = -1, bool RecordGlyphUse = false)
+	void AppendTextContainerImpl(STextContainer &TextContainer, CTextCursor *pCursor, std::string_view Text, const SLayoutViewport &View, ELayoutMode Mode, STextDrawCursorResult *pCacheOutput = nullptr)
 	{
-		if(pText == nullptr)
-			pText = "";
-		Length = QmTextLayoutByteLength(pText, Length);
+		const char *pText = Text.data();
+		const int Length = static_cast<int>(Text.size());
 		// 同步光栅化诊断需要知道当前正在排版哪段文本；作用域结束后恢复，
 		// 嵌套构建（如测量里再建容器）也不会串味。
 		struct SScopedRasterText
@@ -5489,30 +6093,31 @@ public:
 			~SScopedRasterText() { m_pSlot = m_pPrevious; }
 		};
 		const SScopedRasterText RasterTextScope(g_pQmCurrentRasterText, pText);
-		const int DebugLength = str_length(TextContainer.m_aDebugText);
-		str_truncate(TextContainer.m_aDebugText + DebugLength, sizeof(TextContainer.m_aDebugText) - DebugLength, pText, Length);
-
-		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-
-		const float ScreenWidth = ScreenX1 - ScreenX0;
-		const float ScreenHeight = ScreenY1 - ScreenY0;
-		const float GraphicsWidth = Graphics()->ScreenWidth();
-		const float GraphicsHeight = Graphics()->ScreenHeight();
-		const float SafeGraphicsWidth = GraphicsWidth > 0.0f && std::isfinite(GraphicsWidth) ? GraphicsWidth : 1.0f;
-		const float SafeGraphicsHeight = GraphicsHeight > 0.0f && std::isfinite(GraphicsHeight) ? GraphicsHeight : 1.0f;
-		const vec2 FakeToScreen = vec2(
-			ScreenWidth >= 1.0f && std::isfinite(ScreenWidth) ? SafeGraphicsWidth / ScreenWidth : 1.0f,
-			ScreenHeight >= 1.0f && std::isfinite(ScreenHeight) ? SafeGraphicsHeight / ScreenHeight : 1.0f);
+		const float ScreenX0 = View.m_Origin.x;
+		const float ScreenY0 = View.m_Origin.y;
+		const vec2 FakeToScreen = View.m_PixelScale;
 		const float CursorX = SafePixelAlign(pCursor->m_X, FakeToScreen.x, ScreenX0);
 		const float CursorY = SafePixelAlign(pCursor->m_Y, FakeToScreen.y, ScreenY0);
+		const bool Existing = Mode == ELayoutMode::APPEND || Mode == ELayoutMode::REPLACE;
+		if(!Existing)
+		{
+			TextContainer.m_SingleTimeUse = (m_RenderFlags & TEXT_RENDER_FLAG_ONE_TIME_USE) != 0;
+			TextContainer.m_AlignedStartX = CursorX;
+			TextContainer.m_AlignedStartY = CursorY;
+			TextContainer.m_X = pCursor->m_X;
+			TextContainer.m_Y = pCursor->m_Y;
+			TextContainer.m_Flags = pCursor->m_Flags;
+			TextContainer.m_RenderFlags = LayoutRenderFlags(pCursor->m_LineWidth);
+		}
+		if(Mode != ELayoutMode::MEASURE)
+		{
+			const int DebugLength = str_length(TextContainer.m_aDebugText);
+			str_truncate(TextContainer.m_aDebugText + DebugLength, sizeof(TextContainer.m_aDebugText) - DebugLength, pText, Length);
+		}
 		// 正字号至少占一个物理像素；低分辨率的小字号不能退化为零行高。
 		const int ActualSize = std::max(1, round_truncate(pCursor->m_FontSize * FakeToScreen.y));
 		const bool Nameplate = (TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_QM_NAMEPLATE) != 0;
-		// 浮点字号：字形仍按 ActualSize 光栅化（缓存键不变），只是显示尺寸不跟随取整，
-		// 字号连续变化时靠贴图等比缩放平滑过渡，而不是逐档跳。
-		const bool FloatFontSize = (TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_QM_FLOAT_FONT_SIZE) != 0;
-		pCursor->m_AlignedFontSize = (Nameplate || FloatFontSize) ? pCursor->m_FontSize : ActualSize / FakeToScreen.y;
+		pCursor->m_AlignedFontSize = AlignedFontSize(TextContainer.m_RenderFlags, pCursor->m_FontSize, ActualSize, FakeToScreen.y);
 		pCursor->m_AlignedLineSpacing = round_truncate(pCursor->m_LineSpacing * FakeToScreen.y) / FakeToScreen.y;
 
 		const char *pCurrent = pText;
@@ -5543,7 +6148,32 @@ public:
 
 		const bool IsRendered = (pCursor->m_Flags & TEXTFLAG_RENDER) != 0;
 
-		const float CursorInnerWidth = GraphicsWidth > 0.0f ? (ScreenWidth / GraphicsWidth) * 2 : 0.0f;
+		std::unique_ptr<SAnimatedTextLayout> pAnimated;
+		if(pCursor->m_ReuseAnimatedLayout && Mode != ELayoutMode::APPEND &&
+			(RenderFlags & TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD) == 0 && SAnimatedTextLayout::Eligible(*pCursor, Text))
+		{
+			// 光栅字号、最终对齐起点和世界字号决定本次顶点。平移镜头时仍按实际起点比较。
+			const SAnimatedTextLayout::SKey Key{TextLayout({}), GlyphAtlasRevision(), {DrawX, DrawY}, ActualSize, pCursor->m_AlignedFontSize};
+			if(Mode == ELayoutMode::REPLACE && TextContainer.m_pAnimatedLayout &&
+				TextContainer.m_pAnimatedLayout->Apply(Key, Text, *pCursor, TextContainer.m_StringInfo))
+			{
+				TextContainer.m_BoundingBox = pCursor->BoundingBox();
+				return;
+			}
+			pAnimated = std::move(TextContainer.m_pAnimatedLayout);
+			if(!pAnimated)
+				pAnimated.reset(new(std::nothrow) SAnimatedTextLayout);
+			if(pAnimated)
+				pAnimated->Begin(Key, Text, *pCursor, m_pGlyphMap->UnsettledMeasurements());
+		}
+		else if(Existing)
+			TextContainer.m_pAnimatedLayout.reset();
+		if(Mode == ELayoutMode::REPLACE)
+			TextContainer.m_StringInfo.Clear();
+		if(Existing && IsRendered && !Text.empty())
+			TextContainer.m_StringInfo.BeginAppend((RenderFlags & TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD) == 0);
+
+		const float CursorInnerWidth = View.m_CursorInnerWidth;
 		const float CursorOuterWidth = CursorInnerWidth * 2;
 		const float CursorOuterInnerDiff = (CursorOuterWidth - CursorInnerWidth) / 2;
 
@@ -5712,9 +6342,6 @@ public:
 
 		if(pCursor->m_CalculateSelectionMode != TEXT_CURSOR_SELECTION_MODE_NONE || pCursor->m_CursorMode != TEXT_CURSOR_CURSOR_MODE_NONE)
 		{
-			if(IsRendered)
-				Graphics()->QuadContainerReset(TextContainer.m_StringInfo.m_SelectionQuadContainerIndex);
-
 			// if in calculate mode, also calculate the cursor
 			if(pCursor->m_CursorMode == TEXT_CURSOR_CURSOR_MODE_CALCULATE)
 				pCursor->m_CursorCharacter = -1;
@@ -5727,46 +6354,55 @@ public:
 		// QmClient：逐字符顶点偏移的游标，按字符顺序消费 m_vCharOffsets。
 		int OffsetOption = 0;
 
+		const bool Wrap = pCursor->m_LineWidth > 0.0f && !(pCursor->m_Flags & (TEXTFLAG_STOP_AT_END | TEXTFLAG_ELLIPSIS_AT_END));
+		const bool Interactive = pCursor->m_CursorMode != TEXT_CURSOR_CURSOR_MODE_NONE ||
+					 pCursor->m_CalculateSelectionMode != TEXT_CURSOR_SELECTION_MODE_NONE;
+		// 不创建顶点且不需要选区的度量只推进游标。有色段时保留旧入口推进色段的副作用。
+		const bool MetricsOnly = !IsRendered && !Interactive && pCursor->m_vColorSplits.empty() && !pCursor->m_CalculateVisualBoundingBox;
+		const auto AdvanceGlyph = [&](const SGlyphPlacement &Placement) {
+			pCursor->m_MaxCharacterHeight = std::max(pCursor->m_MaxCharacterHeight, Placement.m_Height + Placement.m_BearingY);
+			DrawX += Placement.m_PenStep;
+			++pCursor->m_GlyphCount;
+			pCursor->m_LongestLineWidth = std::max(pCursor->m_LongestLineWidth, DrawX - pCursor->m_StartX);
+		};
+		SGlyphRunAccess Run;
+		if(!Wrap && !Existing)
+			Run.Begin(*this, *pCursor, Text, RenderFlags, ActualSize, IsRendered);
+		// 追加时容器与当前字体标志可能不同，采样回调也可能重入文字系统。
+		const bool ReuseWordGlyphs = !Existing && !pCursor->m_pfnColorSampler;
+		CTextWordBuffer<SGlyph> Word;
+		std::optional<CTextCursor> WordCursor;
+		if(Wrap)
+			WordCursor.emplace(QmTextWordMeasureCursor(*pCursor, DrawX, DrawY));
 		while(pCurrent < pEnd)
 		{
 			bool NewLine = false;
 			const char *pBatchEnd = pEnd;
-			if(pCursor->m_LineWidth > 0.0f && !(pCursor->m_Flags & TEXTFLAG_STOP_AT_END) && !(pCursor->m_Flags & TEXTFLAG_ELLIPSIS_AT_END))
+			if(Wrap)
 			{
-				int Wlen = QmTextWordLength(pCurrent, pEnd);
-				CTextCursor Compare = QmTextWordMeasureCursor(*pCursor, DrawX, DrawY);
-				Compare.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_NONE;
-				Compare.m_CursorMode = TEXT_CURSOR_CURSOR_MODE_NONE;
-				Compare.m_Flags &= ~TEXTFLAG_RENDER;
-				Compare.m_Flags |= TEXTFLAG_DISALLOW_NEWLINE;
-				Compare.m_LineWidth = -1.0f;
-				{
-					const SQmScopedWordMeasure WordMeasure(m_QmInWordMeasure);
-					TextEx(&Compare, pCurrent, Wlen);
-				}
+				int Wlen = Word.Begin(pCurrent, pEnd);
+				auto &Probe = *WordCursor;
+				Probe.m_X = DrawX;
+				Probe.m_GlyphCount = pCursor->m_GlyphCount;
+				Probe.m_CharCount = pCursor->m_CharCount;
+				Probe.m_LineWidth = -1.0f;
+				MeasureWord(Probe, Word, pCurrent, Wlen, View, ActualSize, ReuseWordGlyphs);
 
-				if(Compare.m_X - DrawX > pCursor->m_LineWidth)
+				if(Probe.m_X - DrawX > pCursor->m_LineWidth)
 				{
 					// word can't be fitted in one line, cut it
-					CTextCursor Cutter = QmTextWordMeasureCursor(*pCursor, DrawX, DrawY);
-					Cutter.m_CalculateSelectionMode = TEXT_CURSOR_SELECTION_MODE_NONE;
-					Cutter.m_CursorMode = TEXT_CURSOR_CURSOR_MODE_NONE;
-					Cutter.m_GlyphCount = 0;
-					Cutter.m_CharCount = 0;
-					Cutter.m_Flags &= ~TEXTFLAG_RENDER;
-					Cutter.m_Flags |= TEXTFLAG_STOP_AT_END | TEXTFLAG_DISALLOW_NEWLINE;
-
-					{
-						const SQmScopedWordMeasure WordMeasure(m_QmInWordMeasure);
-						TextEx(&Cutter, pCurrent, Wlen);
-					}
-					Wlen = str_utf8_rewind(pCurrent, Cutter.m_CharCount); // rewind once to skip the last character that did not fit
+					Probe.m_X = DrawX;
+					Probe.m_GlyphCount = 0;
+					Probe.m_CharCount = 0;
+					Probe.m_LineWidth = pCursor->m_LineWidth;
+					MeasureWord(Probe, Word, pCurrent, Wlen, View, ActualSize, ReuseWordGlyphs);
+					Wlen = str_utf8_rewind(pCurrent, Probe.m_CharCount); // rewind once to skip the last character that did not fit
 					NewLine = true;
 
-					if(Cutter.m_GlyphCount <= 3 && !GotNewLineLast) // if we can't place 3 chars of the word on this line, take the next
+					if(Probe.m_GlyphCount <= 3 && !GotNewLineLast) // if we can't place 3 chars of the word on this line, take the next
 						Wlen = 0;
 				}
-				else if(Compare.m_X - pCursor->m_StartX > pCursor->m_LineWidth && !GotNewLineLast)
+				else if(Probe.m_X - pCursor->m_StartX > pCursor->m_LineWidth && !GotNewLineLast)
 				{
 					NewLine = true;
 					Wlen = 0;
@@ -5775,8 +6411,7 @@ public:
 				pBatchEnd = pCurrent + Wlen;
 			}
 
-			const char *pTmp = pCurrent;
-			int NextCharacter = QmTextLayoutDecodeCharacter(pTmp, pEnd);
+			size_t WordIndex = 0;
 			bool EllipsisPending = false;
 
 			while(pCurrent < pBatchEnd || EllipsisPending)
@@ -5784,18 +6419,33 @@ public:
 				const int PrevCharCount = pCursor->m_CharCount;
 				ByteOffset = PrevCharCount;
 				const bool IsEllipsis = std::exchange(EllipsisPending, false);
-				int Character = NextCharacter;
-				if(IsEllipsis)
+				// 省略号替换当前字，不占原文的下一格。
+				const auto *pSaved = IsEllipsis ? nullptr : Run.Next();
+				const SGlyph *pMeasured = nullptr;
+				int Character;
+				if(pSaved)
+				{
+					Character = pSaved->m_Character;
+					pCurrent = pText + pSaved->m_End;
+					pCursor->m_CharCount = pSaved->m_End;
+				}
+				else if(IsEllipsis)
 				{
 					Character = 0x2026;
-					NextCharacter = 0;
 					pCurrent = pEnd;
+				}
+				else if(Wrap)
+				{
+					const auto Token = Word.Next(WordIndex++, pCurrent, pEnd);
+					Character = Token.m_Character;
+					pCursor->m_CharCount += Token.m_Bytes;
+					pMeasured = Token.m_pGlyph;
 				}
 				else
 				{
-					pCursor->m_CharCount += pTmp - pCurrent;
-					pCurrent = pTmp;
-					NextCharacter = QmTextLayoutDecodeCharacter(pTmp, pEnd);
+					const char *pBegin = pCurrent;
+					Character = QmTextLayoutDecodeCharacter(pCurrent, pEnd);
+					pCursor->m_CharCount += pCurrent - pBegin;
 				}
 
 				const int TrackedCharacter = pCursor->m_TrackGlyphPositions && IsRendered ? TextContainer.m_TrackedCharacters++ : 0;
@@ -5827,22 +6477,27 @@ public:
 				// 只有真正出图的趟次才允许写入图集。TextWidth/布局测量走
 				// MEASURED，避免切页规划把几十个冷字形同步光栅化。
 				const bool RenderGlyphData = (pCursor->m_Flags & TEXTFLAG_RENDER) != 0;
-				const SGlyph *pGlyph = IsEllipsis ? pEllipsisGlyph : m_pGlyphMap->GetGlyph(Character, ActualSize, Nameplate, RenderGlyphData);
-				if(pGlyph)
+				const SGlyph *pGlyph = pSaved ? pSaved->m_pGlyph : IsEllipsis ? pEllipsisGlyph : pMeasured;
+				if(!pGlyph)
+					pGlyph = m_pGlyphMap->GetGlyph(Character, ActualSize, Nameplate, RenderGlyphData);
+				if(!pGlyph)
 				{
-					if(RecordGlyphUse && RenderGlyphData)
+					pAnimated.reset();
+					Run.m_CanExtend = false;
+					pCursor->m_LongestLineWidth = std::max(pCursor->m_LongestLineWidth, DrawX - pCursor->m_StartX);
+				}
+				else
+				{
+					if(Mode != ELayoutMode::MEASURE && RenderGlyphData)
 						m_pGlyphMap->QmRecordGlyphUse(Character, ActualSize);
-					const float Scale = 1.0f / pGlyph->m_FontSize;
-
-					const bool ApplyBearingX = !(((RenderFlags & TEXT_RENDER_FLAG_NO_X_BEARING) != 0) || (pCursor->m_GlyphCount == 0 && (RenderFlags & TEXT_RENDER_FLAG_NO_FIRST_CHARACTER_X_BEARING) != 0));
-					const float LayoutBearingX = Nameplate ? pGlyph->m_LayoutBearingX : pGlyph->m_OffsetX;
-					const float Advance = (((RenderFlags & TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH) != 0) ? (pGlyph->m_Width) : (pGlyph->m_AdvanceX + ((!ApplyBearingX) ? (-LayoutBearingX) : 0.f))) * Scale * pCursor->m_AlignedFontSize;
-
-					const float OutLineRealDiff = (pGlyph->m_Width - pGlyph->m_CharWidth) * Scale * pCursor->m_AlignedFontSize;
-
-					float CharKerning = 0.0f;
-					if((RenderFlags & TEXT_RENDER_FLAG_KERNING) != 0)
-						CharKerning = m_pGlyphMap->Kerning(pLastGlyph, pGlyph).x * Scale * pCursor->m_AlignedFontSize;
+					// LayoutText 已截到首个 NUL，只有整个段落的末字采用末尾墨迹宽度。
+					const auto Placement = pSaved ? pSaved->m_Placement : PlaceGlyph(*pGlyph, pLastGlyph, RenderFlags, pCursor->m_AlignedFontSize, pCursor->m_GlyphCount == 0, pCurrent == pEnd && Character != ' ');
+					if(!pSaved && !IsEllipsis)
+						Run.Record(pGlyph, Placement, Character, pCursor->m_CharCount);
+					const float Scale = Placement.m_Scale;
+					const float Advance = Placement.m_Advance;
+					const float CharKerning = Placement.m_Kerning;
+					const bool ApplyBearingX = Placement.m_ApplyBearingX;
 
 					if((pCursor->m_Flags & TEXTFLAG_ELLIPSIS_AT_END) != 0 && pCursor->m_LineWidth > 0.0f && pCurrent < pBatchEnd)
 					{
@@ -5878,7 +6533,7 @@ public:
 								if(!EllipsisFitResolved)
 								{
 									EllipsisFitResolved = true;
-									if(pCursor->m_LineWidth >= TextWidth(pCursor->m_FontSize, pText, Length))
+									if(pCursor->m_LineWidth >= MeasureUnconstrainedWidth(pCursor->m_FontSize, Text))
 										pEllipsisGlyph = nullptr;
 								}
 								if(pEllipsisGlyph != nullptr)
@@ -5904,23 +6559,15 @@ public:
 					}
 
 					pLastGlyph = pGlyph;
-					float BearingX = (Nameplate ? pGlyph->m_OffsetX - (!ApplyBearingX ? LayoutBearingX : 0.f) : (!ApplyBearingX ? 0.f : pGlyph->m_OffsetX)) * Scale * pCursor->m_AlignedFontSize;
-					float CharWidth = pGlyph->m_Width * Scale * pCursor->m_AlignedFontSize;
-
-					float BearingY = (((RenderFlags & TEXT_RENDER_FLAG_NO_Y_BEARING) != 0) ? 0.f : (pGlyph->m_OffsetY * Scale * pCursor->m_AlignedFontSize));
-					float CharHeight = pGlyph->m_Height * Scale * pCursor->m_AlignedFontSize;
-
-					if((RenderFlags & TEXT_RENDER_FLAG_NO_OVERSIZE) != 0)
+					if(MetricsOnly)
 					{
-						const float InkHeight = pGlyph->m_CharHeight * Scale * pCursor->m_AlignedFontSize;
-						if(InkHeight + BearingY > pCursor->m_AlignedFontSize)
-						{
-							BearingY = 0;
-							float ScaleChar = (CharHeight + BearingY) / pCursor->m_AlignedFontSize;
-							CharHeight = pCursor->m_AlignedFontSize;
-							CharWidth /= ScaleChar;
-						}
+						AdvanceGlyph(Placement);
+						continue;
 					}
+					const float BearingX = Placement.m_BearingX;
+					const float BearingY = Placement.m_BearingY;
+					const float CharWidth = Placement.m_Width;
+					const float CharHeight = Placement.m_Height;
 
 					const float TmpY = (DrawY + pCursor->m_AlignedFontSize);
 					const float CharX = (DrawX + CharKerning) + BearingX;
@@ -5993,48 +6640,39 @@ public:
 					// don't add text that isn't drawn, the color overwrite is used for that
 					if(Color.a != 0.f && IsRendered)
 					{
-						TextContainer.m_StringInfo.m_vCharacterQuads.emplace_back();
+						STextCharQuad &TextCharQuad = TextContainer.m_StringInfo.AppendGlyph(CharWidth, CharHeight);
 						if(pCursor->m_TrackLineRanges || pCursor->m_TrackGlyphPositions)
 							TextContainer.m_SweepLayout.AddQuad(LineCount, TextContainer.m_StringInfo.m_vCharacterQuads.size() - 1);
 						if(pCursor->m_TrackGlyphPositions)
 							TextContainer.m_vGlyphPositions.push_back({TrackedCharacter, TextContainer.m_SweepLayout.LineCount() - 1});
-						STextCharQuad &TextCharQuad = TextContainer.m_StringInfo.m_vCharacterQuads.back();
 
 						TextCharQuad.m_aVertices[0].m_X = CharX;
 						TextCharQuad.m_aVertices[0].m_Y = CharY;
 						TextCharQuad.m_aVertices[0].m_U = pGlyph->m_aUVs[0];
 						TextCharQuad.m_aVertices[0].m_V = pGlyph->m_aUVs[3];
-						TextCharQuad.m_aVertices[0].m_Color.r = (unsigned char)(Color.r * 255.f);
-						TextCharQuad.m_aVertices[0].m_Color.g = (unsigned char)(Color.g * 255.f);
-						TextCharQuad.m_aVertices[0].m_Color.b = (unsigned char)(Color.b * 255.f);
-						TextCharQuad.m_aVertices[0].m_Color.a = (unsigned char)(Color.a * 255.f);
+						TextCharQuad.m_aVertices[0].m_Color = TextVertexColor(Color);
 
 						TextCharQuad.m_aVertices[1].m_X = CharX + CharWidth;
 						TextCharQuad.m_aVertices[1].m_Y = CharY;
 						TextCharQuad.m_aVertices[1].m_U = pGlyph->m_aUVs[2];
 						TextCharQuad.m_aVertices[1].m_V = pGlyph->m_aUVs[3];
-						TextCharQuad.m_aVertices[1].m_Color.r = (unsigned char)(ColorEnd.r * 255.f);
-						TextCharQuad.m_aVertices[1].m_Color.g = (unsigned char)(ColorEnd.g * 255.f);
-						TextCharQuad.m_aVertices[1].m_Color.b = (unsigned char)(ColorEnd.b * 255.f);
-						TextCharQuad.m_aVertices[1].m_Color.a = (unsigned char)(ColorEnd.a * 255.f);
+						TextCharQuad.m_aVertices[1].m_Color = TextVertexColor(ColorEnd);
 
 						TextCharQuad.m_aVertices[2].m_X = CharX + CharWidth;
 						TextCharQuad.m_aVertices[2].m_Y = CharY - CharHeight;
 						TextCharQuad.m_aVertices[2].m_U = pGlyph->m_aUVs[2];
 						TextCharQuad.m_aVertices[2].m_V = pGlyph->m_aUVs[1];
-						TextCharQuad.m_aVertices[2].m_Color.r = (unsigned char)(ColorEnd.r * 255.f);
-						TextCharQuad.m_aVertices[2].m_Color.g = (unsigned char)(ColorEnd.g * 255.f);
-						TextCharQuad.m_aVertices[2].m_Color.b = (unsigned char)(ColorEnd.b * 255.f);
-						TextCharQuad.m_aVertices[2].m_Color.a = (unsigned char)(ColorEnd.a * 255.f);
+						TextCharQuad.m_aVertices[2].m_Color = TextCharQuad.m_aVertices[1].m_Color;
 
 						TextCharQuad.m_aVertices[3].m_X = CharX;
 						TextCharQuad.m_aVertices[3].m_Y = CharY - CharHeight;
 						TextCharQuad.m_aVertices[3].m_U = pGlyph->m_aUVs[0];
 						TextCharQuad.m_aVertices[3].m_V = pGlyph->m_aUVs[1];
-						TextCharQuad.m_aVertices[3].m_Color.r = (unsigned char)(Color.r * 255.f);
-						TextCharQuad.m_aVertices[3].m_Color.g = (unsigned char)(Color.g * 255.f);
-						TextCharQuad.m_aVertices[3].m_Color.b = (unsigned char)(Color.b * 255.f);
-						TextCharQuad.m_aVertices[3].m_Color.a = (unsigned char)(Color.a * 255.f);
+						TextCharQuad.m_aVertices[3].m_Color = TextCharQuad.m_aVertices[0].m_Color;
+
+						if(pAnimated && (pGlyph->m_State != SGlyph::EState::RENDERED || pGlyph->m_Chr != Character ||
+									!pAnimated->Record(TextCharQuad, PrevCharCount, pCursor->m_CharCount - PrevCharCount, pCursor->m_vColorSplits.size())))
+							pAnimated.reset();
 
 						if(pCharOffset != nullptr)
 						{
@@ -6051,13 +6689,9 @@ public:
 						if(pCursor->m_pfnColorSampler != nullptr)
 						{
 							TextContainer.m_HasSpatialGradient = true;
-							const STextCharQuad Glyph = TextCharQuad;
 							bool First = true;
-							ForEachTextGradientCell(vec2(Glyph.m_aVertices[3].m_X, Glyph.m_aVertices[3].m_Y),
-								vec2(Glyph.m_aVertices[1].m_X, Glyph.m_aVertices[1].m_Y),
-								vec2(Glyph.m_aVertices[3].m_U, Glyph.m_aVertices[3].m_V),
-								vec2(Glyph.m_aVertices[1].m_U, Glyph.m_aVertices[1].m_V),
-								pCursor->m_pfnColorSampler, pCursor->m_pColorSamplerContext, pCursor->m_ColorSamplerColumns, pCursor->m_ColorSamplerRows, [&](const STextGradientCell &Cell) {
+							AppendTextGradientQuads(TextCharQuad, pCursor->m_pfnColorSampler, pCursor->m_pColorSamplerContext,
+								pCursor->m_ColorSamplerColumns, pCursor->m_ColorSamplerRows, GL_SColor(255, 255, 255, 255), 0.0f, false, [&]() -> STextCharQuad & {
 									if(!First)
 									{
 										TextContainer.m_StringInfo.m_vCharacterQuads.emplace_back();
@@ -6067,28 +6701,20 @@ public:
 											TextContainer.m_vGlyphPositions.push_back({TrackedCharacter, TextContainer.m_SweepLayout.LineCount() - 1});
 									}
 									First = false;
-									auto &Quad = TextContainer.m_StringInfo.m_vCharacterQuads.back();
-									const int aCornerIndices[] = {2, 3, 1, 0};
-									for(int i = 0; i < 4; ++i)
-									{
-										const int Corner = aCornerIndices[i];
-										auto &Vertex = Quad.m_aVertices[i];
-										Vertex.m_X = Cell.m_aPositions[Corner].x;
-										Vertex.m_Y = Cell.m_aPositions[Corner].y;
-										Vertex.m_U = Cell.m_aUvs[Corner].x;
-										Vertex.m_V = Cell.m_aUvs[Corner].y;
-										const auto &Sample = Cell.m_aColors[Corner];
-										Vertex.m_Color.r = static_cast<unsigned char>(std::clamp(Sample.r, 0.0f, 1.0f) * 255.0f);
-										Vertex.m_Color.g = static_cast<unsigned char>(std::clamp(Sample.g, 0.0f, 1.0f) * 255.0f);
-										Vertex.m_Color.b = static_cast<unsigned char>(std::clamp(Sample.b, 0.0f, 1.0f) * 255.0f);
-										Vertex.m_Color.a = static_cast<unsigned char>(std::clamp(Sample.a, 0.0f, 1.0f) * 255.0f);
-									}
+									return TextContainer.m_StringInfo.m_vCharacterQuads.back();
 								});
 						}
 					}
 
+					if(!Interactive)
+					{
+						AdvanceGlyph(Placement);
+						continue;
+					}
+
 					// 推进量从排版原点算起。CharX 已包含左侧留白，从它再推进会让
 					// 全角左括号后的光标越过右括号。字形伸出字符格时仍包住可见笔画。
+					const float OutLineRealDiff = (pGlyph->m_Width - pGlyph->m_CharWidth) * Scale * pCursor->m_AlignedFontSize;
 					const float AdvanceEnd = DrawX + CharKerning + Advance;
 					const float InkEnd = CharX + CharWidth - OutLineRealDiff / 2;
 					const float SelX = LastSelX + LastSelWidth;
@@ -6126,14 +6752,7 @@ public:
 						CheckCursorAtCharacter(SelX, DrawY);
 					}
 
-					pCursor->m_MaxCharacterHeight = std::max(pCursor->m_MaxCharacterHeight, CharHeight + BearingY);
-
-					if(NextCharacter == 0 && (RenderFlags & TEXT_RENDER_FLAG_NO_LAST_CHARACTER_ADVANCE) != 0 && Character != ' ')
-						DrawX += Nameplate ? (pGlyph->m_LayoutWidth + (ApplyBearingX ? LayoutBearingX : 0.0f)) * Scale * pCursor->m_AlignedFontSize + CharKerning : BearingX + CharKerning + CharWidth;
-					else
-						DrawX += Advance + CharKerning;
-
-					pCursor->m_GlyphCount++;
+					AdvanceGlyph(Placement);
 
 					if(SelectionStarted)
 					{
@@ -6156,8 +6775,6 @@ public:
 					LastCharX = CharX;
 					LastCharWidth = CharWidth;
 				}
-
-				pCursor->m_LongestLineWidth = std::max(pCursor->m_LongestLineWidth, DrawX - pCursor->m_StartX);
 			}
 
 			if(NewLine)
@@ -6177,21 +6794,7 @@ public:
 				GotNewLineLast = false;
 		}
 
-		if(!TextContainer.m_StringInfo.m_vCharacterQuads.empty() && IsRendered)
-		{
-			// setup the buffers
-			if(Graphics()->IsTextBufferingEnabled())
-			{
-				const size_t DataSize = TextContainer.m_StringInfo.m_vCharacterQuads.size() * sizeof(STextCharQuad);
-				void *pUploadData = TextContainer.m_StringInfo.m_vCharacterQuads.data();
-
-				if(TextContainer.m_StringInfo.m_QuadBufferObjectIndex != -1 && (TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD) == 0)
-				{
-					Graphics()->RecreateBufferObject(TextContainer.m_StringInfo.m_QuadBufferObjectIndex, DataSize, pUploadData, TextContainer.m_SingleTimeUse ? IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT : 0);
-					Graphics()->IndicesNumRequiredNotify(TextContainer.m_StringInfo.m_vCharacterQuads.size() * 6);
-				}
-			}
-		}
+		Run.Finish(*this, Text);
 
 		ByteOffset = pCursor->m_CharCount;
 		if(pCursor->m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_CALCULATE)
@@ -6234,6 +6837,8 @@ public:
 			Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
 			if(TextContainer.m_StringInfo.m_SelectionQuadContainerIndex == -1)
 				TextContainer.m_StringInfo.m_SelectionQuadContainerIndex = Graphics()->CreateQuadContainer(false);
+			else
+				Graphics()->QuadContainerReset(TextContainer.m_StringInfo.m_SelectionQuadContainerIndex);
 			if(HasRenderedCursor)
 				Graphics()->QuadContainerAddQuads(TextContainer.m_StringInfo.m_SelectionQuadContainerIndex, aCursorQuads, std::size(aCursorQuads));
 			if(HasRenderedSelection)
@@ -6243,6 +6848,10 @@ public:
 			TextContainer.m_HasCursor = HasRenderedCursor;
 			TextContainer.m_HasSelection = HasRenderedSelection;
 			TextContainer.m_ForceCursorRendering = pCursor->m_ForceCursorRendering;
+		}
+		else if(IsRendered && (pCursor->m_CalculateSelectionMode != TEXT_CURSOR_SELECTION_MODE_NONE || pCursor->m_CursorMode != TEXT_CURSOR_CURSOR_MODE_NONE))
+		{
+			ClearTextOverlays(TextContainer);
 		}
 
 		if(HasSelection)
@@ -6264,6 +6873,16 @@ public:
 		pCursor->m_LineCount = LineCount;
 
 		TextContainer.m_BoundingBox = pCursor->BoundingBox();
+		// 替代字形和暂时失败的字距不能固化到后续动画帧。
+		if(pAnimated && pAnimated->m_Key.m_AtlasRevision == GlyphAtlasRevision() && pAnimated->m_UnsettledBefore == m_pGlyphMap->UnsettledMeasurements() &&
+			pAnimated->m_Count == pCursor->m_vColorSplits.size() && pCursor->m_GlyphCount == static_cast<int>(pAnimated->m_Count))
+		{
+			pAnimated->m_Output.Store(*pCursor, ColorOption);
+			pAnimated->m_Length = Text.size();
+			TextContainer.m_pAnimatedLayout = std::move(pAnimated);
+		}
+		if(pCacheOutput)
+			pCacheOutput->Store(*pCursor, ColorOption);
 	}
 
 	bool CreateOrAppendTextContainer(STextContainerIndex &TextContainerIndex, CTextCursor *pCursor, const char *pText, int Length = -1) override
@@ -6286,6 +6905,13 @@ public:
 		CreateTextContainer(TextContainerIndex, pCursor, pText, Length);
 	}
 
+	void ClearTextOverlays(STextContainer &Container)
+	{
+		if(Container.m_StringInfo.m_SelectionQuadContainerIndex != -1)
+			Graphics()->DeleteQuadContainer(Container.m_StringInfo.m_SelectionQuadContainerIndex);
+		Container.m_HasCursor = Container.m_HasSelection = Container.m_ForceCursorRendering = false;
+	}
+
 	void RecreateTextContainerSoft(STextContainerIndex &TextContainerIndex, CTextCursor *pCursor, const char *pText, int Length = -1) override
 	{
 		if(!TextContainerIndex.Valid())
@@ -6294,13 +6920,16 @@ public:
 			return;
 		}
 		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
-		TextContainer.m_StringInfo.m_vCharacterQuads.clear();
+		// 替换正文时旧选区不能跟到新内容上。仍需选区的情况由排版完成后原地更新。
+		if((pCursor->m_Flags & TEXTFLAG_RENDER) == 0 ||
+			(pCursor->m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_NONE && pCursor->m_CursorMode == TEXT_CURSOR_CURSOR_MODE_NONE))
+			ClearTextOverlays(TextContainer);
+		TextContainer.m_aDebugText[0] = 0;
 		TextContainer.m_SweepLayout.Clear();
 		TextContainer.m_vGlyphPositions.clear();
 		TextContainer.m_TrackedCharacters = 0;
 		TextContainer.m_HasSpatialGradient = false;
-		// the text buffer gets then recreated by the appended quads
-		AppendTextContainer(TextContainerIndex, pCursor, pText, Length);
+		AppendTextContainerImpl(TextContainer, pCursor, LayoutText(pText, Length), LayoutViewport(), ELayoutMode::REPLACE);
 	}
 
 	void DeleteTextContainer(STextContainerIndex &TextContainerIndex) override
@@ -6324,60 +6953,65 @@ public:
 		TextContainerIndex.Reset();
 	}
 
-	void UploadTextContainer(STextContainerIndex TextContainerIndex) override
+	bool UploadTextContainer(STextContainerIndex TextContainerIndex) override
 	{
-		if(!TextContainerIndex.Valid() || !m_pGlyphMap->TexturesReady())
-			return;
-		if(Graphics()->IsTextBufferingEnabled())
+		if(!TextContainerIndex.Valid())
+			return false;
+		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
+		if(!Graphics()->IsTextBufferingEnabled() || TextContainer.m_StringInfo.m_vCharacterQuads.empty())
+			return true;
+		// 掠光离开文字或量化后的颜色未变时，继续使用已上传的同一网格。
+		if(TextContainer.m_pAnimatedLayout && !TextContainer.m_StringInfo.NeedsUpload())
+			return true;
+		// 重建设备期间先保留当前布局。图集恢复后首次绘制才分配几何。
+		if(!m_pGlyphMap->TexturesReady())
+			return true;
+		const bool PerfEnabled = QmPerfEnabled();
+		const auto UploadStart = PerfEnabled ? time_get_nanoseconds() : 0ns;
+		if(!TextContainer.m_StringInfo.Upload(*Graphics(), m_DefaultTextContainerInfo, m_aTextUploadScratch, TextContainer.m_SingleTimeUse))
+			return false;
+		if(PerfEnabled)
 		{
-			const auto UploadStart = QmPerfEnabled() ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
-			STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
-			if(TextContainer.m_StringInfo.m_vCharacterQuads.empty())
-				return;
-
-			size_t DataSize = TextContainer.m_StringInfo.m_vCharacterQuads.size() * sizeof(STextCharQuad);
-			void *pUploadData = TextContainer.m_StringInfo.m_vCharacterQuads.data();
-			const int CreateFlags = TextContainer.m_SingleTimeUse ? IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT : 0;
-			if(TextContainer.m_StringInfo.m_QuadBufferObjectIndex == -1)
-				TextContainer.m_StringInfo.m_QuadBufferObjectIndex = Graphics()->CreateBufferObject(DataSize, pUploadData, CreateFlags);
-			else
-				Graphics()->RecreateBufferObject(TextContainer.m_StringInfo.m_QuadBufferObjectIndex, DataSize, pUploadData, CreateFlags);
-
-			if(TextContainer.m_StringInfo.m_QuadBufferContainerIndex == -1)
-			{
-				m_DefaultTextContainerInfo.m_VertBufferBindingIndex = TextContainer.m_StringInfo.m_QuadBufferObjectIndex;
-				TextContainer.m_StringInfo.m_QuadBufferContainerIndex = Graphics()->CreateBufferContainer(&m_DefaultTextContainerInfo);
-			}
-			Graphics()->IndicesNumRequiredNotify(TextContainer.m_StringInfo.m_vCharacterQuads.size() * 6);
-			if(QmPerfEnabled())
-			{
-				++m_QmPerfTextContainerUploads;
-				m_QmPerfTextContainerUploadMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - UploadStart).count();
-			}
+			++m_QmPerfTextContainerUploads;
+			m_QmPerfTextContainerUploadMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - UploadStart).count();
 		}
+		return true;
 	}
 
 	void RenderTextContainer(STextContainerIndex TextContainerIndex, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) override
 	{
 		if(!TextContainerIndex.Valid() || !m_pGlyphMap->TexturesReady())
 			return;
-		// QmClient: 渲染采样字形纹理前，把本帧积累的字形上传合并提交；
-		// 唯一渲染入口（特效多 pass 也经此函数），脏区为空时零成本。
+		auto &TextContainer = GetTextContainer(TextContainerIndex);
+		const bool Buffered = Graphics()->IsTextBufferingEnabled();
+		if(Buffered && !Graphics()->HudCapture() && TextContainer.m_StringInfo.Outside(Graphics()->GetScreen()))
+		{
+			Graphics()->TextureClear();
+			return;
+		}
+		DrawTextContainer(TextContainerIndex, TextContainer, TextColor, TextOutlineColor, Buffered);
+	}
+
+	void DrawTextContainer(const STextContainerIndex &TextContainerIndex, STextContainer &TextContainer, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, bool Buffered)
+	{
+		// 确认可见后合并提交积累的字形，不让离屏文字触发图集同步。
 		if(!m_pGlyphMap->FlushPendingGlyphUploads())
 			return;
-		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
-
 		if(!TextContainer.m_StringInfo.m_vCharacterQuads.empty())
 		{
-			if(Graphics()->IsTextBufferingEnabled())
+			if(Buffered)
 			{
-				if(TextContainer.m_StringInfo.m_QuadBufferContainerIndex == -1)
-					UploadTextContainer(TextContainerIndex);
+				auto &Info = TextContainer.m_StringInfo;
 				if(Graphics()->MeasuringHud() && (TextColor.a > 0.0f || TextOutlineColor.a > 0.0f))
-					IncludeHudText(TextContainer.m_StringInfo.m_vCharacterQuads);
+					IncludeHudText(Info.m_vCharacterQuads);
 				Graphics()->TextureClear();
-				// render buffered text
-				Graphics()->RenderText(TextContainer.m_StringInfo.m_QuadBufferContainerIndex, TextContainer.m_StringInfo.m_vCharacterQuads.size(), m_pGlyphMap->TextureDimension(), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), TextColor, TextOutlineColor);
+				const auto Fill = m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL);
+				const auto Outline = m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE);
+				const int Dimension = m_pGlyphMap->TextureDimension();
+				const bool TryStream = TextContainer.m_SingleTimeUse || std::exchange(TextContainer.m_StreamFirstDraw, false);
+				Info.RenderBuffered(*Graphics(), TryStream, Dimension, Fill, Outline, TextColor, TextOutlineColor, [&] {
+					UploadTextContainer(TextContainerIndex);
+				});
 			}
 			else if(TextContainer.m_HasSpatialGradient)
 			{
@@ -6498,26 +7132,125 @@ public:
 		}
 	}
 
+	void RenderTextLayers(STextContainerIndex Index, std::span<const IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body) override
+	{
+		IGraphics::STextOutlineLayer aScratch[IGraphics::MAX_TEXT_OUTLINES];
+		DrawTextLayers(Index, Layers, Body, aScratch);
+	}
+
+	void RenderTextLayersInPlace(STextContainerIndex Index, std::span<IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body) override
+	{
+		DrawTextLayers(Index, Layers, Body, Layers);
+	}
+
+	void DrawTextLayers(const STextContainerIndex &Index, std::span<const IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body, std::span<IGraphics::STextOutlineLayer> Scratch)
+	{
+		if(!Index.Valid())
+			return;
+		auto &Container = GetTextContainer(Index);
+		auto &Info = Container.m_StringInfo;
+		// 选区、光标、HUD 测量需要每层独立的副作用，仍由逐层入口处理。
+		if(Layers.size() < 2 || Layers.size() > IGraphics::MAX_TEXT_OUTLINES || Info.m_SelectionQuadContainerIndex != -1 ||
+			Graphics()->HudCapture() || Info.m_vCharacterQuads.empty() || !m_pGlyphMap->TexturesReady() || !Graphics()->IsTextBufferingEnabled())
+			return ITextRender::RenderTextLayers(Index, Layers, Body);
+
+		const auto Screen = Graphics()->GetScreen();
+		auto AlignedBody = Body;
+		auto Draw = Layers;
+		Scratch = Scratch.first(Layers.size());
+		const auto PrepareScratch = [&] {
+			if(Draw.data() != Scratch.data())
+				std::copy(Draw.begin(), Draw.end(), Scratch.begin());
+			Draw = Scratch;
+		};
+		if(RequiresOffsetAlignment(Container))
+		{
+			PrepareScratch();
+			const vec2 Scale = TextPixelScale(Screen.Size(), Graphics()->ScreenSize());
+			for(auto &Layer : Scratch)
+				Layer.m_Offset = PixelAlignedOffset(Container, Layer.m_Offset, Screen.m_TopLeft, Scale);
+			AlignedBody.m_Offset = PixelAlignedOffset(Container, Body.m_Offset, Screen.m_TopLeft, Scale);
+		}
+
+		// 每次从当前投影生成的偏移只对齐一次。设备拒绝批次时仍逐层检查上传和可见性。
+		const auto Replay = [&] {
+			const ColorRGBA Transparent(0.f, 0.f, 0.f, 0.f);
+			for(const auto &Layer : Draw)
+			{
+				if(!Index.Valid())
+					return;
+				DrawAlignedTextContainer(Index, Container, Screen, Layer.m_Offset, Transparent, Layer.m_Color);
+			}
+			if(Index.Valid())
+				DrawAlignedTextContainer(Index, Container, Screen, AlignedBody.m_Offset, Body.m_TextColor, Body.m_OutlineColor);
+		};
+		if(!Graphics()->SupportsTextOutlines())
+			return Replay();
+
+		// 正文可见的亚像素名牌直接使用原数组。仅边缘可见时按顺序原地保留伸入画面的图层。
+		const auto Offset = AlignedBody.m_Offset;
+		if(Info.Outside(CScreenRect(Screen.m_TopLeft - Offset, Screen.m_BottomRight - Offset)))
+		{
+			PrepareScratch();
+			Draw = Info.KeepVisible(Screen, Scratch);
+			AlignedBody.m_TextColor.a = AlignedBody.m_OutlineColor.a = 0.f;
+		}
+
+		if(Draw.empty())
+			Graphics()->TextureClear();
+		else if(Draw.size() == 1)
+		{
+			// 仅边缘一层伸入画面时直接复用已对齐的投影，避免重放全部离屏层。
+			const auto &Layer = Draw.front();
+			const CScreenMappingScope ScreenMapping(*Graphics(), Screen);
+			Graphics()->MapScreen(CScreenRect(Screen.m_TopLeft - Layer.m_Offset, Screen.m_BottomRight - Layer.m_Offset));
+			DrawTextContainer(Index, Container, ColorRGBA(0.f, 0.f, 0.f, 0.f), Layer.m_Color, true);
+		}
+		else
+		{
+			if(!m_pGlyphMap->FlushPendingGlyphUploads())
+				return Replay();
+			if(Info.NeedsUpload() && (!UploadTextContainer(Index) || Info.NeedsUpload()))
+				return Replay();
+			Graphics()->TextureClear();
+			if(!Graphics()->RenderTextLayers(Info.m_QuadBufferContainerIndex, Info.ResidentQuads(), m_pGlyphMap->TextureDimension(),
+				   m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), Draw, AlignedBody))
+				return Replay();
+			Container.m_StreamFirstDraw = false;
+		}
+		// 即使只有辉光可见，外部查询仍得到正文的位置。
+		Container.m_BoundingBox.m_X = Offset.x;
+		Container.m_BoundingBox.m_Y = Offset.y;
+	}
+
 	void RenderTextContainer(STextContainerIndex TextContainerIndex, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, float X, float Y) override
 	{
 		if(!TextContainerIndex.Valid())
 			return;
 		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
 
-		// remap the current screen, after render revert the change again
-		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
+		const auto Screen = Graphics()->GetScreen();
+		const auto Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), Screen.m_TopLeft, Screen.Width(), Screen.Height());
+		DrawAlignedTextContainer(TextContainerIndex, TextContainer, Screen, Offset, TextColor, TextOutlineColor);
+	}
 
-		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), {ScreenX0, ScreenY0}, ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
-		X = Offset.x;
-		Y = Offset.y;
+	void DrawAlignedTextContainer(const STextContainerIndex &TextContainerIndex, STextContainer &TextContainer, const CScreenRect &Screen, vec2 Offset, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor)
+	{
+		TextContainer.m_BoundingBox.m_X = Offset.x;
+		TextContainer.m_BoundingBox.m_Y = Offset.y;
 
-		TextContainer.m_BoundingBox.m_X = X;
-		TextContainer.m_BoundingBox.m_Y = Y;
-
-		const CScreenMappingScope ScreenMapping(*Graphics(), ScreenX0, ScreenY0, ScreenX1, ScreenY1);
-		Graphics()->MapScreen(ScreenX0 - X, ScreenY0 - Y, ScreenX1 - X, ScreenY1 - Y);
-		RenderTextContainer(TextContainerIndex, TextColor, TextOutlineColor);
+		const CScreenRect Local(Screen.m_TopLeft - Offset, Screen.m_BottomRight - Offset);
+		if(!m_pGlyphMap->TexturesReady())
+			return;
+		const bool Buffered = Graphics()->IsTextBufferingEnabled();
+		if(Buffered && !Graphics()->HudCapture() && TextContainer.m_StringInfo.Outside(Local))
+		{
+			Graphics()->TextureClear();
+			return;
+		}
+		const CScreenMappingScope ScreenMapping(*Graphics(), Screen);
+		Graphics()->MapScreen(Local);
+		DrawTextContainer(TextContainerIndex, TextContainer, TextColor, TextOutlineColor, Buffered);
 	}
 
 	static size_t FindTextContainerCharacter(const STextContainer &Container, float Progress, vec2 &Position)
@@ -6551,41 +7284,32 @@ public:
 			!std::isfinite(Params.m_Progress) || Params.m_Progress < 0.0f || Params.m_Progress > 1.0f ||
 			!std::isfinite(Params.m_HalfWidth) || Params.m_HalfWidth <= 0.0f || !std::isfinite(Params.m_Slant))
 			return;
-		const STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
+		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
 		const auto &vSourceQuads = TextContainer.m_StringInfo.m_vCharacterQuads;
 		vec2 Frontier;
 		const bool TrackFrontier = Params.m_CharacterProgress >= 0.0f && std::isfinite(Params.m_CharacterProgress) && !TextContainer.m_vGlyphPositions.empty();
 		const int Line = TrackFrontier ? TextContainer.m_vGlyphPositions[FindTextContainerCharacter(TextContainer, Params.m_CharacterProgress, Frontier)].m_Line : Params.m_Line;
-		const STextSweepLineRange Range = TextContainer.m_SweepLayout.Line(Line);
-		if(Range.m_Begin == Range.m_End)
-			return;
-
 		STextSweepBand Band{0.0f, Params.m_HalfWidth, Params.m_Slant};
 		if(TrackFrontier)
 			Band.m_Center = Band.Project(Frontier) - Band.m_HalfWidth * 0.5f;
-		else
-		{
-			float MinProjection = std::numeric_limits<float>::max();
-			float MaxProjection = std::numeric_limits<float>::lowest();
-			for(size_t QuadIndex = Range.m_Begin; QuadIndex < Range.m_End; ++QuadIndex)
-			{
-				const auto &Quad = vSourceQuads[QuadIndex];
-				for(const auto &Vertex : Quad.m_aVertices)
-				{
-					const float Projection = Band.Project(vec2(Vertex.m_X, Vertex.m_Y));
-					MinProjection = std::min(MinProjection, Projection);
-					MaxProjection = std::max(MaxProjection, Projection);
-				}
-			}
-			Band.m_Center = TextSweepCenter(MinProjection, MaxProjection, Band.m_HalfWidth, Params.m_Progress);
-		}
+		const auto Range = TextContainer.m_SweepLayout.Visible(Line, Band, TrackFrontier ? std::nullopt : std::optional<float>(Params.m_Progress),
+			[&](size_t QuadIndex, STextSweepBounds &Bounds) {
+				for(const auto &Vertex : vSourceQuads[QuadIndex].m_aVertices)
+					Bounds.Include(Band.Project(vec2(Vertex.m_X, Vertex.m_Y)));
+			});
+		if(Range.m_Begin == Range.m_End)
+			return;
 		// 一次只绘制当前行；工作网格复用容量，只上传光带命中的字形片段。
-		m_vTextEffectQuads.clear();
+		const auto View = TextEffectView(TextContainer, X, Y);
+		auto Batch = BeginTextEffect(View, Params.m_Color);
+		const bool IndexedQuads = Graphics()->IsTextBufferingEnabled();
 		for(size_t QuadIndex = Range.m_Begin; QuadIndex < Range.m_End; ++QuadIndex)
 		{
 			if(TrackFrontier && TextContainer.m_vGlyphPositions[QuadIndex].m_Character >= Params.m_CharacterProgress)
 				break;
 			const auto &Quad = vSourceQuads[QuadIndex];
+			if(View.m_Viewport.OutsideQuad(Quad))
+				continue;
 			std::array<STextSweepVertex, 4> aVertices;
 			for(size_t i = 0; i < aVertices.size(); ++i)
 			{
@@ -6593,7 +7317,7 @@ public:
 				aVertices[i] = {vec2(Vertex.m_X, Vertex.m_Y), vec2(Vertex.m_U, Vertex.m_V), Vertex.m_Color.a / 255.0f};
 			}
 			TextSweepClipQuad(aVertices, Band, [&](const auto &aClipped) {
-				auto &Output = m_vTextEffectQuads.emplace_back();
+				auto &Output = Batch.Append();
 				for(size_t i = 0; i < aClipped.size(); ++i)
 				{
 					auto &Vertex = Output.m_aVertices[i];
@@ -6603,9 +7327,9 @@ public:
 					Vertex.m_V = aClipped[i].m_TexCoord.y;
 					Vertex.m_Color.a = static_cast<unsigned char>(std::clamp(aClipped[i].m_Alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
 				}
-			});
+			}, IndexedQuads);
 		}
-		DrawTextEffectQuads(TextContainer, Params.m_Color, X, Y);
+		Batch.Flush();
 	}
 
 	void RenderTextContainerFill(STextContainerIndex Index, CTextCursor::FColorSampler pfnSample, const void *pContext, int Columns, int Rows, const ColorRGBA &Tint, float X, float Y, const STextGlyphFill *pGlyphFill) override
@@ -6627,10 +7351,16 @@ public:
 			return Local.m_pfnSample((Position - Local.m_Origin) * Local.m_GlyphScale + vec2(Local.m_Character, 0.0f), Local.m_pContext);
 		};
 		// 只重建填充网格，原容器的布局、字形 UV 与描边保持不变。
-		m_vTextEffectQuads.clear();
 		const auto &vQuads = TextContainer.m_StringInfo.m_vCharacterQuads;
 		if(pGlyphFill && TextContainer.m_vGlyphPositions.size() != vQuads.size())
 			return;
+		const bool Outline = pGlyphFill && pGlyphFill->m_UseOutlineTexture;
+		const auto View = TextEffectView(TextContainer, X, Y);
+		auto Submit = TextEffectSubmit(View, Tint, Outline);
+		auto Grid = CTextGridBatch(Columns, Rows, Graphics()->TextGridVectors(), [&](STextGridView GridView) { Submit({}, GridView); });
+		const size_t CellsPerGlyph = std::clamp(Columns, 1, 8) * std::clamp(Rows, 1, 8);
+		const size_t ExpectedQuads = pGlyphFill && !Grid.Supported() ? std::min(vQuads.size(), CTextEffectBatch<decltype(Submit)>::MAX_QUADS) * CellsPerGlyph : 0;
+		auto Batch = CTextEffectBatch(m_vTextEffectQuads, Submit, ExpectedQuads);
 		for(size_t QuadIndex = 0; QuadIndex < vQuads.size(); ++QuadIndex)
 		{
 			const auto &Glyph = vQuads[QuadIndex];
@@ -6645,33 +7375,16 @@ public:
 				if(pGlyphFill->m_pfnLift)
 					Lift = pGlyphFill->m_pfnLift(Character, pContext);
 			}
-			ForEachTextGradientCell(vec2(Glyph.m_aVertices[3].m_X, Glyph.m_aVertices[3].m_Y),
-				vec2(Glyph.m_aVertices[1].m_X, Glyph.m_aVertices[1].m_Y),
-				vec2(Glyph.m_aVertices[3].m_U, Glyph.m_aVertices[3].m_V),
-				vec2(Glyph.m_aVertices[1].m_U, Glyph.m_aVertices[1].m_V),
-				Sample, &Sampler, Columns, Rows, [&](const STextGradientCell &Cell) {
-					if(pGlyphFill && std::all_of(Cell.m_aColors.begin(), Cell.m_aColors.end(), [](const ColorRGBA &Color) { return Color.a <= 0.0f; }))
-						return;
-					auto &Quad = m_vTextEffectQuads.emplace_back();
-					const int aCorners[] = {2, 3, 1, 0};
-					const auto &BaseColor = Glyph.m_aVertices[0].m_Color;
-					for(int i = 0; i < 4; ++i)
-					{
-						const int Corner = aCorners[i];
-						auto &Vertex = Quad.m_aVertices[i];
-						Vertex.m_X = Cell.m_aPositions[Corner].x;
-						Vertex.m_Y = Cell.m_aPositions[Corner].y - Lift;
-						Vertex.m_U = Cell.m_aUvs[Corner].x;
-						Vertex.m_V = Cell.m_aUvs[Corner].y;
-						const auto &Color = Cell.m_aColors[Corner];
-						Vertex.m_Color.r = static_cast<unsigned char>(std::clamp(Color.r, 0.0f, 1.0f) * BaseColor.r);
-						Vertex.m_Color.g = static_cast<unsigned char>(std::clamp(Color.g, 0.0f, 1.0f) * BaseColor.g);
-						Vertex.m_Color.b = static_cast<unsigned char>(std::clamp(Color.b, 0.0f, 1.0f) * BaseColor.b);
-						Vertex.m_Color.a = static_cast<unsigned char>(std::clamp(Color.a, 0.0f, 1.0f) * BaseColor.a);
-					}
-				});
+			if(View.m_Viewport.SkipGrid(Glyph, Lift))
+				continue;
+			if(Grid.Supported())
+				Grid.Append(Glyph, Sample, &Sampler, Glyph.m_aVertices[0].m_Color, Lift, pGlyphFill != nullptr);
+			else
+				AppendTextGradientQuads(Glyph, Sample, &Sampler, Columns, Rows, Glyph.m_aVertices[0].m_Color, Lift, pGlyphFill != nullptr,
+					[&]() -> STextCharQuad & { return Batch.Append(); });
 		}
-		DrawTextEffectQuads(TextContainer, Tint, X, Y, pGlyphFill && pGlyphFill->m_UseOutlineTexture);
+		Grid.Flush();
+		Batch.Flush();
 	}
 
 	int GetTextContainerRenderedLineCount(STextContainerIndex TextContainerIndex) override
@@ -6797,7 +7510,7 @@ public:
 		ClearDrawCache();
 		m_DefaultTextContainerInfo.m_VertBufferBindingIndex = -1;
 		m_TextEffectBufferObject = m_TextEffectBufferContainer = -1;
-		m_vTextEffectQuads.clear();
+		std::vector<STextCharQuad>().swap(m_vTextEffectQuads);
 		if(m_pGlyphMap == nullptr)
 			return false;
 		m_pGlyphMap->OnGraphicsResourcesReset();

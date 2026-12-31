@@ -71,5 +71,7 @@ TEST(HttpShutdownLifecycle, SkinShutdownClearsLoadAndHttpRequests)
 	EXPECT_NE(Shutdown.find("Catalog.m_pRequest->Abort();"), std::string::npos);
 	EXPECT_NE(Shutdown.find("Catalog.m_pRequest.reset();"), std::string::npos);
 	EXPECT_NE(Shutdown.find("Catalog.m_pParseJob.reset();"), std::string::npos);
-	EXPECT_NE(Shutdown.find("pSkinContainer->m_pLoadJob = nullptr;"), std::string::npos);
+	// 关机必须通过装卸队列的统一入口释放所有权。
+	EXPECT_NE(Shutdown.find("pSkinContainer->SetLoadJob(nullptr);"), std::string::npos);
+	EXPECT_EQ(Shutdown.find("pSkinContainer->m_pLoadJob ="), std::string::npos);
 }

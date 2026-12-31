@@ -16,6 +16,7 @@
 #include <optional>
 #include <span>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace qm_community_icons
@@ -36,7 +37,8 @@ public:
 	// 新纹理发布后的国旗式弹性入场起点；mutable 因 Render 持 const 引用。
 	mutable int64_t m_AnimStart = 0;
 	mutable int64_t m_LastRenderTimestamp = 0;
-	IGraphics::CTextureHandle Texture(bool Active) const { return Active ? m_OrgTexture : m_GreyTexture; }
+	// 原色和灰度逐字节相同的图标只拥有原色句柄。
+	IGraphics::CTextureHandle Texture(bool Active) const { return Active || !m_GreyTexture.IsValid() ? m_OrgTexture : m_GreyTexture; }
 };
 
 namespace qm_community_icons
@@ -49,16 +51,17 @@ namespace qm_community_icons
 		BUDGET_EXCEEDED,
 	};
 
-	// 主线程持有双纹理。释放失败的句柄保留到后续Update，析构不调用设备。
+	// 主线程持有图标纹理。释放失败的句柄保留到后续Update，析构不调用设备。
 	class CStore
 	{
 		struct SEntry
 		{
 			CCommunityIcon m_Icon;
 			bool m_Published = true;
+			bool m_Kept = false;
 			std::array<std::size_t, 2> m_aPixelBytes{};
 		};
-		static_assert(std::is_nothrow_copy_constructible_v<SEntry> && std::is_nothrow_move_assignable_v<SEntry>);
+		static_assert(std::is_nothrow_move_constructible_v<SEntry> && std::is_nothrow_move_assignable_v<SEntry>);
 		std::vector<SEntry, CBorrowedAllocator<SEntry>> m_vEntries;
 		// 上传期间持有候选对，替换后持有旧对，均不需要再次分配。
 		std::array<IGraphics::CTextureHandle, 2> m_aRetired;
@@ -66,7 +69,22 @@ namespace qm_community_icons
 		std::size_t m_PixelByteLimit;
 		// 成功交回后端删除后扣减，非驱动即时用量。
 		std::size_t m_HeldTexturePixelBytes = 0;
-		bool m_CleanupPending = false;
+		bool m_RetiredPending = false;
+		bool m_RemovalsPending = false;
+
+		// 服务器列表每行都可能查询。发布时保持 ID 有序，读取与社区清理共用一次二分查找。
+		std::size_t LowerBound(const char *pId) const
+		{
+			const auto It = std::lower_bound(m_vEntries.begin(), m_vEntries.end(), pId, [](const SEntry &Entry, const char *pKey) {
+				return str_comp(Entry.m_Icon.m_aCommunityId, pKey) < 0;
+			});
+			return static_cast<std::size_t>(It - m_vEntries.begin());
+		}
+
+		bool Matches(std::size_t Index, const char *pId) const
+		{
+			return Index < m_vEntries.size() && str_comp(m_vEntries[Index].m_Icon.m_aCommunityId, pId) == 0;
+		}
 
 		static std::optional<std::size_t> TexturePixelBytes(const CImageInfo &Image) noexcept
 		{
@@ -130,10 +148,8 @@ namespace qm_community_icons
 
 		const CCommunityIcon *Find(const char *pId) const
 		{
-			const auto It = std::find_if(m_vEntries.begin(), m_vEntries.end(), [&](const auto &Entry) {
-				return Entry.m_Published && str_comp(Entry.m_Icon.m_aCommunityId, pId) == 0;
-			});
-			return It == m_vEntries.end() ? nullptr : &It->m_Icon;
+			const auto Index = LowerBound(pId);
+			return Matches(Index, pId) && m_vEntries[Index].m_Published ? &m_vEntries[Index].m_Icon : nullptr;
 		}
 
 		bool IsCurrent(const char *pId, const SHA256_DIGEST &Sha256) const
@@ -144,47 +160,71 @@ namespace qm_community_icons
 
 		bool Drain(IGraphics *pGraphics) noexcept
 		{
-			if(!m_CleanupPending)
-				return true;
-			bool Clean = true;
-			for(std::size_t Index = 0; Index < m_aRetired.size(); ++Index)
-				Clean = Release(pGraphics, m_aRetired[Index], m_aRetiredPixelBytes[Index]) && Clean;
-			for(auto It = m_vEntries.begin(); It != m_vEntries.end();)
+			if(m_RetiredPending)
 			{
-				if(It->m_Published)
-				{
-					++It;
-					continue;
-				}
-				const bool OrgReleased = Release(pGraphics, It->m_Icon.m_OrgTexture, It->m_aPixelBytes[0]);
-				const bool GreyReleased = Release(pGraphics, It->m_Icon.m_GreyTexture, It->m_aPixelBytes[1]);
-				if(OrgReleased && GreyReleased)
-					It = m_vEntries.erase(It);
-				else
-				{
-					Clean = false;
-					++It;
-				}
+				m_RetiredPending = false;
+				for(std::size_t Index = 0; Index < m_aRetired.size(); ++Index)
+					if(!Release(pGraphics, m_aRetired[Index], m_aRetiredPixelBytes[Index]))
+						m_RetiredPending = true;
 			}
-			m_CleanupPending = !Clean;
-			return Clean;
+			if(m_RemovalsPending)
+			{
+				// 批量淘汰只搬移一次幸存项。释放失败的图标继续隐藏，下一次只重试仍持有的句柄。
+				m_RemovalsPending = false;
+				auto Out = m_vEntries.begin();
+				for(auto It = m_vEntries.begin(); It != m_vEntries.end(); ++It)
+				{
+					if(!It->m_Published)
+					{
+						const bool OrgReleased = Release(pGraphics, It->m_Icon.m_OrgTexture, It->m_aPixelBytes[0]);
+						const bool GreyReleased = Release(pGraphics, It->m_Icon.m_GreyTexture, It->m_aPixelBytes[1]);
+						if(OrgReleased && GreyReleased)
+							continue;
+						m_RemovalsPending = true;
+					}
+					if(Out != It)
+						*Out = std::move(*It);
+					++Out;
+				}
+				m_vEntries.erase(Out, m_vEntries.end());
+			}
+			return !m_RetiredPending && !m_RemovalsPending;
 		}
 
+		// 两种状态共用像素时传入同一个 CImageInfo。发布时只转移一次所有权。
 		EPublishResult Publish(IGraphics *pGraphics, const char *pId, const SHA256_DIGEST &Sha256, CImageInfo &Info, CImageInfo &Grayscale)
 		{
 			if(!pGraphics || !Drain(pGraphics))
 				return EPublishResult::DEFERRED;
-			const auto OrgBytes = TexturePixelBytes(Info), GreyBytes = TexturePixelBytes(Grayscale);
-			if(!OrgBytes || !GreyBytes)
+			const bool Shared = &Info == &Grayscale;
+			const auto OrgBytes = TexturePixelBytes(Info);
+			const auto GreyBytes = Shared ? std::optional<std::size_t>(0) : TexturePixelBytes(Grayscale);
+			if(!OrgBytes || !GreyBytes || !pId || str_length(pId) >= CServerInfo::MAX_COMMUNITY_ID_LENGTH)
 				return EPublishResult::FAILED;
+
+			const auto Index = LowerBound(pId);
+			const bool Replace = Matches(Index, pId);
+			if(Replace)
+			{
+				auto &Icon = m_vEntries[Index].m_Icon;
+				// 多个存储根可能命中同一份文件。失效的设备代际和占位纹理仍需重新上传。
+				const auto Live = [pGraphics](IGraphics::CTextureHandle Handle) {
+					return Handle.IsValid() && !Handle.IsNullTexture() && pGraphics->IsTextureHandleAllocated(Handle);
+				};
+				if(Icon.m_Sha256 == Sha256 && Live(Icon.m_OrgTexture) && (!Icon.m_GreyTexture.IsValid() || Live(Icon.m_GreyTexture)))
+				{
+					Info.Free();
+					if(!Shared)
+						Grayscale.Free();
+					Icon.m_AnimStart = 0;
+					Icon.m_LastRenderTimestamp = 0;
+					return EPublishResult::PUBLISHED;
+				}
+			}
 			const auto Available = m_PixelByteLimit - m_HeldTexturePixelBytes;
 			if(*OrgBytes > Available || *GreyBytes > Available - *OrgBytes)
 				return EPublishResult::BUDGET_EXCEEDED;
-			const auto It = std::find_if(m_vEntries.begin(), m_vEntries.end(), [&](const auto &Entry) {
-				return str_comp(Entry.m_Icon.m_aCommunityId, pId) == 0;
-			});
-			const size_t Index = It == m_vEntries.end() ? m_vEntries.size() : static_cast<size_t>(It - m_vEntries.begin());
-			if(Index == m_vEntries.size() && m_vEntries.size() == m_vEntries.capacity())
+			if(!Replace && m_vEntries.size() == m_vEntries.capacity())
 			{
 				try
 				{
@@ -198,8 +238,7 @@ namespace qm_community_icons
 					return EPublishResult::DEFERRED;
 				}
 			}
-			SEntry Candidate;
-			m_CleanupPending = true;
+			m_RetiredPending = true;
 			try
 			{
 				m_aRetired[0] = pGraphics->LoadTextureRawMove(Info, 0, pId);
@@ -208,7 +247,7 @@ namespace qm_community_icons
 					m_aRetiredPixelBytes[0] = *OrgBytes;
 					m_HeldTexturePixelBytes += *OrgBytes;
 				}
-				if(m_aRetired[0].IsValid())
+				if(!Shared && m_aRetired[0].IsValid())
 				{
 					m_aRetired[1] = pGraphics->LoadTextureRawMove(Grayscale, 0, pId);
 					if(m_aRetired[1].IsValid() && !m_aRetired[1].IsNullTexture())
@@ -223,13 +262,13 @@ namespace qm_community_icons
 				Drain(pGraphics);
 				return EPublishResult::FAILED;
 			}
-			if(!m_aRetired[0].IsValid() || !m_aRetired[1].IsValid())
+			if(!m_aRetired[0].IsValid() || (!Shared && !m_aRetired[1].IsValid()))
 			{
 				Drain(pGraphics);
 				return EPublishResult::FAILED;
 			}
-			if(Index == m_vEntries.size())
-				m_vEntries.push_back(Candidate); // 容量已准备，固定大小成员的复制不抛异常。
+			if(!Replace)
+				m_vEntries.insert(m_vEntries.begin() + Index, SEntry{}); // 容量已准备，固定大小成员的移动不抛异常。
 			auto &Icon = m_vEntries[Index].m_Icon;
 			std::swap(Icon.m_OrgTexture, m_aRetired[0]);
 			std::swap(Icon.m_GreyTexture, m_aRetired[1]);
@@ -244,14 +283,18 @@ namespace qm_community_icons
 
 		bool Prune(std::span<const CCommunity> Communities, IGraphics *pGraphics) noexcept
 		{
+			for(const auto &Community : Communities)
+			{
+				const auto Index = LowerBound(Community.Id());
+				if(Matches(Index, Community.Id()))
+					m_vEntries[Index].m_Kept = true;
+			}
 			for(auto &Entry : m_vEntries)
 			{
-				if(Entry.m_Published && std::none_of(Communities.begin(), Communities.end(), [&](const auto &Community) {
-					   return str_comp(Entry.m_Icon.m_aCommunityId, Community.Id()) == 0;
-				   }))
+				if(!std::exchange(Entry.m_Kept, false) && Entry.m_Published)
 				{
 					Entry.m_Published = false;
-					m_CleanupPending = true;
+					m_RemovalsPending = true;
 				}
 			}
 			return Drain(pGraphics);
@@ -261,7 +304,7 @@ namespace qm_community_icons
 		{
 			for(auto &Entry : m_vEntries)
 				Entry.m_Published = false;
-			m_CleanupPending = true;
+			m_RemovalsPending = true;
 			return Drain(pGraphics);
 		}
 	};

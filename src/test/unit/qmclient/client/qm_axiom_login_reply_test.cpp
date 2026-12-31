@@ -2,6 +2,32 @@
 
 #include <gtest/gtest.h>
 
+TEST(QmAxiomLoginReply, AddressTextTracksInPlaceEndpointChangesAndMissingAddress)
+{
+	CQmAxiomLoginAddress Address;
+	NETADDR Server{};
+	Server.type = NETTYPE_IPV4;
+	Server.ip[0] = 127;
+	Server.ip[3] = 1;
+	Server.port = 8301;
+	EXPECT_STREQ(Address.Resolve(&Server), "127.0.0.1:8301");
+	EXPECT_STREQ(Address.Resolve(nullptr), "");
+	Server.type |= NETTYPE_TW7;
+	EXPECT_STREQ(Address.Resolve(&Server), "127.0.0.1:8301");
+	Server.port = 8302;
+	EXPECT_STREQ(Address.Resolve(&Server), "127.0.0.1:8302");
+	Server.ip[3] = 2;
+	EXPECT_STREQ(Address.Resolve(&Server), "127.0.0.2:8302");
+	Server = {};
+	Server.type = NETTYPE_IPV6;
+	Server.ip[15] = 1;
+	Server.port = 8303;
+	char aExpected[NETADDR_MAXSTRSIZE];
+	net_addr_str(&Server, aExpected, sizeof(aExpected), true);
+	EXPECT_STREQ(Address.Resolve(&Server), aExpected);
+	EXPECT_STREQ(Address.Resolve(&Server), aExpected);
+}
+
 TEST(QmAxiomLoginReply, ExplicitCredentialFailuresNeedNoLoginOrPasswordPrefix)
 {
 	for(const char *pText : {

@@ -1,3 +1,4 @@
+#include "components/asset_sprite_atlas.h"
 #include "components/assets_resource_registry.h"
 #include "gameclient.h"
 
@@ -188,33 +189,20 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 		m_GameSkin.m_Loaded = false;
 	}
 
-	const CDataSprite &FreezePickup = g_pData->m_aSprites[SPRITE_PICKUP_FREEZE];
-	const bool AllowBlankFallback = g_Config.m_QmBlankAssetFallback != 0;
-	const bool ReplaceFreezePickup = ImageValid && NeedsGameFreezePickupFallback(ImgInfo, FreezePickup, !IsDefault && !IsBlankAsset);
-	std::optional<CImageInfo> DefaultAtlas;
-	if(ImageValid && !IsDefault && (AllowBlankFallback || ReplaceFreezePickup))
-	{
-		CImageInfo ImgDefaultInfo;
-		if(Graphics()->LoadPng(ImgDefaultInfo, g_pData->m_aImages[IMAGE_GAME].m_pFilename, IStorage::TYPE_ALL))
-			DefaultAtlas = std::move(ImgDefaultInfo);
-	}
-	// 仅为缺失雪花解码默认图集时，其余槽位仍遵循空白素材回退设置。
-	const std::optional<CImageInfo> NoFallback;
-	const auto &FallbackImgInfo = AllowBlankFallback ? DefaultAtlas : NoFallback;
-
 	if(ImageValid)
 	{
-		m_GameSkin.m_SpriteHealthFull = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HEALTH_FULL]);
-		m_GameSkin.m_SpriteHealthEmpty = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HEALTH_EMPTY]);
-		m_GameSkin.m_SpriteArmorFull = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_ARMOR_FULL]);
-		m_GameSkin.m_SpriteArmorEmpty = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_ARMOR_EMPTY]);
+		CAssetSpriteAtlas Atlas(*Graphics(), ImgInfo, g_pData->m_aImages[IMAGE_GAME].m_pFilename, !IsDefault && g_Config.m_QmBlankAssetFallback != 0);
+		m_GameSkin.m_SpriteHealthFull = Atlas.Load(SPRITE_HEALTH_FULL);
+		m_GameSkin.m_SpriteHealthEmpty = Atlas.Load(SPRITE_HEALTH_EMPTY);
+		m_GameSkin.m_SpriteArmorFull = Atlas.Load(SPRITE_ARMOR_FULL);
+		m_GameSkin.m_SpriteArmorEmpty = Atlas.Load(SPRITE_ARMOR_EMPTY);
 
-		m_GameSkin.m_SpriteWeaponHammerCursor = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_HAMMER_CURSOR]);
-		m_GameSkin.m_SpriteWeaponGunCursor = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_GUN_CURSOR]);
-		m_GameSkin.m_SpriteWeaponShotgunCursor = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_SHOTGUN_CURSOR]);
-		m_GameSkin.m_SpriteWeaponGrenadeCursor = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_GRENADE_CURSOR]);
-		m_GameSkin.m_SpriteWeaponNinjaCursor = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_NINJA_CURSOR]);
-		m_GameSkin.m_SpriteWeaponLaserCursor = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_LASER_CURSOR]);
+		m_GameSkin.m_SpriteWeaponHammerCursor = Atlas.Load(SPRITE_WEAPON_HAMMER_CURSOR);
+		m_GameSkin.m_SpriteWeaponGunCursor = Atlas.Load(SPRITE_WEAPON_GUN_CURSOR);
+		m_GameSkin.m_SpriteWeaponShotgunCursor = Atlas.Load(SPRITE_WEAPON_SHOTGUN_CURSOR);
+		m_GameSkin.m_SpriteWeaponGrenadeCursor = Atlas.Load(SPRITE_WEAPON_GRENADE_CURSOR);
+		m_GameSkin.m_SpriteWeaponNinjaCursor = Atlas.Load(SPRITE_WEAPON_NINJA_CURSOR);
+		m_GameSkin.m_SpriteWeaponLaserCursor = Atlas.Load(SPRITE_WEAPON_LASER_CURSOR);
 
 		m_GameSkin.m_aSpriteWeaponCursors[0] = m_GameSkin.m_SpriteWeaponHammerCursor;
 		m_GameSkin.m_aSpriteWeaponCursors[1] = m_GameSkin.m_SpriteWeaponGunCursor;
@@ -224,14 +212,14 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 		m_GameSkin.m_aSpriteWeaponCursors[5] = m_GameSkin.m_SpriteWeaponNinjaCursor;
 
 		// weapons and hook
-		m_GameSkin.m_SpriteHookChain = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HOOK_CHAIN]);
-		m_GameSkin.m_SpriteHookHead = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HOOK_HEAD]);
-		m_GameSkin.m_SpriteWeaponHammer = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_HAMMER_BODY]);
-		m_GameSkin.m_SpriteWeaponGun = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_GUN_BODY]);
-		m_GameSkin.m_SpriteWeaponShotgun = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_SHOTGUN_BODY]);
-		m_GameSkin.m_SpriteWeaponGrenade = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_GRENADE_BODY]);
-		m_GameSkin.m_SpriteWeaponNinja = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_NINJA_BODY]);
-		m_GameSkin.m_SpriteWeaponLaser = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_LASER_BODY]);
+		m_GameSkin.m_SpriteHookChain = Atlas.Load(SPRITE_HOOK_CHAIN);
+		m_GameSkin.m_SpriteHookHead = Atlas.Load(SPRITE_HOOK_HEAD);
+		m_GameSkin.m_SpriteWeaponHammer = Atlas.Load(SPRITE_WEAPON_HAMMER_BODY);
+		m_GameSkin.m_SpriteWeaponGun = Atlas.Load(SPRITE_WEAPON_GUN_BODY);
+		m_GameSkin.m_SpriteWeaponShotgun = Atlas.Load(SPRITE_WEAPON_SHOTGUN_BODY);
+		m_GameSkin.m_SpriteWeaponGrenade = Atlas.Load(SPRITE_WEAPON_GRENADE_BODY);
+		m_GameSkin.m_SpriteWeaponNinja = Atlas.Load(SPRITE_WEAPON_NINJA_BODY);
+		m_GameSkin.m_SpriteWeaponLaser = Atlas.Load(SPRITE_WEAPON_LASER_BODY);
 
 		m_GameSkin.m_aSpriteWeapons[0] = m_GameSkin.m_SpriteWeaponHammer;
 		m_GameSkin.m_aSpriteWeapons[1] = m_GameSkin.m_SpriteWeaponGun;
@@ -243,25 +231,25 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 		// particles
 		for(int i = 0; i < 9; ++i)
 		{
-			m_GameSkin.m_aSpriteParticles[i] = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PART1 + i]);
+			m_GameSkin.m_aSpriteParticles[i] = Atlas.Load(SPRITE_PART1 + i);
 		}
 
 		// stars
 		for(int i = 0; i < 3; ++i)
 		{
-			m_GameSkin.m_aSpriteStars[i] = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_STAR1 + i]);
+			m_GameSkin.m_aSpriteStars[i] = Atlas.Load(SPRITE_STAR1 + i);
 		}
 
 		// projectiles
-		m_GameSkin.m_SpriteWeaponGunProjectile = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_GUN_PROJ]);
-		m_GameSkin.m_SpriteWeaponShotgunProjectile = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_SHOTGUN_PROJ]);
-		m_GameSkin.m_SpriteWeaponGrenadeProjectile = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_GRENADE_PROJ]);
+		m_GameSkin.m_SpriteWeaponGunProjectile = Atlas.Load(SPRITE_WEAPON_GUN_PROJ);
+		m_GameSkin.m_SpriteWeaponShotgunProjectile = Atlas.Load(SPRITE_WEAPON_SHOTGUN_PROJ);
+		m_GameSkin.m_SpriteWeaponGrenadeProjectile = Atlas.Load(SPRITE_WEAPON_GRENADE_PROJ);
 
 		// these weapons have no projectiles
 		m_GameSkin.m_SpriteWeaponHammerProjectile = IGraphics::CTextureHandle();
 		m_GameSkin.m_SpriteWeaponNinjaProjectile = IGraphics::CTextureHandle();
 
-		m_GameSkin.m_SpriteWeaponLaserProjectile = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_LASER_PROJ]);
+		m_GameSkin.m_SpriteWeaponLaserProjectile = Atlas.Load(SPRITE_WEAPON_LASER_PROJ);
 
 		m_GameSkin.m_aSpriteWeaponProjectiles[0] = m_GameSkin.m_SpriteWeaponHammerProjectile;
 		m_GameSkin.m_aSpriteWeaponProjectiles[1] = m_GameSkin.m_SpriteWeaponGunProjectile;
@@ -273,9 +261,9 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 		// muzzles
 		for(int i = 0; i < 3; ++i)
 		{
-			m_GameSkin.m_aSpriteWeaponGunMuzzles[i] = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_GUN_MUZZLE1 + i]);
-			m_GameSkin.m_aSpriteWeaponShotgunMuzzles[i] = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_SHOTGUN_MUZZLE1 + i]);
-			m_GameSkin.m_aaSpriteWeaponNinjaMuzzles[i] = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_NINJA_MUZZLE1 + i]);
+			m_GameSkin.m_aSpriteWeaponGunMuzzles[i] = Atlas.Load(SPRITE_WEAPON_GUN_MUZZLE1 + i);
+			m_GameSkin.m_aSpriteWeaponShotgunMuzzles[i] = Atlas.Load(SPRITE_WEAPON_SHOTGUN_MUZZLE1 + i);
+			m_GameSkin.m_aaSpriteWeaponNinjaMuzzles[i] = Atlas.Load(SPRITE_WEAPON_NINJA_MUZZLE1 + i);
 
 			m_GameSkin.m_aaSpriteWeaponsMuzzles[1][i] = m_GameSkin.m_aSpriteWeaponGunMuzzles[i];
 			m_GameSkin.m_aaSpriteWeaponsMuzzles[2][i] = m_GameSkin.m_aSpriteWeaponShotgunMuzzles[i];
@@ -283,21 +271,23 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 		}
 
 		// pickups
-		m_GameSkin.m_SpritePickupHealth = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_HEALTH]);
-		m_GameSkin.m_SpritePickupFreeze = ReplaceFreezePickup && DefaultAtlas ?
-						      Graphics()->LoadSpriteTexture(*DefaultAtlas, std::nullopt, &FreezePickup) :
-						      Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &FreezePickup);
-		m_GameSkin.m_SpritePickupArmor = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_ARMOR]);
-		m_GameSkin.m_SpritePickupHammer = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_HAMMER]);
-		m_GameSkin.m_SpritePickupGun = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_GUN]);
-		m_GameSkin.m_SpritePickupShotgun = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_SHOTGUN]);
-		m_GameSkin.m_SpritePickupGrenade = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_GRENADE]);
-		m_GameSkin.m_SpritePickupLaser = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_LASER]);
-		m_GameSkin.m_SpritePickupNinja = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_NINJA]);
-		m_GameSkin.m_SpritePickupArmorShotgun = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_ARMOR_SHOTGUN]);
-		m_GameSkin.m_SpritePickupArmorGrenade = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_ARMOR_GRENADE]);
-		m_GameSkin.m_SpritePickupArmorNinja = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_ARMOR_NINJA]);
-		m_GameSkin.m_SpritePickupArmorLaser = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PICKUP_ARMOR_LASER]);
+		m_GameSkin.m_SpritePickupHealth = Atlas.Load(SPRITE_PICKUP_HEALTH);
+		const CDataSprite &FreezePickup = g_pData->m_aSprites[SPRITE_PICKUP_FREEZE];
+		if(NeedsGameFreezePickupFallback(ImgInfo, FreezePickup, !IsDefault && !IsBlankAsset) && Atlas.Default())
+			m_GameSkin.m_SpritePickupFreeze = Graphics()->LoadSpriteTexture(*Atlas.Default(), std::nullopt, &FreezePickup);
+		else
+			m_GameSkin.m_SpritePickupFreeze = Atlas.Load(FreezePickup);
+		m_GameSkin.m_SpritePickupArmor = Atlas.Load(SPRITE_PICKUP_ARMOR);
+		m_GameSkin.m_SpritePickupHammer = Atlas.Load(SPRITE_PICKUP_HAMMER);
+		m_GameSkin.m_SpritePickupGun = Atlas.Load(SPRITE_PICKUP_GUN);
+		m_GameSkin.m_SpritePickupShotgun = Atlas.Load(SPRITE_PICKUP_SHOTGUN);
+		m_GameSkin.m_SpritePickupGrenade = Atlas.Load(SPRITE_PICKUP_GRENADE);
+		m_GameSkin.m_SpritePickupLaser = Atlas.Load(SPRITE_PICKUP_LASER);
+		m_GameSkin.m_SpritePickupNinja = Atlas.Load(SPRITE_PICKUP_NINJA);
+		m_GameSkin.m_SpritePickupArmorShotgun = Atlas.Load(SPRITE_PICKUP_ARMOR_SHOTGUN);
+		m_GameSkin.m_SpritePickupArmorGrenade = Atlas.Load(SPRITE_PICKUP_ARMOR_GRENADE);
+		m_GameSkin.m_SpritePickupArmorNinja = Atlas.Load(SPRITE_PICKUP_ARMOR_NINJA);
+		m_GameSkin.m_SpritePickupArmorLaser = Atlas.Load(SPRITE_PICKUP_ARMOR_LASER);
 
 		m_GameSkin.m_aSpritePickupWeapons[0] = m_GameSkin.m_SpritePickupHammer;
 		m_GameSkin.m_aSpritePickupWeapons[1] = m_GameSkin.m_SpritePickupGun;
@@ -312,8 +302,8 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 		m_GameSkin.m_aSpritePickupWeaponArmor[3] = m_GameSkin.m_SpritePickupArmorLaser;
 
 		// flags
-		m_GameSkin.m_SpriteFlagBlue = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_FLAG_BLUE]);
-		m_GameSkin.m_SpriteFlagRed = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_FLAG_RED]);
+		m_GameSkin.m_SpriteFlagBlue = Atlas.Load(SPRITE_FLAG_BLUE);
+		m_GameSkin.m_SpriteFlagRed = Atlas.Load(SPRITE_FLAG_RED);
 
 		// ninja bar (0.7)
 		if(!Graphics()->IsSpriteTextureFullyTransparent(ImgInfo, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_FULL_LEFT]) ||
@@ -321,28 +311,26 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 			!Graphics()->IsSpriteTextureFullyTransparent(ImgInfo, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_EMPTY]) ||
 			!Graphics()->IsSpriteTextureFullyTransparent(ImgInfo, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_EMPTY_RIGHT]))
 		{
-			m_GameSkin.m_SpriteNinjaBarFullLeft = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_FULL_LEFT]);
-			m_GameSkin.m_SpriteNinjaBarFull = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_FULL]);
-			m_GameSkin.m_SpriteNinjaBarEmpty = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_EMPTY]);
-			m_GameSkin.m_SpriteNinjaBarEmptyRight = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_EMPTY_RIGHT]);
+			m_GameSkin.m_SpriteNinjaBarFullLeft = Atlas.Load(client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_FULL_LEFT]);
+			m_GameSkin.m_SpriteNinjaBarFull = Atlas.Load(client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_FULL]);
+			m_GameSkin.m_SpriteNinjaBarEmpty = Atlas.Load(client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_EMPTY]);
+			m_GameSkin.m_SpriteNinjaBarEmptyRight = Atlas.Load(client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_EMPTY_RIGHT]);
 		}
 
-		m_Glint.Replace(*Graphics(), qm_glint::HOOK, 0, GlintSource(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HOOK_HEAD]));
-		m_Glint.Replace(*Graphics(), qm_glint::HOOK, 1, GlintSource(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HOOK_CHAIN]));
+		m_Glint.Replace(*Graphics(), qm_glint::HOOK, 0, GlintSource(ImgInfo, Atlas.Fallback(), &g_pData->m_aSprites[SPRITE_HOOK_HEAD]));
+		m_Glint.Replace(*Graphics(), qm_glint::HOOK, 1, GlintSource(ImgInfo, Atlas.Fallback(), &g_pData->m_aSprites[SPRITE_HOOK_CHAIN]));
 		static_assert(NUM_WEAPONS == 6 && (int)WEAPON_NINJA == (int)qm_glint::NINJA);
 		for(int i = 0; i < NUM_WEAPONS; ++i)
 		{
 			const auto &Weapon = g_pData->m_Weapons.m_aId[i];
-			m_Glint.Replace(*Graphics(), (qm_glint::ETarget)i, 0, GlintSource(ImgInfo, FallbackImgInfo, Weapon.m_pSpriteBody));
-			m_Glint.Replace(*Graphics(), qm_glint::CROSSHAIR, i, GlintSource(ImgInfo, FallbackImgInfo, Weapon.m_pSpriteCursor));
+			m_Glint.Replace(*Graphics(), (qm_glint::ETarget)i, 0, GlintSource(ImgInfo, Atlas.Fallback(), Weapon.m_pSpriteBody));
+			m_Glint.Replace(*Graphics(), qm_glint::CROSSHAIR, i, GlintSource(ImgInfo, Atlas.Fallback(), Weapon.m_pSpriteCursor));
 		}
 		for(int i = 0; i < 3; ++i)
-			m_Glint.Replace(*Graphics(), qm_glint::SLASH, i, GlintSource(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_NINJA_MUZZLE1 + i]));
+			m_Glint.Replace(*Graphics(), qm_glint::SLASH, i, GlintSource(ImgInfo, Atlas.Fallback(), &g_pData->m_aSprites[SPRITE_WEAPON_NINJA_MUZZLE1 + i]));
 		m_GameSkin.m_Loaded = true;
 	}
 	ImgInfo.Free();
-	if(DefaultAtlas)
-		DefaultAtlas->Free();
 }
 
 void CGameClient::LoadEmoticonsSkin(const char *pPath, bool AsDir)
@@ -377,37 +365,26 @@ void CGameClient::LoadEmoticonsSkin(const char *pPath, bool AsDir)
 		m_EmoticonsSkin.m_Loaded = false;
 	}
 
-	// 为不可见资源准备默认图回退。回退图必须是**同一图集**的默认文件：
-	// sprite 的格坐标按各自 set 的网格换算，换成别的图集（列数不同）会取到完全不相干的区域。
-	std::optional<CImageInfo> FallbackImgInfo;
-	// 只有开关打开时才需要回退来源；关闭时（默认）不解码这张默认图集，省下它的内存与解码时间。
-	if(g_Config.m_QmBlankAssetFallback != 0 && ImageValid && !IsDefault)
-	{
-		CImageInfo ImgDefaultInfo;
-		if(Graphics()->LoadPng(ImgDefaultInfo, g_pData->m_aImages[IMAGE_EMOTICONS].m_pFilename, IStorage::TYPE_ALL))
-			FallbackImgInfo = std::move(ImgDefaultInfo);
-	}
-
 	if(ImageValid)
 	{
+		CAssetSpriteAtlas Atlas(*Graphics(), ImgInfo, g_pData->m_aImages[IMAGE_EMOTICONS].m_pFilename, !IsDefault && g_Config.m_QmBlankAssetFallback != 0);
 		// 表情属装饰性资源：默认（qm_blank_asset_fallback 关闭）时皮肤作者有意留空的格子保持空白；
 		// 打开开关才按官方行为用同图集默认图的同位置贴图补齐。回退成功的那条日志由引擎打印。
 		for(int i = 0; i < 16; ++i)
 		{
 			const auto *pSprite = &g_pData->m_aSprites[SPRITE_OOP + i];
 			// 空白材质整张留空是用户显式选择的结果，不必逐格告警。
-			if(!IsBlankAsset && Graphics()->IsSpriteTextureFullyTransparent(ImgInfo, pSprite) &&
-				(g_Config.m_QmBlankAssetFallback == 0 || !FallbackImgInfo.has_value()))
+			bool StaysBlank = false;
+			const auto &FallbackImgInfo = Atlas.FallbackFor(*pSprite, IsBlankAsset ? nullptr : &StaysBlank);
+			if(StaysBlank)
 				log_warn("graphics", "Emoticon asset '%s' is empty and stays blank", pSprite->m_pName);
 			m_EmoticonsSkin.m_aSpriteEmoticons[i] = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, pSprite);
-			m_Emoticon.SetCollisionMask(i, ImgInfo, *pSprite, FallbackImgInfo.has_value() ? &FallbackImgInfo.value() : nullptr);
+			m_Emoticon.SetCollisionMask(i, FallbackImgInfo ? *FallbackImgInfo : ImgInfo, *pSprite);
 		}
 
 		m_EmoticonsSkin.m_Loaded = true;
 	}
 	ImgInfo.Free();
-	if(FallbackImgInfo.has_value())
-		FallbackImgInfo.value().Free();
 }
 
 void CGameClient::LoadParticlesSkin(const char *pPath, bool AsDir)
@@ -558,72 +535,55 @@ void CGameClient::LoadHudSkin(const char *pPath, bool AsDir)
 		m_HudSkin.m_Loaded = false;
 	}
 
-	// 为不可见资源准备默认图回退。回退图必须是**同一图集**的默认文件：
-	// sprite 的格坐标按各自 set 的网格换算，换成别的图集（列数不同）会取到完全不相干的区域。
-	std::optional<CImageInfo> FallbackImgInfo;
-	// 只有开关打开时才需要回退来源；关闭时（默认）不解码这张默认图集，省下它的内存与解码时间。
-	if(g_Config.m_QmBlankAssetFallback != 0 && ImageValid && !IsDefault)
-	{
-		CImageInfo ImgDefaultInfo;
-		if(Graphics()->LoadPng(ImgDefaultInfo, g_pData->m_aImages[IMAGE_HUD].m_pFilename, IStorage::TYPE_ALL))
-			FallbackImgInfo = std::move(ImgDefaultInfo);
-	}
-
 	if(ImageValid)
 	{
-		// HUD 图标是装饰性状态提示，且 set_hud 一直在新增 sprite（lock / team0 / practice /
-		// dummy 等都是后加的），旧皮肤这些格子空白属常态，不是资源损坏。皮肤是"完整替换"
-		// 语义：回退默认图会让作者有意留空（想隐藏某图标）的格子又冒出来，还会混入默认皮肤
-		// 的风格。因此这里有意偏离上游（上游会把全透明区域换成同图集默认图）——保持空白，
-		// 只在日志中提示，便于排查真正损坏的资源。
-		// 是否回退由 qm_blank_asset_fallback 决定：默认关闭时保持上面的「留空即隐藏某图标」语义，
-		// 打开时按官方行为用同图集默认图同位置的贴图补齐空白格（回退成功的日志由引擎打印）。
-		for(int SpriteId = SPRITE_HUD_AIRJUMP; SpriteId <= SPRITE_HUD_TEAM0_MODE; SpriteId++)
-		{
+		CAssetSpriteAtlas Atlas(*Graphics(), ImgInfo, g_pData->m_aImages[IMAGE_HUD].m_pFilename, !IsDefault && g_Config.m_QmBlankAssetFallback != 0);
+		// 保留旧图标范围的空白告警，告警与纹理装载共用首次透明检查。
+		const auto LoadHudSprite = [&](int SpriteId) {
 			const auto *pSprite = &g_pData->m_aSprites[SpriteId];
-			// 空白材质整张留空是用户显式选择的结果，不必逐格告警。
-			if(!IsBlankAsset && Graphics()->IsSpriteTextureFullyTransparent(ImgInfo, pSprite) &&
-				(g_Config.m_QmBlankAssetFallback == 0 || !FallbackImgInfo.has_value()))
+			bool StaysBlank = false;
+			const bool Warn = !IsBlankAsset && SpriteId >= SPRITE_HUD_AIRJUMP && SpriteId <= SPRITE_HUD_TEAM0_MODE;
+			const auto &Fallback = Atlas.FallbackFor(*pSprite, Warn ? &StaysBlank : nullptr);
+			if(StaysBlank)
 				log_warn("graphics", "HUD asset '%s' is empty and stays blank", pSprite->m_pName);
-		}
+			return Graphics()->LoadSpriteTexture(ImgInfo, Fallback, pSprite);
+		};
 
-		m_HudSkin.m_SpriteHudAirjump = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_AIRJUMP]);
-		m_HudSkin.m_SpriteHudAirjumpEmpty = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_AIRJUMP_EMPTY]);
-		m_HudSkin.m_SpriteHudSolo = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_SOLO]);
-		m_HudSkin.m_SpriteHudCollisionDisabled = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_COLLISION_DISABLED]);
-		m_HudSkin.m_SpriteHudEndlessJump = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_ENDLESS_JUMP]);
-		m_HudSkin.m_SpriteHudEndlessHook = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_ENDLESS_HOOK]);
-		m_HudSkin.m_SpriteHudJetpack = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_JETPACK]);
-		m_HudSkin.m_SpriteHudFreezeBarFullLeft = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_FREEZE_BAR_FULL_LEFT]);
-		m_HudSkin.m_SpriteHudFreezeBarFull = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_FREEZE_BAR_FULL]);
-		m_HudSkin.m_SpriteHudFreezeBarEmpty = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_FREEZE_BAR_EMPTY]);
-		m_HudSkin.m_SpriteHudFreezeBarEmptyRight = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_FREEZE_BAR_EMPTY_RIGHT]);
-		m_HudSkin.m_SpriteHudNinjaBarFullLeft = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_NINJA_BAR_FULL_LEFT]);
-		m_HudSkin.m_SpriteHudNinjaBarFull = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_NINJA_BAR_FULL]);
-		m_HudSkin.m_SpriteHudNinjaBarEmpty = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_NINJA_BAR_EMPTY]);
-		m_HudSkin.m_SpriteHudNinjaBarEmptyRight = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_NINJA_BAR_EMPTY_RIGHT]);
-		m_HudSkin.m_SpriteHudHookHitDisabled = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_HOOK_HIT_DISABLED]);
-		m_HudSkin.m_SpriteHudHammerHitDisabled = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_HAMMER_HIT_DISABLED]);
-		m_HudSkin.m_SpriteHudShotgunHitDisabled = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_SHOTGUN_HIT_DISABLED]);
-		m_HudSkin.m_SpriteHudGrenadeHitDisabled = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_GRENADE_HIT_DISABLED]);
-		m_HudSkin.m_SpriteHudLaserHitDisabled = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_LASER_HIT_DISABLED]);
-		m_HudSkin.m_SpriteHudGunHitDisabled = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_GUN_HIT_DISABLED]);
-		m_HudSkin.m_SpriteHudDeepFrozen = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_DEEP_FROZEN]);
-		m_HudSkin.m_SpriteHudLiveFrozen = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_LIVE_FROZEN]);
-		m_HudSkin.m_SpriteHudTeleportGrenade = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_TELEPORT_GRENADE]);
-		m_HudSkin.m_SpriteHudTeleportGun = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_TELEPORT_GUN]);
-		m_HudSkin.m_SpriteHudTeleportLaser = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_TELEPORT_LASER]);
-		m_HudSkin.m_SpriteHudPracticeMode = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_PRACTICE_MODE]);
-		m_HudSkin.m_SpriteHudLockMode = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_LOCK_MODE]);
-		m_HudSkin.m_SpriteHudTeam0Mode = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_TEAM0_MODE]);
-		m_HudSkin.m_SpriteHudDummyHammer = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_DUMMY_HAMMER]);
-		m_HudSkin.m_SpriteHudDummyCopy = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HUD_DUMMY_COPY]);
+		m_HudSkin.m_SpriteHudAirjump = LoadHudSprite(SPRITE_HUD_AIRJUMP);
+		m_HudSkin.m_SpriteHudAirjumpEmpty = LoadHudSprite(SPRITE_HUD_AIRJUMP_EMPTY);
+		m_HudSkin.m_SpriteHudSolo = LoadHudSprite(SPRITE_HUD_SOLO);
+		m_HudSkin.m_SpriteHudCollisionDisabled = LoadHudSprite(SPRITE_HUD_COLLISION_DISABLED);
+		m_HudSkin.m_SpriteHudEndlessJump = LoadHudSprite(SPRITE_HUD_ENDLESS_JUMP);
+		m_HudSkin.m_SpriteHudEndlessHook = LoadHudSprite(SPRITE_HUD_ENDLESS_HOOK);
+		m_HudSkin.m_SpriteHudJetpack = LoadHudSprite(SPRITE_HUD_JETPACK);
+		m_HudSkin.m_SpriteHudFreezeBarFullLeft = LoadHudSprite(SPRITE_HUD_FREEZE_BAR_FULL_LEFT);
+		m_HudSkin.m_SpriteHudFreezeBarFull = LoadHudSprite(SPRITE_HUD_FREEZE_BAR_FULL);
+		m_HudSkin.m_SpriteHudFreezeBarEmpty = LoadHudSprite(SPRITE_HUD_FREEZE_BAR_EMPTY);
+		m_HudSkin.m_SpriteHudFreezeBarEmptyRight = LoadHudSprite(SPRITE_HUD_FREEZE_BAR_EMPTY_RIGHT);
+		m_HudSkin.m_SpriteHudNinjaBarFullLeft = LoadHudSprite(SPRITE_HUD_NINJA_BAR_FULL_LEFT);
+		m_HudSkin.m_SpriteHudNinjaBarFull = LoadHudSprite(SPRITE_HUD_NINJA_BAR_FULL);
+		m_HudSkin.m_SpriteHudNinjaBarEmpty = LoadHudSprite(SPRITE_HUD_NINJA_BAR_EMPTY);
+		m_HudSkin.m_SpriteHudNinjaBarEmptyRight = LoadHudSprite(SPRITE_HUD_NINJA_BAR_EMPTY_RIGHT);
+		m_HudSkin.m_SpriteHudHookHitDisabled = LoadHudSprite(SPRITE_HUD_HOOK_HIT_DISABLED);
+		m_HudSkin.m_SpriteHudHammerHitDisabled = LoadHudSprite(SPRITE_HUD_HAMMER_HIT_DISABLED);
+		m_HudSkin.m_SpriteHudShotgunHitDisabled = LoadHudSprite(SPRITE_HUD_SHOTGUN_HIT_DISABLED);
+		m_HudSkin.m_SpriteHudGrenadeHitDisabled = LoadHudSprite(SPRITE_HUD_GRENADE_HIT_DISABLED);
+		m_HudSkin.m_SpriteHudLaserHitDisabled = LoadHudSprite(SPRITE_HUD_LASER_HIT_DISABLED);
+		m_HudSkin.m_SpriteHudGunHitDisabled = LoadHudSprite(SPRITE_HUD_GUN_HIT_DISABLED);
+		m_HudSkin.m_SpriteHudDeepFrozen = LoadHudSprite(SPRITE_HUD_DEEP_FROZEN);
+		m_HudSkin.m_SpriteHudLiveFrozen = LoadHudSprite(SPRITE_HUD_LIVE_FROZEN);
+		m_HudSkin.m_SpriteHudTeleportGrenade = LoadHudSprite(SPRITE_HUD_TELEPORT_GRENADE);
+		m_HudSkin.m_SpriteHudTeleportGun = LoadHudSprite(SPRITE_HUD_TELEPORT_GUN);
+		m_HudSkin.m_SpriteHudTeleportLaser = LoadHudSprite(SPRITE_HUD_TELEPORT_LASER);
+		m_HudSkin.m_SpriteHudPracticeMode = LoadHudSprite(SPRITE_HUD_PRACTICE_MODE);
+		m_HudSkin.m_SpriteHudLockMode = LoadHudSprite(SPRITE_HUD_LOCK_MODE);
+		m_HudSkin.m_SpriteHudTeam0Mode = LoadHudSprite(SPRITE_HUD_TEAM0_MODE);
+		m_HudSkin.m_SpriteHudDummyHammer = LoadHudSprite(SPRITE_HUD_DUMMY_HAMMER);
+		m_HudSkin.m_SpriteHudDummyCopy = LoadHudSprite(SPRITE_HUD_DUMMY_COPY);
 
 		m_HudSkin.m_Loaded = true;
 	}
 	ImgInfo.Free();
-	if(FallbackImgInfo.has_value())
-		FallbackImgInfo.value().Free();
 }
 
 void CGameClient::LoadExtrasSkin(const char *pPath, bool AsDir)
@@ -644,30 +604,10 @@ void CGameClient::LoadExtrasSkin(const char *pPath, bool AsDir)
 	if(IsBlankAsset && PngLoaded && g_Config.m_QmBlankAssetFallback == 0)
 		ClearImageToTransparent(ImgInfo);
 
-	// 为不可见资源准备默认图回退。回退图必须是**同一图集**的默认文件：
-	// sprite 的格坐标按各自 set 的网格换算，换成别的图集（列数不同）会取到完全不相干的区域。
-	std::optional<CImageInfo> FallbackImgInfo;
-	// 只有开关打开时才需要回退来源；关闭时（默认）不解码这张默认图集，省下它的内存与解码时间。
-	if(g_Config.m_QmBlankAssetFallback != 0 && PngLoaded && !IsDefault)
-	{
-		CImageInfo ImgDefaultInfo;
-		if(Graphics()->LoadPng(ImgDefaultInfo, g_pData->m_aImages[IMAGE_EXTRAS].m_pFilename, IStorage::TYPE_ALL))
-			FallbackImgInfo = std::move(ImgDefaultInfo);
-	}
 	const bool ValidImage = PngLoaded && Graphics()->CheckImageDivisibility(LoadedAsset.m_aPath, ImgInfo, g_pData->m_aSprites[SPRITE_PART_SNOWFLAKE].m_pSet->m_Gridx, g_pData->m_aSprites[SPRITE_PART_SNOWFLAKE].m_pSet->m_Gridy, true) && Graphics()->IsImageFormatRgba(LoadedAsset.m_aPath, ImgInfo);
-	// 回退图是手动管理的 CImageInfo（没有析构函数），而本函数有多条提前返回路径，
-	// 统一用这个幂等的 lambda 释放，避免漏掉某条路径造成整张解码图集泄漏。
-	auto &&FreeFallback = [&FallbackImgInfo]() {
-		if(FallbackImgInfo.has_value())
-		{
-			FallbackImgInfo.value().Free();
-			FallbackImgInfo.reset();
-		}
-	};
 	if(!ValidImage && !IsDefault)
 	{
 		ImgInfo.Free();
-		FreeFallback();
 		if(AsDir)
 			LoadExtrasSkin("default");
 		else
@@ -676,11 +616,12 @@ void CGameClient::LoadExtrasSkin(const char *pPath, bool AsDir)
 	}
 	else if(ValidImage)
 	{
+		CAssetSpriteAtlas Atlas(*Graphics(), ImgInfo, g_pData->m_aImages[IMAGE_EXTRAS].m_pFilename, !IsDefault && g_Config.m_QmBlankAssetFallback != 0);
 		CExtrasSkin Candidate;
-		Candidate.m_SpriteParticleSnowflake = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PART_SNOWFLAKE]);
-		Candidate.m_SpriteParticleSparkle = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PART_SPARKLE]);
-		Candidate.m_SpritePulley = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PART_PULLEY]);
-		Candidate.m_SpriteHectagon = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PART_HECTAGON]);
+		Candidate.m_SpriteParticleSnowflake = Atlas.Load(SPRITE_PART_SNOWFLAKE);
+		Candidate.m_SpriteParticleSparkle = Atlas.Load(SPRITE_PART_SPARKLE);
+		Candidate.m_SpritePulley = Atlas.Load(SPRITE_PART_PULLEY);
+		Candidate.m_SpriteHectagon = Atlas.Load(SPRITE_PART_HECTAGON);
 		Candidate.m_aSpriteParticles[0] = Candidate.m_SpriteParticleSnowflake;
 		Candidate.m_aSpriteParticles[1] = Candidate.m_SpriteParticleSparkle;
 		Candidate.m_aSpriteParticles[2] = Candidate.m_SpritePulley;
@@ -695,7 +636,7 @@ void CGameClient::LoadExtrasSkin(const char *pPath, bool AsDir)
 			m_ExtrasSkin = Candidate;
 			m_ExtrasSkin.m_Loaded = true;
 			for(int i = 0; i < (int)std::size(Candidate.m_aSpriteParticles); ++i)
-				m_Glint.Replace(*Graphics(), qm_glint::EXTRAS, i, GlintSource(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PART_SNOWFLAKE + i]));
+				m_Glint.Replace(*Graphics(), qm_glint::EXTRAS, i, GlintSource(ImgInfo, Atlas.Fallback(), &g_pData->m_aSprites[SPRITE_PART_SNOWFLAKE + i]));
 		}
 		else
 		{
@@ -710,7 +651,7 @@ void CGameClient::LoadExtrasSkin(const char *pPath, bool AsDir)
 			else
 			{
 				ImgInfo.Free();
-				FreeFallback();
+				Atlas.ReleaseDefault();
 				if(AsDir)
 					LoadExtrasSkin("default");
 				else
@@ -719,17 +660,7 @@ void CGameClient::LoadExtrasSkin(const char *pPath, bool AsDir)
 			}
 		}
 	}
-	else if(!IsDefault)
-	{
-		ImgInfo.Free();
-		FreeFallback();
-		if(AsDir)
-			LoadExtrasSkin("default");
-		else
-			LoadExtrasSkin(pPath, true);
-		return;
-	}
-	else if(IsDefault)
+	else
 	{
 		if(m_ExtrasSkin.m_Loaded)
 			UnloadExtrasSkin(m_ExtrasSkin);
@@ -737,5 +668,4 @@ void CGameClient::LoadExtrasSkin(const char *pPath, bool AsDir)
 		m_ExtrasSkin.m_Loaded = false;
 	}
 	ImgInfo.Free();
-	FreeFallback();
 }

@@ -1,5 +1,3 @@
-#include <base/str.h>
-
 #include <generated/protocol.h>
 
 #include <game/client/laser_data.h>
@@ -12,7 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
-#include <test/support/prediction_collision_map.h>
+#include <test/support/prediction_quad_map.h>
 #include <test/support/prediction_world.h>
 
 #include <cmath>
@@ -21,66 +19,12 @@
 
 namespace
 {
-	class CLaserQuadTestMap : public CPredictionCollisionMap
+	// 只开放标记的观察点，构造、反射和移除仍由生产激光和预测世界完成。
+	class CObservedLaser final : public CLaser
 	{
-		CMapItemLayerQuads m_QuadLayer{};
-		CQuad m_Quad{};
-		const int m_QuadItem = CPredictionCollisionMap::NumItems();
-
 	public:
-		CLaserQuadTestMap()
-		{
-			auto *pGroup = static_cast<CMapItemGroup *>(CPredictionCollisionMap::GetItem(0));
-			++pGroup->m_NumLayers;
-			m_QuadLayer.m_Layer.m_Type = LAYERTYPE_QUADS;
-			m_QuadLayer.m_Version = 2;
-			m_QuadLayer.m_NumQuads = 1;
-			m_QuadLayer.m_Data = CPredictionCollisionMap::NumData();
-			StrToInts(m_QuadLayer.m_aName, std::size(m_QuadLayer.m_aName), "QHook");
-			m_Quad.m_PosEnv = m_Quad.m_ColorEnv = -1;
-			m_Quad.m_aPoints[0] = ivec2(f2fx(32), f2fx(32));
-			m_Quad.m_aPoints[1] = ivec2(f2fx(64), f2fx(32));
-			m_Quad.m_aPoints[2] = ivec2(f2fx(32), f2fx(64));
-			m_Quad.m_aPoints[3] = ivec2(f2fx(64), f2fx(64));
-			m_Quad.m_aPoints[4] = ivec2(f2fx(48), f2fx(48));
-			for(auto &Color : m_Quad.m_aColors)
-				Color = CColor(255, 255, 255, 255);
-		}
-
-		int NumData() const override { return m_QuadLayer.m_Data + 1; }
-		int GetDataSize(int Index) const override
-		{
-			return Index == m_QuadLayer.m_Data ? static_cast<int>(sizeof(m_Quad)) : CPredictionCollisionMap::GetDataSize(Index);
-		}
-		void *GetData(int Index) override
-		{
-			return Index == m_QuadLayer.m_Data ? &m_Quad : CPredictionCollisionMap::GetData(Index);
-		}
-		int NumItems() const override { return m_QuadItem + 1; }
-		int GetItemSize(int Index) override
-		{
-			return Index == m_QuadItem ? static_cast<int>(sizeof(m_QuadLayer)) : CPredictionCollisionMap::GetItemSize(Index);
-		}
-		void *GetItem(int Index, int *pType = nullptr, int *pId = nullptr) override
-		{
-			if(Index != m_QuadItem)
-				return CPredictionCollisionMap::GetItem(Index, pType, pId);
-			if(pType)
-				*pType = MAPITEMTYPE_LAYER;
-			if(pId)
-				*pId = m_QuadItem - 1;
-			return &m_QuadLayer;
-		}
-		void GetType(int Type, int *pStart, int *pNum) override
-		{
-			CPredictionCollisionMap::GetType(Type, pStart, pNum);
-			if(Type == MAPITEMTYPE_LAYER)
-				++*pNum;
-		}
-		int FindItemIndex(int Type, int Id) override
-		{
-			return Type == MAPITEMTYPE_LAYER && Id == m_QuadItem - 1 ? m_QuadItem : CPredictionCollisionMap::FindItemIndex(Type, Id);
-		}
+		using CEntity::IsMarkedForDestroy;
+		using CLaser::CLaser;
 	};
 
 	CProjectileData ProjectileData(int StartTick, int Type = WEAPON_GUN)
@@ -158,7 +102,7 @@ TEST(PredictionEntityNumeric, MatchingDDRaceShotgunRefreshKeepsWideLifetime)
 	World.NetObjAdd(7, NETOBJTYPE_PROJECTILE, &Net, nullptr);
 	ASSERT_EQ(World.GetEntity(7, CGameWorld::ENTTYPE_PROJECTILE), pProjectile);
 	EXPECT_EQ(pProjectile->GetLifeSpan(), -2147484648LL);
-	EXPECT_EQ(pProjectile->m_SnapTicks, 0);
+	EXPECT_EQ(pProjectile->SnapTicks(), 0);
 }
 
 TEST(PredictionEntityNumeric, WorldCopiesPreserveWideLifetimeAndWireStartTick)
@@ -273,15 +217,17 @@ TEST(PredictionEntityNumeric, LocalLaserComputedOutOfRangeEndpointIsRemovedBefor
 	CPredictionTestWorld World;
 	World.Init(&Collision, World.TuningList(), nullptr);
 	const vec2 Start(std::nextafter(2147483648.0f, 0.0f), 0);
-	auto *pLaser = new CLaser(&World, Start, vec2(1, 0), 128.0f, -1, WEAPON_LASER);
+	auto *pLaser = new CObservedLaser(&World, Start, vec2(1, 0), 128.0f, -1, WEAPON_LASER);
 	EXPECT_EQ(pLaser->GetPos(), Start);
+	EXPECT_EQ(pLaser->GetFrom(), Start);
+	EXPECT_TRUE(pLaser->IsMarkedForDestroy());
 	World.Tick();
 	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
 }
 
-TEST(PredictionEntityNumeric, LaserCollisionAllocationFailureDiscardsShotWithoutRetry)
+TEST(PredictionEntityNumeric, LaserHitsAndReflectsFromQuadWithoutAllocatingForEitherRay)
 {
-	CLaserQuadTestMap Map;
+	CPredictionQuadMap Map;
 	CLayers Layers;
 	Layers.Init(&Map, false);
 	CCollision Collision;
@@ -295,43 +241,35 @@ TEST(PredictionEntityNumeric, LaserCollisionAllocationFailureDiscardsShotWithout
 	const vec2 Start(16, 48);
 	const vec2 Direction(1, 0);
 	constexpr float Reach = 128.0f;
-	int Hit;
-	size_t RayAllocations;
+	World.TuningList()->m_LaserBounceNum = 1;
+	World.TuningList()->m_LaserBounceCost = 0.0f;
+	const CObservedLaser *pLaser;
+	size_t Allocations;
 	{
-		CPredictionAllocationFailure Count(std::numeric_limits<size_t>::max());
-		Hit = Collision.IntersectLineTeleWeapon(Start, Start + Direction * Reach, nullptr, nullptr);
-		RayAllocations = Count.Attempts();
+		// 只允许激光实体本身的分配。碰撞索引在加载时构造，射线与反射都不得再申请内存。
+		CPredictionAllocationFailure Failure(1);
+		pLaser = new CObservedLaser(&World, Start, Direction, Reach, -1, WEAPON_LASER);
+		Allocations = Failure.Attempts();
 	}
-	ASSERT_EQ(Hit, TILE_SOLID);
-	ASSERT_GT(RayAllocations, 0u);
+	ASSERT_EQ(Allocations, 1u);
+	ASSERT_FALSE(pLaser->IsMarkedForDestroy());
+	EXPECT_EQ(pLaser->GetFrom(), Start);
+	const vec2 Contact = pLaser->GetPos();
+	EXPECT_NEAR(Contact.x, 31.99f, 0.001f);
+	EXPECT_FLOAT_EQ(Contact.y, Start.y);
 
-	// 放过实体分配，分别注入射线和反弹查询的首次分配失败。
-	for(const size_t BeforeFailure : {size_t{1}, 1 + RayAllocations})
+	++World.m_GameTick;
 	{
-		SCOPED_TRACE(BeforeFailure);
-		bool Triggered;
-		{
-			CPredictionAllocationFailure Failure(BeforeFailure);
-			new CLaser(&World, Start, Direction, Reach, -1, WEAPON_LASER);
-			Triggered = Failure.Triggered();
-		}
-		ASSERT_TRUE(Triggered);
-		const CEntity *pLaser = CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next();
-		ASSERT_NE(pLaser, nullptr);
-		EXPECT_EQ(pLaser->GetPos(), Start);
-
-		++World.m_GameTick;
-		bool Retried;
-		{
-			CPredictionAllocationFailure Failure;
-			World.Tick();
-			Retried = Failure.Triggered();
-		}
-		EXPECT_FALSE(Retried);
-		ASSERT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
+		CPredictionAllocationFailure Failure;
+		World.Tick();
+		Allocations = Failure.Attempts();
 	}
-
-	const auto *pNextLaser = new CLaser(&World, Start, Direction, Reach, -1, WEAPON_LASER);
-	EXPECT_GT(pNextLaser->GetPos().x, Start.x);
-	EXPECT_LT(pNextLaser->GetPos().x, 32.0f);
+	ASSERT_EQ(Allocations, 0u);
+	ASSERT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), pLaser);
+	EXPECT_EQ(pLaser->GetFrom(), Contact);
+	EXPECT_NEAR(pLaser->GetPos().x, Contact.x - (Reach - distance(Start, Contact)), 0.001f);
+	EXPECT_FLOAT_EQ(pLaser->GetPos().y, Start.y);
+	++World.m_GameTick;
+	World.Tick();
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
 }

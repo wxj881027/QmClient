@@ -37,6 +37,52 @@ TEST(Sdl3InputMapping, NewOrInvalidScancodesCannotTriggerMouseOrJoystickBindings
 	EXPECT_EQ(SdlScancodeToKey(SDL_SCANCODE_COUNT), KEY_UNKNOWN);
 }
 
+TEST(Sdl3InputMapping, MuteTapAndRepeatPublishBothLegacyWindowBindingsInOrder)
+{
+	std::vector<IInput::CEvent> vEvents;
+	bool aCurrent[KEY_LAST]{};
+	bool aFrame[KEY_LAST]{};
+	const int Mute = SdlScancodeToKey(SDL_SCANCODE_MUTE);
+	ASSERT_EQ(Mute, KEY_MUTE);
+	const int aFlags[] = {IInput::FLAG_PRESS, IInput::FLAG_PRESS | IInput::FLAG_REPEAT, IInput::FLAG_RELEASE};
+	for(const int Flags : aFlags)
+	{
+		const auto First = vEvents.size();
+		AppendSdlKeyEvent(vEvents, Mute, Flags, 23, aCurrent, aFrame);
+		ASSERT_EQ(vEvents.size(), First + 2);
+		EXPECT_EQ(vEvents[First].m_Key, KEY_MUTE);
+		EXPECT_EQ(vEvents[First + 1].m_Key, KEY_AUDIOMUTE);
+		for(size_t i = First; i < vEvents.size(); ++i)
+		{
+			EXPECT_EQ(vEvents[i].m_Flags, Flags);
+			EXPECT_EQ(vEvents[i].m_InputCount, 23u);
+			EXPECT_EQ(aCurrent[vEvents[i].m_Key], Flags != IInput::FLAG_RELEASE);
+			EXPECT_TRUE(aFrame[vEvents[i].m_Key]);
+		}
+	}
+}
+
+TEST(Sdl3InputMapping, MediaAndOrdinaryWindowKeysDoNotGenerateExtraMuteEvents)
+{
+	std::vector<IInput::CEvent> vEvents;
+	bool aCurrent[KEY_LAST]{};
+	bool aFrame[KEY_LAST]{};
+	for(const auto Scan : {SDL_SCANCODE_MEDIA_PLAY, SDL_SCANCODE_MEDIA_PLAY_PAUSE, SDL_SCANCODE_A})
+	{
+		const int Key = SdlScancodeToKey(Scan);
+		const auto First = vEvents.size();
+		AppendSdlKeyEvent(vEvents, Key, IInput::FLAG_PRESS, 1, aCurrent, aFrame);
+		AppendSdlKeyEvent(vEvents, Key, IInput::FLAG_RELEASE, 1, aCurrent, aFrame);
+		ASSERT_EQ(vEvents.size(), First + 2);
+		EXPECT_EQ(vEvents[First].m_Key, Key);
+		EXPECT_EQ(vEvents[First + 1].m_Key, Key);
+		EXPECT_FALSE(aCurrent[Key]);
+		EXPECT_TRUE(aFrame[Key]);
+	}
+	EXPECT_FALSE(aFrame[KEY_MUTE]);
+	EXPECT_FALSE(aFrame[KEY_AUDIOMUTE]);
+}
+
 TEST(Sdl3TextInput, LongAsciiCommitPreservesAllTextAndEventMetadata)
 {
 	std::vector<IInput::CEvent> vEvents;

@@ -237,6 +237,7 @@ void CHudEditor::SetActive(bool Active)
 	}
 
 	m_Active = Active;
+	GameClient()->m_QmHudNotifications.SetHudEditorPreview(Active);
 	m_InteractionUiActive = false;
 	Ui()->SetHotItem(nullptr);
 	Ui()->SetActiveItem(nullptr);

@@ -9,6 +9,7 @@
 #include "qm_markdown_broadcast.h"
 #include "qm_markdown_broadcast_payload.h"
 #include "qm_realtime.h"
+#include "qm_realtime_inbox.h"
 #include "qm_realtime_users.h"
 #include "qm_sponsors.h"
 #include "qm_title_badge.h"
@@ -16,6 +17,7 @@
 #include "sponsor_chat_style.h"
 
 #include <base/hash.h>
+#include <base/str.h>
 
 #include <engine/http.h>
 #include <engine/shared/protocol.h>
@@ -23,12 +25,69 @@
 
 #include <game/client/component.h>
 
+#include <algorithm>
+#include <array>
 #include <deque>
 #include <memory>
 #include <mutex>
 
+class CJsonStringWriter;
 class IJob;
 class CQmStatisticsSaveJob;
+
+namespace QmClientPlayers
+{
+	// 名单由玩家目录按不区分大小写的昵称、再按编号排序。同名时仍取编号最小的精确匹配。
+	// 只在本次查询借用快照。首帧、切换连接及名单尚未绑定时直接查实时槽位。
+	template<typename TGame>
+	int FindActiveByName(const TGame &Game, const char *pName)
+	{
+		const auto &Scene = Game.Scene();
+		const auto &ByName = Game.m_Snap.m_apInfoByName;
+		const int Count = Scene.Players().Size();
+		if(Scene.HasRelations() && Scene.Active().Members() == Scene.Players().Members() &&
+			Count > 0 && ByName[Count - 1] != nullptr)
+		{
+			const auto *pEnd = ByName + Count;
+			const auto *pFirst = std::lower_bound(ByName, pEnd, pName, [&](const auto *pInfo, const char *pKey) {
+				return str_comp_nocase(Game.m_aClients[pInfo->m_ClientId].m_aName, pKey) < 0;
+			});
+			for(auto pIt = pFirst; pIt != pEnd; ++pIt)
+			{
+				const int Id = (*pIt)->m_ClientId;
+				const auto &Player = Game.m_aClients[Id];
+				if(str_comp_nocase(Player.m_aName, pName) != 0)
+					break;
+				if(Player.m_Active && str_comp(Player.m_aName, pName) == 0)
+					return Id;
+			}
+			return -1;
+		}
+
+		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+			if(Game.m_aClients[Id].m_Active && str_comp(Game.m_aClients[Id].m_aName, pName) == 0)
+				return Id;
+		return -1;
+	}
+
+	// 解析器已按服务器和服务端时间过滤租约。一次按编号归位，保留每位玩家首条同名记录。
+	template<typename TClients, typename TVisit>
+	void VisitParsedDevelopers(const SQmDeveloperPresenceParseResult &Result, const TClients &aClients, TVisit Visit)
+	{
+		if(Result.m_vPresences.empty())
+			return;
+		std::array<const SQmDeveloperPresence *, MAX_CLIENTS> apById{};
+		for(const auto &Presence : Result.m_vPresences)
+		{
+			const int Id = Presence.m_PlayerId;
+			if(Id >= 0 && Id < MAX_CLIENTS && !apById[Id] && aClients[Id].m_Active && Presence.m_PlayerName == aClients[Id].m_aName)
+				apById[Id] = &Presence;
+		}
+		for(const auto *pPresence : apById)
+			if(pPresence)
+				Visit(*pPresence);
+	}
+}
 
 struct SQmClientLocalModeStats
 {
@@ -89,6 +148,7 @@ class CQmClient : public CComponent
 	void InitTitleAuthentication();
 	void UpdateTitleAuthentication();
 	void ResetTitlePresences();
+	bool HasCurrentTitlePresence(int ClientId) const;
 	void StartTitleRequest(const char *pPath, const char *pBody, std::shared_ptr<IHttpRequest> &pTask);
 
 	std::shared_ptr<IJob> m_pQmClientUsersParseJob = nullptr;
@@ -143,7 +203,8 @@ class CQmClient : public CComponent
 	int64_t m_QmAnonymousConnectedTick = 0;
 	int64_t m_QmAnonymousNextHelloCheck = 0;
 	std::string m_QmAnonymousHelloBody;
-	std::deque<SQmRealtimeMessage> m_QmRealtimeEvents;
+	CQmRealtimeInbox m_RealtimeInbox;
+	CQmRealtimeInbox m_AnonymousInbox;
 	std::deque<SQmRealtimeMessage> m_QmRealtimeEmoticonEvents;
 	std::shared_ptr<const json_value> m_pQmRealtimeUsersPayload;
 	CQmRealtimeUsersState m_QmRealtimeUsersState;
@@ -204,7 +265,9 @@ class CQmClient : public CComponent
 	bool m_QmClientPlaytimeManualRefreshActive = false;
 	bool m_QmClientPlaytimeManualRefreshFailed = false;
 	SQmClientDistributionSnapshot m_QmClientDistribution;
+	bool m_DistributionFromUsersSync = false;
 	std::vector<SQmClientLocalModeStats> m_vQmClientLocalModeStats;
+	bool m_HasAxiomGoresStats = false;
 	std::vector<SQmClientDdnetPlayerStats> m_vQmClientDdnetPlayerStats;
 	std::string m_QmDdnetPrimaryPlayerName;
 	std::string m_QmClientActiveLocalMode;
@@ -254,6 +317,7 @@ class CQmClient : public CComponent
 	void ApplyQmRealtimeTitles(const SQmRealtimeMessage &Message);
 	void ApplyQmRealtimeUsers(const SQmRealtimeMessage &Message);
 	void ApplyQmRealtimeDevelopers(const SQmRealtimeMessage &Message);
+	void WritePresencePlayers(CJsonStringWriter &Writer, bool IncludeVoice) const;
 	std::string BuildQmRealtimePresence(bool Hello) const;
 	bool SendQmRealtimePresence(bool Hello, bool ForceSend);
 	bool RequestQmRealtimeTitleRefresh();
@@ -318,8 +382,8 @@ public:
 	int QmMarkdownBroadcastRevision() const { return m_QmMarkdownBroadcast.Revision(); }
 	bool HasUnreadQmNews() const;
 	void MarkQmNewsRead();
-	void EnqueueQmRealtimeMessage(const char *pData, size_t Size, bool Compressed = false);
-	bool PopQmRealtimeMessage(SQmRealtimeMessage &Message);
+	void ReceiveQmRealtimeMessage(SQmRealtimeMessage &Message);
+	void ReceiveQmAnonymousMessage(SQmRealtimeMessage &Message);
 	bool PopQmRealtimeEmoticon(SQmRealtimeMessage &Message);
 	void SendQmAnonymousEmoticon(int Emoticon, int PlayerId, bool LaunchMode, bool SuperLaunch);
 	int Sizeof() const override { return sizeof(*this); }

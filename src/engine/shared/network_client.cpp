@@ -129,7 +129,10 @@ public:
 };
 #endif
 
-CNetClient::CNetClient() = default;
+CNetClient::CNetClient()
+{
+	m_Connection.Init(nullptr, false);
+}
 
 CNetClient::~CNetClient()
 {
@@ -147,17 +150,18 @@ try
 	auto pStun = std::make_unique<CStun>(pSocket.get());
 
 	Close();
-	m_PacketChunkUnpacker.Reset();
-	m_RecvBuffer = {};
-	m_TokenCache = {};
+	m_PacketChunkUnpacker.BeginPacket() = {};
 
 	m_pSocketOwner = std::move(pSocket);
 	m_Socket = m_pSocketOwner.get();
+	m_RequestedPort = BindAddr.port;
 	m_LowLatency = LowLatency;
 	m_QosStatus = LowLatency ? ENetQosStatus::PENDING : ENetQosStatus::DISABLED;
-	m_pStun = pStun.release();
+	m_pStun = std::move(pStun);
 	m_Connection.Init(m_Socket, false);
 	m_TokenCache.Init(m_Socket);
+	// 由持有套接字的主线程预投递一批接收。服务端和原生 WebSocket 不使用客户端的预读缓冲。
+	net_udp_prime_receive(m_Socket);
 
 	return true;
 }
@@ -166,20 +170,45 @@ catch(const std::bad_alloc &)
 	return false;
 }
 
+bool CNetClient::Rebind(NETADDR BindAddr, bool LowLatency)
+{
+	if(!m_Socket || State() != NETSTATE_OFFLINE)
+		return false;
+
+	if(BindAddr.port != 0 && BindAddr.port == m_RequestedPort)
+	{
+#if defined(CONF_FAMILY_WINDOWS)
+		// 离线时 ResetQos 已发出撤销请求。工作线程在移除 flow 并交还套接字之后
+		// 才发布 DISABLED。若尚未完成，保留原端口，不阻塞主线程或强关共享句柄。
+		ENetQosStatus Status;
+		if(m_pQosWorker && (!m_pQosWorker->Poll(Status) || Status != ENetQosStatus::DISABLED))
+			return false;
+#endif
+		// 同一固定端口无法在旧套接字存活时再次独占绑定。先准备同地址的临时套接字，
+		// 再由 Open 正常撤销旧借用和预投递接收。即使端口被抢占也不会留下空连接。
+		NETADDR Spare = BindAddr;
+		Spare.port = 0;
+		if(!Open(Spare, LowLatency))
+			return false;
+	}
+	return Open(BindAddr, LowLatency);
+}
+
 void CNetClient::Close()
 {
+	m_PacketChunkUnpacker.Reset();
 	if(!m_Socket)
 	{
 		return;
 	}
 	m_QosPeerValidated = false;
 	ResetQos();
-	if(m_pStun)
-	{
-		delete m_pStun;
-		m_pStun = nullptr;
-	}
+	// 上层仍可能查询状态或重复断开。先撤销借用、清空未发分块，再让最后一个持有者回收套接字。
+	m_pStun.reset();
+	m_TokenCache = {};
+	m_Connection.Init(nullptr, false);
 	m_Socket = nullptr;
+	m_RequestedPort = 0;
 	m_pSocketOwner.reset();
 }
 
@@ -308,6 +337,8 @@ void CNetClient::Update()
 
 void CNetClient::Connect(const NETADDR *pAddr, int NumAddrs)
 {
+	if(!m_Socket)
+		return;
 	m_QosPeerValidated = false;
 	ResetQos();
 	m_Connection.Connect(pAddr, NumAddrs);
@@ -315,6 +346,8 @@ void CNetClient::Connect(const NETADDR *pAddr, int NumAddrs)
 
 void CNetClient::Connect7(const NETADDR *pAddr, int NumAddrs)
 {
+	if(!m_Socket)
+		return;
 	m_QosPeerValidated = false;
 	ResetQos();
 	m_Connection.Connect7(pAddr, NumAddrs);
@@ -325,40 +358,57 @@ void CNetClient::ResetErrorString()
 	m_Connection.ResetErrorString();
 }
 
-int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained)
+int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained, int64_t Deadline)
 {
+	CReceiveTurn Turn;
+	const auto Result = ReceiveChunk(pChunk, pResponseToken, Sixup, Turn, Deadline);
 	if(pQueueDrained)
-		*pQueueDrained = false;
-	if(!m_Socket)
-		return 0;
+		*pQueueDrained = Result == EReceive::DRAINED;
+	return Result == EReceive::CHUNK;
+}
 
-	int NumDatagrams = 0;
+CNetClient::EReceive CNetClient::ReceiveChunk(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, CReceiveTurn &Turn, int64_t Deadline)
+{
+	const int Skipped = std::exchange(Turn.m_Skipped, 0);
+	if(!m_Socket)
+		return EReceive::STOPPED;
+
+	int NumDatagrams = Skipped;
 	while(true)
 	{
 		// Unpack next chunk from stored packet if available
 		if(m_PacketChunkUnpacker.UnpackNextChunk(pChunk))
 		{
 			if(m_Connection.State() != CNetConnection::EState::OFFLINE)
-				return 1;
+				return EReceive::CHUNK;
 			m_PacketChunkUnpacker.Reset();
 		}
+		// 连续控制包或重复包不会交给外层计时。只在准备取下一报时看截止时间，
+		// 不拆开已经取得的报文，也不能把本轮让出时间误报成队列已空。
 		if(NumDatagrams >= CNET_MAX_DATAGRAMS_PER_RECV)
-			return 0;
+			return EReceive::STOPPED;
+		if(NumDatagrams > Skipped && Deadline >= 0 && time_get_impl() >= Deadline)
+		{
+			// 让出时间不等于收空。恢复时不重置 64 报限制，也不保留已消费的报文内容。
+			Turn.m_Skipped = NumDatagrams;
+			return EReceive::YIELDED;
+		}
 
-		// TODO: empty the recvinfo
+		// 一个空包或超长包也消耗一份预算。遇到这些包时继续取后面的有效数据，不能将队列误报为空。
 		NETADDR Addr;
 		unsigned char *pData;
-		int Bytes = net_udp_recv(m_Socket, &Addr, &pData);
-
-		// no more packets for now
-		if(Bytes <= 0)
-		{
-			if(pQueueDrained)
-				*pQueueDrained = Bytes == 0 || net_would_block();
-			break;
-		}
+		int Bytes;
+		const auto Result = net_udp_recv_one(m_Socket, Addr, pData, Bytes);
+		if(Result == ENetUdpRead::DRAINED)
+			return EReceive::DRAINED;
+		if(Result == ENetUdpRead::FAILED)
+			return EReceive::STOPPED;
 		++NumDatagrams;
+		if(Result != ENetUdpRead::PACKET)
+			continue;
 
+		// 此处只知道数据报离开接收队列的时间，不推测网卡或系统缓冲内的等待时间。
+		const int64_t ReceivedAt = time_get_impl();
 		if(m_pStun && m_pStun->OnPacket(Addr, pData, Bytes))
 		{
 			continue;
@@ -366,58 +416,50 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 
 		SECURITY_TOKEN Token;
 		bool PacketSixup = Sixup;
-		if(CNetBase::UnpackPacket(pData, Bytes, &m_RecvBuffer, PacketSixup, true, &Token, pResponseToken) == 0)
+		const auto Packet = m_PacketChunkUnpacker.ReadPacket(pData, Bytes, PacketSixup, &Token, pResponseToken);
+		if(!Packet)
+			continue;
+		if(PacketSixup)
+			Addr.type |= NETTYPE_TW7;
+
+		if(Packet->m_Flags & NET_PACKETFLAG_CONNLESS)
 		{
-			if(PacketSixup)
+			Turn.m_ConnlessTiming = {ReceivedAt, PacketSixup ? m_TokenCache.DeferredSentAt(Addr, static_cast<TOKEN>(Token)) : -1};
+			pChunk->m_Flags = NETSENDFLAG_CONNLESS;
+			pChunk->m_ClientId = -1;
+			pChunk->m_Address = Addr;
+			pChunk->m_DataSize = static_cast<int>(Packet->m_Data.size());
+			pChunk->m_pData = Packet->m_Data.data();
+			if(Packet->m_Flags & NET_PACKETFLAG_EXTENDED)
 			{
-				Addr.type |= NETTYPE_TW7;
+				pChunk->m_Flags |= NETSENDFLAG_EXTENDED;
+				mem_copy(pChunk->m_aExtraData, Packet->m_pExtraData, sizeof(pChunk->m_aExtraData));
 			}
-			if(m_RecvBuffer.m_Flags & NET_PACKETFLAG_CONNLESS)
-			{
-				pChunk->m_Flags = NETSENDFLAG_CONNLESS;
-				pChunk->m_ClientId = -1;
-				pChunk->m_Address = Addr;
-				pChunk->m_DataSize = m_RecvBuffer.m_DataSize;
-				pChunk->m_pData = m_RecvBuffer.m_aChunkData;
-				if(m_RecvBuffer.m_Flags & NET_PACKETFLAG_EXTENDED)
-				{
-					pChunk->m_Flags |= NETSENDFLAG_EXTENDED;
-					mem_copy(pChunk->m_aExtraData, m_RecvBuffer.m_aExtraData, sizeof(pChunk->m_aExtraData));
-				}
-				return 1;
-			}
-			else
-			{
-				const bool Control = (m_RecvBuffer.m_Flags & NET_PACKETFLAG_CONTROL) != 0;
-				if(PacketSixup &&
-					Control &&
-					m_RecvBuffer.m_DataSize >= 1 + (int)sizeof(SECURITY_TOKEN) &&
-					m_RecvBuffer.m_aChunkData[0] == protocol7::NET_CTRLMSG_TOKEN)
-				{
-					m_TokenCache.AddToken(&Addr, *pResponseToken);
-				}
-				if(m_Connection.State() != CNetConnection::EState::OFFLINE &&
-					m_Connection.State() != CNetConnection::EState::ERROR &&
-					m_Connection.Feed(&m_RecvBuffer, &Addr, Token, *pResponseToken))
-				{
-					m_QosPeerValidated = true;
-					// 首个有效响应确定服务器地址后再创建仅针对该目标的 QoS flow。
-					TryConfigureQos();
-					if(!Control &&
-						m_RecvBuffer.m_DataSize > 0 &&
-						m_RecvBuffer.m_NumChunks > 0)
-					{
-						m_PacketChunkUnpacker.FeedPacket(Addr, m_RecvBuffer, &m_Connection, 0);
-					}
-				}
-			}
+			return EReceive::CHUNK;
+		}
+
+		if(PacketSixup &&
+			(Packet->m_Flags & NET_PACKETFLAG_CONTROL) &&
+			Packet->m_Data.size() >= 1 + sizeof(SECURITY_TOKEN) &&
+			Packet->m_Data[0] == protocol7::NET_CTRLMSG_TOKEN)
+		{
+			m_TokenCache.AddToken(&Addr, *pResponseToken, static_cast<TOKEN>(Token));
+		}
+		if(m_Connection.State() != CNetConnection::EState::OFFLINE &&
+			m_Connection.State() != CNetConnection::EState::ERROR &&
+			m_PacketChunkUnpacker.AcceptPacket(Addr, m_Connection, 0, Token, *pResponseToken, ReceivedAt))
+		{
+			m_QosPeerValidated = true;
+			// 首个有效响应确定服务器地址后再创建仅针对该目标的 QoS flow。
+			TryConfigureQos();
 		}
 	}
-	return 0;
 }
 
-int CNetClient::Send(CNetChunk *pChunk)
+int CNetClient::Send(CNetChunk *pChunk, int64_t *pSentAt, ENetSubmission Submission)
 {
+	if(pSentAt)
+		*pSentAt = -1;
 	if(!m_Socket)
 		return -1;
 
@@ -425,16 +467,11 @@ int CNetClient::Send(CNetChunk *pChunk)
 
 	if(pChunk->m_Flags & NETSENDFLAG_CONNLESS)
 	{
-		// send connectionless packet
 		if(pChunk->m_Address.type & NETTYPE_TW7)
-		{
-			m_TokenCache.SendPacketConnless(pChunk);
-		}
+			m_TokenCache.SendPacketConnless(pChunk, pSentAt);
 		else
-		{
 			CNetBase::SendPacketConnless(m_Socket, &pChunk->m_Address, pChunk->m_pData, pChunk->m_DataSize,
-				pChunk->m_Flags & NETSENDFLAG_EXTENDED, pChunk->m_aExtraData);
-		}
+				pChunk->m_Flags & NETSENDFLAG_EXTENDED, pChunk->m_aExtraData, pSentAt);
 	}
 	else
 	{
@@ -450,7 +487,7 @@ int CNetClient::Send(CNetChunk *pChunk)
 
 		if(pChunk->m_Flags & NETSENDFLAG_FLUSH)
 		{
-			const int FlushResult = m_Connection.Flush();
+			const int FlushResult = m_Connection.Flush(pSentAt, Submission);
 			if(FlushResult < 0)
 				return FlushResult;
 		}
@@ -469,7 +506,7 @@ int CNetClient::State() const
 
 int CNetClient::Flush()
 {
-	return m_Connection.Flush();
+	return m_Socket ? m_Connection.Flush() : -1;
 }
 
 bool CNetClient::GotProblems(int64_t MaxLatency) const

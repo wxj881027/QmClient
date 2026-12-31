@@ -166,6 +166,15 @@ public:
 	bool HasQuadBuffering() override { return m_Capabilities.m_QuadBuffering; }
 	bool HasTextBuffering() override { return m_Capabilities.m_TextBuffering; }
 	bool HasQuadContainerBuffering() override { return m_Capabilities.m_QuadContainerBuffering; }
+	unsigned MaterialGridVectors() const override { return m_Capabilities.m_MaterialGridVectors; }
+	unsigned MaterialTextureSlots() const override { return m_Capabilities.m_MaterialTextureSlots; }
+	unsigned SpriteTextureSlots() const override { return m_Capabilities.m_SpriteTextureSlots; }
+	bool HasColoredSprites() const override { return m_Capabilities.m_ColoredSprites; }
+	bool HasTextOutlines() const override { return m_Capabilities.m_TextOutlines; }
+	bool HasMaskTextures() const override { return m_Capabilities.m_MaskTextures; }
+	bool HasSolidStream() const override { return m_Capabilities.m_SolidStream; }
+	bool HasTextStream() const override { return m_Capabilities.m_TextStream; }
+	unsigned TextGridVectors() const override { return m_Capabilities.m_TextGridVectors; }
 	bool HasRenderTargets() override { return m_Capabilities.m_RenderTargets; }
 	bool HasRenderTargetGaussianBlur() override { return m_Capabilities.m_RenderTargetGaussianBlur; }
 	bool HasBackbufferCapture() override { return m_Capabilities.m_BackbufferCapture; }

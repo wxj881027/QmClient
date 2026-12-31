@@ -11,6 +11,8 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <new>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -126,6 +128,19 @@ template<typename T>
 constexpr std::array<T, 4> QmEntityFreeformOrder(const std::array<T, 4> &aPerimeter)
 {
 	return {aPerimeter[0], aPerimeter[1], aPerimeter[3], aPerimeter[2]};
+}
+
+// 纯色三角扇的周界按绘制顺序传入，闭合时末点重复首点。自由四边形按
+// 0,1,3 和 0,3,2 拆分；只有明确按三角形提交时，才把两段放进同一项。
+template<typename F>
+void QmForEachEntityFanItem(vec2 Center, std::span<const vec2> Arc, bool PairTriangles, F &&Emit)
+{
+	for(size_t First = 0; First + 1 < Arc.size();)
+	{
+		const size_t End = First + (PairTriangles && First + 2 < Arc.size() ? 2 : 1);
+		Emit(Center, Arc[First], Arc[End], Arc[First + 1]);
+		First = End;
+	}
 }
 
 struct SQmEntityMotion
@@ -565,46 +580,188 @@ inline bool QmEntityCanJoinHorizontalRun(unsigned Neighbors)
 	return (Neighbors & Horizontal) == Horizontal;
 }
 
-class CQmEntitySurfaceEdges
+class CQmEntityCellBlocks
 {
-	std::vector<ivec2> m_vCells;
+	// 按行记录非空的 32 格区段。连续填充与边缘共用索引，枚举次序仍是从上到下、从左到右。
+	struct SBlock
+	{
+		int m_X;
+		int m_Y;
+		uint32_t m_Cells;
+	};
+	std::vector<SBlock> m_vBlocks;
 	bool m_Valid = false;
 
-public:
-	void Clear()
+protected:
+	// 构建时每个坐标只写入一次，按行、列升序追加。
+	size_t AddCell(int X, int Y)
 	{
-		m_vCells.clear();
-		m_Valid = false;
+		const int BlockX = X & ~31;
+		if(m_vBlocks.empty() || m_vBlocks.back().m_Y != Y || m_vBlocks.back().m_X != BlockX)
+			m_vBlocks.push_back({BlockX, Y, 0});
+		m_vBlocks.back().m_Cells |= uint32_t{1} << (X & 31);
+		return m_vBlocks.size() - 1;
 	}
-
-	void Add(int X, int Y, SQmEntityCellTopology Topology)
-	{
-		if(Topology.Neighbors() != QM_ENTITY_INTERIOR_NEIGHBORS || Topology.OwnedFillets() != 0 || Topology.MaterialSeams() != 0)
-			m_vCells.emplace_back(X, Y);
-	}
-
-	void Finish() { m_Valid = true; }
 
 	template<typename F>
-	void ForEach(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
+	void ForEachCell(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
 	{
+		if(StartX >= EndX || StartY >= EndY)
+			return;
 		if(!m_Valid)
 		{
 			for(int Y = StartY; Y < EndY; ++Y)
 				for(int X = StartX; X < EndX; ++X)
-					Visit(X, Y);
+					Visit(X, Y, SIZE_MAX, 0);
 			return;
 		}
-		auto Cell = std::lower_bound(m_vCells.begin(), m_vCells.end(), StartY, [](ivec2 Position, int Row) { return Position.y < Row; });
-		while(Cell != m_vCells.end() && Cell->y < EndY)
+		const int Left = StartX & ~31;
+		const int Right = (EndX - 1) & ~31;
+		const uint32_t LeftMask = ~uint32_t{0} << (StartX & 31);
+		const uint32_t RightMask = ~uint32_t{0} >> (31 - ((EndX - 1) & 31));
+		const auto Seek = [&](auto Begin, int Row) {
+			return std::lower_bound(Begin, m_vBlocks.end(), Row, [Left](const SBlock &Block, int Y) {
+				return Block.m_Y < Y || (Block.m_Y == Y && Block.m_X < Left);
+			});
+		};
+		auto Block = Seek(m_vBlocks.begin(), StartY);
+		while(Block != m_vBlocks.end() && Block->m_Y < EndY)
 		{
-			const int Row = Cell->y;
-			const auto RowEnd = std::partition_point(Cell, m_vCells.end(), [Row](ivec2 Position) { return Position.y == Row; });
-			Cell = std::lower_bound(Cell, RowEnd, StartX, [](ivec2 Position, int Column) { return Position.x < Column; });
-			for(; Cell != RowEnd && Cell->x < EndX; ++Cell)
-				Visit(Cell->x, Cell->y);
-			Cell = RowEnd;
+			if(Block->m_X < Left || Block->m_X > Right)
+			{
+				Block = Seek(Block + 1, Block->m_Y + (Block->m_X > Right));
+				continue;
+			}
+			uint32_t Cells = Block->m_Cells;
+			int Offset = 0;
+			if(Block->m_X == Left)
+			{
+				// 切掉左端的格子后，仍按整段的原始顺序访问对应的紧凑数据。
+				Offset = std::popcount(Cells & ~LeftMask);
+				Cells &= LeftMask;
+			}
+			if(Block->m_X == Right)
+				Cells &= RightMask;
+			const size_t BlockIndex = Block - m_vBlocks.begin();
+			for(; Cells; Cells &= Cells - 1)
+				Visit(Block->m_X + std::countr_zero(Cells), Block->m_Y, BlockIndex, Offset++);
+			++Block;
 		}
+	}
+
+public:
+	void Clear()
+	{
+		m_vBlocks.clear();
+		m_Valid = false;
+	}
+
+	void Finish() { m_Valid = true; }
+};
+
+class CQmEntityCellSet : public CQmEntityCellBlocks
+{
+public:
+	void Add(int X, int Y) { AddCell(X, Y); }
+
+	template<typename F>
+	void ForEach(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
+	{
+		ForEachCell(StartX, StartY, EndX, EndY, [&](int X, int Y, size_t, int) { Visit(X, Y); });
+	}
+};
+
+class CQmEntitySurfaceEdges
+{
+	// 描边需要全部边缘，GPU 填充后只需处理凹角与接缝。额外索引按实际非空块增长，
+	// 极密地图或内存紧张时直接复用完整边缘，调用方仍检查每格拓扑。
+	CQmEntityCellSet m_Edges;
+	std::optional<CQmEntityCellSet> m_Patches{std::in_place};
+	size_t m_PatchCount = 0;
+
+public:
+	void Clear()
+	{
+		m_Edges.Clear();
+		if(m_Patches)
+			m_Patches->Clear();
+		else
+			m_Patches.emplace();
+		m_PatchCount = 0;
+	}
+
+	void Add(int X, int Y, SQmEntityCellTopology Topology)
+	{
+		const bool Patch = Topology.OwnedFillets() != 0 || Topology.MaterialSeams() != 0;
+		if(Topology.Neighbors() != QM_ENTITY_INTERIOR_NEIGHBORS || Patch)
+			m_Edges.Add(X, Y);
+		if(!Patch || !m_Patches)
+			return;
+		constexpr size_t MaxPatchCells = 16 * 1024;
+		if(++m_PatchCount > MaxPatchCells)
+		{
+			m_Patches.reset();
+			return;
+		}
+		try
+		{
+			m_Patches->Add(X, Y);
+		}
+		catch(const std::bad_alloc &)
+		{
+			m_Patches.reset();
+		}
+	}
+
+	void Finish()
+	{
+		m_Edges.Finish();
+		if(m_Patches)
+			m_Patches->Finish();
+	}
+
+	const CQmEntityCellSet &PatchCandidates() const { return m_Patches ? *m_Patches : m_Edges; }
+
+	template<typename F>
+	void ForEach(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
+	{
+		m_Edges.ForEach(StartX, StartY, EndX, EndY, Visit);
+	}
+};
+
+// 一个非空区段保留一个连续起点，拓扑只随实际传送点数量增长，不按地图面积分配。
+class CQmEntityTeleCells : private CQmEntityCellBlocks
+{
+	std::vector<size_t> m_vStarts;
+	std::vector<uint16_t> m_vTopology;
+
+public:
+	using CQmEntityCellBlocks::Finish;
+
+	void Clear()
+	{
+		CQmEntityCellBlocks::Clear();
+		m_vStarts.clear();
+		m_vTopology.clear();
+	}
+
+	void Add(int X, int Y, SQmEntityCellTopology Topology)
+	{
+		const size_t Block = AddCell(X, Y);
+		if(Block == m_vStarts.size())
+			m_vStarts.push_back(m_vTopology.size());
+		m_vTopology.push_back(static_cast<uint16_t>(Topology.Packed()));
+	}
+
+	template<typename F>
+	void ForEach(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
+	{
+		ForEachCell(StartX, StartY, EndX, EndY, [&](int X, int Y, size_t Block, int Offset) {
+			std::optional<SQmEntityCellTopology> Topology;
+			if(Block != SIZE_MAX)
+				Topology.emplace(m_vTopology[m_vStarts[Block] + Offset]);
+			Visit(X, Y, Topology);
+		});
 	}
 };
 
@@ -635,8 +792,8 @@ public:
 		*this = {};
 	}
 
-	template<typename F>
-	static bool ScanRow(std::span<const int> Grid, std::span<const uint32_t> Surface, int StartX, int EndX, F &&Visit)
+	template<typename T, typename F>
+	static bool ScanRow(std::span<T> Grid, std::span<const uint32_t> Surface, int StartX, int EndX, F &&Visit)
 	{
 		for(int X = StartX; X < EndX;)
 		{
@@ -662,7 +819,8 @@ public:
 		BuildSliced(Width, Height, Grid, Surface).Finish();
 	}
 
-	CMapLoadTask BuildSliced(int Width, int Height, std::span<const int> Grid, std::span<const uint32_t> Surface)
+	template<typename T>
+	CMapLoadTask BuildSliced(int Width, int Height, std::span<T> Grid, std::span<const uint32_t> Surface)
 	{
 		Clear();
 		if(Width <= 0 || Height <= 0 || Grid.size() / Width != static_cast<size_t>(Height) ||

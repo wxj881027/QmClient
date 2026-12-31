@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+
 namespace
 {
 	struct SAllocationState
@@ -40,6 +42,63 @@ namespace
 		}
 	};
 	using CTestPool = CTextureSlotPool<CFailingAllocator<STextureSlot>>;
+}
+
+TEST(TextureCoverage, NonzeroAlphaAndSamplingMarginAreIndependentOfColorChannels)
+{
+	for(const size_t Stride : {1u, 2u, 4u})
+	{
+		std::array<uint8_t, 4 * 16 * 16> aPixels{};
+		auto Pixels = std::span(aPixels).first(Stride * 16 * 16);
+		for(size_t i = 0; i < Pixels.size(); ++i)
+			Pixels[i] = i % Stride == Stride - 1 ? 0 : 255;
+		EXPECT_TRUE(STextureCoverage::Inspect(Pixels, 16, 16, Stride, false).m_Empty);
+		Pixels[(3 * 16 + 4) * Stride + Stride - 1] = 1;
+		Pixels[(9 * 16 + 10) * Stride + Stride - 1] = 255;
+		const auto Coverage = STextureCoverage::Inspect(Pixels, 16, 16, Stride, true);
+		EXPECT_FALSE(Coverage.m_Empty);
+		EXPECT_EQ(Coverage.m_Width, 16);
+		EXPECT_EQ(Coverage.m_Height, 16);
+		EXPECT_EQ(Coverage.m_Left, 2);
+		EXPECT_EQ(Coverage.m_Top, 1);
+		EXPECT_EQ(Coverage.m_Right, 3);
+		EXPECT_EQ(Coverage.m_Bottom, 4);
+		EXPECT_EQ(STextureCoverage::Inspect(Pixels, 16, 16, Stride, false).m_Width, 0);
+	}
+}
+
+TEST(TextureCoverage, MissingOrUnsupportedPixelsCannotHideGeometry)
+{
+	const uint8_t aDark[4]{};
+	EXPECT_FALSE(STextureCoverage::Inspect({}, 0, 1, 4, true).m_Empty);
+	EXPECT_FALSE(STextureCoverage::Inspect(aDark, 2, 1, 4, true).m_Empty);
+	EXPECT_FALSE(STextureCoverage::Inspect(std::span(aDark).first(3), 1, 1, 3, true).m_Empty);
+	EXPECT_FALSE(STextureCoverage::Inspect(aDark, STextureCoverage::MAX_DIMENSION + 1, 1, 1, true).m_Empty);
+}
+
+TEST(TextureSlotPool, TransparencyCanNeverOutliveItsTexture)
+{
+	CTextureSlotPool<> Pool;
+	ASSERT_TRUE(Pool.Reset(1));
+	const int Slot = Pool.Allocate();
+	ASSERT_GE(Slot, 0);
+	const auto Generation = Pool.Generation(Slot);
+	const uint8_t aEmpty[4]{};
+	const auto Empty = STextureCoverage::Inspect(aEmpty, 1, 1, 4, false);
+	Pool.SetCoverage(Slot, Empty);
+	EXPECT_TRUE(Pool.Coverage(Slot).m_Empty);
+	ASSERT_GE(Pool.Allocate(), 0);
+	EXPECT_TRUE(Pool.Coverage(Slot).m_Empty);
+	Pool.Release(Slot, Generation);
+	EXPECT_FALSE(Pool.Coverage(Slot).m_Empty);
+	ASSERT_EQ(Pool.Allocate(), Slot);
+	EXPECT_FALSE(Pool.Coverage(Slot).m_Empty);
+	Pool.SetCoverage(Slot, Empty);
+	ASSERT_TRUE(Pool.Reset(1));
+	ASSERT_EQ(Pool.Allocate(), Slot);
+	EXPECT_FALSE(Pool.Coverage(Slot).m_Empty);
+	EXPECT_FALSE(Pool.Coverage(-1).m_Empty);
+	EXPECT_FALSE(Pool.Coverage(1).m_Empty);
 }
 
 TEST(TextureSlotPool, GrowthKeepsExistingHandlesAllocated)

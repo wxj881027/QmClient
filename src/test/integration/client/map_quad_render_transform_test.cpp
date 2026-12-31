@@ -36,6 +36,51 @@ namespace
 		}
 	};
 
+	class CQuadBatchGraphics : public CQuadTransformGraphics
+	{
+		float m_U = 0.0f;
+		std::array<ColorRGBA, 4> m_aColors{};
+
+	public:
+		struct SDraw
+		{
+			CFreeformItem m_Item;
+			float m_U;
+			std::array<ColorRGBA, 4> m_aColors;
+		};
+
+		float m_Left = 0.0f;
+		int m_Batches = 0;
+		std::vector<SDraw> m_vDraws;
+		void GetScreen(float *pX0, float *pY0, float *pX1, float *pY1) const override
+		{
+			*pX0 = m_Left;
+			*pY0 = 0;
+			*pX1 = m_Left + 1920;
+			*pY1 = 1080;
+		}
+		void QuadsSetSubsetFree(float U, float, float, float, float, float, float, float, int) override { m_U = U; }
+		void SetColor4(ColorRGBA TL, ColorRGBA TR, ColorRGBA BL, ColorRGBA BR) override { m_aColors = {TL, TR, BL, BR}; }
+		void QuadsDrawFreeform(const CFreeformItem *pItems, int Num) override
+		{
+			++m_Batches;
+			for(int i = 0; i < Num; ++i)
+				m_vDraws.push_back({pItems[i], m_U, m_aColors});
+		}
+	};
+
+	CQuad MakeImmediateQuad(int X, int Y, int Width, int Height)
+	{
+		CQuad Quad{};
+		Quad.m_aPoints[0] = {i2fx(X), i2fx(Y)};
+		Quad.m_aPoints[1] = {i2fx(X + Width), i2fx(Y)};
+		Quad.m_aPoints[2] = {i2fx(X), i2fx(Y + Height)};
+		Quad.m_aPoints[3] = {i2fx(X + Width), i2fx(Y + Height)};
+		for(auto &Color : Quad.m_aColors)
+			Color = CColor(64, 128, 255, 128);
+		return Quad;
+	}
+
 	enum class EChangingOffset
 	{
 		COLOR,
@@ -166,4 +211,86 @@ TEST(MapQuadRenderTransformIntegration, ImmediateRotationSkipsNonFiniteEnvelopeR
 	Renderer.ForceRenderQuads(&Quad, 1, &Envelope, 1.0f);
 
 	EXPECT_FALSE(Graphics.m_ImmediateQuad.has_value());
+}
+
+TEST(MapQuadRenderTransformIntegration, ConsecutiveQuadsPreserveSubsetCornerColorsAndEnvelopeAlpha)
+{
+	class COpacityEnvelope final : public IEnvelopeEval
+	{
+	public:
+		void EnvelopeEval(int Offset, int Index, ColorRGBA &Result, size_t Channels) const override
+		{
+			if(Channels == 4 && Index == 1)
+				Result.a = 0.25f;
+		}
+	};
+	CQuadBatchGraphics Graphics;
+	CRenderMap Renderer;
+	Renderer.Init(&Graphics, nullptr);
+	COpacityEnvelope Envelope;
+	std::array<CQuad, 70> aQuads;
+	for(int i = 0; i < static_cast<int>(aQuads.size()); ++i)
+	{
+		CQuad &Quad = aQuads[i];
+		Quad = MakeImmediateQuad(i * 5, 10, 12, 12);
+		if(i >= 67)
+			Quad.m_aTexcoords[0].x = i2fx(1);
+		if(i >= 68)
+			Quad.m_aColors[3].r = 255;
+		if(i == 69)
+			Quad.m_ColorEnv = 1;
+	}
+	Renderer.ForceRenderQuads(aQuads.data(), static_cast<int>(aQuads.size()), &Envelope, 0.5f);
+	ASSERT_EQ(Graphics.m_vDraws.size(), aQuads.size());
+	EXPECT_LT(Graphics.m_Batches, 10);
+	for(size_t i = 0; i < aQuads.size(); ++i)
+	{
+		const auto &Draw = Graphics.m_vDraws[i];
+		EXPECT_FLOAT_EQ(Draw.m_Item.m_X0, i * 5.0f);
+		EXPECT_FLOAT_EQ(Draw.m_U, i >= 67 ? 1.0f : 0.0f);
+		EXPECT_FLOAT_EQ(Draw.m_aColors[2].r, i >= 68 ? 1.0f : 64.0f / 255.0f);
+		EXPECT_FLOAT_EQ(Draw.m_aColors[3].r, 64.0f / 255.0f);
+		EXPECT_FLOAT_EQ(Draw.m_aColors[0].a, i == 69 ? 16.0f / 255.0f : 64.0f / 255.0f);
+	}
+}
+
+TEST(MapQuadRenderTransformIntegration, VisibilityUsesCurrentScreenAndTransformedCornersWithoutSkippingEnvelopeSamples)
+{
+	class CMovingEnvelope final : public IEnvelopeEval
+	{
+	public:
+		mutable std::vector<int> m_vRequests;
+		void EnvelopeEval(int Offset, int Index, ColorRGBA &Result, size_t Channels) const override
+		{
+			m_vRequests.push_back(Offset);
+			if(Channels == 3)
+				Result.r = static_cast<float>(Offset);
+		}
+	};
+	CQuadBatchGraphics Graphics;
+	CRenderMap Renderer;
+	Renderer.Init(&Graphics, nullptr);
+	CMovingEnvelope Envelope;
+	std::array<CQuad, 4> aQuads = {
+		MakeImmediateQuad(5000, 10, 10, 10),
+		MakeImmediateQuad(5200, 50, 10, 10),
+		MakeImmediateQuad(0, 80, 10, 10),
+		MakeImmediateQuad(-20, -20, 1960, 1120)};
+	aQuads[0].m_PosEnvOffset = -4990;
+	aQuads[2].m_PosEnvOffset = 7000;
+	auto Draw = [&] {
+		Graphics.m_vDraws.clear();
+		Envelope.m_vRequests.clear();
+		Renderer.ForceRenderQuads(aQuads.data(), static_cast<int>(aQuads.size()), &Envelope, 1.0f);
+		EXPECT_EQ(Envelope.m_vRequests, (std::vector<int>{0, -4990, 0, 0, 0, 7000, 0, 0}));
+	};
+	Draw();
+	ASSERT_EQ(Graphics.m_vDraws.size(), 2U);
+	EXPECT_FLOAT_EQ(Graphics.m_vDraws[0].m_Item.m_X0, 10.0f);
+	// 四个顶点全在视口外，但整个视口都被覆盖。
+	EXPECT_FLOAT_EQ(Graphics.m_vDraws[1].m_Item.m_X0, -20.0f);
+	Graphics.m_Left = 5000;
+	Draw();
+	ASSERT_EQ(Graphics.m_vDraws.size(), 1U);
+	EXPECT_FLOAT_EQ(Graphics.m_vDraws.front().m_Item.m_X0, 5200.0f);
 }

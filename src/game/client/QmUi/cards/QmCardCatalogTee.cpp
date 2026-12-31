@@ -53,6 +53,7 @@
 #include <game/client/qm_icon.h>
 #include <game/client/qm_icon_label.h>
 #include <game/client/skin.h>
+#include <game/client/skin_transition.h>
 #include <game/client/ui.h>
 #include <game/client/ui_listbox.h>
 #include <game/client/ui_scrollregion.h>
@@ -193,50 +194,24 @@ namespace
 	{
 		char m_aSkinName[MAX_SKIN_LENGTH] = {};
 		CTeeRenderInfo m_LastInfo;
-		CTeeRenderInfo m_PreviousInfo;
-		std::optional<std::chrono::nanoseconds> m_StartTime;
+		CSkinBlend m_Blend;
 
 		void Update(const char *pSkinName, const CTeeRenderInfo &Info, std::chrono::nanoseconds Now)
 		{
+			m_Blend.Expire(Now, ConfigLimits::QmSkinChangeTransitionMs.m_Max);
 			const bool Changed = str_comp(m_aSkinName, pSkinName) != 0 || SkinPreviewColorsChanged(m_LastInfo, Info);
 			if(!g_Config.m_QmSkinChangeTransition || g_Config.m_QmSkinChangeTransitionMs <= 0 || !Info.Valid())
-			{
-				m_PreviousInfo.Reset();
-				m_StartTime.reset();
-			}
+				m_Blend.Cancel();
 			else if(Changed && m_LastInfo.Valid())
-			{
-				m_PreviousInfo = m_LastInfo;
-				m_StartTime = Now;
-			}
+				m_Blend.Start(m_LastInfo, Now);
 
 			str_copy(m_aSkinName, pSkinName);
 			m_LastInfo = Info;
 		}
 
-		float Progress(std::chrono::nanoseconds Now) const
+		SSkinBlendSample Sample(std::chrono::nanoseconds Now) const
 		{
-			if(!m_StartTime.has_value())
-			{
-				return 1.0f;
-			}
-
-			const float ElapsedSeconds = std::chrono::duration<float>(Now - m_StartTime.value()).count();
-			if(!g_Config.m_QmSkinChangeTransition)
-			{
-				return 1.0f;
-			}
-			return ResolveSkinChangeTransitionProgress(ElapsedSeconds, g_Config.m_QmSkinChangeTransitionMs);
-		}
-
-		const CTeeRenderInfo *PreviousInfo(std::chrono::nanoseconds Now) const
-		{
-			if(!g_Config.m_QmSkinChangeTransition || g_Config.m_QmSkinChangeTransitionMs <= 0 || !m_StartTime.has_value() || Progress(Now) >= 1.0f || !m_PreviousInfo.Valid())
-			{
-				return nullptr;
-			}
-
-			return &m_PreviousInfo;
+			return m_Blend.Sample(Now, g_Config.m_QmSkinChangeTransition ? g_Config.m_QmSkinChangeTransitionMs : 0);
 		}
 	};
 
@@ -301,6 +276,7 @@ namespace
 		ESettingsSkinBackgroundRequestBlockReason m_LastRequestBudgetBlockReason = ESettingsSkinBackgroundRequestBlockReason::NONE;
 		bool m_BackgroundRequestScanComplete = false;
 		uint64_t m_BackgroundRequestScanRevision = std::numeric_limits<uint64_t>::max();
+		EQmTeeSkinCollection m_BackgroundRequestCollection = EQmTeeSkinCollection::ALL;
 		uint64_t m_FullListSettledRevision = std::numeric_limits<uint64_t>::max();
 		int m_FullListSettledCount = 0;
 		uint64_t m_SelectedIndexRevision = std::numeric_limits<uint64_t>::max();
@@ -308,6 +284,16 @@ namespace
 		SQmRecentTeeSkin m_SelectedAppearance;
 		int m_SelectedIndex = -1;
 		SSettingsPreviewSkinTransitionState m_ListPaletteTransition;
+
+		void SyncBackgroundScan(uint64_t Revision, EQmTeeSkinCollection Collection)
+		{
+			if(m_BackgroundRequestScanRevision == Revision && m_BackgroundRequestCollection == Collection)
+				return;
+			m_BackgroundRequestScanComplete = false;
+			m_BackgroundRequestScanRevision = Revision;
+			m_BackgroundRequestCollection = Collection;
+			m_BackgroundRequestCursor = 0;
+		}
 	};
 
 	STeeSettingsPageState gs_TeeSettingsPageState;
@@ -478,8 +464,7 @@ namespace
 void CMenus::ClearSettingsTeePreviewCache()
 {
 	gs_TeeSkinCollection.m_Cache.Invalidate();
-	if(m_TeeDrownTarget.IsValid())
-		Graphics()->DestroyRenderTarget(&m_TeeDrownTarget);
+	m_TeeDrownTarget.Release(Graphics());
 	for(auto &HitBox : m_aTeeDrownHitBoxes)
 		HitBox = {};
 	m_TeeDrownClickedSample = -1;
@@ -765,17 +750,11 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 	// 不能再用 ceil(Rect/PixelSize)，否则贴回宽度与目标像素数差 1 时整张预览被重采样并在滚动时抖动。
 	const int Width = std::clamp((int)std::lround(Geometry.m_W / PixelSize), 1, 4096);
 	const int Height = std::clamp((int)std::lround(Geometry.m_H / PixelSize), 1, 2160);
-	if(Graphics()->IsRenderTargetSupported() && (!m_TeeDrownTarget.IsValid() || Width != m_TeeDrownTargetWidth || Height != m_TeeDrownTargetHeight))
-	{
-		if(m_TeeDrownTarget.IsValid())
-			Graphics()->DestroyRenderTarget(&m_TeeDrownTarget);
-		m_TeeDrownTargetWidth = Width;
-		m_TeeDrownTargetHeight = Height;
-		m_TeeDrownTarget = Graphics()->CreateRenderTarget(Width, Height);
-	}
+	const auto Target = Graphics()->IsRenderTargetSupported() ? m_TeeDrownTarget.Ensure(*Graphics(), ivec2(Width, Height)) : IGraphics::CRenderTargetHandle{};
 	// 背景由公共预览组件负责（含背景模糊和统一圆角），渲染目标只提交场景图层，
 	// 透明处直接透出公共底板；滚动时不会在墙体与背景之间露出断层。
-	const bool Offscreen = Graphics()->BeginRenderTarget(m_TeeDrownTarget, ui_token::color::COLOR_TRANSPARENT);
+	material::CFilterPass PreviewPass(*Graphics(), Target, ui_token::color::COLOR_TRANSPARENT);
+	const bool Offscreen = PreviewPass.Active();
 	if(Offscreen)
 		Graphics()->MapScreen(Geometry.m_X, Geometry.m_Y, Geometry.m_X + Geometry.m_W, Geometry.m_Y + Geometry.m_H);
 
@@ -982,11 +961,8 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 			GameClient()->m_Players.RenderFrozenKatanaPreview(TeePos, Direction, TeeInfo.m_Size, 1.0f);
 		}
 		const CAnimState *pIdle = CAnimState::GetIdle();
-		const bool WasLocalTee = RenderTools()->m_LocalTeeRender;
-		RenderTools()->m_LocalTeeRender = SampleIndex == 0;
-		RenderTools()->RenderTee(pIdle, &TeeInfo, Emote, Direction, TeePos, 1.0f,
+		RenderTools()->RenderTee(pIdle, STeeDrawInfo(TeeInfo, SampleIndex == 0), Emote, Direction, TeePos, 1.0f,
 			Deform.m_BodyScale, Deform.m_FeetScale, Deform.m_BodyAngle, Deform.m_FeetAngle);
-		RenderTools()->m_LocalTeeRender = WasLocalTee;
 		if(Frozen)
 		{
 			const float TeeScale = TeeInfo.m_Size / 64.0f;
@@ -1029,7 +1005,8 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 		Ui()->ClipDisable();
 		return;
 	}
-	Graphics()->EndRenderTarget();
+	if(!PreviewPass.End())
+		return;
 	// 与预览底板共用同一份像素对齐几何，贴回尺寸与目标像素数严格 1:1。
 	IGraphics::SRenderTargetDrawParams Draw;
 	Draw.m_X = Geometry.m_X;
@@ -1044,7 +1021,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 	Draw.m_CornerSmoothing = QmEffectiveCornerSmoothing();
 	Draw.m_CornerCurve = static_cast<float>(g_Config.m_QmUiCornerCurve);
 	Draw.m_CornerSeam = QmEffectiveCapsuleSeam();
-	Graphics()->DrawRenderTarget(m_TeeDrownTarget, Draw);
+	Graphics()->DrawRenderTarget(Target, Draw);
 }
 
 void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetrics &TeeMetrics)
@@ -1124,16 +1101,15 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 		Hue.m_SpeedDegreesPerSecond = g_Config.m_QmCycleTeeHueSpeed;
 		Hue.m_TimeSeconds = Now.count() / 1000000000.0;
 		Hue.m_SixupIndex = 0;
-		CTeeRenderInfo Current = OwnInfo;
+		CTeeRenderInfo &Current = OwnInfo;
 		QmApplyTeeHueCycle(Current, Hue);
-		CTeeRenderInfo Previous;
-		const CTeeRenderInfo *pPrevious = Transition.PreviousInfo(Now);
-		if(pPrevious != nullptr)
+		const auto Blend = Transition.Sample(Now);
+		std::optional<CTeeRenderInfo> Previous;
+		if(Blend.m_pPrevious)
 		{
-			Previous = *pPrevious;
-			Previous.m_Size = Current.m_Size;
-			QmApplyTeeHueCycle(Previous, Hue);
-			pPrevious = &Previous;
+			Previous.emplace(*Blend.m_pPrevious);
+			Previous->m_Size = Current.m_Size;
+			QmApplyTeeHueCycle(*Previous, Hue);
 		}
 		vec2 Offset;
 		CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &Current, Offset);
@@ -1148,15 +1124,15 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 			Current.m_BloodColor.a *= TeeAlphaScale;
 			Current.m_ColorBody.a *= TeeAlphaScale;
 			Current.m_ColorFeet.a *= TeeAlphaScale;
-			if(pPrevious != nullptr)
+			if(Previous)
 			{
-				Previous.m_Size *= TeeScale;
-				Previous.m_BloodColor.a *= TeeAlphaScale;
-				Previous.m_ColorBody.a *= TeeAlphaScale;
-				Previous.m_ColorFeet.a *= TeeAlphaScale;
+				Previous->m_Size *= TeeScale;
+				Previous->m_BloodColor.a *= TeeAlphaScale;
+				Previous->m_ColorBody.a *= TeeAlphaScale;
+				Previous->m_ColorFeet.a *= TeeAlphaScale;
 			}
 			Ui()->ClipEnable(&TeeRect);
-			RenderTools()->RenderTeeWithSkinChangeTransition(CAnimState::GetIdle(), pPrevious, &Current, Emote, Direction, Position, Transition.Progress(Now));
+			RenderTools()->RenderTeeWithSkinChangeTransition(CAnimState::GetIdle(), Previous ? &*Previous : nullptr, &Current, Emote, Direction, Position, Blend.m_Progress);
 			Ui()->ClipDisable();
 		}
 		const CSkins::CSkinContainer *pContainer = GameClient()->m_Skins.FindContainerOrNullptrUnprefixed(pPreviewSkin);
@@ -1528,7 +1504,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	TeeBudgetInput.m_PostScrollRecoveryFrames = s_SkinListPostScrollRecoveryFrames;
 	TeeBudgetInput.m_BackgroundBacklog = (int)vSkinList.size();
 	TeeBudgetInput.m_WindowActive = true;
-	const SSettingsAdaptiveBudgetOutput TeeSettingsFrameBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsText, "tee", TeeBudgetInput);
+	const SSettingsAdaptiveBudgetOutput TeeSettingsFrameBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsTee, "tee", TeeBudgetInput);
 	int VisibleVisualReadyCount = 0;
 	int VisibleSourceSettledCount = 0;
 	int VisibleBackgroundRequestedCount = 0;
@@ -1586,13 +1562,17 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	const auto SwapFirst = [PinnedIndex](int Index) { return SettingsTeeSkinSwapFirst(Index, PinnedIndex); };
 	const int OldSelected = SwapFirst(gs_TeeSettingsPageState.m_SelectedIndex);
 	const uint64_t MaterializedRevision = SkinList.MaterializedRevision();
-	const bool NeedFullListSettledScan = NeedFullListSourceState && gs_TeeSettingsPageState.m_FullListSettledRevision != MaterializedRevision;
+	const bool NeedFullListSettledScan = NeedFullListSourceState &&
+					     (NeedSelectedIndexScan || gs_TeeSettingsPageState.m_FullListSettledRevision != MaterializedRevision);
 	if(NeedFullListSettledScan)
 	{
 		TotalSourceSettledCount = 0;
-		for(const CSkins::CSkinListEntry &SkinListEntry : vSkinList)
+		// 未绑定的目录行一定还没加载，无需在每次滚动新增可见项时遍历整张列表。
+		const int ScanCount = AllSkinsCollection ? SkinList.MaterializedCount() : static_cast<int>(vSkinList.size());
+		for(int i = 0; i < ScanCount; ++i)
 		{
-			const CSkins::CSkinContainer *pSkinContainer = SkinListEntry.SkinContainer();
+			const int Index = AllSkinsCollection ? SkinList.BoundRows()[i] : i;
+			const CSkins::CSkinContainer *pSkinContainer = vSkinList[Index].SkinContainer();
 			if(pSkinContainer == nullptr)
 				continue;
 			++PrescanItemsScanned;
@@ -1659,6 +1639,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		Palette.ApplyColors(*pUseCustomColor != 0, *pColorBody, *pColorFeet);
 		PaletteTransition.Update("default", Palette, PaletteNow);
 	}
+	const auto PaletteBlend = PaletteTransition.Sample(PaletteNow);
 	if(InteractiveReflow)
 		gs_TeeSkinListState.BeginReflow(Ui()->PopupSourceFrame(), GameClient()->UiRuntimeV2()->FrameDt(), TeeSkinListItemsPerRow, gs_TeeSkinCollection.m_Collection, ReflowEnabled);
 	const float ColumnWidth = s_ListBox.ClipRect().w / TeeSkinListItemsPerRow;
@@ -1863,7 +1844,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			TeeClip.Margin(3.0f, &TeeClip);
 			const vec2 TeeRenderPos = vec2(TeeClip.x + TeeClip.w / 2.0f + PreviewCenterOffsetX, TeeClip.y + TeeClip.h / 2.0f + OffsetToMid.y);
 			std::optional<CTeeRenderInfo> Previous;
-			const CTeeRenderInfo *pPreviousPalette = EntryColorKey.has_value() ? nullptr : PaletteTransition.PreviousInfo(PaletteNow);
+			const CTeeRenderInfo *pPreviousPalette = EntryColorKey.has_value() ? nullptr : PaletteBlend.m_pPrevious;
 			if(pPreviousPalette != nullptr)
 			{
 				Previous = Info;
@@ -1872,7 +1853,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 				Previous->m_ColorFeet = pPreviousPalette->m_ColorFeet;
 			}
 			Ui()->ClipEnable(&TeeClip);
-			RenderTools()->RenderTeeWithSkinChangeTransition(CAnimState::GetIdle(), Previous ? &*Previous : nullptr, &Info, *pEmote, vec2(1.0f, 0.0f), TeeRenderPos, PaletteTransition.Progress(PaletteNow));
+			RenderTools()->RenderTeeWithSkinChangeTransition(CAnimState::GetIdle(), Previous ? &*Previous : nullptr, &Info, *pEmote, vec2(1.0f, 0.0f), TeeRenderPos, PaletteBlend.m_Progress);
 			Ui()->ClipDisable();
 		}
 		else if(!EntryVisualReady)
@@ -2124,12 +2105,8 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	int BackgroundScanSkippedVisible = 0;
 	const char *pBackgroundScanBlockReason = "none";
 	const auto BackgroundScanStartTime = time_get_nanoseconds();
-	if(gs_TeeSettingsPageState.m_BackgroundRequestScanRevision != ListRevision)
-	{
-		gs_TeeSettingsPageState.m_BackgroundRequestScanComplete = false;
-		gs_TeeSettingsPageState.m_BackgroundRequestScanRevision = ListRevision;
-		s_BackgroundRequestCursor = 0;
-	}
+	gs_TeeSettingsPageState.SyncBackgroundScan(ListRevision, gs_TeeSkinCollection.m_Collection);
+	const size_t BackgroundCount = AllSkinsCollection ? SkinList.ResidentRows().size() : vSkinList.size();
 	if(!VisibleSourceSettled)
 	{
 		pBackgroundScanBlockReason = "visible_source_unsettled";
@@ -2148,9 +2125,10 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	}
 	if(g_Config.m_QmSettingsPrewarm != 0 && VisibleSourceSettled && BackgroundRequestBudget > 0 && !vSkinList.empty() && !gs_TeeSettingsPageState.m_BackgroundRequestScanComplete)
 	{
-		for(; s_BackgroundRequestCursor < vSkinList.size() && BackgroundScanItemsScanned < (int)TEE_BACKGROUND_SCAN_LIMIT && BackgroundRequestsIssued < BackgroundRequestBudget;)
+		for(; s_BackgroundRequestCursor < BackgroundCount && BackgroundScanItemsScanned < (int)TEE_BACKGROUND_SCAN_LIMIT && BackgroundRequestsIssued < BackgroundRequestBudget;)
 		{
-			const size_t BackgroundIndex = s_BackgroundRequestCursor++;
+			const size_t Position = s_BackgroundRequestCursor++;
+			const size_t BackgroundIndex = AllSkinsCollection ? static_cast<size_t>(SkinList.ResidentRows()[Position]) : Position;
 			++BackgroundScanItemsScanned;
 			if(std::binary_search(vVisibleSkinIndices.begin(), vVisibleSkinIndices.end(), (size_t)SwapFirst((int)BackgroundIndex)))
 			{
@@ -2159,16 +2137,15 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			}
 
 			const CSkins::CSkinContainer *pBackgroundContainer = vSkinList[BackgroundIndex].SkinContainer();
-			const SSettingsSkinListEntry *pBackgroundPlannedEntry = AllSkinsCollection ? SkinList.PlannedEntry((int)BackgroundIndex) : nullptr;
-			if(pBackgroundContainer == nullptr && pBackgroundPlannedEntry != nullptr)
-				pBackgroundContainer = GameClient()->m_Skins.FindContainerOrNullptrUnprefixed(pBackgroundPlannedEntry->m_Name.c_str(), false);
+			if(pBackgroundContainer == nullptr && AllSkinsCollection)
+				pBackgroundContainer = GameClient()->m_Skins.ExistingSkinListContainer((int)BackgroundIndex);
 			if(pBackgroundContainer == nullptr || pBackgroundContainer->IsCatalogOnly() || pBackgroundContainer->State() != CSkins::CSkinContainer::EState::UNLOADED)
 				continue;
 
 			const_cast<CSkins::CSkinContainer *>(pBackgroundContainer)->RequestLoad(ESettingsResourcePriority::BACKGROUND);
 			++BackgroundRequestsIssued;
 		}
-		if(s_BackgroundRequestCursor >= vSkinList.size())
+		if(s_BackgroundRequestCursor >= BackgroundCount)
 		{
 			gs_TeeSettingsPageState.m_BackgroundRequestScanComplete = true;
 			pBackgroundScanBlockReason = "scan_complete";
@@ -2630,7 +2607,7 @@ void CMenus::AdvanceSettingsTeeSkinListOffscreen()
 	BudgetInput.m_PostScrollRecoveryFrames = PostScrollRecoveryFrames;
 	BudgetInput.m_BackgroundBacklog = (int)vSkinList.size();
 	BudgetInput.m_WindowActive = true;
-	BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsText, "tee", BudgetInput);
+	BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::SettingsTee, "tee", BudgetInput);
 
 	constexpr int OffscreenVisibleWindow = 12;
 	int VisibleReady = 0;
@@ -2641,6 +2618,8 @@ void CMenus::AdvanceSettingsTeeSkinListOffscreen()
 	int VisibleValid = 0;
 	for(int i = VisibleTotal - 1; i >= 0; --i)
 	{
+		if(AllSkinsCollection)
+			GameClient()->m_Skins.MaterializeSkinListEntry(i);
 		CSkins::CSkinListEntry &Entry = vSkinList[i];
 		const CSkins::CSkinContainer *pContainer = Entry.SkinContainer();
 		if(pContainer == nullptr)
@@ -2676,32 +2655,25 @@ void CMenus::AdvanceSettingsTeeSkinListOffscreen()
 	gs_TeeSettingsPageState.m_LastRequestBudgetActual = BackgroundBudget;
 	gs_TeeSettingsPageState.m_LastRequestBudgetBlockReason = BackgroundBudgetDecision.m_BlockReason;
 	size_t &BackgroundCursor = gs_TeeSettingsPageState.m_BackgroundRequestCursor;
-	if(gs_TeeSettingsPageState.m_BackgroundRequestScanRevision != ListRevision)
-	{
-		gs_TeeSettingsPageState.m_BackgroundRequestScanComplete = false;
-		gs_TeeSettingsPageState.m_BackgroundRequestScanRevision = ListRevision;
-		BackgroundCursor = 0;
-	}
+	gs_TeeSettingsPageState.SyncBackgroundScan(ListRevision, gs_TeeSkinCollection.m_Collection);
+	const size_t BackgroundCount = AllSkinsCollection ? SkinList.ResidentRows().size() : vSkinList.size();
 	if(g_Config.m_QmSettingsPrewarm != 0 && m_SettingsHighPrioritySettled && !vSkinList.empty() && !gs_TeeSettingsPageState.m_BackgroundRequestScanComplete)
 	{
-		for(size_t Attempts = 0; Attempts < TEE_BACKGROUND_SCAN_LIMIT && BackgroundCursor < vSkinList.size() && BackgroundBudget > 0; ++Attempts)
+		for(size_t Attempts = 0; Attempts < TEE_BACKGROUND_SCAN_LIMIT && BackgroundCursor < BackgroundCount && BackgroundBudget > 0; ++Attempts)
 		{
-			const size_t Index = BackgroundCursor++;
+			const size_t Position = BackgroundCursor++;
+			const size_t Index = AllSkinsCollection ? static_cast<size_t>(SkinList.ResidentRows()[Position]) : Position;
 			if((int)Index < VisibleTotal)
 				continue;
 			const CSkins::CSkinContainer *pContainer = vSkinList[Index].SkinContainer();
 			if(pContainer == nullptr && AllSkinsCollection)
-			{
-				const SSettingsSkinListEntry *pPlannedEntry = SkinList.PlannedEntry((int)Index);
-				if(pPlannedEntry != nullptr)
-					pContainer = GameClient()->m_Skins.FindContainerOrNullptrUnprefixed(pPlannedEntry->m_Name.c_str(), false);
-			}
+				pContainer = GameClient()->m_Skins.ExistingSkinListContainer((int)Index);
 			if(pContainer == nullptr || pContainer->IsCatalogOnly() || pContainer->State() != CSkins::CSkinContainer::EState::UNLOADED)
 				continue;
 			const_cast<CSkins::CSkinContainer *>(pContainer)->RequestLoad(ESettingsResourcePriority::BACKGROUND);
 			--BackgroundBudget;
 		}
-		if(BackgroundCursor >= vSkinList.size())
+		if(BackgroundCursor >= BackgroundCount)
 			gs_TeeSettingsPageState.m_BackgroundRequestScanComplete = true;
 	}
 

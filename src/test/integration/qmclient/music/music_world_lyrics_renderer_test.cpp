@@ -53,11 +53,14 @@ namespace
 		bool m_RecordGlyphUploads = false;
 		std::vector<SGlyphUpload> m_vGlyphUploads;
 
-		bool UpdateTextTexture(CTextureHandle Texture, int X, int Y, size_t Width, size_t Height, uint8_t *pData, bool Moved) override
+		bool UpdateTextTexture(CTextureHandle Texture, CTextTextureUpload Upload) override
 		{
 			if(m_RecordGlyphUploads)
-				m_vGlyphUploads.push_back({Width, Height, {pData, pData + Width * Height}});
-			return CRealUiTestGraphics::UpdateTextTexture(Texture, X, Y, Width, Height, pData, Moved);
+				Upload.View().Visit([&](const auto &Region, const uint8_t *pData) {
+					m_vGlyphUploads.push_back({static_cast<size_t>(Region.m_Width), static_cast<size_t>(Region.m_Height), {pData, pData + Region.Size()}});
+					return true;
+				});
+			return CRealUiTestGraphics::UpdateTextTexture(Texture, std::move(Upload));
 		}
 
 		CScreenRect m_LegacyDrawScreen{0, 0, 0, 0};
@@ -601,14 +604,18 @@ TEST_F(MusicWorldLyricsRenderer, FeatheredRevealSubmitsNoTextOrOutlineAtZeroAndR
 	Draw(EWorldLyricStyle::REVEAL);
 	ExpectCallerState();
 	EXPECT_TRUE(Device().m_vTextSubmissions.empty());
-	ASSERT_EQ(Device().m_Containers.size(), 1u);
-	const int Container = Device().m_Containers.begin()->first;
-	const int Deletes = Device().m_ContainerDeleteCalls;
+	// 完成排版后仍不可见的文字不应触发显存分配。
+	EXPECT_TRUE(m_Renderer.HasRows());
+	EXPECT_TRUE(Device().m_Containers.empty());
+	EXPECT_TRUE(Device().m_Buffers.empty());
 
 	Source.m_PositionMs = 1700;
 	m_State.Update(true, 1, Source, 0, vec2(40, 80), 0.1);
 	Draw(EWorldLyricStyle::REVEAL);
 	ASSERT_FALSE(Device().m_vTextSubmissions.empty());
+	ASSERT_EQ(Device().m_Containers.size(), 1u);
+	const int Container = Device().m_Containers.begin()->first;
+	const int Deletes = Device().m_ContainerDeleteCalls;
 	Device().m_vTextSubmissions.clear();
 	Source.m_PositionMs = 3000;
 	m_State.Update(true, 1, Source, 0, vec2(40, 80), 0.2);

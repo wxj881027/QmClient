@@ -3475,6 +3475,38 @@ turkish = "Hızlı giriş"
 polish = "Szybkie wejście"
 
 [[message]]
+key = "QPI (Qm Precision Input)"
+[message.translations]
+simplified_chinese = "QPI 精准输入"
+traditional_chinese = "QPI 精準輸入"
+japanese = "QPI 精密入力"
+korean = "QPI 정밀 입력"
+russian = "QPI (точный ввод)"
+german = "QPI (präzise Eingabe)"
+spanish = "QPI (entrada precisa)"
+french = "QPI (saisie précise)"
+brazilian_portuguese = "QPI (entrada precisa)"
+portuguese = "QPI (entrada precisa)"
+turkish = "QPI (hassas giriş)"
+polish = "QPI (precyzyjne sterowanie)"
+
+[[message]]
+key = "During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount."
+[message.translations]
+simplified_chinese = "联网并开启预测时，保留短按操作，让钩子和相关玩家的动作同步。QPI 会自动调整画面提前量，忽略快速输入的预测量设置。"
+traditional_chinese = "連線並開啟預測時，保留短按操作，讓鉤子和相關玩家的動作同步。QPI 會自動調整畫面提前量，忽略快速輸入的預測量設定。"
+japanese = "オンラインで予測が有効な場合、短い入力を保持し、フックと他のプレイヤーの動きを同期します。QPI は表示の先行量を自動調整し、高速入力の設定値は使いません。"
+korean = "온라인에서 예측을 사용하면 짧은 입력을 유지하고 갈고리와 다른 티의 움직임을 동기화합니다. QPI는 빠른 입력의 설정값을 무시하고 화면 예측량을 자동으로 조절합니다."
+russian = "В сетевой игре с предсказанием сохраняет короткие нажатия и синхронизирует крюк с другими игроками. QPI автоматически настраивает опережение картинки и игнорирует величину быстрого ввода."
+german = "Im Onlinespiel mit Vorhersage bleiben kurze Tastendrücke erhalten und der Haken wird mit anderen Tees synchronisiert. QPI regelt den Bildvorlauf automatisch und ignoriert den Wert der Schnelleingabe."
+spanish = "Al jugar en línea con predicción, conserva los toques breves y sincroniza el gancho con otros tees. QPI ajusta automáticamente el adelanto visual e ignora el valor de entrada rápida."
+french = "En ligne avec la prédiction activée, conserve les appuis brefs et synchronise le grappin avec les autres tees. QPI ajuste automatiquement l’avance visuelle et ignore la valeur de saisie rapide."
+brazilian_portuguese = "Ao jogar online com previsão, mantém os toques curtos e sincroniza o gancho com os outros tees. O QPI ajusta o avanço visual automaticamente e ignora o valor da entrada rápida."
+portuguese = "Ao jogar online com previsão, mantém os toques curtos e sincroniza o gancho com os outros tees. O QPI ajusta o avanço visual automaticamente e ignora o valor da entrada rápida."
+turkish = "Çevrimiçi oyunda tahmin açıkken kısa dokunuşları korur ve kancayı diğer oyuncularla eşitler. QPI görsel öngörü süresini otomatik ayarlar ve hızlı giriş değerini yok sayar."
+polish = "W grze online z predykcją zachowuje krótkie naciśnięcia i synchronizuje hak z innymi graczami. QPI automatycznie ustala wyprzedzenie obrazu i pomija wartość szybkiego sterowania."
+
+[[message]]
 key = "Fast input (reduce visual latency)"
 [message.translations]
 simplified_chinese = "快速输入（降低视觉延迟）"
