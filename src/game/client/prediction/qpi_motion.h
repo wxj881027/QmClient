@@ -8,6 +8,7 @@
 #include <game/collision.h>
 #include <game/gamecore.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -21,6 +22,7 @@ public:
 	{
 		const CCollision *m_pCollision;
 		float m_Gravity;
+		bool m_GoresAirBrake = false;
 	};
 
 private:
@@ -109,6 +111,36 @@ private:
 		return Supported(Next.m_From.m_X) && Supported(m_Last.m_To.m_X) && Supported(Next.m_To.m_X);
 	}
 
+	// Gores 自由落体时，左右键只会改变横向终点。只在同拍出现真实刹车时检查
+	// 两段扫过的并集。冰面、墙、脚底探针与调参层等有任何交集都服从原始预测。
+	bool ClearAirBrake(const SSegment &Next, SFloor Floor) const
+	{
+		if(!Floor.m_GoresAirBrake || !Floor.m_pCollision || Floor.m_pCollision->QmAxiomQuadCollisionEnabled() ||
+			m_Last.m_To.m_Y != Next.m_To.m_Y || m_Last.m_To.m_VelY != Next.m_To.m_VelY)
+			return false;
+
+		constexpr int Half = static_cast<int>(CCharacterCore::PhysicalSize() / 2);
+		const int64_t Left = int64_t(std::min({Next.m_From.m_X, Next.m_To.m_X, m_Last.m_To.m_X})) - Half;
+		const int64_t Right = int64_t(std::max({Next.m_From.m_X, Next.m_To.m_X, m_Last.m_To.m_X})) + Half;
+		const int64_t Top = int64_t(std::min(Next.m_From.m_Y, Next.m_To.m_Y)) - Half;
+		const int64_t Bottom = int64_t(std::max(Next.m_From.m_Y, Next.m_To.m_Y)) + Half + 5;
+		const auto &Collision = *Floor.m_pCollision;
+		const int Width = Collision.GetWidth();
+		const int Height = Collision.GetHeight();
+		if(Left < 0 || Top < 0 || Right / 32 >= Width || Bottom / 32 >= Height || int64_t(Width) * Height > std::numeric_limits<int>::max())
+			return false;
+		for(int64_t Y = Top / 32; Y <= Bottom / 32; ++Y)
+		{
+			for(int64_t X = Left / 32; X <= Right / 32; ++X)
+			{
+				const int Index = static_cast<int>(Y * Width + X);
+				if(Collision.GetTileIndex(Index) || Collision.GetFrontTileIndex(Index) || Collision.TileExists(Index))
+					return false;
+			}
+		}
+		return true;
+	}
+
 public:
 	void Reset()
 	{
@@ -121,11 +153,16 @@ public:
 
 	void Publish(int Tick, int Owner, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To, SFloor Floor = {})
 	{
-		// 只允许未改变高度的自由移动。撞墙、传送、钩子和换向后已实际倒退的角色直接服从物理。
 		const int64_t Step = int64_t(To.m_X) - From.m_X;
-		if(From.m_Y != To.m_Y || From.m_VelY < 0 || To.m_VelY < 0 ||
-			From.m_VelY > VELOCITY_SCALE / 2 || To.m_VelY > VELOCITY_SCALE / 2 ||
-			From.m_HookState != HOOK_IDLE || To.m_HookState != HOOK_IDLE ||
+		const int64_t Vertical = int64_t(To.m_Y) - From.m_Y;
+		// 空中必须与原重力及端点速度逐位吻合。只有发布新预测时检查，不在渲染帧探图。
+		const bool FreeVertical = Vertical != 0 ?
+						  Floor.m_GoresAirBrake && Floor.m_pCollision && Floor.m_Gravity > 0.f && Floor.m_Gravity <= 1.f &&
+							  absolute(Vertical) < int64_t(CCharacterCore::PhysicalSize()) &&
+							  int64_t(To.m_VelY) - From.m_VelY == round_to_int(Floor.m_Gravity * VELOCITY_SCALE) &&
+							  absolute(Vertical * VELOCITY_SCALE - To.m_VelY) <= VELOCITY_SCALE / 2 :
+						  From.m_VelY >= 0 && To.m_VelY >= 0 && From.m_VelY <= VELOCITY_SCALE / 2 && To.m_VelY <= VELOCITY_SCALE / 2;
+		if(!FreeVertical || From.m_HookState != HOOK_IDLE || To.m_HookState != HOOK_IDLE ||
 			From.m_Jumped != To.m_Jumped || absolute(Step) >= int64_t(CCharacterCore::PhysicalSize()) ||
 			absolute(Step * VELOCITY_SCALE - To.m_VelX) > VELOCITY_SCALE / 2)
 		{
@@ -154,7 +191,8 @@ public:
 			const int Direction = Before > 0 ? 1 : -1;
 			const bool Braking = m_LastIntra >= 0.0f && m_Last.m_To.m_Direction != Next.m_To.m_Direction &&
 					     (m_Brake.Active() || m_Last.m_To.m_Direction == Direction) && Next.m_To.m_Direction != Direction &&
-					     Step * Direction > 0 && absolute(Step) < absolute(Before) && OnSameFloor(Next, Floor);
+					     Step * Direction > 0 && absolute(Step) < absolute(Before) &&
+					     (Vertical != 0 ? ClearAirBrake(Next, Floor) : (m_Last.m_To.m_Y == From.m_Y && OnSameFloor(Next, Floor)));
 			m_Brake = Braking ? SBrake{m_LastIntra, m_LastX} : SBrake{};
 			m_RunningStep = Braking ? static_cast<int>(Before) : 0;
 		}

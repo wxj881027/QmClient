@@ -6333,7 +6333,8 @@ void CGameClient::OnPredict()
 		const bool CanSlide = pRegular && !pRegular->IsPredictedDead() && pRegular->m_FreezeTime == 0 &&
 				      pPreview && !pPreview->IsPredictedDead() && pPreview->m_PrevPos == pRegular->Core()->m_Pos &&
 				      !pPreview->Core()->MoveRestrictions() && !pPreview->Core()->m_Colliding;
-		const CQpiMotion::SFloor Floor{&m_Collision, CanSlide ? float(pPreview->Core()->m_Tuning.m_Gravity) : 0.0f};
+		const CQpiMotion::SFloor Floor{&m_Collision, CanSlide ? float(pPreview->Core()->m_Tuning.m_Gravity) : 0.0f,
+			CanSlide && m_QmGores.IsGoresGameMode()};
 		// 只给能自由移动的两名本地角色保留接续点。受限、冻结、传送或换区时用实际坐标。
 		const auto Free = [](const CCharacter *pPlayer) {
 			if(!pPlayer || pPlayer->IsPredictedDead() || pPlayer->m_FreezeTime)

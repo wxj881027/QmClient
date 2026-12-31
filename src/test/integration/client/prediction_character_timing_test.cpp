@@ -421,6 +421,106 @@ TEST_F(PredictionTilePath, SameTickBrakeStaysContinuousWhenGravityRemainderHitsT
 	}
 }
 
+TEST_F(PredictionTilePath, GoresAirReversalKeepsOnlyTheDrawnXAndArrivesAtThePhysicalEndpoint)
+{
+	Initialize();
+	constexpr int Origin = 160;
+	for(int Sign : {-1, 1})
+	{
+		for(float Vertical : {-3.5f, 3.5f})
+		{
+			SCOPED_TRACE(Sign);
+			SCOPED_TRACE(Vertical);
+			CQpiFrame Frame;
+			const auto Publish = [&](int Direction, CNetObj_CharacterCore &Physical) {
+				CRun S(m_Collision, Origin, Origin, Origin);
+				auto *pCharacter = S.m_pCharacter;
+				S.m_World.TuningList()->m_Gravity = CTuningParams::DEFAULT.m_Gravity;
+				pCharacter->SetRawVelocity(vec2(Sign * 5.f, Vertical));
+				const auto Start = pCharacter->GetCore();
+				CNetObj_PlayerInput Input{};
+				Input.m_Direction = Direction;
+				Input.m_TargetX = Sign;
+				pCharacter->OnPredictedInput(&Input);
+				pCharacter->Tick();
+				pCharacter->TickDeferred();
+				const auto &End = *pCharacter->Core();
+				End.Write(&Physical);
+				ASSERT_NE(Physical.m_Y, Origin);
+				Frame.Begin();
+				Frame.Track(0, -1, -1, -1, -1, -1);
+				Frame.Publish(100, 0, false, [&](int, auto &Out) {
+					Out.m_Core = Physical;
+					Out.m_Weapon = pCharacter->GetActiveWeapon();
+					Out.m_Effects = SSceneCharacterEffects::Capture(End); }, &Start, 0, {&m_Collision, End.m_Tuning.m_Gravity, true});
+			};
+			CNetObj_CharacterCore Run{}, Reversed{};
+			Publish(Sign, Run);
+			const float Last = mix(float(Origin), float(Run.m_X), 0.5f);
+			EXPECT_FLOAT_EQ(Frame.LocalX(0.5f, Last), Last);
+			Publish(-Sign, Reversed);
+			ASSERT_LT((Reversed.m_X - Origin) * Sign, (Run.m_X - Origin) * Sign);
+			ASSERT_EQ(Reversed.m_Y, Run.m_Y);
+			ASSERT_EQ(Reversed.m_VelY, Run.m_VelY);
+			const auto Raw = [&](float Intra) { return mix(float(Origin), float(Reversed.m_X), Intra); };
+			EXPECT_FLOAT_EQ(Frame.LocalX(0.5f, Raw(0.5f)), Last);
+			auto Dense = Frame;
+			for(int i = 51; i < 75; ++i)
+				Dense.LocalX(i / 100.f, Raw(i / 100.f));
+			const float Middle = Frame.LocalX(0.75f, Raw(0.75f));
+			EXPECT_FLOAT_EQ(Middle, mix(Last, float(Reversed.m_X), 0.5f));
+			EXPECT_FLOAT_EQ(Dense.LocalX(0.75f, Raw(0.75f)), Middle);
+			EXPECT_FLOAT_EQ(Frame.LocalX(1.f, Raw(1.f)), Reversed.m_X);
+			const auto *pTarget = Frame.Select(0, false).Linked();
+			ASSERT_NE(pTarget, nullptr);
+			EXPECT_EQ(pTarget->m_Core.m_X, Reversed.m_X);
+			EXPECT_EQ(pTarget->m_Core.m_VelX, Reversed.m_VelX);
+			EXPECT_EQ(pTarget->m_Core.m_Y, Reversed.m_Y);
+			EXPECT_EQ(pTarget->m_Core.m_VelY, Reversed.m_VelY);
+		}
+	}
+}
+
+TEST_F(PredictionTilePath, AirBrakeRejectsTileContactModeChangesAndVerticalCorrections)
+{
+	// 起点在第三列，原终点右侧会进入第四列。改向后即使已经避开也不能沿用旧轨迹。
+	m_Map.SetGameTile(4, 2, TILE_SOLID);
+	m_Map.m_aFront[4 * 16 + 4].m_Index = TILE_FREEZE;
+	m_Map.m_aTele[6 * 16 + 4] = {1, TILE_TELEIN};
+	m_Map.m_aSpeedup[8 * 16 + 4].m_Force = 10;
+	Initialize();
+	const auto Reversal = [&](int X, int Row, bool Enabled, int Correction) {
+		CNetObj_CharacterCore From{};
+		From.m_X = X;
+		From.m_Y = Row * 32 + 16;
+		From.m_VelX = 5 * 256;
+		From.m_VelY = 3 * 256 + 128;
+		From.m_HookedPlayer = -1;
+		auto Run = From;
+		Run.m_X += 5;
+		Run.m_Y += 4;
+		Run.m_VelY += 128;
+		Run.m_Direction = 1;
+		auto Stop = Run;
+		Stop.m_X -= 2;
+		Stop.m_VelX = 3 * 256;
+		Stop.m_VelY += Correction;
+		Stop.m_Direction = -1;
+		CQpiMotion Motion;
+		Motion.Publish(100, 0, From, Run, {&m_Collision, 0.5f, true});
+		Motion.Sample(0.5f, X + 2.5f);
+		Motion.Publish(100, 0, From, Stop, {&m_Collision, 0.5f, Enabled});
+		return Motion.Sample(0.5f, X + 1.5f);
+	};
+	constexpr int X = 109;
+	EXPECT_FLOAT_EQ(Reversal(X, 11, true, 0), X + 2.5f);
+	EXPECT_FLOAT_EQ(Reversal(X, 11, false, 0), X + 1.5f);
+	EXPECT_FLOAT_EQ(Reversal(X, 11, true, 1), X + 1.5f);
+	EXPECT_FLOAT_EQ(Reversal(12, 11, true, 0), 13.5f);
+	for(int Row : {2, 4, 6, 8})
+		EXPECT_FLOAT_EQ(Reversal(X, Row, true, 0), X + 1.5f);
+}
+
 TEST_F(PredictionTilePath, OnlyActualFloorContactAndMatchingGravityCanExtendABrake)
 {
 	m_Map.SetGameTile(3, 4, TILE_NOHOOK);
