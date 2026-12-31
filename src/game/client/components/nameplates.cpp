@@ -993,7 +993,7 @@ class CNamePlatePartIdentity final : public CNamePlatePartText
 	static constexpr bool CLAN = Part == ENameplatePart::CLAN;
 	static constexpr size_t CAPACITY = CLAN ? std::max<size_t>(MAX_CLAN_LENGTH, protocol7::MAX_CLAN_ARRAY_SIZE) :
 						  std::max<size_t>(MAX_NAME_LENGTH, protocol7::MAX_NAME_ARRAY_SIZE);
-	char m_aText[CAPACITY] = "";
+	char m_aText[CAPACITY]{};
 	float m_FontSize = -INFINITY;
 	SQmNameplateGradient m_Gradient;
 

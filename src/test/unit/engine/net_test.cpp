@@ -449,8 +449,9 @@ TEST_F(CClientReceiveQueues, ClosingAConnectingClientDetachesAllSocketUsersBefor
 
 TEST_F(CClientReceiveQueues, EachAddressFamilyKeepsItsOwnInOrderStream)
 {
+	constexpr int Families = NETTYPE_IPV4 | NETTYPE_IPV6;
 	NETADDR Bind{};
-	Bind.type = NETTYPE_IPV4 | NETTYPE_IPV6;
+	Bind.type = Families;
 	TSocket Sender(net_udp_create(Bind), net_udp_close);
 	TSocket Receiver(nullptr, net_udp_close);
 	for(int i = 0; i < 25 && !Receiver; ++i)
@@ -460,7 +461,7 @@ TEST_F(CClientReceiveQueues, EachAddressFamilyKeepsItsOwnInOrderStream)
 	}
 	ASSERT_NE(Sender, nullptr);
 	ASSERT_NE(Receiver, nullptr);
-	if(net_socket_type(Sender.get()) != Bind.type || net_socket_type(Receiver.get()) != Bind.type)
+	if(net_socket_type(Sender.get()) != Families || net_socket_type(Receiver.get()) != Families)
 		GTEST_SKIP() << "IPv6 loopback is unavailable";
 #if defined(CONF_FAMILY_WINDOWS)
 	ASSERT_TRUE(net_udp_prime_receive(Receiver.get()));

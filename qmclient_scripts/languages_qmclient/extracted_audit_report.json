@@ -1,7 +1,7 @@
 {
   "summary": {
     "must_i18n": 12334,
-    "business_data": 15586,
+    "business_data": 15585,
     "test_only": 11159,
     "needs_review": 6206,
     "violation": 0
@@ -52789,399 +52789,399 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1314,
+      "line": 1312,
       "text": "Game paused",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1331,
+      "line": 1329,
       "text": "Sudden Death",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1613,
+      "line": 1611,
       "text": "Warmup",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1630,
+      "line": 1628,
       "text": "Warmup",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1715,
+      "line": 1713,
       "text": "Dummy mini view",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1725,
+      "line": 1723,
       "text": "HUD editor preview",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1729,
+      "line": 1727,
       "text": "Connect dummy to enable",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1734,
+      "line": 1732,
       "text": "Waiting for snapshot",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1856,
+      "line": 1854,
       "text": "Graphics backend does not support dummy mini view",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1903,
+      "line": 1901,
       "text": "Dummy mini view rendering unavailable",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2501,
+      "line": 2499,
       "text": "Connection Problems…",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2517,
+      "line": 2515,
       "text": "Please balance teams!",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5426,
+      "line": 5424,
       "text": "Key Sticking: ?",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5428,
+      "line": 5426,
       "text": "Key Sticking: On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5430,
+      "line": 5428,
       "text": "Key Sticking: Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5432,
+      "line": 5430,
       "text": "Key Sticking: Reset Self",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5438,
+      "line": 5436,
       "text": "Normal",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5440,
+      "line": 5438,
       "text": "DF",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5442,
+      "line": 5440,
       "text": "HDF",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5444,
+      "line": 5442,
       "text": "Custom",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5446,
+      "line": 5444,
       "text": "PF",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5447,
+      "line": 5445,
       "text": "Hammer: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5453,
+      "line": 5451,
       "text": "Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5453,
+      "line": 5451,
       "text": "On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5454,
+      "line": 5452,
       "text": "Dummy Control: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5460,
+      "line": 5458,
       "text": "Off",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5460,
+      "line": 5458,
       "text": "On",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5462,
+      "line": 5460,
       "text": "Dummy copy: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5661,
+      "line": 5659,
       "text": "Position:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5700,
+      "line": 5698,
       "text": "Speed:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5736,
+      "line": 5734,
       "text": "Angle:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5771,
+      "line": 5769,
       "text": "Alive: %.1fs/%.1fs",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5778,
+      "line": 5776,
       "text": "Rescue/Freeze: %d/%d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5787,
+      "line": 5785,
       "text": "Hooking L/R: %.0f%%/%.0f%%",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5800,
+      "line": 5798,
       "text": "Map Progress: %.1f%%",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5802,
+      "line": 5800,
       "text": "Map Progress: --",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6010,
+      "line": 6008,
       "text": "Multi-View",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6012,
+      "line": 6010,
       "text": "Free-View",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6017,
+      "line": 6015,
       "text": "Following %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6022,
+      "line": 6020,
       "text": "Multi-View",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6031,
+      "line": 6029,
       "text": "Following %d: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6033,
+      "line": 6031,
       "text": "Following %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6037,
+      "line": 6035,
       "text": "Free-View",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6039,
+      "line": 6037,
       "text": "AUTO",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6741,
+      "line": 6739,
       "text": "Drown deaths",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6767,
+      "line": 6765,
       "text": "Teammate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6772,
+      "line": 6770,
       "text": "More teammates...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6938,
+      "line": 6936,
       "text": "Ahead",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6939,
+      "line": 6937,
       "text": "Behind",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7116,
+      "line": 7114,
       "text": "Server best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7135,
+      "line": 7133,
       "text": "Personal best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7150,
+      "line": 7148,
       "text": "Personal best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7184,
+      "line": 7182,
       "text": "Lyrics",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7184,
+      "line": 7182,
       "text": "Lyrics translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7185,
+      "line": 7183,
       "text": "Lyrics translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7214,
+      "line": 7212,
       "text": "Available practice commands: ",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7214,
+      "line": 7212,
       "text": "Fast practice",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -123001,217 +123001,231 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1139,
+      "line": 1137,
       "text": "000d 00:00:00",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1139,
+      "line": 1137,
       "text": "00:00",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1139,
+      "line": 1137,
       "text": "00:00:00",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1139,
+      "line": 1137,
       "text": "00d 00:00:00",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1139,
+      "line": 1137,
       "text": "0d 00:00:00",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1192,
+      "line": 1190,
       "text": "11:56.13",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1385,
+      "line": 1383,
       "text": "100",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1475,
+      "line": 1473,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1516,
+      "line": 1514,
       "text": "10",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1620,
+      "line": 1618,
       "text": "%d.%d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1622,
+      "line": 1620,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1624,
+      "line": 1622,
       "text": "0.0",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 1822,
+      "line": 1820,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2001,
+      "line": 1999,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2007,
+      "line": 2005,
       "text": "%.1f%%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2038,
+      "line": 2036,
       "text": "event=hud_text_info item=loss enabled=%d rendered=%d target_alpha=%.3f resolved_alpha=%.3f target_x=%.1f target_y=%.1f resolved_x=%.1f resolved_y=%.1f text_container=-1 text_container_valid=0 text_len=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2040,
+      "line": 2038,
       "text": "perf/autodiag_hud",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2051,
+      "line": 2049,
       "text": "mini_debug",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2066,
+      "line": 2064,
       "text": "X: %.2f",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2070,
+      "line": 2068,
       "text": "Y: %.2f",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2075,
+      "line": 2073,
       "text": "Angle: %d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2079,
+      "line": 2077,
       "text": "VelY: %.2f",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2084,
+      "line": 2082,
       "text": "VelX: %.2f",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2150,
+      "line": 2148,
       "text": "x_ninja",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2357,
+      "line": 2355,
       "text": "switch_countdown",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2472,
+      "line": 2470,
       "text": "hook_countdown",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2500,
+      "line": 2498,
       "text": "connection_warning",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2516,
+      "line": 2514,
       "text": "teambalance_warning",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2899,
+      "line": 2897,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2946,
+      "line": 2944,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2948,
+      "line": 2946,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 2961,
+      "text": "00:00",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 2962,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -123219,349 +123233,342 @@
     {
       "file": "src/game/client/components/hud.cpp",
       "line": 2963,
-      "text": "00:00",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 2964,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 2965,
+      "line": 3015,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3017,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 3030,
+      "line": 3028,
       "text": "%s - %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3286,
+      "line": 3284,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3356,
+      "line": 3354,
       "text": "vote_alpha",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3356,
+      "line": 3354,
       "text": "vote_compact",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3356,
+      "line": 3354,
       "text": "vote_no",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3356,
+      "line": 3354,
       "text": "vote_yes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3383,
+      "line": 3381,
       "text": "vote_alpha",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 3382,
+      "text": "vote_compact",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
       "line": 3384,
-      "text": "vote_compact",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 3386,
       "text": "vote_yes",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3387,
+      "line": 3385,
       "text": "vote_no",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3483,
+      "line": 3481,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3495,
+      "line": 3493,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3497,
+      "line": 3495,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3503,
+      "line": 3501,
       "text": "CP%d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3547,
+      "line": 3545,
       "text": "00:00",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3548,
+      "line": 3546,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3549,
+      "line": 3547,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3625,
+      "line": 3623,
       "text": "%s - %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3709,
+      "line": 3707,
       "text": "empty_left_logo",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3713,
+      "line": 3711,
       "text": "cover_in",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3714,
+      "line": 3712,
       "text": "cover_out",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3715,
+      "line": 3713,
       "text": "track_title_in",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3716,
+      "line": 3714,
       "text": "track_title_out",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3717,
+      "line": 3715,
       "text": "track_meta_in",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3718,
+      "line": 3716,
       "text": "track_meta_out",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3721,
+      "line": 3719,
       "text": "entrance_drop",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3721,
+      "line": 3719,
       "text": "entrance_expand",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3728,
+      "line": 3726,
       "text": "capsule_morph",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3729,
+      "line": 3727,
       "text": "timer_slot",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 3732,
+      "line": 3730,
       "text": "panel_extra_half_width",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4389,
+      "line": 4387,
       "text": "%s - %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4403,
+      "line": 4401,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4497,
+      "line": 4495,
       "text": "%.1f%%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4499,
+      "line": 4497,
       "text": "--",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4764,
+      "line": 4762,
       "text": "vote yes",
       "category": "business_data",
       "reason": "chat, vote, or bind command data"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 4765,
+      "line": 4763,
       "text": "vote no",
       "category": "business_data",
       "reason": "chat, vote, or bind command data"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5196,
+      "line": 5194,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5682,
+      "line": 5680,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5690,
+      "line": 5688,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5721,
+      "line": 5719,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5726,
+      "line": 5724,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5745,
+      "line": 5743,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5949,
+      "line": 5947,
       "text": "%.1f%%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 5951,
+      "line": 5949,
       "text": "--",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6015,
+      "line": 6013,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6017,
+      "line": 6015,
+      "text": "Spectating",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 6029,
       "text": "Spectating",
       "category": "business_data",
       "reason": "localization context metadata"
@@ -123575,115 +123582,115 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6033,
-      "text": "Spectating",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 6039,
+      "line": 6037,
       "text": "Spectating Camera Mode Icon",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6205,
+      "line": 6203,
       "text": "Pure Music",
       "category": "business_data",
       "reason": "HUD config default, preview sample, localized alias, or dynamic display template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6225,
+      "line": 6223,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6516,
+      "line": 6514,
       "text": "race_effects",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6538,
+      "line": 6536,
       "text": "Finish time: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6548,
+      "line": 6546,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6553,
+      "line": 6551,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6583,
+      "line": 6581,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6589,
+      "line": 6587,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6620,
+      "line": 6618,
       "text": "Finish time: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6636,
+      "line": 6634,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6642,
+      "line": 6640,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6663,
+      "line": 6661,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6668,
+      "line": 6666,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6772,
+      "line": 6770,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 6974,
+      "text": "+%d",
+      "category": "business_data",
+      "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
@@ -123694,98 +123701,91 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6978,
-      "text": "+%d",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 6981,
+      "line": 6979,
       "text": "%s %d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 6982,
+      "line": 6980,
       "text": "%s %d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7120,
+      "line": 7118,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7120,
+      "line": 7118,
       "text": "%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7120,
+      "line": 7118,
       "text": "   ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7140,
+      "line": 7138,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7140,
+      "line": 7138,
       "text": "%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7140,
+      "line": 7138,
       "text": "   ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7153,
+      "line": 7151,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7153,
+      "line": 7151,
       "text": "%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7153,
+      "line": 7151,
       "text": "   ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7223,
+      "line": 7221,
       "text": "island_message",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7251,
+      "line": 7249,
       "text": "practice_island",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -138633,13 +138633,6 @@
     {
       "file": "src/game/client/components/nameplates.cpp",
       "line": 893,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/nameplates.cpp",
-      "line": 996,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -238909,21 +238902,21 @@
     },
     {
       "file": "src/test/unit/engine/net_test.cpp",
-      "line": 464,
+      "line": 465,
       "text": "IPv6 loopback is unavailable",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/net_test.cpp",
-      "line": 601,
+      "line": 602,
       "text": "IPv6 loopback is unavailable",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/engine/net_test.cpp",
-      "line": 622,
+      "line": 623,
       "text": "IPv6 loopback TCP is unavailable",
       "category": "test_only",
       "reason": "test fixture or assertion text"

@@ -3288,7 +3288,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6938
+      "line": 6936
     },
     {
       "key": "Aim",
@@ -3421,7 +3421,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5771
+      "line": 5769
     },
     {
       "key": "All",
@@ -4296,7 +4296,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5736
+      "line": 5734
     },
     {
       "key": "Angry",
@@ -5521,7 +5521,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "Spectating Camera Mode Icon",
-      "line": 6039
+      "line": 6037
     },
     {
       "key": "Auto",
@@ -6557,7 +6557,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7214
+      "line": 7212
     },
     {
       "key": "Available rescue modes: auto, manual",
@@ -7383,7 +7383,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6939
+      "line": 6937
     },
     {
       "key": "Below is a report of the invalid map settings found when loading the map. Please fix them before proceeding further.",
@@ -13928,7 +13928,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1729
+      "line": 1727
     },
     {
       "key": "Connect to server first to establish voice network link",
@@ -14082,7 +14082,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 2501
+      "line": 2499
     },
     {
       "key": "Connection Quality",
@@ -16371,7 +16371,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5444
+      "line": 5442
     },
     {
       "key": "Custom (draft)",
@@ -19304,7 +19304,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5440
+      "line": 5438
     },
     {
       "key": "DF",
@@ -21131,7 +21131,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6741
+      "line": 6739
     },
     {
       "key": "Dual Kawase",
@@ -21355,7 +21355,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5454
+      "line": 5452
     },
     {
       "key": "Dummy copy",
@@ -21383,7 +21383,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5462
+      "line": 5460
     },
     {
       "key": "Dummy country (ISO 3166-1 numeric)",
@@ -21600,14 +21600,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1715
+      "line": 1713
     },
     {
       "key": "Dummy mini view rendering unavailable",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1903
+      "line": 1901
     },
     {
       "key": "Dummy mini view size (percent)",
@@ -27627,7 +27627,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7214
+      "line": 7212
     },
     {
       "key": "Fast practice",
@@ -29062,21 +29062,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "Spectating",
+      "line": 6029
+    },
+    {
+      "key": "Following %s",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/hud.cpp",
+      "context": "Spectating",
+      "line": 6015
+    },
+    {
+      "key": "Following %s",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/hud.cpp",
+      "context": "Spectating",
       "line": 6031
-    },
-    {
-      "key": "Following %s",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/hud.cpp",
-      "context": "Spectating",
-      "line": 6017
-    },
-    {
-      "key": "Following %s",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/hud.cpp",
-      "context": "Spectating",
-      "line": 6033
     },
     {
       "key": "Following %s across servers",
@@ -29468,14 +29468,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6012
+      "line": 6010
     },
     {
       "key": "Free-View",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6037
+      "line": 6035
     },
     {
       "key": "Free-View",
@@ -30420,7 +30420,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1314
+      "line": 1312
     },
     {
       "key": "Game sound volume",
@@ -31722,7 +31722,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1856
+      "line": 1854
     },
     {
       "key": "Graphics card",
@@ -32205,7 +32205,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5447
+      "line": 5445
     },
     {
       "key": "Hammering another player copies their corresponding skin",
@@ -32310,7 +32310,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5442
+      "line": 5440
     },
     {
       "key": "HDF",
@@ -34032,7 +34032,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5787
+      "line": 5785
     },
     {
       "key": "Hookthrough",
@@ -34382,7 +34382,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1725
+      "line": 1723
     },
     {
       "key": "HUD notification bar",
@@ -37315,28 +37315,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5426
+      "line": 5424
     },
     {
       "key": "Key Sticking: Off",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5430
+      "line": 5428
     },
     {
       "key": "Key Sticking: On",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5428
+      "line": 5426
     },
     {
       "key": "Key Sticking: Reset Self",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5432
+      "line": 5430
     },
     {
       "key": "Keyboard size",
@@ -40269,7 +40269,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7184
+      "line": 7182
     },
     {
       "key": "Lyrics",
@@ -40325,14 +40325,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7184
+      "line": 7182
     },
     {
       "key": "Lyrics translation",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7185
+      "line": 7183
     },
     {
       "key": "M",
@@ -41158,14 +41158,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5800
+      "line": 5798
     },
     {
       "key": "Map Progress: --",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5802
+      "line": 5800
     },
     {
       "key": "Map replays",
@@ -42852,7 +42852,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6772
+      "line": 6770
     },
     {
       "key": "Morning star",
@@ -43293,14 +43293,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6010
+      "line": 6008
     },
     {
       "key": "Multi-View",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6022
+      "line": 6020
     },
     {
       "key": "Multi-View",
@@ -46387,7 +46387,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5438
+      "line": 5436
     },
     {
       "key": "Normal Color",
@@ -47129,14 +47129,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5453
+      "line": 5451
     },
     {
       "key": "Off",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5460
+      "line": 5458
     },
     {
       "key": "Off",
@@ -47381,14 +47381,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5453
+      "line": 5451
     },
     {
       "key": "On",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5460
+      "line": 5458
     },
     {
       "key": "On",
@@ -49936,14 +49936,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7135
+      "line": 7133
     },
     {
       "key": "Personal best:",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7150
+      "line": 7148
     },
     {
       "key": "Personal greeting",
@@ -50090,7 +50090,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5446
+      "line": 5444
     },
     {
       "key": "Phrase",
@@ -51784,7 +51784,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 2517
+      "line": 2515
     },
     {
       "key": "Please enable finished indicator first",
@@ -52302,7 +52302,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5661
+      "line": 5659
     },
     {
       "key": "Practice",
@@ -58588,7 +58588,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5778
+      "line": 5776
     },
     {
       "key": "Rescue: auto mode teleports out of freeze; manual mode records a rescue point on landing and teleports when frozen",
@@ -62753,7 +62753,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7116
+      "line": 7114
     },
     {
       "key": "Server browser content column order (comma separated ids: community,name,map,difficulty,gametype,friends,players,qm,ping; empty = default)",
@@ -70593,7 +70593,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5700
+      "line": 5698
     },
     {
       "key": "SPEEDER: Causes weapons, SHIELD, SNOWFLAKE and SPINNING LASER to move quickly.",
@@ -72154,7 +72154,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1331
+      "line": 1329
     },
     {
       "key": "Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.",
@@ -73918,7 +73918,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6767
+      "line": 6765
     },
     {
       "key": "Teams",
@@ -82948,7 +82948,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1734
+      "line": 1732
     },
     {
       "key": "Waiting for song ID",
@@ -83144,14 +83144,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1613
+      "line": 1611
     },
     {
       "key": "Warmup",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1630
+      "line": 1628
     },
     {
       "key": "Warmup time before round (in seconds)",
