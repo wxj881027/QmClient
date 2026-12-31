@@ -169,7 +169,7 @@ namespace qm_smoothness
 		s_pFrames->m_Prediction.Confirm(Slot, Id, Tick, Actual, [&](uint64_t Sequence, bool Ahead, CQpiSamples::SResult Result) {
 			if(auto *pRow = s_pFrames->Find(Sequence))
 			{
-				pRow->m_aChecks[Ahead] = Result;
+				pRow->m_aChecks[Ahead] = static_cast<const CQpiSamples::SError &>(Result);
 				if(Ahead)
 				{
 					pRow->m_aChecks[2] = Result.m_LastPreview;

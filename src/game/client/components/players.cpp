@@ -588,7 +588,8 @@ float CPlayers::GetPlayerTargetAngle(
 	int ClientId,
 	float Intra)
 {
-	if(GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId && GameClient()->PredictDummy())
+	const int DummySlot = !g_Config.m_ClDummy;
+	if(GameClient()->m_aLocalIds[DummySlot] == ClientId && GameClient()->PredictDummy())
 	{
 		if(g_Config.m_ClDummyHammer && in_range(ClientId, MAX_CLIENTS - 1))
 		{
@@ -600,11 +601,11 @@ float CPlayers::GetPlayerTargetAngle(
 					if(const auto Aim = GameClient()->m_QpiFrame.HammerAim(ClientId, Frame.m_Cur))
 						return PlayerAim(ClientId).TargetAngle(*Aim);
 				}
-				if(const auto *pSent = GameClient()->m_Controls.HammerInput(!g_Config.m_ClDummy))
+				if(const auto *pSent = GameClient()->m_Controls.HammerInput(DummySlot))
 					return PlayerAim(ClientId).TargetAngle(CQpiFrame::HammerTarget(*pSent));
 			}
 		}
-		const CNetObj_PlayerInput &Input = GameClient()->m_Controls.DummyInput(!g_Config.m_ClDummy, g_Config.m_ClDummyHammer);
+		const CNetObj_PlayerInput &Input = GameClient()->m_Controls.DummyInput(DummySlot, g_Config.m_ClDummyHammer != 0);
 		return PlayerAim(ClientId).TargetAngle(vec2(Input.m_TargetX, Input.m_TargetY));
 	}
 
@@ -1058,7 +1059,8 @@ void CPlayers::RenderHook(
 	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
 	const bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
 	const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowHook && !DontOthers ?
-		GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) : ColorRGBA(1, 1, 1, 1);
+				       GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) :
+				       ColorRGBA(1, 1, 1, 1);
 
 	const auto &Skin = GameClient()->m_GameSkin;
 	if(ClientId >= 0 && !GameClient()->IsRenderingDummyMiniMap() && GlintScopeAllowsClient(GameClient(), ClientId) && qm_glint::Style(g_Config, qm_glint::HOOK).Active())

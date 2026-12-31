@@ -308,7 +308,7 @@ namespace qm_race_demo
 			// 崩溃残留或 PID 复用时换名。一次起跑只检查有限个候选，下一次从上次停下的位置继续。
 			for(int Attempt = 0; Attempt < 16; ++Attempt)
 			{
-				const auto Path = TemporaryPath(Directory, pMap, ProcessId);
+				auto Path = TemporaryPath(Directory, pMap, ProcessId);
 				bool Present = false;
 				if(Path.empty() || !Operations.Exists(Path.c_str(), qmclient::media_paths::StorageType(Path.c_str()), Present))
 					return {};

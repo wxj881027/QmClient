@@ -72,9 +72,9 @@ bool CQmSwapCountdown::HasSwapCountdown(int Dummy) const
 	if(Dummy >= 0 && Dummy < NUM_DUMMIES)
 		return !m_aSwapCountdownTrackers[Dummy].Entries().empty();
 
-	for(int i = 0; i < NUM_DUMMIES; ++i)
+	for(const auto &Tracker : m_aSwapCountdownTrackers)
 	{
-		if(!m_aSwapCountdownTrackers[i].Entries().empty())
+		if(!Tracker.Entries().empty())
 			return true;
 	}
 	return false;

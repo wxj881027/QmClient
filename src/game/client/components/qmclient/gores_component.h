@@ -176,7 +176,7 @@ private:
 	std::vector<std::vector<int>> m_vvGoresDistanceFieldBuildDirectTeleInputs;
 	using TGoresDistanceNode = std::pair<QmMapProgress::SRouteCost, int>;
 	std::vector<TGoresDistanceNode> m_vGoresFrontier;
-	std::priority_queue<TGoresDistanceNode, std::vector<TGoresDistanceNode>, std::greater<TGoresDistanceNode>> m_GoresDistanceFieldBuildQueue;
+	std::priority_queue<TGoresDistanceNode, std::vector<TGoresDistanceNode>, std::greater<>> m_GoresDistanceFieldBuildQueue;
 	bool m_aGoresWasOnStartLastTick[NUM_DUMMIES] = {false, false};
 	bool m_aGoresRunStarted[NUM_DUMMIES] = {false, false};
 	int m_aGoresRunStartDistanceToFinish[NUM_DUMMIES] = {0, 0};
