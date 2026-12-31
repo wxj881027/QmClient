@@ -26,10 +26,10 @@ TEST(QmSwitchCountdownTiming, NormalTriggerRetainsTheExtraTickAndOwner)
 {
 	SHudSwitchCountdownTracker Tracker;
 	ASSERT_TRUE(Tracker.Track(1, 2, 100, 3, 50, 7, 1));
-	EXPECT_EQ(Tracker.m_aaEndTick[1][2], 251);
-	EXPECT_EQ(Tracker.m_aaTouchTick[1][2], 100);
-	EXPECT_EQ(Tracker.m_aaClientId[1][2], 7);
-	EXPECT_EQ(Tracker.m_aaConnection[1][2], 1);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_EndTick, 251);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_TouchTick, 100);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_ClientId, 7);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_Connection, 1);
 }
 
 TEST(QmSwitchCountdownTiming, IdleTrackerDoesNotVisitEmptyEntriesAndCanRearm)
@@ -52,10 +52,10 @@ TEST(QmSwitchCountdownTiming, IdleTrackerDoesNotVisitEmptyEntriesAndCanRearm)
 	Tracker.RemoveExpired(Expire);
 	EXPECT_EQ(Checks, 1);
 	EXPECT_TRUE(Tracker.Empty());
-	EXPECT_EQ(Tracker.m_aaEndTick[0][255], 0);
-	EXPECT_EQ(Tracker.m_aaTouchTick[0][255], 0);
-	EXPECT_EQ(Tracker.m_aaClientId[0][255], -1);
-	EXPECT_EQ(Tracker.m_aaConnection[0][255], -1);
+	EXPECT_EQ(Tracker.Entry(0, 255).m_EndTick, 0);
+	EXPECT_EQ(Tracker.Entry(0, 255).m_TouchTick, 0);
+	EXPECT_EQ(Tracker.Entry(0, 255).m_ClientId, -1);
+	EXPECT_EQ(Tracker.Entry(0, 255).m_Connection, -1);
 	ASSERT_TRUE(Tracker.Track(0, 255, 250, 1, 50, 8, 1));
 	EXPECT_TRUE(Tracker.TracksTeam(0));
 	Tracker.Reset();
@@ -79,10 +79,10 @@ TEST(QmSwitchCountdownTiming, RetouchAndTeamChangeKeepOnlyLiveOwnersAndUnexpired
 	EXPECT_EQ(Checks, 4);
 	EXPECT_TRUE(Tracker.TracksTeam(0));
 	EXPECT_TRUE(Tracker.TracksTeam(Last));
-	EXPECT_EQ(Tracker.m_aaEndTick[0][1], 0);
-	EXPECT_EQ(Tracker.m_aaEndTick[0][2], 301);
-	EXPECT_EQ(Tracker.m_aaEndTick[Last][255], 0);
-	EXPECT_EQ(Tracker.m_aaEndTick[Last][1], INT64_C(2147496398));
+	EXPECT_EQ(Tracker.Entry(0, 1).m_EndTick, 0);
+	EXPECT_EQ(Tracker.Entry(0, 2).m_EndTick, 301);
+	EXPECT_EQ(Tracker.Entry(Last, 255).m_EndTick, 0);
+	EXPECT_EQ(Tracker.Entry(Last, 1).m_EndTick, INT64_C(2147496398));
 	Tracker.RemoveExpired([](int, int, int64_t EndTick) { return EndTick <= 301; });
 	EXPECT_FALSE(Tracker.TracksTeam(0));
 	EXPECT_TRUE(Tracker.TracksTeam(Last));
@@ -92,22 +92,22 @@ TEST(QmSwitchCountdownTiming, ZeroDelayStillExpiresOneTickAfterTheTouch)
 {
 	SHudSwitchCountdownTracker Tracker;
 	ASSERT_TRUE(Tracker.Track(1, 2, 100, 0, 50, 7, 0));
-	EXPECT_EQ(Tracker.m_aaEndTick[1][2], 101);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_EndTick, 101);
 }
 
 TEST(QmSwitchCountdownTiming, LateSnapshotTickDoesNotOverflowTheDeadline)
 {
 	SHudSwitchCountdownTracker Tracker;
 	ASSERT_TRUE(Tracker.Track(1, 2, Max, 255, 50, 7, 0));
-	EXPECT_EQ(Tracker.m_aaEndTick[1][2], INT64_C(2147496398));
-	EXPECT_EQ(Tracker.m_aaTouchTick[1][2], Max);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_EndTick, INT64_C(2147496398));
+	EXPECT_EQ(Tracker.Entry(1, 2).m_TouchTick, Max);
 }
 
 TEST(QmSwitchCountdownTiming, IntegerInputsAreWidenedBeforeBothMultiplyAndAdd)
 {
 	SHudSwitchCountdownTracker Tracker;
 	ASSERT_TRUE(Tracker.Track(1, 2, Max, Max, Max, 7, 0));
-	EXPECT_EQ(Tracker.m_aaEndTick[1][2], INT64_C(4611686016279904257));
+	EXPECT_EQ(Tracker.Entry(1, 2).m_EndTick, INT64_C(4611686016279904257));
 }
 
 TEST(QmSwitchCountdownTiming, InvalidTrackingDomainDoesNotReplaceTheExistingSlot)
@@ -122,8 +122,8 @@ TEST(QmSwitchCountdownTiming, InvalidTrackingDomainDoesNotReplaceTheExistingSlot
 	EXPECT_FALSE(Tracker.Track(1, 2, 200, 3, 0, 7, 0));
 	EXPECT_FALSE(Tracker.Track(1, 2, 200, 3, 50, MAX_CLIENTS, 0));
 	EXPECT_FALSE(Tracker.Track(1, 2, 200, 3, 50, 7, NUM_DUMMIES));
-	EXPECT_EQ(Tracker.m_aaEndTick[1][2], 251);
-	EXPECT_EQ(Tracker.m_aaTouchTick[1][2], 100);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_EndTick, 251);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_TouchTick, 100);
 }
 
 TEST(QmSwitchCountdownTiming, RetouchReplacesOwnerAndDeadlineTogether)
@@ -131,10 +131,10 @@ TEST(QmSwitchCountdownTiming, RetouchReplacesOwnerAndDeadlineTogether)
 	SHudSwitchCountdownTracker Tracker;
 	ASSERT_TRUE(Tracker.Track(1, 2, 100, 3, 50, 7, 0));
 	ASSERT_TRUE(Tracker.Track(1, 2, 200, 1, 50, 8, 1));
-	EXPECT_EQ(Tracker.m_aaEndTick[1][2], 251);
-	EXPECT_EQ(Tracker.m_aaTouchTick[1][2], 200);
-	EXPECT_EQ(Tracker.m_aaClientId[1][2], 8);
-	EXPECT_EQ(Tracker.m_aaConnection[1][2], 1);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_EndTick, 251);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_TouchTick, 200);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_ClientId, 8);
+	EXPECT_EQ(Tracker.Entry(1, 2).m_Connection, 1);
 }
 
 TEST(QmSwitchCountdownTiming, ResetClearsWideDeadlinesAndAllOwnerSlots)
@@ -146,10 +146,10 @@ TEST(QmSwitchCountdownTiming, ResetClearsWideDeadlinesAndAllOwnerSlots)
 	for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
 		for(int Number = 0; Number < 256; ++Number)
 		{
-			ASSERT_EQ(Tracker.m_aaEndTick[Team][Number], 0);
-			ASSERT_EQ(Tracker.m_aaTouchTick[Team][Number], 0);
-			ASSERT_EQ(Tracker.m_aaClientId[Team][Number], -1);
-			ASSERT_EQ(Tracker.m_aaConnection[Team][Number], -1);
+			ASSERT_EQ(Tracker.Entry(Team, Number).m_EndTick, 0);
+			ASSERT_EQ(Tracker.Entry(Team, Number).m_TouchTick, 0);
+			ASSERT_EQ(Tracker.Entry(Team, Number).m_ClientId, -1);
+			ASSERT_EQ(Tracker.Entry(Team, Number).m_Connection, -1);
 		}
 }
 
@@ -204,4 +204,28 @@ TEST(QmSwitchCountdownTiming, MissingMapIndexKeepsItsOriginalFailureResult)
 	Query.m_Result = -1;
 	EXPECT_EQ(QmHudSwitchCountdownMapIndex(Query, vec2(48, 48)), -1);
 	EXPECT_EQ(Query.m_Calls, 1);
+}
+
+TEST(QmSwitchCountdownTiming, TeamRangesStaySortedAfterRetouchExpiryAndReconnect)
+{
+	SHudSwitchCountdownTracker Tracker;
+	ASSERT_TRUE(Tracker.Track(2, 3, 100, 2, 50, 4, 0));
+	ASSERT_TRUE(Tracker.Track(1, 255, 101, 2, 50, 4, 0));
+	ASSERT_TRUE(Tracker.Track(1, 4, 101, 3, 50, 5, 1));
+	ASSERT_TRUE(Tracker.Track(1, 4, 102, 2, 50, 4, 0));
+	ASSERT_TRUE(Tracker.Track(0, 1, 100, 2, 50, 5, 1));
+	const auto Entries = Tracker.TeamEntries(1);
+	ASSERT_EQ(Entries.size(), 2u);
+	EXPECT_EQ(Entries[0].m_Number, 4);
+	EXPECT_EQ(Entries[0].m_ClientId, 4);
+	EXPECT_EQ(Entries[1].m_Number, 255);
+	Tracker.RemoveExpired([](int Conn, int, int64_t End) { return Conn == 1 || End <= 202; });
+	ASSERT_EQ(Tracker.TeamEntries(1).size(), 1u);
+	EXPECT_EQ(Tracker.TeamEntries(1).front().m_Number, 4);
+	EXPECT_TRUE(Tracker.TeamEntries(0).empty());
+	EXPECT_TRUE(Tracker.TeamEntries(2).empty());
+	Tracker.Reset();
+	ASSERT_TRUE(Tracker.Track(1, 4, 3, 0, 50, 6, 1));
+	EXPECT_EQ(Tracker.Entry(1, 4).m_ClientId, 6);
+	EXPECT_EQ(Tracker.Entry(1, 4).m_EndTick, 4);
 }

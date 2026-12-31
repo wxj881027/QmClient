@@ -192,7 +192,7 @@ struct SHudGameTimerInfo
 
 class CHud : public CComponent
 {
-	static constexpr int SWITCH_COUNTDOWN_MAX_LINES = 3;
+	static constexpr int SWITCH_COUNTDOWN_MAX_LINES = SHudSwitchCountdownSelection::MAX_LINES;
 	float m_Width, m_Height;
 	CUIRect m_FrozenHudRect{};
 	mutable CHudTeamRoster m_HudTeamRoster;
@@ -536,35 +536,6 @@ class CHud : public CComponent
 		}
 	};
 	SHudRecordingStatusAnimState m_RecordingStatusAnimState;
-	struct SHudSwitchCountdownAnimState
-	{
-		float m_aTargetX[SWITCH_COUNTDOWN_MAX_LINES] = {0.0f, 0.0f, 0.0f};
-		float m_aTargetY[SWITCH_COUNTDOWN_MAX_LINES] = {0.0f, 0.0f, 0.0f};
-		float m_aTargetAlpha[SWITCH_COUNTDOWN_MAX_LINES] = {0.0f, 0.0f, 0.0f};
-		float m_aLastWidth[SWITCH_COUNTDOWN_MAX_LINES] = {0.0f, 0.0f, 0.0f};
-		int m_aLastSwitchNumber[SWITCH_COUNTDOWN_MAX_LINES] = {-1, -1, -1};
-		bool m_aPositionInitialized[SWITCH_COUNTDOWN_MAX_LINES] = {false, false, false};
-		bool m_aAlphaInitialized[SWITCH_COUNTDOWN_MAX_LINES] = {false, false, false};
-		bool m_aWasVisible[SWITCH_COUNTDOWN_MAX_LINES] = {false, false, false};
-		char m_aaLastText[SWITCH_COUNTDOWN_MAX_LINES][64] = {};
-
-		void Reset()
-		{
-			for(int i = 0; i < SWITCH_COUNTDOWN_MAX_LINES; ++i)
-			{
-				m_aTargetX[i] = 0.0f;
-				m_aTargetY[i] = 0.0f;
-				m_aTargetAlpha[i] = 0.0f;
-				m_aLastWidth[i] = 0.0f;
-				m_aLastSwitchNumber[i] = -1;
-				m_aPositionInitialized[i] = false;
-				m_aAlphaInitialized[i] = false;
-				m_aWasVisible[i] = false;
-				m_aaLastText[i][0] = '\0';
-			}
-		}
-	};
-	SHudSwitchCountdownAnimState m_SwitchCountdownAnimState;
 	struct SHudSwitchCountdownRingState
 	{
 		int m_Team = -1;
@@ -610,10 +581,8 @@ class CHud : public CComponent
 	void RenderTextInfo();
 	void RenderFrozenHud();
 	void RenderSwapCountdown();
-	void RenderSwitchCountdowns();
 	void UpdateSwitchCountdownTracker();
 	bool HasActiveSwitchCountdown() const;
-	bool BuildSwitchCountdownSummary(char *pBuf, size_t BufSize) const;
 	void ResetSwitchCountdownRings();
 	void RenderFollowSwitchCountdowns();
 	void ResetHookCountdownRing();

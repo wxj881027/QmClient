@@ -77,11 +77,37 @@ TEST(QmHudMediaIslandSatellite, MultipleItemsKeepThreePixelEdgeGap)
 
 TEST(QmHudMediaIslandSatellite, KeepsLatestVisibleSwitchesAndSeparatesTeamIdentity)
 {
-	EXPECT_EQ(QmHudMediaIslandVisibleSuffixStart(5, 3), 2);
-	EXPECT_EQ(QmHudMediaIslandVisibleSuffixStart(3, 3), 0);
-	EXPECT_EQ(QmHudMediaIslandVisibleSuffixStart(2, 0), 2);
+	SHudSwitchCountdownTracker Tracker;
+	for(int Number : {1, 2, 7, 44, 255})
+		ASSERT_TRUE(Tracker.Track(1, Number, 100, 3, 50, 7, 0));
+	ASSERT_TRUE(Tracker.Track(1, 3, 150, 0, 50, 7, 0));
+	ASSERT_TRUE(Tracker.Track(2, 9, 195, 3, 50, 8, 1));
+
+	std::array<SHudMediaIslandCountdownInput, 4> aInputs{};
+	ASSERT_EQ(QmHudAppendMediaIslandSwitches(Tracker, 1, 200, aInputs, 0), 3);
+	EXPECT_EQ(aInputs[0].m_Id, QmHudMediaIslandSwitchInstanceId(1, 7));
+	EXPECT_EQ(aInputs[1].m_Id, QmHudMediaIslandSwitchInstanceId(1, 44));
+	EXPECT_EQ(aInputs[2].m_Id, QmHudMediaIslandSwitchInstanceId(1, 255));
+	EXPECT_EQ(aInputs[0].m_Type, EHudMediaIslandCountdownType::SWITCH);
+	EXPECT_FLOAT_EQ(aInputs[0].m_Progress, 51.0f / 151.0f);
 	EXPECT_NE(QmHudMediaIslandSwitchInstanceId(1, 7), QmHudMediaIslandSwitchInstanceId(2, 7));
 	EXPECT_EQ(QmHudMediaIslandSwitchInstanceId(2, 7) & 0xff, 7);
+}
+
+TEST(QmHudMediaIslandSatellite, LimitedSpaceTakesTheOldestOfTheLatestThreeAfterSwaps)
+{
+	SHudSwitchCountdownTracker Tracker;
+	ASSERT_TRUE(Tracker.Track(1, 1, 104, 3, 50, 7, 0));
+	ASSERT_TRUE(Tracker.Track(1, 2, 103, 3, 50, 7, 0));
+	ASSERT_TRUE(Tracker.Track(1, 3, 101, 3, 50, 7, 0));
+	ASSERT_TRUE(Tracker.Track(1, 4, 102, 3, 50, 7, 0));
+	std::array<SHudMediaIslandCountdownInput, 2> aInputs{};
+	aInputs[0] = {EHudMediaIslandCountdownType::SWAP, 55, 10, 400, 390};
+	ASSERT_EQ(QmHudAppendMediaIslandSwitches(Tracker, 1, 200, aInputs, 1), 2);
+	EXPECT_EQ(aInputs[0].m_Id, 55);
+	EXPECT_EQ(aInputs[1].m_Id, QmHudMediaIslandSwitchInstanceId(1, 4));
+	EXPECT_EQ(QmHudAppendMediaIslandSwitches(Tracker, 1, 200, aInputs, 2), 2);
+	EXPECT_EQ(aInputs[1].m_Id, QmHudMediaIslandSwitchInstanceId(1, 4));
 }
 
 TEST(QmHudSwitchCountdown, SelectsTheLatestThreeActiveTriggersAndKeepsTheirOwners)
@@ -93,17 +119,34 @@ TEST(QmHudSwitchCountdown, SelectsTheLatestThreeActiveTriggersAndKeepsTheirOwner
 		{2, 9, 12, 1, 60, 45, 50},
 		{1, 8, 11, 0, 50, 120, 50},
 	}};
-	std::array<SHudSwitchCountdownEntry, 3> aSelected{};
+	SHudSwitchCountdownSelection Selection;
+	for(const auto &Entry : aEntries)
+		Selection.AddFollow(Entry);
 
-	const int Count = QmHudSelectLatestSwitchCountdowns(aEntries.data(), aEntries.size(), aSelected.data(), aSelected.size());
-
-	ASSERT_EQ(Count, 3);
+	ASSERT_EQ(Selection.m_Count, 3);
+	const auto &aSelected = Selection.m_aEntries;
 	EXPECT_EQ(aSelected[0].m_Number, 8);
 	EXPECT_EQ(aSelected[0].m_ClientId, 11);
 	EXPECT_EQ(aSelected[1].m_Number, 7);
 	EXPECT_EQ(aSelected[1].m_ClientId, 12);
 	EXPECT_EQ(aSelected[2].m_Number, 3);
 	EXPECT_EQ(aSelected[2].m_ClientId, 11);
+}
+
+TEST(QmHudSwitchCountdown, EqualFollowTriggersPreferLowerTeamsAndNumbersAndKeepOwnerOrder)
+{
+	SHudSwitchCountdownSelection Selection;
+	Selection.AddFollow({2, 1, 8, 1, 100, 240, 150});
+	Selection.AddFollow({1, 7, 8, 1, 100, 240, 150});
+	Selection.AddFollow({1, 4, 7, 0, 100, 240, 150});
+	Selection.AddFollow({1, 4, 8, 1, 100, 240, 150});
+	Selection.AddFollow({1, 7, 7, 0, 100, 240, 150});
+	Selection.AddFollow({1, 2, -1, 0, 120, 240, 150});
+	ASSERT_EQ(Selection.m_Count, 3);
+	EXPECT_EQ(Selection.m_aEntries[0].m_ClientId, 7);
+	EXPECT_EQ(Selection.m_aEntries[1].m_ClientId, 8);
+	EXPECT_EQ(Selection.m_aEntries[2].m_Number, 7);
+	EXPECT_EQ(Selection.m_aEntries[2].m_ClientId, 8);
 }
 
 TEST(QmHudSwitchCountdown, FollowTargetsDefaultLeftAndStayOppositeThePet)

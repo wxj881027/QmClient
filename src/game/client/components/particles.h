@@ -87,6 +87,56 @@ struct CParticle
 
 namespace qm_particles
 {
+	// 即时模式下，同贴图的无旋转粒子可以逐顶点着色。换贴图前由调用方提交。
+	class CQuadBatch
+	{
+		IGraphics &m_Graphics;
+		std::array<IGraphics::TQuadVertices, 48> m_aQuads;
+		size_t m_Count = 0;
+		ColorRGBA m_LastColor;
+
+	public:
+		explicit CQuadBatch(IGraphics &Graphics) :
+			m_Graphics(Graphics) {}
+
+		void Flush()
+		{
+			if(!m_Count)
+				return;
+			// QuadsDrawVertices 不改变绘制状态，保留末颗粒子的颜色和角度。
+			m_Graphics.QuadsSetRotation(0.0f);
+			m_Graphics.SetColor(m_LastColor);
+			m_Graphics.QuadsDrawVertices({m_aQuads.data(), m_Count});
+			m_Count = 0;
+		}
+
+		void Add(vec2 Pos, float Size, float Rotation, ColorRGBA Color)
+		{
+			if(Rotation != 0.0f)
+			{
+				Flush();
+				m_Graphics.QuadsSetRotation(Rotation);
+				m_Graphics.SetColor(Color);
+				IGraphics::CQuadItem Quad(Pos.x, Pos.y, Size, Size);
+				m_Graphics.QuadsDraw(&Quad, 1);
+				return;
+			}
+
+			// 与 QuadsDraw 一样，先求左上角，再加宽高，保持浮点取整顺序。
+			const float X = Pos.x - Size / 2;
+			const float Y = Pos.y - Size / 2;
+			const auto VertexColor = IGraphics::NormalizeColor(Color);
+			auto &Quad = m_aQuads[m_Count++];
+			Quad[0] = {{X, Y}, {0, 0}, VertexColor};
+			Quad[1] = {{X + Size, Y}, {1, 0}, VertexColor};
+			Quad[2] = {{X + Size, Y + Size}, {1, 1}, VertexColor};
+			Quad[3] = {{X, Y + Size}, {0, 1}, VertexColor};
+			m_LastColor = Color;
+			if(m_Count == m_aQuads.size())
+				Flush();
+		}
+	};
+
 	// 同一位置的爆发效果共用一次边界检查。暂停、满池和部分写入都不能改变后续随机序列。
 	template<typename TGenerate, typename TAppend>
 	int EmitBurst(vec2 Pos, int Count, int Available, TGenerate &&Generate, TAppend &&AppendParticle)

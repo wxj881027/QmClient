@@ -33,34 +33,18 @@ void CDamageInd::Create(vec2 Pos, vec2 Dir, float Alpha)
 	m_vItems.emplace_back(CItem{Pos, -Dir, 0.75f, -random_angle(), ColorRGBA(1.0f, 1.0f, 1.0f, Alpha)});
 }
 
-vec2 CDamageInd::ItemPosition(const CItem &Item, const float Scale) const
+namespace
 {
-	return mix(Item.m_Pos + Item.m_Dir * (75.0f * Scale), Item.m_Pos, std::clamp((Item.m_RemainingLife - 0.60f) / 0.15f, 0.0f, 1.0f));
-}
-
-void CDamageInd::DrawItem(const CItem &Item, const vec2 Pos, const float Scale, const float Alpha) const
-{
-	const float LifeAlpha = std::min(Item.m_RemainingLife / 0.1f, 1.0f);
-	Graphics()->SetColor(Item.m_Color.WithMultipliedAlpha(LifeAlpha * Alpha));
-	Graphics()->QuadsSetRotation(Item.m_StartAngle + Item.m_RemainingLife * 2.0f);
-	Graphics()->RenderQuadContainerAsSprite(m_DamageIndQuadContainerIndex, 0, Pos.x, Pos.y, Scale, Scale);
-}
-
-void CDamageInd::AppendFreezeStars(std::vector<CItem> &Items, const vec2 Pos, const int64_t BurstIndex, const int Amount, const int ClientId) const
-{
-	if(Amount <= 0 || Items.size() + Amount > MAX_ITEMS)
-		return;
-
-	const float Mid = 3.0f * pi / 2.0f;
-	const float Min = Mid - pi / 3.0f;
-	const float Max = Mid + pi / 3.0f;
-	for(int Star = 0; Star < Amount; ++Star)
+	SDamageIndItem FreezeStar(vec2 Pos, int64_t BurstIndex, int Star, int Amount, float RemainingLife, int ClientId)
 	{
+		const float Mid = 3.0f * pi / 2.0f;
+		const float Min = Mid - pi / 3.0f;
+		const float Max = Mid + pi / 3.0f;
 		const float Angle = mix(Min, Max, (Star + 1) / (float)(Amount + 2));
 		// 预览逐帧重建同一波星星，旋转角度由波次固定。
 		const uint32_t Hash = (uint32_t)BurstIndex * 2654435761u ^ (uint32_t)Star * 3266489917u;
 		const float StartAngle = -(Hash & 0xFFFFu) / 65536.0f * 2.0f * pi;
-		Items.emplace_back(CItem{Pos, -direction(Angle), FREEZE_STAR_BURST_DURATION, StartAngle, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), ClientId});
+		return {Pos, -direction(Angle), RemainingLife, StartAngle, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), ClientId};
 	}
 }
 
@@ -77,7 +61,7 @@ void CDamageInd::OnRender()
 	CScreenRect ScreenRect = Graphics()->GetScreen();
 	ScreenRect.Expand(m_ExpandSize);
 
-	CClientScene::CIds Stars;
+	CClientIdSet Stars;
 	float aFreezeAlpha[MAX_CLIENTS];
 	int aFreezeStarAmount[MAX_CLIENTS];
 	int64_t aFreezeBurst[MAX_CLIENTS];
@@ -112,55 +96,44 @@ void CDamageInd::OnRender()
 				aFreezeBurst[ClientId] = FreezeStarBurst(FreezeEnd, Tick, TickSpeed);
 				if(aFreezeBurst[ClientId] < 0)
 					continue;
-				Stars.Add(ClientId);
-				aFreezeStarAmount[ClientId] = std::min(FreezeStarAmount(FreezeEnd, static_cast<int64_t>(FreezeEnd) - Tick, TickSpeed), static_cast<int>(MAX_ITEMS));
+				Stars.insert(ClientId);
+				aFreezeStarAmount[ClientId] = FreezeStarAmount(FreezeEnd, static_cast<int64_t>(FreezeEnd) - Tick, TickSpeed);
 			}
 		}
 	}
 
+	// 原地保留存活粒子，透明图层的次序不随过期和重触发改变。
+	size_t Kept = 0;
 	for(CItem &Item : m_vItems)
+	{
 		Item.m_RemainingLife -= LifeAdjustment;
-	m_vItems.erase(std::remove_if(m_vItems.begin(), m_vItems.end(),
-			       [&](const CItem &Item) {
-				       const int ClientId = Item.m_FreezeStarClientId;
-				       const bool BurstEnded = ClientId >= 0 && (!Stars.Contains(ClientId) || aFreezeBurst[ClientId] != m_aLastFreezeBurst[ClientId]);
-				       return Item.m_RemainingLife <= 0.0f || BurstEnded;
-			       }),
-		m_vItems.end());
-
-	for(const int ClientId : m_LastStars)
-		if(!Stars.Contains(ClientId))
-			m_aLastFreezeBurst[ClientId] = -1;
-	m_LastStars = Stars;
-	for(const int ClientId : Stars)
-	{
-		const int64_t Burst = aFreezeBurst[ClientId];
-		if(Burst != m_aLastFreezeBurst[ClientId])
-			AppendFreezeStars(m_vItems, GameClient()->Scene().Position(ClientId), Burst, aFreezeStarAmount[ClientId], ClientId);
-		m_aLastFreezeBurst[ClientId] = Burst;
-	}
-
-	IGraphics::SSpriteLayer aLayers[64];
-	size_t Count = 0;
-	for(const CItem &Item : m_vItems)
-	{
-		const vec2 Pos = ItemPosition(Item, 1.0f);
-		if(!ScreenRect.Inside(Pos))
+		const int Id = Item.m_FreezeStarClientId;
+		if(Item.m_RemainingLife <= 0.f || (Id >= 0 && (!Stars.contains(Id) || aFreezeBurst[Id] != m_aLastFreezeBurst[Id])))
 			continue;
-
-		const float Alpha = Item.m_FreezeStarClientId >= 0 ? aFreezeAlpha[Item.m_FreezeStarClientId] : 1.0f;
-		aLayers[Count++] = {GameClient()->m_GameSkin.m_aSpriteStars[0], 0, Pos, vec2(1.f, 1.f),
-			Item.m_Color.WithMultipliedAlpha(std::min(Item.m_RemainingLife / 0.1f, 1.0f) * Alpha),
-			Item.m_StartAngle + Item.m_RemainingLife * 2.0f};
-		if(Count == std::size(aLayers))
-		{
-			Graphics()->RenderSpriteLayers(m_DamageIndQuadContainerIndex, aLayers);
-			Count = 0;
-		}
+		if(&m_vItems[Kept] != &Item)
+			m_vItems[Kept] = Item;
+		++Kept;
 	}
-	if(Count)
-		Graphics()->RenderSpriteLayers(m_DamageIndQuadContainerIndex, {aLayers, Count});
+	m_vItems.erase(m_vItems.begin() + Kept, m_vItems.end());
 
+	for(const int Id : m_LastStars.Without(Stars))
+		m_aLastFreezeBurst[Id] = -1;
+	m_LastStars = Stars;
+	for(const int Id : Stars)
+	{
+		const int64_t Burst = aFreezeBurst[Id];
+		const int Amount = aFreezeStarAmount[Id];
+		if(Burst != m_aLastFreezeBurst[Id] && Amount > 0 && m_vItems.size() + Amount <= MAX_ITEMS)
+		{
+			const vec2 Pos = GameClient()->Scene().Position(Id);
+			for(int Star = 0; Star < Amount; ++Star)
+				m_vItems.push_back(FreezeStar(Pos, Burst, Star, Amount, FREEZE_STAR_BURST_DURATION, Id));
+		}
+		m_aLastFreezeBurst[Id] = Burst;
+	}
+
+	CDamageIndBatch Batch(*Graphics(), m_DamageIndQuadContainerIndex, GameClient()->m_GameSkin.m_aSpriteStars[0]);
+	Batch.DrawWorld(m_vItems, ScreenRect, aFreezeAlpha);
 	Graphics()->QuadsSetRotation(0.0f);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
@@ -171,19 +144,18 @@ void CDamageInd::RenderFreezeStarsPreview(const vec2 Pos, const int64_t BurstInd
 		return;
 
 	const float RemainingLife = FREEZE_STAR_BURST_DURATION - TimeSinceBurst;
-	if(RemainingLife <= 0.0f)
+	if(RemainingLife <= 0.0f || Amount <= 0 || Amount > MAX_ITEMS)
 		return;
 
-	std::vector<CItem> Items;
-	Items.reserve(Amount);
-	AppendFreezeStars(Items, Pos, BurstIndex, Amount);
-
-	Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteStars[0]);
-	for(CItem &Item : Items)
+	const auto Texture = GameClient()->m_GameSkin.m_aSpriteStars[0];
+	Graphics()->TextureSet(Texture);
+	CDamageIndBatch Batch(*Graphics(), m_DamageIndQuadContainerIndex, Texture);
+	for(int Star = 0; Star < Amount; ++Star)
 	{
-		Item.m_RemainingLife = RemainingLife;
-		DrawItem(Item, ItemPosition(Item, Scale), Scale, Alpha);
+		const auto Item = FreezeStar(Pos, BurstIndex, Star, Amount, RemainingLife, -1);
+		Batch.Add(Item, Item.Position(Scale), Scale, Alpha);
 	}
+	Batch.Flush();
 	Graphics()->QuadsSetRotation(0.0f);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
@@ -205,6 +177,6 @@ void CDamageInd::OnInit()
 void CDamageInd::OnReset()
 {
 	m_vItems.clear();
-	m_LastStars.Clear();
+	m_LastStars.clear();
 	std::fill_n(m_aLastFreezeBurst, MAX_CLIENTS, -1);
 }

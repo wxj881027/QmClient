@@ -115,10 +115,9 @@ void CFreezeBars::RenderFreezeBarPos(float x, const float y, const float Width, 
 	x += EndWidth;
 	const float MiddlePieceProgress = Progress <= EndProgressProportion ? 0.f :
 		Progress <= EndProgressProportion + MiddleProgressProportion ? (Progress - EndProgressProportion) / MiddleProgressProportion : 1.f;
-	const float FullMiddleBarWidth = MiddleBarWidth * MiddlePieceProgress;
-	const float EmptyMiddleBarWidth = MiddleBarWidth - FullMiddleBarWidth;
-	Add(Skin.m_SpriteHudFreezeBarFull, x, FullMiddleBarWidth, 0.f, std::min(FullMiddleBarWidth / EndWidth, 1.f));
-	Add(Skin.m_SpriteHudFreezeBarEmpty, x + FullMiddleBarWidth, EmptyMiddleBarWidth, std::min(EmptyMiddleBarWidth / EndWidth, 1.f), 0.f);
+	DrawFreezeBarMiddle(x, MiddleBarWidth, EndWidth, MiddlePieceProgress, [&](bool Full, float Left, float WidthPx, float U0, float U1) {
+		Add(Full ? Skin.m_SpriteHudFreezeBarFull : Skin.m_SpriteHudFreezeBarEmpty, Left, WidthPx, U0, U1);
+	});
 
 	x += MiddleBarWidth;
 	const float EndingPieceProgress = Progress <= EndProgressProportion + MiddleProgressProportion ? 0.f :

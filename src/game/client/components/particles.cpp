@@ -300,23 +300,27 @@ void CParticles::RenderGroup(int Group)
 	if(!Instanced)
 	{
 		// 无实例支持的后端，以及没有逐实例颜色的闪光拖尾，沿用顶点颜色与原旋转顺序。
+		qm_particles::CQuadBatch Batch(*pGraphics);
 		pGraphics->WrapClamp();
 		VisitVisible([&](int Sprite, const IGraphics::SRenderSpriteInfo &Info, ColorRGBA Color) {
 			if(Texture != Sprite)
 			{
 				if(Texture != -1)
+				{
+					Batch.Flush();
 					pGraphics->QuadsEnd();
+				}
 				Texture = Sprite;
 				pGraphics->TextureSet(pTextures[Texture]);
 				pGraphics->QuadsBegin();
 			}
-			pGraphics->QuadsSetRotation(Info.m_Rotation);
-			pGraphics->SetColor(Color);
-			IGraphics::CQuadItem Item(Info.m_Pos.x, Info.m_Pos.y, Info.m_Scale, Info.m_Scale);
-			pGraphics->QuadsDraw(&Item, 1);
+			Batch.Add(Info.m_Pos, Info.m_Scale, Info.m_Rotation, Color);
 		});
 		if(Texture != -1)
+		{
+			Batch.Flush();
 			pGraphics->QuadsEnd();
+		}
 		pGraphics->WrapNormal();
 		return;
 	}

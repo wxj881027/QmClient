@@ -65,6 +65,7 @@
 #include <cmath>
 #include <cstdint>
 #include <new>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -112,12 +113,6 @@ namespace
 	{
 		static const uint64_t s_BaseKey = static_cast<uint64_t>(str_quickhash("hud_recording_status"));
 		return (s_BaseKey << 32) | static_cast<uint64_t>(str_quickhash(pScope));
-	}
-
-	uint64_t HudSwitchCountdownNodeKey(int Index)
-	{
-		static const uint64_t s_BaseKey = static_cast<uint64_t>(str_quickhash("hud_switch_countdown"));
-		return (s_BaseKey << 32) | static_cast<uint64_t>(Index);
 	}
 
 	int GetDisplayedCheckpoint(CGameClient &GameClient)
@@ -223,17 +218,22 @@ namespace
 				Result.m_LocalTeamId = GameClient.m_Teams.Team(GameClient.m_Snap.m_LocalClientId);
 		}
 
-		const auto Members = Roster.Members(GameClient.Scene(), GameClient.m_Teams, Result.m_LocalTeamId);
-		Result.m_NumInTeam = static_cast<int>(Members.size());
-		if(!g_Config.m_QmShowFrozenText)
+		const bool ShowList = g_Config.m_QmShowFrozenHud && (Result.m_LocalTeamId != 0 || !g_Config.m_QmFrozenHudTeamOnly) && !GameClient.m_Scoreboard.IsActive();
+		if(!ShowList && !g_Config.m_QmShowFrozenText)
 			return Result;
+
+		const auto Members = Roster.Members(GameClient.Scene(), GameClient.m_Teams, Result.m_LocalTeamId);
 		for(const int i : Members)
 		{
 			const auto &Player = GameClient.m_aClients[i];
-			if(QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen))
-				++Result.m_NumFrozen;
+			const bool Frozen = QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen);
+			if(ShowList)
+				Result.AddMember(i, Frozen);
+			else
+				Result.m_NumFrozen += Frozen;
 		}
-
+		if(!ShowList)
+			Result.m_NumInTeam = static_cast<int>(Members.size());
 		return Result;
 	}
 
@@ -939,7 +939,6 @@ CHud::CHud()
 	m_MediaIslandAnimState.Reset();
 	m_MediaIslandFrameCache.Reset();
 	m_RecordingStatusAnimState.Reset();
-	m_SwitchCountdownAnimState.Reset();
 	ResetSwitchCountdownRings();
 	m_SwitchCountdownTracker.Reset();
 	m_HookCountdownRing.Reset();
@@ -1012,7 +1011,6 @@ void CHud::ResetHudContainers()
 	m_MediaIslandAnimState.Reset();
 	m_MediaIslandFrameCache.Reset();
 	m_RecordingStatusAnimState.Reset();
-	m_SwitchCountdownAnimState.Reset();
 	ResetSwitchCountdownRings();
 	m_SwitchCountdownTracker.Reset();
 	m_HookCountdownRing.Reset();
@@ -2122,7 +2120,7 @@ void CHud::RenderFrozenHud()
 			TextRender()->Text(m_Width / 2.0f - TextRender()->TextWidth(10.0f, pSummary) / 2.0f, 12.0f, 10.0f, pSummary);
 	}
 
-	if(!g_Config.m_QmShowFrozenHud || FrozenInfo.m_NumInTeam <= 0 || GameClient()->m_Scoreboard.IsActive() || (FrozenInfo.m_LocalTeamId == 0 && g_Config.m_QmFrozenHudTeamOnly))
+	if(FrozenInfo.m_Members.empty())
 		return;
 
 	CHudEditor &Editor = GameClient()->m_HudEditor;
@@ -2137,19 +2135,6 @@ void CHud::RenderFrozenHud()
 	if(State.m_HasCustom && Layout.m_Rows > 1 && (g_Config.m_ClShowKillMessages || g_Config.m_ClShowFinishMessages) && !GetQmFocusModeDecisions().m_HideInfoMessages)
 		Layout.LimitHeight(QmInfoMessages::MaxFrozenHudHeight(State.AnchorY(m_Height), GameClient()->m_InfoMessages.StartY()) / Scale);
 
-	CTeeRenderInfo FreezeInfo;
-	if(!g_Config.m_QmShowFrozenHudSkins)
-	{
-		const CSkin *pSkin = GameClient()->m_Skins.Find("x_ninja");
-		FreezeInfo.m_OriginalRenderSkin = pSkin->m_OriginalSkin;
-		FreezeInfo.m_ColorableRenderSkin = pSkin->m_ColorableSkin;
-		FreezeInfo.m_BloodColor = pSkin->m_BloodColor;
-		FreezeInfo.m_SkinMetrics = pSkin->m_Metrics;
-		FreezeInfo.m_ColorBody = ColorRGBA(1.0f, 1.0f, 1.0f);
-		FreezeInfo.m_ColorFeet = ColorRGBA(1.0f, 1.0f, 1.0f);
-		FreezeInfo.m_CustomColoredSkin = false;
-	}
-
 	const auto Scope = Editor.BeginTransform(EHudEditorElement::FrozenTees, Layout.m_Rect);
 	const SRestoreHudTransform RestoreTransform{Editor, Scope};
 	m_FrozenHudRect = Scope.m_VisibleRect.w > 0.0f ? Scope.m_VisibleRect : Layout.m_Rect;
@@ -2158,34 +2143,23 @@ void CHud::RenderFrozenHud()
 		Layout.m_Rect.Draw(ui_token::color::SURFACE_GLASS, Scope.m_Corners, ui_token::radius::BASE);
 	}
 
-	// 空间不足时先显示未冻结的队员，再用剩余位置显示冻结的队员。
-	const bool Overflow = FrozenInfo.m_NumInTeam > Layout.Capacity();
-	const auto Members = m_HudTeamRoster.Members(GameClient()->Scene(), GameClient()->m_Teams, FrozenInfo.m_LocalTeamId);
-	int NumDisplayed = 0;
-	for(int Pass = 0; Pass < (Overflow ? 2 : 1); ++Pass)
-	{
-		for(const int i : Members)
+	std::optional<CTeeRenderInfo> FreezeInfo;
+	const auto *pIdle = CAnimState::GetIdle();
+	FrozenInfo.ForEachVisible(Layout.Capacity(), [&](int i, bool Frozen, int Slot) {
+		const auto &Player = GameClient()->m_aClients[i];
+		const bool Ninja = Frozen && !g_Config.m_QmShowFrozenHudSkins;
+		if(Ninja && !FreezeInfo)
+			FreezeInfo.emplace().Apply(GameClient()->m_Skins.Find("x_ninja"));
+		STeeDrawInfo TeeInfo(Ninja ? *FreezeInfo : Player.m_RenderInfo, i == GameClient()->m_Snap.m_LocalClientId);
+		TeeInfo.m_Size = Layout.m_TeeSize;
+		float Alpha = 1.0f;
+		if(g_Config.m_QmShowFrozenHudSkins && Frozen)
 		{
-			if(NumDisplayed >= Layout.Capacity())
-				break;
-
-			const auto &Player = GameClient()->m_aClients[i];
-			const bool Frozen = QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen);
-			if(Overflow && Frozen != (Pass == 1))
-				continue;
-
-			STeeDrawInfo TeeInfo(Frozen && !g_Config.m_QmShowFrozenHudSkins ? FreezeInfo : Player.m_RenderInfo, i == GameClient()->m_Snap.m_LocalClientId);
-			TeeInfo.m_Size = Layout.m_TeeSize;
-			float Alpha = 1.0f;
-			if(g_Config.m_QmShowFrozenHudSkins && Frozen)
-			{
-				Alpha = 0.6f;
-				TeeInfo.m_ClassicBrightness = 0.4f;
-			}
-			RenderTools()->RenderTee(CAnimState::GetIdle(), TeeInfo, Frozen ? EMOTE_PAIN : Player.RenderFrame().m_Cur.m_Emote, vec2(1.0f, 0.0f), Layout.TeePosition(NumDisplayed), Alpha);
-			++NumDisplayed;
+			Alpha = 0.6f;
+			TeeInfo.m_ClassicBrightness = 0.4f;
 		}
-	}
+		RenderTools()->RenderTee(pIdle, TeeInfo, Frozen ? EMOTE_PAIN : Player.RenderFrame().m_Cur.m_Emote, vec2(1.0f, 0.0f), Layout.TeePosition(Slot), Alpha);
+	});
 }
 
 void CHud::RenderSwapCountdown()
@@ -2273,283 +2247,11 @@ bool CHud::HasActiveSwitchCountdown() const
 		return false;
 
 	const int Team = GameClient()->SwitchStateTeam();
-	if(!m_SwitchCountdownTracker.TracksTeam(Team))
-		return false;
-
 	const int CurTick = Client()->GameTick(g_Config.m_ClDummy);
-	for(int i = 1; i < 256; ++i)
-	{
-		if(m_SwitchCountdownTracker.m_aaEndTick[Team][i] > CurTick && m_SwitchCountdownTracker.m_aaTouchTick[Team][i] > 0)
+	for(const auto &Entry : m_SwitchCountdownTracker.TeamEntries(Team))
+		if(Entry.m_EndTick > CurTick && Entry.m_TouchTick > 0)
 			return true;
-	}
-
 	return false;
-}
-
-bool CHud::BuildSwitchCountdownSummary(char *pBuf, const size_t BufSize) const
-{
-	pBuf[0] = '\0';
-
-	const int TickSpeed = Client()->GameTickSpeed();
-	if(TickSpeed <= 0)
-		return false;
-
-	const int Team = GameClient()->SwitchStateTeam();
-	if(!m_SwitchCountdownTracker.TracksTeam(Team))
-		return false;
-
-	struct SSwitchCountdownEntry
-	{
-		int m_Number = 0;
-		int64_t m_EndTick = 0;
-		int m_LastTouchTick = 0;
-	};
-
-	std::array<SSwitchCountdownEntry, 256> aEntries;
-	int EntryCount = 0;
-	const int CurTick = Client()->GameTick(g_Config.m_ClDummy);
-
-	for(int i = 1; i < 256; ++i)
-	{
-		const int64_t EndTick = m_SwitchCountdownTracker.m_aaEndTick[Team][i];
-		const int TouchTick = m_SwitchCountdownTracker.m_aaTouchTick[Team][i];
-		if(EndTick <= CurTick || TouchTick <= 0)
-			continue;
-
-		if(EntryCount < (int)aEntries.size())
-		{
-			aEntries[EntryCount].m_Number = i;
-			aEntries[EntryCount].m_EndTick = EndTick;
-			aEntries[EntryCount].m_LastTouchTick = TouchTick;
-			++EntryCount;
-		}
-	}
-
-	if(EntryCount <= 0)
-		return false;
-
-	std::sort(aEntries.begin(), aEntries.begin() + EntryCount, [](const SSwitchCountdownEntry &A, const SSwitchCountdownEntry &B) {
-		return A.m_LastTouchTick > B.m_LastTouchTick;
-	});
-
-	const int RenderCount = std::min(EntryCount, SWITCH_COUNTDOWN_MAX_LINES);
-	for(int i = 0; i < RenderCount; ++i)
-	{
-		const uint64_t SecondsLeft = QmHudSwitchCountdownSecondsLeft(aEntries[i].m_EndTick, CurTick, TickSpeed);
-		if(SecondsLeft == 0)
-			continue;
-		char aItemBuf[64];
-		str_format(aItemBuf, sizeof(aItemBuf), "开关#%d:%" PRIu64 "秒", aEntries[i].m_Number, SecondsLeft);
-		if(pBuf[0] != '\0')
-			str_append(pBuf, "  ", BufSize);
-		str_append(pBuf, aItemBuf, BufSize);
-	}
-
-	return pBuf[0] != '\0';
-}
-
-void CHud::RenderSwitchCountdowns()
-{
-	UpdateSwitchCountdownTracker();
-
-	const int TickSpeed = Client()->GameTickSpeed();
-	if(TickSpeed <= 0)
-		return;
-
-	const int CurTick = Client()->GameTick(g_Config.m_ClDummy);
-
-	struct SSwitchCountdownEntry
-	{
-		int m_Number;
-		int64_t m_EndTick;
-		int m_LastTouchTick;
-	};
-
-	std::array<SSwitchCountdownEntry, 256> aEntries;
-	int EntryCount = 0;
-
-	const int Team = GameClient()->SwitchStateTeam();
-	if(Team < 0 || Team >= NUM_DDRACE_TEAMS)
-		return;
-
-	for(int i = 1; i < 256; ++i)
-	{
-		const int64_t EndTick = m_SwitchCountdownTracker.m_aaEndTick[Team][i];
-		if(EndTick <= CurTick)
-		{
-			m_SwitchCountdownTracker.m_aaEndTick[Team][i] = 0;
-			m_SwitchCountdownTracker.m_aaTouchTick[Team][i] = 0;
-			continue;
-		}
-
-		const int TouchTick = m_SwitchCountdownTracker.m_aaTouchTick[Team][i];
-		if(TouchTick <= 0)
-			continue;
-
-		if(EntryCount < (int)aEntries.size())
-		{
-			aEntries[EntryCount] = {i, EndTick, TouchTick};
-			EntryCount++;
-		}
-	}
-
-	if(EntryCount > 0)
-	{
-		std::sort(aEntries.begin(), aEntries.begin() + EntryCount, [](const SSwitchCountdownEntry &A, const SSwitchCountdownEntry &B) {
-			return A.m_LastTouchTick > B.m_LastTouchTick;
-		});
-	}
-
-	const int RenderCount = std::min(EntryCount, SWITCH_COUNTDOWN_MAX_LINES);
-
-	const float FontSize = 8.0f;
-	const float BaseX = 5.0f;
-	const float BaseY = m_Height - 12.0f;
-	const float SwapGap = 6.0f;
-	const float ItemGap = 8.0f;
-	const float SlideOffsetY = 10.0f;
-	const float SlideOffsetX = 12.0f;
-
-	float SwitchBaseX = BaseX;
-	SSwapCountdownList SwapList;
-	if(BuildSwapCountdownList(*GameClient(), *Client(), SwapList))
-	{
-		float SwapWidth = 0.0f;
-		for(int i = 0; i < SwapList.m_Count; ++i)
-			SwapWidth = std::max(SwapWidth, TextRender()->TextWidth(FontSize, SwapList.m_aInfos[i].m_aText, -1, -1.0f));
-		SwitchBaseX += SwapWidth + SwapGap;
-	}
-
-	CUiV2AnimationRuntime *pAnimRuntime = &GameClient()->UiRuntimeV2()->AnimRuntime();
-	SHudSwitchCountdownAnimState &AnimState = m_SwitchCountdownAnimState;
-	std::array<bool, SWITCH_COUNTDOWN_MAX_LINES> aShouldShow = {false, false, false};
-	std::array<char[64], SWITCH_COUNTDOWN_MAX_LINES> aCurrentText;
-	std::array<float, SWITCH_COUNTDOWN_MAX_LINES> aCurrentWidth = {0.0f, 0.0f, 0.0f};
-	std::array<int, SWITCH_COUNTDOWN_MAX_LINES> aCurrentNumber = {-1, -1, -1};
-	std::array<float, SWITCH_COUNTDOWN_MAX_LINES> aCurrentTargetX = {0.0f, 0.0f, 0.0f};
-
-	for(int i = 0; i < RenderCount; ++i)
-	{
-		const uint64_t SecondsLeft = QmHudSwitchCountdownSecondsLeft(aEntries[i].m_EndTick, CurTick, TickSpeed);
-		if(SecondsLeft == 0)
-			continue;
-		str_format(aCurrentText[i], sizeof(aCurrentText[i]), "开关#%d:%" PRIu64 "秒", aEntries[i].m_Number, SecondsLeft);
-		aCurrentWidth[i] = TextRender()->TextWidth(FontSize, aCurrentText[i], -1, -1.0f);
-		aCurrentNumber[i] = aEntries[i].m_Number;
-		aShouldShow[i] = true;
-	}
-
-	float CursorX = SwitchBaseX;
-	for(int i = 0; i < SWITCH_COUNTDOWN_MAX_LINES; ++i)
-	{
-		if(!aShouldShow[i])
-			continue;
-		aCurrentTargetX[i] = CursorX;
-		CursorX += aCurrentWidth[i] + ItemGap;
-	}
-
-	for(int i = 0; i < SWITCH_COUNTDOWN_MAX_LINES; ++i)
-	{
-		const bool ShouldShow = aShouldShow[i];
-		const bool WasVisible = AnimState.m_aWasVisible[i];
-		const bool IsNewEntry = ShouldShow && (!WasVisible || AnimState.m_aLastSwitchNumber[i] != aCurrentNumber[i]);
-
-		if(ShouldShow)
-		{
-			str_copy(AnimState.m_aaLastText[i], aCurrentText[i], sizeof(AnimState.m_aaLastText[i]));
-			AnimState.m_aLastWidth[i] = aCurrentWidth[i];
-			AnimState.m_aLastSwitchNumber[i] = aCurrentNumber[i];
-		}
-
-		const float TargetX = ShouldShow ? aCurrentTargetX[i] : AnimState.m_aTargetX[i];
-		const float TargetY = (!ShouldShow && WasVisible) ? (BaseY + SlideOffsetY) : BaseY;
-		const float TargetAlpha = ShouldShow ? 1.0f : 0.0f;
-		float X = TargetX;
-		float Y = TargetY;
-		float Alpha = TargetAlpha;
-
-		if(pAnimRuntime != nullptr)
-		{
-			const uint64_t NodeKey = HudSwitchCountdownNodeKey(i);
-			if(!AnimState.m_aPositionInitialized[i])
-			{
-				SetUiPresentationStateValue(*pAnimRuntime, NodeKey, EUiAnimProperty::POS_X, TargetX);
-				SetUiPresentationStateValue(*pAnimRuntime, NodeKey, EUiAnimProperty::POS_Y, TargetY);
-				AnimState.m_aTargetX[i] = TargetX;
-				AnimState.m_aTargetY[i] = TargetY;
-				AnimState.m_aPositionInitialized[i] = true;
-			}
-			if(!AnimState.m_aAlphaInitialized[i])
-			{
-				SetUiPresentationStateValue(*pAnimRuntime, NodeKey, EUiAnimProperty::ALPHA, TargetAlpha);
-				AnimState.m_aTargetAlpha[i] = TargetAlpha;
-				AnimState.m_aAlphaInitialized[i] = true;
-			}
-
-			if(IsNewEntry)
-			{
-				SetUiPresentationStateValue(*pAnimRuntime, NodeKey, EUiAnimProperty::POS_X, TargetX);
-				SetUiPresentationStateValue(*pAnimRuntime, NodeKey, EUiAnimProperty::POS_Y, BaseY - SlideOffsetY);
-				SetUiPresentationStateValue(*pAnimRuntime, NodeKey, EUiAnimProperty::ALPHA, 0.0f);
-				AnimState.m_aTargetX[i] = TargetX;
-				AnimState.m_aTargetY[i] = BaseY - SlideOffsetY;
-				AnimState.m_aTargetAlpha[i] = 0.0f;
-			}
-			else
-			{
-				const bool ExistingEntry = ShouldShow && WasVisible;
-				const bool ExistingReflow = ExistingEntry && std::abs(TargetX - AnimState.m_aTargetX[i]) > 0.5f;
-				if(ExistingReflow)
-				{
-					// Existing items also replay declarative animation: slide in from left and fade in.
-					SetUiPresentationStateValue(*pAnimRuntime, NodeKey, EUiAnimProperty::POS_X, TargetX - SlideOffsetX);
-					SetUiPresentationStateValue(*pAnimRuntime, NodeKey, EUiAnimProperty::ALPHA, 0.0f);
-					AnimState.m_aTargetX[i] = TargetX - SlideOffsetX;
-					AnimState.m_aTargetAlpha[i] = 0.0f;
-				}
-			}
-
-			X = ResolveAnimatedLayoutValue(*pAnimRuntime, NodeKey, EUiAnimProperty::POS_X, TargetX, AnimState.m_aTargetX[i]);
-			Y = ResolveAnimatedLayoutValue(*pAnimRuntime, NodeKey, EUiAnimProperty::POS_Y, TargetY, AnimState.m_aTargetY[i]);
-			Alpha = std::clamp(ResolveAnimatedLayoutValue(*pAnimRuntime, NodeKey, EUiAnimProperty::ALPHA, TargetAlpha, AnimState.m_aTargetAlpha[i]), 0.0f, 1.0f);
-		}
-
-		const char *pRenderText = AnimState.m_aaLastText[i];
-		if(pRenderText[0] != '\0' && Alpha > 0.01f)
-		{
-			ColorRGBA TextColor = TextRender()->DefaultTextColor();
-			ColorRGBA OutlineColor = TextRender()->DefaultTextOutlineColor();
-			TextColor.a *= Alpha;
-			OutlineColor.a *= Alpha;
-			TextRender()->TextColor(TextColor);
-			TextRender()->TextOutlineColor(OutlineColor);
-			TextRender()->Text(X, Y, FontSize, pRenderText, -1.0f);
-			TextRender()->TextColor(TextRender()->DefaultTextColor());
-			TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor());
-		}
-
-		if(!ShouldShow)
-		{
-			if(pAnimRuntime == nullptr)
-			{
-				AnimState.m_aaLastText[i][0] = '\0';
-				AnimState.m_aLastWidth[i] = 0.0f;
-				AnimState.m_aLastSwitchNumber[i] = -1;
-			}
-			else
-			{
-				const uint64_t NodeKey = HudSwitchCountdownNodeKey(i);
-				if(Alpha <= 0.01f && !pAnimRuntime->HasActiveAnimation(NodeKey, EUiAnimProperty::ALPHA))
-				{
-					AnimState.m_aaLastText[i][0] = '\0';
-					AnimState.m_aLastWidth[i] = 0.0f;
-					AnimState.m_aLastSwitchNumber[i] = -1;
-				}
-			}
-		}
-
-		AnimState.m_aWasVisible[i] = ShouldShow;
-	}
 }
 
 void CHud::ResetSwitchCountdownRings()
@@ -2577,8 +2279,7 @@ void CHud::RenderFollowSwitchCountdowns()
 		std::none_of(m_aSwitchCountdownRings.begin(), m_aSwitchCountdownRings.end(), [](const auto &Ring) { return Ring.m_Initialized; }))
 		return;
 
-	std::array<SHudSwitchCountdownEntry, NUM_DUMMIES * 255> aCandidates{};
-	int CandidateCount = 0;
+	SHudSwitchCountdownSelection Selection;
 	for(int Connection = 0; Connection < NUM_DUMMIES; ++Connection)
 	{
 		if(Connection == 1 && !Client()->DummyConnected())
@@ -2587,27 +2288,16 @@ void CHud::RenderFollowSwitchCountdowns()
 		if(ClientId < 0 || ClientId >= MAX_CLIENTS || !GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
 			continue;
 		const int Team = GameClient()->m_Teams.Team(ClientId);
-		if(!m_SwitchCountdownTracker.TracksTeam(Team))
-			continue;
 		const int CurTick = Client()->GameTick(Connection);
-		for(int Number = 1; Number < 256; ++Number)
+		for(const auto &Entry : m_SwitchCountdownTracker.TeamEntries(Team))
 		{
-			const int64_t EndTick = m_SwitchCountdownTracker.m_aaEndTick[Team][Number];
-			const int TriggerTick = m_SwitchCountdownTracker.m_aaTouchTick[Team][Number];
-			if(EndTick <= CurTick || TriggerTick <= 0 ||
-				m_SwitchCountdownTracker.m_aaClientId[Team][Number] != ClientId ||
-				m_SwitchCountdownTracker.m_aaConnection[Team][Number] != Connection)
-				continue;
-			aCandidates[CandidateCount++] = {Team, Number, ClientId, Connection, TriggerTick, EndTick, CurTick};
+			if(Entry.m_ClientId == ClientId && Entry.m_Connection == Connection)
+				Selection.AddFollow({Team, Entry.m_Number, ClientId, Connection, Entry.m_TouchTick, Entry.m_EndTick, CurTick});
 		}
 	}
 
-	std::array<SHudSwitchCountdownEntry, SWITCH_COUNTDOWN_MAX_LINES> aSelected{};
-	const int SelectedCount = QmHudSelectLatestSwitchCountdowns(
-		aCandidates.data(),
-		CandidateCount,
-		aSelected.data(),
-		aSelected.size());
+	const auto &aSelected = Selection.m_aEntries;
+	const int SelectedCount = Selection.m_Count;
 	for(auto &Ring : m_aSwitchCountdownRings)
 		Ring.m_Seen = false;
 
@@ -3507,26 +3197,9 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const int SwitchNow = Client()->GameTick(g_Config.m_ClDummy);
 	if(g_Config.m_QmSwitchCountdown &&
 		QmHudSwitchCountdownShowsMediaIsland(g_Config.m_QmSwitchCountdownMode) &&
-		TickSpeed > 0 && m_SwitchCountdownTracker.TracksTeam(Team))
+		TickSpeed > 0)
 	{
-		std::array<SHudMediaIslandCountdownInput, 255> aSwitchInputs{};
-		int SwitchInputCount = 0;
-		for(int Number = 1; Number < 256; ++Number)
-		{
-			const int64_t EndTick = m_SwitchCountdownTracker.m_aaEndTick[Team][Number];
-			const int TouchTick = m_SwitchCountdownTracker.m_aaTouchTick[Team][Number];
-			if(EndTick <= SwitchNow || TouchTick <= 0)
-				continue;
-			SHudMediaIslandCountdownInput &Input = aSwitchInputs[SwitchInputCount++];
-			const int InstanceId = QmHudMediaIslandSwitchInstanceId(Team, Number);
-			Input = {EHudMediaIslandCountdownType::SWITCH, InstanceId, TouchTick, EndTick, EndTick - TouchTick};
-			Input.m_Progress = QmHudMediaIslandCountdownProgress(Input, SwitchNow);
-		}
-		QmHudSortMediaIslandCountdowns(aSwitchInputs.data(), SwitchInputCount);
-		const int VisibleSwitchCount = std::min(SwitchInputCount, SWITCH_COUNTDOWN_MAX_LINES);
-		const int FirstVisibleSwitch = QmHudMediaIslandVisibleSuffixStart(SwitchInputCount, VisibleSwitchCount);
-		for(int i = FirstVisibleSwitch; i < SwitchInputCount && CountdownInputCount < (int)aCountdownInputs.size(); ++i)
-			aCountdownInputs[CountdownInputCount++] = aSwitchInputs[i];
+		CountdownInputCount = QmHudAppendMediaIslandSwitches(m_SwitchCountdownTracker, Team, SwitchNow, aCountdownInputs, CountdownInputCount);
 	}
 
 	if(m_MediaIslandMuteState.m_Confirmed && Now < m_MediaIslandMuteState.m_EndTick && CountdownInputCount < (int)aCountdownInputs.size())

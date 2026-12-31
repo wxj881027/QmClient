@@ -7,6 +7,7 @@
 #include <engine/shared/protocol.h>
 
 #include <game/client/ui_rect.h>
+#include <game/client_id_set.h>
 #include <game/teamscore.h>
 
 #include <algorithm>
@@ -65,6 +66,47 @@ struct SHudFrozenTeamInfo
 	int m_NumInTeam = 0;
 	int m_NumFrozen = 0;
 	int m_LocalTeamId = 0;
+	CClientIdSet m_Members{};
+	CClientIdSet m_Frozen{};
+
+	void AddMember(int ClientId, bool Frozen)
+	{
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || m_Members.contains(ClientId))
+			return;
+		m_Members.insert(ClientId);
+		++m_NumInTeam;
+		if(Frozen)
+		{
+			m_Frozen.insert(ClientId);
+			++m_NumFrozen;
+		}
+	}
+
+	template<typename TVisit>
+	void ForEachVisible(int Capacity, TVisit &&Visit) const
+	{
+		if(Capacity <= 0)
+			return;
+		int Slot = 0;
+		if(m_NumInTeam <= Capacity)
+		{
+			m_Members.VisitSnapshot([&](int Id) { Visit(Id, m_Frozen.contains(Id), Slot++); });
+			return;
+		}
+		// 空间不足时先留给未冻结队员，两组内仍按客户端编号排序。
+		for(const int Id : m_Members.Without(m_Frozen))
+		{
+			Visit(Id, false, Slot++);
+			if(Slot >= Capacity)
+				return;
+		}
+		for(const int Id : m_Frozen)
+		{
+			Visit(Id, true, Slot++);
+			if(Slot >= Capacity)
+				return;
+		}
+	}
 };
 
 class CHudFrozenSummary

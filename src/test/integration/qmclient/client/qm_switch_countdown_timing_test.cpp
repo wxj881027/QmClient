@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 #include <test/support/prediction_collision_map.h>
 
+#include <array>
 #include <limits>
 
 namespace
@@ -43,15 +44,17 @@ TEST_F(QmSwitchCountdownTimingIntegration, NativeTimedTileKeepsItsFullDeadlineIn
 	ASSERT_EQ(Number, 2);
 	constexpr int Now = std::numeric_limits<int>::max();
 	ASSERT_TRUE(m_Tracker.Track(1, Number, Now, m_Collision.GetSwitchDelay(Index), 50, 7, 1));
-	const int64_t End = m_Tracker.m_aaEndTick[1][Number];
+	const int64_t End = m_Tracker.Entry(1, Number).m_EndTick;
 	EXPECT_EQ(End, INT64_C(2147496398));
 	EXPECT_EQ(QmHudSwitchCountdownSecondsLeft(End, Now, 50), 256u);
-	const SHudSwitchCountdownEntry Entry{1, Number, 7, 1, Now, End, Now};
-	SHudSwitchCountdownEntry Selected{};
-	ASSERT_EQ(QmHudSelectLatestSwitchCountdowns(&Entry, 1, &Selected, 1), 1);
-	EXPECT_EQ(Selected.m_EndTick, End);
-	const SHudMediaIslandCountdownInput Input{EHudMediaIslandCountdownType::SWITCH, Number, Now, End, End - Now};
-	EXPECT_FLOAT_EQ(QmHudMediaIslandCountdownProgress(Input, Now), 1);
+	SHudSwitchCountdownSelection Selection;
+	Selection.AddFollow({1, Number, 7, 1, Now, End, Now});
+	ASSERT_EQ(Selection.m_Count, 1);
+	EXPECT_EQ(Selection.m_aEntries[0].m_EndTick, End);
+	std::array<SHudMediaIslandCountdownInput, 1> aInputs{};
+	ASSERT_EQ(QmHudAppendMediaIslandSwitches(m_Tracker, 1, Now, aInputs, 0), 1);
+	EXPECT_EQ(aInputs[0].m_EndTick, End);
+	EXPECT_FLOAT_EQ(aInputs[0].m_Progress, 1);
 }
 
 TEST_F(QmSwitchCountdownTimingIntegration, AcceptedExtremeSnapshotPositionIsRejectedBeforeNativeMapRounding)
@@ -68,8 +71,8 @@ TEST_F(QmSwitchCountdownTimingIntegration, AcceptedExtremeSnapshotPositionIsReje
 	ASSERT_NE(pCharacter, nullptr);
 	ASSERT_TRUE(m_Tracker.Track(1, 2, 100, 3, 50, 7, 0));
 	EXPECT_EQ(QmHudSwitchCountdownMapIndex(m_Collision, vec2(pCharacter->m_X, pCharacter->m_Y)), -1);
-	EXPECT_EQ(m_Tracker.m_aaEndTick[1][2], 251);
-	EXPECT_EQ(m_Tracker.m_aaTouchTick[1][2], 100);
+	EXPECT_EQ(m_Tracker.Entry(1, 2).m_EndTick, 251);
+	EXPECT_EQ(m_Tracker.Entry(1, 2).m_TouchTick, 100);
 }
 
 TEST_F(QmSwitchCountdownTimingIntegration, ResetAfterWideDeadlineAllowsANormalNativeTileTrigger)
@@ -79,8 +82,8 @@ TEST_F(QmSwitchCountdownTimingIntegration, ResetAfterWideDeadlineAllowsANormalNa
 	const int Index = QmHudSwitchCountdownMapIndex(m_Collision, vec2(48, 48));
 	ASSERT_EQ(Index, 17);
 	ASSERT_TRUE(m_Tracker.Track(1, m_Collision.GetSwitchNumber(Index), 100, m_Collision.GetSwitchDelay(Index), 50, 8, 1));
-	EXPECT_EQ(m_Tracker.m_aaEndTick[1][2], 12851);
-	EXPECT_EQ(m_Tracker.m_aaClientId[1][2], 8);
-	EXPECT_EQ(m_Tracker.m_aaConnection[1][2], 1);
-	EXPECT_EQ(QmHudSwitchCountdownSecondsLeft(m_Tracker.m_aaEndTick[1][2], 12851, 50), 0u);
+	EXPECT_EQ(m_Tracker.Entry(1, 2).m_EndTick, 12851);
+	EXPECT_EQ(m_Tracker.Entry(1, 2).m_ClientId, 8);
+	EXPECT_EQ(m_Tracker.Entry(1, 2).m_Connection, 1);
+	EXPECT_EQ(QmHudSwitchCountdownSecondsLeft(m_Tracker.Entry(1, 2).m_EndTick, 12851, 50), 0u);
 }
