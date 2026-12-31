@@ -385,8 +385,8 @@ class CQmBrowserSelection
 	enum class EMatch : unsigned char
 	{
 		UNKNOWN,
-		NO,
-		YES,
+		DIFFERENT_ADDRESS,
+		SAME_ADDRESS,
 	};
 	std::vector<EMatch> m_vLaterMatches;
 
@@ -438,8 +438,8 @@ public:
 		}
 		EMatch &Match = m_vLaterMatches[Offset];
 		if(Match == EMatch::UNKNOWN)
-			Match = str_comp(m_aAddress, pAddress) == 0 ? EMatch::YES : EMatch::NO;
-		return Match == EMatch::YES;
+			Match = str_comp(m_aAddress, pAddress) == 0 ? EMatch::SAME_ADDRESS : EMatch::DIFFERENT_ADDRESS;
+		return Match == EMatch::SAME_ADDRESS;
 	}
 };
 
