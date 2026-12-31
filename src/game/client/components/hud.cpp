@@ -1133,9 +1133,7 @@ const SHudGameTimerInfo &CHud::GameTimerInfo() const
 	const auto Revision = TextRender()->GlyphAtlasRevision();
 	if(!m_TimerMetrics || m_TimerMetrics->m_Layout != Layout || m_TimerMetrics->m_AtlasRevision != Revision)
 	{
-		auto &Metrics = m_TimerMetrics.emplace();
-		Metrics.m_Layout = Layout;
-		Metrics.m_AtlasRevision = Revision;
+		auto &Metrics = m_TimerMetrics.emplace(STimerMetrics{Layout, Revision, {}});
 		constexpr const char *apPatterns[] = {"00:00", "00:00:00", "0d 00:00:00", "00d 00:00:00", "000d 00:00:00"};
 		for(size_t i = 0; i < Metrics.m_aWidths.size(); ++i)
 			Metrics.m_aWidths[i] = TextRender()->TextWidth(Result.m_FontSize, apPatterns[i], -1, -1.0f);

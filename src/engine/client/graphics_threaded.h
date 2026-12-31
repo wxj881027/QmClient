@@ -29,6 +29,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -956,7 +957,7 @@ public:
 				const float Code = m_pLayers[Index * LayerStride() + 1].w;
 				return m_ExplicitUv ? static_cast<unsigned>(Code) : static_cast<unsigned>(-Code - 1.f) & ((1u << SLOT_BITS) - 1);
 			}
-			void WriteLayer(unsigned Index, const SLayer &Layer)
+			void WriteLayer(unsigned Index, const SLayer &Layer) const
 			{
 				auto *p = m_pLayers + Index * LayerStride();
 				p[0] = Layer.m_Projection;
@@ -1569,11 +1570,10 @@ public:
 		const SVertex *pPrevious, const SVertex *pCurrent, unsigned MaxTextures);
 
 	template<typename T>
-	typename T::SInstance *AppendInstances(const T &Command)
+	auto AppendInstances(const T &Command) -> decltype(Command.m_pInstances)
 	{
 		static_assert(std::is_same_v<T, SCommand_RenderProceduralRing> || std::is_same_v<T, SCommand_RenderProceduralEntityBatch> ||
 			      std::is_same_v<T, SCommand_RenderRoundedRectSdf>);
-		using SInstance = typename T::SInstance;
 		if(m_RecordingBackdrop || Command.m_Cmd != T::COMMAND || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != T::COMMAND)
 			return nullptr;
 		auto &Previous = *static_cast<T *>(m_pCmdBufferTail);
@@ -1582,9 +1582,11 @@ public:
 			return nullptr;
 		if constexpr(std::is_same_v<T, SCommand_RenderProceduralEntityBatch>)
 		{
-			// 动画时间、位置和调色板都属于整次绘制，改变任意一项都要拆开。
-			static_assert(sizeof(Command.m_Params) == 15 * sizeof(vec4));
-			if(Previous.m_CacheKey || Command.m_CacheKey || std::memcmp(&Previous.m_Params, &Command.m_Params, sizeof(Command.m_Params)) != 0)
+			// 只合并着色器收到的参数逐位相同的批次，包括浮点数的符号位。
+			static_assert(sizeof(Command.m_Params) == 15 * 4 * sizeof(float));
+			const auto PreviousBytes = std::as_bytes(std::span{&Previous.m_Params, 1});
+			const auto CurrentBytes = std::as_bytes(std::span{&Command.m_Params, 1});
+			if(Previous.m_CacheKey || Command.m_CacheKey || std::memcmp(PreviousBytes.data(), CurrentBytes.data(), CurrentBytes.size()) != 0)
 				return nullptr;
 		}
 		if constexpr(std::is_same_v<T, SCommand_RenderRoundedRectSdf>)
@@ -1595,7 +1597,7 @@ public:
 		}
 		auto *pEnd = Previous.m_pInstances + Previous.m_Count;
 		if(reinterpret_cast<unsigned char *>(pEnd) != m_DataBuffer.DataPtr() + m_DataBuffer.DataUsed() ||
-			!m_DataBuffer.Alloc(Command.m_Count * sizeof(SInstance), alignof(SInstance)))
+			!m_DataBuffer.Alloc(Command.m_Count * sizeof(*pEnd), alignof(typename T::SInstance)))
 			return nullptr;
 		Previous.m_Count += Command.m_Count;
 		return pEnd;
@@ -1604,7 +1606,7 @@ public:
 	// 命令头是平凡拷贝，几何所有权随整个命令缓冲归还。入队失败时不得遗留借用。
 	bool TryRecordSurface(SCommand_RenderProceduralEntityBatch Command, const IGraphics::CProceduralEntitySurface &Surface)
 	{
-		if(!Surface.Key() || Surface.Instances().size() > Command.MAX_INSTANCES)
+		if(!Surface.Key() || Surface.Instances().size() > SCommand_RenderProceduralEntityBatch::MAX_INSTANCES)
 			return false;
 		try
 		{
@@ -1738,9 +1740,9 @@ public:
 	{
 		static_assert(std::is_same_v<T, SCommand_Render> || std::is_same_v<T, SCommand_RenderTex3D> ||
 			      std::is_same_v<T, SCommand_RenderTarget_Draw>);
-		constexpr auto Id = std::is_same_v<T, SCommand_Render> ? CMD_RENDER :
+		constexpr auto Id = std::is_same_v<T, SCommand_Render>      ? CMD_RENDER :
 				    std::is_same_v<T, SCommand_RenderTex3D> ? CMD_RENDER_TEX3D :
-				    CMD_RENDER_TARGET_DRAW;
+									      CMD_RENDER_TARGET_DRAW;
 		if(m_RecordingBackdrop || Command.m_Cmd != Id || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != Id)
 			return false;
 		auto &Previous = *static_cast<T *>(m_pCmdBufferTail);
@@ -2001,7 +2003,8 @@ private:
 			return;
 		// 已完成的离屏层从第一次滤镜开始追踪。交换链则还要反推出捕获的范围。
 		auto *pCapture = pCmd->m_Cmd == CMD_RENDER_TARGET_CAPTURE_BACKBUFFER ?
-					 static_cast<SCommand_RenderTarget_CaptureBackbuffer *>(pCmd) : nullptr;
+					 static_cast<SCommand_RenderTarget_CaptureBackbuffer *>(pCmd) :
+					 nullptr;
 		const size_t Prefix = pCapture ? 1 : 0;
 		if(m_BackdropCommands < Prefix + 3 || (m_BackdropCommands - Prefix) % 3 != 0 || m_BackdropCommands > Prefix + 3 * MaxPasses)
 			return;
@@ -2032,7 +2035,7 @@ private:
 				(i > 0 && apPasses[i - 1]->m_DestinationSize != pPass->m_SourceSize))
 				return;
 			if(!pPass->KnownKernel() || (!IGraphics::UsesDualKawasePyramid(pPass->m_Mode) &&
-				(pPass->m_Radius <= 0 || pPass->m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS || pPass->m_SourceSize != pPass->m_DestinationSize)))
+							    (pPass->m_Radius <= 0 || pPass->m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS || pPass->m_SourceSize != pPass->m_DestinationSize)))
 				return;
 			apPasses[i] = pPass;
 			Source = Destination;
@@ -2054,7 +2057,7 @@ private:
 				const float Step = Pass.m_Pass == 0 ? 1.5f : 2.5f;
 				const float Radius = static_cast<float>(Pass.m_Radius);
 				const vec2 Pad = Pass.m_Mode == EMode::KAWASE ? vec2(Step, Step) :
-					(Pass.m_Horizontal ? vec2(Radius, 0.f) : vec2(0.f, Radius));
+										(Pass.m_Horizontal ? vec2(Radius, 0.f) : vec2(0.f, Radius));
 				Input = Pass.m_Regions.SampledSource(Pass.m_SourceSize, Pass.m_DestinationSize, Pad);
 			}
 			if(Input.m_Count == 0)
@@ -2288,7 +2291,8 @@ public:
 	CCommandBuffer *Current() const { return m_pWriter; }
 };
 
-class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
+// 背板能力由 UI 按需查询。计数保留在该接口中，读取换帧次数无需再做虚调用。
+class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop // NOLINT(misc-multiple-inheritance)
 {
 	enum class EDrawing
 	{
@@ -2541,7 +2545,6 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	template<typename TSprite>
 	void SubmitSprites(int ContainerIndex, int QuadOffset, int DrawCount, const TSprite *pSprites);
 
-
 	template<typename TName>
 	void Rotate(const CCommandBuffer::SPoint &Center, TName *pPoints, size_t NumPoints)
 	{
@@ -2590,7 +2593,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	}
 
 	template<typename T>
-	typename T::SInstance *RecordInstances(T &Cmd)
+	auto *RecordInstances(T &Cmd)
 	{
 		static_assert(T::MAX_INSTANCES * sizeof(typename T::SInstance) <= CMD_BUFFER_DATA_BUFFER_SIZE);
 		if(auto *pNext = m_FrameCommands.Current()->AppendInstances(Cmd))

@@ -75,7 +75,7 @@ namespace
 			return Added;
 		}
 
-		bool Put(std::string Key, T Value)
+		bool Put(std::string Key, T &&Value)
 		{
 			if(m_Removed && m_Removed->contains(Key))
 				return false;

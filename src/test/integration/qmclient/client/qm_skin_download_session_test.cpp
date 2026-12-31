@@ -969,7 +969,9 @@ TEST_F(QmSkinDownloadSession, ExternalHttpSubmissionAllocationFailureAbortsPrepa
 	EXPECT_EQ(pSession->Poll(), EResult::ERROR);
 }
 
-TEST_F(QmSkinDownloadSession, TrackedCreationRegistersOwnerBeforeNormalPolling)
+using QmSkinDownloadSessionTracking = QmSkinDownloadSession;
+
+TEST_F(QmSkinDownloadSessionTracking, TrackedCreationRegistersOwnerBeforeNormalPolling)
 {
 	std::vector<std::string> Names;
 	auto pSession = QmCreateTrackedSkinDownloadSession(Names, "test", [&] { return Create(false); });
@@ -980,7 +982,7 @@ TEST_F(QmSkinDownloadSession, TrackedCreationRegistersOwnerBeforeNormalPolling)
 	EXPECT_EQ(m_Http.m_vRequests.size(), 1u);
 }
 
-TEST_F(QmSkinDownloadSession, ExistingTrackingNameDoesNotAllocateRegistryStorageOrDuplicateEntry)
+TEST_F(QmSkinDownloadSessionTracking, ExistingTrackingNameDoesNotAllocateRegistryStorageOrDuplicateEntry)
 {
 	CTrackingMemory Memory;
 	std::vector<std::string, CBorrowedAllocator<std::string>> Names(&Memory);
@@ -992,7 +994,7 @@ TEST_F(QmSkinDownloadSession, ExistingTrackingNameDoesNotAllocateRegistryStorage
 	BeginWithoutCache(*pSession);
 }
 
-TEST_F(QmSkinDownloadSession, TrackingAllocationFailureCancelsCandidateAndPreservesRegistry)
+TEST_F(QmSkinDownloadSessionTracking, TrackingAllocationFailureCancelsCandidateAndPreservesRegistry)
 {
 	CTrackingMemory Memory;
 	std::vector<std::string, CBorrowedAllocator<std::string>> Names(&Memory);
@@ -1011,7 +1013,7 @@ TEST_F(QmSkinDownloadSession, TrackingAllocationFailureCancelsCandidateAndPreser
 	EXPECT_TRUE(m_Http.m_vRequests.empty());
 }
 
-TEST_F(QmSkinDownloadSession, TrackingFailureCanRetryWithANewCandidate)
+TEST_F(QmSkinDownloadSessionTracking, TrackingFailureCanRetryWithANewCandidate)
 {
 	CTrackingMemory Memory;
 	std::vector<std::string, CBorrowedAllocator<std::string>> Names(&Memory);
@@ -1026,7 +1028,7 @@ TEST_F(QmSkinDownloadSession, TrackingFailureCanRetryWithANewCandidate)
 	BeginWithoutCache(*pSession);
 }
 
-TEST_F(QmSkinDownloadSession, FailedNewTrackingDoesNotCancelExistingSession)
+TEST_F(QmSkinDownloadSessionTracking, FailedNewTrackingDoesNotCancelExistingSession)
 {
 	auto pExisting = Create(false);
 	CTrackingMemory Memory;

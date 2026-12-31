@@ -75,7 +75,9 @@ int CGameClient::LastRaceTick() const { return -1; }
 
 void CChat::Echo(const char *pString) { (void)pString; }
 
-CGameWorld::~CGameWorld() {}
+// 查看模式在这里始终返回空世界。释放空槽数组也只需要析构符号，不链接实体模拟。
+CGameWorld::SSlots::~SSlots() = default;
+CGameWorld::~CGameWorld() = default;
 
 void qm_ui::Toast(EQmToastKind Kind, const char *pText, const SToastOptions &Options)
 {

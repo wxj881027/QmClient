@@ -1,4 +1,6 @@
 // 仅替换图形设备尺寸，鼠标累加、裁剪和 UI 坐标换算均执行生产实现。
+#include <game/client/components/nameplate_text_effects.h>
+
 #include <test/support/qm_real_ui_fixture.h>
 #include <test/support/qm_ui_test_input.h>
 
@@ -60,6 +62,20 @@ namespace
 			m_Ui.OnInput(Event);
 		}
 	};
+}
+
+TEST_F(QmOffscreenCursor, NameplatePixelAlignmentFollowsTheCurrentViewportScaleOnMacOS)
+{
+	m_Graphics.SetWindowViewport(1920, 1080, 1.0f);
+	EXPECT_FALSE(QmNameplateUsesPhysicalPixelAlignment(m_Graphics));
+	m_Graphics.SetWindowViewport(3840, 2160, 2.0f);
+#if defined(CONF_PLATFORM_MACOS)
+	EXPECT_TRUE(QmNameplateUsesPhysicalPixelAlignment(m_Graphics));
+#else
+	EXPECT_FALSE(QmNameplateUsesPhysicalPixelAlignment(m_Graphics));
+#endif
+	m_Graphics.SetWindowViewport(3840, 2160, 1.0f);
+	EXPECT_FALSE(QmNameplateUsesPhysicalPixelAlignment(m_Graphics));
 }
 
 TEST_F(QmOffscreenCursor, FourKFrameOn1080pWindowKeepsTheBottomRightReachable)

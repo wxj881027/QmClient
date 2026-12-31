@@ -1576,7 +1576,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 				float HoverStrength = HoverTarget;
 				if(!Ui()->RenderOnly() && !SidebarAnimating)
 				{
-					const uint64_t HoverKey = BuildUiAnimNodeKey(MakeUiScopeHash("settings_sidebar_hover"), static_cast<uint64_t>(Page + 1));
+					const uint64_t HoverKey = BuildUiAnimNodeKey(MakeUiScopeHash("settings_sidebar_hover"), static_cast<uint64_t>(Page) + 1);
 					HoverStrength = std::clamp(ResolveUiAnimValue(GameClient()->UiRuntimeV2()->AnimRuntime(), HoverKey, EUiAnimProperty::ALPHA, HoverTarget, 0.12f, EEasing::EASE_OUT), 0.0f, 1.0f);
 				}
 

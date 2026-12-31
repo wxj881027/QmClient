@@ -48,10 +48,14 @@ public:
 		const auto State = Graphics.PollRenderTargetReadback(m_Handle);
 		if(State == EState::PENDING)
 		{
-			if(m_Polls < 2 && ++m_Polls == 2 && !Graphics.FlushRenderTargetReadback())
+			if(m_Polls < 2)
 			{
-				Cancel(&Graphics);
-				return EState::FAILED;
+				++m_Polls;
+				if(m_Polls == 2 && !Graphics.FlushRenderTargetReadback())
+				{
+					Cancel(&Graphics);
+					return EState::FAILED;
+				}
 			}
 			return EState::PENDING;
 		}

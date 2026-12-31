@@ -27,7 +27,7 @@ class CCharacterInteractions
 	int Root(int Id) const
 	{
 		while(m_aParent[Id] >= 0)
-			Id = m_aParent[Id];
+			Id = static_cast<uint8_t>(m_aParent[Id]);
 		return Id;
 	}
 

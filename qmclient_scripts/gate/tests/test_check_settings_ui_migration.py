@@ -40,14 +40,13 @@ class SettingsUiMigrationAuditTest(unittest.TestCase):
 			self.write("src/game/client/QmUi/cards/" + CATALOG_PAGE_SOURCES[page], "// 独立编译单元\n")
 		elif page in REGISTRY_LIST_PAGES:
 			body = f'qm_card_catalog::BuildCards(Ctx, qm_card_catalog::CatalogPageStableIds("{tabs[0]}"), Cards);'
-		elif page in PAGE_CATALOGUE_LIST:
+		else:
+			body = ""
+		if page in PAGE_CATALOGUE_LIST:
 			list_name = PAGE_CATALOGUE_LIST[page]
-			body = f"qm_card_catalog::BuildCards(Ctx, qm_card_catalog::{list_name}(), Cards);"
 			static = _CATALOGUE_LIST_STATICS[list_name]
 			ids = ', '.join(f'"{stable_id}"' for stable_id in PAGE_STABLE_IDS[page])
 			self.write("src/game/client/QmUi/cards/QmCardCatalogIds.cpp", f"const auto {static} = {{{ids}}};\nconst auto &{list_name}() {{ return {static}; }}")
-		else:
-			body = ""
 		source = "\n".join(f"void {symbol if '(' in symbol else symbol + '()'} {{ {body} }}" for symbol in PAGE_FUNCTIONS[page])
 		self.write(_PAGE_SOURCE.get(page, _DEFAULT_SOURCE), source)
 		entries = ',\n'.join(f'{{"{stable_id}", "{tabs[0] if tabs else "search"}", ECardColumn::Left, 0}}' for stable_id in PAGE_STABLE_IDS[page])
@@ -135,6 +134,21 @@ class SettingsUiMigrationAuditTest(unittest.TestCase):
 		errors = audit_page(self.root, "qmclient")
 		self.assertTrue(any("qm-social: catalog page route missing" in error for error in errors))
 		self.assertTrue(any("qm-social: registry/navigation entry missing" in error for error in errors))
+
+	def test_tee_page_must_use_its_registry_tab_instead_of_the_full_builder_list(self):
+		self.make_page("tee")
+		self.replace(_DEFAULT_SOURCE, 'qm_card_catalog::CatalogPageStableIds("tee")', "qm_card_catalog::TeeCardStableIds()")
+		self.assertTrue(any("catalog page delegation missing" in error for error in audit_page(self.root, "tee")))
+
+	def test_tee_page_cannot_use_the_effects_tab(self):
+		self.make_page("tee")
+		self.replace(_DEFAULT_SOURCE, 'CatalogPageStableIds("tee")', 'CatalogPageStableIds("tee-effects")')
+		self.assertTrue(any("catalog page route missing" in error for error in audit_page(self.root, "tee")))
+
+	def test_glint_belongs_to_effects_even_though_the_tee_builder_creates_it(self):
+		self.make_page("tee-effects")
+		self.replace("src/game/client/QmUi/QmCardRegistry.cpp", '"deck:tee-glint", "tee-effects"', '"deck:tee-glint", "tee"')
+		self.assertTrue(any("deck:tee-glint: registry category mismatch" in error for error in audit_page(self.root, "tee-effects")))
 
 	def test_explicit_category_accessor_cannot_return_another_list(self):
 		self.make_page("tee")

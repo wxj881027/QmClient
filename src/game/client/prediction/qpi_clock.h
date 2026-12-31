@@ -297,8 +297,12 @@ public:
 	{
 		constexpr int WarningTicks = [] {
 			int Steps = 0;
-			for(float Weight = UNCONFIRMED_WEIGHT; Weight >= MIN_RISK; Weight *= BRANCH_DECAY)
+			float Weight = UNCONFIRMED_WEIGHT;
+			while(Weight >= MIN_RISK)
+			{
 				++Steps;
+				Weight *= BRANCH_DECAY;
+			}
 			return Steps;
 		}();
 		const int LastEvidence = std::min(m_Correction.m_Tick, m_LastTiming);

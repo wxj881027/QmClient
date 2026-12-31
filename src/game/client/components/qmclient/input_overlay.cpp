@@ -1234,7 +1234,7 @@ bool CInputOverlay::ParseObsConfiguration(const json_value &Root, const char *pL
 		HasMouseInput |= Element.m_InputKind == EObsInputKind::MOUSE ||
 				 Element.m_InputKind == EObsInputKind::WHEEL ||
 				 Element.m_InputKind == EObsInputKind::MOUSE_MOVE;
-		ParsedElements.push_back(std::move(Element));
+		ParsedElements.push_back(Element);
 	}
 
 	std::string ImagePath;

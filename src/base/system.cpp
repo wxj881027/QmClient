@@ -110,7 +110,7 @@ struct NETSOCKET_BUFFER
 	sockaddr_storage sockaddrs[VLEN];
 	char bufs[VLEN][PACKETSIZE];
 
-	bool Pending() const { return pos < size; }
+	bool Pending() const { return pos >= 0 && pos < VLEN && pos < size; }
 	void Init();
 	void Refill(int Fd);
 	char *Simple() { return bufs[0]; }
@@ -1350,32 +1350,32 @@ static ENetUdpWake priv_net_udp_wait(const NETSOCKET *pSockets, size_t Count, st
 	size_t Used = 0;
 	for(size_t i = 0; i < Count; ++i)
 	{
-		const auto Socket = pSockets[i];
-		if(!Socket)
+		const auto *pSocket = pSockets[i];
+		if(!pSocket)
 			continue;
 		// 已经从内核取回的批量数据跨越本轮收包预算时，内核队列可能已空。
-		if(Socket->pBuffer && Socket->pBuffer->Pending())
+		if(pSocket->pBuffer && pSocket->pBuffer->Pending())
 			return ENetUdpWake::READABLE;
 #if defined(CONF_WEBSOCKETS)
 		// WebSocket 自带接收队列，不由原生 UDP 文件描述符反映。
-		if(Socket->web_ipv4sock >= 0 || Socket->web_ipv6sock >= 0)
+		if(pSocket->web_ipv4sock >= 0 || pSocket->web_ipv6sock >= 0)
 			return ENetUdpWake::READABLE;
 #endif
 		for(int Family = 0; Family < 2; ++Family)
 		{
-			const int Fd = Family == 0 ? Socket->ipv4sock : Socket->ipv6sock;
+			const int Fd = Family == 0 ? pSocket->ipv4sock : pSocket->ipv6sock;
 			if(Fd < 0)
 				continue;
 #if defined(CONF_FAMILY_WINDOWS)
-			if(Socket->pReceivers && Socket->pReceivers[Family].Active())
+			if(pSocket->pReceivers && pSocket->pReceivers[Family].Active())
 			{
-				if(Socket->pReceivers[Family].Ready())
+				if(pSocket->pReceivers[Family].Ready())
 					return ENetUdpWake::READABLE;
 				if(Timeout.count() > 0)
 				{
 					if(EventCount == std::size(aEvents) - 1)
 						return ENetUdpWake::READABLE;
-					aEvents[EventCount++] = Socket->pReceivers[Family].Event();
+					aEvents[EventCount++] = pSocket->pReceivers[Family].Event();
 				}
 				continue;
 			}

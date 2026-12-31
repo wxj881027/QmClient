@@ -316,7 +316,8 @@ void CJobPool::FinishRun(std::shared_ptr<IJob> &pJob, bool Failed)
 		pJob->m_Queued.store(false, std::memory_order_relaxed);
 	}
 	auto Expected = IJob::STATE_RUNNING;
-	const auto FinalState = Failed ? IJob::STATE_FAILED : Suspended ? IJob::STATE_ABORTED : IJob::STATE_DONE;
+	const auto FinalState = Failed ? IJob::STATE_FAILED : Suspended ? IJob::STATE_ABORTED :
+									  IJob::STATE_DONE;
 	if(!pJob->m_State.compare_exchange_strong(Expected, FinalState))
 		dbg_assert(Expected == IJob::STATE_ABORTED, "Unexpected job state after execution");
 	pJob->PublishFinished();
@@ -350,7 +351,7 @@ void CJobPool::RunLoop(SWorker &Worker)
 			if(!Wait)
 			{
 				// 停机回调结束前保持登记和所有权不变，避免读到已析构的作业。
-				pCompleted = std::move(pJob);
+				pCompleted.swap(pJob);
 				Published = false;
 				Worker.m_pCurrent = nullptr;
 				Draining = m_pQueues->m_State == EState::DRAINING;

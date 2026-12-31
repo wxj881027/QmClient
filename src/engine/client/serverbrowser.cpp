@@ -898,7 +898,7 @@ void CServerBrowser::Filter()
 	m_FilterCache.Prepare(m_vpServerlist.size(), g_Config.m_BrFilterString, g_Config.m_BrExcludeString, g_Config.m_BrFilterConnectingPlayers != 0);
 	const bool FilterCommunities = !m_Communities.m_vEntries.empty() && (m_ServerlistType == TYPE_INTERNET || m_ServerlistType == TYPE_FAVORITES);
 	const bool FilterCountriesAndTypes = FilterCommunities || (!m_Communities.m_vEntries.empty() &&
-		m_ServerlistType >= TYPE_FAVORITE_COMMUNITY_1 && m_ServerlistType <= TYPE_FAVORITE_COMMUNITY_5);
+									  m_ServerlistType >= TYPE_FAVORITE_COMMUNITY_1 && m_ServerlistType <= TYPE_FAVORITE_COMMUNITY_5);
 	// 同一次同步过滤共用当前社区的有效排除集合，只检查一次是否已排除全部可选项。
 	const auto *pCountries = FilterCountriesAndTypes ? m_CountriesFilter.ActiveExclusions() : nullptr;
 	const auto *pTypes = FilterCountriesAndTypes ? m_TypesFilter.ActiveExclusions() : nullptr;
@@ -2912,7 +2912,7 @@ public:
 	}
 };
 
-bool CServerBrowser::BeginInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse, bool Custom, FCustomInfoReader Read, const CCompletionSignal &Signal)
+bool CServerBrowser::BeginInfoUpdate(IEngine &Engine, const std::shared_ptr<IHttpRequest> &pResponse, bool Custom, FCustomInfoReader Read, const CCompletionSignal &Signal)
 {
 	auto &pCurrent = Custom ? m_pCustomInfoDownload : m_pInfoDownload;
 	if(pCurrent || (!Custom && !pResponse) || (pResponse && pResponse->State() != EHttpState::DONE) || (Custom && pResponse && !Read))
@@ -2959,9 +2959,9 @@ std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollInfoUpdate(IEngin
 	}
 }
 
-bool CServerBrowser::BeginDDNetInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse)
+bool CServerBrowser::BeginDDNetInfoUpdate(IEngine &Engine, const std::shared_ptr<IHttpRequest> &pResponse)
 {
-	return BeginInfoUpdate(Engine, std::move(pResponse), false, {}, {});
+	return BeginInfoUpdate(Engine, pResponse, false, {}, {});
 }
 
 std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollDDNetInfoUpdate(IEngine &Engine)
@@ -2969,9 +2969,9 @@ std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollDDNetInfoUpdate(I
 	return PollInfoUpdate(Engine, m_pInfoDownload);
 }
 
-bool CServerBrowser::BeginCustomInfoUpdate(IEngine &Engine, FCustomInfoReader Read, std::shared_ptr<IHttpRequest> pResponse, const CCompletionSignal &Signal)
+bool CServerBrowser::BeginCustomInfoUpdate(IEngine &Engine, FCustomInfoReader Read, const std::shared_ptr<IHttpRequest> &pResponse, const CCompletionSignal &Signal)
 {
-	return BeginInfoUpdate(Engine, std::move(pResponse), true, std::move(Read), Signal);
+	return BeginInfoUpdate(Engine, pResponse, true, std::move(Read), Signal);
 }
 
 std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollCustomInfoUpdate(IEngine &Engine)

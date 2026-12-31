@@ -2,8 +2,8 @@
 
 #include <engine/engine.h>
 #include <engine/image.h>
-#include <engine/shared/jobs.h>
 #include <engine/shared/config.h>
+#include <engine/shared/jobs.h>
 
 #include <game/client/QmUi/UiTokens.h>
 
@@ -566,11 +566,11 @@ namespace qm_glint
 			if(!Preview)
 			{
 				// 低帧率下多个采样可能同时在途。消费已完成的最新一次，同时保留更晚的请求。
-				for(auto It = aTickets.begin(); It != aTickets.end() && *It; ++It)
+				for(size_t i = 0; i < aTickets.size() && aTickets[i]; ++i)
 				{
-					if(Graphics.ReadPixelSample(*It, State.m_Background))
+					if(Graphics.ReadPixelSample(aTickets[i], State.m_Background))
 					{
-						std::fill(It, aTickets.end(), 0);
+						std::fill(aTickets.begin() + i, aTickets.end(), 0);
 						break;
 					}
 				}

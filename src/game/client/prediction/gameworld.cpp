@@ -629,13 +629,16 @@ void CGameWorld::RefreshStrongWeakOrder(CCharOrder &Order) const
 		return;
 
 	// 从尾部压紧未提升的玩家，写入不会覆盖尚未读到的编号。
-	auto Out = Order.m_Ids.rbegin();
-	for(auto It = Order.m_Ids.rbegin(); It != Order.m_Ids.rend(); ++It)
-		if(!Promoted.contains(*It))
-			*Out++ = *It;
-	auto First = Order.m_Ids.begin();
+	size_t Out = Order.m_Ids.size();
+	for(size_t i = Out; i-- > 0;)
+	{
+		const int Id = Order.m_Ids[i];
+		if(!Promoted.contains(Id))
+			Order.m_Ids[--Out] = Id;
+	}
+	size_t First = 0;
 	for(const int Reverse : ReverseRanks)
-		*First++ = aByRank[Reverse];
+		Order.m_Ids[First++] = aByRank[Reverse];
 }
 
 void CCharOrder::DetectStrongHook(CGameWorld &World, CTeamsCore &Teams, int LocalId, int PrevTick, int Tick, const SHookPlayer &From, const SHookPlayer &To)
@@ -722,17 +725,18 @@ void CGameWorld::ReorderCharacters(const CCharOrder &Order)
 		InvalidateCharacterQueries();
 		std::bitset<MAX_CLIENTS> Seen;
 		size_t Count = 0;
-		for(auto It = Order.m_Ids.rbegin(); It != Order.m_Ids.rend(); ++It)
+		for(size_t i = Order.m_Ids.size(); i-- > 0;)
 		{
-			CCharacter *pChar = GetCharacterById(*It);
+			const int Id = Order.m_Ids[i];
+			CCharacter *pChar = GetCharacterById(Id);
 			if(!pChar)
 				continue;
-			if(Seen[*It])
+			if(Seen[Id])
 			{
 				Count = 0;
 				break;
 			}
-			Seen[*It] = true;
+			Seen[Id] = true;
 			m_apQueryOrder[Count++] = pChar;
 		}
 		if(Count == List.m_Count)
@@ -1503,7 +1507,7 @@ CGameWorld::SSlots::~SSlots()
 
 void CGameWorld::SSlots::Add(void *pStorage) noexcept
 {
-	m_pFirst = ::new (pStorage) SFreeSlot{m_pFirst};
+	m_pFirst = ::new(pStorage) SFreeSlot{m_pFirst};
 	++m_Count;
 }
 
@@ -2167,7 +2171,7 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 			if(Skip(*pEnt))
 				continue;
 			void *pStorage = FreeSlots.m_pFirst ? FreeSlots.Take() : NewSlots.Take();
-			T *pCopy = ::new (pStorage) T(*static_cast<T *>(pEnt));
+			T *pCopy = ::new(pStorage) T(*static_cast<T *>(pEnt));
 			pCopy->m_pStorage = pStorage;
 			pCopy->m_pGameWorld = this;
 			List.Insert(pCopy, true);

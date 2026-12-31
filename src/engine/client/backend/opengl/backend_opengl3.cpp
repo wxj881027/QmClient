@@ -934,7 +934,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Texture_Create(const CCommandBuffe
 {
 	auto Release = TakeGraphicsUploadRelease(pCommand->m_Release);
 	const int Flags = pCommand->m_Flags;
-	const int Format = Flags & TextureFlag::ALPHA_MASK ? GL_RED : Flags & TextureFlag::GRAY_ALPHA_MASK ? GL_RG : GL_RGBA;
+	const int Format = Flags & TextureFlag::ALPHA_MASK ? GL_RED : Flags & TextureFlag::GRAY_ALPHA_MASK ? GL_RG :
+													     GL_RGBA;
 	TextureCreate(pCommand->m_Slot, pCommand->m_Width, pCommand->m_Height, Format, Format == GL_RG ? GL_RG8 : Format, Flags, TakeGraphicsUpload(pCommand->m_pData));
 }
 
@@ -1008,7 +1009,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Clear(const CCommandBuffer::SComma
 	}
 }
 
-void CCommandProcessorFragment_OpenGL3_3::BindInstanceArray(TWGLuint Array, TWGLuint Buffer, int LastAttribute)
+void CCommandProcessorFragment_OpenGL3_3::BindInstanceArray(TWGLuint Array, TWGLuint Buffer, int LastAttribute) const
 {
 	static_assert(CGLSLProceduralRingProgram::ATTR_UV == 0 && CGLSLProceduralEntityProgram::ATTR_UV == 0);
 	glBindVertexArray(Array);
@@ -1023,7 +1024,7 @@ void CCommandProcessorFragment_OpenGL3_3::BindInstanceArray(TWGLuint Array, TWGL
 	}
 }
 
-void CCommandProcessorFragment_OpenGL3_3::SetupEntityArray(TWGLuint Array, TWGLuint Buffer)
+void CCommandProcessorFragment_OpenGL3_3::SetupEntityArray(TWGLuint Array, TWGLuint Buffer) const
 {
 	using T = CGLSLProceduralEntityProgram;
 	using SInstance = CCommandBuffer::SCommand_RenderProceduralEntityBatch::SInstance;
@@ -1103,7 +1104,8 @@ void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SComm
 	if(Draw.Instanced())
 	{
 		const auto Array = Draw.m_Layout == CGraphicsStreamRun::ELayout::GLYPH ? m_aTextStreamVertexArrays[Slot] :
-				   Draw.m_Layout == CGraphicsStreamRun::ELayout::RING ? m_aRingVertexArrays[Slot] : m_aEntityVertexArrays[Slot];
+				   Draw.m_Layout == CGraphicsStreamRun::ELayout::RING  ? m_aRingVertexArrays[Slot] :
+											 m_aEntityVertexArrays[Slot];
 		glBindVertexArray(Array);
 #if !defined(BACKEND_AS_OPENGL_ES) && defined(GLEW_ARB_base_instance) && defined(GLEW_VERSION_4_2) && defined(glDrawArraysInstancedBaseInstance)
 		if(Draw.m_First)
@@ -1115,7 +1117,8 @@ void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SComm
 		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, Draw.m_Count);
 		return;
 	}
-	glBindVertexArray(Tex3D ? m_PrimitiveDrawVertexIdTex3D : Solid ? m_aSolidVertexArrays[Slot] : m_aPrimitiveDrawVertexId[Slot]);
+	glBindVertexArray(Tex3D ? m_PrimitiveDrawVertexIdTex3D : Solid ? m_aSolidVertexArrays[Slot] :
+									 m_aPrimitiveDrawVertexId[Slot]);
 	if(Draw.m_Layout == CGraphicsStreamRun::ELayout::SURFACE)
 	{
 		const auto &Surface = static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw &>(Command);
@@ -1405,8 +1408,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuff
 	const auto Ranges = pCommand->Ranges();
 	const bool Textured = IsTexturedState(pCommand->m_State);
 	CGLSLTileProgram *pProgram = pCommand->Repeated() ?
-		(Textured ? m_pBorderTileProgramTextured : m_pBorderTileProgram) :
-		(Textured ? m_pTileProgramTextured : m_pTileProgram);
+					     (Textured ? m_pBorderTileProgramTextured : m_pBorderTileProgram) :
+					     (Textured ? m_pTileProgramTextured : m_pTileProgram);
 	UseProgram(pProgram);
 
 	SetState(pCommand->m_State, pProgram, true);

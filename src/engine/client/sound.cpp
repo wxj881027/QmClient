@@ -144,7 +144,7 @@ CSound::SMixBlock CSound::CaptureBlock(unsigned Frames, vec2 Listener)
 		const int Channels = pSample->m_Channels;
 		pSample->m_LastRead = m_ReadSerial;
 		auto &Source = m_aMixVoices[Count++];
-		Source = {pSample->m_pData.get() + StartTick * Channels, Length, LoopFrames, Channels, *Voice.m_pChannel, Voice};
+		Source = {pSample->m_pData.get() + StartTick * Channels, Length, LoopFrames, Channels, *Voice.m_pChannel, static_cast<const CVoiceSettings &>(Voice)};
 		// 只投影本块的副本。与声场衰减使用同一个听者位置，镜头跳转不会读到上一帧的视差。
 		if(Voice.m_Projection)
 			Source.m_Settings.m_Position = Voice.m_Projection->WorldPosition(Voice.m_Position, Listener);
@@ -1252,12 +1252,9 @@ bool CSound::DecodeWV(CDecodedSample &Sample, const void *pData, unsigned DataSi
 
 		const int OutputRate = MixingRate();
 		int Frames = 0;
-		auto pSampleData = QmDecodeWavpackPcm(static_cast<int>(NumSamples), NumChannels, static_cast<int>(SampleRate), OutputRate,
-			[pContext](int32_t *pDecoded, int Length) {
+		auto pSampleData = QmDecodeWavpackPcm(static_cast<int>(NumSamples), NumChannels, static_cast<int>(SampleRate), OutputRate, [pContext](int32_t *pDecoded, int Length) {
 				const auto Requested = static_cast<uint32_t>(Length);
-				return WavpackUnpackSamples(pContext, pDecoded, Requested) == Requested;
-			},
-			Cancelled, Frames);
+				return WavpackUnpackSamples(pContext, pDecoded, Requested) == Requested; }, Cancelled, Frames);
 		if(!pSampleData)
 		{
 			if(!Cancelled())
@@ -1348,7 +1345,7 @@ void CSound::SnapshotSoundPack(std::span<SSoundPackSample> Samples)
 			continue;
 		Entry.m_SlotGeneration = m_aSampleGenerations[Id];
 		if(!Entry.m_Sample.IsLoaded() && m_aSamples[Id].m_FileFormat != ESampleFormat::NONE)
-			Entry.m_Sample = m_aSamples[Id];
+			Entry.m_Sample = static_cast<const CDecodedSample &>(m_aSamples[Id]);
 	}
 }
 

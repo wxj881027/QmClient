@@ -62,9 +62,7 @@
 // components
 #include "QmUi/QmRt.h"
 #include "client_scene.h"
-#include "components/qmclient/player_display_privacy.h"
 #include "component_dispatch.h"
-#include "player_directory.h"
 #include "components/background.h"
 #include "components/binds.h"
 #include "components/broadcast.h"
@@ -122,8 +120,8 @@
 #include "components/qmclient/friend_notify_component.h"
 #include "components/qmclient/gores_component.h"
 #include "components/qmclient/hammer_hit_detection.h"
-#include "components/qmclient/impact_sources.h"
 #include "components/qmclient/hud_notifications/hud_notifications.h"
+#include "components/qmclient/impact_sources.h"
 #include "components/qmclient/input_overlay.h"
 #include "components/qmclient/island_messages/island_messages.h"
 #include "components/qmclient/local_saves_component.h"
@@ -139,6 +137,7 @@
 #include "components/qmclient/music_lyrics/qm_spotify_integration.h"
 #include "components/qmclient/netease/netease_integration.h"
 #include "components/qmclient/pending_hammer_hits.h"
+#include "components/qmclient/player_display_privacy.h"
 #include "components/qmclient/player_stats_component.h"
 #include "components/qmclient/practice_rescue_component.h"
 #include "components/qmclient/qm_glint.h"
@@ -191,6 +190,7 @@
 #include "components/touch_controls.h"
 #include "components/ui_effects.h"
 #include "components/voting.h"
+#include "player_directory.h"
 
 #include <array>
 #include <chrono>
@@ -1259,7 +1259,7 @@ public:
 	{
 		// 练习分支世界是当前客户端侧的权威时间线：开关状态读分支那一份，
 		// 服务器快照只写 m_GameWorld，不会把 /setswitch 的结果冲掉。
-		if(auto *pPracticeSwitchers = m_FastPractice.PracticeSwitchers())
+		if(const auto *pPracticeSwitchers = m_FastPractice.PracticeSwitchers())
 			return *pPracticeSwitchers;
 		return m_GameWorld.Switchers();
 	}

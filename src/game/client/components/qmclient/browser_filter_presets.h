@@ -240,8 +240,8 @@ namespace QmServerFilter
 		Writer.WriteIntValue(Preset.m_IndicateFinished);
 		Writer.WriteAttribute("bool_states");
 		Writer.BeginArray();
-		for(int Index = 0; Index < BOOL_COUNT; ++Index)
-			Writer.WriteIntValue(Preset.m_BoolStates[Index]);
+		for(const int State : Preset.m_BoolStates)
+			Writer.WriteIntValue(State);
 		Writer.EndArray();
 		Writer.EndObject();
 	}

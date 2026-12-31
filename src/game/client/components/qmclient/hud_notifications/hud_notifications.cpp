@@ -107,7 +107,7 @@ struct CQmHudNotifications::SFrame
 	{
 		const auto Layout = Text.GetTextContainerLayout();
 		std::array<float, 4> aScreen;
-		Graphics.GetScreen(&aScreen[0], &aScreen[1], &aScreen[2], &aScreen[3]);
+		Graphics.GetScreen(aScreen.data(), &aScreen[1], &aScreen[2], &aScreen[3]);
 		if(Width != m_BaseWidth || Layout != m_Layout || aScreen != m_aScreen)
 		{
 			m_BaseWidth = Width;
@@ -127,9 +127,7 @@ struct CQmHudNotifications::SFrame
 	{
 		auto &Row = m_aRows[Index];
 		auto &Notification = *Row.m_pNotification;
-		if(!m_PreviewContent && Notification.PrepareDisplay(m_Display, [](const char *pRaw, bool Server) {
-			   return CQmIslandMessages::IsSaveCodeLine(pRaw, Server) ? Localize("Save details hidden") : nullptr;
-		   }, [](char *pText) { return QmStreamerWordFilter::Filter(pText, true); }))
+		if(!m_PreviewContent && Notification.PrepareDisplay(m_Display, [](const char *pRaw, bool Server) { return CQmIslandMessages::IsSaveCodeLine(pRaw, Server) ? Localize("Save details hidden") : nullptr; }, [](char *pText) { return QmStreamerWordFilter::Filter(pText, true); }))
 			Row.m_Measured = false;
 		const uint64_t Revision = Text.GlyphAtlasRevision();
 		if(!Row.m_Measured || Row.m_AtlasRevision != Revision)

@@ -976,7 +976,7 @@ TEST(QmAxiomQuadCollision, StepAlphaIncludesEndKeyAndRewindsWithDisplay)
 	Check(0.6, true);
 }
 
-TEST(QmAxiomQuadCollision, PenaltySamplingFindsMovingWaterUnderOtherQuadsOnlyWhileEnabled)
+TEST(QmAxiomQuadCollisionContacts, PenaltySamplingFindsMovingWaterUnderOtherQuadsOnlyWhileEnabled)
 {
 	SQuadFixture F;
 	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {200, 0, 0, 0})});
@@ -992,7 +992,7 @@ TEST(QmAxiomQuadCollision, PenaltySamplingFindsMovingWaterUnderOtherQuadsOnlyWhi
 	EXPECT_FALSE(F.m_Collision.HasPenaltyAt(vec2(148, 48)));
 }
 
-TEST(QmAxiomQuadCollision, DeathCornersPreserveLayerPriorityAndMovingEdgesWithinOneCell)
+TEST(QmAxiomQuadCollisionContacts, DeathCornersPreserveLayerPriorityAndMovingEdgesWithinOneCell)
 {
 	SQuadFixture F;
 	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {128, 0, 0, 0})});
@@ -1016,7 +1016,7 @@ TEST(QmAxiomQuadCollision, DeathCornersPreserveLayerPriorityAndMovingEdgesWithin
 	}
 }
 
-TEST(QmAxiomQuadCollision, CharacterCheckPointsFollowEveryVisibleCornerWithSparseAndDenseOverlaps)
+TEST(QmAxiomQuadCollisionContacts, CharacterCheckPointsFollowEveryVisibleCornerWithSparseAndDenseOverlaps)
 {
 	for(size_t Count : {1u, 40u})
 	{
@@ -1046,7 +1046,7 @@ TEST(QmAxiomQuadCollision, CharacterCheckPointsFollowEveryVisibleCornerWithSpars
 	}
 }
 
-TEST(QmAxiomQuadCollision, RoundedPracticeCornerAndExactCharacterCornerRemainDistinctAcrossRewinds)
+TEST(QmAxiomQuadCollisionContacts, RoundedPracticeCornerAndExactCharacterCornerRemainDistinctAcrossRewinds)
 {
 	SQuadFixture F;
 	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {128, 0, 0, 0})});
@@ -1065,7 +1065,7 @@ TEST(QmAxiomQuadCollision, RoundedPracticeCornerAndExactCharacterCornerRemainDis
 	}
 }
 
-TEST(QmAxiomQuadCollision, RoundedPracticeCenterKeepsFirstVisibleLayerAndIgnoresStationaryContacts)
+TEST(QmAxiomQuadCollisionContacts, RoundedPracticeCenterKeepsFirstVisibleLayerAndIgnoresStationaryContacts)
 {
 	SQuadFixture F;
 	F.m_vLayers.push_back({"QFinish", {MakeQuad(vec2(46, 46), vec2(47.25f, 50))}});
@@ -1082,7 +1082,7 @@ TEST(QmAxiomQuadCollision, RoundedPracticeCenterKeepsFirstVisibleLayerAndIgnores
 	EXPECT_FALSE(F.m_Collision.EnteredDeathAtRoundedBox(Before, After, 9.0f));
 }
 
-TEST(QmAxiomQuadCollision, HiddenGroundAndDeathReturnWhenAnimatingAndRewinding)
+TEST(QmAxiomQuadCollisionContacts, HiddenGroundAndDeathReturnWhenAnimatingAndRewinding)
 {
 	for(bool ExtraLayers : {false, true})
 	{
@@ -1108,7 +1108,7 @@ TEST(QmAxiomQuadCollision, HiddenGroundAndDeathReturnWhenAnimatingAndRewinding)
 	}
 }
 
-TEST(QmAxiomQuadCollision, DeathWithFrontLayerKeepsGameOnlyOcclusionAndIndependentFrontDeath)
+TEST(QmAxiomQuadCollisionContacts, DeathWithFrontLayerKeepsGameOnlyOcclusionAndIndependentFrontDeath)
 {
 	for(int Front : {TILE_NOLASER, TILE_DEATH})
 	{
@@ -1132,7 +1132,7 @@ TEST(QmAxiomQuadCollision, DeathWithFrontLayerKeepsGameOnlyOcclusionAndIndepende
 	}
 }
 
-TEST(QmAxiomQuadCollision, PracticeChecksTheFullBoxWhileTheHammerUsesItsOriginalFivePoints)
+TEST(QmAxiomQuadCollisionContacts, PracticeChecksTheFullBoxWhileTheHammerUsesItsOriginalFivePoints)
 {
 	SQuadFixture F;
 	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {120, 0, 0, 0})});
@@ -1155,7 +1155,7 @@ TEST(QmAxiomQuadCollision, PracticeChecksTheFullBoxWhileTheHammerUsesItsOriginal
 	}
 }
 
-TEST(QmAxiomQuadCollision, PenaltyAreaKeepsPointPrecisionAndRefreshesAfterAnimationRewind)
+TEST(QmAxiomQuadCollisionContacts, PenaltyAreaKeepsPointPrecisionAndRefreshesAfterAnimationRewind)
 {
 	SQuadFixture F;
 	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {600, 0, 0, 0})});
@@ -1174,7 +1174,7 @@ TEST(QmAxiomQuadCollision, PenaltyAreaKeepsPointPrecisionAndRefreshesAfterAnimat
 	}
 }
 
-TEST(QmAxiomQuadCollision, ConcaveWaterKeepsTheSameDiagonalForDrawingAndPrediction)
+TEST(QmAxiomQuadCollisionContacts, ConcaveWaterKeepsTheSameDiagonalForDrawingAndPrediction)
 {
 	SQuadFixture F;
 	auto Quad = MakeQuad();

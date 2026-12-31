@@ -225,7 +225,7 @@ class CRClientVoice
 	bool EnsureAudio() NO_THREAD_SAFETY_ANALYSIS;
 	bool EnsureAudioSubsystem();
 	void CloseCaptureStream() NO_THREAD_SAFETY_ANALYSIS;
-	void CloseOutputStream();
+	void CloseOutputStream() REQUIRES(!m_DeviceRouteMutex);
 	static bool SDLCALL AudioDeviceEvent(void *pUser, SDL_Event *pEvent);
 	void UpdateServerAddrConfig();
 	bool UpdateContext();
@@ -250,8 +250,8 @@ class CRClientVoice
 	void UpdateMicLevel(float Peak);
 	void QueueLocalFrame(int PeerId, const int16_t *pPcm, float Gain);
 	void MixAudio(int16_t *pOut, int Samples, int OutputChannels);
-	void ClearPeerFrames();
-	void ResetPeer(SVoicePeer &Peer);
+	void ClearPeerFrames() REQUIRES(!m_DeviceRouteMutex);
+	void ResetPeer(SVoicePeer &Peer) REQUIRES(!m_DeviceRouteMutex);
 	static void ResetDecoder(SVoicePeer &Peer);
 	static void SDLCALL SDLCaptureCallback(void *pUserData, SDL_AudioStream *pStream, int AdditionalBytes, int TotalBytes);
 	static void SDLCALL SDLAudioCallback(void *pUserData, SDL_AudioStream *pStream, int AdditionalBytes, int TotalBytes);

@@ -146,7 +146,7 @@ public:
 
 	const SEdge *Front(bool Physical) const
 	{
-		return m_Count && m_aEdges[m_Count - 1].m_Down == Physical ? &m_aEdges[0] : nullptr;
+		return m_Count && m_aEdges[m_Count - 1].m_Down == Physical ? m_aEdges.data() : nullptr;
 	}
 
 	void Consume(bool Physical)

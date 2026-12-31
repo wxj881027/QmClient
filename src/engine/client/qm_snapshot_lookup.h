@@ -13,9 +13,12 @@ class CQmSnapshotTypes
 {
 	struct SMapping
 	{
-		int m_Input = -1;
-		int m_Output = -1;
-		int m_Description = -1;
+		int m_Input;
+		int m_Output;
+		int m_Description;
+
+		constexpr SMapping() noexcept :
+			m_Input(-1), m_Output(-1), m_Description(-1) {}
 
 		bool Matches(const CSnapshot &Snapshot, int Internal) const
 		{

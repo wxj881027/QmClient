@@ -256,6 +256,7 @@ static IGraphics::CTextureHandle UploadEmbeddedMapImage(IGraphics &Graphics, IMa
 		{
 			Upload = std::move(Image);
 			Upload.m_pData = pPixels;
+			return Graphics.LoadTextureRawMove(Upload, Flags, pPath);
 		}
 	}
 	return Upload.m_pData ? Graphics.LoadTextureRawMove(Upload, Flags, pPath) : Graphics.LoadTextureRaw(Image, Flags, pPath);
@@ -495,7 +496,8 @@ void CMapImages::OnMapLoad()
 	PrewarmEntities();
 	const bool Demo = GameClient()->IsPreparingDemoMap();
 	const bool Live = Client()->State() == IClient::STATE_LOADING;
-	const auto Mode = Demo ? EImageLoadMode::DEMO : Live ? EImageLoadMode::ASYNC : EImageLoadMode::IMMEDIATE;
+	const auto Mode = Demo ? EImageLoadMode::DEMO : Live ? EImageLoadMode::ASYNC :
+							       EImageLoadMode::IMMEDIATE;
 	m_ImageLoad = LoadMapImages(pLayers, pMap, Mode, Client()->GetCurrentMapPath());
 	if(Demo)
 		GameClient()->PrepareDemoMapResources([this](auto Deadline) { return m_ImageLoad.Resume(Deadline); });
@@ -872,8 +874,8 @@ bool CMapImages::FinishEntitiesPrewarmDecode()
 			m_pQmEntityPrewarmDecode.reset();
 			m_QmEntityPrewarmDecodeDoneNs = time_get_nanoseconds().count();
 			m_QmEntityPrewarmTextureLoadFlag = Graphics()->HasTextureArraysSupport() ?
-									   (Graphics()->TextureLoadFlags() | IGraphics::TEXLOAD_NO_2D_TEXTURE) :
-									   0;
+								   (Graphics()->TextureLoadFlags() | IGraphics::TEXLOAD_NO_2D_TEXTURE) :
+								   0;
 			m_QmEntityPrewarmState = EQmEntityPrewarmState::BUILDING;
 			const int Slot = (m_QmEntityPrewarmModType * 2) + (int)m_QmEntityPrewarmMasked;
 			const int TotalSteps = MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT + (Graphics()->HasTextureArraysSupport() ? 1 : 0);

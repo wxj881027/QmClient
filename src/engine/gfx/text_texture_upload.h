@@ -105,7 +105,11 @@ public:
 	explicit operator bool() const { return m_pData != nullptr; }
 	SView View() const { return View(m_pData.get(), m_Count, m_Bytes); }
 	uint8_t *Data() const { return m_pData.get(); }
-	void TransferToCommand() { (void)m_pData.release(); }
+	void TransferToCommand()
+	{
+		// 入队成功后，命令中保存的同一块数据由渲染线程负责释放。
+		[[maybe_unused]] uint8_t *const pData = m_pData.release();
+	}
 };
 
 #endif

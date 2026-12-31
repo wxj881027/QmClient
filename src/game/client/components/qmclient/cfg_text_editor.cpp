@@ -506,15 +506,15 @@ namespace qm_cfg_editor
 		const size_t Last = LastSelectedLine(Text, Selection);
 		const size_t End = LineEnd(Text, Last);
 		const size_t Next = NextLine(Text, Last);
-		const auto Break = Text.find("\r\n") == std::string_view::npos ? "\n" : "\r\n";
+		const char *const pBreak = Text.find("\r\n") == std::string_view::npos ? "\n" : "\r\n";
 		SEdit Edit{std::string(Text), Selection};
 		auto &Result = Edit.m_Text;
 		auto &Range = Edit.m_Selection;
 		if(Action == ELineEdit::NEW_LINE)
 		{
 			const size_t At = LineEnd(Text, Selection.m_Cursor);
-			Result.insert(At, Break);
-			Range = {At + str_length(Break), At + str_length(Break)};
+			Result.insert(At, pBreak);
+			Range = {At + str_length(pBreak), At + str_length(pBreak)};
 		}
 		else if(Action == ELineEdit::DELETE_LINES)
 		{
@@ -580,9 +580,9 @@ namespace qm_cfg_editor
 			}
 			else if(Action == ELineEdit::COPY_UP || Action == ELineEdit::COPY_DOWN)
 			{
-				Result.insert(End, Break + Block);
+				Result.insert(End, pBreak + Block);
 				if(Action == ELineEdit::COPY_DOWN)
-					Target += Block.size() + str_length(Break);
+					Target += Block.size() + str_length(pBreak);
 			}
 			// 选区可包含末尾换行。移动到文末时该换行可能已不存在。
 			const auto Translate = [&](size_t Pos) {

@@ -57,7 +57,7 @@ JMRF32qui2SI+JV7fIUf3FAHP03CB7Q6
 	// 与 DDNet 的地址解析共用同一套 IPv4/IPv6 规则。地址不能靠 DNS 推测或省略端口。
 	static std::optional<NETADDR> Address(std::string_view Value)
 	{
-		if(Value.empty() || Value.size() > 128 || Value.back() == ',' || Value.find('\0') != Value.npos)
+		if(Value.empty() || Value.size() > 128 || Value.back() == ',' || Value.find('\0') != std::string_view::npos)
 			return {};
 		std::optional<NETADDR> Result;
 		while(!Value.empty())
@@ -65,7 +65,7 @@ JMRF32qui2SI+JV7fIUf3FAHP03CB7Q6
 			const auto Comma = Value.find(',');
 			auto Token = Value.substr(0, Comma);
 			const auto Start = Token.find_first_not_of(" \r\n\t");
-			if(Start == Token.npos)
+			if(Start == std::string_view::npos)
 				return {};
 			Token = Token.substr(Start, Token.find_last_not_of(" \r\n\t") + 1 - Start);
 			char aText[129]{};
@@ -77,7 +77,7 @@ JMRF32qui2SI+JV7fIUf3FAHP03CB7Q6
 			if(!Parsed.port || (Result && Parsed != *Result))
 				return {};
 			Result = Parsed;
-			if(Comma == Value.npos)
+			if(Comma == std::string_view::npos)
 				break;
 			Value.remove_prefix(Comma + 1);
 		}
@@ -94,7 +94,7 @@ JMRF32qui2SI+JV7fIUf3FAHP03CB7Q6
 
 		bool Add(bool Here, std::string_view Name, bool Valid = true)
 		{
-			if(++m_Count > MAX_RECORDS || Name.size() > 64 || Name.find('\0') != Name.npos)
+			if(++m_Count > MAX_RECORDS || Name.size() > 64 || Name.find('\0') != std::string_view::npos)
 				return false;
 			if(!Here || Name.empty() || Name.size() >= MAX_NAME_LENGTH)
 				return true;

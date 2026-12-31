@@ -83,12 +83,12 @@ namespace qm_onboarding
 
 	inline constexpr int MAX_STEP_COUNT = 7;
 
-	inline constexpr int StepCount(int Tour)
+	constexpr int StepCount(int Tour)
 	{
 		return Tour >= 0 && Tour < TOUR_COUNT ? TOURS[Tour].m_StepCount : 0;
 	}
 
-	inline constexpr const SStepDef *TourSteps(int Tour)
+	constexpr const SStepDef *TourSteps(int Tour)
 	{
 		return Tour >= 0 && Tour < TOUR_COUNT ? TOURS[Tour].m_pSteps : nullptr;
 	}

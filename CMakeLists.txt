@@ -6417,6 +6417,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/engine/graphics/metal_backend_runtime_test.cpp
     src/test/unit/engine/graphics/metal_frame_state_test.cpp
     src/test/unit/engine/graphics/metal_render_target_state_test.cpp
+    src/test/unit/engine/graphics/metal_text_runtime_test.cpp
     src/test/unit/engine/graphics/metal_types_test.cpp
     src/test/unit/base/mem_test.cpp
     src/test/unit/server/mutes_test.cpp

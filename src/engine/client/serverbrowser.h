@@ -416,7 +416,7 @@ public:
 
 	const json_value *LoadDDNetInfo();
 	// 本地缓存供启动与恢复使用。网络响应只经由下列异步路径进入浏览器。
-	bool BeginDDNetInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse);
+	bool BeginDDNetInfoUpdate(IEngine &Engine, const std::shared_ptr<IHttpRequest> &pResponse);
 	bool DDNetInfoPending() const { return m_pInfoDownload != nullptr; }
 	struct SInfoResult
 	{
@@ -432,7 +432,7 @@ public:
 		std::optional<SHA256_DIGEST> m_Digest;
 	};
 	using FCustomInfoReader = std::function<SCommunityDocument(const SCommunityDocument &)>;
-	bool BeginCustomInfoUpdate(IEngine &Engine, FCustomInfoReader Read, std::shared_ptr<IHttpRequest> pResponse, const CCompletionSignal &Signal);
+	bool BeginCustomInfoUpdate(IEngine &Engine, FCustomInfoReader Read, const std::shared_ptr<IHttpRequest> &pResponse, const CCompletionSignal &Signal);
 	bool CustomInfoPending() const { return m_pCustomInfoDownload != nullptr; }
 	std::optional<SInfoResult> PollCustomInfoUpdate(IEngine &Engine);
 	void CancelCustomInfoUpdate();
@@ -607,7 +607,7 @@ private:
 	std::shared_ptr<CInfoDownload> m_pInfoDownload;
 	SCommunityDocument m_CustomInfo;
 	std::shared_ptr<CInfoDownload> m_pCustomInfoDownload;
-	bool BeginInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse, bool Custom, FCustomInfoReader Read, const CCompletionSignal &Signal);
+	bool BeginInfoUpdate(IEngine &Engine, const std::shared_ptr<IHttpRequest> &pResponse, bool Custom, FCustomInfoReader Read, const CCompletionSignal &Signal);
 	std::optional<SInfoResult> PollInfoUpdate(IEngine &Engine, std::shared_ptr<CInfoDownload> &pCurrent);
 	uint64_t m_CommunityRevision = 0;
 	std::optional<SHA256_DIGEST> m_DDNetInfoSha256;

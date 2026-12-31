@@ -178,10 +178,10 @@ void CMovingTiles::Render(const std::vector<SLayer> &vLayers)
 
 	// 服务器直接在游戏世界里判定 Q 图层，分组偏移和视差只适用于装饰。
 	std::array<float, 4> aSaved, aScreen;
-	Graphics()->GetScreen(&aSaved[0], &aSaved[1], &aSaved[2], &aSaved[3]);
+	Graphics()->GetScreen(aSaved.data(), &aSaved[1], &aSaved[2], &aSaved[3]);
 	const vec2 Center = GameClient()->m_Camera.m_Center;
 	Graphics()->MapScreenToGameInterface(Center.x, Center.y, GameClient()->m_Camera.m_Zoom);
-	Graphics()->GetScreen(&aScreen[0], &aScreen[1], &aScreen[2], &aScreen[3]);
+	Graphics()->GetScreen(aScreen.data(), &aScreen[1], &aScreen[2], &aScreen[3]);
 
 	const bool RenderMovingWater = !m_HasRequiresMovingWaterQuads || GameClient()->QmMovingWaterServer();
 	const auto RenderPass = [&](double Seconds, float AlphaScale, bool GameplayOnly) {

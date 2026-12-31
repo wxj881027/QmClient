@@ -686,7 +686,10 @@ void CQmUpdateClient::RemoveUpdateTempFiles()
 	Remove(m_aUpdateManifestTmp, IStorage::TYPE_SAVE);
 	Remove(m_aUpdateManifestSignatureTmp, IStorage::TYPE_SAVE);
 	Remove(m_aUpdateInstallerTmp, IStorage::TYPE_ABSOLUTE);
-	if(m_aUpdateAssetDirectory[0] != '\0')
+	if(m_aUpdateAssetDirectory[0] == '\0')
+		return;
+
+	try
 	{
 		char aAbsolute[IO_MAX_PATH_LENGTH] = "";
 		Storage()->GetCompletePath(IStorage::TYPE_SAVE, m_aUpdateAssetDirectory, aAbsolute, sizeof(aAbsolute));
@@ -707,6 +710,10 @@ void CQmUpdateClient::RemoveUpdateTempFiles()
 				m_aUpdateInstallerTmp[0] = '\0';
 			}
 		}
+	}
+	catch(...)
+	{
+		// 目录转换或清理也可能抛出异常。保留路径供下次清理，避免中断更新失败提示。
 	}
 }
 

@@ -21,6 +21,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -63,8 +64,9 @@ struct SQmTeeRenderAppearance
 	int m_Weapon;
 	int m_Emote;
 
-	const CNetObj_Character &Resolve(const CNetObj_Character &Current, CNetObj_Character &Scratch) const
+	const CNetObj_Character &Resolve(std::reference_wrapper<const CNetObj_Character> Source, CNetObj_Character &Scratch) const
 	{
+		const auto &Current = Source.get();
 		if(Current.m_Weapon == m_Weapon && Current.m_Emote == m_Emote)
 			return Current;
 		Scratch = Current;

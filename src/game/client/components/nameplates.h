@@ -8,11 +8,6 @@
 
 #include <cstdint>
 
-inline bool QmNameplateUsesPhysicalPixelAlignment(const float HiDpiScale, const bool IsMacos)
-{
-	return IsMacos && HiDpiScale > 1.0f;
-}
-
 struct CNetObj_PlayerInfo;
 struct SQmChatEmojiMessage;
 class CUIRect;

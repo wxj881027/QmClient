@@ -14,6 +14,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/QmUi/UiTokens.h>
 #include <game/gamecore.h>
 
 #include <array>
@@ -88,7 +89,7 @@ namespace qm_hud
 			if(!Visible)
 				return;
 			dbg_assert(m_Count < m_aLayers.size(), "Too many HUD status icons");
-			m_aLayers[m_Count++] = {Texture, Offset, vec2(m_X + 6.0f, m_Y + 6.0f), vec2(1.0f, 1.0f), ColorRGBA(1, 1, 1, 1), 0.0f, true};
+			m_aLayers[m_Count++] = {Texture, Offset, vec2(m_X + 6.0f, m_Y + 6.0f), vec2(1.0f, 1.0f), ui_token::color::NEUTRAL_WHITE, 0.0f, true};
 			m_X += 12.0f;
 		}
 

@@ -15,15 +15,15 @@ void BuildDefaultSkinDescriptor(CSkinDescriptor &Out, unsigned SkinDescriptorFla
 		str_copy(Out.m_aSkinName, "default");
 	if(SkinDescriptorFlags & CSkinDescriptor::FLAG_SEVEN)
 	{
-		for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
+		for(auto &Sixup : Out.m_aSixup)
 		{
 			for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
 			{
 				const char *pPartName = (Part == protocol7::SKINPART_MARKING || Part == protocol7::SKINPART_DECORATION) ? "" : "standard";
-				str_copy(Out.m_aSixup[Dummy].m_aaSkinPartNames[Part], pPartName);
+				str_copy(Sixup.m_aaSkinPartNames[Part], pPartName);
 			}
-			Out.m_aSixup[Dummy].m_BotDecoration = false;
-			Out.m_aSixup[Dummy].m_XmasHat = false;
+			Sixup.m_BotDecoration = false;
+			Sixup.m_XmasHat = false;
 		}
 	}
 }

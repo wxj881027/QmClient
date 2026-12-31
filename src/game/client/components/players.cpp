@@ -588,7 +588,8 @@ float CPlayers::GetPlayerTargetAngle(
 	int ClientId,
 	float Intra)
 {
-	if(GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId && GameClient()->PredictDummy())
+	const int DummySlot = !g_Config.m_ClDummy;
+	if(GameClient()->m_aLocalIds[DummySlot] == ClientId && GameClient()->PredictDummy())
 	{
 		if(g_Config.m_ClDummyHammer && in_range(ClientId, MAX_CLIENTS - 1))
 		{
@@ -600,11 +601,11 @@ float CPlayers::GetPlayerTargetAngle(
 					if(const auto Aim = GameClient()->m_QpiFrame.HammerAim(ClientId, Frame.m_Cur))
 						return PlayerAim(ClientId).TargetAngle(*Aim);
 				}
-				if(const auto *pSent = GameClient()->m_Controls.HammerInput(!g_Config.m_ClDummy))
+				if(const auto *pSent = GameClient()->m_Controls.HammerInput(DummySlot))
 					return PlayerAim(ClientId).TargetAngle(CQpiFrame::HammerTarget(*pSent));
 			}
 		}
-		const CNetObj_PlayerInput &Input = GameClient()->m_Controls.DummyInput(!g_Config.m_ClDummy, g_Config.m_ClDummyHammer);
+		const CNetObj_PlayerInput &Input = GameClient()->m_Controls.DummyInput(DummySlot, g_Config.m_ClDummyHammer != 0);
 		return PlayerAim(ClientId).TargetAngle(vec2(Input.m_TargetX, Input.m_TargetY));
 	}
 
@@ -1018,6 +1019,9 @@ void CPlayers::RenderHook(
 	int ClientId,
 	float Intra)
 {
+	// 回放影子使用负编号并自带外观，不能从玩家数组取手部素材。
+	if(ClientId >= MAX_CLIENTS || (ClientId < 0 && !pRenderInfo))
+		return;
 	const auto HookPosition = GetHookRenderPosition(*pPrevChar, *pPlayerChar, ClientId, Intra);
 	if(!HookPosition)
 		return;
@@ -1034,7 +1038,7 @@ void CPlayers::RenderHook(
 	Alpha = GameClient()->m_FastPractice.ServerTeeAlpha(ClientId, Alpha);
 
 	vec2 Position;
-	if(in_range(ClientId, MAX_CLIENTS - 1))
+	if(ClientId >= 0)
 		Position = GameClient()->Scene().Position(ClientId);
 	else
 		Position = mix(vec2(pPrevChar->m_X, pPrevChar->m_Y), vec2(pPlayerChar->m_X, pPlayerChar->m_Y), Intra);
@@ -1052,13 +1056,14 @@ void CPlayers::RenderHook(
 		(Pos.y > ScreenRect.m_BottomRight.y && HookPos.y > ScreenRect.m_BottomRight.y))
 		return;
 
-	auto &Chain = in_range(ClientId, MAX_CLIENTS - 1) ? m_aHookChains[ClientId] : m_ReplayHookChain;
+	auto &Chain = ClientId >= 0 ? m_aHookChains[ClientId] : m_ReplayHookChain;
 	const auto DrawChain = Chain.Sample(Position, HookPos, ScreenRect, Graphics()->HudCapture() != nullptr, m_HookChainScratch);
 	const float HookAngle = DrawChain.m_Angle;
 	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
 	const bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
 	const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowHook && !DontOthers ?
-		GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) : ColorRGBA(1, 1, 1, 1);
+				       GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) :
+				       ColorRGBA(1, 1, 1, 1);
 
 	const auto &Skin = GameClient()->m_GameSkin;
 	if(ClientId >= 0 && !GameClient()->IsRenderingDummyMiniMap() && GlintScopeAllowsClient(GameClient(), ClientId) && qm_glint::Style(g_Config, qm_glint::HOOK).Active())

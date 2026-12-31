@@ -4028,7 +4028,7 @@ void CClient::PollDDNetInfo()
 {
 	if(m_pDDNetInfoTask)
 	{
-		if(!m_ServerBrowser.BeginDDNetInfoUpdate(*Engine(), std::move(m_pDDNetInfoTask)))
+		if(!m_ServerBrowser.BeginDDNetInfoUpdate(*Engine(), std::exchange(m_pDDNetInfoTask, nullptr)))
 			m_InfoState = EInfoState::ERROR;
 	}
 	if(!m_ServerBrowser.DDNetInfoPending())
@@ -5279,7 +5279,6 @@ void CClient::Update()
 		{
 			m_DummyDeactivateOnReconnect = false;
 		}
-
 	}
 
 	if(g_Config.m_QmMotionProbe)
@@ -6568,18 +6567,18 @@ void CClient::Run()
 					SDL_DelayPrecise(Delay.count());
 #endif
 			};
-			const NETSOCKET Main = m_aNetClient[CONN_MAIN].m_Socket;
-			if(Inactive || !Main)
+			auto *const pMainSocket = m_aNetClient[CONN_MAIN].m_Socket;
+			if(Inactive || !pMainSocket)
 				SleepFor(WaitTime);
 			else if(WaitTime > 0ns)
 			{
 				// 列表、局域网和旧版延迟查询走独立套接字。只在等回复时加入监听，仍交回原顺序收包。
-				const NETSOCKET Dummy = m_aNetClient[CONN_DUMMY].m_Socket;
-				const NETSOCKET Contact = m_aNetClient[CONN_CONTACT].m_Socket;
+				auto *const pDummySocket = m_aNetClient[CONN_DUMMY].m_Socket;
+				auto *const pContactSocket = m_aNetClient[CONN_CONTACT].m_Socket;
 				const bool FallbackPing = !m_ServerCapabilities.m_PingEx && m_CurrentServerCurrentPingTime >= 0 &&
 							  WaitStart.count() - m_CurrentServerCurrentPingTime < time_freq() * NET_TOKENCACHE_PACKETEXPIRY;
 				const bool CurrentQuery = State() == IClient::STATE_ONLINE && (m_CurrentServerInfoRequestTime > 0 || FallbackPing);
-				bool WatchContact = Contact && (CurrentQuery || m_ServerBrowser.AwaitingUdpReplies(WaitStart.count()));
+				bool WatchContact = pContactSocket && (CurrentQuery || m_ServerBrowser.AwaitingUdpReplies(WaitStart.count()));
 #if defined(CONF_WEBSOCKETS)
 				// 多路原生等待无法观察 WebSocket 内部队列。保留这些平台已有的等待路径，避免空唤醒。
 				if(WatchContact && ((m_aNetClient[CONN_MAIN].NetType() | m_aNetClient[CONN_DUMMY].NetType() | m_aNetClient[CONN_CONTACT].NetType()) &
@@ -6588,7 +6587,7 @@ void CClient::Run()
 #endif
 				const CNetworkWait::SState Sources{
 					{true, m_aNetClient[CONN_MAIN].HasBufferedPacket()},
-					{Dummy != nullptr, m_aNetClient[CONN_DUMMY].HasBufferedPacket()},
+					{pDummySocket != nullptr, m_aNetClient[CONN_DUMMY].HasBufferedPacket()},
 					DummyConnected(),
 					DummyConnecting(),
 					State() == IClient::STATE_CONNECTING || State() == IClient::STATE_LOADING,
@@ -6610,11 +6609,11 @@ void CClient::Run()
 					if(!NumSockets)
 					{
 						if(Readers.m_Main)
-							aSockets[NumSockets++] = Main;
+							aSockets[NumSockets++] = pMainSocket;
 						if(Readers.m_Dummy)
-							aSockets[NumSockets++] = Dummy;
+							aSockets[NumSockets++] = pDummySocket;
 						if(Readers.m_Contact)
-							aSockets[NumSockets++] = Contact;
+							aSockets[NumSockets++] = pContactSocket;
 					}
 #if defined(CONF_FAMILY_WINDOWS)
 					if(WatchInput && Slice > 0ns)

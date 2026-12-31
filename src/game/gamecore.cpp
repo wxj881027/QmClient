@@ -816,7 +816,7 @@ void CCharacterCore::SetHookedPlayer(int HookedPlayer)
 		return;
 	if(m_pWorld && m_Id >= 0 && m_Id < MAX_CLIENTS)
 	{
-		if(m_HookedPlayer != -1)
+		if(m_HookedPlayer >= 0 && m_HookedPlayer < MAX_CLIENTS)
 			if(CCharacterCore *pPrevious = m_pWorld->m_apCharacters[m_HookedPlayer])
 				pPrevious->m_AttachedPlayers.erase(m_Id);
 		if(HookedPlayer != -1)

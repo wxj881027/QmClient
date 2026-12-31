@@ -58,7 +58,7 @@ namespace qm_practice_menu
 		ECategory m_Category = ECategory::CORE;
 	};
 
-	inline constexpr const char *CategoryName(ECategory Category)
+	constexpr const char *CategoryName(ECategory Category)
 	{
 		switch(Category)
 		{
@@ -72,13 +72,13 @@ namespace qm_practice_menu
 		return "";
 	}
 
-	inline constexpr SEntry Action(const char *pName, const char *pCommand, const char *pDescription = nullptr, bool FastOnly = false,
+	constexpr SEntry Action(const char *pName, const char *pCommand, const char *pDescription = nullptr, bool FastOnly = false,
 		ECategory Category = ECategory::CORE)
 	{
 		return SEntry{pName, pCommand, pDescription, FastOnly, nullptr, nullptr, nullptr, 0, Category};
 	}
 
-	inline constexpr SEntry Toggle(const char *pPoolName, const char *pName, const char *pCommand,
+	constexpr SEntry Toggle(const char *pPoolName, const char *pName, const char *pCommand,
 		const char *pActiveName, const char *pActiveCommand, EToggle ToggleState, const char *pDescription = nullptr, bool FastOnly = false,
 		ECategory Category = ECategory::CORE)
 	{
@@ -149,29 +149,29 @@ namespace qm_practice_menu
 		return Result;
 	}();
 
-	inline constexpr bool IsToggleActive(TToggleMask StateMask, EToggle ToggleState)
+	constexpr bool IsToggleActive(TToggleMask StateMask, EToggle ToggleState)
 	{
 		return (StateMask & static_cast<TToggleMask>(ToggleState)) != 0;
 	}
 
-	inline constexpr bool IsEntryToggleActive(const SEntry &Entry, TToggleMask StateMask)
+	constexpr bool IsEntryToggleActive(const SEntry &Entry, TToggleMask StateMask)
 	{
 		return Entry.m_pActiveName != nullptr && Entry.m_Toggle != 0 && (StateMask & Entry.m_Toggle) != 0;
 	}
 
-	inline constexpr const char *DisplayName(const SEntry &Entry, TToggleMask StateMask)
+	constexpr const char *DisplayName(const SEntry &Entry, TToggleMask StateMask)
 	{
 		return IsEntryToggleActive(Entry, StateMask) ? Entry.m_pActiveName : Entry.m_pName;
 	}
 
-	inline constexpr const char *Command(const SEntry &Entry, TToggleMask StateMask)
+	constexpr const char *Command(const SEntry &Entry, TToggleMask StateMask)
 	{
 		if(IsEntryToggleActive(Entry, StateMask) && Entry.m_pActiveCommand != nullptr)
 			return Entry.m_pActiveCommand;
 		return Entry.m_pCommand;
 	}
 
-	inline constexpr const char *PoolName(const SEntry &Entry)
+	constexpr const char *PoolName(const SEntry &Entry)
 	{
 		return Entry.m_pPoolName != nullptr ? Entry.m_pPoolName : Entry.m_pName;
 	}
@@ -194,12 +194,12 @@ namespace qm_practice_menu
 		return aEntries;
 	}();
 
-	inline constexpr bool IsOptionHidden(unsigned Hidden, size_t OptionIndex)
+	constexpr bool IsOptionHidden(unsigned Hidden, size_t OptionIndex)
 	{
 		return OptionIndex < NUM_OPTIONS && (Hidden & (1u << OptionIndex)) != 0;
 	}
 
-	inline constexpr bool IsOptionAvailable(size_t OptionIndex, bool FastPractice, unsigned Hidden)
+	constexpr bool IsOptionAvailable(size_t OptionIndex, bool FastPractice, unsigned Hidden)
 	{
 		if(OptionIndex >= NUM_OPTIONS)
 			return false;

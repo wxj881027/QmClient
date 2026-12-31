@@ -74,10 +74,10 @@ public:
 		{
 			if(Id < 0 || Id >= MAX_CLIENTS || Contains(Id))
 				return;
-			auto End = m_aIds.begin() + m_Count;
-			auto It = std::lower_bound(m_aIds.begin(), End, Id);
-			std::move_backward(It, End, End + 1);
-			*It = static_cast<uint8_t>(Id);
+			auto *const pEnd = m_aIds.data() + m_Count;
+			auto *const pSlot = std::lower_bound(m_aIds.data(), pEnd, Id);
+			std::move_backward(pSlot, pEnd, pEnd + 1);
+			*pSlot = static_cast<uint8_t>(Id);
 			++m_Count;
 			m_Members.insert(Id);
 		}
@@ -86,9 +86,9 @@ public:
 		{
 			if(!Contains(Id))
 				return;
-			auto End = m_aIds.begin() + m_Count;
-			auto It = std::lower_bound(m_aIds.begin(), End, Id);
-			std::move(It + 1, End, It);
+			auto *const pEnd = m_aIds.data() + m_Count;
+			auto *const pSlot = std::lower_bound(m_aIds.data(), pEnd, Id);
+			std::move(pSlot + 1, pEnd, pSlot);
 			--m_Count;
 			m_Members.erase(Id);
 		}

@@ -1802,10 +1802,8 @@ public:
 		// 已有容器的 UV 随图集清空失效，即使其索引和文字内容仍然有效。
 		++*m_pGlyphAtlasRevision;
 		DiscardPendingGlyphUploads();
-		for(size_t TextureIndex = 0; TextureIndex < NUM_FONT_TEXTURES; ++TextureIndex)
-		{
-			mem_zero(m_apTextureData[TextureIndex].get(), m_TextureDimension * m_TextureDimension * sizeof(uint8_t));
-		}
+		for(const auto &pTextureData : m_apTextureData)
+			mem_zero(pTextureData.get(), m_TextureDimension * m_TextureDimension * sizeof(uint8_t));
 		m_FullGlyphUploads = TexturesReady() ? ALL_FONT_TEXTURES : 0;
 
 		m_TextureAtlas.Clear(m_TextureDimension);
@@ -2408,8 +2406,8 @@ public:
 
 	void FallbackQmGpuPlacements(const FontDataMap *pFontData)
 	{
-		for(size_t i = 0; i < m_QmGpuBatch.m_vPlacements.size(); ++i)
-			QueueQmGpuCpuFallback(m_QmGpuBatch.m_vPlacements[i].m_Key, m_QmGpuBatch.m_vPlacements[i].m_Generation, pFontData);
+		for(const auto &Placement : m_QmGpuBatch.m_vPlacements)
+			QueueQmGpuCpuFallback(Placement.m_Key, Placement.m_Generation, pFontData);
 		m_QmGpuBatch.m_vPlacements.clear();
 		m_QmGpuBatch.m_Image.Free();
 		m_QmGpuBatch.m_Readback.Cancel(m_pGraphics);
@@ -3413,7 +3411,7 @@ class CTextRender : public IEngineTextRender
 	std::array<SDrawBucket, 64> m_aDrawCache{};
 	uint32_t m_DrawCacheFrame = 0;
 
-	SDrawSlot *ChooseDrawSlot(SDrawBucket &First, SDrawBucket &Second)
+	SDrawSlot *ChooseDrawSlot(SDrawBucket &First, SDrawBucket &Second) const
 	{
 		SDrawSlot *pFree = nullptr;
 		SDrawSlot *pOldest = nullptr;
@@ -5437,9 +5435,9 @@ public:
 
 	void SetIconFontWeight(int Weight) override
 	{
-		const auto Previous = m_pGlyphMap->IconFace();
+		const auto *pPrevious = m_pGlyphMap->IconFace();
 		m_pGlyphMap->SetIconFontWeight(Weight);
-		if(Previous != m_pGlyphMap->IconFace())
+		if(pPrevious != m_pGlyphMap->IconFace())
 			ClearDrawCache();
 		// 实心图标缺少独立字面时也跟随当前图标字重。
 		if(m_FontPreset == EFontPreset::ICON_FONT || m_FontPreset == EFontPreset::ICON_FONT_FILL)
@@ -5460,13 +5458,13 @@ public:
 		m_pGlyphMap->SetVariantFaceByName(nullptr);
 	}
 
-	void Text(float x, float y, float FontSize, const char *pText, float LineWidth = -1.0f) override
+	bool Text(float x, float y, float FontSize, const char *pText, float LineWidth = -1.0f) override
 	{
 		CTextCursor Cursor;
 		Cursor.SetPosition(vec2(x, y));
 		Cursor.m_FontSize = FontSize;
 		Cursor.m_LineWidth = LineWidth;
-		TextEx(&Cursor, pText, -1);
+		return TextEx(&Cursor, pText, -1);
 	}
 
 	float TextWidth(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, int Flags = 0, const STextSizeProperties &TextSizeProps = {}) override
@@ -5695,7 +5693,7 @@ public:
 				Flags & ~(TEXT_RENDER_FLAG_ONE_TIME_USE | TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET),
 				ActualSize, Cursor.m_AlignedFontSize};
 			const size_t Hash = std::hash<std::string_view>{}(Text) + static_cast<size_t>(ActualSize) * 31 +
-				(Key.m_Flags ^ (Key.m_Flags >> 8)) + static_cast<size_t>(Key.m_Preset) * 131;
+					    (Key.m_Flags ^ (Key.m_Flags >> 8)) + static_cast<size_t>(Key.m_Preset) * 131;
 			auto &pSlot = Render.m_apGlyphRuns[Hash % Render.m_apGlyphRuns.size()];
 			const bool Hit = pSlot && pSlot->m_Length == Text.size() && pSlot->m_Key == Key &&
 					 std::string_view(pSlot->m_aText.data(), Text.size()) == Text;
@@ -5802,11 +5800,11 @@ public:
 	static bool CanCacheMeasurement(const CTextCursor &Cursor, std::string_view Text)
 	{
 		return !Text.empty() && Text.size() <= SMeasuredText::MAX_BYTES &&
-			Cursor.m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_NONE && Cursor.m_CursorMode == TEXT_CURSOR_CURSOR_MODE_NONE &&
-			Cursor.m_LineCount == 1 && Cursor.m_GlyphCount == 0 && Cursor.m_CharCount == 0 &&
-			Cursor.m_X == Cursor.m_StartX && Cursor.m_Y == Cursor.m_StartY &&
-			!Cursor.m_HasVisualBoundingBox && !Cursor.m_Truncated && Cursor.m_LongestLineWidth == 0.f && Cursor.m_MaxCharacterHeight == 0.f &&
-			Cursor.m_vColorSplits.empty() && Cursor.m_vCharOffsets.empty() && !Cursor.m_pfnColorSampler;
+		       Cursor.m_CalculateSelectionMode == TEXT_CURSOR_SELECTION_MODE_NONE && Cursor.m_CursorMode == TEXT_CURSOR_CURSOR_MODE_NONE &&
+		       Cursor.m_LineCount == 1 && Cursor.m_GlyphCount == 0 && Cursor.m_CharCount == 0 &&
+		       Cursor.m_X == Cursor.m_StartX && Cursor.m_Y == Cursor.m_StartY &&
+		       !Cursor.m_HasVisualBoundingBox && !Cursor.m_Truncated && Cursor.m_LongestLineWidth == 0.f && Cursor.m_MaxCharacterHeight == 0.f &&
+		       Cursor.m_vColorSplits.empty() && Cursor.m_vCharOffsets.empty() && !Cursor.m_pfnColorSampler;
 	}
 
 	// 桶索引要区分同一标签的多个字号、测量模式和位置。命中仍逐字段比较完整键。
@@ -5961,18 +5959,20 @@ public:
 		return &pEntry->m_Container;
 	}
 
-	void TextEx(CTextCursor *pCursor, const char *pText, int Length = -1) override
+	bool TextEx(CTextCursor *pCursor, const char *pText, int Length = -1) override
 	{
 		if((pCursor->m_Flags & TEXTFLAG_RENDER) == 0)
 		{
 			MeasureText(*pCursor, LayoutText(pText, Length));
-			return;
+			return true;
 		}
 
 		if(const auto *pCached = CachedDrawContainer(pCursor, pText, Length))
 		{
+			if(!pCached->Valid())
+				return false;
 			RenderTextContainer(*pCached, DefaultTextColor(), m_OutlineColor);
-			return;
+			return true;
 		}
 
 		// 临时文字不对外借出索引。只复用已完整释放的句柄控制块，嵌套调用
@@ -5993,13 +5993,12 @@ public:
 				m_RenderFlags |= TEXT_RENDER_FLAG_ONE_TIME_USE;
 				CreateTextContainer(TextCont, pCursor, pText, Length);
 			}
-			if(TextCont.Valid())
-			{
-				if((pCursor->m_Flags & TEXTFLAG_RENDER) != 0)
-					RenderTextContainer(TextCont, DefaultTextColor(), m_OutlineColor);
-			}
+			const bool Prepared = TextCont.Valid();
+			if(Prepared && (pCursor->m_Flags & TEXTFLAG_RENDER) != 0)
+				RenderTextContainer(TextCont, DefaultTextColor(), m_OutlineColor);
 			DeleteTextContainer(TextCont);
 			m_TemporaryIndex.emplace(std::move(TextCont));
+			return Prepared;
 		}
 		catch(...)
 		{
@@ -6018,7 +6017,6 @@ public:
 		dbg_assert(!TextContainerIndex.Valid(), "Text container index was not cleared.");
 		// 调用方只检查 Valid() 时，也要归还图集失效留下的旧槽位。
 		DeleteTextContainer(TextContainerIndex);
-		TextContainerIndex.BindGlyphAtlas(m_pGlyphMap->GlyphAtlasRevisionSource());
 
 		const bool PerfEnabled = QmPerfEnabled();
 		const auto CreateStart = PerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
@@ -6026,11 +6024,21 @@ public:
 			++m_QmPerfTextContainerNew;
 		++m_QmFrameContainerCreates;
 
+		// 先领取槽位，再建立共享状态。两者都成功后才把索引交给调用方。
 		TextContainerIndex.Reset();
-		TextContainerIndex.m_Index = m_TextContainers.Allocate();
-		if(TextContainerIndex.m_Index < 0)
+		const int Slot = m_TextContainers.Allocate();
+		if(Slot < 0)
 			return false;
-
+		try
+		{
+			TextContainerIndex.BindGlyphAtlas(m_pGlyphMap->GlyphAtlasRevisionSource());
+		}
+		catch(const std::bad_alloc &)
+		{
+			m_TextContainers.Release(Slot);
+			return false;
+		}
+		TextContainerIndex.m_Index = Slot;
 		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
 		const auto LayoutStart = PerfEnabled ? time_get_nanoseconds() : 0ns;
 		AppendTextContainerImpl(TextContainer, pCursor, Text, View, ELayoutMode::CREATE, pCacheOutput);
@@ -6477,7 +6485,8 @@ public:
 				// 只有真正出图的趟次才允许写入图集。TextWidth/布局测量走
 				// MEASURED，避免切页规划把几十个冷字形同步光栅化。
 				const bool RenderGlyphData = (pCursor->m_Flags & TEXTFLAG_RENDER) != 0;
-				const SGlyph *pGlyph = pSaved ? pSaved->m_pGlyph : IsEllipsis ? pEllipsisGlyph : pMeasured;
+				const SGlyph *pGlyph = pSaved ? pSaved->m_pGlyph : IsEllipsis ? pEllipsisGlyph :
+												pMeasured;
 				if(!pGlyph)
 					pGlyph = m_pGlyphMap->GetGlyph(Character, ActualSize, Nameplate, RenderGlyphData);
 				if(!pGlyph)
@@ -7152,7 +7161,10 @@ public:
 		// 选区、光标、HUD 测量需要每层独立的副作用，仍由逐层入口处理。
 		if(Layers.size() < 2 || Layers.size() > IGraphics::MAX_TEXT_OUTLINES || Info.m_SelectionQuadContainerIndex != -1 ||
 			Graphics()->HudCapture() || Info.m_vCharacterQuads.empty() || !m_pGlyphMap->TexturesReady() || !Graphics()->IsTextBufferingEnabled())
-			return ITextRender::RenderTextLayers(Index, Layers, Body);
+		{
+			ITextRender::RenderTextLayers(Index, Layers, Body);
+			return;
+		}
 
 		const auto Screen = Graphics()->GetScreen();
 		auto AlignedBody = Body;
@@ -7185,7 +7197,10 @@ public:
 				DrawAlignedTextContainer(Index, Container, Screen, AlignedBody.m_Offset, Body.m_TextColor, Body.m_OutlineColor);
 		};
 		if(!Graphics()->SupportsTextOutlines())
-			return Replay();
+		{
+			Replay();
+			return;
+		}
 
 		// 正文可见的亚像素名牌直接使用原数组。仅边缘可见时按顺序原地保留伸入画面的图层。
 		const auto Offset = AlignedBody.m_Offset;
@@ -7208,14 +7223,18 @@ public:
 		}
 		else
 		{
-			if(!m_pGlyphMap->FlushPendingGlyphUploads())
-				return Replay();
-			if(Info.NeedsUpload() && (!UploadTextContainer(Index) || Info.NeedsUpload()))
-				return Replay();
+			if(!m_pGlyphMap->FlushPendingGlyphUploads() || (Info.NeedsUpload() && (!UploadTextContainer(Index) || Info.NeedsUpload())))
+			{
+				Replay();
+				return;
+			}
 			Graphics()->TextureClear();
 			if(!Graphics()->RenderTextLayers(Info.m_QuadBufferContainerIndex, Info.ResidentQuads(), m_pGlyphMap->TextureDimension(),
 				   m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), Draw, AlignedBody))
-				return Replay();
+			{
+				Replay();
+				return;
+			}
 			Container.m_StreamFirstDraw = false;
 		}
 		// 即使只有辉光可见，外部查询仍得到正文的位置。
@@ -7326,8 +7345,7 @@ public:
 					Vertex.m_U = aClipped[i].m_TexCoord.x;
 					Vertex.m_V = aClipped[i].m_TexCoord.y;
 					Vertex.m_Color.a = static_cast<unsigned char>(std::clamp(aClipped[i].m_Alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
-				}
-			}, IndexedQuads);
+				} }, IndexedQuads);
 		}
 		Batch.Flush();
 	}

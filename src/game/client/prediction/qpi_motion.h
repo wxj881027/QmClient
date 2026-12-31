@@ -151,7 +151,7 @@ public:
 		m_RunningStep = 0;
 	}
 
-	void Publish(int Tick, int Owner, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To, SFloor Floor = {})
+	void Publish(int Tick, int Owner, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To, SFloor Floor = {nullptr, 0.0f, false})
 	{
 		const int64_t Step = int64_t(To.m_X) - From.m_X;
 		const int64_t Vertical = int64_t(To.m_Y) - From.m_Y;

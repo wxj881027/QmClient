@@ -415,7 +415,7 @@ void CCamera::UpdateOffsets(SFollowMode Mode)
 	Motion.m_LastTarget = TargetPos;
 	const float SpeedBias = m_CameraSmoothing ? 50.0f : Motion.m_SpeedBias;
 	const bool Snap = Smoothness <= 0 || m_CanUseCameraInfo != CanUseCameraInfo;
-	Motion.Approach(Motion.m_Offset, Motion.m_TargetOffset, Snap ? 1.0f : DeltaTime * SpeedBias);
+	QmCameraEffects::SFollowMotion::Approach(Motion.m_Offset, Motion.m_TargetOffset, Snap ? 1.0f : DeltaTime * SpeedBias);
 	m_CanUseCameraInfo = CanUseCameraInfo;
 	m_UsingAutoSpecCamera = UsingAutoSpecCamera;
 
@@ -446,7 +446,7 @@ void CCamera::UpdateOffsets(SFollowMode Mode)
 	if(g_Config.m_QmCameraDriftSmoothness > 0)
 	{
 		const float SmoothFactor = std::max(0.1f, (1.0f - (g_Config.m_QmCameraDriftSmoothness / 100.0f)) * 10.0f);
-		Motion.Approach(Motion.m_Drift, DriftTarget, DeltaTime * SmoothFactor);
+		QmCameraEffects::SFollowMotion::Approach(Motion.m_Drift, DriftTarget, DeltaTime * SmoothFactor);
 	}
 	else
 	{

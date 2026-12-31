@@ -258,8 +258,7 @@ namespace
 
 	float QmKnownOwnerEventAlpha(CGameClient *pGameClient, int Owner)
 	{
-		return QmImpactAlpha(g_Config.m_ClShowOthersAlpha, [Owner] { return Owner; },
-			[pGameClient](int Id) { return QmCachedOtherTeam(pGameClient, Id); });
+		return QmImpactAlpha(g_Config.m_ClShowOthersAlpha, [Owner] { return Owner; }, [pGameClient](int Id) { return QmCachedOtherTeam(pGameClient, Id); });
 	}
 
 	bool QmProjectileMotion(const CProjectileData &Projectile, const CTuningParams *pTuning, float &Curvature, float &Speed)
@@ -729,8 +728,7 @@ void CGameClient::OnConsoleInit()
 			if(!Game.m_Particles.Add(CParticles::GROUP_GENERAL, &Part))
 				break;
 		}
-		log_info("qm/test", "particles=%d requested=%d", Added, Count);
-	}, this, "Populate the isolated test client with colored smoke particles");
+		log_info("qm/test", "particles=%d requested=%d", Added, Count); }, this, "Populate the isolated test client with colored smoke particles");
 #endif
 	m_pServerBrowser = Kernel()->RequestInterface<IServerBrowser>();
 	m_pEditor = Kernel()->RequestInterface<IEditor>();
@@ -905,7 +903,7 @@ void CGameClient::OnConsoleInit()
 	pConsole->Register("tune_zone", "i[zone] s[tuning] f[value]", CFGFLAG_GAME, ConTuneZone, this, "Tune in zone a variable to value");
 	pConsole->Register("mapbug", "s[mapbug]", CFGFLAG_GAME, ConMapbug, this, "Enable map compatibility mode using the specified bug (example: grenade-doubleexplosion@ddnet.tw)");
 
-	for(auto &pComponent : m_ComponentDispatch.All())
+	for(auto *pComponent : m_ComponentDispatch.All())
 		pComponent->OnInterfacesInit(this);
 
 	m_LocalServer.OnInterfacesInit(this);
@@ -4049,8 +4047,7 @@ void CGameClient::ProcessEvents()
 		return QmImpactAlpha(g_Config.m_ClShowOthersAlpha, [&] {
 			if(KnownOwner >= 0)
 				return KnownOwner;
-			return m_ExplosionSources.OwnerAt(Position, [this](auto &Sources) { QmGatherExplosionSources(this, Sources); });
-		}, [this](int Id) { return QmCachedOtherTeam(this, Id); });
+			return m_ExplosionSources.OwnerAt(Position, [this](auto &Sources) { QmGatherExplosionSources(this, Sources); }); }, [this](int Id) { return QmCachedOtherTeam(this, Id); });
 	};
 
 	for(const auto &[Index, Item] : m_SnapEntities.Events())
@@ -8531,9 +8528,7 @@ CQmSnapshotEntities::SView CGameClient::CurrentEntityView() const
 
 void CGameClient::SnapCollectEntities()
 {
-	m_SnapEntities.Collect(CurrentEntityView(),
-		[this](int Index) { return Client()->SnapGetItem(IClient::SNAP_CURRENT, Index); },
-		[this](int Type, int Id) { return Client()->SnapFindItem(IClient::SNAP_PREV, Type, Id); });
+	m_SnapEntities.Collect(CurrentEntityView(), [this](int Index) { return Client()->SnapGetItem(IClient::SNAP_CURRENT, Index); }, [this](int Type, int Id) { return Client()->SnapFindItem(IClient::SNAP_PREV, Type, Id); });
 }
 
 CQmSnapshotEntities::TDeaths CGameClient::SnapDeaths() const

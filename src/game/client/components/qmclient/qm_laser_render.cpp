@@ -550,7 +550,7 @@ namespace qm_laser
 	void DrawRoundCaps(IGraphics &Graphics, vec2 From, vec2 Pos, float Radius, ColorRGBA Color)
 	{
 		constexpr int SEGMENTS = 16;
-		// 对齐 DrawCircle 的采样角和顶点顺序，末点也保留原始 2π 的浮点结果。
+		// 保留 DrawCircle 的零度和 2π 两个采样点。
 		static const auto s_aDirections = [] {
 			std::array<vec2, SEGMENTS + 1> aDirections;
 			constexpr float Step = 2 * pi / SEGMENTS;
@@ -559,16 +559,20 @@ namespace qm_laser
 			return aDirections;
 		}();
 
-		// 同色两端共用径向偏移，先起点后终点，每个自由四边形覆盖两个扇区。
-		std::array<IGraphics::CFreeformItem, SEGMENTS> aCaps;
-		vec2 Previous = s_aDirections.front() * Radius;
-		for(int i = 0; i < SEGMENTS / 2; ++i)
+		// 两个圆共用径向偏移。按下标读取相邻边，避免 GCC 13 在向量化跨轮传递的起点时把 X 复制到 Y。
+		std::array<vec2, SEGMENTS + 1> aFrom;
+		std::array<vec2, SEGMENTS + 1> aTo;
+		for(int i = 0; i <= SEGMENTS; ++i)
 		{
-			const vec2 Middle = s_aDirections[2 * i + 1] * Radius;
-			const vec2 Next = s_aDirections[2 * i + 2] * Radius;
-			aCaps[i] = {From, From + Previous, From + Next, From + Middle};
-			aCaps[SEGMENTS / 2 + i] = {Pos, Pos + Previous, Pos + Next, Pos + Middle};
-			Previous = Next;
+			const vec2 Offset = s_aDirections[i] * Radius;
+			aFrom[i] = From + Offset;
+			aTo[i] = Pos + Offset;
+		}
+		std::array<IGraphics::CFreeformItem, SEGMENTS> aCaps;
+		for(int i = 0; i < SEGMENTS; i += 2)
+		{
+			aCaps[i / 2] = {From, aFrom[i], aFrom[i + 2], aFrom[i + 1]};
+			aCaps[SEGMENTS / 2 + i / 2] = {Pos, aTo[i], aTo[i + 2], aTo[i + 1]};
 		}
 		Graphics.SetColor(Color);
 		Graphics.QuadsDrawFreeform(aCaps.data(), SEGMENTS);
@@ -597,8 +601,8 @@ namespace qm_laser
 			Batch.Add(Graphics, {Vertex(0), Vertex(1), Vertex(3), Vertex(2)});
 		};
 		BuildLaserPass(Laser, Pass, {&Emit, [](void *pContext, const SQuad &Quad) {
-			(*static_cast<decltype(Emit) *>(pContext))(Quad);
-		}});
+						     (*static_cast<decltype(Emit) *>(pContext))(Quad);
+					     }});
 		if(Drawing)
 		{
 			Batch.Flush(Graphics);
