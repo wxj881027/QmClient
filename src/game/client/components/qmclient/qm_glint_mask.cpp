@@ -199,7 +199,7 @@ namespace qm_glint
 		const float Scale = std::min(1.0f, (float)MAX_SOURCE_SIZE / std::max(Width, Height));
 		const int W = Result.m_Width = std::max(1, round_to_int(Width * Scale));
 		const int H = Result.m_Height = std::max(1, round_to_int(Height * Scale));
-		Result.m_vAlpha.resize(W * H);
+		Result.m_vAlpha.resize(static_cast<size_t>(W) * H);
 		struct SBucket
 		{
 			vec3 m_Sum = vec3(0, 0, 0);
@@ -294,7 +294,8 @@ namespace qm_glint
 		const int Stride = WidthPx * Samples;
 		const int Rows = HeightPx * Samples;
 		const int Border = Pad * Samples;
-		std::vector<unsigned char> vCoverage(Stride * Rows, 0);
+		const size_t SampleCount = static_cast<size_t>(Stride) * Rows;
+		std::vector<unsigned char> vCoverage(SampleCount, 0);
 		int MaxCoverage = 0;
 		int Left = W * Samples, Right = -1, Top = H * Samples, Bottom = -1;
 		const auto Read = [&](int Sx, int Sy, float) {
@@ -326,7 +327,7 @@ namespace qm_glint
 			aInitial[i] = Round ? Offset * Offset : Offset;
 			aOutside[i] = 1 - Smooth(Opacity);
 		}
-		std::vector<float> vDistance(Stride * Rows, 1e20f);
+		std::vector<float> vDistance(SampleCount, 1e20f);
 		for(int y = Top + Border; y <= Bottom + Border; ++y)
 		{
 			for(int x = Left + Border; x <= Right + Border; ++x)

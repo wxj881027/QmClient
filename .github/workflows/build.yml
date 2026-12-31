@@ -2,6 +2,8 @@ name: Build and Release
 
 on:
   pull_request:
+  schedule:
+    - cron: "37 20 * * *"
   push:
     tags:
       - "v*"
@@ -61,6 +63,8 @@ on:
 
 env:
   RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+  # nightly.yml 也会继承 schedule 事件，带发布标签时必须照常构建和发布。
+  CACHE_ONLY: ${{ github.event_name == 'schedule' && !inputs.release_tag && 'true' || 'false' }}
   # 预览批次永远是预发布；候选版用正式 tag，靠输入显式标记。
   PRERELEASE: ${{ inputs.prerelease == true || contains(inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '', '-preview.') }}
   OHOS_SDK_VERSION: v7.0
@@ -77,11 +81,24 @@ concurrency:
 jobs:
   plan:
     name: Select build matrix
+    if: github.event_name != 'schedule' || inputs.release_tag != '' || github.repository == 'wxj881027/QmClient'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      revision: ${{ steps.revision.outputs.revision }}
     steps:
+      - uses: actions/checkout@v6
+        if: env.CACHE_ONLY == 'true'
+        with:
+          sparse-checkout: qmclient_scripts/gate/tools
+          persist-credentials: false
+
+      - name: Identify desktop build inputs
+        if: env.CACHE_ONLY == 'true'
+        id: revision
+        run: python3 qmclient_scripts/gate/tools/desktop_cache.py >> "$GITHUB_OUTPUT"
+
       - name: Choose build legs
         id: matrix
         shell: bash
@@ -117,7 +134,7 @@ jobs:
                "output_name": "QmClient-windows-arm64.zip",
                "artifact_name": "packaged-windows-arm64"},
           ]
-          if os.environ["GITHUB_EVENT_NAME"] != "pull_request":
+          if os.environ["GITHUB_EVENT_NAME"] != "pull_request" and os.environ["CACHE_ONLY"] != "true":
               legs.insert(2, {"name": "Windows Portable", "os": "windows-2022",
                               "portable": True, "package_ext": "zip",
                               "output_name": "QmClient-windows-portable.zip",
@@ -130,20 +147,30 @@ jobs:
     needs: plan
     if: github.event_name != 'workflow_dispatch' || (inputs.target_platform != 'android' && inputs.target_platform != 'ios') || inputs.release_tag != ''
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ needs.plan.outputs.revision && 180 || 120 }}
     env:
       BUILD_TYPE: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.release_tag != '') && 'Release' || inputs.build_type || 'Release' }}
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       # cmake-windows.cmd 默认加载 -arch=x64，交叉编译 ARM64 时由这里改写；
       # 非 Windows 腿不使用该变量。
       QM_MSVC_ARCH: ${{ matrix.arch == 'arm64' && 'arm64' || 'x64' }}
+      COMPILER_CACHE_PREFIX: qm-desktop-v1-${{ matrix.os }}-${{ matrix.arch || 'native' }}-
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
 
     steps:
+      - name: Check for an up-to-date desktop cache
+        if: env.CACHE_ONLY == 'true'
+        id: current
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/qm-compiler-cache
+          key: ${{ env.COMPILER_CACHE_PREFIX }}${{ needs.plan.outputs.revision }}
+          lookup-only: true
+
       - name: Free disk space (Linux)
-        if: runner.os == 'Linux'
+        if: steps.current.outputs.cache-hit != 'true' && runner.os == 'Linux'
         run: |
           sudo rm -rf /usr/share/dotnet
           sudo rm -rf /usr/local/lib/android
@@ -152,12 +179,14 @@ jobs:
           df -h
 
       - name: Checkout source
+        if: steps.current.outputs.cache-hit != 'true'
         uses: actions/checkout@v6
         with:
           submodules: recursive
           fetch-depth: 1
 
       - name: Setup Python
+        if: steps.current.outputs.cache-hit != 'true'
         id: setup-python
         uses: actions/setup-python@v6
         with:
@@ -165,7 +194,7 @@ jobs:
 
       - name: Setup Inno Setup (Windows)
         # ARM64 腿在 x64 runner 上交叉编译，同样需要 ISCC 产出安装内核。
-        if: runner.os == 'Windows' && !matrix.portable
+        if: env.CACHE_ONLY != 'true' && runner.os == 'Windows' && !matrix.portable
         shell: pwsh
         run: choco install innosetup --no-progress -y
 
@@ -178,18 +207,20 @@ jobs:
           grep -E "QMCLIENT_(BASE_VERSION|PREVIEW_NUMBER)" src/game/version.h
 
       - name: Setup Rust
+        if: steps.current.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
 
       - name: Install Rust target (Windows ARM64)
         # 交叉编译时 cargo 需要显式的 aarch64 target；runner 的 host target 是 x86_64。
-        if: matrix.arch == 'arm64'
+        if: steps.current.outputs.cache-hit != 'true' && matrix.arch == 'arm64'
         run: rustup target add aarch64-pc-windows-msvc
 
       - name: Cache Rust dependencies
+        if: steps.current.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc  # v2.9.1
 
       - name: Cache Homebrew bottles
-        if: runner.os == 'macOS'
+        if: steps.current.outputs.cache-hit != 'true' && runner.os == 'macOS'
         uses: actions/cache@v5
         with:
           # 只缓存下载好的 bottle，绝不缓存整个 Caches/Homebrew：
@@ -207,7 +238,7 @@ jobs:
       # 先自己装一次：装好了 ccache-action 走 detect 分支就不会再碰 brew。
       # 装不上也只是少一层编译缓存，不该让整条流水线红掉。
       - name: Install ccache (macOS, best effort)
-        if: runner.os == 'macOS'
+        if: steps.current.outputs.cache-hit != 'true' && runner.os == 'macOS'
         continue-on-error: true
         run: |
           export HOMEBREW_NO_AUTO_UPDATE=1
@@ -217,21 +248,24 @@ jobs:
           command -v ccache && ccache --version || true
 
       - name: Setup ccache (Linux/macOS)
-        if: runner.os != 'Windows'
+        if: steps.current.outputs.cache-hit != 'true' && runner.os != 'Windows'
         continue-on-error: true
         uses: hendrikmuhs/ccache-action@d62db5f07c26379fc4b4e0916f098a92573c3b03  # v1.2.23
         with:
           key: ${{ runner.os }}-${{ runner.arch }}
+          restore: ${{ github.event_name != 'pull_request' && env.CACHE_ONLY != 'true' }}
+          save: ${{ github.event_name != 'pull_request' && env.CACHE_ONLY != 'true' }}
           max-size: 500M
           # macOS runner 镜像比索引新时，先刷新一次，免得去重装/降级 openssl。
           update-package-index: ${{ runner.os == 'macOS' }}
 
       - name: Setup sccache (Windows)
-        if: runner.os == 'Windows'
+        if: steps.current.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         uses: mozilla-actions/sccache-action@1583d6b38d7be47f593cb472781bbb21cab4321e  # v0.0.10
 
       - name: Setup MSVC (Windows)
-        if: runner.os == 'Windows'
+        if: steps.current.outputs.cache-hit != 'true' && runner.os == 'Windows'
         shell: pwsh
         env:
           TARGET_ARCH: ${{ matrix.arch == 'arm64' && 'arm64' || 'x64' }}
@@ -256,14 +290,14 @@ jobs:
             }
 
       - name: Install Linux dependencies
-        if: runner.os == 'Linux'
+        if: steps.current.outputs.cache-hit != 'true' && runner.os == 'Linux'
         uses: ./.github/actions/linux-deps
         with:
           # GLEW 走源码捆绑实现（不装系统包），dbus/libogg/opus 等发布作业专属包保留在此。
           extra: libdbus-1-dev libogg-dev libopus-dev libopusfile-dev libwavpack-dev
 
       - name: Install macOS dependencies
-        if: runner.os == 'macOS'
+        if: steps.current.outputs.cache-hit != 'true' && runner.os == 'macOS'
         run: |
           export HOMEBREW_NO_AUTO_UPDATE=1
           for tap in aws/tap azure/bicep; do
@@ -278,6 +312,7 @@ jobs:
           done
 
       - name: Install Python build dependencies
+        if: steps.current.outputs.cache-hit != 'true'
         shell: bash
         env:
           PYTHON_EXECUTABLE: ${{ steps.setup-python.outputs.python-path }}
@@ -289,39 +324,69 @@ jobs:
             "${PYTHON_EXECUTABLE}" -m pip install fonttools==4.65.0 Pillow==12.3.0
           fi
 
+      # PR 的缓存按合并引用隔离，逐次回传完整目录会挤掉主分支的公共缓存。
+      - name: Restore desktop compiler cache
+        if: steps.current.outputs.cache-hit != 'true' && (env.CACHE_ONLY == 'true' || github.event_name == 'pull_request')
+        id: compiler-cache
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/qm-compiler-cache
+          key: ${{ env.COMPILER_CACHE_PREFIX }}${{ needs.plan.outputs.revision || 'pr' }}
+          restore-keys: ${{ env.COMPILER_CACHE_PREFIX }}
+
+      - name: Select compiler cache directory
+        if: steps.current.outputs.cache-hit != 'true' && (env.CACHE_ONLY == 'true' || steps.compiler-cache.outputs.cache-matched-key != '')
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            echo "SCCACHE_DIR=$RUNNER_TEMP/qm-compiler-cache" >> "$GITHUB_ENV"
+            echo "SCCACHE_CACHE_SIZE=${{ matrix.arch == 'arm64' && '768M' || '2G' }}" >> "$GITHUB_ENV"
+          else
+            echo "CCACHE_DIR=$RUNNER_TEMP/qm-compiler-cache" >> "$GITHUB_ENV"
+            echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
+            echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+          fi
+
       - name: Configure
+        if: steps.current.outputs.cache-hit != 'true'
         shell: bash
         env:
           PYTHON_EXECUTABLE: ${{ steps.setup-python.outputs.python-path }}
+          RESTORED_CACHE: ${{ steps.compiler-cache.outputs.cache-matched-key }}
         run: |
           ARGS=(-G Ninja -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DDOWNLOAD_GTEST=ON -DPython3_EXECUTABLE="${PYTHON_EXECUTABLE}")
           if [[ "$PRERELEASE" == "true" && "$RELEASE_TAG" != *-preview.* ]]; then
             ARGS+=(-DQMCLIENT_CANDIDATE_BUILD=ON)
           fi
-          # ccache 只是加速件：只有确实能跑起来才挂到 CMake launcher 上。
-          # 少了这个判断，macOS 上 brew 装 ccache 失败会让 Configure 因为
-          # 找不到 ccache 可执行文件而中断，把一次缓存抖动放大成整条流水线红。
-          LAUNCHER_ARGS=()
-          if [ "$RUNNER_OS" != "Windows" ]; then
-            if ccache --version >/dev/null 2>&1; then
-              LAUNCHER_ARGS=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
-            else
-              echo "::warning::ccache 不可用，本次构建不启用编译缓存"
+          launcher=ccache
+          if [ "$RUNNER_OS" = Windows ]; then
+            launcher=sccache
+          fi
+          if "$launcher" --version >/dev/null 2>&1; then
+            ARGS+=("-DCMAKE_C_COMPILER_LAUNCHER=$launcher" "-DCMAKE_CXX_COMPILER_LAUNCHER=$launcher")
+            # /Fp、/Yc 和默认的 GCC/Clang PCH 都阻止缓存复用。冷启动 PR 仍用 PCH。
+            if [ "$CACHE_ONLY" = true ] || [ -n "$RESTORED_CACHE" ]; then
+              ARGS+=(-DPRECOMPILE_HEADERS=OFF)
             fi
+          elif [ "$CACHE_ONLY" = true ]; then
+            echo "::error::$launcher 不可用，无法生成主分支缓存"
+            exit 1
+          else
+            echo "::warning::$launcher 不可用，本次构建不启用编译缓存"
+          fi
+          if [[ "${{ matrix.arch }}" != arm64 && ( "$CACHE_ONLY" = true || "$GITHUB_EVENT_NAME" = pull_request ) ]]; then
+            ARGS+=(-DQM_SHARE_TEST_OBJECTS=ON)
           fi
           case "$RUNNER_OS" in
             Linux)
               # Rust doctests link the C++ bridge through lld. GCC LTO objects
               # in rust_test are not consumable by that linker.
-              ARGS+=(
-                "${LAUNCHER_ARGS[@]}"
-                -DIPO=OFF
-              )
+              ARGS+=(-DIPO=OFF)
               ;;
             macOS)
               SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
               ARGS+=(
-                "${LAUNCHER_ARGS[@]}"
                 # macOS 走 brew 系统库（头库同源）：ddnet-libs 的 mac dylib 无法在非 mac 主机维护，
                 # 旧版本产物与新共享 include 会头/库错位，故不优先 bundled。
                 -DPREFER_BUNDLED_LIBS=OFF -DVULKAN=OFF -DMETAL=ON
@@ -330,7 +395,6 @@ jobs:
               ;;
             Windows)
               ARGS+=(
-                -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
                 -DPREFER_BUNDLED_LIBS=ON -DCMAKE_OBJECT_PATH_MAX=1024
                 -DQM_MSVC_USE_EMBEDDED_DEBUG_INFO=ON
                 -DQMCLIENT_PORTABLE=${{ matrix.portable && 'ON' || 'OFF' }}
@@ -356,6 +420,7 @@ jobs:
           fi
 
       - name: Build client
+        if: steps.current.outputs.cache-hit != 'true'
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -365,7 +430,7 @@ jobs:
           fi
 
       - name: Verify native Metal client startup and screenshot
-        if: runner.os == 'macOS'
+        if: env.CACHE_ONLY != 'true' && runner.os == 'macOS'
         timeout-minutes: 5
         shell: bash
         env:
@@ -375,7 +440,7 @@ jobs:
           python3 qmclient_scripts/integration/startup_presentation_smoke.py build metal_window_presentation
 
       - name: Upload Metal startup diagnostics
-        if: failure() && runner.os == 'macOS'
+        if: failure() && env.CACHE_ONLY != 'true' && runner.os == 'macOS'
         uses: actions/upload-artifact@v6
         with:
           name: metal-startup-diagnostics
@@ -388,7 +453,7 @@ jobs:
         # 只编译不运行：实际执行由下游 sharded-test 分片 job 下载工件后分片跑。
         # Windows Portable 仅差默认用户目录开关；Windows ARM64 为 x64 交叉编译，
         # 宿主机无法原生执行 ARM64 测试二进制，均跳过测试阶段。
-        if: ${{ !inputs.skip_tests && !matrix.portable && matrix.arch != 'arm64' }}
+        if: steps.current.outputs.cache-hit != 'true' && !inputs.skip_tests && !matrix.portable && matrix.arch != 'arm64'
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -400,8 +465,15 @@ jobs:
             test -s build/data/shader/metal/qmclient.metallib
           fi
 
+      - name: Save desktop compiler cache
+        if: env.CACHE_ONLY == 'true' && steps.current.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/qm-compiler-cache
+          key: ${{ env.COMPILER_CACHE_PREFIX }}${{ needs.plan.outputs.revision }}
+
       - name: Upload test binaries for sharded jobs
-        if: ${{ !inputs.skip_tests && !matrix.portable && matrix.arch != 'arm64' }}
+        if: env.CACHE_ONLY != 'true' && !inputs.skip_tests && !matrix.portable && matrix.arch != 'arm64'
         uses: actions/upload-artifact@v6
         with:
           name: test-binaries-${{ matrix.name }}
@@ -439,6 +511,7 @@ jobs:
           echo "::endgroup::"
 
       - name: Package
+        if: env.CACHE_ONLY != 'true'
         # ARM64 也要走一遍打包：安装载荷（QmClient-Updater.exe 等）由 package_default
         # 的依赖链产出，跳过它会导致 prepare_setup_source 缺文件。
         shell: bash
@@ -450,7 +523,7 @@ jobs:
           fi
 
       - name: Build complete Windows setup
-        if: runner.os == 'Windows' && !matrix.portable
+        if: env.CACHE_ONLY != 'true' && runner.os == 'Windows' && !matrix.portable
         shell: pwsh
         env:
           SETUP_OUTPUT_NAME: ${{ matrix.arch == 'arm64' && 'QmClient-Setup-arm64.exe' || 'QmClient-Setup.exe' }}
@@ -474,6 +547,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Setup compilation failed' }
 
       - name: Collect package
+        if: env.CACHE_ONLY != 'true'
         shell: bash
         env:
           PACKAGE_BASENAME: ${{ matrix.arch == 'arm64' && 'QmClient-windows-arm64' || (matrix.portable && 'QmClient-windows-portable' || 'QmClient-windows') }}
@@ -526,7 +600,7 @@ jobs:
 
       - name: Verify Windows update package contents
         # 清单校验针对 x64 安装包的运行时/工具集构成；ARM64 腿只出安装器，没有这套清单。
-        if: runner.os == 'Windows' && matrix.arch != 'arm64'
+        if: env.CACHE_ONLY != 'true' && runner.os == 'Windows' && matrix.arch != 'arm64'
         shell: bash
         env:
           # Windows 运行器的 stdout 是 cp1252，直接打印非 ASCII 文件名会
@@ -541,6 +615,7 @@ jobs:
             ${{ matrix.portable && '--portable' || '' }}
 
       - name: Verify build artifact
+        if: env.CACHE_ONLY != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -573,11 +648,12 @@ jobs:
           fi
 
       - name: Verify macOS DMG contents
-        if: runner.os == 'macOS'
+        if: env.CACHE_ONLY != 'true' && runner.os == 'macOS'
         shell: bash
         run: qmclient_scripts/verify_macos_dmg.sh "dist/${{ matrix.output_name }}"
 
       - name: Upload packaged artifact
+        if: env.CACHE_ONLY != 'true'
         uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.artifact_name }}
@@ -588,6 +664,9 @@ jobs:
       - name: Build summary
         if: always()
         shell: bash
+        env:
+          CACHE_KEY: ${{ steps.compiler-cache.outputs.cache-matched-key }}
+          CACHE_CURRENT: ${{ steps.current.outputs.cache-hit }}
         run: |
           {
             echo "## Build Summary"
@@ -595,7 +674,15 @@ jobs:
             echo "- **OS**: ${{ matrix.os }}"
             echo "- **Build Type**: ${{ env.BUILD_TYPE }}"
             echo "- **Status**: ${{ job.status }}"
+            if [ "$CACHE_CURRENT" = true ]; then
+              echo "- **Compiler cache**: already up to date, skipped build"
+            elif [ "$CACHE_ONLY" = true ] || [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              echo "- **Restored compiler cache**: ${CACHE_KEY:-none}"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$CACHE_ONLY" = true ]; then
+            exit 0
+          fi
           if [ "${{ runner.os }}" = "Windows" ]; then
             echo "- **Artifacts**: ${{ matrix.arch == 'arm64' && 'QmClient-Setup-arm64.exe' || 'zip + 7z' }}${{ !matrix.portable && matrix.arch != 'arm64' && ', QmClient-Setup.exe' || '' }}" >> "$GITHUB_STEP_SUMMARY"
           else
@@ -603,13 +690,13 @@ jobs:
           fi
 
       - name: Show ccache statistics (Linux/macOS)
-        if: always() && runner.os != 'Windows'
+        if: always() && steps.current.outputs.cache-hit != 'true' && runner.os != 'Windows'
         # --verbose 会列出不可缓存调用的原因（链接/预处理/不支持的选项），
         # 这是定位「为什么缓存只命中一小部分 TU」的唯一现场证据。
         run: ccache --show-stats --verbose || true
 
       - name: Show sccache statistics (Windows)
-        if: always() && runner.os == 'Windows'
+        if: always() && steps.current.outputs.cache-hit != 'true' && runner.os == 'Windows'
         shell: pwsh
         run: |
           if (Get-Command sccache -ErrorAction SilentlyContinue) { sccache --show-stats } else { "sccache not on PATH" }
@@ -622,7 +709,7 @@ jobs:
   sharded-test:
     name: ${{ matrix.name }} (test shard ${{ matrix.shard }})
     needs: build
-    if: ${{ !inputs.skip_tests }}
+    if: ${{ !inputs.skip_tests && (github.event_name != 'schedule' || inputs.release_tag != '') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -830,7 +917,7 @@ jobs:
     name: Android
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    if: github.event_name != 'workflow_dispatch' || inputs.target_platform != 'ios' || inputs.release_tag != ''
+    if: inputs.release_tag != '' || (github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.target_platform != 'ios'))
     env:
       ANDROID_APP_NAME: QmClient
       # PR 只验证 arm64（真机主流 ABI）：all 会串行编 4 套 ABI，占掉 40+ 分钟，
@@ -1050,7 +1137,7 @@ jobs:
     name: iOS
     runs-on: macos-15
     timeout-minutes: 120
-    if: github.event_name != 'workflow_dispatch' || inputs.target_platform != 'android' || inputs.release_tag != ''
+    if: inputs.release_tag != '' || (github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.target_platform != 'android'))
     env:
       IOS_APP_NAME: QmClient
       IOS_BUNDLE_ID: com.qmclient.client
@@ -1168,7 +1255,7 @@ jobs:
     name: HarmonyOS arm64
     runs-on: ubuntu-24.04
     timeout-minutes: 240
-    if: github.event_name != 'workflow_dispatch' || (inputs.target_platform != 'android' && inputs.target_platform != 'ios') || inputs.release_tag != ''
+    if: inputs.release_tag != '' || (github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || (inputs.target_platform != 'android' && inputs.target_platform != 'ios')))
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
