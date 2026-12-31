@@ -229815,6 +229815,55 @@
       "reason": "test fixture or assertion text"
     },
     {
+      "file": "src/test/support/metal_runtime_backend.h",
+      "line": 65,
+      "text": "QmClient Metal runtime test",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/support/metal_runtime_backend.h",
+      "line": 76,
+      "text": "failed to create test storage",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/support/metal_runtime_backend.h",
+      "line": 81,
+      "text": "Metal shader library is not visible from the data root",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/support/metal_runtime_backend.h",
+      "line": 88,
+      "text": "failed to create Metal command processor",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/support/metal_runtime_backend.h",
+      "line": 110,
+      "text": "Metal pre-init failed",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/support/metal_runtime_backend.h",
+      "line": 140,
+      "text": "Metal init failed",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/support/metal_runtime_backend.h",
+      "line": 146,
+      "text": "Metal did not publish P3/P4 SDF and procedural-ring capabilities",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
       "file": "src/test/support/player_points_component_boundary.cpp",
       "line": 7,
       "text": "storage access is outside the player-points test boundary",
@@ -237040,56 +237089,7 @@
     },
     {
       "file": "src/test/unit/engine/graphics/metal_backend_runtime_test.cpp",
-      "line": 62,
-      "text": "QmClient Metal runtime test",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/engine/graphics/metal_backend_runtime_test.cpp",
-      "line": 73,
-      "text": "failed to create test storage",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/engine/graphics/metal_backend_runtime_test.cpp",
-      "line": 78,
-      "text": "Metal shader library is not visible from the data root",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/engine/graphics/metal_backend_runtime_test.cpp",
-      "line": 85,
-      "text": "failed to create Metal command processor",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/engine/graphics/metal_backend_runtime_test.cpp",
-      "line": 107,
-      "text": "Metal pre-init failed",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/engine/graphics/metal_backend_runtime_test.cpp",
-      "line": 137,
-      "text": "Metal init failed",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/engine/graphics/metal_backend_runtime_test.cpp",
-      "line": 143,
-      "text": "Metal did not publish P3/P4 SDF and procedural-ring capabilities",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/engine/graphics/metal_backend_runtime_test.cpp",
-      "line": 1810,
+      "line": 1147,
       "text": "Metal device does not support 4x MSAA",
       "category": "test_only",
       "reason": "test fixture or assertion text"
