@@ -109,7 +109,10 @@ inline void QmRenderTextContainerWithEffects(ITextRender &TextRender, const STex
 		IGraphics::STextOutlineLayer aLayers[IGraphics::MAX_TEXT_OUTLINES];
 		const unsigned Count = s_Layout.Place(X, Y, Style.m_GlowColor.WithMultipliedAlpha(Alpha), OutlineColor, aLayers);
 		if(Count)
-			return TextRender.RenderTextLayersInPlace(TextContainerIndex, {aLayers, Count}, {{X, Y}, TextColor, OutlineColor});
+		{
+			TextRender.RenderTextLayersInPlace(TextContainerIndex, {aLayers, Count}, {{X, Y}, TextColor, OutlineColor});
+			return;
+		}
 	}
 
 	TextRender.RenderTextContainer(TextContainerIndex, TextColor, OutlineColor, X, Y);

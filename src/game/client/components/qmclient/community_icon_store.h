@@ -183,7 +183,7 @@ namespace qm_community_icons
 						m_RemovalsPending = true;
 					}
 					if(Out != It)
-						*Out = std::move(*It);
+						*Out = *It;
 					++Out;
 				}
 				m_vEntries.erase(Out, m_vEntries.end());

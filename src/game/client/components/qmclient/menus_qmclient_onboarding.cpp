@@ -247,7 +247,7 @@ void CMenus::RenderQmOnboardingOverlay(CUIRect View, bool Active)
 	Anim.m_LastHasTarget = Layout.m_HasTarget;
 
 	CUiV2AnimationRuntime *pAnim = pUi->QmAnimationRuntime();
-	const uint64_t TransitionKey = BuildUiAnimNodeKey(MakeUiScopeHash("qm_onboarding_step_transition"), (uint64_t)(Tour * 1000 + Anim.m_Serial));
+	const uint64_t TransitionKey = BuildUiAnimNodeKey(MakeUiScopeHash("qm_onboarding_step_transition"), static_cast<uint64_t>(Tour) * 1000 + Anim.m_Serial);
 	float Progress = 1.0f;
 	if(g_Config.m_QmUiMotionLevel > 0 && pAnim != nullptr)
 	{

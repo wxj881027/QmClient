@@ -2453,7 +2453,7 @@ bool CUi::DrawCachedQmIconLabel(const CUIRect &Rect, const char *pText, float Si
 		m_vQmCachedIconLabels.resize(64);
 	const size_t Hash = std::hash<std::string_view>{}(pText) ^ std::hash<float>{}(Size) ^ static_cast<size_t>(Layout.m_FontPreset);
 	auto &Bucket = m_vQmCachedIconLabels[Hash % m_vQmCachedIconLabels.size()];
-	auto It = std::find_if(Bucket.begin(), Bucket.end(), [&](const auto &pEntry) {
+	TIconLabelBucket::iterator It = std::find_if(Bucket.begin(), Bucket.end(), [&](const auto &pEntry) {
 		return pEntry && pEntry->m_FontSize == Size && pEntry->m_Weight == Weight && pEntry->m_Layout == Layout && pEntry->m_Text == pText;
 	});
 	if(It == Bucket.end())

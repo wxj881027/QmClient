@@ -176,18 +176,18 @@ namespace qm_fps_curve
 				Run.m_vSegments.reserve(Count - 1);
 				for(size_t i = 0; i + 1 < Count; ++i)
 				{
-					const SPoint &P0 = vPoints[i];
-					const SPoint &P1 = vPoints[i + 1];
-					const float Dx = P1.m_X - P0.m_X;
+					const SPoint &StartPoint = vPoints[i];
+					const SPoint &EndPoint = vPoints[i + 1];
+					const float Dx = EndPoint.m_X - StartPoint.m_X;
 					Run.m_vSegments.push_back({
-						P0.m_X,
-						P0.m_Y,
-						P0.m_X + Dx / 3.0f,
-						P0.m_Y + vTangents[i] * Dx / 3.0f,
-						P1.m_X - Dx / 3.0f,
-						P1.m_Y - vTangents[i + 1] * Dx / 3.0f,
-						P1.m_X,
-						P1.m_Y,
+						StartPoint.m_X,
+						StartPoint.m_Y,
+						StartPoint.m_X + Dx / 3.0f,
+						StartPoint.m_Y + vTangents[i] * Dx / 3.0f,
+						EndPoint.m_X - Dx / 3.0f,
+						EndPoint.m_Y - vTangents[i + 1] * Dx / 3.0f,
+						EndPoint.m_X,
+						EndPoint.m_Y,
 					});
 				}
 				vRuns.push_back(std::move(Run));

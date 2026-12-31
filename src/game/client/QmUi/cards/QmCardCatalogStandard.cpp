@@ -70,8 +70,9 @@ namespace qm_card_catalog
 			{
 				if(!Card.m_Spec.m_pStableId || str_comp(Card.m_Spec.m_pStableId, pStableId) != 0)
 					continue;
+				const char *pOriginalId = std::exchange(Card.m_Spec.m_pStableId, nullptr);
 				Out = std::move(Card);
-				Card.m_Spec.m_pStableId = nullptr;
+				Out.m_Spec.m_pStableId = pOriginalId;
 				if(!Out.m_ResolveContentLayout)
 					Out.m_MeasureRevision = Out.m_MeasureRevision * 1099511628211ULL ^ Prepared->m_Revision;
 				return true;

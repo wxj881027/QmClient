@@ -87,7 +87,7 @@ public:
 		return Changed;
 	}
 
-	typename TRows::value_type &operator[](size_t Index) { return *m_vOrder[Index]; }
+	TRows::value_type &operator[](size_t Index) { return *m_vOrder[Index]; }
 };
 
 // 引擎排序后未开启地图筛选时，行号即排序下标。补查独立保存待处理项，

@@ -233,7 +233,9 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 
 			vCards.push_back(std::move(Definition));
 		};
-		AddCard(ModesSpec, [this, GraphicsMetrics, OldWindowMode, GraphicsModesTargetContentHeight](CUIRect ContentRect) {
+		AddCard(ModesSpec, [pMenus = this, GraphicsMetrics, OldWindowMode, GraphicsModesTargetContentHeight](CUIRect ContentRect) {
+		if(!pMenus)
+			return;
 		char aBuf[128];
 		CSettingsContentLayoutFlow Flow(ContentRect);
 		CUIRect ModeList;
@@ -251,28 +253,28 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		WindowModeRowOptions.m_Subtab = -1;
 		WindowModeRowOptions.m_pLabel = Localize("Game window mode");
 		WindowModeRowOptions.m_LabelFontSize = GraphicsMetrics.m_BodySize;
-		qm_settings_row::SettingsControlRow(this, Flow, "graphics-window-mode", GraphicsMetrics, WindowModeRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+		qm_settings_row::SettingsControlRow(pMenus, Flow, "graphics-window-mode", GraphicsMetrics, WindowModeRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 			const char *apWindowModes[] = {Localize("Windowed"), Localize("Windowed borderless"), Localize("Windowed fullscreen"), Localize("Desktop fullscreen"), Localize("Fullscreen")};
 			static CUi::SDropDownState s_WindowModeDropDownState;
 			static CScrollRegion s_WindowModeDropDownScrollRegion;
 			s_WindowModeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_WindowModeDropDownScrollRegion;
 			CUi::SDropDownProperties WindowModeDropDownProps;
-			WindowModeDropDownProps.m_pPopupViewport = &m_SettingsPopupViewport;
+			WindowModeDropDownProps.m_pPopupViewport = &pMenus->m_SettingsPopupViewport;
 			// 同一行已经有标题，再弹配置名/长说明的悬浮提示只会挡住列表，这里不挂提示。
 			CUIRect DropDownRect = Declared.m_ControlRect;
-			const int NewWindowMode = DoSettingsDropDown(&DropDownRect, OldWindowMode, apWindowModes, std::size(apWindowModes), s_WindowModeDropDownState, WindowModeDropDownProps, nullptr);
+			const int NewWindowMode = pMenus->DoSettingsDropDown(&DropDownRect, OldWindowMode, apWindowModes, std::size(apWindowModes), s_WindowModeDropDownState, WindowModeDropDownProps, nullptr);
 			if(OldWindowMode != NewWindowMode)
 			{
 				if(NewWindowMode == 0)
-					Graphics()->SetWindowParams(0, false);
+					pMenus->Graphics()->SetWindowParams(0, false);
 				else if(NewWindowMode == 1)
-					Graphics()->SetWindowParams(0, true);
+					pMenus->Graphics()->SetWindowParams(0, true);
 				else if(NewWindowMode == 2)
-					Graphics()->SetWindowParams(3, false);
+					pMenus->Graphics()->SetWindowParams(3, false);
 				else if(NewWindowMode == 3)
-					Graphics()->SetWindowParams(2, false);
+					pMenus->Graphics()->SetWindowParams(2, false);
 				else if(NewWindowMode == 4)
-					Graphics()->SetWindowParams(1, false);
+					pMenus->Graphics()->SetWindowParams(1, false);
 			}
 		});
 		qm_settings_row::SSettingsControlRowOptions CurrentModeRowOptions;
@@ -284,19 +286,19 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		CurrentModeRowOptions.m_pTextId = "graphics-current-mode-label";
 		CurrentModeRowOptions.m_pLabel = Localize("Current resolution");
 		CurrentModeRowOptions.m_LabelFontSize = FontSizeResListHeader;
-		qm_settings_row::SettingsControlRow(this, Flow, "graphics-current-mode", GraphicsMetrics, CurrentModeRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+		qm_settings_row::SettingsControlRow(pMenus, Flow, "graphics-current-mode", GraphicsMetrics, CurrentModeRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 			int G = std::gcd(g_Config.m_GfxScreenWidth, g_Config.m_GfxScreenHeight);
 			const int AspectGcd = G > 0 ? G : 1;
-			const float RawHiDPIScale = Graphics()->ScreenHiDPIScale();
+			const float RawHiDPIScale = pMenus->Graphics()->ScreenHiDPIScale();
 			const float HiDPIScale = std::isfinite(RawHiDPIScale) && RawHiDPIScale > 0.0f ? RawHiDPIScale : 1.0f;
 			str_format(aBuf, sizeof(aBuf), "%dx%d @%dhz (%d:%d)", (int)(g_Config.m_GfxScreenWidth * HiDPIScale), (int)(g_Config.m_GfxScreenHeight * HiDPIScale), g_Config.m_GfxScreenRefreshRate, g_Config.m_GfxScreenWidth / AspectGcd, g_Config.m_GfxScreenHeight / AspectGcd);
-			Ui()->DoLabel(&Declared.m_ControlRect, aBuf, FontSizeResListHeader, TEXTALIGN_ML);
+			pMenus->Ui()->DoLabel(&Declared.m_ControlRect, aBuf, FontSizeResListHeader, TEXTALIGN_ML);
 		});
 
 		if(Flow.Control("graphics-mode-list", std::max(0.0f, GraphicsModesTargetContentHeight - 2.0f * (GraphicsMetrics.m_LineHeight + GraphicsMetrics.m_LineSpacing)), ModeList))
 		{
 			int SelectedOld = -1;
-			s_ListBox.SetActive(!Ui()->IsPopupOpen());
+			s_ListBox.SetActive(!pMenus->Ui()->IsPopupOpen());
 			s_ListBox.SetWheelOwnerPriority(EUiWheelOwnerPriority::COMPOSITE_CONTROL);
 			s_ListBox.SetScrollProfile(EQmScrollProfile::SETTINGS_INNER);
 			// 统一行外观：胶囊整行 + token 行距 + 按字号派生的行内内边距；
@@ -328,7 +330,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				int G = std::gcd(s_aModes[i].m_WindowWidth, s_aModes[i].m_WindowHeight);
 				str_format(aBuf, sizeof(aBuf), "%dx%d @%dhz (%d:%d)", s_aModes[i].m_CanvasWidth, s_aModes[i].m_CanvasHeight, s_aModes[i].m_RefreshRate, s_aModes[i].m_WindowWidth / G, s_aModes[i].m_WindowHeight / G);
 				// 行内容区已含 token 左右内边距，文字不再贴着胶囊边缘。
-				Ui()->DoLabel(&Item.m_ContentRect, aBuf, FontSizeResList, TEXTALIGN_ML);
+				pMenus->Ui()->DoLabel(&Item.m_ContentRect, aBuf, FontSizeResList, TEXTALIGN_ML);
 			}
 
 			const int NewSelected = s_ListBox.DoEnd();
@@ -337,7 +339,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				g_Config.m_GfxScreenWidth = s_aModes[NewSelected].m_WindowWidth;
 				g_Config.m_GfxScreenHeight = s_aModes[NewSelected].m_WindowHeight;
 				g_Config.m_GfxScreenRefreshRate = s_aModes[NewSelected].m_RefreshRate;
-				Graphics()->ResizeToScreen();
+				pMenus->Graphics()->ResizeToScreen();
 			}
 		} });
 		const FSettingsCardRenderMeasured RenderDisplay = [this, GraphicsMetrics, ShowGraphicsMode, VulkanPresentModeVisible, BodySize, DoGraphicsNumericField](CUIRect &ContentRect) {

@@ -67,7 +67,7 @@ namespace qm_theme_preset
 	inline constexpr int CUSTOM_INDEX = PRESET_COUNT;
 	inline constexpr int OPTION_COUNT = PRESET_COUNT + 1;
 
-	inline constexpr unsigned PackConfigColor(const ColorHSLA &Color, const bool WithAlpha)
+	constexpr unsigned PackConfigColor(const ColorHSLA &Color, const bool WithAlpha)
 	{
 		// 配置颜色按 HSLA 字节打包；Darkest=0 保持原始明度。
 		return Color.Pack(0.0f, WithAlpha);

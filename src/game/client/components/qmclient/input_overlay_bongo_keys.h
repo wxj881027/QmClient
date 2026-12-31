@@ -55,10 +55,11 @@ namespace QmInputOverlay::Bongo
 		auto Place = [&](int Key, int Preferred) {
 			if(Key == KEY_UNKNOWN || aTaken[Key])
 				return;
-			const auto It = std::find(DEFAULT_KEYS.begin(), DEFAULT_KEYS.end(), Preferred);
-			if(It != DEFAULT_KEYS.end() && aKeys[It - DEFAULT_KEYS.begin()] == KEY_UNKNOWN)
+			const int *const pEnd = DEFAULT_KEYS.data() + DEFAULT_KEYS.size();
+			const int *const pSlot = std::find(DEFAULT_KEYS.data(), pEnd, Preferred);
+			if(pSlot != pEnd && aKeys[pSlot - DEFAULT_KEYS.data()] == KEY_UNKNOWN)
 			{
-				aKeys[It - DEFAULT_KEYS.begin()] = Key;
+				aKeys[pSlot - DEFAULT_KEYS.data()] = Key;
 				aTaken[Key] = true;
 			}
 		};
@@ -70,15 +71,16 @@ namespace QmInputOverlay::Bongo
 			for(int Key : DEFAULT_KEYS)
 				if(aCandidates.get()[Key])
 					Place(Key, Key);
-			auto Slot = aKeys.begin();
+			int *pSlot = aKeys.data();
+			int *const pEnd = pSlot + aKeys.size();
 			for(int Key = KEY_A; Key < KEY_MOUSE_1; ++Key)
 			{
 				if(!aCandidates.get()[Key] || aTaken[Key])
 					continue;
-				Slot = std::find(Slot, aKeys.end(), KEY_UNKNOWN);
-				if(Slot == aKeys.end())
+				pSlot = std::find(pSlot, pEnd, KEY_UNKNOWN);
+				if(pSlot == pEnd)
 					return aKeys;
-				*Slot++ = Key;
+				*pSlot++ = Key;
 				aTaken[Key] = true;
 			}
 		}

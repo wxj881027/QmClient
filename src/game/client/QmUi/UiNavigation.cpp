@@ -62,12 +62,8 @@ namespace ui_widget
 	SCapsuleTabBarIndicator CapsuleTabBarIndicatorFor(const uint64_t GroupId)
 	{
 		const auto &Store = CapsuleTabBarIndicatorStore();
-		for(auto It = Store.rbegin(); It != Store.rend(); ++It)
-		{
-			if(It->m_GroupId == GroupId)
-				return *It;
-		}
-		return SCapsuleTabBarIndicator();
+		const auto It = std::find_if(Store.rbegin(), Store.rend(), [GroupId](const auto &Entry) { return Entry.m_GroupId == GroupId; });
+		return It != Store.rend() ? *It : SCapsuleTabBarIndicator();
 	}
 
 	ColorRGBA CapsuleTabBarLabelColor(const IUiContext &Ctx, const SCapsuleTabBarIndicator &Indicator, const void *pLabelId, const CUIRect &SlotRect, const bool Selected, const ColorRGBA &ActiveColor, const ColorRGBA &InactiveColor, const float IndicatorInset)

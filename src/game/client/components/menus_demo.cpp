@@ -885,6 +885,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	// 时间槽拆成当前时间/分隔符/总时长三段固定槽位：当前时间右对齐，总时长起点固定，
 	// 数字变化不会推动右侧总时长；宽度按总时长与界面缩放缓存。
 	constexpr int MAX_DROPDOWN_SPEEDS = 12; // DEMO_SPEEDS 中 <= 8x 的档位数
+	static_assert(MAX_DROPDOWN_SPEEDS <= std::size(DEMO_SPEEDS));
 	if(m_DemoTransportCacheTotalTicks != TotalTicks || m_DemoTransportCacheTickSpeed != TickSpeed || m_DemoTransportCacheUiScale != UiScaleKey)
 	{
 		char aTransportWidest[160];
@@ -913,7 +914,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	if(m_DemoSpeedWidthCacheKey != SpeedWidthKey || m_DemoSpeedWidthCacheUiScale != UiScaleKey)
 	{
 		float SpeedTextWidth = TextRender()->TextWidth(ui_token::font::SMALL, aSpeedDropDownLabel);
-		for(int i = 0; i < MAX_DROPDOWN_SPEEDS && i < (int)std::size(DEMO_SPEEDS); ++i)
+		for(int i = 0; i < MAX_DROPDOWN_SPEEDS; ++i)
 		{
 			char aBuf[32];
 			str_format(aBuf, sizeof(aBuf), "×%g", (float)DEMO_SPEEDS[i]);
@@ -1386,7 +1387,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	if(m_DemoSpeedNamesExtraKey != ExtraSpeedKey || m_vDemoSpeedNames.size() < (size_t)MAX_DROPDOWN_SPEEDS)
 	{
 		m_vDemoSpeedNames.clear();
-		for(int i = 0; i < MAX_DROPDOWN_SPEEDS && i < (int)std::size(DEMO_SPEEDS); ++i)
+		for(int i = 0; i < MAX_DROPDOWN_SPEEDS; ++i)
 		{
 			char aBuf[32];
 			str_format(aBuf, sizeof(aBuf), "×%g", (float)DEMO_SPEEDS[i]);
@@ -1400,7 +1401,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		m_DemoSpeedNamesExtraKey = ExtraSpeedKey;
 	}
 	int SpeedSelection = -1;
-	for(int i = 0; i < MAX_DROPDOWN_SPEEDS && i < (int)std::size(DEMO_SPEEDS); ++i)
+	for(int i = 0; i < MAX_DROPDOWN_SPEEDS; ++i)
 	{
 		if(absolute((float)DEMO_SPEEDS[i] - pInfo->m_Speed) < 0.0001f)
 			SpeedSelection = i;
