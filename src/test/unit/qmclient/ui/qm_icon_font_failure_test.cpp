@@ -41,6 +41,7 @@ namespace
 						    (m_Flags & TEXT_RENDER_FLAG_ONE_TIME_USE) != 0 && pCursor->m_vColorSplits.empty();
 			if(m_Failure == EFailure::BEFORE_SLOT)
 				throw std::bad_alloc();
+			Index.BindGlyphAtlas(nullptr);
 			Index.m_Index = 7;
 			pCursor->m_X += 7.0f;
 			if(m_Failure == EFailure::AFTER_SLOT)

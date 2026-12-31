@@ -6018,9 +6018,7 @@ public:
 		dbg_assert(!TextContainerIndex.Valid(), "Text container index was not cleared.");
 		// 调用方只检查 Valid() 时，也要归还图集失效留下的旧槽位。
 		DeleteTextContainer(TextContainerIndex);
-		if(!TextContainerIndex.m_UseCount || TextContainerIndex.m_UseCount.use_count() > 1)
-			TextContainerIndex.m_UseCount = std::make_shared<STextContainerUsages>();
-		TextContainerIndex.m_UseCount->BindGlyphAtlas(m_pGlyphMap->GlyphAtlasRevisionSource());
+		TextContainerIndex.BindGlyphAtlas(m_pGlyphMap->GlyphAtlasRevisionSource());
 
 		const bool PerfEnabled = QmPerfEnabled();
 		const auto CreateStart = PerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds(0);

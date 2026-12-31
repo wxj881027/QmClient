@@ -174,7 +174,7 @@ TEST(QmHudReadout, RoundedValuesReuseTextUntilTheFontOrGlyphAtlasChanges)
 		void RecreateTextContainer(STextContainerIndex &Index, CTextCursor *pCursor, const char *pText)
 		{
 			Index.m_Index = ++m_Created;
-			Index.m_UseCount->BindGlyphAtlas(m_pAtlas);
+			Index.BindGlyphAtlas(m_pAtlas);
 			Layout(pCursor, pText);
 		}
 		void RecreateTextContainerSoft(STextContainerIndex &, CTextCursor *pCursor, const char *pText)
@@ -337,7 +337,7 @@ TEST(QmHudBoundaries, ScoreHudRecreatesUnchangedTextAfterAtlasInvalidation)
 	auto pRevision = std::make_shared<uint64_t>(1);
 	STextContainerIndex Index;
 	Index.m_Index = 0;
-	Index.m_UseCount->BindGlyphAtlas(pRevision);
+	Index.BindGlyphAtlas(pRevision);
 
 	EXPECT_FALSE(SScoreInfo::NeedsTextContainer(Index, "42"));
 	++*pRevision;

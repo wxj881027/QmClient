@@ -36,7 +36,7 @@ namespace
 		uint64_t m_Revision = 7;
 		bool CreateTextContainer(STextContainerIndex &Index, CTextCursor *, const char *)
 		{
-			Index.m_UseCount = std::make_shared<STextContainerUsages>();
+			Index.BindGlyphAtlas(nullptr);
 			Index.m_Index = ++m_Created;
 			return true;
 		}
@@ -257,6 +257,7 @@ TEST(QmChatBubbleState, ResetDeletionFailureClearsDisplayMetadataButKeepsTheOwne
 {
 	SText Text;
 	CQmChatBubbleState State;
+	State.m_TextContainerIndex.BindGlyphAtlas(nullptr);
 	State.m_TextContainerIndex.m_Index = 7;
 	State.m_Initialized = true;
 	str_copy(State.m_aCachedText, "old message");
@@ -337,6 +338,7 @@ TEST(QmChatBubbleState, ClientSlotResetsTracksOnceAndRetriesPartialFailures)
 	EXPECT_EQ(Resets, 1);
 	State.Initialize(Text, [] {});
 	str_copy(State.m_aCachedText, "old");
+	State.m_TextContainerIndex.BindGlyphAtlas(nullptr);
 	State.m_TextContainerIndex.m_Index = 7;
 	Text.m_FailDelete = true;
 	EXPECT_THROW(State.ResetForReuse(Text, Clear), std::bad_alloc);

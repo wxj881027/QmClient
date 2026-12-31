@@ -533,11 +533,20 @@ struct STextContainerUsages
 
 struct STextContainerIndex
 {
-	int m_Index;
-	std::shared_ptr<STextContainerUsages> m_UseCount =
-		std::make_shared<STextContainerUsages>(STextContainerUsages());
+	int m_Index = -1;
+	std::shared_ptr<STextContainerUsages> m_UseCount;
 
-	STextContainerIndex() { Reset(); }
+	STextContainerIndex() = default;
+
+	// 空行、尚未显示的卡片和未加入的玩家只占句柄本身。实际创建时再分配共享状态。
+	// 旧副本仍在时必须换一份状态，避免重用相同槽号后把旧文字重新判为有效。
+	void BindGlyphAtlas(std::shared_ptr<const uint64_t> pRevision)
+	{
+		if(!m_UseCount || m_UseCount.use_count() > 1)
+			m_UseCount = std::make_shared<STextContainerUsages>();
+		m_UseCount->BindGlyphAtlas(std::move(pRevision));
+	}
+
 	bool Valid() const { return m_Index >= 0 && m_UseCount && m_UseCount->Current(); }
 	void Reset() { m_Index = -1; }
 };

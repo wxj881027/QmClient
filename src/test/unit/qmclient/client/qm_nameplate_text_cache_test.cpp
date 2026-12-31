@@ -75,6 +75,7 @@ TEST(QmNameplateTextCache, CoordinateUpdatesReuseContainerAndRecreateAfterInvali
 		void CreateOrAppendTextContainer(STextContainerIndex &Index, CTextCursor *, const char *pText)
 		{
 			EXPECT_FALSE(Index.Valid());
+			Index.BindGlyphAtlas(nullptr);
 			Index.m_Index = 7;
 			++m_Creates;
 			m_Text = pText;

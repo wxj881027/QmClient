@@ -74,8 +74,11 @@ protected:
 	bool m_Reuse = true;
 	void SetUp() override
 	{
+		m_Index.BindGlyphAtlas(nullptr);
 		m_Index.m_Index = 1;
+		m_Candidate.BindGlyphAtlas(nullptr);
 		m_Candidate.m_Index = 2;
+		m_Next.BindGlyphAtlas(nullptr);
 		m_Next.m_Index = 3;
 		m_Cache.OnUpdate(7);
 	}
