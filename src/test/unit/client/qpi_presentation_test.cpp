@@ -497,7 +497,13 @@ TEST(QpiFlight, APreviewedPartnerSwingUsesItsOwnUnroundedAimAcrossTheCenterLine)
 	Publish(-1, true);
 	Frame.OnSnapshot();
 	EXPECT_FALSE(Frame.HammerAim(7, Draw));
+	Input.m_TargetY = 0;
+	Publish(0, true);
+	EXPECT_EQ(Frame.HammerAim(7, Draw), vec2(0, -1));
+	EXPECT_EQ(Frame.HammerAim(7, Draw), CQpiFrame::HammerTarget(Input));
+	EXPECT_EQ(Input.m_TargetY, 0);
 	Publish(1, true);
+	EXPECT_EQ(Frame.HammerAim(7, Draw), vec2(1, 0));
 	Draw.m_Weapon = WEAPON_GUN;
 	EXPECT_FALSE(Frame.HammerAim(7, Draw));
 }

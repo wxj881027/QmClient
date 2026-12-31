@@ -161,6 +161,12 @@ public:
 		return m_RegularInteractions;
 	}
 
+	// 整数化后两人可能重合。预览和已提交的自动锤都用 OnDirectInput 的零向量规则。
+	static vec2 HammerTarget(const CNetObj_PlayerInput &Input)
+	{
+		return Input.m_TargetX || Input.m_TargetY ? vec2(Input.m_TargetX, Input.m_TargetY) : vec2(0, -1);
+	}
+
 	// 挥锤按直接输入执行，角度不能从量化后的角色朝向反推。主控仍使用实时鼠标。
 	std::optional<vec2> HammerAim(int Id, const CNetObj_Character &Displayed) const
 	{
@@ -177,10 +183,7 @@ public:
 		m_Partner = PredictedPartner;
 		m_HammerAim.reset();
 		if(pHammer && PredictedPartner >= 0 && (pHammer->m_Fire & 1) && pHammer->m_WantedWeapon == WEAPON_HAMMER + 1 && !(pHammer->m_PlayerFlags & PLAYERFLAG_SPEC_CAM))
-		{
-			// 与 OnDirectInput 的零向量处理一致。只存一名分身，不为每个远端玩家复制输入。
-			m_HammerAim = pHammer->m_TargetX || pHammer->m_TargetY ? vec2(pHammer->m_TargetX, pHammer->m_TargetY) : vec2(0, -1);
-		}
+			m_HammerAim = HammerTarget(*pHammer);
 		// 上一端点的锤醒、推挤可能只发生一次。同一拍重瞄时从常规接触关系重新开始，
 		// 不能丢掉真实接触，也不能继承刚被替换的预览钩点。
 		const bool ReuseRegular = RegularTick >= 0 && RegularTick == m_RegularTick && LocalId == m_RegularLocalId;
