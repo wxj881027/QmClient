@@ -777,8 +777,10 @@ namespace
 		void RecreateTextContainerSoft(STextContainerIndex &Index, CTextCursor *pCursor, const char *pText)
 		{
 			if(!Index.Valid())
+			{
 				Index.BindGlyphAtlas(nullptr);
 				Index.m_Index = ++m_Created;
+			}
 			++m_Updated;
 			m_Text = pText;
 			if(m_FailRecreate)
