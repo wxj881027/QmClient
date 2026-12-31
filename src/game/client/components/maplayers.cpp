@@ -115,6 +115,8 @@ void CMapLayers::OnRender()
 	if(!AdvanceMapLoad())
 		return;
 
+	m_EnvEvaluator.Update();
+
 	// dynamic parameters for ingame rendering
 	m_Params.m_EntityOverlayVal = m_PreviewOnly ? 0 : (m_Type == RENDERTYPE_FULL_DESIGN ? 0 : g_Config.m_ClOverlayEntities);
 	m_Params.m_EntityTime = m_PreviewOnly ? 0.0f : QmEntityRenderTimeSeconds(Client());

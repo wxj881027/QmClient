@@ -98,7 +98,6 @@ namespace MapPreview
 
 	private:
 		std::shared_ptr<CMapBasedEnvelopePointAccess> m_pEnvelopePoints;
-		IMap *m_pMap = nullptr;
 		std::chrono::nanoseconds m_TimeNanos;
 	};
 

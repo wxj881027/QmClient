@@ -118,6 +118,7 @@ namespace
 			float SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1;
 			Graphics()->GetScreen(&SavedScreenX0, &SavedScreenY0, &SavedScreenX1, &SavedScreenY1);
 			CEnvelopeState &Env = EnvEvaluator();
+			Env.Update();
 
 			for(int GroupIndex = 0; GroupIndex < GroupsNum; GroupIndex++)
 			{

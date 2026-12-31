@@ -413,6 +413,9 @@ void CMapSounds::OnRender()
 		}
 	}
 
+	CEnvelopeState &EnvEvaluator = GameClient()->m_MapLayersBackground.EnvEvaluator();
+	EnvEvaluator.Update();
+
 	const vec2 Center = GameClient()->m_Camera.m_Center;
 	for(const auto &Source : m_vSourceQueue)
 	{
@@ -421,7 +424,6 @@ void CMapSounds::OnRender()
 
 		const CSoundSource &SoundSource = Source.m_Source;
 		ColorRGBA Position = ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f);
-		CEnvelopeState &EnvEvaluator = GameClient()->m_MapLayersBackground.EnvEvaluator();
 		EnvEvaluator.EnvelopeEval(SoundSource.m_PosEnvOffset, SoundSource.m_PosEnv, Position, 2);
 
 		float x = fx2f(SoundSource.m_Position.x) + Position.r;

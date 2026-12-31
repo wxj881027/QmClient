@@ -135,6 +135,9 @@ TEST(NetAddr, FromStrInvalid)
 	EXPECT_TRUE(net_addr_from_str(&Addr, "[::]:"));
 	EXPECT_TRUE(net_addr_from_str(&Addr, "127.0.0.1:1a"));
 	EXPECT_TRUE(net_addr_from_str(&Addr, "[::]:c"));
+	EXPECT_TRUE(net_addr_from_str(&Addr, "0177.0.0.1"));
+	EXPECT_TRUE(net_addr_from_str(&Addr, "010.0.0.1"));
+	EXPECT_TRUE(net_addr_from_str(&Addr, "127.0.0.1:0080"));
 }
 
 TEST(NetAddr, OversizedDecimalOctetsCannotWrapIntoValidIpv4)
@@ -174,9 +177,8 @@ TEST(NetAddr, ValidMaximumPortAndLeadingZeroesKeepTheirMeaning)
 	ASSERT_EQ(net_addr_from_str(&Addr, "[::1]:65535"), 0);
 	EXPECT_EQ(Addr.port, 65535);
 	const std::string Address = std::string(64, '0') + "127.0.0.1:0008303";
-	ASSERT_EQ(net_addr_from_str(&Addr, Address.c_str()), 0);
-	EXPECT_EQ(Addr.ip[0], 127);
-	EXPECT_EQ(Addr.port, 8303);
+	EXPECT_NE(net_addr_from_str(&Addr, Address.c_str()), 0);
+	EXPECT_NE(net_addr_from_str(&Addr, "0008303.0.0.1"), 0);
 }
 
 TEST(NetAddr, ValidParseAfterRejectedOverflowProducesFreshAddress)

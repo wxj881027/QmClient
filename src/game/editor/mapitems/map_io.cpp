@@ -1216,11 +1216,10 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 	{
 		const CMapBasedEnvelopePointAccess EnvelopePoints(pMap.get());
 
-		int EnvelopeStart, EnvelopeNum;
-		pMap->GetType(MAPITEMTYPE_ENVELOPE, &EnvelopeStart, &EnvelopeNum);
-		for(int EnvelopeIndex = 0; EnvelopeIndex < EnvelopeNum; EnvelopeIndex++)
+		const auto &Envelopes = EnvelopePoints.Envelopes();
+		for(int EnvelopeIndex = 0; EnvelopeIndex < static_cast<int>(Envelopes.size()); EnvelopeIndex++)
 		{
-			const auto Item = MapRenderItems::ReadEnvelope(*pMap, EnvelopeStart + EnvelopeIndex);
+			const auto &Item = Envelopes[EnvelopeIndex];
 			if(!Item)
 				continue;
 			const CMapItemEnvelope *pItem = &*Item;

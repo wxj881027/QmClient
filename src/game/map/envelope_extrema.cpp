@@ -10,8 +10,6 @@
 CEnvelopeExtrema::CEnvelopeExtrema(IMap *pMap) :
 	m_EnvelopePoints(pMap)
 {
-	m_pMap = pMap;
-
 	m_EnvelopeExtremaItemNone.m_Available = true;
 	m_EnvelopeExtremaItemNone.m_Rotating = false;
 	m_EnvelopeExtremaItemNone.m_Minima = ivec2(0, 0);
@@ -111,14 +109,13 @@ void CEnvelopeExtrema::CalculateEnvelope(const CMapItemEnvelope *pEnvelopeItem, 
 
 void CEnvelopeExtrema::CalculateExtrema()
 {
-	int EnvelopeStart, EnvelopeNum;
-	m_pMap->GetType(MAPITEMTYPE_ENVELOPE, &EnvelopeStart, &EnvelopeNum);
+	const auto &Envelopes = m_EnvelopePoints.Envelopes();
 	// 裁剪表无法分配时保留空表，渲染层会跳过提前裁剪。
-	if(static_cast<std::size_t>(EnvelopeNum) > m_vEnvelopeExtrema.max_size())
+	if(Envelopes.size() > m_vEnvelopeExtrema.max_size())
 		return;
 	try
 	{
-		m_vEnvelopeExtrema.resize(EnvelopeNum);
+		m_vEnvelopeExtrema.resize(Envelopes.size());
 	}
 	catch(const std::bad_alloc &)
 	{
@@ -126,9 +123,9 @@ void CEnvelopeExtrema::CalculateExtrema()
 	}
 	// 重叠区间会反复扫描同一批点。超出实际点数时，剩余预算不足的包络禁用提前裁剪。
 	int RemainingPoints = m_EnvelopePoints.NumPointsMax();
-	for(int EnvelopeIndex = 0; EnvelopeIndex < EnvelopeNum; ++EnvelopeIndex)
+	for(int EnvelopeIndex = 0; EnvelopeIndex < static_cast<int>(Envelopes.size()); ++EnvelopeIndex)
 	{
-		const auto Item = MapRenderItems::ReadEnvelope(*m_pMap, EnvelopeStart + EnvelopeIndex);
+		const auto &Item = Envelopes[EnvelopeIndex];
 		CalculateEnvelope(Item ? &*Item : nullptr, EnvelopeIndex, RemainingPoints);
 	}
 }

@@ -12,7 +12,10 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <iterator>
 #include <limits>
+#include <new>
 #include <numbers>
 
 using namespace std::chrono_literals;
@@ -55,6 +58,41 @@ CMapBasedEnvelopePointAccess::CMapBasedEnvelopePointAccess(CDataFileReader *pRea
 	bool FoundBezierEnvelope = false;
 	int EnvelopeStart, EnvelopeNum;
 	pReader->GetType(MAPITEMTYPE_ENVELOPE, &EnvelopeStart, &EnvelopeNum);
+	if(EnvelopeNum > 0)
+	{
+		try
+		{
+			m_vEnvelopes.resize(EnvelopeNum);
+		}
+		catch(const std::bad_alloc &)
+		{
+			m_vEnvelopes.clear();
+		}
+	}
+	for(int EnvelopeIndex = 0; EnvelopeIndex < static_cast<int>(m_vEnvelopes.size()); EnvelopeIndex++)
+	{
+		const int ItemIndex = EnvelopeStart + EnvelopeIndex;
+		const int ItemSize = pReader->GetItemSize(ItemIndex);
+		if(ItemSize < static_cast<int>(offsetof(CMapItemEnvelope_v1, m_aName)))
+			continue;
+		int Type;
+		const auto *pItem = static_cast<const CMapItemEnvelope_v1 *>(pReader->GetItem(ItemIndex, &Type));
+		if(pItem == nullptr || Type != MAPITEMTYPE_ENVELOPE)
+			continue;
+		CMapItemEnvelope Envelope{};
+		Envelope.m_Version = pItem->m_Version;
+		Envelope.m_Channels = pItem->m_Channels;
+		Envelope.m_StartPoint = pItem->m_StartPoint;
+		Envelope.m_NumPoints = pItem->m_NumPoints;
+		if(ItemSize >= static_cast<int>(sizeof(CMapItemEnvelope_v1)))
+		{
+			for(size_t i = 0; i < std::size(Envelope.m_aName); ++i)
+				Envelope.m_aName[i] = pItem->m_aName[i];
+		}
+		if(Envelope.m_Version >= 2 && ItemSize >= static_cast<int>(sizeof(CMapItemEnvelope)))
+			Envelope.m_Synchronized = static_cast<const CMapItemEnvelope *>(pItem)->m_Synchronized;
+		m_vEnvelopes[EnvelopeIndex] = Envelope;
+	}
 	for(int EnvelopeIndex = 0; EnvelopeIndex < EnvelopeNum; EnvelopeIndex++)
 	{
 		const int ItemIndex = EnvelopeStart + EnvelopeIndex;
@@ -108,6 +146,11 @@ CMapBasedEnvelopePointAccess::CMapBasedEnvelopePointAccess(CDataFileReader *pRea
 CMapBasedEnvelopePointAccess::CMapBasedEnvelopePointAccess(IMap *pMap) :
 	CMapBasedEnvelopePointAccess(static_cast<CMap *>(pMap)->GetReader())
 {
+}
+
+const std::vector<std::optional<CMapItemEnvelope>> &CMapBasedEnvelopePointAccess::Envelopes() const
+{
+	return m_vEnvelopes;
 }
 
 void CMapBasedEnvelopePointAccess::SetPointsRange(int StartPoint, int NumPoints)

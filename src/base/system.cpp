@@ -478,6 +478,10 @@ static int parse_int(int *out, const char **str)
 	*out = 0;
 	if(!str_isnum(**str))
 		return -1;
+	// A leading zero means octal to inet_aton and friends, reject it rather than
+	// read the same string as a different address than the system does
+	if(**str == '0' && str_isnum(*(*str + 1)))
+		return -1;
 
 	i = **str - '0';
 	(*str)++;

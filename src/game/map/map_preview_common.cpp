@@ -532,23 +532,18 @@ namespace MapPreview
 
 	void CPreviewEnvelopeEvalBase::Init(IMap *pMap, std::chrono::nanoseconds TimeNanos)
 	{
-		m_pMap = pMap;
 		m_pEnvelopePoints = std::make_shared<CMapBasedEnvelopePointAccess>(pMap);
 		m_TimeNanos = TimeNanos;
 	}
 
 	void CPreviewEnvelopeEvalBase::EnvelopeEval(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels) const
 	{
-		if(!m_pMap || !m_pEnvelopePoints)
+		if(!m_pEnvelopePoints)
 			return;
-
-		int EnvelopeStart = 0;
-		int EnvelopeNum = 0;
-		m_pMap->GetType(MAPITEMTYPE_ENVELOPE, &EnvelopeStart, &EnvelopeNum);
-		if(EnvelopeIndex < 0 || EnvelopeIndex >= EnvelopeNum)
+		const auto &Envelopes = m_pEnvelopePoints->Envelopes();
+		if(EnvelopeIndex < 0 || EnvelopeIndex >= static_cast<int>(Envelopes.size()))
 			return;
-
-		const auto Item = MapRenderItems::ReadEnvelope(*m_pMap, EnvelopeStart + EnvelopeIndex);
+		const auto &Item = Envelopes[EnvelopeIndex];
 		if(!Item || Item->m_Channels <= 0)
 			return;
 

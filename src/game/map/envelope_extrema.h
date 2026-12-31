@@ -31,7 +31,6 @@ private:
 	CEnvelopeExtremaItem m_EnvelopeExtremaItemInvalid;
 
 	CMapBasedEnvelopePointAccess m_EnvelopePoints;
-	IMap *m_pMap;
 
 	std::vector<CEnvelopeExtremaItem> m_vEnvelopeExtrema;
 };

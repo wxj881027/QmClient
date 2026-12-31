@@ -9,6 +9,8 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <optional>
+#include <vector>
 
 enum
 {
@@ -35,6 +37,7 @@ public:
 
 class CMapBasedEnvelopePointAccess : public IEnvelopePointAccess
 {
+	std::vector<std::optional<CMapItemEnvelope>> m_vEnvelopes;
 	int m_StartPoint;
 	int m_NumPoints;
 	int m_NumPointsMax;
@@ -45,6 +48,7 @@ class CMapBasedEnvelopePointAccess : public IEnvelopePointAccess
 public:
 	CMapBasedEnvelopePointAccess(class CDataFileReader *pReader);
 	CMapBasedEnvelopePointAccess(class IMap *pMap);
+	const std::vector<std::optional<CMapItemEnvelope>> &Envelopes() const;
 	void SetPointsRange(int StartPoint, int NumPoints);
 	int StartPoint() const;
 	int NumPoints() const override;

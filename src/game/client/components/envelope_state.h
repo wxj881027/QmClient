@@ -54,8 +54,10 @@ class CEnvelopeState : public CComponent, public IEnvelopeEval
 {
 public:
 	CEnvelopeState() :
-		m_pEnvelopePoints(nullptr), m_pMap(nullptr) {}
+		m_pEnvelopePoints(nullptr) {}
 	CEnvelopeState(IMap *pMap, bool OnlineOnly);
+
+	void Update();
 	void EnvelopeEval(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels) const override;
 
 	int Sizeof() const override { return sizeof(*this); }
@@ -64,8 +66,8 @@ private:
 	void EvalAtTime(int EnvelopeIndex, ColorRGBA &Result, size_t Channels,
 		std::chrono::nanoseconds Time) const;
 	std::shared_ptr<CMapBasedEnvelopePointAccess> m_pEnvelopePoints;
-	IMap *m_pMap = nullptr;
 	bool m_OnlineOnly = false;
+	std::optional<std::chrono::nanoseconds> m_CachedTime;
 };
 
 #endif

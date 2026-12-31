@@ -6054,6 +6054,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/client/statboard_csv_test.cpp
     src/test/integration/client/map_immediate_tile_budget_test.cpp
     src/test/unit/base/str_number_parse_test.cpp
+    src/test/unit/base/str_valid_filename_test.cpp
     src/test/unit/qmclient/music/qm_media_smtc_recovery_test.cpp
     src/test/unit/qmclient/client/qm_spectator_demo_row_test.cpp
     src/test/integration/client/section_loader_cache_open_test.cpp
