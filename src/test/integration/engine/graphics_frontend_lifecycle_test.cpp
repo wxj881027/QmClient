@@ -5,6 +5,8 @@
 
 #include <generated/data_types.h>
 
+#include <game/client/backdrop_graph.h>
+
 #include <test/support/graphics_frontend.h>
 #include <test/support/threaded_graphics_backend.h>
 
@@ -51,6 +53,7 @@ namespace
 
 		EBackendType GetBackendType() const override { return BACKEND_TYPE_OPENGL; }
 		bool HasRenderTargets() override { return true; }
+		bool HasRenderTargetGaussianBlur() override { return true; }
 		unsigned SpriteTextureSlots() const override { return m_Probe.m_SpriteTextureSlots; }
 		unsigned MaterialGridVectors() const override { return m_Probe.m_MaterialGridVectors; }
 		unsigned MaterialTextureSlots() const override { return m_Probe.m_MaterialTextureSlots; }
@@ -371,6 +374,89 @@ TEST_F(CGraphicsFrontendTest, TargetDrawBatchesKeepDitherClipAndDrawOrder)
 	EXPECT_TRUE(vDraws[2]->m_State.m_ClipEnable);
 	EXPECT_FALSE(vDraws[3]->m_State.m_ClipEnable);
 	Graphics.DestroyRenderTarget(&A);
+}
+
+TEST_F(CGraphicsFrontendTest, PrivateBackdropClipsInCapturePixelsAndMeasuresOnlyTheTransformedHudPanel)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Layer = Graphics.CreateRenderTarget(800, 600);
+	ASSERT_TRUE(Layer.IsValid());
+	Graphics.MapScreen(0, 0, 800, 600);
+	SGraphicsHudCapture Hud;
+	Hud.m_Measure = true;
+	Hud.m_Scale = 0.5f;
+	Hud.m_Offset = vec2(0.25f, 0.125f);
+	Graphics.SetHudCapture(&Hud);
+
+	CBackdropGraph Graph;
+	const auto Params = CBackdropGraph::Parameters(0, 1, true);
+	const bool Ready = Graph.Execute(Graphics, Layer, {400, 300}, {200, 150}, {200, 150}, Params, m_pGraphics.get(), [&] {
+		EXPECT_EQ(Graphics.HudCapture(), &Hud);
+	});
+	EXPECT_TRUE(Ready);
+	EXPECT_EQ(Graphics.HudCapture(), &Hud);
+	EXPECT_FALSE(Hud.Visible());
+
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_X = Panel.m_W = 200.f;
+	Panel.m_Y = Panel.m_H = 150.f;
+	const SBackdropRegion Region{0.375f, 0.625f, 0.5f, 0.75f};
+	Panel.SetTextureCoordinates(Region.m_U0, Region.m_V1, Region.m_U1, Region.m_V0);
+	m_pGraphics->UseBackdropRegion(Region);
+	Graphics.DrawRenderTarget(Graph.Output(Graphics), Panel);
+	Graphics.SetHudCapture(nullptr);
+	EXPECT_EQ(Hud.m_Min, vec2(0.25f, 0.25f));
+	EXPECT_EQ(Hud.m_Max, vec2(0.5f, 0.5f));
+
+	m_pGraphics->Swap();
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderTarget_Draw>();
+	ASSERT_EQ(vDraws.size(), 2u);
+	EXPECT_EQ(vDraws[0]->m_TargetId, Layer.Id());
+	const auto &Copy = vDraws[0]->m_State;
+	EXPECT_EQ(Copy.m_ScreenTL, vec2(0, 0));
+	EXPECT_EQ(Copy.m_ScreenBR, vec2(400, 300));
+	EXPECT_TRUE(Copy.m_ClipEnable);
+	const auto Sampled = Region.Scissor(400, 300);
+	EXPECT_LE(Copy.m_ClipX, Sampled.m_X0);
+	EXPECT_LE(Copy.m_ClipY, Sampled.m_Y0);
+	EXPECT_GE(Copy.m_ClipX + Copy.m_ClipW, Sampled.m_X1);
+	EXPECT_GE(Copy.m_ClipY + Copy.m_ClipH, Sampled.m_Y1);
+	EXPECT_LT(Copy.m_ClipW, 400);
+	EXPECT_LT(Copy.m_ClipH, 300);
+	EXPECT_EQ(vDraws[1]->m_TargetId, Graph.Output(Graphics).Id());
+	EXPECT_EQ(vDraws[1]->m_State.m_ScreenTL, vec2(-400, -150));
+	EXPECT_EQ(vDraws[1]->m_State.m_ScreenBR, vec2(1200, 1050));
+	EXPECT_FALSE(vDraws[1]->m_State.m_ClipEnable);
+	Graph.Release(Graphics);
+	Graphics.DestroyRenderTarget(&Layer);
+}
+
+TEST_F(CGraphicsFrontendTest, RejectedPrivateBackdropRestoresHudAndLeavesTheOuterPassActive)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Layer = Graphics.CreateRenderTarget(800, 600);
+	auto Outer = Graphics.CreateRenderTarget(400, 300);
+	ASSERT_TRUE(Layer.IsValid());
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Outer, ColorRGBA(0, 0, 0, 0)));
+	const auto Pass = m_pGraphics->BackdropTargetPass();
+	SGraphicsHudCapture Hud;
+	Hud.m_Measure = true;
+	Graphics.SetHudCapture(&Hud);
+	CBackdropGraph Graph;
+	bool Flushed = false;
+	const auto Params = CBackdropGraph::Parameters(0, 1, true);
+	EXPECT_FALSE(Graph.Execute(Graphics, Layer, {400, 300}, {200, 150}, {200, 150}, Params, m_pGraphics.get(), [&] { Flushed = true; }));
+	EXPECT_TRUE(Flushed);
+	EXPECT_EQ(Graphics.HudCapture(), &Hud);
+	Graphics.SetHudCapture(nullptr);
+	EXPECT_FALSE(Hud.Visible());
+	EXPECT_EQ(m_pGraphics->BackdropTargetPass(), Pass);
+	Graphics.EndRenderTarget();
+	Graph.Release(Graphics);
+	Graphics.DestroyRenderTarget(&Outer);
+	Graphics.DestroyRenderTarget(&Layer);
 }
 
 TEST_F(CGraphicsFrontendTest, NestedPassAndSamplingTheBoundAttachmentAreRejected)

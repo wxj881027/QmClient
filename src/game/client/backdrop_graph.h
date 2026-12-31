@@ -79,6 +79,15 @@ public:
 				const CScreenRect Projection(0.f, 0.f, Draw.m_W, Draw.m_H);
 				// Snapshot 只属于此图。标记完整的复制通道，未采样时可连同后续滤镜一起撤销。
 				Recording.Begin(pTracker, Capture);
+				// 私有副本使用背景自身的坐标。触发模糊的 HUD 只变换、测量最后回贴的面板。
+				struct SRestoreHudCapture
+				{
+					IGraphics &m_Graphics;
+					SGraphicsHudCapture *m_pPrevious;
+					~SRestoreHudCapture() { m_Graphics.SetHudCapture(m_pPrevious); }
+				};
+				const SRestoreHudCapture Restore{Graphics, Graphics.HudCapture()};
+				Graphics.SetHudCapture(nullptr);
 				if(!material::DrawToTarget(Graphics, Snapshot, Graphics.GetScreen(), Projection, [&] { Graphics.DrawRenderTarget(Input, Draw); }))
 					return false;
 			}
