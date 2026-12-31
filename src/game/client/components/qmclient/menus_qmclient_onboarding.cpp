@@ -46,9 +46,13 @@ namespace
 				*ppTitle = Localize("Search settings");
 				*ppBody = Localize("Press Tab or click Next to accept the suggested keyword and show matching results.");
 				break;
-			default:
+			case 3:
 				*ppTitle = Localize("Locate the setting");
 				*ppBody = Localize("Matching settings are listed below. Click the highlighted Locate button to jump to its category with that setting highlighted.");
+				break;
+			default:
+				*ppTitle = Localize("Setting located");
+				*ppBody = Localize("The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.");
 				break;
 			}
 			return;
@@ -201,6 +205,30 @@ void CMenus::SubmitQmOnboardingOverlay()
 	Ui()->DoPopupMenu(&s_QmOnboardingPopupId, Screen.x, Screen.y, Screen.w, Screen.h, this, QmOnboardingPopup, Props);
 }
 
+static void DrawRoundedDimCutout(CUi *pUi, const CUIRect &Highlight, float Radius, const ColorRGBA &DimColor)
+{
+	if(pUi == nullptr || pUi->DrawingSuppressed())
+		return;
+	constexpr int MaxTriangles = 4 * qm_onboarding::ROUNDED_CUTOUT_CORNER_SEGMENTS;
+	qm_onboarding::SCutoutTriangle aTriangles[MaxTriangles]{};
+	const int TriangleCount = qm_onboarding::BuildRoundedCutoutCornerTriangles(Highlight, Radius, aTriangles, MaxTriangles);
+	if(TriangleCount <= 0)
+		return;
+	IGraphics::CFreeformItem aQuads[MaxTriangles];
+	for(int i = 0; i < TriangleCount; ++i)
+	{
+		const auto &Triangle = aTriangles[i];
+		aQuads[i] = IGraphics::CFreeformItem(Triangle.m_Corner, Triangle.m_Corner, Triangle.m_PointA, Triangle.m_PointB);
+	}
+	IGraphics *pGraphics = pUi->Graphics();
+	pGraphics->TextureClear();
+	pGraphics->QuadsBegin();
+	pGraphics->SetColor(DimColor);
+	pGraphics->QuadsDrawFreeform(aQuads, TriangleCount);
+	pGraphics->SetColor(ui_token::color::NEUTRAL_WHITE);
+	pGraphics->QuadsEnd();
+}
+
 void CMenus::RenderQmOnboardingOverlay(CUIRect View, bool Active)
 {
 	if(!Active || Ui()->RenderOnly())
@@ -300,6 +328,7 @@ void CMenus::RenderQmOnboardingOverlay(CUIRect View, bool Active)
 			if(Dim.w > 0.0f && Dim.h > 0.0f)
 				Dim.Draw(DimColor, IGraphics::CORNER_NONE, 0.0f);
 		}
+		DrawRoundedDimCutout(pUi, Highlight, ui_token::radius::CARD, DimColor);
 	}
 	else
 	{

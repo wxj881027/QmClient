@@ -14717,6 +14717,9 @@ Sets UI icon color and weight for the icon font shared by menus and cards.
 Sets your tee's eye emote
 == 設置你的 Tee 眼部表情
 
+Setting located
+== 已定位到設定項目
+
 Settings
 == 設置
 
@@ -17572,6 +17575,9 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == 進度條放在螢幕上方不擋路線；統計 HUD 只開自己會看的行。非 Gores 地圖進度條不會填充，不要誤以為失效。
+
+The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.
+== 符合的設定項目已在對應分類中高亮顯示，你可以直接在這裡調整；如需重看，請前往「設定 → 一般 → 重看設定導覽」。
 
 The name "default" is reserved.
 == “default” 是保留名稱。

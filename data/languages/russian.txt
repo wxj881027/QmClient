@@ -14717,6 +14717,9 @@ Sets UI icon color and weight for the icon font shared by menus and cards.
 Sets your tee's eye emote
 == Устанавливает эмоцию глаз вашего ти
 
+Setting located
+== Настройка найдена
+
 Settings
 == Настройки
 
@@ -17572,6 +17575,9 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == Полоса прогресса карты заполняется только на картах Gores; остальные три строки работают на любом сервере.
+
+The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.
+== Подходящая настройка подсвечена в своей категории. Её можно изменить здесь; повторить тур можно в разделе «Настройки → Общие → Показать тур по настройкам ещё раз».
 
 The name "default" is reserved.
 == Имя "default" зарезервировано.

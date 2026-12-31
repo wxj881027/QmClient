@@ -14717,6 +14717,9 @@ Sets UI icon color and weight for the icon font shared by menus and cards.
 Sets your tee's eye emote
 == Tee'nin göz ifadesini ayarlar
 
+Setting located
+== Ayar bulundu
+
 Settings
 == Ayarlar
 
@@ -17572,6 +17575,9 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == Harita ilerleme çubuğu yalnızca Gores haritalarında dolar; diğer üç satır her sunucuda çalışır.
+
+The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.
+== Eşleşen ayar kategorisinde vurgulandı. Burada değiştirebilirsiniz; turu tekrar izlemek için "Ayarlar → Genel → Ayarlar turunu tekrar oynat" bölümüne gidin.
 
 The name "default" is reserved.
 == "default" adı ayrılmıştır.

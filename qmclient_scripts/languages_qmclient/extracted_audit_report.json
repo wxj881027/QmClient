@@ -1,6 +1,6 @@
 {
   "summary": {
-    "must_i18n": 12332,
+    "must_i18n": 12334,
     "business_data": 15529,
     "test_only": 11140,
     "needs_review": 6210,
@@ -69960,147 +69960,161 @@
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 60,
-      "text": "Welcome to QmClient",
+      "line": 54,
+      "text": "Setting located",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 61,
-      "text": "This client is built on DDNet. Take half a minute to learn how to find a server, try the tutorial and start playing.",
+      "line": 55,
+      "text": "The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 64,
-      "text": "Start playing",
+      "text": "Welcome to QmClient",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 65,
-      "text": "Click Play to open the server browser and choose a map and server.",
+      "text": "This client is built on DDNet. Take half a minute to learn how to find a server, try the tutorial and start playing.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 68,
-      "text": "Try the tutorial",
+      "text": "Start playing",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 69,
-      "text": "New to DDNet? Click Tutorial to join the official tutorial map and learn movement, hooking and the basics.",
+      "text": "Click Play to open the server browser and choose a map and server.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 72,
-      "text": "Search servers",
+      "text": "Try the tutorial",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 73,
-      "text": "Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.",
+      "text": "New to DDNet? Click Tutorial to join the official tutorial map and learn movement, hooking and the basics.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 76,
-      "text": "Filter maps",
+      "text": "Search servers",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 77,
-      "text": "Use the filters on the right to narrow the list by difficulty, type, country or community. Novice is a good start for new players.",
+      "text": "Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 80,
-      "text": "Choose and join",
+      "text": "Filter maps",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 81,
-      "text": "Check players, map and ping, then double-click a server row or press the connect button at the bottom right to join.",
+      "text": "Use the filters on the right to narrow the list by difficulty, type, country or community. Novice is a good start for new players.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 84,
-      "text": "You are all set",
+      "text": "Choose and join",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 85,
+      "text": "Check players, map and ping, then double-click a server row or press the connect button at the bottom right to join.",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "line": 88,
+      "text": "You are all set",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "line": 89,
       "text": "That is the basics. You can replay this guide later from Settings, General, Replay onboarding guide.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 225,
+      "line": 229,
       "text": "Step %d of %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 231,
+      "line": 235,
       "text": "Back",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 231,
+      "line": 235,
       "text": "Skip guide",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 232,
+      "line": 236,
       "text": "Done",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 232,
+      "line": 236,
       "text": "Next",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 234,
+      "line": 238,
       "text": "Locate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 361,
+      "line": 365,
       "text": "Skip guide",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -155488,21 +155502,21 @@
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 111,
+      "line": 115,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 263,
+      "line": 267,
       "text": "qm_onboarding_step_transition",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 328,
+      "line": 332,
       "text": "qm_onboarding_popup",
       "category": "business_data",
       "reason": "command, config, or machine token"

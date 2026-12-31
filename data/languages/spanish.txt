@@ -14717,6 +14717,9 @@ Sets UI icon color and weight for the icon font shared by menus and cards.
 Sets your tee's eye emote
 == Establece el emote ocular de tu tee
 
+Setting located
+== Ajuste localizado
+
 Settings
 == Ajustes
 
@@ -17572,6 +17575,9 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == La barra de progreso del mapa solo se llena en mapas Gores; las otras tres líneas funcionan en cualquier servidor.
+
+The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.
+== El ajuste coincidente está resaltado en su categoría. Puedes cambiarlo aquí; repite el tour en «Configuración → General → Volver a ver el tour de configuración».
 
 The name "default" is reserved.
 == El nombre "default" está reservado.

@@ -6816,7 +6816,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 231
+      "line": 235
     },
     {
       "key": "Back",
@@ -10953,7 +10953,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 81
+      "line": 85
     },
     {
       "key": "Check to cap the client update rate at 480 Hz to save power, which may increase input latency. Uncheck to restore unlimited updates (0).",
@@ -11156,7 +11156,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 80
+      "line": 84
     },
     {
       "key": "Choose clan",
@@ -11996,7 +11996,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 65
+      "line": 69
     },
     {
       "key": "Click the \"Player\" or \"Dummy\" preview, type a name under \"Your skin\", then turn on \"Custom colors\" to pick \"Body\" and \"Feet\".",
@@ -20144,7 +20144,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 232
+      "line": 236
     },
     {
       "key": "Done",
@@ -28110,7 +28110,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 76
+      "line": 80
     },
     {
       "key": "Filter out password protected servers in browser",
@@ -40017,7 +40017,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 234
+      "line": 238
     },
     {
       "key": "Locate",
@@ -44672,7 +44672,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 69
+      "line": 73
     },
     {
       "key": "New version available",
@@ -44756,7 +44756,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 232
+      "line": 236
     },
     {
       "key": "Next page in console",
@@ -61703,7 +61703,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 72
+      "line": 76
     },
     {
       "key": "Search settings",
@@ -63384,6 +63384,13 @@
       "source": "src/game/server/gamecontext.cpp",
       "context": "",
       "line": 4535
+    },
+    {
+      "key": "Setting located",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "context": "",
+      "line": 54
     },
     {
       "key": "Settings",
@@ -69046,14 +69053,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 231
+      "line": 235
     },
     {
       "key": "Skip guide",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 361
+      "line": 365
     },
     {
       "key": "Skip render frames if waiting for previous frame during update cycle",
@@ -71237,7 +71244,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 64
+      "line": 68
     },
     {
       "key": "Start probability strength.",
@@ -71678,7 +71685,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 225
+      "line": 229
     },
     {
       "key": "Sticky",
@@ -75122,7 +75129,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 85
+      "line": 89
     },
     {
       "key": "The animation speed.",
@@ -75466,6 +75473,13 @@
       "source": "src/game/client/QmUi/QmCardWiki.cpp",
       "context": "",
       "line": 651
+    },
+    {
+      "key": "The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "context": "",
+      "line": 55
     },
     {
       "key": "The name \"default\" is reserved.",
@@ -75990,7 +76004,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 61
+      "line": 65
     },
     {
       "key": "This connection cannot change names while connected. Reconnect with the saved names first.",
@@ -78566,7 +78580,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 68
+      "line": 72
     },
     {
       "key": "Try to change name near finish",
@@ -79035,7 +79049,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 73
+      "line": 77
     },
     {
       "key": "Type a word; results filter as you type across cards and config names.",
@@ -81590,7 +81604,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 77
+      "line": 81
     },
     {
       "key": "Use the mouse wheel on a hovered module to scale it by 5%",
@@ -83627,7 +83641,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 60
+      "line": 64
     },
     {
       "key": "What level DDRace binding is set to (automatic, you don't need to use it).",
@@ -85069,7 +85083,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "context": "",
-      "line": 84
+      "line": 88
     },
     {
       "key": "You are already in the same team",

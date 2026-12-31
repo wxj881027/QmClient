@@ -68,6 +68,7 @@ namespace qm_onboarding
 		{TARGET_SETTINGS_SIDEBAR, PAGE_SETTINGS, false},
 		{TARGET_SETTINGS_SEARCH_INPUT, PAGE_SETTINGS, false},
 		{TARGET_SETTINGS_SEARCH_LOCATE, PAGE_SETTINGS, false},
+		{TARGET_NONE, PAGE_SETTINGS, false},
 	};
 
 	struct STourDef
@@ -279,6 +280,54 @@ namespace qm_onboarding
 		aDim[1] = {Viewport.x, Highlight.y + Highlight.h, Extent(Viewport.w), Extent(ScreenBottom - (Highlight.y + Highlight.h))};
 		aDim[2] = {Viewport.x, Highlight.y, Extent(Highlight.x - Viewport.x), Highlight.h};
 		aDim[3] = {Highlight.x + Highlight.w, Highlight.y, Extent(ScreenRight - (Highlight.x + Highlight.w)), Highlight.h};
+	}
+
+	inline constexpr int ROUNDED_CUTOUT_CORNER_SEGMENTS = 12;
+
+	// 圆角亮区外的四个角块；暗层原先只挖方形缺口，四角会在圆角边框外露白。
+	struct SCutoutTriangle
+	{
+		vec2 m_Corner;
+		vec2 m_PointA;
+		vec2 m_PointB;
+	};
+
+	inline int BuildRoundedCutoutCornerTriangles(const CUIRect &Highlight, float Radius, SCutoutTriangle *pOut, int MaxOut)
+	{
+		if(pOut == nullptr || Highlight.w <= 0.0f || Highlight.h <= 0.0f)
+			return 0;
+		const float R = std::min(Radius, std::min(Highlight.w, Highlight.h) * 0.5f);
+		if(R <= 0.0f)
+			return 0;
+		const int Needed = 4 * ROUNDED_CUTOUT_CORNER_SEGMENTS;
+		if(MaxOut < Needed)
+			return 0;
+		const struct
+		{
+			vec2 m_Corner;
+			vec2 m_Center;
+			float m_StartAngle;
+		} aCorners[4] = {
+			{{Highlight.x, Highlight.y}, {Highlight.x + R, Highlight.y + R}, 3.14159265358979f},
+			{{Highlight.x + Highlight.w, Highlight.y}, {Highlight.x + Highlight.w - R, Highlight.y + R}, 1.5f * 3.14159265358979f},
+			{{Highlight.x + Highlight.w, Highlight.y + Highlight.h}, {Highlight.x + Highlight.w - R, Highlight.y + Highlight.h - R}, 0.0f},
+			{{Highlight.x, Highlight.y + Highlight.h}, {Highlight.x + R, Highlight.y + Highlight.h - R}, 0.5f * 3.14159265358979f},
+		};
+		constexpr float Step = 0.5f * 3.14159265358979f / ROUNDED_CUTOUT_CORNER_SEGMENTS;
+		int Count = 0;
+		for(const auto &Corner : aCorners)
+		{
+			for(int i = 0; i < ROUNDED_CUTOUT_CORNER_SEGMENTS; ++i)
+			{
+				const float A0 = Corner.m_StartAngle + Step * i;
+				const float A1 = A0 + Step;
+				pOut[Count++] = {
+					Corner.m_Corner,
+					{Corner.m_Center.x + std::cos(A0) * R, Corner.m_Center.y + std::sin(A0) * R},
+					{Corner.m_Center.x + std::cos(A1) * R, Corner.m_Center.y + std::sin(A1) * R}};
+			}
+		}
+		return Count;
 	}
 
 	inline float OverlapArea(const CUIRect &A, const CUIRect &B)

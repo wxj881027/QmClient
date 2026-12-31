@@ -5019,6 +5019,7 @@ Sets the position, size and text style of the status bar.
 Sets the size of the finished video; "Follow window" uses the current render resolution.
 Sets UI icon color and weight for the icon font shared by menus and cards.
 Sets your tee's eye emote
+Setting located
 Settings
 Settings are grouped by category. Take a quick tour of the layout.
 Settings at a glance
@@ -5988,6 +5989,7 @@ The identity menu is full.
 The list only affects your client and is not shared with other players.
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 The map progress bar only fills on Gores maps; the other three lines work on any server.
+The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.
 The name "default" is reserved.
 The new directory cannot be inside the old one, or contain it
 The old directory is not safe to migrate automatically

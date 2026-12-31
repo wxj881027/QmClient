@@ -14717,6 +14717,9 @@ Sets UI icon color and weight for the icon font shared by menus and cards.
 Sets your tee's eye emote
 == 티의 눈 감정 표현 설정
 
+Setting located
+== 설정 항목을 찾았습니다
+
 Settings
 == 설정
 
@@ -17572,6 +17575,9 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == 맵 진행 막대는 Gores 맵에서만 채워지며, 나머지 세 줄은 어느 서버에서나 동작합니다.
+
+The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.
+== 일치하는 설정 항목이 해당 카테고리에서 강조 표시되었습니다. 여기서 바로 조정할 수 있으며, 다시 보려면 "설정 → 일반 → 설정 투어 다시 보기"로 이동하세요.
 
 The name "default" is reserved.
 == "default" 이름은 예약되어 있습니다.
