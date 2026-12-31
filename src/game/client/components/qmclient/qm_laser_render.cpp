@@ -550,29 +550,29 @@ namespace qm_laser
 	void DrawRoundCaps(IGraphics &Graphics, vec2 From, vec2 Pos, float Radius, ColorRGBA Color)
 	{
 		constexpr int SEGMENTS = 16;
-		// 零度顶点只沿 X 轴偏移。方向表从第一段的末点开始，保留 DrawCircle 的 2π 采样。
+		// 保留 DrawCircle 的零度和 2π 两个采样点。
 		static const auto s_aDirections = [] {
-			std::array<vec2, SEGMENTS> aDirections;
+			std::array<vec2, SEGMENTS + 1> aDirections;
 			constexpr float Step = 2 * pi / SEGMENTS;
-			for(int i = 0; i < SEGMENTS; ++i)
-				aDirections[i] = direction((i + 1) * Step);
+			for(int i = 0; i <= SEGMENTS; ++i)
+				aDirections[i] = direction(i * Step);
 			return aDirections;
 		}();
 
-		// 两端共用径向偏移。每个四边形覆盖两个扇区，下一段直接沿用上一段的末点。
-		std::array<IGraphics::CFreeformItem, SEGMENTS> aCaps;
-		vec2 FromEdge(From.x + Radius, From.y);
-		vec2 ToEdge(Pos.x + Radius, Pos.y);
-		for(int i = 0; i < SEGMENTS / 2; ++i)
+		// 两个圆共用径向偏移。按下标读取相邻边，避免 GCC 13 在向量化跨轮传递的起点时把 X 复制到 Y。
+		std::array<vec2, SEGMENTS + 1> aFrom;
+		std::array<vec2, SEGMENTS + 1> aTo;
+		for(int i = 0; i <= SEGMENTS; ++i)
 		{
-			const vec2 Middle = s_aDirections[2 * i] * Radius;
-			const vec2 Next = s_aDirections[2 * i + 1] * Radius;
-			const vec2 FromNext = From + Next;
-			const vec2 ToNext = Pos + Next;
-			aCaps[i] = {From, FromEdge, FromNext, From + Middle};
-			aCaps[SEGMENTS / 2 + i] = {Pos, ToEdge, ToNext, Pos + Middle};
-			FromEdge = FromNext;
-			ToEdge = ToNext;
+			const vec2 Offset = s_aDirections[i] * Radius;
+			aFrom[i] = From + Offset;
+			aTo[i] = Pos + Offset;
+		}
+		std::array<IGraphics::CFreeformItem, SEGMENTS> aCaps;
+		for(int i = 0; i < SEGMENTS; i += 2)
+		{
+			aCaps[i / 2] = {From, aFrom[i], aFrom[i + 2], aFrom[i + 1]};
+			aCaps[SEGMENTS / 2 + i / 2] = {Pos, aTo[i], aTo[i + 2], aTo[i + 1]};
 		}
 		Graphics.SetColor(Color);
 		Graphics.QuadsDrawFreeform(aCaps.data(), SEGMENTS);
