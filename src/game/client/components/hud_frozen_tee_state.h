@@ -66,41 +66,73 @@ struct SHudFrozenTeamInfo
 	int m_NumInTeam = 0;
 	int m_NumFrozen = 0;
 	int m_LocalTeamId = 0;
+	bool m_ShowList = false;
 	CClientIdSet m_Members{};
 	CClientIdSet m_Frozen{};
 
-	void AddMember(int ClientId, bool Frozen)
+	template<typename TIsFrozen>
+	void Prepare(std::span<const uint8_t> Members, bool ShowText, bool ShowList, TIsFrozen &&IsFrozen)
 	{
-		if(ClientId < 0 || ClientId >= MAX_CLIENTS || m_Members.contains(ClientId))
+		m_ShowList = ShowList;
+		m_NumInTeam = static_cast<int>(Members.size());
+		m_NumFrozen = 0;
+		m_Members.clear();
+		m_Frozen.clear();
+		// 单独显示头像时，先用人数计算布局，得到可见行数后才读玩家状态。
+		if(!ShowText)
 			return;
-		m_Members.insert(ClientId);
-		++m_NumInTeam;
-		if(Frozen)
+		for(const int Id : Members)
 		{
-			m_Frozen.insert(ClientId);
-			++m_NumFrozen;
+			const bool Frozen = IsFrozen(Id);
+			m_NumFrozen += Frozen;
+			if(ShowList)
+			{
+				m_Members.insert(Id);
+				if(Frozen)
+					m_Frozen.insert(Id);
+			}
 		}
 	}
 
-	template<typename TVisit>
-	void ForEachVisible(int Capacity, TVisit &&Visit) const
+	template<typename TIsFrozen, typename TVisit>
+	void ForEachVisible(std::span<const uint8_t> Members, int Capacity, TIsFrozen &&IsFrozen, TVisit &&Visit) const
 	{
-		if(Capacity <= 0)
+		if(!m_ShowList || Capacity <= 0 || m_NumInTeam <= 0)
 			return;
 		int Slot = 0;
-		if(m_NumInTeam <= Capacity)
+		auto Pending = m_Frozen;
+		if(m_Members.empty())
+		{
+			// 没有全队统计时，按编号读取到未冻结头像填满为止。冻结的队员只记录编号，不重复读状态。
+			const bool Overflow = m_NumInTeam > Capacity;
+			for(const int Id : Members)
+			{
+				const bool Frozen = IsFrozen(Id);
+				if(Overflow && Frozen)
+					Pending.insert(Id);
+				else
+				{
+					Visit(Id, Frozen, Slot++);
+					if(Slot >= Capacity)
+						return;
+				}
+			}
+		}
+		else if(m_NumInTeam <= Capacity)
 		{
 			m_Members.VisitSnapshot([&](int Id) { Visit(Id, m_Frozen.contains(Id), Slot++); });
 			return;
 		}
-		// 空间不足时先留给未冻结队员，两组内仍按客户端编号排序。
-		for(const int Id : m_Members.Without(m_Frozen))
+		else
 		{
-			Visit(Id, false, Slot++);
-			if(Slot >= Capacity)
-				return;
+			for(const int Id : m_Members.Without(m_Frozen))
+			{
+				Visit(Id, false, Slot++);
+				if(Slot >= Capacity)
+					return;
+			}
 		}
-		for(const int Id : m_Frozen)
+		for(const int Id : Pending)
 		{
 			Visit(Id, true, Slot++);
 			if(Slot >= Capacity)

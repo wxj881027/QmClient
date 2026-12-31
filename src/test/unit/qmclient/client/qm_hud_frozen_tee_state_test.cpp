@@ -118,57 +118,134 @@ TEST(QmHudFrozenTeeState, FreshRespawnUsesTheNewFreezeState)
 
 TEST(QmHudFrozenTeam, ExactCapacityPreservesClientOrderAndFrozenFlags)
 {
-	SHudFrozenTeamInfo Team;
-	Team.AddMember(0, true);
-	Team.AddMember(4, false);
-	Team.AddMember(MAX_CLIENTS - 1, true);
-	EXPECT_EQ(Team.m_NumInTeam, 3);
-	EXPECT_EQ(Team.m_NumFrozen, 2);
+	const uint8_t aIds[] = {0, 4, MAX_CLIENTS - 1};
+	for(bool ShowText : {false, true})
+	{
+		SHudFrozenTeamInfo Team;
+		int Reads = 0;
+		const auto Frozen = [&](int Id) {
+			++Reads;
+			return Id != 4;
+		};
+		Team.Prepare(aIds, ShowText, true, Frozen);
+		EXPECT_EQ(Team.m_NumInTeam, 3);
+		EXPECT_EQ(Reads, ShowText ? 3 : 0);
+		if(ShowText)
+			EXPECT_EQ(Team.m_NumFrozen, 2);
 
-	std::vector<int> vClients;
-	std::vector<bool> vFrozen;
-	Team.ForEachVisible(3, [&](int ClientId, bool Frozen, int Slot) {
-		EXPECT_EQ(Slot, (int)vClients.size());
-		vClients.push_back(ClientId);
-		vFrozen.push_back(Frozen);
-	});
-	EXPECT_EQ(vClients, (std::vector<int>{0, 4, MAX_CLIENTS - 1}));
-	EXPECT_EQ(vFrozen, (std::vector<bool>{true, false, true}));
+		std::vector<int> vClients;
+		std::vector<bool> vFrozen;
+		Team.ForEachVisible(aIds, 3, Frozen, [&](int Id, bool IsFrozen, int Slot) {
+			EXPECT_EQ(Slot, (int)vClients.size());
+			vClients.push_back(Id);
+			vFrozen.push_back(IsFrozen);
+		});
+		EXPECT_EQ(vClients, (std::vector<int>{0, 4, MAX_CLIENTS - 1}));
+		EXPECT_EQ(vFrozen, (std::vector<bool>{true, false, true}));
+		EXPECT_EQ(Reads, 3);
+	}
 }
 
 TEST(QmHudFrozenTeam, OverflowPrioritizesUnfrozenTeesWithoutChangingSummary)
 {
-	SHudFrozenTeamInfo Team;
-	Team.AddMember(1, true);
-	Team.AddMember(3, false);
-	Team.AddMember(5, true);
-	Team.AddMember(6, false);
-	Team.AddMember(9, true);
-	auto Visible = [&](int Capacity) {
-		std::vector<int> vClients;
-		Team.ForEachVisible(Capacity, [&](int ClientId, bool, int) { vClients.push_back(ClientId); });
-		return vClients;
-	};
-	EXPECT_TRUE(Visible(0).empty());
-	EXPECT_EQ(Visible(1), (std::vector<int>{3}));
-	EXPECT_EQ(Visible(4), (std::vector<int>{3, 6, 1, 5}));
-	EXPECT_EQ(Visible(6), (std::vector<int>{1, 3, 5, 6, 9}));
-	EXPECT_EQ(Team.m_NumInTeam, 5);
-	EXPECT_EQ(Team.m_NumFrozen, 3);
+	const uint8_t aIds[] = {1, 3, 5, 6, 9};
+	for(bool ShowText : {false, true})
+	{
+		SHudFrozenTeamInfo Team;
+		int Reads = 0;
+		const auto Frozen = [&](int Id) {
+			++Reads;
+			return Id != 3 && Id != 6;
+		};
+		Team.Prepare(aIds, ShowText, true, Frozen);
+		auto Visible = [&](int Capacity) {
+			std::vector<int> vClients;
+			Team.ForEachVisible(aIds, Capacity, Frozen, [&](int Id, bool, int) { vClients.push_back(Id); });
+			return vClients;
+		};
+		EXPECT_TRUE(Visible(0).empty());
+		EXPECT_EQ(Visible(1), (std::vector<int>{3}));
+		EXPECT_EQ(Visible(4), (std::vector<int>{3, 6, 1, 5}));
+		EXPECT_EQ(Visible(6), (std::vector<int>{1, 3, 5, 6, 9}));
+		EXPECT_EQ(Team.m_NumInTeam, 5);
+		if(ShowText)
+		{
+			EXPECT_EQ(Team.m_NumFrozen, 3);
+			EXPECT_EQ(Reads, 5);
+		}
+	}
 }
 
 TEST(QmHudFrozenTeam, FullFrozenTeamStillFillsTheFirstRow)
 {
+	std::array<uint8_t, MAX_CLIENTS> aIds;
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+		aIds[Id] = static_cast<uint8_t>(Id);
+	for(bool ShowText : {false, true})
+	{
+		SHudFrozenTeamInfo Team;
+		int Reads = 0;
+		const auto Frozen = [&](int) {
+			++Reads;
+			return true;
+		};
+		Team.Prepare(aIds, ShowText, true, Frozen);
+		std::vector<int> vClients;
+		Team.ForEachVisible(aIds, 3, Frozen, [&](int Id, bool IsFrozen, int) {
+			EXPECT_TRUE(IsFrozen);
+			vClients.push_back(Id);
+		});
+		EXPECT_EQ(vClients, (std::vector<int>{0, 1, 2}));
+		if(ShowText)
+			EXPECT_EQ(Team.m_NumFrozen, MAX_CLIENTS);
+		EXPECT_EQ(Reads, MAX_CLIENTS);
+	}
+}
+
+TEST(QmHudFrozenTeam, ListOnlyStopsReadingAtTheLastVisibleUnfrozenTee)
+{
+	std::array<uint8_t, MAX_CLIENTS> aIds;
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+		aIds[Id] = static_cast<uint8_t>(Id);
 	SHudFrozenTeamInfo Team;
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
-		Team.AddMember(ClientId, true);
-	std::vector<int> vClients;
-	Team.ForEachVisible(3, [&](int ClientId, bool Frozen, int) {
-		EXPECT_TRUE(Frozen);
-		vClients.push_back(ClientId);
-	});
-	EXPECT_EQ(vClients, (std::vector<int>{0, 1, 2}));
-	EXPECT_EQ(Team.m_NumFrozen, MAX_CLIENTS);
+	std::vector<int> vReads, vVisible;
+	const auto Frozen = [&](int Id) {
+		vReads.push_back(Id);
+		return Id == 1;
+	};
+	Team.Prepare(aIds, false, true, Frozen);
+	const auto Visit = [&](int Id, bool, int) { vVisible.push_back(Id); };
+	Team.ForEachVisible(aIds, 0, Frozen, Visit);
+	EXPECT_TRUE(vReads.empty());
+	EXPECT_TRUE(vVisible.empty());
+	EXPECT_EQ(Team.m_NumInTeam, MAX_CLIENTS);
+	Team.ForEachVisible(aIds, 3, Frozen, Visit);
+	EXPECT_EQ(vReads, (std::vector<int>{0, 1, 2, 3}));
+	EXPECT_EQ(vVisible, (std::vector<int>{0, 2, 3}));
+}
+
+TEST(QmHudFrozenTeam, DeathBetweenSnapshotsAndDisablingSummaryDoNotKeepAnOldFrozenFlag)
+{
+	const uint8_t aIds[] = {4, 9, 23};
+	SHudFrozenTeamInfo Team;
+	SHudFrozenTeeState State;
+	const auto Frozen = [&](int Id) { return Id == 4 && QmHudTeeIsFrozen(State, 150, false); };
+	const auto First = [&](bool ShowText) {
+		Team.Prepare(aIds, ShowText, true, Frozen);
+		int Visible = -1;
+		Team.ForEachVisible(aIds, 1, Frozen, [&](int Id, bool, int) { Visible = Id; });
+		return Visible;
+	};
+	EXPECT_EQ(First(true), 9);
+	EXPECT_EQ(First(false), 9);
+	QmHudMarkTeeDead(State, 100, 105);
+	EXPECT_EQ(First(false), 4);
+	EXPECT_EQ(First(true), 4);
+	EXPECT_EQ(Team.m_NumFrozen, 0);
+	QmHudObserveTeeCharacterSnapshot(State, true, 106);
+	EXPECT_EQ(First(true), 9);
+	EXPECT_EQ(Team.m_NumFrozen, 1);
+	EXPECT_EQ(First(false), 9);
 }
 
 TEST(QmHudFrozenTeeLayout, EmptyTeamHasNoEditorOrMessageBounds)

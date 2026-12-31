@@ -203,6 +203,12 @@ namespace
 		char m_aText[32] = {};
 	};
 
+	bool IsHudTeamMemberFrozen(const CGameClient &GameClient, int Id)
+	{
+		const auto &Player = GameClient.m_aClients[Id];
+		return QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen);
+	}
+
 	SHudFrozenTeamInfo BuildHudFrozenTeamInfo(const CGameClient &GameClient, CHudTeamRoster &Roster)
 	{
 		SHudFrozenTeamInfo Result;
@@ -223,17 +229,7 @@ namespace
 			return Result;
 
 		const auto Members = Roster.Members(GameClient.Scene(), GameClient.m_Teams, Result.m_LocalTeamId);
-		for(const int i : Members)
-		{
-			const auto &Player = GameClient.m_aClients[i];
-			const bool Frozen = QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen);
-			if(ShowList)
-				Result.AddMember(i, Frozen);
-			else
-				Result.m_NumFrozen += Frozen;
-		}
-		if(!ShowList)
-			Result.m_NumInTeam = static_cast<int>(Members.size());
+		Result.Prepare(Members, g_Config.m_QmShowFrozenText != 0, ShowList, [&](int Id) { return IsHudTeamMemberFrozen(GameClient, Id); });
 		return Result;
 	}
 
@@ -2120,7 +2116,7 @@ void CHud::RenderFrozenHud()
 			TextRender()->Text(m_Width / 2.0f - TextRender()->TextWidth(10.0f, pSummary) / 2.0f, 12.0f, 10.0f, pSummary);
 	}
 
-	if(FrozenInfo.m_Members.empty())
+	if(!FrozenInfo.m_ShowList || FrozenInfo.m_NumInTeam <= 0)
 		return;
 
 	CHudEditor &Editor = GameClient()->m_HudEditor;
@@ -2145,7 +2141,9 @@ void CHud::RenderFrozenHud()
 
 	std::optional<CTeeRenderInfo> FreezeInfo;
 	const auto *pIdle = CAnimState::GetIdle();
-	FrozenInfo.ForEachVisible(Layout.Capacity(), [&](int i, bool Frozen, int Slot) {
+	const auto Members = m_HudTeamRoster.Members(GameClient()->Scene(), GameClient()->m_Teams, FrozenInfo.m_LocalTeamId);
+	const auto IsFrozen = [&](int Id) { return IsHudTeamMemberFrozen(*GameClient(), Id); };
+	FrozenInfo.ForEachVisible(Members, Layout.Capacity(), IsFrozen, [&](int i, bool Frozen, int Slot) {
 		const auto &Player = GameClient()->m_aClients[i];
 		const bool Ninja = Frozen && !g_Config.m_QmShowFrozenHudSkins;
 		if(Ninja && !FreezeInfo)
