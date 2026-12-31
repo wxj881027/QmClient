@@ -170,6 +170,7 @@ namespace scoreboard_score
 		uint64_t m_VisibilityRevision = 0;
 		uint64_t m_FilterRevision = 0;
 		int m_ClientId = -1;
+		bool m_ClanReady = false;
 
 	public:
 		bool m_Hidden = false;
@@ -177,17 +178,30 @@ namespace scoreboard_score
 		char m_aClan[MAX_CLAN_LENGTH]{};
 
 		template<typename TGame>
-		void Prepare(const TGame &Game, int ClientId, SLabelScope Scope)
+		void Prepare(const TGame &Game, int ClientId, SLabelScope Scope, bool NeedClan = WithClan)
 		{
-			if(Scope.m_Cacheable && ClientId == m_ClientId && Scope.m_VisibilityRevision == m_VisibilityRevision && Scope.m_FilterRevision == m_FilterRevision)
-				return;
-			m_ClientId = Scope.m_Cacheable ? ClientId : -1;
-			m_VisibilityRevision = Scope.m_VisibilityRevision;
-			m_FilterRevision = Scope.m_FilterRevision;
-			m_Hidden = Game.ShouldHideStreamerIdentity(ClientId);
-			Game.FormatStreamerName(ClientId, m_aName, sizeof(m_aName));
+			if(!Scope.m_Cacheable || ClientId != m_ClientId || Scope.m_VisibilityRevision != m_VisibilityRevision || Scope.m_FilterRevision != m_FilterRevision)
+			{
+				m_ClientId = Scope.m_Cacheable ? ClientId : -1;
+				m_VisibilityRevision = Scope.m_VisibilityRevision;
+				m_FilterRevision = Scope.m_FilterRevision;
+				m_Hidden = Game.ShouldHideStreamerIdentity(ClientId);
+				Game.FormatStreamerName(ClientId, m_aName, sizeof(m_aName));
+				if constexpr(WithClan)
+				{
+					m_aClan[0] = '\0';
+					m_ClanReady = m_Hidden;
+				}
+			}
+			// 名牌的战队行可以在身份不变时临时出现，例如自由移动参考框和战队标记。
 			if constexpr(WithClan)
-				Game.FormatStreamerClan(ClientId, m_aClan, sizeof(m_aClan));
+			{
+				if(NeedClan && !m_ClanReady)
+				{
+					Game.FormatStreamerClan(ClientId, m_aClan, sizeof(m_aClan));
+					m_ClanReady = true;
+				}
+			}
 		}
 	};
 

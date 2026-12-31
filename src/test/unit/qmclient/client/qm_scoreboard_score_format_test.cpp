@@ -91,6 +91,50 @@ namespace
 		EXPECT_STREQ(Label.m_aName, "next");
 	}
 
+	TEST(QmScoreboardScore, FirstClanRowAfterHiddenOrFilteredIdentityUsesCurrentText)
+	{
+		struct SPlayers
+		{
+			bool m_Hidden = false;
+			const char *m_pClan = "first";
+			mutable int m_Names = 0;
+			mutable int m_Clans = 0;
+			bool ShouldHideStreamerIdentity(int) const { return m_Hidden; }
+			void FormatStreamerName(int, char *pOut, int Size) const
+			{
+				++m_Names;
+				str_copy(pOut, m_Hidden ? "7" : "name", Size);
+			}
+			void FormatStreamerClan(int, char *pOut, int Size) const
+			{
+				++m_Clans;
+				str_copy(pOut, m_pClan, Size);
+			}
+		} Players;
+		CPlayerLabel<true> Label;
+		Label.Prepare(Players, 7, {1, 0, true}, false);
+		EXPECT_EQ(Players.m_Clans, 0);
+		Label.Prepare(Players, 7, {1, 0, true}, true);
+		EXPECT_STREQ(Label.m_aClan, "first");
+		Label.Prepare(Players, 7, {1, 0, true}, false);
+		Label.Prepare(Players, 7, {1, 0, true}, true);
+		EXPECT_EQ(Players.m_Clans, 1);
+		EXPECT_EQ(Players.m_Names, 1);
+
+		Players.m_Hidden = true;
+		Label.Prepare(Players, 7, {2, 0, true});
+		EXPECT_STREQ(Label.m_aClan, "");
+		EXPECT_EQ(Players.m_Clans, 1);
+		Players.m_Hidden = false;
+		Label.Prepare(Players, 7, {3, 0, true}, false);
+		Players.m_pClan = "***";
+		Label.Prepare(Players, 7, {3, 1, true}, false);
+		EXPECT_STREQ(Label.m_aClan, "");
+		Label.Prepare(Players, 7, {3, 1, true});
+		EXPECT_STREQ(Label.m_aClan, "***");
+		EXPECT_EQ(Players.m_Clans, 2);
+	}
+
 	TEST(QmScoreboardScore, HiddenOrMixedMembersSuppressSharedClanTitleInAnyOrder)
 	{
 		struct SPlayers

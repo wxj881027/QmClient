@@ -1917,30 +1917,24 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 	// 按「当前操控角色 / 本机分身 / 其他玩家」三类玩家决定。仍走 NameplateRenderValue，
 	// 让禅模式接管时录像里的预览能读到接管前的真实值。
 	Data.m_ShowName = ShouldShowQmNameplateName(View.m_NameplateScope, pPlayerInfo->m_Local, IsAnyLocalClient);
-	if(Data.m_ShowName || View.m_UseFrame)
+	const bool NeedIdentity = Data.m_ShowName || View.m_UseFrame;
+	const bool NeedClan = NeedIdentity && (g_Config.m_ClNamePlatesClan ||
+						      (g_Config.m_QmWarList && g_Config.m_QmWarListShowClan && GameClient()->m_WarList.GetWarData(ClientId).m_WarClan));
+	if(NeedIdentity)
 	{
 		auto &Label = m_pData->m_aLabels[ClientId];
-		Label.Prepare(*GameClient(), ClientId, View.m_Metrics.m_Labels);
+		Label.Prepare(*GameClient(), ClientId, View.m_Metrics.m_Labels, NeedClan);
 		Data.m_HideIdentity = Label.m_Hidden;
 		Data.m_pName = Label.m_aName;
 		// 隐私状态仍按完整战队名占位，只有绘制阶段隐藏该行。
-		Data.m_pClan = Label.m_Hidden ? GameClient()->m_aClients[ClientId].m_aClan : Label.m_aClan;
+		if(NeedClan)
+			Data.m_pClan = Label.m_Hidden ? GameClient()->m_aClients[ClientId].m_aClan : Label.m_aClan;
 	}
 	SetNameplateTitle(*GameClient(), Data, ClientId);
 	const bool DemoPlayback = View.m_DemoPlayback;
 	const bool Spectating = !DemoPlayback && GameClient()->m_Snap.m_SpecInfo.m_Active;
 	const bool SpectateTarget = GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == ClientId;
-	Data.m_UseTextEffects = (Data.m_ShowName || View.m_UseFrame) && g_Config.m_QmNameplateTextEffectsEnabled && ShouldUseQmNameplateTextEffects(
-		g_Config.m_QmNameplateTextPlayingScope,
-		g_Config.m_QmNameplateTextSpectateScope,
-		g_Config.m_QmNameplateTextDemoMode,
-		g_Config.m_QmNameplateTextDemoTarget,
-		DemoPlayback,
-		Spectating,
-		IsAnyLocalClient,
-		GameClient()->m_aClients[ClientId].m_Friend,
-		SpectateTarget,
-		ClientId);
+	Data.m_UseTextEffects = NeedIdentity && g_Config.m_QmNameplateTextEffectsEnabled && ShouldUseQmNameplateTextEffects(g_Config.m_QmNameplateTextPlayingScope, g_Config.m_QmNameplateTextSpectateScope, g_Config.m_QmNameplateTextDemoMode, g_Config.m_QmNameplateTextDemoTarget, DemoPlayback, Spectating, IsAnyLocalClient, GameClient()->m_aClients[ClientId].m_Friend, SpectateTarget, ClientId);
 	Data.m_ShowFriendMark = Data.m_ShowName && g_Config.m_ClNamePlatesFriendMark && GameClient()->m_aClients[ClientId].m_Friend;
 	Data.m_ShowClientId = Data.m_ShowName && (g_Config.m_Debug || g_Config.m_ClNamePlatesIds);
 	Data.m_FontSize = View.m_Metrics.m_FontSize;
@@ -1949,7 +1943,7 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 	Data.m_ClientIdSeparateLine = g_Config.m_ClNamePlatesIdsSeparateLine;
 	Data.m_FontSizeClientId = View.m_Metrics.m_FontSizeClientId;
 
-	Data.m_ShowClan = Data.m_ShowName && g_Config.m_ClNamePlatesClan;
+	Data.m_ShowClan = Data.m_ShowName && NeedClan;
 	Data.m_FontSizeClan = View.m_Metrics.m_FontSizeClan;
 
 	Data.m_CoordXAlignHint = g_Config.m_QmNameplateCoordXAlignHint != 0;
@@ -2066,9 +2060,6 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 		}
 	}
 
-	// TClient
-	if(Data.m_ShowName && g_Config.m_QmWarList && g_Config.m_QmWarListShowClan && GameClient()->m_WarList.GetWarData(ClientId).m_WarClan)
-		Data.m_ShowClan = true;
 	// 分身与本体是两台不同的本机角色：分离偏移时各自记一套拖动结果。
 	Data.m_Dummy = ClientId == GameClient()->m_aLocalIds[1] && ClientId != GameClient()->m_aLocalIds[0];
 
@@ -2084,7 +2075,7 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 			FrameData.m_ShowFriendMark = g_Config.m_ClNamePlatesFriendMark && GameClient()->m_aClients[ClientId].m_Friend;
 			SetNameplateTitle(*GameClient(), FrameData, ClientId);
 			FrameData.m_ShowClientId = g_Config.m_Debug || g_Config.m_ClNamePlatesIds;
-			FrameData.m_ShowClan = g_Config.m_ClNamePlatesClan || (g_Config.m_QmWarList && g_Config.m_QmWarListShowClan && GameClient()->m_WarList.GetWarData(ClientId).m_WarClan);
+			FrameData.m_ShowClan = NeedClan;
 		}
 
 		CNamePlate &FrameNamePlate = m_pData->m_aNamePlateFrameReferences[ClientId];
