@@ -5458,13 +5458,13 @@ public:
 		m_pGlyphMap->SetVariantFaceByName(nullptr);
 	}
 
-	void Text(float x, float y, float FontSize, const char *pText, float LineWidth = -1.0f) override
+	bool Text(float x, float y, float FontSize, const char *pText, float LineWidth = -1.0f) override
 	{
 		CTextCursor Cursor;
 		Cursor.SetPosition(vec2(x, y));
 		Cursor.m_FontSize = FontSize;
 		Cursor.m_LineWidth = LineWidth;
-		TextEx(&Cursor, pText, -1);
+		return TextEx(&Cursor, pText, -1);
 	}
 
 	float TextWidth(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, int Flags = 0, const STextSizeProperties &TextSizeProps = {}) override
@@ -5959,18 +5959,20 @@ public:
 		return &pEntry->m_Container;
 	}
 
-	void TextEx(CTextCursor *pCursor, const char *pText, int Length = -1) override
+	bool TextEx(CTextCursor *pCursor, const char *pText, int Length = -1) override
 	{
 		if((pCursor->m_Flags & TEXTFLAG_RENDER) == 0)
 		{
 			MeasureText(*pCursor, LayoutText(pText, Length));
-			return;
+			return true;
 		}
 
 		if(const auto *pCached = CachedDrawContainer(pCursor, pText, Length))
 		{
+			if(!pCached->Valid())
+				return false;
 			RenderTextContainer(*pCached, DefaultTextColor(), m_OutlineColor);
-			return;
+			return true;
 		}
 
 		// 临时文字不对外借出索引。只复用已完整释放的句柄控制块，嵌套调用
@@ -5991,13 +5993,12 @@ public:
 				m_RenderFlags |= TEXT_RENDER_FLAG_ONE_TIME_USE;
 				CreateTextContainer(TextCont, pCursor, pText, Length);
 			}
-			if(TextCont.Valid())
-			{
-				if((pCursor->m_Flags & TEXTFLAG_RENDER) != 0)
-					RenderTextContainer(TextCont, DefaultTextColor(), m_OutlineColor);
-			}
+			const bool Prepared = TextCont.Valid();
+			if(Prepared && (pCursor->m_Flags & TEXTFLAG_RENDER) != 0)
+				RenderTextContainer(TextCont, DefaultTextColor(), m_OutlineColor);
 			DeleteTextContainer(TextCont);
 			m_TemporaryIndex.emplace(std::move(TextCont));
+			return Prepared;
 		}
 		catch(...)
 		{

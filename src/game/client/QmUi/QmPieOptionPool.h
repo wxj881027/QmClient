@@ -227,7 +227,8 @@ inline bool QmDrawPieSettingsPreviewTitle(ITextRender &TextRender, const vec2 &C
 			FontSize *= CenterRadius * 1.65f / Width;
 			Width = TextRender.TextWidth(FontSize, pTitle);
 		}
-		TextRender.Text(Center.x - Width * 0.5f, Center.y - FontSize * 0.5f, FontSize, pTitle);
+		if(!TextRender.Text(Center.x - Width * 0.5f, Center.y - FontSize * 0.5f, FontSize, pTitle))
+			return false;
 	}
 	catch(const std::bad_alloc &)
 	{

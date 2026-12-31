@@ -228108,91 +228108,91 @@
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 65,
+      "line": 87,
       "text": "Track preview",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 73,
+      "line": 95,
       "text": "Track preview",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 99,
+      "line": 121,
       "text": "client joined a server with a long map name",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 138,
+      "line": 160,
       "text": "Server name and player count",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 166,
+      "line": 188,
       "text": "DejaVu Sans",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 167,
+      "line": 189,
       "text": "DejaVu Sans",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 178,
+      "line": 200,
       "text": "DejaVu Sans",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 181,
+      "line": 203,
       "text": "DejaVu Sans",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 258,
+      "line": 280,
       "text": "Refresh rate",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 295,
+      "line": 317,
       "text": "设置",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 349,
+      "line": 371,
       "text": "DejaVu Sans",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 406,
+      "line": 428,
       "text": "DejaVu Sans",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/ui/qm_settings_text_render_test.cpp",
-      "line": 416,
+      "line": 438,
       "text": "DejaVu Sans",
       "category": "test_only",
       "reason": "test fixture or assertion text"

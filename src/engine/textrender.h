@@ -689,8 +689,9 @@ public:
 	}
 	ColorRGBA DefaultTextSelectionColor() const { return ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f); }
 
-	//
-	virtual void TextEx(CTextCursor *pCursor, const char *pText, int Length = -1) = 0;
+	// Text 和 TextEx 在测量完成或绘制容器准备好时返回 true，无可绘内容或无法分配容器时返回 false。
+	// 返回值只说明准备结果，其他异常仍由调用方处理。
+	virtual bool TextEx(CTextCursor *pCursor, const char *pText, int Length = -1) = 0;
 	virtual bool CreateTextContainer(STextContainerIndex &TextContainerIndex, CTextCursor *pCursor, const char *pText, int Length = -1) = 0;
 	virtual void AppendTextContainer(STextContainerIndex TextContainerIndex, CTextCursor *pCursor, const char *pText, int Length = -1) = 0;
 	// either creates a new text container or appends to a existing one
@@ -798,7 +799,7 @@ public:
 	virtual void TextOutlineColor(ColorRGBA Color) = 0;
 	virtual void TextSelectionColor(float r, float g, float b, float a) = 0;
 	virtual void TextSelectionColor(ColorRGBA Color) = 0;
-	virtual void Text(float x, float y, float Size, const char *pText, float LineWidth = -1.0f) = 0;
+	virtual bool Text(float x, float y, float Size, const char *pText, float LineWidth = -1.0f) = 0;
 	virtual float TextWidth(float Size, const char *pText, int StrLength = -1, float LineWidth = -1.0f, int Flags = 0, const STextSizeProperties &TextSizeProps = {}) = 0;
 	virtual STextBoundingBox TextBoundingBox(float Size, const char *pText, int StrLength = -1, float LineWidth = -1.0f, float LineSpacing = 0.0f, int Flags = 0) = 0;
 

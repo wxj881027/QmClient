@@ -49,6 +49,28 @@ TEST_F(QmSettingsTextRender, FailedSharedHandleReturnsTheSlotAndLeavesOldCopiesI
 	Text.DeleteTextContainer(Index);
 }
 
+TEST_F(QmSettingsTextRender, DirectAndCachedTextReportWhetherThereIsDrawableContent)
+{
+	auto &Text = *m_Ui.TextRender();
+	UiGraphics()->m_TextBuffering = true;
+	m_Ui.MapScreen();
+	CTextCursor Measure;
+	Measure.m_Flags = 0;
+	Measure.m_FontSize = 12.0f;
+	ASSERT_TRUE(Text.TextEx(&Measure, "Measure"));
+	EXPECT_GT(Measure.m_LongestLineWidth, 0.0f);
+	for(bool Cached : {false, true})
+	{
+		SCOPED_TRACE(Cached);
+		const ITextRender::CScopedDrawCache Cache(Text, Cached);
+		const auto Before = UiGraphics()->m_vTextSubmissions.size();
+		EXPECT_FALSE(Text.Text(10, 20, 12, ""));
+		EXPECT_EQ(UiGraphics()->m_vTextSubmissions.size(), Before);
+		ASSERT_TRUE(Text.Text(10, 20, 12, "Visible"));
+		EXPECT_GT(UiGraphics()->m_vTextSubmissions.size(), Before);
+	}
+}
+
 TEST_F(QmSettingsTextRender, LabelAndPreviewReuseDrawsInsideSettingsOnly)
 {
 	auto &Text = *m_Ui.TextRender();
@@ -62,7 +84,7 @@ TEST_F(QmSettingsTextRender, LabelAndPreviewReuseDrawsInsideSettingsOnly)
 		Input.SetPosition(Rect.TopLeft());
 		Input.m_FontSize = 12;
 		CTextCursor First = Input;
-		Text.TextEx(&First, "Track preview");
+		ASSERT_TRUE(Text.TextEx(&First, "Track preview"));
 		ASSERT_GT(First.m_GlyphCount, 0);
 		const auto Built = UiGraphics()->m_BufferBytes;
 		const auto Draws = UiGraphics()->m_vTextSubmissions.size();
@@ -70,7 +92,7 @@ TEST_F(QmSettingsTextRender, LabelAndPreviewReuseDrawsInsideSettingsOnly)
 
 		CTextCursor Again = Input;
 		m_Ui.DoLabel(&Rect, "1920x1080", 11, TEXTALIGN_ML);
-		Text.TextEx(&Again, "Track preview");
+		ASSERT_TRUE(Text.TextEx(&Again, "Track preview"));
 		EXPECT_EQ(Again, First);
 		EXPECT_EQ(UiGraphics()->m_BufferBytes, Built);
 		EXPECT_EQ(UiGraphics()->m_vTextSubmissions.size(), Draws + 2);
