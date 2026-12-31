@@ -95,22 +95,19 @@ struct SQpiOutcome
 		return std::min(1.0f, std::max(Position, Velocity));
 	}
 
-	float Difference(const SQpiOutcome &Other) const
+	float ActionDifference(const SQpiOutcome &Other) const
 	{
 		if(m_HookState != Other.m_HookState || m_HookedPlayer != Other.m_HookedPlayer)
 			return 1.0f;
 		const float Hook = m_HookState > 0 && m_HookedPlayer < 0 ?
 					   std::max(Delta(m_HookX, Other.m_HookX), Delta(m_HookY, Other.m_HookY)) / 32.0f :
 					   0.0f;
-		return std::min(1.0f, std::max({MotionDifference(Other), Hook, m_Freeze.Difference(Other.m_Freeze)}));
+		return std::min(1.0f, std::max(Hook, m_Freeze.Difference(Other.m_Freeze)));
 	}
 
-	float PeerDifference(const SQpiOutcome &Other, int LocalId) const
+	float Difference(const SQpiOutcome &Other) const
 	{
-		// 队友的甩钩或走位通常不受自己控制。只在锤醒、擦冻或双方牵引结果分歧时给满权重。
-		if((m_HookedPlayer == LocalId) != (Other.m_HookedPlayer == LocalId))
-			return 1.0f;
-		return std::max(m_Freeze.Difference(Other.m_Freeze), MotionDifference(Other) * 0.5f);
+		return std::max(MotionDifference(Other), ActionDifference(Other));
 	}
 };
 

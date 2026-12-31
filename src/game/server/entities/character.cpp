@@ -894,7 +894,7 @@ void CCharacter::TickDeferred()
 	{
 		CNetObj_CharacterCore Sample{};
 		m_Core.Write(&Sample);
-		pProbe->FlightFrame(m_pPlayer->GetCid(), Server()->Tick(), Sample);
+		pProbe->FlightFrame(m_pPlayer->GetCid(), Server()->Tick(), Sample, m_FreezeTime > 0);
 	}
 #endif
 	bool StuckAfterQuant = Collision()->TestBox(m_Core.m_Pos, CCharacterCore::PhysicalSizeVec2());

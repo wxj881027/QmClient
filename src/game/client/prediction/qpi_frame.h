@@ -51,6 +51,10 @@ private:
 	// 关联解除后只调整显示时刻，位置仍在物理生成的相邻端点上取样。
 	// 只从上一拍最终的关系接续，同拍预览换目标不能给被替换的角色留下提前量。
 	static constexpr int RELEASE_TICKS = 8;
+	// 互勾和救援时常会短暂分离。只为反复接触的玩家保留约四分之一秒的共同采样时间。
+	static constexpr int REHOOK_TICKS = SERVER_TICK_SPEED / 4;
+	CClientIdSet m_PreviousGroup;
+	CClientIdSet m_Repeated;
 	int m_PublishedTick = -1;
 	CClientIdSet m_Releasing;
 	// 上一拍仍连着的整组共享同一个时刻。只在某个玩家实际断开时写入其独立的释放起点。
@@ -58,29 +62,43 @@ private:
 	CClientIdSet m_PendingRelease;
 	std::array<int, MAX_CLIENTS> m_aLastLinked{};
 
+	int ReleaseAge(int Tick, int Id) const
+	{
+		return Tick - m_aLastLinked[Id] - 1 - (m_Repeated.contains(Id) ? REHOOK_TICKS : 0);
+	}
+
 	void AdvanceDisplayGroup(int Tick, int LocalId, bool All, const CClientIdSet &Group)
 	{
 		if(All || LocalId != m_LocalId || m_PublishedTick < 0 || Tick < m_PublishedTick || Tick - m_PublishedTick > RELEASE_TICKS)
 		{
 			m_Releasing.clear();
 			m_PendingRelease.clear();
+			m_PreviousGroup.clear();
+			m_Repeated.clear();
 		}
 		else
 		{
 			if(Tick != m_PublishedTick)
 			{
+				// 只在换拍时采纳上一拍的最终关系。同拍换目标、又改回原目标不算重挂。
+				auto Rejoined = m_DisplayGroup.Without(m_PreviousGroup);
+				Rejoined &= m_Releasing;
+				m_Repeated |= Rejoined;
+				m_PreviousGroup = m_DisplayGroup;
 				m_PreviousGroupTick = m_PublishedTick;
 				m_PendingRelease = m_DisplayGroup;
 				m_PendingRelease.erase(LocalId);
 				// 只有更早断开的玩家需要逐个检查过期。新一组的年龄相同且仍在窗口内。
 				m_Releasing.Without(m_PendingRelease).VisitSnapshot([&](int Id) {
-					if(Tick - m_aLastLinked[Id] > RELEASE_TICKS)
+					if(ReleaseAge(Tick, Id) >= RELEASE_TICKS)
 						m_Releasing.erase(Id);
 				});
 				m_Releasing |= m_PendingRelease;
 			}
 			// 同拍重瞄可能先松钩又连上。只接续上拍最终的关系，角色缺失后不允许沿用旧编号。
 			m_Releasing &= m_Present;
+			m_Repeated &= m_Releasing;
+			m_PreviousGroup &= m_Present;
 			m_PendingRelease &= m_Present;
 			m_PendingRelease.Without(Group).VisitSnapshot([&](int Id) { m_aLastLinked[Id] = m_PreviousGroupTick; });
 			m_PendingRelease &= Group;
@@ -111,6 +129,8 @@ public:
 		m_PublishedTick = -1;
 		m_Partner = -1;
 		m_DisplayGroup.clear();
+		m_PreviousGroup.clear();
+		m_Repeated.clear();
 		m_Linked.clear();
 		m_Motion.Reset();
 		m_Flight.Reset();
@@ -129,6 +149,8 @@ public:
 		m_Interactions.ForgetActionAim(Id);
 		m_Linked.erase(Id);
 		m_DisplayGroup.erase(Id);
+		m_PreviousGroup.erase(Id);
+		m_Repeated.erase(Id);
 		if(m_Partner == Id)
 			m_Partner = -1;
 		m_PendingRelease.erase(Id);
@@ -305,7 +327,7 @@ public:
 		if(All || m_DisplayGroup.contains(Id))
 			return {&m_aCharacters[Id], m_Linked.contains(Id), -1};
 		if(m_Releasing.contains(Id))
-			return {&m_aCharacters[Id], false, m_Tick - m_aLastLinked[Id] - 1};
+			return {&m_aCharacters[Id], false, ReleaseAge(m_Tick, Id)};
 		return {};
 	}
 };

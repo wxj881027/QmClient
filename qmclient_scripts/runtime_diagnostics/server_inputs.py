@@ -104,8 +104,8 @@ class _Connection:
 		}
 
 
-def _read(path):
-	# 采样脚本等主号进入后才连接分身，不启动其他玩家。重连或额外连接会使这个对应关系失效。
+def _read(path, connections=2):
+	# 连接按进服次序编号。重连或额外连接会使这个对应关系失效。
 	peers = []
 	with Path(path).open(encoding="utf-8", newline="") as stream:
 		reader = csv.reader(stream)
@@ -116,7 +116,7 @@ def _read(path):
 			if len(row) == 3 and row[0] == "end":
 				if int(row[2]) != 0:
 					raise ValueError(f"服务端输入记录溢出，缺少 {row[2]} 条")
-				if int(row[1]) != line - 2 or next(reader, None) is not None or len(peers) != 2:
+				if int(row[1]) != line - 2 or next(reader, None) is not None or len(peers) != connections:
 					raise ValueError("服务端输入记录行数或回环连接数量不符")
 				return peers
 			if len(row) != len(_FIELDS):
@@ -142,11 +142,11 @@ def _read(path):
 	raise ValueError("服务端输入记录缺少结束行，可能未正常退出")
 
 
-def character_edges(path, slot: int) -> list[tuple[int, int, int, int]]:
+def character_edges(path, slot: int, *, connections=2) -> list[tuple[int, int, int, int]]:
 	"""返回角色实际执行输入变化的游戏拍、方向、钩子和跳跃状态。"""
-	if slot not in (0, 1):
+	if connections not in (1, 2) or not 0 <= slot < connections:
 		raise ValueError("无效的回环连接编号")
-	return _read(path)[slot].motion_edges
+	return _read(path, connections)[slot].motion_edges
 
 
 def analyze(path, deliveries, frames, start, end, hz):

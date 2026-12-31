@@ -5885,6 +5885,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/player_profiles_test.cpp
     src/test/unit/client/controls_input_reset_test.cpp
     src/test/unit/client/qpi_input_test.cpp
+    src/test/unit/client/qpi_interaction_test.cpp
     src/test/unit/client/qpi_prediction_test.cpp
     src/test/unit/client/qpi_presentation_test.cpp
     src/test/unit/client/shot_interval_test.cpp
@@ -8468,6 +8469,7 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
     src/test/benchmark/qm_chat_layout_benchmark.cpp
     src/test/benchmark/qm_browser_map_preview_benchmark.cpp
     src/test/benchmark/qm_physics_benchmark.cpp
+    src/test/benchmark/qm_qpi_benchmark.cpp
     src/test/benchmark/qm_image_resize_benchmark.cpp
     src/test/benchmark/qm_snapshot_entities_benchmark.cpp
     src/game/client/components/qmclient/map_image_decode_job.cpp

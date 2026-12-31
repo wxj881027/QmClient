@@ -45,7 +45,7 @@ namespace qm_smoothness
 		uint64_t Revision, const CNetObj_PlayerInput &Input);
 	void ConfirmPrediction(int Slot, int Id, int Tick, const SQpiOutcome &Actual);
 	void ResetPrediction();
-	void Player(IGraphics &Graphics, int Id, bool Local, bool Predicted, bool Snapshot, vec2 Position, vec2 Velocity, bool Ground, int Direction);
+	void Player(IGraphics &Graphics, int Id, bool Local, bool Predicted, bool Snapshot, vec2 Position, vec2 Velocity, bool Ground, int Direction, float Phase);
 	void Cursor(int Dummy);
 	void ArmSwap();
 	void End();

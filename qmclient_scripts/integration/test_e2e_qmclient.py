@@ -38,6 +38,7 @@ class QmClientE2ERunnerTest(unittest.TestCase):
 				"legacy_icon_font_residual_ignored",
 				"map_change_during_resource_preparation",
 				"quit_with_predicted_laser_doors",
+				"dummy_enters_once_per_load",
 				"http_map_download_enters_game",
 				"udp_map_save_recovery",
 				"current_map_entity_background_during_loading",
