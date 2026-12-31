@@ -1,6 +1,7 @@
 #include <game/client/QmUi/SettingsMenuPrewarmScope.h>
 #include <game/client/QmUi/UiTokens.h>
 
+#include <test/support/prediction_allocation_failure.h>
 #include <test/support/qm_real_ui_fixture.h>
 
 #include <array>
@@ -13,6 +14,39 @@ namespace
 	protected:
 		bool NeedsFreshTextRender() const override { return true; }
 	};
+}
+
+TEST_F(QmSettingsTextRender, FailedSharedHandleReturnsTheSlotAndLeavesOldCopiesInvalid)
+{
+	auto &Text = *m_Ui.TextRender();
+	CTextCursor Cursor;
+	Cursor.m_Flags = 0;
+	Cursor.m_FontSize = 22.0f;
+	STextContainerIndex Index;
+	ASSERT_TRUE(Text.CreateTextContainer(Index, &Cursor, ""));
+	const STextContainerIndex Old = Index;
+	Text.DeleteTextContainer(Index);
+	ASSERT_FALSE(Old.Valid());
+
+	// 空闲槽位无需新分配。旧副本仍在，下一次分配只用于新句柄的共享状态。
+	bool Created;
+	bool Triggered;
+	{
+		CPredictionAllocationFailure Failure;
+		Created = Text.CreateTextContainer(Index, &Cursor, "");
+		Triggered = Failure.Triggered();
+	}
+	ASSERT_TRUE(Triggered);
+	EXPECT_FALSE(Created);
+	EXPECT_FALSE(Index.Valid());
+	EXPECT_EQ(Index.m_Index, -1);
+	EXPECT_FALSE(Old.Valid());
+
+	ASSERT_TRUE(Text.CreateTextContainer(Index, &Cursor, ""));
+	EXPECT_TRUE(Index.Valid());
+	EXPECT_EQ(Index.m_Index, Old.m_Index);
+	EXPECT_FALSE(Old.Valid());
+	Text.DeleteTextContainer(Index);
 }
 
 TEST_F(QmSettingsTextRender, LabelAndPreviewReuseDrawsInsideSettingsOnly)
