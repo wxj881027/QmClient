@@ -155,13 +155,12 @@ namespace
 		static bool Resample(const CImageInfo &Source, int DstPixels, CImageInfo &Target)
 		{
 			const int SrcPixels = static_cast<int>(Source.m_Height) / 2;
-			const int DstWidth = qm_password_icon::FRAME_COUNT * DstPixels;
-			const int DstHeight = DstPixels * 2;
-			const size_t DstStride = static_cast<size_t>(DstWidth) * 4;
-			Target.m_Width = DstWidth;
-			Target.m_Height = DstHeight;
+			const size_t FramePixels = static_cast<size_t>(DstPixels);
+			Target.m_Width = qm_password_icon::FRAME_COUNT * FramePixels;
+			Target.m_Height = FramePixels * 2;
+			const size_t DstStride = Target.m_Width * 4;
 			Target.m_Format = CImageInfo::FORMAT_RGBA;
-			Target.m_pData = static_cast<uint8_t *>(calloc(DstStride * DstHeight, 1));
+			Target.m_pData = static_cast<uint8_t *>(calloc(Target.m_Height, DstStride));
 			if(Target.m_pData == nullptr)
 				return false;
 
@@ -171,12 +170,14 @@ namespace
 			{
 				for(int Frame = 0; Frame < qm_password_icon::FRAME_COUNT; ++Frame)
 				{
+					const size_t DstX = Frame * FramePixels;
 					for(int dy = 0; dy < DstPixels; ++dy)
 					{
 						const float Sy0 = dy * Scale;
 						const float Sy1 = (dy + 1) * Scale;
 						const int SrcY0 = Layer * SrcPixels;
-						uint8_t *pDstRow = Target.m_pData + (static_cast<size_t>(Layer * DstPixels + dy) * DstWidth + Frame * DstPixels) * 4;
+						const size_t DstY = Layer * FramePixels + dy;
+						uint8_t *pDstRow = Target.m_pData + DstY * DstStride + DstX * 4;
 						for(int dx = 0; dx < DstPixels; ++dx)
 						{
 							const float Sx0 = dx * Scale;

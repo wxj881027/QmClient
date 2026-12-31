@@ -291,7 +291,8 @@ namespace qm_glint
 		const float Angle = Settings.m_Angle * pi / 180;
 		const vec2 Axis = direction(Angle);
 		const float Offset = Settings.m_Flow ? (float)std::fmod(Time * Settings.m_Speed * 0.01, 1.0) : 0;
-		vColors.resize((N + 1) * (N + 1));
+		const size_t Side = static_cast<size_t>(N) + 1;
+		vColors.resize(Side * Side);
 		for(int y = 0; y <= N; ++y)
 			for(int x = 0; x <= N; ++x)
 			{
@@ -316,7 +317,7 @@ namespace qm_glint
 					C = Ramp(C, ui_token::color::NEUTRAL_WHITE, Band * 0.72f);
 					C.a = 0.78f + 0.22f * Band;
 				}
-				vColors[y * (N + 1) + x] = C;
+				vColors[y * Side + x] = C;
 			}
 	}
 

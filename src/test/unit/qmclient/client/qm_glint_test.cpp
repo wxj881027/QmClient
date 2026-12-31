@@ -229,6 +229,22 @@ TEST(QmGlint, DownsamplingRetainsSubpixelCoverageWithoutGrowingThinStrokes)
 	}
 }
 
+TEST(QmGlint, HighQualityMaskKeepsTheOutlineAroundANarrowSprite)
+{
+	SSource Sprite;
+	Sprite.m_Width = 1;
+	Sprite.m_Height = 512;
+	Sprite.m_Colors = 1;
+	Sprite.m_vAlpha.assign(512, 255);
+	const auto Mask = BuildMask(Sprite, {0, 20, 0, 0, 0, 2});
+	ASSERT_GT(Mask.m_Height, Mask.m_Width);
+	ASSERT_EQ(Mask.m_vRgba.size(), static_cast<size_t>(Mask.m_Width) * Mask.m_Height * 4);
+	EXPECT_EQ(Alpha(Mask, 0, 0), 0);
+	EXPECT_GT(Alpha(Mask, -1, 0), 0);
+	EXPECT_EQ(Alpha(Mask, -1, 0), Alpha(Mask, 1, 0));
+	EXPECT_EQ(Mask.m_vRgba.back(), 0);
+}
+
 TEST(QmGlint, RoundGlowHasEqualFalloffAtEqualEuclideanDistances)
 {
 	const auto Mask = BuildMask(Solid(), {0, 15, 0, 20, 160, 0});
