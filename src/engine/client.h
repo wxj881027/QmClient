@@ -268,6 +268,7 @@ public:
 	virtual void Restart() = 0;
 	virtual void Quit() = 0;
 	virtual const char *DemoPlayer_Play(const char *pFilename, int StorageType) = 0;
+	virtual bool IsForegroundDemoPlayback() const { return false; }
 #if defined(CONF_VIDEORECORDER)
 	virtual const char *DemoPlayer_Render(const char *pFilename, int StorageType, const char *pVideoName, int SpeedIndex, bool StartPaused = false, float RangeStartSec = -1.0f, float RangeEndSec = -1.0f) = 0;
 	virtual const char *DemoPlayer_RenderClips(const SClipVideoExport &) { return ""; }

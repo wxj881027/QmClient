@@ -2728,7 +2728,8 @@ void CGameClient::OnRender()
 		auto *pComponent = Step.m_pComponent;
 		if(TraceGpuZones)
 			Graphics()->TracyGpuMarker(Step.m_pGpuZone, true);
-		if(Step.m_Stage == EStage::SUBMIT_WORLD && !TraceGpuZones && Client()->State() == IClient::STATE_ONLINE)
+		if(Step.m_Stage == EStage::SUBMIT_WORLD && !TraceGpuZones &&
+			(Client()->State() == IClient::STATE_ONLINE || Client()->IsForegroundDemoPlayback()))
 			Graphics()->SubmitWorldCommands();
 		if(Step.m_Stage == EStage::BEGIN_HUD)
 			ReachBackgroundBoundary();

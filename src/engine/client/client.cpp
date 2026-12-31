@@ -8318,6 +8318,18 @@ std::shared_ptr<CDemoExportJob> CClient::StartDemoExport(const std::string &Sour
 	}
 }
 
+bool CClient::IsForegroundDemoPlayback() const
+{
+	if(State() != IClient::STATE_DEMOPLAYBACK || !m_DemoPlayer.IsPlaying() || PoseSessionActive() || PoseCaptureActive())
+		return false;
+#if defined(CONF_VIDEORECORDER)
+	// 分段导出预热和段间切换时，录像器可能尚未创建。
+	if(IVideo::Current() || m_pVideoExportTask || VideoExportConcatPending())
+		return false;
+#endif
+	return m_pGraphics != nullptr && m_pGraphics->WindowOpen() && m_pGraphics->WindowActive();
+}
+
 const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)
 {
 	// Don't disconnect unless the file exists (only for play command)
