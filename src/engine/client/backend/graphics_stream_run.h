@@ -32,6 +32,7 @@ public:
 		TEXT,
 		GLYPH,
 		OUTLINE,
+		OUTLINE_GROUP,
 		SOLID,
 		TEX3D,
 		SURFACE,
@@ -61,7 +62,7 @@ public:
 		bool Instanced() const
 		{
 			return m_Layout == ELayout::RING || m_Layout == ELayout::ENTITY || m_Layout == ELayout::GLYPH ||
-			       m_Layout == ELayout::OUTLINE || m_Layout == ELayout::ROUNDED;
+			       m_Layout == ELayout::OUTLINE || m_Layout == ELayout::OUTLINE_GROUP || m_Layout == ELayout::ROUNDED;
 		}
 
 		// 普通顶点、自由文字和面板网格都由位置、UV 和四个颜色字节组成。用途仅决定各条绘制的绑定。
@@ -74,6 +75,9 @@ public:
 		{
 			if(m_Layout == ELayout::OUTLINE)
 				return sizeof(T::SCommand_RenderText::SOutline);
+			// 扫描以层计数。组只能整组进入一页，所以起点和总数都能整除四。
+			if(m_Layout == ELayout::OUTLINE_GROUP)
+				return sizeof(T::SCommand_RenderText::SOutlineGroup) / 4;
 			if(m_Layout == ELayout::GLYPH)
 				return sizeof(T::SCommand_RenderText::SGlyph);
 			if(m_Layout == ELayout::ENTITY)
@@ -159,7 +163,7 @@ private:
 		if(Command.m_Cmd != T::CMD_RENDER_TEXT)
 			return {};
 		const auto &Text = static_cast<const T::SCommand_RenderText &>(Command);
-		if(!Text.m_pGlyphs || Text.m_pFreeform || Text.m_pOutlines || Text.m_OutlineCount || !Text.m_Grid.m_Words.empty() ||
+		if(!Text.m_pGlyphs || Text.m_pFreeform || Text.HasOutlines() || Text.m_OutlineCount || !Text.m_Grid.m_Words.empty() ||
 			Text.m_DrawNum <= 0 || Text.m_DrawNum % 6 || static_cast<unsigned>(Text.m_DrawNum / 6) > T::SCommand_RenderText::MAX_GLYPHS)
 			return {};
 		return {Text.m_pGlyphs, ELayout::GLYPH, EPrimitiveType::QUADS, static_cast<unsigned>(Text.m_DrawNum / 6)};
@@ -170,9 +174,10 @@ private:
 		if(Command.m_Cmd != T::CMD_RENDER_TEXT)
 			return {};
 		const auto &Text = static_cast<const T::SCommand_RenderText &>(Command);
-		if(!Text.m_pOutlines || !Text.m_OutlineCount || Text.m_OutlineCount > T::SCommand_RenderText::MAX_OUTLINES ||
-			Text.Streamed() || !Text.MayDiscardTransparent() || Text.m_DrawNum <= 0 || Text.m_DrawNum % 6)
+		if(!Text.ValidOutlines() || Text.m_DrawNum <= 0 || Text.m_DrawNum % 6)
 			return {};
+		if(Text.m_pOutlineGroups)
+			return {Text.m_pOutlineGroups, ELayout::OUTLINE_GROUP, EPrimitiveType::QUADS, Text.m_OutlineCount};
 		return {Text.m_pOutlines, ELayout::OUTLINE, EPrimitiveType::QUADS, Text.m_OutlineCount};
 	}
 
@@ -195,7 +200,7 @@ private:
 			static_assert(offsetof(STextCharQuadVertex, m_U) == offsetof(T::SVertex, m_Tex));
 			static_assert(offsetof(STextCharQuadVertex, m_Color) == offsetof(T::SVertex, m_Color));
 			const auto &Draw = static_cast<const T::SCommand_RenderText &>(Command);
-			if(Draw.m_pGlyphs || Draw.m_pOutlines || Draw.m_DrawNum <= 0 || Draw.m_DrawNum % 6)
+			if(Draw.m_pGlyphs || Draw.HasOutlines() || Draw.m_DrawNum <= 0 || Draw.m_DrawNum % 6)
 				return {};
 			return Vertices(Draw.m_pFreeform, ELayout::TEXT, EPrimitiveType::QUADS, static_cast<unsigned>(Draw.m_DrawNum / 6));
 		}
@@ -320,7 +325,7 @@ public:
 	SDraw TakeText(const T::SCommand_RenderText &Command, const TCommand *pEnd = nullptr, unsigned OutlineLimit = T::SCommand_RenderText::MAX_OUTLINES)
 	{
 		const auto Include = [pEnd](const TCommand &Next) { return &Next != pEnd; };
-		if(Command.m_pOutlines || Command.m_OutlineCount)
+		if(Command.HasOutlines() || Command.m_OutlineCount)
 		{
 			if(Command.m_OutlineCount > OutlineLimit)
 				return {};

@@ -99,7 +99,7 @@ namespace
 		return Cmd.m_pGlyphs && Buffer.AddCommandUnsafe(Cmd);
 	}
 
-	bool RecordOutlines(T &Buffer, unsigned Count, int Container, bool Body)
+	bool RecordOutlines(T &Buffer, unsigned Count, int Container, bool Body, bool Grouped = false)
 	{
 		TText Cmd;
 		Cmd.m_DrawNum = 6;
@@ -107,6 +107,11 @@ namespace
 		Cmd.m_State.m_BlendMode = EBlendMode::ALPHA;
 		Cmd.m_BodyAfterOutlines = Body;
 		Cmd.m_OutlineCount = Count;
+		if(Grouped)
+		{
+			Cmd.m_pOutlineGroups = static_cast<TText::SOutlineGroup *>(Buffer.m_DataBuffer.Alloc(((Count + 3) / 4) * sizeof(TText::SOutlineGroup), alignof(TText::SOutlineGroup)));
+			return Cmd.m_pOutlineGroups && Buffer.AddCommandUnsafe(Cmd);
+		}
 		Cmd.m_pOutlines = static_cast<TText::SOutline *>(Buffer.m_DataBuffer.Alloc(Count * sizeof(TText::SOutline), alignof(TText::SOutline)));
 		return Cmd.m_pOutlines && Buffer.AddCommandUnsafe(Cmd);
 	}
@@ -519,6 +524,36 @@ TEST(GraphicsStreamRun, AdjacentOutlinesKeepSeparateTextContainersAndStopAtGlyph
 	p = p->m_pNext;
 	EXPECT_EQ(Stream.TakeText(Text(p)).m_UploadBytes, 4 * sizeof(TText::SGlyph));
 	EXPECT_EQ(Stream.TakeText(Text(p->m_pNext)).m_UploadBytes, 2 * sizeof(TText::SOutline));
+}
+
+TEST(GraphicsStreamRun, SharedOutlineColorsKeepPhysicalLayerNumbersAndStopAtIndependentColors)
+{
+	T Buffer(8192, 8192);
+	ASSERT_TRUE(RecordOutlines(Buffer, 56, 5, true, true));
+	ASSERT_TRUE(RecordOutlines(Buffer, 8, 7, false, true));
+	ASSERT_TRUE(RecordOutlines(Buffer, 4, 2, false));
+	ASSERT_TRUE(RecordOutlines(Buffer, 6, 1, true, true));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	const auto *p = Buffer.Head();
+	const auto First = Stream.TakeText(Text(p));
+	ASSERT_EQ(First.m_Layout, ELayout::OUTLINE_GROUP);
+	EXPECT_TRUE(First.Instanced());
+	EXPECT_EQ(First.m_Count, 56u);
+	EXPECT_EQ(First.m_UploadBytes, 16 * sizeof(TText::SOutlineGroup));
+	EXPECT_EQ(Text(p).OutlineStart(First.m_First), 256u);
+	p = p->m_pNext;
+	const auto Second = Stream.TakeText(Text(p));
+	EXPECT_EQ(Second.m_UploadBytes, 0u);
+	EXPECT_EQ(Second.m_Count, 8u);
+	EXPECT_EQ(Second.m_First, 56u);
+	EXPECT_EQ(Text(p).OutlineStart(Second.m_First), 312u);
+	EXPECT_EQ(Second.m_pVertices, static_cast<const TText::SOutlineGroup *>(First.m_pVertices) + 14);
+	p = p->m_pNext;
+	const auto Raw = Stream.TakeText(Text(p));
+	EXPECT_EQ(Raw.m_UploadBytes, 4 * sizeof(TText::SOutline));
+	EXPECT_EQ(Text(p).OutlineStart(Raw.m_First), 0u);
+	EXPECT_EQ(Stream.TakeText(Text(p->m_pNext)).m_Count, 0u);
 }
 
 TEST(GraphicsStreamRun, OutlineRunsRespectHardwareArrayAndRecordingBoundaries)

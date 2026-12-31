@@ -443,6 +443,61 @@ TEST_F(CGraphicsFrontendTest, TextLayersUseOneCommandAndKeepIndependentProjectio
 	}
 }
 
+TEST_F(CGraphicsFrontendTest, TextRingsShareOnlyBitIdenticalColorsAndKeepEveryProjection)
+{
+	m_Probe.m_QuadContainers = true;
+	m_Probe.m_TextBuffering = true;
+	m_Probe.m_TextOutlines = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	IGraphics::CTextureHandle Fill, Outline;
+	ASSERT_TRUE(Graphics.LoadTextTextures(1, 1, Fill, Outline, static_cast<uint8_t *>(std::calloc(1, 1)), static_cast<uint8_t *>(std::calloc(1, 1))));
+	CCommandBuffer::SVertex aVertices[4]{};
+	const int Buffer = Graphics.CreateBufferObject(sizeof(aVertices), aVertices, 0);
+	SBufferContainerInfo Info{sizeof(CCommandBuffer::SVertex), Buffer, {{2, GRAPHICS_TYPE_FLOAT, false, nullptr, 0}}};
+	const int Container = Graphics.CreateBufferContainer(&Info);
+	ASSERT_GE(Container, 0);
+	m_pGraphics->Swap();
+
+	Graphics.MapScreen(1, 2, 301, 202);
+	Graphics.BlendNormal();
+	using TDraw = CCommandBuffer::SCommand_RenderText;
+	IGraphics::STextOutlineLayer aLayers[56];
+	for(unsigned i = 0; i < std::size(aLayers); ++i)
+		aLayers[i] = {{i * 0.37f - 4.f, 6.125f - i * 0.19f}, ColorRGBA(0.3f, 0.25f, 0.125f, (1 + i / 4) * 0.03f)};
+	const IGraphics::STextBody Body{{2.85f, 3.2f}, ColorRGBA(1, 1, 1, 0.7f), ColorRGBA(0, 0, 1, 0.4f)};
+	ASSERT_TRUE(Graphics.RenderTextLayers(Container, 1, 1, Fill, Outline, aLayers, Body));
+	ASSERT_TRUE(Graphics.RenderTextLayers(Container, 1, 1, Fill, Outline, std::span(aLayers).first(55), Body));
+	auto &Last = aLayers[55].m_Color;
+	Last.a = std::nextafter(Last.a, 1.f);
+	ASSERT_TRUE(Graphics.RenderTextLayers(Container, 1, 1, Fill, Outline, aLayers, Body));
+	Graphics.DeleteBufferContainer(Container);
+	Graphics.UnloadTextTextures(Fill, Outline);
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<TDraw>();
+	ASSERT_EQ(vDraws.size(), 3u);
+	const auto *pGrouped = vDraws[0];
+	ASSERT_TRUE(pGrouped->ValidOutlines());
+	ASSERT_TRUE(pGrouped->m_BodyAfterOutlines);
+	ASSERT_NE(pGrouped->m_pOutlineGroups, nullptr);
+	ASSERT_EQ(pGrouped->m_OutlineCount, std::size(aLayers));
+	for(unsigned i = 0; i < pGrouped->m_OutlineCount; ++i)
+	{
+		const auto &Group = pGrouped->m_pOutlineGroups[i / 4];
+		auto State = pGrouped->m_State;
+		State.m_ScreenTL = vec2(1, 2) - aLayers[i].m_Offset;
+		State.m_ScreenBR = vec2(301, 202) - aLayers[i].m_Offset;
+		EXPECT_EQ(Group.m_aTransforms[i % 4], State.ScreenTransform());
+		EXPECT_EQ(Group.m_Color, aLayers[i / 4 * 4].m_Color);
+	}
+	ASSERT_NE(vDraws[1]->m_pOutlines, nullptr);
+	EXPECT_EQ(vDraws[1]->m_OutlineCount, 55u);
+	ASSERT_NE(vDraws[2]->m_pOutlines, nullptr);
+	EXPECT_EQ(vDraws[2]->m_pOutlines[55].m_Color.a, Last.a);
+	EXPECT_NE(vDraws[2]->m_pOutlines[54].m_Color.a, Last.a);
+}
+
 TEST_F(CGraphicsFrontendTest, RotatedAndClippedTextKeepsAllCornersWithoutCreatingContainers)
 {
 	m_Probe.m_QuadContainers = true;

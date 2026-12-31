@@ -1299,6 +1299,7 @@ private:
 	SPipelineContainer m_Standard3DPipeline;
 	SPipelineContainer m_TextPipeline;
 	SPipelineContainer m_TextOutlinePipeline;
+	bool m_TextOutlinesEnabled = false;
 	SPipelineContainer m_TextStreamPipeline;
 	SPipelineContainer m_TextGridPipeline;
 	bool m_TextGridEnabled = false;
@@ -5740,14 +5741,34 @@ public:
 					aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 				Ret &= CreateGraphicsPipeline<false>("shader/vulkan/text_stream.vert.spv", pFragName, m_TextStreamPipeline, 0,
 					aStreamAttributes, aOutlineLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
-				Ret &= CreateGraphicsPipeline<false>("shader/vulkan/text_outline.vert.spv", "shader/vulkan/text_outline.frag.spv", m_TextOutlinePipeline, Stride,
-					aAttributeDescriptions, aOutlineLayouts, aOutlineRanges, TexMode, BlendMode, DynamicMode);
 			}
 		}
 
+		if(!Ret)
+			return false;
+
+		// 只有普通透明混合会提交独立描边实例。使用独立资源名，防止旧着色器按逐层颜色解释新数据。
+		if(!m_VulkanInitializationComplete || m_TextOutlinesEnabled)
+		{
+			m_TextOutlinesEnabled = true;
+			std::array<VkVertexInputAttributeDescription, 2> aPositionUv = {aAttributeDescriptions[0], aAttributeDescriptions[1]};
+			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
+			{
+				if(CreateGraphicsPipeline<false>("shader/vulkan/text_outline_rings.vert.spv", "shader/vulkan/text_outline.frag.spv", m_TextOutlinePipeline, Stride,
+					   aPositionUv, aOutlineLayouts, aOutlineRanges, TexMode, VULKAN_BACKEND_BLEND_MODE_ALPHA, EVulkanBackendClipModes(j),
+					   false, VK_NULL_HANDLE, VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, m_VulkanInitializationComplete))
+					continue;
+				if(m_VulkanInitializationComplete || m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+					return false;
+				m_TextOutlinePipeline.Destroy(m_VKDevice);
+				m_TextOutlinesEnabled = false;
+				log_warn("gfx/vulkan", "Text outline instances unavailable, using individual text draws.");
+				break;
+			}
+		}
 		// 首次初始化时允许缺少网格着色器。重建交换链时，已录制的网格命令仍需同一能力。
-		if(!Ret || (m_VulkanInitializationComplete && !m_TextGridEnabled))
-			return Ret;
+		if(m_VulkanInitializationComplete && !m_TextGridEnabled)
+			return true;
 		for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
 		{
 			if(!CreateGraphicsPipeline<false>("shader/vulkan/text_grid.vert.spv", pFragName, m_TextGridPipeline, 0,
@@ -8166,7 +8187,7 @@ public:
 		pCommand->m_pCapabilities->m_MaterialGridVectors = m_MaterialGridEnabled ? MATERIAL_GRID_VECTORS : 0;
 		pCommand->m_pCapabilities->m_MaterialTextureSlots = m_MaterialGridEnabled ? m_SpriteTextureSlots : 1;
 		pCommand->m_pCapabilities->m_ColoredSprites = true;
-		pCommand->m_pCapabilities->m_TextOutlines = true;
+		pCommand->m_pCapabilities->m_TextOutlines = m_TextOutlinesEnabled;
 		pCommand->m_pCapabilities->m_TextStream = true;
 		pCommand->m_pCapabilities->m_TextGridVectors = m_TextGridEnabled ? STextGridView::MAX_VECTORS : 0;
 		pCommand->m_pCapabilities->m_RenderTargets = SupportsRenderTargetReadback();
@@ -8921,11 +8942,14 @@ public:
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, Grid ? offsetof(SInitialIndices, m_Material) : 0,
 			Grid ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
-		if(pCommand->m_OutlineCount)
+		if(pCommand->m_OutlineCount || pCommand->HasOutlines())
 		{
+			if(!m_TextOutlinesEnabled || !pCommand->ValidOutlines())
+				return false;
 			using SText = CCommandBuffer::SCommand_RenderText;
 			static_assert(sizeof(SText::SOutline) == 32 && offsetof(SText::SOutline, m_Color) == 16);
 			static_assert(SText::MAX_OUTLINES == 64 && SText::MAX_OUTLINES * sizeof(SText::SOutline) <= UNIFORM_RANGE);
+			static_assert(SText::MAX_OUTLINES <= SText::GROUPED_OUTLINES);
 			SDescriptorBinding Uniform;
 			uint32_t First;
 			if(!UploadInstanceRun(ExecBuffer.m_ThreadIndex, *pCommand, Uniform, First))
@@ -8935,7 +8959,7 @@ public:
 			BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
 			const float TextureSize = static_cast<float>(pCommand->m_TextureSize);
 			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, TextureSize);
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), pCommand->m_OutlineCount, 0, VertexOffset, First);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), pCommand->m_OutlineCount, 0, VertexOffset, pCommand->OutlineStart(First));
 			if(!pCommand->m_BodyAfterOutlines)
 				return true;
 		}

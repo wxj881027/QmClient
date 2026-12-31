@@ -44,7 +44,7 @@ inline constexpr std::array<const char *, 37> g_aMetalShaderEntrypoints{{
 	"qmclient_text_fragment",
 	"qmclient_text_stream_vertex",
 	"qmclient_text_grid_vertex",
-	"qmclient_text_outline_vertex",
+	"qmclient_text_outline_rings_vertex",
 	"qmclient_text_outline_fragment",
 	"qmclient_tile_vertex",
 	"qmclient_tile_border_vertex",

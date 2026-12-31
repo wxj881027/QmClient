@@ -1265,12 +1265,6 @@ fragment float4 qmclient_text_fragment(SMetalVertexOut Input [[stage_in]], textu
 	return float4(Premultiplied / Alpha, Alpha);
 }
 
-struct SMetalTextOutline
-{
-	float4 m_Transform;
-	float4 m_Color;
-};
-
 struct SMetalTextOutlineOut
 {
 	float4 m_Position [[position]];
@@ -1278,14 +1272,18 @@ struct SMetalTextOutlineOut
 	float4 m_Color [[flat]];
 };
 
-vertex SMetalTextOutlineOut qmclient_text_outline_vertex(SMetalVertex Vertex [[stage_in]], constant SMetalTextOutline *Layers [[buffer(1)]], uint InstanceId [[instance_id]])
+vertex SMetalTextOutlineOut qmclient_text_outline_rings_vertex(SMetalVertex Vertex [[stage_in]], constant float4 *Layers [[buffer(1)]], uint InstanceId [[instance_id]])
 {
-	const SMetalTextOutline Layer = Layers[InstanceId];
-	const float2 Position = Vertex.m_Position * Layer.m_Transform.xy + Layer.m_Transform.zw;
+	// 低八位始终按真实图层寻址。共享颜色时每四层连续存放四份投影和一份颜色。
+	const uint Index = InstanceId & 255u;
+	const bool Grouped = (InstanceId & 256u) != 0u;
+	const uint Base = Grouped ? (Index >> 2u) * 5u : Index * 2u;
+	const float4 Transform = Layers[Base + (Grouped ? (Index & 3u) : 0u)];
+	const float2 Position = Vertex.m_Position * Transform.xy + Transform.zw;
 	SMetalTextOutlineOut Out;
 	Out.m_Position = float4(Position.x, -Position.y, 0.0f, 1.0f);
 	Out.m_TexCoord = Vertex.m_TexCoord;
-	Out.m_Color = Layer.m_Color;
+	Out.m_Color = Layers[Base + (Grouped ? 4u : 1u)];
 	return Out;
 }
 

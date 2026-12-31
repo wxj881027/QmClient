@@ -140,6 +140,8 @@ protected:
 	bool BindEntitySurface(const CGraphicsStreamRun::SDraw &Draw);
 	CGLSLTextProgram *m_pTextOutlineProgram = nullptr;
 	int m_LocTextOutlines = -1;
+	int m_LocGroupedOutlines = -1;
+	bool m_LastGroupedOutlines = false;
 	CGLSLPrimitiveExProgram *m_pPrimitiveExProgram = nullptr;
 	CGLSLPrimitiveExProgram *m_pPrimitiveExProgramTextured = nullptr;
 	CGLSLPrimitiveExProgram *m_pPrimitiveExProgramRotationless = nullptr;

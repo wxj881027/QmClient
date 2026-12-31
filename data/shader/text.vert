@@ -22,6 +22,7 @@ layout (location = 2) in vec4 inVertexColor;
 
 #ifdef TW_TEXT_OUTLINES
 uniform vec4 gOutlines[TW_OUTLINE_VECTORS];
+uniform bool gGroupedOutlines;
 flat out vec4 outline;
 #else
 uniform mat4x2 gPos;
@@ -56,10 +57,11 @@ void main()
 #endif
 #endif
 #ifdef TW_TEXT_OUTLINES
-	vec4 t = gOutlines[gl_InstanceID * 2];
+	int base = gGroupedOutlines ? (gl_InstanceID / 4) * 5 : gl_InstanceID * 2;
+	vec4 t = gOutlines[base + (gGroupedOutlines ? (gl_InstanceID % 4) : 0)];
 	mat4x2 projection = mat4x2(t.x, 0.0, 0.0, -t.y, 0.0, 0.0, t.z, -t.w);
 	gl_Position = vec4(projection * vec4(inVertex, 0.0, 1.0), 0.0, 1.0);
-	outline = gOutlines[gl_InstanceID * 2 + 1];
+	outline = gOutlines[base + (gGroupedOutlines ? 4 : 1)];
 #else
 	gl_Position = vec4(gPos * vec4(inVertex, 0.0, 1.0), 0.0, 1.0);
 	outVertColor = inVertexColor;

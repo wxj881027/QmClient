@@ -1702,7 +1702,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			ReleaseMetalObject(Solid);
 
 			// 多层描边保留原始透明混合顺序，其他混合模式仍由普通文字管线绘制。
-			id<MTLFunction> OutlineVertex = [m_ShaderLibrary newFunctionWithName:@"qmclient_text_outline_vertex"];
+			id<MTLFunction> OutlineVertex = [m_ShaderLibrary newFunctionWithName:@"qmclient_text_outline_rings_vertex"];
 			id<MTLFunction> OutlineFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_text_outline_fragment"];
 			if(OutlineVertex != nil && OutlineFragment != nil)
 				CreatePipeline(gs_TextOutline, OutlineVertex, OutlineFragment, pVertexDescriptor, true);
@@ -3560,8 +3560,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(static_cast<size_t>(Command.m_TextTextureIndex) >= m_vTextureSlots.size() || static_cast<size_t>(Command.m_TextOutlineTextureIndex) >= m_vTextureSlots.size() ||
 			!m_vTextureSlots[Command.m_TextTextureIndex].m_Allocated || !m_vTextureSlots[Command.m_TextOutlineTextureIndex].m_Allocated)
 			return false;
-		const bool Outlines = Command.m_OutlineCount != 0 || Command.m_pOutlines != nullptr;
-		if(Outlines && (Command.Streamed() || !Command.m_pOutlines || Command.m_OutlineCount == 0 || Command.m_OutlineCount > TCommand::MAX_OUTLINES || !Command.MayDiscardTransparent()))
+		const bool Outlines = Command.m_OutlineCount != 0 || Command.HasOutlines();
+		if(Outlines && !Command.ValidOutlines())
 			return false;
 		size_t QuadOffset = 0;
 		size_t QuadCount = 0;
@@ -3581,6 +3581,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			static_assert(sizeof(TCommand::SOutline) == 2 * sizeof(vec4));
 			// Metal 着色器通过指针读取实例，允许相邻文字共用最多 8 KiB。正文常量可以切页，描边必须沿用首批页。
 			constexpr unsigned LayerLimit = 8192 / sizeof(TCommand::SOutline);
+			static_assert(LayerLimit <= TCommand::GROUPED_OUTLINES);
 			const auto Draw = m_StreamRun.TakeText(Command, nullptr, LayerLimit);
 			if(!Draw.m_Count)
 				return false;
@@ -3596,7 +3597,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			if(!PrepareContainerPipeline(Command.m_State, gs_TextOutline, *pBuffer, m_StreamUniformOffset, 0, m_StreamUniforms))
 				return false;
 			[m_CurrentRenderEncoder setFragmentBytes:&TextureSize length:sizeof(TextureSize) atIndex:1];
-			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(Command.m_DrawNum) indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:IndexOffset instanceCount:Draw.m_Count baseVertex:0 baseInstance:Draw.m_First];
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(Command.m_DrawNum) indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:IndexOffset instanceCount:Draw.m_Count baseVertex:0 baseInstance:Command.OutlineStart(Draw.m_First)];
 			if(!Command.m_BodyAfterOutlines)
 				return true;
 		}

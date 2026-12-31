@@ -3597,15 +3597,44 @@ bool CGraphics_Threaded::RenderTextLayers(int BufferContainerIndex, int TextQuad
 	Cmd.m_TextColor = Body.m_TextColor;
 	Cmd.m_TextOutlineColor = Body.m_OutlineColor;
 	Cmd.m_BodyAfterOutlines = !Cmd.CanSkipBody();
-	Cmd.m_OutlineCount = Cmd.m_OutlineCapacity = static_cast<unsigned>(Layers.size());
-	AddCmdWithData(Cmd, Cmd.m_pOutlines, Layers.size() * sizeof(*Cmd.m_pOutlines));
+	Cmd.m_OutlineCount = static_cast<unsigned>(Layers.size());
+	Cmd.m_ExplicitOutlines = true;
+	// 效果裁剪或逐层调色可能打断一圈。只在每组四层颜色逐位相同时共享，绝不重排。
+	bool Grouped = Layers.size() % 4 == 0;
+	for(size_t i = 0; Grouped && i < Layers.size(); i += 4)
+	{
+		for(size_t j = 1; j < 4; ++j)
+		{
+			if(mem_comp(&Layers[i].m_Color, &Layers[i + j].m_Color, sizeof(ColorRGBA)) != 0)
+			{
+				Grouped = false;
+				break;
+			}
+		}
+	}
 	// 每个偏移都由原始投影计算，保留先平移屏幕两端再求差的舍入顺序。
 	auto LayerState = m_State;
-	for(size_t i = 0; i < Layers.size(); ++i)
+	const auto Transform = [&](const STextOutlineLayer &Layer) {
+		LayerState.m_ScreenTL = m_State.m_ScreenTL - Layer.m_Offset;
+		LayerState.m_ScreenBR = m_State.m_ScreenBR - Layer.m_Offset;
+		return LayerState.ScreenTransform();
+	};
+	if(Grouped)
 	{
-		LayerState.m_ScreenTL = m_State.m_ScreenTL - Layers[i].m_Offset;
-		LayerState.m_ScreenBR = m_State.m_ScreenBR - Layers[i].m_Offset;
-		Cmd.m_pOutlines[i] = {LayerState.ScreenTransform(), Layers[i].m_Color};
+		AddCmdWithData(Cmd, Cmd.m_pOutlineGroups, Layers.size() / 4 * sizeof(*Cmd.m_pOutlineGroups));
+		for(size_t i = 0; i < Layers.size(); i += 4)
+		{
+			auto &Group = Cmd.m_pOutlineGroups[i / 4];
+			for(size_t j = 0; j < 4; ++j)
+				Group.m_aTransforms[j] = Transform(Layers[i + j]);
+			Group.m_Color = Layers[i].m_Color;
+		}
+	}
+	else
+	{
+		AddCmdWithData(Cmd, Cmd.m_pOutlines, Layers.size() * sizeof(*Cmd.m_pOutlines));
+		for(size_t i = 0; i < Layers.size(); ++i)
+			Cmd.m_pOutlines[i] = {Transform(Layers[i]), Layers[i].m_Color};
 	}
 	m_FrameCommands.Current()->AddRenderCalls(Cmd.RenderCalls());
 	return true;

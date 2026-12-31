@@ -154,7 +154,8 @@ bool CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_I
 		pOutlines->m_LocTextureSize = pOutlines->GetUniformLoc("gTextureSize");
 		pOutlines->m_LocTextOutlineSampler = pOutlines->GetUniformLoc("gTextOutlineSampler");
 		m_LocTextOutlines = pOutlines->GetUniformLoc("gOutlines[0]");
-		if(pOutlines->m_LocTextureSize >= 0 && pOutlines->m_LocTextOutlineSampler >= 0 && m_LocTextOutlines >= 0)
+		m_LocGroupedOutlines = pOutlines->GetUniformLoc("gGroupedOutlines");
+		if(pOutlines->m_LocTextureSize >= 0 && pOutlines->m_LocTextOutlineSampler >= 0 && m_LocTextOutlines >= 0 && m_LocGroupedOutlines >= 0)
 			m_pTextOutlineProgram = pOutlines.release();
 	}
 	pCommand->m_pCapabilities->m_TextOutlines = m_pTextOutlineProgram != nullptr;
@@ -661,6 +662,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 	m_TextGridVectors = 0;
 	delete std::exchange(m_pTextOutlineProgram, nullptr);
 	m_LocTextOutlines = -1;
+	m_LocGroupedOutlines = -1;
+	m_LastGroupedOutlines = false;
 	delete std::exchange(m_pPrimitiveExProgram, nullptr);
 	delete std::exchange(m_pPrimitiveExProgramTextured, nullptr);
 	delete std::exchange(m_pPrimitiveExProgramRotationless, nullptr);
@@ -1554,7 +1557,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::S
 	using TCommand = CCommandBuffer::SCommand_RenderText;
 	if(pCommand->m_DrawNum <= 0 || pCommand->m_TextureSize <= 0 ||
 		static_cast<size_t>(pCommand->m_TextOutlineTextureIndex) >= m_vTextures.size() ||
-		((!pCommand->m_pOutlines || pCommand->m_BodyAfterOutlines) && static_cast<size_t>(pCommand->m_TextTextureIndex) >= m_vTextures.size()))
+		((!pCommand->HasOutlines() || pCommand->m_BodyAfterOutlines) && static_cast<size_t>(pCommand->m_TextTextureIndex) >= m_vTextures.size()))
 		return;
 	if(!pCommand->m_Grid.m_Words.empty())
 	{
@@ -1605,11 +1608,11 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::S
 		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
 	}
 
-	if(pCommand->m_pOutlines)
+	if(pCommand->HasOutlines() || pCommand->m_OutlineCount)
 	{
 		static_assert(sizeof(TCommand::SOutline) == 8 * sizeof(float));
 		auto *pProgram = m_pTextOutlineProgram;
-		if(!pProgram || !pCommand->m_OutlineCount || pCommand->m_OutlineCount > TCommand::MAX_OUTLINES)
+		if(!pProgram || !pCommand->ValidOutlines())
 			return;
 
 		UseProgram(pProgram);
@@ -1629,7 +1632,16 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::S
 			pProgram->SetUniform(pProgram->m_LocTextureSize, static_cast<float>(pCommand->m_TextureSize));
 			pProgram->m_LastTextureSize = pCommand->m_TextureSize;
 		}
-		pProgram->SetUniformVec4(m_LocTextOutlines, static_cast<int>(pCommand->m_OutlineCount * 2), &pCommand->m_pOutlines[0].m_Transform.x);
+		const bool Grouped = pCommand->m_pOutlineGroups != nullptr;
+		if(m_LastGroupedOutlines != Grouped)
+		{
+			pProgram->SetUniform(m_LocGroupedOutlines, static_cast<int>(Grouped));
+			m_LastGroupedOutlines = Grouped;
+		}
+		if(Grouped)
+			pProgram->SetUniformVec4(m_LocTextOutlines, static_cast<int>(pCommand->m_OutlineCount / 4 * 5), &pCommand->m_pOutlineGroups[0].m_aTransforms[0].x);
+		else
+			pProgram->SetUniformVec4(m_LocTextOutlines, static_cast<int>(pCommand->m_OutlineCount * 2), &pCommand->m_pOutlines[0].m_Transform.x);
 		glDrawElementsInstanced(GL_TRIANGLES, pCommand->m_DrawNum, GL_UNSIGNED_INT, nullptr, pCommand->m_OutlineCount);
 		if(!pCommand->m_BodyAfterOutlines)
 			return;
