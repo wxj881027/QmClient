@@ -362,6 +362,156 @@ TEST(SnapshotDelta, RepeatedKeysKeepFirstOriginalAndLastDifference)
 	EXPECT_EQ(Delta.GetDataRate(1), 25u);
 }
 
+TEST(SnapshotDelta, RepeatedUpdatesUseTheFirstOriginalAndFirstOutputSlot)
+{
+	CSnapshotBuilder Builder;
+	Builder.Init();
+	const int First = 100, Second = 900, Removed = 30, Other = 300, FullKey = 11;
+	ASSERT_TRUE(Builder.NewItem(1, 7, &First, sizeof(First)));
+	ASSERT_TRUE(Builder.NewItem(1, 7, &Second, sizeof(Second)));
+	ASSERT_TRUE(Builder.NewItem(1, 3, &Removed, sizeof(Removed)));
+	ASSERT_TRUE(Builder.NewItem(1, 3, &Other, sizeof(Other)));
+	ASSERT_TRUE(Builder.NewItem(0xffff, 0xffff, &FullKey, sizeof(FullKey)));
+	CSnapshotBuffer From;
+	ASSERT_GT(Builder.Finish(&From), 0);
+
+	// 1 号类型使用固定长度。删除的键仍以旧首项为基准，新键的后一次写入直接覆盖。
+	const int aDelta[] = {
+		1, 10, 0, (1 << 16) | 3,
+		1, 7, 1,
+		1, 3, 2,
+		1, 9, 400,
+		0xffff, 0xffff, 1, 1,
+		1, 7, 3,
+		1, 3, 0,
+		1, 9, 500,
+		0xffff, 0xffff, 1, 0,
+		0, 0, 0,
+		0, 0, 0};
+	CSnapshotDelta Delta;
+	Delta.SetStaticsize(1, sizeof(int));
+	CSnapshotBuffer Output;
+	const int Size = Delta.UnpackDelta(From.AsSnapshot(), &Output, aDelta, sizeof(aDelta));
+	ASSERT_GT(Size, 0);
+	ASSERT_TRUE(Output.AsSnapshot()->IsValid(Size));
+
+	Builder.Init();
+	const int Updated = 103, Added = 500;
+	ASSERT_TRUE(Builder.NewItem(1, 7, &Updated, sizeof(Updated)));
+	ASSERT_TRUE(Builder.NewItem(1, 7, &Second, sizeof(Second)));
+	ASSERT_TRUE(Builder.NewItem(0xffff, 0xffff, &FullKey, sizeof(FullKey)));
+	ASSERT_TRUE(Builder.NewItem(1, 3, &Removed, sizeof(Removed)));
+	ASSERT_TRUE(Builder.NewItem(1, 9, &Added, sizeof(Added)));
+	ASSERT_NE(Builder.NewItemRaw(0, 0, 0), nullptr);
+	CSnapshotBuffer Expected;
+	ASSERT_EQ(Builder.Finish(&Expected), Size);
+	EXPECT_EQ(mem_comp(Output.m_aData, Expected.m_aData, Size), 0);
+	EXPECT_EQ(Delta.GetDataUpdates(1), 6u);
+	// 三个单字节差值、两次完整整数写入和一个零差值。
+	EXPECT_EQ(Delta.GetDataRate(1), 3u * 8 + 2u * 32 + 1u);
+	EXPECT_EQ(Delta.GetDataUpdates(0xffff), 2u);
+	EXPECT_EQ(Delta.GetDataRate(0xffff), 8u + 1u);
+	EXPECT_EQ(Delta.GetDataUpdates(0), 2u);
+	EXPECT_EQ(Delta.GetDataRate(0), 0u);
+}
+
+TEST(SnapshotDelta, EmptySourceReusesOneFullWidthKeyAcrossBatchSizes)
+{
+	CSnapshotBuffer Output;
+	for(const int Count : {0, 1, 7, 8, 32})
+	{
+		SCOPED_TRACE(Count);
+		std::vector<int> vDelta = {0, Count, 0};
+		for(int i = 1; i <= Count; ++i)
+			vDelta.insert(vDelta.end(), {0xffff, 0xffff, 1, i});
+		CSnapshotDelta Delta;
+		const int Size = Delta.UnpackDelta(CSnapshot::EmptySnapshot(), &Output, vDelta.data(), (int)(vDelta.size() * sizeof(int)));
+		ASSERT_GT(Size, 0);
+		ASSERT_TRUE(Output.AsSnapshot()->IsValid(Size));
+		ASSERT_EQ(Output.AsSnapshot()->NumItems(), Count ? 1 : 0);
+		if(Count)
+		{
+			ASSERT_EQ(Output.AsSnapshot()->GetItemSize(0), (int)sizeof(int));
+			const auto *pItem = Output.AsSnapshot()->GetItem(0);
+			EXPECT_EQ(pItem->Key(), -1);
+			EXPECT_EQ(pItem->Data()[0], Count);
+		}
+		EXPECT_EQ(Delta.GetDataUpdates(0xffff), (unsigned)Count);
+		EXPECT_EQ(Delta.GetDataRate(0xffff), Count * 32u);
+	}
+}
+
+TEST(SnapshotDelta, FullTableAcceptsRepeatedKeyButRejectsNewEntry)
+{
+	CSnapshotBuilder Builder;
+	Builder.Init();
+	std::vector<int> vDelta = {0, CSnapshot::MAX_ITEMS + 1, 0};
+	// 类型和编号的低位相同，仍需区分完整键。
+	for(int i = 0; i < CSnapshot::MAX_ITEMS; ++i)
+	{
+		const int Type = 65 + i / 32 * 1024;
+		const int Id = 17 + i % 32 * 1024;
+		const int Value = 100 + i;
+		ASSERT_TRUE(Builder.NewItem(Type, Id, &Value, sizeof(Value)));
+		vDelta.insert(vDelta.end(), {Type, Id, 1, 1});
+	}
+	CSnapshotBuffer From, Output;
+	const int Size = Builder.Finish(&From);
+	ASSERT_GT(Size, 0);
+	vDelta.insert(vDelta.end(), {65, 17, 1, 2});
+	const CSnapshot *apSources[] = {CSnapshot::EmptySnapshot(), From.AsSnapshot()};
+	for(const auto *pSource : apSources)
+	{
+		CSnapshotDelta Delta;
+		ASSERT_EQ(Delta.UnpackDelta(pSource, &Output, vDelta.data(), (int)(vDelta.size() * sizeof(int))), Size);
+		ASSERT_TRUE(Output.AsSnapshot()->IsValid(Size));
+		ASSERT_EQ(Output.AsSnapshot()->NumItems(), CSnapshot::MAX_ITEMS);
+		for(int i = 0; i < CSnapshot::MAX_ITEMS; ++i)
+		{
+			ASSERT_EQ(Output.AsSnapshot()->GetItemSize(i), (int)sizeof(int));
+			const auto *pItem = Output.AsSnapshot()->GetItem(i);
+			EXPECT_EQ(pItem->Key(), From.AsSnapshot()->GetItem(i)->Key());
+			const int Base = pSource->NumItems() ? 100 + i : 0;
+			EXPECT_EQ(pItem->Data()[0], Base + (i == 0 ? 2 : 1));
+		}
+	}
+	mem_copy(Output.m_aData, From.m_aData, Size);
+	++vDelta[1];
+	vDelta.insert(vDelta.end(), {65, 17 + 32 * 1024, 1, 7});
+	CSnapshotDelta Delta;
+	EXPECT_EQ(Delta.UnpackDelta(From.AsSnapshot(), &Output, vDelta.data(), (int)(vDelta.size() * sizeof(int))), -302);
+	EXPECT_EQ(mem_comp(Output.m_aData, From.m_aData, Size), 0);
+	EXPECT_EQ(Delta.GetDataUpdates(65), 33u);
+}
+
+TEST(SnapshotDelta, SizeErrorsPreserveOutputAndCountOnlyCompletedUpdates)
+{
+	CSnapshotBuilder Builder;
+	Builder.Init();
+	const int Value = 10;
+	ASSERT_TRUE(Builder.NewItem(2, 5, &Value, sizeof(Value)));
+	CSnapshotBuffer From, Output;
+	const int Size = Builder.Finish(&From);
+	ASSERT_GT(Size, 0);
+	for(const int Deleted : {0, 1})
+	{
+		std::vector<int> vDelta = {Deleted, 8, 0};
+		if(Deleted)
+			vDelta.push_back((2 << 16) | 5);
+		for(int i = 0; i < 7; ++i)
+			vDelta.insert(vDelta.end(), {5, 9, 1, i});
+		vDelta.insert(vDelta.end(), {2, 5, 2, 1, 2});
+		CSnapshotDelta Delta;
+		mem_copy(Output.m_aData, From.m_aData, Size);
+		EXPECT_EQ(Delta.UnpackDelta(From.AsSnapshot(), &Output, vDelta.data(), (int)(vDelta.size() * sizeof(int))), Deleted ? -207 : -206);
+		EXPECT_EQ(mem_comp(Output.m_aData, From.m_aData, Size), 0);
+		EXPECT_EQ(Delta.GetDataUpdates(5), 7u);
+		EXPECT_EQ(Delta.GetDataRate(5), 7u * 32);
+		EXPECT_EQ(Delta.GetDataUpdates(2), 0u);
+		EXPECT_EQ(Delta.GetDataRate(2), 0u);
+	}
+}
+
 TEST(SnapshotDelta, DifferenceStatisticsMatchWireEncodingAtByteBoundaries)
 {
 	const int aValues[] = {
