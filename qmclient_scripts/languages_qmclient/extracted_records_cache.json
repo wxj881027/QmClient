@@ -733,14 +733,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2418
+      "line": 2422
     },
     {
       "key": "%s wins!",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2430
+      "line": 2434
     },
     {
       "key": "%s · Up to date",
@@ -2392,28 +2392,28 @@
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 358
+      "line": 380
     },
     {
       "key": "Add a community to the exclusion filter",
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 360
+      "line": 382
     },
     {
       "key": "Add a country to the allowed filter list for a specific community (kept visible while its country filter is active)",
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 364
+      "line": 386
     },
     {
       "key": "Add a country to the exclusion filter for a specific community (ISO 3166-1 numeric)",
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 362
+      "line": 384
     },
     {
       "key": "Add a dummy queue preset",
@@ -2497,7 +2497,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9353
+      "line": 9365
     },
     {
       "key": "Add a skin as a favorite",
@@ -2553,7 +2553,7 @@
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 366
+      "line": 388
     },
     {
       "key": "Add a voting option",
@@ -2658,7 +2658,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9350
+      "line": 9362
     },
     {
       "key": "Add Entry",
@@ -2679,7 +2679,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2733
+      "line": 2737
     },
     {
       "key": "Add front layer",
@@ -2770,7 +2770,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5630
+      "line": 5609
     },
     {
       "key": "Add options below",
@@ -2924,7 +2924,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5656
+      "line": 5635
     },
     {
       "key": "Add to queue",
@@ -3288,7 +3288,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7267
+      "line": 6938
     },
     {
       "key": "Aim",
@@ -3358,28 +3358,28 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9332
+      "line": 9344
     },
     {
       "key": "Alias of poses_open",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9331
+      "line": 9343
     },
     {
       "key": "Alias of poses_render",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9326
+      "line": 9338
     },
     {
       "key": "Alias of poses_video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9337
+      "line": 9349
     },
     {
       "key": "Align",
@@ -3421,7 +3421,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6100
+      "line": 5771
     },
     {
       "key": "All",
@@ -4296,7 +4296,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6065
+      "line": 5736
     },
     {
       "key": "Angry",
@@ -5374,14 +5374,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9345
+      "line": 9357
     },
     {
       "key": "Authenticate to rcon with a username",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9346
+      "line": 9358
     },
     {
       "key": "Authentication",
@@ -5514,14 +5514,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 304
+      "line": 300
     },
     {
       "key": "AUTO",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "Spectating Camera Mode Icon",
-      "line": 6368
+      "line": 6039
     },
     {
       "key": "Auto",
@@ -5535,7 +5535,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1981
+      "line": 1985
     },
     {
       "key": "Auto /r when both tees are frozen for over 100 ticks",
@@ -6557,7 +6557,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7543
+      "line": 7214
     },
     {
       "key": "Available rescue modes: auto, manual",
@@ -7383,7 +7383,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7268
+      "line": 6939
     },
     {
       "key": "Below is a report of the invalid map settings found when loading the map. Please fix them before proceeding further.",
@@ -7397,7 +7397,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9361
+      "line": 9373
     },
     {
       "key": "Best",
@@ -8083,14 +8083,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2462
+      "line": 2466
     },
     {
       "key": "Blue team wins!",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2426
+      "line": 2430
     },
     {
       "key": "BLUE TELEPORT: After falling into this tile, tees appear on TO with the same number. Speed and hook are kept.",
@@ -10225,7 +10225,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5582
+      "line": 5561
     },
     {
       "key": "Chat",
@@ -11674,7 +11674,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/nameplates.cpp",
       "context": "",
-      "line": 2167
+      "line": 2158
     },
     {
       "key": "Clan name size on nameplate",
@@ -12234,7 +12234,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 7043
+      "line": 7045
     },
     {
       "key": "Client update rate",
@@ -12395,7 +12395,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5345
+      "line": 5324
     },
     {
       "key": "Close",
@@ -13914,7 +13914,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9306
+      "line": 9318
     },
     {
       "key": "Connect dummy automatically for solo split mode",
@@ -13928,7 +13928,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1735
+      "line": 1729
     },
     {
       "key": "Connect to server first to establish voice network link",
@@ -13949,7 +13949,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9314
+      "line": 9326
     },
     {
       "key": "Connected",
@@ -14082,7 +14082,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 2813
+      "line": 2501
     },
     {
       "key": "Connection Quality",
@@ -14936,7 +14936,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5625
+      "line": 5604
     },
     {
       "key": "Copy a .qmconfig file into the package folder, then refresh.",
@@ -14999,7 +14999,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5664
+      "line": 5643
     },
     {
       "key": "Copy name",
@@ -15020,7 +15020,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2759
+      "line": 2763
     },
     {
       "key": "Copy name option color",
@@ -15069,7 +15069,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2780
+      "line": 2784
     },
     {
       "key": "Copy skin from dummy",
@@ -15090,7 +15090,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2791
+      "line": 2795
     },
     {
       "key": "Copy skin option color",
@@ -16098,21 +16098,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2337
+      "line": 2341
     },
     {
       "key": "Current: Score",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2345
-    },
-    {
-      "key": "Current: Time",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/scoreboard.cpp",
-      "context": "",
-      "line": 2341
+      "line": 2349
     },
     {
       "key": "Current: Time",
@@ -16120,6 +16113,13 @@
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
       "line": 2345
+    },
+    {
+      "key": "Current: Time",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/scoreboard.cpp",
+      "context": "",
+      "line": 2349
     },
     {
       "key": "Cursor",
@@ -16371,7 +16371,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5773
+      "line": 5444
+    },
+    {
+      "key": "Custom (draft)",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/skins.cpp",
+      "context": "",
+      "line": 4230
     },
     {
       "key": "Custom (draft)",
@@ -16379,13 +16386,6 @@
       "source": "src/game/client/components/skins.cpp",
       "context": "",
       "line": 4232
-    },
-    {
-      "key": "Custom (draft)",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/skins.cpp",
-      "context": "",
-      "line": 4234
     },
     {
       "key": "Custom API key",
@@ -19304,7 +19304,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5769
+      "line": 5440
     },
     {
       "key": "DF",
@@ -19696,14 +19696,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9307
+      "line": 9319
     },
     {
       "key": "Disconnect from the server",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9315
+      "line": 9327
     },
     {
       "key": "Disconnected",
@@ -20914,7 +20914,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2436
+      "line": 2440
     },
     {
       "key": "Drawing tool: Drag a rectangle to fill it with the current tile. An empty brush erases to air.",
@@ -21131,7 +21131,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7070
+      "line": 6741
     },
     {
       "key": "Dual Kawase",
@@ -21355,7 +21355,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5783
+      "line": 5454
     },
     {
       "key": "Dummy copy",
@@ -21383,7 +21383,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5791
+      "line": 5462
     },
     {
       "key": "Dummy country (ISO 3166-1 numeric)",
@@ -21600,14 +21600,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1721
+      "line": 1715
     },
     {
       "key": "Dummy mini view rendering unavailable",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1909
+      "line": 1903
     },
     {
       "key": "Dummy mini view size (percent)",
@@ -22986,7 +22986,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5345
+      "line": 5324
     },
     {
       "key": "Emoticons",
@@ -23847,7 +23847,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/tclient/mod.cpp",
       "context": "",
-      "line": 133
+      "line": 129
     },
     {
       "key": "Enable moving entity prediction or display moving tiles in the entities layer. Enable automatic login to enter separate main and dummy passwords. The Axiom website provides account registration and password recovery.",
@@ -25345,7 +25345,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8381
+      "line": 8393
     },
     {
       "key": "Error playing demo",
@@ -27319,21 +27319,21 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8552
+      "line": 8564
     },
     {
       "key": "Failed to save demo",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8569
+      "line": 8581
     },
     {
       "key": "Failed to save demo",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 10426
+      "line": 10438
     },
     {
       "key": "Failed to save demo",
@@ -27361,7 +27361,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/race_demo.cpp",
       "context": "",
-      "line": 235
+      "line": 230
     },
     {
       "key": "Failed to save highlight",
@@ -27403,42 +27403,35 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/graphics_threaded.cpp",
       "context": "",
-      "line": 6156
+      "line": 6217
     },
     {
       "key": "Failed to save screenshot",
       "category": "localize_or_localizable",
       "source": "src/engine/client/graphics_threaded.cpp",
       "context": "",
-      "line": 6185
+      "line": 6246
     },
     {
       "key": "Failed to save screenshot",
       "category": "localize_or_localizable",
       "source": "src/engine/client/graphics_threaded.cpp",
       "context": "",
-      "line": 6188
+      "line": 6249
     },
     {
       "key": "Failed to save video",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8394
+      "line": 8406
     },
     {
       "key": "Failed to save video",
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8403
-    },
-    {
-      "key": "Failed to save video",
-      "category": "localize_or_localizable",
-      "source": "src/engine/client/client.cpp",
-      "context": "",
-      "line": 8468
+      "line": 8415
     },
     {
       "key": "Failed to save video",
@@ -27446,6 +27439,13 @@
       "source": "src/engine/client/client.cpp",
       "context": "",
       "line": 8480
+    },
+    {
+      "key": "Failed to save video",
+      "category": "localize_or_localizable",
+      "source": "src/engine/client/client.cpp",
+      "context": "",
+      "line": 8492
     },
     {
       "key": "Failed to save video. See local console for details.",
@@ -27627,7 +27627,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7543
+      "line": 7214
     },
     {
       "key": "Fast practice",
@@ -29062,21 +29062,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "Spectating",
-      "line": 6360
+      "line": 6031
     },
     {
       "key": "Following %s",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "Spectating",
-      "line": 6346
+      "line": 6017
     },
     {
       "key": "Following %s",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "Spectating",
-      "line": 6362
+      "line": 6033
     },
     {
       "key": "Following %s across servers",
@@ -29468,14 +29468,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6341
+      "line": 6012
     },
     {
       "key": "Free-View",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6366
+      "line": 6037
     },
     {
       "key": "Free-View",
@@ -30413,14 +30413,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2490
+      "line": 2494
     },
     {
       "key": "Game paused",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1320
+      "line": 1314
     },
     {
       "key": "Game sound volume",
@@ -31722,7 +31722,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1862
+      "line": 1856
     },
     {
       "key": "Graphics card",
@@ -32205,7 +32205,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5776
+      "line": 5447
     },
     {
       "key": "Hammering another player copies their corresponding skin",
@@ -32310,7 +32310,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5771
+      "line": 5442
     },
     {
       "key": "HDF",
@@ -33528,7 +33528,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/ui.cpp",
       "context": "",
-      "line": 3719
+      "line": 3739
     },
     {
       "key": "Hold shift to keep alignment on one axis.",
@@ -34032,7 +34032,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6116
+      "line": 5787
     },
     {
       "key": "Hookthrough",
@@ -34144,7 +34144,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/ui.cpp",
       "context": "",
-      "line": 1411
+      "line": 1431
     },
     {
       "key": "How far a wheel or drag can push past an end, in UI pixels; 0 disables",
@@ -34382,7 +34382,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1731
+      "line": 1725
     },
     {
       "key": "HUD notification bar",
@@ -37315,28 +37315,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5755
+      "line": 5426
     },
     {
       "key": "Key Sticking: Off",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5759
+      "line": 5430
     },
     {
       "key": "Key Sticking: On",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5757
+      "line": 5428
     },
     {
       "key": "Key Sticking: Reset Self",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5761
+      "line": 5432
     },
     {
       "key": "Keyboard size",
@@ -38288,7 +38288,7 @@
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 368
+      "line": 390
     },
     {
       "key": "Leaks your IP address to this server by pinging it, also acquiring the latency in the process",
@@ -38421,7 +38421,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9319
+      "line": 9331
     },
     {
       "key": "Leave the path empty to auto-detect; fill it in only when the status says \"Steam not found\".",
@@ -38435,7 +38435,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9329
+      "line": 9341
     },
     {
       "key": "Leaving collaboration room...",
@@ -39030,7 +39030,7 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 274
+      "line": 282
     },
     {
       "key": "List connected players with optional case-insensitive substring matching filter",
@@ -39730,7 +39730,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/race_demo.cpp",
       "context": "",
-      "line": 257
+      "line": 252
     },
     {
       "key": "Loading screenshot files",
@@ -39744,7 +39744,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 8250
+      "line": 8246
     },
     {
       "key": "Loading sound files",
@@ -40269,7 +40269,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7513
+      "line": 7184
     },
     {
       "key": "Lyrics",
@@ -40325,14 +40325,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7513
+      "line": 7184
     },
     {
       "key": "Lyrics translation",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7514
+      "line": 7185
     },
     {
       "key": "M",
@@ -40647,14 +40647,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 302
+      "line": 298
     },
     {
       "key": "Manual",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1979
+      "line": 1983
     },
     {
       "key": "Manual concurrency: %d",
@@ -41158,14 +41158,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6129
+      "line": 5800
     },
     {
       "key": "Map Progress: --",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6131
+      "line": 5802
     },
     {
       "key": "Map replays",
@@ -41410,7 +41410,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9355
+      "line": 9367
     },
     {
       "key": "Mark the end of a cut (right click to reset)",
@@ -41424,7 +41424,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9356
+      "line": 9368
     },
     {
       "key": "Mark the freeze check at the center and the four death checks around each Tee",
@@ -42019,7 +42019,7 @@
       "category": "register_help",
       "source": "src/engine/client/text.cpp",
       "context": "",
-      "line": 4444
+      "line": 4512
     },
     {
       "key": "Medium",
@@ -42404,7 +42404,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9313
+      "line": 9325
     },
     {
       "key": "Minimum",
@@ -42852,7 +42852,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7101
+      "line": 6772
     },
     {
       "key": "Morning star",
@@ -43293,14 +43293,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6339
+      "line": 6010
     },
     {
       "key": "Multi-View",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6351
+      "line": 6022
     },
     {
       "key": "Multi-View",
@@ -43356,7 +43356,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2741
+      "line": 2745
     },
     {
       "key": "Mute death/respawn sound in Zen Mode",
@@ -43391,7 +43391,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2750
+      "line": 2754
     },
     {
       "key": "Mute flag sounds",
@@ -43496,7 +43496,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5651
+      "line": 5630
     },
     {
       "key": "Mute player status sounds",
@@ -45316,7 +45316,7 @@
       "category": "localize_or_localizable",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 8325
+      "line": 8337
     },
     {
       "key": "No director players available",
@@ -46387,7 +46387,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5767
+      "line": 5438
     },
     {
       "key": "Normal Color",
@@ -47129,14 +47129,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5782
+      "line": 5453
     },
     {
       "key": "Off",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5789
+      "line": 5460
     },
     {
       "key": "Off",
@@ -47381,14 +47381,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5782
+      "line": 5453
     },
     {
       "key": "On",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5789
+      "line": 5460
     },
     {
       "key": "On",
@@ -49936,14 +49936,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7464
+      "line": 7135
     },
     {
       "key": "Personal best:",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7479
+      "line": 7150
     },
     {
       "key": "Personal greeting",
@@ -50090,7 +50090,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5775
+      "line": 5446
     },
     {
       "key": "Phrase",
@@ -50405,7 +50405,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9322
+      "line": 9334
     },
     {
       "key": "Pipette",
@@ -50643,7 +50643,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9347
+      "line": 9359
     },
     {
       "key": "Play background music",
@@ -50769,7 +50769,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9357
+      "line": 9369
     },
     {
       "key": "Playback options",
@@ -51490,7 +51490,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/nameplates.cpp",
       "context": "",
-      "line": 2152
+      "line": 2143
     },
     {
       "key": "Player: %s",
@@ -51574,7 +51574,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2382
+      "line": 2386
     },
     {
       "key": "Players are just kicked and not banned if they get voted off",
@@ -51763,14 +51763,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2276
+      "line": 2280
     },
     {
       "key": "Playtime query failed. Retrying shortly.",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1753
+      "line": 1757
     },
     {
       "key": "Please add a valid cut first",
@@ -51784,7 +51784,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 2829
+      "line": 2517
     },
     {
       "key": "Please enable finished indicator first",
@@ -51910,7 +51910,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2280
+      "line": 2284
     },
     {
       "key": "Points lookup failed",
@@ -52302,7 +52302,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 5990
+      "line": 5661
     },
     {
       "key": "Practice",
@@ -52757,7 +52757,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/skins.cpp",
       "context": "",
-      "line": 4089
+      "line": 4087
     },
     {
       "key": "Preset bar",
@@ -52897,7 +52897,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 7041
+      "line": 7043
     },
     {
       "key": "Pressed hammer icon color",
@@ -54451,7 +54451,7 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 273
+      "line": 281
     },
     {
       "key": "Puts you and your dummy in two separate teams so each can run a solo map, with keys to enter and leave.",
@@ -54941,7 +54941,7 @@
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 371
+      "line": 393
     },
     {
       "key": "Query map info for %s",
@@ -55004,7 +55004,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1753
+      "line": 1757
     },
     {
       "key": "Querying points for %s...",
@@ -55165,14 +55165,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9310
+      "line": 9322
     },
     {
       "key": "Quit the client",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9311
+      "line": 9323
     },
     {
       "key": "Quitting. Please wait…",
@@ -55214,7 +55214,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 303
+      "line": 299
     },
     {
       "key": "Race",
@@ -55235,7 +55235,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1980
+      "line": 1984
     },
     {
       "key": "Race",
@@ -56250,7 +56250,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9333
+      "line": 9345
     },
     {
       "key": "Receive Rate",
@@ -56348,7 +56348,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9320
+      "line": 9332
     },
     {
       "key": "Recognition: one key runs an exec cfg together with +bindwheel.\\nThe cfg is read only; add_bindwheel / bindwheel lines are imported.",
@@ -56390,7 +56390,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9336
+      "line": 9348
     },
     {
       "key": "Record chat replays.",
@@ -56516,14 +56516,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2461
+      "line": 2465
     },
     {
       "key": "Red team wins!",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2414
+      "line": 2418
     },
     {
       "key": "RED TELEPORT: After falling into this tile, tees appear on TO with the same number. Speed and hooks are reset.",
@@ -56796,7 +56796,7 @@
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 375
+      "line": 397
     },
     {
       "key": "Refresh the demo list",
@@ -57230,28 +57230,28 @@
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 361
+      "line": 383
     },
     {
       "key": "Remove a community from the favorites",
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 359
+      "line": 381
     },
     {
       "key": "Remove a country from the allowed filter list for a specific community",
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 365
+      "line": 387
     },
     {
       "key": "Remove a country from the exclusion filter for a specific community (ISO 3166-1 numeric)",
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 363
+      "line": 385
     },
     {
       "key": "Remove a foe",
@@ -57300,7 +57300,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9354
+      "line": 9366
     },
     {
       "key": "Remove a skin from the favorites",
@@ -57314,7 +57314,7 @@
       "category": "register_help",
       "source": "src/engine/client/serverbrowser.cpp",
       "context": "",
-      "line": 367
+      "line": 389
     },
     {
       "key": "remove a voting option",
@@ -57363,7 +57363,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2733
+      "line": 2737
     },
     {
       "key": "Remove from favorites",
@@ -57832,7 +57832,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9324
+      "line": 9336
     },
     {
       "key": "Render all custom colored feet as white feet skin",
@@ -58294,14 +58294,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 305
+      "line": 301
     },
     {
       "key": "Replay",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1982
+      "line": 1986
     },
     {
       "key": "Replay (.demo)",
@@ -58406,7 +58406,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5635
+      "line": 5614
     },
     {
       "key": "Reply to messages from muted players",
@@ -58518,7 +58518,7 @@
       "category": "register_help",
       "source": "src/engine/client/text.cpp",
       "context": "",
-      "line": 4443
+      "line": 4511
     },
     {
       "key": "Rescue",
@@ -58588,7 +58588,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6107
+      "line": 5778
     },
     {
       "key": "Rescue: auto mode teleports out of freeze; manual mode records a rescue point on landing and teleports when frozen",
@@ -58791,7 +58791,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9308
+      "line": 9320
     },
     {
       "key": "Reset filter",
@@ -59057,7 +59057,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9312
+      "line": 9324
     },
     {
       "key": "Restart to update automatically",
@@ -59526,14 +59526,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5345
+      "line": 5324
     },
     {
       "key": "Right-click to enable auto-translate",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5346
+      "line": 5325
     },
     {
       "key": "Ring",
@@ -60198,7 +60198,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9360
+      "line": 9372
     },
     {
       "key": "Save all changes before switching selected button?",
@@ -60359,14 +60359,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 2885
+      "line": 2864
     },
     {
       "key": "Save details hidden",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 3475
+      "line": 3454
     },
     {
       "key": "Save details hidden",
@@ -60401,7 +60401,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 8627
+      "line": 8623
     },
     {
       "key": "Save file with the specified name.",
@@ -60821,7 +60821,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 8564
+      "line": 8560
     },
     {
       "key": "Saving…",
@@ -60926,13 +60926,6 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2265
-    },
-    {
-      "key": "Score",
-      "category": "localize_or_localizable",
-      "source": "src/game/client/components/scoreboard.cpp",
-      "context": "",
       "line": 2269
     },
     {
@@ -60940,7 +60933,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2341
+      "line": 2273
+    },
+    {
+      "key": "Score",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/components/scoreboard.cpp",
+      "context": "",
+      "line": 2345
     },
     {
       "key": "Score earned",
@@ -61367,14 +61367,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2498
+      "line": 2502
     },
     {
       "key": "Scroll mode: On",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2498
+      "line": 2502
     },
     {
       "key": "Scroll step",
@@ -62361,21 +62361,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 7124
+      "line": 7126
     },
     {
       "key": "Self-kill protection enabled",
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 7124
+      "line": 7126
     },
     {
       "key": "Self-kill protection enabled automatically",
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 7195
+      "line": 7197
     },
     {
       "key": "Self-kill protection mode (0 = locked, 1 = repeated presses)",
@@ -62389,14 +62389,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "Self-kill protection",
-      "line": 7109
+      "line": 7111
     },
     {
       "key": "Self-kill protection: on",
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "Self-kill protection",
-      "line": 7109
+      "line": 7111
     },
     {
       "key": "Send & Receive",
@@ -62501,7 +62501,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9344
+      "line": 9356
     },
     {
       "key": "Send the ready message to the team channel.",
@@ -62753,7 +62753,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7445
+      "line": 7116
     },
     {
       "key": "Server browser content column order (comma separated ids: community,name,map,difficulty,gametype,friends,players,qm,ping; empty = default)",
@@ -63145,7 +63145,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9358
+      "line": 9370
     },
     {
       "key": "Set ddrace team for a player",
@@ -63208,7 +63208,7 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 280
+      "line": 288
     },
     {
       "key": "Set practice respawn point",
@@ -63271,14 +63271,14 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 275
+      "line": 283
     },
     {
       "key": "Set voice output device",
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 276
+      "line": 284
     },
     {
       "key": "Set whether a friend is pinned",
@@ -64125,7 +64125,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9328
+      "line": 9340
     },
     {
       "key": "Show a per-character wave on text titles locally",
@@ -66526,7 +66526,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9321
+      "line": 9333
     },
     {
       "key": "Show outlines",
@@ -66785,28 +66785,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2362
+      "line": 2366
     },
     {
       "key": "Show playtime",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2363
+      "line": 2367
     },
     {
       "key": "Show points",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2362
+      "line": 2366
     },
     {
       "key": "Show points",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2363
+      "line": 2367
     },
     {
       "key": "Show position and angle",
@@ -68332,21 +68332,21 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9317
+      "line": 9329
     },
     {
       "key": "Silently disconnect using all|dummy|reconnect|detach (default: all)",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9316
+      "line": 9328
     },
     {
       "key": "Silently reconnect using the same local port",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9318
+      "line": 9330
     },
     {
       "key": "Silky capsule",
@@ -68619,7 +68619,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2778
+      "line": 2782
     },
     {
       "key": "Skin could not be found.",
@@ -69032,7 +69032,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2775
+      "line": 2779
     },
     {
       "key": "Skins directory",
@@ -70271,7 +70271,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5645
+      "line": 5624
     },
     {
       "key": "Spectate",
@@ -70320,7 +70320,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2815
+      "line": 2819
     },
     {
       "key": "Spectate a player by Id",
@@ -70593,7 +70593,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 6029
+      "line": 5700
     },
     {
       "key": "SPEEDER: Causes weapons, SHIELD, SNOWFLAKE and SPINNING LASER to move quickly.",
@@ -71230,7 +71230,7 @@
       "category": "register_help",
       "source": "src/game/client/components/ghost.cpp",
       "context": "",
-      "line": 1399
+      "line": 1361
     },
     {
       "key": "Start playing",
@@ -71258,14 +71258,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9348
+      "line": 9360
     },
     {
       "key": "Start recording a video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9340
+      "line": 9352
     },
     {
       "key": "Start recording only on connect",
@@ -71804,14 +71804,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9349
+      "line": 9361
     },
     {
       "key": "Stop recording a video",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9341
+      "line": 9353
     },
     {
       "key": "Stop recording and save the practice line as a ghost group",
@@ -72154,7 +72154,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1337
+      "line": 1331
     },
     {
       "key": "Suggest emoji for Chinese words in chat. Press Tab to replace the word before the cursor.",
@@ -72189,7 +72189,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1608
+      "line": 1612
     },
     {
       "key": "SUPER JUMP OFF: You don't have unlimited air jumps.",
@@ -73008,7 +73008,7 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9323
+      "line": 9335
     },
     {
       "key": "Take over basic server info: join/leave messages, version/Git hash, official links, server rules",
@@ -73344,7 +73344,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 257
+      "line": 253
     },
     {
       "key": "Team %d",
@@ -73358,7 +73358,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1612
+      "line": 1616
     },
     {
       "key": "Team %d",
@@ -73372,7 +73372,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1610
+      "line": 1614
     },
     {
       "key": "Team 0",
@@ -73729,7 +73729,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 8568
+      "line": 8564
     },
     {
       "key": "Team save in progress. You'll be able to load with '/load %s' if save is successful or with '/load %s' if it fails",
@@ -73750,7 +73750,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 8574
+      "line": 8570
     },
     {
       "key": "Team saved",
@@ -73764,14 +73764,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 8584
+      "line": 8580
     },
     {
       "key": "Team saved",
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 8606
+      "line": 8602
     },
     {
       "key": "Team saved · /load %s",
@@ -73799,7 +73799,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 8617
+      "line": 8613
     },
     {
       "key": "Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' to continue",
@@ -73820,7 +73820,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/gameclient.cpp",
       "context": "",
-      "line": 8610
+      "line": 8606
     },
     {
       "key": "Team tee glow",
@@ -73918,7 +73918,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 7096
+      "line": 6767
     },
     {
       "key": "Teams",
@@ -76613,14 +76613,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2265
+      "line": 2269
     },
     {
       "key": "Time",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2269
+      "line": 2273
     },
     {
       "key": "Time (in s):",
@@ -77404,7 +77404,7 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 279
+      "line": 287
     },
     {
       "key": "Toggle or set the switch on or off for the specified time (or indefinitely by default)",
@@ -77971,7 +77971,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 1752
+      "line": 1756
     },
     {
       "key": "Total points",
@@ -78244,7 +78244,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 3515
+      "line": 3494
     },
     {
       "key": "Translated/original text size",
@@ -80463,14 +80463,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2741
+      "line": 2745
     },
     {
       "key": "Unmute emoticons",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/scoreboard.cpp",
       "context": "",
-      "line": 2750
+      "line": 2754
     },
     {
       "key": "Unmute player with client ID",
@@ -81226,14 +81226,14 @@
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 277
+      "line": 285
     },
     {
       "key": "Use default voice output device",
       "category": "register_help",
       "source": "src/game/client/components/qmclient/voice/voice_component.cpp",
       "context": "",
-      "line": 278
+      "line": 286
     },
     {
       "key": "Use emote",
@@ -81632,14 +81632,14 @@
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9352
+      "line": 9364
     },
     {
       "key": "Use this before `add_favorite` to group favorites. End with `end_favorite_group`",
       "category": "register_help",
       "source": "src/engine/client/client.cpp",
       "context": "",
-      "line": 9351
+      "line": 9363
     },
     {
       "key": "Use this folder",
@@ -82948,7 +82948,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1740
+      "line": 1734
     },
     {
       "key": "Waiting for song ID",
@@ -83144,14 +83144,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1619
+      "line": 1613
     },
     {
       "key": "Warmup",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/hud.cpp",
       "context": "",
-      "line": 1636
+      "line": 1630
     },
     {
       "key": "Warmup time before round (in seconds)",
@@ -83991,14 +83991,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5164
+      "line": 5143
     },
     {
       "key": "Whisper",
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5640
+      "line": 5619
     },
     {
       "key": "Whisper",
@@ -84040,7 +84040,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/components/chat.cpp",
       "context": "",
-      "line": 5239
+      "line": 5218
     },
     {
       "key": "Whisper the nearest unfrozen teammate in Gores",
