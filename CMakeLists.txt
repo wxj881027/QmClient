@@ -5097,7 +5097,8 @@ if(CLIENT)
       src/generated/client_data7.h
     )
     add_dependencies(qm-client-test-common generate_protocol generate_content_types)
-    target_link_libraries(qm-client-test-common PRIVATE game-client-common)
+    # TARGETS_OWN 统一追加链接参数时使用无关键字形式，同一目标须保持一致。
+    target_link_libraries(qm-client-test-common game-client-common)
     if(MSVC)
       target_compile_options(qm-client-test-common PRIVATE /bigobj)
     endif()
