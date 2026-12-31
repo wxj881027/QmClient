@@ -5833,6 +5833,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/controls_input_reset_test.cpp
     src/test/unit/client/qpi_input_test.cpp
     src/test/unit/client/qpi_prediction_test.cpp
+    src/test/unit/client/qpi_presentation_test.cpp
     src/test/unit/client/shot_interval_test.cpp
     src/test/unit/client/local_server_launch_test.cpp
     src/test/unit/client/android_jni_server_string_test.cpp

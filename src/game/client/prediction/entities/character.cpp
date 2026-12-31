@@ -629,7 +629,7 @@ CCharacter::SPreTickContact CCharacter::TickCore()
 	const auto Result = m_Core.Tick(true, !m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce, GameWorld()->CharacterIds(), GameWorld()->m_pCoreArea);
 	// 冻结期间可以一直按钩，真正读取准星的是解冻后首次出钩的这一拍。
 	if(Result.m_HookUsedAim)
-		GameWorld()->ObserveActionAim(GetCid(), m_Input);
+		GameWorld()->ObserveHookAim(GetCid(), m_Input);
 	// 核心按编号依次尝试更近的目标。只把本拍最终抓住的玩家加入预测交互组。
 	if((m_Core.m_TriggeredEvents & COREEVENT_HOOK_ATTACH_PLAYER) && m_Core.HookedPlayer() >= 0)
 		GameWorld()->ObserveInteraction(GetCid(), m_Core.HookedPlayer());

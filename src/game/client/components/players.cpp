@@ -590,6 +590,15 @@ float CPlayers::GetPlayerTargetAngle(
 {
 	if(GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId && GameClient()->PredictDummy())
 	{
+		if(g_Config.m_ClDummyHammer && in_range(ClientId, MAX_CLIENTS - 1))
+		{
+			const auto &Frame = GameClient()->Scene().Character(ClientId);
+			if(Frame.m_IsPredictedLocal && Frame.m_UsesQpi && Frame.m_Ahead)
+			{
+				if(const auto Aim = GameClient()->m_QpiFrame.HammerAim(ClientId, Frame.m_Cur))
+					return PlayerAim(ClientId).TargetAngle(*Aim);
+			}
+		}
 		const CNetObj_PlayerInput &Input = GameClient()->m_Controls.DummyInput(!g_Config.m_ClDummy, g_Config.m_ClDummyHammer);
 		return PlayerAim(ClientId).TargetAngle(vec2(Input.m_TargetX, Input.m_TargetY));
 	}

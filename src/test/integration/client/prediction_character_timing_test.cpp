@@ -785,11 +785,14 @@ TEST_F(PredictionTilePath, HeldHookReaimsTheFirstPlayablePreviewAfterThawButNotI
 		EXPECT_FALSE(Queue.ShouldReaim(Moved, Held, Held));
 		EXPECT_TRUE(Queue.ShouldReaim(Moved, Held, Held, Launch));
 		EXPECT_FALSE(Queue.ShouldReaim(Held, Held, Held, Launch));
+		EXPECT_TRUE(Frame.NeedsHookAim(S.m_World.GameTick(), 0, Held, Moved));
+		EXPECT_FALSE(Frame.NeedsHookAim(S.m_World.GameTick(), 0, Held, Held));
 		const SDummyInputRoute Copy{true, false, 0, 0, 0};
 		EXPECT_TRUE(Copy.NeedsReplay(Moved, Held, Held, Launch));
 
 		const bool Flight = Advance(Moved);
 		EXPECT_FALSE(Flight);
+		EXPECT_FALSE(Frame.NeedsHookAim(S.m_World.GameTick(), 0, Moved, Held));
 		EXPECT_FALSE(Queue.ShouldReaim(Moved, Held, Held, Flight));
 		EXPECT_FALSE(Copy.NeedsReplay(Moved, Held, Held, Flight));
 		EXPECT_EQ(S.m_pCharacter->Core()->m_HookDir, vec2(Sign, 0));
@@ -813,7 +816,9 @@ TEST_F(PredictionTilePath, HookTeleportUsesNewAimEvenWhenTheCoreClearsLaunchEven
 		Held.m_Hook = 1;
 		Held.m_TargetY = 1;
 		Held.m_PlayerFlags = SpecCam ? PLAYERFLAG_SPEC_CAM : PLAYERFLAG_PLAYING;
-		CCharacterInteractions Contacts;
+		const int Origin = S.m_World.GameTick();
+		CQpiFrame Frame;
+		auto &Contacts = Frame.Begin(Origin, 0);
 		CGameWorld::CInteractionScope Observe(S.m_World, &Contacts);
 		S.m_pCharacter->OnPredictedInput(&Held);
 		S.m_pCharacter->PreTick();
@@ -822,6 +827,11 @@ TEST_F(PredictionTilePath, HookTeleportUsesNewAimEvenWhenTheCoreClearsLaunchEven
 		if(!SpecCam)
 			EXPECT_EQ(S.m_pCharacter->Core()->m_HookDir, vec2(0, 1));
 		EXPECT_EQ(Contacts.UsedActionAim(0), !SpecCam);
+		Frame.Track(0, -1, -1, -1, -1, -1);
+		Frame.Publish(Origin, 0, false, [](int, auto &) {});
+		auto Sent = Held;
+		Sent.m_TargetY = -1;
+		EXPECT_EQ(Frame.NeedsHookAim(Origin + 1, 0, Sent, Held), !SpecCam);
 		Contacts.Reset();
 		++S.m_World.m_GameTick;
 		S.m_pCharacter->PreTick();

@@ -834,7 +834,8 @@ int CControls::SnapInput(int *pData, bool Force)
 		if(Precision && CanPreviewInput())
 		{
 			PrecisionTick = Tick;
-			Send |= m_InputOwner.NeedMotionSample(Slot, Tick, Output);
+			Send = Send || m_InputOwner.NeedMotionSample(Slot, Tick, Output) ||
+			       GameClient()->m_QpiFrame.NeedsHookAim(Tick, GameClient()->m_Snap.m_LocalClientId, m_InputOwner.Sampled(Slot), Output);
 		}
 
 		const auto &Spec = GameClient()->m_Snap.m_SpecInfo;

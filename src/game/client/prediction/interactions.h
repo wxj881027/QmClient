@@ -21,7 +21,8 @@ class CCharacterInteractions
 	std::array<TParent, MAX_CLIENTS> m_aParent{};
 	std::array<uint8_t, MAX_CLIENTS> m_aNext{};
 	bool m_HasLinks = false;
-	CClientIdSet m_ActionAim;
+	CClientIdSet m_WeaponAim;
+	CClientIdSet m_HookAim;
 
 	int Root(int Id) const
 	{
@@ -39,12 +40,19 @@ public:
 		else
 			m_HasLinks = false;
 		// 关联可以跨拍，准星依赖只属于本次模拟。出钩后的普通飞行和武器装填不再重瞄。
-		m_ActionAim.clear();
+		m_WeaponAim.clear();
+		m_HookAim.clear();
 	}
 
-	void ObserveActionAim(int Id) { m_ActionAim.insert(Id); }
-	void ForgetActionAim(int Id) { m_ActionAim.erase(Id); }
-	bool UsedActionAim(int Id) const { return m_ActionAim.contains(Id); }
+	void ObserveWeaponAim(int Id) { m_WeaponAim.insert(Id); }
+	void ObserveHookAim(int Id) { m_HookAim.insert(Id); }
+	void ForgetActionAim(int Id)
+	{
+		m_WeaponAim.erase(Id);
+		m_HookAim.erase(Id);
+	}
+	bool UsedHookAim(int Id) const { return m_HookAim.contains(Id); }
+	bool UsedActionAim(int Id) const { return UsedHookAim(Id) || m_WeaponAim.contains(Id); }
 
 	void Link(int A, int B)
 	{

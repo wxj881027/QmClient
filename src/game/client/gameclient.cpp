@@ -6063,7 +6063,10 @@ void CGameClient::OnPredict()
 		}
 		CCharacterInteractions *pContacts = nullptr;
 		if(CaptureQpi)
-			pContacts = &m_QpiFrame.Begin(FinalTickRegular, m_Snap.m_LocalClientId, Context.m_AntiPingPlayers ? QpiDummyId : -1);
+		{
+			const auto *pHammer = Context.m_QpiShots && m_InputPreview.m_PreviewHammer ? pDummyInputData : nullptr;
+			pContacts = &m_QpiFrame.Begin(FinalTickRegular, m_Snap.m_LocalClientId, Context.m_AntiPingPlayers ? QpiDummyId : -1, pHammer);
+		}
 		else if(ProbeTick)
 			pContacts = &m_QpiFrame.BeginRegular(Tick, m_Snap.m_LocalClientId);
 		CGameWorld::CInteractionScope InteractionScope(World, pContacts);

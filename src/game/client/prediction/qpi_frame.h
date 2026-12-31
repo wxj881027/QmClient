@@ -10,6 +10,7 @@
 #include <game/gamecore.h>
 
 #include <array>
+#include <optional>
 
 // 常规预测保留原来两帧。只额外保存下一个 tick 的紧凑渲染字段，切换插值区间无需再做物理模拟。
 class CQpiFrame
@@ -41,6 +42,8 @@ private:
 	CClientIdSet m_Linked;
 	CClientIdSet m_DisplayGroup;
 	int m_Partner = -1;
+	std::optional<vec2> m_HammerAim;
+	int m_HookAimOrigin = -1;
 	CQpiMotion m_Motion;
 	CQpiFlightMotion m_Flight;
 	int m_MotionTuneZone = -1;
@@ -89,17 +92,22 @@ private:
 	int m_Tick = -1;
 
 public:
-	void Invalidate() { m_Tick = -1; }
+	void Invalidate()
+	{
+		m_Tick = -1;
+		m_HookAimOrigin = -1;
+	}
 	void OnSnapshot()
 	{
-		// 同一拍被服务器修正后，只保留上一组玩家的显示过渡。常规接触由新世界重新采集。
-		Invalidate();
+		// 收到快照之后先提交输入，再重建预测。旧姿势不可展示，但上一拍已知的钩子瞄准需求仍适用于紧接着的提交。
+		m_Tick = -1;
 		m_RegularTick = -1;
 		m_RegularLocalId = -1;
 	}
 	void Reset()
 	{
 		OnSnapshot();
+		m_HookAimOrigin = -1;
 		m_PublishedTick = -1;
 		m_Partner = -1;
 		m_DisplayGroup.clear();
@@ -112,7 +120,10 @@ public:
 	void Forget(int Id)
 	{
 		if(Id == m_LocalId)
+		{
 			m_Motion.Reset();
+			m_HookAimOrigin = -1;
+		}
 		if(Id == m_Partner || Id == m_LocalId)
 			m_Flight.Reset();
 		m_Interactions.ForgetActionAim(Id);
@@ -132,6 +143,16 @@ public:
 		return (Sample.m_Hook || (Sample.m_Fire & 1)) && Ready(Tick, LocalId) && m_Interactions.UsedActionAim(Id);
 	}
 
+	// 解冻首钩与钩子传送会在按住期间重新读取目标。只为该拍补发真正变化的方向，
+	// 不重复同拍，不把单纯的武器重瞄变成额外的直接开火输入。
+	bool NeedsHookAim(int Tick, int LocalId, const CNetObj_PlayerInput &Sent, const CNetObj_PlayerInput &Output) const
+	{
+		return Tick > 0 && m_HookAimOrigin == Tick - 1 && LocalId >= 0 && LocalId == m_LocalId &&
+		       Sent.m_Hook && Output.m_Hook && !(Output.m_PlayerFlags & PLAYERFLAG_SPEC_CAM) &&
+		       !(Output.m_Fire & 1) && Sent.m_Fire == Output.m_Fire &&
+		       (Sent.m_TargetX != Output.m_TargetX || Sent.m_TargetY != Output.m_TargetY);
+	}
+
 	CCharacterInteractions &BeginRegular(int Tick, int LocalId)
 	{
 		m_RegularTick = Tick;
@@ -140,10 +161,26 @@ public:
 		return m_RegularInteractions;
 	}
 
-	CCharacterInteractions &Begin(int RegularTick = -1, int LocalId = -1, int PredictedPartner = -1)
+	// 挥锤按直接输入执行，角度不能从量化后的角色朝向反推。主控仍使用实时鼠标。
+	std::optional<vec2> HammerAim(int Id, const CNetObj_Character &Displayed) const
+	{
+		if(!m_HammerAim || m_Tick < 0 || Id != m_Partner || !m_Present.contains(Id) ||
+			Displayed.m_Weapon != WEAPON_HAMMER || Displayed.m_AttackTick != m_Tick ||
+			m_aCharacters[Id].m_Weapon != WEAPON_HAMMER || m_aCharacters[Id].m_AttackTick != m_Tick)
+			return std::nullopt;
+		return m_HammerAim;
+	}
+
+	CCharacterInteractions &Begin(int RegularTick = -1, int LocalId = -1, int PredictedPartner = -1, const CNetObj_PlayerInput *pHammer = nullptr)
 	{
 		Invalidate();
 		m_Partner = PredictedPartner;
+		m_HammerAim.reset();
+		if(pHammer && PredictedPartner >= 0 && (pHammer->m_Fire & 1) && pHammer->m_WantedWeapon == WEAPON_HAMMER + 1 && !(pHammer->m_PlayerFlags & PLAYERFLAG_SPEC_CAM))
+		{
+			// 与 OnDirectInput 的零向量处理一致。只存一名分身，不为每个远端玩家复制输入。
+			m_HammerAim = pHammer->m_TargetX || pHammer->m_TargetY ? vec2(pHammer->m_TargetX, pHammer->m_TargetY) : vec2(0, -1);
+		}
 		// 上一端点的锤醒、推挤可能只发生一次。同一拍重瞄时从常规接触关系重新开始，
 		// 不能丢掉真实接触，也不能继承刚被替换的预览钩点。
 		const bool ReuseRegular = RegularTick >= 0 && RegularTick == m_RegularTick && LocalId == m_RegularLocalId;
@@ -197,6 +234,7 @@ public:
 		m_Present.VisitSnapshot([&](int Id) { Read(Id, m_aCharacters[Id]); });
 		m_LocalId = LocalId;
 		m_Tick = Tick;
+		m_HookAimOrigin = m_Present.contains(LocalId) && m_Interactions.UsedHookAim(LocalId) ? Tick : -1;
 		if(m_Present.contains(m_Partner) && m_Present.contains(LocalId))
 			m_Flight.Publish(Tick, LocalId, m_Partner, Linked.contains(m_Partner), Flight);
 		else
