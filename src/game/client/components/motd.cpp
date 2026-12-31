@@ -29,12 +29,14 @@ CMotd::CMotd()
 {
 	m_aServerMotd[0] = '\0';
 	m_ServerMotdTime = 0;
+	SetRenderActive(false);
 	m_ServerMotdUpdateTime = 0;
 }
 
 void CMotd::Clear()
 {
 	m_ServerMotdTime = 0;
+	SetRenderActive(false);
 	m_TouchRect.reset();
 	TextRender()->DeleteTextContainer(m_TextContainerIndex);
 }
@@ -61,7 +63,10 @@ void CMotd::OnRender()
 		return;
 
 	if(!IsActive())
+	{
+		SetRenderActive(false);
 		return;
+	}
 
 	if(GameClient()->m_ImportantAlert.IsActive())
 	{
@@ -142,8 +147,8 @@ void CMotd::OnMessage(int MsgType, void *pRawMsg)
 				if(auto *pServerBrowserImpl = dynamic_cast<CServerBrowser *>(ServerBrowser()))
 					pServerBrowserImpl->RequestResort();
 			}
-			if(DifficultyCatalog.AxiomCacheDirty() && !DifficultyCatalog.SaveAxiomCache(Storage()))
-				log_warn("map_difficulty", "could not save Axiom map stars; current session data remains available");
+			if(DifficultyCatalog.AxiomCacheDirty())
+				DifficultyCatalog.RequestAxiomCacheWrite();
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -161,6 +166,7 @@ void CMotd::OnMessage(int MsgType, void *pRawMsg)
 			m_ServerMotdTime = m_ServerMotdUpdateTime + time_freq() * g_Config.m_ClMotdTime;
 		else
 			m_ServerMotdTime = 0;
+		SetRenderActive(m_ServerMotdTime != 0);
 		TextRender()->DeleteTextContainer(m_TextContainerIndex);
 	}
 }

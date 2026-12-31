@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace
@@ -219,4 +220,161 @@ TEST(ActiveBinds, MissingIdentityDoesNotInvokeStateCallback)
 		return false;
 	}));
 	EXPECT_FALSE(Binds.Erase(0));
+}
+
+TEST(ActiveBinds, NestedPressAndExceptionRestoreTheOuterActionOwner)
+{
+	CActiveBindStorage Binds;
+	EXPECT_EQ(Binds.Pressing(), nullptr);
+	ASSERT_TRUE(Binds.Press(KEY_X, KeyModifier::NONE, [&]() {
+		auto *pOuter = Binds.Pressing();
+		ASSERT_NE(pOuter, nullptr);
+		pOuter->Button(0, CGameplayBindRelease::EButton::HOOK, true);
+		EXPECT_THROW(Binds.Press(KEY_Y, KeyModifier::NONE, [&]() {
+			EXPECT_NE(Binds.Pressing(), pOuter);
+			throw std::runtime_error("cancel nested input");
+		}),
+			std::runtime_error);
+		EXPECT_EQ(Binds.Pressing(), pOuter);
+	}));
+	EXPECT_EQ(Binds.Pressing(), nullptr);
+	EXPECT_EQ(Keys(Binds), (std::vector<int>{KEY_X}));
+}
+
+TEST(ActiveBinds, ClosingOverlayKeepsOnlyTheReleaseAndCannotStartAnActionFromRepeat)
+{
+	CActiveBindStorage Binds;
+	// 在聊天框内开始的按键没有游戏绑定，关掉聊天后不能靠重复事件变成移动。
+	EXPECT_FALSE(Binds.CanRepeat(KEY_A));
+	ASSERT_TRUE(Binds.Press(KEY_X, KeyModifier::NONE, [&]() {
+		Binds.Pressing()->Button(0, CGameplayBindRelease::EButton::HOOK, true);
+	}));
+	ASSERT_TRUE(Binds.Press(KEY_Y, KeyModifier::NONE, []() {}));
+	EXPECT_TRUE(Binds.CanRepeat(KEY_X));
+	Binds.RetainReleases();
+	Binds.RetainReleases();
+	EXPECT_FALSE(Binds.CanRepeat(KEY_X));
+	EXPECT_EQ(Keys(Binds), (std::vector<int>{KEY_X}));
+	std::vector<std::string> vReleased;
+	ASSERT_TRUE(Binds.Update(FindKey(Binds, KEY_X), [&](CRecord &Bind) {
+		EXPECT_TRUE(Bind.m_ReleaseOnly);
+		Bind.m_Gameplay.Release(0, [&](const char *pAction) { vReleased.emplace_back(pAction); });
+		return false;
+	}));
+	EXPECT_EQ(vReleased, (std::vector<std::string>{"+hook"}));
+	EXPECT_TRUE(Keys(Binds).empty());
+}
+
+TEST(ActiveBinds, MissingFocusReleaseKeepsScreenshotPanelWithoutRunningOtherBoundCommands)
+{
+	CActiveBindStorage Binds;
+	ASSERT_TRUE(Binds.Press(KEY_X, KeyModifier::NONE, [&]() {
+		Binds.Pressing()->Button(0, CGameplayBindRelease::EButton::LEFT, true);
+	}));
+	ASSERT_TRUE(Binds.Press(KEY_Y, KeyModifier::NONE, [&]() {
+		Binds.Pressing()->Toggle("cl_dummy_hook", true, false, 0);
+	}));
+	std::vector<std::string> vReleased;
+	const auto Get = [](const CRecord &Bind) {
+		return Bind.m_Key == KEY_X ? "+scoreboard; +left; +toggle cl_dummy 1 0; disconnect" : "+toggle cl_dummy_hook 1 0";
+	};
+	const auto Release = [&](CRecord &Bind) {
+		Bind.m_Gameplay.Release(0, [&](const char *pAction) { vReleased.emplace_back(pAction); });
+	};
+	Binds.FocusLost(Get, Release);
+	Binds.FocusLost(Get, Release);
+	EXPECT_EQ(vReleased, (std::vector<std::string>{"+left", "+toggle cl_dummy_hook 0 0"}));
+	EXPECT_EQ(Keys(Binds), (std::vector<int>{KEY_X}));
+	ASSERT_TRUE(Binds.Update(FindKey(Binds, KEY_X), [](CRecord &Bind) {
+		EXPECT_TRUE(Bind.m_ShortcutState.ReleaseOnFocusReturn(true));
+		EXPECT_STREQ(Bind.m_ShortcutState.Command(nullptr), "+scoreboard");
+		return false;
+	}));
+}
+
+TEST(ActiveBinds, ClearingAndRepressingDuringFocusLossDoesNotCancelNewPress)
+{
+	CActiveBindStorage Binds;
+	ASSERT_TRUE(Binds.Press(KEY_X, KeyModifier::NONE, [&]() {
+		Binds.Pressing()->Button(0, CGameplayBindRelease::EButton::FIRE, true);
+	}));
+	const auto Replace = [&](const char *) {
+		Binds.Clear();
+		ASSERT_TRUE(Binds.Press(KEY_X, KeyModifier::NONE, []() {}));
+	};
+	const auto Get = [](const CRecord &) { return "+fire"; };
+	Binds.FocusLost(Get, [&](CRecord &Bind) { Bind.m_Gameplay.Release(0, Replace); });
+	EXPECT_TRUE(Binds.CanRepeat(KEY_X));
+}
+
+TEST(ActiveBinds, SessionResetReleasesTemporarySettingsWithoutPressingKeysOnTheNextTee)
+{
+	CActiveBindStorage Binds;
+	ASSERT_TRUE(Binds.Press(KEY_X, KeyModifier::NONE, [&] {
+		Binds.Pressing()->Button(0, CGameplayBindRelease::EButton::HOOK, true);
+		Binds.Pressing()->Toggle("cl_dummy_control", true, true, 0);
+	}));
+	std::vector<std::string> vActions;
+	auto Restore = [&](CGameplayBindRelease &Held) {
+		Held.Release(-1, [&](const char *pCommand) {
+			vActions.emplace_back(pCommand);
+			Binds.Press(KEY_Y, KeyModifier::NONE, [] {});
+		});
+	};
+	Binds.EndSession(Restore);
+	EXPECT_FALSE(Binds.CanRepeat(KEY_X));
+	EXPECT_TRUE(Binds.CanRepeat(KEY_Y));
+	Binds.EndSession(Restore);
+	EXPECT_EQ(vActions, (std::vector<std::string>{"+toggle_restore cl_dummy_control 0"}));
+}
+
+TEST(ActiveBinds, ChangingOneChordProtectsOnlyItsPendingGameActions)
+{
+	CActiveBindStorage Binds;
+	const int Shift = 1 << KeyModifier::SHIFT;
+	ASSERT_TRUE(Binds.Press(KEY_X, Shift, [&] {
+		Binds.Pressing()->Button(0, CGameplayBindRelease::EButton::NEXT, true);
+		Binds.Pressing()->Toggle("cl_dummy_hammer", true, false, 0);
+	}));
+	ASSERT_TRUE(Binds.Press(KEY_Y, Shift, [&] {
+		Binds.Pressing()->Button(0, CGameplayBindRelease::EButton::HOOK, true);
+	}));
+	Binds.BindingChanged({KEY_X, KeyModifier::NONE});
+	EXPECT_TRUE(Binds.CanRepeat(KEY_X));
+	Binds.BindingChanged({KEY_X, Shift});
+	Binds.BindingChanged({KEY_X, Shift});
+	EXPECT_FALSE(Binds.CanRepeat(KEY_X));
+	EXPECT_TRUE(Binds.CanRepeat(KEY_Y));
+
+	std::vector<std::string> vReleased;
+	const auto Get = [](const CRecord &Bind) {
+		EXPECT_EQ(Bind.m_Key, KEY_Y);
+		return "+hook";
+	};
+	const auto Release = [&](CRecord &Bind) {
+		Bind.m_Gameplay.Release(0, [&](const char *pCommand) { vReleased.emplace_back(pCommand); });
+	};
+	Binds.FocusLost(Get, Release);
+	Binds.FocusLost(Get, Release);
+	EXPECT_EQ(vReleased, (std::vector<std::string>{"+nextweapon", "+toggle cl_dummy_hammer 0 0", "+hook"}));
+	EXPECT_TRUE(Keys(Binds).empty());
+}
+
+TEST(ActiveBinds, NestedRebindBeforeAnOuterActionStillPairsThatAction)
+{
+	CActiveBindStorage Binds;
+	ASSERT_TRUE(Binds.Press(KEY_X, KeyModifier::NONE, [&] {
+		ASSERT_TRUE(Binds.Press(KEY_Y, KeyModifier::NONE, [&] {
+			Binds.BindingChanged();
+		}));
+		Binds.Pressing()->Button(1, CGameplayBindRelease::EButton::FIRE, true);
+	}));
+	EXPECT_FALSE(Binds.CanRepeat(KEY_X));
+	EXPECT_TRUE(Binds.CanRepeat(KEY_Y));
+	std::vector<std::string> vReleased;
+	ASSERT_TRUE(Binds.Update(FindKey(Binds, KEY_X), [&](CRecord &Bind) {
+		Bind.m_Gameplay.Release(1, [&](const char *pCommand) { vReleased.emplace_back(pCommand); });
+		return false;
+	}));
+	EXPECT_EQ(vReleased, (std::vector<std::string>{"+fire"}));
 }

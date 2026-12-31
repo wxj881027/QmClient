@@ -124,44 +124,14 @@ TEST(OpenGLBufferData, LastByteAndEmptyEndAreValidWriteRanges)
 	EXPECT_EQ(Data.Data()[2], 9);
 }
 
-TEST(OpenGLBufferData, CopyUsesTheRequestedSourceAndDestinationRanges)
+TEST(OpenGLBufferData, WriteSupportsAnOverlappingSliceOfItsOwnStorage)
 {
-	const std::array<uint8_t, 4> aSource{1, 2, 3, 4};
-	const std::array<uint8_t, 4> aDestination{5, 6, 7, 8};
-	COpenGLBufferData Source, Destination;
-	ASSERT_TRUE(Source.Assign(aSource.size(), aSource.data()));
-	ASSERT_TRUE(Destination.Assign(aDestination.size(), aDestination.data()));
-	ASSERT_TRUE(Destination.CopyFrom(Source, 1, 2, 2));
-	EXPECT_EQ(Destination.Data()[0], 5);
-	EXPECT_EQ(Destination.Data()[1], 6);
-	EXPECT_EQ(Destination.Data()[2], 2);
-	EXPECT_EQ(Destination.Data()[3], 3);
-	EXPECT_EQ(Source.Data()[1], 2);
-}
-
-TEST(OpenGLBufferData, CopyRejectsInvalidSourceOrDestinationWithoutMutation)
-{
-	const std::array<uint8_t, 2> aSource{1, 2};
-	COpenGLBufferData Source, Destination;
-	ASSERT_TRUE(Source.Assign(aSource.size(), aSource.data()));
-	ASSERT_TRUE(Destination.Assign(aSource.size(), aSource.data()));
-	EXPECT_FALSE(Destination.CopyFrom(Source, 1, 0, 2));
-	EXPECT_FALSE(Destination.CopyFrom(Source, 0, 1, 2));
-	EXPECT_FALSE(Destination.CopyFrom(Source, 0, 0, std::numeric_limits<size_t>::max()));
-	EXPECT_EQ(Destination.Data()[0], 1);
-	EXPECT_EQ(Destination.Data()[1], 2);
-}
-
-TEST(OpenGLBufferData, SelfCopySupportsOverlappingRanges)
-{
-	const std::array<uint8_t, 5> aSource{1, 2, 3, 4, 5};
 	COpenGLBufferData Data;
-	ASSERT_TRUE(Data.Assign(aSource.size(), aSource.data()));
-	ASSERT_TRUE(Data.CopyFrom(Data, 0, 1, 4));
-	EXPECT_EQ(Data.Data()[0], 1);
-	EXPECT_EQ(Data.Data()[1], 1);
-	EXPECT_EQ(Data.Data()[2], 2);
-	EXPECT_EQ(Data.Data()[4], 4);
+	const uint8_t aBytes[] = {1, 2, 3, 4, 5};
+	ASSERT_TRUE(Data.Assign(sizeof(aBytes), aBytes));
+	ASSERT_TRUE(Data.Write(1, 4, Data.Data()));
+	const uint8_t aExpected[] = {1, 1, 2, 3, 4};
+	EXPECT_EQ(std::memcmp(Data.Data(), aExpected, sizeof(aExpected)), 0);
 }
 
 TEST(OpenGLBufferData, MoveTransfersStorageAndEmptiesTheSource)

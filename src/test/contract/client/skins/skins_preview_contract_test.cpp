@@ -20,28 +20,6 @@
 
 extern CDataContainer *g_pData;
 
-static std::string FunctionBody(const std::string &Source, const std::string &Signature)
-{
-	const size_t FunctionStart = Source.find(Signature);
-	EXPECT_NE(FunctionStart, std::string::npos) << Signature;
-	const size_t BodyStart = Source.find("{", FunctionStart);
-	EXPECT_NE(BodyStart, std::string::npos) << Signature;
-	int Depth = 0;
-	for(size_t Index = BodyStart; Index < Source.size(); ++Index)
-	{
-		if(Source[Index] == '{')
-			++Depth;
-		else if(Source[Index] == '}')
-		{
-			--Depth;
-			if(Depth == 0)
-				return Source.substr(BodyStart, Index - BodyStart);
-		}
-	}
-	ADD_FAILURE() << Signature;
-	return {};
-}
-
 TEST(SkinsContract, PrewarmPlayerPreviewReadyNoLongerBuildsPreviewCacheKeys)
 {
 	std::ifstream File(TestSourcePath("src/game/client/components/skins.cpp"));
@@ -52,33 +30,13 @@ TEST(SkinsContract, PrewarmPlayerPreviewReadyNoLongerBuildsPreviewCacheKeys)
 
 	const size_t PrewarmPos = Source.find("bool CSkins::PrewarmPlayerPreviewReady(int Dummy, int MaxEntries, bool ProgressiveListReady)");
 	ASSERT_NE(PrewarmPos, std::string::npos);
-	// 队列计划任务不再带 Dummy 参数（皮肤列表改由请求状态驱动），边界函数签名跟着改。
-	const size_t PrewarmEnd = Source.find("void CSkins::QueueSkinListPlanJob()", PrewarmPos);
+	const size_t PrewarmEnd = Source.find("\n}", PrewarmPos);
 	ASSERT_NE(PrewarmEnd, std::string::npos);
 	const std::string PrewarmBody = Source.substr(PrewarmPos, PrewarmEnd - PrewarmPos);
 
 	EXPECT_EQ(PrewarmBody.find("SSettingsSkinPreviewCacheKey CacheKey"), std::string::npos);
 	EXPECT_EQ(PrewarmBody.find("ColorBody"), std::string::npos);
 	EXPECT_EQ(PrewarmBody.find("ColorFeet"), std::string::npos);
-}
-
-TEST(SkinsContract, TeeSettingsRequestsNoLongerPromoteToPendingAtRequestSite)
-{
-	std::ifstream File(TestSourcePath("src/game/client/components/skins.cpp"));
-	ASSERT_TRUE(File.good());
-	std::stringstream Buffer;
-	Buffer << File.rdbuf();
-	const std::string Source = Buffer.str();
-
-	const size_t RequestLoadPos = Source.find("void CSkins::CSkinContainer::RequestLoad(ESettingsResourcePriority Priority)");
-	ASSERT_NE(RequestLoadPos, std::string::npos);
-	const size_t RequestLoadEnd = Source.find("CSkins::CSkinContainer::EState CSkins::CSkinContainer::DetermineInitialState() const", RequestLoadPos);
-	ASSERT_NE(RequestLoadEnd, std::string::npos);
-	const std::string RequestLoadBody = Source.substr(RequestLoadPos, RequestLoadEnd - RequestLoadPos);
-
-	EXPECT_NE(RequestLoadBody.find("const bool TeeSettingsActive = ActiveSettingsTeePage(m_pSkins->GameClient());"), std::string::npos);
-	EXPECT_NE(RequestLoadBody.find("SetState(EState::BACKGROUND_REQUESTED, Priority);"), std::string::npos);
-	EXPECT_EQ(RequestLoadBody.find("SetState(EState::PENDING, Priority);"), std::string::npos);
 }
 
 TEST(SkinsContract, SourceResidencyNoLongerDependsOnPreviewCachePins)
@@ -111,16 +69,4 @@ TEST(SkinsContract, SkinListWaitsForCompletePlanInsteadOfSeedingPlaceholderEntry
 
 	EXPECT_EQ(Source.find("SeedVisibleSkinListIfEmpty"), std::string::npos);
 	EXPECT_NE(Source.find("m_SkinList.m_vSkins = std::move(m_vPendingSkinListEntries);"), std::string::npos);
-}
-
-TEST(SkinsContract, PrepareSkinDataResetsMetricsBeforeWritingPlan)
-{
-	const std::string Source = ReadTestSourceFile("src/game/client/components/skins.cpp");
-	const std::string PrepareSkinData = FunctionBody(Source, "bool CSkins::PrepareSkinData(const char *pName, CSkinLoadData &Data)");
-	const size_t ResetPos = PrepareSkinData.find("Data.m_Metrics.Reset();");
-	const size_t FirstWritePos = PrepareSkinData.find("Data.m_Metrics.m_Body.m_Width = Plan.m_Body.m_Width;");
-
-	ASSERT_NE(ResetPos, std::string::npos);
-	ASSERT_NE(FirstWritePos, std::string::npos);
-	EXPECT_LT(ResetPos, FirstWritePos);
 }

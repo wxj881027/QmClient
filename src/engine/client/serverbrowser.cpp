@@ -19,6 +19,7 @@
 #include <engine/http.h>
 #include <engine/http_response_validation.h>
 #include <engine/shared/config.h>
+#include <engine/shared/jobs.h>
 #include <engine/shared/json.h>
 #include <engine/shared/masterserver.h>
 #include <engine/shared/network.h>
@@ -28,10 +29,13 @@
 #include <engine/storage.h>
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <new>
 #include <set>
+#include <span>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -51,43 +55,58 @@ namespace
 		bool operator()(int a, int b) { return m_Descending ? (m_pThis->*m_pfnSort)(b, a) : (m_pThis->*m_pfnSort)(a, b); }
 	};
 
-	bool MatchesPart(const char *a, const char *b)
+	template<typename T>
+	bool SameExclusions(const std::vector<T> &vPrevious, const std::set<T> *pCurrent)
 	{
-		return str_utf8_find_nocase(a, b) != nullptr;
+		return pCurrent ? std::equal(vPrevious.begin(), vPrevious.end(), pCurrent->begin(), pCurrent->end()) : vPrevious.empty();
 	}
 
-	bool MatchesExactly(const char *a, const char *b)
+	// 大列表的单列整数键直接按值分桶。小列表和超出常规范围的值仍按原比较器排序。
+	template<int Maximum>
+	bool TrySortNumeric(const std::vector<IServerBrowser::CServerEntry *> &vpServers, std::vector<int> &vIndices,
+		std::vector<int> &vScratch, int CServerInfo::*pField, bool LargerFirst)
 	{
-		return str_comp(a, b) == 0;
-	}
-
-	struct SServerFilterToken
-	{
-		std::string m_Text;
-		bool (*m_pfnMatches)(const char *, const char *);
-		bool m_Exact;
-	};
-
-	template<size_t N>
-	std::vector<SServerFilterToken> ParseServerFilterTokens(const char (&aInput)[N])
-	{
-		std::vector<SServerFilterToken> vTokens;
-		const char *pStr = aInput;
-		char aToken[N];
-		char aTrimmed[N];
-		while((pStr = str_next_token(pStr, IServerBrowser::SEARCH_EXCLUDE_TOKEN, aToken, sizeof(aToken))))
+		if(vIndices.size() < static_cast<size_t>(Maximum) + 1)
+			return false;
+		std::array<int, Maximum + 1> aOffsets{};
+		int Previous = 0;
+		bool Sorted = true;
+		for(const int Index : vIndices)
 		{
-			str_copy(aTrimmed, str_utf8_skip_whitespaces(aToken));
-			str_utf8_trim_right(aTrimmed);
-			const int Length = str_length(aTrimmed);
-			if(Length == 0)
-				continue;
-			if(aTrimmed[0] == '"' && aTrimmed[Length - 1] == '"')
-				vTokens.push_back({Length > 1 ? std::string(aTrimmed + 1, Length - 2) : std::string(), MatchesExactly, true});
-			else
-				vTokens.push_back({aTrimmed, MatchesPart, false});
+			const int Value = vpServers[Index]->m_Info.*pField;
+			if(Value < 0 || Value > Maximum)
+				return false;
+			const int Bucket = LargerFirst ? Maximum - Value : Value;
+			++aOffsets[Bucket];
+			Sorted = Sorted && Previous <= Bucket;
+			Previous = Bucket;
 		}
-		return vTokens;
+		if(Sorted)
+			return true;
+		try
+		{
+			vScratch.resize(vIndices.size());
+		}
+		catch(const std::bad_alloc &)
+		{
+			return false;
+		}
+		int Offset = 0;
+		for(int &Count : aOffsets)
+		{
+			const int Size = Count;
+			Count = Offset;
+			Offset += Size;
+		}
+		// 仅翻转桶的次序，同值服务器在升降序下均保留原始发布顺序。
+		for(const int Index : vIndices)
+		{
+			const int Value = vpServers[Index]->m_Info.*pField;
+			const int Bucket = LargerFirst ? Maximum - Value : Value;
+			vScratch[aOffsets[Bucket]++] = Index;
+		}
+		std::copy(vScratch.begin(), vScratch.end(), vIndices.begin());
+		return true;
 	}
 
 	NETADDR CommunityAddressKey(const NETADDR &Addr)
@@ -97,31 +116,23 @@ namespace
 		return AddressKey;
 	}
 
-	const CCommunity *FindCommunity(const std::vector<CCommunity> &vCommunities, const char *pId)
-	{
-		const auto Found = std::find_if(vCommunities.begin(), vCommunities.end(), [pId](const auto &Community) {
-			return str_comp(Community.Id(), pId) == 0;
-		});
-		return Found == vCommunities.end() ? nullptr : &*Found;
-	}
-
-	std::vector<const CCommunity *> CollectFavorites(const std::vector<CCommunity> &vCommunities, const CFavoriteCommunityFilterList &Favorites)
+	std::vector<const CCommunity *> CollectFavorites(const CServerCommunityList &Communities, const CFavoriteCommunityFilterList &Favorites)
 	{
 		std::vector<const CCommunity *> vpResult;
 		for(const auto &Id : Favorites.Entries())
 		{
-			if(const auto *pCommunity = FindCommunity(vCommunities, Id.Id()))
+			if(const auto *pCommunity = Communities.Find(Id.Id()))
 				vpResult.push_back(pCommunity);
 		}
 		return vpResult;
 	}
 
-	std::vector<const CCommunity *> CollectCurrentCommunities(const std::vector<CCommunity> &vCommunities, int Type, const CFavoriteCommunityFilterList &Favorites, const CExcludedCommunityFilterList &Excluded)
+	std::vector<const CCommunity *> CollectCurrentCommunities(const CServerCommunityList &Communities, int Type, const CFavoriteCommunityFilterList &Favorites, const CExcludedCommunityFilterList &Excluded)
 	{
 		std::vector<const CCommunity *> vpResult;
 		if(Type == IServerBrowser::TYPE_INTERNET || Type == IServerBrowser::TYPE_FAVORITES)
 		{
-			for(const auto &Community : vCommunities)
+			for(const auto &Community : Communities.Entries())
 			{
 				if(!Excluded.Filtered(Community.Id()))
 					vpResult.push_back(&Community);
@@ -129,7 +140,7 @@ namespace
 		}
 		else if(Type >= IServerBrowser::TYPE_FAVORITE_COMMUNITY_1 && Type <= IServerBrowser::TYPE_FAVORITE_COMMUNITY_5)
 		{
-			const auto vpFavorites = CollectFavorites(vCommunities, Favorites);
+			const auto vpFavorites = CollectFavorites(Communities, Favorites);
 			const size_t Index = Type - IServerBrowser::TYPE_FAVORITE_COMMUNITY_1;
 			if(Index < vpFavorites.size())
 				vpResult.push_back(vpFavorites[Index]);
@@ -137,28 +148,57 @@ namespace
 		return vpResult;
 	}
 
-	void SetCommunityInfo(CServerInfo *pInfo, const std::unordered_map<NETADDR, CCommunityServer> &ServersByAddr)
+	const CCommunityServer &FindCommunityServer(std::span<const NETADDR> Addresses, const std::unordered_map<NETADDR, CCommunityServer> &ServersByAddr)
 	{
-		for(int Index = 0; Index < pInfo->m_NumAddresses; ++Index)
+		for(const auto &Address : Addresses)
 		{
-			const auto Found = ServersByAddr.find(CommunityAddressKey(pInfo->m_aAddresses[Index]));
+			const auto Found = ServersByAddr.find(CommunityAddressKey(Address));
 			if(Found != ServersByAddr.end())
-			{
-				str_copy(pInfo->m_aCommunityId, Found->second.CommunityId());
-				str_copy(pInfo->m_aCommunityCountry, Found->second.CountryName());
-				str_copy(pInfo->m_aCommunityType, Found->second.TypeName());
-				return;
-			}
+				return Found->second;
 		}
-		str_copy(pInfo->m_aCommunityId, IServerBrowser::COMMUNITY_NONE);
-		str_copy(pInfo->m_aCommunityCountry, IServerBrowser::COMMUNITY_COUNTRY_NONE);
-		str_copy(pInfo->m_aCommunityType, IServerBrowser::COMMUNITY_TYPE_NONE);
+		static const CCommunityServer s_None(IServerBrowser::COMMUNITY_NONE, IServerBrowser::COMMUNITY_COUNTRY_NONE, IServerBrowser::COMMUNITY_TYPE_NONE);
+		return s_None;
 	}
 
-	void SetRankInfo(CServerInfo *pInfo, const std::vector<CCommunity> &vCommunities)
+	void SetCommunityInfo(CServerInfo &Info, const CCommunityServer &Server) noexcept
 	{
-		const auto *pCommunity = FindCommunity(vCommunities, pInfo->m_aCommunityId);
-		pInfo->m_HasRank = pCommunity == nullptr ? CServerInfo::RANK_UNAVAILABLE : pCommunity->HasRank(pInfo->m_aMap);
+		str_copy(Info.m_aCommunityId, Server.CommunityId());
+		str_copy(Info.m_aCommunityCountry, Server.CountryName());
+		str_copy(Info.m_aCommunityType, Server.TypeName());
+	}
+
+	CServerInfo::ERankState CommunityRank(const CServerCommunityList &Communities, const char *pId, const char *pMap)
+	{
+		const auto *pCommunity = Communities.Find(pId);
+		return pCommunity == nullptr ? CServerInfo::RANK_UNAVAILABLE : pCommunity->HasRank(pMap);
+	}
+
+	struct SServerLatency
+	{
+		int m_Value;
+		bool m_Estimated;
+
+		void Publish(CServerInfo &Info) const noexcept
+		{
+			Info.m_Latency = m_Value;
+			Info.m_LatencyIsEstimated = m_Estimated;
+		}
+	};
+
+	SServerLatency ReadServerLatency(const IServerBrowserPingCache &Cache, const CServerInfo &Info, int OwnLocation)
+	{
+		const int Ping = Cache.GetPing(Info.m_aAddresses, Info.m_NumAddresses);
+		// 没有缓存值（含已过期条目）或缓存值触到测量上限时，先按地区估算，列表显示时再补测。
+		if(!CServerInfo::IsUsableLatency(Ping))
+			return {CServerInfo::EstimateLatency(OwnLocation, Info.m_Location), true};
+		return {Ping, false};
+	}
+
+	void SetFavoriteStatus(CServerInfo &Info, const IFavorites &Favorites)
+	{
+		const auto Status = Favorites.GetStatus(Info.m_aAddresses, Info.m_NumAddresses);
+		Info.m_Favorite = Status.m_Favorite;
+		Info.m_FavoriteAllowPing = Status.m_AllowPing;
 	}
 
 	bool PreserveUnloadedCustomFilters(bool HasCustomSource)
@@ -166,13 +206,13 @@ namespace
 		return g_Config.m_QmCustomCommunitiesUrl[0] != '\0' && !HasCustomSource;
 	}
 
-	unsigned HashCurrentCommunities(const std::vector<CCommunity> &vCommunities, int Type, const CFavoriteCommunityFilterList &Favorites, const CExcludedCommunityFilterList &Excluded)
+	unsigned HashCurrentCommunities(const CServerCommunityList &Communities, int Type, const CFavoriteCommunityFilterList &Favorites, const CExcludedCommunityFilterList &Excluded)
 	{
 		unsigned Hash = 5381;
 		if(Type == IServerBrowser::TYPE_INTERNET || Type == IServerBrowser::TYPE_FAVORITES)
 		{
-			// 每帧检查缓存时直接遍历，避免为了计算哈希创建临时指针数组。
-			for(const auto &Community : vCommunities)
+			// 只在选择或顺序变化时遍历，避免为了计算哈希创建临时指针数组。
+			for(const auto &Community : Communities.Entries())
 			{
 				if(!Excluded.Filtered(Community.Id()))
 					Hash = (Hash << 5) + Hash + str_quickhash(Community.Id());
@@ -184,7 +224,7 @@ namespace
 			size_t CurrentIndex = 0;
 			for(const auto &CommunityId : Favorites.Entries())
 			{
-				const CCommunity *pCommunity = FindCommunity(vCommunities, CommunityId.Id());
+				const CCommunity *pCommunity = Communities.Find(CommunityId.Id());
 				if(pCommunity == nullptr)
 					continue;
 				if(CurrentIndex == CommunityIndex)
@@ -199,6 +239,49 @@ namespace
 	}
 
 } // namespace
+
+void CServerCommunityList::Append(CCommunity &&Community)
+{
+	// 只在候选列表中追加。自定义源可能也叫 none，保留排在最前面的条目。
+	m_ById.try_emplace(Community.Id(), m_vEntries.size());
+	m_vEntries.push_back(std::move(Community));
+}
+
+void CServerCommunityList::Swap(CServerCommunityList &Other) noexcept
+{
+	m_vEntries.swap(Other.m_vEntries);
+	m_ById.swap(Other.m_ById);
+}
+
+void CServerCommunityList::Remap(const std::vector<size_t> &vDestination) noexcept
+{
+	for(auto &[Id, Index] : m_ById)
+		Index = vDestination[Index];
+	if(m_ById.size() == m_vEntries.size())
+		return;
+	// 重名时按新列表的首项决定归属。
+	for(size_t Index = 0; Index < m_vEntries.size(); ++Index)
+	{
+		auto &First = m_ById.find(m_vEntries[Index].Id())->second;
+		First = std::min(First, vDestination[Index]);
+	}
+}
+
+const CCommunity *CServerCommunityList::Find(const char *pId) const
+{
+	if(!pId)
+		return nullptr;
+	const auto It = m_ById.find(pId);
+	return It == m_ById.end() ? nullptr : &m_vEntries[It->second];
+}
+
+CCommunity *CServerCommunityList::Find(const char *pId)
+{
+	if(!pId)
+		return nullptr;
+	const auto It = m_ById.find(pId);
+	return It == m_ById.end() ? nullptr : &m_vEntries[It->second];
+}
 
 // 只备份筛选与排序会改写的字段；容量跨次复用，不复制服务器文本和客户端数组。
 struct CServerBrowser::CSortBackup
@@ -219,7 +302,6 @@ struct CServerBrowser::CSortBackup
 	};
 	std::vector<CEntry> m_vEntries;
 	std::vector<int> m_vClientFriends;
-	std::vector<int> m_vSorted;
 	std::vector<int> m_vCommunityPlayers;
 
 	void Clear() noexcept
@@ -227,7 +309,6 @@ struct CServerBrowser::CSortBackup
 		// 事务结束后不保留借用条目，HTTP 重建和 CleanUp 可以正常释放旧列表。
 		m_vEntries.clear();
 		m_vClientFriends.clear();
-		m_vSorted.clear();
 		m_vCommunityPlayers.clear();
 	}
 };
@@ -235,7 +316,7 @@ struct CServerBrowser::CSortBackup
 CServerBrowser::CServerBrowser(std::function<int64_t()> UpdateClock) :
 	m_UpdateClock(std::move(UpdateClock)),
 	m_CommunityCache(this),
-	m_CountriesFilter(&m_CommunityCache),
+	m_CountriesFilter(&m_CommunityCache, &m_CommunityCache.m_Revision),
 	m_TypesFilter(&m_CommunityCache)
 {
 	m_NeedResort = false;
@@ -250,7 +331,9 @@ CServerBrowser::CServerBrowser(std::function<int64_t()> UpdateClock) :
 
 CServerBrowser::~CServerBrowser()
 {
-	json_value_free(m_pDDNetInfo);
+	CancelCustomInfoUpdate();
+	m_pCustomInfoDownload.reset();
+	m_pInfoDownload.reset();
 
 	delete m_pHttp;
 	m_pHttp = nullptr;
@@ -260,6 +343,9 @@ CServerBrowser::~CServerBrowser()
 
 void CServerBrowser::Shutdown()
 {
+	CancelCustomInfoUpdate();
+	m_pCustomInfoDownload.reset();
+	m_pInfoDownload.reset();
 	if(m_pHttp != nullptr)
 	{
 		m_pHttp->Shutdown();
@@ -274,6 +360,7 @@ void CServerBrowser::SetBaseInfo(class CNetClient *pClient, const char *pNetVers
 	m_pConfigManager = Kernel()->RequestInterface<IConfigManager>();
 	m_pEngine = Kernel()->RequestInterface<IEngine>();
 	m_pFavorites = Kernel()->RequestInterface<IFavorites>();
+	m_FavoritesRevision = 0;
 	m_pFriends = Kernel()->RequestInterface<IFriends>();
 	m_pStorage = Kernel()->RequestInterface<IStorage>();
 	m_pHttpClient = Kernel()->RequestInterface<IHttp>();
@@ -666,10 +753,8 @@ bool CServerBrowser::SortCompareQmClients(int Index1, int Index2) const
 	return m_vpServerlist[Index1]->m_Info.m_QmClientCount > m_vpServerlist[Index2]->m_Info.m_QmClientCount;
 }
 
-bool CServerBrowser::SortCompareDifficulty(int Index1, int Index2, bool Descending) const
+bool CServerBrowser::SortCompareDifficulty(const SQmMapDifficultySortKey &Key1, const SQmMapDifficultySortKey &Key2, bool Descending)
 {
-	const SQmMapDifficultySortKey Key1 = m_MapDifficultySortKeyFunction ? m_MapDifficultySortKeyFunction(&m_vpServerlist[Index1]->m_Info) : SQmMapDifficultySortKey{};
-	const SQmMapDifficultySortKey Key2 = m_MapDifficultySortKeyFunction ? m_MapDifficultySortKeyFunction(&m_vpServerlist[Index2]->m_Info) : SQmMapDifficultySortKey{};
 	// 未收录/无难度始终排在最后，不随升/降序翻转。
 	const bool Known1 = Key1.m_Stars >= 0;
 	const bool Known2 = Key2.m_Stars >= 0;
@@ -691,32 +776,32 @@ bool CServerBrowser::SortCompareDifficulty(int Index1, int Index2, bool Descendi
 
 bool CServerBrowser::SetQmClientServerCounts(const std::unordered_map<std::string, int> &Counts)
 {
-	if(m_QmClientServerCounts == Counts)
+	if(m_QmClientServerCounts.size() == Counts.size() && std::all_of(Counts.begin(), Counts.end(), [this](const auto &Item) {
+		   const auto It = m_QmClientServerCounts.find(Item.first);
+		   return It != m_QmClientServerCounts.end() && It->second == Item.second;
+	   }))
 		return true;
 	try
 	{
-		auto Candidate = Counts;
-		std::vector<int> vCounts;
-		vCounts.reserve(m_vpServerlist.size());
-		for(const CServerEntry *pEntry : m_vpServerlist)
-		{
-			int Count = 0;
-			if(!Candidate.empty() && pEntry->m_Info.m_NumAddresses > 0)
-			{
-				char aAddress[NETADDR_MAXSTRSIZE];
-				net_addr_str(&pEntry->m_Info.m_aAddresses[0], aAddress, sizeof(aAddress), true);
-				const auto It = Candidate.find(aAddress);
-				if(It != Candidate.end())
-					Count = It->second;
-			}
-			vCounts.push_back(Count);
-		}
-		// 地址查找也可能分配；全部准备成功后才更换索引与现有条目。
+		// 索引拥有输入字节。准备成功后只做无分配的地址查找和整数赋值。
+		decltype(m_QmClientServerCounts) Candidate(Counts.begin(), Counts.end(), Counts.size());
 		m_QmClientServerCounts.swap(Candidate);
-		for(size_t i = 0; i < m_vpServerlist.size(); ++i)
-			m_vpServerlist[i]->m_Info.m_QmClientCount = vCounts[i];
-		if(GetSortColumn() == IServerBrowser::SORT_QM_CLIENTS)
-			m_NeedResort = true;
+		bool Changed = false;
+		for(CServerEntry *pEntry : m_vpServerlist)
+		{
+			auto &Info = pEntry->m_Info;
+			const int Count = QmClientCountForServer(Info);
+			if(Info.m_QmClientCount == Count)
+				continue;
+			Info.m_QmClientCount = Count;
+			Changed |= m_Filtered.KeyChanged(Info.m_ServerIndex);
+		}
+		if(Changed)
+		{
+			++m_QmClientCountsRevision;
+			if(GetSortColumn() == IServerBrowser::SORT_QM_CLIENTS)
+				m_NeedResort = true;
+		}
 		return true;
 	}
 	catch(const std::bad_alloc &)
@@ -729,36 +814,36 @@ int CServerBrowser::QmClientCountForServer(const CServerInfo &Info) const
 {
 	if(m_QmClientServerCounts.empty() || Info.m_NumAddresses <= 0)
 		return 0;
-	char aAddress[NETADDR_MAXSTRSIZE];
-	net_addr_str(&Info.m_aAddresses[0], aAddress, sizeof(aAddress), true);
-	const auto It = m_QmClientServerCounts.find(aAddress);
+	const auto It = m_QmClientServerCounts.find(ServerBrowserFirstEndpoint(Info.m_aAddress));
 	return It == m_QmClientServerCounts.end() ? 0 : It->second;
-}
-
-const CCommunity *CServerBrowser::CurrentFavoriteCommunity() const
-{
-	if(m_ServerlistType < IServerBrowser::TYPE_FAVORITE_COMMUNITY_1 ||
-		m_ServerlistType > IServerBrowser::TYPE_FAVORITE_COMMUNITY_5)
-		return nullptr;
-
-	const size_t WantedIndex = m_ServerlistType - IServerBrowser::TYPE_FAVORITE_COMMUNITY_1;
-	size_t CurrentIndex = 0;
-	for(const auto &CommunityId : m_FavoriteCommunitiesFilter.Entries())
-	{
-		const CCommunity *pCommunity = Community(CommunityId.Id());
-		if(pCommunity == nullptr)
-			continue;
-		if(CurrentIndex == WantedIndex)
-			return pCommunity;
-		++CurrentIndex;
-	}
-	return nullptr;
 }
 
 bool CServerBrowser::UsesNoneCommunitySort() const
 {
-	const CCommunity *pCommunity = CurrentFavoriteCommunity();
-	return pCommunity != nullptr && str_comp(pCommunity->Id(), IServerBrowser::COMMUNITY_NONE) == 0;
+	if(m_ServerlistType < TYPE_FAVORITE_COMMUNITY_1 || m_ServerlistType > TYPE_FAVORITE_COMMUNITY_5)
+		return false;
+
+	// 主循环、表头和排序共用同一个页签编号。收藏变动和社区发布都会推进修订，
+	// 仅按人数移动社区对象不会改变按收藏顺序分配的页签。
+	if(m_NoneTabRevision != m_FavoriteCommunitiesFilter.Revision())
+	{
+		m_NoneTab = NUM_TYPES;
+		int Tab = TYPE_FAVORITE_COMMUNITY_1;
+		for(const auto &Id : m_FavoriteCommunitiesFilter.Entries())
+		{
+			const CCommunity *pCommunity = Community(Id.Id());
+			if(!pCommunity)
+				continue;
+			if(str_comp(pCommunity->Id(), COMMUNITY_NONE) == 0)
+			{
+				m_NoneTab = Tab;
+				break;
+			}
+			++Tab;
+		}
+		m_NoneTabRevision = m_FavoriteCommunitiesFilter.Revision();
+	}
+	return m_ServerlistType == m_NoneTab;
 }
 
 int CServerBrowser::GetSortColumn() const
@@ -789,27 +874,67 @@ void CServerBrowser::SetSort(int Column, int Order)
 	RequestResort();
 }
 
+bool CServerBrowser::CanReuseFilter() const
+{
+	// 仅在确实需要重排时检查文本和有效排除项。配置命令也可能直接改写输入。
+	if(!m_Filtered.m_Valid || m_Filtered.m_Type != m_ServerlistType || m_Filtered.m_Options != FilterOptions() ||
+		m_Filtered.m_Friends != m_pFriends->Revision() || m_Filtered.m_IgnoreClan != (g_Config.m_ClFriendsIgnoreClan != 0) ||
+		m_Filtered.m_ExcludedCommunities != m_CommunitiesFilter.Revision() ||
+		m_Filtered.m_Country != g_Config.m_BrFilterCountryIndex || m_Filtered.m_Address != g_Config.m_BrFilterServerAddress ||
+		m_Filtered.m_Gametype != g_Config.m_BrFilterGametype || !m_FilterCache.SameQuery(g_Config.m_BrFilterString, g_Config.m_BrExcludeString))
+		return false;
+
+	return m_Communities.m_vEntries.empty() || m_ServerlistType == TYPE_LAN ||
+	       (SameExclusions(m_Filtered.m_vCountries, m_CountriesFilter.ActiveExclusions()) &&
+		       SameExclusions(m_Filtered.m_vTypes, m_TypesFilter.ActiveExclusions()));
+}
+
 void CServerBrowser::Filter()
 {
+	m_Filtered.m_Valid = false;
 	m_NumSortedPlayers = 0;
 	const uint64_t FriendsRevision = m_pFriends->Revision();
 	const bool IgnoreClan = g_Config.m_ClFriendsIgnoreClan != 0;
-	const auto vFilterTokens = ParseServerFilterTokens(g_Config.m_BrFilterString);
-	const auto vExcludeTokens = ParseServerFilterTokens(g_Config.m_BrExcludeString);
+	m_FilterCache.Prepare(m_vpServerlist.size(), g_Config.m_BrFilterString, g_Config.m_BrExcludeString, g_Config.m_BrFilterConnectingPlayers != 0);
+	const bool FilterCommunities = !m_Communities.m_vEntries.empty() && (m_ServerlistType == TYPE_INTERNET || m_ServerlistType == TYPE_FAVORITES);
+	const bool FilterCountriesAndTypes = FilterCommunities || (!m_Communities.m_vEntries.empty() &&
+		m_ServerlistType >= TYPE_FAVORITE_COMMUNITY_1 && m_ServerlistType <= TYPE_FAVORITE_COMMUNITY_5);
+	// 同一次同步过滤共用当前社区的有效排除集合，只检查一次是否已排除全部可选项。
+	const auto *pCountries = FilterCountriesAndTypes ? m_CountriesFilter.ActiveExclusions() : nullptr;
+	const auto *pTypes = FilterCountriesAndTypes ? m_TypesFilter.ActiveExclusions() : nullptr;
 
-	m_vSortedServerlist.clear();
-	m_vSortedServerlist.reserve(m_vpServerlist.size());
+	m_Filtered.m_Type = m_ServerlistType;
+	m_Filtered.m_Options = FilterOptions();
+	m_Filtered.m_Country = g_Config.m_BrFilterCountryIndex;
+	m_Filtered.m_Address = g_Config.m_BrFilterServerAddress;
+	m_Filtered.m_Gametype = g_Config.m_BrFilterGametype;
+	m_Filtered.m_Friends = FriendsRevision;
+	m_Filtered.m_IgnoreClan = IgnoreClan;
+	m_Filtered.m_ExcludedCommunities = m_CommunitiesFilter.Revision();
+	m_Filtered.m_vCountries.clear();
+	m_Filtered.m_vTypes.clear();
+	if(pCountries)
+		m_Filtered.m_vCountries.assign(pCountries->begin(), pCountries->end());
+	if(pTypes)
+		m_Filtered.m_vTypes.assign(pTypes->begin(), pTypes->end());
+	m_Filtered.m_vIndices.clear();
+	m_Filtered.m_vIndices.reserve(m_vpServerlist.size());
+	m_Filtered.m_vRows.assign(m_vpServerlist.size(), SFilteredRows::ERow::HIDDEN);
+	m_Filtered.m_vChanged.clear();
+	m_Filtered.m_vChanged.reserve(m_vpServerlist.size());
 
-	for(auto &Community : m_vCommunities)
+	for(auto &Community : m_Communities.m_vEntries)
 	{
 		Community.m_NumPlayers = 0;
 	}
 
 	// filter the servers
+	CCommunity *pLastCommunity = nullptr;
 	for(int ServerIndex = 0; ServerIndex < (int)m_vpServerlist.size(); ServerIndex++)
 	{
 		CServerEntry *pEntry = m_vpServerlist[ServerIndex];
 		CServerInfo &Info = pEntry->m_Info;
+		Info.m_NumFilteredPlayers = m_FilterCache.CountPlayers(ServerIndex, Info, g_Config.m_BrFilterSpectators != 0);
 		bool Filtered = false;
 
 		if(g_Config.m_QmMapBrowserEmptyOnly && Info.m_NumFilteredPlayers != 0)
@@ -850,19 +975,9 @@ void CServerBrowser::Filter()
 		}
 		else
 		{
-			if(!Communities().empty())
-			{
-				if(m_ServerlistType == IServerBrowser::TYPE_INTERNET || m_ServerlistType == IServerBrowser::TYPE_FAVORITES)
-				{
-					Filtered = CommunitiesFilter().Filtered(Info.m_aCommunityId);
-				}
-				if(m_ServerlistType == IServerBrowser::TYPE_INTERNET || m_ServerlistType == IServerBrowser::TYPE_FAVORITES ||
-					(m_ServerlistType >= IServerBrowser::TYPE_FAVORITE_COMMUNITY_1 && m_ServerlistType <= IServerBrowser::TYPE_FAVORITE_COMMUNITY_5))
-				{
-					Filtered = Filtered || CountriesFilter().Filtered(Info.m_aCommunityCountry);
-					Filtered = Filtered || TypesFilter().Filtered(Info.m_aCommunityType);
-				}
-			}
+			Filtered = (FilterCommunities && m_CommunitiesFilter.Filtered(Info.m_aCommunityId)) ||
+				   (pCountries && pCountries->contains(CCommunityCountryName(Info.m_aCommunityCountry))) ||
+				   (pTypes && pTypes->contains(CCommunityTypeName(Info.m_aCommunityType)));
 
 			if(!Filtered && g_Config.m_BrFilterCountry)
 			{
@@ -878,88 +993,8 @@ void CServerBrowser::Filter()
 				}
 			}
 
-			if(!Filtered && g_Config.m_BrFilterString[0] != '\0')
-			{
-				Info.m_QuickSearchHit = 0;
-
-				for(const SServerFilterToken &Token : vFilterTokens)
-				{
-					const auto MatchesFn = Token.m_pfnMatches;
-					const char *pFilterStr = Token.m_Text.c_str();
-
-					// match against server name
-					if(MatchesFn(Info.m_aName, pFilterStr))
-					{
-						Info.m_QuickSearchHit |= IServerBrowser::QUICK_SERVERNAME;
-					}
-
-					// match against players
-					for(const auto &Client : Info.m_vClients)
-					{
-						if(MatchesFn(Client.m_aName, pFilterStr) ||
-							MatchesFn(Client.m_aClan, pFilterStr))
-						{
-							if(g_Config.m_BrFilterConnectingPlayers &&
-								str_comp(Client.m_aName, "(connecting)") == 0 &&
-								Client.m_aClan[0] == '\0')
-							{
-								continue;
-							}
-							Info.m_QuickSearchHit |= IServerBrowser::QUICK_PLAYER;
-							break;
-						}
-					}
-
-					// match against map
-					if(MatchesFn(Info.m_aMap, pFilterStr))
-					{
-						Info.m_QuickSearchHit |= IServerBrowser::QUICK_MAPNAME;
-					}
-
-					// QmClient: 难度列表没有存进 CServerInfo，由客户端注入的扩展匹配补查
-					if(m_QuickSearchMatchFunction)
-						Info.m_QuickSearchHit |= m_QuickSearchMatchFunction(&Info, pFilterStr, Token.m_Exact);
-				}
-
-				if(!Info.m_QuickSearchHit)
-					Filtered = true;
-			}
-
-			if(!Filtered && g_Config.m_BrExcludeString[0] != '\0')
-			{
-				for(const SServerFilterToken &Token : vExcludeTokens)
-				{
-					const auto MatchesFn = Token.m_pfnMatches;
-					const char *pExcludeStr = Token.m_Text.c_str();
-
-					// match against server name
-					if(MatchesFn(Info.m_aName, pExcludeStr))
-					{
-						Filtered = true;
-						break;
-					}
-
-					// match against map
-					if(MatchesFn(Info.m_aMap, pExcludeStr))
-					{
-						Filtered = true;
-						break;
-					}
-
-					// match against gametype
-					if(MatchesFn(Info.m_aGameType, pExcludeStr))
-					{
-						Filtered = true;
-						break;
-					}
-
-					if(m_QuickExcludeMatchFunction && m_QuickExcludeMatchFunction(&Info, pExcludeStr, Token.m_Exact))
-					{
-						Filtered = true;
-						break;
-					}
-				}
-			}
+			if(!Filtered)
+				Filtered = !m_FilterCache.Matches(ServerIndex, Info, m_QuickSearchMatchFunction, m_QuickExcludeMatchFunction);
 		}
 
 		if(!pEntry->m_FriendStateValid || pEntry->m_FriendStateRevision != FriendsRevision || pEntry->m_FriendStateIgnoreClan != IgnoreClan)
@@ -975,32 +1010,30 @@ void CServerBrowser::Filter()
 			if(!g_Config.m_BrFilterFriends || Info.m_FriendState != IFriends::FRIEND_NO)
 			{
 				m_NumSortedPlayers += Info.m_NumFilteredPlayers;
-				m_vSortedServerlist.push_back(ServerIndex);
+				m_Filtered.m_vIndices.push_back(ServerIndex);
+				m_Filtered.m_vRows[ServerIndex] = SFilteredRows::ERow::VISIBLE;
 			}
 		}
 
-		if(Info.m_NumClients > 0)
+		if(Info.m_NumClients > 0 && !m_Communities.m_vEntries.empty())
 		{
-			auto Community = std::find_if(m_vCommunities.begin(), m_vCommunities.end(), [&Info](const auto &Elem) {
-				return str_comp(Elem.Id(), Info.m_aCommunityId) == 0;
-			});
-			if(Community != m_vCommunities.end())
-			{
-				Community->m_NumPlayers += Info.m_NumClients;
-			}
+			// 同一社区的相邻实例复用上一次查找。社区重排发生在本次过滤结束之后。
+			if(!pLastCommunity || str_comp(pLastCommunity->Id(), Info.m_aCommunityId) != 0)
+				pLastCommunity = m_Communities.Find(Info.m_aCommunityId);
+			if(pLastCommunity)
+				pLastCommunity->m_NumPlayers += Info.m_NumClients;
 		}
 	}
 }
 
-int CServerBrowser::SortHash() const
+int CServerBrowser::FilterOptions() const
 {
-	int i = GetSortColumn() & 0xff;
+	int i = 0;
 	i |= g_Config.m_BrFilterEmpty << 4;
 	i |= g_Config.m_BrFilterFull << 5;
 	i |= g_Config.m_BrFilterSpectators << 6;
 	i |= g_Config.m_BrFilterFriends << 7;
 	i |= g_Config.m_BrFilterPw << 8;
-	i |= GetSortOrder() << 9;
 	i |= g_Config.m_BrFilterGametypeStrict << 12;
 	i |= g_Config.m_BrFilterUnfinishedMap << 13;
 	i |= g_Config.m_BrFilterCountry << 14;
@@ -1010,23 +1043,25 @@ int CServerBrowser::SortHash() const
 	return i;
 }
 
+int CServerBrowser::SortHash() const
+{
+	const bool UseNone = UsesNoneCommunitySort();
+	const int Column = UseNone ? m_NoneSortColumn : g_Config.m_BrSort;
+	const int Order = UseNone ? m_NoneSortOrder : g_Config.m_BrSortOrder;
+	return (Column & 0xff) | (Order << 9) | FilterOptions();
+}
+
 class CServerBrowser::CSortUpdate
 {
 	CServerBrowser &m_Browser;
-	uint64_t m_FriendRevision;
 	int m_NumSortedPlayers;
-	int m_Sorthash;
-	bool m_NeedResort;
 	bool m_Prepared = false;
 	bool m_Committed = false;
 
 public:
 	explicit CSortUpdate(CServerBrowser &Browser) :
 		m_Browser(Browser),
-		m_FriendRevision(Browser.m_FriendListRevision),
-		m_NumSortedPlayers(Browser.m_NumSortedPlayers),
-		m_Sorthash(Browser.m_Sorthash),
-		m_NeedResort(Browser.m_NeedResort)
+		m_NumSortedPlayers(Browser.m_NumSortedPlayers)
 	{
 	}
 	CSortUpdate(const CSortUpdate &) = delete;
@@ -1038,8 +1073,7 @@ public:
 		auto &Backup = *m_Browser.m_pSortBackup;
 		Backup.Clear();
 		Backup.m_vEntries.reserve(m_Browser.m_vpServerlist.size());
-		Backup.m_vSorted = m_Browser.m_vSortedServerlist;
-		Backup.m_vCommunityPlayers.reserve(m_Browser.m_vCommunities.size());
+		Backup.m_vCommunityPlayers.reserve(m_Browser.m_Communities.m_vEntries.size());
 		const uint64_t FriendsRevision = m_Browser.m_pFriends->Revision();
 		const bool IgnoreClan = g_Config.m_ClFriendsIgnoreClan != 0;
 		for(CServerEntry *pEntry : m_Browser.m_vpServerlist)
@@ -1056,7 +1090,7 @@ public:
 					Backup.m_vClientFriends.push_back(Client.m_FriendState);
 			}
 		}
-		for(const auto &Community : m_Browser.m_vCommunities)
+		for(const auto &Community : m_Browser.m_Communities.m_vEntries)
 			Backup.m_vCommunityPlayers.push_back(Community.NumPlayers());
 		// 此前只准备备份；任一分配失败都未改动可见状态。
 		m_Prepared = true;
@@ -1088,13 +1122,9 @@ public:
 						Client.m_FriendState = Backup.m_vClientFriends[ClientIndex++];
 				}
 			}
-			Backup.m_vSorted.swap(m_Browser.m_vSortedServerlist);
 			for(size_t Index = 0; Index < Backup.m_vCommunityPlayers.size(); ++Index)
-				m_Browser.m_vCommunities[Index].m_NumPlayers = Backup.m_vCommunityPlayers[Index];
-			m_Browser.m_FriendListRevision = m_FriendRevision;
+				m_Browser.m_Communities.m_vEntries[Index].m_NumPlayers = Backup.m_vCommunityPlayers[Index];
 			m_Browser.m_NumSortedPlayers = m_NumSortedPlayers;
-			m_Browser.m_Sorthash = m_Sorthash;
-			m_Browser.m_NeedResort = m_NeedResort;
 		}
 		Backup.Clear();
 	}
@@ -1105,16 +1135,24 @@ bool CServerBrowser::TrySort()
 {
 	try
 	{
-		CSortUpdate Update(*this);
-		Update.Prepare();
-		for(CServerEntry *pEntry : m_vpServerlist)
+		const uint64_t FavoritesRevision = m_pFavorites->Revision();
+		const bool RefreshFavorites = FavoritesRevision == 0 || m_FavoritesRevision != FavoritesRevision;
+		if(!RefreshFavorites && CanReuseFilter())
+			Sort(true);
+		else
 		{
-			CServerInfo *pInfo = &pEntry->m_Info;
-			pInfo->m_Favorite = m_pFavorites->IsFavorite(pInfo->m_aAddresses, pInfo->m_NumAddresses);
-			pInfo->m_FavoriteAllowPing = m_pFavorites->IsPingAllowed(pInfo->m_aAddresses, pInfo->m_NumAddresses);
+			CSortUpdate Update(*this);
+			Update.Prepare();
+			if(RefreshFavorites)
+			{
+				for(CServerEntry *pEntry : m_vpServerlist)
+					SetFavoriteStatus(pEntry->m_Info, *m_pFavorites);
+			}
+			Sort();
+			Update.Commit();
 		}
-		Sort();
-		Update.Commit();
+		// 排序失败时恢复了旧收藏状态，只有成功发布后才能推进修订号。
+		m_FavoritesRevision = FavoritesRevision;
 		m_SortUpdateFailed = false;
 		m_SortUpdateRetryAt = 0;
 		return true;
@@ -1130,78 +1168,185 @@ bool CServerBrowser::TrySort()
 	}
 }
 
-void CServerBrowser::Sort()
+bool CServerBrowser::SFilteredRows::KeyChanged(int Index)
 {
-	++m_FriendListRevision;
-	m_NeedResort = false;
-	// update number of filtered players
-	for(CServerEntry *pEntry : m_vpServerlist)
+	if(!m_Valid)
+		return true; // 需要完整筛选，暂时无法确定行是否可见。
+	if(m_vRows[Index] == ERow::HIDDEN)
+		return false;
+	if(m_vRows[Index] == ERow::VISIBLE)
 	{
-		UpdateServerFilteredPlayers(&pEntry->m_Info);
+		// 筛选时已预留整张表的容量，每行至多登记一次。
+		m_vChanged.push_back(Index);
+		m_vRows[Index] = ERow::CHANGED;
 	}
-
-	// create filtered list
-	Filter();
-
-	// sort
-	const int SortColumn = GetSortColumn();
-	const int SortOrder = GetSortOrder();
-	const bool Descending = SortOrder != 0;
-	if(SortOrder == 2 && (SortColumn == IServerBrowser::SORT_NUMPLAYERS || SortColumn == IServerBrowser::SORT_PING))
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumPlayersAndPing, Descending));
-	else if(SortColumn == IServerBrowser::SORT_NAME)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareName, Descending));
-	else if(SortColumn == IServerBrowser::SORT_PING)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortComparePing, Descending));
-	else if(SortColumn == IServerBrowser::SORT_MAP)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareMap, Descending));
-	else if(SortColumn == IServerBrowser::SORT_NUMFRIENDS)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumFriends, Descending));
-	else if(SortColumn == IServerBrowser::SORT_NUMPLAYERS)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumPlayers, Descending));
-	else if(SortColumn == IServerBrowser::SORT_GAMETYPE)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareGametype, Descending));
-	else if(SortColumn == IServerBrowser::SORT_FAVORITES)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareFavoritesNumPlayersAndPing, Descending));
-	else if(SortColumn == IServerBrowser::SORT_QM_CLIENTS)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareQmClients, Descending));
-	else if(SortColumn == IServerBrowser::SORT_DIFFICULTY)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), [this, Descending](int Index1, int Index2) {
-			return SortCompareDifficulty(Index1, Index2, Descending);
-		});
-
-	m_Sorthash = SortHash();
-	// 服务器筛选和排序完成后再整理社区，最后的资源交换不分配内存。
-	SortCommunities();
+	return true;
 }
 
-void CServerBrowser::SortCommunities()
+void CServerBrowser::SFilteredRows::ClearChanges()
 {
-	if(m_vCommunities.size() < 2)
-		return;
-	std::vector<size_t> vOrder(m_vCommunities.size());
-	std::vector<size_t> vDestination(m_vCommunities.size());
+	for(const int Index : m_vChanged)
+		m_vRows[Index] = ERow::VISIBLE;
+	m_vChanged.clear();
+}
+
+bool CServerBrowser::MergeChangedRows(int Column, int Order)
+{
+	auto &vChanged = m_Filtered.m_vChanged;
+	if(vChanged.empty() || vChanged.size() > m_vSortedServerlist.size() / 4)
+		return false;
+	auto Compare = &CServerBrowser::SortComparePing;
+	if(Order == 2 && (Column == SORT_NUMPLAYERS || Column == SORT_PING))
+		Compare = &CServerBrowser::SortCompareNumPlayersAndPing;
+	else if(Column == SORT_FAVORITES)
+		Compare = &CServerBrowser::SortCompareFavoritesNumPlayersAndPing;
+	else if(Column == SORT_QM_CLIENTS)
+		Compare = &CServerBrowser::SortCompareQmClients;
+	else if(Column != SORT_PING)
+		return false;
+
+	// 旧行之间的次序不变。只排本批变过的行，双向比较相等时始终按发布下标合并。
+	const auto Less = [this, Compare, Order](int Left, int Right) {
+		if((this->*Compare)(Left, Right))
+			return Order == 0;
+		if((this->*Compare)(Right, Left))
+			return Order != 0;
+		return Left < Right;
+	};
+	m_vNextSorted.clear();
+	m_vNextSorted.reserve(m_vSortedServerlist.size());
+	std::sort(vChanged.begin(), vChanged.end(), Less);
+	auto Next = vChanged.begin();
+	for(int Index : m_vSortedServerlist)
+	{
+		if(m_Filtered.m_vRows[Index] == SFilteredRows::ERow::CHANGED)
+			continue;
+		while(Next != vChanged.end() && Less(*Next, Index))
+			m_vNextSorted.push_back(*Next++);
+		m_vNextSorted.push_back(Index);
+	}
+	m_vNextSorted.insert(m_vNextSorted.end(), Next, vChanged.end());
+	return true;
+}
+
+void CServerBrowser::Sort(bool ReuseFilter)
+{
+	if(!ReuseFilter)
+		Filter();
+
+	const int SortColumn = GetSortColumn();
+	const int SortOrder = GetSortOrder();
+	const int Hash = SortHash();
+	if(!ReuseFilter || Hash != m_Sorthash || !MergeChangedRows(SortColumn, SortOrder))
+	{
+		// 即使反转排序方向，同分仍按筛选后的原始顺序排列。
+		m_vNextSorted = m_Filtered.m_vIndices;
+		SortAllRows(SortColumn, SortOrder);
+	}
+	if(!ReuseFilter && !SortCommunities(m_Communities).empty())
+	{
+		m_CurrentCommunityHash.m_Type = IServerBrowser::NUM_TYPES;
+		m_CommunityCache.Invalidate();
+	}
+	// 排序和社区准备均已完成，此后只交换资源并发布修订号。
+	if(!ReuseFilter || m_vNextSorted != m_vSortedServerlist)
+	{
+		m_vSortedServerlist.swap(m_vNextSorted);
+		++m_FriendListRevision;
+		++m_SortedRowsRevision;
+		// 完整筛选会写回人数、好友和收藏等字段。仅重排下标时保留未排序名单版本。
+		if(!ReuseFilter)
+			m_SourceRowsRevision = m_SortedRowsRevision;
+	}
+	m_Filtered.ClearChanges();
+	m_Filtered.m_Valid = true;
+	m_Sorthash = Hash;
+	m_NeedResort = false;
+}
+
+void CServerBrowser::SortAllRows(int SortColumn, int SortOrder)
+{
+	const bool Descending = SortOrder != 0;
+	if(SortOrder == 2 && (SortColumn == IServerBrowser::SORT_NUMPLAYERS || SortColumn == IServerBrowser::SORT_PING))
+		std::stable_sort(m_vNextSorted.begin(), m_vNextSorted.end(), CSortWrap(this, &CServerBrowser::SortCompareNumPlayersAndPing, Descending));
+	else if(SortColumn == IServerBrowser::SORT_NAME)
+		std::stable_sort(m_vNextSorted.begin(), m_vNextSorted.end(), CSortWrap(this, &CServerBrowser::SortCompareName, Descending));
+	else if(SortColumn == IServerBrowser::SORT_PING)
+	{
+		if(!TrySortNumeric<CServerInfo::LATENCY_UNKNOWN>(m_vpServerlist, m_vNextSorted, m_vNumericSortScratch, &CServerInfo::m_Latency, Descending))
+			std::stable_sort(m_vNextSorted.begin(), m_vNextSorted.end(), CSortWrap(this, &CServerBrowser::SortComparePing, Descending));
+	}
+	else if(SortColumn == IServerBrowser::SORT_MAP)
+		std::stable_sort(m_vNextSorted.begin(), m_vNextSorted.end(), CSortWrap(this, &CServerBrowser::SortCompareMap, Descending));
+	else if(SortColumn == IServerBrowser::SORT_NUMFRIENDS)
+		std::stable_sort(m_vNextSorted.begin(), m_vNextSorted.end(), CSortWrap(this, &CServerBrowser::SortCompareNumFriends, Descending));
+	else if(SortColumn == IServerBrowser::SORT_NUMPLAYERS)
+	{
+		if(!TrySortNumeric<SERVERINFO_MAX_CLIENTS>(m_vpServerlist, m_vNextSorted, m_vNumericSortScratch, &CServerInfo::m_NumFilteredPlayers, !Descending))
+			std::stable_sort(m_vNextSorted.begin(), m_vNextSorted.end(), CSortWrap(this, &CServerBrowser::SortCompareNumPlayers, Descending));
+	}
+	else if(SortColumn == IServerBrowser::SORT_GAMETYPE)
+		std::stable_sort(m_vNextSorted.begin(), m_vNextSorted.end(), CSortWrap(this, &CServerBrowser::SortCompareGametype, Descending));
+	else if(SortColumn == IServerBrowser::SORT_FAVORITES)
+		std::stable_sort(m_vNextSorted.begin(), m_vNextSorted.end(), CSortWrap(this, &CServerBrowser::SortCompareFavoritesNumPlayersAndPing, Descending));
+	else if(SortColumn == IServerBrowser::SORT_QM_CLIENTS)
+	{
+		if(!TrySortNumeric<SERVERINFO_MAX_CLIENTS>(m_vpServerlist, m_vNextSorted, m_vNumericSortScratch, &CServerInfo::m_QmClientCount, !Descending))
+			std::stable_sort(m_vNextSorted.begin(), m_vNextSorted.end(), CSortWrap(this, &CServerBrowser::SortCompareQmClients, Descending));
+	}
+	else if(SortColumn == IServerBrowser::SORT_DIFFICULTY && m_MapDifficultySortKeyFunction && m_vNextSorted.size() > 1)
+	{
+		// 分类解析和目录查询只需对筛选后的每台服务器做一次。键的生命周期限于本次
+		// 排序，下一次目录更新立即生效，同分时保留筛选顺序。
+		struct SRow
+		{
+			int m_Index;
+			SQmMapDifficultySortKey m_Key;
+		};
+		std::vector<SRow> vRows;
+		vRows.reserve(m_vNextSorted.size());
+		for(int Index : m_vNextSorted)
+			vRows.push_back({Index, m_MapDifficultySortKeyFunction(&m_vpServerlist[Index]->m_Info)});
+		std::stable_sort(vRows.begin(), vRows.end(), [Descending](const SRow &Left, const SRow &Right) {
+			return SortCompareDifficulty(Left.m_Key, Right.m_Key, Descending);
+		});
+		for(size_t i = 0; i < vRows.size(); ++i)
+			m_vNextSorted[i] = vRows[i].m_Index;
+	}
+}
+
+std::vector<size_t> CServerBrowser::SortCommunities(CServerCommunityList &Communities)
+{
+	if(std::is_sorted(Communities.m_vEntries.begin(), Communities.m_vEntries.end(), [](const CCommunity &Left, const CCommunity &Right) {
+		   return Left.NumPlayers() > Right.NumPlayers();
+	   }))
+		return {};
+	std::vector<size_t> vOrder(Communities.m_vEntries.size());
+	std::vector<size_t> vDestination(Communities.m_vEntries.size());
 	for(size_t Index = 0; Index < vOrder.size(); ++Index)
 		vOrder[Index] = Index;
-	std::stable_sort(vOrder.begin(), vOrder.end(), [this](size_t Left, size_t Right) {
-		return m_vCommunities[Left].NumPlayers() > m_vCommunities[Right].NumPlayers();
+	std::stable_sort(vOrder.begin(), vOrder.end(), [&Communities](size_t Left, size_t Right) {
+		return Communities.m_vEntries[Left].NumPlayers() > Communities.m_vEntries[Right].NumPlayers();
 	});
 	for(size_t Index = 0; Index < vOrder.size(); ++Index)
 		vDestination[vOrder[Index]] = Index;
+	ReorderCommunities(Communities, vDestination);
+	return vOrder;
+}
+
+void CServerBrowser::ReorderCommunities(CServerCommunityList &Communities, std::vector<size_t> &vDestination) noexcept
+{
 	// 这里只交换已有资源；分配失败不会留下移动了一半的社区和悬空的国家/类型指针。
-	bool Reordered = false;
+	Communities.Remap(vDestination);
 	for(size_t Index = 0; Index < vDestination.size(); ++Index)
 	{
 		while(vDestination[Index] != Index)
 		{
 			const size_t Other = vDestination[Index];
-			Reordered = true;
-			m_vCommunities[Index].Swap(m_vCommunities[Other]);
+			Communities.m_vEntries[Index].Swap(Communities.m_vEntries[Other]);
 			std::swap(vDestination[Index], vDestination[Other]);
 		}
 	}
-	if(Reordered)
-		m_CommunityCache.Invalidate();
 }
 
 bool CServerBrowser::IsRequestQueued(const CServerEntry *pEntry) const
@@ -1233,7 +1378,11 @@ void CServerBrowser::RemoveRequest(CServerEntry *pEntry)
 
 		pEntry->m_pPrevReq = nullptr;
 		pEntry->m_pNextReq = nullptr;
+		// 成功实测和本轮已失败的实例均不再重试。只有可能重新入队时才通知可见行。
+		if(pEntry->m_Info.m_LatencyIsEstimated && !pEntry->m_PingProbeFailed)
+			++m_PingRequestRevision;
 		m_NumRequests--;
+		m_RequestDeadline = 0;
 	}
 }
 
@@ -1247,6 +1396,25 @@ CServerBrowser::CServerEntry *CServerBrowser::Find(const NETADDR &Addr)
 	return m_vpServerlist[Entry->second];
 }
 
+int CServerBrowser::MeasuredPing(const NETADDR &Address) const
+{
+	const auto PingAt = [this](int Index) {
+		const CServerInfo *pInfo = Get(Index);
+		return pInfo && !pInfo->m_LatencyIsEstimated && CServerInfo::IsUsableLatency(pInfo->m_Latency) ? pInfo->m_Latency : -1;
+	};
+	for(const auto &Server : m_aMeasuredServers)
+	{
+		if(Server.m_Valid && Server.m_Address == Address)
+			return PingAt(Server.m_Index);
+	}
+
+	const auto It = m_ByAddr.find(Address);
+	const int Index = It == m_ByAddr.end() ? -1 : It->second;
+	m_aMeasuredServers[m_NextMeasuredServer] = {Address, Index, true};
+	m_NextMeasuredServer ^= 1;
+	return PingAt(Index);
+}
+
 bool CServerBrowser::QueueRequest(CServerEntry *pEntry)
 {
 	if(IsRequestQueued(pEntry))
@@ -1254,6 +1422,7 @@ bool CServerBrowser::QueueRequest(CServerEntry *pEntry)
 
 	// 上次查询已结束时，重新入队要作为一次尚未发送的新请求。
 	pEntry->m_RequestTime = 0;
+	pEntry->m_RequestSentAt = -1;
 	pEntry->m_pPrevReq = m_pLastReqServer;
 	if(m_pLastReqServer)
 		m_pLastReqServer->m_pNextReq = pEntry;
@@ -1262,6 +1431,7 @@ bool CServerBrowser::QueueRequest(CServerEntry *pEntry)
 	m_pLastReqServer = pEntry;
 	pEntry->m_pNextReq = nullptr;
 	m_NumRequests++;
+	m_RequestDeadline = 0;
 	return true;
 }
 
@@ -1275,7 +1445,7 @@ void CServerBrowser::SetInfo(CServerEntry *pEntry, const CServerInfo &Info)
 		Candidate.m_QmClientCount = Previous.m_QmClientCount;
 		mem_copy(Candidate.m_aAddresses, Previous.m_aAddresses, sizeof(Candidate.m_aAddresses));
 		Candidate.m_NumAddresses = Previous.m_NumAddresses;
-		ServerBrowserFormatAddresses(Candidate.m_aAddress, sizeof(Candidate.m_aAddress), Candidate.m_aAddresses, Candidate.m_NumAddresses);
+		str_copy(Candidate.m_aAddress, Previous.m_aAddress);
 		str_copy(Candidate.m_aCommunityId, Previous.m_aCommunityId);
 		str_copy(Candidate.m_aCommunityCountry, Previous.m_aCommunityCountry);
 		str_copy(Candidate.m_aCommunityType, Previous.m_aCommunityType);
@@ -1340,9 +1510,58 @@ void CServerBrowser::SetInfo(CServerEntry *pEntry, const CServerInfo &Info)
 		std::sort(Candidate.m_vClients.begin(), Candidate.m_vClients.end(), CPlayerScoreNameLess(Candidate.m_ClientScoreKind));
 	});
 	pEntry->m_FriendStateValid = false;
+	m_Filtered.m_Valid = false;
+	m_FilterCache.Invalidate(pEntry->m_Info.m_ServerIndex);
 	pEntry->m_GotInfo = 1;
+	pEntry->m_Info.m_BrowserRevision = ++m_ServerInfoRevision;
+	++m_PingRequestRevision;
 	// 保留成功更新原有的两次修订增量，失败准备不触碰真实条目和缓存标志。
 	m_FriendListRevision += 2;
+	m_SourceRowsRevision = ++m_SortedRowsRevision;
+}
+
+void CServerBrowser::InvalidateAddressLookups() noexcept
+{
+	++m_PingRequestRevision;
+	for(auto &Server : m_aMeasuredServers)
+		Server.m_Valid = false;
+	m_NextMeasuredServer = 0;
+	if(!m_PingTargetsPrepared)
+		return;
+	m_PingTargets.clear();
+	m_vPingTargets.clear();
+	m_PingTargetsPrepared = false;
+}
+
+void CServerBrowser::PreparePingTargets() noexcept
+{
+	m_PingTargetsPrepared = true;
+	try
+	{
+		// 所有 IP 共用一块连续的下标存储，0 表示链尾。逆序插到链首保留原回填顺序。
+		m_PingTargets.reserve(m_vpServerlist.size());
+		m_vPingTargets.reserve(m_vpServerlist.size());
+		for(int Index = NumServers() - 1; Index >= 0; --Index)
+		{
+			const CServerInfo &Info = m_vpServerlist[Index]->m_Info;
+			for(int i = 0; i < Info.m_NumAddresses; ++i)
+			{
+				NETADDR Ip = Info.m_aAddresses[i];
+				Ip.port = 0;
+				auto &Head = m_PingTargets[Ip];
+				if(Head && m_vPingTargets[Head - 1].m_Index == Index)
+					continue;
+				m_vPingTargets.push_back({Index, Head});
+				Head = m_vPingTargets.size();
+			}
+		}
+	}
+	catch(...)
+	{
+		// 内存不足时保留原遍历路径，本次列表生命周期内不为后续回包重复尝试分配。
+		m_PingTargets.clear();
+		m_vPingTargets.clear();
+	}
 }
 
 void CServerBrowser::SetLatency(NETADDR Addr, int Latency)
@@ -1356,60 +1575,65 @@ void CServerBrowser::SetLatency(NETADDR Addr, int Latency)
 
 	bool LatencyChanged = false;
 	Addr.port = 0;
-	for(CServerEntry *pEntry : m_vpServerlist)
-	{
+	const auto ApplyPing = [&](CServerEntry *pEntry) {
 		if(!pEntry->m_GotInfo)
-		{
-			continue;
-		}
-		bool Found = false;
-		for(int i = 0; i < pEntry->m_Info.m_NumAddresses; i++)
-		{
-			NETADDR Other = pEntry->m_Info.m_aAddresses[i];
-			Other.port = 0;
-			if(Addr == Other)
-			{
-				Found = true;
-				break;
-			}
-		}
-		if(!Found)
-		{
-			continue;
-		}
-		int Ping = m_pPingCache->GetPing(pEntry->m_Info.m_aAddresses, pEntry->m_Info.m_NumAddresses);
+			return;
+		const int Ping = m_pPingCache->GetPing(pEntry->m_Info.m_aAddresses, pEntry->m_Info.m_NumAddresses);
 		if(Ping == -1)
-		{
-			continue;
-		}
-		if(pEntry->m_Info.m_Latency != Ping || pEntry->m_Info.m_LatencyIsEstimated)
-		{
-			++m_FriendListRevision;
-			LatencyChanged = true;
-		}
+			return;
+		if(pEntry->m_Info.m_Latency == Ping && !pEntry->m_Info.m_LatencyIsEstimated)
+			return;
+		++m_FriendListRevision;
+		if(pEntry->m_Info.m_Latency != Ping)
+			LatencyChanged |= m_Filtered.KeyChanged(pEntry->m_Info.m_ServerIndex);
 		pEntry->m_Info.m_Latency = Ping;
 		pEntry->m_Info.m_LatencyIsEstimated = false;
+	};
+	if(!m_PingTargetsPrepared)
+		PreparePingTargets();
+	if(!m_PingTargets.empty())
+	{
+		const auto It = m_PingTargets.find(Addr);
+		if(It != m_PingTargets.end())
+		{
+			for(size_t Target = It->second; Target; Target = m_vPingTargets[Target - 1].m_Next)
+				ApplyPing(m_vpServerlist[m_vPingTargets[Target - 1].m_Index]);
+		}
+	}
+	else
+	{
+		for(CServerEntry *pEntry : m_vpServerlist)
+		{
+			for(int i = 0; i < pEntry->m_Info.m_NumAddresses; ++i)
+			{
+				NETADDR Ip = pEntry->m_Info.m_aAddresses[i];
+				Ip.port = 0;
+				if(Addr == Ip)
+				{
+					ApplyPing(pEntry);
+					break;
+				}
+			}
+		}
 	}
 	// 可见行自动补测会让延迟在浏览过程中从估算值变成实测值；按延迟排序时
 	// 必须重新排序，否则显示的顺序停留在补测前。
+	if(!LatencyChanged || m_NeedResort)
+		return;
 	const int SortColumn = GetSortColumn();
-	if(LatencyChanged && (SortColumn == IServerBrowser::SORT_PING ||
-				     (SortColumn == IServerBrowser::SORT_NUMPLAYERS && GetSortOrder() == 2)))
-	{
+	if(SortColumn == SORT_PING || SortColumn == SORT_FAVORITES || (SortColumn == SORT_NUMPLAYERS && GetSortOrder() == 2))
 		m_NeedResort = true;
-	}
 }
 
 void CServerBrowser::PrepareEntryInfo(CServerInfo &Info) const
 {
-	Info.m_QmClientCount = QmClientCountForServer(Info);
 	Info.m_Latency = 999;
 	Info.m_HasRank = CServerInfo::RANK_UNAVAILABLE;
 	ServerBrowserFormatAddresses(Info.m_aAddress, sizeof(Info.m_aAddress), Info.m_aAddresses, Info.m_NumAddresses);
+	Info.m_QmClientCount = QmClientCountForServer(Info);
 	UpdateServerCommunity(&Info);
 	str_copy(Info.m_aName, Info.m_aAddress);
-	Info.m_Favorite = m_pFavorites->IsFavorite(Info.m_aAddresses, Info.m_NumAddresses);
-	Info.m_FavoriteAllowPing = m_pFavorites->IsPingAllowed(Info.m_aAddresses, Info.m_NumAddresses);
+	SetFavoriteStatus(Info, *m_pFavorites);
 }
 
 CServerBrowser::CServerEntry *CServerBrowser::Add(const NETADDR *pAddrs, int NumAddrs)
@@ -1417,7 +1641,11 @@ CServerBrowser::CServerEntry *CServerBrowser::Add(const NETADDR *pAddrs, int Num
 	CServerEntry *pEntry = server_browser::AddEntry(m_ServerlistStorage, m_vpServerlist, m_ByAddr, pAddrs, NumAddrs, [this](CServerInfo &Info) {
 		PrepareEntryInfo(Info);
 	});
+	InvalidateAddressLookups();
+	pEntry->m_Info.m_BrowserRevision = ++m_ServerInfoRevision;
+	m_Filtered.m_Valid = false;
 	++m_FriendListRevision;
+	m_SourceRowsRevision = ++m_SortedRowsRevision;
 	return pEntry;
 }
 
@@ -1426,14 +1654,20 @@ CServerBrowser::CServerEntry *CServerBrowser::ReplaceEntry(CServerEntry *pEntry,
 	server_browser::ReplaceEntry(*pEntry, m_ByAddr, pAddrs, NumAddrs, [this](CServerInfo &Info) {
 		PrepareEntryInfo(Info);
 	});
+	InvalidateAddressLookups();
+	pEntry->m_Info.m_BrowserRevision = ++m_ServerInfoRevision;
+	m_Filtered.m_Valid = false;
+	m_FilterCache.Invalidate(pEntry->m_Info.m_ServerIndex);
 	// 地址已换，上一条地址的补测状态不适用于新地址。
+	pEntry->m_RequestSentAt = -1;
 	pEntry->m_PingProbePending = false;
 	pEntry->m_PingProbeFailed = false;
 	++m_FriendListRevision;
+	m_SourceRowsRevision = ++m_SortedRowsRevision;
 	return pEntry;
 }
 
-void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CServerInfo *pInfo)
+void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CServerInfo *pInfo, const SNetConnlessTiming *pTiming)
 {
 	int BasicToken = Token;
 	int ExtraToken = 0;
@@ -1503,10 +1737,15 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 		}
 	}
 
+	const auto Timing = pTiming ? *pTiming : SNetConnlessTiming{time_get_impl()};
+	const auto Measured = [&Timing](int64_t SentAt) {
+		const int Latency = Timing.LatencyMs(SentAt);
+		return CServerInfo::IsUsableLatency(Latency) ? Latency : CServerInfo::LATENCY_UNKNOWN;
+	};
 	if(m_ServerlistType == IServerBrowser::TYPE_LAN)
 	{
 		SetInfo(pEntry, *pInfo);
-		pEntry->m_Info.m_Latency = std::min(static_cast<int>((time_get() - m_BroadcastTime) * 1000 / time_freq()), CServerInfo::LATENCY_UNKNOWN);
+		pEntry->m_Info.m_Latency = Measured(m_BroadcastTime);
 	}
 	else
 	{
@@ -1518,7 +1757,7 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 			SetInfo(pEntry, *pInfo);
 		}
 
-		const int Latency = std::min(static_cast<int>((time_get() - pEntry->m_RequestTime) * 1000 / time_freq()), CServerInfo::LATENCY_UNKNOWN);
+		const int Latency = Measured(pEntry->m_RequestSentAt >= 0 ? pEntry->m_RequestSentAt : pEntry->m_RequestTime);
 		if(!pEntry->m_RequestIgnoreInfo)
 		{
 			if(CServerInfo::IsUsableLatency(Latency))
@@ -1539,6 +1778,7 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 			SetLatency(Addr, Latency);
 		}
 		pEntry->m_RequestTime = -1; // Request has been answered
+		pEntry->m_RequestSentAt = -1;
 		if(pEntry->m_PingProbePending)
 		{
 			// 回复触到测量上限同样不可用，按失败处理，避免每隔一个去重窗口就重测。
@@ -1547,7 +1787,9 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 		}
 	}
 	RemoveRequest(pEntry);
-	m_NeedResort = true;
+	// 单纯测延迟时由 SetLatency 判断当前排序是否依赖这次测量。
+	if(m_ServerlistType == TYPE_LAN || !pEntry->m_RequestIgnoreInfo)
+		m_NeedResort = true;
 }
 
 void CServerBrowser::Refresh(int Type, bool Force)
@@ -1587,8 +1829,6 @@ void CServerBrowser::Refresh(int Type, bool Force)
 		Packet.m_aExtraData[0] = GetExtraToken(Token) >> 8;
 		Packet.m_aExtraData[1] = GetExtraToken(Token) & 0xff;
 
-		m_BroadcastTime = time_get();
-
 		CPacker Packer;
 		Packer.Reset();
 		Packer.AddRaw(SERVERBROWSE_GETINFO, sizeof(SERVERBROWSE_GETINFO));
@@ -1601,6 +1841,7 @@ void CServerBrowser::Refresh(int Type, bool Force)
 		Packet7.m_DataSize = Packer.Size();
 		Packet7.m_pData = Packer.Data();
 
+		m_BroadcastTime = time_get_impl();
 		for(int Port = LAN_PORT_BEGIN; Port <= LAN_PORT_END; Port++)
 		{
 			Packet.m_Address.port = Port;
@@ -1632,7 +1873,7 @@ void CServerBrowser::RefreshHttpServerList()
 	m_pPingCache->Load();
 }
 
-void CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int *pBasicToken, int *pToken, bool RandomToken) const
+int64_t CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int *pBasicToken, int *pToken, bool RandomToken) const
 {
 	if(g_Config.m_Debug)
 	{
@@ -1662,6 +1903,7 @@ void CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int 
 		*pBasicToken = GetBasicToken(Token);
 	}
 
+	int64_t SentAt = -1;
 	if(Addr.type & NETTYPE_TW7)
 	{
 		CPacker Packer;
@@ -1677,7 +1919,7 @@ void CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int 
 		Packet.m_pData = Packer.Data();
 		mem_zero(&Packet.m_aExtraData, sizeof(Packet.m_aExtraData));
 
-		m_pNetClient->Send(&Packet);
+		m_pNetClient->Send(&Packet, &SentAt);
 	}
 	else
 	{
@@ -1695,11 +1937,15 @@ void CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int 
 		Packet.m_aExtraData[0] = GetExtraToken(Token) >> 8;
 		Packet.m_aExtraData[1] = GetExtraToken(Token) & 0xff;
 
-		m_pNetClient->Send(&Packet);
+		m_pNetClient->Send(&Packet, &SentAt);
 	}
 
 	if(pEntry)
+	{
 		pEntry->m_RequestTime = time_get();
+		pEntry->m_RequestSentAt = SentAt;
+	}
+	return SentAt;
 }
 
 void CServerBrowser::RequestCurrentServer(const NETADDR &Addr) const
@@ -1707,9 +1953,9 @@ void CServerBrowser::RequestCurrentServer(const NETADDR &Addr) const
 	RequestImpl(Addr, nullptr, nullptr, nullptr, false);
 }
 
-void CServerBrowser::RequestCurrentServerWithRandomToken(const NETADDR &Addr, int *pBasicToken, int *pToken) const
+int64_t CServerBrowser::RequestCurrentServerWithRandomToken(const NETADDR &Addr, int *pBasicToken, int *pToken) const
 {
-	RequestImpl(Addr, nullptr, pBasicToken, pToken, true);
+	return RequestImpl(Addr, nullptr, pBasicToken, pToken, true);
 }
 
 void CServerBrowser::SetCurrentServerPing(const NETADDR &Addr, int Ping)
@@ -1723,28 +1969,26 @@ bool CServerBrowser::IsChineseServer(const CServerInfo &Info) const
 		return true;
 	// 国服也挂在 DDraceNetwork 等社区下（社区 id 不含 chn），所以同时看社区
 	// id 与服务器名；可见行补测与名称列短名必须用同一口径。
-	const CCommunity *pCommunity = Community(Info.m_aCommunityId);
-	return (pCommunity != nullptr && str_find_nocase(pCommunity->Id(), "chn") != nullptr) ||
-	       str_find_nocase(Info.m_aName, "CHN") != nullptr;
+	return str_find_nocase(Info.m_aName, "CHN") != nullptr ||
+	       (str_find_nocase(Info.m_aCommunityId, "chn") != nullptr && Community(Info.m_aCommunityId) != nullptr);
 }
 
-void CServerBrowser::RequestServerPing(const NETADDR &Addr)
+int64_t CServerBrowser::RequestServerPing(const NETADDR &Addr)
 {
 	CServerEntry *pEntry = Find(Addr);
 	if(pEntry == nullptr)
-		return;
-	// 只补测中国服务器：国服列表里大量实例没有实测值，跨区服务器不值得为
-	// 一个数值额外发探测包。
-	if(!IsChineseServer(pEntry->m_Info))
-		return;
+		return 0;
 	// 已有可用实测值就不再补测；只有估计值（从未测过或缓存已过期）才需要。
 	if(!pEntry->m_Info.m_LatencyIsEstimated)
-		return;
+		return 0;
 	// 本次列表生命周期内已失败过一次：不再自动重试这个实例。
 	if(pEntry->m_PingProbeFailed)
-		return;
+		return 0;
 	if(IsRequestQueued(pEntry))
-		return;
+		return 0;
+	// 同一个地址可能隶属多行，按地址索引最终指向的条目判断探测资格。
+	if(!IsChineseServer(pEntry->m_Info))
+		return 0;
 	// 同一 IP 往往挂多个端口实例，只测其中一个：SetLatency 按 IP 把结果广播给
 	// 同 IP 的所有条目并写入 ping 缓存。短窗口只挡住同 IP 的并发重复探测，
 	// 探测失败由条目自身记录，不会让无响应的端口长期占住整个 IP 的机会。
@@ -1753,14 +1997,16 @@ void CServerBrowser::RequestServerPing(const NETADDR &Addr)
 	IpAddr.port = 0;
 	const int64_t Now = time_get();
 	const auto It = m_PingRequestTimeByIp.find(IpAddr);
-	if(It != m_PingRequestTimeByIp.end() && Now - It->second < PING_SAME_IP_DEDUP_SECONDS * time_freq())
-		return;
+	const int64_t Window = PING_SAME_IP_DEDUP_SECONDS * time_freq();
+	if(It != m_PingRequestTimeByIp.end() && Now - It->second < Window)
+		return It->second > INT64_MAX - Window ? INT64_MAX : It->second + Window;
 	m_PingRequestTimeByIp[IpAddr] = Now;
 	// 已有信息的条目只测延迟，避免回复里的信息覆盖列表数据。
 	if(pEntry->m_GotInfo)
 		pEntry->m_RequestIgnoreInfo = true;
 	pEntry->m_PingProbePending = true;
 	QueueRequest(pEntry);
+	return 0;
 }
 
 class CServerBrowser::CServerListUpdate
@@ -1782,10 +2028,16 @@ class CServerBrowser::CServerListUpdate
 	bool m_NeedResort;
 	int m_Sorthash;
 	uint64_t m_FriendRevision;
+	uint64_t m_SortedRevision;
+	uint64_t m_SourceRevision;
 	bool m_Committed = false;
 
 	void SwapLists() noexcept
 	{
+		// 发布和回滚都可能复用相同行号；只丢弃可重算的派生量，不修改已发布条目。
+		m_Browser.m_Filtered.m_Valid = false;
+		m_Browser.m_FilterCache.Clear();
+		m_Browser.InvalidateAddressLookups();
 		m_Storage.swap(m_Browser.m_ServerlistStorage);
 		m_vpServers.swap(m_Browser.m_vpServerlist);
 		m_vSorted.swap(m_Browser.m_vSortedServerlist);
@@ -1796,7 +2048,7 @@ class CServerBrowser::CServerListUpdate
 public:
 	explicit CServerListUpdate(CServerBrowser &Browser) :
 		m_Browser(Browser),
-		m_vCommunityPlayers(Browser.m_vCommunities.size()),
+		m_vCommunityPlayers(Browser.m_Communities.m_vEntries.size()),
 		m_PreviousType(Browser.m_ServerlistType),
 		m_pFirstRequest(Browser.m_pFirstReqServer),
 		m_pLastRequest(Browser.m_pLastReqServer),
@@ -1805,11 +2057,13 @@ public:
 		m_NumSortedPlayers(Browser.m_NumSortedPlayers),
 		m_NeedResort(Browser.m_NeedResort),
 		m_Sorthash(Browser.m_Sorthash),
-		m_FriendRevision(Browser.m_FriendListRevision)
+		m_FriendRevision(Browser.m_FriendListRevision),
+		m_SortedRevision(Browser.m_SortedRowsRevision),
+		m_SourceRevision(Browser.m_SourceRowsRevision)
 	{
 		// 备份所需分配先完成；交换保留旧条目地址、索引和请求链的对应关系。
 		for(size_t Index = 0; Index < m_vCommunityPlayers.size(); ++Index)
-			m_vCommunityPlayers[Index] = Browser.m_vCommunities[Index].NumPlayers();
+			m_vCommunityPlayers[Index] = Browser.m_Communities.m_vEntries[Index].NumPlayers();
 		SwapLists();
 		Browser.CleanUp();
 	}
@@ -1831,9 +2085,11 @@ public:
 		m_Browser.m_NeedResort = m_NeedResort;
 		m_Browser.m_Sorthash = m_Sorthash;
 		m_Browser.m_FriendListRevision = m_FriendRevision;
+		m_Browser.m_SortedRowsRevision = m_SortedRevision;
+		m_Browser.m_SourceRowsRevision = m_SourceRevision;
 		// Sort 的最后一步才无异常地交换社区；此前失败时顺序仍与备份一致。
 		for(size_t Index = 0; Index < m_vCommunityPlayers.size(); ++Index)
-			m_Browser.m_vCommunities[Index].m_NumPlayers = m_vCommunityPlayers[Index];
+			m_Browser.m_Communities.m_vEntries[Index].m_NumPlayers = m_vCommunityPlayers[Index];
 	}
 	void FallbackToInternet()
 	{
@@ -1867,9 +2123,12 @@ bool CServerBrowser::TryUpdateFromHttp()
 			else
 				Update.FallbackToInternet();
 		}
+		// 新增和替换地址都在 PrepareEntryInfo 里初始化收藏状态。
+		const uint64_t FavoritesRevision = m_pFavorites->Revision();
 		UpdateFromHttp(pWantedCommunity);
 		Sort();
 		Update.Commit();
+		m_FavoritesRevision = FavoritesRevision;
 		m_CommunityListDirty = false;
 		m_HttpUpdateFailed = false;
 		m_HttpUpdateRetryAt = 0;
@@ -1893,44 +2152,37 @@ void CServerBrowser::UpdateFromHttp(const CCommunity *pWantedCommunity)
 {
 	const int OwnLocation = DetermineOwnLocation();
 
-	int NumServers = m_pHttp->NumServers();
-	m_vpServerlist.reserve(NumServers);
-	std::function<bool(const NETADDR *, int)> Want = [](const NETADDR *pAddrs, int NumAddrs) { return true; };
-	if(m_ServerlistType == IServerBrowser::TYPE_FAVORITES)
+	const int NumServers = m_pHttp->NumServers();
+	if(m_ServerlistType == TYPE_INTERNET)
 	{
-		Want = [this](const NETADDR *pAddrs, int NumAddrs) -> bool {
-			return m_pFavorites->IsFavorite(pAddrs, NumAddrs) != TRISTATE::NONE;
-		};
+		m_vpServerlist.reserve(NumServers);
+		m_ByAddr.reserve(NumServers);
 	}
-	else if(pWantedCommunity)
-	{
-		const bool IsNoneCommunity = str_comp(pWantedCommunity->Id(), COMMUNITY_NONE) == 0;
-		Want = [this, pWantedCommunity, IsNoneCommunity](const NETADDR *pAddrs, int NumAddrs) -> bool {
-			for(int AddressIndex = 0; AddressIndex < NumAddrs; AddressIndex++)
-			{
-				const auto CommunityServer = m_CommunityServersByAddr.find(CommunityAddressKey(pAddrs[AddressIndex]));
-				if(CommunityServer != m_CommunityServersByAddr.end())
-				{
-					if(IsNoneCommunity)
-					{
-						// Servers with community "none" are not present in m_CommunityServersByAddr, so we ignore
-						// any server that is found in this map to determine only the servers without community.
-						return false;
-					}
-					else if(str_comp(CommunityServer->second.CommunityId(), pWantedCommunity->Id()) == 0)
-					{
-						return true;
-					}
-				}
-			}
-			return IsNoneCommunity;
-		};
-	}
+	const bool FavoritesOnly = m_ServerlistType == TYPE_FAVORITES;
+	const bool IsNoneCommunity = pWantedCommunity && str_comp(pWantedCommunity->Id(), COMMUNITY_NONE) == 0;
+	const auto Want = [this, FavoritesOnly, pWantedCommunity, IsNoneCommunity](const CServerInfo &Info) {
+		if(FavoritesOnly)
+			return m_pFavorites->IsFavorite(Info.m_aAddresses, Info.m_NumAddresses) != TRISTATE::NONE;
+		if(!pWantedCommunity)
+			return true;
+		for(int Index = 0; Index < Info.m_NumAddresses; ++Index)
+		{
+			const auto Server = m_CommunityServersByAddr.find(CommunityAddressKey(Info.m_aAddresses[Index]));
+			if(Server == m_CommunityServersByAddr.end())
+				continue;
+			// 任一地址已归属某个社区，就不属于“无社区”列表。
+			if(IsNoneCommunity)
+				return false;
+			if(str_comp(Server->second.CommunityId(), pWantedCommunity->Id()) == 0)
+				return true;
+		}
+		return IsNoneCommunity;
+	};
 
 	for(int i = 0; i < NumServers; i++)
 	{
 		const CServerInfo &Info = m_pHttp->Server(i);
-		if(!Want(Info.m_aAddresses, Info.m_NumAddresses))
+		if(!Want(Info))
 		{
 			continue;
 		}
@@ -1975,6 +2227,10 @@ void CServerBrowser::UpdateFromHttp(const CCommunity *pWantedCommunity)
 void CServerBrowser::CleanUp()
 {
 	// clear out everything
+	m_Filtered.m_Valid = false;
+	m_Filtered.m_vIndices.clear();
+	m_FilterCache.Clear();
+	InvalidateAddressLookups();
 	m_vSortedServerlist.clear();
 	m_vpServerlist.clear();
 	m_ServerlistStorage.clear();
@@ -1983,18 +2239,57 @@ void CServerBrowser::CleanUp()
 	m_pFirstReqServer = nullptr;
 	m_pLastReqServer = nullptr;
 	m_NumRequests = 0;
+	m_RequestDeadline = 0;
 	m_CurrentMaxRequests = g_Config.m_BrMaxRequests;
 	// 条目已全部销毁，按 IP 的探测记录随之失效；清空避免表随会话无限增长。
 	m_PingRequestTimeByIp.clear();
 	++m_FriendListRevision;
+	m_SourceRowsRevision = ++m_SortedRowsRevision;
+}
+
+void CServerBrowser::UpdateRequests(int64_t Now)
+{
+	// 未增删请求且首个超时点未到时，队列可发送的集合不会变化。仍按原顺序保留超时项供迟到回复和重试。
+	const int64_t Timeout = time_freq();
+	int Count = 0;
+	m_RequestDeadline = 0;
+	for(CServerEntry *pEntry = m_pFirstReqServer; pEntry && Count < m_CurrentMaxRequests; pEntry = pEntry->m_pNextReq)
+	{
+		if(pEntry->m_RequestTime && pEntry->m_RequestTime + Timeout < Now)
+			continue;
+		if(pEntry->m_RequestTime == 0)
+			RequestImpl(pEntry->m_Info.m_aAddresses[0], pEntry, nullptr, nullptr, false);
+
+		const int64_t Deadline = pEntry->m_RequestTime + Timeout;
+		if(!m_RequestDeadline || Deadline < m_RequestDeadline)
+			m_RequestDeadline = Deadline;
+		++Count;
+	}
+
+	if(Count != 0)
+		return;
+	if(m_CurrentMaxRequests > 1)
+	{
+		// 整轮均超时，下一帧降低并发重新发起。
+		for(CServerEntry *pEntry = m_pFirstReqServer; pEntry; pEntry = pEntry->m_pNextReq)
+		{
+			pEntry->m_RequestTime = 0;
+			pEntry->m_RequestSentAt = -1;
+		}
+		m_CurrentMaxRequests /= 2;
+	}
+	else if(m_CurrentMaxRequests == 1)
+	{
+		while(m_pFirstReqServer)
+			RemoveRequest(m_pFirstReqServer);
+	}
 }
 
 void CServerBrowser::Update()
 {
 	if(m_CommunityUpdateFailed && UpdateNow() >= m_CommunityUpdateRetryAt)
 		LoadDDNetServers();
-	int64_t Timeout = time_freq();
-	int64_t Now = time_get();
+	const int64_t Now = m_pFirstReqServer ? time_get() : 0;
 
 	const char *pHttpBestUrl;
 	if(!m_pHttp->GetBestUrl(&pHttpBestUrl) && str_comp(pHttpBestUrl, g_Config.m_BrCachedBestServerinfoUrl) != 0)
@@ -2020,66 +2315,13 @@ void CServerBrowser::Update()
 		// 重建失败或等待重试时，继续处理已发布列表的查询和排序。
 	}
 
-	{
-		CServerEntry *pEntry = m_pFirstReqServer;
-		int Count = 0;
-		while(true)
-		{
-			if(!pEntry) // no more entries
-				break;
-			if(pEntry->m_RequestTime && pEntry->m_RequestTime + Timeout < Now)
-			{
-				pEntry = pEntry->m_pNextReq;
-				continue;
-			}
-			// no more than 10 concurrent requests
-			if(Count == m_CurrentMaxRequests)
-				break;
-
-			if(pEntry->m_RequestTime == 0)
-			{
-				RequestImpl(pEntry->m_Info.m_aAddresses[0], pEntry, nullptr, nullptr, false);
-			}
-
-			Count++;
-			pEntry = pEntry->m_pNextReq;
-		}
-
-		if(m_pFirstReqServer && Count == 0 && m_CurrentMaxRequests > 1) //NO More current Server Requests
-		{
-			//reset old ones
-			pEntry = m_pFirstReqServer;
-			while(true)
-			{
-				if(!pEntry) // no more entries
-					break;
-				pEntry->m_RequestTime = 0;
-				pEntry = pEntry->m_pNextReq;
-			}
-
-			//update max-requests
-			m_CurrentMaxRequests = m_CurrentMaxRequests / 2;
-			if(m_CurrentMaxRequests < 1)
-				m_CurrentMaxRequests = 1;
-		}
-		else if(Count == 0 && m_CurrentMaxRequests == 1) //we reached the limit, just release all left requests. IF a server sends us a packet, a new request will be added automatically, so we can delete all
-		{
-			pEntry = m_pFirstReqServer;
-			while(true)
-			{
-				if(!pEntry) // no more entries
-					break;
-				CServerEntry *pNext = pEntry->m_pNextReq;
-				RemoveRequest(pEntry); //release request
-				pEntry = pNext;
-			}
-		}
-	}
+	if(m_pFirstReqServer && (!m_RequestDeadline || Now > m_RequestDeadline))
+		UpdateRequests(Now);
 
 	const bool FilterOrOrderChanged = m_Sorthash != SortHash();
-	const int64_t SortNow = UpdateNow();
 	if(FilterOrOrderChanged || m_NeedResort || m_SortUpdateFailed)
 	{
+		const int64_t SortNow = UpdateNow();
 		if(m_SortUpdateFailed && SortNow < m_SortUpdateRetryAt)
 			return;
 		if((FilterOrOrderChanged || SortNow >= m_SortNotBefore) && TrySort())
@@ -2087,61 +2329,231 @@ void CServerBrowser::Update()
 	}
 }
 
-// 新 JSON、社区、筛选与缓存均先在本对象中准备；发布阶段不调用外部接口，也不再分配。
+// 文档持有整棵 JSON 树。网络任务按页释放，避免在主线程逐个回收节点。
+static std::shared_ptr<const json_value> ParseDDNetInfo(const void *pBytes, size_t Length)
+{
+	if(!pBytes || !Length)
+		return {};
+	char aError[json_error_max]{};
+	auto pDocument = std::make_shared<CJsonDocument>();
+	const json_value *pRoot = pDocument->Parse(static_cast<const char *>(pBytes), Length, 0, aError);
+	if(!pRoot || pRoot->type != json_object)
+	{
+		log_error("serverbrowser", "invalid DDNet info: %s", pRoot ? "root must be an object" : aError);
+		return {};
+	}
+	return {std::move(pDocument), pRoot};
+}
+
+// 解析任务只持有文档与行输入的副本，不借用浏览器里的地址、筛选器或配置。
+class CServerBrowser::CCommunityData
+{
+public:
+	CServerCommunityList m_Communities;
+	std::unordered_map<NETADDR, CCommunityServer> m_CommunityServersByAddr;
+
+	struct SRowInputs
+	{
+		struct SRow
+		{
+			int m_NumAddresses;
+			char m_aMap[MAX_MAP_LENGTH];
+			char m_aCommunityId[CServerInfo::MAX_COMMUNITY_ID_LENGTH];
+			char m_aCommunityCountry[CServerInfo::MAX_COMMUNITY_COUNTRY_LENGTH];
+			char m_aCommunityType[CServerInfo::MAX_COMMUNITY_TYPE_LENGTH];
+			CServerInfo::ERankState m_HasRank;
+
+			explicit SRow(const CServerInfo &Info) :
+				m_NumAddresses(Info.m_NumAddresses), m_HasRank(Info.m_HasRank)
+			{
+				mem_copy(m_aMap, Info.m_aMap, sizeof(m_aMap));
+				mem_copy(m_aCommunityId, Info.m_aCommunityId, sizeof(m_aCommunityId));
+				mem_copy(m_aCommunityCountry, Info.m_aCommunityCountry, sizeof(m_aCommunityCountry));
+				mem_copy(m_aCommunityType, Info.m_aCommunityType, sizeof(m_aCommunityType));
+			}
+		};
+
+		uint64_t m_Revision = 0;
+		std::vector<SRow> m_vRows;
+		std::vector<NETADDR> m_vAddresses;
+		void Capture(const CServerBrowser &Browser)
+		{
+			m_Revision = Browser.m_ServerInfoRevision;
+			m_vRows.reserve(Browser.m_vpServerlist.size());
+			// 仅复制实际存在的地址。绝大多数行只有一个，协议最多允许十六个。
+			m_vAddresses.reserve(Browser.m_vpServerlist.size());
+			for(const auto *pEntry : Browser.m_vpServerlist)
+			{
+				const auto &Info = pEntry->m_Info;
+				m_vRows.emplace_back(Info);
+				m_vAddresses.insert(m_vAddresses.end(), Info.m_aAddresses, Info.m_aAddresses + Info.m_NumAddresses);
+			}
+		}
+	};
+
+	struct SChange
+	{
+		size_t m_Index;
+		// 指向本次候选地址表的节点或默认社区；交换地址表不会使节点地址失效。
+		const CCommunityServer *m_pServer;
+		CServerInfo::ERankState m_Rank;
+	};
+	std::vector<SChange> m_vChanges;
+	std::optional<uint64_t> m_RowRevision;
+	size_t m_RowCount = 0;
+
+	template<typename TRow>
+	void Inspect(size_t Index, std::span<const NETADDR> Addresses, const TRow &Row)
+	{
+		const auto &Server = FindCommunityServer(Addresses, m_CommunityServersByAddr);
+		const auto Rank = CommunityRank(m_Communities, Server.CommunityId(), Row.m_aMap);
+		if(Rank != Row.m_HasRank || str_comp(Server.CommunityId(), Row.m_aCommunityId) ||
+			str_comp(Server.CountryName(), Row.m_aCommunityCountry) || str_comp(Server.TypeName(), Row.m_aCommunityType))
+			m_vChanges.push_back({Index, &Server, Rank});
+	}
+
+	void PrepareRows(const SRowInputs &Inputs)
+	{
+		std::span<const NETADDR> Addresses = Inputs.m_vAddresses;
+		for(size_t Index = 0; Index < Inputs.m_vRows.size(); ++Index)
+		{
+			const auto &Row = Inputs.m_vRows[Index];
+			Inspect(Index, Addresses.first(Row.m_NumAddresses), Row);
+			Addresses = Addresses.subspan(Row.m_NumAddresses);
+		}
+		m_RowCount = Inputs.m_vRows.size();
+		m_RowRevision = Inputs.m_Revision;
+	}
+
+	void CheckRows(const CServerBrowser &Browser)
+	{
+		if(m_RowRevision == Browser.m_ServerInfoRevision && m_RowCount == Browser.m_vpServerlist.size())
+			return;
+		// 解析或落盘期间可能重载了整个列表。同样的行数不保证地址或地图不变。
+		m_vChanges.clear();
+		for(size_t Index = 0; Index < Browser.m_vpServerlist.size(); ++Index)
+		{
+			const auto &Info = Browser.m_vpServerlist[Index]->m_Info;
+			Inspect(Index, {Info.m_aAddresses, static_cast<size_t>(Info.m_NumAddresses)}, Info);
+		}
+		m_RowCount = Browser.m_vpServerlist.size();
+		m_RowRevision = Browser.m_ServerInfoRevision;
+	}
+
+	void Swap(CCommunityData &Other) noexcept
+	{
+		m_Communities.Swap(Other.m_Communities);
+		m_CommunityServersByAddr.swap(Other.m_CommunityServersByAddr);
+		m_vChanges.swap(Other.m_vChanges);
+		std::swap(m_RowRevision, Other.m_RowRevision);
+		std::swap(m_RowCount, Other.m_RowCount);
+	}
+
+	static std::span<json_value *const> Official(const json_value *pInfo)
+	{
+		if(!pInfo)
+			return {};
+		const json_value &Communities = (*pInfo)["communities"];
+		if(Communities.type != json_array || Communities.u.array.length == 0)
+			return {};
+		return {Communities.u.array.values, Communities.u.array.length};
+	}
+
+	void Add(const json_value *pInfo, std::span<json_value *const> vpCommunities);
+};
+
+// 浏览器持有最新的用户选择。工作线程不借用此对象，文件落盘后再核对参与准备的版本。
 class CServerBrowser::CCommunityUpdate
 {
-	struct CEntry
+	struct SInputs
 	{
-		CServerEntry *m_pEntry;
-		char m_aCommunityId[CServerInfo::MAX_COMMUNITY_ID_LENGTH];
-		char m_aCountry[CServerInfo::MAX_COMMUNITY_COUNTRY_LENGTH];
-		char m_aType[CServerInfo::MAX_COMMUNITY_TYPE_LENGTH];
-		CServerInfo::ERankState m_Rank;
-		int m_Latency;
-		bool m_Estimated;
-		CEntry(CServerEntry *pEntry, const CServerInfo &Info) :
-			m_pEntry(pEntry), m_Rank(Info.m_HasRank), m_Latency(Info.m_Latency), m_Estimated(Info.m_LatencyIsEstimated)
+		uint64_t m_Communities;
+		uint64_t m_Rows;
+		uint64_t m_Info;
+		uint64_t m_Pings;
+		uint64_t m_Favorites;
+		uint64_t m_Excluded;
+		uint64_t m_Countries;
+		uint64_t m_Types;
+		size_t m_Count;
+		int m_Type;
+		int m_Location;
+		bool m_AutoLocation;
+		bool m_PreserveFilters;
+		bool operator==(const SInputs &) const = default;
+
+		static SInputs Read(const CServerBrowser &Browser, const json_value *pCustomInfo)
 		{
-			str_copy(m_aCommunityId, Info.m_aCommunityId);
-			str_copy(m_aCountry, Info.m_aCommunityCountry);
-			str_copy(m_aType, Info.m_aCommunityType);
-		}
-		void Publish() const noexcept
-		{
-			auto &Info = m_pEntry->m_Info;
-			str_copy(Info.m_aCommunityId, m_aCommunityId);
-			str_copy(Info.m_aCommunityCountry, m_aCountry);
-			str_copy(Info.m_aCommunityType, m_aType);
-			Info.m_HasRank = m_Rank;
-			Info.m_Latency = m_Latency;
-			Info.m_LatencyIsEstimated = m_Estimated;
+			return {
+				Browser.m_CommunityRevision, Browser.m_SourceRowsRevision, Browser.m_ServerInfoRevision, Browser.m_PingRequestRevision,
+				Browser.m_FavoriteCommunitiesFilter.Revision(), Browser.m_CommunitiesFilter.Revision(),
+				Browser.m_CountriesFilter.Revision(), Browser.m_TypesFilter.Revision(),
+				Browser.m_vpServerlist.size(), Browser.m_ServerlistType, Browser.DetermineOwnLocation(),
+				str_comp(g_Config.m_BrLocation, "auto") == 0, PreserveUnloadedCustomFilters(pCustomInfo || Browser.m_CustomCommunitiesFunction)};
 		}
 	};
 	CServerBrowser &m_Browser;
+	const SInputs m_Inputs;
 	const json_value *m_pInfo;
+	const json_value *m_pCustomInfo;
+	const bool m_HasOverride;
 	std::optional<SHA256_DIGEST> m_InfoSha256;
 	bool m_ReloadLocation;
 	int m_OwnLocation;
 	int m_ServerlistType;
-	std::vector<CCommunity> m_vCommunities;
-	std::unordered_map<NETADDR, CCommunityServer> m_CommunityServersByAddr;
+	CCommunityData m_Data;
 	CFavoriteCommunityFilterList m_Favorites;
 	CExcludedCommunityFilterList m_Excluded;
 	CExcludedCommunityCountryFilterList m_Countries;
 	CExcludedCommunityTypeFilterList m_Types;
 	CCommunityCache m_Cache;
-	std::vector<CEntry> m_vEntries;
+	std::vector<SServerLatency> m_vLatencies;
+	uint64_t m_PingValuesRevision = 0;
+	bool m_ReuseRows = false;
+	std::vector<size_t> m_vDocumentOrder;
+
+	bool CanReuseRows() const;
+	bool ReuseRows();
 
 public:
-	CCommunityUpdate(CServerBrowser &Browser, const json_value *pInfo, std::optional<SHA256_DIGEST> InfoSha256, bool ReloadLocation) :
-		m_Browser(Browser), m_pInfo(pInfo), m_InfoSha256(InfoSha256), m_ReloadLocation(ReloadLocation), m_OwnLocation(Browser.m_OwnLocation), m_ServerlistType(Browser.m_ServerlistType), m_Favorites(Browser.m_FavoriteCommunitiesFilter), m_Excluded(Browser.m_CommunitiesFilter), m_Countries(Browser.m_CountriesFilter), m_Types(Browser.m_TypesFilter), m_Cache(&Browser)
+	CCommunityUpdate(CServerBrowser &Browser, const json_value *pInfo, const json_value *pCustomInfo, std::optional<SHA256_DIGEST> InfoSha256, bool ReloadLocation) :
+		m_Browser(Browser), m_Inputs(SInputs::Read(Browser, pCustomInfo)), m_pInfo(pInfo), m_pCustomInfo(pCustomInfo), m_HasOverride(static_cast<bool>(Browser.m_CustomCommunitiesFunction)), m_InfoSha256(InfoSha256), m_ReloadLocation(ReloadLocation), m_OwnLocation(Browser.m_OwnLocation), m_ServerlistType(Browser.m_ServerlistType), m_Favorites(Browser.m_FavoriteCommunitiesFilter), m_Excluded(Browser.m_CommunitiesFilter), m_Countries(Browser.m_CountriesFilter), m_Types(Browser.m_TypesFilter), m_Cache(&Browser)
 	{
 	}
-	void Prepare();
+	void Prepare(CCommunityData *pPrepared = nullptr);
+	void BindRows();
+	void Rebind(CCommunityUpdate &Previous)
+	{
+		if(m_HasOverride || Previous.m_HasOverride)
+		{
+			// 旧接口允许回调按当时的用户选择重排或移除社区，不能复用改写前的顺序。
+			Prepare();
+			return;
+		}
+		m_Data.Swap(Previous.m_Data);
+		// 之前可能按旧人数排过社区。同分顺序始终以原始文档为准。
+		if(!Previous.m_vDocumentOrder.empty())
+			ReorderCommunities(m_Data.m_Communities, Previous.m_vDocumentOrder);
+		if(Previous.m_ReuseRows)
+		{
+			for(auto &Community : m_Data.m_Communities.m_vEntries)
+				Community.m_NumPlayers = 0;
+		}
+		BindRows();
+	}
+	bool Current() const
+	{
+		// 文件提交期间新收到的实测值不能被旧估算覆盖。地区未变时完全不回写延迟。
+		return (m_vLatencies.empty() || m_PingValuesRevision == m_Browser.m_FriendListRevision) &&
+		       m_Inputs == SInputs::Read(m_Browser, m_pCustomInfo) && (!m_ReuseRows || CanReuseRows());
+	}
 	void Commit() noexcept
 	{
-		m_Browser.m_vCommunities.swap(m_vCommunities);
-		m_Browser.m_CommunityServersByAddr.swap(m_CommunityServersByAddr);
+		dbg_assert(m_Data.m_RowRevision == m_Browser.m_ServerInfoRevision && m_Data.m_RowCount == m_Browser.m_vpServerlist.size(), "server list changed before community publication");
+		++m_Browser.m_CommunityRevision;
+		m_Browser.m_Communities.Swap(m_Data.m_Communities);
+		m_Browser.m_CurrentCommunityHash.m_Type = IServerBrowser::NUM_TYPES;
+		m_Browser.m_CommunityServersByAddr.swap(m_Data.m_CommunityServersByAddr);
 		m_Browser.m_FavoriteCommunitiesFilter.Swap(m_Favorites);
 		m_Browser.m_CommunitiesFilter.Swap(m_Excluded);
 		m_Browser.m_CountriesFilter.Swap(m_Countries);
@@ -2153,72 +2565,55 @@ public:
 		// 收藏社区只保留原始列表的子集。归属变更或退回互联网后需要重新选取条目。
 		if(PreviousType >= TYPE_FAVORITE_COMMUNITY_1 && PreviousType <= TYPE_FAVORITE_COMMUNITY_5)
 			m_Browser.m_CommunityListDirty = true;
-		for(const auto &Entry : m_vEntries)
-			Entry.Publish();
-		m_Browser.m_NeedResort = true;
+		for(const auto &Change : m_Data.m_vChanges)
+		{
+			auto &Info = m_Browser.m_vpServerlist[Change.m_Index]->m_Info;
+			SetCommunityInfo(Info, *Change.m_pServer);
+			Info.m_HasRank = Change.m_Rank;
+			Info.m_BrowserRevision = ++m_Browser.m_ServerInfoRevision;
+		}
+		for(size_t Index = 0; Index < m_vLatencies.size(); ++Index)
+			m_vLatencies[Index].Publish(m_Browser.m_vpServerlist[Index]->m_Info);
+		if(!m_Data.m_vChanges.empty() || !m_vLatencies.empty())
+		{
+			++m_Browser.m_PingRequestRevision;
+			m_Browser.m_SourceRowsRevision = ++m_Browser.m_SortedRowsRevision;
+		}
+		// 国家和类型在新社区中可能从“全选”变成“部分选中”，交换后再核对实际排除项。
+		auto &Filtered = m_Browser.m_Filtered;
+		if(m_ReuseRows && Filtered.m_Valid &&
+			SameExclusions(Filtered.m_vCountries, m_Browser.m_CountriesFilter.ActiveExclusions()) &&
+			SameExclusions(Filtered.m_vTypes, m_Browser.m_TypesFilter.ActiveExclusions()))
+			Filtered.m_ExcludedCommunities = m_Browser.m_CommunitiesFilter.Revision();
+		else
+		{
+			Filtered.m_Valid = false;
+			m_Browser.m_NeedResort = true;
+		}
 		m_Browser.m_CommunityUpdateFailed = false;
 		m_Browser.m_CommunityUpdateRetryAt = 0;
 	}
 };
 
-const json_value *CServerBrowser::LoadDDNetInfo(IHttpRequest *pResponse)
+const json_value *CServerBrowser::LoadDDNetInfo()
 {
-	std::optional<CHttpResponseValidation> Validation;
-	if(pResponse)
-	{
-		if(pResponse->State() != EHttpState::DONE)
-			return nullptr;
-		Validation.emplace(*pResponse);
-		if(pResponse->IsAbortRequested())
-			return nullptr;
-	}
 	try
 	{
-		void *pRawBuffer = nullptr;
-		size_t Length = 0;
-		std::unique_ptr<void, decltype(&free)> pBuffer(nullptr, free);
-		if(pResponse)
-		{
-			unsigned char *pData;
-			pResponse->Result(&pData, &Length);
-			pRawBuffer = pData;
-		}
-		else
-		{
-			unsigned FileLength = 0;
-			if(!m_pStorage->ReadFile(DDNET_INFO_FILE, IStorage::TYPE_SAVE, &pRawBuffer, &FileLength))
-				return LoadDDNetServers() ? m_pDDNetInfo : nullptr;
-			pBuffer.reset(pRawBuffer);
-			Length = FileLength;
-		}
-		if(!pRawBuffer || Length == 0)
-			return nullptr;
-		json_settings Settings{};
-		char aError[json_error_max];
-		std::unique_ptr<json_value, decltype(&json_value_free)> pInfo(
-			JsonParseEx(&Settings, static_cast<const json_char *>(pRawBuffer), Length, aError), json_value_free);
+		void *pData = nullptr;
+		unsigned Length = 0;
+		if(!m_pStorage->ReadFile(DDNET_INFO_FILE, IStorage::TYPE_SAVE, &pData, &Length))
+			return LoadDDNetServers() ? m_pDDNetInfo.get() : nullptr;
+		const std::unique_ptr<void, decltype(&free)> pBuffer(pData, free);
+		auto pInfo = ParseDDNetInfo(pData, Length);
 		if(!pInfo)
-		{
-			log_error("serverbrowser", "invalid info json: '%s'", aError);
 			return nullptr;
-		}
-		if(pInfo->type != json_object)
-		{
-			log_error("serverbrowser", "invalid info root");
-			return nullptr;
-		}
-		const SHA256_DIGEST Digest = sha256(pRawBuffer, Length);
-		CCommunityUpdate Update(*this, pInfo.get(), Digest, true);
+		const SHA256_DIGEST Digest = sha256(pData, Length);
+		CCommunityUpdate Update(*this, pInfo.get(), m_CustomInfo.m_pInfo.get(), Digest, true);
 		Update.Prepare();
-		if(Validation && !Validation->Commit())
-			return nullptr;
 		Update.Commit();
-		// JSON 所有权和摘要与准备好的元数据一起发布，失败的摘要不会阻止以后重试。
-		json_value *pOldInfo = m_pDDNetInfo;
-		m_pDDNetInfo = pInfo.release();
+		m_pDDNetInfo = std::move(pInfo);
 		m_DDNetInfoSha256 = Digest;
-		json_value_free(pOldInfo);
-		return m_pDDNetInfo;
+		return m_pDDNetInfo.get();
 	}
 	catch(...)
 	{
@@ -2227,11 +2622,382 @@ const json_value *CServerBrowser::LoadDDNetInfo(IHttpRequest *pResponse)
 	}
 }
 
-bool CServerBrowser::LoadDDNetServers()
+// 完成响应只交给一个文件任务。解析和验收都通过后才入队，放弃时自动丢弃临时文件。
+class CServerBrowser::CInfoDownload
 {
+	class CFile final : public IJob
+	{
+	public:
+		const std::shared_ptr<IHttpRequest> m_pResponse;
+
+	private:
+		std::optional<CHttpResponseValidation> m_Validation;
+		bool m_Committed = false;
+
+		void Run() override
+		{
+			if(State() != STATE_ABORTED)
+				m_Committed = m_Validation->Commit();
+		}
+
+	public:
+		explicit CFile(std::shared_ptr<IHttpRequest> pResponse) :
+			IJob(EPriority::BACKGROUND), m_pResponse(std::move(pResponse)), m_Validation(std::in_place, *m_pResponse)
+		{
+			Abortable(true);
+		}
+
+		// 在解析任务结束前拒绝损坏的正文，临时文件的删除也由工作线程完成。
+		void Discard() { m_Validation.reset(); }
+		bool Committed() const { return State() == STATE_DONE && m_Committed; }
+	};
+
+	// 两份文档都由任务持有。工作线程不持有组件、浏览器、用户回调或服务器行。
+	class CParse final : public IJob
+	{
+	public:
+		bool m_Custom = false;
+		std::shared_ptr<CFile> m_pFile;
+		FCustomInfoReader m_Read;
+		SCommunityDocument m_Previous;
+		SCommunityDocument m_Document;
+		std::shared_ptr<const json_value> m_pOther;
+		IStorage *m_pReloadStorage = nullptr;
+		CCommunityData m_Data;
+		CCommunityData::SRowInputs m_Rows;
+		bool m_Ready = false;
+		bool m_Unchanged = false;
+
+		CParse() :
+			IJob(EPriority::BACKGROUND)
+		{
+			Abortable(true);
+		}
+
+	private:
+		void Run() override
+		{
+			const auto pFile = std::move(m_pFile);
+			const auto Rows = std::move(m_Rows);
+			const auto Cancelled = [&] { return State() == STATE_ABORTED || (pFile && pFile->m_pResponse->IsAbortRequested()); };
+			if(Cancelled())
+			{
+				if(pFile)
+					pFile->Discard();
+				return;
+			}
+			const bool ReadSource = static_cast<bool>(m_Read);
+			if(ReadSource)
+			{
+				auto Read = std::move(m_Read);
+				m_Document = Read(m_Previous);
+				m_Unchanged = m_Document.m_pInfo && m_Document.m_pInfo == m_Previous.m_pInfo;
+			}
+			else if(m_pReloadStorage)
+			{
+				void *pData = nullptr;
+				unsigned Length = 0;
+				if(!m_pReloadStorage->ReadFile(DDNET_INFO_FILE, IStorage::TYPE_SAVE, &pData, &Length))
+					return;
+				const std::unique_ptr<void, decltype(&free)> pBuffer(pData, free);
+				m_Document = {ParseDDNetInfo(pData, Length), sha256(pData, Length)};
+			}
+			else if(pFile && !m_Document.m_pInfo)
+			{
+				unsigned char *pData = nullptr;
+				size_t Length = 0;
+				pFile->m_pResponse->Result(&pData, &Length);
+				m_Document.m_pInfo = ParseDDNetInfo(pData, Length);
+			}
+			if(Cancelled() || (!m_Document.m_pInfo && (!m_Custom || pFile || ReadSource)))
+			{
+				if(pFile)
+					pFile->Discard();
+				return;
+			}
+			if(!m_Unchanged)
+			{
+				const auto *pOfficial = m_Custom ? m_pOther.get() : m_Document.m_pInfo.get();
+				const auto *pCustom = m_Custom ? m_Document.m_pInfo.get() : m_pOther.get();
+				// 官方优先，重复社区、地址和特殊字段的回退仍按原始顺序合并。
+				m_Data.Add(pOfficial, CCommunityData::Official(pOfficial));
+				if(Cancelled())
+				{
+					if(pFile)
+						pFile->Discard();
+					return;
+				}
+				m_Data.Add(pOfficial, CCommunityData::Official(pCustom));
+				if(!Rows.m_vRows.empty() && !Cancelled())
+					m_Data.PrepareRows(Rows);
+			}
+			m_Ready = true;
+		}
+	};
+
+	const bool m_Custom;
+	const CCompletionSignal m_Signal;
+	std::shared_ptr<CFile> m_pFile;
+	std::shared_ptr<CParse> m_pParse;
+	SCommunityDocument m_Document;
+	std::shared_ptr<const json_value> m_pOther;
+	std::unique_ptr<CCommunityUpdate> m_pUpdate;
+	bool m_FileStarted = false;
+	bool m_Cancelled = false;
+	bool m_Unchanged = false;
+	static constexpr SInfoResult FAILED{nullptr, false};
+
+	const std::shared_ptr<const json_value> &Other(const CServerBrowser &Browser) const
+	{
+		return m_Custom ? Browser.m_pDDNetInfo : Browser.m_CustomInfo.m_pInfo;
+	}
+
+	bool QueueParse(IEngine &Engine, const CServerBrowser &Browser, FCustomInfoReader Read = {}, IStorage *pReloadStorage = nullptr)
+	{
+		m_pUpdate.reset();
+		m_pOther = Other(Browser);
+		m_pParse = std::make_shared<CParse>();
+		m_pParse->m_Custom = m_Custom;
+		m_pParse->m_Document = m_Document;
+		m_pParse->m_pOther = m_pOther;
+		m_pParse->m_pReloadStorage = pReloadStorage;
+		if(!Browser.m_CustomCommunitiesFunction)
+			m_pParse->m_Rows.Capture(Browser);
+		if(Read)
+		{
+			m_pParse->m_Previous = Browser.m_CustomInfo;
+			m_pParse->m_Read = std::move(Read);
+		}
+		if(!m_FileStarted)
+			m_pParse->m_pFile = m_pFile;
+		m_pParse->NotifyOnCompletion(m_Signal);
+		return Engine.TryAddJob(m_pParse);
+	}
+
+	bool QueueFile(IEngine &Engine)
+	{
+		m_pFile->NotifyOnCompletion(m_Signal);
+		m_FileStarted = Engine.TryAddJob(m_pFile);
+		return m_FileStarted;
+	}
+
+	std::unique_ptr<CCommunityUpdate> NewUpdate(CServerBrowser &Browser) const
+	{
+		if(m_Custom)
+			return std::make_unique<CCommunityUpdate>(Browser, m_pOther.get(), m_Document.m_pInfo.get(), Browser.m_DDNetInfoSha256, false);
+		return std::make_unique<CCommunityUpdate>(Browser, m_Document.m_pInfo.get(), m_pOther.get(), m_Document.m_Digest, true);
+	}
+
+public:
+	CInfoDownload(bool Custom, const CCompletionSignal &Signal, const std::shared_ptr<IHttpRequest> &pResponse) :
+		m_Custom(Custom), m_Signal(Signal)
+	{
+		if(pResponse)
+		{
+			m_Document.m_Digest = pResponse->ResultSha256();
+			m_pFile = std::make_shared<CFile>(pResponse);
+		}
+	}
+
+	~CInfoDownload()
+	{
+		if(m_pParse && !m_pParse->Finished())
+			m_pParse->Abort();
+		if(m_pFile && !m_pFile->Finished())
+			m_pFile->Abort();
+	}
+
+	bool Start(IEngine &Engine, const CServerBrowser &Browser, FCustomInfoReader Read)
+	{
+		const auto &pCurrent = m_Custom ? Browser.m_CustomInfo.m_pInfo : Browser.m_pDDNetInfo;
+		const auto &Digest = m_Custom ? Browser.m_CustomInfo.m_Digest : Browser.m_DDNetInfoSha256;
+		// 老缓存只要求根为对象，不能据此放行缺少 communities 数组的新下载。
+		if(m_pFile && pCurrent && m_Document.m_Digest == Digest && (!m_Custom || (*pCurrent)["communities"].type == json_array))
+		{
+			m_Unchanged = true;
+			m_Document.m_pInfo = pCurrent;
+			return QueueFile(Engine);
+		}
+		return QueueParse(Engine, Browser, std::move(Read));
+	}
+
+	// 尚未开始的候选立即撤回。已经交给文件任务的请求只发取消信号；
+	// 等它真正退出才允许下一次写入同一路径，主线程不等待磁盘。
+	bool Cancel()
+	{
+		m_Cancelled = true;
+		if(m_pFile)
+			m_pFile->m_pResponse->Abort();
+		return !m_FileStarted || m_pFile->Finished();
+	}
+
+	std::optional<SInfoResult> Poll(IEngine &Engine, CServerBrowser &Browser)
+	{
+		if(m_Cancelled)
+		{
+			if(m_FileStarted && !m_pFile->Finished())
+				return std::nullopt;
+			return FAILED;
+		}
+		if(m_pParse)
+		{
+			if(!m_pParse->Finished())
+				return std::nullopt;
+			const auto pParse = std::move(m_pParse);
+			if(pParse->State() != IJob::STATE_DONE || !pParse->m_Ready || (m_pFile && m_pFile->m_pResponse->IsAbortRequested()))
+				return FAILED;
+			m_Document = std::move(pParse->m_Document);
+			m_Unchanged = pParse->m_Unchanged;
+			if(!m_Unchanged && m_pOther == Other(Browser))
+			{
+				m_pUpdate = NewUpdate(Browser);
+				m_pUpdate->Prepare(&pParse->m_Data);
+			}
+		}
+
+		if(m_Cancelled)
+			return FAILED;
+		if(m_FileStarted)
+		{
+			if(!m_pFile->Finished())
+				return std::nullopt;
+			if(!m_pFile->Committed())
+				return FAILED;
+		}
+		if(!m_Unchanged && m_pOther != Other(Browser))
+		{
+			// 另一份文档先发布时，重用解析结果重新合并。已提交的文件不能再提交一次。
+			if(!QueueParse(Engine, Browser))
+				return FAILED;
+			return std::nullopt;
+		}
+		if(m_pFile && !m_FileStarted)
+		{
+			if(!QueueFile(Engine))
+				return FAILED;
+			if(!m_pFile->Finished())
+				return std::nullopt;
+			if(!m_pFile->Committed())
+				return FAILED;
+		}
+		if(m_Unchanged)
+		{
+			if(!m_Custom && Browser.m_DDNetInfoSha256 != m_Document.m_Digest)
+			{
+				// 恢复网络期间可能重新载入了别的本地版本，重新读取最终文件也走后台。
+				if(!Browser.m_pStorage || !QueueParse(Engine, Browser, {}, Browser.m_pStorage))
+					return FAILED;
+				return std::nullopt;
+			}
+			return SInfoResult{m_Custom ? Browser.m_CustomInfo.m_pInfo.get() : Browser.m_pDDNetInfo.get(), false};
+		}
+
+		if(!m_pUpdate->Current())
+		{
+			auto pLatest = NewUpdate(Browser);
+			pLatest->Rebind(*m_pUpdate);
+			m_pUpdate = std::move(pLatest);
+		}
+		if(m_Cancelled)
+			return FAILED;
+		m_pUpdate->Commit();
+		if(m_Custom)
+		{
+			Browser.m_CustomInfo = std::move(m_Document);
+			return SInfoResult{Browser.m_CustomInfo.m_pInfo.get(), true};
+		}
+		Browser.m_pDDNetInfo = std::move(m_Document.m_pInfo);
+		Browser.m_DDNetInfoSha256 = m_Document.m_Digest;
+		return SInfoResult{Browser.m_pDDNetInfo.get(), true};
+	}
+};
+
+bool CServerBrowser::BeginInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse, bool Custom, FCustomInfoReader Read, const CCompletionSignal &Signal)
+{
+	auto &pCurrent = Custom ? m_pCustomInfoDownload : m_pInfoDownload;
+	if(pCurrent || (!Custom && !pResponse) || (pResponse && pResponse->State() != EHttpState::DONE) || (Custom && pResponse && !Read))
+		return false;
+
+	std::shared_ptr<CInfoDownload> pDownload;
 	try
 	{
-		CCommunityUpdate Update(*this, m_pDDNetInfo, m_DDNetInfoSha256, false);
+		pDownload = std::make_shared<CInfoDownload>(Custom, Signal, pResponse);
+		if(!pDownload->Start(Engine, *this, std::move(Read)))
+			return false;
+		pCurrent = std::move(pDownload);
+		return true;
+	}
+	catch(...)
+	{
+		if(pResponse && !pDownload)
+		{
+			CHttpResponseValidation Discard(*pResponse);
+		}
+		log_error("serverbrowser", "failed to queue community info");
+		return false;
+	}
+}
+
+std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollInfoUpdate(IEngine &Engine, std::shared_ptr<CInfoDownload> &pCurrent)
+{
+	const auto pDownload = pCurrent;
+	if(!pDownload)
+		return std::nullopt;
+	try
+	{
+		auto Result = pDownload->Poll(Engine, *this);
+		if(Result && pDownload == pCurrent)
+			pCurrent.reset();
+		return Result;
+	}
+	catch(...)
+	{
+		if(pDownload == pCurrent)
+			pCurrent.reset();
+		log_error("serverbrowser", "failed to publish community info; retaining previous info and communities");
+		return SInfoResult{nullptr, false};
+	}
+}
+
+bool CServerBrowser::BeginDDNetInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse)
+{
+	return BeginInfoUpdate(Engine, std::move(pResponse), false, {}, {});
+}
+
+std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollDDNetInfoUpdate(IEngine &Engine)
+{
+	return PollInfoUpdate(Engine, m_pInfoDownload);
+}
+
+bool CServerBrowser::BeginCustomInfoUpdate(IEngine &Engine, FCustomInfoReader Read, std::shared_ptr<IHttpRequest> pResponse, const CCompletionSignal &Signal)
+{
+	return BeginInfoUpdate(Engine, std::move(pResponse), true, std::move(Read), Signal);
+}
+
+std::optional<CServerBrowser::SInfoResult> CServerBrowser::PollCustomInfoUpdate(IEngine &Engine)
+{
+	return PollInfoUpdate(Engine, m_pCustomInfoDownload);
+}
+
+void CServerBrowser::CancelCustomInfoUpdate()
+{
+	if(m_pCustomInfoDownload && m_pCustomInfoDownload->Cancel())
+		m_pCustomInfoDownload.reset();
+}
+
+void CServerBrowser::ClearCustomInfo()
+{
+	// 移除来源不能因任务池拒绝而失效。保留原来的失败重试路径。
+	SetCustomCommunitiesSource(nullptr);
+	LoadDDNetServers();
+}
+
+bool CServerBrowser::LoadDDNetServers()
+{
+	++m_CommunityRevision;
+	try
+	{
+		CCommunityUpdate Update(*this, m_pDDNetInfo.get(), m_CustomInfo.m_pInfo.get(), m_DDNetInfoSha256, false);
 		Update.Prepare();
 		Update.Commit();
 		return true;
@@ -2346,27 +3112,14 @@ bool CServerBrowser::ParseCommunityFinishes(CCommunity *pCommunity, const json_v
 	return true;
 }
 
-void CServerBrowser::CCommunityUpdate::Prepare()
+void CServerBrowser::CCommunityData::Add(const json_value *pInfo, std::span<json_value *const> vpCommunities)
 {
-	// TClient
-	std::vector<json_value *> vCommunities;
-	if(m_pInfo)
+	// 主线程回调可以追加或移除社区，不能再发布按旧地址表求出的变更。
+	m_RowRevision.reset();
+	m_vChanges.clear();
+	for(unsigned CommunityIndex = 0; CommunityIndex < vpCommunities.size(); ++CommunityIndex)
 	{
-		const json_value &Communities = (*m_pInfo)["communities"];
-		if(Communities.type == json_array)
-		{
-			vCommunities.insert(
-				vCommunities.end(),
-				Communities.u.array.values,
-				Communities.u.array.values + Communities.u.array.length);
-		}
-	}
-	if(m_Browser.m_CustomCommunitiesFunction)
-		m_Browser.m_CustomCommunitiesFunction(vCommunities);
-
-	for(unsigned CommunityIndex = 0; CommunityIndex < vCommunities.size(); ++CommunityIndex)
-	{
-		const json_value &Community = *vCommunities[CommunityIndex];
+		const json_value &Community = *vpCommunities[CommunityIndex];
 		if(Community.type != json_object)
 		{
 			log_error("serverbrowser", "invalid community (CommunityIndex=%d)", (int)CommunityIndex);
@@ -2400,20 +3153,20 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 		// Backward compatibility.
 		if(pFinishes->type == json_none)
 		{
-			if(str_comp(Id, COMMUNITY_DDNET) == 0 && m_pInfo != nullptr)
+			if(str_comp(Id, COMMUNITY_DDNET) == 0 && pInfo != nullptr)
 			{
-				pFinishes = &(*m_pInfo)["maps"];
+				pFinishes = &(*pInfo)["maps"];
 			}
 		}
 		if(pServers->type == json_none)
 		{
-			if(str_comp(Id, COMMUNITY_DDNET) == 0 && m_pInfo != nullptr)
+			if(str_comp(Id, COMMUNITY_DDNET) == 0 && pInfo != nullptr)
 			{
-				pServers = &(*m_pInfo)["servers"];
+				pServers = &(*pInfo)["servers"];
 			}
-			else if(str_comp(Id, "kog") == 0 && m_pInfo != nullptr)
+			else if(str_comp(Id, "kog") == 0 && pInfo != nullptr)
 			{
-				pServers = &(*m_pInfo)["servers-kog"];
+				pServers = &(*pInfo)["servers-kog"];
 			}
 		}
 		if(false ||
@@ -2449,30 +3202,28 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 
 		// 官方 info 与自定义社区源可能包含同一 id（例如 away）。保留先出现的条目，
 		// 把后者的国家和服务器并入，避免筛选列表出现重复社区并丢失服务器归属。
-		const auto Existing = std::find_if(m_vCommunities.begin(), m_vCommunities.end(), [&](const auto &Elem) {
-			return str_comp(Elem.Id(), NewCommunity.Id()) == 0;
-		});
-		if(Existing != m_vCommunities.end())
+		CCommunity *pExisting = m_Communities.Find(NewCommunity.Id());
+		if(pExisting)
 		{
 			for(const auto &Country : NewCommunity.Countries())
 			{
-				const auto ExistingCountry = std::find_if(Existing->m_vCountries.begin(), Existing->m_vCountries.end(), [&](const auto &Elem) {
+				const auto ExistingCountry = std::find_if(pExisting->m_vCountries.begin(), pExisting->m_vCountries.end(), [&](const auto &Elem) {
 					return str_comp(Elem.Name(), Country.Name()) == 0;
 				});
-				if(ExistingCountry == Existing->m_vCountries.end())
-					Existing->m_vCountries.push_back(Country);
+				if(ExistingCountry == pExisting->m_vCountries.end())
+					pExisting->m_vCountries.push_back(Country);
 				else
 					ExistingCountry->m_vServers.insert(ExistingCountry->m_vServers.end(), Country.Servers().begin(), Country.Servers().end());
 			}
 			for(const auto &Type : NewCommunity.Types())
 			{
-				if(!Existing->HasType(Type.Name()))
-					Existing->m_vTypes.push_back(Type);
+				if(!pExisting->HasType(Type.Name()))
+					pExisting->m_vTypes.push_back(Type);
 			}
 			if(NewCommunity.m_HasFinishes)
 			{
-				Existing->m_HasFinishes = true;
-				Existing->m_FinishedMaps.insert(NewCommunity.m_FinishedMaps.begin(), NewCommunity.m_FinishedMaps.end());
+				pExisting->m_HasFinishes = true;
+				pExisting->m_FinishedMaps.insert(NewCommunity.m_FinishedMaps.begin(), NewCommunity.m_FinishedMaps.end());
 			}
 		}
 
@@ -2483,8 +3234,39 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 				m_CommunityServersByAddr.emplace(CommunityAddressKey(Server.Address()), CCommunityServer(NewCommunity.Id(), Country.Name(), Server.TypeName()));
 			}
 		}
-		if(Existing == m_vCommunities.end())
-			m_vCommunities.push_back(std::move(NewCommunity));
+		if(!pExisting)
+			m_Communities.Append(std::move(NewCommunity));
+	}
+}
+
+void CServerBrowser::CCommunityUpdate::Prepare(CCommunityData *pPrepared)
+{
+	if(m_HasOverride)
+	{
+		// 本地回调可能借用主线程对象，不能随文档交给后台任务。
+		const auto Official = CCommunityData::Official(m_pInfo);
+		std::vector<json_value *> vCombined;
+		if(!Official.empty())
+			vCombined.assign(Official.begin(), Official.end());
+		const auto Override = m_Browser.m_CustomCommunitiesFunction;
+		Override(vCombined);
+		std::span<json_value *const> Communities = vCombined;
+		if(pPrepared && !m_pCustomInfo && Communities.size() >= Official.size() &&
+			(Official.empty() || std::equal(Official.begin(), Official.end(), Communities.begin())))
+		{
+			m_Data.Swap(*pPrepared);
+			Communities = Communities.subspan(Official.size());
+		}
+		m_Data.Add(m_pInfo, Communities);
+	}
+	else if(pPrepared)
+	{
+		m_Data.Swap(*pPrepared);
+	}
+	else
+	{
+		m_Data.Add(m_pInfo, CCommunityData::Official(m_pInfo));
+		m_Data.Add(m_pInfo, CCommunityData::Official(m_pCustomInfo));
 	}
 
 	// Add default none community
@@ -2492,21 +3274,50 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 		CCommunity NoneCommunity(COMMUNITY_NONE, "None", std::nullopt, "");
 		NoneCommunity.m_vCountries.emplace_back(COMMUNITY_COUNTRY_NONE, -1);
 		NoneCommunity.m_vTypes.emplace_back(COMMUNITY_TYPE_NONE);
-		m_vCommunities.push_back(std::move(NoneCommunity));
+		m_Data.m_Communities.Append(std::move(NoneCommunity));
 	}
+	BindRows();
+}
 
-	if(!PreserveUnloadedCustomFilters(static_cast<bool>(m_Browser.m_CustomCommunitiesFunction)))
+bool CServerBrowser::CCommunityUpdate::CanReuseRows() const
+{
+	return m_ServerlistType == m_Inputs.m_Type && (m_ServerlistType == TYPE_INTERNET || m_ServerlistType == TYPE_FAVORITES) &&
+	       !m_Browser.m_NeedResort && !m_Browser.m_SortUpdateFailed && m_Browser.CanReuseFilter() &&
+	       m_Browser.m_FavoritesRevision != 0 && m_Browser.m_FavoritesRevision == m_Browser.m_pFavorites->Revision();
+}
+
+bool CServerBrowser::CCommunityUpdate::ReuseRows()
+{
+	// 新闻、图标、未在线服务器的资料更新不要求重新筛选和排序整张列表。
+	if(!m_Data.m_vChanges.empty() || !m_vLatencies.empty() || m_Excluded.Revision() != m_Inputs.m_Excluded || !CanReuseRows())
+		return false;
+
+	auto &Next = m_Data.m_Communities;
+	const auto &Current = m_Browser.m_Communities;
+	// 重名时人数归属取决于先后顺序，沿用完整筛选逻辑。
+	if(Current.m_vEntries.empty() || Current.m_ById.size() != Current.m_vEntries.size() || Next.m_ById.size() != Next.m_vEntries.size())
+		return false;
+	for(auto &Community : Next.m_vEntries)
 	{
-		m_Favorites.Clean(m_vCommunities);
-		m_Excluded.Clean(m_vCommunities);
-		m_Countries.Clean(m_vCommunities);
-		m_Types.Clean(m_vCommunities);
+		if(const auto *pOld = Current.Find(Community.Id()))
+			Community.m_NumPlayers = pOld->NumPlayers();
+	}
+	m_vDocumentOrder = SortCommunities(Next);
+	return true;
+}
+
+void CServerBrowser::CCommunityUpdate::BindRows()
+{
+	if(!m_Inputs.m_PreserveFilters)
+	{
+		m_Favorites.Clean(m_Data.m_Communities.Entries());
+		m_Excluded.Clean(m_Data.m_Communities.Entries());
+		m_Countries.Clean(m_Data.m_Communities.Entries());
+		m_Types.Clean(m_Data.m_Communities.Entries());
 	}
 	if(m_ServerlistType >= TYPE_FAVORITE_COMMUNITY_1 && m_ServerlistType <= TYPE_FAVORITE_COMMUNITY_5 &&
-		static_cast<size_t>(m_ServerlistType - TYPE_FAVORITE_COMMUNITY_1) >= CollectFavorites(m_vCommunities, m_Favorites).size())
+		static_cast<size_t>(m_ServerlistType - TYPE_FAVORITE_COMMUNITY_1) >= CollectFavorites(m_Data.m_Communities, m_Favorites).size())
 		m_ServerlistType = TYPE_INTERNET;
-	m_Cache.Prepare(CollectCurrentCommunities(m_vCommunities, m_ServerlistType, m_Favorites, m_Excluded),
-		m_InfoSha256, m_ServerlistType, HashCurrentCommunities(m_vCommunities, m_ServerlistType, m_Favorites, m_Excluded));
 
 	if(m_ReloadLocation)
 	{
@@ -2518,38 +3329,24 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 				log_error("serverbrowser", "invalid location");
 		}
 	}
-	const int PreviousLocation = m_Browser.DetermineOwnLocation();
-	const int OwnLocation = str_comp(g_Config.m_BrLocation, "auto") == 0 ? m_OwnLocation : PreviousLocation;
-	m_vEntries.reserve(m_Browser.m_vpServerlist.size());
-	for(CServerEntry *pEntry : m_Browser.m_vpServerlist)
+	const int PreviousLocation = m_Inputs.m_Location;
+	const int OwnLocation = m_Inputs.m_AutoLocation ? m_OwnLocation : PreviousLocation;
+	m_Data.CheckRows(m_Browser);
+	if(PreviousLocation != OwnLocation)
 	{
-		// 只复制归属和延迟计算所需的输入，不复制客户端数组和服务器文本。
-		CServerInfo Info{};
-		Info.m_NumAddresses = pEntry->m_Info.m_NumAddresses;
-		mem_copy(Info.m_aAddresses, pEntry->m_Info.m_aAddresses, sizeof(Info.m_aAddresses));
-		str_copy(Info.m_aMap, pEntry->m_Info.m_aMap);
-		Info.m_Location = pEntry->m_Info.m_Location;
-		Info.m_Latency = pEntry->m_Info.m_Latency;
-		Info.m_LatencyIsEstimated = pEntry->m_Info.m_LatencyIsEstimated;
-		SetCommunityInfo(&Info, m_CommunityServersByAddr);
-		SetRankInfo(&Info, m_vCommunities);
-		if(PreviousLocation != OwnLocation)
-			m_Browser.UpdateServerLatency(&Info, OwnLocation);
-		m_vEntries.emplace_back(pEntry, Info);
+		m_PingValuesRevision = m_Browser.m_FriendListRevision;
+		m_vLatencies.reserve(m_Browser.m_vpServerlist.size());
+		for(const auto *pEntry : m_Browser.m_vpServerlist)
+			m_vLatencies.push_back(ReadServerLatency(*m_Browser.m_pPingCache, pEntry->m_Info, OwnLocation));
 	}
+	m_ReuseRows = ReuseRows();
+	m_Cache.Prepare(CollectCurrentCommunities(m_Data.m_Communities, m_ServerlistType, m_Favorites, m_Excluded),
+		m_InfoSha256, m_ServerlistType, HashCurrentCommunities(m_Data.m_Communities, m_ServerlistType, m_Favorites, m_Excluded));
 }
 
 void CServerBrowser::UpdateServerFilteredPlayers(CServerInfo *pInfo) const
 {
-	pInfo->m_NumFilteredPlayers = g_Config.m_BrFilterSpectators ? pInfo->m_NumPlayers : pInfo->m_NumClients;
-	if(g_Config.m_BrFilterConnectingPlayers)
-	{
-		for(const auto &Client : pInfo->m_vClients)
-		{
-			if((!g_Config.m_BrFilterSpectators || Client.m_Player) && str_comp(Client.m_aName, "(connecting)") == 0 && Client.m_aClan[0] == '\0')
-				pInfo->m_NumFilteredPlayers--;
-		}
-	}
+	pInfo->m_NumFilteredPlayers = CServerBrowserFilterCache::CountPlayers(*pInfo, g_Config.m_BrFilterSpectators != 0, g_Config.m_BrFilterConnectingPlayers != 0);
 }
 
 void CServerBrowser::UpdateServerFriends(CServerInfo *pInfo) const
@@ -2561,34 +3358,23 @@ void CServerBrowser::UpdateServerFriends(CServerInfo *pInfo) const
 		Client.m_FriendState = m_pFriends->GetFriendState(Client.m_aName, Client.m_aClan);
 		pInfo->m_FriendState = std::max(pInfo->m_FriendState, Client.m_FriendState);
 		if(Client.m_FriendState != IFriends::FRIEND_NO)
-			pInfo->m_FriendNum++;
+			++pInfo->m_FriendNum;
 	}
 }
 
 void CServerBrowser::UpdateServerCommunity(CServerInfo *pInfo) const
 {
-	SetCommunityInfo(pInfo, m_CommunityServersByAddr);
+	SetCommunityInfo(*pInfo, FindCommunityServer({pInfo->m_aAddresses, static_cast<size_t>(pInfo->m_NumAddresses)}, m_CommunityServersByAddr));
 }
 
 void CServerBrowser::UpdateServerRank(CServerInfo *pInfo) const
 {
-	SetRankInfo(pInfo, m_vCommunities);
+	pInfo->m_HasRank = CommunityRank(m_Communities, pInfo->m_aCommunityId, pInfo->m_aMap);
 }
 
 void CServerBrowser::UpdateServerLatency(CServerInfo *pInfo, int OwnLocation) const
 {
-	const int Ping = m_pPingCache->GetPing(pInfo->m_aAddresses, pInfo->m_NumAddresses);
-	// 没有缓存值（-1，含已过期条目）或缓存值触到测量上限时都按"没有实测"处理，
-	// 延迟列先显示地区估算值；列表行可见时会经 RequestServerPing 补测并替换。
-	pInfo->m_LatencyIsEstimated = !CServerInfo::IsUsableLatency(Ping);
-	if(pInfo->m_LatencyIsEstimated)
-	{
-		pInfo->m_Latency = CServerInfo::EstimateLatency(OwnLocation, pInfo->m_Location);
-	}
-	else
-	{
-		pInfo->m_Latency = Ping;
-	}
+	ReadServerLatency(*m_pPingCache, *pInfo, OwnLocation).Publish(*pInfo);
 }
 
 int CServerBrowser::DetermineOwnLocation() const
@@ -2637,6 +3423,13 @@ const char *CServerBrowser::GetTutorialServer()
 bool CServerBrowser::IsRefreshing() const
 {
 	return m_pFirstReqServer != nullptr;
+}
+
+bool CServerBrowser::AwaitingUdpReplies(int64_t Now) const
+{
+	// 局域网没有逐条请求队列。仅在广播请求的有效期内让回复提前唤醒，不限制迟到结果的处理。
+	return m_pFirstReqServer != nullptr ||
+	       (m_ServerlistType == TYPE_LAN && m_BroadcastTime > 0 && Now - m_BroadcastTime < time_freq() * NET_TOKENCACHE_PACKETEXPIRY);
 }
 
 bool CServerBrowser::IsGettingServerlist() const
@@ -2701,36 +3494,43 @@ CServerInfo::ERankState CCommunity::HasRank(const char *pMap) const
 
 const std::vector<CCommunity> &CServerBrowser::Communities() const
 {
-	return m_vCommunities;
+	return m_Communities.Entries();
 }
 
 const CCommunity *CServerBrowser::Community(const char *pCommunityId) const
 {
-	return FindCommunity(m_vCommunities, pCommunityId);
+	return m_Communities.Find(pCommunityId);
 }
 
 std::vector<const CCommunity *> CServerBrowser::SelectedCommunities() const
 {
-	return CollectCurrentCommunities(m_vCommunities, TYPE_INTERNET, m_FavoriteCommunitiesFilter, m_CommunitiesFilter);
+	return CollectCurrentCommunities(m_Communities, TYPE_INTERNET, m_FavoriteCommunitiesFilter, m_CommunitiesFilter);
 }
 
 std::vector<const CCommunity *> CServerBrowser::FavoriteCommunities() const
 {
-	return CollectFavorites(m_vCommunities, m_FavoriteCommunitiesFilter);
+	return CollectFavorites(m_Communities, m_FavoriteCommunitiesFilter);
 }
 
 std::vector<const CCommunity *> CServerBrowser::CurrentCommunities() const
 {
-	return CollectCurrentCommunities(m_vCommunities, m_ServerlistType, m_FavoriteCommunitiesFilter, m_CommunitiesFilter);
+	return CollectCurrentCommunities(m_Communities, m_ServerlistType, m_FavoriteCommunitiesFilter, m_CommunitiesFilter);
 }
 
 unsigned CServerBrowser::CurrentCommunitiesHash() const
 {
-	return HashCurrentCommunities(m_vCommunities, m_ServerlistType, m_FavoriteCommunitiesFilter, m_CommunitiesFilter);
+	// 社区整体发布时交换筛选表会推进修订；按在线人数交换槽位时另行作废顺序。
+	const uint64_t Favorites = m_FavoriteCommunitiesFilter.Revision();
+	const uint64_t Excluded = m_CommunitiesFilter.Revision();
+	if(m_CurrentCommunityHash.m_Type != m_ServerlistType || m_CurrentCommunityHash.m_Favorites != Favorites || m_CurrentCommunityHash.m_Excluded != Excluded)
+		m_CurrentCommunityHash = {m_ServerlistType, Favorites, Excluded, HashCurrentCommunities(m_Communities, m_ServerlistType, m_FavoriteCommunitiesFilter, m_CommunitiesFilter)};
+	return m_CurrentCommunityHash.m_Value;
 }
 
 void CCommunityCache::Swap(CCommunityCache &Other) noexcept
 {
+	++m_Revision;
+	++Other.m_Revision;
 	std::swap(m_InfoSha256, Other.m_InfoSha256);
 	std::swap(m_LastType, Other.m_LastType);
 	std::swap(m_SelectedCommunitiesHash, Other.m_SelectedCommunitiesHash);
@@ -2821,9 +3621,15 @@ void CCommunityCache::Update(bool Force)
 
 void CFavoriteCommunityFilterList::Add(const char *pCommunityId)
 {
-	// Remove community if it's already a favorite, so it will be added again at
-	// the end of the list, to allow setting the entire list easier with binds.
-	Remove(pCommunityId);
+	// 重新收藏会排到最后。参数可能来自 Entries，移动槽位前先保存原 ID。
+	const CCommunityId Id(pCommunityId);
+	const auto Existing = std::find(m_vEntries.begin(), m_vEntries.end(), Id);
+	if(Existing != m_vEntries.end())
+	{
+		if(Existing + 1 == m_vEntries.end())
+			return;
+		m_vEntries.erase(Existing);
+	}
 
 	// Ensure maximum number of favorite communities, by removing the least-recently
 	// added community from the beginning, when the maximum number of favorite
@@ -2834,7 +3640,8 @@ void CFavoriteCommunityFilterList::Add(const char *pCommunityId)
 		dbg_assert(m_vEntries.size() == MaxFavoriteCommunities, "Maximum number of communities can never be exceeded");
 		m_vEntries.erase(m_vEntries.begin());
 	}
-	m_vEntries.emplace_back(pCommunityId);
+	m_vEntries.push_back(Id);
+	++m_Revision;
 }
 
 void CFavoriteCommunityFilterList::Remove(const char *pCommunityId)
@@ -2843,11 +3650,14 @@ void CFavoriteCommunityFilterList::Remove(const char *pCommunityId)
 	if(FoundCommunity != m_vEntries.end())
 	{
 		m_vEntries.erase(FoundCommunity);
+		++m_Revision;
 	}
 }
 
 void CFavoriteCommunityFilterList::Clear()
 {
+	if(!m_vEntries.empty())
+		++m_Revision;
 	m_vEntries.clear();
 }
 
@@ -2868,7 +3678,11 @@ void CFavoriteCommunityFilterList::Clean(const std::vector<CCommunity> &vAllowed
 			return str_comp(Community.Id(), AllowedCommunity.Id()) == 0;
 		}) == vAllowedCommunities.end();
 	});
-	m_vEntries.erase(It, m_vEntries.end());
+	if(It != m_vEntries.end())
+	{
+		m_vEntries.erase(It, m_vEntries.end());
+		++m_Revision;
+	}
 }
 
 void CFavoriteCommunityFilterList::Save(IConfigManager *pConfigManager) const
@@ -2898,22 +3712,26 @@ static bool IsSubsetEquals(const std::vector<const TNamedElement *> &vpLeft, con
 
 void CExcludedCommunityFilterList::Add(const char *pCommunityId)
 {
-	m_Entries.emplace(pCommunityId);
+	if(m_Entries.emplace(pCommunityId).second)
+		++m_Revision;
 }
 
 void CExcludedCommunityFilterList::Remove(const char *pCommunityId)
 {
-	m_Entries.erase(CCommunityId(pCommunityId));
+	if(m_Entries.erase(CCommunityId(pCommunityId)))
+		++m_Revision;
 }
 
 void CExcludedCommunityFilterList::Clear()
 {
+	if(!m_Entries.empty())
+		++m_Revision;
 	m_Entries.clear();
 }
 
 bool CExcludedCommunityFilterList::Filtered(const char *pCommunityId) const
 {
-	return std::find(m_Entries.begin(), m_Entries.end(), CCommunityId(pCommunityId)) != m_Entries.end();
+	return !m_Entries.empty() && m_Entries.contains(CCommunityId(pCommunityId));
 }
 
 bool CExcludedCommunityFilterList::Empty() const
@@ -2923,6 +3741,7 @@ bool CExcludedCommunityFilterList::Empty() const
 
 void CExcludedCommunityFilterList::Clean(const std::vector<CCommunity> &vAllowedCommunities)
 {
+	const size_t PreviousSize = m_Entries.size();
 	for(auto It = m_Entries.begin(); It != m_Entries.end();)
 	{
 		const bool Found = std::find_if(vAllowedCommunities.begin(), vAllowedCommunities.end(), [&](const CCommunity &AllowedCommunity) {
@@ -2942,6 +3761,8 @@ void CExcludedCommunityFilterList::Clean(const std::vector<CCommunity> &vAllowed
 	{
 		m_Entries.clear();
 	}
+	if(m_Entries.size() != PreviousSize)
+		++m_Revision;
 }
 
 void CExcludedCommunityFilterList::Save(IConfigManager *pConfigManager) const
@@ -2958,6 +3779,8 @@ void CExcludedCommunityFilterList::Save(IConfigManager *pConfigManager) const
 
 void CExcludedCommunityCountryFilterList::Add(const char *pCountryName)
 {
+	++m_Revision;
+	m_CheckedRevision.reset();
 	// Handle special case that all selectable entries are currently filtered,
 	// where adding more entries to the exclusion list would have no effect.
 	auto CommunityEntry = m_Entries.find(m_pCommunityCache->CountryTypeFilterKey());
@@ -2976,6 +3799,8 @@ void CExcludedCommunityCountryFilterList::Add(const char *pCountryName)
 
 void CExcludedCommunityCountryFilterList::Add(const char *pCommunityId, const char *pCountryName)
 {
+	++m_Revision;
+	m_CheckedRevision.reset();
 	CCommunityId CommunityId(pCommunityId);
 	if(!m_Entries.contains(CommunityId))
 	{
@@ -2986,6 +3811,8 @@ void CExcludedCommunityCountryFilterList::Add(const char *pCommunityId, const ch
 
 void CExcludedCommunityCountryFilterList::AddAllowed(const char *pCountryName)
 {
+	++m_Revision;
+	m_CheckedRevision.reset();
 	const CCommunityId Key(m_pCommunityCache->CountryTypeFilterKey());
 	EnsureAllowedBaseline(Key);
 	AddAllowed(Key.Id(), pCountryName);
@@ -2993,6 +3820,7 @@ void CExcludedCommunityCountryFilterList::AddAllowed(const char *pCountryName)
 
 void CExcludedCommunityCountryFilterList::EnsureAllowedBaseline(const CCommunityId &Key)
 {
+	++m_Revision;
 	if(m_AllowedCountries.contains(Key))
 		return;
 
@@ -3011,6 +3839,8 @@ void CExcludedCommunityCountryFilterList::EnsureAllowedBaseline(const CCommunity
 
 void CExcludedCommunityCountryFilterList::AddAllowed(const char *pCommunityId, const char *pCountryName)
 {
+	++m_Revision;
+	m_CheckedRevision.reset();
 	CCommunityId CommunityId(pCommunityId);
 	if(!m_AllowedCountries.contains(CommunityId))
 	{
@@ -3021,11 +3851,14 @@ void CExcludedCommunityCountryFilterList::AddAllowed(const char *pCommunityId, c
 
 void CExcludedCommunityCountryFilterList::RemoveAllowed(const char *pCountryName)
 {
+	++m_Revision;
 	RemoveAllowed(m_pCommunityCache->CountryTypeFilterKey(), pCountryName);
 }
 
 void CExcludedCommunityCountryFilterList::RemoveAllowed(const char *pCommunityId, const char *pCountryName)
 {
+	++m_Revision;
+	m_CheckedRevision.reset();
 	auto CommunityEntry = m_AllowedCountries.find(CCommunityId(pCommunityId));
 	if(CommunityEntry != m_AllowedCountries.end())
 	{
@@ -3035,6 +3868,21 @@ void CExcludedCommunityCountryFilterList::RemoveAllowed(const char *pCommunityId
 
 bool CExcludedCommunityCountryFilterList::AutoExcludeNewCountries() noexcept
 try
+{
+	if(m_pSelectableRevision && m_CheckedRevision == *m_pSelectableRevision)
+		return false;
+	const bool Changed = ReconcileCountries();
+	if(m_pSelectableRevision)
+		m_CheckedRevision = *m_pSelectableRevision;
+	return Changed;
+}
+catch(...)
+{
+	// 失败不登记此次修订，下一帧继续重试。
+	return false;
+}
+
+bool CExcludedCommunityCountryFilterList::ReconcileCountries()
 {
 	const CCommunityId Key(m_pCommunityCache->CountryTypeFilterKey());
 	auto DeniedEntry = m_Entries.find(Key);
@@ -3078,16 +3926,16 @@ try
 		Changed = true;
 	}
 	if(Changed)
+	{
+		++m_Revision;
 		DeniedEntry->second.swap(Prepared);
+	}
 	return Changed;
-}
-catch(...)
-{
-	return false;
 }
 
 void CExcludedCommunityCountryFilterList::Remove(const char *pCountryName)
 {
+	++m_Revision;
 	Remove(m_pCommunityCache->CountryTypeFilterKey(), pCountryName);
 	// 用户显式让这个国家可见，之后新国家出现时不能把它一并排除。
 	AddAllowed(pCountryName);
@@ -3095,6 +3943,8 @@ void CExcludedCommunityCountryFilterList::Remove(const char *pCountryName)
 
 void CExcludedCommunityCountryFilterList::Remove(const char *pCommunityId, const char *pCountryName)
 {
+	++m_Revision;
+	m_CheckedRevision.reset();
 	auto CommunityEntry = m_Entries.find(CCommunityId(pCommunityId));
 	if(CommunityEntry != m_Entries.end())
 	{
@@ -3104,6 +3954,8 @@ void CExcludedCommunityCountryFilterList::Remove(const char *pCommunityId, const
 
 void CExcludedCommunityCountryFilterList::Clear()
 {
+	++m_Revision;
+	m_CheckedRevision.reset();
 	auto CommunityEntry = m_Entries.find(m_pCommunityCache->CountryTypeFilterKey());
 	if(CommunityEntry != m_Entries.end())
 	{
@@ -3113,26 +3965,28 @@ void CExcludedCommunityCountryFilterList::Clear()
 	m_AllowedCountries.erase(CCommunityId(m_pCommunityCache->CountryTypeFilterKey()));
 }
 
+const std::set<CCommunityCountryName> *CExcludedCommunityCountryFilterList::ActiveExclusions() const
+{
+	const auto Entry = m_Entries.find(CCommunityId(m_pCommunityCache->CountryTypeFilterKey()));
+	if(Entry == m_Entries.end() || Entry->second.empty() || IsSubsetEquals(m_pCommunityCache->SelectableCountries(), Entry->second))
+		return nullptr;
+	return &Entry->second;
+}
+
 bool CExcludedCommunityCountryFilterList::Filtered(const char *pCountryName) const
 {
-	auto CommunityEntry = m_Entries.find(CCommunityId(m_pCommunityCache->CountryTypeFilterKey()));
-	if(CommunityEntry == m_Entries.end())
-		return false;
-
-	const auto &CountryEntries = CommunityEntry->second;
-	return !IsSubsetEquals(m_pCommunityCache->SelectableCountries(), CountryEntries) && CountryEntries.contains(CCommunityCountryName(pCountryName));
+	const auto *pEntries = ActiveExclusions();
+	return pEntries && pEntries->contains(CCommunityCountryName(pCountryName));
 }
 
 bool CExcludedCommunityCountryFilterList::Empty() const
 {
-	auto CommunityEntry = m_Entries.find(CCommunityId(m_pCommunityCache->CountryTypeFilterKey()));
-	return CommunityEntry == m_Entries.end() ||
-	       CommunityEntry->second.empty() ||
-	       IsSubsetEquals(m_pCommunityCache->SelectableCountries(), CommunityEntry->second);
+	return ActiveExclusions() == nullptr;
 }
 
 void CExcludedCommunityCountryFilterList::Clean(const std::vector<CCommunity> &vAllowedCommunities)
 {
+	++m_Revision;
 	std::set<CCommunityId> ExistingCommunityIds;
 	for(const CCommunity &AllowedCommunity : vAllowedCommunities)
 	{
@@ -3143,6 +3997,8 @@ void CExcludedCommunityCountryFilterList::Clean(const std::vector<CCommunity> &v
 
 void CExcludedCommunityCountryFilterList::CleanCountries(const std::set<CCommunityId> &vExistingCommunityIds)
 {
+	++m_Revision;
+	m_CheckedRevision.reset();
 	// 只清理"社区本身已不存在"的条目。不再因为某个国家暂时不在当前社区列表里就删除它：社区国家
 	// 列表由当时的服务器聚合而成，服务器掉线或换位置会让国家临时消失，删掉条目会让用户"只看某国"
 	// 的结果永久漂移（该国回来后就再也不会被排除）。
@@ -3211,6 +4067,7 @@ void CExcludedCommunityCountryFilterList::Save(IConfigManager *pConfigManager) c
 
 void CExcludedCommunityTypeFilterList::Add(const char *pTypeName)
 {
+	++m_Revision;
 	// Handle special case that all selectable entries are currently filtered,
 	// where adding more entries to the exclusion list would have no effect.
 	auto CommunityEntry = m_Entries.find(m_pCommunityCache->CountryTypeFilterKey());
@@ -3227,6 +4084,7 @@ void CExcludedCommunityTypeFilterList::Add(const char *pTypeName)
 
 void CExcludedCommunityTypeFilterList::Add(const char *pCommunityId, const char *pTypeName)
 {
+	++m_Revision;
 	CCommunityId CommunityId(pCommunityId);
 	if(!m_Entries.contains(CommunityId))
 	{
@@ -3237,11 +4095,13 @@ void CExcludedCommunityTypeFilterList::Add(const char *pCommunityId, const char 
 
 void CExcludedCommunityTypeFilterList::Remove(const char *pTypeName)
 {
+	++m_Revision;
 	Remove(m_pCommunityCache->CountryTypeFilterKey(), pTypeName);
 }
 
 void CExcludedCommunityTypeFilterList::Remove(const char *pCommunityId, const char *pTypeName)
 {
+	++m_Revision;
 	auto CommunityEntry = m_Entries.find(CCommunityId(pCommunityId));
 	if(CommunityEntry != m_Entries.end())
 	{
@@ -3251,6 +4111,7 @@ void CExcludedCommunityTypeFilterList::Remove(const char *pCommunityId, const ch
 
 void CExcludedCommunityTypeFilterList::Clear()
 {
+	++m_Revision;
 	auto CommunityEntry = m_Entries.find(m_pCommunityCache->CountryTypeFilterKey());
 	if(CommunityEntry != m_Entries.end())
 	{
@@ -3258,26 +4119,28 @@ void CExcludedCommunityTypeFilterList::Clear()
 	}
 }
 
+const std::set<CCommunityTypeName> *CExcludedCommunityTypeFilterList::ActiveExclusions() const
+{
+	const auto Entry = m_Entries.find(CCommunityId(m_pCommunityCache->CountryTypeFilterKey()));
+	if(Entry == m_Entries.end() || Entry->second.empty() || IsSubsetEquals(m_pCommunityCache->SelectableTypes(), Entry->second))
+		return nullptr;
+	return &Entry->second;
+}
+
 bool CExcludedCommunityTypeFilterList::Filtered(const char *pTypeName) const
 {
-	auto CommunityEntry = m_Entries.find(CCommunityId(m_pCommunityCache->CountryTypeFilterKey()));
-	if(CommunityEntry == m_Entries.end())
-		return false;
-
-	const auto &TypeEntries = CommunityEntry->second;
-	return !IsSubsetEquals(m_pCommunityCache->SelectableTypes(), TypeEntries) && TypeEntries.contains(CCommunityTypeName(pTypeName));
+	const auto *pEntries = ActiveExclusions();
+	return pEntries && pEntries->contains(CCommunityTypeName(pTypeName));
 }
 
 bool CExcludedCommunityTypeFilterList::Empty() const
 {
-	auto CommunityEntry = m_Entries.find(CCommunityId(m_pCommunityCache->CountryTypeFilterKey()));
-	return CommunityEntry == m_Entries.end() ||
-	       CommunityEntry->second.empty() ||
-	       IsSubsetEquals(m_pCommunityCache->SelectableTypes(), CommunityEntry->second);
+	return ActiveExclusions() == nullptr;
 }
 
 void CExcludedCommunityTypeFilterList::Clean(const std::vector<CCommunity> &vAllowedCommunities)
 {
+	++m_Revision;
 	for(auto It = m_Entries.begin(); It != m_Entries.end();)
 	{
 		const bool AllEntry = str_comp(It->first.Id(), IServerBrowser::COMMUNITY_ALL) == 0;
@@ -3369,17 +4232,17 @@ void CExcludedCommunityTypeFilterList::Save(IConfigManager *pConfigManager) cons
 
 void CServerBrowser::CleanFilters()
 {
-	if(m_vCommunities.empty() || PreserveUnloadedCustomFilters(static_cast<bool>(m_CustomCommunitiesFunction)))
+	if(m_Communities.m_vEntries.empty() || PreserveUnloadedCustomFilters(m_CustomInfo.m_pInfo || m_CustomCommunitiesFunction))
 		return;
 	// 清理可能分配集合；所有列表准备成功后才同时替换，避免只删除一部分用户筛选。
 	auto Favorites = m_FavoriteCommunitiesFilter;
 	auto Excluded = m_CommunitiesFilter;
 	auto Countries = m_CountriesFilter;
 	auto Types = m_TypesFilter;
-	Favorites.Clean(m_vCommunities);
-	Excluded.Clean(m_vCommunities);
-	Countries.Clean(m_vCommunities);
-	Types.Clean(m_vCommunities);
+	Favorites.Clean(m_Communities.Entries());
+	Excluded.Clean(m_Communities.Entries());
+	Countries.Clean(m_Communities.Entries());
+	Types.Clean(m_Communities.Entries());
 	m_FavoriteCommunitiesFilter.Swap(Favorites);
 	m_CommunitiesFilter.Swap(Excluded);
 	m_CountriesFilter.Swap(Countries);

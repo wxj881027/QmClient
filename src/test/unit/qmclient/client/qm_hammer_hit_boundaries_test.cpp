@@ -219,6 +219,39 @@ TEST(QmHammerHitBoundaries, InvalidQueryBoundsReturnNoRecordsWithoutWriting)
 	EXPECT_EQ(Output.m_EventOrdinal, 9);
 }
 
+TEST(QmHammerHitBoundaries, WrappedSlotComesFirstAtCapacityAndOlderConnectionCanStillArrive)
+{
+	CQmHammerHitTracker Tracker;
+	ASSERT_TRUE(Tracker.Record(Hit(700, 0)));
+	ASSERT_TRUE(Tracker.Record(Hit(100, 1, 0)));
+	for(int Id = 2; Id < CQmHammerHitTracker::MAX_RECORDS; ++Id)
+		ASSERT_TRUE(Tracker.Record(Hit(200, Id)));
+	ASSERT_TRUE(Tracker.Record(Hit(100, 1, 1)));
+	EXPECT_FALSE(Tracker.Record(Hit(100, 1, 0)));
+	EXPECT_FALSE(Tracker.Record(Hit(100, 1, 1)));
+	SQmHammerHitRecord Output;
+	ASSERT_EQ(Tracker.FindTargetHitsAtTick(2, 100, &Output, 1), 1);
+	EXPECT_EQ(Output.m_Connection, 1);
+	ASSERT_EQ(Tracker.FindTargetHitsAtTick(2, 100, &Output, 1, 0), 1);
+	EXPECT_EQ(Output.m_Connection, 0);
+	EXPECT_FALSE(Tracker.FindLatest(1, 2, 700));
+	EXPECT_TRUE(Tracker.Record(Hit(700, 0)));
+	Tracker.Reset();
+	EXPECT_EQ(Tracker.FindTargetHitsAtTick(2, 100, &Output, 1), 0);
+	ASSERT_TRUE(Tracker.Record(Hit(100, 1, 0)));
+	ASSERT_EQ(Tracker.FindTargetHitsAtTick(2, 100, &Output, 1), 1);
+	EXPECT_EQ(Output.m_Connection, 0);
+}
+
+TEST(QmHammerHitBoundaries, OppositeSignedTickExtremesCannotWrapIntoTheAttackWindow)
+{
+	const int Min = std::numeric_limits<int>::min();
+	const int Max = std::numeric_limits<int>::max();
+	EXPECT_EQ(Match(Min, Max).m_AttackerId, -1);
+	EXPECT_EQ(Match(Max, Min).m_AttackerId, -1);
+	EXPECT_EQ(Match(0, -1).m_AttackerId, 1);
+}
+
 TEST(QmHammerHitBoundaries, NonnegativeExtremeAttackAgesRejectStaleAndFutureCandidates)
 {
 	const int Max = std::numeric_limits<int>::max();
@@ -242,6 +275,13 @@ TEST(QmHammerHitBoundaries, DuplicateDeliveryRejectsOppositeNonnegativeTickExtre
 	auto Second = Hit(std::numeric_limits<int>::max(), 0, 1);
 	EXPECT_FALSE(QmIsDuplicateHammerHitEffect(First, Second, 1));
 	EXPECT_FALSE(QmIsDuplicateHammerHitEffect(Second, First, 1));
+}
+
+TEST(QmHammerHitBoundaries, DuplicateDeliveryRejectsTicksWhoseDifferenceExceedsSignedRange)
+{
+	const auto First = Hit(std::numeric_limits<int>::min(), 0, 0);
+	const auto Last = Hit(std::numeric_limits<int>::max(), 0, 1);
+	EXPECT_FALSE(QmIsDuplicateHammerHitEffect(First, Last, 1));
 }
 
 TEST(QmHammerHitBoundaries, DuplicateDeliveryKeepsThreeTickBoundaryNearMaximum)

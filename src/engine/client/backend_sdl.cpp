@@ -92,7 +92,7 @@ void CCommandProcessorFragment_SDL::Cmd_Shutdown(const SCommand_Shutdown *pComma
 		log_error("gfx", "Unable to release graphics context on the render thread: %s", SDL_GetError());
 }
 
-void CCommandProcessorFragment_SDL::Cmd_Swap(const CCommandBuffer::SCommand_Swap *pCommand)
+void CCommandProcessorFragment_SDL::Cmd_Swap(const CCommandBuffer::SCommand_Swap *pCommand, CCommandProcessorFragment_GLBase &Backend)
 {
 	if(m_GLContext)
 	{
@@ -111,6 +111,8 @@ void CCommandProcessorFragment_SDL::Cmd_Swap(const CCommandBuffer::SCommand_Swap
 		if(pCommand->m_pProbe)
 			pCommand->m_pProbe->m_BeginCounter = SDL_GetPerformanceCounter();
 		const bool Swapped = SDL_GL_SwapWindow(m_pWindow);
+		if(Swapped)
+			Backend.MarkFramePresented();
 		if(pCommand->m_pProbe)
 			pCommand->m_pProbe->Finish(SDL_GetPerformanceCounter(), Swapped);
 		if(g_Config.m_QmGraphicsTrace >= 2)
@@ -159,13 +161,13 @@ void CCommandProcessorFragment_SDL::Cmd_WindowDestroyNtf(const CCommandBuffer::S
 
 CCommandProcessorFragment_SDL::CCommandProcessorFragment_SDL() = default;
 
-bool CCommandProcessorFragment_SDL::RunCommand(const CCommandBuffer::SCommand *pBaseCommand)
+bool CCommandProcessorFragment_SDL::RunCommand(const CCommandBuffer::SCommand *pBaseCommand, CCommandProcessorFragment_GLBase &Backend)
 {
 	switch(pBaseCommand->m_Cmd)
 	{
 	case CCommandBuffer::CMD_WINDOW_CREATE_NTF: Cmd_WindowCreateNtf(static_cast<const CCommandBuffer::SCommand_WindowCreateNtf *>(pBaseCommand)); break;
 	case CCommandBuffer::CMD_WINDOW_DESTROY_NTF: Cmd_WindowDestroyNtf(static_cast<const CCommandBuffer::SCommand_WindowDestroyNtf *>(pBaseCommand)); break;
-	case CCommandBuffer::CMD_SWAP: Cmd_Swap(static_cast<const CCommandBuffer::SCommand_Swap *>(pBaseCommand)); break;
+	case CCommandBuffer::CMD_SWAP: Cmd_Swap(static_cast<const CCommandBuffer::SCommand_Swap *>(pBaseCommand), Backend); break;
 	case CCommandBuffer::CMD_VSYNC: Cmd_VSync(static_cast<const CCommandBuffer::SCommand_VSync *>(pBaseCommand)); break;
 	case CCommandBuffer::CMD_MULTISAMPLING: break;
 	case CMD_INIT: Cmd_Init(static_cast<const SCommand_Init *>(pBaseCommand)); break;
@@ -266,7 +268,7 @@ void CCommandProcessor_SDL_GL::HandleWarning() noexcept
 void CCommandProcessor_SDL_GL::RunBuffer(CCommandBuffer *pBuffer) noexcept
 {
 	const auto Result = RunGraphicsCommandBuffer(*m_pGLBackend, *pBuffer, [this](const CCommandBuffer::SCommand *pCommand) {
-		return m_SDL.RunCommand(pCommand) || m_General.RunCommand(pCommand);
+		return m_SDL.RunCommand(pCommand, *m_pGLBackend) || m_General.RunCommand(pCommand);
 	});
 	if(Result == RUN_COMMAND_COMMAND_ERROR)
 		HandleError();
@@ -1496,6 +1498,8 @@ int CGraphicsBackend_SDL_GL::Init(const char *pName, int *pScreen, int *pWidth, 
 		CmdGL.m_pWindow = m_pWindow;
 		CmdGL.m_Width = *pCurrentWidth;
 		CmdGL.m_Height = *pCurrentHeight;
+		m_RenderTargetWrites.Resume();
+		CmdGL.m_pRenderTargetWrites = &m_RenderTargetWrites;
 		CmdGL.m_pTextureMemoryUsage = &m_TextureMemoryUsage;
 		CmdGL.m_pBufferMemoryUsage = &m_BufferMemoryUsage;
 		CmdGL.m_pStreamMemoryUsage = &m_StreamMemoryUsage;

@@ -15,20 +15,21 @@
 static constexpr size_t MAX_CONCURRENT_ICON_DOWNLOADS = 4;
 static constexpr char COMMUNITY_ICON_EXTENSION[] = ".png";
 
-CCommunityIcons::CAbstractCommunityIconJob::CAbstractCommunityIconJob(CCommunityIcons *pCommunityIcons, const char *pCommunityId, int StorageType) :
-	m_pCommunityIcons(pCommunityIcons),
+CCommunityIcons::CAbstractCommunityIconJob::CAbstractCommunityIconJob(IStorage *pStorage, const char *pCommunityId, int StorageType) :
+	m_pStorage(pStorage),
 	m_StorageType(StorageType)
 {
 	str_copy(m_aCommunityId, pCommunityId);
-	str_format(m_aPath, sizeof(m_aPath), "communityicons/%s%s", m_aCommunityId, COMMUNITY_ICON_EXTENSION);
 }
 
-CCommunityIcons::CCommunityIconDownloadJob::CCommunityIconDownloadJob(CCommunityIcons *pCommunityIcons, const char *pCommunityId, const char *pUrl, const SHA256_DIGEST &Sha256) :
-	CAbstractCommunityIconJob(pCommunityIcons, pCommunityId, IStorage::TYPE_SAVE)
+CCommunityIcons::CCommunityIconDownloadJob::CCommunityIconDownloadJob(IStorage *pStorage, const char *pCommunityId, const char *pUrl, const SHA256_DIGEST &Sha256) :
+	CAbstractCommunityIconJob(pStorage, pCommunityId, IStorage::TYPE_SAVE)
 {
 	m_Sha256 = Sha256;
 	m_pHttpRequest = std::shared_ptr<IHttpRequest>(CreateHttpRequest(pUrl));
-	m_pHttpRequest->WriteToFileAndMemory(pCommunityIcons->Storage(), m_aPath, IStorage::TYPE_SAVE);
+	char aPath[IO_MAX_PATH_LENGTH];
+	str_format(aPath, sizeof(aPath), "communityicons/%s%s", m_aCommunityId, COMMUNITY_ICON_EXTENSION);
+	m_pHttpRequest->WriteToFileAndMemory(pStorage, aPath, IStorage::TYPE_SAVE);
 	m_pHttpRequest->ValidateBeforeOverwrite(true);
 	m_pHttpRequest->ExpectSha256(Sha256);
 	m_pHttpRequest->MaxResponseSize(qm_community_icons::MAX_FILE_BYTES);
@@ -41,26 +42,30 @@ CCommunityIcons::CCommunityIconDownloadJob::CCommunityIconDownloadJob(CCommunity
 
 void CCommunityIcons::CCommunityIconLoadJob::Run()
 {
-	if(!m_pResponse)
-	{
-		m_Success = m_pCommunityIcons->LoadFile(m_aPath, m_StorageType, m_ImageInfo, m_ImageInfoGrayscale, m_Sha256);
+	if(State() == STATE_ABORTED)
 		return;
+	if(m_pResponse)
+	{
+		m_Success = qm_community_icons::LoadResponseImage(*m_pResponse, ImageInfo(), ImageInfoGrayscale(), m_Sha256) == qm_community_icons::ELoadResult::LOADED;
+		if(!m_Success)
+			log_error("menus/browser", "Failed to decode downloaded community icon '%s'", m_aCommunityId);
 	}
-	m_Success = qm_community_icons::LoadResponseImage(*m_pResponse, m_ImageInfo, m_ImageInfoGrayscale, m_Sha256) == qm_community_icons::ELoadResult::LOADED;
-	if(!m_Success)
-		log_error("menus/browser", "Failed to decode downloaded community icon '%s'", m_aCommunityId);
+	else
+		m_Success = LoadFile();
+	if(m_Success && State() != STATE_ABORTED)
+		m_Shared = qm_community_icons::DiscardDuplicateGrayscale(ImageInfo(), ImageInfoGrayscale());
 }
 
-CCommunityIcons::CCommunityIconLoadJob::CCommunityIconLoadJob(CCommunityIcons *pCommunityIcons, const char *pCommunityId, int StorageType, std::shared_ptr<IHttpRequest> pResponse) :
-	CAbstractCommunityIconJob(pCommunityIcons, pCommunityId, StorageType),
+CCommunityIcons::CCommunityIconLoadJob::CCommunityIconLoadJob(IStorage *pStorage, const char *pCommunityId, int StorageType, std::shared_ptr<IHttpRequest> pResponse) :
+	CAbstractCommunityIconJob(pStorage, pCommunityId, StorageType),
 	m_pResponse(std::move(pResponse))
 {
 	Abortable(true);
 }
 
-CCommunityIcons::CCommunityIconLoadJob::~CCommunityIconLoadJob()
+std::shared_ptr<CCommunityIcons::CCommunityIconLoadJob> CCommunityIcons::CCommunityIconLoadJob::Retry() const
 {
-	DiscardImages();
+	return std::make_shared<CCommunityIconLoadJob>(m_pStorage, m_aCommunityId, m_StorageType, m_pResponse);
 }
 
 int CCommunityIcons::FileScan(const char *pName, int IsDir, int DirType, void *pUser)
@@ -80,18 +85,20 @@ int CCommunityIcons::FileScan(const char *pName, int IsDir, int DirType, void *p
 
 bool CCommunityIcons::QueueLoadJob(const char *pCommunityId, int StorageType, std::shared_ptr<IHttpRequest> pResponse)
 {
-	return m_CommunityIconLoadJobs.Enqueue([&] { return std::make_shared<CCommunityIconLoadJob>(this, pCommunityId, StorageType, std::move(pResponse)); });
+	return m_CommunityIconLoadJobs.Enqueue([&] { return std::make_shared<CCommunityIconLoadJob>(Storage(), pCommunityId, StorageType, std::move(pResponse)); });
 }
 
 const CCommunityIcon *CCommunityIcons::Find(const char *pCommunityId)
 {
-	return m_Icons.Find(pCommunityId);
+	return m_FrameLookup.Find(pCommunityId, [this](const char *pId) { return m_Icons.Find(pId); });
 }
 
-bool CCommunityIcons::LoadFile(const char *pPath, int DirType, CImageInfo &Info, CImageInfo &InfoGrayscale, SHA256_DIGEST &Sha256)
+bool CCommunityIcons::CCommunityIconLoadJob::LoadFile()
 {
-	qm_community_icons::CBoundedFileReader Reader(*Storage());
-	const auto Result = qm_community_icons::LoadImage(Reader, pPath, DirType, Info, InfoGrayscale, Sha256);
+	char aPath[IO_MAX_PATH_LENGTH];
+	str_format(aPath, sizeof(aPath), "communityicons/%s%s", m_aCommunityId, COMMUNITY_ICON_EXTENSION);
+	qm_community_icons::CBoundedFileReader Reader(*m_pStorage);
+	const auto Result = qm_community_icons::LoadImage(Reader, aPath, m_StorageType, ImageInfo(), ImageInfoGrayscale(), m_Sha256);
 	if(Result == qm_community_icons::ELoadResult::LOADED)
 		return true;
 	const char *pReason;
@@ -103,7 +110,7 @@ bool CCommunityIcons::LoadFile(const char *pPath, int DirType, CImageInfo &Info,
 	case qm_community_icons::ELoadResult::COPY_FAILED: pReason = "could not copy image data"; break;
 	default: pReason = "image processing failed"; break;
 	}
-	log_error("menus/browser", "Failed to load community icon from '%s': %s", pPath, pReason);
+	log_error("menus/browser", "Failed to load community icon from '%s': %s", aPath, pReason);
 	return false;
 }
 
@@ -184,10 +191,22 @@ void CCommunityIcons::Render(const CCommunityIcon *pIcon, CUIRect Rect, bool Act
 	Graphics()->WrapNormal();
 }
 
-void CCommunityIcons::Load()
+void CCommunityIcons::CancelPending()
 {
+	m_FrameLookup.Reset();
 	m_IconScan.Reset();
 	m_ScanPreparationFailed = false;
+	// 正在解码的作业只借用引擎存储，自持响应和像素，不再访问菜单或在工作线程发布。
+	m_CommunityIconLoadJobs.CancelSubmitted([](const auto &pJob) { pJob->Abort(); });
+	for(const auto &pJob : m_CommunityIconDownloadJobs)
+		if(!pJob->HttpRequest()->Done())
+			pJob->HttpRequest()->Abort();
+	m_CommunityIconDownloadJobs.clear();
+}
+
+void CCommunityIcons::Load()
+{
+	CancelPending();
 	if(!m_Icons.Clear(Graphics()))
 		log_warn("menus/browser", "Could not release community icon textures; retaining handles");
 	Storage()->ListDirectory(IStorage::TYPE_ALL, "communityicons", FileScan, this);
@@ -195,16 +214,15 @@ void CCommunityIcons::Load()
 
 void CCommunityIcons::Shutdown()
 {
-	m_IconScan.Reset();
-	m_ScanPreparationFailed = false;
-	m_CommunityIconLoadJobs.Clear();
-	m_CommunityIconDownloadJobs.clear();
+	CancelPending();
 	if(!m_Icons.Clear(Graphics()))
 		log_warn("menus/browser", "Could not release community icon textures at shutdown");
 }
 
 void CCommunityIcons::Update()
 {
+	// Drain 重试删除时也可能移动幸存图标，不能等到上传成功后再清理。
+	m_FrameLookup.Reset();
 	if(!m_Icons.Drain(Graphics()))
 	{
 		if(!m_CleanupFailed)
@@ -213,56 +231,50 @@ void CCommunityIcons::Update()
 		return;
 	}
 	m_CleanupFailed = false;
-	m_CommunityIconLoadJobs.SubmitPending(qm_community_icons::MAX_PREPARED_LOADS, [this](const auto &pJob) { return Engine()->TryAddJob(pJob); });
-	// 已完成的解码来自现有缓存或下载候选。
-	if(!m_CommunityIconLoadJobs.Empty())
+	// 连续完成的下载一起进入有界解码队列，仍按原来的先后次序校验、每帧最多发布一个。
+	bool RegistrationFailed = false;
+	while(!m_CommunityIconDownloadJobs.empty())
 	{
-		std::shared_ptr<CCommunityIconLoadJob> pJob = m_CommunityIconLoadJobs.Front();
-		if(pJob->Finished())
+		const auto &pJob = m_CommunityIconDownloadJobs.front();
+		const auto pRequest = pJob->HttpRequest();
+		if(!pRequest->Done())
+			break;
+		if(pRequest->State() == EHttpState::DONE)
 		{
-			const auto pResponse = pJob->TakeResponse();
-			const bool Decoded = pJob->State() == IJob::STATE_DONE && pJob->Success();
-			if(AcceptLoadResult(Decoded, pResponse.get(), ServerBrowser()->DDNetInfoAvailable(), ServerBrowser()->Community(pJob->CommunityId()), pJob->Sha256()))
+			// 摘要命中时 HTTP 没有候选正文，仍从已有缓存解码。
+			const auto pResponse = pRequest->StatusCode() == 0 ? nullptr : pRequest;
+			if(!QueueLoadJob(pJob->CommunityId(), IStorage::TYPE_SAVE, pResponse))
 			{
-				if(!LoadFinish(pJob->CommunityId(), pJob->ImageInfo(), pJob->ImageInfoGrayscale(), pJob->Sha256()))
-					return;
+				RegistrationFailed = true;
+				break;
 			}
-			if(pJob->State() == IJob::STATE_DONE)
-				pJob->DiscardImages();
-			m_CommunityIconLoadJobs.PopFront();
 		}
-
-		// Don't start download jobs until all load jobs are done
-		if(!m_CommunityIconLoadJobs.Empty())
-			return;
+		m_CommunityIconDownloadJobs.pop_front();
 	}
 
-	// 下载完成后交给后台解码。
-	if(!m_CommunityIconDownloadJobs.empty())
+	m_CommunityIconLoadJobs.SubmitDecodes([this](const auto &pJob) { return Engine()->TryAddJob(pJob); });
+	if(const auto pJob = m_CommunityIconLoadJobs.SubmittedFront(); pJob && pJob->Finished())
 	{
-		std::shared_ptr<CCommunityIconDownloadJob> pJob = m_CommunityIconDownloadJobs.front();
-		const auto pRequest = pJob->HttpRequest();
-		if(pRequest->Done())
+		const auto pResponse = pJob->TakeResponse();
+		const bool Decoded = pJob->State() == IJob::STATE_DONE && pJob->Success();
+		if(AcceptLoadResult(Decoded, pResponse.get(), ServerBrowser()->DDNetInfoAvailable(), ServerBrowser()->Community(pJob->CommunityId()), pJob->Sha256()))
 		{
-			if(pRequest->State() == EHttpState::DONE)
-			{
-				// 摘要命中时 HTTP 没有候选正文，仍从已有缓存解码。
-				const auto pResponse = pRequest->StatusCode() == 0 ? nullptr : pRequest;
-				if(!QueueLoadJob(pJob->CommunityId(), IStorage::TYPE_SAVE, pResponse))
-					return;
-			}
-			m_CommunityIconDownloadJobs.pop_front();
+			if(!LoadFinish(pJob->CommunityId(), pJob->ImageInfo(), pJob->ImageInfoGrayscale(), pJob->Sha256()))
+				return;
 		}
+		m_CommunityIconLoadJobs.PopFront();
 	}
 
 	// 先消费已完成的解码任务，再按最新社区信息安排下载。
-	if(!m_CommunityIconLoadJobs.Empty() || !ServerBrowser()->DDNetInfoAvailable())
+	if(RegistrationFailed || !m_CommunityIconLoadJobs.Empty() || !ServerBrowser()->DDNetInfoAvailable())
 		return;
 	const auto InfoSha256 = ServerBrowser()->DDNetInfoSha256();
 	if(!InfoSha256.has_value())
 		return;
 	const bool Changed = !m_IconScan.Matches(InfoSha256.value());
-	if(!m_IconScan.Prepare(InfoSha256.value(), ServerBrowser()->Communities()))
+	if(!Changed && !m_IconScan.Pending())
+		return;
+	if(Changed && !m_IconScan.Prepare(InfoSha256.value(), ServerBrowser()->Communities()))
 	{
 		if(!m_ScanPreparationFailed)
 			log_warn("menus/browser", "Could not prepare community icon scan; retrying later");
@@ -296,7 +308,7 @@ void CCommunityIcons::Update()
 		return Request.Matches((*Existing)->CommunityId(), (*Existing)->HttpRequest()->Url(), (*Existing)->Sha256()) ? qm_community_icons::EActive::SAME : qm_community_icons::EActive::OTHER;
 	};
 	const auto Start = [&](const qm_community_icons::SRequest &Request) {
-		return qm_community_icons::ObserveAndSubmit(m_CommunityIconDownloadJobs, [&] { return std::make_shared<CCommunityIconDownloadJob>(this, Request.m_aId, Request.m_aUrl, Request.m_Sha256); }, [this](const auto &pJob) {
+		return qm_community_icons::ObserveAndSubmit(m_CommunityIconDownloadJobs, [&] { return std::make_shared<CCommunityIconDownloadJob>(Storage(), Request.m_aId, Request.m_aUrl, Request.m_Sha256); }, [this](const auto &pJob) {
 				Http()->Run(pJob->HttpRequest());
 				return true; });
 	};

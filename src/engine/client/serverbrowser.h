@@ -3,6 +3,8 @@
 #ifndef ENGINE_CLIENT_SERVERBROWSER_H
 #define ENGINE_CLIENT_SERVERBROWSER_H
 
+#include "serverbrowser_filter.h"
+
 #include <base/hash.h>
 #include <base/system.h>
 
@@ -15,12 +17,18 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
 
 typedef struct _json_value json_value;
 class CNetClient;
+struct SNetConnlessTiming;
 class IConfigManager;
 class IConsole;
 class IEngine;
+class CCompletionSignal;
 class IFavorites;
 class IFriends;
 class IServerBrowserHttp;
@@ -67,6 +75,29 @@ struct std::hash<CCommunityId>
 	{
 		return str_quickhash(Elem.Id());
 	}
+};
+
+struct SServerBrowserStringHash
+{
+	using is_transparent = void;
+	size_t operator()(std::string_view Id) const noexcept { return std::hash<std::string_view>{}(Id); }
+};
+
+// 列表按人数排列。索引只持有 ID 和下标，跟随列表发布，不借用可能被重排的字符数组。
+class CServerCommunityList
+{
+	std::unordered_map<std::string, size_t, SServerBrowserStringHash, std::equal_to<>> m_ById;
+	std::vector<CCommunity> m_vEntries;
+	friend class CServerBrowser;
+
+	void Append(CCommunity &&Community);
+	void Swap(CServerCommunityList &Other) noexcept;
+	void Remap(const std::vector<size_t> &vDestination) noexcept;
+	CCommunity *Find(const char *pId);
+
+public:
+	const std::vector<CCommunity> &Entries() const { return m_vEntries; }
+	const CCommunity *Find(const char *pId) const;
 };
 
 class CCommunityCountryName
@@ -161,12 +192,19 @@ public:
 	bool Filtered(const char *pCommunityId) const override;
 	bool Empty() const override;
 	void Clean(const std::vector<CCommunity> &vAllowedCommunities);
-	void Swap(CFavoriteCommunityFilterList &Other) noexcept { m_vEntries.swap(Other.m_vEntries); }
+	uint64_t Revision() const { return m_Revision; }
+	void Swap(CFavoriteCommunityFilterList &Other) noexcept
+	{
+		m_vEntries.swap(Other.m_vEntries);
+		++m_Revision;
+		++Other.m_Revision;
+	}
 	void Save(IConfigManager *pConfigManager) const;
 	const std::vector<CCommunityId> &Entries() const;
 
 private:
 	std::vector<CCommunityId> m_vEntries;
+	uint64_t m_Revision = 0;
 };
 
 class CExcludedCommunityFilterList : public IFilterList
@@ -178,18 +216,26 @@ public:
 	bool Filtered(const char *pCommunityId) const override;
 	bool Empty() const override;
 	void Clean(const std::vector<CCommunity> &vAllowedCommunities);
-	void Swap(CExcludedCommunityFilterList &Other) noexcept { m_Entries.swap(Other.m_Entries); }
+	uint64_t Revision() const { return m_Revision; }
+	void Swap(CExcludedCommunityFilterList &Other) noexcept
+	{
+		m_Entries.swap(Other.m_Entries);
+		++m_Revision;
+		++Other.m_Revision;
+	}
 	void Save(IConfigManager *pConfigManager) const;
 
 private:
 	std::set<CCommunityId> m_Entries;
+	uint64_t m_Revision = 0;
 };
 
 class CExcludedCommunityCountryFilterList : public IFilterList
 {
 public:
-	CExcludedCommunityCountryFilterList(const ICommunityCache *pCommunityCache) :
-		m_pCommunityCache(pCommunityCache)
+	CExcludedCommunityCountryFilterList(const ICommunityCache *pCommunityCache, const uint64_t *pSelectableRevision = nullptr) :
+		m_pCommunityCache(pCommunityCache),
+		m_pSelectableRevision(pSelectableRevision)
 	{
 	}
 
@@ -208,26 +254,37 @@ public:
 	// 把可选国家里既不在排除名单、也不在保留基线里的国家补进排除名单。
 	// 失败时保留原名单并返回 false，后续刷新可重试；仅发布变化时才需要重新过滤。
 	bool AutoExcludeNewCountries() noexcept;
+	const std::set<CCommunityCountryName> *ActiveExclusions() const;
 	void Clear() override;
 	bool Filtered(const char *pCountryName) const override;
 	bool Empty() const override;
 	void Clean(const std::vector<CCommunity> &vAllowedCommunities);
 	// Clean 的实现主体：以"当前存在的社区"为输入，便于单测覆盖。
 	void CleanCountries(const std::set<CCommunityId> &vExistingCommunityIds);
+	uint64_t Revision() const { return m_Revision; }
 	void Swap(CExcludedCommunityCountryFilterList &Other) noexcept
 	{
 		m_Entries.swap(Other.m_Entries);
 		m_AllowedCountries.swap(Other.m_AllowedCountries);
+		++m_Revision;
+		++Other.m_Revision;
+		m_CheckedRevision.reset();
+		Other.m_CheckedRevision.reset();
 	}
 	void Save(IConfigManager *pConfigManager) const;
 
 private:
+	uint64_t m_Revision = 0;
 	// 确保当前 key 存在保留基线：缺失时按"当前可见的可选国家"（可选国家减去排除名单）建立。
 	// 供 AutoExcludeNewCountries 与"用户让某国可见"使用，避免基线只包含刚点的那一个国家，
 	// 从而在其他国家出现时把它们误当成新国家排除掉。
 	void EnsureAllowedBaseline(const CCommunityId &Key);
+	bool ReconcileCountries();
 
 	const ICommunityCache *m_pCommunityCache;
+	// 与社区缓存同寿命。没有修订号的实现继续每次检查真实数据。
+	const uint64_t *m_pSelectableRevision;
+	std::optional<uint64_t> m_CheckedRevision;
 	std::map<CCommunityId, std::set<CCommunityCountryName>> m_Entries;
 	std::map<CCommunityId, std::set<CCommunityCountryName>> m_AllowedCountries;
 };
@@ -244,14 +301,22 @@ public:
 	void Add(const char *pCommunityId, const char *pTypeName);
 	void Remove(const char *pTypeName) override;
 	void Remove(const char *pCommunityId, const char *pTypeName);
+	const std::set<CCommunityTypeName> *ActiveExclusions() const;
 	void Clear() override;
 	bool Filtered(const char *pTypeName) const override;
 	bool Empty() const override;
 	void Clean(const std::vector<CCommunity> &vAllowedCommunities);
-	void Swap(CExcludedCommunityTypeFilterList &Other) noexcept { m_Entries.swap(Other.m_Entries); }
+	uint64_t Revision() const { return m_Revision; }
+	void Swap(CExcludedCommunityTypeFilterList &Other) noexcept
+	{
+		++m_Revision;
+		++Other.m_Revision;
+		m_Entries.swap(Other.m_Entries);
+	}
 	void Save(IConfigManager *pConfigManager) const;
 
 private:
+	uint64_t m_Revision = 0;
 	const ICommunityCache *m_pCommunityCache;
 	std::map<CCommunityId, std::set<CCommunityTypeName>> m_Entries;
 };
@@ -263,6 +328,7 @@ class CCommunityCache : public ICommunityCache
 	std::optional<SHA256_DIGEST> m_InfoSha256;
 	int m_LastType = IServerBrowser::NUM_TYPES; // initial value does not appear normally, marking uninitialized cache
 	unsigned m_SelectedCommunitiesHash = 0;
+	uint64_t m_Revision = 0;
 	bool m_UpdateFailed = false;
 	std::vector<const CCommunity *> m_vpSelectedCommunities;
 	std::vector<const CCommunityCountry *> m_vpSelectableCountries;
@@ -285,6 +351,7 @@ public:
 	// 作废时立即清除借用指针；下次重建即使失败，也不能再向 UI 返回旧容器中的元素。
 	void Invalidate() noexcept
 	{
+		++m_Revision;
 		m_InfoSha256.reset();
 		m_LastType = IServerBrowser::NUM_TYPES;
 		m_vpSelectedCommunities.clear();
@@ -313,16 +380,21 @@ public:
 	void Refresh(int Type, bool Force = false) override;
 	void RefreshHttpServerList() override;
 	bool IsRefreshing() const override;
+	bool AwaitingUdpReplies(int64_t Now) const;
 	bool IsGettingServerlist() const override;
 	bool IsServerlistError() const override;
 	bool IsServerlistStale() const override;
 	int LoadingProgression() const override;
 	uint64_t FriendListRevision() const override { return m_FriendListRevision; }
+	uint64_t SortedRowsRevision() const override { return m_SortedRowsRevision; }
+	uint64_t SourceRowsRevision() const override { return m_SourceRowsRevision; }
+	uint64_t QmClientCountsRevision() const override { return m_QmClientCountsRevision; }
 	int GetCurrentClientLocation() const override { return DetermineOwnLocation(); }
 	// 可见行补测：同一 IP 的探测去重窗口（秒）。同一 IP 常挂多个端口实例，
 	// 窗口内只探测其中一个。
 	static constexpr int64_t PING_SAME_IP_DEDUP_SECONDS = 10;
-	void RequestServerPing(const NETADDR &Addr) override;
+	int64_t RequestServerPing(const NETADDR &Addr) override;
+	uint64_t PingRequestRevision() const override { return m_PingRequestRevision; }
 	bool IsChineseServer(const CServerInfo &Info) const override;
 	void RequestResort()
 	{
@@ -342,7 +414,30 @@ public:
 	const CServerInfo *SortedGet(int Index) const override;
 	bool SetQmClientServerCounts(const std::unordered_map<std::string, int> &Counts) override;
 
-	const json_value *LoadDDNetInfo(IHttpRequest *pResponse = nullptr);
+	const json_value *LoadDDNetInfo();
+	// 本地缓存供启动与恢复使用。网络响应只经由下列异步路径进入浏览器。
+	bool BeginDDNetInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse);
+	bool DDNetInfoPending() const { return m_pInfoDownload != nullptr; }
+	struct SInfoResult
+	{
+		const json_value *m_pInfo;
+		bool m_Changed;
+	};
+	std::optional<SInfoResult> PollDDNetInfoUpdate(IEngine &Engine);
+
+	// 读取器只在工作线程执行。空读取器移除自定义来源，官方与自定义使用同一套准备和提交逻辑。
+	struct SCommunityDocument
+	{
+		std::shared_ptr<const json_value> m_pInfo;
+		std::optional<SHA256_DIGEST> m_Digest;
+	};
+	using FCustomInfoReader = std::function<SCommunityDocument(const SCommunityDocument &)>;
+	bool BeginCustomInfoUpdate(IEngine &Engine, FCustomInfoReader Read, std::shared_ptr<IHttpRequest> pResponse, const CCompletionSignal &Signal);
+	bool CustomInfoPending() const { return m_pCustomInfoDownload != nullptr; }
+	std::optional<SInfoResult> PollCustomInfoUpdate(IEngine &Engine);
+	void CancelCustomInfoUpdate();
+	void ClearCustomInfo();
+
 	bool LoadDDNetServers();
 	void UpdateServerFilteredPlayers(CServerInfo *pInfo) const;
 	void UpdateServerFriends(CServerInfo *pInfo) const;
@@ -376,10 +471,11 @@ public:
 
 	//
 	void Update();
-	void OnServerInfoUpdate(const NETADDR &Addr, int Token, const CServerInfo *pInfo);
+	void OnServerInfoUpdate(const NETADDR &Addr, int Token, const CServerInfo *pInfo, const SNetConnlessTiming *pTiming = nullptr);
 	void SetHttpInfo(const CServerInfo *pInfo);
 	void RequestCurrentServer(const NETADDR &Addr) const;
-	void RequestCurrentServerWithRandomToken(const NETADDR &Addr, int *pBasicToken, int *pToken) const;
+	// 首次 0.7 查询可能仍在等待令牌。此时返回 -1，收到回复时再匹配实际提交时刻。
+	int64_t RequestCurrentServerWithRandomToken(const NETADDR &Addr, int *pBasicToken, int *pToken) const;
 	void SetCurrentServerPing(const NETADDR &Addr, int Ping);
 
 	void SetBaseInfo(class CNetClient *pClient, const char *pNetVersion);
@@ -387,6 +483,8 @@ public:
 
 	bool QueueRequest(CServerEntry *pEntry);
 	CServerEntry *Find(const NETADDR &Addr) override;
+	// 按完整地址取实测毫秒数。未入表、仅有地区估算或测量无效时返回 -1。
+	int MeasuredPing(const NETADDR &Address) const;
 	int GetCurrentType() override { return m_ServerlistType; }
 	int GetSortColumn() const override;
 	int GetSortOrder() const override;
@@ -398,7 +496,9 @@ private:
 	class CServerListUpdate;
 	struct CSortBackup;
 	class CSortUpdate;
+	class CCommunityData;
 	class CCommunityUpdate;
+	class CInfoDownload;
 
 	CNetClient *m_pNetClient = nullptr;
 	IConfigManager *m_pConfigManager = nullptr;
@@ -406,6 +506,7 @@ private:
 	IEngine *m_pEngine = nullptr;
 	IFriends *m_pFriends = nullptr;
 	IFavorites *m_pFavorites = nullptr;
+	uint64_t m_FavoritesRevision = 0;
 	IStorage *m_pStorage = nullptr;
 	IHttp *m_pHttpClient = nullptr;
 	char m_aNetVersion[128];
@@ -425,15 +526,65 @@ private:
 	std::deque<CServerEntry> m_ServerlistStorage;
 	std::vector<CServerEntry *> m_vpServerlist;
 	std::vector<int> m_vSortedServerlist;
+	std::vector<int> m_vNextSorted;
+	std::vector<int> m_vNumericSortScratch;
+	CServerBrowserFilterCache m_FilterCache;
+
+	// 只保存筛选输入和原始发布顺序。延迟、排序列、排序方向与 Qm 人数不影响成员资格。
+	struct SFilteredRows
+	{
+		bool m_Valid = false;
+		int m_Options = 0;
+		int m_Type = 0;
+		int m_Country = 0;
+		bool m_IgnoreClan = false;
+		uint64_t m_Friends = 0;
+		uint64_t m_ExcludedCommunities = 0;
+		std::string m_Address;
+		std::string m_Gametype;
+		std::vector<CCommunityCountryName> m_vCountries;
+		std::vector<CCommunityTypeName> m_vTypes;
+		std::vector<int> m_vIndices;
+		enum class ERow : unsigned char
+		{
+			HIDDEN,
+			VISIBLE,
+			CHANGED,
+		};
+		std::vector<ERow> m_vRows;
+		std::vector<int> m_vChanged;
+
+		bool KeyChanged(int Index);
+		void ClearChanges();
+	};
+	SFilteredRows m_Filtered;
 	std::unordered_map<NETADDR, int> m_ByAddr;
+	// 主号和分身可轮流查询。只记地址对应的下标（包括未命中），延迟直接读条目。
+	struct SMeasuredServer
+	{
+		NETADDR m_Address{};
+		int m_Index = -1;
+		bool m_Valid = false;
+	};
+	mutable SMeasuredServer m_aMeasuredServers[2];
+	mutable unsigned m_NextMeasuredServer = 0;
+	// 收到首个可用测量结果时再建立。与探测节流不同，回填只忽略端口，保留协议标志。
+	struct SPingTarget
+	{
+		int m_Index;
+		size_t m_Next;
+	};
+	std::unordered_map<NETADDR, size_t> m_PingTargets;
+	std::vector<SPingTarget> m_vPingTargets;
+	bool m_PingTargetsPrepared = false;
 	// 可见行补测延迟：IP（去端口）→ 最近一次探测时间。同一 IP 的多个端口实例
 	// 共用一个测量结果，短窗口只用于避免同 IP 并发重复探测；探测失败由条目自身
 	// 的 m_PingProbeFailed 记录，不会让无响应的端口长期占住整个 IP 的探测机会。
 	// CleanUp 时清空，规模随列表代际有界，不会跨会话无限增长。
 	std::unordered_map<NETADDR, int64_t> m_PingRequestTimeByIp;
-	std::unordered_map<std::string, int> m_QmClientServerCounts;
+	std::unordered_map<std::string, int, SServerBrowserStringHash, std::equal_to<>> m_QmClientServerCounts;
 
-	std::vector<CCommunity> m_vCommunities;
+	CServerCommunityList m_Communities;
 	std::unordered_map<NETADDR, CCommunityServer> m_CommunityServersByAddr;
 
 	int m_OwnLocation = CServerInfo::LOC_UNKNOWN;
@@ -441,10 +592,24 @@ private:
 	CCommunityCache m_CommunityCache;
 	CFavoriteCommunityFilterList m_FavoriteCommunitiesFilter;
 	CExcludedCommunityFilterList m_CommunitiesFilter;
+	struct SCommunityHash
+	{
+		int m_Type = IServerBrowser::NUM_TYPES;
+		uint64_t m_Favorites = 0;
+		uint64_t m_Excluded = 0;
+		unsigned m_Value = 0;
+	};
+	mutable SCommunityHash m_CurrentCommunityHash;
 	CExcludedCommunityCountryFilterList m_CountriesFilter;
 	CExcludedCommunityTypeFilterList m_TypesFilter;
 
-	json_value *m_pDDNetInfo = nullptr;
+	std::shared_ptr<const json_value> m_pDDNetInfo;
+	std::shared_ptr<CInfoDownload> m_pInfoDownload;
+	SCommunityDocument m_CustomInfo;
+	std::shared_ptr<CInfoDownload> m_pCustomInfoDownload;
+	bool BeginInfoUpdate(IEngine &Engine, std::shared_ptr<IHttpRequest> pResponse, bool Custom, FCustomInfoReader Read, const CCompletionSignal &Signal);
+	std::optional<SInfoResult> PollInfoUpdate(IEngine &Engine, std::shared_ptr<CInfoDownload> &pCurrent);
+	uint64_t m_CommunityRevision = 0;
 	std::optional<SHA256_DIGEST> m_DDNetInfoSha256;
 	bool m_CommunityUpdateFailed = false;
 	int64_t m_CommunityUpdateRetryAt = 0;
@@ -452,6 +617,7 @@ private:
 	CServerEntry *m_pFirstReqServer; // request list
 	CServerEntry *m_pLastReqServer;
 	int m_NumRequests;
+	int64_t m_RequestDeadline = 0;
 
 	bool m_NeedResort;
 	bool m_SortUpdateFailed = false;
@@ -462,7 +628,15 @@ private:
 	// 污染 DDNet/Axiom 等页签；未手动选择时固定延迟升序。
 	int m_NoneSortColumn = IServerBrowser::SORT_PING;
 	int m_NoneSortOrder = 0;
+	mutable uint64_t m_NoneTabRevision = 0;
+	mutable int m_NoneTab = IServerBrowser::NUM_TYPES;
 	uint64_t m_FriendListRevision = 0;
+	uint64_t m_SortedRowsRevision = 0;
+	uint64_t m_QmClientCountsRevision = 0;
+	uint64_t m_SourceRowsRevision = 0;
+	// 版本只递增，包含原地换服、列表交换和未发出请求的释放。回滚不复用候选条目的身份。
+	uint64_t m_PingRequestRevision = 0;
+	uint64_t m_ServerInfoRevision = 0;
 	int m_Sorthash;
 
 	// used instead of g_Config.br_max_requests to get more servers
@@ -490,15 +664,19 @@ private:
 	bool SortCompareNumPlayersAndPing(int Index1, int Index2) const;
 	bool SortCompareFavoritesNumPlayersAndPing(int Index1, int Index2) const;
 	bool SortCompareQmClients(int Index1, int Index2) const;
-	bool SortCompareDifficulty(int Index1, int Index2, bool Descending) const;
+	static bool SortCompareDifficulty(const SQmMapDifficultySortKey &Key1, const SQmMapDifficultySortKey &Key2, bool Descending);
 
 	//
-	const CCommunity *CurrentFavoriteCommunity() const;
 	bool UsesNoneCommunitySort() const;
+	int FilterOptions() const;
+	bool CanReuseFilter() const;
 	void Filter();
-	void Sort();
+	bool MergeChangedRows(int Column, int Order);
+	void SortAllRows(int SortColumn, int SortOrder);
+	void Sort(bool ReuseFilter = false);
 	bool TrySort();
-	void SortCommunities();
+	static std::vector<size_t> SortCommunities(CServerCommunityList &Communities);
+	static void ReorderCommunities(CServerCommunityList &Communities, std::vector<size_t> &vDestination) noexcept;
 	int SortHash() const;
 
 	void CleanUp();
@@ -510,9 +688,10 @@ private:
 	CServerEntry *ReplaceEntry(CServerEntry *pEntry, const NETADDR *pAddrs, int NumAddrs);
 
 	bool IsRequestQueued(const CServerEntry *pEntry) const;
+	void UpdateRequests(int64_t Now);
 	void RemoveRequest(CServerEntry *pEntry);
 
-	void RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int *pBasicToken, int *pToken, bool RandomToken) const;
+	int64_t RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int *pBasicToken, int *pToken, bool RandomToken) const;
 
 	void RegisterCommands();
 	static void ConfigSaveCallback(IConfigManager *pConfigManager, void *pUserData);
@@ -534,6 +713,8 @@ private:
 
 	void PrepareEntryInfo(CServerInfo &Info) const;
 	void SetInfo(CServerEntry *pEntry, const CServerInfo &Info);
+	void PreparePingTargets() noexcept;
+	void InvalidateAddressLookups() noexcept;
 	void SetLatency(NETADDR Addr, int Latency);
 
 	static bool ParseCommunityFinishes(CCommunity *pCommunity, const json_value &Finishes);
@@ -541,13 +722,28 @@ private:
 
 	// TClient
 	std::function<void(std::vector<json_value *> &)> m_CustomCommunitiesFunction = nullptr;
+	void SetCustomCommunitiesSource(std::function<void(std::vector<json_value *> &)> Source)
+	{
+		CancelCustomInfoUpdate();
+		m_CustomInfo = {};
+		m_CustomCommunitiesFunction = std::move(Source);
+		++m_CommunityRevision;
+	}
 	friend class CCustomCommunities;
 
 	// QmClient: 难度排序键由客户端注入（Qm 地图难度目录），未注入或未收录返回星级 -1。
 	std::function<SQmMapDifficultySortKey(const CServerInfo *)> m_MapDifficultySortKeyFunction = nullptr;
 	// QmClient: 文本搜索/排除的扩展匹配（难度类别/星级/游戏类型等），返回 QUICK_* 命中位或是否排除。
-	std::function<int(const CServerInfo *, const char *, bool)> m_QuickSearchMatchFunction = nullptr;
-	std::function<bool(const CServerInfo *, const char *, bool)> m_QuickExcludeMatchFunction = nullptr;
+	CServerBrowserFilterCache::FQuickSearch m_QuickSearchMatchFunction;
+	CServerBrowserFilterCache::FQuickExclude m_QuickExcludeMatchFunction;
+	void InvalidateQuickMatches()
+	{
+		const bool Active = m_FilterCache.InvalidateQuickMatches();
+		if(Active)
+			m_Filtered.m_Valid = false;
+		if(Active || GetSortColumn() == IServerBrowser::SORT_DIFFICULTY)
+			RequestResort();
+	}
 	friend class CMenus;
 };
 

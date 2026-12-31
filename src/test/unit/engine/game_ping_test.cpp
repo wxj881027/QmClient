@@ -228,3 +228,58 @@ TEST(ManualPingProbe, RttRetainsFractionalMilliseconds)
 	ASSERT_TRUE(Probe.HandlePong(10255, 10000, RttMs));
 	EXPECT_FLOAT_EQ(RttMs, 25.5f);
 }
+
+TEST(GamePingProbe, LocalWorkBeforeSubmissionAndAfterReceiptDoesNotInflateRtt)
+{
+	const CUuid Uuid = CalculateUuid("game-ping-buffered@test");
+	for(bool Legacy : {true, false})
+	{
+		SGamePingProbe Probe;
+		if(Legacy)
+			Probe.BeginLegacy(10000, 1000);
+		else
+			Probe.Begin(Uuid, 10000, 1000);
+		Probe.m_SentAt = 10007;
+		const auto Reply = [&](int64_t ReceivedAt) {
+			return Legacy ? Probe.HandleLegacyPong(ReceivedAt, 1000, 10044) : Probe.HandlePong(Uuid, ReceivedAt, 1000, 10044);
+		};
+		EXPECT_FALSE(Reply(10005));
+		EXPECT_EQ(Probe.m_StartTime, 10000);
+		ASSERT_TRUE(Reply(10020));
+		EXPECT_EQ(Probe.m_RttMs, 13);
+		EXPECT_EQ(Probe.m_NextTime, 11044);
+		EXPECT_FALSE(Reply(10020));
+	}
+}
+
+TEST(GamePingProbe, FailedSubmissionStillUsesTheOriginalTimeoutAndRejectsOldReplies)
+{
+	SGamePingProbe Probe;
+	Probe.BeginLegacy(10000, 1000);
+	Probe.m_SentAt = -1;
+	EXPECT_FALSE(Probe.HandleLegacyPong(10025, 1000));
+	EXPECT_FALSE(Probe.HandleTimeout(11999, 1000));
+	EXPECT_TRUE(Probe.HandleTimeout(12000, 1000));
+	EXPECT_EQ(Probe.m_NextTime, 13000);
+	EXPECT_EQ(Probe.m_RttMs, -1);
+}
+
+TEST(ManualPingProbe, SharingALegacyRequestUsesItsWireTimeButKeepsItsOriginalDeadline)
+{
+	SGamePingProbe Automatic;
+	Automatic.BeginLegacy(10000, 1000);
+	Automatic.m_SentAt = 10017;
+	SManualPingProbe Manual;
+	ASSERT_TRUE(Manual.Begin(10020));
+	Manual.m_StartTime = Automatic.m_StartTime;
+	Manual.m_SentAt = Automatic.m_SentAt;
+	float RttMs = -1.0f;
+	EXPECT_FALSE(Manual.HandlePong(10015, 1000, RttMs));
+	EXPECT_FLOAT_EQ(RttMs, -1.0f);
+	ASSERT_TRUE(Manual.HandlePong(10025, 1000, RttMs));
+	EXPECT_FLOAT_EQ(RttMs, 8.0f);
+	ASSERT_TRUE(Manual.Begin(11000));
+	Manual.m_SentAt = 11008;
+	EXPECT_FALSE(Manual.HandleTimeout(12999, 1000));
+	EXPECT_TRUE(Manual.HandleTimeout(13000, 1000));
+}

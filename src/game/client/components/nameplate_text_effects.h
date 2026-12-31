@@ -1,12 +1,12 @@
 #ifndef GAME_CLIENT_COMPONENTS_NAMEPLATE_TEXT_EFFECTS_H
 #define GAME_CLIENT_COMPONENTS_NAMEPLATE_TEXT_EFFECTS_H
 
+#include <game/client/components/qmclient/qm_title_appearance.h>
 #include <game/client/render.h>
 
 #include <algorithm>
 
-// QmClient：名牌文字特效的每帧绘制预算与自适应档位（全部为纯函数，便于单测）。
-// 货币单位是「一次文字绘制」，即一次 TextRender()->RenderTextContainer 调用：
+// 名牌文字特效预算按逻辑层数计，批量提交和逐层回退共用同一档位。
 // 辉光每一圈画 4 个方向，描边每一圈画 8 个方向，本体固定 1 次且永远保留。
 inline constexpr int QM_NAMEPLATE_EFFECT_GLOW_DRAWS_PER_PASS = 4;
 inline constexpr int QM_NAMEPLATE_EFFECT_BORDER_DRAWS_PER_PASS = 8;
@@ -16,6 +16,51 @@ inline constexpr int QM_NAMEPLATE_EFFECT_BORDER_MAX_PASSES = 4;
 inline constexpr int QM_NAMEPLATE_EFFECT_LOD_DEAD_ZONE_NAMEPLATES = 2;
 inline constexpr int QM_NAMEPLATE_EFFECT_LOD_STEP_UP_NAMEPLATES = 8;
 inline constexpr int QM_NAMEPLATE_EFFECT_LOD_STEP_DOWN_NAMEPLATES = 2;
+
+// 两端颜色只将 RGB 烘焙到字形。玩家可见度由绘制时的 tint 控制，配置色的透明通道也不参与渐变。
+struct SQmNameplateGradient
+{
+	bool m_Enabled = false;
+	ColorRGBA m_Base{1.f, 1.f, 1.f, 1.f};
+	unsigned m_Target = 0;
+
+	static SQmNameplateGradient From(bool Enabled, ColorRGBA Base, unsigned Target)
+	{
+		return Enabled ? SQmNameplateGradient{true, Base.WithAlpha(1.f), Target & 0xffffffu} : SQmNameplateGradient{};
+	}
+
+	bool operator==(const SQmNameplateGradient &) const = default;
+};
+
+// 头衔顶点只烘焙逐字 RGB 和位移。透明度、徽标和底板形状影响提交与定位，
+// 不影响 CQmTitleTextRun 生成的色段。底板开启时文字本来也不带括号。
+inline SQmTitleAppearance QmNameplateTitleTextAppearance(SQmTitleAppearance Appearance)
+{
+	Appearance.m_Opacity = 100;
+	Appearance.m_ShowLogo = false;
+	Appearance.m_BackdropShape = EQmTitleBackdropShape::PILL;
+	if(Appearance.m_BackdropEnabled)
+		Appearance.m_TextBrackets = false;
+	return Appearance;
+}
+
+// 同屏名牌共用两种设置色。仅缓存打包颜色的转换结果，动画和透明度仍按本次绘制取值。
+class CQmNameplateEffectColor
+{
+	unsigned m_Packed = 0;
+	ColorRGBA m_Color{0.f, 0.f, 0.f, 0.f};
+
+public:
+	ColorRGBA Resolve(unsigned Packed)
+	{
+		if(m_Packed != Packed)
+		{
+			m_Color = color_cast<ColorRGBA>(ColorHSLA(Packed, true));
+			m_Packed = Packed;
+		}
+		return m_Color;
+	}
+};
 
 inline float QmNameplateTextEffectPadding(int Effects, int BorderRange, int GlowRange)
 {
@@ -60,6 +105,31 @@ inline int QmNameplateEffectLodIdealDraws(int SmoothedCount, int FullDraws, int 
 		return FullDraws;
 	return FullDraws * FullQualityNameplates / SmoothedCount;
 }
+
+// 上一次完整提交的人数属于当前客户端。新视口先在局部副本上计算，异常退出不发布半帧人数。
+class CQmNameplateEffectLod
+{
+	int m_Smoothed = 0;
+	int m_Visible = 0;
+
+public:
+	int Begin(bool Automatic, int FullDraws, int Threshold)
+	{
+		const int Previous = m_Visible;
+		m_Visible = 0;
+		if(!Automatic || FullDraws <= 0)
+		{
+			m_Smoothed = Previous;
+			return QM_TEXT_EFFECT_DRAWS_UNLIMITED;
+		}
+		m_Smoothed = QmNameplateEffectLodSmoothCount(m_Smoothed, Previous,
+			QM_NAMEPLATE_EFFECT_LOD_DEAD_ZONE_NAMEPLATES, QM_NAMEPLATE_EFFECT_LOD_STEP_UP_NAMEPLATES,
+			QM_NAMEPLATE_EFFECT_LOD_STEP_DOWN_NAMEPLATES);
+		return QmNameplateEffectLodIdealDraws(m_Smoothed, FullDraws, std::clamp(Threshold, 4, 64));
+	}
+
+	void RecordPlate() { ++m_Visible; }
+};
 
 // 档位换算成实际圈数：本体永远画；预算不足时先砍外层辉光（外层 alpha 最低、视觉贡献最小），
 // 再砍外层描边，留下的都是最内圈。

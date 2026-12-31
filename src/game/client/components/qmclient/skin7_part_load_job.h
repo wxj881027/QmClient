@@ -1,10 +1,12 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN7_PART_LOAD_JOB_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN7_PART_LOAD_JOB_H
 
+#include "skin_pixel_prepare.h"
+
 #include <base/color.h>
-#include <base/lock.h>
 #include <base/log.h>
 #include <base/system.h>
+#include <base/time.h>
 
 #include <engine/engine.h>
 #include <engine/gfx/image_loader.h>
@@ -12,9 +14,12 @@
 #include <engine/shared/jobs.h>
 #include <engine/storage.h>
 
-#include <cstdlib>
+#include <array>
+#include <atomic>
+#include <chrono>
 #include <deque>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -39,6 +44,7 @@ public:
 		int m_Flags = 0;
 		char m_aName[24] = "";
 		bool m_Success = false;
+		bool m_SharedTexture = false;
 
 		SResult() = default;
 		SResult(SResult &&) noexcept = default;
@@ -57,6 +63,7 @@ public:
 			m_pChatAvatarOriginal.reset();
 			m_pChatAvatarColorable.reset();
 			m_Success = false;
+			m_SharedTexture = false;
 		}
 	};
 
@@ -71,13 +78,11 @@ private:
 	const int m_PartType;
 	const int m_Flags;
 	const TPrepareVisuals m_pfnPrepareVisuals;
-	mutable CLock m_Mutex;
 	SResult m_Result;
-	bool m_Completed = false;
-	bool m_ResultConsumed = false;
+	std::atomic_flag m_ResultClaimed = ATOMIC_FLAG_INIT;
 
 protected:
-	void Run() override REQUIRES(!m_Mutex)
+	void Run() override
 	{
 		if(State() == STATE_ABORTED)
 			return;
@@ -88,39 +93,21 @@ protected:
 		Result.m_Flags = m_Flags;
 		try
 		{
-			struct SFileData
+			if(!QmSkinPixels::LoadFile(*m_pStorage, m_Path.c_str(), m_StorageType, Result.m_OriginalImage, this))
 			{
-				void *m_pData = nullptr;
-				~SFileData() { free(m_pData); }
-			} FileData;
-			unsigned FileSize = 0;
-			if(!m_pStorage->ReadFile(m_Path.c_str(), m_StorageType, &FileData.m_pData, &FileSize))
-				log_error("skins7", "Failed to read skin part file '%s'", m_Path.c_str());
-			else if(State() == STATE_ABORTED)
-				return;
-			else if(!CImageLoader::LoadPng(FileData.m_pData, FileSize, m_Path.c_str(), Result.m_OriginalImage))
-				log_error("skins7", "Failed to decode skin part PNG '%s'", m_Path.c_str());
-			else
-			{
-				free(FileData.m_pData);
-				FileData.m_pData = nullptr;
-				if(State() == STATE_ABORTED)
-					return;
-				if(Result.m_OriginalImage.m_Format != CImageInfo::FORMAT_RGBA)
-					log_error("skins7", "Skin part '%s' must be RGBA format", m_Path.c_str());
-				else
-				{
-					Result.m_GrayscaleImage = Result.m_OriginalImage.DeepCopy();
-					if(Result.m_GrayscaleImage.m_pData == nullptr)
-						log_error("skins7", "Failed to copy skin part '%s'", m_Path.c_str());
-					else
-					{
-						ConvertToGrayscale(Result.m_GrayscaleImage);
-						m_pfnPrepareVisuals(Result);
-						Result.m_Success = true;
-					}
-				}
+				if(State() != STATE_ABORTED)
+					log_error("skins7", "Failed to load skin part PNG '%s'", m_Path.c_str());
 			}
+			else if(Result.m_OriginalImage.m_Format != CImageInfo::FORMAT_RGBA)
+				log_error("skins7", "Skin part '%s' must be RGBA format", m_Path.c_str());
+			else if(QmSkinPixels::PreparePart(Result.m_OriginalImage, Result.m_GrayscaleImage, Result.m_BloodColor, this))
+			{
+				Result.m_SharedTexture = Result.m_GrayscaleImage.m_pData == nullptr;
+				m_pfnPrepareVisuals(Result);
+				Result.m_Success = true;
+			}
+			else if(State() != STATE_ABORTED)
+				log_error("skins7", "Failed to prepare skin part pixels '%s'", m_Path.c_str());
 		}
 		catch(...)
 		{
@@ -133,11 +120,9 @@ protected:
 			{
 			}
 		}
-		if(!Result.m_Success)
+		if(!Result.m_Success || State() == STATE_ABORTED)
 			Result.ClearPayload();
-		CLockScope Lock(m_Mutex);
 		m_Result = std::move(Result);
-		m_Completed = true;
 	}
 
 public:
@@ -156,46 +141,40 @@ public:
 		Abortable(true);
 	}
 
-	bool IsCompleted() const REQUIRES(!m_Mutex)
+	bool IsCompleted() const
 	{
-		CLockScope Lock(m_Mutex);
-		return m_Completed || Finished();
+		// STATE_DONE 发布 Run 的写入。取消可能先于 worker 退出，必须等 Finished。
+		return State() == STATE_DONE || Finished();
 	}
 
-	// 回调不得重入本任务；发布成功或消费者明确放弃本项后释放 CPU 结果。
+	// 由消费者独占一次尝试，GPU 调用期间不持锁。失败保留同一份像素供下次重试。
 	template<typename TPublish>
-	bool PublishResult(TPublish &&Publish) REQUIRES(!m_Mutex)
+	bool PublishResult(TPublish &&Publish)
 	{
-		CLockScope Lock(m_Mutex);
-		if(m_ResultConsumed)
-			return false;
-		if(Finished() && State() != STATE_DONE)
-		{
-			m_Result = SResult();
-			m_ResultConsumed = true;
-			return true;
-		}
-		if(!m_Completed)
+		if(!IsCompleted() || m_ResultClaimed.test_and_set(std::memory_order_acquire))
 			return false;
 		try
 		{
-			if(m_Result.m_Success && !std::forward<TPublish>(Publish)(static_cast<const SResult &>(m_Result)))
+			if(State() == STATE_DONE && m_Result.m_Success && !std::forward<TPublish>(Publish)(static_cast<const SResult &>(m_Result)))
+			{
+				m_ResultClaimed.clear(std::memory_order_release);
 				return false;
+			}
 		}
 		catch(...)
 		{
+			m_ResultClaimed.clear(std::memory_order_release);
 			return false;
 		}
 		m_Result = SResult();
-		m_ResultConsumed = true;
 		return true;
 	}
 
-	SResult GetResult() REQUIRES(!m_Mutex)
+	SResult GetResult()
 	{
-		CLockScope Lock(m_Mutex);
-		m_ResultConsumed = m_Completed || Finished();
-		if(Finished() && State() != STATE_DONE)
+		if(!IsCompleted() || m_ResultClaimed.test_and_set(std::memory_order_acquire))
+			return SResult();
+		if(State() != STATE_DONE)
 		{
 			m_Result = SResult();
 			return SResult();
@@ -206,37 +185,50 @@ public:
 	}
 };
 
-// 空候选表示名称校验后跳过；分配或接收失败保留当前描述，下一帧重试。
-// 跟踪节点先准备，原生引擎确认接收后只推进无分配的游标。
+// 先登记跟踪节点，再一次提交短批次。空候选直接跳过，分配失败或队列拒绝时，
+// 游标停在第一个未接收的描述，已提交的前缀不能重试。
 template<typename TParts, typename TAllocator, typename TFactory>
 bool QmTryQueueNextSkin7Part(const TParts &Parts, size_t &NextPart,
-	std::deque<std::shared_ptr<CQmSkin7PartLoadJob>, TAllocator> &Pending, IEngine &Engine, TFactory &&Factory)
+	std::deque<std::shared_ptr<CQmSkin7PartLoadJob>, TAllocator> &Pending, IEngine &Engine, TFactory &&Factory,
+	size_t MaxParts = 1, std::chrono::nanoseconds Deadline = std::chrono::nanoseconds::max())
 {
-	if(NextPart >= Parts.size())
-		return false;
-	bool Tracked = false;
-	try
+	std::array<std::shared_ptr<IJob>, 16> apJobs;
+	std::array<size_t, 16> aIndices;
+	size_t Count = 0;
+	size_t Cursor = NextPart;
+	while(Cursor < Parts.size() && Cursor - NextPart < MaxParts && Count < apJobs.size())
 	{
-		auto pJob = std::forward<TFactory>(Factory)(Parts[NextPart]);
-		if(pJob)
+		if(Cursor != NextPart && time_get_nanoseconds() >= Deadline)
+			break;
+		try
 		{
-			Pending.push_back(pJob);
-			Tracked = true;
-			if(!Engine.TryAddJob(pJob))
+			auto pJob = Factory(Parts[Cursor]);
+			if(pJob)
 			{
-				Pending.pop_back();
-				return false;
+				Pending.push_back(pJob);
+				aIndices[Count] = Cursor;
+				apJobs[Count++] = std::move(pJob);
 			}
+			++Cursor;
 		}
-		++NextPart;
-		return true;
+		catch(...)
+		{
+			break;
+		}
 	}
-	catch(...)
+	if(Count)
 	{
-		if(Tracked)
-			Pending.pop_back();
-		return false;
+		const size_t Accepted = Engine.TryAddJobs(std::span(apJobs).first(Count));
+		if(Accepted < Count)
+		{
+			Cursor = aIndices[Accepted];
+			for(size_t i = Accepted; i < Count; ++i)
+				Pending.pop_back();
+		}
 	}
+	const bool Advanced = Cursor != NextPart;
+	NextPart = Cursor;
+	return Advanced;
 }
 
 #endif

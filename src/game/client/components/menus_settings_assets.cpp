@@ -5353,7 +5353,6 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 	AdaptiveBudgetInput.m_BackgroundBacklog = (int)vDecodeQueue.size() + (int)vReadyQueue.size();
 	AdaptiveBudgetInput.m_WindowActive = WindowActive;
 	const SSettingsAdaptiveBudgetOutput AdaptiveBudget = BeginSettingsUiFrameScheduler(EFrameSchedulerConsumer::Assets, "assets", AdaptiveBudgetInput);
-	(void)CurrentSettingsUiFrameBudget();
 	const bool AssetsScrollPressure = ResourceFrameContext.m_ScrollActive || ResourceFrameContext.m_JumpScrollActive;
 	const bool AssetsContentWarmupBlocked = AssetsShellOnlyFrame || AssetsScrollPressure;
 	const bool AssetsRenderCardMetadataFallback = !AssetsShellOnlyFrame;
@@ -5415,7 +5414,7 @@ void CMenus::RenderSettingsCustom(CUIRect MainView)
 		RefreshAssetsUploadBudget();
 	};
 	RemainingHeavyResourceBatches = SettingsResourceClampSharedHeavyBudget(MaxPreviewUploadsPerFrame, ResourceFrameContext, 4, 1);
-	m_SettingsFrameBudget.m_MaxGpuUploads = std::max(m_SettingsFrameBudget.m_MaxGpuUploads, MaxPreviewUploadsPerFrame);
+	GameClient()->FrameScheduler()->ExpandSettingsUploadLimit(MaxPreviewUploadsPerFrame);
 	const uint64_t TextureMemoryUsageBytes = Graphics()->TextureMemoryUsage();
 	auto CountResidentPreviewBytes = [&]() {
 		// 其它页的搜索指针可能尚未重建；统计只读取当前拥有条目的列表。

@@ -45,6 +45,8 @@ public:
 	// SubmitOffscreenFrame 提交像素；此模式下 NextVideoFrameThread 不再读窗口帧缓冲。
 	// 默认实现忽略设置：不支持离屏导出的实现保持读窗口路径。
 	virtual void SetOffscreenCapture(bool Offscreen) { (void)Offscreen; }
+	// 提交前和录像回调共用这个条件。已由离屏目标提供像素时无需再复制窗口。
+	virtual bool NeedsPresentedImage() const { return IsRecording(); }
 	// 提交一帧已读回的离屏像素（所有权转移；实现不接收时必须释放）。
 	virtual void SubmitOffscreenFrame(CImageInfo &&Image) { Image.Free(); }
 	// 显式置位捕获错误（如离屏目标无法建立且没有降级余地）；
@@ -55,7 +57,7 @@ public:
 	virtual void NextAudioFrameTimeline(ISoundMixFunc Mix) = 0;
 
 	virtual int64_t Time() const = 0;
-	virtual float LocalTime() const = 0;
+	virtual double LocalTime() const = 0;
 	virtual void SetLocalStartTime(int64_t LocalStartTime) = 0;
 
 	// 最近一次 Stop() 的最终结果（对象在 Stop 内自删除，调用方只能静态查询）：

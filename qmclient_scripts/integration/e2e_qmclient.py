@@ -36,6 +36,7 @@ try:
 	)
 	from qmclient_scripts.integration.e2e_map_loading import (
 		scenario_current_map_entity_background_during_loading,
+		scenario_dummy_enters_once_per_load,
 		scenario_http_map_download_enters_game,
 		scenario_map_change_during_resource_preparation,
 		scenario_quit_with_predicted_laser_doors,
@@ -63,6 +64,7 @@ except ModuleNotFoundError:
 	)
 	from e2e_map_loading import (  # type: ignore[no-redef]
 		scenario_current_map_entity_background_during_loading,
+		scenario_dummy_enters_once_per_load,
 		scenario_http_map_download_enters_game,
 		scenario_map_change_during_resource_preparation,
 		scenario_quit_with_predicted_laser_doors,
@@ -492,7 +494,7 @@ def scenario_system_font_restore_no_false_hang(env: ProcessEnvironment) -> None:
 		from font_resources_smoke import write_font
 
 	family = "Qm System Restore Fixture"
-	font_path = env.path("system-font-fixture", "selected.ttf")
+	font_path = env.path("系统字体-🌙", "候选字体.ttf").resolve()
 	write_font(font_path, family)
 	env.start_client(
 		["qm_steam_auto_launch 0", "qm_show_system_fonts 0", 'qm_custom_font ""', f'qm_custom_font_cjk "{family}"', 'qm_custom_font_icons ""', "qm_graphics_trace 1"],
@@ -537,6 +539,7 @@ E2E_TESTS: dict[str, Callable[[ProcessEnvironment], None]] = {
 	"invalid_statistics_preserved": scenario_invalid_statistics_preserved,
 	"map_change_during_resource_preparation": scenario_map_change_during_resource_preparation,
 	"quit_with_predicted_laser_doors": scenario_quit_with_predicted_laser_doors,
+	"dummy_enters_once_per_load": scenario_dummy_enters_once_per_load,
 	"http_map_download_enters_game": scenario_http_map_download_enters_game,
 	"udp_map_save_recovery": scenario_udp_map_save_recovery,
 	"current_map_entity_background_during_loading": scenario_current_map_entity_background_during_loading,

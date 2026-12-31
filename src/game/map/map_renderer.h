@@ -9,6 +9,8 @@
 #include <game/map/render_layer.h>
 
 #include <memory>
+#include <optional>
+#include <vector>
 
 typedef std::function<void(int Completed, int Total)> FCallbackMapRendererInit;
 
@@ -44,8 +46,33 @@ public:
 private:
 	int GetLayerType(const CMapItemLayer *pLayer) const;
 
+	// 只索引已完成准备的图层。空区间和调试用空槽不要求额外的指针表。
+	struct SLayerRange
+	{
+		size_t m_First = 0;
+		size_t m_End = 0;
+
+		void Include(size_t Index)
+		{
+			if(m_First == m_End)
+				m_First = Index;
+			m_End = Index + 1;
+		}
+	};
+	struct SRenderGroup
+	{
+		CRenderLayerGroup m_View;
+		SLayerRange m_All;
+		SLayerRange m_Design;
+		SLayerRange m_Entities;
+	};
+	std::vector<SRenderGroup> m_vGroups;
 	std::vector<std::unique_ptr<CRenderLayer>> m_vpRenderLayers;
-	const CRenderLayer *m_pFirstWorldTile = nullptr;
+	// 游戏组可能跨越两个通道，分别记录组范围和组内的图层分界。
+	SLayerRange m_BackgroundGroups;
+	SLayerRange m_ForegroundGroups;
+	size_t m_NumBackgroundLayers = 0;
+	std::optional<size_t> m_FirstWorldTile;
 	CRenderLayerEntityGame *m_pSurfaceGame = nullptr;
 	CRenderLayerEntityFront *m_pSurfaceFront = nullptr;
 	ERenderType m_LoadType = ERenderType::RENDERTYPE_FULL_DESIGN;
@@ -55,13 +82,13 @@ private:
 	std::shared_ptr<CEnvelopeManager> m_pLoadEnvelopeManager;
 	std::shared_ptr<CRenderLayerEntityBase::SSharedSurfaceTopology> m_pSharedSurfaceTopology;
 	std::optional<FCallbackMapRendererInit> m_LoadCallback;
-	std::unique_ptr<CRenderLayer> m_pLoadGroup;
 	std::unique_ptr<CRenderLayer> m_pPreparingLayer;
 	CMapLoadTask m_LayerTask;
 	int m_LoadGroupId = 0;
 	int m_GameGroupId = -1;
 	int m_GameLayerId = -1;
 	int m_LoadLayerId = 0;
+	int m_LayersStart = 0;
 	int m_LoadTotalWork = 0;
 	int m_LoadCompletedWork = 0;
 	bool m_LoadPassedGameLayer = false;

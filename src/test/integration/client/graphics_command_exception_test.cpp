@@ -80,7 +80,7 @@ namespace
 		bool m_WorkerStarted = false;
 		bool m_WorkerFinished = false;
 
-		void StartCommands(size_t, size_t) override
+		void StartCommands(const CCommandBuffer &) override
 		{
 			m_WorkerStarted = m_Workers.Start(1, [this](size_t) {
 				std::unique_lock<std::mutex> Lock(m_Mutex);

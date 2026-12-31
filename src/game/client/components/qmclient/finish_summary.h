@@ -55,6 +55,8 @@ class CQmFinishSummary : public CComponent
 	int m_FinishGameTick = -1;
 	int64_t m_FinishTimestamp = 0;
 	double m_NextRequest = 0.0;
+	double m_NextQueryWake = 0.0;
+	CCompletionEvent m_QueryCompleted;
 	double m_NextChinaSnapshot = 0.0;
 	uint64_t m_Generation = 0;
 	std::optional<int64_t> m_PreviousBest;

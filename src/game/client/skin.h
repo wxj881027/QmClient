@@ -6,6 +6,8 @@
 #include <engine/graphics.h>
 #include <engine/shared/protocol.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 
 class CQmSkinOutline;
@@ -18,9 +20,19 @@ namespace QmChatAvatar
 // do this better and nicer
 class CSkin
 {
+	friend class CQmPreparedSkinTextures;
 	char m_aName[MAX_SKIN_LENGTH];
+	// 原色和可着色版本共同拥有纹理；绘制时复制的 CSkinTextures 不携带所有权。
+	uint32_t m_TextureAliases = 0;
+	IGraphics::CTextureHandle &TextureSlot(size_t Slot);
 
 public:
+	static constexpr size_t SPRITES_PER_VARIANT = 12;
+	static constexpr size_t NUM_TEXTURE_SLOTS = SPRITES_PER_VARIANT * 2;
+	static_assert(NUM_TEXTURE_SLOTS <= 32);
+
+	void UnloadTextures(IGraphics *pGraphics);
+
 	class CSkinTextures
 	{
 	public:
@@ -41,7 +53,6 @@ public:
 		IGraphics::CTextureHandle m_aEyes[6];
 
 		void Reset();
-		void Unload(IGraphics *pGraphics);
 	};
 
 	CSkinTextures m_OriginalSkin;

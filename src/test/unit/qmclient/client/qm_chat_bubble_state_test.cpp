@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
 
+#include <string>
+
 namespace
 {
 	struct SText
@@ -22,9 +24,19 @@ namespace
 	{
 		vec2 m_Size = vec2(40, 10);
 		int m_Created = 0;
+		int m_Uploads = 0;
+		bool m_RejectUpload = false;
+		void PublishTextContainer(const STextContainerIndex &Index)
+		{
+			ASSERT_TRUE(Index.Valid());
+			++m_Uploads;
+			if(m_RejectUpload)
+				throw std::bad_alloc();
+		}
+		uint64_t m_Revision = 7;
 		bool CreateTextContainer(STextContainerIndex &Index, CTextCursor *, const char *)
 		{
-			Index.m_UseCount = std::make_shared<STextContainerUsages>();
+			Index.BindGlyphAtlas(nullptr);
 			Index.m_Index = ++m_Created;
 			return true;
 		}
@@ -35,8 +47,117 @@ namespace
 			Result.m_H = m_Size.y;
 			return Result;
 		}
-		uint64_t GlyphAtlasRevision() const { return 7; }
+		uint64_t GlyphAtlasRevision() const { return m_Revision; }
 	};
+}
+
+TEST(QmChatBubbleState, SameTickReplacementAndInPlaceTypingRecomputeTheDisplayedSource)
+{
+	CQmChatBubbleInbox Inbox;
+	CQmChatBubbleState State;
+	const auto &Message = Inbox.Message(0);
+	Inbox.Publish(0, "你好", {}, 10, 20);
+	State.PrepareContent(Message, nullptr);
+	EXPECT_EQ(State.m_CachedCharacters, 2);
+	Inbox.Publish(0, ":ax", {}, 10, 20);
+	State.PrepareContent(Message, nullptr);
+	EXPECT_STREQ(State.m_aCachedText, ":ax");
+	EXPECT_EQ(State.m_CachedCharacters, 3);
+	EXPECT_EQ(State.m_CachedEmojiMessage.m_Single, EQmChatEmoji::NONE);
+	char aInput[32] = ":ax";
+	State.PrepareContent(Message, aInput);
+	EXPECT_EQ(State.m_CachedEmojiMessage.m_Single, EQmChatEmoji::LOVE);
+	str_copy(aInput, "好 :ax");
+	State.PrepareContent(Message, aInput);
+	EXPECT_EQ(State.m_CachedCharacters, 5);
+	EXPECT_EQ(State.m_CachedEmojiMessage.m_Mask, QmChatEmojiBit(EQmChatEmoji::LOVE));
+	State.PrepareContent(Message, nullptr);
+	EXPECT_EQ(State.m_CachedEmojiMessage.m_Mask, 0u);
+	EXPECT_EQ(State.m_CachedCharacters, 3);
+}
+
+TEST(QmChatBubbleState, LiveContainerRebuildsWhenGlyphAtlasChanges)
+{
+	SLayoutText Text;
+	CQmChatBubbleState State;
+	State.PrepareLayout(Text, 14, 230, "text");
+	State.PrepareLayout(Text, 14, 230, "text");
+	EXPECT_EQ(Text.m_Created, 1);
+	EXPECT_EQ(Text.m_Uploads, 1);
+	++Text.m_Revision;
+	Text.m_Size.x = 80;
+	State.PrepareLayout(Text, 14, 230, "text");
+	EXPECT_EQ(Text.m_Created, 2);
+	EXPECT_EQ(Text.m_Uploads, 2);
+	EXPECT_EQ(State.m_CachedTextWidth, 80);
+	State.Reset(Text);
+}
+
+TEST(QmChatBubbleState, CachedInlineTokensPreserveUnreadyTextAndUseCurrentFontAndOrigin)
+{
+	CQmChatBubbleState State;
+	State.PrepareContent({}, "好 ：ax: :bx!");
+	const auto Layout = [&](uint32_t Mask, float Size) {
+		CTextCursor Cursor;
+		Cursor.m_FontSize = Size;
+		Cursor.m_LineWidth = 200;
+		Cursor.SetPosition(vec2(8, 7));
+		std::string Text;
+		State.LayoutInlineEmojis(Cursor, Mask, [&](const char *pText, int Length) {
+			Text.append(pText, Length < 0 ? str_length(pText) : Length);
+		}, [&](EQmChatEmoji Emoji, const CUIRect &Rect) {
+			EXPECT_EQ(Rect.w, Size);
+			EXPECT_EQ(Rect.y, 7);
+			EXPECT_EQ(Rect.x, Cursor.m_X - Size);
+			Text += Emoji == EQmChatEmoji::LOVE ? "+" : "-";
+		});
+		return Text;
+	};
+	const uint32_t Love = QmChatEmojiBit(EQmChatEmoji::LOVE);
+	const uint32_t No = QmChatEmojiBit(EQmChatEmoji::NO);
+	EXPECT_EQ(Layout(Love, 14), "好 + :bx!");
+	EXPECT_EQ(Layout(Love | No, 20), "好 + -!");
+	EXPECT_EQ(Layout(0, 14), "好 ：ax: :bx!");
+	EXPECT_EQ(Layout(No, 14), "好 ：ax: -!");
+	State.PrepareContent({}, ":bx :ax");
+	EXPECT_EQ(Layout(No, 18), "- :ax");
+}
+
+TEST(QmChatBubbleState, FailedFadeReleaseKeepsContentUntilTheContainerCanBeReturned)
+{
+	SLayoutText Text;
+	CQmChatBubbleState State;
+	State.PrepareContent({}, "好");
+	State.PrepareLayout(Text, 14, 230, State.m_aCachedText);
+	Text.m_FailDelete = true;
+	EXPECT_THROW(State.FinishFade(Text), std::bad_alloc);
+	EXPECT_TRUE(State.HasTextResources());
+	EXPECT_STREQ(State.m_aCachedText, "好");
+	Text.m_FailDelete = false;
+	State.FinishFade(Text);
+	EXPECT_FALSE(State.HasTextResources());
+	EXPECT_EQ(State.m_CachedCharacters, 0);
+	EXPECT_STREQ(State.m_aCachedText, "");
+	EXPECT_STREQ(State.m_aLayoutText, "");
+}
+
+TEST(QmChatBubbleState, FullInputKeepsTheLastInlineTokenAndByteOffset)
+{
+	CQmChatBubbleState State;
+	std::string Text = ":ax";
+	while(Text.size() + 4 < sizeof(State.m_aCachedText))
+		Text += " :ax";
+	ASSERT_EQ(Text.size(), sizeof(State.m_aCachedText) - 1);
+	State.PrepareContent({}, Text.c_str());
+	CTextCursor Cursor;
+	Cursor.m_FontSize = 12;
+	int Images = 0;
+	State.LayoutInlineEmojis(Cursor, QmChatEmojiBit(EQmChatEmoji::LOVE), [&](const char *, int Length) {
+		if(Length > 0)
+			Cursor.m_CharCount += Length;
+	}, [&](EQmChatEmoji, const CUIRect &) { ++Images; });
+	EXPECT_EQ(Images, 64);
+	EXPECT_EQ(Cursor.m_CharCount, 255);
 }
 
 TEST(QmChatBubbleState, InvalidInitialMetricsRemainOwnedAndRetryable)
@@ -80,6 +201,31 @@ TEST(QmChatBubbleState, InvalidRefreshDoesNotPublishItsMetricsAndCanRecover)
 	State.Reset(Text);
 }
 
+TEST(QmChatBubbleState, RejectedUploadKeepsOldDimensionsAndDoesNotPublishReplacementKey)
+{
+	SLayoutText Text;
+	CQmChatBubbleState State;
+	State.PrepareLayout(Text, 14, 230, "old");
+	Text.m_Size = vec2(110, 23);
+	Text.m_RejectUpload = true;
+	EXPECT_THROW(State.PrepareLayout(Text, 16, 320, "new"), std::bad_alloc);
+	EXPECT_FALSE(State.m_TextContainerIndex.Valid());
+	EXPECT_EQ(State.m_CachedTextWidth, 40);
+	EXPECT_EQ(State.m_CachedTextHeight, 10);
+	EXPECT_EQ(State.m_CachedFontSize, 14);
+	EXPECT_EQ(State.m_CachedLineWidth, 230);
+	EXPECT_STREQ(State.m_aLayoutText, "old");
+	Text.m_RejectUpload = false;
+	State.PrepareLayout(Text, 16, 320, "new");
+	EXPECT_TRUE(State.m_TextContainerIndex.Valid());
+	EXPECT_EQ(State.m_CachedTextWidth, 110);
+	EXPECT_EQ(State.m_CachedTextHeight, 23);
+	EXPECT_EQ(State.m_CachedFontSize, 16);
+	EXPECT_EQ(State.m_CachedLineWidth, 320);
+	EXPECT_STREQ(State.m_aLayoutText, "new");
+	State.Reset(Text);
+}
+
 TEST(QmChatBubbleState, RepeatedResetDoesNotAllocateANewUsageIdentity)
 {
 	SText Text;
@@ -111,6 +257,7 @@ TEST(QmChatBubbleState, ResetDeletionFailureClearsDisplayMetadataButKeepsTheOwne
 {
 	SText Text;
 	CQmChatBubbleState State;
+	State.m_TextContainerIndex.BindGlyphAtlas(nullptr);
 	State.m_TextContainerIndex.m_Index = 7;
 	State.m_Initialized = true;
 	str_copy(State.m_aCachedText, "old message");
@@ -191,6 +338,7 @@ TEST(QmChatBubbleState, ClientSlotResetsTracksOnceAndRetriesPartialFailures)
 	EXPECT_EQ(Resets, 1);
 	State.Initialize(Text, [] {});
 	str_copy(State.m_aCachedText, "old");
+	State.m_TextContainerIndex.BindGlyphAtlas(nullptr);
 	State.m_TextContainerIndex.m_Index = 7;
 	Text.m_FailDelete = true;
 	EXPECT_THROW(State.ResetForReuse(Text, Clear), std::bad_alloc);
@@ -248,4 +396,45 @@ TEST(QmChatBubbleFrame, AdmissionAndDrawingMarkerDoNotAllocate)
 	}
 	EXPECT_TRUE(Completed);
 	EXPECT_FALSE(Triggered);
+}
+
+TEST(QmChatBubbleInbox, PublishesOwnedMessagesAndKeepsFadeUntilSleep)
+{
+	CQmChatBubbleInbox Inbox;
+	EXPECT_TRUE(Inbox.Candidates().empty());
+	char aText[] = ":ax";
+	Inbox.Publish(7, aText, QmDescribeChatEmojis(aText), 10, 30);
+	aText[1] = 'z';
+	EXPECT_STREQ(Inbox.Message(7).m_aText, ":ax");
+	EXPECT_EQ(Inbox.Message(7).m_Emoji.m_Single, EQmChatEmoji::LOVE);
+	EXPECT_TRUE(Inbox.Message(7).Visible(29));
+	EXPECT_FALSE(Inbox.Message(7).Visible(30));
+	EXPECT_TRUE(Inbox.Candidates().contains(7));
+	Inbox.Sleep(7);
+	EXPECT_TRUE(Inbox.Candidates().empty());
+	Inbox.Publish(7, "again", {}, 31, 80);
+	EXPECT_TRUE(Inbox.Candidates().contains(7));
+	EXPECT_EQ(Inbox.Message(7).m_Start, 31);
+}
+
+TEST(QmChatBubbleInbox, TypingAndSlotReusePreserveIdOrderAndDoNotResurrectMessages)
+{
+	CQmChatBubbleInbox Inbox;
+	Inbox.Publish(-1, "server", {}, 1, 20);
+	Inbox.Publish(MAX_CLIENTS, "invalid", {}, 1, 20);
+	Inbox.Preview(3);
+	Inbox.Publish(1, "first", {}, 1, 20);
+	Inbox.Preview(1);
+	int Count = 0;
+	for(int Id : Inbox.Candidates())
+	{
+		EXPECT_EQ(Id, Count == 0 ? 1 : 3);
+		Inbox.Sleep(Id);
+		++Count;
+	}
+	EXPECT_EQ(Count, 2);
+	Inbox.Clear(1);
+	Inbox.Preview(1);
+	EXPECT_FALSE(Inbox.Message(1).Visible(2));
+	EXPECT_EQ(Inbox.Message(1).m_Expire, 0);
 }

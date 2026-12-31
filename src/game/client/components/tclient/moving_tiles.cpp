@@ -3,10 +3,8 @@
 #include <base/str.h>
 
 #include <engine/graphics.h>
-#include <engine/serverbrowser.h>
 #include <engine/shared/config.h>
 
-#include <game/client/components/qmclient/modes.h>
 #include <game/client/gameclient.h>
 #include <game/gamecore.h>
 #include <game/map/map_render_items.h>
@@ -64,34 +62,6 @@ namespace
 		       std::all_of(aPoints.begin(), aPoints.end(), [&](vec2 P) { return P.y < aScreen[1]; }) ||
 		       std::all_of(aPoints.begin(), aPoints.end(), [&](vec2 P) { return P.y > aScreen[3]; });
 	}
-}
-
-bool CMovingTiles::ShouldRenderMovingWater() const
-{
-	if(Client()->State() != IClient::STATE_ONLINE)
-		return false;
-
-	const CServerInfo &ServerInfo = Client()->ServerInfo();
-	const char *pServerInfoGameType = ServerInfo.m_aGameType;
-	const char *pCommunityId = ServerInfo.m_aCommunityId;
-	IServerBrowser *pServerBrowser = ServerBrowser();
-	const NETADDR *pServerAddr = Client()->ServerAddress();
-	const IServerBrowser::CServerEntry *pEntry = pServerBrowser && pServerAddr ? pServerBrowser->Find(*pServerAddr) : nullptr;
-	if(pEntry)
-	{
-		if(!pServerInfoGameType || pServerInfoGameType[0] == '\0')
-			pServerInfoGameType = pEntry->m_Info.m_aGameType;
-		pCommunityId = pEntry->m_Info.m_aCommunityId;
-	}
-	else if(GameClient()->m_ConnectServerInfo)
-	{
-		if(!pServerInfoGameType || pServerInfoGameType[0] == '\0')
-			pServerInfoGameType = GameClient()->m_ConnectServerInfo->m_aGameType;
-		pCommunityId = GameClient()->m_ConnectServerInfo->m_aCommunityId;
-	}
-
-	const CCommunity *pCommunity = pServerBrowser && pCommunityId && pCommunityId[0] != '\0' ? pServerBrowser->Community(pCommunityId) : nullptr;
-	return ShouldEnableQmMovingWaterTiles(GameClient()->m_GameInfo.m_aGameType, pServerInfoGameType, pCommunityId, pCommunity ? pCommunity->Name() : nullptr);
 }
 
 void CMovingTiles::Reset()
@@ -213,7 +183,7 @@ void CMovingTiles::Render(const std::vector<SLayer> &vLayers)
 	Graphics()->MapScreenToGameInterface(Center.x, Center.y, GameClient()->m_Camera.m_Zoom);
 	Graphics()->GetScreen(&aScreen[0], &aScreen[1], &aScreen[2], &aScreen[3]);
 
-	const bool RenderMovingWater = !m_HasRequiresMovingWaterQuads || ShouldRenderMovingWater();
+	const bool RenderMovingWater = !m_HasRequiresMovingWaterQuads || GameClient()->QmMovingWaterServer();
 	const auto RenderPass = [&](double Seconds, float AlphaScale, bool GameplayOnly) {
 		m_Animation.SetTime(Seconds);
 		for(const auto &Layer : vLayers)

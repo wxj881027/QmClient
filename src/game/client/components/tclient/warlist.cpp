@@ -9,8 +9,17 @@
 
 #include <algorithm>
 
+bool CWarList::PlayersCurrent() const
+{
+	return m_PlayersReady && GameClient()->Scene().HasRelations() &&
+	       m_LastIdentityRevision == GameClient()->PlayerIdentityRevision() && m_LastListRevision == Revision() &&
+	       m_LastActive.Members() == GameClient()->Scene().Active().Members();
+}
+
 void CWarList::OnNewSnapshot()
 {
+	if(PlayersCurrent())
+		return;
 	UpdateWarPlayers();
 }
 
@@ -256,8 +265,14 @@ bool CWarList::GetClanWar(int ClientId)
 
 bool CWarList::IsEnemy(int ClientId) const
 {
-	return ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_aClients[ClientId].m_Active &&
-	       MatchesEnemy(GameClient()->m_aClients[ClientId].m_aName, GameClient()->m_aClients[ClientId].m_aClan);
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !GameClient()->m_aClients[ClientId].m_Active)
+		return false;
+	const auto &Player = GameClient()->m_aClients[ClientId];
+	const auto &Cached = m_WarPlayers[ClientId];
+	// 消息可以早于新快照和名单刷新。先校验当前槽位，不能把上一位玩家的屏蔽结果交给聊天。
+	if(Cached.Current(Revision(), Player.m_aName, Player.m_aClan))
+		return Cached.Enemy();
+	return MatchesEnemy(Player.m_aName, Player.m_aClan);
 }
 
 void CWarList::GetReason(char *pReason, int ClientId)
@@ -278,23 +293,31 @@ void CWarList::SortWarEntries()
 void CWarList::UpdateWarPlayers()
 {
 	RefreshWarTypeIndices();
-	RebuildWarEntryLookup();
+	const auto &Scene = GameClient()->Scene();
+	m_PlayersReady = RebuildWarEntryLookup() && Scene.HasRelations();
+	m_LastIdentityRevision = GameClient()->PlayerIdentityRevision();
+	m_LastListRevision = Revision();
 
-	const int WarTypeCount = (int)m_WarTypes.size();
-
-	for(int i = 0; i < MAX_CLIENTS; ++i)
+	const auto &Active = Scene.HasRelations() ? Scene.Active() : CClientScene::CIds::All();
+	if(m_LastActive.Members() != Active.Members())
 	{
-		if(!GameClient()->m_aClients[i].m_Active)
-			continue;
-
-		CWarDataCache &WarData = m_WarPlayers[i];
-		if(!WarData.Reset(WarTypeCount))
-			continue;
-		VisitMatches(GameClient()->m_aClients[i].m_aName, GameClient()->m_aClients[i].m_aClan, [&](const CWarEntry &Entry, bool ByName) {
-			WarData.ApplyMatch(Entry, ByName);
-			return true;
-		});
+		for(const int Id : m_LastActive)
+			if(!Active.Contains(Id))
+				m_WarPlayers[Id].Departed();
 	}
+	for(const int Id : Active)
+	{
+		const auto &Player = GameClient()->m_aClients[Id];
+		if(!Player.m_Active)
+		{
+			if(m_LastActive.Contains(Id))
+				m_WarPlayers[Id].Departed();
+			continue;
+		}
+		if(!m_WarPlayers[Id].Refresh(*this, Player.m_aName, Player.m_aClan))
+			m_PlayersReady = false;
+	}
+	m_LastActive = Active;
 }
 
 static inline void EscapeParam(char *pDst, const char *pSrc, int Size)

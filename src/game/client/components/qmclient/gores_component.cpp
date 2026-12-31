@@ -168,9 +168,11 @@ void CQmGores::OnStateChange(int NewState, int OldState)
 		m_PrevGoresModeActive = IsGoresModuleEnabled();
 	}
 }
+
 void CQmGores::ResetGoresDrownCounts()
 {
 	m_GoresDrownTracker.Reset();
+	m_GoresDrownPlayers.Clear();
 	m_GoresDrownModeActive = false;
 	m_aGoresDrownMap[0] = '\0';
 }
@@ -199,7 +201,17 @@ void CQmGores::UpdateGoresDrownCounts()
 		return;
 
 	const CCollision *pCollision = Collision();
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
+	const auto &Scene = GameClient()->Scene();
+	const auto &Players = Scene.HasRelations() ? Scene.Players() : CClientScene::CIds::All();
+	// 角色暂时消失仍需交给跟踪器观察。只有玩家离开才撤销槽位，避免同名重连继承计数。
+	if(m_GoresDrownPlayers.Members() != Players.Members())
+	{
+		for(const int Id : m_GoresDrownPlayers)
+			if(!Players.Contains(Id))
+				m_GoresDrownTracker.Observe(Id, false, {}, {}, 0, false, false, false, false, false);
+		m_GoresDrownPlayers = Players;
+	}
+	for(const int ClientId : Players)
 	{
 		const auto &Player = GameClient()->m_aClients[ClientId];
 		const auto &Character = GameClient()->m_Snap.m_aCharacters[ClientId];
@@ -217,7 +229,7 @@ bool CQmGores::IsGoresDrownBoardMode() const
 	return IsGoresGameMode();
 }
 
-void CQmGores::CheckGoresRescue()
+void CQmGores::OnNewSnapshot()
 {
 	const auto &Snap = GameClient()->m_Snap;
 	if(!g_Config.m_QmGoresRescueEnabled || Client()->State() != IClient::STATE_ONLINE || !IsGoresGameMode() ||
@@ -259,8 +271,7 @@ void CQmGores::CheckGoresRescue()
 
 bool CQmGores::IsGoresGameMode() const
 {
-	const char *pGameType = GameClient()->m_GameInfo.m_aGameType;
-	return pGameType != nullptr && pGameType[0] != '\0' && str_find_nocase(pGameType, "gores") != nullptr;
+	return GameClient()->m_QmServerModes.IsGoresGameMode(GameClient()->m_GameInfo.m_aGameType);
 }
 
 bool CQmGores::IsGoresMapProgressMap() const
@@ -286,12 +297,12 @@ bool CQmGores::IsGoresModuleEnabled() const
 
 bool CQmGores::IsFastInputActive() const
 {
-	return g_Config.m_QmFastInput != 0;
+	return g_Config.m_QmFastInput != 0 && !GameClient()->QpiActive();
 }
 
 bool CQmGores::IsFastInputOthersActive() const
 {
-	return g_Config.m_QmFastInputOthers != 0;
+	return g_Config.m_QmFastInputOthers != 0 && IsFastInputActive();
 }
 
 bool CQmGores::ShouldHideGoresGuides(bool ManualGuideVisible) const
@@ -303,11 +314,8 @@ bool CQmGores::HasExtraGoresWeapon() const
 {
 	if(Client()->State() != IClient::STATE_ONLINE || !GameClient()->m_Snap.m_pLocalCharacter)
 		return false;
-	const CCharacterCore &Core = GameClient()->m_PredictedPrevChar;
-	return Core.m_aWeapons[WEAPON_SHOTGUN].m_Got ||
-	       Core.m_aWeapons[WEAPON_GRENADE].m_Got ||
-	       Core.m_aWeapons[WEAPON_LASER].m_Got ||
-	       Core.m_aWeapons[WEAPON_NINJA].m_Got;
+	const auto &aGot = GameClient()->m_PredictedPrevChar.m_aHasWeapon;
+	return aGot[WEAPON_SHOTGUN] || aGot[WEAPON_GRENADE] || aGot[WEAPON_LASER] || aGot[WEAPON_NINJA];
 }
 
 EQmGoresWeaponCycle CQmGores::GoresWeaponCycle() const
@@ -434,31 +442,24 @@ bool CQmGores::IsGoresRelativeProgressEnabled() const
 	return g_Config.m_QmGoresRelativeProgress != 0 && IsGoresDrownBoardMode();
 }
 
-bool CQmGores::HasGoresDistanceField() const
+CQmGores::SGoresDistanceView CQmGores::GoresDistanceView() const
 {
 	const CCollision *pCollision = Collision();
 	if(!pCollision || !m_GoresDistanceFieldValid || IsDDraceMapProgressMap() || !IsGoresDistanceFieldBuildContextCurrent())
-		return false;
+		return {};
 	const int Width = pCollision->GetWidth();
 	const int Height = pCollision->GetHeight();
 	const int64_t MapCellCount64 = (int64_t)Width * Height;
-	if(MapCellCount64 <= 0 || MapCellCount64 > std::numeric_limits<int>::max())
-		return false;
-	return m_GoresDistanceFieldWidth == Width &&
-	       m_GoresDistanceFieldHeight == Height &&
-	       m_vGoresDistanceToFinish.size() == (size_t)MapCellCount64;
+	if(MapCellCount64 <= 0 || MapCellCount64 > std::numeric_limits<int>::max() ||
+		m_GoresDistanceFieldWidth != Width || m_GoresDistanceFieldHeight != Height ||
+		m_vGoresDistanceToFinish.size() != static_cast<size_t>(MapCellCount64))
+		return {};
+	return {pCollision, m_vGoresDistanceToFinish};
 }
 
-int CQmGores::QueryGoresDistanceToFinish(vec2 Pos) const
+int CQmGores::SGoresDistanceView::Query(vec2 Pos) const
 {
-	if(!HasGoresDistanceField())
-		return -1;
-	const CCollision *pCollision = Collision();
-	const int Index = pCollision->GetPureMapIndex(Pos);
-	if(Index < 0 || Index >= (int)m_vGoresDistanceToFinish.size())
-		return -1;
-	const int Length = m_vGoresDistanceToFinish[(size_t)Index];
-	return Length == QmMapProgress::INF ? -1 : Length;
+	return m_pCollision ? DistanceAt(m_pCollision->GetPureMapIndex(Pos)) : -1;
 }
 
 int CQmGores::GoresMapProgressClientId(int Slot) const
@@ -487,9 +488,8 @@ std::optional<vec2> CQmGores::GoresMapProgressPosition(int ClientId) const
 		CharacterPosition = vec2((float)Character.m_Cur.m_X, (float)Character.m_Cur.m_Y);
 	if(ClientId == GoresMapProgressClientId(NUM_DUMMIES))
 	{
-		const auto &Client = GameClient()->m_aClients[ClientId];
-		if(Client.m_SpecCharPresent)
-			SpecCharacterPosition = Client.m_SpecChar;
+		if(GameClient()->Scene().SpectatorCharacters().Contains(ClientId))
+			SpecCharacterPosition = GameClient()->Scene().SpectatorPosition(ClientId);
 		const auto *pSpectator = GameClient()->m_Snap.m_pSpectatorInfo;
 		// 跟随坐标必须属于当前目标，切换目标时不能沿用上一人的位置。
 		if(pSpectator && pSpectator->m_SpectatorId == ClientId)
@@ -1575,7 +1575,9 @@ void CQmGores::UpdateDDraceMapProgress()
 			// 补读正常移动跨过的薄 CP；大跨度移动和传送不沿两点之间虚构触碰。
 			if(!TeleportEndpoints && length_squared(Pos - Previous) <= 128.0f * 128.0f && Pos != Previous)
 			{
-				for(const int CrossedIndex : pCollision->GetMapIndices(Previous, Pos, 8))
+				CCollision::CMapIndexScan Scan(*pCollision, Previous, Pos, 8);
+				int CrossedIndex;
+				while(Scan.NextAcceptedIndex(CrossedIndex))
 					Observe(CrossedIndex);
 			}
 		}

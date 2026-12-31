@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_WEAPON_TRAJECTORY_GEOMETRY_H
 
 #include "collision_position.h"
+#include "solid_quad_batch.h"
 
 #include <engine/graphics.h>
 
@@ -9,10 +10,13 @@
 #include <game/gamecore.h>
 #include <game/mapitems.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <vector>
 
 // 只约束显示采样的取整数值域，不改变共享碰撞实现或添加遍历预算。
@@ -86,17 +90,68 @@ inline SQmWeaponTrajectoryHit QmTraceWeaponTrajectorySegment(CCollision &Collisi
 	return Hit;
 }
 
+// 各采样点独立淡出，重叠点照常绘制。
+inline void QmDrawWeaponTrajectoryDots(IGraphics &Graphics, std::span<const vec2> Points, ColorRGBA Color, float Alpha, float HalfWidth)
+{
+	CQmSolidQuadBatch<> Batch;
+	const float StartSize = 2.5f + HalfWidth * 1.5f;
+	for(size_t i = 0; i < Points.size(); ++i)
+	{
+		const float T = Points.size() > 1 ? (float)i / (float)(Points.size() - 1) : 0.f;
+		const float Fade = 1.f - T;
+		if(Fade <= 0.f)
+			continue;
+		const float Radius = std::max(StartSize * Fade, HalfWidth);
+		Color.a = Alpha * Fade;
+		Batch.AddCircle<12>(Graphics, Points[i], Radius, IGraphics::NormalizeColor(Color));
+	}
+	Batch.Flush(Graphics);
+}
+
 struct SQmWeaponTrajectoryScratch
 {
+	// 各镜头可以有不同的投影。位置、方向、武器、动态地图时刻或样式变化时重新准备。
+	struct SRequest
+	{
+		uint64_t m_Frame;
+		uint64_t m_TeamRevision;
+		int m_ClientId;
+		int m_Weapon;
+		vec2 m_Position;
+		vec2 m_Direction;
+		double m_QuadTime;
+		bool m_QuadCollision;
+		int m_Width;
+		ColorRGBA m_Color;
+		bool operator==(const SRequest &) const = default;
+	};
+
 	std::vector<vec2> m_vPoints;
 	std::vector<IGraphics::CLineItem> m_vLineSegments;
-	std::vector<IGraphics::CFreeformItem> m_vLineQuadSegments;
+	std::vector<IGraphics::TSolidQuad> m_vLineQuadSegments;
+	vec2 m_LandingPos = vec2(0, 0);
+	bool m_HasValidHit = false;
+	std::optional<SRequest> m_Prepared;
 
 	void Reset() noexcept
 	{
 		m_vPoints.clear();
 		m_vLineSegments.clear();
 		m_vLineQuadSegments.clear();
+		m_LandingPos = vec2(0, 0);
+		m_HasValidHit = false;
+		m_Prepared.reset();
+	}
+
+	template<typename F>
+	[[nodiscard]] bool PrepareFrame(const SRequest &Request, F &&Prepare) noexcept
+	{
+		if(m_Prepared && *m_Prepared == Request)
+			return true;
+		if(!TryPrepare([&] { return Prepare(m_LandingPos, m_HasValidHit); }))
+			return false;
+		m_Prepared = Request;
+		return true;
 	}
 
 	template<typename F>
@@ -127,8 +182,9 @@ struct SQmWeaponTrajectoryScratch
 		return true;
 	}
 
-	bool PrepareQuads(float HalfWidth)
+	bool PrepareQuads(float HalfWidth, ColorRGBA Color)
 	{
+		const auto Packed = IGraphics::NormalizeColor(Color);
 		m_vLineQuadSegments.clear();
 		m_vLineQuadSegments.reserve(m_vLineSegments.size());
 		for(const auto &Line : m_vLineSegments)
@@ -142,7 +198,8 @@ struct SQmWeaponTrajectoryScratch
 			if(Distance < 0.0001f)
 				continue;
 			const vec2 Perp = normalize(vec2(-Delta.y, Delta.x));
-			m_vLineQuadSegments.emplace_back(To + Perp * -HalfWidth, To + Perp * HalfWidth, From + Perp * -HalfWidth, From + Perp * HalfWidth);
+			m_vLineQuadSegments.push_back({{{To + Perp * -HalfWidth, Packed}, {To + Perp * HalfWidth, Packed},
+				{From + Perp * HalfWidth, Packed}, {From + Perp * -HalfWidth, Packed}}});
 		}
 		return !m_vLineQuadSegments.empty();
 	}

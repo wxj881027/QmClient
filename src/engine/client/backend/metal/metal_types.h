@@ -5,8 +5,10 @@
 using SMetalFloat4 = metal::float4;
 using SMetalFloat4x4 = metal::float4x4;
 #else
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 
 enum class EMetalTextureFormat
@@ -85,25 +87,6 @@ inline uint32_t MetalSelectSampleCount(uint32_t RequestedCount, bool Supports2, 
 	return 0;
 }
 
-enum class EMetalPrimitiveType
-{
-	LINES,
-	QUADS,
-	TRIANGLES,
-};
-
-inline bool MetalPrimitiveVertexCount(EMetalPrimitiveType Type, size_t PrimitiveCount, size_t &VertexCount)
-{
-	size_t VerticesPerPrimitive = 0;
-	switch(Type)
-	{
-	case EMetalPrimitiveType::LINES: VerticesPerPrimitive = 2; break;
-	case EMetalPrimitiveType::QUADS: VerticesPerPrimitive = 4; break;
-	case EMetalPrimitiveType::TRIANGLES: VerticesPerPrimitive = 3; break;
-	}
-	return MetalCheckedMul(PrimitiveCount, VerticesPerPrimitive, VertexCount);
-}
-
 inline size_t MetalMipLevelCount(size_t Width, size_t Height, bool NoMipmaps)
 {
 	if(Width == 0 || Height == 0)
@@ -168,9 +151,116 @@ inline bool MetalTextureArrayLayout(size_t SourceWidth, size_t SourceHeight, EMe
 	return true;
 }
 
+// 两种纹理都从原始二维像素读取。图集按 16×16 排列，每行可以直接写入最终上传页。
+struct SMetalTextureUpload
+{
+	size_t m_RowBytes = 0;
+	size_t m_SourcePitch = 0;
+	size_t m_SourceBytes = 0;
+	size_t m_RowPitch = 0;
+	size_t m_LayerBytes = 0;
+	size_t m_Bytes = 0;
+	size_t m_Height = 0;
+	size_t m_Layers = 0;
+
+	size_t SourceOffset(size_t Layer) const
+	{
+		return (Layer / 16) * m_Height * m_SourcePitch + (Layer % 16) * m_RowBytes;
+	}
+
+	bool CanReadAtlas(size_t Pitch) const
+	{
+		return m_Layers == METAL_TEXTURE_ARRAY_LAYERS && m_RowBytes % 256 == 0 && Pitch == m_SourcePitch;
+	}
+
+	void Write(uint8_t *pDestination, const uint8_t *pSource) const
+	{
+		if(m_Layers == 1 && m_RowBytes == m_RowPitch)
+		{
+			std::memcpy(pDestination, pSource, m_Bytes);
+			return;
+		}
+		for(size_t Layer = 0; Layer < m_Layers; ++Layer)
+		{
+			const uint8_t *pLayer = pSource + SourceOffset(Layer);
+			uint8_t *pOut = pDestination + Layer * m_LayerBytes;
+			for(size_t Row = 0; Row < m_Height; ++Row)
+				std::memcpy(pOut + Row * m_RowPitch, pLayer + Row * m_SourcePitch, m_RowBytes);
+		}
+	}
+};
+
+inline bool MetalTextureUpload(size_t Width, size_t Height, EMetalTextureFormat Format, bool Array, SMetalTextureUpload &Result)
+{
+	Result = {};
+	SMetalTextureUpload Layout;
+	if(!Width || !Height || !MetalCheckedMul(Width, MetalTextureBytesPerPixel(Format), Layout.m_RowBytes) ||
+		Layout.m_RowBytes > std::numeric_limits<size_t>::max() - 255)
+		return false;
+	Layout.m_Height = Height;
+	Layout.m_Layers = Array ? METAL_TEXTURE_ARRAY_LAYERS : 1;
+	Layout.m_RowPitch = (Layout.m_RowBytes + 255) & ~size_t(255);
+	if(!MetalCheckedMul(Layout.m_RowPitch, Height, Layout.m_LayerBytes) ||
+		!MetalCheckedMul(Layout.m_LayerBytes, Layout.m_Layers, Layout.m_Bytes) ||
+		Layout.m_Bytes > static_cast<size_t>(std::numeric_limits<ptrdiff_t>::max()))
+		return false;
+	// 源行不带对齐填充。总量不超过上面已校验的上传内存。
+	Layout.m_SourcePitch = Layout.m_RowBytes * (Array ? 16 : 1);
+	Layout.m_SourceBytes = Layout.m_RowBytes * Height * Layout.m_Layers;
+	Result = Layout;
+	return true;
+}
+
 inline bool MetalValidateSubregion(size_t TextureWidth, size_t TextureHeight, size_t X, size_t Y, size_t Width, size_t Height)
 {
 	return Width > 0 && Height > 0 && X <= TextureWidth && Y <= TextureHeight && Width <= TextureWidth - X && Height <= TextureHeight - Y;
+}
+
+// 只在渲染线程创建和结算。帧槽会循环使用，只有代次相同的借用仍然有效。
+struct SMetalBufferUsers
+{
+	uint8_t m_Mask = 0;
+
+	template<typename TFrame, size_t Count>
+	static SMetalBufferUsers Capture(const std::array<uint64_t, Count> &aUsed, const std::array<TFrame, Count> &aFrames)
+	{
+		static_assert(Count <= 8);
+		SMetalBufferUsers Result;
+		for(size_t Slot = 0; Slot < Count; ++Slot)
+			if(aUsed[Slot] && aUsed[Slot] == aFrames[Slot].m_FrameId)
+				Result.m_Mask |= static_cast<uint8_t>(1u << Slot);
+		return Result;
+	}
+
+	explicit operator bool() const { return m_Mask != 0; }
+
+	// 只在最后一个使用者完成时返回 true，重复结算不会再次交还缓冲。
+	bool Retire(SMetalBufferUsers Finished)
+	{
+		if(!m_Mask)
+			return false;
+		m_Mask &= static_cast<uint8_t>(~Finished.m_Mask);
+		return !m_Mask;
+	}
+
+	bool Retire(size_t Slot)
+	{
+		return Slot < 8 && Retire(SMetalBufferUsers{static_cast<uint8_t>(1u << Slot)});
+	}
+};
+
+inline void MetalWriteSharedBuffer(uint8_t *pOut, const uint8_t *pPrevious, size_t Capacity, size_t Offset, const void *pData, size_t Size)
+{
+	// 共享顶点只由 CPU 写入。在途绘制仍读取旧版本，只复制本次未覆盖的前缀与后缀。
+	if(pPrevious && Offset)
+		std::memcpy(pOut, pPrevious, Offset);
+	if(pData)
+		std::memcpy(pOut + Offset, pData, Size);
+	else
+		std::memset(pOut + Offset, 0, Size);
+	const size_t End = Offset + Size;
+	if(pPrevious && End < Capacity)
+		std::memcpy(pOut + End, pPrevious + End, Capacity - End);
 }
 
 struct SMetalBufferLayout
@@ -276,17 +366,6 @@ struct alignas(16) SMetalTextUniforms
 };
 
 #if defined(__METAL_VERSION__)
-enum : uint
-{
-	METAL_MAX_QUADS = 256,
-	METAL_MAX_SPRITES = 256,
-};
-#else
-static constexpr size_t METAL_MAX_QUADS = 256;
-static constexpr size_t METAL_MAX_SPRITES = 256;
-#endif
-
-#if defined(__METAL_VERSION__)
 struct SMetalTileUniforms
 #else
 struct alignas(16) SMetalTileUniforms
@@ -304,12 +383,17 @@ struct alignas(16) SMetalQuadUniforms
 #endif
 {
 	SMetalFloat4x4 m_MVP;
-	SMetalFloat4 m_aColors[METAL_MAX_QUADS];
-	SMetalFloat4 m_aOffsetsRotations[METAL_MAX_QUADS];
 	int m_QuadOffset;
 	// 无贴图纯顶点色 Quad（主题天空渐变等）写入 8-bit 帧缓冲前的静态 IGN 抖动开关（0/1）。
 	float m_Dither;
 	int m_Padding[2];
+};
+
+// 位置和颜色与命令中 SQuadRenderInfo 的布局一致，紧随固定头按实例数量存储。
+struct SMetalQuadInfo
+{
+	SMetalFloat4 m_Color;
+	SMetalFloat4 m_OffsetsRotation;
 };
 
 #if defined(__METAL_VERSION__)
@@ -332,7 +416,6 @@ struct alignas(16) SMetalSpriteMultipleUniforms
 	SMetalFloat4x4 m_MVP;
 	SMetalFloat4 m_Center;
 	SMetalFloat4 m_VertexColor;
-	SMetalFloat4 m_aRenderInfo[METAL_MAX_SPRITES];
 };
 
 #if defined(__METAL_VERSION__)
@@ -348,6 +431,86 @@ struct alignas(16) SMetalGaussianBlurUniforms
 };
 
 #if !defined(__METAL_VERSION__)
+// 所有离屏滤镜共用同一个满屏四边形和单位变换。Metal 的纹理首行位于上方，
+// 顶点按原索引顺序布置，保持每层相同的取样方向，不反复翻转上下两行。
+struct SMetalFilterPlane
+{
+	struct SVertex
+	{
+		float m_X, m_Y;
+		float m_U, m_V;
+		uint32_t m_Color = 0xffffffffu;
+	};
+
+	std::array<SVertex, 4> m_aVertices{{
+		{-1.f, -1.f, 0.f, 1.f},
+		{1.f, -1.f, 1.f, 1.f},
+		{1.f, 1.f, 1.f, 0.f},
+		{-1.f, 1.f, 0.f, 0.f},
+	}};
+	std::array<uint8_t, 256 - sizeof(m_aVertices)> m_aPadding{};
+	SMetalUniforms m_Uniforms{
+		{{1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f}},
+		{{1.f, 1.f, 1.f, 1.f}},
+		{}};
+};
+inline constexpr SMetalFilterPlane gs_MetalFilterPlane{};
+static_assert(offsetof(SMetalFilterPlane, m_Uniforms) == 256);
+static_assert(sizeof(SMetalFilterPlane::SVertex) == 20);
+
+// 最后一项是滤镜遍数。逐向量填充，避免从第一个四元素数组跨成员写入。
+inline SMetalGaussianBlurUniforms MetalFilterUniforms(float TexelX, float TexelY, int Radius, int Mode, int Pass, const std::array<float, 11> &Weights)
+{
+	return {{{TexelX, TexelY, static_cast<float>(Radius), static_cast<float>(Mode)}},
+		{{Weights[0], Weights[1], Weights[2], Weights[3]}},
+		{{Weights[4], Weights[5], Weights[6], Weights[7]}},
+		{{Weights[8], Weights[9], Weights[10], static_cast<float>(Pass)}}};
+}
+
+// 常量和实例在同一页内连续分配。零长度和溢出均不能向帧分配器申请内存。
+constexpr size_t MetalInstanceBytes(size_t Header, size_t Count, size_t Stride)
+{
+	if(!Count || !Stride || Count > (std::numeric_limits<size_t>::max() - Header) / Stride)
+		return 0;
+	return Header + Count * Stride;
+}
+
+constexpr size_t MetalQuadPacketBytes(size_t Count, bool Grouped)
+{
+	return MetalInstanceBytes(sizeof(SMetalQuadUniforms), Count && Grouped ? 1 : Count, sizeof(SMetalQuadInfo));
+}
+
+constexpr size_t MetalSpritePacketBytes(size_t Count, bool Colored)
+{
+	// 着色器用 32 位实例索引。独立颜色紧随各自的变换，普通实例只占一个向量。
+	if(Count > std::numeric_limits<uint32_t>::max() / (Colored ? 2u : 1u))
+		return 0;
+	return MetalInstanceBytes(sizeof(SMetalSpriteMultipleUniforms), Count, (Colored ? 2u : 1u) * sizeof(SMetalFloat4));
+}
+
+struct SMetalStreamLayout
+{
+	size_t m_Uniform;
+	size_t m_Params;
+	size_t m_Bytes;
+};
+
+// 顶点和两段参数需要在同一页中，保持绑定偏移的 256 字节对齐。
+inline bool MetalStreamLayout(size_t VertexBytes, size_t ParamBytes, SMetalStreamLayout &Out)
+{
+	constexpr size_t Mask = 255;
+	constexpr size_t Limit = std::numeric_limits<size_t>::max();
+	constexpr size_t ParamStart = (sizeof(SMetalUniforms) + Mask) & ~Mask;
+	if(VertexBytes > Limit - Mask)
+		return false;
+	const size_t Uniform = (VertexBytes + Mask) & ~Mask;
+	const size_t Header = ParamBytes ? ParamStart : sizeof(SMetalUniforms);
+	if(Uniform > Limit - Header || ParamBytes > Limit - Header - Uniform)
+		return false;
+	Out = {Uniform, ParamBytes ? Uniform + Header : 0, Uniform + Header + ParamBytes};
+	return true;
+}
+
 static_assert(alignof(SMetalUniforms) == 16);
 static_assert(sizeof(SMetalFloat4x4) == 64);
 static_assert(sizeof(SMetalFloat4) == 16);
@@ -361,10 +524,12 @@ static_assert(offsetof(SMetalTextUniforms, m_OutlineColor) == 80);
 static_assert(offsetof(SMetalTextUniforms, m_Params) == 96);
 static_assert(sizeof(SMetalTileUniforms) == 96);
 static_assert(offsetof(SMetalTileUniforms, m_Transform) == 80);
-static_assert(offsetof(SMetalQuadUniforms, m_QuadOffset) == 64 + METAL_MAX_QUADS * 32);
-static_assert(offsetof(SMetalQuadUniforms, m_Dither) == 64 + METAL_MAX_QUADS * 32 + 4);
+static_assert(sizeof(SMetalQuadUniforms) == 80);
+static_assert(offsetof(SMetalQuadUniforms, m_QuadOffset) == 64);
+static_assert(offsetof(SMetalQuadUniforms, m_Dither) == 68);
+static_assert(sizeof(SMetalQuadInfo) == 32 && offsetof(SMetalQuadInfo, m_OffsetsRotation) == 16);
 static_assert(sizeof(SMetalQuadContainerUniforms) == 96);
-static_assert(sizeof(SMetalSpriteMultipleUniforms) == 64 + 16 + 16 + METAL_MAX_SPRITES * 16);
+static_assert(sizeof(SMetalSpriteMultipleUniforms) == 96);
 static_assert(sizeof(SMetalGaussianBlurUniforms) == 64);
 static_assert(offsetof(SMetalGaussianBlurUniforms, m_TexelOffsetRadius) == 0);
 static_assert(offsetof(SMetalGaussianBlurUniforms, m_Weights0) == 16);

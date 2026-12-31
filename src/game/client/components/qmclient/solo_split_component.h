@@ -26,6 +26,7 @@ public:
 	void SoloSplitLeave();
 	void CancelSoloSplit();
 	bool IsSoloSplitPending() const { return m_SoloSplit.Pending(); }
+	uint64_t SoloSplitLockRevision() const { return m_SoloSplitLockHints.Revision(); }
 	bool IsSoloSplitTeamLocked(int Team) const { return m_SoloSplitLockHints.IsTeamLocked(Team); }
 	// 由聊天消息确认 /lock 是否被服务端接受；保持原聊天入口调用顺序。
 	void OnChatMessage(const CNetMsg_Sv_Chat *pMsg, int Connection);

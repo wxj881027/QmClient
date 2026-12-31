@@ -22,7 +22,6 @@
 namespace
 {
 	using namespace QmFinishSummary;
-	using TJson = std::unique_ptr<json_value, decltype(&json_value_free)>;
 	constexpr size_t MAX_JSON_BYTES = 8 * 1024 * 1024;
 	constexpr unsigned MAX_TEXT_BYTES = 512;
 	constexpr int64_t MAX_TIME_MS = std::numeric_limits<int>::max();
@@ -39,9 +38,9 @@ namespace
 		return *Best <= Finish || (ConfirmedFinish && Centiseconds(*Best) == Centiseconds(Finish));
 	}
 
-	TJson Parse(const char *pJson, size_t Length)
+	const json_value *Parse(CJsonDocument &Document, const char *pJson, size_t Length)
 	{
-		return {pJson && Length > 0 && Length <= MAX_JSON_BYTES ? JsonParse(pJson, Length) : nullptr, json_value_free};
+		return pJson && Length > 0 && Length <= MAX_JSON_BYTES ? Document.Parse(pJson, Length, 0) : nullptr;
 	}
 
 	const json_value *Field(const json_value *pObject, const char *pName)
@@ -115,10 +114,10 @@ namespace
 		return std::nullopt;
 	}
 
-	const json_value *AxiomData(const TJson &Root, const char *pMode = nullptr, bool ModeOptional = false)
+	const json_value *AxiomData(const json_value *pRoot, const char *pMode = nullptr, bool ModeOptional = false)
 	{
-		const auto Code = Integer(Field(Root.get(), "code"));
-		const json_value *pData = Field(Root.get(), "data");
+		const auto Code = Integer(Field(pRoot, "code"));
+		const json_value *pData = Field(pRoot, "data");
 		if(pMode && !(ModeOptional && Field(pData, "mode")->type == json_none) && !Matches(pData, "mode", pMode))
 			return &json_value_none;
 		return Code == 200 && pData->type == json_object ? pData : &json_value_none;
@@ -457,27 +456,29 @@ namespace QmFinishSummary
 
 	bool ParseDdnetMap(const char *pJson, size_t Length, const std::string &Map, SRemoteData &Out)
 	{
-		const auto Root = Parse(pJson, Length);
-		if(!ReadMap(Root.get(), "name", "type", "difficulty", Map, Out))
+		CJsonDocument Document;
+		const auto *pRoot = Parse(Document, pJson, Length);
+		if(!ReadMap(pRoot, "name", "type", "difficulty", Map, Out))
 			return false;
 		std::string Thumbnail;
-		if(Text(Field(Root.get(), "thumbnail"), Thumbnail) && QmMapCover::ValidThumbnailUrl(Thumbnail.c_str()))
+		if(Text(Field(pRoot, "thumbnail"), Thumbnail) && QmMapCover::ValidThumbnailUrl(Thumbnail.c_str()))
 			Out.m_Thumbnail = std::move(Thumbnail);
 		return true;
 	}
 
 	bool ParseDdnetPlayer(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out)
 	{
-		const auto Root = Parse(pJson, Length);
-		const json_value *pTypes = Field(Root.get(), "types");
-		if(!Matches(Root.get(), "player", Player) || pTypes->type != json_object)
+		CJsonDocument Document;
+		const auto *pRoot = Parse(Document, pJson, Length);
+		const json_value *pTypes = Field(pRoot, "types");
+		if(!Matches(pRoot, "player", Player) || pTypes->type != json_object)
 			return false;
 		SRemoteData Result;
-		const json_value *pPoints = Field(Root.get(), "points");
+		const json_value *pPoints = Field(pRoot, "points");
 		Result.m_Points = Integer(Field(pPoints, "points"));
 		if(Field(pPoints, "rank")->type == json_null && Field(pPoints, "points")->type == json_none)
 			Result.m_Points = 0;
-		const json_value *pRank = Field(Root.get(), "rank");
+		const json_value *pRank = Field(pRoot, "rank");
 		Result.m_RankPoints = Integer(Field(pRank, "points"));
 		// DDNet 对未上榜的玩家明确返回 {"rank": null}，字段缺失时仍保留未知。
 		if(Field(pRank, "rank")->type == json_null && Field(pRank, "points")->type == json_none)
@@ -521,7 +522,7 @@ namespace QmFinishSummary
 				Result.m_ProgressIncludesMap = *Finishes > 0;
 			}
 		}
-		const json_value *pFinishes = Field(Root.get(), "last_finishes");
+		const json_value *pFinishes = Field(pRoot, "last_finishes");
 		if(pFinishes->type == json_array)
 		{
 			for(unsigned Index = 0; Index < pFinishes->u.array.length; ++Index)
@@ -542,9 +543,10 @@ namespace QmFinishSummary
 
 	bool ParseDdnetChinaRank(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out)
 	{
-		const auto Root = Parse(pJson, Length);
-		const json_value *pRanks = Field(Root.get(), "ranks");
-		if(!Matches(Root.get(), "name", Map) || pRanks->type != json_array)
+		CJsonDocument Document;
+		const auto *pRoot = Parse(Document, pJson, Length);
+		const json_value *pRanks = Field(pRoot, "ranks");
+		if(!Matches(pRoot, "name", Map) || pRanks->type != json_array)
 			return false;
 		SRemoteData Result;
 		Result.m_Map = Map;
@@ -583,9 +585,10 @@ namespace QmFinishSummary
 
 	bool ParseDdqueryChinaRank(const char *pJson, size_t Length, const std::string &Player, const std::string &Map, SRemoteData &Out)
 	{
-		const auto Root = Parse(pJson, Length);
-		const auto *pOk = Field(Root.get(), "ok");
-		const auto *pRows = Field(Root.get(), "rows");
+		CJsonDocument Document;
+		const auto *pRoot = Parse(Document, pJson, Length);
+		const auto *pOk = Field(pRoot, "ok");
+		const auto *pRows = Field(pRoot, "rows");
 		if(pOk->type != json_boolean || !json_boolean_get(pOk) || pRows->type != json_array || pRows->u.array.length > 1)
 			return false;
 		SRemoteData Result;
@@ -611,8 +614,9 @@ namespace QmFinishSummary
 
 	bool ParseAxiomSearch(const char *pJson, size_t Length, const std::string &Player, SRemoteData &Out)
 	{
-		const auto Root = Parse(pJson, Length);
-		const json_value *pData = AxiomData(Root);
+		CJsonDocument Document;
+		const auto *pRoot = Parse(Document, pJson, Length);
+		const json_value *pData = AxiomData(pRoot);
 		const json_value *pItems = Field(pData, "items");
 		const json_value *pDirectUser = Field(pData, "user");
 		if(pItems->type != json_array && pDirectUser->type != json_object)
@@ -640,8 +644,9 @@ namespace QmFinishSummary
 
 	bool ParseAxiomMap(const char *pJson, size_t Length, const std::string &Map, SRemoteData &Out, const char *pMode)
 	{
-		const auto Root = Parse(pJson, Length);
-		const json_value *pData = AxiomData(Root, pMode, true);
+		CJsonDocument Document;
+		const auto *pRoot = Parse(Document, pJson, Length);
+		const json_value *pData = AxiomData(pRoot, pMode, true);
 		SRemoteData Result;
 		if(!ReadMap(pData, "map", "difficulty", "stars", Map, Result))
 			return false;
@@ -654,8 +659,9 @@ namespace QmFinishSummary
 
 	bool ParseAxiomTop(const char *pJson, size_t Length, const std::string &Map, int64_t UserId, SRemoteData &Out, const char *pMode)
 	{
-		const auto Root = Parse(pJson, Length);
-		const json_value *pData = AxiomData(Root, pMode);
+		CJsonDocument Document;
+		const auto *pRoot = Parse(Document, pJson, Length);
+		const json_value *pData = AxiomData(pRoot, pMode);
 		const json_value *pItems = Field(pData, "items");
 		if(UserId < 0 || !Matches(pData, "map", Map) || pItems->type != json_array || pItems->u.array.length > 200)
 			return false;
@@ -681,8 +687,9 @@ namespace QmFinishSummary
 
 	bool ParseAxiomPoints(const char *pJson, size_t Length, int64_t UserId, SRemoteData &Out, const char *pMode)
 	{
-		const auto Root = Parse(pJson, Length);
-		const json_value *pData = AxiomData(Root, pMode);
+		CJsonDocument Document;
+		const auto *pRoot = Parse(Document, pJson, Length);
+		const json_value *pData = AxiomData(pRoot, pMode);
 		const auto Points = Integer(Field(pData, "points"));
 		if(!UserMatches(pData, UserId) || !Points)
 			return false;
@@ -695,8 +702,9 @@ namespace QmFinishSummary
 
 	bool ParseAxiomProgress(const char *pJson, size_t Length, int64_t UserId, const std::string &Category, SRemoteData &Out, const char *pMode)
 	{
-		const auto Root = Parse(pJson, Length);
-		const json_value *pData = AxiomData(Root, pMode);
+		CJsonDocument Document;
+		const auto *pRoot = Parse(Document, pJson, Length);
+		const json_value *pData = AxiomData(pRoot, pMode);
 		const json_value *pItems = Field(pData, "items");
 		if(!UserMatches(pData, UserId) || Category.empty() || pItems->type != json_array)
 			return false;
@@ -722,8 +730,9 @@ namespace QmFinishSummary
 
 	bool ParseAxiomTimes(const char *pJson, size_t Length, const std::string &Map, int64_t UserId, SRemoteData &Out, const char *pMode)
 	{
-		const auto Root = Parse(pJson, Length);
-		const json_value *pData = AxiomData(Root, pMode);
+		CJsonDocument Document;
+		const auto *pRoot = Parse(Document, pJson, Length);
+		const json_value *pData = AxiomData(pRoot, pMode);
 		const json_value *pItems = Field(pData, "items");
 		if(UserId < 0 || !Matches(pData, "map", Map) || pItems->type != json_array || pItems->u.array.length > 5)
 			return false;

@@ -13,6 +13,7 @@
 #include <cmath>
 
 class CHudEditor;
+class CUi;
 class ITextRender;
 
 struct SQmLyricsIslandVisibility
@@ -97,6 +98,6 @@ inline bool QmLyricsIslandTextIsAnimating(float Presence)
 
 void QmRenderLyricsIsland(IGraphics &Graphics, ITextRender &TextRender, CHudEditor &Editor,
 	const CUIRect &Anchor, float ScreenWidth, float ScreenHeight, const char *const *ppRows, int RowCount,
-	float Progress, IGraphics::CRenderTargetHandle Backdrop, float Presence = 1.0f);
+	float Progress, const CUi *pBlurSource, float Presence = 1.0f);
 
 #endif

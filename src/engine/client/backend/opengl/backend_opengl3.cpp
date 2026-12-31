@@ -3,7 +3,14 @@
 #include <base/detect.h>
 #include <base/log.h>
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <limits>
 #include <memory>
+#include <new>
+#include <string>
+#include <type_traits>
 #include <utility>
 
 #if defined(BACKEND_AS_OPENGL_ES) || !defined(CONF_BACKEND_OPENGL_ES)
@@ -20,8 +27,11 @@
 #endif
 
 #include <engine/client/backend/glsl_shader_compiler.h>
+#include <engine/client/backend/material_indices.h>
+#include <engine/client/backend/opengl/opengl_qm_sl_program.h>
 #include <engine/client/backend/opengl/opengl_sl.h>
 #include <engine/client/backend/opengl/opengl_sl_program.h>
+#include <engine/client/quad_container_render.h>
 #ifndef BACKEND_NO_SDL
 #include <engine/client/backend_sdl.h>
 #endif
@@ -82,13 +92,172 @@ bool CCommandProcessorFragment_OpenGL3_3::InitPrimExProgram(CGLSLPrimitiveExProg
 	return true;
 }
 
+static bool InitTextUniforms(CGLSLTextProgram &Program)
+{
+	Program.m_LocPos = Program.GetUniformLoc("gPos");
+	Program.m_LocTextureSampler = -1;
+	Program.m_LocTextSampler = Program.GetUniformLoc("gTextSampler");
+	Program.m_LocTextOutlineSampler = Program.GetUniformLoc("gTextOutlineSampler");
+	Program.m_LocColor = Program.GetUniformLoc("gVertColor");
+	Program.m_LocOutlineColor = Program.GetUniformLoc("gVertOutlineColor");
+	Program.m_LocDiscardTransparent = Program.GetUniformLoc("gDiscardTransparent");
+	Program.m_LocTextureSize = Program.GetUniformLoc("gTextureSize");
+	return Program.m_LocPos >= 0 && Program.m_LocTextSampler >= 0 && Program.m_LocTextOutlineSampler >= 0 &&
+	       Program.m_LocColor >= 0 && Program.m_LocOutlineColor >= 0 && Program.m_LocTextureSize >= 0;
+}
+
+bool CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_Init *pCommand, CGLSLCompiler &Compiler, int VertexUniformComponents)
+{
+	const auto LoadVariant = [&](CGLSLTWProgram &Program, const char *pDefine, const char *pVert, const char *pFrag, const char *pValue = "") {
+		CGLSL Vertex, Fragment;
+		Compiler.AddDefine(pDefine, pValue);
+		const bool Loaded = Vertex.LoadShader(&Compiler, pCommand->m_pStorage, pVert, GL_VERTEX_SHADER) &&
+				    Fragment.LoadShader(&Compiler, pCommand->m_pStorage, pFrag, GL_FRAGMENT_SHADER);
+		Compiler.ClearDefines();
+		return Loaded && AttachProgramStages(Program, Vertex, Fragment) && Program.LinkProgram();
+	};
+
+	// 两种实例布局分开链接。旧资源可能忽略容量宏，必须确认最后一项也能寻址再允许整批上传。
+	const auto LoadSprites = [&](bool Colored) -> CGLSLSpriteMultipleProgram * {
+		std::unique_ptr<CGLSLSpriteMultipleProgram> pProgram;
+		const unsigned Capacity = SelectSpriteVectors(VertexUniformComponents, [&](unsigned Vectors) {
+			pProgram = std::make_unique<CGLSLSpriteMultipleProgram>();
+			if(Colored)
+				Compiler.AddDefine("TW_SPRITE_COLORS", "");
+			if(!LoadVariant(*pProgram, "TW_SPRITE_VECTORS", "shader/spritemulti.vert", "shader/spritemulti.frag", std::to_string(Vectors).c_str()))
+				return false;
+			const std::string Prefix = Colored ? "gColoredSprites[" : "gRSP[";
+			pProgram->m_LocRSP = pProgram->GetUniformLoc((Prefix + "0]").c_str());
+			pProgram->m_LocPos = pProgram->GetUniformLoc("gPos");
+			pProgram->m_LocTextureSampler = pProgram->GetUniformLoc("gTextureSampler");
+			pProgram->m_LocCenter = pProgram->GetUniformLoc("gCenter");
+			pProgram->m_LocVertciesColor = Colored ? -1 : pProgram->GetUniformLoc("gVerticesColor");
+			return pProgram->m_LocRSP >= 0 && pProgram->m_LocPos >= 0 && pProgram->m_LocTextureSampler >= 0 &&
+			       pProgram->m_LocCenter >= 0 && (Colored || pProgram->m_LocVertciesColor >= 0) &&
+			       pProgram->GetUniformLoc((Prefix + std::to_string(Vectors - 1) + "]").c_str()) >= 0;
+		});
+		if(!Capacity)
+			return nullptr;
+		pProgram->m_VectorCapacity = Capacity;
+		return pProgram.release();
+	};
+	m_pSpriteProgramMultiple = LoadSprites(false);
+	if(!m_pSpriteProgramMultiple)
+		return false;
+	m_pColoredSpriteProgram = LoadSprites(true);
+	pCommand->m_pCapabilities->m_ColoredSprites = m_pColoredSpriteProgram != nullptr;
+
+	auto pOutlines = std::make_unique<CGLSLTextProgram>();
+	Compiler.AddDefine("TW_OUTLINE_VECTORS", std::to_string(CCommandBuffer::SCommand_RenderText::MAX_OUTLINES * 2).c_str());
+	if(LoadVariant(*pOutlines, "TW_TEXT_OUTLINES", "shader/text.vert", "shader/text.frag"))
+	{
+		pOutlines->m_LocTextureSize = pOutlines->GetUniformLoc("gTextureSize");
+		pOutlines->m_LocTextOutlineSampler = pOutlines->GetUniformLoc("gTextOutlineSampler");
+		m_LocTextOutlines = pOutlines->GetUniformLoc("gOutlines[0]");
+		m_LocGroupedOutlines = pOutlines->GetUniformLoc("gGroupedOutlines");
+		if(pOutlines->m_LocTextureSize >= 0 && pOutlines->m_LocTextOutlineSampler >= 0 && m_LocTextOutlines >= 0 && m_LocGroupedOutlines >= 0)
+			m_pTextOutlineProgram = pOutlines.release();
+	}
+	pCommand->m_pCapabilities->m_TextOutlines = m_pTextOutlineProgram != nullptr;
+
+	pCommand->m_pCapabilities->m_TextStream = false;
+#if !defined(CONF_PLATFORM_EMSCRIPTEN)
+	// 原生 GL 可直接从实例属性取字形，无需额外的逐顶点缓冲。
+	auto pTextStream = std::make_unique<CGLSLTextProgram>();
+#if defined(CONF_ARCH_ENDIAN_BIG)
+	Compiler.AddDefine("TW_TEXT_STREAM_BIG_ENDIAN", "");
+#endif
+	if(LoadVariant(*pTextStream, "TW_TEXT_STREAM", "shader/text.vert", "shader/text.frag") && InitTextUniforms(*pTextStream) &&
+		glGetAttribLocation(pTextStream->GetProgramId(), "inGlyphBounds") == 0 &&
+		glGetAttribLocation(pTextStream->GetProgramId(), "inGlyphBottomLeft") == 5)
+	{
+		glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, m_aTextStreamVertexArrays);
+		if(std::find(std::begin(m_aTextStreamVertexArrays), std::end(m_aTextStreamVertexArrays), 0) == std::end(m_aTextStreamVertexArrays))
+			m_pTextStreamProgram = pTextStream.release();
+	}
+#endif
+
+	// 网格需要逐位传递坐标和颜色。保留投影、图集尺寸的 uniform 余量；旧驱动链接失败时仍使用顶点流。
+	pCommand->m_pCapabilities->m_TextGridVectors = 0;
+	const unsigned GridVectors = std::min(STextGridView::MAX_VECTORS, static_cast<unsigned>(std::max(0, VertexUniformComponents / 4 - 8)));
+#if defined(glUniform4uiv)
+	const bool IntegerUniforms = glUniform4uiv != nullptr;
+#else
+	const bool IntegerUniforms = true;
+#endif
+	if(IntegerUniforms && GridVectors >= 1 + STextGridView::GlyphWords(1, 1) / 4)
+	{
+		auto pGrid = std::make_unique<CGLSLTextProgram>();
+		if(LoadVariant(*pGrid, "TW_TEXT_GRID", "shader/text.vert", "shader/text.frag", std::to_string(GridVectors).c_str()) && InitTextUniforms(*pGrid))
+		{
+			m_LocTextGrid = pGrid->GetUniformLoc("gTextGrid[0]");
+			if(m_LocTextGrid >= 0)
+			{
+				m_pTextGridProgram = pGrid.release();
+				m_TextGridVectors = GridVectors;
+			}
+		}
+	}
+
+	using TCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	pCommand->m_pCapabilities->m_SpriteTextureSlots = 0;
+	GLint TextureUnits = 0;
+	glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &TextureUnits);
+	// 按向量记账。完整贴图每层三个向量，任意 UV 四个，材质网格直接按压缩后的向量数上传。
+	const unsigned Capacity = std::min(4u * TCommand::MAX_LAYERS, static_cast<unsigned>(std::max(0, VertexUniformComponents / 4 - 4)));
+	// 两类实例共用采样器和纹理槽。分别探测着色器，某个变体失败时保留另一个。
+	const bool SplitByTexture = m_IsOpenGLES && m_OpenGLTextureLodBIAS != 0;
+	const auto LoadLayers = [&](SSpriteLayerProgram &Pipeline, bool Grid) {
+		for(const unsigned Slots : {7u, 5u, 3u, 1u})
+		{
+			if(TextureUnits < static_cast<int>(Slots) || Capacity < 8 || (Slots == 1 && !Grid))
+				continue;
+			// ES 带 LOD 偏移必须在同一绘制内采样单张纹理，网格按纹理在前端切段。
+			if(Grid && SplitByTexture && Slots != 1)
+				continue;
+			const unsigned Vectors = !Grid && Slots == 3 ? std::min(128u, Capacity) : Capacity;
+			Compiler.AddDefine("TW_TEXTURE_SLOTS", std::to_string(SplitByTexture ? 1u : Slots).c_str());
+			auto pProgram = std::make_unique<CGLSLTWProgram>();
+			if(!LoadVariant(*pProgram, Grid ? "TW_GRID_VECTORS" : "TW_LAYER_VECTORS",
+				   Grid ? "shader/materialgrid.vert" : "shader/spritelayers.vert",
+				   "shader/spritelayers.frag", std::to_string(Vectors).c_str()))
+				continue;
+			const int Data = pProgram->GetUniformLoc(Grid ? "gGrid[0]" : "gLayers[0]");
+			pProgram->m_LocTextureSampler = pProgram->GetUniformLoc("gTextures[0]");
+			if(Data < 0 || pProgram->m_LocTextureSampler < 0)
+				continue;
+			Pipeline = {pProgram.release(), Data, Vectors, Slots, 0, SplitByTexture && !Grid};
+			return true;
+		}
+		return false;
+	};
+
+	pCommand->m_pCapabilities->m_MaterialGridVectors = 0;
+	pCommand->m_pCapabilities->m_MaterialTextureSlots = 1;
+	if(LoadLayers(m_MaterialGrid, true))
+	{
+		pCommand->m_pCapabilities->m_MaterialGridVectors = m_MaterialGrid.m_VectorCapacity;
+		pCommand->m_pCapabilities->m_MaterialTextureSlots = m_MaterialGrid.m_Slots;
+	}
+	if(LoadLayers(m_SpriteLayers, false))
+		pCommand->m_pCapabilities->m_SpriteTextureSlots = m_SpriteLayers.m_Slots;
+	else
+		log_warn("gfx/opengl", "Sprite layer shader unavailable, using individual sprite draws.");
+	return true;
+}
+
 bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand)
 {
 	if(!InitOpenGL(pCommand))
 		return false;
 
 	GLint VertexUniformComponents = 0;
+#if defined(BACKEND_AS_OPENGL_ES)
+	glGetIntegerv(GL_MAX_VERTEX_UNIFORM_VECTORS, &VertexUniformComponents);
+	VertexUniformComponents *= 4;
+#else
 	glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &VertexUniformComponents);
+#endif
 	m_MaxQuadsAtOnce = QuadBatchCapacity(VertexUniformComponents);
 	if(m_MaxQuadsAtOnce == 0)
 		return FailOpenGLInit(pCommand, "OpenGL does not provide enough vertex uniforms for quad rendering.");
@@ -104,6 +273,8 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 #endif
 
 	glActiveTexture(GL_TEXTURE0);
+	m_ActiveTextureUnit = 0;
+	m_aSampledTextures = {};
 
 	m_Has2DArrayTextures = true;
 	m_Has2DArrayTexturesAsExtension = false;
@@ -134,7 +305,6 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 	m_pPrimitiveExProgramTextured = new CGLSLPrimitiveExProgram;
 	m_pPrimitiveExProgramRotationless = new CGLSLPrimitiveExProgram;
 	m_pPrimitiveExProgramTexturedRotationless = new CGLSLPrimitiveExProgram;
-	m_pSpriteProgramMultiple = new CGLSLSpriteMultipleProgram;
 	AllocateQmPrograms();
 	m_LastProgramId = 0;
 
@@ -227,86 +397,42 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		log_warn("gfx/opengl", "Tile shader unavailable, using unbuffered tile rendering.");
 	}
 
-	{
-		CGLSL VertexShader;
-		CGLSL FragmentShader;
-		ShaderCompiler.AddDefine("TW_MAX_QUADS", std::to_string(m_MaxQuadsAtOnce).c_str());
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.frag", GL_FRAGMENT_SHADER);
+	const auto LoadQuadProgram = [&](CGLSLQuadProgram &Program, bool Textured, bool Grouped) {
+		CGLSL Vertex, Fragment;
+		if(Textured)
+			ShaderCompiler.AddDefine("TW_QUAD_TEXTURED", "");
+		if(Grouped)
+			ShaderCompiler.AddDefine("TW_QUAD_GROUPED", "");
+		else
+			ShaderCompiler.AddDefine("TW_MAX_QUADS", std::to_string(m_MaxQuadsAtOnce).c_str());
+		const bool Loaded = Vertex.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.vert", GL_VERTEX_SHADER) &&
+				    Fragment.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.frag", GL_FRAGMENT_SHADER);
 		ShaderCompiler.ClearDefines();
-
-		if(!LinkProgram(*m_pQuadProgram, VertexShader, FragmentShader))
-			return FailOpenGLInit(pCommand, pShaderInitError);
-
-		UseProgram(m_pQuadProgram);
-
-		m_pQuadProgram->m_LocPos = m_pQuadProgram->GetUniformLoc("gPos");
-		m_pQuadProgram->m_LocColors = m_pQuadProgram->GetUniformLoc("gVertColors");
-		m_pQuadProgram->m_LocRotations = m_pQuadProgram->GetUniformLoc("gRotations");
-		m_pQuadProgram->m_LocOffsets = m_pQuadProgram->GetUniformLoc("gOffsets");
-		m_pQuadProgram->m_LocQuadOffset = m_pQuadProgram->GetUniformLoc("gQuadOffset");
-		m_pQuadProgram->m_LocDither = m_pQuadProgram->GetUniformLoc("gDitherBand");
-	}
+		if(!Loaded || !LinkProgram(Program, Vertex, Fragment))
+			return false;
+		Program.m_LocPos = Program.GetUniformLoc("gPos");
+		Program.m_LocQuadData = Program.GetUniformLoc("gQuadData[0]");
+		if(!Grouped)
+			Program.m_LocQuadOffset = Program.GetUniformLoc("gQuadOffset");
+		if(Textured)
+			Program.m_LocTextureSampler = Program.GetUniformLoc("gTextureSampler");
+		else
+			Program.m_LocDither = Program.GetUniformLoc("gDitherBand");
+		return Program.m_LocPos >= 0 && Program.m_LocQuadData >= 0 && (Grouped || Program.m_LocQuadOffset >= 0) &&
+		       (Textured ? Program.m_LocTextureSampler : Program.m_LocDither) >= 0;
+	};
+	if(!LoadQuadProgram(*m_pQuadProgramGrouped, false, true) || !LoadQuadProgram(*m_pQuadProgramTexturedGrouped, true, true))
+		return FailOpenGLInit(pCommand, pShaderInitError);
+	// 有的移动驱动无法按报告的最大向量数链接动态索引数组。两套程序按同一可用批量提交。
+	while(!LoadQuadProgram(*m_pQuadProgram, false, false) || !LoadQuadProgram(*m_pQuadProgramTextured, true, false))
 	{
-		CGLSL VertexShader;
-		CGLSL FragmentShader;
-		ShaderCompiler.AddDefine("TW_QUAD_TEXTURED", "");
-		ShaderCompiler.AddDefine("TW_MAX_QUADS", std::to_string(m_MaxQuadsAtOnce).c_str());
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.frag", GL_FRAGMENT_SHADER);
-		ShaderCompiler.ClearDefines();
-
-		if(!LinkProgram(*m_pQuadProgramTextured, VertexShader, FragmentShader))
+		m_pQuadProgram->DeleteProgram();
+		m_pQuadProgramTextured->DeleteProgram();
+		if(m_MaxQuadsAtOnce == 1)
 			return FailOpenGLInit(pCommand, pShaderInitError);
-
-		UseProgram(m_pQuadProgramTextured);
-
-		m_pQuadProgramTextured->m_LocPos = m_pQuadProgramTextured->GetUniformLoc("gPos");
-		m_pQuadProgramTextured->m_LocTextureSampler = m_pQuadProgramTextured->GetUniformLoc("gTextureSampler");
-		m_pQuadProgramTextured->m_LocColors = m_pQuadProgramTextured->GetUniformLoc("gVertColors");
-		m_pQuadProgramTextured->m_LocRotations = m_pQuadProgramTextured->GetUniformLoc("gRotations");
-		m_pQuadProgramTextured->m_LocOffsets = m_pQuadProgramTextured->GetUniformLoc("gOffsets");
-		m_pQuadProgramTextured->m_LocQuadOffset = m_pQuadProgramTextured->GetUniformLoc("gQuadOffset");
+		m_MaxQuadsAtOnce /= 2;
 	}
-	{
-		CGLSL VertexShader;
-		CGLSL FragmentShader;
-		ShaderCompiler.AddDefine("TW_QUAD_GROUPED", "");
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.frag", GL_FRAGMENT_SHADER);
-		ShaderCompiler.ClearDefines();
 
-		if(!LinkProgram(*m_pQuadProgramGrouped, VertexShader, FragmentShader))
-			return FailOpenGLInit(pCommand, pShaderInitError);
-
-		UseProgram(m_pQuadProgramGrouped);
-
-		m_pQuadProgramGrouped->m_LocPos = m_pQuadProgramGrouped->GetUniformLoc("gPos");
-		m_pQuadProgramGrouped->m_LocColors = m_pQuadProgramGrouped->GetUniformLoc("gVertColors");
-		m_pQuadProgramGrouped->m_LocRotations = m_pQuadProgramGrouped->GetUniformLoc("gRotations");
-		m_pQuadProgramGrouped->m_LocOffsets = m_pQuadProgramGrouped->GetUniformLoc("gOffsets");
-		m_pQuadProgramGrouped->m_LocDither = m_pQuadProgramGrouped->GetUniformLoc("gDitherBand");
-	}
-	{
-		CGLSL VertexShader;
-		CGLSL FragmentShader;
-		ShaderCompiler.AddDefine("TW_QUAD_TEXTURED", "");
-		ShaderCompiler.AddDefine("TW_QUAD_GROUPED", "");
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.frag", GL_FRAGMENT_SHADER);
-		ShaderCompiler.ClearDefines();
-
-		if(!LinkProgram(*m_pQuadProgramTexturedGrouped, VertexShader, FragmentShader))
-			return FailOpenGLInit(pCommand, pShaderInitError);
-
-		UseProgram(m_pQuadProgramTexturedGrouped);
-
-		m_pQuadProgramTexturedGrouped->m_LocPos = m_pQuadProgramTexturedGrouped->GetUniformLoc("gPos");
-		m_pQuadProgramTexturedGrouped->m_LocTextureSampler = m_pQuadProgramTexturedGrouped->GetUniformLoc("gTextureSampler");
-		m_pQuadProgramTexturedGrouped->m_LocColors = m_pQuadProgramTexturedGrouped->GetUniformLoc("gVertColors");
-		m_pQuadProgramTexturedGrouped->m_LocRotations = m_pQuadProgramTexturedGrouped->GetUniformLoc("gRotations");
-		m_pQuadProgramTexturedGrouped->m_LocOffsets = m_pQuadProgramTexturedGrouped->GetUniformLoc("gOffsets");
-	}
 	{
 		CGLSL VertexShader;
 		CGLSL FragmentShader;
@@ -318,50 +444,63 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 
 		UseProgram(m_pTextProgram);
 
-		m_pTextProgram->m_LocPos = m_pTextProgram->GetUniformLoc("gPos");
-		m_pTextProgram->m_LocTextureSampler = -1;
-		m_pTextProgram->m_LocTextSampler = m_pTextProgram->GetUniformLoc("gTextSampler");
-		m_pTextProgram->m_LocTextOutlineSampler = m_pTextProgram->GetUniformLoc("gTextOutlineSampler");
-		m_pTextProgram->m_LocColor = m_pTextProgram->GetUniformLoc("gVertColor");
-		m_pTextProgram->m_LocOutlineColor = m_pTextProgram->GetUniformLoc("gVertOutlineColor");
-		m_pTextProgram->m_LocTextureSize = m_pTextProgram->GetUniformLoc("gTextureSize");
+		InitTextUniforms(*m_pTextProgram);
 	}
 	if(!InitPrimExProgram(m_pPrimitiveExProgram, &ShaderCompiler, pCommand->m_pStorage, false, false) ||
 		!InitPrimExProgram(m_pPrimitiveExProgramTextured, &ShaderCompiler, pCommand->m_pStorage, true, false) ||
 		!InitPrimExProgram(m_pPrimitiveExProgramRotationless, &ShaderCompiler, pCommand->m_pStorage, false, true) ||
 		!InitPrimExProgram(m_pPrimitiveExProgramTexturedRotationless, &ShaderCompiler, pCommand->m_pStorage, true, true))
 		return FailOpenGLInit(pCommand, pShaderInitError);
-	{
-		CGLSL PrimitiveVertexShader;
-		CGLSL PrimitiveFragmentShader;
-		PrimitiveVertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/spritemulti.vert", GL_VERTEX_SHADER);
-		PrimitiveFragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/spritemulti.frag", GL_FRAGMENT_SHADER);
-
-		if(!LinkProgram(*m_pSpriteProgramMultiple, PrimitiveVertexShader, PrimitiveFragmentShader))
-			return FailOpenGLInit(pCommand, pShaderInitError);
-
-		UseProgram(m_pSpriteProgramMultiple);
-
-		m_pSpriteProgramMultiple->m_LocPos = m_pSpriteProgramMultiple->GetUniformLoc("gPos");
-		m_pSpriteProgramMultiple->m_LocTextureSampler = m_pSpriteProgramMultiple->GetUniformLoc("gTextureSampler");
-		m_pSpriteProgramMultiple->m_LocRSP = m_pSpriteProgramMultiple->GetUniformLoc("gRSP[0]");
-		m_pSpriteProgramMultiple->m_LocCenter = m_pSpriteProgramMultiple->GetUniformLoc("gCenter");
-		m_pSpriteProgramMultiple->m_LocVertciesColor = m_pSpriteProgramMultiple->GetUniformLoc("gVerticesColor");
-
-		float aCenter[2] = {0.f, 0.f};
-		m_pSpriteProgramMultiple->SetUniformVec2(m_pSpriteProgramMultiple->m_LocCenter, 1, aCenter);
-	}
+	if(!InitInstancedPrograms(pCommand, ShaderCompiler, VertexUniformComponents))
+		return FailOpenGLInit(pCommand, pShaderInitError);
 	LoadQmPrograms(pCommand, ShaderCompiler, ShaderMajor, ShaderMinor, ShaderPatch);
 
+	// 旧 GL 与 GLES 仍从首实例零开始，各批独立上传。不新增着色器或强制扩展。
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(GLEW_ARB_base_instance) && defined(GLEW_VERSION_4_2) && defined(glDrawArraysInstancedBaseInstance)
+	m_BaseInstance = (GLEW_VERSION_4_2 || GLEW_ARB_base_instance) && glDrawArraysInstancedBaseInstance != nullptr;
+#endif
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(glDrawElementsBaseVertex)
+	m_BaseVertex = glDrawElementsBaseVertex != nullptr;
+#endif
 	m_LastStreamBuffer = 0;
+
+	if(m_ProceduralRingProgramValid || m_ProceduralEntityProgramValid)
+	{
+		// WebGL 也需要至少一个非实例属性。四个纹理坐标只创建一次，所有批次共用。
+		constexpr GLubyte aCorners[] = {0, 0, 1, 0, 1, 1, 0, 1};
+		glGenBuffers(1, &m_InstanceUvBuffer);
+		GLint UvBytes = 0;
+		if(m_InstanceUvBuffer)
+		{
+			glBindBuffer(GL_ARRAY_BUFFER, m_InstanceUvBuffer);
+			glBufferData(GL_ARRAY_BUFFER, sizeof(aCorners), aCorners, GL_STATIC_DRAW);
+			glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &UvBytes);
+		}
+		const auto PrepareArrays = [UvBytes](auto &aArrays) {
+			if(UvBytes != static_cast<GLint>(sizeof(aCorners)))
+				return false;
+			glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, aArrays);
+			return std::find(std::begin(aArrays), std::end(aArrays), 0) == std::end(aArrays);
+		};
+		m_ProceduralRingProgramValid = m_ProceduralRingProgramValid && PrepareArrays(m_aRingVertexArrays);
+		m_ProceduralEntityProgramValid = m_ProceduralEntityProgramValid && PrepareArrays(m_aEntityVertexArrays);
+	}
 
 	glGenBuffers(MAX_STREAM_BUFFER_COUNT, m_aPrimitiveDrawBufferId);
 	glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, m_aPrimitiveDrawVertexId);
+	glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, m_aSolidVertexArrays);
+#if !defined(CONF_PLATFORM_EMSCRIPTEN) && defined(GL_TEXTURE_SWIZZLE_A)
+	const auto &Caps = *pCommand->m_pCapabilities;
+	pCommand->m_pCapabilities->m_MaskTextures = Caps.m_ContextMajor > 3 || (Caps.m_ContextMajor == 3 && (m_IsOpenGLES || Caps.m_ContextMinor >= 3));
+#endif
+	pCommand->m_pCapabilities->m_SolidStream = std::find(std::begin(m_aSolidVertexArrays), std::end(m_aSolidVertexArrays), 0) == std::end(m_aSolidVertexArrays);
 	glGenBuffers(1, &m_PrimitiveDrawBufferIdTex3D);
 	glGenVertexArrays(1, &m_PrimitiveDrawVertexIdTex3D);
+	// 只依赖 gl_VertexID 的绘制共用无顶点属性的 VAO，避免占用流式缓冲区。
+	glGenVertexArrays(1, &m_QuadVertexArray);
 	if(std::find(std::begin(m_aPrimitiveDrawBufferId), std::end(m_aPrimitiveDrawBufferId), 0) != std::end(m_aPrimitiveDrawBufferId) ||
 		std::find(std::begin(m_aPrimitiveDrawVertexId), std::end(m_aPrimitiveDrawVertexId), 0) != std::end(m_aPrimitiveDrawVertexId) ||
-		m_PrimitiveDrawBufferIdTex3D == 0 || m_PrimitiveDrawVertexIdTex3D == 0)
+		m_PrimitiveDrawBufferIdTex3D == 0 || m_PrimitiveDrawVertexIdTex3D == 0 || m_QuadVertexArray == 0)
 		return FailOpenGLInit(pCommand, "Could not create OpenGL stream buffers.");
 
 	for(int i = 0; i < MAX_STREAM_BUFFER_COUNT; ++i)
@@ -377,7 +516,47 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(CCommandBuffer::SVertex), (void *)(sizeof(float) * 4));
 
 		m_aLastIndexBufferBound[i] = 0;
+
+		if(pCommand->m_pCapabilities->m_SolidStream)
+		{
+			glBindVertexArray(m_aSolidVertexArrays[i]);
+			glEnableVertexAttribArray(0);
+			glEnableVertexAttribArray(2);
+			glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(GL_SSolidVertex), nullptr);
+			glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GL_SSolidVertex), reinterpret_cast<void *>(offsetof(GL_SSolidVertex, m_Color)));
+		}
+		if(m_ProceduralEntityProgramValid)
+			SetupEntityArray(m_aEntityVertexArrays[i], m_aPrimitiveDrawBufferId[i]);
+		if(m_ProceduralRingProgramValid)
+		{
+			using T = CGLSLProceduralRingProgram;
+			using SInstance = CCommandBuffer::SCommand_RenderProceduralRing::SInstance;
+			BindInstanceArray(m_aRingVertexArrays[i], m_aPrimitiveDrawBufferId[i], T::ATTR_COLOR);
+			glVertexAttribPointer(T::ATTR_POS_01, 4, GL_FLOAT, GL_FALSE, sizeof(SInstance), nullptr);
+			glVertexAttribPointer(T::ATTR_POS_23, 4, GL_FLOAT, GL_FALSE, sizeof(SInstance), reinterpret_cast<void *>(offsetof(SInstance, m_Pos23)));
+			glVertexAttribPointer(T::ATTR_RING, 4, GL_FLOAT, GL_FALSE, sizeof(SInstance), reinterpret_cast<void *>(offsetof(SInstance, m_Ring)));
+			glVertexAttribPointer(T::ATTR_COLOR, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SInstance), reinterpret_cast<void *>(offsetof(SInstance, m_Color)));
+		}
+		if(m_pTextStreamProgram)
+		{
+			// 文字和色块共用流式 VBO，各自绑定独立视图。颜色沿用普通文字的无符号字节归一化，四角独立插值。
+			using SGlyph = CCommandBuffer::SCommand_RenderText::SGlyph;
+			static_assert(sizeof(SGlyph) == 48);
+			glBindVertexArray(m_aTextStreamVertexArrays[i]);
+			for(unsigned Attribute = 0; Attribute < 6; ++Attribute)
+			{
+				glEnableVertexAttribArray(Attribute);
+				glVertexAttribDivisor(Attribute, 1);
+			}
+			glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(SGlyph), nullptr);
+			glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(SGlyph), reinterpret_cast<void *>(offsetof(SGlyph, m_Uv)));
+			for(unsigned Corner = 0; Corner < 4; ++Corner)
+				glVertexAttribPointer(2 + Corner, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SGlyph), reinterpret_cast<void *>(offsetof(SGlyph, m_aColors) + Corner * sizeof(uint32_t)));
+		}
 	}
+	pCommand->m_pCapabilities->m_TextStream = m_pTextStreamProgram != nullptr;
+	pCommand->m_pCapabilities->m_ProceduralRing.store(m_ProceduralRingProgramValid, std::memory_order_release);
+	pCommand->m_pCapabilities->m_ProceduralEntityBatch.store(m_ProceduralEntityProgramValid, std::memory_order_release);
 
 	glBindBuffer(GL_ARRAY_BUFFER, m_PrimitiveDrawBufferIdTex3D);
 	glBindVertexArray(m_PrimitiveDrawVertexIdTex3D);
@@ -395,18 +574,9 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		return FailOpenGLInit(pCommand, "Could not create the OpenGL quad index buffer.");
 	glBindBuffer(BUFFER_INIT_INDEX_TARGET, m_QuadDrawIndexBufferId);
 
-	unsigned int aIndices[CCommandBuffer::MAX_VERTICES / 4 * 6];
-	int Primq = 0;
-	for(int i = 0; i < CCommandBuffer::MAX_VERTICES / 4 * 6; i += 6)
-	{
-		aIndices[i] = Primq;
-		aIndices[i + 1] = Primq + 1;
-		aIndices[i + 2] = Primq + 2;
-		aIndices[i + 3] = Primq;
-		aIndices[i + 4] = Primq + 2;
-		aIndices[i + 5] = Primq + 3;
-		Primq += 4;
-	}
+	uint32_t aIndices[CCommandBuffer::MAX_VERTICES / 4 * 6];
+	if(!FillGraphicsQuadIndices(aIndices))
+		return FailOpenGLInit(pCommand, "Invalid initial OpenGL quad index count.");
 	glBufferData(BUFFER_INIT_INDEX_TARGET, sizeof(aIndices), aIndices, GL_STATIC_DRAW);
 	GLint InitialIndexBytes = 0;
 	glGetBufferParameteriv(BUFFER_INIT_INDEX_TARGET, GL_BUFFER_SIZE, &InitialIndexBytes);
@@ -415,6 +585,30 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 
 	m_CurrentIndicesInBuffer = CCommandBuffer::MAX_VERTICES / 4 * 6;
 
+	if(m_MaterialGrid.m_pProgram || m_pTextGridProgram)
+	{
+		glGenBuffers(1, &m_MaterialIndexBuffer);
+		GLint Bytes = 0;
+		if(m_MaterialIndexBuffer)
+		{
+			const auto &Grid = SDeviceMaterialIndices::Shared();
+			glBindVertexArray(m_QuadVertexArray);
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_MaterialIndexBuffer);
+			glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(Grid), &Grid, GL_STATIC_DRAW);
+			glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE, &Bytes);
+			glBindVertexArray(0);
+		}
+		if(Bytes != static_cast<GLint>(sizeof(SDeviceMaterialIndices)))
+		{
+			// 仅撤销网格能力。前端仍可按原有密度展开顶点，普通精灵继续实例化。
+			glDeleteBuffers(1, &m_MaterialIndexBuffer);
+			m_MaterialIndexBuffer = 0;
+			pCommand->m_pCapabilities->m_MaterialGridVectors = 0;
+			pCommand->m_pCapabilities->m_MaterialTextureSlots = 1;
+		}
+	}
+	if(m_MaterialIndexBuffer)
+		pCommand->m_pCapabilities->m_TextGridVectors = m_TextGridVectors;
 	m_vTextures.resize(CCommandBuffer::MAX_TEXTURES);
 
 	m_ClearColor.r = m_ClearColor.g = m_ClearColor.b = -1.f;
@@ -426,6 +620,15 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 {
 	if(m_pBackendCapabilities != nullptr)
 	{
+		m_pBackendCapabilities->m_SpriteTextureSlots = 0;
+		m_pBackendCapabilities->m_MaterialGridVectors = 0;
+		m_pBackendCapabilities->m_MaterialTextureSlots = 1;
+		m_pBackendCapabilities->m_TextOutlines = false;
+		m_pBackendCapabilities->m_SolidStream = false;
+		m_pBackendCapabilities->m_MaskTextures = false;
+		m_pBackendCapabilities->m_TextStream = false;
+		m_pBackendCapabilities->m_TextGridVectors = 0;
+		m_pBackendCapabilities->m_ColoredSprites = false;
 		m_pBackendCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
 		m_pBackendCapabilities->m_ProceduralEntityBatch.store(false, std::memory_order_release);
 		m_pBackendCapabilities->m_Render3D.store(false, std::memory_order_release);
@@ -453,19 +656,76 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 	delete std::exchange(m_pPrimitive3DProgram, nullptr);
 	delete std::exchange(m_pPrimitive3DProgramTextured, nullptr);
 	delete std::exchange(m_pTextProgram, nullptr);
+	delete std::exchange(m_pTextStreamProgram, nullptr);
+	delete std::exchange(m_pTextGridProgram, nullptr);
+	m_LocTextGrid = -1;
+	m_TextGridVectors = 0;
+	delete std::exchange(m_pTextOutlineProgram, nullptr);
+	m_LocTextOutlines = -1;
+	m_LocGroupedOutlines = -1;
+	m_LastGroupedOutlines = false;
 	delete std::exchange(m_pPrimitiveExProgram, nullptr);
 	delete std::exchange(m_pPrimitiveExProgramTextured, nullptr);
 	delete std::exchange(m_pPrimitiveExProgramRotationless, nullptr);
 	delete std::exchange(m_pPrimitiveExProgramTexturedRotationless, nullptr);
 	delete std::exchange(m_pSpriteProgramMultiple, nullptr);
+	delete std::exchange(m_pColoredSpriteProgram, nullptr);
+	delete m_SpriteLayers.m_pProgram;
+	m_SpriteLayers = {};
+	delete m_MaterialGrid.m_pProgram;
+	m_MaterialGrid = {};
 	FreeQmPrograms();
 
 	for(int i = 0; i < MAX_STREAM_BUFFER_COUNT; ++i)
 	{
+		if(m_aSolidVertexArrays[i] != 0)
+		{
+			glDeleteVertexArrays(1, &m_aSolidVertexArrays[i]);
+			m_aSolidVertexArrays[i] = 0;
+		}
+		if(m_aEntityVertexArrays[i] != 0)
+		{
+			glDeleteVertexArrays(1, &m_aEntityVertexArrays[i]);
+			m_aEntityVertexArrays[i] = 0;
+		}
+		if(m_aRingVertexArrays[i] != 0)
+		{
+			glDeleteVertexArrays(1, &m_aRingVertexArrays[i]);
+			m_aRingVertexArrays[i] = 0;
+		}
+		if(m_aTextStreamVertexArrays[i] != 0)
+		{
+			glDeleteVertexArrays(1, &m_aTextStreamVertexArrays[i]);
+			m_aTextStreamVertexArrays[i] = 0;
+		}
 		if(m_aPrimitiveDrawVertexId[i] != 0)
 			glDeleteVertexArrays(1, &m_aPrimitiveDrawVertexId[i]);
 		if(m_aPrimitiveDrawBufferId[i] != 0)
 			glDeleteBuffers(1, &m_aPrimitiveDrawBufferId[i]);
+	}
+	for(auto &Entry : m_aEntityBuffers)
+	{
+		if(Entry.m_Array)
+			glDeleteVertexArrays(1, &Entry.m_Array);
+		if(Entry.m_Buffer)
+			glDeleteBuffers(1, &Entry.m_Buffer);
+		Entry = {};
+	}
+	m_NextEntityBuffer = 0;
+	if(m_InstanceUvBuffer)
+	{
+		glDeleteBuffers(1, &m_InstanceUvBuffer);
+		m_InstanceUvBuffer = 0;
+	}
+	if(m_MaterialIndexBuffer)
+	{
+		glDeleteBuffers(1, &m_MaterialIndexBuffer);
+		m_MaterialIndexBuffer = 0;
+	}
+	if(m_QuadVertexArray != 0)
+	{
+		glDeleteVertexArrays(1, &m_QuadVertexArray);
+		m_QuadVertexArray = 0;
 	}
 	if(m_PrimitiveDrawVertexIdTex3D != 0)
 		glDeleteVertexArrays(1, &m_PrimitiveDrawVertexIdTex3D);
@@ -487,9 +747,9 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 	m_vBufferContainers.clear();
 }
 
-void CCommandProcessorFragment_OpenGL3_3::TextureUpdate(int Slot, int X, int Y, int Width, int Height, int GLFormat, CGraphicsUploadData<uint8_t> pTexData)
+void CCommandProcessorFragment_OpenGL3_3::UpdateBoundTexture(int Slot, int X, int Y, int Width, int Height, int GLFormat, const uint8_t *pPixels)
 {
-	glBindTexture(GL_TEXTURE_2D, m_vTextures[Slot].m_Tex);
+	CGraphicsUploadData<uint8_t> pResized;
 
 	if(m_vTextures[Slot].m_RescaleCount > 0)
 	{
@@ -504,20 +764,13 @@ void CCommandProcessorFragment_OpenGL3_3::TextureUpdate(int Slot, int X, int Y, 
 			Y /= 2;
 		}
 
-		pTexData.reset(ResizeImage(pTexData.get(), OldWidth, OldHeight, Width, Height, GLFormatToPixelSize(GLFormat)));
-		if(pTexData == nullptr)
+		pResized.reset(ResizeImage(pPixels, OldWidth, OldHeight, Width, Height, GLFormatToPixelSize(GLFormat)));
+		if(pResized == nullptr)
 			return;
+		pPixels = pResized.get();
 	}
 
-	glTexSubImage2D(GL_TEXTURE_2D, 0, X, Y, Width, Height, GLFormat, GL_UNSIGNED_BYTE, pTexData.get());
-}
-
-void CCommandProcessorFragment_OpenGL3_3::Cmd_Texture_Destroy(const CCommandBuffer::SCommand_Texture_Destroy *pCommand)
-{
-	int Slot = 0;
-	glBindTexture(GL_TEXTURE_2D, 0);
-	glBindSampler(Slot, 0);
-	DestroyTexture(pCommand->m_Slot);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, X, Y, Width, Height, GLFormat, GL_UNSIGNED_BYTE, pPixels);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int Height, int GLFormat, int GLStoreFormat, int Flags, CGraphicsUploadData<uint8_t> pTexData)
@@ -527,7 +780,9 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 
 	// resample if needed
 	int RescaleCount = 0;
-	if(GLFormat == GL_RGBA)
+	const bool Mask = (Flags & (TextureFlag::ALPHA_MASK | TextureFlag::GRAY_ALPHA_MASK)) != 0;
+	const size_t PixelSize = GLFormat == GL_RG ? 2 : GLFormatToPixelSize(GLFormat);
+	if(GLFormat == GL_RGBA || Mask)
 	{
 		if(Width > m_MaxTexSize || Height > m_MaxTexSize)
 		{
@@ -540,7 +795,7 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 				++RescaleCount;
 			} while(Width > m_MaxTexSize || Height > m_MaxTexSize);
 
-			pTexData.reset(ResizeImage(pTexData.get(), OldWidth, OldHeight, Width, Height, GLFormatToPixelSize(GLFormat)));
+			pTexData.reset(ResizeImage(pTexData.get(), OldWidth, OldHeight, Width, Height, PixelSize));
 			if(pTexData == nullptr)
 				return;
 		}
@@ -551,17 +806,22 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 
 	if(GLStoreFormat == GL_RED)
 		GLStoreFormat = GL_R8;
-	const size_t PixelSize = GLFormatToPixelSize(GLFormat);
-
-	int SamplerSlot = 0;
 
 	if((Flags & TextureFlag::NO_2D_TEXTURE) == 0)
 	{
 		glGenTextures(1, &m_vTextures[Slot].m_Tex);
-		glBindTexture(GL_TEXTURE_2D, m_vTextures[Slot].m_Tex);
-
 		glGenSamplers(1, &m_vTextures[Slot].m_Sampler);
-		glBindSampler(SamplerSlot, m_vTextures[Slot].m_Sampler);
+		BindSampledTexture(0, GL_TEXTURE_2D, m_vTextures[Slot].m_Tex, m_vTextures[Slot].m_Sampler);
+#if !defined(CONF_PLATFORM_EMSCRIPTEN) && defined(GL_TEXTURE_SWIZZLE_A)
+		if(Mask)
+		{
+			const GLint Gray = GLFormat == GL_RG ? GL_RED : GL_ONE;
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, Gray);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, Gray);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, Gray);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GLFormat == GL_RG ? GL_GREEN : GL_RED);
+		}
+#endif
 	}
 
 	if(Flags & TextureFlag::NO_MIPMAPS)
@@ -604,10 +864,8 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 		if((Flags & TextureFlag::TO_2D_ARRAY_TEXTURE) != 0)
 		{
 			glGenTextures(1, &m_vTextures[Slot].m_Tex2DArray);
-			glBindTexture(GL_TEXTURE_2D_ARRAY, m_vTextures[Slot].m_Tex2DArray);
-
 			glGenSamplers(1, &m_vTextures[Slot].m_Sampler2DArray);
-			glBindSampler(SamplerSlot, m_vTextures[Slot].m_Sampler2DArray);
+			BindSampledTexture(0, GL_TEXTURE_2D_ARRAY, m_vTextures[Slot].m_Tex2DArray, m_vTextures[Slot].m_Sampler2DArray);
 			glSamplerParameteri(m_vTextures[Slot].m_Sampler2DArray, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 			glSamplerParameteri(m_vTextures[Slot].m_Sampler2DArray, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 			glSamplerParameteri(m_vTextures[Slot].m_Sampler2DArray, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -626,7 +884,7 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 			{
 				int NewWidth = std::max<int>(HighestBit(ConvertWidth), 16);
 				int NewHeight = std::max<int>(HighestBit(ConvertHeight), 16);
-				CGraphicsUploadData<uint8_t> pNewTexData(ResizeImage(pTexData.get(), ConvertWidth, ConvertHeight, NewWidth, NewHeight, GLFormatToPixelSize(GLFormat)));
+				CGraphicsUploadData<uint8_t> pNewTexData(ResizeImage(pTexData.get(), ConvertWidth, ConvertHeight, NewWidth, NewHeight, PixelSize));
 				log_debug("gfx/opengl", "3D/2D array texture was resized. Slot=%d Size=(%d, %d) Resized=(%d, %d)", Slot, ConvertWidth, ConvertHeight, NewWidth, NewHeight);
 
 				ConvertWidth = NewWidth;
@@ -675,17 +933,29 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 void CCommandProcessorFragment_OpenGL3_3::Cmd_Texture_Create(const CCommandBuffer::SCommand_Texture_Create *pCommand)
 {
 	auto Release = TakeGraphicsUploadRelease(pCommand->m_Release);
-	TextureCreate(pCommand->m_Slot, pCommand->m_Width, pCommand->m_Height, GL_RGBA, GL_RGBA, pCommand->m_Flags, TakeGraphicsUpload(pCommand->m_pData));
+	const int Flags = pCommand->m_Flags;
+	const int Format = Flags & TextureFlag::ALPHA_MASK ? GL_RED : Flags & TextureFlag::GRAY_ALPHA_MASK ? GL_RG : GL_RGBA;
+	TextureCreate(pCommand->m_Slot, pCommand->m_Width, pCommand->m_Height, Format, Format == GL_RG ? GL_RG8 : Format, Flags, TakeGraphicsUpload(pCommand->m_pData));
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand)
 {
-	TextureUpdate(pCommand->m_Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RGBA, TakeGraphicsUpload(pCommand->m_pData));
+	const int Slot = pCommand->m_Slot;
+	BindSampledTexture(0, GL_TEXTURE_2D, m_vTextures[Slot].m_Tex, m_vTextures[Slot].m_Sampler);
+	pCommand->ConsumePixels([&](const uint8_t *pPixels) {
+		UpdateBoundTexture(Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RGBA, pPixels);
+	});
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_TextTexture_Update(const CCommandBuffer::SCommand_TextTexture_Update *pCommand)
 {
-	TextureUpdate(pCommand->m_Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RED, TakeGraphicsUpload(pCommand->m_pData));
+	auto pData = TakeGraphicsUpload(pCommand->m_pData);
+	const int Slot = pCommand->m_Slot;
+	BindSampledTexture(0, GL_TEXTURE_2D, m_vTextures[Slot].m_Tex, m_vTextures[Slot].m_Sampler);
+	pCommand->View(pData.get()).Visit([&](const auto &Region, const uint8_t *pPixels) {
+		UpdateBoundTexture(Slot, Region.m_X, Region.m_Y, Region.m_Width, Region.m_Height, GL_RED, pPixels);
+		return true;
+	});
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_TextTextures_Destroy(const CCommandBuffer::SCommand_TextTextures_Destroy *pCommand)
@@ -710,54 +980,181 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Clear(const CCommandBuffer::SComma
 	{
 		glDisable(GL_SCISSOR_TEST);
 	}
-	if(m_HasDisplayCutout)
+	// 窗口的显示缺口与视口偏移不适用于独立附件。
+	const bool ClearCutout = m_HasDisplayCutout && !m_RenderTargetActive;
+	if(ClearCutout)
 	{
 		glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 		m_ClearColor.r = m_ClearColor.g = m_ClearColor.b = 0.0f;
 		glClear(GL_COLOR_BUFFER_BIT);
-		glScissor(m_ViewportX, m_ViewportY, m_CanvasWidth, m_CanvasHeight);
+		SetScissor(m_ViewportX, m_ViewportY, m_CanvasWidth, m_CanvasHeight);
 		glEnable(GL_SCISSOR_TEST);
 	}
-	if(pCommand->m_Color.r != m_ClearColor.r || pCommand->m_Color.g != m_ClearColor.g || pCommand->m_Color.b != m_ClearColor.b)
+	// Begin/End 会替换、恢复驱动清屏色。离屏内显式清屏不能命中或更新窗口缓存。
+	if(m_RenderTargetActive || pCommand->m_Color.r != m_ClearColor.r || pCommand->m_Color.g != m_ClearColor.g || pCommand->m_Color.b != m_ClearColor.b)
 	{
 		glClearColor(pCommand->m_Color.r, pCommand->m_Color.g, pCommand->m_Color.b, 0.0f);
-		m_ClearColor = pCommand->m_Color;
+		if(!m_RenderTargetActive)
+			m_ClearColor = pCommand->m_Color;
 	}
 	glClear(GL_COLOR_BUFFER_BIT);
 	if(ClipWasEnabled)
 	{
 		glEnable(GL_SCISSOR_TEST);
 	}
-	else if(m_HasDisplayCutout)
+	else if(ClearCutout)
 	{
 		glDisable(GL_SCISSOR_TEST);
 	}
 }
 
-void CCommandProcessorFragment_OpenGL3_3::UploadStreamBufferData(EPrimitiveType PrimitiveType, const void *pVertices, size_t VertSize, unsigned int PrimitiveCount, bool AsTex3D)
+void CCommandProcessorFragment_OpenGL3_3::BindInstanceArray(TWGLuint Array, TWGLuint Buffer, int LastAttribute)
 {
-	int Count = 0;
-	switch(PrimitiveType)
+	static_assert(CGLSLProceduralRingProgram::ATTR_UV == 0 && CGLSLProceduralEntityProgram::ATTR_UV == 0);
+	glBindVertexArray(Array);
+	glBindBuffer(GL_ARRAY_BUFFER, m_InstanceUvBuffer);
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(0, 2, GL_UNSIGNED_BYTE, GL_FALSE, 2, nullptr);
+	glBindBuffer(GL_ARRAY_BUFFER, Buffer);
+	for(int Attribute = 1; Attribute <= LastAttribute; ++Attribute)
 	{
-	case EPrimitiveType::LINES:
-		Count = PrimitiveCount * 2;
-		break;
-	case EPrimitiveType::TRIANGLES:
-		Count = PrimitiveCount * 3;
-		break;
-	case EPrimitiveType::QUADS:
-		Count = PrimitiveCount * 4;
-		break;
-	default:
+		glEnableVertexAttribArray(Attribute);
+		glVertexAttribDivisor(Attribute, 1);
+	}
+}
+
+void CCommandProcessorFragment_OpenGL3_3::SetupEntityArray(TWGLuint Array, TWGLuint Buffer)
+{
+	using T = CGLSLProceduralEntityProgram;
+	using SInstance = CCommandBuffer::SCommand_RenderProceduralEntityBatch::SInstance;
+	BindInstanceArray(Array, Buffer, T::ATTR_MATERIAL);
+	glVertexAttribPointer(T::ATTR_BOUNDS, 4, GL_FLOAT, GL_FALSE, sizeof(SInstance), nullptr);
+	glVertexAttribPointer(T::ATTR_MATERIAL, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SInstance), reinterpret_cast<void *>(offsetof(SInstance, m_Material)));
+}
+
+bool CCommandProcessorFragment_OpenGL3_3::BindEntitySurface(const CGraphicsStreamRun::SDraw &Draw)
+{
+	for(const auto &Entry : m_aEntityBuffers)
+	{
+		if(Entry.m_Key != Draw.m_CacheKey)
+			continue;
+		glBindVertexArray(Entry.m_Array);
+		return true;
+	}
+
+	// 先建立新缓冲再替换旧对象。分配失败仍走即时上传，旧数据不会被误当成新视图。
+	auto &Entry = m_aEntityBuffers[m_NextEntityBuffer];
+	if(!Entry.m_Array)
+		glGenVertexArrays(1, &Entry.m_Array);
+	if(!Entry.m_Array)
+		return false;
+	TWGLuint Buffer = 0;
+	glGenBuffers(1, &Buffer);
+	if(!Buffer)
+		return false;
+	glBindBuffer(GL_ARRAY_BUFFER, Buffer);
+	glBufferData(GL_ARRAY_BUFFER, Draw.m_UploadBytes, Draw.m_pVertices, GL_STATIC_DRAW);
+	GLint Size = 0;
+	glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &Size);
+	if(Size != static_cast<GLint>(Draw.m_UploadBytes))
+	{
+		glDeleteBuffers(1, &Buffer);
+		return false;
+	}
+	SetupEntityArray(Entry.m_Array, Buffer);
+	if(Entry.m_Buffer)
+		glDeleteBuffers(1, &Entry.m_Buffer);
+	Entry.m_Buffer = Buffer;
+	Entry.m_Key = Draw.m_CacheKey;
+	m_NextEntityBuffer = (m_NextEntityBuffer + 1) % m_aEntityBuffers.size();
+	return true;
+}
+
+void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SCommand &Command)
+{
+	DrawStream(Command, m_BaseInstance ? m_StreamRun.Take<true>(Command) : m_StreamRun.Take(Command));
+}
+
+void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SCommand &Command, const CGraphicsStreamRun::SDraw &Draw)
+{
+	if(!Draw.m_Count)
 		return;
-	};
 
-	if(AsTex3D)
-		glBindBuffer(GL_ARRAY_BUFFER, m_PrimitiveDrawBufferIdTex3D);
+	if(Draw.m_CacheKey && BindEntitySurface(Draw))
+	{
+		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, Draw.m_Count);
+		return;
+	}
+
+	const bool Tex3D = Draw.m_Layout == CGraphicsStreamRun::ELayout::TEX3D;
+	const bool Solid = Draw.m_Layout == CGraphicsStreamRun::ELayout::SOLID;
+	if(Draw.m_UploadBytes)
+	{
+		if(!Tex3D)
+		{
+			m_CurrentStreamBuffer = m_LastStreamBuffer;
+			m_LastStreamBuffer = (m_LastStreamBuffer + 1) % MAX_STREAM_BUFFER_COUNT;
+		}
+		glBindBuffer(GL_ARRAY_BUFFER, Tex3D ? m_PrimitiveDrawBufferIdTex3D : m_aPrimitiveDrawBufferId[m_CurrentStreamBuffer]);
+		glBufferData(GL_ARRAY_BUFFER, Draw.m_UploadBytes, Draw.m_pVertices, GL_STREAM_DRAW);
+	}
+
+	const int Slot = m_CurrentStreamBuffer;
+	if(Draw.Instanced())
+	{
+		const auto Array = Draw.m_Layout == CGraphicsStreamRun::ELayout::GLYPH ? m_aTextStreamVertexArrays[Slot] :
+				   Draw.m_Layout == CGraphicsStreamRun::ELayout::RING ? m_aRingVertexArrays[Slot] : m_aEntityVertexArrays[Slot];
+		glBindVertexArray(Array);
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(GLEW_ARB_base_instance) && defined(GLEW_VERSION_4_2) && defined(glDrawArraysInstancedBaseInstance)
+		if(Draw.m_First)
+		{
+			glDrawArraysInstancedBaseInstance(GL_TRIANGLE_FAN, 0, 4, Draw.m_Count, Draw.m_First);
+			return;
+		}
+#endif
+		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, Draw.m_Count);
+		return;
+	}
+	glBindVertexArray(Tex3D ? m_PrimitiveDrawVertexIdTex3D : Solid ? m_aSolidVertexArrays[Slot] : m_aPrimitiveDrawVertexId[Slot]);
+	if(Draw.m_Layout == CGraphicsStreamRun::ELayout::SURFACE)
+	{
+		const auto &Surface = static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw &>(Command);
+		if(m_aLastIndexBufferBound[Slot] != m_MaterialIndexBuffer)
+		{
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_MaterialIndexBuffer);
+			m_aLastIndexBufferBound[Slot] = m_MaterialIndexBuffer;
+		}
+		const uintptr_t Offset = SDeviceMaterialIndices::SurfaceFirst(Surface.m_Pattern) * sizeof(uint16_t);
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(glDrawElementsBaseVertex)
+		if(Draw.m_First)
+		{
+			glDrawElementsBaseVertex(GL_TRIANGLES, Surface.m_PrimCount * 6, GL_UNSIGNED_SHORT, reinterpret_cast<void *>(Offset), Draw.m_First);
+			return;
+		}
+#endif
+		glDrawElements(GL_TRIANGLES, Surface.m_PrimCount * 6, GL_UNSIGNED_SHORT, reinterpret_cast<const void *>(Offset));
+	}
+	else if(Draw.m_Primitive == EPrimitiveType::QUADS)
+	{
+		// 对齐时继续直接定位四边形索引。非对齐起点只能来自支持基顶点的连续区。
+		if(Tex3D || Solid)
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
+		else if(m_aLastIndexBufferBound[Slot] != m_QuadDrawIndexBufferId)
+		{
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
+			m_aLastIndexBufferBound[Slot] = m_QuadDrawIndexBufferId;
+		}
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(glDrawElementsBaseVertex)
+		if(Draw.m_First % 4)
+		{
+			glDrawElementsBaseVertex(GL_TRIANGLES, Draw.m_Count / 4 * 6, GL_UNSIGNED_INT, nullptr, Draw.m_First);
+			return;
+		}
+#endif
+		glDrawElements(GL_TRIANGLES, Draw.m_Count / 4 * 6, GL_UNSIGNED_INT, GraphicsQuadIndexOffset(Draw.m_First / 4));
+	}
 	else
-		glBindBuffer(GL_ARRAY_BUFFER, m_aPrimitiveDrawBufferId[m_LastStreamBuffer]);
-
-	glBufferData(GL_ARRAY_BUFFER, VertSize * Count, pVertices, GL_STREAM_DRAW);
+		glDrawArrays(Draw.m_Primitive == EPrimitiveType::LINES ? GL_LINES : GL_TRIANGLES, Draw.m_First, Draw.m_Count);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_Render(const CCommandBuffer::SCommand_Render *pCommand)
@@ -770,32 +1167,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Render(const CCommandBuffer::SComm
 	if(pProgram == m_pPrimitiveProgramTextured && m_pPrimitiveProgramTextured->m_LocDither >= 0)
 		m_pPrimitiveProgramTextured->SetUniform(m_pPrimitiveProgramTextured->m_LocDither, 0.0f);
 
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-
-	switch(pCommand->m_PrimType)
-	{
-	// We don't support GL_QUADS due to core profile
-	case EPrimitiveType::LINES:
-		glDrawArrays(GL_LINES, 0, pCommand->m_PrimCount * 2);
-		break;
-	case EPrimitiveType::TRIANGLES:
-		glDrawArrays(GL_TRIANGLES, 0, pCommand->m_PrimCount * 3);
-		break;
-	case EPrimitiveType::QUADS:
-		if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-		{
-			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-			m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-		}
-		glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-		break;
-	default:
-		dbg_assert_failed("Invalid primitive type: %d", (int)pCommand->m_PrimType);
-	};
-
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTex3D(const CCommandBuffer::SCommand_RenderTex3D *pCommand)
@@ -806,23 +1178,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTex3D(const CCommandBuffer::
 	UseProgram(pProg);
 	SetState(pCommand->m_State, pProg, true);
 
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertexTex3DStream), pCommand->m_PrimCount, true);
-
-	glBindVertexArray(m_PrimitiveDrawVertexIdTex3D);
-
-	switch(pCommand->m_PrimType)
-	{
-	// We don't support GL_QUADS due to core profile
-	case EPrimitiveType::LINES:
-		glDrawArrays(GL_LINES, 0, pCommand->m_PrimCount * 2);
-		break;
-	case EPrimitiveType::QUADS:
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-		break;
-	default:
-		dbg_assert_failed("Invalid primitive type: %d", (int)pCommand->m_PrimType);
-	};
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::DestroyBufferContainer(int Index, bool DeleteBOs)
@@ -849,25 +1205,20 @@ void CCommandProcessorFragment_OpenGL3_3::AppendIndices(unsigned int NewIndicesC
 {
 	if(NewIndicesCount <= m_CurrentIndicesInBuffer)
 		return;
-	const uint64_t NewSize = static_cast<uint64_t>(NewIndicesCount) * sizeof(unsigned int);
-	if(NewIndicesCount % 6 != 0 || NewSize > static_cast<uint64_t>(std::numeric_limits<GLsizeiptr>::max()))
+	const uint64_t NewSize = static_cast<uint64_t>(NewIndicesCount) * sizeof(uint32_t);
+	if(!GraphicsQuadIndexRangeValid(NewIndicesCount) || NewSize > static_cast<uint64_t>(std::numeric_limits<GLsizeiptr>::max()))
 	{
 		m_Error.m_ErrorType = GFX_ERROR_TYPE_RENDER_CMD_FAILED;
 		log_error("gfx/opengl", "Invalid OpenGL quad index count: %u.", NewIndicesCount);
 		return;
 	}
 	const unsigned int AddCount = NewIndicesCount - m_CurrentIndicesInBuffer;
-	const std::unique_ptr<unsigned int[]> pIndices(new unsigned int[AddCount]);
-	int Primq = (m_CurrentIndicesInBuffer / 6) * 4;
-	for(unsigned int i = 0; i < AddCount; i += 6)
+	const std::unique_ptr<uint32_t[]> pIndices(new(std::nothrow) uint32_t[AddCount]);
+	if(!pIndices || !FillGraphicsQuadIndices({pIndices.get(), AddCount}, m_CurrentIndicesInBuffer / 6))
 	{
-		pIndices[i] = Primq;
-		pIndices[i + 1] = Primq + 1;
-		pIndices[i + 2] = Primq + 2;
-		pIndices[i + 3] = Primq;
-		pIndices[i + 4] = Primq + 2;
-		pIndices[i + 5] = Primq + 3;
-		Primq += 4;
+		m_Error.m_ErrorType = GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER;
+		log_error("gfx/opengl", "Could not prepare OpenGL quad indices.");
+		return;
 	}
 
 	GLuint NewIndexBufferId = 0;
@@ -881,7 +1232,7 @@ void CCommandProcessorFragment_OpenGL3_3::AppendIndices(unsigned int NewIndicesC
 	GLint PreviousIndexBinding = 0;
 	glGetIntegerv(BUFFER_INIT_INDEX_BINDING, &PreviousIndexBinding);
 	glBindBuffer(BUFFER_INIT_INDEX_TARGET, NewIndexBufferId);
-	constexpr GLsizeiptr Size = sizeof(unsigned int);
+	constexpr GLsizeiptr Size = sizeof(uint32_t);
 	glBufferData(BUFFER_INIT_INDEX_TARGET, static_cast<GLsizeiptr>(NewSize), nullptr, GL_STATIC_DRAW);
 	GLint64 AllocatedBytes = 0;
 	glGetBufferParameteri64v(BUFFER_INIT_INDEX_TARGET, GL_BUFFER_SIZE, &AllocatedBytes);
@@ -948,17 +1299,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_UpdateBufferObject(const CCommandB
 	int Index = pCommand->m_BufferIndex;
 
 	glBindBuffer(BUFFER_INIT_VERTEX_TARGET, m_vBufferObjectIndices[Index]);
-	glBufferSubData(BUFFER_INIT_VERTEX_TARGET, (GLintptr)(pCommand->m_pOffset), (GLsizeiptr)(pCommand->m_DataSize), pUploadData);
-}
-
-void CCommandProcessorFragment_OpenGL3_3::Cmd_CopyBufferObject(const CCommandBuffer::SCommand_CopyBufferObject *pCommand)
-{
-	int WriteIndex = pCommand->m_WriteBufferIndex;
-	int ReadIndex = pCommand->m_ReadBufferIndex;
-
-	glBindBuffer(GL_COPY_WRITE_BUFFER, m_vBufferObjectIndices[WriteIndex]);
-	glBindBuffer(GL_COPY_READ_BUFFER, m_vBufferObjectIndices[ReadIndex]);
-	glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, (GLsizeiptr)(pCommand->m_ReadOffset), (GLsizeiptr)(pCommand->m_WriteOffset), (GLsizeiptr)pCommand->m_CopySize);
+	glBufferSubData(BUFFER_INIT_VERTEX_TARGET, static_cast<GLintptr>(pCommand->m_Offset), (GLsizeiptr)(pCommand->m_DataSize), pUploadData);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_DeleteBufferObject(const CCommandBuffer::SCommand_DeleteBufferObject *pCommand)
@@ -1048,39 +1389,6 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_IndicesRequiredNumNotify(const CCo
 		AppendIndices(pCommand->m_RequiredIndicesNum);
 }
 
-void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderBorderTile(const CCommandBuffer::SCommand_RenderBorderTile *pCommand)
-{
-	int Index = pCommand->m_BufferContainerIndex;
-	// if space not there return
-	if((size_t)Index >= m_vBufferContainers.size())
-		return;
-
-	SBufferContainer &BufferContainer = m_vBufferContainers[Index];
-	if(BufferContainer.m_VertArrayId == 0)
-		return;
-
-	CGLSLTileProgram *pProgram = NULL;
-	if(IsTexturedState(pCommand->m_State))
-		pProgram = m_pBorderTileProgramTextured;
-	else
-		pProgram = m_pBorderTileProgram;
-	UseProgram(pProgram);
-
-	SetState(pCommand->m_State, pProgram, true);
-	pProgram->SetUniformVec4(pProgram->m_LocColor, 1, (float *)&pCommand->m_Color);
-
-	pProgram->SetUniformVec2(pProgram->m_LocOffset, 1, (float *)&pCommand->m_Offset);
-	pProgram->SetUniformVec2(pProgram->m_LocScale, 1, (float *)&pCommand->m_Scale);
-
-	glBindVertexArray(BufferContainer.m_VertArrayId);
-	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
-	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
-	}
-	glDrawElements(GL_TRIANGLES, pCommand->m_DrawNum * 6, GL_UNSIGNED_INT, pCommand->m_pIndicesOffset);
-}
-
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuffer::SCommand_RenderTileLayer *pCommand)
 {
 	int Index = pCommand->m_BufferContainerIndex;
@@ -1093,24 +1401,21 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuff
 		return;
 
 	if(pCommand->m_IndicesDrawNum == 0)
-	{
-		return; // nothing to draw
-	}
-
-	CGLSLTileProgram *pProgram = NULL;
-	if(IsTexturedState(pCommand->m_State))
-	{
-		pProgram = m_pTileProgramTextured;
-	}
-	else
-	{
-		pProgram = m_pTileProgram;
-	}
-
+		return;
+	const auto Ranges = pCommand->Ranges();
+	const bool Textured = IsTexturedState(pCommand->m_State);
+	CGLSLTileProgram *pProgram = pCommand->Repeated() ?
+		(Textured ? m_pBorderTileProgramTextured : m_pBorderTileProgram) :
+		(Textured ? m_pTileProgramTextured : m_pTileProgram);
 	UseProgram(pProgram);
 
 	SetState(pCommand->m_State, pProgram, true);
 	pProgram->SetUniformVec4(pProgram->m_LocColor, 1, (float *)&pCommand->m_Color);
+	if(pCommand->Repeated())
+	{
+		pProgram->SetUniformVec2(pProgram->m_LocOffset, 1, (float *)&pCommand->m_Offset);
+		pProgram->SetUniformVec2(pProgram->m_LocScale, 1, (float *)&pCommand->m_Scale);
+	}
 
 	glBindVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
@@ -1118,56 +1423,58 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuff
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
 		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
 	}
-	for(int i = 0; i < pCommand->m_IndicesDrawNum; ++i)
+	const unsigned Rows = pCommand->m_IndicesDrawNum;
+	constexpr unsigned MaxCount = std::numeric_limits<GLsizei>::max();
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(glMultiDrawElements)
+	// GL 允许直接使用命令中的两个连续数组。只有每个数量都能表示为有符号整数时才整表提交。
+	static_assert(std::is_same_v<std::make_unsigned_t<GLsizei>, unsigned>);
+	if(Rows > 1 && !m_IsOpenGLES && glMultiDrawElements != nullptr &&
+		std::all_of(Ranges.m_pCounts, Ranges.m_pCounts + Rows, [](unsigned Count) { return Count <= MaxCount; }))
 	{
-		glDrawElements(GL_TRIANGLES, pCommand->m_pDrawCount[i], GL_UNSIGNED_INT, pCommand->m_pIndicesOffsets[i]);
+		glMultiDrawElements(GL_TRIANGLES, reinterpret_cast<const GLsizei *>(Ranges.m_pCounts), GL_UNSIGNED_INT,
+			Ranges.m_ppOffsets, static_cast<GLsizei>(Rows));
+		return;
+	}
+#endif
+	// GLES 和不支持多段绘制的驱动按原顺序执行。单段超长时只在完整四边形间拆分。
+	constexpr unsigned MaxBatch = MaxCount / 6 * 6;
+	for(unsigned i = 0; i < Rows; ++i)
+	{
+		auto Offset = reinterpret_cast<uintptr_t>(Ranges.m_ppOffsets[i]);
+		unsigned Remaining = Ranges.m_pCounts[i];
+		while(Remaining)
+		{
+			const unsigned Batch = std::min(Remaining, MaxBatch);
+			glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(Batch), GL_UNSIGNED_INT, reinterpret_cast<const void *>(Offset));
+			Offset += static_cast<uintptr_t>(Batch) * sizeof(uint32_t);
+			Remaining -= Batch;
+		}
 	}
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadLayer(const CCommandBuffer::SCommand_RenderQuadLayer *pCommand, bool Grouped)
 {
-	int Index = pCommand->m_BufferContainerIndex;
-	// if space not there return
-	if((size_t)Index >= m_vBufferContainers.size())
+	const int Index = pCommand->m_BufferContainerIndex;
+	if(static_cast<size_t>(Index) >= m_vBufferContainers.size() || !pCommand->m_QuadNum || !pCommand->m_pQuadInfo)
 		return;
 
-	SBufferContainer &BufferContainer = m_vBufferContainers[Index];
+	auto &BufferContainer = m_vBufferContainers[Index];
 	if(BufferContainer.m_VertArrayId == 0)
 		return;
 
-	if(pCommand->m_QuadNum == 0)
-	{
-		return; // nothing to draw
-	}
-
-	CGLSLQuadProgram *pProgram = NULL;
-	if(Grouped)
-	{
-		if(IsTexturedState(pCommand->m_State))
-		{
-			pProgram = m_pQuadProgramTexturedGrouped;
-		}
-		else
-		{
-			pProgram = m_pQuadProgramGrouped;
-		}
-	}
-	else
-	{
-		if(IsTexturedState(pCommand->m_State))
-		{
-			pProgram = m_pQuadProgramTextured;
-		}
-		else
-		{
-			pProgram = m_pQuadProgram;
-		}
-	}
+	const bool Textured = IsTexturedState(pCommand->m_State);
+	auto *pProgram = Grouped ?
+				 (Textured ? m_pQuadProgramTexturedGrouped : m_pQuadProgramGrouped) :
+				 (Textured ? m_pQuadProgramTextured : m_pQuadProgram);
 
 	UseProgram(pProgram);
 	SetState(pCommand->m_State, pProgram);
-	if(pProgram->m_LocDither >= 0)
-		pProgram->SetUniform(pProgram->m_LocDither, pCommand->m_DitherBand ? 1.0f : 0.0f);
+	const int Dither = pCommand->m_DitherBand ? 1 : 0;
+	if(!Textured && pProgram->m_LastDither != Dither)
+	{
+		pProgram->SetUniform(pProgram->m_LocDither, static_cast<float>(Dither));
+		pProgram->m_LastDither = Dither;
+	}
 
 	glBindVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
@@ -1176,105 +1483,115 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadLayer(const CCommandBuff
 		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
 	}
 
-	int QuadsLeft = pCommand->m_QuadNum;
-	size_t QuadOffset = 0;
-	// the extra offset is not related to the information from the command, but an actual offset in the buffer
-	size_t QuadOffsetExtra = pCommand->m_QuadOffset;
-
-	if(!Grouped)
-	{
-		ColorRGBA aColors[ms_MaxQuadsPossible];
-		vec2 aOffsets[ms_MaxQuadsPossible];
-		float aRotations[ms_MaxQuadsPossible];
-
-		while(QuadsLeft > 0)
+	// 每条命令记录已按两个 vec4 排列，保持颜色、偏移和旋转的原始浮点值。
+	static_assert(std::is_trivially_copyable_v<SQuadRenderInfo>);
+	static_assert(sizeof(SQuadRenderInfo) == sizeof(pProgram->m_aLastGroup));
+	static_assert(offsetof(SQuadRenderInfo, m_Color) == 0 && offsetof(SQuadRenderInfo, m_Offsets) == 16 && offsetof(SQuadRenderInfo, m_Rotation) == 24);
+	ForEachQuadBatch(*pCommand, Grouped, m_MaxQuadsAtOnce, [&](int First, int Count, const SQuadRenderInfo *pInfo, int Vectors) {
+		if(!Grouped || !pProgram->m_HasGroup || mem_comp(pProgram->m_aLastGroup, pInfo, sizeof(*pInfo)))
 		{
-			int ActualQuadCount = std::min<int>(QuadsLeft, m_MaxQuadsAtOnce);
-			for(size_t i = 0; i < (size_t)ActualQuadCount; ++i)
+			pProgram->SetUniformVec4(pProgram->m_LocQuadData, Vectors, &pInfo->m_Color.r);
+			if(Grouped)
 			{
-				aColors[i] = pCommand->m_pQuadInfo[i + QuadOffset].m_Color;
-				aOffsets[i] = pCommand->m_pQuadInfo[i + QuadOffset].m_Offsets;
-				aRotations[i] = pCommand->m_pQuadInfo[i + QuadOffset].m_Rotation;
+				mem_copy(pProgram->m_aLastGroup, pInfo, sizeof(*pInfo));
+				pProgram->m_HasGroup = true;
 			}
-
-			pProgram->SetUniformVec4(pProgram->m_LocColors, ActualQuadCount, (float *)aColors);
-			pProgram->SetUniformVec2(pProgram->m_LocOffsets, ActualQuadCount, (float *)aOffsets);
-			pProgram->SetUniform(pProgram->m_LocRotations, ActualQuadCount, (float *)aRotations);
-			pProgram->SetUniform(pProgram->m_LocQuadOffset, (int)(QuadOffset + QuadOffsetExtra));
-			glDrawElements(GL_TRIANGLES, ActualQuadCount * 6, GL_UNSIGNED_INT, (void *)((QuadOffset + QuadOffsetExtra) * 6 * sizeof(unsigned int)));
-
-			QuadsLeft -= ActualQuadCount;
-			QuadOffset += (size_t)ActualQuadCount;
 		}
-	}
-	else
-	{
-		ColorRGBA Colors = pCommand->m_pQuadInfo[0].m_Color;
-		vec2 Offsets = pCommand->m_pQuadInfo[0].m_Offsets;
-		float Rotations = pCommand->m_pQuadInfo[0].m_Rotation;
-
-		pProgram->SetUniformVec4(pProgram->m_LocColors, 1, (float *)(&Colors));
-		pProgram->SetUniformVec2(pProgram->m_LocOffsets, 1, (float *)(&Offsets));
-		pProgram->SetUniform(pProgram->m_LocRotations, 1, &Rotations);
-		glDrawElements(GL_TRIANGLES, QuadsLeft * 6, GL_UNSIGNED_INT, (void *)((QuadOffset + QuadOffsetExtra) * 6 * sizeof(unsigned int)));
-	}
+		if(!Grouped && pProgram->m_LastQuadOffset != First)
+		{
+			pProgram->SetUniform(pProgram->m_LocQuadOffset, First);
+			pProgram->m_LastQuadOffset = First;
+		}
+		glDrawElements(GL_TRIANGLES, Count * 6, GL_UNSIGNED_INT, GraphicsQuadIndexOffset(First));
+	});
 }
 
-void CCommandProcessorFragment_OpenGL3_3::RenderText(const CCommandBuffer::SState &State, int DrawNum, int TextTextureIndex, int TextOutlineTextureIndex, int TextureSize, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor)
+void CCommandProcessorFragment_OpenGL3_3::SetTextState(CGLSLTextProgram *pProgram, const CCommandBuffer::SCommand_RenderText &Command)
 {
-	if(DrawNum == 0)
+	UseProgram(pProgram);
+	SetState(Command.m_State, pProgram);
+
+	constexpr int SlotText = 0;
+	constexpr int SlotTextOutline = 1;
+	const auto &Text = m_vTextures[Command.m_TextTextureIndex];
+	const auto &Outline = m_vTextures[Command.m_TextOutlineTextureIndex];
+	BindSampledTexture(SlotText, GL_TEXTURE_2D, Text.m_Tex, Text.m_Sampler);
+	BindSampledTexture(SlotTextOutline, GL_TEXTURE_2D, Outline.m_Tex, Outline.m_Sampler);
+	SelectTextureUnit(0);
+
+	if(pProgram->m_LastTextSampler != SlotText)
 	{
-		return; // nothing to draw
+		pProgram->SetUniform(pProgram->m_LocTextSampler, SlotText);
+		pProgram->m_LastTextSampler = SlotText;
 	}
-
-	UseProgram(m_pTextProgram);
-
-	int SlotText = 0;
-	int SlotTextOutline = 1;
-	glBindTexture(GL_TEXTURE_2D, m_vTextures[TextTextureIndex].m_Tex);
-	glBindSampler(SlotText, m_vTextures[TextTextureIndex].m_Sampler);
-	glActiveTexture(GL_TEXTURE1);
-	glBindTexture(GL_TEXTURE_2D, m_vTextures[TextOutlineTextureIndex].m_Tex);
-	glBindSampler(SlotTextOutline, m_vTextures[TextOutlineTextureIndex].m_Sampler);
-	glActiveTexture(GL_TEXTURE0);
-
-	if(m_pTextProgram->m_LastTextSampler != SlotText)
+	if(pProgram->m_LastTextOutlineSampler != SlotTextOutline)
 	{
-		m_pTextProgram->SetUniform(m_pTextProgram->m_LocTextSampler, SlotText);
-		m_pTextProgram->m_LastTextSampler = SlotText;
+		pProgram->SetUniform(pProgram->m_LocTextOutlineSampler, SlotTextOutline);
+		pProgram->m_LastTextOutlineSampler = SlotTextOutline;
 	}
-
-	if(m_pTextProgram->m_LastTextOutlineSampler != SlotTextOutline)
+	const int Discard = Command.MayDiscardTransparent() ? 1 : 0;
+	if(pProgram->m_LocDiscardTransparent >= 0 && pProgram->m_LastDiscardTransparent != Discard)
 	{
-		m_pTextProgram->SetUniform(m_pTextProgram->m_LocTextOutlineSampler, SlotTextOutline);
-		m_pTextProgram->m_LastTextOutlineSampler = SlotTextOutline;
+		pProgram->SetUniform(pProgram->m_LocDiscardTransparent, Discard);
+		pProgram->m_LastDiscardTransparent = Discard;
 	}
-
-	SetState(State, m_pTextProgram);
-
-	if(m_pTextProgram->m_LastTextureSize != TextureSize)
+	if(pProgram->m_LastTextureSize != Command.m_TextureSize)
 	{
-		m_pTextProgram->SetUniform(m_pTextProgram->m_LocTextureSize, (float)TextureSize);
-		m_pTextProgram->m_LastTextureSize = TextureSize;
+		pProgram->SetUniform(pProgram->m_LocTextureSize, static_cast<float>(Command.m_TextureSize));
+		pProgram->m_LastTextureSize = Command.m_TextureSize;
 	}
-
-	if(m_pTextProgram->m_LastOutlineColor != TextOutlineColor)
+	if(pProgram->m_LastOutlineColor != Command.m_TextOutlineColor)
 	{
-		m_pTextProgram->SetUniformVec4(m_pTextProgram->m_LocOutlineColor, 1, (float *)&TextOutlineColor);
-		m_pTextProgram->m_LastOutlineColor = TextOutlineColor;
+		pProgram->SetUniformVec4(pProgram->m_LocOutlineColor, 1, &Command.m_TextOutlineColor.r);
+		pProgram->m_LastOutlineColor = Command.m_TextOutlineColor;
 	}
-
-	if(m_pTextProgram->m_LastColor != TextColor)
+	if(pProgram->m_LastColor != Command.m_TextColor)
 	{
-		m_pTextProgram->SetUniformVec4(m_pTextProgram->m_LocColor, 1, (float *)&TextColor);
-		m_pTextProgram->m_LastColor = TextColor;
+		pProgram->SetUniformVec4(pProgram->m_LocColor, 1, &Command.m_TextColor.r);
+		pProgram->m_LastColor = Command.m_TextColor;
 	}
-
-	glDrawElements(GL_TRIANGLES, DrawNum, GL_UNSIGNED_INT, (void *)(0));
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::SCommand_RenderText *pCommand)
 {
+	using TCommand = CCommandBuffer::SCommand_RenderText;
+	if(pCommand->m_DrawNum <= 0 || pCommand->m_TextureSize <= 0 ||
+		static_cast<size_t>(pCommand->m_TextOutlineTextureIndex) >= m_vTextures.size() ||
+		((!pCommand->HasOutlines() || pCommand->m_BodyAfterOutlines) && static_cast<size_t>(pCommand->m_TextTextureIndex) >= m_vTextures.size()))
+		return;
+	if(!pCommand->m_Grid.m_Words.empty())
+	{
+		const auto Grid = pCommand->m_Grid;
+		if(!m_pTextGridProgram || !m_MaterialIndexBuffer || !Grid.Valid(m_TextGridVectors) || !pCommand->MayDiscardTransparent())
+			return;
+		SetTextState(m_pTextGridProgram, *pCommand);
+		glUniform4uiv(m_LocTextGrid, static_cast<GLsizei>(Grid.m_Words.size() / 4), Grid.m_Words.data());
+		glBindVertexArray(m_QuadVertexArray);
+#if defined(CONF_PLATFORM_EMSCRIPTEN)
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_MaterialIndexBuffer);
+#endif
+		const uintptr_t Offset = SDeviceMaterialIndices::TextFirst(Grid) * sizeof(uint16_t);
+		glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(Grid.IndexCount()), GL_UNSIGNED_SHORT, reinterpret_cast<const void *>(Offset), static_cast<GLsizei>(Grid.Count()));
+		return;
+	}
+	if(pCommand->m_pFreeform)
+	{
+		SetTextState(m_pTextProgram, *pCommand);
+		DrawStream(*pCommand);
+		return;
+	}
+	if(pCommand->m_pGlyphs)
+	{
+		if(!m_pTextStreamProgram)
+			return;
+		const auto Draw = m_StreamRun.TakeText(*pCommand, m_BaseInstance ? nullptr : pCommand->m_pNext);
+		if(!Draw.m_Count)
+			return;
+		SetTextState(m_pTextStreamProgram, *pCommand);
+		DrawStream(*pCommand, Draw);
+		return;
+	}
+
 	int Index = pCommand->m_BufferContainerIndex;
 	// if space not there return
 	if((size_t)Index >= m_vBufferContainers.size())
@@ -1291,7 +1608,46 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::S
 		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
 	}
 
-	RenderText(pCommand->m_State, pCommand->m_DrawNum, pCommand->m_TextTextureIndex, pCommand->m_TextOutlineTextureIndex, pCommand->m_TextureSize, pCommand->m_TextColor, pCommand->m_TextOutlineColor);
+	if(pCommand->HasOutlines() || pCommand->m_OutlineCount)
+	{
+		static_assert(sizeof(TCommand::SOutline) == 8 * sizeof(float));
+		auto *pProgram = m_pTextOutlineProgram;
+		if(!pProgram || !pCommand->ValidOutlines())
+			return;
+
+		UseProgram(pProgram);
+		SetBlendAndClip(pCommand->m_State);
+		const auto &Texture = m_vTextures[pCommand->m_TextOutlineTextureIndex];
+		// 正文也在单元 1 读取描边。连续名牌的正文与发光层无需来回替换单元 0 的填充图集。
+		constexpr int SlotTextOutline = 1;
+		BindSampledTexture(SlotTextOutline, GL_TEXTURE_2D, Texture.m_Tex, Texture.m_Sampler);
+		SelectTextureUnit(0);
+		if(pProgram->m_LastTextOutlineSampler != SlotTextOutline)
+		{
+			pProgram->SetUniform(pProgram->m_LocTextOutlineSampler, SlotTextOutline);
+			pProgram->m_LastTextOutlineSampler = SlotTextOutline;
+		}
+		if(pProgram->m_LastTextureSize != pCommand->m_TextureSize)
+		{
+			pProgram->SetUniform(pProgram->m_LocTextureSize, static_cast<float>(pCommand->m_TextureSize));
+			pProgram->m_LastTextureSize = pCommand->m_TextureSize;
+		}
+		const bool Grouped = pCommand->m_pOutlineGroups != nullptr;
+		if(m_LastGroupedOutlines != Grouped)
+		{
+			pProgram->SetUniform(m_LocGroupedOutlines, static_cast<int>(Grouped));
+			m_LastGroupedOutlines = Grouped;
+		}
+		if(Grouped)
+			pProgram->SetUniformVec4(m_LocTextOutlines, static_cast<int>(pCommand->m_OutlineCount / 4 * 5), &pCommand->m_pOutlineGroups[0].m_aTransforms[0].x);
+		else
+			pProgram->SetUniformVec4(m_LocTextOutlines, static_cast<int>(pCommand->m_OutlineCount * 2), &pCommand->m_pOutlines[0].m_Transform.x);
+		glDrawElementsInstanced(GL_TRIANGLES, pCommand->m_DrawNum, GL_UNSIGNED_INT, nullptr, pCommand->m_OutlineCount);
+		if(!pCommand->m_BodyAfterOutlines)
+			return;
+	}
+	SetTextState(m_pTextProgram, *pCommand);
+	glDrawElements(GL_TRIANGLES, pCommand->m_DrawNum, GL_UNSIGNED_INT, nullptr);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainer(const CCommandBuffer::SCommand_RenderQuadContainer *pCommand)
@@ -1328,11 +1684,79 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainer(const CCommand
 	glDrawElements(GL_TRIANGLES, pCommand->m_DrawNum, GL_UNSIGNED_INT, pCommand->m_pOffset);
 }
 
+void CCommandProcessorFragment_OpenGL3_3::RenderSpriteLayers(const CCommandBuffer::SState &State, const CCommandBuffer::SCommand_RenderQuadContainerEx::SBatch &Batch)
+{
+	using TCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	static_assert(TCommand::SBatch::SLOT_BITS == 4);
+	const unsigned N = Batch.m_GridDivisions;
+	auto &Pipeline = N ? m_MaterialGrid : m_SpriteLayers;
+	if(!Pipeline.m_pProgram || !Batch.m_Count ||
+		!Batch.m_NumTextures || Batch.m_NumTextures > Pipeline.m_Slots)
+		return;
+	if(N)
+	{
+		static_assert(sizeof(vec4) == 4 * sizeof(float));
+		if(!m_MaterialIndexBuffer || !Batch.ValidGrid(Pipeline.m_VectorCapacity))
+			return;
+	}
+	else if(!Batch.m_pLayers || Batch.m_Count > TCommand::MAX_LAYERS)
+		return;
+	for(unsigned i = 0; i < Batch.m_NumTextures; ++i)
+	{
+		if(static_cast<size_t>(Batch.m_aTextures[i]) >= m_vTextures.size())
+			return;
+	}
+
+	UseProgram(Pipeline.m_pProgram);
+	SetBlendAndClip(State);
+	if(!Pipeline.m_SplitByTexture)
+	{
+		for(unsigned i = 0; i < Batch.m_NumTextures; ++i)
+			BindTexture2D(m_vTextures[Batch.m_aTextures[i]], State.m_WrapMode, i);
+		SelectTextureUnit(0);
+		if(Pipeline.m_BoundSlots != Batch.m_NumTextures)
+		{
+			// 未使用的采样器也要指向有效纹理，防止 WebGL 校验到未绑定的纹理单元。
+			std::array<GLint, TCommand::MAX_TEXTURES> aUnits{};
+			for(unsigned i = 1; i < Batch.m_NumTextures; ++i)
+				aUnits[i] = static_cast<GLint>(i);
+			glUniform1iv(Pipeline.m_pProgram->m_LocTextureSampler, Pipeline.m_Slots, aUnits.data());
+			Pipeline.m_BoundSlots = Batch.m_NumTextures;
+		}
+	}
+
+	glBindVertexArray(m_QuadVertexArray);
+	if(N)
+	{
+		Pipeline.m_pProgram->SetUniformVec4(Pipeline.m_Data, static_cast<int>(Batch.GridVectorCount()), &Batch.m_pGridData[0].x);
+#if defined(CONF_PLATFORM_EMSCRIPTEN)
+		// WebGL 扩大普通四边形的索引缓冲时可能改写当前 VAO 的绑定。
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_MaterialIndexBuffer);
+#endif
+		const auto Offset = static_cast<uintptr_t>(SMaterialIndices::First(N)) * sizeof(uint16_t);
+		glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(SMaterialIndices::Count(N)), GL_UNSIGNED_SHORT,
+			reinterpret_cast<const void *>(Offset), static_cast<GLsizei>(Batch.GridInstanceCount()));
+		return;
+	}
+	Pipeline.ForEachLayerBatch(Batch, [&](unsigned Slot, const vec4 *pLayers, unsigned Count, unsigned Vectors) {
+		if(Pipeline.m_SplitByTexture)
+			BindTexture2D(m_vTextures[Batch.m_aTextures[Slot]], State.m_WrapMode, 0);
+		Pipeline.m_pProgram->SetUniformVec4(Pipeline.m_Data, static_cast<int>(Vectors), &pLayers[0].x);
+		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, Count);
+	});
+}
+
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainerEx(const CCommandBuffer::SCommand_RenderQuadContainerEx *pCommand)
 {
 	if(pCommand->m_DrawNum == 0)
 	{
 		return; // nothing to draw
+	}
+
+	if(pCommand->m_pBatch)
+	{
+		RenderSpriteLayers(pCommand->m_State, *pCommand->m_pBatch);
+		return;
 	}
 
 	int Index = pCommand->m_BufferContainerIndex;
@@ -1412,38 +1836,27 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainerAsSpriteMultipl
 		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
 	}
 
-	UseProgram(m_pSpriteProgramMultiple);
-	SetState(pCommand->m_State, m_pSpriteProgramMultiple);
-
-	if(m_pSpriteProgramMultiple->m_LastCenter != pCommand->m_Center)
+	const bool Colored = pCommand->m_pColoredSprites != nullptr;
+	auto *pProgram = Colored ? m_pColoredSpriteProgram : m_pSpriteProgramMultiple;
+	if(!pProgram || (!Colored && !pCommand->m_pRenderInfo))
+		return;
+	UseProgram(pProgram);
+	SetState(pCommand->m_State, pProgram);
+	if(pProgram->m_LastCenter != pCommand->m_Center)
 	{
-		m_pSpriteProgramMultiple->SetUniformVec2(m_pSpriteProgramMultiple->m_LocCenter, 1, (float *)&pCommand->m_Center);
-		m_pSpriteProgramMultiple->m_LastCenter = pCommand->m_Center;
+		pProgram->SetUniformVec2(pProgram->m_LocCenter, 1, &pCommand->m_Center.x);
+		pProgram->m_LastCenter = pCommand->m_Center;
+	}
+	if(!Colored && pProgram->m_LastVerticesColor != pCommand->m_VertexColor)
+	{
+		pProgram->SetUniformVec4(pProgram->m_LocVertciesColor, 1, &pCommand->m_VertexColor.r);
+		pProgram->m_LastVerticesColor = pCommand->m_VertexColor;
 	}
 
-	if(m_pSpriteProgramMultiple->m_LastVerticesColor != pCommand->m_VertexColor)
-	{
-		m_pSpriteProgramMultiple->SetUniformVec4(m_pSpriteProgramMultiple->m_LocVertciesColor, 1, (float *)&pCommand->m_VertexColor);
-		m_pSpriteProgramMultiple->m_LastVerticesColor = pCommand->m_VertexColor;
-	}
-
-	int DrawCount = pCommand->m_DrawCount;
-	size_t RenderOffset = 0;
-
-	// 4 for the center (always use vec4) and 16 for the matrix(just to be sure), 4 for the sampler and vertex color
-	const int RSPCount = 256 - 4 - 16 - 8;
-
-	while(DrawCount > 0)
-	{
-		int UniformCount = (DrawCount > RSPCount ? RSPCount : DrawCount);
-
-		m_pSpriteProgramMultiple->SetUniformVec4(m_pSpriteProgramMultiple->m_LocRSP, UniformCount, (float *)(pCommand->m_pRenderInfo + RenderOffset));
-
-		glDrawElementsInstanced(GL_TRIANGLES, pCommand->m_DrawNum, GL_UNSIGNED_INT, pCommand->m_pOffset, UniformCount);
-
-		RenderOffset += RSPCount;
-		DrawCount -= RSPCount;
-	}
+	ForEachSpriteBatch(*pCommand, pProgram->m_VectorCapacity, [&](const float *pData, unsigned Count, unsigned Vectors) {
+		pProgram->SetUniformVec4(pProgram->m_LocRSP, static_cast<int>(Vectors), pData);
+		glDrawElementsInstanced(GL_TRIANGLES, pCommand->m_DrawNum, GL_UNSIGNED_INT, pCommand->m_pOffset, Count);
+	});
 }
 
 #endif

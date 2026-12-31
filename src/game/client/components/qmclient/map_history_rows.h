@@ -35,6 +35,52 @@ namespace QmMapHistoryUi
 			return false;
 		}
 	}
+
+	// 标签在清理按钮之前绘制，列表在按钮之后绘制。两个入口都核对修订号，
+	// 确认清理的同一帧就放弃旧位置。卡片内容始终从当前记录读取。
+	class CPreparedRows
+	{
+		const QmMapHistory::CMapHistory *m_pHistory = nullptr;
+		uint64_t m_Revision = 0;
+		QmMapHistory::EMapHistoryFilter m_Filter{};
+		int m_Finished = 0;
+		bool m_Ready = false;
+		std::vector<size_t> m_vIndices;
+		std::vector<int> m_vItemIds;
+		std::vector<CButtonContainer> m_vRemoveButtons;
+
+	public:
+		int FinishedCount(const QmMapHistory::CMapHistory &History, uint64_t Revision)
+		{
+			if(m_pHistory != &History || m_Revision != Revision)
+			{
+				m_Finished = 0;
+				for(const auto &Entry : History.Entries())
+					m_Finished += Entry.m_Finished ? 1 : 0;
+				m_pHistory = &History;
+				m_Revision = Revision;
+				m_Ready = false;
+				m_vIndices.clear();
+			}
+			return m_Finished;
+		}
+
+		bool Prepare(const QmMapHistory::CMapHistory &History, uint64_t Revision, QmMapHistory::EMapHistoryFilter Filter, bool &Rebuilt)
+		{
+			FinishedCount(History, Revision);
+			Rebuilt = !m_Ready || m_Filter != Filter;
+			if(Rebuilt)
+			{
+				m_Ready = PrepareRows(History, Filter, m_vIndices, m_vItemIds, m_vRemoveButtons);
+				m_Filter = Filter;
+			}
+			return m_Ready;
+		}
+
+		const std::vector<size_t> &Indices() const { return m_vIndices; }
+		const void *ItemId(size_t Index) const { return &m_vItemIds[Index]; }
+		CButtonContainer *RemoveButton(size_t Index) { return &m_vRemoveButtons[Index]; }
+	};
 }
 
 #endif

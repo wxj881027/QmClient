@@ -55,7 +55,7 @@ TEST(ScreenshotSave, ActualStorageAndPngCodecPreservePixelsAndProcessorComment)
 	CInlineSaveJob Job(pStorage.get(), "shot.png", std::move(Image), [](CImageInfo &, std::string &Comment) { Comment = "screenshot test"; return true; }, [&] { ++Failures; });
 	Job.Run();
 	EXPECT_EQ(Failures, 0);
-	screenshot_save::COwnedImage Decoded(CImageInfo{});
+	COwnedImage Decoded(CImageInfo{});
 	int Incompatible = 0;
 	ASSERT_TRUE(CImageLoader::LoadPng(pStorage->OpenFile("shot.png", IOFLAG_READ, IStorage::TYPE_SAVE), "shot.png", Decoded.Image(), Incompatible));
 	EXPECT_EQ(Decoded.Image().m_Width, 1u);

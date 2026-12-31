@@ -19,6 +19,8 @@ namespace
 		void OnConfigSave(IConfigManager *pConfigManager) override;
 
 	public:
+		uint64_t Revision() const override { return m_Revision; }
+		SStatus GetStatus(const NETADDR *pAddrs, int NumAddrs) const override;
 		TRISTATE IsFavorite(const NETADDR *pAddrs, int NumAddrs) const override;
 		TRISTATE IsPingAllowed(const NETADDR *pAddrs, int NumAddrs) const override;
 		void Add(const NETADDR *pAddrs, int NumAddrs) override;
@@ -27,6 +29,7 @@ namespace
 		void AllEntries(const CEntry **ppEntries, int *pNumEntries) override;
 
 	private:
+		uint64_t m_Revision = 1;
 		std::vector<CEntry> m_vEntries;
 		std::unordered_map<NETADDR, int> m_ByAddr;
 
@@ -84,70 +87,34 @@ namespace
 		}
 	}
 
+	IFavorites::SStatus CFavorites::GetStatus(const NETADDR *pAddrs, int NumAddrs) const
+	{
+		// 允许测延迟只看收藏地址。空地址组或没有任何收藏地址时，对应的全称判断为真。
+		int Favorites = 0;
+		int Allowed = 0;
+		for(int i = 0; i < NumAddrs; ++i)
+		{
+			if(const CEntry *pEntry = Entry(pAddrs[i]))
+			{
+				++Favorites;
+				if(pEntry->m_AllowPing)
+					++Allowed;
+			}
+		}
+		const auto State = [](int Matching, int Total) {
+			return Matching == Total ? TRISTATE::ALL : Matching == 0 ? TRISTATE::NONE : TRISTATE::SOME;
+		};
+		return {State(Favorites, std::max(NumAddrs, 0)), State(Allowed, Favorites)};
+	}
+
 	TRISTATE CFavorites::IsFavorite(const NETADDR *pAddrs, int NumAddrs) const
 	{
-		bool All = true;
-		bool None = true;
-		for(int i = 0; i < NumAddrs && (All || None); i++)
-		{
-			const CEntry *pEntry = Entry(pAddrs[i]);
-			if(pEntry)
-			{
-				None = false;
-			}
-			else
-			{
-				All = false;
-			}
-		}
-		// Return ALL if no addresses were passed.
-		if(All)
-		{
-			return TRISTATE::ALL;
-		}
-		else if(None)
-		{
-			return TRISTATE::NONE;
-		}
-		else
-		{
-			return TRISTATE::SOME;
-		}
+		return GetStatus(pAddrs, NumAddrs).m_Favorite;
 	}
 
 	TRISTATE CFavorites::IsPingAllowed(const NETADDR *pAddrs, int NumAddrs) const
 	{
-		bool All = true;
-		bool None = true;
-		for(int i = 0; i < NumAddrs && (All || None); i++)
-		{
-			const CEntry *pEntry = Entry(pAddrs[i]);
-			if(pEntry == nullptr)
-			{
-				continue;
-			}
-			if(pEntry->m_AllowPing)
-			{
-				None = false;
-			}
-			else
-			{
-				All = false;
-			}
-		}
-		// Return ALL if no addresses were passed.
-		if(All)
-		{
-			return TRISTATE::ALL;
-		}
-		else if(None)
-		{
-			return TRISTATE::NONE;
-		}
-		else
-		{
-			return TRISTATE::SOME;
-		}
+		return GetStatus(pAddrs, NumAddrs).m_AllowPing;
 	}
 
 	void CFavorites::Add(const NETADDR *pAddrs, int NumAddrs)
@@ -211,6 +178,7 @@ namespace
 		for(int i = 0; i < NewEntry.m_NumAddrs; i++)
 			m_ByAddr.at(NewEntry.m_aAddrs[i]) = NewIndex;
 		m_vEntries.push_back(NewEntry);
+		++m_Revision;
 	}
 
 	void CFavorites::AllowPing(const NETADDR *pAddrs, int NumAddrs, bool AllowPing)
@@ -218,16 +186,24 @@ namespace
 		for(int i = 0; i < NumAddrs; i++)
 		{
 			CEntry *pEntry = Entry(pAddrs[i]);
-			if(pEntry == nullptr)
+			if(pEntry == nullptr || pEntry->m_AllowPing == AllowPing)
 			{
 				continue;
 			}
 			pEntry->m_AllowPing = AllowPing;
+			++m_Revision;
 		}
 	}
 
 	void CFavorites::Remove(const NETADDR *pAddrs, int NumAddrs)
 	{
+		// AllEntries 可借出组内地址。删除首个分组会让尾组占用原槽位，先固定这组查询。
+		NETADDR aAddresses[MAX_SERVER_ADDRESSES];
+		if(NumAddrs > 1 && NumAddrs <= (int)std::size(aAddresses))
+		{
+			std::copy_n(pAddrs, NumAddrs, aAddresses);
+			pAddrs = aAddresses;
+		}
 		for(int i = 0; i < NumAddrs; i++)
 		{
 			CEntry *pEntry = Entry(pAddrs[i]);
@@ -240,6 +216,7 @@ namespace
 				m_ByAddr.erase(pEntry->m_aAddrs[j]);
 			}
 			RemoveEntry(pEntry);
+			++m_Revision;
 		}
 	}
 

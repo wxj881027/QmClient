@@ -17,6 +17,7 @@
 #include <game/client/components/qmclient/chat_emoji.h>
 #include <game/client/components/qmclient/chat_emoji_hud.h>
 #include <game/client/components/qmclient/chat_history.h>
+#include <game/client/components/qmclient/chat_history_layout.h>
 #include <game/client/components/qmclient/chat_translate_button.h>
 #include <game/client/components/qmclient/chat_translation_notes.h>
 #include <game/client/components/qmclient/hud_notifications/hud_notifications.h>
@@ -38,10 +39,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 constexpr auto SAVES_FILE = "ddnet-saves.txt";
@@ -126,13 +130,39 @@ public:
 	static void UpdateLinePresentation(SPresentationState &Presentation, int64_t LineTime, int64_t Now, float DeltaSeconds, bool ShowLargeArea, bool ForceVisible, int64_t LargeAreaOpenTick, float RecallDelaySeconds, bool ExtraAnimations = true, int ClientId = SERVER_MSG, float RecallDurationSeconds = CHAT_RECALL_DURATION);
 	static float SmoothPresentationY(float CurrentY, float TargetY, float DeltaSeconds);
 	static bool CanMergePlayerMessages(int PreviousClientId, int PreviousTeam, const char *pPreviousText, int64_t PreviousTime, int ClientId, int Team, const char *pText, int64_t Now, bool Highlighted = false);
+
+	// 聊天行和控制台共用昵称拼接。按字节追加，只有控制台需要逐个昵称统计颜色区间的字符数。
+	template<int Size, typename TAuthors, typename TSpan = std::nullptr_t>
+	static void FormatMergedAuthorNames(char (&aBuffer)[Size], const TAuthors &Authors, TSpan WriteSpan = nullptr)
+	{
+		aBuffer[0] = '\0';
+		int Bytes = 0;
+		int Chars = 0;
+		for(size_t i = 0; i < Authors.size(); ++i)
+		{
+			if(i > 0 && Bytes < Size - 1)
+			{
+				aBuffer[Bytes++] = ',';
+				++Chars;
+			}
+			const int NameBytes = str_copy(aBuffer + Bytes, Authors[i].m_aName, Size - Bytes);
+			if constexpr(!std::is_same_v<TSpan, std::nullptr_t>)
+			{
+				const int NameChars = static_cast<int>(str_utf8_offset_bytes_to_chars(aBuffer + Bytes, NameBytes));
+				WriteSpan(Chars, NameChars, Authors[i].m_NameColor);
+				Chars += NameChars;
+			}
+			Bytes += NameBytes;
+		}
+	}
+
 	// echo 合并的窗口判定：上一次同文本 echo 发生在 LastTime，当前时间为 Now，
 	// 窗口为 WindowMs 毫秒（0 表示关闭合并）。时间倒流或超出窗口都返回 false。
 	static bool EchoRepeatWithinWindow(int64_t Now, int64_t LastTime, int WindowMs);
 	// 行堆叠公式：在当前 y 基础上消耗本行高度与额外行间隔，随 LayoutVisibility 同步缩放。
 	static float AdvanceChatLineStack(float Y, float LineHeight, float ExtraLineSpacing, float LayoutVisibility)
 	{
-		return Y - (LineHeight + ExtraLineSpacing) * LayoutVisibility;
+		return QmChatAdvanceLineStack(Y, LineHeight, ExtraLineSpacing, LayoutVisibility);
 	}
 	static bool IsSensitiveChatCommand(const char *pLine)
 	{
@@ -178,7 +208,7 @@ private:
 		char m_aPlayerName[MAX_NAME_LENGTH] = "";
 		char m_aQmTitle[QM_TITLE_TEXT_SIZE] = "";
 		bool m_DeveloperBadge = false;
-		bool m_LocalTitleAuthor = false;
+		bool m_LocalAuthor = false;
 		SQmTitleAppearance m_TitleAppearance;
 		ColorRGBA m_NameColor;
 	};
@@ -190,7 +220,7 @@ private:
 		void Reset(CChat &This);
 		void DeleteTextContainers(ITextRender *pTextRender);
 
-		bool m_Initialized;
+		bool m_Initialized = false;
 		int64_t m_Time;
 		SQmChatLineLayout m_Layout;
 		int m_ClientId;
@@ -202,7 +232,7 @@ private:
 		char m_aWhisperPeer[MAX_NAME_LENGTH] = "";
 		char m_aQmTitle[QM_TITLE_TEXT_SIZE] = "";
 		bool m_DeveloperBadge = false;
-		bool m_LocalTitleAuthor = false;
+		bool m_LocalAuthor = false;
 		SQmTitleAppearance m_TitleAppearance;
 		char m_aText[MAX_LINE_LENGTH];
 		// 合并比较保留内置显示过滤前的文本，避免不同原文都变成星号后合并。
@@ -284,7 +314,8 @@ private:
 	int m_PendingEchoLineIndex;
 
 	CLine m_aLines[MAX_LINES];
-	int m_CurrentLine;
+	int m_CurrentLine = 0;
+	CQmChatHistoryIndex<MAX_LINES> m_HistoryIndex;
 	// 历史滚动偏移：单位是"行"，由 m_HistoryScroll 推进后取整得到。
 	// 推进器与列表 / 设置页共用 QmScroll（弹簧、惯性、橡皮筋同一实现），
 	// m_BacklogCurLine 只是它每帧取整后的可见行号。
@@ -460,13 +491,19 @@ private:
 	void RenderCompletionHuds(float FontSize);
 	void RefreshPlayerRosterRevision();
 	bool ServerSupportsWhisperCommand() const;
-	uint64_t CommandHudSourceRevision(bool *pOutHasPendingWhisper = nullptr) const;
+	uint64_t CommandHudSourceRevision(int *pOutPendingWhisperId = nullptr) const;
 	bool HandleCommandHudInput(const IInput::CEvent &Event);
 	void UpdateCommandHudCandidates();
 	void ApplyCommandHudCompletion(const std::string &Completion, size_t Cursor);
 	void RenderCommandHud(float X, float Bottom, float Width, float FontSize, const CUIRect &ChatRect, const CUIRect &TargetRect);
 
-	int CountInitializedLines() const;
+	std::span<const int> VisibleHistory(const SQmFocusModeDecisions &Focus);
+	bool OnPrepareLines(std::span<const int> Indices, bool ShowLargeArea, float ExtraLineSpacing, float SplitGap, CQmChatHistoryLayout<MAX_LINES> &Layout);
+	float FallbackLineHeight(int ClientId) const
+	{
+		const float Size = FontSizeForLine(ClientId);
+		return Size + (g_Config.m_ClChatOld ? 0.0f : PaddingYForFontSize(Size));
+	}
 	// 历史"内容尺寸"：行数与总高度一趟量完。滚轮推进与行号夹取用行数；
 	// 滚动条滑块要用总高度——消息会换行，"条数"不等于"高度"，两把尺子必须分开量。
 	struct SQmChatHistoryExtent
@@ -476,8 +513,7 @@ private:
 		// 从最旧一端量出的屏幕容量：滚到顶时这组消息必须完整可见。
 		int m_FittingLines = 1;
 	};
-	SQmChatHistoryExtent MeasureVisibleHistory(int BacklogLine, bool ShowLargeArea, float ExtraLineSpacing, float SplitGap, float ViewportHeight = -1.0f) const;
-	int CollectVisibleHistoryLineIndices(bool ShowLargeArea, int BacklogLine, const SQmFocusModeDecisions &Focus, int *paIndices) const;
+	SQmChatHistoryExtent MeasureVisibleHistory(std::span<const int> Indices, bool ShowLargeArea, float ExtraLineSpacing, float SplitGap, float ViewportHeight) const;
 	void UpdatePresentationStates(int64_t Now, float DeltaSeconds, bool ShowLargeArea, bool ExtraAnimations, const SQmFocusModeDecisions &Focus);
 	bool UpdateHistoryTouchScroll(const CUIRect &ChatRect, float HeightLimit, float HistoryBottom, float LineHeight, int TotalVisibleLines, int VisibleLineCapacity, bool StartAllowed);
 
@@ -689,7 +725,6 @@ public:
 	void OnConsoleInit() override;
 	void OnStateChange(int NewState, int OldState) override;
 	void OnRender() override;
-	bool OnPrepareLines(float y, bool ShowLargeArea);
 	void Reset();
 	void OnRelease() override;
 	void OnNewSnapshot() override;
@@ -775,7 +810,6 @@ public:
 	void InvalidateLineTranslation(CLine &Line);
 	ColorRGBA PlayerNameColor(int ClientId, int NameColor, bool TeamMessage) const;
 	void AddMergedAuthor(CLine &Line, int ClientId);
-	void RebuildMergedAuthorName(CLine &Line);
 	void PrintLineToConsole(const CLine &Line) const;
 	void FlushPendingConsoleLine(bool Force = false);
 	// echo 落地路径（两个 Echo 重载共用）：窗口开启时登记这一段重复文本。
@@ -979,8 +1013,6 @@ inline void CChat::UpdateLinePresentation(
 	const float EntryAge = ChatPresentationTicksToSeconds(Now - Presentation.m_PresentationBirthTick);
 	Presentation.m_EntryProgress = ChatPresentationClamp(EntryAge / CHAT_ENTRY_DURATION);
 
-	const float EntryEase = ChatPresentationEaseOut(Presentation.m_EntryProgress);
-	Presentation.m_RenderOffsetX = CHAT_ENTRY_OFFSET_X * (1.0f - EntryEase);
 	Presentation.m_RenderOffsetY = 0.0f;
 	Presentation.m_RenderScale = 1.0f;
 
@@ -1004,6 +1036,7 @@ inline void CChat::UpdateLinePresentation(
 	// 入场阶段优先级最高，避免刚出现的消息直接进入退场状态。
 	if(Presentation.m_EntryProgress < 1.0f)
 	{
+		const float EntryEase = ChatPresentationEaseOut(Presentation.m_EntryProgress);
 		Presentation.m_LayoutVisibility = 1.0f;
 		Presentation.m_RenderOffsetX = CHAT_ENTRY_OFFSET_X * (1.0f - EntryEase);
 		Presentation.m_RenderOffsetY = 0.0f;

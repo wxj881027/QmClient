@@ -9,11 +9,45 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 
 struct SQmWeaponReloadRotation
 {
 	bool m_Active = false;
 	float m_Angle = 0.0f;
+};
+
+// 同一角色在大画面、小窗里共用这一帧的火光。暂停只保留同一武器、同一次开火的贴图。
+class CQmMuzzleFrame
+{
+	uint64_t m_Frame = 0;
+	int m_Weapon = -1;
+	int m_AttackTick = 0;
+	int m_Index = -1;
+
+public:
+	template<typename FChoose>
+	int Sample(uint64_t Frame, int Weapon, std::optional<int> AttackTick, int Count, bool Paused, FChoose &&Choose)
+	{
+		if(Count <= 0)
+			return -1;
+		// 服务器暂停时仍每拍增加开火编号，调用方此时省略它。回放拖动则要识别不同的开火。
+		if(m_Weapon != Weapon || (AttackTick && m_AttackTick != *AttackTick) || m_Index < 0 || m_Index >= Count || (!Paused && (!Frame || Frame != m_Frame)))
+		{
+			m_Weapon = Weapon;
+			m_AttackTick = AttackTick.value_or(0);
+			m_Index = Choose(Count);
+		}
+		m_Frame = Frame;
+		return m_Index;
+	}
+};
+
+struct SQmWeaponPhase
+{
+	float m_Distance = 0.0f;
+	float m_Angle = 0.0f;
+	vec2 Offset(vec2 Direction) const { return Direction * m_Distance; }
 };
 
 struct SQmWeaponAnimationState
@@ -99,6 +133,28 @@ private:
 	double m_LastClock = -1.0;
 	double m_SwitchStart = -1.0;
 	bool m_WasPaused = false;
+};
+
+// 切枪和换弹跟随角色。只缓存距离和角度，正身与残影分别按各自的朝向计算偏移。
+class CQmWeaponAnimation
+{
+	SQmWeaponAnimationState m_State;
+	SQmWeaponPhase m_Phase;
+	uint64_t m_Frame = 0;
+	int m_AttackTick = 0;
+
+public:
+	template<typename FResolve>
+	SQmWeaponPhase Sample(uint64_t Frame, int Weapon, int AttackTick, FResolve &&Resolve)
+	{
+		if(!Frame || m_Frame != Frame || m_State.m_LastWeapon != Weapon || m_AttackTick != AttackTick)
+		{
+			m_Phase = Resolve(m_State);
+			m_Frame = Frame;
+			m_AttackTick = AttackTick;
+		}
+		return m_Phase;
+	}
 };
 
 template<typename F>

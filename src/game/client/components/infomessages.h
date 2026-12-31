@@ -26,6 +26,34 @@ namespace QmInfoMessages
 	// 旗帜和图标可以超出文字行，在行框外留出间距。
 	inline constexpr float GAP = 4.0f * HUD_SCALE;
 
+	// 分身切换和回放跳转会让游戏时钟倒退，不能用最后一条消息推断整列是否过期。
+	template<typename TMessage, typename TReset, typename TVisit>
+	bool VisitLive(TMessage (&aMessages)[MAX_ROWS], int Current, int Tick, int TickSpeed, TReset &&Reset, TVisit &&Visit)
+	{
+		bool HasLive = false;
+		for(int i = 1; i <= MAX_ROWS; ++i)
+		{
+			auto &Message = aMessages[(Current + i) % MAX_ROWS];
+			if(Message.m_Tick == -1)
+				continue;
+			if(InfoMessageExpired(Tick, Message.m_Tick, TickSpeed))
+			{
+				Reset(Message);
+				continue;
+			}
+			// 暂时隐藏的播报仍需保留，直到过期或被环形队列覆盖。
+			HasLive = true;
+			Visit(Message);
+		}
+		if(HasLive)
+			return true;
+		// 清理资源时若有新消息进入已访问的槽位，下一帧仍要绘制。
+		for(const auto &Message : aMessages)
+			if(Message.m_Tick != -1)
+				return true;
+		return false;
+	}
+
 	// 列表放大到接近全屏时，保留一列完整播报的空间。按容量计算，避免每次死亡都改变可见队员数。
 	inline float MaxFrozenHudHeight(float AnchorY, float StartY)
 	{
@@ -56,7 +84,7 @@ namespace QmInfoMessages
 	}
 }
 
-class CInfoMessages : public CComponent
+class CInfoMessages : public COnDemandComponent
 {
 	int m_SpriteQuadContainerIndex = -1;
 	int m_QuadOffsetRaceFlag = -1;
@@ -76,7 +104,7 @@ class CInfoMessages : public CComponent
 	struct CInfoMsg
 	{
 		EType m_Type;
-		int m_Tick;
+		int m_Tick = -1;
 
 		int m_aVictimIds[MAX_KILLMSG_TEAM_MEMBERS];
 		int m_VictimDDTeam;
@@ -105,7 +133,7 @@ class CInfoMessages : public CComponent
 	};
 
 	CInfoMsg m_aInfoMsgs[MAX_INFOMSGS];
-	int m_InfoMsgCurrent;
+	int m_InfoMsgCurrent = 0;
 
 	CInfoMsg CreateInfoMsg(EType Type);
 	void AddInfoMsg(const CInfoMsg &InfoMsg);

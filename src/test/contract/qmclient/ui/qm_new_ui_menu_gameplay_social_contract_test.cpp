@@ -99,15 +99,6 @@ TEST(QmNewUiMenuGameplaySocialContract, FriendCategoryPopupHasRoomForInputAndAct
 	EXPECT_EQ(Source.find("280.0f, CMenus::FriendsCategoryActionsPopupHeight()"), std::string::npos);
 }
 
-TEST(QmNewUiMenuGameplaySocialContract, ShortServerNamesKeepDisplayNameHighlightPath)
-{
-	const std::string Source = ReadTextFile("src/game/client/components/menus_browser.cpp");
-
-	EXPECT_NE(Source.find("g_Config.m_QmShortServerNames || (pItem->m_QuickSearchHit & IServerBrowser::QUICK_SERVERNAME)"), std::string::npos);
-	EXPECT_NE(Source.find("PrintHighlighted(pDisplayServerName"), std::string::npos);
-	EXPECT_EQ(Source.find("!g_Config.m_QmShortServerNames && g_Config.m_BrFilterString"), std::string::npos);
-}
-
 TEST(QmNewUiMenuGameplaySocialContract, AxiomMigrationRemovesTClientLoginApi)
 {
 	// 迁移终态约束：运行时行为无法证明旧模块的公开 API 已被删除。

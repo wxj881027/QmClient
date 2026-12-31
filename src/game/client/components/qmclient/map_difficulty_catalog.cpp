@@ -26,10 +26,12 @@
 #include <cstdlib>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace
@@ -480,7 +482,7 @@ try
 	if(It == m_AxiomEntries.end() && m_AxiomEntries.size() >= MAX_AXIOM_ENTRIES)
 		return false;
 	m_AxiomEntries.insert_or_assign(Key, std::move(Entry));
-	m_AxiomCacheDirty = true;
+	m_AxiomCache.Changed();
 	++m_Revision;
 	return true;
 }
@@ -491,6 +493,214 @@ catch(const std::bad_alloc &)
 catch(const std::length_error &)
 {
 	return false;
+}
+
+namespace
+{
+	int RecordMode(const std::string &) { return 0; }
+	int RecordMode(const std::pair<int, std::string> &Key) { return Key.first; }
+	int RecordMode(int Mode) { return Mode; }
+
+	template<typename TEntries>
+	std::string SerializeRecords(bool Axiom, const TEntries &Entries)
+	{
+		CJsonStringWriter Writer;
+		Writer.BeginObject();
+		Writer.WriteAttribute("version");
+		Writer.WriteIntValue(Axiom ? 2 : 1);
+		Writer.WriteAttribute("entries");
+		Writer.BeginArray();
+		for(const auto &[Key, Entry] : Entries)
+		{
+			Writer.BeginObject();
+			if(Axiom)
+			{
+				Writer.WriteAttribute("mode");
+				Writer.WriteStrValue(RecordMode(Key) == (int)EAxiomMode::GORES ? "Gores" : "AXRace");
+			}
+			Writer.WriteAttribute(Axiom ? "map" : "name");
+			Writer.WriteStrValue(Entry.m_MapName.c_str());
+			Writer.WriteAttribute(Axiom ? "category" : "type");
+			Writer.WriteStrValue(Entry.m_Category.c_str());
+			Writer.WriteAttribute(Axiom ? "stars" : "difficulty");
+			Writer.WriteIntValue(Entry.m_Stars);
+			if(Axiom)
+			{
+				Writer.WriteAttribute("max_stars");
+				Writer.WriteIntValue(Entry.m_MaxStars);
+			}
+			Writer.WriteAttribute("points");
+			Writer.WriteIntValue(Entry.m_Points);
+			Writer.EndObject();
+		}
+		Writer.EndArray();
+		Writer.EndObject();
+		return Writer.GetOutputString();
+	}
+}
+
+class CQmMapDifficultyCatalog::CCacheWrite final : public IJob
+{
+	IStorage *m_pStorage;
+	const bool m_Axiom;
+	SCacheState::TRecords m_vRecords;
+	std::mutex m_Mutex;
+	bool m_Success = false;
+
+	void Run() override { Finish(); }
+
+public:
+	CCacheWrite(IStorage &Storage, bool Axiom, SCacheState::TRecords &&vRecords) :
+		IJob(EPriority::BACKGROUND),
+		m_pStorage(&Storage),
+		m_Axiom(Axiom),
+		m_vRecords(std::move(vRecords))
+	{
+	}
+
+	// 退出时池可能已经停接任务。同步接手尚未开始的写入，迟到的工作线程不再访问存储。
+	bool Finish()
+	{
+		const std::lock_guard Lock(m_Mutex);
+		if(auto *pStorage = std::exchange(m_pStorage, nullptr))
+		{
+			const auto vRecords = std::move(m_vRecords);
+			try
+			{
+				const std::string Json = SerializeRecords(m_Axiom, vRecords);
+				m_Success = Json.size() <= (m_Axiom ? MAX_AXIOM_CACHE_BYTES : MAX_DDNET_CACHE_BYTES) &&
+					    SaveCacheFile(*pStorage, m_Axiom ? AXIOM_CACHE_PATH : qm_storage::DDNET_MAP_DIFFICULTY_CACHE_FILE, Json);
+			}
+			catch(...)
+			{
+				m_Success = false;
+			}
+		}
+		return m_Success;
+	}
+};
+
+void CQmMapDifficultyCatalog::SCacheState::Changed()
+{
+	m_Dirty = true;
+	m_ChangedDuringSave = m_pWrite != nullptr;
+	// 已捕获的记录可能被更改，下一轮从头覆盖并复用字符串空间。
+	m_Captured = 0;
+}
+
+bool CQmMapDifficultyCatalog::SCacheState::Drain()
+{
+	m_Captured = 0;
+	m_vRecords.clear();
+	if(!m_pWrite)
+		return false;
+	const bool Saved = m_pWrite->Finish();
+	m_pWrite.reset();
+	if(Saved && !m_ChangedDuringSave)
+		m_Dirty = false;
+	return !m_Dirty;
+}
+
+template<typename TMap>
+void CQmMapDifficultyCatalog::SCacheState::Poll(const TMap &Entries, IStorage &Storage, IEngine &Engine, int64_t Now)
+{
+	if(!m_Dirty)
+		return;
+	constexpr bool Axiom = std::is_same_v<TMap, TAxiomEntryMap>;
+	const auto Failed = [&] {
+		m_NextSave = Now + 10 * time_freq();
+		log_warn("map_difficulty", "could not save %s map difficulty cache", Axiom ? "Axiom" : "DDNet");
+	};
+	if(m_pWrite)
+	{
+		if(!m_pWrite->Finished())
+			return;
+		// 只有退出时可以接手写盘。异步任务未执行就被撤回的情形保留待写状态。
+		const bool Saved = m_pWrite->State() == IJob::STATE_DONE && m_pWrite->Finish();
+		m_pWrite.reset();
+		if(!Saved)
+		{
+			Failed();
+			return;
+		}
+		if(!m_ChangedDuringSave)
+		{
+			m_Dirty = false;
+			return;
+		}
+	}
+	if(Now < m_NextSave)
+		return;
+	try
+	{
+		// 不跨帧借用目录节点，按上一条记录的有序键恢复，整批始终属于同一次修订。
+		constexpr size_t SLICE = 64;
+		auto It = Entries.begin();
+		if(!m_Captured)
+			m_vRecords.reserve(Entries.size());
+		else
+		{
+			if constexpr(Axiom)
+				It = Entries.upper_bound(std::make_pair(m_vRecords[m_Captured - 1].first, std::string_view(m_ResumeKey)));
+			else
+				It = Entries.upper_bound(m_ResumeKey);
+		}
+		size_t Count = m_Captured;
+		for(size_t i = 0; i < SLICE && It != Entries.end(); ++i, ++It, ++Count)
+		{
+			const auto &[Key, Entry] = *It;
+			if(Count < m_vRecords.size())
+			{
+				m_vRecords[Count].first = RecordMode(Key);
+				m_vRecords[Count].second = Entry;
+			}
+			else
+				m_vRecords.emplace_back(RecordMode(Key), Entry);
+		}
+		if(It != Entries.end())
+		{
+			// 接口返回的显示名可能与查询键大小写不同。只使用目录的原始键续读。
+			--It;
+			if constexpr(Axiom)
+				m_ResumeKey = It->first.second;
+			else
+				m_ResumeKey = It->first;
+			m_Captured = Count;
+			return;
+		}
+		m_vRecords.resize(Count);
+		m_Captured = 0;
+		auto pWrite = std::make_shared<CCacheWrite>(Storage, Axiom, std::move(m_vRecords));
+		if(Engine.TryAddJob(pWrite))
+		{
+			m_ChangedDuringSave = false;
+			m_pWrite = std::move(pWrite);
+			m_NextSave = Now + 10 * time_freq();
+			return;
+		}
+	}
+	catch(...)
+	{
+		// 未入队时磁盘仍是原文件。稍后从最新目录继续。
+	}
+	Failed();
+}
+
+CQmMapDifficultyCatalog::~CQmMapDifficultyCatalog()
+{
+	m_DdnetCache.Drain();
+	m_AxiomCache.Drain();
+}
+
+void CQmMapDifficultyCatalog::PollCacheWrites(IStorage &Storage, IEngine &Engine, int64_t Now)
+{
+	m_DdnetCache.Poll(m_DdnetEntries, Storage, Engine, Now);
+	m_AxiomCache.Poll(m_AxiomEntries, Storage, Engine, Now);
+}
+
+void CQmMapDifficultyCatalog::RequestAxiomCacheWrite()
+{
+	m_AxiomCache.m_NextSave = 0;
 }
 
 CQmMapDifficultyCatalog::CQmMapDifficultyCatalog(TRequestFactory CreateRequest) :
@@ -521,9 +731,11 @@ class CQmMapDifficultyCatalog::CRatingsJob final : public IJob
 	{
 		try
 		{
+			if(State() == STATE_ABORTED)
+				return;
 			std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(m_pRequest->ResultJson(), json_value_free);
 			m_pRequest.reset();
-			if(!pRoot || pRoot->type != json_object)
+			if(State() == STATE_ABORTED || !pRoot || pRoot->type != json_object)
 				return;
 			const json_value *pTypes = json_object_get(pRoot.get(), "types");
 			if(pTypes->type != json_object || pTypes->u.object.length > 64)
@@ -547,6 +759,8 @@ class CQmMapDifficultyCatalog::CRatingsJob final : public IJob
 				const json_value *pMaps = json_object_get(Type.value, "maps");
 				for(unsigned j = 0; j < pMaps->u.object.length; ++j)
 				{
+					if((j & 255u) == 0 && State() == STATE_ABORTED)
+						return;
 					const auto &Map = pMaps->u.object.values[j];
 					const json_value *pPoints = json_object_get(Map.value, "points");
 					// 同一批里混有残缺记录时，不能用剩下的几张图覆盖之前的完整评分。
@@ -561,6 +775,8 @@ class CQmMapDifficultyCatalog::CRatingsJob final : public IJob
 						m_vEntries.push_back(std::move(Entry));
 				}
 			}
+			if(State() == STATE_ABORTED)
+				return;
 			std::sort(m_vEntries.begin(), m_vEntries.end(), [](const SEntry &A, const SEntry &B) { return A.m_MapName < B.m_MapName; });
 			// 同名出现在多个分类时整批保留上次结果，避免发布互相矛盾的评级。
 			m_Success = !m_vEntries.empty() && std::adjacent_find(m_vEntries.begin(), m_vEntries.end(), [](const SEntry &A, const SEntry &B) {
@@ -575,10 +791,24 @@ class CQmMapDifficultyCatalog::CRatingsJob final : public IJob
 
 public:
 	explicit CRatingsJob(std::shared_ptr<IHttpRequest> pRequest) :
-		m_pRequest(std::move(pRequest)) {}
+		IJob(EPriority::BACKGROUND),
+		m_pRequest(std::move(pRequest))
+	{
+		Abortable(true);
+	}
 	std::vector<SEntry> m_vEntries;
 	bool m_Success = false;
 };
+
+bool CQmMapDifficultyCatalog::PollCompleted(IEngine &Engine, CQmAxiomRequestBudget &Budget, int64_t Now)
+{
+	if(!m_Completed.Take())
+		return false;
+	bool Changed = PollDdnetRequests(Now);
+	Changed |= PollDdnetRatings(Engine);
+	Changed |= PollAxiomRequests(Budget, Now);
+	return Changed;
+}
 
 void CQmMapDifficultyCatalog::RequestDdnetRatings(IHttp &Http, int64_t Now, bool Refresh)
 {
@@ -595,6 +825,7 @@ void CQmMapDifficultyCatalog::RequestDdnetRatings(IHttp &Http, int64_t Now, bool
 		m_pRatingsRequest->Timeout({5000, 15000, 1024, 10});
 		m_pRatingsRequest->MaxResponseSize(MAX_DDNET_CACHE_BYTES);
 		m_pRatingsRequest->LogProgress(HTTPLOG::NONE);
+		m_pRatingsRequest->NotifyOnCompletion(m_Completed.Signal());
 		Http.Run(m_pRatingsRequest);
 	}
 	catch(...)
@@ -612,6 +843,7 @@ bool CQmMapDifficultyCatalog::PollDdnetRatings(IEngine &Engine)
 			try
 			{
 				auto pJob = std::make_shared<CRatingsJob>(m_pRatingsRequest);
+				pJob->NotifyOnCompletion(m_Completed.Signal());
 				if(Engine.TryAddJob(pJob))
 					m_pRatingsJob = std::move(pJob);
 			}
@@ -677,6 +909,7 @@ void CQmMapDifficultyCatalog::RequestDdnetDifficulty(const CServerInfo &Server, 
 		if(!Inserted)
 			return;
 		Pending->second = {pRequest, std::move(RetryNode)};
+		pRequest->NotifyOnCompletion(m_Completed.Signal());
 		Http.Run(pRequest);
 		return;
 	}
@@ -708,7 +941,7 @@ try
 	if(m_DdnetEntries.size() >= MAX_DDNET_ENTRIES)
 		return false;
 	m_DdnetEntries.insert_or_assign(Map, std::move(Entry));
-	m_DdnetCacheDirty = true;
+	m_DdnetCache.Changed();
 	++m_Revision;
 	return true;
 }
@@ -755,6 +988,8 @@ void CQmMapDifficultyCatalog::CancelDdnetRequests()
 	if(m_pRatingsRequest)
 		m_pRatingsRequest->Abort();
 	m_pRatingsRequest.reset();
+	if(m_pRatingsJob)
+		m_pRatingsJob->Abort();
 	m_pRatingsJob.reset();
 	m_NextRatingsRequest = m_NextRatingsRefresh = 0;
 	for(const auto &[Key, Request] : m_DdnetRequests)
@@ -767,11 +1002,12 @@ try
 {
 	if(!pJson || Length == 0 || Length > MAX_DDNET_CACHE_BYTES)
 		return false;
-	std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(JsonParse(pJson, Length), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pJson, Length, 0);
 	if(!pRoot || pRoot->type != json_object)
 		return false;
-	const auto *pVersion = json_object_get(pRoot.get(), "version");
-	const auto *pEntries = json_object_get(pRoot.get(), "entries");
+	const auto *pVersion = json_object_get(pRoot, "version");
+	const auto *pEntries = json_object_get(pRoot, "entries");
 	if(pVersion->type != json_integer || pVersion->u.integer != 1 || pEntries->type != json_array ||
 		pEntries->u.array.length > MAX_DDNET_ENTRIES)
 		return false;
@@ -785,8 +1021,9 @@ try
 		if(!Entries.emplace(Key, std::move(Entry)).second)
 			return false;
 	}
+	m_DdnetCache.Drain();
+	m_DdnetCache = {};
 	m_DdnetEntries.swap(Entries);
-	m_DdnetCacheDirty = false;
 	++m_Revision;
 	return true;
 }
@@ -801,28 +1038,7 @@ catch(const std::length_error &)
 
 std::string CQmMapDifficultyCatalog::SerializeDdnetCache() const
 {
-	CJsonStringWriter Writer;
-	Writer.BeginObject();
-	Writer.WriteAttribute("version");
-	Writer.WriteIntValue(1);
-	Writer.WriteAttribute("entries");
-	Writer.BeginArray();
-	for(const auto &[Key, Entry] : m_DdnetEntries)
-	{
-		Writer.BeginObject();
-		Writer.WriteAttribute("name");
-		Writer.WriteStrValue(Entry.m_MapName.c_str());
-		Writer.WriteAttribute("type");
-		Writer.WriteStrValue(Entry.m_Category.c_str());
-		Writer.WriteAttribute("difficulty");
-		Writer.WriteIntValue(Entry.m_Stars);
-		Writer.WriteAttribute("points");
-		Writer.WriteIntValue(Entry.m_Points);
-		Writer.EndObject();
-	}
-	Writer.EndArray();
-	Writer.EndObject();
-	return Writer.GetOutputString();
+	return SerializeRecords(false, m_DdnetEntries);
 }
 
 void CQmMapDifficultyCatalog::LoadDdnetCache(IStorage *pStorage)
@@ -845,10 +1061,12 @@ try
 {
 	if(!pStorage)
 		return false;
+	if(m_DdnetCache.Drain())
+		return true;
 	const std::string Json = SerializeDdnetCache();
 	if(Json.size() > MAX_DDNET_CACHE_BYTES || !SaveCacheFile(*pStorage, qm_storage::DDNET_MAP_DIFFICULTY_CACHE_FILE, Json))
 		return false;
-	m_DdnetCacheDirty = false;
+	m_DdnetCache.m_Dirty = false;
 	return true;
 }
 catch(const std::bad_alloc &)
@@ -898,6 +1116,7 @@ void CQmMapDifficultyCatalog::RequestAxiomDifficulty(const CServerInfo &Server, 
 		if(!Inserted)
 			return;
 		Pending->second = {pRequest, std::move(RetryNode)};
+		pRequest->NotifyOnCompletion(m_Completed.Signal());
 		Http.Run(pRequest);
 		return;
 	}
@@ -956,7 +1175,7 @@ try
 		if(Existing->second.m_Points >= 0 || Points < 0)
 			return false;
 		Existing->second.m_Points = Points;
-		m_AxiomCacheDirty = true;
+		m_AxiomCache.Changed();
 		++m_Revision;
 		return true;
 	}
@@ -1020,11 +1239,12 @@ try
 {
 	if(pJson == nullptr || Length == 0 || Length > MAX_AXIOM_CACHE_BYTES)
 		return false;
-	std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(JsonParse(pJson, Length), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pJson, Length, 0);
 	if(!pRoot || pRoot->type != json_object)
 		return false;
-	const json_value *pVersion = json_object_get(pRoot.get(), "version");
-	const json_value *pEntries = json_object_get(pRoot.get(), "entries");
+	const json_value *pVersion = json_object_get(pRoot, "version");
+	const json_value *pEntries = json_object_get(pRoot, "entries");
 	if(pVersion == nullptr || pEntries == nullptr || pVersion->type != json_integer ||
 		(pVersion->u.integer != 1 && pVersion->u.integer != 2) ||
 		pEntries->type != json_array || pEntries->u.array.length > MAX_AXIOM_ENTRIES)
@@ -1113,8 +1333,9 @@ try
 	TAxiomEntryMap Entries;
 	if(!ParseAxiomCacheJson(pJson, Length, Entries))
 		return false;
+	m_AxiomCache.Drain();
+	m_AxiomCache = {};
 	m_AxiomEntries = std::move(Entries);
-	m_AxiomCacheDirty = false;
 	++m_Revision;
 	return true;
 }
@@ -1143,7 +1364,7 @@ try
 	}
 	if(Added)
 	{
-		m_AxiomCacheDirty = true;
+		m_AxiomCache.Changed();
 		++m_Revision;
 	}
 	return true;
@@ -1159,32 +1380,7 @@ catch(const std::length_error &)
 
 std::string CQmMapDifficultyCatalog::SerializeAxiomCache() const
 {
-	CJsonStringWriter Writer;
-	Writer.BeginObject();
-	Writer.WriteAttribute("version");
-	Writer.WriteIntValue(2);
-	Writer.WriteAttribute("entries");
-	Writer.BeginArray();
-	for(const auto &[Key, Entry] : m_AxiomEntries)
-	{
-		Writer.BeginObject();
-		Writer.WriteAttribute("mode");
-		Writer.WriteStrValue(Key.first == (int)EAxiomMode::GORES ? "Gores" : "AXRace");
-		Writer.WriteAttribute("map");
-		Writer.WriteStrValue(Entry.m_MapName.c_str());
-		Writer.WriteAttribute("category");
-		Writer.WriteStrValue(Entry.m_Category.c_str());
-		Writer.WriteAttribute("stars");
-		Writer.WriteIntValue(Entry.m_Stars);
-		Writer.WriteAttribute("max_stars");
-		Writer.WriteIntValue(Entry.m_MaxStars);
-		Writer.WriteAttribute("points");
-		Writer.WriteIntValue(Entry.m_Points);
-		Writer.EndObject();
-	}
-	Writer.EndArray();
-	Writer.EndObject();
-	return Writer.GetOutputString();
+	return SerializeRecords(true, m_AxiomEntries);
 }
 
 void CQmMapDifficultyCatalog::LoadAxiomCache(IStorage *pStorage)
@@ -1234,11 +1430,13 @@ try
 {
 	if(pStorage == nullptr)
 		return false;
+	if(m_AxiomCache.Drain())
+		return true;
 	// 候选内容先准备，资源失败不能截断候选文件或留下未关闭的句柄。
 	const std::string Json = SerializeAxiomCache();
 	if(!SaveCacheFile(*pStorage, AXIOM_CACHE_PATH, Json))
 		return false;
-	m_AxiomCacheDirty = false;
+	m_AxiomCache.m_Dirty = false;
 	return true;
 }
 catch(const std::bad_alloc &)
@@ -1369,7 +1567,7 @@ void CQmMapDifficultyCatalog::EnrichDdnetPointsFromSql()
 		Changed = true;
 	}
 	if(Changed)
-		m_DdnetCacheDirty = true;
+		m_DdnetCache.Changed();
 }
 
 bool CQmMapDifficultyCatalog::Load(IStorage *pStorage, IConsole *pConsole)
@@ -1390,24 +1588,46 @@ bool CQmMapDifficultyCatalog::Load(IStorage *pStorage, IConsole *pConsole)
 	return !m_DdnetEntries.empty();
 }
 
-const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::FindForServer(const CServerInfo &Server, const char *pCategoryHint) const
+bool CQmMapDifficultyCatalog::NeedsServerRequest(const CServerInfo &Server, const SEntry *pEntry)
 {
-	if(str_comp_nocase(Server.m_aCommunityId, "axiom") == 0)
-	{
-		const EAxiomMode Mode = AxiomMode(Server);
-		if(Mode == EAxiomMode::NONE)
-			return nullptr;
-		const auto It = m_AxiomEntries.find(std::make_pair((int)Mode, std::string_view(Server.m_aMap)));
-		return It == m_AxiomEntries.end() ? nullptr : &It->second;
-	}
-	// 接口缓存和随包星级共用玩法边界，不能把同名 DDNet 地图评分套给 Gores。
-	if(!IsDdnetServer(Server))
-		return nullptr;
-	return Find(Server.m_aMap, pCategoryHint);
+	if(!Server.m_aMap[0])
+		return false;
+	if(AxiomMode(Server) != EAxiomMode::NONE)
+		return !pEntry || pEntry->m_Points < 0;
+	return !pEntry && IsDdnetServer(Server);
 }
 
 const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::Find(const char *pMapName, const char *pCategoryHint) const
 {
+	return Lookup(pMapName, nullptr, pCategoryHint, nullptr);
+}
+
+const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::FindForServer(const CServerInfo &Server, const char *pCategoryHint) const
+{
+	return Lookup(Server.m_aMap, &Server, pCategoryHint, nullptr);
+}
+
+const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::FindForBrowser(const CServerInfo &Server, TCategoryHint ResolveHint) const
+{
+	return Lookup(Server.m_aMap, &Server, nullptr, ResolveHint);
+}
+
+const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::Lookup(const char *pMapName, const CServerInfo *pServer, const char *pHint, TCategoryHint ResolveHint) const
+{
+	if(pServer)
+	{
+		if(str_comp_nocase(pServer->m_aCommunityId, "axiom") == 0)
+		{
+			const EAxiomMode Mode = AxiomMode(*pServer);
+			if(Mode == EAxiomMode::NONE)
+				return nullptr;
+			const auto It = m_AxiomEntries.find(std::make_pair((int)Mode, std::string_view(pMapName)));
+			return It == m_AxiomEntries.end() ? nullptr : &It->second;
+		}
+		// 接口缓存和随包星级共用玩法边界，不能把同名 DDNet 地图评分套给 Gores。
+		if(!IsDdnetServer(*pServer))
+			return nullptr;
+	}
 	if(pMapName == nullptr || pMapName[0] == '\0')
 		return nullptr;
 	if(!m_vRatings.empty())
@@ -1425,11 +1645,16 @@ const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::Find(const char 
 	if(It == m_vEntries.end() || !SameMap(*It, pMapName))
 		return nullptr;
 
-	const SEntry *pFirst = &*It;
+	if(It + 1 == m_vEntries.end() || !SameMap(*(It + 1), pMapName))
+		return &*It;
+	if(ResolveHint)
+		pHint = ResolveHint(pServer);
+	if(!pHint || !pHint[0])
+		return &*It;
 	for(auto Match = It; Match != m_vEntries.end() && SameMap(*Match, pMapName); ++Match)
 	{
-		if(pCategoryHint != nullptr && pCategoryHint[0] != '\0' && str_comp_nocase(Match->m_Category.c_str(), pCategoryHint) == 0)
+		if(str_comp_nocase(Match->m_Category.c_str(), pHint) == 0)
 			return &*Match;
 	}
-	return pFirst;
+	return &*It;
 }

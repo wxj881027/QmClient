@@ -11,23 +11,33 @@ CMetalFrameState::CMetalFrameState(size_t SlotCount) :
 	m_vSlots.resize(m_SlotCount);
 }
 
-bool CMetalFrameState::BeginFrame(size_t Slot)
+uint64_t CMetalFrameState::BeginFrame(size_t Slot, std::span<uint64_t> Finished)
 {
 	std::lock_guard<std::mutex> Lock(m_Mutex);
+	if(!Finished.empty() && Finished.size() != m_SlotCount)
+		return 0;
 	if(m_CurrentFrameId != 0 && !m_CurrentFrameFinalized && !m_CurrentFrameFailed)
-		return false;
+		return 0;
 
 	m_CurrentSlot = Slot % m_SlotCount;
 	SSlot &FrameSlot = m_vSlots[m_CurrentSlot];
 	if(FrameSlot.m_State == ESlotState::IN_FLIGHT)
-		return false;
+		return 0;
+
+	// 同一槽位可能立即开始下一代。必须在覆盖帧号之前记录旧代的完成情况，
+	// 且未完成回调的槽即使 GPU 已执行完也不能归还。
+	for(size_t Index = 0; Index < Finished.size(); ++Index)
+	{
+		const SSlot &Previous = m_vSlots[Index];
+		Finished[Index] = Previous.m_State == ESlotState::IN_FLIGHT ? 0 : Previous.m_FrameId;
+	}
 
 	m_CurrentFrameId = m_NextFrameId++;
 	m_CurrentFrameFinalized = false;
 	m_CurrentFrameFailed = false;
 	FrameSlot.m_FrameId = m_CurrentFrameId;
 	FrameSlot.m_State = ESlotState::IN_FLIGHT;
-	return true;
+	return m_CurrentFrameId;
 }
 
 CMetalFrameState::EFinalizeResult CMetalFrameState::FinalizeFrameForPresent(bool DrawableAvailable)
@@ -58,27 +68,6 @@ bool CMetalFrameState::FinalizeFrameWithoutPresent()
 		return false;
 	m_CurrentFrameFinalized = true;
 	return true;
-}
-
-void CMetalFrameState::MarkReadbackPresented()
-{
-	std::lock_guard<std::mutex> Lock(m_Mutex);
-	m_ReadbackPresented = true;
-}
-
-bool CMetalFrameState::ConsumeReadbackPresented()
-{
-	std::lock_guard<std::mutex> Lock(m_Mutex);
-	if(!m_ReadbackPresented)
-		return false;
-	m_ReadbackPresented = false;
-	return true;
-}
-
-void CMetalFrameState::ClearReadbackPresented()
-{
-	std::lock_guard<std::mutex> Lock(m_Mutex);
-	m_ReadbackPresented = false;
 }
 
 bool CMetalFrameState::CompleteFrame(const SFrameCapture &Capture, bool Success)
@@ -112,7 +101,6 @@ bool CMetalFrameState::DiscardCurrentFrame()
 		m_LastPresentedFrameId = 0;
 		m_LastPresentedSlot = 0;
 		m_CaptureRetained = false;
-		m_ReadbackPresented = false;
 	}
 	return true;
 }
@@ -131,11 +119,10 @@ size_t CMetalFrameState::DrainFrames()
 	m_CurrentFrameId = 0;
 	m_CurrentFrameFinalized = false;
 	m_CurrentFrameFailed = false;
-	// Drain 是生命周期边界：即将释放的资源所属 capture/readback 不能泄漏到下一帧序列。
+	// Drain 是生命周期边界：即将释放的资源所属呈现记录不能泄漏到下一帧序列。
 	m_LastPresentedFrameId = 0;
 	m_LastPresentedSlot = 0;
 	m_CaptureRetained = false;
-	m_ReadbackPresented = false;
 	return Drained;
 }
 
@@ -178,12 +165,6 @@ bool CMetalFrameState::CaptureRetained() const
 {
 	std::lock_guard<std::mutex> Lock(m_Mutex);
 	return m_CaptureRetained;
-}
-
-bool CMetalFrameState::ReadbackPresented() const
-{
-	std::lock_guard<std::mutex> Lock(m_Mutex);
-	return m_ReadbackPresented;
 }
 
 CMetalFrameState::ESlotState CMetalFrameState::SlotState(size_t Slot) const

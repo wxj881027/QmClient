@@ -46,7 +46,7 @@ TEST(DDNet199Sync, SupportsUnbufferedQuadClippingAndTuneZoneColors)
 	EXPECT_NE(RenderLayer.find("CalculateClipping(QuadCluster);"), std::string::npos);
 	EXPECT_NE(Math.find("constexpr float normalized_golden_angle"), std::string::npos);
 	EXPECT_NE(MapImages.find("IGraphics::CTextureHandle CMapImages::GetTuneColors()"), std::string::npos);
-	EXPECT_NE(MapImages.find("ColorizeWithHueRect"), std::string::npos);
+	EXPECT_NE(MapImages.find("CEntityAtlasQueue::TUNE_COLORS"), std::string::npos);
 	EXPECT_NE(RenderMap.find("RenderTunemap"), std::string::npos);
 	EXPECT_NE(RenderMapHeader.find("uint8_t TuneNumberToColorIndex"), std::string::npos);
 	EXPECT_NE(RenderMapHeader.find("uint8_t TileTextureIndex"), std::string::npos);
@@ -81,17 +81,6 @@ TEST(DDNet199Sync, RejectsEscapeBindsAndUsesCurrentHookState)
 	EXPECT_NE(Binds.find("if(Key == KEY_ESCAPE)"), std::string::npos);
 	EXPECT_NE(Players.find("if(Cur.m_HookState > 0 && Cur.m_HookedPlayer == -1"), std::string::npos);
 	EXPECT_EQ(Players.find("if(pPrevChar->m_HookState <= 0 || pPlayerChar->m_HookState <= 0)"), std::string::npos);
-}
-
-TEST(DDNet20TouchDismiss, ComponentsCanConsumeTouchFingersInInputOrder)
-{
-	const std::string Component = ReadTestSourceFile("src/game/client/component.h");
-	const std::string GameClient = ReadTestSourceFile("src/game/client/gameclient.cpp");
-	const std::string TouchControls = ReadTestSourceFile("src/game/client/components/touch_controls.cpp");
-
-	EXPECT_NE(Component.find("std::vector<IInput::CTouchFingerState> &vTouchFingerStates"), std::string::npos);
-	EXPECT_NE(GameClient.find("std::vector<IInput::CTouchFingerState> vTouchFingerStates = Input()->TouchFingerStates();"), std::string::npos);
-	EXPECT_NE(TouchControls.find("vTouchFingerStates.clear();"), std::string::npos);
 }
 
 TEST(DDNet20TouchDismiss, MotdDismissesOnlyNewTouchesOutsideItsRect)

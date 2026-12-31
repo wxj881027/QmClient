@@ -204,6 +204,57 @@ TEST(QmBackgroundParticlesMesh, FaceTriangulationDoesNotBecomeWireframeDiagonals
 	EXPECT_FALSE(HasEdge(Torus, 0, 7));
 }
 
+TEST(QmBackgroundParticlesMesh, WireframeSharesProjectionAndSubmitsGlowBeforeBody)
+{
+	const auto &Mesh = BackgroundParticleTorusMesh();
+	const CBackgroundParticleWireframe Wireframe(Mesh);
+	const auto Projection = MakeProjection(1200, 800);
+	const vec3 Angles(-0.4f, 0.9f, 2.7f);
+	const SBackgroundParticleRotation Rotation(Angles);
+	const vec2 Position(152.5f, -18.25f);
+	const vec2 Offset(-9, -9);
+	const ColorRGBA Color(0.25f, 0.75f, 0.5f, 0.8f);
+	constexpr float Size = 17.5f;
+	int Layer = 0;
+	Wireframe.Draw(Projection, Rotation, BackgroundParticleDepthScale(130, 240), Position, Size, Color, 0.5f, Offset,
+		[&](ColorRGBA LayerColor, std::span<const vec2> Points, std::span<const std::array<int, 2>> Edges, float Radius) {
+			ASSERT_LT(Layer, 2);
+			ASSERT_EQ(Points.size(), Mesh.m_vVertices.size());
+			ASSERT_EQ(Edges.size(), Mesh.m_vEdges.size());
+			EXPECT_TRUE(std::equal(Edges.begin(), Edges.end(), Mesh.m_vEdges.begin()));
+			EXPECT_FLOAT_EQ(Radius, Size * 0.035f);
+			EXPECT_EQ(LayerColor, Layer == 0 ? Color.WithMultipliedAlpha(0.5f) : Color);
+			for(size_t i = 0; i < Points.size(); ++i)
+			{
+				const vec3 Local = BackgroundParticleRotateVertex(Mesh.m_vVertices[i] * Size, Angles);
+				const vec2 Projected = BackgroundParticleProjectVertex(Projection, Position, Local, 130, 240);
+				const vec2 Expected = Layer == 0 ? Projected + Offset : Projected;
+				EXPECT_FLOAT_EQ(Points[i].x, Expected.x);
+				EXPECT_FLOAT_EQ(Points[i].y, Expected.y);
+			}
+			++Layer;
+		});
+	EXPECT_EQ(Layer, 2);
+}
+
+TEST(QmBackgroundParticlesMesh, WireframeCullsBodyAndGlowIndependentlyAndKeepsBoundaryIntersections)
+{
+	const auto Projection = MakeProjection(1920, 1080);
+	const CBackgroundParticleWireframe Cube(BackgroundParticleCubeMesh());
+	const SBackgroundParticleRotation Rotation(vec3(0, 0, 0));
+	const auto Draw = [&](float WorldX, float Size, float GlowAlpha) {
+		std::vector<float> vAlphas;
+		Cube.Draw(Projection, Rotation, 1.0f, vec2(WorldX, Projection.m_CameraCenter.y), Size, ColorRGBA(1, 1, 1, 1), GlowAlpha, vec2(-20, -20),
+			[&](ColorRGBA Color, auto, const auto &, float) { vAlphas.push_back(Color.a); });
+		return vAlphas;
+	};
+	EXPECT_EQ(Draw(Projection.m_WorldRight + 16, 2, 0.5f), (std::vector<float>{0.5f}));
+	EXPECT_EQ(Draw(Projection.m_WorldLeft + 2, 2, 0.5f), (std::vector<float>{1.0f}));
+	EXPECT_TRUE(Draw(Projection.m_WorldRight + 100, 2, 0.5f).empty());
+	EXPECT_EQ(Draw(Projection.m_WorldLeft - 8, 12, 0), (std::vector<float>{1.0f}));
+	EXPECT_EQ(Draw(Projection.m_CameraCenter.x, 12, 0.001f), (std::vector<float>{1.0f}));
+}
+
 TEST(QmBackgroundParticles, PreparedRotationPreservesAxisOrder)
 {
 	const std::array<vec3, 3> aRotations = {vec3(0, 0, 0), vec3(0.3f, -0.7f, 1.2f), vec3(-2.0f, 1.8f, -0.4f)};

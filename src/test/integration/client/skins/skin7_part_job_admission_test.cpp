@@ -8,6 +8,7 @@
 #include <test/test.h>
 
 #include <array>
+#include <chrono>
 #include <new>
 #include <vector>
 
@@ -24,6 +25,7 @@ namespace
 		bool m_Accept = true;
 		bool m_Throw = false;
 		int m_Attempts = 0;
+		int m_RejectAt = 0;
 		CJobPool *m_pPool = nullptr;
 		std::vector<std::shared_ptr<IJob>> m_vAccepted;
 		void Init() override {}
@@ -33,7 +35,7 @@ namespace
 			++m_Attempts;
 			if(m_Throw)
 				throw std::bad_alloc();
-			if(!m_Accept)
+			if(!m_Accept || m_RejectAt == m_Attempts)
 				return false;
 			if(m_pPool)
 				return m_pPool->TryAdd(std::move(pJob));
@@ -171,6 +173,39 @@ TEST_F(CQmSkin7PartAdmissionTest, RejectionRollsBackOnlyCandidateAndKeepsNextDes
 	ASSERT_TRUE(Queue());
 	EXPECT_EQ(m_NextPart, 2u);
 	EXPECT_EQ(m_Pending.size(), 2u);
+}
+
+TEST_F(CQmSkin7PartAdmissionTest, BatchRetryStartsAtRejectedDescriptorAndKeepsAcceptedJobs)
+{
+	m_Parts.push_back({0, IStorage::TYPE_SAVE, "third.png"});
+	m_Parts.push_back({0, IStorage::TYPE_SAVE, "fourth.png"});
+	auto Factory = [this](const auto &Part) {
+		return Part.m_Name == "second.png" ? std::shared_ptr<TJob>{} : Create(Part);
+	};
+	m_Engine.m_RejectAt = 2;
+	ASSERT_TRUE(QmTryQueueNextSkin7Part(m_Parts, m_NextPart, m_Pending, m_Engine, Factory, 4));
+	EXPECT_EQ(m_NextPart, 2u);
+	ASSERT_EQ(m_Pending.size(), 1u);
+	ASSERT_EQ(m_Engine.m_vAccepted.size(), 1u);
+	EXPECT_EQ(m_Pending.front(), m_Engine.m_vAccepted.front());
+	EXPECT_TRUE(m_LastCreated.expired());
+	ASSERT_TRUE(QmTryQueueNextSkin7Part(m_Parts, m_NextPart, m_Pending, m_Engine, Factory, 4));
+	EXPECT_EQ(m_NextPart, m_Parts.size());
+	ASSERT_EQ(m_Pending.size(), 3u);
+	ASSERT_EQ(m_Engine.m_vAccepted.size(), 3u);
+	for(size_t i = 0; i < m_Pending.size(); ++i)
+		EXPECT_EQ(m_Pending[i], m_Engine.m_vAccepted[i]);
+	EXPECT_EQ(m_Engine.m_Attempts, 4);
+}
+
+TEST_F(CQmSkin7PartAdmissionTest, ExpiredBatchBudgetAllowsOneStepAndRetainsNextDescriptor)
+{
+	const auto Deadline = std::chrono::nanoseconds::min();
+	auto Factory = [this](const auto &Part) { return Create(Part); };
+	ASSERT_TRUE(QmTryQueueNextSkin7Part(m_Parts, m_NextPart, m_Pending, m_Engine, Factory, 16, Deadline));
+	EXPECT_EQ(m_NextPart, 1u);
+	EXPECT_EQ(m_Pending.size(), 1u);
+	EXPECT_EQ(m_Engine.m_Attempts, 1);
 }
 
 TEST_F(CQmSkin7PartAdmissionTest, AdmissionExceptionWithdrawsTrackingAndAllowsRetry)

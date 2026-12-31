@@ -4,6 +4,7 @@
 #include "axiom_scores_data.h"
 
 #include <engine/http.h>
+#include <engine/shared/protocol.h>
 
 #include <game/client/component.h>
 
@@ -96,7 +97,7 @@ struct SQmAxiomClanSummaryResult
 	std::string m_ErrorDetail;
 };
 
-class CQmAxiomScores : public CComponent
+class CQmAxiomScores : public COnDemandUpdateComponent
 {
 	struct SPointsEntry
 	{
@@ -139,6 +140,17 @@ class CQmAxiomScores : public CComponent
 
 	using TCache = std::map<std::string, SCacheEntry, std::less<>>;
 	TCache m_Cache;
+	// 借用稳定的 map 节点，玩家改名必须重新匹配。节点淘汰和断开连接时撤销所有相关借用。
+	std::array<TCache::value_type *, MAX_CLIENTS> m_apScoreboardEntries{};
+	// 统计页一次只查询一个玩家。记录本次无需发起任何请求的最短剩余时间。
+	struct SQueryWindow
+	{
+		TCache::value_type *m_pEntry = nullptr;
+		int64_t m_Start = 0;
+		int64_t m_Duration = 0;
+	};
+	SQueryWindow m_QueryWindow;
+	TCache::value_type *BoundScoreboardEntry(int ClientId, const char *pPlayerName) const noexcept;
 	uint64_t m_AccessOrderClock = 0;
 	SRequestSlot m_SearchRequest;
 	std::array<SRequestSlot, 2> m_aModeRequests;
@@ -166,7 +178,7 @@ class CQmAxiomScores : public CComponent
 	static bool IsFailureStatus(EQmAxiomScoreStatus Status);
 	static int ModeIndex(EQmAxiomMode Mode);
 	static EQmAxiomMode ModeFromIndex(int Index);
-	static bool IsWithinWindow(int64_t Timestamp, int64_t Now, int64_t WindowMs);
+	static bool IsWithinWindow(int64_t Timestamp, int64_t Now, int64_t WindowMs, int64_t *pRemaining = nullptr);
 	// 连续失败按 2 的幂退避：Base、2×Base、4×Base……直到 MaxMs。
 	static int64_t FailureRetryWindowMs(int ConsecutiveFailures);
 	static void RecordFailure(int &ConsecutiveFailures);
@@ -215,7 +227,7 @@ public:
 	void SetMode(EQmAxiomMode Mode);
 	EQmAxiomMode Mode() const { return m_Mode; }
 
-	void EnsureScoreboardQueried(const char *pPlayerName) noexcept;
+	void EnsureScoreboardQueried(const char *pPlayerName, int ClientId = -1) noexcept;
 	// 玩家名精确查询：输入/回车触发，不跟随每次键盘输入自动请求。
 	void SearchPlayerIdentity(const char *pQuery) noexcept;
 	const SQmAxiomPlayerIdentitySearchResult &PlayerIdentitySearch() const { return m_PlayerSearchResult; }
@@ -225,10 +237,15 @@ public:
 	CQmAxiomRequestBudget &OpenApiBudget() { return m_OpenApiBudget; }
 	// 统计页需要完整的双模式数据和 DDStats 时长。
 	void EnsureQueried(const char *pPlayerName) noexcept;
-	SQmAxiomLookupResult GetLookup(const char *pPlayerName) const;
+	SQmAxiomLookupResult GetLookup(const char *pPlayerName, int ClientId = -1) const;
 	void Refresh(const char *pPlayerName);
 	// 测试可关闭外部 DDStats 请求，避免旧的 Axiom 请求断言被额外请求干扰。
-	void SetDdStatsEnabled(bool Enabled) { m_DdStatsEnabled = Enabled; }
+	void SetDdStatsEnabled(bool Enabled)
+	{
+		if(Enabled != m_DdStatsEnabled)
+			m_QueryWindow = {};
+		m_DdStatsEnabled = Enabled;
+	}
 	const SQmAxiomPlayerResult *GetResult(const char *pPlayerName) const;
 	const std::vector<SQmDdStatsGameType> *GetDdStatsGameTypes(const char *pPlayerName) const;
 	// 该玩家是否有 Axiom 请求在飞（搜索或模式）。

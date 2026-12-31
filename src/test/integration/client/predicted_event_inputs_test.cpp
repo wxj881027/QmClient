@@ -2,7 +2,7 @@
 
 #include <generated/protocol.h>
 
-#include <game/client/components/qmclient/predicted_event_queue.h>
+#include <game/client/prediction/gameworld.h>
 
 #include <gtest/gtest.h>
 
@@ -33,14 +33,14 @@ TEST(PredictedEventInputs, SecureExplosionMaximumIsInvalidAndNeverReachesPlaybac
 	auto Event = SecureEvent(NETEVENTTYPE_EXPLOSION, Input);
 	ASSERT_TRUE(Event.has_value());
 	EXPECT_FALSE(Event->HasValidPosition());
-	std::vector<CEvent> Events{*Event};
+	CPredictedEventQueue Events{*Event};
 	int Played = 0;
-	QmProcessPredictedEvents(Events, 100, SERVER_TICK_SPEED, [&](const CEvent &) {
+	Events.Process(100, SERVER_TICK_SPEED, [&](const CEvent &) {
 		++Played;
 		return true;
 	});
 	EXPECT_EQ(Played, 0);
-	EXPECT_TRUE(Events.empty());
+	EXPECT_TRUE(Events.Entries().empty());
 }
 
 TEST(PredictedEventInputs, SecureSoundKeepsRepresentableBoundaryAndPlaysOnce)
@@ -52,7 +52,7 @@ TEST(PredictedEventInputs, SecureSoundKeepsRepresentableBoundaryAndPlaysOnce)
 	auto Event = SecureEvent(NETEVENTTYPE_SOUNDWORLD, Input, 100, Input.m_SoundId);
 	ASSERT_TRUE(Event.has_value());
 	ASSERT_TRUE(Event->HasValidPosition());
-	std::vector<CEvent> Events{*Event};
+	CPredictedEventQueue Events{*Event};
 	int Played = 0;
 	auto Play = [&](const CEvent &Observed) {
 		++Played;
@@ -60,11 +60,11 @@ TEST(PredictedEventInputs, SecureSoundKeepsRepresentableBoundaryAndPlaysOnce)
 		EXPECT_EQ(Observed.m_ExtraInfo, 0);
 		return true;
 	};
-	QmProcessPredictedEvents(Events, 100, SERVER_TICK_SPEED, Play);
-	QmProcessPredictedEvents(Events, 100, SERVER_TICK_SPEED, Play);
+	Events.Process(100, SERVER_TICK_SPEED, Play);
+	Events.Process(100, SERVER_TICK_SPEED, Play);
 	EXPECT_EQ(Played, 1);
-	ASSERT_EQ(Events.size(), 1u);
-	EXPECT_TRUE(Events[0].m_Handled);
+	ASSERT_EQ(Events.Entries().size(), 1u);
+	EXPECT_TRUE(Events.Entries()[0].m_Handled);
 }
 
 TEST(PredictedEventInputs, SecureDamageEventPreservesOffMapPositionAndAngleIdentity)

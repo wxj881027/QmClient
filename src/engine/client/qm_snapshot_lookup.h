@@ -1,80 +1,168 @@
 #ifndef ENGINE_CLIENT_QM_SNAPSHOT_LOOKUP_H
 #define ENGINE_CLIENT_QM_SNAPSHOT_LOOKUP_H
 
-#include <engine/shared/protocol.h>
 #include <engine/shared/snapshot.h>
-
-#include <generated/protocol.h>
+#include <engine/shared/uuid_manager.h>
 
 #include <array>
+#include <optional>
 #include <utility>
 
-// 仅在发布这一对不可变快照时使用。下一次发布可能复用同一块内存。
-class CQmSnapshotLookup
+// 类型编号只在一份快照内有效。缓存声明所在的条目下标，回放标记无效后重新按原顺序解析。
+class CQmSnapshotTypes
 {
-	struct SType
+	struct SMapping
 	{
-		int m_Internal = -1;
-		int m_External = -1;
+		int m_Input = -1;
+		int m_Output = -1;
+		int m_Description = -1;
+
+		bool Matches(const CSnapshot &Snapshot, int Internal) const
+		{
+			return m_Description < 0 ||
+			       (m_Description < Snapshot.NumItems() && Snapshot.GetItem(m_Description)->Key() == Internal);
+		}
 	};
 
-	CQmSnapshotLookup *&m_pActive;
-	CQmSnapshotLookup *m_pOuter;
-	const CSnapshot *m_pCurrent;
-	const CSnapshot *m_pPrevious;
-	std::array<SType, 32> m_aTypes{};
-	std::array<const void *, MAX_CLIENTS> m_apPlayers{};
-	std::array<const void *, MAX_CLIENTS> m_apCharacters{};
+	using TMappings = std::array<SMapping, 32>;
+	const CSnapshot *m_pSource;
+	mutable std::optional<TMappings> m_External;
+	mutable std::optional<TMappings> m_Internal;
+	mutable std::optional<CSnapshotItemIndex> m_Index;
+	mutable bool m_Searched = false;
 
-public:
-	CQmSnapshotLookup(CQmSnapshotLookup *&pActive, const CSnapshot *pCurrent, const CSnapshot *pPrevious) :
-		m_pActive(pActive),
-		m_pOuter(std::exchange(pActive, this)),
-		m_pCurrent(pCurrent),
-		m_pPrevious(pPrevious)
+	const CSnapshotItemIndex *Index() const
 	{
-		if(!pPrevious)
-			return;
-		for(int i = 0; i < pPrevious->NumItems(); ++i)
+		if(m_Index)
+			return &*m_Index;
+		if(m_pSource->NumItems() < 12 || m_pSource->NumItems() > CSnapshot::MAX_ITEMS)
+			return nullptr;
+		// 只读一次的快照直接查找。再次查找时才付出建表成本。
+		if(!m_Searched)
 		{
-			const CSnapshotItem *pItem = pPrevious->GetItem(i);
-			const int Id = pItem->Id();
-			if(Id >= MAX_CLIENTS)
-				continue;
-			// 与 FindItem 一致，重复键取首项。扩展对象仍由快照自身解析映射。
-			if(pItem->InternalType() == NETOBJTYPE_PLAYERINFO && !m_apPlayers[Id])
-				m_apPlayers[Id] = pItem->Data();
-			else if(pItem->InternalType() == NETOBJTYPE_CHARACTER && !m_apCharacters[Id])
-				m_apCharacters[Id] = pItem->Data();
+			m_Searched = true;
+			return nullptr;
 		}
+		return &m_Index.emplace(*m_pSource);
 	}
 
-	CQmSnapshotLookup(const CQmSnapshotLookup &) = delete;
-	CQmSnapshotLookup &operator=(const CQmSnapshotLookup &) = delete;
-	~CQmSnapshotLookup() { m_pActive = m_pOuter; }
+public:
+	explicit CQmSnapshotTypes(const CSnapshot *pSource) :
+		m_pSource(pSource) {}
 
-	int ItemType(const CSnapshot &Snapshot, int Internal)
+	int ItemType(const CSnapshot &Snapshot, int Internal) const
 	{
 		if(Internal < CSnapshot::OFFSET_UUID_TYPE)
 			return Internal;
-		if(&Snapshot != m_pCurrent)
+		if(&Snapshot != m_pSource)
 			return Snapshot.GetExternalItemType(Internal);
-		auto &Type = m_aTypes[Internal % m_aTypes.size()];
-		if(Type.m_Internal != Internal)
-			Type = {Internal, Snapshot.GetExternalItemType(Internal)};
-		return Type.m_External;
+		if(!m_External)
+			m_External.emplace();
+		auto &Entry = (*m_External)[Internal % m_External->size()];
+		if(Entry.m_Input != Internal || !Entry.Matches(Snapshot, Internal))
+		{
+			Entry.m_Input = Internal;
+			Entry.m_Output = Snapshot.GetExternalItemType(Internal, &Entry.m_Description, Index());
+		}
+		return Entry.m_Output;
 	}
 
 	const void *Find(const CSnapshot &Snapshot, int Type, int Id) const
 	{
-		if(&Snapshot == m_pPrevious && Id >= 0 && Id < MAX_CLIENTS)
+		if(&Snapshot != m_pSource)
+			return Snapshot.FindItem(Type, Id);
+		if(Type < 0 || Id < 0 || Id > CSnapshot::MAX_ID)
+			return nullptr;
+		int Internal = Type;
+		if(Type >= OFFSET_UUID)
 		{
-			if(Type == NETOBJTYPE_PLAYERINFO)
-				return m_apPlayers[Id];
-			if(Type == NETOBJTYPE_CHARACTER)
-				return m_apCharacters[Id];
+			if(!m_Internal)
+				m_Internal.emplace();
+			auto &Entry = (*m_Internal)[Type % m_Internal->size()];
+			if(Entry.m_Input != Type || !Entry.Matches(Snapshot, Entry.m_Output))
+			{
+				Entry.m_Input = Type;
+				Entry.m_Output = Snapshot.GetInternalItemType(Type, &Entry.m_Description);
+			}
+			Internal = Entry.m_Output;
+			if(Internal < 0)
+				return nullptr;
 		}
-		return Snapshot.FindItem(Type, Id);
+		const int Key = static_cast<int>((static_cast<unsigned>(Internal) << 16) | static_cast<unsigned>(Id));
+		const auto *pIndex = Index();
+		const int Item = pIndex ? pIndex->Find(Snapshot, Key) : Snapshot.GetItemIndex(Key);
+		return Item < 0 ? nullptr : Snapshot.GetItem(Item)->Data();
+	}
+};
+
+// 跟随两个展示游标的索引。推进时只翻转槽号，原当前快照变成上一份时继续复用已解析的结果。
+// 不能只比较地址，网络历史、回放跳转和合影都可能在旧地址写入新内容。
+class CQmSnapshotLookup
+{
+	const CSnapshot *m_pCurrent = nullptr;
+	const CSnapshot *m_pPrevious = nullptr;
+	unsigned m_CurrentSlot = 0;
+	mutable std::array<std::optional<CQmSnapshotTypes>, 2> m_aViews;
+
+	const CQmSnapshotTypes *Types(const CSnapshot &Snapshot) const
+	{
+		if(&Snapshot != m_pCurrent && &Snapshot != m_pPrevious)
+			return nullptr;
+		auto &View = m_aViews[&Snapshot == m_pCurrent ? m_CurrentSlot : m_CurrentSlot ^ 1u];
+		if(!View)
+			View.emplace(&Snapshot);
+		return &*View;
+	}
+
+public:
+	// 发布可能触发嵌套回调。外层退出以前，接收流不得归还旧快照持有的内存。
+	class CScope
+	{
+		const CQmSnapshotLookup *&m_pActive;
+		const CQmSnapshotLookup *m_pOuter;
+
+	public:
+		CScope(const CQmSnapshotLookup *&pActive, const CQmSnapshotLookup &Lookup) :
+			m_pActive(pActive),
+			m_pOuter(std::exchange(pActive, &Lookup)) {}
+		CScope(const CScope &) = delete;
+		CScope &operator=(const CScope &) = delete;
+		~CScope() { m_pActive = m_pOuter; }
+	};
+
+	CQmSnapshotLookup() = default;
+	CQmSnapshotLookup(const CQmSnapshotLookup &) = delete;
+	CQmSnapshotLookup &operator=(const CQmSnapshotLookup &) = delete;
+
+	void Reset(const CSnapshot *pCurrent = nullptr, const CSnapshot *pPrevious = nullptr)
+	{
+		m_pCurrent = pCurrent;
+		m_pPrevious = pPrevious;
+		m_CurrentSlot = 0;
+		for(auto &View : m_aViews)
+			View.reset();
+	}
+
+	void Advance(const CSnapshot *pCurrent)
+	{
+		m_pPrevious = m_pCurrent;
+		m_pCurrent = pCurrent;
+		m_CurrentSlot ^= 1u;
+		m_aViews[m_CurrentSlot].reset();
+	}
+
+	int ItemType(const CSnapshot &Snapshot, int Internal) const
+	{
+		if(Internal < CSnapshot::OFFSET_UUID_TYPE)
+			return Internal;
+		const auto *pTypes = Types(Snapshot);
+		return pTypes ? pTypes->ItemType(Snapshot, Internal) : Snapshot.GetExternalItemType(Internal);
+	}
+
+	const void *Find(const CSnapshot &Snapshot, int Type, int Id) const
+	{
+		const auto *pTypes = Types(Snapshot);
+		return pTypes ? pTypes->Find(Snapshot, Type, Id) : Snapshot.FindItem(Type, Id);
 	}
 };
 

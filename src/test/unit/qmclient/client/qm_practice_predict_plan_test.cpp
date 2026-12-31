@@ -1,8 +1,11 @@
+#include <game/client/components/qmclient/item_render_math.h>
 #include <game/client/components/qmclient/practice_predict_plan.h>
 #include <game/client/prediction/entities/door.h>
 #include <game/client/prediction/entities/dragger.h>
 
 #include <gtest/gtest.h>
+
+#include <limits>
 
 // 预测循环的 tick 范围与发布节拍。主循环按本地时钟推进，
 // 视觉循环负责快速输入外推；两条循环共用这里的判定。
@@ -86,14 +89,14 @@ TEST(QmPracticePredictPlan, PublishActionsOnlyFireInsideThePlannedTicks)
 	const SPracticePredictTickPlan Plan = QmBuildPracticePredictTickPlan(100, 104, 0, true);
 
 	const SPracticePublishActions BeforeRange = QmResolvePracticePublishActions(Plan, 100);
-	EXPECT_FALSE(BeforeRange.m_CopyPrevWorld);
+	EXPECT_FALSE(BeforeRange.m_CapturePreviousFrame);
 	EXPECT_FALSE(BeforeRange.m_PublishPrevRole);
 	EXPECT_FALSE(BeforeRange.m_PublishPrevOthers);
 	EXPECT_FALSE(BeforeRange.m_PublishPredRole);
 	EXPECT_FALSE(BeforeRange.m_PublishPredOthers);
 
 	const SPracticePublishActions AfterRange = QmResolvePracticePublishActions(Plan, 105);
-	EXPECT_FALSE(AfterRange.m_CopyPrevWorld);
+	EXPECT_FALSE(AfterRange.m_CapturePreviousFrame);
 	EXPECT_FALSE(AfterRange.m_PublishPredRole);
 	EXPECT_FALSE(AfterRange.m_PublishPredOthers);
 }
@@ -171,6 +174,45 @@ TEST(QmPracticeClock, LongLocalSuspensionDoesNotCreateSimulationBacklog)
 	EXPECT_EQ(Clock.Tick(), 801);
 }
 
+TEST(QmPracticeClock, OverflowPreservesThePreviousWholeAndFractionalSample)
+{
+	CPracticeClock Clock;
+	Clock.Start(std::numeric_limits<int>::max() - 1, 0);
+	EXPECT_FALSE(Clock.Advance(time_freq() / 100, 50));
+	const float Intra = Clock.IntraTick();
+	EXPECT_FALSE(Clock.Advance(time_freq(), 50));
+	EXPECT_EQ(Clock.Tick(), std::numeric_limits<int>::max() - 1);
+	EXPECT_EQ(Clock.IntraTick(), Intra);
+	EXPECT_TRUE(Clock.Advance((time_freq() + 49) / 50, 50));
+	EXPECT_EQ(Clock.Tick(), std::numeric_limits<int>::max());
+}
+
+TEST(QmPracticeClock, LargeTimeDiscontinuityKeepsThePhaseAndCanResume)
+{
+	CPracticeClock Clock;
+	Clock.Start(100, std::numeric_limits<int64_t>::min());
+	const auto Now = std::numeric_limits<int64_t>::max() - time_freq();
+	EXPECT_FALSE(Clock.Advance(Now, 50));
+	EXPECT_EQ(Clock.Tick(), 100);
+	EXPECT_TRUE(Clock.Advance(Now + time_freq(), 50));
+	EXPECT_EQ(Clock.Tick(), 150);
+}
+
+TEST(QmPracticePredictPlan, LastRepresentableTickIsExecutedOnceWithoutWrappingThePreview)
+{
+	constexpr int Last = std::numeric_limits<int>::max();
+	const auto Plan = QmBuildPracticePredictTickPlan(Last - 1, Last, 0, true);
+	EXPECT_EQ(Plan.StepCount(), 1);
+	EXPECT_TRUE(Plan.Covers(Last));
+	EXPECT_TRUE(QmBuildPracticePredictTickPlan(Last, Last, 0, true).Empty());
+	const auto Preview = QmBuildPracticePredictTickPlan(Last - 1, Last - 1, 3, true);
+	EXPECT_TRUE(Preview.Empty());
+	EXPECT_EQ(Preview.m_FinalTickSelf, Last - 1);
+	const auto Gap = QmBuildPracticePredictTickPlan(std::numeric_limits<int>::min(), Last, 0, true);
+	EXPECT_EQ(Gap.StepCount(), 4294967295LL);
+	EXPECT_TRUE(QmPracticeCatchUpNeedsShift(Gap.StepCount(), 50));
+}
+
 TEST(QmPracticePredictPlan, ClockTargetKeepsBranchTickWhenPredTickUninitialized)
 {
 	EXPECT_EQ(QmPracticeClockTarget(0, 60000), 60000);
@@ -231,10 +273,28 @@ TEST(QmPracticeMechanismRender, SwitchActiveRequiresKnownTeamAndOpenSwitch)
 	EXPECT_TRUE(QmPracticeSwitchActive(true, 3, 2, 4, true));
 }
 
-TEST(QmPracticeMechanismRender, SnapshotHubDedupeUsesTwoPixelTolerance)
+TEST(QmPracticeMechanismRender, PracticeOwnsMechanismsWithoutSuppressingShadowOrSpectatorShots)
 {
-	const vec2 Hub(100.0f, 100.0f);
-	EXPECT_TRUE(QmPracticeLaserHubMatches(vec2(101.9f, 100.0f), Hub));
-	EXPECT_FALSE(QmPracticeLaserHubMatches(vec2(102.0f, 100.0f), Hub));
-	EXPECT_FALSE(QmPracticeLaserHubMatches(vec2(98.0f, 100.0f), Hub));
+	const auto Practice = SItemViewSources::Resolve(false, false, true, false);
+	EXPECT_FALSE(Practice.m_Snapshot);
+	EXPECT_TRUE(Practice.m_Shadow);
+	EXPECT_EQ(Practice.m_Shots, EItemWorld::PRACTICE);
+	EXPECT_EQ(Practice.m_Pickups, EItemWorld::PRACTICE);
+	const auto Playing = SItemViewSources::Resolve(false, false, true, true);
+	EXPECT_FALSE(Playing.m_Snapshot);
+	EXPECT_EQ(Playing.m_Shots, EItemWorld::PREDICTED);
+	EXPECT_EQ(Playing.m_Pickups, EItemWorld::PRACTICE);
+}
+
+TEST(QmPracticeMechanismRender, MiniViewKeepsServerSnapshotWhileMainViewCanShowRecording)
+{
+	const auto Main = SItemViewSources::Resolve(false, true, true, true);
+	EXPECT_TRUE(Main.m_Recorded);
+	EXPECT_FALSE(Main.m_Snapshot);
+	const auto Mini = SItemViewSources::Resolve(true, true, true, true);
+	EXPECT_FALSE(Mini.m_Recorded);
+	EXPECT_TRUE(Mini.m_Snapshot);
+	EXPECT_FALSE(Mini.m_Shadow);
+	EXPECT_EQ(Mini.m_Shots, EItemWorld::NONE);
+	EXPECT_EQ(Mini.m_Pickups, EItemWorld::NONE);
 }

@@ -88,7 +88,17 @@ TEST_F(CFriendLastSeenAllocationServiceTest, WorkerUtf8TreeAllocationFailureIsCo
 	ASSERT_NE(m_Service.Get("Alice", NOW), nullptr);
 	Update();
 	ASSERT_NE(m_Http.m_pLast, nullptr);
-	ASSERT_TRUE(m_Http.m_pLast->Finish(R"({"recent_player_info":[{"name":"Alice","last_seen":"2026-10-23"}]})"));
+	// 浅层响应现在完全在本地栈内完成验证。每层再保留一个未访问的元素，
+	// 让合法的嵌套扩展字段确实进入验证栈的动态分配路径。
+	constexpr int Depth = 64;
+	std::string Response = R"({"recent_player_info":[{"name":"Alice","last_seen":"2026-10-23"}],"extra":)";
+	Response.append(Depth, '[');
+	Response += "0";
+	for(int i = 0; i < Depth; ++i)
+		Response += ",0]";
+	Response += "}";
+	ASSERT_EQ(QmParseDdStatsLastSeen(Response, "Alice"), std::optional<std::string>("2026-10-23"));
+	ASSERT_TRUE(m_Http.m_pLast->Finish(Response));
 	const auto pTriggered = std::make_shared<std::atomic<bool>>(false);
 	const auto pArm = std::make_shared<CFriendWorkerAllocationStep>(true, pTriggered);
 	const auto pReport = std::make_shared<CFriendWorkerAllocationStep>(false, pTriggered);

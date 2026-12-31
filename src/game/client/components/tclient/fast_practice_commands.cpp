@@ -17,6 +17,7 @@
 #include <game/mapitems.h>
 
 #include <algorithm>
+#include <limits>
 #include <cctype>
 #include <cstdarg>
 
@@ -165,11 +166,6 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 		// 留空也完全可用（时间戳已经能区分）。
 		const char *pName = vArgs.size() > 1 ? vArgs[1].c_str() : "";
 		SavePracticeGhost(pName);
-		return true;
-	}
-	if(Cmd == "kill")
-	{
-		ResetPracticeToAnchor();
 		return true;
 	}
 
@@ -490,7 +486,7 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 			EchoPractice("usage: /setswitch <switch> [0|1] [seconds]");
 			return true;
 		}
-		auto &vSwitchers = m_PracticeBaseWorld.Switchers();
+		const auto &vSwitchers = m_PracticeBaseWorld.Switchers();
 		// 与服务器 in_range(Switch, Switchers().size() - 1) 完全一致：闭区间，
 		// 最高编号也能设。练习世界是按同一张地图建的，编号范围相同。
 		if(!QmPracticeSwitchIndexValid(Switch, (int)vSwitchers.size()))
@@ -510,11 +506,13 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 		int Seconds = 0;
 		if(vArgs.size() > 3)
 			str_toint(vArgs[3].c_str(), &Seconds);
-		const int EndTick = vArgs.size() > 3 ? m_PracticeBaseWorld.GameTick() + 1 + Seconds * Client()->GameTickSpeed() : 0;
-
-		vSwitchers[Switch].m_aStatus[PracticeTeam] = NewState;
-		vSwitchers[Switch].m_aEndTick[PracticeTeam] = EndTick;
-		vSwitchers[Switch].m_aType[PracticeTeam] = NewState ? (EndTick ? TILE_SWITCHTIMEDOPEN : TILE_SWITCHOPEN) : (EndTick ? TILE_SWITCHTIMEDCLOSE : TILE_SWITCHCLOSE);
+		const int64_t EndTick = vArgs.size() > 3 ? static_cast<int64_t>(m_PracticeBaseWorld.GameTick()) + 1 + static_cast<int64_t>(Seconds) * Client()->GameTickSpeed() : 0;
+		if(EndTick < std::numeric_limits<int>::min() || EndTick > std::numeric_limits<int>::max())
+		{
+			EchoPractice("invalid switch duration");
+			return true;
+		}
+		m_PracticeBaseWorld.ApplySwitchState(Switch, PracticeTeam, NewState, static_cast<int>(EndTick));
 		return true;
 	}
 
@@ -650,6 +648,11 @@ bool CFastPractice::ConsumePracticeChatCommand(int Team, const char *pLine)
 		return true;
 	}
 
+	if(!vArgs.empty() && str_comp_nocase(vArgs[0].c_str(), "/kill") == 0)
+	{
+		ResetPracticeToAnchor();
+		return true;
+	}
 	if(!vArgs.empty() && str_comp_nocase(vArgs[0].c_str(), "/restart") == 0)
 	{
 		// 重开会替换整个世界（连同角色），不能继续使用下面缓存的 pBaseChar，
@@ -676,6 +679,7 @@ bool CFastPractice::ConsumePracticeChatCommand(int Team, const char *pLine)
 			SuspendPracticeForTransientFailure("command init practice world");
 			return true;
 		}
+		ReleaseBufferedActionInputState();
 		pBaseChar = m_PracticeBaseWorld.GetCharacterById(LocalClientId);
 		if(!pBaseChar)
 		{
@@ -690,8 +694,7 @@ bool CFastPractice::ConsumePracticeChatCommand(int Team, const char *pLine)
 		return false;
 	if(!m_Enabled)
 		return true;
-	m_SuppressFireOnNextPredictTick = true;
-	m_InputSuppressTicks = std::max(m_InputSuppressTicks, 2);
+	ReleaseBufferedActionInputState();
 
 	if(WeaponsMutated)
 	{
@@ -809,13 +812,7 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 			Count++;
 		return Count;
 	};
-	const auto CountSnapEntities = [pSelf](int aTypeA, int aTypeB) {
-		int Count = 0;
-		for(const CSnapEntities &Ent : pSelf->GameClient()->SnapEntities())
-			if(Ent.m_Item.m_Type == aTypeA || Ent.m_Item.m_Type == aTypeB)
-				Count++;
-		return Count;
-	};
+	const auto &Objects = pSelf->GameClient()->SnapshotObjects();
 	str_format(aBuf, sizeof(aBuf), "entities branch: pickups=%d doors=%d draggers=%d plasma=%d",
 		CountEntities(pSelf->m_PracticeBaseWorld, CGameWorld::ENTTYPE_PICKUP),
 		CountEntities(pSelf->m_PracticeBaseWorld, CGameWorld::ENTTYPE_DOOR),
@@ -825,8 +822,8 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 	str_format(aBuf, sizeof(aBuf), "entities main: pickups=%d doors=%d | snap: pickups=%d lasers=%d",
 		CountEntities(pSelf->GameClient()->m_GameWorld, CGameWorld::ENTTYPE_PICKUP),
 		CountEntities(pSelf->GameClient()->m_GameWorld, CGameWorld::ENTTYPE_DOOR),
-		CountSnapEntities(NETOBJTYPE_PICKUP, NETOBJTYPE_DDNETPICKUP),
-		CountSnapEntities(NETOBJTYPE_LASER, NETOBJTYPE_DDNETLASER));
+		static_cast<int>(Objects.Pickups().size()),
+		static_cast<int>(Objects.Lasers().size()));
 	Print(aBuf);
 
 	if(!pSelf->m_PracticeBaseWorld.Switchers().empty())
@@ -880,8 +877,8 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 		Print(aBuf);
 		// 渲染位置与镜头中心：辅助线起点与碰撞目标都取渲染位置。三者对不上时，
 		// 画面上看到的人和这条线判断的人不在同一个坐标，排查先看这一行。
-		const vec2 LocalRender = pSelf->m_EnableLocalClientId >= 0 ? pSelf->GameClient()->m_aClients[pSelf->m_EnableLocalClientId].m_RenderPos : vec2(0.0f, 0.0f);
-		const vec2 DummyRender = pSelf->m_EnableDummyClientId >= 0 ? pSelf->GameClient()->m_aClients[pSelf->m_EnableDummyClientId].m_RenderPos : vec2(0.0f, 0.0f);
+		const vec2 LocalRender = pSelf->m_EnableLocalClientId >= 0 ? pSelf->GameClient()->Scene().Position(pSelf->m_EnableLocalClientId) : vec2(0.0f, 0.0f);
+		const vec2 DummyRender = pSelf->m_EnableDummyClientId >= 0 ? pSelf->GameClient()->Scene().Position(pSelf->m_EnableDummyClientId) : vec2(0.0f, 0.0f);
 		const vec2 CameraCenter = pSelf->GameClient()->m_Camera.m_Center;
 		str_format(aBuf, sizeof(aBuf), "render_pos: local=%d,%d dummy=%d,%d camera=%d,%d",
 			round_to_int(LocalRender.x), round_to_int(LocalRender.y),
@@ -937,7 +934,7 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 		if(pSelf->GameClient()->m_PredictedWorld.GetCharacterById(Cid))
 			Characters++;
 	str_format(aBuf, sizeof(aBuf), "predicted_world: characters=%d pending_events=%d",
-		Characters, (int)pSelf->GameClient()->m_PredictedWorld.m_PredictedEvents.size());
+		Characters, (int)pSelf->GameClient()->m_PredictedWorld.m_PredictedEvents.Entries().size());
 	Print(aBuf);
 }
 

@@ -99,6 +99,7 @@ public:
 		}
 	};
 	CAwaiter operator co_await() const { return {m_Handle}; }
+	static TClock::time_point SliceDeadline() { return s_Deadline; }
 	static bool SliceExpired() { return TClock::now() >= s_Deadline; }
 
 private:

@@ -299,6 +299,33 @@ TEST_F(CQmRoundedSurfaceRender, GradientFallbackFeatherFollowsEdgeColorAndOpacit
 	ExpectColor(m_Graphics.Sample(vec2(30.5f, 9.0f)), ColorRGBA(0, 0, 0, 0));
 }
 
+TEST_F(CQmRoundedSurfaceRender, GradientFillAndBothFeatherEdgesKeepTheirVerticalColor)
+{
+	SQmColorGradient Gradient;
+	Gradient.m_NumColors = 2;
+	Gradient.m_Direction = vec2(0, 1);
+	Gradient.m_aColors[0] = ColorRGBA(1, 0, 0, 0.5f);
+	Gradient.m_aColors[1] = ColorRGBA(0, 0, 1, 0.5f);
+	m_Params.m_BorderWidth = 0.0f;
+	ASSERT_TRUE(DrawRoundedGradientSurface(&m_Graphics, m_Rect, Gradient, 0.5f, ColorRGBA(), m_Params));
+	ExpectColor(m_Graphics.Sample(vec2(9.2f, 5.0f)), ColorRGBA(0.75f, 0, 0.25f, 0.25f));
+	ExpectColor(m_Graphics.Sample(vec2(0.0f, 5.0f)), ColorRGBA(0.75f, 0, 0.25f, 0.125f));
+	ExpectColor(m_Graphics.Sample(vec2(30.0f, 15.0f)), ColorRGBA(0.25f, 0, 0.75f, 0.125f));
+}
+
+TEST_F(CQmRoundedSurfaceRender, GradientCoveredByWideBorderKeepsBorderAndFeatherColor)
+{
+	SQmColorGradient Gradient;
+	Gradient.m_NumColors = 2;
+	Gradient.m_aColors[0] = ColorRGBA(1, 0, 0, 1);
+	Gradient.m_aColors[1] = ColorRGBA(0, 1, 0, 1);
+	const ColorRGBA Border(0, 0, 1, 0.7f);
+	m_Params.m_BorderWidth = 20.0f;
+	ASSERT_TRUE(DrawRoundedGradientSurface(&m_Graphics, m_Rect, Gradient, 0.5f, Border, m_Params));
+	ExpectColor(m_Graphics.Sample(vec2(10.37f, 6.23f)), Border);
+	ExpectColor(m_Graphics.Sample(vec2(0.0f, 9.0f)), Border.WithAlpha(0.35f));
+}
+
 TEST_F(CQmRoundedSurfaceRender, SdfReceivesIndependentFillAndBorderAlpha)
 {
 	m_Graphics.m_HasSdf = true;

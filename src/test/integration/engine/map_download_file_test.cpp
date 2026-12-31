@@ -1,14 +1,49 @@
 #include <engine/client/map_download_file.h>
+#include <engine/client/map_download_writer.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
 #include <test/test.h>
 
+#include <atomic>
+#include <chrono>
+#include <future>
 #include <memory>
 #include <new>
 #include <string>
+#include <vector>
 
 namespace
 {
+	class CWriteBarrier final : public IJob
+	{
+		void Run() override {}
+
+	public:
+		CWriteBarrier() : IJob(EPriority::INTERACTIVE) {}
+	};
+
+	class CBusyMapWorker final : public IJob
+	{
+		void Run() override
+		{
+			m_Started.set_value();
+			m_TimedOut = m_Release.get_future().wait_for(std::chrono::seconds(10)) != std::future_status::ready;
+		}
+
+	public:
+		std::promise<void> m_Started;
+		std::promise<void> m_Release;
+		bool m_TimedOut = false;
+	};
+
+	// 同一优先级且只有一个空闲线程时，屏障完成意味着之前的写入已归还执行权。
+	bool DrainWrites(CJobPool &Pool)
+	{
+		auto pBarrier = std::make_shared<CWriteBarrier>();
+		return Pool.TryAdd(pBarrier) && WaitForJobFinished(*pBarrier);
+	}
+
 	class CObservedMapFileOperations : public CMapDownloadFileOperations
 	{
 	public:
@@ -55,6 +90,28 @@ namespace
 		}
 	};
 
+	class CBlockedMapWrite final : public CObservedMapFileOperations
+	{
+	public:
+		std::promise<void> m_Started;
+		std::promise<void> m_Release;
+		std::atomic<bool> m_TimedOut{false};
+		std::atomic<int> m_CloseCount{0};
+
+		unsigned Write(IOHANDLE File, const void *pData, unsigned Size) override
+		{
+			m_Started.set_value();
+			m_TimedOut = m_Release.get_future().wait_for(std::chrono::seconds(5)) != std::future_status::ready;
+			return CObservedMapFileOperations::Write(File, pData, Size);
+		}
+
+		int Close(IOHANDLE File) noexcept override
+		{
+			++m_CloseCount;
+			return CObservedMapFileOperations::Close(File);
+		}
+	};
+
 	class CMapDownloadFileTest : public testing::Test
 	{
 	protected:
@@ -87,6 +144,167 @@ namespace
 			return std::string(aBytes, Size);
 		}
 	};
+}
+
+TEST_F(CMapDownloadFileTest, IdleDownloadReleasesSoleWorkerWithoutClosingOrReopeningFile)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	auto pJob = std::make_shared<CMapDownloadWriteJob>(m_pStorage.get(), 12, &m_Operations);
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	ASSERT_TRUE(DrainWrites(Pool));
+	EXPECT_FALSE(pJob->Finished());
+	const unsigned char aFirst[] = {'m', 'a'};
+	ASSERT_TRUE(pJob->Append(aFirst, sizeof(aFirst)));
+	ASSERT_TRUE(DrainWrites(Pool));
+	EXPECT_EQ(m_Operations.m_Opens, 1);
+	EXPECT_EQ(m_Operations.m_Closes, 0);
+	EXPECT_TRUE(pJob->Accepting());
+
+	const unsigned char aSecond[] = {'p'};
+	ASSERT_TRUE(pJob->Append(aSecond, sizeof(aSecond)));
+	pJob->Complete();
+	EXPECT_FALSE(pJob->Accepting());
+	EXPECT_FALSE(pJob->Append(aFirst, sizeof(aFirst)));
+	ASSERT_TRUE(WaitForJobFinished(*pJob));
+	EXPECT_EQ(pJob->State(), IJob::STATE_DONE);
+	EXPECT_EQ(pJob->Error(), map_download::ESaveError::NONE);
+	EXPECT_EQ(m_Operations.m_Opens, 1);
+	EXPECT_EQ(m_Operations.m_Closes, 1);
+	const std::string Path = pJob->Path();
+	pJob->KeepFile();
+	Pool.Shutdown();
+	pJob.reset();
+	EXPECT_EQ(ReadFile(Path.c_str()), "map");
+}
+
+TEST_F(CMapDownloadFileTest, DownloadAndResumedChunksUseTheInteractiveSlotWhileRegularWorkIsBlocked)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(2, thread_try_init, EJobPoolPolicy::INTERACTIVE));
+	auto pBusy = std::make_shared<CBusyMapWorker>();
+	ASSERT_TRUE(Pool.TryAdd(pBusy));
+	ASSERT_EQ(pBusy->m_Started.get_future().wait_for(std::chrono::seconds(2)), std::future_status::ready);
+
+	auto pDownload = std::make_shared<CMapDownloadWriteJob>(m_pStorage.get(), 17, &m_Operations);
+	const std::vector<unsigned char> vChunk(512 * 1024, 42);
+	ASSERT_TRUE(pDownload->Append(vChunk.data(), static_cast<unsigned>(vChunk.size())));
+	ASSERT_TRUE(pDownload->Backlogged());
+	ASSERT_TRUE(Pool.TryAdd(pDownload));
+	ASSERT_TRUE(DrainWrites(Pool));
+	ASSERT_FALSE(pDownload->Backlogged());
+	EXPECT_FALSE(pDownload->Finished());
+	EXPECT_EQ(m_Operations.m_Opens, 1);
+	EXPECT_EQ(m_Operations.m_Closes, 0);
+
+	ASSERT_TRUE(pDownload->Append(vChunk.data(), static_cast<unsigned>(vChunk.size())));
+	ASSERT_TRUE(DrainWrites(Pool));
+	EXPECT_FALSE(pDownload->Backlogged());
+	pDownload->Complete();
+	ASSERT_TRUE(WaitForJobFinished(*pDownload));
+	EXPECT_EQ(pDownload->State(), IJob::STATE_DONE);
+	EXPECT_EQ(pDownload->Error(), map_download::ESaveError::NONE);
+	EXPECT_EQ(m_Operations.m_Opens, 1);
+	EXPECT_EQ(m_Operations.m_Closes, 1);
+	EXPECT_FALSE(pBusy->Finished());
+	pBusy->m_Release.set_value();
+	ASSERT_TRUE(WaitForJobFinished(*pBusy));
+	EXPECT_FALSE(pBusy->m_TimedOut);
+	Pool.Shutdown();
+}
+
+TEST_F(CMapDownloadFileTest, BacklogClearsAfterDrainAndShutdownClosesPendingDownload)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	auto pJob = std::make_shared<CMapDownloadWriteJob>(m_pStorage.get(), 13, &m_Operations);
+	const std::vector<unsigned char> vChunk(512 * 1024, 42);
+	ASSERT_TRUE(pJob->Append(vChunk.data(), static_cast<unsigned>(vChunk.size())));
+	EXPECT_TRUE(pJob->Backlogged());
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	ASSERT_TRUE(DrainWrites(Pool));
+	EXPECT_FALSE(pJob->Backlogged());
+	EXPECT_FALSE(pJob->Finished());
+	EXPECT_EQ(m_Operations.m_Closes, 0);
+	Pool.Shutdown();
+	EXPECT_TRUE(pJob->Finished());
+	EXPECT_EQ(pJob->State(), IJob::STATE_ABORTED);
+	EXPECT_FALSE(pJob->Accepting());
+	EXPECT_EQ(m_Operations.m_Closes, 1);
+	const std::string Path = pJob->Path();
+	ASSERT_FALSE(Path.empty());
+	pJob.reset();
+	EXPECT_FALSE(m_pStorage->FileExists(Path.c_str(), IStorage::TYPE_SAVE));
+	EXPECT_EQ(m_Operations.m_Closes, 1);
+}
+
+TEST_F(CMapDownloadFileTest, DisconnectDuringWriteKeepsHandleUntilWorkerReturns)
+{
+	CBlockedMapWrite Operations;
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	auto pJob = std::make_shared<CMapDownloadWriteJob>(m_pStorage.get(), 15, &Operations);
+	const unsigned char aChunk[] = {'a', 'b'};
+	ASSERT_TRUE(pJob->Append(aChunk, sizeof(aChunk)));
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	const bool Writing = Operations.m_Started.get_future().wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+	EXPECT_TRUE(Writing);
+	pJob->Cancel();
+	EXPECT_EQ(pJob->State(), IJob::STATE_ABORTED);
+	EXPECT_FALSE(pJob->Finished());
+	EXPECT_FALSE(pJob->Accepting());
+	EXPECT_EQ(Operations.m_CloseCount.load(), 0);
+	Operations.m_Release.set_value();
+	ASSERT_TRUE(WaitForJobFinished(*pJob));
+	EXPECT_FALSE(Operations.m_TimedOut.load());
+	EXPECT_EQ(Operations.m_CloseCount.load(), 1);
+	Pool.Shutdown();
+	const std::string Path = pJob->Path();
+	pJob.reset();
+	EXPECT_FALSE(m_pStorage->FileExists(Path.c_str(), IStorage::TYPE_SAVE));
+}
+
+TEST_F(CMapDownloadFileTest, DisconnectWhileWaitingClosesAndDiscardsOnlyItsOwnFile)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	auto pJob = std::make_shared<CMapDownloadWriteJob>(m_pStorage.get(), 16, &m_Operations);
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	ASSERT_TRUE(DrainWrites(Pool));
+	pJob->Cancel();
+	EXPECT_FALSE(pJob->Accepting());
+	ASSERT_TRUE(WaitForJobFinished(*pJob));
+	EXPECT_EQ(pJob->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(m_Operations.m_Closes, 1);
+	Pool.Shutdown();
+	const std::string Path = pJob->Path();
+	ASSERT_FALSE(Path.empty());
+	pJob.reset();
+	EXPECT_FALSE(m_pStorage->FileExists(Path.c_str(), IStorage::TYPE_SAVE));
+}
+
+TEST_F(CMapDownloadFileTest, ResumedDownloadPublishesWriteAndCloseErrors)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	const unsigned char aChunk[] = {'a', 'b'};
+	for(const bool ShortWrite : {true, false})
+	{
+		m_Operations.m_ShortWrite = ShortWrite;
+		m_Operations.m_FailClose = true;
+		auto pJob = std::make_shared<CMapDownloadWriteJob>(m_pStorage.get(), 14, &m_Operations);
+		ASSERT_TRUE(Pool.TryAdd(pJob));
+		ASSERT_TRUE(DrainWrites(Pool));
+		ASSERT_TRUE(pJob->Append(aChunk, sizeof(aChunk)));
+		if(!ShortWrite)
+			pJob->Complete();
+		ASSERT_TRUE(WaitForJobFinished(*pJob));
+		EXPECT_EQ(pJob->State(), IJob::STATE_DONE);
+		EXPECT_EQ(pJob->Error(), ShortWrite ? map_download::ESaveError::WRITE : map_download::ESaveError::CLOSE);
+		EXPECT_FALSE(pJob->Accepting());
+	}
+	EXPECT_EQ(m_Operations.m_Opens, 2);
+	EXPECT_EQ(m_Operations.m_Closes, 2);
 }
 
 TEST_F(CMapDownloadFileTest, CompleteWriteClosesAndRetainsAllBytes)

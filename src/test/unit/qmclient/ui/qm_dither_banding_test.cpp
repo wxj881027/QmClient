@@ -13,7 +13,7 @@ namespace
 	// 4K（3840x2160）单列采样，考察 winter_night 菜单视角下可见的暗部天空渐变切片。
 	constexpr int ScreenWidth = 3840;
 	constexpr int ScreenHeight = 2160;
-	constexpr int SampleColumn = 960;
+	constexpr int SampleColumn = ScreenWidth / 4;
 
 	// winter_night 天空渐变顶点色：上 (2,20,31) -> 下 (8,76,118)。
 	constexpr float GradientStart[3] = {2.0f / 255.0f, 20.0f / 255.0f, 31.0f / 255.0f};

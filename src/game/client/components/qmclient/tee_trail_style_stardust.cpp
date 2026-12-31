@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <vector>
 
 // 星链：星海连线。普通混合层用深蓝紫底面压住浅色地图，加法层依次叠加气态星云、
 // 亮核细线、头部亮核与星芒，最后是按累计距离锚定的星点与星座连线。
@@ -128,7 +127,7 @@ namespace
 	}
 
 	// 从中心向四个轴对称边缘拉三角形：中心亮、边缘透明，用四个四边形近似径向亮核。
-	inline void DiamondFan(std::vector<SQuad> &vOut, vec2 Center, float Radius, ColorRGBA Color)
+	inline void DiamondFan(const CQuadOutput &Output, vec2 Center, float Radius, ColorRGBA Color)
 	{
 		const vec2 aEdge[4] = {vec2(Radius, 0.0f), vec2(0.0f, Radius), vec2(-Radius, 0.0f), vec2(0.0f, -Radius)};
 		const ColorRGBA Edge = Color.WithAlpha(0.0f);
@@ -136,12 +135,12 @@ namespace
 		{
 			const vec2 A = Center + aEdge[i];
 			const vec2 B = Center + aEdge[(i + 1) % 4];
-			Quad(vOut, Center, A, B, B, Color, Edge, Edge, Edge, true);
+			Quad(Output, Center, A, B, B, Color, Edge, Edge, Edge, true);
 		}
 	}
 
 	// 四角星芒：四根细长三角，根部有透明度、尖端归零，整体沿世界轴向略作旋转。
-	inline void StarFlare(std::vector<SQuad> &vOut, vec2 Center, float Angle, float Length, float HalfWidth, ColorRGBA Color)
+	inline void StarFlare(const CQuadOutput &Output, vec2 Center, float Angle, float Length, float HalfWidth, ColorRGBA Color)
 	{
 		const ColorRGBA Tip = Color.WithAlpha(0.0f);
 		for(int Arm = 0; Arm < 4; ++Arm)
@@ -149,7 +148,7 @@ namespace
 			const vec2 Dir = direction(Angle + float(Arm) * pi * 0.5f);
 			const vec2 Perp = vec2(-Dir.y, Dir.x) * HalfWidth;
 			const vec2 TipPos = Center + Dir * Length;
-			Quad(vOut, Center + Perp, Center - Perp, TipPos, TipPos, Color, Color, Tip, Tip, true);
+			Quad(Output, Center + Perp, Center - Perp, TipPos, TipPos, Color, Color, Tip, Tip, true);
 		}
 	}
 
@@ -169,7 +168,7 @@ namespace
 	};
 }
 
-void qm_tee_trail::style_detail::BuildStardust(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut)
+void qm_tee_trail::style_detail::BuildStardust(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output)
 {
 	if(pSamples == nullptr || Count < 2 || Count > MAX_RENDER_POINTS)
 		return;
@@ -203,7 +202,7 @@ void qm_tee_trail::style_detail::BuildStardust(const SStyleSample *pSamples, siz
 				Layer == 0 ? 0.38f : 0.52f, Layer == 0 ? 46.0 : 39.0);
 			aBand[k] = {Shape.m_Center, Shape.m_HalfWidth, Shape.m_HalfWidth, BaseColor(S, Layer, Preset).WithAlpha(Shape.m_Alpha)};
 		}
-		Band(vOut, aBand.data(), Points, 0.55f, PixelSize, false);
+		Band(Output, aBand.data(), Points, 0.55f, PixelSize, false);
 	}
 
 	// ===== 加法混合层从这里开始，全部排在普通层之后 =====
@@ -222,7 +221,7 @@ void qm_tee_trail::style_detail::BuildStardust(const SStyleSample *pSamples, siz
 			const SBandShape Shape = SampleBandShape(S, LayerSeed, aNebulaWidth[Layer], aNebulaCenter[Layer], aNebulaAlpha[Layer], 64.0 - double(Layer) * 12.0);
 			aBand[k] = {Shape.m_Center, Shape.m_HalfWidth, Shape.m_HalfWidth, NebulaColor(S, Layer, Preset, Seed).WithAlpha(Shape.m_Alpha)};
 		}
-		Band(vOut, aBand.data(), Points, aNebulaSoftness[Layer], PixelSize, true);
+		Band(Output, aBand.data(), Points, aNebulaSoftness[Layer], PixelSize, true);
 	}
 
 	// 3) 亮核细线：蓝白窄带，靠近头部更亮，尾部随 m_Head 包络收敛。
@@ -238,7 +237,7 @@ void qm_tee_trail::style_detail::BuildStardust(const SStyleSample *pSamples, siz
 			const float Alpha = std::max(S.m_Alpha, 0.0f) * 0.48f * HeadEnvelope * Shimmer * (0.80f + 0.20f * std::clamp(S.m_Energy, 0.0f, 1.0f));
 			aBand[k] = {Center, HalfWidth, HalfWidth, CoreColor(S, Preset).WithAlpha(Alpha)};
 		}
-		Band(vOut, aBand.data(), Points, 0.35f, PixelSize, true);
+		Band(Output, aBand.data(), Points, 0.35f, PixelSize, true);
 	}
 
 	// 4) 头部：三层同心菱形亮核 + 随速度出现的四角星芒 + 中心白点。
@@ -256,7 +255,7 @@ void qm_tee_trail::style_detail::BuildStardust(const SStyleSample *pSamples, siz
 			{
 				const float SpeedGain = Layer == 2 ? 1.0f : 0.74f + 0.26f * Energy;
 				const ColorRGBA Color = HeadColor(Head, Layer, Preset).WithAlpha(Head.m_Alpha * aGain[Layer] * Pulse * SpeedGain);
-				DiamondFan(vOut, Center, Span * aRadius[Layer], Color);
+				DiamondFan(Output, Center, Span * aRadius[Layer], Color);
 			}
 			// 星芒长度随速度增长，方向基本落在世界轴上，仅有很小的种子偏转。
 			const float Flare = Smooth((Energy - 0.05f) / 0.75f);
@@ -264,9 +263,9 @@ void qm_tee_trail::style_detail::BuildStardust(const SStyleSample *pSamples, siz
 			{
 				const float Angle = (Random(Seed + 1319u) - 0.5f) * 0.45f + Head.m_Age * 0.05f;
 				const float Length = Span * (0.80f + 1.45f * Energy) * Pulse;
-				StarFlare(vOut, Center, Angle, Length, Span * 0.060f, HeadColor(Head, 2, Preset).WithAlpha(Head.m_Alpha * 0.46f * Flare * Pulse));
+				StarFlare(Output, Center, Angle, Length, Span * 0.060f, HeadColor(Head, 2, Preset).WithAlpha(Head.m_Alpha * 0.46f * Flare * Pulse));
 			}
-			DiamondFan(vOut, Center, Span * 0.15f, STARDUST_PRESET_WHITE.WithAlpha(Head.m_Alpha * 0.84f * Pulse));
+			DiamondFan(Output, Center, Span * 0.15f, STARDUST_PRESET_WHITE.WithAlpha(Head.m_Alpha * 0.84f * Pulse));
 		}
 	}
 
@@ -315,16 +314,16 @@ void qm_tee_trail::style_detail::BuildStardust(const SStyleSample *pSamples, siz
 		if(Alpha < 0.001f)
 			continue;
 		// 外层光晕用一个四角渐变菱形近似径向渐变。
-		DiamondFan(vOut, Star.m_Pos, Star.m_Size * (3.2f + 1.0f * Twinkle), Star.m_Color.WithAlpha(Alpha * 0.50f));
+		DiamondFan(Output, Star.m_Pos, Star.m_Size * (3.2f + 1.0f * Twinkle), Star.m_Color.WithAlpha(Alpha * 0.50f));
 		// 星核用平色小菱形，足够亮以便在深色地图上点出"星星"。
 		const float CoreRadius = Star.m_Size * 0.70f;
 		const ColorRGBA Core = Star.m_Color.WithAlpha(Alpha);
-		Quad(vOut, Star.m_Pos + vec2(CoreRadius, 0.0f), Star.m_Pos + vec2(0.0f, CoreRadius), Star.m_Pos - vec2(CoreRadius, 0.0f), Star.m_Pos - vec2(0.0f, CoreRadius), Core, Core, Core, Core, true);
+		Quad(Output, Star.m_Pos + vec2(CoreRadius, 0.0f), Star.m_Pos + vec2(0.0f, CoreRadius), Star.m_Pos - vec2(CoreRadius, 0.0f), Star.m_Pos - vec2(0.0f, CoreRadius), Core, Core, Core, Core, true);
 		if(Star.m_Bright)
 		{
 			// 亮星带十字芒，长度跟随闪烁因子，看起来像真的在呼吸。
 			const float ArmAngle = Random(Star.m_Id) * 0.35f;
-			StarFlare(vOut, Star.m_Pos, ArmAngle, Star.m_Size * (2.80f + 1.40f * Twinkle), Star.m_Size * 0.20f, Star.m_Color.WithAlpha(Alpha * 0.55f));
+			StarFlare(Output, Star.m_Pos, ArmAngle, Star.m_Size * (2.80f + 1.40f * Twinkle), Star.m_Size * 0.20f, Star.m_Color.WithAlpha(Alpha * 0.55f));
 		}
 	}
 
@@ -370,7 +369,7 @@ void qm_tee_trail::style_detail::BuildStardust(const SStyleSample *pSamples, siz
 			const float Amplitude = T * (1.0f - T) * 4.0f;
 			const float BendSign = Segments == 3 && Segment == 2 ? -0.65f : 1.0f;
 			const vec2 Next = mix(A.m_Pos, B.m_Pos, T) + Perp * (Bend * Amplitude * BendSign);
-			Stroke(vOut, Previous, Next, LineWidth, LineWidth, Color, PixelSize, true);
+			Stroke(Output, Previous, Next, LineWidth, LineWidth, Color, PixelSize, true);
 			Previous = Next;
 		}
 	}

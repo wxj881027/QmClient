@@ -9,6 +9,8 @@
 #include <engine/graphics.h>
 
 #include <game/client/component.h>
+#include <game/client/components/qmclient/entity_atlas.h>
+#include <game/client/components/qmclient/map_image_requests.h>
 #include <game/map/map_load_task.h>
 #include <game/map/render_interfaces.h>
 #include <game/mapitems.h>
@@ -23,8 +25,6 @@
 #include <utility>
 
 class CMapImageDecodeJob;
-class CQmEntityPrewarmBuildJob;
-class IJob;
 class CLayers;
 class IMap;
 class CGameInfo;
@@ -38,57 +38,6 @@ inline int MapImageQuadMaxDimension(int ConfiguredMaxDimension)
 	constexpr int MaxQuadTextureDimension = 4096;
 	return ConfiguredMaxDimension > 0 ? std::min(ConfiguredMaxDimension, MaxQuadTextureDimension) : MaxQuadTextureDimension;
 }
-
-struct SMapImageDecodeStart
-{
-	enum class EResult
-	{
-		NO_JOB,
-		RESOURCE_FAILED,
-		REJECTED,
-		STARTED,
-	};
-
-	EResult m_Result = EResult::NO_JOB;
-	std::shared_ptr<CMapImageDecodeJob> m_pJob;
-};
-
-// 只有队列接纳后才交出在途作业。
-template<typename TPrepare, typename TSubmit>
-SMapImageDecodeStart TryStartMapImageDecode(TPrepare &&Prepare, TSubmit &&Submit)
-{
-	using EResult = SMapImageDecodeStart::EResult;
-	try
-	{
-		auto pJob = std::forward<TPrepare>(Prepare)();
-		if(!pJob)
-			return {};
-		if(!std::forward<TSubmit>(Submit)(pJob))
-			return {EResult::REJECTED, nullptr};
-		return {EResult::STARTED, std::move(pJob)};
-	}
-	catch(const std::bad_alloc &)
-	{
-		return {EResult::RESOURCE_FAILED, nullptr};
-	}
-	catch(const std::length_error &)
-	{
-		return {EResult::RESOURCE_FAILED, nullptr};
-	}
-}
-
-enum EMapImageModType
-{
-	MAP_IMAGE_MOD_TYPE_DDNET = 0,
-	MAP_IMAGE_MOD_TYPE_DDRACE,
-	MAP_IMAGE_MOD_TYPE_RACE,
-	MAP_IMAGE_MOD_TYPE_BLOCKWORLDS,
-	MAP_IMAGE_MOD_TYPE_FNG,
-	MAP_IMAGE_MOD_TYPE_VANILLA,
-	MAP_IMAGE_MOD_TYPE_FDDRACE,
-
-	MAP_IMAGE_MOD_TYPE_COUNT,
-};
 
 constexpr const char *const gs_apModEntitiesNames[] = {
 	"ddnet",
@@ -104,8 +53,9 @@ class CMapImages : public CComponent, public IMapImages
 {
 	friend class CBackground;
 	friend class CMenuBackground;
+	friend class CQmPreviewImages;
 
-	IGraphics::CTextureHandle m_aTextures[MAX_MAPIMAGES];
+	CMapImageTextures m_Textures;
 	int m_Count;
 
 	char m_aEntitiesPath[IO_MAX_PATH_LENGTH];
@@ -117,13 +67,15 @@ public:
 	~CMapImages() override;
 	int Sizeof() const override { return sizeof(*this); }
 
-	IGraphics::CTextureHandle Get(int Index) const override { return m_aTextures[Index]; }
+	IGraphics::CTextureHandle Get(int Index) const override { return m_Textures[Index]; }
 	int Num() const override { return m_Count; }
 
 	bool ImagesReady() const { return m_ImageLoad.Done(); }
-	void AdvanceImageLoad();
+	void AdvanceImageLoad(CMapLoadTask::TClock::time_point Deadline = CMapLoadTask::TClock::time_point::max());
 	void OnMapLoad() override;
 	void OnInit() override;
+	void OnStateChange(int NewState, int OldState) override;
+	void OnShutdown() override;
 	void Unload();
 	void LoadBackground(class CLayers *pLayers, class IMap *pMap);
 
@@ -132,6 +84,7 @@ public:
 	// 实体纹理跨地图保留；worker 只做 CPU 解码/复制/着色，主线程逐层提交
 	// 纹理上传，避免首次进服或加载画面出现一次性 219ms 阻塞。
 	void PrewarmEntities();
+	void OnEntityGraphicsReset();
 	// 服务器浏览器已能确定实际 entities 槽位；在连接/地图下载期间按该
 	// 信息预热，不能被 OnReset 清空的默认 GameInfo 覆盖。
 	void PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool ReplaceLoaded = false);
@@ -181,17 +134,26 @@ public:
 
 private:
 	void CancelImageLoad();
-	CMapLoadTask LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, std::string MapPath = {});
+	enum class EImageLoadMode
+	{
+		IMMEDIATE,
+		ASYNC,
+		DEMO,
+	};
+	CMapLoadTask LoadMapImages(CLayers *pLayers, IMap *pMap, EImageLoadMode Mode, std::string MapPath = {}, SMapImageUsage Usage = {});
 	CMapLoadTask m_ImageLoad;
-	std::shared_ptr<IJob> m_pMapImageDecode;
 
 	bool m_aEntitiesIsLoaded[MAP_IMAGE_MOD_TYPE_COUNT * 2];
+	int m_StaleEntitySlot = -1; // 切包时仅保留正在绘制的旧图集，预览和后续预热不能命中它。
 	bool m_SpeedupArrowIsLoaded;
 	bool m_TuneColorsIsLoaded;
 	IGraphics::CTextureHandle m_aaEntitiesTextures[MAP_IMAGE_MOD_TYPE_COUNT * 2][MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT];
 	IGraphics::CTextureHandle m_aaEntities2DTextures[MAP_IMAGE_MOD_TYPE_COUNT * 2][MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT][256];
 	SQmEntityTile2DInfo m_aaEntities2DTileInfo[MAP_IMAGE_MOD_TYPE_COUNT * 2][MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT][256];
-	void BuildMovingTile2DTextures(int Slot, int ModType, bool Masked, const CImageInfo &Source, size_t CopyWidth, size_t CopyHeight, const char *pPath, const ColorRGBA &FreezeTint);
+	std::shared_ptr<CEntityAtlasQueue::SMovingTiles> m_pMovingTiles;
+	void ClearEntityTiles(bool Unload);
+	void UploadEntityTile(int Slot, int Layer, int Tile, CImageInfo &Image, const char *pPath);
+	void PublishMovingTiles(int Slot, CEntityAtlasQueue::SMovingTiles &Tiles, const char *pPath);
 	IGraphics::CTextureHandle m_SpeedupArrowTexture;
 	IGraphics::CTextureHandle m_TuneColorMapTexture;
 	IGraphics::CTextureHandle m_OverlayBottomTexture;
@@ -210,19 +172,16 @@ private:
 	};
 	EQmEntityPrewarmState m_QmEntityPrewarmState = EQmEntityPrewarmState::NONE;
 	std::shared_ptr<CMapImageDecodeJob> m_pQmEntityPrewarmDecode;
-	std::shared_ptr<CImageInfo> m_pQmEntityPrewarmSource;
-	std::shared_ptr<CQmEntityPrewarmBuildJob> m_pQmEntityPrewarmBuildJob;
+	CEntityAtlasQueue m_EntityAtlasQueue;
+	bool m_QmEntityPrewarmReusable = false;
 	IGraphics::CTextureHandle m_aEntitiesPrewarmTextures[MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT];
 	IGraphics::CTextureHandle m_EntitiesPrewarmTuneTexture;
 	bool m_EntitiesPrewarmReplaceLoaded = false;
 	char m_aQmEntityPrewarmPath[IO_MAX_PATH_LENGTH] = "";
 	int m_QmEntityPrewarmModType = -1;
 	bool m_QmEntityPrewarmMasked = false;
-	int m_QmEntityPrewarmNextStep = 0;
 	int m_QmEntityPrewarmTextureLoadFlag = 0;
-	ColorRGBA m_QmEntityPrewarmFreezeTint = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-	size_t m_QmEntityPrewarmCopyWidth = 0;
-	size_t m_QmEntityPrewarmCopyHeight = 0;
+	unsigned m_QmEntityPrewarmFreezeColor = 0;
 	int64_t m_QmEntityPrewarmStartNs = 0;
 	int64_t m_QmEntityPrewarmDecodeDoneNs = 0;
 	int64_t m_QmEntityPrewarmNextStepNs = 0;
@@ -236,20 +195,21 @@ private:
 	int m_HookPreviewModType = -1;
 	bool m_HookPreviewMasked = false;
 	bool m_HookPreviewFailed = false; // 当前 key 下解码失败（包缺失/损坏），key 变化前不再重试
-	bool m_HookPreviewJobPending = false;
 	IGraphics::CTextureHandle m_aHookPreviewTileTextures[3]; // [0]=TILE_NOHOOK [1]=TILE_SOLID [2]=TILE_FREEZE
-	std::shared_ptr<IJob> m_pHookPreviewJob;
+	class CHookPreviewDecodeJob;
+	std::shared_ptr<CHookPreviewDecodeJob> m_pHookPreviewJob;
 
 	static void ConchainClTextEntitiesSize(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	void InitOverlayTextures();
 	void ReloadEntitiesTextures();
 	bool HookPreviewKeyMatches(int ModType, bool Masked) const;
-	void HookPreviewKickJob();
+	void HookPreviewKickJob(bool Interactive = false);
 	void HookPreviewPollJob();
 	void HookPreviewInvalidate();
 	void CancelEntitiesPrewarm(bool UnloadPartialTextures = true);
 	bool FinishEntitiesPrewarmDecode();
-	bool AdvanceEntitiesPrewarmStep();
+	bool NeedTuneAtlas() const;
+	bool AdvanceEntitiesPrewarmStep(bool Required);
 	IGraphics::CTextureHandle UploadEntityLayerText(int TextureSize, int MaxWidth, int YOffset);
 	void UpdateEntityLayerText(CImageInfo &TextImage, int TextureSize, int MaxWidth, int YOffset, int NumbersPower, int MaxNumber = -1);
 };

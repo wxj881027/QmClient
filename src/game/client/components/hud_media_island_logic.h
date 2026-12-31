@@ -19,82 +19,83 @@
 
 #include <algorithm>
 #include <array>
-#include <bitset>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 // HUD实际持有的本地显示状态；不改变碰撞层或服务器的开关计时。
 struct SHudSwitchCountdownTracker
 {
-	int64_t m_aaEndTick[NUM_DDRACE_TEAMS][256] = {};
-	int m_aaTouchTick[NUM_DDRACE_TEAMS][256] = {};
-	int m_aaClientId[NUM_DDRACE_TEAMS][256] = {};
-	int m_aaConnection[NUM_DDRACE_TEAMS][256] = {};
-	// 只有主副角色能触发本地计时。换队后保留旧队的倒计时，直到过期或失去对应连接。
-	std::bitset<NUM_DDRACE_TEAMS> m_TrackedTeams;
+	struct SEntry
+	{
+		int m_Team = -1;
+		int m_Number = 0;
+		int m_ClientId = -1;
+		int m_Connection = -1;
+		int m_TouchTick = 0;
+		int64_t m_EndTick = 0;
+	};
 
-	bool Empty() const { return m_TrackedTeams.none(); }
-	bool TracksTeam(int Team) const { return Team >= 0 && Team < NUM_DDRACE_TEAMS && m_TrackedTeams[Team]; }
+private:
+	// 只有主副角色能触发本地计时。按队号和开关号保留实际触发的记录，离开队伍后仍等原连接过期。
+	std::vector<SEntry> m_vEntries;
+
+	auto LowerBound(int Team, int Number) const
+	{
+		return std::lower_bound(m_vEntries.begin(), m_vEntries.end(), Number, [Team](const SEntry &Entry, int Key) {
+			return Entry.m_Team < Team || (Entry.m_Team == Team && Entry.m_Number < Key);
+		});
+	}
+
+public:
+	bool Empty() const { return m_vEntries.empty(); }
+	bool TracksTeam(int Team) const
+	{
+		const auto It = LowerBound(Team, 0);
+		return It != m_vEntries.end() && It->m_Team == Team;
+	}
+
+	// 仅在本次读取期间借用，下一次触发或删除记录前消费完毕。
+	std::span<const SEntry> TeamEntries(int Team) const
+	{
+		const auto First = LowerBound(Team, 0);
+		if(First == m_vEntries.end() || First->m_Team != Team)
+			return {};
+		return {First, LowerBound(Team, 256)};
+	}
+
+	SEntry Entry(int Team, int Number) const
+	{
+		const auto It = LowerBound(Team, Number);
+		return It != m_vEntries.end() && It->m_Team == Team && It->m_Number == Number ? *It : SEntry{};
+	}
 
 	bool Track(int Team, int Number, int CurrentTick, int Delay, int TickSpeed, int ClientId, int Connection)
 	{
 		if(Team < 0 || Team >= NUM_DDRACE_TEAMS || Number <= 0 || Number >= 256 || ClientId < 0 || ClientId >= MAX_CLIENTS ||
 			Connection < 0 || Connection >= NUM_DUMMIES || Delay < 0 || TickSpeed <= 0)
 			return false;
-		m_aaEndTick[Team][Number] = static_cast<int64_t>(CurrentTick) + 1 + static_cast<int64_t>(Delay) * TickSpeed;
-		m_aaTouchTick[Team][Number] = CurrentTick;
-		m_aaClientId[Team][Number] = ClientId;
-		m_aaConnection[Team][Number] = Connection;
-		m_TrackedTeams[Team] = true;
+		const SEntry Next{Team, Number, ClientId, Connection, CurrentTick, static_cast<int64_t>(CurrentTick) + 1 + static_cast<int64_t>(Delay) * TickSpeed};
+		const auto It = LowerBound(Team, Number);
+		if(It != m_vEntries.end() && It->m_Team == Team && It->m_Number == Number)
+			m_vEntries[It - m_vEntries.begin()] = Next;
+		else
+			m_vEntries.insert(It, Next);
 		return true;
 	}
 
 	template<typename TExpired>
 	void RemoveExpired(TExpired &&Expired)
 	{
-		if(Empty())
-			return;
-		for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
-		{
-			if(!m_TrackedTeams[Team])
-				continue;
-			bool HasRemaining = false;
-			for(int Number = 1; Number < 256; ++Number)
-			{
-				const int64_t EndTick = m_aaEndTick[Team][Number];
-				if(EndTick <= 0)
-					continue;
-				if(!Expired(m_aaConnection[Team][Number], m_aaClientId[Team][Number], EndTick))
-				{
-					HasRemaining = true;
-					continue;
-				}
-				m_aaEndTick[Team][Number] = 0;
-				m_aaTouchTick[Team][Number] = 0;
-				m_aaClientId[Team][Number] = -1;
-				m_aaConnection[Team][Number] = -1;
-			}
-			m_TrackedTeams[Team] = HasRemaining;
-		}
+		std::erase_if(m_vEntries, [&](const SEntry &Entry) {
+			return Entry.m_EndTick <= 0 || Expired(Entry.m_Connection, Entry.m_ClientId, Entry.m_EndTick);
+		});
 	}
 
-	void Reset()
-	{
-		m_TrackedTeams.reset();
-		for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
-		{
-			for(int Number = 0; Number < 256; ++Number)
-			{
-				m_aaEndTick[Team][Number] = 0;
-				m_aaTouchTick[Team][Number] = 0;
-				m_aaClientId[Team][Number] = -1;
-				m_aaConnection[Team][Number] = -1;
-			}
-		}
-	}
+	void Reset() { m_vEntries.clear(); }
 };
 
 template<typename TCollision>
@@ -508,41 +509,51 @@ struct SHudSwitchCountdownEntry
 	int m_CurrentTick = 0;
 };
 
-inline int QmHudSelectLatestSwitchCountdowns(
-	const SHudSwitchCountdownEntry *pEntries,
-	size_t EntryCount,
-	SHudSwitchCountdownEntry *pSelected,
-	size_t SelectedCapacity)
+struct SHudSwitchCountdownSelection
 {
-	if(pEntries == nullptr || pSelected == nullptr || SelectedCapacity == 0)
-		return 0;
+	static constexpr int MAX_LINES = 3;
+	std::array<SHudSwitchCountdownEntry, MAX_LINES> m_aEntries{};
+	int m_Count = 0;
 
-	const auto IsNewer = [](const SHudSwitchCountdownEntry &Left, const SHudSwitchCountdownEntry &Right) {
-		if(Left.m_TriggerTick != Right.m_TriggerTick)
-			return Left.m_TriggerTick > Right.m_TriggerTick;
-		if(Left.m_Team != Right.m_Team)
-			return Left.m_Team < Right.m_Team;
-		return Left.m_Number < Right.m_Number;
-	};
-
-	size_t SelectedCount = 0;
-	for(size_t i = 0; i < EntryCount; ++i)
+	void AddFollow(const SHudSwitchCountdownEntry &Entry)
 	{
-		const SHudSwitchCountdownEntry &Entry = pEntries[i];
-		if(Entry.m_ClientId < 0 || Entry.m_TriggerTick <= 0 || Entry.m_EndTick <= Entry.m_CurrentTick)
-			continue;
-
-		if(SelectedCount < SelectedCapacity)
-			pSelected[SelectedCount++] = Entry;
-		else if(IsNewer(Entry, pSelected[SelectedCount - 1]))
-			pSelected[SelectedCount - 1] = Entry;
-		else
-			continue;
-
-		std::stable_sort(pSelected, pSelected + SelectedCount, IsNewer);
+		if(Entry.m_ClientId >= 0)
+			Insert(Entry, false);
 	}
-	return static_cast<int>(SelectedCount);
-}
+
+	void AddIsland(int Team, int Number, int TriggerTick, int64_t EndTick, int CurrentTick)
+	{
+		Insert({Team, Number, -1, 0, TriggerTick, EndTick, CurrentTick}, true);
+	}
+
+private:
+	void Insert(const SHudSwitchCountdownEntry &Entry, bool Island)
+	{
+		if(Entry.m_TriggerTick <= 0 || Entry.m_EndTick <= Entry.m_CurrentTick)
+			return;
+
+		// 跟随 Tee 时同 tick 优先小队号、小开关号。灵动岛只显示一个队，取升序末尾的大开关号。
+		const auto IsNewer = [&](const SHudSwitchCountdownEntry &Other) {
+			if(Entry.m_TriggerTick != Other.m_TriggerTick)
+				return Entry.m_TriggerTick > Other.m_TriggerTick;
+			if(Entry.m_Team != Other.m_Team)
+				return Entry.m_Team < Other.m_Team;
+			return Island ? Entry.m_Number > Other.m_Number : Entry.m_Number < Other.m_Number;
+		};
+		int Position = m_Count;
+		while(Position > 0 && IsNewer(m_aEntries[Position - 1]))
+		{
+			if(Position < MAX_LINES)
+				m_aEntries[Position] = m_aEntries[Position - 1];
+			--Position;
+		}
+		if(Position < MAX_LINES)
+		{
+			m_aEntries[Position] = Entry;
+			m_Count = std::min(m_Count + 1, MAX_LINES);
+		}
+	}
+};
 
 inline int QmHudSwitchCountdownFollowSide(float TeeX, bool PetVisible, float PetX)
 {
@@ -1586,14 +1597,31 @@ inline float QmHudMediaIslandSatelliteWidth(int ItemCount, float Diameter, float
 	return Diameter * ItemCount + std::max(0, ItemCount - 1) * std::max(0.0f, ItemGap);
 }
 
-inline int QmHudMediaIslandVisibleSuffixStart(int ItemCount, int VisibleLimit)
-{
-	return std::max(0, ItemCount - std::max(0, VisibleLimit));
-}
-
 inline int QmHudMediaIslandSwitchInstanceId(int Team, int Number)
 {
 	return (Team << 8) | (Number & 0xff);
+}
+
+template<size_t N>
+inline int QmHudAppendMediaIslandSwitches(const SHudSwitchCountdownTracker &Tracker, int Team, int CurrentTick, std::array<SHudMediaIslandCountdownInput, N> &aInputs, int Count)
+{
+	if(Count < 0 || Count >= (int)N)
+		return Count;
+
+	SHudSwitchCountdownSelection Selection;
+	for(const auto &Entry : Tracker.TeamEntries(Team))
+		Selection.AddIsland(Team, Entry.m_Number, Entry.m_TouchTick, Entry.m_EndTick, CurrentTick);
+
+	// 先选出最近三条，再按触发时间从早到晚填入交换请求剩余的位置。
+	for(int i = Selection.m_Count - 1; i >= 0 && Count < (int)N; --i)
+	{
+		const auto &Entry = Selection.m_aEntries[i];
+		auto &Input = aInputs[Count++];
+		Input = {EHudMediaIslandCountdownType::SWITCH, QmHudMediaIslandSwitchInstanceId(Team, Entry.m_Number),
+			Entry.m_TriggerTick, Entry.m_EndTick, Entry.m_EndTick - Entry.m_TriggerTick};
+		Input.m_Progress = QmHudMediaIslandCountdownProgress(Input, CurrentTick);
+	}
+	return Count;
 }
 
 namespace HudMediaIslandDetail

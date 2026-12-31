@@ -2274,7 +2274,7 @@ Capture current as identity
 == 현재 티를 ID로 캡처
 
 Capture motion and presentation timestamps in memory until exit
-== 종료할 때까지 모션 및 프레젠테이션 타임스탬프를 메모리에 기록합니다
+== 종료할 때까지 이동 및 화면 표시 시각을 메모리에 기록
 
 Capture queue
 == 캡처 큐
@@ -5104,6 +5104,9 @@ Duration in seconds to mute a player for spam triggering. 0 = off
 
 Duration of smooth zoom animation in game (ms) (0 = off)
 == 게임 내 부드러운 확대/축소 애니메이션 시간 (ms) (0 = 끄기)
+
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
+== 온라인에서 예측을 사용하면 짧은 입력을 유지하고 갈고리와 다른 티의 움직임을 동기화합니다. QPI는 빠른 입력의 설정값을 무시하고 화면 예측량을 자동으로 조절합니다.
 
 Dynamic Camera
 == 다이나믹 카메라
@@ -11987,6 +11990,9 @@ Points lookup failed · You can still follow
 Points unavailable
 == 포인트를 조회할 수 없음
 
+Populate the isolated test client with colored smoke particles
+== 격리된 테스트 클라이언트에 색상 연기 입자 추가
+
 Popup animation
 == 팝업 애니메이션
 
@@ -12202,6 +12208,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == F2를 눌러 로그인한 후 change_map map_name을 입력하세요
+
+Press or release hook in the loopback pair flight test
+== 로컬 2인 해머 비행 테스트에서 훅을 누르거나 놓기
 
 Press your kill key %d times quickly to confirm
 == 자살 키를 빠르게 %d번 눌러 확인하세요
@@ -12673,6 +12682,9 @@ QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 == QmUi 색상 애니메이션 보간：0=sRGB 선형 1=OKLAB 지각 균일
+
+QPI (Qm Precision Input)
+== QPI 정밀 입력
 
 QQ group: 1076765929 (click to copy)
 == QQ 그룹: 1076765929 (클릭하여 복사)
@@ -18242,8 +18254,8 @@ Total points
 Total: %d save(s)
 == 총계：%d 개 저장됨
 
-Trace movement and cursor input to the first affected present
-== 처음 영향을 받는 표시까지 이동 및 커서 입력 추적
+Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)
+== 입력부터 화면 표시까지 추적합니다(1). 시작 시 2로 설정하면 Vulkan GPU 타임스탬프도 기록합니다
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 측정: trace 무결성을 위해 단일 스레드 명령 기록 강제

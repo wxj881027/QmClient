@@ -271,6 +271,28 @@ TEST(QmRankListController, CacheReusesEntriesUntilManifestQueryOrSortChanges)
 	EXPECT_TRUE(Cache.Get(qmclient::rank_demo::CManifest{}, 2, "Map", "", Sort, Selection).m_vEntries.empty());
 }
 
+TEST(QmRankListController, NullQueryRestoresUntruncatedMapAfterSearch)
+{
+	using namespace qmclient::rank_demo;
+	std::vector<SEntry> vEntries;
+	for(int Index = 0; Index < 101; ++Index)
+	{
+		const std::string Demo = "run" + std::to_string(Index) + ".demo";
+		vEntries.push_back(MakeEntry(Demo.c_str(), "Player", "60.0", Index));
+	}
+	const auto Manifest = MakeManifest(vEntries);
+	CListCache Cache;
+	ASSERT_EQ(Cache.Get(Manifest, 1, "Map", "map", {}, {}).m_vEntries.size(), 100u);
+	const auto &All = Cache.Get(Manifest, 1, "Map", nullptr, {}, {});
+	ASSERT_EQ(All.m_vEntries.size(), vEntries.size());
+
+	SListSelection Selection;
+	CommitListSelection(Selection, All.m_vEntries, 100);
+	const auto &Again = Cache.Get(Manifest, 1, "Map", "", {}, Selection);
+	ASSERT_NE(Again.Selected(), nullptr);
+	EXPECT_EQ(Again.Selected()->m_Demo, Selection.m_Demo);
+}
+
 TEST(QmRankListController, FileStatusExpiresAndCannotLeakToAnotherMap)
 {
 	using namespace qmclient::rank_demo;

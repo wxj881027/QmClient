@@ -6,6 +6,7 @@
 #include "video_encoder.h"
 #include "video_export.h"
 #include "video_frame_convert.h"
+#include "video_frame_time.h"
 
 #include <base/log.h>
 
@@ -132,9 +133,7 @@ CVideo::CVideo(IGraphics *pGraphics, ISound *pSound, IStorage *pStorage, int Wid
 	str_copy(m_aName, pName);
 
 	m_FPS = g_Config.m_ClVideoRecorderFPS;
-	m_TickTime = time_freq() / m_FPS;
 	m_LocalStartTime = LocalStartTime;
-	m_LocalTime = 0.0f;
 	m_Time = 0;
 
 	m_Recording = false;
@@ -327,7 +326,7 @@ bool CVideo::Start()
 	m_Started = true;
 	m_Stopped = false;
 	m_Time = time_get();
-	m_LocalTime = (m_Time - m_LocalStartTime) / (float)time_freq();
+	m_TimeRemainder = 0;
 	return true;
 }
 
@@ -367,11 +366,8 @@ void CVideo::Stop()
 	dbg_assert(!m_Stopped, "Already stopped");
 	m_Stopped = true;
 
-	// 生命周期不变量（与 backend_threaded.cpp 的图形线程回调对应）：
-	// WaitForIdle 与图形线程共用 m_BufferSwapMutex，返回时图形线程已退出
-	// NextVideoFrameThread 并回到 wait()；且本函数执行期间主线程不会提交新
-	// RunBuffer，图形线程不会再次进入录制回调。因此此后的转换线程 join 与
-	// delete 不会与图形线程的录制读回并发。
+	// 图形线程退出 NextVideoFrameThread 后才发布空闲。WaitForIdle 用获取语义
+	// 或在锁内等到这次归还，Stop 期间主线程不会再提交缓冲，后续可安全销毁录像对象。
 	m_pGraphics->WaitForIdle();
 
 	// 离屏导出的读回是异步的：有完成信号的后端稳态两笔在途（上上帧与本帧结算节奏），
@@ -515,9 +511,7 @@ void CVideo::NextVideoFrameThread()
 {
 	// 离屏导出模式由主线程经 SubmitOffscreenFrame 提交整帧像素；
 	// 这里再读窗口帧缓冲会一帧双录。
-	if(m_OffscreenCapture)
-		return;
-	if(!IsRecording())
+	if(!NeedsPresentedImage())
 		return;
 
 	m_VideoFrameIndex += 1;
@@ -548,7 +542,7 @@ void CVideo::SetOffscreenCapture(bool Offscreen)
 	if(m_OffscreenCapture)
 		FlushOffscreenVideoFrames();
 	m_pGraphics->WaitForIdle();
-	m_OffscreenCapture = Offscreen;
+	m_OffscreenCapture.store(Offscreen, std::memory_order_release);
 }
 
 void CVideo::FailCapture()
@@ -598,13 +592,15 @@ void CVideo::SubmitOffscreenFrame(CImageInfo &&Image)
 	PublishCaptureSlot(SlotIndex);
 }
 
+double CVideo::LocalTime() const
+{
+	return m_Time > m_LocalStartTime ? static_cast<double>(m_Time - m_LocalStartTime) / time_freq() : 0.0;
+}
+
 void CVideo::NextVideoFrame()
 {
 	if(IsRecording())
-	{
-		m_Time += m_TickTime;
-		m_LocalTime = (m_Time - m_LocalStartTime) / (float)time_freq();
-	}
+		AdvanceVideoTimeline(m_Time, m_TimeRemainder, time_freq(), m_FPS);
 }
 
 void CVideo::NextAudioFrameTimeline(ISoundMixFunc Mix)
@@ -615,7 +611,7 @@ void CVideo::NextAudioFrameTimeline(ISoundMixFunc Mix)
 		{
 			NextAudioFrame(Mix);
 		}
-		AdvanceVideoAudioTimeline(m_AudioStream.m_SamplesFrameCount, m_AudioStream.m_SamplesFrameRemainder,
+		AdvanceVideoTimeline(m_AudioStream.m_SamplesFrameCount, m_AudioStream.m_SamplesFrameRemainder,
 			m_AudioStream.m_pCodecContext->sample_rate, m_FPS);
 	}
 }

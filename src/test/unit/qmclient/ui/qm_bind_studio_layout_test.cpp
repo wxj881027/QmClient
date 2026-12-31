@@ -584,12 +584,15 @@ namespace
 		ivec2 m_BlurSize{};
 		ivec2 m_FocusSize{};
 		bool m_RejectLargeTarget = false;
+		bool m_RejectScratch = false;
 		bool m_Resolved = false;
+		uint32_t m_Generation = 0;
 
+		uint32_t GraphicsResourcesResetVersion() const override { return m_Generation; }
 		bool IsRenderTargetGaussianBlurSupported() const override { return true; }
 		CRenderTargetHandle CreateRenderTarget(int Width, int Height) override
 		{
-			if(m_RejectLargeTarget && Width > 1000)
+			if((m_RejectLargeTarget && Width > 1000) || (m_RejectScratch && m_Sizes.size() == 1))
 				return {};
 			const auto Target = CreateRenderTargetHandle(m_NextId++);
 			m_Sizes.emplace(Target.Id(), ivec2(Width, Height));
@@ -621,6 +624,10 @@ namespace
 		bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &aTemporary,
 			CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override
 		{
+			EXPECT_FALSE(m_Active.IsValid());
+			EXPECT_NE(Source.Id(), Destination.Id());
+			EXPECT_NE(aTemporary[0].Id(), Source.Id());
+			EXPECT_NE(aTemporary[0].Id(), Destination.Id());
 			m_BlurSize = m_Sizes.at(Source.Id());
 			EXPECT_EQ(m_BlurSize, m_Sizes.at(aTemporary[0].Id()));
 			EXPECT_EQ(m_BlurSize, m_Sizes.at(Destination.Id()));
@@ -657,7 +664,65 @@ TEST(QmBindStudioKeycaps, SupersamplingDoesNotEnlargeTheBlurPassOrRequireHighRes
 		EXPECT_EQ(Graphics.m_BlurSize, ivec2(900, 600));
 		EXPECT_EQ(Graphics.m_FocusSize, ivec2(900, 600));
 		EXPECT_FALSE(Graphics.m_Active.IsValid());
+		if(Reject)
+		{
+			Graphics.m_RejectLargeTarget = false;
+			ASSERT_TRUE(Blur.Render(Graphics, Canvas, Focus, 1.5f, [&] { ++Draws; }));
+			EXPECT_TRUE(Graphics.m_Resolved);
+			EXPECT_EQ(Draws, 2);
+			EXPECT_EQ(Graphics.m_Sizes.size(), 4u);
+		}
 		Blur.Release(&Graphics);
 		EXPECT_TRUE(Graphics.m_Sizes.empty());
 	}
+}
+
+TEST(QmBindStudioKeycaps, MissingBlurScratchDoesNotDrawAndCanRecoverWithoutResizing)
+{
+	using namespace qm_bind_studio;
+	const CUIRect Canvas{0, 0, 900, 600};
+	const auto Board = LayoutKeyboard2D(Canvas, vec2(23.0f, 6.35f), 7);
+	const auto Key = Board.KeyRect(2, 4, 1, 1);
+	const SKeyboard2DCamera Camera(Board, Key.Center(), 1.0f);
+	const SKeyboard2DFocus Focus(Camera, Key, Key, Board.m_Pitch);
+	CKeyboardTargetGraphics Graphics;
+	CKeyboard2DBlur Blur;
+	int Draws = 0;
+	Graphics.m_RejectScratch = true;
+	EXPECT_FALSE(Blur.Render(Graphics, Canvas, Focus, 1.5f, [&] { ++Draws; }));
+	EXPECT_EQ(Draws, 0);
+	EXPECT_TRUE(Graphics.m_Sizes.empty());
+	Graphics.m_RejectScratch = false;
+	EXPECT_TRUE(Blur.Render(Graphics, Canvas, Focus, 1.5f, [&] { ++Draws; }));
+	EXPECT_EQ(Draws, 1);
+	EXPECT_EQ(Graphics.m_Sizes.size(), 4u);
+	Blur.Release(&Graphics);
+	EXPECT_TRUE(Graphics.m_Sizes.empty());
+}
+
+TEST(QmBindStudioKeycaps, DeviceResetDuringSupersamplingDoesNotDrawIntoTheOldSharpLayer)
+{
+	using namespace qm_bind_studio;
+	const CUIRect Canvas{0, 0, 900, 600};
+	const auto Board = LayoutKeyboard2D(Canvas, vec2(23.0f, 6.35f), 7);
+	const auto Key = Board.KeyRect(2, 4, 1, 1);
+	const SKeyboard2DCamera Camera(Board, Key.Center(), 1.0f);
+	const SKeyboard2DFocus Focus(Camera, Key, Key, Board.m_Pitch);
+	CKeyboardTargetGraphics Graphics;
+	CKeyboard2DBlur Blur;
+	int Draws = 0;
+	EXPECT_FALSE(Blur.Render(Graphics, Canvas, Focus, 1.5f, [&] {
+		++Draws;
+		++Graphics.m_Generation;
+		Graphics.m_Active.Invalidate();
+		Graphics.m_Sizes.clear();
+		Graphics.m_NextId = 1;
+	}));
+	EXPECT_EQ(Draws, 1);
+	EXPECT_FALSE(Graphics.m_Resolved);
+	EXPECT_TRUE(Blur.Render(Graphics, Canvas, Focus, 1.5f, [&] { ++Draws; }));
+	EXPECT_EQ(Draws, 2);
+	EXPECT_TRUE(Graphics.m_Resolved);
+	Blur.Release(&Graphics);
+	EXPECT_TRUE(Graphics.m_Sizes.empty());
 }

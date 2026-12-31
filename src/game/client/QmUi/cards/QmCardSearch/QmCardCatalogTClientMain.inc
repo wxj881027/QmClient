@@ -156,6 +156,7 @@ namespace
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_tclient_input[] = {
 		{Localizable("Amount"), nullptr, "预测量"},
 		{Localizable("Auto margin"), nullptr, "自动边距"},
+		{Localizable("QPI (Qm Precision Input)"), nullptr, "QPI 精准输入 短按 甩钩 预测"},
 		{Localizable("Fast input (reduce visual latency)"), nullptr, "快速输入（降低视觉延迟）"},
 		{Localizable("Fast input others"), nullptr, "快速输入其他玩家"},
 		{Localizable("Input"), nullptr, "输入"},
@@ -165,6 +166,7 @@ namespace
 		{nullptr, "qm_fast_input", nullptr},
 		{nullptr, "qm_fast_input_amount", nullptr},
 		{nullptr, "qm_fast_input_others", nullptr},
+		{nullptr, "qm_qpi", nullptr},
 	};
 	QM_CARD_SEARCH_REGISTER("tclient:input", tclient_input);
 }

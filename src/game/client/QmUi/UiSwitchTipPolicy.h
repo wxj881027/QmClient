@@ -294,6 +294,7 @@ namespace ui_switch_tip
 			"qm_paused_spectator_alpha",
 			"qm_paused_spectator_fade",
 			"qm_prediction_margin_smooth",
+			"qm_qpi",
 			"qm_remove_anti",
 			"qm_revert_hook_line",
 			"qm_say_nopop",

@@ -2,6 +2,7 @@
 
 #include <game/client/components/qmclient/skin7_descriptor_publication.h>
 #include <game/client/components/qmclient/skin7_save.h>
+#include <game/client/components/qmclient/skin_part_plan.h>
 #include <game/client/components/skins7.h>
 
 #include <gtest/gtest.h>
@@ -96,6 +97,15 @@ namespace
 			ASSERT_TRUE(m_pStorage->CreateFolder("skins7", IStorage::TYPE_SAVE));
 			m_PoolActive = m_Pool.TryInit(1);
 			ASSERT_TRUE(m_PoolActive);
+		}
+
+		void WriteSource(const char *pPath, const char *pData = "")
+		{
+			IOHANDLE File = m_pStorage->OpenFile(pPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
+			ASSERT_NE(File, nullptr);
+			if(pData[0])
+				EXPECT_EQ(io_write(File, pData, str_length(pData)), static_cast<unsigned>(str_length(pData)));
+			EXPECT_EQ(io_close(File), 0);
 		}
 
 		void QueueTarget(const char *pJson)
@@ -391,4 +401,114 @@ TEST_F(CQmSkin7DescriptorBindingJobTest, FinishedCursorDoesNotCallPublisherOrRel
 		return true;
 	}));
 	EXPECT_TRUE(m_Skins.empty());
+}
+
+TEST_F(CQmSkin7DescriptorBindingJobTest, ScanPrioritizesCurrentAndLateVisiblePartsWithoutChangingTheAdmittedPrefix)
+{
+	constexpr int Body = protocol7::SKINPART_BODY;
+	ASSERT_TRUE(m_pStorage->CreateFolder("skins7/body", IStorage::TYPE_SAVE));
+	for(const char *pFile : {"standby", "player", "late", "standard", "other"})
+		ASSERT_NO_FATAL_FAILURE(WriteSource(("skins7/body/" + std::string(pFile) + ".png").c_str()));
+	CQmSkinPartScan::TSelection Selection;
+	Selection[Body].emplace("player");
+	auto pScan = std::make_shared<CQmSkinPartScan>(m_pStorage.get(), std::move(Selection), false);
+	ASSERT_TRUE(m_Pool.TryAdd(pScan));
+	ASSERT_TRUE(WaitForJobFinished(*pScan));
+	ASSERT_TRUE(pScan->Succeeded());
+	const auto &Requests = pScan->Requests();
+	const auto FirstCold = std::find_if(Requests.begin(), Requests.end(), [](const auto &Item) { return !Item.m_Visible; });
+	const auto Next = static_cast<size_t>(FirstCold - Requests.begin());
+	ASSERT_GE(Next, 2u);
+	ASSERT_GE(Requests.size() - Next, 3u);
+	for(const char *pName : {"player", "standard"})
+		EXPECT_TRUE(std::any_of(Requests.begin(), FirstCold, [pName](const auto &Item) {
+			return Item.m_Part == protocol7::SKINPART_BODY && str_comp(Item.m_aName, pName) == 0;
+		}));
+	const auto Prefix = Requests[Next];
+	const auto Late = Requests.back();
+	pScan->Prioritize(Late.m_Part, Late.m_aName, Next + 1);
+	pScan->Prioritize(Prefix.m_Part, Prefix.m_aName, Next + 1);
+	EXPECT_STREQ(Requests[Next].m_aFile, Prefix.m_aFile);
+	EXPECT_STREQ(Requests[Next + 1].m_aFile, Late.m_aFile);
+	EXPECT_TRUE(Requests[Next + 1].m_Visible);
+	EXPECT_EQ(std::count_if(Requests.begin(), Requests.end(), [&](const auto &Item) {
+		return Item.m_Part == Late.m_Part && str_comp(Item.m_aFile, Late.m_aFile) == 0;
+	}),
+		1);
+}
+
+TEST_F(CQmSkin7DescriptorBindingJobTest, LateSelectionPromotesAnExistingJobOnceAndDoesNotKeepItAlive)
+{
+	constexpr int Body = protocol7::SKINPART_BODY;
+	ASSERT_TRUE(m_pStorage->CreateFolder("skins7/body", IStorage::TYPE_SAVE));
+	ASSERT_NO_FATAL_FAILURE(WriteSource("skins7/body/qm_queued.png"));
+	auto pScan = std::make_shared<CQmSkinPartScan>(m_pStorage.get(), CQmSkinPartScan::TSelection{}, false);
+	ASSERT_TRUE(m_Pool.TryAdd(pScan));
+	ASSERT_TRUE(WaitForJobFinished(*pScan));
+	ASSERT_TRUE(pScan->Succeeded());
+	const auto &Requests = pScan->Requests();
+	const auto It = std::find_if(Requests.begin(), Requests.end(), [](const auto &Item) {
+		return Item.m_Part == protocol7::SKINPART_BODY && str_comp(Item.m_aName, "qm_queued") == 0;
+	});
+	ASSERT_NE(It, Requests.end());
+	const size_t Position = It - Requests.begin();
+	auto pJob = std::make_shared<CQmSkin7PartLoadJob>(It->m_aFile, It->m_aName, m_pStorage.get(), IStorage::TYPE_SAVE, Body, 0, [](auto &) {});
+	std::weak_ptr<IJob> Weak = pJob;
+	pScan->TrackQueued(Position, pJob);
+	EXPECT_EQ(pScan->Prioritize(Body, "qm_queued", Position + 1), pJob);
+	EXPECT_EQ(pScan->Prioritize(Body, "qm_queued", Position + 1), nullptr);
+	pScan->TrackQueued(Position, pJob);
+	pJob.reset();
+	EXPECT_TRUE(Weak.expired());
+	EXPECT_EQ(pScan->Prioritize(Body, "qm_queued", Position + 1), nullptr);
+}
+
+TEST_F(CQmSkin7DescriptorBindingJobTest, BindingUsesOnlyPublishedPartsAndKeepsColorAndSpecialSkinRules)
+{
+	constexpr int Body = protocol7::SKINPART_BODY;
+	constexpr int Marking = protocol7::SKINPART_MARKING;
+	ASSERT_TRUE(m_pStorage->CreateFolder("skins7/body", IStorage::TYPE_SAVE));
+	ASSERT_NO_FATAL_FAILURE(WriteSource("skins7/body/x_qm_test.png"));
+	ASSERT_NO_FATAL_FAILURE(WriteSource("skins7/qm_plain.json", R"({"skin":{"body":{"filename":"x_qm_test"}}})"));
+	ASSERT_NO_FATAL_FAILURE(WriteSource("skins7/x_qm_test.json", R"({"skin":{"body":{"filename":"x_qm_test","custom_colors":"true","hue":44,"sat":55,"lgt":66},"marking":{"filename":"","custom_colors":true,"alp":13}}})"));
+	ASSERT_NO_FATAL_FAILURE(WriteSource("skins7/qm_invalid.json", R"({"skin":{"body":{"filename":48}}})"));
+	auto pScan = std::make_shared<CQmSkinPartScan>(m_pStorage.get(), CQmSkinPartScan::TSelection{}, false);
+	ASSERT_TRUE(m_Pool.TryAdd(pScan));
+	ASSERT_TRUE(WaitForJobFinished(*pScan));
+	ASSERT_TRUE(pScan->Succeeded());
+	std::vector<CSkins7::CSkinPart> aParts[protocol7::NUM_SKINPARTS];
+	aParts[Body].resize(2);
+	aParts[Body][0].m_Flags = CSkins7::SKINFLAG_SPECIAL;
+	aParts[Marking].resize(1);
+	const auto Default = [&](int Part) { return &m_aDefaults[Part]; };
+	size_t Plain = SIZE_MAX, Special = SIZE_MAX;
+	std::string Last;
+	for(size_t i = 0; i < pScan->DescriptorCount(); ++i)
+	{
+		const auto Skin = pScan->Bind(i, aParts, Default);
+		EXPECT_LE(str_comp_nocase(Last.c_str(), Skin.m_aName), 0);
+		Last = Skin.m_aName;
+		EXPECT_NE(Last, "qm_invalid");
+		if(Last == "qm_plain")
+			Plain = i;
+		if(Last == "x_qm_test")
+			Special = i;
+	}
+	ASSERT_LT(Plain, pScan->DescriptorCount());
+	ASSERT_LT(Special, pScan->DescriptorCount());
+	EXPECT_EQ(pScan->Bind(Special, aParts, Default).m_apParts[Body], &m_aDefaults[Body]);
+	pScan->Record(Body, "x_qm_test", 0);
+	pScan->Record(Body, "x_qm_test", 1);
+	EXPECT_EQ(pScan->Bind(Plain, aParts, Default).m_apParts[Body], &m_aDefaults[Body]);
+	const auto Skin = pScan->Bind(Special, aParts, Default);
+	EXPECT_EQ(Skin.m_apParts[Body], &aParts[Body][0]);
+	EXPECT_EQ(Skin.m_apParts[Marking], &aParts[Marking][0]);
+	EXPECT_EQ(Skin.m_aUseCustomColors[Body], 1);
+	EXPECT_EQ(Skin.m_aPartColors[Body], 0x2C3742u);
+	EXPECT_EQ(Skin.m_aPartColors[Marking], 0x0D00FF80u);
+	pScan->FinishBinding();
+	EXPECT_TRUE(pScan->Requests().empty());
+	EXPECT_EQ(pScan->DescriptorCount(), 0u);
+	EXPECT_EQ(pScan->Published(Body, "x_qm_test"), 0u);
+	EXPECT_EQ(pScan->Published(Body, "X_QM_TEST"), SIZE_MAX);
 }

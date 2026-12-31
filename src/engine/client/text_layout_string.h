@@ -24,6 +24,12 @@ inline int QmTextLayoutDecodeCharacter(const char *&pCursor, const char *pEnd)
 	const auto Remaining = pEnd - pCursor;
 	if(Remaining == 0)
 		return 0;
+	const auto First = static_cast<unsigned char>(*pCursor);
+	if(First < 0x80)
+	{
+		++pCursor;
+		return First;
+	}
 	if(Remaining >= 4)
 		return str_utf8_decode(&pCursor);
 

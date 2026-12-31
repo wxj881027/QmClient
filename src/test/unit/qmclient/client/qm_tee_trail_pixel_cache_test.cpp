@@ -61,3 +61,55 @@ TEST(QmTeeTrailPixelCache, CacheKeepsGeometryAfterTimeColorWidthAndSeedChanges)
 					}
 				}
 }
+
+TEST(QmTeeTrailPixelCache, ReusedGridKeepsEachLayerInRowOrderAfterALargeTrailAndAnEmptyPass)
+{
+	using namespace qm_tee_trail;
+	CPixelNoiseCache Cache;
+	std::vector<CTrailPart> vTrail(MAX_POINTS + 1);
+	for(size_t i = 0; i < vTrail.size(); ++i)
+	{
+		auto &Point = vTrail[i];
+		Point.m_Pos = vec2(-float(i) * 120.f, -40);
+		Point.m_Time = 200.0 - double(i) * 0.1;
+		Point.m_Life = 200.f;
+		Point.m_Speed = 30.f;
+		Point.m_Distance = -double(i) * 120.0;
+	}
+	std::vector<SQuad> vQuads;
+	const auto Draw = [&] {
+		BuildEffect(vTrail, STYLE_PIXEL, true, 200, 20.f, 9, vQuads, 1.f, false, false, &Cache);
+	};
+	Draw();
+	ASSERT_FALSE(vQuads.empty());
+	for(auto &Point : vTrail)
+		Point.m_Col.a = 0;
+	Draw();
+	EXPECT_TRUE(vQuads.empty());
+	vTrail.resize(16);
+	for(size_t i = 0; i < vTrail.size(); ++i)
+	{
+		vTrail[i].m_Pos = vec2(80.f - float(i) * 8.f, 40.f);
+		vTrail[i].m_Col.a = 1.f;
+	}
+	Draw();
+	ASSERT_FALSE(vQuads.empty());
+	EXPECT_FALSE(vQuads.front().m_Additive);
+	EXPECT_TRUE(vQuads.back().m_Additive);
+	for(size_t i = 0; i < vQuads.size(); ++i)
+	{
+		const auto &Quad = vQuads[i];
+		EXPECT_GT(Quad.m_aPos[0].y, 0.f);
+		if(i == 0)
+			continue;
+		const auto &Previous = vQuads[i - 1];
+		if(Quad.m_Additive != Previous.m_Additive)
+			EXPECT_TRUE(Quad.m_Additive);
+		else
+		{
+			const vec2 A = Previous.m_aPos[0];
+			const vec2 B = Quad.m_aPos[0];
+			EXPECT_TRUE(B.y > A.y || (B.y == A.y && B.x > A.x)) << i;
+		}
+	}
+}

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace
 {
@@ -76,7 +77,7 @@ bool SettingsSkinListEntryReady(bool SourceReady, bool TerminalFailure, bool Pre
 	return SettingsSkinListEntryVisualReady(SourceReady, TerminalFailure, PreviewCacheReady);
 }
 
-SSettingsSkinListPlan BuildSettingsSkinListPlan(std::vector<SSettingsSkinListEntry> vEntries, int SortMode)
+SSettingsSkinListPlan BuildSettingsSkinListPlan(std::vector<SSettingsSkinListEntry> vEntries, int SortMode, bool IncludeNames)
 {
 	std::stable_sort(vEntries.begin(), vEntries.end(), [SortMode](const SSettingsSkinListEntry &A, const SSettingsSkinListEntry &B) {
 		// 当前角色的首项由视图映射处理，公共目录不随本体、分身的外观重排。
@@ -93,13 +94,13 @@ SSettingsSkinListPlan BuildSettingsSkinListPlan(std::vector<SSettingsSkinListEnt
 	});
 
 	SSettingsSkinListPlan Plan;
-	Plan.m_vNames.reserve(vEntries.size());
-	Plan.m_vEntries.reserve(vEntries.size());
-	for(const SSettingsSkinListEntry &Entry : vEntries)
+	if(IncludeNames)
 	{
-		Plan.m_vNames.push_back(Entry.m_Name);
-		Plan.m_vEntries.push_back(Entry);
+		Plan.m_vNames.reserve(vEntries.size());
+		for(const auto &Entry : vEntries)
+			Plan.m_vNames.push_back(Entry.m_Name);
 	}
+	Plan.m_vEntries = std::move(vEntries);
 	return Plan;
 }
 

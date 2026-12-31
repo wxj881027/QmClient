@@ -25,11 +25,14 @@ void CQmSoloSplit::OnConsoleInit()
 
 void CQmSoloSplit::OnUpdate()
 {
-	const bool PlayerIdsValid = GameClient()->m_aLocalIds[0] >= 0 && GameClient()->m_aLocalIds[1] >= 0;
-	const int SoloSplitAction = m_SoloSplit.TakeReadyAction(Client()->State() == IClient::STATE_ONLINE, Client()->DummyConnected(), PlayerIdsValid, time_get());
-	if(SoloSplitAction != 0)
-		SoloSplitStart(SoloSplitAction);
-	else if(m_SoloSplit.Pending() && !m_SoloSplit.WaitingForPlayers())
+	if(m_SoloSplit.WaitingForPlayers())
+	{
+		const bool PlayerIdsValid = GameClient()->m_aLocalIds[0] >= 0 && GameClient()->m_aLocalIds[1] >= 0;
+		const int Action = m_SoloSplit.TakeReadyAction(Client()->State() == IClient::STATE_ONLINE, Client()->DummyConnected(), PlayerIdsValid, time_get());
+		if(Action != 0)
+			SoloSplitStart(Action);
+	}
+	else if(m_SoloSplit.Pending())
 		SoloSplitUpdate();
 	UpdateSoloSplitLockRetries();
 }
@@ -150,7 +153,8 @@ void CQmSoloSplit::SoloSplitStart(int Action)
 		// 进队时找两个未被其他玩家占用的合法 team。主号和分身自己的旧队伍
 		// 不能算作占用：否则已经分好的 1/2 队会被跳过，反而把两人挤到后续队伍。
 		std::array<bool, NUM_DDRACE_TEAMS> aTeamUsed{};
-		for(int i = 0; i < MAX_CLIENTS; ++i)
+		const auto &Scene = GameClient()->Scene();
+		for(const int i : Scene.HasRelations() ? Scene.Active() : CClientScene::CIds::All())
 		{
 			if(!GameClient()->m_aClients[i].m_Active)
 				continue;
@@ -196,6 +200,8 @@ void CQmSoloSplit::UpdateSoloSplitLockRetries()
 		return;
 	}
 
+	if(std::none_of(m_aSoloSplitLockRetryAttempts.begin(), m_aSoloSplitLockRetryAttempts.end(), [](int Attempts) { return Attempts > 0; }))
+		return;
 	const int64_t Now = time_get();
 	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
 	{

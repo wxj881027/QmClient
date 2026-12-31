@@ -5,6 +5,7 @@
 #include <base/vmath.h>
 
 #include <cstdint>
+#include <span>
 
 enum class EQmHammerHitRelation
 {
@@ -95,7 +96,13 @@ private:
 		uint64_t m_Sequence = 0;
 	};
 
+	// 按物理槽位遍历，环回后精确 tick 查询的截断顺序不变。
+	std::span<const SEntry> Entries() const { return {m_aEntries, static_cast<std::size_t>(m_Count)}; }
+
 	SEntry m_aEntries[MAX_RECORDS];
+	int m_Count = 0;
+	// 只用作快速排除上界，旧记录被覆盖后不假定事件按 tick 送达。
+	int m_HighestObservedTick = -1;
 	int m_NextEntry = 0;
 	uint64_t m_NextSequence = 1;
 };

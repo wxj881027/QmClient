@@ -54,6 +54,27 @@ TEST(QmSpectatorTeleSearch, RepeatedClicksCycleAndChangingNumberRestartsAtFirstL
 	EXPECT_EQ(Grid.Select(0, vTiles.data(), 12, 1), 0);
 }
 
+TEST(QmSpectatorTeleSearch, LabelsFollowPagingAndMapReplacement)
+{
+	std::vector<CTeleTile> vTiles;
+	for(int Number = 1; Number <= 16; ++Number)
+		vTiles.push_back(MakeTele(Number, TILE_TELEIN));
+	vTiles.push_back(MakeTele(255, TILE_TELEOUT));
+	qm_spectator_tele::CNumberGrid Grid;
+	Grid.Load(vTiles.data(), 17, 1);
+	EXPECT_STREQ(Grid.PageLabel(), "1 / 2");
+	EXPECT_STREQ(Grid.LabelAt(15), "16");
+	Grid.ChangePage(-1);
+	EXPECT_STREQ(Grid.PageLabel(), "2 / 2");
+	EXPECT_STREQ(Grid.LabelAt(0), "255");
+	EXPECT_STREQ(Grid.LabelAt(1), "");
+	EXPECT_STREQ(Grid.LabelAt(-1), "");
+	Grid.Load(vTiles.data(), 1, 1);
+	EXPECT_STREQ(Grid.PageLabel(), "");
+	EXPECT_STREQ(Grid.LabelAt(0), "1");
+	EXPECT_STREQ(Grid.LabelAt(15), "");
+}
+
 TEST(QmSpectatorTeleSearch, PagingReaches255AndEmptyLastSlotDoesNotChangeSelection)
 {
 	std::vector<CTeleTile> vTiles;

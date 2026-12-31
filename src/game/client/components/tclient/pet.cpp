@@ -34,7 +34,7 @@ void CPet::OnRender()
 
 	if(Player.m_Active && Player.m_Team != TEAM_SPECTATORS)
 	{
-		m_Target = Player.m_RenderPos;
+		m_Target = Player.RenderPos();
 		m_Target.x += (64.0f + Scale * 32.0f) * (m_Position.x > m_Target.x ? 1 : -1);
 		m_Target.y -= 100.0f + Scale * 32.0f;
 		m_Target.y += std::sin(Now / 2.0f) * 8.0f;
@@ -67,7 +67,7 @@ void CPet::OnRender()
 	if(m_Alpha <= 0.0f)
 		return;
 
-	const auto &Character = Player.m_RenderCur;
+	const auto &Character = Player.RenderFrame().m_Cur;
 
 	vec2 DirTarget;
 	int Emote = 0;

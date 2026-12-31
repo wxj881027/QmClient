@@ -304,7 +304,7 @@ public:
 	}
 };
 
-static constexpr float STATE_CHANGE_DURATION = 0.1f;
+static constexpr double STATE_CHANGE_DURATION = 0.1;
 
 class CConsoleLogger : public ILogger
 {
@@ -1553,8 +1553,8 @@ void CGameConsole::OnRender()
 	CInstance *pConsole = CurrentConsole();
 
 	const float MaxConsoleHeight = m_ConsoleType == CONSOLETYPE_LOCAL && m_LocalConsoleFullscreen ? Screen.h : Screen.h * 3 / 5.0f;
-	const float Duration = m_StateChangeEnd - m_StateChangeStart;
-	float Progress = Duration > 0.0f ? std::clamp((Client()->GlobalTime() - m_StateChangeStart) / Duration, 0.0f, 1.0f) : 1.0f;
+	const double Duration = m_StateChangeEnd - m_StateChangeStart;
+	float Progress = Duration > 0.0 ? static_cast<float>(std::clamp((Client()->GlobalTime() - m_StateChangeStart) / Duration, 0.0, 1.0)) : 1.0f;
 	// 下拉/收回的高度比例改由弹簧轨道提供。状态机仍按 GlobalTime() 走：
 	// OPENING 到点就切 OPEN（输入框照常立刻激活），关闭动画期间 OnInput 已让出输入。
 	const bool SlideEnabled = g_Config.m_QmUiMotionLevel > 0 && GameClient()->UiRuntimeV2()->Enabled();
@@ -2932,8 +2932,8 @@ void CGameConsole::Toggle(int Type)
 		}
 		else
 		{
-			const float Progress = std::min(Client()->GlobalTime() - m_StateChangeStart, STATE_CHANGE_DURATION);
-			const float ReversedProgress = std::max(STATE_CHANGE_DURATION - Progress, STATE_CHANGE_DURATION * 0.01f);
+			const double Progress = std::min(Client()->GlobalTime() - m_StateChangeStart, STATE_CHANGE_DURATION);
+			const double ReversedProgress = std::max(STATE_CHANGE_DURATION - Progress, STATE_CHANGE_DURATION * 0.01);
 			m_StateChangeStart = Client()->GlobalTime();
 			m_StateChangeEnd = m_StateChangeStart + ReversedProgress;
 		}

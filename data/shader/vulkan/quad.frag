@@ -5,28 +5,11 @@
 layout (set = 0, binding = 0) uniform sampler2D gTextureSampler;
 #endif
 
-#ifdef TW_QUAD_TEXTURED
-#define UBOSetIndex 1
-#else
-#define UBOSetIndex 0
-#endif
-
 struct SQuadUniformEl {
 	vec4 gVertColor;
 	vec2 gOffset;
 	float gRotation;
 };
-
-#ifndef TW_QUAD_GROUPED
-#define TW_MAX_QUADS 256
-
-layout (std140, set = UBOSetIndex, binding = 1) uniform SOffBO {
-	uniform SQuadUniformEl gUniEls[TW_MAX_QUADS];
-} gQuadBO;
-#else
-#define gQuadBO gPosBO
-#define QuadIndex 0
-#endif
 
 layout(push_constant) uniform SPosBO {
 	layout(offset = 0) uniform mat4x2 gPos;
@@ -41,7 +24,9 @@ layout(push_constant) uniform SPosBO {
 
 layout (location = 0) noperspective in vec4 QuadColor;
 #ifndef TW_QUAD_GROUPED
-layout (location = 1) flat in int QuadIndex;
+layout (location = 1) flat in vec4 QuadModulation;
+#else
+#define QuadModulation gPosBO.gUniEls[0].gVertColor
 #endif
 #ifdef TW_QUAD_TEXTURED
 #ifndef TW_QUAD_GROUPED
@@ -56,12 +41,16 @@ void main()
 {
 #ifdef TW_QUAD_TEXTURED
 	vec4 TexColor = texture(gTextureSampler, TexCoord);
-	FragClr = TexColor * QuadColor * gQuadBO.gUniEls[QuadIndex].gVertColor;
+	FragClr = TexColor * QuadColor * QuadModulation;
 #else
-	vec4 Clr = QuadColor * gQuadBO.gUniEls[QuadIndex].gVertColor;
+	vec4 Clr = QuadColor * QuadModulation;
 	// 暗部平滑渐变在 8-bit 帧缓冲里只有几级台阶；写入前叠加 (-0.5,+0.5) LSB 的静态 IGN 抖动（仅 RGB，不动 Alpha）。
-	float Ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-	Clr.rgb = clamp(Clr.rgb + (Ign - 0.5) * (0.99 / 255.0) * gPosBO.gDitherBand, 0.0, 1.0);
+	if(gPosBO.gDitherBand != 0.0)
+	{
+		float Ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+		Clr.rgb += (Ign - 0.5) * (0.99 / 255.0) * gPosBO.gDitherBand;
+	}
+	Clr.rgb = clamp(Clr.rgb, 0.0, 1.0);
 	FragClr = Clr;
 #endif
 }

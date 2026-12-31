@@ -13,13 +13,24 @@ bool QmPractice::ShiftWorldTicks(CGameWorld &World, int64_t Delta, std::span<int
 	if(Delta == 0)
 		return true;
 
-	if(!QmTickShift::TryShiftFields(Delta, Mode, {&World.m_GameTick}))
+	if(!QmTickShift::TryShiftFields(Delta, Mode, {&World.m_GameTick}) || !World.m_PracticeGuns.ShiftTicks(Delta, Mode))
 		return false;
-	for(auto &Switcher : World.Switchers())
+	auto *pWrite = Mode == QmTickShift::EMode::COMMIT ? &World.EditSwitchers() : nullptr;
+	for(size_t i = 0; i < World.Switchers().size(); ++i)
 	{
+		const auto &Row = World.Switchers()[i];
 		for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
-			if(!QmTickShift::TryShiftFields(Delta, Mode, {Switcher.m_aEndTick[Team] > 0 ? &Switcher.m_aEndTick[Team] : nullptr, Switcher.m_aLastUpdateTick[Team] > 0 ? &Switcher.m_aLastUpdateTick[Team] : nullptr}))
+		{
+			int End = Row.m_aEndTick[Team];
+			int Last = Row.m_aLastUpdateTick[Team];
+			if(!QmTickShift::TryShiftFields(Delta, Mode, {End > 0 ? &End : nullptr, Last > 0 ? &Last : nullptr}))
 				return false;
+			if(pWrite)
+			{
+				(*pWrite)[i].m_aEndTick[Team] = End;
+				(*pWrite)[i].m_aLastUpdateTick[Team] = Last;
+			}
+		}
 	}
 	for(int &Tick : LastAttackTicks)
 		if(!QmTickShift::TryShiftFields(Delta, Mode, {Tick >= 0 ? &Tick : nullptr}))
@@ -44,6 +55,8 @@ bool QmPractice::ShiftWorldTicks(CGameWorld &World, int64_t Delta, std::span<int
 	while(CEntity *pEnt = LightIterator.Next())
 		if(auto *pLight = dynamic_cast<CPracticeLight *>(pEnt); pLight && !pLight->ShiftEvalTick(Delta, Mode))
 			return false;
+	if(Mode == QmTickShift::EMode::COMMIT)
+		World.ShiftMoverPhase(Delta);
 	return true;
 }
 
@@ -53,4 +66,13 @@ bool QmPractice::TryShiftTicks(CGameWorld &World, int64_t Delta, std::span<int> 
 		return true;
 	// 同一主线程内无回调/分配，检查与提交之间各时间字段不被其它 owner 改写。
 	return ShiftWorldTicks(World, Delta, LastAttackTicks, QmTickShift::EMode::CHECK) && ShiftWorldTicks(World, Delta, LastAttackTicks, QmTickShift::EMode::COMMIT);
+}
+
+bool QmPractice::TrySetWorldTick(CGameWorld &World, int TargetTick)
+{
+	const int64_t Delta = static_cast<int64_t>(TargetTick) - World.GameTick();
+	if(Delta >= 0)
+		return TryShiftTicks(World, Delta, {});
+	using QmTickShift::EMode;
+	return ShiftWorldTicks(World, Delta, {}, EMode::CHECK) && ShiftWorldTicks(World, Delta, {}, EMode::COMMIT);
 }

@@ -2274,7 +2274,7 @@ Capture current as identity
 == Mevcut Tee'yi kimlik olarak yakala
 
 Capture motion and presentation timestamps in memory until exit
-== Çıkışa kadar hareket ve sunum zaman damgalarını bellekte kaydet
+== Çıkana kadar hareket ve kare sunumu zaman damgalarını bellekte tut
 
 Capture queue
 == Yakalama kuyruğu
@@ -5104,6 +5104,9 @@ Duration in seconds to mute a player for spam triggering. 0 = off
 
 Duration of smooth zoom animation in game (ms) (0 = off)
 == Oyunda yumuşak yakınlaştırma animasyonu süresi (ms) (0 = kapalı)
+
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
+== Çevrimiçi oyunda tahmin açıkken kısa dokunuşları korur ve kancayı diğer oyuncularla eşitler. QPI görsel öngörü süresini otomatik ayarlar ve hızlı giriş değerini yok sayar.
 
 Dynamic Camera
 == Dinamik Kamera
@@ -11987,6 +11990,9 @@ Points lookup failed · You can still follow
 Points unavailable
 == Puanlar kullanılamıyor
 
+Populate the isolated test client with colored smoke particles
+== Yalıtılmış test istemcisine renkli duman parçacıkları ekle
+
 Popup animation
 == Açılır animasyon
 
@@ -12202,6 +12208,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == F2'ye basın, giriş yapın ve şunu kullanın: change_map map_name
+
+Press or release hook in the loopback pair flight test
+== Yerel iki kişilik çekiçle uçuş testinde kanca tuşuna bas veya tuşu bırak
 
 Press your kill key %d times quickly to confirm
 == Onaylamak için intihar tuşuna hızlıca %d kez basın
@@ -12673,6 +12682,9 @@ QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 == QmUi Renk animasyonu interpolasyonu: 0=sRGB doğrusal 1=OKLAB algısal düzgün
+
+QPI (Qm Precision Input)
+== QPI (hassas giriş)
 
 QQ group: 1076765929 (click to copy)
 == QQ grubu: 1076765929 (kopyalamak için tıklayın)
@@ -18242,8 +18254,8 @@ Total points
 Total: %d save(s)
 == Toplam: %d save
 
-Trace movement and cursor input to the first affected present
-== İlk etkilenen sunuma kadar hareketi ve imleç girişini izle
+Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)
+== Girişten karenin gösterimine kadar geçen süreyi izle (1). Başlangıçta 2 olarak ayarlanırsa Vulkan GPU zaman damgalarını da kaydet
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU ölçümü: trace bütünlüğü için komut kaydını tek iş parçacığına zorla

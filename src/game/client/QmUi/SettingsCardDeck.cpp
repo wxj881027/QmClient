@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <new>
 #include <stdexcept>
 #include <type_traits>
@@ -80,24 +81,6 @@ namespace
 	{
 		Rect.y += OffsetY;
 	}
-
-	uint64_t SettingsCardReflowNodeKey(const char *pTab, const char *pStableId)
-	{
-		const uint64_t TabKey = str_quickhash(pTab != nullptr ? pTab : "");
-		return BuildUiAnimNodeKey(BuildUiAnimNodeKey(str_quickhash("settings-card-reflow"), TabKey), str_quickhash(pStableId != nullptr ? pStableId : ""));
-	}
-
-	uint64_t SettingsCardHeightNodeKey(const char *pTab, const char *pStableId)
-	{
-		const uint64_t TabKey = str_quickhash(pTab != nullptr ? pTab : "");
-		return BuildUiAnimNodeKey(BuildUiAnimNodeKey(str_quickhash("settings-card-height"), TabKey), str_quickhash(pStableId != nullptr ? pStableId : ""));
-	}
-
-	uint64_t SettingsCardWidthNodeKey(const char *pTab, const char *pStableId)
-	{
-		const uint64_t TabKey = str_quickhash(pTab != nullptr ? pTab : "");
-		return BuildUiAnimNodeKey(BuildUiAnimNodeKey(str_quickhash("settings-card-width"), TabKey), str_quickhash(pStableId != nullptr ? pStableId : ""));
-	}
 }
 
 void CSettingsCardDeck::ResetDefinitionViewState() noexcept
@@ -105,6 +88,11 @@ void CSettingsCardDeck::ResetDefinitionViewState() noexcept
 	m_ObservedContentChanged = false;
 	m_LastContentHeightFrameTimeSec = -1.0f;
 	// 状态按当前模型索引保存，换页或换卡时不能继承旧索引的高度、动画和活动列。
+	for(const int StateIndex : m_vBoundDefinitionStateIndices)
+	{
+		if(auto pGeometry = m_vContentLayoutCaches[StateIndex].ReusableGeometry())
+			m_aReusableGeometry[m_vRuntimeStates[StateIndex].m_StableIdHash % m_aReusableGeometry.size()] = std::move(pGeometry);
+	}
 	m_vRuntimeStates.clear();
 	m_vContentHeights.clear();
 	m_vContentWidths.clear();
@@ -237,6 +225,20 @@ void CSettingsCardDeck::CommitDefinitions(SDefinitionPreparation &Preparation) n
 		m_vContentLayouts.swap(View.m_vContentLayouts);
 		m_vContentLayoutCaches.swap(View.m_vContentLayoutCaches);
 		m_vActiveStateIndices.swap(View.m_vActiveStateIndices);
+		// 页签与稳定 ID 在当前视图内固定，动画每帧推进，节点身份只计算一次。
+		const uint64_t TabKey = str_quickhash(Preparation.m_Tab.c_str());
+		const uint64_t ReflowKey = BuildUiAnimNodeKey(str_quickhash("settings-card-reflow"), TabKey);
+		const uint64_t HeightKey = BuildUiAnimNodeKey(str_quickhash("settings-card-height"), TabKey);
+		const uint64_t WidthKey = BuildUiAnimNodeKey(str_quickhash("settings-card-width"), TabKey);
+		for(const int StateIndex : Preparation.m_vBoundStateIndices)
+		{
+			auto &Runtime = m_vRuntimeStates[StateIndex];
+			Runtime.m_StableIdHash = str_quickhash(Preparation.m_vDefinitionsByState[StateIndex]->m_Spec.m_pStableId);
+			Runtime.m_ReflowNodeKey = BuildUiAnimNodeKey(ReflowKey, Runtime.m_StableIdHash);
+			Runtime.m_HeightNodeKey = BuildUiAnimNodeKey(HeightKey, Runtime.m_StableIdHash);
+			Runtime.m_WidthNodeKey = BuildUiAnimNodeKey(WidthKey, Runtime.m_StableIdHash);
+			m_vContentLayoutCaches[StateIndex].SeedGeometry(m_aReusableGeometry[Runtime.m_StableIdHash % m_aReusableGeometry.size()]);
+		}
 		static_assert(std::is_nothrow_move_constructible_v<settings_card_deck_logic::CProjectionCache>);
 		m_ProjectionCache.emplace(std::move(View.m_ProjectionCache));
 	}
@@ -492,7 +494,7 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 			SRuntimeState &Runtime = m_vRuntimeStates[StateIndex];
 			CUIRect Slot{ColumnRect.x, ColumnRect.y, ColumnRect.w, 0.0f};
 			const CUIRect TargetSlot = Slot;
-			Slot = Runtime.m_WidthMotion.Update(Ctx.m_pAnim, SettingsCardWidthNodeKey(pTab, pDefinition->m_Spec.m_pStableId), TargetSlot, Motion.m_ReflowDuration, m_Drag.Active());
+			Slot = Runtime.m_WidthMotion.Update(Ctx.m_pAnim, Runtime.m_WidthNodeKey, TargetSlot, Motion.m_ReflowDuration, m_Drag.Active());
 			const bool CardWidthAnimationActive = Runtime.m_WidthMotion.IsActive();
 			WidthAnimationActive = WidthAnimationActive || CardWidthAnimationActive;
 			float &CachedContentHeight = m_vContentHeights[StateIndex];
@@ -549,7 +551,7 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 				Runtime.m_ContentHeightAnimTo = TargetContentHeight;
 				Runtime.m_ContentHeightAnimElapsed = 0.0f;
 				if(Ctx.m_pAnim != nullptr)
-					Ctx.m_pAnim->SetValue(SettingsCardHeightNodeKey(pTab, pDefinition->m_Spec.m_pStableId), EUiAnimProperty::HEIGHT, TargetContentHeight);
+					Ctx.m_pAnim->SetValue(Runtime.m_HeightNodeKey, EUiAnimProperty::HEIGHT, TargetContentHeight);
 			}
 			else if(HeightWork.m_ResolveHeight)
 			{
@@ -567,7 +569,7 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 				const float ContentHeightProgress = SettingsCardContentHeightProgress(Runtime.m_ContentHeightAnimElapsed, Motion.m_ContentHeightDuration);
 				Runtime.m_AnimatedContentHeight = ContentHeightProgress >= 1.0f ? Runtime.m_ContentHeightAnimTo : Runtime.m_ContentHeightAnimFrom + (Runtime.m_ContentHeightAnimTo - Runtime.m_ContentHeightAnimFrom) * ContentHeightProgress;
 				Runtime.m_ContentHeightWasActive = ContentHeightProgress < 1.0f;
-				Ctx.m_pAnim->SetValue(SettingsCardHeightNodeKey(pTab, pDefinition->m_Spec.m_pStableId), EUiAnimProperty::HEIGHT, Runtime.m_AnimatedContentHeight);
+				Ctx.m_pAnim->SetValue(Runtime.m_HeightNodeKey, EUiAnimProperty::HEIGHT, Runtime.m_AnimatedContentHeight);
 			}
 			else if(HeightWork.m_SetHeightTarget)
 			{
@@ -576,7 +578,7 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 				Runtime.m_ContentHeightAnimTo = TargetContentHeight;
 				Runtime.m_ContentHeightAnimElapsed = 0.0f;
 				if(Ctx.m_pAnim != nullptr)
-					Ctx.m_pAnim->SetValue(SettingsCardHeightNodeKey(pTab, pDefinition->m_Spec.m_pStableId), EUiAnimProperty::HEIGHT, TargetContentHeight);
+					Ctx.m_pAnim->SetValue(Runtime.m_HeightNodeKey, EUiAnimProperty::HEIGHT, TargetContentHeight);
 				Runtime.m_ContentHeightWasActive = false;
 			}
 			Runtime.m_LastContentHeightTarget = TargetContentHeight;
@@ -821,14 +823,13 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 		for(const SPreparedCard &Card : m_vPreparedCards)
 		{
 			const SRuntimeState &Runtime = m_vRuntimeStates[Card.m_StateIndex];
-			const char *pStableId = Card.m_pDefinition->m_Spec.m_pStableId;
 			if(!ContentHeightTargetChanged && !ContentHeightAnimationActive && Motion.m_ReflowDuration > 0.0f && Runtime.m_ReflowInitialized)
 			{
 				const float ReflowTargetY = Card.m_Frame.m_Rect.y - ScrollOffset.y;
 				ReflowTargetChanged = ReflowTargetChanged || std::abs(Runtime.m_LastReflowTargetY - ReflowTargetY) > 0.001f;
 				if(Runtime.m_ReflowWasActive)
 				{
-					const uint64_t ReflowKey = SettingsCardReflowNodeKey(pTab, pStableId);
+					const uint64_t ReflowKey = Runtime.m_ReflowNodeKey;
 					ReflowPositionActive = ReflowPositionActive || Ctx.m_pAnim->HasActiveAnimation(ReflowKey, EUiAnimProperty::POS_Y);
 				}
 			}
@@ -916,6 +917,8 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 			});
 		}
 	}
+	const FSettingsCardRender NoRender;
+	const FSettingsCardRenderMeasured NoMeasuredRender;
 	for(const SPreparedCard &Card : m_vPreparedCards)
 	{
 		SRuntimeState &Runtime = m_vRuntimeStates[Card.m_StateIndex];
@@ -952,16 +955,6 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 			const float ReflowTargetY = Card.m_Frame.m_Rect.y - ScrollOffset.y;
 			const bool TargetChanged = Runtime.m_ReflowInitialized && std::abs(Runtime.m_LastReflowTargetY - ReflowTargetY) > 0.001f;
 			const SSettingsCardAnimationWork AnimationWork = ResolveSettingsCardAnimationWork(0.0f, false, ReflowInitializedThisFrame, SnapReflow, Motion.m_ReflowDuration, TargetChanged, Runtime.m_ReflowWasActive);
-			uint64_t ReflowKey = 0;
-			bool HasReflowKey = false;
-			const auto ResolveReflowKey = [&]() {
-				if(!HasReflowKey)
-				{
-					ReflowKey = SettingsCardReflowNodeKey(pTab, pStableId);
-					HasReflowKey = true;
-				}
-				return ReflowKey;
-			};
 			if(ContentHeightAnimationActive || ContentHeightTargetChanged)
 			{
 				// 当前帧的位置已经由动画高度的底边推导，独立 POS_Y 动画会重新制造重叠。
@@ -971,7 +964,7 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 			else if(ReflowInitializedThisFrame)
 			{
 				Runtime.m_ReflowInitialized = true;
-				Ctx.m_pAnim->SetValue(ResolveReflowKey(), EUiAnimProperty::POS_Y, ReflowTargetY);
+				Ctx.m_pAnim->SetValue(Runtime.m_ReflowNodeKey, EUiAnimProperty::POS_Y, ReflowTargetY);
 			}
 			if(ContentHeightAnimationActive || ContentHeightTargetChanged)
 			{
@@ -980,14 +973,14 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 			else if(SnapReflow)
 			{
 				if(AnimationWork.m_SetReflowTarget)
-					Ctx.m_pAnim->SetValue(ResolveReflowKey(), EUiAnimProperty::POS_Y, ReflowTargetY);
+					Ctx.m_pAnim->SetValue(Runtime.m_ReflowNodeKey, EUiAnimProperty::POS_Y, ReflowTargetY);
 				Runtime.m_ReflowWasActive = false;
 			}
 			else if(AnimationWork.m_ResolveReflow)
 			{
 				if(Input.m_pDiagnostics != nullptr)
 					m_FrameRuntime.CountReflowAnimationResolve();
-				const uint64_t ResolvedReflowKey = ResolveReflowKey();
+				const uint64_t ResolvedReflowKey = Runtime.m_ReflowNodeKey;
 				const float ReflowY = ResolveUiAnimSpringValue(*Ctx.m_pAnim, ResolvedReflowKey, EUiAnimProperty::POS_Y, ReflowTargetY, ui_token::motion::CARD_LAYOUT_SPRING, 2);
 				State.m_DrawOffsetY += ReflowY - ReflowTargetY;
 				const bool ReflowActive = Ctx.m_pAnim->HasActiveAnimation(ResolvedReflowKey, EUiAnimProperty::POS_Y);
@@ -996,7 +989,7 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 			else
 			{
 				if(AnimationWork.m_SetReflowTarget)
-					Ctx.m_pAnim->SetValue(ResolveReflowKey(), EUiAnimProperty::POS_Y, ReflowTargetY);
+					Ctx.m_pAnim->SetValue(Runtime.m_ReflowNodeKey, EUiAnimProperty::POS_Y, ReflowTargetY);
 				Runtime.m_ReflowWasActive = false;
 			}
 			Runtime.m_LastReflowTargetY = ReflowTargetY;
@@ -1041,18 +1034,20 @@ SSettingsCardDeckResult CSettingsCardDeck::RenderInternal(const IUiContext &Inpu
 				}
 			};
 			float ObservedHeight = -1.0f;
-			FSettingsCardRenderMeasured ContentRender = Card.m_pDefinition->m_RenderMeasured;
-			if(Card.m_pContentLayout && Card.m_pDefinition->m_ContentLayoutDraw)
-			{
-				const bool RevealInteractive = Ctx.m_pUi != nullptr && !Ctx.m_pUi->RenderOnly() && !Ctx.m_pUi->MeasurementOnly();
-				ContentRender = [pLayout = Card.m_pContentLayout, Draw = Card.m_pDefinition->m_ContentLayoutDraw, pUi = Ctx.m_pUi, pScrollRegion, RevealInteractive, pRevealStableId = Card.m_pDefinition->m_Spec.m_pStableId](CUIRect &Content) {
-					const qm_settings_reveal::CCardScope RevealScope(pRevealStableId, pScrollRegion, RevealInteractive);
-					qm_settings_content::RenderLayoutContent(*pLayout, Content, pUi, Draw);
-				};
-			}
+			// 卡片壳只在本次调用内执行回调。借用定义与布局，避免每帧复制绘制闭包及其捕获的文案。
+			const bool RenderContent = SettingsCardDeckRendersContent(Collapsed);
+			const bool RevealInteractive = Ctx.m_pUi != nullptr && !Ctx.m_pUi->RenderOnly() && !Ctx.m_pUi->MeasurementOnly();
+			const auto DrawLayoutContent = [&](CUIRect &Content) {
+				const qm_settings_reveal::CCardScope RevealScope(pStableId, pScrollRegion, RevealInteractive);
+				qm_settings_content::RenderLayoutContent(*Card.m_pContentLayout, Content, Ctx.m_pUi, Card.m_pDefinition->m_ContentLayoutDraw);
+			};
+			FSettingsCardRenderMeasured LayoutRender;
+			if(RenderContent && Card.m_pContentLayout && Card.m_pDefinition->m_ContentLayoutDraw)
+				LayoutRender = std::cref(DrawLayoutContent);
+			const auto &ContentRender = LayoutRender ? LayoutRender : Card.m_pDefinition->m_RenderMeasured;
 			SettingsCard(InputCtx, Frame, Card.m_pDefinition->m_Spec, State, VisualOptions,
-				SettingsCardDeckRendersContent(Collapsed) ? Card.m_pDefinition->m_Render : FSettingsCardRender{}, HeaderAction,
-				SettingsCardDeckRendersContent(Collapsed) ? ContentRender : FSettingsCardRenderMeasured{}, &PointerInsideDrawFrame, &ObservedHeight);
+				RenderContent ? Card.m_pDefinition->m_Render : NoRender, std::cref(HeaderAction),
+				RenderContent ? ContentRender : NoMeasuredRender, &PointerInsideDrawFrame, &ObservedHeight);
 			// 内容输入或异步结果改变布局时，下一帧自动失效并重排。
 			// 只在高度变化时再测量，空闲帧继续复用缓存。
 			if(!Card.m_pContentLayout && !Collapsed && ObservedHeight >= 0.0f && std::abs(ObservedHeight - Card.m_TargetContentHeight) > 0.5f && (Ctx.m_pUi == nullptr || !Ctx.m_pUi->RenderOnly()))

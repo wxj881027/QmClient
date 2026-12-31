@@ -223,3 +223,22 @@ TEST_F(QmStreamedLabelColor, BakedIconLabelDropsIconPresetTint)
 
 	m_Ui.TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 }
+
+TEST_F(QmStreamedLabelColor, RepeatedHighlightKeepsTheOriginalSplitBoundaries)
+{
+	SLabelProperties Props;
+	Props.m_vColorSplits.emplace_back(0, 2, RedColor());
+	Props.m_vColorSplits.emplace_back(2, -1, BlueColor());
+	ASSERT_TRUE(DrawStreamed("ABCD", Props));
+	const auto First = m_Label.m_UITextContainer;
+	ASSERT_TRUE(First.Valid());
+	EXPECT_FALSE(DrawStreamed("ABCD", Props));
+	EXPECT_TRUE(First.Valid());
+
+	// 排版时会消费第一段。只改第一段颜色也必须使旧容器失效。
+	Props.m_vColorSplits.front().m_Color = BlueColor();
+	Props.m_vColorSplits.front().m_ColorEnd = BlueColor();
+	EXPECT_TRUE(DrawStreamed("ABCD", Props));
+	EXPECT_FALSE(First.Valid());
+	EXPECT_FALSE(DrawStreamed("ABCD", Props));
+}

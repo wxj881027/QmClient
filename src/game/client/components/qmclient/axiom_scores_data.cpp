@@ -35,13 +35,6 @@ namespace
 	// 分类缺失时的兜底：AXRace 服务器的名字里带 AXRace，Gores 服务器不带。
 	constexpr const char *AXIOM_SERVER_NAME_MARKER = "AXRace";
 
-	json_value *ParseResponse(const char *pData, size_t DataSize)
-	{
-		json_settings Settings{};
-		Settings.max_memory = MAX_AXIOM_JSON_MEMORY;
-		return JsonParseEx(&Settings, pData, DataSize, nullptr);
-	}
-
 	const json_value *JsonField(const json_value *pObject, const char *pName)
 	{
 		if(!pObject || pObject->type != json_object)
@@ -450,15 +443,16 @@ try
 {
 	if(!pData || DataSize == 0 || DataSize > MAX_AXIOM_JSON_BYTES || !pPlayerName || pPlayerName[0] == '\0')
 		return EQmAxiomParseResult::INVALID_RESPONSE;
-	const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(ParseResponse(pData, DataSize), json_value_free);
-	const json_value *pCode = JsonField(pRoot.get(), "code");
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pData, DataSize, MAX_AXIOM_JSON_MEMORY);
+	const json_value *pCode = JsonField(pRoot, "code");
 	if(pCode->type != json_integer)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
 	if(pCode->u.integer == 404)
 		return EQmAxiomParseResult::NOT_FOUND;
 	if(pCode->u.integer != 200)
 		return EQmAxiomParseResult::API_ERROR;
-	const json_value *pPayload = JsonField(pRoot.get(), "data");
+	const json_value *pPayload = JsonField(pRoot, "data");
 	const json_value *pUser = JsonField(pPayload, "user");
 	const json_value *pMain = JsonField(JsonField(pUser, "player"), "name");
 	const json_value *pDummy = JsonField(JsonField(pUser, "dummy"), "name");
@@ -519,10 +513,11 @@ try
 {
 	if(!pData || DataSize == 0 || DataSize > MAX_AXIOM_JSON_BYTES)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
-	const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(ParseResponse(pData, DataSize), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pData, DataSize, MAX_AXIOM_JSON_MEMORY);
 	if(!pRoot)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
-	return ParseSearchRoot(pRoot.get(), pPlayerName, OutMatch);
+	return ParseSearchRoot(pRoot, pPlayerName, OutMatch);
 }
 catch(...)
 {
@@ -534,10 +529,11 @@ try
 {
 	if(!pData || DataSize == 0 || DataSize > MAX_AXIOM_JSON_BYTES)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
-	const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(ParseResponse(pData, DataSize), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pData, DataSize, MAX_AXIOM_JSON_MEMORY);
 	if(!pRoot)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
-	return ParsePlayerSearchRoot(pRoot.get(), OutMatches);
+	return ParsePlayerSearchRoot(pRoot, OutMatches);
 }
 catch(...)
 {
@@ -549,10 +545,11 @@ try
 {
 	if(!pData || DataSize == 0 || DataSize > MAX_AXIOM_JSON_BYTES)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
-	const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(ParseResponse(pData, DataSize), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pData, DataSize, MAX_AXIOM_JSON_MEMORY);
 	if(!pRoot)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
-	return ParseClanRankingRoot(pRoot.get(), pClanName, OutMemberCount);
+	return ParseClanRankingRoot(pRoot, pClanName, OutMemberCount);
 }
 catch(...)
 {
@@ -564,10 +561,11 @@ try
 {
 	if(!pData || DataSize == 0 || DataSize > MAX_AXIOM_JSON_BYTES)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
-	const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(ParseResponse(pData, DataSize), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pData, DataSize, MAX_AXIOM_JSON_MEMORY);
 	if(!pRoot)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
-	return ParseInfoRoot(pRoot.get(), OutScore);
+	return ParseInfoRoot(pRoot, OutScore);
 }
 catch(...)
 {
@@ -579,12 +577,13 @@ try
 {
 	if(!pData || DataSize == 0 || DataSize > MAX_AXIOM_JSON_BYTES)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
-	const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(ParseResponse(pData, DataSize), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pData, DataSize, MAX_AXIOM_JSON_MEMORY);
 	if(!pRoot)
 		return EQmAxiomParseResult::INVALID_RESPONSE;
 	// 先准备完整候选；后续条目非法或分配失败时不发布半份列表。
 	std::vector<SQmDdStatsGameType> vGameTypes;
-	const EQmAxiomParseResult Result = ParseDdStatsRoot(pRoot.get(), pPlayerName, vGameTypes);
+	const EQmAxiomParseResult Result = ParseDdStatsRoot(pRoot, pPlayerName, vGameTypes);
 	if(Result == EQmAxiomParseResult::SUCCESS)
 		OutGameTypes.swap(vGameTypes);
 	return Result;

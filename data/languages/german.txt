@@ -2274,7 +2274,7 @@ Capture current as identity
 == Aktuellen Tee als Identität erfassen
 
 Capture motion and presentation timestamps in memory until exit
-== Bewegungs- und Präsentationszeitstempel bis zum Beenden im Speicher erfassen
+== Zeitstempel für Bewegungen und Bildausgabe bis zum Beenden im Speicher aufzeichnen
 
 Capture queue
 == Aufnahme-Warteschlange
@@ -5104,6 +5104,9 @@ Duration in seconds to mute a player for spam triggering. 0 = off
 
 Duration of smooth zoom animation in game (ms) (0 = off)
 == Dauer der sanften Zoom-Animation im Spiel (ms) (0 = aus)
+
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
+== Im Onlinespiel mit Vorhersage bleiben kurze Tastendrücke erhalten und der Haken wird mit anderen Tees synchronisiert. QPI regelt den Bildvorlauf automatisch und ignoriert den Wert der Schnelleingabe.
 
 Dynamic Camera
 == Dynamische Kamera
@@ -11987,6 +11990,9 @@ Points lookup failed · You can still follow
 Points unavailable
 == Punkte nicht verfügbar
 
+Populate the isolated test client with colored smoke particles
+== Farbige Rauchpartikel im isolierten Testclient erzeugen
+
 Popup animation
 == Popup-Animation
 
@@ -12202,6 +12208,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == F2 drücken, anmelden und ausführen: change_map map_name
+
+Press or release hook in the loopback pair flight test
+== Im lokalen Hammerflugtest für zwei Spieler die Hakentaste drücken oder loslassen
 
 Press your kill key %d times quickly to confirm
 == Drücke die Selbstmordtaste zur Bestätigung %d-mal schnell hintereinander
@@ -12673,6 +12682,9 @@ QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 == QmUi-Farbanimationsinterpolation: 0=sRGB linear 1=OKLAB wahrnehmungsgleichmäßig
+
+QPI (Qm Precision Input)
+== QPI (präzise Eingabe)
 
 QQ group: 1076765929 (click to copy)
 == QQ-Gruppe: 1076765929 (klicken zum Kopieren)
@@ -18242,8 +18254,8 @@ Total points
 Total: %d save(s)
 == Gesamt: %d Save(s)
 
-Trace movement and cursor input to the first affected present
-== Bewegung und Cursoreingabe bis zur ersten betroffenen Darstellung verfolgen
+Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)
+== Zeit von der Eingabe bis zur Bildausgabe erfassen (1). Bei Start mit Wert 2 auch GPU-Zeitstempel von Vulkan erfassen
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy-GPU-Messung: Befehlserfassung für die Trace-Integrität auf einen Thread erzwingen

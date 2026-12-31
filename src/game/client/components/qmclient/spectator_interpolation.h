@@ -8,6 +8,7 @@
 #include <generated/protocol.h>
 
 #include <algorithm>
+#include <cstdint>
 
 // 只保存跟随观战用的渲染副本，不持有引擎快照的指针。
 class CQmSpectatorInterpolation
@@ -31,6 +32,7 @@ class CQmSpectatorInterpolation
 	int m_Target = -1;
 	int m_Prev = 0;
 	int m_Cur = 0;
+	uint64_t m_Revision = 0;
 	float m_Intra = 0.0f;
 	double m_LastGameTick = 0.0;
 	double m_RenderTick = 0.0;
@@ -49,6 +51,7 @@ public:
 	void Reset() { m_Count = 0; }
 	bool Active() const { return m_Count > 0; }
 	float Intra() const { return m_Intra; }
+	uint64_t Revision() const { return Active() ? m_Revision : 0; }
 
 	template<typename TCharacterInfo>
 	void Push(int Tick, int Target, vec2 Camera, const TCharacterInfo (&aCharacters)[MAX_CLIENTS])
@@ -98,6 +101,8 @@ public:
 		}
 		m_Newest = Next;
 		m_Count = std::min(m_Count + 1, HISTORY_SIZE);
+		// 历史槽可能复用，其他角色的传送也可能改写已有样本。
+		++m_Revision;
 	}
 
 	// 每帧只选一次相邻样本，镜头、角色和钩子共用相同的插值系数。
@@ -113,6 +118,8 @@ public:
 		m_RenderTick = std::max(m_RenderTick, std::min(Desired, m_RenderTick + Elapsed * 1.1));
 		m_RenderTick = std::max(m_RenderTick, static_cast<double>(m_aSamples[Index(m_Count - 1)].m_Tick));
 
+		const int Previous = m_Prev;
+		const int Current = m_Cur;
 		m_Prev = m_Cur = m_Newest;
 		for(int Age = 1; Age < m_Count; ++Age)
 		{
@@ -121,16 +128,22 @@ public:
 			if(m_aSamples[m_Prev].m_Tick <= m_RenderTick)
 				break;
 		}
+		if(m_Prev != Previous || m_Cur != Current)
+			++m_Revision;
 		const CSample &Prev = m_aSamples[m_Prev];
 		const CSample &Cur = m_aSamples[m_Cur];
 		m_Intra = m_Prev == m_Cur ? 0.0f : static_cast<float>((m_RenderTick - Prev.m_Tick) / (Cur.m_Tick - Prev.m_Tick));
 		return mix(Prev.m_Camera, Cur.m_Camera, m_Intra);
 	}
 
-	vec2 Character(int ClientId, CNetObj_Character &Prev, CNetObj_Character &Cur) const
+	void ReadCharacter(int ClientId, CNetObj_Character &Prev, CNetObj_Character &Cur) const
 	{
 		Prev = m_aSamples[m_Prev].m_aCharacters[ClientId];
 		Cur = m_aSamples[m_Cur].m_aCharacters[ClientId];
+	}
+
+	vec2 Position(const CNetObj_Character &Prev, const CNetObj_Character &Cur) const
+	{
 		return mix(vec2(Prev.m_X, Prev.m_Y), vec2(Cur.m_X, Cur.m_Y), m_Intra);
 	}
 };

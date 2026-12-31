@@ -139,6 +139,66 @@ std::optional<std::string> windows_wide_to_utf8(const wchar_t *wide_str) noexcep
 	return windows_wide_to_utf8_length(wide_str, std::wcslen(wide_str));
 }
 
+std::optional<std::string> windows_getenv_utf8(const wchar_t *name) noexcept
+try
+{
+	if(!name || !*name)
+		return std::nullopt;
+	SetLastError(ERROR_SUCCESS);
+	const DWORD capacity = GetEnvironmentVariableW(name, nullptr, 0);
+	if(!capacity)
+	{
+		const DWORD error = GetLastError();
+		if(error == ERROR_ENVVAR_NOT_FOUND || error == ERROR_SUCCESS)
+			return std::string{};
+		return std::nullopt;
+	}
+	std::wstring value(capacity, L'\0');
+	SetLastError(ERROR_SUCCESS);
+	const DWORD length = GetEnvironmentVariableW(name, value.data(), capacity);
+	// 两次读取之间若长度改变，不能把截断路径或消失的覆盖项当作默认值。
+	if(length != capacity - 1 || (!length && GetLastError() != ERROR_SUCCESS))
+		return std::nullopt;
+	return windows_wide_to_utf8_length(value.data(), length);
+}
+catch(const std::bad_alloc &)
+{
+	return std::nullopt;
+}
+catch(const std::length_error &)
+{
+	return std::nullopt;
+}
+
+bool windows_is_absolute_path(std::string_view path) noexcept
+{
+	const auto separator = [](char c) { return c == '/' || c == '\\'; };
+	const auto drive_root = [&](std::string_view name) {
+		return name.size() >= 3 && name[1] == ':' && separator(name[2]) &&
+		       ((name[0] >= 'A' && name[0] <= 'Z') || (name[0] >= 'a' && name[0] <= 'z'));
+	};
+	if(drive_root(path))
+		return true;
+	if(path.size() < 5 || !separator(path[0]) || !separator(path[1]))
+		return false;
+	path.remove_prefix(2);
+	// 设备名和仅带盘符的扩展路径都不是独立存储目录。扩展 UNC 路径仍需服务器和共享名。
+	if(separator(path[1]) && (path[0] == '?' || path[0] == '.'))
+	{
+		if(path[0] == '.')
+			return false;
+		path.remove_prefix(2);
+		if(drive_root(path))
+			return true;
+		if(path.size() < 4 || str_comp_nocase_num(path.data(), "UNC", 3) || !separator(path[3]))
+			return false;
+		path.remove_prefix(4);
+	}
+	const auto server_end = path.find_first_of("/\\");
+	return server_end != std::string_view::npos && server_end > 0 &&
+	       server_end + 1 < path.size() && !separator(path[server_end + 1]);
+}
+
 static const wchar_t *windows_bounded_wide_terminator(const wchar_t *wide_str, const wchar_t *wide_end) noexcept
 {
 	if(wide_str == nullptr || wide_end == nullptr || wide_str >= wide_end)

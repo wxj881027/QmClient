@@ -33,7 +33,7 @@ namespace
 		void SetReturnedLength(size_t Length)
 		{
 			// 注入非法长度元数据，保留真实小缓冲；不按伪造长度读写或分配。
-			m_Reader.AddDataProcessor(0, [this, Length](void *pData, size_t) {
+			m_Reader.AddDataProcessor(0, [this, Length](void *pData, size_t, const std::function<bool()> &) {
 				++m_ProcessorCalls;
 				return std::make_pair(pData, Length);
 			});
@@ -80,7 +80,7 @@ TEST_F(DatafileProcessorBounds, OversizedReplacementDoesNotInvalidateOtherDataBl
 {
 	std::unique_ptr<void, decltype(&free)> Replacement(malloc(8), free);
 	ASSERT_NE(Replacement, nullptr);
-	m_Reader.AddDataProcessor(0, [&](void *pData, size_t) {
+	m_Reader.AddDataProcessor(0, [&](void *pData, size_t, const std::function<bool()> &) {
 		free(pData);
 		return std::make_pair(Replacement.release(), std::numeric_limits<size_t>::max());
 	});

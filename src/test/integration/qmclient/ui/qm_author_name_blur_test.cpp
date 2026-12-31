@@ -27,6 +27,8 @@ namespace
 		std::vector<SRenderTargetDrawParams> m_vTargetsDrawn;
 		std::vector<float> m_vBlurSigma;
 		int m_TargetsCreated = 0;
+		int m_TargetsDestroyed = 0;
+		int m_RejectCreation = 0;
 		bool m_TargetActive = false;
 		bool m_BlurSupported = true;
 		bool m_BlurSucceeds = true;
@@ -63,9 +65,16 @@ namespace
 			EXPECT_GT(Width, 0);
 			EXPECT_GT(Height, 0);
 			++m_TargetsCreated;
+			if(m_TargetsCreated == m_RejectCreation)
+				return {};
 			return CreateRenderTargetHandle(m_NextId++);
 		}
-		void DestroyRenderTarget(CRenderTargetHandle *pTarget) override { pTarget->Invalidate(); }
+		void DestroyRenderTarget(CRenderTargetHandle *pTarget) override
+		{
+			EXPECT_TRUE(pTarget->IsValid());
+			++m_TargetsDestroyed;
+			pTarget->Invalidate();
+		}
 		bool BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA) override
 		{
 			EXPECT_TRUE(Target.IsValid());
@@ -80,8 +89,12 @@ namespace
 			m_TargetActive = false;
 			MapScreen(m_SavedProjection.x, m_SavedProjection.y, m_SavedProjection.x + m_SavedProjection.w, m_SavedProjection.y + m_SavedProjection.h);
 		}
-		bool GaussianBlurRenderTarget(CRenderTargetHandle, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &, CRenderTargetHandle, const SGaussianBlurParams &Params) override
+		bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override
 		{
+			EXPECT_FALSE(m_TargetActive);
+			EXPECT_EQ(Source.Id(), Destination.Id());
+			EXPECT_NE(Source.Id(), aTemporary[0].Id());
+			EXPECT_TRUE(aTemporary[0].IsValid());
 			m_vBlurSigma.push_back(Params.m_Sigma);
 			return m_BlurSucceeds;
 		}
@@ -171,7 +184,7 @@ TEST_F(QmAuthorNameBlur, ChangingBlurKeepsScreenLayoutAndTargetPosition)
 	EXPECT_EQ(m_Graphics.m_vGeometry.back().m_vVertices, vExpected);
 	const CUIRect FirstSource = m_Graphics.m_vGeometry.back().m_Projection;
 	const int TargetsCreated = m_Graphics.m_TargetsCreated;
-	EXPECT_GT(TargetsCreated, 0);
+	EXPECT_EQ(TargetsCreated, 2);
 	for(const bool PointerActive : {true, false})
 	{
 		SCOPED_TRACE(PointerActive);
@@ -252,6 +265,24 @@ TEST_F(QmAuthorNameBlur, RedactedHoverSurvivesMainLoopFramesBetweenVisibleUiFram
 	m_Name.Render(&m_Ui, &m_Graphics, QmSponsorAuthors::Authors()[2], m_Label, FONT_SIZE, true);
 	ASSERT_FALSE(m_Graphics.m_vGeometry.empty());
 	EXPECT_EQ(m_Graphics.m_vGeometry.back().m_vVertices, RedactedGlyphs);
+}
+
+TEST_F(QmAuthorNameBlur, PartialTargetAllocationFallsBackAndRetriesAtTheSameSize)
+{
+	const auto Original = m_Graphics.Projection();
+	m_Graphics.m_RejectCreation = 2;
+	RenderName(false);
+	EXPECT_EQ(m_Graphics.m_TargetsDestroyed, 1);
+	EXPECT_TRUE(m_Graphics.m_vTargetsDrawn.empty());
+	EXPECT_TRUE(m_Graphics.m_vBlurSigma.empty());
+	EXPECT_EQ(m_Graphics.m_vGeometry.size(), 9u);
+	ExpectSameRect(m_Graphics.Projection(), Original);
+	RenderName(false);
+	EXPECT_EQ(m_Graphics.m_TargetsCreated, 4);
+	EXPECT_EQ(m_Graphics.m_vTargetsDrawn.size(), 1u);
+	EXPECT_EQ(m_Graphics.m_vBlurSigma.size(), 1u);
+	EXPECT_EQ(m_Graphics.m_vGeometry.size(), 10u);
+	ExpectSameRect(m_Graphics.Projection(), Original);
 }
 
 TEST_F(QmAuthorNameBlur, FailedBlurReusesTheSameGlyphsAndRestoresTheProjection)

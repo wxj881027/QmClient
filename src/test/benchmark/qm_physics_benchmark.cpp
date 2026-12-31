@@ -10,6 +10,7 @@
 #include <game/gamecore.h>
 #include <game/layers.h>
 #include <game/mapitems.h>
+#include <game/teamscore.h>
 
 #include <benchmark/benchmark.h>
 
@@ -141,3 +142,107 @@ static void BM_CollisionIntersectLine(benchmark::State &State)
 	State.SetItemsProcessed(State.iterations() * Count);
 }
 BENCHMARK(BM_CollisionIntersectLine)->Arg(1)->Arg(16)->Arg(64);
+
+namespace
+{
+	// 空场地隔离玩家间碰撞。按编号排成每行八人的队列，间距决定是否会接触。
+	struct SCharacterCrowd
+	{
+		CWorldCore m_World;
+		CCollision m_Collision;
+		CTeamsCore m_Teams;
+		std::array<CCharacterCore, MAX_CLIENTS> m_aPlayers{};
+		std::array<vec2, MAX_CLIENTS> m_aStarts{};
+		int m_Count;
+
+		SCharacterCrowd(int Count, int Spacing) :
+			m_Count(Count)
+		{
+			for(int i = 0; i < Count; ++i)
+			{
+				CCharacterCore &Core = m_aPlayers[i];
+				Core.Init(&m_World, &m_Collision, &m_Teams);
+				Core.Reset();
+				Core.m_Id = i;
+				m_Teams.Team(i, TEAM_FLOCK);
+				m_World.m_apCharacters[i] = &Core;
+				m_aStarts[i] = vec2((i % 8) * Spacing, (i / 8) * Spacing);
+			}
+		}
+
+		void ResetKinematics(float Speed)
+		{
+			for(int i = 0; i < m_Count; ++i)
+			{
+				m_aPlayers[i].m_Pos = m_aStarts[i];
+				m_aPlayers[i].m_Vel = vec2(0, Speed);
+			}
+		}
+	};
+}
+
+// 每轮计入所有角色的位置和速度复位、一次延后物理步进，不含建场。间距 32 时有推力，96 时彼此分离。
+static void BM_CharacterCoreTickDeferredCrowd(benchmark::State &State)
+{
+	const int Count = static_cast<int>(State.range(0));
+	const int Spacing = static_cast<int>(State.range(1));
+	auto pCrowd = std::make_unique<SCharacterCrowd>(Count, Spacing);
+	pCrowd->ResetKinematics(6.0f);
+	pCrowd->m_aPlayers[0].TickDeferred();
+	if((pCrowd->m_aPlayers[0].m_Vel.x < 0.0f) != (Spacing == 32))
+	{
+		State.SkipWithError("unexpected contact in deferred tick");
+		return;
+	}
+	for(auto _ : State)
+	{
+		pCrowd->ResetKinematics(6.0f);
+		for(int i = 0; i < Count; ++i)
+			pCrowd->m_aPlayers[i].TickDeferred();
+		benchmark::ClobberMemory();
+	}
+	State.SetItemsProcessed(State.iterations() * Count);
+}
+BENCHMARK(BM_CharacterCoreTickDeferredCrowd)
+	->Args({1, 96})
+	->Args({16, 96})
+	->Args({64, 96})
+	->Args({128, 96})
+	->Args({64, 32})
+	->Args({128, 32})
+	->ArgNames({"players", "spacing"});
+
+// 每轮计入所有角色的位置和速度复位、一次移动。下落速度 6 或 63，覆盖短距离、快速穿越和无接触路径。
+static void BM_CharacterCoreMoveCrowd(benchmark::State &State)
+{
+	const int Count = static_cast<int>(State.range(0));
+	const int Spacing = static_cast<int>(State.range(1));
+	const float Speed = static_cast<float>(State.range(2));
+	auto pCrowd = std::make_unique<SCharacterCrowd>(Count, Spacing);
+	pCrowd->ResetKinematics(Speed);
+	pCrowd->m_aPlayers[0].Move();
+	const float Travel = pCrowd->m_aPlayers[0].m_Pos.y;
+	if(!(Travel > 0.0f) || ((Travel < Speed - 0.5f) != (Spacing == 32)))
+	{
+		State.SkipWithError("unexpected travel in player movement");
+		return;
+	}
+	for(auto _ : State)
+	{
+		pCrowd->ResetKinematics(Speed);
+		for(int i = 0; i < Count; ++i)
+			pCrowd->m_aPlayers[i].Move();
+		benchmark::ClobberMemory();
+	}
+	State.SetItemsProcessed(State.iterations() * Count);
+}
+BENCHMARK(BM_CharacterCoreMoveCrowd)
+	->Args({1, 96, 6})
+	->Args({16, 96, 6})
+	->Args({64, 96, 6})
+	->Args({128, 96, 6})
+	->Args({64, 32, 6})
+	->Args({128, 32, 6})
+	->Args({64, 96, 63})
+	->Args({64, 32, 63})
+	->ArgNames({"players", "spacing", "speed"});

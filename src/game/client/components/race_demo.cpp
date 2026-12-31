@@ -28,16 +28,6 @@ CRaceDemo::CRaceDemo() :
 	m_aTmpFilename[0] = '\0';
 }
 
-void CRaceDemo::GetPath(char *pBuf, int Size) const
-{
-	const char *pMap = Client()->GetCurrentMap();
-	const std::string Directory = qmclient::media_paths::Resolve(Storage(), g_Config, ms_pRaceDemoDir);
-	char aName[IO_MAX_PATH_LENGTH];
-	str_format(aName, sizeof(aName), "%s_tmp_%d.demo", pMap, pid());
-	const std::string Path = qmclient::media_paths::Join(Directory, aName);
-	str_copy(pBuf, Path.size() < static_cast<size_t>(Size) ? Path.c_str() : "", Size);
-}
-
 bool CRaceDemo::StartRecord() noexcept
 {
 	// 起点判定照常进行。只有真正要开始录制时，才需要确认上次预录已释放同名路径。
@@ -48,19 +38,23 @@ bool CRaceDemo::StartRecord() noexcept
 
 	try
 	{
-		char aFilename[IO_MAX_PATH_LENGTH];
-		GetPath(aFilename, sizeof(aFilename));
 		qm_race_demo::CStorageOperations Operations(*Storage());
-		if(aFilename[0] == '\0' ||
-			!Operations.DestinationAvailable(aFilename, qmclient::media_paths::StorageType(aFilename)) ||
-			!qmclient::media_paths::PrepareWrite(Storage(), aFilename))
+		const auto Directory = qmclient::media_paths::Resolve(Storage(), g_Config, ms_pRaceDemoDir);
+		const auto Filename = m_Finalizer.SelectTemporaryPath(Operations, Directory, Client()->GetCurrentMap(), pid());
+		if(Filename.empty() || !qmclient::media_paths::PrepareWrite(Storage(), Filename))
 		{
 			ReportSaveFailure(false);
 			return false;
 		}
-		str_copy(m_aTmpFilename, aFilename);
+		auto *pRecorder = Client()->DemoRecorder(RECORDER_RACE);
+		if(!m_Finalizer.ReserveCapture(*pRecorder, Filename.c_str()))
+		{
+			ReportSaveFailure(false);
+			return false;
+		}
+		m_pRecorder = pRecorder;
+		str_copy(m_aTmpFilename, Filename.c_str());
 		str_copy(m_aCaptureMap, Client()->GetCurrentMap());
-		m_pRecorder = Client()->DemoRecorder(RECORDER_RACE);
 		Client()->RaceRecord_Start(m_aTmpFilename);
 		if(!m_pRecorder->IsRecording())
 		{
@@ -71,7 +65,8 @@ bool CRaceDemo::StartRecord() noexcept
 	}
 	catch(...)
 	{
-		StopRecord(0);
+		if(m_aTmpFilename[0])
+			StopRecord(0);
 		ReportSaveFailure(false);
 		return false;
 	}
@@ -257,7 +252,9 @@ void CRaceDemo::FinishPending(EAttempt Attempt) noexcept
 			GameClient()->m_Menus.RenderLoading(Localize("Loading race demo files"), "", 0);
 	};
 	const auto Notify = [this](bool AfterCommit) { ReportSaveFailure(AfterCommit); };
-	m_Finalizer.Try(StartedAt, Operations, Stop, Progress, Notify, Attempt, Attempt == EAttempt::EXPIRED_PREPARATION ? Engine() : nullptr);
+	const bool Expired = Attempt == EAttempt::EXPIRED_PREPARATION;
+	const bool QueueRemoval = Expired || (Attempt == EAttempt::NORMAL && m_Finalizer.RemovingExpiredPreparation());
+	m_Finalizer.Try(StartedAt, Operations, Stop, Progress, Notify, Attempt, QueueRemoval ? Engine() : nullptr, Expired ? m_pRecorder : nullptr);
 	if(!m_Finalizer.Pending())
 		m_pRecorder = nullptr;
 }

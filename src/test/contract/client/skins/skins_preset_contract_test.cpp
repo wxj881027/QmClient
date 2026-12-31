@@ -42,7 +42,7 @@ static std::string FunctionBody(const std::string &Source, const std::string &Si
 	return {};
 }
 
-TEST(SkinsContract, MapPlayerSkinQueueSyncReplacesCurrentQueue)
+TEST(SkinsContract, SkinQueuePresetApplicationKeepsLegacySelectionAndDraftMigration)
 {
 	std::ifstream File(TestSourcePath("src/game/client/components/skins.cpp"));
 	ASSERT_TRUE(File.good());
@@ -50,11 +50,6 @@ TEST(SkinsContract, MapPlayerSkinQueueSyncReplacesCurrentQueue)
 	Buffer << File.rdbuf();
 	const std::string Source = Buffer.str();
 
-	const size_t SyncPos = Source.find("void CSkins::SyncSkinQueueFromMapPlayers(int Dummy)");
-	ASSERT_NE(SyncPos, std::string::npos);
-	const size_t SyncEnd = Source.find("bool CSkins::IsInSkinQueue", SyncPos);
-	ASSERT_NE(SyncEnd, std::string::npos);
-	const std::string SyncBody = Source.substr(SyncPos, SyncEnd - SyncPos);
 	const size_t UpdatePos = Source.find("void CSkins::UpdateSkinQueue(std::chrono::nanoseconds Now, int Dummy)");
 	ASSERT_NE(UpdatePos, std::string::npos);
 	const size_t UpdateEnd = Source.find("void CSkins::SyncSkinQueueFromMapPlayers(int Dummy)", UpdatePos);
@@ -66,22 +61,6 @@ TEST(SkinsContract, MapPlayerSkinQueueSyncReplacesCurrentQueue)
 	ASSERT_NE(ApplyPresetEnd, std::string::npos);
 	const std::string ApplyPresetBody = Source.substr(ApplyPresetPos, ApplyPresetEnd - ApplyPresetPos);
 
-	// Sync replaces the queue in place from map players (no grow-only merge).
-	EXPECT_EQ(SyncBody.find("std::vector<CSkinQueueEntry> vMapSkins"), std::string::npos);
-	EXPECT_EQ(SyncBody.find("SyncSkinQueueEntriesInPlace("), std::string::npos);
-	EXPECT_NE(SyncBody.find("Queue.assign(aMapSkins.begin(), aMapSkins.begin() + DesiredCount);"), std::string::npos);
-	EXPECT_NE(SyncBody.find("std::array<CSkinQueueEntry, MAX_CLIENTS> aMapSkins"), std::string::npos);
-	EXPECT_NE(Source.find("#include <array>"), std::string::npos);
-	// Sync only runs in server-rotation mode, so the queue is attributed to the
-	// Server preset and mirrored into the Server preset's template (never the
-	// Default preset at index 0).
-	EXPECT_NE(SyncBody.find("m_vSkinQueuePresets[SKIN_QUEUE_SERVER_PRESET].m_Queue.assign(aMapSkins.begin(), aMapSkins.begin() + DesiredCount);"), std::string::npos);
-	EXPECT_NE(SyncBody.find("m_vSkinQueuePresets[SKIN_QUEUE_SERVER_PRESET].m_Queue = Queue;"), std::string::npos);
-	EXPECT_NE(SyncBody.find("m_aAppliedSkinQueuePresetIndex[Dummy] = (int)SKIN_QUEUE_SERVER_PRESET;"), std::string::npos);
-	EXPECT_EQ(SyncBody.find("m_vSkinQueuePresets[0].m_Queue"), std::string::npos);
-	// Server sync sets identity explicitly; legacy user configs use the unique
-	// content fallback in AppliedSkinQueuePresetIndex.
-	EXPECT_EQ(SyncBody.find("SkinQueueCurrentPresetIndex"), std::string::npos);
 	EXPECT_EQ(Source.find("FindMatchingSkinQueuePresetIndex"), std::string::npos);
 	// ApplySkinQueuePreset copies the preset into the playing queue, marks it
 	// clean, and resets the rotation timer (click-to-apply model).

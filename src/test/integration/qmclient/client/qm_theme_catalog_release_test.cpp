@@ -124,3 +124,18 @@ TEST_F(QmThemeCatalogRelease, MetadataPublicationPreservesLiveIconHandlesForCata
 	ASSERT_TRUE(ClearThemeCatalog(m_vThemes, &m_Graphics));
 	EXPECT_EQ(m_Graphics.m_Releases, 2);
 }
+
+TEST_F(QmThemeCatalogRelease, RescanKeepsUnreleasedHandlesUntilRetry)
+{
+	const auto ReadEmpty = [] { return std::vector<SThemeFileEntry>{}; };
+	m_Graphics.m_FailOnAttempt = 2;
+	EXPECT_FALSE(SyncThemeEntries(m_vThemes, 0, ReadEmpty, &m_Graphics));
+	ASSERT_EQ(m_vThemes.size(), 2u);
+	EXPECT_FALSE(m_vThemes[0].m_IconTexture.IsValid());
+	EXPECT_TRUE(m_vThemes[1].m_IconTexture.IsValid());
+	EXPECT_EQ(m_Graphics.m_Releases, 1);
+	EXPECT_TRUE(SyncThemeEntries(m_vThemes, 0, ReadEmpty, &m_Graphics));
+	EXPECT_TRUE(m_vThemes.empty());
+	EXPECT_EQ(m_Graphics.m_Releases, 2);
+	EXPECT_EQ(m_Graphics.m_Attempts, 3);
+}

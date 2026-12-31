@@ -1,9 +1,12 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_MENU_BACKGROUND_PREPARE_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_MENU_BACKGROUND_PREPARE_H
 
+#include <engine/graphics.h>
+
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <utility>
 
 // 工厂返回 unique_ptr；候选只持有新资源，不接管当前显示状态。
 template<typename TMap, typename TLayers, typename TImages, typename TRenderer>
@@ -13,6 +16,13 @@ struct SMenuBackgroundPrepared
 	std::unique_ptr<TLayers> m_pLayers;
 	std::unique_ptr<TImages> m_pImages;
 	std::unique_ptr<TRenderer> m_pRenderer;
+	// 切换自图片或视频时仅接管已显示的纹理，不延长解码器和 CPU 帧的寿命。
+	IGraphics::CTextureHandle m_Texture{};
+
+	void TakeTexture(IGraphics::CTextureHandle &Texture)
+	{
+		m_Texture = std::exchange(Texture, IGraphics::CTextureHandle{});
+	}
 };
 
 // 工厂和初始化全部完成后才返回；任一步异常由已构造成员回收此前候选。
@@ -94,7 +104,7 @@ public:
 
 // 回收开始后不再绘制旧包；GPU 或图片删除失败时保留整包与身份。
 template<typename TPrevious>
-bool ReleaseMenuBackgroundResources(std::unique_ptr<TPrevious> &pPrevious, bool &Retiring)
+bool ReleaseMenuBackgroundResources(std::unique_ptr<TPrevious> &pPrevious, bool &Retiring, IGraphics &Graphics)
 {
 	if(pPrevious == nullptr)
 	{
@@ -104,6 +114,8 @@ bool ReleaseMenuBackgroundResources(std::unique_ptr<TPrevious> &pPrevious, bool 
 	Retiring = true;
 	try
 	{
+		if(pPrevious->m_Texture.IsValid())
+			Graphics.UnloadTexture(&pPrevious->m_Texture);
 		if(pPrevious->m_pRenderer)
 			pPrevious->m_pRenderer->UnloadMap();
 		if(pPrevious->m_pImages)
@@ -123,12 +135,12 @@ bool ReleaseMenuBackgroundResources(std::unique_ptr<TPrevious> &pPrevious, bool 
 }
 
 template<typename TPrevious>
-bool CanRenderMenuBackgroundPrevious(const std::unique_ptr<TPrevious> &pPrevious, bool Retiring)
+bool CanRenderMenuBackgroundPrevious(const std::unique_ptr<TPrevious> &pPrevious, bool Retiring, const IGraphics &Graphics)
 {
-	return pPrevious != nullptr && pPrevious->m_pRenderer != nullptr && !Retiring;
+	return pPrevious && !Retiring && (pPrevious->m_pRenderer || (pPrevious->m_Texture.IsValid() && Graphics.IsTextureHandleAllocated(pPrevious->m_Texture)));
 }
 
-// 已准备的当前地图才可接替 previous；未完成候选只清理自身，保留可用旧包。
+// 已准备的当前背景才可接替 previous；未完成候选只清理自身，保留可用旧包。
 template<typename FReleasePrevious, typename FPreserveCurrent, typename FDiscardCurrent>
 bool PrepareMenuBackgroundChange(bool CurrentReady, bool PreviousRetiring,
 	FReleasePrevious ReleasePrevious, FPreserveCurrent PreserveCurrent, FDiscardCurrent DiscardCurrent)

@@ -5,9 +5,11 @@
 
 #include <engine/image.h>
 
+#include <functional>
 #include <limits>
 #include <memory>
 #include <new>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -24,6 +26,8 @@ public:
 		m_pData(pData),
 		m_Size(Size) {}
 
+	// 同步解码器可以直接借用输入。成功后和 Read 一样推进游标，空段与失败由 Error 区分。
+	std::span<const uint8_t> Take(size_t Size);
 	bool Read(void *pData, size_t Size);
 	bool Error() const { return m_Error; }
 	size_t Size() const { return m_Size; }
@@ -181,6 +185,10 @@ public:
 		PNGLITE_COMPRESSION_TYPE = 1 << 3,
 		PNGLITE_FILTER_TYPE = 1 << 4,
 	};
+
+	// 接管文件句柄，取消检查只在当前线程同步调用。预览保留原始通道，正式贴图只接收 RGB/RGBA PNG 或 WebP。
+	static bool LoadPngRaw(IOHANDLE File, const char *pFilename, CImageInfo &Image, int &PngliteIncompatible, const std::function<bool()> &Cancelled);
+	static bool LoadTextureFile(IOHANDLE File, const char *pFilename, CImageInfo &Image, int &PngliteIncompatible, bool &NativeRgbaPng, const std::function<bool()> &Cancelled);
 
 	static bool LoadPng(CByteBufferReader &Reader, const char *pContextName, CImageInfo &Image, int &PngliteIncompatible, size_t MaxDecodedBytes = std::numeric_limits<size_t>::max());
 	static bool LoadPng(IOHANDLE File, const char *pFilename, CImageInfo &Image, int &PngliteIncompatible);

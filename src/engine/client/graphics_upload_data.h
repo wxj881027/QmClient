@@ -62,7 +62,7 @@ std::unique_ptr<T, TRelease> TakeGraphicsUpload(T *&pData, bool Owned = true, TR
 // true 后不能同步消费。提交后的像素与额度转移不再分配；旧缓冲的 kick 仍可抛异常。
 template<typename TSlots, typename TAppend>
 bool TryQueueGraphicsTextureUploadOwned(CImageInfo &Image, SGraphicsUploadRelease &Release, TSlots &Slots, TAppend &&Append,
-	int &TextureId, uint32_t &TextureGeneration, bool (*pConvert)(uint8_t *&, const CImageInfo &) = ConvertToRgbaAlloc)
+	int &TextureId, uint32_t &TextureGeneration, bool (*pConvert)(uint8_t *&, const CImageInfo &) = ConvertToRgbaAlloc, bool NativeMask = false)
 {
 	TextureId = -1;
 	TextureGeneration = 0;
@@ -89,7 +89,8 @@ bool TryQueueGraphicsTextureUploadOwned(CImageInfo &Image, SGraphicsUploadReleas
 		CImageInfo &m_Image;
 		~SFreeImage() { m_Image.Free(); }
 	} FreeRgba{Rgba};
-	const bool Converted = Image.m_Format != CImageInfo::FORMAT_RGBA;
+	const bool Converted = Image.m_Format != CImageInfo::FORMAT_RGBA &&
+			       !(NativeMask && (Image.m_Format == CImageInfo::FORMAT_R || Image.m_Format == CImageInfo::FORMAT_RA));
 	if(Converted)
 	{
 		(void)pConvert(Rgba.m_pData, Image);

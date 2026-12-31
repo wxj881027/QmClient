@@ -96,6 +96,10 @@ generate_shader_file("" "" "prim3d_lit.vert" "prim3d_lit.vert.spv")
 # Text
 generate_shader_file("" "" "text.frag" "text.frag.spv")
 generate_shader_file("" "" "text.vert" "text.vert.spv")
+generate_shader_file("" "" "text_outline.frag" "text_outline.frag.spv")
+generate_shader_file("" "" "text_outline.vert" "text_outline_rings.vert.spv")
+generate_shader_file("" "" "text_stream.vert" "text_stream.vert.spv")
+generate_shader_file("-DTW_TEXT_GRID=384" "" "text_stream.vert" "text_grid.vert.spv")
 
 # Quad container
 generate_shader_file("" "" "primex.frag" "primex.frag.spv")
@@ -106,15 +110,27 @@ generate_shader_file("-DTW_ROTATIONLESS" "" "primex.vert" "primex_rotationless.v
 
 generate_shader_file("-DTW_TEXTURED" "" "primex.frag" "primex_tex.frag.spv")
 generate_shader_file("" "" "primex.vert" "primex_tex.vert.spv")
+generate_shader_file("-DTW_PRIMEX_DYNAMIC_ROTATION" "" "primex.vert" "primex_tex_dynamic_rotation.vert.spv")
 
 generate_shader_file("-DTW_TEXTURED" "" "primex.frag" "primex_tex_rotationless.frag.spv")
 generate_shader_file("-DTW_ROTATIONLESS" "" "primex.vert" "primex_tex_rotationless.vert.spv")
 
+generate_shader_file("" "" "spritelayers.vert" "spritelayers.vert.spv")
+generate_shader_file("" "" "spritelayers.frag" "spritelayers.frag.spv")
+generate_shader_file("-DTW_TEXTURE_SLOTS=5" "" "spritelayers.frag" "spritelayers_wide.frag.spv")
+generate_shader_file("-DTW_TEXTURE_SLOTS=7" "" "spritelayers.frag" "spritelayers_seven.frag.spv")
+generate_shader_file("" "" "materialgrid.vert" "materialgrid.vert.spv")
+generate_shader_file("-DTW_MATERIAL_GRID" "" "spritelayers.frag" "materialgrid.frag.spv")
+generate_shader_file("-DTW_MATERIAL_GRID" "-DTW_TEXTURE_SLOTS=5" "spritelayers.frag" "materialgrid_wide.frag.spv")
+generate_shader_file("-DTW_MATERIAL_GRID" "-DTW_TEXTURE_SLOTS=7" "spritelayers.frag" "materialgrid_seven.frag.spv")
 generate_shader_file("" "" "spritemulti.frag" "spritemulti.frag.spv")
 generate_shader_file("" "" "spritemulti.vert" "spritemulti.vert.spv")
 
 generate_shader_file("-DTW_PUSH_CONST" "" "spritemulti.frag" "spritemulti_push.frag.spv")
 generate_shader_file("-DTW_PUSH_CONST" "" "spritemulti.vert" "spritemulti_push.vert.spv")
+generate_shader_file("-DTW_SPRITE_COLORS" "" "spritemulti.frag" "spritemulti_colored.frag.spv")
+generate_shader_file("-DTW_SPRITE_COLORS" "" "spritemulti.vert" "spritemulti_colored.vert.spv")
+generate_shader_file("-DTW_SPRITE_COLORS" "-DTW_PUSH_CONST" "spritemulti.vert" "spritemulti_colored_push.vert.spv")
 
 # Tile layer
 generate_shader_file("" "" "tile.frag" "tile.frag.spv")
@@ -137,13 +153,12 @@ generate_shader_file("" "" "gaussian_blur.vert" "gaussian_blur.vert.spv")
 generate_shader_file("" "" "media_island_sdf.frag" "media_island_sdf.frag.spv")
 generate_shader_file("" "" "media_island_sdf.vert" "media_island_sdf.vert.spv")
 
-# Rounded rectangle SDF
-generate_shader_file("" "" "rounded_rect_sdf.frag" "rounded_rect_sdf.frag.spv")
-generate_shader_file("" "" "rounded_rect_sdf.vert" "rounded_rect_sdf.vert.spv")
-
-# 圆角 SDF 采样纹理的变体：圆角容器放图时用它把四角真正裁掉。
-generate_shader_file("" "-DTW_ROUNDED_SDF_TEXTURED" "rounded_rect_sdf.frag" "rounded_rect_sdf_textured.frag.spv")
-
+# 圆角顶点与片元共享矩形数据，带图版本的参数块位于 set 1。
+# 输出名区分旧推送常量布局，避免旧资源覆盖新着色器接口。
+generate_shader_file("" "" "rounded_rect_sdf.frag" "rounded_rect_batch.frag.spv")
+generate_shader_file("" "" "rounded_rect_sdf.vert" "rounded_rect_batch.vert.spv")
+generate_shader_file("" "-DTW_ROUNDED_SDF_TEXTURED" "rounded_rect_sdf.frag" "rounded_rect_batch_textured.frag.spv")
+generate_shader_file("" "-DTW_ROUNDED_SDF_TEXTURED" "rounded_rect_sdf.vert" "rounded_rect_batch_textured.vert.spv")
 
 # Procedural statistics ring
 generate_shader_file("" "" "procedural_ring.frag" "procedural_ring.frag.spv")

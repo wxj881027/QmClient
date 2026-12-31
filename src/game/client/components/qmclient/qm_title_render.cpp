@@ -1,6 +1,7 @@
 // 请抬头享受阳光｜日子很好 我很我---------致咩子
 #include "qm_title_render.h"
 
+#include "nameplate_text_cache.h"
 #include "qm_title_badge.h"
 #include "qmclient_utils.h"
 
@@ -10,18 +11,85 @@
 #include <engine/shared/config.h>
 #include <engine/textrender.h>
 
+#include <array>
+#include <cmath>
+#include <limits>
 #include <new>
 #include <stdexcept>
 
-void QmPrepareTitleTextCursor(CTextCursor &Cursor, const char *pDisplayText, const SQmTitleAppearance &Appearance, bool Wave, double Time)
+namespace
 {
+	// 同一个动画时刻，波浪只由字序决定，掠光还取决于字符总数。
+	// 缓存覆盖常规头衔和两侧括号；更长的预览仍按原公式逐字计算。
+	struct STitleMotion
+	{
+		static constexpr int MAX_CHARS = QM_TITLE_MAX_CODEPOINTS + 2;
+		double m_Time = std::numeric_limits<double>::quiet_NaN();
+		float m_ShimmerTime = 0.0f;
+		int m_Waves = 0;
+		std::array<float, MAX_CHARS> m_aWaves;
+		std::array<bool, MAX_CHARS + 1> m_aReady{};
+		std::array<std::array<float, MAX_CHARS>, MAX_CHARS + 1> m_aaLights;
+
+		void Begin(double Time)
+		{
+			if(Time == m_Time)
+				return;
+			constexpr double PERIOD = 1.0 / 0.28;
+			m_Time = Time;
+			m_ShimmerTime = static_cast<float>(PERIOD - std::fmod(Time, PERIOD));
+			m_Waves = 0;
+			m_aReady.fill(false);
+		}
+
+		float Wave(int Index)
+		{
+			if(Index < m_Waves)
+				return m_aWaves[Index];
+			const float Offset = static_cast<float>(std::sin(pi * (m_Time * 1.4 + Index / 3.0)));
+			if(Index == m_Waves && Index < MAX_CHARS)
+				m_aWaves[m_Waves++] = Offset;
+			return Offset;
+		}
+
+		const float *Lights(int CharCount)
+		{
+			if(CharCount > MAX_CHARS)
+				return nullptr;
+			auto &aLights = m_aaLights[CharCount];
+			if(!m_aReady[CharCount])
+			{
+				for(int i = 0; i < CharCount; ++i)
+					aLights[i] = Light(i, CharCount);
+				m_aReady[CharCount] = true;
+			}
+			return aLights.data();
+		}
+
+		float Light(int Index, int CharCount) const
+		{
+			constexpr SQmTitleShimmer Shimmer{true, 28.0f, 0.44f, 0.38f};
+			return QmTitleShimmerFactor(Shimmer, Index, CharCount, m_ShimmerTime);
+		}
+	};
+}
+
+void CQmTitleTextRun::Rebuild(const char *pText, const SQmTitleAppearance &Appearance)
+{
+	// 只在完整构建后发布缓存键。分配失败不允许旧标题命中被部分覆盖的数据。
+	m_Text.clear();
+	m_vEdges.clear();
+	m_vEdges.reserve(QM_TITLE_MAX_CODEPOINTS + 3);
+	m_vEdges.push_back({0, {}});
+	const char *pNext = pText;
+	while(*pNext && str_utf8_decode(&pNext) > 0)
+		m_vEdges.push_back({static_cast<int>(pNext - pText), {}});
+	const int CharCount = static_cast<int>(m_vEdges.size() - 1);
+	if(!CharCount)
+		return;
 	static const std::array<const SQmTitleStyle *, 5> s_apStyles = {
 		QmTitleStyleById("calamity_red"), QmTitleStyleById("crystyl_crusher"), QmTitleStyleById("burnished_auric"),
 		QmTitleStyleById("turquoise"), QmTitleStyleById("endogenesis")};
-	const int CharCount = pDisplayText ? QmTitleShimmerUtf8CharCount(pDisplayText) : 0;
-	if(CharCount == 0)
-		return;
-
 	const auto Palette = QmTitleBadgePalette(Appearance);
 	ColorRGBA First = Appearance.m_BackdropEnabled ? Palette.m_TextOnBgStart : Palette.m_TextNoBgStart;
 	ColorRGBA Last = Appearance.m_BackdropEnabled ? Palette.m_TextOnBgEnd : Palette.m_TextNoBgEnd;
@@ -45,29 +113,58 @@ void QmPrepareTitleTextCursor(CTextCursor &Cursor, const char *pDisplayText, con
 		break;
 	}
 
-	// 颜色写入字形顶点，渲染时再统一乘以可见性和头衔透明度。
-	const SQmTitleShimmer Shimmer{Appearance.m_TextShimmer, 28.0f, 0.44f, 0.38f};
-	constexpr double SHIMMER_PERIOD = 1.0 / 0.28;
-	const float ShimmerTime = static_cast<float>(SHIMMER_PERIOD - std::fmod(Time, SHIMMER_PERIOD));
-	const auto ColorAt = [&](int Index, float Amount) {
+	for(int Index = 0; Index <= CharCount; ++Index)
+	{
 		const float T = static_cast<float>(Index) / CharCount;
-		return ColorRGBA(mix(mix(First.r, Last.r, T), 1.0f, Amount),
-			mix(mix(First.g, Last.g, T), 1.0f, Amount), mix(mix(First.b, Last.b, T), 1.0f, Amount));
+		m_vEdges[Index].m_Color = ColorRGBA(mix(First.r, Last.r, T), mix(First.g, Last.g, T), mix(First.b, Last.b, T));
+	}
+	m_Appearance = Appearance;
+	m_Text = pText;
+}
+
+void CQmTitleTextRun::Apply(CTextCursor &Cursor, const char *pText, const SQmTitleAppearance &Appearance, bool Wave, double Time)
+{
+	if(!pText || !pText[0])
+	{
+		m_Text.clear();
+		m_vEdges.clear();
+		m_Appearance = Appearance;
+		return;
+	}
+	if(!Matches(pText, Appearance))
+		Rebuild(pText, Appearance);
+	if(m_vEdges.size() < 2)
+		return;
+	const int CharCount = static_cast<int>(m_vEdges.size() - 1);
+	Cursor.m_vColorSplits.reserve(Cursor.m_vColorSplits.size() + CharCount);
+	if(Wave)
+		Cursor.m_vCharOffsets.reserve(Cursor.m_vCharOffsets.size() + CharCount);
+	// 每字两侧使用同一掠光强度，字间仍保留原来的颜色分界。
+	static thread_local STitleMotion s_Motion;
+	if(Appearance.m_TextShimmer || Wave)
+		s_Motion.Begin(Time);
+	const float *pLights = Appearance.m_TextShimmer ? s_Motion.Lights(CharCount) : nullptr;
+	const auto Lighten = [](ColorRGBA Color, float Amount) {
+		return ColorRGBA(mix(Color.r, 1.0f, Amount), mix(Color.g, 1.0f, Amount), mix(Color.b, 1.0f, Amount));
 	};
-	const char *pNext = pDisplayText;
 	for(int Index = 0; Index < CharCount; ++Index)
 	{
-		const char *pChar = pNext;
-		str_utf8_decode(&pNext);
-		const int Byte = Cursor.m_CharCount + static_cast<int>(pChar - pDisplayText);
-		const float Light = QmTitleShimmerFactor(Shimmer, Index, CharCount, ShimmerTime);
-		Cursor.m_vColorSplits.emplace_back(Byte, static_cast<int>(pNext - pChar), ColorAt(Index, Light), ColorAt(Index + 1, Light));
+		const auto &Left = m_vEdges[Index];
+		const auto &Right = m_vEdges[Index + 1];
+		const int Byte = Cursor.m_CharCount + Left.m_Byte;
+		const float Light = !Appearance.m_TextShimmer ? 0.0f : pLights ? pLights[Index] : s_Motion.Light(Index, CharCount);
+		Cursor.m_vColorSplits.emplace_back(Byte, Right.m_Byte - Left.m_Byte, Lighten(Left.m_Color, Light), Lighten(Right.m_Color, Light));
 		if(Wave)
 		{
-			const float Offset = static_cast<float>(std::sin(pi * (Time * 1.4 + Index / 3.0)));
+			const float Offset = s_Motion.Wave(Index);
 			Cursor.m_vCharOffsets.emplace_back(Byte, 0.0f, Offset * Cursor.m_FontSize * QM_TITLE_TEXT_WAVE_AMPLITUDE);
 		}
 	}
+}
+
+void QmPrepareTitleTextCursor(CTextCursor &Cursor, const char *pDisplayText, const SQmTitleAppearance &Appearance, bool Wave, double Time)
+{
+	CQmTitleTextRun().Apply(Cursor, pDisplayText, Appearance, Wave, Time);
 }
 
 CUIRect QmMeasureTitleText(ITextRender &TextRender, const char *pText, float FontSize)
@@ -99,31 +196,36 @@ void QmRenderTitleText(ITextRender &TextRender, const STextContainerIndex &Index
 
 void SQmTitleBadgePlacement::UpdateText(ITextRender &TextRender, const char *pText, bool Wave, double Time)
 {
+	if(!pText)
+		pText = "";
 	STextContainerLayout Layout = TextRender.GetTextContainerLayout();
 	Layout.m_RenderFlags = 0;
 	const int Frame = QmTitleTextFrame(m_Appearance, Wave, Time);
 	if(m_TextContainerIndex.Valid() && m_LastFrame == Frame && m_LastWave == Wave && m_LastHeight == m_Rect.h &&
-		m_LastLayout == Layout && m_LastAppearance == m_Appearance && m_DisplayText == pText)
+		m_LastLayout == Layout && m_TextRun.Matches(pText, m_Appearance) && (m_DisplayText.c_str() == pText || m_DisplayText == pText))
 		return;
+	m_LastFrame = -2;
 	try
 	{
-		if(m_DisplayText != pText)
+		if(m_DisplayText.c_str() != pText && m_DisplayText != pText)
 			m_DisplayText = pText;
 		const CUiScopedTextRenderState State(TextRender);
 		// 与聊天正文使用同一物理像素网格，避免小字号笔画落到相邻像素之间。
 		TextRender.SetRenderFlags(Layout.m_RenderFlags);
 		TextRender.TextColor(ui_token::color::NEUTRAL_WHITE);
-		CTextCursor Cursor;
+		CQmNameplateStyledCursor Storage;
+		CTextCursor &Cursor = Storage.Get();
 		Cursor.m_FontSize = m_Appearance.m_BackdropEnabled ? QmTitleBadgeLabelFontSize(m_Rect.h) : m_Rect.h;
 		Cursor.m_CalculateVisualBoundingBox = true;
-		QmPrepareTitleTextCursor(Cursor, m_DisplayText.c_str(), m_Appearance, Wave, std::max(0, Frame) / static_cast<double>(QM_TITLE_TEXT_WAVE_FPS));
+		m_TextRun.Apply(Cursor, m_DisplayText.c_str(), m_Appearance, Wave, std::max(0, Frame) / static_cast<double>(QM_TITLE_TEXT_WAVE_FPS));
 		TextRender.RecreateTextContainerSoft(m_TextContainerIndex, &Cursor, m_DisplayText.c_str());
+		if(m_TextContainerIndex.Valid())
+			TextRender.PublishTextContainer(m_TextContainerIndex);
 		m_TextVisualBounds = QmTitleBadgeVisualBounds(Cursor);
 		m_LastFrame = Frame;
 		m_LastWave = Wave;
 		m_LastHeight = m_Rect.h;
 		m_LastLayout = Layout;
-		m_LastAppearance = m_Appearance;
 	}
 	catch(const std::bad_alloc &)
 	{

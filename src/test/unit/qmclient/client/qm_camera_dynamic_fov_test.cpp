@@ -1,4 +1,5 @@
 #include <game/client/components/camera.h>
+#include <game/client/components/qmclient/practice_cursor.h>
 
 #include <gtest/gtest.h>
 
@@ -170,4 +171,100 @@ TEST(QmDynamicFovZoom, EnteringFngDropsSmoothedZoomImmediatelyAndKeepsTheBase)
 	EXPECT_FALSE(Zoom.Active());
 	EXPECT_FLOAT_EQ(QmCameraEffects::UpdateDynamicFovFactor(Factor, 3.0f, 0.1f, 0, true), 1.0f);
 	EXPECT_FLOAT_EQ(QmCameraEffects::UpdateDynamicFovFactor(Factor, 3.0f, 0.1f, 50, false), 2.0f);
+}
+
+TEST(QmFollowMotion, CameraDriftChangesTheViewWithoutChangingAimOrPersistingThroughReset)
+{
+	QmCameraEffects::SFollowMotion Motion;
+	Motion.m_Offset = {10, 8};
+	Motion.m_TargetOffset = vec2(24, -10);
+	Motion.m_Drift = {-13, 0};
+	Motion.m_DynamicFov = 1.5f;
+	const auto During = Motion.View(vec2(100, 50), 2.0f);
+	const vec2 Mouse(30, 80);
+	EXPECT_EQ(During.Center(), vec2(97, 58));
+	const auto WorldCursor = [&](const QmCameraEffects::SLocalView &View) {
+		return QmPracticeCursorWorldPosition(View.Cursor(Mouse), View.Center(), View.m_Zoom, false);
+	};
+	EXPECT_EQ(WorldCursor(During), vec2(136, 220));
+	Motion.ResetEffects();
+	const auto After = Motion.View(vec2(100, 50), 2.0f);
+	EXPECT_EQ(After.Center(), vec2(110, 58));
+	EXPECT_EQ(After.Cursor(Mouse), vec2(123, 139));
+	EXPECT_EQ(WorldCursor(After), WorldCursor(During));
+	EXPECT_FLOAT_EQ(Motion.m_DynamicFov, 1.0f);
+}
+
+TEST(QmFollowMotion, VerticalAimStaysOnTheHookLineAcrossDriftAndZoom)
+{
+	QmCameraEffects::SFollowMotion Motion;
+	Motion.m_Offset = {12, -6};
+	Motion.m_TargetOffset = vec2(0, -24);
+	const vec2 Mouse(0, -80);
+	const vec2 Tee(100.25f, 200);
+	for(float Zoom : {0.5f, 1.0f, 2.0f, 3.0f})
+	{
+		Motion.ResetEffects();
+		const auto Still = Motion.View(Tee, Zoom);
+		const auto Target = QmPracticeCursorWorldPosition(Still.Cursor(Mouse), Still.Center(), Zoom, false);
+		ASSERT_FLOAT_EQ(Target.x, Tee.x);
+		for(float Drift : {-24.0f, 24.0f})
+		{
+			Motion.m_Drift = {Drift, 0};
+			const auto View = Motion.View(Tee, Zoom);
+			EXPECT_EQ(QmPracticeCursorWorldPosition(View.Cursor(Mouse), View.Center(), Zoom, false), Target);
+			if(Zoom == 1.0f)
+				EXPECT_EQ(View.Cursor(Mouse), Still.Cursor(Mouse));
+		}
+	}
+}
+
+TEST(QmFollowMotion, ExtremeZoomKeepsCursorAtTheRenderedTeeColumn)
+{
+	QmCameraEffects::SFollowMotion Motion;
+	Motion.m_Drift = {24, 0};
+	const vec2 Tee(128, 64);
+	for(float Zoom : {0.01f, 2000.0f, 10000.0f})
+	{
+		const auto View = Motion.View(Tee, Zoom);
+		const vec2 Target = View.Cursor(vec2(0, -100));
+		ASSERT_TRUE(std::isfinite(Target.x) && std::isfinite(Target.y));
+		EXPECT_NEAR(Target.x - View.Center().x, (Tee.x - View.Center().x) / Zoom, 0.00001f);
+	}
+}
+
+TEST(QmFollowMotion, SwitchingTeeKeepsIndependentOffsetAndSpeedHistory)
+{
+	QmCameraEffects::SFollowMotion aTee[2]{};
+	aTee[0].m_Offset = {-10, 4};
+	aTee[0].m_SpeedBias = 7.0f;
+	aTee[0].m_Drift = {-50, 0};
+	const vec2 Origin(30, 40);
+	EXPECT_EQ(aTee[1].View(Origin, 1).Center(), Origin);
+	EXPECT_FLOAT_EQ(aTee[1].m_SpeedBias, 0.5f);
+	aTee[1].m_Offset = {9, 8};
+	EXPECT_EQ(aTee[0].View(Origin, 1).Center(), vec2(-30, 44));
+}
+
+TEST(QmFollowMotion, AccumulatesSmallCorrectionsBeforePublishingTheView)
+{
+	QmCameraEffects::SFollowMotion Motion;
+	Motion.m_Offset = {200.0, -200.0};
+	Motion.m_Drift = {40.0, 0.0};
+	Motion.m_DynamicFov = 1.002;
+	constexpr float FrameTime = 1.0f / 6000;
+	for(int Frame = 0; Frame < 6000; ++Frame)
+	{
+		Motion.Approach(Motion.m_Offset, vec2(200.05f, -200.05f), FrameTime * 0.5f);
+		Motion.Approach(Motion.m_Drift, vec2(40.05f, 0), FrameTime * 0.1f);
+		Motion.m_DynamicFov = QmCameraEffects::UpdateDynamicFovFactor(Motion.m_DynamicFov, 1.0f, FrameTime, 100, false);
+	}
+	const auto View = Motion.View(vec2(0, 0), 1.0f);
+	EXPECT_NEAR(View.m_Follow.x, 200.01967f, 0.00002f);
+	EXPECT_EQ(View.m_Follow.y, -View.m_Follow.x);
+	EXPECT_NEAR(View.m_Drift.x, 40.00476f, 0.00001f);
+	EXPECT_NEAR(Motion.DynamicFov(), 1.00181f, 0.000001f);
+	Motion.Approach(Motion.m_Offset, vec2(-80, 8), 1.5f);
+	Motion.Approach(Motion.m_Offset, vec2(50, 50), 0.0f);
+	EXPECT_EQ(Motion.Offset(), vec2(-80, 8));
 }

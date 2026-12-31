@@ -34,6 +34,87 @@ TEST(QmHookCollColor, InversionPreservesTranslucentLineOpacity)
 	EXPECT_FLOAT_EQ(QmInvertHookCollColor(MainLine).a, 0.25f);
 }
 
+TEST(QmHookCollTraces, SecondViewReusesWorldSegmentsAfterOtherPlayersAndWideGeometry)
+{
+	CQmHookCollTraces Traces;
+	SQmHookCollLineScratch Scratch;
+	CQmHookCollTraces::EHit Contact;
+	const CQmHookCollTraces::SInput Input{1, vec2(5, 10), vec2(1, 0), 380.f, 80.f, 250, false};
+	int Built = 0;
+	const auto Prepare = [&](int Id) {
+		return Scratch.TryPrepare([&] {
+			return Traces.Resolve(7, Id, Input, Scratch, Contact, [&] {
+				++Built;
+				Contact = Id == 2 ? CQmHookCollTraces::EHit::PLAYER : CQmHookCollTraces::EHit::HOOKABLE;
+				Scratch.m_vLineSegments.emplace_back(47, 10, 80 + Id, 10);
+				Scratch.m_vLineSegments.emplace_back(5, 10, 47, 10);
+				Scratch.m_TipLine.emplace(80 + Id, 10, 96, 10);
+				return true;
+			});
+		});
+	};
+	ASSERT_TRUE(Prepare(2));
+	Scratch.PrepareQuads(vec2(0, 1), 2.f, false);
+	EXPECT_TRUE(Scratch.m_vLineSegments.empty());
+	EXPECT_FALSE(Scratch.m_TipQuad);
+	for(int Id = 3; Id < MAX_CLIENTS; ++Id)
+		ASSERT_TRUE(Prepare(Id));
+	const int FirstViewBuilds = Built;
+	ASSERT_TRUE(Prepare(2));
+	EXPECT_EQ(Built, FirstViewBuilds);
+	EXPECT_EQ(Contact, CQmHookCollTraces::EHit::PLAYER);
+	ASSERT_EQ(Scratch.m_vLineSegments.size(), 2u);
+	EXPECT_EQ(Scratch.m_vLineSegments[0].m_X1, 82.f);
+	EXPECT_EQ(Scratch.m_vLineSegments[1].m_X0, 5.f);
+	ASSERT_TRUE(Scratch.m_TipLine);
+	EXPECT_EQ(Scratch.m_TipLine->m_X0, 82.f);
+	Scratch.PrepareQuads(vec2(0, 1), 4.f, true);
+	ASSERT_TRUE(Scratch.m_TipQuad);
+	EXPECT_EQ(Scratch.m_TipQuad->m_Y0, 6.f);
+}
+
+TEST(QmHookCollTraces, ChangesInAimTuningTeamTeleportAndSceneCannotReuseOldIntersections)
+{
+	CQmHookCollTraces Traces;
+	SQmHookCollLineScratch Scratch;
+	CQmHookCollTraces::SInput Input{1, vec2(5, 10), vec2(1, 0), 380.f, 80.f, 250, false};
+	CQmHookCollTraces::EHit Contact;
+	int Built = 0;
+	const auto Prepare = [&](uint64_t Frame) {
+		return Scratch.TryPrepare([&] {
+			return Traces.Resolve(Frame, 0, Input, Scratch, Contact, [&] {
+				Scratch.m_vLineSegments.emplace_back(1, 1, ++Built, 1);
+				return true;
+			});
+		});
+	};
+	ASSERT_TRUE(Prepare(5));
+	ASSERT_TRUE(Prepare(5));
+	EXPECT_EQ(Built, 1);
+	Input.m_Direction.y = 0.001f;
+	ASSERT_TRUE(Prepare(5));
+	Input.m_Position.y = 10.001f;
+	ASSERT_TRUE(Prepare(5));
+	Input.m_FireSpeed = 81.f;
+	ASSERT_TRUE(Prepare(5));
+	Input.m_Length = 381.f;
+	ASSERT_TRUE(Prepare(5));
+	++Input.m_TeamRevision;
+	ASSERT_TRUE(Prepare(5));
+	Input.m_OldTeleport = true;
+	ASSERT_TRUE(Prepare(5));
+	++Input.m_MaxTicks;
+	ASSERT_TRUE(Prepare(5));
+	EXPECT_EQ(Built, 8);
+	ASSERT_TRUE(Prepare(6));
+	Traces.Reset();
+	ASSERT_TRUE(Prepare(6));
+	ASSERT_TRUE(Prepare(0));
+	ASSERT_TRUE(Prepare(0));
+	ASSERT_TRUE(Prepare(6));
+	EXPECT_EQ(Built, 13);
+}
+
 TEST(QmHookCollGeometryPreparation, ThinPreparationDropsPreviousWideGeometry)
 {
 	SQmHookCollLineScratch Scratch;

@@ -85,7 +85,11 @@ namespace qmclient::rank_demo
 	public:
 		const SListSnapshot &Get(const CManifest &Manifest, uint64_t Generation, const char *pMap, const char *pQuery, const SSortState &Sort, const SListSelection &Selection)
 		{
-			if(m_Valid && m_Generation == Generation && m_Map == (pMap ? pMap : "") && m_Query == (pQuery ? pQuery : "") &&
+			if(!pMap)
+				pMap = "";
+			if(!pQuery)
+				pQuery = "";
+			if(m_Valid && m_Generation == Generation && m_Map == pMap && m_Query == pQuery &&
 				m_Sort.m_Column == Sort.m_Column && m_Sort.m_Descending == Sort.m_Descending)
 			{
 				m_Snapshot.m_SelectedIndex = std::clamp(Selection.m_Index, 0, std::max(0, (int)m_Snapshot.m_vEntries.size() - 1));
@@ -94,8 +98,8 @@ namespace qmclient::rank_demo
 			m_Snapshot = BuildRankListSnapshot(Manifest, pMap, pQuery, Sort, *pQuery ? 100 : 0, Selection);
 			m_vRows.assign(m_Snapshot.m_vEntries.size(), SRow{});
 			m_Generation = Generation;
-			m_Map = pMap ? pMap : "";
-			m_Query = pQuery ? pQuery : "";
+			m_Map = pMap;
+			m_Query = pQuery;
 			m_Sort = Sort;
 			m_Valid = true;
 			return m_Snapshot;

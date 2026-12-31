@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从真实客户端验证便携存储、目录搬家和失败时不切换存储位置。"""
+"""在临时副本中验证 Windows 客户端的存储模式、配置恢复和失败隔离。"""
 
 from __future__ import annotations
 
@@ -18,13 +18,14 @@ except ModuleNotFoundError:
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def start_client(directory: Path, cwd: Path) -> Process:
+def start_client(directory: Path, cwd: Path, test_root: Path | None = None) -> Process:
 	args = [str(directory / "DDNet.exe"), "gfx_fullscreen 0", "gfx_screen_width 960", "gfx_screen_height 540", "gfx_backend OpenGL", "qm_graphics_mode 0", "cl_show_welcome 0", "qm_steam_auto_launch 0", "cl_save_settings 1"]
-	return Process("client", args, cwd, fifo_command="cl_input_fifo", pipe_prefix=f"qmstorage_{uuid.uuid4().hex}_")
+	env = {"QMCLIENT_TEST_STORAGE_ROOT": str(test_root.resolve(strict=True)) if test_root is not None else ""}
+	return Process("client", args, cwd, fifo_command="cl_input_fifo", pipe_prefix=f"qmstorage_{uuid.uuid4().hex}_", env=env)
 
 
-def run_and_save(directory: Path, cwd: Path, set_name: bool, scripts: tuple[tuple[str, str], ...] = ()) -> None:
-	client = start_client(directory, cwd)
+def run_and_save(directory: Path, cwd: Path, set_name: bool, scripts: tuple[tuple[str, str], ...] = (), *, test_root: Path | None = None) -> None:
+	client = start_client(directory, cwd, test_root)
 	try:
 		client.wait_for(lambda line: line.startswith("client: version"), "client startup", 30)
 		if set_name:
@@ -33,7 +34,7 @@ def run_and_save(directory: Path, cwd: Path, set_name: bool, scripts: tuple[tupl
 			if any("qm_forbidden_config" in line for line in client._lines):
 				raise AssertionError("client loaded configuration outside profile")
 			if any("added path '$USERDIR'" in line for line in client._lines):
-				raise AssertionError("portable client registered user-directory storage")
+				raise AssertionError("client registered user-directory storage")
 			client.command("player_name QmPortableTest")
 		else:
 			client.command("player_name")
@@ -166,52 +167,101 @@ def scenario_unreadable_executable_config_does_not_fallback(directory: Path, wor
 		raise AssertionError("client created save folders using the fallback storage configuration")
 
 
-def scenario_normal_build_rejects_test_override(build: Path, cwd: Path, workspace: Path) -> None:
-	# 用显式测试保护验证普通构建，不能让此场景接触真实玩家存档。
-	directory = workspace / "normal-client"
+def copy_client(build: Path, directory: Path) -> None:
 	directory.mkdir()
 	shutil.copy2(build / "DDNet.exe", directory / "DDNet.exe")
 	for dll in build.glob("*.dll"):
 		shutil.copy2(dll, directory / dll.name)
-	(directory / "storage.cfg").write_text(f"add_path {cwd}\n", encoding="utf-8")
-	client = Process("client", [str(directory / "DDNet.exe")], cwd, env={"QMCLIENT_TEST_STORAGE_ROOT": str(cwd)})
+	shutil.copytree(build / "data", directory / "data")
+
+
+def expect_storage_rejected(directory: Path, cwd: Path, root: str, diagnostic: str) -> None:
+	client = Process("client", [str(directory / "DDNet.exe")], cwd, env={"QMCLIENT_TEST_STORAGE_ROOT": root, "QMCLIENT_TEST_HIDE_DIALOG": "1"})
 	try:
-		client.wait_for(lambda line: "isolated process tests require a QMCLIENT_TEST_STORAGE build" in line, "normal client refuses a runtime storage override", 10)
-		client.wait_for(lambda line: "Failed to initialize the storage location" in line, "normal storage guard", 10)
+		client.wait_for(lambda line: diagnostic in line, f"storage diagnostic for {root!r}", 10)
+		client.wait_for(lambda line: "Failed to initialize the storage location" in line, "storage guard", 10)
+		if any("client: version" in line for line in client._lines):
+			raise AssertionError("client continued startup with an invalid storage override")
 		client.kill()
 	finally:
 		client.stop()
-	if (cwd / "qmclient/settings.cfg").exists():
-		raise AssertionError("normal client accepted a runtime storage override")
+
+
+def scenario_rejects_test_override(directory: Path, cwd: Path, workspace: Path, mode: str) -> None:
+	# 先以显式临时存档核对程序的真实模式。缓存已改而 exe 尚未重链时，不能继续尝试默认目录。
+	save = workspace / f"{mode}-explicit"
+	override = workspace / f"{mode}-override"
+	save.mkdir()
+	override.mkdir()
+	with storage_config(directory, f"add_path {save.as_posix()}\nadd_path $DATADIR\n"):
+		expect_storage_rejected(directory, cwd, str(override), f"isolated process tests require a QMCLIENT_TEST_STORAGE build (got {mode})")
+		if any(save.iterdir()) or any(override.iterdir()) or (directory / "profile").exists():
+			raise AssertionError(f"{mode} build wrote into a profile before rejecting the test root")
+		if mode == "normal":
+			# 空串表示清除父进程传入的测试根。只用显式临时存档，不访问普通版默认目录。
+			run_and_save(directory, cwd, True)
+			if "QmPortableTest" not in (save / "qmclient/settings.cfg").read_text(encoding="utf-8"):
+				raise AssertionError("normal client ignored explicit storage with an empty test root")
+
+
+def scenario_isolated_storage(build: Path, cwd: Path, workspace: Path) -> None:
+	directory = workspace / "isolated-client"
+	copy_client(build, directory)
+	fallback = workspace / "isolated-fallback"
+	fallback.mkdir()
+	(directory / "storage.cfg").write_text(f"add_path {fallback.as_posix()}\nadd_path $DATADIR\n", encoding="utf-8")
+	expect_storage_rejected(directory, cwd, "", "requires QMCLIENT_TEST_STORAGE_ROOT")
+
+	# 每个可实际解析的反例都位于临时副本。$USERDIR 仅做不访问文件系统的路径单测。
+	relative = cwd / "relative-root"
+	relative.mkdir()
+	missing = workspace / "missing-root"
+	for root in (relative.name, "$CURRENTDIR", "$EXEDIR/profile", "$DATADIR", str(missing), str(directory / "storage.cfg")):
+		expect_storage_rejected(directory, cwd, root, "QMCLIENT_TEST_STORAGE_ROOT must be an existing absolute directory")
+	if missing.exists() or any(relative.iterdir()) or (directory / "profile").exists():
+		raise AssertionError("invalid test root created a profile")
+
+	root = workspace / "隔离存档-🌙"
+	root.mkdir()
+	run_and_save(directory, cwd, True, test_root=root)
+	if "QmPortableTest" not in (root / "qmclient/settings.cfg").read_text(encoding="utf-8"):
+		raise AssertionError("isolated client failed to save in the Unicode directory")
+	run_and_save(directory, cwd, False, test_root=root)
+	if any(fallback.iterdir()) or (cwd / "qmclient/settings.cfg").exists() or (directory / "profile").exists():
+		raise AssertionError("isolated client used storage.cfg or another fallback profile")
 
 
 def main() -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
-	parser.add_argument("build_dir", type=Path)
+	parser.add_argument("build_dir", type=Path, nargs="?", help="portable client build")
 	parser.add_argument("--normal-build", type=Path)
+	parser.add_argument("--isolated-build", type=Path)
 	args = parser.parse_args()
-	build = args.build_dir.resolve(strict=True)
+	if not any((args.build_dir, args.normal_build, args.isolated_build)):
+		parser.error("provide at least one client build")
 	workspace = REPO_ROOT / "tmp" / f"portable-storage-{uuid.uuid4().hex}"
-	directory = workspace / "便携目录"
 	cwd = workspace / "other-working-directory"
-	directory.mkdir(parents=True)
-	cwd.mkdir()
-	shutil.copy2(build / "DDNet.exe", directory / "DDNet.exe")
-	for dll in build.glob("*.dll"):
-		shutil.copy2(dll, directory / dll.name)
-	shutil.copytree(build / "data", directory / "data")
-	(directory / "data/autoexec_client.cfg").write_text("echo qm_forbidden_config_data\n", encoding="utf-8")
+	cwd.mkdir(parents=True)
 	(cwd / "autoexec_client.cfg").write_text("echo qm_forbidden_config_cwd\n", encoding="utf-8")
-	(directory / "autoexec_client.cfg").write_text("echo qm_forbidden_config_exe\n", encoding="utf-8")
 	print(f"artifacts: {workspace}", flush=True)
-	moved = scenario_portable_profile_moves_with_executable(directory, cwd, workspace)
-	scenario_executable_config_controls_save_and_search_order(moved, workspace)
-	scenario_working_directory_config_is_used_without_executable_config(moved, workspace)
-	scenario_unavailable_profile_does_not_fallback(moved, cwd, workspace)
-	scenario_unreadable_executable_config_does_not_fallback(moved, workspace)
+	if args.build_dir is not None:
+		directory = workspace / "便携目录"
+		copy_client(args.build_dir.resolve(strict=True), directory)
+		scenario_rejects_test_override(directory, cwd, workspace, "portable")
+		(directory / "data/autoexec_client.cfg").write_text("echo qm_forbidden_config_data\n", encoding="utf-8")
+		(directory / "autoexec_client.cfg").write_text("echo qm_forbidden_config_exe\n", encoding="utf-8")
+		moved = scenario_portable_profile_moves_with_executable(directory, cwd, workspace)
+		scenario_executable_config_controls_save_and_search_order(moved, workspace)
+		scenario_working_directory_config_is_used_without_executable_config(moved, workspace)
+		scenario_unavailable_profile_does_not_fallback(moved, cwd, workspace)
+		scenario_unreadable_executable_config_does_not_fallback(moved, workspace)
 	if args.normal_build is not None:
-		scenario_normal_build_rejects_test_override(args.normal_build.resolve(strict=True), cwd, workspace)
-	print("portable defaults, explicit storage paths, relocation and failure isolation: passed")
+		directory = workspace / "normal-client"
+		copy_client(args.normal_build.resolve(strict=True), directory)
+		scenario_rejects_test_override(directory, cwd, workspace, "normal")
+	if args.isolated_build is not None:
+		scenario_isolated_storage(args.isolated_build.resolve(strict=True), cwd, workspace)
+	print("requested storage modes and failure isolation: passed")
 	return 0
 
 

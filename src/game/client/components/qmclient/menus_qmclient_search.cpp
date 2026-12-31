@@ -129,7 +129,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		if(s_GlobalSearchCache.HasSnapshot())
 		{
 			pSearchResults = &s_GlobalSearchCache.Results();
-			const auto &vVisibleCards = pSearchResults->m_vAllVisibleCards;
+			const auto &vStandardIds = pSearchResults->m_vVisibleIds;
 			s_GlobalSearchFunctionCardLayout = ResolveFunctionCardLayoutState(*GameClient(), true);
 			qm_card_catalog::SQmCardBuildContext StandardPrepare;
 			StandardPrepare.m_pMenus = this;
@@ -138,10 +138,6 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 			StandardPrepare.m_Metrics = Metrics;
 			StandardPrepare.m_UiContext = SearchCtx;
 			StandardPrepare.m_pScrollRegion = Ui()->MeasurementOnly() ? nullptr : &s_GlobalSearchScrollRegion;
-			std::vector<const char *> vStandardIds;
-			vStandardIds.reserve(vVisibleCards.size());
-			for(const auto &Card : vVisibleCards)
-				vStandardIds.push_back(Card.m_pStableId);
 			uint64_t CardLayoutRevision = str_quickhash("global-search");
 			CardLayoutRevision ^= qm_card_catalog::QmCardRenderHook::PrepareStandardCards(StandardPrepare, vStandardIds);
 			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ qm_card_catalog::QmCardRenderHook::PrepareTClientCards(StandardPrepare, vStandardIds);
@@ -151,11 +147,10 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ (ResultsReadOnly ? 1u : 0u);
 			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ qm_card_catalog::MeasureModuleCardsRevision(s_GlobalSearchFunctionCardLayout);
 			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ qm_card_catalog::MeasureContentRevision(g_Localization.Languages().size(), GameClient()->m_MenuBackground.GetThemes().size());
-			if(std::any_of(vVisibleCards.begin(), vVisibleCards.end(), [](const SQmGlobalSearchCard &Card) { return str_startswith(Card.m_pStableId, "deck:controls-") != nullptr || str_comp(Card.m_pStableId, "qm:key_binds") == 0; }))
+			if(pSearchResults->m_HasControls)
 				CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ qm_card_catalog::QmCardRenderHook::PrepareControlsCards(this, MainView.w, ResultsReadOnly, StandardPrepare.m_pScrollRegion);
 			CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ s_GlobalSearchFunctionCardLayout.m_BlockWordsRevision;
-			for(const SQmGlobalSearchCard &Card : vVisibleCards)
-				CardLayoutRevision = CardLayoutRevision * 1099511628211ULL ^ str_quickhash(Card.m_pStableId);
+			// 结果及顺序只随搜索快照整批发布，上面的快照版本已经覆盖全部卡片 ID。
 			DefinitionsRevision = ResolveSettingsCardDefinitionsRevision(m_SettingsCardDeckDisplayCycle, m_MenuTextPoolGeneration, MainView.w, CardLayoutRevision);
 		}
 	}
@@ -202,26 +197,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 	if(!ResultsReadOnly && DefinitionsRevision)
 	{
 		if(HasSearchQuery)
-		{
-			try
-			{
-				std::vector<qm_settings_reveal::SPreview> vPreviews;
-				vPreviews.reserve(pSearchResults->m_vAllVisibleCards.size());
-				for(const SQmGlobalSearchCard &Card : pSearchResults->m_vAllVisibleCards)
-				{
-					if(!Card.m_vMatchKeys.empty())
-						vPreviews.push_back({Card.m_pStableId, Card.m_vMatchKeys});
-				}
-				qm_settings_reveal::SetPreviews(vPreviews);
-			}
-			catch(const std::bad_alloc &)
-			{
-				// 候选未备齐时保留旧预览及原期限，下帧重新准备。
-			}
-			catch(const std::length_error &)
-			{
-			}
-		}
+			qm_settings_reveal::SetCardPreviews(pSearchResults->m_vAllVisibleCards);
 		else
 		{
 			qm_settings_reveal::Clear();
@@ -267,11 +243,13 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		};
 		vCards.push_back(std::move(EmptyCard));
 
+		qm_card_catalog::CCardBuildBatch Batch(s_GlobalSearchCardBuild);
+		std::optional<float> LocateWidth;
 		for(const SQmGlobalSearchCard &Card : pSearchResults->m_vAllVisibleCards)
 		{
 			static std::unordered_map<std::string, CButtonContainer> s_GlobalSearchActionButtons;
 			SSettingsCardDefinition Definition;
-			if(!qm_card_catalog::BuildCard(s_GlobalSearchCardBuild, Card.m_pStableId, Definition))
+			if(!Batch.Build(Card.m_pStableId, Definition))
 			{
 				const qm_card_registry::SCardDefault *pDefault = qm_card_registry::FindByStableId(Card.m_pStableId);
 				Definition.m_Spec = {Card.m_pStableId, pDefault != nullptr && pDefault->m_pTitle != nullptr ? Localize(pDefault->m_pTitle) : Localize("Global card"), qm_card_registry::ResolveLocalizedDescription(Card.m_pStableId)};
@@ -306,7 +284,9 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 				continue;
 			}
 			CButtonContainer *pLocateButton = &s_GlobalSearchActionButtons[std::string("locate:") + Card.m_pStableId];
-			Definition.m_LeadingHeaderActionWidth = TextRender()->TextWidth(SmallSize, Localize("Locate")) + 16.0f * UiScale;
+			if(!LocateWidth)
+				LocateWidth = TextRender()->TextWidth(SmallSize, Localize("Locate")) + 16.0f * UiScale;
+			Definition.m_LeadingHeaderActionWidth = *LocateWidth;
 			Definition.m_LeadingHeaderAction = [this, pStableId = Card.m_pStableId, pLocateButton, ResultsReadOnly, UiScale, SmallSize, SearchCtx](const SSettingsCardFrame &Frame, bool) {
 				if(ResultsReadOnly)
 					return;

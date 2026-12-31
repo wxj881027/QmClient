@@ -20,6 +20,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -111,6 +112,36 @@ inline int64_t ResolveCountryFlagCellEntryStart(SCountryFlagCellEntryState &Stat
 	State.m_LastVisibleTimestamp = Now;
 	return State.m_StartTimestamp;
 }
+
+// 同一图标可出现在不同列表、排序位置和复用行。只保留近期可见的身份，
+// 让短暂滚出再回来的行延续动画，测量不创建条目或延长寿命。
+class CVisibleIconEntries
+{
+	std::unordered_map<uint64_t, SCountryFlagCellEntryState> m_Entries;
+	int64_t m_LastSweep = 0;
+
+public:
+	int64_t Start(uint64_t Key, bool Measurement, int64_t Now, int64_t Frequency)
+	{
+		if(Measurement)
+		{
+			const auto It = m_Entries.find(Key);
+			return It == m_Entries.end() ? 0 : It->second.m_StartTimestamp;
+		}
+		const int64_t Gap = std::max<int64_t>(1, static_cast<int64_t>(COUNTRY_FLAG_ANIM_REAPPEAR_GAP * Frequency));
+		if(Now < m_LastSweep)
+		{
+			m_Entries.clear();
+			m_LastSweep = Now;
+		}
+		else if(Now - m_LastSweep >= Gap)
+		{
+			std::erase_if(m_Entries, [=](const auto &Item) { return Now - Item.second.m_LastVisibleTimestamp >= Gap; });
+			m_LastSweep = Now;
+		}
+		return ResolveCountryFlagCellEntryStart(m_Entries[Key], true, false, Now, Frequency);
+	}
+};
 
 enum class EQmCountryFlagRenderPass
 {

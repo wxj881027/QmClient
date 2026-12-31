@@ -131,6 +131,7 @@ class CQmWeaponTrajectory : public CComponent
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
+	void OnReset() override { m_Scratch.Reset(); }
 	bool IsVisible() const;
 	bool PredictNinjaEndPosition(vec2 Position, vec2 Direction, vec2 &OutPosition) const;
 	void Render(const CNetObj_Character *pPrevChar, const CNetObj_Character *pPlayerChar, int ClientId);

@@ -62,3 +62,31 @@ TEST(ImageByteReader, ZeroByteReadDoesNotClearPreviousError)
 	EXPECT_FALSE(Reader.Read(nullptr, 0));
 	EXPECT_TRUE(Reader.Error());
 }
+
+TEST(ImageByteReader, BorrowedViewsShareTheInputAndAdvanceTheSameCursorAsReads)
+{
+	const std::array<uint8_t, 4> aSource{3, 4, 5, 6};
+	CByteBufferReader Reader(aSource.data(), aSource.size());
+	uint8_t Byte = 0;
+	ASSERT_TRUE(Reader.Read(&Byte, 1));
+	const auto Middle = Reader.Take(2);
+	ASSERT_EQ(Middle.size(), 2u);
+	EXPECT_EQ(Middle.data(), aSource.data() + 1);
+	EXPECT_TRUE(Reader.Take(0).empty());
+	ASSERT_TRUE(Reader.Read(&Byte, 1));
+	EXPECT_EQ(Byte, 6);
+	EXPECT_FALSE(Reader.Error());
+	EXPECT_TRUE(Reader.Take(1).empty());
+	EXPECT_TRUE(Reader.Error());
+	EXPECT_FALSE(Reader.Read(&Byte, 0));
+}
+
+TEST(ImageByteReader, MissingInputWithPositiveLengthNeverProducesAnAddress)
+{
+	CByteBufferReader Reader(nullptr, 2);
+	EXPECT_TRUE(Reader.Take(1).empty());
+	EXPECT_TRUE(Reader.Error());
+	uint8_t Byte = 88;
+	EXPECT_FALSE(Reader.Read(&Byte, 1));
+	EXPECT_EQ(Byte, 88);
+}

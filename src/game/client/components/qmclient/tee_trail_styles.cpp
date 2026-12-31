@@ -33,7 +33,7 @@ namespace
 	using namespace qm_tee_trail;
 	using namespace qm_tee_trail::style_detail;
 
-	void Manga(const SStyleSample *pSamples, size_t Count, bool Preset, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut)
+	void Manga(const SStyleSample *pSamples, size_t Count, bool Preset, float PixelSize, unsigned Seed, const CQuadOutput &Output)
 	{
 		std::array<SBandPoint, MAX_RENDER_POINTS> aBand;
 		for(int Layer = 0; Layer < 2; ++Layer)
@@ -53,7 +53,7 @@ namespace
 				const float Alpha = S.m_Alpha * Smooth(S.m_Head / 8.0f) * Envelope * EdgeBreak * (Layer == 0 ? 0.3f : 0.95f);
 				aBand[i] = {Center, Left * Edge, Right * Edge, Base.WithAlpha(Alpha)};
 			}
-			Band(vOut, aBand.data(), Count, 0.035f, PixelSize, false);
+			Band(Output, aBand.data(), Count, 0.035f, PixelSize, false);
 		}
 
 		Anchors(pSamples, Count, 24.0f, Random(Seed + 83u) * 24.0f, 32, [&](const SStyleSample &S, unsigned Id) {
@@ -61,7 +61,7 @@ namespace
 			const vec2 Root = S.m_Pos + S.m_Normal * (Sign * S.m_Width * 0.28f);
 			const vec2 Tip = Root + Tangent(S) * (S.m_Width * 0.9f) + S.m_Normal * (Sign * S.m_Width * 0.48f);
 			const ColorRGBA Ink = Preset ? ColorRGBA(0x1c1c1cu) : Tint(S.m_Tint, ColorRGBA(0x000000u), 0.9f);
-			Stroke(vOut, Root, Tip, S.m_Width * 0.085f, 0.0f, Ink.WithAlpha(S.m_Alpha * 0.6f * BrushEnvelope(S.m_Distance, Seed)), PixelSize, false);
+			Stroke(Output, Root, Tip, S.m_Width * 0.085f, 0.0f, Ink.WithAlpha(S.m_Alpha * 0.6f * BrushEnvelope(S.m_Distance, Seed)), PixelSize, false);
 		});
 
 		// 发光只落在窄裂纹中，全部排在普通墨迹之后，避免逐笔切换混合状态。
@@ -75,7 +75,7 @@ namespace
 			const ColorRGBA Color = Preset ? ColorRGBA(0xbf1a26u) : S.m_Tint;
 			aBand[i] = {Center, Width, Width, Color.WithAlpha(S.m_Alpha * Envelope * Fracture * Smooth(S.m_Head / 12.0f) * 0.82f)};
 		}
-		Band(vOut, aBand.data(), Count, 0.05f, PixelSize, true);
+		Band(Output, aBand.data(), Count, 0.05f, PixelSize, true);
 		int Cracks = 0;
 		Anchors(pSamples, Count, 54.0f, (0.35f - Random(Seed)) * 54.0f, 24, [&](const SStyleSample &S, unsigned Id) {
 			if(Cracks == 3 || S.m_Head < 14.0f)
@@ -86,12 +86,12 @@ namespace
 			const vec2 Elbow = Root + Tangent(S) * (S.m_Width * 0.18f) + S.m_Normal * (Sign * S.m_Width * 0.42f);
 			const vec2 Tip = Root + Tangent(S) * (S.m_Width * 0.72f) + S.m_Normal * (Sign * S.m_Width * 0.28f);
 			const ColorRGBA Color = (Preset ? ColorRGBA(0xbf1a26u) : S.m_Tint).WithAlpha(S.m_Alpha * 0.65f);
-			Stroke(vOut, Root, Elbow, S.m_Width * 0.04f, S.m_Width * 0.025f, Color, PixelSize, true);
-			Stroke(vOut, Elbow, Tip, S.m_Width * 0.025f, 0.0f, Color, PixelSize, true);
+			Stroke(Output, Root, Elbow, S.m_Width * 0.04f, S.m_Width * 0.025f, Color, PixelSize, true);
+			Stroke(Output, Elbow, Tip, S.m_Width * 0.025f, 0.0f, Color, PixelSize, true);
 		});
 	}
 
-	void Magic(const SStyleSample *pSamples, size_t Count, bool Preset, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut)
+	void Magic(const SStyleSample *pSamples, size_t Count, bool Preset, float PixelSize, unsigned Seed, const CQuadOutput &Output)
 	{
 		std::array<SBandPoint, MAX_RENDER_POINTS> aBand;
 		for(int Layer = 0; Layer < 3; ++Layer)
@@ -114,7 +114,7 @@ namespace
 				aBand[i] = {S.m_Pos + S.m_Normal * (S.m_Width * Offset * Root), Width, Width, Color.WithAlpha(S.m_Alpha * Root * (Layer == 0 ? 0.78f : Layer == 1 ? 0.62f :
 																						    0.6f))};
 			}
-			Band(vOut, aBand.data(), Count, Layer == 2 ? 0.3f : 0.14f, PixelSize, Layer == 2);
+			Band(Output, aBand.data(), Count, Layer == 2 ? 0.3f : 0.14f, PixelSize, Layer == 2);
 		}
 
 		int Marks = 0;
@@ -136,16 +136,16 @@ namespace
 						continue;
 					const vec2 A = Center + direction(Angle + Step * pi / 4) * Radius;
 					const vec2 B = Center + direction(Angle + (Step + 1) * pi / 4) * Radius;
-					Stroke(vOut, A, B, S.m_Width * 0.025f, S.m_Width * 0.025f, Color.WithMultipliedAlpha(0.65f), PixelSize, true);
+					Stroke(Output, A, B, S.m_Width * 0.025f, S.m_Width * 0.025f, Color.WithMultipliedAlpha(0.65f), PixelSize, true);
 				}
 			}
 			const vec2 Axis = direction((Random(Id + Seed + 31u) - 0.5f) * 0.3f);
 			const vec2 Along = Axis * Radius;
 			const vec2 Across = vec2(-Axis.y, Axis.x) * (Radius * 0.72f);
-			Stroke(vOut, Center - Along, Center, 0.0f, S.m_Width * 0.06f, Color, PixelSize, true);
-			Stroke(vOut, Center, Center + Along, S.m_Width * 0.06f, 0.0f, Color, PixelSize, true);
-			Stroke(vOut, Center - Across, Center, 0.0f, S.m_Width * 0.04f, Color, PixelSize, true);
-			Stroke(vOut, Center, Center + Across, S.m_Width * 0.04f, 0.0f, Color, PixelSize, true);
+			Stroke(Output, Center - Along, Center, 0.0f, S.m_Width * 0.06f, Color, PixelSize, true);
+			Stroke(Output, Center, Center + Along, S.m_Width * 0.06f, 0.0f, Color, PixelSize, true);
+			Stroke(Output, Center - Across, Center, 0.0f, S.m_Width * 0.04f, Color, PixelSize, true);
+			Stroke(Output, Center, Center + Across, S.m_Width * 0.04f, 0.0f, Color, PixelSize, true);
 		});
 	}
 
@@ -153,6 +153,14 @@ namespace
 	constexpr size_t PIXEL_HASH_SIZE = MAX_PIXEL_CELLS * 2;
 	constexpr size_t MAX_PIXEL_VISITS = MAX_RENDER_POINTS * 512;
 
+	unsigned PixelHash(int X, int Y, unsigned Seed)
+	{
+		return Hash(unsigned(X) * 0x9e3779b9u ^ unsigned(Y) * 0x85ebca6bu ^ Seed);
+	}
+}
+
+namespace qm_tee_trail
+{
 	struct SPixelCell
 	{
 		int m_X, m_Y;
@@ -160,22 +168,19 @@ namespace
 		float m_Strength, m_Radius, m_Integrity, m_Heat, m_Glow;
 	};
 
-	unsigned PixelHash(int X, int Y, unsigned Seed)
-	{
-		return Hash(unsigned(X) * 0x9e3779b9u ^ unsigned(Y) * 0x85ebca6bu ^ Seed);
-	}
-
 	// 固定容量的稀疏网格只扫描轨迹附近；折返的像素共享一份能量，不重复叠亮。
 	struct SPixelGrid
 	{
 		std::array<SPixelCell, MAX_PIXEL_CELLS> m_aCells;
 		std::array<uint16_t, PIXEL_HASH_SIZE> m_aSlots;
 		size_t m_Count;
+		size_t m_VisibleCount;
 
 		void Reset()
 		{
 			m_aSlots.fill(0);
 			m_Count = 0;
+			m_VisibleCount = 0;
 		}
 
 		SPixelCell *FindOrAdd(int X, int Y)
@@ -199,6 +204,20 @@ namespace
 		}
 	};
 
+	CPixelNoiseCache::CPixelNoiseCache() = default;
+	CPixelNoiseCache::~CPixelNoiseCache() = default;
+
+	SPixelGrid &CPixelNoiseCache::Grid()
+	{
+		// 每个渲染组件只需一份暂存区。建立下一段前重置哈希表，新格子逐个初始化。
+		if(!m_pGrid)
+			m_pGrid = std::make_unique<SPixelGrid>();
+		return *m_pGrid;
+	}
+}
+
+namespace
+{
 	float PixelClusterNoise(double X, double Y, unsigned Seed)
 	{
 		const int Ix = int(std::floor(X)), Iy = int(std::floor(Y));
@@ -280,10 +299,7 @@ namespace
 			const float Boundary = 0.94f + Cluster * 0.16f;
 			const float Threshold = (0.08f + Cluster * 0.70f + Grain * 0.22f) * (0.65f + 0.35f * std::min(Cell.m_Radius, 1.0f));
 			if(Cell.m_Radius > Boundary || Cell.m_Integrity <= Threshold)
-			{
-				Cell.m_Color.a = 0.0f;
 				continue;
-			}
 			// 同一簇的生存阈值不随时间重播种；临近消失只改变整格透明度，不柔化边缘。
 			const float Alpha = Cell.m_Color.a * std::min(1.0f, (Cell.m_Integrity - Threshold) * 20.0f);
 			const float Light = Cell.m_Radius + (1.0f - Cell.m_Heat) * 0.20f + (Cluster - 0.5f) * 0.16f;
@@ -300,40 +316,45 @@ namespace
 				Base, Tint(Base, White, 0.48f), Tint(Base, White, 0.92f)};
 			Cell.m_Color = Palette[Tier].WithAlpha(Alpha);
 			Cell.m_Glow = Tier >= 3 ? Cell.m_Heat * (Tier == 4 ? 0.32f : 0.10f) : 0.0f;
+			// 栅格化后不再查哈希表。复用槽位按行排列有效格子的索引，保留完整浮点颜色。
+			Grid.m_aSlots[Grid.m_VisibleCount++] = static_cast<uint16_t>(i);
 		}
-		std::sort(Grid.m_aCells.begin(), Grid.m_aCells.begin() + Grid.m_Count, [](const SPixelCell &A, const SPixelCell &B) {
+		std::sort(Grid.m_aSlots.begin(), Grid.m_aSlots.begin() + Grid.m_VisibleCount, [&](uint16_t Left, uint16_t Right) {
+			const auto &A = Grid.m_aCells[Left];
+			const auto &B = Grid.m_aCells[Right];
 			return A.m_Y != B.m_Y ? A.m_Y < B.m_Y : A.m_X < B.m_X;
 		});
 	}
 
-	void PixelPass(const SPixelGrid &Grid, float CellSize, bool Additive, size_t &QuadCount, std::vector<SQuad> &vOut)
+	template<typename TEmit>
+	void PixelPass(const SPixelGrid &Grid, bool Additive, TEmit Emit)
 	{
-		for(size_t i = 0; i < Grid.m_Count;)
+		for(size_t i = 0; i < Grid.m_VisibleCount;)
 		{
-			const auto &First = Grid.m_aCells[i++];
+			const auto &First = Grid.m_aCells[Grid.m_aSlots[i++]];
 			const ColorRGBA Color = First.m_Color.WithMultipliedAlpha(Additive ? First.m_Glow : 1.0f);
 			if(Color.a < 0.001f)
 				continue;
 			int EndX = First.m_X + 1;
-			while(i < Grid.m_Count)
+			while(i < Grid.m_VisibleCount)
 			{
-				const auto &Next = Grid.m_aCells[i];
+				const auto &Next = Grid.m_aCells[Grid.m_aSlots[i]];
 				if(Next.m_Y != First.m_Y || Next.m_X != EndX || Next.m_Color.WithMultipliedAlpha(Additive ? Next.m_Glow : 1.0f) != Color)
 					break;
 				++EndX;
 				++i;
 			}
-			++QuadCount;
-			const vec2 A(float(First.m_X) * CellSize, float(First.m_Y) * CellSize);
-			const vec2 B(float(EndX) * CellSize, A.y + CellSize);
-			Quad(vOut, A, vec2(B.x, A.y), B, vec2(A.x, B.y), Color, Color, Color, Color, Additive);
+			Emit(First.m_X, First.m_Y, EndX, Color, Additive);
 		}
 	}
 
-	void Pixels(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, unsigned Seed, std::vector<SQuad> &vOut, CPixelNoiseCache *pPixelNoiseCache)
+	void Pixels(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, unsigned Seed, const CQuadOutput &Output, CPixelNoiseCache *pPixelNoiseCache)
 	{
-		SPixelGrid Grid;
-		const size_t FirstQuad = vOut.size();
+		std::unique_ptr<SPixelGrid> pTemporary;
+		if(!pPixelNoiseCache)
+			pTemporary = std::make_unique<SPixelGrid>();
+		SPixelGrid &Grid = pPixelNoiseCache ? pPixelNoiseCache->Grid() : *pTemporary;
+		const size_t Available = MAX_QUADS - Output.Count();
 		// 世界网格仅由设置宽度确定；普通移动、缩放和老化不会改变像素尺度。
 		float CellSize = std::max(2.0f, std::ceil(std::sqrt(Width)));
 		for(int Attempt = 0; Attempt < 8; ++Attempt, CellSize *= 2.0f)
@@ -341,13 +362,25 @@ namespace
 			if(!RasterizePixels(Grid, pSamples, Count, CellSize))
 				continue;
 			ShadePixels(Grid, Preset, Seed, pPixelNoiseCache);
-			size_t QuadCount = FirstQuad;
-			PixelPass(Grid, CellSize, false, QuadCount, vOut);
-			PixelPass(Grid, CellSize, true, QuadCount, vOut);
-			if(QuadCount <= MAX_QUADS)
-				return;
-			// 异常长的输入按整条轨迹降低分辨率，不能耗尽预算后直接截掉尾部。
-			vOut.resize(FirstQuad);
+			// 每个格子最多贡献主体与发光各一面。只有上界超额才精确预数合并后的行，
+			// 避免整条轨迹重试时回滚已写入的网格和混合状态。
+			if(Grid.m_VisibleCount * 2 > Available)
+			{
+				size_t Quads = 0;
+				const auto CountRun = [&](int, int, int, ColorRGBA, bool) { ++Quads; };
+				PixelPass(Grid, false, CountRun);
+				PixelPass(Grid, true, CountRun);
+				if(Quads > Available)
+					continue;
+			}
+			const auto Emit = [&](int X, int Y, int EndX, ColorRGBA Color, bool Additive) {
+				const vec2 A(float(X) * CellSize, float(Y) * CellSize);
+				const vec2 B(float(EndX) * CellSize, A.y + CellSize);
+				Output.PixelRow(A, B, Color, Additive);
+			};
+			PixelPass(Grid, false, Emit);
+			PixelPass(Grid, true, Emit);
+			return;
 		}
 	}
 }
@@ -374,24 +407,24 @@ const qm_tee_trail::SPixelNoise &qm_tee_trail::CPixelNoiseCache::Get(int X, int 
 	return Entry.m_Noise;
 }
 
-void qm_tee_trail::BuildStyledEffect(const SStyleSample *pSamples, size_t Count, int Style, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut, CPixelNoiseCache *pPixelNoiseCache)
+void qm_tee_trail::BuildStyledEffect(const SStyleSample *pSamples, size_t Count, int Style, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output, CPixelNoiseCache *pPixelNoiseCache)
 {
 	if(Count < 2 || Count > MAX_RENDER_POINTS)
 		return;
 	if(Style == STYLE_MANGA)
-		Manga(pSamples, Count, Preset, PixelSize, Seed, vOut);
+		Manga(pSamples, Count, Preset, PixelSize, Seed, Output);
 	else if(Style == STYLE_MAGIC)
-		Magic(pSamples, Count, Preset, PixelSize, Seed, vOut);
+		Magic(pSamples, Count, Preset, PixelSize, Seed, Output);
 	else if(Style == STYLE_PIXEL)
-		Pixels(pSamples, Count, Preset, Width, Seed, vOut, pPixelNoiseCache);
+		Pixels(pSamples, Count, Preset, Width, Seed, Output, pPixelNoiseCache);
 	else if(Style == STYLE_AURORA)
-		style_detail::BuildAurora(pSamples, Count, Preset, Width, PixelSize, Seed, vOut);
+		style_detail::BuildAurora(pSamples, Count, Preset, Width, PixelSize, Seed, Output);
 	else if(Style == STYLE_INK)
-		style_detail::BuildInk(pSamples, Count, Preset, Width, PixelSize, Seed, vOut);
+		style_detail::BuildInk(pSamples, Count, Preset, Width, PixelSize, Seed, Output);
 	else if(Style == STYLE_IGNIS)
-		style_detail::BuildIgnis(pSamples, Count, Preset, Width, PixelSize, Seed, vOut);
+		style_detail::BuildIgnis(pSamples, Count, Preset, Width, PixelSize, Seed, Output);
 	else if(Style == STYLE_STARDUST)
-		style_detail::BuildStardust(pSamples, Count, Preset, Width, PixelSize, Seed, vOut);
+		style_detail::BuildStardust(pSamples, Count, Preset, Width, PixelSize, Seed, Output);
 	else if(Style == STYLE_BLACKFLASH)
-		style_detail::BuildBlackFlash(pSamples, Count, Preset, Width, PixelSize, Seed, vOut);
+		style_detail::BuildBlackFlash(pSamples, Count, Preset, Width, PixelSize, Seed, Output);
 }

@@ -2274,7 +2274,7 @@ Capture current as identity
 == Capturer le Tee actuel comme identité
 
 Capture motion and presentation timestamps in memory until exit
-== Enregistrer les horodatages de mouvement et de présentation en mémoire jusqu’à la sortie
+== Conserver en mémoire les horodatages des mouvements et de l’affichage des images jusqu’à la fermeture
 
 Capture queue
 == File de capture
@@ -5104,6 +5104,9 @@ Duration in seconds to mute a player for spam triggering. 0 = off
 
 Duration of smooth zoom animation in game (ms) (0 = off)
 == Durée de l'animation de zoom lissé en jeu (ms) (0 = désactivé)
+
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
+== En ligne avec la prédiction activée, conserve les appuis brefs et synchronise le grappin avec les autres tees. QPI ajuste automatiquement l’avance visuelle et ignore la valeur de saisie rapide.
 
 Dynamic Camera
 == Caméra dynamique
@@ -11987,6 +11990,9 @@ Points lookup failed · You can still follow
 Points unavailable
 == Points indisponibles
 
+Populate the isolated test client with colored smoke particles
+== Ajouter des particules de fumée colorée au client de test isolé
+
 Popup animation
 == Animation contextuelle
 
@@ -12202,6 +12208,9 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == Appuyez sur F2, connectez-vous, puis utilisez : change_map map_name
+
+Press or release hook in the loopback pair flight test
+== Appuyer sur la touche du grappin ou la relâcher lors du test local de vol à deux au marteau
 
 Press your kill key %d times quickly to confirm
 == Appuyez rapidement %d fois sur la touche de suicide pour confirmer
@@ -12673,6 +12682,9 @@ QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 == Interpolation d'animation de couleur QmUi : 0=sRGB linéaire 1=OKLAB perceptuellement uniforme
+
+QPI (Qm Precision Input)
+== QPI (saisie précise)
 
 QQ group: 1076765929 (click to copy)
 == Groupe QQ : 1076765929 (cliquez pour copier)
@@ -18242,8 +18254,8 @@ Total points
 Total: %d save(s)
 == Total : %d save(s)
 
-Trace movement and cursor input to the first affected present
-== Suivre le mouvement et l’entrée du curseur jusqu’à la première présentation affectée
+Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)
+== Mesurer le délai entre la saisie et l’affichage de l’image (1). Avec la valeur 2 au démarrage, enregistrer aussi les horodatages du GPU sous Vulkan
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Mesure GPU Tracy : forcer l’enregistrement des commandes sur un seul thread pour l’intégrité du trace

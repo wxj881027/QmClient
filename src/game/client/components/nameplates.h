@@ -6,12 +6,15 @@
 
 #include <game/client/component.h>
 
+#include <cstdint>
+
 inline bool QmNameplateUsesPhysicalPixelAlignment(const float HiDpiScale, const bool IsMacos)
 {
 	return IsMacos && HiDpiScale > 1.0f;
 }
 
 struct CNetObj_PlayerInfo;
+struct SQmChatEmojiMessage;
 class CUIRect;
 
 inline constexpr int QM_NAMEPLATE_VIEW_SLOT_COUNT = 256;
@@ -48,16 +51,19 @@ private:
 	void ResetChatBubbleAnimState(int ClientId, bool IsDestructing = false);
 	void UpdateCoordXAlignFrameState();
 
+	struct SView;
+	void RenderNamePlateGame(const SView &View, vec2 Position, const CNetObj_PlayerInfo *pPlayerInfo, float Alpha, bool SpectatorChar = false);
+	void RenderChatBubble(const SView &View, vec2 Position, int ClientId, float Alpha);
+
 public:
-	void RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *pPlayerInfo, float Alpha, bool TrackCoordXAlign = true);
+	void SetChatBubble(int ClientId, const char *pText, const SQmChatEmojiMessage &Emoji, int64_t Start);
 	float MeasurePreviewAreaHeight() const;
 	void RenderNamePlatePreview(const CUIRect &PreviewArea, int Dummy);
 	// 设置页预览标签：复用游戏内名牌排版与文字效果，只画名字行。
 	void RenderNamePlateTextPreview(vec2 PositionBottomMiddle, const char *pText, int Slot);
-	// 影子查看模式名牌：按客户端真实名牌配置绘制名字、方向键与强弱钩。
 	void BeginNamePlateViewFrame();
 	void RenderNamePlateView(const SQmNamePlateView &View);
-	void RenderChatBubble(vec2 Position, int ClientId, float Alpha);
+	void ClearChatBubble(int ClientId);
 	void RenderCloudBubble(const qm_chat_bubble::SLayout &Layout, const qm_chat_bubble::SPalette &Colors, float Assembly = 1.0f);
 	void ResetNamePlates();
 	int Sizeof() const override { return sizeof(*this); }

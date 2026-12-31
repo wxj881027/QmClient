@@ -4,6 +4,7 @@
 #include <base/color.h>
 
 #include <cstdint>
+#include <utility>
 
 /**
  * Represents an image that has been loaded into main memory.
@@ -163,6 +164,27 @@ public:
 	 * @remark The copied image must be freed separately.
 	 */
 	CImageInfo DeepCopy() const;
+};
+
+// CImageInfo 也能借用栈或容器里的像素。只有可交给 Free 的独占缓冲才放入这个类型。
+class COwnedImage
+{
+	CImageInfo m_Image;
+
+public:
+	COwnedImage() = default;
+	explicit COwnedImage(CImageInfo &&Image) noexcept :
+		m_Image(std::move(Image)) {}
+	~COwnedImage() { m_Image.Free(); }
+	COwnedImage(const COwnedImage &) = delete;
+	COwnedImage &operator=(const COwnedImage &) = delete;
+	COwnedImage(COwnedImage &&) noexcept = default;
+	COwnedImage &operator=(COwnedImage &&) noexcept = default;
+
+	CImageInfo &Image() { return m_Image; }
+	const CImageInfo &Image() const { return m_Image; }
+	bool Allocate(size_t Width, size_t Height, CImageInfo::EImageFormat Format);
+	bool AllocateRgba(size_t Width, size_t Height) { return Allocate(Width, Height, CImageInfo::FORMAT_RGBA); }
 };
 
 #endif

@@ -55,27 +55,6 @@ namespace vulkan_swapchain
 	}
 }
 
-namespace vulkan_memory
-{
-	std::optional<uint32_t> FindType(const VkPhysicalDeviceMemoryProperties &Memory, uint32_t TypeBits, VkMemoryPropertyFlags Properties)
-	{
-		// HOST_CACHED 只是偏好。暂存和读回对非一致内存已有 flush/invalidate。
-		const VkMemoryPropertyFlags Required = Properties & ~static_cast<VkMemoryPropertyFlags>(VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
-		std::optional<uint32_t> Fallback;
-		for(uint32_t i = 0; i < Memory.memoryTypeCount; ++i)
-		{
-			const auto Flags = Memory.memoryTypes[i].propertyFlags;
-			if((TypeBits & (uint32_t{1} << i)) == 0 || (Flags & Required) != Required)
-				continue;
-			if((Flags & Properties) == Properties)
-				return i;
-			if(!Fallback)
-				Fallback = i;
-		}
-		return Fallback;
-	}
-}
-
 #endif
 
 #if defined(CONF_BACKEND_VULKAN)
@@ -86,16 +65,24 @@ namespace vulkan_memory
 #include <base/system.h>
 
 #include <engine/client/backend/backend_base.h>
+#include <engine/client/backend/graphics_stream_run.h>
 #include <engine/client/backend/readback_image.h>
-#include <engine/client/backend/render_target_geometry.h>
-#include <engine/client/backend/screenshot_image.h>
+#include <engine/client/backend/target_readback.h>
+#include <engine/client/backend/material_indices.h>
 #include <engine/client/backend/vulkan/backend_vulkan.h>
 #include <engine/client/backend/vulkan/backend_vulkan_qm_ext.h>
+#include <engine/client/backend/vulkan/vulkan_descriptors.h>
 #include <engine/client/backend/vulkan/vulkan_diagnostics.h>
+#include <engine/client/backend/vulkan/vulkan_image_uploads.h>
+#include <engine/client/backend/vulkan/vulkan_multi_draw.h>
+#include <engine/client/backend/vulkan/vulkan_pipeline_cache.h>
+#include <engine/client/backend/vulkan/vulkan_pipeline_library.h>
 #include <engine/client/backend/vulkan/vulkan_recording_batch.h>
 #include <engine/client/backend/vulkan/vulkan_render_workers.h>
 #include <engine/client/backend/vulkan/vulkan_rendering_lifecycle.h>
+#include <engine/gfx/frame_stream.h>
 #include <engine/client/backend/vulkan/vulkan_result.h>
+#include <engine/client/backend/vulkan/vulkan_timestamp_probe.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_threaded.h>
 #include <engine/client/qm_tracy.h>
@@ -119,6 +106,7 @@ namespace vulkan_memory
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
@@ -126,8 +114,10 @@ namespace vulkan_memory
 #include <limits>
 #include <map>
 #include <memory>
+#include <new>
 #include <mutex>
 #include <set>
+#include <span>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -169,15 +159,15 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 	[[nodiscard]] bool IsVerbose()
 	{
-		return g_Config.m_DbgGfx == DEBUG_GFX_MODE_VERBOSE || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL;
+		return m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_VERBOSE || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL;
 	}
 
 	[[nodiscard]] bool FrameProfilingEnabled()
 	{
 #if defined(CONF_PLATFORM_MACOS)
-		return IsVerbose() || g_Config.m_QmMacosGraphicsDiagnostics != 0 || g_Config.m_QmGraphicsTrace != 0;
+		return IsVerbose() || m_FrameDiagnostics.m_MacosDiagnostics || m_FrameDiagnostics.m_GraphicsTrace != 0;
 #else
-		return IsVerbose() || g_Config.m_QmGraphicsTrace != 0;
+		return IsVerbose() || m_FrameDiagnostics.m_GraphicsTrace != 0;
 #endif
 	}
 
@@ -214,10 +204,8 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	 * STRUCT DEFINITIONS
 	 ************************/
 
-	static constexpr size_t STAGING_BUFFER_CACHE_ID = 0;
-	static constexpr size_t STAGING_BUFFER_IMAGE_CACHE_ID = 1;
-	static constexpr size_t VERTEX_BUFFER_CACHE_ID = 2;
-	static constexpr size_t IMAGE_BUFFER_CACHE_ID = 3;
+	static constexpr size_t VERTEX_BUFFER_CACHE_ID = 0;
+	static constexpr size_t IMAGE_BUFFER_CACHE_ID = 1;
 	static constexpr uint32_t FRAME_TIMESTAMP_QUERY_COUNT = 2;
 	static constexpr uint32_t TIMESTAMP_QUERIES_PER_IMAGE = 2 * FRAME_TIMESTAMP_QUERY_COUNT;
 
@@ -226,30 +214,20 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		VkDeviceMemory m_Mem = VK_NULL_HANDLE;
 		VkDeviceSize m_Size = 0;
 		EMemoryBlockUsage m_UsageType;
+		VkMemoryPropertyFlags m_Properties = 0;
 	};
 
-	struct SDeviceDescriptorPools;
+	using SDeviceDescriptorSet = vulkan_descriptors::SSet;
+	using SDeviceDescriptorPools = vulkan_descriptors::SPools;
 
-	struct SDeviceDescriptorSet
+	// 描述符归资源所有，动态偏移只属于这一次绘制。不能把偏移写回并发复用的描述符。
+	struct SDescriptorBinding
 	{
+		static constexpr uint32_t STATIC_OFFSET = std::numeric_limits<uint32_t>::max();
 		VkDescriptorSet m_Descriptor = VK_NULL_HANDLE;
-		SDeviceDescriptorPools *m_pPools = nullptr;
-		size_t m_PoolIndex = std::numeric_limits<size_t>::max();
-	};
+		uint32_t m_Offset = STATIC_OFFSET;
 
-	struct SDeviceDescriptorPool
-	{
-		VkDescriptorPool m_Pool;
-		VkDeviceSize m_Size = 0;
-		VkDeviceSize m_CurSize = 0;
-	};
-
-	struct SDeviceDescriptorPools
-	{
-		std::vector<SDeviceDescriptorPool> m_vPools;
-		VkDeviceSize m_DefaultAllocSize = 0;
-		uint32_t m_DescriptorsPerSet = 1;
-		bool m_IsUniformPool = false;
+		bool operator==(const SDescriptorBinding &) const = default;
 	};
 
 	// some mix of queue and binary tree
@@ -435,18 +413,10 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	template<size_t Id>
 	struct SMemoryBlock
 	{
-		SMemoryHeap::SMemoryHeapQueueElement m_HeapData;
-
-		VkDeviceSize m_UsedSize;
-
-		// optional
-		VkBuffer m_Buffer;
-
-		SDeviceMemoryBlock m_BufferMem;
-		void *m_pMappedBuffer;
-
-		bool m_IsCached;
-		SMemoryHeap *m_pHeap;
+		SMemoryHeap::SMemoryHeapQueueElement m_HeapData{};
+		VkBuffer m_Buffer = VK_NULL_HANDLE;
+		SDeviceMemoryBlock m_BufferMem{};
+		SMemoryHeap *m_pHeap = nullptr;
 	};
 
 	template<size_t Id>
@@ -463,7 +433,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 			SMemoryHeap m_Heap;
 			VkBuffer m_Buffer = VK_NULL_HANDLE;
 			SDeviceMemoryBlock m_BufferMem{};
-			void *m_pMappedBuffer = nullptr;
 		};
 		std::vector<std::unique_ptr<SMemoryCacheHeap>> m_vpMemoryHeaps;
 		std::vector<std::vector<SMemoryBlock<Id>>> m_vvFrameDelayedCachedBufferCleanup;
@@ -484,8 +453,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 		static void ReleaseBackingMemory(VkDevice Device, const SMemoryCacheHeap &Heap)
 		{
-			if(Heap.m_pMappedBuffer != nullptr)
-				vkUnmapMemory(Device, Heap.m_BufferMem.m_Mem);
 			if(Heap.m_Buffer != VK_NULL_HANDLE)
 				vkDestroyBuffer(Device, Heap.m_Buffer, nullptr);
 			vkFreeMemory(Device, Heap.m_BufferMem.m_Mem, nullptr);
@@ -498,17 +465,18 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 			m_vvFrameDelayedCachedBufferCleanup.clear();
 		}
 
+		void ReturnCompletedBlock(SMemoryBlock<Id> &Block)
+		{
+			Block.m_pHeap->Free(Block.m_HeapData);
+			m_CanShrink = true;
+		}
+
 		void Cleanup(size_t ImgIndex)
 		{
 			if(ImgIndex >= m_vvFrameDelayedCachedBufferCleanup.size())
 				return;
 			for(auto &MemBlock : m_vvFrameDelayedCachedBufferCleanup[ImgIndex])
-			{
-				MemBlock.m_UsedSize = 0;
-				MemBlock.m_pHeap->Free(MemBlock.m_HeapData);
-
-				m_CanShrink = true;
-			}
+				ReturnCompletedBlock(MemBlock);
 			m_vvFrameDelayedCachedBufferCleanup[ImgIndex].clear();
 		}
 
@@ -573,17 +541,27 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		VkImage m_ResolveImage = VK_NULL_HANDLE;
 		SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_ResolveImageMem;
 		VkFramebuffer m_Framebuffer = VK_NULL_HANDLE;
-		VkFormat m_Format = VK_FORMAT_UNDEFINED;
+		SQmVulkanTargetFormat m_Attachments;
 		VkImageLayout m_Layout = VK_IMAGE_LAYOUT_UNDEFINED;
 		VkImageLayout m_MSAALayout = VK_IMAGE_LAYOUT_UNDEFINED;
 		uint32_t m_Width = 0;
 		uint32_t m_Height = 0;
-		uint32_t m_SampleCount = 1;
+		int m_RequestedSamples = 1;
+		bool m_RequestedDepth = false;
 		VkImage m_DepthImage = VK_NULL_HANDLE;
 		SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_DepthImageMem;
 		VkImageView m_DepthImageView = VK_NULL_HANDLE;
-		bool m_HasDepth = false;
-		std::array<SDeviceDescriptorSet, 2> m_aVKStandardTexturedDescrSets;
+		// 离屏图像始终使用边缘夹取，所有绘制和滤镜共用这一套描述符。
+		SDeviceDescriptorSet m_TextureSet;
+
+		bool CanDiscardForFilter() const { return !m_Attachments.Multisampled() && !m_Attachments.HasDepth(); }
+
+		bool CanFilterInto(const SRenderTarget &Destination) const
+		{
+			return m_Image != VK_NULL_HANDLE && m_Image != Destination.m_Image && m_Layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
+			       m_TextureSet.m_Descriptor != VK_NULL_HANDLE &&
+			       Destination.m_Framebuffer != VK_NULL_HANDLE;
+		}
 	};
 
 	struct SBufferObject
@@ -606,125 +584,31 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		int m_BufferObjectIndex = -1;
 	};
 
-	struct SFrameBuffers
+	struct SStreamAllocation
 	{
-		VkBuffer m_Buffer;
-		SDeviceMemoryBlock m_BufferMem;
-		size_t m_OffsetInBuffer = 0;
-		size_t m_Size;
-		size_t m_UsedSize;
-		uint8_t *m_pMappedBufferData;
+		CCommandProcessorFragment_Vulkan *m_pOwner = nullptr;
+		VkDevice m_Device = VK_NULL_HANDLE;
+		VkBuffer m_Buffer = VK_NULL_HANDLE;
+		SDeviceMemoryBlock m_BufferMem{};
+		uint8_t *m_pMappedBufferData = nullptr;
+		std::array<SDeviceDescriptorSet, 2> m_aUniformSets{};
 
-		SFrameBuffers(VkBuffer Buffer, SDeviceMemoryBlock BufferMem, size_t OffsetInBuffer, size_t Size, size_t UsedSize, uint8_t *pMappedBufferData) :
-			m_Buffer(Buffer), m_BufferMem(BufferMem), m_OffsetInBuffer(OffsetInBuffer), m_Size(Size), m_UsedSize(UsedSize), m_pMappedBufferData(pMappedBufferData)
+		SStreamAllocation() = default;
+		SStreamAllocation(const SStreamAllocation &) = delete;
+		SStreamAllocation &operator=(const SStreamAllocation &) = delete;
+
+		~SStreamAllocation()
 		{
+			if(!m_pOwner || m_Device == VK_NULL_HANDLE || m_Device != m_pOwner->m_VKDevice)
+				return;
+			for(auto &Set : m_aUniformSets)
+				m_pOwner->FreeDescriptorSetFromPool(Set);
+			if(m_pMappedBufferData)
+				vkUnmapMemory(m_pOwner->m_VKDevice, m_BufferMem.m_Mem);
+			m_pOwner->CleanBufferPair(m_pOwner->m_CurImageIndex, m_Buffer, m_BufferMem);
 		}
 	};
-
-	struct SFrameUniformBuffers : public SFrameBuffers
-	{
-		std::array<SDeviceDescriptorSet, 2> m_aUniformSets;
-
-		SFrameUniformBuffers(VkBuffer Buffer, SDeviceMemoryBlock BufferMem, size_t OffsetInBuffer, size_t Size, size_t UsedSize, uint8_t *pMappedBufferData) :
-			SFrameBuffers(Buffer, BufferMem, OffsetInBuffer, Size, UsedSize, pMappedBufferData) {}
-	};
-
-	template<typename TName>
-	struct SStreamMemory
-	{
-		typedef std::vector<std::vector<TName>> TBufferObjectsOfFrame;
-		typedef std::vector<std::vector<VkMappedMemoryRange>> TMemoryMapRangesOfFrame;
-		typedef std::vector<size_t> TStreamUseCount;
-		TBufferObjectsOfFrame m_vvBufferObjectsOfFrame;
-		TMemoryMapRangesOfFrame m_vvBufferObjectsOfFrameRangeData;
-		TStreamUseCount m_vCurrentUsedCount;
-
-		std::vector<TName> &GetBuffers(size_t FrameImageIndex)
-		{
-			return m_vvBufferObjectsOfFrame[FrameImageIndex];
-		}
-
-		std::vector<VkMappedMemoryRange> &GetRanges(size_t FrameImageIndex)
-		{
-			return m_vvBufferObjectsOfFrameRangeData[FrameImageIndex];
-		}
-
-		size_t GetUsedCount(size_t FrameImageIndex)
-		{
-			return m_vCurrentUsedCount[FrameImageIndex];
-		}
-
-		void IncreaseUsedCount(size_t FrameImageIndex)
-		{
-			++m_vCurrentUsedCount[FrameImageIndex];
-		}
-
-		[[nodiscard]] bool IsUsed(size_t FrameImageIndex)
-		{
-			return GetUsedCount(FrameImageIndex) > 0;
-		}
-
-		void ResetFrame(size_t FrameImageIndex)
-		{
-			m_vCurrentUsedCount[FrameImageIndex] = 0;
-		}
-
-		void Init(size_t FrameImageCount)
-		{
-			m_vvBufferObjectsOfFrame.resize(FrameImageCount);
-			m_vvBufferObjectsOfFrameRangeData.resize(FrameImageCount);
-			m_vCurrentUsedCount.resize(FrameImageCount);
-		}
-
-		typedef std::function<void(size_t, TName &)> TDestroyBufferFunc;
-
-		void Destroy(TDestroyBufferFunc &&DestroyBuffer)
-		{
-			size_t ImageIndex = 0;
-			for(auto &vBuffersOfFrame : m_vvBufferObjectsOfFrame)
-			{
-				for(auto &BufferOfFrame : vBuffersOfFrame)
-				{
-					VkDeviceMemory BufferMem = BufferOfFrame.m_BufferMem.m_Mem;
-					DestroyBuffer(ImageIndex, BufferOfFrame);
-
-					// delete similar buffers
-					for(auto &BufferOfFrameDel : vBuffersOfFrame)
-					{
-						if(BufferOfFrameDel.m_BufferMem.m_Mem == BufferMem)
-						{
-							BufferOfFrameDel.m_Buffer = VK_NULL_HANDLE;
-							BufferOfFrameDel.m_BufferMem.m_Mem = VK_NULL_HANDLE;
-						}
-					}
-				}
-				++ImageIndex;
-			}
-			m_vvBufferObjectsOfFrame.clear();
-			m_vvBufferObjectsOfFrameRangeData.clear();
-			m_vCurrentUsedCount.clear();
-		}
-	};
-
-	struct SShaderModule
-	{
-		VkShaderModule m_VertShaderModule = VK_NULL_HANDLE;
-		VkShaderModule m_FragShaderModule = VK_NULL_HANDLE;
-
-		VkDevice m_VKDevice = VK_NULL_HANDLE;
-
-		~SShaderModule()
-		{
-			if(m_VKDevice != VK_NULL_HANDLE)
-			{
-				if(m_VertShaderModule != VK_NULL_HANDLE)
-					vkDestroyShaderModule(m_VKDevice, m_VertShaderModule, nullptr);
-
-				if(m_FragShaderModule != VK_NULL_HANDLE)
-					vkDestroyShaderModule(m_VKDevice, m_FragShaderModule, nullptr);
-			}
-		}
-	};
+	using TFrameStream = graphics_memory::CFrameStream<SStreamAllocation>;
 
 	enum EVulkanBackendAddressModes
 	{
@@ -762,34 +646,9 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	struct SPipelineContainer
 	{
 		// 3 blend modes - 2 viewport & scissor modes - 2 texture modes
-		std::array<std::array<std::array<VkPipelineLayout, VULKAN_BACKEND_TEXTURE_MODE_COUNT>, VULKAN_BACKEND_CLIP_MODE_COUNT>, VULKAN_BACKEND_BLEND_MODE_COUNT> m_aaaPipelineLayouts;
-		std::array<std::array<std::array<VkPipeline, VULKAN_BACKEND_TEXTURE_MODE_COUNT>, VULKAN_BACKEND_CLIP_MODE_COUNT>, VULKAN_BACKEND_BLEND_MODE_COUNT> m_aaaPipelines;
+		std::array<std::array<std::array<VkPipelineLayout, VULKAN_BACKEND_TEXTURE_MODE_COUNT>, VULKAN_BACKEND_CLIP_MODE_COUNT>, VULKAN_BACKEND_BLEND_MODE_COUNT> m_aaaPipelineLayouts{};
+		std::array<std::array<std::array<VkPipeline, VULKAN_BACKEND_TEXTURE_MODE_COUNT>, VULKAN_BACKEND_CLIP_MODE_COUNT>, VULKAN_BACKEND_BLEND_MODE_COUNT> m_aaaPipelines{};
 		decltype(m_aaaPipelines) m_aaaRenderTargetPipelines{};
-		bool m_RenderTargetOnly = false;
-
-		SPipelineContainer()
-		{
-			for(auto &aaPipeLayouts : m_aaaPipelineLayouts)
-			{
-				for(auto &aPipeLayouts : aaPipeLayouts)
-				{
-					for(auto &PipeLayout : aPipeLayouts)
-					{
-						PipeLayout = VK_NULL_HANDLE;
-					}
-				}
-			}
-			for(auto &aaPipe : m_aaaPipelines)
-			{
-				for(auto &aPipe : aaPipe)
-				{
-					for(auto &Pipe : aPipe)
-					{
-						Pipe = VK_NULL_HANDLE;
-					}
-				}
-			}
-		}
 
 		void Destroy(VkDevice &Device)
 		{
@@ -801,19 +660,8 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 							vkDestroyPipeline(Device, Pipeline, nullptr);
 						Pipeline = VK_NULL_HANDLE;
 					}
-			m_RenderTargetOnly = false;
-			for(auto &aaPipeLayouts : m_aaaPipelineLayouts)
-			{
-				for(auto &aPipeLayouts : aaPipeLayouts)
-				{
-					for(auto &PipeLayout : aPipeLayouts)
-					{
-						if(PipeLayout != VK_NULL_HANDLE)
-							vkDestroyPipelineLayout(Device, PipeLayout, nullptr);
-						PipeLayout = VK_NULL_HANDLE;
-					}
-				}
-			}
+			// 布局由设备统一拥有，管线只借用。
+			m_aaaPipelineLayouts = {};
 			for(auto &aaPipe : m_aaaPipelines)
 			{
 				for(auto &aPipe : aaPipe)
@@ -840,14 +688,33 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		float m_Dither;
 	};
 
-	// 统一补零并推送 gPos + 抖动开关，避免各个调用点漏写新增成员或越界读取旧数组。
-	static void PushGPosConstants(VkCommandBuffer CommandBuffer, VkPipelineLayout PipeLayout, VkShaderStageFlags Stages, const float *pPos, float Dither)
+	void PushDrawBytes(size_t Thread, VkCommandBuffer CommandBuffer, VkPipelineLayout Layout, VkShaderStageFlags Stages, uint32_t Offset, uint32_t Size, const void *pData)
+	{
+		if(m_vDrawCommandStates[Thread].m_Push.Update(Layout, Stages, Offset, Size, pData))
+			vkCmdPushConstants(CommandBuffer, Layout, Stages, Offset, Size, pData);
+	}
+
+	template<uint32_t Offset = 0, typename T>
+	void PushDrawConstants(size_t Thread, VkCommandBuffer CommandBuffer, VkPipelineLayout Layout, VkShaderStageFlags Stages, const T &Data)
+	{
+		static_assert(Offset % 4 == 0 && sizeof(T) % 4 == 0 && Offset + sizeof(T) <= 128);
+		PushDrawBytes(Thread, CommandBuffer, Layout, Stages, Offset, sizeof(T), &Data);
+	}
+
+	void PushGPosConstants(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkPipelineLayout PipeLayout, VkShaderStageFlags Stages, const float *pPos, float Dither)
 	{
 		SUniformGPos Push{};
 		mem_copy(Push.m_aPos, pPos, sizeof(Push.m_aPos));
 		Push.m_Dither = Dither;
-		vkCmdPushConstants(CommandBuffer, PipeLayout, Stages, 0, sizeof(Push), &Push);
+		PushDrawConstants(RenderThreadIndex, CommandBuffer, PipeLayout, Stages, Push);
 	}
+
+	struct SUniformSdfRect
+	{
+		std::array<float, 8> m_aPos;
+		vec4 m_Bounds;
+	};
+	static_assert(offsetof(SUniformSdfRect, m_Bounds) == 32 && sizeof(SUniformSdfRect) == 48);
 
 	struct SUniformGaussianBlur
 	{
@@ -871,7 +738,9 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	{
 		ColorRGBA m_TextColor;
 		ColorRGBA m_TextOutlineColor;
+		uint32_t m_DiscardTransparent;
 	};
+	static_assert(sizeof(SUniformTextGFragmentConstants) == 36);
 
 	struct SUniformTextFragment
 	{
@@ -941,6 +810,14 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 	typedef ColorRGBA SUniformSpriteMultiPushGVertColor;
 
+	using SSpriteBatch = CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple;
+	using SColoredSprite = SSpriteBatch::SColoredSprite;
+	static constexpr uint32_t MAX_PUSHED_COLORED_SPRITES = 2;
+	static constexpr uint32_t COLORED_PUSH_SIZE = sizeof(SUniformSpriteMultiPushGPosBase) + MAX_PUSHED_COLORED_SPRITES * sizeof(SColoredSprite);
+	static_assert(sizeof(SColoredSprite) == 32 && offsetof(SColoredSprite, m_Color) == 16);
+	static_assert(sizeof(SUniformSpriteMultiPushGPosBase) == 48 && COLORED_PUSH_SIZE <= 128);
+	static_assert(SSpriteBatch::MAX_COLORED_SPRITES * sizeof(SColoredSprite) == 512 * sizeof(IGraphics::SRenderSpriteInfo));
+
 	struct SUniformQuadGPosBase
 	{
 		float m_aPos[4 * 2];
@@ -979,11 +856,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		SUPPORTED_SAMPLER_TYPE_COUNT,
 	};
 
-	struct SShaderFileCache
-	{
-		std::vector<uint8_t> m_vBinary;
-	};
-
 	struct SSwapImgViewportExtent
 	{
 		VkExtent2D m_SwapImageViewport;
@@ -1018,17 +890,15 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	 * MEMBER VARIABLES
 	 ************************/
 
-	std::unordered_map<std::string, SShaderFileCache> m_ShaderFiles;
+	CQmVulkanPipelineLibrary m_PipelineLibrary;
 
-	SMemoryBlockCache<STAGING_BUFFER_CACHE_ID> m_StagingBufferCache;
-	SMemoryBlockCache<STAGING_BUFFER_IMAGE_CACHE_ID> m_StagingBufferCacheImage;
 	SMemoryBlockCache<VERTEX_BUFFER_CACHE_ID> m_VertexBufferCache;
 	std::map<uint32_t, SMemoryBlockCache<IMAGE_BUFFER_CACHE_ID>> m_ImageBufferCaches;
 
-	std::vector<VkMappedMemoryRange> m_vNonFlushedStagingBufferRange;
 
 	std::vector<CTexture> m_vTextures;
 	std::vector<SRenderTarget> m_vRenderTargets;
+	CQmVulkanRenderTargetRetirement<SRenderTarget, 32> m_RetiredRenderTargets;
 
 	std::atomic<uint64_t> *m_pTextureMemoryUsage;
 	std::atomic<uint64_t> *m_pBufferMemoryUsage;
@@ -1052,6 +922,7 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	bool m_SwapchainCreated = false;
 	bool m_VulkanInitializationComplete = false;
 	bool m_RenderingPaused = false;
+	CRenderTargetWriteState *m_pRenderTargetWrites = nullptr;
 	bool m_RetryAcquireNextFrame = false;
 	bool m_FramePrepared = false;
 	bool m_HasDynamicViewport = false;
@@ -1064,14 +935,28 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	bool m_OptimalSwapChainImageBlitting = false;
 	bool m_OptimalSwapChainImageLinearBlitting = false;
 	bool m_OptimalRGBAImageBlitting = false;
+	bool m_MaskTextures = false;
 	bool m_LinearRGBAImageBlitting = false;
 
+	// 固定缓冲前缀供流式面片和小容器共用，尾部只放材质索引。
+	struct SInitialIndices
+	{
+		std::array<uint32_t, (size_t)CCommandBuffer::MAX_VERTICES / 4 * 6> m_aQuads;
+		SDeviceMaterialIndices m_Material;
+	};
 	VkBuffer m_IndexBuffer = VK_NULL_HANDLE;
 	SDeviceMemoryBlock m_IndexBufferMemory;
 
 	VkBuffer m_RenderIndexBuffer = VK_NULL_HANDLE;
 	SDeviceMemoryBlock m_RenderIndexBufferMemory;
-	size_t m_CurRenderIndexPrimitiveCount;
+	uint32_t m_RenderIndexCount = 0;
+	CVulkanMultiDraw m_MultiDraw;
+
+	// 扩容前只借用固定缓冲。两个拥有者从不保存同一份设备资源。
+	VkBuffer RenderIndexBuffer() const
+	{
+		return m_RenderIndexBuffer != VK_NULL_HANDLE ? m_RenderIndexBuffer : m_IndexBuffer;
+	}
 
 	VkDeviceSize m_NonCoherentMemAlignment;
 	VkDeviceSize m_OptimalImageCopyMemAlignment;
@@ -1080,42 +965,50 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	bool m_SamplerAnisotropyEnabled = false;
 	VkSampleCountFlags m_MaxMultiSample;
 
-	uint32_t m_MinUniformAlign;
+	uint32_t m_MinUniformAlign = 1;
 
-	std::vector<uint8_t> m_vReadPixelHelper;
-	std::vector<uint8_t> m_vScreenshotHelper;
+	struct SReadbackBuffer
+	{
+		VkBuffer m_Buffer = VK_NULL_HANDLE;
+		SDeviceMemoryBlock m_Memory{};
+		const uint8_t *m_pMapped = nullptr;
+		size_t m_Capacity = 0;
+	};
+	CGraphicsTargetReadbacks<SReadbackBuffer> m_TargetReadbacks;
 
-	SDeviceMemoryBlock m_GetPresentedImgDataHelperMem;
-	VkCommandBuffer m_ReadbackCommandBuffer = VK_NULL_HANDLE;
-	VkImage m_GetPresentedImgDataHelperImage = VK_NULL_HANDLE;
-	uint8_t *m_pGetPresentedImgDataHelperMappedMemory = nullptr;
-	VkDeviceSize m_GetPresentedImgDataHelperMappedLayoutOffset = 0;
-	VkDeviceSize m_GetPresentedImgDataHelperMappedLayoutPitch = 0;
-	VkDeviceSize m_GetPresentedImgDataHelperMappedLayoutSize = 0;
-	uint32_t m_GetPresentedImgDataHelperWidth = 0;
-	uint32_t m_GetPresentedImgDataHelperHeight = 0;
-	VkFence m_GetPresentedImgDataHelperFence = VK_NULL_HANDLE;
-	VkImage m_PresentedSnapshotImage = VK_NULL_HANDLE;
-	SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_PresentedSnapshotMemory;
-	VkExtent2D m_PresentedSnapshotExtent{};
-	VkFormat m_PresentedSnapshotFormat = VK_FORMAT_UNDEFINED;
-	bool m_PresentedSnapshotInitialized = false;
-	bool m_PresentedSnapshotValid = false;
-	bool m_PresentedSnapshotRequested = false;
+	// 每个交换链槽最多一份窗口读回。准星取色、吸管、截图和录像共用同一次提交的像素。
+	struct SWindowTransfer : SReadbackBuffer
+	{
+		SQmVulkanWindowCopy m_Copy;
+		CFramePixelRequest m_Request;
+		bool m_Bgra = false;
+		bool m_Ready = false;
+		uint64_t m_LastFullFrame = 0;
+
+		const uint8_t *Pixel(ivec2 Position) const
+		{
+			const auto Offset = m_Copy.PixelOffset(Position);
+			return m_Ready && Offset ? m_pMapped + *Offset : nullptr;
+		}
+
+		void ReadColor(ivec2 Position, ColorRGBA &Color) const
+		{
+			if(const uint8_t *p = Pixel(Position))
+				Color = ColorRGBA(p[m_Bgra ? 2 : 0] / 255.0f, p[1] / 255.0f, p[m_Bgra ? 0 : 2] / 255.0f, 1.0f);
+		}
+	};
+	std::optional<size_t> m_PresentedSlot;
 
 	std::array<VkSampler, SUPPORTED_SAMPLER_TYPE_COUNT> m_aSamplers{};
 
-	class IStorage *m_pStorage;
+	class IStorage *m_pStorage = nullptr;
+	CQmVulkanPipelineCache m_PipelineCache;
 
 	struct SDelayedBufferCleanupItem
 	{
 		VkBuffer m_Buffer;
 		SDeviceMemoryBlock m_Mem;
-		void *m_pMappedData = nullptr;
 	};
-
-	std::vector<std::vector<SDelayedBufferCleanupItem>> m_vvFrameDelayedBufferCleanup;
-	std::vector<std::vector<CTexture>> m_vvFrameDelayedTextureCleanup;
 
 	struct SFrameProfileStats
 	{
@@ -1250,24 +1143,29 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		}
 	};
 
-	struct SDrawCommandState
+	// 各线程只写自己当前命令缓冲的状态，避免相邻线程频繁改写同一缓存行。
+	struct alignas(64) SDrawCommandState
 	{
+		VkPipeline m_Pipeline = VK_NULL_HANDLE;
 		VkBuffer m_VertexBuffer = VK_NULL_HANDLE;
 		VkDeviceSize m_VertexBufferOffset = std::numeric_limits<VkDeviceSize>::max();
 		VkBuffer m_IndexBuffer = VK_NULL_HANDLE;
 		VkDeviceSize m_IndexBufferOffset = std::numeric_limits<VkDeviceSize>::max();
 		VkIndexType m_IndexBufferType = VK_INDEX_TYPE_MAX_ENUM;
-		std::array<VkDescriptorSet, 2> m_aDescriptorSets = {VK_NULL_HANDLE, VK_NULL_HANDLE};
-		std::array<VkPipelineLayout, 2> m_aDescriptorPipelineLayouts = {VK_NULL_HANDLE, VK_NULL_HANDLE};
+		std::array<VkDescriptorSet, 1 + CCommandBuffer::SCommand_RenderQuadContainerEx::MAX_TEXTURES> m_aDescriptorSets{};
+		uint32_t m_SetCount = 0;
+		uint32_t m_DynamicOffset = SDescriptorBinding::STATIC_OFFSET;
+		VkPipelineLayout m_DescriptorLayout = VK_NULL_HANDLE;
+		CQmVulkanPushState m_Push;
 		bool m_HasDynamicViewportScissor = false;
 		VkViewport m_Viewport = {};
 		VkRect2D m_Scissor = {};
 	};
 
+	CCommandBuffer::SFrameDiagnostics m_FrameDiagnostics;
 	SFrameProfileStats m_FrameProfileStats;
 	std::vector<SFrameProfileStats> m_vThreadFrameProfileStats;
 	std::vector<SDrawCommandState> m_vDrawCommandStates;
-	std::vector<VkMappedMemoryRange> m_vFrameProfileMergedFlushRanges;
 	std::chrono::nanoseconds m_FrameProfileStartTime = 0ns;
 	uint64_t m_LastFrameProfileLogFrame = 0;
 	VkQueryPool m_FrameTimestampQueryPool = VK_NULL_HANDLE;
@@ -1279,14 +1177,8 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	tracy::VkCtxScope *m_pTracyGpuRtScope = nullptr;
 	tracy::VkCtxScope *m_pTracyGpuMemScope = nullptr;
 #endif
-	std::vector<bool> m_vFrameTimestampQueriesPending;
-	struct SMemoryTimestampQuery
-	{
-		bool m_Recording = false;
-		bool m_Pending = false;
-		uint64_t m_Frame = 0;
-	};
-	std::vector<SMemoryTimestampQuery> m_vMemoryTimestampQueries;
+	CVulkanTimestampProbe m_TimestampProbe;
+	std::vector<CVulkanTimestampProbe::SImageQueries> m_vTimestampQueries;
 	float m_FrameTimestampPeriod = 0.0f;
 	uint32_t m_FrameTimestampValidBits = 0;
 	bool m_FrameTimestampQueriesSupported = false;
@@ -1310,34 +1202,57 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 private:
 	std::vector<VkImageView> m_vSwapChainImageViewList;
-	std::vector<SSwapChainMultiSampleImage> m_vSwapChainMultiSamplingImages;
+	// 所有窗口帧只在同一图形队列录制颜色输出。按交换链图像保留单采样结果，
+	// 同一逻辑帧内的中间 LOAD 共用一张多采样工作图，不交给呈现或读回。
+	SSwapChainMultiSampleImage m_SwapChainMultiSampleImage{};
 	std::vector<VkFramebuffer> m_vFramebufferList;
-	std::vector<VkCommandBuffer> m_vMainDrawCommandBuffers;
-	// 每段交换链绘制独占 secondary；同一主缓冲引用过的段不能提前 reset。
-	std::vector<std::vector<VkCommandBuffer>> m_vvSwapDrawCommandBuffers;
-	std::vector<size_t> m_vSwapDrawCommandBufferCursor;
-	VkCommandBuffer m_SwapDrawCommandBuffer = VK_NULL_HANDLE;
+	// 交换链图像的提交栅栏同时保护主命令、上传、分段 secondary 和延迟销毁对象。
+	// 上传在前，绘制在后，可以直接把整个数组或仅绘制部分交给图形队列。
+	struct SFrameResources
+	{
+		std::array<VkCommandBuffer, 2> m_aPrimary{};
+		std::vector<CQmVulkanRecordingLane> m_vLanes;
+		bool HasPendingDraws() const
+		{
+			return std::any_of(m_vLanes.begin(), m_vLanes.end(), [](const auto &Lane) { return Lane.Pending() != VK_NULL_HANDLE; });
+		}
+		bool m_RecordingUpload = false;
+		vulkan_memory::CBufferUploads m_BufferUploads;
+		vulkan_memory::CImageUploads m_ImageUploads;
+
+		VkSemaphore m_PresentReady = VK_NULL_HANDLE;
+		VkSemaphore m_BusyAcquire = VK_NULL_HANDLE;
+		VkFence m_SubmitFence = VK_NULL_HANDLE;
+		SWindowTransfer m_WindowTransfer;
+		uint64_t m_Submission = 0;
+		uint64_t m_InFlightFrame = 0;
+
+		std::vector<SDelayedBufferCleanupItem> m_vDelayedBuffers;
+		std::vector<CTexture> m_vDelayedTextures;
+
+		VkCommandBuffer &Upload() { return m_aPrimary[0]; }
+		VkCommandBuffer &Draw() { return m_aPrimary[1]; }
+	};
+	CQmVulkanQueueProgress m_GraphicsProgress;
+	graphics_memory::CFrameOverlap m_FrameOverlap;
+	// 窗口暂停时沿用当前槽位，最多保留一批传输，恢复前必须归还。
+	enum class EPausedUpload
+	{
+		IDLE,
+		CHANGED,
+		SUBMITTED,
+	};
+	EPausedUpload m_PausedUpload = EPausedUpload::IDLE;
+	std::vector<SFrameResources> m_vFrames;
+	SFrameResources &CurrentFrame() { return m_vFrames[m_CurImageIndex]; }
+	std::vector<VkCommandBuffer> m_vHelperThreadDrawCommandBuffers;
+	VkSemaphore m_AcquireImageSemaphore = VK_NULL_HANDLE;
 	CQmVulkanSwapPassPlan m_SwapPassPlan;
 	VkClearValue m_SwapPassClearColor{};
-
-	std::vector<std::vector<VkCommandBuffer>> m_vvThreadDrawCommandBuffers;
-	std::vector<VkCommandBuffer> m_vHelperThreadDrawCommandBuffers;
-	std::vector<std::vector<bool>> m_vvUsedThreadDrawCommandBuffer;
-
-	std::vector<VkCommandBuffer> m_vMemoryCommandBuffers;
-	std::vector<bool> m_vUsedMemoryCommandBuffer;
-	std::vector<VkFence> m_vMemoryCommandBufferFences;
-
-	std::vector<VkSemaphore> m_vQueueSubmitSemaphores;
-	std::vector<VkSemaphore> m_vBusyAcquireImageSemaphores;
-	VkSemaphore m_AcquireImageSemaphore = VK_NULL_HANDLE;
-
-	std::vector<VkFence> m_vQueueSubmitFences;
 
 	uint64_t m_CurFrame = 0;
 	uint64_t m_ProfileClientFrame = 0;
 	qm_smoothness::SPresent *m_pProbe = nullptr;
-	std::vector<uint64_t> m_vImageLastFrameCheck;
 	bool m_CaptureBackbufferProbeDone = false;
 
 	std::vector<SBufferObjectFrame> m_vBufferObjects;
@@ -1377,15 +1292,34 @@ private:
 	VkDescriptorSetLayout m_QuadUniformDescriptorSetLayout = VK_NULL_HANDLE;
 
 	SPipelineContainer m_StandardPipeline;
+	SPipelineContainer m_SolidPipeline;
+	SPipelineContainer m_SolidLinePipeline;
+	bool m_SolidStream = false;
 	SPipelineContainer m_StandardLinePipeline;
 	SPipelineContainer m_Standard3DPipeline;
 	SPipelineContainer m_TextPipeline;
+	SPipelineContainer m_TextOutlinePipeline;
+	bool m_TextOutlinesEnabled = false;
+	SPipelineContainer m_TextStreamPipeline;
+	SPipelineContainer m_TextGridPipeline;
+	bool m_TextGridEnabled = false;
 	SPipelineContainer m_TilePipeline;
 	SPipelineContainer m_TileBorderPipeline;
 	SPipelineContainer m_PrimExPipeline;
 	SPipelineContainer m_PrimExRotationlessPipeline;
+	bool m_TexturedDynamicRotation = false;
 	SPipelineContainer m_SpriteMultiPipeline;
 	SPipelineContainer m_SpriteMultiPushPipeline;
+	SPipelineContainer m_SpriteMultiColoredPipeline;
+	SPipelineContainer m_SpriteMultiColoredPushPipeline;
+	SPipelineContainer m_SpriteLayersPipeline;
+	SPipelineContainer m_MaterialGridPipeline;
+	static constexpr unsigned MATERIAL_GRID_VECTORS = CGraphicsStreamRun::SPRITE_VECTORS;
+	bool m_MaterialGridEnabled = false;
+	using TSpriteCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	using TSpriteSets = std::array<VkDescriptorSet, 1 + TSpriteCommand::MAX_TEXTURES>;
+	unsigned m_SpriteTextureSlots = 0;
+	TSpriteSets m_MainSpriteSets{};
 	SPipelineContainer m_QuadPipeline;
 	SPipelineContainer m_QuadGroupedPipeline;
 
@@ -1401,7 +1335,7 @@ private:
 	SPipelineContainer m_ProceduralEntityBatchPipeline;
 	bool m_ProceduralEntityBatchPipelineValid = false;
 	bool m_ProceduralEntityBatchPipelineRequired = false;
-	SPipelineContainer m_GaussianBlurPipeline;
+	std::array<SPipelineContainer, 4> m_aGaussianBlurPipelines;
 	bool m_GaussianBlurPipelineValid = false;
 	struct SMesh3DVk
 	{
@@ -1435,7 +1369,7 @@ private:
 	bool m_Render3DPipelinesValid = false;
 	bool m_In3DPass = false;
 	SUniformRender3DView m_Active3DViewUniform{};
-	SDeviceDescriptorSet m_Active3DViewDescriptorSet{};
+	SDescriptorBinding m_Active3DViewDescriptorSet{};
 	CCommandBuffer::SState m_Active3DState{};
 	float m_Active3DPressScale = 1.0f;
 	int m_Active3DAtlasTexture = -1;
@@ -1458,15 +1392,14 @@ private:
 	void SyncProceduralRingCapability();
 	void SyncProceduralEntityBatchCapability();
 
-	std::vector<VkPipeline> m_vLastPipeline;
-
-	std::vector<VkCommandPool> m_vCommandPools;
+	VkCommandPool m_PrimaryPool = VK_NULL_HANDLE;
 
 	VkRenderPass m_VKRenderPass = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderPassLoad = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderPassDiscard = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderPassLoadDiscard = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderTargetRenderPass = VK_NULL_HANDLE;
+	VkRenderPass m_VKFilterOverwritePass = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderTargetMsaaRenderPass = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderTargetDepthRenderPass = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderTargetDepthMsaaRenderPass = VK_NULL_HANDLE;
@@ -1489,17 +1422,16 @@ private:
 	PFN_vkQueuePresentKHR m_pfnQueuePresentKHR = nullptr;
 
 	bool m_SwapRenderPassActive = false;
-	bool m_RenderTargetActive = false;
+	SQmVulkanTargetPass m_TargetPass;
 	bool m_AcquireSemaphoreConsumed = false;
-	int m_ActiveRenderTargetId = -1;
 	// 渲染目标渲染通道进行中收到的销毁请求，延迟到 Cmd_RenderTarget_End 后统一处理（目标 id + 当时的 image 句柄，防止重建复用后误销毁）
 	std::vector<std::pair<size_t, VkImage>> m_vPendingRenderTargetDestroy;
 	bool m_SavedHasDynamicViewport = false;
 	VkOffset2D m_SavedDynamicViewportOffset{};
 	VkExtent2D m_SavedDynamicViewportSize{};
 
-	std::vector<SStreamMemory<SFrameBuffers>> m_vStreamedVertexBuffers;
-	std::vector<SStreamMemory<SFrameUniformBuffers>> m_vStreamedUniformBuffers;
+	std::vector<TFrameStream> m_vFrameStreams;
+	std::vector<VkMappedMemoryRange> m_vStreamWrites;
 
 	uint32_t m_CurImageIndex = 0;
 
@@ -1512,45 +1444,48 @@ private:
 
 	struct SRenderCommandExecuteBuffer
 	{
-		CCommandBuffer::ECommandBufferCMD m_Command;
-		const CCommandBuffer::SCommand *m_pRawCommand;
-		uint32_t m_ThreadIndex;
-
-		// must be calculated when the buffer gets filled
-		size_t m_EstimatedRenderCallCount = 0;
-
-		// useful data
 		VkBuffer m_Buffer = VK_NULL_HANDLE;
 		size_t m_BufferOff = 0;
-		std::array<SDeviceDescriptorSet, 2> m_aDescriptors;
-
+		VkDescriptorSet m_TextureDescriptor = VK_NULL_HANDLE;
 		VkBuffer m_IndexBuffer = VK_NULL_HANDLE;
-		bool m_ClearColorInRenderThread = false;
+		size_t m_EstimatedRenderCallCount = 0;
+		uint32_t m_ThreadIndex = 0;
 		bool m_SkipRender = false;
-
 		bool m_HasDynamicState = false;
-		VkViewport m_Viewport;
-		VkRect2D m_Scissor;
+		uint32_t m_SpriteSetIndex = 0;
+		uint32_t m_TileIndexCount = 0;
+		VkViewport m_Viewport{};
+		VkRect2D m_Scissor{};
 	};
 
-	typedef std::vector<SRenderCommandExecuteBuffer> TCommandList;
-	typedef std::vector<TCommandList> TThreadCommandList;
-
-	TThreadCommandList m_vvThreadCommandLists;
-	std::vector<bool> m_vThreadHelperHadCommands;
-
-	typedef std::function<bool(const CCommandBuffer::SCommand *, SRenderCommandExecuteBuffer &)> TCommandBufferCommandCallback;
-	typedef std::function<void(SRenderCommandExecuteBuffer &, const CCommandBuffer::SCommand *)> TCommandBufferFillExecuteBufferFunc;
-
-	struct SCommandCallback
+	// 主线程直接调用具体命令。只有交给录制线程的绘制才保留借用和录制入口。
+	struct SQueuedDraw : SRenderCommandExecuteBuffer
 	{
-		bool m_IsRenderCommand;
-		TCommandBufferFillExecuteBufferFunc m_FillExecuteBuffer;
-		TCommandBufferCommandCallback m_CommandCB;
-		// command should be considered handled after it executed
-		bool m_CMDIsHandled = true;
+		const CCommandBuffer::SCommand *m_pCommand;
+		bool (*m_pRecord)(CCommandProcessorFragment_Vulkan &, SQueuedDraw &);
 	};
-	std::array<SCommandCallback, static_cast<int>(CCommandBuffer::CMD_COUNT) - static_cast<int>(CCommandBuffer::CMD_FIRST)> m_aCommandCallbacks;
+
+	struct SVertexRun
+	{
+		CGraphicsStreamRun m_Source;
+		const CCommandBuffer::SCommand *m_pEnd = nullptr;
+		SDescriptorBinding m_InstanceUniform;
+		VkBuffer m_Buffer = VK_NULL_HANDLE;
+		size_t m_Offset = 0;
+	};
+	CGraphicsStreamRun m_VertexSource;
+	SVertexRun m_MainVertices;
+
+	struct alignas(64) SWorkerBatch
+	{
+		SVertexRun m_Vertices;
+		std::vector<SQueuedDraw> m_vDraws;
+		std::vector<TSpriteSets> m_vSpriteSets;
+		bool m_Started = false;
+	};
+
+	std::vector<SWorkerBatch> m_vWorkerBatches;
+	size_t m_UsedWorkerCount = 0;
 
 protected:
 	/************************
@@ -1588,7 +1523,7 @@ protected:
 				if(FirstError)
 				{
 					char aContext[192];
-					str_format(aContext, sizeof(aContext), "Vulkan frame context: image=%u/%u recording_threads=%zu", m_CurImageIndex, m_SwapChainImageCount, m_ThreadCount);
+					str_format(aContext, sizeof(aContext), "Vulkan frame context: image=%u/%u recording_lanes=%zu", m_CurImageIndex, m_SwapChainImageCount, m_ThreadCount);
 					m_Error.m_vErrors.emplace_back(SGfxErrorContainer::SError{false, aContext});
 				}
 			}
@@ -1713,6 +1648,11 @@ protected:
 		return false;
 	}
 
+	bool HasSwapChainResources() const
+	{
+		return m_SwapchainCreated || !m_vOffscreenMemory.empty() || m_VKSwapChain != VK_NULL_HANDLE || m_VKRenderPass != VK_NULL_HANDLE;
+	}
+
 	void CleanupVulkanResources()
 	{
 		if(m_VKDevice == VK_NULL_HANDLE)
@@ -1720,26 +1660,21 @@ protected:
 
 		DestroyIndexBuffer(m_IndexBuffer, m_IndexBufferMemory);
 		DestroyIndexBuffer(m_RenderIndexBuffer, m_RenderIndexBufferMemory);
+		m_RenderIndexCount = 0;
 		if(m_VulkanInitializationComplete)
 			CleanupVulkan<true>();
 		else
 		{
 			DestroySyncObjects();
 			DestroyFrameTimestampQueries();
-			if(m_VKSwapChain != VK_NULL_HANDLE)
+			if(HasSwapChainResources())
 				CleanupVulkanSwapChain(true, true);
+			m_TargetReadbacks.Reset([this](auto &Buffer) { DestroyReadbackBuffer(Buffer, m_CurImageIndex); });
+			m_vFrameStreams.clear();
 			DestroyTextureSamplers();
 			DestroyDescriptorPools();
+			DestroyCommandBuffer();
 			DestroyCommandPool();
-			m_vvThreadDrawCommandBuffers.clear();
-			m_vHelperThreadDrawCommandBuffers.clear();
-			m_vvUsedThreadDrawCommandBuffer.clear();
-			m_vMainDrawCommandBuffers.clear();
-			m_vvSwapDrawCommandBuffers.clear();
-			m_vSwapDrawCommandBufferCursor.clear();
-			m_SwapDrawCommandBuffer = VK_NULL_HANDLE;
-			m_vMemoryCommandBuffers.clear();
-			m_vUsedMemoryCommandBuffer.clear();
 			DestroyUniformDescriptorSetLayouts();
 			DestroyTextDescriptorSetLayout();
 			DestroyDescriptorSetLayouts();
@@ -1760,16 +1695,9 @@ protected:
 	 * COMMAND CALLBACKS
 	 ************************/
 
-	size_t CommandBufferCMDOff(CCommandBuffer::ECommandBufferCMD CommandBufferCMD)
-	{
-		return (size_t)CommandBufferCMD - CCommandBuffer::CMD_FIRST;
-	}
-
 	int InitQmPipelines();
 	void CleanupQmPipelines();
 	void CleanupQmRenderTargets();
-	void RegisterQmPipelineCommands();
-	void RegisterQmRenderTargetCommands();
 	[[nodiscard]] bool CreateRender3DGraphicsPipelines();
 	[[nodiscard]] bool EnsureRender3DFallbackTexture();
 	[[nodiscard]] bool Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand);
@@ -1778,423 +1706,192 @@ protected:
 	[[nodiscard]] bool Cmd_DrawMesh3D(const CCommandBuffer::SCommand_DrawMesh3D *pCommand);
 	[[nodiscard]] bool Cmd_End3D(const CCommandBuffer::SCommand_End3D *pCommand);
 
-	void RegisterCommands()
-	{
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TEXTURE_CREATE)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Texture_Create(static_cast<const CCommandBuffer::SCommand_Texture_Create *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TEXTURE_DESTROY)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Texture_Destroy(static_cast<const CCommandBuffer::SCommand_Texture_Destroy *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TEXTURE_UPDATE)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Texture_Update(static_cast<const CCommandBuffer::SCommand_Texture_Update *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TEXT_TEXTURES_CREATE)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_TextTextures_Create(static_cast<const CCommandBuffer::SCommand_TextTextures_Create *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TEXT_TEXTURES_DESTROY)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_TextTextures_Destroy(static_cast<const CCommandBuffer::SCommand_TextTextures_Destroy *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TEXT_TEXTURE_UPDATE)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_TextTexture_Update(static_cast<const CCommandBuffer::SCommand_TextTexture_Update *>(pBaseCommand)); }};
-
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_CLEAR)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_Clear_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_Clear *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Clear(ExecBuffer, static_cast<const CCommandBuffer::SCommand_Clear *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_Render_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_Render *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Render(static_cast<const CCommandBuffer::SCommand_Render *>(pBaseCommand), ExecBuffer); }};
-		RegisterQmPipelineCommands();
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TEX3D)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderTex3D_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderTex3D *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTex3D(static_cast<const CCommandBuffer::SCommand_RenderTex3D *>(pBaseCommand), ExecBuffer); }};
-		RegisterQmRenderTargetCommands();
-
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_CREATE_BUFFER_OBJECT)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_CreateBufferObject(static_cast<const CCommandBuffer::SCommand_CreateBufferObject *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RECREATE_BUFFER_OBJECT)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RecreateBufferObject(static_cast<const CCommandBuffer::SCommand_RecreateBufferObject *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_UPDATE_BUFFER_OBJECT)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_UpdateBufferObject(static_cast<const CCommandBuffer::SCommand_UpdateBufferObject *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_COPY_BUFFER_OBJECT)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_CopyBufferObject(static_cast<const CCommandBuffer::SCommand_CopyBufferObject *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_DELETE_BUFFER_OBJECT)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_DeleteBufferObject(static_cast<const CCommandBuffer::SCommand_DeleteBufferObject *>(pBaseCommand)); }};
-
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_CREATE_BUFFER_CONTAINER)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_CreateBufferContainer(static_cast<const CCommandBuffer::SCommand_CreateBufferContainer *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_DELETE_BUFFER_CONTAINER)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_DeleteBufferContainer(static_cast<const CCommandBuffer::SCommand_DeleteBufferContainer *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_UPDATE_BUFFER_CONTAINER)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_UpdateBufferContainer(static_cast<const CCommandBuffer::SCommand_UpdateBufferContainer *>(pBaseCommand)); }};
-
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_INDICES_REQUIRED_NUM_NOTIFY)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_IndicesRequiredNumNotify(static_cast<const CCommandBuffer::SCommand_IndicesRequiredNumNotify *>(pBaseCommand)); }};
-
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TILE_LAYER)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderTileLayer_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderTileLayer *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTileLayer(static_cast<const CCommandBuffer::SCommand_RenderTileLayer *>(pBaseCommand), ExecBuffer); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_BORDER_TILE)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderBorderTile_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderBorderTile *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderBorderTile(static_cast<const CCommandBuffer::SCommand_RenderBorderTile *>(pBaseCommand), ExecBuffer); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_QUAD_LAYER)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderQuadLayer_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderQuadLayer *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderQuadLayer(static_cast<const CCommandBuffer::SCommand_RenderQuadLayer *>(pBaseCommand), ExecBuffer, false); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_QUAD_LAYER_GROUPED)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderQuadLayer_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderQuadLayer *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderQuadLayer(static_cast<const CCommandBuffer::SCommand_RenderQuadLayer *>(pBaseCommand), ExecBuffer, true); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TEXT)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderText_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderText *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderText(static_cast<const CCommandBuffer::SCommand_RenderText *>(pBaseCommand), ExecBuffer); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_QUAD_CONTAINER)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderQuadContainer_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderQuadContainer *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderQuadContainer(static_cast<const CCommandBuffer::SCommand_RenderQuadContainer *>(pBaseCommand), ExecBuffer); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_QUAD_CONTAINER_EX)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderQuadContainerEx_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderQuadContainerEx *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderQuadContainerEx(static_cast<const CCommandBuffer::SCommand_RenderQuadContainerEx *>(pBaseCommand), ExecBuffer); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_QUAD_CONTAINER_SPRITE_MULTIPLE)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderQuadContainerAsSpriteMultiple_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderQuadContainerAsSpriteMultiple(static_cast<const CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple *>(pBaseCommand), ExecBuffer); }};
-
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_SWAP)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Swap(static_cast<const CCommandBuffer::SCommand_Swap *>(pBaseCommand)); }};
-
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_VSYNC)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_VSync(static_cast<const CCommandBuffer::SCommand_VSync *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_MULTISAMPLING)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_MultiSampling(static_cast<const CCommandBuffer::SCommand_MultiSampling *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TRY_SWAP_AND_READ_PIXEL)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_ReadPixel(static_cast<const CCommandBuffer::SCommand_TrySwapAndReadPixel *>(pBaseCommand)); }};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TRY_SWAP_AND_SCREENSHOT)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Screenshot(static_cast<const CCommandBuffer::SCommand_TrySwapAndScreenshot *>(pBaseCommand)); }};
-
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_UPDATE_VIEWPORT)] = {false, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_Update_Viewport_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_Update_Viewport *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Update_Viewport(static_cast<const CCommandBuffer::SCommand_Update_Viewport *>(pBaseCommand)); }};
-
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_WINDOW_CREATE_NTF)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_WindowCreateNtf(static_cast<const CCommandBuffer::SCommand_WindowCreateNtf *>(pBaseCommand)); }, false};
-		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_WINDOW_DESTROY_NTF)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_WindowDestroyNtf(static_cast<const CCommandBuffer::SCommand_WindowDestroyNtf *>(pBaseCommand)); }, false};
-
-		for(auto &Callback : m_aCommandCallbacks)
-		{
-			if(!(bool)Callback.m_CommandCB)
-				Callback = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return true; }};
-		}
-	}
-
 	/*****************************
 	 * VIDEO AND SCREENSHOT HELPER
 	 ******************************/
 
-	void DestroyPresentedSnapshot()
+	void DestroyReadbackBuffer(SReadbackBuffer &Buffer, size_t Image)
 	{
-		if(m_PresentedSnapshotImage != VK_NULL_HANDLE)
-		{
-			vkDestroyImage(m_VKDevice, m_PresentedSnapshotImage, nullptr);
-			FreeImageMemBlock(m_PresentedSnapshotMemory);
-		}
-		m_PresentedSnapshotImage = VK_NULL_HANDLE;
-		m_PresentedSnapshotMemory = {};
-		m_PresentedSnapshotExtent = {};
-		m_PresentedSnapshotFormat = VK_FORMAT_UNDEFINED;
-		m_PresentedSnapshotInitialized = false;
-		m_PresentedSnapshotValid = false;
+		if(Buffer.m_pMapped)
+			vkUnmapMemory(m_VKDevice, Buffer.m_Memory.m_Mem);
+		if(Buffer.m_Buffer != VK_NULL_HANDLE)
+			CleanBufferPair(Image, Buffer.m_Buffer, Buffer.m_Memory);
+		Buffer = {};
 	}
 
-	[[nodiscard]] bool RecordPresentedSnapshot(VkCommandBuffer CommandBuffer)
+	[[nodiscard]] bool ReserveReadbackBuffer(SReadbackBuffer &Buffer, size_t Bytes)
 	{
-		const VkExtent2D Extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
-		if(m_PresentedSnapshotImage == VK_NULL_HANDLE || m_PresentedSnapshotExtent.width != Extent.width || m_PresentedSnapshotExtent.height != Extent.height || m_PresentedSnapshotFormat != m_VKSurfFormat.format)
+		if(Buffer.m_Capacity >= Bytes)
+			return true;
+		DestroyReadbackBuffer(Buffer, m_CurImageIndex);
+		if(!CreateBuffer(Bytes, MEMORY_BLOCK_USAGE_STAGING, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+			   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, Buffer.m_Buffer, Buffer.m_Memory))
+			return false;
+		void *pMapped = nullptr;
+		if(!CheckVulkanResult(vkMapMemory(m_VKDevice, Buffer.m_Memory.m_Mem, 0, VK_WHOLE_SIZE, 0, &pMapped), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Mapping readback buffer failed."))
 		{
-			// 尺寸变化时先等旧副本的 GPU 使用结束；不等待当前尚未提交的录制帧。
-			if(!CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for snapshot resize failed."))
-				return false;
-			DestroyPresentedSnapshot();
-			if(!CreateImage(Extent.width, Extent.height, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL,
-				   m_PresentedSnapshotImage, m_PresentedSnapshotMemory, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_SAMPLE_COUNT_1_BIT))
-			{
-				if(!m_HasError)
-					SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Creating presented snapshot failed.");
-				return false;
-			}
-			m_PresentedSnapshotExtent = Extent;
-			m_PresentedSnapshotFormat = m_VKSurfFormat.format;
+			DestroyReadbackBuffer(Buffer, m_CurImageIndex);
+			return false;
 		}
-		RecordQmVulkanSnapshotCopy(m_vSwapChainImages[m_CurImageIndex], m_PresentedSnapshotImage, Extent, m_PresentedSnapshotInitialized, [this, CommandBuffer](VkPipelineStageFlags SourceStage, VkPipelineStageFlags DestinationStage, const VkImageMemoryBarrier &Barrier) {
-				RecordBarrier(0, 0, 1);
-				vkCmdPipelineBarrier(CommandBuffer, SourceStage, DestinationStage, 0, 0, nullptr, 0, nullptr, 1, &Barrier); }, [CommandBuffer](VkImage Source, VkImage Destination, const VkImageCopy &Region) { vkCmdCopyImage(CommandBuffer, Source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &Region); });
-		m_PresentedSnapshotInitialized = true;
-		m_PresentedSnapshotValid = true;
+		Buffer.m_pMapped = static_cast<const uint8_t *>(pMapped);
+		Buffer.m_Capacity = Bytes;
 		return true;
 	}
 
-	[[nodiscard]] bool BeginReadbackCommandBuffer()
+	[[nodiscard]] bool PublishTargetReadback(size_t Image)
 	{
-		// 截图与离屏读回使用独立命令缓冲；每次提交后同步等待读回 fence，
-		// 不重置仍在上一帧 GPU 提交中的上传缓冲，也不等待尚未提交的帧 fence。
-		if(m_ReadbackCommandBuffer == VK_NULL_HANDLE)
-		{
-			VkCommandBufferAllocateInfo Info{};
-			Info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-			Info.commandPool = m_vCommandPools[0];
-			Info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-			Info.commandBufferCount = 1;
-			if(!CheckVulkanResult(vkAllocateCommandBuffers(m_VKDevice, &Info, &m_ReadbackCommandBuffer), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Allocating readback command buffer failed."))
-				return false;
-		}
-		if(!CheckVulkanResult(vkResetCommandBuffer(m_ReadbackCommandBuffer, 0), GFX_ERROR_TYPE_RENDER_RECORDING, "Resetting readback command buffer failed."))
-			return false;
-		VkCommandBufferBeginInfo Info{};
-		Info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-		Info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-		return CheckVulkanResult(vkBeginCommandBuffer(m_ReadbackCommandBuffer, &Info), GFX_ERROR_TYPE_RENDER_RECORDING, "Beginning readback command buffer failed.");
+		return m_TargetReadbacks.Publish(Image, [this](auto &Buffer) {
+			return CheckVulkanResult(InvalidateReadbackMemory(Buffer.m_Memory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating render target readback failed.");
+		});
 	}
 
-	[[nodiscard]] bool PreparePresentedImageDataImage(VkCommandBuffer CommandBuffer, uint8_t *&pResImageData, uint32_t Width, uint32_t Height)
+	// 设备已空闲且即将替换交换链，结算每个旧图像槽。未提交的命令不能冒充已完成。
+	[[nodiscard]] bool PublishIdleTargetReadbacks()
 	{
-		bool NeedsNewImg = Width != m_GetPresentedImgDataHelperWidth || Height != m_GetPresentedImgDataHelperHeight;
-		if(m_GetPresentedImgDataHelperImage == VK_NULL_HANDLE || NeedsNewImg)
+		return m_TargetReadbacks.Flush([this](auto &Request) {
+			if(const auto Image = Request.SubmittedImage())
+				return PublishTargetReadback(*Image);
+			Request.Cancel();
+			return true;
+		});
+	}
+
+	[[nodiscard]] VkResult ObserveGraphicsSubmission(size_t Image, bool Wait)
+	{
+		const auto &Frame = m_vFrames[Image];
+		const auto Poll = [&] { return vkGetFenceStatus(m_VKDevice, Frame.m_SubmitFence); };
+		if(!Wait)
+			return m_GraphicsProgress.Observe(Frame.m_Submission, Poll);
+		return m_GraphicsProgress.Retire(Frame.m_Submission, Poll, [&] {
+			return WaitForFences(1, &Frame.m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max());
+		});
+	}
+
+	[[nodiscard]] bool WaitGraphicsSubmission(size_t Image, EGfxErrorType ErrorType, const char *pMessage)
+	{
+		return CheckVulkanResult(ObserveGraphicsSubmission(Image, true), ErrorType, pMessage);
+	}
+
+	[[nodiscard]] bool WaitTargetReadback(CGraphicsTargetReadback &Request)
+	{
+		if(!Request.Pending())
+			return true;
+		if(Request.Recording())
 		{
-			if(m_GetPresentedImgDataHelperImage != VK_NULL_HANDLE)
+			// 同步调用方可能在下一次交换前就需要结果。正常异步路径不在这里切断绘制。
+			if(m_RenderingPaused || !m_FramePrepared || m_TargetPass || !m_SwapRenderPassActive)
 			{
-				DeletePresentedImageDataImage();
+				// 在另一离屏通道内不能结束交换链。只报告此笔失败，不中断当前通道或释放在用缓冲。
+				Request.Cancel();
+				return true;
 			}
-			m_GetPresentedImgDataHelperWidth = Width;
-			m_GetPresentedImgDataHelperHeight = Height;
-
-			VkImageCreateInfo ImageInfo{};
-			ImageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-			ImageInfo.imageType = VK_IMAGE_TYPE_2D;
-			ImageInfo.extent.width = Width;
-			ImageInfo.extent.height = Height;
-			ImageInfo.extent.depth = 1;
-			ImageInfo.mipLevels = 1;
-			ImageInfo.arrayLayers = 1;
-			ImageInfo.format = VK_FORMAT_R8G8B8A8_UNORM;
-			ImageInfo.tiling = VK_IMAGE_TILING_LINEAR;
-			ImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-			ImageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-			ImageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-			ImageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-
-			if(!CheckVulkanResult(vkCreateImage(m_VKDevice, &ImageInfo, nullptr, &m_GetPresentedImgDataHelperImage), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Creating readback image failed."))
-				return false;
-			// Create memory to back up the image
-			VkMemoryRequirements MemRequirements;
-			vkGetImageMemoryRequirements(m_VKDevice, m_GetPresentedImgDataHelperImage, &MemRequirements);
-			const auto MemoryType = FindMemoryType(MemRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
-			if(!MemoryType)
-			{
-				DeletePresentedImageDataImage();
-				return false;
-			}
-
-			VkMemoryAllocateInfo MemAllocInfo{};
-			MemAllocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-			MemAllocInfo.allocationSize = MemRequirements.size;
-			MemAllocInfo.memoryTypeIndex = *MemoryType;
-
-			if(!CheckVulkanResult(vkAllocateMemory(m_VKDevice, &MemAllocInfo, nullptr, &m_GetPresentedImgDataHelperMem.m_Mem), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Allocating readback memory failed.") ||
-				!CheckVulkanResult(vkBindImageMemory(m_VKDevice, m_GetPresentedImgDataHelperImage, m_GetPresentedImgDataHelperMem.m_Mem, 0), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Binding readback memory failed."))
-			{
-				DeletePresentedImageDataImage();
-				return false;
-			}
-
-			if(!ImageBarrier(CommandBuffer, m_GetPresentedImgDataHelperImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL))
-				return false;
-
-			VkImageSubresource SubResource{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
-			VkSubresourceLayout SubResourceLayout;
-			vkGetImageSubresourceLayout(m_VKDevice, m_GetPresentedImgDataHelperImage, &SubResource, &SubResourceLayout);
-
-			readback_image::SRgbaLayout Layout;
-			if(SubResourceLayout.offset > MemRequirements.size || SubResourceLayout.size > MemRequirements.size - SubResourceLayout.offset ||
-				!readback_image::GetRgbaLayout(Width, Height, SubResourceLayout.rowPitch, SubResourceLayout.size, Layout) ||
-				SubResourceLayout.offset > static_cast<uint64_t>(std::numeric_limits<ptrdiff_t>::max()) - Layout.m_SourceBytes)
-			{
-				DeletePresentedImageDataImage();
-				return false;
-			}
-
-			if(!CheckVulkanResult(vkMapMemory(m_VKDevice, m_GetPresentedImgDataHelperMem.m_Mem, 0, VK_WHOLE_SIZE, 0, (void **)&m_pGetPresentedImgDataHelperMappedMemory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Mapping readback memory failed."))
-			{
-				DeletePresentedImageDataImage();
-				return false;
-			}
-			m_GetPresentedImgDataHelperMappedLayoutOffset = SubResourceLayout.offset;
-			m_GetPresentedImgDataHelperMappedLayoutPitch = SubResourceLayout.rowPitch;
-			m_GetPresentedImgDataHelperMappedLayoutSize = SubResourceLayout.size;
-			m_pGetPresentedImgDataHelperMappedMemory += m_GetPresentedImgDataHelperMappedLayoutOffset;
-
-			VkFenceCreateInfo FenceInfo{};
-			FenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-			FenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-			if(!CheckVulkanResult(vkCreateFence(m_VKDevice, &FenceInfo, nullptr, &m_GetPresentedImgDataHelperFence), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Creating readback fence failed."))
-			{
-				DeletePresentedImageDataImage();
-				return false;
-			}
+			if(SubmitCurrentCommandsAndRestartSwapPass())
+				return true;
+			Request.Cancel();
+			return false;
 		}
-		pResImageData = m_pGetPresentedImgDataHelperMappedMemory;
+		const size_t Image = *Request.SubmittedImage();
+		if(!WaitGraphicsSubmission(Image, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for render target readback failed."))
+		{
+			Request.Cancel();
+			return false;
+		}
+		return PublishTargetReadback(Image);
+	}
+
+	[[nodiscard]] bool FlushTargetReadback()
+	{
+		return m_TargetReadbacks.Flush([this](auto &Request) { return WaitTargetReadback(Request); });
+	}
+
+	[[nodiscard]] bool RecordWindowReadback(VkCommandBuffer CommandBuffer, std::optional<ivec2> Pixel)
+	{
+		auto &Transfer = CurrentFrame().m_WindowTransfer;
+		dbg_assert(!Transfer.m_Request, "Readback slot still in flight");
+		const auto Copy = SQmVulkanWindowCopy::Plan(m_VKSwapImgAndViewportExtent.m_SwapImageViewport, m_VKSwapImgAndViewportExtent.GetPresentedImageViewport(), Pixel);
+		if(!Copy)
+			return false;
+		// 窗口录制通常在这次提交后就要像素。把已经交付的上一张大缓冲随录制迁移，
+		// 避免每个交换链槽都常驻一整屏内存；仍有 GPU 或异步取色借用时绝不交换。
+		if(!Pixel && m_PresentedSlot && *m_PresentedSlot != m_CurImageIndex && Transfer.m_Capacity < Copy->m_Bytes)
+		{
+			auto &Last = m_vFrames[*m_PresentedSlot].m_WindowTransfer;
+			if(Last.m_Ready && !Last.m_Request && Last.m_Capacity >= Copy->m_Bytes)
+				std::swap(Last, Transfer);
+		}
+		if(!ReserveReadbackBuffer(Transfer, Copy->m_Bytes))
+			return false;
+		Transfer.m_Copy = *Copy;
+		Transfer.m_Bgra = m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM;
+		Transfer.m_Ready = false;
+		if(!Pixel)
+			Transfer.m_LastFullFrame = m_CurFrame;
+
+		const VkImage Source = m_vSwapChainImages[m_CurImageIndex];
+		const auto Barriers = QmVulkanWindowCopyBarriers(Source, QmVulkanSwapFinalLayout(m_Headless), Transfer.m_Buffer, Copy->m_Bytes);
+		RecordBarrier(0, 0, 1);
+		vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+			0, 0, nullptr, 0, nullptr, 1, &Barriers.m_Source);
+		vkCmdCopyImageToBuffer(CommandBuffer, Source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Transfer.m_Buffer, 1, &Copy->m_Region);
+		const auto *pRestore = Barriers.m_Restore ? &*Barriers.m_Restore : nullptr;
+		RecordBarrier(0, 1, pRestore ? 1 : 0);
+		vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+			0, 0, nullptr, 1, &Barriers.m_Host, pRestore ? 1 : 0, pRestore);
+		m_FrameProfileStats.m_ReadbackRequests++;
+		m_FrameProfileStats.m_ReadbackBytes += Copy->m_Bytes;
 		return true;
 	}
 
-	void DeletePresentedImageDataImage()
+	// 调用前已确认对应提交完成。多次读取使用同一份映射，不逐次等待或重新使缓存失效。
+	[[nodiscard]] bool PublishWindowReadback(size_t Slot)
 	{
-		if(m_GetPresentedImgDataHelperImage != VK_NULL_HANDLE)
+		auto &Transfer = m_vFrames[Slot].m_WindowTransfer;
+		if(!Transfer.m_Ready)
 		{
-			vkDestroyFence(m_VKDevice, m_GetPresentedImgDataHelperFence, nullptr);
-
-			m_GetPresentedImgDataHelperFence = VK_NULL_HANDLE;
-
-			vkDestroyImage(m_VKDevice, m_GetPresentedImgDataHelperImage, nullptr);
-			if(m_pGetPresentedImgDataHelperMappedMemory != nullptr)
-				vkUnmapMemory(m_VKDevice, m_GetPresentedImgDataHelperMem.m_Mem);
-			if(m_GetPresentedImgDataHelperMem.m_Mem != VK_NULL_HANDLE)
-				vkFreeMemory(m_VKDevice, m_GetPresentedImgDataHelperMem.m_Mem, nullptr);
-
-			m_GetPresentedImgDataHelperImage = VK_NULL_HANDLE;
-			m_GetPresentedImgDataHelperMem = {};
-			m_pGetPresentedImgDataHelperMappedMemory = nullptr;
-			m_GetPresentedImgDataHelperMappedLayoutOffset = 0;
-			m_GetPresentedImgDataHelperMappedLayoutPitch = 0;
-			m_GetPresentedImgDataHelperMappedLayoutSize = 0;
-
-			m_GetPresentedImgDataHelperWidth = 0;
-			m_GetPresentedImgDataHelperHeight = 0;
+			if(!CheckVulkanResult(InvalidateReadbackMemory(Transfer.m_Memory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating window readback failed."))
+				return false;
+			Transfer.m_Ready = true;
 		}
+		if(Transfer.m_Request)
+		{
+			if(const uint8_t *p = Transfer.Pixel(Transfer.m_Request.m_Position))
+				Transfer.m_Request.Publish(p[Transfer.m_Bgra ? 2 : 0], p[1], p[Transfer.m_Bgra ? 0 : 2]);
+			Transfer.m_Request = {};
+		}
+		return true;
 	}
 
-	[[nodiscard]] bool GetPresentedImageDataImpl(uint32_t &Width, uint32_t &Height, CImageInfo::EImageFormat &Format, std::vector<uint8_t> &vDstData, bool ResetAlpha, std::optional<ivec2> PixelOffset)
+	[[nodiscard]] bool FinishWindowReadback(size_t Slot)
 	{
-		bool IsB8G8R8A8 = m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM;
-		bool UsesRGBALikeFormat = m_VKSurfFormat.format == VK_FORMAT_R8G8B8A8_UNORM || IsB8G8R8A8;
-		if(UsesRGBALikeFormat && m_PresentedSnapshotValid && m_PresentedSnapshotImage != VK_NULL_HANDLE)
-		{
-			auto Viewport = m_VKSwapImgAndViewportExtent.GetPresentedImageViewport();
-			VkOffset3D SrcOffset;
-			if(PixelOffset.has_value())
-			{
-				// 窗口尺寸可能已改变，取色坐标仍需落在实际提交的图像内。
-				if(!vulkan_swapchain::ContainsPixel(m_PresentedSnapshotExtent, {PixelOffset->x, PixelOffset->y}))
-					return false;
-				SrcOffset.x = PixelOffset->x;
-				SrcOffset.y = PixelOffset->y;
-				Width = 1;
-				Height = 1;
-			}
-			else
-			{
-				SrcOffset.x = 0;
-				SrcOffset.y = 0;
-				Width = Viewport.width;
-				Height = Viewport.height;
-			}
-			SrcOffset.z = 0;
-			Format = CImageInfo::FORMAT_RGBA;
+		auto &Frame = m_vFrames[Slot];
+		if(Frame.m_WindowTransfer.m_Ready)
+			return true;
+		return WaitGraphicsSubmission(Slot, GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for window readback failed.") &&
+		       PublishWindowReadback(Slot);
+	}
 
-			readback_image::SRgbaLayout PackedLayout;
-			if(!readback_image::GetRgbaLayout(Width, Height, static_cast<uint64_t>(Width) * 4, std::numeric_limits<uint64_t>::max(), PackedLayout))
-				return false;
-
-			if(!BeginReadbackCommandBuffer())
-				return false;
-			VkCommandBuffer &CommandBuffer = m_ReadbackCommandBuffer;
-			uint8_t *pResImageData;
-			if(!PreparePresentedImageDataImage(CommandBuffer, pResImageData, Width, Height))
-				return false;
-
-			const VkImage SnapshotImage = m_PresentedSnapshotImage;
-
-			if(!ImageBarrier(CommandBuffer, m_GetPresentedImgDataHelperImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL))
-				return false;
-
-			// If source and destination support blit we'll blit as this also does automatic format conversion (e.g. from BGR to RGB)
-			if(m_OptimalSwapChainImageBlitting && m_LinearRGBAImageBlitting)
-			{
-				VkOffset3D BlitSize;
-				BlitSize.x = Width;
-				BlitSize.y = Height;
-				BlitSize.z = 1;
-
-				VkImageBlit ImageBlitRegion{};
-				ImageBlitRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-				ImageBlitRegion.srcSubresource.layerCount = 1;
-				ImageBlitRegion.srcOffsets[0] = SrcOffset;
-				ImageBlitRegion.srcOffsets[1] = {SrcOffset.x + BlitSize.x, SrcOffset.y + BlitSize.y, SrcOffset.z + BlitSize.z};
-				ImageBlitRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-				ImageBlitRegion.dstSubresource.layerCount = 1;
-				ImageBlitRegion.dstOffsets[1] = BlitSize;
-
-				// Issue the blit command
-				vkCmdBlitImage(CommandBuffer, SnapshotImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-					m_GetPresentedImgDataHelperImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-					1, &ImageBlitRegion, VK_FILTER_NEAREST);
-
-				// transformed to RGBA
-				IsB8G8R8A8 = false;
-			}
-			else
-			{
-				// Otherwise use image copy (requires us to manually flip components)
-				VkImageCopy ImageCopyRegion{};
-				ImageCopyRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-				ImageCopyRegion.srcSubresource.layerCount = 1;
-				ImageCopyRegion.srcOffset = SrcOffset;
-				ImageCopyRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-				ImageCopyRegion.dstSubresource.layerCount = 1;
-				ImageCopyRegion.extent.width = Width;
-				ImageCopyRegion.extent.height = Height;
-				ImageCopyRegion.extent.depth = 1;
-
-				// Issue the copy command
-				vkCmdCopyImage(CommandBuffer, SnapshotImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-					m_GetPresentedImgDataHelperImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-					1, &ImageCopyRegion);
-			}
-
-			if(!ImageBarrier(CommandBuffer, m_GetPresentedImgDataHelperImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL))
-				return false;
-
-			VkResult EndCommandBufferResult = vkEndCommandBuffer(CommandBuffer);
-			if(EndCommandBufferResult != VK_SUCCESS)
-			{
-				const char *pErr = CheckVulkanCriticalError(EndCommandBufferResult);
-				if(pErr != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Ending presented image data command buffer failed: %s.", pErr);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Ending presented image data command buffer failed.");
-				return false;
-			}
-
-			VkSubmitInfo SubmitInfo{};
-			SubmitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-			SubmitInfo.commandBufferCount = 1;
-			SubmitInfo.pCommandBuffers = &CommandBuffer;
-
-			VkResult ResetFenceResult = vkResetFences(m_VKDevice, 1, &m_GetPresentedImgDataHelperFence);
-			if(ResetFenceResult != VK_SUCCESS)
-			{
-				const char *pErr = CheckVulkanCriticalError(ResetFenceResult);
-				if(pErr != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Resetting presented image data fence failed: %s.", pErr);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Resetting presented image data fence failed.");
-				return false;
-			}
-
-			VkResult QueueSubmitResult = QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, m_GetPresentedImgDataHelperFence);
-			if(QueueSubmitResult != VK_SUCCESS)
-			{
-				const char *pErr = CheckVulkanCriticalError(QueueSubmitResult);
-				if(pErr != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Submitting presented image data command buffer failed: %s.", pErr);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Submitting presented image data command buffer failed.");
-				return false;
-			}
-			VkResult WaitForFencesResult = WaitForFences(1, &m_GetPresentedImgDataHelperFence, VK_TRUE, std::numeric_limits<uint64_t>::max());
-			if(WaitForFencesResult != VK_SUCCESS)
-			{
-				const char *pErr = CheckVulkanCriticalError(WaitForFencesResult);
-				if(pErr != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for presented image data fence failed: %s.", pErr);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for presented image data fence failed.");
-				return false;
-			}
-
-			VkMappedMemoryRange MemRange{};
-			MemRange.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-			MemRange.memory = m_GetPresentedImgDataHelperMem.m_Mem;
-			// 整个分配已映射，从零失效以满足 nonCoherentAtomSize 对齐要求。
-			MemRange.offset = 0;
-			MemRange.size = VK_WHOLE_SIZE;
-			VkResult InvalidateResult = InvalidateMappedMemoryRanges(1, &MemRange);
-			if(InvalidateResult != VK_SUCCESS)
-			{
-				const char *pErr = CheckVulkanCriticalError(InvalidateResult);
-				if(pErr != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating presented image data failed: %s.", pErr);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating presented image data failed.");
-				return false;
-			}
-
-			m_FrameProfileStats.m_ReadbackRequests++;
-			m_FrameProfileStats.m_ReadbackBytes += static_cast<uint64_t>(Height) * m_GetPresentedImgDataHelperMappedLayoutPitch;
-			return readback_image::PackRgba(vDstData, pResImageData, Width, Height,
-				m_GetPresentedImgDataHelperMappedLayoutPitch, m_GetPresentedImgDataHelperMappedLayoutSize, IsB8G8R8A8, ResetAlpha);
-		}
-		else
-		{
-			if(!UsesRGBALikeFormat)
-			{
-				dbg_msg("vulkan", "swap chain image was not in a RGBA like format.");
-			}
-			else
-			{
-				dbg_msg("vulkan", "swap chain image was not ready to be copied.");
-			}
+	[[nodiscard]] bool FinishPixelReadback(ivec2 Position, ColorRGBA &Color)
+	{
+		if(!FinishWindowReadback(m_CurImageIndex))
 			return false;
-		}
+		CurrentFrame().m_WindowTransfer.ReadColor(Position, Color);
+		return true;
 	}
 
 	[[nodiscard]] bool GetPresentedImageData(uint32_t &Width, uint32_t &Height, CImageInfo::EImageFormat &Format, std::vector<uint8_t> &vDstData) override
 	{
-		return GetPresentedImageDataImpl(Width, Height, Format, vDstData, false, {});
+		if(!m_PresentedSlot || !FinishWindowReadback(*m_PresentedSlot))
+			return false;
+		const auto &Transfer = m_vFrames[*m_PresentedSlot].m_WindowTransfer;
+		Width = Transfer.m_Copy.m_Viewport.width;
+		Height = Transfer.m_Copy.m_Viewport.height;
+		Format = CImageInfo::FORMAT_RGBA;
+		// 保持原有设备的窗口录像 alpha 语义。过去只能用 BGRA 原始拷贝的设备输出不透明像素。
+		using readback_image::EChannels;
+		const auto Channels = !Transfer.m_Bgra                                             ? EChannels::RGBA :
+				      m_OptimalSwapChainImageBlitting && m_LinearRGBAImageBlitting ? EChannels::BGRA :
+												     EChannels::BGRA_OPAQUE;
+		return readback_image::PackRgba(vDstData, Transfer.m_pMapped, Width, Height, Transfer.m_Copy.RowBytes(), Transfer.m_Copy.m_Bytes, Channels);
 	}
 
 	/************************
@@ -2214,8 +1911,13 @@ protected:
 					const VkResult Result = DeviceWaitIdle();
 					RecoveryWaitFailed = Result != VK_SUCCESS;
 					return Result; }, [this] {
-					ReclaimQmVulkanCompletedFrames(m_vvFrameDelayedBufferCleanup.size(), m_CurImageIndex,
-						[this](size_t ImageIndex) { ClearFrameData(ImageIndex); });
+					ReclaimQmVulkanCompletedFrames(m_vFrames.size(), m_CurImageIndex,
+						[this](size_t ImageIndex) {
+							ClearFrameData(ImageIndex);
+							RecycleFrameStreams(ImageIndex);
+						});
+					for(auto &Stream : m_vFrameStreams)
+						Stream.Trim(std::numeric_limits<uint64_t>::max(), std::numeric_limits<size_t>::max());
 					ShrinkUnusedCaches(); }, [&] { return vkAllocateMemory(m_VKDevice, pAllocateInfo, nullptr, pMemory); });
 			if(Res != VK_SUCCESS)
 			{
@@ -2231,182 +1933,67 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool GetBufferImpl(VkDeviceSize RequiredSize, EMemoryBlockUsage MemUsage, VkBuffer &Buffer, SDeviceMemoryBlock &BufferMemory, VkBufferUsageFlags BufferUsage, VkMemoryPropertyFlags BufferProperties)
+	// 顶点缓冲与图像都由设备本地堆分配。大资源独立持有设备内存，小资源只借用堆区间。
+	template<size_t Id, typename TAllocate>
+	[[nodiscard]] bool AcquireDeviceBlock(SMemoryBlock<Id> &Block, SMemoryBlockCache<Id> &Cache, VkDeviceSize Size, VkDeviceSize Alignment, size_t Threshold, size_t HeapSize, TAllocate Allocate)
 	{
-		return CreateBuffer(RequiredSize, MemUsage, BufferUsage, BufferProperties, Buffer, BufferMemory);
-	}
-
-	template<size_t Id,
-		int64_t MemoryBlockSize, size_t BlockCount,
-		bool RequiresMapping>
-	[[nodiscard]] bool GetBufferBlockImpl(SMemoryBlock<Id> &RetBlock, SMemoryBlockCache<Id> &MemoryCache, VkBufferUsageFlags BufferUsage, VkMemoryPropertyFlags BufferProperties, const void *pBufferData, VkDeviceSize RequiredSize, VkDeviceSize TargetAlignment)
-	{
-		bool Res = true;
-
-		auto &&CreateCacheBlock = [&]() -> bool {
-			SMemoryHeap::SMemoryHeapQueueElement AllocatedMem;
-			typename SMemoryBlockCache<Id>::SMemoryCacheHeap *pCacheHeap = nullptr;
-			auto &Heaps = MemoryCache.m_vpMemoryHeaps;
-			for(const auto &pHeap : Heaps)
-			{
-				if(pHeap->m_Heap.Allocate(RequiredSize, TargetAlignment, AllocatedMem))
-				{
-					pCacheHeap = pHeap.get();
-					break;
-				}
-			}
-			if(pCacheHeap == nullptr)
-			{
-				auto pNewHeap = std::make_unique<typename SMemoryBlockCache<Id>::SMemoryCacheHeap>();
-				pNewHeap->m_Heap.Init(MemoryBlockSize * BlockCount, 0);
-				if(!pNewHeap->m_Heap.Allocate(RequiredSize, TargetAlignment, AllocatedMem))
-				{
-					SetError(RequiresMapping ? GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING : GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER, "Heap allocation failed directly after creating fresh heap.");
-					return false;
-				}
-
-				// Vulkan 分配失败时可能回收已有堆。新堆准备好后才加入缓存。
-				Heaps.reserve(Heaps.size() + 1);
-				if(!GetBufferImpl(MemoryBlockSize * BlockCount, RequiresMapping ? MEMORY_BLOCK_USAGE_STAGING : MEMORY_BLOCK_USAGE_BUFFER, pNewHeap->m_Buffer, pNewHeap->m_BufferMem, BufferUsage, BufferProperties))
-					return false;
-				if(RequiresMapping)
-				{
-					if(vkMapMemory(m_VKDevice, pNewHeap->m_BufferMem.m_Mem, 0, VK_WHOLE_SIZE, 0, &pNewHeap->m_pMappedBuffer) != VK_SUCCESS)
-					{
-						SetError(GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING, "Failed to map buffer block memory.");
-						CleanBufferPair(m_CurImageIndex, pNewHeap->m_Buffer, pNewHeap->m_BufferMem);
-						return false;
-					}
-					m_FrameProfileStats.m_StagingBufferAllocations++;
-					m_FrameProfileStats.m_StagingBufferAllocationBytes += pNewHeap->m_BufferMem.m_Size;
-				}
-
-				pCacheHeap = pNewHeap.get();
-				Heaps.emplace_back(std::move(pNewHeap));
-			}
-
-			RetBlock.m_Buffer = pCacheHeap->m_Buffer;
-			RetBlock.m_BufferMem = pCacheHeap->m_BufferMem;
-			if(RequiresMapping)
-				RetBlock.m_pMappedBuffer = ((uint8_t *)pCacheHeap->m_pMappedBuffer) + AllocatedMem.m_OffsetToAlign;
-			else
-				RetBlock.m_pMappedBuffer = nullptr;
-			RetBlock.m_IsCached = true;
-			RetBlock.m_pHeap = &pCacheHeap->m_Heap;
-			RetBlock.m_HeapData = AllocatedMem;
-			RetBlock.m_UsedSize = RequiredSize;
-
-			if(RequiresMapping && pBufferData != nullptr)
-				mem_copy(RetBlock.m_pMappedBuffer, pBufferData, RequiredSize);
-
-			return true;
-		};
-
-		if(RequiredSize < (VkDeviceSize)MemoryBlockSize)
+		if(Size >= Threshold || Alignment > std::numeric_limits<size_t>::max())
 		{
-			Res = CreateCacheBlock();
-		}
-		else
-		{
-			VkBuffer TmpBuffer;
-			SDeviceMemoryBlock TmpBufferMemory;
-			if(!GetBufferImpl(RequiredSize, RequiresMapping ? MEMORY_BLOCK_USAGE_STAGING : MEMORY_BLOCK_USAGE_BUFFER, TmpBuffer, TmpBufferMemory, BufferUsage, BufferProperties))
+			if(!Allocate(Size, Block.m_Buffer, Block.m_BufferMem))
 				return false;
-			void *pMapData = nullptr;
-			if(RequiresMapping)
+			Block.m_pHeap = nullptr;
+			Block.m_HeapData = {};
+			return true;
+		}
+
+		using THeap = typename SMemoryBlockCache<Id>::SMemoryCacheHeap;
+		THeap *pSelected = nullptr;
+		auto &Heaps = Cache.m_vpMemoryHeaps;
+		for(const auto &pHeap : Heaps)
+		{
+			if(pHeap->m_Heap.Allocate(static_cast<size_t>(Size), static_cast<size_t>(Alignment), Block.m_HeapData))
 			{
-				if(vkMapMemory(m_VKDevice, TmpBufferMemory.m_Mem, 0, VK_WHOLE_SIZE, 0, &pMapData) != VK_SUCCESS)
-				{
-					CleanBufferPair(m_CurImageIndex, TmpBuffer, TmpBufferMemory);
-					return false;
-				}
-				m_FrameProfileStats.m_StagingBufferAllocations++;
-				m_FrameProfileStats.m_StagingBufferAllocationBytes += TmpBufferMemory.m_Size;
-				if(pBufferData != nullptr)
-					mem_copy(pMapData, pBufferData, static_cast<size_t>(RequiredSize));
+				pSelected = pHeap.get();
+				break;
+			}
+		}
+		if(!pSelected)
+		{
+			auto pNew = std::make_unique<THeap>();
+			pNew->m_Heap.Init(HeapSize, 0);
+			if(!pNew->m_Heap.Allocate(static_cast<size_t>(Size), static_cast<size_t>(Alignment), Block.m_HeapData))
+			{
+				SetError(Id == IMAGE_BUFFER_CACHE_ID ? GFX_ERROR_TYPE_OUT_OF_MEMORY_IMAGE : GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER, "Fresh Vulkan heap could not fit the requested allocation.");
+				return false;
 			}
 
-			RetBlock.m_Buffer = TmpBuffer;
-			RetBlock.m_BufferMem = TmpBufferMemory;
-			RetBlock.m_pMappedBuffer = pMapData;
-			RetBlock.m_pHeap = nullptr;
-			RetBlock.m_IsCached = false;
-			RetBlock.m_HeapData.m_OffsetToAlign = 0;
-			RetBlock.m_HeapData.m_AllocationSize = RequiredSize;
-			RetBlock.m_UsedSize = RequiredSize;
+			// 显存不足时 Allocate 可能回收已有空堆，新堆必须在成功后才对缓存可见。
+			Heaps.reserve(Heaps.size() + 1);
+			if(!Allocate(HeapSize, pNew->m_Buffer, pNew->m_BufferMem))
+				return false;
+			pSelected = pNew.get();
+			Heaps.emplace_back(std::move(pNew));
 		}
-
-		return Res;
+		Block.m_Buffer = pSelected->m_Buffer;
+		Block.m_BufferMem = pSelected->m_BufferMem;
+		Block.m_pHeap = &pSelected->m_Heap;
+		return true;
 	}
 
-	[[nodiscard]] bool GetStagingBuffer(SMemoryBlock<STAGING_BUFFER_CACHE_ID> &ResBlock, const void *pBufferData, VkDeviceSize RequiredSize)
+	[[nodiscard]] bool GetVertexBuffer(SMemoryBlock<VERTEX_BUFFER_CACHE_ID> &Block, VkDeviceSize Size)
 	{
-		return GetBufferBlockImpl<STAGING_BUFFER_CACHE_ID, 8 * 1024 * 1024, 3, true>(ResBlock, m_StagingBufferCache, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, pBufferData, RequiredSize, std::max<VkDeviceSize>(m_NonCoherentMemAlignment, 16));
-	}
-
-	[[nodiscard]] bool GetStagingBufferImage(SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> &ResBlock, const void *pBufferData, VkDeviceSize RequiredSize)
-	{
-		return GetBufferBlockImpl<STAGING_BUFFER_IMAGE_CACHE_ID, 8 * 1024 * 1024, 3, true>(ResBlock, m_StagingBufferCacheImage, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, pBufferData, RequiredSize, std::max<VkDeviceSize>(m_OptimalImageCopyMemAlignment, std::max<VkDeviceSize>(m_NonCoherentMemAlignment, 16)));
-	}
-
-	template<size_t Id>
-	void PrepareStagingMemRange(SMemoryBlock<Id> &Block)
-	{
-		VkMappedMemoryRange UploadRange{};
-		UploadRange.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-		UploadRange.memory = Block.m_BufferMem.m_Mem;
-		UploadRange.offset = Block.m_HeapData.m_OffsetToAlign;
-
-		auto AlignmentMod = ((VkDeviceSize)Block.m_HeapData.m_AllocationSize % m_NonCoherentMemAlignment);
-		auto AlignmentReq = (m_NonCoherentMemAlignment - AlignmentMod);
-		if(AlignmentMod == 0)
-			AlignmentReq = 0;
-		UploadRange.size = Block.m_HeapData.m_AllocationSize + AlignmentReq;
-
-		if(UploadRange.offset + UploadRange.size > Block.m_BufferMem.m_Size)
-			UploadRange.size = VK_WHOLE_SIZE;
-
-		m_vNonFlushedStagingBufferRange.push_back(UploadRange);
-		m_FrameProfileStats.m_StagingUploads++;
-		m_FrameProfileStats.m_StagingUploadBytes += Block.m_UsedSize;
-	}
-
-	void UploadAndFreeStagingMemBlock(SMemoryBlock<STAGING_BUFFER_CACHE_ID> &Block)
-	{
-		PrepareStagingMemRange(Block);
-		if(!Block.m_IsCached)
-		{
-			m_vvFrameDelayedBufferCleanup[m_CurImageIndex].push_back({Block.m_Buffer, Block.m_BufferMem, Block.m_pMappedBuffer});
-		}
-		else
-		{
-			m_StagingBufferCache.FreeMemBlock(Block, m_CurImageIndex);
-		}
-	}
-
-	void UploadAndFreeStagingImageMemBlock(SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> &Block)
-	{
-		PrepareStagingMemRange(Block);
-		if(!Block.m_IsCached)
-		{
-			m_vvFrameDelayedBufferCleanup[m_CurImageIndex].push_back({Block.m_Buffer, Block.m_BufferMem, Block.m_pMappedBuffer});
-		}
-		else
-		{
-			m_StagingBufferCacheImage.FreeMemBlock(Block, m_CurImageIndex);
-		}
-	}
-
-	[[nodiscard]] bool GetVertexBuffer(SMemoryBlock<VERTEX_BUFFER_CACHE_ID> &ResBlock, VkDeviceSize RequiredSize)
-	{
-		return GetBufferBlockImpl<VERTEX_BUFFER_CACHE_ID, 8 * 1024 * 1024, 3, false>(ResBlock, m_VertexBufferCache, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, nullptr, RequiredSize, 16);
+		constexpr size_t Threshold = 8 * 1024 * 1024;
+		return AcquireDeviceBlock(Block, m_VertexBufferCache, Size, 16, Threshold, 3 * Threshold,
+			[this](VkDeviceSize Bytes, VkBuffer &Buffer, SDeviceMemoryBlock &Memory) {
+				return CreateBuffer(Bytes, MEMORY_BLOCK_USAGE_BUFFER, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, Buffer, Memory);
+			});
 	}
 
 	void FreeVertexMemBlock(SMemoryBlock<VERTEX_BUFFER_CACHE_ID> &Block)
 	{
-		if(!Block.m_IsCached)
+		if(!Block.m_pHeap)
 		{
-			m_vvFrameDelayedBufferCleanup[m_CurImageIndex].push_back({Block.m_Buffer, Block.m_BufferMem, nullptr});
+			CurrentFrame().m_vDelayedBuffers.push_back({Block.m_Buffer, Block.m_BufferMem});
 		}
 		else
 		{
@@ -2439,7 +2026,7 @@ protected:
 		VkMemoryAllocateInfo MemAllocInfo{};
 		MemAllocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 		MemAllocInfo.allocationSize = RequiredSize;
-		MemAllocInfo.memoryTypeIndex = *MemoryType;
+		MemAllocInfo.memoryTypeIndex = MemoryType->m_Index;
 
 		if(!AllocateVulkanMemory(&MemAllocInfo, &BufferMemory.m_Mem))
 		{
@@ -2449,80 +2036,10 @@ protected:
 
 		BufferMemory.m_Size = RequiredSize;
 		BufferMemory.m_UsageType = MEMORY_BLOCK_USAGE_TEXTURE;
+		BufferMemory.m_Properties = MemoryType->m_Properties;
 		m_pTextureMemoryUsage->fetch_add(RequiredSize, std::memory_order_relaxed);
 		if(IsVerbose())
 			VerboseAllocatedMemory(RequiredSize, m_CurImageIndex, MEMORY_BLOCK_USAGE_TEXTURE);
-		return true;
-	}
-
-	template<size_t Id,
-		int64_t MemoryBlockSize, size_t BlockCount>
-	[[nodiscard]] bool GetImageMemoryBlockImpl(SMemoryImageBlock<Id> &RetBlock, SMemoryBlockCache<Id> &MemoryCache, VkMemoryPropertyFlags BufferProperties, VkDeviceSize RequiredSize, VkDeviceSize RequiredAlignment, uint32_t RequiredMemoryTypeBits)
-	{
-		auto &&CreateCacheBlock = [&]() -> bool {
-			SMemoryHeap::SMemoryHeapQueueElement AllocatedMem;
-			typename SMemoryBlockCache<Id>::SMemoryCacheHeap *pCacheHeap = nullptr;
-			auto &Heaps = MemoryCache.m_vpMemoryHeaps;
-			for(const auto &pHeap : Heaps)
-			{
-				if(pHeap->m_Heap.Allocate(RequiredSize, RequiredAlignment, AllocatedMem))
-				{
-					pCacheHeap = pHeap.get();
-					break;
-				}
-			}
-			if(pCacheHeap == nullptr)
-			{
-				auto pNewHeap = std::make_unique<typename SMemoryBlockCache<Id>::SMemoryCacheHeap>();
-				pNewHeap->m_Heap.Init(MemoryBlockSize * BlockCount, 0);
-				if(!pNewHeap->m_Heap.Allocate(RequiredSize, RequiredAlignment, AllocatedMem))
-				{
-					SetError(GFX_ERROR_TYPE_OUT_OF_MEMORY_IMAGE, "Heap allocation failed directly after creating fresh heap for image.");
-					return false;
-				}
-
-				Heaps.reserve(Heaps.size() + 1);
-				if(!GetImageMemoryImpl(MemoryBlockSize * BlockCount, RequiredMemoryTypeBits, pNewHeap->m_BufferMem, BufferProperties))
-					return false;
-
-				pCacheHeap = pNewHeap.get();
-				Heaps.emplace_back(std::move(pNewHeap));
-			}
-
-			RetBlock.m_Buffer = VK_NULL_HANDLE;
-			RetBlock.m_BufferMem = pCacheHeap->m_BufferMem;
-			RetBlock.m_pMappedBuffer = nullptr;
-			RetBlock.m_IsCached = true;
-			RetBlock.m_pHeap = &pCacheHeap->m_Heap;
-			RetBlock.m_HeapData = AllocatedMem;
-			RetBlock.m_UsedSize = RequiredSize;
-
-			return true;
-		};
-
-		if(RequiredSize < (VkDeviceSize)MemoryBlockSize)
-		{
-			if(!CreateCacheBlock())
-				return false;
-		}
-		else
-		{
-			SDeviceMemoryBlock TmpBufferMemory;
-			if(!GetImageMemoryImpl(RequiredSize, RequiredMemoryTypeBits, TmpBufferMemory, BufferProperties))
-				return false;
-
-			RetBlock.m_Buffer = VK_NULL_HANDLE;
-			RetBlock.m_BufferMem = TmpBufferMemory;
-			RetBlock.m_pMappedBuffer = nullptr;
-			RetBlock.m_IsCached = false;
-			RetBlock.m_pHeap = nullptr;
-			RetBlock.m_HeapData.m_OffsetToAlign = 0;
-			RetBlock.m_HeapData.m_AllocationSize = RequiredSize;
-			RetBlock.m_UsedSize = RequiredSize;
-		}
-
-		RetBlock.m_ImageMemoryBits = RequiredMemoryTypeBits;
-
 		return true;
 	}
 
@@ -2532,65 +2049,85 @@ protected:
 		if(Inserted)
 		{
 			// 重建交换链期间，延迟释放仍由上一组帧资源接管。
-			const size_t FrameCount = m_VulkanInitializationComplete ? m_vvFrameDelayedBufferCleanup.size() : m_SwapChainImageCount;
+			const size_t FrameCount = m_VulkanInitializationComplete ? m_vFrames.size() : m_SwapChainImageCount;
 			BufferCacheIterator->second.Init(FrameCount);
 		}
-		return GetImageMemoryBlockImpl<IMAGE_BUFFER_CACHE_ID, IMAGE_SIZE_1024X1024_APPROXIMATION, 2>(RetBlock, BufferCacheIterator->second, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, RequiredSize, RequiredAlignment, RequiredMemoryTypeBits);
+		RetBlock.m_ImageMemoryBits = RequiredMemoryTypeBits;
+		return AcquireDeviceBlock<IMAGE_BUFFER_CACHE_ID>(RetBlock, BufferCacheIterator->second, RequiredSize, RequiredAlignment,
+			IMAGE_SIZE_1024X1024_APPROXIMATION, 2 * IMAGE_SIZE_1024X1024_APPROXIMATION,
+			[this, RequiredMemoryTypeBits](VkDeviceSize Bytes, VkBuffer &Buffer, SDeviceMemoryBlock &Memory) {
+				Buffer = VK_NULL_HANDLE;
+				return GetImageMemoryImpl(Bytes, RequiredMemoryTypeBits, Memory, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+			});
 	}
 
-	void FreeImageMemBlock(SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &Block)
+	[[nodiscard]] bool MapFramePage(SStreamAllocation &Page, size_t Capacity, EMemoryBlockUsage Kind, VkBufferUsageFlags Usage)
 	{
-		if(!m_VulkanInitializationComplete)
-		{
-			if(!Block.m_IsCached && Block.m_BufferMem.m_Mem != VK_NULL_HANDLE)
-			{
-				vkFreeMemory(m_VKDevice, Block.m_BufferMem.m_Mem, nullptr);
-				m_pTextureMemoryUsage->fetch_sub(Block.m_BufferMem.m_Size, std::memory_order_relaxed);
-			}
-			Block = {};
-			return;
-		}
-
-		if(!Block.m_IsCached)
-		{
-			m_vvFrameDelayedBufferCleanup[m_CurImageIndex].push_back({Block.m_Buffer, Block.m_BufferMem, nullptr});
-		}
-		else
-		{
-			m_ImageBufferCaches[Block.m_ImageMemoryBits].FreeMemBlock(Block, m_CurImageIndex);
-		}
+		if(!CreateBuffer(Capacity, Kind, Usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, Page.m_Buffer, Page.m_BufferMem))
+			return false;
+		Page.m_pOwner = this;
+		Page.m_Device = m_VKDevice;
+		void *pMapped = nullptr;
+		if(!CheckVulkanResult(vkMapMemory(m_VKDevice, Page.m_BufferMem.m_Mem, 0, VK_WHOLE_SIZE, 0, &pMapped),
+			   Kind == MEMORY_BLOCK_USAGE_STAGING ? GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING : GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT, "Mapping Vulkan frame page failed."))
+			return false;
+		Page.m_pMappedBufferData = static_cast<uint8_t *>(pMapped);
+		return true;
 	}
 
-	template<bool FlushForRendering, typename TName>
-	void UploadStreamedBuffer(SStreamMemory<TName> &StreamedBuffer)
+	struct SStagingSlice
 	{
-		size_t RangeUpdateCount = 0;
-		if(StreamedBuffer.IsUsed(m_CurImageIndex))
+		VkBuffer m_Buffer;
+		VkDeviceSize m_Offset;
+		uint8_t *m_pData;
+	};
+
+	TFrameStream &TransferStream() { return m_vFrameStreams.back(); }
+
+	[[nodiscard]] bool StageUpload(SStagingSlice &Slice, const void *pData, VkDeviceSize Bytes, bool Image, graphics_memory::EPageUse Use = graphics_memory::EPageUse::NORMAL)
+	{
+		const VkDeviceSize Alignment = Image ? std::max<VkDeviceSize>(16, m_OptimalImageCopyMemAlignment) : 16;
+		if(!Bytes || Bytes > std::numeric_limits<size_t>::max() || Alignment > std::numeric_limits<size_t>::max())
+			return false;
+		size_t Offset;
+		auto *pPage = TransferStream().Reserve(static_cast<size_t>(Bytes), 0, static_cast<size_t>(Alignment), Offset,
+			[this](SStreamAllocation &Page, size_t Capacity) {
+				if(!MapFramePage(Page, Capacity, MEMORY_BLOCK_USAGE_STAGING, VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
+					return false;
+				++m_FrameProfileStats.m_StagingBufferAllocations;
+				m_FrameProfileStats.m_StagingBufferAllocationBytes += Page.m_BufferMem.m_Size;
+				return true;
+			}, Use);
+		if(!pPage)
+			return false;
+		Slice = {pPage->m_Buffer, Offset, pPage->m_pMappedBufferData + Offset};
+		if(pData)
+			mem_copy(Slice.m_pData, pData, static_cast<size_t>(Bytes));
+		++m_FrameProfileStats.m_StagingUploads;
+		m_FrameProfileStats.m_StagingUploadBytes += Bytes;
+		return true;
+	}
+
+	void UploadFrameStreams()
+	{
+		m_vStreamWrites.clear();
+		for(auto &Stream : m_vFrameStreams)
 		{
-			for(size_t i = 0; i < StreamedBuffer.GetUsedCount(m_CurImageIndex); ++i)
-			{
-				auto &BufferOfFrame = StreamedBuffer.GetBuffers(m_CurImageIndex)[i];
-				auto &MemRange = StreamedBuffer.GetRanges(m_CurImageIndex)[RangeUpdateCount++];
-				MemRange.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-				MemRange.memory = BufferOfFrame.m_BufferMem.m_Mem;
-				MemRange.offset = BufferOfFrame.m_OffsetInBuffer;
-				auto AlignmentMod = ((VkDeviceSize)BufferOfFrame.m_UsedSize % m_NonCoherentMemAlignment);
-				auto AlignmentReq = (m_NonCoherentMemAlignment - AlignmentMod);
-				if(AlignmentMod == 0)
-					AlignmentReq = 0;
-				MemRange.size = BufferOfFrame.m_UsedSize + AlignmentReq;
-
-				if(MemRange.offset + MemRange.size > BufferOfFrame.m_BufferMem.m_Size)
-					MemRange.size = VK_WHOLE_SIZE;
-
-				BufferOfFrame.m_UsedSize = 0;
-			}
-			if(RangeUpdateCount > 0 && FlushForRendering)
-			{
-				FlushMergedMappedMemoryRanges(RangeUpdateCount, StreamedBuffer.GetRanges(m_CurImageIndex).data());
-			}
+			Stream.FlushWrites([this](const SStreamAllocation &Page, size_t Offset, size_t Bytes) {
+				const auto &Memory = Page.m_BufferMem;
+				if(auto Range = vulkan_memory::WriteRange(Memory.m_Mem, Memory.m_Properties, Memory.m_Size, Offset, Bytes, m_NonCoherentMemAlignment))
+					m_vStreamWrites.push_back(*Range);
+			});
 		}
-		StreamedBuffer.ResetFrame(m_CurImageIndex);
+		// 每页独占分配，页内两段已按地址排列，按非一致性粒度取整后再合并。
+		if(!m_vStreamWrites.empty())
+			FlushMappedPages(m_vStreamWrites);
+	}
+
+	void RecycleFrameStreams(size_t Image)
+	{
+		for(auto &Stream : m_vFrameStreams)
+			Stream.Complete(Image);
 	}
 
 	void CleanBufferPair(size_t ImageIndex, VkBuffer &Buffer, SDeviceMemoryBlock &BufferMem)
@@ -2623,65 +2160,72 @@ protected:
 		}
 	}
 
-	void DestroyTexture(CTexture &Texture)
+	// 只用于从未提交的创建失败对象、已等到图形栅栏的对象和最终清理。
+	// 立即归还对应分配，不把已完成的旧帧资源挂到当前录制帧，也不清空该帧的其他延迟队列。
+	void DestroyCompletedImage(VkImage &Image, SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &Block, size_t FrameImageIndex)
 	{
-		if(Texture.m_Img != VK_NULL_HANDLE)
+		if(Image == VK_NULL_HANDLE)
+			return;
+		vkDestroyImage(m_VKDevice, std::exchange(Image, {}), nullptr);
+		if(!Block.m_pHeap)
+			CleanBufferPair(FrameImageIndex, Block.m_Buffer, Block.m_BufferMem);
+		else if(m_VulkanInitializationComplete)
+			m_ImageBufferCaches.at(Block.m_ImageMemoryBits).ReturnCompletedBlock(Block);
+		Block = {};
+	}
+
+	void DestroyTextures(std::span<CTexture> Textures, size_t FrameImageIndex)
+	{
+		if(Textures.empty())
+			return;
+		// 同一次提交中的纹理已经过栅栏。按实际所属池分批归还，再销毁图像视图。
+		FreeDescriptorSets([&](auto Drop) {
+			for(auto &Texture : Textures)
+			{
+				for(auto &Set : Texture.m_aVKStandardTexturedDescrSets)
+					Drop(Set);
+				Drop(Texture.m_VKStandard3DTexturedDescrSet);
+				Drop(Texture.m_VKTextDescrSet);
+			}
+		});
+		for(auto &Texture : Textures)
 		{
-			FreeImageMemBlock(Texture.m_ImgMem);
-			vkDestroyImage(m_VKDevice, Texture.m_Img, nullptr);
-
-			vkDestroyImageView(m_VKDevice, Texture.m_ImgView, nullptr);
+			if(Texture.m_ImgView != VK_NULL_HANDLE)
+				vkDestroyImageView(m_VKDevice, std::exchange(Texture.m_ImgView, {}), nullptr);
+			if(Texture.m_Img3DView != VK_NULL_HANDLE)
+				vkDestroyImageView(m_VKDevice, std::exchange(Texture.m_Img3DView, {}), nullptr);
+			DestroyCompletedImage(Texture.m_Img, Texture.m_ImgMem, FrameImageIndex);
+			DestroyCompletedImage(Texture.m_Img3D, Texture.m_Img3DMem, FrameImageIndex);
 		}
+	}
 
-		if(Texture.m_Img3D != VK_NULL_HANDLE)
-		{
-			FreeImageMemBlock(Texture.m_Img3DMem);
-			vkDestroyImage(m_VKDevice, Texture.m_Img3D, nullptr);
-
-			vkDestroyImageView(m_VKDevice, Texture.m_Img3DView, nullptr);
-		}
-
-		FreeDescriptorSetFromPool(Texture.m_VKTextDescrSet);
-		DestroyTexturedStandardDescriptorSets(Texture, 0);
-		DestroyTexturedStandardDescriptorSets(Texture, 1);
-
-		DestroyTextured3DStandardDescriptorSets(Texture);
+	void ReclaimRenderTargetsAfterGraphicsIdle()
+	{
+		m_RetiredRenderTargets.ReclaimAfterGraphicsIdle([this](SRenderTarget &Target) { DestroyRenderTarget(Target); });
 	}
 
 	void ClearDelayedBuffers(size_t FrameImageIndex)
 	{
-		for(auto &BufferPair : m_vvFrameDelayedBufferCleanup[FrameImageIndex])
-		{
-			if(BufferPair.m_pMappedData != nullptr)
-			{
-				vkUnmapMemory(m_VKDevice, BufferPair.m_Mem.m_Mem);
-			}
+		for(auto &BufferPair : m_vFrames[FrameImageIndex].m_vDelayedBuffers)
 			CleanBufferPair(FrameImageIndex, BufferPair.m_Buffer, BufferPair.m_Mem);
-		}
-		m_vvFrameDelayedBufferCleanup[FrameImageIndex].clear();
+		m_vFrames[FrameImageIndex].m_vDelayedBuffers.clear();
 	}
 
 	void ClearFrameData(size_t FrameImageIndex, bool ReuseAllocations = true)
 	{
-		if(FrameImageIndex < m_vSwapDrawCommandBufferCursor.size())
-			m_vSwapDrawCommandBufferCursor[FrameImageIndex] = 0;
-		if(FrameImageIndex >= m_vvFrameDelayedBufferCleanup.size() || FrameImageIndex >= m_vvFrameDelayedTextureCleanup.size())
+		if(FrameImageIndex >= m_vFrames.size())
 			return;
-		if(ReuseAllocations)
-			UploadStagingBuffers();
+		// 只回收已确认完成的提交所属的资源，不影响录制中或后续提交的命令。
+		m_RetiredRenderTargets.Reclaim(FrameImageIndex, [this, FrameImageIndex](SRenderTarget &Target) {
+			DestroyRenderTarget(Target, FrameImageIndex);
+		});
 		ClearDelayedBuffers(FrameImageIndex);
 
-		// clear pending textures, that require deletion
-		for(auto &Texture : m_vvFrameDelayedTextureCleanup[FrameImageIndex])
-		{
-			DestroyTexture(Texture);
-		}
-		m_vvFrameDelayedTextureCleanup[FrameImageIndex].clear();
+		DestroyTextures(m_vFrames[FrameImageIndex].m_vDelayedTextures, FrameImageIndex);
+		m_vFrames[FrameImageIndex].m_vDelayedTextures.clear();
 
 		if(!ReuseAllocations)
 			return;
-		m_StagingBufferCache.Cleanup(FrameImageIndex);
-		m_StagingBufferCacheImage.Cleanup(FrameImageIndex);
 		m_VertexBufferCache.Cleanup(FrameImageIndex);
 		for(auto &ImageBufferCache : m_ImageBufferCaches)
 			ImageBufferCache.second.Cleanup(FrameImageIndex);
@@ -2689,22 +2233,10 @@ protected:
 
 	void ShrinkUnusedCaches()
 	{
-		size_t FreedMemory = 0;
-		FreedMemory += m_StagingBufferCache.Shrink(m_VKDevice);
-		FreedMemory += m_StagingBufferCacheImage.Shrink(m_VKDevice);
+		size_t FreedMemory = m_VertexBufferCache.Shrink(m_VKDevice);
 		if(FreedMemory > 0)
 		{
-			m_pStagingMemoryUsage->store(m_pStagingMemoryUsage->load(std::memory_order_relaxed) - FreedMemory, std::memory_order_relaxed);
-			if(IsVerbose())
-			{
-				dbg_msg("vulkan", "deallocated chunks of memory with size: %" PRIzu " from all frames (staging buffer)", FreedMemory);
-			}
-		}
-		FreedMemory = 0;
-		FreedMemory += m_VertexBufferCache.Shrink(m_VKDevice);
-		if(FreedMemory > 0)
-		{
-			m_pBufferMemoryUsage->store(m_pBufferMemoryUsage->load(std::memory_order_relaxed) - FreedMemory, std::memory_order_relaxed);
+			m_pBufferMemoryUsage->fetch_sub(FreedMemory, std::memory_order_relaxed);
 			if(IsVerbose())
 			{
 				dbg_msg("vulkan", "deallocated chunks of memory with size: %" PRIzu " from all frames (buffer)", FreedMemory);
@@ -2715,7 +2247,7 @@ protected:
 			FreedMemory += ImageBufferCache.second.Shrink(m_VKDevice);
 		if(FreedMemory > 0)
 		{
-			m_pTextureMemoryUsage->store(m_pTextureMemoryUsage->load(std::memory_order_relaxed) - FreedMemory, std::memory_order_relaxed);
+			m_pTextureMemoryUsage->fetch_sub(FreedMemory, std::memory_order_relaxed);
 			if(IsVerbose())
 			{
 				dbg_msg("vulkan", "deallocated chunks of memory with size: %" PRIzu " from all frames (texture)", FreedMemory);
@@ -2723,50 +2255,65 @@ protected:
 		}
 	}
 
-	[[nodiscard]] bool MemoryBarrier(VkBuffer Buffer, VkDeviceSize Offset, VkDeviceSize Size, VkAccessFlags BufferAccessType, bool BeforeCommand)
+	void BufferBarrier(VkCommandBuffer Cmd, VkPipelineStageFlags Source, VkPipelineStageFlags Target, const VkBufferMemoryBarrier &Barrier)
 	{
-		VkCommandBuffer *pMemCommandBuffer;
-		if(!GetMemoryCommandBuffer(pMemCommandBuffer))
-			return false;
-		auto &MemCommandBuffer = *pMemCommandBuffer;
+		RecordBarrier(0, 1, 0);
+		vkCmdPipelineBarrier(Cmd, Source, Target, 0, 0, nullptr, 1, &Barrier, 0, nullptr);
+	}
 
-		VkBufferMemoryBarrier Barrier{};
-		Barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
-		Barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		Barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		Barrier.buffer = Buffer;
-		Barrier.offset = Offset;
-		Barrier.size = Size;
-
-		VkPipelineStageFlags SourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-		VkPipelineStageFlags DestinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-
-		if(BeforeCommand)
+	void RecordBufferUploads(const vulkan_memory::CBufferUploads::SBatch &Batch)
+	{
+		const auto Cmd = CurrentFrame().Upload();
+		const VkDeviceSize Size = Batch.m_End - Batch.m_Begin;
+		// 新块只来自尚未使用或已过栅栏的内存。原地更新还需要等待之前的绘制与传输。
+		if(Batch.m_Overwrite)
+			BufferBarrier(Cmd, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+				vulkan_memory::TransferBarrier(Batch.m_Target, Batch.m_Begin, Size, Batch.m_Access | VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT));
+		if(Batch.m_Source == VK_NULL_HANDLE)
 		{
-			Barrier.srcAccessMask = BufferAccessType;
-			Barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-
-			SourceStage = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
-			DestinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+			for(const auto &Copy : Batch.m_Copies)
+				vkCmdFillBuffer(Cmd, Batch.m_Target, Copy.dstOffset, Copy.size, 0);
 		}
 		else
+			vkCmdCopyBuffer(Cmd, Batch.m_Source, Batch.m_Target, static_cast<uint32_t>(Batch.m_Copies.size()), Batch.m_Copies.data());
+		BufferBarrier(Cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,
+			vulkan_memory::TransferBarrier(Batch.m_Target, Batch.m_Begin, Size, VK_ACCESS_TRANSFER_WRITE_BIT, Batch.m_Access));
+	}
+
+	void FlushBufferUploads()
+	{
+		CurrentFrame().m_BufferUploads.Flush([&](const auto &Batch) { RecordBufferUploads(Batch); });
+	}
+
+	template<typename F = std::nullptr_t>
+	[[nodiscard]] bool QueueBufferUpload(VkBuffer Target, VkDeviceSize Offset, const void *pData, VkDeviceSize Size, VkAccessFlags Access, bool Overwrite, F Populate = nullptr)
+	{
+		if(!Size)
+			return true;
+		VkCommandBuffer *pCommands;
+		if(!GetMemoryCommandBuffer(pCommands))
+			return false;
+		VkBuffer Source = VK_NULL_HANDLE;
+		VkBufferCopy Copy{0, Offset, Size};
+		// 空白缓冲优先由设备清零。非整字范围只写用户申请的字节。
+		constexpr bool Generated = !std::is_same_v<F, std::nullptr_t>;
+		if(Generated || pData || (Offset & 3) || (Size & 3))
 		{
-			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			Barrier.dstAccessMask = BufferAccessType;
-
-			SourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-			DestinationStage = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
+			SStagingSlice Staging;
+			if(!StageUpload(Staging, pData, Size, false))
+				return false;
+			if constexpr(Generated)
+			{
+				if(!Populate(Staging.m_pData))
+					return false;
+			}
+			else if(!pData)
+				mem_zero(Staging.m_pData, static_cast<size_t>(Size));
+			Source = Staging.m_Buffer;
+			Copy.srcOffset = Staging.m_Offset;
 		}
-
-		RecordBarrier(0, 1, 0);
-		vkCmdPipelineBarrier(
-			MemCommandBuffer,
-			SourceStage, DestinationStage,
-			0,
-			0, nullptr,
-			1, &Barrier,
-			0, nullptr);
-
+		CurrentFrame().m_BufferUploads.Append(Source, Target, Copy, Access, Overwrite,
+			[&](const auto &Batch) { RecordBufferUploads(Batch); });
 		return true;
 	}
 
@@ -2776,138 +2323,143 @@ protected:
 
 	void StartRenderThread(size_t ThreadIndex)
 	{
-		auto &List = m_vvThreadCommandLists[ThreadIndex];
-		if(!List.empty())
+		auto &Batch = m_vWorkerBatches[ThreadIndex];
+		if(Batch.m_Started || Batch.m_vDraws.empty())
+			return;
+		auto &Thread = m_RenderWorkers[ThreadIndex];
 		{
-			m_vThreadHelperHadCommands[ThreadIndex] = true;
-			auto *pThread = &m_RenderWorkers[ThreadIndex];
-			std::unique_lock<std::mutex> Lock(pThread->m_Mutex);
-			pThread->m_IsRendering = true;
-			pThread->m_Cond.notify_one();
+			std::unique_lock<std::mutex> Lock(Thread.m_Mutex);
+			Batch.m_Started = true;
+			Thread.m_IsRendering = true;
 		}
+		Thread.m_Cond.notify_one();
 	}
 
 	void FinishRenderThreads()
 	{
-		if(m_ThreadCount > 1)
+		// 之前的段已经交给工作线程。尾段尚未发布，直接用它自己的池和次级缓冲录制，
+		// 与前段并行，提交时仍按原编号拼接。不能访问已经交接的队列。
+		if(m_UsedWorkerCount)
 		{
-			// execute threads
-
-			for(size_t ThreadIndex = 0; ThreadIndex < m_ThreadCount - 1; ++ThreadIndex)
+			const size_t Tail = m_UsedWorkerCount - 1;
+			auto &Batch = m_vWorkerBatches[Tail];
+			if(!Batch.m_Started)
 			{
-				if(!m_vThreadHelperHadCommands[ThreadIndex])
-				{
-					if(!m_HasError)
-						StartRenderThread(ThreadIndex);
-					else
-						m_vvThreadCommandLists[ThreadIndex].clear();
-				}
-			}
-
-			for(size_t ThreadIndex = 0; ThreadIndex < m_ThreadCount - 1; ++ThreadIndex)
-			{
-				if(m_vThreadHelperHadCommands[ThreadIndex])
-				{
-					auto *pRenderThread = &m_RenderWorkers[ThreadIndex];
-					m_vThreadHelperHadCommands[ThreadIndex] = false;
-					std::unique_lock<std::mutex> Lock(pRenderThread->m_Mutex);
-					pRenderThread->m_Cond.wait(Lock, [&pRenderThread] { return !pRenderThread->m_IsRendering; });
-					ResetDrawCommandState(ThreadIndex + 1);
-				}
+				if(m_HasError)
+					Batch.m_vDraws.clear();
+				else
+					RecordWorkerSegment(Tail, nullptr);
 			}
 		}
+		for(size_t i = 0; i < m_UsedWorkerCount; ++i)
+		{
+			auto &Batch = m_vWorkerBatches[i];
+			if(!Batch.m_Started)
+			{
+				Batch.m_vSpriteSets.clear();
+				continue;
+			}
+			auto &Thread = m_RenderWorkers[i];
+			std::unique_lock<std::mutex> Lock(Thread.m_Mutex);
+			Thread.m_Cond.wait(Lock, [&Thread] { return !Thread.m_IsRendering; });
+			Batch.m_Started = false;
+			Batch.m_vSpriteSets.clear();
+		}
+		m_RenderScheduler.SealWorkers(m_UsedWorkerCount);
+		m_UsedWorkerCount = 0;
 		ApplyDeferredQmDeviceLoss();
 	}
 
-	[[nodiscard]] bool ExecuteMemoryCommandBuffer()
+	[[nodiscard]] bool EndUploadCommands()
 	{
-		if(m_vUsedMemoryCommandBuffer[m_CurImageIndex])
-		{
-			auto &MemoryCommandBuffer = m_vMemoryCommandBuffers[m_CurImageIndex];
-			EndMemoryTimestampQuery(MemoryCommandBuffer);
+		auto &Frame = CurrentFrame();
+		FlushBufferUploads();
+		FlushImageUploads();
+		EndMemoryTimestampQuery(Frame.Upload());
 #if defined(QMCLIENT_TRACY_ENABLED)
-			if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled())
-				m_pTracyVkCtx->Collect(MemoryCommandBuffer);
-			delete m_pTracyGpuMemScope;
-			m_pTracyGpuMemScope = nullptr;
+		delete m_pTracyGpuMemScope;
+		m_pTracyGpuMemScope = nullptr;
+		if(!m_FramePrepared && m_pTracyVkCtx != nullptr && qm_tracy::Enabled())
+			m_pTracyVkCtx->Collect(Frame.Upload());
 #endif
-			VkResult EndCommandBufferResult = vkEndCommandBuffer(MemoryCommandBuffer);
-			if(EndCommandBufferResult != VK_SUCCESS)
-			{
-				const char *pCritErrorMsg = CheckVulkanCriticalError(EndCommandBufferResult);
-				if(pCritErrorMsg != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Ending memory command buffer failed.", pCritErrorMsg);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Ending memory command buffer failed.");
-				return false;
-			}
+		if(!CheckVulkanResult(vkEndCommandBuffer(Frame.Upload()), GFX_ERROR_TYPE_RENDER_RECORDING, "Ending memory command buffer failed."))
+			return false;
+		Frame.m_RecordingUpload = false;
+		return true;
+	}
 
-			VkSubmitInfo SubmitInfo{};
-			SubmitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-
-			SubmitInfo.commandBufferCount = 1;
-			SubmitInfo.pCommandBuffers = &MemoryCommandBuffer;
-
-			VkFence MemoryFence = m_vMemoryCommandBufferFences[m_CurImageIndex];
-			VkResult ResetFencesResult = vkResetFences(m_VKDevice, 1, &MemoryFence);
-			if(ResetFencesResult != VK_SUCCESS)
-			{
-				const char *pCritErrorMsg = CheckVulkanCriticalError(ResetFencesResult);
-				if(pCritErrorMsg != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Resetting memory command buffer fence failed.", pCritErrorMsg);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Resetting memory command buffer fence failed.");
-				return false;
-			}
-			VkResult QueueSubmitRes = QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, MemoryFence);
-			if(QueueSubmitRes != VK_SUCCESS)
-			{
-				const char *pCritErrorMsg = CheckVulkanCriticalError(QueueSubmitRes);
-				if(pCritErrorMsg != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Submitting memory command buffer failed.", pCritErrorMsg);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Submitting memory command buffer failed.");
-				return false;
-			}
-
-			VkResult WaitRes = WaitForFences(1, &MemoryFence, VK_TRUE, std::numeric_limits<uint64_t>::max());
-			if(WaitRes != VK_SUCCESS)
-			{
-				const char *pCritErrorMsg = CheckVulkanCriticalError(WaitRes);
-				if(pCritErrorMsg != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for memory command buffer failed.", pCritErrorMsg);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for memory command buffer failed.");
-				return false;
-			}
-
-			ReadMemoryTimestampQuery(m_CurImageIndex);
-			m_vUsedMemoryCommandBuffer[m_CurImageIndex] = false;
+	// 同一张交换链图像可能有多段录制。首段消费 acquire 信号，只有最后一段发出呈现信号。
+	[[nodiscard]] bool SubmitGraphicsCommands(bool FinalSegment)
+	{
+		auto &Frame = CurrentFrame();
+		if(!CheckVulkanResult(vkEndCommandBuffer(Frame.Draw()), GFX_ERROR_TYPE_RENDER_RECORDING, "vkEndCommandBuffer (frame) failed."))
+			return false;
+		const bool Upload = Frame.m_RecordingUpload;
+		if(Upload && !EndUploadCommands())
+			return false;
+		VkSubmitInfo SubmitInfo{};
+		SubmitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		SubmitInfo.commandBufferCount = Upload ? 2u : 1u;
+		SubmitInfo.pCommandBuffers = Upload ? Frame.m_aPrimary.data() : &Frame.Draw();
+		const VkPipelineStageFlags WaitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		if(!m_AcquireSemaphoreConsumed)
+		{
+			SubmitInfo.waitSemaphoreCount = 1;
+			SubmitInfo.pWaitSemaphores = &m_AcquireImageSemaphore;
+			SubmitInfo.pWaitDstStageMask = &WaitStage;
+		}
+		if(FinalSegment && !m_Headless)
+		{
+			SubmitInfo.signalSemaphoreCount = 1;
+			SubmitInfo.pSignalSemaphores = &Frame.m_PresentReady;
+		}
+		if(!CheckVulkanResult(vkResetFences(m_VKDevice, 1, &Frame.m_SubmitFence), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Resetting graphics queue submit fence failed."))
+			return false;
+		if(m_FrameTimestampQueryRecorded)
+			m_TimestampProbe.Submitting([] { return SDL_GetPerformanceCounter(); });
+		const auto Result = QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, Frame.m_SubmitFence);
+		if(Result != VK_SUCCESS)
+		{
+			dbg_msg("vulkan", "frame submit failed: result=%d image=%u/%u command_buffers=%u wait_semaphores=%u signal_semaphores=%u render_commands=%" PRIu64 " render_calls=%" PRIu64 " command_count=%" PRIu64,
+				(int)Result, m_CurImageIndex, m_SwapChainImageCount, SubmitInfo.commandBufferCount, SubmitInfo.waitSemaphoreCount, SubmitInfo.signalSemaphoreCount,
+				m_FrameProfileStats.m_RenderCommands, m_FrameProfileStats.m_EstimatedRenderCallCount, m_FrameProfileStats.m_CommandCount);
+			if(Result == VK_ERROR_DEVICE_LOST)
+				m_QmDeferredDeviceLoss.Report();
+			return CheckVulkanResult(Result, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "vkQueueSubmit (frame) failed.");
+		}
+		Frame.m_Submission = m_GraphicsProgress.Submitted();
+		if(Upload && m_CurImageIndex < m_vTimestampQueries.size())
+			m_vTimestampQueries[m_CurImageIndex].UploadSubmitted(m_CurFrame);
+		m_AcquireSemaphoreConsumed = true;
+		m_TargetReadbacks.Submit(m_CurImageIndex);
+		if(FinalSegment)
+		{
+			Frame.m_InFlightFrame = m_CurFrame;
+			for(auto &Stream : m_vFrameStreams)
+				Stream.Submit(m_CurImageIndex, m_CurFrame);
+			MarkFrameTimestampQueryPending(m_CurImageIndex);
 		}
 		return true;
 	}
 
 	[[nodiscard]] bool ExecutePendingRenderThreadCommandBuffers(VkCommandBuffer CommandBuffer)
 	{
-		size_t ThreadedCommandsUsedCount = 0;
-		const size_t RenderThreadCount = m_ThreadCount - 1;
-		for(size_t i = 0; i < RenderThreadCount; ++i)
+		auto &Frame = CurrentFrame();
+		uint32_t Count = 0;
+		// 每个工作通道只录制前缀，主线程的尾段排在它们之后。
+		for(size_t i = 1; i < Frame.m_vLanes.size(); ++i)
 		{
-			if(m_vvUsedThreadDrawCommandBuffer[i + 1][m_CurImageIndex])
-			{
-				m_vHelperThreadDrawCommandBuffers[ThreadedCommandsUsedCount++] = m_vvThreadDrawCommandBuffers[i + 1][m_CurImageIndex];
-				m_vvUsedThreadDrawCommandBuffer[i + 1][m_CurImageIndex] = false;
-			}
+			if(const auto Buffer = Frame.m_vLanes[i].Consume())
+				m_vHelperThreadDrawCommandBuffers[Count++] = Buffer;
 		}
-		if(ThreadedCommandsUsedCount > 0)
-			vkCmdExecuteCommands(CommandBuffer, ThreadedCommandsUsedCount, m_vHelperThreadDrawCommandBuffers.data());
-		if(m_SwapDrawCommandBuffer != VK_NULL_HANDLE)
+		if(const auto Main = Frame.m_vLanes[0].Consume())
 		{
-			if(!CheckVulkanResult(vkEndCommandBuffer(m_SwapDrawCommandBuffer), GFX_ERROR_TYPE_RENDER_RECORDING, "vkEndCommandBuffer (swap segment) failed."))
+			if(!CheckVulkanResult(vkEndCommandBuffer(Main), GFX_ERROR_TYPE_RENDER_RECORDING, "vkEndCommandBuffer (swap segment) failed."))
 				return false;
-			vkCmdExecuteCommands(CommandBuffer, 1, &m_SwapDrawCommandBuffer);
-			m_SwapDrawCommandBuffer = VK_NULL_HANDLE;
+			m_vHelperThreadDrawCommandBuffers[Count++] = Main;
 		}
+		if(Count)
+			vkCmdExecuteCommands(CommandBuffer, Count, m_vHelperThreadDrawCommandBuffers.data());
 		return true;
 	}
 
@@ -2918,6 +2470,13 @@ protected:
 	[[nodiscard]] bool EndSwapRenderPassForExternalWork();
 
 	[[nodiscard]] bool SubmitCurrentCommandsAndRestartSwapPass();
+	[[nodiscard]] bool SubmitRecordedCommandsAndRestartSwapPass();
+
+	void RetireRecordingLanes()
+	{
+		for(auto &Lane : CurrentFrame().m_vLanes)
+			Lane.Retire([this](VkCommandPool Pool) { vkDestroyCommandPool(m_VKDevice, Pool, nullptr); });
+	}
 
 	void ClearFrameMemoryUsage()
 	{
@@ -2925,7 +2484,7 @@ protected:
 		ShrinkUnusedCaches();
 	}
 
-	[[nodiscard]] bool WaitFrame()
+	[[nodiscard]] bool WaitFrame(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pPixel = nullptr, CFramePixelRequest Sample = {}, bool CaptureSnapshot = false, bool *pPresented = nullptr, bool LimitGpuQueue = false)
 	{
 		FinishRenderThreads();
 		// 工作线程失败时 secondary 缓冲可能仍在录制，不能执行或提交本帧。
@@ -2933,7 +2492,7 @@ protected:
 			return false;
 		m_RenderScheduler.NewFrame();
 
-		UploadNonFlushedBuffers<true>();
+		UploadFrameStreams();
 		if(m_HasError)
 			return false;
 
@@ -2948,111 +2507,44 @@ protected:
 #endif
 		EndFrameTimestampQuery(CommandBuffer);
 
-		bool CaptureSnapshot = m_PresentedSnapshotRequested;
 #if defined(CONF_VIDEORECORDER)
 		// 指针只读一次；此处处于 RunBuffer 处理中（m_pBuffer 非空），主线程的
 		// CVideo::Stop() 被 WaitForIdle 阻塞，录像对象在本帧内不会销毁。
 		const IVideo *pVideo = IVideo::Current();
-		CaptureSnapshot = CaptureSnapshot || (pVideo && pVideo->IsRecording());
+		// 窗口销毁只排空当前录制，不向录像提交新的游戏帧。
+		CaptureSnapshot = CaptureSnapshot || (pPresented && pVideo && pVideo->NeedsPresentedImage());
 #endif
-		CaptureSnapshot = CaptureSnapshot && (m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM || m_VKSurfFormat.format == VK_FORMAT_R8G8B8A8_UNORM);
-		m_PresentedSnapshotRequested = false;
-		m_PresentedSnapshotValid = false;
-		// 必须在 Present 释放交换链图像之前复制，读回阶段只访问自有副本。
-		if(CaptureSnapshot && !RecordPresentedSnapshot(CommandBuffer))
+		const bool Rgba = m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM || m_VKSurfFormat.format == VK_FORMAT_R8G8B8A8_UNORM;
+		CaptureSnapshot = CaptureSnapshot && Rgba;
+		const ivec2 Position = pPixel ? pPixel->m_Position : Sample.m_Position;
+		const bool CapturePixel = (pPixel || Sample.Pending()) && Rgba && vulkan_swapchain::ContainsPixel(m_VKSwapImgAndViewportExtent.m_SwapImageViewport, {Position.x, Position.y});
+		// 呈现前只复制一次。没有截图或窗口录像时，取色继续仅传输一个像素。
+		if((CaptureSnapshot || CapturePixel) && !RecordWindowReadback(CommandBuffer, CaptureSnapshot ? std::nullopt : std::optional<ivec2>(Position)))
 			return false;
+		m_PresentedSlot.reset();
 
 #if defined(QMCLIENT_TRACY_ENABLED)
 		// GPU 区结果回收：Collect 会把查询池重置录进缓冲，必须在 End 之前调用。
 		if(m_pTracyVkCtx != nullptr && qm_tracy::Enabled())
 			m_pTracyVkCtx->Collect(CommandBuffer);
 #endif
-		if(!CheckVulkanResult(vkEndCommandBuffer(CommandBuffer), GFX_ERROR_TYPE_RENDER_RECORDING, "vkEndCommandBuffer (frame) failed."))
+		if(!SubmitGraphicsCommands(true))
 			return false;
-
-		VkSubmitInfo SubmitInfo{};
-		SubmitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-
-		SubmitInfo.commandBufferCount = 1;
-		SubmitInfo.pCommandBuffers = &CommandBuffer;
-
-		std::array<VkCommandBuffer, 2> aCommandBuffers = {};
-
-		if(m_vUsedMemoryCommandBuffer[m_CurImageIndex])
-		{
-			auto &MemoryCommandBuffer = m_vMemoryCommandBuffers[m_CurImageIndex];
-			EndMemoryTimestampQuery(MemoryCommandBuffer);
-			VkResult EndMemoryCommandBufferResult = vkEndCommandBuffer(MemoryCommandBuffer);
-			if(EndMemoryCommandBufferResult != VK_SUCCESS)
-			{
-				const char *pCritErrorMsg = CheckVulkanCriticalError(EndMemoryCommandBufferResult);
-				if(pCritErrorMsg != nullptr)
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_RECORDING, "Memory command buffer cannot be ended anymore.", pCritErrorMsg);
-				else
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_RECORDING, "Memory command buffer cannot be ended anymore.");
-				return false;
-			}
-
-			aCommandBuffers[0] = MemoryCommandBuffer;
-			aCommandBuffers[1] = CommandBuffer;
-			SubmitInfo.commandBufferCount = 2;
-			SubmitInfo.pCommandBuffers = aCommandBuffers.data();
-
-			m_vUsedMemoryCommandBuffer[m_CurImageIndex] = false;
-		}
-
-		std::array<VkSemaphore, 1> aWaitSemaphores = {m_AcquireImageSemaphore};
-		std::array<VkPipelineStageFlags, 1> aWaitStages = {(VkPipelineStageFlags)VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-		if(!m_AcquireSemaphoreConsumed)
-		{
-			SubmitInfo.waitSemaphoreCount = aWaitSemaphores.size();
-			SubmitInfo.pWaitSemaphores = aWaitSemaphores.data();
-			SubmitInfo.pWaitDstStageMask = aWaitStages.data();
-			m_AcquireSemaphoreConsumed = true;
-		}
-
-		std::array<VkSemaphore, 1> aSignalSemaphores = {m_vQueueSubmitSemaphores[m_CurImageIndex]};
-		SubmitInfo.signalSemaphoreCount = m_Headless ? 0 : aSignalSemaphores.size();
-		SubmitInfo.pSignalSemaphores = aSignalSemaphores.data();
-
-		VkResult ResetSubmitFenceResult = vkResetFences(m_VKDevice, 1, &m_vQueueSubmitFences[m_CurImageIndex]);
-		if(ResetSubmitFenceResult != VK_SUCCESS)
-		{
-			const char *pCritErrorMsg = CheckVulkanCriticalError(ResetSubmitFenceResult);
-			if(pCritErrorMsg != nullptr)
-				SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Resetting graphics queue submit fence failed.", pCritErrorMsg);
-			else
-				SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Resetting graphics queue submit fence failed.");
-			return false;
-		}
-
-		VkResult QueueSubmitRes = QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, m_vQueueSubmitFences[m_CurImageIndex]);
-		if(QueueSubmitRes != VK_SUCCESS)
-		{
-			dbg_msg("vulkan", "frame submit failed: result=%d image=%u/%u command_buffers=%u wait_semaphores=%u signal_semaphores=%u render_commands=%" PRIu64 " render_calls=%" PRIu64 " command_count=%" PRIu64,
-				(int)QueueSubmitRes, m_CurImageIndex, m_SwapChainImageCount, SubmitInfo.commandBufferCount, SubmitInfo.waitSemaphoreCount, SubmitInfo.signalSemaphoreCount,
-				m_FrameProfileStats.m_RenderCommands, m_FrameProfileStats.m_EstimatedRenderCallCount, m_FrameProfileStats.m_CommandCount);
-			const char *pCritErrorMsg = CheckVulkanCriticalError(QueueSubmitRes);
-			if(QueueSubmitRes == VK_ERROR_DEVICE_LOST)
-				m_QmDeferredDeviceLoss.Report();
-			if(pCritErrorMsg != nullptr)
-			{
-				SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "vkQueueSubmit (frame) failed.", pCritErrorMsg);
-				return false;
-			}
-		}
-		MarkFrameTimestampQueryPending(m_CurImageIndex);
-
+		// 提交成功才交给帧槽。异步取色不另行提交或等待，编辑器同步取色仍可在本帧读取。
+		if(CaptureSnapshot)
+			m_PresentedSlot = m_CurImageIndex;
+		if(CapturePixel && !pPixel)
+			CurrentFrame().m_WindowTransfer.m_Request = Sample;
 		if(m_Headless)
-			return QueueSubmitRes == VK_SUCCESS;
+			return !CapturePixel || !pPixel || FinishPixelReadback(Position, *pPixel->m_pColor);
 
-		std::swap(m_vBusyAcquireImageSemaphores[m_CurImageIndex], m_AcquireImageSemaphore);
+		std::swap(CurrentFrame().m_BusyAcquire, m_AcquireImageSemaphore);
 
 		VkPresentInfoKHR PresentInfo{};
 		PresentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
 
-		PresentInfo.waitSemaphoreCount = aSignalSemaphores.size();
-		PresentInfo.pWaitSemaphores = aSignalSemaphores.data();
+		PresentInfo.waitSemaphoreCount = 1;
+		PresentInfo.pWaitSemaphores = &CurrentFrame().m_PresentReady;
 
 		std::array<VkSwapchainKHR, 1> aSwapChains = {m_VKSwapChain};
 		PresentInfo.swapchainCount = aSwapChains.size();
@@ -3063,11 +2555,11 @@ protected:
 		// 黑帧探测：呈现时没有任何绘制调用的帧在屏幕上只会显示清屏色，
 		// 玩家看到的就是“闪黑”。用 trace 开关暴露这类帧的命令构成，
 		// 用于定位加载界面背景闪烁的来源。
-		if(g_Config.m_QmGraphicsTrace >= 1 && m_FrameProfileStats.m_EstimatedRenderCallCount == 0)
+		if(m_FrameDiagnostics.m_GraphicsTrace >= 1 && m_FrameProfileStats.m_EstimatedRenderCallCount == 0)
 		{
 			dbg_msg("vulkan", "black frame candidate: presented image=%u/%u render_commands=%" PRIu64 " command_count=%" PRIu64 " swap_pass_active=%d render_target_active=%d rendering_paused=%d",
 				m_CurImageIndex, m_SwapChainImageCount, m_FrameProfileStats.m_RenderCommands, m_FrameProfileStats.m_CommandCount,
-				m_SwapRenderPassActive ? 1 : 0, m_RenderTargetActive ? 1 : 0, m_RenderingPaused ? 1 : 0);
+				m_SwapRenderPassActive ? 1 : 0, m_TargetPass ? 1 : 0, m_RenderingPaused ? 1 : 0);
 		}
 
 		QM_TRACY_ZONE("VkPresent");
@@ -3075,8 +2567,11 @@ protected:
 		if(m_pProbe)
 			m_pProbe->m_BeginCounter = SDL_GetPerformanceCounter();
 		VkResult QueuePresentRes = m_pfnQueuePresentKHR(m_VKPresentQueue, &PresentInfo);
+		const bool Presented = QueuePresentRes == VK_SUCCESS || QueuePresentRes == VK_SUBOPTIMAL_KHR;
+		if(pPresented)
+			*pPresented = Presented;
 		if(m_pProbe)
-			m_pProbe->Finish(SDL_GetPerformanceCounter(), QueuePresentRes == VK_SUCCESS || QueuePresentRes == VK_SUBOPTIMAL_KHR);
+			m_pProbe->Finish(SDL_GetPerformanceCounter(), Presented);
 		if(m_FrameProfilingActive)
 			m_FrameProfileStats.m_CPUPresentTime += time_get_nanoseconds() - PresentStart;
 		// VK_SUBOPTIMAL_KHR 表示本次呈现成功但交换链已过时，交给
@@ -3091,6 +2586,18 @@ protected:
 			}
 		}
 
+		if(CapturePixel && pPixel && !FinishPixelReadback(Position, *pPixel->m_pColor))
+			return false;
+
+		// FIFO 交换链已经按显示器节拍等待。异步模式下，仅在呈现之后仍有
+		// 两帧未结算时等待较早的提交，避免把 GPU 积压留给下一次输入采集之后。
+		const bool AsyncPresent = m_PresentMode == VK_PRESENT_MODE_IMMEDIATE_KHR || m_PresentMode == VK_PRESENT_MODE_MAILBOX_KHR;
+		const auto Previous = m_FrameOverlap.Submit(LimitGpuQueue && AsyncPresent && Presented && !CaptureSnapshot,
+			m_vFrames, m_CurImageIndex, [this](const auto &Slot) {
+				return m_GraphicsProgress.Complete(Slot.m_Submission) ? uint64_t{0} : Slot.m_Submission;
+			});
+		if(Previous && !WaitGraphicsSubmission(*Previous, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for the previous graphics frame failed."))
+			return false;
 		if(m_FrameProfilingActive)
 		{
 			m_FrameProfileStats.m_CPUFrameTime = time_get_nanoseconds() - m_FrameProfileStartTime;
@@ -3098,6 +2605,18 @@ protected:
 		}
 
 		return true;
+	}
+
+	void PauseRendering()
+	{
+		m_RenderingPaused = true;
+		m_pRenderTargetWrites->Pause();
+	}
+
+	void ResumeRendering()
+	{
+		m_RenderingPaused = false;
+		m_pRenderTargetWrites->Resume();
 	}
 
 	[[nodiscard]] bool PrepareFrame()
@@ -3127,6 +2646,9 @@ protected:
 				return false;
 		}
 
+		// 无需重建交换链的恢复路径也必须先结束对当前槽的借用。
+		if(m_PausedUpload == EPausedUpload::SUBMITTED && !RetirePausedUpload(true))
+			return false;
 		uint32_t ImageIndex = 0;
 		auto Acquire = [this, &ImageIndex] {
 			if(m_Headless)
@@ -3153,7 +2675,7 @@ protected:
 			{
 				// 窗口可能还在改变尺寸。本帧只处理上传，下一帧再取图像。
 				m_RecreateSwapChain = true;
-				m_RenderingPaused = true;
+				PauseRendering();
 				m_RetryAcquireNextFrame = true;
 				return true;
 			}
@@ -3167,7 +2689,8 @@ protected:
 			// 暂停期间的上传会复用当前帧的命令缓冲和暂存区。
 			if(!CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_SWAP_FAILED, "Waiting for device idle after losing the window surface failed."))
 				return false;
-			m_RenderingPaused = true;
+			ReclaimRenderTargetsAfterGraphicsIdle();
+			PauseRendering();
 			return true;
 		}
 		else if(!CheckVulkanResult(AcqResult, GFX_ERROR_TYPE_SWAP_FAILED, "vkAcquireNextImageKHR failed."))
@@ -3175,53 +2698,71 @@ protected:
 		m_CurImageIndex = ImageIndex;
 		m_AcquireSemaphoreConsumed = m_Headless;
 
-		VkResult WaitForImageFenceResult = WaitForFences(1, &m_vQueueSubmitFences[m_CurImageIndex], VK_TRUE, std::numeric_limits<uint64_t>::max());
-		if(WaitForImageFenceResult != VK_SUCCESS)
+		auto &Frame = CurrentFrame();
+		if(Frame.m_InFlightFrame != 0)
 		{
-			const char *pCritErrorMsg = CheckVulkanCriticalError(WaitForImageFenceResult);
-			if(pCritErrorMsg != nullptr)
-				SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "vkWaitForFences (swapchain image) failed.", pCritErrorMsg);
-			else
-				SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "vkWaitForFences (swapchain image) failed.");
+			if(!WaitGraphicsSubmission(m_CurImageIndex, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "vkWaitForFences (swapchain image) failed."))
+				return false;
+			Frame.m_InFlightFrame = 0;
+			RecycleFrameStreams(m_CurImageIndex);
+		}
+		auto &Window = Frame.m_WindowTransfer;
+		if((Window.m_Request || m_PresentedSlot == m_CurImageIndex) && !PublishWindowReadback(m_CurImageIndex))
 			return false;
+		if(!PublishTargetReadback(m_CurImageIndex))
+			return false;
+		// 只在所属帧已完成时归还大页，准星之后仍只需四个字节。
+		if(Window.m_Capacity > 4 && m_PresentedSlot != m_CurImageIndex && m_CurFrame > Window.m_LastFullFrame && m_CurFrame - Window.m_LastFullFrame > 600)
+		{
+			DestroyReadbackBuffer(Window, m_CurImageIndex);
+			Window = {};
 		}
 		ReadFrameTimestampQuery(m_CurImageIndex);
 		ReadMemoryTimestampQuery(m_CurImageIndex);
 
-		// next frame
-		m_CurFrame++;
-		m_vImageLastFrameCheck[m_CurImageIndex] = m_CurFrame;
-
-		// check if older frames weren't used in a long time
-		for(size_t FrameImageIndex = 0; FrameImageIndex < m_vImageLastFrameCheck.size(); ++FrameImageIndex)
+		++m_CurFrame;
+		// 窗口系统未必按提交顺序归还图像。先复用已知安全的帧页，仅在有读回或
+		// 长期未归还时查询其余栅栏。完成图形命令不会提前归还呈现信号量。
+		for(size_t Image = 0; Image < m_vFrames.size(); ++Image)
 		{
-			auto LastFrame = m_vImageLastFrameCheck[FrameImageIndex];
-			if(m_CurFrame - LastFrame > (uint64_t)m_SwapChainImageCount)
+			auto &Idle = m_vFrames[Image];
+			if(!Idle.m_InFlightFrame)
+				continue;
+			if(!m_GraphicsProgress.Complete(Idle.m_Submission))
 			{
-				const VkResult UnusedFrameFenceStatus = vkGetFenceStatus(m_VKDevice, m_vQueueSubmitFences[FrameImageIndex]);
-				if(UnusedFrameFenceStatus == VK_NOT_READY)
+				if(m_CurFrame - Idle.m_InFlightFrame <= m_SwapChainImageCount &&
+					!Idle.m_WindowTransfer.m_Request && !m_TargetReadbacks.SubmittedFor(Image))
 					continue;
-				if(UnusedFrameFenceStatus != VK_SUCCESS)
-				{
-					const char *pCritErrorMsg = CheckVulkanCriticalError(UnusedFrameFenceStatus);
-					if(pCritErrorMsg != nullptr)
-						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed.", pCritErrorMsg);
-					else
-						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed.");
+				const VkResult Status = ObserveGraphicsSubmission(Image, false);
+				if(Status == VK_NOT_READY)
+					continue;
+				if(!CheckVulkanResult(Status, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed."))
 					return false;
-				}
-				ReadFrameTimestampQuery(FrameImageIndex);
-				ReadMemoryTimestampQuery(FrameImageIndex);
-				ClearFrameData(FrameImageIndex);
-				m_vImageLastFrameCheck[FrameImageIndex] = m_CurFrame;
 			}
+			if((Idle.m_WindowTransfer.m_Request && !PublishWindowReadback(Image)) || !PublishTargetReadback(Image))
+				return false;
+			ReadFrameTimestampQuery(Image);
+			ReadMemoryTimestampQuery(Image);
+			ClearFrameData(Image);
+			RecycleFrameStreams(Image);
+			Idle.m_InFlightFrame = 0;
 		}
 
-		// clear frame's memory data
+		// 短时爆发结束后逐步释放未复用的页，避免集中销毁产生新的帧时间尖峰。
+		if(m_CurFrame > 600 && (m_CurFrame & 15) == 0)
+		{
+			m_TargetReadbacks.Trim(m_CurFrame, [this](auto &Buffer) { DestroyReadbackBuffer(Buffer, m_CurImageIndex); });
+			for(auto &Stream : m_vFrameStreams)
+				if(Stream.Trim(m_CurFrame - 600, 1))
+					break;
+		}
+
+		// 只有此处已等待交换链图像的提交栅栏。暂停时的上传清理不能回收绘制段。
+		RetireRecordingLanes();
 		ClearFrameMemoryUsage();
 
 		// clear frame
-		if(!CheckVulkanResult(vkResetCommandBuffer(GetMainGraphicCommandBuffer(), VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT), GFX_ERROR_TYPE_RENDER_RECORDING, "vkResetCommandBuffer failed."))
+		if(!CheckVulkanResult(vkResetCommandBuffer(GetMainGraphicCommandBuffer(), 0), GFX_ERROR_TYPE_RENDER_RECORDING, "vkResetCommandBuffer failed."))
 			return false;
 
 		auto &CommandBuffer = GetMainGraphicCommandBuffer();
@@ -3242,66 +2783,90 @@ protected:
 #endif
 
 		BeginSwapRenderPass(m_VKRenderPass);
-		for(size_t RenderThreadIndex = 0; RenderThreadIndex < m_vDrawCommandStates.size(); ++RenderThreadIndex)
+		for(size_t RenderThreadIndex = 1; RenderThreadIndex < m_vDrawCommandStates.size(); ++RenderThreadIndex)
 			ResetDrawCommandState(RenderThreadIndex);
 
 		m_FramePrepared = true;
 		return true;
 	}
 
-	void UploadStagingBuffers()
+	void ReleasePausedResources()
 	{
-		if(!m_vNonFlushedStagingBufferRange.empty())
-		{
-			FlushMergedMappedMemoryRanges(m_vNonFlushedStagingBufferRange.size(), m_vNonFlushedStagingBufferRange.data());
-
-			m_vNonFlushedStagingBufferRange.clear();
-		}
+		m_PausedUpload = EPausedUpload::IDLE;
+		// 暂停时仍可能创建一次性顶点缓冲，它们使用几何页而非传输页。
+		for(auto &Stream : m_vFrameStreams)
+			Stream.DiscardRecording();
+		ClearFrameMemoryUsage();
 	}
 
-	template<bool FlushForRendering>
-	void UploadNonFlushedBuffers()
+	[[nodiscard]] bool RetirePausedUpload(bool Wait)
 	{
-		// streamed vertices
-		for(auto &StreamVertexBuffer : m_vStreamedVertexBuffers)
-			UploadStreamedBuffer<FlushForRendering>(StreamVertexBuffer);
-		// now the buffer objects
-		for(auto &StreamUniformBuffer : m_vStreamedUniformBuffers)
-			UploadStreamedBuffer<FlushForRendering>(StreamUniformBuffer);
-
-		UploadStagingBuffers();
+		if(m_PausedUpload != EPausedUpload::SUBMITTED)
+			return true;
+		const VkResult Status = ObserveGraphicsSubmission(m_CurImageIndex, Wait);
+		if(!Wait && Status == VK_NOT_READY)
+			return true;
+		if(!CheckVulkanResult(Status, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for memory command buffer failed."))
+			return false;
+		ReadMemoryTimestampQuery(m_CurImageIndex);
+		ReleasePausedResources();
+		return true;
 	}
 
 	[[nodiscard]] bool PureMemoryFrame()
 	{
-		// 提交传输命令前，先把非一致性 staging 内存中的写入刷给 GPU。
-		UploadNonFlushedBuffers<false>();
-		if(m_HasError || !ExecuteMemoryCommandBuffer())
+		// 最小化时，空交换只轮询上一批。下一批确实需要重用上传区时再等待。
+		if(m_PausedUpload == EPausedUpload::SUBMITTED)
+			return RetirePausedUpload(false);
+		auto &Frame = CurrentFrame();
+		if(!Frame.m_RecordingUpload)
+		{
+			if(m_PausedUpload == EPausedUpload::CHANGED)
+				ReleasePausedResources();
+			return true;
+		}
+
+		// 暂停与显示互斥。复用图形提交栅栏，但保留独立的提交编号和读回状态。
+		UploadFrameStreams();
+		if(m_HasError || !EndUploadCommands() ||
+			!WaitGraphicsSubmission(m_CurImageIndex, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for the last frame before a paused upload failed."))
 			return false;
-
-		ClearFrameMemoryUsage();
-
+		VkSubmitInfo SubmitInfo{};
+		SubmitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		SubmitInfo.commandBufferCount = 1;
+		SubmitInfo.pCommandBuffers = &Frame.Upload();
+		if(!CheckVulkanResult(vkResetFences(m_VKDevice, 1, &Frame.m_SubmitFence), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Resetting memory command buffer fence failed.") ||
+			!CheckVulkanResult(QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, Frame.m_SubmitFence), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Submitting memory command buffer failed."))
+			return false;
+		Frame.m_Submission = m_GraphicsProgress.Submitted();
+		if(m_CurImageIndex < m_vTimestampQueries.size())
+			m_vTimestampQueries[m_CurImageIndex].UploadSubmitted(m_CurFrame);
+		m_PausedUpload = EPausedUpload::SUBMITTED;
 		return true;
 	}
 
-	[[nodiscard]] bool NextFrame()
+	[[nodiscard]] bool NextFrame(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pPixel = nullptr, CFramePixelRequest Sample = {}, bool Screenshot = false, bool LimitGpuQueue = false)
 	{
 		if(!m_RenderingPaused)
 		{
-			if(!WaitFrame())
+			bool Presented = false;
+			if(!WaitFrame(pPixel, Sample, Screenshot, &Presented, LimitGpuQueue))
 				return false;
+			if(Presented)
+				MarkFramePresented();
 			// 下一帧的 swapchain 获取与 fence 等待延后到下一份命令缓冲
 			// 真正开始录制时执行，避免在交换命令尾部阻塞图形线程，
 			// 让主线程可以先把下一帧命令缓冲交进来。
 			m_FramePrepared = false;
 		}
-		// else only execute the memory command buffer
+		// 暂停期间只提交上传，上一张图像不得作为本帧的读回结果。
 		else
 		{
+			m_PresentedSlot.reset();
 			if(!PureMemoryFrame())
 				return false;
 			if(std::exchange(m_RetryAcquireNextFrame, false))
-				m_RenderingPaused = false;
+				ResumeRendering();
 		}
 
 		return true;
@@ -3319,6 +2884,8 @@ protected:
 			return 4;
 		else if(Format == VK_FORMAT_R8_UNORM)
 			return 1;
+		else if(Format == VK_FORMAT_R8G8_UNORM)
+			return 2;
 		return 4;
 	}
 
@@ -3350,13 +2917,13 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool UpdateTexture(size_t TextureSlot, VkFormat Format, CGraphicsUploadData<uint8_t> &pData, int64_t XOff, int64_t YOff, size_t Width, size_t Height)
+	[[nodiscard]] bool UpdateTexture(size_t TextureSlot, VkFormat Format, const uint8_t *pData, int64_t XOff, int64_t YOff, size_t Width, size_t Height)
 	{
 		size_t ImageSize = 0;
 		if(!TextureDataSize(Width, Height, 1, VulkanFormatToPixelSize(Format), ImageSize))
 			return false;
-		SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> StagingBuffer;
-		bool StagingBufferInitialized = false;
+		SStagingSlice StagingBuffer;
+		CGraphicsUploadData<uint8_t> pResized;
 
 		auto &Tex = m_vTextures[TextureSlot];
 
@@ -3373,31 +2940,18 @@ protected:
 				YOff /= 2;
 			}
 
-			pData.reset(ResizeImage(pData.get(), OldWidth, OldHeight, Width, Height, VulkanFormatToPixelSize(Format)));
+			pResized.reset(ResizeImage(pData, OldWidth, OldHeight, Width, Height, VulkanFormatToPixelSize(Format)));
+			pData = pResized.get();
 			if(pData == nullptr)
 				return false;
 		}
 
 		if(!TextureDataSize(Width, Height, 1, VulkanFormatToPixelSize(Format), ImageSize) ||
-			!GetStagingBufferImage(StagingBuffer, pData.get(), ImageSize))
+			!StageUpload(StagingBuffer, pData, ImageSize, true, graphics_memory::EPageUse::TEXTURE_UPDATE))
 			return false;
-		StagingBufferInitialized = true;
 
-		bool Success = ImageBarrier(Tex.m_Img, 0, Tex.m_MipMapCount, 0, 1, Format, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) &&
-			       CopyBufferToImage(StagingBuffer.m_Buffer, StagingBuffer.m_HeapData.m_OffsetToAlign, Tex.m_Img, XOff, YOff, Width, Height, 1);
-
-		if(Success && Tex.m_MipMapCount > 1)
-		{
-			Success = BuildMipmaps(Tex.m_Img, Format, Width, Height, 1, Tex.m_MipMapCount);
-		}
-		else if(Success)
-		{
-			Success = ImageBarrier(Tex.m_Img, 0, 1, 0, 1, Format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-		}
-
-		if(StagingBufferInitialized)
-			UploadAndFreeStagingImageMemBlock(StagingBuffer);
-		return Success;
+		const auto Copy = vulkan_memory::ImageRegion(StagingBuffer.m_Offset, static_cast<int32_t>(XOff), static_cast<int32_t>(YOff), static_cast<uint32_t>(Width), static_cast<uint32_t>(Height), 1);
+		return QueueImageUpload({Tex.m_Img, Tex.m_Width, Tex.m_Height, Tex.m_MipMapCount, 1}, false, StagingBuffer.m_Buffer, {&Copy, 1});
 	}
 
 	[[nodiscard]] bool CreateTextureCMD(
@@ -3405,7 +2959,6 @@ protected:
 		int Width,
 		int Height,
 		VkFormat Format,
-		VkFormat StoreFormat,
 		int Flags,
 		CGraphicsUploadData<uint8_t> &pData)
 	{
@@ -3438,11 +2991,11 @@ protected:
 		bool Requires2DTexture = (Flags & TextureFlag::NO_2D_TEXTURE) == 0;
 		bool Requires2DTextureArray = (Flags & TextureFlag::TO_2D_ARRAY_TEXTURE) != 0;
 		bool RequiresMipMaps = (Flags & TextureFlag::NO_MIPMAPS) == 0;
-		size_t MipMapLevelCount = 1;
+		uint32_t MipMapLevelCount = 1;
 		if(RequiresMipMaps)
 		{
 			VkExtent3D ImgSize{(uint32_t)Width, (uint32_t)Height, 1};
-			MipMapLevelCount = ImageMipLevelCount(ImgSize);
+			MipMapLevelCount = static_cast<uint32_t>(ImageMipLevelCount(ImgSize));
 			if(!m_OptimalRGBAImageBlitting)
 				MipMapLevelCount = 1;
 		}
@@ -3454,24 +3007,21 @@ protected:
 		Texture.m_RescaleCount = RescaleCount;
 		Texture.m_MipMapCount = MipMapLevelCount;
 
+		SStagingSlice Atlas{};
 		if(Requires2DTexture)
 		{
-			if(!CreateTextureImage(Texture.m_Img, Texture.m_ImgMem, pData.get(), Format, Width, Height, PixelSize, MipMapLevelCount, false))
+			if(!CreateTextureImage(Texture.m_Img, Texture.m_ImgMem, pData.get(), Format, Width, Height, PixelSize, MipMapLevelCount, false, Atlas))
 				return false;
-			Texture.m_ImgView = CreateTextureImageView(Texture.m_Img, Format, VK_IMAGE_VIEW_TYPE_2D, 1, MipMapLevelCount);
+			Texture.m_ImgView = CreateImageView(Texture.m_Img, Format, VK_IMAGE_VIEW_TYPE_2D, 1, MipMapLevelCount, VK_IMAGE_ASPECT_COLOR_BIT,
+				(Flags & (TextureFlag::ALPHA_MASK | TextureFlag::GRAY_ALPHA_MASK)) != 0);
 			if(Texture.m_ImgView == VK_NULL_HANDLE)
 			{
 				SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Creating the texture image view failed.");
 				return false;
 			}
-			VkSampler ImgSampler = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_REPEAT);
-			Texture.m_aSamplers[0] = ImgSampler;
-			ImgSampler = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE);
-			Texture.m_aSamplers[1] = ImgSampler;
-
-			if(!CreateNewTexturedStandardDescriptorSets(ImageIndex, 0))
-				return false;
-			if(!CreateNewTexturedStandardDescriptorSets(ImageIndex, 1))
+			Texture.m_aSamplers[0] = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_REPEAT);
+			Texture.m_aSamplers[1] = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE);
+			if(!CreateImageDescriptors(Texture.m_aVKStandardTexturedDescrSets, m_StandardTexturedDescriptorSetLayout, Texture.m_ImgView, Texture.m_aSamplers))
 				return false;
 		}
 
@@ -3489,6 +3039,7 @@ protected:
 
 				ConvertWidth = NewWidth;
 				ConvertHeight = NewHeight;
+				Atlas = {};
 
 				pData = std::move(pNewTexData);
 				if(pData == nullptr)
@@ -3499,12 +3050,12 @@ protected:
 			VkExtent3D ImgSize{(uint32_t)(ConvertWidth / 16), (uint32_t)(ConvertHeight / 16), 1};
 			if(RequiresMipMaps)
 			{
-				MipMapLevelCount = ImageMipLevelCount(ImgSize);
+				MipMapLevelCount = static_cast<uint32_t>(ImageMipLevelCount(ImgSize));
 				if(!m_OptimalRGBAImageBlitting)
 					MipMapLevelCount = 1;
 			}
 
-			if(!CreateTextureImage(Texture.m_Img3D, Texture.m_Img3DMem, pData.get(), Format, ConvertWidth, ConvertHeight, PixelSize, MipMapLevelCount, true))
+			if(!CreateTextureImage(Texture.m_Img3D, Texture.m_Img3DMem, pData.get(), Format, ConvertWidth, ConvertHeight, PixelSize, MipMapLevelCount, true, Atlas))
 			{
 				return false;
 			}
@@ -3517,7 +3068,7 @@ protected:
 			VkSampler ImgSampler = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_2D_TEXTURE_ARRAY);
 			Texture.m_Sampler3D = ImgSampler;
 
-			if(!CreateNew3DTexturedStandardDescriptorSets(ImageIndex))
+			if(!CreateImageDescriptor(Texture.m_VKStandard3DTexturedDescrSet, m_Standard3DTexturedDescriptorSetLayout, Texture.m_Img3DView, Texture.m_Sampler3D))
 			{
 				return false;
 			}
@@ -3525,129 +3076,60 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool BuildMipmaps(VkImage Image, VkFormat ImageFormat, size_t Width, size_t Height, size_t Depth, size_t MipMapLevelCount)
+	void FlushImageUploads()
 	{
-		VkCommandBuffer *pMemCommandBuffer;
-		if(!GetMemoryCommandBuffer(pMemCommandBuffer))
+		auto &Frame = CurrentFrame();
+		const auto Cmd = Frame.Upload();
+		Frame.m_ImageUploads.Flush(
+			[this, Cmd](VkPipelineStageFlags From, VkPipelineStageFlags To, std::span<const VkImageMemoryBarrier> Barriers) {
+				const auto Count = static_cast<uint32_t>(Barriers.size());
+				RecordBarrier(0, 0, Count);
+				vkCmdPipelineBarrier(Cmd, From, To, 0, 0, nullptr, 0, nullptr, Count, Barriers.data());
+			},
+			[Cmd](VkBuffer Source, VkImage Image, std::span<const VkBufferImageCopy> Copies) {
+				vkCmdCopyBufferToImage(Cmd, Source, Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<uint32_t>(Copies.size()), Copies.data());
+			},
+			[this, Cmd](VkImage Image, const VkImageBlit &Blit) {
+				vkCmdBlitImage(Cmd, Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+					1, &Blit, m_AllowsLinearBlitting ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+			});
+	}
+
+	[[nodiscard]] bool QueueImageUpload(vulkan_memory::SImageTarget Target, bool Fresh, VkBuffer Buffer, std::span<const VkBufferImageCopy> Regions)
+	{
+		VkCommandBuffer *pCommands;
+		if(!GetMemoryCommandBuffer(pCommands))
 			return false;
-		auto &MemCommandBuffer = *pMemCommandBuffer;
-
-		VkImageMemoryBarrier Barrier{};
-		Barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-		Barrier.image = Image;
-		Barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		Barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		Barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		Barrier.subresourceRange.levelCount = 1;
-		Barrier.subresourceRange.baseArrayLayer = 0;
-		Barrier.subresourceRange.layerCount = Depth;
-
-		int32_t TmpMipWidth = (int32_t)Width;
-		int32_t TmpMipHeight = (int32_t)Height;
-
-		for(size_t i = 1; i < MipMapLevelCount; ++i)
-		{
-			Barrier.subresourceRange.baseMipLevel = i - 1;
-			Barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-			Barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			Barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-
-			RecordBarrier(0, 0, 1);
-			vkCmdPipelineBarrier(MemCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &Barrier);
-
-			VkImageBlit Blit{};
-			Blit.srcOffsets[0] = {0, 0, 0};
-			Blit.srcOffsets[1] = {TmpMipWidth, TmpMipHeight, 1};
-			Blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-			Blit.srcSubresource.mipLevel = i - 1;
-			Blit.srcSubresource.baseArrayLayer = 0;
-			Blit.srcSubresource.layerCount = Depth;
-			Blit.dstOffsets[0] = {0, 0, 0};
-			Blit.dstOffsets[1] = {TmpMipWidth > 1 ? TmpMipWidth / 2 : 1, TmpMipHeight > 1 ? TmpMipHeight / 2 : 1, 1};
-			Blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-			Blit.dstSubresource.mipLevel = i;
-			Blit.dstSubresource.baseArrayLayer = 0;
-			Blit.dstSubresource.layerCount = Depth;
-
-			vkCmdBlitImage(MemCommandBuffer,
-				Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-				Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-				1, &Blit,
-				m_AllowsLinearBlitting ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
-
-			Barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-			Barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-			Barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-
-			RecordBarrier(0, 0, 1);
-			vkCmdPipelineBarrier(MemCommandBuffer,
-				VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
-				0, nullptr,
-				0, nullptr,
-				1, &Barrier);
-
-			if(TmpMipWidth > 1)
-				TmpMipWidth /= 2;
-			if(TmpMipHeight > 1)
-				TmpMipHeight /= 2;
-		}
-
-		Barrier.subresourceRange.baseMipLevel = MipMapLevelCount - 1;
-		Barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-		Barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		Barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-		Barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-
-		RecordBarrier(0, 0, 1);
-		vkCmdPipelineBarrier(MemCommandBuffer,
-			VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
-			0, nullptr,
-			0, nullptr,
-			1, &Barrier);
-
+		CurrentFrame().m_ImageUploads.Append(Target, Fresh, Buffer, Regions, [this] { FlushImageUploads(); });
 		return true;
 	}
 
-	[[nodiscard]] bool CreateTextureImage(VkImage &NewImage, SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &NewImgMem, uint8_t *pData, VkFormat Format, int SourceWidth, int SourceHeight, size_t PixelSize, size_t MipMapLevelCount, bool TileArray)
+	[[nodiscard]] bool CreateTextureImage(VkImage &Image, SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &Memory, uint8_t *pData, VkFormat Format, int SourceWidth, int SourceHeight, size_t PixelSize, uint32_t Levels, bool TileArray, SStagingSlice &Atlas)
 	{
 		size_t ImageSize;
 		if(!TextureDataSize(SourceWidth, SourceHeight, 1, PixelSize, ImageSize))
 			return false;
-
-		SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> StagingBuffer;
-		if(!GetStagingBufferImage(StagingBuffer, TileArray ? nullptr : pData, ImageSize))
+		int Width = TileArray ? SourceWidth / 16 : SourceWidth;
+		int Height = TileArray ? SourceHeight / 16 : SourceHeight;
+		const uint32_t Layers = TileArray ? 16 * 16 : 1;
+		if(!CreateImage(Width, Height, Layers, Levels, Format, VK_IMAGE_TILING_OPTIMAL, Image, Memory))
 			return false;
-		int Width = SourceWidth;
-		int Height = SourceHeight;
-		const size_t Depth = TileArray ? 16 * 16 : 1;
+
+		const vulkan_memory::SImageTarget Target{Image, static_cast<uint32_t>(Width), static_cast<uint32_t>(Height), Levels, Layers};
+		if(TileArray && Atlas.m_Buffer != VK_NULL_HANDLE)
+		{
+			vulkan_memory::TTileRegions aTiles;
+			if(vulkan_memory::TileRegions(aTiles, Atlas.m_Offset, SourceWidth, SourceHeight, PixelSize))
+				return QueueImageUpload(Target, true, Atlas.m_Buffer, aTiles);
+		}
+
+		// 只有数组、原图需要缩放或子矩形不满足对齐要求时，仍按层连续写入一个传输区间。
+		if(!StageUpload(Atlas, TileArray ? nullptr : pData, ImageSize, true))
+			return false;
 		if(TileArray)
-			Texture2DTo3D(pData, SourceWidth, SourceHeight, PixelSize, 16, 16, static_cast<uint8_t *>(StagingBuffer.m_pMappedBuffer), Width, Height);
-		UploadAndFreeStagingImageMemBlock(StagingBuffer);
-
-		VkFormat ImgFormat = Format;
-
-		if(!CreateImage(Width, Height, Depth, MipMapLevelCount, ImgFormat, VK_IMAGE_TILING_OPTIMAL, NewImage, NewImgMem))
-			return false;
-
-		if(!ImageBarrier(NewImage, 0, MipMapLevelCount, 0, Depth, ImgFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL))
-			return false;
-		if(!CopyBufferToImage(StagingBuffer.m_Buffer, StagingBuffer.m_HeapData.m_OffsetToAlign, NewImage, 0, 0, static_cast<uint32_t>(Width), static_cast<uint32_t>(Height), Depth))
-			return false;
-
-		if(MipMapLevelCount > 1)
-		{
-			if(!BuildMipmaps(NewImage, ImgFormat, Width, Height, Depth, MipMapLevelCount))
-				return false;
-		}
-		else
-		{
-			if(!ImageBarrier(NewImage, 0, 1, 0, Depth, ImgFormat, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
-				return false;
-		}
-
-		return true;
+			Texture2DTo3D(pData, SourceWidth, SourceHeight, PixelSize, 16, 16, Atlas.m_pData, Width, Height);
+		const auto Copy = vulkan_memory::ImageRegion(Atlas.m_Offset, 0, 0, Target.m_Width, Target.m_Height, Layers);
+		return QueueImageUpload(Target, true, Atlas.m_Buffer, {&Copy, 1});
 	}
 
 	VkImageView CreateTextureImageView(VkImage TexImage, VkFormat ImgFormat, VkImageViewType ViewType, size_t Depth, size_t MipMapLevelCount)
@@ -3707,13 +3189,19 @@ protected:
 		return m_aSamplers[SamplerType];
 	}
 
-	VkImageView CreateImageView(VkImage Image, VkFormat Format, VkImageViewType ViewType, size_t Depth, size_t MipMapLevelCount, VkImageAspectFlags AspectMask = VK_IMAGE_ASPECT_COLOR_BIT)
+	VkImageView CreateImageView(VkImage Image, VkFormat Format, VkImageViewType ViewType, size_t Depth, size_t MipMapLevelCount, VkImageAspectFlags AspectMask = VK_IMAGE_ASPECT_COLOR_BIT, bool Mask = false)
 	{
 		VkImageViewCreateInfo ViewCreateInfo{};
 		ViewCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 		ViewCreateInfo.image = Image;
 		ViewCreateInfo.viewType = ViewType;
 		ViewCreateInfo.format = Format;
+		if(Mask)
+		{
+			const bool Shaded = Format == VK_FORMAT_R8G8_UNORM;
+			const auto Gray = Shaded ? VK_COMPONENT_SWIZZLE_R : VK_COMPONENT_SWIZZLE_ONE;
+			ViewCreateInfo.components = {Gray, Gray, Gray, Shaded ? VK_COMPONENT_SWIZZLE_G : VK_COMPONENT_SWIZZLE_R};
+		}
 		ViewCreateInfo.subresourceRange.aspectMask = AspectMask;
 		ViewCreateInfo.subresourceRange.baseMipLevel = 0;
 		ViewCreateInfo.subresourceRange.levelCount = MipMapLevelCount;
@@ -3765,10 +3253,8 @@ protected:
 
 		if(vkBindImageMemory(m_VKDevice, Image, ImageMemory.m_BufferMem.m_Mem, ImageMemory.m_HeapData.m_OffsetToAlign) != VK_SUCCESS)
 		{
-			FreeImageMemBlock(ImageMemory);
-			vkDestroyImage(m_VKDevice, Image, nullptr);
-			Image = VK_NULL_HANDLE;
-			ImageMemory = {};
+			// 绑定失败的图像从未提交，不应占用下一帧的延迟回收队列。
+			DestroyCompletedImage(Image, ImageMemory, m_CurImageIndex);
 			return false;
 		}
 
@@ -3833,30 +3319,14 @@ protected:
 			SourceStage = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
 			DestinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
 		}
-
-		else if(OldLayout == VK_IMAGE_LAYOUT_UNDEFINED && NewLayout == VK_IMAGE_LAYOUT_GENERAL)
-		{
-			Barrier.srcAccessMask = 0;
-			Barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
-
-			SourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-			DestinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-		}
-		else if(OldLayout == VK_IMAGE_LAYOUT_GENERAL && NewLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
-		{
-			Barrier.srcAccessMask = VK_ACCESS_MEMORY_READ_BIT;
-			Barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-
-			SourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-			DestinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-		}
 		else if(OldLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL && NewLayout == VK_IMAGE_LAYOUT_GENERAL)
 		{
+			// 读回图每次都被完全覆盖，提交 fence 完成后由 CPU 读取。
 			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			Barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+			Barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
 
 			SourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-			DestinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+			DestinationStage = VK_PIPELINE_STAGE_HOST_BIT;
 		}
 		else if(OldLayout == VK_IMAGE_LAYOUT_UNDEFINED && NewLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
 		{
@@ -3892,10 +3362,11 @@ protected:
 		}
 		else if(OldLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL && NewLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
 		{
-			Barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+			// 目标可能刚由离屏 pass 写出、交换链捕获复制，或被后续合成采样。
+			Barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
 			Barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
 
-			SourceStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+			SourceStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 			DestinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
 		}
 		else if(OldLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL && NewLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
@@ -3923,53 +3394,22 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool ImageBarrier(const VkImage &Image, size_t MipMapBase, size_t MipMapCount, size_t LayerBase, size_t LayerCount, VkFormat Format, VkImageLayout OldLayout, VkImageLayout NewLayout)
-	{
-		VkCommandBuffer *pMemCommandBuffer;
-		if(!GetMemoryCommandBuffer(pMemCommandBuffer))
-			return false;
-		return ImageBarrier(*pMemCommandBuffer, Image, MipMapBase, MipMapCount, LayerBase, LayerCount, Format, OldLayout, NewLayout);
-	}
-
-	[[nodiscard]] bool CopyBufferToImage(VkBuffer Buffer, VkDeviceSize BufferOffset, VkImage Image, int32_t X, int32_t Y, uint32_t Width, uint32_t Height, size_t Depth)
-	{
-		VkCommandBuffer *pCommandBuffer;
-		if(!GetMemoryCommandBuffer(pCommandBuffer))
-			return false;
-		auto &CommandBuffer = *pCommandBuffer;
-
-		VkBufferImageCopy Region{};
-		Region.bufferOffset = BufferOffset;
-		Region.bufferRowLength = 0;
-		Region.bufferImageHeight = 0;
-		Region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		Region.imageSubresource.mipLevel = 0;
-		Region.imageSubresource.baseArrayLayer = 0;
-		Region.imageSubresource.layerCount = Depth;
-		Region.imageOffset = {X, Y, 0};
-		Region.imageExtent = {
-			Width,
-			Height,
-			1};
-
-		vkCmdCopyBufferToImage(CommandBuffer, Buffer, Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &Region);
-
-		return true;
-	}
-
 	/************************
 	 * BUFFERS
 	 ************************/
 
+	[[nodiscard]] bool UploadVertexBuffer(SMemoryBlock<VERTEX_BUFFER_CACHE_ID> &Mem, const void *pData, VkDeviceSize Size)
+	{
+		if(!GetVertexBuffer(Mem, Size))
+			return false;
+		if(QueueBufferUpload(Mem.m_Buffer, Mem.m_HeapData.m_OffsetToAlign, pData, Size, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false))
+			return true;
+		FreeVertexMemBlock(Mem);
+		return false;
+	}
+
 	[[nodiscard]] bool CreateBufferObject(size_t BufferIndex, const void *pUploadData, VkDeviceSize BufferDataSize, bool IsOneFrameBuffer)
 	{
-		std::vector<uint8_t> UploadDataTmp;
-		if(pUploadData == nullptr)
-		{
-			UploadDataTmp.resize(BufferDataSize);
-			pUploadData = UploadDataTmp.data();
-		}
-
 		while(BufferIndex >= m_vBufferObjects.size())
 		{
 			m_vBufferObjects.resize((m_vBufferObjects.size() * 2) + 1);
@@ -3980,31 +3420,23 @@ protected:
 		size_t BufferOffset = 0;
 		if(!IsOneFrameBuffer)
 		{
-			SMemoryBlock<STAGING_BUFFER_CACHE_ID> StagingBuffer;
-			if(!GetStagingBuffer(StagingBuffer, pUploadData, BufferDataSize))
-				return false;
-			UploadAndFreeStagingMemBlock(StagingBuffer);
-
 			SMemoryBlock<VERTEX_BUFFER_CACHE_ID> Mem;
-			if(!GetVertexBuffer(Mem, BufferDataSize))
+			if(!UploadVertexBuffer(Mem, pUploadData, BufferDataSize))
 				return false;
-
-			BufferObject.m_BufferObject.m_Mem = Mem;
 			VertexBuffer = Mem.m_Buffer;
 			BufferOffset = Mem.m_HeapData.m_OffsetToAlign;
-
-			if(!MemoryBarrier(VertexBuffer, Mem.m_HeapData.m_OffsetToAlign, BufferDataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, true))
-				return false;
-			if(!CopyBuffer(StagingBuffer.m_Buffer, VertexBuffer, StagingBuffer.m_HeapData.m_OffsetToAlign, Mem.m_HeapData.m_OffsetToAlign, BufferDataSize))
-				return false;
-			if(!MemoryBarrier(VertexBuffer, Mem.m_HeapData.m_OffsetToAlign, BufferDataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false))
-				return false;
+			BufferObject.m_BufferObject.m_Mem = Mem;
 		}
 		else
 		{
-			SDeviceMemoryBlock VertexBufferMemory;
-			if(!CreateStreamVertexBuffer(MAIN_THREAD_INDEX, VertexBuffer, VertexBufferMemory, BufferOffset, pUploadData, BufferDataSize))
+			const auto *pBlock = ReserveStream(MAIN_THREAD_INDEX, 0, BufferDataSize, BufferOffset);
+			if(!pBlock)
 				return false;
+			VertexBuffer = pBlock->m_Buffer;
+			if(pUploadData)
+				mem_copy(pBlock->m_pMappedBufferData + BufferOffset, pUploadData, BufferDataSize);
+			else
+				mem_zero(pBlock->m_pMappedBufferData + BufferOffset, BufferDataSize);
 		}
 		BufferObject.m_IsStreamedBuffer = IsOneFrameBuffer;
 		BufferObject.m_CurBuffer = VertexBuffer;
@@ -4023,20 +3455,6 @@ protected:
 		BufferObject = {};
 	}
 
-	[[nodiscard]] bool CopyBuffer(VkBuffer SrcBuffer, VkBuffer DstBuffer, VkDeviceSize SrcOffset, VkDeviceSize DstOffset, VkDeviceSize CopySize)
-	{
-		VkCommandBuffer *pCommandBuffer;
-		if(!GetMemoryCommandBuffer(pCommandBuffer))
-			return false;
-		auto &CommandBuffer = *pCommandBuffer;
-		VkBufferCopy CopyRegion{};
-		CopyRegion.srcOffset = SrcOffset;
-		CopyRegion.dstOffset = DstOffset;
-		CopyRegion.size = CopySize;
-		vkCmdCopyBuffer(CommandBuffer, SrcBuffer, DstBuffer, 1, &CopyRegion);
-
-		return true;
-	}
 
 	/************************
 	 * RENDER STATES
@@ -4044,20 +3462,8 @@ protected:
 
 	void GetStateMatrix(const CCommandBuffer::SState &State, std::array<float, (size_t)4 * 2> &Matrix)
 	{
-		Matrix = {
-			// column 1
-			2.f / (State.m_ScreenBR.x - State.m_ScreenTL.x),
-			0,
-			// column 2
-			0,
-			2.f / (State.m_ScreenBR.y - State.m_ScreenTL.y),
-			// column 3
-			0,
-			0,
-			// column 4
-			-((State.m_ScreenTL.x + State.m_ScreenBR.x) / (State.m_ScreenBR.x - State.m_ScreenTL.x)),
-			-((State.m_ScreenTL.y + State.m_ScreenBR.y) / (State.m_ScreenBR.y - State.m_ScreenTL.y)),
-		};
+		const vec4 Transform = State.ScreenTransform();
+		Matrix = {Transform.x, 0, 0, Transform.y, 0, 0, Transform.z, Transform.w};
 	}
 
 	[[nodiscard]] bool GetIsTextured(const CCommandBuffer::SState &State)
@@ -4105,7 +3511,7 @@ protected:
 
 	VkPipeline &GetPipeline(SPipelineContainer &Container, bool IsTextured, size_t BlendModeIndex, size_t DynamicIndex)
 	{
-		return SelectQmVulkanPipeline(m_RenderTargetActive, Container.m_RenderTargetOnly,
+		return SelectQmVulkanPipeline(m_TargetPass,
 			Container.m_aaaPipelines[BlendModeIndex][DynamicIndex][(size_t)IsTextured],
 			Container.m_aaaRenderTargetPipelines[BlendModeIndex][DynamicIndex][(size_t)IsTextured]);
 	}
@@ -4203,12 +3609,9 @@ protected:
 			// the scissor always assumes the presented viewport, because the front-end keeps the calculation
 			// for the forced viewport in sync
 			auto ScissorViewport = m_VKSwapImgAndViewportExtent.GetPresentedImageViewport();
-			if(m_RenderTargetActive)
+			if(m_TargetPass)
 			{
-				const auto &Target = m_vRenderTargets[m_ActiveRenderTargetId];
-				const auto Clip = State.m_ClipEnable ? render_target_geometry::MapScreenClip(State.m_ClipX, State.m_ClipY, State.m_ClipW, State.m_ClipH,
-									       ScissorViewport.width, ScissorViewport.height, Target.m_Width, Target.m_Height) :
-								       render_target_geometry::SClipRect{0, 0, (int)Target.m_Width, (int)Target.m_Height};
+				const auto Clip = m_TargetPass.m_ClipSpace.Map(State, m_DynamicViewportSize.width, m_DynamicViewportSize.height);
 				Scissor.offset = {Clip.m_X, Clip.m_Y};
 				Scissor.extent = {(uint32_t)Clip.m_W, (uint32_t)Clip.m_H};
 			}
@@ -4279,64 +3682,52 @@ protected:
 		       Left.extent.height == Right.extent.height;
 	}
 
-	static bool DynamicStatesEqual(const VkViewport &LeftViewport, const VkViewport &RightViewport, const VkRect2D &LeftScissor, const VkRect2D &RightScissor)
-	{
-		return ViewportsEqual(LeftViewport, RightViewport) && ScissorsEqual(LeftScissor, RightScissor);
-	}
-
-	void BindPipeline(size_t RenderThreadIndex, VkCommandBuffer &CommandBuffer, SRenderCommandExecuteBuffer &ExecBuffer, VkPipeline &BindingPipe, const CCommandBuffer::SState &State)
+	void BindPipeline(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, const SRenderCommandExecuteBuffer &ExecBuffer, VkPipeline BindingPipe)
 	{
 		auto &Stats = DrawProfileStats(RenderThreadIndex);
-		if(m_vLastPipeline[RenderThreadIndex] != BindingPipe)
+		auto &State = m_vDrawCommandStates[RenderThreadIndex];
+		if(State.m_Pipeline != BindingPipe)
 		{
 			vkCmdBindPipeline(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, BindingPipe);
-			m_vLastPipeline[RenderThreadIndex] = BindingPipe;
-			Stats.m_PipelineBinds++;
+			State.m_Pipeline = BindingPipe;
+			++Stats.m_PipelineBinds;
 		}
 		else
-		{
-			Stats.m_PipelineBindSkips++;
-		}
+			++Stats.m_PipelineBindSkips;
 
-		size_t DynamicStateIndex = GetDynamicModeIndexFromExecBuffer(ExecBuffer);
-		if(RenderThreadIndex < m_vDrawCommandStates.size())
+		if(!ExecBuffer.m_HasDynamicState)
 		{
-			auto &DrawState = m_vDrawCommandStates[RenderThreadIndex];
-			if(DynamicStateIndex != VULKAN_BACKEND_CLIP_MODE_DYNAMIC_SCISSOR_AND_VIEWPORT)
-			{
-				// 绑定不声明动态 viewport/scissor 的管线后，先前用 vkCmdSetViewport/
-				// vkCmdSetScissor 设置的值按规范变为未定义；缓存必须失效，
-				// 否则再次绑定动态管线时会错误地跳过设置（扫描报告第 5 项）。
-				DrawState.m_HasDynamicViewportScissor = false;
-			}
-			else if(DrawState.m_HasDynamicViewportScissor && DynamicStatesEqual(DrawState.m_Viewport, ExecBuffer.m_Viewport, DrawState.m_Scissor, ExecBuffer.m_Scissor))
-			{
-				Stats.m_DynamicStateSetSkips++;
-				return;
-			}
-			else
-			{
-				DrawState.m_HasDynamicViewportScissor = true;
-				DrawState.m_Viewport = ExecBuffer.m_Viewport;
-				DrawState.m_Scissor = ExecBuffer.m_Scissor;
-			}
+			// 静态管线会使此前写入的动态视口和裁剪框失效。
+			State.m_HasDynamicViewportScissor = false;
+			return;
 		}
-
-		if(DynamicStateIndex == VULKAN_BACKEND_CLIP_MODE_DYNAMIC_SCISSOR_AND_VIEWPORT)
+		const bool SetViewport = !State.m_HasDynamicViewportScissor || !ViewportsEqual(State.m_Viewport, ExecBuffer.m_Viewport);
+		const bool SetScissor = !State.m_HasDynamicViewportScissor || !ScissorsEqual(State.m_Scissor, ExecBuffer.m_Scissor);
+		if(SetViewport)
 		{
 			vkCmdSetViewport(CommandBuffer, 0, 1, &ExecBuffer.m_Viewport);
-			vkCmdSetScissor(CommandBuffer, 0, 1, &ExecBuffer.m_Scissor);
-			Stats.m_DynamicStateSets++;
+			State.m_Viewport = ExecBuffer.m_Viewport;
 		}
+		if(SetScissor)
+		{
+			vkCmdSetScissor(CommandBuffer, 0, 1, &ExecBuffer.m_Scissor);
+			State.m_Scissor = ExecBuffer.m_Scissor;
+		}
+		State.m_HasDynamicViewportScissor = true;
+		if(SetViewport || SetScissor)
+			++Stats.m_DynamicStateSets;
+		else
+			++Stats.m_DynamicStateSetSkips;
 	}
 
 	/**************************
 	 * RENDERING IMPLEMENTATION
 	 ***************************/
 
-	void RenderTileLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, size_t DrawCalls, const CCommandBuffer::SState &State, size_t BufferContainerIndex)
+	void Cmd_RenderTileLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderTileLayer *pCommand)
 	{
-		size_t BufferObjectIndex = (size_t)m_vBufferContainers[BufferContainerIndex].m_BufferObjectIndex;
+		const auto &State = pCommand->m_State;
+		const size_t BufferObjectIndex = static_cast<size_t>(m_vBufferContainers[pCommand->m_BufferContainerIndex].m_BufferObjectIndex);
 		const auto &BufferObject = m_vBufferObjects[BufferObjectIndex];
 
 		ExecBuffer.m_Buffer = BufferObject.m_CurBuffer;
@@ -4345,18 +3736,20 @@ protected:
 		bool IsTextured = GetIsTextured(State);
 		if(IsTextured)
 		{
-			ExecBuffer.m_aDescriptors[0] = m_vTextures[State.m_Texture].m_VKStandard3DTexturedDescrSet;
+			ExecBuffer.m_TextureDescriptor = m_vTextures[State.m_Texture].m_VKStandard3DTexturedDescrSet.m_Descriptor;
 		}
 
-		ExecBuffer.m_IndexBuffer = m_RenderIndexBuffer;
-
-		ExecBuffer.m_EstimatedRenderCallCount = DrawCalls;
-
+		// 索引扩容可能发生在后续命令中。录制线程只使用与当前句柄配对的容量。
+		ExecBuffer.m_IndexBuffer = RenderIndexBuffer();
+		ExecBuffer.m_TileIndexCount = m_RenderIndexCount;
+		ExecBuffer.m_EstimatedRenderCallCount = pCommand->m_IndicesDrawNum;
 		ExecBufferFillDynamicStates(State, ExecBuffer);
 	}
 
-	[[nodiscard]] bool RenderTileLayer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SState &State, bool IsBorder, const GL_SColorf &Color, const vec2 &Scale, const vec2 &Off, size_t IndicesDrawNum, char *const *pIndicesOffsets, const unsigned int *pDrawCount)
+	[[nodiscard]] bool Cmd_RenderTileLayer(const CCommandBuffer::SCommand_RenderTileLayer *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
+		const auto &State = pCommand->m_State;
+		const bool IsBorder = pCommand->Repeated();
 		std::array<float, (size_t)4 * 2> m;
 		GetStateMatrix(State, m);
 
@@ -4373,117 +3766,111 @@ protected:
 			return false;
 		auto &CommandBuffer = *pCommandBuffer;
 
-		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine, State);
+		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		const int32_t VertexOffset = BindVertices(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer,
+			SQmVulkanVertexAddress::Tiles(ExecBuffer.m_BufferOff, IsTextured));
 
 		if(IsTextured)
 		{
-			BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
+			BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, {ExecBuffer.m_TextureDescriptor});
 		}
 
 		SUniformTileGPosBorder VertexPushConstants;
-		size_t VertexPushConstantSize = sizeof(SUniformTileGPos);
 		SUniformTileGVertColor FragPushConstants;
-		size_t FragPushConstantSize = sizeof(SUniformTileGVertColor);
 
 		mem_copy(VertexPushConstants.m_aPos, m.data(), m.size() * sizeof(float));
-		FragPushConstants = Color;
+		FragPushConstants = pCommand->m_Color;
 
 		if(IsBorder)
 		{
-			VertexPushConstants.m_Scale = Scale;
-			VertexPushConstants.m_Offset = Off;
-			VertexPushConstantSize = sizeof(SUniformTileGPosBorder);
+			VertexPushConstants.m_Scale = pCommand->m_Scale;
+			VertexPushConstants.m_Offset = pCommand->m_Offset;
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, VertexPushConstants);
 		}
+		else
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, static_cast<const SUniformTileGPos &>(VertexPushConstants));
+		PushDrawConstants<sizeof(SUniformTileGPosBorder) + sizeof(SUniformTileGVertColorAlign)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, FragPushConstants);
 
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, VertexPushConstantSize, &VertexPushConstants);
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformTileGPosBorder) + sizeof(SUniformTileGVertColorAlign), FragPushConstantSize, &FragPushConstants);
-
-		size_t DrawCount = IndicesDrawNum;
+		// 地图按可见块缓存时已经合并连续行。保留原始索引顺序，同层所有区间只准备一次绘制状态。
+		const auto Ranges = pCommand->Ranges();
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-		for(size_t i = 0; i < DrawCount;)
-		{
-			ptrdiff_t IndexOffsetBytes = (ptrdiff_t)pIndicesOffsets[i];
-			unsigned int MergedDrawCount = pDrawCount[i];
-			size_t MergeIndex = i + 1;
-			while(MergeIndex < DrawCount)
-			{
-				const ptrdiff_t NextIndexOffsetBytes = (ptrdiff_t)pIndicesOffsets[MergeIndex];
-				const ptrdiff_t CurrentEndOffsetBytes = IndexOffsetBytes + (ptrdiff_t)MergedDrawCount * sizeof(uint32_t);
-				if(NextIndexOffsetBytes != CurrentEndOffsetBytes)
-					break;
-				if(std::numeric_limits<unsigned int>::max() - MergedDrawCount < pDrawCount[MergeIndex])
-					break;
-				MergedDrawCount += pDrawCount[MergeIndex];
-				++MergeIndex;
-			}
-
-			VkDeviceSize IndexOffset = (VkDeviceSize)(IndexOffsetBytes / sizeof(uint32_t));
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(MergedDrawCount), 1, IndexOffset, 0, 0);
-			i = MergeIndex;
-		}
-
+		const auto Single = [&](uint32_t First, uint32_t Count, int32_t BaseVertex) {
+			vkCmdDrawIndexed(CommandBuffer, Count, 1, First, BaseVertex, 0);
+		};
+		if(!m_MultiDraw.Record(CommandBuffer, Ranges.m_ppOffsets, Ranges.m_pCounts, pCommand->m_IndicesDrawNum,
+			   ExecBuffer.m_TileIndexCount, VertexOffset, Single))
+			return false;
+		// 多段提交只是减少驱动入口调用，GPU 仍执行所有绘制，统计保持原有粒度。
+		DrawProfileStats(ExecBuffer.m_ThreadIndex).m_DrawCalls += pCommand->m_IndicesDrawNum;
 		return true;
 	}
 
-	template<typename TName, bool Is3DTextured>
-	[[nodiscard]] bool RenderStandard(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SState &State, EPrimitiveType PrimType, const TName *pVertices, int PrimitiveCount)
+	template<typename TCommand, typename TName>
+	[[nodiscard]] bool RenderStandard(SRenderCommandExecuteBuffer &ExecBuffer, const TCommand &Command, const TName *pVertices)
 	{
+		constexpr bool Target = std::is_same_v<TCommand, CCommandBuffer::SCommand_RenderTarget_Draw>;
+		constexpr bool Is3DTextured = std::is_same_v<TName, CCommandBuffer::SVertexTex3DStream>;
+		const auto &State = Command.m_State;
+		const auto PrimType = Command.m_PrimType;
+		const auto PrimitiveCount = Command.m_PrimCount;
 		std::array<float, (size_t)4 * 2> m;
 		GetStateMatrix(State, m);
 
 		bool IsLineGeometry = PrimType == EPrimitiveType::LINES;
 
-		bool IsTextured;
-		size_t BlendModeIndex;
-		size_t DynamicIndex;
-		size_t AddressModeIndex;
-		GetStateIndices(ExecBuffer, State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
-		auto &PipeLayout = Is3DTextured ? GetPipeLayout(m_Standard3DPipeline, IsTextured, BlendModeIndex, DynamicIndex) : GetStandardPipeLayout(IsLineGeometry, IsTextured, BlendModeIndex, DynamicIndex);
-		auto &PipeLine = Is3DTextured ? GetPipeline(m_Standard3DPipeline, IsTextured, BlendModeIndex, DynamicIndex) : GetStandardPipe(IsLineGeometry, IsTextured, BlendModeIndex, DynamicIndex);
+		const bool IsTextured = Target || GetIsTextured(State);
+		const size_t BlendModeIndex = GetBlendModeIndex(State);
+		const size_t DynamicIndex = GetDynamicModeIndexFromExecBuffer(ExecBuffer);
+		auto &Container = Is3DTextured ? m_Standard3DPipeline : std::is_same_v<TName, GL_SSolidVertex> ? (IsLineGeometry ? m_SolidLinePipeline : m_SolidPipeline) :
+						IsLineGeometry ? m_StandardLinePipeline : m_StandardPipeline;
+		auto &PipeLayout = GetPipeLayout(Container, IsTextured, BlendModeIndex, DynamicIndex);
+		auto &PipeLine = GetPipeline(Container, IsTextured, BlendModeIndex, DynamicIndex);
 
 		VkCommandBuffer *pCommandBuffer;
 		if(!GetGraphicCommandBuffer(pCommandBuffer, ExecBuffer.m_ThreadIndex))
 			return false;
 		auto &CommandBuffer = *pCommandBuffer;
 
-		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine, State);
+		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		size_t VertPerPrim = 2;
-		bool IsIndexed = false;
-		if(PrimType == EPrimitiveType::QUADS)
+		const bool IsIndexed = PrimType == EPrimitiveType::QUADS;
+		size_t VertexCount;
+		float Dither = 0.f;
+		uint32_t FirstIndex = 0;
+		if constexpr(Target)
 		{
-			VertPerPrim = 4;
-			IsIndexed = true;
+			Dither = Command.m_DitherBand ? 1.f : 0.f;
+			VertexCount = Command.VertexCount();
+			if(Command.Indexed())
+				FirstIndex = SDeviceMaterialIndices::SurfaceFirst(Command.m_Pattern);
 		}
-		else if(PrimType == EPrimitiveType::TRIANGLES)
-		{
-			VertPerPrim = 3;
-		}
+		else
+			VertexCount = static_cast<size_t>(PrimitiveCount) * (IsIndexed ? 4 : IsLineGeometry ? 2 : 3);
 
 		VkBuffer VKBuffer;
-		SDeviceMemoryBlock VKBufferMem;
+
 		size_t BufferOff = 0;
-		if(!CreateStreamVertexBuffer(ExecBuffer.m_ThreadIndex, VKBuffer, VKBufferMem, BufferOff, pVertices, VertPerPrim * sizeof(TName) * PrimitiveCount))
+		if(!UploadVertexRun(ExecBuffer.m_ThreadIndex, Command, VKBuffer, BufferOff, pVertices, VertexCount * sizeof(TName)))
 			return false;
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, VKBuffer, (VkDeviceSize)BufferOff);
+		const int32_t FirstVertex = BindVertices<TName>(ExecBuffer.m_ThreadIndex, CommandBuffer, VKBuffer, BufferOff);
 
 		if(IsIndexed)
-			BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+			BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, FirstIndex ? offsetof(SInitialIndices, m_Material) : 0,
+				FirstIndex ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
 		if(IsTextured)
 		{
-			BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
+			BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, {ExecBuffer.m_TextureDescriptor});
 		}
 
-		PushGPosConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
+		PushGPosConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), Dither);
 
 		if(IsIndexed)
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(PrimitiveCount * 6), 1, 0, 0, 0);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(PrimitiveCount * 6), 1, FirstIndex, FirstVertex, 0);
 		else
-			Draw(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(PrimitiveCount * VertPerPrim), 1, 0, 0);
+			Draw(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(VertexCount), 1, static_cast<uint32_t>(FirstVertex), 0);
 
 		return true;
 	}
@@ -4548,7 +3935,7 @@ public:
 	{
 		std::set<std::string> OurLayers;
 
-		if(g_Config.m_DbgGfx == DEBUG_GFX_MODE_MINIMUM || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL)
+		if(m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_MINIMUM || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL)
 		{
 			OurLayers.emplace("VK_LAYER_KHRONOS_validation");
 			// deprecated, but VK_LAYER_KHRONOS_validation was released after vulkan 1.1
@@ -4632,7 +4019,7 @@ public:
 	{
 		if(m_VKInstance == VK_NULL_HANDLE)
 			return;
-		if(g_Config.m_DbgGfx == DEBUG_GFX_MODE_MINIMUM || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL)
+		if(m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_MINIMUM || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL)
 			UnregisterDebugCallback();
 		vkDestroyInstance(m_VKInstance, nullptr);
 		m_VKInstance = VK_NULL_HANDLE;
@@ -4708,7 +4095,7 @@ public:
 			vExtCStr.emplace_back(Ext.c_str());
 
 #ifdef VK_EXT_debug_utils
-		if(TryDebugExtensions && (g_Config.m_DbgGfx == DEBUG_GFX_MODE_MINIMUM || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL))
+		if(TryDebugExtensions && (m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_MINIMUM || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL))
 		{
 			// debug message support
 			vExtCStr.emplace_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -4728,7 +4115,7 @@ public:
 #if defined(VK_EXT_validation_features) && VK_EXT_VALIDATION_FEATURES_SPEC_VERSION >= 5
 		VkValidationFeaturesEXT Features = {};
 		std::array<VkValidationFeatureEnableEXT, 2> aEnables = {VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT, VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT};
-		if(TryDebugExtensions && (g_Config.m_DbgGfx == DEBUG_GFX_MODE_AFFECTS_PERFORMANCE || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL))
+		if(TryDebugExtensions && (m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_AFFECTS_PERFORMANCE || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL))
 		{
 			Features.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
 			Features.enabledValidationFeatureCount = aEnables.size();
@@ -4743,7 +4130,10 @@ public:
 		VKInstanceInfo.pNext = pExt;
 		VKInstanceInfo.flags = 0;
 #ifdef VK_KHR_portability_enumeration
-		VKInstanceInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+		if(std::any_of(vExtCStr.begin(), vExtCStr.end(), [](const char *pName) {
+			   return str_comp(pName, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) == 0;
+		   }))
+			VKInstanceInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 #endif
 		VKInstanceInfo.pApplicationInfo = &VKAppInfo;
 		VKInstanceInfo.enabledExtensionCount = static_cast<uint32_t>(vExtCStr.size());
@@ -5012,7 +4402,7 @@ public:
 			str_copy(pVendorName, pVendorNameStr, gs_GpuInfoStringSize);
 			const char *pDriverVersion = GetDriverVersion(aBuff, DeviceProp.driverVersion, DeviceProp.vendorID);
 			str_format(pVersionName, gs_GpuInfoStringSize, "Vulkan %d.%d.%d (driver: %s)", DevApiMajor, DevApiMinor, DevApiPatch, pDriverVersion);
-			if(g_Config.m_QmGraphicsTrace != 0)
+			if(m_FrameDiagnostics.m_GraphicsTrace != 0)
 				dbg_msg("perf/graphics/vulkan", "event=device vendor=%s vendor_id=%u device=%s driver=%s api=%d.%d.%d", pVendorNameStr, DeviceProp.vendorID, DeviceProp.deviceName, pDriverVersion, DevApiMajor, DevApiMinor, DevApiPatch);
 			log_info("gfx/vulkan", "effective Vulkan API %d.%d.%d (instance %u.%u.%u, device %d.%d.%d)", EffectiveVersion.m_Major, EffectiveVersion.m_Minor, EffectiveVersion.m_Patch, VK_API_VERSION_MAJOR(m_RequestedApiVersion), VK_API_VERSION_MINOR(m_RequestedApiVersion), VK_API_VERSION_PATCH(m_RequestedApiVersion), DevApiMajor, DevApiMinor, DevApiPatch);
 
@@ -5020,6 +4410,11 @@ public:
 			m_NonCoherentMemAlignment = DeviceProp.limits.nonCoherentAtomSize;
 			m_OptimalImageCopyMemAlignment = DeviceProp.limits.optimalBufferCopyOffsetAlignment;
 			m_MaxTextureSize = DeviceProp.limits.maxImageDimension2D;
+			// 保留一组动态统一缓冲，其余各组可直接绑定已有纹理，不创建组合描述符。
+			const auto &Limits = DeviceProp.limits;
+			const auto MaxSamplers = std::min({Limits.maxBoundDescriptorSets - 1, Limits.maxPerStageDescriptorSamplers,
+				Limits.maxPerStageDescriptorSampledImages, Limits.maxDescriptorSetSamplers, Limits.maxDescriptorSetSampledImages});
+			m_SpriteTextureSlots = MaxSamplers >= 7 ? 7 : MaxSamplers >= 5 ? 5 : 3;
 			m_MaxSamplerAnisotropy = DeviceProp.limits.maxSamplerAnisotropy;
 
 			m_MinUniformAlign = DeviceProp.limits.minUniformBufferOffsetAlignment;
@@ -5096,7 +4491,24 @@ public:
 		}
 
 		std::vector<const char *> vDevPropCNames;
+		vDevPropCNames.reserve(DevPropCount);
+		// 可移植设备可能不支持图像通道重映射，保留完整 RGBA 上传。
+		const bool PortabilitySubset = std::any_of(vDevPropList.begin(), vDevPropList.end(), [](const auto &Extension) {
+			return str_comp(Extension.extensionName, "VK_KHR_portability_subset") == 0;
+		});
+		m_MaskTextures = !PortabilitySubset;
+		for(const auto Format : {VK_FORMAT_R8_UNORM, VK_FORMAT_R8G8_UNORM})
+		{
+			VkFormatProperties Properties{};
+			vkGetPhysicalDeviceFormatProperties(m_VKGPU, Format, &Properties);
+			constexpr VkFormatFeatureFlags Required = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT |
+								  VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+			m_MaskTextures &= (Properties.optimalTilingFeatures & Required) == Required;
+		}
 		std::set<std::string> OurDevExt = OurDeviceExtensions();
+		// 设备枚举出可移植子集时，首次创建和关闭可选扩展的重试都必须启用它。
+		if(PortabilitySubset)
+			OurDevExt.emplace("VK_KHR_portability_subset");
 		std::set<std::string> FoundDevExt;
 
 		for(const auto &CurExtProp : vDevPropList)
@@ -5129,6 +4541,10 @@ public:
 					m_DeviceMemoryBudgetExtensionEnabled = true;
 			}
 		}
+
+		m_MultiDraw.Configure(m_EffectiveApiVersion, m_VKInstance, m_VKGPU, vDevPropList, vkGetInstanceProcAddr);
+		const char *pClockProc = m_TimestampProbe.Configure(m_FrameDiagnostics.m_InputGpuTimestamps && m_FrameTimestampQueriesSupported && !m_Headless,
+			m_VKInstance, m_VKGPU, vDevPropList, vDevPropCNames, vkGetInstanceProcAddr);
 
 #ifdef VK_EXT_device_fault
 		bool DeviceFaultRequested = false;
@@ -5173,15 +4589,12 @@ public:
 		if(m_SamplerAnisotropyEnabled)
 			EnabledFeatures.samplerAnisotropy = VK_TRUE;
 
-		VkDeviceCreateInfo VKCreateInfo;
+		VkDeviceCreateInfo VKCreateInfo{};
 		VKCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
 		VKCreateInfo.queueCreateInfoCount = 1;
 		VKCreateInfo.pQueueCreateInfos = &VKQueueCreateInfo;
 		VKCreateInfo.ppEnabledLayerNames = vLayerCNames.data();
 		VKCreateInfo.enabledLayerCount = static_cast<uint32_t>(vLayerCNames.size());
-		VKCreateInfo.ppEnabledExtensionNames = vDevPropCNames.data();
-		VKCreateInfo.enabledExtensionCount = static_cast<uint32_t>(vDevPropCNames.size());
-		VKCreateInfo.pNext = NULL;
 		VKCreateInfo.pEnabledFeatures = &EnabledFeatures;
 		VKCreateInfo.flags = 0;
 
@@ -5195,12 +4608,29 @@ public:
 		}
 #endif
 
-		if(vkCreateDevice(m_VKGPU, &VKCreateInfo, nullptr, &m_VKDevice) != VK_SUCCESS)
+		const auto Create = [&](const VkDeviceCreateInfo &Info) {
+			VkDevice Device = VK_NULL_HANDLE;
+			const VkResult Result = vkCreateDevice(m_VKGPU, &Info, nullptr, &Device);
+			if(Result == VK_SUCCESS)
+				m_VKDevice = Device;
+			return Result;
+		};
+		VkResult Created = m_MultiDraw.CreateWithFallback(VKCreateInfo, vDevPropCNames, Create);
+		if(Created == VK_ERROR_EXTENSION_NOT_PRESENT && pClockProc)
+		{
+			// 多段绘制的临时扩展已经移除，末项仍为时钟校准。移除它后重新尝试设备支持的绘制路径。
+			vDevPropCNames.pop_back();
+			pClockProc = nullptr;
+			Created = m_MultiDraw.CreateWithFallback(VKCreateInfo, vDevPropCNames, Create);
+		}
+		if(Created != VK_SUCCESS)
 		{
 			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Logical device could not be created.");
 			return false;
 		}
 
+		m_MultiDraw.Bind(m_VKDevice, vkGetDeviceProcAddr);
+		m_TimestampProbe.Bind(m_VKDevice, pClockProc, vkGetDeviceProcAddr);
 #ifdef VK_EXT_device_fault
 		if(DeviceFaultRequested && FaultFeatures.deviceFault)
 		{
@@ -5511,7 +4941,7 @@ public:
 		uint32_t SwapImgCount = GetNumberOfSwapImages(VKSurfCap);
 
 #if defined(CONF_PLATFORM_MACOS)
-		if(g_Config.m_QmMacosGraphicsDiagnostics != 0)
+		if(m_FrameDiagnostics.m_MacosDiagnostics)
 		{
 			dbg_msg("perf/autodiag_vulkan", "swapchain present: vsync=%d mode=%d images=%u refresh=%d screen_refresh=%d", g_Config.m_GfxVsync, (int)PresentMode, SwapImgCount, g_Config.m_GfxRefreshRate, g_Config.m_GfxScreenRefreshRate);
 		}
@@ -5687,87 +5117,63 @@ public:
 
 	[[nodiscard]] bool CreateImageViews()
 	{
-		m_vSwapChainImageViewList.resize(m_SwapChainImageCount);
-
-		for(size_t i = 0; i < m_SwapChainImageCount; i++)
+		try
 		{
-			VkImageViewCreateInfo CreateInfo{};
-			CreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-			CreateInfo.image = m_vSwapChainImages[i];
-			CreateInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-			CreateInfo.format = m_VKSurfFormat.format;
-			CreateInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
-			CreateInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
-			CreateInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
-			CreateInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
-			CreateInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-			CreateInfo.subresourceRange.baseMipLevel = 0;
-			CreateInfo.subresourceRange.levelCount = 1;
-			CreateInfo.subresourceRange.baseArrayLayer = 0;
-			CreateInfo.subresourceRange.layerCount = 1;
-
-			if(vkCreateImageView(m_VKDevice, &CreateInfo, nullptr, &m_vSwapChainImageViewList[i]) != VK_SUCCESS)
+			m_vSwapChainImageViewList.reserve(m_SwapChainImageCount);
+		}
+		catch(const std::bad_alloc &)
+		{
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Could not allocate swap chain image views.");
+			return false;
+		}
+		for(const VkImage Image : m_vSwapChainImages)
+		{
+			const VkImageView View = CreateImageView(Image, m_VKSurfFormat.format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+			if(View == VK_NULL_HANDLE)
 			{
 				SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Could not create image views for the swap chain framebuffers.");
 				return false;
 			}
+			m_vSwapChainImageViewList.push_back(View);
 		}
-
 		return true;
 	}
 
 	void DestroyImageViews()
 	{
-		for(auto &ImageView : m_vSwapChainImageViewList)
-		{
-			vkDestroyImageView(m_VKDevice, ImageView, nullptr);
-		}
-
+		for(const VkImageView View : m_vSwapChainImageViewList)
+			vkDestroyImageView(m_VKDevice, View, nullptr);
 		m_vSwapChainImageViewList.clear();
 	}
 
-	[[nodiscard]] bool CreateMultiSamplerImageAttachments()
+	[[nodiscard]] bool CreateSwapMultisampleImage()
 	{
-		m_vSwapChainMultiSamplingImages.resize(m_SwapChainImageCount);
-		if(HasMultiSampling())
-		{
-			for(size_t i = 0; i < m_SwapChainImageCount; ++i)
-			{
-				if(!CreateImage(m_VKSwapImgAndViewportExtent.m_SwapImageViewport.width, m_VKSwapImgAndViewportExtent.m_SwapImageViewport.height, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL, m_vSwapChainMultiSamplingImages[i].m_Image, m_vSwapChainMultiSamplingImages[i].m_ImgMem, VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
-					return false;
-				m_vSwapChainMultiSamplingImages[i].m_ImgView = CreateImageView(m_vSwapChainMultiSamplingImages[i].m_Image, m_VKSurfFormat.format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
-				if(m_vSwapChainMultiSamplingImages[i].m_ImgView == VK_NULL_HANDLE)
-				{
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the multisample image view failed.");
-					return false;
-				}
-			}
-		}
+		if(!HasMultiSampling())
+			return true;
 
+		const VkExtent2D Size = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
+		auto &Samples = m_SwapChainMultiSampleImage;
+		if(!CreateImage(Size.width, Size.height, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL, Samples.m_Image, Samples.m_ImgMem,
+			   VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
+			return false;
+		Samples.m_ImgView = CreateImageView(Samples.m_Image, m_VKSurfFormat.format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+		if(Samples.m_ImgView == VK_NULL_HANDLE)
+		{
+			DestroySwapMultisampleImage();
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the multisample image view failed.");
+			return false;
+		}
 		return true;
 	}
 
-	void DestroyMultiSamplerImageAttachments(bool InitializationFailure = false)
+	void DestroySwapMultisampleImage()
 	{
-		if(HasMultiSampling())
-		{
-			for(auto &MultiSampleImage : m_vSwapChainMultiSamplingImages)
-			{
-				if(MultiSampleImage.m_ImgView != VK_NULL_HANDLE)
-					vkDestroyImageView(m_VKDevice, MultiSampleImage.m_ImgView, nullptr);
-				if(MultiSampleImage.m_Image != VK_NULL_HANDLE)
-					vkDestroyImage(m_VKDevice, MultiSampleImage.m_Image, nullptr);
-				FreeImageMemBlock(MultiSampleImage.m_ImgMem);
-				MultiSampleImage = {};
-			}
-		}
-		m_vSwapChainMultiSamplingImages.clear();
-		if(InitializationFailure)
-		{
-			for(auto &ImageBufferCache : m_ImageBufferCaches)
-				ImageBufferCache.second.Destroy(m_VKDevice);
-			m_ImageBufferCaches.clear();
-		}
+		// 此时设备已空闲、已丢失，或附件创建失败且从未提交。按实际持有的句柄回收，
+		// 不能依赖下一条交换链的采样设置，也不再等待旧帧槽被复用。
+		auto &Samples = m_SwapChainMultiSampleImage;
+		if(Samples.m_ImgView != VK_NULL_HANDLE)
+			vkDestroyImageView(m_VKDevice, std::exchange(Samples.m_ImgView, {}), nullptr);
+		DestroyCompletedImage(Samples.m_Image, Samples.m_ImgMem, m_CurImageIndex);
 	}
 
 	[[nodiscard]] VkFormat RenderTargetReadbackFormat() const;
@@ -5775,7 +5181,7 @@ public:
 	[[nodiscard]] bool SupportsRenderTargetDepth() const;
 	[[nodiscard]] bool CreateRenderTargetDepthRenderPass(VkRenderPass &RenderPass, bool Multisampled, VkFormat ColorFormat, VkFormat DepthFormat);
 
-	[[nodiscard]] bool CreateRenderPass(VkRenderPass &RenderPass, bool ClearAttachments, bool LoadAttachments = false, VkImageLayout FinalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VkImageLayout InitialLayout = VK_IMAGE_LAYOUT_UNDEFINED, bool ForceSingleSample = false, VkFormat AttachmentFormat = VK_FORMAT_UNDEFINED, bool PreserveMultisampling = true)
+	[[nodiscard]] bool CreateRenderPass(VkRenderPass &RenderPass, bool ClearAttachments, bool LoadAttachments = false, VkImageLayout FinalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VkImageLayout InitialLayout = VK_IMAGE_LAYOUT_UNDEFINED, bool ForceSingleSample = false, VkFormat AttachmentFormat = VK_FORMAT_UNDEFINED, bool PreserveMultisampling = true, VkRenderPass *pOverwritePass = nullptr)
 	{
 		if(AttachmentFormat == VK_FORMAT_UNDEFINED)
 			AttachmentFormat = m_VKSurfFormat.format;
@@ -5839,10 +5245,20 @@ public:
 
 		if(vkCreateRenderPass(m_VKDevice, &CreateRenderPassInfo, nullptr, &RenderPass) != VK_SUCCESS)
 		{
+			RenderPass = VK_NULL_HANDLE;
 			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the render pass failed.");
 			return false;
 		}
 
+		if(pOverwritePass && !HasMultiSamplingTargets)
+		{
+			// 只改变颜色附件的加载动作，复用原有帧缓冲、管线、布局转换及读写依赖。
+			// 额外通道创建失败时仍可用刚才创建的清空通道执行同一个滤镜。
+			aAttachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+			VkRenderPass Variant = VK_NULL_HANDLE;
+			if(vkCreateRenderPass(m_VKDevice, &CreateRenderPassInfo, nullptr, &Variant) == VK_SUCCESS)
+				*pOverwritePass = Variant;
+		}
 		return true;
 	}
 
@@ -5858,6 +5274,8 @@ public:
 			vkDestroyRenderPass(m_VKDevice, m_VKRenderPassLoadDiscard, nullptr);
 		m_VKRenderPassDiscard = VK_NULL_HANDLE;
 		m_VKRenderPassLoadDiscard = VK_NULL_HANDLE;
+		if(m_VKFilterOverwritePass != VK_NULL_HANDLE)
+			vkDestroyRenderPass(m_VKDevice, std::exchange(m_VKFilterOverwritePass, {}), nullptr);
 		if(m_VKRenderTargetRenderPass != VK_NULL_HANDLE)
 			vkDestroyRenderPass(m_VKDevice, m_VKRenderTargetRenderPass, nullptr);
 		if(m_VKRenderTargetMsaaRenderPass != VK_NULL_HANDLE)
@@ -5877,33 +5295,11 @@ public:
 
 	[[nodiscard]] bool CreateFramebuffers()
 	{
-		m_vFramebufferList.resize(m_SwapChainImageCount);
-
-		for(size_t i = 0; i < m_SwapChainImageCount; i++)
-		{
-			std::array<VkImageView, 2> aAttachments = {
-				m_vSwapChainMultiSamplingImages[i].m_ImgView,
-				m_vSwapChainImageViewList[i]};
-
-			bool HasMultiSamplingTargets = HasMultiSampling();
-
-			VkFramebufferCreateInfo FramebufferInfo{};
-			FramebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-			FramebufferInfo.renderPass = m_VKRenderPass;
-			FramebufferInfo.attachmentCount = HasMultiSamplingTargets ? aAttachments.size() : aAttachments.size() - 1;
-			FramebufferInfo.pAttachments = HasMultiSamplingTargets ? aAttachments.data() : aAttachments.data() + 1;
-			FramebufferInfo.width = m_VKSwapImgAndViewportExtent.m_SwapImageViewport.width;
-			FramebufferInfo.height = m_VKSwapImgAndViewportExtent.m_SwapImageViewport.height;
-			FramebufferInfo.layers = 1;
-
-			if(vkCreateFramebuffer(m_VKDevice, &FramebufferInfo, nullptr, &m_vFramebufferList[i]) != VK_SUCCESS)
-			{
-				SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the framebuffers failed.");
-				return false;
-			}
-		}
-
-		return true;
+		const VkResult Result = CreateQmVulkanSwapFramebuffers(m_VKRenderPass, m_VKSwapImgAndViewportExtent.m_SwapImageViewport,
+			m_SwapChainMultiSampleImage.m_ImgView, m_vSwapChainImageViewList, m_vFramebufferList,
+			[this](const VkFramebufferCreateInfo &Info, VkFramebuffer &Framebuffer) { return vkCreateFramebuffer(m_VKDevice, &Info, nullptr, &Framebuffer); },
+			[this](VkFramebuffer Framebuffer) { vkDestroyFramebuffer(m_VKDevice, Framebuffer, nullptr); });
+		return CheckVulkanResult(Result, EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the framebuffers failed.");
 	}
 
 	void DestroyFramebuffers()
@@ -5914,25 +5310,6 @@ public:
 		}
 
 		m_vFramebufferList.clear();
-	}
-
-	[[nodiscard]] bool CreateShaderModule(const std::vector<uint8_t> &vCode, VkShaderModule &ShaderModule, bool ReportError = true)
-	{
-		VkShaderModuleCreateInfo CreateInfo{};
-		CreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-		CreateInfo.codeSize = vCode.size();
-		CreateInfo.pCode = (const uint32_t *)(vCode.data());
-
-		const VkResult Result = vkCreateShaderModule(m_VKDevice, &CreateInfo, nullptr, &ShaderModule);
-		if(Result != VK_SUCCESS)
-		{
-			m_LastPipelineCreateResult = Result;
-			if(QmVulkanPipelineFailureIsFatal(Result, ReportError))
-				(void)CheckVulkanResult(Result, EGfxErrorType::GFX_ERROR_TYPE_INIT, "Shader module was not created.");
-			return false;
-		}
-
-		return true;
 	}
 
 	[[nodiscard]] bool CreateDescriptorSetLayouts()
@@ -5974,69 +5351,45 @@ public:
 		m_Standard3DTexturedDescriptorSetLayout = VK_NULL_HANDLE;
 	}
 
-	[[nodiscard]] bool LoadShader(const char *pFilename, std::vector<uint8_t> *&pvShaderData)
+	[[nodiscard]] bool ShaderStage(const char *pFilename, VkShaderStageFlagBits Stage, VkPipelineShaderStageCreateInfo &Info, bool ReportError, int RequiredLocation = -1)
 	{
-		auto ShaderFileIterator = m_ShaderFiles.find(pFilename);
-		if(ShaderFileIterator == m_ShaderFiles.end())
-		{
-			void *pShaderBuff;
-			unsigned FileSize;
-			if(!m_pStorage->ReadFile(pFilename, IStorage::TYPE_ALL, &pShaderBuff, &FileSize))
+		Info = {};
+		Info.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		Info.stage = Stage;
+		Info.pName = "main";
+		return m_PipelineLibrary.Shader(pFilename, Info.module, [&](VkShaderModule &Module) {
+			void *pBinary = nullptr;
+			unsigned FileSize = 0;
+			const bool Loaded = m_pStorage->ReadFile(pFilename, IStorage::TYPE_ALL, &pBinary, &FileSize);
+			std::unique_ptr<void, decltype(&std::free)> pOwned(pBinary, std::free);
+			// 新旧着色器资源混用时，先排除截断及文件类型错误，再尝试可选管线。
+			if(!Loaded || !pBinary || FileSize <= 5 * sizeof(uint32_t) || FileSize % sizeof(uint32_t) ||
+				*static_cast<const uint32_t *>(pBinary) != 0x07230203u)
+			{
+				m_LastPipelineCreateResult = VK_ERROR_INITIALIZATION_FAILED;
+				if(ReportError)
+					SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "A shader file could not load correctly.", pFilename);
 				return false;
-			std::unique_ptr<void, decltype(&std::free)> pShaderData(pShaderBuff, &std::free);
-
-			std::vector<uint8_t> vShaderBuff;
-			vShaderBuff.resize(FileSize);
-			mem_copy(vShaderBuff.data(), pShaderData.get(), FileSize);
-			pShaderData.reset();
-
-			ShaderFileIterator = m_ShaderFiles.insert({pFilename, {std::move(vShaderBuff)}}).first;
-		}
-
-		pvShaderData = &ShaderFileIterator->second.m_vBinary;
-
-		return true;
-	}
-
-	[[nodiscard]] bool CreateShaders(const char *pVertName, const char *pFragName, VkPipelineShaderStageCreateInfo (&aShaderStages)[2], SShaderModule &ShaderModule, bool ReportError = true)
-	{
-		bool ShaderLoaded = true;
-
-		std::vector<uint8_t> *pvVertBuff;
-		std::vector<uint8_t> *pvFragBuff;
-		ShaderLoaded &= LoadShader(pVertName, pvVertBuff);
-		ShaderLoaded &= LoadShader(pFragName, pvFragBuff);
-
-		ShaderModule.m_VKDevice = m_VKDevice;
-
-		if(!ShaderLoaded)
-		{
-			m_LastPipelineCreateResult = VK_ERROR_INITIALIZATION_FAILED;
-			if(ReportError)
-				SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "A shader file could not load correctly.");
-			return false;
-		}
-
-		if(!CreateShaderModule(*pvVertBuff, ShaderModule.m_VertShaderModule, ReportError))
-			return false;
-
-		if(!CreateShaderModule(*pvFragBuff, ShaderModule.m_FragShaderModule, ReportError))
-			return false;
-
-		VkPipelineShaderStageCreateInfo &VertShaderStageInfo = aShaderStages[0];
-		VertShaderStageInfo = {};
-		VertShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-		VertShaderStageInfo.stage = VK_SHADER_STAGE_VERTEX_BIT;
-		VertShaderStageInfo.module = ShaderModule.m_VertShaderModule;
-		VertShaderStageInfo.pName = "main";
-
-		VkPipelineShaderStageCreateInfo &FragShaderStageInfo = aShaderStages[1];
-		FragShaderStageInfo = {};
-		FragShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-		FragShaderStageInfo.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-		FragShaderStageInfo.module = ShaderModule.m_FragShaderModule;
-		FragShaderStageInfo.pName = "main";
-		return true;
+			}
+			VkShaderModuleCreateInfo CreateInfo{};
+			CreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+			CreateInfo.codeSize = FileSize;
+			CreateInfo.pCode = static_cast<const uint32_t *>(pBinary);
+			if(RequiredLocation >= 0 && !CQmVulkanPipelineLibrary::HasInterfaceLocation({CreateInfo.pCode, FileSize / sizeof(uint32_t)}, static_cast<uint32_t>(RequiredLocation)))
+			{
+				m_LastPipelineCreateResult = VK_ERROR_INITIALIZATION_FAILED;
+				dbg_msg("vulkan", "Incompatible shader interface in '%s', missing location %d.", pFilename, RequiredLocation);
+				return false;
+			}
+			const auto Result = vkCreateShaderModule(m_VKDevice, &CreateInfo, nullptr, &Module);
+			if(Result != VK_SUCCESS)
+			{
+				m_LastPipelineCreateResult = Result;
+				if(QmVulkanPipelineFailureIsFatal(Result, ReportError))
+					(void)CheckVulkanResult(Result, EGfxErrorType::GFX_ERROR_TYPE_INIT, "Shader module was not created.");
+			}
+			return Result == VK_SUCCESS;
+		});
 	}
 
 	bool GetStandardPipelineInfo(VkPipelineInputAssemblyStateCreateInfo &InputAssembly,
@@ -6104,7 +5457,7 @@ public:
 		return true;
 	}
 
-	template<bool ForceRequireDescriptors, size_t ArraySize, size_t DescrArraySize, size_t PushArraySize>
+	template<bool ForceRequireDescriptors, VkVertexInputRate InputRate = VK_VERTEX_INPUT_RATE_VERTEX, size_t ArraySize, size_t DescrArraySize, size_t PushArraySize>
 	[[nodiscard]] bool CreateGraphicsPipeline(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, uint32_t Stride, std::array<VkVertexInputAttributeDescription, ArraySize> &aInputAttr,
 		std::array<VkDescriptorSetLayout, DescrArraySize> &aSetLayouts, std::array<VkPushConstantRange, PushArraySize> &aPushConstants, EVulkanBackendTextureModes TexMode,
 		EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode, bool IsLinePrim = false, VkRenderPass RenderPass = VK_NULL_HANDLE,
@@ -6112,8 +5465,8 @@ public:
 		const VkPipelineDepthStencilStateCreateInfo *pDepthStencil = nullptr, VkCullModeFlags CullMode = VK_CULL_MODE_NONE, VkFrontFace FrontFace = VK_FRONT_FACE_CLOCKWISE)
 	{
 		VkPipelineShaderStageCreateInfo aShaderStages[2];
-		SShaderModule Module;
-		if(!CreateShaders(pVertName, pFragName, aShaderStages, Module, ReportError))
+		if(!ShaderStage(pVertName, VK_SHADER_STAGE_VERTEX_BIT, aShaderStages[0], ReportError) ||
+			!ShaderStage(pFragName, VK_SHADER_STAGE_FRAGMENT_BIT, aShaderStages[1], ReportError))
 			return false;
 
 		bool HasSampler = TexMode == VULKAN_BACKEND_TEXTURE_MODE_TEXTURED;
@@ -6123,12 +5476,12 @@ public:
 		VkVertexInputBindingDescription BindingDescription{};
 		BindingDescription.binding = 0;
 		BindingDescription.stride = Stride;
-		BindingDescription.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+		BindingDescription.inputRate = InputRate;
 
-		VertexInputInfo.vertexBindingDescriptionCount = 1;
+		VertexInputInfo.vertexBindingDescriptionCount = aInputAttr.empty() ? 0u : 1u;
 		VertexInputInfo.vertexAttributeDescriptionCount = aInputAttr.size();
-		VertexInputInfo.pVertexBindingDescriptions = &BindingDescription;
-		VertexInputInfo.pVertexAttributeDescriptions = aInputAttr.data();
+		VertexInputInfo.pVertexBindingDescriptions = aInputAttr.empty() ? nullptr : &BindingDescription;
+		VertexInputInfo.pVertexAttributeDescriptions = aInputAttr.empty() ? nullptr : aInputAttr.data();
 
 		VkPipelineInputAssemblyStateCreateInfo InputAssembly{};
 		VkViewport Viewport{};
@@ -6155,20 +5508,14 @@ public:
 			ColorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
 		}
 
-		VkPipelineLayoutCreateInfo PipelineLayoutInfo{};
-		PipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-		PipelineLayoutInfo.setLayoutCount = (HasSampler || ForceRequireDescriptors) ? aSetLayouts.size() : 0;
-		PipelineLayoutInfo.pSetLayouts = (HasSampler || ForceRequireDescriptors) && !aSetLayouts.empty() ? aSetLayouts.data() : nullptr;
-
-		PipelineLayoutInfo.pushConstantRangeCount = aPushConstants.size();
-		PipelineLayoutInfo.pPushConstantRanges = !aPushConstants.empty() ? aPushConstants.data() : nullptr;
-
 		VkPipelineLayout &PipeLayout = GetPipeLayout(PipeContainer, HasSampler, size_t(BlendMode), size_t(DynamicMode));
 		VkPipeline &Pipeline = PipeContainer.m_aaaPipelines[BlendMode][DynamicMode][(size_t)HasSampler];
 		VkPipeline &TargetPipeline = PipeContainer.m_aaaRenderTargetPipelines[BlendMode][DynamicMode][(size_t)HasSampler];
-		PipeContainer.m_RenderTargetOnly = RenderPass == m_VKRenderTargetRenderPass || RenderPass == m_VKRenderTargetDepthRenderPass || RenderPass == m_VKRenderTargetDepthMsaaRenderPass;
 
-		const VkResult LayoutResult = vkCreatePipelineLayout(m_VKDevice, &PipelineLayoutInfo, nullptr, &PipeLayout);
+		const auto Sets = std::span<const VkDescriptorSetLayout>(aSetLayouts).first(HasSampler || ForceRequireDescriptors ? aSetLayouts.size() : 0);
+		const auto LayoutResult = m_PipelineLibrary.Layout(Sets, aPushConstants, PipeLayout, [&](const auto &Info, auto &Layout) {
+			return vkCreatePipelineLayout(m_VKDevice, &Info, nullptr, &Layout);
+		});
 		if(LayoutResult != VK_SUCCESS)
 		{
 			m_LastPipelineCreateResult = LayoutResult;
@@ -6211,7 +5558,7 @@ public:
 		const VkResult PipelineResult = CreateQmVulkanGraphicsPipelines(PipelineInfo,
 			RenderPass == VK_NULL_HANDLE ? m_VKRenderTargetRenderPass : VK_NULL_HANDLE, Pipeline, TargetPipeline,
 			[this](const VkGraphicsPipelineCreateInfo &Info, VkPipeline &Output) {
-				return vkCreateGraphicsPipelines(m_VKDevice, VK_NULL_HANDLE, 1, &Info, nullptr, &Output);
+				return vkCreateGraphicsPipelines(m_VKDevice, m_PipelineCache.Handle(), 1, &Info, nullptr, &Output);
 			});
 		if(PipelineResult != VK_SUCCESS)
 		{
@@ -6255,6 +5602,43 @@ public:
 		}
 
 		return Ret;
+	}
+
+	[[nodiscard]] bool CreateSolidPipeline()
+	{
+		// 无贴图的片元程序不访问 UV。复用已有着色器，顶点程序的 UV 绑定到同一位置属性。
+		if(m_VulkanInitializationComplete && !m_SolidStream)
+			return true;
+		std::array<VkVertexInputAttributeDescription, 3> aAttributes{};
+		aAttributes[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
+		aAttributes[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT, 0};
+		aAttributes[2] = {2, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(GL_SSolidVertex, m_Color)};
+		std::array<VkDescriptorSetLayout, 1> aLayouts = {m_StandardTexturedDescriptorSetLayout};
+		std::array<VkPushConstantRange, 1> aRanges{};
+		aRanges[0] = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SUniformGPos)};
+		for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
+		{
+			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
+			{
+				const auto Create = [&](SPipelineContainer &Container, bool Lines) {
+					return CreateGraphicsPipeline<false>("shader/vulkan/prim.vert.spv", "shader/vulkan/prim.frag.spv", Container,
+						sizeof(GL_SSolidVertex), aAttributes, aLayouts, aRanges, VULKAN_BACKEND_TEXTURE_MODE_NOT_TEXTURED,
+						EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j), Lines, VK_NULL_HANDLE,
+						VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, m_VulkanInitializationComplete);
+				};
+				if(Create(m_SolidPipeline, false) && Create(m_SolidLinePipeline, true))
+					continue;
+				// 首次初始化允许回退。重建时，已经排队的顶点必须仍能按原布局解释。
+				if(m_VulkanInitializationComplete || m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+					return false;
+				m_SolidPipeline.Destroy(m_VKDevice);
+				m_SolidLinePipeline.Destroy(m_VKDevice);
+				m_SolidStream = false;
+				return true;
+			}
+		}
+		m_SolidStream = true;
+		return true;
 	}
 
 	[[nodiscard]] bool CreateStandard3DGraphicsPipelineImpl(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode)
@@ -6324,37 +5708,83 @@ public:
 		m_TextDescriptorSetLayout = VK_NULL_HANDLE;
 	}
 
-	[[nodiscard]] bool CreateTextGraphicsPipelineImpl(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode)
+	// 文字、精灵和四边形容器沿用同一组位置、UV 和归一化颜色属性。
+	static_assert(sizeof(CCommandBuffer::SVertex) == 20 && offsetof(CCommandBuffer::SVertex, m_Pos) == 0 &&
+		      offsetof(CCommandBuffer::SVertex, m_Tex) == 8 && offsetof(CCommandBuffer::SVertex, m_Color) == 16);
+
+	[[nodiscard]] bool CreateTextGraphicsPipeline(const char *pVertName, const char *pFragName)
 	{
+		constexpr uint32_t Stride = sizeof(CCommandBuffer::SVertex);
 		std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
 		aAttributeDescriptions[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
 		aAttributeDescriptions[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT, sizeof(float) * 2};
 		aAttributeDescriptions[2] = {2, 0, VK_FORMAT_R8G8B8A8_UNORM, sizeof(float) * (2 + 2)};
 
 		std::array<VkDescriptorSetLayout, 1> aSetLayouts = {m_TextDescriptorSetLayout};
-
 		std::array<VkPushConstantRange, 2> aPushConstants{};
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGTextPos)};
 		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformGTextPos) + sizeof(SUniformTextGFragmentOffset), sizeof(SUniformTextGFragmentConstants)};
 
-		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
-	}
+		std::array<VkVertexInputAttributeDescription, 0> aStreamAttributes{};
+		std::array<VkDescriptorSetLayout, 2> aOutlineLayouts = {m_TextDescriptorSetLayout, m_SpriteMultiUniformDescriptorSetLayout};
+		std::array<VkPushConstantRange, 1> aOutlineRanges = {{{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(float)}}};
 
-	[[nodiscard]] bool CreateTextGraphicsPipeline(const char *pVertName, const char *pFragName)
-	{
 		bool Ret = true;
-
-		EVulkanBackendTextureModes TexMode = VULKAN_BACKEND_TEXTURE_MODE_TEXTURED;
-
+		constexpr auto TexMode = VULKAN_BACKEND_TEXTURE_MODE_TEXTURED;
 		for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
 		{
 			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
 			{
-				Ret &= CreateTextGraphicsPipelineImpl(pVertName, pFragName, m_TextPipeline, TexMode, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j));
+				const auto BlendMode = EVulkanBackendBlendModes(i);
+				const auto DynamicMode = EVulkanBackendClipModes(j);
+				Ret &= CreateGraphicsPipeline<false>(pVertName, pFragName, m_TextPipeline, Stride,
+					aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+				Ret &= CreateGraphicsPipeline<false>("shader/vulkan/text_stream.vert.spv", pFragName, m_TextStreamPipeline, 0,
+					aStreamAttributes, aOutlineLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 			}
 		}
 
-		return Ret;
+		if(!Ret)
+			return false;
+
+		// 只有普通透明混合会提交独立描边实例。使用独立资源名，防止旧着色器按逐层颜色解释新数据。
+		if(!m_VulkanInitializationComplete || m_TextOutlinesEnabled)
+		{
+			m_TextOutlinesEnabled = true;
+			std::array<VkVertexInputAttributeDescription, 2> aPositionUv = {aAttributeDescriptions[0], aAttributeDescriptions[1]};
+			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
+			{
+				if(CreateGraphicsPipeline<false>("shader/vulkan/text_outline_rings.vert.spv", "shader/vulkan/text_outline.frag.spv", m_TextOutlinePipeline, Stride,
+					   aPositionUv, aOutlineLayouts, aOutlineRanges, TexMode, VULKAN_BACKEND_BLEND_MODE_ALPHA, EVulkanBackendClipModes(j),
+					   false, VK_NULL_HANDLE, VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, m_VulkanInitializationComplete))
+					continue;
+				if(m_VulkanInitializationComplete || m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+					return false;
+				m_TextOutlinePipeline.Destroy(m_VKDevice);
+				m_TextOutlinesEnabled = false;
+				log_warn("gfx/vulkan", "Text outline instances unavailable, using individual text draws.");
+				break;
+			}
+		}
+		// 首次初始化时允许缺少网格着色器。重建交换链时，已录制的网格命令仍需同一能力。
+		if(m_VulkanInitializationComplete && !m_TextGridEnabled)
+			return true;
+		for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
+		{
+			if(!CreateGraphicsPipeline<false>("shader/vulkan/text_grid.vert.spv", pFragName, m_TextGridPipeline, 0,
+				   aStreamAttributes, aOutlineLayouts, aPushConstants, TexMode, VULKAN_BACKEND_BLEND_MODE_ALPHA, EVulkanBackendClipModes(j),
+				   false, VK_NULL_HANDLE, VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, m_VulkanInitializationComplete))
+			{
+				m_TextGridPipeline.Destroy(m_VKDevice);
+				m_TextGridEnabled = false;
+				if(m_VulkanInitializationComplete || m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+					return false;
+				log_warn("gfx/vulkan", "Text grid pipeline unavailable, using streamed text.");
+				return true;
+			}
+		}
+		m_TextGridEnabled = true;
+		return true;
 	}
 
 	template<bool HasSampler>
@@ -6378,7 +5808,7 @@ public:
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, VertPushConstantSize};
 		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformTileGPosBorder) + sizeof(SUniformTileGVertColorAlign), FragPushConstantSize};
 
-		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, HasSampler ? (sizeof(float) * 2 + sizeof(uint8_t) * 4) : (sizeof(float) * 2), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, SQmVulkanVertexAddress::TileStride(HasSampler), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 	}
 
 	template<bool HasSampler>
@@ -6399,7 +5829,7 @@ public:
 		return Ret;
 	}
 
-	[[nodiscard]] bool CreatePrimExGraphicsPipelineImpl(const char *pVertName, const char *pFragName, bool Rotationless, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode)
+	[[nodiscard]] bool CreatePrimExGraphicsPipelineImpl(const char *pVertName, const char *pFragName, bool Rotationless, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode, bool ReportError)
 	{
 		std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
 		aAttributeDescriptions[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
@@ -6418,24 +5848,24 @@ public:
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, VertPushConstantSize};
 		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformPrimExGPos) + sizeof(SUniformPrimExGVertColorAlign), FragPushConstantSize};
 
-		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode,
+			false, VK_NULL_HANDLE, VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, ReportError);
 	}
 
-	[[nodiscard]] bool CreatePrimExGraphicsPipeline(const char *pVertName, const char *pFragName, bool HasSampler, bool Rotationless)
+	[[nodiscard]] bool CreatePrimExGraphicsPipeline(const char *pVertName, const char *pFragName, bool HasSampler, bool Rotationless, bool ReportError = true)
 	{
-		bool Ret = true;
-
 		EVulkanBackendTextureModes TexMode = HasSampler ? VULKAN_BACKEND_TEXTURE_MODE_TEXTURED : VULKAN_BACKEND_TEXTURE_MODE_NOT_TEXTURED;
 
 		for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
 		{
 			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
 			{
-				Ret &= CreatePrimExGraphicsPipelineImpl(pVertName, pFragName, Rotationless, Rotationless ? m_PrimExRotationlessPipeline : m_PrimExPipeline, TexMode, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j));
+				if(!CreatePrimExGraphicsPipelineImpl(pVertName, pFragName, Rotationless, Rotationless ? m_PrimExRotationlessPipeline : m_PrimExPipeline, TexMode, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j), ReportError))
+					return false;
 			}
 		}
 
-		return Ret;
+		return true;
 	}
 
 	[[nodiscard]] bool CreateUniformDescriptorSetLayout(VkDescriptorSetLayout &SetLayout, VkShaderStageFlags StageFlags)
@@ -6443,7 +5873,7 @@ public:
 		VkDescriptorSetLayoutBinding SamplerLayoutBinding{};
 		SamplerLayoutBinding.binding = 1;
 		SamplerLayoutBinding.descriptorCount = 1;
-		SamplerLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+		SamplerLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
 		SamplerLayoutBinding.pImmutableSamplers = nullptr;
 		SamplerLayoutBinding.stageFlags = StageFlags;
 
@@ -6481,123 +5911,142 @@ public:
 		m_SpriteMultiUniformDescriptorSetLayout = VK_NULL_HANDLE;
 	}
 
-	[[nodiscard]] bool CreateUniformDescriptorSets(size_t RenderThreadIndex, VkDescriptorSetLayout &SetLayout, SDeviceDescriptorSet *pSets, size_t SetCount, VkBuffer BindBuffer, size_t SingleBufferInstanceSize, VkDeviceSize MemoryOffset)
+	// 着色器仍可寻址整个原始 8 KiB 数组。多个实例批次顺序打包进同一块，
+	// 通过动态偏移选择各自的数据，不为每次 draw 单独分配描述符或整片数组。
+	static constexpr size_t UNIFORM_RANGE = 512 * sizeof(IGraphics::SRenderSpriteInfo);
+	static_assert(UNIFORM_RANGE <= TFrameStream::PAGE_SIZE && TFrameStream::PAGE_SIZE < SDescriptorBinding::STATIC_OFFSET);
+
+	[[nodiscard]] bool CreateUniformDescriptorSet(size_t RenderThreadIndex, VkDescriptorSetLayout Layout, SDeviceDescriptorSet &Set, VkBuffer Buffer)
 	{
-		VkDescriptorPool RetDescr;
-		if(!GetDescriptorPoolForAlloc(RetDescr, m_vUniformBufferDescrPools[RenderThreadIndex], pSets, SetCount, &DrawProfileStats(RenderThreadIndex)))
+		auto &Stats = DrawProfileStats(RenderThreadIndex);
+		if(!AllocateDescriptorSet(m_vUniformBufferDescrPools[RenderThreadIndex], Layout, Set, Stats))
 			return false;
-		VkDescriptorSetAllocateInfo DesAllocInfo{};
-		DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		DesAllocInfo.descriptorSetCount = 1;
-		DesAllocInfo.pSetLayouts = &SetLayout;
-		for(size_t i = 0; i < SetCount; ++i)
-		{
-			DesAllocInfo.descriptorPool = pSets[i].m_pPools->m_vPools[pSets[i].m_PoolIndex].m_Pool;
-			if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &pSets[i].m_Descriptor) != VK_SUCCESS)
-			{
-				for(size_t FreeIndex = 0; FreeIndex < SetCount; ++FreeIndex)
-					FreeDescriptorSetFromPool(pSets[FreeIndex]);
-				return false;
-			}
-			DrawProfileStats(RenderThreadIndex).m_DescriptorAllocations++;
 
-			VkDescriptorBufferInfo BufferInfo{};
-			BufferInfo.buffer = BindBuffer;
-			BufferInfo.offset = MemoryOffset + SingleBufferInstanceSize * i;
-			BufferInfo.range = SingleBufferInstanceSize;
-
-			std::array<VkWriteDescriptorSet, 1> aDescriptorWrites{};
-
-			aDescriptorWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			aDescriptorWrites[0].dstSet = pSets[i].m_Descriptor;
-			aDescriptorWrites[0].dstBinding = 1;
-			aDescriptorWrites[0].dstArrayElement = 0;
-			aDescriptorWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-			aDescriptorWrites[0].descriptorCount = 1;
-			aDescriptorWrites[0].pBufferInfo = &BufferInfo;
-
-			vkUpdateDescriptorSets(m_VKDevice, static_cast<uint32_t>(aDescriptorWrites.size()), aDescriptorWrites.data(), 0, nullptr);
-			DrawProfileStats(RenderThreadIndex).m_DescriptorUpdates += aDescriptorWrites.size();
-		}
-
+		const VkDescriptorBufferInfo Info{Buffer, 0, UNIFORM_RANGE};
+		VkWriteDescriptorSet Write{};
+		Write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		Write.dstSet = Set.m_Descriptor;
+		Write.dstBinding = 1;
+		Write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+		Write.descriptorCount = 1;
+		Write.pBufferInfo = &Info;
+		vkUpdateDescriptorSets(m_VKDevice, 1, &Write, 0, nullptr);
+		++Stats.m_DescriptorUpdates;
 		return true;
 	}
 
-	void DestroyUniformDescriptorSets(SDeviceDescriptorSet *pSets, size_t SetCount)
+	template<size_t Slots>
+	[[nodiscard]] bool CreateSpriteBatchPipeline(SPipelineContainer &Pipeline, const char *pVertex, const char *pFragment, bool Required)
 	{
-		for(size_t i = 0; i < SetCount; ++i)
-			FreeDescriptorSetFromPool(pSets[i]);
+		static_assert(Slots == 3 || Slots == 5 || Slots == 7);
+		static_assert(Slots <= TSpriteCommand::MAX_TEXTURES);
+		std::array<VkDescriptorSetLayout, 1 + Slots> aLayouts;
+		aLayouts.fill(m_StandardTexturedDescriptorSetLayout);
+		aLayouts[0] = m_SpriteMultiUniformDescriptorSetLayout;
+		std::array<VkVertexInputAttributeDescription, 0> aAttributes{};
+		std::array<VkPushConstantRange, 0> aRanges{};
+		for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
+		{
+			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
+			{
+				if(!CreateGraphicsPipeline<true>(pVertex, pFragment, Pipeline, 0,
+					   aAttributes, aLayouts, aRanges, VULKAN_BACKEND_TEXTURE_MODE_TEXTURED, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j),
+					   false, VK_NULL_HANDLE, VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, Required))
+					return false;
+			}
+		}
+		return true;
 	}
 
-	[[nodiscard]] bool CreateSpriteMultiGraphicsPipelineImpl(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode)
+	template<size_t Slots>
+	[[nodiscard]] bool CreateSpriteLayersPipeline()
 	{
+		const char *pFragment = Slots == 7 ? "shader/vulkan/spritelayers_seven.frag.spv" :
+					Slots == 5 ? "shader/vulkan/spritelayers_wide.frag.spv" : "shader/vulkan/spritelayers.frag.spv";
+		if(!CreateSpriteBatchPipeline<Slots>(m_SpriteLayersPipeline, "shader/vulkan/spritelayers.vert.spv", pFragment, true))
+			return false;
+
+		// 仅初始化时可退回 CPU 展开。重建交换链时，队列中可能已有按已发布能力编码的网格。
+		if(m_VulkanInitializationComplete && !m_MaterialGridEnabled)
+			return true;
+		const char *pGridFragment = Slots == 7 ? "shader/vulkan/materialgrid_seven.frag.spv" :
+					    Slots == 5 ? "shader/vulkan/materialgrid_wide.frag.spv" : "shader/vulkan/materialgrid.frag.spv";
+		const bool Created = CreateSpriteBatchPipeline<Slots>(m_MaterialGridPipeline,
+			"shader/vulkan/materialgrid.vert.spv", pGridFragment,
+			m_VulkanInitializationComplete);
+		if(m_VulkanInitializationComplete)
+			return Created;
+		m_MaterialGridEnabled = Created;
+		if(!Created)
+		{
+			m_MaterialGridPipeline.Destroy(m_VKDevice);
+			if(m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+				return false;
+			log_warn("gfx/vulkan", "Material grid pipeline unavailable, using streamed vertices.");
+		}
+		return true;
+	}
+
+	[[nodiscard]] bool CreateSpriteMultiGraphicsPipeline(const char *pVertName, const char *pFragName)
+	{
+		constexpr uint32_t Stride = sizeof(CCommandBuffer::SVertex);
 		std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
 		aAttributeDescriptions[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
 		aAttributeDescriptions[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT, sizeof(float) * 2};
 		aAttributeDescriptions[2] = {2, 0, VK_FORMAT_R8G8B8A8_UNORM, sizeof(float) * (2 + 2)};
 
-		std::array<VkDescriptorSetLayout, 2> aSetLayouts;
-		aSetLayouts[0] = m_StandardTexturedDescriptorSetLayout;
-		aSetLayouts[1] = m_SpriteMultiUniformDescriptorSetLayout;
-
-		uint32_t VertPushConstantSize = sizeof(SUniformSpriteMultiGPos);
-		uint32_t FragPushConstantSize = sizeof(SUniformSpriteMultiGVertColor);
-
+		std::array<VkDescriptorSetLayout, 2> aSetLayouts = {m_StandardTexturedDescriptorSetLayout, m_SpriteMultiUniformDescriptorSetLayout};
 		std::array<VkPushConstantRange, 2> aPushConstants{};
-		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, VertPushConstantSize};
-		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformSpriteMultiGPos) + sizeof(SUniformSpriteMultiGVertColorAlign), FragPushConstantSize};
+		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformSpriteMultiGPos)};
+		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformSpriteMultiGPos) + sizeof(SUniformSpriteMultiGVertColorAlign), sizeof(SUniformSpriteMultiGVertColor)};
 
-		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
-	}
+		std::array<VkPushConstantRange, 1> aColoredRanges = {{{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformSpriteMultiGPos)}}};
 
-	[[nodiscard]] bool CreateSpriteMultiGraphicsPipeline(const char *pVertName, const char *pFragName)
-	{
 		bool Ret = true;
-
-		EVulkanBackendTextureModes TexMode = VULKAN_BACKEND_TEXTURE_MODE_TEXTURED;
-
+		constexpr auto TexMode = VULKAN_BACKEND_TEXTURE_MODE_TEXTURED;
 		for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
 		{
 			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
 			{
-				Ret &= CreateSpriteMultiGraphicsPipelineImpl(pVertName, pFragName, m_SpriteMultiPipeline, TexMode, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j));
+				const auto BlendMode = EVulkanBackendBlendModes(i);
+				const auto DynamicMode = EVulkanBackendClipModes(j);
+				Ret &= CreateGraphicsPipeline<false>(pVertName, pFragName, m_SpriteMultiPipeline, Stride,
+					aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+				Ret &= CreateGraphicsPipeline<false>("shader/vulkan/spritemulti_colored.vert.spv", "shader/vulkan/spritemulti_colored.frag.spv", m_SpriteMultiColoredPipeline, Stride,
+					aAttributeDescriptions, aSetLayouts, aColoredRanges, TexMode, BlendMode, DynamicMode);
 			}
 		}
 
 		return Ret;
 	}
 
-	[[nodiscard]] bool CreateSpriteMultiPushGraphicsPipelineImpl(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode)
+	[[nodiscard]] bool CreateSpriteMultiPushGraphicsPipeline(const char *pVertName, const char *pFragName)
 	{
+		constexpr uint32_t Stride = sizeof(CCommandBuffer::SVertex);
 		std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
 		aAttributeDescriptions[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
 		aAttributeDescriptions[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT, sizeof(float) * 2};
 		aAttributeDescriptions[2] = {2, 0, VK_FORMAT_R8G8B8A8_UNORM, sizeof(float) * (2 + 2)};
 
-		std::array<VkDescriptorSetLayout, 1> aSetLayouts;
-		aSetLayouts[0] = m_StandardTexturedDescriptorSetLayout;
-
-		uint32_t VertPushConstantSize = sizeof(SUniformSpriteMultiPushGPos);
-		uint32_t FragPushConstantSize = sizeof(SUniformSpriteMultiPushGVertColor);
-
+		std::array<VkDescriptorSetLayout, 1> aSetLayouts = {m_StandardTexturedDescriptorSetLayout};
 		std::array<VkPushConstantRange, 2> aPushConstants{};
-		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, VertPushConstantSize};
-		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformSpriteMultiPushGPos), FragPushConstantSize};
+		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformSpriteMultiPushGPos)};
+		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformSpriteMultiPushGPos), sizeof(SUniformSpriteMultiPushGVertColor)};
 
-		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
-	}
+		std::array<VkPushConstantRange, 1> aColoredRanges = {{{VK_SHADER_STAGE_VERTEX_BIT, 0, COLORED_PUSH_SIZE}}};
 
-	[[nodiscard]] bool CreateSpriteMultiPushGraphicsPipeline(const char *pVertName, const char *pFragName)
-	{
 		bool Ret = true;
-
-		EVulkanBackendTextureModes TexMode = VULKAN_BACKEND_TEXTURE_MODE_TEXTURED;
-
+		constexpr auto TexMode = VULKAN_BACKEND_TEXTURE_MODE_TEXTURED;
 		for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
 		{
 			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
 			{
-				Ret &= CreateSpriteMultiPushGraphicsPipelineImpl(pVertName, pFragName, m_SpriteMultiPushPipeline, TexMode, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j));
+				const auto BlendMode = EVulkanBackendBlendModes(i);
+				const auto DynamicMode = EVulkanBackendClipModes(j);
+				Ret &= CreateGraphicsPipeline<false>(pVertName, pFragName, m_SpriteMultiPushPipeline, Stride,
+					aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+				Ret &= CreateGraphicsPipeline<false>("shader/vulkan/spritemulti_colored_push.vert.spv", "shader/vulkan/spritemulti_colored.frag.spv", m_SpriteMultiColoredPushPipeline, Stride,
+					aAttributeDescriptions, aSetLayouts, aColoredRanges, TexMode, BlendMode, DynamicMode);
 			}
 		}
 
@@ -6629,7 +6078,7 @@ public:
 		std::array<VkPushConstantRange, 1> aPushConstants{};
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, PushConstantSize};
 
-		return CreateGraphicsPipeline<true>(pVertName, pFragName, PipeContainer, sizeof(float) * 4 + sizeof(uint8_t) * 4 + (IsTextured ? (sizeof(float) * 2) : 0), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+		return CreateGraphicsPipeline<true>(pVertName, pFragName, PipeContainer, SQmVulkanQuadRange::Stride(IsTextured), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 	}
 
 	template<bool HasSampler>
@@ -6658,7 +6107,7 @@ public:
 	[[nodiscard]] bool CreateProceduralRingGraphicsPipeline(const char *pVertName, const char *pFragName);
 	[[nodiscard]] bool CreateProceduralEntityBatchGraphicsPipeline(const char *pVertName, const char *pFragName);
 
-	[[nodiscard]] bool CreateGaussianBlurGraphicsPipeline(const char *pVertName, const char *pFragName);
+	[[nodiscard]] bool CreateGaussianBlurGraphicsPipeline(SQmVulkanTargetFormat Format);
 
 	template<bool IsTextured>
 	[[nodiscard]] bool CreateQuadGroupedGraphicsPipelineImpl(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode)
@@ -6677,7 +6126,7 @@ public:
 		std::array<VkPushConstantRange, 1> aPushConstants{};
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, PushConstantSize};
 
-		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * 4 + sizeof(uint8_t) * 4 + (IsTextured ? (sizeof(float) * 2) : 0), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, SQmVulkanQuadRange::Stride(IsTextured), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 	}
 
 	template<bool HasSampler>
@@ -6705,16 +6154,7 @@ public:
 		CreatePoolInfo.queueFamilyIndex = m_VKGraphicsQueueIndex;
 		CreatePoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
 
-		m_vCommandPools.resize(m_ThreadCount);
-		for(size_t i = 0; i < m_ThreadCount; ++i)
-		{
-			if(vkCreateCommandPool(m_VKDevice, &CreatePoolInfo, nullptr, &m_vCommandPools[i]) != VK_SUCCESS)
-			{
-				SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the command pool failed.");
-				return false;
-			}
-		}
-		return true;
+		return CheckVulkanResult(vkCreateCommandPool(m_VKDevice, &CreatePoolInfo, nullptr, &m_PrimaryPool), GFX_ERROR_TYPE_INIT, "Creating primary command pool failed.");
 	}
 
 	void DestroyCommandPool()
@@ -6726,108 +6166,45 @@ public:
 			m_pTracyVkCtx = nullptr;
 		}
 #endif
-		for(auto &CommandPool : m_vCommandPools)
-		{
-			if(CommandPool != VK_NULL_HANDLE)
-				vkDestroyCommandPool(m_VKDevice, CommandPool, nullptr);
-		}
-		m_vCommandPools.clear();
-		m_ReadbackCommandBuffer = VK_NULL_HANDLE;
+		if(m_PrimaryPool != VK_NULL_HANDLE)
+			vkDestroyCommandPool(m_VKDevice, std::exchange(m_PrimaryPool, VkCommandPool{}), nullptr);
 	}
 
 	[[nodiscard]] bool CreateCommandBuffers()
 	{
-		m_vMainDrawCommandBuffers.resize(m_SwapChainImageCount);
-		m_vvSwapDrawCommandBuffers.resize(m_SwapChainImageCount);
-		m_vSwapDrawCommandBufferCursor.resize(m_SwapChainImageCount, 0);
-		if(m_ThreadCount > 1)
+		m_vHelperThreadDrawCommandBuffers.resize(m_ThreadCount);
+		VkCommandBufferAllocateInfo Info{};
+		Info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+		Info.commandPool = m_PrimaryPool;
+		Info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+		Info.commandBufferCount = 2;
+		for(auto &Frame : m_vFrames)
 		{
-			m_vvThreadDrawCommandBuffers.resize(m_ThreadCount);
-			m_vvUsedThreadDrawCommandBuffer.resize(m_ThreadCount);
-			m_vHelperThreadDrawCommandBuffers.resize(m_ThreadCount);
-			for(auto &ThreadDrawCommandBuffers : m_vvThreadDrawCommandBuffers)
-			{
-				ThreadDrawCommandBuffers.resize(m_SwapChainImageCount);
-			}
-			for(auto &UsedThreadDrawCommandBuffer : m_vvUsedThreadDrawCommandBuffer)
-			{
-				UsedThreadDrawCommandBuffer.resize(m_SwapChainImageCount, false);
-			}
+			Frame.m_vLanes.resize(m_ThreadCount);
+			if(!CheckVulkanResult(vkAllocateCommandBuffers(m_VKDevice, &Info, Frame.m_aPrimary.data()), GFX_ERROR_TYPE_INIT, "Allocating frame command buffers failed."))
+				return false;
 		}
-		m_vMemoryCommandBuffers.resize(m_SwapChainImageCount);
-		m_vUsedMemoryCommandBuffer.resize(m_SwapChainImageCount, false);
-
-		VkCommandBufferAllocateInfo AllocInfo{};
-		AllocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-		AllocInfo.commandPool = m_vCommandPools[0];
-		AllocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-		AllocInfo.commandBufferCount = (uint32_t)m_vMainDrawCommandBuffers.size();
-
-		if(vkAllocateCommandBuffers(m_VKDevice, &AllocInfo, m_vMainDrawCommandBuffers.data()) != VK_SUCCESS)
-		{
-			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Allocating command buffers failed.");
-			return false;
-		}
-
-		AllocInfo.commandBufferCount = (uint32_t)m_vMemoryCommandBuffers.size();
-
-		if(vkAllocateCommandBuffers(m_VKDevice, &AllocInfo, m_vMemoryCommandBuffers.data()) != VK_SUCCESS)
-		{
-			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Allocating memory command buffers failed.");
-			return false;
-		}
-
-		if(m_ThreadCount > 1)
-		{
-			size_t Count = 0;
-			for(auto &ThreadDrawCommandBuffers : m_vvThreadDrawCommandBuffers)
-			{
-				AllocInfo.commandPool = m_vCommandPools[Count];
-				++Count;
-				AllocInfo.commandBufferCount = (uint32_t)ThreadDrawCommandBuffers.size();
-				AllocInfo.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY;
-				if(vkAllocateCommandBuffers(m_VKDevice, &AllocInfo, ThreadDrawCommandBuffers.data()) != VK_SUCCESS)
-				{
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Allocating thread command buffers failed.");
-					return false;
-				}
-			}
-		}
-
 		return true;
 	}
 
 	void DestroyCommandBuffer()
 	{
-		// 初始化可能只分配了部分批次；只释放实际成功创建的句柄。
-		auto FreeBuffers = [this](size_t PoolIndex, std::vector<VkCommandBuffer> &Buffers) {
-			const VkCommandPool Pool = PoolIndex < m_vCommandPools.size() ? m_vCommandPools[PoolIndex] : VK_NULL_HANDLE;
-			FreeQmVulkanCommandBuffers(Pool, Buffers, [this](VkCommandPool CommandPool, uint32_t Count, const VkCommandBuffer *pBuffers) {
-				vkFreeCommandBuffers(m_VKDevice, CommandPool, Count, pBuffers);
+		for(auto &Frame : m_vFrames)
+		{
+			FreeQmVulkanCommandBuffers(m_PrimaryPool, Frame.m_aPrimary, [this](VkCommandPool Pool, uint32_t Count, const VkCommandBuffer *pBuffers) {
+				vkFreeCommandBuffers(m_VKDevice, Pool, Count, pBuffers);
 			});
-		};
-		for(size_t Index = 0; Index < m_vvThreadDrawCommandBuffers.size(); ++Index)
-			FreeBuffers(Index, m_vvThreadDrawCommandBuffers[Index]);
-		for(auto &Buffers : m_vvSwapDrawCommandBuffers)
-			FreeBuffers(0, Buffers);
-		m_vvSwapDrawCommandBuffers.clear();
-		m_vSwapDrawCommandBufferCursor.clear();
-		m_SwapDrawCommandBuffer = VK_NULL_HANDLE;
-		FreeBuffers(0, m_vMemoryCommandBuffers);
-		FreeBuffers(0, m_vMainDrawCommandBuffers);
-		m_vvThreadDrawCommandBuffers.clear();
-		m_vvUsedThreadDrawCommandBuffer.clear();
+			for(auto &Lane : Frame.m_vLanes)
+				Lane.Release([this](VkCommandPool Pool) { vkDestroyCommandPool(m_VKDevice, Pool, nullptr); });
+		}
+		m_PresentedSlot.reset();
+		m_vFrames.clear();
 		m_vHelperThreadDrawCommandBuffers.clear();
-		m_vMainDrawCommandBuffers.clear();
-
-		m_vMemoryCommandBuffers.clear();
-		m_vUsedMemoryCommandBuffer.clear();
 	}
 
 	void CreateFrameTimestampQueries()
 	{
-		m_vFrameTimestampQueriesPending.clear();
-		m_vMemoryTimestampQueries.clear();
+		m_vTimestampQueries.clear();
 		if(!m_FrameTimestampQueriesSupported)
 			return;
 
@@ -6847,8 +6224,7 @@ public:
 			return;
 		}
 
-		m_vFrameTimestampQueriesPending.resize(m_SwapChainImageCount, false);
-		m_vMemoryTimestampQueries.resize(m_SwapChainImageCount);
+		m_vTimestampQueries.resize(m_SwapChainImageCount);
 	}
 
 	void DestroyFrameTimestampQueries()
@@ -6858,19 +6234,11 @@ public:
 			vkDestroyQueryPool(m_VKDevice, m_FrameTimestampQueryPool, nullptr);
 			m_FrameTimestampQueryPool = VK_NULL_HANDLE;
 		}
-		m_vFrameTimestampQueriesPending.clear();
-		m_vMemoryTimestampQueries.clear();
+		m_vTimestampQueries.clear();
 	}
 
 	[[nodiscard]] bool CreateSyncObjects()
 	{
-		auto SyncObjectCount = m_SwapChainImageCount;
-		m_vQueueSubmitSemaphores.resize(SyncObjectCount);
-		m_vBusyAcquireImageSemaphores.resize(SyncObjectCount);
-
-		m_vQueueSubmitFences.resize(SyncObjectCount);
-		m_vMemoryCommandBufferFences.resize(SyncObjectCount);
-
 		VkSemaphoreCreateInfo CreateSemaphoreInfo{};
 		CreateSemaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
 
@@ -6883,12 +6251,11 @@ public:
 			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating acquire next image semaphore failed.");
 			return false;
 		}
-		for(size_t i = 0; i < SyncObjectCount; i++)
+		for(auto &Frame : m_vFrames)
 		{
-			if(vkCreateSemaphore(m_VKDevice, &CreateSemaphoreInfo, nullptr, &m_vQueueSubmitSemaphores[i]) != VK_SUCCESS ||
-				vkCreateSemaphore(m_VKDevice, &CreateSemaphoreInfo, nullptr, &m_vBusyAcquireImageSemaphores[i]) != VK_SUCCESS ||
-				vkCreateFence(m_VKDevice, &FenceInfo, nullptr, &m_vQueueSubmitFences[i]) != VK_SUCCESS ||
-				vkCreateFence(m_VKDevice, &FenceInfo, nullptr, &m_vMemoryCommandBufferFences[i]) != VK_SUCCESS)
+			if(vkCreateSemaphore(m_VKDevice, &CreateSemaphoreInfo, nullptr, &Frame.m_PresentReady) != VK_SUCCESS ||
+				vkCreateSemaphore(m_VKDevice, &CreateSemaphoreInfo, nullptr, &Frame.m_BusyAcquire) != VK_SUCCESS ||
+				vkCreateFence(m_VKDevice, &FenceInfo, nullptr, &Frame.m_SubmitFence) != VK_SUCCESS)
 			{
 				SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating swap chain sync objects(fences, semaphores) failed.");
 				return false;
@@ -6900,43 +6267,18 @@ public:
 
 	void DestroySyncObjects()
 	{
-		for(size_t i = 0; i < m_vBusyAcquireImageSemaphores.size(); i++)
+		for(auto &Frame : m_vFrames)
 		{
-			if(m_vBusyAcquireImageSemaphores[i] != VK_NULL_HANDLE)
-				vkDestroySemaphore(m_VKDevice, m_vBusyAcquireImageSemaphores[i], nullptr);
-			if(i < m_vQueueSubmitSemaphores.size() && m_vQueueSubmitSemaphores[i] != VK_NULL_HANDLE)
-				vkDestroySemaphore(m_VKDevice, m_vQueueSubmitSemaphores[i], nullptr);
-			if(i < m_vQueueSubmitFences.size() && m_vQueueSubmitFences[i] != VK_NULL_HANDLE)
-				vkDestroyFence(m_VKDevice, m_vQueueSubmitFences[i], nullptr);
-			if(i < m_vMemoryCommandBufferFences.size() && m_vMemoryCommandBufferFences[i] != VK_NULL_HANDLE)
-				vkDestroyFence(m_VKDevice, m_vMemoryCommandBufferFences[i], nullptr);
+			if(Frame.m_BusyAcquire != VK_NULL_HANDLE)
+				vkDestroySemaphore(m_VKDevice, std::exchange(Frame.m_BusyAcquire, VkSemaphore{}), nullptr);
+			if(Frame.m_PresentReady != VK_NULL_HANDLE)
+				vkDestroySemaphore(m_VKDevice, std::exchange(Frame.m_PresentReady, VkSemaphore{}), nullptr);
+			if(Frame.m_SubmitFence != VK_NULL_HANDLE)
+				vkDestroyFence(m_VKDevice, std::exchange(Frame.m_SubmitFence, VkFence{}), nullptr);
 		}
 		if(m_AcquireImageSemaphore != VK_NULL_HANDLE)
 			vkDestroySemaphore(m_VKDevice, m_AcquireImageSemaphore, nullptr);
-
-		m_vBusyAcquireImageSemaphores.clear();
-		m_vQueueSubmitSemaphores.clear();
-
-		m_vQueueSubmitFences.clear();
-		m_vMemoryCommandBufferFences.clear();
 		m_AcquireImageSemaphore = VK_NULL_HANDLE;
-	}
-
-	void DestroyBufferOfFrame(size_t ImageIndex, SFrameBuffers &Buffer)
-	{
-		CleanBufferPair(ImageIndex, Buffer.m_Buffer, Buffer.m_BufferMem);
-	}
-
-	void DestroyUniBufferOfFrame(size_t ImageIndex, SFrameUniformBuffers &Buffer)
-	{
-		CleanBufferPair(ImageIndex, Buffer.m_Buffer, Buffer.m_BufferMem);
-		for(auto &DescrSet : Buffer.m_aUniformSets)
-		{
-			if(DescrSet.m_Descriptor != VK_NULL_HANDLE)
-			{
-				DestroyUniformDescriptorSets(&DescrSet, 1);
-			}
-		}
 	}
 
 	/*************
@@ -6946,15 +6288,24 @@ public:
 	void CleanupVulkanSwapChain(bool ForceSwapChainDestruct, bool InitializationFailure = false)
 	{
 		m_StandardPipeline.Destroy(m_VKDevice);
+		m_SolidPipeline.Destroy(m_VKDevice);
+		m_SolidLinePipeline.Destroy(m_VKDevice);
 		m_StandardLinePipeline.Destroy(m_VKDevice);
 		m_Standard3DPipeline.Destroy(m_VKDevice);
 		m_TextPipeline.Destroy(m_VKDevice);
+		m_TextOutlinePipeline.Destroy(m_VKDevice);
+		m_TextStreamPipeline.Destroy(m_VKDevice);
+		m_TextGridPipeline.Destroy(m_VKDevice);
 		m_TilePipeline.Destroy(m_VKDevice);
 		m_TileBorderPipeline.Destroy(m_VKDevice);
 		m_PrimExPipeline.Destroy(m_VKDevice);
 		m_PrimExRotationlessPipeline.Destroy(m_VKDevice);
 		m_SpriteMultiPipeline.Destroy(m_VKDevice);
 		m_SpriteMultiPushPipeline.Destroy(m_VKDevice);
+		m_SpriteMultiColoredPipeline.Destroy(m_VKDevice);
+		m_SpriteMultiColoredPushPipeline.Destroy(m_VKDevice);
+		m_SpriteLayersPipeline.Destroy(m_VKDevice);
+		m_MaterialGridPipeline.Destroy(m_VKDevice);
 		m_QuadPipeline.Destroy(m_VKDevice);
 		m_QuadGroupedPipeline.Destroy(m_VKDevice);
 		CleanupQmPipelines();
@@ -6963,20 +6314,21 @@ public:
 
 		DestroyRenderPass();
 
-		DestroyMultiSamplerImageAttachments(InitializationFailure);
+		DestroySwapMultisampleImage();
 
 		DestroyImageViews();
 		for(size_t i = 0; i < m_vOffscreenMemory.size(); ++i)
-		{
-			if(m_vSwapChainImages[i] != VK_NULL_HANDLE)
-			{
-				vkDestroyImage(m_VKDevice, m_vSwapChainImages[i], nullptr);
-				FreeImageMemBlock(m_vOffscreenMemory[i]);
-			}
-		}
+			DestroyCompletedImage(m_vSwapChainImages[i], m_vOffscreenMemory[i], i);
 		m_vOffscreenMemory.clear();
 		ClearSwapChainImageHandles();
 
+		// 离屏图像和多采样附件共享分配器，最后一个图像释放后才能销毁缓存。
+		if(InitializationFailure)
+		{
+			for(auto &ImageBufferCache : m_ImageBufferCaches)
+				ImageBufferCache.second.Destroy(m_VKDevice);
+			m_ImageBufferCaches.clear();
+		}
 		DestroySwapChain(ForceSwapChainDestruct);
 
 		m_SwapchainCreated = false;
@@ -6989,8 +6341,7 @@ public:
 		{
 			// 设备已空闲或丢失。可直接释放独立分配，帧槽和缓存的空闲链无需重建。
 			m_VulkanInitializationComplete = false;
-			m_vNonFlushedStagingBufferRange.clear();
-			if(m_SwapchainCreated || !m_vOffscreenMemory.empty() || m_VKSwapChain != VK_NULL_HANDLE || m_VKRenderPass != VK_NULL_HANDLE)
+			if(HasSwapChainResources())
 				CleanupVulkanSwapChain(true);
 
 			// clean all images, buffers, buffer containers
@@ -7000,25 +6351,25 @@ public:
 				{
 					dbg_msg("vulkan", "text textures not cleared over cmd.");
 				}
-				DestroyTexture(Texture);
 			}
+			DestroyTextures(m_vTextures, m_CurImageIndex);
 			CleanupQmRenderTargets();
-			DestroyTexture(m_Render3DFallbackTexture);
+			DestroyTextures({&m_Render3DFallbackTexture, 1}, m_CurImageIndex);
 			m_Render3DFallbackTexture = {};
 			for(auto &Mesh : m_vMeshes3D)
 			{
-				if(Mesh.m_Valid)
-					FreeVertexMemBlock(Mesh.m_Mem);
+				// 帧槽重建中途失败时，旧队列可能已经清空。缓存堆稍后整体销毁。
+				if(Mesh.m_Valid && !Mesh.m_Mem.m_pHeap)
+					CleanBufferPair(m_CurImageIndex, Mesh.m_Mem.m_Buffer, Mesh.m_Mem.m_BufferMem);
 				Mesh = {};
 			}
 			m_vMeshes3D.clear();
 			m_In3DPass = false;
-			DestroyPresentedSnapshot();
 
 			for(auto &BufferObject : m_vBufferObjects)
 			{
 				auto &Block = BufferObject.m_BufferObject.m_Mem;
-				if(!BufferObject.m_IsStreamedBuffer && !Block.m_IsCached)
+				if(!BufferObject.m_IsStreamedBuffer && !Block.m_pHeap)
 					CleanBufferPair(m_CurImageIndex, Block.m_Buffer, Block.m_BufferMem);
 			}
 
@@ -7027,36 +6378,24 @@ public:
 			m_vBufferContainers.clear();
 		}
 
-		m_vImageLastFrameCheck.clear();
-
-		m_vLastPipeline.clear();
 		m_vThreadFrameProfileStats.clear();
 		m_vDrawCommandStates.clear();
 		DestroyFrameTimestampQueries();
 
-		for(auto &Buffers : m_vStreamedVertexBuffers)
-			Buffers.Destroy([&](size_t ImageIndex, SFrameBuffers &Buffer) { DestroyBufferOfFrame(ImageIndex, Buffer); });
-		for(auto &Buffers : m_vStreamedUniformBuffers)
-			Buffers.Destroy([&](size_t ImageIndex, SFrameUniformBuffers &Buffer) { DestroyUniBufferOfFrame(ImageIndex, Buffer); });
-		m_vStreamedVertexBuffers.clear();
-		m_vStreamedUniformBuffers.clear();
+		m_TargetReadbacks.Reset([this](auto &Buffer) { DestroyReadbackBuffer(Buffer, m_CurImageIndex); });
+		m_vFrameStreams.clear();
+		m_vStreamWrites.clear();
+		m_PausedUpload = EPausedUpload::IDLE;
 
-		for(size_t i = 0; i < m_vvFrameDelayedBufferCleanup.size(); ++i)
+		for(size_t i = 0; i < m_vFrames.size(); ++i)
 		{
+			DestroyReadbackBuffer(m_vFrames[i].m_WindowTransfer, i);
+			m_vFrames[i].m_WindowTransfer = {};
 			ClearFrameData(i, !IsLastCleanup);
 		}
 
-		// 纹理销毁可能在 buffer 队列处理后继续向当前槽位追加独立分配。
-		for(size_t i = 0; i < m_vvFrameDelayedBufferCleanup.size(); ++i)
-			ClearDelayedBuffers(i);
-
-		m_vvFrameDelayedBufferCleanup.clear();
-		m_vvFrameDelayedTextureCleanup.clear();
-
 		if(IsLastCleanup)
 		{
-			m_StagingBufferCache.Destroy(m_VKDevice);
-			m_StagingBufferCacheImage.Destroy(m_VKDevice);
 			m_VertexBufferCache.Destroy(m_VKDevice);
 			for(auto &ImageBufferCache : m_ImageBufferCaches)
 				ImageBufferCache.second.Destroy(m_VKDevice);
@@ -7065,13 +6404,9 @@ public:
 
 			DestroyTextureSamplers();
 			DestroyDescriptorPools();
-
-			DeletePresentedImageDataImage();
 		}
 		else
 		{
-			m_StagingBufferCache.DestroyFrameData();
-			m_StagingBufferCacheImage.DestroyFrameData();
 			m_VertexBufferCache.DestroyFrameData();
 			for(auto &ImageBufferCache : m_ImageBufferCaches)
 				ImageBufferCache.second.DestroyFrameData();
@@ -7107,10 +6442,24 @@ public:
 		DestroySurface();
 		if(m_VKDevice != VK_NULL_HANDLE)
 		{
+			m_PipelineLibrary.Clear(
+				[&](VkPipelineLayout Layout) { vkDestroyPipelineLayout(m_VKDevice, Layout, nullptr); },
+				[&](VkShaderModule Module) { vkDestroyShaderModule(m_VKDevice, Module, nullptr); });
+			m_PipelineCache.Close(m_VKDevice, vkDestroyPipelineCache);
 			vkDestroyDevice(m_VKDevice, nullptr);
 			m_VKDevice = VK_NULL_HANDLE;
 		}
+		// 等待设备失败时可能跳过常规子资源清理。此时只能解除 CPU 借用，不向已销毁的设备发调用。
+		m_PresentedSlot.reset();
+		m_TargetReadbacks.Reset([](auto &Buffer) { Buffer = {}; });
+		m_vFrameStreams.clear();
+		m_vStreamWrites.clear();
 
+		m_MultiDraw = {};
+#ifdef VK_EXT_device_fault
+		m_pfnGetDeviceFaultInfoEXT = nullptr;
+		m_DeviceFaultAvailable = false;
+#endif
 		m_pfnCreateSwapchainKHR = nullptr;
 		m_pfnDestroySwapchainKHR = nullptr;
 		m_pfnGetSwapchainImagesKHR = nullptr;
@@ -7133,9 +6482,9 @@ public:
 	int RecreateSwapChain()
 	{
 		if(m_Headless)
-			return 0;
+			return RetirePausedUpload(true) ? 0 : -1;
 		const int64_t QmRecreateStart = time_get();
-		m_PresentedSnapshotValid = false;
+		m_PresentedSlot.reset();
 		VkResult WaitIdleResult = DeviceWaitIdle();
 		if(WaitIdleResult != VK_SUCCESS)
 		{
@@ -7156,6 +6505,10 @@ public:
 			dbg_msg("vulkan", "recreating swap chain.");
 		}
 
+		// 已在帧边界等到设备空闲。即使交换链图像数不变，也要在申请新附件前归还旧目标。
+		if(!RetirePausedUpload(true) || !PublishIdleTargetReadbacks())
+			return -1;
+		ReclaimRenderTargetsAfterGraphicsIdle();
 		const uint32_t OldSwapChainImageCount = m_SwapChainImageCount;
 
 		if(m_SwapchainCreated)
@@ -7229,7 +6582,7 @@ public:
 			if(!CreateVulkanInstance(vVKLayers, vVKExtensions, true))
 				return false;
 
-			if(g_Config.m_DbgGfx == DEBUG_GFX_MODE_MINIMUM || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL)
+			if(m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_MINIMUM || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL)
 			{
 				SetupDebugCallback();
 
@@ -7289,7 +6642,7 @@ public:
 	 * MEMORY MANAGEMENT
 	 ************************/
 
-	std::optional<uint32_t> FindMemoryType(uint32_t TypeFilter, VkMemoryPropertyFlags Properties)
+	std::optional<vulkan_memory::SMemoryType> FindMemoryType(uint32_t TypeFilter, VkMemoryPropertyFlags Properties)
 	{
 		VkPhysicalDeviceMemoryProperties MemProperties;
 		vkGetPhysicalDeviceMemoryProperties(m_VKGPU, &MemProperties);
@@ -7395,7 +6748,7 @@ public:
 		VkMemoryAllocateInfo MemAllocInfo{};
 		MemAllocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 		MemAllocInfo.allocationSize = MemRequirements.size;
-		MemAllocInfo.memoryTypeIndex = *MemoryType;
+		MemAllocInfo.memoryTypeIndex = MemoryType->m_Index;
 
 		VkDeviceMemory Memory = VK_NULL_HANDLE;
 		if(!AllocateVulkanMemory(&MemAllocInfo, &Memory))
@@ -7409,7 +6762,7 @@ public:
 			return false;
 
 		VKBuffer = std::exchange(Pending.m_Buffer, VkBuffer{});
-		VKBufferMemory = {std::exchange(Pending.m_Memory, VkDeviceMemory{}), MemRequirements.size, MemUsage};
+		VKBufferMemory = {std::exchange(Pending.m_Memory, VkDeviceMemory{}), MemRequirements.size, MemUsage, MemoryType->m_Properties};
 		if(MemUsage == MEMORY_BLOCK_USAGE_BUFFER)
 			m_pBufferMemoryUsage->fetch_add(MemRequirements.size, std::memory_order_relaxed);
 		else if(MemUsage == MEMORY_BLOCK_USAGE_STAGING)
@@ -7422,36 +6775,46 @@ public:
 		return true;
 	}
 
-	[[nodiscard]] bool AllocateDescriptorPool(SDeviceDescriptorPools &DescriptorPools, size_t AllocPoolSize, SFrameProfileStats *pProfileStats = nullptr)
+	struct SDescriptorDriver
 	{
-		SDeviceDescriptorPool NewPool;
-		NewPool.m_Size = AllocPoolSize;
+		VkDevice m_Device;
+		SFrameProfileStats *m_pStats = nullptr;
 
-		VkDescriptorPoolSize PoolSize{};
-		if(DescriptorPools.m_IsUniformPool)
-			PoolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-		else
-			PoolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		PoolSize.descriptorCount = AllocPoolSize * DescriptorPools.m_DescriptorsPerSet;
-
-		VkDescriptorPoolCreateInfo PoolInfo{};
-		PoolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-		PoolInfo.poolSizeCount = 1;
-		PoolInfo.pPoolSizes = &PoolSize;
-		PoolInfo.maxSets = AllocPoolSize;
-		PoolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-
-		if(vkCreateDescriptorPool(m_VKDevice, &PoolInfo, nullptr, &NewPool.m_Pool) != VK_SUCCESS)
+		VkResult CreatePool(const VkDescriptorPoolCreateInfo &Info, VkDescriptorPool &Pool) const
 		{
-			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the descriptor pool failed.");
-			return false;
+			const VkResult Result = vkCreateDescriptorPool(m_Device, &Info, nullptr, &Pool);
+			if(Result == VK_SUCCESS && m_pStats)
+				++m_pStats->m_DescriptorPoolAllocations;
+			return Result;
 		}
 
-		DescriptorPools.m_vPools.push_back(NewPool);
-		if(pProfileStats != nullptr)
-			pProfileStats->m_DescriptorPoolAllocations++;
+		void DestroyPool(VkDescriptorPool Pool) const { vkDestroyDescriptorPool(m_Device, Pool, nullptr); }
 
-		return true;
+		VkResult Allocate(const VkDescriptorSetAllocateInfo &Info, VkDescriptorSet *pSets) const
+		{
+			const VkResult Result = vkAllocateDescriptorSets(m_Device, &Info, pSets);
+			if(Result == VK_SUCCESS && m_pStats)
+				m_pStats->m_DescriptorAllocations += Info.descriptorSetCount;
+			return Result;
+		}
+
+		void Update(std::span<const VkWriteDescriptorSet> Writes) const
+		{
+			vkUpdateDescriptorSets(m_Device, static_cast<uint32_t>(Writes.size()), Writes.data(), 0, nullptr);
+			if(m_pStats)
+				m_pStats->m_DescriptorUpdates += Writes.size();
+		}
+
+		VkResult Free(VkDescriptorPool Pool, std::span<const VkDescriptorSet> Sets) const
+		{
+			return vkFreeDescriptorSets(m_Device, Pool, static_cast<uint32_t>(Sets.size()), Sets.data());
+		}
+	};
+
+	[[nodiscard]] bool AllocateDescriptorPool(SDeviceDescriptorPools &Pools, uint32_t Capacity)
+	{
+		const SDescriptorDriver Driver{m_VKDevice};
+		return CheckVulkanResult(vulkan_descriptors::CreatePool(Driver, Pools, Capacity), EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the descriptor pool failed.");
 	}
 
 	[[nodiscard]] bool CreateDescriptorPools()
@@ -7466,7 +6829,7 @@ public:
 		for(auto &UniformBufferDescrPool : m_vUniformBufferDescrPools)
 		{
 			UniformBufferDescrPool.m_IsUniformPool = true;
-			UniformBufferDescrPool.m_DefaultAllocSize = 512;
+			UniformBufferDescrPool.m_DefaultAllocSize = 64;
 		}
 
 		if(!AllocateDescriptorPool(m_StandardTextureDescrPool, CCommandBuffer::MAX_TEXTURES))
@@ -7502,213 +6865,51 @@ public:
 		m_vUniformBufferDescrPools.clear();
 	}
 
-	[[nodiscard]] bool GetDescriptorPoolForAlloc(VkDescriptorPool &RetDescr, SDeviceDescriptorPools &DescriptorPools, SDeviceDescriptorSet *pSets, size_t AllocNum, SFrameProfileStats *pProfileStats)
+	[[nodiscard]] bool AllocateDescriptorSet(SDeviceDescriptorPools &Pools, VkDescriptorSetLayout Layout, SDeviceDescriptorSet &Set, SFrameProfileStats &Stats)
 	{
-		size_t CurAllocNum = AllocNum;
-		size_t CurAllocOffset = 0;
-		RetDescr = VK_NULL_HANDLE;
-
-		while(CurAllocNum > 0)
-		{
-			size_t AllocatedInThisRun = 0;
-
-			bool Found = false;
-			size_t DescriptorPoolIndex = std::numeric_limits<size_t>::max();
-			for(size_t i = 0; i < DescriptorPools.m_vPools.size(); ++i)
-			{
-				auto &Pool = DescriptorPools.m_vPools[i];
-				if(Pool.m_CurSize + CurAllocNum < Pool.m_Size)
-				{
-					AllocatedInThisRun = CurAllocNum;
-					Pool.m_CurSize += CurAllocNum;
-					Found = true;
-					if(RetDescr == VK_NULL_HANDLE)
-						RetDescr = Pool.m_Pool;
-					DescriptorPoolIndex = i;
-					break;
-				}
-				else
-				{
-					size_t RemainingPoolCount = Pool.m_Size - Pool.m_CurSize;
-					if(RemainingPoolCount > 0)
-					{
-						AllocatedInThisRun = RemainingPoolCount;
-						Pool.m_CurSize += RemainingPoolCount;
-						Found = true;
-						if(RetDescr == VK_NULL_HANDLE)
-							RetDescr = Pool.m_Pool;
-						DescriptorPoolIndex = i;
-						break;
-					}
-				}
-			}
-
-			if(!Found)
-			{
-				DescriptorPoolIndex = DescriptorPools.m_vPools.size();
-
-				if(!AllocateDescriptorPool(DescriptorPools, DescriptorPools.m_DefaultAllocSize, pProfileStats))
-					return false;
-
-				AllocatedInThisRun = std::min((size_t)DescriptorPools.m_DefaultAllocSize, CurAllocNum);
-
-				auto &Pool = DescriptorPools.m_vPools.back();
-				Pool.m_CurSize += AllocatedInThisRun;
-				if(RetDescr == VK_NULL_HANDLE)
-					RetDescr = Pool.m_Pool;
-			}
-
-			for(size_t i = CurAllocOffset; i < CurAllocOffset + AllocatedInThisRun; ++i)
-			{
-				pSets[i].m_pPools = &DescriptorPools;
-				pSets[i].m_PoolIndex = DescriptorPoolIndex;
-			}
-			CurAllocOffset += AllocatedInThisRun;
-			CurAllocNum -= AllocatedInThisRun;
-		}
-
-		return true;
+		const SDescriptorDriver Driver{m_VKDevice, &Stats};
+		return vulkan_descriptors::Allocate(Driver, Pools, Layout, {&Set, 1}) == VK_SUCCESS;
 	}
 
-	void FreeDescriptorSetFromPool(SDeviceDescriptorSet &DescrSet)
+	template<typename TEnumerate>
+	void FreeDescriptorSets(TEnumerate Enumerate)
 	{
-		if(DescrSet.m_PoolIndex != std::numeric_limits<size_t>::max() && DescrSet.m_pPools != nullptr)
-		{
-			if(DescrSet.m_PoolIndex >= DescrSet.m_pPools->m_vPools.size())
-			{
-				log_warn("vulkan", "descriptor set references stale pool index %" PRIzu " (pool count %" PRIzu "), skipping explicit descriptor free", DescrSet.m_PoolIndex, DescrSet.m_pPools->m_vPools.size());
-				DescrSet = {};
-				return;
-			}
-			auto &Pool = DescrSet.m_pPools->m_vPools[DescrSet.m_PoolIndex];
-			if(DescrSet.m_Descriptor != VK_NULL_HANDLE)
-				vkFreeDescriptorSets(m_VKDevice, Pool.m_Pool, 1, &DescrSet.m_Descriptor);
-			if(Pool.m_CurSize == 0)
-			{
-				log_warn("vulkan", "descriptor pool accounting underflow prevented while freeing descriptor set");
-				DescrSet = {};
-				return;
-			}
-			Pool.m_CurSize -= 1;
-		}
-		DescrSet = {};
+		const SDescriptorDriver Driver{m_VKDevice};
+		const auto Result = vulkan_descriptors::Release(Driver, Enumerate);
+		if(Result != VK_SUCCESS)
+			log_warn("vulkan", "descriptor release failed (VkResult %d), reserving affected slots until pool destruction", static_cast<int>(Result));
 	}
 
-	[[nodiscard]] bool CreateNewTexturedStandardDescriptorSets(size_t TextureSlot, size_t DescrIndex)
+	void FreeDescriptorSetFromPool(SDeviceDescriptorSet &Set)
 	{
-		auto &Texture = m_vTextures[TextureSlot];
-
-		auto &DescrSet = Texture.m_aVKStandardTexturedDescrSets[DescrIndex];
-
-		VkDescriptorSetAllocateInfo DesAllocInfo{};
-		DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		if(!GetDescriptorPoolForAlloc(DesAllocInfo.descriptorPool, m_StandardTextureDescrPool, &DescrSet, 1, &m_FrameProfileStats))
-			return false;
-		DesAllocInfo.descriptorSetCount = 1;
-		DesAllocInfo.pSetLayouts = &m_StandardTexturedDescriptorSetLayout;
-
-		if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &DescrSet.m_Descriptor) != VK_SUCCESS)
-		{
-			FreeDescriptorSetFromPool(DescrSet);
-			return false;
-		}
-		m_FrameProfileStats.m_DescriptorAllocations++;
-
-		VkDescriptorImageInfo ImageInfo{};
-		ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		ImageInfo.imageView = Texture.m_ImgView;
-		ImageInfo.sampler = Texture.m_aSamplers[DescrIndex];
-
-		std::array<VkWriteDescriptorSet, 1> aDescriptorWrites{};
-
-		aDescriptorWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		aDescriptorWrites[0].dstSet = DescrSet.m_Descriptor;
-		aDescriptorWrites[0].dstBinding = 0;
-		aDescriptorWrites[0].dstArrayElement = 0;
-		aDescriptorWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		aDescriptorWrites[0].descriptorCount = 1;
-		aDescriptorWrites[0].pImageInfo = &ImageInfo;
-
-		vkUpdateDescriptorSets(m_VKDevice, static_cast<uint32_t>(aDescriptorWrites.size()), aDescriptorWrites.data(), 0, nullptr);
-		m_FrameProfileStats.m_DescriptorUpdates += aDescriptorWrites.size();
-
-		return true;
+		if(Set.m_Descriptor != VK_NULL_HANDLE)
+			FreeDescriptorSets([&](auto Drop) { Drop(Set); });
 	}
 
-	void DestroyTexturedStandardDescriptorSets(CTexture &Texture, size_t DescrIndex)
+	[[nodiscard]] bool CreateImageDescriptors(std::span<SDeviceDescriptorSet> Sets, VkDescriptorSetLayout Layout, VkImageView View, std::span<const VkSampler> Samplers)
 	{
-		auto &DescrSet = Texture.m_aVKStandardTexturedDescrSets[DescrIndex];
-		FreeDescriptorSetFromPool(DescrSet);
+		const SDescriptorDriver Driver{m_VKDevice, &m_FrameProfileStats};
+		return vulkan_descriptors::CreateImageSets(Driver, m_StandardTextureDescrPool, Layout, Sets, View, Samplers) == VK_SUCCESS;
 	}
 
-	[[nodiscard]] bool CreateRenderTargetDescriptorSet(SRenderTarget &Target, size_t DescrIndex);
-
-	void DestroyRenderTarget(SRenderTarget &Target);
-
-	[[nodiscard]] bool CreateNew3DTexturedStandardDescriptorSets(size_t TextureSlot)
+	[[nodiscard]] bool CreateImageDescriptor(SDeviceDescriptorSet &Set, VkDescriptorSetLayout Layout, VkImageView View, VkSampler Sampler)
 	{
-		auto &Texture = m_vTextures[TextureSlot];
-
-		auto &DescrSet = Texture.m_VKStandard3DTexturedDescrSet;
-
-		VkDescriptorSetAllocateInfo DesAllocInfo{};
-		DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		if(!GetDescriptorPoolForAlloc(DesAllocInfo.descriptorPool, m_StandardTextureDescrPool, &DescrSet, 1, &m_FrameProfileStats))
-			return false;
-		DesAllocInfo.descriptorSetCount = 1;
-		DesAllocInfo.pSetLayouts = &m_Standard3DTexturedDescriptorSetLayout;
-
-		if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &DescrSet.m_Descriptor) != VK_SUCCESS)
-		{
-			FreeDescriptorSetFromPool(DescrSet);
-			return false;
-		}
-		m_FrameProfileStats.m_DescriptorAllocations++;
-
-		VkDescriptorImageInfo ImageInfo{};
-		ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		ImageInfo.imageView = Texture.m_Img3DView;
-		ImageInfo.sampler = Texture.m_Sampler3D;
-
-		std::array<VkWriteDescriptorSet, 1> aDescriptorWrites{};
-
-		aDescriptorWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		aDescriptorWrites[0].dstSet = DescrSet.m_Descriptor;
-		aDescriptorWrites[0].dstBinding = 0;
-		aDescriptorWrites[0].dstArrayElement = 0;
-		aDescriptorWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		aDescriptorWrites[0].descriptorCount = 1;
-		aDescriptorWrites[0].pImageInfo = &ImageInfo;
-
-		vkUpdateDescriptorSets(m_VKDevice, static_cast<uint32_t>(aDescriptorWrites.size()), aDescriptorWrites.data(), 0, nullptr);
-		m_FrameProfileStats.m_DescriptorUpdates += aDescriptorWrites.size();
-
-		return true;
+		return CreateImageDescriptors({&Set, 1}, Layout, View, {&Sampler, 1});
 	}
 
-	void DestroyTextured3DStandardDescriptorSets(CTexture &Texture)
-	{
-		auto &DescrSet = Texture.m_VKStandard3DTexturedDescrSet;
-		FreeDescriptorSetFromPool(DescrSet);
-	}
+	void DestroyRenderTarget(SRenderTarget &Target) { DestroyRenderTarget(Target, m_CurImageIndex); }
+	void DestroyRenderTarget(SRenderTarget &Target, size_t FrameImageIndex);
+	[[nodiscard]] bool RetireRenderTarget(SRenderTarget &Target);
+	[[nodiscard]] SQmVulkanTargetFormat RenderTargetFormat(const SRenderTarget &Target) const;
+	[[nodiscard]] VkRenderPass RenderTargetPass(SQmVulkanTargetFormat Attachments) const;
+	[[nodiscard]] bool PrepareRenderTargetWrite(int TargetId);
 
 	[[nodiscard]] bool CreateTextDescriptorSet(CTexture &TextureText, const CTexture &TextureTextOutline)
 	{
 		auto &DescrSetText = TextureText.m_VKTextDescrSet;
 
-		VkDescriptorSetAllocateInfo DesAllocInfo{};
-		DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		if(!GetDescriptorPoolForAlloc(DesAllocInfo.descriptorPool, m_TextTextureDescrPool, &DescrSetText, 1, &m_FrameProfileStats))
+		if(!AllocateDescriptorSet(m_TextTextureDescrPool, m_TextDescriptorSetLayout, DescrSetText, m_FrameProfileStats))
 			return false;
-		DesAllocInfo.descriptorSetCount = 1;
-		DesAllocInfo.pSetLayouts = &m_TextDescriptorSetLayout;
-
-		if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &DescrSetText.m_Descriptor) != VK_SUCCESS)
-		{
-			FreeDescriptorSetFromPool(DescrSetText);
-			return false;
-		}
-		m_FrameProfileStats.m_DescriptorAllocations++;
 
 		std::array<VkDescriptorImageInfo, 2> aImageInfo{};
 		aImageInfo[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -7775,15 +6976,10 @@ public:
 		else if(!CreateSwapChain() || !GetSwapChainImageHandles())
 			return -1;
 
-		if(!CreateImageViews())
+		if(!CreateImageViews() || !CreateSwapMultisampleImage())
 			return -1;
 
-		if(!CreateMultiSamplerImageAttachments())
-		{
-			return -1;
-		}
-
-		const VkImageLayout FinalLayout = m_Headless ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		const VkImageLayout FinalLayout = QmVulkanSwapFinalLayout(m_Headless);
 		if(!CreateRenderPass(m_VKRenderPass, true, false, FinalLayout))
 			return -1;
 		if(!CreateRenderPass(m_VKRenderPassLoad, false, true, FinalLayout, FinalLayout))
@@ -7792,11 +6988,11 @@ public:
 			return -1;
 		if(!CreateRenderPass(m_VKRenderPassLoadDiscard, false, true, FinalLayout, FinalLayout, false, VK_FORMAT_UNDEFINED, false))
 			return -1;
-		if(!CreateRenderPass(m_VKRenderTargetRenderPass, true, false, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true, RenderTargetReadbackFormat()))
+		if(!CreateRenderPass(m_VKRenderTargetRenderPass, true, false, SQmVulkanTargetPass::FinalLayout(false, false), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true, RenderTargetReadbackFormat(), true, &m_VKFilterOverwritePass))
 			return -1;
 		// 背景层使用与交换链同采样数的离屏目标：世界渲染进 MSAA 附件，render pass
 		// 结束时 resolve 到单采样图像，模糊/合成只读取该图像，文字随后直接写交换链。
-		if(HasMultiSampling() && !CreateRenderPass(m_VKRenderTargetMsaaRenderPass, true, false, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, false, m_VKSurfFormat.format, false))
+		if(HasMultiSampling() && !CreateRenderPass(m_VKRenderTargetMsaaRenderPass, true, false, SQmVulkanTargetPass::FinalLayout(true, false), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, false, m_VKSurfFormat.format, false))
 			return -1;
 		m_VKDepthFormat = SelectDepthFormat();
 		if(m_VKDepthFormat != VK_FORMAT_UNDEFINED)
@@ -7819,6 +7015,9 @@ public:
 			return -1;
 
 		log_info("vulkan", "swapchain fsaa requested=%u selected=%u multisample=%d", (uint32_t)g_Config.m_GfxFsaaSamples, (uint32_t)GetSampleCount(), HasMultiSampling() ? 1 : 0);
+
+		if(!CreateSolidPipeline())
+			return -1;
 
 		if(!CreateStandardGraphicsPipeline("shader/vulkan/prim.vert.spv", "shader/vulkan/prim.frag.spv", false, false))
 			return -1;
@@ -7853,18 +7052,27 @@ public:
 		if(!CreateTileGraphicsPipeline<true>("shader/vulkan/tile_border_textured.vert.spv", "shader/vulkan/tile_border_textured.frag.spv", true))
 			return -1;
 
-		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_rotationless.vert.spv", "shader/vulkan/primex_rotationless.frag.spv", false, true))
+		// 有纹理的零角度和旋转图元优先共用管线。先尝试可选变体，失败时可安全销毁
+		// 它的全部部分结果，不影响稍后创建的无纹理图元或原有的两条回退管线。
+		m_TexturedDynamicRotation = CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex_dynamic_rotation.vert.spv", "shader/vulkan/primex_tex.frag.spv", true, false, false);
+		if(!m_TexturedDynamicRotation)
+		{
+			m_PrimExPipeline.Destroy(m_VKDevice);
+			if(m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+				return -1;
+			log_warn("gfx/vulkan", "Dynamic sprite rotation unavailable, using separate shaders.");
+			if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex_rotationless.vert.spv", "shader/vulkan/primex_tex_rotationless.frag.spv", true, true) ||
+				!CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex.vert.spv", "shader/vulkan/primex_tex.frag.spv", true, false))
+				return -1;
+		}
+		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_rotationless.vert.spv", "shader/vulkan/primex_rotationless.frag.spv", false, true) ||
+			!CreatePrimExGraphicsPipeline("shader/vulkan/primex.vert.spv", "shader/vulkan/primex.frag.spv", false, false))
 			return -1;
 
-		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex_rotationless.vert.spv", "shader/vulkan/primex_tex_rotationless.frag.spv", true, true))
+		const bool LayersReady = m_SpriteTextureSlots == 7 ? CreateSpriteLayersPipeline<7>() :
+					 m_SpriteTextureSlots == 5 ? CreateSpriteLayersPipeline<5>() : CreateSpriteLayersPipeline<3>();
+		if(!LayersReady)
 			return -1;
-
-		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex.vert.spv", "shader/vulkan/primex.frag.spv", false, false))
-			return -1;
-
-		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex.vert.spv", "shader/vulkan/primex_tex.frag.spv", true, false))
-			return -1;
-
 		if(!CreateSpriteMultiGraphicsPipeline("shader/vulkan/spritemulti.vert.spv", "shader/vulkan/spritemulti.frag.spv"))
 			return -1;
 
@@ -7917,27 +7125,19 @@ public:
 				return -1;
 		}
 
-		m_vStreamedVertexBuffers.resize(m_ThreadCount);
-		m_vStreamedUniformBuffers.resize(m_ThreadCount);
+		m_vFrameStreams.reserve(m_ThreadCount + 1);
 		for(size_t i = 0; i < m_ThreadCount; ++i)
-		{
-			m_vStreamedVertexBuffers[i].Init(m_SwapChainImageCount);
-			m_vStreamedUniformBuffers[i].Init(m_SwapChainImageCount);
-		}
+			m_vFrameStreams.emplace_back(m_SwapChainImageCount);
+		// 最后一个流只归主线程的传输队列使用，图像和顶点共享闲置页预算。
+		m_vFrameStreams.emplace_back(m_SwapChainImageCount, 8 * 1024 * 1024);
 
-		m_vLastPipeline.resize(m_ThreadCount, VK_NULL_HANDLE);
 		m_vThreadFrameProfileStats.resize(m_ThreadCount);
 		m_vDrawCommandStates.resize(m_ThreadCount);
 
-		m_vvFrameDelayedBufferCleanup.resize(m_SwapChainImageCount);
-		m_vvFrameDelayedTextureCleanup.resize(m_SwapChainImageCount);
-		m_StagingBufferCache.Init(m_SwapChainImageCount);
-		m_StagingBufferCacheImage.Init(m_SwapChainImageCount);
+		m_vFrames.resize(m_SwapChainImageCount);
 		m_VertexBufferCache.Init(m_SwapChainImageCount);
 		for(auto &ImageBufferCache : m_ImageBufferCaches)
 			ImageBufferCache.second.Init(m_SwapChainImageCount);
-
-		m_vImageLastFrameCheck.resize(m_SwapChainImageCount, 0);
 
 		if(!CreateCommandBuffers())
 			return -1;
@@ -7950,13 +7150,13 @@ public:
 			VkCommandBuffer Scratch = VK_NULL_HANDLE;
 			VkCommandBufferAllocateInfo ScratchInfo{};
 			ScratchInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-			ScratchInfo.commandPool = m_vCommandPools[0];
+			ScratchInfo.commandPool = m_PrimaryPool;
 			ScratchInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
 			ScratchInfo.commandBufferCount = 1;
 			if(vkAllocateCommandBuffers(m_VKDevice, &ScratchInfo, &Scratch) == VK_SUCCESS)
 			{
 				m_pTracyVkCtx = tracy::CreateVkContext(m_VKInstance, m_VKGPU, m_VKDevice, m_VKGraphicsQueue, Scratch, vkGetInstanceProcAddr, vkGetDeviceProcAddr, false);
-				vkFreeCommandBuffers(m_VKDevice, m_vCommandPools[0], 1, &Scratch);
+				vkFreeCommandBuffers(m_VKDevice, m_PrimaryPool, 1, &Scratch);
 			}
 		}
 #endif
@@ -8013,12 +7213,12 @@ public:
 
 	[[nodiscard]] bool GetMemoryCommandBuffer(VkCommandBuffer *&pMemCommandBuffer)
 	{
-		auto &MemCommandBuffer = m_vMemoryCommandBuffers[m_CurImageIndex];
-		if(!m_vUsedMemoryCommandBuffer[m_CurImageIndex])
+		auto &MemCommandBuffer = CurrentFrame().Upload();
+		if(!CurrentFrame().m_RecordingUpload)
 		{
-			m_vUsedMemoryCommandBuffer[m_CurImageIndex] = true;
+			CurrentFrame().m_RecordingUpload = true;
 
-			if(!CheckVulkanResult(vkResetCommandBuffer(MemCommandBuffer, VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT), GFX_ERROR_TYPE_RENDER_RECORDING, "vkResetCommandBuffer failed."))
+			if(!CheckVulkanResult(vkResetCommandBuffer(MemCommandBuffer, 0), GFX_ERROR_TYPE_RENDER_RECORDING, "vkResetCommandBuffer failed."))
 				return false;
 
 			VkCommandBufferBeginInfo BeginInfo{};
@@ -8041,275 +7241,206 @@ public:
 
 	[[nodiscard]] bool GetGraphicCommandBuffer(VkCommandBuffer *&pDrawCommandBuffer, size_t RenderThreadIndex)
 	{
-		if(m_RenderTargetActive)
+		if(m_TargetPass)
 		{
-			pDrawCommandBuffer = &m_vMainDrawCommandBuffers[m_CurImageIndex];
+			pDrawCommandBuffer = &CurrentFrame().Draw();
 			return true;
 		}
-		if(RenderThreadIndex == 0)
+		if(RenderThreadIndex == 0 && m_SwapRenderPassActive && m_SwapPassPlan.TryBeginInline([&](bool Load) {
+			   const auto Info = SwapPassBeginInfo(Load, true);
+			   vkCmdBeginRenderPass(GetMainGraphicCommandBuffer(), &Info, VK_SUBPASS_CONTENTS_INLINE);
+		   }))
 		{
-			if(m_SwapRenderPassActive && m_SwapPassPlan.TryBeginInline([&](bool Load) {
-				   const auto Info = SwapPassBeginInfo(Load, true);
-				   vkCmdBeginRenderPass(GetMainGraphicCommandBuffer(), &Info, VK_SUBPASS_CONTENTS_INLINE);
-			   }))
-			{
-				pDrawCommandBuffer = &GetMainGraphicCommandBuffer();
-				return true;
-			}
-			if(m_SwapDrawCommandBuffer == VK_NULL_HANDLE)
-			{
-				auto &vBuffers = m_vvSwapDrawCommandBuffers[m_CurImageIndex];
-				auto &Cursor = m_vSwapDrawCommandBufferCursor[m_CurImageIndex];
-				if(Cursor == vBuffers.size())
-				{
-					VkCommandBuffer Buffer = VK_NULL_HANDLE;
-					VkCommandBufferAllocateInfo AllocInfo{};
-					AllocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-					AllocInfo.commandPool = m_vCommandPools[0];
-					AllocInfo.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY;
-					AllocInfo.commandBufferCount = 1;
-					if(!CheckVulkanResult(vkAllocateCommandBuffers(m_VKDevice, &AllocInfo, &Buffer), GFX_ERROR_TYPE_RENDER_RECORDING, "Allocating swap segment failed."))
-						return false;
-					vBuffers.push_back(Buffer);
-				}
-				m_SwapDrawCommandBuffer = vBuffers[Cursor++];
-				if(!CheckVulkanResult(vkResetCommandBuffer(m_SwapDrawCommandBuffer, 0), GFX_ERROR_TYPE_RENDER_RECORDING, "Resetting swap segment failed."))
-					return false;
-				VkCommandBufferInheritanceInfo Inheritance{};
-				Inheritance.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO;
-				Inheritance.renderPass = m_VKRenderPass;
-				Inheritance.framebuffer = m_vFramebufferList[m_CurImageIndex];
-				VkCommandBufferBeginInfo BeginInfo{};
-				BeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-				BeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT | VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT;
-				BeginInfo.pInheritanceInfo = &Inheritance;
-				if(!CheckVulkanResult(vkBeginCommandBuffer(m_SwapDrawCommandBuffer, &BeginInfo), GFX_ERROR_TYPE_RENDER_RECORDING, "Beginning swap segment failed."))
-					return false;
-			}
-			pDrawCommandBuffer = &m_SwapDrawCommandBuffer;
+			pDrawCommandBuffer = &GetMainGraphicCommandBuffer();
 			return true;
 		}
-		else
-		{
-			auto &DrawCommandBuffer = m_vvThreadDrawCommandBuffers[RenderThreadIndex][m_CurImageIndex];
-			if(!m_vvUsedThreadDrawCommandBuffer[RenderThreadIndex][m_CurImageIndex])
-			{
-				m_vvUsedThreadDrawCommandBuffer[RenderThreadIndex][m_CurImageIndex] = true;
 
-				if(!CheckVulkanResult(vkResetCommandBuffer(DrawCommandBuffer, VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT), GFX_ERROR_TYPE_RENDER_RECORDING, "vkResetCommandBuffer failed."))
-					return false;
-
-				VkCommandBufferBeginInfo BeginInfo{};
-				BeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-				BeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT | VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT;
-
-				VkCommandBufferInheritanceInfo InheritanceInfo{};
-				InheritanceInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO;
-				InheritanceInfo.framebuffer = m_vFramebufferList[m_CurImageIndex];
-				InheritanceInfo.occlusionQueryEnable = VK_FALSE;
-				InheritanceInfo.renderPass = m_VKRenderPass;
-				InheritanceInfo.subpass = 0;
-
-				BeginInfo.pInheritanceInfo = &InheritanceInfo;
-
-				if(!CheckVulkanResult(vkBeginCommandBuffer(DrawCommandBuffer, &BeginInfo), GFX_ERROR_TYPE_RENDER_RECORDING, "vkBeginCommandBuffer (secondary) failed."))
-					return false;
-			}
-			pDrawCommandBuffer = &DrawCommandBuffer;
-			return true;
-		}
+		// 各通道只在本线程重置与分配本图像的次级池。主缓冲和上传缓冲不受影响。
+		const auto Create = [this](VkCommandPool &Pool) {
+			VkCommandPoolCreateInfo Info{};
+			Info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+			Info.queueFamilyIndex = m_VKGraphicsQueueIndex;
+			Info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+			return CheckVulkanResult(vkCreateCommandPool(m_VKDevice, &Info, nullptr, &Pool), GFX_ERROR_TYPE_RENDER_RECORDING, "Creating secondary command pool failed.");
+		};
+		const auto Reset = [this](VkCommandPool Pool) {
+			return CheckVulkanResult(vkResetCommandPool(m_VKDevice, Pool, 0), GFX_ERROR_TYPE_RENDER_RECORDING, "Resetting secondary command pool failed.");
+		};
+		const auto Allocate = [this](VkCommandPool Pool, VkCommandBuffer &Buffer) {
+			VkCommandBufferAllocateInfo Info{};
+			Info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+			Info.commandPool = Pool;
+			Info.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY;
+			Info.commandBufferCount = 1;
+			return CheckVulkanResult(vkAllocateCommandBuffers(m_VKDevice, &Info, &Buffer), GFX_ERROR_TYPE_RENDER_RECORDING, "Allocating swap segment failed.");
+		};
+		const auto Begin = [this](VkCommandBuffer Buffer) {
+			VkCommandBufferInheritanceInfo Inheritance{};
+			Inheritance.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO;
+			Inheritance.renderPass = m_VKRenderPass;
+			Inheritance.framebuffer = m_vFramebufferList[m_CurImageIndex];
+			VkCommandBufferBeginInfo Info{};
+			Info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+			Info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT | VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT;
+			Info.pInheritanceInfo = &Inheritance;
+			return CheckVulkanResult(vkBeginCommandBuffer(Buffer, &Info), GFX_ERROR_TYPE_RENDER_RECORDING, "Beginning swap segment failed.");
+		};
+		pDrawCommandBuffer = CurrentFrame().m_vLanes[RenderThreadIndex].GetOrBegin(Create, Reset, Allocate, Begin);
+		return pDrawCommandBuffer != nullptr;
 	}
 
 	VkCommandBuffer &GetMainGraphicCommandBuffer()
 	{
-		return m_vMainDrawCommandBuffers[m_CurImageIndex];
+		return CurrentFrame().Draw();
 	}
 
 	/************************
 	 * STREAM BUFFERS SETUP
 	 ************************/
 
-	typedef std::function<bool(SFrameBuffers &, VkBuffer, VkDeviceSize)> TNewMemFunc;
-
-	template<typename TStreamMemName>
-	void CleanupStreamBufferDescriptors(TStreamMemName &Buffer)
+	[[nodiscard]] SStreamAllocation *ReserveStream(size_t RenderThreadIndex, size_t UniformRange, size_t DataSize, size_t &Offset)
 	{
-	}
-
-	void CleanupStreamBufferDescriptors(SFrameUniformBuffers &Buffer)
-	{
-		DestroyUniformDescriptorSets(Buffer.m_aUniformSets.data(), Buffer.m_aUniformSets.size());
-	}
-
-	// returns true, if the stream memory was just allocated
-	template<typename TStreamMemName, typename TInstanceTypeName, size_t InstanceTypeCount, size_t BufferCreateCount, bool UsesCurrentCountOffset>
-	[[nodiscard]] bool CreateStreamBuffer(size_t RenderThreadIndex, TStreamMemName *&pBufferMem, TNewMemFunc &&NewMemFunc, SStreamMemory<TStreamMemName> &StreamUniformBuffer, VkBufferUsageFlagBits Usage, VkBuffer &NewBuffer, SDeviceMemoryBlock &NewBufferMem, size_t &BufferOffset, const void *pData, size_t DataSize)
-	{
-		constexpr VkDeviceSize NewBufferSingleSize = sizeof(TInstanceTypeName) * InstanceTypeCount;
-		if(DataSize > NewBufferSingleSize)
+		constexpr size_t MaxUpload = sizeof(GL_SVertexTex3DStream) * CCommandBuffer::MAX_VERTICES * 2;
+		static_assert(MaxUpload < SDescriptorBinding::STATIC_OFFSET);
+		if(DataSize == 0 || DataSize > (UniformRange ? UniformRange : MaxUpload))
 		{
-			SetError(EGfxErrorType::GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT, "A graphics command exceeded the capacity of one Vulkan stream buffer.");
-			return false;
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT, "Invalid Vulkan stream upload size.");
+			return nullptr;
 		}
 
-		VkBuffer Buffer = VK_NULL_HANDLE;
-		SDeviceMemoryBlock BufferMem;
-		size_t Offset = 0;
-
-		uint8_t *pMem = nullptr;
-
-		size_t BufferCountOffset = 0;
-		if(UsesCurrentCountOffset)
-			BufferCountOffset = StreamUniformBuffer.GetUsedCount(m_CurImageIndex);
-		for(; BufferCountOffset < StreamUniformBuffer.GetBuffers(m_CurImageIndex).size(); ++BufferCountOffset)
-		{
-			auto &BufferOfFrame = StreamUniformBuffer.GetBuffers(m_CurImageIndex)[BufferCountOffset];
-			if(BufferOfFrame.m_Size >= DataSize + BufferOfFrame.m_UsedSize)
-			{
-				if(BufferOfFrame.m_UsedSize == 0)
-					StreamUniformBuffer.IncreaseUsedCount(m_CurImageIndex);
-				Buffer = BufferOfFrame.m_Buffer;
-				BufferMem = BufferOfFrame.m_BufferMem;
-				Offset = BufferOfFrame.m_UsedSize;
-				BufferOfFrame.m_UsedSize += DataSize;
-				pMem = BufferOfFrame.m_pMappedBufferData;
-				pBufferMem = &BufferOfFrame;
-				break;
-			}
-		}
-
-		if(BufferMem.m_Mem == VK_NULL_HANDLE)
-		{
-			// create memory
-			VkBuffer StreamBuffer;
-			SDeviceMemoryBlock StreamBufferMemory;
-			const VkDeviceSize NewBufferSize = NewBufferSingleSize * BufferCreateCount;
-			if(!CreateBuffer(NewBufferSize, MEMORY_BLOCK_USAGE_STREAM, Usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, StreamBuffer, StreamBufferMemory))
-				return false;
-
-			void *pMappedData = nullptr;
-			if(vkMapMemory(m_VKDevice, StreamBufferMemory.m_Mem, 0, VK_WHOLE_SIZE, 0, &pMappedData) != VK_SUCCESS)
-			{
-				CleanBufferPair(m_CurImageIndex, StreamBuffer, StreamBufferMemory);
-				return false;
-			}
-			DrawProfileStats(RenderThreadIndex).m_StreamBufferAllocations++;
-			DrawProfileStats(RenderThreadIndex).m_StreamBufferAllocationBytes += StreamBufferMemory.m_Size;
-
-			auto &vBuffers = StreamUniformBuffer.GetBuffers(m_CurImageIndex);
-			auto &vRanges = StreamUniformBuffer.GetRanges(m_CurImageIndex);
-			size_t NewBufferIndex = vBuffers.size();
-			for(size_t i = 0; i < BufferCreateCount; ++i)
-			{
-				vBuffers.push_back(TStreamMemName(StreamBuffer, StreamBufferMemory, NewBufferSingleSize * i, NewBufferSingleSize, 0, ((uint8_t *)pMappedData) + (NewBufferSingleSize * i)));
-				vRanges.push_back({});
-				if(!NewMemFunc(vBuffers.back(), StreamBuffer, NewBufferSingleSize * i))
-				{
-					for(size_t BufferIndex = NewBufferIndex; BufferIndex < vBuffers.size(); ++BufferIndex)
-						CleanupStreamBufferDescriptors(vBuffers[BufferIndex]);
-					vBuffers.erase(vBuffers.begin() + NewBufferIndex, vBuffers.end());
-					vRanges.erase(vRanges.begin() + NewBufferIndex, vRanges.end());
-					vkUnmapMemory(m_VKDevice, StreamBufferMemory.m_Mem);
-					CleanBufferPair(m_CurImageIndex, StreamBuffer, StreamBufferMemory);
-					return false;
-				}
-			}
-			auto &NewStreamBuffer = vBuffers[NewBufferIndex];
-
-			Buffer = StreamBuffer;
-			BufferMem = StreamBufferMemory;
-
-			pBufferMem = &NewStreamBuffer;
-			pMem = NewStreamBuffer.m_pMappedBufferData;
-			Offset = NewStreamBuffer.m_OffsetInBuffer;
-			NewStreamBuffer.m_UsedSize += DataSize;
-
-			StreamUniformBuffer.IncreaseUsedCount(m_CurImageIndex);
-		}
-
-		// Offset here is the offset in the buffer
-		if(Offset > BufferMem.m_Size || BufferMem.m_Size - Offset < DataSize)
-		{
-			SetError(EGfxErrorType::GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT, "A graphics command exceeded the capacity of one Vulkan stream buffer.");
-			return false;
-		}
-
-		{
-			mem_copy(pMem + Offset, pData, DataSize);
-		}
 		auto &Stats = DrawProfileStats(RenderThreadIndex);
-		Stats.m_StreamUploads++;
-		Stats.m_StreamUploadBytes += DataSize;
-
-		NewBuffer = Buffer;
-		NewBufferMem = BufferMem;
-		BufferOffset = Offset;
-
-		return true;
-	}
-
-	[[nodiscard]] bool CreateStreamVertexBuffer(size_t RenderThreadIndex, VkBuffer &NewBuffer, SDeviceMemoryBlock &NewBufferMem, size_t &BufferOffset, const void *pData, size_t DataSize)
-	{
-		SFrameBuffers *pStreamBuffer;
-		return CreateStreamBuffer<SFrameBuffers, GL_SVertexTex3DStream, CCommandBuffer::MAX_VERTICES * 2, 1, false>(
-			RenderThreadIndex, pStreamBuffer, [](SFrameBuffers &, VkBuffer, VkDeviceSize) { return true; }, m_vStreamedVertexBuffers[RenderThreadIndex], VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, NewBuffer, NewBufferMem, BufferOffset, pData, DataSize);
-	}
-
-	template<typename TName, size_t InstanceMaxParticleCount, size_t MaxInstances>
-	[[nodiscard]] bool GetUniformBufferObjectImpl(size_t RenderThreadIndex, bool RequiresSharedStagesDescriptor, SStreamMemory<SFrameUniformBuffers> &StreamUniformBuffer, SDeviceDescriptorSet &DescrSet, const void *pData, size_t DataSize)
-	{
-		VkBuffer NewBuffer;
-		SDeviceMemoryBlock NewBufferMem;
-		size_t BufferOffset;
-		SFrameUniformBuffers *pMem;
-		if(!CreateStreamBuffer<SFrameUniformBuffers, TName, InstanceMaxParticleCount, MaxInstances, true>(
-			   RenderThreadIndex,
-			   pMem,
-			   [](SFrameBuffers &, VkBuffer, VkDeviceSize) { return true; },
-			   StreamUniformBuffer, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, NewBuffer, NewBufferMem, BufferOffset, pData, DataSize))
-			return false;
-
-		const size_t UniformSetIndex = RequiresSharedStagesDescriptor ? 1 : 0;
-		if(pMem->m_aUniformSets[UniformSetIndex].m_Descriptor == VK_NULL_HANDLE)
+		auto *pPage = m_vFrameStreams[RenderThreadIndex].Reserve(DataSize, UniformRange, UniformRange ? std::max<uint32_t>(m_MinUniformAlign, 16) : 4, Offset,
+			[&](SStreamAllocation &Page, size_t Capacity) {
+				constexpr VkBufferUsageFlags Usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+				if(!MapFramePage(Page, Capacity, MEMORY_BLOCK_USAGE_STREAM, Usage))
+					return false;
+				++Stats.m_StreamBufferAllocations;
+				Stats.m_StreamBufferAllocationBytes += Page.m_BufferMem.m_Size;
+				return true;
+			});
+		if(pPage)
 		{
-			auto &SetLayout = RequiresSharedStagesDescriptor ? m_QuadUniformDescriptorSetLayout : m_SpriteMultiUniformDescriptorSetLayout;
-			if(!CreateUniformDescriptorSets(RenderThreadIndex, SetLayout, &pMem->m_aUniformSets[UniformSetIndex], 1, NewBuffer, InstanceMaxParticleCount * sizeof(TName), pMem->m_OffsetInBuffer))
+			++Stats.m_StreamUploads;
+			Stats.m_StreamUploadBytes += DataSize;
+		}
+		return pPage;
+	}
+
+	SVertexRun &VertexRun(size_t Thread)
+	{
+		return Thread ? m_vWorkerBatches[Thread - 1].m_Vertices : m_MainVertices;
+	}
+
+	[[nodiscard]] bool UploadVertexRun(size_t Thread, const CCommandBuffer::SCommand &Command, VkBuffer &Buffer, size_t &Offset, const void *pData, size_t Bytes)
+	{
+		auto &Run = VertexRun(Thread);
+		const auto Draw = Run.m_Source.Take<true>(Command, [&Run](const CCommandBuffer::SCommand &Next) {
+			// 不跨录制线程，只前瞻确定使用同一流布局的命令。圆角矩形由后端单独打包。
+			return &Next != Run.m_pEnd &&
+				(Next.m_Cmd == CCommandBuffer::CMD_RENDER || Next.m_Cmd == CCommandBuffer::CMD_RENDER_TEX3D || Next.m_Cmd == CCommandBuffer::CMD_RENDER_TEXT ||
+					Next.m_Cmd == CCommandBuffer::CMD_RENDER_TARGET_DRAW || Next.m_Cmd == CCommandBuffer::CMD_RENDER_PROCEDURAL_RING ||
+					Next.m_Cmd == CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH);
+		});
+		if(!Draw.m_Count || Draw.m_pVertices != pData || Draw.m_Count * Draw.Stride() != Bytes)
+			return false;
+		if(Draw.m_UploadBytes)
+		{
+			const auto *pBlock = ReserveStream(Thread, 0, Draw.m_UploadBytes, Run.m_Offset);
+			if(!pBlock)
+			{
+				Run.m_Source.Discard();
 				return false;
+			}
+			mem_copy(pBlock->m_pMappedBufferData + Run.m_Offset, Draw.m_pVertices, Draw.m_UploadBytes);
+			Run.m_Buffer = pBlock->m_Buffer;
 		}
-
-		DescrSet = pMem->m_aUniformSets[UniformSetIndex];
+		Buffer = Run.m_Buffer;
+		Offset = Run.m_Offset + Draw.m_First * Draw.Stride();
 		return true;
 	}
 
-	[[nodiscard]] bool GetUniformBufferObject(size_t RenderThreadIndex, bool RequiresSharedStagesDescriptor, SDeviceDescriptorSet &DescrSet, size_t ParticleCount, const void *pData, size_t DataSize)
+	// 返回的写入区由录制线程独占。多实例参数可以从相邻命令直接写入，无需额外拼接缓冲。
+	[[nodiscard]] uint8_t *ReserveUniformBuffer(size_t RenderThreadIndex, bool SharedStages, SDescriptorBinding &Binding, size_t DataSize)
 	{
-		return GetUniformBufferObjectImpl<IGraphics::SRenderSpriteInfo, 512, 128>(RenderThreadIndex, RequiresSharedStagesDescriptor, m_vStreamedUniformBuffers[RenderThreadIndex], DescrSet, pData, DataSize);
+		size_t Offset;
+		auto *pBlock = ReserveStream(RenderThreadIndex, UNIFORM_RANGE, DataSize, Offset);
+		if(!pBlock)
+			return nullptr;
+
+		auto &Set = pBlock->m_aUniformSets[SharedStages ? 1 : 0];
+		const auto Layout = SharedStages ? m_QuadUniformDescriptorSetLayout : m_SpriteMultiUniformDescriptorSetLayout;
+		if(Set.m_Descriptor == VK_NULL_HANDLE && !CreateUniformDescriptorSet(RenderThreadIndex, Layout, Set, pBlock->m_Buffer))
+			return nullptr;
+		Binding = {Set.m_Descriptor, static_cast<uint32_t>(Offset)};
+		return pBlock->m_pMappedBufferData + Offset;
 	}
 
-	[[nodiscard]] bool CreateIndexBuffer(void *pData, size_t DataSize, VkBuffer &Buffer, SDeviceMemoryBlock &Memory)
+	[[nodiscard]] bool GetUniformBufferObject(size_t RenderThreadIndex, bool SharedStages, SDescriptorBinding &Binding, const void *pData, size_t DataSize)
 	{
-		VkDeviceSize BufferDataSize = DataSize;
-
-		SMemoryBlock<STAGING_BUFFER_CACHE_ID> StagingBuffer;
-		if(!GetStagingBuffer(StagingBuffer, pData, DataSize))
+		if(!pData)
 			return false;
-		UploadAndFreeStagingMemBlock(StagingBuffer);
-
-		SDeviceMemoryBlock VertexBufferMemory;
-		VkBuffer VertexBuffer;
-		if(!CreateBuffer(BufferDataSize, MEMORY_BLOCK_USAGE_BUFFER, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VertexBuffer, VertexBufferMemory))
+		auto *pMapped = ReserveUniformBuffer(RenderThreadIndex, SharedStages, Binding, DataSize);
+		if(!pMapped)
 			return false;
+		mem_copy(pMapped, pData, DataSize);
+		return true;
+	}
 
-		if(!MemoryBarrier(VertexBuffer, 0, BufferDataSize, VK_ACCESS_INDEX_READ_BIT, true) ||
-			!CopyBuffer(StagingBuffer.m_Buffer, VertexBuffer, StagingBuffer.m_HeapData.m_OffsetToAlign, 0, BufferDataSize) ||
-			!MemoryBarrier(VertexBuffer, 0, BufferDataSize, VK_ACCESS_INDEX_READ_BIT, false))
+	// 字形和描边只供顶点阶段使用，圆角由顶点与片元共享。各线程只前瞻本段连续的同类实例。
+	template<typename T>
+	[[nodiscard]] bool UploadInstanceRun(size_t Thread, const T &Command, SDescriptorBinding &Uniform, uint32_t &First)
+	{
+		auto &Run = VertexRun(Thread);
+		constexpr bool Rounded = std::is_same_v<T, CCommandBuffer::SCommand_RenderRoundedRectSdf>;
+		const auto Draw = [&] {
+			if constexpr(Rounded)
+				return Run.m_Source.TakeRounded(Command, Run.m_pEnd, m_QmRoundedRectSdfTexturePipelineValid);
+			else
+				return Run.m_Source.TakeText(Command, Run.m_pEnd);
+		}();
+		if(!Draw.m_Count)
+			return false;
+		if(Draw.m_UploadBytes && !GetUniformBufferObject(Thread, Rounded, Run.m_InstanceUniform, Draw.m_pVertices, Draw.m_UploadBytes))
 		{
-			CleanBufferPair(m_CurImageIndex, VertexBuffer, VertexBufferMemory);
+			Run.m_Source.Discard();
+			return false;
+		}
+		Uniform = Run.m_InstanceUniform;
+		First = Draw.m_First;
+		return true;
+	}
+
+	template<typename F>
+	[[nodiscard]] bool CreateIndexBuffer(size_t DataSize, VkBuffer &Buffer, SDeviceMemoryBlock &Memory, F Populate)
+	{
+		VkBuffer Replacement = VK_NULL_HANDLE;
+		SDeviceMemoryBlock Allocation{};
+		try
+		{
+			// 只为被替换的索引预留回收记录，暂存页由帧栅栏统一托管。
+			auto &Delayed = CurrentFrame().m_vDelayedBuffers;
+			if(Buffer != VK_NULL_HANDLE)
+				Delayed.reserve(Delayed.size() + 1);
+			if(!CreateBuffer(DataSize, MEMORY_BLOCK_USAGE_BUFFER, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, Replacement, Allocation))
+				return false;
+			if(!QueueBufferUpload(Replacement, 0, nullptr, DataSize, VK_ACCESS_INDEX_READ_BIT, false, Populate))
+			{
+				CleanBufferPair(m_CurImageIndex, Replacement, Allocation);
+				return false;
+			}
+			// 同一帧中更早的录制任务可能仍引用旧索引。首次扩容时缓冲为空，固定前缀仍归流式绘制所有。
+			if(Buffer != VK_NULL_HANDLE)
+				Delayed.push_back({Buffer, Memory});
+		}
+		catch(const std::bad_alloc &)
+		{
+			CleanBufferPair(m_CurImageIndex, Replacement, Allocation);
+			SetError(GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER, "Could not prepare the Vulkan quad index buffer.");
 			return false;
 		}
 
-		Buffer = VertexBuffer;
-		Memory = VertexBufferMemory;
+		Buffer = Replacement;
+		Memory = Allocation;
 		return true;
 	}
 
@@ -8329,8 +7460,6 @@ public:
 	{
 		if(RenderThreadIndex < m_vDrawCommandStates.size())
 			m_vDrawCommandStates[RenderThreadIndex] = {};
-		if(RenderThreadIndex < m_vLastPipeline.size())
-			m_vLastPipeline[RenderThreadIndex] = VK_NULL_HANDLE;
 	}
 
 	void ResetFrameProfileData()
@@ -8342,8 +7471,6 @@ public:
 				ThreadStats = {};
 			m_FrameProfileStartTime = time_get_nanoseconds();
 		}
-		for(size_t RenderThreadIndex = 0; RenderThreadIndex < m_vDrawCommandStates.size(); ++RenderThreadIndex)
-			ResetDrawCommandState(RenderThreadIndex);
 		m_FrameTimestampQueryRecorded = false;
 	}
 
@@ -8363,14 +7490,14 @@ public:
 		const bool PeriodicSummary = m_CurFrame - m_LastFrameProfileLogFrame >= 120;
 		constexpr auto CLIENT_FRAME_BUDGET = std::chrono::microseconds(3125);
 		constexpr auto BACKEND_SLOW_FRAME_THRESHOLD = CLIENT_FRAME_BUDGET * 4 / 5;
-		const bool SlowFrame = g_Config.m_QmGraphicsTrace >= 2 && Stats.m_CPUFrameTime >= BACKEND_SLOW_FRAME_THRESHOLD;
-		const bool TraceAllFrames = g_Config.m_QmGraphicsTrace >= 3;
+		const bool SlowFrame = m_FrameDiagnostics.m_GraphicsTrace >= 2 && Stats.m_CPUFrameTime >= BACKEND_SLOW_FRAME_THRESHOLD;
+		const bool TraceAllFrames = m_FrameDiagnostics.m_GraphicsTrace >= 3;
 		if(!TraceAllFrames && !PeriodicSummary && !SlowFrame)
 			return;
 
 		if(PeriodicSummary)
 			m_LastFrameProfileLogFrame = m_CurFrame;
-		const char *pProfileLogSystem = g_Config.m_QmMacosGraphicsDiagnostics != 0 ? "perf/autodiag_vulkan" : "perf/graphics/vulkan";
+		const char *pProfileLogSystem = m_FrameDiagnostics.m_MacosDiagnostics ? "perf/autodiag_vulkan" : "perf/graphics/vulkan";
 		const char *pProfileKind = PeriodicSummary ? "summary" : (SlowFrame ? "slow_frame" : "frame");
 		dbg_msg(pProfileLogSystem,
 			"profile kind=%s trace=%d frame=%" PRIu64 " client_frame=%" PRIu64 " api=%u.%u.%u present_mode=%d swap_images=%u cmds=%" PRIu64 " render_cmds=%" PRIu64 " prepare=%" PRIu64 " main_record=%" PRIu64 " thread_record=%" PRIu64 " estimated_draws=%" PRIu64 " draws=%" PRIu64 " "
@@ -8380,7 +7507,7 @@ public:
 			"barriers=%" PRIu64 "/%" PRIu64 " submits=%" PRIu64 "/%" PRIu64 " waits=%" PRIu64 " queue_waits=%" PRIu64 " device_waits=%" PRIu64 " "
 			"text_prepare=%" PRIu64 " text_bad_container=%" PRIu64 " text_bad_buffer_object=%" PRIu64 " text_missing_buffer=%" PRIu64 " text_bad_texture=%" PRIu64 " text_missing_descriptor=%" PRIu64 " text_zero_draw=%" PRIu64 " "
 			"cpu=%" PRId64 "us gpu_last=%" PRId64 "us gpu_valid=%d prepare=%" PRId64 "us main_record=%" PRId64 "us thread_record=%" PRId64 "us acquire=%" PRId64 "us fence_wait=%" PRId64 "us submit=%" PRId64 "us present=%" PRId64 "us queue_wait=%" PRId64 "us device_wait=%" PRId64 "us invalidate=%" PRId64 "us",
-			pProfileKind, g_Config.m_QmGraphicsTrace, m_CurFrame, m_ProfileClientFrame,
+			pProfileKind, m_FrameDiagnostics.m_GraphicsTrace, m_CurFrame, m_ProfileClientFrame,
 			VK_API_VERSION_MAJOR(m_EffectiveApiVersion), VK_API_VERSION_MINOR(m_EffectiveApiVersion), VK_API_VERSION_PATCH(m_EffectiveApiVersion), (int)m_PresentMode, m_SwapChainImageCount,
 			Stats.m_CommandCount, Stats.m_RenderCommands,
 			Stats.m_CommandPrepares, Stats.m_MainCommandRecords, Stats.m_ThreadCommandRecords,
@@ -8425,43 +7552,41 @@ public:
 
 	void BeginMemoryTimestampQuery(VkCommandBuffer CommandBuffer)
 	{
-		if(g_Config.m_QmGraphicsTrace < 3 || m_CurImageIndex >= m_vMemoryTimestampQueries.size())
+		if(m_FrameDiagnostics.m_GraphicsTrace < 3 || m_CurImageIndex >= m_vTimestampQueries.size())
 			return;
-		auto &Query = m_vMemoryTimestampQueries[m_CurImageIndex];
-		if(Query.m_Pending)
+		auto &Query = m_vTimestampQueries[m_CurImageIndex];
+		if(Query.m_PendingUpload)
 			return;
 		const uint32_t Offset = FrameTimestampQueryOffset(m_CurImageIndex) + FRAME_TIMESTAMP_QUERY_COUNT;
 		vkCmdResetQueryPool(CommandBuffer, m_FrameTimestampQueryPool, Offset, FRAME_TIMESTAMP_QUERY_COUNT);
 		vkCmdWriteTimestamp(CommandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, m_FrameTimestampQueryPool, Offset);
-		Query.m_Recording = true;
+		Query.m_RecordingUpload = true;
 	}
 
 	void EndMemoryTimestampQuery(VkCommandBuffer CommandBuffer)
 	{
-		if(m_CurImageIndex >= m_vMemoryTimestampQueries.size())
+		if(m_CurImageIndex >= m_vTimestampQueries.size())
 			return;
-		auto &Query = m_vMemoryTimestampQueries[m_CurImageIndex];
-		if(!Query.m_Recording)
+		if(!m_vTimestampQueries[m_CurImageIndex].m_RecordingUpload)
 			return;
 		const uint32_t Offset = FrameTimestampQueryOffset(m_CurImageIndex) + FRAME_TIMESTAMP_QUERY_COUNT;
 		vkCmdWriteTimestamp(CommandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, m_FrameTimestampQueryPool, Offset + 1);
-		Query = {false, true, m_CurFrame};
 	}
 
 	void ReadMemoryTimestampQuery(size_t ImageIndex)
 	{
-		if(ImageIndex >= m_vMemoryTimestampQueries.size())
+		if(ImageIndex >= m_vTimestampQueries.size())
 			return;
-		auto &Query = m_vMemoryTimestampQueries[ImageIndex];
-		if(!Query.m_Pending)
+		auto &Query = m_vTimestampQueries[ImageIndex];
+		if(!Query.m_PendingUpload)
 			return;
 		std::array<uint64_t, FRAME_TIMESTAMP_QUERY_COUNT> aTimestamps{};
 		const uint32_t Offset = FrameTimestampQueryOffset(ImageIndex) + FRAME_TIMESTAMP_QUERY_COUNT;
 		if(vkGetQueryPoolResults(m_VKDevice, m_FrameTimestampQueryPool, Offset, aTimestamps.size(), sizeof(aTimestamps), aTimestamps.data(), sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
 			return;
 		const uint64_t Delta = TimestampDelta(aTimestamps[0], aTimestamps[1]);
-		dbg_msg("perf/graphics/vulkan", "event=gpu_transfer_batch backend_frame=%" PRIu64 " gpu_transfer_ms=%.6f", Query.m_Frame, (double)Delta * (double)m_FrameTimestampPeriod / 1e6);
-		Query = {};
+		dbg_msg("perf/graphics/vulkan", "event=gpu_transfer_batch backend_frame=%" PRIu64 " gpu_transfer_ms=%.6f", Query.m_UploadFrame, (double)Delta * (double)m_FrameTimestampPeriod / 1e6);
+		Query.m_PendingUpload = false;
 	}
 
 	uint64_t TimestampDelta(uint64_t Start, uint64_t End) const
@@ -8472,7 +7597,7 @@ public:
 
 	void ReadFrameTimestampQuery(size_t ImageIndex)
 	{
-		if(!m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE || ImageIndex >= m_vFrameTimestampQueriesPending.size() || !m_vFrameTimestampQueriesPending[ImageIndex])
+		if(!m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE || ImageIndex >= m_vTimestampQueries.size() || !m_vTimestampQueries[ImageIndex].m_Frame.m_Pending)
 			return;
 
 		std::array<uint64_t, FRAME_TIMESTAMP_QUERY_COUNT> aTimestamps{};
@@ -8480,18 +7605,27 @@ public:
 		if(Result != VK_SUCCESS)
 			return;
 
-		m_vFrameTimestampQueriesPending[ImageIndex] = false;
+		const auto Pending = std::exchange(m_vTimestampQueries[ImageIndex].m_Frame, {});
 
 		const uint64_t Delta = TimestampDelta(aTimestamps[0], aTimestamps[1]);
-		m_FrameProfileStats.m_GPUFrameTime = std::chrono::nanoseconds(static_cast<int64_t>((double)Delta * (double)m_FrameTimestampPeriod));
-		m_FrameProfileStats.m_HasGPUFrameTime = true;
+		const auto Duration = CVulkanGpuClock::DurationNs(Delta, m_FrameTimestampPeriod);
+		if(!Duration)
+			return;
+		if(m_FrameProfilingActive)
+		{
+			m_FrameProfileStats.m_GPUFrameTime = std::chrono::nanoseconds(*Duration);
+			m_FrameProfileStats.m_HasGPUFrameTime = true;
+		}
+		m_TimestampProbe.Complete(m_VKDevice, Pending, aTimestamps[0], aTimestamps[1], *Duration, m_FrameTimestampPeriod, m_FrameTimestampValidBits);
 	}
 
 	void BeginFrameTimestampQuery(VkCommandBuffer CommandBuffer)
 	{
-		if(!FrameProfilingEnabled() || !m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE)
+		if(!m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE ||
+			!m_TimestampProbe.Begin(m_FrameDiagnostics.m_InputGpuTimestamps, m_FrameProfilingActive))
 			return;
 
+		m_vTimestampQueries[m_CurImageIndex].m_Frame = {};
 		const uint32_t QueryOffset = FrameTimestampQueryOffset(m_CurImageIndex);
 		vkCmdResetQueryPool(CommandBuffer, m_FrameTimestampQueryPool, QueryOffset, FRAME_TIMESTAMP_QUERY_COUNT);
 		vkCmdWriteTimestamp(CommandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, m_FrameTimestampQueryPool, QueryOffset);
@@ -8508,29 +7642,33 @@ public:
 
 	void MarkFrameTimestampQueryPending(size_t ImageIndex)
 	{
-		if(m_FrameTimestampQueryRecorded && m_FrameTimestampQueriesSupported && ImageIndex < m_vFrameTimestampQueriesPending.size())
-			m_vFrameTimestampQueriesPending[ImageIndex] = true;
+		if(m_FrameTimestampQueryRecorded && m_FrameTimestampQueriesSupported && ImageIndex < m_vTimestampQueries.size())
+			m_vTimestampQueries[ImageIndex].m_Frame = m_TimestampProbe.Submitted(m_pProbe ? m_pProbe->m_Gpu : qm_smoothness::SGpuTarget{});
 	}
 
-	void BindVertexBuffer(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, VkDeviceSize Offset)
+	[[nodiscard]] int32_t BindVertices(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, SQmVulkanVertexAddress Address)
 	{
 		auto &Stats = DrawProfileStats(RenderThreadIndex);
 		if(RenderThreadIndex < m_vDrawCommandStates.size())
 		{
 			auto &State = m_vDrawCommandStates[RenderThreadIndex];
-			if(State.m_VertexBuffer == Buffer && State.m_VertexBufferOffset == Offset)
+			if(State.m_VertexBuffer == Buffer && State.m_VertexBufferOffset == Address.m_BindingOffset)
 			{
 				Stats.m_VertexBufferBindSkips++;
-				return;
+				return Address.m_First;
 			}
 			State.m_VertexBuffer = Buffer;
-			State.m_VertexBufferOffset = Offset;
+			State.m_VertexBufferOffset = Address.m_BindingOffset;
 		}
-
-		std::array<VkBuffer, 1> aVertexBuffers = {Buffer};
-		std::array<VkDeviceSize, 1> aOffsets = {Offset};
-		vkCmdBindVertexBuffers(CommandBuffer, 0, 1, aVertexBuffers.data(), aOffsets.data());
+		vkCmdBindVertexBuffers(CommandBuffer, 0, 1, &Buffer, &Address.m_BindingOffset);
 		Stats.m_VertexBufferBinds++;
+		return Address.m_First;
+	}
+
+	template<typename TVertex>
+	[[nodiscard]] int32_t BindVertices(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, VkDeviceSize Offset)
+	{
+		return BindVertices(RenderThreadIndex, CommandBuffer, Buffer, SQmVulkanVertexAddress::Split<sizeof(TVertex)>(Offset));
 	}
 
 	void BindIndexBuffer(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, VkDeviceSize Offset, VkIndexType IndexType)
@@ -8553,33 +7691,48 @@ public:
 		Stats.m_IndexBufferBinds++;
 	}
 
-	void BindDescriptorSet(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkPipelineLayout PipeLayout, uint32_t FirstSet, const SDeviceDescriptorSet &DescrSet)
+	// 每种布局至多一个动态 UBO。普通贴图、文字和多贴图实例共用同一命令缓冲内的绑定记录。
+	// 从首个变化到最后一个变化连续提交，前后未变的纹理槽位保留原绑定。
+	void BindSetRange(size_t Thread, VkCommandBuffer CommandBuffer, VkPipelineLayout Layout, const VkDescriptorSet *pSets,
+		uint32_t Count, uint32_t DynamicSlot, uint32_t Offset)
 	{
-		auto &Stats = DrawProfileStats(RenderThreadIndex);
-		if(RenderThreadIndex < m_vDrawCommandStates.size() && FirstSet < m_vDrawCommandStates[RenderThreadIndex].m_aDescriptorSets.size())
+		auto &State = m_vDrawCommandStates[Thread];
+		auto &Stats = DrawProfileStats(Thread);
+		dbg_assert(Count && Count <= State.m_aDescriptorSets.size(), "Invalid descriptor range");
+		uint32_t First = 0;
+		uint32_t End = Count;
+		if(State.m_DescriptorLayout == Layout && State.m_SetCount == Count)
 		{
-			auto &State = m_vDrawCommandStates[RenderThreadIndex];
-			if(State.m_aDescriptorSets[FirstSet] == DescrSet.m_Descriptor && State.m_aDescriptorPipelineLayouts[FirstSet] == PipeLayout)
-			{
-				Stats.m_DescriptorBindSkips++;
+			const auto Unchanged = [&](uint32_t Slot) {
+				return State.m_aDescriptorSets[Slot] == pSets[Slot] && (Slot != DynamicSlot || State.m_DynamicOffset == Offset);
+			};
+			while(First < End && Unchanged(First))
+				++First;
+			while(End > First && Unchanged(End - 1))
+				--End;
+			Stats.m_DescriptorBindSkips += Count - (End - First);
+			if(First == End)
 				return;
-			}
-			State.m_aDescriptorSets[FirstSet] = DescrSet.m_Descriptor;
-			State.m_aDescriptorPipelineLayouts[FirstSet] = PipeLayout;
 		}
+		State.m_DescriptorLayout = Layout;
+		State.m_SetCount = Count;
+		State.m_DynamicOffset = Offset;
+		std::copy(pSets + First, pSets + End, State.m_aDescriptorSets.begin() + First);
+		const bool Dynamic = Offset != SDescriptorBinding::STATIC_OFFSET && First <= DynamicSlot && DynamicSlot < End;
+		vkCmdBindDescriptorSets(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, Layout, First, End - First, pSets + First,
+			Dynamic ? 1u : 0u, Dynamic ? &Offset : nullptr);
+		++Stats.m_DescriptorBinds;
+	}
 
-		vkCmdBindDescriptorSets(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, PipeLayout, FirstSet, 1, &DescrSet.m_Descriptor, 0, nullptr);
-		Stats.m_DescriptorBinds++;
+	void BindDescriptors(size_t Thread, VkCommandBuffer CommandBuffer, VkPipelineLayout Layout, SDescriptorBinding First, const SDescriptorBinding *pUniform = nullptr)
+	{
+		const VkDescriptorSet aSets[] = {First.m_Descriptor, pUniform ? pUniform->m_Descriptor : VK_NULL_HANDLE};
+		BindSetRange(Thread, CommandBuffer, Layout, aSets, pUniform ? 2u : 1u, pUniform ? 1u : 0u, pUniform ? pUniform->m_Offset : First.m_Offset);
+	}
 
-		if(RenderThreadIndex < m_vDrawCommandStates.size())
-		{
-			auto &State = m_vDrawCommandStates[RenderThreadIndex];
-			for(size_t SetIndex = FirstSet + 1; SetIndex < State.m_aDescriptorSets.size(); ++SetIndex)
-			{
-				State.m_aDescriptorSets[SetIndex] = VK_NULL_HANDLE;
-				State.m_aDescriptorPipelineLayouts[SetIndex] = VK_NULL_HANDLE;
-			}
-		}
+	void BindTextureAndUniform(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkPipelineLayout PipeLayout, VkDescriptorSet Texture, const SDescriptorBinding &Uniform)
+	{
+		BindDescriptors(RenderThreadIndex, CommandBuffer, PipeLayout, {Texture}, &Uniform);
 	}
 
 	void DrawIndexed(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, uint32_t IndexCount, uint32_t InstanceCount, VkDeviceSize FirstIndex, int32_t VertexOffset, uint32_t FirstInstance)
@@ -8600,80 +7753,27 @@ public:
 		m_FrameProfileStats.m_Barriers += MemoryBarrierCount + BufferBarrierCount + ImageBarrierCount;
 	}
 
-	VkResult FlushMappedMemoryRanges(uint32_t RangeCount, const VkMappedMemoryRange *pRanges)
+	void FlushMappedPages(std::span<VkMappedMemoryRange> Ranges)
 	{
+		const size_t Count = vulkan_memory::MergeRanges(Ranges, true);
 		m_FrameProfileStats.m_FlushCalls++;
-		m_FrameProfileStats.m_FlushRanges += RangeCount;
-		const VkResult Result = vkFlushMappedMemoryRanges(m_VKDevice, RangeCount, pRanges);
+		m_FrameProfileStats.m_FlushRanges += Count;
+		const VkResult Result = vkFlushMappedMemoryRanges(m_VKDevice, static_cast<uint32_t>(Count), Ranges.data());
 		(void)CheckVulkanResult(Result, GFX_ERROR_TYPE_RENDER_CMD_FAILED, "vkFlushMappedMemoryRanges failed.");
-		return Result;
 	}
 
-	VkResult InvalidateMappedMemoryRanges(uint32_t RangeCount, const VkMappedMemoryRange *pRanges)
+	VkResult InvalidateReadbackMemory(const SDeviceMemoryBlock &Memory)
 	{
+		if(vulkan_memory::IsHostCoherent(Memory.m_Properties))
+			return VK_SUCCESS;
+		const auto Range = QmVulkanReadbackMemoryRange(Memory.m_Mem);
 		const auto StartTime = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
-		VkResult Result = vkInvalidateMappedMemoryRanges(m_VKDevice, RangeCount, pRanges);
+		const VkResult Result = vkInvalidateMappedMemoryRanges(m_VKDevice, 1, &Range);
 		if(m_FrameProfilingActive)
 			m_FrameProfileStats.m_CPUInvalidateTime += time_get_nanoseconds() - StartTime;
 		m_FrameProfileStats.m_InvalidateCalls++;
-		m_FrameProfileStats.m_InvalidateRanges += RangeCount;
+		m_FrameProfileStats.m_InvalidateRanges++;
 		return Result;
-	}
-
-	VkResult FlushMergedMappedMemoryRanges(uint32_t RangeCount, const VkMappedMemoryRange *pRanges)
-	{
-		if(RangeCount <= 1)
-			return FlushMappedMemoryRanges(RangeCount, pRanges);
-
-		m_vFrameProfileMergedFlushRanges.assign(pRanges, pRanges + RangeCount);
-		std::sort(m_vFrameProfileMergedFlushRanges.begin(), m_vFrameProfileMergedFlushRanges.end(), [](const VkMappedMemoryRange &Left, const VkMappedMemoryRange &Right) {
-			if(Left.memory != Right.memory)
-				return std::less<VkDeviceMemory>{}(Left.memory, Right.memory);
-			if(Left.offset != Right.offset)
-				return Left.offset < Right.offset;
-			return Left.size < Right.size;
-		});
-
-		size_t MergedCount = 0;
-		for(const auto &Range : m_vFrameProfileMergedFlushRanges)
-		{
-			if(Range.size == 0)
-				continue;
-
-			if(MergedCount == 0)
-			{
-				m_vFrameProfileMergedFlushRanges[MergedCount++] = Range;
-				continue;
-			}
-
-			auto &LastRange = m_vFrameProfileMergedFlushRanges[MergedCount - 1];
-			const bool SameMemory = LastRange.memory == Range.memory;
-			const bool LastWholeRange = LastRange.size == VK_WHOLE_SIZE;
-			const bool RangeWholeRange = Range.size == VK_WHOLE_SIZE;
-			const bool CanMergeWholeRange = SameMemory && (LastWholeRange || RangeWholeRange);
-			const VkDeviceSize LastRangeEnd = LastWholeRange ? VK_WHOLE_SIZE : LastRange.offset + LastRange.size;
-			const bool CanMergeSizedRange = SameMemory && !LastWholeRange && !RangeWholeRange && Range.offset <= LastRangeEnd;
-			if(CanMergeWholeRange)
-			{
-				LastRange.offset = std::min(LastRange.offset, Range.offset);
-				LastRange.size = VK_WHOLE_SIZE;
-			}
-			else if(CanMergeSizedRange)
-			{
-				const VkDeviceSize RangeEnd = Range.offset + Range.size;
-				if(RangeEnd > LastRangeEnd)
-					LastRange.size += RangeEnd - LastRangeEnd;
-			}
-			else
-			{
-				m_vFrameProfileMergedFlushRanges[MergedCount++] = Range;
-			}
-		}
-
-		if(MergedCount == 0)
-			return VK_SUCCESS;
-
-		return FlushMappedMemoryRanges(static_cast<uint32_t>(MergedCount), m_vFrameProfileMergedFlushRanges.data());
 	}
 
 	VkResult QueueSubmit(VkQueue Queue, uint32_t SubmitCount, const VkSubmitInfo *pSubmits, VkFence Fence)
@@ -8715,9 +7815,13 @@ public:
 			return VK_ERROR_DEVICE_LOST;
 		const auto StartTime = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
 		VkResult Result = vkDeviceWaitIdle(m_VKDevice);
+		if(Result == VK_SUCCESS)
+			m_GraphicsProgress.MarkIdle();
 		if(m_FrameProfilingActive)
 			m_FrameProfileStats.m_CPUDeviceWaitTime += time_get_nanoseconds() - StartTime;
 		m_FrameProfileStats.m_DeviceWaits++;
+		// 沿用设备空闲点，不额外等待。退出或交换链图像数改变前取回最后几帧。
+		CVulkanTimestampProbe::CollectIdle(Result, m_vTimestampQueries, [this](size_t Image) { ReadFrameTimestampQuery(Image); }, [this](size_t Image) { ReadMemoryTimestampQuery(Image); });
 		return Result;
 	}
 
@@ -8730,20 +7834,216 @@ public:
 		return CMD >= Min && CMD < Max;
 	}
 
+	[[nodiscard]] ERunCommandReturnTypes FinishMainCommand(const CCommandBuffer::SCommand *pCommand, bool Success, std::chrono::nanoseconds StartTime)
+	{
+		if(m_FrameProfilingActive)
+			m_FrameProfileStats.m_CPUMainCommandRecordTime += time_get_nanoseconds() - StartTime;
+		++m_FrameProfileStats.m_MainCommandRecords;
+		if(!Success)
+		{
+			if(!m_HasError)
+			{
+				char aError[128];
+				str_format(aError, sizeof(aError), "Vulkan command %d failed without API details (recording thread 0).", (int)pCommand->m_Cmd);
+				SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, aError);
+			}
+			return RUN_COMMAND_COMMAND_ERROR;
+		}
+		// 窗口生命周期仍交由 SDL 继续处理。
+		return pCommand->m_Cmd == CCommandBuffer::CMD_WINDOW_CREATE_NTF || pCommand->m_Cmd == CCommandBuffer::CMD_WINDOW_DESTROY_NTF ?
+			RUN_COMMAND_COMMAND_UNHANDLED : RUN_COMMAND_COMMAND_HANDLED;
+	}
+
+	template<typename TCommand, auto Prepare, auto Record>
+	[[nodiscard]] ERunCommandReturnTypes DispatchDraw(const CCommandBuffer::SCommand *pBase)
+	{
+		const auto *pCommand = static_cast<const TCommand *>(pBase);
+		++m_FrameProfileStats.m_RenderCommands;
+		if(m_RenderingPaused)
+			return RUN_COMMAND_COMMAND_HANDLED;
+		const size_t Thread = m_RenderScheduler.ThreadIndex(m_ForceSingleThreadedRender || m_TargetPass);
+		const bool Queue = Thread != 0;
+		SRenderCommandExecuteBuffer Local;
+		auto &Buffer = Queue ?
+			static_cast<SRenderCommandExecuteBuffer &>(m_vWorkerBatches[Thread - 1].m_vDraws.emplace_back()) : Local;
+		Buffer.m_ThreadIndex = static_cast<uint32_t>(Thread);
+		const auto PrepareStart = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
+		if constexpr(!std::is_same_v<decltype(Prepare), std::nullptr_t>)
+			(this->*Prepare)(Buffer, pCommand);
+		if(m_FrameProfilingActive)
+			m_FrameProfileStats.m_CPUCommandPrepareTime += time_get_nanoseconds() - PrepareStart;
+		++m_FrameProfileStats.m_CommandPrepares;
+		m_RenderScheduler.RecordDrawCalls(Buffer.m_EstimatedRenderCallCount);
+
+		if(!Queue)
+		{
+			const auto Start = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
+			return FinishMainCommand(pBase, (this->*Record)(pCommand, Buffer), Start);
+		}
+
+		auto &Draw = static_cast<SQueuedDraw &>(Buffer);
+		Draw.m_pCommand = pCommand;
+		Draw.m_pRecord = [](CCommandProcessorFragment_Vulkan &Backend, SQueuedDraw &Job) {
+			return (Backend.*Record)(static_cast<const TCommand *>(Job.m_pCommand), Job);
+		};
+		// 工作段只沿线程编号递增，上一段交接后生产者不再访问其 vector。
+		if(m_UsedWorkerCount != Thread)
+		{
+			if(m_UsedWorkerCount)
+				StartRenderThread(m_UsedWorkerCount - 1);
+			m_UsedWorkerCount = Thread;
+		}
+		return RUN_COMMAND_COMMAND_HANDLED;
+	}
+
+	[[nodiscard]] bool ExecuteImmediate(const CCommandBuffer::SCommand *pCommand)
+	{
+		using TCmd = CCommandBuffer;
+		if(m_RenderingPaused && QmVulkanChangesResources(pCommand->m_Cmd))
+		{
+			if(!RetirePausedUpload(true))
+				return false;
+			m_PausedUpload = EPausedUpload::CHANGED;
+		}
+		switch(pCommand->m_Cmd)
+		{
+		case TCmd::CMD_TEXTURE_CREATE:
+			return Cmd_Texture_Create(static_cast<const TCmd::SCommand_Texture_Create *>(pCommand));
+		case TCmd::CMD_TEXTURE_DESTROY:
+			return Cmd_Texture_Destroy(static_cast<const TCmd::SCommand_Texture_Destroy *>(pCommand));
+		case TCmd::CMD_TEXTURE_UPDATE:
+			return Cmd_Texture_Update(static_cast<const TCmd::SCommand_Texture_Update *>(pCommand));
+		case TCmd::CMD_TEXT_TEXTURES_CREATE:
+			return Cmd_TextTextures_Create(static_cast<const TCmd::SCommand_TextTextures_Create *>(pCommand));
+		case TCmd::CMD_TEXT_TEXTURES_DESTROY:
+			return Cmd_TextTextures_Destroy(static_cast<const TCmd::SCommand_TextTextures_Destroy *>(pCommand));
+		case TCmd::CMD_TEXT_TEXTURE_UPDATE:
+			return Cmd_TextTexture_Update(static_cast<const TCmd::SCommand_TextTexture_Update *>(pCommand));
+		case TCmd::CMD_CREATE_BUFFER_OBJECT:
+			return Cmd_CreateBufferObject(static_cast<const TCmd::SCommand_CreateBufferObject *>(pCommand));
+		case TCmd::CMD_RECREATE_BUFFER_OBJECT:
+			return Cmd_RecreateBufferObject(static_cast<const TCmd::SCommand_RecreateBufferObject *>(pCommand));
+		case TCmd::CMD_UPDATE_BUFFER_OBJECT:
+			return Cmd_UpdateBufferObject(static_cast<const TCmd::SCommand_UpdateBufferObject *>(pCommand));
+		case TCmd::CMD_DELETE_BUFFER_OBJECT:
+			return Cmd_DeleteBufferObject(static_cast<const TCmd::SCommand_DeleteBufferObject *>(pCommand));
+		case TCmd::CMD_CREATE_BUFFER_CONTAINER:
+			return Cmd_CreateBufferContainer(static_cast<const TCmd::SCommand_CreateBufferContainer *>(pCommand));
+		case TCmd::CMD_DELETE_BUFFER_CONTAINER:
+			return Cmd_DeleteBufferContainer(static_cast<const TCmd::SCommand_DeleteBufferContainer *>(pCommand));
+		case TCmd::CMD_UPDATE_BUFFER_CONTAINER:
+			return Cmd_UpdateBufferContainer(static_cast<const TCmd::SCommand_UpdateBufferContainer *>(pCommand));
+		case TCmd::CMD_INDICES_REQUIRED_NUM_NOTIFY:
+			return Cmd_IndicesRequiredNumNotify(static_cast<const TCmd::SCommand_IndicesRequiredNumNotify *>(pCommand));
+		case TCmd::CMD_SWAP:
+			return Cmd_Swap(static_cast<const TCmd::SCommand_Swap *>(pCommand));
+		case TCmd::CMD_VSYNC:
+			return Cmd_VSync(static_cast<const TCmd::SCommand_VSync *>(pCommand));
+		case TCmd::CMD_MULTISAMPLING:
+			return Cmd_MultiSampling(static_cast<const TCmd::SCommand_MultiSampling *>(pCommand));
+		case TCmd::CMD_TRY_SWAP_AND_READ_PIXEL:
+			return Cmd_ReadPixel(static_cast<const TCmd::SCommand_TrySwapAndReadPixel *>(pCommand));
+		case TCmd::CMD_TRY_SWAP_AND_SCREENSHOT:
+			return Cmd_Screenshot(static_cast<const TCmd::SCommand_TrySwapAndScreenshot *>(pCommand));
+		case TCmd::CMD_UPDATE_VIEWPORT:
+			return Cmd_Update_Viewport(static_cast<const TCmd::SCommand_Update_Viewport *>(pCommand));
+		case TCmd::CMD_WINDOW_CREATE_NTF:
+			return Cmd_WindowCreateNtf(static_cast<const TCmd::SCommand_WindowCreateNtf *>(pCommand));
+		case TCmd::CMD_WINDOW_DESTROY_NTF:
+			return Cmd_WindowDestroyNtf(static_cast<const TCmd::SCommand_WindowDestroyNtf *>(pCommand));
+		case TCmd::CMD_CREATE_MESH_3D:
+			return Cmd_CreateMesh3D(static_cast<const TCmd::SCommand_CreateMesh3D *>(pCommand));
+		case TCmd::CMD_DELETE_MESH_3D:
+			return Cmd_DeleteMesh3D(static_cast<const TCmd::SCommand_DeleteMesh3D *>(pCommand));
+		case TCmd::CMD_BEGIN_3D:
+			return Cmd_Begin3D(static_cast<const TCmd::SCommand_Begin3D *>(pCommand));
+		case TCmd::CMD_DRAW_MESH_3D:
+			return Cmd_DrawMesh3D(static_cast<const TCmd::SCommand_DrawMesh3D *>(pCommand));
+		case TCmd::CMD_END_3D:
+			return Cmd_End3D(static_cast<const TCmd::SCommand_End3D *>(pCommand));
+		case TCmd::CMD_RENDER_TARGET_CREATE:
+			return Cmd_RenderTarget_Create(static_cast<const TCmd::SCommand_RenderTarget_Create *>(pCommand));
+		case TCmd::CMD_RENDER_TARGET_DESTROY:
+			return Cmd_RenderTarget_Destroy(static_cast<const TCmd::SCommand_RenderTarget_Destroy *>(pCommand));
+		case TCmd::CMD_RENDER_TARGET_BEGIN:
+			return Cmd_RenderTarget_Begin(static_cast<const TCmd::SCommand_RenderTarget_Begin *>(pCommand));
+		case TCmd::CMD_RENDER_TARGET_END:
+			return Cmd_RenderTarget_End(static_cast<const TCmd::SCommand_RenderTarget_End *>(pCommand));
+		case TCmd::CMD_RENDER_TARGET_CAPTURE_BACKBUFFER:
+			return Cmd_RenderTarget_CaptureBackbuffer(static_cast<const TCmd::SCommand_RenderTarget_CaptureBackbuffer *>(pCommand));
+		case TCmd::CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS:
+			return Cmd_RenderTarget_GaussianBlurPass(static_cast<const TCmd::SCommand_RenderTarget_GaussianBlurPass *>(pCommand));
+		case TCmd::CMD_RENDER_TARGET_READBACK:
+			return Cmd_RenderTarget_Readback(static_cast<const TCmd::SCommand_RenderTarget_Readback *>(pCommand));
+		case TCmd::CMD_RENDER_TARGET_READBACK_FLUSH:
+			return FlushTargetReadback();
+		default:
+			// 其他后端专用命令在 Vulkan 中没有工作。
+			return true;
+		}
+	}
+
+	[[nodiscard]] ERunCommandReturnTypes DispatchGraphicsCommand(const CCommandBuffer::SCommand *pCommand)
+	{
+		using TCmd = CCommandBuffer;
+		using TVulkan = CCommandProcessorFragment_Vulkan;
+		switch(pCommand->m_Cmd)
+		{
+		case TCmd::CMD_SIGNAL:
+			// 信号交给通用处理器。工作线程须先用完此前的命令数据。
+			if(m_UsedWorkerCount)
+				FinishRenderThreads();
+			return m_HasError ? RUN_COMMAND_COMMAND_ERROR : RUN_COMMAND_COMMAND_UNHANDLED;
+		case TCmd::CMD_CLEAR:
+			return DispatchDraw<TCmd::SCommand_Clear, &TVulkan::Cmd_Clear_FillExecuteBuffer, &TVulkan::Cmd_Clear>(pCommand);
+		case TCmd::CMD_RENDER:
+			return DispatchDraw<TCmd::SCommand_Render, &TVulkan::Cmd_Render_FillExecuteBuffer, &TVulkan::Cmd_Render>(pCommand);
+		case TCmd::CMD_RENDER_TARGET_DRAW:
+			return DispatchTargetDraw(static_cast<const TCmd::SCommand_RenderTarget_Draw *>(pCommand));
+		case TCmd::CMD_RENDER_TEX3D:
+			return DispatchDraw<TCmd::SCommand_RenderTex3D, &TVulkan::Cmd_RenderTex3D_FillExecuteBuffer, &TVulkan::Cmd_RenderTex3D>(pCommand);
+		case TCmd::CMD_RENDER_TILE_LAYER:
+		case TCmd::CMD_RENDER_BORDER_TILE:
+			return DispatchDraw<TCmd::SCommand_RenderTileLayer, &TVulkan::Cmd_RenderTileLayer_FillExecuteBuffer, &TVulkan::Cmd_RenderTileLayer>(pCommand);
+		case TCmd::CMD_RENDER_QUAD_LAYER:
+		case TCmd::CMD_RENDER_QUAD_LAYER_GROUPED:
+			return DispatchDraw<TCmd::SCommand_RenderQuadLayer, &TVulkan::Cmd_RenderQuadLayer_FillExecuteBuffer, &TVulkan::Cmd_RenderQuadLayer>(pCommand);
+		case TCmd::CMD_RENDER_TEXT:
+			return DispatchDraw<TCmd::SCommand_RenderText, &TVulkan::Cmd_RenderText_FillExecuteBuffer, &TVulkan::Cmd_RenderText>(pCommand);
+		case TCmd::CMD_RENDER_QUAD_CONTAINER:
+			return DispatchDraw<TCmd::SCommand_RenderQuadContainer, &TVulkan::Cmd_RenderQuadContainer_FillExecuteBuffer, &TVulkan::Cmd_RenderQuadContainer>(pCommand);
+		case TCmd::CMD_RENDER_QUAD_CONTAINER_EX:
+			return DispatchDraw<TCmd::SCommand_RenderQuadContainerEx, &TVulkan::Cmd_RenderQuadContainerEx_FillExecuteBuffer, &TVulkan::Cmd_RenderQuadContainerEx>(pCommand);
+		case TCmd::CMD_RENDER_QUAD_CONTAINER_SPRITE_MULTIPLE:
+			return DispatchDraw<TCmd::SCommand_RenderQuadContainerAsSpriteMultiple, &TVulkan::Cmd_RenderQuadContainerAsSpriteMultiple_FillExecuteBuffer, &TVulkan::Cmd_RenderQuadContainerAsSpriteMultiple>(pCommand);
+		case TCmd::CMD_RENDER_MEDIA_ISLAND_SDF:
+			return DispatchDraw<TCmd::SCommand_RenderMediaIslandSdf, &TVulkan::Cmd_RenderMediaIslandSdf_FillExecuteBuffer, &TVulkan::Cmd_RenderMediaIslandSdf>(pCommand);
+		case TCmd::CMD_RENDER_ROUNDED_RECT_SDF:
+			return DispatchDraw<TCmd::SCommand_RenderRoundedRectSdf, &TVulkan::Cmd_RenderRoundedRectSdf_FillExecuteBuffer, &TVulkan::Cmd_RenderRoundedRectSdf>(pCommand);
+		case TCmd::CMD_RENDER_PROCEDURAL_RING:
+			return DispatchProcedural<TCmd::SCommand_RenderProceduralRing>(pCommand);
+		case TCmd::CMD_RENDER_PROCEDURAL_ENTITY_BATCH:
+			return DispatchProcedural<TCmd::SCommand_RenderProceduralEntityBatch>(pCommand);
+		case TCmd::CMD_TRACY_GPU_MARKER:
+			return DispatchDraw<TCmd::SCommand_TracyGpuMarker, nullptr, &TVulkan::Cmd_TracyGpuMarker>(pCommand);
+		default:
+			const auto Start = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
+			return FinishMainCommand(pCommand, ExecuteImmediate(pCommand), Start);
+		}
+	}
+
 	[[nodiscard]] ERunCommandReturnTypes RunCommand(const CCommandBuffer::SCommand *pBaseCommand) override
 	{
 		// 图形故障后仍须执行 POST_SHUTDOWN：它会 join 渲染工作线程。
 		// 否则处理器析构时，仍可 join 的 std::thread 会触发 std::terminate。
 		const bool PostShutdown = pBaseCommand->m_Cmd == CCommandProcessorFragment_GLBase::CMD_POST_SHUTDOWN;
-		const bool ClosesFrame = PostShutdown || pBaseCommand->m_Cmd == CCommandProcessorFragment_GLBase::CMD_SHUTDOWN ||
-					 pBaseCommand->m_Cmd == CCommandBuffer::CMD_WINDOW_DESTROY_NTF;
 		if(m_HasError && !PostShutdown)
 		{
 			// ignore all further commands
 			return ERunCommandReturnTypes::RUN_COMMAND_COMMAND_ERROR;
 		}
 
-		if(!ClosesFrame && m_VulkanInitializationComplete && !m_RenderingPaused && !m_FramePrepared)
+		if(m_VulkanInitializationComplete && !m_RenderingPaused && !m_FramePrepared && CCommandBuffer::RequiresFrame(*pBaseCommand))
 		{
 			// StartCommands 已经把本命令缓冲的统计计入当前帧；
 			// PrepareFrame 会重置帧画像，这里在成功准备后补回，避免丢计数。
@@ -8758,79 +8058,10 @@ public:
 			}
 		}
 
-		if(IsInCommandRange<decltype(pBaseCommand->m_Cmd)>(pBaseCommand->m_Cmd, CCommandBuffer::CMD_FIRST, CCommandBuffer::CMD_COUNT))
-		{
-			auto &CallbackObj = m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::ECommandBufferCMD(pBaseCommand->m_Cmd))];
-			SRenderCommandExecuteBuffer Buffer;
-			Buffer.m_Command = (CCommandBuffer::ECommandBufferCMD)pBaseCommand->m_Cmd;
-			Buffer.m_pRawCommand = pBaseCommand;
-			Buffer.m_ThreadIndex = 0;
-
-			if(m_CurCommandInPipe + 1 == m_CommandsInPipe)
-			{
-				m_RenderScheduler.UseMainThread();
-			}
-
-			size_t ThreadToStart = 0;
-			if(CallbackObj.m_IsRenderCommand)
-			{
-				m_FrameProfileStats.m_RenderCommands++;
-				const size_t PreviousThreadIndex = m_RenderScheduler.CurrentThreadIndex();
-				Buffer.m_ThreadIndex = m_RenderScheduler.ThreadIndex(m_ForceSingleThreadedRender);
-				if(Buffer.m_ThreadIndex > PreviousThreadIndex && PreviousThreadIndex > 0)
-					ThreadToStart = PreviousThreadIndex;
-				if(m_FrameProfilingActive)
-				{
-					const auto PrepareStartTime = time_get_nanoseconds();
-					CallbackObj.m_FillExecuteBuffer(Buffer, pBaseCommand);
-					m_FrameProfileStats.m_CPUCommandPrepareTime += time_get_nanoseconds() - PrepareStartTime;
-				}
-				else
-					CallbackObj.m_FillExecuteBuffer(Buffer, pBaseCommand);
-				m_FrameProfileStats.m_CommandPrepares++;
-				m_RenderScheduler.RecordDrawCalls(Buffer.m_EstimatedRenderCallCount);
-			}
-			bool Ret = true;
-			if(!CallbackObj.m_IsRenderCommand || (Buffer.m_ThreadIndex == 0 && !m_RenderingPaused))
-			{
-				Ret = CallbackObj.m_CMDIsHandled;
-				const auto RecordStartTime = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
-				if(!CallbackObj.m_CommandCB(pBaseCommand, Buffer))
-				{
-					if(!m_HasError)
-					{
-						char aError[128];
-						str_format(aError, sizeof(aError), "Vulkan command %d failed without API details (recording thread %u).", (int)pBaseCommand->m_Cmd, Buffer.m_ThreadIndex);
-						SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, aError);
-					}
-					if(m_FrameProfilingActive)
-						m_FrameProfileStats.m_CPUMainCommandRecordTime += time_get_nanoseconds() - RecordStartTime;
-					m_FrameProfileStats.m_MainCommandRecords++;
-					// an error occurred, stop this command and ignore all further commands
-					return ERunCommandReturnTypes::RUN_COMMAND_COMMAND_ERROR;
-				}
-				if(m_FrameProfilingActive)
-					m_FrameProfileStats.m_CPUMainCommandRecordTime += time_get_nanoseconds() - RecordStartTime;
-				m_FrameProfileStats.m_MainCommandRecords++;
-			}
-			else if(!m_RenderingPaused)
-			{
-				if(ThreadToStart > 0)
-				{
-					StartRenderThread(ThreadToStart - 1);
-				}
-				m_vvThreadCommandLists[Buffer.m_ThreadIndex - 1].push_back(Buffer);
-			}
-
-			++m_CurCommandInPipe;
-			return Ret ? ERunCommandReturnTypes::RUN_COMMAND_COMMAND_HANDLED : ERunCommandReturnTypes::RUN_COMMAND_COMMAND_UNHANDLED;
-		}
-
-		if(m_CurCommandInPipe + 1 == m_CommandsInPipe)
-		{
+		if(++m_CurCommandInPipe == m_CommandsInPipe)
 			m_RenderScheduler.UseMainThread();
-		}
-		++m_CurCommandInPipe;
+		if(IsInCommandRange<decltype(pBaseCommand->m_Cmd)>(pBaseCommand->m_Cmd, CCommandBuffer::CMD_FIRST, CCommandBuffer::CMD_COUNT))
+			return DispatchGraphicsCommand(pBaseCommand);
 
 		switch(pBaseCommand->m_Cmd)
 		{
@@ -8908,6 +8139,7 @@ public:
 		pCommand->m_pCapabilities->m_TrianglesAsQuads = true;
 
 		m_GlobalTextureLodBIAS = g_Config.m_GfxGLTextureLODBIAS;
+		m_pRenderTargetWrites = pCommand->m_pRenderTargetWrites;
 		m_pTextureMemoryUsage = pCommand->m_pTextureMemoryUsage;
 		m_pBufferMemoryUsage = pCommand->m_pBufferMemoryUsage;
 		m_pStreamMemoryUsage = pCommand->m_pStreamMemoryUsage;
@@ -8927,6 +8159,14 @@ public:
 			return false;
 
 		m_pStorage = pCommand->m_pStorage;
+		if(m_pStorage && m_VKDevice != VK_NULL_HANDLE)
+		{
+			VkPhysicalDeviceProperties Properties;
+			vkGetPhysicalDeviceProperties(m_VKGPU, &Properties);
+			const auto Result = m_PipelineCache.Open(*m_pStorage, m_VKDevice, Properties, vkCreatePipelineCache);
+			if(Result == VK_ERROR_DEVICE_LOST)
+				return CheckVulkanResult(Result, GFX_ERROR_TYPE_INIT, "Device lost during pipeline cache creation.");
+		}
 		if(InitVulkan<true>() != 0)
 			return false;
 		m_DeviceMemoryBudgetLastUpdateNs = 0;
@@ -8941,25 +8181,22 @@ public:
 		pCommand->m_pCapabilities->m_MediaIslandSdf.store(m_QmMediaIslandSdfPipelineValid, std::memory_order_release);
 		pCommand->m_pCapabilities->m_RoundedRectSdf.store(m_QmRoundedRectSdfPipelineValid, std::memory_order_release);
 		SyncProceduralRingCapability();
+		pCommand->m_pCapabilities->m_SpriteTextureSlots = m_SpriteTextureSlots;
+		pCommand->m_pCapabilities->m_SolidStream = m_SolidStream;
+		pCommand->m_pCapabilities->m_MaskTextures = m_MaskTextures;
+		pCommand->m_pCapabilities->m_MaterialGridVectors = m_MaterialGridEnabled ? MATERIAL_GRID_VECTORS : 0;
+		pCommand->m_pCapabilities->m_MaterialTextureSlots = m_MaterialGridEnabled ? m_SpriteTextureSlots : 1;
+		pCommand->m_pCapabilities->m_ColoredSprites = true;
+		pCommand->m_pCapabilities->m_TextOutlines = m_TextOutlinesEnabled;
+		pCommand->m_pCapabilities->m_TextStream = true;
+		pCommand->m_pCapabilities->m_TextGridVectors = m_TextGridEnabled ? STextGridView::MAX_VECTORS : 0;
 		pCommand->m_pCapabilities->m_RenderTargets = SupportsRenderTargetReadback();
+		pCommand->m_pCapabilities->m_ReadbackCompletionSignal = SupportsRenderTargetReadback();
 		pCommand->m_pCapabilities->m_RenderTargetDepth = SupportsRenderTargetDepth();
 		pCommand->m_pCapabilities->m_Render3D.store(m_Render3DPipelinesValid && SupportsRenderTargetDepth(), std::memory_order_release);
 		pCommand->m_pCapabilities->m_RenderTargetGaussianBlur = SupportsRenderTargetGaussianBlur();
 		pCommand->m_pCapabilities->m_BackbufferCapture = SupportsBackbufferCapture();
 		pCommand->m_pCapabilities->m_pRenderTargetSupportReason = RenderTargetReadbackSupportReason();
-
-		std::array<uint32_t, (size_t)CCommandBuffer::MAX_VERTICES / 4 * 6> aIndices;
-		int Primq = 0;
-		for(int i = 0; i < CCommandBuffer::MAX_VERTICES / 4 * 6; i += 6)
-		{
-			aIndices[i] = Primq;
-			aIndices[i + 1] = Primq + 1;
-			aIndices[i + 2] = Primq + 2;
-			aIndices[i + 3] = Primq;
-			aIndices[i + 4] = Primq + 2;
-			aIndices[i + 5] = Primq + 3;
-			Primq += 4;
-		}
 
 		if(!PrepareFrame() || m_HasError)
 			return false;
@@ -8969,15 +8206,19 @@ public:
 			return false;
 		}
 
-		if(!CreateIndexBuffer(aIndices.data(), sizeof(uint32_t) * aIndices.size(), m_IndexBuffer, m_IndexBufferMemory))
+		// 直接在已对齐的暂存块里构造材质表和普通索引，沿用上传范围刷新及帧栅栏回收。
+		const auto Populate = [](void *pDestination) {
+			static_assert(std::is_trivially_destructible_v<SInitialIndices>);
+			auto *pIndices = ::new(pDestination) SInitialIndices;
+			return FillGraphicsQuadIndices(pIndices->m_aQuads);
+		};
+		if(!CreateIndexBuffer(sizeof(SInitialIndices), m_IndexBuffer, m_IndexBufferMemory, Populate))
 			return false;
-		if(!CreateIndexBuffer(aIndices.data(), sizeof(uint32_t) * aIndices.size(), m_RenderIndexBuffer, m_RenderIndexBufferMemory))
-			return false;
-		m_CurRenderIndexPrimitiveCount = CCommandBuffer::MAX_VERTICES / 4;
+		m_RenderIndexCount = CCommandBuffer::MAX_VERTICES / 4 * 6;
 
 		m_CanAssert = true;
-		// 多线程录制时辅助命令缓冲要在同一批内统一排序，保留整帧提交。
-		pCommand->m_pCapabilities->m_SplitFrame = m_ThreadCount == 1;
+		// 世界段和界面段在同一帧内按编号顺序执行。段尾只封存录制，不提交额外的在途帧。
+		pCommand->m_pCapabilities->m_SplitFrame = true;
 		*pCommand->m_pInitError = 0;
 
 		return true;
@@ -8998,6 +8239,13 @@ public:
 			return false;
 		}
 
+		// 只在正常退出时落盘。交换链重建和帧内提交均不触发驱动导出与磁盘写入。
+		if(!m_HasError && m_VulkanInitializationComplete && m_pStorage && m_PipelineCache.Handle())
+		{
+			VkPhysicalDeviceProperties Properties;
+			vkGetPhysicalDeviceProperties(m_VKGPU, &Properties);
+			m_PipelineCache.Save(*m_pStorage, m_VKDevice, Properties, vkGetPipelineCacheData);
+		}
 		CleanupVulkanResources();
 		return true;
 	}
@@ -9005,7 +8253,7 @@ public:
 	void DeferTextureDestruction(size_t Slot)
 	{
 		auto &Texture = m_vTextures[Slot];
-		m_vvFrameDelayedTextureCleanup[m_CurImageIndex].push_back(Texture);
+		CurrentFrame().m_vDelayedTextures.push_back(Texture);
 		Texture = {};
 	}
 
@@ -9024,15 +8272,16 @@ public:
 		auto Release = TakeGraphicsUploadRelease(pCommand->m_Release);
 		auto pData = TakeGraphicsUpload(pCommand->m_pData);
 
-		return CreateTextureCMD(Slot, Width, Height, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, Flags, pData);
+		const VkFormat Format = Flags & TextureFlag::ALPHA_MASK ? VK_FORMAT_R8_UNORM :
+					Flags & TextureFlag::GRAY_ALPHA_MASK ? VK_FORMAT_R8G8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
+		return CreateTextureCMD(Slot, Width, Height, Format, Flags, pData);
 	}
 
 	[[nodiscard]] bool Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand)
 	{
-		size_t IndexTex = pCommand->m_Slot;
-		auto pData = TakeGraphicsUpload(pCommand->m_pData);
-
-		return UpdateTexture(IndexTex, VK_FORMAT_R8G8B8A8_UNORM, pData, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height);
+		return pCommand->ConsumePixels([&](const uint8_t *pPixels) {
+			return UpdateTexture(pCommand->m_Slot, VK_FORMAT_R8G8B8A8_UNORM, pPixels, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height);
+		});
 	}
 
 	[[nodiscard]] bool Cmd_RenderTarget_Create(const CCommandBuffer::SCommand_RenderTarget_Create *pCommand);
@@ -9046,7 +8295,9 @@ public:
 
 	[[nodiscard]] bool Cmd_RenderTarget_Readback(const CCommandBuffer::SCommand_RenderTarget_Readback *pCommand);
 
-	[[nodiscard]] bool Cmd_RenderTarget_Draw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand);
+	[[nodiscard]] ERunCommandReturnTypes DispatchTargetDraw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand);
+	void Cmd_RenderTarget_Draw_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand);
+	[[nodiscard]] bool Cmd_RenderTarget_Draw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_RenderTarget_CaptureBackbuffer(const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *pCommand);
 
@@ -9062,14 +8313,14 @@ public:
 		auto pTmpData = TakeGraphicsUpload(pCommand->m_pTextData);
 		auto pTmpData2 = TakeGraphicsUpload(pCommand->m_pTextOutlineData);
 
-		if(!CreateTextureCMD(Slot, Width, Height, VK_FORMAT_R8_UNORM, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData))
+		if(!CreateTextureCMD(Slot, Width, Height, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData))
 		{
 			DeferTextureDestruction(Slot);
 			return false;
 		}
 
 		// 上传命令可能已经引用图像，创建失败也要等当前帧结束再释放纹理及其描述符。
-		if(!CreateTextureCMD(SlotOutline, Width, Height, VK_FORMAT_R8_UNORM, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData2) ||
+		if(!CreateTextureCMD(SlotOutline, Width, Height, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData2) ||
 			!CreateTextDescriptorSet(m_vTextures[Slot], m_vTextures[SlotOutline]) ||
 			!CreateTextDescriptorSet(m_vTextures[SlotOutline], m_vTextures[SlotOutline]))
 		{
@@ -9089,38 +8340,49 @@ public:
 
 	[[nodiscard]] bool Cmd_TextTexture_Update(const CCommandBuffer::SCommand_TextTexture_Update *pCommand)
 	{
-		size_t IndexTex = pCommand->m_Slot;
+		const size_t Slot = pCommand->m_Slot;
 		auto pData = TakeGraphicsUpload(pCommand->m_pData);
+		if(!pData || Slot >= m_vTextures.size() || pCommand->m_Count == 0 || pCommand->m_Count > CTextTextureUpload::MAX_REGIONS)
+			return false;
+		auto &Texture = m_vTextures[Slot];
+		const auto Upload = pCommand->View(pData.get());
+		if(Texture.m_RescaleCount || Texture.m_MipMapCount != 1 || Upload.m_Regions.size() == 1)
+		{
+			return Upload.Visit([&](const auto &Region, const uint8_t *pPixels) {
+				return UpdateTexture(Slot, VK_FORMAT_R8_UNORM, pPixels, Region.m_X, Region.m_Y, Region.m_Width, Region.m_Height);
+			});
+		}
 
-		return UpdateTexture(IndexTex, VK_FORMAT_R8_UNORM, pData, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height);
+		// 分散的字形共用一块暂存内存，整张图集只需进入和离开一次传输状态。
+		SStagingSlice Staging;
+		if(!StageUpload(Staging, Upload.m_pPixels, Upload.m_Bytes, true))
+			return false;
+		VkBufferImageCopy aCopies[CTextTextureUpload::MAX_REGIONS];
+		uint32_t Count = 0;
+		VkDeviceSize Offset = Staging.m_Offset;
+		for(const auto &Region : Upload.m_Regions)
+		{
+			aCopies[Count++] = vulkan_memory::ImageRegion(Offset, Region.m_X, Region.m_Y, static_cast<uint32_t>(Region.m_Width), static_cast<uint32_t>(Region.m_Height), 1);
+			Offset += Region.AlignedSize();
+		}
+		return QueueImageUpload({Texture.m_Img, Texture.m_Width, Texture.m_Height, 1, 1}, false, Staging.m_Buffer, {aCopies, Count});
 	}
 
 	void Cmd_Clear_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_Clear *pCommand)
 	{
-		if(!pCommand->m_ForceClear)
-		{
-			bool ColorChanged = m_aClearColor[0] != pCommand->m_Color.r || m_aClearColor[1] != pCommand->m_Color.g ||
-					    m_aClearColor[2] != pCommand->m_Color.b || m_aClearColor[3] != pCommand->m_Color.a;
-			m_aClearColor[0] = pCommand->m_Color.r;
-			m_aClearColor[1] = pCommand->m_Color.g;
-			m_aClearColor[2] = pCommand->m_Color.b;
-			m_aClearColor[3] = pCommand->m_Color.a;
-			if(ColorChanged)
-				ExecBuffer.m_ClearColorInRenderThread = true;
-		}
-		else
-		{
-			ExecBuffer.m_ClearColorInRenderThread = true;
-		}
+		// 在分派时确定本次清屏范围，录制线程不访问后续视图的可变状态。
+		const auto &Color = pCommand->m_Color;
+		ExecBuffer.m_Scissor = m_TargetPass.ClearArea(m_VKSwapImgAndViewportExtent.m_SwapImageViewport,
+			m_aClearColor, {Color.r, Color.g, Color.b, Color.a}, pCommand->m_ForceClear);
 		ExecBuffer.m_EstimatedRenderCallCount = 0;
 	}
 
-	[[nodiscard]] bool Cmd_Clear(const SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_Clear *pCommand)
+	[[nodiscard]] bool Cmd_Clear(const CCommandBuffer::SCommand_Clear *pCommand, const SRenderCommandExecuteBuffer &ExecBuffer)
 	{
-		if(ExecBuffer.m_ClearColorInRenderThread)
+		if(ExecBuffer.m_Scissor.extent.width && ExecBuffer.m_Scissor.extent.height)
 		{
 			std::array<VkClearAttachment, 1> aAttachments = {VkClearAttachment{VK_IMAGE_ASPECT_COLOR_BIT, 0, VkClearValue{VkClearColorValue{{pCommand->m_Color.r, pCommand->m_Color.g, pCommand->m_Color.b, pCommand->m_Color.a}}}}};
-			std::array<VkClearRect, 1> aClearRects = {VkClearRect{{{0, 0}, m_VKSwapImgAndViewportExtent.m_SwapImageViewport}, 0, 1}};
+			std::array<VkClearRect, 1> aClearRects = {VkClearRect{ExecBuffer.m_Scissor, 0, 1}};
 
 			VkCommandBuffer *pCommandBuffer;
 			if(!GetGraphicCommandBuffer(pCommandBuffer, ExecBuffer.m_ThreadIndex))
@@ -9138,7 +8400,7 @@ public:
 		if(IsTextured)
 		{
 			size_t AddressModeIndex = GetAddressModeIndex(pCommand->m_State);
-			ExecBuffer.m_aDescriptors[0] = m_vTextures[pCommand->m_State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex];
+			ExecBuffer.m_TextureDescriptor = m_vTextures[pCommand->m_State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor;
 		}
 
 		ExecBuffer.m_IndexBuffer = m_IndexBuffer;
@@ -9150,79 +8412,107 @@ public:
 
 	[[nodiscard]] bool Cmd_Render(const CCommandBuffer::SCommand_Render *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
+		if(pCommand->m_pSolid)
+			return RenderStandard(ExecBuffer, *pCommand, pCommand->m_pSolid);
+
 		// 次级缓冲尚未取出，且主缓冲还没开始绘制时，才能折叠本段的底色。
-		if(m_ThreadCount == 1 && m_SwapDrawCommandBuffer == VK_NULL_HANDLE && m_SwapRenderPassActive &&
-			!m_RenderTargetActive && !ExecBuffer.m_HasDynamicState && !HasMultiSampling() &&
+		if(m_ThreadCount == 1 && CurrentFrame().m_vLanes[0].Pending() == VK_NULL_HANDLE && m_SwapRenderPassActive &&
+			!m_TargetPass && !ExecBuffer.m_HasDynamicState && !HasMultiSampling() &&
 			m_SwapPassPlan.TryFoldBackgroundQuad(*pCommand, m_VKSurfFormat.format, m_SwapPassClearColor))
 			return true;
-		return RenderStandard<CCommandBuffer::SVertex, false>(ExecBuffer, pCommand->m_State, pCommand->m_PrimType, pCommand->m_pVertices, pCommand->m_PrimCount);
+		return RenderStandard(ExecBuffer, *pCommand, pCommand->m_pVertices);
 	}
 
 	void Cmd_RenderMediaIslandSdf_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand);
 
 	void Cmd_RenderRoundedRectSdf_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand);
 
-	void Cmd_RenderProceduralRing_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderProceduralRing *pCommand);
-	void Cmd_RenderProceduralEntityBatch_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand);
+	template<typename T>
+	void PrepareProcedural(SRenderCommandExecuteBuffer &ExecBuffer, const T *pCommand)
+	{
+		ExecBuffer.m_IndexBuffer = m_IndexBuffer;
+		ExecBuffer.m_EstimatedRenderCallCount = 1;
+		ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
+		if constexpr(std::is_same_v<T, CCommandBuffer::SCommand_RenderProceduralEntityBatch>)
+		{
+			if(!pCommand->m_CacheKey || !m_ProceduralEntityBatchPipelineValid || !pCommand->m_pInstances ||
+				!pCommand->m_Count || pCommand->m_Count > T::MAX_INSTANCES)
+				return;
+			// 固定由前端录制通道发布几何。绘制可迁移到任一工作线程，不需要复制多份相同视图。
+			auto &Stream = m_vFrameStreams[MAIN_THREAD_INDEX];
+			const size_t Bytes = pCommand->m_Count * sizeof(typename T::SInstance);
+			const auto *pPage = Stream.Reuse(pCommand->m_CacheKey, Bytes, ExecBuffer.m_BufferOff);
+			if(!pPage)
+			{
+				pPage = ReserveStream(MAIN_THREAD_INDEX, 0, Bytes, ExecBuffer.m_BufferOff);
+				if(!pPage)
+					return;
+				mem_copy(pPage->m_pMappedBufferData + ExecBuffer.m_BufferOff, pCommand->m_pInstances, Bytes);
+				Stream.Remember(pCommand->m_CacheKey, Bytes, ExecBuffer.m_BufferOff, [pPage](const SStreamAllocation &Page) { return &Page == pPage; });
+			}
+			ExecBuffer.m_Buffer = pPage->m_Buffer;
+		}
+	}
+
+	template<typename T>
+	[[nodiscard]] bool DrawProcedural(const T *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
+
+	template<typename T>
+	[[nodiscard]] ERunCommandReturnTypes DispatchProcedural(const CCommandBuffer::SCommand *pCommand)
+	{
+		using TVulkan = CCommandProcessorFragment_Vulkan;
+		return DispatchDraw<T, &TVulkan::PrepareProcedural<T>, &TVulkan::DrawProcedural<T>>(pCommand);
+	}
 
 	[[nodiscard]] bool Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
 	[[nodiscard]] bool Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
 
-	[[nodiscard]] bool Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
-	[[nodiscard]] bool Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand, SRenderCommandExecuteBuffer &ExecBuffer);
-
 	[[nodiscard]] bool Cmd_ReadPixel(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pCommand)
 	{
+		if(!pCommand->m_pSwapped || !pCommand->m_pColor)
+			return true;
+		*pCommand->m_pColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 		if(!*pCommand->m_pSwapped)
 		{
-			m_PresentedSnapshotRequested = true;
-			if(!NextFrame())
+			if(!NextFrame(pCommand))
 				return false;
-		}
-		*pCommand->m_pSwapped = true;
-
-		uint32_t Width;
-		uint32_t Height;
-		CImageInfo::EImageFormat Format;
-		if(GetPresentedImageDataImpl(Width, Height, Format, m_vReadPixelHelper, false, pCommand->m_Position))
-		{
-			*pCommand->m_pColor = ColorRGBA(m_vReadPixelHelper[0] / 255.0f, m_vReadPixelHelper[1] / 255.0f, m_vReadPixelHelper[2] / 255.0f, 1.0f);
-		}
-		else
-		{
-			*pCommand->m_pColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+			*pCommand->m_pSwapped = true;
+			return true;
 		}
 
+		// 同一帧已截图并呈现。直接读取该提交留下的映射，不能再次访问交换链。
+		if(m_RenderingPaused || !m_PresentedSlot)
+			return true;
+		if(!FinishWindowReadback(*m_PresentedSlot))
+			return false;
+		m_vFrames[*m_PresentedSlot].m_WindowTransfer.ReadColor(pCommand->m_Position, *pCommand->m_pColor);
 		return true;
 	}
 
 	[[nodiscard]] bool Cmd_Screenshot(const CCommandBuffer::SCommand_TrySwapAndScreenshot *pCommand)
 	{
+		if(!pCommand->m_pSwapped || !pCommand->m_pImage)
+			return true;
 		pCommand->m_pImage->Free();
-		if(!*pCommand->m_pSwapped)
-		{
-			m_PresentedSnapshotRequested = true;
-			if(!NextFrame())
-				return false;
-		}
+		// 暂停时本帧只提交上传，不能把录像仍可读取的上一帧副本作为新截图。
+		// 下一帧重试获取交换链图像的路径会在 NextFrame 内解除暂停。
+		const bool Paused = m_RenderingPaused;
+		if(!*pCommand->m_pSwapped && !NextFrame(nullptr, {}, true))
+			return false;
 		*pCommand->m_pSwapped = true;
+		if(Paused)
+			return true;
 
-		uint32_t Width = 0;
-		uint32_t Height = 0;
-		CImageInfo::EImageFormat Format = CImageInfo::FORMAT_UNDEFINED;
-		if(GetPresentedImageDataImpl(Width, Height, Format, m_vScreenshotHelper, false, {}) && Format == CImageInfo::FORMAT_RGBA)
-		{
-			screenshot_image::CaptureRgba(*pCommand->m_pImage, Width, Height, screenshot_image::ERowOrder::TOP_DOWN,
-				[&](uint8_t *pData, size_t DataBytes) {
-					if(m_vScreenshotHelper.size() < DataBytes)
-						return false;
-					mem_copy(pData, m_vScreenshotHelper.data(), DataBytes);
-					return true;
-				});
-		}
-
-		return true;
+		if(!m_PresentedSlot)
+			return true;
+		if(!FinishWindowReadback(*m_PresentedSlot))
+			return false;
+		const auto &Transfer = m_vFrames[*m_PresentedSlot].m_WindowTransfer;
+		const auto Viewport = Transfer.m_Copy.m_Viewport;
+		return CompleteGraphicsTargetReadback(*pCommand->m_pImage, Transfer.m_pMapped, Viewport.width, Viewport.height,
+			Transfer.m_Copy.RowBytes(), Transfer.m_Copy.m_Bytes,
+			Transfer.m_Bgra ? readback_image::EChannels::BGRA_OPAQUE : readback_image::EChannels::RGBA_OPAQUE, std::malloc);
 	}
 
 	void Cmd_RenderTex3D_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderTex3D *pCommand)
@@ -9230,7 +8520,7 @@ public:
 		bool IsTextured = GetIsTextured(pCommand->m_State);
 		if(IsTextured)
 		{
-			ExecBuffer.m_aDescriptors[0] = m_vTextures[pCommand->m_State.m_Texture].m_VKStandard3DTexturedDescrSet;
+			ExecBuffer.m_TextureDescriptor = m_vTextures[pCommand->m_State.m_Texture].m_VKStandard3DTexturedDescrSet.m_Descriptor;
 		}
 
 		ExecBuffer.m_IndexBuffer = m_IndexBuffer;
@@ -9242,12 +8532,7 @@ public:
 
 	[[nodiscard]] bool Cmd_RenderTex3D(const CCommandBuffer::SCommand_RenderTex3D *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
-		return RenderStandard<CCommandBuffer::SVertexTex3DStream, true>(ExecBuffer, pCommand->m_State, pCommand->m_PrimType, pCommand->m_pVertices, pCommand->m_PrimCount);
-	}
-
-	void Cmd_Update_Viewport_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_Update_Viewport *pCommand)
-	{
-		ExecBuffer.m_EstimatedRenderCallCount = 0;
+		return RenderStandard(ExecBuffer, *pCommand, pCommand->m_pVertices);
 	}
 
 	[[nodiscard]] bool Cmd_Update_Viewport(const CCommandBuffer::SCommand_Update_Viewport *pCommand)
@@ -9276,9 +8561,8 @@ public:
 			auto Viewport = m_VKSwapImgAndViewportExtent.GetPresentedImageViewport();
 			if(pCommand->m_X != 0 || pCommand->m_Y != 0 || (uint32_t)pCommand->m_Width != Viewport.width || (uint32_t)pCommand->m_Height != Viewport.height)
 			{
-				if(!m_ForceSingleThreadedRender)
-					FinishRenderThreads();
-				m_ForceSingleThreadedRender = true;
+				// 二维绘制在分派前已将视口和裁剪框写入各自的 ExecBuffer。
+				// 更新后续命令的映射无需等待正在录制的前缀。三维离屏绘制仍在主线程。
 				m_HasDynamicViewport = true;
 
 				// viewport 与 Vulkan 都以 drawable 左上角为原点。
@@ -9333,7 +8617,7 @@ public:
 	{
 		m_ProfileClientFrame = pCommand->m_ClientFrame;
 		m_pProbe = pCommand->m_pProbe;
-		const bool Result = NextFrame();
+		const bool Result = NextFrame(nullptr, pCommand->m_PixelSample, false, pCommand->m_LimitGpuQueue);
 		m_pProbe = nullptr;
 		if(Result)
 			UpdateDeviceMemoryBudget();
@@ -9354,26 +8638,13 @@ public:
 	[[nodiscard]] bool Cmd_UpdateBufferObject(const CCommandBuffer::SCommand_UpdateBufferObject *pCommand)
 	{
 		size_t BufferIndex = (size_t)pCommand->m_BufferIndex;
-		VkDeviceSize Offset = (VkDeviceSize)((intptr_t)pCommand->m_pOffset);
+		const VkDeviceSize Offset = pCommand->m_Offset;
 		void *pUploadData = pCommand->m_pUploadData;
 		auto pOwnedUpload = TakeGraphicsUpload(pCommand->m_pUploadData, pCommand->m_DeletePointer);
 		VkDeviceSize DataSize = (VkDeviceSize)pCommand->m_DataSize;
 
-		SMemoryBlock<STAGING_BUFFER_CACHE_ID> StagingBuffer;
-		if(!GetStagingBuffer(StagingBuffer, pUploadData, DataSize))
-			return false;
-		UploadAndFreeStagingMemBlock(StagingBuffer);
-
 		const auto &MemBlock = m_vBufferObjects[BufferIndex].m_BufferObject.m_Mem;
-		VkBuffer VertexBuffer = MemBlock.m_Buffer;
-		if(!MemoryBarrier(VertexBuffer, Offset + MemBlock.m_HeapData.m_OffsetToAlign, DataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, true))
-			return false;
-		if(!CopyBuffer(StagingBuffer.m_Buffer, VertexBuffer, StagingBuffer.m_HeapData.m_OffsetToAlign, Offset + MemBlock.m_HeapData.m_OffsetToAlign, DataSize))
-			return false;
-		if(!MemoryBarrier(VertexBuffer, Offset + MemBlock.m_HeapData.m_OffsetToAlign, DataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false))
-			return false;
-
-		return true;
+		return QueueBufferUpload(MemBlock.m_Buffer, Offset + MemBlock.m_HeapData.m_OffsetToAlign, pUploadData, DataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, true);
 	}
 
 	[[nodiscard]] bool Cmd_RecreateBufferObject(const CCommandBuffer::SCommand_RecreateBufferObject *pCommand)
@@ -9383,33 +8654,6 @@ public:
 		DeleteBufferObject((size_t)pCommand->m_BufferIndex);
 		bool IsOneFrameBuffer = (pCommand->m_Flags & IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT) != 0;
 		return CreateBufferObject((size_t)pCommand->m_BufferIndex, pUploadData, (VkDeviceSize)pCommand->m_DataSize, IsOneFrameBuffer);
-	}
-
-	[[nodiscard]] bool Cmd_CopyBufferObject(const CCommandBuffer::SCommand_CopyBufferObject *pCommand)
-	{
-		size_t ReadBufferIndex = (size_t)pCommand->m_ReadBufferIndex;
-		size_t WriteBufferIndex = (size_t)pCommand->m_WriteBufferIndex;
-		auto &ReadMemBlock = m_vBufferObjects[ReadBufferIndex].m_BufferObject.m_Mem;
-		auto &WriteMemBlock = m_vBufferObjects[WriteBufferIndex].m_BufferObject.m_Mem;
-		VkBuffer ReadBuffer = ReadMemBlock.m_Buffer;
-		VkBuffer WriteBuffer = WriteMemBlock.m_Buffer;
-
-		VkDeviceSize DataSize = (VkDeviceSize)pCommand->m_CopySize;
-		VkDeviceSize ReadOffset = (VkDeviceSize)pCommand->m_ReadOffset + ReadMemBlock.m_HeapData.m_OffsetToAlign;
-		VkDeviceSize WriteOffset = (VkDeviceSize)pCommand->m_WriteOffset + WriteMemBlock.m_HeapData.m_OffsetToAlign;
-
-		if(!MemoryBarrier(ReadBuffer, ReadOffset, DataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, true))
-			return false;
-		if(!MemoryBarrier(WriteBuffer, WriteOffset, DataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, true))
-			return false;
-		if(!CopyBuffer(ReadBuffer, WriteBuffer, ReadOffset, WriteOffset, DataSize))
-			return false;
-		if(!MemoryBarrier(WriteBuffer, WriteOffset, DataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false))
-			return false;
-		if(!MemoryBarrier(ReadBuffer, ReadOffset, DataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false))
-			return false;
-
-		return true;
 	}
 
 	[[nodiscard]] bool Cmd_DeleteBufferObject(const CCommandBuffer::SCommand_DeleteBufferObject *pCommand)
@@ -9454,55 +8698,21 @@ public:
 
 	[[nodiscard]] bool Cmd_IndicesRequiredNumNotify(const CCommandBuffer::SCommand_IndicesRequiredNumNotify *pCommand)
 	{
-		size_t IndicesCount = pCommand->m_RequiredIndicesNum;
-		if(m_CurRenderIndexPrimitiveCount < IndicesCount / 6)
+		const uint32_t Count = pCommand->m_RequiredIndicesNum;
+		if(Count <= m_RenderIndexCount)
+			return true;
+		if(!GraphicsQuadIndexRangeValid(Count))
 		{
-			m_vvFrameDelayedBufferCleanup[m_CurImageIndex].push_back({m_RenderIndexBuffer, m_RenderIndexBufferMemory});
-			m_RenderIndexBuffer = VK_NULL_HANDLE;
-			m_RenderIndexBufferMemory = {};
-			std::vector<uint32_t> vIndices(IndicesCount);
-			uint32_t Primq = 0;
-			for(size_t i = 0; i < IndicesCount; i += 6)
-			{
-				vIndices[i] = Primq;
-				vIndices[i + 1] = Primq + 1;
-				vIndices[i + 2] = Primq + 2;
-				vIndices[i + 3] = Primq;
-				vIndices[i + 4] = Primq + 2;
-				vIndices[i + 5] = Primq + 3;
-				Primq += 4;
-			}
-			if(!CreateIndexBuffer(vIndices.data(), vIndices.size() * sizeof(uint32_t), m_RenderIndexBuffer, m_RenderIndexBufferMemory))
-				return false;
-			m_CurRenderIndexPrimitiveCount = IndicesCount / 6;
+			SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalid Vulkan quad index count.");
+			return false;
 		}
-
+		const auto Populate = [Count](void *pDestination) {
+			return FillGraphicsQuadIndices({static_cast<uint32_t *>(pDestination), Count});
+		};
+		if(!CreateIndexBuffer(Count * sizeof(uint32_t), m_RenderIndexBuffer, m_RenderIndexBufferMemory, Populate))
+			return false;
+		m_RenderIndexCount = Count;
 		return true;
-	}
-
-	void Cmd_RenderTileLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderTileLayer *pCommand)
-	{
-		RenderTileLayer_FillExecuteBuffer(ExecBuffer, pCommand->m_IndicesDrawNum, pCommand->m_State, pCommand->m_BufferContainerIndex);
-	}
-
-	[[nodiscard]] bool Cmd_RenderTileLayer(const CCommandBuffer::SCommand_RenderTileLayer *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
-	{
-		vec2 Scale{};
-		vec2 Off{};
-		return RenderTileLayer(ExecBuffer, pCommand->m_State, false, pCommand->m_Color, Scale, Off, (size_t)pCommand->m_IndicesDrawNum, pCommand->m_pIndicesOffsets, pCommand->m_pDrawCount);
-	}
-
-	void Cmd_RenderBorderTile_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderBorderTile *pCommand)
-	{
-		RenderTileLayer_FillExecuteBuffer(ExecBuffer, 1, pCommand->m_State, pCommand->m_BufferContainerIndex);
-	}
-
-	[[nodiscard]] bool Cmd_RenderBorderTile(const CCommandBuffer::SCommand_RenderBorderTile *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
-	{
-		vec2 Scale = pCommand->m_Scale;
-		vec2 Off = pCommand->m_Offset;
-		unsigned int DrawNum = pCommand->m_DrawNum * 6;
-		return RenderTileLayer(ExecBuffer, pCommand->m_State, true, pCommand->m_Color, Scale, Off, 1, &pCommand->m_pIndicesOffset, &DrawNum);
 	}
 
 	void Cmd_RenderQuadLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderQuadLayer *pCommand)
@@ -9518,28 +8728,31 @@ public:
 		if(IsTextured)
 		{
 			size_t AddressModeIndex = GetAddressModeIndex(pCommand->m_State);
-			ExecBuffer.m_aDescriptors[0] = m_vTextures[pCommand->m_State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex];
+			ExecBuffer.m_TextureDescriptor = m_vTextures[pCommand->m_State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor;
 		}
 
-		ExecBuffer.m_IndexBuffer = m_RenderIndexBuffer;
+		ExecBuffer.m_IndexBuffer = RenderIndexBuffer();
 
-		ExecBuffer.m_EstimatedRenderCallCount = ExecBuffer.m_Command == CCommandBuffer::CMD_RENDER_QUAD_LAYER_GROUPED ? 1 : ((pCommand->m_QuadNum - 1) / gs_GraphicsMaxQuadsRenderCount) + 1;
+		ExecBuffer.m_EstimatedRenderCallCount = pCommand->m_Cmd == CCommandBuffer::CMD_RENDER_QUAD_LAYER_GROUPED ? 1 : ((pCommand->m_QuadNum - 1) / gs_GraphicsMaxQuadsRenderCount) + 1;
 
 		ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
 	}
 
-	[[nodiscard]] bool Cmd_RenderQuadLayer(const CCommandBuffer::SCommand_RenderQuadLayer *pCommand, SRenderCommandExecuteBuffer &ExecBuffer, bool Grouped)
+	[[nodiscard]] bool Cmd_RenderQuadLayer(const CCommandBuffer::SCommand_RenderQuadLayer *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
 		std::array<float, (size_t)4 * 2> m;
 		GetStateMatrix(pCommand->m_State, m);
 
-		bool CanBeGrouped = Grouped || pCommand->m_QuadNum == 1;
+		const bool CanBeGrouped = pCommand->m_Cmd == CCommandBuffer::CMD_RENDER_QUAD_LAYER_GROUPED || pCommand->m_QuadNum == 1;
 
 		bool IsTextured;
 		size_t BlendModeIndex;
 		size_t DynamicIndex;
 		size_t AddressModeIndex;
 		GetStateIndices(ExecBuffer, pCommand->m_State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
+		const auto Range = SQmVulkanQuadRange::Make(ExecBuffer.m_BufferOff, IsTextured, pCommand->m_QuadOffset, pCommand->m_QuadNum);
+		if(!Range || !pCommand->m_pQuadInfo)
+			return true;
 		auto &PipeLayout = GetPipeLayout(CanBeGrouped ? m_QuadGroupedPipeline : m_QuadPipeline, IsTextured, BlendModeIndex, DynamicIndex);
 		auto &PipeLine = GetPipeline(CanBeGrouped ? m_QuadGroupedPipeline : m_QuadPipeline, IsTextured, BlendModeIndex, DynamicIndex);
 
@@ -9548,16 +8761,14 @@ public:
 			return false;
 		auto &CommandBuffer = *pCommandBuffer;
 
-		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine, pCommand->m_State);
+		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		const int32_t VertexOffset = BindVertices(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, Range->m_Vertices);
 
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
-		if(IsTextured)
-		{
-			BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
-		}
+		if(IsTextured && CanBeGrouped)
+			BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, {ExecBuffer.m_TextureDescriptor});
 
 		uint32_t DrawCount = (uint32_t)pCommand->m_QuadNum;
 
@@ -9568,39 +8779,41 @@ public:
 
 			mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
 			PushConstantVertex.m_Dither = pCommand->m_DitherBand ? 1.0f : 0.0f;
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SUniformQuadGroupedGPos), &PushConstantVertex);
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, PushConstantVertex);
 
-			VkDeviceSize IndexOffset = (VkDeviceSize)((ptrdiff_t)(pCommand->m_QuadOffset) * 6);
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(DrawCount * 6), 1, IndexOffset, 0, 0);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(DrawCount * 6), 1, Range->m_FirstIndex, VertexOffset, 0);
 		}
 		else
 		{
 			SUniformQuadGPos PushConstantVertex{};
 			mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
-			PushConstantVertex.m_QuadOffset = pCommand->m_QuadOffset;
+			PushConstantVertex.m_QuadOffset = Range->m_FirstParameter;
 			PushConstantVertex.m_Dither = pCommand->m_DitherBand ? 1.0f : 0.0f;
 
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstantVertex), &PushConstantVertex);
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, PushConstantVertex);
 
 			size_t RenderOffset = 0;
 			while(DrawCount > 0)
 			{
 				uint32_t RealDrawCount = (DrawCount > gs_GraphicsMaxQuadsRenderCount ? gs_GraphicsMaxQuadsRenderCount : DrawCount);
-				VkDeviceSize IndexOffset = (VkDeviceSize)((ptrdiff_t)(pCommand->m_QuadOffset + RenderOffset) * 6);
+				const VkDeviceSize IndexOffset = Range->m_FirstIndex + static_cast<VkDeviceSize>(RenderOffset) * 6;
 
 				// create uniform buffer
-				SDeviceDescriptorSet UniDescrSet;
-				if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, true, UniDescrSet, RealDrawCount, (const float *)(pCommand->m_pQuadInfo + RenderOffset), RealDrawCount * sizeof(SQuadRenderInfo)))
+				SDescriptorBinding UniDescrSet;
+				if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, true, UniDescrSet, (const float *)(pCommand->m_pQuadInfo + RenderOffset), RealDrawCount * sizeof(SQuadRenderInfo)))
 					return false;
 
-				BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, IsTextured ? 1 : 0, UniDescrSet);
+				if(IsTextured)
+					BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, UniDescrSet);
+				else
+					BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, UniDescrSet);
 				if(RenderOffset > 0)
 				{
-					int32_t QuadOffset = pCommand->m_QuadOffset + RenderOffset;
-					vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, offsetof(SUniformQuadGPos, m_QuadOffset), sizeof(int32_t), &QuadOffset);
+					const int32_t QuadOffset = Range->m_FirstParameter + static_cast<int32_t>(RenderOffset);
+					PushDrawConstants<offsetof(SUniformQuadGPos, m_QuadOffset)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, QuadOffset);
 				}
 
-				DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(RealDrawCount * 6), 1, IndexOffset, 0, 0);
+				DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(RealDrawCount * 6), 1, IndexOffset, VertexOffset, 0);
 				RenderOffset += RealDrawCount;
 				DrawCount -= RealDrawCount;
 			}
@@ -9627,31 +8840,51 @@ public:
 			ExecBuffer.m_SkipRender = true;
 			return;
 		}
-		if(pCommand->m_BufferContainerIndex < 0 || (size_t)pCommand->m_BufferContainerIndex >= m_vBufferContainers.size())
+		const bool Grid = !pCommand->m_Grid.m_Words.empty();
+		if(Grid && (!m_TextGridEnabled || !pCommand->m_Grid.Valid(STextGridView::MAX_VECTORS) || !pCommand->MayDiscardTransparent()))
 		{
-			if(RecordProfile)
-				Stats.m_TextRenderInvalidContainer++;
 			ExecBuffer.m_SkipRender = true;
 			return;
 		}
 
-		const size_t BufferContainerIndex = (size_t)pCommand->m_BufferContainerIndex;
-		const int BufferObjectIndex = m_vBufferContainers[BufferContainerIndex].m_BufferObjectIndex;
-		if(BufferObjectIndex < 0 || (size_t)BufferObjectIndex >= m_vBufferObjects.size())
-		{
-			if(RecordProfile)
-				Stats.m_TextRenderInvalidBufferObject++;
-			ExecBuffer.m_SkipRender = true;
-			return;
-		}
-
-		const auto &BufferObject = m_vBufferObjects[BufferObjectIndex];
-		if(BufferObject.m_CurBuffer == VK_NULL_HANDLE || m_RenderIndexBuffer == VK_NULL_HANDLE)
+		ExecBuffer.m_IndexBuffer = Grid ? m_IndexBuffer : RenderIndexBuffer();
+		if(ExecBuffer.m_IndexBuffer == VK_NULL_HANDLE)
 		{
 			if(RecordProfile)
 				Stats.m_TextRenderMissingBuffer++;
 			ExecBuffer.m_SkipRender = true;
 			return;
+		}
+		if(!pCommand->Streamed())
+		{
+			if(pCommand->m_BufferContainerIndex < 0 || (size_t)pCommand->m_BufferContainerIndex >= m_vBufferContainers.size())
+			{
+				if(RecordProfile)
+					Stats.m_TextRenderInvalidContainer++;
+				ExecBuffer.m_SkipRender = true;
+				return;
+			}
+
+			const size_t BufferContainerIndex = (size_t)pCommand->m_BufferContainerIndex;
+			const int BufferObjectIndex = m_vBufferContainers[BufferContainerIndex].m_BufferObjectIndex;
+			if(BufferObjectIndex < 0 || (size_t)BufferObjectIndex >= m_vBufferObjects.size())
+			{
+				if(RecordProfile)
+					Stats.m_TextRenderInvalidBufferObject++;
+				ExecBuffer.m_SkipRender = true;
+				return;
+			}
+
+			const auto &BufferObject = m_vBufferObjects[BufferObjectIndex];
+			if(BufferObject.m_CurBuffer == VK_NULL_HANDLE)
+			{
+				if(RecordProfile)
+					Stats.m_TextRenderMissingBuffer++;
+				ExecBuffer.m_SkipRender = true;
+				return;
+			}
+			ExecBuffer.m_Buffer = BufferObject.m_CurBuffer;
+			ExecBuffer.m_BufferOff = BufferObject.m_CurBufferOffset;
 		}
 		if(pCommand->m_TextTextureIndex < 0 || (size_t)pCommand->m_TextTextureIndex >= m_vTextures.size())
 		{
@@ -9668,14 +8901,9 @@ public:
 			return;
 		}
 
-		ExecBuffer.m_Buffer = BufferObject.m_CurBuffer;
-		ExecBuffer.m_BufferOff = BufferObject.m_CurBufferOffset;
+		ExecBuffer.m_TextureDescriptor = m_vTextures[pCommand->m_TextTextureIndex].m_VKTextDescrSet.m_Descriptor;
 
-		ExecBuffer.m_aDescriptors[0] = m_vTextures[pCommand->m_TextTextureIndex].m_VKTextDescrSet;
-
-		ExecBuffer.m_IndexBuffer = m_RenderIndexBuffer;
-
-		ExecBuffer.m_EstimatedRenderCallCount = 1;
+		ExecBuffer.m_EstimatedRenderCallCount = pCommand->RenderCalls();
 
 		ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
 	}
@@ -9684,8 +8912,6 @@ public:
 	{
 		if(ExecBuffer.m_SkipRender)
 			return true;
-		std::array<float, (size_t)4 * 2> m;
-		GetStateMatrix(pCommand->m_State, m);
 
 		bool IsTextured;
 		size_t BlendModeIndex;
@@ -9693,35 +8919,98 @@ public:
 		size_t AddressModeIndex;
 		GetStateIndices(ExecBuffer, pCommand->m_State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
 		IsTextured = true; // text is always textured
-		auto &PipeLayout = GetPipeLayout(m_TextPipeline, IsTextured, BlendModeIndex, DynamicIndex);
-		auto &PipeLine = GetPipeline(m_TextPipeline, IsTextured, BlendModeIndex, DynamicIndex);
 
 		VkCommandBuffer *pCommandBuffer;
 		if(!GetGraphicCommandBuffer(pCommandBuffer, ExecBuffer.m_ThreadIndex))
 			return false;
 		auto &CommandBuffer = *pCommandBuffer;
 
-		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine, pCommand->m_State);
+		int32_t VertexOffset = 0;
+		const bool Grid = !pCommand->m_Grid.m_Words.empty();
+		if(pCommand->m_pFreeform)
+		{
+			const size_t Bytes = static_cast<size_t>(pCommand->m_DrawNum / 6) * sizeof(STextCharQuad);
+			VkBuffer Vertices;
+			size_t Offset;
+			if(!UploadVertexRun(ExecBuffer.m_ThreadIndex, *pCommand, Vertices, Offset, pCommand->m_pFreeform, Bytes))
+				return false;
+			VertexOffset = BindVertices<CCommandBuffer::SVertex>(ExecBuffer.m_ThreadIndex, CommandBuffer, Vertices, Offset);
+		}
+		else if(!pCommand->m_pGlyphs && !Grid)
+			VertexOffset = BindVertices<CCommandBuffer::SVertex>(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, ExecBuffer.m_BufferOff);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, Grid ? offsetof(SInitialIndices, m_Material) : 0,
+			Grid ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
-		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+		if(pCommand->m_OutlineCount || pCommand->HasOutlines())
+		{
+			if(!m_TextOutlinesEnabled || !pCommand->ValidOutlines())
+				return false;
+			using SText = CCommandBuffer::SCommand_RenderText;
+			static_assert(sizeof(SText::SOutline) == 32 && offsetof(SText::SOutline, m_Color) == 16);
+			static_assert(SText::MAX_OUTLINES == 64 && SText::MAX_OUTLINES * sizeof(SText::SOutline) <= UNIFORM_RANGE);
+			static_assert(SText::MAX_OUTLINES <= SText::GROUPED_OUTLINES);
+			SDescriptorBinding Uniform;
+			uint32_t First;
+			if(!UploadInstanceRun(ExecBuffer.m_ThreadIndex, *pCommand, Uniform, First))
+				return false;
+			auto &PipeLayout = GetPipeLayout(m_TextOutlinePipeline, IsTextured, BlendModeIndex, DynamicIndex);
+			BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, GetPipeline(m_TextOutlinePipeline, IsTextured, BlendModeIndex, DynamicIndex));
+			BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
+			const float TextureSize = static_cast<float>(pCommand->m_TextureSize);
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, TextureSize);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), pCommand->m_OutlineCount, 0, VertexOffset, pCommand->OutlineStart(First));
+			if(!pCommand->m_BodyAfterOutlines)
+				return true;
+		}
 
-		BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
-
+		// 字形顶点和索引已绑定。切换到正文管线时重新绑定相应布局的描述集和投影。
+		auto &Container = Grid ? m_TextGridPipeline : (pCommand->m_pGlyphs ? m_TextStreamPipeline : m_TextPipeline);
+		auto &PipeLayout = GetPipeLayout(Container, IsTextured, BlendModeIndex, DynamicIndex);
+		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, GetPipeline(Container, IsTextured, BlendModeIndex, DynamicIndex));
+		if(pCommand->m_pGlyphs || Grid)
+		{
+			using SText = CCommandBuffer::SCommand_RenderText;
+			static_assert(sizeof(SText::SGlyph) == 48 && SText::MAX_GLYPHS == 128 && SText::MAX_GLYPHS * sizeof(SText::SGlyph) <= UNIFORM_RANGE);
+			static_assert(STextGridView::MAX_VECTORS == 384 && STextGridView::MAX_VECTORS * 16 <= UNIFORM_RANGE);
+			SDescriptorBinding Uniform;
+			if(Grid)
+			{
+				const auto Words = pCommand->m_Grid.m_Words;
+				if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, Uniform, Words.data(), Words.size_bytes()))
+					return false;
+			}
+			else
+			{
+				uint32_t First;
+				if(!UploadInstanceRun(ExecBuffer.m_ThreadIndex, *pCommand, Uniform, First))
+					return false;
+				// 压缩字形由 gl_VertexIndex 选取，每字形对应四个顶点。
+				VertexOffset = static_cast<int32_t>(First * 4);
+			}
+			BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
+		}
+		else
+			BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, {ExecBuffer.m_TextureDescriptor});
+		std::array<float, (size_t)4 * 2> m;
+		GetStateMatrix(pCommand->m_State, m);
 		SUniformGTextPos PosTexSizeConstant;
 		mem_copy(PosTexSizeConstant.m_aPos, m.data(), m.size() * sizeof(float));
 		PosTexSizeConstant.m_TextureSize = pCommand->m_TextureSize;
 
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGTextPos), &PosTexSizeConstant);
+		PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, PosTexSizeConstant);
 
 		SUniformTextFragment FragmentConstants;
 
 		FragmentConstants.m_Constants.m_TextColor = pCommand->m_TextColor;
 		FragmentConstants.m_Constants.m_TextOutlineColor = pCommand->m_TextOutlineColor;
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformGTextPos) + sizeof(SUniformTextGFragmentOffset), sizeof(SUniformTextFragment), &FragmentConstants);
+		FragmentConstants.m_Constants.m_DiscardTransparent = pCommand->MayDiscardTransparent() ? 1u : 0u;
+		PushDrawConstants<sizeof(SUniformGTextPos) + sizeof(SUniformTextGFragmentOffset)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, FragmentConstants);
 
-		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, 0, 0);
+		if(Grid)
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, pCommand->m_Grid.IndexCount(), pCommand->m_Grid.Count(), SDeviceMaterialIndices::TextFirst(pCommand->m_Grid), 0, 0);
+		else
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, VertexOffset, 0);
 
 		return true;
 	}
@@ -9738,10 +9027,10 @@ public:
 		if(IsTextured)
 		{
 			size_t AddressModeIndex = GetAddressModeIndex(State);
-			ExecBuffer.m_aDescriptors[0] = m_vTextures[State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex];
+			ExecBuffer.m_TextureDescriptor = m_vTextures[State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor;
 		}
 
-		ExecBuffer.m_IndexBuffer = m_RenderIndexBuffer;
+		ExecBuffer.m_IndexBuffer = RenderIndexBuffer();
 
 		ExecBuffer.m_EstimatedRenderCallCount = DrawCalls;
 
@@ -9771,80 +9060,149 @@ public:
 			return false;
 		auto &CommandBuffer = *pCommandBuffer;
 
-		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine, pCommand->m_State);
+		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		const int32_t VertexOffset = BindVertices<CCommandBuffer::SVertex>(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, ExecBuffer.m_BufferOff);
 
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
 		if(IsTextured)
 		{
-			BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
+			BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, {ExecBuffer.m_TextureDescriptor});
 		}
 
-		PushGPosConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
+		PushGPosConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
 
-		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
+		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), VertexOffset, 0);
 
 		return true;
 	}
 
-	void Cmd_RenderQuadContainerEx_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderQuadContainerEx *pCommand)
+	void Cmd_RenderQuadContainerEx_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const TSpriteCommand *pCommand)
 	{
-		BufferContainer_FillExecuteBuffer(ExecBuffer, pCommand->m_State, (size_t)pCommand->m_BufferContainerIndex, 1);
+		const auto *pBatch = pCommand->m_pBatch;
+		if(!pBatch)
+		{
+			BufferContainer_FillExecuteBuffer(ExecBuffer, pCommand->m_State, (size_t)pCommand->m_BufferContainerIndex, 1);
+			return;
+		}
+
+		// 只在分派线程访问纹理表，录制线程使用本段已解析的句柄，避免纹理表扩容竞争。
+		ExecBuffer.m_IndexBuffer = pBatch->m_GridDivisions ? m_IndexBuffer : RenderIndexBuffer();
+		ExecBuffer.m_EstimatedRenderCallCount = 1;
+		ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
+		const size_t Mode = GetAddressModeIndex(pCommand->m_State);
+		if(!pBatch->m_NumTextures || pBatch->m_NumTextures > m_SpriteTextureSlots)
+			return;
+		auto *pSets = &m_MainSpriteSets;
+		if(ExecBuffer.m_ThreadIndex)
+		{
+			auto &vSets = m_vWorkerBatches[ExecBuffer.m_ThreadIndex - 1].m_vSpriteSets;
+			ExecBuffer.m_SpriteSetIndex = static_cast<uint32_t>(vSets.size());
+			pSets = &vSets.emplace_back();
+		}
+		for(unsigned i = 0; i < pBatch->m_NumTextures; ++i)
+			(*pSets)[1 + i] = m_vTextures[pBatch->m_aTextures[i]].m_aVKStandardTexturedDescrSets[Mode].m_Descriptor;
+		// 着色器静态引用的槽位都必须绑定有效描述符。
+		for(unsigned i = pBatch->m_NumTextures; i < m_SpriteTextureSlots; ++i)
+			(*pSets)[1 + i] = (*pSets)[1];
 	}
 
-	[[nodiscard]] bool Cmd_RenderQuadContainerEx(const CCommandBuffer::SCommand_RenderQuadContainerEx *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
+	[[nodiscard]] bool RenderSpriteLayers(const TSpriteCommand &Command, const SRenderCommandExecuteBuffer &ExecBuffer)
 	{
+		const auto &Batch = *Command.m_pBatch;
+		const size_t Thread = ExecBuffer.m_ThreadIndex;
+		static_assert(TSpriteCommand::MAX_LAYERS * 4 * sizeof(vec4) <= UNIFORM_RANGE && TSpriteCommand::SBatch::SLOT_BITS == 4);
+		static_assert(sizeof(vec4) == 16 && MATERIAL_GRID_VECTORS * sizeof(vec4) <= UNIFORM_RANGE);
+		constexpr unsigned MaxDivisions = IGraphics::SMaterialGrid::MAX_DIVISIONS;
+		static_assert(4 * MaxDivisions * MaxDivisions <= CCommandBuffer::MAX_VERTICES);
+		const unsigned N = Batch.m_GridDivisions;
+		if(!Batch.m_NumTextures || Batch.m_NumTextures > m_SpriteTextureSlots)
+			return true;
+		if(N && (!m_MaterialGridEnabled || !Batch.ValidGrid(MATERIAL_GRID_VECTORS)))
+			return true;
+		auto &Run = VertexRun(Thread);
+		const auto First = Run.m_Source.UploadSprites(Command, Run.m_pEnd, m_SpriteTextureSlots, [&](size_t Bytes) {
+			return ReserveUniformBuffer(Thread, false, Run.m_InstanceUniform, Bytes);
+		});
+		if(!First)
+			return false;
+		const auto &Uniform = Run.m_InstanceUniform;
+
+		bool Textured;
+		size_t Blend, Dynamic, Address;
+		GetStateIndices(ExecBuffer, Command.m_State, Textured, Blend, Dynamic, Address);
+		auto &Container = N ? m_MaterialGridPipeline : m_SpriteLayersPipeline;
+		auto &Layout = GetPipeLayout(Container, Textured, Blend, Dynamic);
+		auto &Pipeline = GetPipeline(Container, Textured, Blend, Dynamic);
+		VkCommandBuffer *pBuffer;
+		if(!GetGraphicCommandBuffer(pBuffer, Thread))
+			return false;
+		BindPipeline(Thread, *pBuffer, ExecBuffer, Pipeline);
+		BindIndexBuffer(Thread, *pBuffer, ExecBuffer.m_IndexBuffer, N ? offsetof(SInitialIndices, m_Material) : 0,
+			N ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
+		auto &Sets = Thread ? m_vWorkerBatches[Thread - 1].m_vSpriteSets[ExecBuffer.m_SpriteSetIndex] : m_MainSpriteSets;
+		Sets[0] = Uniform.m_Descriptor;
+		BindSetRange(Thread, *pBuffer, Layout, Sets.data(), m_SpriteTextureSlots + 1, 0, Uniform.m_Offset);
+		DrawIndexed(Thread, *pBuffer, N ? SMaterialIndices::Count(N) : 6, Batch.GridInstanceCount(), N ? SMaterialIndices::First(N) : 0, 0, *First);
+		return true;
+	}
+
+	[[nodiscard]] bool Cmd_RenderQuadContainerEx(const TSpriteCommand *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
+	{
+		if(pCommand->m_pBatch)
+			return RenderSpriteLayers(*pCommand, ExecBuffer);
 		std::array<float, (size_t)4 * 2> m;
 		GetStateMatrix(pCommand->m_State, m);
 
-		bool IsRotationless = !(pCommand->m_Rotation != 0);
+		const bool IsRotationless = pCommand->m_Rotation == 0.f;
 		bool IsTextured;
 		size_t BlendModeIndex;
 		size_t DynamicIndex;
 		size_t AddressModeIndex;
 		GetStateIndices(ExecBuffer, pCommand->m_State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
-		auto &PipeLayout = GetPipeLayout(IsRotationless ? m_PrimExRotationlessPipeline : m_PrimExPipeline, IsTextured, BlendModeIndex, DynamicIndex);
-		auto &PipeLine = GetPipeline(IsRotationless ? m_PrimExRotationlessPipeline : m_PrimExPipeline, IsTextured, BlendModeIndex, DynamicIndex);
+		const bool ShortLayout = IsRotationless && !(IsTextured && m_TexturedDynamicRotation);
+		auto &Pipeline = ShortLayout ? m_PrimExRotationlessPipeline : m_PrimExPipeline;
+		auto &PipeLayout = GetPipeLayout(Pipeline, IsTextured, BlendModeIndex, DynamicIndex);
+		auto &PipeLine = GetPipeline(Pipeline, IsTextured, BlendModeIndex, DynamicIndex);
 
 		VkCommandBuffer *pCommandBuffer;
 		if(!GetGraphicCommandBuffer(pCommandBuffer, ExecBuffer.m_ThreadIndex))
 			return false;
 		auto &CommandBuffer = *pCommandBuffer;
 
-		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine, pCommand->m_State);
+		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		const int32_t VertexOffset = BindVertices<CCommandBuffer::SVertex>(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, ExecBuffer.m_BufferOff);
 
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
 		if(IsTextured)
 		{
-			BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
+			BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, {ExecBuffer.m_TextureDescriptor});
 		}
 
 		SUniformPrimExGVertColor PushConstantColor;
 		SUniformPrimExGPos PushConstantVertex;
-		size_t VertexPushConstantSize = sizeof(PushConstantVertex);
+		uint32_t VertexPushConstantSize = sizeof(PushConstantVertex);
 
 		PushConstantColor = pCommand->m_VertexColor;
 		mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
 
-		if(!IsRotationless)
+		if(!ShortLayout)
 		{
 			PushConstantVertex.m_Rotation = pCommand->m_Rotation;
-			PushConstantVertex.m_Center = {pCommand->m_Center.x, pCommand->m_Center.y};
+			PushConstantVertex.m_Center = IsRotationless ? vec2(0.f, 0.f) : vec2(pCommand->m_Center.x, pCommand->m_Center.y);
 		}
 		else
 		{
 			VertexPushConstantSize = sizeof(SUniformPrimExGPosRotationless);
 		}
 
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, VertexPushConstantSize, &PushConstantVertex);
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformPrimExGPos) + sizeof(SUniformPrimExGVertColorAlign), sizeof(PushConstantColor), &PushConstantColor);
+		PushDrawBytes(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, VertexPushConstantSize, &PushConstantVertex);
+		PushDrawConstants<sizeof(SUniformPrimExGPos) + sizeof(SUniformPrimExGVertColorAlign)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, PushConstantColor);
 
-		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
+		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), VertexOffset, 0);
 
 		return true;
 	}
@@ -9859,33 +9217,61 @@ public:
 		std::array<float, (size_t)4 * 2> m;
 		GetStateMatrix(pCommand->m_State, m);
 
-		bool CanBePushed = pCommand->m_DrawCount <= 1;
+		const bool Colored = pCommand->m_pColoredSprites != nullptr;
+		const bool CanBePushed = pCommand->m_DrawCount <= (Colored ? MAX_PUSHED_COLORED_SPRITES : 1u);
 
 		bool IsTextured;
 		size_t BlendModeIndex;
 		size_t DynamicIndex;
 		size_t AddressModeIndex;
 		GetStateIndices(ExecBuffer, pCommand->m_State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
-		auto &PipeLayout = GetPipeLayout(CanBePushed ? m_SpriteMultiPushPipeline : m_SpriteMultiPipeline, IsTextured, BlendModeIndex, DynamicIndex);
-		auto &PipeLine = GetPipeline(CanBePushed ? m_SpriteMultiPushPipeline : m_SpriteMultiPipeline, IsTextured, BlendModeIndex, DynamicIndex);
+		auto &Container = Colored ?
+			(CanBePushed ? m_SpriteMultiColoredPushPipeline : m_SpriteMultiColoredPipeline) :
+			(CanBePushed ? m_SpriteMultiPushPipeline : m_SpriteMultiPipeline);
+		auto &PipeLayout = GetPipeLayout(Container, IsTextured, BlendModeIndex, DynamicIndex);
+		auto &PipeLine = GetPipeline(Container, IsTextured, BlendModeIndex, DynamicIndex);
 
 		VkCommandBuffer *pCommandBuffer;
 		if(!GetGraphicCommandBuffer(pCommandBuffer, ExecBuffer.m_ThreadIndex))
 			return false;
 		auto &CommandBuffer = *pCommandBuffer;
 
-		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine, pCommand->m_State);
+		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		const int32_t VertexOffset = BindVertices<CCommandBuffer::SVertex>(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, ExecBuffer.m_BufferOff);
 
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
-		BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
+		if(CanBePushed)
+			BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, {ExecBuffer.m_TextureDescriptor});
+
+		if(Colored)
+		{
+			// 两粒只推常量，避免为短批次占用整片统一缓冲；较长批次复用原有流式分配和描述符。
+			SUniformSpriteMultiGPos Position;
+			mem_copy(Position.m_aPos, m.data(), sizeof(Position.m_aPos));
+			Position.m_Center = pCommand->m_Center;
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, Position);
+			const uint32_t Size = pCommand->m_DrawCount * static_cast<uint32_t>(sizeof(SColoredSprite));
+			if(CanBePushed)
+			{
+				PushDrawBytes(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, sizeof(SUniformSpriteMultiPushGPosBase), Size, pCommand->m_pColoredSprites);
+			}
+			else
+			{
+				SDescriptorBinding Uniform;
+				if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, Uniform, pCommand->m_pColoredSprites, Size))
+					return false;
+				BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
+			}
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, pCommand->m_DrawNum, pCommand->m_DrawCount, GraphicsQuadFirstIndex(pCommand->m_pOffset), VertexOffset, 0);
+			return true;
+		}
 
 		if(CanBePushed)
 		{
 			SUniformSpriteMultiPushGVertColor PushConstantColor;
-			SUniformSpriteMultiPushGPos PushConstantVertex;
+			SUniformSpriteMultiPushGPos PushConstantVertex{};
 
 			PushConstantColor = pCommand->m_VertexColor;
 
@@ -9895,8 +9281,8 @@ public:
 			for(size_t i = 0; i < pCommand->m_DrawCount; ++i)
 				PushConstantVertex.m_aPSR[i] = vec4(pCommand->m_pRenderInfo[i].m_Pos.x, pCommand->m_pRenderInfo[i].m_Pos.y, pCommand->m_pRenderInfo[i].m_Scale, pCommand->m_pRenderInfo[i].m_Rotation);
 
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformSpriteMultiPushGPosBase) + sizeof(vec4) * pCommand->m_DrawCount, &PushConstantVertex);
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformSpriteMultiPushGPos), sizeof(PushConstantColor), &PushConstantColor);
+			PushDrawBytes(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, static_cast<uint32_t>(sizeof(SUniformSpriteMultiPushGPosBase) + sizeof(vec4) * pCommand->m_DrawCount), &PushConstantVertex);
+			PushDrawConstants<sizeof(SUniformSpriteMultiPushGPos)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, PushConstantColor);
 		}
 		else
 		{
@@ -9908,8 +9294,8 @@ public:
 			mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
 			PushConstantVertex.m_Center = pCommand->m_Center;
 
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(PushConstantVertex), &PushConstantVertex);
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformSpriteMultiGPos) + sizeof(SUniformSpriteMultiGVertColorAlign), sizeof(PushConstantColor), &PushConstantColor);
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, PushConstantVertex);
+			PushDrawConstants<sizeof(SUniformSpriteMultiGPos) + sizeof(SUniformSpriteMultiGVertColorAlign)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, PushConstantColor);
 		}
 
 		const int RSPCount = 512;
@@ -9923,14 +9309,14 @@ public:
 			if(!CanBePushed)
 			{
 				// create uniform buffer
-				SDeviceDescriptorSet UniDescrSet;
-				if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, UniDescrSet, UniformCount, (const float *)(pCommand->m_pRenderInfo + RenderOffset), UniformCount * sizeof(IGraphics::SRenderSpriteInfo)))
+				SDescriptorBinding UniDescrSet;
+				if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, UniDescrSet, (const float *)(pCommand->m_pRenderInfo + RenderOffset), UniformCount * sizeof(IGraphics::SRenderSpriteInfo)))
 					return false;
 
-				BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 1, UniDescrSet);
+				BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, UniDescrSet);
 			}
 
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), UniformCount, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), UniformCount, GraphicsQuadFirstIndex(pCommand->m_pOffset), VertexOffset, 0);
 
 			RenderOffset += RSPCount;
 			DrawCount -= RSPCount;
@@ -9949,7 +9335,8 @@ public:
 			// Surface 丢失可先于窗口最小化通知到达。恢复时旧交换链仍可能存在。
 			if(m_VKSwapChain != VK_NULL_HANDLE)
 			{
-				if(!CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_SWAP_FAILED, "Waiting for device idle before replacing the window surface failed."))
+				if(!CheckVulkanResult(DeviceWaitIdle(), GFX_ERROR_TYPE_SWAP_FAILED, "Waiting for device idle before replacing the window surface failed.") ||
+					!PublishIdleTargetReadbacks())
 					return false;
 				CleanupVulkanSwapChain(true);
 			}
@@ -9957,13 +9344,15 @@ public:
 			if(!CreateSurface(m_pWindow))
 				return false;
 #endif
-			m_RecreateSwapChain = true;
 			m_RetryAcquireNextFrame = false;
-			m_RenderingPaused = false;
 			if(!PureMemoryFrame())
 				return false;
-			if(!PrepareFrame())
+			// 恢复通知仍同步重建交换链及其能力。下一条绘制、截图或交换命令按需获取图像，
+			// 避免阻塞窗口事件，以及恢复后立即最小化时提交一张没有绘制的空帧。
+			m_RecreateSwapChain = false;
+			if(RecreateSwapChain() != 0)
 				return false;
+			ResumeRendering();
 		}
 
 		return true;
@@ -9977,8 +9366,9 @@ public:
 		{
 			if(m_FramePrepared && !WaitFrame())
 				return false;
-			m_RenderingPaused = true;
+			PauseRendering();
 			m_FramePrepared = false;
+			m_PresentedSlot.reset();
 			VkResult WaitIdleResult = DeviceWaitIdle();
 			if(WaitIdleResult != VK_SUCCESS)
 			{
@@ -9989,6 +9379,9 @@ public:
 					SetError(EGfxErrorType::GFX_ERROR_TYPE_SWAP_FAILED, "Waiting for device idle before destroying window surface failed.");
 				return false;
 			}
+			if(!PublishIdleTargetReadbacks())
+				return false;
+			ReclaimRenderTargetsAfterGraphicsIdle();
 			CleanupVulkanSwapChain(true);
 		}
 
@@ -10010,8 +9403,6 @@ public:
 
 		try
 		{
-			RegisterCommands();
-
 			m_ThreadCount = g_Config.m_GfxRenderThreadCount;
 			if(m_ThreadCount <= 1)
 				m_ThreadCount = 1;
@@ -10033,18 +9424,15 @@ public:
 			}
 
 			// start threads
-			dbg_assert(m_ThreadCount != 2, "Either use 1 main thread or at least 2 extra rendering threads.");
+			dbg_assert(m_ThreadCount != 2, "Expected one recording lane or at least three lanes.");
 			if(m_ThreadCount > 1)
 			{
-				m_vvThreadCommandLists.resize(m_ThreadCount - 1);
-				m_vThreadHelperHadCommands.resize(m_ThreadCount - 1, false);
-				for(auto &ThreadCommandList : m_vvThreadCommandLists)
-				{
-					ThreadCommandList.reserve(256);
-				}
+				m_vWorkerBatches.resize(m_ThreadCount - 1);
+				for(auto &Batch : m_vWorkerBatches)
+					Batch.m_vDraws.reserve(256);
 			}
 
-			if(m_ThreadCount == 1 || m_RenderWorkers.Start(m_ThreadCount - 1, [this](size_t Index) { RunThread(Index); }))
+			if(m_ThreadCount == 1 || m_RenderWorkers.Start(CQmVulkanRenderScheduler::BackgroundThreadCount(m_ThreadCount), [this](size_t Index) { RunThread(Index); }))
 			{
 				*pCommand->m_pInitError = 0;
 				return true;
@@ -10052,11 +9440,11 @@ public:
 		}
 		catch(...)
 		{
-			// 命令回调、队列或工作线程状态分配失败，统一交给初始化回退。
+			// 队列或工作线程状态分配失败，统一交给初始化回退。
 		}
 		m_RenderWorkers.Stop();
-		m_vvThreadCommandLists.clear();
-		m_vThreadHelperHadCommands.clear();
+		m_vWorkerBatches.clear();
+		m_UsedWorkerCount = 0;
 		m_ThreadCount = 1;
 		SetWarning(GFX_WARNING_TYPE_INIT_FAILED, "Failed to initialize Vulkan render workers.");
 		return false;
@@ -10066,8 +9454,8 @@ public:
 	{
 		m_RenderWorkers.Stop();
 		ApplyDeferredQmDeviceLoss();
-		m_vvThreadCommandLists.clear();
-		m_vThreadHelperHadCommands.clear();
+		m_vWorkerBatches.clear();
+		m_UsedWorkerCount = 0;
 
 		m_ThreadCount = 1;
 
@@ -10084,8 +9472,8 @@ public:
 		m_HasError.store(true, std::memory_order_release);
 		m_RenderWorkers.Stop();
 		ApplyDeferredQmDeviceLoss();
-		m_vvThreadCommandLists.clear();
-		m_vThreadHelperHadCommands.clear();
+		m_vWorkerBatches.clear();
+		m_UsedWorkerCount = 0;
 		m_ThreadCount = 1;
 		m_CommandsInPipe = 0;
 		m_RenderCallsInPipe = 0;
@@ -10094,14 +9482,27 @@ public:
 			m_CanAssert = false;
 	}
 
-	void StartCommands(size_t CommandCount, size_t EstimatedRenderCallCount) override
+	void StartCommands(const CCommandBuffer &Buffer) override
 	{
+		// 一帧也可能因上传或缓冲区写满而拆成多次常规提交，沿用首段的采样选择。
+		if(!m_FramePrepared)
+			m_FrameDiagnostics = Buffer.m_FrameDiagnostics;
+		// 工作线程只读本次命令区边界，各自保留上传游标。主线程不会改写已交接的段。
+		m_VertexSource.Begin(Buffer, true);
+		m_MainVertices.m_Source = m_VertexSource;
+		const size_t CommandCount = Buffer.m_CommandCount;
+		const size_t EstimatedRenderCallCount = Buffer.m_RenderCallCount;
 		m_CommandsInPipe = CommandCount;
 		m_RenderCallsInPipe = EstimatedRenderCallCount;
 		m_CurCommandInPipe = 0;
 		m_RenderScheduler.StartCommands(m_ThreadCount, EstimatedRenderCallCount);
 		m_FrameProfileStats.m_CommandCount += CommandCount;
 		m_FrameProfileStats.m_EstimatedRenderCallCount += EstimatedRenderCallCount;
+	}
+
+	void AbortReadbacks() noexcept override
+	{
+		m_TargetReadbacks.Cancel();
 	}
 
 	void EndCommands() override
@@ -10115,69 +9516,74 @@ public:
 	 * RENDER THREADS
 	 *****************/
 
+	void RecordWorkerSegment(size_t Index, const SVulkanWorkerCompletion *pCompletion) noexcept
+	{
+		const size_t Lane = Index + 1;
+		auto &Batch = m_vWorkerBatches[Index];
+		Batch.m_Vertices.m_Source = m_VertexSource;
+		Batch.m_Vertices.m_pEnd = Batch.m_vDraws.empty() ? nullptr : Batch.m_vDraws.back().m_pCommand->m_pNext;
+		const auto Record = [&](SQueuedDraw &NextCmd) {
+			const auto Start = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
+			const bool Success = NextCmd.m_pRecord(*this, NextCmd);
+			if(!Success && !m_HasError)
+			{
+				char aError[128];
+				str_format(aError, sizeof(aError), "Vulkan command %d failed without API details (recording lane %zu).", (int)NextCmd.m_pCommand->m_Cmd, Lane);
+				SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, aError);
+			}
+			auto &Stats = m_vThreadFrameProfileStats[Lane];
+			if(m_FrameProfilingActive)
+			{
+				if(pCompletion)
+					Stats.m_CPUThreadCommandRecordTime += time_get_nanoseconds() - Start;
+				else
+					Stats.m_CPUMainCommandRecordTime += time_get_nanoseconds() - Start;
+			}
+			if(pCompletion)
+				++Stats.m_ThreadCommandRecords;
+			else
+				++Stats.m_MainCommandRecords;
+			return Success;
+		};
+		const auto Finish = [&] {
+			const auto Buffer = CurrentFrame().m_vLanes[Lane].Pending();
+			if(Buffer == VK_NULL_HANDLE)
+				return true;
+			const VkResult Result = vkEndCommandBuffer(Buffer);
+			if(Result != VK_SUCCESS)
+			{
+				SetError(GFX_ERROR_TYPE_RENDER_RECORDING, "Thread draw command buffer cannot be ended anymore.", CheckVulkanCriticalError(Result));
+				return false;
+			}
+			ResetDrawCommandState(Lane);
+			return true;
+		};
+		const auto Abort = [&](bool Exception) noexcept {
+			if(Exception)
+				SetError(GFX_ERROR_TYPE_RENDER_RECORDING, "Unexpected exception while recording Vulkan worker commands.");
+			// 不提交未完成的次级缓冲，也不重放借用的绘制命令。
+			CurrentFrame().m_vLanes[Lane].Consume();
+			ResetDrawCommandState(Lane);
+		};
+		RunVulkanRecordingBatch(Batch.m_vDraws, m_HasError, Record, Finish, Abort, pCompletion);
+	}
+
 	void RunThread(size_t ThreadIndex)
 	{
 		s_ThreadIsRenderWorker = true;
-		auto *pThread = &m_RenderWorkers[ThreadIndex];
-		std::unique_lock<std::mutex> Lock(pThread->m_Mutex);
-
-		while(!pThread->m_Finished)
+		auto &Thread = m_RenderWorkers[ThreadIndex];
+		const SVulkanWorkerCompletion Completion{Thread.m_IsRendering, Thread.m_Cond};
+		std::unique_lock<std::mutex> Lock(Thread.m_Mutex);
+		while(!Thread.m_Finished)
 		{
-			pThread->m_Cond.wait(Lock, [pThread]() -> bool { return pThread->m_IsRendering || pThread->m_Finished; });
-
-			// set this to true, if you want to benchmark the render thread times
-			static constexpr bool s_BenchmarkRenderThreads = false;
-			std::chrono::nanoseconds ThreadRenderTime = 0ns;
-			if(IsVerbose() && s_BenchmarkRenderThreads)
+			Thread.m_Cond.wait(Lock, [&] { return Thread.m_IsRendering || Thread.m_Finished; });
+			if(Thread.m_Finished)
 			{
-				ThreadRenderTime = time_get_nanoseconds();
+				Thread.m_IsRendering = false;
+				Thread.m_Cond.notify_all();
+				break;
 			}
-
-			if(!pThread->m_Finished)
-			{
-				RunVulkanRecordingBatch(m_vvThreadCommandLists[ThreadIndex], m_HasError, pThread->m_IsRendering, pThread->m_Cond, [&](SRenderCommandExecuteBuffer &NextCmd) {
-						const auto RecordStartTime = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
-						const bool Success = m_aCommandCallbacks[CommandBufferCMDOff(NextCmd.m_Command)].m_CommandCB(NextCmd.m_pRawCommand, NextCmd);
-						if(!Success && !m_HasError)
-						{
-							char aError[128];
-							str_format(aError, sizeof(aError), "Vulkan command %d failed without API details (recording thread %zu).", (int)NextCmd.m_Command, ThreadIndex + 1);
-							SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, aError);
-						}
-						if(m_FrameProfilingActive)
-							m_vThreadFrameProfileStats[ThreadIndex + 1].m_CPUThreadCommandRecordTime += time_get_nanoseconds() - RecordStartTime;
-						m_vThreadFrameProfileStats[ThreadIndex + 1].m_ThreadCommandRecords++;
-						return Success; }, [&] {
-						if(m_vvUsedThreadDrawCommandBuffer[ThreadIndex + 1][m_CurImageIndex])
-						{
-							auto &GraphicThreadCommandBuffer = m_vvThreadDrawCommandBuffers[ThreadIndex + 1][m_CurImageIndex];
-							VkResult EndThreadCommandBufferResult = vkEndCommandBuffer(GraphicThreadCommandBuffer);
-							if(EndThreadCommandBufferResult != VK_SUCCESS)
-							{
-								const char *pCritErrorMsg = CheckVulkanCriticalError(EndThreadCommandBufferResult);
-								SetError(GFX_ERROR_TYPE_RENDER_RECORDING, "Thread draw command buffer cannot be ended anymore.", pCritErrorMsg);
-								return false;
-							}
-							ResetDrawCommandState(ThreadIndex + 1);
-						}
-						return true; }, [&](bool Exception) noexcept {
-						if(Exception)
-							SetError(GFX_ERROR_TYPE_RENDER_RECORDING, "Unexpected exception while recording Vulkan worker commands.");
-						// 不提交未完成的 secondary buffer，也不重放借用的绘制命令。
-						m_vvUsedThreadDrawCommandBuffer[ThreadIndex + 1][m_CurImageIndex] = false;
-						ResetDrawCommandState(ThreadIndex + 1); });
-			}
-
-			if(IsVerbose() && s_BenchmarkRenderThreads)
-			{
-				dbg_msg("vulkan", "render thread %" PRIzu " took %d ns to finish", ThreadIndex, (int)(time_get_nanoseconds() - ThreadRenderTime).count());
-			}
-
-			if(pThread->m_Finished)
-			{
-				pThread->m_IsRendering = false;
-				pThread->m_Cond.notify_all();
-			}
+			RecordWorkerSegment(ThreadIndex, &Completion);
 		}
 	}
 };

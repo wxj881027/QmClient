@@ -16,17 +16,19 @@
 #include <game/client/component.h>
 #include <game/client/components/qmclient/recent_tee_skins.h>
 #include <game/client/components/qmclient/settings_resource_preview.h>
-#include <game/client/components/qmclient/skin_catalog_parse.h>
+#include <game/client/components/qmclient/skin_catalog_job.h>
 #include <game/client/components/qmclient/skin_download_session.h>
 #include <game/client/components/qmclient/skin_load_budget.h>
 #include <game/client/components/qmclient/skin_name_index.h>
 #include <game/client/components/qmclient/skin_prepared_textures.h>
 #include <game/client/components/qmclient/skin_prepared_visuals.h>
+#include <game/client/components/qmclient/skin_queue_roster.h>
 #include <game/client/components/qmclient/skin_queue_rotation.h>
 #include <game/client/components/qmclient/skin_sort_policy.h>
 #include <game/client/components/qmclient/skin_source.h>
 #include <game/client/components/qmclient/skin_source_job.h>
 #include <game/client/components/qmclient/skin_source_registry.h>
+#include <game/client/components/qmclient/skin_usage_tracking.h>
 #include <game/client/components/settings_resource_jobs.h>
 #include <game/client/skin.h>
 
@@ -34,7 +36,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
-#include <deque>
+#include <functional>
 #include <limits>
 #include <list>
 #include <optional>
@@ -52,6 +54,7 @@ class CSkins : public CComponent
 private:
 	using CSkinLoadData = SQmSkinSourceData;
 	using CAbstractSkinLoadJob = CQmSkinSourceJob;
+	using TSkinListEntries = std::vector<SSettingsSkinListEntry>;
 
 public:
 	struct SSkinSpriteSpec
@@ -86,6 +89,7 @@ public:
 	class CSkinContainer
 	{
 		friend class CSkins;
+		friend class CQmSkinUploads<CSkinContainer>;
 
 	public:
 		enum class EType
@@ -141,12 +145,12 @@ public:
 			ERROR,
 		};
 
-		CSkinContainer(CSkinContainer &&Other) = default;
+		CSkinContainer(CSkinContainer &&Other) = delete;
 		CSkinContainer(CSkins *pSkins, const char *pName, EType Type, int StorageType);
 		~CSkinContainer();
 
 		bool operator<(const CSkinContainer &Other) const;
-		CSkinContainer &operator=(CSkinContainer &&Other) = default;
+		CSkinContainer &operator=(CSkinContainer &&Other) = delete;
 
 		const char *Name() const { return m_aName; }
 		EType Type() const { return m_Type; }
@@ -192,6 +196,18 @@ public:
 		static bool SettingsResourcePriorityCanUpgrade(ESettingsResourcePriority Priority, ESettingsResourcePriority CurrentPriority)
 		{
 			return static_cast<int>(Priority) > static_cast<int>(CurrentPriority);
+		}
+		struct SLoadRequest
+		{
+			EState m_State;
+			ESettingsResourcePriority m_Priority;
+		};
+
+		// 可见和预取需求在皮肤页统一排队。滚动产生的预取不允许已可见的请求降级。
+		static SLoadRequest ResolveLoadRequest(EState State, ESettingsResourcePriority Existing, ESettingsResourcePriority Requested, bool TeeSettingsActive)
+		{
+			const auto Priority = State == EState::BACKGROUND_REQUESTED && !SettingsResourcePriorityCanUpgrade(Requested, Existing) ? Existing : Requested;
+			return {TeeSettingsActive || Priority == ESettingsResourcePriority::BACKGROUND ? EState::BACKGROUND_REQUESTED : EState::PENDING, Priority};
 		}
 		static SUsageTrackingUpdate UsageTrackingUpdate(EState State, bool AlwaysLoaded, bool HasUsageEntry)
 		{
@@ -342,10 +358,9 @@ public:
 		std::unique_ptr<CSkin> m_pSkin = nullptr;
 		std::unique_ptr<CSkin> m_pPendingSkin;
 		std::shared_ptr<CAbstractSkinLoadJob> m_pLoadJob = nullptr;
+		CQmSkinUploads<CSkinContainer>::SEntry m_Upload;
+		void SetLoadJob(std::shared_ptr<CAbstractSkinLoadJob> pJob);
 		std::unique_ptr<CQmSkinDownloadSession> m_pDownloadSession;
-		CSkinLoadData m_SettingsPendingUploadData;
-		size_t m_SettingsPendingUploadSprite = 0;
-		std::chrono::nanoseconds m_SettingsPendingUploadStart{};
 		size_t m_SettingsSourceApproxBytes = 0;
 
 		/**
@@ -359,8 +374,8 @@ public:
 		/**
 		 * Iterator into @link CSkins::m_SkinsUsageList @endlink for this skin container.
 		 */
-		std::optional<std::list<std::string>::iterator> m_UsageEntryIterator;
-		std::optional<std::list<std::string>::iterator> m_BackgroundEntryIterator;
+		std::optional<std::list<CSkinContainer *>::iterator> m_UsageEntryIterator;
+		std::optional<std::list<CSkinContainer *>::iterator> m_BackgroundEntryIterator;
 
 		EState DetermineInitialState() const;
 		bool IsBackgroundTracked() const { return m_BackgroundEntryIterator.has_value() && !m_UsageEntryIterator.has_value(); }
@@ -461,7 +476,10 @@ public:
 		int UnfilteredCount() const { return m_UnfilteredCount; }
 		// 计划发布后 m_vSkins 就是全量计划长度；未物化槽位为空，UI 用计划元数据画骨架。
 		int ItemCount() const { return (int)m_vSkins.size(); }
-		int MaterializedCount() const { return m_MaterializedCount; }
+		int MaterializedCount() const { return static_cast<int>(m_vBoundRows.size()); }
+		const std::vector<int> &BoundRows() const { return m_vBoundRows; }
+		// 驻留行沿用计划顺序，供后台预热遍历。可见项另外按需绑定。
+		const std::vector<int> &ResidentRows() const { return m_vResidentRows; }
 		uint64_t Revision() const { return m_Revision; }
 		// 与 Revision 分开：原位填充只推进它，不触发收藏/最近集合的整表重建。
 		uint64_t MaterializedRevision() const { return m_MaterializedRevision; }
@@ -469,18 +487,34 @@ public:
 		bool FullIndexMerged() const { return m_FullIndexMerged; }
 		const SSettingsSkinListEntry *PlannedEntry(int Index) const
 		{
-			return Index >= 0 && (size_t)Index < m_vPlannedEntries.size() ? &m_vPlannedEntries[Index] : nullptr;
+			return Index >= 0 && m_pPlannedEntries && (size_t)Index < m_pPlannedEntries->size() ? &(*m_pPlannedEntries)[Index] : nullptr;
 		}
-		void ForceRefresh() { m_NeedsUpdate = true; }
+		void ForceRefresh()
+		{
+			m_NeedsUpdate = true;
+			InvalidateOrder();
+		}
 
 	private:
-		void ResetPlan(std::vector<SSettingsSkinListEntry> &&vPlannedEntries, int UnfilteredCount);
+		void InvalidateOrder()
+		{
+			m_pOrderedEntries.reset();
+			++m_SourceRevision;
+		}
+		void ResetPlan(std::shared_ptr<const TSkinListEntries> pPlannedEntries, int UnfilteredCount);
 		void ClearPlan();
 
 		std::vector<CSkinListEntry> m_vSkins;
-		std::vector<SSettingsSkinListEntry> m_vPlannedEntries;
+		// 空搜索直接展示已排序的目录。输入文字时仅保存匹配行，查询不会修改原有条目。
+		std::shared_ptr<const TSkinListEntries> m_pOrderedEntries;
+		std::shared_ptr<const TSkinListEntries> m_pPlannedEntries;
+		uint64_t m_SourceRevision = 0;
+		uint64_t m_QueuedSourceRevision = 0;
+		// 整表的顺序与数量由计划表示。只有当时已经存在的容器需要分批补绑，
+		// 其余行等首屏、滚动或按名取用时再创建。
+		std::vector<int> m_vResidentRows;
 		size_t m_MergeCursor = 0;
-		int m_MaterializedCount = 0;
+		std::vector<int> m_vBoundRows;
 		int m_UnfilteredCount = 0;
 		uint64_t m_Revision = 0;
 		uint64_t m_MaterializedRevision = 0;
@@ -603,9 +637,10 @@ public:
 
 	CSkins();
 
+	static bool PrepareSkinData(const char *pName, SQmSkinSourceData &Data, const IJob *pJob = nullptr);
 	static bool BuildSkinDataPlan(CImageInfo &Image, const SSkinSpriteSpec &Body, const SSkinSpriteSpec &BodyOutline, const SSkinSpriteSpec &Feet, const SSkinSpriteSpec &FeetOutline, SSkinDataPlan &Plan, void (*pfnResize)(CImageInfo &, int, int) = ResizeImage)
 	{
-		if(Image.m_Format != CImageInfo::FORMAT_RGBA)
+		if(Image.m_Format != CImageInfo::FORMAT_RGBA || !Image.m_pData || Body.m_GridX <= 0 || Body.m_GridY <= 0)
 		{
 			return false;
 		}
@@ -613,7 +648,7 @@ public:
 		{
 			return false;
 		}
-		if((size_t)Body.m_W * (Image.m_Width / Body.m_GridX) > Image.m_Width ||
+		if(!Image.m_pData || (size_t)Body.m_W * (Image.m_Width / Body.m_GridX) > Image.m_Width ||
 			(size_t)Body.m_H * (Image.m_Height / Body.m_GridY) > Image.m_Height)
 		{
 			return false;
@@ -698,6 +733,7 @@ public:
 	bool SkinListSourceDataReady();
 	// 计划已知后，任意可见下标都可以按计划名字物化并请求加载；未物化时返回 false。
 	bool MaterializeSkinListEntry(int Index);
+	const CSkinContainer *ExistingSkinListContainer(int Index) const;
 	void MaterializeSkinListRange(int FirstIndex, int EndIndex, bool RequestVisible = false);
 	void RequestSkinListLoad(int Index, ESettingsResourcePriority Priority);
 	uint64_t SettingsSourceUploadsCompleted() const { return m_SettingsSourceUploadsCompleted; }
@@ -751,42 +787,7 @@ public:
 	void RemoveFavorite(const char *pName);
 	bool IsFavorite(const char *pName) const;
 
-	class CSkinQueueEntry
-	{
-	public:
-		std::string m_SkinName;
-		bool m_UseCustomColor = false;
-		int m_ColorBody = 0;
-		int m_ColorFeet = 0;
-		bool m_HasSixup = false;
-		char m_aaSixupSkinPartNames[protocol7::NUM_SKINPARTS][protocol7::MAX_SKIN_LENGTH] = {};
-		int m_aSixupUseCustomColors[protocol7::NUM_SKINPARTS] = {};
-		int m_aSixupSkinPartColors[protocol7::NUM_SKINPARTS] = {};
-
-		bool operator==(const CSkinQueueEntry &Other) const
-		{
-			if(m_SkinName != Other.m_SkinName || m_UseCustomColor != Other.m_UseCustomColor || m_HasSixup != Other.m_HasSixup)
-				return false;
-			if(!m_UseCustomColor)
-				return !m_HasSixup || SixupEquals(Other);
-			return m_ColorBody == Other.m_ColorBody && m_ColorFeet == Other.m_ColorFeet && (!m_HasSixup || SixupEquals(Other));
-		}
-
-	private:
-		bool SixupEquals(const CSkinQueueEntry &Other) const
-		{
-			for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
-			{
-				if(str_comp(m_aaSixupSkinPartNames[Part], Other.m_aaSixupSkinPartNames[Part]) != 0 ||
-					m_aSixupUseCustomColors[Part] != Other.m_aSixupUseCustomColors[Part] ||
-					m_aSixupSkinPartColors[Part] != Other.m_aSixupSkinPartColors[Part])
-				{
-					return false;
-				}
-			}
-			return true;
-		}
-	};
+	using CSkinQueueEntry = CQmSkinQueueEntry;
 
 	class CSkinQueuePreset
 	{
@@ -970,30 +971,41 @@ private:
 	}
 	static bool MeasureSkinSprite(SSkinMetricPlan &Plan, const CImageInfo &Image, const SSkinSpriteSpec &Sprite, unsigned char AlphaThreshold = 0)
 	{
+		if(Sprite.m_GridX <= 0 || Sprite.m_GridY <= 0 || Sprite.m_X < 0 || Sprite.m_Y < 0 || Sprite.m_W <= 0 || Sprite.m_H <= 0 ||
+			Sprite.m_X > Sprite.m_GridX - Sprite.m_W || Sprite.m_Y > Sprite.m_GridY - Sprite.m_H ||
+			Image.m_Width > std::numeric_limits<int>::max() || Image.m_Height > std::numeric_limits<int>::max())
+			return false;
 		const int GridPixelsWidth = Image.m_Width / Sprite.m_GridX;
 		const int GridPixelsHeight = Image.m_Height / Sprite.m_GridY;
 		const int CheckWidth = Sprite.m_W * GridPixelsWidth;
 		const int CheckHeight = Sprite.m_H * GridPixelsHeight;
 		const int ImgX = Sprite.m_X * GridPixelsWidth;
 		const int ImgY = Sprite.m_Y * GridPixelsHeight;
-		const size_t Pitch = Image.m_Width * Image.PixelSize();
+		constexpr size_t PIXEL_SIZE = 4; // 调用者已验证 RGBA。
+		const size_t Pitch = Image.m_Width * PIXEL_SIZE;
 		int MaxY = -1;
-		int MinY = CheckHeight + 1;
+		int MinY = CheckHeight;
 		int MaxX = -1;
-		int MinX = CheckWidth + 1;
+		int MinX = CheckWidth;
 
+		// 包围盒只取每行首尾超过阈值的像素，内部孔洞和非连续轮廓不影响结果。
 		for(int y = 0; y < CheckHeight; y++)
 		{
-			for(int x = 0; x < CheckWidth; x++)
+			const uint8_t *pAlpha = Image.m_pData + (y + ImgY) * Pitch + ImgX * PIXEL_SIZE + 3;
+			int Left = 0;
+			while(Left < CheckWidth && pAlpha[Left * PIXEL_SIZE] <= AlphaThreshold)
+				++Left;
+			if(Left == CheckWidth)
+				continue;
+			MinY = std::min(MinY, y);
+			MaxY = y;
+			MinX = std::min(MinX, Left);
+			if(MaxX < CheckWidth - 1)
 			{
-				const size_t OffsetAlpha = (y + ImgY) * Pitch + (x + ImgX) * Image.PixelSize() + 3;
-				if(Image.m_pData[OffsetAlpha] > AlphaThreshold)
-				{
-					MaxY = std::max(MaxY, y);
-					MinY = std::min(MinY, y);
-					MaxX = std::max(MaxX, x);
-					MinX = std::min(MinX, x);
-				}
+				int Right = CheckWidth - 1;
+				while(Right > Left && pAlpha[Right * PIXEL_SIZE] <= AlphaThreshold)
+					--Right;
+				MaxX = std::max(MaxX, Right);
 			}
 		}
 
@@ -1043,41 +1055,35 @@ private:
 	class CSkinLoadJob : public CAbstractSkinLoadJob
 	{
 	public:
-		CSkinLoadJob(CSkins *pSkins, const char *pName, int StorageType);
+		CSkinLoadJob(IStorage *pStorage, const char *pName, int StorageType, EPriority Priority);
 
 	protected:
 		void Run() override;
 
 	private:
-		CSkins *m_pSkins;
+		IStorage *m_pStorage;
 		int m_StorageType;
-	};
-
-	struct SSkinListSnapshotEntry
-	{
-		std::string m_Name;
-		std::optional<CSkinListEntry::SColorKey> m_ColorKey;
-		bool m_SelectedMain = false;
-		bool m_SelectedDummy = false;
-		bool m_Favorite = false;
-		bool m_NotFound = false;
-		bool m_Special = false;
-		bool m_ForceShowNotFound = false;
-		int m_OfficialReleaseDate = 0;
-		time_t m_LastModified = 0;
 	};
 
 	class CSkinListPlanJob : public IJob
 	{
 	public:
-		CSkinListPlanJob(std::vector<SSkinListSnapshotEntry> vEntries, std::string Filter, int Generation, int SortMode);
+		struct SSources
+		{
+			qm_skin_catalog::CDirectory m_Catalog;
+			std::vector<std::string> m_vResidentNames;
+			ESkinListFilter m_Filter = ESkinListFilter::ALL;
+		};
+
+		CSkinListPlanJob(SSources Sources, TSkinListEntries vEntries, std::shared_ptr<const TSkinListEntries> pOrderedEntries, std::string Filter, int Generation, int SortMode);
 
 		struct SResult
 		{
 			int m_Generation = 0;
-			int m_UnfilteredCount = 0;
-			SSettingsSkinListPlan m_Plan;
-			std::string m_Filter;
+			std::shared_ptr<const TSkinListEntries> m_pOrderedEntries;
+			std::shared_ptr<const TSkinListEntries> m_pPlannedEntries;
+			std::vector<CSkinListEntry> m_vRows;
+			std::vector<int> m_vResidentRows;
 		};
 
 		SResult TakeResult() { return std::move(m_Result); }
@@ -1086,7 +1092,8 @@ private:
 		void Run() override;
 
 	private:
-		std::vector<SSkinListSnapshotEntry> m_vEntries;
+		SSources m_Sources;
+		TSkinListEntries m_vEntries;
 		std::string m_Filter;
 		int m_SortMode = 0;
 		SResult m_Result;
@@ -1107,6 +1114,7 @@ private:
 				time_t m_LastModified = 0;
 			};
 			std::vector<SEntry> m_vEntries;
+			CSkinNameIndex m_NameIndex;
 		};
 
 		SResult TakeResult() { return std::move(m_Result); }
@@ -1124,86 +1132,51 @@ private:
 		std::unordered_map<std::string, size_t> m_EntryByKey;
 	};
 
-	struct SSkinCatalogSource
-	{
-		std::string m_Url;
-		std::string m_CachePath;
-		qm_skin_catalog::EFormat m_Format = qm_skin_catalog::EFormat::DIRECTORY_HTML;
-		ESkinSourceMask m_DisplaySources = ESkinSourceMask::NONE;
-		ESkinSourceMask m_RequestSources = ESkinSourceMask::NONE;
-	};
-
-	struct SSkinCatalogSnapshot
-	{
-		bool m_Loaded = false;
-		std::optional<SHA256_DIGEST> m_ContentHash;
-		qm_skin_catalog::TEntryMap m_Entries;
-	};
-
-	// 目录解析（DDNet JSON / DDStats / directory HTML）在主线程外完成；
-	// 结果只在主线程发布，避免 HTTP 完成那一帧出现 10ms+ 的解析停顿。
-	class CSkinCatalogParseJob : public IJob
-	{
-	public:
-		CSkinCatalogParseJob(SSkinCatalogSource Source, std::vector<unsigned char> vData);
-
-		SSkinCatalogSnapshot TakeSnapshot() { return std::move(m_Snapshot); }
-		bool Success() const { return m_Success; }
-
-	protected:
-		void Run() override;
-
-	private:
-		SSkinCatalogSource m_Source;
-		std::vector<unsigned char> m_vData;
-		SSkinCatalogSnapshot m_Snapshot;
-		bool m_Success = false;
-	};
-
 	struct SSkinCatalogRuntime
 	{
-		SSkinCatalogSource m_Source;
-		SSkinCatalogSnapshot m_Snapshot;
+		qm_skin_catalog::SSource m_Source;
+		qm_skin_catalog::SSnapshot m_Snapshot;
 		std::shared_ptr<IHttpRequest> m_pRequest;
-		std::shared_ptr<CSkinCatalogParseJob> m_pParseJob;
+		std::shared_ptr<qm_skin_catalog::CLoadJob> m_pParseJob;
 		bool m_RequestIssued = false;
 	};
 
-	static bool PrepareSkinData(const char *pName, CSkinLoadData &Data);
-	static bool ParseSkinCatalogData(const SSkinCatalogSource &Source, const void *pFileData, size_t FileSize, SSkinCatalogSnapshot &Snapshot);
 	void LoadSkinFinish(CSkinContainer *pSkinContainer, CSkinLoadData &Data);
-	bool BeginSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &&Data);
-	bool UploadNextSkinPreviewSprite(CSkinContainer *pSkinContainer, size_t *pPreparedBytes = nullptr);
-	void FinishSkinPreviewUpload(CSkinContainer *pSkinContainer);
+	bool BeginSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &Data);
+	void RecordPublishedSkinSource(CSkinContainer *pSkinContainer, std::optional<time_t> Modified);
+	void FinishSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &Data);
 	void DiscardSkinPreviewUpload(CSkinContainer *pSkinContainer);
 	void LoadSkinDirect(const char *pName);
-	const CSkinContainer *FindPrefixedContainer(const std::string &Name, bool RequestLoad);
+	const CSkinContainer *FindPrefixedContainer(const char *pName, bool RequestLoad);
 	const CSkinContainer *FindContainerImpl(const char *pName, bool RequestLoad = true);
-	const CSkinContainer *FindValidatedContainer(const char *pName, const std::string &Key, bool RequestLoad);
-	static int SkinScan(const char *pName, int IsDir, int StorageType, void *pUser);
+	CSkinContainer *FindValidatedContainer(const char *pName, std::string_view Key, bool RequestLoad, bool KnownOnly = false);
 
 	void UpdateUnloadSkins(CSkinLoadingStats &Stats);
 	void UpdateDeviceMemoryBudget(bool TeeSettingsActive);
 	size_t DeviceSkinSourceBytesBudget(size_t ConfiguredBudgetBytes) const;
 	int DeviceLoadedSkinLimit(int ConfiguredLimit, size_t SourceBytesBudget) const;
 	void UnloadLoadedSkinTextures(CSkinContainer *pSkinContainer);
+	void RecoverGraphicsResources();
 	void QueueSkinTexturesUnloaded(const char *pSkinName);
 	bool CatalogOnlySkinReferenced(const CSkinContainer *pSkinContainer) const;
 	void RemoveSkinContainer(const char *pSkinName);
 	bool ReclaimBackgroundSkinForPriorityRequest(const char *pRequesterName, int CountFuseLimit);
-	void ReleaseSettingsSkinRequest(const char *pSkinName);
+	class CActiveSkins;
+	void ReleaseSettingsSkinRequest(const char *pSkinName, CActiveSkins &Active);
 	void ReleaseSettingsSkinLoadRequests();
-	bool SkinNameInActiveUse(const char *pSkinName) const;
 	void FlushSkinSourcesSave(std::chrono::nanoseconds Now);
-	const std::vector<std::string> &SettingsSkinNameSnapshot(const std::list<std::string> &Names, bool Reverse = false);
 	void UpdateStartLoading(CSkinLoadingStats &Stats);
 	void UpdateSkinDownloads(CSkinLoadingStats &Stats);
-	std::unique_ptr<CQmSkinDownloadSession> TryCreateTrackedSkinDownloadSession(const CSkinContainer *pSkinContainer);
-	std::vector<std::string> m_vSkinDownloadNames;
+	std::unique_ptr<CQmSkinDownloadSession> TryCreateTrackedSkinDownloadSession(CSkinContainer *pSkinContainer, IJob::EPriority Priority);
+	CQmSkinUploads<CSkinContainer> m_Uploads;
+	std::vector<CSkinContainer *> m_vpSkinDownloads;
 	CQmSkinCacheWrites m_SkinCacheWrites;
 	const char *CanonicalSkinName(const char *pName) const
 	{
-		const char *pCanonical = m_SkinNameIndex.Find(pName);
+		char aLower[256];
+		const auto Key = CSkinNameIndex::WriteKey(pName, aLower);
+		const auto Match = m_Catalog.Find({pName, Key});
+		const char *pCanonical = m_SkinNameIndex.FindByKey(Key, Match.m_pDownloadName);
 		return pCanonical == nullptr ? pName : pCanonical;
 	}
 	void UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseconds StartTime, std::chrono::nanoseconds MaxTime);
@@ -1213,22 +1186,23 @@ private:
 	void ProcessSkinDirectoryScanJob();
 	void BuildSkinCatalogSources();
 	void LoadSkinCatalogCaches();
-	bool LoadSkinCatalogCache(SSkinCatalogRuntime &Catalog);
-	bool ParseSkinCatalog(const SSkinCatalogSource &Source, const void *pFileData, size_t FileSize, SSkinCatalogSnapshot &Snapshot) const;
-	void PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapshot &&Snapshot);
+	bool SkinCatalogCachesPending() const;
+	void PublishSkinCatalog(SSkinCatalogRuntime &Catalog, qm_skin_catalog::SSnapshot &&Snapshot);
 	void QueueSkinCatalogRequests();
 	void ProcessSkinCatalogRequests();
 	void RefreshSkinCatalogSourceMasks();
-	void ProcessPendingSkinCatalogEntries();
-	ESkinSourceMask CatalogSourcesForName(const char *pName, bool RequestSources) const;
+	void SetCatalogEntry(CSkinContainer &Container, const qm_skin_catalog::SMatch &Match) const;
 	void ApplyCatalogSources(CSkinContainer *pSkinContainer) const;
 	bool SkinListSourcesPending() const;
 	bool SkinListFilterCurrent() const;
+	bool SkinListOrderCurrent() const;
 	bool SkinListPlanQueryCurrent() const;
 	void RecordSkinSource(CSkinContainer *pSkinContainer, ESkinSource Source);
-	void QueueSkinListPlanJob();
+	TSkinListEntries BuildSkinListSnapshot();
+	bool QueueSkinListPlanJob();
+	bool BindSkinListEntry(std::vector<CSkinListEntry> &vRows, int Index);
 	void ProcessSkinListPlanJob();
-	void ApplySkinListPlan(std::vector<SSettingsSkinListEntry> &&vPlannedEntries, int UnfilteredCount);
+	void ApplySkinListPlan(CSkinListPlanJob::SResult &&Result);
 	bool MergeSkinListEntries();
 	void FinishSkinListMaterialization();
 	CSkinListEntry MakeSkinListEntry(const CSkinContainer *pSkinContainer, const CSkinListEntry::SColorKey &ColorKey) const;
@@ -1270,12 +1244,15 @@ private:
 	friend class CSkinProfiles;
 
 	std::unordered_map<std::string, std::unique_ptr<CSkinContainer>, SSkinNameHash, SSkinNameEqual> m_Skins;
+	decltype(m_Skins)::iterator InsertSkinContainer(std::unique_ptr<CSkinContainer> pContainer);
 	CSkinNameIndex m_SkinNameIndex;
 	CManagedSkinNames m_ManagedSkinNames;
 	CSkinSourceRegistry m_SkinSources;
+	std::shared_ptr<CSkinSourceLoadJob> m_pSkinSourcesLoadJob;
 	std::unordered_map<std::string, std::pair<std::string, time_t>, SSkinNameHash, SSkinNameEqual> m_VerifiedSkinCacheUrls;
-	std::unordered_set<std::string> m_SkinNotFoundKeys;
+	std::unordered_set<std::string, CSkinNameIndex::SKeyHash, std::equal_to<>> m_SkinNotFoundKeys;
 	bool m_HasInitialSkinDirectoryScan = false;
+	uint32_t m_GraphicsVersion = 0;
 	std::optional<std::chrono::nanoseconds> m_ContainerUpdateTime;
 	CSkinLoadingStats m_LoadingStats;
 	CQmSkinUploadFrameBudget m_SkinUploadFrameBudget;
@@ -1287,27 +1264,28 @@ private:
 	 * Sorted from most recently to least recently used. Must be kept synchronized with the skin containers.
 	 * Contains prioritized skins in pending/loading/loaded states so visible items can be started and finished first.
 	 */
-	std::list<std::string> m_SkinsUsageList;
-	std::list<std::string> m_SkinsBackgroundList;
+	// m_Skins 独占容器。重哈希只移动 unique_ptr，RemoveSkinContainer 在析构前摘除节点。
+	std::list<CSkinContainer *> m_SkinsUsageList;
+	std::list<CSkinContainer *> m_SkinsBackgroundList;
 
 	CSkinList m_SkinList;
 	std::shared_ptr<CSkinDirectoryScanJob> m_pSkinDirectoryScanJob;
 	std::shared_ptr<CSkinListPlanJob> m_pSkinListPlanJob;
 	std::vector<SSkinCatalogRuntime> m_vSkinCatalogs;
 	uint64_t m_CatalogRevision = 1;
-	std::vector<qm_skin_catalog::SEntry> m_vPendingSkinCatalogEntries;
-	size_t m_SkinCatalogMergeCursor = 0;
+	qm_skin_catalog::CDirectory m_Catalog;
 	std::vector<CSkinListEntry> m_vPendingSkinListEntries;
 	int m_SkinListPlanGeneration = 0;
 	std::vector<CSkinDirectoryScanJob::SResult::SEntry> m_vPendingSkinDirectoryEntries;
 	size_t m_SkinDirectoryMergeCursor = 0;
-	std::set<std::string> m_Favorites;
+	std::set<std::string, std::less<>> m_Favorites;
 	CQmRecentTeeSkins m_RecentSkins;
 	std::array<std::vector<CSkinQueueEntry>, NUM_DUMMIES> m_aSkinQueue;
 	std::vector<CSkinQueuePreset> m_vSkinQueuePresets;
 	std::array<int, NUM_DUMMIES> m_aAppliedSkinQueuePresetIndex = {};
 	std::array<bool, NUM_DUMMIES> m_aSkinQueuePresetIdentityKnown = {};
 	std::array<bool, NUM_DUMMIES> m_aSkinQueueDirty = {};
+	CQmSkinQueueRoster m_ServerSkinRoster;
 	std::array<CQmSkinQueueRotation, NUM_DUMMIES> m_aSkinQueueRotation;
 	bool m_RestoringSkinQueues = true;
 
@@ -1332,13 +1310,12 @@ private:
 	bool m_SettingsDeviceMemoryBudgetAvailable = false;
 	bool m_SettingsDeviceMemoryConstrained = false;
 	bool m_SettingsTeePageActiveLastUpdate = false;
-	bool m_SkinSourcesSavePending = false;
 	std::shared_ptr<CSkinSourceSaveJob> m_pSkinSourcesSaveJob;
 	std::optional<std::chrono::nanoseconds> m_SkinSourcesSaveLast;
 	bool m_SkinListRefreshPending = false;
 	std::optional<std::chrono::nanoseconds> m_SkinListRefreshDirtyAt;
 	std::chrono::nanoseconds m_SettingsFinalizeTimeBudget = std::chrono::milliseconds(1);
-	std::vector<std::string> m_vSettingsSkinNameSnapshot;
+	std::vector<CSkinContainer *> m_vpSkinUsageSnapshot;
 
 	/**
 	 * Maximum number of skins to process per frame in UpdateFinishLoading.

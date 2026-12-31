@@ -7,6 +7,7 @@
 
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/client/prediction/render_frame.h>
 #include <game/gamecore.h>
 
 // 预测状态写回：把一份 CGameWorld 与世界计划铺到渲染/预测读取面。
@@ -18,46 +19,40 @@
 //
 // TSink 需要提供：
 //   CGameWorld &PredictedWorld();
-//   CGameWorld &PrevPredictedWorld();
+//   CPredictionRenderFrame &PreviousPrediction();
 //   CCharacterCore &PredictedChar();
-//   CCharacterCore &PredictedPrevChar();
+//   SPreviousPrediction &PredictedPrevChar();
 //   CCharacterCore &ClientPredicted(int ClientId);
-//   CCharacterCore &ClientPrevPredicted(int ClientId);
+//   SPreviousPrediction &ClientPrevPredicted(int ClientId);
 // 预测 tick 由参数单独传入：CGameClient 的这个字段是私有的，只有友元
 // CFastPractice 能写，避免模板反过来要求扩大客户端公开面。
 
 template<typename TSink>
-bool QmCopyPracticePredictionWorlds(TSink &Sink, CGameWorld &World, bool CopyWorldToPredicted)
+bool QmPublishPracticeFrame(TSink &Sink, CGameWorld &World, bool CopyWorldToPredicted)
 {
-	if(!CopyWorldToPredicted)
-		return Sink.PrevPredictedWorld().CopyWorldClean(&World);
-	CGameWorld Predicted;
-	CGameWorld Previous;
-	if(!Predicted.CopyWorldClean(&World) || !Previous.CopyWorldClean(&World))
-		return false;
-	Sink.PredictedWorld().AdoptCleanWorld(Predicted);
-	Sink.PrevPredictedWorld().AdoptCleanWorld(Previous);
-	return true;
+	return World.PublishPracticeFrame(Sink.PreviousPrediction(), CopyWorldToPredicted ? &Sink.PredictedWorld() : nullptr);
 }
 
 template<typename TSink>
 bool QmPublishPracticeWorldSnapshot(TSink &Sink, CGameWorld &World, int LocalClientId, int DummyClientId, int &PredictedTick)
 {
-	if(!QmCopyPracticePredictionWorlds(Sink, World, true))
+	if(!QmPublishPracticeFrame(Sink, World, true))
 		return false;
 	if(CCharacter *pLocalChar = World.GetCharacterById(LocalClientId))
 	{
-		Sink.PredictedChar() = pLocalChar->GetCore();
-		Sink.PredictedPrevChar() = pLocalChar->GetCore();
-		Sink.ClientPredicted(LocalClientId) = pLocalChar->GetCore();
-		Sink.ClientPrevPredicted(LocalClientId) = pLocalChar->GetCore();
+		const CCharacterCore Core = pLocalChar->GetCore();
+		Sink.PredictedChar() = Core;
+		Sink.PredictedPrevChar() = SPreviousPrediction::Capture(Core);
+		Sink.ClientPredicted(LocalClientId) = Core;
+		Sink.ClientPrevPredicted(LocalClientId) = Sink.PredictedPrevChar();
 	}
 	if(DummyClientId >= 0)
 	{
 		if(CCharacter *pDummyChar = World.GetCharacterById(DummyClientId))
 		{
-			Sink.ClientPredicted(DummyClientId) = pDummyChar->GetCore();
-			Sink.ClientPrevPredicted(DummyClientId) = pDummyChar->GetCore();
+			const CCharacterCore Core = pDummyChar->GetCore();
+			Sink.ClientPredicted(DummyClientId) = Core;
+			Sink.ClientPrevPredicted(DummyClientId) = SPreviousPrediction::Capture(Core);
 		}
 	}
 	PredictedTick = World.GameTick();
@@ -68,21 +63,22 @@ template<typename TSink>
 bool QmPublishPracticePredictionBeforeStep(TSink &Sink, CGameWorld &World, const SPracticePredictTickPlan &Plan, int Tick, bool CopyWorldToPredicted, int LocalClientId)
 {
 	const SPracticePublishActions Actions = QmResolvePracticePublishActions(Plan, Tick);
-	if(Actions.m_CopyPrevWorld && !QmCopyPracticePredictionWorlds(Sink, World, CopyWorldToPredicted))
+	if(Actions.m_CapturePreviousFrame && !QmPublishPracticeFrame(Sink, World, CopyWorldToPredicted))
 		return false;
 	if(Actions.m_PublishPrevRole)
 	{
 		if(CCharacter *pLocalChar = World.GetCharacterById(LocalClientId))
 		{
-			Sink.PredictedPrevChar() = pLocalChar->GetCore();
-			Sink.ClientPrevPredicted(LocalClientId) = pLocalChar->GetCore();
+			Sink.PredictedPrevChar() = SPreviousPrediction::Capture(*pLocalChar->Core());
+			Sink.ClientPrevPredicted(LocalClientId) = Sink.PredictedPrevChar();
 		}
 	}
 	if(Actions.m_PublishPrevOthers)
 	{
-		for(int i = 0; i < MAX_CLIENTS; i++)
-			if(CCharacter *pChar = World.GetCharacterById(i))
-				Sink.ClientPrevPredicted(i) = pChar->GetCore();
+		World.VisitCharacters([&](int Id, const CCharacter &Character) {
+			if(Id != LocalClientId || !Actions.m_PublishPrevRole)
+				Sink.ClientPrevPredicted(Id) = SPreviousPrediction::Capture(*Character.Core());
+		});
 	}
 	return true;
 }
@@ -96,14 +92,15 @@ void QmPublishPracticePredictionAfterStep(TSink &Sink, CGameWorld &World, const 
 		if(CCharacter *pLocalChar = World.GetCharacterById(LocalClientId))
 		{
 			Sink.PredictedChar() = pLocalChar->GetCore();
-			Sink.ClientPredicted(LocalClientId) = pLocalChar->GetCore();
+			Sink.ClientPredicted(LocalClientId) = Sink.PredictedChar();
 		}
 	}
 	if(Actions.m_PublishPredOthers)
 	{
-		for(int i = 0; i < MAX_CLIENTS; i++)
-			if(CCharacter *pChar = World.GetCharacterById(i))
-				Sink.ClientPredicted(i) = pChar->GetCore();
+		World.VisitCharacters([&](int Id, const CCharacter &Character) {
+			if(Id != LocalClientId || !Actions.m_PublishPredRole)
+				Sink.ClientPredicted(Id) = Character.GetCore();
+		});
 	}
 }
 

@@ -138,8 +138,12 @@ private:
 	ICommandProcessor *m_pProcessor;
 	std::atomic_bool m_Shutdown;
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
+	void WaitForIdleLocked(std::unique_lock<std::mutex> &Lock);
 	std::mutex m_BufferSwapMutex;
-	std::condition_variable m_BufferSwapCond;
+	// 提交只唤醒图形线程。归还缓冲只唤醒确实在等待完成的调用方。
+	std::condition_variable m_WorkReady;
+	std::condition_variable m_BufferReturned;
+	unsigned m_IdleWaiters = 0;
 	CCommandBuffer *m_pBuffer;
 	CCommandBuffer *m_pFrameEnd = nullptr;
 	bool m_Started = false;
@@ -176,6 +180,15 @@ struct SBackendCapabilities
 	bool m_QuadBuffering = false;
 	bool m_TextBuffering = false;
 	bool m_QuadContainerBuffering = false;
+	unsigned m_SpriteTextureSlots = 0;
+	unsigned m_MaterialGridVectors = 0;
+	unsigned m_MaterialTextureSlots = 1;
+	bool m_ColoredSprites = false;
+	bool m_TextOutlines = false;
+	bool m_SolidStream = false;
+	bool m_MaskTextures = false;
+	bool m_TextStream = false;
+	unsigned m_TextGridVectors = 0;
 
 	bool m_MipMapping = false;
 	bool m_NPOTTextures = false;
@@ -224,6 +237,15 @@ struct SBackendCapabilities
 		m_QuadBuffering = false;
 		m_TextBuffering = false;
 		m_QuadContainerBuffering = false;
+		m_SpriteTextureSlots = 0;
+		m_MaterialGridVectors = 0;
+		m_MaterialTextureSlots = 1;
+		m_ColoredSprites = false;
+		m_TextOutlines = false;
+		m_SolidStream = false;
+		m_MaskTextures = false;
+		m_TextStream = false;
+		m_TextGridVectors = 0;
 		m_MipMapping = false;
 		m_NPOTTextures = false;
 		m_3DTextures = false;
@@ -288,7 +310,7 @@ public:
 private:
 	void Cmd_Init(const SCommand_Init *pCommand);
 	void Cmd_Shutdown(const SCommand_Shutdown *pCommand);
-	void Cmd_Swap(const CCommandBuffer::SCommand_Swap *pCommand);
+	void Cmd_Swap(const CCommandBuffer::SCommand_Swap *pCommand, CCommandProcessorFragment_GLBase &Backend);
 	void Cmd_VSync(const CCommandBuffer::SCommand_VSync *pCommand);
 	void Cmd_WindowCreateNtf(const CCommandBuffer::SCommand_WindowCreateNtf *pCommand);
 	void Cmd_WindowDestroyNtf(const CCommandBuffer::SCommand_WindowDestroyNtf *pCommand);
@@ -296,7 +318,7 @@ private:
 public:
 	CCommandProcessorFragment_SDL();
 
-	bool RunCommand(const CCommandBuffer::SCommand *pBaseCommand);
+	bool RunCommand(const CCommandBuffer::SCommand *pBaseCommand, CCommandProcessorFragment_GLBase &Backend);
 };
 
 // command processor implementation, uses the fragments to combine into one processor
@@ -434,6 +456,15 @@ public:
 	bool HasQuadBuffering() override { return m_Capabilities.m_QuadBuffering; }
 	bool HasTextBuffering() override { return m_Capabilities.m_TextBuffering; }
 	bool HasQuadContainerBuffering() override { return m_Capabilities.m_QuadContainerBuffering; }
+	unsigned MaterialGridVectors() const override { return m_Capabilities.m_MaterialGridVectors; }
+	unsigned MaterialTextureSlots() const override { return m_Capabilities.m_MaterialTextureSlots; }
+	unsigned SpriteTextureSlots() const override { return m_Capabilities.m_SpriteTextureSlots; }
+	bool HasColoredSprites() const override { return m_Capabilities.m_ColoredSprites; }
+	bool HasTextOutlines() const override { return m_Capabilities.m_TextOutlines; }
+	bool HasMaskTextures() const override { return m_Capabilities.m_MaskTextures; }
+	bool HasSolidStream() const override { return m_Capabilities.m_SolidStream; }
+	bool HasTextStream() const override { return m_Capabilities.m_TextStream; }
+	unsigned TextGridVectors() const override { return m_Capabilities.m_TextGridVectors; }
 	bool HasRenderTargets() override { return m_Capabilities.m_RenderTargets; }
 	bool HasRenderTargetGaussianBlur() override { return m_Capabilities.m_RenderTargetGaussianBlur; }
 	bool HasBackbufferCapture() override { return m_Capabilities.m_BackbufferCapture; }

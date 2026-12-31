@@ -6,6 +6,8 @@
 // 排球地图特殊皮肤判定：标记深度冻结角色用于自定义球体外观。
 class CQmVolleyball : public CComponent
 {
+	bool m_VolleyBallEnabled = false;
+
 public:
 	int Sizeof() const override { return sizeof(*this); }
 	void UpdateVolleyball();

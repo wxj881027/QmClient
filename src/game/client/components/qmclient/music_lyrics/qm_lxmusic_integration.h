@@ -15,7 +15,7 @@
 // 按标题+歌手识别切歌,向 HUD 歌词岛提供当前句。
 // 开放 API 默认关闭且端口可配;端口被其他服务(如 LX 数据同步服务)占用时
 // 会以 /status 的 HTTP 状态区分,并在状态文本中说明。
-class CLxMusicIntegration : public CComponent
+class CLxMusicIntegration : public COnDemandUpdateComponent
 {
 public:
 	CLxMusicIntegration();

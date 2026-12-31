@@ -6,6 +6,23 @@
 #include <string>
 #include <unordered_map>
 
+TEST(QmSkinNameIndex, PreparedIdentityFindsTheSameContainerAcrossCaseAndRehash)
+{
+	std::unordered_map<std::string, int, SSkinNameHash, SSkinNameEqual> Skins;
+	Skins.emplace("ÄSkin", 7);
+	Skins.emplace("Default", 11);
+	char aLower[256];
+	for(const char *pName : {"äskin", "ÄSKIN", "default", "DEFAULT"})
+	{
+		const SSkinNameLookup Lookup{pName, CSkinNameIndex::WriteKey(pName, aLower)};
+		ASSERT_EQ(Skins.find(Lookup), Skins.find(pName));
+		ASSERT_NE(Skins.find(Lookup), Skins.end());
+		Skins.reserve(Skins.bucket_count() * 2);
+		EXPECT_EQ(Skins.find(Lookup), Skins.find(pName));
+	}
+	EXPECT_EQ(Skins.find(SSkinNameLookup{"missing", "missing"}), Skins.end());
+}
+
 TEST(QmSkinNameIndex, FindsCanonicalNameIgnoringCase)
 {
 	CSkinNameIndex Index;

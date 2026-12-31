@@ -115,22 +115,28 @@ TEST_F(QmIconFontLifetime, ExplicitRetirementClearsOnlyItsHandleAndKeepsIndepend
 {
 	STextContainerIndex Owned, Temporary;
 	auto First = Cursor(), Second = Cursor();
+	const size_t Buffers = Graphics().m_Buffers.size(), Containers = Graphics().m_Containers.size();
 	ASSERT_TRUE(Text().CreateTextContainer(Owned, &First, "abc"));
+	ASSERT_TRUE(Text().UploadTextContainer(Owned));
 	Text().SetRenderFlags(TEXT_RENDER_FLAG_ONE_TIME_USE);
 	ASSERT_TRUE(Text().CreateTextContainer(Temporary, &Second, "abc"));
-	const size_t Buffers = Graphics().m_Buffers.size(), Containers = Graphics().m_Containers.size();
+	ASSERT_TRUE(Text().UploadTextContainer(Temporary));
+	ASSERT_EQ(Graphics().m_Buffers.size(), Buffers + 2);
+	ASSERT_EQ(Graphics().m_Containers.size(), Containers + 2);
 	const int Deletes = Graphics().m_DirectBufferObjectDeleteCalls;
 	Text().ReleaseTemporaryTextContainer(Temporary);
 	EXPECT_FALSE(Temporary.Valid());
 	EXPECT_EQ(Temporary.m_Index, -1);
-	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers);
-	EXPECT_EQ(Graphics().m_Containers.size(), Containers);
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers + 2);
+	EXPECT_EQ(Graphics().m_Containers.size(), Containers + 2);
 	EXPECT_EQ(Graphics().m_DirectBufferObjectDeleteCalls, Deletes);
 	Text().ReleaseTemporaryTextContainer(Temporary);
 	EXPECT_NO_THROW(Text().QmTextFrameEnd());
-	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers - 1);
-	EXPECT_EQ(Graphics().m_Containers.size(), Containers - 1);
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers + 1);
+	EXPECT_EQ(Graphics().m_Containers.size(), Containers + 1);
 	ASSERT_TRUE(Owned.Valid());
 	EXPECT_NO_THROW(Text().RenderTextContainer(Owned, {1, 1, 1, 1}, {0, 0, 0, 1}));
 	Text().DeleteTextContainer(Owned);
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers);
+	EXPECT_EQ(Graphics().m_Containers.size(), Containers);
 }

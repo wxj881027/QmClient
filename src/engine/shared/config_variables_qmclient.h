@@ -463,6 +463,7 @@ MACRO_CONFIG_INT(QmClientAnnounceCcid, qm_client_announce_ccid, 0, 0, 1, CFGFLAG
 MACRO_CONFIG_INT(QmClientDetectBestclient, qm_client_detect_bestclient, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.")
 
 // Fast Input / 快速输入
+MACRO_CONFIG_INT(QmQpi, qm_qpi, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.")
 MACRO_CONFIG_INT(QmAutoMargin, qm_auto_margin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "With SyncWeaponInput, adjust the prediction margin to network timing. When off, use the larger of the base margin and the enabled fast input lead. Without server support, always use 10 ms.")
 
 // 自动回复与落水求救
@@ -996,7 +997,7 @@ MACRO_CONFIG_INT(QmChatRelatedOnly, qm_chat_related_only, 0, 0, 1, CFGFLAG_CLIEN
 MACRO_CONFIG_INT(QmChatSaveDraft, qm_chat_save_draft, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Keep unsent message on chat close")
 MACRO_CONFIG_INT(QmPerfAutoRecord, qm_perf_auto_record, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Automatically record performance diagnostics on startup")
 MACRO_CONFIG_INT(QmMotionProbe, qm_motion_probe, 0, 0, 1, CFGFLAG_CLIENT, "Capture motion and presentation timestamps in memory until exit")
-MACRO_CONFIG_INT(QmInputLatencyProbe, qm_input_latency_probe, 0, 0, 1, CFGFLAG_CLIENT, "Trace movement and cursor input to the first affected present")
+MACRO_CONFIG_INT(QmInputLatencyProbe, qm_input_latency_probe, 0, 0, 2, CFGFLAG_CLIENT, "Trace input to present (1), also capture Vulkan GPU timestamps when enabled at launch (2)")
 MACRO_CONFIG_INT(QmTracy, qm_tracy, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)")
 MACRO_CONFIG_INT(QmTracyForceSingleThread, qm_tracy_force_single_thread, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tracy GPU measurement: force single-threaded command recording for trace integrity")
 MACRO_CONFIG_INT(QmTracyGpuZones, qm_tracy_gpu_zones, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)")

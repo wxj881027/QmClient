@@ -6,7 +6,10 @@
 #include <base/time.h>
 #include <base/vmath.h>
 
+class CCharacter;
 class IClient;
+struct SQpiOutcome;
+struct CNetObj_PlayerInput;
 class IGraphics;
 class IEngineGraphics;
 
@@ -19,6 +22,7 @@ namespace qm_smoothness
 		uint64_t m_EndCounter = 0;
 		int64_t m_ReturnNs = 0;
 		bool m_Success = false;
+		SGpuTarget m_Gpu;
 
 		void Finish(uint64_t Counter, bool Success)
 		{
@@ -31,8 +35,16 @@ namespace qm_smoothness
 	inline SPresent *g_pPresent = nullptr;
 	inline CInputSamples g_Input;
 
-	void Begin(IClient &Client, IEngineGraphics &Graphics, int Dummy, bool Motion, bool Input);
+	inline SLoop g_Loop;
+	void Begin(IClient &Client, IEngineGraphics &Graphics, int Dummy, bool Motion, int InputMode);
+	void InputSent(int Slot, int Tick, int64_t At, const CNetObj_PlayerInput &Input);
+	void InputFeedback(int Slot, int Tick, int64_t Sent, int64_t Received, int MarginMs, int LeftMs);
+	void HookDrawn();
 	void Camera(vec2 Center);
+	void Prediction(int Slot, int Id, int SnapshotTick, int Tick, float Lead, const CCharacter &Regular, const CCharacter *pAhead,
+		uint64_t Revision, const CNetObj_PlayerInput &Input);
+	void ConfirmPrediction(int Slot, int Id, int Tick, const SQpiOutcome &Actual);
+	void ResetPrediction();
 	void Player(IGraphics &Graphics, int Id, bool Local, bool Predicted, bool Snapshot, vec2 Position, vec2 Velocity, bool Ground, int Direction);
 	void Cursor(int Dummy);
 	void ArmSwap();

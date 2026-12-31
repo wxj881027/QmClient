@@ -1,6 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include <base/bytes.h>
+#include <base/fs.h>
 #include <base/fs_path.h>
 #include <base/log.h>
 #include <base/math.h>
@@ -109,11 +110,41 @@ bool CDemoRecorder::SeekRaw(IOHANDLE File, int64_t Offset)
 	return !m_WriteError;
 }
 
+class CDemoRecorder::CRaceCapture final : public IDemoRecorder::IRaceCapture
+{
+	std::unique_ptr<void, decltype(&io_close)> m_pIdentity{nullptr, &io_close};
+	std::string m_Path;
+
+public:
+	const std::string m_Expected;
+	bool m_Recording = false;
+	bool m_Failed = false;
+
+	explicit CRaceCapture(const char *pExpected) :
+		m_Expected(pExpected) {}
+
+	bool Recording() const noexcept override { return m_Recording; }
+	bool Failed() const noexcept override { return m_Failed; }
+	void RetainIdentity(IStorage &Storage, IOHANDLE File) noexcept;
+	EResult Commit(IStorage &Storage, const char *pTarget) noexcept override;
+};
+
+std::shared_ptr<IDemoRecorder::IRaceCapture> CDemoRecorder::ReserveRaceCapture(const char *pExpectedFilename)
+{
+	if(m_File || !pExpectedFilename || !*pExpectedFilename || !m_pRaceCapture.expired())
+		return nullptr;
+	auto pCapture = std::make_shared<CRaceCapture>(pExpectedFilename);
+	m_pRaceCapture = pCapture;
+	return pCapture;
+}
+
 void CDemoRecorder::Reset(CSnapshotDelta *pSnapshotDelta, bool NoMapData)
 {
 	dbg_assert(!m_File, "Demo recorder must be stopped before resetting");
 	m_pStorage = nullptr;
+	m_pRaceCapture.reset();
 	m_WriteError = false;
+	m_pDetachedWriteError.reset();
 	m_aCurrentFilename[0] = '\0';
 	m_LastTickMarker = -1;
 	m_LastKeyFrame = -1;
@@ -136,10 +167,14 @@ try
 {
 	dbg_assert(m_File == 0, "Demo recorder already recording");
 	const QmCrashContext::CPhaseScope Phase(QmCrashContext::EPhase::DEMO_START);
+	const auto pRace = m_pRaceCapture.lock();
+	m_pRaceCapture.reset();
+	if(pRace && pRace->m_Expected != pFilename)
+		return -1;
 
-	auto pBuffers = std::make_unique<CRecordingBuffers>();
 	m_pStorage = pStorage;
 	m_WriteError = false;
+	m_pDetachedWriteError.reset();
 
 	if(!str_valid_filename(fs_filename(pFilename)))
 	{
@@ -147,10 +182,12 @@ try
 		return -1;
 	}
 
+	// 工作区的每一段都先写后读，启动回放录制时无需清零整块压缩空间。
+	std::unique_ptr<CRecordingBuffers> pBuffers(new CRecordingBuffers);
 	// 新文件直接录制；已有同名录像要等地图和文件头准备好才替换。
 	std::optional<demo_output::CTransaction> Replacement;
 	IOHANDLE DemoFile = pStorage->OpenFile(pFilename, IOFLAG_WRITE | IOFLAG_EXCLUSIVE, IStorage::TYPE_SAVE_OR_ABSOLUTE);
-	if(!DemoFile && pStorage->FileExists(pFilename, IStorage::TYPE_SAVE_OR_ABSOLUTE))
+	if(!DemoFile && !pRace && pStorage->FileExists(pFilename, IStorage::TYPE_SAVE_OR_ABSOLUTE))
 	{
 		Replacement.emplace();
 		if(Replacement->Prepare(*pStorage, pFilename))
@@ -162,7 +199,10 @@ try
 		return -1;
 	}
 
-	const auto CloseOutput = [this](void *pFile) noexcept {
+	const auto CloseOutput = [this, &pRace](void *pFile) noexcept {
+		// 文件头准备失败时也只能清理本次确实创建的文件。
+		if(pRace)
+			pRace->RetainIdentity(*m_pStorage, pFile);
 		if(FileOperations().Close(pFile) != 0)
 			MarkWriteError();
 	};
@@ -177,11 +217,10 @@ try
 	if(MapFile && !SeekRaw(MapFile, 0))
 		return -1;
 
-	char aSha256[SHA256_MAXSTRSIZE];
-	sha256_str(Sha256, aSha256, sizeof(aSha256));
-
 	if(!pMapData && !MapFile)
 	{
+		char aSha256[SHA256_MAXSTRSIZE];
+		sha256_str(Sha256, aSha256, sizeof(aSha256));
 		// open mapfile
 		char aMapFilename[IO_MAX_PATH_LENGTH];
 		// try the downloaded maps
@@ -266,14 +305,13 @@ try
 		unsigned Remaining = MapSize;
 		while(Remaining > 0)
 		{
-			unsigned char aChunk[1024 * 64];
-			const unsigned Size = std::min<unsigned>(Remaining, sizeof(aChunk));
-			if(FileOperations().Read(MapFile, aChunk, Size) != Size || FileOperations().Error(MapFile) != 0)
+			const unsigned Size = std::min<unsigned>(Remaining, CRecordingBuffers::MAX_CHUNK);
+			if(FileOperations().Read(MapFile, pBuffers->Data(), Size) != Size || FileOperations().Error(MapFile) != 0)
 			{
 				MarkWriteError();
 				return -1;
 			}
-			if(!WriteRaw(DemoFile, aChunk, Size))
+			if(!WriteRaw(DemoFile, pBuffers->Data(), Size))
 				return -1;
 			Remaining -= Size;
 		}
@@ -300,6 +338,11 @@ try
 	m_pBuffers = std::move(pBuffers);
 	m_File = DemoGuard.release();
 	str_copy(m_aCurrentFilename, pFilename);
+	if(pRace)
+	{
+		pRace->m_Recording = true;
+		m_pRaceCapture = pRace;
+	}
 
 	return 0;
 }
@@ -331,6 +374,8 @@ enum
 	CHUNKMASK_TICK_LEGACY = 0x3f,
 	CHUNKMASK_TYPE = 0x60,
 	CHUNKMASK_SIZE = 0x1f,
+	CHUNKSIZE_ONE_BYTE = 30,
+	CHUNKSIZE_TWO_BYTES = 31,
 
 	CHUNKTYPE_SNAPSHOT = 1,
 	CHUNKTYPE_MESSAGE = 2,
@@ -389,55 +434,51 @@ bool CDemoRecorder::Write(int Type, const void *pData, int Size)
 		return false;
 	}
 
-	if(Size > 64 * 1024)
+	if(Size > CRecordingBuffers::MAX_CHUNK)
 	{
 		log_error("demo_recorder", "Dropped chunk of type %d, size %d is too large", Type, Size);
 		return false;
 	}
 
-	/* pad the data with 0 so we get an alignment of 4,
-	else the compression won't work and miss some bytes */
-	char aBuffer[64 * 1024];
-	char aBuffer2[64 * 1024];
-	mem_copy(aBuffer2, pData, Size);
-	while(Size & 3)
-		aBuffer2[Size++] = 0;
-	Size = CVariableInt::Compress(aBuffer2, Size, aBuffer, sizeof(aBuffer)); // buffer2 -> buffer
-	if(Size < 0)
+	// 对齐的快照和 delta 直接读原始字节。消息末尾不足一字的部分单独补零，不复制整个块。
+	unsigned char *pPacked = m_pBuffers->Packed();
+	const int AlignedSize = Size & ~3;
+	int PackedSize = CVariableInt::Compress(pData, AlignedSize, pPacked, CRecordingBuffers::MAX_CHUNK);
+	if(PackedSize < 0)
 		return false;
-
-	Size = CNetBase::Compress(aBuffer, Size, aBuffer2, sizeof(aBuffer2)); // buffer -> buffer2
-	if(Size < 0)
-		return false;
-
-	unsigned char aChunk[3];
-	aChunk[0] = ((Type & 0x3) << 5);
-	if(Size < 30)
+	if(AlignedSize != Size)
 	{
-		aChunk[0] |= Size;
-		if(!WriteRaw(m_File, aChunk, 1))
+		int Tail = 0;
+		mem_copy(&Tail, static_cast<const unsigned char *>(pData) + AlignedSize, Size - AlignedSize);
+		const auto *pEnd = CVariableInt::Pack(pPacked + PackedSize, Tail, CRecordingBuffers::MAX_CHUNK - PackedSize);
+		if(!pEnd)
 			return false;
-	}
-	else
-	{
-		if(Size < 256)
-		{
-			aChunk[0] |= 30;
-			aChunk[1] = Size & 0xff;
-			if(!WriteRaw(m_File, aChunk, 2))
-				return false;
-		}
-		else
-		{
-			aChunk[0] |= 31;
-			aChunk[1] = Size & 0xff;
-			aChunk[2] = Size >> 8;
-			if(!WriteRaw(m_File, aChunk, 3))
-				return false;
-		}
+		PackedSize = static_cast<int>(pEnd - pPacked);
 	}
 
-	return WriteRaw(m_File, aBuffer2, Size);
+	// 变长整数已经全部写到后半段，前半段的 delta 此后可覆盖。
+	unsigned char *pPayload = m_pBuffers->Data();
+	Size = CNetBase::Compress(pPacked, PackedSize, pPayload, CRecordingBuffers::MAX_CHUNK);
+	if(Size < 0)
+		return false;
+
+	// 从负载起点向前填充块头，避免为了拼接头部移动压缩数据。
+	unsigned char *pHeader = pPayload;
+	int SizeCode = Size;
+	if(Size >= CHUNKSIZE_ONE_BYTE)
+	{
+		SizeCode = Size < 256 ? CHUNKSIZE_ONE_BYTE : CHUNKSIZE_TWO_BYTES;
+		if(SizeCode == CHUNKSIZE_TWO_BYTES)
+			*--pHeader = Size >> 8;
+		*--pHeader = Size & 0xff;
+	}
+	*--pHeader = ((Type & 0x3) << 5) | SizeCode;
+	const unsigned HeaderSize = static_cast<unsigned>(pPayload - pHeader);
+
+	// 自定义文件操作按原有块头、负载边界报告短写。普通文件一次提交完整块。
+	if(m_pFileOperations)
+		return WriteRaw(m_File, pHeader, HeaderSize) && WriteRaw(m_File, pPayload, Size);
+	return WriteRaw(m_File, pHeader, HeaderSize + Size);
 }
 
 void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size)
@@ -469,11 +510,11 @@ void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size, bool K
 			return;
 
 		// create delta
-		const int DeltaSize = m_pSnapshotDelta->CreateDelta(m_pBuffers->m_LastSnapshotData.AsSnapshot(), (CSnapshot *)pData, m_pBuffers->m_DeltaBuffer.Data(), sizeof(m_pBuffers->m_DeltaBuffer.m_aData));
+		const int DeltaSize = m_pSnapshotDelta->CreateDelta(m_pBuffers->m_LastSnapshotData.AsSnapshot(), static_cast<const CSnapshot *>(pData), m_pBuffers->Data(), CRecordingBuffers::DELTA_CAPACITY);
 		if(DeltaSize > 0)
 		{
 			// record delta
-			if(Write(CHUNKTYPE_DELTA, m_pBuffers->m_DeltaBuffer.Data(), DeltaSize))
+			if(Write(CHUNKTYPE_DELTA, m_pBuffers->Data(), DeltaSize))
 				mem_copy(&m_pBuffers->m_LastSnapshotData, pData, Size);
 		}
 		else if(DeltaSize < 0)
@@ -503,11 +544,8 @@ void CDemoRecorder::RecordMessage(const void *pData, int Size)
 
 namespace
 {
-	bool IsCapturedFile(IOHANDLE Original, const char *pPath)
+	bool SameRecording(IOHANDLE Original, IOHANDLE Other)
 	{
-		std::unique_ptr<void, decltype(&io_close)> Other(io_open_read_regular_checked(pPath, nullptr), &io_close);
-		if(!Other)
-			return false;
 #if defined(CONF_FAMILY_WINDOWS)
 		BY_HANDLE_FILE_INFORMATION A{}, B{};
 		const auto Info = [](IOHANDLE File, BY_HANDLE_FILE_INFORMATION &Result) {
@@ -522,15 +560,85 @@ namespace
 			CloseHandle(Attributes);
 			return Read;
 		};
-		return Info(Original, A) && Info(Other.get(), B) && (A.nFileIndexHigh || A.nFileIndexLow) &&
+		return Info(Original, A) && Info(Other, B) && (A.nFileIndexHigh || A.nFileIndexLow) &&
 		       A.dwVolumeSerialNumber == B.dwVolumeSerialNumber && A.nFileIndexHigh == B.nFileIndexHigh && A.nFileIndexLow == B.nFileIndexLow;
 #else
 		struct stat A{}, B{};
-		return fstat(fileno(static_cast<FILE *>(Original)), &A) == 0 && fstat(fileno(static_cast<FILE *>(Other.get())), &B) == 0 &&
+		return fstat(fileno(static_cast<FILE *>(Original)), &A) == 0 && fstat(fileno(static_cast<FILE *>(Other)), &B) == 0 &&
 		       A.st_dev == B.st_dev && A.st_ino == B.st_ino;
 #endif
 	}
+	bool IsCapturedFile(IOHANDLE Original, const char *pPath)
+	{
+		std::unique_ptr<void, decltype(&io_close)> Other(io_open_read_regular_checked(pPath, nullptr), &io_close);
+		return Other && SameRecording(Original, Other.get());
+	}
 } // namespace
+
+void CDemoRecorder::CRaceCapture::RetainIdentity(IStorage &Storage, IOHANDLE File) noexcept
+{
+	try
+	{
+		if(!demo_output::Resolve(Storage, m_Expected.c_str(), m_Path))
+			return;
+		// 保留只读句柄直到组件完成处理，防止原文件删除后文件编号被复用。
+		m_pIdentity.reset(io_open_read_regular_checked(m_Path.c_str(), nullptr));
+		if(m_pIdentity && !SameRecording(File, m_pIdentity.get()))
+			m_pIdentity.reset();
+	}
+	catch(...)
+	{
+		m_pIdentity.reset();
+	}
+}
+
+IDemoRecorder::IRaceCapture::EResult CDemoRecorder::CRaceCapture::Commit(IStorage &Storage, const char *pTarget) noexcept
+{
+	if(m_Recording)
+		return EResult::RETRY;
+	if(!m_pIdentity)
+		return EResult::REPLACED;
+	try
+	{
+		std::string Destination;
+		if(pTarget && (m_Failed || !demo_output::Resolve(Storage, pTarget, Destination)))
+			return EResult::RETRY;
+		demo_output::CCapturedSource Source;
+		if(!Source.Claim(m_pIdentity.get(), m_Path.c_str()))
+			return IsCapturedFile(m_pIdentity.get(), m_Path.c_str()) ? EResult::RETRY : EResult::REPLACED;
+		// 检查目标可用后仍可能出现同名新录像。普通 RenameFile 允许直接替换目标。
+		if(pTarget && !Storage.MoveFileNoReplace(Source.Filename(), Destination.c_str(), IStorage::TYPE_ABSOLUTE))
+		{
+			// 部分平台没有独占移动，竞速源与目标同目录，可通过独占建立硬链接发布。
+			std::error_code Error;
+			const auto Private = fs_path_from_utf8(Source.Filename());
+			std::filesystem::create_hard_link(Private, fs_path_from_utf8(Destination), Error);
+			if(Error)
+				return EResult::RETRY;
+			// 建立链接时已经发布成功，后续清理不能把它变回待提交状态。
+			std::filesystem::remove(Private, Error);
+			if(Error)
+			{
+				try
+				{
+					log_warn("race_demo", "Saved recording, could not remove temporary link '%s'", Source.Filename());
+				}
+				catch(...)
+				{
+				}
+			}
+		}
+		else if(!pTarget && !Storage.RemoveFile(Source.Filename(), IStorage::TYPE_ABSOLUTE))
+			return EResult::RETRY;
+		Source.Removed();
+		m_pIdentity.reset();
+		return EResult::COMMITTED;
+	}
+	catch(...)
+	{
+		return EResult::RETRY;
+	}
+}
 
 bool demo_output::CCapturedSource::Claim(IOHANDLE Original, const char *pSource)
 {
@@ -593,6 +701,98 @@ demo_output::CCapturedSource::~CCapturedSource() noexcept
 	}
 }
 
+std::unique_ptr<IDemoRecorder::IDetachedStop> CDemoRecorder::DetachExpiredPreparation(const char *pExpectedFilename) noexcept
+{
+	// 外部文件操作对象只借用到当前录像器，不能交给后台任务。
+	if(!m_File || m_pFileOperations || !pExpectedFilename || str_comp(m_aCurrentFilename, pExpectedFilename) != 0)
+		return nullptr;
+
+	class CDetachedStop final : public IDetachedStop
+	{
+	public:
+		CDemoRecorder m_Recorder;
+		std::shared_ptr<std::atomic<bool>> m_pError = std::make_shared<std::atomic<bool>>(false);
+
+		~CDetachedStop() override { Close(); }
+
+		EResult FinishAndRemove(const char *pAbsolutePath, bool AllowRetry) noexcept override
+		{
+			if(!m_Recorder.IsRecording())
+				return EResult::FAILED;
+
+			// 接管前若只是暂时无法改名，仍可用原句柄复核。接管后不再按原名重试。
+			demo_output::CCapturedSource Source;
+			try
+			{
+				const bool ValidPath = pAbsolutePath && pAbsolutePath[0] && !fs_is_relative_path(pAbsolutePath);
+				const bool Claimed = ValidPath && Source.Claim(m_Recorder.m_File, pAbsolutePath);
+				if(!Claimed && ValidPath && AllowRetry && IsCapturedFile(m_Recorder.m_File, pAbsolutePath))
+				{
+					// 清理仍沿用每秒重试的节奏。保留原句柄用于核实身份，释放后续不会用到的编码缓存。
+					m_Recorder.m_pBuffers.reset();
+					return EResult::RETRY;
+				}
+				Close();
+				if(!Claimed || fs_remove(Source.Filename()) != 0)
+					return EResult::FAILED;
+				Source.Removed();
+				return EResult::REMOVED;
+			}
+			catch(...)
+			{
+				Close();
+				return EResult::FAILED;
+			}
+		}
+
+	private:
+		void Close() noexcept
+		{
+			if(!m_Recorder.IsRecording())
+				return;
+			try
+			{
+				// 空目标只回写原有文件头、时间线并关闭，不访问存储层或发布文件。
+				m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE);
+			}
+			catch(...)
+			{
+				if(m_Recorder.IsRecording())
+				{
+					io_close(std::exchange(m_Recorder.m_File, nullptr));
+					m_Recorder.MarkWriteError();
+				}
+			}
+			m_pError->store(m_Recorder.HasWriteError(), std::memory_order_release);
+		}
+	};
+
+	std::unique_ptr<CDetachedStop> pStop;
+	try
+	{
+		pStop = std::make_unique<CDetachedStop>();
+	}
+	catch(...)
+	{
+		return nullptr;
+	}
+	// 分配完成后只转移封口所需的录制状态，不转移客户端、地图或回调的借用指针。
+	auto &Recorder = pStop->m_Recorder;
+	Recorder.m_FirstTick = m_FirstTick;
+	Recorder.m_LastTickMarker = m_LastTickMarker;
+	Recorder.m_NumTimelineMarkers = m_NumTimelineMarkers;
+	std::copy_n(m_aTimelineMarkers, m_NumTimelineMarkers, Recorder.m_aTimelineMarkers);
+	str_copy(Recorder.m_aCurrentFilename, m_aCurrentFilename);
+	Recorder.m_WriteError = m_WriteError;
+	m_pDetachedWriteError = pStop->m_pError;
+	Recorder.m_pBuffers = std::move(m_pBuffers);
+	Recorder.m_File = std::exchange(m_File, nullptr);
+	if(const auto pRace = m_pRaceCapture.lock())
+		pRace->m_Recording = false;
+	m_pRaceCapture.reset();
+	return pStop;
+}
+
 int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilename)
 {
 	if(!m_File)
@@ -644,6 +844,10 @@ int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilena
 			Claimed = false;
 		}
 	}
+	const auto pRace = m_pRaceCapture.lock();
+	m_pRaceCapture.reset();
+	if(pRace && !Remove && !Rename)
+		pRace->RetainIdentity(*m_pStorage, m_File);
 	m_pBuffers.reset();
 	const IOHANDLE File = std::exchange(m_File, nullptr);
 	if(FileOperations().Flush(File) != 0)
@@ -652,6 +856,11 @@ int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilena
 		MarkWriteError();
 	if(FileOperations().Close(File) != 0)
 		MarkWriteError();
+	if(pRace)
+	{
+		pRace->m_Recording = false;
+		pRace->m_Failed = m_WriteError;
+	}
 
 	if((Remove || Rename) && !Claimed)
 		return -1;
@@ -810,23 +1019,77 @@ void CDemoPlayer::SetListener(IListener *pListener)
 	m_pListener = pListener;
 }
 
-CDemoPlayer::EReadChunkHeaderResult CDemoPlayer::ReadChunkHeader(int *pType, int *pSize, int *pTick)
+void CDemoPlayer::CChunkBuffer::Reset(int64_t Position)
+{
+	m_Begin = m_End = 0;
+	m_SeekFailed = false;
+	m_Position = Position;
+}
+
+const unsigned char *CDemoPlayer::CChunkBuffer::Read(IOHANDLE File, unsigned Size, CMapDataOperations *pOperations, bool Header)
+{
+	// 块大小最多用 16 位表示，跨窗口时只需搬移尚未消费的尾部。
+	static_assert(sizeof(m_aBytes) >= 0xffff);
+	dbg_assert(Size > 0 && Size <= sizeof(m_aBytes), "Invalid demo chunk read size");
+	if(pOperations)
+	{
+		// 自定义块头操作可独立报告 EOF 和短读，保持调用方可观察的读取边界。
+		const unsigned Bytes = Header ? pOperations->ReadChunkHeaderBytes(File, m_aBytes, Size) : io_read(File, m_aBytes, Size);
+		if(Bytes != Size)
+			return nullptr;
+		m_Position += Size;
+		return m_aBytes;
+	}
+
+	const unsigned Available = m_End - m_Begin;
+	if(Available < Size)
+	{
+		// 预读短于窗口时 stdio 可能提前置 EOF。只在下一次补充窗口前清除，允许录制方继续追加。
+		if(m_End && m_End < sizeof(m_aBytes) && io_error(File) == 0 && io_skip(File, 0) != 0)
+		{
+			m_SeekFailed = true;
+			return nullptr;
+		}
+		if(Available)
+			mem_move(m_aBytes, m_aBytes + m_Begin, Available);
+		m_Begin = 0;
+		m_End = Available + io_read(File, m_aBytes + Available, static_cast<unsigned>(sizeof(m_aBytes)) - Available);
+		if(m_End < Size)
+			return nullptr;
+	}
+	const auto *pData = m_aBytes + m_Begin;
+	m_Begin += Size;
+	m_Position += Size;
+	return pData;
+}
+
+bool CDemoPlayer::CChunkBuffer::Skip(IOHANDLE File, unsigned Size)
+{
+	const unsigned Buffered = std::min(Size, m_End - m_Begin);
+	if(Buffered < Size && io_skip(File, Size - Buffered) != 0)
+		return false;
+	m_Begin += Buffered;
+	m_Position += Size;
+	return true;
+}
+
+CDemoPlayer::EReadChunkHeaderResult CDemoPlayer::ReadChunkHeader(CChunkBuffer &Buffer, int *pType, int *pSize, int *pTick)
 {
 	*pSize = 0;
 	*pType = 0;
-
-	const auto Read = [this](void *pData, unsigned Size, bool AtChunkStart = false) {
-		const unsigned Bytes = m_pMapDataOperations ? m_pMapDataOperations->ReadChunkHeaderBytes(m_File, pData, Size) : io_read(m_File, pData, Size);
-		if(Bytes == Size)
-			return CHUNKHEADER_SUCCESS;
-		if(m_pMapDataOperations ? m_pMapDataOperations->Error(m_File) : io_error(m_File))
+	const auto Read = [this, &Buffer](unsigned Size) {
+		return Buffer.Read(m_File, Size, m_pMapDataOperations, true);
+	};
+	const auto ReadError = [this, &Buffer](bool AtChunkStart) {
+		if(Buffer.m_SeekFailed || (m_pMapDataOperations ? m_pMapDataOperations->Error(m_File) : io_error(m_File)))
 			return CHUNKHEADER_IO_ERROR;
 		return AtChunkStart ? CHUNKHEADER_EOF : CHUNKHEADER_ERROR;
 	};
 
-	unsigned char Chunk = 0;
-	if(const auto Result = Read(&Chunk, sizeof(Chunk), true); Result != CHUNKHEADER_SUCCESS)
-		return Result;
+	const unsigned char *pChunk = Read(1);
+	if(!pChunk)
+		return ReadError(true);
+	const unsigned char Chunk = *pChunk;
 
 	if(Chunk & CHUNKTYPEFLAG_TICKMARKER)
 	{
@@ -850,10 +1113,10 @@ CDemoPlayer::EReadChunkHeaderResult CDemoPlayer::ReadChunkHeader(int *pType, int
 		}
 		else
 		{
-			unsigned char aTickdata[sizeof(int32_t)];
-			if(const auto Result = Read(aTickdata, sizeof(aTickdata)); Result != CHUNKHEADER_SUCCESS)
-				return Result;
-			NewTick = bytes_be_to_uint(aTickdata);
+			const unsigned char *pTickData = Read(sizeof(int32_t));
+			if(!pTickData)
+				return ReadError(false);
+			NewTick = bytes_be_to_uint(pTickData);
 		}
 		if(NewTick < MIN_TICK || NewTick >= MAX_TICK) // invalid tick
 			return CHUNKHEADER_ERROR;
@@ -865,19 +1128,13 @@ CDemoPlayer::EReadChunkHeaderResult CDemoPlayer::ReadChunkHeader(int *pType, int
 		*pType = (Chunk & CHUNKMASK_TYPE) >> 5;
 		*pSize = Chunk & CHUNKMASK_SIZE;
 
-		if(*pSize == 30)
+		if(*pSize >= CHUNKSIZE_ONE_BYTE)
 		{
-			unsigned char aSizedata[1];
-			if(const auto Result = Read(aSizedata, sizeof(aSizedata)); Result != CHUNKHEADER_SUCCESS)
-				return Result;
-			*pSize = aSizedata[0];
-		}
-		else if(*pSize == 31)
-		{
-			unsigned char aSizedata[2];
-			if(const auto Result = Read(aSizedata, sizeof(aSizedata)); Result != CHUNKHEADER_SUCCESS)
-				return Result;
-			*pSize = (aSizedata[1] << 8) | aSizedata[0];
+			const bool TwoBytes = *pSize == CHUNKSIZE_TWO_BYTES;
+			const unsigned char *pSizeData = Read(TwoBytes ? 2 : 1);
+			if(!pSizeData)
+				return ReadError(false);
+			*pSize = TwoBytes ? (pSizeData[1] << 8) | pSizeData[0] : pSizeData[0];
 		}
 	}
 
@@ -902,34 +1159,17 @@ CDemoPlayer::EScanFileResult CDemoPlayer::ScanFile()
 		return Result;
 	};
 
-	int ChunkTick = -1;
-	if(!m_vKeyFrames.empty())
-	{
-		if(io_seek(m_File, m_vKeyFrames.back().m_Filepos, IOSEEK_START) != 0)
-		{
-			return ResetToStartPosition(EScanFileResult::ERROR_RECOVERABLE);
-		}
-		int ChunkType, ChunkSize;
-		const EReadChunkHeaderResult Result = ReadChunkHeader(&ChunkType, &ChunkSize, &ChunkTick);
-		if(Result == CHUNKHEADER_IO_ERROR)
-			return EScanFileResult::ERROR_UNRECOVERABLE;
-		if(Result != CHUNKHEADER_SUCCESS ||
-			(ChunkSize > 0 && io_skip(m_File, ChunkSize) != 0))
-		{
-			return ResetToStartPosition(EScanFileResult::ERROR_RECOVERABLE);
-		}
-	}
-
+	// 实时录像只追加新块。上一次若只读到半个块头，仍从该头的起点和前一个 tick 继续。
+	// StartPos 是播放预读后的物理位置，恢复时不丢弃播放窗口内尚未消费的字节。
+	if(m_ScanOffset >= 0 && io_seek(m_File, m_ScanOffset, IOSEEK_START) != 0)
+		return ResetToStartPosition(EScanFileResult::ERROR_RECOVERABLE);
+	m_ScanBuffer.Reset(m_ScanOffset >= 0 ? m_ScanOffset : StartPos);
+	int ChunkTick = m_ScanTick;
 	while(true)
 	{
-		const int64_t CurrentPos = io_tell(m_File);
-		if(CurrentPos < 0)
-		{
-			return ResetToStartPosition(EScanFileResult::ERROR_RECOVERABLE);
-		}
-
+		const int64_t CurrentPos = m_ScanBuffer.m_Position;
 		int ChunkType, ChunkSize;
-		const EReadChunkHeaderResult Result = ReadChunkHeader(&ChunkType, &ChunkSize, &ChunkTick);
+		const EReadChunkHeaderResult Result = ReadChunkHeader(m_ScanBuffer, &ChunkType, &ChunkSize, &ChunkTick);
 		if(Result == CHUNKHEADER_EOF)
 		{
 			break;
@@ -949,6 +1189,8 @@ CDemoPlayer::EScanFileResult CDemoPlayer::ScanFile()
 			{
 				try
 				{
+					if(!m_vKeyFrames.empty() && ChunkTick <= m_vKeyFrames.back().m_Tick)
+						m_StrictKeyFrameTicks = false;
 					m_vKeyFrames.emplace_back(CurrentPos, ChunkTick);
 				}
 				catch(const std::bad_alloc &)
@@ -973,13 +1215,12 @@ CDemoPlayer::EScanFileResult CDemoPlayer::ScanFile()
 			}
 			m_Info.m_Info.m_LastTick = ChunkTick;
 		}
-		else if(ChunkSize)
+		else if(ChunkSize && !m_ScanBuffer.Skip(m_File, ChunkSize))
 		{
-			if(io_skip(m_File, ChunkSize) != 0)
-			{
-				return ResetToStartPosition(EScanFileResult::ERROR_RECOVERABLE);
-			}
+			return ResetToStartPosition(EScanFileResult::ERROR_RECOVERABLE);
 		}
+		m_ScanOffset = m_ScanBuffer.m_Position;
+		m_ScanTick = ChunkTick;
 	}
 
 	return ResetToStartPosition(EScanFileResult::SUCCESS);
@@ -995,10 +1236,11 @@ bool CDemoPlayer::DoTick()
 	UpdateTimes();
 
 	bool GotSnapshot = false;
-	while(true)
+	// 监听器可能在回调中停止播放，不能继续派发预读窗口里的下一块。
+	while(IsPlaying())
 	{
 		int ChunkType, ChunkSize;
-		const EReadChunkHeaderResult Result = ReadChunkHeader(&ChunkType, &ChunkSize, &ChunkTick);
+		const EReadChunkHeaderResult Result = ReadChunkHeader(m_PlaybackBuffer, &ChunkType, &ChunkSize, &ChunkTick);
 		if(Result == CHUNKHEADER_EOF)
 		{
 			if(m_Info.m_PreviousTick == -1)
@@ -1026,20 +1268,21 @@ bool CDemoPlayer::DoTick()
 		int DataSize = 0;
 		if(ChunkSize)
 		{
-			if(io_read(m_File, m_aCompressedSnapshotData, ChunkSize) != (unsigned)ChunkSize)
+			const unsigned char *pCompressed = m_PlaybackBuffer.Read(m_File, ChunkSize, m_pMapDataOperations, false);
+			if(!pCompressed)
 			{
 				Stop("Error reading chunk data");
 				break;
 			}
 
-			DataSize = CNetBase::Decompress(m_aCompressedSnapshotData, ChunkSize, m_aDecompressedSnapshotData, sizeof(m_aDecompressedSnapshotData));
+			DataSize = CNetBase::Decompress(pCompressed, ChunkSize, m_ScanBuffer.m_aBytes, sizeof(m_ScanBuffer.m_aBytes));
 			if(DataSize < 0)
 			{
 				Stop("Error during network decompression");
 				break;
 			}
 
-			DataSize = CVariableInt::Decompress(m_aDecompressedSnapshotData, DataSize, m_aChunkData, sizeof(m_aChunkData));
+			DataSize = CVariableInt::Decompress(m_ScanBuffer.m_aBytes, DataSize, m_aChunkData, sizeof(m_aChunkData));
 			if(DataSize < 0)
 			{
 				Stop("Error during intpack decompression");
@@ -1055,24 +1298,25 @@ bool CDemoPlayer::DoTick()
 				break;
 			}
 
-			// process delta snapshot
-			DataSize = SnapshotDelta()->UnpackDelta(m_LastSnapshotData.AsSnapshot(), &m_Snapshot, m_aChunkData, DataSize);
+			const int Next = 1 - m_LastSnapshot;
+			auto &Snapshot = m_aSnapshots[Next];
+			DataSize = SnapshotDelta()->UnpackDelta(m_aSnapshots[m_LastSnapshot].AsSnapshot(), &Snapshot, m_aChunkData, DataSize);
 
 			if(DataSize < 0)
 			{
 				log_debug_color(DEMO_PRINT_COLOR, "demo_player", "Error unpacking snapshot delta. DataSize=%d", DataSize);
 			}
-			else if(!m_Snapshot.AsSnapshot()->IsValid(DataSize))
+			else if(!Snapshot.AsSnapshot()->IsValid(DataSize))
 			{
 				log_debug_color(DEMO_PRINT_COLOR, "demo_player", "Snapshot delta invalid. DataSize=%d", DataSize);
 			}
 			else
 			{
 				if(m_pListener)
-					m_pListener->OnDemoPlayerSnapshot(m_Snapshot.AsSnapshot(), DataSize);
+					m_pListener->OnDemoPlayerSnapshot(Snapshot.AsSnapshot(), DataSize);
 
 				m_LastSnapshotDataSize = DataSize;
-				mem_copy(&m_LastSnapshotData, &m_Snapshot, DataSize);
+				m_LastSnapshot = Next;
 				GotSnapshot = true;
 			}
 		}
@@ -1089,7 +1333,7 @@ bool CDemoPlayer::DoTick()
 				GotSnapshot = true;
 
 				m_LastSnapshotDataSize = DataSize;
-				mem_copy(&m_LastSnapshotData, m_aChunkData, DataSize);
+				mem_copy(&m_aSnapshots[m_LastSnapshot], m_aChunkData, DataSize);
 				if(m_pListener)
 					m_pListener->OnDemoPlayerSnapshot(m_aChunkData, DataSize);
 			}
@@ -1100,7 +1344,9 @@ bool CDemoPlayer::DoTick()
 			if(!GotSnapshot && m_pListener && m_LastSnapshotDataSize != -1)
 			{
 				GotSnapshot = true;
-				m_pListener->OnDemoPlayerSnapshot(&m_LastSnapshotData, m_LastSnapshotDataSize);
+				m_pListener->OnDemoPlayerSnapshot(&m_aSnapshots[m_LastSnapshot], m_LastSnapshotDataSize);
+				if(!IsPlaying())
+					return false;
 			}
 
 			// check the remaining types
@@ -1174,6 +1420,10 @@ int CDemoPlayer::Load(class IStorage *pStorage, const char *pFilename, int Stora
 			return -1;
 		}
 
+		m_PlaybackBuffer.Reset(m_MapOffset + m_MapInfo.m_Size);
+		m_ScanOffset = -1;
+		m_ScanTick = -1;
+		m_StrictKeyFrameTicks = true;
 		// Scan the file for interesting points
 		if(ScanFile() == EScanFileResult::ERROR_UNRECOVERABLE)
 		{
@@ -1390,6 +1640,27 @@ bool CDemoPlayer::SeekTick(ETickOffset TickOffset)
 	return SetPos(WantedTick + 1);
 }
 
+size_t CDemoPlayer::FindKeyFrame(int WantedTick) const
+{
+	if(m_StrictKeyFrameTicks)
+	{
+		const auto Next = std::upper_bound(m_vKeyFrames.begin(), m_vKeyFrames.end(), WantedTick, [](int Tick, const CKeyFrame &Frame) {
+			return Tick < Frame.m_Tick;
+		});
+		return Next == m_vKeyFrames.begin() ? 0 : static_cast<size_t>(Next - m_vKeyFrames.begin() - 1);
+	}
+
+	// 旧录像允许重复 tick 或局部回退。保留按原比例选取起点和前后修正的规则。
+	const int TickSpan = m_Info.m_Info.m_LastTick - m_Info.m_Info.m_FirstTick;
+	const float Percent = TickSpan > 0 ? std::clamp((WantedTick - m_Info.m_Info.m_FirstTick) / (float)TickSpan, 0.0f, 1.0f) : 0.0f;
+	size_t KeyFrame = std::clamp<size_t>(m_vKeyFrames.size() * Percent, 0, m_vKeyFrames.size() - 1);
+	while(KeyFrame < m_vKeyFrames.size() - 1 && m_vKeyFrames[KeyFrame].m_Tick < WantedTick)
+		++KeyFrame;
+	while(KeyFrame > 0 && m_vKeyFrames[KeyFrame].m_Tick > WantedTick)
+		--KeyFrame;
+	return KeyFrame;
+}
+
 bool CDemoPlayer::SetPos(int WantedTick)
 {
 	if(!m_File)
@@ -1418,17 +1689,8 @@ bool CDemoPlayer::SetPos(int WantedTick)
 		return DoTick() && Play();
 	}
 
-	const int KeyFrameWantedTick = WantedTick - 5; // -5 because we have to have a current tick and previous tick when we do the playback
-	const int TickSpan = m_Info.m_Info.m_LastTick - m_Info.m_Info.m_FirstTick;
-	// 短录像可能得到负比例，单 tick 则无跨度；转为无符号索引前先归入有效范围。
-	const float Percent = TickSpan > 0 ? std::clamp((KeyFrameWantedTick - m_Info.m_Info.m_FirstTick) / (float)TickSpan, 0.0f, 1.0f) : 0.0f;
-
-	// get correct key frame
-	size_t KeyFrame = std::clamp<size_t>(m_vKeyFrames.size() * Percent, 0, m_vKeyFrames.size() - 1);
-	while(KeyFrame < m_vKeyFrames.size() - 1 && m_vKeyFrames[KeyFrame].m_Tick < KeyFrameWantedTick)
-		KeyFrame++;
-	while(KeyFrame > 0 && m_vKeyFrames[KeyFrame].m_Tick > KeyFrameWantedTick)
-		KeyFrame--;
+	// 预留前一帧和当前帧的播放准备空间。
+	const size_t KeyFrame = FindKeyFrame(WantedTick - 5);
 
 	// TODO Remove `WantedTick <= m_Info.m_NextTick` with https://github.com/ddnet/ddnet/issues/11681
 	if(WantedTick <= m_Info.m_Info.m_CurrentTick || // if we are seeking backwards (must be <= for high bandwidth demos) OR
@@ -1441,6 +1703,7 @@ bool CDemoPlayer::SetPos(int WantedTick)
 			Stop("Error seeking keyframe position");
 			return false;
 		}
+		m_PlaybackBuffer.Reset(m_vKeyFrames[KeyFrame].m_Filepos);
 		m_Info.m_NextTick = -1;
 		m_Info.m_Info.m_CurrentTick = -1;
 		m_Info.m_PreviousTick = -1;
@@ -1479,6 +1742,9 @@ void CDemoPlayer::AdjustSpeedIndex(int Offset)
 
 void CDemoPlayer::Update(bool RealTime)
 {
+	// 停止或加载失败后，上一段录像的实时扫描标志可能尚在。
+	if(!IsPlaying())
+		return;
 	const int64_t Now = Time();
 	const int64_t Freq = time_freq();
 	const int64_t DeltaTime = Now - m_Info.m_LastUpdate;
@@ -1553,11 +1819,6 @@ void CDemoPlayer::Update(bool RealTime)
 			}
 			m_Info.m_LastScan = Now;
 		}
-	}
-
-	if(!IsPlaying())
-	{
-		return;
 	}
 
 	if(!m_Info.m_Info.m_Paused)

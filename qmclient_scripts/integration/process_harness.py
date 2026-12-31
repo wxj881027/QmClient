@@ -163,8 +163,13 @@ class Process:
 
 	def focus_window(self) -> bool:
 		"""把本进程的可见窗口切到前台；仅用于需要真实截图的进程测试。"""
+		return os.name != "nt" or bool(self.focus_client(self._process.pid, notify=True))
+
+	@staticmethod
+	def focus_client(pid: int, *, notify: bool = False) -> int:
+		"""只聚焦指定测试进程的主窗口。计时时仅向已获得系统前台的窗口同步 SDL 焦点。"""
 		if os.name != "nt":
-			return True
+			return 0
 		user32 = ctypes.WinDLL("user32", use_last_error=True)
 		kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 		callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -193,7 +198,7 @@ class Process:
 			user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
 			# EnumWindows 也会枚举隐藏的辅助窗口和 owned popup。把它们显示出来会
 			# 制造一块没有渲染内容的空白窗口，并抢走真实游戏窗口的前台焦点。
-			if owner.value != self._process.pid or not user32.IsWindowVisible(window):
+			if owner.value != pid or not user32.IsWindowVisible(window):
 				return True
 			if user32.GetWindow(window, 4):  # GW_OWNER
 				return True
@@ -209,29 +214,31 @@ class Process:
 			foreground = user32.GetForegroundWindow()
 			foreground_thread = user32.GetWindowThreadProcessId(foreground, None) if foreground else 0
 			attached_threads: list[int] = []
-			for thread in (foreground_thread, target_thread):
-				if thread and thread != current_thread:
-					user32.AttachThreadInput(current_thread, thread, True)
-					attached_threads.append(thread)
-			user32.ShowWindow(window, 9)
-			user32.BringWindowToTop(window)
-			user32.SetForegroundWindow(window)
-			user32.SetActiveWindow(window)
-			user32.SetFocus(window)
-			# SetForegroundWindow 只改变窗口站的前台归属；SDL 的 WindowActive()
-			# 读的是 SDL_WINDOW_INPUT_FOCUS。后台进程受前台锁定影响时，后者可能
-			# 仍为假，因此把焦点消息直接投递给目标窗口线程，避免截图请求空等。
-			message_result = ctypes.c_size_t()
-			focus_messages_sent = True
-			for message, wparam, lparam in ((0x001C, True, 0), (0x0006, 1, 0), (0x0007, 0, 0)):  # WM_ACTIVATEAPP / WM_ACTIVATE / WM_SETFOCUS
-				if not user32.SendMessageTimeoutW(window, message, wparam, lparam, 0x0002, 1000, ctypes.byref(message_result)):
-					focus_messages_sent = False
-					break
-			for thread in reversed(attached_threads):
-				user32.AttachThreadInput(current_thread, thread, False)
+			try:
+				for thread in (foreground_thread, target_thread):
+					if thread and thread != current_thread and thread not in attached_threads and user32.AttachThreadInput(current_thread, thread, True):
+						attached_threads.append(thread)
+				user32.ShowWindow(window, 9)
+				user32.BringWindowToTop(window)
+				user32.SetForegroundWindow(window)
+				user32.SetActiveWindow(window)
+				user32.SetFocus(window)
+				# SetForegroundWindow 只改变窗口站的前台归属；SDL 的 WindowActive()
+				# 读的是 SDL_WINDOW_INPUT_FOCUS。后台进程受前台锁定影响时，后者可能
+				# 仍为假，因此把焦点消息直接投递给目标窗口线程，避免截图请求空等。
+				message_result = ctypes.c_size_t()
+				focus_messages_sent = True
+				if notify or user32.GetForegroundWindow() == window:
+					for message, wparam, lparam in ((0x001C, True, 0), (0x0006, 1, 0), (0x0007, 0, 0)):  # WM_ACTIVATEAPP / WM_ACTIVATE / WM_SETFOCUS
+						if not user32.SendMessageTimeoutW(window, message, wparam, lparam, 0x0002, 1000, ctypes.byref(message_result)):
+							focus_messages_sent = False
+							break
+			finally:
+				for thread in reversed(attached_threads):
+					user32.AttachThreadInput(current_thread, thread, False)
 			if focus_messages_sent and user32.GetForegroundWindow() == window:
-				return True
-		return False
+				return window
+		return 0
 
 	def take_screenshot(self, name: str, timeout: float = 20.0, focus_timeout: float = 5.0) -> str:
 		"""聚焦一次真实窗口并只提交一次截图，等待本次请求明确成功或失败。
@@ -327,10 +334,10 @@ class ProcessEnvironment:
 		data_dir = self._build_dir / "data"
 		(self._temp_dir / "storage.cfg").write_text(f"add_path .\nadd_path {data_dir}\n", encoding="utf-8")
 
-	def start_server(self) -> int:
+	def start_server(self, *, loopback: bool = False) -> int:
 		self._server = Process(
 			"server",
-			[str(self._server_binary), "sv_register 0"],
+			[str(self._server_binary), "sv_register 0", *(["bindaddr 127.0.0.1", "sv_ipv4only 1", "sv_port 0"] if loopback else [])],
 			self._temp_dir,
 			fifo_command="sv_input_fifo",
 			pipe_prefix=self._temp_prefix,

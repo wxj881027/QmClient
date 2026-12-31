@@ -313,3 +313,39 @@ TEST(QmCommunityIconHandoff, SubmissionExceptionRollsBackObserverAndAllowsRetry)
 	ASSERT_EQ(Queue.size(), 1u);
 	EXPECT_EQ(*Queue.front(), 2);
 }
+
+TEST_F(QmCommunityIconScan, InterleavedOldDownloadsKeepTheirOrderAcrossRetryAndAdmissionLimit)
+{
+	ASSERT_TRUE(m_Scan.Prepare(Digest(10), Communities(7)));
+	m_Scan.Pump(2, 4, Missing, [](const auto &Request) {
+		return str_comp(Request.m_aId, "c1") == 0 || str_comp(Request.m_aId, "c3") == 0 ? EActive::OTHER : EActive::NONE;
+	}, [&](const auto &Request) { return Start(Request); });
+	EXPECT_EQ(m_Scan.Pending(), 5u);
+	m_Scan.Pump(0, 4, Missing, Idle, [&](const auto &Request) {
+		return str_comp(Request.m_aId, "c3") != 0 && Start(Request);
+	});
+	EXPECT_EQ(m_Scan.Pending(), 4u);
+	Pump();
+	EXPECT_EQ(m_Scan.Pending(), 0u);
+	ASSERT_EQ(m_Started.size(), 7u);
+	const char *apOrder[] = {"c0", "c2", "c1", "c3", "c4", "c5", "c6"};
+	for(std::size_t Index = 0; Index < m_Started.size(); ++Index)
+		EXPECT_STREQ(m_Started[Index].m_aId, apOrder[Index]);
+}
+
+TEST(QmCommunityIconPreparation, CompletedScanReleasesRequestStorageAndRemembersSnapshot)
+{
+	CFailureResource Memory;
+	CScan Scan(&Memory);
+	const int Idle = Memory.m_Live;
+	const auto Input = Communities(12);
+	ASSERT_TRUE(Scan.Prepare(Digest(10), Input));
+	EXPECT_GT(Memory.m_Live, Idle);
+	Scan.Pump(0, 4, [](const auto &) { return true; }, [](const auto &) { return EActive::NONE; }, [](const auto &) { return false; });
+	EXPECT_EQ(Scan.Pending(), 0u);
+	EXPECT_EQ(Memory.m_Live, Idle);
+	EXPECT_TRUE(Scan.Matches(Digest(10)));
+	Memory.m_Fail = true;
+	EXPECT_TRUE(Scan.Prepare(Digest(10), Input));
+	EXPECT_EQ(Scan.Pending(), 0u);
+}

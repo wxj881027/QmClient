@@ -135,6 +135,13 @@ python qmclient_scripts/integration/qmclient_smoke.py <build-dir> [plain_connect
 python qmclient_scripts/integration/e2e_qmclient.py <build-dir> [connection_failure_recovery|demo_recording|invalid_statistics_preserved|perf_log_persistence|qm_lifecycle_persistence|recording_without_connection|startup_saved_favorites]
 ```
 
+Windows 双人锤飞回归使用同一工作树内开启 QMCLIENT_TEST_STORAGE 的客户端和服务器。在独立桌面连接本轮回环服，退出后按服务端实际物理拍对齐双人画面。输出目录中的 request.json、measured.json 和两端记录保留采样条件、命中、挂钩、动作生效拍和位置误差。--upper 0 控制主号，--upper 1 控制分身。--strafe 增加左右短按反打，--qpi 0 单独测关闭状态。
+
+```text
+python qmclient_scripts/integration/e2e_qpi_pair_flight.py --build cmake-build-engine --upper 1
+python qmclient_scripts/integration/e2e_qpi_pair_flight.py --build cmake-build-engine --upper 0 --strafe --delay 20 --jitter 3
+```
+
 gate 使用 `--run-qm-smoke` 时会在同一进程测试 check 中顺序执行 smoke 与 E2E。
 
 Demo 视频导出的画质/速度基准（手动入口，不计入 gate 与测试库存；阈值来自 2026-10-24 实测基线，见 `docs/归档/2026-10-16-Demo视频导出现代化实施方案.md` 补充 26/27）：

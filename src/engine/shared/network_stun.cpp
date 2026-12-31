@@ -59,168 +59,136 @@ int CStun::CDefaultOperations::Send(NETSOCKET Socket, const NETADDR *pAddr, cons
 	return net_udp_send(Socket, pAddr, pData, Size);
 }
 
-CStun::CProtocol::CProtocol(int Index, NETSOCKET Socket, IOperations *pOperations) :
-	m_Index(Index),
-	m_Socket(Socket),
-	m_pOperations(pOperations)
-{
-	mem_zero(&m_StunServer, sizeof(NETADDR));
-	m_pOperations->RandomFill(m_Stun.m_aSecret, sizeof(m_Stun.m_aSecret));
-}
-
-void CStun::CProtocol::FeedStunServer(NETADDR StunServer)
-{
-	if(m_HaveStunServer && net_addr_comp(&m_StunServer, &StunServer) == 0)
-	{
-		return;
-	}
-	m_HaveStunServer = true;
-	m_StunServer = StunServer;
-	m_NumUnsuccessfulTries = 0;
-	Refresh();
-}
-
-void CStun::CProtocol::Refresh()
-{
-	m_NextTry = m_pOperations->Now();
-	m_NumSendFailures = 0;
-}
-
-void CStun::CProtocol::Update()
-{
-	int64_t Now = m_pOperations->Now();
-	if(m_NextTry == -1 || Now < m_NextTry || !m_HaveStunServer)
-	{
-		return;
-	}
-	m_NextTry = Now + RetryWaitSeconds(m_NumUnsuccessfulTries) * m_pOperations->Frequency();
-	m_NumUnsuccessfulTries += 1;
-	unsigned char aBuf[32];
-	m_pOperations->RandomFill(m_Stun.m_aSecret, sizeof(m_Stun.m_aSecret));
-	int Size = StunMessagePrepare(aBuf, sizeof(aBuf), m_Stun);
-	if(m_pOperations->Send(m_Socket, &m_StunServer, aBuf, Size) == -1)
-	{
-		m_NumSendFailures += 1;
-		// 首次失败照常记录便于诊断；连续失败达阈值则止损：停止重试直到
-		// Refresh()/FeedStunServer() 重新武装，并把未成功次数推到
-		// HaveTriedALittle 阈值，让 GetConnectivity 尽快报告 UNREACHABLE。
-		if(m_NumSendFailures == 1)
-		{
-			log_debug(IndexToSystem(m_Index), "couldn't send stun request");
-		}
-		else if(m_NumSendFailures >= STUN_SEND_FAILURES_BEFORE_GIVEUP)
-		{
-			log_debug(IndexToSystem(m_Index), "couldn't send stun request %d times in a row, giving up until refresh", m_NumSendFailures);
-			m_NextTry = -1;
-			m_NumUnsuccessfulTries = std::max(m_NumUnsuccessfulTries, 5);
-		}
-		return;
-	}
-	m_NumSendFailures = 0;
-}
-
-bool CStun::CProtocol::OnPacket(NETADDR Addr, unsigned char *pData, int DataSize)
-{
-	if(m_NextTry < 0 || !m_HaveStunServer || DataSize < 0 || net_addr_comp(&Addr, &m_StunServer) != 0)
-	{
-		return false;
-	}
-	bool Success;
-	NETADDR StunAddr;
-	if(StunMessageParse(pData, DataSize, &m_Stun, &Success, &StunAddr))
-	{
-		return false;
-	}
-	m_LastResponse = m_pOperations->Now();
-	if(!Success)
-	{
-		m_HaveAddr = false;
-		log_debug(IndexToSystem(m_Index), "got error response");
-		return true;
-	}
-	m_NextTry = -1;
-	m_NumUnsuccessfulTries = -1;
-	m_HaveAddr = true;
-	m_Addr = StunAddr;
-
-	char aStunAddr[NETADDR_MAXSTRSIZE];
-	net_addr_str(&StunAddr, aStunAddr, sizeof(aStunAddr), true);
-	log_debug(IndexToSystem(m_Index), "got address: %s", aStunAddr);
-	return true;
-}
-
-CONNECTIVITY CStun::CProtocol::GetConnectivity(NETADDR *pGlobalAddr)
-{
-	if(!m_HaveStunServer)
-	{
-		return CONNECTIVITY::UNKNOWN;
-	}
-	int64_t Now = m_pOperations->Now();
-	int64_t Freq = m_pOperations->Frequency();
-	bool HaveTriedALittle = m_NumUnsuccessfulTries >= 5 && (m_LastResponse == -1 || Now - m_LastResponse >= 30 * Freq);
-	if(m_LastResponse == -1 && !HaveTriedALittle)
-	{
-		return CONNECTIVITY::CHECKING;
-	}
-	else if(HaveTriedALittle)
-	{
-		return CONNECTIVITY::UNREACHABLE;
-	}
-	else if(!m_HaveAddr)
-	{
-		return CONNECTIVITY::REACHABLE;
-	}
-	else
-	{
-		*pGlobalAddr = m_Addr;
-		return CONNECTIVITY::ADDRESS_KNOWN;
-	}
-}
-
 CStun::CStun(NETSOCKET Socket, IOperations *pOperations) :
-	m_aProtocols{CProtocol(0, Socket, pOperations ? pOperations : &m_DefaultOperations), CProtocol(1, Socket, pOperations ? pOperations : &m_DefaultOperations)}
+	m_Socket(Socket),
+	m_Operations(pOperations ? *pOperations : m_DefaultOperations)
 {
+}
+
+void CStun::CProtocol::Refresh(int64_t Now)
+{
+	// 新请求真正发出之前，迟到的上轮回复不能取消这次刷新。继续保留已知地址。
+	m_Transaction.reset();
+	m_NextTry = Now;
+	m_NumSendFailures = 0;
 }
 
 void CStun::FeedStunServer(NETADDR StunServer)
 {
-	int Index = IndexFromNetType(StunServer.type);
+	const int Index = IndexFromNetType(StunServer.type);
 	if(Index < 0)
-	{
 		return;
-	}
-	m_aProtocols[Index].FeedStunServer(StunServer);
+
+	auto &Protocol = m_aProtocols[Index];
+	if(Protocol.m_StunServer == StunServer)
+		return;
+
+	Protocol.m_StunServer = StunServer;
+	Protocol.m_NumUnsuccessfulTries = 0;
+	Protocol.Refresh(m_Operations.Now());
 }
 
 void CStun::Refresh()
 {
+	if(!m_aProtocols[0].m_StunServer && !m_aProtocols[1].m_StunServer)
+		return;
+
+	const int64_t Now = m_Operations.Now();
 	for(auto &Protocol : m_aProtocols)
 	{
-		Protocol.Refresh();
+		if(Protocol.m_StunServer)
+			Protocol.Refresh(Now);
 	}
 }
 
-void CStun::Update()
+void CStun::UpdatePending()
 {
-	for(auto &Protocol : m_aProtocols)
+	// 同一轮两个地址族共享时刻，重试间隔和发送顺序仍然独立。
+	const int64_t Now = m_Operations.Now();
+	for(int Index : {0, 1})
 	{
-		Protocol.Update();
+		const auto Deadline = m_aProtocols[Index].m_NextTry;
+		if(Deadline >= 0 && Now >= Deadline)
+			SendRequest(Index, Now);
 	}
 }
 
-bool CStun::OnPacket(NETADDR Addr, unsigned char *pData, int DataSize)
+void CStun::SendRequest(int Index, int64_t Now)
 {
-	int Index = IndexFromNetType(Addr.type);
-	if(Index < 0)
+	auto &Protocol = m_aProtocols[Index];
+	Protocol.m_NextTry = Now + RetryWaitSeconds(Protocol.m_NumUnsuccessfulTries) * m_Operations.Frequency();
+	++Protocol.m_NumUnsuccessfulTries;
+
+	auto &Transaction = Protocol.m_Transaction.emplace();
+	m_Operations.RandomFill(Transaction.m_aSecret, sizeof(Transaction.m_aSecret));
+	unsigned char aBuf[32];
+	const int Size = StunMessagePrepare(aBuf, sizeof(aBuf), Transaction);
+	if(m_Operations.Send(m_Socket, &*Protocol.m_StunServer, aBuf, Size) != -1)
 	{
+		Protocol.m_NumSendFailures = 0;
+		return;
+	}
+
+	Protocol.m_Transaction.reset();
+	++Protocol.m_NumSendFailures;
+	if(Protocol.m_NumSendFailures == 1)
+		log_debug(IndexToSystem(Index), "couldn't send stun request");
+	else if(Protocol.m_NumSendFailures >= STUN_SEND_FAILURES_BEFORE_GIVEUP)
+	{
+		log_debug(IndexToSystem(Index), "couldn't send stun request %d times in a row, giving up until refresh", Protocol.m_NumSendFailures);
+		Protocol.m_NextTry = -1;
+		Protocol.m_NumUnsuccessfulTries = std::max(Protocol.m_NumUnsuccessfulTries, 5);
+	}
+}
+
+bool CStun::HandleResponse(const NETADDR &Addr, const unsigned char *pData, int DataSize)
+{
+	const int Index = IndexFromNetType(Addr.type);
+	if(Index < 0 || DataSize < 0)
 		return false;
+
+	auto &Protocol = m_aProtocols[Index];
+	if(!Protocol.m_Transaction || Protocol.m_StunServer != Addr)
+		return false;
+	bool Success;
+	NETADDR StunAddr;
+	if(StunMessageParse(pData, DataSize, &*Protocol.m_Transaction, &Success, &StunAddr))
+		return false;
+
+	Protocol.m_LastResponse = m_Operations.Now();
+	if(!Success)
+	{
+		Protocol.m_Addr.reset();
+		log_debug(IndexToSystem(Index), "got error response");
+		return true;
 	}
-	return m_aProtocols[Index].OnPacket(Addr, pData, DataSize);
+
+	Protocol.m_Transaction.reset();
+	Protocol.m_NextTry = -1;
+	Protocol.m_NumUnsuccessfulTries = -1;
+	Protocol.m_Addr = StunAddr;
+
+	char aStunAddr[NETADDR_MAXSTRSIZE];
+	net_addr_str(&StunAddr, aStunAddr, sizeof(aStunAddr), true);
+	log_debug(IndexToSystem(Index), "got address: %s", aStunAddr);
+	return true;
 }
 
 CONNECTIVITY CStun::GetConnectivity(int NetType, NETADDR *pGlobalAddr)
 {
-	int Index = IndexFromNetType(NetType);
+	const int Index = IndexFromNetType(NetType);
 	dbg_assert(Index != -1, "invalid nettype");
-	return m_aProtocols[Index].GetConnectivity(pGlobalAddr);
+	const auto &Protocol = m_aProtocols[Index];
+	if(!Protocol.m_StunServer)
+		return CONNECTIVITY::UNKNOWN;
+
+	if(Protocol.m_NumUnsuccessfulTries >= 5 &&
+		(Protocol.m_LastResponse == -1 || m_Operations.Now() - Protocol.m_LastResponse >= 30 * m_Operations.Frequency()))
+		return CONNECTIVITY::UNREACHABLE;
+	if(Protocol.m_LastResponse == -1)
+		return CONNECTIVITY::CHECKING;
+	if(!Protocol.m_Addr)
+		return CONNECTIVITY::REACHABLE;
+	*pGlobalAddr = *Protocol.m_Addr;
+	return CONNECTIVITY::ADDRESS_KNOWN;
 }

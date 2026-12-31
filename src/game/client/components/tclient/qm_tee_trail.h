@@ -76,6 +76,24 @@ namespace qm_tee_trail
 		KEEP_HISTORY,
 	};
 
+	struct STrailPalette
+	{
+		enum class EMode
+		{
+			FIXED,
+			RAINBOW,
+			SPEED,
+			RANDOM,
+		};
+
+		EMode m_Mode = EMode::FIXED;
+		ColorRGBA m_Color = ColorRGBA(1, 1, 1, 1);
+		int m_ClientId = 0;
+		int m_Length = 5;
+		bool operator==(const STrailPalette &) const = default;
+		ColorRGBA Sample(const CTrailPart &Point) const;
+	};
+
 	// 每个玩家独立的等距环形队列；渲染头只是端帽，不占用距离采样点。
 	class CTrailState
 	{
@@ -87,13 +105,19 @@ namespace qm_tee_trail
 		double m_LastTime = -1.0;
 		double m_Carry = 0.0;
 		float m_LastSpeed = 0.0f;
+		STrailPalette m_Palette;
+		size_t m_Uncolored = 0;
+		vec2 m_MinPos{}, m_MaxPos{};
+		void IncludePosition(vec2 Pos);
 		void Push(const CTrailPart &Point);
+		void PrepareColors(const STrailPalette &Palette);
 
 	public:
 		void Reset();
 		// 时间以游戏 tick 为单位；切换控制权保留历史，预测位置跳变另起一段。
 		void Update(vec2 Position, double Time, float Speed, float Life, EUpdateMode Mode = EUpdateMode::NORMAL);
 		void Export(std::vector<CTrailPart> &vOut) const;
+		bool ExportVisible(std::vector<CTrailPart> &vOut, vec2 Min, vec2 Max, const STrailPalette &Palette = {});
 	};
 
 	// 顶点沿周界排列；普通混合保存暗主体，加法混合只用于发光层。
@@ -105,8 +129,8 @@ namespace qm_tee_trail
 	};
 
 	// 完整准备本帧后才绘制；资源不足丢弃部分输出，设备异常仍由绘制层处理。
-	template<typename TPrepare, typename TDraw>
-	bool RenderFrame(std::vector<SQuad> &vFrame, TPrepare &&Prepare, TDraw &&Draw)
+	template<typename TFrame, typename TPrepare, typename TDraw>
+	bool RenderFrame(TFrame &vFrame, TPrepare &&Prepare, TDraw &&Draw)
 	{
 		vFrame.clear();
 		try
@@ -146,6 +170,8 @@ namespace qm_tee_trail
 	// 同一网格构建器服务全部样式，包括原版。输入从新到旧，输出缓存由调用者复用。
 	// PixelSize 是一个屏幕像素对应的世界单位，放大时增加曲线细分并缩窄抗锯齿边。
 	void BuildEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize = 1.0f, bool Taper = true, bool Fade = false, CPixelNoiseCache *pPixelNoiseCache = nullptr);
+	// 多角色按遍历顺序写入同一帧，保留之前角色的几何和混合顺序。
+	void AppendEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize = 1.0f, bool Taper = true, bool Fade = false, CPixelNoiseCache *pPixelNoiseCache = nullptr);
 }
 
 #endif

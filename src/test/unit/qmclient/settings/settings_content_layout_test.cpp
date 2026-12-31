@@ -8,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 namespace
 {
 	std::vector<SSettingsContentRowDeclaration> ControlRows()
@@ -323,6 +325,118 @@ TEST(SettingsContentLayout, UnchangedDeclarationsReuseTheSameLayoutWithoutTextMe
 	for(int Frame = 0; Frame < 20; ++Frame)
 		EXPECT_EQ(Cache.Resolve(vRows, 320, 1, Measure), pLayout);
 	EXPECT_EQ(Calls, 1);
+}
+
+TEST(SettingsContentLayout, RevealAnimationRepositionsTextWithoutMeasuringItAgain)
+{
+	CSettingsContentLayoutCache Cache;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 240, 0};
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		CSettingsContentLayoutFlow Flow(Content);
+		const auto Reveal = Flow.BeginReveal(0.25f, "group", 12);
+		Flow.Text("help", "Description", 8, 10, {}, {});
+		Flow.EndReveal(Reveal);
+		Flow.TextColumns("details", "Name", "Value", 10, 0, 0.5f, 4, {}, {});
+	}
+	int Calls = 0;
+	const auto Measure = [&](const char *, float, float) {
+		++Calls;
+		return 40.0f;
+	};
+	const STextContainerLayout Layout{};
+	const auto pFirst = Cache.Resolve(vRows, 240, 1, Measure, {}, Layout);
+	ASSERT_EQ(Calls, 3);
+	ASSERT_NE(pFirst->Find("details"), nullptr);
+	EXPECT_FLOAT_EQ(pFirst->Find("details")->m_Rect.y, 10);
+	vRows.front().m_Progress = 0.75f;
+	const auto pNext = Cache.Resolve(vRows, 240, 1, Measure, {}, Layout);
+	ASSERT_NE(pNext, pFirst);
+	ASSERT_NE(pNext->Find("details"), nullptr);
+	EXPECT_FLOAT_EQ(pNext->Find("details")->m_Rect.y, 30);
+	EXPECT_FLOAT_EQ(pFirst->Find("details")->m_Rect.y, 10);
+	EXPECT_EQ(Calls, 3);
+
+	vRows.back().m_SecondaryText = "Other";
+	const auto pChanged = Cache.Resolve(vRows, 240, 1, Measure, {}, Layout);
+	EXPECT_EQ(Calls, 5);
+	ASSERT_NE(pChanged->Find("details"), nullptr);
+	EXPECT_EQ(pChanged->Find("details")->m_Declaration.m_SecondaryText, "Other");
+	vRows.front().m_Indent = 20;
+	const auto pIndented = Cache.Resolve(vRows, 240, 1, Measure, {}, Layout);
+	EXPECT_EQ(Calls, 6);
+	ASSERT_NE(pIndented->Find("help"), nullptr);
+	EXPECT_FLOAT_EQ(pIndented->Find("help")->m_Rect.w, 212);
+}
+
+TEST(SettingsContentLayout, ReusedControlHeightTracksTextWidthAndFontEnvironment)
+{
+	CSettingsContentLayoutCache Cache;
+	std::vector<SSettingsContentRowDeclaration> vRows{{"group", {}}, {"input", "Text", 10, 12, 16, 0, true, true}, {"below", {}, 20}};
+	vRows.front().m_RevealEnd = 2;
+	vRows.front().m_Indent = 8;
+	std::vector<float> vWidths;
+	const auto MeasureControl = [&](const SSettingsContentRowDeclaration &, float Width) {
+		vWidths.push_back(Width);
+		return 32.0f;
+	};
+	STextContainerLayout Layout{};
+	Layout.m_PixelScale = vec2(1, 1);
+	const auto Resolve = [&](float Width = 200, uint64_t Revision = 1) {
+		return Cache.Resolve(vRows, Width, Revision, {}, MeasureControl, Layout);
+	};
+	const auto pOriginal = Resolve();
+	vRows.back().m_MinimumHeight = 30;
+	const auto pTaller = Resolve();
+	EXPECT_GT(pTaller->Height(), pOriginal->Height());
+	ASSERT_EQ(vWidths.size(), 1u);
+	EXPECT_FLOAT_EQ(vWidths.back(), 176);
+	vRows.front().m_Indent = 24;
+	const auto pIndented = Resolve();
+	ASSERT_EQ(vWidths.size(), 2u);
+	EXPECT_FLOAT_EQ(vWidths.back(), 160);
+	ASSERT_NE(pIndented->Find("input"), nullptr);
+	EXPECT_FLOAT_EQ(pIndented->Find("input")->m_Rect.w, 176);
+	vRows[1].m_TextHorizontalInset = 7;
+	Resolve();
+	EXPECT_EQ(vWidths.size(), 3u);
+	Layout.m_PixelScale = vec2(2, 2);
+	Resolve();
+	EXPECT_EQ(vWidths.size(), 4u);
+	Resolve(200, 2);
+	Resolve(240, 2);
+	ASSERT_EQ(vWidths.size(), 6u);
+	EXPECT_FLOAT_EQ(vWidths.back(), 200);
+}
+
+TEST(SettingsContentLayout, NonFiniteMeasurementDoesNotPersistAcrossReflow)
+{
+	CSettingsContentLayoutCache Cache;
+	std::vector<SSettingsContentRowDeclaration> vRows{{"note", "Description", 10, 10, 0, 0, true}, {"below", {}, 20}};
+	int Calls = 0;
+	const auto Measure = [&](const char *, float, float) {
+		return ++Calls == 1 ? std::numeric_limits<float>::quiet_NaN() : 40.0f;
+	};
+	const STextContainerLayout Layout{};
+	const auto pFallback = Cache.Resolve(vRows, 240, 1, Measure, {}, Layout);
+	EXPECT_FLOAT_EQ(pFallback->Height(), 30);
+	vRows.back().m_MinimumHeight = 30;
+	const auto pRetried = Cache.Resolve(vRows, 240, 1, Measure, {}, Layout);
+	EXPECT_EQ(Calls, 2);
+	EXPECT_FLOAT_EQ(pRetried->Height(), 70);
+}
+
+TEST(SettingsContentLayout, ControlMeasurementBecomingAvailableReplacesTheFallback)
+{
+	CSettingsContentLayoutCache Cache;
+	const std::vector<SSettingsContentRowDeclaration> vRows{{"input", "Text", 10, 12, 16, 0, true, true}};
+	const STextContainerLayout Layout{};
+	const auto MeasureText = [](const char *, float, float) { return 16.0f; };
+	const auto MeasureControl = [](const SSettingsContentRowDeclaration &, float) { return 40.0f; };
+	EXPECT_FLOAT_EQ(Cache.Resolve(vRows, 240, 1, MeasureText, {}, Layout)->Height(), 16);
+	EXPECT_FLOAT_EQ(Cache.Resolve(vRows, 240, 1, MeasureText, MeasureControl, Layout)->Height(), 40);
+	EXPECT_FLOAT_EQ(Cache.Resolve(vRows, 240, 1, {}, {}, Layout)->Height(), 10);
 }
 
 TEST(SettingsContentLayout, ChangingOneCardKeepsStableNeighborMeasurementsCached)

@@ -121,12 +121,8 @@ int CPieMenu::FindNearestPlayer()
 					       (float)g_Config.m_QmPieMenuMaxDistance * g_Config.m_QmPieMenuMaxDistance;
 
 	// Iterate through all players
-	for(int i = 0; i < MAX_CLIENTS; i++)
+	for(const int i : GameClient()->Scene().Characters())
 	{
-		// Skip invalid players
-		if(!GameClient()->m_Snap.m_aCharacters[i].m_Active)
-			continue;
-
 		// Both local connections belong to the user and are not interaction targets.
 		if(GameClient()->IsLocalClientId(i))
 			continue;
@@ -138,8 +134,8 @@ int CPieMenu::FindNearestPlayer()
 
 		// Get player position
 		vec2 PlayerPos = vec2(
-			GameClient()->m_aClients[i].m_RenderPos.x,
-			GameClient()->m_aClients[i].m_RenderPos.y);
+			GameClient()->Scene().Position(i).x,
+			GameClient()->Scene().Position(i).y);
 
 		// Calculate squared distance (avoid sqrt for performance)
 		float DistanceSq = length_squared(ReferencePos - PlayerPos);

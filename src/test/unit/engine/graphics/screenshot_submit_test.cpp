@@ -167,7 +167,7 @@ TEST(ScreenshotCompletion, DestroyingTheQueueDropsUnpublishedCallbacksAndTheirOw
 	int Calls = 0;
 	{
 		screenshot_save::CCompletionQueue Queue;
-		screenshot_save::COwnedImage Image(MakeImage());
+		COwnedImage Image(MakeImage());
 		ASSERT_NE(Image.Image().m_pData, nullptr);
 		Queue.Enqueue(std::move(Image.Image()), "shot.png", [pOwner, &Calls](CImageInfo &&, const char *) {
 			EXPECT_NE(pOwner, nullptr);
@@ -184,15 +184,15 @@ TEST(ScreenshotCompletion, DestroyingTheQueueDropsUnpublishedCallbacksAndTheirOw
 TEST(ScreenshotCompletion, CallbackCanKeepTheImageAfterFlushAndItIsNotPublishedAgain)
 {
 	screenshot_save::CCompletionQueue Queue;
-	screenshot_save::COwnedImage Image(MakeImage());
-	screenshot_save::COwnedImage Received(CImageInfo{});
+	COwnedImage Image(MakeImage());
+	COwnedImage Received(CImageInfo{});
 	ASSERT_NE(Image.Image().m_pData, nullptr);
 	const auto *pOriginal = Image.Image().m_pData;
 	int Calls = 0;
 	Queue.Enqueue(std::move(Image.Image()), "shot.png", [&](CImageInfo &&Taken, const char *pPath) {
 		++Calls;
 		EXPECT_STREQ(pPath, "shot.png");
-		Received = screenshot_save::COwnedImage(std::move(Taken));
+		Received = COwnedImage(std::move(Taken));
 	});
 	Queue.Flush();
 	EXPECT_EQ(Calls, 1);

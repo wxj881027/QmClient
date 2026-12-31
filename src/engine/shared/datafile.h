@@ -29,7 +29,8 @@ enum
  * 返回不同数据或出错时，函数必须用 `free` 释放原始数据。
  * 返回长度须能由读取器的 `int` 长度接口表示，超范围结果由读取器释放并拒绝。
  */
-typedef std::function<std::pair<void *, size_t>(void *pData, size_t Size)> FDataProcessor;
+// 取消回调只在处理期间有效，不得保存到块或地图中。取消时返回值仍按相同的所有权规则释放。
+using FDataProcessor = std::function<std::pair<void *, size_t>(void *pData, size_t Size, const std::function<bool()> &Cancelled)>;
 
 // raw datafile access
 class IAllocationResource;
@@ -56,29 +57,39 @@ private:
 
 public:
 	~CDataFileReader();
-	CDataFileReader &operator=(CDataFileReader &&Other);
+	CDataFileReader &operator=(CDataFileReader &&Other) noexcept;
 
 	[[nodiscard]] bool Open(class IStorage *pStorage, const char *pFilename, int StorageType);
 	// 校验分配器只在 Open 期间借用；空指针沿用普通 new/delete 分配。
 	[[nodiscard]] bool Open(class IStorage *pStorage, const char *pFilename, int StorageType, IAllocationResource *pValidationMemory);
 	// 文件操作只借用，须存活到 Close 或移动后的持有者关闭；默认操作不保留临时对象。
-	[[nodiscard]] bool Open(class IStorage *pStorage, const char *pFilename, int StorageType, IAllocationResource *pValidationMemory, IOperations *pOperations);
+	[[nodiscard]] bool Open(class IStorage *pStorage, const char *pFilename, int StorageType, IAllocationResource *pValidationMemory, IOperations *pOperations, const std::function<bool()> &Cancelled = {});
+	// 确认已完整读取两项文件校验值。取消或读取失败时不缓存部分结果，之后仍可重试。
+	[[nodiscard]] bool PrepareIdentity(const std::function<bool()> &Cancelled) const;
 	void Close();
 	bool IsOpen() const;
+	// 直接借用句柄时，调用者须自行排除与读取器并行操作游标的情况。
 	IOHANDLE File() const;
 
 	int GetDataSize(int Index) const;
 	bool IsDataFailed(int Index) const;
 	int GetStoredDataSize(int Index) const;
 	void *GetData(int Index);
+	// 同步准备缓存，取消时丢弃当前块的临时数据，不写入永久失败状态。
+	[[nodiscard]] void *PrepareData(int Index, const std::function<bool()> &Cancelled);
+	bool CanReadCompressedData(int Index) const;
 	bool ReadCompressedData(int Index, std::vector<unsigned char> &vData) const;
 	// 分片读取 v4 压缩块，避免为超大内嵌资源先分配整块压缩缓冲。
-	bool ReadCompressedDataChunked(int Index, const std::function<bool(const unsigned char *, size_t)> &Consumer) const;
+	// 回调可查询身份或读取其他块，不能关闭文件或销毁读取器。
+	// 提供 RetryIo 时仅在寻址或短读失败后询问一次，重试不重复交付已消费的分片。
+	bool ReadCompressedDataChunked(int Index, const std::function<bool(const unsigned char *, size_t)> &Consumer, const std::function<bool()> &RetryIo = {}) const;
 	void *GetDataSwapped(int Index); // makes sure that the data is 32bit LE ints when saved
 	const char *GetDataString(int Index);
 	void AddDataProcessor(int Index, FDataProcessor DataProcessor);
 	// 输入预算在读取/解压分配前检查，不改变处理结果长度的独立检查。
 	void AddDataProcessor(int Index, size_t MaxInputSize, FDataProcessor DataProcessor);
+	// 与 UnloadData 的缓存失效相同，只把已加载的缓冲转交给调用者以 free 释放。处理器在下次读取时仍生效。
+	[[nodiscard]] void *TakeData(int Index);
 	void UnloadData(int Index);
 	int NumData() const;
 
@@ -171,6 +182,9 @@ private:
 	std::vector<CDataInfo> m_vDatas;
 	std::vector<CExtendedItemType> m_vExtendedItemTypes;
 
+	// 导入地图设置时，允许地图把可卸载的已解压块直接交给写入器。
+	friend class CMap;
+	int AddOwnedData(size_t Size, CBuffer pData, ECompressionLevel CompressionLevel);
 	int GetTypeFromIndex(int Index) const;
 	int GetExtendedItemTypeIndex(int Type, const CUuid *pUuid);
 	bool WriteFile();

@@ -1,11 +1,15 @@
+#include <base/time.h>
+
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/storage.h>
 
 #include <game/client/components/qmclient/map_difficulty_catalog.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
 #include <test/support/map_difficulty_axiom.h>
 #include <test/support/prediction_allocation_failure.h>
+#include <test/support/skin7_refresh_test_engine.h>
 #include <test/test.h>
 
 #include <stdexcept>
@@ -155,4 +159,90 @@ TEST_F(CMapDifficultyAxiomFile, MergesLegacyRootCacheIntoTheNewLocation)
 	ASSERT_NE(Restored.FindForServer(Server("New")), nullptr);
 	ASSERT_NE(Restored.FindForServer(Server("Old")), nullptr);
 	EXPECT_FALSE(Restored.AxiomCacheDirty());
+}
+
+TEST_F(CMapDifficultyAxiomFile, BackgroundWriteKeepsChangesArrivingAfterHandoff)
+{
+	CSkin7RefreshTestEngine Engine;
+	const std::string First = m_Catalog.SerializeAxiomCache();
+	ASSERT_NO_FATAL_FAILURE(Write(CACHE_PATH, OLD_CACHE));
+	m_Catalog.PollCacheWrites(*m_pStorage, Engine, 1);
+	ASSERT_NE(Engine.m_pAccepted, nullptr);
+	EXPECT_EQ(Read(CACHE_PATH), OLD_CACHE);
+	ASSERT_TRUE(m_Catalog.RecordAxiomMotd(Server("New"), Motd("New", "★★☆").c_str()));
+	m_Catalog.RequestAxiomCacheWrite();
+	m_Catalog.PollCacheWrites(*m_pStorage, Engine, 2);
+	EXPECT_EQ(Engine.m_Attempts, 1);
+	CJobPool Pool;
+	Pool.Init(1);
+	ASSERT_TRUE(Pool.TryAdd(Engine.m_pAccepted));
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_pAccepted));
+	EXPECT_EQ(Read(CACHE_PATH), First);
+	m_Catalog.PollCacheWrites(*m_pStorage, Engine, 3);
+	EXPECT_TRUE(m_Catalog.AxiomCacheDirty());
+	ASSERT_EQ(Engine.m_Attempts, 2);
+	ASSERT_TRUE(Pool.TryAdd(Engine.m_pAccepted));
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_pAccepted));
+	m_Catalog.PollCacheWrites(*m_pStorage, Engine, 4);
+	EXPECT_FALSE(m_Catalog.AxiomCacheDirty());
+	EXPECT_EQ(Read(CACHE_PATH), m_Catalog.SerializeAxiomCache());
+}
+
+TEST_F(CMapDifficultyAxiomFile, RejectionBacksOffWithoutTouchingPublishedFile)
+{
+	CSkin7RefreshTestEngine Engine;
+	Engine.m_Accept = false;
+	ASSERT_NO_FATAL_FAILURE(Write(CACHE_PATH, OLD_CACHE));
+	m_Catalog.PollCacheWrites(*m_pStorage, Engine, 1);
+	Engine.m_Accept = true;
+	m_Catalog.PollCacheWrites(*m_pStorage, Engine, 2);
+	EXPECT_EQ(Engine.m_Attempts, 1);
+	EXPECT_TRUE(m_Catalog.AxiomCacheDirty());
+	EXPECT_EQ(Read(CACHE_PATH), OLD_CACHE);
+	m_Catalog.PollCacheWrites(*m_pStorage, Engine, 1 + 10 * time_freq());
+	EXPECT_EQ(Engine.m_Attempts, 2);
+	ASSERT_TRUE(m_Catalog.SaveAxiomCache(m_pStorage.get()));
+	EXPECT_EQ(Read(CACHE_PATH), m_Catalog.SerializeAxiomCache());
+}
+
+TEST_F(CMapDifficultyAxiomFile, ExitTakesOverOldJobOnceAndPublishesNewestData)
+{
+	CSkin7RefreshTestEngine Engine;
+	m_Catalog.PollCacheWrites(*m_pStorage, Engine, 1);
+	ASSERT_NE(Engine.m_pAccepted, nullptr);
+	ASSERT_TRUE(m_Catalog.RecordAxiomMotd(Server(), Motd("Old", "★★★").c_str()));
+	ASSERT_TRUE(m_Catalog.SaveAxiomCache(m_pStorage.get()));
+	ASSERT_EQ(Read(CACHE_PATH), m_Catalog.SerializeAxiomCache());
+
+	CJobPool Pool;
+	Pool.Init(1);
+	ASSERT_TRUE(Pool.TryAdd(Engine.m_pAccepted));
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_pAccepted));
+	EXPECT_EQ(Read(CACHE_PATH), m_Catalog.SerializeAxiomCache());
+	EXPECT_FALSE(m_Catalog.AxiomCacheDirty());
+}
+
+TEST_F(CMapDifficultyAxiomFile, ChangedRecordDuringCaptureRestartsBeforePublishing)
+{
+	for(int i = 0; i < 160; ++i)
+	{
+		const std::string Name = "Map" + std::to_string(i);
+		ASSERT_TRUE(m_Catalog.RecordAxiomMotd(Server(Name.c_str()), Motd(Name.c_str(), "★☆☆").c_str()));
+	}
+	CSkin7RefreshTestEngine Engine;
+	m_Catalog.PollCacheWrites(*m_pStorage, Engine, 1);
+	EXPECT_EQ(Engine.m_Attempts, 0);
+	ASSERT_TRUE(m_Catalog.RecordAxiomMotd(Server("Map0"), Motd("Map0", "★★★").c_str()));
+	for(int i = 2; i <= 12 && !Engine.m_pAccepted; ++i)
+		m_Catalog.PollCacheWrites(*m_pStorage, Engine, i);
+	ASSERT_NE(Engine.m_pAccepted, nullptr);
+	CJobPool Pool;
+	Pool.Init(1);
+	ASSERT_TRUE(Pool.TryAdd(Engine.m_pAccepted));
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_pAccepted));
+	m_Catalog.PollCacheWrites(*m_pStorage, Engine, 13);
+	ASSERT_FALSE(m_Catalog.AxiomCacheDirty());
+	CQmMapDifficultyCatalog Restored;
+	ASSERT_TRUE(Restored.Load(m_pStorage.get(), nullptr));
+	EXPECT_EQ(Restored.SerializeAxiomCache(), m_Catalog.SerializeAxiomCache());
 }

@@ -36,6 +36,35 @@ namespace
 	};
 }
 
+TEST_F(QmSettingsTextColumns, ReusingRowsAppliesDefaultSpacingOnlyBetweenCurrentRows)
+{
+	const auto ResolveRows = [&](bool ShowControl) {
+		CUIRect Content{0, 0, 200, 0};
+		{
+			CSettingsContentLayoutScope Scope(m_Cache);
+			Scope.m_DefaultRowSpacing = 4.0f;
+			CSettingsContentLayoutFlow Flow(Content);
+			if(ShowControl)
+			{
+				CUIRect Row;
+				Flow.Control("first", 12, Row);
+			}
+			Flow.TextColumns("columns", "Label", "Value", 10, 16, 0.5f, 2, {}, {});
+		}
+		return m_Cache.Resolve(m_Cache.Declarations(), Content.w, 1, {});
+	};
+	const auto pBoth = ResolveRows(true);
+	EXPECT_FLOAT_EQ(pBoth->Height(), 32.0f);
+	ASSERT_NE(pBoth->Find("columns"), nullptr);
+	EXPECT_FLOAT_EQ(pBoth->Find("columns")->m_Rect.y, 16.0f);
+	EXPECT_EQ(ResolveRows(true), pBoth);
+	const auto pSingle = ResolveRows(false);
+	EXPECT_EQ(pSingle->Find("first"), nullptr);
+	EXPECT_FLOAT_EQ(pSingle->Height(), 16.0f);
+	EXPECT_EQ(ResolveRows(false), pSingle);
+	EXPECT_FLOAT_EQ(ResolveRows(true)->Height(), 32.0f);
+}
+
 TEST_F(QmSettingsTextColumns, SpecializedBlockDeclaresWithoutExecutingEditorAndRebuildsAfterInput)
 {
 	SSettingsCardDefinition Definition;

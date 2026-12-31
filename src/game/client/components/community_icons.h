@@ -2,9 +2,11 @@
 #define GAME_CLIENT_COMPONENTS_COMMUNITY_ICONS_H
 
 #include <base/hash.h>
+#include <base/str.h>
 
 #include <engine/graphics.h>
 #include <engine/http_response_validation.h>
+#include <engine/image.h>
 #include <engine/serverbrowser.h>
 #include <engine/shared/jobs.h>
 
@@ -13,9 +15,54 @@
 #include <game/client/components/qmclient/community_icon_store.h>
 #include <game/client/ui_rect.h>
 
+#include <array>
 #include <deque>
 #include <optional>
 #include <utility>
+
+namespace qm_community_icons
+{
+	// 同一帧的服务器行、好友和标签经常引用同一社区。只借用当前已发布的结果，
+	// 包括尚未下载的空结果；下一次主线程更新可能移动图标存储，必须先解除借用。
+	class CFrameLookup
+	{
+		struct SEntry
+		{
+			char m_aId[CServerInfo::MAX_COMMUNITY_ID_LENGTH]{};
+			const CCommunityIcon *m_pIcon = nullptr;
+			bool m_Valid = false;
+		};
+		std::array<SEntry, 16> m_aEntries{};
+		bool m_Used = false;
+
+	public:
+		template<typename F>
+		const CCommunityIcon *Find(const char *pId, F &&Lookup)
+		{
+			if(!pId)
+				return nullptr;
+			auto &Entry = m_aEntries[str_quickhash(pId) % m_aEntries.size()];
+			if(Entry.m_Valid && str_comp(Entry.m_aId, pId) == 0)
+				return Entry.m_pIcon;
+			const auto *pIcon = Lookup(pId);
+			if(str_length(pId) < CServerInfo::MAX_COMMUNITY_ID_LENGTH)
+			{
+				str_copy(Entry.m_aId, pId);
+				Entry.m_pIcon = pIcon;
+				Entry.m_Valid = true;
+				m_Used = true;
+			}
+			return pIcon;
+		}
+
+		void Reset()
+		{
+			if(m_Used)
+				m_aEntries = {};
+			m_Used = false;
+		}
+	};
+}
 
 class CCommunityIcons : public CComponentInterfaces
 {
@@ -40,14 +87,13 @@ private:
 	class CAbstractCommunityIconJob
 	{
 	protected:
-		CCommunityIcons *m_pCommunityIcons;
+		IStorage *m_pStorage;
 		char m_aCommunityId[CServerInfo::MAX_COMMUNITY_ID_LENGTH];
-		char m_aPath[IO_MAX_PATH_LENGTH];
 		int m_StorageType;
 		bool m_Success = false;
 		SHA256_DIGEST m_Sha256{};
 
-		CAbstractCommunityIconJob(CCommunityIcons *pCommunityIcons, const char *pCommunityId, int StorageType);
+		CAbstractCommunityIconJob(IStorage *pStorage, const char *pCommunityId, int StorageType);
 
 	public:
 		const char *CommunityId() const { return m_aCommunityId; }
@@ -58,25 +104,22 @@ private:
 
 	class CCommunityIconLoadJob : public IJob, public CAbstractCommunityIconJob // NOLINT(misc-multiple-inheritance): IJob provides queue state; the shared base stores icon metadata.
 	{
-		CImageInfo m_ImageInfo;
-		CImageInfo m_ImageInfoGrayscale;
+		COwnedImage m_ImageInfo;
+		COwnedImage m_ImageInfoGrayscale;
 		std::shared_ptr<IHttpRequest> m_pResponse;
+		bool m_Shared = false;
+
+		bool LoadFile();
 
 	protected:
 		void Run() override;
 
 	public:
-		CCommunityIconLoadJob(CCommunityIcons *pCommunityIcons, const char *pCommunityId, int StorageType, std::shared_ptr<IHttpRequest> pResponse);
-		~CCommunityIconLoadJob() override;
-
-		void DiscardImages()
-		{
-			m_ImageInfo.Free();
-			m_ImageInfoGrayscale.Free();
-		}
+		CCommunityIconLoadJob(IStorage *pStorage, const char *pCommunityId, int StorageType, std::shared_ptr<IHttpRequest> pResponse);
+		std::shared_ptr<CCommunityIconLoadJob> Retry() const;
 		std::shared_ptr<IHttpRequest> TakeResponse() { return std::exchange(m_pResponse, nullptr); }
-		CImageInfo &ImageInfo() { return m_ImageInfo; }
-		CImageInfo &ImageInfoGrayscale() { return m_ImageInfoGrayscale; }
+		CImageInfo &ImageInfo() { return m_ImageInfo.Image(); }
+		CImageInfo &ImageInfoGrayscale() { return m_Shared ? ImageInfo() : m_ImageInfoGrayscale.Image(); }
 	};
 
 	class CCommunityIconDownloadJob : public CAbstractCommunityIconJob
@@ -84,11 +127,12 @@ private:
 		std::shared_ptr<IHttpRequest> m_pHttpRequest;
 
 	public:
-		CCommunityIconDownloadJob(CCommunityIcons *pCommunityIcons, const char *pCommunityId, const char *pUrl, const SHA256_DIGEST &Sha256);
+		CCommunityIconDownloadJob(IStorage *pStorage, const char *pCommunityId, const char *pUrl, const SHA256_DIGEST &Sha256);
 		std::shared_ptr<IHttpRequest> HttpRequest() { return m_pHttpRequest; }
 	};
 
 	qm_community_icons::CStore m_Icons;
+	qm_community_icons::CFrameLookup m_FrameLookup;
 	qm_community_icons::CLoadQueue<CCommunityIconLoadJob> m_CommunityIconLoadJobs;
 	std::deque<std::shared_ptr<CCommunityIconDownloadJob>> m_CommunityIconDownloadJobs;
 	qm_community_icons::CScan m_IconScan;
@@ -96,7 +140,7 @@ private:
 	bool m_CleanupFailed = false;
 	bool QueueLoadJob(const char *pCommunityId, int StorageType, std::shared_ptr<IHttpRequest> pResponse = nullptr);
 	static int FileScan(const char *pName, int IsDir, int DirType, void *pUser);
-	bool LoadFile(const char *pPath, int DirType, CImageInfo &Info, CImageInfo &InfoGrayscale, SHA256_DIGEST &Sha256);
+	void CancelPending();
 	bool LoadFinish(const char *pCommunityId, CImageInfo &Info, CImageInfo &InfoGrayscale, const SHA256_DIGEST &Sha256);
 };
 

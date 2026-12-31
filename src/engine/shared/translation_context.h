@@ -6,8 +6,13 @@
 
 #include <generated/protocol7.h>
 
+#include <cstdint>
+
 class CTranslationContext
 {
+	int m_Watching = 0;
+	uint64_t m_DeadRevision = 0;
+
 public:
 	CTranslationContext()
 	{
@@ -15,6 +20,34 @@ public:
 	}
 
 	void Reset();
+
+	// 翻译新快照、分身消息和玩家退出时立即更新，显示端无需反复遍历整个连接。
+	void SetPlayerFlags7(int Id, int Flags)
+	{
+		int &Old = m_aClients[Id].m_PlayerFlags7;
+		const int Changed = Old ^ Flags;
+		if(Changed & protocol7::PLAYERFLAG_WATCHING)
+			m_Watching += Flags & protocol7::PLAYERFLAG_WATCHING ? 1 : -1;
+		if(Changed & protocol7::PLAYERFLAG_DEAD)
+			++m_DeadRevision;
+		Old = Flags;
+	}
+
+	void DropClient(int Id)
+	{
+		SetPlayerFlags7(Id, 0);
+		m_aClients[Id].Reset();
+	}
+
+	uint64_t DeadRevision() const { return m_DeadRevision; }
+
+	int SpectatorCount(int Main, int Dummy) const
+	{
+		const auto Watching = [this](int Id) {
+			return Id >= 0 && Id < MAX_CLIENTS && (m_aClients[Id].m_PlayerFlags7 & protocol7::PLAYERFLAG_WATCHING);
+		};
+		return m_Watching - Watching(Main) - (Main != Dummy && Watching(Dummy));
+	}
 
 	// this class is not used
 	// it could be used in the in game menu

@@ -5,6 +5,7 @@
 
 #include <game/client/component.h>
 #include <game/client/render.h>
+#include <game/client_id_set.h>
 
 #include <optional>
 
@@ -59,6 +60,7 @@ public:
 
 class CRainbow : public CComponent
 {
+	CClientIdSet m_Affected;
 	void UpdateColor();
 
 public:

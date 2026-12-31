@@ -49,7 +49,7 @@ namespace qm_card_catalog
 
 	uint64_t QmCardRenderHook::PrepareStandardCards(const SQmCardBuildContext &Ctx, const std::vector<const char *> &vStableIds)
 	{
-		std::array<bool, 13> aPrepared{};
+		std::array<bool, STANDARD_FAMILY_COUNT> aPrepared{};
 		uint64_t Revision = 0;
 		for(const char *pStableId : vStableIds)
 		{
@@ -62,23 +62,28 @@ namespace qm_card_catalog
 		return Revision;
 	}
 
-	bool QmCardRenderHook::BuildStandardCard(const SQmCardBuildContext &Ctx, const char *pStableId, SSettingsCardDefinition &Out)
+	bool CCardBuildBatch::BuildStandardCard(int Family, const char *pStableId, SSettingsCardDefinition &Out)
 	{
-		const int Family = StandardCardFamily(pStableId);
-		if(Family < 0)
+		auto &Prepared = m_aFamilies[Family];
+		const auto Take = [&]() {
+			for(auto &Card : Prepared->m_vDefinitions)
+			{
+				if(!Card.m_Spec.m_pStableId || str_comp(Card.m_Spec.m_pStableId, pStableId) != 0)
+					continue;
+				Out = std::move(Card);
+				Card.m_Spec.m_pStableId = nullptr;
+				if(!Out.m_ResolveContentLayout)
+					Out.m_MeasureRevision = Out.m_MeasureRevision * 1099511628211ULL ^ Prepared->m_Revision;
+				return true;
+			}
 			return false;
-		std::vector<SSettingsCardDefinition> vCards;
-		const uint64_t Revision = PrepareStandardCardFamily(Ctx, Family, &vCards);
-		for(auto &Card : vCards)
-		{
-			if(str_comp(Card.m_Spec.m_pStableId, pStableId) != 0)
-				continue;
-			Out = std::move(Card);
-			if(!Out.m_ResolveContentLayout)
-				Out.m_MeasureRevision = Out.m_MeasureRevision * 1099511628211ULL ^ Revision;
+		};
+		if(Prepared && Take())
 			return true;
-		}
-		return false;
+		// 同一 ID 再次出现时仍需独立的闭包和输入身份，重新构建该组。
+		auto &Group = Prepared.emplace();
+		Group.m_Revision = QmCardRenderHook::PrepareStandardCardFamily(m_Ctx, Family, &Group.m_vDefinitions);
+		return Take();
 	}
 }
 

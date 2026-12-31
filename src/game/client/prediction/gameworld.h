@@ -3,23 +3,78 @@
 #ifndef GAME_CLIENT_PREDICTION_GAMEWORLD_H
 #define GAME_CLIENT_PREDICTION_GAMEWORLD_H
 
-#include <game/client/components/qmclient/collision_position.h>
+#include <game/client/prediction/event_queue.h>
+#include <game/client/prediction/interactions.h>
+#include <game/client/prediction/practice_guns.h>
+#include <game/client/prediction/switch_timeline.h>
 #include <game/gamecore.h>
 #include <game/teamscore.h>
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <vector>
 
 class CCollision;
 class CCharacter;
+class CCharOrder;
+class CDoor;
 class CEntity;
 class CMapBugs;
+class CLaserData;
+class CPickup;
+class CPickupData;
+class CPracticeLight;
+class CPredictionRenderFrame;
+class CProjectile;
+class CProjectileData;
 
 class CGameWorld
 {
+	// 只在指定模拟步骤内订阅交互，复制世界时不携带观察者。
+	CCharacterInteractions *m_pInteractions = nullptr;
+	// 服务器按全局拍移动平台。练习暂停、重开和重绑只平移时钟，保留离下一步的间隔。
+	int m_MoverPhase = 0;
+
 public:
+	class CInteractionScope
+	{
+		CGameWorld &m_World;
+		CCharacterInteractions *m_pPrevious;
+
+	public:
+		CInteractionScope(CGameWorld &World, CCharacterInteractions *pInteractions) :
+			m_World(World), m_pPrevious(World.m_pInteractions)
+		{
+			m_World.m_pInteractions = pInteractions;
+		}
+		~CInteractionScope() { m_World.m_pInteractions = m_pPrevious; }
+		CInteractionScope(const CInteractionScope &) = delete;
+		CInteractionScope &operator=(const CInteractionScope &) = delete;
+	};
+
+	void ObserveInteraction(int From, int To)
+	{
+		if(m_pInteractions)
+			m_pInteractions->Link(From, To);
+	}
+
+	void ObserveHookAim(int Id, const CNetObj_PlayerInput &Input)
+	{
+		// 旁观镜头的输入沿用上次有效方向。移动鼠标不会改变这次判定。
+		if(m_pInteractions && !(Input.m_PlayerFlags & PLAYERFLAG_SPEC_CAM))
+			m_pInteractions->ObserveHookAim(Id);
+	}
+
+	void ObserveWeaponAim(int Id, const CNetObj_PlayerInput &Input)
+	{
+		if(m_pInteractions && (Input.m_Fire & 1) && !(Input.m_PlayerFlags & PLAYERFLAG_SPEC_CAM))
+			m_pInteractions->ObserveWeaponAim(Id);
+	}
+
 	enum
 	{
 		ENTTYPE_PROJECTILE = 0,
@@ -42,7 +97,9 @@ public:
 		CGameWorld *m_pWorld;
 		CEntityIterator *m_pOuter = nullptr;
 		CEntity *m_pNext = nullptr;
+		CEntity *m_pPendingAge = nullptr;
 		bool m_AllowEntityRemoval = false;
+		void FinishDeferredAge() noexcept;
 
 	public:
 		CEntityIterator(CGameWorld *pWorld, CEntity *pFirstEntity);
@@ -58,54 +115,89 @@ public:
 	CTeamsCore m_Teams;
 
 	CGameWorld();
+	CGameWorld(const CGameWorld &) = delete;
+	CGameWorld &operator=(const CGameWorld &) = delete;
 	~CGameWorld();
 	void Init(CCollision *pCollision, CTuningParams *pTuningList, const CMapBugs *pMapBugs);
 
+	struct SCharacterHit
+	{
+		CCharacter *m_pCharacter;
+		float m_Distance;
+
+		// 与 normalize 一样先求倒数再乘，不能改用逐分量除法。
+		vec2 NormalizeOffset(vec2 Delta) const { return m_Distance == 0.0f ? vec2(0, 0) : Delta * (1.0f / m_Distance); }
+	};
+	// 返回调用方缓冲中的命中段。几何和主链顺序在产生伤害、拾取等行为前一次确定。
+	std::span<const SCharacterHit> FindCharacters(vec2 Pos, float Radius, SCharacterHit (&aHits)[MAX_CLIENTS]);
+	// 优先目标只检查按链查到的首个同 ID 实体。不能证明位于查询上限内时由调用方退回完整查询。
+	SCharacterHit FindFirstCharacterInRadius(int ClientId, vec2 Pos, float Radius);
 	int FindEntities(vec2 Pos, float Radius, CEntity **ppEnts, int Max, int Type);
+	void FreezeCharactersAlongLine(vec2 From, vec2 To, int SwitchNumber);
 	CCharacter *IntersectCharacter(vec2 Pos0, vec2 Pos1, float Radius, vec2 &NewPos, const CCharacter *pNotThis = nullptr, int CollideWith = -1, const CCharacter *pThisOnly = nullptr);
 	CEntity *IntersectEntity(vec2 Pos0, vec2 Pos1, float Radius, int Type, vec2 &NewPos, const CEntity *pNotThis = nullptr, int CollideWith = -1, const CEntity *pThisOnly = nullptr);
+	// 快照、练习和地图预览共享实体构造与所有权，插入顺序由对应实体决定。
+	CPracticeGuns m_PracticeGuns;
+	void SpawnPlasma(int Id, const CLaserData &Data);
+	void SpawnPickup(int Id, const CPickupData &Data);
+	void SpawnDragger(int Id, const CLaserData &Data);
+	void SpawnDoor(int Id, const CLaserData &Data, bool GeometryOnly);
+	CPracticeLight *SpawnLight(vec2 Position, float Rotation, int Length, int Layer, int Number);
 	void InsertEntity(CEntity *pEntity, bool Last = false);
 	void RemoveEntity(CEntity *pEntity);
 	void RemoveCharacter(CCharacter *pChar);
+	void RefreshStrongWeakOrder(CCharOrder &Order) const;
+	void ReorderCharacters(const CCharOrder &Order);
 	void Tick();
 
 	// DDRace
 	void ReleaseHooked(int ClientId);
-	std::vector<CCharacter *> IntersectedCharacters(vec2 Pos0, vec2 Pos1, float Radius, const CEntity *pNotThis = nullptr);
 
 	int m_GameTick;
 
 	// getter for server variables
 	int GameTick() const { return m_GameTick; }
 	int GameTickSpeed() const { return SERVER_TICK_SPEED; }
+	static constexpr int MOVER_INTERVAL = static_cast<int>(SERVER_TICK_SPEED * 0.15f);
+	static_assert(MOVER_INTERVAL > 0);
+	bool IsMoverTick() const { return (static_cast<int64_t>(m_GameTick) - m_MoverPhase) % MOVER_INTERVAL == 0; }
+	void ShiftMoverPhase(int64_t Delta) noexcept
+	{
+		// 先取余，支持跨越整个 int 范围的正负时差，避免长期平移积累绝对偏移。
+		m_MoverPhase = static_cast<int>((m_MoverPhase + MOVER_INTERVAL + Delta % MOVER_INTERVAL) % MOVER_INTERVAL);
+	}
 	const CCollision *Collision() const { return m_pCollision; }
 	CCollision *Collision() { return m_pCollision; }
 	CTeamsCore *Teams() { return &m_Teams; }
-	std::vector<SSwitchers> &Switchers() { return m_Core.m_vSwitchers; }
+	const std::vector<SSwitchers> &Switchers() const { return m_Core.m_vSwitchers; }
+	void InitSwitchers(int Highest);
+	// 仅用于载入或整体平移，借用在下一次模拟或世界复制前结束。
+	std::vector<SSwitchers> &EditSwitchers();
+	void ApplySwitchState(int Number, int Team, bool Open, int EndTick);
 	[[nodiscard]] bool TrySetSwitchState(int Number, int Team, int Type, int Delay);
 	CEntity *GetEntity(int Id, int EntityType);
 
-	// 借用同类型链表，仅在一次快照合并或一次绘制内使用，不能跨 NetObjEnd、清图或世界复制。
-	class CProjectileIndex
-	{
-		friend class CGameWorld;
-		static constexpr size_t NUM_SLOTS = 2048;
-		static size_t Slot(int Id) { return static_cast<unsigned>(Id) % NUM_SLOTS; }
-		const CGameWorld *m_pWorld = nullptr;
-		std::array<CEntity *, NUM_SLOTS> m_apFirst;
-
-	public:
-		CProjectileIndex(CGameWorld &World, size_t NumItems);
-		CProjectileIndex(const CProjectileIndex &) = delete;
-		CProjectileIndex &operator=(const CProjectileIndex &) = delete;
-	};
 	CCharacter *GetCharacterById(int Id) { return (Id >= 0 && Id < MAX_CLIENTS) ? m_apCharacters[Id] : nullptr; }
+	// 与服务器的 GetPlayerChar 对齐。预测死亡时仅保留供镜头和快照恢复使用的角色。
+	CCharacter *GetAliveCharacterById(int Id) { return Id >= 0 && Id < MAX_CLIENTS && m_Core.m_apCharacters[Id] ? m_apCharacters[Id] : nullptr; }
+	// 按值返回进入循环时的登记集合。循环内可删除角色，访问前仍用 ID 查当前对象。
+	CClientIdSet CharacterIds() const { return m_CharacterIds; }
+
+	// 按玩家编号顺序读取本次发布开始时的登记集合。只在回调期间借用当前角色。
+	template<typename F>
+	void VisitCharacters(const F &Visit) const
+	{
+		CharacterIds().VisitSnapshot([&](int Id) {
+			if(const auto *pCharacter = m_apCharacters[Id])
+				Visit(Id, *pCharacter);
+		});
+	}
 
 	// from gamecontext
-	void CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage, int ActivatedTeam, CClientMask Mask, int Id = -1);
+	void CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage, int ActivatedTeam, CClientMask Mask, int Id = -1, EExplosionOrigin Origin = EExplosionOrigin::DEFAULT);
 
 	// for client side prediction
-	struct
+	struct SWorldConfig
 	{
 		bool m_IsDDRace;
 		bool m_IsVanilla;
@@ -124,28 +216,76 @@ public:
 		bool m_PredictTeleport = false;
 		bool m_PredictDeath = false;
 		bool m_AutoSwitchWeaponOnPickup = false;
-	} m_WorldConfig;
+		bool operator==(const SWorldConfig &) const = default;
+	} m_WorldConfig{};
 
 	bool m_IsValidCopy;
 	CGameWorld *m_pParent;
 	CGameWorld *m_pChild;
 
-	int m_LocalClientId;
+	int m_LocalClientId = -1;
+
+	// 只在实战快照的补拍和导入期间有效。分支复制不继承本次收包的时钟。
+	struct SPlasmaSnapshot
+	{
+		int m_Connection = -1;
+		int m_PreviousTick = -1;
+		bool m_Paused = false;
+	} m_PlasmaSnapshot;
 
 	bool IsLocalTeam(int OwnerId) const;
 	void OnModified() const;
-	void NetObjBegin(CTeamsCore Teams, int LocalClientId);
+	void NetObjBegin(const CTeamsCore &Teams, int LocalClientId);
 	// ForceAdd 跳过本地团队过滤：练习分支要求本体与分身都在场，而 solo 区里客户端
 	// 世界只收可碰撞角色，参与者因此可能不在快照世界中。
 	void NetCharAdd(int ObjId, CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtended, int GameTeam, bool IsLocal, bool ForceAdd = false);
-	void NetObjAdd(int ObjId, int ObjType, const void *pObjData, const CNetObj_EntityEx *pDataEx, CProjectileIndex *pProjectiles = nullptr);
-	void ResetDoorCollision();
+	void NetObjAdd(int ObjId, int ObjType, const void *pObjData, const CNetObj_EntityEx *pDataEx);
+	void NetObjAdd(int ObjId, const CProjectileData &Data);
+	void NetObjAdd(int ObjId, const CPickupData &Data);
+	void NetObjAdd(int ObjId, const CLaserData &Data, const CLaserData *pPrevious = nullptr);
+	// 指定 TickSpeed 时按本世界的物理时钟裁剪门线，离开时恢复外部时钟。默认沿用当前采样时间。
+	void ResetDoorCollision(int TickSpeed = 0);
 	// 返回本次快照是否完整重建。失败时已清理实体、索引和门碰撞。
 	bool NetObjEnd();
 	[[nodiscard]] bool CopyWorld(CGameWorld *pFrom) noexcept;
-	[[nodiscard]] bool CopyWorldClean(CGameWorld *pFrom) noexcept; // TClient
+	// 常规预测以当前事件队列为准，同时同步回快照世界。
+	[[nodiscard]] bool CopyWorldKeepingEvents(CGameWorld &From) noexcept;
+	[[nodiscard]] bool ForkFastInput(CGameWorld &Regular) noexcept;
+	// 外推中的实体或开关可以改变当前画面，却不会回到常规世界改变上一份输入的物理结果。
+	enum class EPredictionReuse : uint8_t
+	{
+		NONE,
+		SOURCE_ONLY,
+		COMPLETE
+	};
+	[[nodiscard]] EPredictionReuse FastInputReuse(const CGameWorld &Regular, int FinalTick) const;
+	// 物品插值使用连续值数组；快速练习和切换中的旁观视角还需要角色核心。
+	[[nodiscard]] bool CaptureRenderFrame(CPredictionRenderFrame &Frame, bool IncludeCharacters = false, bool TrackShots = false) noexcept;
+	void CaptureDirectShots(CPredictionRenderFrame &Frame, bool Ahead) const noexcept;
+	void CaptureAdvancedShots(CPredictionRenderFrame &Frame) const noexcept;
+	// 校验创建模拟副本时的地图，供常规、平滑和延迟输入分支共用。
+	bool MatchesPredictionMap(const CGameWorld &From) const;
+	bool CanResumePrediction(const CGameWorld &From, int TickSpeed) const;
+	[[nodiscard]] bool TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept;
+	[[nodiscard]] bool CopyWorldClean(CGameWorld *pFrom) noexcept;
+	// 一次提交练习步进和门层。准备失败时保留原分支和原碰撞，成功时按分支时钟重算变化的范围。
+	[[nodiscard]] bool CommitPracticeStep(CGameWorld &Stepped, int TickSpeed) noexcept;
+	// 平滑与输入对照分支保留全部角色，不发布声音或特效。反卡只保留本地角色。
+	[[nodiscard]] bool CopyWorldForSimulation(CGameWorld &From) noexcept;
+	// 仅供独立平滑世界使用。没有比较对象或复制失败都撤销旧基线，返回值表示下一拍能否复用。
+	[[nodiscard]] bool RefreshSmoothingBaseline(CGameWorld &From, bool Practice);
+	void DiscardPrediction(bool KeepEvents = false);
+	[[nodiscard]] bool CopyWorldCleanForClient(CGameWorld &From, int ClientId) noexcept;
+	[[nodiscard]] bool PredictFreezeCorrection(CGameWorld &From, int ClientId, int Delay, bool Practice);
+	// 可选的模拟世界与上一 tick 渲染帧必须一起准备成功，避免镜头和角色取自不同 tick。
+	[[nodiscard]] bool PublishPracticeFrame(CPredictionRenderFrame &Frame, CGameWorld *pPredicted) noexcept;
 	void AdoptCleanWorld(CGameWorld &Candidate) noexcept;
-	CEntity *FindMatch(int ObjId, int ObjType, const void *pObjData, const CProjectileIndex *pProjectiles = nullptr);
+	// 只接收已建好新角色、已去除服务器炮弹的候选世界。失败时两侧均不变。
+	[[nodiscard]] bool AdoptPracticeRebind(CGameWorld &Candidate, SPracticeGunParticipants Previous, SPracticeGunParticipants Next, bool KeepShots = true) noexcept;
+	CEntity *FindMatch(int ObjId, int ObjType, const void *pObjData);
+	CProjectile *FindMatch(int ObjId, const CProjectileData &Data);
+	CPickup *FindMatch(int ObjId, const CPickupData &Data);
+	CEntity *FindMatch(int ObjId, const CLaserData &Data);
 	void Clear();
 
 	const CTuningParams *TuningList() const { return m_pTuningList; }
@@ -157,32 +297,8 @@ public:
 
 	bool EmulateBug(int Bug) const;
 
-	class CPredictedEvent
-	{
-	public:
-		int m_EventId;
-		vec2 m_Pos; // NetEvent's Pos are integers
-		int m_Id; // identifier to prevent adding the same event multiple times
-		int m_Tick;
-
-		int m_ExtraInfo;
-		int m_VisualOwner = -1; // 仅供渲染取透明度，事件标识仍用于去重。
-		int m_HammerFire = -1; // 挥锤与各目标命中共享的按下计数，-1 表示没有按键边沿。
-		bool m_Handled = false;
-		bool m_ServerConfirmed = false;
-
-		CPredictedEvent(int EventId, vec2 Pos, int Id, int Tick, int ExtraInfo = -1) :
-			m_EventId(EventId), m_Pos(Pos), m_Id(Id), m_Tick(Tick), m_ExtraInfo(ExtraInfo)
-		{
-			// 无效位置保留为无效值，不能通过截断转换生成可参与匹配的事件。
-			if(HasValidPosition())
-				m_Pos = vec2(static_cast<int>(Pos.x), static_cast<int>(Pos.y));
-		}
-
-		bool HasValidPosition() const { return QmCollision::CanRoundPosition(m_Pos); }
-	};
-
-	std::vector<CPredictedEvent> m_PredictedEvents;
+	using CPredictedEvent = ::CPredictedEvent;
+	CPredictedEventQueue m_PredictedEvents;
 
 	// 原样登记事件，不执行去重或配置门禁；失败不改已有队列。
 	[[nodiscard]] bool TryAppendPredictedEvent(const CPredictedEvent &Event) noexcept;
@@ -192,33 +308,178 @@ public:
 	bool CheckPredictedEventHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr, int *pVisualOwner = nullptr);
 	bool CheckPredictedHammerHitHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr);
 	bool CheckPredictedHammerHitHandledLoose(int AttackerId, vec2 Pos, int Tick, bool *pUnplayedMatch = nullptr, int TargetId = -1);
-	void PlayPredictedEvents(int Tick);
 
 	void CreatePredictedSound(vec2 Pos, int SoundId, int Id = -1, int HammerFire = -1);
-	void CreatePredictedExplosionEvent(vec2 Pos, int Id = -1, int Owner = -1);
+	void CreatePredictedExplosionEvent(vec2 Pos, int Id = -1, int Owner = -1, EExplosionOrigin Origin = EExplosionOrigin::DEFAULT);
 	void CreatePredictedHammerHitEvent(vec2 Pos, int Id = -1, int TargetId = -1, int HammerFire = -1);
 	void CreatePredictedDamageIndEvent(vec2 Pos, float Angle, int Amount, int Id = -1, int Owner = -1);
-	// QmClient: 本地角色核心事件声音（跳跃/钩子）在预测侧立即播放后，
-	// 用本方法登记一个已处理的屏障事件，让快照确认路径跳过同一服务端
-	// 声音事件，避免预测与快照双重播放。与 CreatePredictedSound 不同，
-	// 屏障事件不会被 HandlePredictedEvents 再次播放，也不受
-	// cl_predict_events 门禁限制（预测侧直接播放路径同样不受其控制）。
-	void CreateHandledPredictedSound(vec2 Pos, int SoundId, int Id = -1);
+	// 本地跳跃和钩子直接反馈，和快照确认共用事件身份。返回 true 时才播放并记录一次。
+	// 保留关闭声音时录制 demo 的语义；此路径不受 cl_predict_events 门禁限制。
+	[[nodiscard]] bool ClaimImmediateSound(vec2 Pos, int SoundId, int Id);
 
 private:
-	CEntity *FindProjectile(int Id, const CProjectileIndex *pProjectiles);
+	CSwitchTimeline m_SwitchTimeline;
+	template<typename F>
+	void QueryEntities(int Type, F &&Visit);
+	template<typename F>
+	void QueryArea(int Type, vec2 From, vec2 To, float Radius, F &&Visit);
+	template<typename F>
+	int CollectRadiusHits(int Type, vec2 Pos, float Radius, int Max, F &&Emit);
+	template<typename F>
+	void QueryLine(int Type, vec2 From, vec2 To, float Radius, const CEntity *pNotThis, const CEntity *pThisOnly, F &&Emit);
+	struct SCharacterGrid;
+	void InvalidateCharacterQueries()
+	{
+		m_QueryOrderValid = false;
+		m_pCharacterGrid = nullptr;
+		m_pCoreArea = nullptr;
+	}
+	template<typename T, typename TData>
+	T *ClaimLocalMatch(int Type, int Id, const TData &Data, bool IdInUse);
+	CEntity *FindIndexed(int Id, int Type);
+	void LinkLookup(CEntity *pEnt, bool Last);
+	void UnlinkLookup(CEntity *pEnt);
+	static size_t LookupSlot(int Id, int Type);
+
+	friend class CEntity;
+	friend class CCharacter;
+	friend class CPickup;
+	// 运动状态只会从静止变到活动。摘链时派生类可能已析构，延迟到下次读取才重新计数。
+	mutable std::optional<size_t> m_MovingPickupCount = 0;
+	size_t MovingPickupCount() const;
+	void PickupStartedMoving(const CPickup &Pickup);
+	template<typename T, typename... TArgs>
+	T *NewEntity(TArgs &&...Args);
+	void RetireEntity(CEntity *pEntity, bool Replacing = false) noexcept;
+
+	// 空槽只保存已完整析构的实体，每个世界按具体类型独立持有。
+	struct SFreeSlot
+	{
+		SFreeSlot *m_pNext;
+	};
+
+	struct SSlots
+	{
+		SFreeSlot *m_pFirst = nullptr;
+		size_t m_Count = 0;
+
+		SSlots() = default;
+		SSlots(const SSlots &) = delete;
+		SSlots &operator=(const SSlots &) = delete;
+		~SSlots();
+		void Add(void *pStorage) noexcept;
+		void *Take() noexcept;
+		void Trim(size_t Limit) noexcept;
+	};
+	std::array<SSlots, NUM_ENTTYPES> m_aFreeSlots;
+
+	struct SEntityList
+	{
+		CEntity *m_pFirst = nullptr;
+		CEntity *m_pLast = nullptr;
+		size_t m_Count = 0;
+		size_t m_ReusableCount = 0;
+		// 链上实体的保留标记与此值相同才存活。正常快照只需翻转一次，无须逐个写入。
+		size_t m_PendingRemoval = 0;
+		// 仅累计该类型实际完成的延迟阶段次数，独立于暂停、回滚和世界时钟平移。
+		int m_SnapAdvance = 0;
+		bool m_KeepToken = true;
+		void BeginSnapshot() noexcept;
+		void Insert(CEntity *pEnt, bool Last) noexcept;
+		void Remove(CEntity *pEnt) noexcept;
+		static CEntity *DetachForReplacement(CEntity *pEnt, bool KeepToken) noexcept;
+	};
+	using TEntityLists = std::array<SEntityList, NUM_ENTTYPES>;
+	enum class ECopyMode
+	{
+		LINKED,
+		LINKED_KEEP_EVENTS,
+		FAST_INPUT,
+		SIMULATION,
+		CLEAN,
+		PRACTICE_STEP,
+		CLEAN_FOR_CLIENT
+	};
+	struct SPreparedCopy;
+	template<typename T>
+	CEntity *RestoreType(const CGameWorld &From, const SPreparedCopy &Copy, CEntity *pSource, size_t Count) noexcept;
+	template<bool Prepare, typename T>
+	void TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare);
+	template<bool Prepare>
+	void TransferEntities(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare);
+	bool CanReplaceEntities() const;
+	void ClearEntities(const SPreparedCopy *pCopy);
 	void RemoveEntities();
-	bool TryCopyWorld(CGameWorld *pFrom, bool LinkCopy) noexcept;
+	void InvalidateDoorOrder() noexcept;
+	void DetachEntityCopy(CEntity *pEnt);
+	// 单个实体的替换不影响其他实体回写销毁时间，但从旧集合推得的整段结果不再可续推。
+	void InvalidateChildPrediction()
+	{
+		// 外推中实体增删可能写回快照的销毁时刻，必须重演实际输入。
+		// 常规世界没变时还能沿用独立的延迟对照，已撤销的来源绝不能重新启用。
+		if(m_FastInputFork && m_PredictionReuse == EPredictionReuse::COMPLETE)
+			m_PredictionReuse = EPredictionReuse::SOURCE_ONLY;
+		if(m_pChild)
+			m_pChild->m_PredictionReuse = EPredictionReuse::NONE;
+	}
+	void RegisterCharacter(CCharacter *pChar);
+	void LinkCharacterHook(CCharacter &Character);
+	void ResolvePendingHooks();
+	void ResetCharacterIndex();
+	bool HasInternalCharacterIndex() const
+	{
+		const auto &List = m_aEntities[ENTTYPE_CHARACTER];
+		return m_CharacterIdsUnique && List.m_Count == List.m_ReusableCount;
+	}
+	bool TryCopyWorld(CGameWorld &From, ECopyMode Mode, int ClientId = -1) noexcept;
+	void PrepareCopy(SPreparedCopy &Copy, const CGameWorld &From);
+	void CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWorld *pParent) noexcept;
+	void ResetForReplacement(const CGameWorld &From, const SPreparedCopy *pCopy) noexcept;
+	void DetachPrediction() noexcept;
+	bool HasCurrentPredictionSource(const CGameWorld &From) const;
 
+	// 外推世界只借用常规世界作为起点，销毁记录仍属于最初的快照实体。
+	bool m_FastInputFork = false;
+	EPredictionReuse m_PredictionReuse = EPredictionReuse::NONE;
+	int m_ResumeSourceTick = 0;
+	uint64_t m_CopyCollisionRevision = 0;
+	void TrackContactEvent(const CPredictedEvent &Event, const CPredictedEvent *pPrevious);
+	std::optional<uint64_t> m_ContactHistory;
+	uint64_t m_SyncedEvents = 0;
+	uint64_t m_ParentEvents = 0;
+	void SyncPredictedEvents(CGameWorld &From);
 	bool m_SnapshotUpdateFailed = false;
+	bool m_ReadingSnapshot = false;
+	// 目标尚未登记时只保留出钩者编号，批量接收快照后再一次性补齐。
+	CClientIdSet m_PendingHookLinks;
 	CEntityIterator *m_pActiveIterator = nullptr;
-	CEntity *m_apFirstEntityTypes[NUM_ENTTYPES];
+	TEntityLists m_aEntities;
+	CDoor *m_pDoorOrder = nullptr;
+	std::bitset<NUM_ENTTYPES> m_IndexedTypes;
+	// 只记录需要从父世界重新同步时间的类型，不跨副本保存实体地址。
+	std::bitset<NUM_ENTTYPES> m_ChangedEntityTimes;
 
-	CCharacter *m_apCharacters[MAX_CLIENTS];
+	CCharacter *m_apCharacters[MAX_CLIENTS] = {};
+	CClientIdSet m_CharacterIds;
+	// 角色 ID 唯一且全部在链上时，快照匹配与角色读取共用这张表。
+	bool m_CharacterIdsUnique = true;
+	// 空间查询按强弱顺序读取，角色位置、半径和碰撞资格始终从当前对象获取。
+	bool m_QueryOrderValid = false;
+	// 仅在非角色实体的 Tick 阶段借用栈上的筛选表，不随世界复制或跨 tick 复用。
+	SCharacterGrid *m_pCharacterGrid = nullptr;
+	// 角色阶段改按玩家编号查询。传送、冲刺和逐人量化移动后都要追加当下的新坐标。
+	CPlayerAreaIndex *m_pCoreArea = nullptr;
 
 	CCollision *m_pCollision;
-	CTuningParams *m_pTuningList;
-	const CMapBugs *m_pMapBugs;
+	CTuningParams *m_pTuningList = nullptr;
+	const CMapBugs *m_pMapBugs = nullptr;
+
+	// 首次建立任一类型的索引时初始化，临时复制世界无需触碰整张表。
+	static constexpr size_t NUM_LOOKUP_SLOTS = 512;
+	static constexpr size_t MIN_INDEXED_COUNT = 16;
+	static constexpr size_t MIN_BATCH_COUNT = 8;
+	std::array<CEntity *, NUM_LOOKUP_SLOTS> m_apLookup;
+	CEntity *m_apQueryOrder[MAX_CLIENTS];
 };
 
 // 直接输入和世界推进可能使同一次按键在重算时落到相邻 tick。限制校正跨度，
@@ -349,6 +610,10 @@ inline bool QmPredictedEventMatchesForCreation(const CGameWorld::CPredictedEvent
 {
 	if(!Existing.HasValidPosition() || !NewEvent.HasValidPosition() || Existing.m_EventId != NewEvent.m_EventId || Existing.m_ExtraInfo != NewEvent.m_ExtraInfo)
 		return false;
+	if(Existing.m_ExplosionOrigin != NewEvent.m_ExplosionOrigin)
+		return false;
+	if(NewEvent.m_ExplosionOrigin != EExplosionOrigin::DEFAULT)
+		return Existing.m_Id == NewEvent.m_Id && Existing.m_Tick == NewEvent.m_Tick;
 	if(Existing.m_HammerFire >= 0 && NewEvent.m_HammerFire >= 0)
 		return QmSameHammerPress(Existing, NewEvent);
 
@@ -434,27 +699,32 @@ inline bool QmCheckPredictedEventHandled(std::vector<CGameWorld::CPredictedEvent
 		*pVisualOwner = Closest->m_VisualOwner;
 	if(pUnplayedMatch != nullptr)
 		*pUnplayedMatch = !Closest->m_Handled;
-	if(!Closest->m_Handled)
-		Closest->m_Handled = true;
+	Closest->m_Handled = true;
 	if(Closest->m_ServerConfirmed)
 		return true;
-	// 保留一个短期确认屏障，防止同一 snapshot 中的重复服务端事件再次播放。
-	// 声音等无实体 Id 的事件只在当前/下一 tick 内屏蔽。
+	// 重复确认只作为短期屏障。声音和挥锤保存已知来源，否则附近另一角色会再次认领同一条声音。
 	Closest->m_ServerConfirmed = true;
-	if(Closest->m_Handled)
-	{
-		// 保留已知挥锤的角色和按键，供同一快照稍后处理的命中事件核对。
-		if(Closest->m_HammerFire < 0)
-			Closest->m_Id = -1;
-		Closest->m_Tick = CheckEvent.m_Tick;
-		Closest->m_Pos = CheckEvent.m_Pos;
-	}
+	if(Closest->m_EventId != NETEVENTTYPE_SOUNDWORLD && Closest->m_HammerFire < 0)
+		Closest->m_Id = -1;
+	Closest->m_Tick = CheckEvent.m_Tick;
+	Closest->m_Pos = CheckEvent.m_Pos;
 	return true;
 }
 
 class CCharOrder
 {
+	std::array<int, MAX_CLIENTS> m_aLastHookSample;
+
 public:
+	struct SHookPlayer
+	{
+		int m_Id;
+		const CNetObj_CharacterCore &m_Prev;
+		const CNetObj_CharacterCore &m_Cur;
+	};
+
+	// 仅供没有强弱编号的旧服。快照及本次队伍关系由调用者借给试算，真实世界不会推进。
+	void DetectStrongHook(CGameWorld &World, CTeamsCore &Teams, int LocalId, int PrevTick, int Tick, const SHookPlayer &From, const SHookPlayer &To);
 	std::array<int, MAX_CLIENTS> m_Ids; // reverse of the order in the gameworld, since entities will be inserted in reverse
 	CCharOrder()
 	{
@@ -462,6 +732,7 @@ public:
 	}
 	void Reset()
 	{
+		m_aLastHookSample.fill(0);
 		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
 			m_Ids[Id] = Id;
 	}
@@ -477,7 +748,7 @@ public:
 		if(It != m_Ids.end())
 			std::rotate(It, It + 1, m_Ids.end());
 	}
-	bool HasStrongAgainst(int From, int To)
+	bool HasStrongAgainst(int From, int To) const
 	{
 		for(int i : m_Ids)
 		{

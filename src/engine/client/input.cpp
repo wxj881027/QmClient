@@ -45,8 +45,7 @@ namespace
 
 void CInput::AddKeyEvent(int Key, int Flags)
 {
-	const SSdlKeyEvent Request{Key, Flags};
-	AppendSdlKeyEvents(m_vInputEvents, &Request, 1, m_InputCounter, m_aCurrentKeyStates, m_aFrameKeyStates);
+	AppendSdlKeyEvent(m_vInputEvents, Key, Flags, m_InputCounter, m_aCurrentKeyStates, m_aFrameKeyStates);
 }
 
 void CInput::AddTextEvent(const char *pText)
@@ -58,7 +57,6 @@ CInput::CInput()
 {
 	std::fill(std::begin(m_aCurrentKeyStates), std::end(m_aCurrentKeyStates), false);
 	std::fill(std::begin(m_aFrameKeyStates), std::end(m_aFrameKeyStates), false);
-	std::fill(std::begin(m_aGlobalKeyStates), std::end(m_aGlobalKeyStates), false);
 
 	m_vInputEvents.reserve(32);
 	m_LastUpdate = 0;
@@ -66,9 +64,6 @@ CInput::CInput()
 
 	m_InputCounter = 1;
 	m_InputGrabbed = false;
-	m_GlobalMousePos = vec2(0.0f, 0.0f);
-	m_GlobalMouseDelta = vec2(0.0f, 0.0f);
-	m_HasGlobalMousePos = false;
 
 	m_MouseFocus = true;
 
@@ -308,6 +303,7 @@ bool CInput::MouseRelative(float *pX, float *pY)
 
 	vec2 Relative;
 	SDL_GetRelativeMouseState(&Relative.x, &Relative.y);
+	m_ActionMotion.Confirm(Relative, m_vInputEvents);
 
 	*pX = Relative.x;
 	*pY = Relative.y;
@@ -317,25 +313,32 @@ bool CInput::MouseRelative(float *pX, float *pY)
 void CInput::MouseModeAbsolute()
 {
 	m_InputGrabbed = false;
+	m_RelativeMode = false;
+	m_ActionMotion.Cancel(m_vInputEvents);
 	m_MouseMotionQueue.Restore();
 	if(Window() != nullptr)
 		SDL_SetWindowRelativeMouseMode(Window(), false);
 	Graphics()->SetWindowGrab(false);
 }
 
+void CInput::UpdateMotionMode()
+{
+	m_OrderedMouse = g_Config.m_QmQpi && g_Config.m_ClSubTickAiming;
+#if defined(CONF_FAMILY_WINDOWS)
+	if(m_RelativeMode && !m_OrderedMouse)
+		m_MouseMotionQueue.UseRelativeState();
+	else
+		m_MouseMotionQueue.Restore();
+#endif
+}
+
 void CInput::MouseModeRelative()
 {
 	m_InputGrabbed = true;
 	SDL_Window *pWindow = Window();
-#if defined(CONF_FAMILY_WINDOWS)
-	if(pWindow && SDL_SetWindowRelativeMouseMode(pWindow, true))
-		m_MouseMotionQueue.UseRelativeState();
-	else
-		m_MouseMotionQueue.Restore();
-#else
-	if(pWindow)
-		SDL_SetWindowRelativeMouseMode(pWindow, true);
-#endif
+	m_RelativeMode = pWindow && SDL_SetWindowRelativeMouseMode(pWindow, true);
+	m_ActionMotion.Cancel(m_vInputEvents);
+	UpdateMotionMode();
 	Graphics()->SetWindowGrab(true);
 	// Clear pending relative mouse motion
 	SDL_GetRelativeMouseState(nullptr, nullptr);
@@ -371,26 +374,6 @@ float CInput::GamepadAxisValue(int Axis) const
 int CInput::GamepadPlayerIndex() const
 {
 	return m_pActiveJoystick == nullptr ? 0 : std::clamp(m_pActiveJoystick->GetIndex(), 0, 2);
-}
-
-vec2 CInput::GlobalMousePos() const
-{
-	return m_GlobalMousePos;
-}
-
-bool CInput::GlobalMousePressed(int Index) const
-{
-#if SDL_VERSION_ATLEAST(2, 0, 4)
-	const Uint32 Buttons = SDL_GetGlobalMouseState(nullptr, nullptr);
-	return SdlMouseButtonPressed(Buttons, Index);
-#else
-	return NativeMousePressed(Index);
-#endif
-}
-
-vec2 CInput::GlobalMouseDelta() const
-{
-	return m_GlobalMouseDelta;
 }
 
 const std::vector<IInput::CTouchFingerState> &CInput::TouchFingerStates() const
@@ -481,6 +464,7 @@ void CInput::Clear()
 {
 	std::fill(std::begin(m_aFrameKeyStates), std::end(m_aFrameKeyStates), false);
 	m_vInputEvents.clear();
+	m_ActionMotion.Begin(false);
 	ClearTouchDeltas();
 }
 
@@ -493,13 +477,6 @@ bool CInput::KeyIsPressed(int Key) const
 {
 	dbg_assert(Key >= KEY_FIRST && Key < KEY_LAST, "Key invalid: %d", Key);
 	return m_aCurrentKeyStates[Key];
-}
-
-bool CInput::GlobalKeyIsPressed(int Key) const
-{
-	if(Key < KEY_FIRST || Key >= KEY_LAST)
-		return false;
-	return m_aGlobalKeyStates[Key];
 }
 
 bool CInput::KeyPress(int Key) const
@@ -822,9 +799,12 @@ int CInput::Update()
 	}
 	m_LastUpdate = Now;
 
-	// keep the counter between 1..0xFFFFFFFF, 0 means not pressed
-	m_InputCounter = (m_InputCounter % std::numeric_limits<decltype(m_InputCounter)>::max()) + 1;
+	m_FocusLostThisUpdate = false;
+	BeginSdlInputUpdate(m_vInputEvents, m_InputCounter);
 
+	if(m_OrderedMouse != (g_Config.m_QmQpi && g_Config.m_ClSubTickAiming))
+		UpdateMotionMode();
+	m_ActionMotion.Begin(m_OrderedMouse && m_MouseFocus && m_RelativeMode);
 	SDL_Event Event;
 	bool IgnoreKeys = false;
 	const bool TrackPerf = QmPerfEnabled();
@@ -842,9 +822,11 @@ int CInput::Update()
 				const int64_t Time = Stamp && Stamp <= SdlNow ? time_get_impl() - (int64_t)(SdlNow - Stamp) : 0;
 				qm_smoothness::g_Input.Key(m_InputCounter, Key, Event.type == SDL_EVENT_KEY_DOWN, Time);
 			}
-			// SDL3 合并了两个静音扫描码，两个旧键名必须成组提交。
-			const SSdlKeyEvent aKeys[] = {{Key, Flags}, {KEY_AUDIOMUTE, Flags}};
-			AppendSdlKeyEvents(m_vInputEvents, aKeys, Key == KEY_MUTE ? 2 : 1, m_InputCounter, m_aCurrentKeyStates, m_aFrameKeyStates);
+			const size_t First = m_vInputEvents.size();
+			AddKeyEvent(Key, Flags);
+			if(m_OrderedMouse)
+				for(size_t i = First; i < m_vInputEvents.size(); ++i)
+					m_ActionMotion.Attach(m_vInputEvents[i]);
 		}
 	};
 
@@ -871,6 +853,14 @@ int CInput::Update()
 		}
 		if(PollResult == 0)
 			break;
+
+		if(Event.type == SDL_EVENT_MOUSE_MOTION)
+		{
+			++EventCount;
+			m_ActionMotion.Motion(Event.motion, [this] { return Graphics()->GetWindowId(); });
+			continue;
+		}
+		m_ActionMotion.EndMotionRun();
 
 #if defined(CONF_FAMILY_WINDOWS)
 		// 钩子把 Win32 通知排入 SDL 队列，保持它与组合、提交事件的原有顺序。
@@ -1035,6 +1025,8 @@ int CInput::Update()
 			IgnoreKeys = true;
 			break;
 		case SDL_EVENT_WINDOW_FOCUS_LOST:
+			m_FocusLostThisUpdate = true;
+			m_ActionMotion.Cancel(m_vInputEvents);
 			if(g_Config.m_QmInputLatencyProbe)
 				qm_smoothness::g_Input.Reset();
 			m_Composition.CancelBackspace();
@@ -1109,35 +1101,8 @@ int CInput::Update()
 		str_format(aExtra, sizeof(aExtra), "events=%d has_composition=%d", EventCount, HasComposition() ? 1 : 0);
 		LogPerfStage(m_pClient, "sdl_poll_events", EventPumpTimer.ElapsedMs(), EventCount > 64, aExtra);
 	}
-	UpdateGlobalInputState();
 
 	return 0;
-}
-
-void CInput::UpdateGlobalInputState()
-{
-	int NumKeys = 0;
-	const bool *pKeyboardState = SDL_GetKeyboardState(&NumKeys);
-	std::fill(std::begin(m_aGlobalKeyStates), std::end(m_aGlobalKeyStates), false);
-	for(int Scan = 0; pKeyboardState != nullptr && Scan < NumKeys; ++Scan)
-	{
-		const int Key = SdlScancodeToKey(static_cast<SDL_Scancode>(Scan));
-		if(Key != KEY_UNKNOWN && Key < KEY_LAST)
-			m_aGlobalKeyStates[Key] = m_aGlobalKeyStates[Key] || pKeyboardState[Scan];
-	}
-	m_aGlobalKeyStates[KEY_AUDIOMUTE] = m_aGlobalKeyStates[KEY_MUTE];
-
-#if SDL_VERSION_ATLEAST(2, 0, 4)
-	float X = 0;
-	float Y = 0;
-	SDL_GetGlobalMouseState(&X, &Y);
-	const vec2 NewPosition((float)X, (float)Y);
-	m_GlobalMouseDelta = m_HasGlobalMousePos ? NewPosition - m_GlobalMousePos : vec2(0.0f, 0.0f);
-	m_GlobalMousePos = NewPosition;
-	m_HasGlobalMousePos = true;
-#else
-	m_GlobalMouseDelta = vec2(0.0f, 0.0f);
-#endif
 }
 
 #if defined(CONF_FAMILY_WINDOWS)

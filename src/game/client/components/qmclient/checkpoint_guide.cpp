@@ -139,7 +139,7 @@ void CQmCheckpointGuide::OnRender()
 	CCollision *pCollision = Collision();
 	if(!pCollision || !pCollision->GameLayer() || !pCollision->TeleLayer())
 		return;
-	const vec2 Position = GameClient()->m_aClients[Player.m_ClientId].m_RenderPos;
+	const vec2 Position = GameClient()->Scene().Position(Player.m_ClientId);
 	if(!QmCheckpointGuide::IsSafeCollisionPosition(Position))
 	{
 		Player.m_Planner.ClearRoute();

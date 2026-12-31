@@ -18,6 +18,7 @@ namespace qm_map_mechanisms
 		int m_Type;
 		int m_SwitchNumber;
 		bool m_Used = false;
+		int m_Subtype = -1;
 	};
 
 	// 从地图图层重建门、拖拉、静态激光等机关实体。
@@ -33,6 +34,10 @@ namespace qm_map_mechanisms
 		// 练习分支可继承快照里同位置的激光相位；影子世界没有源世界，默认关闭。
 		bool m_InheritSnapshotLights = true;
 		std::vector<SSnapshotLaser> *m_pSnapshots = nullptr;
+		// 只在创建可玩分支时填入。回放有独立的播放头和机关状态。
+		const SPracticeGunSettings *m_pGunSettings = nullptr;
+		// 同图重绑从旧练习世界接管全部运动机关，只重建静态门。
+		bool m_DoorsOnly = false;
 	};
 
 	struct SBuildCounts
@@ -41,6 +46,7 @@ namespace qm_map_mechanisms
 		int m_Doors = 0;
 		int m_Draggers = 0;
 		int m_Lights = 0;
+		int m_Guns = 0;
 	};
 
 	// NextEntityId 由调用方独占；返回实际构建数量，并推进 NextEntityId。

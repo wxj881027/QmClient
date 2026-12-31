@@ -10,12 +10,17 @@
 #include <game/client/components/qmclient/bind_switch_sound.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
 #include <test/support/qm_anim_test_helpers.h>
 #include <test/test.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 
 TEST(Keyboard2DModelTest, ShippedKeycapAtlasLoadsWithTransparencyAndWithoutPngliteWarnings)
 {
@@ -52,6 +57,197 @@ TEST(BindSwitchSoundTest, SynthesizedSwitchAudioProducesValidNonSilentPcmFrames)
 	for(const int16_t S : vMouse)
 		MouseMaxAmp = std::max(MouseMaxAmp, std::abs(static_cast<int>(S)));
 	EXPECT_GT(MouseMaxAmp, 1500);
+}
+
+TEST(BindSwitchSoundTest, FirstClickRegistersOnlyItsVariantAndReleaseForgetsAllIds)
+{
+	using namespace qm_bind_studio;
+	CSwitchSoundCache Cache;
+	int Registered = 0;
+	const auto Expected = SynthesizeSwitchClickPcm(ESwitchSoundVariant::SPACE_THOCK);
+	const auto Register = [&](std::span<const int16_t> Pcm, const char *pName) {
+		EXPECT_STREQ(pName, "qm_bind_space");
+		EXPECT_TRUE(std::equal(Pcm.begin(), Pcm.end(), Expected.begin(), Expected.end()));
+		return Registered++;
+	};
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::SPACE_THOCK, Register), 0);
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::SPACE_THOCK, Register), 0);
+	EXPECT_EQ(Registered, 1);
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{-1, -1, 0, -1}));
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::SPACE_THOCK, Register), 1);
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{-1, -1, 1, -1}));
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{-1, -1, -1, -1}));
+}
+
+TEST(BindSwitchSoundTest, UnavailableVariantUsesAlphaThenRetriesWithoutLosingItsPcm)
+{
+	using namespace qm_bind_studio;
+	CSwitchSoundCache Cache;
+	bool Full = true;
+	int Calls = 0;
+	const int16_t *pPending = nullptr;
+	const auto Register = [&](std::span<const int16_t> Pcm, const char *pName) {
+		++Calls;
+		if(std::string_view(pName) == "qm_bind_alpha")
+			return 11;
+		EXPECT_STREQ(pName, "qm_bind_mouse");
+		if(!pPending)
+			pPending = Pcm.data();
+		EXPECT_EQ(Pcm.data(), pPending);
+		return Full ? -1 : 24;
+	};
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::ALPHA, Register), 11);
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::MOUSE_MICROSWITCH, Register), 11);
+	Full = false;
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::MOUSE_MICROSWITCH, Register), 24);
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::MOUSE_MICROSWITCH, Register), 24);
+	EXPECT_EQ(Calls, 3);
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{11, -1, -1, 24}));
+}
+
+TEST(BindSwitchSoundTest, PreparationSkipsLoadedVariantsAndPublishesUnchangedPcmOnce)
+{
+	using namespace qm_bind_studio;
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	CSwitchSoundCache Cache;
+	int Registrations = 0;
+	const auto Register = [&](std::span<const int16_t> Pcm, const char *pName) {
+		if(Registrations == 1)
+		{
+			EXPECT_STREQ(pName, "qm_bind_space");
+			const auto Expected = SynthesizeSwitchClickPcm(ESwitchSoundVariant::SPACE_THOCK);
+			EXPECT_TRUE(std::equal(Pcm.begin(), Pcm.end(), Expected.begin(), Expected.end()));
+		}
+		return ++Registrations;
+	};
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::ALPHA, Register), 1);
+	std::shared_ptr<CSwitchSoundPreparation> pJob;
+	const auto Submit = [&](const auto &pNew) {
+		EXPECT_FALSE(pJob);
+		pJob = pNew;
+		return Pool.TryAdd(pNew);
+	};
+	Cache.Prepare(Submit);
+	Cache.Prepare(Submit);
+	ASSERT_NE(pJob, nullptr);
+	ASSERT_TRUE(WaitForJobDone(*pJob));
+	EXPECT_EQ(Registrations, 1);
+	EXPECT_TRUE(pJob->Take(static_cast<size_t>(ESwitchSoundVariant::ALPHA)).empty());
+	EXPECT_EQ(pJob->Take(static_cast<size_t>(ESwitchSoundVariant::MODIFIER)), SynthesizeSwitchClickPcm(ESwitchSoundVariant::MODIFIER));
+	EXPECT_TRUE(pJob->Take(static_cast<size_t>(ESwitchSoundVariant::MODIFIER)).empty());
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::SPACE_THOCK, Register), 2);
+	EXPECT_TRUE(pJob->Take(static_cast<size_t>(ESwitchSoundVariant::SPACE_THOCK)).empty());
+	Cache.CancelPreparation();
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::SPACE_THOCK, Register), 2);
+	EXPECT_EQ(Registrations, 2);
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{1, -1, 2, -1}));
+}
+
+TEST(BindSwitchSoundTest, ClickBeforeDispatchTakesOnlyItsVariantWithoutWaiting)
+{
+	using namespace qm_bind_studio;
+	CSwitchSoundCache Cache;
+	std::shared_ptr<CSwitchSoundPreparation> pJob;
+	Cache.Prepare([&](const auto &pNew) {
+		pJob = pNew;
+		return true;
+	});
+	ASSERT_NE(pJob, nullptr);
+	const auto Register = [](std::span<const int16_t> Pcm, const char *pName) {
+		EXPECT_STREQ(pName, "qm_bind_mouse");
+		const auto Expected = SynthesizeSwitchClickPcm(ESwitchSoundVariant::MOUSE_MICROSWITCH);
+		EXPECT_TRUE(std::equal(Pcm.begin(), Pcm.end(), Expected.begin(), Expected.end()));
+		return 12;
+	};
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::MOUSE_MICROSWITCH, Register), 12);
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	ASSERT_TRUE(WaitForJobDone(*pJob));
+	EXPECT_TRUE(pJob->Take(static_cast<size_t>(ESwitchSoundVariant::MOUSE_MICROSWITCH)).empty());
+	EXPECT_EQ(pJob->Take(static_cast<size_t>(ESwitchSoundVariant::ALPHA)), SynthesizeSwitchClickPcm(ESwitchSoundVariant::ALPHA));
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{-1, -1, -1, 12}));
+}
+
+TEST(BindSwitchSoundTest, FirstClicksRacingPreparationRegisterEachWaveformExactlyOnce)
+{
+	using namespace qm_bind_studio;
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	CSwitchSoundCache Cache;
+	std::shared_ptr<CSwitchSoundPreparation> pJob;
+	Cache.Prepare([&](const auto &pNew) {
+		pJob = pNew;
+		return Pool.TryAdd(pNew);
+	});
+	ASSERT_NE(pJob, nullptr);
+
+	constexpr std::array aVariants{ESwitchSoundVariant::ALPHA, ESwitchSoundVariant::MODIFIER, ESwitchSoundVariant::SPACE_THOCK, ESwitchSoundVariant::MOUSE_MICROSWITCH};
+	int Calls = 0;
+	for(const auto Variant : aVariants)
+	{
+		const auto Register = [&](std::span<const int16_t> Pcm, const char *) {
+			const auto Expected = SynthesizeSwitchClickPcm(Variant);
+			EXPECT_TRUE(std::equal(Pcm.begin(), Pcm.end(), Expected.begin(), Expected.end()));
+			return ++Calls;
+		};
+		const int Id = Cache.Resolve(Variant, Register);
+		ASSERT_GT(Id, 0);
+		EXPECT_EQ(Cache.Resolve(Variant, Register), Id);
+	}
+	EXPECT_EQ(Calls, 4);
+	ASSERT_TRUE(WaitForJobFinished(*pJob));
+	EXPECT_EQ(pJob->State(), IJob::STATE_DONE);
+	Cache.CancelPreparation();
+	Cache.Prepare([](const auto &) {
+		ADD_FAILURE() << "All variants are already registered";
+		return false;
+	});
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{1, 2, 3, 4}));
+}
+
+TEST(BindSwitchSoundTest, RejectedPreparationFallsBackAndReopeningDetachesCancelledWork)
+{
+	using namespace qm_bind_studio;
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	Pool.Shutdown();
+	CSwitchSoundCache Cache;
+	std::shared_ptr<CSwitchSoundPreparation> pRejected;
+	Cache.Prepare([&](const auto &pJob) {
+		pRejected = pJob;
+		return Pool.TryAdd(pJob);
+	});
+	ASSERT_NE(pRejected, nullptr);
+	ASSERT_EQ(pRejected->State(), IJob::STATE_ABORTED);
+	ASSERT_TRUE(pRejected->Finished());
+	int Calls = 0;
+	const auto Register = [&](std::span<const int16_t> Pcm, const char *) {
+		EXPECT_FALSE(Pcm.empty());
+		return ++Calls;
+	};
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::MODIFIER, Register), 1);
+	std::shared_ptr<CSwitchSoundPreparation> pCancelled;
+	Cache.Prepare([&](const auto &pJob) {
+		pCancelled = pJob;
+		return true;
+	});
+	ASSERT_NE(pCancelled, nullptr);
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{-1, 1, -1, -1}));
+	EXPECT_EQ(pCancelled->State(), IJob::STATE_ABORTED);
+	std::shared_ptr<CSwitchSoundPreparation> pCurrent;
+	Cache.Prepare([&](const auto &pJob) {
+		pCurrent = pJob;
+		return true;
+	});
+	ASSERT_NE(pCurrent, nullptr);
+	ASSERT_NE(pCurrent, pCancelled);
+	pCancelled->Run();
+	EXPECT_TRUE(pCancelled->Take(static_cast<size_t>(ESwitchSoundVariant::ALPHA)).empty());
+	pCurrent->Run();
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::MODIFIER, Register), 2);
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{-1, 2, -1, -1}));
 }
 
 TEST(Keyboard2DModelTest, EachLayoutHitTestsItsRenderedKeysAndMouseButtons)

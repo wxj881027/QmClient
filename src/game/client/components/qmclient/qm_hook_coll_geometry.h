@@ -3,7 +3,12 @@
 
 #include <base/color.h>
 #include <engine/graphics.h>
+#include <engine/shared/protocol.h>
 
+#include <array>
+#include <bit>
+#include <bitset>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -13,7 +18,7 @@ constexpr ColorRGBA QmInvertHookCollColor(const ColorRGBA &Color)
 	return color_invert(Color).WithAlpha(Color.a);
 }
 
-// 每条提示线独占可见结果；跨玩家和视口只复用容量。
+// 每次绘制只暂存本条提示线的结果，粗线展开后释放逻辑线段。
 struct SQmHookCollLineScratch
 {
 	std::vector<IGraphics::CLineItem> m_vLineSegments;
@@ -72,6 +77,100 @@ struct SQmHookCollLineScratch
 		if(IncludeTip && m_TipLine)
 			m_TipQuad = MakeQuad(*m_TipLine, PerpToAngle, LineWidth);
 		m_vLineSegments.clear();
+	}
+};
+
+// 视口间只共享完整的世界坐标轨迹。线宽、颜色、按下状态与裁剪仍由各视口决定。
+// 所有角色的线段连续存放，记录偏移而非指针，扩容不会使已发布的轨迹失效。
+class CQmHookCollTraces
+{
+public:
+	enum class EHit
+	{
+		NONE,
+		HOOKABLE,
+		PLAYER,
+		UNCERTAIN,
+	};
+
+	struct SInput
+	{
+		uint64_t m_TeamRevision;
+		vec2 m_Position;
+		vec2 m_Direction;
+		float m_Length;
+		float m_FireSpeed;
+		int m_MaxTicks;
+		bool m_OldTeleport;
+		bool operator==(const SInput &Other) const
+		{
+			const auto Same = [](float A, float B) { return std::bit_cast<uint32_t>(A) == std::bit_cast<uint32_t>(B); };
+			return m_TeamRevision == Other.m_TeamRevision && m_OldTeleport == Other.m_OldTeleport &&
+			       m_MaxTicks == Other.m_MaxTicks && Same(m_Length, Other.m_Length) && Same(m_FireSpeed, Other.m_FireSpeed) &&
+			       Same(m_Position.x, Other.m_Position.x) && Same(m_Position.y, Other.m_Position.y) &&
+			       Same(m_Direction.x, Other.m_Direction.x) && Same(m_Direction.y, Other.m_Direction.y);
+		}
+	};
+
+private:
+	struct SRecord
+	{
+		SInput m_Input{};
+		size_t m_First = 0;
+		size_t m_Count = 0;
+		std::optional<IGraphics::CLineItem> m_Tip;
+		EHit m_Hit = EHit::NONE;
+	};
+	std::array<SRecord, MAX_CLIENTS> m_aRecords;
+	std::bitset<MAX_CLIENTS> m_Ready;
+	uint64_t m_Frame = 0;
+	std::vector<IGraphics::CLineItem> m_vSegments;
+
+public:
+	void Reset()
+	{
+		m_Frame = 0;
+		m_Ready.reset();
+		m_vSegments.clear();
+	}
+
+	// 由调用方的 TryPrepare 负责清空绘制缓冲，失败的推演不发布任何部分结果。
+	template<typename TTrace>
+	bool Resolve(uint64_t Frame, int ClientId, const SInput &Input, SQmHookCollLineScratch &Scratch, EHit &Hit, TTrace &&Trace)
+	{
+		Hit = EHit::NONE;
+		if(m_Frame != Frame)
+		{
+			Reset();
+			m_Frame = Frame;
+		}
+		if(!Frame || ClientId < 0 || ClientId >= MAX_CLIENTS)
+			return Trace();
+		auto &Record = m_aRecords[ClientId];
+		if(m_Ready[ClientId] && Record.m_Input == Input)
+		{
+			const auto First = m_vSegments.begin() + Record.m_First;
+			Scratch.m_vLineSegments.assign(First, First + Record.m_Count);
+			Scratch.m_TipLine = Record.m_Tip;
+			Hit = Record.m_Hit;
+			return true;
+		}
+		m_Ready.reset(ClientId);
+		if(!Trace())
+			return false;
+		const size_t First = m_vSegments.size();
+		try
+		{
+			m_vSegments.insert(m_vSegments.end(), Scratch.m_vLineSegments.begin(), Scratch.m_vLineSegments.end());
+		}
+		catch(...)
+		{
+			// 共享存储分配失败，当前视口仍然能绘制已完成的模拟，下一视口重新推演。
+			return true;
+		}
+		Record = {Input, First, Scratch.m_vLineSegments.size(), Scratch.m_TipLine, Hit};
+		m_Ready.set(ClientId);
+		return true;
 	}
 };
 

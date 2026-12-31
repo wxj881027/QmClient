@@ -64,6 +64,7 @@ bool CSettingsGlobalSearchCache::TryUpdate(const char *pQuery, const char *pLang
 			auto vCards = qm_card_registry::SearchCards(pQuery, SourceModel, Sixup);
 			qm_card_catalog::AddAnswerCards(Results.m_Answers, SourceModel, vCards);
 			Results.m_vAllVisibleCards.reserve(vCards.size());
+			Results.m_vVisibleIds.reserve(vCards.size());
 			for(auto &Card : vCards)
 			{
 				const char *pTab = Card.m_Target.m_pTab;
@@ -75,6 +76,8 @@ bool CSettingsGlobalSearchCache::TryUpdate(const char *pQuery, const char *pLang
 					Results.m_vNavigationTabs.emplace_back(pTab);
 					Card.m_Target.m_pTab = Results.m_vNavigationTabs.back().c_str();
 				}
+				Results.m_vVisibleIds.push_back(Card.m_pStableId);
+				Results.m_HasControls = Results.m_HasControls || str_startswith(Card.m_pStableId, "deck:controls-") != nullptr || str_comp(Card.m_pStableId, "qm:key_binds") == 0;
 				Results.m_vAllVisibleCards.push_back(std::move(Card));
 			}
 		}
@@ -105,6 +108,8 @@ bool CSettingsGlobalSearchCache::TryUpdate(const char *pQuery, const char *pLang
 			std::swap(Current.m_LayoutRevision, Candidate->m_LayoutRevision);
 			std::swap(Current.m_pStorage, Candidate->m_pStorage);
 			Current.m_Results.m_vAllVisibleCards.swap(Results.m_vAllVisibleCards);
+			Current.m_Results.m_vVisibleIds.swap(Results.m_vVisibleIds);
+			std::swap(Current.m_Results.m_HasControls, Results.m_HasControls);
 			Current.m_Results.m_vNavigationTabs.swap(Results.m_vNavigationTabs);
 			Current.m_Results.m_Answers.m_vCandidates.swap(Results.m_Answers.m_vCandidates);
 			std::swap(Current.m_Results.m_Answers.m_pAnswer, Results.m_Answers.m_pAnswer);

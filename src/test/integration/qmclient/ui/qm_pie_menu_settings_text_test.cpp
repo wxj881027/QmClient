@@ -85,12 +85,18 @@ namespace
 
 		void CheckNativeFailures(bool Title)
 		{
+			const auto ResetLayout = [&] {
+				// 尺寸变化后首次绘制需要重新申请临时文字句柄，常规帧已可复用。
+				m_Ui.OnElementsReset();
+				m_Ui.TextRender()->OnPreWindowResize();
+				m_Ui.TextRender()->OnWindowResize();
+			};
 			// 原生钩子只观察生产分配，设备替身的记账容器不参与故障矩阵。
 			m_PreviewGraphics.m_RecordText = false;
 			m_PreviewGraphics.m_ValidateLifecycle = false;
 			PrepareCallerState();
 			ASSERT_TRUE(Draw(Title));
-			m_Ui.OnElementsReset();
+			ResetLayout();
 			PrepareCallerState();
 			size_t Allocations = 0;
 			bool Completed = false;
@@ -108,7 +114,7 @@ namespace
 			{
 				SCOPED_TRACE(Budget);
 				m_Ui.TextRender()->QmTextFrameEnd();
-				m_Ui.OnElementsReset();
+				ResetLayout();
 				PrepareCallerState();
 				bool Triggered = false;
 				{
@@ -120,7 +126,7 @@ namespace
 					++Skipped;
 				ExpectCallerState(Title && Completed);
 				m_Ui.TextRender()->QmTextFrameEnd();
-				m_Ui.OnElementsReset();
+				ResetLayout();
 				PrepareCallerState();
 				const int Calls = m_PreviewGraphics.m_TextDrawCalls;
 				ASSERT_TRUE(Draw(Title));
@@ -241,6 +247,29 @@ TEST_F(QmPieMenuSettingsText, TitleFailureDoesNotReplayTheAlreadyDrawnIcon)
 TEST_F(QmPieMenuSettingsText, NativeIconAllocationsRestoreStateAndAllowTheNextFrame)
 {
 	CheckNativeFailures(false);
+}
+
+TEST_F(QmPieMenuSettingsText, WarmTitleReusesScratchAndStillSubmitsEveryFrame)
+{
+	m_PreviewGraphics.m_RecordText = false;
+	m_PreviewGraphics.m_ValidateLifecycle = false;
+	PrepareCallerState();
+	ASSERT_TRUE(DrawTitle());
+	m_Ui.TextRender()->QmTextFrameEnd();
+	m_Ui.OnElementsReset();
+	PrepareCallerState();
+	const int Calls = m_PreviewGraphics.m_TextDrawCalls;
+	bool Completed;
+	size_t Attempts;
+	{
+		CPredictionAllocationFailure Count(0);
+		Completed = DrawTitle();
+		Attempts = Count.Attempts();
+	}
+	EXPECT_TRUE(Completed);
+	EXPECT_EQ(Attempts, 0u);
+	EXPECT_GT(m_PreviewGraphics.m_TextDrawCalls, Calls);
+	ExpectCallerState(true);
 }
 
 TEST_F(QmPieMenuSettingsText, NativeTitleAllocationsKeepTheCorrectEndStateAndAllowTheNextFrame)

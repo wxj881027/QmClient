@@ -2,6 +2,7 @@
 #define GAME_MAP_RENDER_LAYER_H
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 
 using offset_ptr_size = char *;
@@ -25,6 +26,7 @@ using offset_ptr32 = unsigned int;
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 // 一次 RenderTileLayer 提交：起始索引偏移与索引数量。
@@ -122,6 +124,8 @@ public:
 	bool m_DebugRenderClusterClips;
 	bool m_DebugRenderTileClips;
 	bool m_DeferEntitySurfaceOutlines = false;
+	// 只有地图时钟稳定时，才复用同一采样时刻的动态四边形。
+	std::optional<std::chrono::nanoseconds> m_EnvelopeTime;
 };
 
 class CRenderLayer : public CRenderComponent
@@ -166,6 +170,7 @@ public:
 	CMapLoadTask Init() override;
 	void Render(const CRenderLayerParams &Params) override;
 	bool DoRender(const CRenderLayerParams &Params) override;
+	bool ApplyView(const CRenderLayerParams &Params, const std::array<float, 4> &aInterface);
 	bool IsValid() const override { return m_pGroup != nullptr; }
 	bool IsGroup() const override { return true; }
 	void Unload() override {}
@@ -173,7 +178,8 @@ public:
 protected:
 	IGraphics::CTextureHandle GetTexture() const override { return IGraphics::CTextureHandle(); }
 
-	std::optional<std::array<float, 4>> ScreenForGroup(const CRenderLayerParams &Params) const;
+	std::optional<std::array<float, 4>> ScreenForGroup(const CRenderLayerParams &Params, const std::array<float, 4> *pInterface = nullptr) const;
+	bool ApplyClip(const CRenderLayerParams &Params, const std::array<float, 4> *pInterface);
 	const CMapItemGroup *m_pGroup;
 };
 
@@ -272,6 +278,18 @@ protected:
 		std::vector<offset_ptr32> m_vBlockOffsets;
 		bool m_HasRepeatedTiles = false;
 
+		struct SDrawBatch
+		{
+			std::array<int, 4> m_aBlocks{};
+			std::vector<char *> m_vpOffsets;
+			std::vector<unsigned int> m_vCounts;
+		};
+
+		// 主视图与小窗可各自保留一组块范围。同一范围的裁剪、颜色和投影仍逐次提交。
+		std::array<SDrawBatch, 2> m_aDrawBatches;
+		unsigned int m_RecentBatch = 0;
+		SDrawBatch &DrawBatch(int X0, int Y0, int X1, int Y1, std::vector<STileLayerDrawRange> &vScratch);
+
 		CTileVisual m_BorderTopLeft;
 		CTileVisual m_BorderTopRight;
 		CTileVisual m_BorderBottomRight;
@@ -292,8 +310,32 @@ protected:
 		bool m_IsTextured;
 	};
 
+	// 索引只在当前图层加载期间存在。每个 16 格宽的块行使用一个掩码，空类别不分配。
+	struct SSelectionLayout
+	{
+		size_t m_BlocksX = 0;
+		size_t m_Rows = 0;
+		// 游戏和前景的所有变体共用。首轮分类后保持地址稳定，直到所有上传子任务结束。
+		std::vector<uint16_t> m_vJoinedRows;
+	};
+	SSelectionLayout SelectionLayout();
+
+	class CTileSelection
+	{
+		size_t m_Count = 0; // 预合并后的连续段和独立格数量
+		std::vector<uint16_t> m_vRows;
+		std::span<const uint16_t> m_JoinedRows;
+
+	public:
+		void Add(const SSelectionLayout &Layout, unsigned X, unsigned Y);
+		size_t Count() const { return m_Count; }
+		std::span<const uint16_t> Rows() const { return m_vRows; }
+		std::span<const uint16_t> JoinedRows() const { return m_JoinedRows; }
+	};
+
+	// 给出索引时，掩码就是最终筛选结果。此时 Filter 仅在没有可用掩码时执行。
 	using FTileFilter = std::function<bool(unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay)>;
-	CMapLoadTask UploadTileData(std::optional<CTileLayerVisuals> &VisualsOptional, int CurOverlay, bool AddAsSpeedup, bool IsGameLayer = false, FTileFilter Filter = {}, bool ForceUntextured = false);
+	CMapLoadTask UploadTileData(std::optional<CTileLayerVisuals> &VisualsOptional, int CurOverlay, bool AddAsSpeedup, bool IsGameLayer = false, FTileFilter Filter = {}, bool ForceUntextured = false, const CTileSelection *pSelection = nullptr);
 
 	virtual void RenderTileLayerWithTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params);
 	virtual void RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params);
@@ -302,8 +344,6 @@ protected:
 	void RenderTileBorder(const ColorRGBA &Color, int BorderX0, int BorderY0, int BorderX1, int BorderY1, CTileLayerVisuals *pTileLayerVisuals);
 	void RenderKillTileBorder(const ColorRGBA &Color);
 
-	std::vector<char *> m_vpRenderTileLayerIndexOffsets;
-	std::vector<unsigned int> m_vRenderTileLayerDrawCounts;
 	std::vector<STileLayerDrawRange> m_vRenderTileLayerRanges;
 
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTiles;
@@ -328,24 +368,18 @@ protected:
 	class CQuadLayerVisuals : public CRenderComponent
 	{
 	public:
-		CQuadLayerVisuals() :
-			m_QuadNum(0), m_BufferContainerIndex(-1), m_BufferObjectIndex(-1), m_IsTextured(false) {}
 		void Unload();
 
-		int m_QuadNum;
-		int m_BufferContainerIndex;
+		int m_BufferContainerIndex = -1;
 		// container 创建失败时仍保留 BO，只有删除返回后才清除身份。
-		int m_BufferObjectIndex;
-		bool m_IsTextured;
+		int m_BufferObjectIndex = -1;
 	};
 	void RenderQuadLayer(float Alpha, const CRenderLayerParams &Params);
-	bool AllQuadsOpaqueNoTexture();
 
 	std::optional<CRenderLayerQuads::CQuadLayerVisuals> m_VisualQuad;
 	const CMapItemLayerQuads *m_pLayerQuads;
-	// 第二刀阶段 B：全 Quad 不透明且无纹理判定缓存（渲染时懒计算一次）。
-	bool m_OpaqueChecked = false;
-	bool m_AllQuadsOpaque = false;
+	// 缓冲路径随顶点上传统计不透明性，立即模式首次需要时再扫描。
+	std::optional<bool> m_AllQuadsOpaqueNoTexture;
 
 	class CQuadCluster
 	{
@@ -354,16 +388,33 @@ protected:
 		int m_StartIndex;
 		int m_NumQuads;
 
-		int m_PosEnv;
-		int m_PosEnvOffset;
-		int m_ColorEnv;
-		int m_ColorEnvOffset;
+		struct SAnimation
+		{
+			int m_PosEnv = -1;
+			int m_PosEnvOffset = 0;
+			int m_ColorEnv = -1;
+			int m_ColorEnvOffset = 0;
+			bool operator==(const SAnimation &) const = default;
+		};
+		struct SBounds
+		{
+			vec2 m_Min;
+			vec2 m_Max;
+		};
 
+		// 混合簇仅保留每个四边形的包络参数，顶点数据上传后不再借用地图原始缓冲。
+		SAnimation m_Animation;
+		std::vector<SAnimation> m_vAnimations;
+		std::vector<SBounds> m_vBlocks;
 		std::vector<SQuadRenderInfo> m_vQuadRenderInfo;
 		std::optional<CClipRegion> m_ClipRegion;
+		std::optional<std::chrono::nanoseconds> m_PreparedTime;
+		uint64_t m_PreparedRevision = 0;
+		float m_PreparedAlpha = 0.0f;
+		bool m_AnyVisible = false;
 	};
 	CMapLoadTask CalculateClipping(CQuadCluster &QuadCluster);
-	CMapLoadTask CalculateQuadClipping(const CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
+	CMapLoadTask CalculateQuadClipping(CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
 
 	std::vector<CQuadCluster> m_vQuadClusters;
 	const CQuad *m_pQuads = nullptr;
@@ -394,27 +445,25 @@ protected:
 	// 实体层在运行期仍要读取 tile 数据，不能在上传 GPU 后释放。
 	bool IsDesignLayer() const override { return false; }
 	CMapLoadTask BuildProceduralGrid();
-	CMapLoadTask PrepareProceduralMarkers();
+	using TEntityVisuals = std::array<std::optional<CTileLayerVisuals>, CQmEntityOverlayBuildPlan::NUM_CATEGORIES>;
+	using TSurfaceSelections = std::array<CTileSelection, CQmEntityOverlayBuildPlan::NUM_CATEGORIES + 2>;
+	CMapLoadTask PrepareEntityTiles(TEntityVisuals &aVisuals, bool IsGameLayer);
+	void UnloadEntityTiles(TEntityVisuals &aVisuals);
 	unsigned ProceduralSurfaceVisibility() const;
 	CMapLoadTask UpdateProceduralSurfaceTopology(bool NeedGradientRegions = false);
 	void EnsureProceduralSurfaceTopology(bool NeedGradientRegions = false);
 	void UnloadProceduralSurfaces();
-	void RenderSpecialEntityTileLayers(const CRenderLayerParams &Params,
-		const ColorRGBA &BaseColor,
-		std::optional<CTileLayerVisuals> &Death,
-		std::optional<CTileLayerVisuals> &Freeze,
-		std::optional<CTileLayerVisuals> &Unfreeze,
-		std::optional<CTileLayerVisuals> &DeepFreeze,
-		std::optional<CTileLayerVisuals> &DeepUnfreeze,
-		std::optional<CTileLayerVisuals> &Start,
-		std::optional<CTileLayerVisuals> &Finish);
+	void UnloadDistantSurfaces();
+	void RenderSpecialEntityTileLayers(const CRenderLayerParams &Params, const ColorRGBA &BaseColor, TEntityVisuals &aVisuals);
+	CQmEntityOverlayBuildPlan m_EntityCategories;
+	void RenderFilteredTilemap(ColorRGBA Color, int TileRenderFlags, CRenderMap::FTileRenderFilter Filter);
 	void RenderSpecialEntityTilemap(const CRenderLayerParams &Params, int TileRenderFlags, const ColorRGBA &BaseColor);
 	void RenderProceduralEntities(const CRenderLayerParams &Params);
 	void RenderProceduralEntitiesGpu(const CRenderLayerParams &Params);
 	bool ShouldRenderProceduralWallFill(const CRenderLayerParams &Params);
 	void RenderProceduralWallFills(const CRenderLayerParams &Params);
 	bool UseDistantProceduralSurfaces(bool Walls);
-	CMapLoadTask PrepareDistantProceduralSurfaces(const CQmEntityOverlayBuildPlan &Plan, bool HasWalls);
+	CMapLoadTask PrepareDistantProceduralSurfaces(const CQmEntityOverlayBuildPlan &Plan, const TSurfaceSelections &aSurfaces);
 	bool RenderBufferedProceduralSurfaces(const CRenderLayerParams &Params, bool Walls);
 	bool UseProceduralWallSurface() const;
 	void RenderProceduralMarkers(const CRenderLayerParams &Params);
@@ -424,16 +473,46 @@ protected:
 		std::array<ColorRGBA, 4> m_aDigits{};
 		std::array<ColorRGBA, 2> m_aWalls{};
 	};
-	void AppendProceduralEntityQuad(float X, float Y, float Width, float Height, unsigned Packed, unsigned BoundaryMask = 15);
+	// 墙和实体各保留主视图、小窗最近两组世界坐标矩形。调色板和着色参数不进缓存。
+	struct SSurfaceView
+	{
+		int m_StartX, m_StartY, m_EndX, m_EndY;
+		unsigned m_Categories;
+		bool m_Rounded;
+		bool operator==(const SSurfaceView &) const = default;
+	};
+	struct SSurfaceBatches
+	{
+		struct SBatch
+		{
+			std::optional<SSurfaceView> m_View;
+			std::vector<IGraphics::SProceduralEntityInstance> m_vInstances;
+			IGraphics::CProceduralEntitySurface m_Surface;
+
+			void Invalidate()
+			{
+				m_View.reset();
+				m_Surface.Recycle(m_vInstances);
+			}
+		};
+		std::array<SBatch, 2> m_aBatches;
+		unsigned m_Recent = 0;
+	};
+	SSurfaceBatches m_SurfaceFills;
+	SSurfaceBatches m_SurfaceWalls;
+	template<typename F>
+	void RenderSurfaceBatch(SSurfaceBatches &Batches, const SSurfaceView &View, const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette, F &&Build);
+	void DrawProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette, std::span<const IGraphics::SProceduralEntityInstance> Instances, const IGraphics::CProceduralEntitySurface *pSurface = nullptr);
 	void FlushProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette);
 	// 七段数字走同一条实体批量管线：每个亮段一个带圆角的 quad。
-	void RenderSdfDigits(int Value, float CenterX, float CenterY, float DigitHeight, int Variant, const CRenderLayerParams &Params);
+	void RenderSdfDigits(unsigned char Value, float CenterX, float CenterY, const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette);
 
-	std::vector<int> m_vProceduralGrid;
+	// 每格只保留材质。可见性、邻接、接缝及圆角由下方共享拓扑计算。
+	std::vector<uint8_t> m_vProceduralGrid;
 	qm_outline::CRegions m_GradientRegions;
 	std::vector<uint32_t> m_vProceduralSurfaceTopology;
 	CQmEntitySurfaceEdges m_ProceduralSurfaceEdges;
-	CQmEntitySurfaceEdges m_ProceduralFillCells;
+	CQmEntityCellSet m_ProceduralFillCells;
 	CQmEntityWallRuns m_ProceduralWallRuns;
 	std::array<std::optional<CTileLayerVisuals>, CQmEntityOverlayBuildPlan::NUM_CATEGORIES + 2> m_aDistantSurfaces;
 	bool m_DistantSurfacesReady = false;
@@ -446,7 +525,7 @@ protected:
 	unsigned m_ProceduralSurfaceVisibility = ~0u;
 	std::optional<CTileLayerVisuals> m_VisualTilesWithoutWalls;
 	std::optional<CTileLayerVisuals> m_VisualTilesWithoutMarkers;
-	std::vector<GL_SVertex> m_vProceduralEntityVertices;
+	std::vector<IGraphics::SProceduralEntityInstance> m_vProceduralEntityInstances;
 	ivec2 m_ProceduralGridSize{};
 	bool m_ProceduralGridBuilt = false;
 	bool m_HasWallTiles = false;
@@ -468,13 +547,7 @@ protected:
 private:
 	void RenderProceduralKillBorder(const CRenderLayerParams &Params);
 	ColorRGBA GetDeathBorderColor() const;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeath;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesUnfreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepFreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepUnfreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesStart;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFinish;
+	TEntityVisuals m_aEntityVisuals;
 };
 
 class CRenderLayerEntityFront final : public CRenderLayerEntityBase
@@ -492,13 +565,7 @@ protected:
 	void RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params) override;
 
 private:
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeath;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesUnfreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepFreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesDeepUnfreeze;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesStart;
-	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTilesFinish;
+	TEntityVisuals m_aEntityVisuals;
 };
 
 class CRenderLayerEntityTele final : public CRenderLayerEntityBase
@@ -534,8 +601,7 @@ private:
 	bool m_HasCheckpointTiles = false;
 	const CTeleTile *m_pTeleTiles = nullptr;
 	std::array<int, 2> m_aProceduralSurfacePeerData{-1, -1};
-	CQmEntitySurfaceEdges m_ProceduralTeleCells;
-	std::vector<uint16_t> m_vProceduralTeleTopology;
+	CQmEntityTeleCells m_ProceduralTeleCells;
 	qm_outline::CRegions m_TeleGradientRegions;
 };
 

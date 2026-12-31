@@ -485,7 +485,7 @@ SSettingsSkinListVisibleRange SettingsSkinListVisibleRangeForScroll(float Scroll
 bool SettingsSkinListEntryVisualReady(bool SourceReady, bool TerminalFailure, bool PreviewCacheReady);
 bool SettingsSkinListEntrySourceSettled(bool SourceReady, bool TerminalFailure);
 bool SettingsSkinListEntryReady(bool SourceReady, bool TerminalFailure, bool PreviewCacheReady);
-SSettingsSkinListPlan BuildSettingsSkinListPlan(std::vector<SSettingsSkinListEntry> vEntries, int SortMode = 0);
+SSettingsSkinListPlan BuildSettingsSkinListPlan(std::vector<SSettingsSkinListEntry> vEntries, int SortMode = 0, bool IncludeNames = true);
 std::vector<int> BuildSettingsCountryFlagWarmupPlan(const std::vector<int> &vCountryCodes);
 bool SettingsResourceConsumeMergeEntry(SSettingsResourceMergeBudget &Budget);
 bool SettingsResourceConsumeGpuUpload(SSettingsResourceMergeBudget &Budget);

@@ -31,6 +31,57 @@ TEST(QmSpectatorFriendPriority, WithoutFriendsOrderIsUnchanged)
 	EXPECT_EQ(vOrder, vExpected);
 }
 
+TEST(QmSpectatorFriendPriority, ServerLabelsFollowIdsAndRefreshOnPrivacyAndFilterChanges)
+{
+	struct SGame
+	{
+		bool m_Hide = false;
+		mutable int m_Names = 0;
+		bool ShouldHideStreamerIdentity(int Id) const { return m_Hide && Id == 2; }
+		void FormatStreamerName(int Id, char *pText, int Size) const
+		{
+			++m_Names;
+			str_copy(pText, ShouldHideStreamerIdentity(Id) ? "2" : Id == 2 ? "two" : "one", Size);
+		}
+		void FormatStreamerClan(int Id, char *pText, int Size) const
+		{
+			str_copy(pText, ShouldHideStreamerIdentity(Id) ? "" : "clan", Size);
+		}
+	} Game;
+	qm_spectator_friends::CSelectorLabels Labels;
+	scoreboard_score::SLabelScope Scope{1, 1, true};
+	EXPECT_STREQ(Labels.Player(Game, 2, Scope).m_Label.m_aName, "two");
+	EXPECT_STREQ(Labels.Player(Game, 1, Scope).m_Label.m_aName, "one");
+	EXPECT_STREQ(Labels.Player(Game, 2, Scope).m_Label.m_aClan, "clan");
+	EXPECT_EQ(Game.m_Names, 2);
+	Game.m_Hide = true;
+	++Scope.m_VisibilityRevision;
+	const auto &Hidden = Labels.Player(Game, 2, Scope).m_Label;
+	EXPECT_TRUE(Hidden.m_Hidden);
+	EXPECT_STREQ(Hidden.m_aName, "2");
+	EXPECT_STREQ(Hidden.m_aClan, "");
+	++Scope.m_FilterRevision;
+	Labels.Player(Game, 2, Scope);
+	EXPECT_EQ(Game.m_Names, 4);
+}
+
+TEST(QmSpectatorFriendPriority, TeamLanguageAndIdPaddingInvalidateIndependently)
+{
+	qm_spectator_friends::CSelectorLabels Labels;
+	int Formatted = 0;
+	const auto Label = [&](char (&aText)[32]) {
+		++Formatted;
+		str_copy(aText, "Team 7");
+	};
+	EXPECT_STREQ(Labels.Team(7, 1, Label), "Team 7");
+	EXPECT_STREQ(Labels.Team(7, 1, Label), "Team 7");
+	EXPECT_EQ(Formatted, 1);
+	EXPECT_STREQ(Labels.Team(7, 2, [](char (&aText)[32]) { str_copy(aText, "队伍 7"); }), "队伍 7");
+	qm_spectator_friends::CSelectorLabels::SPlayer Row;
+	EXPECT_STREQ(Row.Id(8, [](char (&aText)[16]) { str_copy(aText, "2: "); }), "2: ");
+	EXPECT_STREQ(Row.Id(10, [](char (&aText)[16]) { str_copy(aText, " 2: "); }), " 2: ");
+}
+
 TEST(QmSpectatorFriendPriority, AllFriendsFillsOrderWithIdentity)
 {
 	const bool aIsFriend[] = {true, true, true, true};

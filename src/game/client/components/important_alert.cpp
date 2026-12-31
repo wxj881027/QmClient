@@ -25,6 +25,7 @@ inline constexpr float MINIMUM_ACTIVE_SECONDS = 5.0f;
 void CImportantAlert::OnReset()
 {
 	m_Active = false;
+	SetRenderActive(false);
 	m_DismissTouchRect.reset();
 	DeleteTextContainers();
 }
@@ -158,6 +159,7 @@ void CImportantAlert::DoImportantAlert(const char *pTitle, const char *pLogGroup
 	str_copy(m_aTitleText, pTitle);
 	str_copy(m_aMessageText, pMessage);
 	m_Active = true;
+	SetRenderActive(true);
 	m_ActiveSince = Client()->GlobalTime();
 	m_ActiveSinceNanos = time_get_nanoseconds();
 	m_FadeOutSince = -1.0f;

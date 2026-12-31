@@ -15,6 +15,7 @@
 #include <game/client/components/qmclient/bestclient_detection.h>
 #include <game/client/components/qmclient/media_cover_spin.h>
 #include <game/client/components/qmclient/scoreboard_media_controls.h>
+#include <game/client/components/qmclient/scoreboard_score_format.h>
 #include <game/client/components/qmclient/scoreboard_team_modes.h>
 #include <game/client/ui.h>
 #include <game/client/ui_rect.h>
@@ -24,8 +25,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-
-struct CNetObj_PlayerInfo;
+#include <span>
+#include <vector>
 
 struct SScoreboardRowRenderDetail
 {
@@ -230,24 +231,130 @@ inline CUIRect ScoreboardSoundInfoRect(const CUIRect &Screen, const CUIRect &Anc
 	return {std::clamp(X, MinX, MaxX), std::clamp(Y, MinY, MaxY), Width, Height};
 }
 
+// 玩家按原客户端编号顺序预热。只复用名单，不跳过限流、过期检查和请求重试。
+class CScoreboardQueryRoster
+{
+	uint64_t m_Revision = 0;
+	bool m_Valid = false;
+	std::array<int, MAX_CLIENTS> m_aIds{};
+	int m_Count = 0;
+
+public:
+	void Invalidate() { m_Valid = false; }
+
+	template<typename TPlayers, typename TVisible>
+	std::span<const int> Select(uint64_t Revision, bool Published, const TPlayers &Players, int Budget, TVisible Visible)
+	{
+		if(!m_Valid || !Published || m_Revision != Revision)
+		{
+			m_Count = 0;
+			for(const int Id : Players)
+				if(Visible(Id))
+					m_aIds[m_Count++] = Id;
+			m_Revision = Revision;
+			m_Valid = Published;
+		}
+		return {m_aIds.data(), static_cast<size_t>(std::clamp(Budget, 0, m_Count))};
+	}
+};
+
+// 一块物理分栏只保存纵向几何。横向位置、裁剪、颜色、动画和命中测试使用本次视口。
+class CScoreboardColumnLayout
+{
+public:
+	struct SSettings
+	{
+		float m_Y;
+		float m_LineHeight;
+		float m_Spacing;
+		float m_LabelSpacing;
+		float m_IconSpacing;
+		float m_BottomPadding;
+		bool operator==(const SSettings &) const = default;
+	};
+	struct SRow
+	{
+		float m_Y;
+		float m_Height;
+	};
+	struct SBand
+	{
+		float m_Y;
+		float m_Height;
+		int m_Team;
+		int m_Previous;
+		int m_Next;
+	};
+
+	bool Prepare(const CScoreboardPlayerRowPlan &Plan, int Team, int First, int End, SSettings Settings)
+	{
+		const SKey Key{Plan.LayoutRevision(), Team, First, End, Settings};
+		if(m_Key == Key)
+			return false;
+
+		m_vRows.resize(End - First);
+		m_vBands.clear();
+		float Y = Settings.m_Y;
+		float BandTop = Y;
+		int Previous = TEAM_FLOCK;
+		for(int i = First; i < End; ++i)
+		{
+			const auto &Entry = Plan.Row(i);
+			const float Spacing = Entry.m_HasIcons ? Settings.m_IconSpacing : Entry.m_EndsTeam ? Settings.m_LabelSpacing :
+													     Settings.m_Spacing;
+			const bool Last = i + 1 == End;
+			const float Height = Settings.m_LineHeight + Spacing;
+			m_vRows[i - First] = {Y, Height + (Last ? Settings.m_BottomPadding : 0.0f)};
+			Y += Height;
+			if(Last)
+				Y += Settings.m_BottomPadding;
+
+			// 队伍底色沿显示顺序合并，分栏边缘单独收口，不沿用死亡分组前的队尾。
+			const int Next = Last ? TEAM_FLOCK : Plan.Row(i + 1).m_DDTeam;
+			if(Last || Entry.m_DDTeam != Next)
+			{
+				if(Entry.m_DDTeam != TEAM_FLOCK)
+					m_vBands.push_back({BandTop, Y - BandTop, Entry.m_DDTeam, Previous, Next});
+				BandTop = Y;
+				Previous = Entry.m_DDTeam;
+			}
+		}
+		m_Key = Key;
+		return true;
+	}
+
+	const SRow &Row(int Index) const { return m_vRows[Index - m_Key.m_First]; }
+	std::span<const SBand> Bands() const { return m_vBands; }
+
+private:
+	struct SKey
+	{
+		uint64_t m_Revision;
+		int m_Team;
+		int m_First;
+		int m_End;
+		SSettings m_Settings;
+		bool operator==(const SKey &) const = default;
+	};
+	SKey m_Key{0, -1, 0, 0, {}};
+	std::vector<SRow> m_vRows;
+	std::vector<SBand> m_vBands;
+};
+
 class CScoreboard : public CComponent
 {
 	struct CScoreboardRenderState;
-	struct CScoreboardPlayerRow
+	struct SRowText
 	{
-		const CNetObj_PlayerInfo *m_pInfo = nullptr;
-		int m_DDTeam = 0;
-		int m_PreviousSourceDDTeam = -1;
-		int m_NextSourceDDTeam = 0;
-		bool m_Dead = false;
+		scoreboard_score::CPlayerLabel<true> m_Label;
+		scoreboard_score::CScoreText<64> m_Score;
+		scoreboard_score::CDecimalText m_Ping;
+		scoreboard_score::CDecimalText m_Statistics;
+		scoreboard_score::CLocalizedText<3> m_Team;
+		int m_IdWidth = 0;
+		char m_aId[16]{};
 	};
-	struct CScoreboardPlayerRowPlan
-	{
-		std::array<CScoreboardPlayerRow, MAX_CLIENTS> m_aRows{};
-		std::array<SQmScoreboardTeamModeState, NUM_DDRACE_TEAMS> m_aTeamModes{};
-		std::array<bool, NUM_DDRACE_TEAMS> m_aTeamHasPlayer{};
-		int m_Count = 0;
-	};
+	SRowText &PrepareRowText(int ClientId, bool Spectator);
 
 	void RenderTitleScore(CUIRect ScoreLabel, int Team, float TitleFontSize);
 	void RenderTitle(CUIRect TitleLabel, int Team, const char *pTitle, float TitleFontSize, bool Subpixel);
@@ -261,7 +368,7 @@ class CScoreboard : public CComponent
 	void RenderSoundMuteBar(CUIRect ScoreboardRect);
 	void RenderTeamModeIcons(float x, float y, float IconSize, const SQmScoreboardTeamModeState &State, float Alpha);
 	void UpdateTeamModeCache();
-	void BuildPlayerRowPlan(int Team, CScoreboardPlayerRowPlan &Plan);
+	void BuildPlayerRowPlans(bool TeamPlay);
 	// 分列绘制时用 NumPlayersForSize 固定行密度，短末列不能因实际人数少而放大字号。
 	void RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart, int CountEnd, const CScoreboardPlayerRowPlan &Plan, CScoreboardRenderState &State, bool Scroll = false, int NumPlayersForSize = -1);
 	void RenderRecordingNotification(float x);
@@ -269,8 +376,6 @@ class CScoreboard : public CComponent
 
 	static void ConKeyScoreboard(IConsole::IResult *pResult, void *pUserData);
 	static void ConToggleScoreboardCursor(IConsole::IResult *pResult, void *pUserData);
-
-	const char *GetTeamName(int Team) const;
 
 	bool m_Active;
 	float m_ServerRecord;
@@ -299,6 +404,25 @@ class CScoreboard : public CComponent
 
 	IGraphics::CTextureHandle m_DeadTeeTexture;
 	std::array<SQmScoreboardTeamModeState, NUM_DDRACE_TEAMS> m_aCachedTeamModes{};
+	std::array<CScoreboardPlayerRowPlan, 2> m_aRowPlans{};
+	// 非组队最多三栏，红蓝队各自最多两栏。
+	std::array<CScoreboardColumnLayout, 4> m_aColumnLayouts;
+	std::array<scoreboard_score::CTeamName, 2> m_aTeamNames{};
+	uint64_t m_TitleVisibilityRevision = 0;
+	std::array<int, MAX_CLIENTS> m_aSpectators{};
+	int m_SpectatorCount = 0;
+	std::array<SRowText, MAX_CLIENTS> m_aRowText{};
+	scoreboard_score::SLabelScope m_LabelScope{};
+	scoreboard_score::CScoreText<128> m_aTitleScore[2];
+	scoreboard_score::CLocalizedText<0, 128> m_MixedScore;
+	scoreboard_score::CLocalizedText<0, 128> m_MixedSort;
+	scoreboard_score::CLocalizedText<2> m_ServerPlayers;
+	scoreboard_score::CLocalizedText<1> m_RemainingSpectators;
+	uint64_t m_TeamRevision = 0;
+	uint64_t m_LockRevision = 0;
+	uint64_t m_DeadRevision = 0;
+	bool m_RowTeamPlay = false;
+	bool m_RowsValid = false;
 
 	// 滚动状态由组件持有，离开滚动模式或释放客户端时复位。
 	CScrollRegion m_ScrollRegion;
@@ -409,11 +533,12 @@ class CScoreboard : public CComponent
 	// 本帧解析出的 Axiom 积分模式（NONE 表示当前服务器不是 Axiom 积分服）。
 	// 每帧在 OnRender 开头刷新一次，渲染期由 HasQmAxiomScoreMode / QmAxiomScorePoints 复用。
 	EQmAxiomMode m_QmAxiomScoreModeFrame = EQmAxiomMode::NONE;
+	CScoreboardQueryRoster m_AxiomRoster;
 	bool m_QmAxiomScoreModeFrameValid = false;
 
 	void UpdateQmAxiomScoreMode();
 	bool HasQmAxiomScoreMode();
-	void QmAxiomScorePoints(const char *pPlayerName, bool Visible, char *pBuffer, int BufferSize) const;
+	const char *QmAxiomScorePoints(int ClientId, bool Visible, scoreboard_score::CDecimalText &Text) const;
 
 public:
 	CScoreboard();

@@ -161,6 +161,38 @@ TEST(Sdl3SoundShutdown, WithoutInitKeepsAnotherAudioOwner)
 // 省去窗口和存储接口，使用生产混音器、事件监听、时钟检查和 SDL dummy 音频线程。
 class CSoundDeviceTestAccess : public ::testing::Test
 {
+public:
+	static bool PrepareMixer(CSound &Sound)
+	{
+		return Sound.InitPlayback(false, 48000, 4) == 0 && Sound.PrepareMixBuffers(4);
+	}
+
+	static void SetFeedPeriod(CSound &Sound, int Rate, int Frames, int64_t Now)
+	{
+		Sound.SetFeedPeriod(Rate, Frames, Now);
+	}
+
+	static bool FeedTimedOut(const CSound &Sound, int64_t Now)
+	{
+		return Sound.FeedTimedOut(Now);
+	}
+
+	static void Recover(CSound &Sound, int64_t Now)
+	{
+		Sound.RetireUnheardVoices(Now);
+	}
+
+	static void MoveRequestTo(CSound &Sound, ISound::CVoiceHandle Voice, int64_t When)
+	{
+		const CLockScope Lock(Sound.m_SoundLock);
+		Sound.m_aVoices[Voice.Id()].m_RequestedAt = When;
+	}
+
+	static void SetMasterVolume(CSound &Sound, int Volume)
+	{
+		Sound.m_SoundVolume.store(Volume, std::memory_order_relaxed);
+	}
+
 protected:
 	CSound m_Sound;
 	std::atomic<bool> m_HeardSample{false};
@@ -218,6 +250,178 @@ protected:
 	}
 };
 
+namespace
+{
+	// 用真实转换流划分回调，在块间移动相机，不创建声卡线程或依赖调度时机。
+	class ProjectedSound : public Sdl3AudioStream
+	{
+	protected:
+		CSound m_Sound;
+		int m_Sample = -1;
+		int m_Puts = 0;
+
+		void SetUp() override
+		{
+			ASSERT_NO_FATAL_FAILURE(Sdl3AudioStream::SetUp());
+			ASSERT_TRUE(CSoundDeviceTestAccess::PrepareMixer(m_Sound));
+			m_Sound.SetChannel(0, 1.0f, 1.0f);
+			const std::array<short, 4> aPcm{4096, 4096, 4096, 4096};
+			m_Sample = m_Sound.LoadRawPcmFromMem(aPcm.data(), aPcm.size(), 48000, 1, true, "projection");
+			ASSERT_GE(m_Sample, 0);
+		}
+		void TearDown() override
+		{
+			m_pStream.reset();
+			m_Sound.Shutdown();
+		}
+		std::array<short, 8> Mix()
+		{
+			std::array<short, 8> aOutput{};
+			m_Sound.Mix(aOutput.data(), 4);
+			return aOutput;
+		}
+
+		static void SDLCALL MoveListener(void *pUser, SDL_AudioStream *, int, int)
+		{
+			auto &Test = *static_cast<ProjectedSound *>(pUser);
+			if(++Test.m_Puts == 1)
+				Test.m_Sound.SetListenerPosition(vec2(200.5f, 39.5f));
+		}
+	};
+}
+
+TEST_F(ProjectedSound, DeviceRequestHoldsTheSameListenerAcrossChunksThenUsesTheNewView)
+{
+	m_Sound.SetListenerPosition(vec2(0.5f, 39.5f));
+	ISound::SVoiceStart Start;
+	Start.m_Projection = ISound::SVoiceProjection{vec2(0.5f, 1.0f), vec2(7, -2)};
+	Start.m_Circle.m_Radius = 100.0f;
+	Start.m_Falloff = 1.0f;
+	ASSERT_TRUE(m_Sound.PlayAt(0, m_Sample, ISound::FLAG_LOOP, 1.0f, vec2(57.25f, -2), &Start).IsValid());
+	ASSERT_TRUE(SDL_SetAudioStreamPutCallback(m_pStream.get(), MoveListener, static_cast<ProjectedSound *>(this))) << SDL_GetError();
+	std::array<short, 16> aFirst{};
+	m_Sound.FillAudioStream(m_pStream.get(), sizeof(aFirst));
+	ASSERT_EQ(m_Puts, 2);
+	ASSERT_EQ(SDL_GetAudioStreamData(m_pStream.get(), aFirst.data(), sizeof(aFirst)), sizeof(aFirst));
+	ASSERT_GT(aFirst[0], 0);
+	ASSERT_LT(aFirst[0], aFirst[1]);
+	for(size_t i = 2; i < aFirst.size(); ++i)
+		EXPECT_EQ(aFirst[i], aFirst[i % 2]);
+
+	std::array<short, 8> aNext{};
+	m_Sound.FillAudioStream(m_pStream.get(), sizeof(aNext));
+	ASSERT_EQ(SDL_GetAudioStreamData(m_pStream.get(), aNext.data(), sizeof(aNext)), sizeof(aNext));
+	EXPECT_EQ(aNext[0], aFirst[1]);
+	EXPECT_EQ(aNext[1], aFirst[0]);
+}
+
+TEST_F(ProjectedSound, EnvelopeMotionAndMuteDoNotBakeInThePreviousCamera)
+{
+	m_Sound.SetListenerPosition(vec2(4000.25f, -2200.5f));
+	ISound::SVoiceStart Start;
+	Start.m_Projection = ISound::SVoiceProjection{vec2(1, 1), vec2(5, 7)};
+	Start.m_Shape = ISound::SHAPE_RECTANGLE;
+	Start.m_Rectangle = {200, 200};
+	const auto Voice = m_Sound.PlayAt(0, m_Sample, ISound::FLAG_LOOP, 1.0f, vec2(5, 7), &Start);
+	ASSERT_TRUE(Voice.IsValid());
+	const auto Centered = Mix();
+	ASSERT_GT(Centered[0], 0);
+	EXPECT_EQ(Centered[0], Centered[1]);
+
+	// 同一局部位置的世界音效离听者很远，不能误用图层声场。
+	Start.m_Projection.reset();
+	ASSERT_TRUE(m_Sound.PlayAt(0, m_Sample, ISound::FLAG_LOOP, 1.0f, vec2(5, 7), &Start).IsValid());
+	EXPECT_EQ(Mix(), Centered);
+	ISound::CVoiceUpdateCache Cache;
+	const ISound::SVoiceUpdate aUpdates[] = {{Voice, -1.0f, vec2(55, 7), 1.0f}};
+	m_Sound.UpdateVoices(aUpdates, &Cache);
+	const auto Moved = Mix();
+	EXPECT_GT(Moved[0], 0);
+	EXPECT_LT(Moved[0], Moved[1]);
+
+	CSoundDeviceTestAccess::SetMasterVolume(m_Sound, 0);
+	m_Sound.SetListenerPosition(vec2(-8000.5f, 1400.25f));
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
+	CSoundDeviceTestAccess::SetMasterVolume(m_Sound, 100);
+	EXPECT_EQ(Mix(), Moved);
+	m_Sound.UpdateVoices(aUpdates, &Cache);
+	EXPECT_EQ(Mix(), Moved);
+}
+
+TEST_F(ProjectedSound, OutputFormatChangeUsesTheNewPeriodWithoutRepeatedlyExtendingIt)
+{
+	using Device = CSoundDeviceTestAccess;
+	const int64_t Start = time_get_impl();
+	Device::SetFeedPeriod(m_Sound, 48000, 512, Start);
+	EXPECT_TRUE(Device::FeedTimedOut(m_Sound, Start + 3 * time_freq()));
+	const int64_t Changed = Start + 4 * time_freq();
+	Device::SetFeedPeriod(m_Sound, 8000, 32768, Changed);
+	const int64_t Deadline = Changed + 12288 * time_freq() / 1000;
+	EXPECT_FALSE(Device::FeedTimedOut(m_Sound, Changed + 4 * time_freq()));
+	Device::SetFeedPeriod(m_Sound, 8000, 32768, Changed + 5 * time_freq());
+	Device::SetFeedPeriod(m_Sound, 0, 0, Changed + 6 * time_freq());
+	EXPECT_FALSE(Device::FeedTimedOut(m_Sound, Deadline - 1));
+	EXPECT_TRUE(Device::FeedTimedOut(m_Sound, Deadline));
+	Device::SetFeedPeriod(m_Sound, 48000, 512, Deadline);
+	EXPECT_FALSE(Device::FeedTimedOut(m_Sound, Deadline));
+	EXPECT_TRUE(Device::FeedTimedOut(m_Sound, Deadline + 3 * time_freq()));
+}
+
+TEST_F(ProjectedSound, StreamRecoveryRetiresOnlyExpiredUnheardOneShots)
+{
+	using Device = CSoundDeviceTestAccess;
+	Device::SetFeedPeriod(m_Sound, 48000, 512, time_get_impl());
+	const auto Started = m_Sound.Play(0, m_Sample, 0, 1.0f);
+	ASSERT_TRUE(Started.IsValid());
+	m_Sound.FillAudioStream(m_pStream.get(), 2 * sizeof(int16_t));
+	const vec2 Pos(0, 0);
+	ISound::SVoiceStart Start;
+	const auto Old = m_Sound.PlayAt(0, m_Sample, 0, 1.0f, Pos);
+	const auto Fresh = m_Sound.PlayAt(0, m_Sample, 0, 1.0f, Pos);
+	const auto Loop = m_Sound.Play(0, m_Sample, ISound::FLAG_LOOP, 1.0f);
+	const auto Preview = m_Sound.Play(0, m_Sample, ISound::FLAG_PREVIEW, 1.0f);
+	const auto Map = m_Sound.PlayAt(0, m_Sample, 0, 1.0f, Pos, &Start);
+	for(const auto Voice : {Old, Fresh, Loop, Preview, Map})
+		ASSERT_TRUE(Voice.IsValid());
+
+	const int64_t Restart = time_get_impl() + 4 * time_freq();
+	// 512 帧周期和 4 帧样本分别向上取整到 10666667 和 83334 纳秒。
+	Device::MoveRequestTo(m_Sound, Fresh, Restart - 10666667 - 83333);
+	Device::Recover(m_Sound, Restart);
+	auto Ended = [&](ISound::CVoiceHandle Voice) {
+		bool Finished = false;
+		const ISound::SVoiceUpdate aUpdates[] = {{Voice, -1.0f, Pos, 1.0f, &Finished}};
+		m_Sound.UpdateVoices(aUpdates);
+		return Finished;
+	};
+	EXPECT_TRUE(Ended(Old));
+	for(const auto Voice : {Started, Loop, Preview, Map})
+	{
+		EXPECT_FALSE(Ended(Voice));
+		m_Sound.StopVoice(Voice);
+	}
+	EXPECT_FALSE(Ended(Fresh));
+	const auto Output = Mix();
+	EXPECT_GT(Output.front(), 0);
+	EXPECT_EQ(Output.back(), Output.front());
+	EXPECT_FALSE(m_Sound.IsPlaying(m_Sample));
+}
+
+TEST_F(ProjectedSound, DeliberatePauseAndExplicitSeekPreserveUnheardPlayback)
+{
+	using Device = CSoundDeviceTestAccess;
+	Device::SetFeedPeriod(m_Sound, 48000, 512, time_get_impl());
+	ASSERT_TRUE(m_Sound.Play(0, m_Sample, 0, 1.0f).IsValid());
+	m_Sound.SetSampleCurrentTime(m_Sample, 0.0f);
+	Device::Recover(m_Sound, time_get_impl() + 4 * time_freq());
+	EXPECT_GT(Mix().front(), 0);
+	m_Sound.PauseAudioDevice();
+	ASSERT_TRUE(m_Sound.Play(0, m_Sample, 0, 1.0f).IsValid());
+	Device::Recover(m_Sound, time_get_impl() + 10 * time_freq());
+	m_Sound.UnpauseAudioDevice();
+	EXPECT_GT(Mix().front(), 0);
+}
+
 TEST_F(CSoundDeviceTestAccess, DisabledSoundNeverOpensADevice)
 {
 	ASSERT_EQ(Start(false), 0);
@@ -262,6 +466,19 @@ TEST_F(CSoundDeviceTestAccess, StalledStreamIsReplacedAndPlaybackRecovers)
 	CheckSampleOutput();
 }
 
+TEST_F(CSoundDeviceTestAccess, LateFirstPollCannotTreatAnOldCallbackAsNewAudio)
+{
+	ASSERT_EQ(Start(), 0);
+	const auto Previous = Device();
+	ASSERT_NE(Previous, 0u);
+	ASSERT_NO_FATAL_FAILURE(CheckSampleOutput());
+	ASSERT_TRUE(SDL_PauseAudioDevice(Previous));
+	// 上次成功回调仍未被主线程看见。首次检查已经迟到，不应再等待一轮超时。
+	Update(10);
+	ASSERT_NE(Device(), 0u);
+	EXPECT_NE(Device(), Previous);
+}
+
 TEST_F(CSoundDeviceTestAccess, HealthyStreamSurvivesOutputChangeNotification)
 {
 	ASSERT_EQ(Start(), 0);
@@ -272,7 +489,8 @@ TEST_F(CSoundDeviceTestAccess, HealthyStreamSurvivesOutputChangeNotification)
 	Event.type = SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED;
 	Event.adevice.which = Previous;
 	ASSERT_TRUE(SDL_PushEvent(&Event));
-	Update(10);
+	// 与真实 dummy 回调使用同一时钟，不把主线程单独推进到最后一次回调的十秒后。
+	Update(0);
 	EXPECT_EQ(Device(), Previous);
 }
 
@@ -289,6 +507,24 @@ TEST_F(CSoundDeviceTestAccess, RecorderPauseAndUnrelatedEventsKeepTheStream)
 	ASSERT_TRUE(SDL_PushEvent(&Event));
 	Update(10);
 	EXPECT_EQ(Device(), Previous);
+	EXPECT_TRUE(SDL_AudioDevicePaused(Device()));
+	m_Sound.UnpauseAudioDevice();
+	CheckSampleOutput();
+}
+
+TEST_F(CSoundDeviceTestAccess, ReplacementDeviceWaitsForTheRecorderToReleasePlayback)
+{
+	ASSERT_EQ(Start(), 0);
+	const auto Previous = Device();
+	ASSERT_NE(Previous, 0u);
+	m_Sound.PauseAudioDevice();
+	SDL_Event Event{};
+	Event.type = SDL_EVENT_AUDIO_DEVICE_REMOVED;
+	Event.adevice.which = Previous;
+	ASSERT_TRUE(SDL_PushEvent(&Event));
+	Update(0);
+	ASSERT_NE(Device(), 0u);
+	EXPECT_NE(Device(), Previous);
 	EXPECT_TRUE(SDL_AudioDevicePaused(Device()));
 	m_Sound.UnpauseAudioDevice();
 	CheckSampleOutput();

@@ -18,6 +18,14 @@
 #include <type_traits>
 #include <vector>
 
+// 按键边沿和文本只属于一次输入更新，按住和本帧按下的状态由各自的表保存。
+// 一个渲染帧可以经过多次更新；在代号复用前直接回收上一轮的事件，保留队列容量。
+inline void BeginSdlInputUpdate(std::vector<IInput::CEvent> &vEvents, uint32_t &InputCount) noexcept
+{
+	vEvents.clear();
+	InputCount = InputCount == std::numeric_limits<uint32_t>::max() ? 1 : InputCount + 1;
+}
+
 // 回调可清空事件或触发新一轮Update；当前事件的值在回调结束前保持有效。
 template<typename TConsumer>
 void ConsumeSdlInputEvents(const std::vector<IInput::CEvent> &vEvents, const uint32_t &InputCount, TConsumer &&Consumer)
@@ -145,6 +153,14 @@ void AppendSdlKeyEvents(TEvents &vEvents, const SSdlKeyEvent *pKeys, size_t NumK
 	}
 }
 
+// SDL3 合并了两个静音扫描码。按下、重复和松开都将两个旧键名作为同一批事件提交。
+template<typename TEvents>
+void AppendSdlKeyEvent(TEvents &vEvents, int Key, int Flags, uint32_t InputCount, bool (&aCurrent)[KEY_LAST], bool (&aFrame)[KEY_LAST])
+{
+	const SSdlKeyEvent aKeys[] = {{Key, Flags}, {KEY_AUDIOMUTE, Flags}};
+	AppendSdlKeyEvents(vEvents, aKeys, Key == KEY_MUTE ? 2 : 1, InputCount, aCurrent, aFrame);
+}
+
 // SDL3文本按完整UTF-8分块；同一访问器用于预计算和实际提交，源文本须在期间稳定。
 template<typename TEmit>
 void VisitSdlTextEvents(const char *pText, uint32_t InputCount, TEmit &&Emit)
@@ -203,7 +219,7 @@ void AppendSdlTextEvents(TEvents &vEvents, const char *pText, uint32_t InputCoun
 
 // 配置中的数字键位和键名沿用旧编号，不能直接把 SDL3 扫描码当作游戏键位。
 // 使用整数参数拒绝越界编号，避免先构造无效枚举而触发未定义行为。
-inline int SdlScancodeToKey(int Scancode)
+constexpr int SdlScancodeToKey(int Scancode)
 {
 	if(Scancode >= SDL_SCANCODE_UNKNOWN && Scancode <= SDL_SCANCODE_MODE)
 		return Scancode;

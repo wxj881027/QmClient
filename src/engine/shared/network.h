@@ -8,9 +8,11 @@
 
 #include <base/types.h>
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 class CHuffman;
@@ -55,6 +57,13 @@ enum
 	NETSENDFLAG_CONNLESS = 1 << 1,
 	NETSENDFLAG_FLUSH = 1 << 2,
 	NETSENDFLAG_EXTENDED = 1 << 3,
+};
+
+// 仅决定本机提交策略，不占用协议标记。
+enum class ENetSubmission
+{
+	STANDARD,
+	PLAYER_INPUT,
 };
 
 enum
@@ -221,30 +230,26 @@ private:
 	};
 	CDefaultOperations m_DefaultOperations;
 
-	class CProtocol
+	struct CProtocol
 	{
-		int m_Index;
-		NETSOCKET m_Socket;
-		IOperations *m_pOperations;
-		CStunData m_Stun;
-		bool m_HaveStunServer = false;
-		NETADDR m_StunServer;
-		bool m_HaveAddr = false;
-		NETADDR m_Addr;
+		std::optional<NETADDR> m_StunServer;
+		std::optional<NETADDR> m_Addr;
+		std::optional<CStunData> m_Transaction;
 		int64_t m_LastResponse = -1;
 		int64_t m_NextTry = -1;
 		int m_NumUnsuccessfulTries = -1;
 		int m_NumSendFailures = 0;
 
-	public:
-		CProtocol(int Index, NETSOCKET Socket, IOperations *pOperations);
-		void FeedStunServer(NETADDR StunServer);
-		void Refresh();
-		void Update();
-		bool OnPacket(NETADDR Addr, unsigned char *pData, int DataSize);
-		CONNECTIVITY GetConnectivity(NETADDR *pGlobalAddr);
+		void Refresh(int64_t Now);
 	};
+
+	NETSOCKET m_Socket;
+	IOperations &m_Operations;
 	CProtocol m_aProtocols[2];
+
+	void UpdatePending();
+	void SendRequest(int Index, int64_t Now);
+	bool HandleResponse(const NETADDR &Addr, const unsigned char *pData, int DataSize);
 
 public:
 	// 注入操作仅借用，须比本对象存活更久；默认操作由本对象拥有，不新增堆分配。
@@ -253,8 +258,18 @@ public:
 	CStun &operator=(const CStun &) = delete;
 	void FeedStunServer(NETADDR StunServer);
 	void Refresh();
-	void Update();
-	bool OnPacket(NETADDR Addr, unsigned char *pData, int DataSize);
+	// 分身和服务器列表通常没有探测任务。正常游戏包也不必进入地址判定和解析。
+	void Update()
+	{
+		if(m_aProtocols[0].m_NextTry >= 0 || m_aProtocols[1].m_NextTry >= 0)
+			UpdatePending();
+	}
+	bool OnPacket(const NETADDR &Addr, const unsigned char *pData, int DataSize)
+	{
+		if(!m_aProtocols[0].m_Transaction && !m_aProtocols[1].m_Transaction)
+			return false;
+		return HandleResponse(Addr, pData, DataSize);
+	}
 	CONNECTIVITY GetConnectivity(int NetType, NETADDR *pGlobalAddr);
 };
 
@@ -286,6 +301,7 @@ private:
 	int m_RemoteClosed;
 	bool m_BlockCloseMsg;
 	bool m_UnknownSeq;
+	uint32_t m_ReceiveGeneration = 0;
 
 	CStaticRingBuffer<CNetChunkResend, NET_CONN_BUFFERSIZE> m_Buffer;
 
@@ -324,6 +340,7 @@ private:
 	void ResetStats();
 	void SetError(const char *pString);
 	void AckChunks(int Ack);
+	int FeedPayload(CNetPacketConstruct *pPacket, const unsigned char *pPayload, NETADDR *pAddr, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken);
 
 	int QueueChunkEx(int Flags, int DataSize, const void *pData, int Sequence);
 	void SendConnect();
@@ -348,7 +365,7 @@ public:
 	void SetTimedOut(const char *pReason);
 
 	int Update();
-	int Flush();
+	int Flush(int64_t *pSentAt = nullptr, ENetSubmission Submission = ENetSubmission::STANDARD);
 	bool HasPendingPacketData() const { return m_Construct.m_NumChunks > 0 || (m_Construct.m_Flags & NET_PACKETFLAG_RESEND) != 0; }
 
 	int Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_TOKEN SecurityToken = NET_SECURITY_TOKEN_UNSUPPORTED, SECURITY_TOKEN ResponseToken = NET_SECURITY_TOKEN_UNSUPPORTED);
@@ -442,29 +459,50 @@ public:
 
 /**
  * Accepts a non-control packet containing one or more chunks and unpacks each chunk individually.
- * After a packet has been fed into the unpacker by calling @link FeedPacket @endlink, all chunks have
- * to be unpacked by calling @link UnpackNextChunk @endlink until the function returns `false`, before
- * the unpacker can be fed another packet.
+ * 通过 FeedPacket 复制外部包，或用 BeginPacket 和 CommitPacket 直接填充。
+ * 还有未读分块时必须继续调用 UnpackNextChunk，或先 Reset 再接收新包。
+ * 最后一个分块返回时 HasPacket 已为 false，分块数据可借用到下一次填充。
  */
 class CPacketChunkUnpacker
 {
 public:
+	// 只借用未压缩的连接数据包，调用者在消费完所有分块之前不得再次从该套接字收包。
+	// 需要改写的无连接包、控制包和解压后的数据都保存在本对象内。
+	struct SReceived
+	{
+		int m_Flags;
+		std::span<const unsigned char> m_Data;
+		const unsigned char *m_pExtraData;
+	};
+
+	CPacketChunkUnpacker() = default;
+	CPacketChunkUnpacker(const CPacketChunkUnpacker &) = delete;
+	CPacketChunkUnpacker &operator=(const CPacketChunkUnpacker &) = delete;
+
+	std::optional<SReceived> ReadPacket(unsigned char *pBuffer, int Size, bool &Sixup, SECURITY_TOKEN *pSecurityToken, SECURITY_TOKEN *pResponseToken);
+	bool AcceptPacket(NETADDR &Addr, CNetConnection &Connection, int ClientId, SECURITY_TOKEN SecurityToken, SECURITY_TOKEN ResponseToken, int64_t ReceivedAt = -1);
+	// 输入来自短期临时存储时直接填入自有空间。校验通过后才能发布分块。
+	CNetPacketConstruct &BeginPacket();
+	void CommitPacket(const NETADDR &Addr, CNetConnection *pConnection, int ClientId);
 	void FeedPacket(const NETADDR &Addr, const CNetPacketConstruct &Packet, CNetConnection *pConnection, int ClientId);
 	bool UnpackNextChunk(CNetChunk *pChunk);
+	bool HasPacket() const { return m_Remaining > 0; }
+	// 数据报出队时刻，同一包的分块即使分多帧交付也共用该值。
+	int64_t ReceivedAt() const { return m_ReceivedAt; }
 	void Reset();
 
 private:
-	bool m_Valid = false;
-	NETADDR m_Addr;
-	CNetConnection *m_pConnection;
-	int m_CurrentChunk;
-	// offset of the next chunk header in m_Data.m_aChunkData
-	int m_CurrentOffset;
+	int m_Remaining = 0;
+	int64_t m_ReceivedAt = -1;
+	uint32_t m_ReceiveGeneration = 0;
 	int m_ClientId;
+	NETADDR m_Addr;
+	CNetConnection *m_pConnection = nullptr;
+	unsigned char *m_pCursor = nullptr;
+	const unsigned char *m_pEnd = nullptr;
 	CNetPacketConstruct m_Data;
 };
 
-// server side
 class CNetServer
 {
 	struct CSlot
@@ -513,7 +551,6 @@ class CNetServer
 	CSpamConn m_aSpamConns[NET_CONNLIMIT_IPS] = {};
 
 	CPacketChunkUnpacker m_PacketChunkUnpacker;
-	CNetPacketConstruct m_RecvBuffer;
 
 	struct CFakeNetDelayedPacket
 	{
@@ -638,35 +675,83 @@ public:
 class CNetTokenCache
 {
 public:
+	// 缓存拥有待发数据。替代传输只在调用期间借用有效字节，时钟和 time_get 使用同一单位。
+	class ITransport
+	{
+	public:
+		virtual ~ITransport() = default;
+		virtual int64_t Now() const = 0;
+		virtual void Request(const NETADDR &Addr, TOKEN RequestToken) = 0;
+		virtual void Send(const NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token, TOKEN ResponseToken) = 0;
+	};
+
+	CNetTokenCache() = default;
+	explicit CNetTokenCache(ITransport &Transport) :
+		m_pTransport(&Transport) {}
+
 	void Init(NETSOCKET Socket);
-	void SendPacketConnless(CNetChunk *pChunk);
-	void FetchToken(NETADDR *pAddr);
-	void AddToken(const NETADDR *pAddr, TOKEN Token);
+	// 仅当查询内容已交给套接字时返回 true。单独发出令牌请求不算提交查询。
+	bool SendPacketConnless(CNetChunk *pChunk, int64_t *pSentAt = nullptr);
+	void AddToken(const NETADDR *pAddr, TOKEN Token, std::optional<TOKEN> Request = std::nullopt);
 	TOKEN GetToken(const NETADDR *pAddr);
+	int64_t DeferredSentAt(const NETADDR &Addr, TOKEN Echo) const;
 	TOKEN GenerateToken();
 	void Update();
 
 private:
-	class CConnlessPacketInfo
+	static constexpr unsigned FAMILIES = NETTYPE_IPV4 | NETTYPE_IPV6;
+	static constexpr size_t BROADCAST_BUCKET = 64;
+	struct CConnlessPacketInfo
 	{
-	public:
 		NETADDR m_Addr;
-		int m_DataSize;
-		unsigned char m_aData[NET_MAX_CONNLESS_PAYLOAD];
 		int64_t m_Expiry;
+		TOKEN m_Request;
+		std::vector<unsigned char> m_vData;
+		size_t m_Next = 0;
 	};
 
-	class CAddressInfo
+	struct CPacketQueue
 	{
-	public:
+		size_t m_First = 0;
+		size_t m_Last = 0;
+	};
+
+	struct CAddressInfo
+	{
 		NETADDR m_Addr;
 		TOKEN m_Token;
+		TOKEN m_QueryEcho;
 		int64_t m_Expiry;
+		size_t m_Previous = 0;
+		int64_t m_DeferredSentAt = -1;
 	};
 
-	NETSOCKET m_Socket;
-	std::vector<CAddressInfo> m_TokenCache;
-	std::vector<CConnlessPacketInfo> m_ConnlessPackets;
+	// 两个队列各自按到期顺序追加。索引用下标加一表示，空值为零，不借用向量地址。
+	void IndexToken(size_t Position);
+	void IndexPacket(size_t Position);
+	void DeliverPackets(CAddressInfo &Entry, std::optional<TOKEN> Request, int64_t CurrentTime);
+	void ReclaimPackets(int64_t CurrentTime);
+	int64_t Now() const { return m_pTransport ? m_pTransport->Now() : time_get(); }
+	bool Send(NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token, int64_t *pSentAt, TOKEN *pEcho = nullptr);
+	ITransport *m_pTransport = nullptr;
+	NETSOCKET m_Socket = nullptr;
+	std::array<size_t, 128> m_aTokenHeads{};
+	size_t m_FirstToken = 0;
+	std::vector<CAddressInfo> m_vTokens;
+	// 单播按请求编号分桶，广播单独保留原有的按端口和地址族匹配规则。
+	std::array<CPacketQueue, BROADCAST_BUCKET + 1> m_aPacketQueues{};
+	size_t m_FirstPacket = 0;
+	size_t m_LivePackets = 0;
+	std::vector<CConnlessPacketInfo> m_vPackets;
+};
+
+// 无连接查询只在对应报文的接收轮次内传递计时，不保留发送者或列表条目的指针。
+struct SNetConnlessTiming
+{
+	int64_t m_ReceivedAt = -1;
+	int64_t m_DeferredSentAt = -1;
+
+	int LatencyMs(int64_t RequestedAt) const;
 };
 
 // client side
@@ -674,11 +759,11 @@ class CNetClient
 {
 	CNetConnection m_Connection;
 	CPacketChunkUnpacker m_PacketChunkUnpacker;
-	CNetPacketConstruct m_RecvBuffer;
 	CNetTokenCache m_TokenCache;
 
-	CStun *m_pStun = nullptr;
+	std::unique_ptr<CStun> m_pStun;
 	std::shared_ptr<NETSOCKET_INTERNAL> m_pSocketOwner;
+	unsigned short m_RequestedPort = 0;
 #if defined(CONF_FAMILY_WINDOWS)
 	class CQosWorker;
 	std::unique_ptr<CQosWorker> m_pQosWorker;
@@ -704,6 +789,8 @@ public:
 	NETSOCKET m_Socket = nullptr;
 	// openness
 	bool Open(NETADDR BindAddr, bool LowLatency = false);
+	// 重建离线套接字。返回 false 时原有套接字或预先准备的备用套接字仍可用。
+	bool Rebind(NETADDR BindAddr, bool LowLatency = false);
 	void Close();
 	void SetLowLatency(bool LowLatency);
 	ENetQosStatus QosStatus() const { return m_QosStatus; }
@@ -716,8 +803,34 @@ public:
 	void Connect7(const NETADDR *pAddr, int NumAddrs);
 
 	// communication
-	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained = nullptr);
-	int Send(CNetChunk *pChunk);
+	bool HasBufferedPacket() const { return m_PacketChunkUnpacker.HasPacket(); }
+	int64_t ReceivedAt() const { return m_PacketChunkUnpacker.ReceivedAt(); }
+	// 每个连接在一次轮转内独占一份进度。只保存连续跳过的报文数，不借用报文或套接字。
+	class CReceiveTurn
+	{
+		friend class CNetClient;
+		int m_Skipped = 0;
+		SNetConnlessTiming m_ConnlessTiming;
+
+	public:
+		// 仅本次返回无连接 CHUNK 时可用。后续收包不会影响调用者已取走的值。
+		SNetConnlessTiming ConnlessTiming() const { return m_ConnlessTiming; }
+	};
+
+	enum class EReceive
+	{
+		CHUNK,
+		DRAINED,
+		YIELDED, // 时间片用完，其他连接处理后仍可继续
+		STOPPED, // 未打开、读取失败或本轮已到连续报文上限
+	};
+
+	// 首个数据报和已取出的分块总能继续处理。仅连续跳过内部包时，按 time_get_impl 的时间域限制本次读取。
+	EReceive ReceiveChunk(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, CReceiveTurn &Turn, int64_t Deadline);
+	// 独立调用者只关心是否收到分块和底层队列是否确实收空。
+	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained = nullptr, int64_t Deadline = -1);
+	// 只有本次立即提交的业务数据报才返回发送时刻。等待令牌、未提交或全部提交失败时写入 -1。
+	int Send(CNetChunk *pChunk, int64_t *pSentAt = nullptr, ENetSubmission Submission = ENetSubmission::STANDARD);
 	void SetQmUpstreamCopies(int Copies) { m_Connection.SetQmUpstreamCopies(Copies); }
 
 	// pumping
@@ -727,9 +840,30 @@ public:
 	void ResetErrorString();
 
 	// error and state
-	int NetType() const { return net_socket_type(m_Socket); }
+	int NetType() const { return m_Socket ? net_socket_type(m_Socket) : NETTYPE_INVALID; }
 	bool SocketIsBroken() const { return m_Socket != nullptr && net_udp_is_broken(m_Socket); }
 	int State() const;
+
+	// 控制报文可以独立完成握手或关闭连接，此时队列里可能没有业务分块。
+	// 保持 State() 原有的对外状态，单独告诉主循环下一轮是否已有工作可做。
+	enum class ETransition
+	{
+		NONE,
+		CONNECTED,
+		DISCONNECT,
+	};
+
+	ETransition PendingTransition(bool AwaitingConnect) const
+	{
+		if(!m_Socket)
+			return ETransition::NONE;
+		if(m_Connection.State() == CNetConnection::EState::ERROR)
+			return ETransition::DISCONNECT;
+		if(AwaitingConnect && m_Connection.State() == CNetConnection::EState::ONLINE)
+			return ETransition::CONNECTED;
+		return ETransition::NONE;
+	}
+
 	const NETADDR *ServerAddress() const { return m_Connection.PeerAddress(); }
 	void ConnectAddresses(const NETADDR **ppAddrs, int *pNumAddrs) const { m_Connection.ConnectAddresses(ppAddrs, pNumAddrs); }
 	bool GotProblems(int64_t MaxLatency) const;
@@ -746,6 +880,8 @@ public:
 // TODO: both, fix these. This feels like a junk class for stuff that doesn't fit anywhere
 class CNetBase
 {
+	friend class CPacketChunkUnpacker;
+	static int UnpackPayload(unsigned char *pBuffer, int Size, CNetPacketConstruct *pPacket, bool &Sixup, bool AllowDecompression, SECURITY_TOKEN *pSecurityToken, SECURITY_TOKEN *pResponseToken, bool *pDecompressed, unsigned char **ppBorrowed);
 	static IOHANDLE ms_DataLogSent;
 	static IOHANDLE ms_DataLogRecv;
 	static CHuffman ms_Huffman;
@@ -761,10 +897,39 @@ public:
 
 	static void SendControlMsg(NETSOCKET Socket, NETADDR *pAddr, int Ack, int ControlMsg, const void *pExtra, int ExtraSize, SECURITY_TOKEN SecurityToken, bool Sixup = false);
 	static void SendControlMsgWithToken7(NETSOCKET Socket, NETADDR *pAddr, TOKEN Token, int Ack, int ControlMsg, TOKEN MyToken, bool Extended);
-	static void SendPacketConnless(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, bool Extended, unsigned char aExtra[NET_CONNLESS_EXTRA_SIZE]);
-	static void SendPacketConnlessWithToken7(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, SECURITY_TOKEN Token, SECURITY_TOKEN ResponseToken);
+	static bool SendPacketConnless(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, bool Extended, unsigned char aExtra[NET_CONNLESS_EXTRA_SIZE], int64_t *pSentAt = nullptr);
+	static bool SendPacketConnlessWithToken7(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, SECURITY_TOKEN Token, SECURITY_TOKEN ResponseToken, int64_t *pSentAt = nullptr);
 	static int PackPacket(unsigned char *pBuffer, int BufferSize, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false);
-	static void SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false, int NumCopies = 1);
+	static void SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false, int NumCopies = 1, int64_t *pSentAt = nullptr, ENetSubmission Submission = ENetSubmission::STANDARD);
+
+	// 所有报文在交给系统前取样，只有第一份成功提交后才发布时刻并返回 true。
+	// 上行副本计数只包含已提交的报文。首份输入被系统暂时拒绝时，原地补交同一份
+	// 已编码报文一次，不重新分配可靠序号、不拆开同包的其他消息，也不跨帧保存输入。
+	template<typename TSend, typename TClock>
+	static bool SubmitDatagram(std::span<const unsigned char> Data, int Copies, ENetSubmission Submission, int64_t *pSentAt, TSend &&Send, TClock &&Clock)
+	{
+		if(pSentAt)
+			*pSentAt = -1;
+		bool TransientFailure = false;
+		int64_t Submitted = pSentAt ? Clock() : -1;
+		if(Send(Data, Submission == ENetSubmission::PLAYER_INPUT ? &TransientFailure : nullptr) < 0)
+		{
+			if(!TransientFailure)
+				return false;
+			Submitted = pSentAt ? Clock() : -1;
+			if(Send(Data, nullptr) < 0)
+				return false;
+		}
+		if(pSentAt)
+			*pSentAt = Submitted;
+		const int Count = std::clamp(Copies, 1, 3);
+		for(int Copy = 1; Copy < Count; ++Copy)
+		{
+			if(Send(Data, nullptr) < 0)
+				break;
+		}
+		return true;
+	}
 
 	static std::optional<int> UnpackPacketFlags(unsigned char *pBuffer, int Size);
 	static int UnpackPacket(unsigned char *pBuffer, int Size, CNetPacketConstruct *pPacket, bool &Sixup, bool AllowDecompression = true, SECURITY_TOKEN *pSecurityToken = nullptr, SECURITY_TOKEN *pResponseToken = nullptr, bool *pDecompressed = nullptr);

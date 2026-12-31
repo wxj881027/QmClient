@@ -3,15 +3,49 @@
 
 #include <base/system.h>
 
+#include <engine/engine.h>
 #include <engine/http.h>
+#include <engine/shared/jobs.h>
 #include <engine/storage.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
 
 #include <cstdlib>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
+
+// 用真实作业池执行每个步骤，测试线程控制何时接纳下一步，重现刷新与落盘交错。
+class CInfoDownloadTestEngine final : public IEngine
+{
+	CJobPool m_Pool;
+
+public:
+	std::shared_ptr<IJob> m_pWaiting;
+	bool m_Reject = false;
+	CInfoDownloadTestEngine() { m_Pool.Init(1); }
+	~CInfoDownloadTestEngine() override { m_Pool.Shutdown(); }
+	void Init() override {}
+	void AddJob(std::shared_ptr<IJob> pJob) override { (void)TryAddJob(std::move(pJob)); }
+	bool TryAddJob(std::shared_ptr<IJob> pJob) override
+	{
+		if(m_Reject || m_pWaiting)
+			return false;
+		m_pWaiting = std::move(pJob);
+		return true;
+	}
+	void ShutdownJobs() override {}
+	void SetAdditionalLogger(std::shared_ptr<ILogger> &&) override {}
+	void Step()
+	{
+		ASSERT_TRUE(m_pWaiting);
+		const auto pJob = std::move(m_pWaiting);
+		ASSERT_TRUE(m_Pool.TryAdd(pJob));
+		ASSERT_TRUE(WaitForJobFinished(*pJob));
+	}
+};
 
 // 只替换传输；真实 HTTP 基类负责正文缓冲、摘要、临时文件和完成状态。
 class CInfoDownloadTestRequest : public IHttpRequest

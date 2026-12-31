@@ -448,6 +448,19 @@ public:
 		return m_vEntries.empty();
 	}
 
+	// 快速重选时未出过画面的地图不占用最近预览的保护期。删除失败的条目留在原位重试。
+	void RetireSuperseded(const char *pSelected)
+	{
+		for(auto It = m_vEntries.begin(); It != m_vEntries.end();)
+		{
+			auto &Entry = **It;
+			if(str_comp(Entry.m_aMapName, pSelected) != 0 && (Entry.m_Retiring || (!Entry.m_RenderSerial && !Entry.m_LoadFailed)) && Release(Entry))
+				It = m_vEntries.erase(It);
+			else
+				++It;
+		}
+	}
+
 	bool MakeRoom(float Now)
 	{
 		if(m_vEntries.size() < CAPACITY)
@@ -502,6 +515,29 @@ public:
 		auto *pEntry = Find(pMapName);
 		if(pEntry != nullptr && pEntry->m_LoadFailed && !pEntry->m_Retiring)
 			pEntry->m_RetryAfterTime = 0.0f;
+	}
+};
+
+// 窗口暂停时可能丢掉一次已录制的离屏绘制。像素失效要立即补画，
+// 相机移动时的隔帧复用和提示模糊的临时复用都只能使用同一代已画好的内容。
+class CQmMapPreviewPixels
+{
+	uint64_t m_Revision = 0;
+	bool m_RenderPhase = false;
+
+public:
+	void Invalidate() { m_Revision = 0; }
+	void Publish(uint64_t Revision) { m_Revision = Revision; }
+	uint64_t Revision() const { return m_Revision; }
+	bool Current(uint64_t Revision) const { return Revision != 0 && Revision == m_Revision; }
+
+	bool NeedsRender(uint64_t Revision, bool ViewChanged, bool DeferForHighFps)
+	{
+		if(!Revision)
+			return false;
+		const bool Defer = DeferForHighFps && m_RenderPhase;
+		m_RenderPhase = DeferForHighFps && !m_RenderPhase;
+		return !Current(Revision) || (ViewChanged && !Defer);
 	}
 };
 
@@ -569,6 +605,7 @@ public:
 		STarget m_Target;
 		CQmBrowserMapPreviewView m_View;
 		bool m_InitialViewSet = false;
+		bool m_BeginSelection = false;
 		int m_RetryButton = 0;
 		float m_LastInputTime = 0.0f;
 	};
@@ -614,6 +651,8 @@ public:
 		pContext->m_pUi = Ctx.m_pUi;
 		pContext->m_pPanel = this;
 		pContext->m_Target = Target;
+		pContext->m_BeginSelection = true;
+		pContext->m_LastInputTime = 0.0f;
 
 		const SPopupMenuProperties Props = ui_widget::SecondaryPanelProperties();
 		const CUIRect PanelRect = ResolveSettingsSecondaryPanelRect(*Ctx.m_pUi->Screen());

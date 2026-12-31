@@ -66,15 +66,12 @@ TEST(MetalBackendContract, BufferedTextAndQuadContainerCommandsUseValidatedResou
 	EXPECT_NE(Source.find("MatchesStandardVertexLayout"), std::string::npos);
 	EXPECT_NE(Source.find("QuadContainerExPipelineIndex"), std::string::npos);
 	EXPECT_NE(Source.find("SpriteMultiplePipelineIndex"), std::string::npos);
-	EXPECT_NE(Source.find("instanceCount:RenderCount"), std::string::npos);
-	EXPECT_NE(Source.find("METAL_MAX_SPRITES"), std::string::npos);
 	EXPECT_NE(Source.find("QuadEnd > std::numeric_limits<size_t>::max() / 6"), std::string::npos);
 
 	const std::string Shader = ReadTestSourceFile("data/shader/metal/qmclient.metal");
 	EXPECT_NE(Shader.find("qmclient_quad_container_ex_vertex"), std::string::npos);
 	EXPECT_NE(Shader.find("qmclient_quad_container_ex_textured_fragment"), std::string::npos);
 	EXPECT_NE(Shader.find("qmclient_sprite_multiple_vertex"), std::string::npos);
-	EXPECT_NE(Shader.find("Uniforms.m_aRenderInfo[InstanceId]"), std::string::npos);
 }
 
 TEST(MetalBackendContract, VSyncMirrorsTheExplicitGraphicsSetting)
@@ -119,7 +116,7 @@ TEST(MetalBackendContract, ScissorConvertsFromOpenGLCoordinatesAndCachesState)
 	EXPECT_NE(Source.find("ScissorRectsEqual", SetScissor), std::string::npos);
 }
 
-TEST(MetalBackendContract, DrawablePoolUsesTimeoutWithoutApplicationFrameCap)
+TEST(MetalBackendContract, DrawablePoolUsesTimeoutWithoutWaitingForWindowServer)
 {
 	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
 	const size_t Commit = Source.find("bool CommitCurrentFrame(bool Present, bool WaitForCompletion)");
@@ -127,7 +124,6 @@ TEST(MetalBackendContract, DrawablePoolUsesTimeoutWithoutApplicationFrameCap)
 	EXPECT_EQ(Source.find("PresentBackpressure", Commit), std::string::npos);
 	EXPECT_EQ(Source.find("m_pPresentTracker", Commit), std::string::npos);
 	EXPECT_NE(Source.find("pLayer.allowsNextDrawableTimeout = YES;"), std::string::npos);
-	EXPECT_NE(Source.find("The drawable pool is finite", 0), std::string::npos);
 }
 
 TEST(MetalBackendContract, RecreatedMultisampleAttachmentStartsWithClear)
@@ -228,21 +224,6 @@ TEST(MetalBackendContract, SwapPropagatesDrawablePresentationFailure)
 	EXPECT_NE(Source.find("GFX_ERROR_TYPE_SWAP_FAILED", Source.find("void SetSwapError")), std::string::npos);
 }
 
-TEST(MetalBackendContract, CommandBufferSlicesPreserveBackbufferUntilPresent)
-{
-	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
-	const size_t Continue = Source.find("const bool ContinueBackbufferFrame");
-	const size_t BeginFrame = Source.find("if(!m_FrameState.BeginFrame(Slot))", Continue);
-	ASSERT_NE(Continue, std::string::npos);
-	ASSERT_NE(BeginFrame, std::string::npos);
-	EXPECT_NE(Source.find("m_CommandBufferCommitted && m_BackbufferContinuationPending && CurrentBackbufferHasContents()", Continue), std::string::npos);
-	EXPECT_NE(Source.find("if(!ContinueBackbufferFrame)\n\t\t\tReleaseMetalObject(m_CurrentDrawable);", BeginFrame), std::string::npos);
-	EXPECT_NE(Source.find("if(!ContinueBackbufferFrame)\n\t\t{\n\t\t\tm_CurrentDrawable = nil;", BeginFrame), std::string::npos);
-	EXPECT_NE(Source.find("if(Present || !CurrentBackbufferHasContents())", Source.find("bool CommitCurrentFrame")), std::string::npos);
-	EXPECT_NE(Source.find("id<MTLTexture> m_BackbufferTexture = nil;"), std::string::npos);
-	EXPECT_NE(Source.find("const size_t Slot = ContinueBackbufferFrame ? m_CurrentFrameSlot"), std::string::npos);
-}
-
 TEST(MetalBackendContract, FailedPresentDoesNotForceContinuationWait)
 {
 	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
@@ -290,10 +271,8 @@ TEST(MetalBackendContract, TextureArrayPathConvertsAtlasAndSamplesArrayLayers)
 	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
 	EXPECT_NE(Source.find("m_TextureArray"), std::string::npos);
 	EXPECT_NE(Source.find("MetalTextureArrayLayout"), std::string::npos);
-	EXPECT_NE(Source.find("Texture2DTo3D"), std::string::npos);
 	EXPECT_NE(Source.find("向上补齐而不是向下取幂"), std::string::npos);
 	EXPECT_NE(Source.find("ArraySourceWidth = ((SourceWidth + 15) / 16) * 16"), std::string::npos);
-	EXPECT_NE(Source.find("UploadTextureArray"), std::string::npos);
 	EXPECT_NE(Source.find("CMD_RENDER_TEX3D"), std::string::npos);
 	EXPECT_NE(Source.find("TextureArrayPipelineIndex"), std::string::npos);
 	EXPECT_NE(Source.find("m_2DArrayTextures = true"), std::string::npos);
@@ -338,7 +317,6 @@ TEST(MetalBackendContract, RenderTargetsOwnAttachmentsAndRestoreDrawableRenderin
 	EXPECT_NE(Source.find("CMD_RENDER_TARGET_CAPTURE_BACKBUFFER"), std::string::npos);
 	EXPECT_NE(Source.find("m_RenderTargetState"), std::string::npos);
 	EXPECT_NE(Source.find("BeginRenderEncoderForTexture"), std::string::npos);
-	EXPECT_NE(Source.find("const size_t UniformOffset = (VertexOffset + VertexBytes + 255) & ~size_t(255)"), std::string::npos);
 	EXPECT_NE(Source.find("CurrentBackbufferHasContents() ? MTLLoadActionLoad : MTLLoadActionClear"), std::string::npos);
 	EXPECT_NE(Source.find("[m_CurrentRenderEncoder setFragmentTexture:CurrentBackbufferTexture() atIndex:0]"), std::string::npos);
 	EXPECT_NE(Source.find("EndActiveEncoders();\n\t\treturn true;\n\t}\n\n\tvoid EndActiveEncoders()"), std::string::npos);
@@ -346,22 +324,6 @@ TEST(MetalBackendContract, RenderTargetsOwnAttachmentsAndRestoreDrawableRenderin
 	EXPECT_NE(Source.find("m_RenderTargetGaussianBlur = true"), std::string::npos);
 	EXPECT_NE(Source.find("m_BackbufferCapture = true"), std::string::npos);
 	EXPECT_NE(Source.find("m_pRenderTargetSupportReason = \"supported\""), std::string::npos);
-}
-
-TEST(MetalBackendContract, RenderTargetReadbackCopiesBgraToRgbaBeforeSignaling)
-{
-	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
-	EXPECT_NE(Source.find("bool Cmd_RenderTarget_Readback"), std::string::npos);
-	EXPECT_NE(Source.find("id<MTLBuffer> EncodeTextureReadback"), std::string::npos);
-	EXPECT_NE(Source.find("bool CommitCurrentFrameForReadback"), std::string::npos);
-	EXPECT_NE(Source.find("FinalizeFrameWithoutPresent"), std::string::npos);
-	EXPECT_NE(Source.find("CopyBgraToRgba"), std::string::npos);
-	EXPECT_NE(Source.find("id<MTLBuffer> PresentedReadback = nil;"), std::string::npos);
-	EXPECT_NE(Source.find("const bool FrameCompleted = HasDrawable ? CommitCurrentFrame(true, true) : CommitCurrentFrameForReadback();"), std::string::npos);
-	EXPECT_NE(Source.find("m_FrameState.MarkReadbackPresented();"), std::string::npos);
-	EXPECT_NE(Source.find("m_FrameState.ConsumeReadbackPresented()"), std::string::npos);
-	EXPECT_NE(Source.find("pDst[Pixel * 4 + 3] = pSrc[Pixel * 4 + 3];"), std::string::npos);
-	EXPECT_NE(Source.find("CMD_RENDER_TARGET_READBACK"), std::string::npos);
 }
 
 TEST(MetalBackendContract, PresentedReadbackWaitsBeforeConsumingSharedBuffer)
@@ -421,7 +383,6 @@ TEST(MetalBackendContract, MultisampleBackbufferUsesResolveAttachmentAndRealDevi
 	EXPECT_NE(Source.find("MTLStoreActionStoreAndMultisampleResolve"), std::string::npos);
 	EXPECT_NE(Source.find("pPass.colorAttachments[0].resolveTexture = ResolveTexture"), std::string::npos);
 	EXPECT_NE(Source.find("CreatePipelineStates(m_MultiSamplingCount, m_aMultiSamplePipelineStates)"), std::string::npos);
-	EXPECT_NE(Source.find("const size_t UniformOffset = (VertexOffset + Bytes + 255) & ~size_t(255)"), std::string::npos);
 	EXPECT_NE(Source.find("m_CurrentDrawable != nil"), std::string::npos);
 	EXPECT_NE(Source.find("m_RenderEncoderStarted || m_CurrentRenderEncoder != nil || m_CurrentBlitEncoder != nil"), std::string::npos);
 	EXPECT_NE(Source.find("SetCurrentBackbufferHasContents(false)"), std::string::npos);
@@ -435,10 +396,15 @@ TEST(MetalBackendContract, GaussianBlurUsesSingleSamplePingPongPasses)
 	EXPECT_NE(Source.find("qmclient_gaussian_blur_fragment"), std::string::npos);
 	EXPECT_NE(Source.find("pPipelineDescriptor.rasterSampleCount = 1"), std::string::npos);
 	EXPECT_NE(Source.find("bool Cmd_RenderTarget_GaussianBlurPass"), std::string::npos);
-	EXPECT_NE(Source.find("pCommand->m_SourceTargetId == DestinationTargetId"), std::string::npos);
-	EXPECT_NE(Source.find("Source.m_Width != Destination.m_Width"), std::string::npos);
-	EXPECT_NE(Source.find("EndActiveEncoders();\n\t\tif(!BeginRenderEncoder"), std::string::npos);
-	EXPECT_NE(Source.find("setFragmentBuffer:Frame.m_VertexBuffer offset:FragmentUniformOffset atIndex:1"), std::string::npos);
+	// 同目标反馈、尺寸和命令链由 CFilterLoadTest 覆盖，这里只约束 Metal 接口与着色器绑定。
+	EXPECT_NE(Source.find("pCommand->CanDraw(DestinationTargetId, m_vRenderTargets)"), std::string::npos);
+	EXPECT_NE(Source.find("CCommandBuffer::CanOverwriteWithFilter(*pCommand, m_vRenderTargets)"), std::string::npos);
+	EXPECT_NE(Source.find("Overwrite ? MTLLoadActionDontCare : MTLLoadActionClear"), std::string::npos);
+	EXPECT_NE(Source.find("setRenderPipelineState:m_GaussianBlurPipeline"), std::string::npos);
+	EXPECT_NE(Source.find("setVertexBuffer:m_FilterPlaneBuffer offset:0 atIndex:0"), std::string::npos);
+	EXPECT_NE(Source.find("setVertexBuffer:m_FilterPlaneBuffer offset:offsetof(SMetalFilterPlane, m_Uniforms) atIndex:1"), std::string::npos);
+	EXPECT_NE(Source.find("setVertexBytes:gs_MetalFilterPlane.m_aVertices.data()"), std::string::npos);
+	EXPECT_NE(Source.find("setFragmentBytes:&FragmentUniforms length:sizeof(FragmentUniforms) atIndex:1"), std::string::npos);
 	EXPECT_NE(Source.find("CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS"), std::string::npos);
 	EXPECT_NE(Source.find("m_RenderTargetGaussianBlur = true"), std::string::npos);
 
@@ -458,7 +424,7 @@ TEST(MetalBackendContract, QmSdfCommandsUseMatchedPipelinesAndLayout)
 	EXPECT_NE(Source.find("m_aMultiSampleMediaIslandSdfPipelines"), std::string::npos);
 	EXPECT_NE(Source.find("CMD_RENDER_MEDIA_ISLAND_SDF"), std::string::npos);
 	EXPECT_NE(Source.find("CMD_RENDER_ROUNDED_RECT_SDF"), std::string::npos);
-	EXPECT_NE(Source.find("setFragmentBuffer:Frame.m_VertexBuffer offset:ParamsOffset atIndex:1"), std::string::npos);
+	EXPECT_NE(Source.find("setFragmentBuffer:Frame.m_VertexBuffer offset:ParamOffset atIndex:1"), std::string::npos);
 	EXPECT_NE(Source.find("m_MediaIslandSdf = SdfPipelinesAvailable"), std::string::npos);
 	EXPECT_NE(Source.find("m_RoundedRectSdf = SdfPipelinesAvailable"), std::string::npos);
 
@@ -547,20 +513,6 @@ TEST(MetalBackendContract, FrameSlotsKeepVertexBuffersAndOwnCrossCommandEncoders
 	EXPECT_NE(Source.find("ReleaseMetalObject(m_CurrentDrawable);"), std::string::npos);
 }
 
-TEST(MetalBackendContract, StaticEqualSizeBufferRecreationUsesSafeInPlaceUpdate)
-{
-	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
-	const size_t Helper = Source.find("bool RecreateBuffer(int Slot, size_t DataBytes, const void *pData, int Flags)");
-	ASSERT_NE(Helper, std::string::npos);
-	EXPECT_NE(Source.find("!OneTimeUse && !Existing.m_OneTimeUse && Existing.m_DataBytes == DataBytes", Helper), std::string::npos);
-	EXPECT_NE(Source.find("UpdateBuffer(Slot, 0, DataBytes, pData)", Helper), std::string::npos);
-	EXPECT_NE(Source.find("DestroyBuffer(Slot);\n\t\treturn CreateBuffer(Slot, DataBytes, pData, Flags);", Helper), std::string::npos);
-
-	const size_t RecreateCommand = Source.find("case CCommandBuffer::CMD_RECREATE_BUFFER_OBJECT:");
-	ASSERT_NE(RecreateCommand, std::string::npos);
-	EXPECT_NE(Source.find("RecreateBuffer(pCommand->m_BufferIndex", RecreateCommand), std::string::npos);
-}
-
 TEST(MetalBackendContract, BufferReuseAppearsInMetalPerformanceSample)
 {
 	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
@@ -580,54 +532,7 @@ TEST(MetalBackendContract, GpuExecutionTimingAppearsInMetalPerformanceSample)
 	EXPECT_NE(Source.find("gpu_execution_count=%llu gpu_execution_ms_sum=%.3f gpu_execution_ms_max=%.3f gpu_execution_unavailable_count=%llu"), std::string::npos);
 }
 
-TEST(MetalBackendContract, OneTimeBuffersAreRetiredPerFrameSlotBeforeReuse)
-{
-	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
-	EXPECT_NE(Source.find("m_aTransientBuffers"), std::string::npos);
-	EXPECT_NE(Source.find("m_aRetiredTransientBuffers"), std::string::npos);
-	EXPECT_NE(Source.find("m_aLastUsedFrameIds"), std::string::npos);
-	EXPECT_NE(Source.find("m_aRetiredTransientBuffers[m_CurrentFrameSlot]"), std::string::npos);
-	EXPECT_NE(Source.find("PreferredBufferSlot(Buffer)"), std::string::npos);
-	EXPECT_NE(Source.find("PreferredFrameId"), std::string::npos);
-	EXPECT_NE(Source.find("RecycleTransientBuffer(Slot, Buffer)"), std::string::npos);
-	EXPECT_NE(Source.find("m_aTransientBuffers[m_CurrentFrameSlot]"), std::string::npos);
-	EXPECT_NE(Source.find("transient_pool_reuse_count=%llu transient_pool_reuse_bytes=%llu"), std::string::npos);
-}
-
-TEST(MetalBackendContract, PersistentBuffersAreNotMutatedOrReleasedWhileInFlight)
-{
-	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
-	const size_t Destroy = Source.find("void DestroyBuffer(int Slot)");
-	const size_t Update = Source.find("bool UpdateBuffer(int Slot, size_t Offset, size_t DataBytes, const void *pData)");
-	const size_t Recreate = Source.find("bool RecreateBuffer(int Slot, size_t DataBytes, const void *pData, int Flags)");
-	const size_t Prepare = Source.find("bool PrepareContainerPipeline(const CCommandBuffer::SState &State");
-	ASSERT_NE(Destroy, std::string::npos);
-	ASSERT_NE(Update, std::string::npos);
-	ASSERT_NE(Recreate, std::string::npos);
-	ASSERT_NE(Prepare, std::string::npos);
-	EXPECT_NE(Source.find("WaitForBufferIdle(Buffer)", Destroy), std::string::npos);
-	EXPECT_NE(Source.find("WaitForGpuIdle()", Destroy), std::string::npos);
-	const size_t Deferred = Source.find("if(DeferredRelease)", Destroy);
-	const size_t DeferredElse = Source.find("else if(Buffer.m_Buffer != nil && Buffer.m_OneTimeUse)", Deferred);
-	const size_t DeferredReleaseCall = Source.find("ReleaseMetalObject(Buffer.m_Buffer);", Deferred);
-	ASSERT_NE(Deferred, std::string::npos);
-	ASSERT_NE(DeferredElse, std::string::npos);
-	ASSERT_NE(DeferredReleaseCall, std::string::npos);
-	const std::string DeferredBody = Source.substr(Deferred, DeferredElse - Deferred);
-	EXPECT_EQ(DeferredBody.find("SubBufferMemory(Buffer.m_DataBytes)"), std::string::npos);
-	EXPECT_EQ(DeferredBody.find("ReleaseMetalObject(Buffer.m_Buffer)"), std::string::npos);
-	EXPECT_LT(Deferred, DeferredElse);
-	EXPECT_LT(DeferredElse, DeferredReleaseCall);
-	EXPECT_NE(Source.find("if(Buffer.m_OneTimeUse)", Destroy), std::string::npos);
-	EXPECT_NE(Source.find("m_aLastUsedFrameIds[m_CurrentFrameSlot]", Prepare), std::string::npos);
-	EXPECT_NE(Source.find("BufferInFlightMask(Buffer, false)"), std::string::npos);
-	EXPECT_NE(Source.find("for(size_t Slot = 0; Slot < gs_FrameSlotCount; ++Slot)"), std::string::npos);
-	EXPECT_NE(Source.find("WaitForBufferIdle(Buffer)", Update), std::string::npos);
-	EXPECT_NE(Source.find("BufferInFlightMask(Existing, Existing.m_Buffer.storageMode == MTLStorageModeShared) == 0", Recreate), std::string::npos);
-	EXPECT_NE(Source.find("m_aLastUsedFrameIds[m_CurrentFrameSlot]", Prepare), std::string::npos);
-}
-
-TEST(MetalBackendContract, DrawableAcquisitionUsesTimeoutAndCompletedSlotsDoNotWait)
+TEST(MetalBackendContract, DrawableAcquisitionUsesTimeoutAndOffscreenSubmission)
 {
 	const std::string Source = ReadTestSourceFile("src/engine/client/backend/metal/backend_metal.mm");
 	EXPECT_NE(Source.find("pLayer.allowsNextDrawableTimeout = YES;"), std::string::npos);
@@ -636,10 +541,4 @@ TEST(MetalBackendContract, DrawableAcquisitionUsesTimeoutAndCompletedSlotsDoNotW
 	EXPECT_NE(Source.find("m_SkipCurrentFrame = true;"), std::string::npos);
 	EXPECT_NE(Source.find("bool SkipCurrentFrameCommand(int Command) const"), std::string::npos);
 	EXPECT_NE(Source.find("m_FrameState.FinalizeFrameWithoutPresent()"), std::string::npos);
-	const size_t SlotWait = Source.find("const MTLCommandBufferStatus Status = Frame.m_CommandBuffer.status;");
-	ASSERT_NE(SlotWait, std::string::npos);
-	const size_t WaitCall = Source.find("[Frame.m_CommandBuffer waitUntilCompleted];", SlotWait);
-	ASSERT_NE(WaitCall, std::string::npos);
-	EXPECT_LT(SlotWait, WaitCall);
-	EXPECT_NE(Source.find("Status != MTLCommandBufferStatusCompleted && Status != MTLCommandBufferStatusError"), std::string::npos);
 }

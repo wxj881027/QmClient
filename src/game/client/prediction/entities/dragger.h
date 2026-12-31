@@ -18,25 +18,29 @@ inline int QmPracticeDraggerSubtype(float Strength, bool IgnoreWalls)
 
 class CDragger : public CEntity
 {
+	friend class CGameWorld;
+	CDragger &operator=(const CDragger &) = default;
 	vec2 m_Core;
 	float m_Strength;
 	bool m_IgnoreWalls;
 	int m_TargetId;
 	vec2 m_PlaybackStartPos;
 	int m_PlaybackTick;
-	int m_Tick;
 
-	void LookForPlayersToDrag();
-	void DraggerBeamTick();
-	void DraggerBeamReset();
+	bool SwitchEnabled(int Team) const;
+	bool CanReach(vec2 Target);
+	CGameWorld::SCharacterHit SelectTarget();
 
 public:
+	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_DRAGGER;
+	CDragger(const CDragger &) = default;
+
 	CDragger(CGameWorld *pGameWorld, int Id, const CLaserData *pData);
-	bool Match(CDragger *pDragger);
+	bool Match(const CLaserData &Data) const;
 	void Read(const CLaserData *pData);
 	// 影子回放：按绝对回放 tick 重放移动平台位置，支持后退拖动。
 	void SetPlaybackTick(int Tick);
-	float GetStrength() const { return m_Strength; }
+	static float StrengthForSubtype(int Subtype);
 	// 渲染层数据。有分支目标时从轮毂画向目标，否则保留零长度轮毂。
 	std::optional<CLaserData> RenderData(int Team);
 

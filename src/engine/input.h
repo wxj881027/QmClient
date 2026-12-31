@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,9 @@ public:
 		int m_Key;
 		uint32_t m_InputCount;
 		char m_aText[32]; // 长文本由平台层按完整 UTF-8 字符拆成多个事件。
+		// 按键时刻的帧内累计位移。松开切换分身的按键也可能改变后续移动的归属。
+		vec2 m_MouseAtEvent = vec2(0.0f, 0.0f);
+		bool m_HasMouseSample = false;
 	};
 
 	enum
@@ -46,6 +50,8 @@ public:
 	};
 
 	// events
+	// 同一批事件可能先失焦再获焦。取样结束时的窗口状态无法还原这次交接。
+	virtual bool FocusLostThisUpdate() const { return false; }
 	virtual void ConsumeEvents(std::function<void(const CEvent &Event)> Consumer) const = 0;
 	/**
 	 * Clears the events and @link KeyPress @endlink state for this frame. Must be called at the end of each frame.
@@ -74,8 +80,14 @@ public:
 	 * @return `true` if key is currently pressed down, `false` otherwise.
 	 */
 	virtual bool KeyIsPressed(int Key) const = 0;
-	// 不受窗口焦点影响的显示查询。未提供平台级状态时退化到窗口输入。
-	virtual bool GlobalKeyIsPressed(int Key) const { return KeyIsPressed(Key); }
+	// 与 KeyIsPressed、KeyPress 同一份窗口输入。只在当前主线程读取期间借用，不跨 Update/Clear。
+	// 不提供连续存储的后端返回空视图，调用方沿用逐键查询。
+	struct SKeyStateView
+	{
+		std::span<const bool> m_Current;
+		std::span<const bool> m_Frame;
+	};
+	virtual SKeyStateView KeyStates() const { return {}; }
 	/**
 	 * Returns whether the given key was pressed down during input updates for current frame. This state is
 	 * cleared at the end of each frame by calling the @link Clear @endlink function.
@@ -118,10 +130,6 @@ public:
 	// mouse
 	virtual vec2 NativeMousePos() const = 0;
 	virtual bool NativeMousePressed(int Index) const = 0;
-	virtual vec2 GlobalMousePos() const { return NativeMousePos(); }
-	virtual bool GlobalMousePressed(int Index) const { return NativeMousePressed(Index); }
-	virtual vec2 GlobalMouseDelta() const { return vec2(0.0f, 0.0f); }
-	virtual bool HasGlobalInput() const { return false; }
 	virtual void MouseModeRelative() = 0;
 	virtual void MouseModeAbsolute() = 0;
 	virtual bool MouseRelative(float *pX, float *pY) = 0;

@@ -21,21 +21,42 @@ void CRainbow::OnRender()
 	if(Enabled && (g_Config.m_QmRainbowTees || g_Config.m_QmRainbowWeapon || g_Config.m_QmRainbowHook))
 		UpdateColor();
 
-	// 关闭后的第一帧仍需撤销之前的配色，之后跳过玩家遍历。
-	const bool WasEnabled = m_TeeScope.m_Enabled;
 	m_TeeScope = {Enabled && g_Config.m_QmRainbowTees, g_Config.m_QmRainbowOthers != 0};
-	if(!m_TeeScope.m_Enabled && !WasEnabled)
+	if(!m_TeeScope.m_Enabled && m_Affected.empty())
 		return;
 
 	const auto &Snap = GameClient()->m_Snap;
-	for(int i = 0; i < MAX_CLIENTS; ++i)
+	const int LocalId = Snap.m_LocalClientId;
+	CClientIdSet Targets;
+	if(m_TeeScope.m_Enabled)
 	{
-		auto &Client = GameClient()->m_aClients[i];
-		if(Snap.m_aCharacters[i].m_Active)
-			Client.m_RainbowTee.Update(Client.m_RenderInfo, m_TeeScope, i == Snap.m_LocalClientId, m_RainbowColor);
+		if(!m_TeeScope.m_Others)
+		{
+			if(LocalId >= 0 && LocalId < MAX_CLIENTS && Snap.m_aCharacters[LocalId].m_Active)
+				Targets.insert(LocalId);
+		}
+		else if(GameClient()->Scene().HasRelations())
+			Targets = GameClient()->Scene().Characters().Members();
 		else
-			Client.m_RainbowTee.Restore(Client.m_RenderInfo);
+		{
+			for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+				if(Snap.m_aCharacters[Id].m_Active)
+					Targets.insert(Id);
+		}
 	}
+
+	// 仅恢复刚退出着色范围的玩家。切分身、关闭变色、离开视野都需要撤销旧的覆盖。
+	for(int Id : m_Affected.Without(Targets))
+	{
+		auto &Client = GameClient()->m_aClients[Id];
+		Client.m_RainbowTee.Restore(Client.m_RenderInfo);
+	}
+	for(int Id : Targets)
+	{
+		auto &Client = GameClient()->m_aClients[Id];
+		Client.m_RainbowTee.Update(Client.m_RenderInfo, m_TeeScope, Id == LocalId, m_RainbowColor);
+	}
+	m_Affected = Targets;
 }
 
 void CRainbow::UpdateColor()

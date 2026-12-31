@@ -182,3 +182,72 @@ TEST(JsonDeathTest, DeepInvalidUtf8IsRejectedWithoutStackOverflow)
 		},
 		::testing::ExitedWithCode(0), "");
 }
+
+TEST(JsonDocument, SharedSubtreeSurvivesOwnerHandoffAcrossManyPages)
+{
+	std::string Json = R"({"list":[)";
+	for(int i = 0; i < 5000; ++i)
+		Json += std::to_string(i) + ",";
+	Json += R"({"tail":"kept"}]})";
+	auto pDoc = std::make_shared<CJsonDocument>();
+	const auto *pRoot = pDoc->Parse(Json.data(), Json.size(), 2 * 1024 * 1024);
+	ASSERT_NE(pRoot, nullptr);
+	const auto *pList = json_object_get(pRoot, "list");
+	ASSERT_EQ(json_array_length(pList), 5001);
+	const std::shared_ptr<const json_value> pRetained(pDoc, json_array_get(pList, 5000));
+	pDoc.reset();
+	EXPECT_STREQ(json_string_get(json_object_get(pRetained.get(), "tail")), "kept");
+}
+
+TEST(JsonDocument, NewParseReleasesFailedPartialTreeAndDistinguishesAllocationFromBudget)
+{
+	struct SAllocation
+	{
+		int m_Call = 0;
+		int m_Reject = 3;
+	} Alloc;
+	CJsonDocument Doc([](size_t Size, void *pUser) noexcept -> void * {
+		auto &State = *static_cast<SAllocation *>(pUser);
+		return ++State.m_Call == State.m_Reject ? nullptr : std::malloc(Size);
+	},
+		&Alloc);
+	std::string Text = "[0";
+	for(int i = 0; i < 2048; ++i)
+		Text += ",1";
+	Text += "]";
+	EXPECT_EQ(Doc.Parse(Text.data(), Text.size(), 1024 * 1024), nullptr);
+	EXPECT_TRUE(Doc.AllocationFailed());
+	EXPECT_EQ(Doc.Parse(Text.data(), Text.size(), 1024), nullptr);
+	EXPECT_FALSE(Doc.AllocationFailed());
+	const auto *pArray = Doc.Parse(Text.data(), Text.size(), 1024 * 1024);
+	ASSERT_NE(pArray, nullptr);
+	EXPECT_EQ(json_array_length(pArray), 2049);
+	EXPECT_FALSE(Doc.AllocationFailed());
+}
+
+TEST(JsonDocument, StrictValidationPreservesNamesSiblingsAndIgnoredSubtreeAtDepth)
+{
+	std::string Text;
+	for(int i = 0; i < 64; ++i)
+		Text += "[";
+	Text += R"({"safe":true,"skip":[")";
+	Text += "\xff";
+	Text += R"("]})";
+	for(int i = 0; i < 64; ++i)
+		Text += R"(,{"other":null}])";
+	CJsonDocument Doc;
+	EXPECT_EQ(Doc.Parse(Text.data(), Text.size(), 1024 * 1024), nullptr);
+	const auto *pRoot = Doc.Parse(Text.data(), Text.size(), 1024 * 1024, nullptr, CJsonDocument::EValidation::BY_FIELD);
+	ASSERT_NE(pRoot, nullptr);
+	const auto *pCurrent = pRoot;
+	for(int i = 0; i < 64; ++i)
+		pCurrent = json_array_get(pCurrent, 0);
+	EXPECT_TRUE(JsonValidateUtf8(pRoot, json_object_get(pCurrent, "skip")));
+	EXPECT_FALSE(JsonValidateUtf8(pRoot, json_object_get(pCurrent, "safe")));
+
+	const char aInvalidName[] = "{\"\xff\":true}";
+	const auto *pObject = Doc.Parse(aInvalidName, sizeof(aInvalidName) - 1, 4096, nullptr, CJsonDocument::EValidation::BY_FIELD);
+	ASSERT_NE(pObject, nullptr);
+	ASSERT_EQ(pObject->u.object.length, 1u);
+	EXPECT_FALSE(JsonValidateUtf8(pObject, pObject->u.object.values[0].value));
+}

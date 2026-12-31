@@ -30,6 +30,7 @@ namespace
 class CNeteaseIntegration::CLyricsParseJob : public IJob
 {
 public:
+	CLyricsParseJob() { Abortable(true); }
 	NeteaseLyrics::SRawLyrics m_Raw;
 	QmMusicLyrics::SLyricsData m_Result;
 	void Run() override
@@ -42,6 +43,8 @@ public:
 
 void CNeteaseIntegration::ResetLyricsData()
 {
+	if(m_pLyricsParseJob)
+		m_pLyricsParseJob->Abort();
 	m_pLyricsParseJob.reset();
 	m_LyricsData = {};
 	m_HasWordTiming = false;
@@ -89,6 +92,8 @@ void CNeteaseIntegration::UpdateLyricsData(const QmNeteaseHook::SSnapshotV5 &Sna
 		if(!Engine()->TryAddJob(pJob))
 			return;
 		// 接纳后只移动发布；准备或准入失败时，下次仍能读取同一修订。
+		if(m_pLyricsParseJob)
+			m_pLyricsParseJob->Abort();
 		m_pLyricsParseJob = std::move(pJob);
 		m_DataRevision = Revision;
 	}
@@ -171,7 +176,9 @@ void CNeteaseIntegration::OnReset()
 
 void CNeteaseIntegration::ClearForStaleMedia()
 {
-	ResetLyricsData();
+	// 非零曲目才会打开通道或启动解析，停用期间只需关闭一次。
+	if(m_DataSongId != 0)
+		ResetLyricsData();
 	const NeteaseLyrics::SCurrentState &State = m_LyricState.Snapshot();
 	const bool HasLyricState = State.m_SongId != 0 || State.m_Generation != 0 || State.m_HasSong || State.m_LyricValid || !State.m_CurrentLyric.empty();
 	const bool HasBridgeState = m_LastBridgeSequence != 0 || m_LastBridgeGeneration != 0 || m_LastBridgeSnapshotTick != 0 || m_LastBridgePositionMs != 0;
@@ -204,21 +211,22 @@ void CNeteaseIntegration::OnUpdate()
 	if(GameClient()->m_MusicAppWatcher.ActiveSource() != EQmMusicSource::NETEASE)
 	{
 		ClearForStaleMedia();
+		SetUpdateActive(false);
 		return;
 	}
 
-	QmNeteaseHook::SSnapshotV5 BridgeSnapshot{};
-	const bool HasBridgeSnapshot = GameClient()->m_SystemMediaControls.GetNeteaseSnapshot(BridgeSnapshot);
-	CSystemMediaControls::SState MediaState{};
-	const bool HasMedia = GameClient()->m_SystemMediaControls.GetStateSnapshot(MediaState);
+	const auto &Media = GameClient()->m_SystemMediaControls;
+	const auto *pBridgeSnapshot = Media.NeteaseSnapshot();
+	const auto *pMediaState = Media.Playback();
 	// SMTC 是标准媒体状态的唯一权威来源。没有媒体时立即清除；Bridge
 	// 短暂失联时仅对暂停中的已确认当前句使用有限宽限期。
-	if(!HasMedia)
+	if(!pMediaState)
 	{
 		ClearForStaleMedia();
 		return;
 	}
-	if(MediaState.m_aSourceAppId[0] != '\0' && QmPlayingMusicSource(MediaState.m_aSourceAppId) != EQmMusicSource::NETEASE)
+	const auto &MediaState = *pMediaState;
+	if(MediaState.m_aSourceAppId[0] != '\0' && GameClient()->m_MusicAppWatcher.ResolveApp(MediaState.m_aSourceAppId) != EQmMusicSource::NETEASE)
 	{
 		// 当前系统媒体会话属于其它播放器时，不能把网易云私有歌词
 		// 合并到它的标题、封面或播放状态上。
@@ -265,7 +273,7 @@ void CNeteaseIntegration::OnUpdate()
 		m_LastMediaTitle.swap(PreparedTitle);
 	if(UpdateArtist)
 		m_LastMediaArtist.swap(PreparedArtist);
-	if(!HasBridgeSnapshot)
+	if(!pBridgeSnapshot)
 	{
 		const uint64_t HookTimeout = (uint64_t)std::max(1, g_Config.m_QmNeteaseHookTimeoutMs);
 		const uint64_t PausedGrace = std::max<uint64_t>(1500, HookTimeout);
@@ -288,6 +296,7 @@ void CNeteaseIntegration::OnUpdate()
 			ClearForStaleMedia();
 		return;
 	}
+	const auto &BridgeSnapshot = *pBridgeSnapshot;
 	m_LastBridgeSnapshotTick = MonotonicTickMs();
 	const uint64_t NowTick = m_LastBridgeSnapshotTick;
 	if(m_LastCloudMusicPid != 0 && BridgeSnapshot.m_CloudMusicPid != m_LastCloudMusicPid)

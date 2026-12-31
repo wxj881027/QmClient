@@ -30,9 +30,10 @@
 #include <algorithm>
 #include <chrono>
 #include <deque>
+#include <optional>
 #include <vector>
 
-class CQmSkin7InfoJob;
+class CQmSkinPartScan;
 
 class CSkins7 : public CComponent
 {
@@ -161,27 +162,31 @@ private:
 	std::vector<CSkin> m_vSkins;
 
 	std::deque<std::shared_ptr<CSkinPartLoadJob>> m_PendingSkinPartJobs;
-	std::shared_ptr<CQmSkin7InfoJob> m_pSkinInfoJob;
+	std::shared_ptr<CQmSkinPartScan> m_pSkinInfoJob;
 	size_t m_NextPart = 0;
 	size_t m_NextSkin = 0;
 	int m_NextAccessory = 0;
 	unsigned m_FailedAccessoryUploadAttempts = 0;
 	CQmSkin7ResourceLifecycle m_ResourceLifecycle;
-	CQmSkin7PartPublisher m_PartPublisher;
 	CQmSkin7RefreshRequest<CSkinPart> m_RefreshRequest;
-	std::optional<CQmSkin7RefreshRequest<CSkinPart>::SPlan> m_StartingRefresh;
-	CQmSkin7RefreshRetirement<CSkinPart> m_RefreshRetirement;
+	struct SDeviceResources
+	{
+		CQmSkin7PartPublisher m_Publisher;
+		CQmSkin7RefreshRetirement<CSkinPart> m_Retirement;
+	};
+	std::optional<SDeviceResources> m_Device{std::in_place};
+	uint32_t m_GraphicsVersion = 0;
 	CQmSkin7LoadCompletion m_LoadCompletion;
 
 	IGraphics::CTextureHandle m_XmasHatTexture;
 	IGraphics::CTextureHandle m_BotTexture;
 
-	std::shared_ptr<CSkinPartLoadJob> CreateSkinPartLoadJob(int PartType, const char *pName, int DirType);
+	std::shared_ptr<CQmSkinPartScan> CreateScan();
 	void ProcessCompletedJobs();
+	void CheckGraphicsGeneration();
 	void CancelPendingLoads();
 	void TryStartRefresh();
 	bool RebuildSkins();
-	bool LoadSkin(const char *pName, int DirType, const json_value &Info);
 
 	void InitPlaceholderSkinParts();
 };

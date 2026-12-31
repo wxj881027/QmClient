@@ -34,10 +34,10 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 	std::unique_lock<std::mutex> Lock(pSelf->m_BufferSwapMutex);
 	// notify, that the thread started
 	pSelf->m_Started = true;
-	pSelf->m_BufferSwapCond.notify_all();
+	pSelf->m_BufferReturned.notify_one();
 	while(!pSelf->m_Shutdown)
 	{
-		pSelf->m_BufferSwapCond.wait(Lock, [&pSelf] { return pSelf->m_pBuffer != nullptr || pSelf->m_Shutdown; });
+		pSelf->m_WorkReady.wait(Lock, [&pSelf] { return pSelf->m_pBuffer != nullptr || pSelf->m_Shutdown; });
 		if(pSelf->m_pBuffer)
 		{
 #if defined(CONF_PLATFORM_MACOS) || defined(CONF_PLATFORM_IOS)
@@ -46,6 +46,7 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 			Lock.unlock();
 			pSelf->m_pProcessor->RunBuffer(pSelf->m_pBuffer);
 			Lock.lock();
+			[[maybe_unused]] bool FramePresented = pSelf->m_pBuffer->m_FramePresented;
 
 			// 两段属于同一帧。执行完第二段才发布空闲，主线程在此之前不会复用它们。
 			if(auto *pEnd = pSelf->m_pFrameEnd)
@@ -55,28 +56,27 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 					Lock.unlock();
 					pSelf->m_pProcessor->RunBuffer(pEnd);
 					Lock.lock();
+					FramePresented |= pEnd->m_FramePresented;
 				}
 				else
 					pEnd->CompleteReadbacks();
 				pSelf->m_pFrameEnd = nullptr;
 			}
 
-			pSelf->m_pBuffer = nullptr;
-			// 发布本批命令及错误状态，主线程确认空闲后才可读取处理器。
-			pSelf->m_BufferInProcess.store(false, std::memory_order_release);
-			pSelf->m_BufferSwapCond.notify_all();
-
 #if defined(CONF_VIDEORECORDER) && !defined(BACKEND_NO_SDL)
-			// 生命周期不变量：NextVideoFrameThread 必须在持有 m_BufferSwapMutex 时调用。
-			// CVideo::Stop() 先 WaitForIdle()（同一把锁，谓词 m_pBuffer == nullptr，
-			// 只可能在本函数返回、线程回到 wait() 释放锁之后成立），再 delete 录像对象，
-			// 因此这里对对象的访问严格先于删除；唯一提交 RunBuffer 的主线程在 Stop()
-			// 期间不会提交新缓冲，图形线程不会再次进入本回调。若把此调用移出锁外，
-			// 上述排序失效，会产生释放后使用。指针只读一次，避免双重读取全局单例。
-			IVideo *pVideo = IVideo::Current();
-			if(pVideo)
-				pVideo->NextVideoFrameThread();
+			// 唯一提交者在 Stop() 中先等待空闲，再删除录像对象。回调结束后才释放
+			// m_BufferInProcess，并在同一把锁下归还缓冲，覆盖轮询与阻塞两种等待路径。
+			if(FramePresented)
+			{
+				if(IVideo *pVideo = IVideo::Current())
+					pVideo->NextVideoFrameThread();
+			}
 #endif
+			// 录像读回也会访问图形后端。回调退出后再向轮询和阻塞两种调用方发布空闲。
+			pSelf->m_pBuffer = nullptr;
+			pSelf->m_BufferInProcess.store(false, std::memory_order_release);
+			if(pSelf->m_IdleWaiters)
+				pSelf->m_BufferReturned.notify_all();
 		}
 	}
 }
@@ -113,7 +113,7 @@ bool CGraphicsBackend_Threaded::StartProcessor(ICommandProcessor *pProcessor, TH
 		return false;
 	}
 	// wait for the thread to start
-	m_BufferSwapCond.wait(Lock, [this]() -> bool { return m_Started; });
+	m_BufferReturned.wait(Lock, [this]() -> bool { return m_Started; });
 #else
 	(void)pfnCreate;
 #endif
@@ -128,7 +128,7 @@ void CGraphicsBackend_Threaded::StopProcessor()
 	{
 		std::unique_lock<std::mutex> Lock(m_BufferSwapMutex);
 		m_Shutdown = true;
-		m_BufferSwapCond.notify_all();
+		m_WorkReady.notify_one();
 	}
 	thread_wait(m_pThread);
 	m_pThread = nullptr;
@@ -168,23 +168,34 @@ void CGraphicsBackend_Threaded::RunBuffer(CCommandBuffer *pBuffer)
 		RunBufferSingleThreadedUnsafe(pBuffer);
 #if defined(CONF_VIDEORECORDER) && !defined(BACKEND_NO_SDL)
 		// 单线程路径与 Stop() 无并发；指针只读一次保持与线程路径一致。
-		IVideo *pVideo = IVideo::Current();
-		if(pVideo)
-			pVideo->NextVideoFrameThread();
+		if(pBuffer->m_FramePresented)
+		{
+			if(IVideo *pVideo = IVideo::Current())
+				pVideo->NextVideoFrameThread();
+		}
 #endif
 	}
 	else
 		pError = &Error;
 #else
-	WaitForIdle();
 	{
+		// 空闲检查和领取缓冲在同一次加锁内完成。录像回调仍受同一把锁保护。
 		std::unique_lock<std::mutex> Lock(m_BufferSwapMutex);
+		WaitForIdleLocked(Lock);
+		if(m_SubmissionStopped.load(std::memory_order_acquire))
+		{
+			Lock.unlock();
+			pBuffer->CompleteReadbacks();
+			return;
+		}
 		const SGfxErrorContainer &Error = m_pProcessor->GetError();
 		if(Error.m_ErrorType == GFX_ERROR_TYPE_NONE)
 		{
+			pBuffer->CaptureFrameDiagnostics(g_Config);
 			m_pBuffer = pBuffer;
-			m_BufferInProcess.store(true, std::memory_order_relaxed);
-			m_BufferSwapCond.notify_all();
+			m_BufferInProcess.store(true, std::memory_order_release);
+			Lock.unlock();
+			m_WorkReady.notify_one();
 		}
 		else
 			pError = &Error;
@@ -203,11 +214,16 @@ void CGraphicsBackend_Threaded::RunBuffer(CCommandBuffer *pBuffer)
 bool CGraphicsBackend_Threaded::TryQueueFrameEnd(CCommandBuffer *pWorld, CCommandBuffer *pEnd)
 {
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
+	// 世界段已执行完时直接走常规提交，避免接连两次争用同一把锁。
+	if(IsIdle())
+		return false;
 	std::unique_lock<std::mutex> Lock(m_BufferSwapMutex);
 	// 只接受正在处理的那段世界命令的后续部分。若已空闲，由 RunBuffer 正常提交和检查错误。
 	if(!pWorld || !pEnd || pWorld == pEnd || m_Shutdown || m_SubmissionStopped ||
 		m_pBuffer != pWorld || m_pFrameEnd != nullptr)
 		return false;
+	// 世界段与界面段属于同一帧，中途修改开关从下一帧生效。
+	pEnd->m_FrameDiagnostics = pWorld->m_FrameDiagnostics;
 	m_pFrameEnd = pEnd;
 	return true;
 #else
@@ -219,6 +235,7 @@ bool CGraphicsBackend_Threaded::TryQueueFrameEnd(CCommandBuffer *pWorld, CComman
 
 void CGraphicsBackend_Threaded::RunBufferSingleThreadedUnsafe(CCommandBuffer *pBuffer)
 {
+	pBuffer->CaptureFrameDiagnostics(g_Config);
 	m_pProcessor->RunBuffer(pBuffer);
 }
 
@@ -234,19 +251,32 @@ bool CGraphicsBackend_Threaded::IsIdle() const
 void CGraphicsBackend_Threaded::WaitForIdle()
 {
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
+	if(IsIdle())
+		return;
 	std::unique_lock<std::mutex> Lock(m_BufferSwapMutex);
+	WaitForIdleLocked(Lock);
+#endif
+}
+
+#if !defined(CONF_PLATFORM_EMSCRIPTEN)
+void CGraphicsBackend_Threaded::WaitForIdleLocked(std::unique_lock<std::mutex> &Lock)
+{
+	if(!m_pBuffer)
+		return;
+	++m_IdleWaiters;
 #if defined(CONF_PLATFORM_MACOS)
-	while(!m_BufferSwapCond.wait_for(Lock, std::chrono::milliseconds(1), [this]() { return m_pBuffer == nullptr; }))
+	while(!m_BufferReturned.wait_for(Lock, std::chrono::milliseconds(1), [this]() { return m_pBuffer == nullptr; }))
 	{
 		Lock.unlock();
 		CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true);
 		Lock.lock();
 	}
 #else
-	m_BufferSwapCond.wait(Lock, [this]() { return m_pBuffer == nullptr; });
+	m_BufferReturned.wait(Lock, [this]() { return m_pBuffer == nullptr; });
 #endif
-#endif
+	--m_IdleWaiters;
 }
+#endif
 
 void CGraphicsBackend_Threaded::ProcessError(const SGfxErrorContainer &Error) noexcept
 {

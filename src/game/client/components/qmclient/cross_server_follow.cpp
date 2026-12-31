@@ -115,6 +115,7 @@ bool CCrossServerFollow::StartByClientId(int ClientId)
 void CCrossServerFollow::Begin(const char *pName, const char *pClan, const NETADDR *pTogetherAddress, const CServerInfo *pImmediateServerHint)
 {
 	m_Engine.Start(pName, pClan, pTogetherAddress);
+	SetUpdateActive(IsActive());
 	m_AwaitingConnectionStart = false;
 	m_NextScan = 0.0;
 	m_NextRefresh = 0.0;
@@ -134,6 +135,7 @@ void CCrossServerFollow::Stop(bool Notify)
 	if(!IsActive())
 		return;
 	m_Engine.OnManualConnectOrDisconnect();
+	SetUpdateActive(false);
 	m_AutomaticConnectAddress.clear();
 	m_AwaitingConnectionStart = false;
 	if(Notify && m_Initialized)
@@ -217,6 +219,7 @@ void CCrossServerFollow::OnUpdate()
 	}
 	if(IsActive())
 		UpdateFollow(FollowTime());
+	SetUpdateActive(IsActive());
 }
 
 void CCrossServerFollow::UpdateFollow(double Now, const CServerInfo *pImmediateServerHint)

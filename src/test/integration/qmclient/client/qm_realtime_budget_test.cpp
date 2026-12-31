@@ -1,12 +1,16 @@
 #include <engine/shared/json.h>
 
 #include <game/client/components/qmclient/qm_realtime.h>
+#include <game/client/components/qmclient/qm_realtime_inbox.h>
 #include <game/client/components/qmclient/qm_realtime_users.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
+#include <test/support/skin7_refresh_test_engine.h>
 #include <zlib.h>
 
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -159,4 +163,133 @@ TEST(QmRealtimeBudgetPipeline, RejectedFramePreservesOldStateAndLaterGapRequires
 		EXPECT_EQ(State.Result().m_vLocalServerMarks.front().m_Name, "Next");
 		EXPECT_EQ(Published, 3);
 	}
+}
+
+namespace
+{
+	class CRealtimeStream
+	{
+	public:
+		std::deque<SQmWebSocketMessage> m_Queue;
+		int64_t m_Connection = 1;
+		bool m_ReconnectDuringPoll = false;
+
+		size_t PendingMessages() const { return m_Queue.size(); }
+		EQmWebSocketState State() const { return EQmWebSocketState::CONNECTED; }
+		int64_t LastConnectedTick() const { return m_Connection; }
+		bool PollMessage(SQmWebSocketMessage &Out)
+		{
+			if(m_Queue.empty())
+				return false;
+			Out = std::move(m_Queue.front());
+			m_Queue.pop_front();
+			if(m_ReconnectDuringPoll)
+				++m_Connection;
+			return true;
+		}
+	};
+}
+
+TEST(QmRealtimeInbox, CompressedFullSnapshotCommitsBeforeInlineDeltasAndPings)
+{
+	CSkin7RefreshTestEngine Engine;
+	CQmRealtimeInbox Inbox;
+	CRealtimeStream Stream;
+	CQmRealtimeUsersState Users;
+	Stream.m_Queue.push_back({EQmWebSocketMessageType::BINARY, Frame(Sync(true, 1, 0, "One"))});
+	Stream.m_Queue.push_back({EQmWebSocketMessageType::TEXT, Sync(false, 2, 1, "Two")});
+	Stream.m_Queue.push_back({EQmWebSocketMessageType::TEXT, R"({"type":"ping"})"});
+	int Applied = 0, Pings = 0;
+	const auto Apply = [&](const SQmRealtimeMessage &Message) {
+		if(Message.m_Event == EQmRealtimeEvent::PING)
+		{
+			EXPECT_EQ(Applied, 2);
+			++Pings;
+			return;
+		}
+		ASSERT_EQ(Message.m_Event, EQmRealtimeEvent::USERS_SYNC);
+		EXPECT_EQ(Users.Apply(Message.m_pPayload.get(), "one:8303"), EResult::APPLIED);
+		++Applied;
+	};
+	ASSERT_TRUE(Inbox.Pump(Engine, Stream, 1, true, Apply));
+	ASSERT_NE(Engine.m_pAccepted, nullptr);
+	EXPECT_EQ(Applied, 0);
+	EXPECT_EQ(Stream.PendingMessages(), 2u);
+	ASSERT_TRUE(Inbox.Pump(Engine, Stream, 1, true, Apply));
+	EXPECT_EQ(Engine.m_Attempts, 1);
+	EXPECT_EQ(Stream.PendingMessages(), 2u);
+	CJobPool Pool;
+	Pool.Init(1);
+	ASSERT_TRUE(Pool.TryAdd(Engine.m_pAccepted));
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_pAccepted));
+	ASSERT_TRUE(Inbox.Pump(Engine, Stream, 1, true, Apply));
+	EXPECT_EQ(Applied, 2);
+	EXPECT_EQ(Pings, 1);
+	EXPECT_EQ(Stream.PendingMessages(), 0u);
+}
+
+TEST(QmRealtimeInbox, RejectedOrFailedAdmissionRetainsTheOriginalEnvelope)
+{
+	for(bool Throw : {false, true})
+	{
+		CSkin7RefreshTestEngine Engine;
+		Engine.m_Throw = Throw;
+		Engine.m_Accept = false;
+		CQmRealtimeInbox Inbox;
+		CRealtimeStream Stream;
+		Stream.m_Queue.push_back({EQmWebSocketMessageType::BINARY, Frame(Sync(true, 1, 0, "One"))});
+		Stream.m_Queue.push_back({EQmWebSocketMessageType::TEXT, std::string(8192, ' ') + Sync(false, 2, 1, "Two")});
+		CQmRealtimeUsersState Users;
+		int Applied = 0;
+		ASSERT_TRUE(Inbox.Pump(Engine, Stream, 1, true, [&](const SQmRealtimeMessage &Message) {
+			EXPECT_EQ(Users.Apply(Message.m_pPayload.get(), "one:8303"), EResult::APPLIED);
+			++Applied;
+		}));
+		EXPECT_EQ(Engine.m_Attempts, 2);
+		EXPECT_EQ(Applied, 2);
+	}
+}
+
+TEST(QmRealtimeInbox, ReconnectDropsFinishedAndJustDequeuedResults)
+{
+	CSkin7RefreshTestEngine Engine;
+	CQmRealtimeInbox Inbox;
+	CRealtimeStream Stream;
+	Stream.m_Queue.push_back({EQmWebSocketMessageType::BINARY, Frame(Sync(true, 1, 0, "Old"))});
+	int Received = 0;
+	const auto Count = [&](const auto &) { ++Received; };
+	ASSERT_TRUE(Inbox.Pump(Engine, Stream, 1, true, Count));
+	ASSERT_NE(Engine.m_pAccepted, nullptr);
+	CJobPool Pool;
+	Pool.Init(1);
+	ASSERT_TRUE(Pool.TryAdd(Engine.m_pAccepted));
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_pAccepted));
+	Stream.m_Connection = 2;
+	ASSERT_TRUE(Inbox.Pump(Engine, Stream, 2, true, Count));
+	EXPECT_EQ(Received, 0);
+	Stream.m_ReconnectDuringPoll = true;
+	Stream.m_Queue.push_back({EQmWebSocketMessageType::TEXT, R"({"type":"ping"})"});
+	EXPECT_FALSE(Inbox.Pump(Engine, Stream, 2, true, Count));
+	EXPECT_EQ(Received, 0);
+}
+
+TEST(QmRealtimeInbox, AnonymousChannelIgnoresBinaryAndKeepsTheDrainLimit)
+{
+	CSkin7RefreshTestEngine Engine;
+	CQmRealtimeInbox Inbox;
+	CRealtimeStream Stream;
+	Stream.m_Queue.push_back({EQmWebSocketMessageType::BINARY, Frame(Sync(true, 1, 0, "Old"))});
+	for(int i = 0; i < 8; ++i)
+		Stream.m_Queue.push_back({EQmWebSocketMessageType::TEXT, R"({"type":"ping"})"});
+	int Pings = 0;
+	const auto Count = [&](const auto &Message) {
+		EXPECT_EQ(Message.m_Event, EQmRealtimeEvent::PING);
+		++Pings;
+	};
+	ASSERT_TRUE(Inbox.Pump(Engine, Stream, 1, false, Count));
+	EXPECT_EQ(Pings, 7);
+	EXPECT_EQ(Stream.PendingMessages(), 1u);
+	ASSERT_TRUE(Inbox.Pump(Engine, Stream, 1, false, Count));
+	EXPECT_EQ(Pings, 8);
+	EXPECT_EQ(Engine.m_Attempts, 0);
 }

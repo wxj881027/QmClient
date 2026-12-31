@@ -27,21 +27,30 @@ namespace
 	}
 } // namespace
 
-// 工作线程只做解码、缩放与拖尾；主线程负责纹理上传。
+// 磁盘命中时在工作线程读取并接管字节，下载命中时别名引用已完成的响应。
+// 重试只复制持有者，上传成功或失败收尾前都不重新读取或复制 PNG。
 class CQmMapCovers::CComposeJob : public IJob
 {
 public:
-	std::vector<unsigned char> m_Data;
+	IStorage *m_pStorage;
+	std::string m_CachePath;
+	std::shared_ptr<const unsigned char> m_pData;
+	size_t m_Size;
 	int m_Width = 0;
 	int m_Height = 0;
 	QmMapCover::SArt m_Art;
 	CImageInfo m_Image;
 	bool m_Success = false;
 	bool m_Retry = false;
+	bool m_NeedDownload = false;
+	bool m_InvalidHeader = false;
 
-	CComposeJob(std::vector<unsigned char> Data, int Width, int Height, const QmMapCover::SArt &Art) :
-		m_Data(std::move(Data)), m_Width(Width), m_Height(Height), m_Art(Art)
+	CComposeJob(IStorage *pStorage, const STask &Task, std::shared_ptr<const unsigned char> pData, size_t Size) :
+		IJob(Task.m_Key.m_Role == ERole::ROW ? EPriority::NORMAL : EPriority::INTERACTIVE),
+		m_pStorage(pStorage), m_CachePath(pData ? std::string{} : Task.m_CachePath),
+		m_pData(std::move(pData)), m_Size(Size), m_Art(StyleForUrl(Task.m_Key.m_Url.c_str(), Task.m_Key.m_Role))
 	{
+		ComposeSize(Task.m_Key.m_Role, &m_Width, &m_Height);
 		Abortable(true);
 	}
 
@@ -52,11 +61,34 @@ public:
 
 	void Run() override
 	{
-		if(IsAbortable() && State() == STATE_ABORTED)
+		if(State() == STATE_ABORTED)
 			return;
 		try
 		{
-			const auto Result = QmMapCover::DecodeAndComposeChecked(m_Data.data(), m_Data.size(), "map_cover", m_Width, m_Height, m_Art, m_Image);
+			if(!m_pData)
+			{
+				void *pFileData = nullptr;
+				unsigned FileSize = 0;
+				const auto Read = m_pStorage->ReadFileCheckedBounded(m_CachePath.c_str(), IStorage::TYPE_SAVE, &pFileData, &FileSize, MAX_RESPONSE_BYTES);
+				std::unique_ptr<void, decltype(&std::free)> FileData(pFileData, &std::free);
+				if(State() == STATE_ABORTED)
+					return;
+				if(Read == IStorage::EReadFileResult::RESOURCE_ERROR)
+				{
+					m_Retry = true;
+					return;
+				}
+				const auto *pBytes = static_cast<const unsigned char *>(FileData.get());
+				if(Read != IStorage::EReadFileResult::SUCCESS || FileSize > MAX_RESPONSE_BYTES || !PngHeaderMatches(pBytes, FileSize))
+				{
+					m_InvalidHeader = Read == IStorage::EReadFileResult::SUCCESS && FileSize <= MAX_RESPONSE_BYTES;
+					m_NeedDownload = true;
+					return;
+				}
+				m_pData = std::shared_ptr<const unsigned char>(static_cast<unsigned char *>(FileData.release()), &std::free);
+				m_Size = FileSize;
+			}
+			const auto Result = QmMapCover::DecodeAndComposeChecked(m_pData.get(), m_Size, "map_cover", m_Width, m_Height, m_Art, m_Image, nullptr, nullptr, this);
 			m_Success = Result == QmMapCover::EPrepareResult::SUCCESS;
 			m_Retry = Result == QmMapCover::EPrepareResult::RESOURCE_ERROR;
 		}
@@ -79,18 +111,6 @@ CQmMapCovers::CQmMapCovers(TRequestFactory CreateRequest) :
 CQmMapCovers::~CQmMapCovers()
 {
 	CancelPending();
-}
-
-std::string CQmMapCovers::MakeKeyString(const SKey &Key)
-{
-	switch(Key.m_Role)
-	{
-	case ERole::SUMMARY: return Key.m_Url + "|summary";
-	case ERole::DETAILS: return Key.m_Url + "|details";
-	case ERole::ROW: return Key.m_Url + "|row";
-	}
-	dbg_assert(false, "unknown map cover role");
-	return {};
 }
 
 QmMapCover::SArt CQmMapCovers::StyleForUrl(const char *pUrl, ERole Role)
@@ -142,12 +162,35 @@ void CQmMapCovers::Update(IHttp *pHttp, IEngine *pEngine, IGraphics *pGraphics, 
 		return;
 	if(m_ShutdownPending && pGraphics != m_pGraphics)
 		return;
+	CheckGraphicsGeneration(*pGraphics);
 	m_pHttp = pHttp;
 	m_pEngine = pEngine;
 	m_pGraphics = pGraphics;
 	m_pStorage = pStorage;
+	if(Now < m_Now && !m_vFailedUntil.empty())
+	{
+		// 进服后 LocalTime 从头开始。保留每个 URL 尚未走完的冷却，不把上张地图的时长算进去。
+		const float Offset = Now - m_Now;
+		m_NextFailureExpiry += Offset;
+		for(auto &Failure : m_vFailedUntil)
+			Failure.second += Offset;
+	}
 	m_Now = Now;
 	++m_Frame;
+	if(!m_vFailedUntil.empty() && m_Now >= m_NextFailureExpiry)
+	{
+		m_NextFailureExpiry = m_Now + FAILURE_RETRY_SECONDS;
+		for(auto It = m_vFailedUntil.begin(); It != m_vFailedUntil.end();)
+		{
+			if(It->second <= m_Now)
+				It = m_vFailedUntil.erase(It);
+			else
+			{
+				m_NextFailureExpiry = std::min(m_NextFailureExpiry, It->second);
+				++It;
+			}
+		}
+	}
 	// 空闲时只更新时间，失败冷却仍可到期；不做读盘、下载或纹理操作。
 	if(!Loading())
 		return;
@@ -186,46 +229,61 @@ bool CQmMapCovers::Get(const char *pUrl, ERole Role, SImage *pOut)
 
 	try
 	{
-		SKey Key{pUrl, Role};
-		if(SEntry *pEntry = FindEntry(Key))
+		const std::string_view Url(pUrl);
+		const auto Entry = std::find_if(m_vEntries.begin(), m_vEntries.end(), [&](const SEntry &Item) { return Item.m_Key.Matches(Url, Role); });
+		if(Entry != m_vEntries.end())
 		{
-			if(m_pGraphics != nullptr && m_pGraphics->IsTextureHandleAllocated(pEntry->m_Texture))
+			if(m_pGraphics && m_GraphicsResetVersion == m_pGraphics->GraphicsResourcesResetVersion() && m_pGraphics->IsTextureHandleAllocated(Entry->m_Texture))
 			{
-				pEntry->m_LastUsedFrame = m_Frame;
-				pOut->m_Texture = pEntry->m_Texture;
+				Entry->m_LastUsedFrame = m_Frame;
+				pOut->m_Texture = Entry->m_Texture;
 				return true;
 			}
-			// 设备重建后旧句柄仍可能带 ID，移除失效条目后从磁盘缓存恢复。
-			m_vEntries.erase(std::remove_if(m_vEntries.begin(), m_vEntries.end(), [&](const SEntry &Entry) { return Entry.m_Key == Key; }), m_vEntries.end());
+			if(Role == ERole::SUMMARY)
+				--m_Summaries;
+			m_vEntries.erase(Entry);
 		}
 
-		const auto Failed = m_vFailedUntil.find(Key.m_Url);
-		if(Failed != m_vFailedUntil.end() && m_Now < Failed->second)
-			return false;
-		std::string PendingKey = MakeKeyString(Key);
-		if(m_PendingKeys.find(PendingKey) != m_PendingKeys.end() || FindJob(Key) != nullptr || IsDownloading(Key.m_Url))
+		// 队列本身记录请求身份。重复绘制只更新优先级，不分配字符串或重复提交。
+		for(auto &Job : m_vJobs)
+		{
+			if(Job.m_Task.m_Key.m_Url != Url)
+				continue;
+			Job.m_Task.m_RequestedFrame = m_Frame;
+			if(Role != ERole::ROW && Job.m_Task.m_Key.m_Role == ERole::ROW && !Job.m_Promoted &&
+				Job.m_pJob->State() == IJob::STATE_QUEUED)
+				Job.m_Promoted = m_pEngine->PromoteJob(*Job.m_pJob, IJob::EPriority::INTERACTIVE);
+			if(Job.m_Task.m_Key.m_Role == Role)
+				return false;
+		}
+		for(auto &Download : m_vDownloads)
+		{
+			if(Download.m_Task.m_Key.Matches(Url, Role))
+			{
+				Download.m_Task.m_RequestedFrame = m_Frame;
+				return false;
+			}
+		}
+		for(auto &Task : m_Queue)
+		{
+			if(Task.m_Key.Matches(Url, Role))
+			{
+				m_QueueOrderDirty |= Task.m_RequestedFrame != m_Frame;
+				Task.m_RequestedFrame = m_Frame;
+				return false;
+			}
+		}
+		if(m_Queue.size() >= MAX_QUEUED)
 			return false;
 
+		SKey Key{pUrl, Role};
+		if(m_vFailedUntil.contains(Key.m_Url))
+			return false;
 		char aCachePath[IO_MAX_PATH_LENGTH];
 		if(!QmMapCover::ThumbnailCacheFileName(pUrl, aCachePath, sizeof(aCachePath)))
 			return false;
-		if((int)m_vQueue.size() >= MAX_QUEUED)
-			return false;
-
-		STask Task{std::move(Key), aCachePath, PendingKey};
-		const auto [Pending, Inserted] = m_PendingKeys.insert(std::move(PendingKey));
-		if(!Inserted)
-			return false;
-		try
-		{
-			m_vQueue.push_back(std::move(Task));
-		}
-		catch(...)
-		{
-			// 只撤回本次准入；旧队列与已就绪纹理仍由原所有者持有。
-			m_PendingKeys.erase(Pending);
-			throw;
-		}
+		m_Queue.push_back({std::move(Key), aCachePath, m_Frame, false, {}, 0});
+		m_QueueOrderDirty = true;
 	}
 	catch(const std::bad_alloc &)
 	{
@@ -247,15 +305,26 @@ void CQmMapCovers::CancelPending()
 			Download.m_pRequest->Abort();
 	}
 	m_vDownloads.clear();
-	m_DownloadingUrls.clear();
 	for(auto &Job : m_vJobs)
 	{
 		if(Job.m_pJob)
 			Job.m_pJob->Abort();
 	}
 	m_vJobs.clear();
-	m_vQueue.clear();
-	m_PendingKeys.clear();
+	m_Queue.clear();
+	m_QueueOrderDirty = false;
+}
+
+void CQmMapCovers::CheckGraphicsGeneration(IGraphics &Graphics)
+{
+	const auto Version = Graphics.GraphicsResourcesResetVersion();
+	if(m_pGraphics != &Graphics || m_GraphicsResetVersion != Version)
+	{
+		// 设备已替换，旧编号可能已分配给别的纹理。只丢弃旧句柄，解码与下载仍可交给新设备。
+		m_vEntries.clear();
+		m_Summaries = 0;
+		m_GraphicsResetVersion = Version;
+	}
 }
 
 void CQmMapCovers::Shutdown(IGraphics *pGraphics)
@@ -265,10 +334,16 @@ void CQmMapCovers::Shutdown(IGraphics *pGraphics)
 		return;
 	CancelPending();
 	m_vFailedUntil.clear();
+	m_CacheFolderReady = false;
+	if(pGraphics)
+		CheckGraphicsGeneration(*pGraphics);
 	m_pGraphics = pGraphics;
 	m_ShutdownPending = pGraphics != nullptr && !m_vEntries.empty();
 	if(pGraphics == nullptr)
+	{
 		m_vEntries.clear();
+		m_Summaries = 0;
+	}
 	else
 	{
 		try
@@ -291,18 +366,18 @@ void CQmMapCovers::DrainTextures()
 {
 	while(!m_vEntries.empty())
 	{
-		m_pGraphics->UnloadTexture(&m_vEntries.front().m_Texture);
-		m_vEntries.erase(m_vEntries.begin());
+		m_pGraphics->UnloadTexture(&m_vEntries.back().m_Texture);
+		if(m_vEntries.back().m_Key.m_Role == ERole::SUMMARY)
+			--m_Summaries;
+		m_vEntries.pop_back();
 	}
 	m_ShutdownPending = false;
 }
 
 bool CQmMapCovers::Loading() const
 {
-	if(m_ShutdownPending || !m_vQueue.empty() || !m_vJobs.empty() || !m_vDownloads.empty())
-		return true;
-	const auto Summaries = std::count_if(m_vEntries.begin(), m_vEntries.end(), [](const SEntry &Entry) { return Entry.m_Key.m_Role == ERole::SUMMARY; });
-	return Summaries > MAX_SUMMARY_TEXTURES || m_vEntries.size() - Summaries > MAX_TEXTURES;
+	return m_ShutdownPending || !m_Queue.empty() || !m_vJobs.empty() || !m_vDownloads.empty() ||
+	       m_Summaries > MAX_SUMMARY_TEXTURES || m_vEntries.size() - m_Summaries > MAX_TEXTURES;
 }
 
 void CQmMapCovers::EnsureCacheFolder()
@@ -318,54 +393,64 @@ void CQmMapCovers::EnsureCacheFolder()
 
 void CQmMapCovers::MarkFailed(const STask &Task, const char *pReason)
 {
-	// 日志与冷却登记都可能分配；两者全部完成前不改变请求、队列和 pending。
+	// 完成冷却登记前保留原请求，分配失败时仍有来源可重试。
 	log_debug("map_covers", "failed to prepare cover (%s): %s", pReason != nullptr ? pReason : "unknown", Task.m_Key.m_Url.c_str());
-	m_vFailedUntil.insert_or_assign(Task.m_Key.m_Url, m_Now + FAILURE_RETRY_SECONDS);
-	m_PendingKeys.erase(Task.m_PendingKey);
-	// 同一地图的其它用途也一并冷却，避免一个坏 URL 被每个可见行反复排队。
-	for(auto It = m_vQueue.begin(); It != m_vQueue.end();)
-	{
-		if(It->m_Key.m_Url != Task.m_Key.m_Url)
-		{
-			++It;
-			continue;
-		}
-		m_PendingKeys.erase(It->m_PendingKey);
-		It = m_vQueue.erase(It);
-	}
-}
-
-void CQmMapCovers::EraseQueued(const SKey &Key)
-{
-	for(auto It = m_vQueue.begin(); It != m_vQueue.end();)
-	{
-		if(It->m_Key == Key)
-			It = m_vQueue.erase(It);
-		else
-			++It;
-	}
+	const float Expiry = m_Now + FAILURE_RETRY_SECONDS;
+	m_vFailedUntil.insert_or_assign(Task.m_Key.m_Url, Expiry);
+	if(m_vFailedUntil.size() == 1 || Expiry < m_NextFailureExpiry)
+		m_NextFailureExpiry = Expiry;
+	m_Queue.remove_if([&](const STask &Queued) { return Queued.m_Key.m_Url == Task.m_Key.m_Url; });
 }
 
 void CQmMapCovers::PollJobs()
 {
+	// 最多六项。保持同优先级的提交顺序，让刚重选的封面先拿到上传槽。
+	for(auto It = m_vJobs.begin(); It != m_vJobs.end(); ++It)
+	{
+		const auto Position = std::find_if(m_vJobs.begin(), It, [&](const SJob &Job) { return It->m_Task.Before(Job.m_Task); });
+		std::rotate(Position, It, It + 1);
+	}
 	int Uploads = 0;
 	for(size_t Index = 0; Index < m_vJobs.size();)
 	{
 		SJob &Job = m_vJobs[Index];
-		const IJob::EJobState State = Job.m_pJob != nullptr ? Job.m_pJob->State() : IJob::STATE_ABORTED;
-		if(Job.m_pJob != nullptr && !Job.m_pJob->Finished())
+		if(!Job.m_pJob->Finished())
 		{
 			++Index;
 			continue;
 		}
-		if(State == IJob::STATE_DONE && Job.m_pJob->m_Retry)
+		const auto State = Job.m_pJob->State();
+		if(State == IJob::STATE_DONE && Job.m_pJob->m_NeedDownload)
+		{
+			// 检查长度或读取失败时保留现有文件，只有已读到的错误文件头才删除。
+			if(Job.m_pJob->m_InvalidHeader)
+			{
+				m_pStorage->RemoveFile(Job.m_Task.m_CachePath.c_str(), IStorage::TYPE_SAVE);
+				Job.m_pJob->m_InvalidHeader = false;
+			}
+			if(StartDownload(Job.m_Task))
+				m_vJobs.erase(m_vJobs.begin() + Index);
+			else
+				++Index;
+			continue;
+		}
+		if(State != IJob::STATE_DONE)
+		{
+			// 工作线程取消或异常未验证文件内容，不能把有效的缓存加入失败冷却。
+			m_vJobs.erase(m_vJobs.begin() + Index);
+			continue;
+		}
+		if(Job.m_pJob->m_Retry)
 		{
 			// 拒收或资源不足后的旧 job 不能再次入池；编码数据仍由旧 owner 保留。
-			auto pRetry = std::make_shared<CComposeJob>(Job.m_pJob->m_Data, Job.m_pJob->m_Width, Job.m_pJob->m_Height, Job.m_pJob->m_Art);
+			auto pRetry = std::make_shared<CComposeJob>(m_pStorage, Job.m_Task, Job.m_pJob->m_pData, Job.m_pJob->m_Size);
 			try
 			{
 				if(m_pEngine->TryAddJob(pRetry))
+				{
 					Job.m_pJob = std::move(pRetry);
+					Job.m_Promoted = false;
+				}
 			}
 			catch(...)
 			{
@@ -375,7 +460,7 @@ void CQmMapCovers::PollJobs()
 			++Index;
 			continue;
 		}
-		if(State == IJob::STATE_DONE && Job.m_pJob->m_Success)
+		if(Job.m_pJob->m_Success)
 		{
 			if(Uploads >= MAX_UPLOADS_PER_FRAME)
 			{
@@ -389,25 +474,28 @@ void CQmMapCovers::PollJobs()
 				++Index;
 				continue;
 			}
-			m_PendingKeys.erase(Job.m_Task.m_PendingKey);
+			// 同一 URL 的后续用途复用已验证的编码输入，保留各自的尺寸、拖尾和上传身份。
+			for(auto &Queued : m_Queue)
+			{
+				if(Queued.m_Key.m_Url == Job.m_Task.m_Key.m_Url)
+				{
+					Queued.m_pSharedPng = Job.m_pJob->m_pData;
+					Queued.m_PngSize = Job.m_pJob->m_Size;
+				}
+			}
 			m_vJobs.erase(m_vJobs.begin() + Index);
 			EvictTextures();
 			continue;
 		}
-		if(State == IJob::STATE_DONE || State == IJob::STATE_ABORTED || State == IJob::STATE_FAILED)
+		// 解码或合成明确判定为无效输入，删除缓存后再冷却重试。
+		if(!Job.m_FailureRecorded)
 		{
-			// 解码/合成失败：缓存文件可能损坏，删除后冷却重试。
-			if(!Job.m_FailureRecorded)
-			{
-				MarkFailed(Job.m_Task, "compose");
-				Job.m_FailureRecorded = true;
-			}
-			if(State == IJob::STATE_DONE && m_pStorage != nullptr && !Job.m_Task.m_CachePath.empty())
-				m_pStorage->RemoveFile(Job.m_Task.m_CachePath.c_str(), IStorage::TYPE_SAVE);
-			m_vJobs.erase(m_vJobs.begin() + Index);
-			continue;
+			MarkFailed(Job.m_Task, "compose");
+			Job.m_FailureRecorded = true;
 		}
-		++Index;
+		if(m_pStorage != nullptr && !Job.m_Task.m_CachePath.empty())
+			m_pStorage->RemoveFile(Job.m_Task.m_CachePath.c_str(), IStorage::TYPE_SAVE);
+		m_vJobs.erase(m_vJobs.begin() + Index);
 	}
 }
 
@@ -437,7 +525,7 @@ void CQmMapCovers::PollDownloads()
 				continue;
 			}
 			// Result 是借用。先备齐所有合成输入及登记容量，准备失败时不确认也不丢结果。
-			SJob Prepared = PrepareComposeJob(Download.m_Task, pData, Length);
+			SJob Prepared = PrepareComposeJob(Download.m_Task, std::shared_ptr<const unsigned char>(Download.m_pRequest, pData), Length);
 			if(!Download.m_Validated)
 			{
 				Download.m_pRequest->OnValidation(true);
@@ -450,8 +538,6 @@ void CQmMapCovers::PollDownloads()
 					++Index;
 					continue;
 				}
-				EraseQueued(Download.m_Task.m_Key);
-				m_DownloadingUrls.erase(Download.m_Task.m_Key.m_Url);
 				m_vDownloads.erase(m_vDownloads.begin() + Index);
 				continue;
 			}
@@ -462,62 +548,63 @@ void CQmMapCovers::PollDownloads()
 			Download.m_pRequest->OnValidation(false);
 			Download.m_Validated = true;
 		}
-		m_DownloadingUrls.erase(Download.m_Task.m_Key.m_Url);
 		m_vDownloads.erase(m_vDownloads.begin() + Index);
 	}
 }
 
 void CQmMapCovers::StartQueued()
 {
+	if(m_Queue.empty())
+		return;
 	EnsureCacheFolder();
-	// 每帧最多读几张磁盘缓存，避免一次打开页面时连续读盘造成卡顿。
-	int Reads = 0;
-	for(auto It = m_vQueue.begin(); It != m_vQueue.end();)
+	if(m_QueueOrderDirty)
 	{
-		if((int)m_vJobs.size() >= MAX_JOBS)
+		// 稳定排序，同帧同用途仍按列表顺序处理。未再次请求的任务继续在空闲时完成。
+		const auto Before = [](const STask &A, const STask &B) { return A.Before(B); };
+		if(!std::is_sorted(m_Queue.begin(), m_Queue.end(), Before))
+			m_Queue.sort(Before);
+		m_QueueOrderDirty = false;
+	}
+	int Probes = 0;
+	for(auto It = m_Queue.begin(); It != m_Queue.end();)
+	{
+		if(m_vJobs.size() >= MAX_JOBS)
 			return;
-		const STask &Task = *It;
-		if(IsDownloading(Task.m_Key.m_Url) || FindJob(Task.m_Key) != nullptr)
+		auto &Task = *It;
+		const auto Active = std::find_if(m_vJobs.begin(), m_vJobs.end(), [&](const auto &Job) { return Job.m_Task.m_Key.m_Url == Task.m_Key.m_Url; });
+		if(IsDownloading(Task.m_Key.m_Url) || Active != m_vJobs.end())
 		{
 			++It;
 			continue;
 		}
-
-		if(Reads >= MAX_READS_PER_FRAME)
-			return;
-		void *pFileData = nullptr;
-		unsigned FileSize = 0;
-		const auto Read = m_pStorage->ReadFileCheckedBounded(Task.m_CachePath.c_str(), IStorage::TYPE_SAVE, &pFileData, &FileSize, MAX_RESPONSE_BYTES);
-		const std::unique_ptr<void, decltype(&std::free)> FileData(pFileData, &std::free);
-		++Reads;
-		if(Read == IStorage::EReadFileResult::RESOURCE_ERROR)
-			return;
-		if(Read == IStorage::EReadFileResult::SUCCESS)
+		if(!Task.m_pSharedPng && !Task.m_CacheMissing)
 		{
-			const bool Valid = pFileData != nullptr && FileSize >= 8 && FileSize <= static_cast<size_t>(MAX_RESPONSE_BYTES) &&
-					   PngHeaderMatches(static_cast<const unsigned char *>(pFileData), FileSize);
-			if(Valid)
-			{
-				if(!StartComposeJob(Task, static_cast<const unsigned char *>(pFileData), FileSize))
-					return;
-				It = m_vQueue.erase(It);
-			}
-			else
-			{
-				// 损坏的缓存删掉重新下载；下载槽位不足时保留任务等下一帧。
-				if(m_pStorage != nullptr)
-					m_pStorage->RemoveFile(Task.m_CachePath.c_str(), IStorage::TYPE_SAVE);
-				if(!StartDownload(Task))
-					return;
-				It = m_vQueue.erase(It);
-			}
-			continue;
+			if(Probes >= MAX_READS_PER_FRAME)
+				break;
+			++Probes;
+			Task.m_CacheMissing = !m_pStorage->FileExists(Task.m_CachePath.c_str(), IStorage::TYPE_SAVE);
 		}
-
-		// 限长拒读与实际 I/O 失败共用状态，保留原路径，交给下载候选替换。
-		if(!StartDownload(Task))
-			return;
-		It = m_vQueue.erase(It);
+		if(Task.m_CacheMissing && !Task.m_pSharedPng)
+		{
+			// 下载槽满时跳过已确认缺失的文件，后面的本地命中仍可以解码。
+			if(m_vDownloads.size() >= MAX_DOWNLOADS)
+			{
+				++It;
+				continue;
+			}
+			if(!StartDownload(Task))
+				return;
+		}
+		else
+		{
+			// 给已发出的下载留出合成位置，避免缓存失效时互相等待。
+			if(m_vJobs.size() + m_vDownloads.size() >= MAX_JOBS)
+				return;
+			auto Job = PrepareComposeJob(Task, Task.m_pSharedPng, Task.m_PngSize);
+			if(!SubmitComposeJob(Job))
+				return;
+		}
+		It = m_Queue.erase(It);
 	}
 }
 
@@ -537,8 +624,6 @@ bool CQmMapCovers::StartDownload(const STask &Task)
 	pRequest->ValidateBeforeOverwrite(true);
 	pRequest->LogProgress(HTTPLOG::FAILURE);
 	Download.m_pRequest = pRequest;
-	if(!m_DownloadingUrls.insert(Task.m_Key.m_Url).second)
-		return false;
 	static_assert(std::is_nothrow_move_constructible_v<SDownload>);
 	m_vDownloads.push_back(std::move(Download));
 	// 从这里开始已有持久 owner。Run 即使异常退出也不能遗失可能已提交的请求。
@@ -549,22 +634,17 @@ bool CQmMapCovers::StartDownload(const STask &Task)
 	catch(...)
 	{
 		m_vDownloads.back().m_pRequest->Abort();
-		throw;
+		// 已经登记，后续由下载表处理终态，调用方可以移除原队列项。
+		return true;
 	}
 	return true;
 }
 
-CQmMapCovers::SJob CQmMapCovers::PrepareComposeJob(const STask &Task, const unsigned char *pPngData, size_t PngSize)
+CQmMapCovers::SJob CQmMapCovers::PrepareComposeJob(const STask &Task, std::shared_ptr<const unsigned char> pPngData, size_t PngSize)
 {
 	// 先把登记数组的容量备好；外部引擎接手后只允许无分配的所有权登记。
 	m_vJobs.reserve(m_vJobs.size() + 1);
-	int Width = 0;
-	int Height = 0;
-	ComposeSize(Task.m_Key.m_Role, &Width, &Height);
-	std::vector<unsigned char> Data(pPngData, pPngData + PngSize);
-	auto pJob = std::make_shared<CComposeJob>(std::move(Data), Width, Height, StyleForUrl(Task.m_Key.m_Url.c_str(), Task.m_Key.m_Role));
-	SJob Prepared{Task, std::move(pJob)};
-	return Prepared;
+	return {Task, std::make_shared<CComposeJob>(m_pStorage, Task, std::move(pPngData), PngSize)};
 }
 
 bool CQmMapCovers::SubmitComposeJob(SJob &Job)
@@ -584,12 +664,6 @@ bool CQmMapCovers::SubmitComposeJob(SJob &Job)
 	return true;
 }
 
-bool CQmMapCovers::StartComposeJob(const STask &Task, const unsigned char *pPngData, size_t PngSize)
-{
-	SJob Prepared = PrepareComposeJob(Task, pPngData, PngSize);
-	return SubmitComposeJob(Prepared);
-}
-
 bool CQmMapCovers::AddTexture(SJob &Job)
 {
 	if(Job.m_pJob->m_Image.m_pData == nullptr)
@@ -599,12 +673,17 @@ bool CQmMapCovers::AddTexture(SJob &Job)
 	}
 	// 元数据与容量必须在上传接受前备齐；接受后只移动登记句柄。
 	SEntry Entry{Job.m_Task.m_Key, {}, m_Frame};
-	m_vEntries.reserve(m_vEntries.size() + 1);
+	if(m_vEntries.size() == m_vEntries.capacity())
+	{
+		// 先登记新纹理再淘汰旧项，容量最多多留一个位置。滚动时无需为每一行搬移整个列表。
+		constexpr size_t Limit = MAX_TEXTURES + MAX_SUMMARY_TEXTURES + 1;
+		m_vEntries.reserve(std::min(Limit, std::max<size_t>(8, m_vEntries.size() * 2)));
+	}
 	SGraphicsUploadRelease Release{};
 	IGraphics::CTextureHandle Texture;
 	if(!m_pGraphics->TryLoadTextureRawMoveOwned(Job.m_pJob->m_Image, 0, "qm_map_cover", Release, Texture))
 		return false;
-	if(!Texture.IsValid())
+	if(!Texture.IsValid() || Texture.IsNullTexture())
 	{
 		// 已消费但没有可用句柄：编码输入仍保留，可重新合成而不把缓存标坏。
 		Job.m_pJob->m_Retry = true;
@@ -613,14 +692,15 @@ bool CQmMapCovers::AddTexture(SJob &Job)
 	Entry.m_Texture = Texture;
 	static_assert(std::is_nothrow_move_constructible_v<SEntry>);
 	m_vEntries.push_back(std::move(Entry));
+	if(Job.m_Task.m_Key.m_Role == ERole::SUMMARY)
+		++m_Summaries;
 	return true;
 }
 
 void CQmMapCovers::EvictTextures()
 {
 	// 完整封面独立保留两张，列表滚动不会逐出正在显示的结算背景。
-	int Summaries = static_cast<int>(std::count_if(m_vEntries.begin(), m_vEntries.end(), [](const SEntry &Entry) { return Entry.m_Key.m_Role == ERole::SUMMARY; }));
-	while(Summaries > MAX_SUMMARY_TEXTURES)
+	while(m_Summaries > MAX_SUMMARY_TEXTURES)
 	{
 		auto Oldest = m_vEntries.end();
 		for(auto It = m_vEntries.begin(); It != m_vEntries.end(); ++It)
@@ -631,9 +711,9 @@ void CQmMapCovers::EvictTextures()
 		if(m_pGraphics != nullptr)
 			m_pGraphics->UnloadTexture(&Oldest->m_Texture);
 		m_vEntries.erase(Oldest);
-		--Summaries;
+		--m_Summaries;
 	}
-	while((int)m_vEntries.size() > MAX_TEXTURES + Summaries)
+	while(m_vEntries.size() > MAX_TEXTURES + m_Summaries)
 	{
 		auto Oldest = std::min_element(m_vEntries.begin(), m_vEntries.end(), [](const SEntry &A, const SEntry &B) {
 			if((A.m_Key.m_Role == ERole::SUMMARY) != (B.m_Key.m_Role == ERole::SUMMARY))
@@ -648,19 +728,7 @@ void CQmMapCovers::EvictTextures()
 	}
 }
 
-CQmMapCovers::SEntry *CQmMapCovers::FindEntry(const SKey &Key)
+bool CQmMapCovers::IsDownloading(std::string_view Url) const
 {
-	auto It = std::find_if(m_vEntries.begin(), m_vEntries.end(), [&](const SEntry &Entry) { return Entry.m_Key == Key; });
-	return It == m_vEntries.end() ? nullptr : &(*It);
-}
-
-CQmMapCovers::SJob *CQmMapCovers::FindJob(const SKey &Key)
-{
-	auto It = std::find_if(m_vJobs.begin(), m_vJobs.end(), [&](const SJob &Job) { return Job.m_Task.m_Key == Key; });
-	return It == m_vJobs.end() ? nullptr : &(*It);
-}
-
-bool CQmMapCovers::IsDownloading(const std::string &Url) const
-{
-	return m_DownloadingUrls.find(Url) != m_DownloadingUrls.end();
+	return std::any_of(m_vDownloads.begin(), m_vDownloads.end(), [&](const SDownload &Item) { return Item.m_Task.m_Key.m_Url == Url; });
 }

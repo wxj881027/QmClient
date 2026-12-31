@@ -4,11 +4,22 @@
 
 #include <game/client/component.h>
 
+// 进度落在两端时，中段只需要一张贴图。窄片按原宽度裁切，空段水平镜像。
+template<typename TDraw>
+inline void DrawFreezeBarMiddle(float X, float Width, float EndWidth, float Progress, const TDraw &Draw)
+{
+	const float FullWidth = Width * Progress;
+	const float EmptyWidth = Width - FullWidth;
+	if(FullWidth != 0.0f)
+		Draw(true, X, FullWidth, 0.0f, FullWidth <= EndWidth ? FullWidth / EndWidth : 1.0f);
+	if(EmptyWidth != 0.0f)
+		Draw(false, X + FullWidth, EmptyWidth, EmptyWidth <= EndWidth ? EmptyWidth / EndWidth : 1.0f, 0.0f);
+}
+
 class CFreezeBars : public CComponent
 {
 	void RenderFreezeBar(int ClientId);
 	void RenderFreezeBarPos(float x, float y, float Width, float Height, float Progress, float Alpha = 1.0f);
-	bool IsPlayerInfoAvailable(int ClientId) const;
 
 public:
 	int Sizeof() const override { return sizeof(*this); }

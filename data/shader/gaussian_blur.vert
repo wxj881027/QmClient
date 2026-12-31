@@ -1,10 +1,9 @@
-layout(location = 0) in vec2 inVertex;
-layout(location = 1) in vec2 inVertexTexCoord;
-
 noperspective out vec2 texCoord;
 
 void main()
 {
-	gl_Position = vec4(inVertex, 0.0, 1.0);
-	texCoord = inVertexTexCoord;
+	bool right = gl_VertexID == 1 || gl_VertexID == 2;
+	bool top = gl_VertexID >= 2;
+	gl_Position = vec4(right ? 1.0 : -1.0, top ? 1.0 : -1.0, 0.0, 1.0);
+	texCoord = vec2(right ? 1.0 : 0.0, top ? 1.0 : 0.0);
 }

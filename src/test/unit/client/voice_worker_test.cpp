@@ -225,3 +225,52 @@ TEST(VoiceWorker, DestructionRequestsStopAndJoinsBeforeReturning)
 	}
 	EXPECT_TRUE(Stopped.load());
 }
+
+TEST(VoiceWorker, WakeBeforeWaitIsLatchedAndRepeatedRequestsCoalesce)
+{
+	std::atomic<bool> CanWait{false};
+	std::atomic<bool> Finished{false};
+	bool Signaled = false;
+	bool ExtraWake = false;
+	CVoiceWorker Worker;
+	ASSERT_TRUE(Worker.Start(0, [&] {
+		if(!WaitUntil([&] { return CanWait.load(); }))
+			return;
+		Signaled = Worker.WaitForWork(0ms);
+		ExtraWake = Worker.WaitForWork(0ms);
+		Finished = true;
+	}));
+	Worker.Wake();
+	Worker.Wake();
+	CanWait = true;
+	EXPECT_TRUE(WaitUntil([&] { return Finished.load(); }));
+	Worker.Stop();
+	EXPECT_TRUE(Signaled);
+	EXPECT_FALSE(ExtraWake);
+}
+
+TEST(VoiceWorker, StopSignalsIdleWaitAndNewWorkerStartsWithoutPendingWake)
+{
+	std::atomic<bool> Waiting{false};
+	bool Signaled = false;
+	bool Stopping = false;
+	bool StaleWake = false;
+	CVoiceWorker Worker;
+	ASSERT_TRUE(Worker.Start(0, [&] {
+		Waiting = true;
+		Signaled = Worker.WaitForWork(2s);
+		Stopping = Worker.StopRequested();
+	}));
+	ASSERT_TRUE(WaitUntil([&] { return Waiting.load(); }));
+	Worker.Stop();
+	EXPECT_TRUE(Signaled);
+	EXPECT_TRUE(Stopping);
+	Worker.Wake();
+	ASSERT_TRUE(Worker.Start(1, [&] {
+		StaleWake = Worker.WaitForWork(0ms);
+		Waiting = false;
+	}));
+	EXPECT_TRUE(WaitUntil([&] { return !Waiting.load(); }));
+	Worker.Stop();
+	EXPECT_FALSE(StaleWake);
+}

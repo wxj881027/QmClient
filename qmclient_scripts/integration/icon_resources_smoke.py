@@ -95,6 +95,8 @@ def prepare_client(source: Path, directory: Path) -> None:
 	if shaders.is_dir():
 		shutil.copytree(shaders, directory / "data/shader", dirs_exist_ok=True)
 	(directory / "profile").mkdir()
+	# 即使构建目录切换过模式而程序还没重新链接，也只能写入临时副本。
+	(directory / "storage.cfg").write_text("add_path $EXEDIR/profile\nadd_path $DATADIR\n", encoding="utf-8")
 
 
 def poison_user_resources(profile: Path) -> None:
@@ -130,7 +132,7 @@ def scenario(source: Path, workspace: Path, name: str, hostile: bool, proxy: str
 	cwd.mkdir()
 	# 全部 HTTP 自动请求经不可用的本机代理立即失败；不依赖互联网、服务端或真实玩家目录。
 	environment = {key: proxy for key in ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")}
-	environment.update({"no_proxy": "", "NO_PROXY": "", "QMCLIENT_TEST_STORAGE_ROOT": str(profile), "DDNET_DRIVER": backend})
+	environment.update({"no_proxy": "", "NO_PROXY": "", "QMCLIENT_TEST_STORAGE_ROOT": "", "DDNET_DRIVER": backend})
 	arguments = [
 		str(directory / source.name),
 		"gfx_fullscreen 2",

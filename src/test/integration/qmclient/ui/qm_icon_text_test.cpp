@@ -259,3 +259,23 @@ TEST_F(QmIconText, IconDrawFailureRestoresOuterStateAndAllowsFollowingFrameToDra
 	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers);
 	EXPECT_EQ(Graphics().m_Containers.size(), Containers);
 }
+
+TEST_F(QmIconText, AnimatedIconSizesKeepABoundedSetOfBuffersAndResetReleasesThem)
+{
+	m_Ui.MapScreen();
+	m_Ui.TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
+	const auto Initial = Graphics().m_Buffers.size();
+	for(int Step = 0; Step < 300; ++Step)
+	{
+		const auto Before = Graphics().m_vTextSubmissions.size();
+		m_Ui.DoLabel(&m_Rect, FontIcons::FONT_ICON_HEART, 12.f + Step / 32.f, TEXTALIGN_MC);
+		ASSERT_EQ(Graphics().m_vTextSubmissions.size(), Before + 1);
+		EXPECT_LE(Graphics().m_Buffers.size(), Initial + 256);
+	}
+	const auto Bytes = Graphics().m_BufferBytes;
+	m_Ui.DoLabel(&m_Rect, FontIcons::FONT_ICON_HEART, 12.f + 299 / 32.f, TEXTALIGN_MC);
+	EXPECT_EQ(Graphics().m_BufferBytes, Bytes);
+	m_Ui.OnElementsReset();
+	EXPECT_EQ(Graphics().m_Buffers.size(), Initial);
+	m_Ui.TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+}

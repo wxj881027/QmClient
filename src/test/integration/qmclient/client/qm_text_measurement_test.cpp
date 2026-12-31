@@ -1,6 +1,7 @@
 #include <test/support/qm_real_ui_fixture.h>
 
 #include <limits>
+#include <string>
 
 class QmTextMeasurement : public qm_ui_test::CRealUiFixture
 {
@@ -14,6 +15,59 @@ TEST_F(QmTextMeasurement, WidthStopsAtANullBeforeTheByteLimit)
 	ASSERT_GT(PrefixWidth, 0);
 	EXPECT_EQ(pText->CalculateTextWidth(aText, 3, 0, 16), PrefixWidth);
 	EXPECT_EQ(pText->CalculateTextWidth("", 32, 0, 16), 0);
+}
+
+TEST_F(QmTextMeasurement, LongLabelsDistinguishEqualLengthEditsAndRespectUtf8ByteLimits)
+{
+	auto *pText = m_Ui.TextRender();
+	pText->SetCustomFace("DejaVu Sans");
+	constexpr float FontSize = 18.f;
+	std::string Label;
+	for(int i = 0; i < 8; ++i)
+		Label += "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+	Label += "ääWWWW";
+	const int PrefixBytes = static_cast<int>(Label.size()) - 4;
+	const float Prefix = pText->TextWidth(FontSize, Label.c_str(), PrefixBytes);
+	const float Wide = pText->TextWidth(FontSize, Label.c_str());
+	ASSERT_GT(Wide, Prefix);
+	EXPECT_EQ(pText->TextWidth(FontSize, Label.c_str()), Wide);
+	Label.replace(PrefixBytes, 4, "iiii");
+	const float Narrow = pText->TextWidth(FontSize, Label.c_str());
+	EXPECT_GT(Narrow, Prefix);
+	EXPECT_LT(Narrow, Wide);
+	EXPECT_EQ(pText->TextWidth(FontSize, Label.c_str(), PrefixBytes), Prefix);
+	Label[PrefixBytes] = '\0';
+	EXPECT_EQ(pText->TextWidth(FontSize, Label.c_str(), static_cast<int>(Label.size())), Prefix);
+}
+
+TEST_F(QmTextMeasurement, LongEllipsisLayoutMatchesFreshMeasurementAfterRasterizingALateGlyph)
+{
+	auto *pText = m_Ui.TextRender();
+	pText->SetCustomFace("DejaVu Sans");
+	constexpr float FontSize = 23.f;
+	std::string Label;
+	for(int i = 0; i < 8; ++i)
+		Label += "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+	const auto Measure = [&](bool Visual) {
+		CTextCursor Cursor;
+		Cursor.m_Flags = TEXTFLAG_ELLIPSIS_AT_END;
+		Cursor.m_FontSize = FontSize;
+		Cursor.m_LineWidth = 128.f;
+		Cursor.m_CalculateVisualBoundingBox = Visual;
+		pText->TextEx(&Cursor, Label.c_str());
+		return Cursor;
+	};
+	const auto First = Measure(false);
+	ASSERT_TRUE(First.m_Truncated);
+	EXPECT_EQ(Measure(false).m_CharCount, First.m_CharCount);
+	// 字形在省略的尾部，但全宽探测会读到它。可视边界模式使用另一条测量记录。
+	pText->Text(0.f, 0.f, FontSize, "Z");
+	const auto Reused = Measure(false);
+	const auto Fresh = Measure(true);
+	EXPECT_EQ(Reused.m_CharCount, Fresh.m_CharCount);
+	EXPECT_EQ(Reused.m_GlyphCount, Fresh.m_GlyphCount);
+	EXPECT_EQ(Reused.m_LongestLineWidth, Fresh.m_LongestLineWidth);
+	EXPECT_EQ(Reused.m_Truncated, Fresh.m_Truncated);
 }
 
 TEST_F(QmTextMeasurement, WidthIgnoresATruncatedMultibyteSuffix)

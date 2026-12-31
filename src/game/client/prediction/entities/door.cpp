@@ -11,12 +11,11 @@
 #include <cmath>
 
 CDoor::CDoor(CGameWorld *pGameWorld, int Id, const CLaserData *pData) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_DOOR),
+	CEntity(pGameWorld, ENTITY_TYPE),
 	m_To(0.0f, 0.0f),
 	m_Direction(0.0f, 0.0f),
 	m_Length(0),
-	m_Active(false),
-	m_CollisionRegistered(false)
+	m_Active(false)
 {
 	m_Id = Id;
 
@@ -26,15 +25,27 @@ CDoor::CDoor(CGameWorld *pGameWorld, int Id, const CLaserData *pData) :
 	Read(pData);
 }
 
-CDoor::CDoor(const CDoor &Other) :
+CDoor::CDoor(const CDoor &Other) noexcept :
 	CEntity(Other),
 	m_pCollisionNext(nullptr),
 	m_To(Other.m_To),
 	m_Direction(Other.m_Direction),
 	m_Length(Other.m_Length),
-	m_Active(Other.m_Active),
-	m_CollisionRegistered(false)
+	m_Active(Other.m_Active)
 {
+}
+
+CDoor &CDoor::operator=(const CDoor &Other) noexcept
+{
+	// 干净副本从未登记，不能用它的登记状态覆盖当前分支的门。端点或渲染几何改变才需重新读图。
+	m_GeometryDirty |= m_Pos != Other.m_Pos || m_To != Other.m_To || m_Direction != Other.m_Direction ||
+			   m_Length != Other.m_Length || m_Active != Other.m_Active;
+	CEntity::operator=(Other);
+	m_To = Other.m_To;
+	m_Direction = Other.m_Direction;
+	m_Length = Other.m_Length;
+	m_Active = Other.m_Active;
+	return *this;
 }
 
 // OnEntity 按这个顺序检查八个相邻 tile 来确定激光门长度。
@@ -128,50 +139,38 @@ void CDoor::PrepareRenderGeometry()
 	m_Active = true;
 }
 
-void CDoor::ResetCollision()
+void CDoor::PublishCollision(CCollision::CDoorUpdate &Update)
 {
-	PrepareRenderGeometry();
-	if(!m_Active)
-		return;
-	for(int i = 0; i < m_Length - 1; i++)
+	// 地图机关给出的方向和长度只依赖静态图层。动态墙单独按当前时间裁剪射线。
+	if(m_GeometryDirty || !Update.CanReuseGeometry(m_DoorLine, m_Pos))
 	{
-		vec2 CurrentPos = m_Pos + m_Direction * i;
-
-		if(Collision()->CheckPoint(CurrentPos))
-			break;
-		else
-			Collision()->SetDoorCollisionAt(CurrentPos.x, CurrentPos.y, TILE_STOPA, 0, m_Number);
+		PrepareRenderGeometry();
+		m_GeometryDirty = false;
 	}
-	m_CollisionRegistered = true;
+	if(m_Active)
+		Update.Add(m_DoorLine, m_Pos, m_Direction, m_Length, m_Number);
 }
 
-void CDoor::Destroy()
+CDoor::~CDoor()
 {
-	if(m_CollisionRegistered)
-	{
-		for(int i = 0; i < m_Length - 1; i++)
-		{
-			vec2 CurrentPos = m_Pos + m_Direction * i;
-			if(Collision()->CheckPoint(CurrentPos))
-				break;
-			else
-				Collision()->SetDoorCollisionAt(CurrentPos.x, CurrentPos.y, TILE_AIR, 0, 0);
-		}
-		m_CollisionRegistered = false;
-	}
-	delete this;
+	// 多扇门可能借用本对象的排序链接，必须在派生成员析构前解除。
+	// 整个世界被替换时已经先摘链，单门没有排序链接，均由基类收尾。
+	if(PreviousEntity() || NextEntity())
+		GameWorld()->RemoveEntity(this);
 }
 
 void CDoor::Read(const CLaserData *pData)
 {
-	// it's flipped in the laser object
+	// 门的起点与激光快照方向相反。
+	m_GeometryDirty |= m_Pos != pData->m_To || m_To != pData->m_From;
 	m_Pos = pData->m_To;
 	m_To = pData->m_From;
 }
 
-bool CDoor::Match(const CDoor *pDoor) const
+bool CDoor::Match(const CLaserData &Data) const
 {
-	return pDoor->m_Pos == m_Pos && pDoor->m_To == m_To && pDoor->m_Number == m_Number;
+	// 门的起点与激光快照方向相反。
+	return m_Pos == Data.m_To && m_To == Data.m_From && m_Number == Data.m_SwitchNumber;
 }
 
 CLaserData CDoor::RenderData(int Team)
@@ -192,6 +191,6 @@ CLaserData CDoor::RenderData(int Team)
 	Data.m_SwitchNumber = m_Number;
 	Data.m_Subtype = 0;
 	Data.m_Predict = false;
-	Data.m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
+	Data.m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->TuneZoneAt(m_Pos) : 0;
 	return Data;
 }

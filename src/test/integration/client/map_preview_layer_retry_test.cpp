@@ -2,6 +2,7 @@
 #include <engine/shared/map.h>
 
 #include <game/client/components/qmclient/map_preview_panel.h>
+#include <game/client/components/qmclient/map_preview_upload.h>
 #include <game/layers.h>
 #include <game/map/map_renderer.h>
 
@@ -9,11 +10,123 @@
 #include <test/support/icon_benchmark_graphics.h>
 #include <test/test.h>
 
+#include <cstdlib>
 #include <memory>
 #include <new>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
+
+namespace
+{
+	class MapPreviewUpload : public ::testing::Test
+	{
+	protected:
+		class CGraphics final : public CIconBenchmarkGraphics
+		{
+		public:
+			bool m_Accept = true;
+			bool m_Discard = false;
+			bool m_CopyAllowed = false;
+			int m_CopyAttempts = 0;
+			int m_MoveAttempts = 0;
+			int m_Flags = 0;
+			CImageInfo m_Command;
+
+			~CGraphics() override { m_Command.Free(); }
+			int TextureLoadFlags() override { return TEXLOAD_TO_2D_ARRAY_TEXTURE; }
+			bool HasTextureArraysSupport() const override { return true; }
+			bool TryLoadTextureRawMoveOwned(CImageInfo &Image, int Flags, const char *, SGraphicsUploadRelease &, CTextureHandle &Texture) override
+			{
+				++m_MoveAttempts;
+				m_Flags = Flags;
+				if(!m_Accept)
+					return false;
+				m_Command = std::move(Image);
+				if(!m_Discard)
+					Texture = CreateTextureHandle(m_NextId++);
+				return true;
+			}
+			CTextureHandle LoadTextureRaw(const CImageInfo &, int Flags, const char *) override
+			{
+				++m_CopyAttempts;
+				m_Flags = Flags;
+				return m_CopyAllowed ? CreateTextureHandle(m_NextId++) : CTextureHandle{};
+			}
+		} m_Graphics;
+
+		CImageInfo m_Source;
+		IGraphics::CTextureHandle m_Texture;
+		void SetUp() override
+		{
+			m_Source.m_Width = 2;
+			m_Source.m_Height = 1;
+			m_Source.m_Format = CImageInfo::FORMAT_RGBA;
+			m_Source.m_pData = static_cast<uint8_t *>(std::malloc(m_Source.DataSize()));
+			ASSERT_NE(m_Source.m_pData, nullptr);
+			m_Source.m_pData[0] = 73;
+		}
+		void TearDown() override { m_Source.Free(); }
+		EQmMapPreviewUpload Upload(int Usage)
+		{
+			return QmUploadMapPreviewImage(m_Graphics, m_Source, Usage, "preview", m_Texture);
+		}
+	};
+} // namespace
+
+TEST_F(MapPreviewUpload, TransferKeepsTheOriginalPixelsAliveUntilTheCommandReleasesThem)
+{
+	const auto *pSource = m_Source.m_pData;
+	EXPECT_EQ(Upload(1), EQmMapPreviewUpload::COMPLETE);
+	EXPECT_TRUE(m_Texture.IsValid());
+	EXPECT_EQ(m_Graphics.m_CopyAttempts, 0);
+	EXPECT_EQ(m_Graphics.m_Flags, IGraphics::TEXLOAD_TO_2D_ARRAY_TEXTURE | IGraphics::TEXLOAD_NO_2D_TEXTURE);
+	EXPECT_EQ(m_Source.m_pData, nullptr);
+	ASSERT_EQ(m_Graphics.m_Command.m_pData, pSource);
+	EXPECT_EQ(m_Graphics.m_Command.m_pData[0], 73);
+}
+
+TEST_F(MapPreviewUpload, CopyFallbackPreservesTheCombinedTileAndQuadFlags)
+{
+	m_Graphics.m_Accept = false;
+	m_Graphics.m_CopyAllowed = true;
+	EXPECT_EQ(Upload(3), EQmMapPreviewUpload::COMPLETE);
+	EXPECT_TRUE(m_Texture.IsValid());
+	EXPECT_EQ(m_Graphics.m_CopyAttempts, 1);
+	EXPECT_EQ(m_Graphics.m_Flags, IGraphics::TEXLOAD_TO_2D_ARRAY_TEXTURE);
+	EXPECT_EQ(m_Source.m_pData, nullptr);
+}
+
+TEST_F(MapPreviewUpload, RejectedImageSurvivesForTheNextFrame)
+{
+	const auto *pSource = m_Source.m_pData;
+	m_Graphics.m_Accept = false;
+	EXPECT_EQ(Upload(2), EQmMapPreviewUpload::RETRY);
+	EXPECT_FALSE(m_Texture.IsValid());
+	EXPECT_EQ(m_Source.m_pData, pSource);
+	m_Graphics.m_Accept = true;
+	EXPECT_EQ(Upload(2), EQmMapPreviewUpload::COMPLETE);
+	EXPECT_TRUE(m_Texture.IsValid());
+	EXPECT_EQ(m_Graphics.m_Flags, 0);
+	EXPECT_EQ(m_Graphics.m_Command.m_pData, pSource);
+}
+
+TEST_F(MapPreviewUpload, ConsumedPixelsWithoutATextureRequireReload)
+{
+	m_Graphics.m_Discard = true;
+	EXPECT_EQ(Upload(2), EQmMapPreviewUpload::DISCARDED);
+	EXPECT_FALSE(m_Texture.IsValid());
+	EXPECT_EQ(m_Graphics.m_CopyAttempts, 0);
+	EXPECT_EQ(m_Source.m_pData, nullptr);
+}
+
+TEST_F(MapPreviewUpload, MissingImageDoesNotBlockOtherLayers)
+{
+	m_Source.Free();
+	EXPECT_EQ(Upload(2), EQmMapPreviewUpload::COMPLETE);
+	EXPECT_FALSE(m_Texture.IsValid());
+	EXPECT_EQ(m_Graphics.m_MoveAttempts + m_Graphics.m_CopyAttempts, 0);
+}
 
 namespace
 {
@@ -179,6 +292,7 @@ namespace
 		IGraphics::CRenderTargetHandle m_RenderTarget;
 		uint32_t m_GraphicsResetVersion = 0;
 		bool m_Retiring = false, m_LoadFailed = false;
+		uint64_t m_RenderSerial = 1;
 		float m_LastUseTime = 0.0f, m_RetryAfterTime = 0.0f;
 		std::shared_ptr<SPreviewCacheObservation> m_pObservation = std::make_shared<SPreviewCacheObservation>();
 
@@ -583,6 +697,29 @@ TEST_F(MapPreviewLayerRetryIntegration, ClearRetainsOnlyTheFailedOwnerAndStillRe
 	EXPECT_TRUE(m_Graphics.m_Buffers.empty());
 	EXPECT_TRUE(m_Graphics.m_Textures.empty());
 	EXPECT_TRUE(m_Graphics.m_Targets.empty());
+}
+
+TEST_F(MapPreviewLayerRetryIntegration, ReselectionCancelsOnlyUnpublishedMapsAndKeepsFailedReleasesForRetry)
+{
+	auto *pComplete = m_Cache.Insert(CreateCacheEntry("complete", 1.0f));
+	auto *pLoading = m_Cache.Insert(CreateCacheEntry("loading", 1.0f));
+	auto *pSelected = m_Cache.Insert(CreateCacheEntry("selected", 1.0f));
+	pLoading->m_RenderSerial = pSelected->m_RenderSerial = 0;
+	const auto pObservation = pLoading->m_pObservation;
+	m_Graphics.m_TextureFailure = CPreviewPreparationGraphics::EFailure::ALLOCATION;
+	m_Cache.RetireSuperseded("selected");
+	EXPECT_TRUE(pObservation->m_Cancelled);
+	EXPECT_EQ(pObservation->m_Destroyed, 0);
+	EXPECT_TRUE(pLoading->m_Retiring);
+	EXPECT_FALSE(pComplete->m_pObservation->m_Cancelled);
+	EXPECT_FALSE(pSelected->m_pObservation->m_Cancelled);
+	m_Cache.RetireSuperseded("selected");
+	EXPECT_EQ(pObservation->m_Destroyed, 1);
+	EXPECT_EQ(m_Cache.Find("loading"), nullptr);
+	EXPECT_EQ(m_Cache.Find("selected"), pSelected);
+	EXPECT_EQ(m_Cache.Find("complete"), pComplete);
+	EXPECT_TRUE(m_Cache.MakeRoom(1.01f));
+	EXPECT_TRUE(m_Cache.Clear());
 }
 
 TEST_F(MapPreviewLayerRetryIntegration, RecentFullCacheWaitsWithoutRetiringACompletePreview)

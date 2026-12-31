@@ -4,6 +4,7 @@
 
 #include "linereader.h"
 
+#include <base/dbg.h>
 #include <base/log.h>
 #include <base/mem.h>
 #include <base/str.h>
@@ -11,11 +12,13 @@
 #include <engine/storage.h>
 
 #include <game/gamecore.h>
+#include <game/layers.h>
 #include <game/mapitems.h>
 
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
+#include <memory>
 
 namespace
 {
@@ -58,6 +61,13 @@ void *CMap::GetData(int Index)
 	if(!DataBlockFitsBudget(m_DataFile, Index))
 		return nullptr;
 	return m_DataFile.GetData(Index);
+}
+
+void *CMap::PrepareData(int Index, const std::function<bool()> &Cancelled)
+{
+	if(!DataBlockFitsBudget(m_DataFile, Index))
+		return nullptr;
+	return m_DataFile.PrepareData(Index, Cancelled);
 }
 
 void *CMap::GetDataSwapped(int Index)
@@ -142,19 +152,29 @@ CMap::ESettingsImport CMap::PrepareSettingsImport(CLineReader &LineReader, CData
 			continue;
 		}
 		const void *pData = GetData(Index);
-		const int WrittenIndex = Writer.AddData(GetDataSize(Index), pData);
-		UnloadData(Index);
+		const int Size = GetDataSize(Index);
+		// 先取处理后的长度，移出缓存会将长度重置为文件声明值。固定图层仍由地图持有。
+		CDataFileWriter::CBuffer pOwned(TakeData(Index));
+		// 预算检查可能拒绝已缓存的块，不能仅凭 TakeData 返回了指针就写入。
+		const int WrittenIndex = pData && pOwned ?
+			Writer.AddOwnedData(Size, std::move(pOwned), CDataFileWriter::COMPRESSION_DEFAULT) :
+			Writer.AddData(Size, pData);
 		if(WrittenIndex != Index)
 			return ESettingsImport::FAILED;
 	}
 	return ESettingsImport::PREPARED;
 }
 
+void *CMap::TakeData(int Index)
+{
+	if(IsLayerDataPinned(Index))
+		return nullptr;
+	return m_DataFile.TakeData(Index);
+}
+
 void CMap::UnloadData(int Index)
 {
-	if(m_LayerDataPinned && m_LayerDataIndices.contains(Index))
-		return;
-	m_DataFile.UnloadData(Index);
+	free(TakeData(Index));
 }
 
 int CMap::NumData() const
@@ -194,17 +214,15 @@ int CMap::NumItems() const
 
 bool CMap::Load(const char *pMapName, int StorageType)
 {
-	return Load(pMapName, StorageType, nullptr);
+	return Load(pMapName, StorageType, {});
 }
 
-bool CMap::Load(const char *pMapName, int StorageType, IAllocationResource *pPreparationMemory)
-{
-	return Load(pMapName, StorageType, pPreparationMemory, nullptr);
-}
-
-bool CMap::Load(const char *pMapName, int StorageType, IAllocationResource *pPreparationMemory, CDataFileReader::IOperations *pOperations)
+bool CMap::Load(const char *pMapName, int StorageType, const SLoadOptions &Options)
 try
 {
+	const auto Cancelled = [&] { return Options.m_Cancelled && Options.m_Cancelled(); };
+	if(Cancelled())
+		return false;
 	IStorage *pStorage = m_pStorage;
 	if(pStorage == nullptr && Kernel() != nullptr)
 		pStorage = Kernel()->RequestInterface<IStorage>();
@@ -213,7 +231,7 @@ try
 
 	// 避免加载失败时留下不一致的 datafile，先单独加载新 datafile
 	CDataFileReader NewDataFile;
-	if(!NewDataFile.Open(pStorage, pMapName, StorageType, nullptr, pOperations))
+	if(!NewDataFile.Open(pStorage, pMapName, StorageType, nullptr, Options.m_pOperations, Options.m_Cancelled))
 		return false;
 
 	int64_t MapDataBytes = 0;
@@ -224,6 +242,13 @@ try
 		return false;
 	}
 
+	if(Options.m_AcceptIdentity &&
+		(!NewDataFile.PrepareIdentity(Options.m_Cancelled) ||
+			!Options.m_AcceptIdentity(NewDataFile.Sha256(), NewDataFile.Crc())))
+		return false;
+	if(Cancelled())
+		return false;
+
 	int GroupsStart, GroupsNum, LayersStart, LayersNum;
 	NewDataFile.GetType(MAPITEMTYPE_GROUP, &GroupsStart, &GroupsNum);
 	NewDataFile.GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersNum);
@@ -231,7 +256,8 @@ try
 	// 将旧版本的地图条目替换为与最新版本兼容的条目，避免使用地图条目时做版本检查。
 	// 确保存在 game 层与 game group。
 	const CMapItemLayerTilemap *pGameLayer = nullptr;
-	CPreparationIndices UsedLayerItemIndices{CBorrowedAllocator<int>{pPreparationMemory}};
+	// 图层编号已受类型范围约束，按编号去重，无需逐层分配树节点。
+	std::vector<bool, CBorrowedAllocator<bool>> vUsedLayers(LayersNum, false, CBorrowedAllocator<bool>{Options.m_pPreparationMemory});
 	for(int GroupIndex = 0; GroupIndex < GroupsNum; GroupIndex++)
 	{
 		const size_t GroupItemSize = NewDataFile.GetItemSize(GroupsStart + GroupIndex);
@@ -262,13 +288,16 @@ try
 		}
 		for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
 		{
-			const int LayerItemIndex = LayersStart + pGroup->m_StartLayer + LayerIndex;
-			const auto &[_, LayerUnique] = UsedLayerItemIndices.emplace(LayerItemIndex);
-			if(!LayerUnique)
+			if((LayerIndex & 255) == 0 && Cancelled())
+				return false;
+			const int RelativeIndex = pGroup->m_StartLayer + LayerIndex;
+			if(vUsedLayers[RelativeIndex])
 			{
 				log_error("map/load", "Layer %d in group %d is also being used by another group.", LayerIndex, GroupIndex);
 				return false;
 			}
+			vUsedLayers[RelativeIndex] = true;
+			const int LayerItemIndex = LayersStart + RelativeIndex;
 			CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(NewDataFile.GetItem(LayerItemIndex));
 			const size_t LayerItemSize = NewDataFile.GetItemSize(LayerItemIndex);
 			if(LayerItemSize < sizeof(CMapItemLayer))
@@ -307,33 +336,39 @@ try
 	// 惰性校验数据并把压缩的 tile 层替换为未压缩版本。
 	constexpr int QUAD_LAYER_DATA_END = offsetof(CMapItemLayerQuads, m_Data) + sizeof(CMapItemLayerQuads::m_Data);
 	constexpr int SOUND_LAYER_DATA_END = offsetof(CMapItemLayerSounds, m_Data) + sizeof(CMapItemLayerSounds::m_Data);
-	std::set<int> LayerDataIndices;
-	CPreparationIndices UsedDataIndices{CBorrowedAllocator<int>{pPreparationMemory}};
+	// 先只标记瓦片块，完成去重与预算检查后再并入四边形、声音图层。
+	// 最终位图使用独立存储，移动给新地图时不会借用准备阶段的内存域。
+	std::vector<bool> vLayerData(NewDataFile.NumData(), false);
+	std::vector<int, CBorrowedAllocator<int>> vOtherLayerData{CBorrowedAllocator<int>{Options.m_pPreparationMemory}};
 	for(int GroupIndex = 0; GroupIndex < GroupsNum; GroupIndex++)
 	{
 		const CMapItemGroup *pGroup = static_cast<CMapItemGroup *>(NewDataFile.GetItem(GroupsStart + GroupIndex));
 		for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
 		{
+			if((LayerIndex & 255) == 0 && Cancelled())
+				return false;
 			const int LayerItemIndex = LayersStart + pGroup->m_StartLayer + LayerIndex;
 			CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(NewDataFile.GetItem(LayerItemIndex));
 			if(pLayer->m_Type == LAYERTYPE_TILES)
 			{
-				if(!ValidateAndUnpackTilesLayerData(NewDataFile, GroupIndex, LayerIndex, reinterpret_cast<const CMapItemLayerTilemap *>(pLayer), *pGameLayer, UsedDataIndices, MapDataBytes))
+				if(!ValidateAndUnpackTilesLayerData(NewDataFile, GroupIndex, LayerIndex, reinterpret_cast<const CMapItemLayerTilemap *>(pLayer), *pGameLayer, vLayerData, MapDataBytes))
 				{
 					return false;
 				}
 			}
 			else if(pLayer->m_Type == LAYERTYPE_QUADS && NewDataFile.GetItemSize(LayerItemIndex) >= QUAD_LAYER_DATA_END)
-				LayerDataIndices.emplace(reinterpret_cast<const CMapItemLayerQuads *>(pLayer)->m_Data);
+				vOtherLayerData.push_back(reinterpret_cast<const CMapItemLayerQuads *>(pLayer)->m_Data);
 			else if(pLayer->m_Type == LAYERTYPE_SOUNDS && NewDataFile.GetItemSize(LayerItemIndex) >= SOUND_LAYER_DATA_END)
-				LayerDataIndices.emplace(reinterpret_cast<const CMapItemLayerSounds *>(pLayer)->m_Data);
+				vOtherLayerData.push_back(reinterpret_cast<const CMapItemLayerSounds *>(pLayer)->m_Data);
 		}
 	}
 
 	// tile 数据已按惰性失败语义校验；其余原始数据仍在载入时满足单块与总量预算。
 	for(int Index = 0; Index < NewDataFile.NumData(); ++Index)
 	{
-		if(UsedDataIndices.contains(Index))
+		if((Index & 1023) == 0 && Cancelled())
+			return false;
+		if(vLayerData[Index])
 			continue;
 		const int Size = NewDataFile.GetDataSize(Index);
 		if(Size > MAX_MAP_BLOCK_BYTES || NewDataFile.GetStoredDataSize(Index) > MAX_MAP_BLOCK_BYTES || MapDataBytes + Size > MAX_MAP_DATA_BYTES)
@@ -351,18 +386,24 @@ try
 		log_error("map/load", "Game layer data exceeds the raw data budget.");
 		return false;
 	}
-	if(NewDataFile.GetData(pGameLayer->m_Data) == nullptr)
+	if(!NewDataFile.PrepareData(pGameLayer->m_Data, Options.m_Cancelled))
 	{
-		log_error("map/load", "Game layer data is invalid.");
+		if(!Cancelled())
+			log_error("map/load", "Game layer data is invalid.");
 		return false;
 	}
 
-	LayerDataIndices.insert(UsedDataIndices.begin(), UsedDataIndices.end());
-	m_LayerDataIndices = std::move(LayerDataIndices);
-	m_LayerDataPinned = false;
-	// 用新 datafile 替换现有 datafile
-	m_DataFile.Close();
+	for(int Index : vOtherLayerData)
+	{
+		if(Index >= 0 && Index < NewDataFile.NumData())
+			vLayerData[Index] = true;
+	}
+	if(Cancelled())
+		return false;
+	// 所有可能失败的准备工作均已结束，移动赋值会关闭旧文件。
 	m_DataFile = std::move(NewDataFile);
+	m_vLayerData = std::move(vLayerData);
+	m_LayerDataPinned = false;
 	return true;
 }
 catch(...)
@@ -373,15 +414,24 @@ catch(...)
 
 void CMap::Adopt(CMap &&Other)
 {
+	if(this == &Other)
+		return;
 	m_DataFile = std::move(Other.m_DataFile);
-	m_LayerDataIndices = std::move(Other.m_LayerDataIndices);
+	m_vLayerData = std::move(Other.m_vLayerData);
 	m_LayerDataPinned = Other.m_LayerDataPinned;
 	Other.m_LayerDataPinned = false;
 }
 
+void CMap::Adopt(CMap &&Other, CLayers &PreparedLayers)
+{
+	dbg_assert(PreparedLayers.Map() == &Other, "Prepared layers must belong to the incoming map");
+	Adopt(std::move(Other));
+	PreparedLayers.m_pMap = this;
+}
+
 void CMap::Unload()
 {
-	m_LayerDataIndices.clear();
+	std::vector<bool>().swap(m_vLayerData);
 	m_LayerDataPinned = false;
 	m_DataFile.Close();
 }
@@ -419,11 +469,13 @@ int CMap::Size() const
 	return m_DataFile.Size();
 }
 
-bool CMap::ValidateTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize)
+bool CMap::ValidateTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize, const std::function<bool()> &Cancelled)
 {
 	size_t DestIndex = 0;
 	for(size_t SrcIndex = 0; SrcIndex < SrcSize; ++SrcIndex)
 	{
+		if((SrcIndex & 4095) == 0 && Cancelled && Cancelled())
+			return false;
 		if(DestIndex == DestSize)
 		{
 			log_error("map/load", "Too much tile layer data (read %" PRIzu ", total %" PRIzu ").", SrcIndex, SrcSize);
@@ -446,28 +498,26 @@ bool CMap::ValidateTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize)
 	return true;
 }
 
-void CMap::ExtractValidatedTiles(CTile *pDest, size_t DestSize, const CTile *pSrc, size_t SrcSize)
+bool CMap::ExtractValidatedTiles(CTile *pDest, size_t DestSize, const CTile *pSrc, size_t SrcSize, const std::function<bool()> &Cancelled)
 {
 	size_t DestIndex = 0;
 	for(size_t SrcIndex = 0; SrcIndex < SrcSize; ++SrcIndex)
 	{
-		for(unsigned Counter = 0; Counter <= pSrc[SrcIndex].m_Skip && DestIndex < DestSize; Counter++)
-		{
-			pDest[DestIndex].m_Index = pSrc[SrcIndex].m_Index;
-			pDest[DestIndex].m_Flags = pSrc[SrcIndex].m_Flags;
-			pDest[DestIndex].m_Skip = 0;
-			pDest[DestIndex].m_MustBe0 = 0;
-			DestIndex++;
-		}
+		if((SrcIndex & 1023) == 0 && Cancelled && Cancelled())
+			return false;
+		const CTile &Source = pSrc[SrcIndex];
+		const size_t Run = std::min(static_cast<size_t>(Source.m_Skip) + 1, DestSize - DestIndex);
+		std::fill_n(pDest + DestIndex, Run, CTile{Source.m_Index, Source.m_Flags, 0, 0});
+		DestIndex += Run;
 	}
+	return true;
 }
 
 bool CMap::ExtractTiles(CTile *pDest, size_t DestSize, const CTile *pSrc, size_t SrcSize)
 {
 	if(!ValidateTileskip(DestSize, pSrc, SrcSize))
 		return false;
-	ExtractValidatedTiles(pDest, DestSize, pSrc, SrcSize);
-	return true;
+	return ExtractValidatedTiles(pDest, DestSize, pSrc, SrcSize);
 }
 
 CTile *CMap::DecodeTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize, const std::function<void *(size_t)> &Allocate)
@@ -475,18 +525,17 @@ CTile *CMap::DecodeTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize, 
 	return DecodeTileskip(DestSize, pSrc, SrcSize, Allocate, std::numeric_limits<size_t>::max());
 }
 
-CTile *CMap::DecodeTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize, const std::function<void *(size_t)> &Allocate, size_t MaxBytes)
+CTile *CMap::DecodeTileskip(size_t DestSize, const CTile *pSrc, size_t SrcSize, const std::function<void *(size_t)> &Allocate, size_t MaxBytes, const std::function<bool()> &Cancelled)
 {
-	if(DestSize == 0 || DestSize > MaxBytes / sizeof(CTile) || !ValidateTileskip(DestSize, pSrc, SrcSize))
+	if(DestSize == 0 || DestSize > MaxBytes / sizeof(CTile) || !ValidateTileskip(DestSize, pSrc, SrcSize, Cancelled))
 		return nullptr;
-	CTile *pTiles = static_cast<CTile *>(Allocate ? Allocate(DestSize * sizeof(CTile)) : malloc(DestSize * sizeof(CTile)));
+	std::unique_ptr<CTile, decltype(&free)> pTiles(static_cast<CTile *>(Allocate ? Allocate(DestSize * sizeof(CTile)) : malloc(DestSize * sizeof(CTile))), free);
 	if(pTiles == nullptr)
 	{
 		log_error("map/load", "Failed to allocate memory for tile layer data (tiles %" PRIzu ").", DestSize);
 		return nullptr;
 	}
-	ExtractValidatedTiles(pTiles, DestSize, pSrc, SrcSize);
-	return pTiles;
+	return ExtractValidatedTiles(pTiles.get(), DestSize, pSrc, SrcSize, Cancelled) ? pTiles.release() : nullptr;
 }
 
 bool CMap::ValidateMapVersion(CDataFileReader &NewDataFile)
@@ -745,7 +794,7 @@ bool CMap::UpgradeAndValidateTilesLayerItem(
 	return NewDataFile.OverrideItemData(LayerItemIndex, &OverriddenLayerTilemap, sizeof(OverriddenLayerTilemap));
 }
 
-bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int GroupIndex, int LayerIndex, const CMapItemLayerTilemap *pLayerTilemap, const CMapItemLayerTilemap &GameLayer, CPreparationIndices &UsedDataIndices, int64_t &MapDataBytes)
+bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int GroupIndex, int LayerIndex, const CMapItemLayerTilemap *pLayerTilemap, const CMapItemLayerTilemap &GameLayer, std::vector<bool> &vTileData, int64_t &MapDataBytes)
 {
 	size_t TileSize;
 	int DataIndex;
@@ -799,12 +848,13 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 		return false;
 	}
 
-	const auto &[_, DataUnique] = UsedDataIndices.emplace(DataIndex);
-	if(!DataUnique)
+	if(vTileData[DataIndex])
 	{
 		log_error("map/load", "Tile data index %d of layer %d in group %d is not unique.", DataIndex, LayerIndex, GroupIndex);
 		return false;
 	}
+
+	vTileData[DataIndex] = true;
 
 	const bool RequiredData = LayerType == LAYERTYPE_GAME;
 	const int DataSize = NewDataFile.GetDataSize(DataIndex);
@@ -867,7 +917,8 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 	// 保留可选层的惰性失败，声明长度不足或超预算的块无需分配或解压。
 	if(DataOversized || static_cast<size_t>(NewDataFile.GetDataSize(DataIndex)) < MinInputSize)
 		MaxInputSize = 0;
-	NewDataFile.AddDataProcessor(DataIndex, MaxInputSize, [LayerVersion, TileSize, LayerType, GroupIndex, LayerIndex, TilemapCount, TilemapSize](void *pData, size_t Size) -> std::pair<void *, size_t> {
+	NewDataFile.AddDataProcessor(DataIndex, MaxInputSize, [LayerVersion, TileSize, LayerType, GroupIndex, LayerIndex, TilemapCount, TilemapSize](void *pData, size_t Size, const std::function<bool()> &Cancelled) -> std::pair<void *, size_t> {
+		std::unique_ptr<void, decltype(&free)> pRaw(pData, free);
 		const size_t SavedTilesSize = Size / TileSize;
 		if(LayerVersion >= 4)
 		{
@@ -877,14 +928,23 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 			{
 				log_error("map/load", "Layer %d in group %d uses tileskip but this is only supported for tiles and game layers.",
 					LayerIndex, GroupIndex);
-				free(pData);
 				return std::make_pair(nullptr, 0);
 			}
-			CTile *pTiles = DecodeTileskip(TilemapCount, static_cast<const CTile *>(pData), SavedTilesSize, {}, MAX_DATA_SIZE);
-			free(pData);
-			if(pTiles == nullptr)
+			auto *pSource = static_cast<CTile *>(pData);
+			// 记录数等于目标数时，合法流中只有最后一条可能因截断而带有 skip。
+			// 校验全部记录后复用原块，逻辑长度不包含旧格式允许的不足一条的尾字节。
+			if(SavedTilesSize == TilemapCount)
 			{
-				log_error("map/load", "Failed to extract tiles of layer %d in group %d.", LayerIndex, GroupIndex);
+				if(!ValidateTileskip(TilemapCount, pSource, SavedTilesSize, Cancelled))
+					return std::make_pair(nullptr, 0);
+				pSource[TilemapCount - 1].m_Skip = 0;
+				return std::make_pair(pRaw.release(), TilemapSize);
+			}
+			CTile *pTiles = DecodeTileskip(TilemapCount, pSource, SavedTilesSize, {}, MAX_DATA_SIZE, Cancelled);
+			if(!pTiles)
+			{
+				if(!Cancelled || !Cancelled())
+					log_error("map/load", "Failed to extract tiles of layer %d in group %d.", LayerIndex, GroupIndex);
 				return std::make_pair(nullptr, 0);
 			}
 			return std::make_pair(pTiles, TilemapSize);
@@ -893,7 +953,6 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 		{
 			log_error("map/load", "Tile data of layer %d in group %d is truncated (got %" PRIzu ", wanted %" PRIzu ").",
 				LayerIndex, GroupIndex, SavedTilesSize, TilemapCount);
-			free(pData);
 			return std::make_pair(nullptr, 0);
 		}
 		else if(LayerType == LAYERTYPE_TILES || LayerType == LAYERTYPE_GAME || LayerType == LAYERTYPE_FRONT)
@@ -901,18 +960,18 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 			const CTile *pTileData = static_cast<const CTile *>(pData);
 			for(size_t TileIndex = 0; TileIndex < TilemapCount; ++TileIndex)
 			{
+				if((TileIndex & 4095) == 0 && Cancelled && Cancelled())
+					return std::make_pair(nullptr, 0);
 				if(pTileData[TileIndex].m_Skip != 0)
 				{
 					log_error("map/load", "Tile data of layer %d in group %d contains non-zero skip value %d at index %" PRIzu " but version %d does not use tileskip.",
 						LayerIndex, GroupIndex, pTileData[TileIndex].m_Skip, TileIndex, LayerVersion);
-					free(pData);
 					return std::make_pair(nullptr, 0);
 				}
 				if(pTileData[TileIndex].m_MustBe0 != 0)
 				{
 					log_error("map/load", "Tile data of layer %d in group %d contains non-zero padding value %d at index %" PRIzu ".",
 						LayerIndex, GroupIndex, pTileData[TileIndex].m_MustBe0, TileIndex);
-					free(pData);
 					return std::make_pair(nullptr, 0);
 				}
 			}
@@ -922,16 +981,17 @@ bool CMap::ValidateAndUnpackTilesLayerData(CDataFileReader &NewDataFile, int Gro
 			const CSpeedupTile *pSpeedupData = static_cast<const CSpeedupTile *>(pData);
 			for(size_t TileIndex = 0; TileIndex < TilemapCount; ++TileIndex)
 			{
+				if((TileIndex & 4095) == 0 && Cancelled && Cancelled())
+					return std::make_pair(nullptr, 0);
 				if(pSpeedupData[TileIndex].m_MustBe0 != 0)
 				{
 					log_error("map/load", "Speedup tile data of layer %d in group %d contains non-zero padding value %d at index %" PRIzu ".",
 						LayerIndex, GroupIndex, pSpeedupData[TileIndex].m_MustBe0, TileIndex);
-					free(pData);
 					return std::make_pair(nullptr, 0);
 				}
 			}
 		}
-		return std::make_pair(pData, Size);
+		return std::make_pair(pRaw.release(), Size);
 	});
 
 	return true;

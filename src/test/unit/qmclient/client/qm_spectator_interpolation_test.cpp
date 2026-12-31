@@ -31,7 +31,8 @@ namespace
 
 		float Position(int ClientId = 0)
 		{
-			return m_Buffer.Character(ClientId, m_Prev, m_Cur).x;
+			m_Buffer.ReadCharacter(ClientId, m_Prev, m_Cur);
+			return m_Buffer.Position(m_Prev, m_Cur).x;
 		}
 	};
 }

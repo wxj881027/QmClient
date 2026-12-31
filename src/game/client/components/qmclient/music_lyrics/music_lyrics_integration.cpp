@@ -90,6 +90,7 @@ namespace
 			m_Generation(Generation),
 			m_Epoch(Epoch)
 		{
+			Abortable(true);
 		}
 
 		SResult TakeResult()
@@ -111,7 +112,7 @@ struct CMusicLyricsIntegration::SImpl
 	bool m_WaitingForSnapshot = true;
 	std::string m_SetupError;
 	std::string m_LastHelperPath;
-	QmSodaHook::SSnapshot m_Snapshot{};
+	uint64_t m_LastSequence = 0;
 	bool m_HasSnapshot = false;
 	uint64_t m_LastReadTick = 0;
 
@@ -134,9 +135,18 @@ struct CMusicLyricsIntegration::SImpl
 	uint64_t m_NextLyricLoadRetryTick = 0;
 
 	// 当前句选择。
-	std::string m_CurrentLyric;
-	int64_t m_LineStartMs = -1;
-	int64_t m_LineEndMs = -1;
+	QmMusicLyrics::CPlaybackLine m_Line;
+
+	void CancelLyricLoad()
+	{
+		// 任务只持有自己的路径和结果。撤回排队项，已开始的任务可独立结束，不阻塞下一首。
+		if(m_pLyricLoadJob)
+		{
+			m_pLyricLoadJob->Abort();
+			m_pLyricLoadJob.reset();
+		}
+		++m_LyricLoadEpoch;
+	}
 };
 
 CMusicLyricsIntegration::CMusicLyricsIntegration() :
@@ -154,23 +164,20 @@ void CMusicLyricsIntegration::OnInit()
 	m_pImpl->m_LastHelperPath.clear();
 	m_pImpl->m_LastReadTick = 0;
 	m_pImpl->m_HasSnapshot = false;
-	m_pImpl->m_Snapshot = {};
+	m_pImpl->m_LastSequence = 0;
 	m_pImpl->m_HasLyrics = false;
 	m_pImpl->m_LoadedFilePath.clear();
 	m_pImpl->m_LoadedGeneration = 0;
-	m_pImpl->m_pLyricLoadJob.reset();
+	m_pImpl->CancelLyricLoad();
 	m_pImpl->m_LyricLoadPath.clear();
 	m_pImpl->m_LyricLoadSongId = 0;
 	m_pImpl->m_LyricLoadGeneration = 0;
-	m_pImpl->m_LyricLoadEpoch = 0;
 	m_pImpl->m_NextLyricLoadRetryTick = 0;
 	m_pImpl->m_SongId = 0;
 	m_pImpl->m_HasSong = false;
 	m_pImpl->m_PositionValid = false;
 	m_pImpl->m_ActiveLyrics = false;
-	m_pImpl->m_CurrentLyric.clear();
-	m_pImpl->m_LineStartMs = -1;
-	m_pImpl->m_LineEndMs = -1;
+	m_pImpl->m_Line.Reset();
 	SyncHookConfiguration();
 }
 
@@ -180,9 +187,8 @@ void CMusicLyricsIntegration::OnShutdown()
 	m_pImpl->m_HasLyrics = false;
 	m_pImpl->m_HasSnapshot = false;
 	m_pImpl->m_ActiveLyrics = false;
-	m_pImpl->m_CurrentLyric.clear();
-	++m_pImpl->m_LyricLoadEpoch;
-	m_pImpl->m_pLyricLoadJob.reset();
+	m_pImpl->m_Line.Reset();
+	m_pImpl->CancelLyricLoad();
 }
 
 void CMusicLyricsIntegration::OnReset()
@@ -239,21 +245,19 @@ void CMusicLyricsIntegration::ClearForStaleMedia()
 {
 	m_pImpl->m_HasLyrics = false;
 	m_pImpl->m_HasSnapshot = false;
-	m_pImpl->m_Snapshot = {};
+	m_pImpl->m_LastSequence = 0;
 	m_pImpl->m_HasSong = false;
 	m_pImpl->m_SongId = 0;
 	m_pImpl->m_MediaId.clear();
 	m_pImpl->m_PositionValid = false;
 	m_pImpl->m_ActiveLyrics = false;
-	m_pImpl->m_CurrentLyric.clear();
-	m_pImpl->m_LineStartMs = -1;
-	m_pImpl->m_LineEndMs = -1;
+	m_pImpl->m_Line.Reset();
 	m_pImpl->m_LoadedFilePath.clear();
 	m_pImpl->m_LoadedGeneration = 0;
 	m_pImpl->m_LyricLoadPath.clear();
 	m_pImpl->m_LyricLoadSongId = 0;
 	m_pImpl->m_LyricLoadGeneration = 0;
-	++m_pImpl->m_LyricLoadEpoch;
+	m_pImpl->CancelLyricLoad();
 	m_pImpl->m_NextLyricLoadRetryTick = 0;
 }
 
@@ -272,7 +276,7 @@ try
 		m_pImpl->m_LyricLoadPath.swap(PreparedPath);
 		m_pImpl->m_LyricLoadSongId = m_pImpl->m_SongId;
 		m_pImpl->m_LyricLoadGeneration = m_pImpl->m_LoadedGeneration;
-		++m_pImpl->m_LyricLoadEpoch;
+		m_pImpl->CancelLyricLoad();
 		m_pImpl->m_NextLyricLoadRetryTick = 0;
 	}
 	ProcessLyricLoadJob();
@@ -335,7 +339,8 @@ void CMusicLyricsIntegration::OnUpdate()
 		return;
 	if(m_pImpl->m_Source == 0)
 	{
-		ClearForStaleMedia();
+		// SyncHookConfiguration 已在停用时停止采集并使旧任务失效。
+		SetUpdateActive(false);
 		return;
 	}
 
@@ -357,7 +362,7 @@ void CMusicLyricsIntegration::OnUpdate()
 		ClearForStaleMedia();
 		return;
 	}
-	if(!m_pImpl->m_HasSnapshot || m_pImpl->m_Snapshot.m_Sequence != Snapshot.m_Sequence)
+	if(!m_pImpl->m_HasSnapshot || m_pImpl->m_LastSequence != Snapshot.m_Sequence)
 		m_pImpl->m_LastReadTick = MonotonicTickMs();
 	const char *pStatus = Snapshot.m_aError;
 	if(m_pImpl->m_Source != 3 && !pStatus[0])
@@ -370,12 +375,11 @@ void CMusicLyricsIntegration::OnUpdate()
 			pStatus = "等待音乐应用播放歌曲";
 	}
 	UpdateDiagnostic(m_pImpl->m_Status, pStatus);
-	m_pImpl->m_Snapshot = Snapshot;
+	m_pImpl->m_LastSequence = Snapshot.m_Sequence;
 	m_pImpl->m_HasSnapshot = true;
 
 	const bool HasSong = (Snapshot.m_Flags & QmSodaHook::FLAG_HAS_SONG) != 0;
 	const std::string_view MediaId = Snapshot.m_aMediaId;
-	const uint64_t SongId = MediaIdToken(MediaId);
 	const uint64_t Generation = Snapshot.m_Generation;
 	const bool SongChanged = HasSong && (!m_pImpl->m_HasSong || m_pImpl->m_MediaId != MediaId || m_pImpl->m_SongProcessId != Snapshot.m_SodaMusicPid || m_pImpl->m_LoadedGeneration != Generation ||
 						    (Snapshot.m_aLyricFilePath[0] != '\0' && !m_pImpl->m_LoadedFilePath.empty() && m_pImpl->m_LoadedFilePath != Snapshot.m_aLyricFilePath));
@@ -396,11 +400,9 @@ void CMusicLyricsIntegration::OnUpdate()
 		}
 		// 歌曲或 generation 变化:清空旧歌词并加载新歌词文件。
 		m_pImpl->m_HasLyrics = false;
-		m_pImpl->m_CurrentLyric.clear();
-		m_pImpl->m_LineStartMs = -1;
-		m_pImpl->m_LineEndMs = -1;
+		m_pImpl->m_Line.Reset();
 		m_pImpl->m_HasSong = true;
-		m_pImpl->m_SongId = SongId;
+		m_pImpl->m_SongId = MediaIdToken(MediaId);
 		m_pImpl->m_MediaId.swap(PreparedMediaId);
 		m_pImpl->m_SongProcessId = Snapshot.m_SodaMusicPid;
 		m_pImpl->m_PositionValid = false;
@@ -409,7 +411,7 @@ void CMusicLyricsIntegration::OnUpdate()
 		m_pImpl->m_LyricLoadPath.clear();
 		m_pImpl->m_LyricLoadSongId = 0;
 		m_pImpl->m_LyricLoadGeneration = 0;
-		++m_pImpl->m_LyricLoadEpoch;
+		m_pImpl->CancelLyricLoad();
 		m_pImpl->m_NextLyricLoadRetryTick = 0;
 		m_pImpl->m_ActiveLyrics = false;
 	}
@@ -427,42 +429,13 @@ void CMusicLyricsIntegration::OnUpdate()
 	const bool PositionValid = (Snapshot.m_Flags & QmSodaHook::FLAG_POSITION_VALID) != 0;
 	const int64_t PositionMs = PositionValid ? Snapshot.m_PositionMs : m_pImpl->m_PositionMs;
 
-	// 选择当前句(使用统一时间轴选择逻辑)。
-	if(m_pImpl->m_HasLyrics && PositionValid)
+	// 酷狗和 QQ 的间奏继续显示最近已开始的句子。进度失效时只保留原时间边界。
+	if(m_pImpl->m_HasLyrics)
 	{
-		const NeteaseLyrics::STimeline &Timeline = m_pImpl->m_Lyrics.m_Timeline;
-		// 酷狗和 QQ 歌词的显式行时长可能短于下一句起点,间奏中继续显示最近已开始的一句。
-		const NeteaseLyrics::SSelectedLine Selected = (m_pImpl->m_Source == 2 || m_pImpl->m_Source == 3) ?
-								      NeteaseLyrics::SelectLatestStartedLine(Timeline, PositionMs) :
-								      NeteaseLyrics::SelectCurrentLine(Timeline, PositionMs);
-		if(Selected.m_pLine == nullptr)
-		{
-			m_pImpl->m_CurrentLyric.clear();
-			m_pImpl->m_LineStartMs = -1;
-			m_pImpl->m_LineEndMs = -1;
-		}
-		else
-		{
-			try
-			{
-				// 文字准备保留已有容量；失败时进度和行边界也不提前发布。
-				m_pImpl->m_CurrentLyric = Selected.m_pLine->m_Text;
-			}
-			catch(const std::bad_alloc &)
-			{
-				return;
-			}
-			catch(const std::length_error &)
-			{
-				return;
-			}
-			m_pImpl->m_LineStartMs = Selected.m_pLine->m_StartMs;
-			m_pImpl->m_LineEndMs = Selected.m_pLine->m_EndMs;
-		}
-		m_pImpl->m_ActiveLyrics = true;
+		m_pImpl->m_Line.Update(m_pImpl->m_Lyrics, PositionMs, m_pImpl->m_Source == 2 || m_pImpl->m_Source == 3);
+		if(PositionValid)
+			m_pImpl->m_ActiveLyrics = true;
 	}
-	else if(!PositionValid)
-		m_pImpl->m_CurrentLyric.clear();
 	m_pImpl->m_PositionMs = PositionMs;
 	m_pImpl->m_PositionValid = PositionValid;
 }
@@ -474,16 +447,17 @@ bool CMusicLyricsIntegration::GetCurrentLyric(char *pBuffer, size_t BufferSize) 
 	pBuffer[0] = '\0';
 	if(!g_Config.m_QmLyricsInMediaIsland)
 		return false;
-	if(!m_pImpl->m_HasSong || !m_pImpl->m_HasLyrics || m_pImpl->m_CurrentLyric.empty())
+	const auto Current = m_pImpl->m_Line.Text(m_pImpl->m_Lyrics);
+	if(!m_pImpl->m_HasSong || !m_pImpl->m_HasLyrics || !m_pImpl->m_PositionValid || Current.empty())
 		return false;
-	QmSodaHook::CopyUtf8Truncated(pBuffer, BufferSize, m_pImpl->m_CurrentLyric.data(), m_pImpl->m_CurrentLyric.size());
+	QmSodaHook::CopyUtf8Truncated(pBuffer, BufferSize, Current.data(), Current.size());
 	return pBuffer[0] != '\0';
 }
 
 bool CMusicLyricsIntegration::HasCurrentLyric() const
 {
 	return g_Config.m_QmLyricsInMediaIsland != 0 &&
-	       m_pImpl->m_HasSong && m_pImpl->m_HasLyrics && !m_pImpl->m_CurrentLyric.empty();
+	       m_pImpl->m_HasSong && m_pImpl->m_HasLyrics && m_pImpl->m_PositionValid && !m_pImpl->m_Line.Text(m_pImpl->m_Lyrics).empty();
 }
 
 bool CMusicLyricsIntegration::HasActiveLyrics() const
@@ -557,12 +531,8 @@ QmMusicLyrics::SSourceSnapshot CMusicLyricsIntegration::LyricsSnapshot() const
 	if(!m_pImpl->m_HasLyrics)
 		return {m_pImpl->m_SongId, m_pImpl->m_LoadedGeneration, m_pImpl->m_SongProcessId, false, nullptr, {}, {},
 			-1, -1, m_pImpl->m_PositionValid ? m_pImpl->m_PositionMs : -1, m_pImpl->m_MediaId, false};
-	const auto Selected = (m_pImpl->m_Source == 2 || m_pImpl->m_Source == 3) ?
-				      NeteaseLyrics::SelectLatestStartedLine(m_pImpl->m_Lyrics.m_Timeline, m_pImpl->m_PositionMs) :
-				      NeteaseLyrics::SelectCurrentLine(m_pImpl->m_Lyrics.m_Timeline, m_pImpl->m_PositionMs);
-	return {m_pImpl->m_SongId, m_pImpl->m_LoadedGeneration, m_pImpl->m_SongProcessId,
-		m_pImpl->m_ActiveLyrics, &m_pImpl->m_Lyrics, m_pImpl->m_CurrentLyric,
-		m_pImpl->m_PositionValid ? QmMusicLyrics::TranslationAt(m_pImpl->m_Lyrics, Selected.m_Index) : std::string_view(),
-		Selected.m_pLine != nullptr ? Selected.m_pLine->m_StartMs : -1,
-		Selected.m_pLine != nullptr ? Selected.m_pLine->m_EndMs : -1, m_pImpl->m_PositionValid ? m_pImpl->m_PositionMs : -1, m_pImpl->m_MediaId, m_pImpl->m_HasWordTiming};
+	return m_pImpl->m_Line.Snapshot({m_pImpl->m_SongId, m_pImpl->m_LoadedGeneration, m_pImpl->m_SongProcessId,
+		m_pImpl->m_ActiveLyrics, &m_pImpl->m_Lyrics, {}, {}, -1, -1,
+		m_pImpl->m_PositionValid ? m_pImpl->m_PositionMs : -1, m_pImpl->m_MediaId, m_pImpl->m_HasWordTiming},
+		m_pImpl->m_PositionValid);
 }

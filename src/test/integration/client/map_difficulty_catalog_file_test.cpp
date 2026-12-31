@@ -7,7 +7,9 @@
 #include <game/client/components/qmclient/map_difficulty_catalog.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
 #include <test/support/map_http_recorder.h>
+#include <test/support/skin7_refresh_test_engine.h>
 #include <test/test.h>
 
 #include <cstring>
@@ -203,4 +205,40 @@ TEST_F(MapDifficultyCatalogFile, CorruptDdnetCacheKeepsSqlFallbackAndCanBeReplac
 	ASSERT_TRUE(m_Catalog.Load(m_pStorage.get(), nullptr));
 	ASSERT_NE(m_Catalog.Find("Reef"), nullptr);
 	EXPECT_EQ(m_Catalog.Find("Reef")->m_Stars, 4);
+}
+
+TEST_F(MapDifficultyCatalogFile, BackgroundFailureKeepsDataUntilRetryPublishes)
+{
+	MapHttpTest::CHttpRecorder Http;
+	CSkin7RefreshTestEngine Engine;
+	CJobPool Pool;
+	Pool.Init(1);
+	Engine.m_pPool = &Pool;
+	CQmMapDifficultyCatalog Catalog(MapHttpTest::CreateResponse);
+	CServerInfo Server{};
+	str_copy(Server.m_aGameType, "DDNet");
+	str_copy(Server.m_aMap, "New map");
+	Catalog.RequestDdnetDifficulty(Server, Http, time_freq());
+	ASSERT_EQ(Http.m_vRequests.size(), 1u);
+	Http.m_vRequests[0]->Finish(R"({"name":"NEW map","type":"Brutal","difficulty":4})");
+	ASSERT_TRUE(Catalog.PollDdnetRequests(time_freq()));
+
+	ASSERT_TRUE(qm_storage::EnsureFolder(m_pStorage.get(), qm_storage::CACHE_MAPS_DIR));
+	const char *pPath = qm_storage::DDNET_MAP_DIFFICULTY_CACHE_FILE;
+	ASSERT_TRUE(m_pStorage->CreateFolder(pPath, IStorage::TYPE_SAVE));
+	Catalog.PollCacheWrites(*m_pStorage, Engine, 1);
+	ASSERT_NE(Engine.m_pAccepted, nullptr);
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_pAccepted));
+	Catalog.PollCacheWrites(*m_pStorage, Engine, 2);
+	ASSERT_TRUE(Catalog.DdnetCacheDirty());
+	ASSERT_EQ(Engine.m_Attempts, 1);
+	ASSERT_TRUE(m_pStorage->RemoveFolder(pPath, IStorage::TYPE_SAVE));
+	Catalog.PollCacheWrites(*m_pStorage, Engine, 2 + 10 * time_freq());
+	ASSERT_EQ(Engine.m_Attempts, 2);
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_pAccepted));
+	Catalog.PollCacheWrites(*m_pStorage, Engine, 3 + 10 * time_freq());
+	EXPECT_FALSE(Catalog.DdnetCacheDirty());
+	CQmMapDifficultyCatalog Restored;
+	ASSERT_TRUE(Restored.Load(m_pStorage.get(), nullptr));
+	EXPECT_EQ(Restored.SerializeDdnetCache(), Catalog.SerializeDdnetCache());
 }

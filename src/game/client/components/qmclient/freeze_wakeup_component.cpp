@@ -236,9 +236,9 @@ bool CQmFreezeWakeup::AddTextPopup(int AnchorClientId, int TextType, bool UseRol
 	if(!EnsureTextPopupCache(TextType))
 		return false;
 
-	const float Now = LocalTime();
+	const double Now = LocalTime();
 	int PopupIndex = -1;
-	float OldestStartTime = Now;
+	double OldestStartTime = Now;
 	for(int i = 0; i < FREEZE_WAKEUP_POPUP_MAX; ++i)
 	{
 		const auto &Popup = m_aFreezeWakeupPopups[i];
@@ -366,7 +366,7 @@ void CQmFreezeWakeup::CheckHammerWakeupActions()
 
 bool CQmFreezeWakeup::HasFreezeWakeupPopups() const
 {
-	const float Now = LocalTime();
+	const double Now = LocalTime();
 	for(const auto &Popup : m_aFreezeWakeupPopups)
 	{
 		if(Popup.m_Active && Now - Popup.m_StartTime < TextPopupDuration(Popup.m_TextType))
@@ -380,7 +380,7 @@ void CQmFreezeWakeup::RenderFreezeWakeupPopups()
 	if(!HasFreezeWakeupPopups())
 		return;
 
-	const float Now = LocalTime();
+	const double Now = LocalTime();
 	for(auto &Popup : m_aFreezeWakeupPopups)
 	{
 		if(!Popup.m_Active)
@@ -413,7 +413,7 @@ void CQmFreezeWakeup::RenderFreezeWakeupPopups()
 		const float PopIn = std::clamp(Elapsed / 0.12f, 0.0f, 1.0f);
 		const float FadeOut = (1.0f - std::clamp((Progress - 0.7f) / 0.3f, 0.0f, 1.0f)) * GameClient()->OtherTeamAlpha(Popup.m_AnchorClientId);
 		const float Rise = (1.0f - PopIn) * 6.0f;
-		const vec2 AnchorPos = GameClient()->m_aClients[Popup.m_AnchorClientId].m_RenderPos +
+		const vec2 AnchorPos = GameClient()->Scene().Position(Popup.m_AnchorClientId) +
 				       vec2(QMCLIENT_FREEZE_WAKEUP_POPUP_OFFSET.x * Popup.m_HorizontalSign, QMCLIENT_FREEZE_WAKEUP_POPUP_OFFSET.y) +
 				       vec2(QMCLIENT_FREEZE_WAKEUP_POPUP_DRIFT.x * Popup.m_HorizontalSign, QMCLIENT_FREEZE_WAKEUP_POPUP_DRIFT.y) * Progress;
 		const vec2 Pos =

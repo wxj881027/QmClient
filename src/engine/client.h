@@ -10,6 +10,7 @@
 #include <base/types.h>
 
 #include <engine/client/enums.h>
+#include <engine/client/prediction_window.h>
 #include <engine/demo.h>
 #include <engine/friends.h>
 #include <engine/shared/translation_context.h>
@@ -28,11 +29,13 @@
 #define CONNECTLINK_DOUBLE_SLASH "ddnet://"
 #define CONNECTLINK_NO_SLASH "ddnet:"
 
-class CCollision;
+class CPreparedMapPhysics;
 class CDemoExportJob;
+class CDemoSnapshotWriter;
 class CSnapshot;
 class CSnapshotBuffer;
 class IMap;
+struct SDemoSnapshotItem;
 struct SWarning;
 struct SClipVideoExport;
 
@@ -148,8 +151,9 @@ protected:
 	int m_aPredTick[NUM_DUMMIES] = {0, 0};
 	float m_aPredIntraTick[NUM_DUMMIES] = {0.0f, 0.0f};
 
-	float m_LocalTime = 0.0f;
-	float m_GlobalTime = 0.0f;
+	// 长时间运行后相邻帧可能只相差几十微秒，先做差再转为渲染参数。
+	double m_LocalTime = 0.0;
+	double m_GlobalTime = 0.0;
 	float m_RenderFrameTime = 0.0001f;
 	float m_FrameTimeAverage = 0.0001f;
 	// 主循环实际 CPU 忙时，不含 vsync/休眠等待。后台预热按它与刷新周期
@@ -232,9 +236,9 @@ public:
 
 	// Time in seconds since a map was joined, or `GlobalTime` if that
 	// hasn't happened yet.
-	float LocalTime() const { return m_LocalTime; }
+	double LocalTime() const { return m_LocalTime; }
 	// Time in seconds since the client was opened.
-	float GlobalTime() const { return m_GlobalTime; }
+	double GlobalTime() const { return m_GlobalTime; }
 
 	// Render statistics.
 
@@ -264,6 +268,7 @@ public:
 	virtual void Restart() = 0;
 	virtual void Quit() = 0;
 	virtual const char *DemoPlayer_Play(const char *pFilename, int StorageType) = 0;
+	virtual bool IsForegroundDemoPlayback() const { return false; }
 #if defined(CONF_VIDEORECORDER)
 	virtual const char *DemoPlayer_Render(const char *pFilename, int StorageType, const char *pVideoName, int SpeedIndex, bool StartPaused = false, float RangeStartSec = -1.0f, float RangeEndSec = -1.0f) = 0;
 	virtual const char *DemoPlayer_RenderClips(const SClipVideoExport &) { return ""; }
@@ -328,7 +333,12 @@ public:
 	virtual int MapDownloadTotalsize() const = 0;
 
 	// input
-	virtual int *GetInput(int Tick, int IsDummy = 0) const = 0;
+	virtual const int *GetInput(int Tick, int IsDummy = 0) const = 0;
+	// 返回零表示没有可复用的历史版本。换连接、覆盖或清空历史后必须换版本。
+	virtual uint64_t InputRevision(int) const { return 0; }
+	virtual SInputLink InputLinkAt(int, int) const { return {}; }
+	// 仅精确匹配实际成功提交的那一拍，沿用的按住状态仍允许预览。
+	virtual bool InputSubmitted(int, int) const { return false; }
 	// 只借用当前输入环，调用方不得跨输入写入或连接切换保留指针。
 	virtual void GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const
 	{
@@ -349,11 +359,10 @@ public:
 
 	// server info
 	virtual const class CServerInfo &ServerInfo() const = 0;
-	virtual void GetServerInfo(class CServerInfo *pServerInfo) const = 0;
 	virtual bool ServerCapAnyPlayerFlag() const = 0;
 
-	virtual int GetPredictionTime() = 0;
-	virtual int GetPredictionTick() = 0;
+	virtual SPredictionWindow PredictionWindow() const = 0;
+	int GetPredictionTime() const { return static_cast<int>(PredictionWindow().LeadMs()); }
 	virtual float PingMs() const = 0;
 	virtual float PredictionLeadMs() const = 0;
 	virtual float PredictionMarginMs() const = 0;
@@ -499,10 +508,6 @@ public:
 
 	virtual IFriends *Foes() = 0;
 
-	virtual void GetSmoothTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount) = 0;
-	// TClient
-	virtual void GetSmoothFreezeTick(int *pSmoothTick, float *pSmoothIntraTick, float MixAmount) = 0;
-
 	virtual void AddWarning(const SWarning &Warning) = 0;
 	virtual std::optional<SWarning> CurrentWarning() = 0;
 
@@ -547,9 +552,7 @@ class IGameClient : public IInterface
 	MACRO_INTERFACE("gameclient")
 protected:
 public:
-	// TClient
-	virtual bool CheckNewInput() = 0;
-	virtual bool IsFastInputActive() const = 0;
+	virtual void OnInputTiming(int, int, int) {}
 	virtual void SetConnectInfo(const NETADDR *pAddress) = 0;
 
 	virtual void OnConsoleInit() = 0;
@@ -567,10 +570,11 @@ public:
 	virtual bool QmUiAnimationsIdle() const { return true; }
 	// 连接资源在常规主循环推进，编辑器占用游戏更新时也不能暂停准备。
 	virtual void OnConnectionResourceUpdate() {}
+	virtual bool ConnectionResourcePreparationPending() const { return false; }
 	virtual bool ConnectionResourcePreparationFailed() const { return false; }
 	// 每次替换地图前都通知，即使客户端仍处于加载状态。
 	virtual void OnMapLoadStart() {}
-	virtual void SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision) {}
+	virtual void SetPreparedMapPhysics(std::unique_ptr<CPreparedMapPhysics> &&pPhysics) {}
 	// Render-only idle throttle requested by the game UI; 0 keeps the configured rate.
 	virtual int RenderThrottleRefreshRate() const = 0;
 	// 帧日志只读取界面的开关和设置页编号，不记录输入内容。
@@ -607,12 +611,20 @@ public:
 	virtual void ResetDemoPlaybackState() = 0;
 	// 本地模拟按客户端帧更新，返回 true 时本帧的预测世界已由本地模拟接管。
 	virtual bool UpdateLocalPrediction() { return false; }
+	virtual bool UpdatePredictionInputs() = 0;
+	// 只有还需预览下一拍输入的客户端才在预测时钟与快照相遇时继续取样。
+	virtual bool PredictAtSnapshot() const { return false; }
+	virtual bool QpiActive() const { return false; }
 	virtual void OnPredict() = 0;
 	virtual void OnActivateEditor() = 0;
 	virtual void OnWindowResize() = 0;
 
-	virtual int OnSnapInput(int *pData, bool Dummy, bool Force) = 0;
-	virtual void PrepareInputForSend(int *pData, int Size, bool Dummy) = 0;
+	struct SInputSample
+	{
+		int m_Size;
+		SInputLink m_Link = {};
+	};
+	virtual SInputSample OnSnapInput(int *pData, bool Dummy, bool Force) = 0;
 	virtual void OnDummySwap() = 0;
 	virtual void SendDummyInfo(bool Start) = 0;
 
@@ -651,9 +663,9 @@ public:
 
 	virtual int OnDemoRecSnap7(CSnapshot *pFrom, CSnapshotBuffer *pTo, int Conn) = 0;
 	// 在线候选的皮肤对象借用输入快照，必须在输入缓冲释放前提交。
-	virtual int TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrcSeven, int Conn, bool Dummy, SSixupSnapshotTranslation *pTranslation = nullptr) = 0;
+	virtual int TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrcSeven, int Conn, SSixupSnapshotTranslation *pTranslation = nullptr, CDemoSnapshotWriter *pDemo = nullptr) = 0;
 	virtual void CommitSnapshotTranslation(const SSixupSnapshotTranslation &Translation) = 0;
-	virtual void ProcessDemoSnapshot(CSnapshot *pSnap) = 0;
+	virtual void ProcessDemoSnapshot(CSnapshot *pSnap, std::span<const SDemoSnapshotItem> Items) = 0;
 
 	virtual void InitializeLanguage() = 0;
 

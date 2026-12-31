@@ -7,7 +7,10 @@
 #include <engine/shared/video.h>
 #endif
 
+#include <engine/completion_signal.h>
 #include <engine/input.h>
+
+#include <cstdint>
 
 class CGameClient;
 
@@ -147,7 +150,7 @@ protected:
 	/**
 	 * Gets the local time.
 	 */
-	float LocalTime() const;
+	double LocalTime() const;
 
 	/**
 	 * Get the HTTP interface
@@ -304,6 +307,62 @@ public:
 	{
 		return false;
 	}
+};
+
+// 主线程直接发布唤醒位。组件可在注册前请求运行，调度表扩容也不移动已经绑定的字。
+class CComponentActivity
+{
+	uint64_t *m_pReady = nullptr;
+	uint64_t m_Bit = 0;
+	bool m_Requested = false;
+
+public:
+	CComponentActivity() = default;
+	CComponentActivity(const CComponentActivity &) = delete;
+	CComponentActivity &operator=(const CComponentActivity &) = delete;
+
+	void Bind(uint64_t &Ready, uint64_t Bit)
+	{
+		m_pReady = &Ready;
+		m_Bit = Bit;
+		Set(m_Requested);
+	}
+
+	void Set(bool Active)
+	{
+		m_Requested = Active;
+		if(!m_pReady)
+			return;
+		if(Active)
+			*m_pReady |= m_Bit;
+		else
+			*m_pReady &= ~m_Bit;
+	}
+};
+
+class COnDemandComponent : public CComponent
+{
+	friend class CComponentDispatch;
+	CComponentActivity m_RenderActivity;
+
+protected:
+	void SetRenderActive(bool Active) { m_RenderActivity.Set(Active); }
+};
+
+class COnDemandUpdateComponent : public CComponent
+{
+	friend class CComponentDispatch;
+	mutable CComponentActivity m_UpdateActivity;
+	CCompletionSignal m_UpdateSignal;
+
+public:
+	// 允许前序组件唤醒后续服务，由服务完成清理后自行休眠。
+	void RequestUpdate() const { SetUpdateActive(true); }
+
+protected:
+	void SetUpdateActive(bool Active) const { m_UpdateActivity.Set(Active); }
+	// 未注册到调度表时信号为空，独立使用者仍可主动轮询。
+	const CCompletionSignal &UpdateSignal() const { return m_UpdateSignal; }
 };
 
 #endif

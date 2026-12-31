@@ -74,14 +74,14 @@ namespace
 		bool m_Pill;
 
 		// 每批暂存一圈光晕的 24 对图元，按生成顺序提交，避免跨层重排半透明顶点。
-		std::array<IGraphics::TQuadVertices, 48> m_aQuads;
+		std::array<IGraphics::TSolidQuad, 48> m_aQuads;
 		size_t m_NumQuads = 0;
 
 		void Flush()
 		{
 			if(m_NumQuads == 0)
 				return;
-			m_Graphics.QuadsDrawVertices({m_aQuads.data(), m_NumQuads});
+			m_Graphics.QuadsDrawSolid({m_aQuads.data(), m_NumQuads});
 			m_NumQuads = 0;
 		}
 
@@ -89,10 +89,10 @@ namespace
 		{
 			// 原自由四边形按 A、B、D、C 传入，再由前端交换末两角。这里直接按轮廓写入。
 			auto &Quad = m_aQuads[m_NumQuads++];
-			Quad[0] = {m_Origin + A * m_Scale, {0.0f, 0.0f}, Ca};
-			Quad[1] = {m_Origin + B * m_Scale, {1.0f, 0.0f}, Cb};
-			Quad[2] = {m_Origin + C * m_Scale, {0.0f, 1.0f}, Cc};
-			Quad[3] = {m_Origin + D * m_Scale, {1.0f, 1.0f}, Cd};
+			Quad[0] = {m_Origin + A * m_Scale, Ca};
+			Quad[1] = {m_Origin + B * m_Scale, Cb};
+			Quad[2] = {m_Origin + C * m_Scale, Cc};
+			Quad[3] = {m_Origin + D * m_Scale, Cd};
 			if(m_NumQuads == m_aQuads.size())
 				Flush();
 		}

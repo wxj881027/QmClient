@@ -6,6 +6,8 @@
 #include <engine/console.h>
 #include <engine/friends.h>
 
+#include <array>
+
 class IConfigManager;
 
 class CFriends : public IFriends
@@ -16,6 +18,13 @@ class CFriends : public IFriends
 	int m_NumFriends;
 	int m_NumCategories;
 	uint64_t m_Revision = 0;
+
+	// 只保存下标加一，零为空。即使满员也至少有一半空槽，查询、增删和整表替换不再申请存储。
+	static_assert(MAX_FRIENDS <= UINT16_MAX);
+	std::array<uint16_t, MAX_FRIENDS * 2> m_aIdentitySlots{};
+	bool m_HasClans = false;
+	void IndexFriend(int Index);
+	void RebuildIndex();
 
 	static void ConAddFriend(IConsole::IResult *pResult, void *pUserData);
 	static void ConRemoveFriend(IConsole::IResult *pResult, void *pUserData);
@@ -45,6 +54,7 @@ public:
 	int NumFriends() const override { return m_NumFriends; }
 	uint64_t Revision() const override { return m_Revision; }
 	const CFriendInfo *GetFriend(int Index) const override;
+	SIdentity MatchIdentity(const char *pName, const char *pClan, bool IgnoreClan) const override;
 	int GetFriendState(const char *pName, const char *pClan) const override;
 	bool IsFriend(const char *pName, const char *pClan, bool PlayersOnly) const override;
 	bool IsFriendPinned(const char *pName, const char *pClan) const override;

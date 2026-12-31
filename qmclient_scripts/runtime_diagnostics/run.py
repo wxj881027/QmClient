@@ -26,12 +26,42 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "qmclient_scripts" / "integration"))
 import ddnet_integration  # noqa: E402
+from process_harness import Process  # noqa: E402
 
 if __package__:
-	from . import motion_consistency, presentmon
+	from . import motion_consistency, presentmon, server_inputs
 else:
 	import motion_consistency
 	import presentmon
+	import server_inputs
+
+
+def _process_sample(pid):
+	"""仅在测量窗口两端读取 Windows 进程累计量，不在逐帧路径轮询。"""
+	if os.name != "nt":
+		return None
+	from ctypes import wintypes
+	class MemoryCounters(ctypes.Structure):
+		_fields_ = [("size", wintypes.DWORD), ("faults", wintypes.DWORD)] + [
+			(key, ctypes.c_size_t) for key in ("peak_ws", "ws", "peak_pp", "pp", "peak_np", "np", "page", "peak_page", "private")]
+	kernel = ctypes.WinDLL("kernel32")
+	kernel.OpenProcess.restype = wintypes.HANDLE
+	handle = kernel.OpenProcess(0x0410, False, pid)
+	if not handle:
+		return None
+	handle = wintypes.HANDLE(handle)
+	try:
+		counters = MemoryCounters()
+		counters.size = ctypes.sizeof(counters)
+		times = [ctypes.c_uint64() for _ in range(4)]
+		if not kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+			return None
+		if not kernel.K32GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.size):
+			return None
+		return {"cpu_seconds": (times[2].value + times[3].value) / 1e7, "working_set_bytes": counters.ws,
+		        "peak_working_set_bytes": counters.peak_ws, "private_bytes": counters.private, "page_faults": counters.faults}
+	finally:
+		kernel.CloseHandle(handle)
 
 
 def _find_renderdoccmd() -> str | None:
@@ -230,40 +260,91 @@ def _foreground(pid):
 	return owner.value == pid
 
 
-def _move(client, duration, phases, inject_mouse):
+def _movement_events(duration, hook):
+	# 覆盖短于一个物理 tick 的轻点、短钩和持续牵引。时间是投递目标，真实时刻另记。
+	for step in range(int(duration / .65)):
+		base = step * .65
+		key = ord("D" if step % 2 == 0 else "A")
+		yield base + .10, key, True
+		if hook:
+			yield base + .16, ord("K"), True
+			yield base + .16 + (.008, .07, .30)[step % 3], ord("K"), False
+		yield base + .49, key, False
+
+
+def _server_receive(values):
+	# 仅服务端收包方向，服务器内部把 sv_net_fake_rtt 除二。报告保存用户指定的单向毫秒数。
+	delay, jitter, loss, reorder = values
+	if not (0 <= delay <= 1000 and 0 <= jitter <= 1000 and 0 <= loss <= 100 and 0 <= reorder <= 100):
+		raise ValueError("服务端收包延迟和抖动须为 0 至 1000 毫秒，丢包和乱序概率须为 0 至 100")
+	return {"sv_net_fake_rtt": 2 * delay, "sv_net_fake_jitter": jitter,
+	        "sv_net_fake_loss": loss, "sv_net_fake_reorder": reorder}
+
+
+def _configure_receive(server, values):
+	# 主号与分身都完成握手后再注入。逐项回读，旧服务端不支持时本轮不能用于对照。
+	for name, value in _server_receive(values).items():
+		server.command(f"{name} {value}")
+		server.command(name)
+		server.wait_for_log_exact(f"config: Value: {value}", timeout=3)
+
+
+def _switch_back_to_main(client):
+	# 服务端入服消息可能早于分身的 CON_READY。等客户端完成自动切换后再切回主号。
+	deadline = time.monotonic() + 10
+	while time.monotonic() < deadline:
+		client.command("cl_dummy")
+		value = client.wait_for_log(lambda log: log.line in ("config: Value: 0", "config: Value: 1"),
+		                            "current dummy connection", timeout=3)
+		if value.line.endswith("1"):
+			client.command("cl_dummy 0")
+			client.command("cl_dummy")
+			client.wait_for_log_exact("config: Value: 0", timeout=3)
+			return
+		time.sleep(.02)
+	raise RuntimeError("分身未在期限内完成连接")
+
+
+def _move(client, hwnd, duration, phases, inject_mouse, hook):
 	# 只投递到本轮客户端窗口，不向桌面发送全局按键。失焦或中断时松开已按下的键。
 	pid = client.process.pid
-	hwnd = _find_visible_window(pid)
 	if not hwnd or not _foreground(pid):
 		raise RuntimeError("移动采样需要本轮客户端处于前台")
 	user = ctypes.windll.user32
 	def post(key, down):
 		scan = user.MapVirtualKeyW(key, 0)
+		before, _ = presentmon.counter()
 		if not user.PostMessageW(hwnd, 0x100 if down else 0x101, key, 1 | (scan << 16) | (0 if down else 0xc0000000)):
 			raise RuntimeError("无法向测试窗口投递移动事件")
-		if inject_mouse and user.GetForegroundWindow() == hwnd and _foreground(pid):
+		after, _ = presentmon.counter()
+		if inject_mouse and key != ord("K") and user.GetForegroundWindow() == hwnd and _foreground(pid):
 			# 合成相对位移只在显式请求时使用，不点击鼠标。
 			user.mouse_event(1, 4 if down else -4, 0, 0, 0)
-		phases.append({"label": chr(key) + (" down" if down else " up"), "at": time.time()})
+		phases.append({"label": chr(key) + (" down" if down else " up"), "at": time.time(),
+		               "post_qpc": before, "posted_qpc": after})
 	start = time.monotonic()
 	phases.append({"label": "start", "at": time.time()})
-	held = None
+	held = set()
+	events = iter(_movement_events(duration, hook))
+	pending = next(events, None)
 	try:
-		step = 0
 		while (elapsed := time.monotonic() - start) < duration:
 			if not _foreground(pid) or client.process.poll() is not None:
 				raise RuntimeError("移动采样期间客户端失焦或退出")
-			if held and elapsed >= .65 * step + .49:
-				post(held, False)
-				held = None
-				step += 1
-			elif not held and step < int(duration / .65) and elapsed >= .65 * step + .1:
-				held = ord("D" if step % 2 == 0 else "A")
-				post(held, True)
-			time.sleep(.01)
+			if pending is not None and elapsed >= pending[0]:
+				_, key, down = pending
+				post(key, down)
+				if down:
+					held.add(key)
+				else:
+					held.discard(key)
+				pending = next(events, None)
+				continue
+			time.sleep(min(.01, (pending[0] if pending else duration) - elapsed))
 	finally:
-		if held and client.process.poll() is None:
-			post(held, False)
+		if client.process.poll() is None:
+			for key in sorted(held):
+				post(key, False)
 	phases.append({"label": "end", "at": time.time()})
 
 
@@ -327,6 +408,13 @@ def main() -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("--build-dir", type=Path, default=Path("cmake-build-fast"))
 	parser.add_argument("--duration", type=float, required=True, help="进游戏后的采样时长（秒），必填")
+	parser.add_argument("--server-exe", type=Path, help="单独指定同工作区构建的本地服务端，可用 Debug 服务端搭配 Release 客户端")
+	parser.add_argument("--server-inputs", action="store_true", help="仅随 --motion-run，核对隔离测试服的实际输入入队、分发和角色接收")
+	parser.add_argument("--server-rx", type=int, nargs=4, default=[0, 0, 0, 0],
+	                    metavar=("DELAY_MS", "JITTER_MS", "LOSS_PCT", "REORDER_PCT"),
+	                    help="连接后仅在本地服务器收包时模拟单向延迟、抖动及丢包和乱序概率")
+	parser.add_argument("--particles", type=int, default=0, help="隔离客户端的彩色烟雾粒子压力负载，限本地连接")
+	parser.add_argument("--dummies", type=int, default=0, help="本地多人压力场景，需支持 dbg_dummies 的服务端")
 	parser.add_argument("--map", help="默认 dm1，--motion-run 默认 Tsunami")
 	parser.add_argument("--renderdoc", action="store_true", help="连接后注入 RenderDoc 抓一帧")
 	parser.add_argument("--demo", type=Path, default=None, help="回放 demo 压帧（替代 connect；默认夹具 pumpl_stress.demo）")
@@ -341,15 +429,27 @@ def main() -> int:
 	parser.add_argument("--presentmon", action="store_true", help="用 PresentMon 2.6 按本轮 PID 采集上屏节奏")
 	parser.add_argument("--presentmon-exe", type=Path)
 	parser.add_argument("--warmup", type=float, default=0, help="进服或开始回放后额外预热秒数")
+	parser.add_argument("--foreground", action="store_true", help="要求本次客户端在前台采样")
 	parser.add_argument("--motion-run", action="store_true", help="Windows 本地进服，连接分身并向游戏窗口交替投递 D/A")
+	parser.add_argument("--motion-hook", action="store_true", help="仅随 --motion-run，向本轮客户窗口交替投递轻点、短钩与持续钩")
 	parser.add_argument("--motion-mouse", action="store_true", help="仅随 --motion-run，在本轮前台窗口内向系统注入微小鼠标相对位移")
 	args = parser.parse_args()
-	if args.motion_mouse and not args.motion_run:
-		parser.error("--motion-mouse 需要 --motion-run")
+	try:
+		_server_receive(args.server_rx)
+	except ValueError as error:
+		parser.error(str(error))
+	if any(args.server_rx) and (args.demo or args.demo_fixture):
+		parser.error("--server-rx 仅适用于本地实时连接")
+	if not 0 <= args.particles <= 8192 or (args.particles and (args.demo or args.demo_fixture or args.motion_run or args.duration + args.warmup >= 120)):
+		parser.error("--particles 只用于不足 120 秒的本地连接，粒子数范围为 0 到 8192")
+	if not 0 <= args.dummies <= 127 or (args.dummies and (args.demo or args.demo_fixture or args.motion_run)):
+		parser.error("--dummies 只用于本地连接场景，人数范围为 0 到 127")
+	if (args.motion_mouse or args.motion_hook) and not args.motion_run:
+		parser.error("--motion-mouse 和 --motion-hook 需要 --motion-run")
 	if not math.isfinite(args.duration) or args.duration <= 0 or not math.isfinite(args.warmup) or args.warmup < 0:
 		parser.error("采样时长必须为正数，预热时间不能为负数")
-	if (args.presentmon or args.motion_run) and os.name != "nt":
-		parser.error("--presentmon 和 --motion-run 需要 Windows")
+	if (args.presentmon or args.motion_run or args.foreground) and os.name != "nt":
+		parser.error("--presentmon、--foreground 和 --motion-run 需要 Windows")
 	if args.motion_run and (args.demo or args.demo_fixture or args.inject_chat or args.zoom_cycle):
 		parser.error("--motion-run 仅适用于无聊天和缩放注入的 connect 模式")
 	if args.map is None:
@@ -362,10 +462,11 @@ def main() -> int:
 		settings.setdefault("cl_predict_dummy", "0")
 		settings.setdefault("cl_default_zoom", "6")
 		settings.setdefault("cl_show_others", "1")
-		if args.motion_mouse:
-			settings.setdefault("qm_input_latency_probe", "1")
+		settings.setdefault("qm_input_latency_probe", "1")
 		settings.setdefault("cl_antiping_players", "0")
 		settings.setdefault("qm_motion_probe", "1")
+	if args.server_inputs and (not args.motion_run or args.renderdoc or settings.get("qm_motion_probe") != "1"):
+		parser.error("--server-inputs 需要 --motion-run、qm_motion_probe 1 和单个客户端进程")
 	try:
 		tool = presentmon.executable(args.presentmon_exe) if args.presentmon else None
 	except FileNotFoundError as exc:
@@ -383,7 +484,7 @@ def main() -> int:
 
 	build_dir = args.build_dir.resolve()
 	client_exe = build_dir / "DDNet.exe" if os.name == "nt" else build_dir / "DDNet"
-	server_exe = build_dir / ("DDNet-Server.exe" if os.name == "nt" else "DDNet-Server")
+	server_exe = args.server_exe.resolve() if args.server_exe else build_dir / ("DDNet-Server.exe" if os.name == "nt" else "DDNet-Server")
 	for exe in (client_exe, server_exe):
 		if not exe.is_file():
 			raise SystemExit(f"构建产物不存在：{exe}")
@@ -423,7 +524,10 @@ def main() -> int:
 	capture = None
 	server = client = None
 	try:
-		server = env.server([f"sv_map {args.map}", "sv_port 0"])
+		server_commands = [f"sv_map {args.map}", "sv_port 0"]
+		if args.dummies:
+			server_commands += ["sv_max_clients 128", f"dbg_dummies {args.dummies}"]
+		server = server_inputs.launch(env, server_commands, tmp_dir) if args.server_inputs else env.server(server_commands)
 		startup = [
 			"gfx_backend Vulkan",
 			"gfx_fullscreen 0",
@@ -435,7 +539,8 @@ def main() -> int:
 		startup += [s.replace("=", " ", 1) for s in args.set if not s.startswith(("qm_perf=", "qm_perf_auto_record="))]
 		startup += [f"{k} {v}" for k, v in settings.items() if k not in explicit]
 		client = env.client(startup)
-		server.wait_for_startup(timeout=30)
+		if not args.server_inputs:
+			server.wait_for_startup(timeout=30)
 		client.wait_for_startup(timeout=30)
 		if demo_src is not None:
 			# demo 播放自带内嵌地图快照，不连服务器（服务端仅作占位）。拷贝进客户端工作区再 play。
@@ -444,31 +549,65 @@ def main() -> int:
 			shutil.copyfile(demo_src, demo_dst)
 			client.command(f'play "demos/{demo_src.name}"')
 		else:
-			client.command(f"connect localhost:{server.port}")
+			host = "127.0.0.1" if args.server_inputs else "localhost"
+			client.command(f"connect {host}:{server.port}")
 			server.wait_for_log_prefix("server: player has entered the game", timeout=30)
+		if args.dummies:
+			server.command("status")
+			# 调试假人按倒序占槽。只认本次 status 返回的在线记录，避免把配置请求当作场景已生效。
+			online = set()
+			def crowd_ready(log):
+				match = re.search(r"^server: id=\d+ .* name='Debug dummy (\d+)' client=", log.line)
+				if match:
+					online.add(int(match.group(1)))
+				return len(online) == args.dummies
+			server.wait_for_log(crowd_ready, description="debug dummies in server status", timeout=10)
+		if args.particles:
+			# 服务端已进服时客户端可能仍在接收首个快照。
+			deadline = time.monotonic() + 15
+			while True:
+				client.command(f"qm_test_particles {args.particles}")
+				event = client.wait_for_log(lambda log: log.line.startswith("qm/test: particles="), "particle injection", timeout=5)
+				if event.line == f"qm/test: particles={args.particles} requested={args.particles}":
+					break
+				if not event.line.startswith("qm/test: particles=0 ") or time.monotonic() >= deadline:
+					raise RuntimeError(f"粒子注入不完整 {event.line}")
+				time.sleep(.05)
 		if args.motion_run:
 			client.command("dummy_connect")
 			server.wait_for_log_prefix("server: player has entered the game", timeout=15)
-			client.command("cl_dummy 0")
+			_switch_back_to_main(client)
 			client.command("cl_dummy_copy_moves 1")
+			if args.motion_hook:
+				client.command("bind k +hook")
+		if any(args.server_rx):
+			_configure_receive(server, args.server_rx)
 		if tool:
 			capture = presentmon.Capture(tool, client.process.pid, out_dir, args.warmup + args.duration)
-		if args.motion_run:
-			hwnd = _find_visible_window(client.process.pid)
-			if hwnd:
-				_attach_foreground(hwnd)
+		if args.motion_run or args.foreground:
+			deadline = time.monotonic() + 5
+			while not (hwnd := Process.focus_client(client.process.pid)):
+				if client.process.poll() is not None or time.monotonic() >= deadline:
+					raise RuntimeError("本轮客户端无法获得前台，停止本次采样")
+				time.sleep(.1)
 		if args.warmup or capture:
 			time.sleep(max(args.warmup, 1.0 if capture else 0))
 		if capture:
 			capture.check()
+		process_start = _process_sample(client.process.pid)
 		start, hz = presentmon.counter()
 		focused = _foreground(client.process.pid)
+		if (args.motion_run or args.foreground) and not focused:
+			raise RuntimeError("预热后客户端不在前台")
 		if args.motion_run:
-			_move(client, args.duration, phases, args.motion_mouse)
+			_move(client, hwnd, args.duration, phases, args.motion_mouse, args.motion_hook)
 		else:
 			_sample(client, server, demo_src is None, args.duration, args.inject_chat, args.zoom_cycle, phases)
 		end, _ = presentmon.counter()
+		process_end = _process_sample(client.process.pid)
 		focused_end = _foreground(client.process.pid)
+		if (args.motion_run or args.foreground) and not focused_end:
+			raise RuntimeError("采样结束时客户端不在前台")
 		if args.renderdoc:
 			capture_file, capture_error = _renderdoc_capture_second_client(
 				renderdoc_cmd, client_exe, build_dir, server.port, out_dir
@@ -480,6 +619,9 @@ def main() -> int:
 				client.wait_for_exit(timeout=15)
 			if server and server.process.poll() is None:
 				server.exit()
+				if args.server_inputs:
+					# 服务端只在正常关服时一次性写盘，不能让 kill_all 中断写入。
+					server.wait_for_exit(timeout=15)
 		finally:
 			env.kill_all()
 			if capture:
@@ -504,14 +646,20 @@ def main() -> int:
 	commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True, capture_output=True).stdout.strip() if shutil.which("git") else None
 	report = {
 		"run_id": run_id,
+		"process": {"start": process_start, "end": process_end},
 		"condition": {
 			"client_exe": str(client_exe),
+			"client_sha256": hashlib.sha256(client_exe.read_bytes()).hexdigest(),
+			"server_sha256": hashlib.sha256(server_exe.read_bytes()).hexdigest(),
+			"demo_sha256": hashlib.sha256(demo_src.read_bytes()).hexdigest() if demo_src else None,
+			"dummies": args.dummies, "particles": args.particles, "inject_chat": args.inject_chat, "zoom_cycle": args.zoom_cycle,
 			"client_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(client_exe.stat().st_mtime)),
 			"map": args.map, "duration_s": args.duration, "backend": settings.get("gfx_backend", "Vulkan"),
 			"commit": commit, "pid": client.process.pid, "physical": physical[-1] if physical else None,
 			"refresh_hz": rates or None, "start_qpc": start, "end_qpc": end, "counter_hz": hz,
 			"foreground_start": focused, "foreground_end": focused_end, "motion_run": args.motion_run,
-			"motion_mouse": args.motion_mouse,
+			"motion_mouse": args.motion_mouse, "motion_hook": args.motion_hook, "server_rx": args.server_rx,
+			"server_inputs": args.server_inputs,
 			"warmup_s": (max(args.warmup, 1.0) if capture else args.warmup), "settings": settings,
 			"swapchain": [line for line in log.splitlines() if "swapchain present:" in line],
 			"mode": "demo" if demo_src is not None else "connect", "demo": str(demo_src) if demo_src is not None else "",
@@ -534,6 +682,21 @@ def main() -> int:
 		if frames and frames[0]["counter_hz"] != hz:
 			raise RuntimeError("客户端计时器与 QPC 频率不同，不能匹配")
 		analysis = motion_consistency.analyze(frames, events, start, end, hz, rates, target_speed=10 if args.motion_run else None)
+		if args.motion_run and frames:
+			if analysis["steady"]["unfocused"]:
+				raise RuntimeError("客户端未在全部移动采样帧中持有 SDL 焦点")
+			analysis["steady"]["posted"] = motion_consistency.posted_responses(frames, phases, start, end, hz)
+		if probe:
+			deliveries = probe[0].with_name(probe[0].name.replace("qm_smoothness_", "qm_deliveries_"))
+			if deliveries.is_file():
+				analysis["steady"]["deliveries"] = motion_consistency.delivery_stats(deliveries, frames, start, end, hz)
+				report["deliveries_csv"] = str(deliveries.relative_to(out_dir))
+			if args.server_inputs:
+				path = tmp_dir / server_inputs.FILENAME
+				if not path.is_file() or not deliveries.is_file() or not frames or frames[0]["frame"] != 1:
+					raise RuntimeError("核对服务端输入需要本轮完整的服务端、客户端发包及帧记录")
+				analysis["server_inputs"] = server_inputs.analyze(path, deliveries, frames, start, end, hz)
+				report["server_inputs_csv"] = str(path.relative_to(out_dir))
 		analysis["swapchains"] = chains
 		if capture:
 			analysis["presentmon_warnings"] = presentmon.warnings(capture.log)
@@ -548,7 +711,7 @@ def main() -> int:
 		report["smoothness"] = "smoothness.json"
 		if probe:
 			report["probe_csv"] = str(probe[0].relative_to(out_dir))
-	if any(settings.get(k) == "1" for k in ("qm_motion_probe", "qm_input_latency_probe")) and not probe:
+	if (settings.get("qm_motion_probe") == "1" or settings.get("qm_input_latency_probe") in ("1", "2")) and not probe:
 		raise RuntimeError("客户端没有输出探针 CSV，请核对构建和正常退出日志")
 	(out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 	print(json.dumps(report, ensure_ascii=False, indent=2))

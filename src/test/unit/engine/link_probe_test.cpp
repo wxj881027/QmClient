@@ -161,6 +161,63 @@ TEST(LinkProbe, RecordSentFailsWhenAllSlotsAreInFlight)
 	EXPECT_TRUE(Tracker.RecordSent(MakeId(200), 2 * FREQ));
 }
 
+TEST(LinkProbe, MatureWindowPublishesEvenWhenAllProbesAlreadySettled)
+{
+	CLinkProbeTracker Tracker;
+	Tracker.Reset(0);
+	RunSamples(Tracker, 10, 8, 0, 2 * FREQ);
+	EXPECT_EQ(Tracker.TotalSamples(), 10u);
+	Tracker.Update(10 * FREQ - 1, FREQ);
+	EXPECT_FALSE(Tracker.HasEstimate());
+	Tracker.Update(10 * FREQ, FREQ);
+	EXPECT_TRUE(Tracker.HasEstimate());
+	EXPECT_FLOAT_EQ(Tracker.UnconfirmedPercent(), 20.0f);
+}
+
+TEST(LinkProbe, OldestPendingDeadlineSurvivesSlotReuseAndOutOfOrderSendTimes)
+{
+	CLinkProbeTracker Tracker;
+	Tracker.Reset(0);
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(1), 500));
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(2), 1000));
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(3), 250));
+	Tracker.Update(2249, FREQ);
+	EXPECT_EQ(Tracker.TotalSamples(), 0u);
+	Tracker.Update(2250, FREQ);
+	EXPECT_EQ(Tracker.TotalSamples(), 1u);
+	EXPECT_FALSE(Tracker.Confirm(MakeId(3)));
+	ASSERT_TRUE(Tracker.Confirm(MakeId(1)));
+	Tracker.Update(2500, FREQ);
+	EXPECT_EQ(Tracker.TotalSamples(), 2u);
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(4), 2500));
+	Tracker.Update(3000, FREQ);
+	EXPECT_EQ(Tracker.TotalSamples(), 3u);
+	EXPECT_EQ(Tracker.TotalUnconfirmed(), 2u);
+	EXPECT_TRUE(Tracker.Confirm(MakeId(4)));
+	Tracker.Update(4500, FREQ);
+	EXPECT_EQ(Tracker.TotalSamples(), 4u);
+	EXPECT_EQ(Tracker.TotalUnconfirmed(), 2u);
+}
+
+TEST(LinkProbe, FullSlotMaskIsClearedOnStallAndLaterSamplesStartUnconfirmed)
+{
+	CLinkProbeTracker Tracker;
+	Tracker.Reset(0);
+	for(int Id = 0; Id < 64; ++Id)
+	{
+		const auto ProbeId = MakeId(static_cast<unsigned char>(Id));
+		ASSERT_TRUE(Tracker.RecordSent(ProbeId, 0));
+		ASSERT_TRUE(Tracker.Confirm(ProbeId));
+	}
+	Tracker.OnFrame(FREQ, FREQ);
+	EXPECT_EQ(Tracker.TotalIgnored(), 64u);
+	EXPECT_FALSE(Tracker.Confirm(MakeId(63)));
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(0), FREQ));
+	Tracker.Update(3 * FREQ, FREQ);
+	EXPECT_EQ(Tracker.TotalSamples(), 1u);
+	EXPECT_EQ(Tracker.TotalUnconfirmed(), 1u);
+}
+
 TEST(LinkProbe, ResetClearsEstimateAndCounters)
 {
 	CLinkProbeTracker Tracker;
@@ -171,4 +228,54 @@ TEST(LinkProbe, ResetClearsEstimateAndCounters)
 	EXPECT_FALSE(Tracker.HasEstimate());
 	EXPECT_EQ(Tracker.TotalSamples(), 0u);
 	EXPECT_EQ(Tracker.Copies(3), 1);
+}
+
+TEST(LinkProbe, UnsubmittedProbeCannotInflateTheUpstreamCopyCount)
+{
+	CLinkProbeTracker Tracker;
+	Tracker.Reset(0);
+	EXPECT_FALSE(Tracker.RecordSent(MakeId(99), -1));
+	EXPECT_FALSE(Tracker.Confirm(MakeId(99)));
+	RunSamples(Tracker, 10, 10, 0, 10 * FREQ);
+	ASSERT_TRUE(Tracker.HasEstimate());
+	EXPECT_EQ(Tracker.TotalSamples(), 10u);
+	EXPECT_EQ(Tracker.TotalUnconfirmed(), 0u);
+	EXPECT_EQ(Tracker.Copies(3), 1);
+}
+
+TEST(LinkProbe, ReplyBehindAReceiveBudgetBoundaryStillSettlesWithItsPeers)
+{
+	CLinkProbeTracker Tracker;
+	Tracker.Reset(0);
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(1), 0));
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(2), 0));
+	EXPECT_TRUE(Tracker.Confirm(MakeId(1)));
+	Tracker.Update(2 * FREQ, FREQ, false);
+	EXPECT_EQ(Tracker.TotalSamples(), 0u);
+	EXPECT_TRUE(Tracker.Confirm(MakeId(2)));
+	Tracker.Update(2 * FREQ + 1, FREQ, true);
+	EXPECT_EQ(Tracker.TotalSamples(), 2u);
+	EXPECT_EQ(Tracker.TotalUnconfirmed(), 0u);
+	EXPECT_EQ(Tracker.TotalIgnored(), 0u);
+}
+
+TEST(LinkProbe, ContinuousLocalBacklogRetiresOnlyExpiredSamplesAndCannotBiasTheWindow)
+{
+	CLinkProbeTracker Tracker;
+	Tracker.Reset(0);
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(1), 0));
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(2), 0));
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(3), 100));
+	ASSERT_TRUE(Tracker.Confirm(MakeId(1)));
+	Tracker.Update(2 * FREQ + FREQ / 4 - 1, FREQ, false);
+	EXPECT_EQ(Tracker.TotalIgnored(), 0u);
+	Tracker.Update(2 * FREQ + FREQ / 4, FREQ, false);
+	EXPECT_EQ(Tracker.TotalIgnored(), 2u);
+	EXPECT_EQ(Tracker.TotalSamples(), 0u);
+	EXPECT_FALSE(Tracker.Confirm(MakeId(2)));
+	EXPECT_TRUE(Tracker.Confirm(MakeId(3)));
+	Tracker.Update(2 * FREQ + FREQ / 4 + 1, FREQ, true);
+	EXPECT_EQ(Tracker.TotalSamples(), 1u);
+	EXPECT_EQ(Tracker.TotalUnconfirmed(), 0u);
+	EXPECT_EQ(Tracker.TotalIgnored(), 2u);
 }

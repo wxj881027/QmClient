@@ -16,7 +16,7 @@
 #include <new>
 
 CLaser::CLaser(CGameWorld *pGameWorld, vec2 Pos, vec2 Direction, float StartEnergy, int Owner, int Type) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_LASER)
+	CEntity(pGameWorld, ENTITY_TYPE)
 {
 	m_Pos = Pos;
 	m_Number = 0;
@@ -30,7 +30,7 @@ CLaser::CLaser(CGameWorld *pGameWorld, vec2 Pos, vec2 Direction, float StartEner
 	m_EvalTick = 0;
 	m_Type = Type;
 	m_ZeroEnergyBounceInLastTick = false;
-	m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
+	m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->TuneZoneAt(m_Pos) : 0;
 	GameWorld()->InsertEntity(this);
 	DoBounce();
 }
@@ -39,7 +39,7 @@ bool CLaser::HitCharacter(vec2 From, vec2 To)
 {
 	static const vec2 StackedLaserShotgunBugSpeed = vec2(-2147483648.0f, -2147483648.0f);
 	vec2 At;
-	CCharacter *pOwnerChar = GameWorld()->GetCharacterById(m_Owner);
+	CCharacter *pOwnerChar = GameWorld()->GetAliveCharacterById(m_Owner);
 	CCharacter *pHit;
 	bool DontHitSelf = (GameWorld()->m_WorldConfig.m_OldLaser || !GameWorld()->m_WorldConfig.m_IsDDRace) || (m_Bounces == 0);
 
@@ -93,7 +93,7 @@ bool CLaser::HitCharacter(vec2 From, vec2 To)
 	}
 	else if(m_Type == WEAPON_LASER)
 	{
-		pHit->Unfreeze();
+		pHit->Unfreeze(pOwnerChar ? pOwnerChar->GetCid() : -1);
 	}
 	return true;
 }
@@ -106,7 +106,7 @@ void CLaser::Discard()
 	// 留着旧起点会从上一处画出一条不存在的激光。
 	m_From = m_Pos;
 	m_Energy = -1;
-	m_MarkedForDestroy = true;
+	MarkForDestroy();
 }
 
 void CLaser::DoBounce()
@@ -116,7 +116,7 @@ try
 
 	if(m_Energy < 0)
 	{
-		m_MarkedForDestroy = true;
+		MarkForDestroy();
 		return;
 	}
 	m_PrevPos = m_Pos;
@@ -125,18 +125,12 @@ try
 	vec2 To = m_Pos + m_Dir * m_Energy;
 	if(!QmCollision::CanQueryLine(m_Pos, To))
 	{
-		m_MarkedForDestroy = true;
+		Discard();
 		return;
 	}
 
 	CCollision *const pCollision = Collision();
-	bool Incomplete = false;
-	const int Res = pCollision->IntersectLineTeleWeapon(m_Pos, To, &Coltile, &To, nullptr, &Incomplete);
-	if(Incomplete)
-	{
-		Discard();
-		return;
-	}
+	const int Res = pCollision->IntersectLineTeleWeapon(m_Pos, To, &Coltile, &To);
 
 	if(Res)
 	{
@@ -159,16 +153,10 @@ try
 				const int Y = round_to_int(Coltile.y);
 				const SRestoreTile Restore{*pCollision, X, Y, pCollision->GetTile(X, Y)};
 				pCollision->SetCollisionAt(X, Y, TILE_SOLID);
-				pCollision->MovePoint(&TempPos, &TempDir, 1.0f, nullptr, &Incomplete);
+				pCollision->MovePoint(&TempPos, &TempDir, 1.0f, nullptr);
 			}
 			else
-				pCollision->MovePoint(&TempPos, &TempDir, 1.0f, nullptr, &Incomplete);
-
-			if(Incomplete)
-			{
-				Discard();
-				return;
-			}
+				pCollision->MovePoint(&TempPos, &TempDir, 1.0f, nullptr);
 
 			m_From = m_Pos;
 			m_Pos = TempPos;
@@ -229,14 +217,14 @@ void CLaser::Tick()
 }
 
 CLaser::CLaser(CGameWorld *pGameWorld, int Id, const CLaserData *pLaser) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_LASER)
+	CEntity(pGameWorld, ENTITY_TYPE)
 {
 	m_Pos = pLaser->m_To;
 	m_Number = pLaser->m_SwitchNumber;
 	m_Layer = m_Number > 0 ? LAYER_SWITCH : LAYER_GAME;
 	m_From = pLaser->m_From;
 	m_EvalTick = pLaser->m_StartTick;
-	m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
+	m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->TuneZoneAt(m_Pos) : 0;
 	m_Owner = -2;
 	m_Energy = GetTuning(m_TuneZone)->m_LaserReach;
 	if(pGameWorld->m_WorldConfig.m_IsFNG && m_Energy < 10.f)
@@ -252,16 +240,14 @@ CLaser::CLaser(CGameWorld *pGameWorld, int Id, const CLaserData *pLaser) :
 	m_Id = Id;
 }
 
-bool CLaser::Match(CLaser *pLaser)
+bool CLaser::Match(const CLaserData &Data) const
 {
-	if(pLaser->m_EvalTick != m_EvalTick)
+	if(m_EvalTick != Data.m_StartTick || distance(m_From, Data.m_From) > 2.f)
 		return false;
-	if(distance(pLaser->m_From, m_From) > 2.f)
-		return false;
-	const vec2 ThisDiff = m_Pos - m_From;
-	const vec2 OtherDiff = pLaser->m_Pos - pLaser->m_From;
-	const float DirError = distance(normalize(OtherDiff) * length(ThisDiff), ThisDiff);
-	return DirError <= 2.f;
+	// 仍以快照射线的长度衡量方向误差，预测射线可能提前结束。
+	const vec2 Snapshot = Data.m_To - Data.m_From;
+	const vec2 Predicted = m_Pos - m_From;
+	return distance(normalize(Predicted) * length(Snapshot), Snapshot) <= 2.f;
 }
 
 CLaserData CLaser::GetData() const

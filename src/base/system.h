@@ -278,10 +278,11 @@ void net_qos_remove_socket(NETQOS qos);
  * @param addr Where to send the packet.
  * @param data Pointer to the packet data to send.
  * @param size Size of the packet.
+ * @param pTransientFailure 可选。仅单个原生 UDP 目标明确未提交且可立即重试时置为 true。
  *
  * @return On success it returns the number of bytes sent. Returns `-1` on error.
  */
-int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size);
+int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size, bool *pTransientFailure = nullptr);
 
 /**
  * Receives a packet over an UDP socket.
@@ -295,6 +296,60 @@ int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size
  * @return On success it returns the number of bytes received. Returns `-1` on error.
  */
 int net_udp_recv(NETSOCKET sock, NETADDR *addr, unsigned char **data);
+
+enum class ENetUdpRead
+{
+	PACKET,
+	EMPTY_DATAGRAM,
+	TRUNCATED,
+	DRAINED,
+	FAILED,
+};
+
+/**
+ * 一次只消费一个数据报。空包和长度超限的包也应计入客户端的单次处理预算。
+ * 只有 PACKET 携带有效的地址与数据。下一次通过任一接口接收或关闭套接字时数据失效，
+ * 仅检查就绪、等待或重新预投递不会覆盖它。DRAINED 表示所有地址族和预读队列均无待收包。
+ * EMPTY_DATAGRAM 与 TRUNCATED 均已消耗一个数据报，其他错误返回 FAILED。
+ *
+ * @ingroup Network-UDP
+ */
+ENetUdpRead net_udp_recv_one(NETSOCKET sock, NETADDR &Addr, unsigned char *&pData, int &Bytes);
+
+/**
+ * 启用客户端专用 UDP 收包。双栈按批轮转地址族，支持预投递的平台另外提前发起接收。
+ * 返回值仅表示预投递是否生效。重复调用不重置队列或轮转进度，关闭时统一取消。
+ *
+ * @ingroup Network-UDP
+ */
+bool net_udp_prime_receive(NETSOCKET sock);
+
+/**
+ * 合并查询一组 UDP 接收队列，不取走数据。默认不等待，传入时长时至多等待整毫秒部分。
+ * 只有已确认没有待处理数据时才返回 true。查询出错或不适用时仍需正常收包。
+ *
+ * @ingroup Network-UDP
+ */
+bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::nanoseconds Timeout = std::chrono::nanoseconds::zero());
+
+enum class ENetUdpWake
+{
+	QUIET,
+	READABLE,
+	LOCAL_INPUT,
+	FALLBACK,
+};
+
+#if defined(CONF_FAMILY_WINDOWS)
+/**
+ * 只在客户端窗口线程等待。已预投递的 UDP 接收、窗口输入和可选的高精度计时器共享一次等待。
+ * 不取走消息或数据。NewInputOnly 表示此前已通知过队列中尚未取走的输入。
+ * pTimer 由调用者独占，等待期间借用。返回 FALLBACK 时应按剩余时间使用普通等待。
+ *
+ * @ingroup Network-UDP
+ */
+ENetUdpWake net_udp_wait_input(const NETSOCKET *pSockets, size_t Count, std::chrono::nanoseconds Timeout, void *pTimer, bool NewInputOnly);
+#endif
 
 /**
  * 检查 UDP socket 是否已被系统关闭。

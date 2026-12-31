@@ -36,6 +36,16 @@ static constexpr float WEAPON_HALF_SIZE = 48.0f;
 static constexpr float KILLER_OFFSET = 52.0f;
 static constexpr int NUM_FLAG_QUADS = 4;
 
+namespace
+{
+	struct SRestoreScreen
+	{
+		IGraphics &m_Graphics;
+		CScreenRect m_Screen;
+		~SRestoreScreen() { m_Graphics.MapScreen(m_Screen); }
+	};
+}
+
 template<typename TOperation>
 static bool TryInfoMessageOperation(TOperation &&Operation)
 {
@@ -73,6 +83,7 @@ void CInfoMessages::OnWindowResize()
 
 void CInfoMessages::OnReset()
 {
+	SetRenderActive(false);
 	m_InfoMsgCurrent = 0;
 	for(auto &InfoMsg : m_aInfoMsgs)
 	{
@@ -184,18 +195,13 @@ void CInfoMessages::AddInfoMsg(const CInfoMsg &InfoMsg)
 	const float Height = QmInfoMessages::HEIGHT;
 	const float Width = Height * Graphics()->ScreenAspect();
 
-	struct SRestoreScreen
-	{
-		IGraphics &m_Graphics;
-		CScreenRect m_Screen;
-		~SRestoreScreen() { m_Graphics.MapScreen(m_Screen); }
-	};
 	const SRestoreScreen RestoreScreen{*Graphics(), Graphics()->GetScreen()};
 	Graphics()->MapScreen(0, 0, Width, Height);
 
 	m_InfoMsgCurrent = (m_InfoMsgCurrent + 1) % MAX_INFOMSGS;
 	DeleteTextContainers(m_aInfoMsgs[m_InfoMsgCurrent]);
 	m_aInfoMsgs[m_InfoMsgCurrent] = InfoMsg;
+	SetRenderActive(true);
 	CreateTextContainersIfNotCreated(m_aInfoMsgs[m_InfoMsgCurrent]);
 }
 
@@ -205,7 +211,10 @@ void CInfoMessages::CreateTextContainersIfNotCreated(CInfoMsg &InfoMsg)
 		CTextCursor Cursor;
 		Cursor.m_FontSize = FONT_SIZE;
 		TextRender()->TextColor(Color);
-		if(!TryInfoMessageOperation([&] { TextRender()->CreateTextContainer(Index, &Cursor, pText); }))
+		if(!TryInfoMessageOperation([&] {
+			   if(TextRender()->CreateTextContainer(Index, &Cursor, pText))
+				   TextRender()->PublishTextContainer(Index);
+		   }))
 			TextRender()->ReleaseTemporaryTextContainer(Index);
 	};
 
@@ -512,6 +521,8 @@ void CInfoMessages::OnRender()
 	const float Height = QmInfoMessages::HEIGHT;
 	const float Width = Height * Graphics()->ScreenAspect();
 
+	// 后续 HUD 组件看到的投影不应取决于本帧是否有播报。
+	const SRestoreScreen RestoreScreen{*Graphics(), Graphics()->GetScreen()};
 	Graphics()->MapScreen(0, 0, Width, Height);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -522,20 +533,9 @@ void CInfoMessages::OnRender()
 	std::array<const CInfoMsg *, MAX_INFOMSGS> apVisible{};
 	int NumVisible = 0;
 	float FeedWidth = 0.0f;
-	for(int i = 1; i <= MAX_INFOMSGS; i++)
-	{
-		CInfoMsg &InfoMsg = m_aInfoMsgs[(m_InfoMsgCurrent + i) % MAX_INFOMSGS];
-		if(InfoMsg.m_Tick == -1)
-		{
-			continue;
-		}
-		if(InfoMessageExpired(Client()->GameTick(g_Config.m_ClDummy), InfoMsg.m_Tick, Client()->GameTickSpeed()))
-		{
-			ResetMessage(InfoMsg);
-			continue;
-		}
+	const auto Collect = [&](CInfoMsg &InfoMsg) {
 		if(InfoMsg.m_Type == EType::TYPE_FINISH && GameClient()->m_FinishSummary.SuppressesFinishMessage(InfoMsg.m_aVictimIds[0], InfoMsg.m_TimeMs))
-			continue;
+			return;
 
 		bool FilteredName = QmStreamerWordFilter::Filter(InfoMsg.m_aVictimName, g_Config.m_QmStreamerFilterWords != 0);
 		FilteredName |= QmStreamerWordFilter::Filter(InfoMsg.m_aKillerName, g_Config.m_QmStreamerFilterWords != 0);
@@ -545,11 +545,16 @@ void CInfoMessages::OnRender()
 
 		if((InfoMsg.m_Type == EType::TYPE_KILL && !g_Config.m_ClShowKillMessages) ||
 			(InfoMsg.m_Type == EType::TYPE_FINISH && !g_Config.m_ClShowFinishMessages))
-			continue;
+			return;
 		apVisible[NumVisible++] = &InfoMsg;
 		if(FrozenHud.w > 0.0f)
 			FeedWidth = std::max(FeedWidth, MessageWidth(InfoMsg));
-	}
+	};
+	const auto Release = [this](CInfoMsg &InfoMsg) { ResetMessage(InfoMsg); };
+	if(!QmInfoMessages::VisitLive(m_aInfoMsgs, m_InfoMsgCurrent, Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed(), Release, Collect))
+		SetRenderActive(false);
+	if(!NumVisible)
+		return;
 
 	// 整列一起移动，避免长名字或后续消息单独绕开列表，打断原有行距。
 	const vec2 Offset = QmInfoMessages::AvoidFrozenTees({StartX - FeedWidth, y, FeedWidth, NumVisible * ROW_HEIGHT}, FrozenHud);

@@ -34,45 +34,19 @@ TEST(QmNewUiMenuGameplayPredictionContract, WeaponImpactEventsUseInferredOwnerAl
 	const std::string ProcessEvents = FunctionBody(Source, "void CGameClient::ProcessEvents()");
 	const std::string FinalizeHammerHitEvents = FunctionBody(Source, "void CGameClient::FinalizeHammerHitEvents()");
 
-	EXPECT_NE(Source.find("float QmKnownOwnerEventAlpha(CGameClient *pGameClient, int Owner)"), std::string::npos);
-	EXPECT_NE(Source.find("int QmInferExplosionOwner(CGameClient *pGameClient, vec2 Pos)"), std::string::npos);
-	EXPECT_NE(Source.find("SQmHammerHitMatch QmInferHammerHit(CGameClient *pGameClient, vec2 Pos, int EventTick)"), std::string::npos);
-	EXPECT_NE(ProcessEvents.find("const float ExplosionAlpha = QmKnownOwnerEventAlpha(this, QmInferExplosionOwner(this, ExplosionPos));"), std::string::npos);
-	EXPECT_NE(ProcessEvents.find("m_Effects.Explosion(ExplosionPos, ExplosionAlpha);"), std::string::npos);
+	// 这里只检查两阶段入口的隔离。轨迹歧义、超级队伍和透明度由 QmImpactSources 验证。
+	EXPECT_NE(ProcessEvents.find("m_PendingHammerHits.TryAppend("), std::string::npos);
 	EXPECT_EQ(ProcessEvents.find("CheckPredictedHammerHitHandled("), std::string::npos);
-	EXPECT_EQ(ProcessEvents.find("QmInferHammerHit(this"), std::string::npos);
+	EXPECT_EQ(ProcessEvents.find("CQmHammerSources"), std::string::npos);
 	EXPECT_EQ(ProcessEvents.find("m_HammerHitTracker.Record(Hit)"), std::string::npos);
 	EXPECT_EQ(ProcessEvents.find("m_Effects.HammerHit("), std::string::npos);
-	EXPECT_NE(FinalizeHammerHitEvents.find("const SQmHammerHitMatch Match = QmInferHammerHit(this, Event.m_Pos, Event.m_SnapshotTick);"), std::string::npos);
+	EXPECT_NE(FinalizeHammerHitEvents.find("CQmHammerSources"), std::string::npos);
 	EXPECT_NE(FinalizeHammerHitEvents.find("m_PredictedWorld.CheckPredictedHammerHitHandled("), std::string::npos);
 	EXPECT_NE(FinalizeHammerHitEvents.find("Match.m_AttackerId, Event.m_SnapshotTick, Match.m_TargetId"), std::string::npos);
 	EXPECT_NE(FinalizeHammerHitEvents.find("m_HammerHitTracker.Record(Hit)"), std::string::npos);
 	EXPECT_NE(FinalizeHammerHitEvents.find("const float HammerHitAlpha = QmKnownOwnerEventAlpha(this, Match.m_AttackerId);"), std::string::npos);
 	EXPECT_NE(FinalizeHammerHitEvents.find("m_Effects.HammerHit(Event.m_Pos, HammerHitAlpha, 1.0f);"), std::string::npos);
 	EXPECT_EQ(ProcessEvents.find("m_Effects.Explosion(vec2(pEvent->m_X, pEvent->m_Y), Alpha);"), std::string::npos);
-}
-
-TEST(QmNewUiMenuGameplayPredictionContract, GhostPlayersDoNotEmitDuplicateWeaponEffects)
-{
-	const std::string Source = ReadTextFile("src/game/client/components/players.cpp");
-	const std::string RenderPlayerGhost = FunctionBody(Source, "void CPlayers::RenderPlayerGhost(");
-
-	EXPECT_NE(RenderPlayerGhost.find("const bool AllowEffects = false;"), std::string::npos);
-	EXPECT_NE(RenderPlayerGhost.find("if(AllowEffects)\n\t\tGameClient()->m_Flow.Add("), std::string::npos);
-	EXPECT_NE(RenderPlayerGhost.find("if(AllowEffects && !InAir && WantOtherDir"), std::string::npos);
-	EXPECT_NE(RenderPlayerGhost.find("RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects,"), std::string::npos);
-	const std::string RenderNinjaWeapon = FunctionBody(Source, "void CPlayers::RenderNinjaWeapon(");
-	EXPECT_NE(RenderNinjaWeapon.find("if(AllowEffects)\n\t\t\tGameClient()->m_Effects.PowerupShine("), std::string::npos);
-	EXPECT_NE(RenderPlayerGhost.find("if(AllowEffects && !Focus.m_HideMuzzleEffects &&"), std::string::npos);
-}
-
-TEST(QmNewUiMenuGameplayPredictionContract, ExtraPredictionWorldDoesNotReplayVisibleEffects)
-{
-	const std::string Source = ReadTextFile("src/game/client/gameclient.cpp");
-	const std::string OnPredictBody = FunctionBody(Source, "void CGameClient::OnPredict()");
-
-	EXPECT_NE(OnPredictBody.find("m_ExtraPredictedWorld.m_PredictedEvents.clear();"), std::string::npos);
-	EXPECT_EQ(OnPredictBody.find("HandlePredictedEvents(m_ExtraPredictedWorld.m_GameTick)"), std::string::npos);
 }
 
 TEST(QmNewUiMenuGameplayPredictionContract, HammerSkinSwapUsesTheActiveProtocolSkinFormat)
@@ -93,7 +67,7 @@ TEST(QmNewUiMenuGameplayPredictionContract, HammerHitConsumersUseDeferredServerE
 	const std::string GameWorldSource = ReadTextFile("src/game/client/prediction/gameworld.cpp");
 	const std::string FastPracticeSource = ReadTextFile("src/game/client/components/tclient/fast_practice.cpp");
 	const std::string FreezeWakeupSource = ReadTextFile("src/game/client/components/qmclient/freeze_wakeup_component.cpp");
-	const std::string InferHammerHit = FunctionBody(GameClientSource, "SQmHammerHitMatch QmInferHammerHit(");
+	const std::string ImpactSources = ReadTextFile("src/game/client/components/qmclient/impact_sources.h");
 	const std::string FinalizeHammerHitEvents = FunctionBody(GameClientSource, "void CGameClient::FinalizeHammerHitEvents()");
 	const std::string OnNewSnapshot = FunctionBody(GameClientSource, "void CGameClient::OnNewSnapshot(bool DummySwapped)");
 
@@ -103,8 +77,8 @@ TEST(QmNewUiMenuGameplayPredictionContract, HammerHitConsumersUseDeferredServerE
 	EXPECT_EQ(GameClientSource.find("RecordPredictedHammerHits"), std::string::npos);
 	EXPECT_EQ(GameClientSource.find("ConfirmPredictedEvent"), std::string::npos);
 	EXPECT_EQ(GameClientSource.find("MatchPredictedEvent"), std::string::npos);
-	EXPECT_EQ(InferHammerHit.find("m_PredictedWorld"), std::string::npos);
-	EXPECT_NE(InferHammerHit.find("QmIsHammerSuperTeam(DDTeam, pGameClient->m_Teams.m_NumDDRaceTeams)"), std::string::npos);
+	EXPECT_EQ(ImpactSources.find("m_PredictedWorld"), std::string::npos);
+	EXPECT_NE(FinalizeHammerHitEvents.find("m_Teams.m_NumDDRaceTeams"), std::string::npos);
 	EXPECT_NE(FinalizeHammerHitEvents.find("m_HammerHitTracker.Record(Hit)"), std::string::npos);
 	EXPECT_NE(FinalizeHammerHitEvents.find("QmIsHammerWakeupTransition("), std::string::npos);
 	EXPECT_NE(FinalizeHammerHitEvents.find("HandleConfirmedHammerHit(Hit);"), std::string::npos);

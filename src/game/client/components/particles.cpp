@@ -2,7 +2,6 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "particles.h"
 
-#include <base/dbg.h>
 #include <base/math.h>
 
 #include <engine/demo.h>
@@ -11,9 +10,11 @@
 #include <generated/client_data.h>
 
 #include <game/client/components/qmclient/collision_position.h>
+#include <game/client/components/qmclient/qm_glint.h>
 #include <game/client/gameclient.h>
 
-#include <cstring>
+#include <algorithm>
+#include <optional>
 #include <type_traits>
 
 CParticles::CParticles()
@@ -26,80 +27,53 @@ CParticles::CParticles()
 	m_RenderGeneral.m_pParts = this;
 }
 
+void CParticles::SetGroupActive(int Group, bool Active)
+{
+	switch(Group)
+	{
+	case GROUP_PROJECTILE_TRAIL: m_RenderTrail.SetRenderActive(Active); break;
+	case GROUP_TRAIL_EXTRA: m_RenderTrailExtra.SetRenderActive(Active); break;
+	case GROUP_EXPLOSIONS: m_RenderExplosions.SetRenderActive(Active); break;
+	case GROUP_EXTRA: m_RenderExtra.SetRenderActive(Active); break;
+	case GROUP_GENERAL: m_RenderGeneral.SetRenderActive(Active); break;
+	}
+}
+
 void CParticles::OnReset()
 {
-	m_LastRenderTime = time_get();
+	m_FrictionFraction = 0.0f;
 	m_LastPreviewTime = 0;
 	m_PreviewFrictionFraction = 0.0f;
-	// reset particles
-	for(int i = 0; i < MAX_PARTICLES; i++)
-	{
-		m_aParticles[i].m_PrevPart = i - 1;
-		m_aParticles[i].m_NextPart = i + 1;
-	}
+	m_Pool.Reset();
+	for(int Group = 0; Group < GROUP_PREVIEW_EXTRA; ++Group)
+		SetGroupActive(Group, false);
+}
 
-	m_aParticles[0].m_PrevPart = 0;
-	m_aParticles[MAX_PARTICLES - 1].m_NextPart = -1;
-	m_FirstFree = 0;
-
-	std::fill(std::begin(m_aFirstPart), std::end(m_aFirstPart), -1);
+bool CParticles::CanEmit() const
+{
+	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
+		return !DemoPlayer()->BaseInfo()->m_Paused;
+	const auto *pInfo = GameClient()->m_Snap.m_pGameInfoObj;
+	return !pInfo || !(pInfo->m_GameStateFlags & GAMESTATEFLAG_PAUSED);
 }
 
 bool CParticles::Add(int Group, CParticle *pPart, float TimePassed)
 {
-	if(!std::isfinite(TimePassed) || !pPart->CanMove(vec2(0.0f, 0.0f)))
+	if(Group < 0 || Group >= NUM_GROUPS || !pPart || !m_Pool.Available() ||
+		!std::isfinite(TimePassed) || !pPart->CanMove(vec2(0.0f, 0.0f)) || (Group < GROUP_PREVIEW_EXTRA && !CanEmit()))
 		return false;
 
-	if(Group < GROUP_PREVIEW_EXTRA && Client()->State() == IClient::STATE_DEMOPLAYBACK)
-	{
-		const IDemoPlayer::CInfo *pInfo = DemoPlayer()->BaseInfo();
-		if(pInfo->m_Paused)
-			return false;
-	}
-	else if(Group < GROUP_PREVIEW_EXTRA)
-	{
-		if(GameClient()->m_Snap.m_pGameInfoObj && GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED)
-			return false;
-	}
-
-	if(m_FirstFree == -1)
-		return false;
-
-	// remove from the free list
-	int Id = m_FirstFree;
-	m_FirstFree = m_aParticles[Id].m_NextPart;
-	if(m_FirstFree != -1)
-		m_aParticles[m_FirstFree].m_PrevPart = -1;
-
-	// 调用方只填写粒子参数，链表索引和当前寿命由这里初始化。
-	static_assert(std::is_trivially_copyable_v<CParticle>);
-	std::memcpy(&m_aParticles[Id], pPart, sizeof(*pPart));
-	m_aParticles[Id].m_Life = TimePassed;
-
-	// insert to the group list
-	m_aParticles[Id].m_PrevPart = -1;
-	m_aParticles[Id].m_NextPart = m_aFirstPart[Group];
-	if(m_aFirstPart[Group] != -1)
-		m_aParticles[m_aFirstPart[Group]].m_PrevPart = Id;
-	m_aFirstPart[Group] = Id;
-	return true;
+	return Append(Group, *pPart, TimePassed);
 }
 
-void CParticles::Remove(int Group, int Id)
+bool CParticles::Append(int Group, const CParticle &Particle, float TimePassed)
 {
-	CParticle &Particle = m_aParticles[Id];
-	if(Particle.m_PrevPart != -1)
-		m_aParticles[Particle.m_PrevPart].m_NextPart = Particle.m_NextPart;
-	else
-		m_aFirstPart[Group] = Particle.m_NextPart;
-	if(Particle.m_NextPart != -1)
-		m_aParticles[Particle.m_NextPart].m_PrevPart = Particle.m_PrevPart;
-
-	if(m_FirstFree != -1)
-		m_aParticles[m_FirstFree].m_PrevPart = Id;
-	Particle.m_PrevPart = -1;
-	Particle.m_NextPart = m_FirstFree;
-	m_FirstFree = Id;
+	const bool WasEmpty = m_Pool.Empty(Group);
+	if(!m_Pool.Append(Group, Particle, TimePassed))
+		return false;
+	if(WasEmpty)
+		SetGroupActive(Group, true);
+	return true;
 }
 
 void CParticles::Update(float TimePassed, int FirstGroup, int EndGroup, float &FrictionFraction)
@@ -108,61 +82,65 @@ void CParticles::Update(float TimePassed, int FirstGroup, int EndGroup, float &F
 		return;
 
 	FrictionFraction += TimePassed;
-
-	if(FrictionFraction > 2.0f) // safety measure
+	if(FrictionFraction > 2.0f)
 		FrictionFraction = 0;
 
 	int FrictionCount = 0;
 	while(FrictionFraction > 0.05f)
 	{
-		FrictionCount++;
+		++FrictionCount;
 		FrictionFraction -= 0.05f;
 	}
 
+	if(m_Pool.Empty())
+		return;
+
 	const CCollision *pCollision = Collision();
 	const bool QuadCollisionEnabled = pCollision->QmAxiomQuadCollisionEnabled();
+	const float InverseTime = 1.0f / TimePassed;
 	for(int Group = FirstGroup; Group < EndGroup; ++Group)
 	{
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			int Next = m_aParticles[i].m_NextPart;
-			m_aParticles[i].m_Vel.y += m_aParticles[i].m_Gravity * TimePassed;
-
-			for(int f = 0; f < FrictionCount; f++) // apply friction
-				m_aParticles[i].m_Vel *= m_aParticles[i].m_Friction;
-
-			// move the point
-			CParticle &Particle = m_aParticles[i];
-			vec2 Vel = Particle.m_Vel * TimePassed;
-			const bool CanMove = Particle.CanMove(Vel);
+		if(m_Pool.Empty(Group))
+			continue;
+		m_Pool.Update(Group, [&](qm_particles::SMotion &Particle, qm_particles::SSprite &Sprite) {
 			const float NextLife = Particle.m_Life + TimePassed;
-			const bool Expired = NextLife > Particle.m_LifeSpan;
-			// 过期粒子跳过碰撞查询，保留同帧其余粒子的随机数顺序。
-			const float Elasticity = CanMove && Particle.m_Collides ? random_float(0.1f, 1.0f) : 0.0f;
-			// Axiom 四边形命中后，MovePoint 还会沿线段逐点查询图块。
-			if(CanMove && !Expired &&
-				(!Particle.m_Collides || !QuadCollisionEnabled || QmCollision::CanQueryLine(Particle.m_Pos, Particle.m_Pos + Vel)))
+			if(Particle.m_Stationary && std::isfinite(InverseTime))
 			{
-				if(Particle.m_Collides)
-				{
-					pCollision->MovePoint(&Particle.m_Pos, &Vel, Elasticity, nullptr);
-				}
-				else
-				{
-					Particle.m_Pos += Vel;
-				}
-				Particle.m_Vel = Vel * (1.0f / TimePassed);
-				Particle.m_Life = NextLife;
-				Particle.m_Rot += TimePassed * Particle.m_Rotspeed;
+				if(NextLife > Particle.m_LifeSpan)
+					return false;
 			}
 			else
 			{
-				Remove(Group, i);
-			}
+				if(!std::isfinite(InverseTime))
+					Particle.m_Stationary = false;
+				Particle.m_Vel.y += Particle.m_Gravity * TimePassed;
+				for(int f = 0; f < FrictionCount; ++f)
+					Particle.m_Vel *= Particle.m_Friction;
 
-			i = Next;
-		}
+				vec2 Vel = Particle.m_Vel * TimePassed;
+				vec2 &Pos = Sprite.m_Info.m_Pos;
+				const bool CanMove = CParticle::CanMoveFrom(Pos, Vel, Particle.m_Collides);
+				// 即便此帧过期，可移动且启用碰撞的粒子也按原顺序消耗一次随机数。
+				const float Elasticity = CanMove && Particle.m_Collides ? random_float(0.1f, 1.0f) : 0.0f;
+				if(!CanMove || NextLife > Particle.m_LifeSpan)
+					return false;
+				if(Particle.m_Collides)
+				{
+					if(QuadCollisionEnabled && !QmCollision::CanQueryLine(Pos, Pos + Vel))
+						return false;
+					pCollision->MovePoint(&Pos, &Vel, Elasticity, nullptr);
+				}
+				else
+					Pos += Vel;
+				Particle.m_Vel = Vel * InverseTime;
+			}
+			Particle.m_Life = NextLife;
+			Sprite.m_Info.m_Rotation += TimePassed * Particle.m_Rotspeed;
+			Particle.UpdateSprite(Sprite);
+			return true;
+		});
+		if(m_Pool.Empty(Group))
+			SetGroupActive(Group, false);
 	}
 }
 
@@ -171,10 +149,7 @@ void CParticles::OnRender()
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	set_new_tick();
-	const int64_t Now = time();
-	Update((float)((Now - m_LastRenderTime) / (double)time_freq()) * GameClient()->GetAnimationPlaybackSpeed(), 0, GROUP_PREVIEW_EXTRA, m_FrictionFraction);
-	m_LastRenderTime = Now;
+	Update(GameClient()->Scene().Animation().Delta(), 0, GROUP_PREVIEW_EXTRA, m_FrictionFraction);
 }
 
 void CParticles::UpdatePreview(bool Frozen, bool Katana)
@@ -184,11 +159,9 @@ void CParticles::UpdatePreview(bool Frozen, bool Katana)
 		Update((float)((Now - m_LastPreviewTime) / (double)time_freq()), GROUP_PREVIEW_EXTRA, NUM_GROUPS, m_PreviewFrictionFraction);
 	m_LastPreviewTime = Now;
 	if(!Frozen)
-		while(m_aFirstPart[GROUP_PREVIEW_EXTRA] != -1)
-			Remove(GROUP_PREVIEW_EXTRA, m_aFirstPart[GROUP_PREVIEW_EXTRA]);
+		m_Pool.Clear(GROUP_PREVIEW_EXTRA);
 	if(!Katana)
-		while(m_aFirstPart[GROUP_PREVIEW_GENERAL] != -1)
-			Remove(GROUP_PREVIEW_GENERAL, m_aFirstPart[GROUP_PREVIEW_GENERAL]);
+		m_Pool.Clear(GROUP_PREVIEW_GENERAL);
 }
 
 void CParticles::RenderPreview()
@@ -202,225 +175,159 @@ void CParticles::OnInit()
 	Graphics()->QuadsSetRotation(0);
 	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
 
+	// 所有粒子都有独立纹理，共享同一张满 UV 的单位四边形。
 	m_ParticleQuadContainerIndex = Graphics()->CreateQuadContainer(false);
-
-	for(int i = 0; i <= (SPRITE_PART9 - SPRITE_PART_SLICE); ++i)
-	{
-		Graphics()->QuadsSetSubset(0, 0, 1, 1);
-		Graphics()->QuadContainerAddSprite(m_ParticleQuadContainerIndex, 1.f);
-	}
+	Graphics()->QuadsSetSubset(0, 0, 1, 1);
+	Graphics()->QuadContainerAddSprite(m_ParticleQuadContainerIndex, 1.f);
 	Graphics()->QuadContainerUpload(m_ParticleQuadContainerIndex);
-
-	m_ExtraParticleQuadContainerIndex = Graphics()->CreateQuadContainer(false);
-
-	for(int i = 0; i <= (SPRITE_PART_SPARKLE - SPRITE_PART_SNOWFLAKE); ++i)
-	{
-		Graphics()->QuadsSetSubset(0, 0, 1, 1);
-		Graphics()->QuadContainerAddSprite(m_ExtraParticleQuadContainerIndex, 1.f);
-	}
-
-	Graphics()->QuadContainerUpload(m_ExtraParticleQuadContainerIndex);
 }
 
 void CParticles::RenderGroup(int Group)
 {
-	if(m_aFirstPart[Group] == -1)
+	if(m_Pool.Empty(Group))
 		return;
-	const bool IsExtraGroup = Group == GROUP_EXTRA || Group == GROUP_TRAIL_EXTRA || Group == GROUP_PREVIEW_EXTRA;
-	if((IsExtraGroup && !GameClient()->m_ExtrasSkin.m_Loaded) || (!IsExtraGroup && !GameClient()->m_ParticlesSkin.m_Loaded))
+	const bool Extra = Group == GROUP_EXTRA || Group == GROUP_TRAIL_EXTRA || Group == GROUP_PREVIEW_EXTRA;
+	if(Extra ? !GameClient()->m_ExtrasSkin.m_Loaded : !GameClient()->m_ParticlesSkin.m_Loaded)
 		return;
-	IGraphics::CTextureHandle *aParticles = GameClient()->m_ParticlesSkin.m_aSpriteParticles;
-	int FirstParticleOffset = SPRITE_PART_SLICE;
-	int ParticleQuadContainerIndex = m_ParticleQuadContainerIndex;
-	if(IsExtraGroup)
+
+	IGraphics *pGraphics = Graphics();
+	const auto *pTextures = Extra ? GameClient()->m_ExtrasSkin.m_aSpriteParticles : GameClient()->m_ParticlesSkin.m_aSpriteParticles;
+	const int FirstSprite = Extra ? SPRITE_PART_SNOWFLAKE : SPRITE_PART_SLICE;
+	// 粒子图集以 HIT01 结束，后面的 SPRITE_PART1 至 SPRITE_PART9 属于另一张游戏图集。
+	const int LastSprite = Extra ? SPRITE_PART_SPARKLE : SPRITE_PART_HIT01;
+	constexpr size_t Variants = SPRITE_PART_HIT01 - SPRITE_PART_SLICE + 1;
+	static_assert(Variants == std::extent_v<decltype(GameClient()->m_ParticlesSkin.m_aSpriteParticles)>);
+	const bool Buffered = pGraphics->IsQuadContainerBufferingEnabled();
+	const bool ColoredInstances = Buffered && pGraphics->IsColoredSpriteBufferingEnabled();
+	const bool Instanced = Buffered && (Group != GROUP_TRAIL_EXTRA || ColoredInstances);
+
+	qm_particles::SView View;
+	pGraphics->GetScreen(&View.m_Min.x, &View.m_Min.y, &View.m_Max.x, &View.m_Max.y);
+
+	const auto Target = Extra ? qm_glint::EXTRAS : qm_glint::PARTICLES;
+	const auto Settings = qm_glint::Style(g_Config, Target);
+	const bool Shell = Settings.m_Enabled && Settings.m_Strength;
+	const float Exposure = Settings.Blur() && Settings.m_Strength ?
+				       Settings.m_Exposure * 0.001f * (Group >= GROUP_PREVIEW_EXTRA ? 1.0f : GameClient()->Scene().Animation().Speed()) :
+				       0.f;
+	const bool Blur = Exposure > 0;
+	// 每页只保留本视口的两个可见位集。每次进入先重建，避免小窗继承主视口的裁剪结果。
+	const auto VisitSelected = [&](bool ShellPass, auto &&Draw) {
+		m_Pool.VisitPages(Group, [&](const qm_particles::SPage &Page) {
+			Page.m_Visible.Visit(ShellPass, [&](int Slot) {
+				const auto &Sprite = Page.m_aSprites[Slot];
+				Draw(Sprite.m_Spr - FirstSprite, Sprite.m_Info, Sprite.m_Color);
+			});
+		});
+	};
+	if(Blur || Shell)
 	{
-		aParticles = GameClient()->m_ExtrasSkin.m_aSpriteParticles;
-		FirstParticleOffset = SPRITE_PART_SNOWFLAKE;
-		ParticleQuadContainerIndex = m_ExtraParticleQuadContainerIndex;
+		static_assert(Variants >= SPRITE_PART_SPARKLE - SPRITE_PART_SNOWFLAKE + 1);
+		const auto MakePose = [](const IGraphics::SRenderSpriteInfo &Info, float Alpha) {
+			return material::SPose{Info.m_Pos, vec2(Info.m_Scale, Info.m_Scale), Info.m_Rotation, Alpha};
+		};
+		auto &Glint = GameClient()->m_Glint;
+		const auto FirstPass = [&](auto &&Draw) {
+			m_Pool.VisitPages(Group, [&](qm_particles::SPage &Page) {
+				Page.m_Visible = {};
+				Page.VisitVisible(View, Blur ? 4.f : 2.f, [&](int Slot, bool Body) {
+					const auto &Sprite = Page.m_aSprites[Slot];
+					if(Sprite.m_Spr < FirstSprite || Sprite.m_Spr > LastSprite)
+						return;
+					Page.m_Visible.Select(Slot, Body, Blur && Shell && (Body || View.Visible(Sprite.m_Info, 2.f)));
+					Draw(Sprite.m_Spr - FirstSprite, Sprite.m_Info, Sprite.m_Color, Page.m_aMotion[Slot]);
+				});
+			});
+		};
+		if(Blur)
+		{
+			std::array<std::optional<material::STrailPass>, Variants> aTrails;
+			material::CBatch Batch(*pGraphics);
+			FirstPass([&](int Variant, const auto &Info, ColorRGBA Color, const auto &Motion) {
+				if(Info.m_Scale > 0 && Color.a > 0)
+				{
+					auto &Pass = aTrails[Variant];
+					if(!Pass)
+						Pass = Glint.PrepareTrail(*pGraphics, Target, Variant, pTextures[Variant]);
+					const float Dt = std::min(Motion.m_Life, Exposure);
+					Pass->Draw(Batch, MakePose(Info, Color.a), Motion.m_Vel * Dt, Motion.m_Rotspeed * Dt, Color.WithAlpha(1));
+				}
+			});
+		}
+		if(Shell)
+		{
+			const double Time = Client()->GlobalTime();
+			std::array<std::optional<material::SFillPass>, Variants> aFills;
+			material::CBatch Batch(*pGraphics);
+			const auto DrawShell = [&](int Variant, const auto &Info, ColorRGBA Color) {
+				if(Info.m_Scale <= 0 || Color.a <= 0)
+					return;
+				auto &Pass = aFills[Variant];
+				if(!Pass)
+					Pass = Glint.PrepareShell(*pGraphics, Target, Variant, Time);
+				Pass->Draw(Batch, MakePose(Info, Color.a));
+			};
+			if(Blur)
+				VisitSelected(true, DrawShell);
+			else
+				FirstPass([&](int Variant, const auto &Info, ColorRGBA Color, const auto &) { DrawShell(Variant, Info, Color); });
+		}
 	}
 
-	// 一组粒子共用屏幕范围，避免每个粒子重复调用图形接口；旋转包围盒公式不变。
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-	const auto ParticleIsVisibleOnScreen = [&](const vec2 &CurPos, float CurSize) {
-		const float SqrtOf2 = std::sqrt(2);
-		CurSize = SqrtOf2 * CurSize;
-		const float SizeHalf = CurSize / 2;
-		return CurPos.x + SizeHalf >= ScreenX0 && CurPos.x - SizeHalf <= ScreenX1 && CurPos.y + SizeHalf >= ScreenY0 && CurPos.y - SizeHalf <= ScreenY1;
+	// 即使最新一页整页被剔除，也保留原有的首粒颜色状态。
+	if(Instanced)
+	{
+		const auto &Newest = m_Pool.Newest(Group);
+		if(!View.Visible(Newest.m_Info))
+			pGraphics->SetColor(Newest.m_Color);
+	}
+	const auto VisitVisible = [&](auto &&Draw) {
+		if(Blur || Shell)
+		{
+			VisitSelected(false, Draw);
+			return;
+		}
+		m_Pool.VisitPages(Group, [&](const qm_particles::SPage &Page) {
+			Page.VisitVisible(View, 1.f, [&](int Slot, bool) {
+				const auto &Sprite = Page.m_aSprites[Slot];
+				if(Sprite.m_Spr >= FirstSprite && Sprite.m_Spr <= LastSprite)
+					Draw(Sprite.m_Spr - FirstSprite, Sprite.m_Info, Sprite.m_Color);
+			});
+		});
 	};
 
-	// 在原粒子批次下面分别画拖影和外壳，两次遍历均可合并相邻的同贴图粒子。
-	const auto Target = IsExtraGroup ? qm_glint::EXTRAS : qm_glint::PARTICLES;
-	const auto Settings = qm_glint::Style(g_Config, Target);
-	if(Settings.Active())
+	int Texture = -1;
+	if(!Instanced)
 	{
-		const double Time = Client()->GlobalTime();
-		const float Exposure = Settings.m_Exposure * 0.001f * (Group >= GROUP_PREVIEW_EXTRA ? 1.0f : GameClient()->GetAnimationPlaybackSpeed());
-		const auto DrawLayer = [&](bool Blur) {
-			qm_glint::CBatch Batch(*Graphics());
-			for(int i = m_aFirstPart[Group]; i != -1; i = m_aParticles[i].m_NextPart)
+		// 无实例支持的后端，以及没有逐实例颜色的闪光拖尾，沿用顶点颜色与原旋转顺序。
+		qm_particles::CQuadBatch Batch(*pGraphics);
+		pGraphics->WrapClamp();
+		VisitVisible([&](int Sprite, const IGraphics::SRenderSpriteInfo &Info, ColorRGBA Color) {
+			if(Texture != Sprite)
 			{
-				const auto &Part = m_aParticles[i];
-				const float Life = Part.m_Life / Part.m_LifeSpan;
-				const float Size = mix(Part.m_StartSize, Part.m_EndSize, Life);
-				if(!ParticleIsVisibleOnScreen(Part.m_Pos, Size * (Blur ? 4 : 2)))
-					continue;
-				const float Alpha = Part.m_UseAlphaFading ? mix(Part.m_StartAlpha, Part.m_EndAlpha, Life) : Part.m_Color.a;
-				const qm_glint::SPose Pose{Part.m_Pos, vec2(Size, Size), Part.m_Rot, Alpha};
-				const int Variant = Part.m_Spr - FirstParticleOffset;
-				if(Blur)
+				if(Texture != -1)
 				{
-					// 使用粒子自身速度，避免粒子槽复用时拖影串到新粒子上。
-					const float Dt = std::min(Part.m_Life, Exposure);
-					GameClient()->m_Glint.Blur(*Graphics(), Target, Variant, aParticles[Variant], Pose,
-						{Part.m_Vel * Dt, Part.m_Rotspeed * Dt}, Part.m_Color.WithAlpha(1), &Batch);
+					Batch.Flush();
+					pGraphics->QuadsEnd();
 				}
-				else
-					GameClient()->m_Glint.Draw(*Graphics(), Target, Variant, Pose, Time, false, &Batch);
+				Texture = Sprite;
+				pGraphics->TextureSet(pTextures[Texture]);
+				pGraphics->QuadsBegin();
 			}
-		};
-		if(Settings.Blur() && Exposure > 0)
-			DrawLayer(true);
-		if(Settings.m_Enabled)
-			DrawLayer(false);
+			Batch.Add(Info.m_Pos, Info.m_Scale, Info.m_Rotation, Color);
+		});
+		if(Texture != -1)
+		{
+			Batch.Flush();
+			pGraphics->QuadsEnd();
+		}
+		pGraphics->WrapNormal();
+		return;
 	}
 
-	// 闪光拖尾逐颗淡出，共享颜色的实例批次会随透明度变化拆开。
-	// 使用下方的顶点颜色批处理，保留粒子顺序并合并相邻同贴图的绘制。
-	if(Graphics()->IsQuadContainerBufferingEnabled() && Group != GROUP_TRAIL_EXTRA)
-	{
-		int i = m_aFirstPart[Group];
-
-		static IGraphics::SRenderSpriteInfo s_aParticleRenderInfo[MAX_PARTICLES];
-
-		int CurParticleRenderCount = 0;
-
-		// batching makes sense for stuff like ninja particles
-		ColorRGBA LastColor;
-		int LastQuadOffset = 0;
-
-		if(i != -1)
-		{
-			float Alpha = m_aParticles[i].m_Color.a;
-			if(m_aParticles[i].m_UseAlphaFading)
-			{
-				float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-				Alpha = mix(m_aParticles[i].m_StartAlpha, m_aParticles[i].m_EndAlpha, a);
-			}
-			LastColor.r = m_aParticles[i].m_Color.r;
-			LastColor.g = m_aParticles[i].m_Color.g;
-			LastColor.b = m_aParticles[i].m_Color.b;
-			LastColor.a = Alpha;
-
-			Graphics()->SetColor(
-				m_aParticles[i].m_Color.r,
-				m_aParticles[i].m_Color.g,
-				m_aParticles[i].m_Color.b,
-				Alpha);
-
-			LastQuadOffset = m_aParticles[i].m_Spr;
-		}
-
-		while(i != -1)
-		{
-			int QuadOffset = m_aParticles[i].m_Spr;
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize, a);
-			float Alpha = m_aParticles[i].m_Color.a;
-			if(m_aParticles[i].m_UseAlphaFading)
-			{
-				Alpha = mix(m_aParticles[i].m_StartAlpha, m_aParticles[i].m_EndAlpha, a);
-			}
-
-			// the current position, respecting the size, is inside the viewport, render it, else ignore
-			if(ParticleIsVisibleOnScreen(p, Size))
-			{
-				if((size_t)CurParticleRenderCount == gs_GraphicsMaxParticlesRenderCount || LastColor.r != m_aParticles[i].m_Color.r || LastColor.g != m_aParticles[i].m_Color.g || LastColor.b != m_aParticles[i].m_Color.b || LastColor.a != Alpha || LastQuadOffset != QuadOffset)
-				{
-					dbg_assert(LastQuadOffset >= FirstParticleOffset, "Invalid particle offsets: %d < %d", LastQuadOffset, FirstParticleOffset);
-					Graphics()->TextureSet(aParticles[LastQuadOffset - FirstParticleOffset]);
-					Graphics()->RenderQuadContainerAsSpriteMultiple(ParticleQuadContainerIndex, LastQuadOffset - FirstParticleOffset, CurParticleRenderCount, s_aParticleRenderInfo);
-					CurParticleRenderCount = 0;
-					LastQuadOffset = QuadOffset;
-
-					Graphics()->SetColor(
-						m_aParticles[i].m_Color.r,
-						m_aParticles[i].m_Color.g,
-						m_aParticles[i].m_Color.b,
-						Alpha);
-
-					LastColor.r = m_aParticles[i].m_Color.r;
-					LastColor.g = m_aParticles[i].m_Color.g;
-					LastColor.b = m_aParticles[i].m_Color.b;
-					LastColor.a = Alpha;
-				}
-
-				s_aParticleRenderInfo[CurParticleRenderCount].m_Pos[0] = p.x;
-				s_aParticleRenderInfo[CurParticleRenderCount].m_Pos[1] = p.y;
-				s_aParticleRenderInfo[CurParticleRenderCount].m_Scale = Size;
-				s_aParticleRenderInfo[CurParticleRenderCount].m_Rotation = m_aParticles[i].m_Rot;
-
-				++CurParticleRenderCount;
-			}
-
-			i = m_aParticles[i].m_NextPart;
-		}
-
-		if(CurParticleRenderCount > 0)
-		{
-			dbg_assert(LastQuadOffset >= FirstParticleOffset, "Invalid particle offsets: %d < %d", LastQuadOffset, FirstParticleOffset);
-			Graphics()->TextureSet(aParticles[LastQuadOffset - FirstParticleOffset]);
-			Graphics()->RenderQuadContainerAsSpriteMultiple(ParticleQuadContainerIndex, LastQuadOffset - FirstParticleOffset, CurParticleRenderCount, s_aParticleRenderInfo);
-		}
-	}
-	else
-	{
-		int i = m_aFirstPart[Group];
-		int LastSprite = -1;
-
-		Graphics()->WrapClamp();
-
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize, a);
-			float Alpha = m_aParticles[i].m_Color.a;
-			if(m_aParticles[i].m_UseAlphaFading)
-			{
-				Alpha = mix(m_aParticles[i].m_StartAlpha, m_aParticles[i].m_EndAlpha, a);
-			}
-
-			// the current position, respecting the size, is inside the viewport, render it, else ignore
-			if(ParticleIsVisibleOnScreen(p, Size))
-			{
-				// 仅合并相邻同贴图粒子，保留透明混合顺序和每个顶点的颜色。
-				if(LastSprite != m_aParticles[i].m_Spr)
-				{
-					if(LastSprite != -1)
-						Graphics()->QuadsEnd();
-					LastSprite = m_aParticles[i].m_Spr;
-					Graphics()->TextureSet(aParticles[LastSprite - FirstParticleOffset]);
-					Graphics()->QuadsBegin();
-				}
-
-				Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-
-				Graphics()->SetColor(
-					m_aParticles[i].m_Color.r,
-					m_aParticles[i].m_Color.g,
-					m_aParticles[i].m_Color.b,
-					Alpha);
-
-				IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
-				Graphics()->QuadsDraw(&QuadItem, 1);
-			}
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		if(LastSprite != -1)
-			Graphics()->QuadsEnd();
-		Graphics()->WrapNormal();
-	}
+	m_SpriteStream.Reset();
+	VisitVisible([&](int Sprite, const IGraphics::SRenderSpriteInfo &Info, ColorRGBA Color) {
+		m_SpriteStream.Add(*pGraphics, m_ParticleQuadContainerIndex, pTextures[Sprite], Info, Color);
+	});
+	m_SpriteStream.Flush(*pGraphics, m_ParticleQuadContainerIndex);
 }

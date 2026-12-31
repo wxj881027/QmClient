@@ -207,7 +207,8 @@ TEST(ShadowMechanism, DoorCollisionOwnershipStaysWithPlayableWorld)
 	F.m_Collision.GetDoorTile(DoorIndex, &DoorTile);
 	EXPECT_EQ(DoorTile.m_Index, 0);
 
-	pDoor->ResetCollision();
+	World.InsertEntity(pDoor);
+	World.ResetDoorCollision();
 	F.m_Collision.GetDoorTile(DoorIndex, &DoorTile);
 	EXPECT_EQ(DoorTile.m_Index, TILE_STOPA);
 	auto *pCopy = new CDoor(*pDoor);

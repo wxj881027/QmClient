@@ -2,6 +2,43 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+
+TEST(MetalPassStore, PresentationResolvesOnceAndLeavesNoPendingAction)
+{
+	CMetalPassStore Pass;
+	ASSERT_TRUE(Pass.Begin(true, true, true));
+	EXPECT_EQ(Pass.End(CMetalPassStore::EEnd::FRAME), CMetalPassStore::EAction::RESOLVE);
+	EXPECT_EQ(Pass.End(CMetalPassStore::EEnd::INTERRUPT), CMetalPassStore::EAction::UNCHANGED);
+}
+
+TEST(MetalPassStore, UploadAndOffscreenReadbackPreserveSamplesUntilWindowCapture)
+{
+	using EEnd = CMetalPassStore::EEnd;
+	using EAction = CMetalPassStore::EAction;
+	CMetalPassStore Pass;
+	for(const auto End : std::array{EEnd::UPLOAD, EEnd::TARGET_READBACK, EEnd::INTERRUPT})
+	{
+		ASSERT_TRUE(Pass.Begin(true, true, true));
+		EXPECT_EQ(Pass.End(End), EAction::STORE_AND_RESOLVE);
+	}
+	// 截图、录制、准星共用的窗口读回在提交前就要取得解析图。
+	ASSERT_TRUE(Pass.Begin(true, true, true));
+	EXPECT_EQ(Pass.End(EEnd::WINDOW_READBACK), EAction::RESOLVE);
+	EXPECT_EQ(Pass.End(EEnd::FRAME), EAction::UNCHANGED);
+}
+
+TEST(MetalPassStore, FixedStoresNeverReceiveADeferredOverride)
+{
+	CMetalPassStore Pass;
+	EXPECT_FALSE(Pass.Begin(false, true, true));
+	EXPECT_EQ(Pass.End(CMetalPassStore::EEnd::FRAME), CMetalPassStore::EAction::UNCHANGED);
+	EXPECT_FALSE(Pass.Begin(true, false, true));
+	EXPECT_EQ(Pass.End(CMetalPassStore::EEnd::INTERRUPT), CMetalPassStore::EAction::UNCHANGED);
+	EXPECT_FALSE(Pass.Begin(true, true, false));
+	EXPECT_EQ(Pass.End(CMetalPassStore::EEnd::WINDOW_READBACK), CMetalPassStore::EAction::UNCHANGED);
+}
+
 TEST(MetalFrameState, FinalizesAFrameOnlyOnce)
 {
 	CMetalFrameState State;
@@ -47,37 +84,34 @@ TEST(MetalFrameState, NonPresentedSubmissionKeepsSlotInFlightUntilGpuCompletion)
 	EXPECT_EQ(State.SlotState(0), CMetalFrameState::ESlotState::COMPLETED);
 }
 
-TEST(MetalFrameState, PresentedReadbackIsConsumedOnlyOnce)
+TEST(MetalFrameState, OffscreenTransfersDoNotPresentOrReplaceTheWindowCapture)
 {
 	CMetalFrameState State;
-	EXPECT_FALSE(State.ReadbackPresented());
-	EXPECT_FALSE(State.ConsumeReadbackPresented());
-
-	State.MarkReadbackPresented();
-	EXPECT_TRUE(State.ReadbackPresented());
-	EXPECT_TRUE(State.ConsumeReadbackPresented());
-	EXPECT_FALSE(State.ReadbackPresented());
-	EXPECT_FALSE(State.ConsumeReadbackPresented());
+	ASSERT_TRUE(State.BeginFrame(0));
+	ASSERT_EQ(State.FinalizeFrameForPresent(true), CMetalFrameState::EFinalizeResult::PRESENTED);
+	CMetalFrameState::SFrameCapture First;
+	ASSERT_TRUE(State.ReadLastPresentedFrame(First));
+	ASSERT_TRUE(State.BeginFrame(1));
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	const CMetalFrameState::SFrameCapture Copy{State.CurrentFrameId(), 1};
+	ASSERT_TRUE(State.CompleteFrame(Copy, true));
+	CMetalFrameState::SFrameCapture After;
+	ASSERT_TRUE(State.ReadLastPresentedFrame(After));
+	EXPECT_EQ(First.m_FrameId, After.m_FrameId);
+	EXPECT_EQ(First.m_Slot, After.m_Slot);
+	ASSERT_TRUE(State.BeginFrame(2));
+	ASSERT_EQ(State.FinalizeFrameForPresent(true), CMetalFrameState::EFinalizeResult::PRESENTED);
+	EXPECT_EQ(State.LastPresentedFrameId(), State.CurrentFrameId());
 }
 
-TEST(MetalFrameState, NewBackbufferRenderingInvalidatesPresentedReadback)
-{
-	CMetalFrameState State;
-	State.MarkReadbackPresented();
-	State.ClearReadbackPresented();
-	EXPECT_FALSE(State.ReadbackPresented());
-}
-
-TEST(MetalFrameState, DrainingFramesClearsPresentedReadbackAndCapture)
+TEST(MetalFrameState, DrainingFramesClearsPresentedCapture)
 {
 	CMetalFrameState State;
 	CMetalFrameState::SFrameCapture Capture;
 	ASSERT_TRUE(State.BeginFrame(0));
 	ASSERT_EQ(State.FinalizeFrameForPresent(true), CMetalFrameState::EFinalizeResult::PRESENTED);
 	ASSERT_TRUE(State.ReadLastPresentedFrame(Capture));
-	State.MarkReadbackPresented();
 	EXPECT_EQ(State.DrainFrames(), 1U);
-	EXPECT_FALSE(State.ReadbackPresented());
 	EXPECT_FALSE(State.CaptureRetained());
 	EXPECT_FALSE(State.ReadLastPresentedFrame(Capture));
 }
@@ -233,11 +267,9 @@ TEST(MetalFrameState, DiscardAfterFinalizationRemovesTheUnsubmittedCapture)
 	CMetalFrameState State;
 	ASSERT_TRUE(State.BeginFrame(0));
 	ASSERT_EQ(State.FinalizeFrameForPresent(true), CMetalFrameState::EFinalizeResult::PRESENTED);
-	State.MarkReadbackPresented();
 	ASSERT_TRUE(State.DiscardCurrentFrame());
 	CMetalFrameState::SFrameCapture Capture;
 	EXPECT_FALSE(State.ReadLastPresentedFrame(Capture));
-	EXPECT_FALSE(State.ReadbackPresented());
 	EXPECT_EQ(State.LastPresentedFrameId(), 0U);
 }
 
@@ -277,4 +309,43 @@ TEST(MetalFrameState, FailedBeginCannotDiscardAnOlderInFlightSlot)
 	ASSERT_FALSE(State.BeginFrame(0));
 	EXPECT_FALSE(State.DiscardCurrentFrame());
 	EXPECT_EQ(State.SlotState(0), CMetalFrameState::ESlotState::IN_FLIGHT);
+}
+
+TEST(MetalFrameState, BeginReturnsOnlyCompletedGenerationsIncludingTheReusedSlot)
+{
+	CMetalFrameState State;
+	std::array<uint64_t, 3> aFinished;
+	ASSERT_EQ(State.BeginFrame(0, aFinished), 1u);
+	EXPECT_EQ(aFinished, (std::array<uint64_t, 3>{0, 0, 0}));
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	ASSERT_EQ(State.BeginFrame(1, aFinished), 2u);
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	ASSERT_EQ(State.BeginFrame(2, aFinished), 3u);
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	ASSERT_TRUE(State.CompleteFrame({3, 2}, true));
+	ASSERT_TRUE(State.CompleteFrame({1, 0}, false));
+	EXPECT_EQ(State.BeginFrame(1, aFinished), 0u);
+	ASSERT_EQ(State.BeginFrame(0, aFinished), 4u);
+	EXPECT_EQ(aFinished, (std::array<uint64_t, 3>{1, 0, 3}));
+	EXPECT_FALSE(State.CompleteFrame({1, 0}, true));
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	ASSERT_TRUE(State.CompleteFrame({2, 1}, true));
+	ASSERT_EQ(State.BeginFrame(1, aFinished), 5u);
+	EXPECT_EQ(aFinished, (std::array<uint64_t, 3>{0, 2, 3}));
+}
+
+TEST(MetalFrameState, FailedAcquisitionDoesNotPublishPartialRetirements)
+{
+	CMetalFrameState State(2);
+	std::array<uint64_t, 1> aShort{9};
+	EXPECT_EQ(State.BeginFrame(0, aShort), 0u);
+	EXPECT_EQ(aShort[0], 9u);
+	ASSERT_TRUE(State.BeginFrame(0));
+	ASSERT_TRUE(State.FinalizeFrameWithoutPresent());
+	std::array<uint64_t, 2> aFinished{7, 8};
+	EXPECT_EQ(State.BeginFrame(0, aFinished), 0u);
+	EXPECT_EQ(aFinished, (std::array<uint64_t, 2>{7, 8}));
+	ASSERT_EQ(State.DrainFrames(), 1u);
+	ASSERT_EQ(State.BeginFrame(0, aFinished), 2u);
+	EXPECT_EQ(aFinished, (std::array<uint64_t, 2>{0, 0}));
 }

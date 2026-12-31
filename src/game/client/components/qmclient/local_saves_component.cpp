@@ -139,12 +139,6 @@ QmLocalSaves::CRestore::SWorld CQmLocalSaves::LocalSaveWorld() const
 		World.m_aTeams[Conn] = GameClient()->m_Teams.Team(Id);
 		World.m_CharactersReady &= GameClient()->m_Snap.m_aCharacters[Id].m_Active;
 	}
-	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
-	{
-		const int Team = GameClient()->m_Teams.Team(Id);
-		if(GameClient()->m_aClients[Id].m_Active && Team >= 0 && Team < NUM_DDRACE_TEAMS)
-			++World.m_aTeamSizes[Team];
-	}
 	const CNetObj_GameInfo *pInfo = GameClient()->m_Snap.m_pGameInfoObj;
 	World.m_Racing = pInfo && !GameClient()->m_Snap.m_SpecInfo.m_Active && (pInfo->m_GameStateFlags & GAMESTATEFLAG_RACETIME);
 	return World;
@@ -288,7 +282,7 @@ void CQmLocalSaves::UpdateLocalSaveRestore()
 	if(!m_LocalSaveRestore.Active() && !m_LocalSaveConfirmation.Active())
 		return;
 	const int64_t Now = time_get();
-	const auto World = LocalSaveWorld();
+	auto World = LocalSaveWorld();
 	if(m_LocalSaveConfirmation.Active())
 	{
 		const auto &Request = m_LocalSaveConfirmation.Request();
@@ -305,6 +299,10 @@ void CQmLocalSaves::UpdateLocalSaveRestore()
 		}
 	}
 
+	if(!m_LocalSaveRestore.Active())
+		return;
+	if(World.m_PlayersReady && World.m_CharactersReady && !World.m_Racing && World.m_aNames == m_LocalSaveRestore.Names())
+		World.m_aTeamSizes = m_RestoreTeams.Sizes(GameClient()->Scene(), GameClient()->m_aClients, GameClient()->m_Teams);
 	const auto Action = m_LocalSaveRestore.Update(World, Now, time_freq());
 	const auto &Names = m_LocalSaveRestore.Names();
 	switch(Action)

@@ -10,6 +10,7 @@
 
 #include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/components/qmclient/collision_position.h>
 #include <game/client/gameclient.h>
 #include <game/client/prediction/entities/character.h>
 #include <game/localization.h>
@@ -318,7 +319,9 @@ void CDebugHud::RenderSwitchTileInfo()
 	if(!pCollision)
 		return;
 
-	const vec2 TargetPos = GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy];
+	const vec2 TargetPos = GameClient()->m_Controls.DisplayCursorWorldPos();
+	if(!QmCollision::CanRoundPosition(TargetPos))
+		return;
 	const int MapIndex = pCollision->GetMapIndex(TargetPos);
 	if(MapIndex < 0)
 		return;

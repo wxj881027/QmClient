@@ -105,8 +105,9 @@ void CQmFriendNotify::OnStateChange(int NewState, int OldState)
 	if(NewState != IClient::STATE_ONLINE)
 	{
 		m_FriendOnlineNotifier.Reset();
+		m_FriendPruneThrough = 0.0;
 		m_FriendOnlineScanner.Reset();
-		m_FriendNotifyNextCheck = 0.0f;
+		m_FriendNotifyNextCheck = 0.0;
 		ResetFriendEnter();
 	}
 }
@@ -116,6 +117,8 @@ void CQmFriendNotify::CheckFriendOnline()
 	if(Client()->State() == IClient::STATE_CONNECTING || Client()->State() == IClient::STATE_LOADING)
 		return;
 	const int Enabled = g_Config.m_QmFriendOnlineNotify;
+	if(!Enabled && m_FriendNotifyPrevEnabled == 0)
+		return;
 	const int IgnoreClanSetting = g_Config.m_ClFriendsIgnoreClan;
 	const uint64_t FriendRevision = GameClient()->Friends()->Revision();
 	if(m_FriendNotifyPrevEnabled != Enabled || m_FriendNotifyPrevIgnoreClan != IgnoreClanSetting || m_FriendNotifyPrevRevision != FriendRevision)
@@ -123,10 +126,11 @@ void CQmFriendNotify::CheckFriendOnline()
 		m_FriendNotifyPrevEnabled = Enabled;
 		m_FriendNotifyPrevIgnoreClan = IgnoreClanSetting;
 		m_FriendNotifyPrevRevision = FriendRevision;
-		m_FriendNotifyNextCheck = 0.0f;
+		m_FriendNotifyNextCheck = 0.0;
 		m_FriendOnlineNotifier.Reset();
+		m_FriendPruneThrough = 0.0;
 		m_FriendOnlineScanner.Reset();
-		m_FriendAutoRefreshNext = 0.0f;
+		m_FriendAutoRefreshNext = 0.0;
 	}
 
 	if(!Enabled)
@@ -136,16 +140,16 @@ void CQmFriendNotify::CheckFriendOnline()
 	if(!pServerBrowser)
 		return;
 
-	const float Now = LocalTime();
+	const double Now = LocalTime();
 	if(g_Config.m_QmFriendOnlineAutoRefresh != m_FriendAutoRefreshPrevEnabled ||
 		g_Config.m_QmFriendOnlineRefreshSeconds != m_FriendAutoRefreshPrevSeconds)
 	{
 		m_FriendAutoRefreshPrevEnabled = g_Config.m_QmFriendOnlineAutoRefresh;
 		m_FriendAutoRefreshPrevSeconds = g_Config.m_QmFriendOnlineRefreshSeconds;
-		m_FriendAutoRefreshNext = 0.0f;
+		m_FriendAutoRefreshNext = 0.0;
 	}
 
-	const float RefreshInterval = std::max(5.0f, (float)g_Config.m_QmFriendOnlineRefreshSeconds);
+	const int RefreshInterval = std::max(5, g_Config.m_QmFriendOnlineRefreshSeconds);
 	if(Now >= m_FriendAutoRefreshNext && !pServerBrowser->IsGettingServerlist())
 	{
 		const int CurrentType = pServerBrowser->GetCurrentType();
@@ -161,40 +165,41 @@ void CQmFriendNotify::CheckFriendOnline()
 		m_FriendAutoRefreshNext = Now + RefreshInterval;
 	}
 
+	// 好友名单变空已随上方版本变化清空。仍保留前面的自动刷新逻辑。
 	if(GameClient()->Friends()->NumFriends() <= 0)
-	{
-		m_FriendOnlineNotifier.Reset();
-		m_FriendOnlineScanner.Reset();
 		return;
-	}
 
-	m_FriendOnlineNotifier.Prune(Now);
+	// 扫描结果发布前不会读取离线记录。保留这段时间观察到的最晚时刻，
+	// 即使本地时钟回退，也不让本应到期的旧记录压掉一条新通知。
+	m_FriendPruneThrough = std::max(m_FriendPruneThrough, Now);
 
+	if(!m_FriendOnlineScanner.Running() && Now < m_FriendNotifyNextCheck)
+		return;
 	const bool IgnoreClan = IgnoreClanSetting != 0;
 	if(pServerBrowser->IsGettingServerlist() || pServerBrowser->IsServerlistError())
 	{
-		m_FriendOnlineScanner.Reset();
+		if(m_FriendOnlineScanner.Running())
+			m_FriendOnlineScanner.Reset();
 		return;
 	}
-	if(!m_FriendOnlineScanner.Running() && Now < m_FriendNotifyNextCheck)
-		return;
 
 	const auto *pSnapshot = m_FriendOnlineScanner.Step(*GameClient()->Friends(), *pServerBrowser, IgnoreClan);
 	if(pSnapshot == nullptr)
 	{
 		if(!m_FriendOnlineScanner.Running())
-			m_FriendNotifyNextCheck = Now + 1.0f;
+			m_FriendNotifyNextCheck = Now + 1.0;
 		return;
 	}
 	// 仅在同一来源的整轮扫描后提交快照，首次看到某服务器时只建立静默基线。
+	m_FriendOnlineNotifier.Prune(m_FriendPruneThrough);
+	m_FriendPruneThrough = Now;
 	m_FriendOnlineNotifier.Update(pSnapshot->m_vFriends, pSnapshot->m_AvailableServers, Now, [&](const qm_friend_notify::CFriend &Friend) {
 		char aBuf[256];
 		const char *pMap = Friend.m_Map.empty() ? Localize("Unknown") : Friend.m_Map.c_str();
 		str_format(aBuf, sizeof(aBuf), Localize("Your friend %s is online and currently on map %s!"), Friend.m_Name.c_str(), pMap);
 		GameClient()->m_Chat.Echo(aBuf);
 	});
-	m_FriendOnlineScanner.Reset();
-	m_FriendNotifyNextCheck = Now + 1.0f;
+	m_FriendNotifyNextCheck = Now + 1.0;
 }
 
 void CQmFriendNotify::ResetFriendEnter()
@@ -204,15 +209,17 @@ void CQmFriendNotify::ResetFriendEnter()
 
 bool CQmFriendNotify::SyncFriendEnterSettings()
 {
-	if(Client()->State() != IClient::STATE_ONLINE)
+	const int EnabledMask = (g_Config.m_QmFriendEnterAutoGreet ? 1 : 0) | (g_Config.m_QmFriendEnterBroadcast ? 2 : 0);
+	if(!EnabledMask || Client()->State() != IClient::STATE_ONLINE || GameClient()->Friends()->NumFriends() <= 0)
 	{
-		ResetFriendEnter();
+		if(m_FriendEnterPrevEnabled != 0)
+		{
+			ResetFriendEnter();
+			m_FriendEnterPrevEnabled = 0;
+		}
 		return false;
 	}
 
-	const bool AutoGreetEnabled = g_Config.m_QmFriendEnterAutoGreet != 0;
-	const bool BroadcastEnabled = g_Config.m_QmFriendEnterBroadcast != 0;
-	const int EnabledMask = (AutoGreetEnabled ? 1 : 0) | (BroadcastEnabled ? 2 : 0);
 	const uint64_t FriendRevision = GameClient()->Friends()->Revision();
 	if(m_FriendEnterPrevEnabled != EnabledMask || m_FriendEnterPrevDummy != g_Config.m_ClDummy ||
 		m_FriendEnterPrevRevision != FriendRevision)
@@ -222,13 +229,7 @@ bool CQmFriendNotify::SyncFriendEnterSettings()
 		m_FriendEnterPrevRevision = FriendRevision;
 		ResetFriendEnter();
 	}
-
-	if((!AutoGreetEnabled && !BroadcastEnabled) || GameClient()->Friends()->NumFriends() <= 0)
-	{
-		ResetFriendEnter();
-		return false;
-	}
-	if(!AutoGreetEnabled || g_Config.m_QmFriendEnterGreetText[0] == '\0')
+	if(!g_Config.m_QmFriendEnterAutoGreet || g_Config.m_QmFriendEnterGreetText[0] == '\0')
 		m_FriendEnterNotifier.CancelPending();
 	return true;
 }

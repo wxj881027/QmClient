@@ -7,13 +7,11 @@ layout (location = 2) in vec2 inVertexTexCoord;
 uniform mat4x2 gPos;
 
 #ifdef TW_QUAD_GROUPED
-uniform vec2 gOffsets[1];
-uniform float gRotations[1];
+uniform vec4 gQuadData[2];
 #else
-uniform vec2 gOffsets[TW_MAX_QUADS];
-uniform float gRotations[TW_MAX_QUADS];
+uniform vec4 gQuadData[TW_MAX_QUADS * 2];
 uniform int gQuadOffset;
-flat out int QuadIndex;
+flat out vec4 QuadModulation;
 #endif
 
 noperspective out vec4 QuadColor;
@@ -26,24 +24,22 @@ void main()
 {
 	vec2 FinalPos = vec2(inVertex.xy);
 
-#ifndef TW_QUAD_GROUPED
-	int TmpQuadIndex = int(gl_VertexID / 4) - gQuadOffset;
+#ifdef TW_QUAD_GROUPED
+	const int Base = 0;
 #else
-#define TmpQuadIndex 0
+	int Base = (gl_VertexID / 4 - gQuadOffset) * 2;
+	QuadModulation = gQuadData[Base];
 #endif
-	if(gRotations[TmpQuadIndex] != 0.0)
+	vec3 Transform = gQuadData[Base + 1].xyz;
+	if(Transform.z != 0.0)
 	{
 		float X = FinalPos.x - inVertex.z;
 		float Y = FinalPos.y - inVertex.w;
-		
-		FinalPos.x = X * cos(gRotations[TmpQuadIndex]) - Y * sin(gRotations[TmpQuadIndex]) + inVertex.z;
-		FinalPos.y = X * sin(gRotations[TmpQuadIndex]) + Y * cos(gRotations[TmpQuadIndex]) + inVertex.w;
-	}
-	FinalPos += gOffsets[TmpQuadIndex];
 
-#ifndef TW_QUAD_GROUPED
-	QuadIndex = TmpQuadIndex;
-#endif
+		FinalPos.x = X * cos(Transform.z) - Y * sin(Transform.z) + inVertex.z;
+		FinalPos.y = X * sin(Transform.z) + Y * cos(Transform.z) + inVertex.w;
+	}
+	FinalPos += Transform.xy;
 
 	gl_Position = vec4(gPos * vec4(FinalPos, 0.0, 1.0), 0.0, 1.0);
 	QuadColor = inColor;

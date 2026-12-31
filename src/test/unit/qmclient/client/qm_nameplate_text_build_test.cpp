@@ -22,6 +22,13 @@ namespace
 			if(std::exchange(m_FailFlags, false))
 				throw 9;
 		}
+		int m_UploadedIndex = -1;
+		int m_DeletedAtUpload = -1;
+		void PublishTextContainer(const STextContainerIndex &Index)
+		{
+			m_UploadedIndex = Index.m_Index;
+			m_DeletedAtUpload = m_DeletedCount;
+		}
 		void DeleteTextContainer(STextContainerIndex &Index)
 		{
 			if(Index.m_Index < 0)
@@ -67,8 +74,11 @@ protected:
 	bool m_Reuse = true;
 	void SetUp() override
 	{
+		m_Index.BindGlyphAtlas(nullptr);
 		m_Index.m_Index = 1;
+		m_Candidate.BindGlyphAtlas(nullptr);
 		m_Candidate.m_Index = 2;
+		m_Next.BindGlyphAtlas(nullptr);
 		m_Next.m_Index = 3;
 		m_Cache.OnUpdate(7);
 	}
@@ -175,6 +185,8 @@ TEST_F(QmNameplateTextBuild, DensitySuccessDeletesOldContainerAndRestoresReuseMo
 		m_Index = m_Candidate;
 	}));
 	EXPECT_TRUE(ForcedCreation);
+	EXPECT_EQ(m_Text.m_UploadedIndex, 2);
+	EXPECT_EQ(m_Text.m_DeletedAtUpload, 0);
 	EXPECT_TRUE(m_Reuse);
 	EXPECT_EQ(m_Index.m_Index, 2);
 	ASSERT_EQ(m_Text.m_DeletedCount, 1);
@@ -357,5 +369,49 @@ TEST_F(QmNameplateTextBuild, ContextAndOwnershipMetadataDoNotAllocateDuringAdmis
 	}
 	EXPECT_FALSE(Triggered);
 	EXPECT_TRUE(Completed);
+	ExpectContextRestored();
+}
+
+TEST_F(QmNameplateTextBuild, CachedPlateAvoidsMappingAndSeveralMissesUseOneMapping)
+{
+	{
+		CQmNameplateTextContext Hit(m_Text, m_Graphics, true);
+		Hit.Finish();
+	}
+	EXPECT_EQ(m_Graphics.m_Snapshots, 0);
+	EXPECT_EQ(m_Graphics.m_Maps, 0);
+	{
+		CQmNameplateTextContext Miss(m_Text, m_Graphics, true);
+		for(int i = 0; i < 4; ++i)
+		{
+			Miss.Apply(99, [&] { m_Graphics.MapScreen(10, 20, 30, 40); });
+			EXPECT_EQ(m_Graphics.m_Screen, (std::array<float, 4>{10, 20, 30, 40}));
+			EXPECT_EQ(m_Text.m_Flags, 99u);
+		}
+		EXPECT_EQ(m_Graphics.m_Snapshots, 1);
+		EXPECT_EQ(m_Graphics.m_Maps, 1);
+	}
+	ExpectContextRestored();
+	EXPECT_EQ(m_Graphics.m_Maps, 2);
+}
+
+TEST_F(QmNameplateTextBuild, LaterPartExceptionRestoresSharedMappingBeforeTheNextView)
+{
+	const auto Update = [&] {
+		CQmNameplateTextContext Scope(m_Text, m_Graphics, true);
+		for(int i = 0; i < 3; ++i)
+		{
+			Scope.Apply(99, [&] { m_Graphics.MapScreen(10, 20, 30, 40); });
+			if(i == 2)
+				throw std::bad_alloc();
+		}
+	};
+	EXPECT_THROW(Update(), std::bad_alloc);
+	ExpectContextRestored();
+	EXPECT_EQ(m_Graphics.m_Maps, 2);
+	CQmNameplateTextContext Next(m_Text, m_Graphics, true);
+	Next.Apply(33, [&] { m_Graphics.MapScreen(2, 4, 6, 8); });
+	EXPECT_EQ(m_Graphics.m_Screen, (std::array<float, 4>{2, 4, 6, 8}));
+	Next.Finish();
 	ExpectContextRestored();
 }

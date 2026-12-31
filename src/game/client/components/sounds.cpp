@@ -4,7 +4,6 @@
 #include "sounds.h"
 
 #include <base/dbg.h>
-#include <base/mem.h>
 #include <base/str.h>
 #include <base/system.h>
 
@@ -21,7 +20,10 @@
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 
+#include <algorithm>
 #include <new>
+#include <span>
+#include <utility>
 
 CSoundLoading::CSoundLoading(CGameClient *pGameClient, bool Render, bool StageSamples, const char *pSoundPack) :
 	m_pGameClient(pGameClient),
@@ -30,6 +32,17 @@ CSoundLoading::CSoundLoading(CGameClient *pGameClient, bool Render, bool StageSa
 	m_SoundPack(pSoundPack != nullptr ? pSoundPack : g_Config.m_SndPack)
 {
 	Abortable(true);
+	if(m_StageSamples)
+	{
+		// 只在主线程记录当前包的编号。后台解码期间游戏继续使用原包。
+		size_t Total = 0;
+		for(int s = 0; s < g_pData->m_NumSounds; ++s)
+			Total += g_pData->m_aSounds[s].m_NumSounds;
+		m_vStagedSamples.reserve(Total);
+		for(int s = 0; s < g_pData->m_NumSounds; ++s)
+			for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; ++i)
+				m_vStagedSamples.push_back({g_pData->m_aSounds[s].m_aSounds[i].m_Id, {}});
+	}
 }
 
 static bool IsSoundMuted(int SoundId)
@@ -94,8 +107,10 @@ static bool IsSoundMuted(int SoundId)
 	}
 }
 
-static int LoadSoundPackSample(const CSoundPack &SoundPack, const char *pFilename, IStorage *pStorage, ISound *pSound)
+static ISound::CDecodedSample PrepareSoundPackSample(const CSoundPack &SoundPack, const char *pFilename, IStorage *pStorage, ISound *pSound, const IJob *pJob, const ISound::CDecodedSample *pPrevious)
 {
+	if(!pSound->IsSoundEnabled())
+		return {};
 	char aPath[IO_MAX_PATH_LENGTH];
 	const char *pLoadFilename;
 	try
@@ -105,83 +120,79 @@ static int LoadSoundPackSample(const CSoundPack &SoundPack, const char *pFilenam
 	catch(const std::bad_alloc &)
 	{
 		// Windows 路径查询的分配失败只影响当前样本。
-		return -1;
+		return {};
 	}
-	// 内置音效沿用 WV；Qm 自有音效可用体积更小的 Opus，按扩展名分派解码器。
-	if(str_endswith_nocase(pLoadFilename, ".opus") != nullptr)
-		return pSound->LoadOpus(pLoadFilename);
-	return pSound->LoadWV(pLoadFilename);
+	const auto Format = str_endswith_nocase(pLoadFilename, ".opus") ? ISound::ESampleFormat::OPUS : ISound::ESampleFormat::WAVPACK;
+	return pSound->PrepareSampleFile(pLoadFilename, IStorage::TYPE_ALL, Format, pJob, pPrevious);
 }
 
 void CSoundLoading::Run()
 {
-	int TotalSamples = 0;
+	auto *pSound = m_pGameClient->Sound();
+	auto *pStorage = m_pGameClient->Storage();
+	// 暂存持有不可变 PCM，不占混音槽。失败、异常和取消都在工作线程释放本轮已解码数据。
+	std::vector<ISound::SSoundPackSample> vStaged;
 	if(m_StageSamples)
 	{
-		for(int s = 0; s < g_pData->m_NumSounds; s++)
-			TotalSamples += g_pData->m_aSounds[s].m_NumSounds;
-		m_vSampleIds.assign(TotalSamples, -1);
+		vStaged.swap(m_vStagedSamples);
+		pSound->SnapshotSoundPack(vStaged);
 	}
 
-	int SampleIndex = 0;
-	bool Complete = true;
-	try
+	size_t Index = 0;
+	for(int s = 0; s < g_pData->m_NumSounds; s++)
 	{
-		for(int s = 0; s < g_pData->m_NumSounds; s++)
+		const char *pLoadingCaption = m_Render ? Localize("Loading DDNet Client") : nullptr;
+		const char *pLoadingContent = m_Render ? Localize("Loading sound files") : nullptr;
+		for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; i++)
 		{
-			const char *pLoadingCaption = m_Render ? Localize("Loading DDNet Client") : nullptr;
-			const char *pLoadingContent = m_Render ? Localize("Loading sound files") : nullptr;
-
-			for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; i++)
+			if(State() == IJob::STATE_ABORTED)
+				return;
+			auto &Sample = g_pData->m_aSounds[s].m_aSounds[i];
+			const auto *pPrevious = m_StageSamples ? &vStaged[Index].m_Sample : nullptr;
+			auto Decoded = PrepareSoundPackSample(m_SoundPack, Sample.m_pFilename, pStorage, pSound, this, pPrevious);
+			if(m_StageSamples)
 			{
-				if(State() == IJob::STATE_ABORTED)
-				{
-					if(m_StageSamples)
-						DiscardStagedSamples();
+				if(!Decoded.IsLoaded())
 					return;
-				}
-
-				auto &Sample = g_pData->m_aSounds[s].m_aSounds[i];
-				const int SampleId = LoadSoundPackSample(m_SoundPack, Sample.m_pFilename, m_pGameClient->Storage(), m_pGameClient->Sound());
-				if(m_StageSamples)
-					m_vSampleIds[SampleIndex++] = SampleId;
-				else
-					Sample.m_Id = SampleId;
-				if(SampleId == -1)
-					Complete = false;
-				// try to render a frame
-				if(m_Render)
-					m_pGameClient->m_Menus.RenderLoading(pLoadingCaption, pLoadingContent, 0);
+				vStaged[Index++].m_Sample = std::move(Decoded);
 			}
-
+			else
+				Sample.m_Id = pSound->RegisterSample(Decoded);
 			if(m_Render)
-				m_pGameClient->m_Menus.RenderLoading(pLoadingCaption, pLoadingContent, 1);
+				m_pGameClient->m_Menus.RenderLoading(pLoadingCaption, pLoadingContent, 0);
 		}
+		// 首次加载时，整组变体的编号全部写完才允许主线程选样。重载仍须整包交换。
+		if(!m_StageSamples)
+			m_ReadySets.store(s + 1, std::memory_order_release);
+		if(m_Render)
+			m_pGameClient->m_Menus.RenderLoading(pLoadingCaption, pLoadingContent, 1);
 	}
-	catch(...)
-	{
-		if(m_StageSamples)
-			DiscardStagedSamples();
-		throw;
-	}
-
-	if(State() == IJob::STATE_ABORTED && m_StageSamples)
-	{
-		DiscardStagedSamples();
-		return;
-	}
-	if(m_StageSamples)
-		m_Complete = Complete;
+	if(m_StageSamples && State() != IJob::STATE_ABORTED)
+		m_vStagedSamples = std::move(vStaged);
 }
 
-void CSoundLoading::DiscardStagedSamples()
+bool CSoundLoading::PublishSoundPack()
 {
-	for(const int SampleId : m_vSampleIds)
-	{
-		if(SampleId != -1)
-			m_pGameClient->Sound()->UnloadSample(SampleId);
-	}
-	m_vSampleIds.clear();
+	// 主线程复核准备期间的样本绑定。设备检查、缺项补位和整包交换是一次事务。
+	if(m_vStagedSamples.empty())
+		return false;
+	size_t Index = 0;
+	for(int s = 0; s < g_pData->m_NumSounds; ++s)
+		for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; ++i)
+		{
+			if(Index >= m_vStagedSamples.size() || m_vStagedSamples[Index].m_Id != g_pData->m_aSounds[s].m_aSounds[i].m_Id)
+				return false;
+			++Index;
+		}
+	if(Index != m_vStagedSamples.size() || !m_pGameClient->Sound()->ReplaceSoundPack(m_vStagedSamples))
+		return false;
+
+	Index = 0;
+	for(int s = 0; s < g_pData->m_NumSounds; ++s)
+		for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; ++i)
+			g_pData->m_aSounds[s].m_aSounds[i].m_Id = m_vStagedSamples[Index++].m_Id;
+	m_vStagedSamples.clear();
+	return true;
 }
 
 void CSounds::UpdateChannels()
@@ -216,9 +227,14 @@ void CSounds::UpdateChannels()
 	}
 }
 
+bool CSounds::IsSetReady(int SetId) const
+{
+	return SetId >= 0 && SetId < g_pData->m_NumSounds && (!m_pSoundJob || m_pSoundJob->IsSetReady(SetId));
+}
+
 int CSounds::GetSampleId(int SetId)
 {
-	if(!g_Config.m_SndEnable || !Sound()->IsSoundEnabled() || m_WaitForSoundJob || SetId < 0 || SetId >= g_pData->m_NumSounds)
+	if(!g_Config.m_SndEnable || !Sound()->IsSoundEnabled() || !IsSetReady(SetId))
 		return -1;
 
 	CDataSoundset *pSet = &g_pData->m_aSounds[SetId];
@@ -266,24 +282,34 @@ void CSounds::OnInit()
 		try
 		{
 			m_pSoundJob = std::make_shared<CSoundLoading>(GameClient(), false);
-			m_WaitForSoundJob = true;
+			m_pSoundJob->NotifyOnCompletion(UpdateSignal());
 		}
 		catch(const std::bad_alloc &)
 		{
 			// 异步启动的进度总数未计入各声音组。
-			m_WaitForSoundJob = false;
+			m_pSoundJob.reset();
 		}
-		if(m_WaitForSoundJob)
-			GameClient()->Engine()->AddJob(m_pSoundJob);
-		else
+		if(!m_pSoundJob || !Engine()->TryAddJob(m_pSoundJob))
+		{
+			m_pSoundJob.reset();
 			CSoundLoading(GameClient(), false).Run();
+		}
+		else if(!UpdateSignal())
+			RequestUpdate();
 		GameClient()->m_Menus.RenderLoading(Localize("Loading DDNet Client"), Localize("Loading sound files"), 0);
 	}
 	else
-	{
 		CSoundLoading(GameClient(), true).Run();
-		m_WaitForSoundJob = false;
-	}
+}
+
+bool CSounds::InitialLoadFinished()
+{
+	if(!m_pSoundJob)
+		return true;
+	if(!m_pSoundJob->Finished())
+		return false;
+	m_pSoundJob.reset();
+	return true;
 }
 
 bool CSounds::StartReload(const char *pSoundPack)
@@ -297,25 +323,19 @@ bool CSounds::StartReload(const char *pSoundPack)
 	{
 		return false;
 	}
+	pJob->NotifyOnCompletion(UpdateSignal());
 	if(!Engine()->TryAddJob(pJob))
 		return false;
 	m_pReloadJob = std::move(pJob);
+	if(!UpdateSignal())
+		RequestUpdate();
 	return true;
 }
 
 bool CSounds::Reload()
 {
-	if(m_WaitForSoundJob)
-	{
-		if(m_pSoundJob && m_pSoundJob->Finished())
-		{
-			m_WaitForSoundJob = false;
-		}
-		else
-		{
-			return false;
-		}
-	}
+	if(!InitialLoadFinished())
+		return false;
 
 	if(g_Config.m_SndPack[0] == '\0')
 		return false;
@@ -334,24 +354,12 @@ bool CSounds::Reload()
 	return StartReload(g_Config.m_SndPack);
 }
 
-void CSounds::ApplyReload(const CSoundLoading &ReloadJob)
+void CSounds::ApplyReload(CSoundLoading &ReloadJob)
 {
-	const std::vector<int> &vSampleIds = ReloadJob.SampleIds();
-	Sound()->StopAll();
+	if(!ReloadJob.PublishSoundPack())
+		return;
 	GameClient()->m_MapSounds.StopAll();
 	ClearQueue();
-
-	size_t SampleIndex = 0;
-	for(int s = 0; s < g_pData->m_NumSounds; s++)
-	{
-		for(int i = 0; i < g_pData->m_aSounds[s].m_NumSounds; i++)
-		{
-			int &SampleId = g_pData->m_aSounds[s].m_aSounds[i].m_Id;
-			if(SampleId != -1)
-				Sound()->UnloadSample(SampleId);
-			SampleId = vSampleIds[SampleIndex++];
-		}
-	}
 
 	UpdateChannels();
 	str_copy(m_aLoadedSoundPack, ReloadJob.SoundPack(), sizeof(m_aLoadedSoundPack));
@@ -365,17 +373,21 @@ void CSounds::UpdateReload()
 		return;
 
 	const std::shared_ptr<CSoundLoading> pReloadJob = std::move(m_pReloadJob);
-	m_pReloadJob.reset();
-	if(!m_ReloadRestartPending && pReloadJob->State() == IJob::STATE_DONE && pReloadJob->Complete())
+	if(!m_ReloadRestartPending && pReloadJob->State() == IJob::STATE_DONE)
 		ApplyReload(*pReloadJob);
-	else
-		pReloadJob->DiscardStagedSamples();
 
 	if(m_ReloadRestartPending)
 	{
 		m_ReloadRestartPending = false;
 		StartReload(m_aPendingSoundPack);
 	}
+}
+
+void CSounds::OnShutdown()
+{
+	const auto aIds = m_BindSwitchSounds.Release();
+	if(ISound *pSound = Sound(); pSound && std::any_of(aIds.begin(), aIds.end(), [](int Id) { return Id >= 0; }))
+		pSound->UnloadSamples(aIds);
 }
 
 void CSounds::OnReset()
@@ -396,68 +408,99 @@ void CSounds::OnStateChange(int NewState, int OldState)
 		ClearQueue();
 }
 
+void CSounds::OnUpdate()
+{
+	if(InitialLoadFinished())
+		UpdateReload();
+	DispatchQueue();
+	SetUpdateActive(!m_Queue.Empty() || (!UpdateSignal() && (m_pSoundJob || m_pReloadJob)));
+}
+
 void CSounds::OnRender()
 {
-	// check for sound initialisation
-	if(m_WaitForSoundJob)
-	{
-		if(m_pSoundJob->Finished())
-			m_WaitForSoundJob = false;
-		else
-			return;
-	}
-
-	UpdateReload();
-
+	// 镜头在绘制阶段更新。保留仅绘制时的交接机会，更新和绘制共用同一队列。
 	Sound()->SetListenerPosition(GameClient()->m_Camera.m_Center);
 	UpdateChannels();
+	if(!m_Queue.Empty() || (m_pSoundJob && m_pSoundJob->Finished()) || (m_pReloadJob && m_pReloadJob->Finished()))
+		OnUpdate();
+}
 
-	// play sound from queue
-	if(m_QueuePos > 0)
-	{
-		int64_t Now = time();
-		if(m_QueueWaitTime <= Now)
-		{
-			Play(m_aQueue[0].m_Channel, m_aQueue[0].m_SetId, 1.0f);
-			m_QueueWaitTime = Now + time_freq() * 3 / 10; // wait 300ms before playing the next one
-			if(--m_QueuePos > 0)
-				mem_move(m_aQueue, m_aQueue + 1, m_QueuePos * sizeof(CQueueEntry));
-		}
-	}
+void CSounds::DispatchQueue()
+{
+	if(m_Queue.Empty())
+		return;
+
+	m_Queue.Dispatch(time(), [this](int Channel, int SetId) {
+		if(!IsSetReady(SetId))
+			return false;
+		// 等待期间可能关闭声音，或已由其他菜单入口启动了同一首循环音乐。
+		if((Channel == CHN_GLOBAL && !g_Config.m_SndGame) || (Channel == CHN_MUSIC && IsPlaying(SetId)))
+			return true;
+		Play(Channel, SetId, 1.0f);
+		return true;
+	});
 }
 
 void CSounds::ClearQueue()
 {
-	mem_zero(m_aQueue, sizeof(m_aQueue));
-	m_QueuePos = 0;
-	m_QueueWaitTime = time();
+	m_Queue.Clear();
 }
 
 void CSounds::Enqueue(int Channel, int SetId)
 {
-	if(GameClient()->m_SuppressEvents)
-		return;
-	if(m_QueuePos >= QUEUE_SIZE)
+	if(GameClient()->m_SuppressEvents || SetId < 0 || SetId >= g_pData->m_NumSounds)
 		return;
 	if(Channel != CHN_MUSIC && g_Config.m_ClEditor)
 		return;
-	if(IsSoundMuted(SetId))
+	if(IsSoundMuted(SetId) || (Channel == CHN_GLOBAL && !g_Config.m_SndGame))
 		return;
 
-	m_aQueue[m_QueuePos].m_Channel = Channel;
-	m_aQueue[m_QueuePos++].m_SetId = SetId;
+	// 第一条就绪消息当场交给混音器，后续消息仍按游戏或录像时钟间隔播放。
+	if(m_Queue.Push(Channel, SetId))
+	{
+		DispatchQueue();
+		if(!m_Queue.Empty())
+			RequestUpdate();
+	}
 }
 
 void CSounds::PlayAndRecord(int Channel, int SetId, float Volume, vec2 Position)
 {
+	// 先让声卡看到本次反馈，再处理录像消息。静音时仍按原规则记录。
+	PlayAt(Channel, SetId, Volume, Position);
+
 	// TODO: Volume and position are currently not recorded for sounds played with this function
 	// TODO: This also causes desync sounds during demo playback of demos recorded on high ping servers:
 	//       https://github.com/ddnet/ddnet/issues/1282
 	CNetMsg_Sv_SoundGlobal Msg;
 	Msg.m_SoundId = SetId;
 	Client()->SendPackMsgActive(&Msg, MSGFLAG_NOSEND | MSGFLAG_RECORD);
+}
 
-	PlayAt(Channel, SetId, Volume, Position);
+void CSounds::SetBindSwitchPreload(bool Enabled)
+{
+	if(!Enabled)
+	{
+		m_BindSwitchSounds.CancelPreparation();
+		return;
+	}
+	// 只在可听见工作台点击声时预备，不改变静音、切换设备或运行中调节音量后的播放规则。
+	if(!g_Config.m_SndEnable || !g_Config.m_SndVolume || !g_Config.m_SndChatVolume || !GameClient() || GameClient()->m_SuppressEvents ||
+		!Sound() || !Sound()->IsSoundEnabled() || !Engine())
+		return;
+	m_BindSwitchSounds.Prepare([this](const auto &pJob) { return Engine()->TryAddJob(pJob); });
+}
+
+void CSounds::PlayBindSwitch(qm_bind_studio::ESwitchSoundVariant Variant)
+{
+	ISound *pSound = Sound();
+	if(!pSound || !pSound->IsSoundEnabled() || GameClient()->m_SuppressEvents)
+		return;
+	const int SampleId = m_BindSwitchSounds.Resolve(Variant, [pSound](std::span<const int16_t> Pcm, const char *pName) {
+		return pSound->LoadRawPcmFromMem(Pcm.data(), static_cast<int64_t>(Pcm.size()), 48000, 1, false, pName);
+	});
+	if(SampleId >= 0)
+		PlaySample(CHN_GUI, SampleId, 0, 0.42f);
 }
 
 void CSounds::Play(int Channel, int SetId, float Volume)
@@ -480,7 +523,7 @@ void CSounds::PlayAt(int Channel, int SetId, float Volume, vec2 Position)
 
 void CSounds::Stop(int SetId)
 {
-	if(m_WaitForSoundJob || SetId < 0 || SetId >= g_pData->m_NumSounds)
+	if(!IsSetReady(SetId))
 		return;
 
 	const CDataSoundset *pSet = &g_pData->m_aSounds[SetId];
@@ -491,7 +534,7 @@ void CSounds::Stop(int SetId)
 
 bool CSounds::IsPlaying(int SetId)
 {
-	if(m_WaitForSoundJob || SetId < 0 || SetId >= g_pData->m_NumSounds)
+	if(!IsSetReady(SetId))
 		return false;
 
 	const CDataSoundset *pSet = &g_pData->m_aSounds[SetId];
@@ -506,19 +549,21 @@ ISound::CVoiceHandle CSounds::PlaySample(int Channel, int SampleId, int Flags, f
 	if(GameClient()->m_SuppressEvents || (Channel == CHN_MUSIC && !g_Config.m_SndMusic) || SampleId == -1)
 		return ISound::CVoiceHandle();
 
+	UpdateChannels();
 	if(Channel == CHN_MUSIC)
 		Flags |= ISound::FLAG_LOOP;
 
 	return Sound()->Play(Channel, SampleId, Flags, Volume);
 }
 
-ISound::CVoiceHandle CSounds::PlaySampleAt(int Channel, int SampleId, int Flags, float Volume, vec2 Position)
+ISound::CVoiceHandle CSounds::PlaySampleAt(int Channel, int SampleId, int Flags, float Volume, vec2 Position, const ISound::SVoiceStart *pStart)
 {
 	if(GameClient()->m_SuppressEvents || (Channel == CHN_MUSIC && !g_Config.m_SndMusic) || SampleId == -1)
 		return ISound::CVoiceHandle();
 
+	UpdateChannels();
 	if(Channel == CHN_MUSIC)
 		Flags |= ISound::FLAG_LOOP;
 
-	return Sound()->PlayAt(Channel, SampleId, Flags, Volume, Position);
+	return Sound()->PlayAt(Channel, SampleId, Flags, Volume, Position, pStart);
 }

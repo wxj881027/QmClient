@@ -13,7 +13,7 @@ namespace qm_friend_notify
 	class COnlineNotifier
 	{
 		COnlineTracker m_Tracker;
-		std::unordered_map<std::string, float> m_LastSeen;
+		std::unordered_map<std::string, double> m_LastSeen;
 
 	public:
 		void Reset() noexcept
@@ -22,9 +22,9 @@ namespace qm_friend_notify
 			m_LastSeen.clear();
 		}
 
-		void Prune(float Now) noexcept
+		void Prune(double Now) noexcept
 		{
-			constexpr float OfflineTimeout = 10.0f;
+			constexpr double OfflineTimeout = 10.0;
 			for(auto It = m_LastSeen.begin(); It != m_LastSeen.end();)
 			{
 				if(Now - It->second > OfflineTimeout)
@@ -36,7 +36,7 @@ namespace qm_friend_notify
 
 		// 返回值只表示状态准备与提交成功，单条输出失败不会重放整批观察。
 		template<typename TNotify, typename TCopyFriend>
-		bool Update(const std::vector<CFriend> &vFriends, const std::unordered_set<std::string> &AvailableServers, float Now, const TNotify &Notify, const TCopyFriend &CopyFriend) noexcept
+		bool Update(const std::vector<CFriend> &vFriends, const std::unordered_set<std::string> &AvailableServers, double Now, const TNotify &Notify, const TCopyFriend &CopyFriend) noexcept
 		{
 			try
 			{
@@ -71,7 +71,7 @@ namespace qm_friend_notify
 		}
 
 		template<typename TNotify>
-		bool Update(const std::vector<CFriend> &vFriends, const std::unordered_set<std::string> &AvailableServers, float Now, const TNotify &Notify) noexcept
+		bool Update(const std::vector<CFriend> &vFriends, const std::unordered_set<std::string> &AvailableServers, double Now, const TNotify &Notify) noexcept
 		{
 			return Update(vFriends, AvailableServers, Now, Notify, [](const CFriend &Friend) { return Friend; });
 		}

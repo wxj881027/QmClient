@@ -84,3 +84,28 @@ TEST(QmNameplateEffectLod, ResolvePassesTrimsOuterLayersAndKeepsBody)
 	EXPECT_EQ(BodyOnly.m_BorderPasses, 0);
 	EXPECT_EQ(BodyOnly.m_GlowPasses, 0);
 }
+
+TEST(QmNameplateEffectLod, OnlyCompletedViewsContributeToTheNextBudget)
+{
+	CQmNameplateEffectLod History;
+	EXPECT_EQ(History.Begin(true, 56, 4), 56);
+	for(int i = 0; i < 24; ++i)
+		History.RecordPlate();
+
+	auto AbortedView = History;
+	EXPECT_EQ(AbortedView.Begin(true, 56, 4), 28);
+	AbortedView.RecordPlate();
+	auto CompletedView = History;
+	EXPECT_EQ(CompletedView.Begin(true, 56, 4), 28);
+	for(int i = 0; i < 24; ++i)
+		CompletedView.RecordPlate();
+	History = CompletedView;
+	EXPECT_EQ(History.Begin(true, 56, 4), 14);
+
+	CQmNameplateEffectLod OtherClient;
+	EXPECT_EQ(OtherClient.Begin(true, 56, 4), 56);
+	EXPECT_EQ(History.Begin(false, 56, 4), QM_TEXT_EFFECT_DRAWS_UNLIMITED);
+	for(int i = 0; i < 10; ++i)
+		History.RecordPlate();
+	EXPECT_EQ(History.Begin(true, 56, 4), 28);
+}

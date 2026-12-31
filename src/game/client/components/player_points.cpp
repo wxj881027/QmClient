@@ -81,6 +81,7 @@ void CPlayerPoints::OnInit()
 void CPlayerPoints::InitializeCache(IStorage *pStorage)
 try
 {
+	m_RosterDirty = true;
 	m_pStorePlaytimeStmt.reset();
 	m_pStoreStmt.reset();
 	m_pLoadStmt.reset();
@@ -184,8 +185,16 @@ bool CPlayerPoints::SubmitParseJob(const std::shared_ptr<IJob> &pJob)
 
 void CPlayerPoints::OnRender()
 {
+	const size_t Pending = m_ActiveRequests.size() + m_PlaytimeRequests.size();
+	if(Pending == 0)
+		return;
 	ProcessCompletedRequests(m_ActiveRequests, m_Cache, false);
 	ProcessCompletedRequests(m_PlaytimeRequests, m_PlaytimeCache, true);
+	if(Pending != m_ActiveRequests.size() + m_PlaytimeRequests.size())
+	{
+		m_RosterDirty = true;
+		SetRenderActive(!m_ActiveRequests.empty() || !m_PlaytimeRequests.empty());
+	}
 }
 
 void CPlayerPoints::StoreToDb(const char *pPlayerName, int Points)
@@ -217,6 +226,8 @@ void CPlayerPoints::StorePlaytimeToDb(const char *pPlayerName, int64_t Hours)
 
 void CPlayerPoints::CancelRequests(bool NewServer) noexcept
 {
+	SetRenderActive(false);
+	m_RosterDirty = true;
 	for(auto *pRequests : {&m_ActiveRequests, &m_PlaytimeRequests})
 	{
 		for(auto &[Name, Slot] : *pRequests)
@@ -269,6 +280,24 @@ void CPlayerPoints::OnStateChange(int NewState, int OldState)
 		CancelRequests(true);
 }
 
+bool CPlayerPoints::BeginRosterPass(uint64_t Revision, bool Points, bool Playtime)
+{
+	if(!HasFreeRequestSlot())
+		return false;
+	const int64_t Tick = Now();
+	if(!m_RosterDirty && Revision == m_RosterRevision && Points == m_RosterPoints && Playtime == m_RosterPlaytime &&
+		Tick >= m_LastRosterPass && Tick < m_NextRosterPass)
+		return false;
+
+	m_RosterRevision = Revision;
+	m_RosterPoints = Points;
+	m_RosterPlaytime = Playtime;
+	m_LastRosterPass = Tick;
+	m_NextRosterPass = std::numeric_limits<int64_t>::max();
+	m_RosterDirty = false;
+	return true;
+}
+
 void CPlayerPoints::EnsureQueried(const char *pPlayerName)
 {
 	EnsureRequest(pPlayerName, false);
@@ -287,9 +316,14 @@ void CPlayerPoints::EnsureRequest(const char *pPlayerName, bool Playtime)
 	const std::string_view Name(pPlayerName);
 	const auto &Cache = Playtime ? m_PlaytimeCache : m_Cache;
 	const auto &Requests = Playtime ? m_PlaytimeRequests : m_ActiveRequests;
-	if(!Cache.ShouldQuery(Name, Now(), time_freq()) || Requests.contains(Name))
+	if(!Cache.ShouldQuery(Name, Now(), time_freq(), &m_NextRosterPass) || Requests.contains(Name))
 		return;
 	StartRequest(pPlayerName, Playtime);
+	// 同步失败没有在途请求，下一次遍历会读到失败冷却时间。
+	if(!Requests.contains(Name))
+		m_RosterDirty = true;
+	else
+		SetRenderActive(true);
 }
 
 SPlayerPointsResult CPlayerPoints::GetPoints(const char *pPlayerName)

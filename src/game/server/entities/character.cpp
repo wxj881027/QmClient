@@ -11,6 +11,9 @@
 #include <base/log.h>
 
 #include <engine/antibot.h>
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+#include <engine/server/qm_input_probe.h>
+#endif
 #include <engine/shared/config.h>
 
 #include <generated/protocol.h>
@@ -547,6 +550,10 @@ void CCharacter::FireWeapon()
 			pTarget->Unfreeze();
 
 			Antibot()->OnHammerHit(m_pPlayer->GetCid(), pTarget->GetPlayer()->GetCid());
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+			if(auto *pProbe = qm_server_input::CProbe::Active())
+				pProbe->HammerHit(m_pPlayer->GetCid(), pTarget->GetPlayer()->GetCid());
+#endif
 
 			Hits++;
 		}
@@ -882,6 +889,14 @@ void CCharacter::TickDeferred()
 	m_Core.Move();
 	bool StuckAfterMove = Collision()->TestBox(m_Core.m_Pos, CCharacterCore::PhysicalSizeVec2());
 	m_Core.Quantize();
+#if defined(CONF_QMCLIENT_TEST_SERVER_INPUT)
+	if(auto *pProbe = qm_server_input::CProbe::Active(); pProbe && pProbe->RecordingFlight())
+	{
+		CNetObj_CharacterCore Sample{};
+		m_Core.Write(&Sample);
+		pProbe->FlightFrame(m_pPlayer->GetCid(), Server()->Tick(), Sample);
+	}
+#endif
 	bool StuckAfterQuant = Collision()->TestBox(m_Core.m_Pos, CCharacterCore::PhysicalSizeVec2());
 	m_Pos = m_Core.m_Pos;
 

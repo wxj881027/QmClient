@@ -12,6 +12,7 @@
 #include <engine/console.h>
 #include <engine/demo.h>
 #include <engine/friends.h>
+#include <engine/gfx/material_filter.h>
 #include <engine/image.h>
 #include <engine/serverbrowser.h>
 #include <engine/shared/config.h>
@@ -51,6 +52,7 @@
 #include <game/client/component.h>
 #include <game/client/components/assets_resource_registry.h>
 #include <game/client/components/community_icons.h>
+#include <game/client/components/countryflags.h>
 #include <game/client/components/mapimages.h>
 #include <game/client/components/menus_close_reset_gate.h>
 #include <game/client/components/menus_ingame_touch_controls.h>
@@ -60,6 +62,8 @@
 #include <game/client/components/qmclient/audio_pack_catalog.h>
 #include <game/client/components/qmclient/browser_friend_list.h>
 #include <game/client/components/qmclient/browser_map_preview.h>
+#include <game/client/components/qmclient/browser_row_cache.h>
+#include <game/client/components/qmclient/browser_selection.h>
 #include <game/client/components/qmclient/demo_clips.h>
 #include <game/client/components/qmclient/demo_list_job.h>
 #include <game/client/components/qmclient/local_save_display.h>
@@ -2248,6 +2252,8 @@ protected:
 		}
 	};
 	CQmBrowserFriendList m_BrowserFriendList;
+	CVisibleIconEntries m_FriendIconEntries;
+	CQmBrowserOnlineFriends m_BrowserOnlineFriends;
 	CQmBrowserFollowSearch m_BrowserFollowSearch;
 	CLineInputBuffered<MAX_NAME_LENGTH> m_BrowserPlayerFollowInput;
 	CLineInputBuffered<MAX_CLAN_LENGTH> m_BrowserClanFollowInput;
@@ -2280,10 +2286,11 @@ protected:
 
 	std::vector<unsigned char> m_vFriendsCategoryExpanded;
 	std::vector<std::string> m_vFriendsCategoryNames;
+	uint64_t m_FriendsCategoryNamesRevision = 0;
 	std::vector<CButtonContainer> m_vFriendsCategoryManageButtons;
 	std::string m_FriendsCategoryExpandedStateCache;
 	bool m_FriendsCategoryExpandedLoaded = false;
-	std::vector<std::string> m_vFriendTooltipText;
+	std::string m_FriendTooltipText;
 	int m_FriendAddCategoryIndex = 0;
 	CUi::SSelectionPopupContext m_FriendsAddCategoryPopupContext;
 	std::vector<std::string> m_vFriendAddCategoryNames;
@@ -2385,8 +2392,8 @@ protected:
 	bool m_PausedBeforeSeeking;
 	bool m_DemoTouchSeeking = false;
 	float m_PrevSeekAmount;
-	float m_LastPauseChange = -1.0f;
-	float m_LastSpeedChange = -1.0f;
+	double m_LastPauseChange = -1.0f;
+	double m_LastSpeedChange = -1.0f;
 	static constexpr int DEFAULT_SKIP_DURATION_INDEX = 3;
 	int m_SkipDurationIndex = DEFAULT_SKIP_DURATION_INDEX;
 	bool FetchHeader(CDemoItem &Item);
@@ -2613,7 +2620,13 @@ private:
 	int m_SelectedIndex;
 	int m_SelectedServerIndex = -1;
 	bool m_ServerBrowserShouldRevealSelection;
-	std::vector<CUIElement *> m_avpServerBrowserUiElements[IServerBrowser::NUM_TYPES];
+	struct SBrowserPageRows
+	{
+		CListBoxRowSlots m_Slots;
+		CVisibleIconEntries m_IconEntries;
+		std::vector<CUIElement *> m_vpElements;
+	};
+	std::array<SBrowserPageRows, IServerBrowser::NUM_TYPES> m_aBrowserPageRows;
 	void RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated);
 	void RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItemActivated, bool TextInputWasActive);
 	// 地图预览弹窗：行内触发（悬停 200ms / 右键）与弹层内容。
@@ -2669,8 +2682,19 @@ private:
 	void LocateBrowserFollowedClan(const char *pTag);
 	void ShowBrowserUnfollowConfirmation(const char *pName, const char *pClan);
 	CQmMapDifficultyCatalog m_MapDifficultyCatalog;
+	bool m_BrowserDifficultyHookInstalled = false;
+	uint64_t m_BrowserQuickCatalogRevision = 0;
+	uint64_t m_BrowserQuickLanguageRevision = 0;
+	std::string m_BrowserQuickFilter;
+	std::string m_BrowserQuickExclude;
+	bool m_BrowserQuickNeedsDifficulty = false;
+	CQmBrowserServerRows m_BrowserServerRows;
+	CQmBrowserMapCategoryScan m_BrowserMapCategoryScan;
+	CServerBrowserFilter m_BrowserHighlight;
+	std::deque<CQmBrowserRowCache> m_qBrowserRows;
+	std::vector<CQmBrowserPlayerRow> m_vBrowserPlayers;
+	CQmBrowserSelection<sizeof(g_Config.m_UiServerAddress)> m_BrowserServerSelection;
 	// 难度缓存合批落盘：多次请求结果在同一窗口内只写一次磁盘。
-	int64_t m_NextDifficultySave = 0;
 	CQmScreenshotManager m_ScreenshotManager;
 	CQmLocalSaveDisplayCache m_LocalSaveDisplay;
 	void RenderServerbrowserFavoriteMaps(CUIRect View);
@@ -2685,9 +2709,6 @@ private:
 	void RenderServerbrowserTabBar(CUIRect TabBar);
 	void RenderServerbrowserToolBox(CUIRect ToolBox);
 	void RenderServerbrowser(CUIRect MainView, bool DrawBackground);
-	template<typename F>
-	bool PrintHighlighted(const char *pName, F &&PrintFn);
-	CTeeRenderInfo GetTeeRenderInfo(vec2 Size, const char *pSkinName, bool CustomSkinColors, int CustomSkinColorBody, int CustomSkinColorFeet) const;
 	static void ConchainFriendlistUpdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainFavoritesUpdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainCommunitiesUpdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
@@ -2708,9 +2729,7 @@ private:
 	void RenderSettingsTeePreviewMode(const CUIRect &Row, const SSettingsContentMetrics &Metrics);
 	void SetSettingsTeeDrownPreviewFrozen(bool Frozen);
 	void RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsContentMetrics &Metrics, bool InputPass);
-	IGraphics::CRenderTargetHandle m_TeeDrownTarget;
-	int m_TeeDrownTargetWidth = 0;
-	int m_TeeDrownTargetHeight = 0;
+	material::CFilterTarget m_TeeDrownTarget;
 	CUIRect m_aTeeDrownHitBoxes[3]{};
 	int m_TeeDrownClickedSample = -1;
 	void RenderSettingsTeeOptions(CUIRect Content, const SSettingsContentMetrics &Metrics);
@@ -2822,7 +2841,6 @@ public:
 	const char *CurrentQmUiPerfOperation() const;
 	int IdleRenderFrameRate() const;
 	SSettingsResourceFrameContext SettingsResourceFrameContext() const { return {m_SettingsScrollActive, false, m_SettingsPostScrollRecoveryFrames, m_SettingsHighPrioritySettled}; }
-	const SSettingsAdaptiveBudgetOutput &CurrentSettingsUiFrameBudget() const { return m_CurrentSettingsUiFrameBudget; }
 	void SetActive(bool Active);
 	// 收菜单：先播滑出，动画收敛后再 SetActive(false)。ESC 与点击外部共用。
 	void BeginMenuClose();
@@ -3296,26 +3314,7 @@ public:
 	const char *SettingsPerfContextName() const;
 	const char *SettingsPerfActiveOperation() const;
 	const char *SettingsPerfStableTextScope(int Page) const;
-	int SettingsGpuUploadLimitForFrame(bool TeeSettingsActive, bool AssetsSettingsActive, int TeeSkinGpuUploadLimiterUnits) const
-	{
-		if(TeeSettingsActive)
-			return TeeSkinGpuUploadLimiterUnits;
-		if(AssetsSettingsActive)
-			return 8;
-		return CGpuUploadLimiter::DefaultMaxUploadsPerFrame();
-	}
-	void ResetSettingsFrameBudgetForFrame(bool TeeSettingsActive, bool AssetsSettingsActive, int TeeSkinGpuUploadsPerFrame = -1)
-	{
-		const SSettingsResourceFrameContext FrameContext = SettingsResourceFrameContext();
-		m_SettingsFrameBudget = SSettingsWarmupFrameBudget{};
-		m_CurrentSettingsUiFrameBudget = SSettingsAdaptiveBudgetOutput{};
-		SettingsApplyActiveTeeSkinFrameBudget(m_SettingsFrameBudget, TeeSettingsActive);
-		if(TeeSettingsActive)
-			m_SettingsFrameBudget.m_MaxGpuUploads = TeeSkinGpuUploadsPerFrame >= 0 ? TeeSkinGpuUploadsPerFrame : SettingsSkinGpuUploadFrameUnits(FrameContext, TeeSettingsActive);
-		else if(AssetsSettingsActive)
-			m_SettingsFrameBudget.m_MaxGpuUploads = 8;
-	}
-	SSettingsWarmupFrameBudget *SettingsFrameBudget() { return &m_SettingsFrameBudget; }
+	SSettingsWarmupFrameBudget *SettingsFrameBudget();
 	int SettingsTextContainerCount();
 	int MenuTextPoolSizeForTesting() const;
 	void JoinTutorial();
@@ -3519,9 +3518,6 @@ private:
 	void LogSettingsUiBudget(const char *pPage, const SSettingsUiBudgetFrame &Frame) const;
 
 	SSettingsRuntimeMetadata m_SettingsRuntimeMetadata;
-	SSettingsWarmupFrameBudget m_SettingsFrameBudget;
-	SSettingsAdaptiveBudgetOutput m_CurrentSettingsUiFrameBudget;
-	SSettingsAdaptiveBudgetOutput m_IngameTextFrameBudget;
 	float m_TextContainerCreateMsEwma = 0.0f;
 	float m_TextContainerUploadMsEwma = 0.0f;
 	float m_GlyphRasterizeMsEwma = 0.0f;

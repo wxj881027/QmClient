@@ -4,6 +4,7 @@
 
 #include <array>
 #include <chrono>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -32,6 +33,77 @@ namespace
 		State.m_PressTime = std::chrono::nanoseconds(Time);
 		return State;
 	}
+}
+
+TEST(QmTouchControlsState, VisibilitySharesEachConditionOnlyWithinOnePass)
+{
+	using EFlag = CTouchControls::EButtonVisibility;
+	bool Open = false;
+	int Reads = 0;
+	const std::function<bool()> Read = [&] {
+		++Reads;
+		return Open;
+	};
+	CTouchControls::CVisibilityPass InputPass;
+	EXPECT_FALSE(InputPass.Get(EFlag::EXTRA_MENU_1, Read));
+	EXPECT_FALSE(InputPass.Get(EFlag::EXTRA_MENU_1, Read));
+	EXPECT_EQ(Reads, 1);
+	EXPECT_FALSE(InputPass.Get(EFlag::EXTRA_MENU_2, Read));
+	EXPECT_EQ(Reads, 2);
+	Open = true;
+	CTouchControls::CVisibilityPass DrawPass;
+	EXPECT_TRUE(DrawPass.Get(EFlag::EXTRA_MENU_1, Read));
+	EXPECT_TRUE(DrawPass.Get(EFlag::EXTRA_MENU_1, Read));
+	EXPECT_EQ(Reads, 3);
+}
+
+TEST(QmTouchControlsState, NeighborVisibilityAndShapeInvalidateTheWholeLayout)
+{
+	using EShape = CTouchControls::EButtonShape;
+	CTouchControls::CGameLayout Layout;
+	CTouchControls::CGameLayout::SButton Left;
+	CTouchControls::CGameLayout::SButton Right;
+	CTouchControls::CUnitRect RightRect{50000, 0, 50000, 50000};
+	const auto Draw = [&](bool Visible, EShape Shape) {
+		Layout.Begin(2, vec2(2000, 1200));
+		Layout.Observe(Left, {0, 0, 50000, 50000}, EShape::RECT, true);
+		Layout.Observe(Right, RightRect, Shape, Visible);
+		return Layout.Changed();
+	};
+	EXPECT_TRUE(Draw(true, EShape::RECT));
+	EXPECT_FALSE(Draw(true, EShape::RECT));
+	EXPECT_TRUE(Draw(false, EShape::RECT));
+	EXPECT_FALSE(Draw(false, EShape::RECT));
+	EXPECT_TRUE(Draw(true, EShape::RECT));
+	EXPECT_TRUE(Draw(true, EShape::CIRCLE));
+	EXPECT_FALSE(Draw(true, EShape::CIRCLE));
+	++RightRect.m_X;
+	EXPECT_TRUE(Draw(true, EShape::CIRCLE));
+}
+
+TEST(QmTouchControlsState, LayoutRefreshesOnResizeDeletionAndSameSlotReplacement)
+{
+	CTouchControls::CGameLayout Layout;
+	CTouchControls::CGameLayout::SButton First;
+	CTouchControls::CGameLayout::SButton Last;
+	const auto Draw = [&](bool WithLast, vec2 Size) {
+		Layout.Begin(WithLast ? 2 : 1, Size);
+		Layout.Observe(First, {0, 0, 50000, 50000}, CTouchControls::EButtonShape::RECT, true);
+		if(WithLast)
+			Layout.Observe(Last, {50000, 0, 50000, 50000}, CTouchControls::EButtonShape::RECT, true);
+		return Layout.Changed();
+	};
+	const vec2 Portrait(800, 1200);
+	const vec2 Landscape(1800, 1200);
+	EXPECT_TRUE(Draw(true, Portrait));
+	EXPECT_FALSE(Draw(true, Portrait));
+	EXPECT_TRUE(Draw(true, Landscape));
+	EXPECT_FALSE(Draw(true, Landscape));
+	EXPECT_TRUE(Draw(false, Landscape));
+	EXPECT_FALSE(Draw(false, Landscape));
+	First = {};
+	EXPECT_TRUE(Draw(false, Landscape));
+	EXPECT_FALSE(Draw(false, Landscape));
 }
 
 TEST(QmTouchControlsState, NewBehaviorStartsInactive)

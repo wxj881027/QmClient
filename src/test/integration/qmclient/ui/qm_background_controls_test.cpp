@@ -127,8 +127,17 @@ namespace
 						       (Params.m_FillColor.a > 0.0f || (Params.m_BorderColor.a > 0.0f && Params.m_Params.x > 0.0f)));
 		}
 
-		// 使用真实文字引擎的非缓冲设备路径，记录字形矩形和填色重放的可见性。
-		bool IsTextBufferingEnabled() override { return false; }
+		// 默认记录字形矩形；缓冲模式把正文与选区和光标的绘制分开计数。
+		bool m_BufferedText = false;
+		size_t m_QuadsBeforeText = 0;
+		size_t m_SurfacesBeforeText = 0;
+		bool IsTextBufferingEnabled() override { return m_BufferedText; }
+		void RenderText(int Container, int Quads, int Size, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &Color, const ColorRGBA &OutlineColor) override
+		{
+			m_QuadsBeforeText = m_vQuads.size();
+			m_SurfacesBeforeText = m_vSurfaces.size();
+			CIconBenchmarkGraphics::RenderText(Container, Quads, Size, Fill, Outline, Color, OutlineColor);
+		}
 		void SetColor(float R, float G, float B, float A) override { SetColor(ColorRGBA(R, G, B, A)); }
 		void SetColor(ColorRGBA Color) override { m_aColors.fill(Color); }
 		void SetColorVertex(const CColorVertex *pColors, size_t Num) override
@@ -453,6 +462,36 @@ TEST_F(QmBackgroundControlsIntegration, PreLayoutFieldsConsumeEditsAndKeepCaretW
 		EXPECT_TRUE(m_Recording.m_vSurfaces.empty());
 		m_Ui.ReleaseActiveTextInput(&m_Text);
 	}
+}
+
+TEST_F(QmBackgroundControlsIntegration, ActiveLineInputDrawsTextOnceBetweenSelectionAndCaret)
+{
+	m_Recording.m_BufferedText = true;
+	UseRecordingTextEngine();
+	ASSERT_FALSE(HasFatalFailure());
+	m_Text.Set("alpha beta");
+	m_Text.SetCursorOffset(5);
+	m_Text.Activate(EInputPriority::UI);
+	m_Text.SetSelection(1, 5);
+	m_Recording.ResetCounters();
+	m_Recording.m_vSurfaces.clear();
+	m_Recording.m_vSurfaceVisibility.clear();
+	m_Recording.m_vQuads.clear();
+	const auto Box = m_Text.Render(&m_Rect, 12.0f, TEXTALIGN_ML, true, -1.0f, 0.0f);
+	EXPECT_GT(Box.m_W, 0.0f);
+	EXPECT_EQ(m_Recording.m_Draws, 1u);
+	ASSERT_GT(m_Recording.m_QuadsBeforeText, 0u);
+	// 选区仍是四边形。光标走圆角表面路径，必须在正文之后可见。
+	ASSERT_EQ(m_Recording.m_SurfacesBeforeText, 0u);
+	ASSERT_GT(m_Recording.m_vSurfaces.size(), m_Recording.m_SurfacesBeforeText);
+	ASSERT_EQ(m_Recording.m_vSurfaces.size(), m_Recording.m_vSurfaceVisibility.size());
+	EXPECT_TRUE(m_Recording.m_vSurfaceVisibility.back());
+	const auto Color = m_pRecordingText->GetTextColor();
+	EXPECT_EQ(m_Recording.m_vSurfaces.back().m_FillColor, vec4(Color.r, Color.g, Color.b, Color.a));
+	EXPECT_EQ(m_Recording.m_vQuads.front().m_Color, m_pRecordingText->GetTextSelectionColor());
+	EXPECT_GT(m_Text.GetCaretPosition().x, m_Rect.x);
+	EXPECT_EQ(m_Text.GetSelectionStart(), 1u);
+	EXPECT_EQ(m_Text.GetSelectionEnd(), 5u);
 }
 
 TEST_F(QmBackgroundControlsIntegration, GeometryOnlyLineInputResolvesDragSelectionAndMatchesDrawLayout)

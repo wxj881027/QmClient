@@ -3,6 +3,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_VOICE_VOICE_CORE_H
 
 #include "voice_audio_retry.h"
+#include "voice_stream.h"
 #include "voice_utils.h"
 #include "voice_vad_state.h"
 #include "voice_worker.h"
@@ -22,7 +23,6 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
-#include <vector>
 
 class CGameClient;
 class IClient;
@@ -67,49 +67,26 @@ class CRClientVoice
 {
 	struct SVoicePeer
 	{
-		static constexpr int MAX_JITTER_PACKETS = 32;
-		static constexpr int MAX_PACKET_BYTES = 1500;
-		static constexpr int MAX_FRAMES = 8;
-		struct SVoiceFrame
-		{
-			int16_t m_aPcm[960] = {};
-			int m_Samples = 0;
-			float m_LeftGain = 1.0f;
-			float m_RightGain = 1.0f;
-		};
-		struct SJitterPacket
-		{
-			bool m_Valid = false;
-			uint16_t m_Seq = 0;
-			int m_Size = 0;
-			float m_LeftGain = 1.0f;
-			float m_RightGain = 1.0f;
-			uint8_t m_aData[MAX_PACKET_BYTES] = {};
-		};
-
+		VoiceUtils::CVoiceJitterBuffer m_Jitter;
+		VoiceUtils::CVoicePlaybackQueue m_Playback;
 		OpusDecoder *m_pDecoder = nullptr;
 		VoiceUtils::CVoiceDecoderRetry m_DecoderRetry;
-		uint16_t m_LastSeq = 0;
 		bool m_HasSeq = false;
 		uint16_t m_LastRecvSeq = 0;
 		bool m_HasLastRecvSeq = false;
 		float m_LossEwma = 0.0f;
-		uint16_t m_NextSeq = 0;
-		bool m_HasNextSeq = false;
-		bool m_HasMinQueuedSeq = false;
-		uint16_t m_MinQueuedSeq = 0;
 		float m_LastGainLeft = 1.0f;
 		float m_LastGainRight = 1.0f;
 		int64_t m_LastRecvTime = 0;
 		float m_JitterMs = 0.0f;
 		int m_TargetFrames = 3;
-		int m_QueuedPackets = 0;
-		SJitterPacket m_aPackets[MAX_JITTER_PACKETS] = {};
-		SVoiceFrame m_aFrames[MAX_FRAMES] = {};
-		int m_FrameHead = 0;
-		int m_FrameTail = 0;
-		int m_FrameCount = 0;
-		int m_FrameReadPos = 0;
+	};
+
+	struct SStreamBuffers
+	{
+		VoiceUtils::CVoiceCaptureBuffer m_Capture;
+		std::array<int16_t, VOICE_FRAME_SAMPLES * 2> m_aOutput;
+		std::array<int32_t, VOICE_FRAME_SAMPLES * 2> m_aMix;
 	};
 
 	CGameClient *m_pGameClient = nullptr;
@@ -123,10 +100,8 @@ class CRClientVoice
 
 	SDL_AudioStream *m_pCaptureStream = nullptr;
 	std::atomic<SDL_AudioDeviceID> m_CaptureLogicalDevice = 0;
-	std::atomic<bool> m_CaptureRemoved = false;
 	SDL_AudioStream *m_pOutputStream = nullptr;
 	std::atomic<SDL_AudioDeviceID> m_OutputLogicalDevice = 0;
-	std::atomic<bool> m_OutputRemoved = false;
 	SDL_AudioSpec m_CaptureSpec = {};
 	SDL_AudioSpec m_OutputSpec = {};
 	char m_aAudioBackend[64] = {0};
@@ -185,7 +160,7 @@ class CRClientVoice
 	std::atomic<int64_t> m_LastPingSentTime = 0;
 	std::atomic<uint16_t> m_LastPingSeq = 0;
 	std::unique_ptr<std::array<SVoicePeer, MAX_CLIENTS>> m_pPeers;
-	std::vector<int32_t> m_MixBuffer;
+	std::unique_ptr<SStreamBuffers> m_pStreamBuffers;
 	// Room/peer runtime state: "who is present / speaking" for the current token.
 	std::array<std::atomic<int64_t>, MAX_CLIENTS> m_aRoomMemberSeen = {};
 	std::atomic<uint32_t> m_RoomMemberTokenHash = 0;
@@ -222,6 +197,7 @@ class CRClientVoice
 
 	mutable CLock m_ConfigMutex;
 	SRClientVoiceConfigSnapshot m_ConfigSnapshot = {};
+	std::atomic<bool> m_ConfigUpdated = true;
 	mutable CLock m_RequestedAudioDeviceConfigMutex;
 	mutable CLock m_DeviceRouteMutex;
 	mutable CLock m_DiagnosticLogMutex;
@@ -244,8 +220,8 @@ class CRClientVoice
 	std::array<uint8_t, MAX_CLIENTS> m_aClientSpecSnap = {};
 
 	void ExportDevices(VoiceUtils::SVoiceDevices &Out) const;
-	void UpdateVoiceTransport() NO_THREAD_SAFETY_ANALYSIS;
-	bool SendVoicePacket(const uint8_t *pData, size_t Size) NO_THREAD_SAFETY_ANALYSIS;
+	void UpdateVoiceTransport(const SRClientVoiceConfigSnapshot &Config, uint32_t ContextHash) NO_THREAD_SAFETY_ANALYSIS;
+	bool SendVoicePacket(const uint8_t *pData, size_t Size, uint32_t ContextHash) NO_THREAD_SAFETY_ANALYSIS;
 	bool EnsureAudio() NO_THREAD_SAFETY_ANALYSIS;
 	bool EnsureAudioSubsystem();
 	void CloseCaptureStream() NO_THREAD_SAFETY_ANALYSIS;
@@ -267,17 +243,17 @@ class CRClientVoice
 	bool HasPeerRuntimeState(uint32_t RoomTokenHash) const;
 	void ResetRuntimeState(uint32_t Flags, uint32_t RoomTokenHash) NO_THREAD_SAFETY_ANALYSIS;
 	void ResetTransmitState(bool ClearQueuedCapture) NO_THREAD_SAFETY_ANALYSIS;
-	void ProcessCapture() NO_THREAD_SAFETY_ANALYSIS;
-	void ProcessIncoming() NO_THREAD_SAFETY_ANALYSIS;
+	void ProcessCapture(const SRClientVoiceConfigSnapshot &Config, uint32_t ContextHash) NO_THREAD_SAFETY_ANALYSIS;
+	void ProcessIncoming(const SRClientVoiceConfigSnapshot &Config, uint32_t ContextHash) NO_THREAD_SAFETY_ANALYSIS;
 	void DecodeJitter() NO_THREAD_SAFETY_ANALYSIS;
-	void UpdateEncoderParams();
+	void UpdateEncoderParams(const SRClientVoiceConfigSnapshot &Config);
 	void UpdateMicLevel(float Peak);
-	void PushPeerFrame(int PeerId, const int16_t *pPcm, int Samples, float LeftGain, float RightGain);
+	void QueueLocalFrame(int PeerId, const int16_t *pPcm, float Gain);
 	void MixAudio(int16_t *pOut, int Samples, int OutputChannels);
 	void ClearPeerFrames();
 	void ResetPeer(SVoicePeer &Peer);
-	bool FindMinLiveQueuedSeq(const SVoicePeer &Peer, uint16_t &OutSeq) const;
-	bool SeedPeerNextSeq(SVoicePeer &Peer);
+	static void ResetDecoder(SVoicePeer &Peer);
+	static void SDLCALL SDLCaptureCallback(void *pUserData, SDL_AudioStream *pStream, int AdditionalBytes, int TotalBytes);
 	static void SDLCALL SDLAudioCallback(void *pUserData, SDL_AudioStream *pStream, int AdditionalBytes, int TotalBytes);
 	bool HandleWorkerFailure();
 	void StartWorker();

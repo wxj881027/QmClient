@@ -15,6 +15,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -39,9 +40,19 @@ namespace
 		float m_ViewScale = 1.0f;
 		float m_ViewX = 0.0f;
 		int m_LegacyTeleQuads = 0;
+		struct SAtlasTile
+		{
+			int m_Index;
+			CQuadItem m_Quad;
+			ColorRGBA m_Color;
+			int m_Pass;
+			bool operator==(const SAtlasTile &) const = default;
+		};
 		int m_AtlasPasses = 0;
 		int m_AtlasIndex = 0;
-		std::vector<std::pair<int, float>> m_vAtlasTiles;
+		bool m_Blended = false;
+		std::vector<bool> m_vAtlasBlends;
+		std::vector<SAtlasTile> m_vAtlasTiles;
 		int m_GeometryBatches = 0;
 		int m_GeometryCircles = 0;
 		uint32_t m_BufferedBorderTiles = 0;
@@ -49,6 +60,7 @@ namespace
 		std::vector<CQuadItem> m_vFlatQuads;
 		std::vector<SRoundedRectSdfParams> m_vTeleRects;
 		std::vector<CFreeformItem> m_vTeleBorders;
+		std::vector<TQuadVertices> m_vOutlineVertices;
 		std::vector<ColorRGBA> m_vFreeformColors;
 		std::multimap<float, ColorRGBA> m_GradientColorsByX;
 		bool m_CaptureGradient = false;
@@ -67,8 +79,8 @@ namespace
 		bool IsQuadBufferingEnabled() override { return true; }
 		bool HasTextureArraysSupport() const override { return true; }
 		bool HasProceduralEntityBatch() override { return m_ProceduralBatch; }
-		void BlendNone() override {}
-		void BlendNormal() override {}
+		void BlendNone() override { m_Blended = false; }
+		void BlendNormal() override { m_Blended = true; }
 		void WrapClamp() override {}
 		void WrapNormal() override {}
 		void TextureSet(CTextureHandle) override {}
@@ -100,16 +112,16 @@ namespace
 		{
 			m_BufferedBorderTiles += DrawNum;
 		}
-		void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, const GL_SVertex *pVertices, int NumQuads) override
+		void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &Params, std::span<const SProceduralEntityInstance> Instances) override
 		{
 			m_vSurfaceCommands.push_back('F');
 			m_EnamelBatchStyle = Params.m_Params0.w;
-			m_ProceduralQuads += NumQuads;
-			for(int Quad = 0; Quad < NumQuads; ++Quad)
+			m_ProceduralQuads += static_cast<int>(Instances.size());
+			for(const auto &Instance : Instances)
 			{
-				m_MaxProceduralQuadWidth = std::max(m_MaxProceduralQuadWidth, pVertices[Quad * 4 + 1].m_Pos.x - pVertices[Quad * 4].m_Pos.x);
-				m_vProceduralEdges.push_back(pVertices[Quad * 4].m_Color.b);
-				m_vProceduralCorners.push_back(pVertices[Quad * 4].m_Color.r & 15u);
+				m_MaxProceduralQuadWidth = std::max(m_MaxProceduralQuadWidth, Instance.m_Max.x - Instance.m_Min.x);
+				m_vProceduralEdges.push_back(Instance.m_Material.b);
+				m_vProceduralCorners.push_back(Instance.m_Material.r & 15u);
 			}
 		}
 		void QuadsBegin() override { ++m_GeometryBatches; }
@@ -144,12 +156,28 @@ namespace
 				}
 			}
 		}
-		void QuadsTex3DBegin() override { ++m_AtlasPasses; }
-		void QuadsTex3DEnd() override {}
-		void QuadsTex3DDrawTL(const CQuadItem *, int Count) override
+		void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override
 		{
+			const auto ToColor = [](const GL_SColor &C) { return ColorRGBA(C.r / 255.f, C.g / 255.f, C.b / 255.f, C.a / 255.f); };
+			m_vOutlineVertices.insert(m_vOutlineVertices.end(), Quads.begin(), Quads.end());
+			for(const auto &Quad : Quads)
+			{
+				m_vSurfaceCommands.push_back(m_InTriangles ? 'F' : 'B');
+				m_vTeleBorders.emplace_back(Quad[0].m_Pos, Quad[1].m_Pos, Quad[3].m_Pos, Quad[2].m_Pos);
+				m_vFreeformColors.push_back(ToColor(Quad[0].m_Color));
+				if(m_CaptureGradient)
+					for(const auto &Vertex : Quad)
+						m_GradientColorsByX.emplace(Vertex.m_Pos.x, ToColor(Vertex.m_Color));
+			}
+		}
+		void QuadsTex3DBegin() override { ++m_AtlasPasses; }
+		void QuadsTex3DEnd() override { m_vAtlasBlends.push_back(m_Blended); }
+		void QuadsTex3DDrawTL(const CQuadItem *pItems, int Count) override
+		{
+			ASSERT_GT(Count, 0);
 			m_LegacyTeleQuads += Count;
-			m_vAtlasTiles.insert(m_vAtlasTiles.end(), Count, {m_AtlasIndex, m_FreeformColor.a});
+			for(int i = 0; i < Count; ++i)
+				m_vAtlasTiles.push_back({m_AtlasIndex, pItems[i], m_FreeformColor, m_AtlasPasses});
 		}
 		void TrianglesBegin() override { m_InTriangles = true; }
 		void TrianglesEnd() override { m_InTriangles = false; }
@@ -206,6 +234,7 @@ namespace
 		CMapItemLayerTilemap m_PeerItem{};
 		std::unique_ptr<CRenderLayerEntityGame> m_pLayer;
 		std::unique_ptr<CRenderLayerEntityTele> m_pTeleLayer;
+		int m_OldTeleInEffect = g_Config.m_QmEntityEffectTeleIn;
 		int m_OldTeleAlpha = g_Config.m_QmEntityOverlayTeleAlpha;
 		int m_OldCheckpointAlpha = g_Config.m_QmEntityOverlayTeleCheckpointAlpha;
 		int m_OldFreezeAlpha = 100;
@@ -308,6 +337,7 @@ namespace
 				m_pLayer->Unload();
 			if(m_pTeleLayer)
 				m_pTeleLayer->Unload();
+			g_Config.m_QmEntityEffectTeleIn = m_OldTeleInEffect;
 			g_Config.m_QmEntityOverlayTeleAlpha = m_OldTeleAlpha;
 			g_Config.m_QmEntityOverlayTeleCheckpointAlpha = m_OldCheckpointAlpha;
 			g_Config.m_QmEntityOverlayFreezeAlpha = m_OldFreezeAlpha;
@@ -431,8 +461,24 @@ namespace
 			EXPECT_EQ(m_Images.m_EntityTextureRequests, 2);
 		}
 
+		using SAtlasTile = CEntityPassGraphics::SAtlasTile;
+
+		void PrepareImmediateAtlas()
+		{
+			m_Graphics.m_TileBuffering = false;
+			g_Config.m_QmEntityOverlayDeathAlpha = 100;
+			g_Config.m_QmEntityOverlayFreezeAlpha = 100;
+			g_Config.m_QmEntityOverlayUnfreezeAlpha = 100;
+			g_Config.m_QmEntityOverlayDeepFreezeAlpha = 100;
+			g_Config.m_QmEntityOverlayDeepUnfreezeAlpha = 100;
+			ASSERT_NO_FATAL_FAILURE(Prepare());
+		}
+
 		std::vector<ColorRGBA> Draw(int OverlayPercent, bool RenderBorder = false)
 		{
+			m_Graphics.m_AtlasPasses = 0;
+			m_Graphics.m_vAtlasBlends.clear();
+			m_Graphics.m_vAtlasTiles.clear();
 			m_Graphics.m_vDraws.clear();
 			m_Graphics.m_ProceduralQuads = 0;
 			CRenderLayerParams Params{};
@@ -617,6 +663,54 @@ TEST_F(MapEntityOverlayAlphaIntegration, AdjacentMatchingTeleEntrancesShareEdges
 	EXPECT_TRUE(m_Graphics.m_vTeleRects.empty());
 	EXPECT_EQ(m_Graphics.m_GeometryCircles, 2);
 	EXPECT_EQ(m_Graphics.m_GeometryBatches, 2);
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, TeleGlowKeepsGradientDirectionUvAndBodyOrderAcrossStreamBoundaries)
+{
+	ASSERT_NO_FATAL_FAILURE(PrepareTele(true, true));
+	g_Config.m_QmEntityRenderStyle = 1;
+	g_Config.m_QmEntityOverlayTeleAlpha = 100;
+	g_Config.m_QmEntitySurfaceOutline = 1;
+	g_Config.m_QmEntityCustomOutlineColors = 0;
+	g_Config.m_QmEntityEffectTeleIn = QM_ENTITY_EFFECT_GLOW;
+	CRenderLayerParams Params{};
+	Params.m_EntityOverlayVal = 100;
+	const auto Body = IGraphics::NormalizeColor(ColorRGBA(0x66D5F4, false).WithAlpha(0.95f));
+	const auto Glow = IGraphics::NormalizeColor(ColorRGBA(0x66D5F4, false).WithAlpha(0.95f * 0.42f));
+	const auto Faded = IGraphics::NormalizeColor(ColorRGBA(0x66D5F4, false).WithAlpha(0.0f));
+	for(int Rounded : {0, 1})
+	{
+		g_Config.m_QmEntityRoundedCorners = Rounded;
+		m_Graphics.m_vOutlineVertices.clear();
+		m_pTeleLayer->Render(Params);
+		const auto &vQuads = m_Graphics.m_vOutlineVertices;
+		ASSERT_EQ(vQuads.size() % 3, 0u);
+		if(Rounded)
+			ASSERT_GT(vQuads.size(), 32u);
+		else
+			ASSERT_EQ(vQuads.size(), 30u);
+		for(size_t i = 0; i < vQuads.size(); i += 3)
+		{
+			for(size_t Band = i; Band < i + 2; ++Band)
+			{
+				const auto &Quad = vQuads[Band];
+				EXPECT_EQ(Quad[0].m_Color, Glow);
+				EXPECT_EQ(Quad[1].m_Color, Glow);
+				EXPECT_EQ(Quad[2].m_Color, Faded);
+				EXPECT_EQ(Quad[3].m_Color, Faded);
+				EXPECT_EQ(Quad[0].m_Tex, vec2(0, 0));
+				EXPECT_EQ(Quad[1].m_Tex, vec2(1, 0));
+				EXPECT_EQ(Quad[2].m_Tex, vec2(0, 1));
+				EXPECT_EQ(Quad[3].m_Tex, vec2(1, 1));
+			}
+			for(const auto &Vertex : vQuads[i + 2])
+				EXPECT_EQ(Vertex.m_Color, Body);
+		}
+		EXPECT_EQ(vQuads[0][0].m_Pos, vQuads[2][0].m_Pos);
+		EXPECT_EQ(vQuads[0][1].m_Pos, vQuads[2][1].m_Pos);
+		EXPECT_LT(vQuads[0][2].m_Pos.y, vQuads[0][1].m_Pos.y);
+		EXPECT_GT(vQuads[1][2].m_Pos.y, vQuads[1][1].m_Pos.y);
+	}
 }
 
 TEST_F(MapEntityOverlayAlphaIntegration, TeleEntranceAndWallMeetAtSquareCorners)
@@ -992,19 +1086,56 @@ TEST_F(MapEntityOverlayAlphaIntegration, HidingFrontFreezeRestoresTheAdjacentGam
 
 TEST_F(MapEntityOverlayAlphaIntegration, ImmediateAtlasCombinesMatchingCategoriesAndHonorsLiveOpacityChanges)
 {
-	m_Graphics.m_TileBuffering = false;
-	ASSERT_NO_FATAL_FAILURE(Prepare());
-	g_Config.m_QmEntityOverlayDeathAlpha = 100;
-	g_Config.m_QmEntityOverlayFreezeAlpha = 100;
-	g_Config.m_QmEntityOverlayUnfreezeAlpha = 100;
-	g_Config.m_QmEntityOverlayDeepFreezeAlpha = 100;
-	g_Config.m_QmEntityOverlayDeepUnfreezeAlpha = 100;
+	ASSERT_NO_FATAL_FAILURE(PrepareImmediateAtlas());
 	Draw(50);
-	EXPECT_EQ(m_Graphics.m_AtlasPasses, 4);
-	EXPECT_EQ(m_Graphics.m_vAtlasTiles, (std::vector<std::pair<int, float>>{{TILE_FREEZE, 0.5f}, {TILE_DEATH, 0.5f}}));
+	// 基础层没有匹配格子。两个特殊格子共用第二批，半透明时不启动空的不透明批次。
+	EXPECT_EQ(m_Graphics.m_AtlasPasses, 2);
+	EXPECT_EQ(m_Graphics.m_vAtlasBlends, (std::vector<bool>{true, true}));
+	EXPECT_EQ(m_Graphics.m_vAtlasTiles, (std::vector<SAtlasTile>{
+						    {TILE_FREEZE, {0, 0, 32, 32}, ColorRGBA(1, 1, 1, 0.5f), 2},
+						    {TILE_DEATH, {32, 0, 32, 32}, ColorRGBA(1, 1, 1, 0.5f), 2}}));
 
 	g_Config.m_QmEntityOverlayFreezeAlpha = 25;
-	m_Graphics.m_vAtlasTiles.clear();
 	Draw(50);
-	EXPECT_EQ(m_Graphics.m_vAtlasTiles, (std::vector<std::pair<int, float>>{{TILE_DEATH, 0.5f}, {TILE_FREEZE, 0.125f}}));
+	// 本层只有死亡和冻结两类，加上基础层，合计三次。不存在的类别无需再跑一次空通道。
+	EXPECT_EQ(m_Graphics.m_vAtlasBlends, (std::vector<bool>{true, true, true}));
+	EXPECT_EQ(m_Graphics.m_vAtlasTiles, (std::vector<SAtlasTile>{
+						    {TILE_DEATH, {32, 0, 32, 32}, ColorRGBA(1, 1, 1, 0.5f), 2},
+						    {TILE_FREEZE, {0, 0, 32, 32}, ColorRGBA(1, 1, 1, 0.125f), 3}}));
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, ImmediateAtlasUsesOpaqueTileFlagsOnlyAtFullOpacity)
+{
+	ASSERT_NO_FATAL_FAILURE(PrepareImmediateAtlas());
+	auto *pTiles = static_cast<CTile *>(m_Map.GetData(m_Item.m_Data));
+	ASSERT_NE(pTiles, nullptr);
+	pTiles[1].m_Flags = TILEFLAG_OPAQUE;
+
+	Draw(100);
+	EXPECT_EQ(m_Graphics.m_AtlasPasses, 4);
+	EXPECT_EQ(m_Graphics.m_vAtlasBlends, (std::vector<bool>{false, true, false, true}));
+	EXPECT_EQ(m_Graphics.m_vAtlasTiles, (std::vector<SAtlasTile>{
+						    {TILE_DEATH, {32, 0, 32, 32}, ColorRGBA(1, 1, 1, 1), 3},
+						    {TILE_FREEZE, {0, 0, 32, 32}, ColorRGBA(1, 1, 1, 1), 4}}));
+
+	Draw(50);
+	EXPECT_EQ(m_Graphics.m_AtlasPasses, 2);
+	EXPECT_EQ(m_Graphics.m_vAtlasBlends, (std::vector<bool>{true, true}));
+	EXPECT_EQ(m_Graphics.m_vAtlasTiles, (std::vector<SAtlasTile>{
+						    {TILE_FREEZE, {0, 0, 32, 32}, ColorRGBA(1, 1, 1, 0.5f), 2},
+						    {TILE_DEATH, {32, 0, 32, 32}, ColorRGBA(1, 1, 1, 0.5f), 2}}));
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, ImmediateAtlasSkipsHiddenCategoriesWithoutSubmittingEmptyDraws)
+{
+	ASSERT_NO_FATAL_FAILURE(PrepareImmediateAtlas());
+	g_Config.m_QmEntityOverlayFreezeAlpha = 0;
+	Draw(50);
+	EXPECT_EQ(m_Graphics.m_AtlasPasses, 2);
+	EXPECT_EQ(m_Graphics.m_vAtlasTiles, (std::vector<SAtlasTile>{
+						    {TILE_DEATH, {32, 0, 32, 32}, ColorRGBA(1, 1, 1, 0.5f), 2}}));
+
+	g_Config.m_QmEntityOverlayDeathAlpha = 0;
+	Draw(50);
+	EXPECT_TRUE(m_Graphics.m_vAtlasTiles.empty());
 }

@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 inline constexpr float QM_TITLE_TEXT_WAVE_AMPLITUDE = 0.08f;
 inline constexpr float QM_TITLE_TEXT_WAVE_FPS = 30.0f;
@@ -24,6 +25,24 @@ inline vec2 QmNameplateTitleSlot(float NameFontSize, int ScalePercent, bool Wave
 }
 
 std::string QmTitleDisplayText(const char *pTitle, const SQmTitleAppearance &Appearance);
+// 缓存 UTF-8 字节边界和原始渐变。字号、屏幕映射、波动及掠光不属于静态数据。
+class CQmTitleTextRun
+{
+	struct SEdge
+	{
+		int m_Byte;
+		ColorRGBA m_Color;
+	};
+	std::string m_Text;
+	SQmTitleAppearance m_Appearance;
+	std::vector<SEdge> m_vEdges;
+	void Rebuild(const char *pText, const SQmTitleAppearance &Appearance);
+
+public:
+	bool Matches(const char *pText, const SQmTitleAppearance &Appearance) const { return pText && m_Text == pText && m_Appearance == Appearance; }
+	void Apply(CTextCursor &Cursor, const char *pText, const SQmTitleAppearance &Appearance, bool Wave, double Time);
+};
+
 void QmPrepareTitleTextCursor(CTextCursor &Cursor, const char *pDisplayText, const SQmTitleAppearance &Appearance, bool Wave, double Time);
 CUIRect QmMeasureTitleText(ITextRender &TextRender, const char *pText, float FontSize);
 
@@ -98,7 +117,7 @@ private:
 	bool m_LastWave = false;
 	float m_LastHeight = 0.0f;
 	STextContainerLayout m_LastLayout;
-	SQmTitleAppearance m_LastAppearance;
+	CQmTitleTextRun m_TextRun;
 };
 
 class CQmTitleBadge

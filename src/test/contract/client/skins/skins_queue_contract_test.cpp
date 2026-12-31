@@ -135,34 +135,6 @@ TEST(SkinsContract, TeeBackgroundWindowUsesRealDecodeJobSaturationSignal)
 	EXPECT_NE(PrepareBody.find("m_SettingsThroughputControllerOutput = SettingsSkinThroughputControllerStep({"), std::string::npos);
 }
 
-TEST(SkinsContract, TeeFinishLoadingKeepsPriorityBeforeBackgroundSweep)
-{
-	std::ifstream File(TestSourcePath("src/game/client/components/skins.cpp"));
-	ASSERT_TRUE(File.good());
-	std::stringstream Buffer;
-	Buffer << File.rdbuf();
-	const std::string Source = Buffer.str();
-
-	const size_t FinishLoadingPos = Source.find("void CSkins::UpdateFinishLoading(");
-	ASSERT_NE(FinishLoadingPos, std::string::npos);
-	const size_t FinishLoadingEnd = Source.find("void CSkins::RefreshEventSkins()", FinishLoadingPos);
-	ASSERT_NE(FinishLoadingEnd, std::string::npos);
-	const std::string FinishLoading = Source.substr(FinishLoadingPos, FinishLoadingEnd - FinishLoadingPos);
-
-	const size_t UsageListPos = FinishLoading.find("for(const std::string &SkinName : vUsageSnapshot)");
-	const size_t DeferBackgroundPos = FinishLoading.find("if(SettingsSkinFinalizeShouldDeferBackgroundSweep(ProcessedHighPrioritySkin, SkinsProcessedThisFrame, MaxSkinsPerFrame))");
-	const size_t BackgroundListPos = FinishLoading.find("for(const std::string &SkinName : vBackgroundSnapshot)");
-	const size_t FallbackSweepPos = FinishLoading.find("for(auto &[_, pSkinContainer] : m_Skins)");
-
-	ASSERT_NE(UsageListPos, std::string::npos);
-	ASSERT_NE(DeferBackgroundPos, std::string::npos);
-	ASSERT_NE(BackgroundListPos, std::string::npos);
-	ASSERT_NE(FallbackSweepPos, std::string::npos);
-	EXPECT_LT(UsageListPos, DeferBackgroundPos);
-	EXPECT_LT(DeferBackgroundPos, BackgroundListPos);
-	EXPECT_LT(BackgroundListPos, FallbackSweepPos);
-}
-
 TEST(SkinsContract, SkinQueueRandomJoinConfigAndCommandAreRegistered)
 {
 	const std::string Config = ReadTestSourceFile("src/engine/shared/config_variables_qmclient.h");

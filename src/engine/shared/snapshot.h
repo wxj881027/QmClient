@@ -3,16 +3,21 @@
 #ifndef ENGINE_SHARED_SNAPSHOT_H
 #define ENGINE_SHARED_SNAPSHOT_H
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
+#include <limits>
+#include <span>
 #include <vector>
 
 // CSnapshot
 
+class CSnapshotItemIndex;
+
 class CSnapshotItem
 {
 	friend class CSnapshotBuilder;
+	friend class CSnapshotDelta;
 
 	int *Data() { return (int *)(this + 1); }
 
@@ -29,6 +34,7 @@ public:
 class CSnapshot
 {
 	friend class CSnapshotBuilder;
+	friend class CSnapshotDelta;
 	int m_DataSize = 0;
 	int m_NumItems = 0;
 
@@ -59,7 +65,8 @@ public:
 	int GetItemIndex(int Key) const;
 	void InvalidateItem(int Index);
 	int GetItemType(int Index) const;
-	int GetExternalItemType(int InternalType) const;
+	int GetExternalItemType(int InternalType, int *pDescription = nullptr, const CSnapshotItemIndex *pIndex = nullptr) const;
+	int GetInternalItemType(int Type, int *pDescription = nullptr) const;
 	const void *FindItem(int Type, int Id) const;
 
 	unsigned Crc() const;
@@ -67,9 +74,79 @@ public:
 	// See also `CNetObjHandler::DebugDumpSnapshot(const CSnapshot *pSnap)`
 	// For more detailed annotations of the data.
 	void DebugDump() const;
-	bool IsValid(size_t ActualSize) const;
+	// 可在校验布局时同时计算校验值。无效快照不改写输出。
+	bool IsValid(size_t ActualSize, unsigned *pCrc = nullptr) const;
 
 	static const CSnapshot *EmptySnapshot() { return &ms_EmptySnapshot; }
+};
+
+// 增量编解码和展示共用同一种索引，只保存条目下标。倒序插入使重复键仍命中第一项。
+class CSnapshotItemIndex
+{
+	friend class CSnapshotDelta;
+	static_assert(CSnapshot::MAX_ITEMS <= std::numeric_limits<int16_t>::max());
+	static constexpr int BUCKET_BITS = 9;
+	std::array<int16_t, 1 << BUCKET_BITS> m_aHeads;
+	int16_t m_aNext[CSnapshot::MAX_ITEMS];
+
+	static unsigned Bucket(int Key)
+	{
+		return (static_cast<uint32_t>(Key) * 0x9e3779b1u) >> (32 - BUCKET_BITS);
+	}
+
+	CSnapshotItemIndex() { Clear(); }
+
+	void Clear() { m_aHeads.fill(-1); }
+
+	void Add(int Key, int Index)
+	{
+		int16_t &Head = m_aHeads[Bucket(Key)];
+		m_aNext[Index] = Head;
+		Head = static_cast<int16_t>(Index);
+	}
+
+	void AddSnapshot(const CSnapshot &Snapshot)
+	{
+		for(int i = Snapshot.NumItems() - 1; i >= 0; --i)
+			Add(Snapshot.GetItem(i)->Key(), i);
+	}
+
+	template<typename F>
+	int Find(int Key, F KeyAt) const
+	{
+		for(int i = m_aHeads[Bucket(Key)]; i >= 0; i = m_aNext[i])
+		{
+			if(KeyAt(i) == Key)
+				return i;
+		}
+		return -1;
+	}
+
+	template<typename F>
+	void ForEach(const CSnapshot &Snapshot, int Key, F Visit) const
+	{
+		for(int i = m_aHeads[Bucket(Key)]; i >= 0; i = m_aNext[i])
+		{
+			if(Snapshot.GetItem(i)->Key() == Key)
+				Visit(i);
+		}
+	}
+
+public:
+	explicit CSnapshotItemIndex(const CSnapshot &Snapshot) :
+		CSnapshotItemIndex()
+	{
+		if(static_cast<unsigned>(Snapshot.NumItems()) <= CSnapshot::MAX_ITEMS)
+			AddSnapshot(Snapshot);
+	}
+
+	int Find(const CSnapshot &Snapshot, int Key) const
+	{
+		// 回放可以把已建索引的键原位标为 -1，该标记可能来自任意桶。
+		if(Key == -1)
+			return Snapshot.GetItemIndex(Key);
+		return Find(Key, [&Snapshot](int Index) { return Snapshot.GetItem(Index)->Key(); });
+	}
 };
 
 class alignas(int32_t) CSnapshotBuffer
@@ -112,19 +189,25 @@ private:
 	{
 		MAX_NETOBJSIZES = 64
 	};
-	short m_aItemSizes[MAX_NETOBJSIZES];
-	std::vector<uint64_t> m_aSnapshotDataRate;
-	std::vector<uint64_t> m_aSnapshotDataUpdates;
-	CData m_Empty;
+	short m_aItemSizes[MAX_NETOBJSIZES]{};
+	CData m_Empty{};
 
-	static void UndiffItem(const int *pPast, const int *pDiff, int *pOut, int Size, uint64_t *pDataRate);
+	// 协议对象编号分布在普通、扩展两段。只为实际收到的编号页建立统计。
+	struct SDataStats
+	{
+		uint64_t m_Bits = 0;
+		uint64_t m_Updates = 0;
+	};
+	static constexpr size_t STATS_PAGE_SIZE = 256;
+	std::array<uint16_t, (CSnapshot::MAX_TYPE + 1) / STATS_PAGE_SIZE> m_aStatsPages{};
+	std::vector<std::array<SDataStats, STATS_PAGE_SIZE>> m_vStats;
+	SDataStats DataStats(int Type) const;
+	SDataStats *EnsureDataStats(int Type);
 
 public:
 	static int DiffItem(const int *pPast, const int *pCurrent, int *pOut, int Size);
-	CSnapshotDelta();
-	CSnapshotDelta(const CSnapshotDelta &Old);
-	uint64_t GetDataRate(int Index) const { return m_aSnapshotDataRate.empty() ? 0 : m_aSnapshotDataRate[Index]; }
-	uint64_t GetDataUpdates(int Index) const { return m_aSnapshotDataUpdates.empty() ? 0 : m_aSnapshotDataUpdates[Index]; }
+	uint64_t GetDataRate(int Index) const { return DataStats(Index).m_Bits; }
+	uint64_t GetDataUpdates(int Index) const { return DataStats(Index).m_Updates; }
 	void SetStaticsize(int ItemType, size_t Size);
 	const CData *EmptyDelta() const;
 	int CreateDelta(const CSnapshot *pFrom, const CSnapshot *pTo, void *pDstData, int DstSize = 2 * CSnapshot::MAX_SIZE);
@@ -153,14 +236,25 @@ public:
 		CSnapshot *m_pAltSnap;
 	};
 
-	CHolder *m_pFirst;
-	CHolder *m_pLast;
+private:
+	struct CBlock;
+	CBlock *m_pSpare = nullptr;
+	// 同槽发生覆盖时老快照仍留在有序链表里，供迟到的增量包引用。
+	std::array<CHolder *, 64> m_apRecent{};
+	size_t Slot(int Tick) const { return static_cast<unsigned>(Tick) % m_apRecent.size(); }
 
-	CSnapshotStorage() { Init(); }
+public:
+	CHolder *m_pFirst = nullptr;
+	CHolder *m_pLast = nullptr;
+
+	CSnapshotStorage() = default;
+	CSnapshotStorage(const CSnapshotStorage &) = delete;
+	CSnapshotStorage &operator=(const CSnapshotStorage &) = delete;
 	~CSnapshotStorage() { PurgeAll(); }
 	void Init();
 	void PurgeAll();
-	void PurgeUntil(int Tick);
+	void PurgeUntil(int Tick) { PurgeUntilExcept(Tick, {}); }
+	void PurgeUntilExcept(int Tick, std::span<const int> Keep);
 	void Add(int Tick, int64_t Tagtime, size_t DataSize, const void *pData, size_t AltDataSize, const void *pAltData);
 	int Get(int Tick, int64_t *pTagtime, const CSnapshot **ppData, const CSnapshot **ppAltData) const;
 };
@@ -195,11 +289,6 @@ public:
 
 	bool NewItem(int Type, int Id, const void *pData, int Size);
 	void *NewItemRaw(int Type, int Id, int Size);
-
-	CSnapshotItem *GetItem(int Index);
-	int GetItemSize(int Index) const;
-	int *GetItemData(int Index);
-	std::optional<int> FindItemIndexByKey(int Key);
 
 	int FinishIfNoDroppedItems(CSnapshotBuffer *pSnapData);
 	int Finish(CSnapshotBuffer *pBuffer);

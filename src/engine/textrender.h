@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -85,8 +86,16 @@ struct STextContainerLayout
 	vec2 m_PixelScale{};
 	unsigned m_RenderFlags = 0;
 	EFontPreset m_FontPreset = EFontPreset::DEFAULT_FONT;
+	// 预览和图标字重可直接换面，不一定清空图集。仅用于比较身份，不借出字体对象。
+	uintptr_t m_PreviewFace = 0;
+	uintptr_t m_IconFace = 0;
 
-	bool operator==(const STextContainerLayout &) const = default;
+	bool operator==(const STextContainerLayout &Other) const
+	{
+		return m_PixelScale == Other.m_PixelScale && m_RenderFlags == Other.m_RenderFlags &&
+		       m_FontPreset == Other.m_FontPreset && m_PreviewFace == Other.m_PreviewFace &&
+		       (m_FontPreset == EFontPreset::DEFAULT_FONT || m_IconFace == Other.m_IconFace);
+	}
 };
 
 namespace FontIcons
@@ -471,6 +480,8 @@ public:
 	 * Whether the text was truncated with @link TEXTFLAG_STOP_AT_END @endlink or @link TEXTFLAG_ELLIPSIS_AT_END @endlink being set.
 	 */
 	bool m_Truncated = false;
+	// 短单行动画可在软重建时沿用未经偏移的网格。排版输入改变时仍完整排版。
+	bool m_ReuseAnimatedLayout = false;
 
 	// Color splits of the cursor to allow multicolored text
 	std::vector<STextColorSplit> m_vColorSplits;
@@ -522,11 +533,20 @@ struct STextContainerUsages
 
 struct STextContainerIndex
 {
-	int m_Index;
-	std::shared_ptr<STextContainerUsages> m_UseCount =
-		std::make_shared<STextContainerUsages>(STextContainerUsages());
+	int m_Index = -1;
+	std::shared_ptr<STextContainerUsages> m_UseCount;
 
-	STextContainerIndex() { Reset(); }
+	STextContainerIndex() = default;
+
+	// 空行、尚未显示的卡片和未加入的玩家只占句柄本身。实际创建时再分配共享状态。
+	// 旧副本仍在时必须换一份状态，避免重用相同槽号后把旧文字重新判为有效。
+	void BindGlyphAtlas(std::shared_ptr<const uint64_t> pRevision)
+	{
+		if(!m_UseCount || m_UseCount.use_count() > 1)
+			m_UseCount = std::make_shared<STextContainerUsages>();
+		m_UseCount->BindGlyphAtlas(std::move(pRevision));
+	}
+
 	bool Valid() const { return m_Index >= 0 && m_UseCount && m_UseCount->Current(); }
 	void Reset() { m_Index = -1; }
 };
@@ -682,7 +702,14 @@ public:
 	// 仅接管未发布的独占临时句柄；不申请或提交 GPU，沿已有队列延期回收并清空句柄。
 	virtual void ReleaseTemporaryTextContainer(STextContainerIndex &TextContainerIndex) noexcept = 0;
 
-	virtual void UploadTextContainer(STextContainerIndex TextContainerIndex) = 0;
+	// 句柄失效或设备拒绝分配时返回 false。图集待恢复时可保留布局，首次可见再上传。
+	virtual bool UploadTextContainer(STextContainerIndex TextContainerIndex) = 0;
+	// 需要同时发布布局和图形资源的缓存，沿原有分配失败路径回滚。
+	void PublishTextContainer(const STextContainerIndex &Index)
+	{
+		if(Index.Valid() && !UploadTextContainer(Index))
+			throw std::bad_alloc();
+	}
 	virtual void FlushQmTextRuntimeBudgetLog() {}
 	virtual SQmTextRuntimeBudgetSnapshot QmTextRuntimeBudgetSnapshot() const { return {}; }
 	// QmClient: 渲染帧结束时由主循环调用，统计当帧的文本容器创建数与字形
@@ -729,6 +756,19 @@ public:
 	// 签名定位函数，改成引用只会让两边不一致，省下的也只是一次 shared_ptr 引用计数。
 	virtual void RenderTextContainer(STextContainerIndex TextContainerIndex, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) = 0;
 	virtual void RenderTextContainer(STextContainerIndex TextContainerIndex, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, float X, float Y) = 0;
+	// 所有偏移都相对于同一屏幕。后端无法整批接收时仍按顺序逐层绘制，最后绘制正文。
+	virtual void RenderTextLayers(STextContainerIndex Index, std::span<const IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body)
+	{
+		const ColorRGBA Transparent(0.f, 0.f, 0.f, 0.f);
+		for(const auto &Layer : Layers)
+			RenderTextContainer(Index, Transparent, Layer.m_Color, Layer.m_Offset.x, Layer.m_Offset.y);
+		RenderTextContainer(Index, Body.m_TextColor, Body.m_OutlineColor, Body.m_Offset.x, Body.m_Offset.y);
+	}
+	// 仅借用本次提交的可写暂存。允许原地对齐和压紧，保留供其他视口使用的图层应走只读入口。
+	virtual void RenderTextLayersInPlace(STextContainerIndex Index, std::span<IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body)
+	{
+		RenderTextLayers(std::move(Index), Layers, Body);
+	}
 	// 扫光只覆盖字形填充，复用容器布局和当前裁剪区域。
 	virtual void RenderTextContainerSweep(STextContainerIndex TextContainerIndex, const STextSweepParams &Params, float X, float Y) {} // NOLINT(performance-unnecessary-value-param)
 	// 同步取色并绘制已有布局的字形填充；采样坐标相对容器起点，不保存回调上下文。

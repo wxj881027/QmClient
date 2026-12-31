@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SPECTATOR_TELE_SEARCH_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SPECTATOR_TELE_SEARCH_H
 
+#include <base/str.h>
 #include <base/vmath.h>
 
 #include <game/mapitems.h>
@@ -65,6 +66,21 @@ namespace qm_spectator_tele
 		int m_Page = 0;
 		int m_Selected = -1;
 		int m_LastIndex = -1;
+		char m_aPageLabel[16]{};
+		char m_aaLabels[NUMBERS_PER_PAGE][4]{};
+
+		void FormatPage()
+		{
+			if(PageCount() > 1)
+				str_format(m_aPageLabel, sizeof(m_aPageLabel), "%d / %d", m_Page + 1, PageCount());
+			for(int Slot = 0; Slot < NUMBERS_PER_PAGE; ++Slot)
+			{
+				const int Number = NumberAt(Slot);
+				if(!Number)
+					break;
+				str_format(m_aaLabels[Slot], sizeof(m_aaLabels[Slot]), "%d", Number);
+			}
+		}
 
 	public:
 		void Load(const CTeleTile *pTiles, int Width, int Height)
@@ -90,18 +106,24 @@ namespace qm_spectator_tele
 			for(int Number = 1; Number <= 255; ++Number)
 				if(m_aFirstIndex[Number] >= 0)
 					m_aNumbers[m_Count++] = static_cast<unsigned char>(Number);
+			FormatPage();
 		}
 
 		int Count() const { return m_Count; }
 		int Page() const { return m_Page; }
 		int PageCount() const { return (m_Count + NUMBERS_PER_PAGE - 1) / NUMBERS_PER_PAGE; }
+		const char *PageLabel() const { return m_aPageLabel; }
+		const char *LabelAt(int Slot) const { return NumberAt(Slot) ? m_aaLabels[Slot] : ""; }
 		int SelectedNumber() const { return m_Selected < 0 ? 0 : m_aNumbers[m_Selected]; }
 		bool ShowCycleHint() const { return m_Selected >= 0 && m_Selected / NUMBERS_PER_PAGE == m_Page && m_aCanCycle[SelectedNumber()]; }
 
 		void ChangePage(int Direction)
 		{
 			if(Direction != 0 && PageCount() > 1)
+			{
 				m_Page = (m_Page + (Direction < 0 ? PageCount() - 1 : 1)) % PageCount();
+				FormatPage();
+			}
 		}
 
 		int NumberAt(int Slot) const

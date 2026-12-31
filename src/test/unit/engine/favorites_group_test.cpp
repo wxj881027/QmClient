@@ -40,6 +40,49 @@ TEST_F(FavoritesGroup, DuplicateAddressesKeepTheirFirstOccurrence)
 	EXPECT_EQ(m_pFavorites->IsFavorite(aGroup.data(), static_cast<int>(aGroup.size())), TRISTATE::ALL);
 }
 
+TEST_F(FavoritesGroup, CombinedStatusOnlyCountsFavoriteAddressesForPing)
+{
+	const std::array<NETADDR, 3> aGroup{m_A, m_B, m_Other};
+	const auto Status = [&]() { return m_pFavorites->GetStatus(aGroup.data(), static_cast<int>(aGroup.size())); };
+	const uint64_t Empty = m_pFavorites->Revision();
+	ASSERT_NE(Empty, 0u);
+	EXPECT_EQ(Status().m_Favorite, TRISTATE::NONE);
+	EXPECT_EQ(Status().m_AllowPing, TRISTATE::ALL);
+	m_pFavorites->Add(&m_A, 1);
+	const uint64_t Added = m_pFavorites->Revision();
+	EXPECT_NE(Added, Empty);
+	EXPECT_EQ(Status().m_Favorite, TRISTATE::SOME);
+	EXPECT_EQ(Status().m_AllowPing, TRISTATE::NONE);
+	m_pFavorites->AllowPing(&m_A, 1, true);
+	const uint64_t Allowed = m_pFavorites->Revision();
+	EXPECT_NE(Allowed, Added);
+	EXPECT_EQ(Status().m_AllowPing, TRISTATE::ALL);
+	m_pFavorites->AllowPing(&m_A, 1, true);
+	m_pFavorites->Remove(&m_Other, 1);
+	EXPECT_EQ(m_pFavorites->Revision(), Allowed);
+	m_pFavorites->Add(&m_B, 1);
+	EXPECT_EQ(Status().m_AllowPing, TRISTATE::SOME);
+	EXPECT_EQ(Status().m_Favorite, TRISTATE::SOME);
+}
+
+TEST_F(FavoritesGroup, RemovingABorrowedGroupDoesNotRemoveTheGroupMovedToItsSlot)
+{
+	const std::array<NETADDR, 2> aFirst{m_A, m_B};
+	std::array<NETADDR, 2> aLast{m_Other, m_Other};
+	aLast[1].port = 8304;
+	m_pFavorites->Add(aFirst.data(), static_cast<int>(aFirst.size()));
+	m_pFavorites->Add(aLast.data(), static_cast<int>(aLast.size()));
+	const IFavorites::CEntry *pEntries;
+	int NumEntries;
+	m_pFavorites->AllEntries(&pEntries, &NumEntries);
+	ASSERT_EQ(NumEntries, 2);
+	const uint64_t Revision = m_pFavorites->Revision();
+	m_pFavorites->Remove(pEntries[0].m_aAddrs, pEntries[0].m_NumAddrs);
+	EXPECT_NE(m_pFavorites->Revision(), Revision);
+	EXPECT_EQ(m_pFavorites->IsFavorite(aFirst.data(), static_cast<int>(aFirst.size())), TRISTATE::NONE);
+	EXPECT_EQ(m_pFavorites->IsFavorite(aLast.data(), static_cast<int>(aLast.size())), TRISTATE::ALL);
+}
+
 TEST_F(FavoritesGroup, ReaddingTheSameAddressTwiceDoesNotReadARetiredEntry)
 {
 	m_pFavorites->Add(&m_A, 1);

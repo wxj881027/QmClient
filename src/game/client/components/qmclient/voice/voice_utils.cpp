@@ -41,13 +41,13 @@ namespace VoiceUtils
 
 	bool CVoiceWebSocketTransport::UpdateAt(const char *pUrl, bool Enabled, uint32_t ContextHash, uint32_t TokenHash, uint8_t ProtocolVersion, int64_t Now)
 	{
-		const std::string Url = EffectiveVoiceWebSocketUrl(pUrl);
-		const bool ConfigChanged = m_Url != Url || m_ContextHash != ContextHash || m_TokenHash != TokenHash || m_ProtocolVersion != ProtocolVersion;
+		const char *pEffectiveUrl = EffectiveVoiceWebSocketUrl(pUrl);
+		const bool ConfigChanged = m_Url != pEffectiveUrl || m_ContextHash != ContextHash || m_TokenHash != TokenHash || m_ProtocolVersion != ProtocolVersion;
 		bool ResetRuntime = ConfigChanged || m_Enabled != Enabled;
 		if(ResetRuntime)
 		{
 			Disconnect();
-			m_Url = Url;
+			m_Url = pEffectiveUrl;
 			m_ContextHash = ContextHash;
 			m_TokenHash = TokenHash;
 			m_ProtocolVersion = ProtocolVersion;
@@ -120,6 +120,9 @@ namespace VoiceUtils
 		while(RemainingMessages > 0 && (!pCanceled || !pCanceled(pCancelUser)) && Connected() && m_pClient->PollMessage(Message))
 		{
 			--RemainingMessages;
+			// 取包期间可能已断线重连，无法确定归属的包不能交给旧会话的解码器。
+			if(!Connected())
+				return false;
 			if(Message.m_Type != EQmWebSocketMessageType::BINARY || Message.m_Data.size() < VOICE_PACKET_HEADER_SIZE || Message.m_Data.size() > VOICE_MAX_PACKET)
 				continue;
 			Out = std::move(Message);
@@ -711,10 +714,11 @@ namespace VoiceUtils
 		return std::clamp(TowardUnity, Config.m_MinGain, Config.m_MaxGain);
 	}
 
-	uint32_t VoiceRuntimeResetFlags(bool ContextChanged, bool Online, uint32_t PreviousRoomTokenHash, uint32_t CurrentRoomTokenHash)
+	uint32_t VoiceRuntimeResetFlags(bool ContextChanged, bool Online, uint32_t PreviousRoomTokenHash, uint32_t CurrentRoomTokenHash, int TestMode)
 	{
 		uint32_t Flags = 0;
-		if(ContextChanged || !Online)
+		// 离线也允许本地试音，不能因它产生的发言状态每帧停线程、清队列。
+		if(ContextChanged || (!Online && TestMode != 1))
 			Flags |= VOICE_RUNTIME_RESET_CONNECTION;
 		if((Flags & VOICE_RUNTIME_RESET_CONNECTION) != 0 || PreviousRoomTokenHash != CurrentRoomTokenHash)
 			Flags |= VOICE_RUNTIME_RESET_PEERS;
@@ -726,15 +730,20 @@ namespace VoiceUtils
 		if(m_Count <= 1)
 			return;
 		// 首行始终留给本机。仅在放不下时优先保留当前发言者。
-		const bool Overflow = m_Count > MaxRows;
-		std::sort(m_aEntries.begin() + 1, m_aEntries.begin() + m_Count, [Overflow](const auto &Left, const auto &Right) {
+		const int Visible = std::clamp(MaxRows, 1, m_Count);
+		const bool Overflow = m_Count > Visible;
+		const auto Before = [Overflow](const auto &Left, const auto &Right) {
 			if(Overflow && Left.m_Active != Right.m_Active)
 				return Left.m_Active;
 			if(Left.m_StartMs != Right.m_StartMs)
 				return Left.m_StartMs < Right.m_StartMs;
 			return Left.m_ClientId < Right.m_ClientId;
-		});
-		m_Count = std::clamp(MaxRows, 1, m_Count);
+		};
+		if(Visible > 1 && Overflow)
+			std::partial_sort(m_aEntries.begin() + 1, m_aEntries.begin() + Visible, m_aEntries.begin() + m_Count, Before);
+		else if(Visible > 1)
+			std::sort(m_aEntries.begin() + 1, m_aEntries.begin() + m_Count, Before);
+		m_Count = Visible;
 	}
 
 	static EVoiceDeviceState DeviceState(bool Muted, bool Ready, bool Unavailable)
@@ -788,16 +797,31 @@ namespace VoiceUtils
 	static constexpr int64_t VOICE_COLUMN_MS = 40;
 	static constexpr int64_t VOICE_RELEASE_MS = 160;
 
+	TVoiceWave SVoiceOverlayEntry::Wave() const
+	{
+		if(!m_Active)
+			return {};
+		// 锁内只复制当帧峰值和采样年龄，裁剪后再为可见行生成波形。
+		const float Envelope = std::min(1.0f, (float)(VOICE_RELEASE_MS - m_AgeMs) / (VOICE_RELEASE_MS - VOICE_COLUMN_MS));
+		TVoiceWave aWave;
+		for(int i = 0; i < VOICE_WAVE_BARS; ++i)
+			aWave[i] = std::sqrt(m_aPeaks[i]) * Envelope;
+		return aWave;
+	}
+
 	void CVoiceOverlayState::Forget(int ClientId)
 	{
-		if(ClientId >= 0 && ClientId < MAX_CLIENTS)
-			m_aChannels[ClientId] = {};
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+			return;
+		m_Observed.erase(ClientId);
+		m_aChannels[ClientId] = {};
 	}
 
 	void CVoiceOverlayState::Observe(int ClientId, int64_t NowMs, float Peak)
 	{
 		if(ClientId < 0 || ClientId >= MAX_CLIENTS || NowMs < 0 || !std::isfinite(Peak))
 			return;
+		m_Observed.insert(ClientId);
 		auto &Channel = m_aChannels[ClientId];
 		const int64_t Gap = Channel.m_LastMs >= 0 ? NowMs - Channel.m_LastMs : 0;
 		if(Channel.m_LastMs < 0 || Gap < 0 || Gap >= VOICE_ROW_VISIBLE_MS)
@@ -824,12 +848,11 @@ namespace VoiceUtils
 	int CVoiceOverlayState::RecentPeers(int64_t NowMs, const std::array<int, 2> &aLocalIds) const
 	{
 		int Count = 0;
-		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
-		{
+		m_Observed.VisitSnapshot([&](int Id) {
 			const int64_t Last = m_aChannels[Id].m_LastMs;
 			if(Id != aLocalIds[0] && Id != aLocalIds[1] && Last >= 0 && NowMs - Last <= 3000)
 				++Count;
-		}
+		});
 		return Count;
 	}
 
@@ -853,22 +876,18 @@ namespace VoiceUtils
 			const bool Ready = Local ? Transmitting && Out.m_Devices.Mic() == EVoiceDeviceState::READY : Out.m_Devices.Output() == EVoiceDeviceState::READY;
 			Row.m_Active = Ready && Age < VOICE_RELEASE_MS;
 			if(!Row.m_Active)
-			{
-				Row.m_aWave.fill(0.0f);
 				return;
-			}
 
 			Out.m_Playing |= !Local;
-			// 名字保留七秒，音量包络在断流后快速归零。按采样时间读取，不受绘制帧率影响。
-			const float Envelope = std::min(1.0f, (float)(VOICE_RELEASE_MS - Age) / (VOICE_RELEASE_MS - VOICE_COLUMN_MS));
-			for(int i = 0; i < VOICE_WAVE_BARS; ++i)
-				Row.m_aWave[i] = std::sqrt(Channel.m_aPeaks[i]) * Envelope;
+			Row.m_AgeMs = (int)Age;
+			Row.m_aPeaks = Channel.m_aPeaks;
 		};
 
 		AddRow(LocalId, true);
-		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+		m_Observed.VisitSnapshot([&](int Id) {
 			if(Id != LocalId && Id != aLocalIds[0] && Id != aLocalIds[1])
 				AddRow(Id, false);
+		});
 	}
 
 	const char *VoiceUiServerStatus(const SVoiceUiStatus &Status)

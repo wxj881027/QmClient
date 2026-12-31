@@ -4,6 +4,8 @@
 #include <base/mem.h>
 #include <base/str.h>
 
+#include <game/client_id_set.h>
+
 #include <cstdint>
 #include <string_view>
 
@@ -67,6 +69,12 @@ namespace QmIslandMessages
 	public:
 		static constexpr int DURATION_SECONDS = 7;
 
+		// 提示过期后仍需观察开关关闭，才能在重新启用时再次触发。
+		const SMessage *IdleMessage() const
+		{
+			return m_Current.m_Kind == EKind::NONE && !m_WasLast ? &m_Current : nullptr;
+		}
+
 		bool Post(const SOptions &Options, EKind Kind, int64_t Now, int Number = 0, const char *pDetail = "")
 		{
 			if(!Options.Enabled(Kind))
@@ -102,9 +110,21 @@ namespace QmIslandMessages
 		}
 	};
 
-	inline bool IsLastPlayer(bool Playing, bool LocalFrozen, int TeamSize, int NumFrozen)
+	template<typename TInTeam, typename TIsFrozen>
+	bool IsLastPlayer(int Local, const CClientIdSet &Players, TInTeam &&InTeam, TIsFrozen &&IsFrozen)
 	{
-		return Playing && !LocalFrozen && TeamSize > 1 && NumFrozen == TeamSize - 1;
+		if(!Players.contains(Local) || !InTeam(Local) || IsFrozen(Local))
+			return false;
+		bool HasTeammate = false;
+		for(int i : Players)
+		{
+			if(i == Local || !InTeam(i))
+				continue;
+			if(!IsFrozen(i))
+				return false;
+			HasTeammate = true;
+		}
+		return HasTeammate;
 	}
 
 	inline bool IsQqApp(std::wstring_view Id)

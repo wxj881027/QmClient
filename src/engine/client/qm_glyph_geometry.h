@@ -13,6 +13,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
+#include <new>
 #include <utility>
 #include <vector>
 
@@ -44,7 +46,7 @@ enum class EQmGlyphFillRule
 	NON_ZERO,
 };
 
-struct SQmGlyphGeometry
+struct SQmGlyphMetrics
 {
 	int m_Width = 0;
 	int m_Height = 0;
@@ -56,6 +58,10 @@ struct SQmGlyphGeometry
 	float m_LayoutWidth = 0.0f;
 	float m_LayoutBearingX = 0.0f;
 	EQmGlyphFillRule m_FillRule = EQmGlyphFillRule::NON_ZERO;
+};
+
+struct SQmGlyphGeometry : SQmGlyphMetrics
+{
 	std::vector<SQmGlyphContour> m_vContours;
 };
 
@@ -657,5 +663,70 @@ inline bool QmDownsampleGpuGlyphCoverage(const uint8_t *pRgba, int ImageWidth, i
 	}
 	return true;
 }
+
+// 只复制已经排入离屏画布的矩形和绘制参数，不让后台工作持有字体指针或图集槽位。
+class CQmGpuGlyphMasks
+{
+	struct SCell
+	{
+		int m_X, m_Y, m_Width, m_Height;
+		int m_Outline;
+		EQmGlyphFillRule m_Rule;
+		size_t m_Offset;
+	};
+
+public:
+	static constexpr int SCALE = 2;
+	static constexpr int DIM = 512;
+	static constexpr size_t MAX_CELLS = 48;
+
+private:
+	std::array<SCell, MAX_CELLS> m_aCells;
+	size_t m_Count = 0;
+	size_t m_Bytes = 0;
+	std::unique_ptr<uint8_t[]> m_pMasks;
+
+public:
+	bool Add(int X, int Y, int Width, int Height, int FontSize, EQmGlyphFillRule Rule)
+	{
+		if(m_pMasks || m_Count == MAX_CELLS || Width <= 0 || Height <= 0 || Width > DIM || Height > DIM ||
+			X < 0 || Y < 0 || X > (DIM - Width) * SCALE || Y > (DIM - Height) * SCALE)
+			return false;
+		const size_t Bytes = 2 * static_cast<size_t>(Width) * Height;
+		if(Bytes > 2 * DIM * DIM - m_Bytes)
+			return false;
+		m_aCells[m_Count++] = {X, Y, Width, Height, QmAdjustOutlineThicknessToFontSize(1, FontSize), Rule, m_Bytes};
+		m_Bytes += Bytes;
+		return true;
+	}
+
+	template<typename TCancelled>
+	bool Prepare(const uint8_t *pPixels, int Width, int Height, TCancelled &&Cancelled)
+	{
+		if(!pPixels || !m_Count || m_pMasks || Width <= 0 || Height <= 0 || Width > DIM * SCALE || Height > DIM * SCALE || Cancelled())
+			return false;
+		std::unique_ptr<uint8_t[]> pOutput(new(std::nothrow) uint8_t[m_Bytes]);
+		if(!pOutput)
+			return false;
+		for(size_t i = 0; i < m_Count; ++i)
+		{
+			const auto &Cell = m_aCells[i];
+			uint8_t *pFill = pOutput.get() + Cell.m_Offset;
+			if(Cancelled() || !QmDownsampleGpuGlyphCoverage(pPixels, Width, Height, Cell.m_X, Cell.m_Y,
+					   Cell.m_Width, Cell.m_Height, SCALE, Cell.m_Rule, pFill))
+				return false;
+			QmGrowGlyphOutline(pFill, pFill + Cell.m_Width * Cell.m_Height, Cell.m_Width, Cell.m_Height, Cell.m_Outline);
+		}
+		m_pMasks = std::move(pOutput);
+		return true;
+	}
+
+	const uint8_t *Fill(size_t Index) const { return m_pMasks && Index < m_Count ? m_pMasks.get() + m_aCells[Index].m_Offset : nullptr; }
+	const uint8_t *Outline(size_t Index) const
+	{
+		const auto *pFill = Fill(Index);
+		return pFill ? pFill + m_aCells[Index].m_Width * m_aCells[Index].m_Height : nullptr;
+	}
+};
 
 #endif

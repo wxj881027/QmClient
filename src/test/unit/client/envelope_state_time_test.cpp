@@ -52,6 +52,15 @@ TEST(EnvelopeStateTime, MovingWaterTracksFractionalFastInputOnlyOnPredictedTicks
 	EXPECT_NEAR(EnvelopeStateTime::MovingQuadSeconds(100, 108, 0, 0.5, true, 0), 0.150, 1e-9);
 }
 
+TEST(EnvelopeStateTime, MovingWaterPreservesFractionalQpiTimeAcrossTickBoundaries)
+{
+	// 0.7 + 0.78125 拍跨过常规末拍。提前量含 0.625 毫秒，不能四舍五入。
+	const auto Before = EnvelopeStateTime::MovingQuadSeconds(12300000, 12300012, 0, .7 + .78125, true, 0);
+	const auto After = EnvelopeStateTime::MovingQuadSeconds(12300000, 12300013, 0, .48125, true, 0);
+	EXPECT_NEAR(Before, .249625, 1e-9);
+	EXPECT_NEAR(Before, After, 1e-9);
+}
+
 TEST(EnvelopeStateTime, GhostWaterUsesSourceRoundAndStartOfPlaybackTick)
 {
 	EXPECT_DOUBLE_EQ(EnvelopeStateTime::GhostQuadSeconds(32000, 32011, 0.25), 0.225);

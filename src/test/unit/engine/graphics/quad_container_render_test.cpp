@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <new>
 #include <stdexcept>
 #include <vector>
@@ -93,6 +94,32 @@ TEST(QuadContainerRange, BufferedDrawsRequestIndicesPastTheInitialCapacity)
 	EXPECT_EQ(GraphicsQuadIndicesToNotify(GRAPHICS_MAX_CONTAINER_QUADS + 1, 8192), 0u);
 }
 
+TEST(QuadContainerRange, IndexAppendPreservesPrefixAndUsesSameDiagonalAsFullUpload)
+{
+	std::array<uint32_t, 18> aIndices{};
+	ASSERT_TRUE(FillGraphicsQuadIndices(std::span(aIndices).first(6)));
+	ASSERT_TRUE(FillGraphicsQuadIndices(std::span(aIndices).subspan(6), 1));
+	EXPECT_EQ(aIndices, (std::array<uint32_t, 18>{0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11}));
+	std::array<uint32_t, 18> aFull{};
+	ASSERT_TRUE(FillGraphicsQuadIndices(aFull));
+	EXPECT_EQ(aIndices, aFull);
+}
+
+TEST(QuadContainerRange, InvalidIndexRangesLeaveTheDestinationUntouched)
+{
+	std::array<uint32_t, 6> aIndices;
+	aIndices.fill(123);
+	const auto aOriginal = aIndices;
+	EXPECT_FALSE(FillGraphicsQuadIndices(std::span(aIndices).first(5)));
+	EXPECT_FALSE(FillGraphicsQuadIndices(aIndices, std::numeric_limits<size_t>::max()));
+	constexpr size_t LastQuad = std::numeric_limits<uint32_t>::max() / 4;
+	EXPECT_FALSE(FillGraphicsQuadIndices(aIndices, LastQuad + 1));
+	EXPECT_EQ(aIndices, aOriginal);
+	ASSERT_TRUE(FillGraphicsQuadIndices(aIndices, LastQuad));
+	EXPECT_EQ(aIndices.front(), std::numeric_limits<uint32_t>::max() - 3);
+	EXPECT_EQ(aIndices.back(), std::numeric_limits<uint32_t>::max());
+}
+
 TEST(QuadContainerRange, ByteOffsetsAndFirstIndicesSelectTheSameQuads)
 {
 	EXPECT_EQ(GraphicsQuadFirstIndex(nullptr), 0u);
@@ -167,6 +194,24 @@ TEST(QuadContainerStream, InvalidRangeDoesNotTransformSubmitOrWrite)
 	EXPECT_EQ(Calls, 0);
 	for(int Vertex : aVertices)
 		EXPECT_EQ(Vertex, -1);
+}
+
+TEST(QuadContainerStream, FailedDestinationStopsBeforeTransformingOrReplayingThePrefix)
+{
+	int aVertices[8]{};
+	int Requests = 0;
+	int Transforms = 0;
+	int Submissions = 0;
+	const auto Prepare = [&](int Count) -> int * {
+		EXPECT_EQ(Count, 8);
+		return ++Requests == 1 ? aVertices : nullptr;
+	};
+	EXPECT_FALSE(StreamGraphicsQuads<8>(gs_vQuads, 0, -1, false, Prepare, [&](int *, int) { ++Transforms; }, [&](int) { ++Submissions; }));
+	EXPECT_EQ(Requests, 2);
+	EXPECT_EQ(Transforms, 2);
+	EXPECT_EQ(Submissions, 1);
+	EXPECT_EQ(aVertices[0], 0);
+	EXPECT_EQ(aVertices[7], 13);
 }
 
 TEST(QuadContainerStream, SubmissionFailureDoesNotReplayTheAcceptedPrefix)

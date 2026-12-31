@@ -11,6 +11,7 @@
 #include <generated/protocol.h>
 
 #include <algorithm>
+#include <cstring>
 #include <limits>
 
 static bool QmTextContainsNoCase(const char *pText, const char *pNeedle)
@@ -302,29 +303,49 @@ bool ShouldRenderGoresDebugRoute(bool Online, bool DebugRouteEnabled, bool Gores
 	return Online && DebugRouteEnabled && GoresMapProgressEnabled;
 }
 
-bool ShouldEnableQmMovingWaterTiles(const char *pGameInfoGameType, const char *pServerInfoGameType, const char *pCommunityId, const char *pCommunityName)
+CQmServerModes::SMatch CQmServerModes::Classify(SSource &Source, const char *pText, bool GameType)
 {
-	// 允许 DDNet Gores、axiom-cn 等修饰名，忽略其他单词里碰巧出现的子串。
-	const auto HasWord = [](const char *pText, const char *pWord) {
-		if(!pText)
-			return false;
-		const auto IsLetter = [](char C) { return (C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z'); };
-		const int Length = str_length(pWord);
-		for(const char *pFound = str_find_nocase(pText, pWord); pFound; pFound = str_find_nocase(pFound + Length, pWord))
+	if(!pText || !pText[0])
+		return {};
+	if(str_comp(Source.m_aText, pText) == 0)
+		return Source.m_Match;
+
+	// 登录和 Gores 工具允许子串。移动水域要求独立单词，另保留直连的完整玩法名。
+	SMatch Match;
+	if(GameType)
+		Match.m_DirectAxiom = QmTextEqualsNoCase(pText, "AXRace") || QmTextEqualsNoCase(pText, "Axiom");
+	const char *pWord = GameType ? "gores" : "axiom";
+	const int Length = str_length(pWord);
+	const auto IsLetter = [](char C) { return (C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z'); };
+	for(const char *pFound = str_find_nocase(pText, pWord); pFound; pFound = str_find_nocase(pFound + Length, pWord))
+	{
+		Match.m_Contains = true;
+		if((pFound == pText || !IsLetter(pFound[-1])) && !IsLetter(pFound[Length]))
 		{
-			if((pFound == pText || !IsLetter(pFound[-1])) && !IsLetter(pFound[Length]))
-				return true;
+			Match.m_Word = true;
+			break;
 		}
-		return false;
-	};
-	// 直连时社区列表可能尚未就绪，只有明确的 Axiom 玩法名可以补足来源。
+	}
+
+	// 不缓存截断的键，避免长文本与相同前缀的短文本互相污染。
+	const size_t Size = std::strlen(pText) + 1;
+	if(Size <= sizeof(Source.m_aText))
+	{
+		std::memcpy(Source.m_aText, pText, Size);
+		Source.m_Match = Match;
+	}
+	return Match;
+}
+
+bool CQmServerModes::MovingWaterTiles(const char *pGameInfoGameType, const char *pServerInfoGameType, const char *pCommunityId, const char *pCommunityName)
+{
 	const bool MissingCommunity = (!pCommunityId || !pCommunityId[0]) && (!pCommunityName || !pCommunityName[0]);
-	const auto AxiomType = [](const char *pType) { return QmTextEqualsNoCase(pType, "AXRace") || QmTextEqualsNoCase(pType, "Axiom"); };
-	return (MissingCommunity && (AxiomType(pGameInfoGameType) || AxiomType(pServerInfoGameType))) ||
-	       HasWord(pGameInfoGameType, "gores") ||
-	       HasWord(pServerInfoGameType, "gores") ||
-	       HasWord(pCommunityId, "axiom") ||
-	       HasWord(pCommunityName, "axiom");
+	const SMatch Game = Classify(m_GameType, pGameInfoGameType, true);
+	const SMatch Server = Classify(m_ServerType, pServerInfoGameType, true);
+	return (MissingCommunity && (Game.m_DirectAxiom || Server.m_DirectAxiom)) ||
+	       Game.m_Word || Server.m_Word ||
+	       Classify(m_CommunityId, pCommunityId, false).m_Word ||
+	       Classify(m_CommunityName, pCommunityName, false).m_Word;
 }
 
 bool ServerPrefersTeeMenuSkin(const char *pGameInfoGameType, const char *pServerInfoGameType, const char *pCommunityId, const char *pCommunityName)

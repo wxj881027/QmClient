@@ -64,6 +64,22 @@ vertex SMetalVertexOut qmclient_vertex(SMetalVertex Vertex [[stage_in]], constan
 	return Out;
 }
 
+struct SMetalSolidVertex
+{
+	packed_float2 m_Position;
+	uchar4 m_Color;
+};
+
+vertex SMetalVertexOut qmclient_solid_vertex(device const SMetalSolidVertex *Vertices [[buffer(0)]], constant SMetalUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+{
+	const SMetalSolidVertex Vertex = Vertices[VertexId];
+	SMetalVertexOut Out;
+	Out.m_Position = Uniforms.m_MVP * float4(float2(Vertex.m_Position), 0.0f, 1.0f);
+	Out.m_TexCoord = float2(0);
+	Out.m_Color = float4(Vertex.m_Color) / 255.0f;
+	return Out;
+}
+
 fragment float4 qmclient_fragment(SMetalVertexOut Input [[stage_in]])
 {
 	return Input.m_Color;
@@ -79,8 +95,37 @@ fragment float4 qmclient_textured_fragment(SMetalVertexOut Input [[stage_in]], t
 	return Clr;
 }
 
-fragment float4 qmclient_procedural_ring_fragment(SMetalVertexOut Input [[stage_in]], constant float4 &RingParams [[buffer(1)]])
+struct SMetalRing
 {
+	float4 m_Pos01 [[attribute(0)]];
+	float4 m_Pos23 [[attribute(1)]];
+	float4 m_Ring [[attribute(2)]];
+	float4 m_Color [[attribute(3)]];
+};
+
+struct SMetalRingOut
+{
+	float4 m_Position [[position]];
+	float2 m_TexCoord;
+	float4 m_Color;
+	float4 m_Ring [[flat]];
+};
+
+vertex SMetalRingOut qmclient_procedural_ring_vertex(SMetalRing Vertex [[stage_in]], constant SMetalUniforms &Uniforms [[buffer(1)]], uint Corner [[vertex_id]])
+{
+	const float4 Pair = Corner < 2 ? Vertex.m_Pos01 : Vertex.m_Pos23;
+	const float2 Position = (Corner & 1) == 0 ? Pair.xy : Pair.zw;
+	SMetalRingOut Out;
+	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
+	Out.m_TexCoord = float2(Corner == 1 || Corner == 2 ? 1.0 : 0.0, Corner >= 2 ? 1.0 : 0.0);
+	Out.m_Color = Vertex.m_Color;
+	Out.m_Ring = Vertex.m_Ring;
+	return Out;
+}
+
+fragment float4 qmclient_procedural_ring_fragment(SMetalRingOut Input [[stage_in]])
+{
+	const float4 RingParams = Input.m_Ring;
 	const float InnerRadius = RingParams.x;
 	const float OuterRadius = RingParams.y;
 	const float Sweep = max(RingParams.w - RingParams.z, 0.0);
@@ -89,20 +134,21 @@ fragment float4 qmclient_procedural_ring_fragment(SMetalVertexOut Input [[stage_
 	const float RadialDistance = max(InnerRadius - Radius, Radius - OuterRadius);
 	const float RadialFeather = max(fwidth(Radius), 0.0005);
 	const float RadialCoverage = 1.0 - smoothstep(-RadialFeather * 0.5, RadialFeather * 0.5, RadialDistance);
+	if(Sweep >= 6.2830)
+		return float4(Input.m_Color.rgb, Input.m_Color.a * RadialCoverage);
 	const float Angle = atan2(Point.y, Point.x);
 	float RelativeAngle = fmod(Angle - RingParams.z, 6.28318530718);
 	if(RelativeAngle < 0.0)
 		RelativeAngle += 6.28318530718;
 	const float AngularFeather = max(fwidth(Angle), 0.0015);
-	const float AngularCoverage = Sweep >= 6.2830 ? 1.0 : smoothstep(0.0, AngularFeather, RelativeAngle) * smoothstep(0.0, AngularFeather, Sweep - RelativeAngle);
+	const float AngularCoverage = smoothstep(0.0, AngularFeather, RelativeAngle) * smoothstep(0.0, AngularFeather, Sweep - RelativeAngle);
 	return float4(Input.m_Color.rgb, Input.m_Color.a * RadialCoverage * AngularCoverage);
 }
 
-struct SMetalProceduralEntityVertex
+struct SMetalProceduralEntityInstance
 {
-	float2 m_Position [[attribute(0)]];
-	float2 m_TexCoord [[attribute(1)]];
-	float4 m_Color [[attribute(2)]];
+	float4 m_Bounds [[attribute(0)]];
+	float4 m_Material [[attribute(1)]];
 };
 
 struct SMetalProceduralEntityOut
@@ -110,37 +156,37 @@ struct SMetalProceduralEntityOut
 	float4 m_Position [[position]];
 	float2 m_TexCoord;
 	int m_Packed [[flat]];
+	float4 m_EntityColor [[flat]];
 	float2 m_WorldPos;
 };
 
-vertex SMetalProceduralEntityOut qmclient_procedural_entity_vertex(SMetalProceduralEntityVertex Vertex [[stage_in]], constant SMetalUniforms &Uniforms [[buffer(1)]])
+vertex SMetalProceduralEntityOut qmclient_entity_instances_vertex(SMetalProceduralEntityInstance Instance [[stage_in]],
+	constant SMetalUniforms &Uniforms [[buffer(1)]], constant float4 *Params [[buffer(2)]], uint Corner [[vertex_id]])
 {
+	const bool Right = Corner == 1 || Corner == 2;
+	const bool Bottom = Corner >= 2;
+	const float2 Position = float2(Right ? Instance.m_Bounds.z : Instance.m_Bounds.x, Bottom ? Instance.m_Bounds.w : Instance.m_Bounds.y);
 	SMetalProceduralEntityOut Out;
-	Out.m_Position = Uniforms.m_MVP * float4(Vertex.m_Position, 0.0, 1.0);
-	Out.m_TexCoord = Vertex.m_TexCoord.xy;
-	int3 Bytes = int3(round(Vertex.m_Color.rgb * Uniforms.m_Color.rgb * 255.0));
-	Out.m_Packed = Bytes.r | (Bytes.g << 8) | (Bytes.b << 16);
-	Out.m_WorldPos = Vertex.m_Position;
+	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
+	Out.m_TexCoord = float2(Right ? 1.0 : 0.0, Bottom ? 1.0 : 0.0);
+	int3 Bytes = int3(round(Instance.m_Material.rgb * 255.0));
+	int Packed = Bytes.r | (Bytes.g << 8) | (Bytes.b << 16);
+	Out.m_Packed = Packed;
+	Out.m_WorldPos = Position;
+	int Category = (Packed >> 4) & 7;
+	bool Wall = Category <= 1 && (Packed & 256) != 0;
+	int Variant = (Packed >> 9) & 127;
+	float4 Base;
+	if(Wall)
+		Base = Params[13 + clamp(Category, 0, 1)];
+	else if(Category == 7)
+		Base = Params[9 + clamp(Variant, 0, 3)];
+	else
+		Base = Params[2 + Category];
+	float Brightness = Category == 7 ? 1.0 : Variant / 100.0;
+	Base.rgb = clamp(Base.rgb * Brightness, float3(0.0), float3(1.0));
+	Out.m_EntityColor = Base;
 	return Out;
-}
-
-static float QmEntityHash21(float2 Point)
-{
-	float3 P = fract(float3(Point.xyx) * float3(0.1031, 0.1030, 0.0973));
-	P += dot(P, P.yzx + 33.33);
-	return fract((P.x + P.y) * P.z);
-}
-
-static float QmEntityValueNoise(float2 Point)
-{
-	float2 Cell = floor(Point);
-	float2 Frac = fract(Point);
-	Frac = Frac * Frac * (3.0 - 2.0 * Frac);
-	float A = QmEntityHash21(Cell);
-	float B = QmEntityHash21(Cell + float2(1.0, 0.0));
-	float C = QmEntityHash21(Cell + float2(0.0, 1.0));
-	float D = QmEntityHash21(Cell + float2(1.0, 1.0));
-	return mix(mix(A, B, Frac.x), mix(C, D, Frac.x), Frac.y);
 }
 
 static float QmEntityCornerRadius(int Packed, float2 UV)
@@ -167,32 +213,6 @@ static float QmEntityCellDistance(float2 UV, int Packed, int Boundary)
 	if(Radius > 0.0 && Q.x > 0.0 && Q.y > 0.0)
 		Distance = length(Q) - Radius;
 	return Distance;
-}
-
-static float QmEntityMaterialNoise(int Category, bool Wall, float2 World, float Time)
-{
-	float2 Point = World;
-	float Frequency = 1.0;
-	if(Wall)
-	{
-		Frequency = 0.85;
-	}
-	else if(Category == 3)
-	{
-		const float C = 0.70710678;
-		const float S = 0.70710678;
-		Point = float2(World.x * C - World.y * S, World.x * S + World.y * C);
-		Frequency = 1.55;
-	}
-	else if(Category == 2 || Category == 4)
-	{
-		Point = float2(World.x * 0.45, World.y * 2.4);
-		Frequency = 1.1;
-	}
-	float2 Scroll = float2(Time * 0.035, -Time * 0.022);
-	float Noise = 0.65 * QmEntityValueNoise(Point * 0.031 * Frequency + Scroll);
-	Noise += 0.35 * QmEntityValueNoise(Point * 0.071 * Frequency - Scroll * 1.7);
-	return Noise;
 }
 
 static float3 QmEntityEdgeColor(float3 Base, float2 UV, float2 World, int Packed, float Time)
@@ -226,16 +246,7 @@ fragment float4 qmclient_procedural_entity_fragment(SMetalProceduralEntityOut In
 	int Category = (Packed >> 4) & 7;
 	bool Horizontal = (Packed & 128) != 0;
 	bool Wall = Category <= 1 && (Packed & 256) != 0;
-	int Variant = (Packed >> 9) & 127;
-	float4 Base;
-	if(Wall)
-		Base = Params[13 + clamp(Category, 0, 1)];
-	else if(Category == 7)
-		Base = Params[9 + clamp(Variant, 0, 3)];
-	else
-		Base = Params[2 + Category];
-	float Brightness = Category == 7 ? 1.0 : Variant / 100.0;
-	Base.rgb = clamp(Base.rgb * Brightness, float3(0.0), float3(1.0));
+	float4 Base = Input.m_EntityColor;
 
 	if(Wall || Category < 5)
 	{
@@ -724,11 +735,41 @@ float4 RoundedRectGradientColor(float2 UV, float4 SolidColor, constant float4 *P
 	return mix(Params[5 + Index], Params[5 + Index + 1], T);
 }
 
-fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalVertexOut Input [[stage_in]], constant float4 *Params [[buffer(1)]])
+struct SMetalRoundedRectOut
+{
+	float4 m_Position [[position]];
+	float2 m_TexCoord;
+	uint m_Base [[flat]];
+};
+
+vertex SMetalRoundedRectOut qmclient_rounded_rect_sdf_vertex(constant float4 *Batch [[buffer(0)]], constant float4x4 &Mvp [[buffer(1)]], uint VertexId [[vertex_id]], uint InstanceId [[instance_id]])
+{
+	const uint Base = InstanceId * 18;
+	const float2 TopLeft = Batch[Base].xy;
+	const float2 BottomRight = Batch[Base + 17].zw;
+	const bool Right = VertexId == 1 || VertexId == 2;
+	const bool Bottom = VertexId >= 2;
+	const float2 Position = float2(Right ? BottomRight.x : TopLeft.x, Bottom ? BottomRight.y : TopLeft.y);
+	SMetalRoundedRectOut Out;
+	Out.m_Position = Mvp * float4(Position, 0.0f, 1.0f);
+	Out.m_TexCoord = float2(Right ? 1.0f : 0.0f, Bottom ? 1.0f : 0.0f);
+	Out.m_Base = Base;
+	return Out;
+}
+
+struct SMetalRoundedSurface
+{
+	float2 m_Point;
+	float2 m_InnerHalfSize;
+	float m_BorderWidth;
+	float m_InnerDistance;
+	float m_FillCoverage;
+	float m_BorderCoverage;
+};
+
+SMetalRoundedSurface RoundedRectSurface(SMetalRoundedRectOut Input, constant float4 *Params, bool Textured)
 {
 	const float4 Rect = Params[0];
-	float4 FillColor = Params[1];
-	const float4 BorderColor = Params[2];
 	const float4 CornerRadii = Params[3];
 	const float4 RenderParams = Params[4];
 	const float CornerSmoothing = clamp(Params[14].w, 0.0, 1.0);
@@ -744,35 +785,52 @@ fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalVertexOut Input [[stage
 	const float BorderWidth = clamp(RenderParams.x, 0.0, min(HalfSize.x, HalfSize.y));
 	// 渐变坐标必须和几何回退一致：都以边框内缩后的矩形为 0..1 范围。
 	const float2 InnerHalfSize = HalfSize - float2(BorderWidth);
-	const float2 GradientExtent = max(InnerHalfSize, float2(0.0));
-	const float2 GradientUV = clamp((Point + GradientExtent) / max(GradientExtent * 2.0, float2(0.0001)), float2(0.0), float2(1.0));
-	FillColor = RoundedRectGradientColor(GradientUV, FillColor, Params);
 	const float2 BaseHalfSize = max(HalfSize - float2(ShapeExpand), float2(0.5));
 	const float Radius = clamp(RoundedRectCornerRadius(Point, CornerRadii), 0.0, min(BaseHalfSize.x, BaseHalfSize.y));
 	const float OuterDistance = RoundedRectDistance(Point, BaseHalfSize, Radius, CornerSmoothing, CurveType, CornerSeam, clamp(CornerSeam - 1.0, 0.0, 1.0)) - ShapeExpand;
 	const float OuterCoverage = RoundedRectCoverage(OuterDistance, RenderParams.y);
 	// 内缘是同一形状向内偏移一个边框宽度：连续曲率下「半径减边框」不是等距内缩。
 	const float InnerDistance = OuterDistance + BorderWidth;
-	// 与 rounded_rect_sdf.frag 保持一致：只描边时这里要被清零，不能是 const。
-	float InnerCoverage = BorderWidth > 0.0 && min(InnerHalfSize.x, InnerHalfSize.y) > 0.0 ? RoundedRectCoverage(InnerDistance, RenderParams.y) : 0.0;
+	const float InnerCoverage = BorderWidth > 0.0 && min(InnerHalfSize.x, InnerHalfSize.y) > 0.0 ? RoundedRectCoverage(InnerDistance, RenderParams.y) : 0.0;
+	const bool BorderOnly = BorderWidth > 0.0 && Params[14].y > 0.5;
+	const float FillCoverage = BorderOnly ? 0.0 : (BorderWidth > 0.0 ? InnerCoverage : OuterCoverage);
+	const float BorderCoverage = BorderWidth > 0.0 ? max(OuterCoverage - InnerCoverage, 0.0) : 0.0;
+	// 贴图按整个外轮廓裁剪，边框覆盖在上面。纯描边实例仍不绘制填充。
+	const bool UseTexture = Textured && !BorderOnly && Params[15].x > 0.5;
+	return {Point, InnerHalfSize, BorderWidth, InnerDistance, UseTexture ? OuterCoverage : FillCoverage, BorderCoverage};
+}
+
+float4 RoundedRectFill(SMetalRoundedSurface Surface, constant float4 *Params)
+{
+	const float2 Point = Surface.m_Point;
+	const float2 InnerHalfSize = Surface.m_InnerHalfSize;
+	const float2 GradientExtent = max(InnerHalfSize, float2(0.0));
+	const float2 GradientUV = clamp((Point + GradientExtent) / max(GradientExtent * 2.0, float2(0.0001)), float2(0.0), float2(1.0));
+	return RoundedRectGradientColor(GradientUV, Params[1], Params);
+}
+
+float4 RoundedRectComposite(SMetalRoundedSurface Surface, constant float4 *Params, float4 FillColor)
+{
+	const float4 Rect = Params[0];
+	const float4 BorderColor = Params[2];
+	const float4 RenderParams = Params[4];
+	const float2 Point = Surface.m_Point;
+	const float BorderWidth = Surface.m_BorderWidth;
+	const float InnerDistance = Surface.m_InnerDistance;
+	const float FillCoverage = Surface.m_FillCoverage;
+	float BorderCoverage = Surface.m_BorderCoverage;
 	if(BorderWidth <= 0.0)
-		return float4(FillColor.rgb, FillColor.a * OuterCoverage) * Input.m_Color;
-	float BorderCoverage = max(OuterCoverage - InnerCoverage, 0.0);
+		return float4(FillColor.rgb, FillColor.a * FillCoverage);
 	// GradientParams2.z > 0 时按带宽指数羽化，边框从内缘向外缘淡出成光晕。
 	const float BorderFalloff = Params[14].z;
-	if(BorderFalloff > 0.0 && BorderWidth > 0.0)
+	if(BorderCoverage != 0.0 && BorderFalloff > 0.0)
 	{
 		const float BandT = clamp(InnerDistance / max(BorderWidth, 0.0001), 0.0, 1.0);
 		BorderCoverage *= pow(max(1.0 - BandT, 0.0), BorderFalloff);
 	}
-	// GradientParams2.y 是"只描边"开关：渐变只服务于边框，填充整体丢弃。
-	const bool BorderOnly = Params[14].y > 0.5;
-	if(BorderOnly)
-		InnerCoverage = 0.0;
-	const float FillAlphaMask = BorderOnly ? 0.0 : 1.0;
 	// RenderParams.w 是"边框取渐变"开关（默认 0 保持既有单色边框行为）。
 	float4 BorderTint = BorderColor;
-	if(RenderParams.w > 0.5)
+	if(BorderCoverage != 0.0 && RenderParams.w > 0.5)
 	{
 		// 渐变只提供色相，描边强弱仍由调用方给的 BorderColor.a 决定。
 		// 角度渐变用相对几何中心的 Point（等比例逻辑单位），避免归一化 UV
@@ -783,10 +841,57 @@ fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalVertexOut Input [[stage
 		BorderTint = GradientBorder;
 	}
 	const float BorderAlpha = BorderTint.a * BorderCoverage;
-	const float FillAlpha = FillColor.a * InnerCoverage * FillAlphaMask;
+	const float FillAlpha = FillColor.a * FillCoverage;
 	const float OutputAlpha = FillAlpha + BorderAlpha;
 	const float3 Premultiplied = FillColor.rgb * FillAlpha + BorderTint.rgb * BorderAlpha;
-	return (OutputAlpha > 0.0 ? float4(Premultiplied / OutputAlpha, OutputAlpha) : float4(0.0)) * Input.m_Color;
+	return OutputAlpha > 0.0 ? float4(Premultiplied / OutputAlpha, OutputAlpha) : float4(0.0);
+}
+
+fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalRoundedRectOut Input [[stage_in]], constant float4 *Batch [[buffer(1)]])
+{
+	constant float4 *Params = Batch + Input.m_Base;
+	const SMetalRoundedSurface Surface = RoundedRectSurface(Input, Params, false);
+	if(Surface.m_FillCoverage == 0.0 && Surface.m_BorderCoverage == 0.0)
+		discard_fragment();
+	const float4 FillColor = Surface.m_FillCoverage != 0.0 ? RoundedRectFill(Surface, Params) : float4(0.0);
+	return RoundedRectComposite(Surface, Params, FillColor);
+}
+
+fragment float4 qmclient_rounded_rect_texture_fragment(SMetalRoundedRectOut Input [[stage_in]], constant float4 *Batch [[buffer(1)]],
+	texture2d<float> Image [[texture(0)]], sampler Sampler [[sampler(0)]])
+{
+	constant float4 *Params = Batch + Input.m_Base;
+	const SMetalRoundedSurface Surface = RoundedRectSurface(Input, Params, true);
+	const float4 TexParams0 = Params[15];
+	const float4 TexParams1 = Params[16];
+	const float2 TexUV = Surface.m_Point * TexParams0.yz + float2(TexParams0.w, TexParams1.x);
+	// 覆盖判断会分开相邻片元，先取得纹理和图标边界的屏幕导数。
+	const float2 TexDx = dfdx(TexUV);
+	const float2 TexDy = dfdy(TexUV);
+	const float2 UVWidth = max(abs(TexDx) + abs(TexDy), float2(0.000001));
+	if(Surface.m_FillCoverage == 0.0 && Surface.m_BorderCoverage == 0.0)
+		discard_fragment();
+	float4 FillColor = float4(0.0);
+	if(Surface.m_FillCoverage != 0.0)
+	{
+		if(TexParams0.x <= 0.5 || TexParams0.x > 1.5)
+			FillColor = RoundedRectFill(Surface, Params);
+		if(TexParams0.x > 0.5)
+		{
+			float4 TexColor = float4(0.0);
+			if(all(TexUV >= float2(0.0)) && all(TexUV <= float2(1.0)))
+				TexColor = Image.sample(Sampler, TexUV, gradient2d(TexDx, TexDy));
+			if(TexParams0.x > 1.5)
+			{
+				const float ScreenRange = max(0.5 * dot(float2(TexParams1.z), float2(1.0) / UVWidth), 1.0);
+				const float IconCoverage = clamp((TexColor.r - 0.5) * ScreenRange + 0.5, 0.0, 1.0);
+				TexColor = float4(FillColor.rgb, FillColor.a * IconCoverage);
+			}
+			TexColor.a *= clamp(TexParams1.y, 0.0, 1.0);
+			FillColor = TexColor;
+		}
+	}
+	return RoundedRectComposite(Surface, Params, FillColor);
 }
 
 constant float MEDIA_ISLAND_PI = 3.14159265359;
@@ -1098,16 +1203,96 @@ fragment float4 qmclient_tex_array_fragment(SMetalTex3DVertexOut Input [[stage_i
 	return Texture.sample(Sampler, Input.m_TexCoord.xy, uint(Input.m_TexCoord.z)) * Input.m_Color;
 }
 
+struct SMetalGlyph
+{
+	float4 m_Bounds [[attribute(0)]];
+	float4 m_Uv [[attribute(1)]];
+	float4 m_TopLeft [[attribute(2)]];
+	float4 m_TopRight [[attribute(3)]];
+	float4 m_BottomRight [[attribute(4)]];
+	float4 m_BottomLeft [[attribute(5)]];
+};
+
+vertex SMetalVertexOut qmclient_text_stream_vertex(SMetalGlyph Glyph [[stage_in]], constant SMetalTextUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+{
+	const bool Right = VertexId == 1 || VertexId == 2;
+	const bool Bottom = VertexId >= 2;
+	const float2 Position = float2(Right ? Glyph.m_Bounds.z : Glyph.m_Bounds.x, Bottom ? Glyph.m_Bounds.w : Glyph.m_Bounds.y);
+	const float4 Color = Bottom ? (Right ? Glyph.m_BottomRight : Glyph.m_BottomLeft) : (Right ? Glyph.m_TopRight : Glyph.m_TopLeft);
+	SMetalVertexOut Out;
+	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0f, 1.0f);
+	Out.m_TexCoord = float2(Right ? Glyph.m_Uv.z : Glyph.m_Uv.x, Bottom ? Glyph.m_Uv.w : Glyph.m_Uv.y);
+	Out.m_Color = Color * Uniforms.m_Color;
+	return Out;
+}
+
+vertex SMetalVertexOut qmclient_text_grid_vertex(device const uint *Grid [[buffer(0)]], constant SMetalTextUniforms &Uniforms [[buffer(1)]],
+	uint VertexId [[vertex_id]], uint InstanceId [[instance_id]])
+{
+	const uint Width = Grid[0] + 1u;
+	const uint Base = 4u + InstanceId * Grid[2];
+	const uint X = Base + (VertexId % Width) * 2u;
+	const uint Y = Base + (Width + VertexId / Width) * 2u;
+	const uint Packed = Grid[Base + 2u * (Width + Grid[1] + 1u) + VertexId];
+	const float2 Position = float2(as_type<float>(Grid[X]), as_type<float>(Grid[Y]));
+	const float4 Color = float4((uint4(Packed) >> uint4(0u, 8u, 16u, 24u)) & uint4(255u)) / 255.0f;
+	SMetalVertexOut Out;
+	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0f, 1.0f);
+	Out.m_TexCoord = float2(as_type<float>(Grid[X + 1u]), as_type<float>(Grid[Y + 1u]));
+	Out.m_Color = Color * Uniforms.m_Color;
+	return Out;
+}
+
 fragment float4 qmclient_text_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> TextTexture [[texture(0)]], texture2d<float> OutlineTexture [[texture(1)]], sampler Sampler [[sampler(0)]], constant SMetalTextUniforms &Uniforms [[buffer(1)]])
 {
 	const float2 TexCoord = Input.m_TexCoord / Uniforms.m_Params.x;
-	const float TextAlpha = TextTexture.sample(Sampler, TexCoord).r * Input.m_Color.a;
-	const float OutlineAlpha = OutlineTexture.sample(Sampler, TexCoord).r * Uniforms.m_OutlineColor.a;
-	const float OutlineBlend = 1.0 - TextAlpha;
-	const float3 OutlinePremultiplied = Uniforms.m_OutlineColor.rgb * OutlineAlpha * OutlineBlend;
-	const float3 TextPremultiplied = Input.m_Color.rgb * TextAlpha;
+	const float2 Dx = dfdx(TexCoord);
+	const float2 Dy = dfdy(TexCoord);
+	const float TextAlpha = Uniforms.m_Color.a != 0.0f ? TextTexture.sample(Sampler, TexCoord).r * Input.m_Color.a : 0.0f;
+	if(TextAlpha == 1.0f)
+		return float4(Input.m_Color.rgb, TextAlpha);
+
+	const float OutlineAlpha = Uniforms.m_OutlineColor.a != 0.0f ? OutlineTexture.sample(Sampler, TexCoord, gradient2d(Dx, Dy)).r * Uniforms.m_OutlineColor.a : 0.0f;
+	const float OutlineBlend = 1.0f - TextAlpha;
 	const float Alpha = OutlineAlpha * OutlineBlend + TextAlpha;
-	return Alpha > 0.0 ? float4((OutlinePremultiplied + TextPremultiplied) / Alpha, Alpha) : float4(0.0);
+	if(!(Alpha > 0.0f))
+	{
+		if(Uniforms.m_Params.y != 0.0f)
+			discard_fragment();
+		return float4(0.0f);
+	}
+	const float3 Premultiplied = Uniforms.m_OutlineColor.rgb * OutlineAlpha * OutlineBlend + Input.m_Color.rgb * TextAlpha;
+	return float4(Premultiplied / Alpha, Alpha);
+}
+
+struct SMetalTextOutlineOut
+{
+	float4 m_Position [[position]];
+	float2 m_TexCoord;
+	float4 m_Color [[flat]];
+};
+
+vertex SMetalTextOutlineOut qmclient_text_outline_rings_vertex(SMetalVertex Vertex [[stage_in]], constant float4 *Layers [[buffer(1)]], uint InstanceId [[instance_id]])
+{
+	// 低八位始终按真实图层寻址。共享颜色时每四层连续存放四份投影和一份颜色。
+	const uint Index = InstanceId & 255u;
+	const bool Grouped = (InstanceId & 256u) != 0u;
+	const uint Base = Grouped ? (Index >> 2u) * 5u : Index * 2u;
+	const float4 Transform = Layers[Base + (Grouped ? (Index & 3u) : 0u)];
+	const float2 Position = Vertex.m_Position * Transform.xy + Transform.zw;
+	SMetalTextOutlineOut Out;
+	Out.m_Position = float4(Position.x, -Position.y, 0.0f, 1.0f);
+	Out.m_TexCoord = Vertex.m_TexCoord;
+	Out.m_Color = Layers[Base + (Grouped ? 4u : 1u)];
+	return Out;
+}
+
+fragment float4 qmclient_text_outline_fragment(SMetalTextOutlineOut Input [[stage_in]], texture2d<float> OutlineTexture [[texture(1)]], sampler Sampler [[sampler(0)]], constant float &TextureSize [[buffer(1)]])
+{
+	const float Alpha = OutlineTexture.sample(Sampler, Input.m_TexCoord / TextureSize).r * Input.m_Color.a;
+	if(!(Alpha > 0.0f))
+		discard_fragment();
+	return float4(Input.m_Color.rgb * Alpha / Alpha, Alpha);
 }
 
 struct SMetalTileVertexOut
@@ -1180,64 +1365,50 @@ struct SMetalQuadVertexOut
 	float2 m_TexCoord;
 };
 
-SMetalQuadVertexOut QuadVertexImpl(SMetalQuadVertex Vertex, device const SMetalQuadUniforms &Uniforms, uint VertexId, bool Grouped)
+SMetalQuadVertexOut QuadVertexImpl(float4 PositionCenter, float4 Color, float2 TexCoord,
+	constant SMetalQuadUniforms &Uniforms, device const SMetalQuadInfo *Infos, uint VertexId, bool Grouped)
 {
 	SMetalQuadVertexOut Out;
-	uint QuadIndex = Grouped ? 0 : (VertexId / 4) - uint(Uniforms.m_QuadOffset);
-	float2 Position = Vertex.m_PositionCenter.xy;
-	const float Rotation = Uniforms.m_aOffsetsRotations[QuadIndex].z;
+	const uint QuadIndex = Grouped ? 0 : (VertexId / 4) - uint(Uniforms.m_QuadOffset);
+	const SMetalQuadInfo Info = Infos[QuadIndex];
+	float2 Position = PositionCenter.xy;
+	const float Rotation = Info.m_OffsetsRotation.z;
 	if(Rotation != 0.0)
 	{
-		const float2 Relative = Position - Vertex.m_PositionCenter.zw;
+		const float2 Relative = Position - PositionCenter.zw;
 		const float SinRotation = sin(Rotation);
 		const float CosRotation = cos(Rotation);
-		Position = float2(Relative.x * CosRotation - Relative.y * SinRotation, Relative.x * SinRotation + Relative.y * CosRotation) + Vertex.m_PositionCenter.zw;
+		Position = float2(Relative.x * CosRotation - Relative.y * SinRotation, Relative.x * SinRotation + Relative.y * CosRotation) + PositionCenter.zw;
 	}
-	Position += Uniforms.m_aOffsetsRotations[QuadIndex].xy;
+	Position += Info.m_OffsetsRotation.xy;
 	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
-	Out.m_Color = float4(Vertex.m_Color) * Uniforms.m_aColors[QuadIndex];
-	Out.m_TexCoord = Vertex.m_TexCoord;
+	Out.m_Color = Color * Info.m_Color;
+	Out.m_TexCoord = TexCoord;
 	return Out;
 }
 
-vertex SMetalQuadVertexOut qmclient_quad_vertex_grouped(SMetalQuadVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+vertex SMetalQuadVertexOut qmclient_quad_vertex_grouped_stream(SMetalQuadVertex Vertex [[stage_in]],
+	constant SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInfo *Infos [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	return QuadVertexImpl(Vertex, Uniforms, VertexId, true);
+	return QuadVertexImpl(Vertex.m_PositionCenter, Vertex.m_Color, Vertex.m_TexCoord, Uniforms, Infos, VertexId, true);
 }
 
-vertex SMetalQuadVertexOut qmclient_quad_vertex_ungrouped(SMetalQuadVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+vertex SMetalQuadVertexOut qmclient_quad_vertex_ungrouped_stream(SMetalQuadVertex Vertex [[stage_in]],
+	constant SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInfo *Infos [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	return QuadVertexImpl(Vertex, Uniforms, VertexId, false);
+	return QuadVertexImpl(Vertex.m_PositionCenter, Vertex.m_Color, Vertex.m_TexCoord, Uniforms, Infos, VertexId, false);
 }
 
-SMetalQuadVertexOut QuadPlainVertexImpl(SMetalQuadPlainVertex Vertex, device const SMetalQuadUniforms &Uniforms, uint VertexId, bool Grouped)
+vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_grouped_stream(SMetalQuadPlainVertex Vertex [[stage_in]],
+	constant SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInfo *Infos [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	SMetalQuadVertexOut Out;
-	uint QuadIndex = Grouped ? 0 : (VertexId / 4) - uint(Uniforms.m_QuadOffset);
-	float2 Position = Vertex.m_PositionCenter.xy;
-	const float Rotation = Uniforms.m_aOffsetsRotations[QuadIndex].z;
-	if(Rotation != 0.0)
-	{
-		const float2 Relative = Position - Vertex.m_PositionCenter.zw;
-		const float SinRotation = sin(Rotation);
-		const float CosRotation = cos(Rotation);
-		Position = float2(Relative.x * CosRotation - Relative.y * SinRotation, Relative.x * SinRotation + Relative.y * CosRotation) + Vertex.m_PositionCenter.zw;
-	}
-	Position += Uniforms.m_aOffsetsRotations[QuadIndex].xy;
-	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
-	Out.m_Color = float4(Vertex.m_Color) * Uniforms.m_aColors[QuadIndex];
-	Out.m_TexCoord = float2(0.0);
-	return Out;
+	return QuadVertexImpl(Vertex.m_PositionCenter, Vertex.m_Color, float2(0.0), Uniforms, Infos, VertexId, true);
 }
 
-vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_grouped(SMetalQuadPlainVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_ungrouped_stream(SMetalQuadPlainVertex Vertex [[stage_in]],
+	constant SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInfo *Infos [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	return QuadPlainVertexImpl(Vertex, Uniforms, VertexId, true);
-}
-
-vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_ungrouped(SMetalQuadPlainVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
-{
-	return QuadPlainVertexImpl(Vertex, Uniforms, VertexId, false);
+	return QuadVertexImpl(Vertex.m_PositionCenter, Vertex.m_Color, float2(0.0), Uniforms, Infos, VertexId, false);
 }
 
 fragment float4 qmclient_quad_fragment(SMetalQuadVertexOut Input [[stage_in]], constant SMetalQuadUniforms &Uniforms [[buffer(1)]])
@@ -1283,10 +1454,162 @@ fragment float4 qmclient_quad_container_ex_textured_fragment(SMetalVertexOut Inp
 	return Texture.sample(Sampler, Input.m_TexCoord) * Input.m_Color * Uniforms.m_VertexColor;
 }
 
-vertex SMetalVertexOut qmclient_sprite_multiple_vertex(SMetalVertex Vertex [[stage_in]], device const SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]], uint InstanceId [[instance_id]])
+struct SMetalLayerOut
+{
+	float4 m_Position [[position]];
+	float2 m_TexCoord;
+	float4 m_Color;
+	uint m_Slot [[flat]];
+};
+
+vertex SMetalLayerOut qmclient_layers_vertex(device const float4 *Stream [[buffer(1)]], uint Vertex [[vertex_id]], uint First [[instance_id]])
+{
+	device const float4 *Data = Stream + (First >> 11);
+	const uint Instance = First & 2047u;
+	const bool Compact = Data[1].w < 0;
+	const uint Stride = Compact ? 3 : 4;
+	const uint Base = Instance * Stride;
+	const float4 Projection = Data[Base];
+	const float4 Geometry = Data[Base + 1];
+	const bool Right = Vertex == 1 || Vertex == 2;
+	const bool Bottom = Vertex >= 2;
+	SMetalLayerOut Out;
+	if(Compact)
+	{
+		const uint Code = uint(-Geometry.w) - 1;
+		Out.m_Slot = Code & 15;
+		Out.m_TexCoord = float2(float(uint(Right) ^ ((Code >> 4) & 1)), float(uint(Bottom) ^ ((Code >> 5) & 1)));
+	}
+	else
+	{
+		Out.m_Slot = uint(Geometry.w);
+		const float4 Uv = Data[Base + 2];
+		Out.m_TexCoord = float2(Right ? Uv.z : Uv.x, Bottom ? Uv.w : Uv.y);
+	}
+	float2 Clip;
+	if(Projection.x == 0)
+		Clip = float2(Right ? Geometry.x : Projection.z, Bottom ? Geometry.y : Projection.w);
+	else
+	{
+		float2 P = Geometry.xy * float2(Right ? 1.0f : -1.0f, Bottom ? 1.0f : -1.0f);
+		if(Geometry.z != 0)
+		{
+			const float2 Axis = float2(cos(Geometry.z), sin(Geometry.z));
+			P = float2(P.x * Axis.x - P.y * Axis.y, P.x * Axis.y + P.y * Axis.x);
+		}
+		Clip = P * Projection.xy + Projection.zw;
+	}
+	Out.m_Position = float4(Clip.x, -Clip.y, 0, 1);
+	Out.m_Color = Data[Base + Stride - 1];
+	return Out;
+}
+
+vertex SMetalLayerOut qmclient_grid_vertex(device const float4 *Stream [[buffer(1)]], uint Vertex [[vertex_id]], uint First [[instance_id]])
+{
+	device const float4 *Data = Stream + (First >> 11);
+	const uint Instance = First & 2047u;
+	const float4 Header = Data[0];
+	const uint N = uint(Header.x);
+	const uint Steps = uint(Header.y);
+	bool DiscardTransparentTrail = false;
+	const int Units = int(Header.z);
+	const uint2 Point = uint2(Vertex % (N + 1), Vertex / (N + 1));
+	const float2 Uv = float2(Point) / float(N);
+	float4 Projection;
+	float2 World;
+	float4 Color;
+	SMetalLayerOut Out;
+	if(Units > 0)
+	{
+		Projection = Data[1];
+		const float4 Pose = Data[2 + Instance];
+		float2 P = Uv - 0.5f;
+		if(Pose.w != 0)
+		{
+			const float2 Axis = float2(cos(Pose.w), sin(Pose.w));
+			P = float2(P.x * Axis.x - P.y * Axis.y, P.x * Axis.y + P.y * Axis.x);
+		}
+		World = P * Pose.z + Pose.xy;
+		const float4 Pair = Data[2 + uint(Units) + Instance / 2];
+		const uint2 Packed = uint2((Instance & 1) == 0 ? Pair.xy : Pair.zw);
+		Out.m_Slot = Packed.x >> 16;
+		Color = float4(uint4((Packed.x >> 8) & 255, Packed.x & 255, Packed.y >> 8, Packed.y & 255));
+	}
+	else
+	{
+		const uint Start = uint(abs(Header.w));
+		uint Selector;
+		if(Steps)
+		{
+			const uint Base = Start + 4 * (Instance / Steps);
+			const float T = float(Steps - Instance % Steps) / float(Steps + 1);
+			const float4 Pose = Data[Base];
+			const float4 Motion = Data[Base + 1];
+			const float4 Params = Data[Base + 3];
+			DiscardTransparentTrail = Params.z == 1.0f;
+			const float Angle = Motion.z - Motion.w * T;
+			const float2 Axis = float2(cos(Angle), sin(Angle));
+			const float2 X = Axis * Pose.z;
+			const float2 Y = float2(-Axis.y, Axis.x) * Pose.w;
+			const float2 Origin = Pose.xy - Motion.xy * T - (X + Y) * 0.5f;
+			World = Origin + X * Uv.x + Y * Uv.y;
+			Selector = uint(Params.w);
+			Color = Data[Base + 2];
+			Color.a *= (1.0f - T) * Params.y;
+			Color.a *= Params.x;
+		}
+		else
+		{
+			const bool InlineTint = Header.w < 0;
+			const uint Base = Start + (InlineTint ? 3 : 2) * Instance;
+			const float4 Axes = Data[Base];
+			const float4 Origin = Data[Base + 1];
+			World = Origin.xy + Axes.xy * Uv.x + Axes.zw * Uv.y;
+			Selector = uint(Origin.w);
+			const uint SampleIndex = Units == -1 ? Point.x : (Units == -2 ? Point.y : Vertex);
+			Color = Data[InlineTint ? Base + 2 : 1 + (Selector >> 6) + SampleIndex];
+			Color.a *= Origin.z;
+		}
+		Projection = Data[Start - 1 - ((Selector >> 3) & 7)];
+		Out.m_Slot = Selector & 7;
+		Color = floor(clamp(Color, 0.0f, 1.0f) * 255.0f + 0.5f);
+	}
+	const float2 Clip = World * Projection.xy + Projection.zw;
+	Out.m_Position = float4(Clip.x, -Clip.y, 0, 1);
+	Out.m_TexCoord = Uv;
+	Out.m_Color = Color / 255.0f;
+	// 同一拖影样本四角透明度一致。只在最终量化为零时整体移出裁剪范围。
+	if(DiscardTransparentTrail && Color.a == 0.0f)
+		Out.m_Position = float4(2.0f, 0.0f, 0.0f, 1.0f);
+	return Out;
+}
+
+fragment float4 qmclient_layers_fragment(SMetalLayerOut Input [[stage_in]], sampler Sampler [[sampler(0)]],
+	texture2d<float> Tex0 [[texture(0)]], texture2d<float> Tex1 [[texture(1)]], texture2d<float> Tex2 [[texture(2)]],
+	texture2d<float> Tex3 [[texture(3)]], texture2d<float> Tex4 [[texture(4)]], texture2d<float> Tex5 [[texture(5)]], texture2d<float> Tex6 [[texture(6)]])
+{
+	// 纹理切换前计算导数，透明图层按原来的先后顺序混合。
+	const float2 Uv = Input.m_TexCoord;
+	const float2 Dx = dfdx(Uv);
+	const float2 Dy = dfdy(Uv);
+	switch(Input.m_Slot)
+	{
+	case 1: return Tex1.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	case 2: return Tex2.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	case 3: return Tex3.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	case 4: return Tex4.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	case 5: return Tex5.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	case 6: return Tex6.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	default: return Tex0.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	}
+}
+
+vertex SMetalVertexOut qmclient_sprite_multiple_vertex_stream(SMetalVertex Vertex [[stage_in]],
+	constant SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]], device const float4 *Instances [[buffer(2)]], uint InstanceId [[instance_id]])
 {
 	SMetalVertexOut Out;
-	const float4 RenderInfo = Uniforms.m_aRenderInfo[InstanceId];
+	const bool Colored = Uniforms.m_Center.w != 0.0f;
+	const float4 RenderInfo = Instances[Colored ? 2 * InstanceId : InstanceId];
 	float2 Position = Vertex.m_Position;
 	const float Rotation = RenderInfo.w;
 	if(Rotation != 0.0)
@@ -1301,15 +1624,17 @@ vertex SMetalVertexOut qmclient_sprite_multiple_vertex(SMetalVertex Vertex [[sta
 	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
 	Out.m_TexCoord = Vertex.m_TexCoord;
 	Out.m_Color = float4(Vertex.m_Color);
+	if(Colored)
+		Out.m_Color *= Instances[2 * InstanceId + 1];
 	return Out;
 }
 
-fragment float4 qmclient_sprite_multiple_fragment(SMetalVertexOut Input [[stage_in]], device const SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]])
+fragment float4 qmclient_sprite_multiple_fragment(SMetalVertexOut Input [[stage_in]], constant SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]])
 {
 	return Input.m_Color * Uniforms.m_VertexColor;
 }
 
-fragment float4 qmclient_sprite_multiple_textured_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> Texture [[texture(0)]], sampler Sampler [[sampler(0)]], device const SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]])
+fragment float4 qmclient_sprite_multiple_textured_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> Texture [[texture(0)]], sampler Sampler [[sampler(0)]], constant SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]])
 {
 	return Texture.sample(Sampler, Input.m_TexCoord) * Input.m_Color * Uniforms.m_VertexColor;
 }

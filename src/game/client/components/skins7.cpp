@@ -25,12 +25,13 @@
 
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/qmclient/qm_skin_outline.h>
-#include <game/client/components/qmclient/skin7_descriptor_publication.h>
-#include <game/client/components/qmclient/skin7_info_job.h>
 #include <game/client/components/qmclient/skin7_save.h>
 #include <game/client/components/qmclient/skin_load_budget.h>
+#include <game/client/components/qmclient/skin_part_plan.h>
 #include <game/client/gameclient.h>
 #include <game/localization.h>
+
+#include <algorithm>
 
 const char *const CSkins7::ms_apSkinPartNamesLocalized[protocol7::NUM_SKINPARTS] = {Localizable("Body", "skins"), Localizable("Marking", "skins"), Localizable("Decoration", "skins"), Localizable("Hands", "skins"), Localizable("Feet", "skins"), Localizable("Eyes", "skins")};
 
@@ -40,35 +41,6 @@ int *CSkins7::ms_apUCCVariables[NUM_DUMMIES][protocol7::NUM_SKINPARTS] = {{nullp
 int unsigned *CSkins7::ms_apColorVariables[NUM_DUMMIES][protocol7::NUM_SKINPARTS] = {{nullptr}};
 
 #define SKINS_DIR "skins7"
-
-static ColorRGBA DetermineBloodColorFromInfo(const CImageInfo &Info)
-{
-	const size_t Step = Info.PixelSize();
-	const size_t Pitch = Info.m_Width * Step;
-	const size_t PartX = Info.m_Width / 2;
-	const size_t PartY = 0;
-	const size_t PartWidth = Info.m_Width / 2;
-	const size_t PartHeight = Info.m_Height / 2;
-
-	int64_t aColors[3] = {0};
-	for(size_t y = PartY; y < PartY + PartHeight; y++)
-	{
-		for(size_t x = PartX; x < PartX + PartWidth; x++)
-		{
-			const size_t Offset = y * Pitch + x * Step;
-			if(Info.m_pData[Offset + 3] > 128)
-			{
-				for(size_t c = 0; c < 3; c++)
-				{
-					aColors[c] += Info.m_pData[Offset + c];
-				}
-			}
-		}
-	}
-
-	const vec3 NormalizedColor = normalize(vec3(aColors[0], aColors[1], aColors[2]));
-	return ColorRGBA(NormalizedColor.x, NormalizedColor.y, NormalizedColor.z);
-}
 
 // TODO: uncomment
 // const float MIN_EYE_BODY_COLOR_DIST = 80.f; // between body and eyes (LAB color space)
@@ -88,6 +60,8 @@ static std::shared_ptr<CQmSkinOutline> CreateSkinPartOutline(const CImageInfo &I
 static std::shared_ptr<const QmChatAvatar::SSource> CreateChatAvatarPartSource(const CImageInfo &Image, int Part)
 {
 	using namespace QmChatAvatar;
+	if(Part == protocol7::SKINPART_HANDS)
+		return nullptr;
 	auto pSource = std::make_shared<SSource>();
 	const auto Copy = [&](ESprite Target, int Sprite) {
 		pSource->m_aSprites[Target] = CopySprite(Image, client_data7::g_pData->m_aSprites[Sprite]);
@@ -122,10 +96,9 @@ static std::shared_ptr<const QmChatAvatar::SSource> CreateChatAvatarPartSource(c
 
 static void PrepareSkinPartVisuals(CSkins7::CSkinPartLoadJob::SResult &Result)
 {
-	Result.m_BloodColor = DetermineBloodColorFromInfo(Result.m_OriginalImage);
 	Result.m_QmSkinOutline = CreateSkinPartOutline(Result.m_OriginalImage, Result.m_PartType);
 	Result.m_pChatAvatarOriginal = CreateChatAvatarPartSource(Result.m_OriginalImage, Result.m_PartType);
-	Result.m_pChatAvatarColorable = CreateChatAvatarPartSource(Result.m_GrayscaleImage, Result.m_PartType);
+	Result.m_pChatAvatarColorable = Result.m_SharedTexture ? Result.m_pChatAvatarOriginal : CreateChatAvatarPartSource(Result.m_GrayscaleImage, Result.m_PartType);
 }
 
 void CSkins7::CSkinPart::ApplyTo(CTeeRenderInfo::CSixup &SixupRenderInfo) const
@@ -156,56 +129,72 @@ bool CSkins7::IsSpecialSkin(const char *pName)
 	return str_startswith(pName, "x_") != nullptr;
 }
 
-std::shared_ptr<CSkins7::CSkinPartLoadJob> CSkins7::CreateSkinPartLoadJob(int PartType, const char *pName, int DirType)
+std::shared_ptr<CQmSkinPartScan> CSkins7::CreateScan()
 {
-	size_t PartNameSize, PartNameCount;
-	str_utf8_stats(pName, str_length(pName) - str_length(".png") + 1, IO_MAX_PATH_LENGTH, &PartNameSize, &PartNameCount);
-	if(PartNameSize >= protocol7::MAX_SKIN_ARRAY_SIZE || PartNameCount > protocol7::MAX_SKIN_LENGTH)
+	CQmSkinPartScan::TSelection Selection;
+	for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
 	{
-		log_error("skins7", "Failed to load skin part '%s/%s': name too long", CSkins7::ms_apSkinPartNames[PartType], pName);
-		return nullptr;
+		for(const auto &aPlayer : ms_apSkinVariables)
+			if(aPlayer[Part] && aPlayer[Part][0])
+				Selection[Part].emplace(aPlayer[Part]);
 	}
-
-	char aFilename[IO_MAX_PATH_LENGTH];
-	str_format(aFilename, sizeof(aFilename), SKINS_DIR "/%s/%s", CSkins7::ms_apSkinPartNames[PartType], pName);
-
-	char aPartName[24];
-	str_copy(aPartName, pName, std::min<int>(PartNameSize + 1, sizeof(aPartName)));
-
-	int Flags = 0;
-	if(IsSpecialSkin(pName))
+	for(const auto &Player : GameClient()->m_aClients)
 	{
-		Flags |= SKINFLAG_SPECIAL;
+		if(!Player.m_Active || !Player.m_pSkinInfo)
+			continue;
+		const auto &Descriptor = Player.m_pSkinInfo->SkinDescriptor();
+		if(Descriptor.m_Flags & CSkinDescriptor::FLAG_SEVEN)
+		{
+			for(const auto &Sixup : Descriptor.m_aSixup)
+				for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
+					if(Sixup.m_aaSkinPartNames[Part][0])
+						Selection[Part].emplace(Sixup.m_aaSkinPartNames[Part]);
+		}
 	}
-	if(DirType != IStorage::TYPE_SAVE)
-	{
-		Flags |= SKINFLAG_STANDARD;
-	}
-
-	return std::make_shared<CSkinPartLoadJob>(aFilename, aPartName, Storage(), DirType, PartType, Flags, PrepareSkinPartVisuals);
+	return std::make_shared<CQmSkinPartScan>(Storage(), std::move(Selection), Config()->m_Debug != 0);
 }
 
 void CSkins7::ProcessCompletedJobs()
 {
+	if(!m_Loading || m_RefreshRequest.IsPending() || !m_pSkinInfoJob || !m_pSkinInfoJob->Finished() || !m_Device->m_Retirement.IsEmpty())
+		return;
 	const auto Begin = time_get_nanoseconds();
-	if(!m_pSkinInfoJob || !m_pSkinInfoJob->Finished())
-		return;
-	if(m_RefreshRequest.RetryFailedScan(m_pSkinInfoJob, m_LoadCompletion, Begin))
-		return;
-	// 后台扫描的结果分帧入队；文件多时不能一次创建全部任务阻塞输入。
-	const auto &Parts = m_pSkinInfoJob->Parts();
-	int Scheduled = 0;
-	while(m_NextPart < Parts.size() && QmSkinCanFinalize(Scheduled, time_get_nanoseconds() - Begin, std::chrono::milliseconds(1)))
+	if(!m_pSkinInfoJob->Succeeded())
 	{
+		std::shared_ptr<CQmSkin7InfoJob> pFailed = std::move(m_pSkinInfoJob);
+		m_RefreshRequest.RetryFailedScan(pFailed, m_LoadCompletion, Begin);
+		return;
+	}
+	// 后台扫描的结果分帧入队；文件多时不能一次创建全部任务阻塞输入。
+	const auto &Parts = m_pSkinInfoJob->Requests();
+	auto &UploadLimiter = *GameClient()->GpuUploadLimiter();
+	// 每个部件需要两次上传。按约两帧的容量提前解码，避免目录越大时积压越多双份像素。
+	const size_t MaxPending = static_cast<size_t>(std::clamp(UploadLimiter.MaxUploadsPerFrame(), 8, 64));
+	int Scheduled = 0;
+	while(m_NextPart < Parts.size() && m_PendingSkinPartJobs.size() < MaxPending &&
+		QmSkinCanFinalize(Scheduled, time_get_nanoseconds() - Begin, std::chrono::milliseconds(1)))
+	{
+		const auto First = m_NextPart;
+		const auto Before = m_PendingSkinPartJobs.size();
 		if(!QmTryQueueNextSkin7Part(Parts, m_NextPart, m_PendingSkinPartJobs, *Engine(), [this](const auto &Part) {
-			   return CreateSkinPartLoadJob(Part.m_Part, Part.m_Name.c_str(), Part.m_StorageType);
-		   }))
+			   char aFilename[IO_MAX_PATH_LENGTH];
+			   str_format(aFilename, sizeof(aFilename), SKINS_DIR "/%s/%s", ms_apSkinPartNames[Part.m_Part], Part.m_aFile);
+			   const int Flags = (IsSpecialSkin(Part.m_aFile) ? SKINFLAG_SPECIAL : 0) | (Part.m_StorageType != IStorage::TYPE_SAVE ? SKINFLAG_STANDARD : 0);
+			   return std::make_shared<CSkinPartLoadJob>(aFilename, Part.m_aName, Storage(), Part.m_StorageType, Part.m_Part, Flags, PrepareSkinPartVisuals); }, MaxPending - Before, Begin + std::chrono::milliseconds(1)))
 			break;
+		// 已接收前缀和跟踪队列一一对应。只有当前角色及默认部件可以越过后台预取。
+		for(size_t i = First; i < m_NextPart; ++i)
+		{
+			const auto &pJob = m_PendingSkinPartJobs[Before + (i - First)];
+			if(!Parts[i].m_Visible)
+				m_pSkinInfoJob->TrackQueued(i, pJob);
+			else if(pJob->State() == IJob::STATE_QUEUED)
+				Engine()->PromoteJob(*pJob, IJob::EPriority::INTERACTIVE);
+		}
 		++Scheduled;
 	}
 	// GPU 句柄只能在主线程创建，读盘和解码已由描述任务完成。
 	// 1ms 是批处理软预算，单次驱动上传无法抢占，上传后不再开始超预算的下一项。
-	auto &UploadLimiter = *GameClient()->GpuUploadLimiter();
 	using ECompletion = CQmSkin7PartPublisher::ECompletion;
 	while(m_NextAccessory < 2 && time_get_nanoseconds() - Begin < std::chrono::milliseconds(1))
 	{
@@ -213,7 +202,7 @@ void CSkins7::ProcessCompletedJobs()
 		if(!m_pSkinInfoJob->PublishNextAccessory(m_NextAccessory, [&](const CImageInfo &Image, bool Hat) {
 			   const char *pName = Hat ? "skins7/xmas_hat.png" : "skins7/bot.png";
 			   const auto Completion = CQmSkin7PartPublisher::PublishWithRetry(UploadLimiter, m_FailedAccessoryUploadAttempts, [&] {
-				   return m_PartPublisher.TryPublishAccessory(Image, Hat ? m_XmasHatTexture : m_BotTexture, *Graphics(), UploadLimiter, pName);
+				   return m_Device->m_Publisher.TryPublishAccessory(Image, Hat ? m_XmasHatTexture : m_BotTexture, *Graphics(), UploadLimiter, pName);
 			   });
 			   if(Completion == ECompletion::SKIPPED)
 				   pSkippedAccessory = pName;
@@ -248,7 +237,7 @@ void CSkins7::ProcessCompletedJobs()
 		bool Skipped = false;
 		if(!pJob->PublishResult([&](const CSkinPartLoadJob::SResult &Result) {
 			   const auto Completion = CQmSkin7PartPublisher::PublishWithRetry(UploadLimiter, pJob->m_FailedUploadAttempts, [&] {
-				   return m_PartPublisher.TryPublish(Result, m_avSkinParts[Result.m_PartType], *Graphics(), UploadLimiter);
+				   return m_Device->m_Publisher.TryPublish(Result, m_avSkinParts[Result.m_PartType], *Graphics(), UploadLimiter);
 			   });
 			   if(Completion == ECompletion::DEFERRED)
 				   return false;
@@ -258,6 +247,9 @@ void CSkins7::ProcessCompletedJobs()
 			   return true;
 		   }))
 			break;
+
+		if(LoadedPart >= 0 && !Skipped)
+			m_pSkinInfoJob->Record(LoadedPart, aLoadedName, m_avSkinParts[LoadedPart].size() - 1);
 
 		// 诊断失败不能回滚已提交部件，也不能让同一任务再次上传。
 		if(LoadedPart >= 0 && (Skipped || Config()->m_Debug))
@@ -294,41 +286,28 @@ void CSkins7::ProcessCompletedJobs()
 
 bool CSkins7::RebuildSkins()
 {
-	// 部件向量全部稳定之后才能绑定指针，描述绑定也按时间预算分帧推进。
+	// 描述排序和颜色解读已完成。上传结束后部件地址稳定，主线程仅绑定成功发布的槽。
 	const auto Begin = time_get_nanoseconds();
-	const auto &Entries = m_pSkinInfoJob->Entries();
-	int Processed = 0;
-	while(m_NextSkin < Entries.size() && QmSkinCanFinalize(Processed, time_get_nanoseconds() - Begin, std::chrono::milliseconds(1)))
+	const size_t Count = m_pSkinInfoJob->DescriptorCount();
+	try
 	{
-		if(!QmTryFinalizeNextSkin7(*m_pSkinInfoJob, m_NextSkin, [this](const auto &Entry) {
-			   return LoadSkin(Entry.m_Name.c_str(), Entry.m_StorageType, *Entry.m_pInfo);
-		   }))
-			return false;
+		m_vSkins.reserve(Count);
+	}
+	catch(const std::bad_alloc &)
+	{
+		return false;
+	}
+	int Processed = 0;
+	while(m_NextSkin < Count && QmSkinCanFinalize(Processed, time_get_nanoseconds() - Begin, std::chrono::milliseconds(1)))
+	{
+		m_vSkins.push_back(m_pSkinInfoJob->Bind(m_NextSkin, m_avSkinParts, [this](int Part) { return FindDefaultSkinPart(Part); }));
+		++m_NextSkin;
 		++Processed;
 	}
-	if(m_NextSkin != Entries.size())
+	if(m_NextSkin != Count)
 		return false;
-	m_pSkinInfoJob.reset();
+	m_pSkinInfoJob->FinishBinding();
 	return true;
-}
-
-bool CSkins7::LoadSkin(const char *pName, int DirType, const json_value &Info)
-{
-	const bool Special = IsSpecialSkin(pName);
-	const int Flags = (Special ? SKINFLAG_SPECIAL : 0) | (DirType != IStorage::TYPE_SAVE ? SKINFLAG_STANDARD : 0);
-	const auto Lookup = [this](int Part, const char *pFilename, bool AllowSpecial) {
-		return pFilename ? FindSkinPart(Part, pFilename, AllowSpecial) : FindDefaultSkinPart(Part);
-	};
-	const auto Diagnose = [this, pName](qm_skin7_descriptor::SStatus Status) {
-		using EError = qm_skin7_descriptor::EError;
-		if(Status.m_Error == EError::PART_OBJECT)
-			log_error("skins7", "Failed to parse skin json file '" SKINS_DIR "/%s.json': attribute '%s' must specify an object", pName, ms_apSkinPartNames[Status.m_Part]);
-		else if(Status.m_Error == EError::FILENAME_STRING)
-			log_error("skins7", "Failed to parse skin json file '" SKINS_DIR "/%s.json': part '%s' attribute 'filename' must specify a string", pName, ms_apSkinPartNames[Status.m_Part]);
-		else if(Config()->m_Debug)
-			log_trace("skins7", "Loaded skin '%s'", pName);
-	};
-	return qm_skin7_descriptor::Publish(m_vSkins, pName, Flags, Special, Info, ms_apSkinPartNames, ms_apColorComponents, Lookup, Diagnose);
 }
 
 void CSkins7::OnInit()
@@ -375,6 +354,7 @@ void CSkins7::OnInit()
 	ms_apColorVariables[Dummy][protocol7::SKINPART_FEET] = &Config()->m_ClDummy7ColorFeet;
 	ms_apColorVariables[Dummy][protocol7::SKINPART_EYES] = &Config()->m_ClDummy7ColorEyes;
 
+	m_GraphicsVersion = Graphics()->GraphicsResourcesResetVersion();
 	InitPlaceholderSkinParts();
 	// 启动只准备安全占位，不能在普通服务器列表中扫描/加载 0.7 皮肤。
 	m_ResourceLifecycle.Reset();
@@ -387,31 +367,59 @@ void CSkins7::OnReset()
 
 void CSkins7::OnShutdown()
 {
+	CheckGraphicsGeneration();
 	CancelPendingLoads();
 	m_ResourceLifecycle.Reset();
 }
 
 void CSkins7::CancelPendingLoads()
 {
-	if(m_StartingRefresh)
-		m_StartingRefresh->m_pJob->Abort();
-	m_StartingRefresh.reset();
-	m_RefreshRetirement.Drain(*Graphics(), 32);
+	if(m_Loading)
+	{
+		// 退出连接后不保留只完成一半的部件。旧代回收未结束时，新代还没有上传任何部件。
+		m_vSkins.clear();
+		if(m_Device->m_Retirement.IsEmpty())
+		{
+			std::array<std::vector<CSkinPart>, protocol7::NUM_SKINPARTS> Empty;
+			m_Device->m_Retirement.Adopt(m_avSkinParts, Empty);
+		}
+		m_LastRefreshTime = time_get_nanoseconds();
+	}
+	m_Device->m_Retirement.Drain(*Graphics(), 32);
 	m_RefreshRequest.Cancel();
-	m_PartPublisher.TryRelease(*Graphics());
+	m_Device->m_Publisher.TryRelease(*Graphics());
 	for(auto &pJob : m_PendingSkinPartJobs)
 		pJob->Abort();
 	m_PendingSkinPartJobs.clear();
-	if(m_pSkinInfoJob)
+	if(m_pSkinInfoJob && !m_pSkinInfoJob->Finished())
 		m_pSkinInfoJob->Abort();
 	m_pSkinInfoJob.reset();
 	m_Loading = false;
 	m_LoadCompletion.Cancel();
 }
 
+void CSkins7::CheckGraphicsGeneration()
+{
+	if(m_GraphicsVersion != Graphics()->GraphicsResourcesResetVersion())
+	{
+		// 旧设备已消失。先丢弃尚未发布和等待卸载的句柄，不能在新设备上按旧编号清理。
+		m_GraphicsVersion = Graphics()->GraphicsResourcesResetVersion();
+		m_Device.emplace();
+		m_vSkins.clear();
+		for(auto &Parts : m_avSkinParts)
+			Parts.clear();
+		CancelPendingLoads();
+		m_XmasHatTexture.Invalidate();
+		m_BotTexture.Invalidate();
+		m_ResourceLifecycle.Reset();
+		m_LastRefreshTime = time_get_nanoseconds();
+	}
+}
+
 void CSkins7::OnUpdate()
 {
-	m_PartPublisher.TryRelease(*Graphics());
+	CheckGraphicsGeneration();
+	m_Device->m_Publisher.TryRelease(*Graphics());
 	if(!QmNeedsSkin7Resources(Client()->State(), Client()->IsSixup()))
 	{
 		m_RefreshRequest.Cancel();
@@ -437,7 +445,8 @@ void CSkins7::OnUpdate()
 	if(QmNeedsSkin7Resources(Client()->State(), Client()->IsSixup()))
 	{
 		ProcessCompletedJobs();
-		m_LoadCompletion.Dispatch(m_Loading);
+		if(!m_RefreshRequest.IsPending())
+			m_LoadCompletion.Dispatch(m_Loading);
 	}
 }
 
@@ -457,12 +466,12 @@ void CSkins7::InitPlaceholderSkinParts()
 
 void CSkins7::Refresh(TSkinLoadedCallback &&SkinLoadedCallback)
 {
+	CheckGraphicsGeneration();
 	// 先登记可重试请求，已有缓存/任务在新请求被接收前保持可用。
 	if(!m_ResourceLifecycle.RequestRefresh(Client()->State(), Client()->IsSixup()))
 		return;
-	if(m_StartingRefresh)
-		m_StartingRefresh->m_pJob->Abort();
-	m_StartingRefresh.reset();
+	if(!m_Device->m_Retirement.IsEmpty() && m_pSkinInfoJob && !m_pSkinInfoJob->Finished())
+		m_pSkinInfoJob->Abort();
 	m_RefreshRequest.Request(std::move(SkinLoadedCallback));
 	TryStartRefresh();
 }
@@ -471,51 +480,46 @@ void CSkins7::TryStartRefresh()
 {
 	const auto Begin = time_get_nanoseconds();
 	const auto DrainRetired = [&] {
-		return m_RefreshRetirement.Drain(*Graphics(), 32, [&] {
+		return m_Device->m_Retirement.Drain(*Graphics(), 32, [&] {
 			return time_get_nanoseconds() - Begin < std::chrono::milliseconds(1);
 		});
 	};
 	// 离线也只继续释放既有资源，不创建新任务或上传新图。
-	if(!DrainRetired() || !QmNeedsSkin7Resources(Client()->State(), Client()->IsSixup()))
+	if(!DrainRetired() || !m_RefreshRequest.IsPending() || !QmNeedsSkin7Resources(Client()->State(), Client()->IsSixup()))
 		return;
-	if(!m_StartingRefresh)
+	std::shared_ptr<CQmSkinPartScan> pScan;
+	auto Plan = m_RefreshRequest.TryStart(*Engine(), SKINFLAG_STANDARD, [&] {
+		pScan = CreateScan();
+		return pScan;
+	});
+	if(!Plan)
+		return;
+	m_ResourceLifecycle.BeginRefresh(Client()->State(), Client()->IsSixup());
+	m_Device->m_Publisher.TryRelease(*Graphics());
+	m_vSkins.clear();
+	m_NextPart = 0;
+	m_NextSkin = 0;
+	m_NextAccessory = 0;
+	m_FailedAccessoryUploadAttempts = 0;
+	if(m_pSkinInfoJob && !m_pSkinInfoJob->Finished())
+		m_pSkinInfoJob->Abort();
+	for(auto &pJob : m_PendingSkinPartJobs)
+		pJob->Abort();
+	m_PendingSkinPartJobs.clear();
+	m_Device->m_Retirement.Adopt(m_avSkinParts, Plan->m_aParts);
+	m_pSkinInfoJob = std::move(pScan);
+	m_LoadCompletion.Set(std::move(Plan->m_Callback));
+	m_Loading = true;
+	try
 	{
-		auto Plan = m_RefreshRequest.TryStart(*Engine(), Storage(), SKINFLAG_STANDARD);
-		if(!Plan)
-			return;
-		m_StartingRefresh.emplace(std::move(*Plan));
-		m_ResourceLifecycle.BeginRefresh(Client()->State(), Client()->IsSixup());
-		m_PartPublisher.TryRelease(*Graphics());
-		m_vSkins.clear();
-		m_NextPart = 0;
-		m_NextSkin = 0;
-		m_NextAccessory = 0;
-		m_FailedAccessoryUploadAttempts = 0;
-		if(m_pSkinInfoJob)
-			m_pSkinInfoJob->Abort();
-		m_pSkinInfoJob.reset();
-		for(auto &pJob : m_PendingSkinPartJobs)
-			pJob->Abort();
-		m_PendingSkinPartJobs.clear();
-		m_RefreshRetirement.Adopt(m_avSkinParts, m_StartingRefresh->m_aParts);
-		m_LoadCompletion.Cancel();
-		m_Loading = true;
-		try
-		{
-			if(QmPerfEnabled())
-				QmPerfLogPayloadForce("perf/skins7", "event=resource_load_begin", Client());
-		}
-		catch(...)
-		{
-		}
-		if(!DrainRetired())
-			return;
+		if(QmPerfEnabled())
+			QmPerfLogPayloadForce("perf/skins7", "event=resource_load_begin", Client());
 	}
-	// 旧资源全部释放后才移交新扫描结果，计划和完成回调可跨帧保留。
-	m_pSkinInfoJob = std::move(m_StartingRefresh->m_pJob);
-	m_LoadCompletion.Set(std::move(m_StartingRefresh->m_Callback));
-	m_StartingRefresh.reset();
-	ProcessCompletedJobs();
+	catch(...)
+	{
+	}
+	// 扫描与旧部件回收可以重叠，回收结束前 ProcessCompletedJobs 不提交任何新纹理。
+	DrainRetired();
 }
 
 bool CSkins7::RemoveSkin(const char *pName)
@@ -551,16 +555,36 @@ const CSkins7::CSkin *CSkins7::FindSkin(const char *pName, bool AllowSpecialSkin
 {
 	if(pName == nullptr)
 		return nullptr;
-	for(const CSkin &Skin : m_vSkins)
+	const auto First = std::lower_bound(m_vSkins.begin(), m_vSkins.end(), pName, [](const CSkin &Skin, const char *pKey) {
+		return str_comp_nocase(Skin.m_aName, pKey) < 0;
+	});
+	for(auto It = First; It != m_vSkins.end() && str_comp_nocase(It->m_aName, pName) == 0; ++It)
 	{
-		if((AllowSpecialSkin || (Skin.m_Flags & SKINFLAG_SPECIAL) == 0) && str_comp(Skin.m_aName, pName) == 0)
-			return &Skin;
+		if((AllowSpecialSkin || (It->m_Flags & SKINFLAG_SPECIAL) == 0) && str_comp(It->m_aName, pName) == 0)
+			return &*It;
 	}
 	return nullptr;
 }
 
 const CSkins7::CSkinPart *CSkins7::FindSkinPartOrNullptr(int Part, const char *pName, bool AllowSpecialPart) const
 {
+	if(!pName || Part < 0 || Part >= protocol7::NUM_SKINPARTS)
+		return nullptr;
+	if(m_pSkinInfoJob && m_pSkinInfoJob->Succeeded())
+	{
+		const size_t Index = m_pSkinInfoJob->Published(Part, pName);
+		if(Index < m_avSkinParts[Part].size())
+		{
+			const auto &Found = m_avSkinParts[Part][Index];
+			return (AllowSpecialPart || !(Found.m_Flags & SKINFLAG_SPECIAL)) ? &Found : nullptr;
+		}
+		if(m_Loading && (AllowSpecialPart || !IsSpecialSkin(pName)))
+		{
+			if(auto pJob = m_pSkinInfoJob->Prioritize(Part, pName, m_NextPart))
+				Engine()->PromoteJob(*pJob, IJob::EPriority::INTERACTIVE);
+		}
+		return nullptr;
+	}
 	auto FoundPart = std::find_if(m_avSkinParts[Part].begin(), m_avSkinParts[Part].end(), [pName](const CSkinPart &SkinPart) {
 		return str_comp(SkinPart.m_aName, pName) == 0;
 	});

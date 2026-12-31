@@ -2,7 +2,11 @@
 // 只有「圆角容器放图」变体才绑定图片；普通圆角控件保持无纹理管线。
 uniform sampler2D gTextureSampler;
 #endif
-uniform vec4 gRoundedRectSdfData[18];
+#ifndef TW_ROUNDED_BATCH
+#define TW_ROUNDED_BATCH 1
+#endif
+uniform vec4 gRoundedBatch[18 * TW_ROUNDED_BATCH];
+flat in int vBase;
 
 noperspective in vec2 texCoord;
 
@@ -432,45 +436,44 @@ float GradientAmount(vec2 UV, vec4 Params0, vec4 Params1)
 
 vec4 GradientColor(vec2 UV, vec4 SolidColor)
 {
-	vec4 Params0 = gRoundedRectSdfData[12];
-	vec4 Params1 = gRoundedRectSdfData[13];
-	vec4 Params2 = gRoundedRectSdfData[14];
+	vec4 Params0 = gRoundedBatch[vBase + 12];
+	vec4 Params1 = gRoundedBatch[vBase + 13];
+	vec4 Params2 = gRoundedBatch[vBase + 14];
 	if(Params2.x < 0.5)
 		return SolidColor;
 	int Count = clamp(int(Params1.w + 0.5), 1, 7);
 	if(Count <= 1)
-		return gRoundedRectSdfData[5];
+		return gRoundedBatch[vBase + 5];
 	float Amount = GradientAmount(UV, Params0, Params1);
 	float Scaled = Amount * float(Count - 1);
 	int Index = min(int(floor(Scaled)), Count - 2);
 	float T = Scaled - float(Index);
-	vec4 From = gRoundedRectSdfData[5 + Index];
-	vec4 To = gRoundedRectSdfData[5 + Index + 1];
+	vec4 From = gRoundedBatch[vBase + 5 + Index];
+	vec4 To = gRoundedBatch[vBase + 5 + Index + 1];
 	return mix(From, To, T);
 }
 
 void main()
 {
-	vec4 Rect = gRoundedRectSdfData[0];
-	vec4 BorderColor = gRoundedRectSdfData[2];
-	vec4 CornerRadii = gRoundedRectSdfData[3];
-	vec4 Params = gRoundedRectSdfData[4];
-	float CornerSmoothing = clamp(gRoundedRectSdfData[14].w, 0.0, 1.0);
+	vec4 Rect = gRoundedBatch[vBase + 0];
+	vec4 BorderColor = gRoundedBatch[vBase + 2];
+	vec4 CornerRadii = gRoundedBatch[vBase + 3];
+	vec4 Params = gRoundedBatch[vBase + 4];
+	float CornerSmoothing = clamp(gRoundedBatch[vBase + 14].w, 0.0, 1.0);
 	// 圆角曲线档位：0 = 原圆弧，1 = 超椭圆，2 = 五次贝塞尔，3 = 圆锥贝塞尔。
 	// 档位在 [17].x、胶囊接缝软化在 [17].y；Params.w 仍然是「边框取渐变」开关。
-	float CornerCurveType = gRoundedRectSdfData[17].x;
+	float CornerCurveType = gRoundedBatch[vBase + 17].x;
 	// 1.0 以上表示苹果胶囊，小数部分是它自己的强度（不与上方圆角曲线共用）。
-	float CornerSeam = clamp(gRoundedRectSdfData[17].y, 0.0, 2.0);
+	float CornerSeam = clamp(gRoundedBatch[vBase + 17].y, 0.0, 2.0);
 	// 形状外扩：四角形状按基础矩形算完再整体外扩，叠层之间因此保持等距。
-	float ShapeExpand = clamp(gRoundedRectSdfData[16].w, 0.0, 64.0);
+	float ShapeExpand = clamp(gRoundedBatch[vBase + 16].w, 0.0, 64.0);
 	vec2 HalfSize = Rect.zw * 0.5;
 	vec2 Point = (texCoord - vec2(0.5)) * (Rect.zw + vec2(Params.z * 2.0));
 	float BorderWidth = clamp(Params.x, 0.0, min(HalfSize.x, HalfSize.y));
 	// 渐变坐标必须和几何回退一致：都以边框内缩后的矩形为 0..1 范围。
 	vec2 InnerHalfSize = HalfSize - vec2(BorderWidth);
-	vec2 GradientExtent = max(InnerHalfSize, vec2(0.0));
-	vec2 GradientUV = clamp((Point + GradientExtent) / max(GradientExtent * 2.0, vec2(0.0001)), vec2(0.0), vec2(1.0));
-	vec4 FillColor = GradientColor(GradientUV, gRoundedRectSdfData[1]);
+	// 仅描边时，填充色和图片都不参与最终颜色。无边框时仍保留整块填充。
+	bool BorderOnly = BorderWidth > 0.0 && gRoundedBatch[vBase + 14].y > 0.5;
 	vec2 BaseHalfSize = max(HalfSize - vec2(ShapeExpand), vec2(0.5));
 	float Radius = clamp(CornerRadius(Point, CornerRadii), 0.0, min(BaseHalfSize.x, BaseHalfSize.y));
 	// 直边和内部由 RoundedRectSdf 简化计算。所有相邻片元都要带着距离值进入 Coverage，
@@ -481,61 +484,73 @@ void main()
 	// 会让环带宽度不均、和外层错位，所以直接从同一份距离场加偏移。
 	float InnerDistance = OuterDistance + BorderWidth;
 	float InnerCoverage = BorderWidth > 0.0 && min(InnerHalfSize.x, InnerHalfSize.y) > 0.0 ? Coverage(InnerDistance, Params.y) : 0.0;
-	// 填充覆盖率：有边框时以环带内缘为界，无边框时整块形状都是填充。
-	float FillCoverage = BorderWidth > 0.0 ? InnerCoverage : OuterCoverage;
+	// 先完成所有屏幕导数。覆盖为零的区域随后无需采样图片、计算渐变或读写混合目标。
+	float FillCoverage = BorderOnly ? 0.0 : (BorderWidth > 0.0 ? InnerCoverage : OuterCoverage);
+	float BorderCoverage = max(OuterCoverage - InnerCoverage, 0.0);
+	if(BorderWidth <= 0.0)
+		BorderCoverage = 0.0;
 #ifdef TW_ROUNDED_SDF_TEXTURED
-	// 圆角容器放图：纹理取代纯色填充，并共用同一个圆角覆盖度，四角因此被真实
-	// 切掉。放大/平移后图片铺满矩形也不再露出方角，因为方角本身已经不画了。
-	// UV 是「逻辑点 → 图片 UV」的仿射，缩放与平移由调用方折算进 Params[15]/[16]；
-	// Params[16].y 是整张照片的透明度（卡片淡出时照片和边框一起消失）。
-	vec4 TexParams0 = gRoundedRectSdfData[15];
-	vec4 TexParams1 = gRoundedRectSdfData[16];
-	if(TexParams0.x > 0.5)
-	{
-		// 图片矩形之外保持透明：图片没铺满容器时，边缘和普通 quad 一样是硬边。
-		vec2 TexUV = Point * TexParams0.yz + vec2(TexParams0.w, TexParams1.x);
-		vec4 TexColor = vec4(0.0);
-		if(all(greaterThanEqual(TexUV, vec2(0.0))) && all(lessThanEqual(TexUV, vec2(1.0))))
-			TexColor = texture(gTextureSampler, TexUV);
-		if(TexParams0.x > 1.5)
-		{
-			// 距离场只存轮廓，颜色由调用方提供；按屏幕像素恢复覆盖率，缩放不重建纹理。
-			vec2 UVWidth = max(fwidth(TexUV), vec2(0.000001));
-			float ScreenRange = max(0.5 * dot(vec2(TexParams1.z), vec2(1.0) / UVWidth), 1.0);
-			float IconCoverage = clamp((TexColor.r - 0.5) * ScreenRange + 0.5, 0.0, 1.0);
-			TexColor = vec4(FillColor.rgb, FillColor.a * IconCoverage);
-		}
-		TexColor.a *= clamp(TexParams1.y, 0.0, 1.0);
-		FillColor = TexColor;
+	vec4 TexParams0 = gRoundedBatch[vBase + 15];
+	vec4 TexParams1 = gRoundedBatch[vBase + 16];
+	vec2 TexUV = Point * TexParams0.yz + vec2(TexParams0.w, TexParams1.x);
+	vec2 TexDx = dFdx(TexUV);
+	vec2 TexDy = dFdy(TexUV);
+	vec2 UVWidth = max(fwidth(TexUV), vec2(0.000001));
+	bool UseTexture = !BorderOnly && TexParams0.x > 0.5;
+	if(UseTexture)
 		FillCoverage = OuterCoverage;
-	}
 #endif
+	if(FillCoverage == 0.0 && BorderCoverage == 0.0)
+		discard;
+
+	vec4 FillColor = vec4(0.0);
+	if(FillCoverage != 0.0)
+	{
+#ifdef TW_ROUNDED_SDF_TEXTURED
+		// 图片替代整个填充色。单通道距离场保留原有的颜色和角度渐变。
+		if(!UseTexture || TexParams0.x > 1.5)
+#endif
+		{
+			vec2 GradientExtent = max(InnerHalfSize, vec2(0.0));
+			vec2 GradientUV = clamp((Point + GradientExtent) / max(GradientExtent * 2.0, vec2(0.0001)), vec2(0.0), vec2(1.0));
+			FillColor = GradientColor(GradientUV, gRoundedBatch[vBase + 1]);
+		}
+#ifdef TW_ROUNDED_SDF_TEXTURED
+		if(UseTexture)
+		{
+			vec4 TexColor = vec4(0.0);
+			if(all(greaterThanEqual(TexUV, vec2(0.0))) && all(lessThanEqual(TexUV, vec2(1.0))))
+				TexColor = textureGrad(gTextureSampler, TexUV, TexDx, TexDy);
+			if(TexParams0.x > 1.5)
+			{
+				float ScreenRange = max(0.5 * dot(vec2(TexParams1.z), vec2(1.0) / UVWidth), 1.0);
+				float IconCoverage = clamp((TexColor.r - 0.5) * ScreenRange + 0.5, 0.0, 1.0);
+				TexColor = vec4(FillColor.rgb, FillColor.a * IconCoverage);
+			}
+			TexColor.a *= clamp(TexParams1.y, 0.0, 1.0);
+			FillColor = TexColor;
+		}
+#endif
+	}
 	if(BorderWidth <= 0.0)
 	{
 		FragClr = vec4(FillColor.rgb, FillColor.a * FillCoverage);
 		return;
 	}
-	float BorderCoverage = max(OuterCoverage - InnerCoverage, 0.0);
 	// GradientParams2.z > 0 时按带宽做指数羽化：边框从内缘到外缘逐渐透明，
 	// 才有多层辉光叠加的"晕"感。等于 0 时保持原有的实心边框。
-	float BorderFalloff = gRoundedRectSdfData[14].z;
-	if(BorderFalloff > 0.0 && BorderWidth > 0.0)
+	float BorderFalloff = gRoundedBatch[vBase + 14].z;
+	if(BorderCoverage != 0.0 && BorderFalloff > 0.0)
 	{
 		// 环带内缘 InnerDistance 约 0，向外缘增至 +BorderWidth；
 		// BandT 因此从内缘 0 到外缘 1，按幂次衰减成向外淡出的光晕。
 		float BandT = clamp(InnerDistance / max(BorderWidth, 0.0001), 0.0, 1.0);
 		BorderCoverage *= pow(max(1.0 - BandT, 0.0), BorderFalloff);
 	}
-	// GradientParams2.y 是"只描边"开关：渐变只服务于边框，填充整体丢弃。
-	// 彩虹光环这类描边效果必须走这条路，否则渐变会把整张卡片染成彩色。
-	bool BorderOnly = gRoundedRectSdfData[14].y > 0.5;
-	if(BorderOnly)
-		InnerCoverage = 0.0;
-	float FillAlphaMask = BorderOnly ? 0.0 : 1.0;
 	// Params.w 作为"边框取渐变"开关（默认 0 保持既有单色边框行为）：
 	// 描边类效果（彩虹光环）需要边框本身沿角度取色，而单色 BorderColor 做不到。
 	vec4 BorderTint = BorderColor;
-	if(Params.w > 0.5)
+	if(BorderCoverage != 0.0 && Params.w > 0.5)
 	{
 		// 渐变只提供色相，描边强弱仍由调用方给的 BorderColor.a 决定；
 		// 直接沿用渐变的 alpha 会让三层光晕强度全变成 1。
@@ -547,7 +562,7 @@ void main()
 		BorderTint = GradientBorder;
 	}
 	float BorderAlpha = BorderTint.a * BorderCoverage;
-	float FillAlpha = FillColor.a * FillCoverage * FillAlphaMask;
+	float FillAlpha = FillColor.a * FillCoverage;
 	float OutputAlpha = FillAlpha + BorderAlpha;
 	vec3 Premultiplied = FillColor.rgb * FillAlpha + BorderTint.rgb * BorderAlpha;
 	FragClr = OutputAlpha > 0.0 ? vec4(Premultiplied / OutputAlpha, OutputAlpha) : vec4(0.0);

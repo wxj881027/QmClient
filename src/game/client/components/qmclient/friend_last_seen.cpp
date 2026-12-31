@@ -18,23 +18,29 @@ CQmFriendLastSeen::CQmFriendLastSeen() :
 void CQmFriendLastSeen::OnInit()
 {
 	(void)m_Service.Load(*Storage(), time_timestamp());
+	RequestUpdate();
 }
 
 const SQmFriendLastSeenEntry *CQmFriendLastSeen::Get(const char *pName)
 {
-	return g_Config.m_QmFriendLastSeen ? m_Service.Get(pName, time_timestamp()) : nullptr;
+	return g_Config.m_QmFriendLastSeen ? GetProfile(pName) : nullptr;
 }
 
 const SQmFriendLastSeenEntry *CQmFriendLastSeen::GetProfile(const char *pName)
 {
-	return m_Service.Get(pName, time_timestamp());
+	const auto *pEntry = m_Service.Get(pName, time_timestamp());
+	if(m_Service.NeedsUpdate(static_cast<bool>(UpdateSignal())))
+		RequestUpdate();
+	return pEntry;
 }
 
 void CQmFriendLastSeen::OnUpdate()
 {
 	// 队列只由 Get/GetProfile 决定；始终处理缓存，才能让关闭“显示最近在线”后
 	// 仍为可见离线好友和搜索结果补齐皮肤。
-	m_Service.Update(*GameClient()->Friends(), *Engine(), *Http(), true, time_timestamp());
+	const IFriends &Friends = *GameClient()->Friends();
+	m_Service.Update(Friends, *Engine(), *Http(), true, time_timestamp(), UpdateSignal());
+	SetUpdateActive(!m_Service.HasRevision(Friends) || m_Service.NeedsUpdate(static_cast<bool>(UpdateSignal())));
 }
 
 void CQmFriendLastSeen::OnShutdown()

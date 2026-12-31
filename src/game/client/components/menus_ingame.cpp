@@ -1190,7 +1190,8 @@ void CMenus::DrainSnapshotTextContainers()
 		return;
 	int SnapshotCacheMiss = 0;
 	int TextContainerNew = 0;
-	while(m_IngameTextFrameBudget.m_TextContainerTokens > 0 && !m_SnapshotTextPending.empty())
+	auto &TextWork = GameClient()->FrameScheduler()->Text(true);
+	while(TextWork.CanBuild() && !m_SnapshotTextPending.empty())
 	{
 		const SMenuSnapshotTextKey Key = m_SnapshotTextPending.front();
 		m_SnapshotTextPending.erase(m_SnapshotTextPending.begin());
@@ -1198,7 +1199,7 @@ void CMenus::DrainSnapshotTextContainers()
 		if(It == m_SnapshotTextCache.end())
 			continue;
 		++SnapshotCacheMiss;
-		--m_IngameTextFrameBudget.m_TextContainerTokens;
+		TextWork.TakeContainer();
 		SMenuSnapshotTextEntry &Entry = It->second;
 		if(!Entry.m_Element.IsRegistered() && !Entry.m_Element.TryInit(Ui(), 1))
 			continue;
@@ -1256,9 +1257,9 @@ void CMenus::PrepareIngameServerInfoTextRuntime(const CUIRect *pMainView)
 	TextBudgetInput.m_BackgroundBacklog = std::max(1, (int)m_SnapshotTextPending.size() + 1);
 	TextBudgetInput.m_VisibleWaiting = 1;
 	PrepareSettingsAdaptiveBudgetInput(TextBudgetInput);
-	m_IngameTextFrameBudget = GameClient()->FrameScheduler()->ComputeBudget(EFrameSchedulerConsumer::IngameServerInfo, TextBudgetInput);
-	LogSettingsAdaptiveBudget("ingame_server_info_snapshot_text", TextBudgetInput, m_IngameTextFrameBudget);
-	m_IngameTextFrameBudget.m_TextContainerTokens = std::max(1, m_IngameTextFrameBudget.m_TextContainerTokens);
+	const auto TextBudget = GameClient()->FrameScheduler()->ComputeBudget(EFrameSchedulerConsumer::IngameServerInfo, TextBudgetInput);
+	LogSettingsAdaptiveBudget("ingame_server_info_snapshot_text", TextBudgetInput, TextBudget);
+	GameClient()->FrameScheduler()->Text(true).Apply(TextBudget, true);
 
 	const CServerInfo &CurrentServerInfo = Client()->ServerInfo();
 
@@ -1648,15 +1649,15 @@ void CMenus::DrainIngameMotdParagraphCache(CUIRect Motd, float FontSize, bool Vi
 			m_IngameMotdParagraphCache.m_PendingFrame = Frame;
 			BudgetBlocked = true;
 		}
-		const int ParagraphLayoutTokens = m_IngameTextFrameBudget.m_ParagraphLayoutTokens;
+		auto &TextWork = GameClient()->FrameScheduler()->Text(true);
+		const int ParagraphLayoutTokens = TextWork.Paragraphs();
 		if(!QmMotdLayout::CanAdvanceParagraph(Visible, Frame <= m_IngameMotdParagraphCache.m_PendingFrame, ParagraphLayoutTokens))
 		{
 			BudgetBlocked = true;
 		}
 		else
 		{
-			if(m_IngameTextFrameBudget.m_ParagraphLayoutTokens > 0)
-				--m_IngameTextFrameBudget.m_ParagraphLayoutTokens;
+			TextWork.TakeParagraph();
 			const auto LayoutStart = time_get_nanoseconds();
 			// 逐行排版：文本/宽度/字号没变时不重算；重算后的进度按 token 分摊到多帧。
 			EnsureIngameMotdLayout(TextRender(), m_IngameMotdParagraphCache.m_BuildTextContainerIndex, pMotd, TextHash, UpdateTime, m_IngameMotdParagraphCache.m_PendingFrame, Motd.w, FontSize);
@@ -1769,9 +1770,9 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 	TextBudgetInput.m_BackgroundBacklog = std::max(1, (int)m_SnapshotTextPending.size() + (m_IngameMotdParagraphCache.m_Pending ? 1 : 0));
 	TextBudgetInput.m_VisibleWaiting = m_IngameMotdParagraphCache.m_Pending ? 2 : 1;
 	PrepareSettingsAdaptiveBudgetInput(TextBudgetInput);
-	m_IngameTextFrameBudget = GameClient()->FrameScheduler()->ComputeBudget(EFrameSchedulerConsumer::IngameServerInfo, TextBudgetInput);
-	LogSettingsAdaptiveBudget("ingame_server_info_snapshot_text", TextBudgetInput, m_IngameTextFrameBudget);
-	m_IngameTextFrameBudget.m_TextContainerTokens = std::max(1, m_IngameTextFrameBudget.m_TextContainerTokens);
+	const auto TextBudget = GameClient()->FrameScheduler()->ComputeBudget(EFrameSchedulerConsumer::IngameServerInfo, TextBudgetInput);
+	LogSettingsAdaptiveBudget("ingame_server_info_snapshot_text", TextBudgetInput, TextBudget);
+	GameClient()->FrameScheduler()->Text(true).Apply(TextBudget, true);
 
 	AddMenuHitRegion(MainView);
 	MainView.Draw(ms_ColorTabbarActive, MenuShellCorners(), 10.0f);

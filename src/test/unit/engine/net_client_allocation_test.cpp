@@ -6,6 +6,7 @@
 #include <test/support/prediction_allocation_failure.h>
 
 #include <chrono>
+#include <iterator>
 #include <memory>
 
 namespace
@@ -79,6 +80,45 @@ TEST_F(NetClientAllocation, StunAllocationFailurePreservesPreviouslyOpenedSocket
 	EXPECT_EQ(m_Client.m_Socket, PreviousSocket);
 }
 
+#if defined(CONF_FAMILY_WINDOWS)
+TEST_F(NetClientAllocation, ReceiveQueueAllocationFailurePreservesNativeDataAndAllowsPrimingRetry)
+{
+	ASSERT_TRUE(m_Client.Open(m_BindAddr));
+	NETADDR Target = m_BindAddr;
+	std::unique_ptr<NETSOCKET_INTERNAL, decltype(&net_udp_close)> pReceiver(nullptr, net_udp_close);
+	for(int Attempt = 0; Attempt < 25 && !pReceiver; ++Attempt)
+	{
+		Target.port = secure_rand_below(65535 - 1024) + 1024;
+		pReceiver.reset(net_udp_create(Target));
+	}
+	ASSERT_NE(pReceiver, nullptr);
+	ASSERT_EQ(net_udp_send(m_Client.m_Socket, &Target, "native", 6), 6);
+	bool Primed;
+	bool Triggered;
+	{
+		CPredictionAllocationFailure Failure;
+		Primed = net_udp_prime_receive(pReceiver.get());
+		Triggered = Failure.Triggered();
+	}
+	ASSERT_TRUE(Triggered);
+	EXPECT_FALSE(Primed);
+	const NETSOCKET aSockets[] = {m_Client.m_Socket, pReceiver.get()};
+	ASSERT_FALSE(net_udp_queues_empty(aSockets, std::size(aSockets), std::chrono::seconds(1)));
+	NETADDR From{};
+	unsigned char *pData = nullptr;
+	ASSERT_EQ(net_udp_recv(pReceiver.get(), &From, &pData), 6);
+	ASSERT_NE(pData, nullptr);
+	EXPECT_EQ(mem_comp(pData, "native", 6), 0);
+	ASSERT_EQ(net_udp_send(m_Client.m_Socket, &Target, "posted", 6), 6);
+	ASSERT_TRUE(net_udp_prime_receive(pReceiver.get()));
+	ASSERT_FALSE(net_udp_queues_empty(aSockets, std::size(aSockets), std::chrono::seconds(1)));
+	EXPECT_EQ(mem_comp(pData, "native", 6), 0);
+	ASSERT_EQ(net_udp_recv(pReceiver.get(), &From, &pData), 6);
+	ASSERT_NE(pData, nullptr);
+	EXPECT_EQ(mem_comp(pData, "posted", 6), 0);
+}
+#endif
+
 TEST_F(NetClientAllocation, ConnlessQueueAllocationFailureSkipsTokenRequestAndAllowsRetry)
 {
 	ASSERT_TRUE(m_Client.Open(m_BindAddr));
@@ -100,14 +140,18 @@ TEST_F(NetClientAllocation, ConnlessQueueAllocationFailureSkipsTokenRequestAndAl
 	Packet.m_DataSize = sizeof(aPayload);
 	Packet.m_pData = aPayload;
 
-	bool AllocationFailed;
+	// 有效载荷和排队记录中的任一分配失败都不能留下半份请求。
+	for(size_t BeforeFailure : {0u, 1u})
 	{
-		CPredictionAllocationFailure Failure;
-		m_Client.Send(&Packet);
-		AllocationFailed = Failure.Triggered();
+		bool AllocationFailed;
+		{
+			CPredictionAllocationFailure Failure(BeforeFailure);
+			m_Client.Send(&Packet);
+			AllocationFailed = Failure.Triggered();
+		}
+		ASSERT_TRUE(AllocationFailed);
+		EXPECT_EQ(net_socket_read_wait(pReceiver.get(), std::chrono::nanoseconds::zero()), 0);
 	}
-	ASSERT_TRUE(AllocationFailed);
-	EXPECT_EQ(net_socket_read_wait(pReceiver.get(), std::chrono::nanoseconds::zero()), 0);
 
 	EXPECT_EQ(m_Client.Send(&Packet), 0);
 	EXPECT_EQ(net_socket_read_wait(pReceiver.get(), std::chrono::seconds(1)), 1);

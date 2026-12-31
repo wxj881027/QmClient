@@ -89,6 +89,7 @@ CQmFinishSummary::~CQmFinishSummary()
 void CQmFinishSummary::CancelRequests()
 {
 	++m_Generation;
+	m_NextQueryWake = std::numeric_limits<double>::max();
 	for(auto &Request : m_aRequests)
 	{
 		if(Request.m_pHttp)
@@ -219,6 +220,7 @@ void CQmFinishSummary::PrepareRequests(bool AfterFinish)
 	// 首通从当前请求窗口发起查榜，保留已有的请求间隔和退避。
 	if(!AfterFirstFinish)
 		m_NextRequest = Now() + (AfterFinish ? 0.5 : 0.0);
+	m_NextQueryWake = m_NextRequest;
 }
 
 std::string CQmFinishSummary::QueryUrl(EQuery Query) const
@@ -329,6 +331,10 @@ void CQmFinishSummary::MergeResult(EQuery Query, const SRemoteData &Result)
 
 void CQmFinishSummary::UpdateRequests(double CurrentTime)
 {
+	// 查询在限流期满或后台任务完成时才推进。预览、动画和角色时间继续逐帧处理。
+	if(!m_QueryCompleted.Take() && CurrentTime < m_NextQueryWake)
+		return;
+	m_NextQueryWake = std::numeric_limits<double>::max();
 	bool Changed = false;
 	const auto *pSnapshot = m_State.Snapshot();
 	const bool RankFirst = m_Community == ECommunity::DDNET && m_FinishTimestamp > 0 && m_State.Visible() && pSnapshot && pSnapshot->m_IsFirstFinish;
@@ -346,6 +352,7 @@ void CQmFinishSummary::UpdateRequests(double CurrentTime)
 				try
 				{
 					auto pJob = std::make_shared<CParseJob>(Request.m_pHttp, Query, m_Community, m_Map, m_Player, m_Data, m_Generation);
+					pJob->NotifyOnCompletion(m_QueryCompleted.Signal());
 					if(Engine()->TryAddJob(pJob))
 						Request.m_pJob = std::move(pJob);
 				}
@@ -387,8 +394,14 @@ void CQmFinishSummary::UpdateRequests(double CurrentTime)
 			Request.m_NotBefore = CurrentTime + 3.0;
 			Request.m_pJob.reset();
 		}
-		if(Request.m_Done || Request.m_pHttp || Request.m_pJob || CurrentTime < Request.m_NotBefore || CurrentTime < m_NextRequest)
+		if(Request.m_Done || Request.m_pHttp || Request.m_pJob)
 			continue;
+		const double Earliest = std::max(Request.m_NotBefore, m_NextRequest);
+		if(CurrentTime < Earliest)
+		{
+			m_NextQueryWake = std::min(m_NextQueryWake, Earliest);
+			continue;
+		}
 		if(Query == EQuery::CHINA_SNAPSHOT)
 		{
 			const auto &Official = m_aRequests[static_cast<size_t>(EQuery::CHINA)];
@@ -424,6 +437,7 @@ void CQmFinishSummary::UpdateRequests(double CurrentTime)
 		Request.m_pHttp->Timeout({3000, 8000, 128, 5});
 		Request.m_pHttp->MaxResponseSize(Query == EQuery::PLAYER ? 8 * 1024 * 1024 : 2 * 1024 * 1024);
 		Request.m_pHttp->LogProgress(HTTPLOG::NONE);
+		Request.m_pHttp->NotifyOnCompletion(m_QueryCompleted.Signal());
 		Http()->Run(Request.m_pHttp);
 		++Request.m_Attempts;
 		m_NextRequest = CurrentTime + 0.5;

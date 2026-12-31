@@ -27,7 +27,6 @@ class CMovingTiles : public CComponent
 		std::vector<SQuad> m_vQuads;
 	};
 
-	bool ShouldRenderMovingWater() const;
 	void Reset();
 	CMapLoadTask PrepareMap();
 	void Render(const std::vector<SLayer> &vLayers);

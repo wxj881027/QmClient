@@ -183,7 +183,7 @@ struct CSpotifyIntegration::SImpl
 
 	// 进度与当前句。
 	int64_t m_PositionMs = 0;
-	std::string m_CurrentLyric;
+	QmMusicLyrics::CPlaybackLine m_Line;
 
 	void AbortSongRequests()
 	{
@@ -205,6 +205,9 @@ struct CSpotifyIntegration::SImpl
 
 	void ResetSongData()
 	{
+		// 歌曲请求、时间轴与进度只在建立歌曲身份后写入。
+		if(!m_HasIdentity)
+			return;
 		AbortSongRequests();
 		m_IdentityTitle.clear();
 		m_IdentityArtist.clear();
@@ -221,7 +224,7 @@ struct CSpotifyIntegration::SImpl
 		m_HasLyrics = false;
 		m_ActiveLyrics = false;
 		m_PositionMs = 0;
-		m_CurrentLyric.clear();
+		m_Line.Reset();
 	}
 
 	void ResetTokenState()
@@ -291,20 +294,26 @@ void CSpotifyIntegration::OnUpdate()
 			m_pImpl->ResetSongData();
 		}
 	}
-	if(!m_pImpl->m_LastEnabled || m_pImpl->m_SpDc.empty())
+	if(!m_pImpl->m_LastEnabled)
 	{
-		m_pImpl->ResetSongData();
+		// 非活动来源不再跟踪配置，激活时按最新内容重新解析。
+		m_pImpl->m_LastRawSpDc.clear();
+		m_pImpl->m_LastSpDc.clear();
+		m_pImpl->m_ConfigInitialized = false;
+		SetUpdateActive(false);
 		return;
 	}
+	if(m_pImpl->m_SpDc.empty())
+		return;
 
 	// SMTC 是标准媒体状态的唯一权威来源。
-	CSystemMediaControls::SState MediaState{};
-	const bool HasMedia = GameClient()->m_SystemMediaControls.GetStateSnapshot(MediaState);
-	if(!HasMedia || MediaState.m_PlaybackState == CSystemMediaControls::EPlaybackState::Stopped)
+	const auto *pMediaState = GameClient()->m_SystemMediaControls.Playback();
+	if(!pMediaState || pMediaState->m_PlaybackState == CSystemMediaControls::EPlaybackState::Stopped)
 	{
 		m_pImpl->ResetSongData();
 		return;
 	}
+	const auto &MediaState = *pMediaState;
 	if(MediaState.m_aSourceAppId[0] != '\0' && !IsSpotifySourceAppId(MediaState.m_aSourceAppId))
 	{
 		m_pImpl->ResetSongData();
@@ -348,20 +357,11 @@ void CSpotifyIntegration::OnUpdate()
 	PollSongPipelineLrclib();
 
 	// 当前句选择。
+	m_pImpl->m_ActiveLyrics = m_pImpl->m_HasLyrics;
 	if(m_pImpl->m_HasLyrics)
-	{
-		const NeteaseLyrics::SSelectedLine Selected = NeteaseLyrics::SelectCurrentLine(m_pImpl->m_Lyrics.m_Timeline, m_pImpl->m_PositionMs);
-		if(Selected.m_pLine == nullptr)
-			m_pImpl->m_CurrentLyric.clear();
-		else
-			m_pImpl->m_CurrentLyric = Selected.m_pLine->m_Text;
-		m_pImpl->m_ActiveLyrics = true;
-	}
+		m_pImpl->m_Line.Update(m_pImpl->m_Lyrics, m_pImpl->m_PositionMs);
 	else
-	{
-		m_pImpl->m_CurrentLyric.clear();
-		m_pImpl->m_ActiveLyrics = false;
-	}
+		m_pImpl->m_Line.Reset();
 }
 
 void CSpotifyIntegration::PollTokenPipeline()
@@ -577,9 +577,10 @@ bool CSpotifyIntegration::GetCurrentLyric(char *pBuffer, size_t BufferSize) cons
 	pBuffer[0] = '\0';
 	if(!g_Config.m_QmLyricsInMediaIsland)
 		return false;
-	if(!m_pImpl->m_HasIdentity || !m_pImpl->m_HasLyrics || m_pImpl->m_CurrentLyric.empty())
+	const auto Current = m_pImpl->m_Line.Text(m_pImpl->m_Lyrics);
+	if(!m_pImpl->m_HasIdentity || !m_pImpl->m_HasLyrics || Current.empty())
 		return false;
-	const std::string Truncated = NeteaseLyrics::TruncateUtf8(m_pImpl->m_CurrentLyric, BufferSize - 1);
+	const std::string Truncated = NeteaseLyrics::TruncateUtf8(Current, BufferSize - 1);
 	str_copy(pBuffer, Truncated.c_str(), BufferSize);
 	return pBuffer[0] != '\0';
 }
@@ -587,7 +588,7 @@ bool CSpotifyIntegration::GetCurrentLyric(char *pBuffer, size_t BufferSize) cons
 bool CSpotifyIntegration::HasCurrentLyric() const
 {
 	return g_Config.m_QmLyricsInMediaIsland != 0 &&
-	       m_pImpl->m_HasIdentity && m_pImpl->m_HasLyrics && !m_pImpl->m_CurrentLyric.empty();
+	       m_pImpl->m_HasIdentity && m_pImpl->m_HasLyrics && !m_pImpl->m_Line.Text(m_pImpl->m_Lyrics).empty();
 }
 
 bool CSpotifyIntegration::HasActiveLyrics() const
@@ -607,9 +608,6 @@ QmMusicLyrics::SSourceSnapshot CSpotifyIntegration::LyricsSnapshot() const
 		return {};
 	if(!m_pImpl->m_HasLyrics)
 		return {m_pImpl->m_SongId, 0, 0, false, nullptr, {}, {}, -1, -1, m_pImpl->m_PositionMs, m_pImpl->m_CatalogTrackId, false};
-	const auto Selected = NeteaseLyrics::SelectCurrentLine(m_pImpl->m_Lyrics.m_Timeline, m_pImpl->m_PositionMs);
-	return {m_pImpl->m_SongId, 0, 0, m_pImpl->m_ActiveLyrics, &m_pImpl->m_Lyrics,
-		m_pImpl->m_CurrentLyric, QmMusicLyrics::TranslationAt(m_pImpl->m_Lyrics, Selected.m_Index),
-		Selected.m_pLine != nullptr ? Selected.m_pLine->m_StartMs : -1,
-		Selected.m_pLine != nullptr ? Selected.m_pLine->m_EndMs : -1, m_pImpl->m_PositionMs, m_pImpl->m_CatalogTrackId, m_pImpl->m_HasWordTiming};
+	return m_pImpl->m_Line.Snapshot({m_pImpl->m_SongId, 0, 0, m_pImpl->m_ActiveLyrics, &m_pImpl->m_Lyrics,
+		{}, {}, -1, -1, m_pImpl->m_PositionMs, m_pImpl->m_CatalogTrackId, m_pImpl->m_HasWordTiming});
 }

@@ -15,6 +15,14 @@ CLayers::CLayers()
 
 void CLayers::Init(IMap *pMap, bool GameOnly, bool InitializeTilemapSkip, bool DeferDesignTileSkips)
 {
+	BindLayers(pMap, GameOnly, {});
+	// 竞速组件在进服回调里就读取游戏层跳距，装饰层可在放行连接前补全。
+	if(InitializeTilemapSkip)
+		InitTilemapSkip(true, !GameOnly && !DeferDesignTileSkips).Finish();
+}
+
+bool CLayers::BindLayers(IMap *pMap, bool GameOnly, const std::function<bool()> &Cancelled)
+{
 	Unload();
 
 	m_pMap = pMap;
@@ -22,11 +30,22 @@ void CLayers::Init(IMap *pMap, bool GameOnly, bool InitializeTilemapSkip, bool D
 	m_pMap->GetType(MAPITEMTYPE_GROUP, &m_GroupsStart, &m_GroupsNum);
 	m_pMap->GetType(MAPITEMTYPE_LAYER, &m_LayersStart, &m_LayersNum);
 
+	unsigned Visited = 0;
 	for(int GroupIndex = 0; GroupIndex < NumGroups(); GroupIndex++)
 	{
+		if(Cancelled && (GroupIndex & 255) == 0 && Cancelled())
+		{
+			Unload();
+			return false;
+		}
 		CMapItemGroup *pGroup = GetGroup(GroupIndex);
 		for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
 		{
+			if(Cancelled && (Visited++ & 255) == 0 && Cancelled())
+			{
+				Unload();
+				return false;
+			}
 			CMapItemLayer *pLayer = GetLayer(pGroup->m_StartLayer + LayerIndex);
 			if(pLayer->m_Type != LAYERTYPE_TILES)
 				continue;
@@ -98,9 +117,36 @@ void CLayers::Init(IMap *pMap, bool GameOnly, bool InitializeTilemapSkip, bool D
 		}
 	}
 
-	// 竞速组件在进服回调里就读取游戏层跳距，装饰层可在放行连接前补全。
-	if(InitializeTilemapSkip)
-		InitTilemapSkip(true, !GameOnly && !DeferDesignTileSkips).Finish();
+	return true;
+}
+
+bool CLayers::InitForTransfer(IMap *pMap, bool GameOnly, const std::function<bool()> &Cancelled)
+{
+	if(!Cancelled)
+	{
+		Init(pMap, GameOnly, true, true);
+		return true;
+	}
+	if(Cancelled())
+	{
+		Unload();
+		return false;
+	}
+	if(!BindLayers(pMap, GameOnly, Cancelled))
+		return false;
+	auto GameSkips = PrepareGameTileSkips();
+	// 复用逐帧准备的让出点，后台没有帧截止时间。每次到达让出点都检查连接是否还在。
+	while(!Cancelled())
+	{
+		if(GameSkips.Resume(CMapLoadTask::TClock::time_point::min()))
+		{
+			if(!Cancelled())
+				return true;
+			break;
+		}
+	}
+	Unload();
+	return false;
 }
 
 void CLayers::Unload()

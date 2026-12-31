@@ -6,6 +6,7 @@
 #include <base/system.h>
 
 #include <engine/gfx/image_loader.h>
+#include <engine/shared/jobs.h>
 
 #include <algorithm>
 #include <cmath>
@@ -15,6 +16,11 @@
 
 namespace
 {
+	bool Cancelled(const IJob *pJob)
+	{
+		return pJob && pJob->State() == IJob::STATE_ABORTED;
+	}
+
 	uint32_t HashMix(uint32_t Value)
 	{
 		Value ^= Value >> 16;
@@ -137,23 +143,28 @@ namespace
 	}
 
 	// 三遍可分离盒式滤波逼近各向同性高斯核，避免径向拉丝与振铃。
-	void ApplyGaussianApproximation(float *pRgb, int Width, int Height, int Radius)
+	bool ApplyGaussianApproximation(float *pRgb, int Width, int Height, int Radius, const IJob *pJob)
 	{
 		for(int Pass = 0; Pass < 3; ++Pass)
 		{
+			if(Cancelled(pJob))
+				return false;
 			BoxBlurHorizontal(pRgb, Width, Height, Radius);
+			if(Cancelled(pJob))
+				return false;
 			BoxBlurVertical(pRgb, Width, Height, Radius);
 		}
+		return !Cancelled(pJob);
 	}
 
 	// 在缓存工作线程内做线性光空间渐进双层高斯模糊：左侧保留柔焦地图质感，
 	// 向右通过 SmoothStep 自然过渡为大半径奶油散景，避免暗边发灰与径向拖影。
-	bool ApplySummaryBlur(uint8_t *pPixels, int Width, int Height, const QmMapCover::SOutputAllocation *pAllocation)
+	bool ApplySummaryBlur(uint8_t *pPixels, int Width, int Height, const QmMapCover::SOutputAllocation *pAllocation, const IJob *pJob)
 	{
 		const size_t PixelCount = static_cast<size_t>(Width) * static_cast<size_t>(Height);
 		const size_t PlaneFloats = PixelCount * 3;
 		const auto pWorkspace = AllocatePixels(PlaneFloats * 2 * sizeof(float), pAllocation);
-		if(!pWorkspace)
+		if(!pWorkspace || Cancelled(pJob))
 			return false;
 
 		float *pNear = reinterpret_cast<float *>(pWorkspace.get());
@@ -172,9 +183,11 @@ namespace
 		const float Scale = static_cast<float>(std::min(Width, Height)) / 256.0f;
 		const int NearRadius = std::max(1, static_cast<int>(std::lround(3.0f * Scale)));
 		const int FarRadius = std::max(2, static_cast<int>(std::lround(10.0f * Scale)));
-		ApplyGaussianApproximation(pNear, Width, Height, NearRadius);
+		if(!ApplyGaussianApproximation(pNear, Width, Height, NearRadius, pJob))
+			return false;
 		mem_copy(pFar, pNear, PlaneFloats * sizeof(float));
-		ApplyGaussianApproximation(pFar, Width, Height, FarRadius);
+		if(!ApplyGaussianApproximation(pFar, Width, Height, FarRadius, pJob))
+			return false;
 
 		float aBlend[QmMapCover::MAX_WIDTH];
 		const float InvSpanX = 1.0f / static_cast<float>(Width - 1);
@@ -205,28 +218,24 @@ namespace
 		return true;
 	}
 
-	float SampleChannel(const CImageInfo &Image, int ChannelCount, int X, int Y, int Channel, bool FlattenAlpha)
+	// 每列和每行只计算一次双线性采样位置，所有颜色通道沿用相同的邻点与权重。
+	struct SSampleAxis
 	{
-		const uint8_t *pPixel = Image.m_pData + (static_cast<size_t>(Y) * Image.m_Width + X) * ChannelCount;
+		int m_First;
+		int m_Second;
+		float m_Fraction;
+
+		static SSampleAxis At(float Position, int Size)
+		{
+			const int Index = std::clamp(static_cast<int>(Position), 0, Size - 1);
+			return {Index, std::min(Index + 1, Size - 1), std::clamp(Position - static_cast<float>(Index), 0.0f, 1.0f)};
+		}
+	};
+
+	float SampleChannel(const uint8_t *pPixel, int ChannelCount, int Channel, bool FlattenAlpha)
+	{
 		const float Value = static_cast<float>(pPixel[Channel]) / 255.0f;
 		return FlattenAlpha ? Value * (static_cast<float>(pPixel[ChannelCount - 1]) / 255.0f) : Value;
-	}
-
-	float BilinearChannel(const CImageInfo &Image, int ChannelCount, float X, float Y, int Channel, bool FlattenAlpha)
-	{
-		const int X0 = std::clamp(static_cast<int>(X), 0, static_cast<int>(Image.m_Width) - 1);
-		const int Y0 = std::clamp(static_cast<int>(Y), 0, static_cast<int>(Image.m_Height) - 1);
-		const int X1 = std::min(X0 + 1, static_cast<int>(Image.m_Width) - 1);
-		const int Y1 = std::min(Y0 + 1, static_cast<int>(Image.m_Height) - 1);
-		const float FractionX = std::clamp(X - static_cast<float>(X0), 0.0f, 1.0f);
-		const float FractionY = std::clamp(Y - static_cast<float>(Y0), 0.0f, 1.0f);
-		const float TopLeft = SampleChannel(Image, ChannelCount, X0, Y0, Channel, FlattenAlpha);
-		const float TopRight = SampleChannel(Image, ChannelCount, X1, Y0, Channel, FlattenAlpha);
-		const float BottomLeft = SampleChannel(Image, ChannelCount, X0, Y1, Channel, FlattenAlpha);
-		const float BottomRight = SampleChannel(Image, ChannelCount, X1, Y1, Channel, FlattenAlpha);
-		const float Top = TopLeft + (TopRight - TopLeft) * FractionX;
-		const float Bottom = BottomLeft + (BottomRight - BottomLeft) * FractionX;
-		return Top + (Bottom - Top) * FractionY;
 	}
 } // namespace
 
@@ -334,8 +343,10 @@ float QmMapCover::TailAlpha(const SArt &Art, int X, int Y, int Width, int Height
 	return std::clamp(std::max({Main, Second, Third}), 0.0f, 1.0f) * EdgeFade;
 }
 
-QmMapCover::EPrepareResult QmMapCover::ComposeChecked(const CImageInfo &Source, int OutWidth, int OutHeight, const SArt &Art, CImageInfo &Out, const SOutputAllocation *pAllocation)
+QmMapCover::EPrepareResult QmMapCover::ComposeChecked(const CImageInfo &Source, int OutWidth, int OutHeight, const SArt &Art, CImageInfo &Out, const SOutputAllocation *pAllocation, const IJob *pJob)
 {
+	if(Cancelled(pJob))
+		return EPrepareResult::CANCELLED;
 	if(Source.m_pData == nullptr || Source.m_Width == 0 || Source.m_Height == 0)
 		return EPrepareResult::INVALID;
 	const bool Grayscale = Source.m_Format == CImageInfo::FORMAT_R || Source.m_Format == CImageInfo::FORMAT_RA;
@@ -373,33 +384,53 @@ QmMapCover::EPrepareResult QmMapCover::ComposeChecked(const CImageInfo &Source, 
 	if(!pOutput)
 		return EPrepareResult::RESOURCE_ERROR;
 
+	SSampleAxis aColumns[MAX_WIDTH];
+	for(int X = 0; X < OutWidth; ++X)
+	{
+		float SourceX;
+		if(X < ImageWidth)
+			SourceX = SourceXAt(static_cast<float>(X) + 0.5f);
+		else
+		{
+			// 拖尾从裁切后的缩略图右边缘开始，保持原有的采样位置。
+			const float T = static_cast<float>(X - ImageWidth) / static_cast<float>(TailWidth);
+			SourceX = ThumbnailRightX - (ThumbnailRightX - ThumbnailLeftX) * (0.10f * T * T);
+		}
+		aColumns[X] = SSampleAxis::At(SourceX, static_cast<int>(Source.m_Width));
+	}
+	const size_t Stride = Source.m_Width * ChannelCount;
 	for(int Y = 0; Y < OutHeight; ++Y)
 	{
+		if(Cancelled(pJob))
+			return EPrepareResult::CANCELLED;
 		const float SourceY = std::clamp(OffsetY + (static_cast<float>(Y) + 0.5f) * SourcePerPixel - 0.5f, 0.0f, MaxSourceY);
+		const auto Row = SSampleAxis::At(SourceY, static_cast<int>(Source.m_Height));
+		const auto *pTop = Source.m_pData + Row.m_First * Stride;
+		const auto *pBottom = Source.m_pData + Row.m_Second * Stride;
 		const float CornerY = static_cast<float>(std::min(Y, OutHeight - 1 - Y)) + 0.5f;
 		uint8_t *pRow = pOutput.get() + static_cast<size_t>(Y) * static_cast<size_t>(OutWidth) * 4;
 		for(int X = 0; X < OutWidth; ++X)
 		{
 			uint8_t *pPixel = pRow + static_cast<size_t>(X) * 4;
 			float Alpha = 1.0f;
-			float SourceX;
-			if(X < ImageWidth)
-			{
-				const float PixelX = static_cast<float>(X) + 0.5f;
-				SourceX = SourceXAt(PixelX);
-				if(PixelX < Radius && CornerY < Radius)
-					Alpha = CornerCoverage(PixelX, CornerY, Radius);
-			}
-			else
-			{
-				// 首列与裁切后的缩略图共用同一采样位置，之后在裁切范围内往左拖出残影。
-				const float T = static_cast<float>(X - ImageWidth) / static_cast<float>(TailWidth);
-				SourceX = ThumbnailRightX - (ThumbnailRightX - ThumbnailLeftX) * (0.10f * T * T);
+			const float PixelX = static_cast<float>(X) + 0.5f;
+			if(X >= ImageWidth)
 				Alpha = TailAlpha(Art, X, Y, OutWidth, OutHeight, ImageWidth);
-			}
+			else if(PixelX < Radius && CornerY < Radius)
+				Alpha = CornerCoverage(PixelX, CornerY, Radius);
+
+			const auto &Column = aColumns[X];
+			const size_t Left = static_cast<size_t>(Column.m_First) * ChannelCount;
+			const size_t Right = static_cast<size_t>(Column.m_Second) * ChannelCount;
 			for(int Channel = 0; Channel < ColorChannelCount; ++Channel)
 			{
-				const float Value = BilinearChannel(Source, ChannelCount, SourceX, SourceY, Channel, FlattenAlpha) * Shade;
+				const float TopLeft = SampleChannel(pTop + Left, ChannelCount, Channel, FlattenAlpha);
+				const float TopRight = SampleChannel(pTop + Right, ChannelCount, Channel, FlattenAlpha);
+				const float BottomLeft = SampleChannel(pBottom + Left, ChannelCount, Channel, FlattenAlpha);
+				const float BottomRight = SampleChannel(pBottom + Right, ChannelCount, Channel, FlattenAlpha);
+				const float Top = TopLeft + (TopRight - TopLeft) * Column.m_Fraction;
+				const float Bottom = BottomLeft + (BottomRight - BottomLeft) * Column.m_Fraction;
+				const float Value = (Top + (Bottom - Top) * Row.m_Fraction) * Shade;
 				pPixel[Channel] = static_cast<uint8_t>(std::clamp(Value, 0.0f, 1.0f) * 255.0f + 0.5f);
 			}
 			if(Grayscale)
@@ -408,8 +439,10 @@ QmMapCover::EPrepareResult QmMapCover::ComposeChecked(const CImageInfo &Source, 
 		}
 	}
 
-	if(Art.m_SummaryBlur && !ApplySummaryBlur(pOutput.get(), OutWidth, OutHeight, pAllocation))
-		return EPrepareResult::RESOURCE_ERROR;
+	if(Art.m_SummaryBlur && !ApplySummaryBlur(pOutput.get(), OutWidth, OutHeight, pAllocation, pJob))
+		return Cancelled(pJob) ? EPrepareResult::CANCELLED : EPrepareResult::RESOURCE_ERROR;
+	if(Cancelled(pJob))
+		return EPrepareResult::CANCELLED;
 
 	Out.Free();
 	Out.m_Width = static_cast<size_t>(OutWidth);
@@ -425,26 +458,23 @@ bool QmMapCover::Compose(const CImageInfo &Source, int OutWidth, int OutHeight, 
 }
 
 QmMapCover::EPrepareResult QmMapCover::DecodeAndComposeChecked(const void *pPngData, size_t DataSize, const char *pContextName, int OutWidth, int OutHeight, const SArt &Art, CImageInfo &Out,
-	CPngReadAllocator *pPngAllocator, const SOutputAllocation *pOutputAllocation)
+	CPngReadAllocator *pPngAllocator, const SOutputAllocation *pOutputAllocation, const IJob *pJob)
 {
+	if(Cancelled(pJob))
+		return EPrepareResult::CANCELLED;
 	if(pPngData == nullptr || DataSize < 8)
 		return EPrepareResult::INVALID;
 	static constexpr uint8_t s_aPngSignature[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
 	if(mem_comp(pPngData, s_aPngSignature, sizeof(s_aPngSignature)) != 0)
 		return EPrepareResult::INVALID;
 
-	CImageInfo Source;
-	struct SFreeSource
-	{
-		CImageInfo &m_Image;
-		~SFreeSource() { m_Image.Free(); }
-	} FreeSource{Source};
-	const auto Decoded = CImageLoader::LoadPngChecked(pPngData, DataSize, pContextName != nullptr ? pContextName : "map_cover", Source, MAX_DECODED_BYTES, pPngAllocator);
+	COwnedImage Source;
+	const auto Decoded = CImageLoader::LoadPngChecked(pPngData, DataSize, pContextName != nullptr ? pContextName : "map_cover", Source.Image(), MAX_DECODED_BYTES, pPngAllocator);
 	if(Decoded == CImageLoader::EPngLoadResult::RESOURCE_ERROR)
 		return EPrepareResult::RESOURCE_ERROR;
 	if(Decoded != CImageLoader::EPngLoadResult::SUCCESS)
 		return EPrepareResult::INVALID;
-	return ComposeChecked(Source, OutWidth, OutHeight, Art, Out, pOutputAllocation);
+	return ComposeChecked(Source.Image(), OutWidth, OutHeight, Art, Out, pOutputAllocation, pJob);
 }
 
 bool QmMapCover::DecodeAndCompose(const void *pPngData, size_t DataSize, const char *pContextName, int OutWidth, int OutHeight, const SArt &Art, CImageInfo &Out)

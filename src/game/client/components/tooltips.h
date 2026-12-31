@@ -424,6 +424,8 @@ public:
 				TextRender.RecreateTextContainerSoft(m_Index, &Cursor, Text.c_str());
 			else
 				TextRender.RecreateTextContainer(m_Index, &Cursor, Text.c_str());
+			if(m_Index.Valid())
+				TextRender.PublishTextContainer(m_Index);
 			m_Text = Text;
 		}
 		catch(const std::bad_alloc &)

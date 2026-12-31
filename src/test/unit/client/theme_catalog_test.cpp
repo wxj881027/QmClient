@@ -209,9 +209,10 @@ TEST(ThemeCatalog, SameBaseVideoKeepsItsOwnSelectionAndResolvesTheExactFile)
 #if defined(CONF_VIDEORECORDER)
 TEST(ThemeCatalog, DayAndNightVideosKeepTheirSuffixAlongsideMaps)
 {
-	std::vector<SThemeFileEntry> Entries;
+	CThemeFileScanner Scan;
+	const auto &Entries = Scan.Entries();
 	for(const char *pName : {"scene_day.mp4", "scene_night.MP4", "scene_day.mp4", "scene.map"})
-		AppendThemeFileEntry(Entries, pName, false);
+		Scan.Add(pName, false);
 	std::vector<CTheme> Themes;
 	ASSERT_TRUE(PublishThemeEntries(Themes, 0, [&] { return Entries; }));
 	ASSERT_EQ(Themes.size(), 2u);
@@ -287,4 +288,30 @@ TEST(ThemeCatalog, RepeatedPublicationKeepsExistingMetadataAndDoesNotDuplicateNa
 	const std::vector<SThemeFileEntry> Empty;
 	ASSERT_TRUE(PublishThemeEntries(Themes, 4, [&] { return Empty; }));
 	EXPECT_EQ(Themes.size(), 5u);
+}
+
+TEST(ThemeCatalog, PendingPreviewFollowsRetainedSourceAndDropsReplacedMap)
+{
+	std::vector<CTheme> Themes;
+	auto &Theme = Themes.emplace_back("lake", true, true);
+	Theme.m_SelectionName = "lake.map";
+	Theme.m_AnyFile = "lake.map";
+	Theme.m_IconPath = "themes/lake.png";
+	Theme.m_pMapPreview = std::make_shared<CQmThemeIconLoadJob::SPreview>(CQmThemeIconLoadJob::SPreview{"themes/lake.map", "cache.png"});
+	CQmThemeIconQueue Icons;
+	Icons.Rebind(Themes);
+	EXPECT_EQ(Icons.NextPreview(Themes), 0u);
+	std::vector<SThemeFileEntry> Entries{
+		{.m_Name = "beach", .m_AnyFile = "beach.map", .m_IconPath = "themes/beach.png"},
+		{.m_Name = "lake", .m_AnyFile = "lake.map", .m_IconPath = "themes/lake.png"}};
+	ASSERT_TRUE(SyncThemeEntries(Themes, 0, [&] { return Entries; }));
+	Icons.Rebind(Themes);
+	ASSERT_EQ(Icons.NextPreview(Themes), 1u);
+	EXPECT_EQ(Themes[1].m_pMapPreview->m_CachePath, "cache.png");
+	Entries[1].m_AnyFile.clear();
+	Entries[1].m_NightFile = "lake_night.map";
+	ASSERT_TRUE(SyncThemeEntries(Themes, 0, [&] { return Entries; }));
+	Icons.Rebind(Themes);
+	EXPECT_EQ(Icons.NextPreview(Themes), SIZE_MAX);
+	EXPECT_FALSE(Themes[1].m_pMapPreview);
 }

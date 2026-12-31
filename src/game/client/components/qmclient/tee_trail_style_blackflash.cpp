@@ -6,7 +6,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <vector>
 
 // Black Flash: Void Rift（黑闪：虚空裂隙）。
 // 所有形状都落在世界空间的四边形里，不做全屏闪白或负片：
@@ -124,7 +123,7 @@ namespace
 	}
 
 	// 一遍描边：宽度沿折线由 StartWidth 收敛到 EndWidth，像素感由 PixelSize 换算。
-	void BoltPass(std::vector<SQuad> &vOut, const std::array<vec2, MAX_BOLT_POINTS> &aPoints, size_t Count,
+	void BoltPass(const CQuadOutput &Output, const std::array<vec2, MAX_BOLT_POINTS> &aPoints, size_t Count,
 		float StartWidth, float EndWidth, ColorRGBA Color, float PixelSize)
 	{
 		if(Count < 2)
@@ -133,29 +132,29 @@ namespace
 		{
 			const float T0 = float(i) / float(Count - 1);
 			const float T1 = float(i + 1) / float(Count - 1);
-			Stroke(vOut, aPoints[i], aPoints[i + 1], mix(StartWidth, EndWidth, T0), mix(StartWidth, EndWidth, T1), Color, PixelSize, true);
+			Stroke(Output, aPoints[i], aPoints[i + 1], mix(StartWidth, EndWidth, T0), mix(StartWidth, EndWidth, T1), Color, PixelSize, true);
 		}
 	}
 
 	// 圆盘用中心扇形拼成四边形：中心顶点不透明度更高，边缘更低，近似 HTML 的径向渐变。
-	void Disc(std::vector<SQuad> &vOut, vec2 Center, float Radius, ColorRGBA CenterColor, ColorRGBA EdgeColor, int Segments, bool Additive)
+	void Disc(const CQuadOutput &Output, vec2 Center, float Radius, ColorRGBA CenterColor, ColorRGBA EdgeColor, int Segments, bool Additive)
 	{
 		for(int k = 0; k < Segments; ++k)
 		{
 			const vec2 P0 = Center + direction(2.0f * pi * float(k) / float(Segments)) * Radius;
 			const vec2 P1 = Center + direction(2.0f * pi * float(k + 1) / float(Segments)) * Radius;
-			Quad(vOut, Center, P0, P1, P1, CenterColor, EdgeColor, EdgeColor, EdgeColor, Additive);
+			Quad(Output, Center, P0, P1, P1, CenterColor, EdgeColor, EdgeColor, EdgeColor, Additive);
 		}
 	}
 
 	// 圆环：内外半径之间的细长四边形，外缘更淡，用来拼吸积环与爆发红边。
-	void Ring(std::vector<SQuad> &vOut, vec2 Center, float Inner, float Outer, ColorRGBA InnerColor, ColorRGBA OuterColor, int Segments, bool Additive)
+	void Ring(const CQuadOutput &Output, vec2 Center, float Inner, float Outer, ColorRGBA InnerColor, ColorRGBA OuterColor, int Segments, bool Additive)
 	{
 		for(int k = 0; k < Segments; ++k)
 		{
 			const vec2 D0 = direction(2.0f * pi * float(k) / float(Segments));
 			const vec2 D1 = direction(2.0f * pi * float(k + 1) / float(Segments));
-			Quad(vOut, Center + D0 * Inner, Center + D1 * Inner, Center + D1 * Outer, Center + D0 * Outer,
+			Quad(Output, Center + D0 * Inner, Center + D1 * Inner, Center + D1 * Outer, Center + D0 * Outer,
 				InnerColor, InnerColor, OuterColor, OuterColor, Additive);
 		}
 	}
@@ -182,7 +181,7 @@ namespace
 	};
 }
 
-void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut)
+void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output)
 {
 	if(Count < 2 || Count > MAX_RENDER_POINTS || pSamples == nullptr)
 		return;
@@ -219,7 +218,7 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			const float Distort = S.m_Width * 0.12f * Noise(S.m_Distance / 26.0, Seed + 23u);
 			aBand[j] = {S.m_Pos + S.m_Normal * Distort, Half, Half, AlphaOf(P.m_Shell, S.m_Alpha * 0.24f)};
 		}
-		Band(vOut, aBand.data(), N, 0.16f, Px, false);
+		Band(Output, aBand.data(), N, 0.16f, Px, false);
 	}
 
 	// N2 深红轮廓：略窄且更实的暗红，让黑色内核在深色地图外缘有明确轮廓。
@@ -235,7 +234,7 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			const float Distort = S.m_Width * 0.06f * Noise(S.m_Distance / 18.0, Seed + 41u);
 			aBand[j] = {S.m_Pos + S.m_Normal * Distort, Half, Half, AlphaOf(P.m_Rim, S.m_Alpha * 0.44f)};
 		}
-		Band(vOut, aBand.data(), N, 0.10f, Px, false);
+		Band(Output, aBand.data(), N, 0.10f, Px, false);
 	}
 
 	// N3 纯黑内核：黑闪的主体。普通混合会挡住地图，这正是"虚空"的可见方式。
@@ -252,7 +251,7 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			const float Distort = S.m_Width * 0.05f * Noise(S.m_Distance / 21.0, Seed + 67u);
 			aBand[j] = {S.m_Pos + S.m_Normal * Distort, Half, Half, AlphaOf(P.m_Core, S.m_Alpha * 0.90f)};
 		}
-		Band(vOut, aBand.data(), N, 0.05f, Px, false);
+		Band(Output, aBand.data(), N, 0.05f, Px, false);
 	}
 
 	// N4 虚空心：更黑更窄的一段，给内核加一点吸收光的纵深。
@@ -266,7 +265,7 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			const float Half = S.m_Width * (0.27f + 0.05f * S.m_Energy);
 			aBand[j] = {S.m_Pos, Half, Half, AlphaOf(P.m_Void, S.m_Alpha * 0.96f)};
 		}
-		Band(vOut, aBand.data(), N, 0.025f, Px, false);
+		Band(Output, aBand.data(), N, 0.025f, Px, false);
 	}
 
 	// N5 空间碎片暗面：深色多边形先在其所属的普通批次里画完，加法批只补描边与反光。
@@ -316,7 +315,7 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			}
 			// 中心扇形填充：深色暗面，中心比边缘更实。
 			for(int Triangle = 0; Triangle + 1 < VertexCount; ++Triangle)
-				Quad(vOut, Center, Shard.m_aVertex[Triangle], Shard.m_aVertex[Triangle + 1], Shard.m_aVertex[Triangle + 1],
+				Quad(Output, Center, Shard.m_aVertex[Triangle], Shard.m_aVertex[Triangle + 1], Shard.m_aVertex[Triangle + 1],
 					AlphaOf(P.m_Void, Fade * 0.85f), AlphaOf(P.m_Void, Fade * 0.55f), AlphaOf(P.m_Void, Fade * 0.55f), AlphaOf(P.m_Void, Fade * 0.55f), false);
 			aShards[ShardCount++] = Shard;
 		}
@@ -350,9 +349,9 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			return;
 		aBursts[BurstCount++] = Burst;
 		// 暗斑：两层暗核 + 一圈暗红塌陷环，浅色地图上也能看出"空间被吞掉"。
-		Disc(vOut, Burst.m_Center, Burst.m_Radius, AlphaOf(P.m_Void, Burst.m_Alpha * 0.62f), AlphaOf(P.m_Void, 0.0f), 8, false);
-		Disc(vOut, Burst.m_Center, Burst.m_Radius * 0.52f, AlphaOf(P.m_Void, Burst.m_Alpha * 0.74f), AlphaOf(P.m_Void, Burst.m_Alpha * 0.22f), 8, false);
-		Ring(vOut, Burst.m_Center, Burst.m_Radius * 1.0f, Burst.m_Radius * 1.24f,
+		Disc(Output, Burst.m_Center, Burst.m_Radius, AlphaOf(P.m_Void, Burst.m_Alpha * 0.62f), AlphaOf(P.m_Void, 0.0f), 8, false);
+		Disc(Output, Burst.m_Center, Burst.m_Radius * 0.52f, AlphaOf(P.m_Void, Burst.m_Alpha * 0.74f), AlphaOf(P.m_Void, Burst.m_Alpha * 0.22f), 8, false);
+		Ring(Output, Burst.m_Center, Burst.m_Radius * 1.0f, Burst.m_Radius * 1.24f,
 			AlphaOf(P.m_Rim, Burst.m_Alpha * 0.48f), AlphaOf(P.m_Rim, 0.0f), 10, false);
 	});
 
@@ -365,12 +364,12 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 	{
 		const SPalette P = Palette(Head, Preset);
 		// 暗红引力晕：把黑洞周围的地图压暗，轮廓因此在深浅地图都成立。
-		Ring(vOut, Head.m_Pos, HeadRadius * 1.02f, HeadRadius * 1.44f,
+		Ring(Output, Head.m_Pos, HeadRadius * 1.02f, HeadRadius * 1.44f,
 			AlphaOf(P.m_Rim, HeadAlpha * 0.44f), AlphaOf(P.m_Rim, 0.0f), 16, false);
-		Disc(vOut, Head.m_Pos, HeadRadius, AlphaOf(P.m_Void, HeadAlpha * 0.78f), AlphaOf(P.m_Void, 0.0f), 14, false);
-		Disc(vOut, Head.m_Pos, HeadRadius * 0.80f, AlphaOf(P.m_Void, HeadAlpha * 0.86f), AlphaOf(P.m_Void, HeadAlpha * 0.14f), 14, false);
-		Disc(vOut, Head.m_Pos, HeadRadius * 0.56f, AlphaOf(P.m_Void, HeadAlpha * 0.94f), AlphaOf(P.m_Void, HeadAlpha * 0.30f), 14, false);
-		Disc(vOut, Head.m_Pos, HeadRadius * 0.34f, AlphaOf(P.m_Core, HeadAlpha * 0.98f), AlphaOf(P.m_Core, HeadAlpha * 0.62f), 14, false);
+		Disc(Output, Head.m_Pos, HeadRadius, AlphaOf(P.m_Void, HeadAlpha * 0.78f), AlphaOf(P.m_Void, 0.0f), 14, false);
+		Disc(Output, Head.m_Pos, HeadRadius * 0.80f, AlphaOf(P.m_Void, HeadAlpha * 0.86f), AlphaOf(P.m_Void, HeadAlpha * 0.14f), 14, false);
+		Disc(Output, Head.m_Pos, HeadRadius * 0.56f, AlphaOf(P.m_Void, HeadAlpha * 0.94f), AlphaOf(P.m_Void, HeadAlpha * 0.30f), 14, false);
+		Disc(Output, Head.m_Pos, HeadRadius * 0.34f, AlphaOf(P.m_Core, HeadAlpha * 0.98f), AlphaOf(P.m_Core, HeadAlpha * 0.62f), 14, false);
 	}
 
 	// ===== 加法混合批次：全部发光层一次性排在普通层之后 =====
@@ -394,7 +393,7 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			const float Distort = S.m_Width * 0.16f * Noise(S.m_Distance / 30.0, Seed + 79u);
 			aBand[j] = {S.m_Pos + S.m_Normal * Distort, Half, Half, AlphaOf(P.m_Ember, S.m_Alpha * 0.10f * HeadMask(S))};
 		}
-		Band(vOut, aBand.data(), N, 0.35f, Px, true);
+		Band(Output, aBand.data(), N, 0.35f, Px, true);
 	}
 
 	// A1 绯红脉络（宽）：中心线沿法向脉动偏移，压在内核与外壳的交界上形成绯红边缘。
@@ -412,7 +411,7 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 								 0.07f * Noise(S.m_Distance / 11.0, Seed + 137u));
 			aBand[j] = {S.m_Pos + S.m_Normal * Offset, Half, Half, AlphaOf(P.m_Crimson, S.m_Alpha * 0.30f * Throb * Fracture * HeadMask(S))};
 		}
-		Band(vOut, aBand.data(), N, 0.16f, Px, true);
+		Band(Output, aBand.data(), N, 0.16f, Px, true);
 	}
 
 	// A2 亮绯细脉络：另一侧更细更亮，沿里程断裂成电气段，形成不对称的裂纹感。
@@ -430,7 +429,7 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 								  0.06f * Noise(S.m_Distance / 10.0, Seed + 151u));
 			aBand[j] = {S.m_Pos + S.m_Normal * Offset, Half, Half, AlphaOf(P.m_Bright, S.m_Alpha * 0.40f * Throb * Fracture * HeadMask(S))};
 		}
-		Band(vOut, aBand.data(), N, 0.22f, Px, true);
+		Band(Output, aBand.data(), N, 0.22f, Px, true);
 	}
 
 	// A3 空间裂纹：从锚点沿法向左右交替外伸，主链两折分叉，全部由 Seed 与锚点 Id 决定。
@@ -463,9 +462,9 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 		if(PointCount < 2)
 			return;
 		// 三遍描边：暗红外晕、绯红主体、粉白电芯，逐层收窄；最外层刻意加宽，避免预览里变发丝。
-		BoltPass(vOut, aPoints, PointCount, 7.0f * Px, 3.4f * Px, AlphaOf(P.m_Ember, Fade * 0.60f), Px);
-		BoltPass(vOut, aPoints, PointCount, 3.0f * Px, 1.5f * Px, AlphaOf(P.m_Crimson, Fade * 0.90f), Px);
-		BoltPass(vOut, aPoints, PointCount, 1.0f * Px, 0.4f * Px, AlphaOf(P.m_Spark, Fade * 1.0f), Px);
+		BoltPass(Output, aPoints, PointCount, 7.0f * Px, 3.4f * Px, AlphaOf(P.m_Ember, Fade * 0.60f), Px);
+		BoltPass(Output, aPoints, PointCount, 3.0f * Px, 1.5f * Px, AlphaOf(P.m_Crimson, Fade * 0.90f), Px);
+		BoltPass(Output, aPoints, PointCount, 1.0f * Px, 0.4f * Px, AlphaOf(P.m_Spark, Fade * 1.0f), Px);
 		// 每条主链再抽 2~4 条分叉，方向与长度由同一组哈希决定。
 		const int BranchCount = 2 + int(Hash(H + 7u) % 3u);
 		for(int Branch = 0; Branch < BranchCount; ++Branch)
@@ -480,8 +479,8 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			const vec2 BranchTip = BranchRoot + BranchDir * BranchLen + Tangent(S) * ((Random(Hash(HB + 3u)) - 0.5f) * BranchLen * 0.5f);
 			std::array<vec2, MAX_BOLT_POINTS> aBranch;
 			const size_t BranchPoints = Bolt(aBranch, BranchRoot, BranchTip, 4, BranchLen * 0.28f, HB + 4u);
-			BoltPass(vOut, aBranch, BranchPoints, 1.9f * Px, 0.8f * Px, AlphaOf(P.m_Crimson, Fade * 0.60f), Px);
-			BoltPass(vOut, aBranch, BranchPoints, 0.65f * Px, 0.28f * Px, AlphaOf(P.m_Spark, Fade * 0.75f), Px);
+			BoltPass(Output, aBranch, BranchPoints, 1.9f * Px, 0.8f * Px, AlphaOf(P.m_Crimson, Fade * 0.60f), Px);
+			BoltPass(Output, aBranch, BranchPoints, 0.65f * Px, 0.28f * Px, AlphaOf(P.m_Spark, Fade * 0.75f), Px);
 		}
 	});
 
@@ -510,8 +509,8 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			return;
 		std::array<vec2, MAX_BOLT_POINTS> aPoints;
 		const size_t PointCount = Bolt(aPoints, Start, End, 5 + int(Hash(H + 5u) % 3u), Len * 0.30f, H + 6u);
-		BoltPass(vOut, aPoints, PointCount, 2.0f * Px, 0.9f * Px, AlphaOf(P.m_Crimson, Fade * 0.65f), Px);
-		BoltPass(vOut, aPoints, PointCount, 0.9f * Px, 0.35f * Px, AlphaOf(P.m_Spark, Fade * 1.0f), Px);
+		BoltPass(Output, aPoints, PointCount, 2.0f * Px, 0.9f * Px, AlphaOf(P.m_Crimson, Fade * 0.65f), Px);
+		BoltPass(Output, aPoints, PointCount, 0.9f * Px, 0.35f * Px, AlphaOf(P.m_Spark, Fade * 1.0f), Px);
 	});
 
 	// A5 碎片描边与反光：复用普通批收集的顶点，按同一序位追加加法层。
@@ -523,10 +522,10 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 		{
 			const vec2 A = Shard.m_aVertex[Vertex];
 			const vec2 B = Shard.m_aVertex[(Vertex + 1) % Shard.m_Count];
-			Stroke(vOut, A, B, 1.25f * Px, 1.0f * Px, Edge, Px, true);
+			Stroke(Output, A, B, 1.25f * Px, 1.0f * Px, Edge, Px, true);
 		}
 		// 至少一条更亮的绯红棱线，避免碎片在浅色地图上退化成灰色纸屑。
-		Stroke(vOut, Shard.m_aVertex[0], Shard.m_aVertex[1], 1.8f * Px, 1.3f * Px,
+		Stroke(Output, Shard.m_aVertex[0], Shard.m_aVertex[1], 1.8f * Px, 1.3f * Px,
 			AlphaOf(Shard.m_Bright, Shard.m_Alpha * 0.45f), Px, true);
 		if(Shard.m_SparkAlpha > 0.008f)
 		{
@@ -535,7 +534,7 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			const vec2 A = mix(Shard.m_Center, Shard.m_aVertex[0], 0.30f);
 			const vec2 B = mix(Shard.m_Center, Shard.m_aVertex[1], 0.52f);
 			const vec2 D = mix(Shard.m_Center, Shard.m_aVertex[2 % Shard.m_Count], 0.38f);
-			Quad(vOut, A, B, D, D, Spark, Spark, SparkEdge, SparkEdge, true);
+			Quad(Output, A, B, D, D, Spark, Spark, SparkEdge, SparkEdge, true);
 		}
 	}
 
@@ -545,11 +544,11 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 		const SPalette P = Palette(Head, Preset);
 		const float In = HeadRadius * (0.88f + 0.05f * HeadPulse);
 		const float Spin = Head.m_Age * 2.2f + Random(Seed + 607u) * 2.0f * pi;
-		Disc(vOut, Head.m_Pos, HeadRadius * 1.35f, AlphaOf(P.m_Crimson, HeadAlpha * 0.10f), AlphaOf(P.m_Crimson, 0.0f), 14, true);
-		Ring(vOut, Head.m_Pos, In, In + 5.0f * Px, AlphaOf(P.m_Crimson, HeadAlpha * 0.46f * HeadPulse), AlphaOf(P.m_Crimson, HeadAlpha * 0.12f), 16, true);
-		Ring(vOut, Head.m_Pos, In * 1.06f, In * 1.06f + 1.5f * Px, AlphaOf(P.m_Spark, HeadAlpha * 0.55f * HeadPulse), AlphaOf(P.m_Spark, HeadAlpha * 0.18f), 16, true);
-		Ring(vOut, Head.m_Pos, In * 1.14f, In * 1.14f + 3.4f * Px, AlphaOf(P.m_Bright, HeadAlpha * 0.34f * HeadPulse), AlphaOf(P.m_Bright, HeadAlpha * 0.08f), 16, true);
-		Ring(vOut, Head.m_Pos, In * 1.28f, In * 1.28f + 2.2f * Px, AlphaOf(P.m_Spark, HeadAlpha * 0.20f * HeadPulse), AlphaOf(P.m_Spark, HeadAlpha * 0.05f), 16, true);
+		Disc(Output, Head.m_Pos, HeadRadius * 1.35f, AlphaOf(P.m_Crimson, HeadAlpha * 0.10f), AlphaOf(P.m_Crimson, 0.0f), 14, true);
+		Ring(Output, Head.m_Pos, In, In + 5.0f * Px, AlphaOf(P.m_Crimson, HeadAlpha * 0.46f * HeadPulse), AlphaOf(P.m_Crimson, HeadAlpha * 0.12f), 16, true);
+		Ring(Output, Head.m_Pos, In * 1.06f, In * 1.06f + 1.5f * Px, AlphaOf(P.m_Spark, HeadAlpha * 0.55f * HeadPulse), AlphaOf(P.m_Spark, HeadAlpha * 0.18f), 16, true);
+		Ring(Output, Head.m_Pos, In * 1.14f, In * 1.14f + 3.4f * Px, AlphaOf(P.m_Bright, HeadAlpha * 0.34f * HeadPulse), AlphaOf(P.m_Bright, HeadAlpha * 0.08f), 16, true);
+		Ring(Output, Head.m_Pos, In * 1.28f, In * 1.28f + 2.2f * Px, AlphaOf(P.m_Spark, HeadAlpha * 0.20f * HeadPulse), AlphaOf(P.m_Spark, HeadAlpha * 0.05f), 16, true);
 		for(int Hot = 0; Hot < 6; ++Hot)
 		{
 			const float Angle = Spin + float(Hot) * pi / 3.0f;
@@ -558,8 +557,8 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			const vec2 Center = Head.m_Pos + Radial * (In * 1.06f);
 			const float HotAlpha = HeadAlpha * (0.40f + 0.30f * Head.m_Energy) * (0.6f + 0.4f * Wave(Head.m_Age * 8.0f + float(Hot), Seed + 613u));
 			const ColorRGBA HotColor = AlphaOf(P.m_Spark, HotAlpha);
-			Stroke(vOut, Center - Radial * (3.6f * Px), Center + Radial * (3.6f * Px), 1.6f * Px, 1.6f * Px, HotColor, Px, true);
-			Stroke(vOut, Center - Side * (3.6f * Px), Center + Side * (3.6f * Px), 1.6f * Px, 1.6f * Px, HotColor, Px, true);
+			Stroke(Output, Center - Radial * (3.6f * Px), Center + Radial * (3.6f * Px), 1.6f * Px, 1.6f * Px, HotColor, Px, true);
+			Stroke(Output, Center - Side * (3.6f * Px), Center + Side * (3.6f * Px), 1.6f * Px, 1.6f * Px, HotColor, Px, true);
 		}
 	}
 
@@ -568,7 +567,7 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 	{
 		const SBurst &Burst = aBursts[BurstIndex];
 		const float Radius = Burst.m_Radius;
-		Disc(vOut, Burst.m_Center, Radius * 1.55f, AlphaOf(Burst.m_Crimson, Burst.m_Alpha * 0.14f), AlphaOf(Burst.m_Crimson, 0.0f), 12, true);
+		Disc(Output, Burst.m_Center, Radius * 1.55f, AlphaOf(Burst.m_Crimson, Burst.m_Alpha * 0.14f), AlphaOf(Burst.m_Crimson, 0.0f), 12, true);
 		// 不规则的冲击波环：逐段抖动半径与亮度，避免出现规整的红色圆圈。
 		const int Segments = 14;
 		for(int k = 0; k < Segments; ++k)
@@ -581,17 +580,17 @@ void qm_tee_trail::style_detail::BuildBlackFlash(const SStyleSample *pSamples, s
 			const float Inner = Radius * (1.0f + 0.10f * Rough);
 			const float Outer = Inner + Radius * (0.10f + 0.10f * Rough);
 			const vec2 D0 = direction(A0), D1 = direction(A1);
-			Quad(vOut, Burst.m_Center + D0 * Inner, Burst.m_Center + D1 * Inner, Burst.m_Center + D1 * Outer, Burst.m_Center + D0 * Outer,
+			Quad(Output, Burst.m_Center + D0 * Inner, Burst.m_Center + D1 * Inner, Burst.m_Center + D1 * Outer, Burst.m_Center + D0 * Outer,
 				AlphaOf(Burst.m_Crimson, Alpha), AlphaOf(Burst.m_Crimson, Alpha), AlphaOf(Burst.m_Crimson, Alpha * 0.2f), AlphaOf(Burst.m_Crimson, Alpha * 0.2f), true);
 		}
-		Disc(vOut, Burst.m_Center, Radius * 0.75f, AlphaOf(Burst.m_Crimson, Burst.m_Alpha * 0.18f), AlphaOf(Burst.m_Crimson, 0.0f), 10, true);
+		Disc(Output, Burst.m_Center, Radius * 0.75f, AlphaOf(Burst.m_Crimson, Burst.m_Alpha * 0.18f), AlphaOf(Burst.m_Crimson, 0.0f), 10, true);
 		for(int Spike = 0; Spike < 4; ++Spike)
 		{
 			const vec2 Dir = direction(Burst.m_Angle + float(Spike) * pi * 0.5f);
 			const vec2 Mid = Burst.m_Center + Dir * (Radius * 0.55f);
 			const vec2 Tip = Burst.m_Center + Dir * (Radius * 2.05f);
-			Stroke(vOut, Burst.m_Center, Mid, 2.2f * Px, 1.2f * Px, AlphaOf(Burst.m_Bright, Burst.m_Alpha * 0.40f), Px, true);
-			Stroke(vOut, Mid, Tip, 1.2f * Px, 0.10f * Px, AlphaOf(Burst.m_Spark, Burst.m_Alpha * 0.55f), Px, true);
+			Stroke(Output, Burst.m_Center, Mid, 2.2f * Px, 1.2f * Px, AlphaOf(Burst.m_Bright, Burst.m_Alpha * 0.40f), Px, true);
+			Stroke(Output, Mid, Tip, 1.2f * Px, 0.10f * Px, AlphaOf(Burst.m_Spark, Burst.m_Alpha * 0.55f), Px, true);
 		}
 	}
 }

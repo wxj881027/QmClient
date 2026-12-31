@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdint>
 
 class CLinkProbeTracker
@@ -17,6 +18,10 @@ class CLinkProbeTracker
 	};
 
 	std::array<CPending, 64> m_aPending = {};
+	// 保留从低槽位开始分配、确认同 ID 首项的顺序。最早发送时间只控制是否需结算，
+	// 时间窗到期判断独立进行，即使当前没有在途样本也能发布统计。
+	uint64_t m_Occupied = 0;
+	int64_t m_OldestSentTime = 0;
 	int64_t m_LastFrameTime = -1;
 	int64_t m_WindowStart = 0;
 	uint64_t m_WindowSamples = 0;
@@ -31,7 +36,7 @@ class CLinkProbeTracker
 public:
 	void Reset(int64_t Now)
 	{
-		m_aPending = {};
+		m_Occupied = 0;
 		m_LastFrameTime = Now;
 		m_WindowStart = Now;
 		m_WindowSamples = 0;
@@ -49,9 +54,8 @@ public:
 		// 主线程暂停期间无法判断回复何时到达，取消在途样本并冻结窗口时钟。
 		if(m_LastFrameTime >= 0 && Now - m_LastFrameTime > Frequency / 4)
 		{
-			for(const auto &Pending : m_aPending)
-				m_TotalIgnored += Pending.m_SentTime >= 0;
-			m_aPending = {};
+			m_TotalIgnored += std::popcount(m_Occupied);
+			m_Occupied = 0;
 			m_WindowStart += Now - m_LastFrameTime;
 		}
 		m_LastFrameTime = Now;
@@ -59,22 +63,23 @@ public:
 
 	bool RecordSent(const CUuid &Id, int64_t Now)
 	{
-		for(auto &Pending : m_aPending)
-		{
-			if(Pending.m_SentTime < 0)
-			{
-				Pending = {Id, Now, false};
-				return true;
-			}
-		}
-		return false;
+		const uint64_t Free = ~m_Occupied;
+		if(Now < 0 || !Free)
+			return false;
+		const int Slot = std::countr_zero(Free);
+		if(!m_Occupied || Now < m_OldestSentTime)
+			m_OldestSentTime = Now;
+		m_aPending[Slot] = {Id, Now, false};
+		m_Occupied |= uint64_t{1} << Slot;
+		return true;
 	}
 
 	bool Confirm(const CUuid &Id)
 	{
-		for(auto &Pending : m_aPending)
+		for(uint64_t Slots = m_Occupied; Slots; Slots &= Slots - 1)
 		{
-			if(Pending.m_SentTime >= 0 && Pending.m_Id == Id)
+			auto &Pending = m_aPending[std::countr_zero(Slots)];
+			if(Pending.m_Id == Id)
 			{
 				Pending.m_Confirmed = true;
 				return true;
@@ -83,13 +88,32 @@ public:
 		return false;
 	}
 
-	void Update(int64_t Now, int64_t Frequency)
+	void Update(int64_t Now, int64_t Frequency, bool Drained = true)
 	{
 		// 成功和未确认样本都等满两秒再结算，避免窗口只提前计入快速回复。
-		for(auto &Pending : m_aPending)
+		// 回复可能仍在本地队列中。沿用主线程停顿的容限，等待收空后再同时结算两类结果。
+		// 持续积压时只丢弃超出容限的样本，避免积压本身触发额外上行副本。
+		const int64_t Deadline = 2 * Frequency + (Drained ? 0 : Frequency / 4);
+		if(m_Occupied && Now - m_OldestSentTime >= Deadline)
 		{
-			if(Pending.m_SentTime >= 0 && Now - Pending.m_SentTime >= 2 * Frequency)
+			const uint64_t Previous = m_Occupied;
+			m_Occupied = 0;
+			for(uint64_t Slots = Previous; Slots; Slots &= Slots - 1)
 			{
+				const int Slot = std::countr_zero(Slots);
+				const auto &Pending = m_aPending[Slot];
+				if(Now - Pending.m_SentTime < Deadline)
+				{
+					if(!m_Occupied || Pending.m_SentTime < m_OldestSentTime)
+						m_OldestSentTime = Pending.m_SentTime;
+					m_Occupied |= uint64_t{1} << Slot;
+					continue;
+				}
+				if(!Drained)
+				{
+					++m_TotalIgnored;
+					continue;
+				}
 				m_WindowSamples++;
 				m_TotalSamples++;
 				if(!Pending.m_Confirmed)
@@ -97,10 +121,9 @@ public:
 					m_WindowUnconfirmed++;
 					m_TotalUnconfirmed++;
 				}
-				Pending = {};
 			}
 		}
-		if(Now - m_WindowStart >= 10 * Frequency && m_WindowSamples >= 10)
+		if(m_WindowSamples >= 10 && Now - m_WindowStart >= 10 * Frequency)
 		{
 			const float RawPercent = m_WindowUnconfirmed * 100.0f / m_WindowSamples;
 			m_UnconfirmedPercent = m_HasEstimate ? 0.5f * RawPercent + 0.5f * m_UnconfirmedPercent : RawPercent;
