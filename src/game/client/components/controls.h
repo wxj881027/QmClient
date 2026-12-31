@@ -136,6 +136,7 @@ private:
 	CActionAim m_aActionAim[NUM_DUMMIES];
 	void StoreActionAim(int Slot, CActionAim::EAction Action);
 	int SnapSpectatorInput(int *pData, int Slot, bool Force);
+	bool NeedsPeriodicInput(const CNetObj_PlayerInput &Input) const;
 	bool SampleAim(int Slot, bool Precision, CNetObj_PlayerInput &Input) const;
 	void ClampMousePosition(vec2 &Position) const;
 	bool AcceptQpiInput() const;

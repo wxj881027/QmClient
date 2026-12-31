@@ -737,6 +737,14 @@ int CControls::SnapDummyInput(int *pData, bool Force)
 	return sizeof(Output);
 }
 
+bool CControls::NeedsPeriodicInput(const CNetObj_PlayerInput &Input) const
+{
+	// 至少每秒发送 25 次。忍者使用方向、跳跃或钩子时每拍都采样。
+	return time_get() > m_LastSendTime + time_freq() / 25 ||
+	       (GameClient()->m_Snap.m_pLocalCharacter && GameClient()->m_Snap.m_pLocalCharacter->m_Weapon == WEAPON_NINJA &&
+		       (Input.m_Direction || Input.m_Jump || Input.m_Hook));
+}
+
 int CControls::SnapInput(int *pData, bool Force)
 {
 	const int Slot = g_Config.m_ClDummy;
@@ -873,8 +881,7 @@ int CControls::SnapInput(int *pData, bool Force)
 
 		// check if we need to send input
 		Send = Send || QmInputActionsChanged(m_aInputData[Slot], m_aLastData[Slot]);
-		Send = Send || time_get() > m_LastSendTime + time_freq() / 25; // send at least 25 Hz
-		Send = Send || (GameClient()->m_Snap.m_pLocalCharacter && GameClient()->m_Snap.m_pLocalCharacter->m_Weapon == WEAPON_NINJA && (m_aInputData[g_Config.m_ClDummy].m_Direction || m_aInputData[g_Config.m_ClDummy].m_Jump || m_aInputData[g_Config.m_ClDummy].m_Hook));
+		Send = Send || NeedsPeriodicInput(m_aInputData[Slot]);
 	}
 
 	// 原始输入留给按键重置和分身同步。单独比较自动请求，开始和结束时都要发送变化。
@@ -1146,6 +1153,10 @@ bool CControls::CheckNewInput(bool Precision)
 	// 出生切枪只覆盖主号。锁定瞄准后的单纯鼠标移动无需重演。
 	if(!GameClient()->m_FastPractice.SuppressingActions(Slot))
 		ApplySpawnWeapon(Input);
+	// 分身仍由自己的发送条件决定是否采用本次采样。这里只约束主控的物理预览。
+	m_aQpi[Slot].AlignHeldAim(Input, m_InputOwner.Sampled(Slot), [&](int Tick) {
+		return Tick == Client()->PredGameTick(Slot) && !NeedsPeriodicInput(Input) && Client()->InputSubmitted(Tick, 0);
+	});
 	auto &Previous = m_aFastInput[Slot];
 	Changed |= QmInputActionsChanged(Input, Previous) ||
 		   m_aQpi[Slot].ShouldReaim(Input, Previous, m_aLastData[Slot], HeldAim(GameClient()->m_Snap.m_LocalClientId, Input));

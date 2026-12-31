@@ -222,6 +222,20 @@ public:
 		return SubTickAiming && !QmInputHasPress(LastFire, Fire);
 	}
 
+	// 两键一起按住时，转向不会为自动射击多发一次直接输入。若这一拍刚发过且
+	// 下一拍仍会沿用该包，物理预览也必须沿用它的方向。鼠标位置和待发送输入不变。
+	template<typename TReuse>
+	void AlignHeldAim(CNetObj_PlayerInput &Preview, const CNetObj_PlayerInput &Sent, TReuse &&Reuse) const
+	{
+		if(!Preview.m_Hook || !(Preview.m_Fire & 1) || m_CommitTick < 0 || m_Restore ||
+			(Preview.m_TargetX == Sent.m_TargetX && Preview.m_TargetY == Sent.m_TargetY) ||
+			Preview.m_PlayerFlags != Sent.m_PlayerFlags || !(Preview.m_PlayerFlags & PLAYERFLAG_PLAYING) ||
+			(Preview.m_PlayerFlags & PLAYERFLAG_SPEC_CAM) || QmInputActionsChanged(Preview, Sent) || !Reuse(m_CommitTick))
+			return;
+		Preview.m_TargetX = Sent.m_TargetX;
+		Preview.m_TargetY = Sent.m_TargetY;
+	}
+
 	bool ShouldReaim(const CNetObj_PlayerInput &Preview, const CNetObj_PlayerInput &Previous, const CNetObj_PlayerInput &Last, bool HeldAim = false) const
 	{
 		if(Preview.m_TargetX == Previous.m_TargetX && Preview.m_TargetY == Previous.m_TargetY)

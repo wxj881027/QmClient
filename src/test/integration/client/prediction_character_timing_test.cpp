@@ -799,6 +799,40 @@ TEST_F(PredictionTilePath, HeldHookReaimsTheFirstPlayablePreviewAfterThawButNotI
 	}
 }
 
+TEST_F(PredictionTilePath, HeldFireDoesNotRotateAThawedHookUntilTheNewTargetCanBeSent)
+{
+	Initialize();
+	for(bool NewPacket : {false, true})
+	{
+		SCOPED_TRACE(NewPacket);
+		CRun S(m_Collision, 240, 240, 240);
+		CNetObj_PlayerInput Sent{};
+		Sent.m_PlayerFlags = PLAYERFLAG_PLAYING;
+		Sent.m_Hook = Sent.m_Fire = 1;
+		Sent.m_TargetX = -160;
+		CQpiInput Queue;
+		Queue.Commit(S.m_World.GameTick(), true, false, Sent);
+		S.m_pCharacter->m_FreezeTime = 2;
+		S.m_pCharacter->OnPredictedInput(&Sent);
+		S.m_pCharacter->PreTick();
+		ASSERT_EQ(S.m_pCharacter->m_FreezeTime, 0);
+		ASSERT_EQ(S.m_pCharacter->Core()->m_HookState, HOOK_IDLE);
+
+		auto Input = Sent;
+		Input.m_TargetX = 160;
+		if(NewPacket)
+			Input.m_Direction = 1;
+		auto Preview = Queue.Preview(Input, false);
+		Queue.AlignHeldAim(Preview, Sent, [&](int Tick) { return Tick == S.m_World.GameTick(); });
+		++S.m_World.m_GameTick;
+		S.m_pCharacter->OnPredictedInput(&Preview);
+		S.m_pCharacter->PreTick();
+		ASSERT_EQ(S.m_pCharacter->Core()->m_HookState, HOOK_FLYING);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_HookDir, vec2(NewPacket ? 1 : -1, 0));
+		EXPECT_EQ(Preview.m_Fire, Sent.m_Fire);
+	}
+}
+
 TEST_F(PredictionTilePath, HookTeleportUsesNewAimEvenWhenTheCoreClearsLaunchEvents)
 {
 	m_Map.m_aTele[18] = {1, TILE_TELEINHOOK};

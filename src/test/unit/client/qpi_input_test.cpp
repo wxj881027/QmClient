@@ -273,6 +273,43 @@ TEST(QpiInput, HeldFireReaimsOnlyWhenThePreviewActuallyUsedTheDirection)
 	EXPECT_FALSE(Queue.ShouldReaim(Held, Held, Held, true));
 }
 
+TEST(QpiInput, HoldingFireAndHookOnlyBorrowsTheLastTargetForAnUnchangedUnsentStep)
+{
+	CQpiInput Queue;
+	CNetObj_PlayerInput Sent{};
+	Sent.m_PlayerFlags = PLAYERFLAG_PLAYING;
+	Sent.m_Hook = 1;
+	Sent.m_Fire = 1;
+	Sent.m_TargetX = -80;
+	Sent.m_TargetY = 20;
+	Queue.Commit(45, true, false, Sent);
+	auto Raw = Sent;
+	Raw.m_TargetX = 90;
+	Raw.m_TargetY = -10;
+	const auto Aim = [&](CNetObj_PlayerInput Input, bool Submitted) {
+		auto Preview = Queue.Preview(Input, false);
+		Queue.AlignHeldAim(Preview, Sent, [&](int Tick) { return Submitted && Tick == 45; });
+		return vec2(Preview.m_TargetX, Preview.m_TargetY);
+	};
+	EXPECT_EQ(Aim(Raw, true), vec2(-80, 20));
+	EXPECT_EQ(Aim(Raw, false), vec2(90, -10));
+	auto Action = Raw;
+	++Action.m_Direction;
+	EXPECT_EQ(Aim(Action, true), vec2(90, -10));
+	Action = Raw;
+	Action.m_Fire += 2;
+	EXPECT_EQ(Aim(Action, true), vec2(90, -10));
+	Action = Raw;
+	Action.m_Hook = 0;
+	EXPECT_EQ(Aim(Action, true), vec2(90, -10));
+	Action = Raw;
+	Action.m_PlayerFlags |= PLAYERFLAG_SCOREBOARD;
+	EXPECT_EQ(Aim(Action, true), vec2(90, -10));
+	Queue.Commit(46, true, false, Raw);
+	EXPECT_EQ(vec2(Raw.m_TargetX, Raw.m_TargetY), vec2(90, -10));
+	EXPECT_EQ(Aim(Raw, true), vec2(90, -10));
+}
+
 TEST(QpiInput, FireEdgeMatchesTheProtocolAcrossEveryCounterPair)
 {
 	for(int Before = 0; Before <= INPUT_STATE_MASK; ++Before)
