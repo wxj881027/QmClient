@@ -501,7 +501,7 @@ void CChat::HideCompletionHuds(bool KeepEmojiButtonPress)
 {
 	m_CommandHud.Hide();
 	m_EmojiHud.Hide();
-	m_InlineEmoji.Hide();
+	m_TabCompletion.m_Emoji.Hide();
 	if(!KeepEmojiButtonPress)
 	{
 		m_EmojiButtonInput.Reset();
@@ -518,13 +518,36 @@ void CChat::ToggleEmojiBrowser()
 		Input()->StartTextInput();
 	}
 	m_EmojiHud.ToggleBrowser(m_Input.GetString(), m_Input.GetCursorOffset());
-	m_InlineEmoji.Hide();
+	m_TabCompletion.m_Emoji.Hide();
 }
 
-bool CChat::InlineEmojiAvailable() const
+void CChat::ResetTabCompletion()
 {
-	return g_Config.m_QmChatInlineEmoji && m_Input.IsActive() && !m_CompletionUsed &&
-	       !m_CommandHud.HasCandidates() && !m_EmojiHud.OwnsEmojiInput();
+	m_CompletionChosen = -1;
+	m_CompletionUsed = false;
+	m_EmojiCompletionListLength = 0;
+	m_aEmojiCompletionColon[0] = '\0';
+	m_TabCompletion.Reset();
+}
+
+void CChat::UpdateTabCompletion(bool Apply)
+{
+	const bool InlineAvailable = g_Config.m_QmChatInlineEmoji && m_Input.IsActive() && !m_CompletionUsed &&
+				     !m_CommandHud.HasCandidates() && !m_EmojiHud.OwnsEmojiInput();
+	const auto Players = [this](auto Add) {
+		for(const auto *pInfo : GameClient()->m_Snap.m_apInfoByName)
+		{
+			if(!pInfo || pInfo->m_ClientId < 0 || pInfo->m_ClientId >= MAX_CLIENTS)
+				continue;
+			const auto &Player = GameClient()->m_aClients[pInfo->m_ClientId];
+			if(Player.m_Active)
+				Add(Player.m_aName);
+		}
+	};
+	if(Apply)
+		m_TabCompletion.Complete(m_Input, *Input(), InlineAvailable, m_PlayerRosterRevision, Players);
+	else
+		m_TabCompletion.Update(m_Input, *Input(), InlineAvailable, GameClient()->UiRuntimeV2()->AnimRuntime(), m_PlayerRosterRevision, Players);
 }
 
 void CChat::RenderCompletionHuds(float FontSize)
@@ -532,7 +555,7 @@ void CChat::RenderCompletionHuds(float FontSize)
 	const vec2 MousePos = GetChatMousePos();
 	QmRenderChatCommandHud(m_CommandHud, Ui(), TextRender(), MousePos);
 	QmRenderChatEmojiHud(m_EmojiHud, Ui(), TextRender(), MousePos, &GameClient()->m_QmChatEmoji);
-	QmRenderChatInlineEmoji(m_InlineEmoji, *Ui(), m_Input.GetCaretPosition(), m_InputTextRect, FontSize);
+	QmRenderChatInlineEmoji(m_TabCompletion.m_Emoji, *Ui(), m_Input.GetCaretPosition(), m_InputTextRect, FontSize);
 }
 
 void CChat::RefreshPlayerRosterRevision()
@@ -735,10 +758,7 @@ void CChat::ApplyCommandHudCompletion(const std::string &Completion, size_t Curs
 	m_Input.Set(Completion.c_str());
 	m_Input.SetCursorOffset(std::min(Cursor, m_Input.GetLength()));
 	m_Input.SelectNothing();
-	m_CompletionChosen = -1;
-	m_CompletionUsed = false;
-	m_EmojiCompletionListLength = 0;
-	m_aEmojiCompletionColon[0] = '\0';
+	ResetTabCompletion();
 }
 
 void CChat::UpdateCommandHudCandidates()
@@ -892,7 +912,7 @@ void CChat::RenderCommandHud(float X, float Bottom, float Width, float FontSize,
 	const float AvailableHeight = std::max(0.0f, Bottom - ScreenTop - ScreenMargin);
 	m_CommandHud.SetLayout(X, Bottom, Width, AvailableHeight, FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
 	m_EmojiHud.SetLayout(X, Bottom, AvailableHeight, FontSize, ScreenLeft + ScreenMargin, ScreenRight - ScreenMargin);
-	m_InlineEmoji.Update(m_Input, *Input(), InlineEmojiAvailable(), GameClient()->UiRuntimeV2()->AnimRuntime());
+	UpdateTabCompletion(false);
 }
 
 void CChat::RebuildChat()
@@ -1198,7 +1218,7 @@ void CChat::OnWindowResize()
 
 void CChat::OnShutdown()
 {
-	if(!m_InlineEmoji.SaveUsage(*Storage()))
+	if(!m_TabCompletion.m_Emoji.SaveUsage(*Storage()))
 		dbg_msg("chat", "Failed to save inline emoji usage");
 	m_PublicWords.Shutdown();
 	for(auto &Line : m_aLines)
@@ -1211,13 +1231,10 @@ void CChat::Reset()
 	m_OutgoingAnnotations.Clear();
 
 	m_Show = false;
-	m_CompletionUsed = false;
-	m_CompletionChosen = -1;
+	ResetTabCompletion();
 	m_aCompletionBuffer[0] = 0;
 	m_PlaceholderOffset = 0;
 	m_PlaceholderLength = 0;
-	m_EmojiCompletionListLength = 0;
-	m_aEmojiCompletionColon[0] = '\0';
 	m_pHistoryEntry = nullptr;
 	m_PendingChatMessages.Clear();
 	m_LastChatSend = 0;
@@ -1291,8 +1308,7 @@ void CChat::ConChat(IConsole::IResult *pResult, void *pUserData)
 		}
 	}
 
-	pChat->m_CompletionChosen = -1;
-	pChat->m_CompletionUsed = false;
+	pChat->ResetTabCompletion();
 	if(!g_Config.m_QmChatSaveDraft)
 	{
 		pChat->m_SavedInputPending = false;
@@ -1509,7 +1525,7 @@ void CChat::OnInit()
 {
 	Reset();
 	m_CommandUsage.Load(*Storage());
-	m_InlineEmoji.LoadUsage(*Storage());
+	m_TabCompletion.m_Emoji.LoadUsage(*Storage());
 	m_PublicWords.Initialize(Storage(), g_Config.m_QmPublicBlockWords != 0);
 	ReloadWordFilterFile(false);
 	ReloadWordFilterFile(true);
@@ -1543,7 +1559,15 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 	const bool TargetMenuOpen = Ui()->IsPopupOpen(&m_TargetPopupContext);
 	const bool AnyChatPopupOpen = LanguageMenuOpen || ChatLineMenuOpen || TargetMenuOpen;
 	const bool CompletionEnabled = g_Config.m_QmChatCommandCompletion || g_Config.m_QmChatEmojiCompletion || g_Config.m_QmChatInlineEmoji;
-	const bool CompletionBlocked = AnyChatPopupOpen || GameClient()->m_Menus.IsActive() || GameClient()->m_HudEditor.IsActive() || !CompletionEnabled;
+	const bool InputBlocked = AnyChatPopupOpen || GameClient()->m_Menus.IsActive() || GameClient()->m_HudEditor.IsActive();
+	const bool CompletionBlocked = InputBlocked || !CompletionEnabled;
+	const bool TabPressed = Event.m_Key == KEY_TAB && (Event.m_Flags & IInput::FLAG_PRESS);
+	if(TabPressed && (InputBlocked || !m_Input.IsActive() || !CQmChatTabCompletion::CanComplete(m_Input, *Input())))
+	{
+		if(InputBlocked || !m_Input.IsActive() || m_Input.HasSelection() || Input()->HasComposition())
+			ResetTabCompletion();
+		return true;
+	}
 	if(CompletionBlocked || Input()->HasComposition())
 		HideCompletionHuds(!CompletionBlocked && g_Config.m_QmChatEmojiCompletion != 0);
 	else
@@ -1571,8 +1595,6 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 	}
 	if(!CompletionBlocked && !Input()->HasComposition() && HandleCommandHudInput(Event))
 		return true;
-	if(!CompletionBlocked && m_InlineEmoji.TryAccept(Event, m_Input, *Input(), InlineEmojiAvailable()))
-		return true;
 	const bool IsWheelEvent = Event.m_Key == KEY_MOUSE_WHEEL_UP || Event.m_Key == KEY_MOUSE_WHEEL_DOWN;
 	// 聊天弹层由公共弹层栈绘制，滚轮增量只在 CUi 的滚轮归属帧里从 CUi 热键取；
 	// 聊天组件不向 CUi 转发按键，弹层里的列表因此只能拖动滚动条。只转发滚轮，
@@ -1585,7 +1607,7 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 		const float Width = Height * Graphics()->ScreenAspect();
 		const CUIRect ChatRect = {0.0f, 50.0f, std::min(Width, std::max(190.0f, g_Config.m_ClChatWidth + 32.0f)), 250.0f};
 		float HistoryBottom = Height - (20.0f * FontSize() / 6.0f + (g_Config.m_QmStatusBar ? g_Config.m_QmStatusBarHeight : 0.0f));
-		HistoryBottom -= FontSize() * (8.0f / 6.0f);
+		HistoryBottom = QmChatHistoryBottom(HistoryBottom, FontSize() * (8.0f / 6.0f), m_TabCompletion.m_Emoji.Shown() != nullptr);
 		const float HeightLimit = m_PrevShowChat ? CHAT_HEIGHT_MIN : CHAT_HEIGHT_FULL;
 		const vec2 MousePos = PointerLocalPos();
 		const bool InsideHistory = MousePos.x >= ChatRect.x && MousePos.x <= ChatRect.x + ChatRect.w && MousePos.y >= HeightLimit && MousePos.y <= HistoryBottom;
@@ -1717,28 +1739,24 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 		}
 		m_Input.Clear();
 	}
-	if(Event.m_Flags & IInput::FLAG_PRESS && Event.m_Key == KEY_TAB)
+	if(TabPressed)
 	{
 		const bool ShiftPressed = Input()->ShiftIsPressed();
-
-		if(m_CompletionUsed && m_Input.GetCursorOffset() != static_cast<size_t>(m_PlaceholderOffset + m_PlaceholderLength))
+		m_TabCompletion.CheckCursor(m_Input);
+		if(m_TabCompletion.Cycling())
 		{
-			m_CompletionUsed = false;
-			m_CompletionChosen = -1;
+			UpdateTabCompletion(true);
+			return true;
 		}
+		if(m_CompletionUsed && m_Input.GetCursorOffset() != static_cast<size_t>(m_PlaceholderOffset + m_PlaceholderLength))
+			ResetTabCompletion();
 		if(!m_CompletionUsed)
 		{
-			m_PlayerCompletionListLength = 0;
+			const auto [Begin, End] = CQmChatTabCompletion::WordAtCursor(m_Input);
+			m_PlaceholderOffset = static_cast<int>(Begin);
+			m_PlaceholderLength = static_cast<int>(End - Begin);
+			str_truncate(m_aCompletionBuffer, sizeof(m_aCompletionBuffer), m_Input.GetString() + Begin, m_PlaceholderLength);
 			m_EmojiCompletionListLength = 0;
-			const char *pCursor = m_Input.GetString() + m_Input.GetCursorOffset();
-			for(size_t Count = 0; Count < m_Input.GetCursorOffset() && *(pCursor - 1) != ' '; --pCursor, ++Count)
-				;
-			m_PlaceholderOffset = pCursor - m_Input.GetString();
-
-			for(m_PlaceholderLength = 0; *pCursor && *pCursor != ' '; ++pCursor)
-				++m_PlaceholderLength;
-
-			str_truncate(m_aCompletionBuffer, sizeof(m_aCompletionBuffer), m_Input.GetString() + m_PlaceholderOffset, m_PlaceholderLength);
 		}
 
 		const char *pSuffix = m_Input.GetString() + m_PlaceholderOffset + m_PlaceholderLength;
@@ -1759,32 +1777,6 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 			const char *pEmojiPrefix = m_aCompletionBuffer + EmojiColonLength;
 			m_EmojiCompletionListLength = QmChatEmojiCollectByPrefix(pEmojiPrefix, m_apEmojiCompletionList, (int)QM_CHAT_EMOJI_COUNT);
 			str_truncate(m_aEmojiCompletionColon, sizeof(m_aEmojiCompletionColon), m_aCompletionBuffer, EmojiColonLength);
-		}
-
-		// 无命令前缀时构建玩家名候选；表情有匹配时优先走表情补全，否则仍可回退到玩家名
-		if(!m_CompletionUsed && m_aCompletionBuffer[0] != '/' && !(EmojiCompletionCandidate && m_EmojiCompletionListLength > 0))
-		{
-			// Create the completion list of player names through which the player can iterate
-			const char *PlayerName, *FoundInput;
-			for(auto &PlayerInfo : GameClient()->m_Snap.m_apInfoByName)
-			{
-				if(PlayerInfo)
-				{
-					PlayerName = GameClient()->m_aClients[PlayerInfo->m_ClientId].m_aName;
-					FoundInput = str_utf8_find_nocase(PlayerName, m_aCompletionBuffer);
-					if(FoundInput != nullptr)
-					{
-						m_aPlayerCompletionList[m_PlayerCompletionListLength].m_ClientId = PlayerInfo->m_ClientId;
-						// The score for suggesting a player name is determined by the distance of the search input to the beginning of the player name
-						m_aPlayerCompletionList[m_PlayerCompletionListLength].m_Score = (int)(FoundInput - PlayerName);
-						m_PlayerCompletionListLength++;
-					}
-				}
-			}
-			std::stable_sort(m_aPlayerCompletionList, m_aPlayerCompletionList + m_PlayerCompletionListLength,
-				[](const CRateablePlayer &Player1, const CRateablePlayer &Player2) -> bool {
-					return Player1.m_Score < Player2.m_Score;
-				});
 		}
 
 		if(m_aCompletionBuffer[0] == '/' && !m_vServerCommands.empty())
@@ -1870,89 +1862,14 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 				ApplyTabCompletion(aBuf);
 			}
 		}
-		else
-		{
-			// find next possible name
-			const char *pCompletionString = nullptr;
-			if(m_PlayerCompletionListLength > 0)
-			{
-				// We do this in a loop, if a player left the game during the repeated pressing of Tab, they are skipped
-				CGameClient::CClientData *pCompletionClientData;
-				for(int i = 0; i < m_PlayerCompletionListLength; ++i)
-				{
-					if(ShiftPressed && m_CompletionUsed)
-					{
-						m_CompletionChosen--;
-					}
-					else if(!ShiftPressed)
-					{
-						m_CompletionChosen++;
-					}
-					if(m_CompletionChosen < 0)
-					{
-						m_CompletionChosen += m_PlayerCompletionListLength;
-					}
-					m_CompletionChosen %= m_PlayerCompletionListLength;
-					m_CompletionUsed = true;
-
-					pCompletionClientData = &GameClient()->m_aClients[m_aPlayerCompletionList[m_CompletionChosen].m_ClientId];
-					if(!pCompletionClientData->m_Active)
-					{
-						continue;
-					}
-
-					pCompletionString = pCompletionClientData->m_aName;
-					break;
-				}
-			}
-
-			// insert the name
-			if(pCompletionString)
-			{
-				char aBuf[MAX_LINE_LENGTH];
-				// add part before the name
-				str_truncate(aBuf, sizeof(aBuf), m_Input.GetString(), m_PlaceholderOffset);
-
-				// 必要时为命令参数中的玩家名加引号
-				char aQuoted[128];
-				if(m_Input.GetString()[0] == '/' && (str_find(pCompletionString, " ") || str_find(pCompletionString, "\"")))
-				{
-					// 转义玩家名
-					str_copy(aQuoted, "\"");
-					char *pDst = aQuoted + str_length(aQuoted);
-					str_escape(&pDst, pCompletionString, aQuoted + sizeof(aQuoted));
-					str_append(aQuoted, "\"");
-
-					pCompletionString = aQuoted;
-				}
-
-				// add the name
-				str_append(aBuf, pCompletionString);
-
-				// add separator
-				const char *pSeparator = "";
-				if(*pSuffix != ' ')
-					pSeparator = m_PlaceholderOffset == 0 ? ": " : " ";
-				else if(m_PlaceholderOffset == 0)
-					pSeparator = ":";
-				if(*pSeparator)
-					str_append(aBuf, pSeparator);
-
-				ApplyTabCompletion(aBuf);
-			}
-		}
+		else if(m_aCompletionBuffer[0] != '/')
+			UpdateTabCompletion(true);
 	}
 	else
 	{
-		// reset name completion process
 		if((Event.m_Flags & IInput::FLAG_TEXT) ||
 			((Event.m_Flags & IInput::FLAG_PRESS) && Event.m_Key != KEY_TAB && Event.m_Key != KEY_LSHIFT && Event.m_Key != KEY_RSHIFT))
-		{
-			m_CompletionChosen = -1;
-			m_CompletionUsed = false;
-			m_EmojiCompletionListLength = 0;
-			m_aEmojiCompletionColon[0] = '\0';
-		}
+			ResetTabCompletion();
 
 		m_Input.ProcessInput(Event);
 	}
@@ -2014,10 +1931,7 @@ void CChat::EnableMode(int Team)
 		else
 			m_Mode = MODE_ALL;
 
-		m_CompletionChosen = -1;
-		m_CompletionUsed = false;
-		m_EmojiCompletionListLength = 0;
-		m_aEmojiCompletionColon[0] = '\0';
+		ResetTabCompletion();
 		// 首次以空输入呼出全体聊天框时登记当前待回复私信序号；即使立刻 Esc 关闭，
 		// 也会在 DisableMode 中消费掉，保证第二次呼出不再出现。
 		m_OfferedPendingWhisperSeq = (m_Mode == MODE_ALL && m_Input.IsEmpty()) ? m_InteractionTracker.PendingWhisperSeq() : 0;
@@ -2031,7 +1945,7 @@ void CChat::EnableMode(int Team)
 void CChat::DisableMode()
 {
 	// 合并同一轮聊天里的多次采纳，切换候选不写盘。
-	if(!m_InlineEmoji.SaveUsage(*Storage()))
+	if(!m_TabCompletion.m_Emoji.SaveUsage(*Storage()))
 		dbg_msg("chat", "Failed to save inline emoji usage");
 	HideCompletionHuds();
 	CloseLanguageMenu();
@@ -2079,8 +1993,7 @@ void CChat::ClearInvalidWhisperDraft()
 
 	// 关闭失效的私聊或转向全体、队伍时，清除正文和旧的历史浏览状态。
 	m_Input.Clear();
-	m_CompletionChosen = -1;
-	m_CompletionUsed = false;
+	ResetTabCompletion();
 	m_pHistoryEntry = nullptr;
 	m_EditingNewLine = true;
 }
@@ -4358,7 +4271,7 @@ void CChat::OnRender()
 
 	// 历史底边始终给输入行留出一整行（没输入时这一格是空的），
 	// 最后一条消息因此停在「全体」上方，不会贴到输入行或状态栏。
-	y = QmChatHistoryBottom(y, ScaledFontSize);
+	y = QmChatHistoryBottom(y, ScaledFontSize, m_TabCompletion.m_Emoji.Shown() != nullptr);
 
 	const float HeightLimit = ShowLargeArea ? CHAT_HEIGHT_MIN : CHAT_HEIGHT_FULL;
 	const ColorRGBA ConfigBackgroundColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClChatBackgroundColor, true));
@@ -5459,8 +5372,7 @@ void CChat::ReplyToChatLine(const CChatLinePopupContext &Context)
 	if(!Context.m_PlayerLine || Context.m_aName[0] == '\0')
 		return;
 
-	m_CompletionChosen = -1;
-	m_CompletionUsed = false;
+	ResetTabCompletion();
 	if(Context.m_TeamNumber == TEAM_WHISPER_SEND || Context.m_TeamNumber == TEAM_WHISPER_RECV)
 	{
 		SetChatMode(MODE_ALL);

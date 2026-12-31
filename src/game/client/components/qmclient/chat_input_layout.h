@@ -21,8 +21,13 @@ inline float QmChatInputRowHeight(float FontSize)
 // 历史区底边：输入行只占一行文字（「全体」/「聊天」前缀那一行），
 // 翻译按钮的胶囊高度不属于行距，不能拿来当留白，否则消息和输入行之间会多出半行。
 // 真正聊天与 HUD 编辑器的固定预览都从这里取值，两个画面才不会一个贴底、一个悬空。
-inline float QmChatHistoryBottom(float BaseY, float FontSize)
+inline float QmChatHistoryBottom(float BaseY, float FontSize, bool InlineSuggestion = false)
 {
+	if(InlineSuggestion)
+	{
+		namespace Token = ui_token::chat::inline_emoji;
+		return BaseY - std::max(0.0f, FontSize) * (Token::HEIGHT_EM + 2.0f * Token::GAP_EM);
+	}
 	return BaseY - std::max(0.0f, FontSize);
 }
 

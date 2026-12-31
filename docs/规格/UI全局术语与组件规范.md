@@ -450,8 +450,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.16e 聊天行内表情建议（inline emoji suggestion）
 
-- **定义**　光标前的中文词按最长后缀匹配。多个词可以对应同一表情，同词的多个候选按本机实际采纳次数、最近采纳顺序和词表顺序排列。Shift+Tab 切换候选，Tab 替换当前词。继续输入、切换候选和直接发送均不计入次数。
-- **唯一实现**　`CQmChatInlineEmoji` 负责匹配、选词、替换和淡入，复用 `CQmChatUsage` 在本地保存词与表情的对应次数。预览由 `QmRenderChatInlineEmoji` 绘制，尺寸和初始透明度取 `ui_token::chat::inline_emoji`。独立开关 `qm_chat_inline_emoji` 默认开启。
+- **定义**　光标前的中文词按最长后缀匹配。多个词可以对应同一表情，同词的多个候选按本机实际采纳次数、最近采纳顺序和词表顺序排列。同时匹配玩家名时，Tab 优先补全人名，Shift+Tab 依次预览各个表情并可回到人名。进入人名补全后，Tab 和 Shift+Tab 只在匹配的玩家之间正向和反向循环。没有人名时，Shift+Tab 切换表情，Tab 替换光标前的关键词。只有实际采纳表情才计入次数。
+- **唯一实现**　`CQmChatInlineEmoji` 负责匹配、选词、替换和淡入，复用 `CQmChatUsage` 在本地保存词与表情的对应次数。`CQmChatTabCompletion` 复用玩家名单版本和输入内容决定 Tab 候选，`QmRenderChatInlineEmoji` 在同一条提示中展示 Tab 与 Shift+Tab 各自对应的结果，`QmChatHistoryBottom` 为提示预留空间。尺寸和初始透明度取 `ui_token::chat::inline_emoji`。独立开关 `qm_chat_inline_emoji` 默认开启。
 - **禁止的反面写法**　把预览写入草稿、保存整句聊天、为提示挪动正文、每帧重播淡入，或在输入法组字选词、存在选区、命令、表情宫格和玩家名循环补全时抢占 Tab。
 
 | 补全浮层 | 触发条件 | 布局与导航 | 唯一实现 |

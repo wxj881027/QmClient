@@ -1,5 +1,6 @@
 #include <game/client/QmUi/UiTheme.h>
 #include <game/client/components/qmclient/chat_emoji_hud_render.h>
+#include <game/client/components/qmclient/chat_input_layout.h>
 #include <game/client/components/qmclient/console_appearance.h>
 
 #include <test/support/qm_real_ui_fixture.h>
@@ -34,6 +35,274 @@ namespace
 			return m_Hint.TryAccept({IInput::FLAG_PRESS, Key, 0, {}}, m_Line, m_Keys, Available);
 		}
 	};
+
+	class QmChatTabCompletion : public QmChatInlineEmoji
+	{
+	protected:
+		CQmChatTabCompletion m_Tab;
+		std::vector<const char *> m_vPlayers{"无语czd"};
+		uint64_t m_Revision = 1;
+		int m_Scans = 0;
+
+		auto Players()
+		{
+			return [this](auto Add) {
+				++m_Scans;
+				for(const char *pPlayer : m_vPlayers)
+					Add(pPlayer);
+			};
+		}
+
+		void Preview(bool Enabled = true)
+		{
+			m_Tab.Update(m_Line, m_Keys, Enabled, m_AnimRuntime, m_Revision, Players());
+		}
+
+		bool Tab(bool Shift = false, bool Enabled = true)
+		{
+			m_Keys.m_Shift = Shift;
+			return m_Tab.Complete(m_Line, m_Keys, Enabled, m_Revision, Players());
+		}
+	};
+}
+
+TEST_F(QmChatTabCompletion, TabUsesDisplayedPlayerAndCyclesOnlyNamesInBothDirections)
+{
+	m_vPlayers = {"啊无语", "无语czd", "无语xy"};
+	m_Line.Set("无语");
+	Preview();
+	ASSERT_TRUE(m_Tab.m_Emoji.PlayerSelected());
+	EXPECT_EQ(m_Tab.m_Emoji.Player(), "无语czd");
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "无语czd: ");
+	Preview();
+	EXPECT_EQ(m_Tab.m_Emoji.Shown(), nullptr);
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "无语xy: ");
+	ASSERT_TRUE(Tab(true));
+	EXPECT_STREQ(m_Line.GetString(), "无语czd: ");
+	ASSERT_TRUE(Tab(true));
+	EXPECT_STREQ(m_Line.GetString(), "啊无语: ");
+	EXPECT_EQ(m_Scans, 1);
+}
+
+TEST_F(QmChatTabCompletion, ShiftTabPreviewsEachEmojiAndReturnsToPlayerWithoutEditing)
+{
+	m_Line.Set("无语");
+	Preview();
+	ASSERT_TRUE(Tab(true));
+	Preview();
+	EXPECT_FALSE(m_Tab.m_Emoji.PlayerSelected());
+	EXPECT_EQ(m_Tab.m_Emoji.SelectedIndex(), 0u);
+	ASSERT_TRUE(Tab(true));
+	EXPECT_EQ(m_Tab.m_Emoji.SelectedIndex(), 1u);
+	ASSERT_TRUE(Tab(true));
+	EXPECT_TRUE(m_Tab.m_Emoji.PlayerSelected());
+	EXPECT_STREQ(m_Line.GetString(), "无语");
+	ASSERT_TRUE(Tab(true));
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "🙃");
+	EXPECT_EQ(m_Scans, 1);
+}
+
+TEST_F(QmChatTabCompletion, SingleEmojiCanBeChosenWithoutTouchingSurroundingText)
+{
+	m_vPlayers = {"生气了"};
+	m_Line.Set("前 生气了 后");
+	m_Line.SetCursorOffset(str_length("前 生气"));
+	Preview();
+	ASSERT_TRUE(m_Tab.m_Emoji.PlayerSelected());
+	ASSERT_TRUE(Tab(true));
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "前 😡了 后");
+	EXPECT_EQ(m_Line.GetCursorOffset(), str_length("前 😡"));
+}
+
+TEST_F(QmChatTabCompletion, NameUsesWholeTokenAndKeepsExistingSeparatorAndSuffix)
+{
+	m_Line.Set("无语 后文");
+	m_Line.SetCursorOffset(str_length("无语"));
+	Preview();
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "无语czd: 后文");
+	EXPECT_EQ(m_Line.GetCursorOffset(), str_length("无语czd:"));
+	m_Line.Set("前 无语c 后文");
+	m_Line.SetCursorOffset(str_length("前 无语"));
+	Preview();
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "前 无语czd 后文");
+}
+
+TEST_F(QmChatTabCompletion, NoPlayerKeepsEmojiCycleAndCachesMissesUntilRosterChanges)
+{
+	m_Line.Set("笑死");
+	for(int i = 0; i < 8; ++i)
+		Preview();
+	EXPECT_EQ(m_Scans, 1);
+	ASSERT_TRUE(Tab(true));
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "🤣");
+	EXPECT_EQ(m_Scans, 1);
+	m_Line.Set("普通文本");
+	Preview();
+	EXPECT_EQ(m_Scans, 1);
+	m_Line.Set("无语");
+	Preview();
+	ASSERT_TRUE(m_Tab.m_Emoji.PlayerSelected());
+	m_vPlayers.clear();
+	++m_Revision;
+	EXPECT_FALSE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "无语");
+	Preview();
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "🙃");
+}
+
+TEST_F(QmChatTabCompletion, DepartureCannotReplaceAnExplicitlySelectedEmojiWithTheDefault)
+{
+	m_Line.Set("无语");
+	Preview();
+	ASSERT_TRUE(Tab(true));
+	ASSERT_TRUE(Tab(true));
+	m_vPlayers.clear();
+	++m_Revision;
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "😶");
+}
+
+TEST_F(QmChatTabCompletion, SameWordAtDifferentCursorCannotReuseExplicitEmojiSelection)
+{
+	m_Line.Set("无语 无语");
+	Preview();
+	ASSERT_TRUE(Tab(true));
+	m_Line.SetCursorOffset(str_length("无语"));
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "无语czd: 无语");
+}
+
+TEST_F(QmChatTabCompletion, CompositionSelectionAndModifiersCannotFallThroughToNames)
+{
+	m_Line.Set("无语");
+	Preview();
+	m_Keys.m_Composing = true;
+	EXPECT_FALSE(Tab());
+	m_Keys.m_Composing = false;
+	m_Keys.m_CandidateCount = 2;
+	EXPECT_FALSE(Tab(true));
+	m_Keys.m_CandidateCount = 0;
+	m_Line.SelectAll();
+	EXPECT_FALSE(Tab());
+	m_Line.SelectNothing();
+	m_Keys.m_Modifier = true;
+	EXPECT_FALSE(Tab());
+	m_Keys.m_Modifier = false;
+	m_Keys.m_Alt = true;
+	EXPECT_FALSE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "无语");
+}
+
+TEST_F(QmChatTabCompletion, DisabledHintAndTabBeforeFirstFrameStillCompleteNames)
+{
+	m_Line.Set("无语");
+	Preview(false);
+	ASSERT_EQ(m_Tab.m_Emoji.Shown(), nullptr);
+	EXPECT_EQ(m_Scans, 0);
+	ASSERT_TRUE(Tab(false, false));
+	EXPECT_STREQ(m_Line.GetString(), "无语czd: ");
+	m_Tab.Reset();
+	m_Line.Set("无语");
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "无语czd: ");
+}
+
+TEST_F(QmChatTabCompletion, RosterChangeDuringCycleSkipsDeparturesAndUsesOriginalQuery)
+{
+	m_vPlayers = {"无语a", "无语b", "无语c"};
+	m_Line.Set("无语");
+	Preview();
+	ASSERT_TRUE(Tab());
+	m_vPlayers = {"无语a", "别名", "无语c"};
+	++m_Revision;
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "无语c: ");
+	m_vPlayers.clear();
+	++m_Revision;
+	EXPECT_FALSE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "无语c: ");
+}
+
+TEST_F(QmChatTabCompletion, InvalidOrOversizedNamesCannotConsumeEmojiOrTruncateSuffix)
+{
+	m_vPlayers = {"", nullptr, "无语czd"};
+	CLineInputBuffered<sizeof("无语 后文")> Full;
+	Full.Set("无语 后文");
+	Full.SetCursorOffset(str_length("无语"));
+	m_Tab.Update(Full, m_Keys, true, m_AnimRuntime, m_Revision, Players());
+	ASSERT_FALSE(m_Tab.m_Emoji.PlayerSelected());
+	ASSERT_TRUE(m_Tab.Complete(Full, m_Keys, true, m_Revision, Players()));
+	EXPECT_STREQ(Full.GetString(), "🙃 后文");
+}
+
+TEST_F(QmChatTabCompletion, CommandArgumentKeepsQuotesAndOneUndoRestoresOriginalQuery)
+{
+	m_vPlayers = {"Al Lee", "Alic\"e"};
+	m_Line.SetUndoEnabled(true);
+	m_Line.Set("/w al 后文");
+	m_Line.SetCursorOffset(str_length("/w al"));
+	Preview();
+	EXPECT_EQ(m_Tab.m_Emoji.Shown(), nullptr);
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "/w \"Al Lee\" 后文");
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "/w \"Alic\\\"e\" 后文");
+	ASSERT_TRUE(m_Line.Undo());
+	EXPECT_STREQ(m_Line.GetString(), "/w al 后文");
+	EXPECT_EQ(m_Line.GetCursorOffset(), str_length("/w al"));
+}
+
+TEST_F(QmChatTabCompletion, PlainShiftTabStartsWithLastNameAndEditingCancelsTheCycle)
+{
+	m_vPlayers = {"Al", "Alex", "Bob"};
+	m_Line.Set("al");
+	ASSERT_TRUE(Tab(true));
+	EXPECT_STREQ(m_Line.GetString(), "Alex: ");
+	m_Line.Set("bo");
+	ASSERT_TRUE(Tab());
+	EXPECT_STREQ(m_Line.GetString(), "Bob: ");
+}
+
+TEST_F(QmChatTabCompletion, PreviewShowsTheActualNextChoiceAndClearsHistoryForBothKeys)
+{
+	m_vPlayers = {"无语abcdefghi"};
+	m_Line.Set("无语");
+	const CUIRect Input{0, 245, 240, 18};
+	Graphics().MapScreen(0, 0, 240, 300);
+	Preview();
+	auto &Hint = m_Tab.m_Emoji;
+	for(int i = 0; i < 3; ++i)
+	{
+		ASSERT_NE(Hint.Shown(), nullptr);
+		EXPECT_EQ(Hint.PlayerSelected(), i == 0);
+		EXPECT_EQ(Hint.NextIsPlayer(), i == 2);
+		if(i < 2)
+		{
+			ASSERT_NE(Hint.NextEmoji(), nullptr);
+			EXPECT_STREQ(Hint.NextEmoji()->m_pEmoji, i == 0 ? "🙃" : "😶");
+		}
+		Graphics().m_vRoundedSubmissions.clear();
+		Graphics().m_vTextSubmissions.clear();
+		QmRenderChatInlineEmoji(Hint, m_Ui, vec2(237, 245), Input, 8);
+		ASSERT_GE(Graphics().m_vRoundedSubmissions.size(), 3u);
+		ASSERT_GE(Graphics().m_vTextSubmissions.size(), 4u);
+		const vec4 Panel = Graphics().m_vRoundedSubmissions.front().m_Rect;
+		EXPECT_GT(Panel.y, QmChatHistoryBottom(Input.y, 8, true));
+		EXPECT_LT(Panel.y + Panel.w, Input.y);
+		EXPECT_GE(Panel.x, 0);
+		EXPECT_LE(Panel.x + Panel.z, 240);
+		ASSERT_TRUE(Tab(true));
+	}
+	EXPECT_TRUE(Hint.PlayerSelected());
+	EXPECT_STREQ(m_Line.GetString(), "无语");
 }
 
 TEST_F(QmChatInlineEmoji, OnlyReplacesTheWordToTheLeftOfTheCaret)
