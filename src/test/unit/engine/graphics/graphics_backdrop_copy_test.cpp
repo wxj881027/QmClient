@@ -18,14 +18,17 @@ namespace
 		const TBegin *m_pBegin = nullptr;
 		const TDraw *m_pDraw = nullptr;
 
-		void Record(EBackendType Backend, ivec2 CopySize = ivec2(961, 541), int Source = 2, bool RecreateAtlas = false)
+		void Record(EBackendType Backend, ivec2 CopySize = ivec2(961, 541), int Source = 2, bool RecreateAtlas = false, bool Temporary = false)
 		{
 			m_Buffer.Reset();
+			if(Temporary)
+				m_Buffer.BeginBackdropCommands(Backend, CopySize, true);
 			TBegin Snapshot;
 			Snapshot.m_TargetId = 2;
 			Snapshot.m_ClipSpace = {1921, 1081};
 			ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Snapshot));
-			m_Buffer.BeginBackdropCommands(Backend, CopySize);
+			if(!Temporary)
+				m_Buffer.BeginBackdropCommands(Backend, CopySize);
 			TDraw Copy;
 			Copy.m_TargetId = 1;
 			Copy.m_State.m_ScreenBR = vec2(961.f, 541.f);
@@ -67,6 +70,43 @@ namespace
 			m_Buffer.UseBackdropRegion({0.8f, 0.75f, 0.9f, 0.85f});
 		}
 	};
+}
+
+TEST(BackdropRegions, SuccessiveDownsamplesKeepCornerTapsWithoutExpandingUnusedHalfPixels)
+{
+	SBackdropRegions Panels;
+	ASSERT_TRUE(Panels.Add({0.25f, 0.25f, 0.5f, 0.5f}));
+	// 64 像素的目标包含第 15 到 32 个片元，三级二倍降采样实际需要源像素 [120, 264)。
+	for(int Size : std::array{64, 128, 256})
+	{
+		Panels = Panels.DualKawaseSource({Size * 2, Size * 2}, {Size, Size}, false);
+		ASSERT_EQ(Panels.m_Count, 1);
+	}
+	const auto Source = Panels.m_aRects[0].Scissor(512, 512);
+	EXPECT_LE(Source.m_X0, 120);
+	EXPECT_LE(Source.m_Y0, 120);
+	EXPECT_GE(Source.m_X1, 264);
+	EXPECT_GE(Source.m_Y1, 264);
+	// 每级仍可向外预留一个双线性邻居，总计至多 1 + 2 + 4。
+	EXPECT_GE(Source.m_X0, 113);
+	EXPECT_GE(Source.m_Y0, 113);
+	EXPECT_LE(Source.m_X1, 271);
+	EXPECT_LE(Source.m_Y1, 271);
+}
+
+TEST(BackdropRegions, SinglePixelAxisKeepsClampEdgesWhenGaussianRunsOnOtherAxis)
+{
+	SBackdropRegions Panel;
+	ASSERT_TRUE(Panel.Add({0.4f, 0.25f, 0.6f, 0.75f}));
+	const auto Required = Panel.SampledSource({1, 64}, {1, 64}, {0.f, 4.f});
+	ASSERT_EQ(Required.m_Count, 1);
+	const auto Source = Required.m_aRects[0].Scissor(1, 64);
+	EXPECT_EQ(Source.m_X0, 0);
+	EXPECT_EQ(Source.m_X1, 1);
+	EXPECT_LE(Source.m_Y0, 11);
+	EXPECT_GE(Source.m_Y1, 53);
+	EXPECT_GT(Source.m_Y0, 0);
+	EXPECT_LT(Source.m_Y1, 64);
 }
 
 TEST_F(CBackdropCopyTest, OddSizeKarisEdgeTapsSurviveBothTextureOrigins)
@@ -209,6 +249,77 @@ TEST_F(CBackdropCopyTest, WholeTextureReadOrUnusedOutputNeverSeparatesCopyFromIt
 		EXPECT_EQ(m_pDraw->m_pNext->m_Cmd, CCommandBuffer::CMD_RENDER_TARGET_END);
 		EXPECT_EQ(m_pDraw->m_pNext->m_pNext != nullptr, Read);
 	}
+}
+
+TEST_F(CBackdropCopyTest, UnusedPrivateSnapshotIsRemovedTogetherWithItsFilter)
+{
+	ASSERT_NO_FATAL_FAILURE(Record(BACKEND_TYPE_VULKAN, {961, 541}, 2, false, true));
+	ASSERT_EQ(m_Buffer.m_RenderCallCount, 1u);
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_Swap{}));
+	m_Buffer.DiscardUnusedBackdrop(true);
+	ASSERT_EQ(m_Buffer.m_CommandCount, 1u);
+	EXPECT_EQ(m_Buffer.m_RenderCallCount, 0u);
+	ASSERT_NE(m_Buffer.Head(), nullptr);
+	EXPECT_EQ(m_Buffer.Head()->m_Cmd, CCommandBuffer::CMD_SWAP);
+	EXPECT_EQ(m_Buffer.Head()->m_pNext, nullptr);
+
+	// 通道恰好位于尾部时，后续命令仍能接到原位置。
+	ASSERT_NO_FATAL_FAILURE(Record(BACKEND_TYPE_OPENGL, {961, 541}, 2, false, true));
+	m_Buffer.DiscardUnusedBackdrop(true);
+	EXPECT_EQ(m_Buffer.Head(), nullptr);
+	EXPECT_EQ(m_Buffer.m_CommandCount, 0u);
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_Swap{}));
+	ASSERT_NE(m_Buffer.Head(), nullptr);
+	EXPECT_EQ(m_Buffer.Head()->m_Cmd, CCommandBuffer::CMD_SWAP);
+}
+
+TEST_F(CBackdropCopyTest, FailedFilterDropsOnlyItsPrivateCopyAndLeavesNeighborDrawsInOrder)
+{
+	TDraw Before;
+	Before.m_TargetId = 1;
+	Before.m_PrimCount = 1;
+	Before.m_pVertices = m_aVertices.data();
+	ASSERT_TRUE(m_Buffer.TryPublishVertices(Before));
+	m_Buffer.BeginBackdropCommands(BACKEND_TYPE_METAL, {961, 541}, true);
+	TBegin Begin;
+	Begin.m_TargetId = 2;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Begin));
+	ASSERT_TRUE(m_Buffer.TryPublishVertices(Before));
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(TEnd{}));
+	// 降采样在进入第一层滤镜前失败。
+	m_Buffer.EndBackdropCommands();
+	auto After = Before;
+	After.m_TargetId = 3;
+	ASSERT_TRUE(m_Buffer.TryPublishVertices(After));
+	m_Buffer.DiscardUnusedBackdrop(true);
+	ASSERT_EQ(m_Buffer.m_CommandCount, 2u);
+	EXPECT_EQ(m_Buffer.m_RenderCallCount, 2u);
+	ASSERT_NE(m_Buffer.Head(), nullptr);
+	ASSERT_EQ(m_Buffer.Head()->m_Cmd, CCommandBuffer::CMD_RENDER_TARGET_DRAW);
+	EXPECT_EQ(static_cast<const TDraw *>(m_Buffer.Head())->m_TargetId, 1);
+	const auto *pNext = m_Buffer.Head()->m_pNext;
+	ASSERT_NE(pNext, nullptr);
+	ASSERT_EQ(pNext->m_Cmd, CCommandBuffer::CMD_RENDER_TARGET_DRAW);
+	EXPECT_EQ(static_cast<const TDraw *>(pNext)->m_TargetId, 3);
+	EXPECT_EQ(pNext->m_pNext, nullptr);
+}
+
+TEST_F(CBackdropCopyTest, PrivateCaptureClipsUsedPixelsButPreservesUnrelatedWork)
+{
+	ASSERT_NO_FATAL_FAILURE(Record(BACKEND_TYPE_VULKAN, {961, 541}, 2, false, true));
+	UseTwoPanels();
+	m_Buffer.DiscardUnusedBackdrop(true);
+	ASSERT_EQ(m_Buffer.m_CommandCount, 7u);
+	EXPECT_EQ(m_Buffer.m_RenderCallCount, 2u);
+	EXPECT_TRUE(m_pBegin->HasFilterArea(961, 541));
+	EXPECT_TRUE(m_pDraw->m_State.m_ClipEnable);
+
+	ASSERT_NO_FATAL_FAILURE(Record(BACKEND_TYPE_OPENGL, {961, 541}, 2, true, true));
+	m_Buffer.DiscardUnusedBackdrop(true);
+	EXPECT_EQ(m_Buffer.m_CommandCount, 7u);
+	EXPECT_EQ(m_Buffer.m_RenderCallCount, 1u);
+	EXPECT_FALSE(m_pDraw->m_State.m_ClipEnable);
+	EXPECT_EQ(m_pDraw->m_pNext->m_pNext->m_Cmd, CCommandBuffer::CMD_TEXT_TEXTURES_CREATE);
 }
 
 TEST_F(CBackdropCopyTest, SplittingTheSubmissionDuringTheCopyKeepsTheWholeImage)

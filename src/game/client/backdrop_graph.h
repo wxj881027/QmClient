@@ -19,11 +19,11 @@ class CBackdropGraph
 	{
 		IOptionalBackdrop *m_pActive = nullptr;
 
-		void Begin(IOptionalBackdrop *pTracker)
+		void Begin(IOptionalBackdrop *pTracker, ivec2 TemporaryCopy = ivec2(0, 0))
 		{
 			if(pTracker)
 			{
-				pTracker->BeginBackdropCommands();
+				pTracker->BeginBackdropCommands(TemporaryCopy);
 				m_pActive = pTracker;
 			}
 		}
@@ -77,11 +77,9 @@ public:
 				Draw.m_W = static_cast<float>(Capture.x);
 				Draw.m_H = static_cast<float>(Capture.y);
 				const CScreenRect Projection(0.f, 0.f, Draw.m_W, Draw.m_H);
-				if(!material::DrawToTarget(Graphics, Snapshot, Graphics.GetScreen(), Projection, [&] {
-					   // 此时目标已打开，命令层可识别这次独立复制，而不会把它之前的场景绘制纳入裁剪。
-					   Recording.Begin(pTracker);
-					   Graphics.DrawRenderTarget(Input, Draw);
-				   }))
+				// Snapshot 只属于此图。标记完整的复制通道，未采样时可连同后续滤镜一起撤销。
+				Recording.Begin(pTracker, Capture);
+				if(!material::DrawToTarget(Graphics, Snapshot, Graphics.GetScreen(), Projection, [&] { Graphics.DrawRenderTarget(Input, Draw); }))
 					return false;
 			}
 			else

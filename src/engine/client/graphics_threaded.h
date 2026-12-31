@@ -1427,16 +1427,20 @@ public:
 		return Rows;
 	}
 
-	void BeginBackdropCommands(EBackendType CopyBackend = BACKEND_TYPE_AUTO, ivec2 CopySize = ivec2(0, 0))
+	void BeginBackdropCommands(EBackendType CopyBackend = BACKEND_TYPE_AUTO, ivec2 CopySize = ivec2(0, 0), bool TemporaryCopy = false)
 	{
 		// 新的背景源即将覆盖旧输出。先按旧消费者完成上一条链，避免混用两次采样区域。
 		DiscardUnusedBackdrop(true);
 		m_pBackdropBefore = m_pCmdBufferTail;
 		m_LayerCopy = {};
 		const bool TopLeft = CopyBackend == BACKEND_TYPE_VULKAN || CopyBackend == BACKEND_TYPE_METAL;
-		if((TopLeft || CopyBackend == BACKEND_TYPE_OPENGL || CopyBackend == BACKEND_TYPE_OPENGL_ES) &&
-			m_pBackdropBefore && m_pBackdropBefore->m_Cmd == CMD_RENDER_TARGET_BEGIN && CopySize.x > 0 && CopySize.y > 0)
-			m_LayerCopy = {static_cast<SCommand_RenderTarget_Begin *>(m_pBackdropBefore), CopySize, TopLeft};
+		if((TopLeft || CopyBackend == BACKEND_TYPE_OPENGL || CopyBackend == BACKEND_TYPE_OPENGL_ES) && CopySize.x > 0 && CopySize.y > 0)
+		{
+			if(TemporaryCopy)
+				m_LayerCopy = {nullptr, CopySize, TopLeft, nullptr, m_RenderCallCount};
+			else if(m_pBackdropBefore && m_pBackdropBefore->m_Cmd == CMD_RENDER_TARGET_BEGIN)
+				m_LayerCopy = {static_cast<SCommand_RenderTarget_Begin *>(m_pBackdropBefore), CopySize, TopLeft};
+		}
 		m_pFinalBackdropPass = nullptr;
 		m_BackdropRegions = {};
 		m_pBackdropLast = nullptr;
@@ -1449,17 +1453,32 @@ public:
 		if(!m_RecordingBackdrop)
 			return;
 		m_RecordingBackdrop = false;
-		if(m_LayerCopy.m_pBegin)
+		SCommand *pFirst = m_pBackdropBefore ? m_pBackdropBefore->m_pNext : Head();
+		if(m_LayerCopy.m_Size.x > 0)
 		{
-			// 只认紧邻的单次复制。复制通道的 Begin/Draw/End 必须成组保留，撤销只作用于后续滤镜。
+			// 只接受一次完整的 Begin/Draw/End。外部通道仍有其他所有者，不能撤销它的复制。
+			const bool Temporary = !m_LayerCopy.m_pBegin;
+			if(Temporary)
+			{
+				if(!pFirst || pFirst->m_Cmd != CMD_RENDER_TARGET_BEGIN)
+					return;
+				m_LayerCopy.m_pBegin = static_cast<SCommand_RenderTarget_Begin *>(pFirst);
+			}
 			const auto *pDraw = m_LayerCopy.m_pBegin->m_pNext;
 			if(!pDraw || pDraw->m_Cmd != CMD_RENDER_TARGET_DRAW || !pDraw->m_pNext || pDraw->m_pNext->m_Cmd != CMD_RENDER_TARGET_END)
 				return;
-			m_pBackdropBefore = pDraw->m_pNext;
+			if(Temporary)
+			{
+				m_LayerCopy.m_pOwnedEnd = pDraw->m_pNext;
+				m_LayerCopy.m_RenderCalls = m_RenderCallCount - m_LayerCopy.m_RenderCalls;
+			}
+			else
+				m_pBackdropBefore = pDraw->m_pNext;
+			pFirst = pDraw->m_pNext->m_pNext;
 		}
 		size_t Count = 0;
 		SCommand_RenderTarget_GaussianBlurPass *pFinal = nullptr;
-		for(SCommand *pCmd = m_pBackdropBefore ? m_pBackdropBefore->m_pNext : Head(); pCmd; pCmd = pCmd->m_pNext)
+		for(SCommand *pCmd = pFirst; pCmd; pCmd = pCmd->m_pNext)
 		{
 			if(pCmd->m_Cmd == CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS)
 				pFinal = static_cast<SCommand_RenderTarget_GaussianBlurPass *>(pCmd);
@@ -1469,7 +1488,7 @@ public:
 				return;
 			++Count;
 		}
-		if(Count)
+		if(Count || m_LayerCopy.m_pOwnedEnd)
 		{
 			m_pBackdropLast = m_pCmdBufferTail;
 			m_pFinalBackdropPass = pFinal;
@@ -1509,6 +1528,11 @@ public:
 		if(m_pCmdBufferTail == m_pBackdropLast)
 			m_pCmdBufferTail = m_pBackdropBefore;
 		m_CommandCount -= m_BackdropCommands;
+		if(m_LayerCopy.m_pOwnedEnd)
+		{
+			m_CommandCount -= 3;
+			m_RenderCallCount -= m_LayerCopy.m_RenderCalls;
+		}
 		m_pBackdropLast = nullptr;
 	}
 
@@ -1948,7 +1972,8 @@ private:
 		// 有跨提交、尺寸不符或无关绘制时仍处理完整输入。
 		using EMode = IGraphics::EBlurMode;
 		constexpr int MaxPasses = 2 * IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS + 1;
-		SCommand *pCmd = m_pBackdropBefore ? m_pBackdropBefore->m_pNext : Head();
+		const auto *pBefore = m_LayerCopy.m_pOwnedEnd ? m_LayerCopy.m_pOwnedEnd : m_pBackdropBefore;
+		SCommand *pCmd = pBefore ? pBefore->m_pNext : Head();
 		if(!pCmd)
 			return;
 		// 已完成的离屏层从第一次滤镜开始追踪。交换链则还要反推出捕获的范围。
@@ -2039,6 +2064,8 @@ private:
 		SCommand_RenderTarget_Begin *m_pBegin = nullptr;
 		ivec2 m_Size{0, 0};
 		bool m_TopLeft = false;
+		SCommand *m_pOwnedEnd = nullptr;
+		size_t m_RenderCalls = 0;
 	};
 	SBackdropLayerCopy m_LayerCopy;
 	SCommand *m_pBackdropBefore = nullptr;
@@ -2657,9 +2684,11 @@ public:
 	void EndRenderTarget() override;
 	void DrawRenderTarget(CRenderTargetHandle Target, const SRenderTargetDrawParams &Params) override;
 	uint64_t BackdropTargetPass() const override { return m_ActiveRenderTarget.IsValid() ? m_RenderTargetPass : 0; }
-	void BeginBackdropCommands() override
+	void BeginBackdropCommands(ivec2 TemporaryCopy = ivec2(0, 0)) override
 	{
-		if(m_pBackend && m_ActiveRenderTarget.IsValid() && IsRenderTargetHandleAllocated(m_ActiveRenderTarget))
+		if(m_pBackend && !m_ActiveRenderTarget.IsValid() && TemporaryCopy.x > 0 && TemporaryCopy.y > 0)
+			m_FrameCommands.Current()->BeginBackdropCommands(m_pBackend->GetBackendType(), TemporaryCopy, true);
+		else if(m_pBackend && m_ActiveRenderTarget.IsValid() && IsRenderTargetHandleAllocated(m_ActiveRenderTarget))
 			m_FrameCommands.Current()->BeginBackdropCommands(m_pBackend->GetBackendType(), m_RenderTargets.Size(m_ActiveRenderTarget.Id()));
 		else
 			m_FrameCommands.Current()->BeginBackdropCommands();

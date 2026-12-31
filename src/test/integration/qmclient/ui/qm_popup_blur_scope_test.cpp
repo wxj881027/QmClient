@@ -144,7 +144,12 @@ namespace
 		void Present() { AdvanceBackdropSwap(); }
 		uint64_t BackdropTargetPass() const override { return m_TargetActive ? static_cast<uint64_t>(m_BeginTargets) : 0; }
 		int m_OptionalBegin = 0, m_OptionalEnd = 0, m_OptionalUses = 0;
-		void BeginBackdropCommands() override { ++m_OptionalBegin; }
+		ivec2 m_TemporaryCopy{0, 0};
+		void BeginBackdropCommands(ivec2 TemporaryCopy) override
+		{
+			++m_OptionalBegin;
+			m_TemporaryCopy = TemporaryCopy;
+		}
 		void EndBackdropCommands() override { ++m_OptionalEnd; }
 		void UseBackdropCommands() override { ++m_OptionalUses; }
 		std::vector<SBackdropRegion> m_vRegions;
@@ -479,13 +484,14 @@ TEST_F(QmUiLoadingBlurGraphics, NestedTargetCanReadExistingImageButCannotReplace
 	m_Graphics.DestroyRenderTarget(&Target);
 }
 
-TEST_F(QmUiLoadingBlurGraphics, CustomHudProjectionKeepsWholeTexture)
+TEST_F(QmUiLoadingBlurGraphics, CustomHudMaterialKeepsWholeTexture)
 {
 	m_Ui.BeginBackgroundFrame();
 	SGraphicsHudCapture Hud;
 	Hud.m_Scale = 0.45f;
 	m_Graphics.SetHudCapture(&Hud);
-	m_Ui.RenderGaussianBlur(m_Rect);
+	const vec4 Uv(0.1f, 0.9f, 0.25f, -0.2f);
+	EXPECT_TRUE(m_Ui.GaussianBlurTarget(&Uv).IsValid());
 	m_Graphics.SetHudCapture(nullptr);
 	EXPECT_EQ(m_Graphics.m_OptionalUses, 1);
 	EXPECT_TRUE(m_Graphics.m_vRegions.empty());
@@ -493,6 +499,61 @@ TEST_F(QmUiLoadingBlurGraphics, CustomHudProjectionKeepsWholeTexture)
 	EXPECT_EQ(m_Graphics.m_OptionalUses, 2);
 	EXPECT_EQ(m_Graphics.m_vRegions.size(), 1u);
 	EXPECT_EQ(m_Graphics.m_Captures, 1);
+}
+
+TEST_F(QmUiLoadingBlurGraphics, TransformedHudPanelReadsOriginalClipWithRoundedEdges)
+{
+	m_Graphics.SetRenderScreenSize(1920, 1080);
+	m_Ui.BeginBackgroundFrame();
+	const CUIRect Clip{41.25f, 50.75f, 40.5f, 30.75f};
+	m_Ui.ClipEnable(&Clip);
+	for(float Scale : {0.45f, 1.0f, 1.75f})
+	{
+		SGraphicsHudCapture Hud;
+		Hud.m_Scale = Scale;
+		Hud.m_Offset = {0.57f, 0.28f};
+		m_Graphics.SetHudCapture(&Hud);
+		m_Ui.RenderGaussianBlur(m_Rect, 1.f, IGraphics::CORNER_ALL, 8.f);
+		m_Graphics.SetHudCapture(nullptr);
+		ASSERT_EQ(m_Graphics.m_vRegions.size(), 1u);
+		const auto &Area = m_Graphics.m_vRegions[0];
+		// 平移改变面板画到哪里，不改变其读取的背景 UV。缩小时也要覆盖投影取整的邻居。
+		const auto Pixels = Area.Scissor(1920, 1080);
+		EXPECT_LE(Pixels.m_X0, 40);
+		EXPECT_GE(Pixels.m_X1, 83);
+		EXPECT_LE(Pixels.m_Y0, 997);
+		EXPECT_GE(Pixels.m_Y1, 1031);
+		EXPECT_LT(Pixels.m_X1 - Pixels.m_X0, 54);
+		EXPECT_LT(Pixels.m_Y1 - Pixels.m_Y0, 44);
+		m_Graphics.m_vRegions.clear();
+	}
+	m_Ui.ClipDisable();
+	EXPECT_EQ(m_Graphics.m_Captures, 1);
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 3);
+}
+
+TEST_F(QmUiLoadingBlurGraphics, ProjectedPanelsClampBothTextureCornersAtOddSizes)
+{
+	m_Graphics.SetRenderScreenSize(1921, 1081);
+	m_Ui.BeginBackgroundFrame();
+	SGraphicsHudCapture Hud;
+	Hud.m_Scale = 0.7f;
+	Hud.m_Offset = {0.15f, 0.2f};
+	m_Graphics.SetHudCapture(&Hud);
+	m_Ui.RenderGaussianBlur({-4.5f, -2.5f, 80.f, 40.f});
+	m_Ui.RenderGaussianBlur({1840.75f, 1039.5f, 81.f, 45.f});
+	m_Graphics.SetHudCapture(nullptr);
+	ASSERT_EQ(m_Graphics.m_vRegions.size(), 2u);
+	const auto &TopLeft = m_Graphics.m_vRegions.front();
+	EXPECT_EQ(TopLeft.m_U0, 0.f);
+	EXPECT_EQ(TopLeft.m_V1, 1.f);
+	EXPECT_LT(TopLeft.m_U1, 0.05f);
+	EXPECT_GT(TopLeft.m_V0, 0.95f);
+	const auto &BottomRight = m_Graphics.m_vRegions.back();
+	EXPECT_EQ(BottomRight.m_U1, 1.f);
+	EXPECT_EQ(BottomRight.m_V0, 0.f);
+	EXPECT_GT(BottomRight.m_U0, 0.95f);
+	EXPECT_LT(BottomRight.m_V1, 0.05f);
 }
 
 TEST_F(QmUiBlurGraphics, ForegroundSurfaceWithoutBackgroundBoundaryDoesNotCapture)
@@ -508,6 +569,7 @@ TEST_F(QmUiBlurGraphics, ForegroundSurfaceWithoutBackgroundBoundaryDoesNotCaptur
 TEST_F(QmUiBlurGraphics, IngameBackdropBecomesRequiredOnlyWhenSampled)
 {
 	m_Ui.BeginBackgroundFrame();
+	EXPECT_EQ(m_Graphics.m_TemporaryCopy, ivec2(0, 0));
 	EXPECT_EQ(m_Graphics.m_OptionalBegin, 1);
 	EXPECT_EQ(m_Graphics.m_OptionalEnd, 1);
 	EXPECT_EQ(m_Graphics.m_OptionalUses, 0);
@@ -850,6 +912,8 @@ TEST_F(QmUiBlurGraphics, LayerFallbackAvoidsSwapchainCaptureWhenCaptureUnsupport
 	EXPECT_EQ(m_Graphics.m_OptionalBegin, 1);
 	EXPECT_EQ(m_Graphics.m_OptionalEnd, 1);
 	EXPECT_EQ(m_Graphics.m_vRegions.size(), 1u);
+	EXPECT_GT(m_Graphics.m_TemporaryCopy.x, 0);
+	EXPECT_GT(m_Graphics.m_TemporaryCopy.y, 0);
 	EXPECT_GE(m_Graphics.m_BeginTargets, 2); // 背景层和降采样
 	EXPECT_EQ(m_Graphics.m_Captures, 0);
 	EXPECT_EQ(m_Graphics.m_Blurs, 1);

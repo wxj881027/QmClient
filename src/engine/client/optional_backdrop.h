@@ -134,8 +134,16 @@ struct SBackdropRegions
 		for(int i = 0; i < m_Count; ++i)
 		{
 			const auto Rect = m_aRects[i].Scissor(Destination.x, Destination.y);
-			if(!Required.Add({std::max(0.0f, (float)Rect.m_X0 / Destination.x - PadX), std::max(0.0f, (float)Rect.m_Y0 / Destination.y - PadY),
-				   std::min(1.0f, (float)Rect.m_X1 / Destination.x + PadX), std::min(1.0f, (float)Rect.m_Y1 / Destination.y + PadY)}))
+			// 滤镜在目标片元中心取样。用首末中心反推，避免每次降采样都把半个目标像素
+			// 扩大到上一层。贴边时保留纹理端点（含单像素轴），双线性邻域由 Scissor 补齐。
+			const auto First = [](int Start, int Size, float Pad) {
+				return Start == 0 ? 0.0f : std::max(0.0f, (Start + 0.5f) / Size - Pad);
+			};
+			const auto Last = [](int End, int Size, float Pad) {
+				return End == Size ? 1.0f : std::min(1.0f, (End - 0.5f) / Size + Pad);
+			};
+			if(!Required.Add({First(Rect.m_X0, Destination.x, PadX), First(Rect.m_Y0, Destination.y, PadY),
+				   Last(Rect.m_X1, Destination.x, PadX), Last(Rect.m_Y1, Destination.y, PadY)}))
 				return {};
 		}
 		return Required;
@@ -335,7 +343,8 @@ public:
 	uint64_t BackdropSwapCount() const { return m_BackdropSwapCount; }
 	// 0 表示交换链。同一张纹理再次开始绘制时也有独立通道，不能复用上次的菜单边界。
 	virtual uint64_t BackdropTargetPass() const = 0;
-	virtual void BeginBackdropCommands() = 0;
+	// 传入尺寸表示紧接着会录制一份仅供背板使用的临时副本。外部已打开的通道不归背板所有。
+	virtual void BeginBackdropCommands(ivec2 TemporaryCopy = ivec2(0, 0)) = 0;
 	virtual void EndBackdropCommands() = 0;
 	virtual void UseBackdropCommands() = 0;
 	virtual void UseBackdropRegion(SBackdropRegion Region) = 0;

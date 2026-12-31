@@ -814,15 +814,33 @@ bool CUi::GaussianBlurTargetReady() const
 	return m_BackdropFrame.m_Prepared && BackdropFrameCurrent() && m_pGraphics && m_Backdrop.Output(*m_pGraphics).IsValid();
 }
 
-void CUi::UseBackdropRegion(SBackdropRegion Region) const
+void CUi::UseBackdropRegion(SBackdropRegion Region, const SBackdropRegion *pHudClip) const
 {
-	// 嵌套目标、HUD 缩放或中途调整窗口时，逻辑裁剪与实际片元中心未必重合。
-	const auto *pHud = m_pGraphics->HudCapture();
-	if(!CanRecordBackdrop() || (pHud && pHud->Transformed()) ||
-		m_BackdropFrame.m_ScreenSize != ivec2(m_pGraphics->ScreenWidth(), m_pGraphics->ScreenHeight()))
+	const ivec2 Size = m_BackdropFrame.m_ScreenSize;
+	if(!CanRecordBackdrop() || Size != ivec2(m_pGraphics->ScreenWidth(), m_pGraphics->ScreenHeight()))
+	{
 		m_pOptionalBackdrop->UseBackdropCommands();
-	else
-		m_pOptionalBackdrop->UseBackdropRegion(Region);
+		return;
+	}
+	if(const auto *pHud = m_pGraphics->HudCapture(); pHud && pHud->Transformed())
+	{
+		// 只有普通面板保证几何和裁剪一起经过 ApplyHudProjection，且 UV 仍对应原屏幕。
+		// 直接读取纹理的材质可以自行改变坐标，不能套用面板的裁剪边界。
+		if(!pHudClip || Size.x <= 0 || Size.y <= 0 || !std::isfinite(pHud->m_Scale) || pHud->m_Scale <= 0.f ||
+			!std::isfinite(pHud->m_Offset.x) || !std::isfinite(pHud->m_Offset.y))
+		{
+			m_pOptionalBackdrop->UseBackdropCommands();
+			return;
+		}
+		// 平移在反投影时抵消。缩放后的裁剪端点按最近像素取整，反推时额外留
+		// 一个目标像素，覆盖端点舍入和多采样边缘。羽化带也受同一裁剪限制。
+		const float Pixel = 1.f / pHud->m_Scale;
+		const float U = Pixel / Size.x;
+		const float V = Pixel / Size.y;
+		Region = {std::max(0.f, pHudClip->m_U0 - U), std::max(0.f, pHudClip->m_V0 - V),
+			std::min(1.f, pHudClip->m_U1 + U), std::min(1.f, pHudClip->m_V1 + V)};
+	}
+	m_pOptionalBackdrop->UseBackdropRegion(Region);
 }
 
 IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget(const vec4 *pScreenUv) const
@@ -1024,8 +1042,10 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 		// 只计算面板与实际像素裁剪区的交集。向外取整的边界也覆盖圆角掩码对齐后的最后一列。
 		const float Width = static_cast<float>(Graphics()->ScreenWidth());
 		const float Height = static_cast<float>(Graphics()->ScreenHeight());
-		UseBackdropRegion({std::max(DrawParams.m_U0, ClipX0 / Width), std::max(DrawParams.m_V1, 1.f - ClipY1 / Height),
-			std::min(DrawParams.m_U1, ClipX1 / Width), std::min(DrawParams.m_V0, 1.f - ClipY0 / Height)});
+		const SBackdropRegion ClipUv{ClipX0 / Width, 1.f - ClipY1 / Height, ClipX1 / Width, 1.f - ClipY0 / Height};
+		const SBackdropRegion Panel{std::max(DrawParams.m_U0, ClipUv.m_U0), std::max(DrawParams.m_V1, ClipUv.m_V0),
+			std::min(DrawParams.m_U1, ClipUv.m_U1), std::min(DrawParams.m_V0, ClipUv.m_V1)};
+		UseBackdropRegion(Panel, &ClipUv);
 	}
 	// 模糊目标在四分之一分辨率下完成全部 Dual Kawase 中间 pass（中间 pass 不做抖动，否则升采样后
 	// 会出现 2x2 斑点）；只有这里把模糊结果全分辨率合成到 8-bit 帧缓冲时才加静态 IGN 抖动。

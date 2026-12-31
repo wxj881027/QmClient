@@ -1131,7 +1131,7 @@ private:
 	bool BackdropFrameCurrent() const;
 	void ResetBackdropFrame();
 	bool CanRecordBackdrop() const;
-	void UseBackdropRegion(SBackdropRegion Region) const;
+	void UseBackdropRegion(SBackdropRegion Region, const SBackdropRegion *pHudClip = nullptr) const;
 	void DestroyGaussianBlurTargets();
 	bool ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSource);
 	void DestroyBackgroundLayerTarget();
