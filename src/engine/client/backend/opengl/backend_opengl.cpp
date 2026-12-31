@@ -1270,10 +1270,10 @@ void CCommandProcessorFragment_OpenGL::PollPixelSamples()
 	while(m_NumPixelSamples)
 	{
 		auto &Sample = m_aPixelSamples[m_FirstPixelSample];
-		const auto Fence = static_cast<GLsync>(Sample.m_pFence);
+		auto *const pFence = static_cast<GLsync>(Sample.m_pFence);
 		// 代次被复用后旧结果已经没有接收者。后续写入仍由 GL 命令顺序保护。
 		const bool Wanted = Sample.m_Request.Pending();
-		const GLenum Result = Wanted ? glClientWaitSync(Fence, 0, 0) : GL_ALREADY_SIGNALED;
+		const GLenum Result = Wanted ? glClientWaitSync(pFence, 0, 0) : GL_ALREADY_SIGNALED;
 		if(Result == GL_TIMEOUT_EXPIRED)
 			return;
 
@@ -1300,7 +1300,7 @@ void CCommandProcessorFragment_OpenGL::PollPixelSamples()
 		}
 		if(Wanted)
 			Sample.m_Request.Publish(aData[0], aData[1], aData[2]);
-		glDeleteSync(Fence);
+		glDeleteSync(pFence);
 		Sample.m_pFence = nullptr;
 		Sample.m_Request = {};
 		--m_NumPixelSamples;
@@ -1710,9 +1710,12 @@ void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &S
 
 		// 直接按列存储投影，OpenGL ES 要求 transpose 为 GL_FALSE。
 		const float aProjection[] = {
-			2.f / (State.m_ScreenBR.x - State.m_ScreenTL.x), 0,
-			0, 2.f / (State.m_ScreenTL.y - State.m_ScreenBR.y),
-			0, 0,
+			2.f / (State.m_ScreenBR.x - State.m_ScreenTL.x),
+			0,
+			0,
+			2.f / (State.m_ScreenTL.y - State.m_ScreenBR.y),
+			0,
+			0,
 			-((State.m_ScreenBR.x + State.m_ScreenTL.x) / (State.m_ScreenBR.x - State.m_ScreenTL.x)),
 			-((State.m_ScreenTL.y + State.m_ScreenBR.y) / (State.m_ScreenTL.y - State.m_ScreenBR.y)),
 		};
@@ -2406,8 +2409,8 @@ void CCommandProcessorFragment_OpenGL2::Cmd_RenderTileLayer(const CCommandBuffer
 	const auto Ranges = pCommand->Ranges();
 	const bool Textured = IsTexturedState(pCommand->m_State);
 	CGLSLTileProgram *pProgram = pCommand->Repeated() ?
-		(Textured ? m_pBorderTileProgramTextured : m_pBorderTileProgram) :
-		(Textured ? m_pTileProgramTextured : m_pTileProgram);
+					     (Textured ? m_pBorderTileProgramTextured : m_pBorderTileProgram) :
+					     (Textured ? m_pTileProgramTextured : m_pTileProgram);
 	UseProgram(pProgram);
 
 	SetState(pCommand->m_State, pProgram, true);

@@ -60,7 +60,7 @@ inline unsigned int GraphicsQuadIndicesToNotify(size_t EndQuad, size_t InitialQu
 	return EndQuad > InitialQuadCapacity && EndQuad <= GRAPHICS_MAX_CONTAINER_QUADS ? static_cast<unsigned int>(EndQuad * 6) : 0;
 }
 
-inline constexpr bool GraphicsQuadIndexRangeValid(size_t IndexCount, size_t FirstQuad = 0)
+constexpr bool GraphicsQuadIndexRangeValid(size_t IndexCount, size_t FirstQuad = 0)
 {
 	constexpr size_t MaxQuads = static_cast<size_t>(std::numeric_limits<uint32_t>::max() / 4) + 1;
 	return IndexCount % 6 == 0 && IndexCount <= std::numeric_limits<size_t>::max() / sizeof(uint32_t) &&

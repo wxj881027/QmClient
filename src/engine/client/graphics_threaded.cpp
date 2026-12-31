@@ -508,7 +508,10 @@ void CGraphics_Threaded::LinesDrawSolid(std::span<const vec2> Points, std::span<
 	if(m_State.m_Texture >= 0 || std::any_of(Edges.begin(), Edges.end(), [&](const auto &Edge) {
 		   return static_cast<size_t>(Edge[0]) >= Points.size() || static_cast<size_t>(Edge[1]) >= Points.size();
 	   }))
-		return IGraphics::LinesDrawSolid(Points, Edges, PointRadius);
+	{
+		IGraphics::LinesDrawSolid(Points, Edges, PointRadius);
+		return;
+	}
 
 	const size_t Total = Edges.size() + (PointRadius > 0 ? Points.size() * 2 : 0);
 	WriteSolidPrimitives<EPrimitiveType::LINES>(Total, [&](size_t First, size_t Count, auto Emit) {
@@ -811,7 +814,8 @@ bool CGraphics_Threaded::QueueTextureCreation(CCommandBuffer::SCommand_Texture_C
 		!(Cmd.m_Flags & (TextureFlag::TO_2D_ARRAY_TEXTURE | TextureFlag::TO_3D_TEXTURE | TextureFlag::NO_2D_TEXTURE)) &&
 		Cmd.m_Width <= STextureCoverage::MAX_DIMENSION && Cmd.m_Height <= STextureCoverage::MAX_DIMENSION)
 	{
-		const size_t Stride = Cmd.m_Flags & TextureFlag::ALPHA_MASK ? 1 : Cmd.m_Flags & TextureFlag::GRAY_ALPHA_MASK ? 2 : 4;
+		const size_t Stride = Cmd.m_Flags & TextureFlag::ALPHA_MASK ? 1 : Cmd.m_Flags & TextureFlag::GRAY_ALPHA_MASK ? 2 :
+															       4;
 		const bool AllowBounds = m_SpriteTextureSlots && (m_NonPositiveTextureLodBias || (Cmd.m_Flags & TextureFlag::NO_MIPMAPS));
 		const std::span<const uint8_t> Pixels{Cmd.m_pData, Cmd.m_Width * Cmd.m_Height * Stride};
 		m_TextureSlots.SetCoverage(Cmd.m_Slot, STextureCoverage::Inspect(Pixels, Cmd.m_Width, Cmd.m_Height, Stride, AllowBounds));
@@ -2510,7 +2514,10 @@ void CGraphics_Threaded::QuadsDrawSolid(std::span<const TSolidQuad> Quads)
 {
 	dbg_assert(m_Drawing == EDrawing::QUADS, "solid quads outside of QuadsBegin");
 	if(!m_SolidStream || m_pHudCapture || m_State.m_Texture >= 0 || ExpandQuadVertices())
-		return IGraphics::QuadsDrawSolid(Quads);
+	{
+		IGraphics::QuadsDrawSolid(Quads);
+		return;
+	}
 	if(Quads.empty())
 		return;
 	if(m_NumVertices)
@@ -2615,7 +2622,10 @@ void CGraphics_Threaded::QuadsDrawMaterial(const SMaterialGrid &Grid)
 	// 单色四边形直接携带独立的原始浮点颜色，连续变色也不必扩展色表。
 	const auto [pData, Selector] = BeginMaterialInstance(Grid.m_Samples, 0, Projection);
 	if(!pData)
-		return IGraphics::QuadsDrawMaterial(Grid);
+	{
+		IGraphics::QuadsDrawMaterial(Grid);
+		return;
+	}
 	pData[0] = vec4(Grid.m_X.x, Grid.m_X.y, Grid.m_Y.x, Grid.m_Y.y);
 	pData[1] = vec4(Grid.m_Origin.x, Grid.m_Origin.y, Grid.m_Alpha, Selector);
 	if(Grid.m_Samples.m_Layout == SMaterialSamples::ELayout::SOLID)
@@ -2647,7 +2657,8 @@ void CGraphics_Threaded::QuadsDrawTrail(const SMaterialTrail &Trail)
 	if(!pData)
 	{
 		// 超长拖影也可能逐个样本交回 GPU。仅当设备不用材质网格时才能按 CPU 量化结果剔除。
-		return DrawTrailSamples(Trail, DiscardTransparent && !m_MaterialGridVectors);
+		DrawTrailSamples(Trail, DiscardTransparent && !m_MaterialGridVectors);
+		return;
 	}
 	pData[0] = vec4(Trail.m_Center.x, Trail.m_Center.y, Trail.m_Size.x, Trail.m_Size.y);
 	pData[1] = vec4(Trail.m_Delta.x, Trail.m_Delta.y, Trail.m_Angle, Trail.m_Rotation);
@@ -3865,7 +3876,7 @@ void CGraphics_Threaded::QueueEntityInstances(const SProceduralEntityBatchParams
 		return;
 	while(!Instances.empty())
 	{
-		Cmd.m_Count = static_cast<unsigned>(std::min<size_t>(Cmd.MAX_INSTANCES, Instances.size()));
+		Cmd.m_Count = static_cast<unsigned>(std::min<size_t>(CCommandBuffer::SCommand_RenderProceduralEntityBatch::MAX_INSTANCES, Instances.size()));
 		auto *pDestination = RecordInstances(Cmd);
 		mem_copy(pDestination, Instances.data(), Cmd.m_Count * sizeof(*pDestination));
 		Instances = Instances.subspan(Cmd.m_Count);
@@ -4543,7 +4554,10 @@ void CGraphics_Threaded::RenderSpriteRects(std::span<const SSpriteRect> Rects)
 	if(Rects.empty())
 		return;
 	if(!m_SpriteTextureSlots || m_pHudCapture || std::any_of(Rects.begin(), Rects.end(), [this](const auto &Rect) { return !IsTextureHandleAllocated(Rect.m_Texture); }))
-		return IGraphics::RenderSpriteRects(Rects);
+	{
+		IGraphics::RenderSpriteRects(Rects);
+		return;
+	}
 
 	const auto Projection = m_State.ScreenTransform();
 	RecordSpriteLayers(Rects, m_State, [&](const SSpriteRect &Rect) -> CCommandBuffer::SCommand_RenderQuadContainerEx::SLayer {
@@ -4575,24 +4589,36 @@ void CGraphics_Threaded::RenderSpriteRects(std::span<const SSpriteRect> Rects)
 void CGraphics_Threaded::RenderSpriteLayers(int ContainerIndex, std::span<const SSpriteLayer> Layers)
 {
 	if(!m_SpriteTextureSlots || !IsQuadContainerBufferingEnabled() || m_pHudCapture || Layers.size() < 2 || !IsQuadContainerIndexValid(ContainerIndex))
-		return IGraphics::RenderSpriteLayers(ContainerIndex, Layers);
+	{
+		IGraphics::RenderSpriteLayers(ContainerIndex, Layers);
+		return;
+	}
 
 	auto &Container = m_vQuadContainers[ContainerIndex];
 	if(Container.m_QuadBufferContainerIndex < 0)
-		return IGraphics::RenderSpriteLayers(ContainerIndex, Layers);
+	{
+		IGraphics::RenderSpriteLayers(ContainerIndex, Layers);
+		return;
+	}
 
 	size_t MaxOffset = 0;
 	for(const auto &Layer : Layers)
 	{
 		if(static_cast<size_t>(Layer.m_QuadOffset) >= Container.m_vQuads.size() || !IsTextureHandleAllocated(Layer.m_Texture))
-			return IGraphics::RenderSpriteLayers(ContainerIndex, Layers);
+		{
+			IGraphics::RenderSpriteLayers(ContainerIndex, Layers);
+			return;
+		}
 		MaxOffset = std::max(MaxOffset, static_cast<size_t>(Layer.m_QuadOffset));
 	}
 	// 容器只追加，已有顶点在 Reset 前不会变化。
 	while(Container.m_LayerPrefix <= MaxOffset)
 	{
 		if(!CanPackSprite(Container.m_vQuads[Container.m_LayerPrefix].m_aVertices))
-			return IGraphics::RenderSpriteLayers(ContainerIndex, Layers);
+		{
+			IGraphics::RenderSpriteLayers(ContainerIndex, Layers);
+			return;
+		}
 		++Container.m_LayerPrefix;
 	}
 
@@ -4927,7 +4953,7 @@ void CGraphics_Threaded::SubmitSprites(int ContainerIndex, int QuadOffset, int D
 			return;
 
 		if(!m_pHudCapture && (EmptySpriteTexture(m_State.m_Texture) ||
-			(!Colored && !m_aColor[0].a && m_State.m_BlendMode == EBlendMode::ALPHA)))
+					     (!Colored && !m_aColor[0].a && m_State.m_BlendMode == EBlendMode::ALPHA)))
 		{
 			WrapNormal();
 			return;
@@ -5770,7 +5796,6 @@ void CGraphics_Threaded::Shutdown()
 	m_Meshes3D.Clear();
 	m_In3DPass = false;
 	m_BufferContainers.Clear();
-
 }
 
 int CGraphics_Threaded::GetNumScreens() const

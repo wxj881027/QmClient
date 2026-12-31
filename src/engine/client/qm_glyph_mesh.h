@@ -18,7 +18,7 @@ struct SQmGlyphMesh : SQmGlyphMetrics
 
 	bool Compile(const SQmGlyphGeometry &Geometry)
 	{
-		static_cast<SQmGlyphMetrics &>(*this) = Geometry;
+		static_cast<SQmGlyphMetrics &>(*this) = static_cast<const SQmGlyphMetrics &>(Geometry);
 		m_vTriangles.clear();
 		size_t Count = 0;
 		for(const auto &Contour : Geometry.m_vContours)
@@ -81,7 +81,12 @@ class CQmGlyphReadyQueue
 	int m_Highest = 0;
 
 public:
-	enum class EAction { TAKE, SKIP, STOP };
+	enum class EAction
+	{
+		TAKE,
+		SKIP,
+		STOP
+	};
 	size_t size() const { return m_Count; }
 	bool empty() const { return !m_Count; }
 	void clear()

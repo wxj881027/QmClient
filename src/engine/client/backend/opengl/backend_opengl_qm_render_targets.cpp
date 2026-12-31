@@ -434,15 +434,15 @@ void CCommandProcessorFragment_OpenGL::FinishReadbackPbo(TTargetReadbacks::SSlot
 	auto &Buffer = Slot.m_Buffer;
 	if(Buffer.m_pFence)
 	{
-		const auto Fence = static_cast<GLsync>(Buffer.m_pFence);
+		auto *const pFence = static_cast<GLsync>(Buffer.m_pFence);
 		// 正常换帧只轮询。显式结算或复用槽位时才允许映射等待尚未结束的传输。
 		if(!Wait)
 		{
-			const GLenum Result = glClientWaitSync(Fence, 0, 0);
+			const GLenum Result = glClientWaitSync(pFence, 0, 0);
 			if(Result != GL_ALREADY_SIGNALED && Result != GL_CONDITION_SATISFIED)
 				return;
 		}
-		glDeleteSync(Fence);
+		glDeleteSync(pFence);
 		Buffer.m_pFence = nullptr;
 	}
 	else if(!Wait)

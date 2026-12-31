@@ -135,8 +135,8 @@ protected:
 	};
 	std::array<SEntityBuffer, 4> m_aEntityBuffers{};
 	size_t m_NextEntityBuffer = 0;
-	void BindInstanceArray(TWGLuint Array, TWGLuint Buffer, int LastAttribute);
-	void SetupEntityArray(TWGLuint Array, TWGLuint Buffer);
+	void BindInstanceArray(TWGLuint Array, TWGLuint Buffer, int LastAttribute) const;
+	void SetupEntityArray(TWGLuint Array, TWGLuint Buffer) const;
 	bool BindEntitySurface(const CGraphicsStreamRun::SDraw &Draw);
 	CGLSLTextProgram *m_pTextOutlineProgram = nullptr;
 	int m_LocTextOutlines = -1;
