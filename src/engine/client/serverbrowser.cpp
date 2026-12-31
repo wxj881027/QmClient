@@ -774,8 +774,12 @@ bool CServerBrowser::SetQmClientServerCounts(const std::unordered_map<std::strin
 			Info.m_QmClientCount = Count;
 			Changed |= m_Filtered.KeyChanged(Info.m_ServerIndex);
 		}
-		if(Changed && GetSortColumn() == IServerBrowser::SORT_QM_CLIENTS)
-			m_NeedResort = true;
+		if(Changed)
+		{
+			++m_QmClientCountsRevision;
+			if(GetSortColumn() == IServerBrowser::SORT_QM_CLIENTS)
+				m_NeedResort = true;
+		}
 		return true;
 	}
 	catch(const std::bad_alloc &)

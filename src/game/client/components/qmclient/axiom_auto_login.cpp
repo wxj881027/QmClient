@@ -73,6 +73,9 @@ void CQmAxiomAutoLogin::ResetConnectionObservation()
 {
 	m_LocalNameObservation = {};
 	m_aObservedServerAddress[0] = '\0';
+	m_MainFirstOnlineTick = -1;
+	m_ServerAutoLoginPending = false;
+	m_ServerAutoLoginDeadline = 0;
 }
 
 void CQmAxiomAutoLogin::ResetState()
@@ -83,6 +86,8 @@ void CQmAxiomAutoLogin::ResetState()
 	m_PasswordHintAnnounced = false;
 	m_ExhaustionAnnounced = false;
 	m_aDummyAutoLoginServer[0] = '\0';
+	m_ServerAutoLoginPending = false;
+	m_ServerAutoLoginDeadline = 0;
 }
 
 void CQmAxiomAutoLogin::TrySendLogin()
@@ -144,7 +149,27 @@ void CQmAxiomAutoLogin::OnMessage(int MsgType, void *pRawMsg)
 		return;
 
 	const EQmAxiomLoginReply Reply = QmClassifyAxiomLoginReply(pText);
+	// 服务端收到 /timeout 后会先用 timeout_code 尝试找回旧会话并回“自动登录中...”；
+	// 该作业结束前 /login 会被服务端静默忽略，所以先等它的回执再发密码登录。
+	if(m_AutoLoginState.m_Attempts == 0)
+	{
+		if(Reply == EQmAxiomLoginReply::PENDING)
+		{
+			m_ServerAutoLoginPending = true;
+			m_ServerAutoLoginDeadline = time_get() + (int64_t)QMCLIENT_AXIOM_AUTO_LOGIN_REPLY_TIMEOUT_SECONDS * time_freq();
+		}
+		else if(m_ServerAutoLoginPending && Reply != EQmAxiomLoginReply::IGNORE)
+		{
+			m_ServerAutoLoginPending = false;
+			m_ServerAutoLoginDeadline = 0;
+		}
+	}
 	const EQmAxiomLoginReply AppliedReply = QmApplyAxiomLoginReply(m_AutoLoginState, Reply, time_get(), time_freq(), pText);
+	if(AppliedReply == EQmAxiomLoginReply::SUCCESS)
+	{
+		m_ServerAutoLoginPending = false;
+		m_ServerAutoLoginDeadline = 0;
+	}
 	if(AppliedReply == EQmAxiomLoginReply::IGNORE || AppliedReply == EQmAxiomLoginReply::PENDING)
 		return;
 
@@ -163,6 +188,8 @@ void CQmAxiomAutoLogin::OnMessage(int MsgType, void *pRawMsg)
 	{
 		GameClient()->Echo(Localize("Axiom auto login failed, retrying"));
 	}
+	// RETRYABLE_CONFLICT（账号已在线/会话尚未释放）静默短间隔重试：
+	// 服务器原文已在聊天栏显示，避免每 2 秒刷一条本地提示。
 }
 
 void CQmAxiomAutoLogin::OnUpdate()
@@ -180,6 +207,13 @@ void CQmAxiomAutoLogin::OnUpdate()
 	}
 	if(m_aObservedServerAddress[0] == '\0' && pServerAddress[0] != '\0')
 		str_copy(m_aObservedServerAddress, pServerAddress, sizeof(m_aObservedServerAddress));
+	if(m_MainFirstOnlineTick < 0)
+		m_MainFirstOnlineTick = Client()->GameTick(IClient::CONN_MAIN);
+	if(m_ServerAutoLoginPending && time_get() >= m_ServerAutoLoginDeadline)
+	{
+		m_ServerAutoLoginPending = false;
+		m_ServerAutoLoginDeadline = 0;
+	}
 
 	// 自动登录开关和社区识别之前就要观察：中途开启开关、社区信息较晚或 /timeout 自动登录先完成时，
 	// 都依赖连接期间已记录的名字变化判断登录成功。
@@ -237,10 +271,13 @@ void CQmAxiomAutoLogin::OnUpdate()
 	}
 	else
 	{
+		const bool TimeoutCodeReady = QmAxiomPostConnectTimeoutCodeReady(m_MainFirstOnlineTick, Client()->GameTick(IClient::CONN_MAIN), Client()->GameTickSpeed());
+		const bool WaitServerAutoLogin = m_ServerAutoLoginPending && time_get() < m_ServerAutoLoginDeadline;
 		if(QmApplyAxiomObservedNameLogin(m_AutoLoginState, m_LocalNameObservation, time_get(), time_freq()))
 			GameClient()->Echo(Localize("Axiom auto login succeeded"));
-		// 未观察到基线时先等待快照下发未登录名，避免基线捕获晚于登录成功而漏判变化。
-		else if(!m_LocalNameObservation.ConfirmsLogin() && m_LocalNameObservation.m_aBaseline[0] != '\0' && QmUpdateAxiomAutoLoginState(m_AutoLoginState, time_get(), time_freq()))
+		// 未观察到基线时先等待快照下发未登录名，避免基线捕获晚于登录成功而漏判变化；
+		// 同时等引擎发出 /timeout 并让服务端记录 timeout_code，服务端自动登录作业未结束前不抢发 /login。
+		else if(TimeoutCodeReady && !WaitServerAutoLogin && !m_LocalNameObservation.ConfirmsLogin() && m_LocalNameObservation.m_aBaseline[0] != '\0' && QmUpdateAxiomAutoLoginState(m_AutoLoginState, time_get(), time_freq()))
 			TrySendLogin();
 	}
 

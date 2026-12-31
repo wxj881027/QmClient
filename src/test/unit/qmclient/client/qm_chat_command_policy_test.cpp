@@ -79,8 +79,8 @@ TEST(QmAxiomAutoLogin, ClassifiesOnlyExplicitLoginSuccessReplies)
 	EXPECT_EQ(QmClassifyAxiomLoginReply("You must be logged in to use this command."), EQmAxiomLoginReply::IGNORE);
 	// 成功判定优先于失败词：避免“登录成功，但…”被当成可重试失败而反复重新登录。
 	EXPECT_EQ(QmClassifyAxiomLoginReply("Login successful, but an error occurred."), EQmAxiomLoginReply::SUCCESS);
-	// 账号已在别处在线无法靠重试解决，按硬失败停止，不再反复触发验证。
-	EXPECT_EQ(QmClassifyAxiomLoginReply("已有玩家在线"), EQmAxiomLoginReply::HARD_FAILURE);
+	// 掉线重连时旧会话尚未释放，先按暂时冲突短间隔重试，等旧会话过期后即可登录。
+	EXPECT_EQ(QmClassifyAxiomLoginReply("已有玩家在线"), EQmAxiomLoginReply::RETRYABLE_CONFLICT);
 }
 
 TEST(QmAxiomAutoLogin, ClassifiesHardFailureReasonForUserHint)

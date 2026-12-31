@@ -435,8 +435,60 @@ namespace
 		std::vector<int> m_vOrder;
 
 		int NumServers() const { return static_cast<int>(m_vServers.size()); }
-		const CServerInfo *SortedGet(int Index) const { return &m_vServers.at(m_vOrder.at(Index)); }
+		uint64_t m_CountsRevision = 0;
+		mutable int m_Reads = 0;
+		uint64_t QmClientCountsRevision() const { return m_CountsRevision; }
+		const CServerInfo *SortedGet(int Index) const
+		{
+			++m_Reads;
+			return &m_vServers.at(m_vOrder.at(Index));
+		}
 	};
+}
+
+TEST(BrowserSelection, VisibleQmClientsFollowTheFilteredRowsAndIndependentCountUpdates)
+{
+	SBrowserOrder Browser;
+	Browser.m_vServers.resize(3);
+	Browser.m_vOrder = {2, 0, 1};
+	for(int Index : Browser.m_vOrder)
+	{
+		Browser.m_vServers[Index].m_ServerIndex = Index;
+		Browser.m_vServers[Index].m_QmClientCount = Index + 1;
+	}
+	CQmBrowserServerRows Rows;
+	CQmBrowserServerRows::SFilter Filter{1, 0, 0, 3, 0, 0, false, false, false};
+	const auto Classify = [](const CServerInfo &Server) {
+		return CQmBrowserServerRows::SMatch{Server.m_ServerIndex != 0, false, false};
+	};
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Browser.m_Reads, 0);
+	EXPECT_EQ(Rows.VisibleQmClients(Browser), 6);
+	EXPECT_EQ(Rows.VisibleQmClients(Browser), 6);
+	EXPECT_EQ(Browser.m_Reads, 3);
+
+	Filter.m_FavoriteOnly = true;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.VisibleQmClients(Browser), 5);
+	EXPECT_EQ(Browser.m_Reads, 6);
+	Browser.m_vServers[0].m_QmClientCount = 17;
+	Browser.m_vServers[1].m_QmClientCount = 9;
+	++Browser.m_CountsRevision;
+	EXPECT_FALSE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.VisibleQmClients(Browser), 12);
+	EXPECT_EQ(Rows.VisibleQmClients(Browser), 12);
+	EXPECT_EQ(Browser.m_Reads, 8);
+
+	Browser.m_vOrder = {1, 2, 0};
+	++Filter.m_SortedRevision;
+	Filter.m_BoolExcludes = 1;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify, [](const CServerInfo &Server) { return Server.m_ServerIndex != 1; }));
+	EXPECT_EQ(Rows.VisibleQmClients(Browser), 3);
+	EXPECT_EQ(Browser.m_Reads, 11);
+	Filter.m_Count = 0;
+	++Filter.m_SortedRevision;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.VisibleQmClients(Browser), 0);
 }
 
 TEST(BrowserSelection, ExclusionsRecheckCurrentPlayersWithoutReclassifyingMaps)

@@ -388,6 +388,7 @@ public:
 	uint64_t FriendListRevision() const override { return m_FriendListRevision; }
 	uint64_t SortedRowsRevision() const override { return m_SortedRowsRevision; }
 	uint64_t SourceRowsRevision() const override { return m_SourceRowsRevision; }
+	uint64_t QmClientCountsRevision() const override { return m_QmClientCountsRevision; }
 	int GetCurrentClientLocation() const override { return DetermineOwnLocation(); }
 	// 可见行补测：同一 IP 的探测去重窗口（秒）。同一 IP 常挂多个端口实例，
 	// 窗口内只探测其中一个。
@@ -631,6 +632,7 @@ private:
 	mutable int m_NoneTab = IServerBrowser::NUM_TYPES;
 	uint64_t m_FriendListRevision = 0;
 	uint64_t m_SortedRowsRevision = 0;
+	uint64_t m_QmClientCountsRevision = 0;
 	uint64_t m_SourceRowsRevision = 0;
 	// 版本只递增，包含原地换服、列表交换和未发出请求的释放。回滚不复用候选条目的身份。
 	uint64_t m_PingRequestRevision = 0;

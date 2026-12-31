@@ -402,6 +402,8 @@ public:
 	virtual uint64_t SortedRowsRevision() const { return FriendListRevision(); }
 	// 通过 Get 读取的原始名单及筛选标记的版本。只有显示顺序改变时，名单无需重扫。
 	virtual uint64_t SourceRowsRevision() const { return SortedRowsRevision(); }
+	// 推送的「梦」人数可原位变化，不要求重新排序或重新筛选。
+	virtual uint64_t QmClientCountsRevision() const = 0;
 	// QmClient: 当前客户端自身的位置分类（br_location 或 geoip 推断）。
 	// 与服务器 m_Location 同一套枚举；用于「同地区服务器延迟列显示绿色」。
 	virtual int GetCurrentClientLocation() const = 0;

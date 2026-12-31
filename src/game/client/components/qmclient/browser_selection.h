@@ -10,6 +10,7 @@
 #include <cstring>
 #include <map>
 #include <new>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -146,6 +147,8 @@ private:
 	int64_t m_LastCheck = 0;
 	uint64_t m_RequestRevision = 0;
 	int m_VisiblePlayers = 0;
+	int64_t m_VisibleQmClients = 0;
+	std::optional<uint64_t> m_QmClientCountsRevision;
 
 	static SFilter RelevantFilter(SFilter Filter)
 	{
@@ -202,6 +205,7 @@ public:
 		}
 
 		int Players = 0;
+		int64_t QmClients = 0;
 		const bool Rebuilt = Update(Filter, [&](int SortedIndex) -> SMatch {
 			const auto *pServer = Browser.SortedGet(SortedIndex);
 			if(!pServer)
@@ -230,10 +234,20 @@ public:
 				if(Match.m_Visible)
 					Players += pServer->m_NumFilteredPlayers;
 			}
+			if(!Filter.Filtered() || Match.m_Visible)
+				QmClients += pServer->m_QmClientCount;
 			return Match;
 		});
 		if(Rebuilt)
+		{
 			m_VisiblePlayers = Players;
+			// 已经在访问排序行时一并汇总。无筛选的直通路径留到状态卡可见时才读取。
+			if(Filter.Filtered() || Filter.NeedsDifficulty())
+			{
+				m_VisibleQmClients = QmClients;
+				m_QmClientCountsRevision = Browser.QmClientCountsRevision();
+			}
+		}
 		return Rebuilt;
 	}
 
@@ -245,6 +259,7 @@ public:
 			return false;
 
 		m_Ready = false;
+		m_QmClientCountsRevision.reset();
 		m_vIndices.clear();
 		m_vChecks.clear();
 		if(Filter.Filtered())
@@ -292,6 +307,24 @@ public:
 		m_RequestRevision = Revision;
 		m_Checked = true;
 		return true;
+	}
+
+	template<typename TBrowser>
+	int64_t VisibleQmClients(const TBrowser &Browser)
+	{
+		const uint64_t Revision = Browser.QmClientCountsRevision();
+		if(m_QmClientCountsRevision != Revision)
+		{
+			int64_t Total = 0;
+			for(size_t Row = 0; Row < size(); ++Row)
+			{
+				if(const auto *pServer = Browser.SortedGet((*this)[Row]))
+					Total += pServer->m_QmClientCount;
+			}
+			m_VisibleQmClients = Total;
+			m_QmClientCountsRevision = Revision;
+		}
+		return m_VisibleQmClients;
 	}
 
 	int VisiblePlayers(int SortedPlayers) const { return m_Filter.Filtered() ? m_VisiblePlayers : SortedPlayers; }

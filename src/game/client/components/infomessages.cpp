@@ -504,14 +504,7 @@ void CInfoMessages::RenderFinishMsg(const CInfoMsg &InfoMsg, float x, float y)
 float CInfoMessages::StartY() const
 {
 	float Y = 30.0f;
-	const float ScreenHeight = Graphics()->ScreenHeight();
-	if(g_Config.m_ClShowPerf && ScreenHeight > 0.0f)
-	{
-		const CUIRect Panel = GameClient()->MonitoringHudLayout().m_PanelRect;
-		// FPS 移出右上角后，击杀消息不再给原位置留空。
-		if(Panel.x + Panel.w >= Graphics()->ScreenWidth() * 0.75f && Panel.y < ScreenHeight * 0.25f)
-			Y += (Panel.y + Panel.h) * QmInfoMessages::HEIGHT / ScreenHeight;
-	}
+	// FPS 面板在引擎末尾单独绘制，属于上层面板，播报不为其让位。
 	if(g_Config.m_ClShowPacketLoss && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		Y += 100.0f;
 	return Y;

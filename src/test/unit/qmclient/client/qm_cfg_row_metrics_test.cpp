@@ -63,25 +63,24 @@ TEST(QmCfgRowMetrics, CaretLineHeightExcludesRowSpacing)
 	}
 }
 
-// 正文不能只按字框中心猜：TextRender 的字形墨水在字框内并不对称。
-// 以它返回的 VisualTop/VisualBottom 反求字框起点后，实际墨水中心必须落在行中心。
-TEST(QmCfgRowMetrics, VisualInkCenterLandsOnRowCenter)
+// 字框在完整行步进内居中：行号、正文与光标必须共用同一条视觉中线。
+// 按代表性字形墨迹（如「Ag」）居中会让数字和中文整体偏上，只有字母恰好居中。
+TEST(QmCfgRowMetrics, LineBoxCenterLandsOnRowCenter)
 {
-	constexpr float RowStep = 42.0f;
-	constexpr float LineHeight = 30.0f;
-	constexpr float VisualTop = 6.0f;
-	constexpr float VisualBottom = 27.0f;
-	const float Inset = RowContentInsetFor(RowStep, LineHeight, VisualTop, VisualBottom);
-	EXPECT_FLOAT_EQ(Inset + (VisualTop + VisualBottom) * 0.5f, RowStep * 0.5f);
+	for(const float Scale : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
+	{
+		const float RowStep = RowStepFor(10.0f, 4.5f, Scale);
+		const float LineHeight = LineHeightFor(10.0f, Scale);
+		const float Inset = RowContentInsetFor(RowStep, LineHeight);
+		EXPECT_NEAR(Inset + LineHeight * 0.5f, RowStep * 0.5f, 1e-4f) << "pixel scale " << Scale;
+	}
 }
 
-TEST(QmCfgRowMetrics, InvalidVisualBoundsFallBackToCellCenter)
+TEST(QmCfgRowMetrics, RowContentInsetNeverNegative)
 {
-	constexpr float RowStep = 42.0f;
-	constexpr float LineHeight = 30.0f;
-	const float Expected = (RowStep - LineHeight) * 0.5f;
-	EXPECT_FLOAT_EQ(RowContentInsetFor(RowStep, LineHeight, 0.0f, 0.0f), Expected);
-	EXPECT_FLOAT_EQ(RowContentInsetFor(RowStep, LineHeight, NAN, 20.0f), Expected);
+	EXPECT_FLOAT_EQ(RowContentInsetFor(42.0f, 30.0f), 6.0f);
+	EXPECT_FLOAT_EQ(RowContentInsetFor(10.0f, 12.0f), 0.0f);
+	EXPECT_FLOAT_EQ(RowContentInsetFor(-1.0f, 12.0f), 0.0f);
 }
 
 // 行步进绝不能把行距压到字号以内：那会让行与行挤在一起、行号被上一行覆盖。

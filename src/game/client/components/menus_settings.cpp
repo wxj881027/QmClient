@@ -1236,6 +1236,12 @@ void CMenus::RenderSettings(CUIRect MainView)
 	m_SettingsShellLayout = LayoutShell;
 	m_SettingsContentMetrics = ResolveSettingsContentMetrics(LayoutShell.m_ContentRect.w);
 	m_SettingsShellLayoutValid = true;
+	if(!CollectingMenuTextPlan)
+	{
+		QmOnboardingResetAnchors();
+		QmOnboardingSetAnchor(qm_onboarding::TARGET_SETTINGS_SIDEBAR, Shell.m_TabBarRect);
+		QmOnboardingSetAnchor(qm_onboarding::TARGET_SETTINGS_CONTENT, Shell.m_ContentPanelRect);
+	}
 	AddMenuHitRegion(Shell.m_TabBarRect);
 	AddMenuHitRegion(Shell.m_ContentPanelRect);
 	if(NeedRestart)
@@ -1435,6 +1441,8 @@ void CMenus::RenderSettings(CUIRect MainView)
 			// 「贡献者」位于扩展页下方；开发构建的 Dogfood 紧接在「贡献者」下方。
 			// 圣诞松林稳稳落在侧栏底部空白处，不与任何页签重叠。
 			const float TreeMinTopY = LastRowBottom + 6.0f;
+			if(!CollectingMenuTextPlan && Count > 0 && aVisibleEntries[0].m_Page == SETTINGS_SEARCH)
+				QmOnboardingSetAnchor(qm_onboarding::TARGET_SETTINGS_SEARCH, aSlots[0]);
 
 			// 季节背景必须在布局算出分割线之后、绘制标题与胶囊页签之前绘制。
 			if(!CollectingMenuTextPlan)

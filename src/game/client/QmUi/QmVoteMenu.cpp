@@ -324,7 +324,8 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 	Header.VSplitRight(ui_token::control::IconBox(ui_token::font::TITLE), &Header, &Refresh);
 	Header.VSplitRight(8.0f, &Header, nullptr);
 	static CButtonContainer s_Refresh;
-	if(ui_widget::IconButton(ui_widget::ControlContext(Ui()), &s_Refresh, EQmIcon::ARROW_ROTATE_RIGHT, FontIcons::FONT_ICON_ARROW_ROTATE_RIGHT, Refresh, State.m_Loader.Loading()))
+	// 加载中只挡点击，不切禁用外观：否则每次刷新地图目录，图标都会暗一下再亮。
+	if(ui_widget::IconButton(ui_widget::ControlContext(Ui()), &s_Refresh, EQmIcon::ARROW_ROTATE_RIGHT, FontIcons::FONT_ICON_ARROW_ROTATE_RIGHT, Refresh, false) && !State.m_Loader.Loading())
 	{
 		State.m_Loader.Refresh(Http());
 		if(!Axiom)
@@ -410,9 +411,10 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 	static CUi::SDropDownState s_Completion, s_Sort;
 	CUi::SDropDownProperties DropDownProps;
 	DropDownProps.m_FontSize = 12.0f;
-	DropDownProps.m_Enabled = FinishedCount >= 0;
+	// 完成度数据未到时只忽略选择，不给下拉框切禁用外观（数据到达时它会闪一下）。
+	DropDownProps.m_Enabled = true;
 	const int Completion = Ui()->DoDropDown(&CompletionButton, (int)State.m_Filter.m_Completion, apCompletion, std::size(apCompletion), s_Completion, DropDownProps);
-	if(Completion != (int)State.m_Filter.m_Completion)
+	if(FinishedCount >= 0 && Completion != (int)State.m_Filter.m_Completion)
 	{
 		State.m_Filter.m_Completion = (QmVoteMaps::ECompletion)Completion;
 		State.m_Dirty = true;
@@ -501,11 +503,9 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 				Category = (int)i + 1;
 		}
 		static CUi::SDropDownState s_Category;
-		// 目录未到时分类筛选没有可匹配的数据，禁用直到目录到达。
-		DropDownProps.m_Enabled = !CatalogPending;
+		// 目录未到时选择不生效；保持正常外观，避免目录到达时这颗下拉闪一下。
 		const int NewCategory = Ui()->DoDropDown(&CategoryRow, Category, apCategories.data(), apCategories.size(), s_Category, DropDownProps);
-		DropDownProps.m_Enabled = true;
-		if(NewCategory != Category)
+		if(!CatalogPending && NewCategory != Category)
 		{
 			State.m_Filter.m_Category = NewCategory == 0 ? "" : s_apCategories[NewCategory - 1];
 			State.m_Dirty = true;

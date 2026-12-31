@@ -248,6 +248,8 @@ namespace qm_bind_workshop
 	std::array<int, MAX_PRESET_PARAMS> ResolveParamValues(const SPreset &Preset, const int *pValues, size_t Count);
 	// 先替换命名 token，再按顺序替换裸写的 %d，因此两种占位符写法都能用。
 	std::string ResolveVariantCommand(const SPreset &Preset, size_t VariantIndex, const int *pValues = nullptr, size_t Count = 0);
+	// 站点说明里的【方案N】按当前选中变体筛选（N 从 1 起），并去掉 Markdown 记法。
+	std::string FormatPresetDescription(std::string_view Description, size_t VariantIndex);
 	// 该变体的命令是否只是 exec 一个外部 cfg 文件（命令里出现 "exec "）。
 	bool VariantRequiresCfg(const SVariant &Variant);
 

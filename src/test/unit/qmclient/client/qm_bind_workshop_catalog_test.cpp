@@ -218,6 +218,28 @@ TEST(QmBindWorkshop, CfgFlagMatchesCommandsAndGatesOnlyExecVariants)
 	EXPECT_GE(NumNeedsCfg, 12u);
 	EXPECT_GE(NumGated, 12u);
 }
+TEST(QmBindWorkshop, SiteDescriptionFiltersVariantLinesAndMarkdown)
+{
+	const std::string Description = "共同说明\n【方案 1】第一版\n- 【方案2】**第二版**\n- 公共尾巴";
+	EXPECT_EQ(FormatPresetDescription(Description, 0), "共同说明\n第一版\n- 公共尾巴");
+	EXPECT_EQ(FormatPresetDescription(Description, 1), "共同说明\n- 第二版\n- 公共尾巴");
+	EXPECT_EQ(FormatPresetDescription("没有标记的说明", 2), "没有标记的说明");
+}
+
+TEST(QmBindWorkshop, SiteDescriptionsAreMappedForAllSyncedPresets)
+{
+	const std::vector<SPreset> &vPresets = BuiltinPresets();
+	const SPreset *pJoin = FindPreset(vPresets, "join_team");
+	ASSERT_NE(pJoin, nullptr);
+	EXPECT_NE(std::string(pJoin->m_pDescription).find("加入队伍"), std::string::npos);
+	const SPreset *pSolo = FindPreset(vPresets, "solo_mode");
+	ASSERT_NE(pSolo, nullptr);
+	EXPECT_EQ(pSolo->m_vVariants.size(), 2u);
+	const SPreset *pSpec = FindPreset(vPresets, "dummy_spec");
+	ASSERT_NE(pSpec, nullptr);
+	EXPECT_FALSE(pSpec->m_vVariants.empty());
+}
+
 TEST(QmBindWorkshop, PrecisionJumpRestoresMouseDistanceInsteadOfOverwriting)
 {
 	const std::vector<SPreset> &vPresets = BuiltinPresets();

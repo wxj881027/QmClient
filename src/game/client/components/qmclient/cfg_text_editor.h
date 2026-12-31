@@ -245,9 +245,9 @@ namespace qm_cfg_editor
 	// 单行字形框高度，不含行距；光标与行号视觉中心用它，行高亮仍占完整行步进。
 	float LineHeightFor(float FontSize, float PixelScale);
 
-	// 根据 TextRender 给出的实际字形可见边界，求单行字框在完整行步进中的起点。
-	// VisualTop/VisualBottom 均相对于字框顶端；结果夹在字框完整可见的范围内。
-	float RowContentInsetFor(float RowStep, float LineHeight, float VisualTop, float VisualBottom);
+	// 单行字框在完整行步进中垂直居中的顶部内退（行距的一半，不小于 0）。
+	// 行号、正文与光标共用它，避免按「Ag」墨迹中心反算把数字和中文整体顶高。
+	float RowContentInsetFor(float RowStep, float LineHeight);
 
 	// 第 RowIndex 行（按可视行计）的上沿 Y，给定首行起点与滚动偏移。
 	// 抽成函数只是为了让「行号与当前行高亮必须同式」这条契约可被单测锁住。

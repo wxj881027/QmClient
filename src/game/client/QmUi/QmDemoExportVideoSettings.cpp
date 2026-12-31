@@ -310,7 +310,8 @@ void CMenus::RenderDemoExportSettings(CUIRect View, bool Advanced)
 	Ui()->DoLabel(&Label, Localize("Encoder"), FontSize, TEXTALIGN_ML, {.m_MaxWidth = std::max(0.0f, Label.w - ui_token::spacing::XS)});
 	CUi::SDropDownProperties EncoderDropDownProps;
 	EncoderDropDownProps.m_FontSize = FontSize;
-	EncoderDropDownProps.m_Enabled = EncoderChoicesReady;
+	// 探测未完成时只忽略选择；不切禁用外观，避免探测完成时下拉闪一下。
+	EncoderDropDownProps.m_Enabled = true;
 	const char *apEncoderFallback[] = {pEncoderForMatch[0] ? pEncoderForMatch : pDefaultEncoderLabel};
 	const int NewEncoder = Ui()->DoDropDown(&Control, CurrentEncoder,
 		EncoderChoicesReady ? s_EncoderChoices.Names() : apEncoderFallback,

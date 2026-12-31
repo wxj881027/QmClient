@@ -16,8 +16,23 @@ inline constexpr int QMCLIENT_AXIOM_AUTO_LOGIN_MAX_ATTEMPTS = 3;
 inline constexpr int QMCLIENT_AXIOM_AUTO_LOGIN_RETRY_DELAY_SECONDS = 2;
 inline constexpr int QMCLIENT_AXIOM_AUTO_LOGIN_REPLY_TIMEOUT_SECONDS = 30;
 inline constexpr int QMCLIENT_AXIOM_AUTO_LOGIN_SLOW_RETRY_SECONDS = 30;
-// 慢速重试的总上限：到达后按硬失败停止，避免服务器回复措辞未被识别时无限重发 /login。
+// 掉线重连时旧会话尚未释放会先返回“该帐号已在线/无效的会话”等暂时冲突，
+// 这类回复保持短间隔重试覆盖会话释放窗口，超过该次数后转入 30 秒慢速重试。
+inline constexpr int QMCLIENT_AXIOM_AUTO_LOGIN_CONFLICT_MAX_ATTEMPTS = 15;
+// 会话冲突的慢速重试总上限（约 5 分钟），避免旧会话很晚才释放时过早放弃。
+inline constexpr int QMCLIENT_AXIOM_AUTO_LOGIN_CONFLICT_TOTAL_MAX_ATTEMPTS = 24;
+// 普通失败慢速重试的总上限：到达后按硬失败停止，避免服务器回复措辞未被识别时无限重发 /login。
 inline constexpr int QMCLIENT_AXIOM_AUTO_LOGIN_TOTAL_MAX_ATTEMPTS = 6;
+// 引擎在收到超过 tick 速率的快照后才发送 /timeout <code>；Axiom 服务端需要该 timeout_code
+// 参与登录校验才能把会话绑定到超时保护，供下次掉线重连时找回旧 Tee。
+inline constexpr int QMCLIENT_AXIOM_AUTO_LOGIN_POST_CONNECT_MARGIN_TICKS = 10;
+
+inline bool QmAxiomPostConnectTimeoutCodeReady(int FirstOnlineTick, int CurrentTick, int TickSpeed)
+{
+	if(FirstOnlineTick < 0 || CurrentTick < FirstOnlineTick || TickSpeed <= 0)
+		return false;
+	return CurrentTick - FirstOnlineTick >= TickSpeed + QMCLIENT_AXIOM_AUTO_LOGIN_POST_CONNECT_MARGIN_TICKS;
+}
 
 enum class EQmAxiomLoginReply
 {
@@ -25,6 +40,8 @@ enum class EQmAxiomLoginReply
 	PENDING,
 	SUCCESS,
 	RETRYABLE_FAILURE,
+	// 暂时性会话冲突（账号已在线/已在游戏中）：等旧会话释放后重试即可，不按硬失败停止。
+	RETRYABLE_CONFLICT,
 	HARD_FAILURE,
 };
 
@@ -74,9 +91,17 @@ inline EQmAxiomLoginReply QmClassifyAxiomLoginReply(const char *pText)
 	if(TextContainsAny(pText, {"login successful", "login success", "you are logged in", "you are now logged in", "already logged in", "authentication successful", "authenticated successfully", "登入成功", "登录成功", "已经登录", "已登录", "已經登入", "已登入", "欢迎回来"}))
 		return EQmAxiomLoginReply::SUCCESS;
 
-	if(TextContainsAny(pText, {"incorrect password", "password incorrect", "invalid password", "password invalid", "wrong password", "password wrong", "incorrect token", "token incorrect", "invalid token", "token invalid", "wrong token", "token wrong", "incorrect credential", "credential incorrect", "invalid credential", "credential invalid", "wrong credential", "credential wrong", "unauthenticated", "not authenticated", "密码错误", "密码不正确", "密碼錯誤", "密碼不正確", "凭证无效", "凭证错误", "憑證無效", "憑證錯誤", "令牌无效", "令牌错误", "令牌無效", "令牌錯誤", "token 无效", "token 無效", "无效 token", "無效 token",
-					  "already in game", "player already online", "已有玩家在线", "已有玩家在線", "已在游戏中", "已在遊戲中"}))
+	// 掉线重连时旧连接/旧会话尚未释放，中心或服务端会先返回“该帐号已在线/已有玩家在线”。
+	// 等旧会话过期后重新 /login 即可成功，按暂时冲突短间隔重试，不能当成硬失败停止。
+	if(TextContainsAny(pText, {"该帐号已在线", "该账号已在线", "該帳號已在線", "該賬號已在線", "帐号已在线", "账号已在线", "帳號已在線", "賬號已在線", "已有玩家在线", "已有玩家在線", "已在游戏中", "已在遊戲中", "player already online", "already in game", "already online", "account is already online", "account already online"}))
+		return EQmAxiomLoginReply::RETRYABLE_CONFLICT;
+
+	if(TextContainsAny(pText, {"incorrect password", "password incorrect", "invalid password", "password invalid", "wrong password", "password wrong", "incorrect token", "token incorrect", "invalid token", "token invalid", "wrong token", "token wrong", "incorrect credential", "credential incorrect", "invalid credential", "credential invalid", "wrong credential", "credential wrong", "unauthenticated", "not authenticated", "密码错误", "密码不正确", "密碼錯誤", "密碼不正確", "凭证无效", "凭证错误", "憑證無效", "憑證錯誤", "令牌无效", "令牌错误", "令牌無效", "令牌錯誤", "token 无效", "token 無效", "无效 token", "無效 token"}))
 		return EQmAxiomLoginReply::HARD_FAILURE;
+
+	// 服务端 /timeout 自动登录用的会话失效时只影响那一次尝试，客户端应尽快改用密码重试。
+	if(TextContainsAny(pText, {"invalid session", "session invalid", "session expired", "无效的会话", "無效的會話", "会话无效", "會話無效", "会话过期", "會話過期"}))
+		return EQmAxiomLoginReply::RETRYABLE_FAILURE;
 
 	// 明确的凭据错误也可能不带 login/password；只给宽泛失败词保留相关性筛选。
 	if(!TextContainsAny(pText, {"login", "logged in", "password", "authenticated", "authentication", "登入", "登录", "密碼", "密码", "in game", "在线", "在線"}))
@@ -85,7 +110,7 @@ inline EQmAxiomLoginReply QmClassifyAxiomLoginReply(const char *pText)
 	if(TextContainsAny(pText, {"fail", "failed", "unsuccessful", "not successful", "not succeeded", "did not succeed", "denied", "error", "went wrong", "not logged in", "登入失败", "登录失败", "登入失敗", "登录失敗", "失败", "失敗", "错误", "錯誤", "拒绝", "拒絕", "无法连接", "無法連接"}))
 		return EQmAxiomLoginReply::RETRYABLE_FAILURE;
 
-	if(TextContainsAny(pText, {"verifying", "verification in progress", "authenticating", "验证中", "驗證中"}))
+	if(TextContainsAny(pText, {"verifying", "verification in progress", "authenticating", "auto login in progress", "auto-login in progress", "验证中", "驗證中", "自动登录中", "自動登入中"}))
 		return EQmAxiomLoginReply::PENDING;
 
 	return EQmAxiomLoginReply::IGNORE;
@@ -139,11 +164,11 @@ inline bool QmShouldHandleAxiomLoginReply(EQmAxiomLoginReply Reply, int Attempts
 	return Reply == EQmAxiomLoginReply::SUCCESS || Reply == EQmAxiomLoginReply::HARD_FAILURE;
 }
 
-inline void QmScheduleAxiomAutoLoginRetry(SQmAxiomAutoLoginState &State, int64_t Now, int64_t TimeFreq)
+inline void QmScheduleAxiomAutoLoginRetry(SQmAxiomAutoLoginState &State, int64_t Now, int64_t TimeFreq, int FastAttemptLimit = QMCLIENT_AXIOM_AUTO_LOGIN_MAX_ATTEMPTS, int TotalAttemptLimit = QMCLIENT_AXIOM_AUTO_LOGIN_TOTAL_MAX_ATTEMPTS)
 {
 	// 总尝试次数到达上限即按硬失败停止：慢速重试不再无限进行，
 	// 否则服务器回复未被精确识别时会每 30 秒重复触发一次验证。
-	if(State.m_Attempts >= QMCLIENT_AXIOM_AUTO_LOGIN_TOTAL_MAX_ATTEMPTS)
+	if(State.m_Attempts >= TotalAttemptLimit)
 	{
 		State.m_WaitingReply = false;
 		State.m_SlowRetryMode = false;
@@ -152,7 +177,7 @@ inline void QmScheduleAxiomAutoLoginRetry(SQmAxiomAutoLoginState &State, int64_t
 		return;
 	}
 	State.m_WaitingReply = false;
-	State.m_SlowRetryMode = State.m_Attempts >= QMCLIENT_AXIOM_AUTO_LOGIN_MAX_ATTEMPTS;
+	State.m_SlowRetryMode = State.m_Attempts >= FastAttemptLimit;
 	const int DelaySeconds = State.m_SlowRetryMode ? QMCLIENT_AXIOM_AUTO_LOGIN_SLOW_RETRY_SECONDS : QMCLIENT_AXIOM_AUTO_LOGIN_RETRY_DELAY_SECONDS;
 	State.m_NextTryTick = Now + (int64_t)DelaySeconds * TimeFreq;
 }
@@ -184,6 +209,9 @@ inline EQmAxiomLoginReply QmApplyAxiomLoginReply(SQmAxiomAutoLoginState &State, 
 		break;
 	case EQmAxiomLoginReply::RETRYABLE_FAILURE:
 		QmScheduleAxiomAutoLoginRetry(State, Now, TimeFreq);
+		break;
+	case EQmAxiomLoginReply::RETRYABLE_CONFLICT:
+		QmScheduleAxiomAutoLoginRetry(State, Now, TimeFreq, QMCLIENT_AXIOM_AUTO_LOGIN_CONFLICT_MAX_ATTEMPTS, QMCLIENT_AXIOM_AUTO_LOGIN_CONFLICT_TOTAL_MAX_ATTEMPTS);
 		break;
 	case EQmAxiomLoginReply::HARD_FAILURE:
 		State.m_WaitingReply = false;
@@ -319,6 +347,10 @@ class CQmAxiomAutoLogin : public CComponent
 	char m_aAutoLoginServer[NETADDR_MAXSTRSIZE] = "";
 	char m_aObservedServerAddress[NETADDR_MAXSTRSIZE] = "";
 	SQmAxiomDummyLoginState m_DummyLoginState;
+	int m_MainFirstOnlineTick = -1;
+	// 服务端收到 /timeout 后会用 timeout_code 先尝试找回旧会话；其作业运行期间 /login 会被静默忽略。
+	bool m_ServerAutoLoginPending = false;
+	int64_t m_ServerAutoLoginDeadline = 0;
 	bool m_AutoLoginEnabledLastFrame = false;
 	// 每服最多提示一次的门控：密码未填提示与重试耗尽提示。
 	bool m_PasswordHintAnnounced = false;

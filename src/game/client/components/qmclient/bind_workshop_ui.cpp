@@ -61,6 +61,7 @@ namespace
 	ITextRender *g_pTextRender = nullptr;
 
 	constexpr int MAX_PRESETS = 64;
+	constexpr int MAX_WRAPPED_LINES = 64;
 	// 卡片网格：3 列定宽，行高固定，纵向滚动代替分页。行高来自纯逻辑层的
 	// WORKSHOP_CARD_HEIGHT：底栏两行（模式行 + 动作行，两者同高）加参数行一共占掉
 	// 的纵向空间已经算在这个常量里，测试锁住的就是同一个数字。
@@ -257,13 +258,42 @@ namespace
 		if(Text.empty() || MaxWidth <= 0.0f || MaxLines <= 0)
 			return Out;
 		// 上界只防御病态输入（空串折行、1px 宽矩形），正常调用不会碰到。
-		MaxLines = std::clamp(MaxLines, 1, 64);
-		Out.m_vLines.reserve(static_cast<size_t>(MaxLines));
+		MaxLines = std::clamp(MaxLines, 1, MAX_WRAPPED_LINES);
+		Out.m_vLines.reserve(static_cast<size_t>(std::min(MaxLines, 16)));
 		std::string Line;
 		float LineWidth = 0.0f;
 		size_t Index = 0;
 		while(Index < Text.size())
 		{
+			if(Text[Index] == '\r')
+			{
+				++Index;
+				continue;
+			}
+			if(Text[Index] == '\n')
+			{
+				++Index;
+				if(Line.empty())
+					continue;
+				if(Out.m_LineCount + 1 >= MaxLines)
+				{
+					if(Ellipsis && Index < Text.size())
+					{
+						const float EllipsisWidth = ApproxTextWidth("...", Size);
+						while(!Line.empty() && ApproxTextWidth(Line, Size) + EllipsisWidth > MaxWidth)
+							Line.resize(Line.size() - 1);
+						Line += "...";
+					}
+					Out.m_vLines.push_back(Line);
+					Out.m_LineCount++;
+					return Out;
+				}
+				Out.m_vLines.push_back(Line);
+				Out.m_LineCount++;
+				Line.clear();
+				LineWidth = 0.0f;
+				continue;
+			}
 			const unsigned char Byte = static_cast<unsigned char>(Text[Index]);
 			size_t Length = 1;
 			if(Byte >= 0xF0)
@@ -878,6 +908,10 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 		const size_t NumParams = std::min(Preset.m_vParams.size(), MAX_PRESET_PARAMS);
 		return ResolveVariantCommand(Preset, VariantIndex, State.m_aaParamValues[PresetIndex].data(), NumParams);
 	};
+	const auto CardDescription = [](const SPreset &Preset, size_t VariantIndex) {
+		const std::string Filtered = FormatPresetDescription(Preset.m_pDescription, VariantIndex);
+		return std::string(Localize(Filtered.c_str()));
+	};
 
 	const auto MeasureCard = [&](const SPreset &Preset, size_t PresetIndex) -> SWorkshopCardMetrics {
 		SWorkshopCardMetrics CardMetrics;
@@ -888,7 +922,7 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 			return CardMetrics;
 		}
 		const size_t VariantIndex = std::min(State.m_aVariant[PresetIndex], Preset.m_vVariants.size() - 1);
-		const SWrappedText Desc = WrapText(Localize(Preset.m_pDescription), InnerWidth, SmallSize, 3);
+		const SWrappedText Desc = WrapText(CardDescription(Preset, VariantIndex), InnerWidth, SmallSize, MAX_WRAPPED_LINES);
 		CardMetrics.m_DescLines = std::max(1, Desc.m_LineCount);
 		CardMetrics.m_DescHeight = static_cast<float>(CardMetrics.m_DescLines) * SmallLine;
 		const size_t KeyRows = PresetKeyRows(Preset);
@@ -999,7 +1033,7 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 			Inner.HSplitTop(ui_token::spacing::XS * Scale, nullptr, &Inner);
 			// 说明先按实际行数测量再切高度：以前固定占两行，一行说明下面会空出
 			// 一整行，和命令框之间就是一大块空白。行数算出来后间距只留 SM 一档。
-			const SWrappedText Desc = WrapText(Localize(Preset.m_pDescription), Inner.w, SmallSize, 3);
+			const SWrappedText Desc = WrapText(CardDescription(Preset, Variant), Inner.w, SmallSize, MAX_WRAPPED_LINES);
 			const int DescLines = std::max(1, Desc.m_LineCount);
 			Inner.HSplitTop(static_cast<float>(DescLines) * SmallLine, &Description, &Inner);
 			Inner.HSplitTop(ui_token::spacing::SM * Scale, nullptr, &Inner);
@@ -1146,6 +1180,7 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 				// 每张卡片一个独立动画组：共用组号会让滑块从上一张卡片的方向滑过来。
 				const uint64_t CapsuleGroup = BuildUiAnimNodeKey(MakeUiScopeHash("settings_bind_workshop_variant_capsule"), (uint64_t)PresetIndex);
 				ui_widget::CapsuleTabBarChrome(Ctx, CapsuleGroup, aSegmentRects.data(), (int)VariantCount, ActiveSegment, Style);
+				const ui_widget::SCapsuleTabBarIndicator Indicator = ui_widget::CapsuleTabBarIndicatorFor(CapsuleGroup);
 
 				for(size_t Segment = 0; Segment < VariantCount; ++Segment)
 				{
@@ -1167,7 +1202,7 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 					if(ApproxTextWidth(pSegmentLabel, SegmentFont) + 4.0f * Scale > SegmentWidth)
 						continue;
 					DrawLabel(aSegmentRects[Segment], pSegmentLabel, SegmentFont, TEXTALIGN_MC,
-						Segment == (size_t)ActiveSegment ? Style.m_ActiveLabelColor : Style.m_InactiveLabelColor);
+						ui_widget::CapsuleTabBarLabelColor(Ctx, Indicator, &aSegmentRects[Segment], aSegmentRects[Segment], Segment == (size_t)ActiveSegment, Style.m_ActiveLabelColor, Style.m_InactiveLabelColor));
 				}
 
 				// 命中由组件判定（含 RenderOnly、裁剪与弹窗遮挡），不再自己按鼠标位置换算。

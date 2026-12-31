@@ -984,7 +984,14 @@ TEST_F(CServerBrowserStateTest, QmClientCountsStayCurrentWhileSortingByName)
 	AddServer("127.0.0.1:8304", "Beta", 1, 1, {});
 	CServerBrowserTestAccess::Sort(m_Browser);
 
-	m_Browser.SetQmClientServerCounts({{"127.0.0.1:8304", 7}});
+	const uint64_t Order = m_Browser.SortedRowsRevision();
+	const uint64_t Before = m_Browser.QmClientCountsRevision();
+	ASSERT_TRUE(m_Browser.SetQmClientServerCounts({{"127.0.0.1:8304", 7}}));
+	const uint64_t After = m_Browser.QmClientCountsRevision();
+	EXPECT_NE(After, Before);
+	EXPECT_EQ(m_Browser.SortedRowsRevision(), Order);
+	ASSERT_TRUE(m_Browser.SetQmClientServerCounts({{"127.0.0.1:8304", 7}}));
+	EXPECT_EQ(m_Browser.QmClientCountsRevision(), After);
 	EXPECT_FALSE(CServerBrowserTestAccess::NeedsResort(m_Browser));
 	ASSERT_EQ(m_Browser.NumSortedServers(), 2);
 	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Alpha");
@@ -996,7 +1003,8 @@ TEST_F(CServerBrowserStateTest, QmClientCountsStayCurrentWhileSortingByName)
 	Updated.m_QmClientCount = 99;
 	CServerBrowserTestAccess::SetFirstInfo(m_Browser, Updated);
 	EXPECT_EQ(m_Browser.Get(0)->m_QmClientCount, 0);
-	m_Browser.SetQmClientServerCounts({});
+	ASSERT_TRUE(m_Browser.SetQmClientServerCounts({}));
+	EXPECT_NE(m_Browser.QmClientCountsRevision(), After);
 	EXPECT_EQ(m_Browser.SortedGet(1)->m_QmClientCount, 0);
 	EXPECT_FALSE(CServerBrowserTestAccess::NeedsResort(m_Browser));
 }
@@ -1139,8 +1147,7 @@ TEST_F(CServerBrowserStateTest, FollowedClansAreSortedByOnlineCountAndKeepEmptyC
 	m_Friends.AddFriend("", "Beta");
 	m_Friends.AddFriend("", "alpha");
 	m_Friends.AddFriend("", "Crowded");
-	AddServer("127.0.0.1:8303", "First", 4, 4, {
-		Client("FirstMember", "Crowded"), Client("Lowercase", "crowded"), Client("AlphaTee", "alpha"), Client("BetaTee", "Beta")});
+	AddServer("127.0.0.1:8303", "First", 4, 4, {Client("FirstMember", "Crowded"), Client("Lowercase", "crowded"), Client("AlphaTee", "alpha"), Client("BetaTee", "Beta")});
 	AddServer("127.0.0.1:8304", "Second", 1, 1, {Client("SecondMember", "Crowded")});
 	CQmBrowserFriendList List;
 	ASSERT_TRUE(List.Update(m_Friends, m_Browser, false));

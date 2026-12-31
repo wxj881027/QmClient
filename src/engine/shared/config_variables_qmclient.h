@@ -73,6 +73,10 @@ MACRO_CONFIG_INT(QmLanguageFollowSystem, qm_language_follow_system, 1, 0, 1, CFG
 // 显示器刷新率未知或超出合理范围时，按 DDNet 原有的 120 Hz 后台默认值兜底。
 MACRO_CONFIG_INT(QmBackgroundRefreshMode, qm_background_refresh_mode, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Background frame rate: 0=follow display refresh rate, 1=custom cl_refresh_rate_inactive, 2=unlimited")
 MACRO_CONFIG_INT(QmUiScale, qm_ui_scale, 100, 50, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Global UI size percentage")
+// 新手引导：-1=升级前已有用户不自动弹出，0=新用户待展示，1=已完成或跳过。
+MACRO_CONFIG_INT(QmOnboardingDone, qm_onboarding_done, -1, -1, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "First-run onboarding guide state: -1=not scheduled, 0=pending, 1=completed")
+// 设置页首次进入引导：-1=升级前已有用户不自动弹出，0=新用户待展示，1=已完成或跳过。
+MACRO_CONFIG_INT(QmSettingsOnboardingDone, qm_settings_onboarding_done, -1, -1, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "First-run settings tour state: -1=not scheduled, 0=pending, 1=completed")
 MACRO_CONFIG_INT(QmMobileCameraMode, qm_mobile_camera_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Mobile spectator camera: 0=joystick pad, 1=drag the view")
 // 手机/平板默认按普通客户端运行；开启后恢复观战端行为（自动进入观战、屏蔽游戏输入、启用手机观战触控层）。
 // 设置页「控制」里的卡片可热切换，控制台改配置也会在下一帧生效。

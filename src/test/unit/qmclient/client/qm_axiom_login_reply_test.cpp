@@ -42,10 +42,100 @@ TEST(QmAxiomLoginReply, ExplicitCredentialFailuresNeedNoLoginOrPasswordPrefix)
 	}
 }
 
-TEST(QmAxiomLoginReply, ExplicitAlreadyOnlineFailureNeedsNoOtherLoginWords)
+TEST(QmAxiomLoginReply, AlreadyOnlineRepliesRetryInsteadOfHardFailing)
 {
-	EXPECT_EQ(QmClassifyAxiomLoginReply("Player already online."), EQmAxiomLoginReply::HARD_FAILURE);
+	// 掉线重连时旧会话还没释放，中心或服务端会先返回这些暂时冲突；重试即可成功。
+	for(const char *pText : {"Player already online.", "[登录] 该帐号已在线", "[登录] 该账号已在线", "[登录] 已有玩家在线，超时重连请等待目标玩家超时后重新登录"})
+	{
+		SCOPED_TRACE(pText);
+		EXPECT_EQ(QmClassifyAxiomLoginReply(pText), EQmAxiomLoginReply::RETRYABLE_CONFLICT);
+	}
 	EXPECT_EQ(QmClassifyAxiomLoginFailureReason("Player already online."), EQmAxiomLoginFailureReason::ALREADY_IN_GAME);
+}
+
+TEST(QmAxiomLoginReply, InvalidSessionAndAutoLoginProgressAreRecognized)
+{
+	for(const char *pText : {"[登录] 无效的会话", "无效的会话", "Invalid session."})
+	{
+		SCOPED_TRACE(pText);
+		EXPECT_EQ(QmClassifyAxiomLoginReply(pText), EQmAxiomLoginReply::RETRYABLE_FAILURE);
+	}
+	for(const char *pText : {"[登录] 自动登录中...", "[登录] 验证中..."})
+	{
+		SCOPED_TRACE(pText);
+		EXPECT_EQ(QmClassifyAxiomLoginReply(pText), EQmAxiomLoginReply::PENDING);
+	}
+}
+
+TEST(QmAxiomLoginReply, ReconnectSessionConflictKeepsFastRetriesUntilConflictCap)
+{
+	const int64_t Freq = 1000;
+	SQmAxiomAutoLoginState State;
+	for(int Attempt = 1; Attempt < QMCLIENT_AXIOM_AUTO_LOGIN_CONFLICT_MAX_ATTEMPTS; ++Attempt)
+	{
+		SCOPED_TRACE(Attempt);
+		QmMarkAxiomAutoLoginAttempt(State, 1000, Freq);
+		ASSERT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply("[登录] 该帐号已在线"), 1001, Freq, "[登录] 该帐号已在线"), EQmAxiomLoginReply::RETRYABLE_CONFLICT);
+		EXPECT_FALSE(State.m_HardFailed);
+		EXPECT_FALSE(State.m_WaitingReply);
+		EXPECT_FALSE(State.m_SlowRetryMode);
+		EXPECT_EQ(State.m_NextTryTick, 1001 + (int64_t)QMCLIENT_AXIOM_AUTO_LOGIN_RETRY_DELAY_SECONDS * Freq);
+	}
+	// 到达冲突快重试上限后转入慢速重试，总尝试上限内仍继续尝试。
+	for(int Attempt = QMCLIENT_AXIOM_AUTO_LOGIN_CONFLICT_MAX_ATTEMPTS; Attempt < QMCLIENT_AXIOM_AUTO_LOGIN_CONFLICT_TOTAL_MAX_ATTEMPTS; ++Attempt)
+	{
+		SCOPED_TRACE(Attempt);
+		QmMarkAxiomAutoLoginAttempt(State, 2000, Freq);
+		ASSERT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply("[登录] 该帐号已在线"), 2001, Freq, "[登录] 该帐号已在线"), EQmAxiomLoginReply::RETRYABLE_CONFLICT);
+		EXPECT_FALSE(State.m_HardFailed);
+		EXPECT_TRUE(State.m_SlowRetryMode);
+		EXPECT_EQ(State.m_NextTryTick, 2001 + (int64_t)QMCLIENT_AXIOM_AUTO_LOGIN_SLOW_RETRY_SECONDS * Freq);
+	}
+	QmMarkAxiomAutoLoginAttempt(State, 3000, Freq);
+	EXPECT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply("[登录] 该帐号已在线"), 3001, Freq, "[登录] 该帐号已在线"), EQmAxiomLoginReply::RETRYABLE_CONFLICT);
+	EXPECT_TRUE(State.m_HardFailed);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 999999, Freq));
+}
+
+TEST(QmAxiomLoginReply, ReconnectSwallowedLoginRetriesAfterReplyTimeout)
+{
+	const int64_t Freq = 1000;
+	SQmAxiomAutoLoginState State;
+	QmMarkAxiomAutoLoginAttempt(State, 1000, Freq);
+	// /login 被服务端 /timeout 自动登录作业占用而吞掉后，服务端返回“自动登录中/无效的会话”，
+	// 客户端应很快重新尝试密码登录，而不是等满 30 秒回执超时。
+	EXPECT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply("[登录] 自动登录中..."), 1001, Freq, "[登录] 自动登录中..."), EQmAxiomLoginReply::PENDING);
+	EXPECT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply("[登录] 无效的会话"), 1002, Freq, "[登录] 无效的会话"), EQmAxiomLoginReply::RETRYABLE_FAILURE);
+	EXPECT_FALSE(State.m_HardFailed);
+	EXPECT_FALSE(State.m_WaitingReply);
+	EXPECT_EQ(State.m_NextTryTick, 1002 + (int64_t)QMCLIENT_AXIOM_AUTO_LOGIN_RETRY_DELAY_SECONDS * Freq);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, State.m_NextTryTick - 1, Freq));
+	EXPECT_TRUE(QmUpdateAxiomAutoLoginState(State, State.m_NextTryTick, Freq));
+	QmMarkAxiomAutoLoginAttempt(State, 3000, Freq);
+	EXPECT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply("[登录] 欢迎回来 woshib"), 3001, Freq, "[登录] 欢迎回来 woshib"), EQmAxiomLoginReply::SUCCESS);
+	EXPECT_TRUE(State.m_Succeeded);
+	EXPECT_FALSE(QmUpdateAxiomAutoLoginState(State, 999999, Freq));
+}
+
+TEST(QmAxiomLoginReply, AutoLoginWaitsForPostConnectTimeoutCode)
+{
+	// /timeout <code> 在收到超过 tick 速率的快照后才发送，首个 /login 必须等到那之后。
+	EXPECT_FALSE(QmAxiomPostConnectTimeoutCodeReady(-1, 100, 50));
+	EXPECT_FALSE(QmAxiomPostConnectTimeoutCodeReady(100, 99, 50));
+	EXPECT_FALSE(QmAxiomPostConnectTimeoutCodeReady(100, 159, 50));
+	EXPECT_TRUE(QmAxiomPostConnectTimeoutCodeReady(100, 160, 50));
+	EXPECT_TRUE(QmAxiomPostConnectTimeoutCodeReady(100, 300, 50));
+	EXPECT_FALSE(QmAxiomPostConnectTimeoutCodeReady(100, 300, 0));
+}
+
+TEST(QmAxiomLoginReply, DelayedConflictReplyDoesNotOverrideScheduledRetry)
+{
+	SQmAxiomAutoLoginState State;
+	QmMarkAxiomAutoLoginAttempt(State, 1000, 1000);
+	QmScheduleAxiomAutoLoginRetry(State, 1001, 1000);
+	const int64_t ScheduledTick = State.m_NextTryTick;
+	EXPECT_EQ(QmApplyAxiomLoginReply(State, QmClassifyAxiomLoginReply("[登录] 该帐号已在线"), 1002, 1000, "[登录] 该帐号已在线"), EQmAxiomLoginReply::IGNORE);
+	EXPECT_EQ(State.m_NextTryTick, ScheduledTick);
 }
 
 TEST(QmAxiomLoginReply, InvalidCredentialReplyStopsTheWaitingAttemptAndLaterRetries)

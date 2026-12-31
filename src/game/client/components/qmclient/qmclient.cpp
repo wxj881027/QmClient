@@ -44,6 +44,7 @@
 
 #include <generated/client_data.h>
 
+#include <game/client/QmUi/QmToast.h>
 #include <game/client/animstate.h>
 #include <game/client/components/chat.h>
 #include <game/client/gameclient.h>
@@ -1240,6 +1241,7 @@ void CQmClient::OnShutdown()
 
 	AbortTask(m_pQmDdnetPlayerTask);
 	AbortTask(m_pTitleOperation);
+	m_TitleOperation = ETitleOperation::NONE;
 	m_TitleProfileRefreshStarted = -1;
 	AbortTask(m_pQmNewsPublishTask);
 	AbortTask(m_pQmSponsorsPublishTask);
@@ -2960,6 +2962,7 @@ void CQmClient::RedeemTitleCode(const char *pCode)
 	Writer.WriteStrValue(m_aTitleToken);
 	Writer.EndObject();
 	StartTitleRequest("redeem", Writer.GetOutputString().c_str(), m_pTitleOperation);
+	m_TitleOperation = ETitleOperation::REDEEM;
 	m_pTitleStatus = Localizable("Contacting title server");
 }
 
@@ -2981,35 +2984,39 @@ void CQmClient::SaveTitleProfile(const char *pTitle, const char *pBoundName, con
 {
 	if(TitleBusy() || !m_TitleAuthenticated)
 		return;
+	const auto Fail = [this](const char *pStatus) {
+		m_pTitleStatus = pStatus;
+		qm_ui::Toast(EQmToastKind::FAILED, Localize(pStatus));
+	};
 	if(!IsValidQmTitle(pTitle))
 	{
-		m_pTitleStatus = Localizable("Title too long or contains unsupported characters");
+		Fail(Localizable("Title too long or contains unsupported characters"));
 		return;
 	}
 	if(!m_TitleAppearanceSupported)
 	{
-		m_pTitleStatus = Localizable("Title server does not support badge appearance yet");
+		Fail(Localizable("Title server does not support badge appearance yet"));
 		return;
 	}
 	if(!m_TitleExtendedAppearanceSupported && QmTitleNeedsExtendedAppearance(Appearance))
 	{
-		m_pTitleStatus = Localizable("Title server does not support extended appearance yet");
+		Fail(Localizable("Title server does not support extended appearance yet"));
 		return;
 	}
 	if(Appearance.m_TextColorMode == EQmTitleTextColorMode::CLASSIC && !m_TitleTextStyleSupported && !m_TitleExtendedAppearanceSupported)
 	{
-		m_pTitleStatus = Localizable("Title server does not support text titles yet");
+		Fail(Localizable("Title server does not support text titles yet"));
 		return;
 	}
 	const char *pStyleId = pStyle != nullptr ? pStyle : "";
 	if(pStyleId[0] != '\0' && QmTitleStyleById(pStyleId) == nullptr)
 	{
-		m_pTitleStatus = Localizable("Unknown title style");
+		Fail(Localizable("Unknown title style"));
 		return;
 	}
 	if(ChatStyle != EQmSponsorChatStyle::NONE && !m_TitleChatStyleSupported)
 	{
-		m_pTitleStatus = Localizable("Title server does not support chat styles yet");
+		Fail(Localizable("Title server does not support chat styles yet"));
 		return;
 	}
 	CJsonStringWriter Writer;
@@ -3026,6 +3033,7 @@ void CQmClient::SaveTitleProfile(const char *pTitle, const char *pBoundName, con
 	WriteQmTitleAppearance(Writer, Appearance, m_TitleTextStyleSupported, m_TitleExtendedAppearanceSupported);
 	Writer.EndObject();
 	StartTitleRequest("profile", Writer.GetOutputString().c_str(), m_pTitleOperation);
+	m_TitleOperation = ETitleOperation::SAVE;
 	m_pTitleStatus = Localizable("Contacting title server");
 }
 
@@ -3121,12 +3129,16 @@ void CQmClient::UpdateTitleAuthentication()
 	}
 	if(m_pTitleOperation && m_pTitleOperation->Done())
 	{
+		const ETitleOperation Operation = m_TitleOperation;
+		m_TitleOperation = ETitleOperation::NONE;
 		// libcurl failures also make Done() true, but they do not produce a
 		// completed HTTP result.  ResultJson() asserts in that state.
 		if(m_pTitleOperation->State() != EHttpState::DONE)
 		{
 			m_pTitleStatus = Localizable("Title server unavailable; retry");
 			m_pTitleOperation.reset();
+			if(Operation == ETitleOperation::SAVE)
+				qm_ui::Toast(EQmToastKind::FAILED, Localize(m_pTitleStatus));
 			return;
 		}
 		const int StatusCode = m_pTitleOperation->StatusCode();
@@ -3146,6 +3158,8 @@ void CQmClient::UpdateTitleAuthentication()
 			m_TitleAppearanceSupported = ParseQmTitleAppearance(JsonObjectField(pRoot, "appearance"), m_TitleAppearance, &m_TitleTextStyleSupported, &m_TitleExtendedAppearanceSupported);
 			++m_TitleRevision;
 			m_pTitleStatus = Localizable("Permanent sponsor verified");
+			if(Operation == ETitleOperation::SAVE)
+				qm_ui::Toast(EQmToastKind::SUCCESS, Localize("Saved"));
 			ResetTitlePresences();
 		}
 		else
@@ -3169,6 +3183,8 @@ void CQmClient::UpdateTitleAuthentication()
 				m_TitleAuthenticated = false;
 				m_pTitleStatus = Localizable("Enter your sponsor code");
 			}
+			if(Operation == ETitleOperation::SAVE)
+				qm_ui::Toast(EQmToastKind::FAILED, Localize(m_pTitleStatus));
 		}
 		m_pTitleOperation.reset();
 		RequestQmRealtimeTitleRefresh();

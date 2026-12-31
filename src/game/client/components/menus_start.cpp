@@ -195,10 +195,13 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 	const float VMargin = MainView.w / 2 - 190.0f;
 
 	int NewPage = -1;
+	const bool OnboardingActive = GameClient()->m_Menus.m_QmOnboardingActive;
+	GameClient()->m_Menus.QmOnboardingResetAnchors();
 	CUIRect DiscordButtonRect, LearnButtonRect, TutorialButtonRect, WebsiteButtonRect, StatisticsButtonRect, NewsButtonRect;
 	{
 		const std::chrono::nanoseconds StageStart = StartMenuPerfNow(TrackPerf);
 		ComputeExternalButtons(MainView, UseV2Layout, DiscordButtonRect, LearnButtonRect, TutorialButtonRect, WebsiteButtonRect, StatisticsButtonRect, NewsButtonRect);
+		GameClient()->m_Menus.QmOnboardingSetAnchor(qm_onboarding::TARGET_START_TUTORIAL, TutorialButtonRect);
 		LogStartMenuPerfStage(Client(), "start_menu_external_layout", StageStart, TrackPerf, UseV2Layout);
 	}
 	{
@@ -318,6 +321,8 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 					      QmUpdateStatus == EQmClientUpdateStatus::DOWNLOADING ||
 					      (QmUpdateStatus == EQmClientUpdateStatus::AVAILABLE && GameClient()->m_QmUpdateClient.CanDownloadQmClientUpdate());
 		ComputeMainButtons(Menu, UseV2Layout, QmUiMobilePlatform(), aMenuButtons, NewFeaturesButton);
+		GameClient()->m_Menus.QmOnboardingSetAnchor(qm_onboarding::TARGET_START_PLAY, aMenuButtons[5]);
+		GameClient()->m_Menus.QmOnboardingSetAnchor(qm_onboarding::TARGET_START_SETTINGS, aMenuButtons[1]);
 		// 有新版本时，新功能那一行改画「新功能 | 更新」的单一按钮双区域（同一颗胶囊、
 		// 中间一条缝），右侧绿色区段承担下载/安装；常态仍是普通的新功能按钮。
 		const CUIRect NewFeaturesRect = NewFeaturesButton;
@@ -377,7 +382,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 			bool Activate = ui_widget::SecondaryButton(Ctx, &s_QuitButton, Localize("Quit"), aMenuButtons[0]);
 			if(!Activate)
 			{
-				UsedEscape = Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE);
+				UsedEscape = !OnboardingActive && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE);
 				Activate = UsedEscape || CheckHotKey(KEY_Q);
 			}
 			if(Activate)
@@ -437,7 +442,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 			}
 
 			static CButtonContainer s_PlayButton;
-			if(ui_widget::PrimaryButton(Ctx, &s_PlayButton, Localize("Play", "Start menu"), aMenuButtons[5]) || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER) || CheckHotKey(KEY_P))
+			if(ui_widget::PrimaryButton(Ctx, &s_PlayButton, Localize("Play", "Start menu"), aMenuButtons[5]) || (!OnboardingActive && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)) || CheckHotKey(KEY_P))
 			{
 				NewPage = ((g_Config.m_UiPage >= CMenus::PAGE_INTERNET && g_Config.m_UiPage <= CMenus::PAGE_FAVORITE_COMMUNITY_5) || g_Config.m_UiPage == CMenus::PAGE_FAVORITE_MAPS) ? g_Config.m_UiPage : CMenus::PAGE_INTERNET;
 			}
@@ -522,7 +527,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 			bool Activate = GameClient()->m_Menus.DoButton_Menu(&s_QuitButton, Localize("Quit"), 0, &ScaledButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, Rounding, 0.5f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), ButtonLabelCache(0), -1.0f, &aMenuButtons[0]);
 			if(!Activate)
 			{
-				UsedEscape = Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE);
+				UsedEscape = !OnboardingActive && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE);
 				Activate = UsedEscape || CheckHotKey(KEY_Q);
 			}
 			if(Activate)
@@ -599,7 +604,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 
 			ScaledButton = ScaleButtonRect(aMenuButtons[5], s_aMenuButtonScale[5]);
 			static CButtonContainer s_PlayButton;
-			if(GameClient()->m_Menus.DoButton_Menu(&s_PlayButton, Localize("Play", "Start menu"), 0, &ScaledButton, BUTTONFLAG_LEFT, g_Config.m_ClShowStartMenuImages ? "play_game" : nullptr, IGraphics::CORNER_ALL, Rounding, 0.5f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), ButtonLabelCache(5), -1.0f, &aMenuButtons[5]) || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER) || CheckHotKey(KEY_P))
+			if(GameClient()->m_Menus.DoButton_Menu(&s_PlayButton, Localize("Play", "Start menu"), 0, &ScaledButton, BUTTONFLAG_LEFT, g_Config.m_ClShowStartMenuImages ? "play_game" : nullptr, IGraphics::CORNER_ALL, Rounding, 0.5f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), ButtonLabelCache(5), -1.0f, &aMenuButtons[5]) || (!OnboardingActive && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)) || CheckHotKey(KEY_P))
 			{
 				NewPage = ((g_Config.m_UiPage >= CMenus::PAGE_INTERNET && g_Config.m_UiPage <= CMenus::PAGE_FAVORITE_COMMUNITY_5) || g_Config.m_UiPage == CMenus::PAGE_FAVORITE_MAPS) ? g_Config.m_UiPage : CMenus::PAGE_INTERNET;
 			}
@@ -716,7 +721,8 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 
 bool CMenusStart::CheckHotKey(int Key) const
 {
-	return !Ui()->RenderOnly() && !Input()->ShiftIsPressed() && !Input()->ModifierIsPressed() && !Input()->AltIsPressed() && // no modifier
+	return !Ui()->RenderOnly() && !GameClient()->m_Menus.m_QmOnboardingActive &&
+	       !Input()->ShiftIsPressed() && !Input()->ModifierIsPressed() && !Input()->AltIsPressed() && // no modifier
 	       Input()->KeyPress(Key) &&
 	       !GameClient()->m_GameConsole.IsActive();
 }
