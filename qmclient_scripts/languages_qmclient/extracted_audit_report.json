@@ -1,7 +1,7 @@
 {
   "summary": {
-    "must_i18n": 12334,
-    "business_data": 15586,
+    "must_i18n": 12335,
+    "business_data": 15589,
     "test_only": 11157,
     "needs_review": 6205,
     "violation": 0
@@ -69925,210 +69925,217 @@
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 37,
+      "line": 38,
       "text": "Settings at a glance",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 38,
+      "line": 39,
       "text": "Settings are grouped by category. Take a quick tour of the layout.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 41,
+      "line": 42,
       "text": "Categories and search",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 42,
+      "line": 43,
       "text": "Use the sidebar to switch categories, or click the search entry to find a setting by name.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 45,
+      "line": 46,
       "text": "Search settings",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 46,
-      "text": "The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 49,
-      "text": "Jump to a result",
+      "line": 47,
+      "text": "Press Tab or click Next to accept the suggested keyword and show matching results.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 50,
-      "text": "Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.",
+      "text": "Locate the setting",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 53,
-      "text": "Settings tour complete",
+      "line": 51,
+      "text": "Matching settings are listed below. Click the highlighted Locate button to jump to its category with that setting highlighted.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 54,
-      "text": "You can replay this settings tour from Settings, General, Replay settings guide.",
+      "text": "Setting located",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 63,
-      "text": "Welcome to QmClient",
+      "line": 55,
+      "text": "The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
       "line": 64,
+      "text": "Welcome to QmClient",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "line": 65,
       "text": "This client is built on DDNet. Take half a minute to learn how to find a server, try the tutorial and start playing.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 67,
+      "line": 68,
       "text": "Start playing",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 68,
+      "line": 69,
       "text": "Click Play to open the server browser and choose a map and server.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 71,
+      "line": 72,
       "text": "Try the tutorial",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 72,
+      "line": 73,
       "text": "New to DDNet? Click Tutorial to join the official tutorial map and learn movement, hooking and the basics.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 75,
+      "line": 76,
       "text": "Search servers",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 76,
+      "line": 77,
       "text": "Type a map name, server name or player name in the search box. Try Beginner or Kobra 2 to find a server quickly.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 79,
+      "line": 80,
       "text": "Filter maps",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 80,
+      "line": 81,
       "text": "Use the filters on the right to narrow the list by difficulty, type, country or community. Novice is a good start for new players.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 83,
+      "line": 84,
       "text": "Choose and join",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 84,
+      "line": 85,
       "text": "Check players, map and ping, then double-click a server row or press the connect button at the bottom right to join.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 87,
+      "line": 88,
       "text": "You are all set",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 88,
+      "line": 89,
       "text": "That is the basics. You can replay this guide later from Settings, General, Replay onboarding guide.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 223,
+      "line": 253,
       "text": "Step %d of %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 224,
+      "line": 259,
       "text": "Back",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 224,
+      "line": 259,
       "text": "Skip guide",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 225,
+      "line": 260,
       "text": "Done",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 225,
+      "line": 260,
       "text": "Next",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 353,
+      "line": 262,
+      "text": "Locate",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "line": 390,
       "text": "Skip guide",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -70632,63 +70639,63 @@
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 230,
+      "line": 255,
       "text": "Search",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 233,
+      "line": 258,
       "text": "No matching features found. Try other keywords",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 255,
+      "line": 278,
       "text": "Global card",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 269,
+      "line": 292,
       "text": "Locate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 288,
+      "line": 310,
       "text": "Locate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 294,
+      "line": 315,
       "text": "Locate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 508,
+      "line": 535,
       "text": "No matching features found. Try other keywords",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 655,
+      "line": 693,
       "text": "Search",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 671,
+      "line": 709,
       "text": "Search",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -155376,14 +155383,21 @@
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 255,
+      "line": 115,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
+      "line": 291,
       "text": "qm_onboarding_step_transition",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_onboarding.cpp",
-      "line": 320,
+      "line": 357,
       "text": "qm_onboarding_popup",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -155530,70 +155544,84 @@
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 82,
+      "line": 83,
       "text": "settings_global_search",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 144,
+      "line": 149,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 220,
+      "line": 155,
+      "text": "deck:controls-",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
+      "line": 155,
+      "text": "qm:key_binds",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
+      "line": 245,
       "text": "chinese",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 230,
+      "line": 255,
       "text": "deck:global-search-empty",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 230,
+      "line": 255,
       "text": "deck:global-search-results",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 233,
+      "line": 258,
       "text": "search-empty",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 258,
+      "line": 281,
       "text": "open:",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 286,
+      "line": 309,
       "text": "locate:",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 620,
+      "line": 658,
       "text": "settings_global_search_field",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/menus_qmclient_search.cpp",
-      "line": 635,
+      "line": 673,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"

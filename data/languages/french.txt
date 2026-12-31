@@ -8489,9 +8489,6 @@ Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
 == Position verticale de l'indice de saut (pourcentage de la hauteur d'écran)
 
-Jump to a result
-== Aller à un résultat
-
 Jungle theme
 == Jungle
 
@@ -9170,6 +9167,9 @@ Local-only
 Locate
 == Localiser
 
+Locate the setting
+== Aller au paramètre
+
 Lock both teams immediately when entering solo split mode
 == Verrouiller les deux équipes dès l'entrée en mode séparation solo
 
@@ -9557,8 +9557,8 @@ Matched with callable peer
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
 == Seules les invitations du chat public sont reconnues. Après l’envoi du message privé, « 恰 » est ajouté une seule fois à la fin du nom de l’expéditeur s’il reste de la place. Les deux comptes partagent un délai de 600 secondes.
 
-Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
-== Les cartes de paramètres correspondantes sont regroupées par module ci-dessous. Cliquez sur « Aller » sur une carte pour revenir à sa catégorie et mettre ce paramètre en évidence.
+Matching settings are listed below. Click the highlighted Locate button to jump to its category with that setting highlighted.
+== Les paramètres correspondants sont listés ci-dessous. Cliquez sur le bouton « Aller » en surbrillance pour ouvrir sa catégorie avec ce paramètre mis en évidence.
 
 Max attempts for remote console authentication
 == Tentatives maximales pour l'authentification de la console distante
@@ -12212,6 +12212,9 @@ Press F2, log in, then use: change_map map_name
 Press or release hook in the loopback pair flight test
 == Appuyer sur la touche du grappin ou la relâcher lors du test local de vol à deux au marteau
 
+Press Tab or click Next to accept the suggested keyword and show matching results.
+== Appuyez sur Tab ou sur « Suivant » pour accepter le mot-clé suggéré et afficher les résultats correspondants.
+
 Press your kill key %d times quickly to confirm
 == Appuyez rapidement %d fois sur la touche de suicide pour confirmer
 
@@ -14726,6 +14729,9 @@ Sets UI icon color and weight for the icon font shared by menus and cards.
 Sets your tee's eye emote
 == Définit l'émoticône oculaire de votre tee
 
+Setting located
+== Paramètre localisé
+
 Settings
 == Paramètres
 
@@ -14776,9 +14782,6 @@ Settings sidebar side: 0=right, 1=left
 
 Settings tabs position
 == Position des onglets des paramètres
-
-Settings tour complete
-== Visite des paramètres terminée
 
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 == Les paramètres, touches assignées, profils de skin, touches de discussion et liste de guerre sont inclus. Sélectionnez les fichiers cfg supplémentaires ci-dessous.
@@ -17585,6 +17588,9 @@ The look and behavior of the IME candidate bar that appears when you type Chines
 The map progress bar only fills on Gores maps; the other three lines work on any server.
 == La barre de progression ne se remplit que sur les maps Gores ; les trois autres lignes marchent sur n'importe quel serveur.
 
+The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.
+== Le paramètre correspondant est mis en évidence dans sa catégorie. Vous pouvez le régler ici ; rejouez la visite dans « Paramètres → Général → Revoir la visite des paramètres ».
+
 The name "default" is reserved.
 == Le nom "default" est réservé.
 
@@ -17620,9 +17626,6 @@ The replay list is empty or malformed
 
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
 == Le nom de l'échelle dépend de l'encodeur (CRF, CQ, QP, ICQ), mais le sens reste le même. ProRes fixe la qualité par profil, donc le champ est désactivé.
-
-The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
-== La recherche ouvre cette page dédiée. Saisissez un mot-clé pour filtrer les paramètres de toutes les catégories ; appuyez sur Tab pour accepter une suggestion.
 
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 == Le bouton sélectionné n'est pas visible. Voulez-vous le désélectionner ou modifier sa visibilité ?
@@ -20047,9 +20050,6 @@ You can only move your team member to spectators
 
 You can only vote after logging in.
 == Vous ne pouvez voter qu'après vous être connecté.
-
-You can replay this settings tour from Settings, General, Replay settings guide.
-== Vous pouvez rejouer cette visite dans « Paramètres → Général → Revoir la visite des paramètres ».
 
 You can see other players. To disable this use DDNet client and type /showothers
 == Vous pouvez voir les autres joueurs. Pour désactiver cela, utilisez le client DDNet et tapez /showothers
