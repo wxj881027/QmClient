@@ -224,6 +224,48 @@ TEST(BindCommandLifetime, OverlayReleaseEndsTheOriginalFireWithoutExecutingRebou
 	EXPECT_EQ(State.m_Markers, 0);
 }
 
+TEST(BindCommandLifetime, MenuMouseHoldSeparatesFireFromTheAppendedGoresWeaponSwitch)
+{
+	auto pConsole = CreateConsole(CFGFLAG_CLIENT);
+	CActiveBindStorage Binds;
+	using EButton = CGameplayBindRelease::EButton;
+	struct SAction
+	{
+		CActiveBindStorage &m_Binds;
+		EButton m_Button;
+		std::vector<int> m_vStrokes;
+	};
+	SAction Fire{Binds, EButton::FIRE, {}};
+	SAction Prev{Binds, EButton::PREV, {}};
+	const auto Record = [](IConsole::IResult *pResult, void *pUser) {
+		auto &Action = *static_cast<SAction *>(pUser);
+		const int Stroke = pResult->GetInteger(0);
+		Action.m_vStrokes.push_back(Stroke);
+		if(auto *pPress = Action.m_Binds.Pressing())
+			pPress->Button(0, Action.m_Button, Stroke != 0);
+	};
+	pConsole->Register("+fire", "", CFGFLAG_CLIENT, Record, &Fire, "");
+	pConsole->Register("+prevweapon", "", CFGFLAG_CLIENT, Record, &Prev, "");
+	ASSERT_TRUE(Binds.Press(KEY_MOUSE_1, KeyModifier::NONE, [&] {
+		CBinds::ExecuteCommand(pConsole.get(), "+fire", true, true, IConsole::CLIENT_ID_UNSPECIFIED);
+	}));
+	const auto Id = Binds.Find([](const auto &Bind) { return Bind.m_Key == KEY_MOUSE_1; });
+	ASSERT_TRUE(Binds.Update(Id, [&](auto &Bind) {
+		Bind.TakeMenuReleases(KEY_MOUSE_1, 0).ReleaseToConsole(0, pConsole.get());
+		return Bind.MenuHeld();
+	}));
+	EXPECT_EQ(Fire.m_vStrokes, (std::vector<int>{1}));
+	EXPECT_EQ(Prev.m_vStrokes, (std::vector<int>{1, 0}));
+	Binds.RetainReleases();
+	ASSERT_TRUE(Binds.Update(Id, [&](auto &Bind) {
+		EXPECT_TRUE(Bind.ResumeMenuHold(0));
+		Bind.m_Gameplay.ReleaseToConsole(0, pConsole.get());
+		return false;
+	}));
+	EXPECT_EQ(Fire.m_vStrokes, (std::vector<int>{1, 0}));
+	EXPECT_EQ(Prev.m_vStrokes, (std::vector<int>{1, 0}));
+}
+
 TEST(BindCommandLifetime, InterruptedDummyBindReleasesOnlyTemporaryControlAndRestoresThroughTheConsole)
 {
 	auto pConsole = CreateConsole(CFGFLAG_CLIENT);
@@ -269,7 +311,7 @@ TEST(BindCommandLifetime, ReplacedComboOnlyReleasesTheActionsThatActuallyRan)
 	EXPECT_FALSE(State.m_ActiveBinds.CanRepeat(KEY_X));
 	const auto Id = State.m_ActiveBinds.Find([](const auto &Bind) { return Bind.m_Key == KEY_X; });
 	ASSERT_TRUE(State.m_ActiveBinds.Update(Id, [&](CActiveBindStorage::CActiveBind &Bind) {
-		EXPECT_TRUE(Bind.m_ReleaseOnly);
+		EXPECT_EQ(Bind.m_State, CActiveBindStorage::CActiveBind::EState::RELEASE_ONLY);
 		Bind.m_Gameplay.ReleaseToConsole(0, pConsole.get());
 		return false;
 	}));

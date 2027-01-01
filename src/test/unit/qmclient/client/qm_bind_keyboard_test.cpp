@@ -324,7 +324,7 @@ TEST(Keyboard2DModelTest, NeighborHoverDoesNotMoveTheCameraAndThePanelPreservesA
 	SKeyboard2DPointer Input;
 	const auto Move = [&](vec2 Mouse, EPhase Phase = EPhase::HOVER) {
 		const int Hit = Input.Track(Anim, Keyboard, Mouse, Phase);
-		return Input.Update(Hit, PointInRect(Layout.m_Inspector, Mouse.x, Mouse.y), Phase);
+		return Input.Update(Hit, !Keyboard.CanPick(Mouse), Phase);
 	};
 
 	const vec2 Start = Keyboard.KeyBounds(KEY_F).Center();
@@ -349,11 +349,12 @@ TEST(Keyboard2DModelTest, NeighborHoverDoesNotMoveTheCameraAndThePanelPreservesA
 	EXPECT_TRUE(Input.Locked());
 	EXPECT_TRUE(Input.m_CloseUp);
 	EXPECT_EQ(Input.Camera(Keyboard.m_Layout).m_Pivot, Camera.m_Pivot);
-	EXPECT_EQ(Move(Next).m_Focus, KEY_G);
-	EXPECT_FALSE(Input.Locked());
-	EXPECT_EQ(Move(Next).m_Focus, KEY_G);
+	EXPECT_EQ(Move(Next).m_Focus, KEY_UNKNOWN);
+	EXPECT_TRUE(Input.Locked());
+	EXPECT_EQ(Move(Next, EPhase::PRESS).m_Focus, KEY_UNKNOWN);
+	EXPECT_EQ(Move(Next, EPhase::RELEASE).m_Focus, KEY_G);
 	Move(Layout.m_Inspector.Center());
-	EXPECT_FALSE(Input.m_CloseUp);
+	EXPECT_TRUE(Input.m_CloseUp);
 }
 
 TEST(Keyboard2DModelTest, ClickDuringAPanKeepsTheDisplayedKeyUntilRelease)
@@ -414,7 +415,42 @@ TEST(Keyboard2DModelTest, PhysicalSelectionSkipsTypingShortcutsAndKeyRepeat)
 	EXPECT_FALSE(Accept(KEY_LCTRL, IInput::FLAG_RELEASE));
 }
 
-TEST(Keyboard2DModelTest, PhysicalKeyMovesTheCameraOutOfTheOldCloseUpAndLocksUntilReturn)
+TEST(Keyboard2DModelTest, ConfirmedSelectionIgnoresScreenshotKeysUntilBackgroundClick)
+{
+	using namespace qm_bind_studio;
+	using EPhase = SKeyboard2DPointer::EPhase;
+	SKeyboard2DPointer Input;
+	const auto Accept = [&](int Key, int Flags) {
+		IInput::CEvent Event{};
+		Event.m_Key = Key;
+		Event.m_Flags = Flags;
+		return Input.AcceptKey(Event, Key == KEY_LSHIFT || Key == KEY_LGUI, false);
+	};
+
+	ASSERT_TRUE(Accept(KEY_T, IInput::FLAG_PRESS));
+	Input.LockKey(KEY_T);
+	EXPECT_FALSE(Accept(KEY_LSHIFT, IInput::FLAG_PRESS));
+	EXPECT_FALSE(Accept(KEY_LSHIFT, IInput::FLAG_RELEASE));
+	EXPECT_FALSE(Accept(KEY_LGUI, IInput::FLAG_PRESS));
+	EXPECT_FALSE(Accept(KEY_LSHIFT, IInput::FLAG_PRESS));
+	EXPECT_FALSE(Accept(KEY_S, IInput::FLAG_PRESS));
+	EXPECT_FALSE(Accept(KEY_S, IInput::FLAG_RELEASE));
+	EXPECT_FALSE(Accept(KEY_LSHIFT, IInput::FLAG_RELEASE));
+	EXPECT_FALSE(Accept(KEY_LGUI, IInput::FLAG_RELEASE));
+	EXPECT_FALSE(Accept(KEY_PRINTSCREEN, IInput::FLAG_PRESS));
+	EXPECT_TRUE(Input.Locked());
+
+	Input.Update(KEY_Y, false, EPhase::PRESS);
+	ASSERT_EQ(Input.Update(KEY_Y, false, EPhase::RELEASE).m_Focus, KEY_Y);
+	EXPECT_FALSE(Accept(KEY_T, IInput::FLAG_PRESS));
+	EXPECT_FALSE(Accept(KEY_LSHIFT, IInput::FLAG_PRESS));
+	Input.Update(KEY_UNKNOWN, false, EPhase::PRESS);
+	Input.Update(KEY_UNKNOWN, false, EPhase::RELEASE);
+	EXPECT_FALSE(Accept(KEY_LSHIFT, IInput::FLAG_RELEASE));
+	EXPECT_TRUE(Accept(KEY_T, IInput::FLAG_PRESS));
+}
+
+TEST(Keyboard2DModelTest, PhysicalKeyKeepsItsCloseUpAcrossThePanelUntilBackgroundClick)
 {
 	using namespace qm_bind_studio;
 	using EPhase = SKeyboard2DPointer::EPhase;
@@ -425,27 +461,39 @@ TEST(Keyboard2DModelTest, PhysicalKeyMovesTheCameraOutOfTheOldCloseUpAndLocksUnt
 	const auto Layout = LayoutWorkspace2D({0, 0, 1066, 600}, 1.0f);
 	const auto Model = BuildKeyboardModelSpec(EKeyboardModelId::FULL_104);
 	const SKeyboard2D Keyboard(Model, Layout);
-	const auto Hover = [&](vec2 Mouse) {
-		const int Hit = Input.Track(Anim, Keyboard, Mouse, EPhase::HOVER);
-		return Input.Update(Hit, Keyboard.InInspector(Mouse), EPhase::HOVER).m_Focus;
+	const auto Move = [&](vec2 Mouse, EPhase Phase = EPhase::HOVER) {
+		const int Hit = Input.Track(Anim, Keyboard, Mouse, Phase);
+		return Input.Update(Hit, !Keyboard.CanPick(Mouse), Phase).m_Focus;
 	};
 
 	const vec2 First = Keyboard.KeyBounds(KEY_A).Center();
 	const vec2 Next = Keyboard.KeyBounds(KEY_KP_5).Center();
-	ASSERT_EQ(Hover(First), KEY_A);
+	ASSERT_EQ(Move(First), KEY_A);
 	ASSERT_GT(Input.Camera(Keyboard.m_Layout).Project(Next).x, Layout.m_Inspector.x);
 	Input.LockKey(KEY_KP_5);
-	EXPECT_EQ(Hover(First), KEY_UNKNOWN);
+	EXPECT_EQ(Move(First), KEY_UNKNOWN);
 	EXPECT_TRUE(Input.Locked());
 	const auto Camera = Input.Camera(Keyboard.m_Layout);
 	EXPECT_NEAR(length(Camera.Project(Next) - Next), 0.0f, 0.001f);
-	EXPECT_EQ(Hover(Layout.m_Inspector.Center()), KEY_UNKNOWN);
+	EXPECT_EQ(Move(Layout.m_Inspector.Center()), KEY_UNKNOWN);
 	EXPECT_TRUE(Input.Locked());
 	EXPECT_TRUE(Input.m_CloseUp);
 	const vec2 Adjacent = Camera.Project(Keyboard.KeyBounds(KEY_KP_4).Center());
-	EXPECT_EQ(Hover(Adjacent), KEY_KP_4);
+	EXPECT_EQ(Move(Adjacent), KEY_UNKNOWN);
+	EXPECT_TRUE(Input.Locked());
+	for(const vec2 Point : {Layout.m_Inspector.Center(), Layout.m_Models.Center()})
+	{
+		Move(Point, EPhase::PRESS);
+		EXPECT_EQ(Move(Point, EPhase::RELEASE), KEY_UNKNOWN);
+		EXPECT_TRUE(Input.Locked());
+	}
+	const vec2 Background = Layout.m_Canvas.TopLeft() + vec2(1, 1);
+	Move(Background, EPhase::PRESS);
+	EXPECT_EQ(Move(Background, EPhase::RELEASE), KEY_UNKNOWN);
 	EXPECT_FALSE(Input.Locked());
-	EXPECT_EQ(Input.m_CameraKey, KEY_UNKNOWN);
+	EXPECT_EQ(Move(Background), KEY_UNKNOWN);
+	EXPECT_FALSE(Input.Camera(Keyboard.m_Layout).Active());
+	EXPECT_EQ(Move(First), KEY_A);
 }
 
 TEST(Keyboard2DModelTest, DraggedPanelConsumesClicksOverKeysAndDoesNotMoveTheBoard)
@@ -468,7 +516,7 @@ TEST(Keyboard2DModelTest, DraggedPanelConsumesClicksOverKeysAndDoesNotMoveTheBoa
 	{
 		const int Hit = Input.Track(Anim, After, Center, Phase);
 		EXPECT_EQ(Hit, KEY_UNKNOWN);
-		const auto Result = Input.Update(Hit, After.InInspector(Center), Phase);
+		const auto Result = Input.Update(Hit, !After.CanPick(Center), Phase);
 		EXPECT_FALSE(Result.m_Clicked);
 		EXPECT_EQ(Result.m_Focus, KEY_UNKNOWN);
 	}
@@ -506,6 +554,7 @@ TEST(Keyboard2DModelTest, MissingHardwareKeyAppearsBesideTheLayoutOnlyWhileLocke
 			ASSERT_TRUE(Guide.Visible());
 			EXPECT_TRUE(PointInRect(Temp, Guide.m_Anchor.x, Guide.m_Anchor.y));
 			EXPECT_EQ(Keyboard.KeyAt(Temp.Center().x, Temp.Center().y), KEY_UNKNOWN);
+			EXPECT_FALSE(Keyboard.CanPick(Temp.Center(), Temp));
 			EXPECT_FLOAT_EQ(Keyboard.KeyBounds(Key).w, 0.0f);
 		}
 		EXPECT_EQ(Model.m_vKeys.size(), Count);

@@ -4,6 +4,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace
@@ -257,10 +258,111 @@ TEST(ActiveBinds, ClosingOverlayKeepsOnlyTheReleaseAndCannotStartAnActionFromRep
 	EXPECT_EQ(Keys(Binds), (std::vector<int>{KEY_X}));
 	std::vector<std::string> vReleased;
 	ASSERT_TRUE(Binds.Update(FindKey(Binds, KEY_X), [&](CRecord &Bind) {
-		EXPECT_TRUE(Bind.m_ReleaseOnly);
+		EXPECT_EQ(Bind.m_State, CRecord::EState::RELEASE_ONLY);
 		Bind.m_Gameplay.Release(0, [&](const char *pAction) { vReleased.emplace_back(pAction); });
 		return false;
 	}));
+	EXPECT_EQ(vReleased, (std::vector<std::string>{"+hook"}));
+	EXPECT_TRUE(Keys(Binds).empty());
+}
+
+TEST(ActiveBinds, MenuMouseReleaseKeepsTheActionUntilTheNextGameplayClick)
+{
+	using EButton = CGameplayBindRelease::EButton;
+	for(const auto &[Key, Action, pCommand] : {
+		    std::tuple{KEY_MOUSE_1, EButton::FIRE, "+fire"},
+		    std::tuple{KEY_MOUSE_2, EButton::HOOK, "+hook"},
+		    std::tuple{KEY_MOUSE_4, EButton::JUMP, "+jump"},
+		    std::tuple{KEY_MOUSE_5, EButton::LEFT, "+left"},
+		    std::tuple{KEY_MOUSE_9, EButton::RIGHT, "+right"}})
+	{
+		CActiveBindStorage Binds;
+		ASSERT_TRUE(Binds.Press(Key, KeyModifier::NONE, [&] { Binds.Pressing()->Button(0, Action, true); }));
+		const auto Id = FindKey(Binds, Key);
+		std::vector<std::string> vReleased;
+		const auto Send = [&](const char *pCommandToRelease) { vReleased.emplace_back(pCommandToRelease); };
+		ASSERT_TRUE(Binds.Update(Id, [&](CRecord &Bind) {
+			Bind.TakeMenuReleases(Key, 0).Release(0, Send);
+			return Bind.MenuHeld();
+		}));
+		EXPECT_TRUE(vReleased.empty());
+		EXPECT_FALSE(Binds.CanRepeat(Key));
+		Binds.RetainReleases();
+		Binds.RetainReleases();
+		ASSERT_TRUE(Binds.Update(Id, [&](CRecord &Bind) {
+			EXPECT_TRUE(Bind.MenuHeld());
+			EXPECT_FALSE(Bind.TakeMenuReleases(Key, 0).Pending());
+			EXPECT_TRUE(Bind.ResumeMenuHold(0));
+			EXPECT_FALSE(Bind.MenuHeld());
+			EXPECT_FALSE(Bind.ResumeMenuHold(0));
+			return true;
+		}));
+		EXPECT_FALSE(Binds.CanRepeat(Key));
+		ASSERT_TRUE(Binds.Update(Id, [&](CRecord &Bind) {
+			Bind.m_Gameplay.Release(0, Send);
+			return false;
+		}));
+		EXPECT_EQ(vReleased, (std::vector<std::string>{pCommand}));
+		EXPECT_TRUE(Keys(Binds).empty());
+	}
+}
+
+TEST(ActiveBinds, MenuKeepsOnlyMouseActionsAndReleasesWeaponChangesAndTemporarySettings)
+{
+	using EButton = CGameplayBindRelease::EButton;
+	CRecord Bind(KEY_MOUSE_1, KeyModifier::NONE, 1);
+	Bind.m_Gameplay.Button(1, EButton::FIRE, true);
+	Bind.m_Gameplay.Button(1, EButton::HOOK, true);
+	Bind.m_Gameplay.Button(1, EButton::PREV, true);
+	Bind.m_Gameplay.Toggle("cl_dummy_hammer", true, false, 0);
+	std::vector<std::string> vReleased;
+	const auto Send = [&](const char *pCommand) { vReleased.emplace_back(pCommand); };
+	Bind.TakeMenuReleases(KEY_MOUSE_1, 1).Release(1, Send);
+	EXPECT_EQ(vReleased, (std::vector<std::string>{"+prevweapon", "+toggle cl_dummy_hammer 0 0"}));
+	ASSERT_TRUE(Bind.ResumeMenuHold(1));
+	vReleased.clear();
+	Bind.m_Gameplay.Release(1, Send);
+	EXPECT_EQ(vReleased, (std::vector<std::string>{"+hook", "+fire"}));
+}
+
+TEST(ActiveBinds, MenuHoldCannotConsumeTheOtherPlayersPress)
+{
+	CRecord Bind(KEY_MOUSE_2, KeyModifier::NONE, 1);
+	Bind.m_Gameplay.Button(0, CGameplayBindRelease::EButton::HOOK, true);
+	EXPECT_FALSE(Bind.TakeMenuReleases(KEY_MOUSE_2, 0).Pending());
+	ASSERT_TRUE(Bind.MenuHeld());
+	EXPECT_FALSE(Bind.ResumeMenuHold(1));
+	Bind.m_Gameplay.Release(1, [](const char *) { ADD_FAILURE() << "released the other player's hook"; });
+}
+
+TEST(ActiveBinds, KeyboardWheelAndModifierReleasesCannotLatchMouseActions)
+{
+	for(const int Key : {KEY_X, KEY_MOUSE_WHEEL_UP, KEY_MOUSE_2})
+	{
+		CRecord Bind(Key, 1 << KeyModifier::CTRL, 1);
+		Bind.m_Gameplay.Button(0, CGameplayBindRelease::EButton::HOOK, true);
+		const int ReleasedKey = Key == KEY_MOUSE_2 ? KEY_LCTRL : Key;
+		std::vector<std::string> vReleased;
+		Bind.TakeMenuReleases(ReleasedKey, 0).Release(0, [&](const char *pCommand) { vReleased.emplace_back(pCommand); });
+		EXPECT_EQ(vReleased, (std::vector<std::string>{"+hook"}));
+		EXPECT_FALSE(Bind.MenuHeld());
+	}
+}
+
+TEST(ActiveBinds, FocusLossEndsMenuHoldWithoutReplayingTheBind)
+{
+	CActiveBindStorage Binds;
+	ASSERT_TRUE(Binds.Press(KEY_MOUSE_2, KeyModifier::NONE, [&] {
+		Binds.Pressing()->Button(0, CGameplayBindRelease::EButton::HOOK, true);
+	}));
+	ASSERT_TRUE(Binds.Update(FindKey(Binds, KEY_MOUSE_2), [](CRecord &Bind) {
+		EXPECT_FALSE(Bind.TakeMenuReleases(KEY_MOUSE_2, 0).Pending());
+		return Bind.MenuHeld();
+	}));
+	std::vector<std::string> vReleased;
+	Binds.FocusLost([](const CRecord &) { return "+hook;+scoreboard"; }, [&](CRecord &Bind) {
+		Bind.m_Gameplay.Release(0, [&](const char *pCommand) { vReleased.emplace_back(pCommand); });
+	});
 	EXPECT_EQ(vReleased, (std::vector<std::string>{"+hook"}));
 	EXPECT_TRUE(Keys(Binds).empty());
 }

@@ -283,27 +283,61 @@ TEST(QmBindStudioLayout, ShortLeaderRemainsVisibleWhenThePanelIsNextToTheKey)
 	EXPECT_FLOAT_EQ(Guide.m_Dock.y, Guide.m_Anchor.y);
 }
 
-TEST(QmBindStudioLayout, HoverFollowsImmediatelyAndClickProtectsTheRouteToTheInspector)
+TEST(QmBindStudioLayout, ConfirmedKeySurvivesRepeatedTripsToTheInspectorUntilAnotherClick)
 {
 	qm_bind_studio::SKeyboard2DPointer Input;
 	using EPhase = qm_bind_studio::SKeyboard2DPointer::EPhase;
 	EXPECT_EQ(Input.Update(KEY_W, false, EPhase::HOVER).m_Focus, KEY_W);
-	EXPECT_EQ(Input.Update(KEY_A, false, EPhase::HOVER).m_Focus, KEY_A);
-	Input.Update(KEY_A, false, EPhase::PRESS);
-	const auto Click = Input.Update(KEY_A, false, EPhase::RELEASE);
-	EXPECT_TRUE(Click.m_Clicked);
-	EXPECT_EQ(Click.m_Focus, KEY_A);
-	EXPECT_TRUE(Input.Locked());
-	for(int Key : {KEY_S, KEY_D, KEY_UNKNOWN, KEY_KP_ENTER, KEY_MOUSE_3})
+	EXPECT_EQ(Input.Update(KEY_T, false, EPhase::HOVER).m_Focus, KEY_T);
+	EXPECT_FALSE(Input.Locked());
+	Input.Update(KEY_T, false, EPhase::PRESS);
+	const auto Click = Input.Update(KEY_T, false, EPhase::RELEASE);
+	ASSERT_TRUE(Click.m_Clicked);
+	ASSERT_EQ(Click.m_Focus, KEY_T);
+	ASSERT_TRUE(Input.Locked());
+	for(int Key : {KEY_RSHIFT, KEY_LEFT, KEY_UNKNOWN, KEY_UP, KEY_MOUSE_3})
+	{
 		EXPECT_EQ(Input.Update(Key, false, EPhase::HOVER).m_Focus, KEY_UNKNOWN);
+		for(auto Phase : {EPhase::HOVER, EPhase::PRESS, EPhase::RELEASE, EPhase::BLOCKED})
+			EXPECT_EQ(Input.Update(KEY_UNKNOWN, true, Phase).m_Focus, KEY_UNKNOWN);
+		EXPECT_EQ(Input.Update(Key, false, EPhase::HOVER).m_Focus, KEY_UNKNOWN);
+		EXPECT_TRUE(Input.Locked());
+	}
 
-	// 弹窗挡着右栏时不能解除锁定。
-	Input.Update(KEY_UNKNOWN, true, EPhase::BLOCKED);
-	EXPECT_EQ(Input.Update(KEY_D, false, EPhase::HOVER).m_Focus, KEY_UNKNOWN);
-	EXPECT_EQ(Input.Update(KEY_UNKNOWN, true, EPhase::HOVER).m_Focus, KEY_UNKNOWN);
-	EXPECT_EQ(Input.Update(KEY_UNKNOWN, false, EPhase::HOVER).m_Focus, KEY_UNKNOWN);
+	EXPECT_EQ(Input.Update(KEY_Y, false, EPhase::PRESS).m_Focus, KEY_UNKNOWN);
+	const auto Next = Input.Update(KEY_Y, false, EPhase::RELEASE);
+	EXPECT_TRUE(Next.m_Clicked);
+	EXPECT_EQ(Next.m_Focus, KEY_Y);
 	EXPECT_TRUE(Input.Locked());
-	EXPECT_EQ(Input.Update(KEY_MOUSE_5, false, EPhase::HOVER).m_Focus, KEY_MOUSE_5);
+	EXPECT_EQ(Input.Update(KEY_MOUSE_5, false, EPhase::HOVER).m_Focus, KEY_UNKNOWN);
+}
+
+TEST(QmBindStudioLayout, OnlyACompleteBackgroundClickReleasesTheConfirmedKey)
+{
+	qm_bind_studio::SKeyboard2DPointer Input;
+	using EPhase = qm_bind_studio::SKeyboard2DPointer::EPhase;
+	Input.LockKey(KEY_T);
+	Input.Update(KEY_UNKNOWN, false, EPhase::RELEASE);
+	EXPECT_TRUE(Input.Locked());
+	Input.Update(KEY_Y, false, EPhase::PRESS);
+	Input.Update(KEY_UNKNOWN, false, EPhase::RELEASE);
+	EXPECT_TRUE(Input.Locked());
+	Input.Update(KEY_UNKNOWN, false, EPhase::PRESS);
+	EXPECT_FALSE(Input.Update(KEY_Y, false, EPhase::RELEASE).m_Clicked);
+	EXPECT_TRUE(Input.Locked());
+	for(auto Phase : {EPhase::BLOCKED, EPhase::HOVER})
+	{
+		Input.Update(KEY_UNKNOWN, false, EPhase::PRESS);
+		Input.Update(KEY_UNKNOWN, true, Phase);
+		Input.Update(KEY_UNKNOWN, false, EPhase::RELEASE);
+		EXPECT_TRUE(Input.Locked());
+	}
+
+	Input.Update(KEY_UNKNOWN, false, EPhase::PRESS);
+	EXPECT_TRUE(Input.Locked());
+	const auto Released = Input.Update(KEY_UNKNOWN, false, EPhase::RELEASE);
+	EXPECT_FALSE(Released.m_Clicked);
+	EXPECT_EQ(Released.m_Focus, KEY_UNKNOWN);
 	EXPECT_FALSE(Input.Locked());
 	EXPECT_EQ(Input.Update(KEY_SPACE, false, EPhase::HOVER).m_Focus, KEY_SPACE);
 }

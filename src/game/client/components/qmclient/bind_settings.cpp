@@ -1548,6 +1548,7 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 	const qm_bind_studio::SKeyboard2D Keyboard(Model, Layout);
 	auto &Pointer = g_BindKeyboard2DRenderer.m_Pointer;
 	auto &Anim = GameClient()->UiRuntimeV2()->AnimRuntime();
+	CUIRect TemporaryKey = Keyboard.TemporaryKey(State.ActiveSlot().m_Key, Pointer.Locked(), Scale);
 	int Hovered = KEY_UNKNOWN;
 	if(!ReadOnly)
 	{
@@ -1565,7 +1566,9 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 		}
 		const vec2 Mouse(Ui()->MouseX(), Ui()->MouseY());
 		Hovered = Pointer.Track(Anim, Keyboard, Mouse, Phase);
-		const auto Result = Pointer.Update(Hovered, Keyboard.InInspector(Mouse), Phase);
+		const auto Result = Pointer.Update(Hovered, !Keyboard.CanPick(Mouse, TemporaryKey), Phase);
+		if(Result.m_Clicked || !Pointer.Locked())
+			TemporaryKey = {};
 		if(Result.m_Focus != KEY_UNKNOWN && State.m_Selected != CBindSlot(Result.m_Focus, State.m_ModifierMask))
 		{
 			State.m_Selected = CBindSlot(Result.m_Focus, State.m_ModifierMask);
@@ -1581,7 +1584,6 @@ void CMenus::RenderBindKeyboard2DWorkspace(CUIRect Screen, const SSettingsConten
 	}
 
 	const CBindSlot Selected = State.ActiveSlot();
-	const CUIRect TemporaryKey = Keyboard.TemporaryKey(Selected.m_Key, Pointer.Locked(), Scale);
 	{
 		CUiScopedGaussianBlurSuppression SuppressBlur(Ui());
 		g_BindKeyboard2DRenderer.Render(*Ui(), Anim, Keyboard, GameClient()->m_Binds, Selected.m_ModifierMask, Selected.m_Key, Hovered, TemporaryKey);
