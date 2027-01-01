@@ -53,6 +53,7 @@ namespace qm_smoothness
 			vec2 m_Scale = vec2(0, 0);
 			STee m_Local;
 			STee m_Other;
+			float m_OtherPhase = -1.0f;
 			int m_Direction;
 			int64_t m_KeyNs;
 			int64_t m_MouseNs;
@@ -185,7 +186,7 @@ namespace qm_smoothness
 			s_pFrame->m_Center = Center;
 	}
 
-	void Player(IGraphics &Graphics, int Id, bool Local, bool Predicted, bool Snapshot, vec2 Position, vec2 Velocity, bool Ground, int Direction)
+	void Player(IGraphics &Graphics, int Id, bool Local, bool Predicted, bool Snapshot, vec2 Position, vec2 Velocity, bool Ground, int Direction, float Phase)
 	{
 		if(!s_pFrame)
 			return;
@@ -202,6 +203,8 @@ namespace qm_smoothness
 			return;
 		Row.m_Origin = Screen.m_TopLeft;
 		Row.m_Scale = vec2(Graphics.ScreenWidth() / Screen.Width(), Graphics.ScreenHeight() / Screen.Height());
+		if(!Local)
+			Row.m_OtherPhase = Predicted ? Phase : -1.0f;
 		// 1 为快照插值，2 为预测，3 为其他路径（如旁观插值），空槽用 -1 标识。
 		(Local ? Row.m_Local : Row.m_Other) = {Id, Snapshot ? 1 : Predicted ? 2 :
 										      3,
@@ -262,7 +265,7 @@ namespace qm_smoothness
 			"regular_distance,regular_hook_error,regular_freeze_error,ahead_distance,ahead_hook_error,ahead_freeze_error,"
 			"last_ahead_distance,last_ahead_hook_error,last_ahead_freeze_error,preview_action_changed,"
 			"gpu_requested,gpu_submit_qpc,gpu_start_qpc,gpu_end_qpc,gpu_duration_ns,gpu_calibration_deviation_ns,"
-			"hook_drawn,input_end_ns,pump_start_ns,pump_end_ns,game_update_end_ns,prediction_end_ns,update_end_ns\n";
+			"hook_drawn,input_end_ns,pump_start_ns,pump_end_ns,game_update_end_ns,prediction_end_ns,update_end_ns,other_phase\n";
 		for(size_t i = 0; i < pFrames->Size(); ++i)
 		{
 			const auto &R = pFrames->At(i);
@@ -283,7 +286,7 @@ namespace qm_smoothness
 			     << Gpu.m_End << ',' << Gpu.m_DurationNs << ',' << Gpu.m_DeviationNs << ',' << R.m_HookDrawn;
 			for(const int64_t Elapsed : R.m_aSteps)
 				File << ',' << Elapsed;
-			File << '\n';
+			File << ',' << R.m_OtherPhase << '\n';
 		}
 		File.close();
 		if(!File)

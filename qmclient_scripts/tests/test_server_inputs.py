@@ -73,6 +73,20 @@ class ServerInputTest(unittest.TestCase):
 		with self.assertRaises(ValueError):
 			server_inputs.character_edges(self.server, -1)
 
+	def test_solo_requires_one_complete_connection_and_cannot_hide_a_missing_peer(self):
+		self.server.write_text(
+			"event,slot,tick,index,requested,scheduled,direction,hook,jump\n"
+			"join,0,100,-1,-1,-1,0,0,0\n"
+			"queue,0,102,1,104,104,1,1,0\n"
+			"dispatch,0,104,1,-1,-1,1,1,0\n"
+			"character,0,104,-1,-1,-1,1,1,0\n"
+			"end,4,0\n", encoding="utf-8")
+		self.assertEqual(server_inputs.character_edges(self.server, 0, connections=1), [(104, 1, 1, 0)])
+		with self.assertRaises(ValueError):
+			server_inputs.character_edges(self.server, 1, connections=1)
+		with self.assertRaises(ValueError):
+			server_inputs.character_edges(self.server, 0)
+
 	def test_same_motion_conflict_and_negative_reply_do_not_imply_retargeting(self):
 		main = self.analyze([
 			"queue,0,875,10,876,876,1,0,0",

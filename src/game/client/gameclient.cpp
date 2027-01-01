@@ -691,6 +691,25 @@ void CGameClient::OnConsoleInit()
 	m_pStorage = Kernel()->RequestInterface<IStorage>();
 	m_pDemoPlayer = Kernel()->RequestInterface<IDemoPlayer>();
 #if defined(CONF_QMCLIENT_TEST_STORAGE)
+	// 只在本机隔离服控制主号。走绑定的按下和松开路径，保留正常采样和发包时序。
+	m_pConsole->Register("qm_test_tee_input", "i[x] i[y] i[direction] i[hook] i[jump] i[fire]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUser) {
+		auto &Game = *static_cast<CGameClient *>(pUser);
+		const NETADDR *pPeer = Game.Client()->ServerAddress();
+		if(!pPeer || pPeer->type != NETTYPE_IPV4 || pPeer->ip[0] != 127 || pPeer->ip[1] || pPeer->ip[2] || pPeer->ip[3] != 1 ||
+			Game.Client()->State() != IClient::STATE_ONLINE || g_Config.m_ClDummy || Game.m_Snap.m_LocalClientId < 0)
+			return;
+		Game.m_Controls.m_aMousePos[0] = vec2(pResult->GetInteger(0), pResult->GetInteger(1));
+		Game.m_Controls.ClampMousePos();
+		const int Direction = pResult->GetInteger(2);
+		const auto Stroke = [&](const char *pCommand, bool Pressed) {
+			Game.Console()->ExecuteLineStroked(Pressed, pCommand, IConsole::CLIENT_ID_UNSPECIFIED);
+		};
+		Stroke("+left", Direction < 0);
+		Stroke("+right", Direction > 0);
+		Stroke("+hook", pResult->GetInteger(3) != 0);
+		Stroke("+jump", pResult->GetInteger(4) != 0);
+		Stroke("+fire", pResult->GetInteger(5) != 0);
+		log_info("qm/test", "tee_input local=%d tick=%d", Game.m_Snap.m_LocalClientId, Game.Client()->PredGameTick(0)); }, this, "");
 	// 后台桌面的双人飞行回归不使用系统键鼠。只向本机隔离服送入真实的按下或松开事件。
 	m_pConsole->Register("qm_test_pair_hook", "i[pressed]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUser) {
 		auto &Game = *static_cast<CGameClient *>(pUser);
@@ -6120,7 +6139,7 @@ void CGameClient::OnPredict()
 			else if(FirstOutcome && pLocalChar != &Actor &&
 				((pContacts && pContacts->Linked(m_Snap.m_LocalClientId, i)) ||
 					Core.HookedPlayer() == m_Snap.m_LocalClientId || pLocalChar->Core()->HookedPlayer() == i))
-				m_QpiClock.RecordPeer(Tick, i, SQpiOutcome::Predicted(Actor));
+				m_QpiClock.RecordPeer(Tick, i, {.m_HookedPlayer = Core.HookedPlayer(), .m_Freeze = SQpiFreeze::Predicted(Actor)});
 			if(pHookPeers && pLocalChar != &Actor)
 				pHookPeers->Observe(i, Actor, World.m_Teams);
 			if(Tick == FinalTickRegular)

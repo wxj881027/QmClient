@@ -1217,7 +1217,8 @@ void CPlayers::RenderPlayer(const SPlayerDraw &Draw, EQmPlayerView View, vec2 Po
 	{
 		const bool Predicted = GameClient()->Scene().Character(ClientId).m_IsPredicted;
 		const bool Snapshot = !Predicted && !GameClient()->SpectatorInterpolationActive();
-		qm_smoothness::Player(*Graphics(), ClientId, Local, Predicted, Snapshot, Position, Vel, !InAir, Player.m_Direction);
+		const auto Phase = GameClient()->Scene().Phase(ClientId);
+		qm_smoothness::Player(*Graphics(), ClientId, Local, Predicted, Snapshot, Position, Vel, !InAir, Player.m_Direction, Phase.m_Intra + int(Phase.m_Ahead));
 	}
 	const auto JellyDeform = SampleJelly(ClientId, Ghost, Position, Motion.m_PrevVel, Vel, Direction, InAir, WantOtherDir);
 	auto &Pose = ClientId >= 0 ? m_aaAnimationSamples[Ghost][ClientId].m_Pose : m_ReplayPose;

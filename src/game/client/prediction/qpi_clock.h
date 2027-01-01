@@ -27,10 +27,12 @@ class CQpiClock
 	};
 	struct SPeer
 	{
-		SQpiOutcome m_Outcome{};
+		// 远端反打只有实际改变了本地运动才影响本地提前量。救援和反向挂钩还需要核对对方的状态。
+		SQpiFreeze m_Freeze{};
 		int m_Tick = -1;
 		uint16_t m_Id = 0;
 		uint16_t m_Generation = 0;
+		bool m_HookedLocal = false;
 	};
 
 	// 切换视角只清连续的时刻表，旧的结果和关联范围随之不可见。玩家重生只更新自己的代数。
@@ -71,6 +73,8 @@ class CQpiClock
 		}
 	};
 	static constexpr float CORRECTION_DECAY = 0.95f;
+	// 同一段牵引中，已消失的受力偏差只短暂影响预览。连续分歧会在每次快照重新确认。
+	static constexpr float CONTACT_DECAY = 0.75f;
 	static constexpr float ARRIVAL_DECAY = 0.925f;
 	static constexpr float BRANCH_DECAY = 0.75f;
 	static constexpr float ARRIVAL_WEIGHT = 0.75f;
@@ -86,6 +90,8 @@ class CQpiClock
 	int m_Snapshot = -1;
 	int m_LastTiming = -1;
 	SRisk m_Correction;
+	SRisk m_Contact;
+	float m_ContactDecay = CONTACT_DECAY;
 	SRisk m_ArrivalRisk;
 
 	// 多拍追帧只复制这几个数。整次重演成功前，不改变正在显示的插值端点。
@@ -160,7 +166,7 @@ class CQpiClock
 		const auto Recent = [Tick](int Sample) {
 			return Sample >= 0 && static_cast<int64_t>(Tick) - Sample <= CONFIRMED_TICKS;
 		};
-		const float Correction = m_Correction.At(Tick, CORRECTION_DECAY);
+		const float Correction = std::max(m_Correction.At(Tick, CORRECTION_DECAY), m_Contact.At(Tick, m_ContactDecay));
 		const float Arrival = m_ArrivalRisk.At(Tick, ARRIVAL_DECAY);
 		const float Observed = std::max(Correction, Arrival);
 		const bool Confirmed = Recent(m_Correction.m_Tick) && Recent(m_LastTiming);
@@ -185,6 +191,8 @@ public:
 		m_Snapshot = -1;
 		m_LastTiming = -1;
 		m_Correction = {};
+		m_Contact = {};
+		m_ContactDecay = CONTACT_DECAY;
 		m_ArrivalRisk = {};
 		m_Lead = {};
 		m_Freeze = {};
@@ -236,7 +244,7 @@ public:
 		if(m_aTicks[Slot] != Tick || Entry.m_PeerCount >= MAX_CLIENTS ||
 			(Entry.m_FirstPeer + Entry.m_PeerCount) % PEER_CAPACITY != m_NextPeer)
 			return;
-		m_aPeers[m_NextPeer] = {Outcome, Tick, static_cast<uint16_t>(Id), m_aPeerGenerations[Id]};
+		m_aPeers[m_NextPeer] = {Outcome.m_Freeze, Tick, static_cast<uint16_t>(Id), m_aPeerGenerations[Id], Outcome.m_HookedPlayer == m_LocalId};
 		m_NextPeer = (m_NextPeer + 1) % PEER_CAPACITY;
 		++Entry.m_PeerCount;
 	}
@@ -269,15 +277,38 @@ public:
 		const auto Local = Read(m_LocalId);
 		if(!Local)
 			return false;
-		float Error = Local->Difference(Entry.m_Outcome);
-		for(int i = 0; i < Entry.m_PeerCount && Error < 1.0f; ++i)
+		const int Observed = std::max(Tick, m_Lead.m_Predicted);
+		if(!Entry.m_PeerCount)
+		{
+			m_Correction.Observe(Observed, Local->Difference(Entry.m_Outcome), CORRECTION_DECAY);
+			return true;
+		}
+
+		float Action = Local->ActionDifference(Entry.m_Outcome);
+		float Motion = Local->MotionDifference(Entry.m_Outcome);
+		bool Contact = false;
+		for(int i = 0; i < Entry.m_PeerCount && Action < 1.0f; ++i)
 		{
 			const auto &Peer = m_aPeers[(Entry.m_FirstPeer + i) % PEER_CAPACITY];
-			if(Peer.m_Tick == Tick && Peer.m_Generation == m_aPeerGenerations[Peer.m_Id])
-				if(const auto Actual = Read(static_cast<int>(Peer.m_Id)))
-					Error = std::max(Error, Actual->PeerDifference(Peer.m_Outcome, m_LocalId));
+			if(Peer.m_Tick != Tick || Peer.m_Generation != m_aPeerGenerations[Peer.m_Id])
+				continue;
+			if(const auto Actual = Read(static_cast<int>(Peer.m_Id)))
+			{
+				Contact = true;
+				Action = std::max(Action, Actual->m_Freeze.Difference(Peer.m_Freeze));
+				if((Actual->m_HookedPlayer == m_LocalId) != Peer.m_HookedLocal)
+					Motion = 1.0f;
+			}
 		}
-		m_Correction.Observe(std::max(Tick, m_Lead.m_Predicted), Error, CORRECTION_DECAY);
+		// 挂错目标、冻解不符及缺少有效关联样本时沿用常规纠偏。网络迟到始终独立计量。
+		if(Contact && Motion > 0.0f)
+		{
+			// 先按上次的跨度结算旧误差。快照离当前预测越远，新反打尚不可见的窗口越长。
+			m_Contact.Observe(Observed, Motion, m_ContactDecay);
+			const int Horizon = std::max(1, Observed - Tick);
+			m_ContactDecay = std::clamp(1.0f - 0.5f / static_cast<float>(Horizon), CONTACT_DECAY, CORRECTION_DECAY);
+		}
+		m_Correction.Observe(Observed, Contact ? Action : std::max(Action, Motion), CORRECTION_DECAY);
 		return true;
 	}
 

@@ -48,6 +48,7 @@ namespace qm_server_input
 				int m_HookState;
 				int m_HookedSlot;
 				bool m_Hit;
+				bool m_Frozen;
 			};
 
 			static constexpr unsigned LIMIT = 8192;
@@ -64,14 +65,14 @@ namespace qm_server_input
 				IOHANDLE File = io_open(m_aPath, IOFLAG_WRITE | IOFLAG_EXCLUSIVE);
 				if(!File)
 					return false;
-				char aLine[256] = "tick,slot,x,y,vx,vy,hook_state,hooked_slot,hit\n";
+				char aLine[256] = "tick,slot,x,y,vx,vy,hook_state,hooked_slot,hit,frozen\n";
 				const unsigned Header = str_length(aLine);
 				bool Ok = io_write(File, aLine, Header) == Header;
 				for(unsigned i = 0; Ok && i < m_Count; ++i)
 				{
 					const auto &F = m_aFrames[i];
-					const unsigned Length = str_format(aLine, sizeof(aLine), "%d,%d,%d,%d,%d,%d,%d,%d,%d\n", F.m_Tick, F.m_Slot,
-						F.m_X, F.m_Y, F.m_VelX, F.m_VelY, F.m_HookState, F.m_HookedSlot, (int)F.m_Hit);
+					const unsigned Length = str_format(aLine, sizeof(aLine), "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", F.m_Tick, F.m_Slot,
+						F.m_X, F.m_Y, F.m_VelX, F.m_VelY, F.m_HookState, F.m_HookedSlot, (int)F.m_Hit, (int)F.m_Frozen);
 					Ok = io_write(File, aLine, Length) == Length;
 				}
 				const unsigned End = str_format(aLine, sizeof(aLine), "end,%u\n", m_Count);
@@ -183,7 +184,7 @@ namespace qm_server_input
 				m_pFlight->m_aHit[Slot] = true;
 		}
 
-		void FlightFrame(int ClientId, int Tick, const CNetObj_CharacterCore &Core)
+		void FlightFrame(int ClientId, int Tick, const CNetObj_CharacterCore &Core, bool Frozen)
 		{
 			const int Slot = m_aConnections[ClientId] - 1;
 			if(!m_pFlight || Slot < 0 || Slot > 1)
@@ -196,7 +197,7 @@ namespace qm_server_input
 			const int Target = Core.m_HookedPlayer;
 			const int HookedSlot = Target >= 0 && Target < MAX_CLIENTS ? m_aConnections[Target] - 1 : -1;
 			m_pFlight->m_aFrames[m_pFlight->m_Count++] = {Tick, Slot, Core.m_X, Core.m_Y, Core.m_VelX, Core.m_VelY,
-				Core.m_HookState, HookedSlot, m_pFlight->m_aHit[Slot]};
+				Core.m_HookState, HookedSlot, m_pFlight->m_aHit[Slot], Frozen};
 			m_pFlight->m_aHit[Slot] = false;
 		}
 
