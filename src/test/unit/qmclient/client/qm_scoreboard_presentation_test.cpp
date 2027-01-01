@@ -1,9 +1,13 @@
+#include <game/client/QmUi/QmScroll.h>
+#include <game/client/components/qmclient/scoreboard_footer.h>
 #include <game/client/components/qmclient/scoreboard_layout.h>
 #include <game/client/components/qmclient/scoreboard_media_controls.h>
+#include <game/client/components/qmclient/scoreboard_scroll.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <string_view>
 
 TEST(QmScoreboardPresentation, SoundInfoStaysHiddenWhenWindowIsTooNarrow)
 {
@@ -39,7 +43,7 @@ TEST(QmScoreboardPresentation, HeaderButtonsKeepEqualHeightsAndUnshrunkLabelSpac
 	}
 }
 
-TEST(QmScoreboardPresentation, ScrollHeaderMovesTheControlsBelowMapAndTimeForTwoAndThreeDigitPlayerCounts)
+TEST(QmScoreboardPresentation, NonScrollingHeaderMovesTheControlsBelowMapAndTimeForTwoAndThreeDigitPlayerCounts)
 {
 	for(const float CountWidth : {93.0f, 101.0f})
 	{
@@ -66,6 +70,156 @@ TEST(QmScoreboardPresentation, WideHeaderKeepsOneRowAndDoesNotReserveMissingCont
 	EXPECT_LE(Header.m_Score.x + Header.m_Score.w, Header.m_Statistics.x);
 	EXPECT_FLOAT_EQ(Header.m_Sort.x + Header.m_Sort.w, 800.0f);
 	EXPECT_FLOAT_EQ(Header.m_Body.y, 30.0f);
+}
+
+TEST(QmScoreboardPresentation, ScrollBestTimeWrapsOnlyWhenTheFullTitleAndControlsNoLongerFit)
+{
+	const auto Layout = [](float Width, bool ScrollBestTime) {
+		return QmScoreboardResolveHeader({12, 40, Width, 415}, 30, 104, 90, 93, 86, 94, 82, ScrollBestTime);
+	};
+	const auto Wide = Layout(575.0f, true);
+	EXPECT_FLOAT_EQ(Wide.m_Title.y, Wide.m_Score.y);
+	EXPECT_GE(Wide.m_Title.w, 104.0f);
+	EXPECT_LE(Wide.m_Title.x + Wide.m_Title.w + QmScoreboardTitleGap, Wide.m_Score.x);
+	EXPECT_LE(Wide.m_Score.x + Wide.m_Score.w, Wide.m_Players.x);
+	EXPECT_FLOAT_EQ(Wide.m_Body.y, 70.0f);
+
+	const auto Narrow = Layout(574.5f, true);
+	EXPECT_FLOAT_EQ(Narrow.m_Title.x, Narrow.m_Score.x);
+	EXPECT_FLOAT_EQ(Narrow.m_Title.y + Narrow.m_Title.h, Narrow.m_Score.y);
+	EXPECT_FLOAT_EQ(Narrow.m_Score.w, 90.0f);
+	EXPECT_FLOAT_EQ(Narrow.m_Body.y, 100.0f);
+	EXPECT_FLOAT_EQ(Layout(574.5f, false).m_Body.y, Wide.m_Body.y);
+}
+
+TEST(QmScoreboardPresentation, WrappedBestTimeAndTranslatedControlsStayClearOfTheList)
+{
+	for(const float Width : {260.5f, 320.0f, 420.0f, 500.25f})
+	{
+		SCOPED_TRACE(Width);
+		const CUIRect Content{12.5f, 40, Width, 415};
+		const auto Header = QmScoreboardResolveHeader(Content, 30, 620, 134, 101, 86, 94, 82, true);
+		EXPECT_FLOAT_EQ(Header.m_Score.w, 134.0f);
+		EXPECT_FLOAT_EQ(Header.m_Title.x, Header.m_Score.x);
+		EXPECT_GT(Header.m_Score.y, Header.m_Title.y);
+		EXPECT_FLOAT_EQ(Header.m_Players.w, 101.0f);
+		EXPECT_FLOAT_EQ(Header.m_Scroll.w, 86.0f);
+		EXPECT_FLOAT_EQ(Header.m_Statistics.w, 94.0f);
+		EXPECT_FLOAT_EQ(Header.m_Sort.w, 82.0f);
+		const CUIRect aSlots[] = {Header.m_Title, Header.m_Score, Header.m_Players, Header.m_Scroll, Header.m_Statistics, Header.m_Sort};
+		for(const auto &Slot : aSlots)
+		{
+			EXPECT_GE(Slot.x, Content.x);
+			EXPECT_LE(Slot.x + Slot.w, Content.x + Content.w);
+			EXPECT_LE(Slot.y + Slot.h, Header.m_Body.y);
+			for(const auto &Other : aSlots)
+			{
+				if(&Slot != &Other)
+					EXPECT_TRUE(Slot.x + Slot.w <= Other.x || Other.x + Other.w <= Slot.x ||
+						    Slot.y + Slot.h <= Other.y || Other.y + Other.h <= Slot.y);
+			}
+		}
+		EXPECT_FLOAT_EQ(Header.m_Body.y + Header.m_Body.h, Content.y + Content.h);
+	}
+}
+
+TEST(QmScoreboardPresentation, ScrollHeaderKeepsPlayerCountBesideMapAndSortBesideTime)
+{
+	for(const float CountWidth : {93.0f, 101.0f})
+	{
+		const auto Header = QmScoreboardResolveHeader({12, 40, 420, 415}, 30, 104, 90, CountWidth, 86, 94, 82, true);
+		EXPECT_GE(Header.m_Title.w, 104.0f);
+		EXPECT_FLOAT_EQ(Header.m_Players.y, Header.m_Title.y);
+		EXPECT_GE(Header.m_Players.x, Header.m_Title.x + Header.m_Title.w + QmScoreboardTitleGap);
+		EXPECT_FLOAT_EQ(Header.m_Statistics.y, Header.m_Score.y);
+		EXPECT_GE(Header.m_Statistics.x, Header.m_Score.x + Header.m_Score.w + QmScoreboardTitleGap);
+		EXPECT_FLOAT_EQ(Header.m_Sort.x + Header.m_Sort.w, Header.m_Scroll.x + Header.m_Scroll.w);
+		EXPECT_FLOAT_EQ(Header.m_Body.y, Header.m_Score.y + Header.m_Score.h);
+	}
+}
+
+TEST(QmScoreboardPresentation, HighUiScaleKeepsAFullPlayerRowAboveTheFooter)
+{
+	for(const float Width : {260.5f, 420.0f})
+	{
+		SCOPED_TRACE(Width);
+		CUIRect Panel{30, 75, Width, QmScoreboardPanelHeight(300, 75, true)};
+		const float Bottom = Panel.y + Panel.h;
+		auto Header = QmScoreboardResolveHeader(Panel, 30, 620, 134, 101, 86, 94, 82, true);
+		QmScoreboardReserveScrollBody(Panel, Header, 22);
+		const auto Rows = ScoreboardPlayerRowsRect(Header.m_Body, 22);
+		EXPECT_GE(Panel.y, 0.0f);
+		EXPECT_FLOAT_EQ(Panel.y, Header.m_Title.y);
+		EXPECT_FLOAT_EQ(Panel.y + Panel.h, Bottom);
+		EXPECT_GE(Header.m_Title.h, QmScoreboardTitleFontSize);
+		EXPECT_GE(Header.m_Score.y, Header.m_Title.y + Header.m_Title.h);
+		EXPECT_LE(Header.m_Sort.y + Header.m_Sort.h, Header.m_Body.y + 0.001f);
+		EXPECT_GE(Rows.h, SQmScoreboardRowMetrics{}.m_LineHeight);
+		EXPECT_LT(Rows.y + Rows.h, Bottom);
+	}
+}
+
+TEST(QmScoreboardPresentation, BestTimeUsesTheDisplayedDigitsAndFractionPrecision)
+{
+	const auto Measure = [](float Size, std::string_view Text) {
+		if(Text == "1234:56:07")
+			return 7.0f * Size;
+		if(Text == "05:26")
+			return 3.0f * Size;
+		if(Text == ".88")
+			return 1.5f * Size;
+		if(Text == ".881")
+			return 2.0f * Size;
+		ADD_FAILURE() << Text;
+		return 0.0f;
+	};
+	const int LongTime = 1234 * 3600 + 56 * 60 + 7;
+	const auto Long = QmScoreboardFitBestTime(LongTime, 881, true, 300, Measure);
+	EXPECT_FLOAT_EQ(Long.m_Width, 140.0f);
+	const auto Small = QmScoreboardFitBestTime(LongTime, 881, true, 105, Measure);
+	EXPECT_FLOAT_EQ(Small.m_FontSize, 15.0f);
+	EXPECT_FLOAT_EQ(Small.m_Width, 105.0f);
+	EXPECT_NEAR(QmScoreboardFitBestTime(326, 881, false, 300, Measure).m_Width, 78.55f, 0.001f);
+	EXPECT_NEAR(QmScoreboardFitBestTime(326, 881, true, 300, Measure).m_Width, 85.55f, 0.001f);
+	EXPECT_FLOAT_EQ(QmScoreboardFitBestTime(326, -1, false, 300, Measure).m_Width, 60.0f);
+}
+
+TEST(QmScoreboardPresentation, ShortViewportLeavesTravelForTheScrollThumb)
+{
+	CScrollRegionParams Params;
+	Params.m_SliderMinSize = 42.0f;
+	Params.m_ScrollbarMargin = 5.0f;
+	QmScoreboardFitScrollThumb(Params, 320.0f);
+	EXPECT_FLOAT_EQ(Params.m_SliderMinSize, 42.0f);
+
+	QmScoreboardFitScrollThumb(Params, 20.0f);
+	const float Thumb = QmResolveScrollThumbSize(20.0f, 700.0f, 10.0f, Params.m_SliderMinSize);
+	EXPECT_GT(Thumb, 0.0f);
+	EXPECT_LT(Thumb, 10.0f);
+}
+
+TEST(QmScoreboardPresentation, MissingBestTimeRestoresTheViewportAndScrollLimit)
+{
+	const auto Viewport = [](int Seconds) {
+		const auto Time = QmScoreboardFitBestTime(Seconds, 0, false, 400, [](float, const char *) { return 90.0f; });
+		const auto Header = QmScoreboardResolveHeader({12, 40, 420, 415}, 30, 44, Time.m_Width, 93, 86, 94, 82, true);
+		return ScoreboardPlayerRowsRect(Header.m_Body, 22);
+	};
+	const auto Wrapped = Viewport(3600);
+	const float Height = ScoreboardRowsHeight(35, 0, 0, 20, 0, 8, 12);
+	const SQmScrollMetrics Scroll{Wrapped.h, Height};
+	for(const int Seconds : {FinishTime::UNSET, FinishTime::NOT_FINISHED_MILLIS})
+	{
+		const auto Single = Viewport(Seconds);
+		EXPECT_FLOAT_EQ(Wrapped.y - Single.y, 30.0f);
+		EXPECT_FLOAT_EQ(Wrapped.y + Wrapped.h, Single.y + Single.h);
+		const SQmScrollMetrics Restored{Single.h, Height};
+		EXPECT_FLOAT_EQ(Scroll.MaxOffset() - Restored.MaxOffset(), 30.0f);
+		CQmScrollState State;
+		State.SetOffset(Scroll.MaxOffset(), Scroll);
+		State.Advance(0.0f, Restored);
+		EXPECT_FLOAT_EQ(State.Offset(), Restored.MaxOffset());
+	}
 }
 
 TEST(QmScoreboardPresentation, LongButtonTranslationsWrapBeforeReachingThePlayerRows)

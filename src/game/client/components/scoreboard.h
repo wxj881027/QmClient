@@ -95,10 +95,12 @@ constexpr float ScoreboardRowsVerticalScale(float AvailableHeight, int NumRows, 
 	return AvailableHeight / RequiredHeight;
 }
 
+inline constexpr float QmScoreboardRowsBottomMargin = 5.0f;
+
 constexpr CUIRect ScoreboardPlayerRowsRect(CUIRect Column, float HeadlineHeight)
 {
 	const float HeaderHeight = std::max(0.0f, std::min(HeadlineHeight, Column.h));
-	return {Column.x, Column.y + HeaderHeight, Column.w, std::max(0.0f, Column.h - HeaderHeight - 5.0f)};
+	return {Column.x, Column.y + HeaderHeight, Column.w, std::max(0.0f, Column.h - HeaderHeight - QmScoreboardRowsBottomMargin)};
 }
 
 constexpr CUIRect ScoreboardDeadTeeRect(CUIRect Row, float TeeX, float TeeWidth, float PreferredSize)
@@ -126,6 +128,7 @@ constexpr ColorRGBA ScoreboardTitleTimeColor(float ContentAlpha)
 }
 
 inline constexpr float QmScoreboardMinTitleFontSize = 10.0f;
+inline constexpr float QmScoreboardTitleFitMargin = 1.0f;
 
 struct SScoreboardTitleFit
 {
@@ -164,8 +167,7 @@ inline void DrawScoreboardTitleLabel(CUi &Ui, const CUIRect &Label, const char *
 	const CUiScopedFloatFontSize FloatFontSize(Ui.TextRender(), Subpixel);
 	const CUiScopedSubpixelText SubpixelText(Ui.TextRender(), Subpixel);
 	// 给整像素字号留一点宽度余量，避免停止排版时裁掉最后一字。
-	constexpr float FIT_MARGIN = 1.0f;
-	const float FitWidth = std::max(0.0f, Label.w - FIT_MARGIN);
+	const float FitWidth = std::max(0.0f, Label.w - QmScoreboardTitleFitMargin);
 	const SScoreboardTitleFit Fit = ResolveScoreboardTitleFit(FontSize, QmScoreboardMinTitleFontSize, Ui.TextRender()->TextWidth(FontSize, pTitle), FitWidth);
 	const SScoreboardTitleLabelStyle Style = ResolveScoreboardTitleLabelStyle(Fit);
 	SLabelProperties Props;

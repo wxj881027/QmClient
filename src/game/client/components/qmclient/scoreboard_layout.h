@@ -5,6 +5,7 @@
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/qmclient/scoreboard_media_controls.h>
 #include <game/client/components/scoreboard.h>
+#include <game/client/ui_font_fit.h>
 
 #include <algorithm>
 #include <array>
@@ -110,6 +111,47 @@ inline float QmScoreboardTimeColumnWidth(float HoursWidth, float MinutesWidth, f
 inline constexpr float QmScoreboardTitleFontSize = 20.0f;
 inline constexpr float QmScoreboardTitleGap = 5.0f;
 
+struct SQmScoreboardBestTime
+{
+	float m_Width = 0.0f;
+	float m_FontSize = QmScoreboardTitleFontSize;
+};
+
+template<typename TMeasure>
+inline SQmScoreboardBestTime QmScoreboardFitBestTime(int Seconds, int Millis, bool TrueMilliseconds, float AvailableWidth, TMeasure Measure)
+{
+	SQmScoreboardBestTime Time;
+	if(Seconds == FinishTime::UNSET || Seconds == FinishTime::NOT_FINISHED_MILLIS || AvailableWidth <= 0.0f)
+		return Time;
+
+	// 与 CUi::RenderTime 一致，小时位数不封顶，不足一小时才有小字号的小数部分。
+	char aSeconds[32];
+	str_time(absolute(static_cast<int64_t>(Seconds)) * 100, TIME_HOURS, aSeconds, sizeof(aSeconds));
+	char aFraction[5]{};
+	if(Millis >= 0 && Seconds < 3600)
+	{
+		Millis %= 1000;
+		str_format(aFraction, sizeof(aFraction), TrueMilliseconds ? ".%03d" : ".%02d", TrueMilliseconds ? Millis : Millis / 10);
+	}
+
+	const auto MeasureTime = [&](float Size) {
+		const float SecondsWidth = Measure(Size, aSeconds);
+		const float FractionWidth = aFraction[0] ? Measure(Size * 0.7f, aFraction) : 0.0f;
+		return QmScoreboardTimeColumnWidth(0.0f, SecondsWidth, FractionWidth, TrueMilliseconds);
+	};
+	Time.m_Width = MeasureTime(Time.m_FontSize);
+	// 只有整行也放不下时才缩小时间。像素对齐后宽度不一定与字号成正比。
+	if(Time.m_Width > AvailableWidth)
+	{
+		constexpr float MinSize = 1.0f;
+		Time.m_FontSize = MeasureTime(MinSize) <= AvailableWidth ?
+					  ResolveFittedFontSize(Time.m_FontSize, MinSize, AvailableWidth, 1.0f, MeasureTime) :
+					  MinSize;
+		Time.m_Width = MeasureTime(Time.m_FontSize);
+	}
+	return Time;
+}
+
 struct SQmScoreboardHeader
 {
 	CUIRect m_Title;
@@ -163,41 +205,72 @@ inline SQmScoreboardHeader QmScoreboardTeamControls(CUIRect Area, float PlayersW
 	return Result;
 }
 
-// 滚动模式只有一栏宽。先保证地图名和成绩各有独立区域，放不下的按钮整行下移。
 inline SQmScoreboardHeader QmScoreboardResolveHeader(CUIRect Content, float RowHeight, float TitleWidth, float ScoreWidth,
-	float PlayersWidth, float ScrollWidth, float StatisticsWidth, float SortWidth)
+	float PlayersWidth, float ScrollWidth, float StatisticsWidth, float SortWidth, bool ScrollBestTime = false)
 {
 	SQmScoreboardHeader Result{};
 	CUIRect Row;
 	Content.HSplitTop(RowHeight, &Row, &Result.m_Body);
 	const float ButtonsWidth = PlayersWidth + ScrollWidth + StatisticsWidth + SortWidth;
-	const float MinTitle = std::ceil(TitleWidth * (QmScoreboardMinTitleFontSize / QmScoreboardTitleFontSize)) + 1.0f;
-	const float Required = 2.0f * QmScoreboardRowInsetX + MinTitle + QmScoreboardTitleGap + ScoreWidth;
-	const bool Wrap = Row.w < Required + ButtonsWidth;
-	CUIRect Buttons;
-	if(Wrap)
-		Result.m_Body.HSplitTop(RowHeight, &Buttons, &Result.m_Body);
-	else
-		Row.VSplitRight(ButtonsWidth, &Row, &Buttons);
-
-	Row.VMargin(std::min(Row.w * 0.5f, QmScoreboardRowInsetX), &Row);
-	Row.VSplitRight(std::min(Row.w, ScoreWidth), &Result.m_Title, &Result.m_Score);
-	Result.m_Title.w = std::max(0.0f, Result.m_Title.w - QmScoreboardTitleGap);
-
-	// 长译文或窄视口下按完整按钮换行，每行居中，点击区与绘制共用矩形。
 	const std::array<float, 4> aWidths{PlayersWidth, ScrollWidth, StatisticsWidth, SortWidth};
 	const std::array<CUIRect *, 4> apSlots{&Result.m_Players, &Result.m_Scroll, &Result.m_Statistics, &Result.m_Sort};
-	for(size_t First = 0; First < aWidths.size();)
-	{
-		size_t End = First + 1;
-		float Width = aWidths[First];
-		while(End < aWidths.size() && Width + aWidths[End] <= Buttons.w)
+	size_t First = 0;
+	const auto PlaceButtons = [&](CUIRect &Line, float ReservedWidth, size_t Limit) {
+		const bool OwnRow = ReservedWidth == 0.0f;
+		size_t End = First;
+		float Width = 0.0f;
+		while(End < Limit && ReservedWidth + (Width + aWidths[End]) <= Line.w)
 			Width += aWidths[End++];
-		Buttons.x += std::max(0.0f, Buttons.w - Width) * 0.5f;
+		// 单个超长译文独占一行，沿用按钮自身的文字溢出处理。
+		if(OwnRow && First == End)
+		{
+			Width = Line.w;
+			++End;
+		}
+		CUIRect Buttons = Line;
+		if(OwnRow)
+			Buttons.x += (Line.w - Width) * 0.5f;
+		else
+			Line.VSplitRight(Width, &Line, &Buttons);
 		for(; First < End; ++First)
 			Buttons.VSplitLeft(std::min(Buttons.w, aWidths[First]), apSlots[First], &Buttons);
-		if(End < aWidths.size())
-			Result.m_Body.HSplitTop(RowHeight, &Buttons, &Result.m_Body);
+	};
+
+	const float Insets = 2.0f * QmScoreboardRowInsetX;
+	const float FullTitle = TitleWidth + QmScoreboardTitleFitMargin;
+	const bool StackTime = ScrollBestTime && ScoreWidth > 0.0f &&
+			       Row.w < Insets + FullTitle + QmScoreboardTitleGap + ScoreWidth + ButtonsWidth;
+	if(StackTime)
+	{
+		// 地图名与完整时间左缘对齐，两行右侧的空位按原顺序容纳人数和按钮。
+		CUIRect TimeRow;
+		Result.m_Body.HSplitTop(RowHeight, &TimeRow, &Result.m_Body);
+		// 按钮需要分行时，优先把人数和滚动开关、统计和排序各排成一组。
+		const bool PairButtons = Insets + FullTitle + ButtonsWidth > Row.w &&
+					 Insets + FullTitle + PlayersWidth + ScrollWidth <= Row.w &&
+					 Insets + ScoreWidth + StatisticsWidth + SortWidth <= TimeRow.w;
+		PlaceButtons(Row, Insets + FullTitle, PairButtons ? 2 : aWidths.size());
+		PlaceButtons(TimeRow, Insets + ScoreWidth, aWidths.size());
+		Row.VMargin(std::min(Row.w * 0.5f, QmScoreboardRowInsetX), &Result.m_Title);
+		TimeRow.VMargin(std::min(TimeRow.w * 0.5f, QmScoreboardRowInsetX), &TimeRow);
+		TimeRow.VSplitLeft(std::min(ScoreWidth, TimeRow.w), &Result.m_Score, nullptr);
+	}
+	else
+	{
+		const float MinTitle = std::ceil(TitleWidth * (QmScoreboardMinTitleFontSize / QmScoreboardTitleFontSize)) + QmScoreboardTitleFitMargin;
+		const float Gap = ScrollBestTime && ScoreWidth == 0.0f ? 0.0f : QmScoreboardTitleGap;
+		const float Required = Insets + MinTitle + Gap + ScoreWidth;
+		if(Row.w >= Required + ButtonsWidth)
+			PlaceButtons(Row, Required, aWidths.size());
+		Row.VMargin(std::min(Row.w * 0.5f, QmScoreboardRowInsetX), &Row);
+		Row.VSplitRight(std::min(Row.w, ScoreWidth), &Result.m_Title, &Result.m_Score);
+		Result.m_Title.w = std::max(0.0f, Result.m_Title.w - Gap);
+	}
+	while(First < aWidths.size())
+	{
+		CUIRect Buttons;
+		Result.m_Body.HSplitTop(RowHeight, &Buttons, &Result.m_Body);
+		PlaceButtons(Buttons, 0.0f, aWidths.size());
 	}
 	return Result;
 }
@@ -290,6 +363,29 @@ struct SQmScoreboardRowMetrics
 	float m_Spacing = 0.0f;
 	float m_RoundRadius = 2.5f;
 };
+
+// 高 UI 缩放时先借用面板上方的空白，仍不够才压缩标题行距。底栏锚点不动。
+inline void QmScoreboardReserveScrollBody(CUIRect &Panel, SQmScoreboardHeader &Header, float HeadlineHeight)
+{
+	const float MinBodyHeight = HeadlineHeight + SQmScoreboardRowMetrics{}.m_LineHeight + QmScoreboardRowsBottomMargin;
+	const float Missing = MinBodyHeight - Header.m_Body.h;
+	if(Missing <= 0.0f)
+		return;
+
+	const float OldTop = Header.m_Title.y;
+	const float HeaderHeight = Header.m_Body.y - OldTop;
+	const float Grow = std::min(Missing, std::max(0.0f, Panel.y - ui_token::spacing::SM));
+	const float Scale = HeaderHeight > 0.0f ? std::max(0.0f, 1.0f - (Missing - Grow) / HeaderHeight) : 1.0f;
+	Panel.y -= Grow;
+	Panel.h += Grow;
+	for(CUIRect *pSlot : {&Header.m_Title, &Header.m_Score, &Header.m_Players, &Header.m_Scroll, &Header.m_Statistics, &Header.m_Sort})
+	{
+		pSlot->y = OldTop - Grow + (pSlot->y - OldTop) * Scale;
+		pSlot->h *= Scale;
+	}
+	Header.m_Body.y -= Missing;
+	Header.m_Body.h += Missing;
+}
 
 inline SQmScoreboardRowMetrics QmScoreboardPreferredRowMetrics(int NumRows, bool Scroll)
 {
