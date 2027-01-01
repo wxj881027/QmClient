@@ -4386,6 +4386,7 @@ if(CLIENT)
     components/qmclient/first_launch_ui.h
     components/qmclient/menus_qmclient_onboarding.cpp
     components/qmclient/onboarding_ui.h
+    components/qmclient/onboarding_search_bridge.h
     components/qmclient/menus_qmclient_search.cpp
     components/qmclient/hud_map_progress.cpp
     components/qmclient/hud_map_progress.h

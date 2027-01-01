@@ -2893,7 +2893,6 @@ Jump hint horizontal position (% of screen width)
 Jump hint text
 Jump hint text (use \n for newline)
 Jump hint vertical position (% of screen height)
-Jump to a result
 Jungle theme
 k = Resend loss
 Kaomoji
@@ -3126,6 +3125,7 @@ Local test mode, no server needed
 Local Time
 Local-only
 Locate
+Locate the setting
 Lock
 Lock both teams immediately when entering solo split mode
 Lock mouse distance at the moment of the jump.
@@ -3261,7 +3261,7 @@ Match lyrics island width to the main Dynamic Island, excluding satellites
 Matched personal best
 Matched with callable peer
 Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown.
-Matching setting cards are grouped by module below. Click Locate on a card to jump back to its category with that setting highlighted.
+Matching settings are listed below. Click the highlighted Locate button to jump to its category with that setting highlighted.
 Max attempts for remote console authentication
 Max automatic screenshots
 Max CSVs
@@ -4170,6 +4170,7 @@ Press ESC to close. Watch the scale-in spring on open.
 Press Esc to exit the HUD editor
 Press F2, log in, then use: change_map map_name
 Press or release hook in the loopback pair flight test
+Press Tab or click Next to accept the suggested keyword and show matching results.
 Press your kill key %d times quickly to confirm
 Pressed hammer icon color
 Pressed hook collision line color when hitting a tee
@@ -5022,6 +5023,7 @@ Sets the position, size and text style of the status bar.
 Sets the size of the finished video; "Follow window" uses the current render resolution.
 Sets UI icon color and weight for the icon font shared by menus and cards.
 Sets your tee's eye emote
+Setting located
 Settings
 Settings are grouped by category. Take a quick tour of the layout.
 Settings at a glance
@@ -5039,7 +5041,6 @@ Settings page right panel opacity
 Settings prewarm default migration done
 Settings sidebar side: 0=right, 1=left
 Settings tabs position
-Settings tour complete
 Settings, binds, profiles, chat binds and the war list are included. Select additional cfg files below.
 Severe
 Shape
@@ -5992,6 +5993,7 @@ The identity menu is full.
 The list only affects your client and is not shared with other players.
 The look and behavior of the IME candidate bar that appears when you type Chinese, Japanese or Korean in chat.
 The map progress bar only fills on Gores maps; the other three lines work on any server.
+The matching setting is highlighted in its category now. You can adjust it here; replay this tour from Settings, General, Replay settings guide.
 The name "default" is reserved.
 The new directory cannot be inside the old one, or contain it
 The old directory is not safe to migrate automatically
@@ -6004,7 +6006,6 @@ The range decides whether only you, local Tees, or every visible player plays th
 The rank 1 demo is already downloaded
 The replay list is empty or malformed
 The scale name depends on the encoder (CRF, CQ, QP, ICQ) but the direction is the same. ProRes fixes quality by profile, so the field is disabled.
-The search entry opens this dedicated search page. Type a keyword to filter settings across every category; press Tab to accept a suggested word.
 The selected button is not visible. Do you want to deselect it or edit its visibility?
 The selected button is overlapping with other buttons.
 The server is running a non-standard tuning on a pure game type.
@@ -6834,7 +6835,6 @@ You can now jump %s times
 You can now use the preset eye emotes.
 You can only move your team member to spectators
 You can only vote after logging in.
-You can replay this settings tour from Settings, General, Replay settings guide.
 You can see other players. To disable this use DDNet client and type /showothers
 You can select buttons directly in the list below, or long press on a touch button on the screen to select it. You can also move and resize buttons by touch.
 You can shoot others with grenade

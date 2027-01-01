@@ -42,6 +42,19 @@ namespace
 		EXPECT_LE(Layout.m_Title.y + Layout.m_Title.h, Layout.m_Body.y + 0.05f);
 		EXPECT_LE(Layout.m_Body.y + Layout.m_Body.h, Layout.m_Footer.y + 0.05f);
 	}
+
+	bool PointInTriangle(const vec2 &Point, const qm_onboarding::SCutoutTriangle &Triangle)
+	{
+		const auto Cross = [](const vec2 &A, const vec2 &B, const vec2 &C) {
+			return (A.x - C.x) * (B.y - C.y) - (B.x - C.x) * (A.y - C.y);
+		};
+		const float D1 = Cross(Point, Triangle.m_PointA, Triangle.m_Corner);
+		const float D2 = Cross(Point, Triangle.m_PointB, Triangle.m_PointA);
+		const float D3 = Cross(Point, Triangle.m_Corner, Triangle.m_PointB);
+		const bool HasNegative = D1 < -0.001f || D2 < -0.001f || D3 < -0.001f;
+		const bool HasPositive = D1 > 0.001f || D2 > 0.001f || D3 > 0.001f;
+		return !(HasNegative && HasPositive);
+	}
 }
 
 TEST(QmOnboardingLayout, StandardViewportCentersCardWithoutTarget)
@@ -117,6 +130,49 @@ TEST(QmOnboardingLayout, DimRectsLeaveHighlightHoleAndStayInsideScreen)
 	EXPECT_NEAR(DimArea + HighlightArea, ScreenArea, 1.0f);
 }
 
+TEST(QmOnboardingLayout, RoundedCutoutMasksCornersOutsideRoundedHighlight)
+{
+	const CUIRect Highlight{100.0f, 100.0f, 60.0f, 36.0f};
+	const float Radius = ui_token::radius::CARD;
+	qm_onboarding::SCutoutTriangle aTriangles[4 * qm_onboarding::ROUNDED_CUTOUT_CORNER_SEGMENTS]{};
+	const int Count = qm_onboarding::BuildRoundedCutoutCornerTriangles(Highlight, Radius, aTriangles, std::size(aTriangles));
+	ASSERT_EQ(Count, 4 * qm_onboarding::ROUNDED_CUTOUT_CORNER_SEGMENTS);
+
+	for(int i = 0; i < Count; ++i)
+	{
+		const auto &Triangle = aTriangles[i];
+		for(const vec2 &Point : {Triangle.m_Corner, Triangle.m_PointA, Triangle.m_PointB})
+		{
+			EXPECT_GE(Point.x, Highlight.x - 0.01f);
+			EXPECT_GE(Point.y, Highlight.y - 0.01f);
+			EXPECT_LE(Point.x, Highlight.x + Highlight.w + 0.01f);
+			EXPECT_LE(Point.y, Highlight.y + Highlight.h + 0.01f);
+		}
+	}
+
+	const auto Covered = [&](const vec2 &Point) {
+		return std::any_of(std::begin(aTriangles), std::begin(aTriangles) + Count, [&](const qm_onboarding::SCutoutTriangle &Triangle) {
+			return PointInTriangle(Point, Triangle);
+		});
+	};
+	const vec2 CornerProbes[] = {
+		{Highlight.x + 0.5f, Highlight.y + 0.5f},
+		{Highlight.x + Highlight.w - 0.5f, Highlight.y + 0.5f},
+		{Highlight.x + Highlight.w - 0.5f, Highlight.y + Highlight.h - 0.5f},
+		{Highlight.x + 0.5f, Highlight.y + Highlight.h - 0.5f},
+	};
+	const vec2 InnerProbes[] = {
+		{Highlight.x + Radius - 0.5f, Highlight.y + Radius - 0.5f},
+		{Highlight.x + Highlight.w - Radius + 0.5f, Highlight.y + Radius - 0.5f},
+		{Highlight.x + Highlight.w - Radius + 0.5f, Highlight.y + Highlight.h - Radius + 0.5f},
+		{Highlight.x + Radius - 0.5f, Highlight.y + Highlight.h - Radius + 0.5f},
+	};
+	for(const vec2 &Point : CornerProbes)
+		EXPECT_TRUE(Covered(Point));
+	for(const vec2 &Point : InnerProbes)
+		EXPECT_FALSE(Covered(Point));
+}
+
 TEST(QmOnboardingLayout, ExtremeViewportsKeepEveryRectInsideScreen)
 {
 	const CUIRect Viewports[] = {
@@ -189,6 +245,7 @@ TEST(QmOnboardingLayout, SettingsTourCoversSidebarSearchAndCardsWithAnchors)
 	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SIDEBAR, {Viewport.x + 24.0f, Viewport.y + 60.0f, 220.0f, 600.0f});
 	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT, {Viewport.x + 300.0f, Viewport.y + 120.0f, 600.0f, 44.0f});
 	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS, {Viewport.x + 300.0f, Viewport.y + 200.0f, 700.0f, 420.0f});
+	Anchors.Set(qm_onboarding::TARGET_SETTINGS_SEARCH_LOCATE, {Viewport.x + 900.0f, Viewport.y + 220.0f, 90.0f, 28.0f});
 
 	bool SawSidebar = false;
 	bool SawSearch = false;
@@ -200,7 +257,7 @@ TEST(QmOnboardingLayout, SettingsTourCoversSidebarSearchAndCardsWithAnchors)
 		const qm_onboarding::SStepDef &Def = pSteps[Step];
 		EXPECT_EQ(Def.m_Page, qm_onboarding::PAGE_SETTINGS);
 		SawSidebar = SawSidebar || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SIDEBAR;
-		SawSearch = SawSearch || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_RESULTS;
+		SawSearch = SawSearch || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_INPUT || Def.m_Target == qm_onboarding::TARGET_SETTINGS_SEARCH_LOCATE;
 		const CUIRect *pTarget = Anchors.Get(Def.m_Target);
 		if(Def.m_Target != qm_onboarding::TARGET_NONE)
 			ASSERT_NE(pTarget, nullptr);
