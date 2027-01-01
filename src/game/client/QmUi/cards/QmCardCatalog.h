@@ -142,13 +142,17 @@ namespace qm_card_catalog
 		{
 			std::vector<SSettingsCardDefinition> m_vDefinitions;
 			uint64_t m_Revision = 0;
+
+			SFamily() :
+				m_Revision(0) {}
 		};
 		const SQmCardBuildContext &m_Ctx;
 		std::array<std::optional<SFamily>, STANDARD_FAMILY_COUNT> m_aFamilies;
 		bool BuildStandardCard(int Family, const char *pStableId, SSettingsCardDefinition &Out);
 
 	public:
-		explicit CCardBuildBatch(const SQmCardBuildContext &Ctx) : m_Ctx(Ctx) {}
+		explicit CCardBuildBatch(const SQmCardBuildContext &Ctx) :
+			m_Ctx(Ctx) {}
 		bool Build(const char *pStableId, SSettingsCardDefinition &Out);
 	};
 
