@@ -404,14 +404,6 @@ private:
 	int m_EmojiCompletionListLength;
 	char m_aEmojiCompletionColon[4];
 	static char ms_aDisplayText[MAX_LINE_LENGTH];
-	class CRateablePlayer
-	{
-	public:
-		int m_ClientId;
-		int m_Score;
-	};
-	CRateablePlayer m_aPlayerCompletionList[MAX_CLIENTS];
-	int m_PlayerCompletionListLength;
 
 public:
 	struct CCommand
@@ -444,7 +436,7 @@ private:
 	CQmChatCommandUsage m_CommandUsage;
 	CQmChatCommandHud m_CommandHud;
 	CQmChatEmojiHud m_EmojiHud;
-	CQmChatInlineEmoji m_InlineEmoji;
+	CQmChatTabCompletion m_TabCompletion;
 
 	using CHistoryEntry = SQmChatHistoryEntry;
 	CHistoryEntry *m_pHistoryEntry = nullptr;
@@ -487,7 +479,8 @@ private:
 	bool BuildCommandUsagePreview(const char *pInput, char *pBuf, size_t BufSize) const;
 	void HideCompletionHuds(bool KeepEmojiButtonPress = false);
 	void ToggleEmojiBrowser();
-	bool InlineEmojiAvailable() const;
+	void ResetTabCompletion();
+	void UpdateTabCompletion(bool Apply);
 	void RenderCompletionHuds(float FontSize);
 	void RefreshPlayerRosterRevision();
 	bool ServerSupportsWhisperCommand() const;

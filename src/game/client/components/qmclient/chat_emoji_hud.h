@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_CHAT_EMOJI_HUD_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_CHAT_EMOJI_HUD_H
 
+#include "chat_command_context.h"
 #include "chat_command_usage.h"
 #include "chat_emoji.h"
 
@@ -710,7 +711,8 @@ public:
 			return nullptr;
 		// 宫格关闭时仍保留原来的冒号 Tab 补全。
 		const auto Before = Prefix.substr(0, Cursor - pBest->m_Word.size());
-		if(Before.ends_with(':') || Before.ends_with("：") || Before.ends_with("﹕"))
+		const auto Token = Prefix.substr(Prefix.rfind(' ') + 1);
+		if(Token.starts_with('/') || Before.ends_with(':') || Before.ends_with("：") || Before.ends_with("﹕"))
 			return nullptr;
 		return pBest;
 	}
@@ -726,6 +728,10 @@ private:
 	CQmChatUsage m_Usage;
 	bool m_Dirty = false;
 	std::vector<SChoice> m_vChoices;
+	std::string m_Draft;
+	size_t m_Cursor = std::string::npos;
+	std::string m_Player;
+	bool m_PlayerSelected = false;
 	size_t m_Selected = 0;
 	float m_Alpha = 0.0f;
 
@@ -737,7 +743,7 @@ private:
 
 	void SelectWord(std::string_view Word)
 	{
-		Hide();
+		m_vChoices.clear();
 		for(const auto &Entry : ms_aEntries)
 			if(Entry.m_Word == Word)
 				m_vChoices.push_back({&Entry, m_Usage.Lookup(UsageKey(Entry))});
@@ -748,11 +754,9 @@ private:
 		});
 	}
 
-	static const SEntry *Candidate(const CLineInput &Line, const IInput &Input, bool Available)
+	bool MatchesDraft(const CLineInput &Line) const
 	{
-		if(!Available || Line.HasSelection() || Input.HasComposition())
-			return nullptr;
-		return Match({Line.GetString(), Line.GetLength()}, Line.GetCursorOffset());
+		return m_Cursor == Line.GetCursorOffset() && m_Draft == std::string_view(Line.GetString(), Line.GetLength());
 	}
 
 public:
@@ -772,53 +776,98 @@ public:
 
 	void Hide()
 	{
+		m_Cursor = std::string::npos;
+		m_Draft.clear();
 		m_vChoices.clear();
+		m_Player.clear();
+		m_PlayerSelected = false;
 		m_Selected = 0;
+	}
+
+	void SetPlayer(std::string_view Name)
+	{
+		if(m_Player == Name)
+			return;
+		// 已经用 Shift+Tab 选定表情后，玩家离开或改名不能改变即将替换的内容。
+		const bool KeepEmoji = !m_PlayerSelected && (!m_Player.empty() || m_Selected != 0);
+		m_Player = Name;
+		m_PlayerSelected = !KeepEmoji && !Name.empty();
 	}
 
 	const SEntry *Shown() const { return m_vChoices.empty() ? nullptr : m_vChoices[m_Selected].m_pEntry; }
 	size_t ChoiceCount() const { return m_vChoices.size(); }
 	size_t SelectedIndex() const { return m_Selected; }
 	float Alpha() const { return m_Alpha; }
+	std::string_view Player() const { return m_Player; }
+	bool PlayerSelected() const { return m_PlayerSelected; }
+
+	bool NextIsPlayer() const { return !m_PlayerSelected && !m_Player.empty() && m_Selected + 1 == ChoiceCount(); }
+	const SEntry *NextEmoji() const
+	{
+		if(!Shown() || NextIsPlayer() || (!m_PlayerSelected && ChoiceCount() < 2))
+			return nullptr;
+		return m_vChoices[m_PlayerSelected ? 0 : (m_Selected + 1) % ChoiceCount()].m_pEntry;
+	}
 
 	void Update(const CLineInput &Line, const IInput &Input, bool Available, CUiV2AnimationRuntime &Anim)
 	{
-		const SEntry *pNext = Candidate(Line, Input, Available);
-		if(!pNext)
+		if(!Available || Line.HasSelection() || Input.HasComposition() || Line.IsEmpty() || Line.GetString()[0] == '/')
 		{
 			Hide();
 			return;
 		}
-		const auto Node = BuildUiAnimNodeKey(MakeUiScopeHash("chat_inline_emoji"), reinterpret_cast<uintptr_t>(this));
-		if(!Shown() || Shown()->m_Word != pNext->m_Word)
+		bool RestartFade = false;
+		if(!MatchesDraft(Line))
 		{
-			SelectWord(pNext->m_Word);
-			Anim.SetValue(Node, EUiAnimProperty::ALPHA, ui_token::chat::inline_emoji::INITIAL_ALPHA);
+			m_Draft.assign(Line.GetString(), Line.GetLength());
+			m_Cursor = Line.GetCursorOffset();
+			const SEntry *pNext = Match(m_Draft, m_Cursor);
+			m_Selected = 0;
+			m_Player.clear();
+			m_PlayerSelected = false;
+			if(!pNext)
+				m_vChoices.clear();
+			else if(!Shown() || Shown()->m_Word != pNext->m_Word)
+			{
+				SelectWord(pNext->m_Word);
+				RestartFade = true;
+			}
 		}
+		if(!Shown())
+			return;
+		const auto Node = BuildUiAnimNodeKey(MakeUiScopeHash("chat_inline_emoji"), reinterpret_cast<uintptr_t>(this));
+		if(RestartFade)
+			Anim.SetValue(Node, EUiAnimProperty::ALPHA, ui_token::chat::inline_emoji::INITIAL_ALPHA);
 		m_Alpha = Anim.ResolveTargetValue(Node, EUiAnimProperty::ALPHA, 1.0f, ui_token::motion::LIST_ENTRY_FADE);
 	}
 
 	bool TryAccept(const IInput::CEvent &Event, CLineInput &Line, const IInput &Input, bool Available)
 	{
+		return Event.m_Key == KEY_TAB && (Event.m_Flags & IInput::FLAG_PRESS) && TryTab(Line, Input, Available);
+	}
+
+	bool TryTab(CLineInput &Line, const IInput &Input, bool Available)
+	{
 		const SEntry *pEntry = Shown();
-		if(!pEntry || Event.m_Key != KEY_TAB || !(Event.m_Flags & IInput::FLAG_PRESS) ||
-			Input.ModifierIsPressed() || Input.AltIsPressed())
+		if(!pEntry || Input.ModifierIsPressed() || Input.AltIsPressed())
 			return false;
 
-		// 同一帧内草稿、光标和输入归属都可能变化，不沿用绘制时的替换范围。
-		const SEntry *pCurrent = Candidate(Line, Input, Available);
-		if(!pCurrent || pCurrent->m_Word != pEntry->m_Word)
+		if(!Available || Line.HasSelection() || Input.HasComposition() || !MatchesDraft(Line))
 		{
 			Hide();
 			return false;
 		}
 		if(Input.ShiftIsPressed())
 		{
-			if(ChoiceCount() < 2)
+			const bool ToPlayer = NextIsPlayer();
+			if(!ToPlayer && !NextEmoji())
 				return false;
-			m_Selected = (m_Selected + 1) % ChoiceCount();
+			m_Selected = m_PlayerSelected || ToPlayer ? 0 : (m_Selected + 1) % ChoiceCount();
+			m_PlayerSelected = ToPlayer;
 			return true;
 		}
+		if(m_PlayerSelected)
+			return false;
 
 		const size_t Cursor = Line.GetCursorOffset();
 		Line.RecordUndoSnapshot();
@@ -826,6 +875,181 @@ public:
 		if(m_Usage.RecordKey(UsageKey(*pEntry)))
 			m_Dirty = true;
 		Hide();
+		return true;
+	}
+};
+
+// 玩家名按空格分词，行内表情只替换光标前的关键词。切换预览时不能共用替换范围。
+class CQmChatTabCompletion
+{
+	struct SPlayer
+	{
+		std::string m_Name;
+		std::string m_Replacement;
+		int m_Score;
+	};
+
+	std::vector<SPlayer> m_vPlayers;
+	std::string m_Draft;
+	std::string m_Query;
+	size_t m_Cursor = std::string::npos;
+	size_t m_Begin = 0;
+	size_t m_End = 0;
+	uint64_t m_Revision = 0;
+	int m_Chosen = -1;
+
+	bool MatchesDraft(const CLineInput &Line) const
+	{
+		return m_Cursor == Line.GetCursorOffset() && m_Draft == std::string_view(Line.GetString(), Line.GetLength());
+	}
+
+	void Remember(const CLineInput &Line)
+	{
+		m_Draft.assign(Line.GetString(), Line.GetLength());
+		m_Cursor = Line.GetCursorOffset();
+	}
+
+	std::string Replacement(const char *pName) const
+	{
+		std::string Result = m_Draft.starts_with('/') ? QmChatCommandContext::FormatArgumentToken(pName) : std::string(pName);
+		if(m_Begin == 0)
+			Result += ':';
+		if(m_End == m_Draft.size())
+			Result += ' ';
+		return Result;
+	}
+
+	template<typename TPlayers>
+	void Prepare(const CLineInput &Line, uint64_t Revision, TPlayers VisitPlayers)
+	{
+		if(!MatchesDraft(Line))
+		{
+			Remember(Line);
+			m_Chosen = -1;
+			std::tie(m_Begin, m_End) = WordAtCursor(Line);
+			m_Query = m_Draft.substr(m_Begin, m_End - m_Begin);
+		}
+		else if(m_Revision == Revision)
+			return;
+
+		// 名单变化时仍按最初的查询词排列，不能拿刚写入的名字（含空格或冒号）重新搜索。
+		const std::string Previous = Cycling() ? m_vPlayers[m_Chosen].m_Name : "";
+		m_Revision = Revision;
+		m_vPlayers.clear();
+		size_t RemovedBytes, RemovedChars;
+		str_utf8_stats(m_Draft.c_str() + m_Begin, m_End - m_Begin + 1, Line.GetMaxChars(), &RemovedBytes, &RemovedChars);
+		const size_t AvailableBytes = Line.GetMaxSize() - Line.GetLength() + RemovedBytes;
+		const size_t AvailableChars = Line.GetMaxChars() - Line.GetNumChars() + RemovedChars;
+		VisitPlayers([&](const char *pName) {
+			if(!pName || !*pName)
+				return;
+			const char *pFound = str_utf8_find_nocase(pName, m_Query.c_str());
+			if(!pFound)
+				return;
+			std::string Text = Replacement(pName);
+			size_t Bytes, Chars;
+			str_utf8_stats(Text.c_str(), AvailableBytes, AvailableChars, &Bytes, &Chars);
+			if(Bytes == Text.size())
+				m_vPlayers.push_back({pName, std::move(Text), static_cast<int>(pFound - pName)});
+		});
+		std::stable_sort(m_vPlayers.begin(), m_vPlayers.end(), [](const SPlayer &A, const SPlayer &B) {
+			return A.m_Score < B.m_Score;
+		});
+		if(Cycling())
+		{
+			const auto It = std::find_if(m_vPlayers.begin(), m_vPlayers.end(), [&](const SPlayer &Player) {
+				return Player.m_Name == Previous;
+			});
+			m_Chosen = It == m_vPlayers.end() ? -1 : static_cast<int>(It - m_vPlayers.begin());
+		}
+	}
+
+	std::string_view FirstPlayer() const
+	{
+		return m_vPlayers.empty() ? std::string_view{} : std::string_view(m_vPlayers.front().m_Name);
+	}
+
+public:
+	CQmChatInlineEmoji m_Emoji;
+
+	static std::pair<size_t, size_t> WordAtCursor(const CLineInput &Line)
+	{
+		const std::string_view Draft(Line.GetString(), Line.GetLength());
+		size_t Begin = Line.GetCursorOffset();
+		while(Begin > 0 && Draft[Begin - 1] != ' ')
+			--Begin;
+		const size_t End = Draft.find(' ', Line.GetCursorOffset());
+		return {Begin, End == std::string_view::npos ? Draft.size() : End};
+	}
+
+	void Reset()
+	{
+		m_Emoji.Hide();
+		m_Cursor = std::string::npos;
+		m_Chosen = -1;
+		m_Draft.clear();
+		m_Query.clear();
+	}
+
+	bool Cycling() const { return m_Chosen >= 0; }
+
+	void CheckCursor(const CLineInput &Line)
+	{
+		if(Cycling() && (!MatchesDraft(Line) || Line.HasSelection()))
+			Reset();
+	}
+
+	template<typename TPlayers>
+	void Update(const CLineInput &Line, const IInput &Input, bool Available, CUiV2AnimationRuntime &Anim, uint64_t Revision, TPlayers VisitPlayers)
+	{
+		CheckCursor(Line);
+		m_Emoji.Update(Line, Input, Available && !Cycling(), Anim);
+		if(m_Emoji.Shown())
+		{
+			Prepare(Line, Revision, VisitPlayers);
+			m_Emoji.SetPlayer(FirstPlayer());
+		}
+	}
+
+	static bool CanComplete(const CLineInput &Line, const IInput &Input)
+	{
+		return !Line.HasSelection() && !Input.HasComposition() && !Input.ModifierIsPressed() && !Input.AltIsPressed();
+	}
+
+	template<typename TPlayers>
+	bool Complete(CLineInput &Line, const IInput &Input, bool Available, uint64_t Revision, TPlayers VisitPlayers)
+	{
+		if(!CanComplete(Line, Input))
+			return false;
+		Prepare(Line, Revision, VisitPlayers);
+		if(m_Emoji.Shown())
+		{
+			// 上一帧显示的是名字，离服后不能把这次 Tab 静默改为表情替换。
+			if(m_Emoji.PlayerSelected() && m_vPlayers.empty())
+			{
+				m_Emoji.Hide();
+				return false;
+			}
+			m_Emoji.SetPlayer(FirstPlayer());
+			if(m_Emoji.TryTab(Line, Input, Available))
+				return true;
+		}
+		if(m_vPlayers.empty())
+			return false;
+
+		const int Count = static_cast<int>(m_vPlayers.size());
+		if(!Cycling())
+		{
+			Line.RecordUndoSnapshot();
+			m_Chosen = Input.ShiftIsPressed() ? Count - 1 : 0;
+		}
+		else
+			m_Chosen = (m_Chosen + (Input.ShiftIsPressed() ? Count - 1 : 1)) % Count;
+
+		Line.SetRange(m_vPlayers[m_Chosen].m_Replacement.c_str(), m_Begin, m_End);
+		Remember(Line);
+		m_End = m_Cursor;
+		m_Emoji.Hide();
 		return true;
 	}
 };

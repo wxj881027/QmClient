@@ -181,19 +181,30 @@ inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Care
 	const float Height = FontSize * Token::HEIGHT_EM;
 	const float KeyHeight = FontSize * Token::KEY_HEIGHT_EM;
 	constexpr const char *pKey = "Tab";
-	char aCycle[32] = {};
-	if(Hint.ChoiceCount() > 1)
-		str_format(aCycle, sizeof(aCycle), "Shift+Tab %d/%d", static_cast<int>(Hint.SelectedIndex()) + 1, static_cast<int>(Hint.ChoiceCount()));
-	char aLabel[32];
-	str_format(aLabel, sizeof(aLabel), "%.*s ←", static_cast<int>(pEntry->m_Word.size()), pEntry->m_Word.data());
-	const float LabelWidth = Text.TextWidth(WordSize, aLabel);
-	const float EmojiWidth = Text.TextWidth(FontSize, pEntry->m_pEmoji);
+	constexpr const char *pCycle = "Shift+Tab";
+	const auto *pNextEmoji = Hint.NextEmoji();
+	const char *pValue = Hint.PlayerSelected() ? Hint.Player().data() : pEntry->m_pEmoji;
+	const char *pNext = pNextEmoji ? pNextEmoji->m_pEmoji : nullptr;
+	if(Hint.NextIsPlayer())
+		pNext = Hint.Player().data();
+	const float ValueSize = Hint.PlayerSelected() ? WordSize : FontSize;
+	const float NextSize = Hint.NextIsPlayer() ? WordSize : FontSize;
+	char aLabel[32] = {};
+	if(!Hint.PlayerSelected())
+		str_format(aLabel, sizeof(aLabel), "%.*s →", static_cast<int>(pEntry->m_Word.size()), pEntry->m_Word.data());
+
 	const float KeyWidth = Text.TextWidth(KeySize, pKey) + 2.0f * Gap;
-	const float CycleWidth = aCycle[0] ? Text.TextWidth(KeySize, aCycle) + 2.0f * Gap : 0.0f;
-	const float Width = Padding * 2.0f + LabelWidth + EmojiWidth + Gap * 2.0f + KeyWidth + (CycleWidth > 0.0f ? CycleWidth + Gap : 0.0f);
+	const float ValueWidth = Text.TextWidth(ValueSize, pValue);
+	const float CycleWidth = pNext ? Text.TextWidth(KeySize, pCycle) + 2.0f * Gap : 0.0f;
+	const float NextWidth = pNext ? Text.TextWidth(NextSize, pNext) : 0.0f;
+	const float CompactWidth = Padding * 2.0f + KeyWidth + Gap + ValueWidth + (pNext ? CycleWidth + NextWidth + Gap * 3.0f : 0.0f);
+	const CScreenRect Screen = Ui.Graphics()->GetScreen();
+	float LabelWidth = aLabel[0] ? Text.TextWidth(WordSize, aLabel) + Gap : 0.0f;
+	if(CompactWidth + LabelWidth + 2.0f * Gap > Screen.Width())
+		LabelWidth = 0.0f;
+	const float Width = CompactWidth + LabelWidth;
 
 	// 多行草稿也避开整个正文区。HUD 移到屏幕上沿时改在正文下方显示。
-	const CScreenRect Screen = Ui.Graphics()->GetScreen();
 	float Y = InputRect.y - Gap - Height;
 	if(Y < Screen.m_TopLeft.y + Gap)
 		Y = InputRect.y + InputRect.h + Gap;
@@ -204,10 +215,11 @@ inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Care
 	}
 	const float X = std::clamp(Caret.x - Width * 0.5f, Screen.m_TopLeft.x + Gap, Screen.m_BottomRight.x - Gap - Width);
 	const CUIRect Panel{X, Y, Width, Height};
-	const CUIRect Label{X + Padding, Y, LabelWidth, Height};
-	const CUIRect Emoji{Label.x + Label.w + Gap, Y, EmojiWidth, Height};
-	const CUIRect Key{Emoji.x + Emoji.w + Gap, Y + (Height - KeyHeight) * 0.5f, KeyWidth, KeyHeight};
-	const CUIRect Cycle{Key.x + Key.w + Gap, Key.y, CycleWidth, KeyHeight};
+	const CUIRect Key{X + Padding, Y + (Height - KeyHeight) * 0.5f, KeyWidth, KeyHeight};
+	const CUIRect Label{Key.x + Key.w + Gap, Y, LabelWidth, Height};
+	const CUIRect Value{Label.x + LabelWidth, Y, ValueWidth, Height};
+	const CUIRect Cycle{Value.x + Value.w + Gap * 2.0f, Key.y, CycleWidth, KeyHeight};
+	const CUIRect Next{Cycle.x + Cycle.w + Gap, Y, NextWidth, Height};
 	const auto Theme = QmChatCompletionAppearance().m_Theme;
 	const float Alpha = Hint.Alpha();
 	const float Pixel = Screen.Height() / std::max(1, Ui.Graphics()->ScreenHeight());
@@ -235,13 +247,20 @@ inline void QmRenderChatInlineEmoji(CQmChatInlineEmoji &Hint, CUi &Ui, vec2 Care
 	Text.TextOutlineColor(ui_token::color::COLOR_TRANSPARENT);
 	try
 	{
-		Text.TextColor(Theme.m_Text.WithMultipliedAlpha(Alpha));
-		Ui.DoLabel(&Label, aLabel, WordSize, TEXTALIGN_MC, Props);
-		Text.TextColor(Theme.m_TextSelected.WithMultipliedAlpha(Alpha));
-		Ui.DoLabel(&Emoji, pEntry->m_pEmoji, FontSize, TEXTALIGN_MC, Props);
 		ui_widget::DrawKeyCap(KeyCtx, Key, pKey, KeySize, EQmIcon::COUNT, nullptr, &KeyStyle);
-		if(CycleWidth > 0.0f)
-			ui_widget::DrawKeyCap(KeyCtx, Cycle, aCycle, KeySize, EQmIcon::COUNT, nullptr, &CycleStyle);
+		if(LabelWidth > 0.0f)
+		{
+			Text.TextColor(Theme.m_Text.WithMultipliedAlpha(Alpha));
+			Ui.DoLabel(&Label, aLabel, WordSize, TEXTALIGN_ML, Props);
+		}
+		Text.TextColor(Theme.m_TextSelected.WithMultipliedAlpha(Alpha));
+		Ui.DoLabel(&Value, pValue, ValueSize, TEXTALIGN_MC, Props);
+		if(pNext)
+		{
+			ui_widget::DrawKeyCap(KeyCtx, Cycle, pCycle, KeySize, EQmIcon::COUNT, nullptr, &CycleStyle);
+			Text.TextColor(Theme.m_Text.WithMultipliedAlpha(Alpha));
+			Ui.DoLabel(&Next, pNext, NextSize, TEXTALIGN_MC, Props);
+		}
 	}
 	catch(const std::bad_alloc &)
 	{
