@@ -1121,26 +1121,12 @@ CEditor::EAxis CEditor::GetDragAxis(ivec2 Offset) const
 		return EAxis::AXIS_NONE;
 }
 
-void CEditor::DrawAxis(EAxis Axis, CPoint &OriginalPoint, CPoint &Point) const
+void CEditor::DrawQuadDragGuides(CPoint Original, CPoint Current, ivec2 Offset, std::span<const SAlignmentInfo> Alignments, const SAxisAlignedBoundingBox *pBounds) const
 {
-	if(Axis == EAxis::AXIS_NONE)
-		return;
-
-	Graphics()->SetColor(1, 0, 0.1f, 1);
-	if(Axis == EAxis::AXIS_X)
-	{
-		IGraphics::CQuadItem Line(fx2f(OriginalPoint.x + Point.x) / 2.0f, fx2f(OriginalPoint.y), fx2f(Point.x - OriginalPoint.x), 1.0f * MapView()->MouseWorldScale());
-		Graphics()->QuadsDraw(&Line, 1);
-	}
-	else if(Axis == EAxis::AXIS_Y)
-	{
-		IGraphics::CQuadItem Line(fx2f(OriginalPoint.x), fx2f(OriginalPoint.y + Point.y) / 2.0f, 1.0f * MapView()->MouseWorldScale(), fx2f(Point.y - OriginalPoint.y));
-		Graphics()->QuadsDraw(&Line, 1);
-	}
-
-	// Draw ghost of original point
-	IGraphics::CQuadItem QuadItem(fx2f(OriginalPoint.x), fx2f(OriginalPoint.y), 5.0f * MapView()->MouseWorldScale(), 5.0f * MapView()->MouseWorldScale());
-	Graphics()->QuadsDraw(&QuadItem, 1);
+	if(!g_Config.m_EdAlignQuads)
+		Alignments = {};
+	const SQuadDragGuides Guides{GetDragAxis(Offset), Original, Current, Offset, Alignments, pBounds};
+	Guides.Draw(*Graphics(), MapView()->MouseWorldScale());
 }
 
 void CEditor::ComputePointAlignments(const std::shared_ptr<CLayerQuads> &pLayer, CQuad *pQuad, int QuadIndex, int PointIndex, ivec2 Offset, std::vector<SAlignmentInfo> &vAlignments, bool Append) const
@@ -1432,54 +1418,6 @@ void CEditor::ComputeAABBAlignments(const std::shared_ptr<CLayerQuads> &pLayer, 
 	vAlignments.insert(vAlignments.end(), vAlignmentsY.begin(), vAlignmentsY.end());
 }
 
-void CEditor::DrawPointAlignments(const std::vector<SAlignmentInfo> &vAlignments, ivec2 Offset) const
-{
-	if(!g_Config.m_EdAlignQuads)
-		return;
-
-	// Drawing an alignment is easy, we convert fixed to float for the aligned point coords
-	// and we also convert the "changing" value after applying the offset (which might be edited to actually align the value with the alignment).
-	Graphics()->SetColor(1, 0, 0.1f, 1);
-	for(const SAlignmentInfo &Alignment : vAlignments)
-	{
-		// We don't use IGraphics::CLineItem to draw because we don't want to stop QuadsBegin(), quads work just fine.
-		if(Alignment.m_Axis == EAxis::AXIS_X)
-		{ // Alignment on X axis is same Y values but different X values
-			IGraphics::CQuadItem Line(fx2f(Alignment.m_AlignedPoint.x), fx2f(Alignment.m_AlignedPoint.y), fx2f(Alignment.m_X + Offset.x - Alignment.m_AlignedPoint.x), 1.0f * MapView()->MouseWorldScale());
-			Graphics()->QuadsDrawTL(&Line, 1);
-		}
-		else if(Alignment.m_Axis == EAxis::AXIS_Y)
-		{ // Alignment on Y axis is same X values but different Y values
-			IGraphics::CQuadItem Line(fx2f(Alignment.m_AlignedPoint.x), fx2f(Alignment.m_AlignedPoint.y), 1.0f * MapView()->MouseWorldScale(), fx2f(Alignment.m_Y + Offset.y - Alignment.m_AlignedPoint.y));
-			Graphics()->QuadsDrawTL(&Line, 1);
-		}
-	}
-}
-
-void CEditor::DrawAABB(const SAxisAlignedBoundingBox &AABB, ivec2 Offset) const
-{
-	// Drawing an AABB is simply converting the points from fixed to float
-	// Then making lines out of quads and drawing them
-	vec2 TL = {fx2f(AABB.m_aPoints[SAxisAlignedBoundingBox::POINT_TL].x + Offset.x), fx2f(AABB.m_aPoints[SAxisAlignedBoundingBox::POINT_TL].y + Offset.y)};
-	vec2 TR = {fx2f(AABB.m_aPoints[SAxisAlignedBoundingBox::POINT_TR].x + Offset.x), fx2f(AABB.m_aPoints[SAxisAlignedBoundingBox::POINT_TR].y + Offset.y)};
-	vec2 BL = {fx2f(AABB.m_aPoints[SAxisAlignedBoundingBox::POINT_BL].x + Offset.x), fx2f(AABB.m_aPoints[SAxisAlignedBoundingBox::POINT_BL].y + Offset.y)};
-	vec2 BR = {fx2f(AABB.m_aPoints[SAxisAlignedBoundingBox::POINT_BR].x + Offset.x), fx2f(AABB.m_aPoints[SAxisAlignedBoundingBox::POINT_BR].y + Offset.y)};
-	vec2 Center = {fx2f(AABB.m_aPoints[SAxisAlignedBoundingBox::POINT_CENTER].x + Offset.x), fx2f(AABB.m_aPoints[SAxisAlignedBoundingBox::POINT_CENTER].y + Offset.y)};
-
-	// We don't use IGraphics::CLineItem to draw because we don't want to stop QuadsBegin(), quads work just fine.
-	IGraphics::CQuadItem Lines[4] = {
-		{TL.x, TL.y, TR.x - TL.x, 1.0f * MapView()->MouseWorldScale()},
-		{TL.x, TL.y, 1.0f * MapView()->MouseWorldScale(), BL.y - TL.y},
-		{TR.x, TR.y, 1.0f * MapView()->MouseWorldScale(), BR.y - TR.y},
-		{BL.x, BL.y, BR.x - BL.x, 1.0f * MapView()->MouseWorldScale()},
-	};
-	Graphics()->SetColor(1, 0, 1, 1);
-	Graphics()->QuadsDrawTL(Lines, 4);
-
-	IGraphics::CQuadItem CenterQuad(Center.x, Center.y, 5.0f * MapView()->MouseWorldScale(), 5.0f * MapView()->MouseWorldScale());
-	Graphics()->QuadsDraw(&CenterQuad, 1);
-}
-
 void CEditor::QuadSelectionAABB(const std::shared_ptr<CLayerQuads> &pLayer, SAxisAlignedBoundingBox &OutAABB)
 {
 	// Compute an englobing AABB of the current selection of quads
@@ -1716,7 +1654,7 @@ void CEditor::DoQuadPivotInteraction(int LayerIndex, const std::shared_ptr<CLaye
 								PreparePointDrag(pCurrentQuad, Selected, v);
 						}
 						// And precompute AABB of selection since it will not change during drag
-						if(g_Config.m_EdAlignQuads)
+						if(g_Config.m_EdAlignQuads || g_Config.m_EdShowQuadsRect)
 							QuadSelectionAABB(pLayer, s_SelectionAABB);
 					}
 				}
@@ -1777,24 +1715,12 @@ void CEditor::DoQuadPivotInteraction(int LayerIndex, const std::shared_ptr<CLaye
 			}
 		}
 
-		// Draw axis and alignments when moving
 		if(s_Operation == OP_MOVE_PIVOT || s_Operation == OP_MOVE_ALL)
 		{
-			EAxis Axis = GetDragAxis(s_LastOffset);
-			DrawAxis(Axis, s_OriginalPosition, pQuad->m_aPoints[4]);
-
+			const bool MoveAll = s_Operation == OP_MOVE_ALL;
+			DrawQuadDragGuides(s_OriginalPosition, pQuad->m_aPoints[4], s_LastOffset, MoveAll ? s_vAABBAlignments : s_PivotAlignments,
+				MoveAll && g_Config.m_EdShowQuadsRect ? &s_SelectionAABB : nullptr);
 			str_copy(m_aTooltip, Localize("Hold shift to keep alignment on one axis.", "Editor"));
-		}
-
-		if(s_Operation == OP_MOVE_PIVOT)
-			DrawPointAlignments(s_PivotAlignments, s_LastOffset);
-
-		if(s_Operation == OP_MOVE_ALL)
-		{
-			DrawPointAlignments(s_vAABBAlignments, s_LastOffset);
-
-			if(g_Config.m_EdShowQuadsRect)
-				DrawAABB(s_SelectionAABB, s_LastOffset);
 		}
 
 		if(s_Operation == OP_CONTEXT_MENU)
@@ -2047,18 +1973,9 @@ void CEditor::DoQuadPointInteraction(int LayerIndex, const std::shared_ptr<CLaye
 			}
 		}
 
-		// Draw axis and alignments when dragging
 		if(s_Operation == OP_MOVEPOINT)
 		{
-			Graphics()->SetColor(1, 0, 0.1f, 1);
-
-			// Axis
-			EAxis Axis = GetDragAxis(s_LastOffset);
-			DrawAxis(Axis, s_OriginalPoint, pQuad->m_aPoints[PointIndex]);
-
-			// Alignments
-			DrawPointAlignments(s_Alignments, s_LastOffset);
-
+			DrawQuadDragGuides(s_OriginalPoint, pQuad->m_aPoints[PointIndex], s_LastOffset, s_Alignments);
 			str_copy(m_aTooltip, Localize("Hold shift to keep alignment on one axis.", "Editor"));
 		}
 

@@ -53,6 +53,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -700,8 +701,6 @@ public:
 	void PreparePointDrag(const CQuad *pQuad, int QuadIndex, int PointIndex);
 	void DoPointDrag(CQuad *pQuad, int QuadIndex, int PointIndex, ivec2 Offset);
 	EAxis GetDragAxis(ivec2 Offset) const;
-	void DrawAxis(EAxis Axis, CPoint &OriginalPoint, CPoint &Point) const;
-	void DrawAABB(const SAxisAlignedBoundingBox &AABB, ivec2 Offset) const;
 
 	// Alignment methods
 	// These methods take `OffsetX` and `OffsetY` because the calculations are made with the original positions
@@ -736,7 +735,75 @@ public:
 	void ComputePointAlignments(const std::shared_ptr<CLayerQuads> &pLayer, CQuad *pQuad, int QuadIndex, int PointIndex, ivec2 Offset, std::vector<SAlignmentInfo> &vAlignments, bool Append = false) const;
 	void ComputePointsAlignments(const std::shared_ptr<CLayerQuads> &pLayer, bool Pivot, ivec2 Offset, std::vector<SAlignmentInfo> &vAlignments) const;
 	void ComputeAABBAlignments(const std::shared_ptr<CLayerQuads> &pLayer, const SAxisAlignedBoundingBox &AABB, ivec2 Offset, std::vector<SAlignmentInfo> &vAlignments) const;
-	void DrawPointAlignments(const std::vector<SAlignmentInfo> &vAlignments, ivec2 Offset) const;
+
+	struct SQuadDragGuides
+	{
+		EAxis m_Axis;
+		CPoint m_Original;
+		CPoint m_Current;
+		ivec2 m_Offset;
+		std::span<const SAlignmentInfo> m_Alignments;
+		const SAxisAlignedBoundingBox *m_pBounds = nullptr;
+
+		void Draw(IGraphics &Graphics, float Scale) const
+		{
+			if(m_Axis == EAxis::AXIS_NONE && m_Alignments.empty() && !m_pBounds)
+				return;
+
+			// 拖动交互发生在控制点绘制之前，辅助线不能借用稍后才开始的批次。
+			Graphics.TextureClear();
+			Graphics.QuadsBegin();
+			Graphics.SetColor(1, 0, 0.1f, 1);
+			if(m_Axis != EAxis::AXIS_NONE)
+			{
+				const vec2 Start(fx2f(m_Original.x), fx2f(m_Original.y));
+				const vec2 End(fx2f(m_Current.x), fx2f(m_Current.y));
+				IGraphics::CQuadItem aAxis[2];
+				if(m_Axis == EAxis::AXIS_X)
+					aAxis[0] = {(Start.x + End.x) * 0.5f, Start.y, End.x - Start.x, Scale};
+				else
+					aAxis[0] = {Start.x, (Start.y + End.y) * 0.5f, Scale, End.y - Start.y};
+				aAxis[1] = {Start, vec2(5.0f * Scale, 5.0f * Scale)};
+				Graphics.QuadsDraw(aAxis, std::size(aAxis));
+			}
+			for(const auto &Alignment : m_Alignments)
+			{
+				const CPoint &Start = Alignment.m_AlignedPoint;
+				if(Alignment.m_Axis == EAxis::AXIS_X)
+				{
+					const IGraphics::CQuadItem Line(fx2f(Start.x), fx2f(Start.y), fx2f(Alignment.m_X + m_Offset.x - Start.x), Scale);
+					Graphics.QuadsDrawTL(&Line, 1);
+				}
+				else if(Alignment.m_Axis == EAxis::AXIS_Y)
+				{
+					const IGraphics::CQuadItem Line(fx2f(Start.x), fx2f(Start.y), Scale, fx2f(Alignment.m_Y + m_Offset.y - Start.y));
+					Graphics.QuadsDrawTL(&Line, 1);
+				}
+			}
+			if(m_pBounds)
+			{
+				const auto Position = [&](int Index) {
+					const CPoint Point = m_pBounds->m_aPoints[Index] + m_Offset;
+					return vec2(fx2f(Point.x), fx2f(Point.y));
+				};
+				const vec2 TL = Position(SAxisAlignedBoundingBox::POINT_TL);
+				const vec2 BR = Position(SAxisAlignedBoundingBox::POINT_BR);
+				const IGraphics::CQuadItem aLines[] = {
+					{TL.x, TL.y, BR.x - TL.x, Scale},
+					{TL.x, TL.y, Scale, BR.y - TL.y},
+					{BR.x, TL.y, Scale, BR.y - TL.y},
+					{TL.x, BR.y, BR.x - TL.x, Scale},
+				};
+				Graphics.SetColor(1, 0, 1, 1);
+				Graphics.QuadsDrawTL(aLines, std::size(aLines));
+				IGraphics::CQuadItem Center(Position(SAxisAlignedBoundingBox::POINT_CENTER), vec2(5.0f * Scale, 5.0f * Scale));
+				Graphics.QuadsDraw(&Center, 1);
+			}
+			Graphics.QuadsEnd();
+		}
+	};
+
+	void DrawQuadDragGuides(CPoint Original, CPoint Current, ivec2 Offset, std::span<const SAlignmentInfo> Alignments, const SAxisAlignedBoundingBox *pBounds = nullptr) const;
 	void QuadSelectionAABB(const std::shared_ptr<CLayerQuads> &pLayer, SAxisAlignedBoundingBox &OutAABB);
 	void ApplyAlignments(const std::vector<SAlignmentInfo> &vAlignments, ivec2 &Offset);
 	void ApplyAxisAlignment(ivec2 &Offset) const;
