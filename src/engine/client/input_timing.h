@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 // 两个连接发送的输入可以指向同一个服务器 tick。各自的到达余量都有效，
 // 但重复修正共享时钟会使双开时的调速依赖回包顺序和包数。
@@ -20,6 +21,8 @@ class CInputTiming
 	using TMs = std::chrono::milliseconds;
 
 public:
+	using SSentClock = CQmInputMargin::SSentClock;
+
 	struct SLatency
 	{
 		TTime m_At{};
@@ -35,34 +38,53 @@ private:
 		int m_LastTick = -1;
 		TTime m_LastCritical{};
 		int m_LastCriticalTick = -1;
-		int m_LastRequiredMs = 0;
+		TTime m_LastRequired{};
+		bool m_ClockAligned = false;
+		bool m_Synchronized = false;
 		TTime m_ReserveUntil{};
 		TTime m_Reserve{};
 
-		void Observe(int Tick, int SentMs, int LeftMs, TTime Now)
+		void Observe(int Tick, int SentMs, int LeftMs, TTime Now, std::optional<SSentClock> SentClock)
 		{
-			m_Margin.Observe(Tick, SentMs, LeftMs, Now);
+			m_ClockAligned = SentClock.has_value();
+			if(m_ClockAligned && !m_Synchronized && LeftMs >= 2)
+			{
+				// 首次追上服务器以前，快照钟到预测钟的跨度会一次增长接近整段往返延迟。
+				// 仅用首次准时回报划分这一段，稳定运行后不能用一次准时回包清空真实抖动。
+				m_Synchronized = true;
+				if(m_LastCriticalTick >= 0)
+					m_Latency = {};
+			}
+			m_Margin.Observe(Tick, SentMs, LeftMs, Now, SentClock);
 			if(LeftMs >= 2)
 				return;
 			// 一次卡顿不增加网络延迟。半秒内两份不同输入都险些错过时，以较小的证据补足余量。
-			const int RequiredMs = (int)std::clamp<int64_t>((int64_t)SentMs - LeftMs + 2, 1, 300);
+			const TTime Required = (SentClock ? SentClock->m_Base : TTime::zero()) + TMs(std::clamp<int64_t>((int64_t)SentMs - LeftMs + 2, 1, 300));
 			// 一次收包可能读到先前积压的多份反馈。接收时刻接近还不够，输入本身也必须发生在半秒内。
-			if(m_LastRequiredMs && Now >= m_LastCritical && Now - m_LastCritical <= TMs(500) &&
+			if(m_LastCriticalTick >= 0 && Now >= m_LastCritical && Now - m_LastCritical <= TMs(500) &&
 				(int64_t)Tick - m_LastCriticalTick <= SERVER_TICK_SPEED / 2)
 			{
-				const TTime Confirmed = TMs(std::min(m_LastRequiredMs, RequiredMs));
-				m_Reserve = std::max(Reserve(Now), Confirmed);
+				const TTime Confirmed = std::min(m_LastRequired, Required);
+				m_Reserve = std::max(ProtectedPhase(Now).value_or(Confirmed), Confirmed);
 				m_ReserveUntil = Now + TMs(2000);
 			}
 			m_LastCritical = Now;
 			m_LastCriticalTick = Tick;
-			m_LastRequiredMs = RequiredMs;
+			m_LastRequired = Required;
 		}
 
-		TTime Reserve(TTime Now) const
+		std::optional<TTime> ProtectedPhase(TTime Now) const
 		{
-			const auto Decay = std::max(TTime::zero(), Now - m_ReserveUntil) / 150;
-			return std::max(TTime::zero(), m_Reserve - Decay);
+			// 经过最长保护跨度后，相对旧时钟的峰值也不能在下一次险迟到时重新生效。
+			if(m_ReserveUntil == TTime::zero() || Now - m_ReserveUntil >= TMs(300) * 150)
+				return std::nullopt;
+			return m_Reserve - std::max(TTime::zero(), Now - m_ReserveUntil) / 150;
+		}
+
+		TTime Reserve(TTime Now, TTime Base) const
+		{
+			// 保留的是避免再次迟到所需的总提前量。预测时钟已追上时不再重复叠加保护。
+			return std::max(TTime::zero(), ProtectedPhase(Now).value_or(Base) - Base);
 		}
 	};
 	std::array<SConnection, NUM_DUMMIES> m_aConnections{};
@@ -208,7 +230,7 @@ public:
 		m_RiseUntil = {};
 	}
 
-	SReply Observe(int Slot, int Tick, int SentMs, int LeftMs, TTime Now, bool Adaptive, bool Dual)
+	SReply Observe(int Slot, int Tick, int SentMs, int LeftMs, TTime Now, bool Adaptive, bool Dual, std::optional<SSentClock> SentClock = std::nullopt)
 	{
 		auto &Connection = m_aConnections[Slot];
 		m_HasHistory |= Adaptive;
@@ -222,7 +244,7 @@ public:
 			return {false, false};
 		Connection.m_LastTick = Tick;
 		if(Adaptive)
-			Connection.Observe(Tick, SentMs, LeftMs, Now);
+			Connection.Observe(Tick, SentMs, LeftMs, Now, SentClock);
 		const bool CorrectClock = Tick > m_LastClockTick || (Tick == m_LastClockTick && m_RetryClock && !CSmoothTime::IsSpike(LeftMs));
 		if(CorrectClock)
 		{
@@ -262,11 +284,13 @@ public:
 		for(int Slot = 0; Slot < (Dual ? NUM_DUMMIES : 1); ++Slot)
 		{
 			auto &Connection = m_aConnections[Slot];
-			if(Unstable)
+			const TTime Base = Connection.m_ClockAligned ? Phase.m_WithoutMargin - Now : TTime::zero();
+			// 连接已回报实际收包余量时，快照插值的波动不再单独撤销已验证的收缩。
+			if(Unstable && !Connection.m_ClockAligned)
 				Connection.m_Margin.RestartWarmup(Now);
-			Target = std::max(Target, Connection.m_Margin.Apply(BaseMs, EstimateMs, Now, ConnectionProblems || Smooth));
+			Target = std::max(Target, Connection.m_Margin.Apply(BaseMs, EstimateMs, Now, ConnectionProblems || Smooth, Base));
 			if(!Smooth)
-				Target = std::max(Target, std::min(Connection.Reserve(Now), Limit));
+				Target = std::max(Target, std::min(Connection.Reserve(Now, Base), Limit));
 		}
 
 		if(m_Applied != TTime::zero() && Now >= m_LastUpdate)

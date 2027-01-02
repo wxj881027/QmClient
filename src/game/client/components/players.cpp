@@ -1105,8 +1105,8 @@ void CPlayers::RenderHook(
 	Graphics()->QuadsSetRotation(HookAngle);
 	Graphics()->SetColor(Tint.WithAlpha(Alpha));
 	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, m_HookQuadOffset, HookPos.x, HookPos.y);
-	if(g_Config.m_QmMotionProbe && Local && ClientId >= 0 && Alpha > 0.0f && !GameClient()->IsRenderingDummyMiniMap())
-		qm_smoothness::HookDrawn();
+	if(g_Config.m_QmMotionProbe && ClientId >= 0 && Alpha > 0.0f && !GameClient()->IsRenderingDummyMiniMap())
+		qm_smoothness::HookDrawn(ClientId, Local, Position, HookPos);
 
 	Graphics()->TextureSet(Skin.m_SpriteHookChain);
 	Graphics()->RenderQuadContainerAsSpriteMultiple(m_WeaponEmoteQuadContainerIndex, m_HookQuadOffset, static_cast<int>(DrawChain.m_Links.size()), DrawChain.m_Links.data());
@@ -1215,14 +1215,23 @@ void CPlayers::RenderPlayer(const SPlayerDraw &Draw, EQmPlayerView View, vec2 Po
 				   Ground.InAir(Collision(), Player);
 	if((g_Config.m_QmMotionProbe || g_Config.m_QmInputLatencyProbe) && AllowEffects && ClientId >= 0)
 	{
-		const bool Predicted = GameClient()->Scene().Character(ClientId).m_IsPredicted;
+		const auto &Scene = GameClient()->Scene();
+		const auto &Frame = Scene.Character(ClientId);
+		const bool Predicted = Frame.m_IsPredicted;
 		const bool Snapshot = !Predicted && !GameClient()->SpectatorInterpolationActive();
-		const auto Phase = GameClient()->Scene().Phase(ClientId);
-		qm_smoothness::Player(*Graphics(), ClientId, Local, Predicted, Snapshot, Position, Vel, !InAir, Player.m_Direction, Phase.m_Intra + int(Phase.m_Ahead));
+		// 记录真正交给绘制的区间。冻结回退、接近和松钩阶段都可能与主控的名义提前量不同。
+		const auto PredictedPhase = Scene.Phase(ClientId);
+		const float Phase = Frame.m_PoseTick >= 0 ?
+					    float(Frame.m_PoseTick - Scene.Time().PredTick()) + Frame.m_PoseIntra :
+					    float(PredictedPhase.m_Ahead) + PredictedPhase.m_Intra;
+		qm_smoothness::Player(*Graphics(), ClientId, Local, Predicted, Snapshot, Position, Vel, !InAir, Player, Phase,
+			(Draw.m_pInfo->m_TeeRenderFlags & TEE_EFFECT_FROZEN) != 0);
 	}
 	const auto JellyDeform = SampleJelly(ClientId, Ghost, Position, Motion.m_PrevVel, Vel, Direction, InAir, WantOtherDir);
 	auto &Pose = ClientId >= 0 ? m_aaAnimationSamples[Ghost][ClientId].m_Pose : m_ReplayPose;
 	const auto &State = Pose.Sample(Player, Position.x, Direction.x, InAir, Inactive, WantOtherDir, Attack.m_AnimationTime);
+	if(g_Config.m_QmMotionProbe && AllowEffects && ClientId >= 0 && Player.m_Weapon == WEAPON_HAMMER && !(Draw.m_pInfo->m_TeeRenderFlags & TEE_NO_WEAPON))
+		qm_smoothness::HammerDrawn(ClientId, Local, Pose.HammerPhase());
 	// 预测落点和服务器残影仍使用换色前的皮肤。只有正身需要动态调色时才复制外观。
 	CQmTeeRenderOverride Tee(Draw.m_pInfo);
 	const auto DrawInfo = [&] {
@@ -1514,6 +1523,14 @@ CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 	Result.m_Attack = PracticeTime ? CClientSceneTime::SAttack{*PracticeTime, *PracticeTime, true} :
 					 GameClient()->Scene().Attack(i, Character.m_Cur.m_AttackTick);
 	const bool Local = i == GameClient()->m_aLocalIds[0] || i == GameClient()->m_aLocalIds[1];
+	if(!Local && Character.m_IsPredicted && Character.m_Cur.m_Weapon == WEAPON_HAMMER && GameClient()->m_QpiFrame.HasRescueSwing(i))
+	{
+		const auto &Scene = GameClient()->Scene();
+		const int Tick = Character.m_PoseTick >= 0 ? Character.m_PoseTick : Scene.Time().PredTick();
+		const float Phase = Scene.MotionIntra(i) + int(Character.m_Ahead);
+		if(const auto Age = GameClient()->m_QpiFrame.SwingTicks(i, Client()->GameTick(g_Config.m_ClDummy), Character.m_Cur.m_AttackTick, Tick, Phase))
+			Result.m_Attack.m_AnimationTime = *Age / Client()->GameTickSpeed();
+	}
 	if(Local && GameClient()->m_Emoticon.ShouldRenderLocalBlink(i))
 		Result.m_Current.m_Emote = EMOTE_BLINK;
 	const bool Rescued = Character.m_RescueWeapon >= 0;

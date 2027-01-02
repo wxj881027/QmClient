@@ -314,3 +314,289 @@ TEST_F(InputTiming, RepeatedRenderSamplesDoNotIncreaseRiseBudget)
 		EXPECT_LE(Raise(Fast, 1100ms + i * 250us), 31ms + i * 250us);
 	EXPECT_EQ(Raise(m_Timing, 1110ms), Raise(Fast, 1110ms));
 }
+
+TEST_F(InputTiming, ClockCatchUpOnlyPaysForTheOriginalDeficitOnce)
+{
+	// 同一轮校时前发出的两份输入都迟到。绝对时钟有任意零点，含切图后预测时间小于进程时间的情形。
+	for(const auto Origin : {4000ms, -500ms})
+	{
+		auto Timing = m_Timing;
+		Timing.Observe(0, 103, 12, -75, 1040ms, true, false, CInputTiming::SSentClock{Origin});
+		Timing.Observe(0, 105, 12, -72, 1080ms, true, false, CInputTiming::SSentClock{Origin});
+		const auto Apply = [&](auto Advanced) {
+			auto Copy = Timing;
+			return Copy.Apply(10, 12, 1080ms, false, false, false, false, {1080ms + Origin + Advanced, 20ms, 1000});
+		};
+		EXPECT_EQ(Apply(0ms), 31ms);
+		EXPECT_EQ(Apply(68ms), 18ms);
+		EXPECT_EQ(Apply(88ms), 12ms);
+	}
+}
+
+TEST_F(InputTiming, ARecoveredClockDoesNotTreatStartupSkewAsJitterForFifteenSeconds)
+{
+	auto Now = 1000ms;
+	auto Applied = m_Timing.Apply(10, 27, Now, false, false, false, false, {Now, 20ms, 1000});
+	for(int Tick = 0; Tick < 150; ++Tick)
+	{
+		Now += 40ms;
+		const int Sent = (int)std::chrono::duration_cast<std::chrono::milliseconds>(Applied).count();
+		const auto Origin = Tick < 2 ? 0ms : 100ms;
+		// 真实到达余量持续充足，快照的采样间隔仍会波动。
+		const int Left = Tick < 2 ? -70 : Sent + (Tick % 2 ? 8 : 0);
+		m_Timing.Observe(0, 2 * Tick, Sent, Left, Now, true, false, CInputTiming::SSentClock{Origin});
+		Applied = m_Timing.Apply(10, 27, Now, false, false, false, true, {Now + Origin, 20ms, 1000});
+	}
+	EXPECT_EQ(Applied, 10ms);
+}
+
+TEST_F(InputTiming, RealDelaySurvivesClockCorrectionsAndBoundsFurtherReduction)
+{
+	auto Now = 1000ms;
+	constexpr auto Origin = 5s;
+	auto Applied = m_Timing.Apply(10, 26, Now, false, false, false, false, {Now + Origin, 20ms, 1000});
+	for(int Tick = 0; Tick < 150; ++Tick)
+	{
+		Now += 40ms;
+		const int Sent = (int)std::chrono::duration_cast<std::chrono::milliseconds>(Applied).count();
+		const int Delay = Tick % 10 == 5 ? 12 : 0;
+		m_Timing.Observe(0, 2 * Tick, Sent, Sent - Delay, Now, true, false, CInputTiming::SSentClock{Origin});
+		Applied = m_Timing.Apply(10, 26, Now, false, false, false, false, {Now + Origin, 20ms, 1000});
+	}
+	EXPECT_GE(Applied, 16ms);
+	EXPECT_LT(Applied, 26ms);
+	m_Timing.Observe(0, 301, 16, -10, Now + 40ms, true, false, CInputTiming::SSentClock{Origin});
+	m_Timing.Observe(0, 303, 16, -13, Now + 80ms, true, false, CInputTiming::SSentClock{Origin + 2ms});
+	Now += 80ms;
+	EXPECT_EQ(m_Timing.Apply(10, 26, Now, false, false, false, false, {Now + Origin - 3ms, 20ms, 1000}), 31ms);
+}
+
+TEST_F(InputTiming, FirstSynchronizedReplySeparatesClockStartupFromLaterNetworkJitter)
+{
+	m_Timing.ObserveLatency(0, 20.f, 1s);
+	m_Timing.ObserveLatency(1, 35.f, 1s);
+	m_Timing.Observe(0, 101, 12, -93, 1030ms, true, true, CInputTiming::SSentClock{0ms});
+	m_Timing.ObserveLatency(0, 150.f, 1070ms);
+	m_Timing.ObserveLatency(1, 45.f, 1070ms);
+	ASSERT_GT(m_Timing.JitterMs(0), 0.f);
+	m_Timing.Observe(0, 103, 31, 27, 1090ms, true, true, CInputTiming::SSentClock{105ms});
+	auto Calibrated = m_Timing.ObserveLatency(0, 150.f, 1100ms);
+	EXPECT_FLOAT_EQ(Calibrated.m_AverageMs, 150.f);
+	EXPECT_FLOAT_EQ(Calibrated.m_JitterMs, 0.f);
+	EXPECT_GT(m_Timing.JitterMs(1), 0.f);
+	m_Timing.Observe(0, 105, 31, -2, 1160ms, true, true, CInputTiming::SSentClock{105ms});
+	m_Timing.ObserveLatency(0, 175.f, 1170ms);
+	const float Jitter = m_Timing.JitterMs(0);
+	EXPECT_GT(Jitter, 0.f);
+	m_Timing.Observe(0, 107, 31, 16, 1190ms, true, true, CInputTiming::SSentClock{110ms});
+	EXPECT_FLOAT_EQ(m_Timing.JitterMs(0), Jitter);
+}
+
+TEST_F(InputTiming, AmpleServerRepliesCanRetireAWholeStartupTickWithoutSkippingOne)
+{
+	auto Now = 1s + 0ms;
+	auto Applied = m_Timing.Apply(10, 34, Now, false, false, false, false, {Now, 20ms, 1000});
+	for(int Step = 1; Step <= 40; ++Step)
+	{
+		Now += 40ms;
+		const auto Last = Applied;
+		const int Sent = (int)std::chrono::duration_cast<std::chrono::milliseconds>(Last).count();
+		m_Timing.Observe(0, Step * 2, Sent, Sent - Step % 6, Now, true, false, CInputTiming::SSentClock{0ms});
+		Applied = m_Timing.Apply(10, 34, Now, false, false, false, false, {Now, 20ms, 1000});
+		EXPECT_GE(Applied, Last - 2ms);
+		if(Step < 10)
+			EXPECT_EQ(Applied, 34ms);
+	}
+	EXPECT_GE(Applied, 15ms);
+	EXPECT_LE(Applied, 18ms);
+}
+
+TEST_F(InputTiming, CoalescedAndSparseRepliesAreNotAnEarlyCalibration)
+{
+	for(bool Coalesced : {false, true})
+	{
+		auto Timing = m_Timing;
+		auto Now = 1s + 0ms;
+		Timing.Apply(10, 28, Now, false, false, false, false, {Now, 20ms, 1000});
+		for(int Step = 1; Step <= (Coalesced ? 20 : 3); ++Step)
+		{
+			Now += Coalesced ? 1ms : 400ms;
+			Timing.Observe(0, Step * 2, 28, 30, Now, true, false, CInputTiming::SSentClock{0ms});
+		}
+		Now += 100ms;
+		EXPECT_EQ(Timing.Apply(10, 28, Now, false, false, false, false, {Now, 20ms, 1000}), 28ms);
+	}
+}
+
+TEST_F(InputTiming, ExpiredProtectionCannotReturnWhenThePredictionClockHasMoved)
+{
+	m_Timing.Observe(0, 101, 12, -10, 1030ms, true, false, CInputTiming::SSentClock{1s});
+	m_Timing.Observe(0, 103, 12, -10, 1070ms, true, false, CInputTiming::SSentClock{1s});
+	// 长时间没有回报后，时钟相对单调钟的零点已有变化。第二次险些迟到只应启用本轮的保护。
+	m_Timing.Observe(0, 3000, 12, 0, 60s, true, false, CInputTiming::SSentClock{0ms});
+	m_Timing.Observe(0, 3002, 12, 0, 60040ms, true, false, CInputTiming::SSentClock{0ms});
+	EXPECT_EQ(m_Timing.Apply(10, 12, 60040ms, false, false, false, false, {60040ms, 20ms, 3003}), 14ms);
+}
+
+TEST_F(InputTiming, TheSameLateFrameCanCoincideWithAnEarlierNetworkPeak)
+{
+	auto Now = 1000ms;
+	const auto Advance = [&](int Step, int Left, auto Intra) {
+		Now += 40ms;
+		m_Timing.Observe(0, 2 * Step, 24, Left, Now, true, false, CInputTiming::SSentClock{5s, Intra});
+		return m_Timing.Apply(10, 24, Now, false, false, false, false, {Now + 5s, 20ms, 1000});
+	};
+	m_Timing.Apply(10, 24, Now, false, false, false, false, {Now + 5s, 20ms, 1000});
+	// 一次网络高峰恰好配上很早的帧，单看这份回报只需要 7 + 4 毫秒。
+	Advance(1, 17, 2ms);
+	for(int Step = 2; Step < 90; ++Step)
+		Advance(Step, 27, 3ms);
+	EXPECT_EQ(Advance(90, 24, 7ms), 11ms);
+	// 一次长帧不代表平时的发送相位。多次在 7ms 才采到输入后，即使再次撞上同一高峰仍需要有余量。
+	Advance(91, 26, 2ms);
+	const auto Protected = Advance(92, 24, 7ms);
+	EXPECT_GE(Protected, 14ms);
+	EXPECT_LE(Protected, 16ms);
+	auto Recovered = Protected;
+	for(int Step = 93; Step < 186; ++Step)
+		Recovered = Advance(Step, 28, 2ms);
+	EXPECT_EQ(Recovered, 11ms);
+}
+
+TEST_F(InputTiming, PacketPhaseUsesItsIntendedTickAndPreservesSubMillisecondTiming)
+{
+	const auto Stamp = CInputTiming::SSentClock::Sample(101, 2006500us, 45920ms, 11, 45919ms);
+	EXPECT_EQ(Stamp.m_FrameAt, 45919ms);
+	EXPECT_EQ(Stamp.m_Base + 11ms, 2006500us - 45920ms);
+	EXPECT_EQ(Stamp.m_Intra, 6500us);
+	// 时钟重置或视角切换后不能把相距多拍的旧样本当作一帧的开销。
+	EXPECT_EQ(CInputTiming::SSentClock::Sample(200, 2s, 1s, 10, 999ms).m_Intra, 0ms);
+	EXPECT_EQ(CInputTiming::SSentClock::Sample(50, 2s, 1s, 10, 999ms).m_Intra, 0ms);
+}
+
+TEST_F(InputTiming, AThinButOnTimeReplyDoesNotReinstateTheEntireEstimateInOneFrame)
+{
+	constexpr auto Origin = -5s;
+	auto Now = 1000ms;
+	const auto Apply = [&](CInputTiming &Timing, auto At, auto Base) {
+		return Timing.Apply(10, 28, At, false, false, false, false, {At + Base, 20ms, 500});
+	};
+	auto Current = Apply(m_Timing, Now, Origin);
+	for(int Tick = 0; Tick < 80; ++Tick)
+	{
+		Now += 40ms;
+		const int Sent = (int)std::chrono::duration_cast<std::chrono::milliseconds>(Current).count();
+		m_Timing.Observe(0, 2 * Tick, Sent, Sent + 4, Now, true, false, CInputTiming::SSentClock{Origin, 3ms});
+		Current = Apply(m_Timing, Now, Origin);
+	}
+	ASSERT_EQ(Current, 10ms);
+	auto Late = m_Timing;
+	Now += 7ms;
+	m_Timing.Observe(0, 160, 10, 1, Now, true, false, CInputTiming::SSentClock{Origin, 3ms});
+	auto CaughtUp = m_Timing;
+	// 校时已经补齐四毫秒时，同一条回报不能再缩短用于操作的时间。
+	EXPECT_EQ(Apply(CaughtUp, Now, Origin + 4ms), 10ms);
+	const auto Next = Apply(m_Timing, Now, Origin);
+	EXPECT_GE(Next, 11ms);
+	EXPECT_LE(Next, 11500us);
+	EXPECT_EQ(Apply(m_Timing, Now, Origin), Next);
+	EXPECT_GE(Apply(m_Timing, Now + 28ms, Origin), 13ms);
+
+	// 真正的迟到不能为了视觉匀速而等几帧才补。预留两毫秒后再逐步恢复常规裕量。
+	Late.Observe(0, 160, 10, -6, Now, true, false, CInputTiming::SSentClock{Origin, 3ms});
+	const auto Protected = Apply(Late, Now, Origin);
+	EXPECT_GE(Protected, 18ms);
+	EXPECT_LE(Protected, 20ms);
+}
+
+TEST_F(InputTiming, TheNetworkEstimateCannotCreateAWholeTickWhileRecentPacketsAreSafe)
+{
+	auto Now = 1s + 0ms;
+	const auto Apply = [&](auto At, int Estimate) {
+		return m_Timing.Apply(10, Estimate, At, false, false, false, false, {At, 20ms, 500});
+	};
+	auto Current = Apply(Now, 18);
+	for(int Tick = 0; Tick < 80; ++Tick)
+	{
+		Now += 40ms;
+		m_Timing.Observe(0, 2 * Tick, 18, 22, Now, true, false, CInputTiming::SSentClock{0ms, 3ms});
+		Current = Apply(Now, 18);
+	}
+	ASSERT_EQ(Current, 10ms);
+	// 快照平滑对当前延迟的估算发生变化，发包回报仍然宽裕。多次取样不能重复消耗帧间隔。
+	const auto Next = Apply(Now + 8ms, 28);
+	EXPECT_LE(Next, 11ms);
+	EXPECT_EQ(Apply(Now + 8ms, 28), Next);
+	EXPECT_LE(Apply(Now + 16ms, 28), 12ms);
+	EXPECT_GE(Apply(Now + 200ms, 28), 14ms);
+}
+
+TEST_F(InputTiming, OneSlowFrameAndItsReplyDoNotCountAsTwoIndependentDelays)
+{
+	for(const int Frames : {421, 450})
+	{
+		auto Timing = m_Timing;
+		auto Now = 1s + 0ms;
+		auto Current = 28ms + 0ns;
+		const auto Advance = [&](auto Step) {
+			Now += Step;
+			Current = Timing.Apply(10, 28, Now, false, false, false, false, {Now, 20ms, 1000});
+		};
+		const auto Reply = [&](int Tick, auto Phase, int Loss, auto FrameAt) {
+			const int Sent = (int)std::chrono::duration_cast<std::chrono::milliseconds>(Current).count();
+			Timing.Observe(0, Tick, Sent, Sent - Loss, Now, true, false, CInputTiming::SSentClock{0ms, Phase, FrameAt});
+		};
+		for(int Frame = 1; Frame <= Frames; ++Frame)
+		{
+			Advance(7ms);
+			if(Frame == 2 || Frame % 8 == 0)
+				Reply(Frame, 7ms, Frame == 2 ? 10 : 1, Now);
+		}
+		ASSERT_EQ(Current, 14ms);
+		// 回报可能跨秒。发包和帧间隔来自同一帧时不能推高预估，来自不同帧时仍能互相佐证。
+		Advance(17ms);
+		const auto SlowFrame = Now;
+		for(int Frame = 0; Frame < 6; ++Frame)
+			Advance(7ms);
+		auto Independent = Timing;
+		const auto Received = Now;
+		Reply(Frames + 1, 16ms, 7, SlowFrame);
+		for(int Frame = 0; Frame < 10; ++Frame)
+			Advance(7ms);
+		EXPECT_EQ(Current, 14ms);
+		Independent.Observe(0, Frames + 1, 14, 7, Received, true, false, CInputTiming::SSentClock{0ms, 16ms, SlowFrame - 17ms});
+		EXPECT_EQ(Independent.Apply(10, 28, Now, false, false, false, false, {Now, 20ms, 1000}), 21ms);
+	}
+}
+
+TEST_F(InputTiming, QuietFramesStillBoundWhenTheNextRealKeyCanBeSampled)
+{
+	auto Now = 1000ms + 0ns;
+	auto Margin = 28ms + 0ns;
+	const auto Step = [&](int Index, int Loss, auto Elapsed) {
+		Now += Elapsed;
+		if(Loss)
+		{
+			const int Sent = (int)std::chrono::duration_cast<std::chrono::milliseconds>(Margin).count();
+			// 回包都来自前半拍，不能据此认定按键总能在前半拍采到。
+			m_Timing.Observe(0, Index, Sent, Sent - Loss, Now, true, false, CInputTiming::SSentClock{0ms, 8ms});
+		}
+		Margin = m_Timing.Apply(10, 28, Now, false, false, false, false, {Now, 20ms, 1000});
+	};
+	for(int Frame = 1; Frame <= 450; ++Frame)
+	{
+		const int Loss = Frame % 8 == 0 ? 1 : 0;
+		Step(Frame, Frame == 2 ? 10 : Loss, 7ms);
+	}
+	ASSERT_EQ(Margin, 14ms);
+	// 一次卡顿不提高余量。稳定降帧后，即使没收到新的网络高峰，仍要给晚相位加实测延迟留空间。
+	Step(451, 0, 17ms);
+	EXPECT_EQ(Margin, 14ms);
+	for(int Frame = 452; Frame <= 475; ++Frame)
+		Step(Frame, Frame % 4 == 0 ? 1 : 0, 16500us);
+	EXPECT_GE(Margin, 20500us);
+	EXPECT_LE(Margin, 21ms);
+	for(int Frame = 476; Frame <= 950; ++Frame)
+		Step(Frame, Frame % 8 == 0 ? 1 : 0, 7ms);
+	EXPECT_EQ(Margin, 14ms);
+}

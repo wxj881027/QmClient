@@ -5,6 +5,8 @@
 
 #include <engine/shared/protocol.h>
 
+#include <game/client_id_set.h>
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -25,6 +27,13 @@ class CQpiClock
 		uint16_t m_FirstPeer = 0;
 		uint16_t m_PeerCount = 0;
 	};
+	struct SPull
+	{
+		SQpiOutcome m_Outcome{};
+		int m_Peer = -1;
+		uint16_t m_Generation = 0;
+		bool m_HookedLocal = false;
+	};
 	struct SPeer
 	{
 		// 远端反打只有实际改变了本地运动才影响本地提前量。救援和反向挂钩还需要核对对方的状态。
@@ -40,6 +49,7 @@ class CQpiClock
 	std::array<uint16_t, MAX_CLIENTS> m_aPeerGenerations{};
 	std::array<SEntry, CAPACITY> m_aHistory{};
 	std::array<SPeer, PEER_CAPACITY> m_aPeers{};
+	std::array<SPull, CAPACITY> m_aPulls{};
 	int m_NextPeer = 0;
 
 	// 相同的抖动不应因发包频率或服务器一次下发几拍快照而残留不同的时长。
@@ -104,7 +114,7 @@ class CQpiClock
 	};
 	SLead m_Lead;
 
-	// 开启「冻结时减少预测」时，显示时间可能从提前一拍跨到若干拍以前。
+	// 手动减少冻结预测或等待锤醒时，显示时间可能从提前一拍跨到若干拍以前。
 	// 连续两拍共享交接端点。只沿实际物理轨迹改变采样时间，不在两个位置之间抄近路。
 	struct SFreezeTransition
 	{
@@ -112,11 +122,12 @@ class CQpiClock
 		float m_Start = 0.0f;
 		float m_End = 0.0f;
 		bool m_Frozen = false;
+		bool m_Passive = false;
 
-		void Publish(const SLead &Lead, std::optional<float> Lag, bool First)
+		void Publish(const SLead &Lead, std::optional<float> Lag, bool First, bool Passive)
 		{
 			const int Tick = Lead.m_Predicted;
-			if(!Lag && !m_Frozen && Tick != m_Tick)
+			if(!Lag && !m_Frozen && !m_Passive && Tick != m_Tick)
 			{
 				m_Tick = -1;
 				return;
@@ -124,21 +135,32 @@ class CQpiClock
 
 			constexpr float RETREAT = 0.25f;
 			const float Target = Lag ? -std::max(0.0f, *Lag) : Lead.m_End;
+			const bool Recover = Passive && m_Passive;
+			const bool TakeOver = !Passive && m_Passive && !Lag;
 			if(Tick != m_Tick)
 			{
 				const int64_t Steps = static_cast<int64_t>(Tick) - m_Tick;
-				if(First && Lag)
+				if(First && Lag && !Passive)
 					m_Start = Target; // 切入已经冻结的角色，不能借用另一个角色的提前量。
 				else if(m_Tick >= 0 && Steps == 1)
 					m_Start = m_End;
-				else if(Lag && m_Frozen && m_Tick >= 0 && Steps > 1 && Steps < CAPACITY)
-					m_Start = std::max(Target, m_End - RETREAT * static_cast<float>(Steps - 1));
+				else if((Lag || Recover) && (m_Frozen || m_Passive) && m_Tick >= 0 && Steps > 1 && Steps < CAPACITY)
+				{
+					const float Limit = RETREAT * static_cast<float>(Steps - 1);
+					m_Start = Recover ? std::clamp(Target, m_End - Limit, m_End + Limit) : std::max(Target, m_End - Limit);
+				}
 				else
 					m_Start = Lead.m_Start;
 				m_Tick = Tick;
 			}
-			m_Frozen = Lag.has_value();
-			if(Lag)
+			m_Passive = Passive && (Lag.has_value() || Recover);
+			if(m_Passive)
+			{
+				// 迟到的锤醒可能已经过去好几拍。没有本地操作时沿重演后的轨迹追上，避免跳过松钩。
+				m_End = std::clamp(Target, m_Start - RETREAT, m_Start + RETREAT);
+				m_Passive = Lag.has_value() || m_End != Target;
+			}
+			else if(Lag)
 			{
 				// 进入冻结时每拍最多收回四分之一拍，持续移动中的镜头不会整拍回拨。
 				m_End = std::max(Target, m_Start - RETREAT);
@@ -146,12 +168,21 @@ class CQpiClock
 			else
 			{
 				// 解冻首拍立刻恢复可操作的物理区间，不能把旧冻结延迟施加给刚按下的键。
-				m_Start = std::max(0.0f, m_Start);
+				m_Start = TakeOver ? Lead.m_Start : std::max(0.0f, m_Start);
 				m_End = Lead.m_End;
 			}
+			m_Frozen = Lag.has_value();
 		}
 	};
 	SFreezeTransition m_Freeze;
+
+	struct SRescueInput
+	{
+		int m_Tick;
+		float m_Age;
+	};
+	std::array<SRescueInput, MAX_CLIENTS> m_aRescueInputs{};
+	CClientIdSet m_RescueOwners;
 
 	struct SAdvance
 	{
@@ -196,6 +227,7 @@ public:
 		m_ArrivalRisk = {};
 		m_Lead = {};
 		m_Freeze = {};
+		m_RescueOwners.clear();
 	}
 
 	bool Bind(int Slot, int LocalId, int Snapshot, int Predicted = -1)
@@ -231,6 +263,7 @@ public:
 		if(m_aTicks[Slot] == Tick)
 			return false;
 		m_aHistory[Slot] = {Read(), static_cast<uint16_t>(m_NextPeer), 0};
+		m_aPulls[Slot].m_Peer = -1;
 		m_aTicks[Slot] = Tick;
 		return true;
 	}
@@ -249,8 +282,41 @@ public:
 		++Entry.m_PeerCount;
 	}
 
+	// 仅当常规世界重演了同一拍的双人牵引时，另存最新结果。初次预测始终留作误差上界。
+	template<typename F>
+	void ReplayPull(int Tick, int Target, const CClientIdSet &Incoming, F &&Read)
+	{
+		if(Tick <= m_Snapshot || Tick < 0 || m_aTicks[Tick % CAPACITY] != Tick)
+			return;
+		const int Slot = Tick % CAPACITY;
+		auto &Pull = m_aPulls[Slot];
+		Pull.m_Peer = -1;
+		const auto &Entry = m_aHistory[Slot];
+		if(Entry.m_PeerCount > 1)
+			return;
+		int PeerId = Target;
+		for(int Id : Incoming)
+		{
+			if(PeerId >= 0 && PeerId != Id)
+				return;
+			PeerId = Id;
+		}
+		if(Entry.m_PeerCount)
+		{
+			const auto &Before = m_aPeers[Entry.m_FirstPeer];
+			// 对方已松钩时仍需核对原目标，不能把换人或编号复用当成同一次牵引。
+			if(Before.m_Tick != Tick || Before.m_Generation != m_aPeerGenerations[Before.m_Id] || (PeerId >= 0 && Before.m_Id != PeerId))
+				return;
+			if(PeerId < 0 && Before.m_HookedLocal)
+				PeerId = Before.m_Id;
+		}
+		if(PeerId >= 0 && PeerId < MAX_CLIENTS && PeerId != m_LocalId)
+			Pull = {Read(), PeerId, m_aPeerGenerations[PeerId], Incoming.contains(PeerId)};
+	}
+
 	void Forget(int Id)
 	{
+		m_RescueOwners.erase(Id);
 		if(m_Slot < 0)
 			return;
 		if(Id == m_LocalId)
@@ -258,6 +324,9 @@ public:
 		else if(Id >= 0 && Id < MAX_CLIENTS && ++m_aPeerGenerations[Id] == 0)
 		{
 			// 极端情况下同一编号反复重生，代数回绕前的样本也不能再次生效。
+			for(auto &Pull : m_aPulls)
+				if(Pull.m_Peer == Id)
+					Pull.m_Peer = -1;
 			for(auto &Peer : m_aPeers)
 				if(Peer.m_Id == Id)
 					Peer.m_Tick = -1;
@@ -278,7 +347,9 @@ public:
 		if(!Local)
 			return false;
 		const int Observed = std::max(Tick, m_Lead.m_Predicted);
-		if(!Entry.m_PeerCount)
+		const auto &Pull = m_aPulls[Slot];
+		const bool Replayed = Pull.m_Peer >= 0 && m_aPeerGenerations[Pull.m_Peer] == Pull.m_Generation && Local->Difference(Pull.m_Outcome) == 0.f;
+		if(!Entry.m_PeerCount && !Replayed)
 		{
 			m_Correction.Observe(Observed, Local->Difference(Entry.m_Outcome), CORRECTION_DECAY);
 			return true;
@@ -287,6 +358,12 @@ public:
 		float Action = Local->ActionDifference(Entry.m_Outcome);
 		float Motion = Local->MotionDifference(Entry.m_Outcome);
 		bool Contact = false;
+		bool Settled = false;
+		if(!Entry.m_PeerCount && Replayed && Pull.m_HookedLocal && Action == 0.f && Motion > 0.f)
+		{
+			if(const auto Other = Read(Pull.m_Peer))
+				Contact = Settled = Other->m_HookedPlayer == m_LocalId;
+		}
 		for(int i = 0; i < Entry.m_PeerCount && Action < 1.0f; ++i)
 		{
 			const auto &Peer = m_aPeers[(Entry.m_FirstPeer + i) % PEER_CAPACITY];
@@ -296,7 +373,9 @@ public:
 			{
 				Contact = true;
 				Action = std::max(Action, Actual->m_Freeze.Difference(Peer.m_Freeze));
-				if((Actual->m_HookedPlayer == m_LocalId) != Peer.m_HookedLocal)
+				const bool Hooked = Actual->m_HookedPlayer == m_LocalId;
+				Settled = Replayed && Pull.m_Peer == Peer.m_Id && Pull.m_HookedLocal == Hooked;
+				if(Hooked != Peer.m_HookedLocal)
 					Motion = 1.0f;
 			}
 		}
@@ -304,6 +383,13 @@ public:
 		if(Contact && Motion > 0.0f)
 		{
 			// 先按上次的跨度结算旧误差。快照离当前预测越远，新反打尚不可见的窗口越长。
+			// 双方钩向与本地运动都已被服务器确认时，原分歧中包含真实受力。保留首次偏差，
+			// 只在输入有余量时减小它对下一拍的影响。动作分歧和迟到仍使用原有权重。
+			if(Settled && Action == 0.f && m_LastTiming >= 0 && static_cast<int64_t>(Observed) - m_LastTiming <= CONFIRMED_TICKS)
+			{
+				const float Confidence = 1.f - m_ArrivalRisk.At(Observed, ARRIVAL_DECAY);
+				Motion *= 1.f - Confidence * (1.f - 0.5f * Motion);
+			}
 			m_Contact.Observe(Observed, Motion, m_ContactDecay);
 			const int Horizon = std::max(1, Observed - Tick);
 			m_ContactDecay = std::clamp(1.0f - 0.5f / static_cast<float>(Horizon), CONTACT_DECAY, CORRECTION_DECAY);
@@ -358,7 +444,7 @@ public:
 
 	SAdvance BeginAdvance() const { return {m_Lead, m_Freeze}; }
 
-	void Advance(SAdvance &Pending, int Tick, float Divergence, std::optional<float> FreezeLag = std::nullopt, float Preview = 0.0f) const
+	void Advance(SAdvance &Pending, int Tick, float Divergence, std::optional<float> FreezeLag = std::nullopt, float Preview = 0.0f, bool Passive = false) const
 	{
 		auto &Lead = Pending.m_Lead;
 		const bool First = Lead.m_Predicted < 0;
@@ -383,19 +469,68 @@ public:
 				Step(Lead.m_Predicted + 1, 0.0f);
 		Step(Tick, Divergence);
 		// 没有真实角色状态的缺拍只恢复风险，不虚构冻解事件。
-		Pending.m_Freeze.Publish(Lead, FreezeLag, First);
+		Pending.m_Freeze.Publish(Lead, FreezeLag, First, Passive);
 	}
 
-	void Publish(int Tick, float Divergence, SAdvance Pending, std::optional<float> FreezeLag = std::nullopt, float Preview = 0.0f)
+	void Publish(int Tick, float Divergence, SAdvance Pending, std::optional<float> FreezeLag = std::nullopt, float Preview = 0.0f, bool Passive = false)
 	{
 		if(Tick < m_Lead.m_Predicted || Tick < Pending.m_Lead.m_Predicted)
 			return;
-		Advance(Pending, Tick, Divergence, FreezeLag, Preview);
+		Advance(Pending, Tick, Divergence, FreezeLag, Preview, Passive);
 		m_Lead = Pending.m_Lead;
 		m_Freeze = Pending.m_Freeze;
 	}
 
 	void Publish(int Tick, float Divergence) { Publish(Tick, Divergence, BeginAdvance()); }
+
+	// 受冻时无法出钩、移动或跳跃。预测窗口很长时，远端锤醒可能晚于预测的自然脱钩。
+	// 保留五拍常规预测，最多回收四拍，剩余冻结拍不足时逐步交还。
+	static std::optional<float> RescueLag(float WindowMs, int Remaining)
+	{
+		const float Ticks = WindowMs * static_cast<float>(SERVER_TICK_SPEED) / 1000.0f;
+		if(!(Ticks >= 4.f) || Remaining <= 2)
+			return std::nullopt;
+		const float Limit = std::min(4.f, (Remaining - 2) * 0.25f);
+		return std::clamp(Ticks - 5.f, 0.f, Limit);
+	}
+
+	void ObserveRescueInput(int Owner, int Tick, int Predicted, float Intra)
+	{
+		if(m_Slot < 0 || Owner < 0 || Owner == m_LocalId || Owner >= MAX_CLIENTS || Tick <= m_Snapshot ||
+			(m_RescueOwners.contains(Owner) && Tick <= m_aRescueInputs[Owner].m_Tick))
+			return;
+		const float Age = static_cast<float>(static_cast<int64_t>(Predicted) - Tick - 1) + std::clamp(Intra, 0.f, 1.f);
+		m_aRescueInputs[Owner] = {Tick, std::max(0.f, Age)};
+		m_RescueOwners.insert(Owner);
+	}
+
+	void RetainRescueInputs(const CClientIdSet &Nearby)
+	{
+		m_RescueOwners &= Nearby;
+	}
+
+	std::optional<float> PullLag(int Tick, float WindowMs, int Remaining, const CClientIdSet &Attached) const
+	{
+		const auto Lag = RescueLag(WindowMs, Remaining);
+		if(!Lag || Attached.empty())
+			return Lag;
+		// 钩住人后，用这条连接实际收到出钩输入时的跨度估计下一次松钩或锤醒的可见时刻。
+		// 没收到时保留一段快照间隔，不从冻结前的动作或另一个旁观者推断。
+		const float Ticks = WindowMs * static_cast<float>(SERVER_TICK_SPEED) / 1000.f;
+		const float Limit = std::min({8.f, Ticks - 1.5f, (Remaining - 2) * 0.25f});
+		// 同队玩家勾墙也会广播输入。只看当前正在牵引自己的玩家，互相独立地核对新旧顺序。
+		auto Owners = Attached;
+		Owners &= m_RescueOwners;
+		float Age = -1.f;
+		for(int Id : Owners)
+		{
+			const auto &Input = m_aRescueInputs[Id];
+			const int64_t Elapsed = static_cast<int64_t>(Tick) - Input.m_Tick;
+			if(Elapsed >= 0 && Elapsed < CAPACITY)
+				Age = std::max(Age, Input.m_Age);
+		}
+		return std::clamp(Age >= 0.f ? Age : Ticks - 2.f, 0.f, Limit);
+	}
 
 	struct SFreezeSample
 	{
@@ -442,24 +577,30 @@ public:
 		}
 
 		template<typename TLag>
-		void Publish(CQpiClock &Clock, int Tick, float Divergence, SFreezeSample Final, int FutureAlive, int Delay, TLag Lag) const
+		void Publish(CQpiClock &Clock, int Tick, float Divergence, SFreezeSample Final, int FutureAlive, int Delay, TLag Lag, std::optional<float> RescueLag = std::nullopt, bool Passive = false) const
 		{
 			const auto Freeze = [&](SFreezeSample Sample, int Age) -> std::optional<float> {
-				if(Delay <= 0 || Sample.m_Remaining <= 0)
+				if(Sample.m_Remaining <= 0)
 					return std::nullopt;
+				// 自动等待只在没有手动冻结回退时生效，解冻首拍不借用旧的回退深度。
+				if(Delay <= 0)
+					return RescueLag;
 				// 解冻首个可操作拍的存活累计从 2 起步。更早的外推终点还没有这次解冻。
 				const int Alive = Age == 0 || FutureAlive > Age + 1 ? FutureAlive - Age : 0;
 				return Lag(Sample.Amount(Alive, Delay));
 			};
+			Passive = Passive && Delay <= 0;
 			auto Pending = Clock.BeginAdvance();
 			for(int i = 0; i < m_Count; ++i)
 			{
 				const auto &Step = m_aSteps[i];
-				Clock.Advance(Pending, Step.m_Tick, Step.m_Divergence, Freeze(Step.m_Freeze, Tick - Step.m_Tick));
+				Clock.Advance(Pending, Step.m_Tick, Step.m_Divergence, Freeze(Step.m_Freeze, Tick - Step.m_Tick), 0.f, Passive);
 			}
-			Clock.Publish(Tick, Divergence, Pending, Freeze(Final, 0), m_Preview);
+			Clock.Publish(Tick, Divergence, Pending, Freeze(Final, 0), m_Preview, Passive);
 		}
 	};
+
+	bool WaitingForRescue() const { return m_Freeze.m_Passive; }
 
 	float PresentationOffset(float Intra) const
 	{

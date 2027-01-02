@@ -27,6 +27,25 @@ namespace qm_smoothness
 			vec2 m_Pos = vec2(0, 0);
 			vec2 m_Vel = vec2(0, 0);
 			bool m_Ground = false;
+			int m_Hooked = -1;
+			int m_Attack = -1;
+			bool m_Frozen = false;
+			float m_Phase = -1.0f;
+			float m_HammerPhase = -1.0f;
+		};
+
+		struct SHook
+		{
+			int m_Owner = -1;
+			vec2 m_Origin = vec2(0, 0);
+			vec2 m_Tip = vec2(0, 0);
+		};
+
+		struct SFiltered
+		{
+			EFilter m_Filter = EFilter::NONE;
+			vec2 m_Phases = vec2(0, 0);
+			vec2 m_Input = vec2(0, 0);
 		};
 
 		struct SFrame
@@ -43,6 +62,7 @@ namespace qm_smoothness
 			bool m_Input;
 			int m_Dummy;
 			int m_GameTick;
+			int m_PrevGameTick;
 			int m_PredTick;
 			float m_Intra;
 			float m_PredIntra;
@@ -53,13 +73,14 @@ namespace qm_smoothness
 			vec2 m_Scale = vec2(0, 0);
 			STee m_Local;
 			STee m_Other;
-			float m_OtherPhase = -1.0f;
+			SFiltered m_OtherFilter;
+			SHook m_LocalHook;
+			SHook m_OtherHook;
 			int m_Direction;
 			int64_t m_KeyNs;
 			int64_t m_MouseNs;
 			float m_Lead = -1.0f;
 			int m_HookState = -1;
-			bool m_HookDrawn = false;
 			std::array<int64_t, SLoop::COUNT> m_aSteps{};
 			CQpiSamples::SError m_aChecks[3];
 			int8_t m_ActionChanged = -1;
@@ -69,6 +90,9 @@ namespace qm_smoothness
 		struct CFrames : CRing<SFrame, FRAME_CAPACITY>
 		{
 			CQpiSamples m_Prediction;
+			// 场景先取样，随后绘制时才知道探针选中了哪位玩家。旧帧的滤波状态不能沿用。
+			std::array<SFiltered, MAX_CLIENTS> m_aFilters{};
+			std::array<uint64_t, MAX_CLIENTS> m_aFilterFrames{};
 			std::unique_ptr<CDeliveries<16384>> m_pDeliveries;
 			std::unique_ptr<SGpuCompletion[]> m_pGpu;
 		};
@@ -110,6 +134,7 @@ namespace qm_smoothness
 		Row.m_Input = Input;
 		Row.m_Dummy = Dummy;
 		Row.m_GameTick = Client.GameTick(Dummy);
+		Row.m_PrevGameTick = Client.PrevGameTick(Dummy);
 		Row.m_PredTick = Client.PredGameTick(Dummy);
 		Row.m_Intra = Client.IntraGameTick(Dummy);
 		Row.m_PredIntra = Client.PredIntraGameTick(Dummy);
@@ -131,10 +156,23 @@ namespace qm_smoothness
 			s_pFrames->m_pDeliveries->Feedback(Slot, Tick, Sent, Received, MarginMs, LeftMs);
 	}
 
-	void HookDrawn()
+	void HammerDrawn(int Id, bool Local, float Phase)
 	{
-		if(s_pFrame && s_pFrame->m_Motion)
-			s_pFrame->m_HookDrawn = true;
+		if(!s_pFrame)
+			return;
+		auto &Tee = Local ? s_pFrame->m_Local : s_pFrame->m_Other;
+		if(Tee.m_Id == Id)
+			Tee.m_HammerPhase = Phase;
+	}
+
+	void HookDrawn(int Id, bool Local, vec2 Origin, vec2 Tip)
+	{
+		if(!s_pFrame || !s_pFrame->m_Motion)
+			return;
+		// 钩头先于角色绘制。保留持钩者编号，避免把第一个可见钩头算给稍后入选的另一名玩家。
+		auto &Hook = Local ? s_pFrame->m_LocalHook : s_pFrame->m_OtherHook;
+		if(Hook.m_Owner < 0)
+			Hook = {Id, Origin, Tip};
 	}
 
 	void ResetPrediction()
@@ -180,21 +218,31 @@ namespace qm_smoothness
 		});
 	}
 
+	void FilterPosition(int Id, EFilter Filter, vec2 Phases, vec2 Input)
+	{
+		if(!s_pFrame || !s_pFrame->m_Motion || Id < 0 || Id >= MAX_CLIENTS)
+			return;
+		s_pFrames->m_aFilterFrames[Id] = s_pFrame->m_Frame;
+		s_pFrames->m_aFilters[Id] = {Filter, Phases, Input};
+	}
+
 	void Camera(vec2 Center)
 	{
 		if(s_pFrame && s_pFrame->m_Motion)
 			s_pFrame->m_Center = Center;
 	}
 
-	void Player(IGraphics &Graphics, int Id, bool Local, bool Predicted, bool Snapshot, vec2 Position, vec2 Velocity, bool Ground, int Direction, float Phase)
+	void Player(IGraphics &Graphics, int Id, bool Local, bool Predicted, bool Snapshot, vec2 Position, vec2 Velocity, bool Ground, const CNetObj_Character &Character, float Phase, bool Frozen)
 	{
 		if(!s_pFrame)
 			return;
 		SFrame &Row = *s_pFrame;
-		if(Local && Row.m_Input && Row.m_Focused && Row.m_State == IClient::STATE_ONLINE)
+		if(Local)
 		{
-			Row.m_Direction = Direction;
-			Row.m_KeyNs = g_Input.DrawPlayer(Row.m_Dummy, Direction, time_get_impl());
+			// 隔离桌面的按键由回环测试服调度，绘制方向不依赖系统焦点。硬件延迟仍只采前台。
+			Row.m_Direction = Character.m_Direction;
+			if(Row.m_Input && Row.m_Focused && Row.m_State == IClient::STATE_ONLINE)
+				Row.m_KeyNs = g_Input.DrawPlayer(Row.m_Dummy, Character.m_Direction, time_get_impl());
 		}
 		if(!Row.m_Motion || (!Local && Row.m_Other.m_Id >= 0 && (Row.m_Other.m_Path == 1 || !Snapshot)))
 			return;
@@ -203,12 +251,12 @@ namespace qm_smoothness
 			return;
 		Row.m_Origin = Screen.m_TopLeft;
 		Row.m_Scale = vec2(Graphics.ScreenWidth() / Screen.Width(), Graphics.ScreenHeight() / Screen.Height());
-		if(!Local)
-			Row.m_OtherPhase = Predicted ? Phase : -1.0f;
 		// 1 为快照插值，2 为预测，3 为其他路径（如旁观插值），空槽用 -1 标识。
 		(Local ? Row.m_Local : Row.m_Other) = {Id, Snapshot ? 1 : Predicted ? 2 :
 										      3,
-			Position, Velocity, Ground};
+			Position, Velocity, Ground, Character.m_HookedPlayer, Character.m_AttackTick, Frozen, Predicted ? Phase : -1.0f};
+		if(!Local)
+			Row.m_OtherFilter = Predicted && Id >= 0 && Id < MAX_CLIENTS && s_pFrames->m_aFilterFrames[Id] == Row.m_Frame ? s_pFrames->m_aFilters[Id] : SFiltered{};
 	}
 
 	void Cursor(int Dummy)
@@ -265,7 +313,9 @@ namespace qm_smoothness
 			"regular_distance,regular_hook_error,regular_freeze_error,ahead_distance,ahead_hook_error,ahead_freeze_error,"
 			"last_ahead_distance,last_ahead_hook_error,last_ahead_freeze_error,preview_action_changed,"
 			"gpu_requested,gpu_submit_qpc,gpu_start_qpc,gpu_end_qpc,gpu_duration_ns,gpu_calibration_deviation_ns,"
-			"hook_drawn,input_end_ns,pump_start_ns,pump_end_ns,game_update_end_ns,prediction_end_ns,update_end_ns,other_phase\n";
+			"hook_drawn,input_end_ns,pump_start_ns,pump_end_ns,game_update_end_ns,prediction_end_ns,update_end_ns,other_phase,"
+			"local_hooked,local_attack,local_frozen,other_hooked,other_attack,other_frozen,local_phase,"
+			"local_hook_owner,local_rope_x,local_rope_y,local_tip_x,local_tip_y,other_hook_owner,other_rope_x,other_rope_y,other_tip_x,other_tip_y,prev_game_tick,local_hammer_phase,other_hammer_phase,other_filter,other_phase_x,other_phase_y,other_unfiltered_x,other_unfiltered_y\n";
 		for(size_t i = 0; i < pFrames->Size(); ++i)
 		{
 			const auto &R = pFrames->At(i);
@@ -283,10 +333,19 @@ namespace qm_smoothness
 			const auto *pGpu = P.m_Gpu.m_pSlot;
 			const SGpuCompletion Gpu = pGpu && pGpu->m_Sequence == R.m_Frame ? *pGpu : SGpuCompletion{};
 			File << ',' << static_cast<int>(R.m_ActionChanged) << ',' << (pGpu != nullptr) << ',' << Gpu.m_Submit << ',' << Gpu.m_Start << ','
-			     << Gpu.m_End << ',' << Gpu.m_DurationNs << ',' << Gpu.m_DeviationNs << ',' << R.m_HookDrawn;
+			     << Gpu.m_End << ',' << Gpu.m_DurationNs << ',' << Gpu.m_DeviationNs << ',' << (R.m_LocalHook.m_Owner >= 0);
 			for(const int64_t Elapsed : R.m_aSteps)
 				File << ',' << Elapsed;
-			File << ',' << R.m_OtherPhase << '\n';
+			File << ',' << R.m_Other.m_Phase;
+			for(const STee *pTee : {&R.m_Local, &R.m_Other})
+				File << ',' << pTee->m_Hooked << ',' << pTee->m_Attack << ',' << pTee->m_Frozen;
+			File << ',' << R.m_Local.m_Phase;
+			for(const SHook *pHook : {&R.m_LocalHook, &R.m_OtherHook})
+				File << ',' << pHook->m_Owner << ',' << pHook->m_Origin.x << ',' << pHook->m_Origin.y << ',' << pHook->m_Tip.x << ',' << pHook->m_Tip.y;
+			File << ',' << R.m_PrevGameTick << ',' << R.m_Local.m_HammerPhase << ',' << R.m_Other.m_HammerPhase;
+			const auto &Filter = R.m_OtherFilter;
+			File << ',' << static_cast<int>(Filter.m_Filter) << ',' << Filter.m_Phases.x << ',' << Filter.m_Phases.y << ','
+			     << Filter.m_Input.x << ',' << Filter.m_Input.y << '\n';
 		}
 		File.close();
 		if(!File)

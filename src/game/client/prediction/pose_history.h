@@ -5,12 +5,16 @@
 
 #include <array>
 
-// 冻结时的显示延迟既要移动角色，也要移动钩头和速度。只保留绘制核心，
+// 冻结回退和交互后的快照交接都需要同拍的角色、钩头和速度。只保留绘制核心，
 // 不复制物理世界、输入或音效。两个端点只在本次场景发布时借用。
 class CPoseHistory
 {
-	// 冻结最多退回二十拍，另留起点、终点和下一拍的预览。
-	static constexpr int CAPACITY = 20 + 3;
+public:
+	static constexpr int MAX_LAG = 20;
+
+private:
+	// 另留起点、终点和下一拍的预览。
+	static constexpr int CAPACITY = MAX_LAG + 3;
 	struct SEntry
 	{
 		int m_Tick = -1;

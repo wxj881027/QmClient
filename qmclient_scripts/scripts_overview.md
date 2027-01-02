@@ -141,8 +141,46 @@ Windows QPI 多人回归默认启动两个独立客户端，一人钩住静止�
 python qmclient_scripts/integration/e2e_qpi_interactions.py --mode rescue --delay 40 --jitter 6
 python qmclient_scripts/integration/e2e_qpi_interactions.py --mode dummy
 python qmclient_scripts/integration/e2e_qpi_interactions.py --mode duel --delay 20
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode duel --delay 20 --sync-ticks --predict-players 2 --client-preinput 0
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode duel --delay 40 --jitter 6 --phase-seed 525775
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode rescue --delay 8 --peer-delay 55 --peer-jitter 6 --sync-ticks --resume-ticks 12
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode duel --delay 20 --jitter 3 --link-profile step --cycles 10 --sync-ticks
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode approach --sync-ticks
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode chase --sync-ticks
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode aerial --sync-ticks --delay 20
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode tension --sync-ticks --delay 40 --jitter 6
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode tether --sync-ticks --delay 40 --jitter 6
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode tether --one-tick --sync-ticks --delay 40 --jitter 6
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode rescue --sync-ticks --delay 8 --peer-delay 58 --peer-jitter 3 --bystander wall
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode collision --sync-ticks
 python qmclient_scripts/integration/e2e_qpi_interactions.py --mode solo
+python qmclient_scripts/integration/e2e_qpi_interactions.py --mode solo --one-tick --sync-ticks --delay 40 --jitter 6
 ```
+
+- `--mode duel --sync-ticks --dodge-ticks 4 --delay 60 --rate 240` 在每轮互勾前让乙先起跳，甲隔四拍出横钩。服务器应记录乙避开横钩。`jump_revisions` 按起跳预输入到达前后的相邻提交帧记录是否撤销原本显示的命中、双方采样进度及目标实际位移。预告早到时可能没显示过命中。只有 `cancelled` 与 `same_tick` 都为真的记录才能验证同拍撤销。
+- `tension` 要求按拍执行。双方先在墙边停稳，随后只有一人出钩。用此前同位置、同速度的空等区间排除方向键和碰撞的贡献。`trials` 保存服务器各拍水平接近速度 `closing` 和距离缩短量 `distance`。
+- `tether` 让双方在同一次持续牵引中多次改向，随后短暂松钩再挂。`holds` 按服务器实际接触记录挂住、松开、持续拍数、重挂空档和改向次数。
+- 用 `--half-width 2` 到 `--half-width 6` 改变 `tension` 两侧墙壁到场地中心的格数。每轮以服务器在命中前一拍测得的间距 `distance_start` 分组，同一组中不应有不同起点。
+- `rescue` 和 `dummy` 可用 `--release-ticks` 调整挥锤到松钩的间隔。默认六拍，至少两拍，`--wake-tick` 与此间隔之和最多六十。只由救援者出钩并挥锤一次。独立双端的 `--resume-ticks` 从本次实际松钩起算。
+- 被救者起步时，查 `resume` 的 `skipped_release`、`attached` 和 `release_known`。它们分别表示首个起步帧有没有直接跨过松钩拍、自己在画面上是否仍被勾住，以及这个帧渲染前是否已有对应松钩预输入或快照。`preinput_after_key_ms` 为正说明匹配的预输入晚于起步按键到达，缺失则保留空值。
+- 起步位移拆成三项。`motion_step` 按上一帧的显示偏移量沿服务器轨迹前进，`clock_step` 在同一条轨迹上换到本帧的偏移量，`correction_step` 为两帧相对于各自采样点的误差矢量之差。这三项报告位移长度，方向不同时长度不能直接相加。
+- `--one-tick` 让双人牵引和单人反向挂墙只松一拍。`rehooks` 分开记录服务器是否执行、两次按键之间的帧数、是否确实显示挂钩、松开和重挂，以及三个键各自生效的物理拍内是否都有可用提交帧。逐拍检查要求按下之后、下一次按键之前在指定拍看到对应状态。低帧率下即使两次输入之间没有任何提交也会报告检查失败。
+- `--sync-ticks` 默认在每次常规更新时采样。`--after-send` 可把按键安排在上一拍发包之后、同一轮读取下一拍预演输入之前。两种方式都通过正常按键命令进入控制器，各自记录采样与发包时刻。发包后对照用于区分采样机会和预测重演，不能用来推算真实鼠标延迟。
+- `--bystander idle` 与 `--bystander wall` 在双端救援中加入一个直连进程。第三人分别静止、向外勾墙两次，均不参与救援。需启用 PreInput 并按拍执行。`bystander` 单列第三人的服务器动作、挂墙画面和被救者收到的出钩拍，物理轨迹摘要仍只覆盖救援双方。
+
+延迟队列在测试进程请求 1 ms 计时周期。收包和到期转发分别等待，默认路径用 Python 高精度休眠，`--link-timer system` 保留系统周期并用条件变量定时等待。`link0.csv`、`link1.csv` 保存每个方向进队、到期和实际转发的单调时刻。`measured.json` 中各端的 `link` 分别汇总双向排队时间和超过计划的等待。两端共用同一段统计时间，从首次有效按键采样与服务器首次动作中较早的时刻起，直到服务器最后一次动作。按入队时间筛选包，避免漏掉首个动作改期前的等待。直连不经过队列。`--link-seed` 控制抖动序列。
+
+回环服在 `qm_server_inputs.csv` 增加同机单调钟 `at_ns`。每份输入核对原目标拍、服务器实际选取的环形槽和角色动作。旧包改期后即使与同拍新包的动作相同，也不把新包配成已执行。可唯一配对的按键另外统计从发送到入队、入队到派发、派发到角色量化后物理端点的毫秒数。旧记录缺少时间戳时，这三项为空。
+
+网络突变压力测试需要至少六轮互勾。`--link-profile step` 从预定开始后 3.2 秒到 8 秒分别给两端每个方向再加 20、15 ms，`route` 仅第二端双向各加 40 ms，`uplink` 和 `downlink` 仅给第二端上行或下行加 40 ms，`burst` 每 1.29 秒的前 120 ms 分别加 10、16 ms。目标拍发生改期时，脚本先写实测结果，再按严格条件报告失败。
+
+持续牵引时，`pull_present_error` 对照画面相隔的实际时间和两人间距的变化。从上一帧主控的采样点沿服务器轨迹前进，只比较同一人持续挂住对方、双方同步且没有额外滤波的相邻帧。要求间隔 1～20 ms，画面时钟推进不超过一拍。两帧都知道双方输入且预期接近速度达到每拍 2 个单位、接近量至少为 0.25 时，`pull_known_closing_ratio` 为画面缩短量除以预期缩短量。`closing_slow` 和 `closing_fast` 分别统计比值低于 0.95 和高于 1.05 的帧数。提交时刻不包含显示器扫描。
+
+画面记录的 `local_phase` 和 `other_phase` 对应角色核心、钩态和速度。远端 `other_filter` 为 0 时没有额外的 AntiPing 坐标滤波。为 1 时，经典平滑的横纵坐标各自在 `pred_tick - 1 + other_phase_x/y` 取样。历史缺失的轴记为实际使用的常规预测进度。为 2 时，这两列给出 Improved AntiPing 的滤波区间进度，端点是多份记录的加权结果，无法还原成单一物理时刻。两个滤波路径都记录原坐标 `other_unfiltered_x/y`。比较 `filter_before_error`、`filter_after_error` 时使用相同的姿势时刻，`filter_history_error` 仅按经典平滑的两个真实时刻查服务器轨迹。
+
+按 `--preinput` 和 `--client-preinput` 区分服务器是否发送和本地是否使用。`--predict-players 2/3` 通过起止快照拍和插值进度核对切换前后的画面，默认全程预测仍要求连续的预测样本。`source_rewind` 和 `source_advance` 记录切换时对方采样时刻倒退、前进的拍数。`to_snapshot_step` 和 `to_prediction_step` 分别记录切换到快照或预测那一帧的实际位移。
+
+用 `--sync-ticks` 比较相同目标拍下的轨迹。先核对 `plan.json`、两端发包和服务器实际执行的变化，再比较 `physical_sha256` 与画面误差。`displaced` 记录服务器实际选中迟到旧包而放弃该拍不同动作的情况。接近、追钩、对撞、斜向挂人和互勾均不开火。`aerial` 要求服务器逐轮确认钩住仍在上升的队友，两人高度差至少 64 个世界单位。独立救援可用 `--resume-ticks` 在服务端松钩后测试被救者起步。高延迟下只等一两拍可能在被救者看见解冻前就已按键。用 `swing_vs_wake_ms` 和 `swing_rewinds` 检查挥锤姿势与解冻的显示间隔和重播次数。按墙钟测试互勾时，`--phase-seed` 让每个按键独立错开 0～19 ms，与指定拍模式互斥。
 
 Windows 双人锤飞回归使用同一工作树内开启 QMCLIENT_TEST_STORAGE 的客户端和服务器。在独立桌面连接本轮回环服，退出后按服务端实际物理拍对齐双人画面。输出目录中的 request.json、measured.json 和两端记录保留采样条件、命中、挂钩、动作生效拍和位置误差。--upper 0 控制主号，--upper 1 控制分身。--strafe 增加左右短按反打，--qpi 0 单独测关闭状态。
 

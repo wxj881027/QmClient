@@ -23,6 +23,7 @@ public:
 		int64_t m_PredictedTime;
 		int64_t m_PredictionMargin;
 		int64_t m_Time = -1;
+		int64_t m_FrameAt = 0;
 
 		// 预测位置来自取样帧，服务器余量来自实际收到输入时的时刻。改用提交时刻作起点，
 		// 可抵消取样后到提交前的本地排队。结果直接投影到本帧，回包等待不能再加一次。
