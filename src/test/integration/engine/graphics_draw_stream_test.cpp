@@ -4,6 +4,7 @@
 #include <generated/data_types.h>
 
 #include <game/client/components/qmclient/tee_trail_render.h>
+#include <game/editor/editor.h>
 
 #include <test/support/graphics_frontend.h>
 
@@ -424,6 +425,69 @@ TEST_F(CGraphicsDrawStreamTest, ZeroRadiusRectanglesSubmitOnlyTheirVisibleQuads)
 		}
 	}
 	EXPECT_EQ(Quads, 2u);
+}
+
+TEST_F(CGraphicsDrawStreamTest, EditorQuadDragSubmitsSnapLineBeforeTheNextHandleBatch)
+{
+	g_Config.m_GfxQuadAsTriangle = 0;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	COwnedImage Atlas(MakePixel());
+	const auto Texture = Graphics.LoadTextureRaw(Atlas.Image(), 0);
+	ASSERT_TRUE(Texture.IsValid());
+	m_pGraphics->Swap();
+
+	Graphics.TextureSet(Texture);
+	const CEditor::SAlignmentInfo aAlignments[] = {
+		{{i2fx(10), i2fx(20)}, i2fx(26), CEditor::EAxis::AXIS_X, 0, 0},
+	};
+	const CEditor::SQuadDragGuides Guides{CEditor::EAxis::AXIS_NONE, {i2fx(26), i2fx(20)}, {i2fx(30), i2fx(20)}, {i2fx(4), 0}, aAlignments};
+	Guides.Draw(Graphics, 1.0f);
+
+	Graphics.TextureClear();
+	Graphics.QuadsBegin();
+	IGraphics::CQuadItem Handle(30, 20, 5, 5);
+	Graphics.QuadsDraw(&Handle, 1);
+	Graphics.QuadsEnd();
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_Render>();
+	ASSERT_FALSE(vDraws.empty());
+	const auto *pFirst = vDraws.front();
+	ASSERT_EQ(pFirst->m_PrimType, EPrimitiveType::QUADS);
+	ASSERT_GT(pFirst->m_PrimCount, 0u);
+	ASSERT_NE(pFirst->m_pVertices, nullptr);
+	EXPECT_EQ(pFirst->m_State.m_Texture, -1);
+	EXPECT_EQ(pFirst->m_pVertices[0].m_Pos, vec2(10, 20));
+	EXPECT_EQ(pFirst->m_pVertices[2].m_Pos, vec2(30, 21));
+	const auto *pLast = vDraws.back();
+	ASSERT_EQ(pLast->m_PrimType, EPrimitiveType::QUADS);
+	ASSERT_GT(pLast->m_PrimCount, 0u);
+	ASSERT_NE(pLast->m_pVertices, nullptr);
+	EXPECT_EQ(pLast->m_pVertices[4 * (pLast->m_PrimCount - 1)].m_Pos, vec2(27.5f, 17.5f));
+}
+
+TEST_F(CGraphicsDrawStreamTest, EditorQuadDragDrawsLockedAxisAndSelectionBoundsWithoutSnapLines)
+{
+	g_Config.m_GfxQuadAsTriangle = 0;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+
+	const CEditor::SAxisAlignedBoundingBox Bounds{{{0, 0}, {i2fx(20), 0}, {0, i2fx(10)}, {i2fx(20), i2fx(10)}, {i2fx(10), i2fx(5)}}};
+	const CEditor::SQuadDragGuides Guides{CEditor::EAxis::AXIS_Y, {i2fx(10), i2fx(5)}, {i2fx(10), i2fx(15)}, {0, i2fx(10)}, {}, &Bounds};
+	Guides.Draw(*m_pGraphics, 2.0f);
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_Render>();
+	ASSERT_EQ(vDraws.size(), 1u);
+	const auto *pDraw = vDraws.front();
+	ASSERT_EQ(pDraw->m_PrimType, EPrimitiveType::QUADS);
+	ASSERT_EQ(pDraw->m_PrimCount, 7u);
+	ASSERT_NE(pDraw->m_pVertices, nullptr);
+	EXPECT_EQ(pDraw->m_pVertices[0].m_Pos, vec2(9, 5));
+	EXPECT_EQ(pDraw->m_pVertices[2].m_Pos, vec2(11, 15));
+	EXPECT_EQ(pDraw->m_pVertices[8].m_Pos, vec2(0, 10));
+	EXPECT_EQ(pDraw->m_pVertices[24].m_Pos, vec2(5, 10));
 }
 
 TEST_F(CGraphicsDrawStreamTest, HudCaptureMeasuresTheClippedDrawAndOnlyTransformsItsSubmittedCommands)
