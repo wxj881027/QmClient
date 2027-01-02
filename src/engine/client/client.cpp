@@ -1241,7 +1241,8 @@ void CClient::SendInput(const CPredictionTimeline::SFrame &Frame, bool RecoveryO
 		{
 			dbg_assert(Size > 0 && Size % (int)sizeof(int) == 0 && (size_t)Size <= MAX_INPUT_SIZE * sizeof(int), "invalid input size");
 			const size_t Count = (size_t)Size / sizeof(int);
-			Ring.Send(InputTick, {Frame.m_Window.m_Predicted, Frame.m_AppliedMargin}, Stream.AckTick(), Count, Transmit, Sample.m_Link);
+			const CInputRing<MAX_INPUT_SIZE>::STiming Timing{.m_PredictedTime = Frame.m_Window.m_Predicted, .m_PredictionMargin = Frame.m_AppliedMargin, .m_FrameAt = Frame.m_Window.m_At};
+			Ring.Send(InputTick, Timing, Stream.AckTick(), Count, Transmit, Sample.m_Link);
 			// ugly workaround for dummy. we need to send input with dummy to prevent
 			// prediction time resets. but if we do it too often, then it's
 			// impossible to use grenade with frozen dummy that gets hammered...
@@ -3579,7 +3580,8 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			// 余量控制器与游戏时钟按帧取样。当前帧内刚出队的回包不能带入未来时间，
 			// 跨帧才处理的旧分块也不能伪装成本帧刚收到的样本。
 			const auto ObservedAt = std::chrono::nanoseconds(std::min(Now, ReceivedAt));
-			const auto Reply = m_InputTiming.Observe(Conn, InputPredTick, SentMarginMs, TimeLeft, ObservedAt, Adaptive, DummyConnected());
+			const auto SentClock = CInputTiming::SSentClock::Sample(InputPredTick, std::chrono::nanoseconds(Sent.m_PredictedTime), std::chrono::nanoseconds(Sent.m_Time), SentMarginMs, std::chrono::nanoseconds(Sent.m_FrameAt));
+			const auto Reply = m_InputTiming.Observe(Conn, InputPredTick, SentMarginMs, TimeLeft, ObservedAt, Adaptive, DummyConnected(), SentClock);
 			if(Reply.m_CurrentView && Conn == g_Config.m_ClDummy)
 			{
 				GameClient()->OnInputTiming(Conn, InputPredTick, TimeLeft);

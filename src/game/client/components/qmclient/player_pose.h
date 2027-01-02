@@ -150,6 +150,7 @@ public:
 	static constexpr float HAMMER_TIME_SCALE = 5.0f;
 
 	bool Sitting() const { return m_Key.m_Motion == ANIM_SIT_LEFT || m_Key.m_Motion == ANIM_SIT_RIGHT; }
+	float HammerPhase() const { return m_Key.m_Swing == ANIM_HAMMER_SWING ? m_Key.m_SwingTime : -1.f; }
 
 	const CAnimState &Sample(const CNetObj_Character &Player, float PositionX, float DirectionX, bool InAir, bool Inactive, bool WantOtherDir, float AttackTime)
 	{

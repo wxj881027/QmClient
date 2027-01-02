@@ -5,6 +5,7 @@ import csv
 import ctypes as ct
 import math
 import os
+import socket
 import subprocess
 import time
 import uuid
@@ -109,17 +110,28 @@ class LocalProcess:
 
 @contextmanager
 def launch(api: Windows, name: str, binary: Path, root: Path, args: list[str], server=False):
+	# 官方列表在代理失败时可能直连重试。把列表源也限定在本次测试占用、未监听的回环地址，避免网络任务扰动帧间隔。
+	with socket.socket() as reserved:
+		reserved.bind(("127.0.0.1", 0))
+		origin = f"http://127.0.0.1:{reserved.getsockname()[1]}"
+		with _launch(api, name, binary, root, args, server, origin) as process:
+			yield process
+
+
+@contextmanager
+def _launch(api: Windows, name: str, binary: Path, root: Path, args: list[str], server: bool, origin: str):
 	root.mkdir(exist_ok=True)
 	pipe = "qm_interaction_" + uuid.uuid4().hex
 	env = {key: value for key, value in os.environ.items() if not key.upper().startswith("QMCLIENT_TEST_")}
 	env["QMCLIENT_TEST_HIDE_DIALOG"] = "1"
-	env.update(HTTP_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1", ALL_PROXY="http://127.0.0.1:1", NO_PROXY="127.0.0.1,localhost")
+	env.update(HTTP_PROXY=origin, HTTPS_PROXY=origin, ALL_PROXY=origin, NO_PROXY="127.0.0.1,localhost")
 	if server:
 		env[server_inputs.ENV_KEY] = root.as_posix()
 		env["QMCLIENT_TEST_SERVER_FLIGHT"] = "1"
 		(root / "storage.cfg").write_text(f"add_path .\nadd_path {binary.parent / 'data'}\n", encoding="utf-8")
 	else:
 		env["QMCLIENT_TEST_STORAGE_ROOT"] = str(root)
+		env["QMCLIENT_TEST_SERVERLIST_ORIGIN"] = origin
 	env_block = ct.create_unicode_buffer("".join(f"{key}={env[key]}\0" for key in sorted(env, key=str.upper)) + "\0")
 	command = ct.create_unicode_buffer(subprocess.list2cmdline([
 		str(binary), *args, "logfile game.log", ("sv_input_fifo " if server else "cl_input_fifo ") + pipe,

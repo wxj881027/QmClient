@@ -6,12 +6,22 @@
 #include <cmath>
 #include <new>
 
-void CPlayerMotion::EnablePoseHistory(bool Enabled)
+void CPlayerMotion::EnablePoseHistory(bool All, const CClientIdSet *pReturning)
 {
-	if(!Enabled)
+	if(!All && !pReturning)
+	{
 		m_pPoses.reset();
-	else if(!m_pPoses)
+		m_Recording.clear();
+		return;
+	}
+
+	// 同一模式下频繁接触不会反复分配。重新开始记录时旧的同拍样本已失效。
+	const auto Next = All ? CClientIdSet::All() : *pReturning;
+	if(!m_pPoses && !Next.empty())
 		m_pPoses.reset(new(std::nothrow) CPoseHistory[MAX_CLIENTS]);
+	else if(m_pPoses && Next != m_Recording)
+		Next.Without(m_Recording).VisitSnapshot([&](int Id) { m_pPoses[Id].Reset(); });
+	m_Recording = Next;
 }
 
 void CPlayerMotion::BeginAppearance(int Id)

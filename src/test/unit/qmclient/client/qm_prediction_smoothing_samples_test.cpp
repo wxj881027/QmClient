@@ -126,8 +126,11 @@ TEST(QmPredictionSmoothing, InterpolationRejectsStaleRingSlotEvenInsidePredictio
 	Track.Record(1, vec2(0, 0));
 	Track.Record(200, vec2(7, 10));
 	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 200, 202, Fallback), Fallback);
+	// 即使回退坐标碰巧等于历史插值，也不能把丢失端点的请求时刻记作真实时刻。
+	EXPECT_FALSE(QmTrackPosition(Track, 201, 0.5f, 200, 202));
 	Track.Record(201, vec2(9, 12));
 	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 200, 202, Fallback), vec2(8, 11));
+	EXPECT_EQ(QmTrackPosition(Track, 201, 0.5f, 200, 202), vec2(8, 11));
 	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 201, 202, Fallback), Fallback);
 	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 200, 200, Fallback), Fallback);
 }
@@ -280,6 +283,38 @@ TEST(PlayerMotion, FullResetCancelsPendingAppearanceAndUnpredictedPeerCannotKeep
 	EXPECT_EQ(vReads, (std::vector<int>{2}));
 	EXPECT_EQ(Motion.Track(1).At(110).m_Pos, vec2(88, 8));
 	EXPECT_EQ(Motion.Track(2).At(110).m_Tick, 0);
+}
+
+TEST(PlayerMotion, ContactHistoryStoresOnlySelectedPeersAndClearsSamplesWhenRejoining)
+{
+	CPlayerMotion Motion;
+	const auto Record = [&](int Id, int Tick) {
+		Motion.RecordCore(Id, Tick, SMotionCore{vec2(Tick, Id), Tick + 40});
+	};
+	CClientIdSet Returning;
+	Returning.insert(7);
+	Motion.EnablePoseHistory(false, &Returning);
+	for(int Id : {6, 7})
+	{
+		Record(Id, 90);
+		Record(Id, 91);
+		EXPECT_EQ(Motion.Track(Id).At(91).m_Pos, vec2(91, Id));
+	}
+	EXPECT_FALSE(Motion.Pose(6, 91, .5f, 90, 95));
+	EXPECT_TRUE(Motion.Pose(7, 91, .5f, 90, 95));
+	Returning.insert(6);
+	Motion.EnablePoseHistory(false, &Returning);
+	Record(6, 92);
+	EXPECT_FALSE(Motion.Pose(6, 92, .5f, 90, 95));
+	EXPECT_TRUE(Motion.Pose(7, 91, .5f, 90, 95));
+	Returning.clear();
+	Motion.EnablePoseHistory(false, &Returning);
+	EXPECT_FALSE(Motion.Pose(7, 91, .5f, 90, 95));
+	Motion.EnablePoseHistory(true);
+	Record(7, 92);
+	EXPECT_FALSE(Motion.Pose(7, 92, .5f, 90, 95));
+	Record(7, 93);
+	EXPECT_TRUE(Motion.Pose(7, 93, .5f, 90, 95));
 }
 
 TEST(PlayerMotion, PoseHistoryRetainsTheWholeFreezeWindowAndRejectsStaleOrMissingEndpoints)

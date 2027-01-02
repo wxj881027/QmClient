@@ -5312,6 +5312,10 @@ if(CLIENT)
     target_compile_definitions(game-client PRIVATE CONF_QMCLIENT_PORTABLE)
   elseif(QMCLIENT_TEST_STORAGE)
     target_compile_definitions(game-client PRIVATE CONF_QMCLIENT_TEST_STORAGE)
+    target_sources(game-client PRIVATE
+      src/game/client/components/qmclient/interaction_probe.cpp
+      src/game/client/components/qmclient/interaction_probe.h
+    )
   endif()
   if(TARGET_OS STREQUAL "ios")
     set(IOS_INFO_PLIST "${PROJECT_BINARY_DIR}/ios-Info.plist")

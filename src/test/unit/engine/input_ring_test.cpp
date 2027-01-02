@@ -173,6 +173,20 @@ TEST(QmInputRing, LocalInputLinksAreNotPacketPayloadOrTransmissionFeedback)
 	EXPECT_EQ(Ring.LinkAt(33), SInputLink{});
 }
 
+TEST(QmInputRing, FeedbackKeepsTheFrameOfTheActualTransmission)
+{
+	CInputRing<2, 3> Ring;
+	Ring.WriteBuffer()[0] = 1;
+	Ring.Send(20, {.m_PredictedTime = 398, .m_PredictionMargin = 10, .m_FrameAt = 100}, 12, 1,
+		[](int, int, std::span<const int>) { return std::optional<int64_t>{103}; });
+	Ring.Send(20, {.m_PredictedTime = 399, .m_PredictionMargin = 10, .m_FrameAt = 106}, 12, 1,
+		[](int, int, std::span<const int>) { return std::optional<int64_t>{107}; });
+	const auto *pSent = Ring.FeedbackFor(20, 125, true);
+	ASSERT_NE(pSent, nullptr);
+	EXPECT_EQ(pSent->m_FrameAt, 100);
+	EXPECT_EQ(pSent->m_Time, 103);
+}
+
 TEST(QmInputRing, ReplacingLowerSlotRevealsOtherSendAtSameTick)
 {
 	CInputRing<2, 3> Ring;

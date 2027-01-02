@@ -57,6 +57,27 @@ class ServerInputTest(unittest.TestCase):
 		self.assertEqual(conflict["candidates"][1]["character_tick"], 876)
 		self.assertEqual(result["1"]["steady_sends"]["character"], 1)
 		self.assertFalse(result["1"]["connection"]["conflicts"])
+		# 环形队列回绕后，服务器选中了按时到达的那份输入。
+		main, _ = server_inputs.action_outcomes(self.server)
+		self.assertEqual(main["conflicts"], [876])
+		self.assertFalse(main["displaced"])
+
+	def test_prior_late_packet_can_take_the_slot_of_an_on_time_press(self):
+		self.analyze([
+			"queue,0,875,2,875,876,-1,0,0",
+			"queue,0,875,3,876,876,1,1,0",
+			"dispatch,0,876,2,-1,-1,-1,0,0",
+			"character,0,876,-1,-1,-1,-1,0,0",
+			"queue,0,876,4,877,877,1,1,0",
+			"dispatch,0,877,4,-1,-1,1,1,0",
+			"character,0,877,-1,-1,-1,1,1,0",
+		], ["0,875,3000000,-1,0,0,5000000,11,0", "0,876,4500000,1,1,0,6000000,11,19"])
+		main, other = server_inputs.action_outcomes(self.server)
+		self.assertEqual(main["applied"], [(876, -1, 0, 0), (877, 1, 1, 0)])
+		self.assertEqual(main["retargeted"], [(875, 876)])
+		self.assertEqual(main["conflicts"], [876])
+		self.assertEqual(main["displaced"], [876])
+		self.assertFalse(other["displaced"])
 
 	def test_character_edges_use_actual_timing_without_repeating_a_held_button(self):
 		self.analyze([
@@ -72,6 +93,45 @@ class ServerInputTest(unittest.TestCase):
 		self.assertEqual(server_inputs.character_edges(self.server, 1), [(876, 0, 0, 1)])
 		with self.assertRaises(ValueError):
 			server_inputs.character_edges(self.server, -1)
+
+	def test_an_unrelated_wall_hook_keeps_its_own_connection(self):
+		events = ["event,slot,tick,index,requested,scheduled,direction,hook,jump"]
+		for slot, hook in enumerate([1, 0, 1]):
+			events.extend([
+				f"join,{slot},100,-1,-1,-1,0,0,0",
+				f"queue,{slot},101,1,102,102,0,{hook},0",
+				f"dispatch,{slot},102,1,-1,-1,0,{hook},0",
+				f"character,{slot},102,-1,-1,-1,0,{hook},0",
+			])
+		events.append("end,12,0")
+		self.server.write_text("\n".join(events) + "\n", encoding="utf-8")
+		with self.assertRaises(ValueError):
+			server_inputs.action_outcomes(self.server)
+		info = server_inputs.action_outcomes(self.server, connections=3)
+		self.assertEqual([i["applied"] for i in info], [[(102, 0, 1, 0)], [], [(102, 0, 1, 0)]])
+		self.assertFalse(any(i["conflicts"] for i in info))
+
+	def test_only_the_selected_input_proves_its_queue_time(self):
+		events = [
+			"event,slot,tick,index,requested,scheduled,direction,hook,jump,at_ns",
+			"join,0,101,-1,-1,-1,0,0,0,10",
+			"queue,0,102,2,102,103,1,0,0,20",
+			"queue,0,102,3,103,103,1,0,0,25",
+			"dispatch,0,103,2,-1,-1,1,0,0,32",
+			"character,0,103,-1,-1,-1,1,0,0,33",
+			"queue,0,103,4,104,104,0,1,0,51",
+			"dispatch,0,104,4,-1,-1,0,1,0,62",
+			"character,0,104,-1,-1,-1,0,1,0,63",
+			"end,8,0",
+		]
+		self.server.write_text("\n".join(events), encoding="utf-8")
+		outcome, = server_inputs.action_outcomes(self.server, connections=1)
+		self.assertEqual(outcome["applied"], [(103, 1, 0, 0), (104, 0, 1, 0)])
+		self.assertEqual(outcome["selected"], {104: (51, 62)})
+		events[7] = events[7].replace(",62", ",47")
+		self.server.write_text("\n".join(events), encoding="utf-8")
+		with self.assertRaises(ValueError):
+			server_inputs.action_outcomes(self.server, connections=1)
 
 	def test_solo_requires_one_complete_connection_and_cannot_hide_a_missing_peer(self):
 		self.server.write_text(

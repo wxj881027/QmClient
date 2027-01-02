@@ -12,6 +12,7 @@
 #include <generated/protocol.h>
 
 #include <array>
+#include <chrono>
 #include <cinttypes>
 #include <memory>
 #include <new>
@@ -21,6 +22,11 @@ namespace qm_server_input
 	// 仅限隔离服所在的线程。槽位只在内部使用，输出按回环玩家进服次序编号。
 	class CProbe
 	{
+		static int64_t NowNs()
+		{
+			return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		}
+
 		struct SEvent
 		{
 			const char *m_pEvent;
@@ -32,6 +38,7 @@ namespace qm_server_input
 			int m_Direction;
 			int m_Hook;
 			int m_Jump;
+			int64_t m_At;
 		};
 
 		// 只在本机双人场景显式申请时采集。保留物理量化后的端点，退出时一起写盘。
@@ -49,6 +56,7 @@ namespace qm_server_input
 				int m_HookedSlot;
 				bool m_Hit;
 				bool m_Frozen;
+				int64_t m_At;
 			};
 
 			static constexpr unsigned LIMIT = 8192;
@@ -65,14 +73,14 @@ namespace qm_server_input
 				IOHANDLE File = io_open(m_aPath, IOFLAG_WRITE | IOFLAG_EXCLUSIVE);
 				if(!File)
 					return false;
-				char aLine[256] = "tick,slot,x,y,vx,vy,hook_state,hooked_slot,hit,frozen\n";
+				char aLine[256] = "tick,slot,x,y,vx,vy,hook_state,hooked_slot,hit,frozen,at_ns\n";
 				const unsigned Header = str_length(aLine);
 				bool Ok = io_write(File, aLine, Header) == Header;
 				for(unsigned i = 0; Ok && i < m_Count; ++i)
 				{
 					const auto &F = m_aFrames[i];
-					const unsigned Length = str_format(aLine, sizeof(aLine), "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", F.m_Tick, F.m_Slot,
-						F.m_X, F.m_Y, F.m_VelX, F.m_VelY, F.m_HookState, F.m_HookedSlot, (int)F.m_Hit, (int)F.m_Frozen);
+					const unsigned Length = str_format(aLine, sizeof(aLine), "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%" PRId64 "\n", F.m_Tick, F.m_Slot,
+						F.m_X, F.m_Y, F.m_VelX, F.m_VelY, F.m_HookState, F.m_HookedSlot, (int)F.m_Hit, (int)F.m_Frozen, F.m_At);
 					Ok = io_write(File, aLine, Length) == Length;
 				}
 				const unsigned End = str_format(aLine, sizeof(aLine), "end,%u\n", m_Count);
@@ -100,7 +108,7 @@ namespace qm_server_input
 				++m_Dropped;
 				return;
 			}
-			m_pEvents[m_Count++] = {pEvent, Slot, Tick, Index, Requested, Scheduled, Input.m_Direction, Input.m_Hook, Input.m_Jump};
+			m_pEvents[m_Count++] = {pEvent, Slot, Tick, Index, Requested, Scheduled, Input.m_Direction, Input.m_Hook, Input.m_Jump, NowNs()};
 		}
 
 		bool Save() const
@@ -108,14 +116,14 @@ namespace qm_server_input
 			IOHANDLE File = io_open(m_aPath, IOFLAG_WRITE | IOFLAG_EXCLUSIVE);
 			if(!File)
 				return false;
-			char aBuffer[16384] = "event,slot,tick,index,requested,scheduled,direction,hook,jump\n";
+			char aBuffer[16384] = "event,slot,tick,index,requested,scheduled,direction,hook,jump,at_ns\n";
 			unsigned Used = str_length(aBuffer);
 			bool Ok = true;
 			for(unsigned i = 0; i < m_Count; ++i)
 			{
 				const auto &E = m_pEvents[i];
-				Used += str_format(aBuffer + Used, sizeof(aBuffer) - Used, "%s,%d,%d,%d,%d,%d,%d,%d,%d\n",
-					E.m_pEvent, E.m_Slot, E.m_Tick, E.m_Index, E.m_Requested, E.m_Scheduled, E.m_Direction, E.m_Hook, E.m_Jump);
+				Used += str_format(aBuffer + Used, sizeof(aBuffer) - Used, "%s,%d,%d,%d,%d,%d,%d,%d,%d,%" PRId64 "\n",
+					E.m_pEvent, E.m_Slot, E.m_Tick, E.m_Index, E.m_Requested, E.m_Scheduled, E.m_Direction, E.m_Hook, E.m_Jump, E.m_At);
 				if(Used + 160 >= sizeof(aBuffer))
 				{
 					Ok = io_write(File, aBuffer, Used) == Used;
@@ -197,7 +205,7 @@ namespace qm_server_input
 			const int Target = Core.m_HookedPlayer;
 			const int HookedSlot = Target >= 0 && Target < MAX_CLIENTS ? m_aConnections[Target] - 1 : -1;
 			m_pFlight->m_aFrames[m_pFlight->m_Count++] = {Tick, Slot, Core.m_X, Core.m_Y, Core.m_VelX, Core.m_VelY,
-				Core.m_HookState, HookedSlot, m_pFlight->m_aHit[Slot], Frozen};
+				Core.m_HookState, HookedSlot, m_pFlight->m_aHit[Slot], Frozen, NowNs()};
 			m_pFlight->m_aHit[Slot] = false;
 		}
 

@@ -8,18 +8,24 @@
 #include <game/client/prediction/position_track.h>
 #include <game/client_id_set.h>
 
+#include <optional>
 #include <span>
 
 // 时间窗口不能证明环槽仍属于请求的 tick。缺失一端时保持当前预测位置。
-inline vec2 QmSampleTrack(const CPositionTrack &Track, int Tick, float Intra, int Earliest, int Latest, vec2 Fallback)
+inline std::optional<vec2> QmTrackPosition(const CPositionTrack &Track, int Tick, float Intra, int Earliest, int Latest)
 {
 	if(Tick <= 0 || Tick - 1 < Earliest || Tick > Latest)
-		return Fallback;
+		return std::nullopt;
 	const auto &From = Track.At(Tick - 1);
 	const auto &To = Track.At(Tick);
 	if(From.m_Tick != Tick - 1 || To.m_Tick != Tick)
-		return Fallback;
+		return std::nullopt;
 	return mix(From.m_Pos, To.m_Pos, Intra);
+}
+
+inline vec2 QmSampleTrack(const CPositionTrack &Track, int Tick, float Intra, int Earliest, int Latest, vec2 Fallback)
+{
+	return QmTrackPosition(Track, Tick, Intra, Earliest, Latest).value_or(Fallback);
 }
 
 struct SQmPredictionSmoothingSample

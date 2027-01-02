@@ -54,6 +54,7 @@ private:
 
 	std::array<CPositionTrack, MAX_CLIENTS> m_aTracks;
 	std::unique_ptr<CPoseHistory[]> m_pPoses;
+	CClientIdSet m_Recording;
 	std::array<vec2, MAX_CLIENTS> m_aPrevious{};
 	std::array<std::array<SAxis, 2>, MAX_CLIENTS> m_aCorrections{};
 	std::array<SFiltered, MAX_CLIENTS> m_aFiltered{};
@@ -66,13 +67,13 @@ public:
 	void Reset(int Id, vec2 Pos = vec2(0, 0));
 	void BeginAppearance(int Id);
 	void Record(int Id, int Tick, vec2 Pos) { m_aTracks[Id].Record(Tick, Pos); }
-	// 只有启用冻结延迟的 QPI 需要历史核心。普通预测只写原来的紧凑坐标。
-	void EnablePoseHistory(bool Enabled);
+	// 交互结束后只为仍在过渡中的玩家写入完整姿势。普通预测只写原来的紧凑坐标。
+	void EnablePoseHistory(bool All, const CClientIdSet *pReturning = nullptr);
 	template<typename TCore>
 	void RecordCore(int Id, int Tick, const TCore &Core)
 	{
 		Record(Id, Tick, Core.m_Pos);
-		if(m_pPoses)
+		if(m_pPoses && m_Recording.contains(Id))
 			m_pPoses[Id].Record(Tick, Core);
 	}
 	// 快照合并前还会补走旧世界，钩联保留的旧角色也可能写入相同 tick。
@@ -90,7 +91,7 @@ public:
 	}
 	CPoseHistory::SPair Pose(int Id, int Tick, float Intra, int Earliest, int Latest) const
 	{
-		return m_pPoses && !m_AwaitingAppearance.contains(Id) ? m_pPoses[Id].Sample(Tick, Intra, Earliest, Latest) : CPoseHistory::SPair{};
+		return m_pPoses && m_Recording.contains(Id) && !m_AwaitingAppearance.contains(Id) ? m_pPoses[Id].Sample(Tick, Intra, Earliest, Latest) : CPoseHistory::SPair{};
 	}
 	const CPositionTrack &Track(int Id) const { return m_aTracks[Id]; }
 	const auto &Active() const { return m_Active; }
@@ -116,6 +117,7 @@ public:
 	void BeginComparison() { m_Filtered.clear(); }
 	void Compare(int Id, const SComparison &Time, vec2 Current, vec2 PriorPrediction);
 	bool Filtered(int Id) const { return m_Filtered.contains(Id); }
+	int FilteredTick(int Id) const { return m_aFiltered[Id].m_Tick; }
 	vec2 Position(int Id, float Intra) const { return mix(m_aFiltered[Id].m_Previous, m_aFiltered[Id].m_Current, Intra); }
 };
 
